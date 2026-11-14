@@ -28,6 +28,13 @@ public class CasBundleManifestBuilder
 
     public int Inline { get; private set; }
 
+    /// <summary>Store patched entries (a cas patch type set: their hash names the patched result, which is in no
+    /// catalog, rebuilt from a base and a delta only in the patch layer) inline, read back whole, so a bundle in a
+    /// base-layer superbundle can use them.</summary>
+    public static bool InlinePatched { get; set; }
+
+    private static bool Keep(IPatchableEntry p_Entry) => !(InlinePatched && p_Entry.CasPatchType is > 0);
+
     public CasBundleManifestBuilder(BundleDescriptor p_Descriptor)
     {
         m_Descriptor = p_Descriptor;
@@ -83,7 +90,7 @@ public class CasBundleManifestBuilder
 
     private CasBundle.Ebx Ebx(string p_Name, IReadableObject p_Object)
     {
-        if (Source(p_Object) is ({ } s_Entry, var s_Inline) && s_Entry is CasBundle.Ebx s_Ebx)
+        if (Source(p_Object) is ({ } s_Entry, var s_Inline) && s_Entry is CasBundle.Ebx s_Ebx && Keep(s_Entry))
         {
             Count(s_Inline);
             return new CasBundle.Ebx
@@ -108,7 +115,7 @@ public class CasBundleManifestBuilder
 
     private CasBundle.Resource Resource(string p_Name, IResourceObject p_Object)
     {
-        if (Source(p_Object) is ({ } s_Entry, var s_Inline) && s_Entry is CasBundle.Resource s_Resource)
+        if (Source(p_Object) is ({ } s_Entry, var s_Inline) && s_Entry is CasBundle.Resource s_Resource && Keep(s_Entry))
         {
             Count(s_Inline);
             return new CasBundle.Resource
@@ -146,7 +153,7 @@ public class CasBundleManifestBuilder
 
     private CasBundle.Chunk Chunk(GUID p_Id, IChunkObject p_Object)
     {
-        if (Source(p_Object) is ({ } s_Entry, var s_Inline) && s_Entry is CasBundle.Chunk s_Chunk)
+        if (Source(p_Object) is ({ } s_Entry, var s_Inline) && s_Entry is CasBundle.Chunk s_Chunk && Keep(s_Entry))
         {
             Count(s_Inline);
             return new CasBundle.Chunk
