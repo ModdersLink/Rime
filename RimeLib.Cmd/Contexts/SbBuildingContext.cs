@@ -216,7 +216,7 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<SetShaderTranslatorCommand>();
         }
 
-        internal void AddCasTocChunk(GUID p_Id, Sha1 p_Sha1)
+        public void AddCasTocChunk(GUID p_Id, Sha1 p_Sha1)
         {
             m_Builder.WithCasTocChunk(p_Id, p_Sha1);
         }
