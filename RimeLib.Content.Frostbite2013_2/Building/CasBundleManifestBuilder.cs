@@ -71,6 +71,31 @@ public class CasBundleManifestBuilder
     /// <summary>The bytes in the codec blocks a compressed cas payload is stored in.</summary>
     private static byte[] Encode(byte[] p_Raw, CodecMethod p_Method = CodecMethod.Zlib)
     {
+        // A long-running build inlines the same big payloads build after build (a level's shader
+        // database: ~1 s of deflate each time); kept by content, method and level. Small payloads aren't worth the hash.
+        if (p_Raw.Length < EncodeCacheMinBytes) return EncodeUncached(p_Raw, p_Method);
+        var s_Key = $"{Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(p_Raw))}:{p_Raw.Length}:{p_Method}:{InlineLevel}";
+        if (s_EncodeCache.TryGetValue(s_Key, out var s_Hit)) return s_Hit;
+        var s_Encoded = EncodeUncached(p_Raw, p_Method);
+        lock (s_EncodeCache)
+        {
+            if (System.Threading.Interlocked.Add(ref s_EncodeCacheBytes, s_Encoded.Length) > EncodeCacheMaxBytes)
+            {
+                s_EncodeCache.Clear();
+                s_EncodeCacheBytes = s_Encoded.Length;
+            }
+            s_EncodeCache[s_Key] = s_Encoded;
+        }
+        return s_Encoded;
+    }
+
+    private const int EncodeCacheMinBytes = 64 * 1024;
+    private const long EncodeCacheMaxBytes = 1L << 30;
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte[]> s_EncodeCache = new();
+    private static long s_EncodeCacheBytes;
+
+    private static byte[] EncodeUncached(byte[] p_Raw, CodecMethod p_Method)
+    {
         var s_Stream = new MemoryStream();
         using (var s_Writer = new CodecRimeWriter(s_Stream, new CodecSettings { Method = p_Method, Level = InlineLevel }))
             s_Writer.Write(p_Raw);
