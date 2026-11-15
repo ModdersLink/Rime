@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
@@ -222,6 +222,7 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<BuildCommand>();
             RegisterCommand<CloneBundleCommand>();
             RegisterCommand<AddDependencyBundleCommand>();
+            RegisterCommand<AddLoadedContentCommand>();
             RegisterCommand<AddDependencySuperbundleCommand>();
             RegisterCommand<AddScenarioBundleCommand>();
 
@@ -432,6 +433,22 @@ namespace RimeLib.Cmd.Contexts
                 m_WalkedDependencyBundles.Add(p_BundleName);
             Coverage = null;
         }
+
+        /// <summary>
+        /// Content already loaded where the bundle will be loaded that no mounted or built bundle names: a live
+        /// patch bundle's target (a running game, its level built elsewhere). Left out like a dependency bundle's.
+        /// </summary>
+        internal void AddLoadedContent(IEnumerable<string> p_Partitions, IEnumerable<string> p_Resources)
+        {
+            m_LoadedPartitions.UnionWith(p_Partitions);
+            m_LoadedResources.UnionWith(p_Resources);
+            Coverage = null;
+        }
+
+        internal IReadOnlySet<string> GetLoadedPartitions() => m_LoadedPartitions;
+        internal IReadOnlySet<string> GetLoadedResources() => m_LoadedResources;
+        private readonly HashSet<string> m_LoadedPartitions = new(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> m_LoadedResources = new(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>What the dependency and scenario bundles carry; cleared when one is added.</summary>
         internal DependencyCoverage? Coverage { get; set; }

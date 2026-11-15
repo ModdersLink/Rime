@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -10,8 +10,20 @@ public static class EngineInterfaceRegistry
 {
     // This is a map of InterfaceType => { EngineType => InterfaceTypeImpl }.
     private static readonly Dictionary<Type, Dictionary<EngineType, Type>> Registry = new();
+    // Create runs from parallel closures and concurrent requests: the lookup tables are shared
+    private static readonly object Lock = new();
 
     public static T Create<T>(EngineType p_Type) where T : IEngineInterface
+    {
+        Type? s_Found;
+        lock (Lock) s_Found = Find<T>(p_Type);
+        // Still doesn't exist. Throw an exception.
+        if (s_Found == null)
+            throw new ArgumentException($"The engine type you provided does not have a {typeof(T).Name} associated with it. This means that the engine type is not supported, or the support module for it is not loaded.", nameof(p_Type));
+        return (T) Activator.CreateInstance(s_Found)!;
+    }
+
+    private static Type? Find<T>(EngineType p_Type) where T : IEngineInterface
     {
         if (!Registry.TryGetValue(typeof(T), out var s_Interfaces))
         {
@@ -25,14 +37,15 @@ public static class EngineInterfaceRegistry
             s_InterfaceType = RefreshInterfaces<T>(p_Type);
         }
 
-        // Still doesn't exist. Throw an exception.
-        if (s_InterfaceType == null)
-            throw new ArgumentException($"The engine type you provided does not have a {typeof(T).Name} associated with it. This means that the engine type is not supported, or the support module for it is not loaded.", nameof(p_Type));
-
-        return (T) Activator.CreateInstance(s_InterfaceType);
+        return s_InterfaceType;
     }
 
     public static bool IsSupported<T>(EngineType p_Type) where T : IEngineInterface
+    {
+        lock (Lock) return IsSupportedLocked<T>(p_Type);
+    }
+
+    private static bool IsSupportedLocked<T>(EngineType p_Type) where T : IEngineInterface
     {
         if (!Registry.TryGetValue(typeof(T), out var s_Interfaces))
         {

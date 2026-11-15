@@ -238,6 +238,11 @@ namespace RimeLib.Cmd
             }
             m_WalkedPartitions.ExceptWith(s_SelfContained);
 
+            // what the target already has loaded without a bundle naming it (add_loaded_content)
+            m_ExcludedPartitions.UnionWith(m_Context.GetLoadedPartitions());
+            m_ExcludedResources.UnionWith(m_Context.GetLoadedResources());
+            m_WalkedPartitions.ExceptWith(m_Context.GetLoadedPartitions());
+
             CollectScenarioExclusions();
 
             if (m_ExcludedPartitions.Count > 0 || m_ExcludedResources.Count > 0)
