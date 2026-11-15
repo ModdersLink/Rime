@@ -76,6 +76,31 @@ public class EngineMounter : IEngineMounter
             ParseSuperbundles();
     }
 
+    /// <summary>The cas catalogs (the patch's authoritative), for reading stored payloads.</summary>
+    public Catalog? Catalog => m_Catalog;
+
+    /// <summary>A bundle from a cas superbundle, by name (any case).</summary>
+    public bool TryGetCasBundle(string p_Name, [NotNullWhen(true)] out CasBundleEntry? p_Bundle) =>
+        m_CasBundles.TryGetValue(p_Name.ToLowerInvariant(), out p_Bundle);
+
+    /// <summary>A bundle stored in a non-cas superbundle, by name (any case).</summary>
+    public bool TryGetEmbeddedBundle(string p_Name, [NotNullWhen(true)] out BundleManifest? p_Bundle) =>
+        m_Bundles.TryGetValue(p_Name.ToLowerInvariant(), out p_Bundle);
+
+    /// <summary>Every bundle of the cas superbundles.</summary>
+    public IEnumerable<CasBundleEntry> CasBundles => m_CasBundles.Values;
+
+    /// <summary>A superbundle chunk (listed in a toc, not in a bundle).</summary>
+    public bool TryGetSuperbundleChunk(GUID p_Id, [NotNullWhen(true)] out ChunkEntry? p_Chunk)
+    {
+        if (m_Chunks.TryGetValue(p_Id, out p_Chunk)) return true;
+        // toc chunks of superbundles mounted on their own (languages): only in the mounted chunk's variants
+        p_Chunk = m_MountedChunks.TryGetValue(p_Id, out var s_Mounted)
+            ? s_Mounted.Variants.OfType<ObjectVariant>().Select(v => v.GetReadable()).OfType<ChunkEntry>().FirstOrDefault()
+            : null;
+        return p_Chunk != null;
+    }
+
     public string GetGamePath()
     {
         return m_GamePath;
