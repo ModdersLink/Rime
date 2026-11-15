@@ -11,6 +11,59 @@ using RimeLib.IO.Conversion;
 
 namespace RimeLib.Content.Frostbite2013_2.Frostbite.Bundles;
 
+/// <summary>
+/// Patched bundles rebuilt whole, once. Reading an entry of a patched bundle replays the bundle's patch from its
+/// start up to the entry, so reading many entries of one bundle (a reference walk, the partition GUID index) replays
+/// it many times over. The rebuilt bytes are the same every time; each entry is served from them instead. Bounded:
+/// the cache is dropped when it passes its budget, and a bundle too big for it is read the old way.
+/// </summary>
+internal static class PatchedBundleCache
+{
+    private const long c_Budget = 1L << 30;
+    private const long c_MaxBundle = 256L << 20;
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<byte[]?>> s_Bundles = new();
+    private static long s_Size;
+
+    public static RimeReader? Open(SuperbundleEntry p_Sb, BundleManifest p_Bundle, Endianness p_FileEndianness, Endianness p_PatchEndianness, long p_Seek, long p_Length)
+    {
+        if (p_Bundle.ContainedBundle.Size + p_Bundle.PatchBundle!.Size > c_MaxBundle)
+            return null;
+
+        var s_Key = $"{p_Sb.Path}|{p_Bundle.ContainedBundle.Offset}|{p_Bundle.PatchBundle.Offset}|{p_PatchEndianness}";
+        var s_Lazy = s_Bundles.GetOrAdd(s_Key, _ => new Lazy<byte[]?>(() => Rebuild(p_Sb, p_Bundle, p_FileEndianness, p_PatchEndianness)));
+        var s_Data = s_Lazy.Value;
+        if (s_Data == null || p_Seek + p_Length > s_Data.Length)
+            return null;
+
+        return new RimeReader(new MemoryStream(s_Data, (int)p_Seek, (int)p_Length, false), p_PatchEndianness);
+    }
+
+    private static byte[]? Rebuild(SuperbundleEntry p_Sb, BundleManifest p_Bundle, Endianness p_FileEndianness, Endianness p_PatchEndianness)
+    {
+        try
+        {
+            RimeReader s_Base = new RimeReader(File.Open(p_Sb.Path + ".sb", FileMode.Open, FileAccess.Read, FileShare.Read), p_FileEndianness);
+            s_Base.Seek(p_Bundle.ContainedBundle.Offset, SeekOrigin.Begin);
+            s_Base = new LimitedRimeReader(s_Base, p_Bundle.ContainedBundle.Size);
+            RimeReader s_Patch = new RimeReader(File.Open(p_Sb.PatchPath + ".sb", FileMode.Open, FileAccess.Read, FileShare.Read), p_FileEndianness);
+            s_Patch.Seek(p_Bundle.PatchBundle!.Offset, SeekOrigin.Begin);
+            s_Patch = new LimitedRimeReader(s_Patch, p_Bundle.PatchBundle.Size);
+            using var s_Reader = new RimePatchReader(s_Base, s_Patch, p_PatchEndianness);
+            var s_Data = s_Reader.ReadBytes((int)s_Reader.Length);
+            if (System.Threading.Interlocked.Add(ref s_Size, s_Data.Length) > c_Budget)
+            {
+                s_Bundles.Clear();
+                System.Threading.Interlocked.Exchange(ref s_Size, s_Data.Length);
+            }
+            return s_Data;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+}
+
  public class EbxEntry : IReadableObjectWithHash
 {
     public string Name { get; set; }
@@ -54,6 +107,11 @@ namespace RimeLib.Content.Frostbite2013_2.Frostbite.Bundles;
         // If this is patched we'll need to make a multiplexed reader.
         if (ContainedBundle.PatchBundle != null && !ContainedBundle.InUpdate)
         {
+            if (PatchedBundleCache.Open(ContainedSuperbundle, ContainedBundle, s_Endianness, Endianness.BigEndian, m_SeekOffset, m_OriginalSize) is { } s_Cached)
+            {
+                s_Reader.Dispose();
+                return s_Cached;
+            }
             var s_PatchReader = new RimeReader(File.Open(ContainedSuperbundle.PatchPath + ".sb", FileMode.Open, FileAccess.Read, FileShare.Read), s_Endianness);
             s_PatchReader.Seek(ContainedBundle.PatchBundle.Offset, SeekOrigin.Begin);
             s_PatchReader = new LimitedRimeReader(s_PatchReader, ContainedBundle.PatchBundle.Size);
@@ -148,6 +206,11 @@ public class ResourceEntry : IReadableObjectWithHash
         // If this is patched we'll need to make a multiplexed reader.
         if (ContainedBundle.PatchBundle != null && !ContainedBundle.InUpdate)
         {
+            if (PatchedBundleCache.Open(ContainedSuperbundle, ContainedBundle, s_Endianness, Endianness.BigEndian, m_SeekOffset, m_OriginalSize) is { } s_Cached)
+            {
+                s_Reader.Dispose();
+                return s_Cached;
+            }
             var s_PatchReader = new RimeReader(File.Open(ContainedSuperbundle.PatchPath + ".sb", FileMode.Open, FileAccess.Read, FileShare.Read), s_Endianness);
             s_PatchReader.Seek(ContainedBundle.PatchBundle.Offset, SeekOrigin.Begin);
             s_PatchReader = new LimitedRimeReader(s_PatchReader, ContainedBundle.PatchBundle.Size);
@@ -237,6 +300,11 @@ public class BundleChunkEntry : ChunkEntry
         // If this is patched we'll need to make a multiplexed reader.
         if (ContainedBundle.PatchBundle != null && !ContainedBundle.InUpdate)
         {
+            if (PatchedBundleCache.Open(ContainedSuperbundle, ContainedBundle, s_Endianness, s_Endianness, m_SeekOffset, m_Size) is { } s_Cached)
+            {
+                s_Reader.Dispose();
+                return s_Cached;
+            }
             var s_PatchReader = new RimeReader(File.Open(ContainedSuperbundle.PatchPath + ".sb", FileMode.Open, FileAccess.Read, FileShare.Read), s_Endianness);
             s_PatchReader.Seek(ContainedBundle.PatchBundle.Offset, SeekOrigin.Begin);
             s_PatchReader = new LimitedRimeReader(s_PatchReader, ContainedBundle.PatchBundle.Size);

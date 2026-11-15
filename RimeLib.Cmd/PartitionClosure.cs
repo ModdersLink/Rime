@@ -24,7 +24,7 @@ namespace RimeLib.Cmd
     /// nothing is registered twice. What the bundle already holds counts as done, so adding a
     /// second root does not re-walk the first one's closure.
     /// </summary>
-    internal sealed class PartitionClosure
+    public sealed class PartitionClosure
     {
         /// <summary>What one root added, and the references it could not resolve.</summary>
         public sealed record Result(int Partitions, int Resources, int Chunks, int Meshes, int Skipped, int Walked, IReadOnlyList<string> Unresolved);
@@ -129,7 +129,7 @@ namespace RimeLib.Cmd
             var s_Closure = new PartitionClosure(p_Context, s_Mounter, s_Scanner, p_SkipPrefixes.ToArray(), p_Log);
             s_Closure.WarnOnPartialMount(p_Log);
             s_Closure.CollectExclusions();
-            MeshVariationDbIndex.Build(s_Mounter, p_Log);
+            Timed("mvdb index", () => { MeshVariationDbIndex.Build(s_Mounter, p_Log); return 0; });
             return s_Closure;
         }
 
@@ -215,7 +215,9 @@ namespace RimeLib.Cmd
         /// table the engine builds per bundle, so a chunk in the level's bundle is not reachable
         /// from ours, and a miss on that path hangs retail instead of failing.
         /// </summary>
-        private void CollectExclusions()
+        private void CollectExclusions() => Timed("dependency coverage", () => { CollectExclusionsUntimed(); return 0; });
+
+        private void CollectExclusionsUntimed()
         {
             // The same for every root of the bundle, so worked out once.
             if (m_Context.Coverage is { } s_Coverage && s_Coverage.Mounter == m_Mounter)
@@ -339,6 +341,27 @@ namespace RimeLib.Cmd
             }
         }
 
+        /// <summary>Where closure time goes, summed over every closure since the last <see cref="ProfileReport"/>.</summary>
+        public static readonly Dictionary<string, (long Ticks, int Count)> Profile = new();
+
+        private static T Timed<T>(string p_What, Func<T> p_Fn)
+        {
+            var s_Start = System.Diagnostics.Stopwatch.GetTimestamp();
+            try { return p_Fn(); }
+            finally
+            {
+                var s_Ticks = System.Diagnostics.Stopwatch.GetTimestamp() - s_Start;
+                lock (Profile) { Profile.TryGetValue(p_What, out var s_P); Profile[p_What] = (s_P.Ticks + s_Ticks, s_P.Count + 1); }
+            }
+        }
+
+        public static string ProfileReport()
+        {
+            lock (Profile)
+                return string.Join(Environment.NewLine, Profile.OrderByDescending(p_P => p_P.Value.Ticks)
+                    .Select(p_P => $"  {p_P.Key,-28} {p_P.Value.Ticks / (double)System.Diagnostics.Stopwatch.Frequency,8:0.00} s  x{p_P.Value.Count}"));
+        }
+
         private void ProcessPartition(string p_Name)
         {
             if (!m_SeenPartitions.Add(p_Name))
@@ -363,7 +386,8 @@ namespace RimeLib.Cmd
                 return;
             }
 
-            if (!m_Mounter.TryGetPartition(p_Name, out var s_Partition))
+            IMountedObject? s_Partition = null;
+            if (!Timed("lookup partition", () => m_Mounter.TryGetPartition(p_Name, out s_Partition)) || s_Partition == null)
             {
                 m_Unresolved.Add($"partition {p_Name}");
                 return;
@@ -377,7 +401,7 @@ namespace RimeLib.Cmd
             m_AddedPartitions++;
             m_Log.WriteLine(m_ReferencedFrom.TryGetValue(p_Name, out var s_From) ? $"PART {p_Name} <- {s_From}" : $"PART {p_Name}");
 
-            Enqueue(m_Scanner.ScanPartition(p_Name, s_Variant), p_Name);
+            Enqueue(Timed("scan partition", () => m_Scanner.ScanPartition(p_Name, s_Variant)), p_Name);
         }
 
         private void ProcessResource(string p_Name)
@@ -391,7 +415,8 @@ namespace RimeLib.Cmd
                 return;
             }
 
-            if (!m_Mounter.TryGetResource(p_Name, out var s_Resource))
+            IMountedObject<IResourceVariant>? s_Resource = null;
+            if (!Timed("lookup resource", () => m_Mounter.TryGetResource(p_Name, out s_Resource)) || s_Resource == null)
             {
                 // Most names tried here are speculative suffixes, so a miss is normal and not worth
                 // reporting.
@@ -411,7 +436,7 @@ namespace RimeLib.Cmd
             if (s_Type == ResourceType.MeshSet)
                 m_AddedMeshes++;
 
-            var s_References = m_Scanner.ScanResource(p_Name, s_Variant);
+            var s_References = Timed("scan resource", () => m_Scanner.ScanResource(p_Name, s_Variant));
 
             foreach (var s_PayloadResource in s_References.PayloadResources)
                 m_Log.WriteLine($"PAY  {p_Name} -> res {s_PayloadResource}");
@@ -424,7 +449,8 @@ namespace RimeLib.Cmd
             if (!m_SeenChunks.Add(p_Id))
                 return;
 
-            if (!m_Mounter.TryGetChunk(p_Id, out var s_Chunk))
+            IMountedObject<IChunkVariant>? s_Chunk = null;
+            if (!Timed("lookup chunk", () => m_Mounter.TryGetChunk(p_Id, out s_Chunk)) || s_Chunk == null)
             {
                 m_Unresolved.Add($"chunk {p_Id} (from {p_Origin})");
                 return;

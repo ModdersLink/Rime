@@ -33,7 +33,16 @@ public class CasBundleManifestBuilder
     /// base-layer superbundle can use them.</summary>
     public static bool InlinePatched { get; set; }
 
-    private static bool Keep(IPatchableEntry p_Entry) => !(InlinePatched && p_Entry.CasPatchType is > 0);
+    /// <summary>The zlib level inline data is packed at: 9 (the default) is smallest; 1 is many times faster, for
+    /// builds repeated while iterating.</summary>
+    public static int InlineLevel { get; set; } = 9;
+
+    /// <summary>Whether a catalog reference may stay a reference (null: always). A superbundle in the base layer reads only
+    /// the base catalogs, so content only the patch catalogs hold must go inline.</summary>
+    public static Func<Sha1, bool>? CanReference { get; set; }
+
+    private static bool Keep(IPatchableEntry p_Entry, Sha1 p_Hash) =>
+        !(InlinePatched && p_Entry.CasPatchType is > 0) && (CanReference == null || CanReference(p_Hash));
 
     public CasBundleManifestBuilder(BundleDescriptor p_Descriptor)
     {
@@ -62,7 +71,7 @@ public class CasBundleManifestBuilder
     private static byte[] Encode(byte[] p_Raw)
     {
         var s_Stream = new MemoryStream();
-        using (var s_Writer = new CodecRimeWriter(s_Stream, CodecSettings.Zlib))
+        using (var s_Writer = new CodecRimeWriter(s_Stream, new CodecSettings { Level = InlineLevel }))
             s_Writer.Write(p_Raw);
         return s_Stream.ToArray();
     }
@@ -90,7 +99,7 @@ public class CasBundleManifestBuilder
 
     private CasBundle.Ebx Ebx(string p_Name, IReadableObject p_Object)
     {
-        if (Source(p_Object) is ({ } s_Entry, var s_Inline) && s_Entry is CasBundle.Ebx s_Ebx && Keep(s_Entry))
+        if (Source(p_Object) is ({ } s_Entry, var s_Inline) && s_Entry is CasBundle.Ebx s_Ebx && Keep(s_Entry, s_Ebx.Hash))
         {
             Count(s_Inline);
             return new CasBundle.Ebx
@@ -115,7 +124,7 @@ public class CasBundleManifestBuilder
 
     private CasBundle.Resource Resource(string p_Name, IResourceObject p_Object)
     {
-        if (Source(p_Object) is ({ } s_Entry, var s_Inline) && s_Entry is CasBundle.Resource s_Resource && Keep(s_Entry))
+        if (Source(p_Object) is ({ } s_Entry, var s_Inline) && s_Entry is CasBundle.Resource s_Resource && Keep(s_Entry, s_Resource.Hash))
         {
             Count(s_Inline);
             return new CasBundle.Resource
@@ -153,7 +162,7 @@ public class CasBundleManifestBuilder
 
     private CasBundle.Chunk Chunk(GUID p_Id, IChunkObject p_Object)
     {
-        if (Source(p_Object) is ({ } s_Entry, var s_Inline) && s_Entry is CasBundle.Chunk s_Chunk && Keep(s_Entry))
+        if (Source(p_Object) is ({ } s_Entry, var s_Inline) && s_Entry is CasBundle.Chunk s_Chunk && Keep(s_Entry, s_Chunk.Hash))
         {
             Count(s_Inline);
             return new CasBundle.Chunk
