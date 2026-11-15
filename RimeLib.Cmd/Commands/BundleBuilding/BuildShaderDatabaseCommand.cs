@@ -49,7 +49,32 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             }
 
             var s_Name = Name.ToLowerInvariant();
+            var s_Sw = System.Diagnostics.Stopwatch.StartNew();
+
+            // A cached build for the same inputs: this bundle's partitions and what the others draw.
+            var s_CacheKey = BuildCache.Key("shaderdb", new[] { s_Name, AllSolutions.ToString(), Always ?? "" }
+                .Concat(s_BundleContext.GetPartitions().Keys.Select(p_N => p_N.ToLowerInvariant()).OrderBy(p_N => p_N, StringComparer.Ordinal))
+                .Append("--")
+                .Concat(s_SbContext.DrawnShaders.OrderBy(p_N => p_N, StringComparer.Ordinal)));
+            if (BuildCache.Has(s_CacheKey, "toadd", "meta", "data"))
+            {
+                var s_CachedData = BuildCache.ReadBytes(s_CacheKey!, "data");
+                var s_CachedMeta = BuildCache.ReadBytes(s_CacheKey!, "meta");
+                s_BundleContext.RemoveResource(s_Name);
+                s_BundleContext.AddGeneratedResource(s_Name, s_CachedData, ResourceType.IShaderDatabase, s_CachedMeta.Length > 0 ? s_CachedMeta : null);
+                var s_CachedToAdd = BuildCache.ReadLines(s_CacheKey!, "toadd").ToList();
+                if (PartitionClosure.Create((BundleBuildingContext)p_Context, Id, [], TextWriter.Null) is not { } s_CachedAdder)
+                {
+                    p_Writer.WriteLine($"No game {Id} of this bundle's engine is mounted to add their closure from.");
+                    return false;
+                }
+                s_CachedAdder.AddAll(s_CachedToAdd, p_Writer);
+                p_Writer.WriteLine($"'{s_Name}' from the build cache ({s_CachedData.Length} bytes); added {s_CachedToAdd.Count} shader partition(s) it names, with their closure.");
+                return true;
+            }
+
             var s_Index = ShaderDatabaseIndex.Get(s_Mounter);
+            p_Writer.WriteLine($"[t] index {s_Sw.Elapsed.TotalSeconds:0.0} s");
             var s_Builder = s_Index.Builder;
             if (s_Index.Databases.Count == 0)
             {
@@ -63,6 +88,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
             var s_Partitions = s_BundleContext.GetPartitions().Keys.Select(p_N => p_N.ToLowerInvariant()).ToHashSet();
             var s_Used = DrawnShaders.Of(s_BundleContext, s_Mounter, s_Index.IsShader);
+            p_Writer.WriteLine($"[t] drawn {s_Sw.Elapsed.TotalSeconds:0.0} s");
             var s_Others = s_SbContext.DrawnShaders.Where(p_N => !s_Used.Contains(p_N)).ToHashSet();
             s_Used.UnionWith(s_Others);
 
@@ -93,7 +119,9 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             p_Writer.WriteLine($"{s_Shaders.Count} shader(s): {s_Used.Count - s_Others.Count} the bundle's content draws with, {s_Others.Count} other bundles' content draws with, " +
                 $"{s_DefaultNames.Count} the engine's, {s_Generated.Count} named after a bundle partition.");
 
+            p_Writer.WriteLine($"[t] defaults {s_Sw.Elapsed.TotalSeconds:0.0} s");
             var s_Data = s_Builder.Build(s_Sources.Select(p_S => p_S.Load), s_Shaders, AllSolutions, p_Writer, out var s_Missing);
+            p_Writer.WriteLine($"[t] build {s_Sw.Elapsed.TotalSeconds:0.0} s");
             foreach (var s_Shader in s_Missing)
                 p_Writer.WriteLine($"  NO SOURCE {s_Shader}");
 
@@ -119,6 +147,9 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             }
 
             s_Adder.AddAll(s_ToAdd, p_Writer);
+            BuildCache.Write(s_CacheKey, "toadd", s_ToAdd);
+            BuildCache.Write(s_CacheKey, "meta", s_Meta ?? Array.Empty<byte>());
+            BuildCache.Write(s_CacheKey, "data", s_Data);
 
             p_Writer.WriteLine($"Built '{s_Name}' ({s_Data.Length} bytes); added {s_ToAdd.Count} shader partition(s) it names, with their closure.");
 
