@@ -1542,11 +1542,12 @@ public static class BlockCompressor
 }
 
 /// <summary>A minimal PNG codec for colormap tiles: 8-bit RGB / RGBA, non-interlaced.</summary>
-internal static class Png
+public static class Png
 {
     private static readonly byte[] s_Signature = { 137, 80, 78, 71, 13, 10, 26, 10 };
 
-    /// <summary>Decodes to R, G, B, A samples, top row first (3-channel images get alpha 255).</summary>
+    /// <summary>Decodes to R, G, B, A samples, top row first (3-channel images get alpha 255; grayscale - the editor's byte
+    /// rasters, saved as grayscale - the gray in R, G and B).</summary>
     public static byte[] Read(byte[] p_File, out int p_Width, out int p_Height)
     {
         if (p_File.Length < 8 || !p_File.AsSpan(0, 8).SequenceEqual(s_Signature))
@@ -1579,10 +1580,10 @@ internal static class Png
         }
 
         // the engine needs 8 bits per channel and 3 or 4 channels
-        if (s_BitDepth != 8 || (s_ColorType != 2 && s_ColorType != 6) || s_Interlace != 0)
-            throw new NotSupportedException($"PNG with bit depth {s_BitDepth}, colour type {s_ColorType}, interlace {s_Interlace}: colormap tiles are 8-bit RGB or RGBA");
+        if (s_BitDepth != 8 || (s_ColorType != 0 && s_ColorType != 2 && s_ColorType != 6) || s_Interlace != 0)
+            throw new NotSupportedException($"PNG with bit depth {s_BitDepth}, colour type {s_ColorType}, interlace {s_Interlace}: raster tiles are 8-bit gray, RGB or RGBA");
 
-        var s_Channels = s_ColorType == 6 ? 4 : 3;
+        var s_Channels = s_ColorType == 6 ? 4 : s_ColorType == 2 ? 3 : 1;
         var s_Stride = p_Width * s_Channels;
         var s_Raw = new byte[(s_Stride + 1) * p_Height];
         s_Idat.Position = 0;
@@ -1625,6 +1626,14 @@ internal static class Png
         if (s_Channels == 4)
             return s_Pixels;
         var s_Rgba = new byte[p_Width * p_Height * 4];
+        if (s_Channels == 1)
+        {
+            for (int i = 0, j = 0; i < s_Pixels.Length; i++, j += 4)
+            {
+                s_Rgba[j] = s_Rgba[j + 1] = s_Rgba[j + 2] = s_Pixels[i]; s_Rgba[j + 3] = 255;
+            }
+            return s_Rgba;
+        }
         for (int i = 0, j = 0; i < s_Pixels.Length; i += 3, j += 4)
         {
             s_Rgba[j] = s_Pixels[i]; s_Rgba[j + 1] = s_Pixels[i + 1]; s_Rgba[j + 2] = s_Pixels[i + 2]; s_Rgba[j + 3] = 255;

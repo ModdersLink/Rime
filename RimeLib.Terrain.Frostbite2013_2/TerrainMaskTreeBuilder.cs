@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.IO;
 using RimeLib.Terrain.Frostbite2_0.Frostbite;
 using MaskTree = RimeLib.Terrain.Frostbite2013_2.Frostbite.TerrainMaskTree;
 using BaseMaskTree = RimeLib.Terrain.Frostbite2_0.Frostbite.TerrainMask.TerrainMaskTree;
@@ -78,6 +79,78 @@ public sealed class TerrainMaskSourceRaster
     public uint TileSamplesPerNodeSide { get; set; }
 
     public TerrainMaskSourceNode Root { get; set; } = new();
+
+    /// <summary>
+    /// Reads an editor layer mask raster (a .dbx with a ByteRasterData primary instance, the layer's
+    /// mask raster) and the grayscale PNG files of its leaf nodes beside it (one 8-bit grayscale PNG per tile,
+    /// DataSamplesPerNodeSide² samples, top row = the node's min z). A leaf whose file is named but missing reads as zeros
+    /// (the engine's default mask value); a leaf with no file has no samples.
+    /// </summary>
+    public static TerrainMaskSourceRaster LoadDbx(string p_DbxPath)
+    {
+        var s_Doc = System.Xml.Linq.XDocument.Load(p_DbxPath);
+        var s_Partition = s_Doc.Root ?? throw new InvalidDataException("empty dbx");
+        var s_Instances = s_Partition.Elements("instance").ToDictionary(p_E => (string)p_E.Attribute("guid")!, StringComparer.OrdinalIgnoreCase);
+        var s_PrimaryGuid = (string?)s_Partition.Attribute("primaryInstance") ?? throw new InvalidDataException("dbx has no primary instance");
+        var s_Primary = s_Instances[s_PrimaryGuid];
+        var s_Type = (string?)s_Primary.Attribute("type") ?? "";
+        if (!s_Type.EndsWith("ByteRasterData", StringComparison.Ordinal))
+            throw new InvalidDataException($"primary instance is {s_Type}, not a ByteRasterData");
+        static string? Field(System.Xml.Linq.XElement p_E, string p_Name) =>
+            p_E.Elements("field").FirstOrDefault(p_F => (string?)p_F.Attribute("name") == p_Name)?.Value;
+
+        var s_Raster = new TerrainMaskSourceRaster
+        {
+            DataSamplesPerNodeSide = uint.Parse(Field(s_Primary, "DataSamplesPerNodeSide") ?? "0", System.Globalization.CultureInfo.InvariantCulture),
+            TileSamplesPerNodeSide = uint.Parse(Field(s_Primary, "TileSamplesPerNodeSide") ?? "0", System.Globalization.CultureInfo.InvariantCulture),
+        };
+        var s_Directory = Path.GetDirectoryName(Path.GetFullPath(p_DbxPath))!;
+        var s_RootGuid = s_Primary.Elements("field").FirstOrDefault(p_F => (string?)p_F.Attribute("name") == "RootNode")?.Attribute("ref")?.Value
+            ?? throw new InvalidDataException("raster has no RootNode");
+
+        float[] Coverage(System.Xml.Linq.XElement p_Node)
+        {
+            var s_Cov = p_Node.Elements("complex").FirstOrDefault(p_C => (string?)p_C.Attribute("name") == "WorldCoverage");
+            float C(string p_Corner, string p_Axis)
+            {
+                var s_Corner = s_Cov?.Elements("complex").FirstOrDefault(p_C => (string?)p_C.Attribute("name") == p_Corner);
+                return s_Corner != null && Field(s_Corner, p_Axis) is { } s_V ? float.Parse(s_V, System.Globalization.CultureInfo.InvariantCulture) : 0;
+            }
+            return [C("Min", "x"), C("Min", "y"), C("Max", "x"), C("Max", "y")];
+        }
+        TerrainMaskSourceNode Load(string p_Guid)
+        {
+            var s_Instance = s_Instances[p_Guid];
+            var s_Node = new TerrainMaskSourceNode();
+            if (Field(s_Instance, "NodeUsage") is { } s_Usage)
+                s_Node.Usage = Enum.Parse<TerrainMaskTreeBuilder.NodeUsage>(s_Usage.Replace("RasterNodeUsage_", ""));
+            var s_Children = s_Instance.Elements("array").FirstOrDefault(p_A => (string?)p_A.Attribute("name") == "Children")?.Elements("item").ToList();
+            if (s_Children is { Count: > 0 })
+            {
+                if (s_Children.Count != 4) throw new InvalidDataException($"raster node {p_Guid} has {s_Children.Count} children");
+                s_Node.Children = s_Children.Select(p_I => Load((string)p_I.Attribute("ref")!)).ToArray();
+            }
+            else if (Field(s_Instance, "RasterFile") is { Length: > 0 } s_File)
+            {
+                var s_Path = Path.Combine(s_Directory, s_File);
+                var s_N = (int)s_Raster.DataSamplesPerNodeSide;
+                if (!File.Exists(s_Path)) s_Node.Samples = new byte[s_N * s_N];
+                else
+                {
+                    var s_Rgba = Png.Read(File.ReadAllBytes(s_Path), out var s_W, out var s_H);
+                    if (s_W != s_N || s_H != s_N)
+                        throw new InvalidDataException($"Texture \"{s_Path}\" does not have the expected resolution. Is ({s_W}x{s_H}), expected ({s_N}x{s_N}).");
+                    s_Node.Samples = new byte[s_N * s_N];
+                    for (var i = 0; i < s_Node.Samples.Length; ++i) s_Node.Samples[i] = s_Rgba[i * 4];
+                }
+            }
+            return s_Node;
+        }
+        var s_RootCov = Coverage(s_Instances[s_RootGuid]);
+        (s_Raster.WorldCoverageMinX, s_Raster.WorldCoverageMinZ, s_Raster.WorldCoverageMaxX, s_Raster.WorldCoverageMaxZ) = (s_RootCov[0], s_RootCov[1], s_RootCov[2], s_RootCov[3]);
+        s_Raster.Root = Load(s_RootGuid);
+        return s_Raster;
+    }
 }
 
 /// <summary>A RasterQuadtreeNodeData: children in the engine's order (offsets x 0,1,1,0 / z 0,0,1,1).</summary>
