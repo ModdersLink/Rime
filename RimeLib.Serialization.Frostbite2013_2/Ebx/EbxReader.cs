@@ -129,6 +129,41 @@ public class EbxReader : IDisposable
         return s_Types[(int)new InstanceEntry(s_Reader).TypeDescriptorIndex].Name;
     }
 
+    /// <summary>
+    /// The type names of every instance range of an EBX partition (the classes the game instantiates when it loads
+    /// it), from the metadata alone.
+    /// </summary>
+    public static IEnumerable<string?> ReadInstanceTypeNames(byte[] p_Ebx)
+    {
+        using var s_Source = new RimeReader(new MemoryStream(p_Ebx));
+        var s_Magic = s_Source.ReadBytes(4);
+        s_Source.Seek(-4, SeekOrigin.Current);
+
+        RimeReader s_Reader;
+        if (IsLittleEndian(s_Magic))
+            s_Reader = new RimeReader(s_Source, Endianness.LittleEndian, false);
+        else if (IsBigEndian(s_Magic))
+            s_Reader = new RimeReader(s_Source, Endianness.BigEndian, false);
+        else
+            throw new Exception("The supplied file has an invalid magic header.");
+
+        var s_Header = new StreamingPartitionHeader(s_Reader);
+        s_Reader.Align(16);
+        s_Reader.Seek(s_Header.ImportCount * ImportEntry.SizeOf, SeekOrigin.Current);
+        var s_Strings = TypeStrings(s_Reader, s_Header.TypeStringTableSize);
+
+        for (var i = 0; i < s_Header.FieldDescriptorCount; ++i)
+            _ = new FieldDescriptor(s_Reader, s_Strings);
+        var s_Types = new List<TypeDescriptor>(s_Header.TypeDescriptorCount);
+        for (var i = 0; i < s_Header.TypeDescriptorCount; ++i)
+            s_Types.Add(new TypeDescriptor(s_Reader, s_Strings));
+
+        var s_Names = new List<string?>(s_Header.RangeCount);
+        for (var i = 0; i < s_Header.RangeCount; ++i)
+            s_Names.Add(s_Types[new InstanceEntry(s_Reader).TypeDescriptorIndex].Name);
+        return s_Names;
+    }
+
     private static Dictionary<uint, string> TypeStrings(RimeReader p_Reader, int p_Size)
     {
         var s_Strings = new Dictionary<uint, string>();

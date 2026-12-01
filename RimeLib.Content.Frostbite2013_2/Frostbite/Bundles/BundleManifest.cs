@@ -30,7 +30,7 @@ internal static class PatchedBundleCache
             return null;
 
         var s_Key = $"{p_Sb.Path}|{p_Bundle.ContainedBundle.Offset}|{p_Bundle.PatchBundle.Offset}|{p_PatchEndianness}";
-        var s_Lazy = s_Bundles.GetOrAdd(s_Key, _ => new Lazy<byte[]?>(() => Rebuild(p_Sb, p_Bundle, p_FileEndianness, p_PatchEndianness)));
+        var s_Lazy = s_Bundles.GetOrAdd(s_Key, _ => new Lazy<byte[]?>(() => RebuildKept(p_Sb, p_Bundle, p_FileEndianness, p_PatchEndianness)));
         var s_Data = s_Lazy.Value;
         if (s_Data == null || p_Seek + p_Length > s_Data.Length)
             return null;
@@ -38,7 +38,9 @@ internal static class PatchedBundleCache
         return new RimeReader(new MemoryStream(s_Data, (int)p_Seek, (int)p_Length, false), p_PatchEndianness);
     }
 
-    private static byte[]? Rebuild(SuperbundleEntry p_Sb, BundleManifest p_Bundle, Endianness p_FileEndianness, Endianness p_PatchEndianness)
+    /// <summary>The patched bundle rebuilt whole, not kept (null if it can't be): for reading every entry of a bundle
+    /// once, whatever its size.</summary>
+    internal static byte[]? Rebuild(SuperbundleEntry p_Sb, BundleManifest p_Bundle, Endianness p_FileEndianness, Endianness p_PatchEndianness)
     {
         try
         {
@@ -49,18 +51,24 @@ internal static class PatchedBundleCache
             s_Patch.Seek(p_Bundle.PatchBundle!.Offset, SeekOrigin.Begin);
             s_Patch = new LimitedRimeReader(s_Patch, p_Bundle.PatchBundle.Size);
             using var s_Reader = new RimePatchReader(s_Base, s_Patch, p_PatchEndianness);
-            var s_Data = s_Reader.ReadBytes((int)s_Reader.Length);
-            if (System.Threading.Interlocked.Add(ref s_Size, s_Data.Length) > c_Budget)
-            {
-                s_Bundles.Clear();
-                System.Threading.Interlocked.Exchange(ref s_Size, s_Data.Length);
-            }
-            return s_Data;
+            return s_Reader.ReadBytes((int)s_Reader.Length);
         }
         catch
         {
             return null;
         }
+    }
+
+    private static byte[]? RebuildKept(SuperbundleEntry p_Sb, BundleManifest p_Bundle, Endianness p_FileEndianness, Endianness p_PatchEndianness)
+    {
+        var s_Data = Rebuild(p_Sb, p_Bundle, p_FileEndianness, p_PatchEndianness);
+        if (s_Data == null) return null;
+        if (System.Threading.Interlocked.Add(ref s_Size, s_Data.Length) > c_Budget)
+        {
+            s_Bundles.Clear();
+            System.Threading.Interlocked.Exchange(ref s_Size, s_Data.Length);
+        }
+        return s_Data;
     }
 }
 
@@ -76,6 +84,9 @@ internal static class PatchedBundleCache
     private long m_SeekOffset;
 
     private long m_OriginalSize;
+
+    /// <summary>Where this entry is in its bundle rebuilt from the patch (a patched entry's bytes as stored there).</summary>
+    internal (long Offset, long Length) PatchedRange => (m_SeekOffset, m_OriginalSize);
 
     internal EbxEntry(string p_Name, Sha1 p_Hash, BundleManifest.EntryRecord p_Record, long p_SeekOffset,
         SuperbundleEntry p_Superbundle, BundleManifest p_Bundle)
@@ -190,6 +201,9 @@ public class ResourceEntry : IReadableObjectWithHash
 
     private long m_OriginalSize;
 
+    /// <summary>Where this entry is in its bundle rebuilt from the patch (a patched entry's bytes as stored there).</summary>
+    internal (long Offset, long Length) PatchedRange => (m_SeekOffset, m_OriginalSize);
+
     internal ResourceEntry(string p_Name, 
                            Sha1 p_Hash, 
                            uint p_Type, 
@@ -285,6 +299,9 @@ public class BundleChunkEntry : ChunkEntry
 
     private long m_SeekOffset;
     private long m_Size;
+
+    /// <summary>Where this chunk is in its bundle rebuilt from the patch (a patched chunk's bytes as stored there).</summary>
+    internal (long Offset, long Length) PatchedRange => (m_SeekOffset, m_Size);
 
     internal BundleChunkEntry(Sha1 p_Hash, BundleManifest.ChunkEntry p_Entry, long p_SeekOffset, SuperbundleEntry p_Superbundle, BundleManifest p_Bundle, ChunkMetaEntry p_Meta) :
         base(p_Entry.Id)
