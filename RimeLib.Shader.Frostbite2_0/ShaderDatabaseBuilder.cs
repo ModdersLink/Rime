@@ -40,6 +40,13 @@ public class ShaderDatabaseBuilder : IShaderDatabaseBuilder
 
     public ISet<uint> GetShaderKeys(byte[] p_Data) => Read(p_Data).Databases.Values.SelectMany(p_D => p_D.ShaderInfos).Select(p_S => p_S.Key).ToHashSet();
 
+    public (ISet<uint> Keys, IReadOnlyCollection<string>? RenderPaths) GetShaderKeysAndRenderPaths(byte[] p_Data)
+    {
+        var s_Container = Read(p_Data);
+        return (s_Container.Databases.Values.SelectMany(p_D => p_D.ShaderInfos).Select(p_S => p_S.Key).ToHashSet(),
+            s_Container.Databases.Values.Select(p_D => p_D.RenderPath.ToString()).ToList());
+    }
+
     public uint GetShaderKey(string p_Name) => RimeLib.Frostbite.Utils.HashQuickLowerCase(p_Name);
 
     public ShaderDeclarations GetDeclarations(byte[] p_Data)

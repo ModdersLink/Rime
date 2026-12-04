@@ -120,7 +120,36 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 $"{s_DefaultNames.Count} the engine's, {s_Generated.Count} named after a bundle partition.");
 
             p_Writer.WriteLine($"[t] defaults {s_Sw.Elapsed.TotalSeconds:0.0} s");
-            var s_Data = s_Builder.Build(s_Sources.Select(p_S => p_S.Load), s_Shaders, AllSolutions, p_Writer, out var s_Missing);
+            // The merge reads only what it is given: the sources in order, the shaders, the options. A database holding
+            // none of the shaders adds nothing, except the empty database of a render path it is the first to have
+            // (the merge starts each render path's output from the first source with it), so only those are read.
+            var s_WantedKeys = s_Shaders.Select(s_Builder.GetShaderKey).ToHashSet();
+            var s_Paths = new HashSet<string>();
+            var s_Read = s_Sources.Where(p_S =>
+            {
+                var s_NewPath = p_S.RenderPaths == null || p_S.RenderPaths.Any(p_P => !s_Paths.Contains(p_P));
+                if (p_S.RenderPaths != null)
+                    s_Paths.UnionWith(p_S.RenderPaths);
+                return s_NewPath || p_S.Keys.Overlaps(s_WantedKeys);
+            }).ToList();
+            p_Writer.WriteLine($"[t] sources: {s_Read.Count} of {s_Sources.Count} hold a shader it needs or start a render path");
+            // and a merge already made from the same: kept by those inputs
+            var s_BuildKey = BuildCache.Key("shaderdb-merge", new[] { "v1", AllSolutions.ToString() }
+                .Concat(s_Read.Select(p_S => p_S.Name)).Append("--").Concat(s_Shaders));
+            byte[] s_Data;
+            List<string> s_Missing;
+            if (BuildCache.Has(s_BuildKey, "data", "missing"))
+            {
+                s_Data = BuildCache.ReadBytes(s_BuildKey!, "data");
+                s_Missing = BuildCache.ReadLines(s_BuildKey!, "missing").ToList();
+                p_Writer.WriteLine("merge from the build cache");
+            }
+            else
+            {
+                s_Data = s_Builder.Build(s_Read.Select(p_S => p_S.Load), s_Shaders, AllSolutions, p_Writer, out s_Missing);
+                BuildCache.Write(s_BuildKey, "data", s_Data);
+                BuildCache.Write(s_BuildKey, "missing", s_Missing);
+            }
             p_Writer.WriteLine($"[t] build {s_Sw.Elapsed.TotalSeconds:0.0} s");
             foreach (var s_Shader in s_Missing)
                 p_Writer.WriteLine($"  NO SOURCE {s_Shader}");

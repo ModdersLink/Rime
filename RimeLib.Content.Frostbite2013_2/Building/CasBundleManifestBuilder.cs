@@ -94,6 +94,43 @@ public class CasBundleManifestBuilder
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte[]> s_EncodeCache = new();
     private static long s_EncodeCacheBytes;
 
+    // The game's own entries that go inline (patched ones, ones only the patch catalogs hold): read (a patched one
+    // replays its bundle's patch) and compressed once per process, by the entry - the game's data never changes and a
+    // level build inlines the same ones every time. Bounded: dropped whole past the budget.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (byte[] Stored, int RawLength, Sha1 Hash)> s_GameInline = new();
+    private static long s_GameInlineBytes;
+    private const long GameInlineMaxBytes = 512L << 20;
+
+    /// <summary>What identifies a mounted game entry's bytes (null: not a game entry).</summary>
+    private static string? GameKey(IReadableObject p_Object) => Source(p_Object) is ({ } s_Entry, var s_Inline) ? s_Entry switch
+    {
+        CasBundle.Ebx e => $"ebx:{e.Hash}:{e.Size}:{e.OriginalSize}:{e.CasPatchType}:{e.BaseHash}:{e.DeltaIndex}:{e.DeltaHash}:{s_Inline != null}",
+        CasBundle.Resource r => $"res:{r.Hash}:{r.Size}:{r.OriginalSize}:{r.CasPatchType}:{r.BaseHash}:{r.DeltaIndex}:{r.DeltaHash}:{s_Inline != null}",
+        CasBundle.Chunk c => $"chunk:{c.Id}:{c.Hash}:{c.Size}:{c.RangeStart}:{c.RangeEnd}:{c.LogicalOffset}:{c.LogicalSize}:{c.CasPatchType}:{c.BaseHash}:{c.DeltaIndex}:{c.DeltaHash}:{s_Inline != null}",
+        _ => null,
+    } : null;
+
+    /// <summary>An object's payload as stored inline (codec blocks), its raw length and the stored bytes' sha1.</summary>
+    private static (byte[] Stored, int RawLength, Sha1 Hash) Inlined(IReadableObject p_Object, CodecMethod p_Method)
+    {
+        var s_Key = GameKey(p_Object) is { } s_Game ? $"{s_Game}:{p_Method}:{InlineLevel}" : null;
+        if (s_Key != null && s_GameInline.TryGetValue(s_Key, out var s_Hit))
+            return s_Hit;
+        var s_Raw = ReadAll(p_Object);
+        var s_Stored = Encode(s_Raw, p_Method);
+        var s_Result = (s_Stored, s_Raw.Length, Sha1.FromData(s_Stored));
+        if (s_Key != null)
+        {
+            if (System.Threading.Interlocked.Add(ref s_GameInlineBytes, s_Stored.Length) > GameInlineMaxBytes)
+            {
+                s_GameInline.Clear();
+                System.Threading.Interlocked.Exchange(ref s_GameInlineBytes, s_Stored.Length);
+            }
+            s_GameInline[s_Key] = s_Result;
+        }
+        return s_Result;
+    }
+
     private static byte[] EncodeUncached(byte[] p_Raw, CodecMethod p_Method)
     {
         var s_Stream = new MemoryStream();
@@ -149,10 +186,9 @@ public class CasBundleManifestBuilder
             };
         }
 
-        var s_Raw = ReadAll(p_Object);
-        var s_Stored = Encode(s_Raw);
+        var (s_Stored, s_RawLength, s_Hash) = Inlined(p_Object, CodecMethod.Zlib);
         Count(s_Stored);
-        return new CasBundle.Ebx { Name = p_Name, Hash = Sha1.FromData(s_Stored), Size = s_Stored.Length, OriginalSize = s_Raw.Length, InlineData = s_Stored };
+        return new CasBundle.Ebx { Name = p_Name, Hash = s_Hash, Size = s_Stored.Length, OriginalSize = s_RawLength, InlineData = s_Stored };
     }
 
     private CasBundle.Resource Resource(string p_Name, IResourceObject p_Object)
@@ -177,15 +213,14 @@ public class CasBundleManifestBuilder
             };
         }
 
-        var s_Raw = ReadAll(p_Object);
-        var s_Stored = Encode(s_Raw);
+        var (s_Stored, s_RawLength, s_Hash) = Inlined(p_Object, CodecMethod.Zlib);
         Count(s_Stored);
         return new CasBundle.Resource
         {
             Name = p_Name,
-            Hash = Sha1.FromData(s_Stored),
+            Hash = s_Hash,
             Size = s_Stored.Length,
-            OriginalSize = s_Raw.Length,
+            OriginalSize = s_RawLength,
             ResourceType = (int)p_Object.GetResourceType(),
             Meta = p_Object.TryGetMeta(out var s_Meta) ? s_Meta : Array.Empty<byte>(),
             ResourceIdInt = (long)p_Object.GetId(p_Name).Id,
@@ -220,16 +255,15 @@ public class CasBundleManifestBuilder
         // 0x10008 stride
         // and the game's own copies are so (73ddcc80-...-58ac: 0x17748 bytes as two "none" blocks, 0x17758 stored).
         // Raw bytes are read as block headers, putting every chunk after them out of step.
-        var s_Raw = ReadAll(p_Object);
-        var s_Stored = Encode(s_Raw, p_Id.HasCompressionFlag() ? CodecMethod.Zlib : CodecMethod.None);
+        var (s_Stored, s_RawLength, s_Hash) = Inlined(p_Object, p_Id.HasCompressionFlag() ? CodecMethod.Zlib : CodecMethod.None);
         Count(s_Stored);
         return new CasBundle.Chunk
         {
             Id = p_Id,
-            Hash = Sha1.FromData(s_Stored),
+            Hash = s_Hash,
             Size = s_Stored.Length,
             LogicalOffset = 0,
-            LogicalSize = (uint)s_Raw.Length,
+            LogicalSize = (uint)s_RawLength,
             InlineData = s_Stored,
         };
     }
