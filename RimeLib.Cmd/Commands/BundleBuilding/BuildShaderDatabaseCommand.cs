@@ -53,10 +53,13 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             var s_Name = Name.ToLowerInvariant();
             var s_Sw = System.Diagnostics.Stopwatch.StartNew();
 
-            // A cached build for the same inputs: this bundle's partitions and what the others draw.
+            // A cached build for the same inputs: this bundle's partitions, the meshes the mesh variation databases cover
+            // (what is drawn through them changes with those, not with the partitions' names) and what the others draw.
             // "drawn-v2": a shaderless material counts the default mesh shader (DrawnShaders)
             var s_CacheKey = BuildCache.Key("shaderdb", new[] { "drawn-v2", s_Name, AllSolutions.ToString(), Always ?? "" }
                 .Concat(s_BundleContext.GetPartitions().Keys.Select(p_N => p_N.ToLowerInvariant()).OrderBy(p_N => p_N, StringComparer.Ordinal))
+                .Append("--")
+                .Concat(s_SbContext.DerivedMeshes.SelectMany(p_D => p_D.Value.Select(p_M => p_D.Key.ToLowerInvariant() + "|" + p_M)).OrderBy(p_N => p_N, StringComparer.Ordinal))
                 .Append("--")
                 .Concat(s_SbContext.DrawnShaders.OrderBy(p_N => p_N, StringComparer.Ordinal)));
             if (BuildCache.Has(s_CacheKey, "toadd", "meta", "data", "textures"))
