@@ -13,7 +13,8 @@ namespace RimeLib.Cmd
     /// The shaders a bundle's content draws with. A mesh draws with what its mesh variation database
     /// entries bind (a material variation's shader replaces the material's), so the shaders mesh
     /// partitions reference count only through those entries, or where a mesh is drawn without them
-    /// (mesh particles).
+    /// (mesh particles). A drawn material that names no shader draws with the engine's default mesh shader
+    /// (Systems/Mesh/DefaultShader), so that one counts for it.
     /// </summary>
     internal sealed class DrawnShaders
     {
@@ -23,6 +24,7 @@ namespace RimeLib.Cmd
         private readonly IMeshVariationRules m_Rules;
         private readonly Dictionary<GUID, DatabasePartitionBase?> m_Partitions = new();
         private readonly HashSet<string> m_Shaders = new(StringComparer.OrdinalIgnoreCase);
+        private const string c_DefaultMeshShader = "systems/mesh/defaultshader";
 
         private DrawnShaders(IEngineMounter p_Mounter, Func<string, bool> p_IsShader)
         {
@@ -81,18 +83,25 @@ namespace RimeLib.Cmd
             foreach (var (_, _, s_Entry) in m_Rules.ReadEntries(p_Partition))
             foreach (var s_Material in m_Rules.GetDrawnMaterials(s_Entry))
             {
-                if (Get(s_Material.PartitionGuid)?.Instances.FirstOrDefault(p_I => p_I != null && p_I.InstanceId == s_Material.InstanceId) is { } s_Instance)
-                    AddShaders(s_Instance);
+                if (Get(s_Material.PartitionGuid)?.Instances.FirstOrDefault(p_I => p_I != null && p_I.InstanceId == s_Material.InstanceId) is { } s_Instance
+                    && !AddShaders(s_Instance) && m_IsShader(c_DefaultMeshShader))
+                    m_Shaders.Add(c_DefaultMeshShader);
             }
         }
 
-        private void AddShaders(DataContainerBase p_Instance)
+        // the shaders the instance references; false when it references none
+        private bool AddShaders(DataContainerBase p_Instance)
         {
+            var s_Any = false;
             foreach (var (_, s_Ref) in AnalyzeRegistryCommand.References(p_Instance, p_Instance.GetType().Name, 0))
             {
                 if (m_Mounter.TryGetPartitionByGuid(s_Ref.PartitionGuid, out var s_Target, out _) && m_IsShader(s_Target.ToLowerInvariant()))
+                {
                     m_Shaders.Add(s_Target.ToLowerInvariant());
+                    s_Any = true;
+                }
             }
+            return s_Any;
         }
 
         /// <summary>A partition of the bundle, or else the mounted one.</summary>

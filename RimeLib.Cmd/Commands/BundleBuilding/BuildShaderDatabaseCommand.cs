@@ -54,7 +54,8 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             var s_Sw = System.Diagnostics.Stopwatch.StartNew();
 
             // A cached build for the same inputs: this bundle's partitions and what the others draw.
-            var s_CacheKey = BuildCache.Key("shaderdb", new[] { s_Name, AllSolutions.ToString(), Always ?? "" }
+            // "drawn-v2": a shaderless material counts the default mesh shader (DrawnShaders)
+            var s_CacheKey = BuildCache.Key("shaderdb", new[] { "drawn-v2", s_Name, AllSolutions.ToString(), Always ?? "" }
                 .Concat(s_BundleContext.GetPartitions().Keys.Select(p_N => p_N.ToLowerInvariant()).OrderBy(p_N => p_N, StringComparer.Ordinal))
                 .Append("--")
                 .Concat(s_SbContext.DrawnShaders.OrderBy(p_N => p_N, StringComparer.Ordinal)));
