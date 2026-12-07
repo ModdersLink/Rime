@@ -49,7 +49,8 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             var s_Sw = System.Diagnostics.Stopwatch.StartNew();
 
             // A cached build for the same inputs: this bundle's partitions and the meshes other bundles' databases took.
-            var s_CacheKey = BuildCache.Key("mvdb", new[] { s_Root }
+            // "plain-v2": a plainly used mesh no game database has gets the engine's plain entry (MeshVariationDeriver)
+            var s_CacheKey = BuildCache.Key("mvdb", new[] { "plain-v2", s_Root }
                 .Concat(s_BundleContext.GetPartitions().Keys.Select(p_N => p_N.ToLowerInvariant()).Where(p_N => p_N != s_Name).OrderBy(p_N => p_N, StringComparer.Ordinal))
                 .Append("--")
                 .Concat(s_SbContext.DerivedMeshes.Where(p_D => !string.Equals(p_D.Key, s_Root, StringComparison.OrdinalIgnoreCase))

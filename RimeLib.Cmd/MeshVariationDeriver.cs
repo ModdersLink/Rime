@@ -251,6 +251,14 @@ namespace RimeLib.Cmd
                     s_Keys.Add((s_Mesh, 0u));
             }
 
+            // a mesh used plainly that no database in the game has a plain entry for: the engine's pipeline makes one
+            foreach (var s_Mesh in p_PlainMeshes)
+            {
+                if (!Pool.ContainsKey((s_Mesh, 0u)) && m_Deriver.Instances.TryGetValue(s_Mesh, out var s_Found)
+                    && m_Rules.CreatePlainEntry(s_Found.Instance) is { } s_Made)
+                    Pool[(s_Mesh, 0u)] = new() { ("(made: no database has it)", m_Rules.Fingerprint(s_Made), s_Made) };
+            }
+
             s_Keys.IntersectWith(Pool.Keys);
             return s_Keys;
         }
