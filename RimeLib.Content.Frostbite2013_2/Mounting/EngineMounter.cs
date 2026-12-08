@@ -225,6 +225,21 @@ public class EngineMounter : IEngineMounter
         }
     }
 
+    public bool TryGetChunkMeta(string p_Bundle, int p_AssetNameHash, [NotNullWhen(true)] out DbObject? p_Meta)
+    {
+        p_Meta = null;
+        IEnumerable<ChunkEntry.ChunkMetaEntry>? s_Table = null;
+        if (m_CasBundles.TryGetValue(p_Bundle.ToLowerInvariant(), out var s_CasBundle))
+            s_Table = s_CasBundle.Current.ChunkMeta;
+        else if (m_Bundles.TryGetValue(p_Bundle.ToLowerInvariant(), out var s_Bundle))
+            s_Table = s_Bundle.ChunkMetaEntries;
+        var s_Entry = s_Table?.FirstOrDefault(p_E => p_E.AssetNameHash == p_AssetNameHash);
+        if (s_Entry == null)
+            return false;
+        p_Meta = DbObjectConverter.ToDbObject(s_Entry);
+        return true;
+    }
+
     public IEnumerable<GUID> GetChunksInBundle(string p_Bundle)
     {
         if (m_CasBundles.TryGetValue(p_Bundle.ToLowerInvariant(), out var s_CasBundle))

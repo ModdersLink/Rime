@@ -39,6 +39,8 @@ namespace RimeLib.Cmd
         // The partition that first referenced each queued one, for the log.
         private readonly Dictionary<string, string> m_ReferencedFrom = new(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> m_SeenResources = new(StringComparer.OrdinalIgnoreCase);
+        // The bundle each added resource's copy came from: its chunks are taken from the same bundle (see ProcessChunk).
+        private readonly Dictionary<string, string> m_ResourceBundles = new(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<GUID> m_SeenChunks = new();
 
         private readonly List<string> m_Unresolved = new();
@@ -145,6 +147,7 @@ namespace RimeLib.Cmd
 
             m_SeenPartitions.Clear();
             m_SeenResources.Clear();
+            m_ResourceBundles.Clear();
             m_SeenChunks.Clear();
             m_SeenPartitions.UnionWith(m_Context.GetPartitions().Keys);
             m_SeenResources.UnionWith(m_Context.GetResources().Keys);
@@ -434,6 +437,8 @@ namespace RimeLib.Cmd
 
             m_Context.AddResource(p_Name, s_Variant);
             m_AddedResources++;
+            if (s_Variant.GetContainedBundle() is { } s_ResourceBundle)
+                m_ResourceBundles[p_Name] = s_ResourceBundle;
 
             var s_Type = s_Variant.GetResourceType();
             m_Log.WriteLine($"RES  {p_Name} ({s_Type})");
@@ -447,6 +452,22 @@ namespace RimeLib.Cmd
                 m_Log.WriteLine($"PAY  {p_Name} -> res {s_PayloadResource}");
 
             Enqueue(s_References, $"res {p_Name}");
+        }
+
+        private IChunkMetaWriter? m_ChunkMetaWriter;
+        private bool m_ChunkMetaWriterTried;
+
+        /// <summary>The mounted engine's chunk meta writer, or null when it has none.</summary>
+        private IChunkMetaWriter? ChunkMetaWriter()
+        {
+            if (!m_ChunkMetaWriterTried)
+            {
+                m_ChunkMetaWriterTried = true;
+                var s_Engine = m_Mounter.GetEngineType();
+                if (EngineInterfaceRegistry.IsSupported<IChunkMetaWriter>(s_Engine))
+                    m_ChunkMetaWriter = EngineInterfaceRegistry.Create<IChunkMetaWriter>(s_Engine);
+            }
+            return m_ChunkMetaWriter;
         }
 
         /// <summary>The asset a chunk was reached from: "name#Type" or "res name" -> name.</summary>
@@ -497,7 +518,23 @@ namespace RimeLib.Cmd
             // finds twice and stops on ("appears more than once"), or a sound wave's chunk nobody claims.
             IChunkVariant? s_Variant = null;
             var s_Owner = !string.IsNullOrEmpty(p_AssetName) ? p_AssetName! : OwnerOf(p_Origin);
-            if (!string.IsNullOrEmpty(s_Owner))
+
+            // The copy in the bundle the owner resource was taken from: a resource and the chunk slice it reads go
+            // together (an expansion's bundles each ship their own version of a texture, naming its own chunk and range),
+            // and the chunk meta goes with them - a table keyed by the owner's name hash, not one entry per chunk
+            // (rime's per-chunk pairing is by index, which the non-cas bundles do not keep), so that bundle's entry for
+            // the owner is looked up by hash.
+            if (!string.IsNullOrEmpty(s_Owner) && m_ResourceBundles.TryGetValue(s_Owner, out var s_OwnerBundle)
+                && s_Chunk.Variants.FirstOrDefault(p_V => p_V.IsInBundle(s_OwnerBundle)) is { } s_Same)
+            {
+                var s_OwnerHash = (int)RimeLib.Frostbite.Utils.HashQuick(s_Owner);
+                // No entry for the owner there: the texture ships without a firstMip, so its chunk carries just its name hash
+                s_Variant = s_Same.GetAssetNameHash() == s_OwnerHash ? s_Same
+                    : m_Mounter.TryGetChunkMeta(s_OwnerBundle, s_OwnerHash, out var s_OwnerMeta) ? s_Same.WithMeta(s_OwnerMeta)
+                    : ChunkMetaWriter() is { } s_Writer ? s_Same.WithMeta(s_Writer.Create(s_OwnerHash, null))
+                    : null;
+            }
+            if (s_Variant == null && !string.IsNullOrEmpty(s_Owner))
             {
                 var s_Hash = (int)RimeLib.Frostbite.Utils.HashQuick(s_Owner);
                 s_Variant = s_Chunk.Variants.FirstOrDefault(p_V => p_V.Cas && p_V.GetAssetNameHash() == s_Hash)

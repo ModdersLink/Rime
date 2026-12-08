@@ -599,6 +599,10 @@ public class BundleManifest
 
     public bool IsDbx => m_Header.IsDbx;
 
+    /// <summary>The bundle's chunk meta table as stored: entries keyed by asset name hash, in no relation to the
+    /// order of the chunks.</summary>
+    public IReadOnlyList<Chunks.ChunkEntry.ChunkMetaEntry> ChunkMetaEntries => m_ChunkMeta;
+
     public BundleManifest(RimeReader p_Reader, SuperbundleEntry p_Superbundle, BundleInfo p_Bundle, bool p_InUpdate, BundleInfo? p_PatchBundle = null)
     {
         ContainedSuperbundle = p_Superbundle;
