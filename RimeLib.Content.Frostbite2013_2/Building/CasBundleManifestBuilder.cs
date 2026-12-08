@@ -257,13 +257,21 @@ public class CasBundleManifestBuilder
         // Raw bytes are read as block headers, putting every chunk after them out of step.
         var (s_Stored, s_RawLength, s_Hash) = Inlined(p_Object, p_Id.HasCompressionFlag() ? CodecMethod.Zlib : CodecMethod.None);
         Count(s_Stored);
+        // A slice of a chunk (a texture's tail mips, firstMip on: the bundle copy starts at a later mip) keeps its logical
+        // range: its bytes start at the 64 KiB block holding the logical offset, and the engine reads
+        // logicalOffset % 0x10000 + logicalSize of them. Shipped as offset 0, a texture whose chunk
+        // meta forces those mips waits for a range the bundle never delivers, and the level load with it.
+        // Only when the bytes read are that slice: a cas chunk copied inline reads as the whole chunk from offset 0 (its
+        // catalog entry, the range not applied), and is shipped as such.
+        var s_LogicalOffset = p_Object.GetLogicalOffset();
+        var s_IsSlice = s_LogicalOffset != 0 && s_RawLength == (s_LogicalOffset & 0xFFFF) + (long)p_Object.GetLogicalSize();
         return new CasBundle.Chunk
         {
             Id = p_Id,
             Hash = s_Hash,
             Size = s_Stored.Length,
-            LogicalOffset = 0,
-            LogicalSize = (uint)s_RawLength,
+            LogicalOffset = s_IsSlice ? s_LogicalOffset : 0,
+            LogicalSize = s_IsSlice ? p_Object.GetLogicalSize() : (uint)s_RawLength,
             InlineData = s_Stored,
         };
     }
