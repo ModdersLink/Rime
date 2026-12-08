@@ -548,10 +548,10 @@ public class BundleManifest
         /// <summary>
         /// How many bytes of chunk data the bundle stores for this entry. A chunk whose logical
         /// range starts inside a 64 KiB block (a texture streaming from a later mip, for example)
-        /// stores that partial block too: (LogicalOffset &amp; 0xFFFF) | LogicalSize. Stepping over
+        /// stores that partial block too: (LogicalOffset &amp; 0xFFFF) + LogicalSize. Stepping over
         /// only LogicalSize put every entry after such a chunk at the wrong offset.
         /// </summary>
-        public uint StoredSize => (LogicalOffset & 0xFFFF) | LogicalSize;
+        public uint StoredSize => (LogicalOffset & 0xFFFF) + LogicalSize;
         
 
         public ChunkEntry(RimeReader p_Reader)
