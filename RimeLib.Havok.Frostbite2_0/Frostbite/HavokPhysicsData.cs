@@ -560,6 +560,8 @@ public class HavokPhysicsData : IFbSerializable
         if (s_ObjectStarts.Length == 0)
             return s_Shapes;
 
+        var s_IsBreakable = s_ClassOf.ContainsValue("hkdBreakableBody");
+
         // Sources of the global fixups, sorted, so the children of an object are the slice that
         // falls inside it.
         var s_FixupSources = s_Instance.ObjectOffsets.Keys.ToArray();
@@ -627,6 +629,31 @@ public class HavokPhysicsData : IFbSerializable
                 // geometry, so it is skipped rather than counted as something unread.
                 case "hkpMoppCode":
                     return;
+
+                // A BREAKABLE's collision (hkdBreakableBody resources: destructible buildings, walls,
+                // market stands) is one hkpExtendedMeshShape whose shapes subparts hold the pieces.
+                // Unwalked, officeannex_01_destruction, storeroom_01_destruction, me_wall_xp_destruction
+                // and every mec_house_*_breakable dumped 0 shapes, so the nav bake had no collision at all
+                // for whole buildings. Only breakables: a static model group's extended mesh is the
+                // level's instancing table (see the note above), which dump_level_placements reads.
+                case "hkpExtendedMeshShape" when s_IsBreakable:
+                {
+                    var s_Subparts = hkpShapeReader.ReadExtendedMeshShapesSubparts(s_Instance.Reader, s_DataStart,
+                                                                                   p_Offset, s_Instance.ArrayOffsets,
+                                                                                   s_Instance.ObjectOffsets);
+
+                    if (s_Subparts == null)
+                    {
+                        Note(s_Name);
+                        return;
+                    }
+
+                    foreach (var (l_Placement, l_Children) in s_Subparts)
+                        foreach (var l_Child in l_Children)
+                            Visit(l_Child, p_Placement.Compose(l_Placement), p_Offset, p_Depth + 1);
+
+                    return;
+                }
 
                 case "hkpConvexTranslateShape":
                 {

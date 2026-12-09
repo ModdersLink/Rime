@@ -345,4 +345,68 @@ public class ShapeReader
                 At(p_Reader, p_DataStart + p_Offset + c_RadiusOffset).ReadSingle(),
                 s_Child);
     }
+
+    // hkpExtendedMeshShape, 32-bit: hkArray<ShapesSubpart> m_shapesSubparts at +196 (data pointer,
+    // then size at +200). A ShapesSubpart is 64 bytes: the 20-byte Subpart header, hkArray of child
+    // shape pointers at +20 (size at +24), hkQuaternion m_rotation at +32, hkVector4 m_translation
+    // at +48. MEASURED on four breakables (me_wall_xp_destruction, storeroom_01_destruction,
+    // officeannex_01_destruction, mec_house_low_03_breakable): the array fixups sit exactly at +196
+    // and subpart+20, the sizes match the pointer slots the fixups resolve (2, 73, ...), the
+    // quaternion is unit length and the cached child count at +228 equals the children found.
+    private const int c_EmsShapesSubpartsOffset = 196;
+    private const int c_EmsShapesSubpartSize = 64;
+    private const int c_EmsSubpartChildrenOffset = 20;
+    private const int c_EmsSubpartRotationOffset = 32;
+    private const int c_EmsSubpartTranslationOffset = 48;
+
+    /// <summary>
+    /// Each shapes subpart of an hkpExtendedMeshShape: where it places its children and which they
+    /// are. Null if the subpart array does not resolve.
+    /// </summary>
+    public static List<(hkpPlacement Placement, List<long> Children)>? ReadExtendedMeshShapesSubparts(
+        LimitedRimeReader p_Reader, long p_DataStart, long p_Offset,
+        IReadOnlyDictionary<long, long> p_ArrayOffsets, IReadOnlyDictionary<long, long> p_ObjectOffsets)
+    {
+        var s_Out = new List<(hkpPlacement, List<long>)>();
+
+        p_Reader.Seek(p_DataStart + p_Offset + c_EmsShapesSubpartsOffset + 4, SeekOrigin.Begin);
+        var s_Count = p_Reader.ReadInt32();
+
+        if (s_Count == 0)
+            return s_Out;
+
+        if (!p_ArrayOffsets.TryGetValue(p_Offset + c_EmsShapesSubpartsOffset, out var s_Subparts))
+            return null;
+
+        for (var i = 0; i < s_Count; ++i)
+        {
+            var s_Subpart = s_Subparts + (long)i * c_EmsShapesSubpartSize;
+
+            p_Reader.Seek(p_DataStart + s_Subpart + c_EmsSubpartChildrenOffset + 4, SeekOrigin.Begin);
+            var s_ChildCount = p_Reader.ReadInt32();
+            var s_Children = new List<long>();
+
+            if (s_ChildCount > 0 && p_ArrayOffsets.TryGetValue(s_Subpart + c_EmsSubpartChildrenOffset, out var s_Slots))
+                for (var c = 0; c < s_ChildCount; ++c)
+                    if (p_ObjectOffsets.TryGetValue(s_Slots + c * 4L, out var s_Child))
+                        s_Children.Add(s_Child);
+
+            p_Reader.Seek(p_DataStart + s_Subpart + c_EmsSubpartRotationOffset, SeekOrigin.Begin);
+            var s_Q = new Quaternion(p_Reader.ReadSingle(), p_Reader.ReadSingle(), p_Reader.ReadSingle(), p_Reader.ReadSingle());
+            var s_T = ReadVector3(p_Reader, p_DataStart + s_Subpart + c_EmsSubpartTranslationOffset);
+
+            if (s_Q.LengthSquared() < 1e-6f)
+                s_Q = Quaternion.Identity;
+
+            var s_M = Matrix4x4.CreateFromQuaternion(Quaternion.Normalize(s_Q));
+
+            // System.Numerics is row-vector: row i is the image of axis i, which is column i of the
+            // column-vector rotation hkpPlacement stores.
+            s_Out.Add((new hkpPlacement(new Vector3(s_M.M11, s_M.M12, s_M.M13),
+                                        new Vector3(s_M.M21, s_M.M22, s_M.M23),
+                                        new Vector3(s_M.M31, s_M.M32, s_M.M33), s_T), s_Children));
+        }
+
+        return s_Out;
+    }
 }
