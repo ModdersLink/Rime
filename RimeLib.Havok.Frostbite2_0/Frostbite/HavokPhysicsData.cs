@@ -503,6 +503,9 @@ public class HavokPhysicsData : IFbSerializable
         return s_Transforms;
     }
 
+    /// <summary>Unread shape class counts per container root for the most recent traversal.</summary>
+    public Dictionary<int, Dictionary<string, int>> LastUnreadByRoot { get; private set; } = new();
+
     /// <summary>
     /// Every leaf shape in the 32-bit packfile, ONCE PER PLACE THE GAME PUTS IT.
     ///
@@ -590,10 +593,17 @@ public class HavokPhysicsData : IFbSerializable
 
         // Which of the container's shapes the walk is under.
         var s_Root = 0;
+        var s_UnreadByRoot = new Dictionary<int, Dictionary<string, int>>();
+        LastUnreadByRoot = s_UnreadByRoot;
 
         void Note(string p_Name)
         {
             s_Unread[p_Name] = s_Unread.TryGetValue(p_Name, out var s_Count) ? s_Count + 1 : 1;
+
+            if (!s_UnreadByRoot.TryGetValue(s_Root, out var s_PerRoot))
+                s_UnreadByRoot[s_Root] = s_PerRoot = new Dictionary<string, int>();
+
+            s_PerRoot[p_Name] = s_PerRoot.TryGetValue(p_Name, out var s_RootCount) ? s_RootCount + 1 : 1;
         }
 
         // Depth is bounded because a list can hold a list -- 325 of BF3's do -- and a malformed
@@ -638,7 +648,7 @@ public class HavokPhysicsData : IFbSerializable
                 // level's instancing table (see the note above), which dump_level_placements reads.
                 case "hkpExtendedMeshShape" when s_IsBreakable:
                 {
-                    var s_Subparts = hkpShapeReader.ReadExtendedMeshShapesSubparts(s_Instance.Reader, s_DataStart,
+                    var s_Subparts = ShapeReader.ReadExtendedMeshShapesSubparts(s_Instance.Reader, s_DataStart,
                                                                                    p_Offset, s_Instance.ArrayOffsets,
                                                                                    s_Instance.ObjectOffsets);
 

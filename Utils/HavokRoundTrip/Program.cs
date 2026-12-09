@@ -288,10 +288,13 @@ static int DumpOne(string p_Path, string? p_Out)
     s_Text.Write(string.Join(",", s_Census.OrderBy(p => p.Key).Select(p => $"\"{p.Key}\":{p.Value}")));
     s_Text.Write("},\"unread\":{");
     s_Text.Write(string.Join(",", s_Unread.OrderBy(p => p.Key).Select(p => $"\"{p.Key}\":{p.Value}")));
+    s_Text.Write("},\"unreadByRoot\":{");
+    s_Text.Write(string.Join(",", s_Data.LastUnreadByRoot.OrderBy(p => p.Key).Select(p =>
+        $"\"{p.Key}\":{{" + string.Join(",", p.Value.OrderBy(q => q.Key).Select(q => $"\"{q.Key}\":{q.Value}")) + "}")));
     s_Text.Write("},\"shapes\":[");
 
     s_Text.Write(string.Join(",", s_Shapes.Select(p =>
-        $"{{\"kind\":\"{p.Kind}\",\"offset\":{p.Offset},\"placement\":{p.PlacementOffset}," +
+        $"{{\"kind\":\"{p.Kind}\",\"root\":{p.Root},\"offset\":{p.Offset},\"placement\":{p.PlacementOffset}," +
         $"\"radius\":{F(p.Radius)},\"cylinderRadius\":{F(p.CylinderRadius)}," +
         $"\"connectivity\":{(p.HasConnectivity ? "true" : "false")}," +
         $"\"centre\":[{F(p.Centre.X)},{F(p.Centre.Y)},{F(p.Centre.Z)}]," +
