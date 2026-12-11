@@ -11,13 +11,9 @@ using Semaphore = Silk.NET.Vulkan.Semaphore;
 namespace RimeLib.UI.Rendering.Vulkan;
 
 /// <summary>
-/// What a frame renders into: a framebuffer (colour + depth) of a given size.
-/// </summary>
-public readonly record struct RenderTarget(Framebuffer Framebuffer, uint Width, uint Height);
-
-/// <summary>
-/// One image of a <see cref="VulkanSwapchain"/>: a colour image exported to Avalonia's compositor, its
-/// depth buffer, and the semaphores that hand the image back and forth between the two GPU users.
+/// One image of a <see cref="VulkanSwapchain"/>: a colour image exported to Avalonia's compositor, the
+/// <see cref="FrameAttachments"/> rendered alongside it, and the semaphores that hand the image back and
+/// forth between the two GPU users.
 /// Rendering waits until the compositor has finished reading the previous frame, and the compositor
 /// waits until rendering has finished.
 /// </summary>
@@ -36,10 +32,7 @@ internal sealed class SharedImage : IAsyncDisposable
     private readonly ImageView m_ColorView;
     private readonly ulong m_ColorMemorySize;
 
-    private readonly Image m_DepthImage;
-    private readonly DeviceMemory m_DepthMemory;
-    private readonly ImageView m_DepthView;
-    private readonly Framebuffer m_Framebuffer;
+    private readonly FrameAttachments m_Attachments;
 
     private readonly CommandBuffer m_CommandBuffer;
     private readonly Fence m_Fence;
@@ -64,13 +57,8 @@ internal sealed class SharedImage : IAsyncDisposable
         Size = p_Size;
 
         (m_ColorImage, m_ColorMemory, m_ColorMemorySize) = CreateColorImage();
-        m_ColorView = CreateView(m_ColorImage, p_Context.ColorFormat, ImageAspectFlags.ColorBit);
-
-        m_DepthImage = CreateImage(p_Context.DepthFormat, ImageUsageFlags.DepthStencilAttachmentBit, null);
-        m_DepthMemory = AllocateAndBind(m_DepthImage, null, out _);
-        m_DepthView = CreateView(m_DepthImage, p_Context.DepthFormat, ImageAspectFlags.DepthBit);
-
-        m_Framebuffer = CreateFramebuffer();
+        m_ColorView = p_Context.CreateImageView(m_ColorImage, p_Context.ColorFormat, ImageAspectFlags.ColorBit);
+        m_Attachments = new FrameAttachments(p_Context, m_ColorView, p_Size);
         m_CommandBuffer = AllocateCommandBuffer();
         m_Fence = CreateFence();
 
@@ -92,7 +80,7 @@ internal sealed class SharedImage : IAsyncDisposable
     /// </summary>
     public Task? LastPresent { get; private set; }
 
-    public RenderTarget Target => new(m_Framebuffer, (uint)Size.Width, (uint)Size.Height);
+    public RenderTarget Target => m_Attachments.Target;
 
     /// <summary>
     /// Starts recording a frame into this image.
@@ -247,10 +235,7 @@ internal sealed class SharedImage : IAsyncDisposable
         s_Api.DestroySemaphore(s_Device, m_ImageAvailable, null);
         s_Api.DestroySemaphore(s_Device, m_RenderFinished, null);
         s_Api.DestroySemaphore(s_Device, m_Timeline, null);
-        s_Api.DestroyFramebuffer(s_Device, m_Framebuffer, null);
-        s_Api.DestroyImageView(s_Device, m_DepthView, null);
-        s_Api.DestroyImage(s_Device, m_DepthImage, null);
-        s_Api.FreeMemory(s_Device, m_DepthMemory, null);
+        m_Attachments.Destroy();
         s_Api.DestroyImageView(s_Device, m_ColorView, null);
         s_Api.DestroyImage(s_Device, m_ColorImage, null);
         s_Api.FreeMemory(s_Device, m_ColorMemory, null);
@@ -268,7 +253,7 @@ internal sealed class SharedImage : IAsyncDisposable
                 SType = StructureType.ExportMetalObjectCreateInfoExt,
                 ExportObjectType = ExportMetalObjectTypeFlagsEXT.IosurfaceBitExt,
             };
-            return (CreateImage(m_Context.ColorFormat, c_ColorUsage, &s_MetalExport), default, 0);
+            return (CreateColorImage(&s_MetalExport), default, 0);
         }
 
         var s_HandleType = GetMemoryHandleType();
@@ -277,14 +262,14 @@ internal sealed class SharedImage : IAsyncDisposable
             SType = StructureType.ExternalMemoryImageCreateInfo,
             HandleTypes = s_HandleType,
         };
-        var s_Image = CreateImage(m_Context.ColorFormat, c_ColorUsage, &s_ExternalInfo);
+        var s_Image = CreateColorImage(&s_ExternalInfo);
 
         var s_ExportInfo = new ExportMemoryAllocateInfo
         {
             SType = StructureType.ExportMemoryAllocateInfo,
             HandleTypes = s_HandleType,
         };
-        var s_Memory = AllocateAndBind(s_Image, &s_ExportInfo, out var s_Size);
+        var s_Memory = m_Context.AllocateImageMemory(s_Image, out var s_Size, &s_ExportInfo);
         return (s_Image, s_Memory, s_Size);
     }
 
@@ -292,89 +277,8 @@ internal sealed class SharedImage : IAsyncDisposable
         ? ExternalMemoryHandleTypeFlags.OpaqueWin32Bit
         : ExternalMemoryHandleTypeFlags.OpaqueFDBit;
 
-    private unsafe Image CreateImage(Format p_Format, ImageUsageFlags p_Usage, void* p_Next)
-    {
-        var s_CreateInfo = new ImageCreateInfo
-        {
-            SType = StructureType.ImageCreateInfo,
-            PNext = p_Next,
-            Flags = p_Usage == c_ColorUsage ? ImageCreateFlags.CreateMutableFormatBit : ImageCreateFlags.None,
-            ImageType = ImageType.Type2D,
-            Format = p_Format,
-            Extent = new Extent3D((uint)Size.Width, (uint)Size.Height, 1),
-            MipLevels = 1,
-            ArrayLayers = 1,
-            Samples = SampleCountFlags.Count1Bit,
-            Tiling = ImageTiling.Optimal,
-            Usage = p_Usage,
-            SharingMode = SharingMode.Exclusive,
-            InitialLayout = ImageLayout.Undefined,
-        };
-        m_Context.Api.CreateImage(m_Context.Device, in s_CreateInfo, null, out var s_Image).ThrowOnError();
-        return s_Image;
-    }
-
-    /// <summary>
-    /// Allocates device-local memory for an image. Shared memory is exported as a dedicated allocation,
-    /// because that is how Avalonia's compositor imports it.
-    /// </summary>
-    private unsafe DeviceMemory AllocateAndBind(Image p_Image, ExportMemoryAllocateInfo* p_Export, out ulong p_Size)
-    {
-        var s_Api = m_Context.Api;
-        s_Api.GetImageMemoryRequirements(m_Context.Device, p_Image, out var s_Requirements);
-
-        var s_DedicatedInfo = new MemoryDedicatedAllocateInfo
-        {
-            SType = StructureType.MemoryDedicatedAllocateInfo,
-            Image = p_Image,
-        };
-        if (p_Export is not null)
-            p_Export->PNext = &s_DedicatedInfo;
-
-        var s_AllocateInfo = new MemoryAllocateInfo
-        {
-            SType = StructureType.MemoryAllocateInfo,
-            PNext = p_Export,
-            AllocationSize = s_Requirements.Size,
-            MemoryTypeIndex = m_Context.FindMemoryType(s_Requirements.MemoryTypeBits, MemoryPropertyFlags.DeviceLocalBit),
-        };
-        s_Api.AllocateMemory(m_Context.Device, in s_AllocateInfo, null, out var s_Memory).ThrowOnError();
-        s_Api.BindImageMemory(m_Context.Device, p_Image, s_Memory, 0).ThrowOnError();
-
-        p_Size = s_Requirements.Size;
-        return s_Memory;
-    }
-
-    private unsafe ImageView CreateView(Image p_Image, Format p_Format, ImageAspectFlags p_Aspect)
-    {
-        var s_CreateInfo = new ImageViewCreateInfo
-        {
-            SType = StructureType.ImageViewCreateInfo,
-            Image = p_Image,
-            ViewType = ImageViewType.Type2D,
-            Format = p_Format,
-            SubresourceRange = new ImageSubresourceRange(p_Aspect, 0, 1, 0, 1),
-        };
-        m_Context.Api.CreateImageView(m_Context.Device, in s_CreateInfo, null, out var s_View).ThrowOnError();
-        return s_View;
-    }
-
-    private unsafe Framebuffer CreateFramebuffer()
-    {
-        var s_Attachments = stackalloc ImageView[] { m_ColorView, m_DepthView };
-        var s_CreateInfo = new FramebufferCreateInfo
-        {
-            SType = StructureType.FramebufferCreateInfo,
-            RenderPass = m_Context.RenderPass,
-            AttachmentCount = 2,
-            PAttachments = s_Attachments,
-            Width = (uint)Size.Width,
-            Height = (uint)Size.Height,
-            Layers = 1,
-        };
-        m_Context.Api.CreateFramebuffer(m_Context.Device, in s_CreateInfo, null, out var s_Framebuffer).ThrowOnError();
-        return s_Framebuffer;
-    }
+    private unsafe Image CreateColorImage(void* p_Next) =>
+        m_Context.CreateImage(m_Context.ColorFormat, c_ColorUsage, Size, p_Next, ImageCreateFlags.CreateMutableFormatBit);
 
     private unsafe CommandBuffer AllocateCommandBuffer()
     {

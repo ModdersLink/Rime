@@ -5,7 +5,12 @@
              x:Class="RimeLib.UI.Views.Viewports.ViewportView"
              x:DataType="vm:ViewportViewModel">
   <Panel>
-    <viewports:SceneViewport Scene="{Binding Scene}" Camera="{Binding Camera}" />
+    <viewports:SceneViewport x:Name="Viewport"
+                             Scene="{Binding Scene}"
+                             Camera="{Binding Camera}"
+                             Selection="{Binding Selection}"
+                             Gizmo="{Binding Gizmo}" />
+    <viewports:SelectionMarquee Area="{Binding #Viewport.Marquee}" />
 
     <!-- Later siblings draw over the Vulkan image, so overlays such as this go after the viewport. -->
     <ComboBox ItemsSource="{x:Static vm:ViewportViewModel.Kinds}"

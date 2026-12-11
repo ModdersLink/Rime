@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
+using Avalonia;
 using Avalonia.Platform;
 using Avalonia.Rendering.Composition;
 using Silk.NET.Core;
@@ -59,7 +60,7 @@ public sealed unsafe class VulkanContext
         p_Api.CreateCommandPool(p_Device, in s_PoolInfo, null, out var s_CommandPool).ThrowOnError();
         CommandPool = s_CommandPool;
 
-        RenderPass = CreateRenderPass();
+        Passes = new ViewportPasses(this);
     }
 
     public Vk Api { get; }
@@ -80,10 +81,9 @@ public sealed unsafe class VulkanContext
     public Format DepthFormat => Format.D32Sfloat;
 
     /// <summary>
-    /// The render pass every viewport frame uses: clear colour and depth, and leave colour ready for the
-    /// compositor to read (transfer-source layout, as declared when the image is imported).
+    /// The render passes of a viewport frame, and what they share.
     /// </summary>
-    public RenderPass RenderPass { get; }
+    public ViewportPasses Passes { get; }
 
     /// <summary>
     /// Returns the shared context, creating it on first use. Returns null with a reason when the
@@ -316,70 +316,95 @@ public sealed unsafe class VulkanContext
         }
     }
 
-    private RenderPass CreateRenderPass()
+    #region Helpers
+
+    public Image CreateImage(Format p_Format, ImageUsageFlags p_Usage, PixelSize p_Size, void* p_Next = null,
+        ImageCreateFlags p_Flags = ImageCreateFlags.None)
     {
-        var s_Attachments = stackalloc AttachmentDescription[]
+        var s_CreateInfo = new ImageCreateInfo
         {
-            new()
-            {
-                Format = ColorFormat,
-                Samples = SampleCountFlags.Count1Bit,
-                LoadOp = AttachmentLoadOp.Clear,
-                StoreOp = AttachmentStoreOp.Store,
-                StencilLoadOp = AttachmentLoadOp.DontCare,
-                StencilStoreOp = AttachmentStoreOp.DontCare,
-                InitialLayout = ImageLayout.Undefined,
-                FinalLayout = ImageLayout.TransferSrcOptimal,
-            },
-            new()
-            {
-                Format = DepthFormat,
-                Samples = SampleCountFlags.Count1Bit,
-                LoadOp = AttachmentLoadOp.Clear,
-                StoreOp = AttachmentStoreOp.DontCare,
-                StencilLoadOp = AttachmentLoadOp.DontCare,
-                StencilStoreOp = AttachmentStoreOp.DontCare,
-                InitialLayout = ImageLayout.Undefined,
-                FinalLayout = ImageLayout.DepthStencilAttachmentOptimal,
-            },
+            SType = StructureType.ImageCreateInfo,
+            PNext = p_Next,
+            Flags = p_Flags,
+            ImageType = ImageType.Type2D,
+            Format = p_Format,
+            Extent = new Extent3D((uint)p_Size.Width, (uint)p_Size.Height, 1),
+            MipLevels = 1,
+            ArrayLayers = 1,
+            Samples = SampleCountFlags.Count1Bit,
+            Tiling = ImageTiling.Optimal,
+            Usage = p_Usage,
+            SharingMode = SharingMode.Exclusive,
+            InitialLayout = ImageLayout.Undefined,
         };
-
-        var s_ColorReference = new AttachmentReference(0, ImageLayout.ColorAttachmentOptimal);
-        var s_DepthReference = new AttachmentReference(1, ImageLayout.DepthStencilAttachmentOptimal);
-        var s_Subpass = new SubpassDescription
-        {
-            PipelineBindPoint = PipelineBindPoint.Graphics,
-            ColorAttachmentCount = 1,
-            PColorAttachments = &s_ColorReference,
-            PDepthStencilAttachment = &s_DepthReference,
-        };
-
-        // Order the layout transitions after the wait on the compositor's "image available" semaphore.
-        const PipelineStageFlags c_Stages =
-            PipelineStageFlags.ColorAttachmentOutputBit | PipelineStageFlags.EarlyFragmentTestsBit;
-        var s_Dependency = new SubpassDependency
-        {
-            SrcSubpass = Vk.SubpassExternal,
-            DstSubpass = 0,
-            SrcStageMask = c_Stages,
-            DstStageMask = c_Stages,
-            DstAccessMask = AccessFlags.ColorAttachmentWriteBit | AccessFlags.DepthStencilAttachmentWriteBit,
-        };
-
-        var s_CreateInfo = new RenderPassCreateInfo
-        {
-            SType = StructureType.RenderPassCreateInfo,
-            AttachmentCount = 2,
-            PAttachments = s_Attachments,
-            SubpassCount = 1,
-            PSubpasses = &s_Subpass,
-            DependencyCount = 1,
-            PDependencies = &s_Dependency,
-        };
-
-        Api.CreateRenderPass(Device, in s_CreateInfo, null, out var s_RenderPass).ThrowOnError();
-        return s_RenderPass;
+        Api.CreateImage(Device, in s_CreateInfo, null, out var s_Image).ThrowOnError();
+        return s_Image;
     }
+
+    /// <summary>
+    /// Allocates device-local memory for an image and binds it. Exported memory
+    /// (<paramref name="p_Export"/>) is a dedicated allocation, as Avalonia's compositor imports it.
+    /// </summary>
+    public DeviceMemory AllocateImageMemory(Image p_Image, out ulong p_Size, ExportMemoryAllocateInfo* p_Export = null)
+    {
+        Api.GetImageMemoryRequirements(Device, p_Image, out var s_Requirements);
+
+        var s_DedicatedInfo = new MemoryDedicatedAllocateInfo
+        {
+            SType = StructureType.MemoryDedicatedAllocateInfo,
+            Image = p_Image,
+        };
+        if (p_Export is not null)
+            p_Export->PNext = &s_DedicatedInfo;
+
+        var s_AllocateInfo = new MemoryAllocateInfo
+        {
+            SType = StructureType.MemoryAllocateInfo,
+            PNext = p_Export,
+            AllocationSize = s_Requirements.Size,
+            MemoryTypeIndex = FindMemoryType(s_Requirements.MemoryTypeBits, MemoryPropertyFlags.DeviceLocalBit),
+        };
+        Api.AllocateMemory(Device, in s_AllocateInfo, null, out var s_Memory).ThrowOnError();
+        Api.BindImageMemory(Device, p_Image, s_Memory, 0).ThrowOnError();
+
+        p_Size = s_Requirements.Size;
+        return s_Memory;
+    }
+
+    public ImageView CreateImageView(Image p_Image, Format p_Format, ImageAspectFlags p_Aspect)
+    {
+        var s_CreateInfo = new ImageViewCreateInfo
+        {
+            SType = StructureType.ImageViewCreateInfo,
+            Image = p_Image,
+            ViewType = ImageViewType.Type2D,
+            Format = p_Format,
+            SubresourceRange = new ImageSubresourceRange(p_Aspect, 0, 1, 0, 1),
+        };
+        Api.CreateImageView(Device, in s_CreateInfo, null, out var s_View).ThrowOnError();
+        return s_View;
+    }
+
+    public Framebuffer CreateFramebuffer(RenderPass p_RenderPass, PixelSize p_Size, params ReadOnlySpan<ImageView> p_Attachments)
+    {
+        fixed (ImageView* s_Attachments = p_Attachments)
+        {
+            var s_CreateInfo = new FramebufferCreateInfo
+            {
+                SType = StructureType.FramebufferCreateInfo,
+                RenderPass = p_RenderPass,
+                AttachmentCount = (uint)p_Attachments.Length,
+                PAttachments = s_Attachments,
+                Width = (uint)p_Size.Width,
+                Height = (uint)p_Size.Height,
+                Layers = 1,
+            };
+            Api.CreateFramebuffer(Device, in s_CreateInfo, null, out var s_Framebuffer).ThrowOnError();
+            return s_Framebuffer;
+        }
+    }
+
+    #endregion
 
 #if DEBUG
     private static bool IsLayerAvailable(Vk p_Api, string p_Name)

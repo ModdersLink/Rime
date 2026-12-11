@@ -17,7 +17,7 @@ namespace RimeLib.UI.ViewModels;
 /// Each viewport is its own document, so it can be dragged, split, floated or closed;
 /// <see cref="CombineViewports"/> gathers them back into the grid.
 /// </summary>
-public class DockFactory(Scene p_Scene) : Factory
+public class DockFactory(Scene p_Scene, Selection p_Selection, Gizmo p_Gizmo) : Factory
 {
     // Reading order of the grid: top-left, top-right, bottom-left, bottom-right.
     private static readonly ViewportKind[] s_GridKinds =
@@ -56,7 +56,7 @@ public class DockFactory(Scene p_Scene) : Factory
             Id = "Viewports",
             IsCollapsable = false,
             VisibleDockables = CreateList<IDockable>(
-                CreateViewportGrid(s_GridKinds.Select(p_Kind => new ViewportViewModel(p_Scene, p_Kind)).ToArray())),
+                CreateViewportGrid(s_GridKinds.Select(p_Kind => new ViewportViewModel(p_Scene, p_Selection, p_Gizmo, p_Kind)).ToArray())),
         };
 
         var s_MainLayout = new ProportionalDock
@@ -98,7 +98,7 @@ public class DockFactory(Scene p_Scene) : Factory
     /// </summary>
     public void AddViewport()
     {
-        var s_Viewport = new ViewportViewModel(p_Scene, ViewportKind.Perspective);
+        var s_Viewport = new ViewportViewModel(p_Scene, p_Selection, p_Gizmo, ViewportKind.Perspective);
         var s_Dock = m_ViewportArea is null
             ? null
             : EnumerateDockables(m_ViewportArea).OfType<IDocumentDock>().FirstOrDefault();
@@ -144,7 +144,7 @@ public class DockFactory(Scene p_Scene) : Factory
         {
             var s_Reused = s_Open.FirstOrDefault(p_Viewport => p_Viewport.Kind == p_Kind);
             if (s_Reused is null)
-                return new ViewportViewModel(p_Scene, p_Kind);
+                return new ViewportViewModel(p_Scene, p_Selection, p_Gizmo, p_Kind);
 
             s_Open.Remove(s_Reused);
             return s_Reused;

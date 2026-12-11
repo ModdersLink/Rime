@@ -11,7 +11,7 @@ public partial class MainViewModel : ViewModelBase
 
     public MainViewModel()
     {
-        m_Factory = new DockFactory(Scene);
+        m_Factory = new DockFactory(Scene, Selection, Gizmo);
         ResetLayout();
     }
 
@@ -19,6 +19,16 @@ public partial class MainViewModel : ViewModelBase
     /// The scene every viewport shows.
     /// </summary>
     public Scene Scene { get; } = Scene.CreateDefault();
+
+    /// <summary>
+    /// The selected objects of <see cref="Scene"/>.
+    /// </summary>
+    public Selection Selection { get; } = new();
+
+    /// <summary>
+    /// The move / rotate / scale gizmo of the selection.
+    /// </summary>
+    public Gizmo Gizmo { get; } = new();
 
     [ObservableProperty]
     public partial IRootDock? Layout { get; set; }

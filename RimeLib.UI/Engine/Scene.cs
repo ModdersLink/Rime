@@ -14,14 +14,15 @@ public sealed class Scene
     public IReadOnlyList<SceneObject> Objects => m_Objects;
 
     /// <summary>
-    /// Raised after any change; viewports redraw on it.
+    /// Raised after any change, to the object list or to an object; viewports redraw on it.
     /// </summary>
     public event EventHandler? Changed;
 
     public void Add(SceneObject p_Object)
     {
         m_Objects.Add(p_Object);
-        Changed?.Invoke(this, EventArgs.Empty);
+        p_Object.Changed += OnObjectChanged;
+        OnChanged();
     }
 
     public bool Remove(SceneObject p_Object)
@@ -29,9 +30,14 @@ public sealed class Scene
         if (!m_Objects.Remove(p_Object))
             return false;
 
-        Changed?.Invoke(this, EventArgs.Empty);
+        p_Object.Changed -= OnObjectChanged;
+        OnChanged();
         return true;
     }
+
+    private void OnObjectChanged(object? p_Sender, EventArgs p_Args) => OnChanged();
+
+    private void OnChanged() => Changed?.Invoke(this, EventArgs.Empty);
 
     /// <summary>
     /// The bounds of every non-helper object, or a unit box around the origin when there is none.

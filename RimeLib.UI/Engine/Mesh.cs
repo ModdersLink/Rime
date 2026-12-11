@@ -10,6 +10,11 @@ namespace RimeLib.UI.Engine;
 [StructLayout(LayoutKind.Sequential)]
 public readonly record struct Vertex(Vector3 Position, Vector3 Normal, Vector3 Color);
 
+/// <summary>
+/// A mesh drawn with a transform, outside of a scene (such as a gizmo part).
+/// </summary>
+public readonly record struct MeshInstance(Mesh Mesh, Matrix4x4 Transform);
+
 public enum MeshTopology
 {
     Triangles,

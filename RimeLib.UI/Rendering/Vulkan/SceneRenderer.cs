@@ -10,17 +10,27 @@ using Buffer = Silk.NET.Vulkan.Buffer;
 namespace RimeLib.UI.Rendering.Vulkan;
 
 /// <summary>
-/// Draws a <see cref="Scene"/> as seen by a <see cref="Camera"/>. One renderer serves every viewport:
-/// it owns the pipelines and the GPU copies of meshes, which it uploads on first use.
+/// How a viewport looks: its background, and the colour and width (in pixels) of the selection outline.
+/// </summary>
+public readonly record struct RenderSettings(Vector3 ClearColor, Vector4 OutlineColor, int OutlineWidth);
+
+/// <summary>
+/// Draws a <see cref="Scene"/> as seen by a <see cref="Camera"/>, outlining the objects of a
+/// <see cref="Selection"/> and drawing overlay meshes (the gizmo) on top. One renderer serves every viewport: it owns the pipelines and the GPU copies of
+/// meshes, which it uploads on first use. A frame runs the three <see cref="ViewportPasses"/>.
 /// </summary>
 public sealed unsafe class SceneRenderer
 {
     private static readonly Dictionary<VulkanContext, SceneRenderer> s_Renderers = [];
 
     private readonly VulkanContext m_Context;
-    private readonly PipelineLayout m_PipelineLayout;
+    private readonly PipelineLayout m_MeshLayout;
+    private readonly PipelineLayout m_OutlineLayout;
     private readonly Pipeline m_TrianglePipeline;
     private readonly Pipeline m_LinePipeline;
+    private readonly Pipeline m_MaskPipeline;
+    private readonly Pipeline m_OutlinePipeline;
+    private readonly Pipeline m_OverlayPipeline;
 
     // Meshes stay uploaded for the renderer's lifetime. Add eviction once scenes load and unload assets.
     private readonly Dictionary<Mesh, GpuMesh> m_Meshes = [];
@@ -28,14 +38,50 @@ public sealed unsafe class SceneRenderer
     private SceneRenderer(VulkanContext p_Context)
     {
         m_Context = p_Context;
-        m_PipelineLayout = CreatePipelineLayout();
+        var s_Passes = p_Context.Passes;
 
-        var s_VertexShader = CreateShaderModule("mesh.vert.spv");
-        var s_FragmentShader = CreateShaderModule("mesh.frag.spv");
-        m_TrianglePipeline = CreatePipeline(s_VertexShader, s_FragmentShader, PrimitiveTopology.TriangleList);
-        m_LinePipeline = CreatePipeline(s_VertexShader, s_FragmentShader, PrimitiveTopology.LineList);
-        p_Context.Api.DestroyShaderModule(p_Context.Device, s_VertexShader, null);
-        p_Context.Api.DestroyShaderModule(p_Context.Device, s_FragmentShader, null);
+        m_MeshLayout = CreatePipelineLayout((uint)sizeof(MeshConstants), ShaderStageFlags.VertexBit, null);
+        var s_MaskLayout = s_Passes.MaskLayout;
+        m_OutlineLayout = CreatePipelineLayout((uint)sizeof(OutlineConstants), ShaderStageFlags.FragmentBit, &s_MaskLayout);
+
+        var s_MeshVertex = CreateShaderModule("mesh.vert.spv");
+        var s_MeshFragment = CreateShaderModule("mesh.frag.spv");
+        var s_MaskFragment = CreateShaderModule("mask.frag.spv");
+        var s_FullscreenVertex = CreateShaderModule("fullscreen.vert.spv");
+        var s_OutlineFragment = CreateShaderModule("outline.frag.spv");
+
+        m_TrianglePipeline = CreatePipeline(new PipelineDescription(s_MeshVertex, s_MeshFragment, m_MeshLayout, s_Passes.Scene)
+        {
+            Topology = PrimitiveTopology.TriangleList,
+            UsesVertices = true,
+            UsesDepth = true,
+        });
+        m_LinePipeline = CreatePipeline(new PipelineDescription(s_MeshVertex, s_MeshFragment, m_MeshLayout, s_Passes.Scene)
+        {
+            Topology = PrimitiveTopology.LineList,
+            UsesVertices = true,
+            UsesDepth = true,
+        });
+
+        // No depth test: the whole silhouette is outlined, also where other objects hide it.
+        m_MaskPipeline = CreatePipeline(new PipelineDescription(s_MeshVertex, s_MaskFragment, m_MeshLayout, s_Passes.Mask)
+        {
+            Topology = PrimitiveTopology.TriangleList,
+            UsesVertices = true,
+        });
+        m_OutlinePipeline = CreatePipeline(new PipelineDescription(s_FullscreenVertex, s_OutlineFragment, m_OutlineLayout, s_Passes.Outline)
+        {
+            Topology = PrimitiveTopology.TriangleList,
+        });
+        m_OverlayPipeline = CreatePipeline(new PipelineDescription(s_MeshVertex, s_MeshFragment, m_MeshLayout, s_Passes.Outline)
+        {
+            Topology = PrimitiveTopology.TriangleList,
+            UsesVertices = true,
+            UsesDepth = true,
+        });
+
+        foreach (var s_Module in (ReadOnlySpan<ShaderModule>)[s_MeshVertex, s_MeshFragment, s_MaskFragment, s_FullscreenVertex, s_OutlineFragment])
+            p_Context.Api.DestroyShaderModule(p_Context.Device, s_Module, null);
     }
 
     public static SceneRenderer Get(VulkanContext p_Context)
@@ -47,71 +93,125 @@ public sealed unsafe class SceneRenderer
     }
 
     /// <summary>
-    /// Records the commands that draw <paramref name="p_Scene"/> into <paramref name="p_Target"/>.
+    /// Records the commands that draw <paramref name="p_Scene"/> into <paramref name="p_Target"/>, then
+    /// <paramref name="p_Overlay"/> over it.
     /// </summary>
-    public void Render(CommandBuffer p_CommandBuffer, RenderTarget p_Target, Scene p_Scene, Camera p_Camera,
-        Vector3 p_ClearColor)
+    public void Render(CommandBuffer p_CommandBuffer, RenderTarget p_Target, Scene p_Scene, Selection p_Selection,
+        Camera p_Camera, RenderSettings p_Settings, IReadOnlyList<MeshInstance> p_Overlay)
     {
-        var s_Api = m_Context.Api;
-
-        var s_ClearValues = stackalloc ClearValue[]
-        {
-            new(new ClearColorValue(p_ClearColor.X, p_ClearColor.Y, p_ClearColor.Z, 1f)),
-            new(depthStencil: new ClearDepthStencilValue(1f, 0)),
-        };
-        var s_BeginInfo = new RenderPassBeginInfo
-        {
-            SType = StructureType.RenderPassBeginInfo,
-            RenderPass = m_Context.RenderPass,
-            Framebuffer = p_Target.Framebuffer,
-            RenderArea = new Rect2D(new Offset2D(0, 0), new Extent2D(p_Target.Width, p_Target.Height)),
-            ClearValueCount = 2,
-            PClearValues = s_ClearValues,
-        };
-        s_Api.CmdBeginRenderPass(p_CommandBuffer, in s_BeginInfo, SubpassContents.Inline);
-
-        var s_Viewport = new Viewport(0, 0, p_Target.Width, p_Target.Height, 0, 1);
-        var s_Scissor = new Rect2D(new Offset2D(0, 0), new Extent2D(p_Target.Width, p_Target.Height));
-        s_Api.CmdSetViewport(p_CommandBuffer, 0, 1, in s_Viewport);
-        s_Api.CmdSetScissor(p_CommandBuffer, 0, 1, in s_Scissor);
-
+        var s_Passes = m_Context.Passes;
         var s_View = p_Camera.View;
         var s_ViewProjection = s_View * p_Camera.GetProjection((float)p_Target.Width / p_Target.Height);
 
+        // 1. The scene.
+        var s_Clear = p_Settings.ClearColor;
+        BeginPass(p_CommandBuffer, s_Passes.Scene, p_Target.Scene, p_Target,
+            new ClearValue(new ClearColorValue(s_Clear.X, s_Clear.Y, s_Clear.Z, 1f)),
+            new ClearValue(depthStencil: new ClearDepthStencilValue(1f, 0)));
+
         foreach (var s_Object in p_Scene.Objects)
         {
-            if (s_Object.Mesh.Indices.Length == 0)
-                continue;
-
-            if (!m_Meshes.TryGetValue(s_Object.Mesh, out var s_Mesh))
-                m_Meshes[s_Object.Mesh] = s_Mesh = new GpuMesh(m_Context, s_Object.Mesh);
-
             var s_Pipeline = s_Object.Mesh.Topology == MeshTopology.Lines ? m_LinePipeline : m_TrianglePipeline;
-            s_Api.CmdBindPipeline(p_CommandBuffer, PipelineBindPoint.Graphics, s_Pipeline);
-
-            var s_Constants = new PushConstants(s_Object.Transform * s_ViewProjection, s_Object.Transform * s_View);
-            s_Api.CmdPushConstants(p_CommandBuffer, m_PipelineLayout, ShaderStageFlags.VertexBit, 0,
-                (uint)sizeof(PushConstants), &s_Constants);
-
-            s_Mesh.Draw(p_CommandBuffer);
+            DrawMesh(p_CommandBuffer, s_Pipeline, s_Object.Mesh, s_Object.Transform, s_View, s_ViewProjection);
         }
+
+        m_Context.Api.CmdEndRenderPass(p_CommandBuffer);
+
+        // 2. The selected objects into the mask (cleared to "nothing selected").
+        BeginPass(p_CommandBuffer, s_Passes.Mask, p_Target.Mask, p_Target, new ClearValue(new ClearColorValue(0f, 0f, 0f, 0f)));
+
+        foreach (var s_Object in p_Scene.Objects)
+        {
+            if (s_Object.Mesh.Topology == MeshTopology.Triangles && p_Selection.Contains(s_Object))
+                DrawMesh(p_CommandBuffer, m_MaskPipeline, s_Object.Mesh, s_Object.Transform, s_View, s_ViewProjection);
+        }
+
+        m_Context.Api.CmdEndRenderPass(p_CommandBuffer);
+
+        // 3. The overlay: the outline around the mask, then the gizmo, over the scene.
+        BeginPass(p_CommandBuffer, s_Passes.Outline, p_Target.Outline, p_Target,
+            default, new ClearValue(depthStencil: new ClearDepthStencilValue(1f, 0)));
+
+        var s_Api = m_Context.Api;
+        var s_MaskTexture = p_Target.MaskTexture;
+        s_Api.CmdBindPipeline(p_CommandBuffer, PipelineBindPoint.Graphics, m_OutlinePipeline);
+        s_Api.CmdBindDescriptorSets(p_CommandBuffer, PipelineBindPoint.Graphics, m_OutlineLayout, 0, 1, &s_MaskTexture, 0, null);
+        var s_OutlineConstants = new OutlineConstants(p_Settings.OutlineColor, p_Settings.OutlineWidth);
+        s_Api.CmdPushConstants(p_CommandBuffer, m_OutlineLayout, ShaderStageFlags.FragmentBit, 0,
+            (uint)sizeof(OutlineConstants), &s_OutlineConstants);
+        s_Api.CmdDraw(p_CommandBuffer, 3, 1, 0, 0);
+
+        foreach (var s_Instance in p_Overlay)
+            DrawMesh(p_CommandBuffer, m_OverlayPipeline, s_Instance.Mesh, s_Instance.Transform, s_View, s_ViewProjection);
 
         s_Api.CmdEndRenderPass(p_CommandBuffer);
     }
 
+    private void BeginPass(CommandBuffer p_CommandBuffer, RenderPass p_Pass, Framebuffer p_Framebuffer, RenderTarget p_Target,
+        params ReadOnlySpan<ClearValue> p_ClearValues)
+    {
+        var s_Api = m_Context.Api;
+        var s_Area = new Rect2D(new Offset2D(0, 0), new Extent2D(p_Target.Width, p_Target.Height));
+
+        fixed (ClearValue* s_ClearValues = p_ClearValues)
+        {
+            var s_BeginInfo = new RenderPassBeginInfo
+            {
+                SType = StructureType.RenderPassBeginInfo,
+                RenderPass = p_Pass,
+                Framebuffer = p_Framebuffer,
+                RenderArea = s_Area,
+                ClearValueCount = (uint)p_ClearValues.Length,
+                PClearValues = s_ClearValues,
+            };
+            s_Api.CmdBeginRenderPass(p_CommandBuffer, in s_BeginInfo, SubpassContents.Inline);
+        }
+
+        var s_Viewport = new Viewport(0, 0, p_Target.Width, p_Target.Height, 0, 1);
+        s_Api.CmdSetViewport(p_CommandBuffer, 0, 1, in s_Viewport);
+        s_Api.CmdSetScissor(p_CommandBuffer, 0, 1, in s_Area);
+    }
+
+    private void DrawMesh(CommandBuffer p_CommandBuffer, Pipeline p_Pipeline, Mesh p_Mesh, Matrix4x4 p_Transform,
+        Matrix4x4 p_View, Matrix4x4 p_ViewProjection)
+    {
+        if (p_Mesh.Indices.Length == 0)
+            return;
+
+        if (!m_Meshes.TryGetValue(p_Mesh, out var s_Mesh))
+            m_Meshes[p_Mesh] = s_Mesh = new GpuMesh(m_Context, p_Mesh);
+
+        var s_Api = m_Context.Api;
+        s_Api.CmdBindPipeline(p_CommandBuffer, PipelineBindPoint.Graphics, p_Pipeline);
+
+        var s_Constants = new MeshConstants(p_Transform * p_ViewProjection, p_Transform * p_View);
+        s_Api.CmdPushConstants(p_CommandBuffer, m_MeshLayout, ShaderStageFlags.VertexBit, 0,
+            (uint)sizeof(MeshConstants), &s_Constants);
+
+        s_Mesh.Draw(p_CommandBuffer);
+    }
+
     /// <summary>
-    /// Per-draw data, laid out as in mesh.vert.
+    /// Per-draw data of a mesh, laid out as in mesh.vert.
     /// </summary>
-    private readonly record struct PushConstants(Matrix4x4 ModelViewProjection, Matrix4x4 ModelView);
+    private readonly record struct MeshConstants(Matrix4x4 ModelViewProjection, Matrix4x4 ModelView);
+
+    /// <summary>
+    /// The outline's colour and width, laid out as in outline.frag.
+    /// </summary>
+    private readonly record struct OutlineConstants(Vector4 Color, int Width);
 
     #region Creation
 
-    private PipelineLayout CreatePipelineLayout()
+    private PipelineLayout CreatePipelineLayout(uint p_ConstantsSize, ShaderStageFlags p_ConstantsStage,
+        DescriptorSetLayout* p_SetLayout)
     {
-        var s_Range = new PushConstantRange(ShaderStageFlags.VertexBit, 0, (uint)sizeof(PushConstants));
+        var s_Range = new PushConstantRange(p_ConstantsStage, 0, p_ConstantsSize);
         var s_CreateInfo = new PipelineLayoutCreateInfo
         {
             SType = StructureType.PipelineLayoutCreateInfo,
+            SetLayoutCount = p_SetLayout is null ? 0u : 1u,
+            PSetLayouts = p_SetLayout,
             PushConstantRangeCount = 1,
             PPushConstantRanges = &s_Range,
         };
@@ -139,7 +239,20 @@ public sealed unsafe class SceneRenderer
         }
     }
 
-    private Pipeline CreatePipeline(ShaderModule p_VertexShader, ShaderModule p_FragmentShader, PrimitiveTopology p_Topology)
+    /// <summary>
+    /// What differs between the renderer's pipelines; everything else (no culling, opaque, dynamic viewport) is shared.
+    /// </summary>
+    private readonly record struct PipelineDescription(ShaderModule Vertex, ShaderModule Fragment, PipelineLayout Layout, RenderPass Pass)
+    {
+        public PrimitiveTopology Topology { get; init; }
+
+        /// <summary>Reads <see cref="Engine.Vertex"/> data from a vertex buffer.</summary>
+        public bool UsesVertices { get; init; }
+
+        public bool UsesDepth { get; init; }
+    }
+
+    private Pipeline CreatePipeline(PipelineDescription p_Description)
     {
         var s_EntryPoint = (byte*)SilkMarshal.StringToPtr("main");
         try
@@ -150,14 +263,14 @@ public sealed unsafe class SceneRenderer
                 {
                     SType = StructureType.PipelineShaderStageCreateInfo,
                     Stage = ShaderStageFlags.VertexBit,
-                    Module = p_VertexShader,
+                    Module = p_Description.Vertex,
                     PName = s_EntryPoint,
                 },
                 new()
                 {
                     SType = StructureType.PipelineShaderStageCreateInfo,
                     Stage = ShaderStageFlags.FragmentBit,
-                    Module = p_FragmentShader,
+                    Module = p_Description.Fragment,
                     PName = s_EntryPoint,
                 },
             };
@@ -172,16 +285,16 @@ public sealed unsafe class SceneRenderer
             var s_VertexInput = new PipelineVertexInputStateCreateInfo
             {
                 SType = StructureType.PipelineVertexInputStateCreateInfo,
-                VertexBindingDescriptionCount = 1,
+                VertexBindingDescriptionCount = p_Description.UsesVertices ? 1u : 0u,
                 PVertexBindingDescriptions = &s_Binding,
-                VertexAttributeDescriptionCount = 3,
+                VertexAttributeDescriptionCount = p_Description.UsesVertices ? 3u : 0u,
                 PVertexAttributeDescriptions = s_Attributes,
             };
 
             var s_InputAssembly = new PipelineInputAssemblyStateCreateInfo
             {
                 SType = StructureType.PipelineInputAssemblyStateCreateInfo,
-                Topology = p_Topology,
+                Topology = p_Description.Topology,
             };
 
             // Viewport and scissor are set per frame, so one pipeline serves every size.
@@ -216,8 +329,8 @@ public sealed unsafe class SceneRenderer
             var s_DepthStencil = new PipelineDepthStencilStateCreateInfo
             {
                 SType = StructureType.PipelineDepthStencilStateCreateInfo,
-                DepthTestEnable = true,
-                DepthWriteEnable = true,
+                DepthTestEnable = p_Description.UsesDepth,
+                DepthWriteEnable = p_Description.UsesDepth,
                 DepthCompareOp = CompareOp.LessOrEqual,
             };
             var s_BlendAttachment = new PipelineColorBlendAttachmentState
@@ -242,11 +355,12 @@ public sealed unsafe class SceneRenderer
                 PViewportState = &s_ViewportState,
                 PRasterizationState = &s_Rasterization,
                 PMultisampleState = &s_Multisample,
+                // Always given: passes with a depth buffer need it even for pipelines that ignore depth.
                 PDepthStencilState = &s_DepthStencil,
                 PColorBlendState = &s_ColorBlend,
                 PDynamicState = &s_DynamicState,
-                Layout = m_PipelineLayout,
-                RenderPass = m_Context.RenderPass,
+                Layout = p_Description.Layout,
+                RenderPass = p_Description.Pass,
                 Subpass = 0,
             };
             m_Context.Api.CreateGraphicsPipelines(m_Context.Device, default, 1, in s_CreateInfo, null, out var s_Pipeline)
