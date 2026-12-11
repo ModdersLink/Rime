@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using RimeShaderEditor;
+using RimeShaderEditor.Emit;
 
 namespace RimeLib.Cmd
 {
@@ -39,6 +40,23 @@ namespace RimeLib.Cmd
             }
 
             return -1;
+        }
+
+        /// <summary>
+        /// Which of a shader's g-buffer pixel shaders to translate: the first, or where that one samples the lightmap,
+        /// the one with the same material textures that does not. Translated, a lightmap's textures would be taken for the
+        /// material's and the light read from them for its glow, which the surface then shows instead of its lighting.
+        /// </summary>
+        public static int PickSource(IReadOnlyList<byte[]> p_Pixels)
+        {
+            var s_Textures = p_Pixels.Select(p_P => DxbcSignature.ReadResources(p_P).Where(p_R => p_R.IsTexture).Select(p_R => p_R.Name).ToList()).ToList();
+            static bool Lightmap(string p_Name) => p_Name.Contains("lightMap", StringComparison.OrdinalIgnoreCase);
+            if (s_Textures.Count == 0 || !s_Textures[0].Any(Lightmap))
+                return 0;
+
+            var s_Material = s_Textures[0].Where(p_N => !Lightmap(p_N)).ToHashSet();
+            var s_Same = s_Textures.FindIndex(s_Material.SetEquals);
+            return System.Math.Max(0, s_Same >= 0 ? s_Same : s_Textures.FindIndex(p_T => !p_T.Any(Lightmap)));
         }
 
         // Frostbite 2013's materials are authored for its own lighting, on a larger scale than Frostbite 2's:

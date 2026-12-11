@@ -1047,14 +1047,18 @@ namespace RimeLib.Cmd
                     GBuffer(s_TargetIndex, s_TargetReader, s_TemplateKey) is not var (_, s_Templates) || s_Templates.Count == 0)
                     continue;
 
+                var s_Source = s_Sources[ShaderTranslation.PickSource(s_Sources.Select(p_P => p_P.Bytecode).ToList())];
+                if (s_Source != s_Sources[0])
+                    p_Log.WriteLine($"UNLIGHTMAPPED {s_Name}: translated from its solution without the lightmap");
+
                 var s_Targets = new List<(int, int)>();
                 foreach (var s_Template in s_Templates)
                 {
                     s_Targets.Add((s_Template.Index, s_Jobs.Count));
-                    s_Jobs.Add(new ShaderTranslation.Job(s_Sources[0].Bytecode, s_Template.Bytecode));
+                    s_Jobs.Add(new ShaderTranslation.Job(s_Source.Bytecode, s_Template.Bytecode));
                 }
 
-                s_Plans.Add((s_Shader, s_Database, s_Name, s_Key, s_Sources[0].Index, s_TemplateKey, s_Targets));
+                s_Plans.Add((s_Shader, s_Database, s_Name, s_Key, s_Source.Index, s_TemplateKey, s_Targets));
             }
 
             var s_Results = ShaderTranslation.Run(s_Jobs, p_Log);
