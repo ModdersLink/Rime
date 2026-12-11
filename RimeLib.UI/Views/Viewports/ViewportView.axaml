@@ -1,0 +1,17 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:RimeLib.UI.ViewModels.Viewports"
+             xmlns:viewports="using:RimeLib.UI.Views.Viewports"
+             x:Class="RimeLib.UI.Views.Viewports.ViewportView"
+             x:DataType="vm:ViewportViewModel">
+  <Panel>
+    <viewports:SceneViewport Scene="{Binding Scene}" Camera="{Binding Camera}" />
+
+    <!-- Later siblings draw over the Vulkan image, so overlays such as this go after the viewport. -->
+    <ComboBox ItemsSource="{x:Static vm:ViewportViewModel.Kinds}"
+              SelectedItem="{Binding Kind}"
+              HorizontalAlignment="Left" VerticalAlignment="Top"
+              Margin="6" MinHeight="24" Padding="8,2"
+              FontSize="12" Opacity="0.85" />
+  </Panel>
+</UserControl>

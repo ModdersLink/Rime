@@ -275,3 +275,6 @@ RimeREPL*.zip
 _ebxfix_out/
 _cattest/
 distalpha/
+
+# Compiled Shader Files
+*.spv

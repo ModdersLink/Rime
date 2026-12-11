@@ -1,8 +1,8 @@
 ﻿<Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:documents="using:RimeLib.UI.ViewModels.Documents"
+             xmlns:viewports="using:RimeLib.UI.ViewModels.Viewports"
              xmlns:tools="using:RimeLib.UI.ViewModels.Tools"
-             xmlns:documentViews="using:RimeLib.UI.Views.Documents"
+             xmlns:viewportViews="using:RimeLib.UI.Views.Viewports"
              xmlns:toolViews="using:RimeLib.UI.Views.Tools"
              x:Class="RimeLib.UI.App"
              RequestedThemeVariant="Default">
@@ -10,8 +10,8 @@
 
     <!-- Maps dockable view models to the views that render their content. -->
     <Application.DataTemplates>
-        <DataTemplate DataType="documents:DocumentViewModel">
-            <documentViews:DocumentView />
+        <DataTemplate DataType="viewports:ViewportViewModel">
+            <viewportViews:ViewportView />
         </DataTemplate>
         <DataTemplate DataType="tools:ToolViewModel">
             <toolViews:ToolView />

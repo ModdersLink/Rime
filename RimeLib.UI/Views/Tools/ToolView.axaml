@@ -1,0 +1,9 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:RimeLib.UI.ViewModels.Tools"
+             x:Class="RimeLib.UI.Views.Tools.ToolView"
+             x:DataType="vm:ToolViewModel">
+  <TextBlock Text="{Binding Title}"
+             HorizontalAlignment="Center"
+             VerticalAlignment="Center" />
+</UserControl>
