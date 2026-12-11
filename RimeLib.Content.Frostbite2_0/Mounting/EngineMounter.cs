@@ -826,6 +826,27 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
                 lock (m_MountedSuperbundles)
                     m_MountedSuperbundles.Add(p_Superbundle.Name.ToLowerInvariant());
             });
+
+            // Superbundles finish in any order, and content in several of them gets its variants in the
+            // order they finished. Put everything in superbundle order, as parsing them one after
+            // another would, so the first variant is the same on every mount.
+            foreach (var s_Object in m_MountedPartitions.Values.Concat(m_MountedDbx.Values))
+                s_Object.SortVariants(SuperbundleIndex);
+            foreach (var s_Object in m_MountedResources.Values)
+                s_Object.SortVariants(SuperbundleIndex);
+            foreach (var s_Object in m_MountedChunks.Values)
+                s_Object.SortVariants(SuperbundleIndex);
+        }
+
+        private Dictionary<string, int>? m_SuperbundleIndices;
+
+        /// <summary>The position of a variant's superbundle in the game's superbundle list.</summary>
+        private int SuperbundleIndex(IObjectVariant p_Variant)
+        {
+            m_SuperbundleIndices ??= m_Superbundles.Select((p_S, i) => (p_S.Name, i))
+                .GroupBy(p_P => p_P.Name, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(p_G => p_G.Key, p_G => p_G.First().i, StringComparer.OrdinalIgnoreCase);
+            return m_SuperbundleIndices.TryGetValue(p_Variant.GetContainedSuperbundle() ?? "", out var s_Index) ? s_Index : int.MaxValue;
         }
 
         protected void ParseSuperbundle(SuperbundleEntry p_Superbundle, bool p_AutoMount)

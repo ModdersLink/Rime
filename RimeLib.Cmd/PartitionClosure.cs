@@ -535,14 +535,18 @@ namespace RimeLib.Cmd
                     : null;
                 // An engine whose chunks keep the meta they came with (Frostbite 2) leaves another asset's on it: the copy
                 // naming the owner is looked for instead.
-                if (s_Variant?.GetAssetNameHash() != s_OwnerHash)
+                if (s_Variant?.GetAssetNameHash() != s_OwnerHash || !Streams(s_Chunk, s_Variant))
                     s_Variant = null;
             }
             if (s_Variant == null && !string.IsNullOrEmpty(s_Owner))
             {
                 var s_Hash = (int)RimeLib.Frostbite.Utils.HashQuick(s_Owner);
-                s_Variant = s_Chunk.Variants.FirstOrDefault(p_V => p_V.Cas && p_V.GetAssetNameHash() == s_Hash)
-                    ?? s_Chunk.Variants.FirstOrDefault(p_V => p_V.GetAssetNameHash() == s_Hash);
+                var s_Named = s_Chunk.Variants.Where(p_V => p_V.GetAssetNameHash() == s_Hash).ToList();
+                s_Variant = s_Named.FirstOrDefault(p_V => p_V.Cas && Streams(s_Chunk, p_V))
+                    ?? s_Named.FirstOrDefault(p_V => Streams(s_Chunk, p_V))
+                    ?? s_Named.FirstOrDefault(p_V => p_V.Cas) ?? s_Named.FirstOrDefault();
+                if (s_Variant != null && !Streams(s_Chunk, s_Variant))
+                    m_Log.WriteLine($"SLICE {p_Id} <- {p_Origin}: no copy of it is whole, and no superbundle every level loads has the rest");
             }
 
             // Otherwise a cas bundle's, whose pairing is right.
@@ -553,6 +557,16 @@ namespace RimeLib.Cmd
             m_AddedChunks++;
             m_Log.WriteLine($"CHNK {p_Id} <- {p_Origin}");
         }
+
+        /// <summary>
+        /// Whether a level shipping this copy of a chunk can read all of it. A bundle may ship only a texture's small mips,
+        /// which the game fills up from the whole chunk: one of the chunk superbundles every level loads (chunks0 and its
+        /// like) has to have it. An expansion's textures have theirs in the expansion's own, which other levels do not load.
+        /// </summary>
+        private static bool Streams(IMountedObject<IChunkVariant> p_Chunk, IChunkVariant p_Variant) =>
+            (p_Variant.GetRangeStart() == 0 && p_Variant.GetLogicalOffset() == 0)
+            || p_Chunk.Variants.Any(p_V => p_V.GetContainedBundle() == null
+                && p_V.GetContainedSuperbundle().Split('/')[^1].StartsWith("chunks", StringComparison.OrdinalIgnoreCase));
 
         /// <summary>Queues everything one scanned item references, and records what it could not scan.</summary>
         private void Enqueue(AssetReferenceScanner.References p_References, string? p_From)
