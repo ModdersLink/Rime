@@ -793,6 +793,13 @@ namespace RimeLib.Cmd
 
             // The stand-in an earlier bundle translated a shader onto, from any pool.
             var s_GameIndex = ShaderDatabaseIndex.Get(s_Game);
+            // A shader of a destruction volume stands in by another one, the one that reaches most of its subsets.
+            var s_SourceIndex = ShaderDatabaseIndex.Get(m_Mounter);
+            var s_Volumes = s_Pools[""].Where(p_S => s_GameIndex.Volumes.Contains(s_GameIndex.Builder.GetShaderKey(Name(s_Game, p_S))));
+            ShaderStandIn? Volume(InstanceRef p_Shader, ShaderParameters p_Parameters) =>
+                s_SourceIndex.Volumes.Contains(s_SourceIndex.Builder.GetShaderKey(Name(m_Mounter, p_Shader)))
+                    ? s_Volumes.ChooseDrawing(p_Parameters, p_S => Score(p_S, p_Shader))
+                    : null;
             ShaderStandIn? Translated(InstanceRef p_Shader, ShaderParameters p_Parameters)
             {
                 var s_Moved = Moved(Name(m_Mounter, p_Shader)).ToLowerInvariant();
@@ -828,6 +835,18 @@ namespace RimeLib.Cmd
                     }
 
                     continue;
+                }
+
+                if (Volume(s_Shader, s_Parameters) is { } s_OfVolume)
+                {
+                    var s_Reached = Reached(s_OfVolume.Shader, s_Shader);
+                    p_Log.WriteLine($"VOLUME {Name(m_Mounter, s_Shader)}: {Name(s_Game, s_OfVolume.Shader)} reaches {s_Reached}/{s_Subsets[s_Shader].Count()} subset(s)");
+                    if (s_Reached == s_Subsets[s_Shader].Count())
+                    {
+                        s_Picks[s_Shader] = s_OfVolume;
+                        s_Alike[s_Shader] = s_OfVolume.Shader;
+                        continue;
+                    }
                 }
 
                 var s_Chosen = s_From.Choose(s_Parameters, p_S => Score(p_S, s_Shader));

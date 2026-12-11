@@ -309,6 +309,8 @@ public class HlslEmitter
         // its own material through the next ones, so declaring only s0 would force every material fetch
         // through the engine's sampler — whose addressing does not tile.
         var s_Samplers = Math.Max(1, (p_Contract?.Resources.Count(p_R => p_R.IsSampler) ?? 1));
+        if (p_Contract?.SamplerPairs.Count > 0)
+            s_Samplers = Math.Max(s_Samplers, p_Contract.SamplerPairs.Values.Max() + 1);
 
         // ...and never fewer than a node PINNED to its own sampler reads through (see Palette.PinnedSampler).
         foreach (var s_Node in p_Graph.Nodes)

@@ -45,6 +45,9 @@ public static class ShaderRetargeter
 
             // Only the texture registers move between flavours; a constant node's Register is its cbuffer, which
             // both engines keep in the same slots.
+            // The translation draws with the source's constants, its sampler states among them, so a texture keeps the
+            // source's sampler: the target's numbers them for its own textures.
+            var s_Samplers = new System.Collections.Generic.Dictionary<int, int>();
             foreach (var s_Node in s_Graph.Nodes)
             {
                 if (s_Node.Kind is not ("Texture" or "NormalMap" or "AlphaCoverage" or "TextureCube" or "Texture3D" or "TextureArray") ||
@@ -63,7 +66,12 @@ public static class ShaderRetargeter
                 }
 
                 s_Node.Params["Register"] = s_New.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                if (s_SourceContract.SamplerPairs.TryGetValue(s_Old, out var s_Sampler))
+                    s_Samplers[s_New] = s_Sampler;
             }
+
+            foreach (var (s_Register, s_Sampler) in s_Samplers)
+                s_TargetContract.SamplerPairs[s_Register] = s_Sampler;
 
             var s_Emit = new HlslEmitter { Contract = s_TargetContract, SpecularScale = p_Scales.Specular, SmoothnessScale = p_Scales.Smoothness }.Emit(s_Graph);
             if (!s_Emit.Ok)

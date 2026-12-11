@@ -82,6 +82,15 @@ namespace RimeLib.Cmd
         /// <summary>The vertex declarations each shader has solutions for, over every mounted database.</summary>
         public ShaderDeclarations Declarations => m_Declarations ??= ShaderDeclarations.Merge(Databases.Select(p_D => Builder.GetDeclarations(p_D.Load())));
 
+        private HashSet<uint>? m_Volumes;
+
+        /// <summary>
+        /// The shaders that draw a destruction volume, by key: those that read its distance field. Their vertices carry
+        /// which of its materials each part breaks to, which only such a shader's vertex shader passes on.
+        /// </summary>
+        public HashSet<uint> Volumes => m_Volumes ??= !EngineInterfaceRegistry.IsSupported<IShaderSolutionReader>(Mounter.GetEngineType()) ? []
+            : Databases.SelectMany(p_D => EngineInterfaceRegistry.Create<IShaderSolutionReader>(Mounter.GetEngineType()).GetShadersReading(p_D.Load(), "distanceFieldTexture")).ToHashSet();
+
         private HashSet<string>? m_Imported;
 
         /// <summary>

@@ -90,6 +90,9 @@ public sealed class ShaderStandIns
 
     public int Count => m_Shaders.Count;
 
+    /// <summary>These shaders, only those that <paramref name="p_Take"/> takes.</summary>
+    public ShaderStandIns Where(Func<InstanceRef, bool> p_Take) => new(m_Shaders.Where(p_S => p_Take(p_S.Key)).ToDictionary(p_S => p_S.Key, p_S => p_S.Value));
+
     /// <summary>
     /// The shader whose parameters are most like <paramref name="p_Parameters"/>, the more used one
     /// of equally alike ones; none when no shader shares a parameter name.
