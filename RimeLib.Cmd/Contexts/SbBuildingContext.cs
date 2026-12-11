@@ -174,6 +174,9 @@ namespace RimeLib.Cmd.Contexts
         /// </summary>
         internal bool TranslateShaders { get; set; }
 
+        /// <summary>The light at each of the source level's light probes (set_light_probes); null to leave its lighting assets out.</summary>
+        internal byte[]? LightProbes { get; set; }
+
         /// <summary>
         /// The converted shaders whose pixel shaders were translated, with the source shader database each is in,
         /// for add_translated_shaders to give them their entries. Their materials keep their own shaders.
@@ -214,6 +217,7 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<ListBundlesCommand>();
             RegisterCommand<BuildCommand>();
             RegisterCommand<TranslateShadersCommand>();
+            RegisterCommand<SetLightProbesCommand>();
         }
 
         public void AddCasTocChunk(GUID p_Id, Sha1 p_Sha1)

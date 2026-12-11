@@ -8,6 +8,7 @@ using RimeLib.Cmd.Contexts;
 using RimeLib.Content.Building;
 using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
+using RimeLib.Enlighten;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Frostbite.Db;
@@ -139,7 +140,7 @@ namespace RimeLib.Cmd
                 }
 
                 var s_Type = s_References.Parsed.PrimaryInstance.GetType().Name;
-                if (s_ResourceAssets.TryGetValue(s_Type, out var s_Converts) && !s_Converts(m_Mounter.GetEngineType()))
+                if (s_ResourceAssets.TryGetValue(s_Type, out var s_Converts) && !s_Converts(m_Mounter.GetEngineType(), (SbBuildingContext)m_Context.Parent!))
                 {
                     s_Skipped++;
                     p_Log.WriteLine($"SKIP {s_Name}: a {s_Type} keeps its data in a resource that is not converted");
@@ -276,6 +277,15 @@ namespace RimeLib.Cmd
                         continue;
                     }
 
+                    if (s_Converters.Light(s_Type, s_Variant, s_Target.ToLowerInvariant()) is { } s_Light)
+                    {
+                        foreach (var s_Converted in s_Light)
+                            m_Context.AddGeneratedResource(s_Converted.Name, s_Converted.Data, s_Converted.Type, s_Converted.Meta);
+                        p_Log.WriteLine($"RES {s_Target} with {s_Light.Count - 1} probe set(s) <- {s_Name}");
+                        s_Added += s_Light.Count;
+                        continue;
+                    }
+
                     if (s_Converters.Convert(s_Type, s_Name, s_Target.ToLowerInvariant(), s_Variant, p_Log) is not var (s_Data, s_Meta, s_Chunks))
                     {
                         s_Left[s_Type.ToString()] = s_Left.GetValueOrDefault(s_Type.ToString()) + 1;
@@ -356,6 +366,14 @@ namespace RimeLib.Cmd
                 m_Terrain != null && p_Variant.GetResourceType() is ResourceType.TerrainStreamingTree or ResourceType.VisualTerrain
                     or ResourceType.TerrainLayerCombinations or ResourceType.TerrainDecals
                     ? m_Terrain.Convert(p_Variant, p_Target, m_Closure.m_Mounter, m_Target, Material, p_Log)
+                    : null;
+
+            /// <summary>The resources a level's light probes become in the target's engine; null for another resource or without their light.</summary>
+            public IReadOnlyList<ConvertedEnlightenResource>? Light(ResourceType p_Type, IResourceVariant p_Variant, string p_Target) =>
+                p_Type is ResourceType.EnlightenDatabase or ResourceType.EnlightenStaticDatabase
+                && m_Closure.m_Context.Parent is SbBuildingContext { LightProbes: { } s_Light } s_Sb && ConvertsLight(m_Closure.m_Mounter.GetEngineType(), s_Sb)
+                    ? EngineInterfaceRegistry.Create<IEnlightenConverter>(m_Closure.m_Mounter.GetEngineType())
+                        .Convert(p_Type, MountedTextures.Read(p_Variant), p_Target, s_Light, m_Target)
                     : null;
 
             /// <summary>Whether a resource of the type ships in the target under its moved name, which <see cref="Convert"/> gives it.</summary>
@@ -640,13 +658,17 @@ namespace RimeLib.Cmd
         /// <summary>
         /// Assets whose data is in a resource only some engines convert, with whether a source engine
         /// does: an animation set's clips are in an ANT bank. Where it does not, the asset is left out
-        /// with what refers to it. No engine converts a static Enlighten database.
+        /// with what refers to it. The Enlighten databases are converted only with the light they are to hold.
         /// </summary>
-        private static readonly Dictionary<string, Func<EngineType, bool>> s_ResourceAssets = new()
+        private static readonly Dictionary<string, Func<EngineType, SbBuildingContext, bool>> s_ResourceAssets = new()
         {
-            ["AntAnimationSetAsset"] = EngineInterfaceRegistry.IsSupported<IAnimationBankConverter>,
-            ["StaticEnlightenData"] = _ => false,
+            ["AntAnimationSetAsset"] = (p_Source, _) => EngineInterfaceRegistry.IsSupported<IAnimationBankConverter>(p_Source),
+            ["EnlightenDataAsset"] = ConvertsLight,
+            ["StaticEnlightenData"] = ConvertsLight,
         };
+
+        private static bool ConvertsLight(EngineType p_Source, SbBuildingContext p_Sb) =>
+            p_Sb.LightProbes != null && EngineInterfaceRegistry.IsSupported<IEnlightenConverter>(p_Source);
 
         /// <summary>
         /// Takes each object whose essential asset the closure left out, a vehicle spawn without its

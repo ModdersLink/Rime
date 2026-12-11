@@ -47,8 +47,9 @@ public class ConversionRules : IConversionRules
             },
             // Frostbite 2's game configuration, which a level names.
             [("LevelData", "GameConfigurationName")] = new("", _ => "gameconfigurations/game") { Reads = ["GameConfigurationName"] },
-            // Processors here have no switch to turn them off.
+            // Processors here have no switch to turn them off, nor has a visual environment's radiosity.
             [("ProcessorData", "Enable")] = new("", _ => true),
+            [("EnlightenComponentData", "Enable")] = new("", _ => true),
             // Frostbite 2 finds a particle's texture by name in the level's emitter system, with the
             // atlas texture's animation layout; normal maps come from the system's default one.
             [("UpdateTextureCoordsData", "TextureInfo1")] = new("BaseTexture", p_Asset => p_Asset) { Reads = ["NormalTexture"] },
