@@ -10,12 +10,12 @@ using RimeLib.Shader;
 namespace RimeLib.Cmd.Commands.BundleBuilding
 {
     /// <summary>
-    /// Gives the converted shaders the converted closures translated (set_shader_translator) their entries in the
+    /// Gives the converted shaders the converted closures translated (translate_shaders) their entries in the
     /// shader database the bundle built (build_shader_database): each its stand-in's solutions under its own name,
     /// with its translated pixel shaders bound by its own constants. Their partitions and textures came with the
     /// closure, their materials kept them.
     /// </summary>
-    [CommandDescription("Adds the converted shaders whose g-buffer pixel shaders were translated (set_shader_translator) to the bundle's shader database, drawn with their stand-ins' solutions.")]
+    [CommandDescription("Adds the converted shaders whose g-buffer pixel shaders were translated (translate_shaders) to the bundle's shader database, drawn with their stand-ins' solutions.")]
     public class AddTranslatedShadersCommand : Command
     {
         [CommandArgument(Description = "The bundle's shader database, built with build_shader_database, e.g. levels/mp_prison/mp_prison/shaderdb.")]

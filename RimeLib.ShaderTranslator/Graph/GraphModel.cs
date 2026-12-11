@@ -434,7 +434,7 @@ public class ShaderGraph
     [JsonIgnore] public int? StickerSideRegister => StickerRegister + 1;
 
     /// <summary>The register of the animated sticker's frame sheet, or null without a sticker register.</summary>
-    [JsonIgnore] public int? StickerSheetRegister => StickerRegister is { } s_Register ? StickerGraph.SheetRegisterOf(s_Register) : null;
+    [JsonIgnore] public int? StickerSheetRegister => null;
 
     /// <summary>
     /// The largest layer a package ships: the weapons' own texture size. A 2048² layer is 5.6 MB of DXT5

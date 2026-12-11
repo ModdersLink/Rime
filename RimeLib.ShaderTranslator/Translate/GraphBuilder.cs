@@ -148,7 +148,6 @@ public sealed class GraphBuilder
 
         // Placed by dataflow rather than by the running grid the nodes were created on: a texture node is three
         // times taller than a Multiply, so a fixed row height stacked them on top of each other.
-        View.GraphCanvas.AutoLayout(m_Graph);
         return m_Graph;
     }
 
@@ -1094,7 +1093,17 @@ public sealed class GraphBuilder
         else
         {
             var s_Node = NewNode("Interpolator");
-            s_Node.Params["Index"] = (s_Element?.Index ?? Math.Max(0, p_Register - 1)).ToString();
+            var s_InterpolatorIndex = s_Element?.Index ?? Math.Max(0, p_Register - 1);
+            s_Node.Params["Index"] = s_InterpolatorIndex.ToString();
+            // What the source's interpolator carries, where the contract proved it: a target of another layout has
+            // that value at another index, so the emitter reads it by meaning, not by the source's index.
+            if (m_Contract.InterpolatorMeanings.TryGetValue(s_InterpolatorIndex, out var s_Meaning))
+            {
+                if (s_Meaning.StartsWith("TangentRow", StringComparison.Ordinal) || s_Meaning == "WorldPos")
+                    s_Node.Params["Meaning"] = s_Meaning;
+                else if (s_Meaning is "UvPair" or "UvExtra")
+                    s_Node.Params["Meaning"] = "TexCoord";
+            }
             if (s_Element == null)
                 Warnings.Add($"v{p_Register} is not in the input signature; assuming TEXCOORD{Math.Max(0, p_Register - 1)}.");
 

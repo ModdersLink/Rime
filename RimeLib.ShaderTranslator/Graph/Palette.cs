@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -15,6 +15,20 @@ namespace RimeShaderEditor.Graph;
 /// </summary>
 public static partial class Palette
 {
+    /// <summary>Whether a contract's input carries a field of that name at any index.</summary>
+    private static bool HasField(Emit.ShaderContract p_Contract, string p_Field)
+    {
+        // A placeholder name is what the contract answers for an index it has no name for: a field only where the
+        // target's input signature has that interpolator.
+        if (p_Field.StartsWith("Interp", StringComparison.Ordinal) && int.TryParse(p_Field[6..], out var s_Index))
+            return p_Contract.Inputs.Any(p_I => p_I.Semantic.Equals("TEXCOORD", StringComparison.OrdinalIgnoreCase) && p_I.Index == s_Index);
+
+        for (var i = 0; i < 16; ++i)
+            if (p_Contract.FieldNameForGraphIndex(i) == p_Field)
+                return true;
+        return false;
+    }
+
     private static readonly Dictionary<string, NodeDef> s_Defs = new();
     public static IReadOnlyCollection<NodeDef> All => s_Defs.Values;
 
@@ -238,7 +252,31 @@ public static partial class Palette
             Emit = (p_S, p_N) =>
             {
                 var s_Index = (int) p_S.ParamScalar("Index");
-                p_S.Out("Out", $"i.{p_S.Contract.FieldNameForGraphIndex(s_Index)}");
+                var s_Field = p_S.Contract.FieldNameForGraphIndex(s_Index);
+                // The source's meaning, where the builder proved one: the target's field of that name, wherever the
+                // target's layout puts it.
+                if (p_N.Params.TryGetValue("Meaning", out var s_Meaning) && !string.IsNullOrEmpty(s_Meaning) && s_Field != s_Meaning)
+                {
+                    for (var s_Candidate = 0; s_Candidate < 16; ++s_Candidate)
+                    {
+                        if (p_S.Contract.FieldNameForGraphIndex(s_Candidate) == s_Meaning)
+                        {
+                            s_Field = s_Meaning;
+                            break;
+                        }
+                    }
+                }
+
+                // Neither a meaning nor a field of the target: data the target's vertex shader does not pass at all
+                // (a havok mesh's part index and part transform, for its destruction masks), read as zero - the
+                // value of an undamaged part - rather than left unresolved.
+                if (s_Field.StartsWith("Interp", StringComparison.Ordinal) && !HasField(p_S.Contract, s_Field))
+                {
+                    p_S.Out("Out", "float4(0.0, 0.0, 0.0, 0.0)");
+                    return;
+                }
+
+                p_S.Out("Out", $"i.{s_Field}");
             },
         });
 
@@ -298,6 +336,14 @@ public static partial class Palette
                     ? p_S.Contract.FieldNameForGraphIndex(s_Index)
                     : "TexCoord";
                 var s_Half = p_N.GetParam("Half") == "zw" ? "zw" : "xy";
+                // The index is the source's: a target of another layout has its UV at another index, and may pass
+                // no second set at all (a skinned source's onto a rigid target), so a UV reads the target's UV.
+                if (s_Field != "TexCoord" && HasField(p_S.Contract, "TexCoord"))
+                {
+                    s_Field = "TexCoord";
+                    s_Half = "xy";
+                }
+
                 p_S.Out("Out", Tiled(p_S, p_N, $"i.{s_Field}.{s_Half}"));
             },
         });
@@ -327,6 +373,9 @@ public static partial class Palette
                 var s_Field = s_Interp != "auto" && int.TryParse(s_Interp, out var s_Index)
                     ? p_S.Contract.FieldNameForGraphIndex(s_Index)
                     : "WorldPos";
+                // The index is the source's: the target's world position, wherever its layout puts it.
+                if (s_Field != "WorldPos" && HasField(p_S.Contract, "WorldPos"))
+                    s_Field = "WorldPos";
                 p_S.Out("Out", $"i.{s_Field}.xyz");
             },
         });
@@ -2306,7 +2355,9 @@ public static partial class Palette
                     : "WorldPos";
 
         p_S.Line($"o.Target0.xyz = {s_WorldNormal} * 0.5 + 0.5;");
-        p_S.Line($"o.Target0.w = {p_S.In("Smoothness")};");
+        p_S.Line(p_S.SmoothnessScale is { } s_SmoothnessScale
+            ? $"o.Target0.w = {Lit(s_SmoothnessScale)} * {p_S.In("Smoothness")};"
+            : $"o.Target0.w = {p_S.In("Smoothness")};");
         p_S.Line($"o.Target1.xyz = sqrt(max(0.0, {p_S.In("Diffuse")}));");
 
         // A packed specular skips the whole view path - no world position touched, which is also what lets
@@ -2341,6 +2392,11 @@ public static partial class Palette
 
             p_S.Line($"o.Target1.w = sqrt(max(0.0, {s_SpecScale} * {p_S.In("Specular")}));");
         }
+
+        // A material authored for another engine's lighting is on that engine's scale: the host gives the factor
+        // its specular takes in this one, applied under the encode (RT1.w holds the square root).
+        if (p_S.SpecularScale is { } s_SpecularScale)
+            p_S.Line($"o.Target1.w *= {Lit((float)Math.Sqrt(s_SpecularScale))};");
 
         // RT2.w selects the lighting model: the reader compares it against 1.5/255, 2.5/255 and 3.5/255.
         // xyz is whatever the Rt2Xyz param says - unidentified channels, carried verbatim.

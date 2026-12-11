@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
@@ -169,10 +169,10 @@ namespace RimeLib.Cmd.Contexts
         internal IReadOnlyDictionary<string, RimeLib.Serialization.Conversion.ShaderStandIns>? ShaderStandIns { get; set; }
 
         /// <summary>
-        /// The shader translator (RimeShaderEditor) that translates converted shaders' g-buffer pixel shaders onto
-        /// their stand-ins' (set_shader_translator); null to only stand in.
+        /// Whether converted shaders' g-buffer pixel shaders are translated onto their stand-ins'
+        /// (translate_shaders) rather than only stood in for.
         /// </summary>
-        internal string? ShaderTranslator { get; set; }
+        internal bool TranslateShaders { get; set; }
 
         /// <summary>
         /// The converted shaders whose pixel shaders were translated, with the source shader database each is in,
@@ -213,7 +213,7 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<RemoveBundleCommand>();
             RegisterCommand<ListBundlesCommand>();
             RegisterCommand<BuildCommand>();
-            RegisterCommand<SetShaderTranslatorCommand>();
+            RegisterCommand<TranslateShadersCommand>();
         }
 
         public void AddCasTocChunk(GUID p_Id, Sha1 p_Sha1)

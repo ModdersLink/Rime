@@ -56,7 +56,8 @@ internal sealed class UdkScope : IEmitScope
     public TEnum ParamEnum<TEnum>(string p_Name) where TEnum : struct, Enum => m_Inner.ParamEnum<TEnum>(p_Name);
 
     public ShaderContract Contract => m_Inner.Contract;
-
+    public float? SpecularScale => m_Inner.SpecularScale;
+    public float? SmoothnessScale => m_Inner.SmoothnessScale;
 
     public string HoistFunction(string p_Signature, string p_Body) =>
         m_Inner.HoistFunction(p_Signature, p_Body);

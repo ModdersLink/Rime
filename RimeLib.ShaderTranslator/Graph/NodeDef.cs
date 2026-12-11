@@ -104,6 +104,12 @@ public interface IEmitScope
     /// </summary>
     Emit.ShaderContract Contract { get; }
 
+    /// <summary>The factor a root's specular takes, for a material authored for another engine's lighting; null to leave it.</summary>
+    float? SpecularScale { get; }
+
+    /// <summary>The factor a root's smoothness takes, like <see cref="SpecularScale"/>.</summary>
+    float? SmoothnessScale { get; }
+
     /// <summary>
     /// The sampler a MATERIAL texture is read through — not always s0. A flavour carrying engine textures
     /// (a lightmap) gives them s0 and starts the material at s1, and the engine's sampler does not tile:

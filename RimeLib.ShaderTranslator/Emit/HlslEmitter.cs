@@ -38,6 +38,9 @@ public class HlslEmitter
         /// <summary>The target's contract, so an input node can name the right PsIn field for this family.</summary>
         public ShaderContract Contract => Emitter.Contract ?? ShaderContract.RigidMeshDefault();
 
+        public float? SpecularScale => Emitter.SpecularScale;
+        public float? SmoothnessScale => Emitter.SmoothnessScale;
+
         public string In(string p_Port)
         {
             var s_PortDef = Node.Def.FindInput(p_Port);
@@ -154,6 +157,10 @@ public class HlslEmitter
     /// and that path emits exactly what it always did so the bit-exact barrel result stays valid.
     /// </summary>
     public ShaderContract? Contract { get; set; }
+
+    /// <summary>The factors a root's specular and smoothness take (<see cref="IEmitScope.SpecularScale"/>).</summary>
+    public float? SpecularScale { get; init; }
+    public float? SmoothnessScale { get; init; }
 
     public EmitResult Emit(ShaderGraph p_Graph)
     {

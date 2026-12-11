@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
@@ -955,8 +955,8 @@ namespace RimeLib.Cmd
             }
             // A translated shader keeps its own shader and parameters: it draws with its stand-in's solutions, so
             // its subsets were repacked like the stand-in's above, but its materials are not pointed at it.
-            var s_Translated = s_SbContext.ShaderTranslator is { } s_Translator
-                ? TranslateShaders(s_Picks, s_Alike, s_Game, s_Translator, p_Log)
+            var s_Translated = s_SbContext.TranslateShaders
+                ? TranslateShaders(s_Picks, s_Alike, s_Game, p_Log)
                 : new HashSet<InstanceRef>();
             var s_StandingIn = s_Picks.Where(p_P => !s_Translated.Contains(p_P.Key)).ToDictionary(p_P => p_P.Key, p_P => p_P.Value);
 
@@ -974,7 +974,7 @@ namespace RimeLib.Cmd
         /// The source shaders translated.
         /// </summary>
         private HashSet<InstanceRef> TranslateShaders(IReadOnlyDictionary<InstanceRef, ShaderStandIn> p_Picks, IReadOnlyDictionary<InstanceRef, InstanceRef> p_Alike,
-            IEngineMounter p_Game, string p_Translator, TextWriter p_Log)
+            IEngineMounter p_Game, TextWriter p_Log)
         {
             const string c_RenderPath = "ShaderRenderPath_Dx11";
             var s_Translated = new HashSet<InstanceRef>();
@@ -1057,7 +1057,7 @@ namespace RimeLib.Cmd
                 s_Plans.Add((s_Shader, s_Database, s_Name, s_Key, s_Sources[0].Index, s_TemplateKey, s_Targets));
             }
 
-            var s_Results = ShaderTranslation.Run(p_Translator, s_Jobs, p_Log);
+            var s_Results = ShaderTranslation.Run(s_Jobs, p_Log);
             foreach (var s_Plan in s_Plans)
             {
                 var s_Pixels = new Dictionary<int, byte[]>();

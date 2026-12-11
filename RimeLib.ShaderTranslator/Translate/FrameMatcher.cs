@@ -129,7 +129,10 @@ public sealed class FrameMatch
 public static class FrameMatcher
 {
     /// <summary>Which check turned a shader away, so widening the matcher is driven by counts and not by hunch.</summary>
-    public static string LastRejection { get; private set; } = "";
+    /// <remarks>Of the calling thread's last match: shaders are translated side by side.</remarks>
+    public static string LastRejection { get => s_LastRejection ?? ""; private set => s_LastRejection = value; }
+
+    [ThreadStatic] private static string? s_LastRejection;
 
     public static FrameMatch? TryMatch(List<AsmInstruction> p_Instructions)
     {
@@ -150,10 +153,27 @@ public static class FrameMatcher
         // (121 occurrences, 2 unlocked) is the precedent.
         var s_Failed = new List<string>();
 
-        if (!MatchLightingModel(p_Instructions, s_Definitions, s_Match))
+        var s_Rt2 = MatchLightingModel(p_Instructions, s_Definitions, s_Match);
+        var s_Rt3 = MatchesConstant(p_Instructions, s_Definitions, 3, 0f, 0f, 0f, 1f / 255f, s_Match);
+
+        // Frostbite 2013 (BF4) writes its own lighting into RT2 and RT3 - a probe term in RT2.x and the
+        // spherical-harmonic irradiance in RT3, read per instance from instanceVectorBuffer or from
+        // functionConstants. The BF3 root writes its own RT2/RT3, so those writes are frame here too.
+        if ((!s_Rt2 || !s_Rt3) && MatchWarsawLighting(p_Instructions, s_Definitions, s_Match))
+        {
+            if (!s_Rt2)
+            {
+                s_Match.Rt2Xyz = new[] { 0f, 0f, 0f };
+                s_Match.Root = "StandardRoot";
+            }
+
+            s_Rt2 = s_Rt3 = true;
+        }
+
+        if (!s_Rt2)
             s_Failed.Add("RT2 not a constant model byte");
 
-        if (!MatchesConstant(p_Instructions, s_Definitions, 3, 0f, 0f, 0f, 1f / 255f, s_Match))
+        if (!s_Rt3)
             s_Failed.Add("RT3 not vanilla");
 
         if (!MatchNormal(p_Instructions, s_Definitions, s_Match))
@@ -444,6 +464,69 @@ public static class FrameMatcher
         };
 
         p_Match.FrameInstructions.Add(s_At);
+        return true;
+    }
+
+    /// <summary>
+    /// BF4's RT2/RT3 lighting as frame: every write of o2 and o3, and every instruction whose results only those
+    /// writes read, transitively. A value the rest of the shader reads too (the normal the SH is evaluated with)
+    /// is shared and stays out. Declined when a texture sample flows into them, which would be authored emissive.
+    /// </summary>
+    private static bool MatchWarsawLighting(List<AsmInstruction> p_Instructions, Definitions p_Definitions,
+        FrameMatch p_Match)
+    {
+        var s_Slice = new HashSet<int>();
+        for (var i = 0; i < p_Instructions.Count; i++)
+        {
+            if (p_Instructions[i].Destination is { Kind: OperandKind.Output, Index: 2 or 3 })
+                s_Slice.Add(i);
+        }
+
+        if (s_Slice.Count == 0)
+            return false;
+
+        // Who reads each instruction's result.
+        var s_Readers = new Dictionary<int, HashSet<int>>();
+        for (var i = 0; i < p_Instructions.Count; i++)
+        {
+            foreach (var s_Source in p_Instructions[i].Sources)
+            {
+                if (s_Source.Kind != OperandKind.Temp)
+                    continue;
+
+                foreach (var s_Component in ComponentsRead(p_Instructions[i], s_Source))
+                {
+                    var s_At = p_Definitions.Before(i, "r", s_Source.Index, s_Component);
+                    if (s_At < 0)
+                        continue;
+
+                    if (!s_Readers.TryGetValue(s_At, out var s_Set))
+                        s_Readers[s_At] = s_Set = new HashSet<int>();
+                    s_Set.Add(i);
+                }
+            }
+        }
+
+        for (var s_Changed = true; s_Changed;)
+        {
+            s_Changed = false;
+            for (var i = 0; i < p_Instructions.Count; i++)
+            {
+                if (s_Slice.Contains(i) || p_Instructions[i].Destination is not { Kind: OperandKind.Temp })
+                    continue;
+
+                if (s_Readers.TryGetValue(i, out var s_Set) && s_Set.Count > 0 && s_Set.All(s_Slice.Contains))
+                {
+                    s_Slice.Add(i);
+                    s_Changed = true;
+                }
+            }
+        }
+
+        if (s_Slice.Any(p_I => p_Instructions[p_I].Opcode.StartsWith("sample", StringComparison.Ordinal)))
+            return false;
+
+        p_Match.FrameInstructions.UnionWith(s_Slice);
         return true;
     }
 
