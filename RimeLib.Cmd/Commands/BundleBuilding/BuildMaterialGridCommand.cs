@@ -8,6 +8,7 @@ using RimeLib.Cmd.Contexts;
 using RimeLib.Frostbite.Core;
 using RimeLib.IO;
 using RimeLib.Serialization;
+using RimeLib.Serialization.Conversion;
 
 namespace RimeLib.Cmd.Commands.BundleBuilding
 {
@@ -114,7 +115,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             if (s_Target == null)
             {
                 s_Target = Parse(s_Grids[0].Name)!;
-                s_Target.PartitionGuid = new GUID(Guid.NewGuid());
+                s_Target.PartitionGuid = PartitionConversion.Derived(s_Target.PartitionGuid, s_Name);
             }
             s_Target.Name = s_Name;
 

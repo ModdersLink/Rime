@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
+using RimeLib.Serialization.Conversion;
 
 namespace RimeLib.Serialization.Frostbite2013_2;
 
@@ -75,7 +76,7 @@ public class MaterialGridRules : IMaterialGridRules
                 if (!s_Copies.TryGetValue((p_From.PartitionGuid, s_Ref.InstanceId), out var s_Id))
                 {
                     var s_Instance = p_From.Instances.First(p_I => p_I != null && p_I.InstanceId.Equals(s_Ref.InstanceId));
-                    var s_Guid = new GUID(Guid.NewGuid());
+                    var s_Guid = PartitionConversion.Derived(s_Target.PartitionGuid, $"{p_From.PartitionGuid}/{s_Ref.InstanceId}");
                     s_Id = new DataContainerId.Guid(s_Guid);
                     s_Instance.InstanceId = s_Id;
                     s_Target.InstanceMap[s_Id] = s_Instance;

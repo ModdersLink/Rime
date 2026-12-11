@@ -6,6 +6,7 @@ using fb;
 using Newtonsoft.Json;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
+using RimeLib.Serialization.Conversion;
 
 namespace RimeLib.Serialization.Frostbite2_0;
 
@@ -225,10 +226,10 @@ public class RegistryContainerBuilder : IRegistryContainerBuilder
     {
         // The loader resolves the SubWorld by name, so these guids are internal only, but they still
         // have to be unique across the level's loaded partitions or two sidecars collide.
-        var s_PartGuid = new GUID(Guid.NewGuid());
-        var s_SubWorldGuid = new GUID(Guid.NewGuid());
-        var s_DescriptorGuid = new GUID(Guid.NewGuid());
-        var s_RegistryGuid = new GUID(Guid.NewGuid());
+        var s_PartGuid = PartitionConversion.Derived(new GUID(Guid.Empty), p_PartitionName.ToLowerInvariant());
+        var s_SubWorldGuid = PartitionConversion.Derived(s_PartGuid, "subworld");
+        var s_DescriptorGuid = PartitionConversion.Derived(s_PartGuid, "descriptor");
+        var s_RegistryGuid = PartitionConversion.Derived(s_PartGuid, "registry");
 
         var s_Entities = Refs(p_Registry.Entities);
         var s_Assets = Refs(p_Registry.Assets);
