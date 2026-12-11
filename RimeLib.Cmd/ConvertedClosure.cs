@@ -1001,7 +1001,7 @@ namespace RimeLib.Cmd
                 var s_Databases = p_Index == s_SourceIndex && s_SourceLevel != null
                     ? p_Index.Databases.OrderBy(p_D => p_D.Name.StartsWith(s_SourceLevel, StringComparison.Ordinal) ? 0 : 1).ToList()
                     : p_Index.Databases;
-                foreach (var (s_Name, s_Load, s_Keys) in s_Databases)
+                foreach (var (s_Name, s_Load, s_Keys, _) in s_Databases)
                 {
                     if (!s_Keys.Contains(p_Key))
                         continue;

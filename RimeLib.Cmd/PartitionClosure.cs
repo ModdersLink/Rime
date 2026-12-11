@@ -533,6 +533,10 @@ namespace RimeLib.Cmd
                     : m_Mounter.TryGetChunkMeta(s_OwnerBundle, s_OwnerHash, out var s_OwnerMeta) ? s_Same.WithMeta(s_OwnerMeta)
                     : ChunkMetaWriter() is { } s_Writer ? s_Same.WithMeta(s_Writer.Create(s_OwnerHash, null))
                     : null;
+                // An engine whose chunks keep the meta they came with (Frostbite 2) leaves another asset's on it: the copy
+                // naming the owner is looked for instead.
+                if (s_Variant?.GetAssetNameHash() != s_OwnerHash)
+                    s_Variant = null;
             }
             if (s_Variant == null && !string.IsNullOrEmpty(s_Owner))
             {
