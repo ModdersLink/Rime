@@ -538,20 +538,19 @@ namespace RimeLib.Cmd
                 if (s_Variant?.GetAssetNameHash() != s_OwnerHash || !Streams(s_Chunk, s_Variant))
                     s_Variant = null;
             }
-            if (s_Variant == null && !string.IsNullOrEmpty(s_Owner))
+            // Otherwise the copy read in full, then the one naming the owner, then a cas bundle's, whose pairing is right.
+            if (s_Variant == null)
             {
-                var s_Hash = (int)RimeLib.Frostbite.Utils.HashQuick(s_Owner);
-                var s_Named = s_Chunk.Variants.Where(p_V => p_V.GetAssetNameHash() == s_Hash).ToList();
-                s_Variant = s_Named.FirstOrDefault(p_V => p_V.Cas && Streams(s_Chunk, p_V))
-                    ?? s_Named.FirstOrDefault(p_V => Streams(s_Chunk, p_V))
-                    ?? s_Named.FirstOrDefault(p_V => p_V.Cas) ?? s_Named.FirstOrDefault();
-                if (s_Variant != null && !Streams(s_Chunk, s_Variant))
+                int? s_Hash = string.IsNullOrEmpty(s_Owner) ? null : (int)RimeLib.Frostbite.Utils.HashQuick(s_Owner);
+                s_Variant = s_Chunk.Variants
+                    .OrderByDescending(p_V => Streams(s_Chunk, p_V))
+                    .ThenByDescending(p_V => s_Hash != null && p_V.GetAssetNameHash() == s_Hash)
+                    .ThenByDescending(p_V => p_V.GetAssetNameHash() != null)
+                    .ThenByDescending(p_V => p_V.Cas)
+                    .First();
+                if (!Streams(s_Chunk, s_Variant))
                     m_Log.WriteLine($"SLICE {p_Id} <- {p_Origin}: no copy of it is whole, and no superbundle every level loads has the rest");
             }
-
-            // Otherwise a cas bundle's, whose pairing is right.
-            s_Variant ??= s_Chunk.Variants.FirstOrDefault(p_V => p_V.Cas && p_V.GetAssetNameHash() != null)
-                ?? s_Chunk.Variants.FirstOrDefault(p_V => p_V.GetAssetNameHash() != null) ?? s_Chunk.FirstVariant;
 
             m_Context.AddChunk(p_Id, s_Variant);
             m_AddedChunks++;
