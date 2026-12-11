@@ -634,8 +634,8 @@ namespace RimeLib.Cmd
             }
         }
 
-        /// <summary>The fields an object is nothing without: a reference object's blueprint, a terrain's asset, a mesh's, a radiosity's data, an animation's set.</summary>
-        private static readonly string[] s_EssentialAssets = ["Blueprint", "TerrainAsset", "Mesh", "EnlightenData", "AnimationSet", "Sound"];
+        /// <summary>The fields an object is nothing without: a reference object's blueprint, a terrain's asset, a mesh's, a radiosity's data, an animation's set, an effect's emitter (the engine starts one unchecked).</summary>
+        private static readonly string[] s_EssentialAssets = ["Blueprint", "TerrainAsset", "Mesh", "EnlightenData", "AnimationSet", "Sound", "Emitter"];
 
         /// <summary>
         /// Assets whose data is in a resource only some engines convert, with whether a source engine
