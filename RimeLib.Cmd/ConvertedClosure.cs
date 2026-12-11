@@ -996,13 +996,14 @@ namespace RimeLib.Cmd
             }
             // A translated shader keeps its own shader and parameters: it draws with its stand-in's solutions, so
             // its subsets were repacked like the stand-in's above, but its materials are not pointed at it.
-            var s_Translated = s_SbContext.TranslateShaders
+            // So does a transparent one an opaque shader would stand in for: without solutions it is not drawn.
+            var (s_Translated, s_Undrawn) = s_SbContext.TranslateShaders
                 ? TranslateShaders(s_Picks, s_Alike, s_Game, p_Log)
-                : new HashSet<InstanceRef>();
-            var s_StandingIn = s_Picks.Where(p_P => !s_Translated.Contains(p_P.Key)).ToDictionary(p_P => p_P.Key, p_P => p_P.Value);
+                : ([], []);
+            var s_StandingIn = s_Picks.Where(p_P => !s_Translated.Contains(p_P.Key) && !s_Undrawn.Contains(p_P.Key)).ToDictionary(p_P => p_P.Key, p_P => p_P.Value);
 
             var s_Dropped = p_Converted.Sum(p_C => s_Bindings.Rebind(p_C.Partition, s_StandingIn).Count);
-            p_Log.WriteLine($"Shaders: {s_StandingIn.Count} stood in for, {s_Translated.Count} translated, {s_Plainly} of them by the most used diffuse shader, {s_Owned} of the target's own for drawing more; " +
+            p_Log.WriteLine($"Shaders: {s_StandingIn.Count} stood in for, {s_Translated.Count} translated, {s_Undrawn.Count} transparent ones not drawn, {s_Plainly} of them by the most used diffuse shader, {s_Owned} of the target's own for drawing more; " +
                 $"{s_Skinned.Count} used by skinned meshes, {s_Composite.Count} by composite ones; {s_Dropped} parameter(s) the stand-ins do not take dropped.");
             return s_StandingIn.Values.Select(p_S => s_Game.TryGetPartitionByGuid(p_S.Shader.Partition, out var s_Name, out _) ? s_Name : null)
                 .OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList();
@@ -1012,18 +1013,20 @@ namespace RimeLib.Cmd
         /// Translates each stood-in source shader's g-buffer pixel shader onto every g-buffer solution of its
         /// stand-in (the render path the translator speaks, DX11) and records those with any solution translated
         /// for add_translated_shaders. A solution whose translation would lose its lightmap keeps the stand-in's.
-        /// The source shaders translated.
+        /// The source shaders translated, and those that draw transparent but whose stand-in is opaque: a sheet of
+        /// blowing snow would be a solid wall.
         /// </summary>
-        private HashSet<InstanceRef> TranslateShaders(IReadOnlyDictionary<InstanceRef, ShaderStandIn> p_Picks, IReadOnlyDictionary<InstanceRef, InstanceRef> p_Alike,
+        private (HashSet<InstanceRef> Translated, HashSet<InstanceRef> Undrawn) TranslateShaders(IReadOnlyDictionary<InstanceRef, ShaderStandIn> p_Picks, IReadOnlyDictionary<InstanceRef, InstanceRef> p_Alike,
             IEngineMounter p_Game, TextWriter p_Log)
         {
             const string c_RenderPath = "ShaderRenderPath_Dx11";
             var s_Translated = new HashSet<InstanceRef>();
+            var s_Undrawn = new HashSet<InstanceRef>();
             if (!EngineInterfaceRegistry.IsSupported<IShaderSolutionReader>(m_Mounter.GetEngineType()) ||
                 !EngineInterfaceRegistry.IsSupported<IShaderSolutionReader>(p_Game.GetEngineType()))
             {
                 p_Log.WriteLine("Shaders are not translated: their solutions are not read for these engines.");
-                return s_Translated;
+                return (s_Translated, s_Undrawn);
             }
 
             var s_SourceIndex = ShaderDatabaseIndex.Get(m_Mounter);
@@ -1084,9 +1087,15 @@ namespace RimeLib.Cmd
                     s_Translated.Add(s_Shader);
                     continue;
                 }
-                if (GBuffer(s_SourceIndex, s_SourceReader, s_Key) is not var (s_Database, s_Sources) || s_Sources.Count == 0 ||
+                if (GBuffer(s_SourceIndex, s_SourceReader, s_Key) is not var (s_Database, s_Sources) ||
                     GBuffer(s_TargetIndex, s_TargetReader, s_TemplateKey) is not var (_, s_Templates) || s_Templates.Count == 0)
                     continue;
+                if (s_Sources.Count == 0)
+                {
+                    p_Log.WriteLine($"NOT DRAWN {s_Name}: it is transparent, its stand-in {Name(p_Game, s_StandIn.Shader)} is not");
+                    s_Undrawn.Add(s_Shader);
+                    continue;
+                }
 
                 var s_Source = s_Sources[ShaderTranslation.PickSource(s_Sources.Select(p_P => p_P.Bytecode).ToList())];
                 if (s_Source != s_Sources[0])
@@ -1123,7 +1132,7 @@ namespace RimeLib.Cmd
                     new TranslatedShader(Moved(s_Plan.Name).ToLowerInvariant(), s_Plan.Key, s_Plan.SourceSolution, s_Plan.TemplateKey, c_RenderPath, s_Pixels)));
             }
 
-            return s_Translated;
+            return (s_Translated, s_Undrawn);
         }
 
         /// <summary>The name of the partition of an instance, or its GUID where the game has none.</summary>
