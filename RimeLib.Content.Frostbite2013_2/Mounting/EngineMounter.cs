@@ -503,10 +503,7 @@ public class EngineMounter : IEngineMounter
             // Store the authoritative package separately.
             if (s_Manifest.Authoritative)
             {
-                if (m_AuthoritativePackage != null)
-                    throw new Exception("Found more than one authoritative packages for game. This is unsupported.");
-
-                m_AuthoritativePackage = s_Manifest;
+                m_AuthoritativePackage = m_AuthoritativePackage == null ? s_Manifest : SamePackage(m_AuthoritativePackage, s_Manifest);
                 continue;
             }
 
@@ -529,6 +526,21 @@ public class EngineMounter : IEngineMounter
             if (m_AuthoritativePackage.Version < s_Manifest.RequireVersion)
                 throw new Exception($"Package '{s_Manifest.Name}' requires authoritative package with version {s_Manifest.RequireVersion} but we have version {m_AuthoritativePackage.Version}.");
         }
+    }
+
+    /// <summary>
+    /// The one to mount of two copies of the same authoritative package: the one in the folder named after it. The other
+    /// is a copy set aside under another name (Update\Patch beside a renamed one the game was repaired over).
+    /// </summary>
+    private static PackageManifest SamePackage(PackageManifest p_First, PackageManifest p_Second)
+    {
+        static bool InOwnFolder(PackageManifest p_Manifest) =>
+            string.Equals(Path.GetFileName(Path.GetDirectoryName(p_Manifest.Path)), p_Manifest.Name, StringComparison.OrdinalIgnoreCase);
+
+        if (!string.Equals(p_First.Name, p_Second.Name, StringComparison.OrdinalIgnoreCase) || InOwnFolder(p_First) == InOwnFolder(p_Second))
+            throw new Exception($"Found more than one authoritative package for the game: '{p_First.Path}' and '{p_Second.Path}'.");
+
+        return InOwnFolder(p_First) ? p_First : p_Second;
     }
 
     protected void ParseCatalogs()
