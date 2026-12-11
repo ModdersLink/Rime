@@ -64,6 +64,12 @@ public sealed class ConversionRules
     public IReadOnlyList<(string Keyword, string Material)> MaterialKeywords { get; init; } = [];
 
     /// <summary>
+    /// Objects the target has none of that put a value out from the start, by type: the value. A field a property
+    /// connection sets from one takes it, as what the field itself says is never used in the source.
+    /// </summary>
+    public IReadOnlyDictionary<string, Func<object, object>> Outputs { get; init; } = new Dictionary<string, Func<object, object>>();
+
+    /// <summary>
     /// What a source sub-world's network registry is named after the sub-world, for a source that
     /// keeps its registries apart from its sub-worlds; none for one that keeps them inside.
     /// </summary>

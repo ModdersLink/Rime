@@ -126,6 +126,8 @@ public sealed class PartitionConversion
             s_Converted.Keys.Select(p_I => p_I.InstanceId).ToHashSet());
         foreach (var (s_Source, s_Target) in s_Converted)
             CopyFields(s_Source, s_Target, s_Partition);
+        foreach (var s_Source in s_Converted.Keys)
+            SetOutputs(s_Source, s_Converted, s_Partition);
 
         var s_Primary = PrimaryGuid(p_Source, s_Partition);
         var s_Kept = Reached(s_Converted, s_Partition, s_Primary);
@@ -151,6 +153,28 @@ public sealed class PartitionConversion
     private sealed record Scope(GUID Partition, Dictionary<DataContainerId, DataContainerBase> Sources, HashSet<DataContainerId> Converted)
     {
         public List<DataContainerBase> Inlined { get; } = new();
+    }
+
+    /// <summary>Sets the fields an object's property connections set from one of <see cref="ConversionRules.Outputs"/> to its value.</summary>
+    private void SetOutputs(object p_Source, Dictionary<DataContainerBase, DataContainerBase> p_Converted, Scope p_Scope)
+    {
+        if (m_Rules.Outputs.Count == 0 || p_Source.GetType().GetProperty("PropertyConnections")?.GetValue(p_Source) is not IEnumerable s_Connections)
+            return;
+
+        foreach (var s_Connection in s_Connections)
+        {
+            object? Field(string p_Name) => s_Connection.GetType().GetProperty(p_Name)?.GetValue(s_Connection);
+            DataContainerBase? End(string p_Name) => Field(p_Name) is CtrRefBase s_Ref && s_Ref.PartitionGuid == p_Scope.Partition
+                ? p_Scope.Sources.GetValueOrDefault(s_Ref.InstanceId) : null;
+
+            if (End("Source") is not { } s_From || p_Converted.ContainsKey(s_From) || !m_Rules.Outputs.TryGetValue(s_From.GetType().Name, out var s_Output) ||
+                End("Target") is not { } s_To || !p_Converted.TryGetValue(s_To, out var s_Target) || Field("TargetFieldId") is not int s_Id)
+                continue;
+
+            var s_Field = EbxFields(s_Target.GetType()).FirstOrDefault(p_F => (int)RimeLib.Frostbite.Utils.HashQuick(p_F.Name) == s_Id);
+            if (s_Field != null)
+                Set(s_Target, s_Field, s_Output(s_From), p_Scope, $"{s_To.GetType().Name}.{s_Field.Name}");
+        }
     }
 
     /// <summary>The GUID of the target's primary instance: the source's, or the one a <see cref="ConversionRules.Primary"/> rule leads to.</summary>

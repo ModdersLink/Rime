@@ -109,6 +109,12 @@ public class ConversionRules : IConversionRules
         PositionalLists = new HashSet<string> { "GroupHavokAsset.ExternalAssets" },
         // Evaluators and connections name the parameters of fx/globaleffectparameterlist instead.
         HeldByReferrers = new HashSet<string> { "EffectParameterList" },
+        // Frostbite 2 has nothing that makes a vector of numbers other objects set.
+        Outputs = new Dictionary<string, Func<object, object>>
+        {
+            ["VecBuilderEntityData"] = p_Builder => p_Builder is fb.Entity.VecBuilderEntityData s_Vec
+                ? new Vec4 { x = s_Vec.X, y = s_Vec.Y, z = s_Vec.Z, w = s_Vec.W } : p_Builder,
+        },
         // A sub-world's network registry is a partition beside it.
         NetworkRegistrySuffix = "_networkregistry_win32",
         // BF4 ships no material names; the impact effects, sounds and decals of a material's row say
