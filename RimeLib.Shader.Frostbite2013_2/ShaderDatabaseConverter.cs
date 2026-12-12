@@ -491,7 +491,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
             foreach (var s_Solution in p_Info.Solutions.Cast<ShaderSolution>())
             {
                 if (s_Solution.VertexPermutation == null || s_Solution.PixelPermutation == null || s_Solution.GeometryPermutation != null ||
-                    s_Solution.HullPermutation != null || State((ShaderSolutionState)s_Solution.State, s_Key) is not { } s_State)
+                    s_Solution.HullPermutation != null || State((ShaderSolutionState)s_Solution.State, s_Key, s_Solution.SurfaceType) is not { } s_State)
                     continue;
 
                 if (WholeVertex((VertexShaderPermutation)s_Solution.VertexPermutation, s_State, p_Name) is not { } s_Vertex ||
@@ -542,16 +542,18 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
 
         /// <summary>
         /// The state as Frostbite 2 draws in it, null where it does not: a see-through surface by default or into the
-        /// emissive pass, at the one quality there is. The packed word is, from its lowest bits, the colour scale
+        /// emissive pass, a decal into the g-buffer, of which both write the normal and the colour alike, at the one
+        /// quality there is. The packed word is, from its lowest bits, the colour scale
         /// and technique (8 bits), then the mode, the skinning and the instancing method (4 each), the object
         /// lighting and the geometry space (2 each).
         /// </summary>
-        private static BaseState? State(ShaderSolutionState p_State, uint p_Key)
+        private static BaseState? State(ShaderSolutionState p_State, uint p_Key, SurfaceShaderType p_Surface)
         {
             var s_Packed = p_State.PackedState;
             ShaderRenderMode? s_Mode = (s_Packed >> 8 & 0xF) switch
             {
                 0 => ShaderRenderMode.ShaderRenderMode_Default,
+                3 when p_Surface == SurfaceShaderType.SurfaceShaderType_TransparentDecal => ShaderRenderMode.ShaderRenderMode_DeferredShadingGBufferLayout0,
                 7 => ShaderRenderMode.ShaderRenderMode_DeferredShadingEmissive,
                 _ => null,
             };
