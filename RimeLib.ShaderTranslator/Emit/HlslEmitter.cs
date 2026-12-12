@@ -412,6 +412,10 @@ public class HlslEmitter
         foreach (var (s_Source, s_Index) in s_Contract.Passed)
             s_Builder.AppendLine($"    float4 Passed{s_Source} : TEXCOORD{s_Index};");
 
+        // The rasteriser's own, so no vertex shader has to pass it; last, as it takes a register after theirs.
+        if (p_Graph.Nodes.Any(p_N => p_N.Kind == "FrontFace"))
+            s_Builder.AppendLine("    bool   FrontFace   : SV_IsFrontFace;");
+
         s_Builder.AppendLine("};");
         s_Builder.AppendLine();
         s_Builder.AppendLine("struct PsOut");

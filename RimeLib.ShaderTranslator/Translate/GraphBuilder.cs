@@ -1081,9 +1081,14 @@ public sealed class GraphBuilder
         {
             s_Id = NewNode("PixelPosition").Id;
         }
+        else if (s_Element != null && s_Element.Semantic.Equals("SV_IsFrontFace", StringComparison.OrdinalIgnoreCase))
+        {
+            s_Id = NewNode("FrontFace").Id;
+            m_MaskPorts.Add(s_Id + "|Out");
+        }
         else if (s_Element != null && s_Element.Semantic.StartsWith("SV_", StringComparison.OrdinalIgnoreCase))
         {
-            // ⛔ A system value - SV_IsFrontFace and friends - is NOT an interpolator. Handing one the nearest
+            // ⛔ A system value - SV_SampleIndex and friends - is NOT an interpolator. Handing one the nearest
             // TEXCOORD produced a shader that read a UV where the game reads a face flag, and rendered something
             // plausible. Reported as a gap instead: a stated hole beats a quiet substitution.
             UntranslatedOpcodes.Add(s_Element.Semantic);

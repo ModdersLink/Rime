@@ -608,6 +608,17 @@ public static partial class Palette
 
         Add(new NodeDef
         {
+            Kind = "FrontFace",
+            Title = "Front Face",
+            Category = "Inputs",
+            Outputs = { new PortDef { Name = "Out", Type = ShaderPortType.SptVec4 } },
+            Description = "1 on the side of a surface that faces out, 0 on its back: a 0/1 mask, as the comparison " +
+                          "nodes produce. A two-sided material turns its normal around by it.",
+            Emit = (p_S, _) => p_S.Out("Out", "(i.FrontFace ? float4(1, 1, 1, 1) : float4(0, 0, 0, 0))"),
+        });
+
+        Add(new NodeDef
+        {
             Kind = "ViewportZParams",
             Title = "Viewport Z Params",
             Category = "Inputs",
