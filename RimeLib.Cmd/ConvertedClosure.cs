@@ -1105,7 +1105,7 @@ namespace RimeLib.Cmd
                 foreach (var s_Template in s_Templates)
                 {
                     s_Targets.Add((s_Template.Index, s_Jobs.Count));
-                    s_Jobs.Add(new ShaderTranslation.Job(s_Source.Bytecode, s_Template.Bytecode));
+                    s_Jobs.Add(new ShaderTranslation.Job(s_Source.Bytecode, s_Source.Vertex, s_Template.Bytecode));
                 }
 
                 s_Plans.Add((s_Shader, s_Database, s_Name, s_Key, s_Source.Index, s_TemplateKey, s_Targets));

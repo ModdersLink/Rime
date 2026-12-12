@@ -914,8 +914,22 @@ public sealed class ShaderContract
             }
         }
 
+        if (NamedByUse && InterpolatorMeanings.TryGetValue(p_TexCoordIndex, out var s_Meaning))
+        {
+            if (s_Meaning == "WorldPos" || s_Meaning.StartsWith("TangentRow", StringComparison.Ordinal))
+                return s_Meaning;
+            if (s_Meaning == "UvPair")
+                return "TexCoord";
+        }
+
         return "Interp" + p_TexCoordIndex;
     }
+
+    /// <summary>
+    /// Whether an interpolator of no measured layout goes by the name its use in the shader proves
+    /// (<see cref="InterpolatorMeanings"/>), so that another shader's inputs find it by what it carries.
+    /// </summary>
+    public bool NamedByUse { get; set; }
 
     /// <summary>Where the base Aftermath six start in a flavour of that family: 0, +1 behind the colour, +4 behind the SH rows, +5 behind both.</summary>
     private static int AftermathOffset(ShaderFamily p_Family) => p_Family switch

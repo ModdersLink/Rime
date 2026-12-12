@@ -1103,6 +1103,10 @@ public sealed class GraphBuilder
                     s_Node.Params["Meaning"] = s_Meaning;
                 else if (s_Meaning is "UvPair" or "UvExtra")
                     s_Node.Params["Meaning"] = "TexCoord";
+                else if (s_Meaning == VertexRoles.Normal)
+                    s_Node.Params["Meaning"] = "WorldNormal";
+                else if (s_Meaning == VertexRoles.ObjectPos)
+                    s_Node.Params["Meaning"] = "ObjectPos";
             }
             if (s_Element == null)
                 Warnings.Add($"v{p_Register} is not in the input signature; assuming TEXCOORD{Math.Max(0, p_Register - 1)}.");

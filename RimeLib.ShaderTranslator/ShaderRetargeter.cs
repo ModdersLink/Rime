@@ -24,19 +24,30 @@ public static class ShaderRetargeter
     /// </summary>
     public sealed record Result(byte[]? Bytecode, bool LightmapTermMissing, string? Failure);
 
-    public static Result Retarget(byte[] p_Source, byte[] p_Target, Scales p_Scales)
+    /// <param name="p_SourceVertex">The vertex shader drawn with the source, which names the inputs its pixel shader alone does not.</param>
+    public static Result Retarget(byte[] p_Source, byte[]? p_SourceVertex, byte[] p_Target, Scales p_Scales)
     {
         try
         {
-            string[] s_Assembly;
-            using (var s_Source = new ShaderBytecode(p_Source))
-                s_Assembly = s_Source.Disassemble().Split('\n').Select(p_L => p_L.TrimEnd('\r')).ToArray();
-
             var s_SourceContract = ShaderContract.Detect(p_Source);
             var s_TargetContract = ShaderContract.Detect(p_Target);
 
-            var s_Instructions = DxbcAsm.Parse(s_Assembly);
+            var s_Instructions = Disassemble(p_Source);
             s_SourceContract.ClassifyInterpolators(s_Instructions);
+            // No meanings: the source has the measured layout, with no input besides it.
+            if (p_SourceVertex != null && s_SourceContract.InterpolatorMeanings.Count > 0)
+            {
+                foreach (var (s_Index, s_Role) in VertexRoles.Read(Disassemble(p_SourceVertex), DxbcSignature.ReadOutput(p_SourceVertex)))
+                    if (s_SourceContract.InterpolatorMeanings.ContainsKey(s_Index))
+                        s_SourceContract.InterpolatorMeanings[s_Index] = s_Role;
+            }
+
+            // A target of no measured layout (a destruction volume's) is named by its own use of its inputs.
+            if (s_TargetContract.Interpolators.Any(p_I => s_TargetContract.FieldNameFor(p_I.Index).StartsWith("Interp", StringComparison.Ordinal)))
+            {
+                s_TargetContract.ClassifyInterpolators(Disassemble(p_Target));
+                s_TargetContract.NamedByUse = true;
+            }
 
             var s_Builder = new GraphBuilder(s_SourceContract);
             var s_Graph = s_Builder.Build(s_Instructions, "shader", "shader");
@@ -90,6 +101,12 @@ public static class ShaderRetargeter
             // One shader of thousands that the translator trips over keeps its stand-in like any it declines.
             return Failed(s_Exception.Message.Split('\n')[0].Trim());
         }
+    }
+
+    private static System.Collections.Generic.List<AsmInstruction> Disassemble(byte[] p_Bytecode)
+    {
+        using var s_Bytecode = new ShaderBytecode(p_Bytecode);
+        return DxbcAsm.Parse(s_Bytecode.Disassemble().Split('\n').Select(p_L => p_L.TrimEnd('\r')));
     }
 
     private static Result Failed(string p_Reason) => new(null, false, p_Reason);

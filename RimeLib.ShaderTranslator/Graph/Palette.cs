@@ -265,6 +265,21 @@ public static partial class Palette
                             break;
                         }
                     }
+
+                    // The frame's third column is the normal.
+                    if (s_Field != s_Meaning && s_Meaning == "WorldNormal" && HasField(p_S.Contract, "TangentRow0"))
+                    {
+                        p_S.Out("Out", "float4(i.TangentRow0.z, i.TangentRow1.z, i.TangentRow2.z, 0.0)");
+                        return;
+                    }
+
+                    // The position within the object is not among a target's inputs. Materials read its height, for
+                    // the dirt around an object's foot: read as above that, which leaves the object clean.
+                    if (s_Field != s_Meaning && s_Meaning == "ObjectPos")
+                    {
+                        p_S.Out("Out", "float4(0.0, 10.0, 0.0, 1.0)");
+                        return;
+                    }
                 }
 
                 // Neither a meaning nor a field of the target: data the target's vertex shader does not pass at all
@@ -529,7 +544,13 @@ public static partial class Palette
             {
                 var s_Interp = p_N.GetParam("Interp");
                 if (s_Interp != "auto" && int.TryParse(s_Interp, out var s_Index))
-                    p_S.Out("Out", $"i.{p_S.Contract.FieldNameForGraphIndex(s_Index)}.xyz");
+                {
+                    // The index is the source's: where the target has a frame there instead of a normal, its third column.
+                    var s_Field = p_S.Contract.FieldNameForGraphIndex(s_Index);
+                    p_S.Out("Out", s_Field != "WorldNormal" && HasField(p_S.Contract, "WorldNormal") ? "i.WorldNormal.xyz"
+                        : s_Field != "WorldNormal" && HasField(p_S.Contract, "TangentRow0") ? "float3(i.TangentRow0.z, i.TangentRow1.z, i.TangentRow2.z)"
+                        : $"i.{s_Field}.xyz");
+                }
                 else if (p_S.Contract.Interpolators.Any(p_I => p_S.Contract.FieldNameFor(p_I.Index) == "TangentRow0"))
                     p_S.Out("Out", "normalize(float3(i.TangentRow0.z, i.TangentRow1.z, i.TangentRow2.z))");
                 else if (p_S.Contract.Interpolators.Any(p_I => p_S.Contract.FieldNameFor(p_I.Index) == "WorldNormal"))

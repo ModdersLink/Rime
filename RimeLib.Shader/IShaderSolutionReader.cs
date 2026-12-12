@@ -2,8 +2,8 @@ using System.Collections.Generic;
 
 namespace RimeLib.Shader
 {
-    /// <summary>A solution of a shader: the render path it is in, its index among the shader's solutions there, and its pixel shader.</summary>
-    public sealed record ShaderSolutionPixel(string RenderPath, int Index, byte[] Bytecode);
+    /// <summary>A solution of a shader: the render path it is in, its index among the shader's solutions there, its pixel shader and the vertex shader drawn with it.</summary>
+    public sealed record ShaderSolutionPixel(string RenderPath, int Index, byte[] Bytecode, byte[]? Vertex);
 
     /// <summary>Reads the solutions of this engine's shader databases.</summary>
     public interface IShaderSolutionReader : IEngineInterface

@@ -15,8 +15,8 @@ namespace RimeLib.Cmd
     /// </summary>
     internal static class ShaderTranslation
     {
-        /// <summary>A pair to translate: the source pixel shader, the target pixel shader it is re-emitted for.</summary>
-        public sealed record Job(byte[] Source, byte[] Target);
+        /// <summary>A pair to translate: the source pixel shader and the vertex shader drawn with it, the target pixel shader it is re-emitted for.</summary>
+        public sealed record Job(byte[] Source, byte[]? SourceVertex, byte[] Target);
 
         /// <summary>A translated pixel shader; LightmapTermMissing when the target binds a lightmap its translation does not write.</summary>
         public sealed record Result(byte[] Bytecode, bool LightmapTermMissing);
@@ -75,7 +75,7 @@ namespace RimeLib.Cmd
             var s_Failures = new string?[p_Jobs.Count];
             System.Threading.Tasks.Parallel.For(0, p_Jobs.Count, i =>
             {
-                var s_Result = ShaderRetargeter.Retarget(p_Jobs[i].Source, p_Jobs[i].Target, s_Scales);
+                var s_Result = ShaderRetargeter.Retarget(p_Jobs[i].Source, p_Jobs[i].SourceVertex, p_Jobs[i].Target, s_Scales);
                 if (s_Result.Bytecode != null)
                     s_Results[i] = new Result(s_Result.Bytecode, s_Result.LightmapTermMissing);
                 else
