@@ -36,6 +36,9 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
 
     private const uint c_LastSharedFunction = 38;
 
+    /// <summary>The terrain parameters a mesh finds the ground's height by.</summary>
+    private const string c_TerrainHeights = "heightfieldIndirection", c_TerrainHeight = "heightmapWorldSizeY";
+
     /// <summary>External values Frostbite 2 names otherwise.</summary>
     private static readonly Dictionary<string, string> s_ExternalValues = new(StringComparer.Ordinal)
     {
@@ -310,6 +313,8 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
                 {
                     s_Pixel = s_Translated;
                     s_PixelConstants = Constant(p_Source.PixelConstants);
+                    if (s_PixelConstants >= 0)
+                        WithoutTerrain(m_Into.Constants[(int)s_PixelConstants]);
                     ++Translated;
                 }
                 else
@@ -389,6 +394,23 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
         }
 
         /// <summary>
+        /// Frostbite 2013.2 hands a mesh standing on the terrain the terrain's textures, for a rock to fade into the
+        /// ground over its lowest metre; Frostbite 2 hands them to the terrain's own draws alone. Required, a mesh would
+        /// read whatever was bound before it. It takes white ones here instead, and a ground of no height, which it
+        /// stands above.
+        /// </summary>
+        private static void WithoutTerrain(ShaderConstant p_Constant)
+        {
+            if (p_Constant.ExternalTextures.All(p_T => p_T.Name != c_TerrainHeights))
+                return;
+
+            foreach (var s_Texture in p_Constant.ExternalTextures)
+                s_Texture.Required = false;
+            foreach (var s_Value in p_Constant.ExternalValues.Where(p_V => p_V.Name == c_TerrainHeight))
+                s_Value.DefaultValue = new();
+        }
+
+        /// <summary>
         /// The template's vertex shader passing what the translation reads of the vertex besides its outputs, null
         /// where it reads nothing more. False where it cannot, and the translation would read what is not there.
         /// </summary>
@@ -420,6 +442,10 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
             s_Pixel.ShaderBytecode = p_Bytecode;
             m_Into.ConstantFunctions[s_Pixel.ConstantFunctionIndex] = BaseDatabase.Clone(p_Template.ConstantFunction);
             m_Into.TextureFunctions[s_Pixel.TextureFunctionIndex] = BaseDatabase.Clone(p_Template.TextureFunction);
+            // The engine uploads a pass's constants only where it counts any: the source counts its own values, not the
+            // light probe's the template's functions fill, without which a draw keeps the constants of the one before.
+            var s_Constant = m_Into.Constants[s_Pixel.ConstantIndex];
+            s_Constant.ConstantCount = System.Math.Max(s_Constant.ConstantCount, (ushort)p_Template.ConstantFunction.RegisterCount);
             m_Into.PixelPermutations.Add(s_Pixel);
             return m_Into.PixelPermutations.Count - 1;
         }
