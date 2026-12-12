@@ -7,6 +7,38 @@ namespace RimeLib.Utils
 {
     public static class AssemblyUtils
     {
+        /// <summary>
+        /// The support assemblies a mounted game may use, besides Content. Not every engine has
+        /// every one, so each is optional.
+        /// </summary>
+        private static readonly AssemblyType[] s_OptionalEngineAssemblies =
+        [
+            AssemblyType.Havok,
+            AssemblyType.Texture,
+            AssemblyType.Serialization,
+            AssemblyType.Shader,
+            AssemblyType.Mesh,
+            AssemblyType.Terrain,
+            AssemblyType.Toolkit,
+        ];
+
+        /// <summary>
+        /// Loads everything needed to mount a game of an engine: its Content assembly, which is
+        /// required, then whichever of the other support assemblies the engine has.
+        /// </summary>
+        /// <returns>false when the engine's Content assembly could not be loaded (the engine is
+        /// unsupported or its files are missing).</returns>
+        public static bool LoadEngine(EngineType p_Engine)
+        {
+            if (!LoadSupportAssembly(AssemblyType.Content, p_Engine))
+                return false;
+
+            foreach (var s_AssemblyType in s_OptionalEngineAssemblies)
+                LoadSupportAssembly(s_AssemblyType, p_Engine);
+
+            return true;
+        }
+
         public static bool LoadSupportAssembly(AssemblyType p_AssemblyType, EngineType p_Engine)
         {
             var s_BaseAssembly = "RimeLib." + p_AssemblyType;
