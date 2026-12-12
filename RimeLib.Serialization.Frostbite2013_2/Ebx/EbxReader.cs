@@ -29,6 +29,19 @@ public class EbxReader : IDisposable
 
     private DatabasePartition m_Partition = new();
 
+    private readonly IContainerTypeResolver m_Types;
+
+    /// <summary>A reader using <see cref="DataContainerTypeRegistry.Default"/>.</summary>
+    public EbxReader() : this(DataContainerTypeRegistry.Default)
+    {
+    }
+
+    /// <summary>A reader that finds types through one game's resolver.</summary>
+    public EbxReader(IContainerTypeResolver p_Types)
+    {
+        m_Types = p_Types;
+    }
+
     public DatabasePartition ParsePartition(string p_Name, IObjectVariant p_Variant)
     {
         // Parsing makes many small reads and seeks; through the variant's own reader (patch and
@@ -259,7 +272,7 @@ public class EbxReader : IDisposable
             var s_Descriptor = m_TypeDescriptors[(int)s_Entry.TypeDescriptorIndex];
             m_Reader.Align(s_Descriptor.Alignment);
 
-            var s_ContainerType = DataContainerTypeRegistry.FindByName(s_Descriptor.Name);
+            var s_ContainerType = m_Types.GetType(s_Descriptor.Name);
             if (s_ContainerType == null)
                 throw new Exception($"Could not find container of type {s_Descriptor.Name}.");
             
@@ -358,7 +371,7 @@ public class EbxReader : IDisposable
             {
                 case FieldType.ValueType:
                     var s_StructDescriptor = m_TypeDescriptors[s_FieldDescriptor.FieldType];
-                    var s_StructType = DataContainerTypeRegistry.FindByName(s_StructDescriptor.Name); //Type.GetType($"fb.{s_StructDescriptor.Name}");
+                    var s_StructType = m_Types.GetType(s_StructDescriptor.Name); //Type.GetType($"fb.{s_StructDescriptor.Name}");
 
                     if (s_StructType == null)
                         throw new Exception($"Could not find container of type {s_StructDescriptor.Name}.");
@@ -422,7 +435,7 @@ public class EbxReader : IDisposable
             case FieldType.ValueType:
             {
                 var s_List = p_PropertyType.GetValue(p_Instance) as IList;
-                var s_ArrayStructType = DataContainerTypeRegistry.FindByName(s_ArrayElementDescriptor.Name);
+                var s_ArrayStructType = m_Types.GetType(s_ArrayElementDescriptor.Name);
                 if (s_ArrayStructType == null)
                     throw new Exception($"Could not find container of type {s_ArrayElementDescriptor.Name}.");
 

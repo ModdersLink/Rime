@@ -37,16 +37,24 @@ public class EngineMounter : IEngineMounter
     protected ConcurrentDictionary<string, CasBundleEntry> m_CasBundles = new();
 
     private readonly ConcurrentDictionary<string, MountedObject<IResourceVariant>> m_MountedResources = new();
+
+    private ReadOnlyDictionaryView<string, MountedObject<IResourceVariant>, IMountedObject<IResourceVariant>>? m_ResourcesView;
     private readonly ConcurrentDictionary<uint, string> m_MountedResourceLowerNameHashes = new();
     private readonly ConcurrentDictionary<ResourceRef, MountedObject<IResourceVariant>> m_MountedResourcesRefs = new();
     
     private readonly ConcurrentDictionary<string, MountedObject> m_MountedEbxPartitions = new();
+    
+    private ReadOnlyDictionaryView<string, MountedObject, IMountedObject>? m_PartitionsView;
     private readonly ConcurrentDictionary<uint, string> m_MountedEbxPartitionsLowerNameHashes = new();
 
     private readonly ConcurrentDictionary<string, MountedObject> m_MountedDbxPartitions = new();
+
+    private ReadOnlyDictionaryView<string, MountedObject, IMountedObject>? m_DbxPartitionsView;
     private readonly ConcurrentDictionary<uint, string> m_MountedDbxPartitionsLowerNameHashes = new();
 
     private readonly ConcurrentDictionary<GUID, MountedObject<IChunkVariant>> m_MountedChunks = new();
+
+    private ReadOnlyDictionaryView<GUID, MountedObject<IChunkVariant>, IMountedObject<IChunkVariant>>? m_ChunksView;
 
     private readonly HashSet<string> m_MountedSuperbundles = new HashSet<string>();
     private readonly HashSet<string> m_MountedBundles = new HashSet<string>();
@@ -104,13 +112,13 @@ public class EngineMounter : IEngineMounter
         // Now that we know that we do, let's mount it.
         ParseSuperbundle(s_Superbundle, p_AutoMount);
 
-        lock (m_MountedSuperbundles)
-            m_MountedSuperbundles.Add(p_Superbundle.ToLowerInvariant());
+        MarkSuperbundleMounted(p_Superbundle);
     }
 
     public IEnumerable<string> GetMountedSuperbundles()
     {
-        return m_MountedSuperbundles;
+        lock (m_MountedSuperbundles)
+            return m_MountedSuperbundles.ToArray();
     }
 
     public IEnumerable<string> GetAvailableBundles()
@@ -133,8 +141,7 @@ public class EngineMounter : IEngineMounter
         {
             MountCasBundle(s_CasBundle);
 
-            lock (m_MountedBundles)
-                m_MountedBundles.Add(p_Bundle.ToLowerInvariant());
+            MarkBundleMounted(p_Bundle);
 
             return;
         }
@@ -143,8 +150,7 @@ public class EngineMounter : IEngineMounter
         {
             MountEmbeddedBundle(s_EmbeddedBundle);
 
-            lock (m_MountedBundles)
-                m_MountedBundles.Add(p_Bundle.ToLowerInvariant());
+            MarkBundleMounted(p_Bundle);
 
             return;
         }
@@ -154,13 +160,31 @@ public class EngineMounter : IEngineMounter
 
     public IEnumerable<string> GetMountedBundles()
     {
-        return m_MountedBundles;
+        lock (m_MountedBundles)
+            return m_MountedBundles.ToArray();
     }
+
+    /// <inheritdoc />
+    public event EventHandler<MountedEventArgs>? Mounted;
 
     private void MarkBundleMounted(string p_Bundle)
     {
+        var s_Name = p_Bundle.ToLowerInvariant();
+
         lock (m_MountedBundles)
-            m_MountedBundles.Add(p_Bundle.ToLowerInvariant());
+            m_MountedBundles.Add(s_Name);
+
+        Mounted?.Invoke(this, new MountedEventArgs(MountKind.Bundle, s_Name));
+    }
+
+    private void MarkSuperbundleMounted(string p_Superbundle)
+    {
+        var s_Name = p_Superbundle.ToLowerInvariant();
+
+        lock (m_MountedSuperbundles)
+            m_MountedSuperbundles.Add(s_Name);
+
+        Mounted?.Invoke(this, new MountedEventArgs(MountKind.Superbundle, s_Name));
     }
 
     public IEnumerable<(string Name, ResourceType ResourceType)> GetResourcesInBundle(string p_Bundle)
@@ -307,22 +331,22 @@ public class EngineMounter : IEngineMounter
 
     public IReadOnlyDictionary<string, IMountedObject<IResourceVariant>> GetResources()
     {
-        return m_MountedResources.ToDictionary(p_Pair => p_Pair.Key, p_Pair => p_Pair.Value as IMountedObject<IResourceVariant>);
+        return m_ResourcesView ??= new ReadOnlyDictionaryView<string, MountedObject<IResourceVariant>, IMountedObject<IResourceVariant>>(m_MountedResources);
     }
 
     public IReadOnlyDictionary<GUID, IMountedObject<IChunkVariant>> GetChunks()
     {
-        return m_MountedChunks.ToDictionary(p_Pair => p_Pair.Key, p_Pair => p_Pair.Value as IMountedObject<IChunkVariant>);
+        return m_ChunksView ??= new ReadOnlyDictionaryView<GUID, MountedObject<IChunkVariant>, IMountedObject<IChunkVariant>>(m_MountedChunks);
     }
 
     public IReadOnlyDictionary<string, IMountedObject> GetPartitions()
     {
-        return m_MountedEbxPartitions.ToDictionary(p_Pair => p_Pair.Key, p_Pair => p_Pair.Value as IMountedObject);
+        return m_PartitionsView ??= new ReadOnlyDictionaryView<string, MountedObject, IMountedObject>(m_MountedEbxPartitions);
     }
     
     public IReadOnlyDictionary<string, IMountedObject>  GetDbxPartitions()
     {
-        return m_MountedDbxPartitions.ToDictionary(p_Pair => p_Pair.Key, p_Pair => p_Pair.Value as IMountedObject);
+        return m_DbxPartitionsView ??= new ReadOnlyDictionaryView<string, MountedObject, IMountedObject>(m_MountedDbxPartitions);
     }
 
     public IEnumerable<string> GetBundlesInSuperbundle(string p_Superbundle)
@@ -692,8 +716,7 @@ public class EngineMounter : IEngineMounter
         {
             ParseSuperbundle(p_Superbundle, true);
 
-            lock (m_MountedSuperbundles)
-                m_MountedSuperbundles.Add(p_Superbundle.Name.ToLowerInvariant());
+            MarkSuperbundleMounted(p_Superbundle.Name);
         });
     }
 

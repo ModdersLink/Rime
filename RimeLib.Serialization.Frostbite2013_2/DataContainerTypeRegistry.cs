@@ -1,36 +1,57 @@
 using System.Collections.Frozen;
 using System.Reflection;
+using RimeLib.Frostbite;
 using RimeLib.Serialization.Attributes;
 
 namespace RimeLib.Serialization.Frostbite2013_2;
 
-public static class DataContainerTypeRegistry
+/// <summary>
+/// The Frostbite 2013.2 EBX types of one game: this assembly's own types, then those its binding
+/// assemblies add. This assembly's types win where a name appears in both.
+/// </summary>
+public sealed class DataContainerTypeRegistry : IContainerTypeResolver
 {
-    // Built once, in full, on first use; parsers on other threads wait for it.
-    private static readonly Lazy<FrozenDictionary<string, Type>> s_Registry = new(Build);
+    /// <summary>
+    /// The registry the parameterless readers use: this assembly's types plus those of every assembly
+    /// loaded when it is first used, as before per-game registries. Prefer a per-game registry
+    /// (<see cref="ContainerTypeResolverFactory"/>): this one mixes in every loaded game's bindings
+    /// and other engines' types.
+    /// </summary>
+    public static DataContainerTypeRegistry Default => s_Default.Value;
 
-    public static Type FindByName(string p_Name)
+    private static readonly Lazy<DataContainerTypeRegistry> s_Default = new(() =>
+        new DataContainerTypeRegistry(AppDomain.CurrentDomain.GetAssemblies().Where(p_A => p_A != OwnAssembly).ToArray()));
+
+    // This assembly's types are the same for every registry; scan them once.
+    private static readonly Lazy<Type[]> s_OwnTypes = new(() => ContainerTypes(OwnAssembly).ToArray());
+
+    private static Assembly OwnAssembly => typeof(DataContainerTypeRegistry).Assembly;
+
+    // Built in full on first use; parsers on other threads wait for it.
+    private readonly Lazy<FrozenDictionary<string, Type>> m_Types;
+
+    public DataContainerTypeRegistry(IReadOnlyList<Assembly> p_Bindings)
     {
-        if (!s_Registry.Value.TryGetValue(p_Name, out var s_Type))
-            throw new ArgumentException($"The type you provided does not exist, or is not loaded: {p_Name}");
-
-        return s_Type;
+        m_Types = new Lazy<FrozenDictionary<string, Type>>(() => Build(p_Bindings));
     }
 
-    private static FrozenDictionary<string, Type> Build()
+    public Type? FindType(string p_Name) => m_Types.Value.GetValueOrDefault(p_Name);
+
+    /// <summary>The type of this name; throws if there is none.</summary>
+    public Type FindByName(string p_Name) => ((IContainerTypeResolver)this).GetType(p_Name);
+
+    private static FrozenDictionary<string, Type> Build(IReadOnlyList<Assembly> p_Bindings)
     {
-        // Other engines' assemblies define the same type names; this assembly's types take precedence.
-        var s_Own = typeof(DataContainerTypeRegistry).Assembly;
-        var s_Registry = new Dictionary<string, Type>();
+        var s_Types = new Dictionary<string, Type>(StringComparer.Ordinal);
 
-        foreach (var s_Type in ContainerTypes(s_Own))
-            s_Registry.TryAdd(s_Type.Name, s_Type);
+        foreach (var s_Type in s_OwnTypes.Value)
+            s_Types.TryAdd(s_Type.Name, s_Type);
 
-        foreach (var s_Assembly in AppDomain.CurrentDomain.GetAssemblies().Where(p_A => p_A != s_Own))
+        foreach (var s_Assembly in p_Bindings)
         foreach (var s_Type in ContainerTypes(s_Assembly))
-            s_Registry.TryAdd(s_Type.Name, s_Type);
+            s_Types.TryAdd(s_Type.Name, s_Type);
 
-        return s_Registry.ToFrozenDictionary();
+        return s_Types.ToFrozenDictionary(StringComparer.Ordinal);
     }
 
     private static IEnumerable<Type> ContainerTypes(Assembly p_Assembly)
@@ -47,4 +68,11 @@ public static class DataContainerTypeRegistry
 
         return s_Types.Where(p_T => p_T.GetCustomAttribute<ContainerTypeAttribute>() != null);
     }
+}
+
+public sealed class ContainerTypeResolverFactory : IContainerTypeResolverFactory
+{
+    public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2013_2];
+
+    public IContainerTypeResolver Create(IReadOnlyList<Assembly> p_Bindings) => new DataContainerTypeRegistry(p_Bindings);
 }

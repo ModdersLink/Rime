@@ -1,0 +1,184 @@
+using System.Collections.Concurrent;
+using System.Reflection;
+using RimeLib.Content.Mounting;
+using RimeLib.Frostbite;
+using RimeLib.Serialization;
+
+namespace RimeLib.Editor.Sessions;
+
+/// <summary>
+/// One open game: its mounter, the types it reads partitions with, what it holds and the partitions
+/// parsed from it. Sessions share nothing, so several games, on the same engine or not, can be open
+/// at once. Made by <see cref="SessionManager"/>.
+/// </summary>
+public sealed class GameSession
+{
+    private readonly ConcurrentDictionary<string, Lazy<Task>> m_Mounts = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, byte> m_Mounted = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<Type, object?> m_EngineInterfaces = new();
+    private readonly CancellationTokenSource m_Closing = new();
+    private readonly Lazy<IPartitionConverter?> m_PartitionConverter;
+
+    internal GameSession(GameSessionOptions p_Options, IEngineMounter p_Mounter, IContainerTypeResolver p_Types)
+    {
+        Id = Guid.NewGuid();
+        Options = p_Options;
+        Name = p_Options.Name ?? Path.GetFileName(Path.TrimEndingDirectorySeparator(p_Options.GamePath));
+        Mounter = p_Mounter;
+        Types = p_Types;
+        Assets = new AssetIndex(p_Mounter);
+        Partitions = new PartitionCache(p_Options.PartitionCacheCapacity);
+        m_PartitionConverter = new(GetEngineInterface<IPartitionConverter>);
+
+        p_Mounter.Mounted += OnMounted;
+    }
+
+    public Guid Id { get; }
+
+    public string Name { get; }
+
+    public GameSessionOptions Options { get; }
+
+    public EngineType Engine => Options.Engine;
+
+    public string GamePath => Options.GamePath;
+
+    public IEngineMounter Mounter { get; }
+
+    /// <summary>This game's EBX types: the engine's plus its own bindings.</summary>
+    public IContainerTypeResolver Types { get; }
+
+    public AssetIndex Assets { get; }
+
+    public PartitionCache Partitions { get; }
+
+    public bool IsClosed => m_Closing.IsCancellationRequested;
+
+    /// <summary>
+    /// A superbundle or bundle finished mounting. Raised on the mounting thread; marshal to the UI
+    /// thread before touching UI. See <see cref="IEngineMounter.Mounted"/>.
+    /// </summary>
+    public event EventHandler<MountedEventArgs>? Mounted;
+
+    /// <summary>
+    /// The engine's implementation of <typeparamref name="T"/> (a converter, codec...), made once per
+    /// session; none when the engine's support assemblies don't provide one.
+    /// </summary>
+    public T? GetEngineInterface<T>() where T : class, IEngineInterface =>
+        (T?)m_EngineInterfaces.GetOrAdd(typeof(T), _ =>
+            EngineInterfaceRegistry.IsSupported<T>(Engine) ? EngineInterfaceRegistry.Create<T>(Engine) : null);
+
+    /// <summary>
+    /// Mounts a superbundle's table of contents and chunks, without mounting its bundles. Mounting
+    /// twice, or while it is already mounting, waits for the one mount.
+    /// </summary>
+    public Task MountSuperbundleAsync(string p_Superbundle, CancellationToken p_Cancel = default) =>
+        IsMounted(p_Superbundle, MountKind.Superbundle)
+            ? Task.CompletedTask
+            : Once(Key(MountKind.Superbundle, p_Superbundle), p_Cancel, () => Mounter.MountSuperbundle(p_Superbundle, false));
+
+    /// <summary>Mounts a bundle, mounting its superbundle first if needed.</summary>
+    public Task MountBundleAsync(string p_Bundle, CancellationToken p_Cancel = default)
+    {
+        var s_Superbundle = Assets.SuperbundleOf(p_Bundle)
+            ?? throw new ArgumentException($"The game has no bundle named '{p_Bundle}'.", nameof(p_Bundle));
+
+        if (IsMounted(p_Bundle, MountKind.Bundle))
+            return Task.CompletedTask;
+
+        return Once(Key(MountKind.Bundle, p_Bundle), p_Cancel, async () =>
+        {
+            await MountSuperbundleAsync(s_Superbundle, p_Cancel).ConfigureAwait(false);
+
+            // Mounting the superbundle may have mounted the bundle too.
+            if (!IsMounted(p_Bundle, MountKind.Bundle))
+                await Mounter.MountBundle(p_Bundle).ConfigureAwait(false);
+        });
+    }
+
+    /// <summary>
+    /// Mounts every superbundle with its bundles, one superbundle at a time in manifest order.
+    /// Cancelling stops before the next superbundle; what is mounted stays mounted.
+    /// </summary>
+    public async Task MountAllAsync(IProgress<SessionProgress>? p_Progress = null, CancellationToken p_Cancel = default)
+    {
+        var s_Superbundles = Assets.Superbundles;
+        for (var i = 0; i < s_Superbundles.Count; i++)
+        {
+            p_Cancel.ThrowIfCancellationRequested();
+            var s_Superbundle = s_Superbundles[i];
+            p_Progress?.Report(new SessionProgress($"Mounting {s_Superbundle}", i, s_Superbundles.Count));
+
+            // Not mounted yet: let the mounter mount it with all its bundles, as the command line does.
+            // If a browse mount of it (without bundles) is already running, this waits for that one.
+            if (!IsMounted(s_Superbundle, MountKind.Superbundle))
+                await Once(Key(MountKind.Superbundle, s_Superbundle), p_Cancel, () => Mounter.MountSuperbundle(s_Superbundle, true)).ConfigureAwait(false);
+
+            // Mount any bundles still missing: those of a superbundle mounted for browsing. After a
+            // full mount every bundle is already marked, so this costs nothing.
+            foreach (var s_Bundle in Assets.BundlesIn(s_Superbundle).ToArray())
+            {
+                p_Cancel.ThrowIfCancellationRequested();
+                await MountBundleAsync(s_Bundle, p_Cancel).ConfigureAwait(false);
+            }
+        }
+
+        p_Progress?.Report(new SessionProgress("Mounted", s_Superbundles.Count, s_Superbundles.Count));
+    }
+
+    /// <summary>Whether the superbundle or bundle has mounted, however it was mounted.</summary>
+    public bool IsMounted(string p_Name, MountKind p_Kind) => m_Mounted.ContainsKey(Key(p_Kind, p_Name));
+
+    /// <summary>
+    /// A mounted partition, parsed with this game's types; from the cache when it was parsed before.
+    /// The result is shared: don't change it.
+    /// </summary>
+    public DatabasePartitionBase GetPartition(string p_Name, IObjectVariant p_Variant)
+    {
+        var s_Converter = m_PartitionConverter.Value
+            ?? throw new NotSupportedException($"No partition reader is loaded for {Engine}.");
+
+        return Partitions.GetOrParse(p_Name, p_Variant, (p_N, p_V) => s_Converter.FromPartitionObject(p_N, p_V, Types));
+    }
+
+    /// <summary>A mounted partition by name, using its first variant; none when it isn't mounted.</summary>
+    public DatabasePartitionBase? TryGetPartition(string p_Name) =>
+        Mounter.TryGetPartition(p_Name, out var s_Partition) ? GetPartition(p_Name, s_Partition.FirstVariant) : null;
+
+    internal void Close()
+    {
+        if (m_Closing.IsCancellationRequested)
+            return;
+
+        m_Closing.Cancel();
+        Mounter.Mounted -= OnMounted;
+        Partitions.Clear();
+    }
+
+    private void OnMounted(object? p_Sender, MountedEventArgs p_Args)
+    {
+        m_Mounted.TryAdd(Key(p_Args.Kind, p_Args.Name), 0);
+        Mounted?.Invoke(this, p_Args);
+    }
+
+    private static string Key(MountKind p_Kind, string p_Name) =>
+        (p_Kind == MountKind.Superbundle ? "sb:" : "b:") + p_Name.ToLowerInvariant();
+
+    /// <summary>
+    /// Runs a mount once per key, off the calling thread. A failed or cancelled mount is forgotten,
+    /// so it can be tried again. Cancelling stops waiting; a mount already running in the mounter
+    /// runs to its end, since the mounters can't stop part way.
+    /// </summary>
+    private Task Once(string p_Key, CancellationToken p_Cancel, Func<Task> p_Mount)
+    {
+        ObjectDisposedException.ThrowIf(IsClosed, this);
+
+        var s_Mount = m_Mounts.GetOrAdd(p_Key, _ => new Lazy<Task>(() => Task.Run(p_Mount, m_Closing.Token)));
+        var s_Task = s_Mount.Value;
+
+        s_Task.ContinueWith(_ => m_Mounts.TryRemove(new KeyValuePair<string, Lazy<Task>>(p_Key, s_Mount)),
+            CancellationToken.None, TaskContinuationOptions.NotOnRanToCompletion, TaskScheduler.Default);
+
+        return s_Task.WaitAsync(p_Cancel);
+    }
+}

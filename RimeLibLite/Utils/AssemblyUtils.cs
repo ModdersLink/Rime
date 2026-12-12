@@ -57,6 +57,30 @@ namespace RimeLib.Utils
             return LoadAssembly(s_BindingsAssembly);
         }
 
+        /// <summary>
+        /// Loads a game's binding assembly (<c>RimeLib.Bindings.{engine}.{game}</c>) and returns it, so
+        /// a game session can build its own type lookup from it.
+        /// </summary>
+        public static bool TryLoadBindingAssembly(EngineType p_Engine, string p_GameName, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Assembly? p_Assembly)
+        {
+            var s_Name = $"RimeLib.Bindings.{p_Engine}.{p_GameName}";
+            p_Assembly = null;
+
+            if (!LoadAssembly(s_Name))
+                return false;
+
+            foreach (var s_Assembly in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                if (s_Assembly.GetName().Name == s_Name)
+                {
+                    p_Assembly = s_Assembly;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         public static string? GetAssemblyPath(string p_Name)
         {
             var s_DllName = p_Name + ".dll";

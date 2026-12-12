@@ -7,6 +7,17 @@ namespace RimeLib.Serialization.Frostbite2013_2.Json;
 
 public class DataContainerJsonConverter : JsonConverter<DataContainerBase>
 {
+    private readonly IContainerTypeResolver m_Types;
+
+    public DataContainerJsonConverter() : this(DataContainerTypeRegistry.Default)
+    {
+    }
+
+    public DataContainerJsonConverter(IContainerTypeResolver p_Types)
+    {
+        m_Types = p_Types;
+    }
+
     public override bool CanWrite => false;
 
     public override void WriteJson(JsonWriter p_Writer, DataContainerBase? p_Value, JsonSerializer p_Serializer)
@@ -34,7 +45,7 @@ public class DataContainerJsonConverter : JsonConverter<DataContainerBase>
         if (s_Type == null)
             throw new Exception("DataContainer doesn't have a '$type' property.");
 
-        var s_ContainerType = DataContainerTypeRegistry.FindByName(s_Type);
+        var s_ContainerType = m_Types.GetType(s_Type);
 
         if (s_ContainerType == null)
             throw new Exception($"Could not find container type '{s_Type}'.");

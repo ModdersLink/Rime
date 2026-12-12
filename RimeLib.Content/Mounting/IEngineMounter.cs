@@ -78,6 +78,14 @@ namespace RimeLib.Content.Mounting
     public interface IEngineMounter : IEngineInterface
     {
         /// <summary>
+        /// Raised after a superbundle or bundle finishes mounting, once it shows in
+        /// <see cref="GetMountedSuperbundles"/> / <see cref="GetMountedBundles"/> and its contents in the
+        /// mounted dictionaries. Raised on the mounting thread, possibly several at once while
+        /// superbundles mount in parallel; handlers must be quick, thread-safe and must not throw.
+        /// </summary>
+        event System.EventHandler<MountedEventArgs>? Mounted;
+
+        /// <summary>
         /// Mount the game at the specified path.
         /// </summary>
         /// <param name="p_GamePath">The path of the game.</param>
@@ -112,7 +120,7 @@ namespace RimeLib.Content.Mounting
         /// <summary>
         /// Lists all mounted superbundles.
         /// </summary>
-        /// <returns>A list of superbundle names.</returns>
+        /// <returns>A snapshot of the mounted superbundle names, in lower case.</returns>
         IEnumerable<string> GetMountedSuperbundles();
 
         /// <summary>
@@ -130,7 +138,7 @@ namespace RimeLib.Content.Mounting
         /// <summary>
         /// Lists all mounted bundles.
         /// </summary>
-        /// <returns>A list of bundle names.</returns>
+        /// <returns>A snapshot of the mounted bundle names, in lower case.</returns>
         IEnumerable<string> GetMountedBundles();
 
         /// <summary>
@@ -229,29 +237,46 @@ namespace RimeLib.Content.Mounting
         /// <summary>
         /// Get all mounted resources and their different variants.
         /// </summary>
-        /// <returns>A dictionary of resource name keys and mounted object values.</returns>
+        /// <returns>A live, read-only view of the mounter's resources, not a copy (see <see cref="ReadOnlyDictionaryView{TKey,TSource,TValue}"/>).</returns>
         IReadOnlyDictionary<string, IMountedObject<IResourceVariant>> GetResources();
 
         /// <summary>
         /// Get all mounted chunks and their different variants.
         /// </summary>
-        /// <returns>A dictionary of chunk id keys and mounted object values.</returns>
+        /// <returns>A live, read-only view of the mounter's chunks, not a copy.</returns>
         IReadOnlyDictionary<GUID, IMountedObject<IChunkVariant>> GetChunks();
 
         /// <summary>
         /// Get all mounted partitions and their different variants.
         /// </summary>
-        /// <returns>A dictionary of partition name keys and mounted object values.</returns>
+        /// <returns>A live, read-only view of the mounter's partitions, not a copy.</returns>
         IReadOnlyDictionary<string, IMountedObject> GetPartitions();
         
         /// <summary>
         /// Get all mounted dbx partitions and their different variants.
         /// </summary>
-        /// <returns>A dictionary of partition name keys and mounted object values.</returns>
+        /// <returns>A live, read-only view of the mounter's partitions, not a copy.</returns>
         IReadOnlyDictionary<string, IMountedObject> GetDbxPartitions();
 
         /// <summary>The names of a bundle's dbx entries, in bundle order; none where dbx is not mounted.</summary>
         IEnumerable<string> GetDbxPartitionsInBundle(string p_Bundle) => System.Array.Empty<string>();
+
+        /// <summary>
+        /// Counts what a bundle holds, from its manifest; the bundle need not be mounted.
+        /// Unknown bundles count as empty.
+        /// </summary>
+        BundleCounts GetBundleCounts(string p_Bundle) => new(
+            System.Linq.Enumerable.Count(GetPartitionsInBundle(p_Bundle)),
+            System.Linq.Enumerable.Count(GetDbxPartitionsInBundle(p_Bundle)),
+            System.Linq.Enumerable.Count(GetResourcesInBundle(p_Bundle)),
+            System.Linq.Enumerable.Count(GetChunksInBundle(p_Bundle)));
+
+        /// <summary>
+        /// Counts a superbundle's bundles and its own chunks, from its table of contents.
+        /// </summary>
+        SuperbundleCounts GetSuperbundleCounts(string p_Superbundle) => new(
+            System.Linq.Enumerable.Count(GetBundlesInSuperbundle(p_Superbundle)),
+            System.Linq.Enumerable.Count(GetChunksInSuperbundle(p_Superbundle)));
 
         /// <summary>
         /// Gets a list of bundles that are contained within a specific superbundle.
