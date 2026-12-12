@@ -66,6 +66,21 @@ namespace RimeLib.Cmd
         // times as strongly as the target's own do, and the level reads milky white.
         private static readonly ShaderRetargeter.Scales s_Scales = new(Specular: (float)(0.3 / 2.5), Smoothness: (float)(1.0 / 2.0));
 
+        /// <summary>How the reason starts for a shader the translator declines whatever the target is.</summary>
+        public const string NotModelled = "not modelled";
+
+        /// <summary>A job's translation, null with the reason where it did not translate.</summary>
+        public static Result? Translate(Job p_Job, out string? p_Failure)
+        {
+            var s_Result = ShaderRetargeter.Retarget(p_Job.Source.Bytecode, p_Job.Source.Vertex,
+                p_Job.Source.VertexInputs.ToDictionary(p_I => p_I.Key, p_I => p_I.Value.Select((string, int, bool)? (p_V) => p_V == null ? null : (p_V.Usage, p_V.Component, p_V.Integer)).ToArray()),
+                p_Job.Target, s_Scales);
+            p_Failure = s_Result.Failure;
+            return s_Result.Bytecode == null ? null : new Result(new TranslatedPixelShader(s_Result.Bytecode, s_Result.Passed
+                .Select(p_P => new PassedInterpolator(p_P.Index, p_P.Register, p_P.Values.Select(p_V => p_V is var (s_Usage, s_Component, s_Integer) ? new VertexValue(s_Usage, s_Component, s_Integer) : null).ToList()))
+                .ToList()), s_Result.LightmapTermMissing);
+        }
+
         /// <summary>Each job's translation, null where it did not translate; logs how many did and why the others did not.</summary>
         public static IReadOnlyList<Result?> Run(IReadOnlyList<Job> p_Jobs, TextWriter p_Log)
         {
@@ -76,15 +91,7 @@ namespace RimeLib.Cmd
             var s_Failures = new string?[p_Jobs.Count];
             System.Threading.Tasks.Parallel.For(0, p_Jobs.Count, i =>
             {
-                var s_Result = ShaderRetargeter.Retarget(p_Jobs[i].Source.Bytecode, p_Jobs[i].Source.Vertex,
-                    p_Jobs[i].Source.VertexInputs.ToDictionary(p_I => p_I.Key, p_I => p_I.Value.Select((string, int, bool)? (p_V) => p_V == null ? null : (p_V.Usage, p_V.Component, p_V.Integer)).ToArray()),
-                    p_Jobs[i].Target, s_Scales);
-                if (s_Result.Bytecode != null)
-                    s_Results[i] = new Result(new TranslatedPixelShader(s_Result.Bytecode, s_Result.Passed
-                        .Select(p_P => new PassedInterpolator(p_P.Index, p_P.Register, p_P.Values.Select(p_V => p_V is var (s_Usage, s_Component, s_Integer) ? new VertexValue(s_Usage, s_Component, s_Integer) : null).ToList()))
-                        .ToList()), s_Result.LightmapTermMissing);
-                else
-                    s_Failures[i] = s_Result.Failure;
+                s_Results[i] = Translate(p_Jobs[i], out s_Failures[i]);
             });
 
             p_Log.WriteLine($"Shader translator: {s_Results.Count(p_R => p_R != null)} of {p_Jobs.Count} pixel shader(s) translated.");

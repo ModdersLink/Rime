@@ -819,7 +819,34 @@ namespace RimeLib.Cmd
             var s_Carried = s_SbContext.TranslateShaders ? CarryShaders(s_Used.ByShader().Keys, s_AllSubsets, s_To, s_Game, p_Log) : [];
             var s_Picks = new Dictionary<InstanceRef, ShaderStandIn>();
             var s_Alike = new Dictionary<InstanceRef, InstanceRef>();
+            var s_GBuffers = s_SbContext.TranslateShaders && GBufferShaders.Supports(m_Mounter, s_Game)
+                ? new GBufferShaders(m_Mounter, s_Game, m_Move is var (s_MoveFrom, _) ? s_MoveFrom : null) : null;
             int s_Plainly = 0, s_Owned = 0;
+
+            // A stand-in the shader does not translate onto would draw as it is, a weapon's shader on a flight of
+            // stairs: the next best that draws as many of the subsets and takes the translation, where there is one.
+            ShaderStandIn Translatable(InstanceRef p_Shader, ShaderParameters p_Parameters, ShaderStandIn p_Pick, Func<InstanceRef, long> p_Score, Func<InstanceRef, int> p_Drawn)
+            {
+                const int c_Tries = 40;
+                bool Translates(InstanceRef p_StandIn) => s_GBuffers.Translates(Name(m_Mounter, p_Shader), Name(s_Game, p_StandIn));
+                if (s_GBuffers == null || Translates(p_Pick.Shader))
+                    return p_Pick;
+
+                var s_Tried = new HashSet<InstanceRef> { p_Pick.Shader };
+                while (s_Tried.Count <= c_Tries &&
+                       s_Pools[""].ChooseDrawing(p_Parameters, p_S => s_Tried.Contains(p_S) ? -1 : p_Score(p_S)) is { } s_Other &&
+                       s_Tried.Add(s_Other.Shader) && p_Drawn(s_Other.Shader) >= p_Drawn(p_Pick.Shader))
+                {
+                    if (!Translates(s_Other.Shader))
+                        continue;
+
+                    p_Log.WriteLine($"TRANSLATABLE {Name(m_Mounter, p_Shader)}: onto {Name(s_Game, s_Other.Shader)}, not onto {Name(s_Game, p_Pick.Shader)}");
+                    return s_Other;
+                }
+
+                return p_Pick;
+            }
+
             foreach (var (s_Shader, (s_Parameters, _)) in s_Used.ByShader())
             {
                 if (s_Carried.Contains(s_Shader))
@@ -882,6 +909,9 @@ namespace RimeLib.Cmd
                     s_Alike[s_Shader] = s_Plain.Shader;
                     ++s_Plainly;
                 }
+
+                if (s_Picks.TryGetValue(s_Shader, out var s_Picked))
+                    s_Picks[s_Shader] = Translatable(s_Shader, s_Parameters, s_Picked, p_S => Score(p_S, s_Shader), p_S => Reached(p_S, s_Shader));
             }
 
             foreach (var (s_Shader, s_Pick) in s_Picks.OrderBy(p_P => Name(m_Mounter, p_P.Key), StringComparer.Ordinal))
@@ -972,6 +1002,7 @@ namespace RimeLib.Cmd
                         s_Best = s_Any;
                     if (s_Best != null && DrawnBy(s_Best.Shader) > s_Current)
                     {
+                        s_Best = Translatable(s_Shader, s_Bound.Parameters, s_Best, p_S => DrawnBy(p_S), DrawnBy);
                         if (s_Was != null)
                             p_Log.WriteLine($"RESTANDIN {Name(m_Mounter, s_Shader)}: {Name(s_Game, s_Was.Shader)} draws {s_Current}/{s_Count} subset(s) as written, " +
                                 $"{Name(s_Game, s_Best.Shader)} {DrawnBy(s_Best.Shader)}");
@@ -1035,7 +1066,7 @@ namespace RimeLib.Cmd
             // its subsets were repacked like the stand-in's above, but its materials are not pointed at it.
             // So does a transparent one an opaque shader would stand in for: without solutions it is not drawn.
             var (s_Translated, s_Undrawn) = s_SbContext.TranslateShaders
-                ? TranslateShaders(s_Picks, s_Alike, s_Game, p_Log)
+                ? TranslateShaders(s_Picks, s_Alike, s_Game, s_GBuffers, p_Log)
                 : ([], []);
             var s_StandingIn = s_Picks.Where(p_P => !s_Translated.Contains(p_P.Key) && !s_Undrawn.Contains(p_P.Key)).ToDictionary(p_P => p_P.Key, p_P => p_P.Value);
 
@@ -1180,48 +1211,14 @@ namespace RimeLib.Cmd
         /// blowing snow would be a solid wall.
         /// </summary>
         private (HashSet<InstanceRef> Translated, HashSet<InstanceRef> Undrawn) TranslateShaders(IReadOnlyDictionary<InstanceRef, ShaderStandIn> p_Picks, IReadOnlyDictionary<InstanceRef, InstanceRef> p_Alike,
-            IEngineMounter p_Game, TextWriter p_Log)
+            IEngineMounter p_Game, GBufferShaders? p_GBuffers, TextWriter p_Log)
         {
-            const string c_RenderPath = "ShaderRenderPath_Dx11";
             var s_Translated = new HashSet<InstanceRef>();
             var s_Undrawn = new HashSet<InstanceRef>();
-            if (!EngineInterfaceRegistry.IsSupported<IShaderSolutionReader>(m_Mounter.GetEngineType()) ||
-                !EngineInterfaceRegistry.IsSupported<IShaderSolutionReader>(p_Game.GetEngineType()))
+            if (p_GBuffers == null)
             {
                 p_Log.WriteLine("Shaders are not translated: their solutions are not read for these engines.");
                 return (s_Translated, s_Undrawn);
-            }
-
-            var s_SourceIndex = ShaderDatabaseIndex.Get(m_Mounter);
-            var s_TargetIndex = ShaderDatabaseIndex.Get(p_Game);
-            var s_SourceReader = EngineInterfaceRegistry.Create<IShaderSolutionReader>(m_Mounter.GetEngineType());
-            var s_TargetReader = EngineInterfaceRegistry.Create<IShaderSolutionReader>(p_Game.GetEngineType());
-            var s_Loaded = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
-
-            // The DX11 solutions of a shader that write the g-buffer, and the database it is in.
-            // The source level's own databases first: another level's holds the shader compiled for its own use, and
-            // that compile is not the one this level's materials draw with.
-            var s_SourceLevel = m_Move is var (s_MoveFrom, _) ? s_MoveFrom.ToLowerInvariant() : null;
-
-            (string Database, List<ShaderSolutionPixel> GBuffer)? GBuffer(ShaderDatabaseIndex p_Index, IShaderSolutionReader p_Reader, uint p_Key)
-            {
-                var s_Databases = p_Index == s_SourceIndex && s_SourceLevel != null
-                    ? p_Index.Databases.OrderBy(p_D => p_D.Name.StartsWith(s_SourceLevel, StringComparison.Ordinal) ? 0 : 1).ToList()
-                    : p_Index.Databases;
-                foreach (var (s_Name, s_Load, s_Keys, _) in s_Databases)
-                {
-                    if (!s_Keys.Contains(p_Key))
-                        continue;
-
-                    if (!s_Loaded.TryGetValue(s_Name, out var s_Data))
-                        s_Loaded[s_Name] = s_Data = s_Load();
-
-                    var s_Pixels = p_Reader.GetPixelShaders(s_Data, p_Key)
-                        .Where(p_P => p_P.RenderPath == c_RenderPath && ShaderTranslation.Outputs(p_P.Bytecode) == 4).ToList();
-                    return (s_Name, s_Pixels);
-                }
-
-                return null;
             }
 
             var s_SbContext = (SbBuildingContext)m_Context.Parent!;
@@ -1234,8 +1231,8 @@ namespace RimeLib.Cmd
                     continue;
 
                 var s_Name = Name(m_Mounter, s_Shader);
-                var s_Key = s_SourceIndex.Builder.GetShaderKey(s_Name);
-                var s_TemplateKey = s_TargetIndex.Builder.GetShaderKey(Name(p_Game, s_StandIn.Shader));
+                var s_Key = p_GBuffers.SourceKey(s_Name);
+                var s_TemplateKey = p_GBuffers.TargetKey(Name(p_Game, s_StandIn.Shader));
 
                 // A translated shader keeps its name, so the database holds one entry for it, drawn with one
                 // stand-in's solutions: an earlier bundle's translation serves this one when it is onto the
@@ -1250,8 +1247,8 @@ namespace RimeLib.Cmd
                     s_Translated.Add(s_Shader);
                     continue;
                 }
-                if (GBuffer(s_SourceIndex, s_SourceReader, s_Key) is not var (s_Database, s_Sources) ||
-                    GBuffer(s_TargetIndex, s_TargetReader, s_TemplateKey) is not var (_, s_Templates) || s_Templates.Count == 0)
+                if (p_GBuffers.Source(s_Key) is not var (s_Database, s_Sources) ||
+                    p_GBuffers.Target(s_TemplateKey) is not var (_, s_Templates) || s_Templates.Count == 0)
                     continue;
                 if (s_Sources.Count == 0)
                 {
@@ -1260,9 +1257,9 @@ namespace RimeLib.Cmd
                     continue;
                 }
 
-                var s_Source = s_Sources[ShaderTranslation.PickSource(s_Sources.Select(p_P => p_P.Bytecode).ToList())];
+                var s_Source = GBufferShaders.Pick(s_Sources, s_Templates);
                 if (s_Source != s_Sources[0])
-                    p_Log.WriteLine($"UNLIGHTMAPPED {s_Name}: translated from its solution without the lightmap");
+                    p_Log.WriteLine($"UNLIGHTMAPPED {s_Name}: translated from solution {s_Source.Index}, without the lightmap or the first the translator models");
 
                 var s_Targets = new List<(int, int)>();
                 foreach (var s_Template in s_Templates)
@@ -1294,7 +1291,7 @@ namespace RimeLib.Cmd
 
                 s_Translated.Add(s_Plan.Shader);
                 s_SbContext.TranslatedShaders.Add((s_Plan.Database, m_Mounter, s_Plan.Name, m_Move,
-                    new TranslatedShader(Moved(s_Plan.Name).ToLowerInvariant(), s_Plan.Key, s_Plan.SourceSolution, s_Plan.TemplateKey, c_RenderPath, s_Pixels)));
+                    new TranslatedShader(Moved(s_Plan.Name).ToLowerInvariant(), s_Plan.Key, s_Plan.SourceSolution, s_Plan.TemplateKey, GBufferShaders.RenderPath, s_Pixels)));
             }
 
             return (s_Translated, s_Undrawn);
