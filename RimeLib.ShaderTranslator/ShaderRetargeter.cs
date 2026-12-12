@@ -54,6 +54,13 @@ public static class ShaderRetargeter
                 foreach (var (s_Index, s_Role) in VertexRoles.Read(s_VertexValues))
                     if (s_SourceContract.InterpolatorMeanings.ContainsKey(s_Index))
                         s_SourceContract.InterpolatorMeanings[s_Index] = s_Role;
+
+                // The first UV set is named by the vertex shader passing it, however the pixel shader reaches its textures.
+                if (p_SourceVertex != null)
+                {
+                    foreach (var s_Index in FirstUvs(s_SourceContract, s_VertexValues, DxbcSignature.ReadInput(p_SourceVertex), p_VertexInputs))
+                        s_SourceContract.InterpolatorMeanings[s_Index] = "UvPair";
+                }
             }
 
             // A target of no measured layout (a destruction volume's) is named by its own use of its inputs.
@@ -133,7 +140,23 @@ public static class ShaderRetargeter
     private static Dictionary<int, (string Usage, int Component)?[]> Passed(ShaderContract p_Source, IReadOnlyDictionary<int, object?[]> p_Values,
         IEnumerable<SignatureElement> p_VertexSignature, IReadOnlyDictionary<int, (string Usage, int Component)?[]> p_VertexInputs)
     {
-        var s_Result = new Dictionary<int, (string Usage, int Component)?[]>();
+        return Held(p_Source, p_Values, p_VertexSignature, p_VertexInputs)
+            .Where(p_H => p_H.Read.All(i => p_H.Values[i] is { } s_Value && !s_TargetOwn.Contains(s_Value.Usage)) && !FirstUv(p_H.Values, p_H.Read))
+            .ToDictionary(p_H => p_H.Index, p_H => p_H.Values);
+    }
+
+    /// <summary>The source's interpolators holding the first UV set in its place.</summary>
+    private static IEnumerable<int> FirstUvs(ShaderContract p_Source, IReadOnlyDictionary<int, object?[]> p_Values,
+        IEnumerable<SignatureElement> p_VertexSignature, IReadOnlyDictionary<int, (string Usage, int Component)?[]> p_VertexInputs) =>
+        Held(p_Source, p_Values, p_VertexSignature, p_VertexInputs).Where(p_H => FirstUv(p_H.Values, p_H.Read)).Select(p_H => p_H.Index);
+
+    private static bool FirstUv((string Usage, int Component)?[] p_Values, IReadOnlyList<int> p_Read) =>
+        p_Read.All(i => i < 2 && p_Values[i] == ("TexCoord0", i));
+
+    /// <summary>The components the source reads of its interpolators, with the value of the vertex each is, null where it is none as it is.</summary>
+    private static IEnumerable<(int Index, IReadOnlyList<int> Read, (string Usage, int Component)?[] Values)> Held(ShaderContract p_Source,
+        IReadOnlyDictionary<int, object?[]> p_Values, IEnumerable<SignatureElement> p_VertexSignature, IReadOnlyDictionary<int, (string Usage, int Component)?[]> p_VertexInputs)
+    {
         var s_Inputs = p_VertexSignature.Where(p_I => p_I.Semantic.Equals("TEXCOORD", StringComparison.OrdinalIgnoreCase)).ToDictionary(p_I => p_I.Register, p_I => p_I.Index);
         foreach (var s_Interpolator in p_Source.Interpolators.Where(p_I => p_I.UsedMask != 0 && !p_I.IsInteger))
         {
@@ -146,12 +169,8 @@ public static class ShaderRetargeter
                 if (s_Values[i] is VertexRoles.InputComponent s_Input && s_Inputs.TryGetValue(s_Input.Register, out var s_Index) && p_VertexInputs.TryGetValue(s_Index, out var s_Held))
                     s_Passed[i] = s_Held[s_Input.Component];
 
-            if (s_Read.All(i => s_Passed[i] is { } s_Value && !s_TargetOwn.Contains(s_Value.Usage)) &&
-                !s_Read.All(i => i < 2 && s_Passed[i] == ("TexCoord0", i)))
-                s_Result[s_Interpolator.Index] = s_Passed;
+            yield return (s_Interpolator.Index, s_Read, s_Passed);
         }
-
-        return s_Result;
     }
 
     private static List<AsmInstruction> Disassemble(byte[] p_Bytecode)

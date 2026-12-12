@@ -1252,7 +1252,7 @@ public static partial class Palette
             CanvasBadge = p_N => p_N.GetParam("Name").StartsWith("external_", StringComparison.Ordinal)
                 ? p_N.GetParam("Name")["external_".Length..]
                 : p_N.GetParam("Name"),
-            Emit = (p_S, p_N) => p_S.Out("Out", SafeIdentifier(p_N.GetParam("Name"))),
+            Emit = (p_S, p_N) => p_S.Out("Out", ProbeRow(p_N.GetParam("Name"), p_S.Contract) ?? SafeIdentifier(p_N.GetParam("Name"))),
         });
 
         // Parallax offset mapping: shifts a UV along the tangent-space view direction by a height sample, the
@@ -2105,13 +2105,22 @@ public static partial class Palette
                 new PortDef { Name = "Target3", Type = ShaderPortType.SptVec4, Default = "float4(0, 0, 0, 0)" },
                 new PortDef { Name = "Coverage", Type = ShaderPortType.SptScalar, Default = "0.0" },
             },
-            Emit = (p_S, _) =>
+            Params = { new ParamDef { Name = "Target3Light", Kind = ParamKind.Bool, Default = "false" } },
+            Emit = (p_S, p_N) =>
             {
                 // Only the targets the contract's signature declares exist in PsOut; writing beyond them
                 // would not compile. A forward solution has one, distant terrain three, the GBuffer four.
                 var s_Declared = p_S.Contract.RenderTargets is >= 1 and <= 4 ? p_S.Contract.RenderTargets : 4;
                 for (var s_T = 0; s_T < s_Declared; s_T++)
                     p_S.Line($"o.Target{s_T} = {p_S.In($"Target{s_T}")};");
+
+                // The light pass decodes RT3 as rgb * w * 8: light written as it is goes through the encode.
+                if (p_N.GetParam("Target3Light") == "true" && s_Declared == 4)
+                {
+                    p_S.Line("o.Target3.rgb *= 0.125;");
+                    p_S.Line("o.Target3.a = ceil(min(max(max(o.Target3.r, o.Target3.g), max(o.Target3.b, 0.000001)), 1.0) * 255.0) / 255.0;");
+                    p_S.Line("o.Target3.rgb /= o.Target3.a;");
+                }
 
                 // Only when wired: an unconnected pin would write coverage 0 and discard every pixel. The
                 // shell declares SV_Coverage in PsOut under the same condition. Rounded, not truncated:
@@ -2152,6 +2161,19 @@ public static partial class Palette
             },
         });
     }
+
+    /// <summary>
+    /// A row of the light probe a shader reads by name, where its target's draws hand it over: in an interpolator,
+    /// in the constants of that name (null, as any constant), or not at all, which is no light.
+    /// </summary>
+    private static string? ProbeRow(string p_Name, ShaderContract p_Contract) =>
+        p_Name is not ("lightProbeShR" or "lightProbeShG" or "lightProbeShB" or "lightProbeShO") ? null
+        : p_Contract.Probes switch
+        {
+            ProbeTransport.Cbuffer => null,
+            ProbeTransport.Interpolators => "i.P" + p_Name["lightP".Length..],
+            _ => "float4(0, 0, 0, 0)",
+        };
 
     /// <summary>
     /// Keeps a parameter name usable as an HLSL identifier. The names come from the game's bytecode rather than

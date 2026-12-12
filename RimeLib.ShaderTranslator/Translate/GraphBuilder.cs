@@ -139,7 +139,7 @@ public sealed class GraphBuilder
         }
         else
         {
-            AttachRoot();
+            AttachRoot(p_Instructions);
         }
 
         // Fold hand-expanded idioms (normalize, lerp, 1-x, UV interpolators) back into the nodes an author
@@ -2116,9 +2116,14 @@ public sealed class GraphBuilder
     }
 
     /// <summary>Wires whatever ended up in o0..o3 into a raw root, rebuilding each target as a float4.</summary>
-    private void AttachRoot()
+    private void AttachRoot(List<AsmInstruction> p_Instructions)
     {
         var s_Root = NewNode("RawRoot");
+
+        // Frostbite 2013 writes the light of a surface into RT3 as it is, with nothing in w; Frostbite 2 encodes it.
+        if (p_Instructions.LastOrDefault(p_I => p_I.Destination is { Kind: OperandKind.Output, Index: 3 } s_Light && s_Light.WriteMask.Contains(3))
+            is { Opcode: "mov" } s_Write && s_Write.Sources[0] is { Kind: OperandKind.Literal } s_Literal && s_Literal.Literal.LastOrDefault() == 0f)
+            s_Root.Params["Target3Light"] = "true";
 
         if (m_CoverageNode != null)
             m_Graph.Connect(m_CoverageNode.Id, "Out", s_Root.Id, "Coverage");
