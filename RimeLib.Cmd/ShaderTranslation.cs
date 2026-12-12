@@ -77,11 +77,11 @@ namespace RimeLib.Cmd
             System.Threading.Tasks.Parallel.For(0, p_Jobs.Count, i =>
             {
                 var s_Result = ShaderRetargeter.Retarget(p_Jobs[i].Source.Bytecode, p_Jobs[i].Source.Vertex,
-                    p_Jobs[i].Source.VertexInputs.ToDictionary(p_I => p_I.Key, p_I => p_I.Value.Select((string, int)? (p_V) => p_V == null ? null : (p_V.Usage, p_V.Component)).ToArray()),
+                    p_Jobs[i].Source.VertexInputs.ToDictionary(p_I => p_I.Key, p_I => p_I.Value.Select((string, int, bool)? (p_V) => p_V == null ? null : (p_V.Usage, p_V.Component, p_V.Integer)).ToArray()),
                     p_Jobs[i].Target, s_Scales);
                 if (s_Result.Bytecode != null)
                     s_Results[i] = new Result(new TranslatedPixelShader(s_Result.Bytecode, s_Result.Passed
-                        .Select(p_P => new PassedInterpolator(p_P.Index, p_P.Register, p_P.Values.Select(p_V => p_V is var (s_Usage, s_Component) ? new VertexValue(s_Usage, s_Component) : null).ToList()))
+                        .Select(p_P => new PassedInterpolator(p_P.Index, p_P.Register, p_P.Values.Select(p_V => p_V is var (s_Usage, s_Component, s_Integer) ? new VertexValue(s_Usage, s_Component, s_Integer) : null).ToList()))
                         .ToList()), s_Result.LightmapTermMissing);
                 else
                     s_Failures[i] = s_Result.Failure;

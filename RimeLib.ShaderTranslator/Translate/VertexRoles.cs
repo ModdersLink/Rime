@@ -14,8 +14,8 @@ public static class VertexRoles
     public const string Normal = "Normal";
     public const string ObjectPos = "ObjectPos";
 
-    /// <summary>An input's component, the same value wherever it is moved.</summary>
-    public sealed record InputComponent(int Register, int Component);
+    /// <summary>An input's component, the same value wherever it is moved; an integer one converted to a float.</summary>
+    public sealed record InputComponent(int Register, int Component, bool Integer = false);
 
     /// <summary>
     /// The value of each component of each interpolator, by TEXCOORD index: equal for equal values, an
@@ -37,7 +37,7 @@ public static class VertexRoles
             if (s_Instruction.Destination is not { Kind: OperandKind.Temp or OperandKind.Output } s_Destination)
                 continue;
 
-            var s_Source = s_Instruction.Opcode == "mov" && !s_Instruction.Saturate ? s_Instruction.Sources.FirstOrDefault() : null;
+            var s_Source = s_Instruction.Opcode is "mov" or "utof" && !s_Instruction.Saturate ? s_Instruction.Sources.FirstOrDefault() : null;
             // The branch of a part that is gone zeroes what the other branch computes; the drawn one names the value.
             if (s_Depth > 0 && s_Source is { Kind: OperandKind.Literal })
                 continue;
@@ -50,8 +50,8 @@ public static class VertexRoles
                 {
                     var s_Read = s_Source.Swizzle.Length == 0 ? s_Component : s_Source.Swizzle[Math.Min(s_Component, s_Source.Swizzle.Length - 1)];
                     if (s_Source.Kind == OperandKind.Input)
-                        s_Value = new InputComponent(s_Source.Index, s_Read);
-                    else
+                        s_Value = new InputComponent(s_Source.Index, s_Read, s_Instruction.Opcode == "utof");
+                    else if (s_Instruction.Opcode == "mov")
                         s_Values.TryGetValue((OperandKind.Temp, s_Source.Index, s_Read), out s_Value);
                 }
 

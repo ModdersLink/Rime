@@ -12,7 +12,7 @@ namespace RimeLib.Shader
     public static class VertexShaderOutputs
     {
         // Direct3D 11 shader tokens (d3d11tokenizedprogramformat.h): an opcode with its length in dwords in bits 24-30.
-        private const uint c_Mov = 54, c_DclInput = 95, c_DclOutput = 101, c_DclTemps = 104, c_CustomData = 53;
+        private const uint c_Mov = 54, c_Utof = 86, c_DclInput = 95, c_DclOutput = 101, c_DclTemps = 104, c_CustomData = 53;
         private const uint c_InputOperand = 0x00101000, c_OutputOperand = 0x00102000, c_FourComponents = 2, c_Swizzle = 1 << 2;
         private const uint c_Literal = 0x00004002;
 
@@ -57,18 +57,18 @@ namespace RimeLib.Shader
             foreach (var s_Passed in p_Passed)
             {
                 var s_Sources = Enumerable.Range(0, 4).Select(i => Source(s_Passed.Values.ElementAtOrDefault(i), s_Values)).ToArray();
-                foreach (var s_Group in Enumerable.Range(0, 4).Where(i => s_Sources[i].Register >= 0).GroupBy(i => s_Sources[i].Register))
+                foreach (var s_Group in Enumerable.Range(0, 4).Where(i => s_Sources[i].Register >= 0).GroupBy(i => (s_Sources[i].Register, s_Sources[i].Integer)))
                 {
                     uint s_Mask = 0, s_Swizzle = 0;
                     foreach (var i in s_Group)
                     {
                         s_Mask |= 1u << i;
                         s_Swizzle |= (uint)s_Sources[i].Component << (2 * i);
-                        s_Read[s_Group.Key] = s_Read.GetValueOrDefault(s_Group.Key) | 1 << s_Sources[i].Component;
+                        s_Read[s_Group.Key.Register] = s_Read.GetValueOrDefault(s_Group.Key.Register) | 1 << s_Sources[i].Component;
                     }
 
-                    s_Moves.AddRange([c_Mov | 5u << 24, c_OutputOperand | c_FourComponents | s_Mask << 4, (uint)s_Passed.Register,
-                        c_InputOperand | c_FourComponents | c_Swizzle | s_Swizzle << 4, (uint)s_Group.Key]);
+                    s_Moves.AddRange([(s_Group.Key.Integer ? c_Utof : c_Mov) | 5u << 24, c_OutputOperand | c_FourComponents | s_Mask << 4, (uint)s_Passed.Register,
+                        c_InputOperand | c_FourComponents | c_Swizzle | s_Swizzle << 4, (uint)s_Group.Key.Register]);
                 }
 
                 var s_Constants = Enumerable.Range(0, 4).Where(i => s_Sources[i].Register < 0).ToList();
@@ -114,15 +114,15 @@ namespace RimeLib.Shader
         /// Where a component comes from. A vertex without the element has its first UV set for another, white for a
         /// colour, and zero for anything else.
         /// </summary>
-        private static (int Register, int Component, float Constant) Source(VertexValue? p_Value, IReadOnlyDictionary<VertexValue, (int Register, int Component)> p_Values)
+        private static (int Register, int Component, bool Integer, float Constant) Source(VertexValue? p_Value, IReadOnlyDictionary<VertexValue, (int Register, int Component)> p_Values)
         {
             if (p_Value == null)
-                return (-1, 0, 0);
+                return (-1, 0, false, 0);
             if (p_Values.TryGetValue(p_Value, out var s_Own))
-                return (s_Own.Register, s_Own.Component, 0);
+                return (s_Own.Register, s_Own.Component, p_Value.Integer, 0);
             if (p_Value.Usage.StartsWith("TexCoord", StringComparison.Ordinal) && p_Values.TryGetValue(p_Value with { Usage = "TexCoord0" }, out var s_First))
-                return (s_First.Register, s_First.Component, 0);
-            return (-1, 0, p_Value.Usage.StartsWith("Color", StringComparison.Ordinal) ? 1 : 0);
+                return (s_First.Register, s_First.Component, false, 0);
+            return (-1, 0, false, p_Value.Usage.StartsWith("Color", StringComparison.Ordinal) ? 1 : 0);
         }
 
         private static bool IsDeclaration(uint p_Opcode) => p_Opcode is c_CustomData or >= 88 and <= 106 or >= 143 and <= 162;

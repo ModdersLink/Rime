@@ -3,7 +3,8 @@ using System.Collections.Generic;
 namespace RimeLib.Shader
 {
     /// <summary>A component of a vertex element, by the element's usage (fb::VertexElementUsage without its prefix).</summary>
-    public sealed record VertexValue(string Usage, int Component);
+    /// <param name="Integer">Whether it is an integer, which an interpolator holds converted to a float.</param>
+    public sealed record VertexValue(string Usage, int Component, bool Integer = false);
 
     /// <summary>
     /// An interpolator a translated pixel shader reads besides its target's: the vertex values the source's vertex

@@ -967,6 +967,9 @@ public sealed class GraphBuilder
             !int.TryParse(s_Interpolator.GetParam("Index"), out var s_Index))
             return null;
 
+        if (m_Contract.Passed.ContainsKey(s_Index))
+            return null;
+
         var s_Kind = m_Contract.SemanticsVerified
             ? m_Contract.FieldNameFor(s_Index) == "WorldPos" ? "WorldPos" : null
             : m_Contract.InterpolatorMeanings.GetValueOrDefault(s_Index) switch

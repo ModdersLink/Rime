@@ -30,14 +30,14 @@ public static class ShaderRetargeter
     /// An interpolator holding vertex values the target does not pass, as the source's vertex shader packs them: the
     /// usage and component of each, null for a component that is not read.
     /// </summary>
-    public sealed record Interpolator(int Index, int Register, (string Usage, int Component)?[] Values);
+    public sealed record Interpolator(int Index, int Register, (string Usage, int Component, bool Integer)?[] Values);
 
     // The values of a vertex a target passes in its own way, in world space, or that are no surface's.
-    private static readonly string[] s_TargetOwn = ["Normal", "Tangent", "Binormal", "BinormalSign", "VisInfo", "RadiosityTexCoord", "InstanceUserData0", "InstanceUserData1"];
+    private static readonly string[] s_TargetOwn = ["BoneIndices", "Normal", "Tangent", "Binormal", "BinormalSign", "VisInfo", "RadiosityTexCoord", "InstanceUserData0", "InstanceUserData1"];
 
     /// <param name="p_SourceVertex">The vertex shader drawn with the source, which names the inputs its pixel shader alone does not.</param>
     /// <param name="p_VertexInputs">The usage and component each component of that shader's inputs holds, by semantic index.</param>
-    public static Result Retarget(byte[] p_Source, byte[]? p_SourceVertex, IReadOnlyDictionary<int, (string Usage, int Component)?[]> p_VertexInputs,
+    public static Result Retarget(byte[] p_Source, byte[]? p_SourceVertex, IReadOnlyDictionary<int, (string Usage, int Component, bool Integer)?[]> p_VertexInputs,
         byte[] p_Target, Scales p_Scales)
     {
         try
@@ -75,7 +75,11 @@ public static class ShaderRetargeter
             var s_Passed = p_SourceVertex == null ? new() : Passed(s_SourceContract, s_VertexValues, DxbcSignature.ReadInput(p_SourceVertex), p_VertexInputs);
             var s_Next = s_TargetContract.Interpolators.Select(p_I => p_I.Index + 1).DefaultIfEmpty(0).Max();
             foreach (var s_Index in s_Passed.Keys.Order())
+            {
                 s_TargetContract.Passed[s_Index] = s_Next++;
+                // Proven, whatever the source's layout would name it.
+                s_SourceContract.Passed[s_Index] = s_Index;
+            }
 
             var s_Builder = new GraphBuilder(s_SourceContract);
             var s_Graph = s_Builder.Build(s_Instructions, "shader", "shader");
@@ -137,8 +141,8 @@ public static class ShaderRetargeter
     /// The source's interpolators whose every component read is a value of the vertex as it is, but for those that are
     /// the first UV set in its place, which every target passes.
     /// </summary>
-    private static Dictionary<int, (string Usage, int Component)?[]> Passed(ShaderContract p_Source, IReadOnlyDictionary<int, object?[]> p_Values,
-        IEnumerable<SignatureElement> p_VertexSignature, IReadOnlyDictionary<int, (string Usage, int Component)?[]> p_VertexInputs)
+    private static Dictionary<int, (string Usage, int Component, bool Integer)?[]> Passed(ShaderContract p_Source, IReadOnlyDictionary<int, object?[]> p_Values,
+        IEnumerable<SignatureElement> p_VertexSignature, IReadOnlyDictionary<int, (string Usage, int Component, bool Integer)?[]> p_VertexInputs)
     {
         return Held(p_Source, p_Values, p_VertexSignature, p_VertexInputs)
             .Where(p_H => p_H.Read.All(i => p_H.Values[i] is { } s_Value && !s_TargetOwn.Contains(s_Value.Usage)) && !FirstUv(p_H.Values, p_H.Read))
@@ -147,15 +151,15 @@ public static class ShaderRetargeter
 
     /// <summary>The source's interpolators holding the first UV set in its place.</summary>
     private static IEnumerable<int> FirstUvs(ShaderContract p_Source, IReadOnlyDictionary<int, object?[]> p_Values,
-        IEnumerable<SignatureElement> p_VertexSignature, IReadOnlyDictionary<int, (string Usage, int Component)?[]> p_VertexInputs) =>
+        IEnumerable<SignatureElement> p_VertexSignature, IReadOnlyDictionary<int, (string Usage, int Component, bool Integer)?[]> p_VertexInputs) =>
         Held(p_Source, p_Values, p_VertexSignature, p_VertexInputs).Where(p_H => FirstUv(p_H.Values, p_H.Read)).Select(p_H => p_H.Index);
 
-    private static bool FirstUv((string Usage, int Component)?[] p_Values, IReadOnlyList<int> p_Read) =>
-        p_Read.All(i => i < 2 && p_Values[i] == ("TexCoord0", i));
+    private static bool FirstUv((string Usage, int Component, bool Integer)?[] p_Values, IReadOnlyList<int> p_Read) =>
+        p_Read.All(i => i < 2 && p_Values[i] == ("TexCoord0", i, false));
 
     /// <summary>The components the source reads of its interpolators, with the value of the vertex each is, null where it is none as it is.</summary>
-    private static IEnumerable<(int Index, IReadOnlyList<int> Read, (string Usage, int Component)?[] Values)> Held(ShaderContract p_Source,
-        IReadOnlyDictionary<int, object?[]> p_Values, IEnumerable<SignatureElement> p_VertexSignature, IReadOnlyDictionary<int, (string Usage, int Component)?[]> p_VertexInputs)
+    private static IEnumerable<(int Index, IReadOnlyList<int> Read, (string Usage, int Component, bool Integer)?[] Values)> Held(ShaderContract p_Source,
+        IReadOnlyDictionary<int, object?[]> p_Values, IEnumerable<SignatureElement> p_VertexSignature, IReadOnlyDictionary<int, (string Usage, int Component, bool Integer)?[]> p_VertexInputs)
     {
         var s_Inputs = p_VertexSignature.Where(p_I => p_I.Semantic.Equals("TEXCOORD", StringComparison.OrdinalIgnoreCase)).ToDictionary(p_I => p_I.Register, p_I => p_I.Index);
         foreach (var s_Interpolator in p_Source.Interpolators.Where(p_I => p_I.UsedMask != 0 && !p_I.IsInteger))
@@ -164,10 +168,10 @@ public static class ShaderRetargeter
                 continue;
 
             var s_Read = Enumerable.Range(0, 4).Where(i => (s_Interpolator.UsedMask >> i & 1) != 0).ToList();
-            var s_Passed = new (string Usage, int Component)?[4];
+            var s_Passed = new (string Usage, int Component, bool Integer)?[4];
             foreach (var i in s_Read)
                 if (s_Values[i] is VertexRoles.InputComponent s_Input && s_Inputs.TryGetValue(s_Input.Register, out var s_Index) && p_VertexInputs.TryGetValue(s_Index, out var s_Held))
-                    s_Passed[i] = s_Held[s_Input.Component];
+                    s_Passed[i] = s_Held[s_Input.Component] is { } s_Value && s_Value.Integer == s_Input.Integer ? s_Value : null;
 
             yield return (s_Interpolator.Index, s_Read, s_Passed);
         }
