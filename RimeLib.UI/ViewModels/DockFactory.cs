@@ -6,7 +6,7 @@ using Dock.Model.Controls;
 using Dock.Model.Core;
 using Dock.Model.Mvvm;
 using Dock.Model.Mvvm.Controls;
-using RimeLib.UI.Engine;
+using RimeLib.Editor.Engine;
 using RimeLib.UI.ViewModels.Tools;
 using RimeLib.UI.ViewModels.Viewports;
 

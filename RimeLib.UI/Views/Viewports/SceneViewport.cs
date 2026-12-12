@@ -5,14 +5,14 @@ using System.Numerics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
-using RimeLib.UI.Engine;
+using RimeLib.Editor.Engine;
 using RimeLib.UI.Rendering.Vulkan;
 using Silk.NET.Vulkan;
 
 namespace RimeLib.UI.Views.Viewports;
 
 /// <summary>
-/// An editor viewport: draws a <see cref="Engine.Scene"/> through a <see cref="Engine.Camera"/> and
+/// An editor viewport: draws a <see cref="RimeLib.Editor.Engine.Scene"/> through a <see cref="RimeLib.Editor.Engine.Camera"/> and
 /// navigates with Unreal-style mouse and keyboard controls.
 /// <list type="bullet">
 /// <item>Right drag: look around (perspective) or pan (orthographic). While held, W/A/S/D move,
@@ -126,7 +126,7 @@ public sealed class SceneViewport : VulkanControl
             return;
 
         var s_Scaling = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1;
-        var s_Settings = new RenderSettings(s_ClearColor, s_OutlineColor, (int)Math.Round(c_OutlineWidth * s_Scaling));
+        var s_Settings = new RenderSettings(s_ClearColor, s_OutlineColor, (int)System.Math.Round(c_OutlineWidth * s_Scaling));
 
         List<MeshInstance> s_Overlay = [];
         if (Gizmo is { } s_Gizmo && GetGizmoFrame() is { } s_Frame && GetProjection() is { } s_Projection)
@@ -141,7 +141,7 @@ public sealed class SceneViewport : VulkanControl
         if (m_DragMode != DragMode.Look || Camera is not { } s_Camera)
             return;
 
-        var s_Seconds = (float)Math.Min(m_FlyClock.Elapsed.TotalSeconds, 0.1);
+        var s_Seconds = (float)System.Math.Min(m_FlyClock.Elapsed.TotalSeconds, 0.1);
         m_FlyClock.Restart();
 
         var s_Direction = new Vector3(
@@ -320,7 +320,7 @@ public sealed class SceneViewport : VulkanControl
 
         // While flying, the wheel sets the speed instead of zooming, as in Unreal.
         if (m_DragMode == DragMode.Look)
-            m_FlySpeed = Math.Clamp(m_FlySpeed * MathF.Pow(1.25f, (float)e.Delta.Y), 0.05f, 50f);
+            m_FlySpeed = System.Math.Clamp(m_FlySpeed * MathF.Pow(1.25f, (float)e.Delta.Y), 0.05f, 50f);
         else
             s_Camera.Zoom(MathF.Pow(c_WheelZoomSpeed, (float)e.Delta.Y));
 

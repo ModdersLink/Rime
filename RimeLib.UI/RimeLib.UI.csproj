@@ -31,4 +31,8 @@
     <PackageReference Include="Silk.NET.Vulkan.Extensions.EXT" Version="2.23.0" />
     <PackageReference Include="Silk.NET.Vulkan.Extensions.KHR" Version="2.23.0" />
   </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\RimeLib.Editor\RimeLib.Editor.csproj" />
+  </ItemGroup>
 </Project>

@@ -90,7 +90,7 @@ public abstract class VulkanControl : Control
         var s_Text = new FormattedText($"Viewport unavailable: {m_Error}", CultureInfo.CurrentUICulture,
             FlowDirection.LeftToRight, Typeface.Default, 12, Brushes.OrangeRed)
         {
-            MaxTextWidth = Math.Max(Bounds.Width - 16, 1),
+            MaxTextWidth = System.Math.Max(Bounds.Width - 16, 1),
         };
         context.DrawText(s_Text, new Point(8, 8));
     }

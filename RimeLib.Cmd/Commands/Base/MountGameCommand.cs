@@ -29,19 +29,11 @@ namespace RimeLib.Cmd.Commands.Base
             }
 
             // Load the required support assemblies.
-            if (!AssemblyUtils.LoadSupportAssembly(AssemblyType.Content, Engine))
+            if (!AssemblyUtils.LoadEngine(Engine))
             {
                 p_Writer.WriteLine($"Failed to load supporting content assembly for engine '{Engine}'. This means that the engine is not supported or that you are missing required files.");
                 return false;
             }
-
-            AssemblyUtils.LoadSupportAssembly(AssemblyType.Havok, Engine);
-            AssemblyUtils.LoadSupportAssembly(AssemblyType.Texture, Engine);
-            AssemblyUtils.LoadSupportAssembly(AssemblyType.Serialization, Engine);
-            AssemblyUtils.LoadSupportAssembly(AssemblyType.Shader, Engine);
-            AssemblyUtils.LoadSupportAssembly(AssemblyType.Mesh, Engine);
-            AssemblyUtils.LoadSupportAssembly(AssemblyType.Terrain, Engine);
-            AssemblyUtils.LoadSupportAssembly(AssemblyType.Toolkit, Engine);
 
             // Create the mounter and mount the game.
             p_Writer.WriteLine("Mounting game. Please wait...");

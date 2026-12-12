@@ -2,12 +2,15 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Numerics;
-using RimeLib.UI.Engine;
+using RimeLib.Editor.Engine;
 using Silk.NET.Core.Native;
 using Silk.NET.Vulkan;
 using Buffer = Silk.NET.Vulkan.Buffer;
 
 namespace RimeLib.UI.Rendering.Vulkan;
+
+// Inside the namespace so it wins over the RimeLib.Mesh namespace, which name lookup reaches first.
+using Mesh = RimeLib.Editor.Engine.Mesh;
 
 /// <summary>
 /// How a viewport looks: its background, and the colour and width (in pixels) of the selection outline.
@@ -246,7 +249,7 @@ public sealed unsafe class SceneRenderer
     {
         public PrimitiveTopology Topology { get; init; }
 
-        /// <summary>Reads <see cref="Engine.Vertex"/> data from a vertex buffer.</summary>
+        /// <summary>Reads <see cref="RimeLib.Editor.Engine.Vertex"/> data from a vertex buffer.</summary>
         public bool UsesVertices { get; init; }
 
         public bool UsesDepth { get; init; }

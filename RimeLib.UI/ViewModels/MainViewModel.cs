@@ -1,7 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Dock.Model.Controls;
-using RimeLib.UI.Engine;
+using RimeLib.Editor.Engine;
 
 namespace RimeLib.UI.ViewModels;
 

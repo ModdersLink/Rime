@@ -1,5 +1,10 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
+    <!--
+      The editing model behind the editor UI: game sessions, commands, undo and change tracking, and the
+      small engine the viewports draw (Engine/). It holds no UI code, so RimeLib.UI references it and
+      it never references RimeLib.UI.
+    -->
     <PropertyGroup>
         <TargetFramework>net10.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
@@ -9,7 +14,11 @@
     </PropertyGroup>
 
     <ItemGroup>
-      <PackageReference Include="Avalonia" Version="12.1.6" />
+      <ProjectReference Include="..\RimeLibLite\RimeLibLite.csproj" />
+      <ProjectReference Include="..\RimeLib.Content\RimeLib.Content.csproj" />
+      <ProjectReference Include="..\RimeLib.Serialization\RimeLib.Serialization.csproj" />
+      <ProjectReference Include="..\RimeLib.Mesh\RimeLib.Mesh.csproj" />
+      <ProjectReference Include="..\RimeLib.Texture\RimeLib.Texture.csproj" />
     </ItemGroup>
 
 </Project>
