@@ -945,6 +945,7 @@ namespace RimeLib.Cmd
                     : p_S).ToLookup(p_S => p_S.Shader);
             var s_BoundShaders = s_Used.ByShader();
             int s_VariationAll = 0, s_VariationDrawn = 0, s_Repicked = 0;
+            var s_Skipped = new List<(ConvertedSubset Subset, string Line)>();
             foreach (var s_Group in s_Final)
             {
                 var s_Shader = s_Group.Key;
@@ -989,8 +990,31 @@ namespace RimeLib.Cmd
                 }
 
                 foreach (var s_Subset in s_Group.Where(p_S => !s_Declarations.Draws(s_DrawnWith, p_S)))
-                    p_Log.WriteLine($"UNDRAWN{(s_Subset.Variation ? " VARIATION" : "")} {s_Subset.Mesh} LOD {s_Subset.Lod} subset {s_Subset.Index}: {Name(s_Game, s_DrawnWith)} has no solution for " +
-                        $"{s_Subset.Declaration:X8} with skinning {s_Subset.Skinning?.ToString() ?? "any"}");
+                    s_Skipped.Add((s_Subset, $"UNDRAWN{(s_Subset.Variation ? " VARIATION" : "")} {s_Subset.Mesh} LOD {s_Subset.Lod} subset {s_Subset.Index}: {Name(s_Game, s_DrawnWith)} has no solution for " +
+                        $"{s_Subset.Declaration:X8} with skinning {s_Subset.Skinning?.ToString() ?? "any"}"));
+            }
+
+            // A subset is fitted to its own material's shader, which may draw a layout its variations' shaders do not:
+            // where all of them draw another one of its elements, it is written in that.
+            var s_Drawings = s_Final.SelectMany(p_G => p_G).ToLookup(p_S => (p_S.Mesh, p_S.Lod, p_S.Index));
+            foreach (var s_Group in s_Skipped.GroupBy(p_S => (p_S.Subset.Mesh, p_S.Subset.Lod, p_S.Subset.Index)))
+            {
+                var s_Own = s_AllSubsets.FirstOrDefault(p_S => !p_S.Variation && (p_S.Mesh, p_S.Lod, p_S.Index) == s_Group.Key);
+                var s_Users = s_Drawings[s_Group.Key].Select(p_S => p_S.Shader).Distinct().ToList();
+                if (s_Own is { Repackable: true, Instancing: null } && !s_Users.Any(s_Carried.Contains) &&
+                    VertexLayout.OneStream(s_Group.First().Subset.Subset) is { } s_Current &&
+                    s_Declarations.Shared(s_Users.Select(p_S => s_Picks.TryGetValue(p_S, out var s_Pick) ? s_Pick.Shader : p_S), s_Own, s_Current) is { } s_Layout)
+                {
+                    if (!m_Layouts.TryGetValue(s_Own.Mesh, out var s_Mesh))
+                        m_Layouts[s_Own.Mesh] = s_Mesh = new Dictionary<(int, int), VertexLayout>();
+                    s_Mesh[(s_Own.Lod, s_Own.Index)] = s_Layout;
+                    s_VariationDrawn += s_Group.Count(p_S => p_S.Subset.Variation);
+                    p_Log.WriteLine($"REFITTED {s_Own.Mesh} LOD {s_Own.Lod} subset {s_Own.Index}: to a layout the {s_Users.Count} shader(s) it is drawn with share");
+                    continue;
+                }
+
+                foreach (var (_, s_Line) in s_Group)
+                    p_Log.WriteLine(s_Line);
             }
 
             p_Log.WriteLine($"Shaders: {s_Repicked} stand-in(s) picked again for the subsets as written.");
@@ -1426,6 +1450,20 @@ namespace RimeLib.Cmd
             /// <summary>The layout of a declaration the shader has a solution for that the subset's vertices fit best.</summary>
             public VertexLayout? Closest(InstanceRef p_Shader, ConvertedSubset p_Subset) =>
                 VertexLayout.OneStream(p_Subset.Subset) is { } s_Own ? VertexLayoutChoice.Closest(s_Own, Layouts(p_Shader, p_Subset.Skinning, p_Subset.Instancing)) : null;
+
+            /// <summary>
+            /// The layout of the current one's elements, in any order, that every one of the shaders has a solution for;
+            /// where there is none, one without the vertex colour alone.
+            /// </summary>
+            public VertexLayout? Shared(IEnumerable<InstanceRef> p_Shaders, ConvertedSubset p_Subset, VertexLayout p_Current)
+            {
+                var s_Usages = p_Current.Elements.Select(p_E => p_E.Usage).ToHashSet();
+                var s_Uncoloured = s_Usages.Where(p_U => p_U != VertexUsage.Color0).ToHashSet();
+                var s_Shared = p_Shaders.Select(p_S => Layouts(p_S, p_Subset.Skinning, p_Subset.Instancing).ToList())
+                    .Aggregate((p_All, p_One) => p_All.Where(p_One.Contains).ToList())
+                    .Where(p_L => s_Uncoloured.SetEquals(p_L.Elements.Select(p_E => p_E.Usage).Where(p_U => p_U != VertexUsage.Color0 || !s_Usages.Contains(p_U))));
+                return VertexLayout.OneStream(p_Subset.Subset) is { } s_Own ? VertexLayoutChoice.Closest(s_Own, s_Shared) : null;
+            }
 
             private uint? Key(InstanceRef p_Shader)
             {
