@@ -931,6 +931,12 @@ public sealed class ShaderContract
     /// </summary>
     public bool NamedByUse { get; set; }
 
+    /// <summary>
+    /// The TEXCOORD index of each interpolator the vertex shader is made to pass besides the target's, by the
+    /// source's index for it: the field PassedN.
+    /// </summary>
+    public SortedDictionary<int, int> Passed { get; } = new();
+
     /// <summary>Where the base Aftermath six start in a flavour of that family: 0, +1 behind the colour, +4 behind the SH rows, +5 behind both.</summary>
     private static int AftermathOffset(ShaderFamily p_Family) => p_Family switch
     {

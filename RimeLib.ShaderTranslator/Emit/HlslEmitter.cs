@@ -409,6 +409,9 @@ public class HlslEmitter
             s_Builder.AppendLine($"    {s_Type} {s_Name,-11}: TEXCOORD{s_Interp.Index};");
         }
 
+        foreach (var (s_Source, s_Index) in s_Contract.Passed)
+            s_Builder.AppendLine($"    float4 Passed{s_Source} : TEXCOORD{s_Index};");
+
         s_Builder.AppendLine("};");
         s_Builder.AppendLine();
         s_Builder.AppendLine("struct PsOut");

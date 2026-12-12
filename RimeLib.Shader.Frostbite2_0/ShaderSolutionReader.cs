@@ -25,7 +25,8 @@ public class ShaderSolutionReader : IShaderSolutionReader
             for (var i = 0; i < s_Info.Solutions.Length; i++)
             {
                 if (s_Info.Solutions[i].PixelPermutation?.ShaderBytecode is { Length: > 0 } s_Bytecode)
-                    s_Result.Add(new ShaderSolutionPixel(s_Path.ToString(), i, s_Bytecode, s_Info.Solutions[i].VertexPermutation?.ShaderBytecode is { Length: > 0 } s_Vertex ? s_Vertex : null));
+                    s_Result.Add(new ShaderSolutionPixel(s_Path.ToString(), i, s_Bytecode, s_Info.Solutions[i].VertexPermutation?.ShaderBytecode is { Length: > 0 } s_Vertex ? s_Vertex : null,
+                        VertexShaderInputs.Read(s_Info.Solutions[i])));
             }
         }
 

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using RimeLib.Shader;
 using RimeShaderEditor;
 using RimeShaderEditor.Emit;
 
@@ -15,11 +16,11 @@ namespace RimeLib.Cmd
     /// </summary>
     internal static class ShaderTranslation
     {
-        /// <summary>A pair to translate: the source pixel shader and the vertex shader drawn with it, the target pixel shader it is re-emitted for.</summary>
-        public sealed record Job(byte[] Source, byte[]? SourceVertex, byte[] Target);
+        /// <summary>A pair to translate: the source solution, the target pixel shader it is re-emitted for.</summary>
+        public sealed record Job(ShaderSolutionPixel Source, byte[] Target);
 
         /// <summary>A translated pixel shader; LightmapTermMissing when the target binds a lightmap its translation does not write.</summary>
-        public sealed record Result(byte[] Bytecode, bool LightmapTermMissing);
+        public sealed record Result(TranslatedPixelShader Shader, bool LightmapTermMissing);
 
         /// <summary>The elements of a pixel shader's output signature - four for the g-buffer - or -1 where it has none.</summary>
         public static int Outputs(byte[] p_Dxbc)
@@ -75,9 +76,13 @@ namespace RimeLib.Cmd
             var s_Failures = new string?[p_Jobs.Count];
             System.Threading.Tasks.Parallel.For(0, p_Jobs.Count, i =>
             {
-                var s_Result = ShaderRetargeter.Retarget(p_Jobs[i].Source, p_Jobs[i].SourceVertex, p_Jobs[i].Target, s_Scales);
+                var s_Result = ShaderRetargeter.Retarget(p_Jobs[i].Source.Bytecode, p_Jobs[i].Source.Vertex,
+                    p_Jobs[i].Source.VertexInputs.ToDictionary(p_I => p_I.Key, p_I => p_I.Value.Select((string, int)? (p_V) => p_V == null ? null : (p_V.Usage, p_V.Component)).ToArray()),
+                    p_Jobs[i].Target, s_Scales);
                 if (s_Result.Bytecode != null)
-                    s_Results[i] = new Result(s_Result.Bytecode, s_Result.LightmapTermMissing);
+                    s_Results[i] = new Result(new TranslatedPixelShader(s_Result.Bytecode, s_Result.Passed
+                        .Select(p_P => new PassedInterpolator(p_P.Index, p_P.Register, p_P.Values.Select(p_V => p_V is var (s_Usage, s_Component) ? new VertexValue(s_Usage, s_Component) : null).ToList()))
+                        .ToList()), s_Result.LightmapTermMissing);
                 else
                     s_Failures[i] = s_Result.Failure;
             });

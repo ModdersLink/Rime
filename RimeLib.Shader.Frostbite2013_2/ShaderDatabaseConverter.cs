@@ -128,16 +128,16 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
                 var s_Info = s_From?.ShaderInfos.FirstOrDefault(p_I => p_I.Key == s_Shader.SourceKey);
                 var s_Translated = s_Path.ToString() == s_Shader.RenderPath && s_Info != null && s_Shader.SourceSolution < s_Info.Solutions.Length
                     ? (ShaderSolution)s_Info.Solutions[s_Shader.SourceSolution] : null;
-                var s_Pixels = s_Translated == null ? new Dictionary<int, byte[]>() : s_Shader.Pixels;
+                var s_Pixels = s_Translated == null ? new Dictionary<int, TranslatedPixelShader>() : s_Shader.Pixels;
                 s_Writer.AddTranslated(s_Info, s_Translated, s_TemplateInfo, s_Shader.Name, s_Pixels);
 
                 // The translations by the template pixel shader they replace, for the same pixel shader in another
                 // database's solutions.
-                var s_ByPixel = new Dictionary<string, byte[]>();
-                foreach (var (i, s_Bytecode) in s_Pixels)
+                var s_ByPixel = new Dictionary<string, TranslatedPixelShader>();
+                foreach (var (i, s_Translation) in s_Pixels)
                 {
                     if (i < s_TemplateInfo.Solutions.Length && s_TemplateInfo.Solutions[i].PixelPermutation?.ShaderBytecode is { } s_Own)
-                        s_ByPixel.TryAdd(System.Convert.ToBase64String(System.Security.Cryptography.SHA1.HashData(s_Own)), s_Bytecode);
+                        s_ByPixel.TryAdd(System.Convert.ToBase64String(System.Security.Cryptography.SHA1.HashData(s_Own)), s_Translation);
                 }
 
                 foreach (var s_Other in s_More)
@@ -146,12 +146,12 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
                         s_OtherDatabase.ShaderInfos.FirstOrDefault(p_I => p_I.Key == s_Shader.TemplateKey) is not { } s_OtherInfo)
                         continue;
 
-                    var s_OtherPixels = new Dictionary<int, byte[]>();
+                    var s_OtherPixels = new Dictionary<int, TranslatedPixelShader>();
                     for (var j = 0; j < s_OtherInfo.Solutions.Length; j++)
                     {
                         if (s_OtherInfo.Solutions[j].PixelPermutation?.ShaderBytecode is { } s_Own &&
-                            s_ByPixel.TryGetValue(System.Convert.ToBase64String(System.Security.Cryptography.SHA1.HashData(s_Own)), out var s_Bytecode))
-                            s_OtherPixels[j] = s_Bytecode;
+                            s_ByPixel.TryGetValue(System.Convert.ToBase64String(System.Security.Cryptography.SHA1.HashData(s_Own)), out var s_Translation))
+                            s_OtherPixels[j] = s_Translation;
                     }
 
                     s_Writer.AddTranslated(s_Info, s_Translated, s_OtherInfo, s_Shader.Name, s_OtherPixels, s_OtherDatabase, true, p_Used);
@@ -195,7 +195,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
         /// vertex shader and constants, and, where a translation was made for a solution, its pixel shader bound
         /// by the source solution's constants and the template's engine functions; the template's own elsewhere.
         /// </summary>
-        public void AddTranslated(BaseInfo? p_Info, ShaderSolution? p_Source, BaseInfo p_Template, string p_Name, IReadOnlyDictionary<int, byte[]> p_Pixels,
+        public void AddTranslated(BaseInfo? p_Info, ShaderSolution? p_Source, BaseInfo p_Template, string p_Name, IReadOnlyDictionary<int, TranslatedPixelShader> p_Pixels,
             BaseDatabase? p_TemplateDatabase = null, bool p_OnlyNewLayouts = false, Func<uint, bool>? p_Used = null)
         {
             var s_TemplateDatabase = p_TemplateDatabase ?? m_Template!;
@@ -264,8 +264,10 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
                     m_Into.Declarations.AddRange(s_TemplateDatabase.Declarations.Where(p_D => p_D.Hash == s_State.GeometryDeclarationHash).Select(BaseDatabase.Clone));
 
                 long s_Pixel, s_PixelConstants;
-                if (p_Source?.PixelPermutation != null && p_Pixels.TryGetValue(s_Drawn, out var s_Bytecode) && s_Template.PixelPermutation != null &&
-                    TranslatedPixel(p_Source.PixelPermutation, s_Template.PixelPermutation, s_Bytecode, p_Name) is { } s_Translated)
+                byte[]? s_Passing = null;
+                if (p_Source?.PixelPermutation != null && p_Pixels.TryGetValue(s_Drawn, out var s_Translation) && s_Template.PixelPermutation != null &&
+                    Passing(s_Template, s_Translation, p_Name, out s_Passing) &&
+                    TranslatedPixel(p_Source.PixelPermutation, s_Template.PixelPermutation, s_Translation.Bytecode, p_Name) is { } s_Translated)
                 {
                     s_Pixel = s_Translated;
                     s_PixelConstants = Constant(p_Source.PixelConstants);
@@ -273,8 +275,22 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
                 }
                 else
                 {
+                    s_Passing = null;
                     s_Pixel = s_Template.PixelPermutation == null ? -1 : TemplatePermutation(s_Template.PixelPermutation, new PixelPermutation(), m_Into.PixelPermutations);
                     s_PixelConstants = TemplateConstant(s_Template.PixelConstants);
+                }
+
+                var s_Vertex = s_Template.VertexPermutation == null ? -1
+                    : TemplatePermutation(s_Template.VertexPermutation, new BaseVertex
+                    {
+                        InputSignatureBytecode = s_Template.VertexPermutation.InputSignatureBytecode,
+                        Elements = s_Template.VertexPermutation.Elements,
+                    }, m_Into.VertexPermutations);
+                if (s_Passing != null)
+                {
+                    var s_Passed = m_Into.VertexPermutations[(int)s_Vertex];
+                    s_Passed.ShaderBytecode = s_Passing;
+                    s_Passed.Guid = new RimeLib.Frostbite.Core.GUID(new Guid(System.Security.Cryptography.MD5.HashData(s_Passing)));
                 }
 
                 var s_Converted = new BaseSolution
@@ -284,12 +300,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
                     SurfaceType = s_Template.SurfaceType,
                     BlendMode = s_Template.BlendMode,
                     AlphaRef = s_Template.AlphaRef,
-                    VertexPermutationIndex = s_Template.VertexPermutation == null ? -1
-                        : TemplatePermutation(s_Template.VertexPermutation, new BaseVertex
-                        {
-                            InputSignatureBytecode = s_Template.VertexPermutation.InputSignatureBytecode,
-                            Elements = s_Template.VertexPermutation.Elements,
-                        }, m_Into.VertexPermutations),
+                    VertexPermutationIndex = s_Vertex,
                     PixelPermutationIndex = s_Pixel,
                     VertexConstantsIndex = TemplateConstant(s_Template.VertexConstants),
                     PixelConstantsIndex = s_PixelConstants,
@@ -336,6 +347,24 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
                 StreamableExternalTextures = s_StreamableExternal.ToArray(),
                 SolutionIndices = s_Solutions,
             });
+        }
+
+        /// <summary>
+        /// The template's vertex shader passing what the translation reads of the vertex besides its outputs, null
+        /// where it reads nothing more. False where it cannot, and the translation would read what is not there.
+        /// </summary>
+        private bool Passing(BaseSolution p_Template, TranslatedPixelShader p_Translation, string p_Name, out byte[]? p_Passing)
+        {
+            p_Passing = null;
+            if (p_Translation.Passed.Count == 0)
+                return true;
+
+            string? s_Failure = "there is none";
+            if (p_Template.VertexPermutation != null)
+                p_Passing = VertexShaderOutputs.Pass(p_Template.VertexPermutation.ShaderBytecode, Frostbite2_0.VertexShaderInputs.Read(p_Template), p_Translation.Passed, out s_Failure);
+            if (p_Passing == null)
+                m_Log.WriteLine($"  {p_Name}: the template's vertex shader does not pass what the translation reads, {s_Failure}; the template's pixel shader is kept.");
+            return p_Passing != null;
         }
 
         /// <summary>

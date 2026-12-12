@@ -13,10 +13,11 @@ namespace RimeLib.Shader
     /// <summary>
     /// A shader whose g-buffer pixel shader was translated into the target's: its name in the target, the source
     /// solution the translation was made from, the target's shader it is drawn as, and the translated bytecode for
-    /// each of that template's solutions (by index, in the render path it was translated for).
+    /// each of that template's solutions (by index, in the render path it was translated for). The template's
+    /// vertex shader passes what a translation reads of the vertex besides its own outputs.
     /// </summary>
     public sealed record TranslatedShader(string Name, uint SourceKey, int SourceSolution, uint TemplateKey,
-        string RenderPath, IReadOnlyDictionary<int, byte[]> Pixels);
+        string RenderPath, IReadOnlyDictionary<int, TranslatedPixelShader> Pixels);
 
     /// <summary>Converts shaders of this engine's shader databases to another engine's.</summary>
     public interface IShaderDatabaseConverter : IEngineInterface
@@ -37,7 +38,7 @@ namespace RimeLib.Shader
 
         /// <summary>
         /// A shader database of the target's engine holding each translated shader under its name: its template's
-        /// solutions, states and vertex shaders, with the translated pixel shaders in the solutions they were made
+        /// solutions, states and vertex shaders, passing what a translation reads besides, with the translated pixel shaders in the solutions they were made
         /// for, bound by the source solution's constants - its textures and parameters - and the template's engine
         /// functions. The template's other solutions keep its own pixel shaders.
         /// </summary>

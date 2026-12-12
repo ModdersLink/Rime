@@ -3,7 +3,9 @@ using System.Collections.Generic;
 namespace RimeLib.Shader
 {
     /// <summary>A solution of a shader: the render path it is in, its index among the shader's solutions there, its pixel shader and the vertex shader drawn with it.</summary>
-    public sealed record ShaderSolutionPixel(string RenderPath, int Index, byte[] Bytecode, byte[]? Vertex);
+    /// <param name="VertexInputs">What the inputs of the vertex shader hold, by their semantic index.</param>
+    public sealed record ShaderSolutionPixel(string RenderPath, int Index, byte[] Bytecode, byte[]? Vertex,
+        IReadOnlyDictionary<int, VertexValue?[]> VertexInputs);
 
     /// <summary>Reads the solutions of this engine's shader databases.</summary>
     public interface IShaderSolutionReader : IEngineInterface

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using RimeShaderEditor.Emit;
 using RimeShaderEditor.Translate;
@@ -22,10 +23,22 @@ public static class ShaderRetargeter
     /// The shader as bytecode, or null with the reason it does not translate. LightmapTermMissing when the target
     /// binds a lightmap its translation does not write: that would lose the baked light.
     /// </summary>
-    public sealed record Result(byte[]? Bytecode, bool LightmapTermMissing, string? Failure);
+    /// <param name="Passed">The interpolators the translation reads besides the target's.</param>
+    public sealed record Result(byte[]? Bytecode, bool LightmapTermMissing, string? Failure, IReadOnlyList<Interpolator> Passed);
+
+    /// <summary>
+    /// An interpolator holding vertex values the target does not pass, as the source's vertex shader packs them: the
+    /// usage and component of each, null for a component that is not read.
+    /// </summary>
+    public sealed record Interpolator(int Index, int Register, (string Usage, int Component)?[] Values);
+
+    // The values of a vertex a target passes in its own way, in world space, or that are no surface's.
+    private static readonly string[] s_TargetOwn = ["Normal", "Tangent", "Binormal", "BinormalSign", "VisInfo", "RadiosityTexCoord", "InstanceUserData0", "InstanceUserData1"];
 
     /// <param name="p_SourceVertex">The vertex shader drawn with the source, which names the inputs its pixel shader alone does not.</param>
-    public static Result Retarget(byte[] p_Source, byte[]? p_SourceVertex, byte[] p_Target, Scales p_Scales)
+    /// <param name="p_VertexInputs">The usage and component each component of that shader's inputs holds, by semantic index.</param>
+    public static Result Retarget(byte[] p_Source, byte[]? p_SourceVertex, IReadOnlyDictionary<int, (string Usage, int Component)?[]> p_VertexInputs,
+        byte[] p_Target, Scales p_Scales)
     {
         try
         {
@@ -34,10 +47,11 @@ public static class ShaderRetargeter
 
             var s_Instructions = Disassemble(p_Source);
             s_SourceContract.ClassifyInterpolators(s_Instructions);
+            var s_VertexValues = p_SourceVertex == null ? new() : VertexRoles.Values(Disassemble(p_SourceVertex), DxbcSignature.ReadOutput(p_SourceVertex));
             // No meanings: the source has the measured layout, with no input besides it.
-            if (p_SourceVertex != null && s_SourceContract.InterpolatorMeanings.Count > 0)
+            if (s_SourceContract.InterpolatorMeanings.Count > 0)
             {
-                foreach (var (s_Index, s_Role) in VertexRoles.Read(Disassemble(p_SourceVertex), DxbcSignature.ReadOutput(p_SourceVertex)))
+                foreach (var (s_Index, s_Role) in VertexRoles.Read(s_VertexValues))
                     if (s_SourceContract.InterpolatorMeanings.ContainsKey(s_Index))
                         s_SourceContract.InterpolatorMeanings[s_Index] = s_Role;
             }
@@ -49,6 +63,13 @@ public static class ShaderRetargeter
                 s_TargetContract.NamedByUse = true;
             }
 
+            // What the source's pixel shader reads of the vertex beyond the first UV set, the target's vertex shader is
+            // made to pass.
+            var s_Passed = p_SourceVertex == null ? new() : Passed(s_SourceContract, s_VertexValues, DxbcSignature.ReadInput(p_SourceVertex), p_VertexInputs);
+            var s_Next = s_TargetContract.Interpolators.Select(p_I => p_I.Index + 1).DefaultIfEmpty(0).Max();
+            foreach (var s_Index in s_Passed.Keys.Order())
+                s_TargetContract.Passed[s_Index] = s_Next++;
+
             var s_Builder = new GraphBuilder(s_SourceContract);
             var s_Graph = s_Builder.Build(s_Instructions, "shader", "shader");
             if (s_Builder.UntranslatedOpcodes.Count > 0 || s_Builder.UnmodelledConstants.Count > 0)
@@ -58,7 +79,7 @@ public static class ShaderRetargeter
             // both engines keep in the same slots.
             // The translation draws with the source's constants, its sampler states among them, so a texture keeps the
             // source's sampler: the target's numbers them for its own textures.
-            var s_Samplers = new System.Collections.Generic.Dictionary<int, int>();
+            var s_Samplers = new Dictionary<int, int>();
             foreach (var s_Node in s_Graph.Nodes)
             {
                 if (s_Node.Kind is not ("Texture" or "NormalMap" or "AlphaCoverage" or "TextureCube" or "Texture3D" or "TextureArray") ||
@@ -94,7 +115,9 @@ public static class ShaderRetargeter
 
             var s_LightmapTermMissing = !s_TargetContract.NeedsLightmapTerm &&
                 s_TargetContract.EngineTextures.Any(p_E => p_E.Name.Contains("lightMap", StringComparison.OrdinalIgnoreCase));
-            return new Result(s_Compiled.Bytecode.Data, s_LightmapTermMissing, null);
+            var s_Inputs = DxbcSignature.ReadInput(s_Compiled.Bytecode.Data).Where(p_I => p_I.Semantic.Equals("TEXCOORD", StringComparison.OrdinalIgnoreCase)).ToList();
+            return new Result(s_Compiled.Bytecode.Data, s_LightmapTermMissing, null, s_TargetContract.Passed
+                .Select(p_P => new Interpolator(p_P.Value, s_Inputs.First(p_I => p_I.Index == p_P.Value).Register, s_Passed[p_P.Key])).ToList());
         }
         catch (Exception s_Exception)
         {
@@ -103,11 +126,39 @@ public static class ShaderRetargeter
         }
     }
 
-    private static System.Collections.Generic.List<AsmInstruction> Disassemble(byte[] p_Bytecode)
+    /// <summary>
+    /// The source's interpolators whose every component read is a value of the vertex as it is, but for those that are
+    /// the first UV set in its place, which every target passes.
+    /// </summary>
+    private static Dictionary<int, (string Usage, int Component)?[]> Passed(ShaderContract p_Source, IReadOnlyDictionary<int, object?[]> p_Values,
+        IEnumerable<SignatureElement> p_VertexSignature, IReadOnlyDictionary<int, (string Usage, int Component)?[]> p_VertexInputs)
+    {
+        var s_Result = new Dictionary<int, (string Usage, int Component)?[]>();
+        var s_Inputs = p_VertexSignature.Where(p_I => p_I.Semantic.Equals("TEXCOORD", StringComparison.OrdinalIgnoreCase)).ToDictionary(p_I => p_I.Register, p_I => p_I.Index);
+        foreach (var s_Interpolator in p_Source.Interpolators.Where(p_I => p_I.UsedMask != 0 && !p_I.IsInteger))
+        {
+            if (!p_Values.TryGetValue(s_Interpolator.Index, out var s_Values))
+                continue;
+
+            var s_Read = Enumerable.Range(0, 4).Where(i => (s_Interpolator.UsedMask >> i & 1) != 0).ToList();
+            var s_Passed = new (string Usage, int Component)?[4];
+            foreach (var i in s_Read)
+                if (s_Values[i] is VertexRoles.InputComponent s_Input && s_Inputs.TryGetValue(s_Input.Register, out var s_Index) && p_VertexInputs.TryGetValue(s_Index, out var s_Held))
+                    s_Passed[i] = s_Held[s_Input.Component];
+
+            if (s_Read.All(i => s_Passed[i] is { } s_Value && !s_TargetOwn.Contains(s_Value.Usage)) &&
+                !s_Read.All(i => i < 2 && s_Passed[i] == ("TexCoord0", i)))
+                s_Result[s_Interpolator.Index] = s_Passed;
+        }
+
+        return s_Result;
+    }
+
+    private static List<AsmInstruction> Disassemble(byte[] p_Bytecode)
     {
         using var s_Bytecode = new ShaderBytecode(p_Bytecode);
         return DxbcAsm.Parse(s_Bytecode.Disassemble().Split('\n').Select(p_L => p_L.TrimEnd('\r')));
     }
 
-    private static Result Failed(string p_Reason) => new(null, false, p_Reason);
+    private static Result Failed(string p_Reason) => new(null, false, p_Reason, []);
 }

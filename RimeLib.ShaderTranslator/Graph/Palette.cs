@@ -252,6 +252,12 @@ public static partial class Palette
             Emit = (p_S, p_N) =>
             {
                 var s_Index = (int) p_S.ParamScalar("Index");
+                if (p_S.Contract.Passed.ContainsKey(s_Index))
+                {
+                    p_S.Out("Out", $"i.Passed{s_Index}");
+                    return;
+                }
+
                 var s_Field = p_S.Contract.FieldNameForGraphIndex(s_Index);
                 // The source's meaning, where the builder proved one: the target's field of that name, wherever the
                 // target's layout puts it.
@@ -351,6 +357,12 @@ public static partial class Palette
                     ? p_S.Contract.FieldNameForGraphIndex(s_Index)
                     : "TexCoord";
                 var s_Half = p_N.GetParam("Half") == "zw" ? "zw" : "xy";
+                if (int.TryParse(s_Interp, out var s_Passed) && p_S.Contract.Passed.ContainsKey(s_Passed))
+                {
+                    p_S.Out("Out", Tiled(p_S, p_N, $"i.Passed{s_Passed}.{s_Half}"));
+                    return;
+                }
+
                 // The index is the source's: a target of another layout has its UV at another index, and may pass
                 // no second set at all (a skinned source's onto a rigid target), so a UV reads the target's UV.
                 if (s_Field != "TexCoord" && HasField(p_S.Contract, "TexCoord"))

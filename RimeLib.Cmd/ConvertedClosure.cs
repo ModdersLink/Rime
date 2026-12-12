@@ -1105,7 +1105,7 @@ namespace RimeLib.Cmd
                 foreach (var s_Template in s_Templates)
                 {
                     s_Targets.Add((s_Template.Index, s_Jobs.Count));
-                    s_Jobs.Add(new ShaderTranslation.Job(s_Source.Bytecode, s_Source.Vertex, s_Template.Bytecode));
+                    s_Jobs.Add(new ShaderTranslation.Job(s_Source, s_Template.Bytecode));
                 }
 
                 s_Plans.Add((s_Shader, s_Database, s_Name, s_Key, s_Source.Index, s_TemplateKey, s_Targets));
@@ -1114,16 +1114,18 @@ namespace RimeLib.Cmd
             var s_Results = ShaderTranslation.Run(s_Jobs, p_Log);
             foreach (var s_Plan in s_Plans)
             {
-                var s_Pixels = new Dictionary<int, byte[]>();
+                var s_Pixels = new Dictionary<int, TranslatedPixelShader>();
                 foreach (var (s_Solution, s_Job) in s_Plan.Targets)
                 {
                     if (s_Results[s_Job] is { LightmapTermMissing: false } s_Result)
-                        s_Pixels[s_Solution] = s_Result.Bytecode;
+                        s_Pixels[s_Solution] = s_Result.Shader;
                 }
 
                 p_Log.WriteLine(s_Pixels.Count == 0
                     ? $"STANDIN KEPT {s_Plan.Name}: none of its stand-in's {s_Plan.Targets.Count} g-buffer solution(s) translated"
-                    : $"TRANSLATED {s_Plan.Name}: {s_Pixels.Count} of its stand-in's {s_Plan.Targets.Count} g-buffer solution(s)");
+                    : $"TRANSLATED {s_Plan.Name}: {s_Pixels.Count} of its stand-in's {s_Plan.Targets.Count} g-buffer solution(s)" +
+                      (s_Pixels.Values.First().Passed is { Count: > 0 } s_Passed
+                          ? $", passing it {string.Join(" ", s_Passed.SelectMany(p_P => p_P.Values).OfType<VertexValue>().Select(p_V => p_V.Usage).Distinct())}" : ""));
                 if (s_Pixels.Count == 0)
                     continue;
 
