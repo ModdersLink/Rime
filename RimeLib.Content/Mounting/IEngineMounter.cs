@@ -237,7 +237,9 @@ namespace RimeLib.Content.Mounting
         /// <summary>
         /// Get all mounted resources and their different variants.
         /// </summary>
-        /// <returns>A live, read-only view of the mounter's resources, not a copy (see <see cref="ReadOnlyDictionaryView{TKey,TSource,TValue}"/>).</returns>
+        /// <returns>The mounter's own dictionary, not a copy: it shows objects mounted later, and it is
+        /// safe to enumerate while mounting continues. On it, <c>Count</c>, <c>Keys</c> and <c>Values</c>
+        /// snapshot the whole dictionary; enumerate it directly on hot paths.</returns>
         IReadOnlyDictionary<string, IMountedObject<IResourceVariant>> GetResources();
 
         /// <summary>

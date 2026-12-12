@@ -128,3 +128,18 @@ namespace RimeLib.Content.Frostbite2013_2.Mounting
         }
     }
 }
+
+namespace RimeLib.Content.Frostbite2013_2.Mounting
+{
+    /// <summary>
+    /// The mounter's dictionaries hold the public interface, so they can be handed out as they are
+    /// (see IEngineMounter.GetPartitions). Everything in them is this mounter's own MountedObject, so
+    /// the mounter gets it back with Own() to add or sort variants.
+    /// </summary>
+    internal static class MountedObjectExtensions
+    {
+        internal static MountedObject<T> Own<T>(this IMountedObject<T> p_Object) where T : IObjectVariant => (MountedObject<T>)p_Object;
+
+        internal static MountedObject Own(this IMountedObject p_Object) => (MountedObject)p_Object;
+    }
+}

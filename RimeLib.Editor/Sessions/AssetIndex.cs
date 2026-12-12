@@ -48,7 +48,7 @@ public sealed class AssetIndex
 
     public IEnumerable<GUID> ChunksIn(string p_Bundle) => m_Mounter.GetChunksInBundle(p_Bundle);
 
-    /// <summary>The mounted partitions, live (see <see cref="ReadOnlyDictionaryView{TKey,TSource,TValue}"/>).</summary>
+    /// <summary>The mounted partitions: the mounter's own dictionary, live (see <see cref="IEngineMounter.GetResources"/>).</summary>
     public IReadOnlyDictionary<string, IMountedObject> Partitions => m_Mounter.GetPartitions();
 
     /// <summary>The mounted resources, live.</summary>
