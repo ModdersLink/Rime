@@ -1,0 +1,77 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:RimeLib.UI.ViewModels.Partitions"
+             x:Class="RimeLib.UI.Views.Partitions.NodeGraphView"
+             x:DataType="vm:NodeGraphViewModel">
+
+  <UserControl.Styles>
+    <Style Selector="TextBlock.dim">
+      <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+      <Setter Property="FontSize" Value="11" />
+    </Style>
+    <Style Selector="Button.link">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.link TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource SystemAccentColor}" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style Selector="Grid.connection.related">
+      <Setter Property="Background" Value="{DynamicResource SystemControlBackgroundBaseLowBrush}" />
+    </Style>
+  </UserControl.Styles>
+
+  <DockPanel>
+    <!-- Placeholder banner: the node graph editor replaces this view later. -->
+    <Border DockPanel.Dock="Top" Padding="8,6" Background="{DynamicResource SystemControlBackgroundBaseLowBrush}">
+      <DockPanel>
+        <CheckBox DockPanel.Dock="Right" Content="Only the selected instance" IsChecked="{Binding OnlySelected}" FontSize="12" />
+        <StackPanel>
+          <TextBlock Text="{Binding PartitionName}" TextTrimming="CharacterEllipsis" />
+          <TextBlock Classes="dim">
+            <Run Text="Node graph placeholder:" />
+            <Run Text="{Binding TotalConnections}" />
+            <Run Text="connections. Selected:" />
+            <Run Text="{Binding SelectedLabel}" />
+          </TextBlock>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <!-- Column headings. -->
+    <Grid DockPanel.Dock="Top" ColumnDefinitions="70,*,24,*,200" Margin="10,4">
+      <TextBlock Classes="dim" Text="Kind" />
+      <TextBlock Grid.Column="1" Classes="dim" Text="Source" />
+      <TextBlock Grid.Column="3" Classes="dim" Text="Target" />
+      <TextBlock Grid.Column="4" Classes="dim" Text="Ports" />
+    </Grid>
+
+    <Panel>
+      <TextBlock Classes="dim" Text="No connections" HorizontalAlignment="Center" VerticalAlignment="Center"
+                 IsVisible="{Binding !Connections.Count}" />
+      <ListBox ItemsSource="{Binding Connections}" SelectionMode="Single">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:ConnectionItem">
+            <Grid Classes="connection" Classes.related="{Binding InvolvesSelection}" ColumnDefinitions="70,*,24,*,200"
+                  ToolTip.Tip="{Binding Connection.Path}">
+              <TextBlock Text="{Binding Kind}" VerticalAlignment="Center" />
+              <Button Grid.Column="1" Classes="link" ToolTip.Tip="Select the source"
+                      Command="{ReflectionBinding $parent[ListBox].DataContext.FollowSourceCommand}" CommandParameter="{Binding}">
+                <TextBlock Text="{Binding Source}" />
+              </Button>
+              <TextBlock Grid.Column="2" Text="→" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              <Button Grid.Column="3" Classes="link" ToolTip.Tip="Select the target"
+                      Command="{ReflectionBinding $parent[ListBox].DataContext.FollowTargetCommand}" CommandParameter="{Binding}">
+                <TextBlock Text="{Binding Target}" />
+              </Button>
+              <TextBlock Grid.Column="4" Classes="dim" Text="{Binding Ports}" VerticalAlignment="Center" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </Panel>
+  </DockPanel>
+</UserControl>

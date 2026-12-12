@@ -4,6 +4,12 @@
              xmlns:tools="using:RimeLib.UI.ViewModels.Tools"
              xmlns:viewportViews="using:RimeLib.UI.Views.Viewports"
              xmlns:toolViews="using:RimeLib.UI.Views.Tools"
+             xmlns:explorer="using:RimeLib.UI.ViewModels.Explorer"
+             xmlns:explorerViews="using:RimeLib.UI.Views.Explorer"
+             xmlns:partitions="using:RimeLib.UI.ViewModels.Partitions"
+             xmlns:partitionViews="using:RimeLib.UI.Views.Partitions"
+             xmlns:dialogs="using:RimeLib.UI.ViewModels.Dialogs"
+             xmlns:dialogViews="using:RimeLib.UI.Views.Dialogs"
              x:Class="RimeLib.UI.App"
              RequestedThemeVariant="Default">
              <!-- "Default" ThemeVariant follows system theme variant. "Dark" or "Light" are other available options. -->
@@ -15,6 +21,24 @@
         </DataTemplate>
         <DataTemplate DataType="tools:ToolViewModel">
             <toolViews:ToolView />
+        </DataTemplate>
+        <DataTemplate DataType="tools:StartViewModel">
+            <toolViews:StartView />
+        </DataTemplate>
+        <DataTemplate DataType="explorer:GameExplorerViewModel">
+            <explorerViews:GameExplorerView />
+        </DataTemplate>
+        <DataTemplate DataType="partitions:PropertyGridViewModel">
+            <partitionViews:PropertyGridView />
+        </DataTemplate>
+        <DataTemplate DataType="partitions:NodeGraphViewModel">
+            <partitionViews:NodeGraphView />
+        </DataTemplate>
+        <DataTemplate DataType="dialogs:NewProjectDialogViewModel">
+            <dialogViews:NewProjectView />
+        </DataTemplate>
+        <DataTemplate DataType="dialogs:AddGameDialogViewModel">
+            <dialogViews:AddGameView />
         </DataTemplate>
     </Application.DataTemplates>
 

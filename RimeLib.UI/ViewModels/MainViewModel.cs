@@ -1,18 +1,49 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Dock.Model.Controls;
+using Dock.Model.Core;
 using RimeLib.Editor.Engine;
+using RimeLib.Editor.Projects;
+using RimeLib.Editor.Sessions;
+using RimeLib.UI.ViewModels.Dialogs;
+using RimeLib.UI.ViewModels.Explorer;
+using RimeLib.UI.ViewModels.Tools;
 
 namespace RimeLib.UI.ViewModels;
 
 public partial class MainViewModel : ViewModelBase
 {
     private readonly DockFactory m_Factory;
+    // Each game's own explorer; closing it only hides it.
+    private readonly Dictionary<ProjectGameEntry, GameExplorerViewModel> m_Explorers = new();
+
+    // Extra explorer windows on a game's session (Window → New Explorer Window); closing one discards it.
+    private readonly List<GameExplorerViewModel> m_ExtraExplorers = new();
+
+    // Open partitions: each has a property grid (right dock) and a node graph (centre); closing a tab hides it.
+    private readonly Dictionary<RimeLib.Editor.Documents.PartitionDocument, OpenPartition> m_Partitions = new();
+
+    private sealed record OpenPartition(ProjectGameEntry Entry, ViewModels.Partitions.PropertyGridViewModel Grid, ViewModels.Partitions.NodeGraphViewModel Graph);
+    private readonly StartViewModel m_Start;
+
+    // Project events can come from worker threads (opening and adding games run off the UI thread).
+    private readonly System.Threading.SynchronizationContext m_Ui;
 
     public MainViewModel()
     {
-        m_Factory = new DockFactory(Scene, Selection, Gizmo);
+        m_Ui = System.Threading.SynchronizationContext.Current ?? new System.Threading.SynchronizationContext();
+        m_Start = new StartViewModel(this);
+        m_Factory = new DockFactory(Scene, Selection, Gizmo, LeftTools);
+        m_Factory.DockableHidden += (_, _) => m_Ui.Post(_ => PruneExtraExplorers(), null);
+        m_Factory.WindowClosed += (_, _) => m_Ui.Post(_ => PruneExtraExplorers(), null);
         ResetLayout();
+        RefreshRecentProjects();
     }
 
     /// <summary>
@@ -30,8 +61,50 @@ public partial class MainViewModel : ViewModelBase
     /// </summary>
     public Gizmo Gizmo { get; } = new();
 
+    public EditorSettings Settings { get; } = EditorSettings.Load();
+
+    /// <summary>Set by the main window.</summary>
+    public IDialogService? Dialogs { get; set; }
+
     [ObservableProperty]
     public partial IRootDock? Layout { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(WindowTitle), nameof(HasProject))]
+    [NotifyCanExecuteChangedFor(nameof(AddGameCommand), nameof(CloseProjectCommand))]
+    public partial Project? Project { get; set; }
+
+    public bool HasProject => Project is not null;
+
+    public string WindowTitle => Project is null ? "Rime" : $"{Project.Name} - Rime";
+
+    /// <summary>The window's status bar: opening and remount progress, errors.</summary>
+    [ObservableProperty]
+    public partial string? Status { get; set; }
+
+    public ObservableCollection<string> RecentProjects { get; } = new();
+
+    /// <summary>Window → Game Explorers / tools: every tool tab, to show it again after it was closed.</summary>
+    public ObservableCollection<MenuEntry> ToolMenu { get; } = new();
+
+    /// <summary>Window → New Explorer Window: the games with an open session.</summary>
+    public ObservableCollection<MenuEntry> NewExplorerMenu { get; } = new();
+
+    public bool HasNewExplorerMenu => NewExplorerMenu.Count > 0;
+
+    /// <summary>Window → Open Partitions: shows a partition's property grid and node graph again.</summary>
+    public ObservableCollection<MenuEntry> PartitionMenu { get; } = new();
+
+    public bool HasPartitionMenu => PartitionMenu.Count > 0;
+
+    public bool HasRecentProjects => RecentProjects.Count > 0;
+
+    /// <summary>Saves the user file and settings; called when the window closes.</summary>
+    public void Shutdown()
+    {
+        CloseCurrentProject();
+        Settings.Save();
+    }
 
     [RelayCommand]
     private void ResetLayout()
@@ -39,9 +112,36 @@ public partial class MainViewModel : ViewModelBase
         if (Layout?.Close.CanExecute(null) == true)
             Layout.Close.Execute(null);
 
+        // The new layout shows every game's own explorer; extra windows are dropped.
+        foreach (var s_Extra in m_ExtraExplorers)
+            s_Extra.Detach();
+        m_ExtraExplorers.Clear();
+
         var s_Layout = m_Factory.CreateLayout();
         m_Factory.InitLayout(s_Layout);
         Layout = s_Layout;
+        RefreshWindowMenu();
+    }
+
+    /// <summary>Shows a tool tab again (after it was closed) and brings it to the front.</summary>
+    [RelayCommand]
+    private void ShowTool(Dock.Model.Core.IDockable p_Tool) => m_Factory.ShowTool(p_Tool);
+
+    /// <summary>Opens another explorer on a game's open session, in its own floating window.</summary>
+    [RelayCommand]
+    private void NewExplorerWindow(ProjectGameEntry p_Entry)
+    {
+        if (Dialogs is null || Project is null || p_Entry.Session is null)
+            return;
+
+        var s_Instance = 2;
+        while (m_ExtraExplorers.Any(p_E => p_E.Entry == p_Entry && p_E.Instance == s_Instance))
+            s_Instance++;
+
+        var s_Explorer = new GameExplorerViewModel(Project, p_Entry, Dialogs, s_Instance);
+        s_Explorer.OpenRequested += OnExplorerOpenRequested;
+        m_ExtraExplorers.Add(s_Explorer);
+        m_Factory.FloatTool(s_Explorer);
     }
 
     [RelayCommand]
@@ -49,4 +149,332 @@ public partial class MainViewModel : ViewModelBase
 
     [RelayCommand]
     private void NewViewport() => m_Factory.AddViewport();
+
+    [RelayCommand]
+    private async Task NewProject()
+    {
+        if (Dialogs is null)
+            return;
+
+        var s_Location = Project is not null ? Path.GetDirectoryName(Project.Folder)! : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        var s_Dialog = new NewProjectDialogViewModel(Dialogs, s_Location);
+        if (!await Dialogs.ShowAsync(s_Dialog))
+            return;
+
+        try
+        {
+            var s_Project = RimeLib.Editor.Projects.Project.Create(s_Dialog.Location, s_Dialog.Name);
+            await SwitchToAsync(s_Project);
+        }
+        catch (Exception s_Ex)
+        {
+            await Dialogs.ShowErrorAsync("New Project", s_Ex.Message);
+        }
+    }
+
+    [RelayCommand]
+    private async Task OpenProject()
+    {
+        if (Dialogs is not null && await Dialogs.PickProjectFileAsync() is { } s_Path)
+            await OpenProjectFile(s_Path);
+    }
+
+    [RelayCommand]
+    private async Task OpenProjectFile(string p_Path)
+    {
+        try
+        {
+            await SwitchToAsync(RimeLib.Editor.Projects.Project.Open(p_Path));
+        }
+        catch (Exception s_Ex)
+        {
+            if (!File.Exists(p_Path))
+            {
+                Settings.RecentProjects.Remove(p_Path);
+                RefreshRecentProjects();
+            }
+
+            if (Dialogs is not null)
+                await Dialogs.ShowErrorAsync("Open Project", $"{p_Path}\n\n{s_Ex.Message}");
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(HasProject))]
+    private void CloseProject() => CloseCurrentProject();
+
+    [RelayCommand(CanExecute = nameof(HasProject))]
+    private async Task AddGame()
+    {
+        if (Dialogs is null || Project is not { } s_Project)
+            return;
+
+        var s_Dialog = new AddGameDialogViewModel(Dialogs, Settings.RecentGames);
+        if (!await Dialogs.ShowAsync(s_Dialog))
+            return;
+
+        var s_Bindings = string.IsNullOrWhiteSpace(s_Dialog.Bindings) ? null : s_Dialog.Bindings.Trim();
+        try
+        {
+            var s_Progress = new Progress<SessionProgress>(p_P => Status = $"{s_Dialog.Name}: {p_P.Stage}");
+            await s_Project.AddGameAsync(s_Dialog.GamePath.Trim(), s_Dialog.Engine, s_Bindings, s_Dialog.Name, s_Progress);
+
+            Settings.AddRecentGame(new RecentGame(s_Dialog.GamePath.Trim(), s_Dialog.Engine, s_Bindings, s_Dialog.Name.Trim()));
+            Settings.Save();
+            Status = $"Added {s_Dialog.Name}";
+        }
+        catch (Exception s_Ex)
+        {
+            Status = null;
+            await Dialogs.ShowErrorAsync("Add Game", $"{s_Dialog.Name} couldn't be opened, so it wasn't added.\n\n{s_Ex.Message}");
+        }
+    }
+
+    private async Task SwitchToAsync(Project p_Project)
+    {
+        CloseCurrentProject();
+
+        Project = p_Project;
+        p_Project.GameAdded += OnGameAdded;
+        p_Project.GameRemoved += OnGameRemoved;
+        p_Project.GameChanged += OnGameChanged;
+
+        foreach (var s_Entry in p_Project.Games)
+            AddExplorer(s_Entry);
+        ShowExplorers();
+
+        Settings.AddRecentProject(p_Project.FilePath);
+        Settings.Save();
+        RefreshRecentProjects();
+
+        var s_Progress = new Progress<SessionProgress>(p_P => Status = p_P.Total > 0 ? $"{p_P.Stage} ({p_P.Done}/{p_P.Total})" : p_P.Stage);
+        await p_Project.OpenGamesAsync(p_Project.ShouldRemount(Settings), s_Progress);
+        if (Project == p_Project)
+            Status = null;
+    }
+
+    private void CloseCurrentProject()
+    {
+        if (Project is not { } s_Project)
+            return;
+
+        s_Project.GameAdded -= OnGameAdded;
+        s_Project.GameRemoved -= OnGameRemoved;
+        ClosePartitionsOf(null);
+        s_Project.Close();
+
+        foreach (var s_Explorer in m_Explorers.Values.Concat(m_ExtraExplorers))
+        {
+            s_Explorer.Detach();
+            m_Factory.RemoveTool(s_Explorer);
+        }
+        m_Explorers.Clear();
+        m_ExtraExplorers.Clear();
+
+        s_Project.GameChanged -= OnGameChanged;
+        Project = null;
+        Status = null;
+        ShowExplorers();
+    }
+
+    private void OnGameAdded(object? p_Sender, ProjectGameEntry p_Entry) => m_Ui.Post(_ => ShowAddedGame(p_Entry), null);
+
+    private void OnGameRemoved(object? p_Sender, ProjectGameEntry p_Entry) => m_Ui.Post(_ => HideRemovedGame(p_Entry), null);
+
+    // A session opened or closed: New Explorer Window lists only games with an open session.
+    private void OnGameChanged(object? p_Sender, ProjectGameEntry p_Entry) => m_Ui.Post(_ => RefreshWindowMenu(), null);
+
+    private void ShowAddedGame(ProjectGameEntry p_Entry)
+    {
+        if (Project is null || !Project.Games.Contains(p_Entry))
+            return;
+
+        AddExplorer(p_Entry);
+        ShowExplorers();
+        m_Factory.ShowTool(m_Explorers[p_Entry]);
+    }
+
+    private void HideRemovedGame(ProjectGameEntry p_Entry)
+    {
+        ClosePartitionsOf(p_Entry);
+
+        if (m_Explorers.Remove(p_Entry, out var s_Explorer))
+        {
+            s_Explorer.Detach();
+            m_Factory.RemoveTool(s_Explorer);
+        }
+
+        foreach (var s_Extra in m_ExtraExplorers.Where(p_E => p_E.Entry == p_Entry).ToList())
+        {
+            s_Extra.Detach();
+            m_Factory.RemoveTool(s_Extra);
+            m_ExtraExplorers.Remove(s_Extra);
+        }
+
+        ShowExplorers();
+    }
+
+    /// <summary>Discards extra explorer windows that were closed (hidden, or their floating window closed).</summary>
+    private void PruneExtraExplorers()
+    {
+        foreach (var s_Extra in m_ExtraExplorers.Where(p_E => !m_Factory.IsShown(p_E)).ToList())
+        {
+            s_Extra.Detach();
+            m_Factory.RemoveTool(s_Extra);
+            m_ExtraExplorers.Remove(s_Extra);
+        }
+    }
+
+    private void AddExplorer(ProjectGameEntry p_Entry)
+    {
+        if (Dialogs is null || m_Explorers.ContainsKey(p_Entry))
+            return;
+
+        var s_Explorer = new GameExplorerViewModel(Project!, p_Entry, Dialogs);
+        s_Explorer.OpenRequested += OnExplorerOpenRequested;
+        m_Explorers[p_Entry] = s_Explorer;
+    }
+
+    private async void OnExplorerOpenRequested(object? p_Sender, ExplorerRow p_Row)
+    {
+        if (p_Sender is not GameExplorerViewModel s_Explorer)
+            return;
+
+        if (p_Row.Kind != ExplorerRowKind.Partition)
+        {
+            Status = $"{p_Row.Kind} viewers come later in Phase 2: {p_Row.Name}";
+            return;
+        }
+
+        await OpenPartitionAsync(s_Explorer.Entry, p_Row.Name, null);
+    }
+
+    /// <summary>
+    /// Opens a partition (or shows it again if it's open): its property grid in the right dock and
+    /// its node graph in the centre, both on one shared document. Optionally selects an instance.
+    /// </summary>
+    private async System.Threading.Tasks.Task OpenPartitionAsync(ProjectGameEntry p_Entry, string p_Name, RimeLib.Serialization.DataContainerId? p_Select)
+    {
+        if (p_Entry.Session is not { IsClosed: false } s_Session)
+            return;
+
+        RimeLib.Editor.Documents.PartitionDocument s_Document;
+        Status = $"Opening {p_Name}…";
+        try
+        {
+            s_Document = await s_Session.OpenPartitionAsync(p_Name);
+        }
+        catch (Exception s_Ex)
+        {
+            Status = null;
+            if (Dialogs is not null)
+                await Dialogs.ShowErrorAsync("Open Partition", $"{p_Name}\n\n{s_Ex.Message}");
+            return;
+        }
+
+        Status = null;
+        if (!m_Partitions.TryGetValue(s_Document, out var s_Open))
+        {
+            var s_Grid = new ViewModels.Partitions.PropertyGridViewModel(s_Document, p_Entry.Game.Alias);
+            var s_Graph = new ViewModels.Partitions.NodeGraphViewModel(s_Document, p_Entry.Game.Alias);
+            s_Open = new OpenPartition(p_Entry, s_Grid, s_Graph);
+            m_Partitions[s_Document] = s_Open;
+
+            s_Grid.CloseRequested += (_, _) => ClosePartition(s_Document);
+            s_Document.OpenRequested += (_, p_Target) => _ = OpenPartitionAsync(p_Entry, p_Target.Partition, p_Target.Instance);
+            RefreshWindowMenu();
+        }
+
+        m_Factory.ShowDocument(s_Open.Graph);
+        m_Factory.ShowRightTool(s_Open.Grid);
+
+        if (p_Select is not null && s_Document.FindInstance(p_Select) is { } s_Instance)
+            s_Document.SelectedInstance = s_Instance;
+    }
+
+    [RelayCommand]
+    private void ShowPartition(RimeLib.Editor.Documents.PartitionDocument p_Document)
+    {
+        if (!m_Partitions.TryGetValue(p_Document, out var s_Open))
+            return;
+
+        m_Factory.ShowDocument(s_Open.Graph);
+        m_Factory.ShowRightTool(s_Open.Grid);
+    }
+
+    /// <summary>Closes a partition: both its tabs, and the document is released from its session.</summary>
+    private void ClosePartition(RimeLib.Editor.Documents.PartitionDocument p_Document)
+    {
+        if (!m_Partitions.Remove(p_Document, out var s_Open))
+            return;
+
+        s_Open.Grid.Detach();
+        s_Open.Graph.Detach();
+        m_Factory.RemoveTool(s_Open.Grid);
+        m_Factory.RemoveDocument(s_Open.Graph);
+        if (!p_Document.Session.IsClosed)
+            p_Document.Session.ClosePartition(p_Document);
+        RefreshWindowMenu();
+    }
+
+    private void ClosePartitionsOf(ProjectGameEntry? p_Entry)
+    {
+        foreach (var s_Document in m_Partitions.Where(p_P => p_Entry is null || p_P.Value.Entry == p_Entry).Select(p_P => p_P.Key).ToList())
+            ClosePartition(s_Document);
+    }
+
+    /// <summary>The left dock's tools: one explorer per game, or the start panel when there are none.</summary>
+    private IReadOnlyList<IDockable> LeftTools() =>
+        m_Explorers.Count > 0 ? Project!.Games.Where(m_Explorers.ContainsKey).Select(p_E => (IDockable)m_Explorers[p_E]).ToList() : [m_Start];
+
+    /// <summary>
+    /// Brings the left dock in line with the project: each game's explorer is added the first time
+    /// (later it keeps its place, or stays hidden if closed); the start panel shows only without games.
+    /// </summary>
+    private void ShowExplorers()
+    {
+        var s_Wanted = LeftTools();
+        foreach (var s_Tool in m_Factory.Tools().Where(p_T => p_T is GameExplorerViewModel or StartViewModel).Except(s_Wanted).Except(m_ExtraExplorers).ToList())
+            m_Factory.RemoveTool(s_Tool);
+
+        var s_Known = m_Factory.Tools().ToHashSet();
+        foreach (var s_Tool in s_Wanted.Where(p_T => !s_Known.Contains(p_T)))
+            m_Factory.ShowTool(s_Tool, false);
+
+        RefreshWindowMenu();
+    }
+
+    private void RefreshWindowMenu()
+    {
+        ToolMenu.Clear();
+        if (Project is not null)
+        {
+            foreach (var s_Entry in Project.Games.Where(m_Explorers.ContainsKey))
+                ToolMenu.Add(new MenuEntry(s_Entry.Game.Name, ShowToolCommand, m_Explorers[s_Entry]));
+        }
+
+        if (m_Factory.Tool3 is { } s_Tool3)
+            ToolMenu.Add(new MenuEntry(s_Tool3.Title ?? "Tool3", ShowToolCommand, s_Tool3));
+
+        NewExplorerMenu.Clear();
+        if (Project is not null)
+        {
+            foreach (var s_Entry in Project.Games.Where(p_E => p_E.Session is { IsClosed: false }))
+                NewExplorerMenu.Add(new MenuEntry(s_Entry.Game.Name, NewExplorerWindowCommand, s_Entry));
+        }
+
+        OnPropertyChanged(nameof(HasNewExplorerMenu));
+
+        PartitionMenu.Clear();
+        foreach (var (s_Document, s_Open) in m_Partitions.OrderBy(p_P => p_P.Value.Entry.Game.Name).ThenBy(p_P => p_P.Key.Name))
+            PartitionMenu.Add(new MenuEntry($"{s_Open.Entry.Game.Name}: {s_Document.Name}", ShowPartitionCommand, s_Document));
+        OnPropertyChanged(nameof(HasPartitionMenu));
+    }
+
+    private void RefreshRecentProjects()
+    {
+        RecentProjects.Clear();
+        foreach (var s_Path in Settings.RecentProjects)
+            RecentProjects.Add(s_Path);
+        OnPropertyChanged(nameof(HasRecentProjects));
+    }
 }

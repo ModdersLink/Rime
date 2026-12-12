@@ -1,0 +1,79 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:RimeLib.UI.ViewModels.Partitions"
+             x:Class="RimeLib.UI.Views.Partitions.PropertyGridView"
+             x:DataType="vm:PropertyGridViewModel">
+
+  <UserControl.Styles>
+    <Style Selector="ListBox.grid ListBoxItem">
+      <Setter Property="Padding" Value="4,1" />
+      <Setter Property="MinHeight" Value="22" />
+    </Style>
+    <Style Selector="TextBlock.dim">
+      <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+      <Setter Property="FontSize" Value="11" />
+    </Style>
+    <Style Selector="TextBlock.category">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="Margin" Value="0,4,0,0" />
+    </Style>
+    <Style Selector="TextBlock.link">
+      <Setter Property="Foreground" Value="{DynamicResource SystemAccentColor}" />
+      <Setter Property="TextDecorations" Value="Underline" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+  </UserControl.Styles>
+
+  <DockPanel>
+    <!-- Header: which partition, and the instance picker. -->
+    <StackPanel DockPanel.Dock="Top" Margin="6,4" Spacing="4">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Content="Close Partition" Padding="6,1" FontSize="11"
+                Command="{Binding ClosePartitionCommand}"
+                ToolTip.Tip="Close this partition's property grid and node graph" />
+        <StackPanel>
+          <TextBlock Text="{Binding PartitionName}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding PartitionName}" />
+          <TextBlock Classes="dim" Text="{Binding GameName}" />
+        </StackPanel>
+      </DockPanel>
+      <ComboBox ItemsSource="{Binding Instances}" SelectedItem="{Binding SelectedInstance}" HorizontalAlignment="Stretch">
+        <ComboBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:InstanceItem">
+            <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Id}" />
+          </DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
+    </StackPanel>
+
+    <!-- Fields: name | value, grouped by declaring class. -->
+    <ListBox x:Name="RowList" Classes="grid" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}"
+             SelectionMode="Single" DoubleTapped="OnRowDoubleTapped" KeyDown="OnRowKeyDown">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="vm:PropertyRow">
+          <Panel>
+            <TextBlock Classes="category" Text="{Binding Label}" IsVisible="{Binding IsCategory}" />
+            <Grid IsVisible="{Binding !IsCategory}" ColumnDefinitions="Auto,16,0.45*,0.55*" Background="Transparent"
+                  ToolTip.Tip="{Binding Path}">
+              <Border Width="{Binding Indent}" />
+              <Button Grid.Column="1" IsVisible="{Binding IsExpandable}" Padding="0" Background="Transparent" BorderThickness="0"
+                      Command="{ReflectionBinding $parent[ListBox].DataContext.ToggleExpandCommand}" CommandParameter="{Binding}">
+                <Panel>
+                  <TextBlock Text="▸" IsVisible="{Binding !IsExpanded}" FontSize="11" />
+                  <TextBlock Text="▾" IsVisible="{Binding IsExpanded}" FontSize="11" />
+                </Panel>
+              </Button>
+              <TextBlock Grid.Column="2" Text="{Binding Label}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+              <Panel Grid.Column="3">
+                <TextBlock Text="{Binding Value}" IsVisible="{Binding !IsReference}" TextTrimming="CharacterEllipsis"
+                           VerticalAlignment="Center" />
+                <TextBlock Classes="link" Text="{Binding Value}" IsVisible="{Binding IsReference}" TextTrimming="CharacterEllipsis"
+                           VerticalAlignment="Center" Tapped="OnLinkTapped" ToolTip.Tip="Go to the referenced instance" />
+              </Panel>
+            </Grid>
+          </Panel>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+  </DockPanel>
+</UserControl>

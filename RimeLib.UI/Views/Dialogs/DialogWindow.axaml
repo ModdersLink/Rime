@@ -1,0 +1,20 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:RimeLib.UI.ViewModels.Dialogs"
+        x:Class="RimeLib.UI.Views.Dialogs.DialogWindow"
+        x:DataType="vm:DialogViewModel"
+        Title="{Binding Title}"
+        Width="560" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <DockPanel Margin="16">
+    <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto" Margin="0,16,0,0">
+      <TextBlock Text="{Binding Problem}" VerticalAlignment="Center" TextWrapping="Wrap"
+                 Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+        <Button Content="Cancel" Command="{Binding CancelCommand}" IsCancel="True" />
+        <Button Content="{Binding ConfirmText}" Command="{Binding ConfirmCommand}" IsDefault="True" Classes="accent" />
+      </StackPanel>
+    </Grid>
+    <ContentControl Content="{Binding}" />
+  </DockPanel>
+</Window>

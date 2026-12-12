@@ -15,9 +15,12 @@ public sealed class GameSession
 {
     private readonly ConcurrentDictionary<string, Lazy<Task>> m_Mounts = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, byte> m_Mounted = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, byte> m_FullSuperbundles = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, byte> m_RequestedBundles = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<Type, object?> m_EngineInterfaces = new();
     private readonly CancellationTokenSource m_Closing = new();
     private readonly Lazy<IPartitionConverter?> m_PartitionConverter;
+    private readonly ConcurrentDictionary<string, Lazy<Task<Documents.PartitionDocument>>> m_Documents = new(StringComparer.OrdinalIgnoreCase);
 
     internal GameSession(GameSessionOptions p_Options, IEngineMounter p_Mounter, IContainerTypeResolver p_Types)
     {
@@ -93,6 +96,8 @@ public sealed class GameSession
             // Mounting the superbundle may have mounted the bundle too.
             if (!IsMounted(p_Bundle, MountKind.Bundle))
                 await Mounter.MountBundle(p_Bundle).ConfigureAwait(false);
+
+            m_RequestedBundles.TryAdd(p_Bundle.ToLowerInvariant(), 0);
         });
     }
 
@@ -109,21 +114,48 @@ public sealed class GameSession
             var s_Superbundle = s_Superbundles[i];
             p_Progress?.Report(new SessionProgress($"Mounting {s_Superbundle}", i, s_Superbundles.Count));
 
-            // Not mounted yet: let the mounter mount it with all its bundles, as the command line does.
-            // If a browse mount of it (without bundles) is already running, this waits for that one.
-            if (!IsMounted(s_Superbundle, MountKind.Superbundle))
-                await Once(Key(MountKind.Superbundle, s_Superbundle), p_Cancel, () => Mounter.MountSuperbundle(s_Superbundle, true)).ConfigureAwait(false);
-
-            // Mount any bundles still missing: those of a superbundle mounted for browsing. After a
-            // full mount every bundle is already marked, so this costs nothing.
-            foreach (var s_Bundle in Assets.BundlesIn(s_Superbundle).ToArray())
-            {
-                p_Cancel.ThrowIfCancellationRequested();
-                await MountBundleAsync(s_Bundle, p_Cancel).ConfigureAwait(false);
-            }
+            await MountSuperbundleWithBundlesAsync(s_Superbundle, p_Cancel).ConfigureAwait(false);
         }
 
         p_Progress?.Report(new SessionProgress("Mounted", s_Superbundles.Count, s_Superbundles.Count));
+    }
+
+    /// <summary>
+    /// Mounts a superbundle with all its bundles ("Mount All" on a superbundle). Cancelling stops
+    /// between bundles when the superbundle was already mounted for browsing.
+    /// </summary>
+    public async Task MountSuperbundleWithBundlesAsync(string p_Superbundle, CancellationToken p_Cancel = default)
+    {
+        // Not mounted yet: let the mounter mount it with all its bundles, as the command line does.
+        // If a browse mount of it (without bundles) is already running, this waits for that one.
+        if (!IsMounted(p_Superbundle, MountKind.Superbundle))
+            await Once(Key(MountKind.Superbundle, p_Superbundle), p_Cancel, () => Mounter.MountSuperbundle(p_Superbundle, true)).ConfigureAwait(false);
+
+        // Mount any bundles still missing: those of a superbundle mounted for browsing. After a
+        // full mount every bundle is already marked, so this costs nothing.
+        foreach (var s_Bundle in Assets.BundlesIn(p_Superbundle).ToArray())
+        {
+            p_Cancel.ThrowIfCancellationRequested();
+            if (!IsMounted(s_Bundle, MountKind.Bundle))
+                await MountBundleAsync(s_Bundle, p_Cancel).ConfigureAwait(false);
+        }
+
+        m_FullSuperbundles.TryAdd(p_Superbundle.ToLowerInvariant(), 0);
+    }
+
+    /// <summary>
+    /// What was asked for, to mount again next time: superbundles mounted with all their bundles,
+    /// and bundles mounted one by one outside those. Sorted, lower case.
+    /// </summary>
+    public (IReadOnlyList<string> Superbundles, IReadOnlyList<string> Bundles) GetRequestedMounts()
+    {
+        var s_Superbundles = m_FullSuperbundles.Keys.Order(StringComparer.Ordinal).ToArray();
+        var s_Covered = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var s_Superbundle in s_Superbundles)
+            s_Covered.UnionWith(Assets.BundlesIn(s_Superbundle));
+
+        var s_Bundles = m_RequestedBundles.Keys.Where(p_B => !s_Covered.Contains(p_B)).Order(StringComparer.Ordinal).ToArray();
+        return (s_Superbundles, s_Bundles);
     }
 
     /// <summary>Whether the superbundle or bundle has mounted, however it was mounted.</summary>
@@ -145,6 +177,34 @@ public sealed class GameSession
     public DatabasePartitionBase? TryGetPartition(string p_Name) =>
         Mounter.TryGetPartition(p_Name, out var s_Partition) ? GetPartition(p_Name, s_Partition.FirstVariant) : null;
 
+    /// <summary>
+    /// The open document of a mounted partition, parsing it off the calling thread the first time.
+    /// Opening it again returns the same document, so every view of it stays in sync.
+    /// </summary>
+    public Task<Documents.PartitionDocument> OpenPartitionAsync(string p_Name)
+    {
+        ObjectDisposedException.ThrowIf(IsClosed, this);
+
+        var s_Lazy = m_Documents.GetOrAdd(p_Name, p_N => new Lazy<Task<Documents.PartitionDocument>>(() => Task.Run(() =>
+        {
+            if (!Mounter.TryGetPartition(p_N, out var s_Mounted))
+                throw new KeyNotFoundException($"The partition '{p_N}' isn't mounted.");
+            return new Documents.PartitionDocument(this, p_N, GetPartition(p_N, s_Mounted.FirstVariant));
+        })));
+
+        // A failed open is forgotten, so it can be tried again.
+        s_Lazy.Value.ContinueWith(_ => m_Documents.TryRemove(new KeyValuePair<string, Lazy<Task<Documents.PartitionDocument>>>(p_Name, s_Lazy)),
+            CancellationToken.None, TaskContinuationOptions.NotOnRanToCompletion, TaskScheduler.Default);
+        return s_Lazy.Value;
+    }
+
+    /// <summary>Forgets an open document; the next open makes a new one.</summary>
+    public void ClosePartition(Documents.PartitionDocument p_Document)
+    {
+        if (m_Documents.TryGetValue(p_Document.Name, out var s_Lazy) && s_Lazy.IsValueCreated && s_Lazy.Value.IsCompletedSuccessfully && s_Lazy.Value.Result == p_Document)
+            m_Documents.TryRemove(new KeyValuePair<string, Lazy<Task<Documents.PartitionDocument>>>(p_Document.Name, s_Lazy));
+    }
+
     internal void Close()
     {
         if (m_Closing.IsCancellationRequested)
@@ -153,6 +213,7 @@ public sealed class GameSession
         m_Closing.Cancel();
         Mounter.Mounted -= OnMounted;
         Partitions.Clear();
+        m_Documents.Clear();
     }
 
     private void OnMounted(object? p_Sender, MountedEventArgs p_Args)

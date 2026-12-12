@@ -1,4 +1,4 @@
-﻿<Window xmlns="https://github.com/avaloniaui"
+<Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:RimeLib.UI.ViewModels"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -8,7 +8,7 @@
         x:Class="RimeLib.UI.Views.MainWindow"
         x:DataType="vm:MainViewModel"
         Icon="/Assets/avalonia-logo.ico"
-        Title="RimeLib.UI">
+        Title="{Binding WindowTitle}">
 
     <Design.DataContext>
         <!-- This only sets the DataContext for the previewer in an IDE,
@@ -18,13 +18,63 @@
 
     <DockPanel>
         <Menu DockPanel.Dock="Top">
+            <MenuItem Header="_File">
+                <MenuItem Header="_New Project…" Command="{Binding NewProjectCommand}" />
+                <MenuItem Header="_Open Project…" Command="{Binding OpenProjectCommand}" />
+                <MenuItem Header="Open _Recent" ItemsSource="{Binding RecentProjects}" IsEnabled="{Binding HasRecentProjects}">
+                    <MenuItem.ItemContainerTheme>
+                        <ControlTheme TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}" x:DataType="x:String">
+                            <Setter Property="Header" Value="{Binding}" />
+                            <Setter Property="Command" Value="{ReflectionBinding $parent[Window].DataContext.OpenProjectFileCommand}" />
+                            <Setter Property="CommandParameter" Value="{Binding}" />
+                        </ControlTheme>
+                    </MenuItem.ItemContainerTheme>
+                </MenuItem>
+                <Separator />
+                <MenuItem Header="_Add Game…" Command="{Binding AddGameCommand}" />
+                <Separator />
+                <MenuItem Header="_Close Project" Command="{Binding CloseProjectCommand}" />
+            </MenuItem>
             <MenuItem Header="_Window">
+                <MenuItem Header="Game _Explorers and Tools" ItemsSource="{Binding ToolMenu}">
+                    <MenuItem.ItemContainerTheme>
+                        <ControlTheme TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}" x:DataType="vm:MenuEntry">
+                            <Setter Property="Header" Value="{Binding Header}" />
+                            <Setter Property="Command" Value="{Binding Command}" />
+                            <Setter Property="CommandParameter" Value="{Binding Parameter}" />
+                        </ControlTheme>
+                    </MenuItem.ItemContainerTheme>
+                </MenuItem>
+                <MenuItem Header="New Explorer _Window" ItemsSource="{Binding NewExplorerMenu}" IsEnabled="{Binding HasNewExplorerMenu}"
+                          ToolTip.Tip="Another explorer on an open game's session, in its own window">
+                    <MenuItem.ItemContainerTheme>
+                        <ControlTheme TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}" x:DataType="vm:MenuEntry">
+                            <Setter Property="Header" Value="{Binding Header}" />
+                            <Setter Property="Command" Value="{Binding Command}" />
+                            <Setter Property="CommandParameter" Value="{Binding Parameter}" />
+                        </ControlTheme>
+                    </MenuItem.ItemContainerTheme>
+                </MenuItem>
+                <MenuItem Header="Open _Partitions" ItemsSource="{Binding PartitionMenu}" IsEnabled="{Binding HasPartitionMenu}"
+                          ToolTip.Tip="Show a partition's property grid and node graph again">
+                    <MenuItem.ItemContainerTheme>
+                        <ControlTheme TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}" x:DataType="vm:MenuEntry">
+                            <Setter Property="Header" Value="{Binding Header}" />
+                            <Setter Property="Command" Value="{Binding Command}" />
+                            <Setter Property="CommandParameter" Value="{Binding Parameter}" />
+                        </ControlTheme>
+                    </MenuItem.ItemContainerTheme>
+                </MenuItem>                <Separator />
                 <MenuItem Header="_New Viewport" Command="{Binding NewViewportCommand}" />
                 <MenuItem Header="_Combine Viewports" Command="{Binding CombineViewportsCommand}" />
                 <Separator />
                 <MenuItem Header="_Reset Layout" Command="{Binding ResetLayoutCommand}" />
             </MenuItem>
         </Menu>
+
+        <Border DockPanel.Dock="Bottom" Padding="8,2" IsVisible="{Binding Status, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <TextBlock Text="{Binding Status}" FontSize="12" TextTrimming="CharacterEllipsis" />
+        </Border>
 
         <DockControl Layout="{Binding Layout}" />
     </DockPanel>

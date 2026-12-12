@@ -1,0 +1,35 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:RimeLib.UI.ViewModels.Tools"
+             x:Class="RimeLib.UI.Views.Tools.StartView"
+             x:DataType="vm:StartViewModel">
+  <StackPanel Margin="16" Spacing="10" VerticalAlignment="Center">
+    <!-- No project. -->
+    <StackPanel Spacing="10" IsVisible="{Binding !Main.HasProject}">
+      <TextBlock Text="No project open" FontWeight="SemiBold" />
+      <TextBlock Text="Games are opened through a project. Create or open one to start." TextWrapping="Wrap" />
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button Content="New Project…" Command="{Binding Main.NewProjectCommand}" />
+        <Button Content="Open Project…" Command="{Binding Main.OpenProjectCommand}" />
+      </StackPanel>
+      <TextBlock Text="Recent" FontWeight="SemiBold" Margin="0,8,0,0" IsVisible="{Binding Main.HasRecentProjects}" />
+      <ItemsControl ItemsSource="{Binding Main.RecentProjects}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="x:String">
+            <Button Content="{Binding}" Padding="4,2" Background="Transparent" HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Left" ToolTip.Tip="{Binding}"
+                    Command="{ReflectionBinding $parent[ItemsControl].DataContext.Main.OpenProjectFileCommand}"
+                    CommandParameter="{Binding}" />
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+
+    <!-- A project without games. -->
+    <StackPanel Spacing="10" IsVisible="{Binding Main.HasProject}">
+      <TextBlock Text="{Binding Main.Project.Name}" FontWeight="SemiBold" />
+      <TextBlock Text="This project has no games yet." TextWrapping="Wrap" />
+      <Button Content="Add Game…" Command="{Binding Main.AddGameCommand}" />
+    </StackPanel>
+  </StackPanel>
+</UserControl>

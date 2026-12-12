@@ -1,0 +1,146 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:RimeLib.UI.ViewModels.Explorer"
+             x:Class="RimeLib.UI.Views.Explorer.GameExplorerView"
+             x:DataType="vm:GameExplorerViewModel">
+
+  <UserControl.Styles>
+    <Style Selector="ToggleButton.filter">
+      <Setter Property="Padding" Value="8,2" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="MinHeight" Value="24" />
+    </Style>
+    <Style Selector="Grid.row.unmounted">
+      <Setter Property="Opacity" Value="0.5" />
+    </Style>
+    <Style Selector="Border.badge">
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="MinWidth" Value="20" />
+      <Setter Property="Height" Value="16" />
+      <Setter Property="Margin" Value="0,0,6,0" />
+      <Setter Property="Background" Value="{DynamicResource SystemControlBackgroundBaseLowBrush}" />
+    </Style>
+    <Style Selector="Border.badge TextBlock">
+      <Setter Property="FontSize" Value="10" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ListBox.explorer ListBoxItem">
+      <Setter Property="Padding" Value="4,1" />
+      <Setter Property="MinHeight" Value="22" />
+    </Style>
+    <Style Selector="TextBlock.dim">
+      <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+      <Setter Property="FontSize" Value="11" />
+    </Style>
+  </UserControl.Styles>
+
+  <Panel>
+    <!-- Open: toolbar, rows, status bar. -->
+    <DockPanel IsVisible="{Binding IsGameOpen}">
+      <StackPanel DockPanel.Dock="Top" Margin="4" Spacing="4">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBox Classes="clearButton" PlaceholderText="Search mounted assets and bundles"
+                   Text="{Binding SearchText}" />
+          <Button Grid.Column="1" Content="⋯" Margin="4,0,0,0" Padding="8,4" ToolTip.Tip="Game actions">
+            <Button.Flyout>
+              <MenuFlyout>
+                <MenuItem Header="Mount _All" Command="{Binding MountAllCommand}" />
+                <Separator />
+                <MenuItem Header="_Locate Game…" Command="{Binding LocateCommand}" />
+                <MenuItem Header="_Remove from Project…" Command="{Binding RemoveFromProjectCommand}" />
+              </MenuFlyout>
+            </Button.Flyout>
+          </Button>
+        </Grid>
+        <Grid ColumnDefinitions="*,Auto">
+          <WrapPanel>
+            <ToggleButton Classes="filter" Content="Partitions" IsChecked="{Binding ShowPartitions}" Margin="0,0,2,2" />
+            <ToggleButton Classes="filter" Content="Resources" IsChecked="{Binding ShowResources}" Margin="0,0,2,2" />
+            <ToggleButton Classes="filter" Content="Chunks" IsChecked="{Binding ShowChunks}" Margin="0,0,2,2" />
+            <ToggleButton Classes="filter" Content="Bundles" IsChecked="{Binding ShowBundles}" Margin="0,0,2,2"
+                          ToolTip.Tip="Bundles and superbundles in search results" />
+          </WrapPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
+            <ToggleButton Classes="filter" Content="Bundles" IsChecked="{Binding IsBundleView}"
+                          ToolTip.Tip="Superbundles → bundles → contents" />
+            <ToggleButton Classes="filter" Content="Folders" IsChecked="{Binding IsFolderView}"
+                          ToolTip.Tip="Mounted assets by path" />
+          </StackPanel>
+        </Grid>
+      </StackPanel>
+
+      <Border DockPanel.Dock="Bottom" Padding="6,3" BorderThickness="0,1,0,0"
+              BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Classes="dim" Text="{Binding SelectionStatus}" TextTrimming="CharacterEllipsis"
+                     ToolTip.Tip="{Binding SelectionStatus}" />
+          <TextBlock Grid.Column="1" Classes="dim" Margin="8,0,0,0" Text="{Binding MountStatus}" />
+        </Grid>
+      </Border>
+
+      <ListBox x:Name="RowList" Classes="explorer" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}"
+               SelectionMode="Single" DoubleTapped="OnRowDoubleTapped" KeyDown="OnRowKeyDown">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:ExplorerRow">
+            <Grid Classes="row" Classes.unmounted="{Binding !IsMounted}" ColumnDefinitions="Auto,16,Auto,*,Auto,Auto"
+                  Background="Transparent">
+              <Grid.ContextMenu>
+                <ContextMenu IsVisible="{Binding HasContextMenu}">
+                  <MenuItem Header="Mount _All" IsVisible="{Binding IsSuperbundle}"
+                            Command="{ReflectionBinding $parent[ListBox].DataContext.MountRowCommand}" CommandParameter="{Binding}" />
+                  <MenuItem Header="_Mount" IsVisible="{Binding IsBundle}" IsEnabled="{Binding !IsMounted}"
+                            Command="{ReflectionBinding $parent[ListBox].DataContext.MountRowCommand}" CommandParameter="{Binding}" />
+                </ContextMenu>
+              </Grid.ContextMenu>
+
+              <Border Width="{Binding Indent}" />
+              <Button Grid.Column="1" IsVisible="{Binding IsExpandable}" Padding="0" Background="Transparent" BorderThickness="0"
+                      Command="{ReflectionBinding $parent[ListBox].DataContext.ToggleExpandCommand}" CommandParameter="{Binding}">
+                <Panel>
+                  <TextBlock Text="▸" IsVisible="{Binding !IsExpanded}" FontSize="11" />
+                  <TextBlock Text="▾" IsVisible="{Binding IsExpanded}" FontSize="11" />
+                </Panel>
+              </Button>
+              <Border Grid.Column="2" Classes="badge" IsVisible="{Binding !IsMessage}">
+                <TextBlock Text="{Binding Badge}" />
+              </Border>
+              <TextBlock Grid.Column="3" Text="{Binding Label}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                         ToolTip.Tip="{Binding Name}" />
+              <ProgressBar Grid.Column="4" IsVisible="{Binding IsBusy}" IsIndeterminate="True" Width="28" MinWidth="28"
+                           Height="4" MinHeight="4" Margin="6,0" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="5" Classes="dim" Text="{Binding Detail}" Margin="8,0,2,0" VerticalAlignment="Center" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </DockPanel>
+
+    <!-- Not located on this machine. -->
+    <StackPanel IsVisible="{Binding IsNotLocated}" Margin="16" Spacing="10" VerticalAlignment="Center">
+      <TextBlock Text="{Binding StateMessage}" TextWrapping="Wrap" />
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button Content="Locate…" Command="{Binding LocateCommand}" />
+        <Button Content="Remove from Project…" Command="{Binding RemoveFromProjectCommand}" />
+      </StackPanel>
+    </StackPanel>
+
+    <!-- Failed to open. -->
+    <StackPanel IsVisible="{Binding IsFailed}" Margin="16" Spacing="10" VerticalAlignment="Center">
+      <TextBlock Text="Couldn't open this game:" FontWeight="SemiBold" />
+      <SelectableTextBlock Text="{Binding StateMessage}" TextWrapping="Wrap" />
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button Content="Retry" Command="{Binding RetryCommand}" />
+        <Button Content="Locate…" Command="{Binding LocateCommand}" />
+        <Button Content="Remove from Project…" Command="{Binding RemoveFromProjectCommand}" />
+      </StackPanel>
+    </StackPanel>
+
+    <!-- Opening. -->
+    <StackPanel IsVisible="{Binding IsOpening}" Margin="16" Spacing="8" VerticalAlignment="Center">
+      <TextBlock Text="{Binding StateMessage}" TextWrapping="Wrap" />
+      <ProgressBar IsIndeterminate="True" />
+    </StackPanel>
+  </Panel>
+</UserControl>
