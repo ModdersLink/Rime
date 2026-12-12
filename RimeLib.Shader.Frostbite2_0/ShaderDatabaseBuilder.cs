@@ -8,6 +8,7 @@ using RimeLib.IO;
 using RimeLib.Shader.Frostbite2_0.Frostbite;
 using RimeLib.Shader.Frostbite2_0.Frostbite.Shaders;
 using RimeLib.Shader.Frostbite2_0.Frostbite.Solutions;
+using fb;
 
 namespace RimeLib.Shader.Frostbite2_0;
 
@@ -66,7 +67,9 @@ public class ShaderDatabaseBuilder : IShaderDatabaseBuilder
                     s_BySkinning[s_Shader.Key] = s_Pairs = new HashSet<ulong>();
                 if (!s_ByInstancing.TryGetValue(s_Shader.Key, out var s_Instanced))
                     s_ByInstancing[s_Shader.Key] = s_Instanced = new HashSet<ulong>();
-                foreach (var s_Solution in s_Shader.Solutions)
+                // A shadow draws a mesh's positions alone, in a layout its surface has no solution for.
+                var s_Surfaces = s_Shader.Solutions.Where(p_S => p_S.State.Mode != ShaderRenderMode.ShaderRenderMode_ZOnly).ToList();
+                foreach (var s_Solution in s_Surfaces.Count > 0 ? s_Surfaces : s_Shader.Solutions.AsEnumerable())
                 {
                     s_Hashes.Add(s_Solution.State.GeometryDeclarationHash);
                     s_Pairs.Add(ShaderDeclarations.Skinned(s_Solution.State.GeometryDeclarationHash, (int)s_Solution.State.SkinningMethod));
