@@ -16,9 +16,10 @@ namespace RimeLib.UI.ViewModels;
 /// Builds the editor layout: tool panes on both sides and, in the middle, four viewports in a 2x2 grid.
 /// Each viewport is its own document, so it can be dragged, split, floated or closed;
 /// <see cref="CombineViewports"/> gathers them back into the grid. The left dock holds the game
-/// explorers (<paramref name="p_LeftTools"/>).
+/// explorers (<paramref name="p_LeftTools"/>); the bottom dock, below the centre, holds the asset
+/// browser (<paramref name="p_BottomTools"/>).
 /// </summary>
-public class DockFactory(Scene p_Scene, Selection p_Selection, Gizmo p_Gizmo, Func<IReadOnlyList<IDockable>> p_LeftTools) : Factory
+public class DockFactory(Scene p_Scene, Selection p_Selection, Gizmo p_Gizmo, Func<IReadOnlyList<IDockable>> p_LeftTools, Func<IReadOnlyList<IDockable>> p_BottomTools) : Factory
 {
     // Reading order of the grid: top-left, top-right, bottom-left, bottom-right.
     private static readonly ViewportKind[] s_GridKinds =
@@ -28,6 +29,7 @@ public class DockFactory(Scene p_Scene, Selection p_Selection, Gizmo p_Gizmo, Fu
     private ProportionalDock? m_ViewportArea;
     private ToolDock? m_LeftDock;
     private ToolDock? m_RightDock;
+    private ToolDock? m_BottomDock;
     private DocumentDock? m_DocumentDock;
 
     /// <summary>The right dock's placeholder tool (to become the property grid).</summary>
@@ -74,6 +76,29 @@ public class DockFactory(Scene p_Scene, Selection p_Selection, Gizmo p_Gizmo, Fu
                 CreateViewportGrid(s_GridKinds.Select(p_Kind => new ViewportViewModel(p_Scene, p_Selection, p_Gizmo, p_Kind)).ToArray())),
         };
 
+        var s_BottomTools = p_BottomTools();
+        var s_BottomDock = new ToolDock
+        {
+            Id = "BottomDock",
+            Proportion = 0.3,
+            Alignment = Alignment.Bottom,
+            IsCollapsable = false,
+            ActiveDockable = s_BottomTools.FirstOrDefault(),
+            VisibleDockables = CreateList(s_BottomTools.ToArray()),
+        };
+        m_BottomDock = s_BottomDock;
+
+        // The viewports (and documents) above, the asset browser below.
+        var s_Centre = new ProportionalDock
+        {
+            Id = "Centre",
+            Orientation = Orientation.Vertical,
+            VisibleDockables = CreateList<IDockable>(
+                m_ViewportArea,
+                new ProportionalDockSplitter(),
+                s_BottomDock),
+        };
+
         var s_MainLayout = new ProportionalDock
         {
             Id = "MainLayout",
@@ -81,7 +106,7 @@ public class DockFactory(Scene p_Scene, Selection p_Selection, Gizmo p_Gizmo, Fu
             VisibleDockables = CreateList<IDockable>(
                 s_LeftDock,
                 new ProportionalDockSplitter(),
-                m_ViewportArea,
+                s_Centre,
                 new ProportionalDockSplitter(),
                 s_RightDock),
         };
@@ -118,6 +143,9 @@ public class DockFactory(Scene p_Scene, Selection p_Selection, Gizmo p_Gizmo, Fu
     /// that was never shown is added to the left dock.
     /// </summary>
     public void ShowTool(IDockable p_Tool, bool p_Activate = true) => ShowIn(m_LeftDock, p_Tool, p_Activate);
+
+    /// <summary>As <see cref="ShowTool"/>, with the bottom dock as the default place (the asset browser).</summary>
+    public void ShowBottomTool(IDockable p_Tool, bool p_Activate = true) => ShowIn(m_BottomDock, p_Tool, p_Activate);
 
     /// <summary>As <see cref="ShowTool"/>, with the right dock as the default place (property grids).</summary>
     public void ShowRightTool(IDockable p_Tool, bool p_Activate = true) => ShowIn(m_RightDock, p_Tool, p_Activate);

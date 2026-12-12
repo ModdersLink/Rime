@@ -11,6 +11,7 @@ using Dock.Model.Core;
 using RimeLib.Editor.Engine;
 using RimeLib.Editor.Projects;
 using RimeLib.Editor.Sessions;
+using RimeLib.UI.ViewModels.Assets;
 using RimeLib.UI.ViewModels.Dialogs;
 using RimeLib.UI.ViewModels.Explorer;
 using RimeLib.UI.ViewModels.Tools;
@@ -39,7 +40,14 @@ public partial class MainViewModel : ViewModelBase
     {
         m_Ui = System.Threading.SynchronizationContext.Current ?? new System.Threading.SynchronizationContext();
         m_Start = new StartViewModel(this);
-        m_Factory = new DockFactory(Scene, Selection, Gizmo, LeftTools);
+        AssetBrowser.OpenRequested += (_, p_Entry) => _ = OpenAssetAsync(p_Entry.Game, p_Entry.Kind, p_Entry.Name);
+        m_Factory = new DockFactory(Scene, Selection, Gizmo, LeftTools, () => [AssetBrowser]);
+        m_Factory.ActiveDockableChanged += (_, p_Args) =>
+        {
+            // The asset browser searches the game whose explorer was last active.
+            if (p_Args.Dockable is GameExplorerViewModel s_Explorer)
+                AssetBrowser.CurrentGame = s_Explorer.Entry;
+        };
         m_Factory.DockableHidden += (_, _) => m_Ui.Post(_ => PruneExtraExplorers(), null);
         m_Factory.WindowClosed += (_, _) => m_Ui.Post(_ => PruneExtraExplorers(), null);
         ResetLayout();
@@ -62,6 +70,9 @@ public partial class MainViewModel : ViewModelBase
     public Gizmo Gizmo { get; } = new();
 
     public EditorSettings Settings { get; } = EditorSettings.Load();
+
+    /// <summary>The asset browser, in the bottom dock.</summary>
+    public AssetBrowserViewModel AssetBrowser { get; } = new();
 
     /// <summary>Set by the main window.</summary>
     public IDialogService? Dialogs { get; set; }
@@ -122,6 +133,10 @@ public partial class MainViewModel : ViewModelBase
         Layout = s_Layout;
         RefreshWindowMenu();
     }
+
+    /// <summary>Shows the asset browser again (after it was closed): back where it was, or in the bottom dock.</summary>
+    [RelayCommand]
+    private void ShowAssetBrowser(Dock.Model.Core.IDockable p_Tool) => m_Factory.ShowBottomTool(p_Tool);
 
     /// <summary>Shows a tool tab again (after it was closed) and brings it to the front.</summary>
     [RelayCommand]
@@ -241,6 +256,7 @@ public partial class MainViewModel : ViewModelBase
         foreach (var s_Entry in p_Project.Games)
             AddExplorer(s_Entry);
         ShowExplorers();
+        AssetBrowser.SetProject(p_Project);
 
         Settings.AddRecentProject(p_Project.FilePath);
         Settings.Save();
@@ -271,6 +287,7 @@ public partial class MainViewModel : ViewModelBase
         m_ExtraExplorers.Clear();
 
         s_Project.GameChanged -= OnGameChanged;
+        AssetBrowser.SetProject(null);
         Project = null;
         Status = null;
         ShowExplorers();
@@ -334,18 +351,30 @@ public partial class MainViewModel : ViewModelBase
         m_Explorers[p_Entry] = s_Explorer;
     }
 
-    private async void OnExplorerOpenRequested(object? p_Sender, ExplorerRow p_Row)
+    private void OnExplorerOpenRequested(object? p_Sender, ExplorerRow p_Row)
     {
         if (p_Sender is not GameExplorerViewModel s_Explorer)
             return;
 
-        if (p_Row.Kind != ExplorerRowKind.Partition)
+        var s_Kind = p_Row.Kind switch
         {
-            Status = $"{p_Row.Kind} viewers come later in Phase 2: {p_Row.Name}";
+            ExplorerRowKind.Partition => RimeLib.Editor.Assets.AssetKinds.Partition,
+            ExplorerRowKind.Resource => RimeLib.Editor.Assets.AssetKinds.Resource,
+            _ => RimeLib.Editor.Assets.AssetKinds.Chunk,
+        };
+        _ = OpenAssetAsync(s_Explorer.Entry, s_Kind, p_Row.Name);
+    }
+
+    /// <summary>Opens an asset from the explorer or the asset browser. Only partitions have a viewer so far.</summary>
+    private async Task OpenAssetAsync(ProjectGameEntry p_Entry, RimeLib.Editor.Assets.AssetKinds p_Kind, string p_Name)
+    {
+        if (p_Kind != RimeLib.Editor.Assets.AssetKinds.Partition)
+        {
+            Status = $"{p_Kind} viewers come later in Phase 2: {p_Name}";
             return;
         }
 
-        await OpenPartitionAsync(s_Explorer.Entry, p_Row.Name, null);
+        await OpenPartitionAsync(p_Entry, p_Name, null);
     }
 
     /// <summary>
@@ -451,6 +480,8 @@ public partial class MainViewModel : ViewModelBase
             foreach (var s_Entry in Project.Games.Where(m_Explorers.ContainsKey))
                 ToolMenu.Add(new MenuEntry(s_Entry.Game.Name, ShowToolCommand, m_Explorers[s_Entry]));
         }
+
+        ToolMenu.Add(new MenuEntry(AssetBrowser.Title ?? "Asset Browser", ShowAssetBrowserCommand, AssetBrowser));
 
         if (m_Factory.Tool3 is { } s_Tool3)
             ToolMenu.Add(new MenuEntry(s_Tool3.Title ?? "Tool3", ShowToolCommand, s_Tool3));

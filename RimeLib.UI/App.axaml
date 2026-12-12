@@ -8,6 +8,8 @@
              xmlns:explorerViews="using:RimeLib.UI.Views.Explorer"
              xmlns:partitions="using:RimeLib.UI.ViewModels.Partitions"
              xmlns:partitionViews="using:RimeLib.UI.Views.Partitions"
+             xmlns:assets="using:RimeLib.UI.ViewModels.Assets"
+             xmlns:assetViews="using:RimeLib.UI.Views.Assets"
              xmlns:dialogs="using:RimeLib.UI.ViewModels.Dialogs"
              xmlns:dialogViews="using:RimeLib.UI.Views.Dialogs"
              x:Class="RimeLib.UI.App"
@@ -27,6 +29,9 @@
         </DataTemplate>
         <DataTemplate DataType="explorer:GameExplorerViewModel">
             <explorerViews:GameExplorerView />
+        </DataTemplate>
+        <DataTemplate DataType="assets:AssetBrowserViewModel">
+            <assetViews:AssetBrowserView />
         </DataTemplate>
         <DataTemplate DataType="partitions:PropertyGridViewModel">
             <partitionViews:PropertyGridView />

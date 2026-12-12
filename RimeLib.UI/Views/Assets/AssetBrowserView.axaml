@@ -1,0 +1,227 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:RimeLib.UI.ViewModels.Assets"
+             xmlns:views="using:RimeLib.UI.Views.Assets"
+             x:Class="RimeLib.UI.Views.Assets.AssetBrowserView"
+             x:DataType="vm:AssetBrowserViewModel">
+
+  <UserControl.Resources>
+    <views:WidthConverter x:Key="Width" />
+  </UserControl.Resources>
+
+  <UserControl.Styles>
+    <Style Selector="ToggleButton.filter">
+      <Setter Property="Padding" Value="8,2" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="MinHeight" Value="24" />
+    </Style>
+    <Style Selector="Border.badge">
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="MinWidth" Value="20" />
+      <Setter Property="Height" Value="16" />
+      <Setter Property="Margin" Value="0,0,6,0" />
+      <Setter Property="Background" Value="{DynamicResource SystemControlBackgroundBaseLowBrush}" />
+    </Style>
+    <Style Selector="Border.badge TextBlock">
+      <Setter Property="FontSize" Value="10" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ListBox.assets ListBoxItem">
+      <Setter Property="Padding" Value="4,1" />
+      <Setter Property="MinHeight" Value="22" />
+    </Style>
+    <Style Selector="ListBox.grid ListBoxItem">
+      <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style Selector="ListBox.grid ListBoxItem:selected /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBox.grid ListBoxItem:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.header">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="4,2" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+    </Style>
+    <Style Selector="TextBlock.cell">
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+      <Setter Property="Margin" Value="4,0" />
+    </Style>
+    <Style Selector="TextBlock.dim">
+      <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+      <Setter Property="FontSize" Value="11" />
+    </Style>
+    <Style Selector="Border.tile">
+      <Setter Property="Width" Value="{x:Static views:AssetBrowserView.TileWidth}" />
+      <Setter Property="Height" Value="112" />
+      <Setter Property="Margin" Value="2" />
+      <Setter Property="Padding" Value="4" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Border.tile:pointerover">
+      <Setter Property="Background" Value="{DynamicResource SystemControlHighlightListLowBrush}" />
+    </Style>
+    <Style Selector="Border.tile.selected">
+      <Setter Property="Background" Value="{DynamicResource SystemControlHighlightListAccentLowBrush}" />
+    </Style>
+  </UserControl.Styles>
+
+  <DockPanel>
+    <!-- Search, scope, kinds, layout. -->
+    <Grid DockPanel.Dock="Top" Margin="4" ColumnDefinitions="*,Auto,Auto,Auto">
+      <TextBox Classes="clearButton" Text="{Binding SearchText}"
+               PlaceholderText="Search: words, kind: type: path: game: bundle: (-word excludes)"
+               ToolTip.Tip="Words must all appear in the asset's path. Filters: kind:partition|resource|chunk, type:meshset, path:levels/mp_subway, game:bf4, bundle:mp_subway. A leading - excludes; quote values with spaces." />
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="6,0,0,0" VerticalAlignment="Center">
+        <ToggleButton Classes="filter" Content="Partitions" IsChecked="{Binding ShowPartitions}" Margin="0,0,2,0" />
+        <ToggleButton Classes="filter" Content="Resources" IsChecked="{Binding ShowResources}" Margin="0,0,2,0" />
+        <ToggleButton Classes="filter" Content="Chunks" IsChecked="{Binding ShowChunks}" />
+      </StackPanel>
+      <ToggleButton Grid.Column="2" Classes="filter" Margin="6,0,0,0" VerticalAlignment="Center"
+                    Content="All games" IsChecked="{Binding AllGames}"
+                    ToolTip.Tip="Search every open game, not only the one whose explorer is active" />
+      <StackPanel Grid.Column="3" Orientation="Horizontal" Margin="6,0,0,0" VerticalAlignment="Center">
+        <ToggleButton Classes="filter" Content="List" IsChecked="{Binding IsListView}" />
+        <ToggleButton Classes="filter" Content="Grid" IsChecked="{Binding IsGridView}"
+                      ToolTip.Tip="Thumbnails (previews come later; icons for now)" />
+      </StackPanel>
+    </Grid>
+
+    <!-- Status. -->
+    <Border DockPanel.Dock="Bottom" Padding="6,3" BorderThickness="0,1,0,0"
+            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+      <Grid ColumnDefinitions="*,Auto,Auto">
+        <TextBlock Classes="dim" Text="{Binding SelectionStatus}" TextTrimming="CharacterEllipsis"
+                   ToolTip.Tip="{Binding SelectionStatus}" />
+        <ProgressBar Grid.Column="1" IsVisible="{Binding IsBusy}" IsIndeterminate="True" Width="40" MinWidth="40"
+                     Height="4" MinHeight="4" Margin="8,0" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="2" Classes="dim" Margin="8,0,0,0">
+          <Run Text="{Binding ScopeText}" />
+          <Run Text=" · " />
+          <Run Text="{Binding ResultStatus}" />
+        </TextBlock>
+      </Grid>
+    </Border>
+
+    <Panel>
+      <!-- Details list. -->
+      <DockPanel IsVisible="{Binding IsListView}">
+        <Grid x:Name="Header" DockPanel.Dock="Top" Margin="4,0,4,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="{Binding NameWidth, Converter={StaticResource Width}, Mode=TwoWay}" MinWidth="60" />
+            <ColumnDefinition Width="4" />
+            <ColumnDefinition Width="{Binding KindWidth, Converter={StaticResource Width}, Mode=TwoWay}" MinWidth="40" />
+            <ColumnDefinition Width="4" />
+            <ColumnDefinition Width="{Binding TypeWidth, Converter={StaticResource Width}, Mode=TwoWay}" MinWidth="40" />
+            <ColumnDefinition Width="4" />
+            <ColumnDefinition Width="{Binding GameWidth, Converter={StaticResource Width}, Mode=TwoWay}" MinWidth="40" />
+            <ColumnDefinition Width="4" />
+            <ColumnDefinition Width="{Binding BundlesWidth, Converter={StaticResource Width}, Mode=TwoWay}" MinWidth="40" />
+            <ColumnDefinition Width="4" />
+            <ColumnDefinition Width="{Binding SizeWidth, Converter={StaticResource Width}, Mode=TwoWay}" MinWidth="40" />
+            <ColumnDefinition Width="4" />
+            <ColumnDefinition Width="*" MinWidth="60" />
+          </Grid.ColumnDefinitions>
+          <Button Grid.Column="0" Classes="header" Content="{Binding NameHeader}" Command="{Binding SortCommand}" CommandParameter="{x:Static vm:AssetSortColumn.Name}" />
+          <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="Transparent" />
+          <Button Grid.Column="2" Classes="header" Content="{Binding KindHeader}" Command="{Binding SortCommand}" CommandParameter="{x:Static vm:AssetSortColumn.Kind}" />
+          <GridSplitter Grid.Column="3" ResizeDirection="Columns" Background="Transparent" />
+          <Button Grid.Column="4" Classes="header" Content="{Binding TypeHeader}" Command="{Binding SortCommand}" CommandParameter="{x:Static vm:AssetSortColumn.Type}" />
+          <GridSplitter Grid.Column="5" ResizeDirection="Columns" Background="Transparent" />
+          <Button Grid.Column="6" Classes="header" Content="{Binding GameHeader}" Command="{Binding SortCommand}" CommandParameter="{x:Static vm:AssetSortColumn.Game}" />
+          <GridSplitter Grid.Column="7" ResizeDirection="Columns" Background="Transparent" />
+          <Button Grid.Column="8" Classes="header" Content="{Binding BundlesHeader}" Command="{Binding SortCommand}" CommandParameter="{x:Static vm:AssetSortColumn.Bundles}" />
+          <GridSplitter Grid.Column="9" ResizeDirection="Columns" Background="Transparent" />
+          <TextBlock Grid.Column="10" Text="Size" FontSize="12" FontWeight="SemiBold" Margin="4,2" VerticalAlignment="Center"
+                     ToolTip.Tip="Read in the background for the rows shown; not sortable" />
+          <GridSplitter Grid.Column="11" ResizeDirection="Columns" Background="Transparent" />
+          <Button Grid.Column="12" Classes="header" Content="{Binding PathHeader}" Command="{Binding SortCommand}" CommandParameter="{x:Static vm:AssetSortColumn.Path}" />
+        </Grid>
+
+        <ListBox x:Name="List" Classes="assets" ItemsSource="{Binding Results}" SelectedItem="{Binding SelectedEntry}"
+                 SelectionMode="Single" DoubleTapped="OnListDoubleTapped" KeyDown="OnListKeyDown">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:AssetEntry">
+              <Grid Background="Transparent" ToolTip.Tip="{Binding Name}">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="{ReflectionBinding $parent[ListBox].DataContext.NameWidth, Converter={StaticResource Width}}" />
+                  <ColumnDefinition Width="4" />
+                  <ColumnDefinition Width="{ReflectionBinding $parent[ListBox].DataContext.KindWidth, Converter={StaticResource Width}}" />
+                  <ColumnDefinition Width="4" />
+                  <ColumnDefinition Width="{ReflectionBinding $parent[ListBox].DataContext.TypeWidth, Converter={StaticResource Width}}" />
+                  <ColumnDefinition Width="4" />
+                  <ColumnDefinition Width="{ReflectionBinding $parent[ListBox].DataContext.GameWidth, Converter={StaticResource Width}}" />
+                  <ColumnDefinition Width="4" />
+                  <ColumnDefinition Width="{ReflectionBinding $parent[ListBox].DataContext.BundlesWidth, Converter={StaticResource Width}}" />
+                  <ColumnDefinition Width="4" />
+                  <ColumnDefinition Width="{ReflectionBinding $parent[ListBox].DataContext.SizeWidth, Converter={StaticResource Width}}" />
+                  <ColumnDefinition Width="4" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal">
+                  <Border Classes="badge" Margin="2,0,4,0">
+                    <TextBlock Text="{Binding Badge}" />
+                  </Border>
+                  <TextBlock Classes="cell" Margin="0" Text="{Binding Label}" />
+                </StackPanel>
+                <TextBlock Grid.Column="2" Classes="cell" Text="{Binding KindName}" />
+                <TextBlock Grid.Column="4" Classes="cell" Text="{Binding Type}" />
+                <TextBlock Grid.Column="6" Classes="cell" Text="{Binding GameName}" />
+                <TextBlock Grid.Column="8" Classes="cell" Text="{Binding BundlesText}" TextAlignment="Right" />
+                <TextBlock Grid.Column="10" Classes="cell" Text="{Binding Size}" TextAlignment="Right" />
+                <TextBlock Grid.Column="12" Classes="cell dim" Text="{Binding Folder}" />
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+
+      <!-- Thumbnail grid: lines of tiles, so the list stays virtualized. -->
+      <ListBox x:Name="Tiles" Classes="grid" IsVisible="{Binding IsGridView}" ItemsSource="{Binding GridRows}"
+               SizeChanged="OnTilesSizeChanged" KeyDown="OnListKeyDown">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:AssetGridRow">
+            <ItemsControl ItemsSource="{Binding Entries}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:AssetEntry">
+                  <Border Classes="tile" Classes.selected="{Binding IsSelected}" ToolTip.Tip="{Binding Name}"
+                          PointerPressed="OnTilePressed" DoubleTapped="OnTileDoubleTapped">
+                    <DockPanel>
+                      <TextBlock DockPanel.Dock="Bottom" Text="{Binding Label}" FontSize="11" TextWrapping="Wrap"
+                                 MaxLines="2" TextTrimming="CharacterEllipsis" TextAlignment="Center" />
+                      <TextBlock DockPanel.Dock="Bottom" Classes="dim" Text="{Binding Type}" FontSize="10"
+                                 TextAlignment="Center" TextTrimming="CharacterEllipsis" />
+                      <!-- Placeholder until background previews exist. -->
+                      <Border Margin="12,4" CornerRadius="4" Background="{DynamicResource SystemControlBackgroundBaseLowBrush}">
+                        <TextBlock Text="{Binding Badge}" FontSize="26" FontWeight="SemiBold"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+                      </Border>
+                    </DockPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+
+      <TextBlock Text="{Binding EmptyText}" IsVisible="{Binding EmptyText, Converter={x:Static ObjectConverters.IsNotNull}}"
+                 Classes="dim" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" Margin="16" />
+    </Panel>
+  </DockPanel>
+</UserControl>
