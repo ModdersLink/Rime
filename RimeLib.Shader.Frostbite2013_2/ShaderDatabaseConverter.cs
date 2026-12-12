@@ -168,6 +168,45 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
         return s_Result.Serialize(out var s_Data) ? s_Data : [];
     }
 
+    public CarriedShaders ConvertWhole(byte[] p_Source, IReadOnlyList<CarriedShader> p_Shaders, SceneReflection? p_Reflection, EngineType p_Target,
+        Func<string, string> p_MoveName, TextWriter p_Log)
+    {
+        if (p_Target != EngineType.Frostbite2_0)
+            throw new NotSupportedException($"shaders are converted to Frostbite 2 only, not {p_Target}");
+
+        var s_Source = new ShaderDatabaseContainer();
+        s_Source.Deserialize(p_Source);
+
+        var s_Result = new BaseContainer();
+        var s_States = new Dictionary<string, HashSet<CarriedState>>();
+        foreach (var (s_Path, s_From) in s_Source.Databases)
+        {
+            var s_Into = new BaseDatabase { RenderPath = s_Path };
+            var s_Writer = new Writer((ShaderDatabase)s_From, s_Into, p_MoveName, p_Log);
+            foreach (var s_Shader in p_Shaders)
+            {
+                if (s_From.ShaderInfos.FirstOrDefault(p_I => p_I.Key == s_Shader.SourceKey) is not { } s_Info)
+                    continue;
+
+                var s_Drawn = s_Writer.AddWhole(s_Info, s_Shader.Name, p_Reflection).ToHashSet();
+                // A shader draws in every render path or in none.
+                if (s_States.TryGetValue(s_Shader.Name, out var s_Other))
+                    s_Other.IntersectWith(s_Drawn);
+                else
+                    s_States[s_Shader.Name] = s_Drawn;
+            }
+
+            s_Into.ShaderInfos = s_Into.ShaderInfos.OrderBy(p_I => p_I.Key).ToList();
+            s_Into.Resolve();
+            s_Result.Databases.Add(s_Path, s_Into);
+        }
+
+        return new CarriedShaders(s_Result.Serialize(out var s_Data) ? s_Data : [],
+            s_States.Where(p_S => p_S.Value.Count > 0).ToDictionary(p_S => p_S.Key, p_S => (IReadOnlySet<CarriedState>)p_S.Value),
+            s_Result.Databases.Values.SelectMany(p_D => p_D.Declarations).GroupBy(p_D => p_D.Hash)
+                .ToDictionary(p_G => p_G.Key, p_G => p_G.First().Desc.Serialize(out byte[]? s_Bytes) ? s_Bytes : []));
+    }
+
     /// <summary>Writes converted shaders of one source render path into a Frostbite 2 database.</summary>
     private sealed class Writer
     {
@@ -410,6 +449,197 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
             return m_Into.Constants.Count - 1;
         }
 
+        // Where the source's engine puts the values Frostbite 2 lacks: the level's reflection, and the mips of the
+        // reflection cubes (the sky's, then the level's).
+        private const uint c_CustomEnvmap = 39, c_EnvmapMipCounts = 44, c_CustomEnvmapScaleAmbient = 46;
+
+        /// <summary>The mips of the sky's reflection cube in Frostbite 2: WorldRenderSettings' SkyEnvmapResolution is 256.</summary>
+        private const int c_SkyEnvmapMips = 9;
+
+        /// <summary>The shader with its own solutions, in the states Frostbite 2 draws in; those states.</summary>
+        public IReadOnlyList<CarriedState> AddWhole(BaseInfo p_Info, string p_Name, SceneReflection? p_Reflection)
+        {
+            var s_Key = RimeLib.Frostbite.Utils.HashQuickLowerCase(p_Name);
+            var s_Solutions = new List<ushort>();
+            var s_Drawn = new List<CarriedState>();
+            foreach (var s_Solution in p_Info.Solutions.Cast<ShaderSolution>())
+            {
+                if (s_Solution.VertexPermutation == null || s_Solution.PixelPermutation == null || s_Solution.GeometryPermutation != null ||
+                    s_Solution.HullPermutation != null || State((ShaderSolutionState)s_Solution.State, s_Key) is not { } s_State)
+                    continue;
+
+                if (WholeVertex((VertexShaderPermutation)s_Solution.VertexPermutation, s_State, p_Name) is not { } s_Vertex ||
+                    WholePixel(s_Solution, p_Reflection, p_Name) is not var (s_Pixel, s_PixelConstants))
+                    return [];
+
+                if (m_Declarations.Add(s_State.GeometryDeclarationHash))
+                    m_Into.Declarations.AddRange(m_From!.Declarations.Where(p_D => p_D.Hash == s_State.GeometryDeclarationHash).Select(BaseDatabase.Clone));
+
+                if (m_Into.Solutions.Count > ushort.MaxValue)
+                    throw new InvalidOperationException("More solutions than a shader database can index.");
+                m_Into.Solutions.Add(new BaseSolution
+                {
+                    StateHash = s_State.Hash,
+                    // Frostbite 2 has the first two flags, and an alpha reference only for what it tests.
+                    Flags = (byte)(s_Solution.Flags & 3),
+                    SurfaceType = s_Solution.SurfaceType,
+                    BlendMode = s_Solution.BlendMode,
+                    AlphaRef = 0,
+                    VertexPermutationIndex = s_Vertex,
+                    PixelPermutationIndex = s_Pixel,
+                    VertexConstantsIndex = Constant(s_Solution.VertexConstants),
+                    PixelConstantsIndex = s_PixelConstants,
+                    State = s_State,
+                });
+                s_Solutions.Add((ushort)(m_Into.Solutions.Count - 1));
+                s_Drawn.Add(new CarriedState(s_State.GeometryDeclarationHash, (int)s_State.SkinningMethod, (int)s_State.InstancingMethod));
+            }
+
+            if (s_Solutions.Count == 0)
+                return [];
+
+            m_Into.ShaderInfos.Add(new BaseInfo
+            {
+                Key = s_Key,
+                SurfaceShaderType = p_Info.SurfaceShaderType,
+                Flags = (byte)(p_Info.Flags & 0x17),
+                BoolParameterCount = p_Info.BoolParameterCount,
+                BoolParameterDefaultMask = p_Info.BoolParameterDefaultMask,
+                BoolParameterRequiredMask = p_Info.BoolParameterRequiredMask,
+                BoolParameterIds = (uint[])p_Info.BoolParameterIds.Clone(),
+                StreamableTextures = StreamableTextures(p_Info, p_Name),
+                StreamableExternalTextures = StreamableExternalTextures(p_Info, p_Name),
+                SolutionIndices = s_Solutions,
+            });
+            return s_Drawn;
+        }
+
+        /// <summary>
+        /// The state as Frostbite 2 draws in it, null where it does not: a see-through surface by default or into the
+        /// emissive pass, at the one quality there is. The packed word is, from its lowest bits, the colour scale
+        /// and technique (8 bits), then the mode, the skinning and the instancing method (4 each), the object
+        /// lighting and the geometry space (2 each).
+        /// </summary>
+        private static BaseState? State(ShaderSolutionState p_State, uint p_Key)
+        {
+            var s_Packed = p_State.PackedState;
+            ShaderRenderMode? s_Mode = (s_Packed >> 8 & 0xF) switch
+            {
+                0 => ShaderRenderMode.ShaderRenderMode_Default,
+                7 => ShaderRenderMode.ShaderRenderMode_DeferredShadingEmissive,
+                _ => null,
+            };
+            ShaderInstancingMethod? s_Instancing = (s_Packed >> 16 & 0xF) switch
+            {
+                <= 4 and var s_Same => (ShaderInstancingMethod)s_Same,
+                6 => ShaderInstancingMethod.ShaderInstancingMethod_ObjectTranslationScaleHalf,
+                7 => ShaderInstancingMethod.ShaderInstancingMethod_ObjectTranslationScaleHalfInstanceData4x1Half,
+                8 => ShaderInstancingMethod.ShaderInstancingMethod_ObjectTranslationScaleHalfInstanceData4x2Half,
+                10 => ShaderInstancingMethod.ShaderInstancingMethod_DxBuffer,
+                _ => null,
+            };
+            if (s_Mode is not { } s_DrawMode || s_Instancing is not { } s_DrawInstancing || (s_Packed & 0xFF) != 0 || p_State.PackedFlags != 0 ||
+                p_State.Quality != 0 || p_State.TessellationShaderFragmentNameHash != 0 || p_State.VertexShaderFragmentNameHash != 0)
+                return null;
+
+            return new BaseState
+            {
+                SurfaceShaderNameHash = p_Key,
+                GeometryDeclarationHash = p_State.GeometryDeclarationHash,
+                Mode = s_DrawMode,
+                SkinningMethod = (ShaderSkinningMethod)(s_Packed >> 12 & 0xF),
+                InstancingMethod = s_DrawInstancing,
+                ObjectLighting = (ShaderObjectLighting)(s_Packed >> 20 & 3),
+                GeometrySpace = (ShaderGeometrySpace)(s_Packed >> 22 & 3),
+                BoolPermutation = p_State.BoolPermutation,
+                OutdoorLightEnable = p_State.OutdoorLightEnable,
+                OutdoorLightShadowmapMethod = p_State.OutdoorLightShadowmapMethod,
+                OutdoorLightShadowmapQuality = p_State.OutdoorLightShadowmapQuality,
+                OutdoorLightTransparencyShadowmapEnable = p_State.OutdoorLightTransparencyShadowmapEnable,
+                OutdoorLightMultisampleCount = p_State.OutdoorLightMultisampleCount,
+            };
+        }
+
+        /// <summary>The vertex shader, reading its instances, bones and fade as Frostbite 2 gives them.</summary>
+        private long? WholeVertex(VertexShaderPermutation p_Permutation, BaseState p_State, string p_Name)
+        {
+            var s_Ported = VertexShaderPort.Port(p_Permutation.ShaderBytecode,
+                p_State.InstancingMethod == ShaderInstancingMethod.ShaderInstancingMethod_DxBuffer,
+                p_State.SkinningMethod is not (ShaderSkinningMethod.ShaderSkinningMethod_None or ShaderSkinningMethod.ShaderSkinningMethod_Null),
+                p_State.ObjectLighting switch
+                {
+                    ShaderObjectLighting.ShaderObjectLighting_LightProbe => 4,
+                    ShaderObjectLighting.ShaderObjectLighting_LightMap => 2,
+                    _ => 0,
+                }, out var s_Failure);
+            if (s_Ported == null)
+            {
+                m_Log.WriteLine($"  {p_Name}: {s_Failure} ({p_State.InstancingMethod}, {p_State.SkinningMethod}); not carried over.");
+                return null;
+            }
+
+            if (Vertex(p_Permutation, p_Name) is not { } s_Index)
+                return null;
+
+            var s_Vertex = m_Into.VertexPermutations[(int)s_Index];
+            s_Vertex.ShaderBytecode = s_Ported;
+            s_Vertex.Guid = new RimeLib.Frostbite.Core.GUID(new Guid(System.Security.Cryptography.MD5.HashData(s_Ported)));
+            return s_Index;
+        }
+
+        /// <summary>
+        /// The solution's pixel shader as it is, and its constants. The level's reflection, which Frostbite 2's
+        /// engine does not give a shader, is bound by name, with its scale and mips as the shader's own values.
+        /// </summary>
+        private (long Pixel, long Constants)? WholePixel(ShaderSolution p_Solution, SceneReflection? p_Reflection, string p_Name)
+        {
+            var s_From = p_Solution.PixelPermutation!;
+            var s_Values = new SortedDictionary<int, Vec4>();
+            foreach (var s_Function in s_From.ConstantFunction.Constants)
+            {
+                if ((uint)s_Function.Function == c_EnvmapMipCounts)
+                    s_Values[s_Function.Index] = new Vec4 { x = c_SkyEnvmapMips, y = p_Reflection?.MipCount ?? 0 };
+                else if ((uint)s_Function.Function == c_CustomEnvmapScaleAmbient)
+                    s_Values[s_Function.Index] = new Vec4 { x = p_Reflection?.Scale ?? 0, y = p_Reflection?.Ambient ?? 0 };
+            }
+
+            var s_Reflections = s_From.TextureFunction.Textures.Where(p_T => (uint)p_T.Function == c_CustomEnvmap).ToList();
+            if (s_Reflections.Count > 0 && p_Reflection == null)
+            {
+                m_Log.WriteLine($"  {p_Name}: it reflects the level, which has no reflection; not carried over.");
+                return null;
+            }
+
+            if (s_Values.Count > 0 && (s_Values.Keys.Last() - s_Values.Keys.First() != s_Values.Count - 1 ||
+                                       p_Solution.PixelConstants is not { ValueConstants.Length: 0 } || s_From.Constant is { ValueConstants.Length: > 0 }))
+            {
+                m_Log.WriteLine($"  {p_Name}: no room for the values of the reflection; not carried over.");
+                return null;
+            }
+
+            var s_Pixel = new PixelPermutation();
+            if (!Fill(s_Pixel, s_From, p_Name, p_F => (uint)p_F is c_CustomEnvmap or c_EnvmapMipCounts or c_CustomEnvmapScaleAmbient))
+                return null;
+
+            m_Into.PixelPermutations.Add(s_Pixel);
+            var s_Constants = Constant(p_Solution.PixelConstants);
+            if (s_Constants >= 0)
+            {
+                var s_Block = m_Into.Constants[(int)s_Constants];
+                s_Block.Textures = s_Block.Textures.Concat(s_Reflections.Select(p_T => new RimeLib.Shader.Frostbite2_0.Frostbite.ShaderConstants.TextureConstant
+                {
+                    Index = p_T.Index, TextureType = TextureType.TextureType_Cube, Name = p_Reflection!.Texture,
+                })).ToArray();
+                if (s_Values.Count > 0)
+                {
+                    s_Block.ValueConstantsStart = (ushort)s_Values.Keys.First();
+                    s_Block.ValueConstants = s_Values.Values.ToArray();
+                }
+            }
+
+            return (m_Into.PixelPermutations.Count - 1, s_Constants);
+        }
+
         /// <summary>The shader, its solutions paired with the template's in order, or nothing where they do not pair.</summary>
         public void Add(BaseInfo p_Info, BaseInfo p_Template, string p_Name)
         {
@@ -523,9 +753,12 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
         }
 
         /// <summary>Gives the permutation the source's bytecode and copies of its blocks; false where a function has no counterpart.</summary>
-        private bool Fill(Permutation p_Into, Permutation p_From, string p_Name)
+        /// <param name="p_Without">The functions to leave out.</param>
+        private bool Fill(Permutation p_Into, Permutation p_From, string p_Name, Func<ShaderConstantFunction, bool>? p_Without = null)
         {
             var s_Functions = BaseDatabase.Clone(p_From.ConstantFunction);
+            if (p_Without != null)
+                s_Functions.Constants = s_Functions.Constants.Where(p_F => !p_Without(p_F.Function)).ToArray();
             foreach (var s_Function in s_Functions.Constants)
             {
                 if (Function(s_Function.Function) is not { } s_Mapped)
@@ -538,6 +771,8 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
             }
 
             var s_Textures = BaseDatabase.Clone(p_From.TextureFunction);
+            if (p_Without != null)
+                s_Textures.Textures = s_Textures.Textures.Where(p_T => !p_Without(p_T.Function)).ToArray();
             foreach (var s_Texture in s_Textures.Textures)
             {
                 if (Function(s_Texture.Function) is not { } s_Mapped)

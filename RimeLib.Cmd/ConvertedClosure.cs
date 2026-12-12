@@ -816,11 +816,15 @@ namespace RimeLib.Cmd
                 return null;
             }
 
+            var s_Carried = s_SbContext.TranslateShaders ? CarryShaders(s_Used.ByShader().Keys, s_AllSubsets, s_To, s_Game, p_Log) : [];
             var s_Picks = new Dictionary<InstanceRef, ShaderStandIn>();
             var s_Alike = new Dictionary<InstanceRef, InstanceRef>();
             int s_Plainly = 0, s_Owned = 0;
             foreach (var (s_Shader, (s_Parameters, _)) in s_Used.ByShader())
             {
+                if (s_Carried.Contains(s_Shader))
+                    continue;
+
                 var s_From = Pool(s_Shader, s_Parameters);
                 if (s_Game.TryGetPartitionByGuid(s_Shader.Partition, out _, out _))
                 {
@@ -944,6 +948,15 @@ namespace RimeLib.Cmd
             foreach (var s_Group in s_Final)
             {
                 var s_Shader = s_Group.Key;
+                if (s_Carried.Contains(s_Shader))
+                {
+                    // Another shader's material may have had the mesh repacked for it.
+                    foreach (var s_Subset in s_Group.Where(p_S => !DrawsCarried(s_SbContext.CarriedStates[Moved(Name(m_Mounter, s_Shader)).ToLowerInvariant()], p_S)))
+                        p_Log.WriteLine($"UNDRAWN{(s_Subset.Variation ? " VARIATION" : "")} {s_Subset.Mesh} LOD {s_Subset.Lod} subset {s_Subset.Index}: " +
+                            $"{Name(m_Mounter, s_Shader)}, carried over, has no solution for {s_Subset.Declaration:X8}");
+                    continue;
+                }
+
                 int DrawnBy(InstanceRef p_StandIn) => s_Group.Count(p_S => s_Declarations.Draws(p_StandIn, p_S));
                 var s_Count = s_Group.Count();
                 var s_Current = s_Picks.TryGetValue(s_Shader, out var s_Was) ? DrawnBy(s_Was.Shader) : -1;
@@ -1007,6 +1020,132 @@ namespace RimeLib.Cmd
                 $"{s_Skinned.Count} used by skinned meshes, {s_Composite.Count} by composite ones; {s_Dropped} parameter(s) the stand-ins do not take dropped.");
             return s_StandingIn.Values.Select(p_S => s_Game.TryGetPartitionByGuid(p_S.Shader.Partition, out var s_Name, out _) ? s_Name : null)
                 .OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        /// <summary>Whether one of a carried shader's states draws the subset; an instanced one's declaration has the instances' stream beside the subset's.</summary>
+        private static bool DrawsCarried(IReadOnlySet<CarriedState> p_States, ConvertedSubset p_Subset) => p_Subset.Instancing is { } s_Instancing
+            ? p_States.Any(p_S => p_S.Instancing == s_Instancing)
+            : p_States.Any(p_S => p_S.Declaration == p_Subset.Declaration && (p_Subset.Skinning == null || p_S.Skinning == p_Subset.Skinning));
+
+        /// <summary>
+        /// Carries over whole the source's shaders that do not write the g-buffer: glass, ice, blowing snow. Such a
+        /// shader writes what is on the screen itself, so its own vertex and pixel shaders draw its meshes, in the
+        /// layout they have, with the values both engines give them. Those carried over.
+        /// </summary>
+        private HashSet<InstanceRef> CarryShaders(IEnumerable<InstanceRef> p_Shaders, IReadOnlyList<ConvertedSubset> p_Subsets, IMeshSetCodec p_To, IEngineMounter p_Game, TextWriter p_Log)
+        {
+            const string c_RenderPath = "ShaderRenderPath_Dx11";
+            var s_SbContext = (SbBuildingContext)m_Context.Parent!;
+            var s_Carried = new HashSet<InstanceRef>();
+            if (!EngineInterfaceRegistry.IsSupported<IShaderSolutionReader>(m_Mounter.GetEngineType()) ||
+                !EngineInterfaceRegistry.IsSupported<IShaderDatabaseConverter>(m_Mounter.GetEngineType()))
+                return s_Carried;
+
+            var s_Index = ShaderDatabaseIndex.Get(m_Mounter);
+            var s_Reader = EngineInterfaceRegistry.Create<IShaderSolutionReader>(m_Mounter.GetEngineType());
+            var s_SourceLevel = m_Move is var (s_MoveFrom, _) ? s_MoveFrom.ToLowerInvariant() : null;
+            // The source level's own databases first: they hold the shaders as this level draws them.
+            var s_Databases = s_Index.Databases.OrderBy(p_D => s_SourceLevel != null && p_D.Name.StartsWith(s_SourceLevel, StringComparison.Ordinal) ? 0 : 1).ToList();
+            var s_Wanted = p_Shaders.Where(p_S => !p_Game.TryGetPartitionByGuid(p_S.Partition, out _, out _))
+                .Select(p_S => (Shader: p_S, SourceName: Name(m_Mounter, p_S))).Select(p_S => (p_S.Shader, p_S.SourceName, Name: Moved(p_S.SourceName).ToLowerInvariant())).ToList();
+            foreach (var s_Group in s_Wanted.Where(p_S => !s_SbContext.CarriedStates.ContainsKey(p_S.Name))
+                         .GroupBy(p_S => s_Databases.FindIndex(p_D => p_D.Keys.Contains(s_Index.Builder.GetShaderKey(p_S.SourceName)))).Where(p_G => p_G.Key >= 0))
+            {
+                var s_Data = s_Databases[s_Group.Key].Load();
+                var s_Shaders = s_Group.Where(p_S =>
+                {
+                    var s_Pixels = s_Reader.GetPixelShaders(s_Data, s_Index.Builder.GetShaderKey(p_S.SourceName)).Where(p_P => p_P.RenderPath == c_RenderPath).ToList();
+                    return s_Pixels.Count > 0 && s_Pixels.All(p_P => ShaderTranslation.Outputs(p_P.Bytecode) != 4);
+                }).ToList();
+                if (s_Shaders.Count == 0)
+                    continue;
+
+                s_SbContext.Reflection ??= new(() => FindReflection(p_Log));
+                var s_Result = EngineInterfaceRegistry.Create<IShaderDatabaseConverter>(m_Mounter.GetEngineType()).ConvertWhole(s_Data,
+                    s_Shaders.Select(p_S => new CarriedShader(p_S.Name, s_Index.Builder.GetShaderKey(p_S.SourceName))).ToList(),
+                    s_SbContext.Reflection.Value?.Reflection, s_SbContext.EngineType, Moved, p_Log);
+
+                var s_Drawing = new List<(string SourceName, string Name)>();
+                foreach (var s_Shader in s_Shaders)
+                {
+                    if (!s_Result.States.TryGetValue(s_Shader.Name, out var s_States))
+                    {
+                        p_Log.WriteLine($"NOT CARRIED {s_Shader.SourceName}: none of its solutions is drawn in the target");
+                        continue;
+                    }
+
+                    s_SbContext.CarriedStates[s_Shader.Name] = s_States;
+                    s_Drawing.Add((s_Shader.SourceName, s_Shader.Name));
+                    p_Log.WriteLine($"CARRIED {s_Shader.SourceName}: its own shaders, in {s_States.Count} state(s)");
+                }
+
+                foreach (var (s_Hash, s_Declaration) in s_Result.Declarations)
+                    s_SbContext.CarriedDeclarations.TryAdd(s_Hash, s_Declaration);
+                if (s_Drawing.Count > 0)
+                    s_SbContext.CarriedShaders.Add(new(s_Databases[s_Group.Key].Name, m_Mounter, m_Move, s_Drawing, s_Result.Database));
+            }
+
+            foreach (var s_Shader in s_Wanted.Where(p_S => s_SbContext.CarriedStates.ContainsKey(p_S.Name)))
+                s_Carried.Add(s_Shader.Shader);
+
+            // A subset in a layout its shader has no solution for is repacked to the closest it has one for.
+            var s_Names = s_Wanted.ToDictionary(p_S => p_S.Shader, p_S => p_S.Name);
+            foreach (var s_Subset in p_Subsets.Where(p_S => !p_S.Variation && p_S.Repackable && p_S.Instancing == null && s_Carried.Contains(p_S.Shader)))
+            {
+                var s_States = s_SbContext.CarriedStates[s_Names[s_Subset.Shader]];
+                if (DrawsCarried(s_States, s_Subset) || VertexLayout.OneStream(s_Subset.Subset) is not { } s_Own)
+                    continue;
+
+                var s_Layouts = s_States.Where(p_S => s_Subset.Skinning == null || p_S.Skinning == s_Subset.Skinning).Select(p_S => p_S.Declaration).Distinct().Order()
+                    .Select(p_D => p_To.ReadDeclaration(s_SbContext.CarriedDeclarations[p_D]) is var (s_Elements, s_Streams) ? VertexLayout.OneStream(s_Elements, s_Streams) : null)
+                    .OfType<VertexLayout>().ToList();
+                if (VertexLayoutChoice.Closest(s_Own, s_Layouts) is not { } s_Layout)
+                    continue;
+
+                if (!m_Layouts.TryGetValue(s_Subset.Mesh, out var s_Mesh))
+                    m_Layouts[s_Subset.Mesh] = s_Mesh = new Dictionary<(int, int), VertexLayout>();
+                s_Mesh[(s_Subset.Lod, s_Subset.Index)] = s_Layout;
+                p_Log.WriteLine($"REPACKED {s_Subset.Mesh} LOD {s_Subset.Lod} subset {s_Subset.Index} for {s_Names[s_Subset.Shader]}: " +
+                    $"{string.Join(" ", s_Own.Elements.Select(p_E => p_E.Usage))} to {string.Join(" ", s_Layout.Elements.Select(p_E => p_E.Usage))}");
+            }
+
+            return s_Carried;
+        }
+
+        /// <summary>
+        /// The reflection the source level's skies give its shaders: the cube most of them name, with that sky's
+        /// scale and ambient. Null where the level has none.
+        /// </summary>
+        private (SceneReflection Reflection, string SourceTexture)? FindReflection(TextWriter p_Log)
+        {
+            if (m_Move is not var (s_Level, _) || !EngineInterfaceRegistry.IsSupported<ITextureCodec>(m_Mounter.GetEngineType()))
+                return null;
+
+            var s_Found = new List<(string Texture, float Scale, float Ambient)>();
+            foreach (var (s_Name, s_Partition) in m_Mounter.GetPartitions().Where(p_P => p_P.Key.StartsWith(s_Level, StringComparison.OrdinalIgnoreCase)).OrderBy(p_P => p_P.Key, StringComparer.Ordinal))
+            {
+                foreach (var s_Instance in m_Reader.FromPartitionObject(s_Name, s_Partition.FirstVariant).Instances.Where(p_I => p_I.GetType().Name == "SkyComponentData"))
+                {
+                    var s_Type = s_Instance.GetType();
+                    if (s_Type.GetProperty("CustomEnvmapTexture")?.GetValue(s_Instance) is CtrRefBase s_Texture &&
+                        m_Mounter.TryGetPartitionByGuid(s_Texture.PartitionGuid, out var s_TextureName, out _) &&
+                        s_Type.GetProperty("CustomEnvmapScale")?.GetValue(s_Instance) is float s_Scale &&
+                        s_Type.GetProperty("CustomEnvmapAmbient")?.GetValue(s_Instance) is float s_Ambient)
+                        s_Found.Add((s_TextureName, s_Scale, s_Ambient));
+                }
+            }
+
+            if (s_Found.GroupBy(p_F => p_F).OrderByDescending(p_G => p_G.Count()).FirstOrDefault()?.Key is not { } s_Reflection ||
+                !m_Mounter.TryGetResource(s_Reflection.Texture.ToLowerInvariant(), out var s_Resource))
+            {
+                p_Log.WriteLine("REFLECTION none: no sky of the level names one");
+                return null;
+            }
+
+            var s_Image = EngineInterfaceRegistry.Create<ITextureCodec>(m_Mounter.GetEngineType())
+                .Decode(s_Reflection.Texture, MountedTextures.Read(s_Resource.FirstVariant), []);
+            p_Log.WriteLine($"REFLECTION {s_Reflection.Texture}: {s_Image.Kind}, {s_Image.MipCount} mip(s), scale {s_Reflection.Scale}, ambient {s_Reflection.Ambient}, named by {s_Found.Count} sky(s)");
+            return (new SceneReflection(Moved(s_Reflection.Texture).ToLowerInvariant(), s_Image.MipCount, s_Reflection.Scale, s_Reflection.Ambient), s_Reflection.Texture);
         }
 
         /// <summary>

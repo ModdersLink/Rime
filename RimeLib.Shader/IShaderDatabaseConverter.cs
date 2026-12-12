@@ -50,5 +50,17 @@ namespace RimeLib.Shader
         /// </param>
         byte[] ConvertTranslated(byte[] p_Source, IReadOnlyList<TranslatedShader> p_Shaders, byte[] p_Template, EngineType p_Target,
             Func<string, string> p_MoveName, TextWriter p_Log, IReadOnlyList<byte[]>? p_MoreTemplates = null, Func<uint, bool>? p_Used = null);
+
+        /// <summary>
+        /// A shader database of the target's engine holding each see-through shader under its name with its own
+        /// vertex and pixel shaders, states, constants and textures: such a shader writes the colour on the screen
+        /// itself, so it needs nothing of the target's but the same engine values. Solutions the target has no state
+        /// for (another quality, a pass it does not draw) are left out; a shader with no solution left, or with one
+        /// reading what the target does not have, is not in the result.
+        /// </summary>
+        /// <param name="p_Source">This engine's shaderdb resource, holding the shaders.</param>
+        /// <param name="p_Reflection">The level's reflection, for shaders that take it from the engine; those are left out without one.</param>
+        CarriedShaders ConvertWhole(byte[] p_Source, IReadOnlyList<CarriedShader> p_Shaders, SceneReflection? p_Reflection, EngineType p_Target,
+            Func<string, string> p_MoveName, TextWriter p_Log);
     }
 }

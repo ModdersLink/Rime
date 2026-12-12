@@ -47,7 +47,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 return false;
             }
 
-            if (s_SbContext.TranslatedShaders.Count == 0)
+            if (s_SbContext.TranslatedShaders.Count == 0 && s_SbContext.CarriedShaders.Count == 0)
             {
                 p_Writer.WriteLine("No converted shader was translated.");
                 return true;
@@ -67,6 +67,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             // One conversion per source database and the template database holding the stand-ins of its shaders.
             var s_Mounters = ((BaseContext)s_SbContext.Parent!).GetMounters();
             var s_TexturesAdded = 0;
+            var s_Log = p_Writer;
             foreach (var s_Group in s_SbContext.TranslatedShaders
                          .GroupBy(p_T => (p_T.SourceDatabase, p_T.Source, p_T.Move, Template: s_Index.Databases.FindIndex(p_D => p_D.Keys.Contains(p_T.Shader.TemplateKey)))))
             {
@@ -96,20 +97,36 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 s_Parts.Add(() => s_Converted);
                 s_Translated.AddRange(s_Shaders.Select(p_S => p_S.Name));
 
+                AddTextures(s_Source, s_SourceResource, s_Move, s_Group.Select(p_T => p_T.SourceName), []);
+            }
+
+            // Shaders carried over whole are converted already; the level's reflection, which they bind by name, comes with their textures.
+            foreach (var s_Part in s_SbContext.CarriedShaders)
+            {
+                s_Parts.Add(() => s_Part.Database);
+                s_Translated.AddRange(s_Part.Shaders.Select(p_S => p_S.Name));
+                if (s_Part.Source.TryGetResource(s_Part.SourceDatabase.ToLowerInvariant(), out var s_SourceResource))
+                    AddTextures(s_Part.Source, s_SourceResource, s_Part.Move, s_Part.Shaders.Select(p_S => p_S.SourceName),
+                        s_SbContext.Reflection?.Value is var (_, s_Reflection) ? [s_Reflection] : []);
+            }
+
+            void AddTextures(Content.Mounting.IEngineMounter p_Source, Content.Mounting.IMountedObject<Content.Mounting.IResourceVariant> p_Database, (string From, string To)? p_Move,
+                IEnumerable<string> p_Shaders, IEnumerable<string> p_More)
+            {
                 // The textures their constants bind by name, which the engine resolves when it draws them - a
                 // missing one is a null texture in the draw, not a blank surface.
-                var s_Resolver = EngineInterfaceRegistry.Create<IShaderResolver>(s_Source.GetEngineType());
-                s_Resolver.Initialize(s_SourceResource.FirstVariant, s_Source);
+                var s_Resolver = EngineInterfaceRegistry.Create<IShaderResolver>(p_Source.GetEngineType());
+                s_Resolver.Initialize(p_Database.FirstVariant, p_Source);
                 var s_ByShader = s_Resolver.GetTexturesByShader();
-                var s_Textures = s_Group.Select(p_T => p_T.SourceName.ToLowerInvariant())
+                var s_Textures = p_Shaders.Select(p_S => p_S.ToLowerInvariant())
                     .SelectMany(p_S => s_ByShader.TryGetValue(p_S, out var s_T) ? s_T : Enumerable.Empty<string>())
-                    .Select(p_T => p_T.ToLowerInvariant()).Distinct().Order(StringComparer.Ordinal).ToList();
-                var s_SourceId = s_Mounters.FirstOrDefault(p_M => ReferenceEquals(p_M.Value, s_Source)).Key;
-                if (s_Textures.Count > 0 && ConvertedClosure.Create(s_BundleContext, s_SourceId, [], s_Move, p_Writer) is { } s_Closure)
+                    .Concat(p_More).Select(p_T => p_T.ToLowerInvariant()).Distinct().Order(StringComparer.Ordinal).ToList();
+                var s_SourceId = s_Mounters.FirstOrDefault(p_M => ReferenceEquals(p_M.Value, p_Source)).Key;
+                if (s_Textures.Count > 0 && ConvertedClosure.Create(s_BundleContext, s_SourceId, [], p_Move, s_Log) is { } s_Closure)
                 {
-                    var s_Result = s_Closure.Add(s_Textures, p_Writer);
+                    var s_Result = s_Closure.Add(s_Textures, s_Log);
                     foreach (var s_Line in s_Result.Unresolved)
-                        p_Writer.WriteLine($"  {s_Line}");
+                        s_Log.WriteLine($"  {s_Line}");
                     s_TexturesAdded += s_Textures.Count;
                 }
             }

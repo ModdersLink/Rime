@@ -183,6 +183,21 @@ namespace RimeLib.Cmd.Contexts
         /// </summary>
         internal List<(string SourceDatabase, RimeLib.Content.Mounting.IEngineMounter Source, string SourceName, (string From, string To)? Move, RimeLib.Shader.TranslatedShader Shader)> TranslatedShaders { get; } = new();
 
+        /// <summary>Shaders of one source database carried over whole, for add_translated_shaders to add to the level's.</summary>
+        internal sealed record CarriedPart(string SourceDatabase, RimeLib.Content.Mounting.IEngineMounter Source, (string From, string To)? Move,
+            IReadOnlyList<(string SourceName, string Name)> Shaders, byte[] Database);
+
+        internal List<CarriedPart> CarriedShaders { get; } = new();
+
+        /// <summary>The states each shader carried over draws in, by its name in the target.</summary>
+        internal Dictionary<string, IReadOnlySet<RimeLib.Shader.CarriedState>> CarriedStates { get; } = new();
+
+        /// <summary>The vertex declarations of those states, by hash.</summary>
+        internal Dictionary<uint, byte[]> CarriedDeclarations { get; } = new();
+
+        /// <summary>The reflection of the source level, with its texture's name there; null where none was found, looked for once.</summary>
+        internal Lazy<(RimeLib.Shader.SceneReflection Reflection, string SourceTexture)?>? Reflection { get; set; }
+
         /// <summary>The vertex declarations the converted meshes' subsets are drawn with, as written.</summary>
         internal HashSet<uint> UsedDeclarations { get; } = new();
 
