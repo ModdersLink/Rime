@@ -1,7 +1,7 @@
 using System;
 using System.Numerics;
 
-namespace RimeLib.UI.Engine;
+namespace RimeLib.Editor.Engine;
 
 /// <summary>
 /// A mesh placed in the world.

@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Numerics;
 
-namespace RimeLib.UI.Engine;
+namespace RimeLib.Editor.Engine;
 
 /// <summary>
 /// Everything the viewports draw. One scene is shared by every viewport, so a change shows in all of them.

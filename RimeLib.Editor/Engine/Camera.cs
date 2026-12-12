@@ -1,7 +1,7 @@
 using System;
 using System.Numerics;
 
-namespace RimeLib.UI.Engine;
+namespace RimeLib.Editor.Engine;
 
 public enum ViewportKind
 {
@@ -16,6 +16,9 @@ public enum ViewportKind
 /// direction given by <see cref="Yaw"/> and <see cref="Pitch"/>. Every navigation (orbit, look, fly,
 /// pan, zoom) is a change to those values, so the camera stays input-agnostic.
 /// World space is right-handed with Y up; yaw 0 looks down -Z.
+/// <para>Clip space follows Vulkan's convention, the only renderer so far: depth 0..1 and Y pointing
+/// down (see <see cref="GetProjection"/>). <see cref="Picking"/> and <see cref="ViewportProjection"/>
+/// rely on it; a renderer with another convention would adjust the projection it is given.</para>
 /// </summary>
 public sealed class Camera
 {
@@ -124,7 +127,7 @@ public sealed class Camera
             return;
 
         m_Yaw += p_DeltaYaw;
-        m_Pitch = Math.Clamp(m_Pitch + p_DeltaPitch, -c_MaxPitch, c_MaxPitch);
+        m_Pitch = System.Math.Clamp(m_Pitch + p_DeltaPitch, -c_MaxPitch, c_MaxPitch);
         OnChanged();
     }
 
@@ -138,7 +141,7 @@ public sealed class Camera
 
         var s_Position = Position;
         m_Yaw += p_DeltaYaw;
-        m_Pitch = Math.Clamp(m_Pitch + p_DeltaPitch, -c_MaxPitch, c_MaxPitch);
+        m_Pitch = System.Math.Clamp(m_Pitch + p_DeltaPitch, -c_MaxPitch, c_MaxPitch);
         m_Target = s_Position + Forward * m_Distance;
         OnChanged();
     }
@@ -174,9 +177,9 @@ public sealed class Camera
     public void Zoom(float p_Factor)
     {
         if (IsOrthographic)
-            m_OrthographicSize = Math.Clamp(m_OrthographicSize * p_Factor, 1e-3f, 1e6f);
+            m_OrthographicSize = System.Math.Clamp(m_OrthographicSize * p_Factor, 1e-3f, 1e6f);
         else
-            m_Distance = Math.Clamp(m_Distance * p_Factor, 1e-3f, 1e6f);
+            m_Distance = System.Math.Clamp(m_Distance * p_Factor, 1e-3f, 1e6f);
 
         OnChanged();
     }

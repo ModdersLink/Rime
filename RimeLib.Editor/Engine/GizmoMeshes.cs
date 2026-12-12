@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Numerics;
 
-namespace RimeLib.UI.Engine;
+namespace RimeLib.Editor.Engine;
 
 /// <summary>
 /// The parts of the transform gizmo, built once in gizmo space: unit length, with the gizmo's X, Y

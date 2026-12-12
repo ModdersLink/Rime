@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace RimeLib.UI.Engine;
+namespace RimeLib.Editor.Engine;
 
 /// <summary>
 /// The selected objects. Shared by every view of a scene (viewports, and later outliner and property

@@ -1,7 +1,7 @@
 using System;
 using System.Numerics;
 
-namespace RimeLib.UI.Engine;
+namespace RimeLib.Editor.Engine;
 
 /// <summary>
 /// An axis-aligned bounding box. <see cref="Empty"/> contains nothing and is the identity for <see cref="Union"/>.

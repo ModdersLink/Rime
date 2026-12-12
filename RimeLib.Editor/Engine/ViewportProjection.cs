@@ -1,7 +1,7 @@
 using System;
 using System.Numerics;
 
-namespace RimeLib.UI.Engine;
+namespace RimeLib.Editor.Engine;
 
 /// <summary>
 /// A camera seen through a viewport of a given size: converts between world positions and viewport

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 
-namespace RimeLib.UI.Engine;
+namespace RimeLib.Editor.Engine;
 
 public enum GizmoMode
 {
@@ -277,7 +277,7 @@ public sealed class Gizmo
     {
         var s_Segment = p_B - p_A;
         var s_LengthSquared = s_Segment.LengthSquared();
-        p_T = s_LengthSquared > 0 ? Math.Clamp(Vector2.Dot(p_Point - p_A, s_Segment) / s_LengthSquared, 0f, 1f) : 0f;
+        p_T = s_LengthSquared > 0 ? System.Math.Clamp(Vector2.Dot(p_Point - p_A, s_Segment) / s_LengthSquared, 0f, 1f) : 0f;
         return Vector2.Distance(p_Point, p_A + s_Segment * p_T);
     }
 
