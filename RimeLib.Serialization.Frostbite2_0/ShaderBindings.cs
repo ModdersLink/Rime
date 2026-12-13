@@ -22,6 +22,9 @@ public class ShaderBindings : IShaderBindings
     public IReadOnlyList<InstanceRef> MeshMaterials(DatabasePartitionBase p_Partition) =>
         p_Partition.PrimaryInstance is MeshAsset s_Mesh ? s_Mesh.Materials.Select(p_M => Ref(p_M)).ToList() : [];
 
+    public IEnumerable<InstanceRef> EdgeModelMeshes(DatabasePartitionBase p_Partition) =>
+        p_Partition.Instances.OfType<EdgeModelComponentData>().SelectMany(p_C => p_C.RigidMeshes).Where(p_M => !p_M.IsNull()).Select(p_M => Ref(p_M));
+
     public IEnumerable<(InstanceRef Mesh, InstanceRef Material, InstanceRef Variation)> MaterialVariations(DatabasePartitionBase p_Partition) =>
         p_Partition.Instances.OfType<MeshVariationDatabaseEntry>()
             .Where(p_E => !p_E.Mesh.IsNull())

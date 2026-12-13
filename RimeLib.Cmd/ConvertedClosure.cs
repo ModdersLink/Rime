@@ -553,7 +553,7 @@ namespace RimeLib.Cmd
                     (s_Lods[l], p_Chunks[s_Lod.ChunkId]) = VertexRepacking.Repack(s_Lod, s_Chunk, s_Layouts, out _);
                 }
 
-                return p_Model with { Lods = s_Lods };
+                return VertexRepacking.RepackEmbedded(p_Model with { Lods = s_Lods }, p_Layouts);
             }
 
             /// <summary>
@@ -1383,7 +1383,7 @@ namespace RimeLib.Cmd
             p_Game.TryGetPartitionByGuid(p_Ref.Partition, out var s_Name, out _) ? s_Name : p_Ref.Partition.ToString();
 
         /// <summary>A subset of a converted MeshSet as the target writes it, with its material's shader and its vertex declaration's hash.</summary>
-        /// <param name="Repackable">Whether its vertices are in one stream of a LOD's chunk, which can be repacked.</param>
+        /// <param name="Repackable">Whether its vertices are in one stream, which can be repacked.</param>
         /// <param name="Skinning">
         /// The skinning method the target draws it with (fb::ShaderSkinningMethod): none for a rigid mesh, for a composite one
         /// null, or one bone where its LOD moves its parts (MeshRenderer); unknown (null) for a skinned one, by its bones.
@@ -1391,12 +1391,13 @@ namespace RimeLib.Cmd
         /// <param name="Variation">Whether its shader is a material variation's, not its own material's.</param>
         /// <param name="Instancing">
         /// The instancing method the target draws it with, where only one does: an effect's mesh is drawn as particles,
-        /// instanced by their world transforms (fb::ShaderInstancingMethod_WorldTransform4x3Float).
+        /// instanced by their world transforms (fb::ShaderInstancingMethod_WorldTransform4x3Float), one laid along
+        /// broken edges with a lightmap offset each (fb::ShaderInstancingMethod_ObjectTransform4x3InstanceData4x1Half).
         /// </param>
         private sealed record ConvertedSubset(string Mesh, int Lod, int Index, InstanceRef Shader, MeshSubsetModel Subset, uint Declaration, bool Repackable,
             int? Skinning, bool Variation = false, int? Instancing = null);
 
-        private const int c_InstancingWorldTransform = 4;
+        private const int c_InstancingEdgeModel = 2, c_InstancingWorldTransform = 4;
 
         // fb::ShaderSkinningMethod, and fb::MeshLayoutFlags' MovablePartsEnable.
         private const int c_SkinningNone = 0, c_SkinningLinear1Bone = 1, c_SkinningNull = 9;
@@ -1424,6 +1425,7 @@ namespace RimeLib.Cmd
                     s_List.Add((s_Material, s_VariationShader));
             }
 
+            var s_EdgeModels = p_Converted.SelectMany(p_C => p_Bindings.EdgeModelMeshes(p_C.Partition)).Select(p_M => p_M.Partition).ToHashSet();
             foreach (var (s_Name, s_Partition) in p_Converted)
             {
                 var s_Shaders = p_Bindings.MeshShaders(s_Partition);
@@ -1455,8 +1457,9 @@ namespace RimeLib.Cmd
                             MeshKind.Composite => ((uint)s_Lod.Flags & c_MovablePartsEnable) != 0 ? c_SkinningLinear1Bone : c_SkinningNull,
                             _ => null,
                         };
-                        var s_Repackable = s_Lod.ChunkId != GUID.Empty && VertexLayout.OneStream(s_Subset) != null;
-                        int? s_Instancing = s_Name.StartsWith("fx/mesh/", StringComparison.OrdinalIgnoreCase) ? c_InstancingWorldTransform : null;
+                        var s_Repackable = s_Lod.Subsets.All(p_S => VertexLayout.OneStream(p_S) != null);
+                        int? s_Instancing = s_EdgeModels.Contains(s_Partition.PartitionGuid) ? c_InstancingEdgeModel
+                            : s_Name.StartsWith("fx/mesh/", StringComparison.OrdinalIgnoreCase) ? c_InstancingWorldTransform : null;
                         if (s_Subset.MaterialIndex < s_Shaders.Count && s_Shaders[(int)s_Subset.MaterialIndex] is { } s_Shader)
                             yield return new ConvertedSubset(s_Name, l, i, s_Shader, s_Subset, p_To.DeclarationHash(s_Subset), s_Repackable, s_Skinning,
                                 Instancing: s_Instancing);
