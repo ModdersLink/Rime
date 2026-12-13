@@ -213,6 +213,9 @@ public class TerrainConverter : ITerrainConverter
             NodeBorderWidth = s_Heights.NodeBorderWidth,
             RootNode = Node(s_Root, s_Heights, s_Blocks, s_Counts),
         };
+        if (s_Counts.Holes > 0)
+            ClearOccluders((HeightfieldTreeNode)s_Target.RootNode);
+
         s_Target.PersistentNodeCount = (uint)s_Counts.Persistent;
         s_Target.ResourceAtlasSampleCountX = s_Target.ResourceAtlasSampleCountY =
             OnePageAtlas(s_Heights.NodeSamplesPerSide, s_Target.PersistentNodeCount, System.Math.Max(s_Heights.ResourceAtlasSampleCountX, s_Heights.ResourceAtlasSampleCountY));
@@ -618,6 +621,19 @@ public class TerrainConverter : ITerrainConverter
         p_Node.EmbeddedData = s_Samples;
         p_Node.MinMaxData = s_MinMax;
         p_Node.OccluderGridData = new byte[p_Heights.OccluderGridStackSize * 2];
+    }
+
+    /// <summary>
+    /// Lays a terrain's occluder grid flat at the bottom of the world, where it hides nothing. The
+    /// source marks a cell with a hole by heights of zero, and Frostbite 2 draws every cell: between
+    /// ground and a hole it gets a wall down to zero, which hides what is inside or behind the hole.
+    /// Its grid has no way to leave a cell out, so clearing only some moves the wall elsewhere.
+    /// </summary>
+    public static void ClearOccluders(HeightfieldTreeNode p_Node)
+    {
+        p_Node.OccluderGridData = new byte[p_Node.OccluderGridData.Length];
+        foreach (var s_Child in p_Node.Children.Cast<HeightfieldTreeNode>())
+            ClearOccluders(s_Child);
     }
 
     /// <summary>
