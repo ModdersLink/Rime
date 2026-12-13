@@ -41,11 +41,12 @@ public class HavokObjectModel : IHavokObjectModel
                 continue;
 
             ++p_Trees;
-            Check("BF3's", s_Code.Offset, s_Code.Instructions, s_Primitives, s_Misses);
+            // BF3's are over closer bounds than these where a shape is rotated, so not up to each face of them.
+            Check("BF3's", s_Code.Offset, s_Code.Instructions, s_Primitives, false, s_Misses);
             if (s_Primitives.Count > 0)
             {
                 var (s_Offset, s_Built) = MoppBuilder.Build(s_Primitives);
-                Check("Rime's", s_Offset, s_Built, s_Primitives, s_Misses);
+                Check("Rime's", s_Offset, s_Built, s_Primitives, true, s_Misses);
             }
         }
 
@@ -78,16 +79,29 @@ public class HavokObjectModel : IHavokObjectModel
         }
     }
 
-    private static void Check(string p_Whose, Vector4 p_Offset, IReadOnlyList<MoppInstruction> p_Code, List<MoppPrimitive> p_Primitives, List<string> p_Misses)
+    private static void Check(string p_Whose, Vector4 p_Offset, IReadOnlyList<MoppInstruction> p_Code, List<MoppPrimitive> p_Primitives, bool p_Faces, List<string> p_Misses)
     {
         var s_Query = new MoppQuery(p_Code);
         foreach (var s_Primitive in p_Primitives)
         {
             var s_Box = MoppBuilder.ToBox(s_Primitive, new Vector3(p_Offset.X, p_Offset.Y, p_Offset.Z), p_Offset.W);
-            if (!s_Query.Query(s_Box).Contains(s_Primitive.Key))
-                p_Misses.Add($"{p_Whose} MOPP does not find key 0x{s_Primitive.Key:X} of {p_Primitives.Count}");
+            foreach (var s_Part in p_Faces ? Faces(s_Box).Prepend(s_Box) : [s_Box])
+            {
+                if (s_Query.Query(s_Part).Contains(s_Primitive.Key))
+                    continue;
+
+                p_Misses.Add($"{p_Whose} MOPP does not find key 0x{s_Primitive.Key:X} of {p_Primitives.Count}{(s_Part == s_Box ? "" : " from one of its faces")}");
+                break;
+            }
         }
     }
+
+    /// <summary>The box's six faces, each as thin as the space goes: what something resting on a shape touches of it.</summary>
+    private static IEnumerable<MoppBox> Faces(MoppBox p_Box) =>
+    [
+        p_Box with { MinX = p_Box.MaxX }, p_Box with { MinY = p_Box.MaxY }, p_Box with { MinZ = p_Box.MaxZ },
+        p_Box with { MaxX = p_Box.MinX }, p_Box with { MaxY = p_Box.MinY }, p_Box with { MaxZ = p_Box.MinZ },
+    ];
 
     /// <summary>Every MOPP tree the root's shapes reach.</summary>
     private static IEnumerable<HkpMoppBvTreeShape> Trees(HkObject p_Object, HashSet<HkObject>? p_Seen = null)
