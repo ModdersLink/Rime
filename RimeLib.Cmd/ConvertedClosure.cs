@@ -46,6 +46,9 @@ namespace RimeLib.Cmd
         private readonly string[] m_TargetOwnPrefixes;
         private readonly (string From, string To)? m_Move;
 
+        /// <summary>What hangs an object on the world, by the moved name of its physics resource in lower case.</summary>
+        private readonly Dictionary<string, WorldHinge> m_Hinges = new();
+
         /// <summary>
         /// Per source MeshSet, the vertex layouts subsets are repacked to, by LOD and subset index,
         /// for their shader to have a solution for them.
@@ -210,6 +213,14 @@ namespace RimeLib.Cmd
             s_Conversion.PartScales = p_Asset => s_ResourcesByTarget.TryGetValue(p_Asset.ToLowerInvariant(), out var s_Physics) ? PartScales(s_Physics, p_Log) : null;
             var s_EarlierByGuid = s_Earlier.Values.ToDictionary(p_P => p_P.PartitionGuid);
             s_Conversion.DeriveAcross(s_Converted.Select(p_C => p_C.Partition).ToList(), p_Guid => s_EarlierByGuid.GetValueOrDefault(p_Guid));
+            foreach (var s_Hinge in s_Conversion.TakeHinges(s_Converted.Select(p_C => p_C.Partition).ToList(), p_Guid => s_EarlierByGuid.GetValueOrDefault(p_Guid)))
+            {
+                if (s_ResourcesByTarget.ContainsKey(s_Hinge.Asset.ToLowerInvariant()))
+                    m_Hinges[s_Hinge.Asset.ToLowerInvariant()] = s_Hinge;
+                else
+                    s_Unresolved.Add($"{s_Hinge.Asset} hangs on a hinge, but is not converted with what places it");
+                p_Log.WriteLine($"HINGE {s_Hinge.Asset} about {s_Hinge.Axis} at {s_Hinge.Pivot}{(s_Hinge.Limits is var (s_Min, s_Max) ? $", {s_Min} to {s_Max} degrees" : "")}");
+            }
             AddRegistries(s_Conversion, s_Converted, p_Log);
             ExcludeSkippedSubWorlds(s_Converted, p_Log);
             DropEmptyReferences(s_Converted, p_Log);
@@ -468,7 +479,7 @@ namespace RimeLib.Cmd
                 switch (p_Type)
                 {
                     case ResourceType.HavokPhysicsData:
-                        return Physics(m_Model.Rewrite(MountedTextures.Read(p_Variant), m_Havok.GetShapes(p_Variant, m_Closure.m_Mounter).ToList()));
+                        return Physics(m_Model.Rewrite(MountedTextures.Read(p_Variant), m_Havok.GetShapes(p_Variant, m_Closure.m_Mounter).ToList(), Hinge(p_Target)));
                     case ResourceType.HavokDestructionPhysicsData when m_Destruction != null:
                         return Physics(m_Destruction.Convert(MountedTextures.Read(p_Variant), m_Target, out _));
                     case ResourceType.MeshSet:
@@ -495,6 +506,12 @@ namespace RimeLib.Cmd
 
                 return (s_Data, null, []);
             }
+
+            /// <summary>What a physics resource's object hangs on, if it does.</summary>
+            private hkpHinge? Hinge(string p_Target) => m_Closure.m_Hinges.TryGetValue(p_Target, out var s_Hinge)
+                ? new hkpHinge(s_Hinge.Pivot, s_Hinge.Axis, s_Hinge.Up,
+                    s_Hinge.Limits is var (s_Min, s_Max) ? (float.DegreesToRadians(s_Min), float.DegreesToRadians(s_Max)) : null, s_Hinge.Friction)
+                : null;
 
             /// <summary>A packed material as the target's pair, the default's where it does not map, or as it is without a mapping.</summary>
             private uint Material(uint p_Packed) =>

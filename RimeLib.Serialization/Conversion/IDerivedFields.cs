@@ -24,4 +24,11 @@ public interface IDerivedFields : IEngineInterface
     /// <param name="p_PartScales">The scale the source's physics resource of a converted asset's name places instances in, by their first part; null where there is none.</param>
     void DeriveAcross(IReadOnlyCollection<DatabasePartitionBase> p_Partitions, Func<GUID, DatabasePartitionBase?> p_Earlier,
         Func<string, IReadOnlyDictionary<int, float>?> p_PartScales, ConversionReport p_Report);
+
+    /// <summary>
+    /// Takes the hinges between an object and the world out of the partitions, for an engine whose
+    /// level data only places the object and whose physics resource of it holds the hinge.
+    /// </summary>
+    IReadOnlyList<WorldHinge> TakeHinges(IReadOnlyCollection<DatabasePartitionBase> p_Partitions, Func<GUID, DatabasePartitionBase?> p_Earlier,
+        ConversionReport p_Report);
 }

@@ -153,6 +153,10 @@ public sealed class PartitionConversion
     public void DeriveAcross(IReadOnlyCollection<DatabasePartitionBase> p_Converted, Func<GUID, DatabasePartitionBase?>? p_Earlier = null) =>
         m_Derived?.DeriveAcross(p_Converted, p_Earlier ?? (_ => null), PartScales ?? (_ => null), Report);
 
+    /// <summary>The hinges between an object and the world that the target keeps in the object's physics resource, taken out of the converted partitions.</summary>
+    public IReadOnlyList<WorldHinge> TakeHinges(IReadOnlyCollection<DatabasePartitionBase> p_Converted, Func<GUID, DatabasePartitionBase?>? p_Earlier = null) =>
+        m_Derived?.TakeHinges(p_Converted, p_Earlier ?? (_ => null), Report) ?? [];
+
     /// <summary>
     /// The partition being converted, its instances by id, the ids of those that convert and the
     /// instances made of structs.

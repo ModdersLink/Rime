@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using fb;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
@@ -131,21 +132,79 @@ public class DerivedFields : IDerivedFields
     }
 
     /// <summary>
+    /// BF3 makes the object a constraint names a second time and no constraint of it: what hangs an
+    /// object on the world is in its physics resource, as the build took it from its rigid body. So
+    /// the hinge goes there and leaves the partition, and the object stays where it is placed.
+    /// </summary>
+    public IReadOnlyList<WorldHinge> TakeHinges(IReadOnlyCollection<DatabasePartitionBase> p_Partitions, Func<GUID, DatabasePartitionBase?> p_Earlier,
+        ConversionReport p_Report)
+    {
+        var Find = Finder(p_Partitions, p_Earlier);
+        var s_Hinges = new Dictionary<string, WorldHinge>(StringComparer.OrdinalIgnoreCase);
+        var s_Hung = new Dictionary<GUID, int>();
+        foreach (var s_Partition in p_Partitions.OfType<DatabasePartition>())
+        {
+            foreach (var s_Hinge in s_Partition.InstanceMap.Values.OfType<PhysicsHingeConstraintData>().ToList())
+            {
+                if (Find(s_Hinge.ConstrainedObject) is not ReferenceObjectData s_Placed
+                    || Find(s_Placed.Blueprint) is not ObjectBlueprint s_Blueprint
+                    || Find(s_Blueprint.Object) is not GamePhysicsEntityData s_Entity
+                    || Find(s_Entity.PhysicsData) is not PhysicsEntityData s_Physics
+                    || s_Physics.ScaledAssets.Select(p_A => Find(p_A)).OfType<HavokAsset>().ToList() is not { Count: > 0 } s_Assets)
+                {
+                    ConversionReport.Count(p_Report.Underived, "PhysicsHingeConstraintData: an object whose physics is not converted with it, left without its hinge");
+                    continue;
+                }
+
+                var s_At = s_Placed.BlueprintTransform;
+                Vector3 Local(Vector3 p_Value) => new(Along(p_Value, s_At.right), Along(p_Value, s_At.up), Along(p_Value, s_At.forward));
+                foreach (var s_Asset in s_Assets)
+                {
+                    var s_Taken = new WorldHinge(s_Asset.Name, Local(ToVector(s_Hinge.Transform.trans) - ToVector(s_At.trans)),
+                        Vector3.Normalize(Local(ToVector(s_Hinge.Transform.right))), Vector3.Normalize(Local(ToVector(s_Hinge.Transform.up))),
+                        s_Hinge.HasLimits ? (s_Hinge.MinAngle, s_Hinge.MaxAngle) : null, s_Hinge.AngularFriction);
+                    if (!s_Hinges.TryAdd(s_Asset.Name, s_Taken) && s_Hinges[s_Asset.Name] != s_Taken)
+                        throw new System.IO.InvalidDataException($"{s_Asset.Name} hangs on different hinges: {s_Hinges[s_Asset.Name]} and {s_Taken}.");
+                }
+
+                bool Names(CtrRefBase p_Ref) => !p_Ref.IsNull() && ReferenceEquals(Find(p_Ref), s_Hinge);
+                s_Hung[s_Placed.Blueprint.PartitionGuid] = s_Hung.GetValueOrDefault(s_Placed.Blueprint.PartitionGuid) + 1;
+                foreach (var s_Prefab in s_Partition.InstanceMap.Values.OfType<PrefabBlueprint>())
+                    s_Prefab.Objects.RemoveAll(Names);
+                foreach (var s_Bus in s_Partition.InstanceMap.Values.OfType<DataBusData>())
+                {
+                    var s_Lost = s_Bus.PropertyConnections.RemoveAll(p_C => Names(p_C.Source) || Names(p_C.Target))
+                        + s_Bus.LinkConnections.RemoveAll(p_C => Names(p_C.Source) || Names(p_C.Target))
+                        + ((s_Bus as EntityBusData)?.EventConnections.RemoveAll(p_C => Names(p_C.Source) || Names(p_C.Target)) ?? 0);
+                    for (var i = 0; i < s_Lost; ++i)
+                        ConversionReport.Count(p_Report.Underived, "PhysicsHingeConstraintData: a connection to a hinge, which nothing reaches in a physics resource");
+                }
+                foreach (var s_Id in s_Partition.InstanceMap.Where(p_I => ReferenceEquals(p_I.Value, s_Hinge)).Select(p_I => p_I.Key).ToList())
+                    s_Partition.InstanceMap.Remove(s_Id);
+            }
+        }
+
+        // The physics resource is the object's wherever it is placed, so it hangs there too.
+        foreach (var s_Other in p_Partitions.SelectMany(p_P => p_P.Instances).OfType<ReferenceObjectData>().GroupBy(p_R => p_R.Blueprint.PartitionGuid))
+            if (s_Hung.TryGetValue(s_Other.Key, out var s_Count) && s_Other.Count() > s_Count)
+                ConversionReport.Count(p_Report.Underived, "PhysicsHingeConstraintData: an object also placed without a hinge, which hangs on it there too");
+
+        return [.. s_Hinges.Values];
+    }
+
+    private static Vector3 ToVector(Vec3 p_Value) => new(p_Value.x, p_Value.y, p_Value.z);
+
+    /// <summary>The coordinate of a vector along an axis that may be scaled.</summary>
+    private static float Along(Vector3 p_Value, Vec3 p_Axis) => Vector3.Dot(p_Value, ToVector(p_Axis)) / ToVector(p_Axis).LengthSquared();
+
+    /// <summary>
     /// Gives each static model group member the mesh entity it is drawn with, in the group's own
     /// partition: composite or rigid after the mesh of the member's type, which is all an engine that
     /// draws the member type itself sets.
     /// </summary>
     private static void MemberMeshes(IReadOnlyCollection<DatabasePartitionBase> p_Partitions, Func<GUID, DatabasePartitionBase?> p_Earlier, ConversionReport p_Report)
     {
-        var s_Converted = p_Partitions.ToDictionary(p_P => p_P.PartitionGuid);
-        var s_Scopes = new Dictionary<GUID, Scope?>();
-        DataContainerBase? Find(CtrRefBase p_Ref)
-        {
-            if (!s_Scopes.TryGetValue(p_Ref.PartitionGuid, out var s_Scope))
-                s_Scopes[p_Ref.PartitionGuid] = s_Scope = (s_Converted.GetValueOrDefault(p_Ref.PartitionGuid) ?? p_Earlier(p_Ref.PartitionGuid)) is { } s_Partition ? Scope.Of(s_Partition) : null;
-            return s_Scope?.Find(p_Ref);
-        }
-
+        var Find = Finder(p_Partitions, p_Earlier);
         foreach (var s_Partition in p_Partitions.OfType<DatabasePartition>())
         {
             foreach (var s_Group in s_Partition.InstanceMap.Values.OfType<StaticModelGroupEntityData>().ToList())
@@ -224,6 +283,19 @@ public class DerivedFields : IDerivedFields
 
     /// <summary>How far from one a scale is still rounding, as where the physics is built.</summary>
     private const float c_ScaleTolerance = 1e-4f;
+
+    /// <summary>Finds what a reference points at among partitions converted together and, behind them, earlier ones.</summary>
+    private static Func<CtrRefBase, DataContainerBase?> Finder(IReadOnlyCollection<DatabasePartitionBase> p_Partitions, Func<GUID, DatabasePartitionBase?> p_Earlier)
+    {
+        var s_Converted = p_Partitions.ToDictionary(p_P => p_P.PartitionGuid);
+        var s_Scopes = new Dictionary<GUID, Scope?>();
+        return p_Ref =>
+        {
+            if (!s_Scopes.TryGetValue(p_Ref.PartitionGuid, out var s_Scope))
+                s_Scopes[p_Ref.PartitionGuid] = s_Scope = (s_Converted.GetValueOrDefault(p_Ref.PartitionGuid) ?? p_Earlier(p_Ref.PartitionGuid)) is { } s_Partition ? Scope.Of(s_Partition) : null;
+            return s_Scope?.Find(p_Ref);
+        };
+    }
 
     private sealed record Scope(GUID Partition, Dictionary<DataContainerId, DataContainerBase> Instances)
     {

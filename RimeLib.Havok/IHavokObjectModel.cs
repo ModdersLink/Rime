@@ -15,7 +15,8 @@ namespace RimeLib.Havok
         /// Frostbite header kept: how another engine's physics is carried over.
         /// </summary>
         /// <exception cref="System.NotSupportedException">A shape has no counterpart in this engine's Havok.</exception>
-        byte[] Rewrite(byte[] p_Resource, System.Collections.Generic.IReadOnlyList<hkpCollisionShape> p_Shapes);
+        /// <param name="p_Hinge">What hangs the body on the world, if anything does.</param>
+        byte[] Rewrite(byte[] p_Resource, System.Collections.Generic.IReadOnlyList<hkpCollisionShape> p_Shapes, hkpHinge? p_Hinge = null);
 
         /// <summary>The meta a physics resource ships with: the sizes of its parts, which the loader reads them by.</summary>
         byte[] Meta(byte[] p_Resource);

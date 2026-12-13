@@ -24,7 +24,8 @@ public class HavokObjectModel : IHavokObjectModel
         return s_Data;
     }
 
-    public byte[] Rewrite(byte[] p_Resource, IReadOnlyList<hkpCollisionShape> p_Shapes) => HkPackfile.Rewrite(p_Resource, HkPhysicsBuilder.Build(p_Shapes));
+    public byte[] Rewrite(byte[] p_Resource, IReadOnlyList<hkpCollisionShape> p_Shapes, hkpHinge? p_Hinge = null) =>
+        HkPackfile.Rewrite(p_Resource, HkPhysicsBuilder.Build(p_Shapes, p_Hinge));
 
     public byte[] Meta(byte[] p_Resource) => HavokResourceCookie.Of(p_Resource).ToArray();
 

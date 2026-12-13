@@ -202,4 +202,51 @@ public class DerivedFieldsTest
     [Fact]
     public void IsTheTargetsInterface() =>
         Assert.IsType<DerivedFields>(EngineInterfaceRegistry.Create<IDerivedFields>(EngineType.Frostbite2_0));
+
+    /// <summary>BF4 places a lamp and links a hinge to it; BF3 places the lamp, and its physics resource holds the hinge.</summary>
+    [Fact]
+    public void TakesAHingeOutOfAPrefabIntoTheSpaceOfItsObject()
+    {
+        var s_Lamp = new GUID(Guid.Parse("00000000-0000-0000-0000-000000001000"));
+        var s_Prefab = new GUID(Guid.Parse("00000000-0000-0000-0000-000000002000"));
+        var s_LampPhysics = new GUID(Guid.Parse("00000000-0000-0000-0000-000000003000"));
+        var s_Asset = new fb.Physics.HavokAsset { InstanceId = new DataContainerId.Guid(s_LampPhysics), Name = "Lights/Lamp_Physics" };
+        var s_AssetPartition = new Bf4 { Name = "lights/lamp_physics", PartitionGuid = s_LampPhysics, PrimaryInstanceGuid = s_LampPhysics };
+        s_AssetPartition.InstanceMap.Add(s_Asset.InstanceId, s_Asset);
+        var s_Physics = new fb.Physics.PhysicsEntityData { InstanceId = new DataContainerId.Index(2) };
+        s_Physics.Asset.SetValue(s_LampPhysics, s_Asset.InstanceId);
+        var s_Model = new fb.GameShared.DynamicModelEntityData { InstanceId = new DataContainerId.Index(3) };
+        s_Model.PhysicsData.SetValue(s_Lamp, s_Physics.InstanceId);
+        var s_Blueprint = new fb.Entity.ObjectBlueprint { InstanceId = new DataContainerId.Guid(s_Lamp) };
+        s_Blueprint.Object.SetValue(s_Lamp, s_Model.InstanceId);
+        var s_Object = new Bf4 { Name = "lights/lamp", PartitionGuid = s_Lamp, PrimaryInstanceGuid = s_Lamp };
+        foreach (var s_Instance in new DataContainerBase[] { s_Blueprint, s_Physics, s_Model })
+            s_Object.InstanceMap.Add(s_Instance.InstanceId, s_Instance);
+
+        // The lamp is turned a quarter about the vertical: its right is the prefab's forward.
+        var s_Placed = new fb.Entity.ReferenceObjectData();
+        s_Placed.Blueprint.SetValue(s_Lamp, s_Blueprint.InstanceId);
+        s_Placed.BlueprintTransform = new() { right = new() { z = 1 }, up = new() { y = 1 }, forward = new() { x = -1 }, trans = new() { x = 5, y = 1 } };
+        var s_Hinge = new fb.Physics.PhysicsHingeConstraintData { HasLimits = true, MinAngle = -35, MaxAngle = 35 };
+        s_Hinge.Transform = new() { right = new() { z = 1 }, up = new() { y = 1 }, forward = new() { x = -1 }, trans = new() { x = 5, y = 3, z = 0.5f } };
+        var s_Holder = new fb.Entity.PrefabBlueprint();
+        var s_Source = Prefab(s_Prefab, s_Holder, s_Placed, s_Hinge);
+        var s_Link = new fb.Core.LinkConnection();
+        s_Link.Source.SetValue(s_Prefab, s_Hinge.InstanceId);
+        s_Link.Target.SetValue(s_Prefab, s_Placed.InstanceId);
+        s_Holder.LinkConnections.Add(s_Link);
+
+        var s_Conversion = Conversion();
+        DatabasePartitionBase[] s_Converted = [s_Conversion.Convert(s_Source), s_Conversion.Convert(s_Object), s_Conversion.Convert(s_AssetPartition)];
+        s_Conversion.DeriveAcross(s_Converted);
+        var s_Taken = Assert.Single(s_Conversion.TakeHinges(s_Converted));
+
+        Assert.Equal("Lights/Lamp_Physics", s_Taken.Asset);
+        Assert.Equal(new System.Numerics.Vector3(0.5f, 2, 0), s_Taken.Pivot);
+        Assert.Equal(System.Numerics.Vector3.UnitX, s_Taken.Axis);
+        Assert.Equal((-35, 35), s_Taken.Limits);
+        Assert.IsType<fb.ReferenceObjectData>(s_Converted[0].Instances.Single(p_I => p_I is fb.GameObjectData));
+        Assert.Single(((fb.PrefabBlueprint)s_Converted[0].PrimaryInstance).Objects);
+        Assert.DoesNotContain(s_Conversion.Report.Underived.Keys, p_K => p_K.StartsWith("PhysicsHinge"));
+    }
 }

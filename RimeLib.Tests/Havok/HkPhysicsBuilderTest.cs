@@ -192,4 +192,28 @@ public class HkPhysicsBuilderTest
         var s_ReadMesh = (HkpExtendedMeshShape)((HkpMoppBvTreeShape)((HavokPhysicsContainer)s_Read.NamedVariants[0].Variant!).Shapes[0]).Child!;
         Assert.Same(s_ReadMesh.ShapesSubparts[0].ChildShapes[0], s_ReadMesh.ShapesSubparts[1].ChildShapes[0]);
     }
+
+    /// <summary>The axis leads the frame, right-handed, and both bodies have the same one, as in BF3's own hung objects.</summary>
+    [Theory]
+    [InlineData(4)]
+    [InlineData(8)]
+    public void HangsABodyOnTheWorld(byte p_PointerSize)
+    {
+        HkpConstraintInstance Written(hkpHinge p_Hinge)
+        {
+            var s_Read = HkPackfile.Read(HkPackfile.Write(HkPhysicsBuilder.Build([Box(hkpPlacement.Identity)], p_Hinge), p_PointerSize));
+            return Assert.IsType<HkpConstraintInstance>(Assert.Single(((HavokPhysicsContainer)s_Read.NamedVariants[0].Variant!).Constraints));
+        }
+
+        var s_Limited = Written(new hkpHinge(new Vector3(0, 1.28f, 0), Vector3.UnitX, Vector3.UnitY, (-0.5f, 0.25f), 0.75f));
+        Assert.IsType<HkpBoxShape>(s_Limited.EntityA!.Shape);
+        Assert.Null(s_Limited.EntityB);
+        var s_Data = Assert.IsType<HkpLimitedHingeConstraintData>(s_Limited.Data);
+        Assert.Equal([Vector4.UnitX, Vector4.UnitY, Vector4.UnitZ, new Vector4(0, 1.28f, 0, 0)], s_Data.Transforms.TransformA);
+        Assert.Equal(s_Data.Transforms.TransformA, s_Data.Transforms.TransformB);
+        Assert.Equal((-0.5f, 0.25f, 0.75f), (s_Data.MinAngle, s_Data.MaxAngle, s_Data.MaxFrictionTorque));
+
+        Assert.IsType<HkpHingeConstraintData>(Written(new hkpHinge(Vector3.Zero, Vector3.UnitY, Vector3.UnitZ, null, 0)).Data);
+        Assert.Empty(((HavokPhysicsContainer)HkPhysicsBuilder.Build([Box(hkpPlacement.Identity)]).NamedVariants[0].Variant!).Constraints);
+    }
 }

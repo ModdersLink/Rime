@@ -28,16 +28,37 @@ public static class HkPhysicsBuilder
     /// <summary>What BF3's compressed meshes give for the error of quantising chunk vertices.</summary>
     private const float c_QuantisationError = 0.001f;
 
-    public static HkRootLevelContainer Build(IReadOnlyList<hkpCollisionShape> p_Shapes)
+    public static HkRootLevelContainer Build(IReadOnlyList<hkpCollisionShape> p_Shapes, hkpHinge? p_Hinge = null)
     {
         var s_Container = new HavokPhysicsContainer();
         var s_RootCount = p_Shapes.Select(p_S => p_S.Root + 1).DefaultIfEmpty(0).Max();
         for (var s_Root = 0; s_Root < s_RootCount; ++s_Root)
             s_Container.Shapes.Add(Root(p_Shapes.Where(p_S => p_S.Root == s_Root).ToList()));
+        if (p_Hinge != null)
+            s_Container.Constraints.Add(Hinge(p_Hinge, s_Container.Shapes.FirstOrDefault()));
 
         return new HkRootLevelContainer
         {
             NamedVariants = [new HkRootLevelContainer.NamedVariant("PhysicsContainer", s_Container.ClassName, s_Container)],
+        };
+    }
+
+    /// <summary>
+    /// A hinge as BF3's hung objects have it: the axis first in a frame that is the same for both
+    /// bodies, as the game sets the world's from where it puts the object.
+    /// </summary>
+    private static HkpConstraintInstance Hinge(hkpHinge p_Hinge, HkpShape? p_Shape)
+    {
+        var s_Across = Vector3.Normalize(Vector3.Cross(p_Hinge.Axis, p_Hinge.Up));
+        Vector4[] Frame() => [Point(p_Hinge.Axis), Point(Vector3.Cross(s_Across, p_Hinge.Axis)), Point(s_Across), Point(p_Hinge.Pivot)];
+        var s_Transforms = new HkpSetLocalTransformsAtom { TransformA = Frame(), TransformB = Frame() };
+
+        return new HkpConstraintInstance
+        {
+            Data = p_Hinge.Limits is var (s_Min, s_Max)
+                ? new HkpLimitedHingeConstraintData { Transforms = s_Transforms, MinAngle = s_Min, MaxAngle = s_Max, MaxFrictionTorque = p_Hinge.Friction }
+                : new HkpHingeConstraintData { Transforms = s_Transforms },
+            EntityA = p_Shape != null ? HkpRigidBody.ForConstraint(p_Shape) : null,
         };
     }
 
