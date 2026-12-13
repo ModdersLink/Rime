@@ -16,7 +16,8 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
     /// Builds a level's material grid from the game's grids: rows for the materials of the given
     /// grids (or of every grid), relations from every grid in the game. Every retail grid is a
     /// consistent piece of one global grid, so the rows and relations copied are the ones the game
-    /// uses everywhere. Lists the partitions the relations reference, which have to ship too.
+    /// uses everywhere. Lists the partitions the relations reference, which have to ship too, and adds
+    /// them where asked to.
     /// </summary>
     [CommandDescription("Builds a material grid partition from the mounted game's grids, for the materials of the given grids or of all of them.")]
     public class BuildMaterialGridCommand : Command
@@ -33,11 +34,14 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
         [CommandArgument(Description = "A level partition of this bundle to point at the grid, through its world's RuntimeMaterialGrid.", Optional = true)]
         public string? Level { get; set; }
 
+        [CommandArgument(Description = "Add what the grid's relations reference (impact effects, decals, sounds) to the bundle, which no other bundle loads for a level.", Optional = true)]
+        public bool Carry { get; set; }
+
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
         {
             if (string.IsNullOrWhiteSpace(Partition) || string.IsNullOrWhiteSpace(Materials))
             {
-                p_Writer.WriteLine("usage: build_material_grid <name> <all|grid,grid,...> [id]");
+                p_Writer.WriteLine("usage: build_material_grid <name> <all|grid,grid,...> [id] [level] [carry]");
                 return false;
             }
 
@@ -161,6 +165,20 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
             if (!string.IsNullOrWhiteSpace(Level) && !PointLevelAt(s_BundleContext, s_Converter, s_Generator, Level!.ToLowerInvariant(), s_Reread, p_Writer))
                 return false;
+
+            if (Carry)
+            {
+                if (PartitionClosure.Create(s_BundleContext, Id, [], p_Writer) is not { } s_Closure)
+                    return false;
+
+                var s_Added = s_External.Select(p_R => s_Closure.Add(p_R)).ToList();
+                var s_Unresolved = s_Added.SelectMany(p_A => p_A.Unresolved).Distinct().ToList();
+                p_Writer.WriteLine($"Carries what the relations reference: +{s_Added.Sum(p_A => p_A.Partitions)} partition(s), +{s_Added.Sum(p_A => p_A.Resources)} resource(s), +{s_Added.Sum(p_A => p_A.Chunks)} chunk(s).");
+                foreach (var s_Line in s_Unresolved)
+                    p_Writer.WriteLine($"  unresolved: {s_Line}");
+                if (s_Unresolved.Count > 0)
+                    return false;
+            }
 
             p_Writer.WriteLine($"Built '{s_Name}' from {s_Grids.Count} grids: {s_Rows} materials, {s_Unrelated} material pairs no grid relates (given the default material's relation), {s_External.Count} partitions referenced, {s_Bytes.Length} bytes.");
             return true;
