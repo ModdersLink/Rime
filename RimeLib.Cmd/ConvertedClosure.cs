@@ -214,6 +214,7 @@ namespace RimeLib.Cmd
             ExcludeSkippedSubWorlds(s_Converted, p_Log);
             DropEmptyReferences(s_Converted, p_Log);
             var s_StandInShaders = RebindShaders(s_Converted, p_Log);
+            PointAtLoaded(s_Converted, s_StandInShaders.Concat(s_TargetOwn.Keys), s_SbContext, p_Log);
 
             var s_Writer = EngineInterfaceRegistry.Create<IPartitionGenerator>(((SbBuildingContext)m_Context.Parent!).EngineType);
             foreach (var (s_Name, s_Partition) in s_Converted)
@@ -244,6 +245,66 @@ namespace RimeLib.Cmd
             foreach (var s_Group in s_ChunksLeft.GroupBy(p_C => string.Join('/', p_C.Value.Split('/').Take(2))).OrderByDescending(p_G => p_G.Count()))
                 p_Log.WriteLine($"CHUNKS LEFT {s_Group.Count()} named by {s_Group.Key}/..., e.g. {s_Group.First().Value}");
             return new Result(s_Converted.Count, s_Skipped, s_Resources.Count, s_ConvertedResources, s_ChunksLeft.Count, s_Unresolved);
+        }
+
+        /// <summary>
+        /// Points references at the partition the game has under the name of the one they are to, where that is another
+        /// with a GUID of its own: one of the superbundle's shared bundle, which the game loads first and then skips a
+        /// later one of the name, or one of the target's own that this bundle takes in the converted one's place. A
+        /// reference to the GUID of the one left out is null: a material without its shader is not drawn.
+        /// </summary>
+        /// <param name="p_TargetOwn">The target's own partitions this bundle takes, by name.</param>
+        private void PointAtLoaded(List<(string Name, DatabasePartitionBase Partition)> p_Converted, IEnumerable<string> p_TargetOwn, SbBuildingContext p_SbContext, TextWriter p_Log)
+        {
+            var s_Game = TargetGame() is var (_, s_Mounted) ? s_Mounted : null;
+            var s_TargetReader = EngineInterfaceRegistry.Create<IPartitionConverter>(p_SbContext.EngineType);
+            var s_Held = new Dictionary<string, IObjectVariant>(StringComparer.OrdinalIgnoreCase);
+            foreach (var s_Name in p_TargetOwn)
+                if (s_Game != null && s_Game.TryGetPartition(s_Name.ToLowerInvariant(), out var s_Taken))
+                    s_Held[s_Name] = s_Taken.FirstVariant;
+            if (p_SbContext.SharedConversionBundle is { } s_Shared && p_SbContext.GetBuiltBundle(s_Shared) is { } s_Bundle)
+                foreach (var (s_Name, s_Object) in s_Bundle.Partitions)
+                    s_Held[s_Name] = s_Object as IObjectVariant ?? new BundlePartitionVariant(s_Object, s_Shared);
+            var s_Own = p_Converted.ToDictionary(p_C => p_C.Partition.PartitionGuid, p_C => p_C.Partition.Name);
+            var s_Others = new Dictionary<GUID, (string Name, DatabasePartitionBase Loaded, DataContainerId? Primary)?>();
+
+            (string Name, DatabasePartitionBase Loaded, DataContainerId? Primary)? Other(GUID p_Guid)
+            {
+                if (s_Others.TryGetValue(p_Guid, out var s_Known))
+                    return s_Known;
+
+                DatabasePartitionBase? s_Referenced = null;
+                if (!s_Own.TryGetValue(p_Guid, out var s_Name) && s_Game != null && s_Game.TryGetPartitionByGuid(p_Guid, out s_Name, out var s_Partition))
+                    s_Referenced = s_TargetReader.FromPartitionObject(s_Name, s_Partition.FirstVariant);
+                else if (s_Name != null)
+                    s_Referenced = p_Converted.First(p_C => p_C.Partition.PartitionGuid == p_Guid).Partition;
+
+                if (s_Name == null || !s_Held.TryGetValue(s_Name, out var s_Object))
+                    return s_Others[p_Guid] = null;
+
+                var s_Loaded = s_TargetReader.FromPartitionObject(s_Name, s_Object);
+                return s_Others[p_Guid] = s_Loaded.PartitionGuid == p_Guid ? null
+                    : (s_Name, s_Loaded, s_Referenced?.PartitionGuid == p_Guid ? s_Referenced.PrimaryInstance.InstanceId : null);
+            }
+
+            var s_Counts = new SortedDictionary<string, (int Pointed, int Left)>(StringComparer.Ordinal);
+            foreach (var (_, s_Partition) in p_Converted)
+            foreach (var s_Ref in PartitionReferences.Of(s_Partition).Where(p_R => p_R.PartitionGuid != s_Partition.PartitionGuid))
+            {
+                if (Other(s_Ref.PartitionGuid) is not var (s_Name, s_Loaded, s_Primary))
+                    continue;
+
+                var s_Id = s_Loaded.Instances.Any(p_I => Equals(p_I.InstanceId, s_Ref.InstanceId)) ? s_Ref.InstanceId
+                    : s_Primary == null || Equals(s_Primary, s_Ref.InstanceId) ? s_Loaded.PrimaryInstance.InstanceId
+                    : null;
+                var (s_Pointed, s_Left) = s_Counts.GetValueOrDefault(s_Name);
+                s_Counts[s_Name] = s_Id == null ? (s_Pointed, s_Left + 1) : (s_Pointed + 1, s_Left);
+                if (s_Id != null)
+                    s_Ref.SetValue(s_Loaded.PartitionGuid, s_Id);
+            }
+
+            foreach (var (s_Name, (s_Pointed, s_Left)) in s_Counts)
+                p_Log.WriteLine($"POINTED {s_Pointed} reference(s) to {s_Name} at the one loaded under its name" + (s_Left > 0 ? $"; {s_Left} to an instance it has not got" : ""));
         }
 
         /// <summary>The scale a physics resource of the source places each of its instances in, by the instance's first part.</summary>
