@@ -57,6 +57,20 @@ public sealed class GameSession
 
     public bool IsClosed => m_Closing.IsCancellationRequested;
 
+    /// <summary>The readers that turn this game's assets into engine-neutral data (see <see cref="ReadAsync{TData}"/>).</summary>
+    public AssetData.AssetDataReaders Readers { get; init; } = AssetData.AssetDataReaders.Default;
+
+    /// <summary>
+    /// Reads a mounted asset into its engine-neutral form (<see cref="AssetData.MeshData"/>,
+    /// <see cref="AssetData.TextureData"/>, ...) off the calling thread.
+    /// </summary>
+    /// <exception cref="NotSupportedException">No reader handles the asset in this engine yet.</exception>
+    public Task<TData> ReadAsync<TData>(string p_Name, CancellationToken p_Cancel = default) where TData : AssetData.AssetData
+    {
+        ObjectDisposedException.ThrowIf(IsClosed, this);
+        return Task.Run(() => Readers.Read<TData>(this, p_Name, p_Cancel), p_Cancel);
+    }
+
     /// <summary>
     /// A superbundle or bundle finished mounting. Raised on the mounting thread; marshal to the UI
     /// thread before touching UI. See <see cref="IEngineMounter.Mounted"/>.

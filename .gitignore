@@ -278,3 +278,11 @@ distalpha/
 
 # Compiled Shader Files
 *.spv
+
+# Clear working memory stuff
+# I can't write UIs, so we sloppaing that part
+
+PLAN.md
+CLAUDE.md
+OPENAI.md
+MEMORIES.md

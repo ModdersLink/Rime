@@ -10,6 +10,8 @@
              xmlns:partitionViews="using:RimeLib.UI.Views.Partitions"
              xmlns:assets="using:RimeLib.UI.ViewModels.Assets"
              xmlns:assetViews="using:RimeLib.UI.Views.Assets"
+             xmlns:meshes="using:RimeLib.UI.ViewModels.Meshes"
+             xmlns:meshViews="using:RimeLib.UI.Views.Meshes"
              xmlns:dialogs="using:RimeLib.UI.ViewModels.Dialogs"
              xmlns:dialogViews="using:RimeLib.UI.Views.Dialogs"
              x:Class="RimeLib.UI.App"
@@ -32,6 +34,9 @@
         </DataTemplate>
         <DataTemplate DataType="assets:AssetBrowserViewModel">
             <assetViews:AssetBrowserView />
+        </DataTemplate>
+        <DataTemplate DataType="meshes:MeshViewerViewModel">
+            <meshViews:MeshViewerView />
         </DataTemplate>
         <DataTemplate DataType="partitions:PropertyGridViewModel">
             <partitionViews:PropertyGridView />

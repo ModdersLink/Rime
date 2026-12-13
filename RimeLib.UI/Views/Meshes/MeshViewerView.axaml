@@ -1,0 +1,112 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:RimeLib.UI.ViewModels.Meshes"
+             xmlns:viewports="using:RimeLib.UI.Views.Viewports"
+             x:Class="RimeLib.UI.Views.Meshes.MeshViewerView"
+             x:DataType="vm:MeshViewerViewModel">
+
+  <UserControl.Styles>
+    <Style Selector="ToggleButton.mode">
+      <Setter Property="Padding" Value="8,2" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="MinHeight" Value="24" />
+      <Setter Property="Margin" Value="0,0,2,0" />
+    </Style>
+    <Style Selector="TextBlock.dim">
+      <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+      <Setter Property="FontSize" Value="11" />
+    </Style>
+    <Style Selector="TextBlock.heading">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Margin" Value="0,8,0,4" />
+    </Style>
+  </UserControl.Styles>
+
+  <Grid ColumnDefinitions="*,4,280">
+    <!-- Viewport, with the display toolbar over it. Later siblings draw over the Vulkan image. -->
+    <Panel>
+      <viewports:SceneViewport Scene="{Binding Scene}" Camera="{Binding Camera}" IsOrbitViewer="True" />
+
+      <WrapPanel VerticalAlignment="Top" Margin="6" Opacity="0.9">
+        <ComboBox ItemsSource="{Binding Lods}" SelectedIndex="{Binding SelectedLod}" IsVisible="{Binding IsLoaded}"
+                  MinHeight="24" Padding="8,2" FontSize="12" Margin="0,0,8,0" />
+        <ToggleButton Classes="mode" Content="Grey" IsChecked="{Binding IsGrey}" ToolTip.Tip="Grey, shaded" />
+        <ToggleButton Classes="mode" Content="Subsets" IsChecked="{Binding IsPerSubsetColors}" Margin="0,0,8,0"
+                      ToolTip.Tip="A colour per subset" />
+        <ToggleButton Classes="mode" Content="Shaded" IsChecked="{Binding ShowShaded}" />
+        <ToggleButton Classes="mode" Content="Wireframe" IsChecked="{Binding ShowWireframe}" />
+        <ToggleButton Classes="mode" Content="Normals" IsChecked="{Binding ShowNormals}" />
+        <ToggleButton Classes="mode" Content="Bounds" IsChecked="{Binding ShowBounds}" />
+        <ToggleButton Classes="mode" Content="Grid" IsChecked="{Binding ShowGrid}" Margin="0,0,8,0" />
+        <Button Content="Frame" Command="{Binding FrameCommand}" MinHeight="24" Padding="8,2" FontSize="12"
+                ToolTip.Tip="Show the whole mesh (F)" />
+      </WrapPanel>
+
+      <TextBlock Classes="dim" Text="Left drag orbits · right or middle drag pans · wheel zooms · F frames"
+                 VerticalAlignment="Bottom" Margin="8,6" />
+
+      <StackPanel IsVisible="{Binding IsLoading}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="6">
+        <TextBlock Text="Reading mesh…" HorizontalAlignment="Center" />
+        <ProgressBar IsIndeterminate="True" Width="160" />
+      </StackPanel>
+
+      <Border IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="24" Padding="12"
+              HorizontalAlignment="Center" VerticalAlignment="Center" CornerRadius="4"
+              Background="{DynamicResource SystemControlBackgroundAltHighBrush}">
+        <StackPanel Spacing="6" MaxWidth="480">
+          <TextBlock Text="Couldn't read this mesh:" FontWeight="SemiBold" />
+          <SelectableTextBlock Text="{Binding Error}" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+    </Panel>
+
+    <GridSplitter Grid.Column="1" ResizeDirection="Columns" />
+
+    <!-- Info panel. -->
+    <ScrollViewer Grid.Column="2">
+      <StackPanel Margin="8" IsVisible="{Binding IsLoaded}">
+        <SelectableTextBlock Text="{Binding Name}" TextWrapping="Wrap" FontWeight="SemiBold" />
+        <ItemsControl ItemsSource="{Binding Summary}" Margin="0,4,0,0">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="x:String">
+              <TextBlock Classes="dim" Text="{Binding}" TextWrapping="Wrap" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Classes="heading" Text="Subsets" />
+          <Button Grid.Column="1" Content="Show all" Command="{Binding ShowAllSubsetsCommand}"
+                  Padding="6,1" FontSize="11" VerticalAlignment="Center" />
+        </Grid>
+        <ItemsControl ItemsSource="{Binding Subsets}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:MeshSubsetItem">
+              <Grid ColumnDefinitions="Auto,Auto,*" Margin="0,2" ToolTip.Tip="{Binding Elements}">
+                <CheckBox IsChecked="{Binding IsVisible}" MinWidth="0" Padding="0" Margin="0,0,4,0" VerticalAlignment="Top" />
+                <Border Grid.Column="1" Width="10" Height="10" CornerRadius="2" Margin="0,6,6,0" VerticalAlignment="Top"
+                        Background="{Binding Color}" />
+                <StackPanel Grid.Column="2">
+                  <TextBlock Text="{Binding Material}" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Classes="dim" Text="{Binding Counts}" />
+                  <TextBlock Classes="dim" Text="{Binding Elements}" TextWrapping="Wrap" FontSize="10" />
+                </StackPanel>
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <StackPanel IsVisible="{Binding HasWarnings}">
+          <TextBlock Classes="heading" Text="Not decoded" />
+          <ItemsControl ItemsSource="{Binding Warnings}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="x:String">
+                <TextBlock Classes="dim" Text="{Binding}" TextWrapping="Wrap" Margin="0,0,0,4" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

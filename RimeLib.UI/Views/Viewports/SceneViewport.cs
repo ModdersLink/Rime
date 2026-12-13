@@ -41,6 +41,13 @@ public sealed class SceneViewport : VulkanControl
     public static readonly StyledProperty<Gizmo?> GizmoProperty =
         AvaloniaProperty.Register<SceneViewport, Gizmo?>(nameof(Gizmo));
 
+    /// <summary>
+    /// An orbit viewer (e.g. the mesh viewer): left drag orbits, right or middle drag pans, Alt + right
+    /// drag zooms; nothing is selected. Otherwise the editor's controls (Alt + left orbits, right looks).
+    /// </summary>
+    public static readonly StyledProperty<bool> IsOrbitViewerProperty =
+        AvaloniaProperty.Register<SceneViewport, bool>(nameof(IsOrbitViewer));
+
     public static readonly DirectProperty<SceneViewport, Rect?> MarqueeProperty =
         AvaloniaProperty.RegisterDirect<SceneViewport, Rect?>(nameof(Marquee), p_Viewport => p_Viewport.Marquee);
 
@@ -109,6 +116,12 @@ public sealed class SceneViewport : VulkanControl
     {
         get => GetValue(GizmoProperty);
         set => SetValue(GizmoProperty, value);
+    }
+
+    public bool IsOrbitViewer
+    {
+        get => GetValue(IsOrbitViewerProperty);
+        set => SetValue(IsOrbitViewerProperty, value);
     }
 
     /// <summary>
@@ -216,7 +229,13 @@ public sealed class SceneViewport : VulkanControl
         var s_OnGizmo = s_Button == MouseButton.Left && e.KeyModifiers == KeyModifiers.None &&
                         TryBeginGizmoDrag(ToVector(s_Point.Position));
 
-        m_DragMode = s_OnGizmo ? DragMode.Gizmo : (s_Button, s_Alt, s_Camera.IsOrthographic) switch
+        m_DragMode = s_OnGizmo ? DragMode.Gizmo : IsOrbitViewer ? (s_Button, s_Alt) switch
+        {
+            (MouseButton.Left, _) => DragMode.Orbit,
+            (MouseButton.Right, true) => DragMode.Zoom,
+            (MouseButton.Right or MouseButton.Middle, _) => DragMode.Pan,
+            _ => DragMode.None,
+        } : (s_Button, s_Alt, s_Camera.IsOrthographic) switch
         {
             (MouseButton.Left, false, _) => DragMode.Select,
             (MouseButton.Left, true, false) => DragMode.Orbit,

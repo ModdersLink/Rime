@@ -8,6 +8,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Dock.Model.Controls;
 using Dock.Model.Core;
+using RimeLib.Editor.Assets;
 using RimeLib.Editor.Engine;
 using RimeLib.Editor.Projects;
 using RimeLib.Editor.Sessions;
@@ -40,7 +41,8 @@ public partial class MainViewModel : ViewModelBase
     {
         m_Ui = System.Threading.SynchronizationContext.Current ?? new System.Threading.SynchronizationContext();
         m_Start = new StartViewModel(this);
-        AssetBrowser.OpenRequested += (_, p_Entry) => _ = OpenAssetAsync(p_Entry.Game, p_Entry.Kind, p_Entry.Name);
+        AssetBrowser.OpenRequested += (_, p_Entry) => _ = OpenAssetAsync(new AssetRef(p_Entry.Game, p_Entry.Kind, p_Entry.Name, p_Entry.Type));
+        RegisterViewers();
         m_Factory = new DockFactory(Scene, Selection, Gizmo, LeftTools, () => [AssetBrowser]);
         m_Factory.ActiveDockableChanged += (_, p_Args) =>
         {
@@ -50,6 +52,7 @@ public partial class MainViewModel : ViewModelBase
         };
         m_Factory.DockableHidden += (_, _) => m_Ui.Post(_ => PruneExtraExplorers(), null);
         m_Factory.WindowClosed += (_, _) => m_Ui.Post(_ => PruneExtraExplorers(), null);
+        m_Factory.DockableClosed += (_, p_Args) => OnDockableClosed(p_Args.Dockable);
         ResetLayout();
         RefreshRecentProjects();
     }
@@ -276,6 +279,7 @@ public partial class MainViewModel : ViewModelBase
         s_Project.GameAdded -= OnGameAdded;
         s_Project.GameRemoved -= OnGameRemoved;
         ClosePartitionsOf(null);
+        CloseMeshesOf(null);
         s_Project.Close();
 
         foreach (var s_Explorer in m_Explorers.Values.Concat(m_ExtraExplorers))
@@ -313,6 +317,7 @@ public partial class MainViewModel : ViewModelBase
     private void HideRemovedGame(ProjectGameEntry p_Entry)
     {
         ClosePartitionsOf(p_Entry);
+        CloseMeshesOf(p_Entry);
 
         if (m_Explorers.Remove(p_Entry, out var s_Explorer))
         {
@@ -358,23 +363,85 @@ public partial class MainViewModel : ViewModelBase
 
         var s_Kind = p_Row.Kind switch
         {
-            ExplorerRowKind.Partition => RimeLib.Editor.Assets.AssetKinds.Partition,
-            ExplorerRowKind.Resource => RimeLib.Editor.Assets.AssetKinds.Resource,
-            _ => RimeLib.Editor.Assets.AssetKinds.Chunk,
+            ExplorerRowKind.Partition => AssetKinds.Partition,
+            ExplorerRowKind.Resource => AssetKinds.Resource,
+            _ => AssetKinds.Chunk,
         };
-        _ = OpenAssetAsync(s_Explorer.Entry, s_Kind, p_Row.Name);
+
+        // Resource rows under a type group know their type; the rest are looked up when opened.
+        var s_Type = p_Row.Kind == ExplorerRowKind.Resource ? p_Row.Group : null;
+        _ = OpenAssetAsync(new AssetRef(s_Explorer.Entry, s_Kind, p_Row.Name, s_Type));
     }
 
-    /// <summary>Opens an asset from the explorer or the asset browser. Only partitions have a viewer so far.</summary>
-    private async Task OpenAssetAsync(ProjectGameEntry p_Entry, RimeLib.Editor.Assets.AssetKinds p_Kind, string p_Name)
+    /// <summary>Which viewer opens which asset (Phase 2 step 3). Each new viewer adds itself here.</summary>
+    public AssetOpenerRegistry Viewers { get; } = new();
+
+    private void RegisterViewers()
     {
-        if (p_Kind != RimeLib.Editor.Assets.AssetKinds.Partition)
+        Viewers.Register("Property Grid and Node Graph", AssetKinds.Partition, null, p_Asset => OpenPartitionAsync(p_Asset.Game, p_Asset.Name, null));
+        Viewers.Register("Mesh Viewer", AssetKinds.Resource, ["MeshSet"], p_Asset =>
         {
-            Status = $"{p_Kind} viewers come later in Phase 2: {p_Name}";
+            OpenMesh(p_Asset.Game, p_Asset.Name);
+            return Task.CompletedTask;
+        });
+    }
+
+    // Open mesh viewers by game and name; closing the tab closes the viewer.
+    private readonly Dictionary<(ProjectGameEntry, string), ViewModels.Meshes.MeshViewerViewModel> m_Meshes = new();
+
+    /// <summary>Opens a MeshSet in a mesh viewer document, or brings its open viewer to the front.</summary>
+    private void OpenMesh(ProjectGameEntry p_Entry, string p_Name)
+    {
+        var s_Key = (p_Entry, p_Name.ToLowerInvariant());
+        if (!m_Meshes.TryGetValue(s_Key, out var s_Viewer))
+            m_Meshes[s_Key] = s_Viewer = new ViewModels.Meshes.MeshViewerViewModel(p_Entry, p_Name);
+
+        m_Factory.ShowDocument(s_Viewer);
+    }
+
+    private void OnDockableClosed(Dock.Model.Core.IDockable? p_Dockable)
+    {
+        if (p_Dockable is ViewModels.Meshes.MeshViewerViewModel s_Viewer)
+            m_Meshes.Remove((s_Viewer.Game, s_Viewer.Name.ToLowerInvariant()));
+    }
+
+    /// <summary>Closes the mesh viewers of a game (or of every game).</summary>
+    private void CloseMeshesOf(ProjectGameEntry? p_Entry)
+    {
+        foreach (var (s_Key, s_Viewer) in m_Meshes.Where(p_M => p_Entry is null || p_M.Key.Item1 == p_Entry).ToList())
+        {
+            m_Factory.RemoveDocument(s_Viewer);
+            m_Meshes.Remove(s_Key);
+        }
+    }
+
+    /// <summary>
+    /// Opens an asset from the explorer or the asset browser with its default viewer. A resource's
+    /// type is looked up first when it isn't known, so type-specific viewers are found.
+    /// </summary>
+    private async Task OpenAssetAsync(AssetRef p_Asset)
+    {
+        if (p_Asset is { Kind: AssetKinds.Resource, Type: null } && p_Asset.Game.Session is { IsClosed: false } s_Session &&
+            s_Session.Mounter.TryGetResource(p_Asset.Name, out var s_Resource))
+            p_Asset = p_Asset with { Type = s_Resource.FirstVariant.GetResourceType().ToString() };
+
+        if (Viewers.Find(p_Asset) is not { } s_Viewer)
+        {
+            var s_What = p_Asset.Type is null ? p_Asset.Kind.ToString().ToLowerInvariant() : $"{p_Asset.Type} {p_Asset.Kind.ToString().ToLowerInvariant()}";
+            Status = $"No viewer for {s_What}s yet: {p_Asset.Name}";
             return;
         }
 
-        await OpenPartitionAsync(p_Entry, p_Name, null);
+        try
+        {
+            await s_Viewer.Open(p_Asset);
+        }
+        catch (Exception s_Ex)
+        {
+            Status = null;
+            if (Dialogs is not null)
+                await Dialogs.ShowErrorAsync($"Open with {s_Viewer.Name}", $"{p_Asset.Name}\n\n{s_Ex.Message}");
+        }
     }
 
     /// <summary>
