@@ -181,6 +181,16 @@ public sealed partial class GameExplorerViewModel : Tool
             _ = ToggleExpand(p_Row);
     }
 
+    /// <summary>A partition was asked to open as a level in the main viewports (right-click → Open Level in Viewports).</summary>
+    public event EventHandler<ExplorerRow>? OpenLevelRequested;
+
+    [RelayCommand]
+    private void OpenLevel(ExplorerRow? p_Row)
+    {
+        if (p_Row is { Kind: ExplorerRowKind.Partition })
+            OpenLevelRequested?.Invoke(this, p_Row);
+    }
+
     /// <summary>Right-click "Mount All" on a superbundle (or a bundle's "Mount").</summary>
     [RelayCommand]
     private async Task MountRow(ExplorerRow? p_Row)

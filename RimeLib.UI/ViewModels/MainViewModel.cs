@@ -43,6 +43,11 @@ public partial class MainViewModel : ViewModelBase
         m_Start = new StartViewModel(this);
         AssetBrowser.OpenRequested += (_, p_Entry) => _ = OpenAssetAsync(new AssetRef(p_Entry.Game, p_Entry.Kind, p_Entry.Name, p_Entry.Type));
         RegisterViewers();
+        Level = new ViewModels.Levels.LevelViewModel(Scene, Selection);
+        Level.OpenSourceRequested += (_, p_Source) => _ = OpenPartitionAsync(p_Source.Game, p_Source.Partition, p_Source.Instance);
+        Level.OpenMeshRequested += (_, p_Mesh) =>
+            OpenViewer(new AssetRef(p_Mesh.Game, AssetKinds.Resource, p_Mesh.Mesh, "MeshSet"), "mesh",
+                () => new ViewModels.Meshes.MeshViewerViewModel(p_Mesh.Game, p_Mesh.Mesh));
         m_Factory = new DockFactory(Scene, Selection, Gizmo, LeftTools, () => [AssetBrowser]);
         m_Factory.ActiveDockableChanged += (_, p_Args) =>
         {
@@ -73,6 +78,9 @@ public partial class MainViewModel : ViewModelBase
     public Gizmo Gizmo { get; } = new();
 
     public EditorSettings Settings { get; } = EditorSettings.Load();
+
+    /// <summary>The level shown in the main viewports, and its panel (right dock).</summary>
+    public ViewModels.Levels.LevelViewModel Level { get; }
 
     /// <summary>The asset browser, in the bottom dock.</summary>
     public AssetBrowserViewModel AssetBrowser { get; } = new();
@@ -158,6 +166,7 @@ public partial class MainViewModel : ViewModelBase
 
         var s_Explorer = new GameExplorerViewModel(Project, p_Entry, Dialogs, s_Instance);
         s_Explorer.OpenRequested += OnExplorerOpenRequested;
+        s_Explorer.OpenLevelRequested += OnExplorerOpenLevelRequested;
         m_ExtraExplorers.Add(s_Explorer);
         m_Factory.FloatTool(s_Explorer);
     }
@@ -279,7 +288,8 @@ public partial class MainViewModel : ViewModelBase
         s_Project.GameAdded -= OnGameAdded;
         s_Project.GameRemoved -= OnGameRemoved;
         ClosePartitionsOf(null);
-        CloseMeshesOf(null);
+        CloseViewersOf(null);
+        Level.Close();
         s_Project.Close();
 
         foreach (var s_Explorer in m_Explorers.Values.Concat(m_ExtraExplorers))
@@ -302,7 +312,13 @@ public partial class MainViewModel : ViewModelBase
     private void OnGameRemoved(object? p_Sender, ProjectGameEntry p_Entry) => m_Ui.Post(_ => HideRemovedGame(p_Entry), null);
 
     // A session opened or closed: New Explorer Window lists only games with an open session.
-    private void OnGameChanged(object? p_Sender, ProjectGameEntry p_Entry) => m_Ui.Post(_ => RefreshWindowMenu(), null);
+    // A closed session takes its level out of the viewports.
+    private void OnGameChanged(object? p_Sender, ProjectGameEntry p_Entry) => m_Ui.Post(_ =>
+    {
+        if (Level.Game == p_Entry && p_Entry.Session is not { IsClosed: false })
+            Level.Close();
+        RefreshWindowMenu();
+    }, null);
 
     private void ShowAddedGame(ProjectGameEntry p_Entry)
     {
@@ -317,7 +333,9 @@ public partial class MainViewModel : ViewModelBase
     private void HideRemovedGame(ProjectGameEntry p_Entry)
     {
         ClosePartitionsOf(p_Entry);
-        CloseMeshesOf(p_Entry);
+        CloseViewersOf(p_Entry);
+        if (Level.Game == p_Entry)
+            Level.Close();
 
         if (m_Explorers.Remove(p_Entry, out var s_Explorer))
         {
@@ -353,8 +371,29 @@ public partial class MainViewModel : ViewModelBase
 
         var s_Explorer = new GameExplorerViewModel(Project!, p_Entry, Dialogs);
         s_Explorer.OpenRequested += OnExplorerOpenRequested;
+        s_Explorer.OpenLevelRequested += OnExplorerOpenLevelRequested;
         m_Explorers[p_Entry] = s_Explorer;
     }
+
+    private async void OnExplorerOpenLevelRequested(object? p_Sender, ExplorerRow p_Row)
+    {
+        if (p_Sender is not GameExplorerViewModel s_Explorer)
+            return;
+
+        m_Factory.ShowRightTool(Level);
+        try
+        {
+            await Level.OpenAsync(s_Explorer.Entry, p_Row.Name);
+        }
+        catch (Exception s_Ex)
+        {
+            if (Dialogs is not null)
+                await Dialogs.ShowErrorAsync("Open Level", $"{p_Row.Name}\n\n{s_Ex.Message}");
+        }
+    }
+
+    [RelayCommand]
+    private void ShowLevel() => m_Factory.ShowRightTool(Level);
 
     private void OnExplorerOpenRequested(object? p_Sender, ExplorerRow p_Row)
     {
@@ -381,37 +420,45 @@ public partial class MainViewModel : ViewModelBase
         Viewers.Register("Property Grid and Node Graph", AssetKinds.Partition, null, p_Asset => OpenPartitionAsync(p_Asset.Game, p_Asset.Name, null));
         Viewers.Register("Mesh Viewer", AssetKinds.Resource, ["MeshSet"], p_Asset =>
         {
-            OpenMesh(p_Asset.Game, p_Asset.Name);
+            OpenViewer(p_Asset, "mesh", () => new ViewModels.Meshes.MeshViewerViewModel(p_Asset.Game, p_Asset.Name));
+            return Task.CompletedTask;
+        });
+        Viewers.Register("Texture Viewer", AssetKinds.Resource, ["DxTexture"], p_Asset =>
+        {
+            OpenViewer(p_Asset, "texture", () => new ViewModels.Textures.TextureViewerViewModel(p_Asset.Game, p_Asset.Name));
             return Task.CompletedTask;
         });
     }
 
-    // Open mesh viewers by game and name; closing the tab closes the viewer.
-    private readonly Dictionary<(ProjectGameEntry, string), ViewModels.Meshes.MeshViewerViewModel> m_Meshes = new();
+    // Open asset viewers (meshes, textures, ...) by game, viewer kind and asset name; closing the tab closes the viewer.
+    private readonly Dictionary<(ProjectGameEntry Game, string Kind, string Name), IDockable> m_AssetViewers = new();
 
-    /// <summary>Opens a MeshSet in a mesh viewer document, or brings its open viewer to the front.</summary>
-    private void OpenMesh(ProjectGameEntry p_Entry, string p_Name)
+    /// <summary>
+    /// Shows a viewer document for an asset: the open one of this <paramref name="p_Kind"/> is brought
+    /// to the front, otherwise <paramref name="p_Create"/> makes one.
+    /// </summary>
+    private void OpenViewer(AssetRef p_Asset, string p_Kind, Func<IDockable> p_Create)
     {
-        var s_Key = (p_Entry, p_Name.ToLowerInvariant());
-        if (!m_Meshes.TryGetValue(s_Key, out var s_Viewer))
-            m_Meshes[s_Key] = s_Viewer = new ViewModels.Meshes.MeshViewerViewModel(p_Entry, p_Name);
+        var s_Key = (p_Asset.Game, p_Kind, p_Asset.Name.ToLowerInvariant());
+        if (!m_AssetViewers.TryGetValue(s_Key, out var s_Viewer))
+            m_AssetViewers[s_Key] = s_Viewer = p_Create();
 
         m_Factory.ShowDocument(s_Viewer);
     }
 
     private void OnDockableClosed(Dock.Model.Core.IDockable? p_Dockable)
     {
-        if (p_Dockable is ViewModels.Meshes.MeshViewerViewModel s_Viewer)
-            m_Meshes.Remove((s_Viewer.Game, s_Viewer.Name.ToLowerInvariant()));
+        foreach (var s_Key in m_AssetViewers.Where(p_V => p_V.Value == p_Dockable).Select(p_V => p_V.Key).ToList())
+            m_AssetViewers.Remove(s_Key);
     }
 
-    /// <summary>Closes the mesh viewers of a game (or of every game).</summary>
-    private void CloseMeshesOf(ProjectGameEntry? p_Entry)
+    /// <summary>Closes the asset viewers of a game (or of every game).</summary>
+    private void CloseViewersOf(ProjectGameEntry? p_Entry)
     {
-        foreach (var (s_Key, s_Viewer) in m_Meshes.Where(p_M => p_Entry is null || p_M.Key.Item1 == p_Entry).ToList())
+        foreach (var (s_Key, s_Viewer) in m_AssetViewers.Where(p_V => p_Entry is null || p_V.Key.Game == p_Entry).ToList())
         {
             m_Factory.RemoveDocument(s_Viewer);
-            m_Meshes.Remove(s_Key);
+            m_AssetViewers.Remove(s_Key);
         }
     }
 
@@ -549,6 +596,7 @@ public partial class MainViewModel : ViewModelBase
         }
 
         ToolMenu.Add(new MenuEntry(AssetBrowser.Title ?? "Asset Browser", ShowAssetBrowserCommand, AssetBrowser));
+        ToolMenu.Add(new MenuEntry(Level.Title ?? "Level", ShowLevelCommand, Level));
 
         if (m_Factory.Tool3 is { } s_Tool3)
             ToolMenu.Add(new MenuEntry(s_Tool3.Title ?? "Tool3", ShowToolCommand, s_Tool3));

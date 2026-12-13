@@ -28,7 +28,7 @@ public sealed class GizmoDrag
         m_Mode = p_Mode;
         Handle = p_Handle;
         m_Frame = p_Frame;
-        m_Originals = p_Selection.Objects.ToDictionary(p_Object => p_Object, p_Object => p_Object.Transform);
+        m_Originals = p_Selection.Movable.ToDictionary(p_Object => p_Object, p_Object => p_Object.Transform);
         m_StartPoint = p_Point;
         m_StartPosition = GetDragPosition(p_Projection.GetRay(p_Point)) ?? p_Frame.Pivot;
 

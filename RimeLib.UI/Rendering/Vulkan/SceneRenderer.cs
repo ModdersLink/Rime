@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Numerics;
 using RimeLib.Editor.Engine;
 using Silk.NET.Core.Native;
@@ -31,12 +32,21 @@ public sealed unsafe class SceneRenderer
     private readonly PipelineLayout m_OutlineLayout;
     private readonly Pipeline m_TrianglePipeline;
     private readonly Pipeline m_LinePipeline;
+    private readonly Pipeline m_BlendedTrianglePipeline;
+    private readonly Pipeline m_BlendedLinePipeline;
     private readonly Pipeline m_MaskPipeline;
     private readonly Pipeline m_OutlinePipeline;
     private readonly Pipeline m_OverlayPipeline;
 
-    // Meshes stay uploaded for the renderer's lifetime. Add eviction once scenes load and unload assets.
+    // Meshes are uploaded on first use and freed once no frame has drawn them for a while (see Evict).
     private readonly Dictionary<Mesh, GpuMesh> m_Meshes = [];
+    private long m_RenderCount;
+
+    // Scratch lists reused by every frame.
+    private readonly Dictionary<Mesh, List<SceneObject>> m_Opaque = [];
+    private readonly List<(SceneObject Object, float Depth)> m_Blended = [];
+    private readonly List<SceneObject> m_Selected = [];
+    private InstanceData[] m_Instances = new InstanceData[256];
 
     private SceneRenderer(VulkanContext p_Context)
     {
@@ -48,29 +58,52 @@ public sealed unsafe class SceneRenderer
         m_OutlineLayout = CreatePipelineLayout((uint)sizeof(OutlineConstants), ShaderStageFlags.FragmentBit, &s_MaskLayout);
 
         var s_MeshVertex = CreateShaderModule("mesh.vert.spv");
+        var s_InstancedVertex = CreateShaderModule("mesh_instanced.vert.spv");
         var s_MeshFragment = CreateShaderModule("mesh.frag.spv");
         var s_MaskFragment = CreateShaderModule("mask.frag.spv");
         var s_FullscreenVertex = CreateShaderModule("fullscreen.vert.spv");
         var s_OutlineFragment = CreateShaderModule("outline.frag.spv");
 
-        m_TrianglePipeline = CreatePipeline(new PipelineDescription(s_MeshVertex, s_MeshFragment, m_MeshLayout, s_Passes.Scene)
+        // Scene objects are drawn instanced (one draw per mesh); the push constants are the view-projection and view.
+        m_TrianglePipeline = CreatePipeline(new PipelineDescription(s_InstancedVertex, s_MeshFragment, m_MeshLayout, s_Passes.Scene)
         {
             Topology = PrimitiveTopology.TriangleList,
             UsesVertices = true,
+            UsesInstances = true,
             UsesDepth = true,
         });
-        m_LinePipeline = CreatePipeline(new PipelineDescription(s_MeshVertex, s_MeshFragment, m_MeshLayout, s_Passes.Scene)
+        m_LinePipeline = CreatePipeline(new PipelineDescription(s_InstancedVertex, s_MeshFragment, m_MeshLayout, s_Passes.Scene)
         {
             Topology = PrimitiveTopology.LineList,
             UsesVertices = true,
+            UsesInstances = true,
             UsesDepth = true,
         });
 
-        // No depth test: the whole silhouette is outlined, also where other objects hide it.
-        m_MaskPipeline = CreatePipeline(new PipelineDescription(s_MeshVertex, s_MaskFragment, m_MeshLayout, s_Passes.Mask)
+        // Partly transparent objects: blended over the opaque ones, depth-tested but not written, so they hide nothing.
+        m_BlendedTrianglePipeline = CreatePipeline(new PipelineDescription(s_InstancedVertex, s_MeshFragment, m_MeshLayout, s_Passes.Scene)
         {
             Topology = PrimitiveTopology.TriangleList,
             UsesVertices = true,
+            UsesInstances = true,
+            UsesDepth = true,
+            IsBlended = true,
+        });
+        m_BlendedLinePipeline = CreatePipeline(new PipelineDescription(s_InstancedVertex, s_MeshFragment, m_MeshLayout, s_Passes.Scene)
+        {
+            Topology = PrimitiveTopology.LineList,
+            UsesVertices = true,
+            UsesInstances = true,
+            UsesDepth = true,
+            IsBlended = true,
+        });
+
+        // No depth test: the whole silhouette is outlined, also where other objects hide it.
+        m_MaskPipeline = CreatePipeline(new PipelineDescription(s_InstancedVertex, s_MaskFragment, m_MeshLayout, s_Passes.Mask)
+        {
+            Topology = PrimitiveTopology.TriangleList,
+            UsesVertices = true,
+            UsesInstances = true,
         });
         m_OutlinePipeline = CreatePipeline(new PipelineDescription(s_FullscreenVertex, s_OutlineFragment, m_OutlineLayout, s_Passes.Outline)
         {
@@ -83,7 +116,7 @@ public sealed unsafe class SceneRenderer
             UsesDepth = true,
         });
 
-        foreach (var s_Module in (ReadOnlySpan<ShaderModule>)[s_MeshVertex, s_MeshFragment, s_MaskFragment, s_FullscreenVertex, s_OutlineFragment])
+        foreach (var s_Module in (ReadOnlySpan<ShaderModule>)[s_MeshVertex, s_InstancedVertex, s_MeshFragment, s_MaskFragment, s_FullscreenVertex, s_OutlineFragment])
             p_Context.Api.DestroyShaderModule(p_Context.Device, s_Module, null);
     }
 
@@ -106,28 +139,48 @@ public sealed unsafe class SceneRenderer
         var s_View = p_Camera.View;
         var s_ViewProjection = s_View * p_Camera.GetProjection((float)p_Target.Width / p_Target.Height);
 
-        // 1. The scene.
+        ++m_RenderCount;
+        Gather(p_Scene, p_Selection, s_View);
+        var s_Instances = p_Target.Instances;
+        var s_Constants = new MeshConstants(s_ViewProjection, s_View);
+
+        // 1. The scene: opaque objects instanced per mesh, then the blended ones back to front.
         var s_Clear = p_Settings.ClearColor;
         BeginPass(p_CommandBuffer, s_Passes.Scene, p_Target.Scene, p_Target,
             new ClearValue(new ClearColorValue(s_Clear.X, s_Clear.Y, s_Clear.Z, 1f)),
             new ClearValue(depthStencil: new ClearDepthStencilValue(1f, 0)));
 
-        foreach (var s_Object in p_Scene.Objects)
+        var s_Count = 0;
+        var s_Draws = new List<(Mesh Mesh, Pipeline Pipeline, int First, int Count)>();
+        foreach (var (s_Mesh, s_Objects) in m_Opaque)
         {
-            var s_Pipeline = s_Object.Mesh.Topology == MeshTopology.Lines ? m_LinePipeline : m_TrianglePipeline;
-            DrawMesh(p_CommandBuffer, s_Pipeline, s_Object.Mesh, s_Object.Transform, s_View, s_ViewProjection);
+            s_Draws.Add((s_Mesh, s_Mesh.Topology == MeshTopology.Lines ? m_LinePipeline : m_TrianglePipeline, s_Count, s_Objects.Count));
+            foreach (var s_Object in s_Objects)
+                AddInstance(ref s_Count, s_Object);
         }
+
+        foreach (var (s_Object, _) in m_Blended)
+        {
+            s_Draws.Add((s_Object.Mesh, s_Object.Mesh.Topology == MeshTopology.Lines ? m_BlendedLinePipeline : m_BlendedTrianglePipeline, s_Count, 1));
+            AddInstance(ref s_Count, s_Object);
+        }
+
+        var s_MaskFirst = s_Count;
+        foreach (var s_Object in m_Selected)
+            AddInstance(ref s_Count, s_Object);
+
+        s_Instances.Write(m_Instances.AsSpan(0, s_Count));
+
+        foreach (var s_Draw in s_Draws)
+            DrawInstances(p_CommandBuffer, s_Draw.Pipeline, s_Draw.Mesh, s_Instances, s_Draw.First, s_Draw.Count, s_Constants);
 
         m_Context.Api.CmdEndRenderPass(p_CommandBuffer);
 
         // 2. The selected objects into the mask (cleared to "nothing selected").
         BeginPass(p_CommandBuffer, s_Passes.Mask, p_Target.Mask, p_Target, new ClearValue(new ClearColorValue(0f, 0f, 0f, 0f)));
 
-        foreach (var s_Object in p_Scene.Objects)
-        {
-            if (s_Object.Mesh.Topology == MeshTopology.Triangles && p_Selection.Contains(s_Object))
-                DrawMesh(p_CommandBuffer, m_MaskPipeline, s_Object.Mesh, s_Object.Transform, s_View, s_ViewProjection);
-        }
+        for (var i = 0; i < m_Selected.Count; ++i)
+            DrawInstances(p_CommandBuffer, m_MaskPipeline, m_Selected[i].Mesh, s_Instances, s_MaskFirst + i, 1, s_Constants);
 
         m_Context.Api.CmdEndRenderPass(p_CommandBuffer);
 
@@ -148,6 +201,97 @@ public sealed unsafe class SceneRenderer
             DrawMesh(p_CommandBuffer, m_OverlayPipeline, s_Instance.Mesh, s_Instance.Transform, s_View, s_ViewProjection);
 
         s_Api.CmdEndRenderPass(p_CommandBuffer);
+
+        if (m_RenderCount % c_EvictEvery == 0)
+            Evict();
+    }
+
+    /// <summary>
+    /// Sorts the scene's drawable objects: opaque ones by mesh, blended ones back to front, and the
+    /// selected ones for the mask. Hidden, fully transparent and empty objects are left out.
+    /// </summary>
+    private void Gather(Scene p_Scene, Selection p_Selection, Matrix4x4 p_View)
+    {
+        foreach (var s_List in m_Opaque.Values)
+            s_List.Clear();
+        m_Blended.Clear();
+        m_Selected.Clear();
+
+        foreach (var s_Object in p_Scene.Objects)
+        {
+            if (!s_Object.IsVisible || s_Object.Opacity <= 0 || s_Object.Mesh.Indices.Length == 0)
+                continue;
+
+            if (s_Object.Opacity < 1)
+            {
+                // View space looks down -Z: the most negative Z is the furthest away, drawn first.
+                m_Blended.Add((s_Object, Vector3.Transform(s_Object.Bounds.Center, p_View).Z));
+            }
+            else
+            {
+                if (!m_Opaque.TryGetValue(s_Object.Mesh, out var s_List))
+                    m_Opaque[s_Object.Mesh] = s_List = [];
+                s_List.Add(s_Object);
+            }
+
+            if (s_Object.Mesh.Topology == MeshTopology.Triangles && p_Selection.Contains(s_Object))
+                m_Selected.Add(s_Object);
+        }
+
+        m_Blended.Sort((p_A, p_B) => p_A.Depth.CompareTo(p_B.Depth));
+
+        // Forget meshes no longer in the scene, so the lists don't keep them alive.
+        foreach (var s_Mesh in m_Opaque.Where(p_Pair => p_Pair.Value.Count == 0).Select(p_Pair => p_Pair.Key).ToList())
+            m_Opaque.Remove(s_Mesh);
+    }
+
+    private void AddInstance(ref int p_Count, SceneObject p_Object)
+    {
+        if (p_Count == m_Instances.Length)
+            Array.Resize(ref m_Instances, m_Instances.Length * 2);
+        m_Instances[p_Count++] = new InstanceData(p_Object.Transform, new Vector4(p_Object.Opacity, 0, 0, 0));
+    }
+
+    private void DrawInstances(CommandBuffer p_CommandBuffer, Pipeline p_Pipeline, Mesh p_Mesh, InstanceBuffer p_Instances,
+        int p_First, int p_Count, MeshConstants p_Constants)
+    {
+        if (p_Mesh.Indices.Length == 0 || p_Count == 0)
+            return;
+
+        var s_Mesh = Upload(p_Mesh);
+        var s_Api = m_Context.Api;
+        s_Api.CmdBindPipeline(p_CommandBuffer, PipelineBindPoint.Graphics, p_Pipeline);
+        s_Api.CmdPushConstants(p_CommandBuffer, m_MeshLayout, ShaderStageFlags.VertexBit, 0, (uint)sizeof(MeshConstants), &p_Constants);
+        s_Mesh.Draw(p_CommandBuffer, p_Instances.Buffer, (uint)p_First, (uint)p_Count);
+    }
+
+    private GpuMesh Upload(Mesh p_Mesh)
+    {
+        if (!m_Meshes.TryGetValue(p_Mesh, out var s_Mesh))
+            m_Meshes[p_Mesh] = s_Mesh = new GpuMesh(m_Context, p_Mesh);
+        s_Mesh.LastUsed = m_RenderCount;
+        return s_Mesh;
+    }
+
+    private const int c_EvictEvery = 256;
+    private const int c_EvictAfter = 1024;
+
+    /// <summary>
+    /// Frees the GPU copies of meshes no render has used in the last <see cref="c_EvictAfter"/> renders
+    /// (e.g. those of a level that was closed). Waits for the device first, as an older frame may still read them.
+    /// </summary>
+    private void Evict()
+    {
+        var s_Stale = m_Meshes.Where(p_Pair => p_Pair.Value.LastUsed < m_RenderCount - c_EvictAfter).ToList();
+        if (s_Stale.Count == 0)
+            return;
+
+        m_Context.Api.DeviceWaitIdle(m_Context.Device);
+        foreach (var (s_Mesh, s_Gpu) in s_Stale)
+        {
+            s_Gpu.Destroy();
+            m_Meshes.Remove(s_Mesh);
+        }
     }
 
     private void BeginPass(CommandBuffer p_CommandBuffer, RenderPass p_Pass, Framebuffer p_Framebuffer, RenderTarget p_Target,
@@ -181,9 +325,7 @@ public sealed unsafe class SceneRenderer
         if (p_Mesh.Indices.Length == 0)
             return;
 
-        if (!m_Meshes.TryGetValue(p_Mesh, out var s_Mesh))
-            m_Meshes[p_Mesh] = s_Mesh = new GpuMesh(m_Context, p_Mesh);
-
+        var s_Mesh = Upload(p_Mesh);
         var s_Api = m_Context.Api;
         s_Api.CmdBindPipeline(p_CommandBuffer, PipelineBindPoint.Graphics, p_Pipeline);
 
@@ -191,13 +333,14 @@ public sealed unsafe class SceneRenderer
         s_Api.CmdPushConstants(p_CommandBuffer, m_MeshLayout, ShaderStageFlags.VertexBit, 0,
             (uint)sizeof(MeshConstants), &s_Constants);
 
-        s_Mesh.Draw(p_CommandBuffer);
+        s_Mesh.Draw(p_CommandBuffer, null, 0, 1);
     }
 
     /// <summary>
-    /// Per-draw data of a mesh, laid out as in mesh.vert.
+    /// Per-draw data of a mesh, laid out as in mesh.vert (model-view-projection, model-view) and
+    /// mesh_instanced.vert (view-projection, view).
     /// </summary>
-    private readonly record struct MeshConstants(Matrix4x4 ModelViewProjection, Matrix4x4 ModelView);
+    private readonly record struct MeshConstants(Matrix4x4 First, Matrix4x4 Second);
 
     /// <summary>
     /// The outline's colour and width, laid out as in outline.frag.
@@ -252,7 +395,13 @@ public sealed unsafe class SceneRenderer
         /// <summary>Reads <see cref="RimeLib.Editor.Engine.Vertex"/> data from a vertex buffer.</summary>
         public bool UsesVertices { get; init; }
 
+        /// <summary>Also reads <see cref="InstanceData"/> per instance, from a second buffer.</summary>
+        public bool UsesInstances { get; init; }
+
         public bool UsesDepth { get; init; }
+
+        /// <summary>Alpha-blended, with depth tested but not written.</summary>
+        public bool IsBlended { get; init; }
     }
 
     private Pipeline CreatePipeline(PipelineDescription p_Description)
@@ -278,19 +427,28 @@ public sealed unsafe class SceneRenderer
                 },
             };
 
-            var s_Binding = new VertexInputBindingDescription(0, (uint)sizeof(Vertex), VertexInputRate.Vertex);
+            var s_Bindings = stackalloc VertexInputBindingDescription[]
+            {
+                new(0, (uint)sizeof(Vertex), VertexInputRate.Vertex),
+                new(1, (uint)sizeof(InstanceData), VertexInputRate.Instance),
+            };
             var s_Attributes = stackalloc VertexInputAttributeDescription[]
             {
                 new(0, 0, Format.R32G32B32Sfloat, 0),
                 new(1, 0, Format.R32G32B32Sfloat, 12),
                 new(2, 0, Format.R32G32B32Sfloat, 24),
+                new(3, 1, Format.R32G32B32A32Sfloat, 0),
+                new(4, 1, Format.R32G32B32A32Sfloat, 16),
+                new(5, 1, Format.R32G32B32A32Sfloat, 32),
+                new(6, 1, Format.R32G32B32A32Sfloat, 48),
+                new(7, 1, Format.R32G32B32A32Sfloat, 64),
             };
             var s_VertexInput = new PipelineVertexInputStateCreateInfo
             {
                 SType = StructureType.PipelineVertexInputStateCreateInfo,
-                VertexBindingDescriptionCount = p_Description.UsesVertices ? 1u : 0u,
-                PVertexBindingDescriptions = &s_Binding,
-                VertexAttributeDescriptionCount = p_Description.UsesVertices ? 3u : 0u,
+                VertexBindingDescriptionCount = p_Description.UsesInstances ? 2u : p_Description.UsesVertices ? 1u : 0u,
+                PVertexBindingDescriptions = s_Bindings,
+                VertexAttributeDescriptionCount = p_Description.UsesInstances ? 8u : p_Description.UsesVertices ? 3u : 0u,
                 PVertexAttributeDescriptions = s_Attributes,
             };
 
@@ -333,13 +491,21 @@ public sealed unsafe class SceneRenderer
             {
                 SType = StructureType.PipelineDepthStencilStateCreateInfo,
                 DepthTestEnable = p_Description.UsesDepth,
-                DepthWriteEnable = p_Description.UsesDepth,
+                DepthWriteEnable = p_Description.UsesDepth && !p_Description.IsBlended,
                 DepthCompareOp = CompareOp.LessOrEqual,
             };
+            // Blending keeps the target's alpha (opaque), so the composited viewport doesn't turn see-through.
             var s_BlendAttachment = new PipelineColorBlendAttachmentState
             {
                 ColorWriteMask = ColorComponentFlags.RBit | ColorComponentFlags.GBit |
                                  ColorComponentFlags.BBit | ColorComponentFlags.ABit,
+                BlendEnable = p_Description.IsBlended,
+                SrcColorBlendFactor = BlendFactor.SrcAlpha,
+                DstColorBlendFactor = BlendFactor.OneMinusSrcAlpha,
+                ColorBlendOp = BlendOp.Add,
+                SrcAlphaBlendFactor = BlendFactor.Zero,
+                DstAlphaBlendFactor = BlendFactor.One,
+                AlphaBlendOp = BlendOp.Add,
             };
             var s_ColorBlend = new PipelineColorBlendStateCreateInfo
             {
@@ -399,14 +565,29 @@ public sealed unsafe class SceneRenderer
             m_IndexCount = (uint)p_Mesh.Indices.Length;
         }
 
-        public void Draw(CommandBuffer p_CommandBuffer)
+        /// <summary>The render count at which a frame last drew it.</summary>
+        public long LastUsed { get; set; }
+
+        /// <summary>Draws <paramref name="p_Count"/> instances from <paramref name="p_Instances"/> (binding 1), or once without.</summary>
+        public void Draw(CommandBuffer p_CommandBuffer, Buffer? p_Instances, uint p_First, uint p_Count)
         {
             var s_Api = m_Context.Api;
             ulong s_Offset = 0;
             var s_VertexBuffer = m_VertexBuffer;
             s_Api.CmdBindVertexBuffers(p_CommandBuffer, 0, 1, &s_VertexBuffer, &s_Offset);
+            if (p_Instances is { } s_Instances)
+                s_Api.CmdBindVertexBuffers(p_CommandBuffer, 1, 1, &s_Instances, &s_Offset);
             s_Api.CmdBindIndexBuffer(p_CommandBuffer, m_IndexBuffer, 0, IndexType.Uint32);
-            s_Api.CmdDrawIndexed(p_CommandBuffer, m_IndexCount, 1, 0, 0, 0);
+            s_Api.CmdDrawIndexed(p_CommandBuffer, m_IndexCount, p_Count, 0, 0, p_First);
+        }
+
+        public void Destroy()
+        {
+            var s_Api = m_Context.Api;
+            s_Api.DestroyBuffer(m_Context.Device, m_VertexBuffer, null);
+            s_Api.FreeMemory(m_Context.Device, m_VertexMemory, null);
+            s_Api.DestroyBuffer(m_Context.Device, m_IndexBuffer, null);
+            s_Api.FreeMemory(m_Context.Device, m_IndexMemory, null);
         }
 
         private (Buffer, DeviceMemory) CreateBuffer<T>(ReadOnlySpan<T> p_Data, BufferUsageFlags p_Usage) where T : unmanaged

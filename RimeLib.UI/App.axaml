@@ -12,6 +12,10 @@
              xmlns:assetViews="using:RimeLib.UI.Views.Assets"
              xmlns:meshes="using:RimeLib.UI.ViewModels.Meshes"
              xmlns:meshViews="using:RimeLib.UI.Views.Meshes"
+             xmlns:textures="using:RimeLib.UI.ViewModels.Textures"
+             xmlns:textureViews="using:RimeLib.UI.Views.Textures"
+             xmlns:levels="using:RimeLib.UI.ViewModels.Levels"
+             xmlns:levelViews="using:RimeLib.UI.Views.Levels"
              xmlns:dialogs="using:RimeLib.UI.ViewModels.Dialogs"
              xmlns:dialogViews="using:RimeLib.UI.Views.Dialogs"
              x:Class="RimeLib.UI.App"
@@ -37,6 +41,12 @@
         </DataTemplate>
         <DataTemplate DataType="meshes:MeshViewerViewModel">
             <meshViews:MeshViewerView />
+        </DataTemplate>
+        <DataTemplate DataType="textures:TextureViewerViewModel">
+            <textureViews:TextureViewerView />
+        </DataTemplate>
+        <DataTemplate DataType="levels:LevelViewModel">
+            <levelViews:LevelView />
         </DataTemplate>
         <DataTemplate DataType="partitions:PropertyGridViewModel">
             <partitionViews:PropertyGridView />

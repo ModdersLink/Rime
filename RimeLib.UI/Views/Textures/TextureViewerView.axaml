@@ -1,0 +1,137 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:RimeLib.UI.ViewModels.Textures"
+             xmlns:views="using:RimeLib.UI.Views.Textures"
+             x:Class="RimeLib.UI.Views.Textures.TextureViewerView"
+             x:DataType="vm:TextureViewerViewModel">
+
+  <UserControl.Styles>
+    <Style Selector="ToggleButton.mode">
+      <Setter Property="Padding" Value="8,2" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="MinHeight" Value="24" />
+      <Setter Property="MinWidth" Value="28" />
+      <Setter Property="Margin" Value="0,0,2,0" />
+    </Style>
+    <Style Selector="Button.tool">
+      <Setter Property="Padding" Value="8,2" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="MinHeight" Value="24" />
+      <Setter Property="Margin" Value="0,0,2,0" />
+    </Style>
+    <Style Selector="ComboBox.tool">
+      <Setter Property="Padding" Value="8,2" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="MinHeight" Value="24" />
+      <Setter Property="Margin" Value="0,0,8,0" />
+    </Style>
+    <Style Selector="TextBlock.dim">
+      <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+      <Setter Property="FontSize" Value="11" />
+    </Style>
+    <Style Selector="TextBlock.heading">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Margin" Value="0,8,0,4" />
+    </Style>
+  </UserControl.Styles>
+
+  <Grid ColumnDefinitions="*,4,280">
+    <Grid RowDefinitions="Auto,*,Auto">
+      <!-- Surface and display toolbar. -->
+      <WrapPanel Margin="6" IsVisible="{Binding IsLoaded}">
+        <ComboBox Classes="tool" ItemsSource="{Binding Layers}" SelectedIndex="{Binding SelectedLayer}"
+                  IsVisible="{Binding HasLayers}" ToolTip.Tip="{Binding LayerLabel}" />
+        <ComboBox Classes="tool" ItemsSource="{Binding Mips}" SelectedIndex="{Binding SelectedMip}" ToolTip.Tip="Mip level" />
+        <StackPanel Orientation="Horizontal" IsVisible="{Binding HasDepthSlices}" Margin="0,0,8,0" Spacing="4">
+          <TextBlock Text="Depth" VerticalAlignment="Center" FontSize="12" />
+          <NumericUpDown Value="{Binding DepthSlice}" Minimum="0" Maximum="{Binding MaxDepthSlice}" Increment="1"
+                         FormatString="0" MinHeight="24" Width="110" FontSize="12" />
+        </StackPanel>
+
+        <ToggleButton Classes="mode" Content="R" IsChecked="{Binding ShowRed}" ToolTip.Tip="Red" />
+        <ToggleButton Classes="mode" Content="G" IsChecked="{Binding ShowGreen}" IsEnabled="{Binding HasGreen}" ToolTip.Tip="Green" />
+        <ToggleButton Classes="mode" Content="B" IsChecked="{Binding ShowBlue}" IsEnabled="{Binding HasBlue}" ToolTip.Tip="Blue" />
+        <ToggleButton Classes="mode" Content="A" IsChecked="{Binding ShowAlpha}" IsEnabled="{Binding HasAlpha}"
+                      ToolTip.Tip="Alpha. With only one channel ticked, it's shown as grey." />
+        <ToggleButton Classes="mode" Content="Blend" IsChecked="{Binding BlendAlpha}" IsEnabled="{Binding HasAlpha}" Margin="0,0,8,0"
+                      ToolTip.Tip="Alpha makes texels transparent over the checkerboard; off, alpha is ignored" />
+
+        <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,8,0">
+          <TextBlock Text="Exposure" VerticalAlignment="Center" FontSize="12" />
+          <Slider Value="{Binding Exposure}" Minimum="-10" Maximum="10" SmallChange="0.5" LargeChange="1"
+                  TickFrequency="0.5" IsSnapToTickEnabled="True" Width="110" VerticalAlignment="Center" Margin="0,-8" />
+          <TextBlock Text="{Binding ExposureText}" Width="32" VerticalAlignment="Center" FontSize="12" />
+        </StackPanel>
+
+        <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding HasRange}" Margin="0,0,8,0">
+          <TextBlock Text="Range" VerticalAlignment="Center" FontSize="12" />
+          <TextBox Text="{Binding RangeMin}" Width="80" MinHeight="24" FontSize="12" Padding="4,2" />
+          <TextBlock Text="–" VerticalAlignment="Center" />
+          <TextBox Text="{Binding RangeMax}" Width="80" MinHeight="24" FontSize="12" Padding="4,2" />
+          <Button Classes="tool" Content="Auto" Command="{Binding AutoRangeCommand}"
+                  ToolTip.Tip="The smallest and largest value in this surface" />
+        </StackPanel>
+
+        <Button Classes="tool" Content="Reset" Command="{Binding ResetDisplayCommand}" Margin="0,0,8,0"
+                ToolTip.Tip="The format's usual range, no exposure" />
+        <Button Classes="tool" Content="Fit" Click="OnFit" ToolTip.Tip="Show the whole surface (F, or double-click)" />
+        <Button Classes="tool" Content="1:1" Click="OnActualSize" ToolTip.Tip="One texel per screen pixel (1)" />
+      </WrapPanel>
+
+      <Panel Grid.Row="1">
+        <views:TextureCanvas x:Name="Canvas" Source="{Binding Bitmap}" Zoom="{Binding Zoom}" HoverTexel="{Binding HoverTexel}" />
+
+        <StackPanel IsVisible="{Binding IsReading}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="6">
+          <TextBlock Text="Reading texture…" HorizontalAlignment="Center" />
+          <ProgressBar IsIndeterminate="True" Width="160" />
+        </StackPanel>
+
+        <Border IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="24" Padding="12"
+                HorizontalAlignment="Center" VerticalAlignment="Center" CornerRadius="4"
+                Background="{DynamicResource SystemControlBackgroundAltHighBrush}">
+          <StackPanel Spacing="6" MaxWidth="480">
+            <TextBlock Text="Couldn't read this texture:" FontWeight="SemiBold" />
+            <SelectableTextBlock Text="{Binding Error}" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+
+        <TextBlock Text="{Binding Notice}" IsVisible="{Binding Notice, Converter={x:Static ObjectConverters.IsNotNull}}"
+                   HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="480" />
+      </Panel>
+
+      <!-- Status: the texel under the cursor and the zoom. -->
+      <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="8,4">
+        <TextBlock Classes="dim" Text="{Binding HoverText}" FontFamily="monospace" />
+        <TextBlock Grid.Column="1" Classes="dim" Text="{Binding ZoomText}" ToolTip.Tip="Wheel zooms · drag pans" />
+      </Grid>
+    </Grid>
+
+    <GridSplitter Grid.Column="1" ResizeDirection="Columns" />
+
+    <!-- Info panel. -->
+    <ScrollViewer Grid.Column="2">
+      <StackPanel Margin="8" IsVisible="{Binding IsLoaded}">
+        <SelectableTextBlock Text="{Binding Name}" TextWrapping="Wrap" FontWeight="SemiBold" />
+        <ItemsControl ItemsSource="{Binding Summary}" Margin="0,4,0,0">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="x:String">
+              <SelectableTextBlock Classes="dim" Text="{Binding}" TextWrapping="Wrap" FontSize="11"
+                                   Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <StackPanel IsVisible="{Binding HasWarnings}">
+          <TextBlock Classes="heading" Text="Not decoded" />
+          <ItemsControl ItemsSource="{Binding Warnings}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="x:String">
+                <TextBlock Classes="dim" Text="{Binding}" TextWrapping="Wrap" Margin="0,0,0,4" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

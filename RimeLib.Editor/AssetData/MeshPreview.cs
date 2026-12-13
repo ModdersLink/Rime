@@ -59,6 +59,32 @@ public static class MeshPreview
         return s_Previews;
     }
 
+    /// <summary>
+    /// A LOD as one shaded triangle mesh in <paramref name="p_Color"/>: its subsets merged, so a level draws
+    /// each mesh with one instanced draw. Null when it has no triangles.
+    /// </summary>
+    public static Engine.Mesh? Combined(MeshLodData p_Lod, Vector3 p_Color)
+    {
+        var s_Vertices = new List<Vertex>();
+        var s_Indices = new List<uint>();
+        foreach (var s_Subset in p_Lod.Subsets)
+        {
+            var s_Triangles = Triangles(s_Subset);
+            var s_Positions = s_Subset.Positions;
+            if (s_Triangles.Length == 0 || s_Positions.Length == 0)
+                continue;
+
+            var s_Normals = s_Subset.Normals ?? SmoothNormals(s_Positions, s_Triangles);
+            var s_Base = (uint)s_Vertices.Count;
+            for (var v = 0; v < s_Positions.Length; ++v)
+                s_Vertices.Add(new Vertex(s_Positions[v], SafeNormal(s_Normals[v]), p_Color));
+            foreach (var s_Index in s_Triangles)
+                s_Indices.Add(s_Base + s_Index);
+        }
+
+        return s_Indices.Count == 0 ? null : new Engine.Mesh(s_Vertices.ToArray(), s_Indices.ToArray());
+    }
+
     /// <summary>The twelve edges of a box, as lines.</summary>
     public static Engine.Mesh Box(Vector3 p_Min, Vector3 p_Max)
     {

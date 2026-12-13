@@ -91,7 +91,7 @@ public static class Picking
     }
 
     private static bool IsPickable(SceneObject p_Object) =>
-        !p_Object.IsHelper && p_Object.Mesh.Topology == MeshTopology.Triangles && !p_Object.Mesh.Bounds.IsEmpty;
+        !p_Object.IsHelper && p_Object.IsVisible && p_Object.Opacity > 0 && p_Object.Mesh.Topology == MeshTopology.Triangles && !p_Object.Mesh.Bounds.IsEmpty;
 
     private static Vector3 Unproject(Vector3 p_Ndc, Matrix4x4 p_InverseViewProjection)
     {

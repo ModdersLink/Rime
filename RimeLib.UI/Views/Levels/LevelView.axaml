@@ -1,0 +1,167 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:RimeLib.UI.ViewModels.Levels"
+             x:Class="RimeLib.UI.Views.Levels.LevelView"
+             x:DataType="vm:LevelViewModel">
+
+  <UserControl.Styles>
+    <Style Selector="TextBlock.dim">
+      <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+      <Setter Property="FontSize" Value="11" />
+    </Style>
+    <Style Selector="TextBlock.heading">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Margin" Value="0,8,0,4" />
+    </Style>
+    <Style Selector="Button.small">
+      <Setter Property="Padding" Value="6,1" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="MinHeight" Value="22" />
+      <Setter Property="Margin" Value="0,0,2,2" />
+    </Style>
+    <!-- The eye and lock toggles in each row: dim when off. -->
+    <Style Selector="ToggleButton.icon">
+      <Setter Property="Padding" Value="2,0" />
+      <Setter Property="MinWidth" Value="20" />
+      <Setter Property="MinHeight" Value="18" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Opacity" Value="0.35" />
+    </Style>
+    <Style Selector="ToggleButton.icon:checked">
+      <Setter Property="Opacity" Value="1" />
+    </Style>
+    <Style Selector="ToggleButton.icon:checked /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="TextBlock.excluded">
+      <Setter Property="Opacity" Value="0.45" />
+    </Style>
+  </UserControl.Styles>
+
+  <DockPanel Margin="6">
+    <!-- Level, status, close. -->
+    <StackPanel DockPanel.Dock="Top" Spacing="2">
+      <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding HasLevel}">
+        <SelectableTextBlock Text="{Binding LevelName}" FontWeight="SemiBold" TextWrapping="Wrap" />
+        <Button Grid.Column="1" Classes="small" Content="Close Level" Command="{Binding CloseCommand}" VerticalAlignment="Top" />
+      </Grid>
+      <StackPanel Orientation="Horizontal" Spacing="6">
+        <ProgressBar IsIndeterminate="True" Width="40" IsVisible="{Binding IsBusy}" VerticalAlignment="Center" />
+        <TextBlock Classes="dim" Text="{Binding Status}" TextWrapping="Wrap" />
+      </StackPanel>
+    </StackPanel>
+
+    <!-- Filters and actions. -->
+    <StackPanel DockPanel.Dock="Top" IsVisible="{Binding HasLevel}">
+      <ItemsControl ItemsSource="{Binding Criteria}" Margin="0,6,0,0">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:LevelCriterionItem">
+            <Grid ColumnDefinitions="90,*" Margin="0,0,0,2">
+              <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+              <ComboBox Grid.Column="1" ItemsSource="{Binding Options}" SelectedItem="{Binding Selected}"
+                        HorizontalAlignment="Stretch" MinHeight="24" Padding="6,2" FontSize="12" />
+            </Grid>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Classes="heading" Text="Sub-worlds" />
+        <Button Grid.Column="1" Classes="small" Content="Tick all" Command="{Binding ShowAllSubWorldsCommand}" VerticalAlignment="Center" />
+      </Grid>
+      <ScrollViewer MaxHeight="160">
+        <ItemsControl ItemsSource="{Binding SubWorlds}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:LevelSubWorldItem">
+              <Grid ColumnDefinitions="Auto,*,Auto" ToolTip.Tip="{Binding Inclusion}">
+                <CheckBox IsChecked="{Binding IsChecked}" MinWidth="0" Padding="4,0" MinHeight="22" />
+                <TextBlock Grid.Column="1" Text="{Binding Name}" Classes.excluded="{Binding !IsIncluded}"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="12" />
+                <TextBlock Grid.Column="2" Classes="dim" Text="{Binding Count}" VerticalAlignment="Center" Margin="6,0,0,0" />
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+      <TextBlock Classes="dim" Text="Faded sub-worlds aren't loaded for the chosen game mode." Margin="0,2,0,0" />
+
+      <TextBlock Classes="heading" Text="{Binding SelectionText}" />
+      <WrapPanel>
+        <Button Classes="small" Content="Hide" Command="{Binding HideSelectedCommand}" IsEnabled="{Binding HasSelection}" />
+        <Button Classes="small" Content="Isolate" Command="{Binding IsolateSelectedCommand}" IsEnabled="{Binding HasSelection}"
+                ToolTip.Tip="Hide everything else" />
+        <Button Classes="small" Content="Show all" Command="{Binding ShowAllCommand}" />
+        <Button Classes="small" Content="Lock" Command="{Binding LockSelectedCommand}" IsEnabled="{Binding HasSelection}"
+                ToolTip.Tip="Locked objects can be selected but the gizmo won't move them" />
+        <Button Classes="small" Content="Unlock" Command="{Binding UnlockSelectedCommand}" IsEnabled="{Binding HasSelection}" />
+        <Button Classes="small" Content="Lock all" Command="{Binding LockAllCommand}" />
+        <Button Classes="small" Content="Unlock all" Command="{Binding UnlockAllCommand}" />
+      </WrapPanel>
+      <Grid ColumnDefinitions="Auto,*,Auto" IsEnabled="{Binding HasSelection}">
+        <TextBlock Text="Opacity" VerticalAlignment="Center" FontSize="12" />
+        <Slider Grid.Column="1" Value="{Binding SelectionOpacity}" Minimum="0" Maximum="1" SmallChange="0.05" LargeChange="0.25"
+                Margin="8,-8" VerticalAlignment="Center" />
+        <Button Grid.Column="2" Classes="small" Content="Reset all" Command="{Binding ResetOpacityCommand}" VerticalAlignment="Center"
+                ToolTip.Tip="Every object back to opaque" />
+      </Grid>
+
+      <TextBox Text="{Binding SearchText}" PlaceholderText="Search objects (mesh or where)" Margin="0,8,0,4" />
+    </StackPanel>
+
+    <!-- The selected object, and what's not shown. -->
+    <StackPanel DockPanel.Dock="Bottom" IsVisible="{Binding HasLevel}">
+      <Border IsVisible="{Binding HasSelectedItem}" Padding="0,6,0,0" BorderThickness="0,1,0,0"
+              BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+        <StackPanel Spacing="2">
+          <SelectableTextBlock Text="{Binding SelectedItem.Placement.Mesh, FallbackValue=''}" TextWrapping="Wrap" FontWeight="SemiBold" />
+          <TextBlock Classes="dim" Text="{Binding SelectedItem.Where, FallbackValue=''}" TextWrapping="Wrap" />
+          <TextBlock Classes="dim" Text="{Binding SelectedPosition}" />
+          <SelectableTextBlock Text="{Binding SelectedSource}" TextWrapping="Wrap" FontSize="11"
+                               Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+          <WrapPanel Margin="0,2,0,0">
+            <Button Classes="small" Content="Open Source" Command="{Binding OpenSourceCommand}"
+                    ToolTip.Tip="The partition and instance its transform comes from, in the property grid" />
+            <Button Classes="small" Content="Open Mesh" Command="{Binding OpenMeshCommand}" />
+          </WrapPanel>
+        </StackPanel>
+      </Border>
+      <Expander Header="Not shown" IsVisible="{Binding HasWarnings}" Margin="0,4,0,0" Padding="4">
+        <ScrollViewer MaxHeight="160">
+          <ItemsControl ItemsSource="{Binding Warnings}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="x:String">
+                <TextBlock Classes="dim" Text="{Binding}" TextWrapping="Wrap" Margin="0,0,0,2" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </Expander>
+    </StackPanel>
+
+    <!-- Objects. -->
+    <ListBox ItemsSource="{Binding Objects}" SelectedItem="{Binding SelectedItem}" SelectionMode="Single"
+             IsVisible="{Binding HasLevel}" DoubleTapped="OnObjectDoubleTapped">
+      <ListBox.Styles>
+        <Style Selector="ListBoxItem">
+          <Setter Property="Padding" Value="2,1" />
+          <Setter Property="MinHeight" Value="0" />
+        </Style>
+      </ListBox.Styles>
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="vm:LevelObjectItem">
+          <Grid ColumnDefinitions="Auto,Auto,*,Auto" ToolTip.Tip="{Binding Where}">
+            <ToggleButton Classes="icon" Content="👁" IsChecked="{Binding IsVisible}" ToolTip.Tip="Visible" />
+            <ToggleButton Grid.Column="1" Classes="icon" Content="🔒" IsChecked="{Binding IsLocked}" ToolTip.Tip="Locked" />
+            <StackPanel Grid.Column="2" Margin="4,0,0,0">
+              <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontSize="12" />
+              <TextBlock Classes="dim" Text="{Binding Where}" TextTrimming="CharacterEllipsis" FontSize="10" />
+            </StackPanel>
+            <TextBlock Grid.Column="3" Classes="dim" Text="{Binding OpacityText}" VerticalAlignment="Center" Margin="4,0,0,0" />
+          </Grid>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+  </DockPanel>
+</UserControl>

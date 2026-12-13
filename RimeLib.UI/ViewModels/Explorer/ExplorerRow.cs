@@ -72,7 +72,9 @@ public sealed partial class ExplorerRow : ObservableObject
 
     public bool IsMessage => Kind == ExplorerRowKind.Message;
 
-    public bool HasContextMenu => Kind is ExplorerRowKind.Superbundle or ExplorerRowKind.Bundle;
+    public bool IsPartition => Kind == ExplorerRowKind.Partition;
+
+    public bool HasContextMenu => Kind is ExplorerRowKind.Superbundle or ExplorerRowKind.Bundle or ExplorerRowKind.Partition;
 
     /// <summary>What a group or resource row filters on: "partitions", "resources", "chunks", or a resource type.</summary>
     public string? Group { get; init; }

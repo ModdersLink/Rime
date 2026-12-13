@@ -92,6 +92,9 @@
                             Command="{ReflectionBinding $parent[ListBox].DataContext.MountRowCommand}" CommandParameter="{Binding}" />
                   <MenuItem Header="_Mount" IsVisible="{Binding IsBundle}" IsEnabled="{Binding !IsMounted}"
                             Command="{ReflectionBinding $parent[ListBox].DataContext.MountRowCommand}" CommandParameter="{Binding}" />
+                  <MenuItem Header="Open _Level in Viewports" IsVisible="{Binding IsPartition}"
+                            Command="{ReflectionBinding $parent[ListBox].DataContext.OpenLevelCommand}" CommandParameter="{Binding}"
+                            ToolTip.Tip="For a level's LevelData partition: shows the level in the main viewports" />
                 </ContextMenu>
               </Grid.ContextMenu>
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace RimeLib.Editor.Engine;
 
@@ -14,6 +15,9 @@ public sealed class Selection
     public event EventHandler? Changed;
 
     public IReadOnlyCollection<SceneObject> Objects => m_Objects;
+
+    /// <summary>The selected objects the gizmo may move: those that aren't locked.</summary>
+    public IReadOnlyList<SceneObject> Movable => m_Objects.Where(p_Object => !p_Object.IsLocked).ToList();
 
     public bool Contains(SceneObject p_Object) => m_Objects.Contains(p_Object);
 
