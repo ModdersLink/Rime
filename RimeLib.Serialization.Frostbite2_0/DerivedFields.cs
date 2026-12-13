@@ -20,12 +20,13 @@ public class DerivedFields : IDerivedFields
     private const string c_ScaledAssets = "PhysicsEntityData.ScaledAssets";
     private const string c_ConstrainedObject = "PhysicsConstraintData.ConstrainedObject";
     private const string c_MeshEntityType = "StaticModelGroupMemberData.MeshEntityType";
+    private const string c_InstanceScale = "StaticModelGroupMemberData.InstanceScale";
     private const string c_Normals = "VectorShapeData.Normals";
     private const ushort c_NoIndex = ushort.MaxValue;
 
     public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2_0];
 
-    public IReadOnlySet<string> Fields { get; } = new HashSet<string> { c_RuntimeComponentCount, c_IndexInBlueprint, c_TemplateName, c_NameHash, c_MeshNameHash, c_ScaleIndex, c_ScaledAssets, c_ConstrainedObject, c_MeshEntityType, c_Normals };
+    public IReadOnlySet<string> Fields { get; } = new HashSet<string> { c_RuntimeComponentCount, c_IndexInBlueprint, c_TemplateName, c_NameHash, c_MeshNameHash, c_ScaleIndex, c_ScaledAssets, c_ConstrainedObject, c_MeshEntityType, c_InstanceScale, c_Normals };
 
     public void Derive(DatabasePartitionBase p_Partition, ConversionReport p_Report)
     {
@@ -104,9 +105,11 @@ public class DerivedFields : IDerivedFields
     /// Numbers the objects of each level's or sub-world's layers after its own, layer by layer in the
     /// order it references them.
     /// </summary>
-    public void DeriveAcross(IReadOnlyCollection<DatabasePartitionBase> p_Partitions, Func<GUID, DatabasePartitionBase?> p_Earlier, ConversionReport p_Report)
+    public void DeriveAcross(IReadOnlyCollection<DatabasePartitionBase> p_Partitions, Func<GUID, DatabasePartitionBase?> p_Earlier,
+        Func<string, IReadOnlyDictionary<int, float>?> p_PartScales, ConversionReport p_Report)
     {
         MemberMeshes(p_Partitions, p_Earlier, p_Report);
+        MemberScales(p_Partitions, p_PartScales, p_Report);
 
         var s_Partitions = p_Partitions.ToDictionary(p_P => p_P.PartitionGuid);
         var s_Numbered = new HashSet<GUID>();
@@ -179,6 +182,48 @@ public class DerivedFields : IDerivedFields
             }
         }
     }
+
+    /// <summary>
+    /// Gives each static model group member the scale of its instances, which the game multiplies
+    /// the rigid placement it takes from the group's physics by. A source that scales them in the
+    /// physics alone has none here, and one that places its instances itself needs none.
+    /// </summary>
+    private static void MemberScales(IReadOnlyCollection<DatabasePartitionBase> p_Partitions, Func<string, IReadOnlyDictionary<int, float>?> p_PartScales, ConversionReport p_Report)
+    {
+        foreach (var s_Partition in p_Partitions)
+        {
+            foreach (var s_Group in s_Partition.Instances.OfType<StaticModelGroupEntityData>())
+            {
+                var s_Scope = Scope.Of(s_Partition);
+                if (s_Scope.Find(s_Group.PhysicsData) is not PhysicsEntityData s_Physics || s_Scope.Find(s_Physics.Asset) is not HavokAsset s_Asset
+                    || p_PartScales(s_Asset.Name) is not { } s_Scales)
+                    continue;
+
+                foreach (var s_Member in s_Group.MemberDatas)
+                {
+                    if (s_Member.InstanceTransforms.Count > 0 || s_Member.InstanceScale.Count > 0 || s_Member.PhysicsPartCountPerInstance == 0)
+                        continue;
+
+                    var s_Instances = new List<float>();
+                    for (var i = 0u; i < s_Member.InstanceCount; ++i)
+                    {
+                        if (!s_Scales.TryGetValue((int)(s_Member.PhysicsPartRange.First + i * s_Member.PhysicsPartCountPerInstance), out var s_Scale))
+                        {
+                            ConversionReport.Count(p_Report.Underived, $"{c_InstanceScale}: an instance the physics does not place");
+                            s_Scale = 1;
+                        }
+                        s_Instances.Add(s_Scale);
+                    }
+
+                    if (s_Instances.Any(p_S => MathF.Abs(p_S - 1) > c_ScaleTolerance))
+                        s_Member.InstanceScale = s_Instances;
+                }
+            }
+        }
+    }
+
+    /// <summary>How far from one a scale is still rounding, as where the physics is built.</summary>
+    private const float c_ScaleTolerance = 1e-4f;
 
     private sealed record Scope(GUID Partition, Dictionary<DataContainerId, DataContainerBase> Instances)
     {

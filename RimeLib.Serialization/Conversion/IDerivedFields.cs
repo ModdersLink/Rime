@@ -21,5 +21,7 @@ public interface IDerivedFields : IEngineInterface
     /// partitions converted together.
     /// </summary>
     /// <param name="p_Earlier">A partition converted before, which the partitions may refer to, by GUID.</param>
-    void DeriveAcross(IReadOnlyCollection<DatabasePartitionBase> p_Partitions, Func<GUID, DatabasePartitionBase?> p_Earlier, ConversionReport p_Report);
+    /// <param name="p_PartScales">The scale the source's physics resource of a converted asset's name places instances in, by their first part; null where there is none.</param>
+    void DeriveAcross(IReadOnlyCollection<DatabasePartitionBase> p_Partitions, Func<GUID, DatabasePartitionBase?> p_Earlier,
+        Func<string, IReadOnlyDictionary<int, float>?> p_PartScales, ConversionReport p_Report);
 }

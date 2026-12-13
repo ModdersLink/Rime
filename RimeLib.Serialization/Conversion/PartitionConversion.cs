@@ -65,6 +65,13 @@ public sealed class PartitionConversion
     /// </summary>
     public Func<object, Type, object?>? Values { get; set; }
 
+    /// <summary>
+    /// The scale the source's physics resource places its instances in, by their first part, given
+    /// the converted name of the physics asset. A static model group the target scales in its data
+    /// takes it from there where the source keeps it with the physics.
+    /// </summary>
+    public Func<string, IReadOnlyDictionary<int, float>?>? PartScales { get; set; }
+
     public PartitionConversion(IEbxTypeLibrary p_Target, ConversionRules? p_Rules = null, IDerivedFields? p_Derived = null)
     {
         m_Target = p_Target;
@@ -144,7 +151,7 @@ public sealed class PartitionConversion
     /// </summary>
     /// <param name="p_Earlier">A partition converted before, which the converted ones may refer to, by GUID.</param>
     public void DeriveAcross(IReadOnlyCollection<DatabasePartitionBase> p_Converted, Func<GUID, DatabasePartitionBase?>? p_Earlier = null) =>
-        m_Derived?.DeriveAcross(p_Converted, p_Earlier ?? (_ => null), Report);
+        m_Derived?.DeriveAcross(p_Converted, p_Earlier ?? (_ => null), PartScales ?? (_ => null), Report);
 
     /// <summary>
     /// The partition being converted, its instances by id, the ids of those that convert and the

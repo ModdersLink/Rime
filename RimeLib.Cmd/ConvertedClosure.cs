@@ -206,6 +206,8 @@ namespace RimeLib.Cmd
                 }
             }
 
+            var s_ResourcesByTarget = s_Resources.GroupBy(p_R => Moved(p_R).ToLowerInvariant()).ToDictionary(p_G => p_G.Key, p_G => p_G.First());
+            s_Conversion.PartScales = p_Asset => s_ResourcesByTarget.TryGetValue(p_Asset.ToLowerInvariant(), out var s_Physics) ? PartScales(s_Physics, p_Log) : null;
             var s_EarlierByGuid = s_Earlier.Values.ToDictionary(p_P => p_P.PartitionGuid);
             s_Conversion.DeriveAcross(s_Converted.Select(p_C => p_C.Partition).ToList(), p_Guid => s_EarlierByGuid.GetValueOrDefault(p_Guid));
             AddRegistries(s_Conversion, s_Converted, p_Log);
@@ -242,6 +244,24 @@ namespace RimeLib.Cmd
             foreach (var s_Group in s_ChunksLeft.GroupBy(p_C => string.Join('/', p_C.Value.Split('/').Take(2))).OrderByDescending(p_G => p_G.Count()))
                 p_Log.WriteLine($"CHUNKS LEFT {s_Group.Count()} named by {s_Group.Key}/..., e.g. {s_Group.First().Value}");
             return new Result(s_Converted.Count, s_Skipped, s_Resources.Count, s_ConvertedResources, s_ChunksLeft.Count, s_Unresolved);
+        }
+
+        /// <summary>The scale a physics resource of the source places each of its instances in, by the instance's first part.</summary>
+        private IReadOnlyDictionary<int, float>? PartScales(string p_Resource, TextWriter p_Log)
+        {
+            if (!m_Mounter.TryGetResource(p_Resource, out var s_Resource))
+                return null;
+
+            var s_Scales = new Dictionary<int, float>();
+            foreach (var s_Instance in EngineInterfaceRegistry.Create<IHavokConverter>(m_Mounter.GetEngineType()).GetShapes(s_Resource.FirstVariant, m_Mounter)
+                         .Select(p_S => p_S.Instance).OfType<hkpShapeInstance>().Distinct())
+            {
+                var s_Scale = s_Instance.Placement.Scale;
+                if (MathF.Max(MathF.Abs(s_Scale.X - s_Scale.Y), MathF.Abs(s_Scale.X - s_Scale.Z)) > 1e-3f * MathF.Abs(s_Scale.X))
+                    p_Log.WriteLine($"SCALE {p_Resource}: part {s_Instance.FirstPart} is scaled by {s_Scale}, drawn by its first as a group's scale is one number");
+                s_Scales[s_Instance.FirstPart] = s_Scale.X;
+            }
+            return s_Scales;
         }
 
         /// <summary>

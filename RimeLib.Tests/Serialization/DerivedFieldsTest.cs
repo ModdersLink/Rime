@@ -172,6 +172,33 @@ public class DerivedFieldsTest
         Assert.Equal(1, s_Conversion.Report.Underived["GameObjectData.IndexInBlueprint: a world part no level converted with it references, numbered from 0"]);
     }
 
+    /// <summary>BF4 scales a group's instances in its physics alone; a member of unscaled ones gets no scales.</summary>
+    [Fact]
+    public void ScalesAGroupsInstancesAsItsPhysicsPlacesThem()
+    {
+        var s_Asset = new fb.Physics.GroupHavokAsset { InstanceId = new DataContainerId.Index(1), Name = "level/group_physics" };
+        var s_Physics = new fb.Physics.PhysicsEntityData { InstanceId = new DataContainerId.Index(2) };
+        s_Physics.Asset.SetValue(s_Partition, s_Asset.InstanceId);
+        var s_Group = new fb.GameShared.StaticModelGroupEntityData { InstanceId = new DataContainerId.Guid(s_Primary) };
+        s_Group.PhysicsData.SetValue(s_Partition, s_Physics.InstanceId);
+        s_Group.MemberDatas.Add(new() { InstanceCount = 2, PhysicsPartCountPerInstance = 3, PhysicsPartRange = new() { First = 4, Last = 9 } });
+        s_Group.MemberDatas.Add(new() { InstanceCount = 1, PhysicsPartCountPerInstance = 1, PhysicsPartRange = new() { First = 10, Last = 10 } });
+        var s_Source = new Bf4 { Name = "level/group", PartitionGuid = s_Partition, PrimaryInstanceGuid = s_Primary };
+        foreach (var s_Instance in new DataContainerBase[] { s_Group, s_Physics, s_Asset })
+            s_Source.InstanceMap.Add(s_Instance.InstanceId, s_Instance);
+
+        var s_Conversion = Conversion();
+        s_Conversion.PartScales = p_Asset => p_Asset == "level/group_physics"
+            ? new System.Collections.Generic.Dictionary<int, float> { [4] = 1, [7] = 1.7f, [10] = 0.9999999f }
+            : null;
+        var s_Converted = s_Conversion.Convert(s_Source);
+        s_Conversion.DeriveAcross([s_Converted]);
+
+        var s_Members = ((fb.StaticModelGroupEntityData)s_Converted.PrimaryInstance).MemberDatas;
+        Assert.Equal([1, 1.7f], s_Members[0].InstanceScale);
+        Assert.Empty(s_Members[1].InstanceScale);
+    }
+
     [Fact]
     public void IsTheTargetsInterface() =>
         Assert.IsType<DerivedFields>(EngineInterfaceRegistry.Create<IDerivedFields>(EngineType.Frostbite2_0));
