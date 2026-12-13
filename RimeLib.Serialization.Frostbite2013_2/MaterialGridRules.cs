@@ -152,13 +152,13 @@ public class MaterialGridRules : IMaterialGridRules
     }
 
     /// <summary>
-    /// The two high bytes are global material indices (a material and a property); the low 16
-    /// bits are flags. There is no shared material container.
+    /// The two high bytes are global material indices, the property in the highest and the material
+    /// below it: in every grid the rows of the first relate damage and penetration only, those of the
+    /// second effects, sounds and decals. The low 16 bits are flags. There is no shared material container.
     /// </summary>
     public IReadOnlyCollection<uint> GetMaterials(uint p_Packed, Func<string, DatabasePartitionBase?> p_Parse)
     {
-        var s_Material = p_Packed >> 24;
-        var s_Property = (p_Packed >> 16) & 0xFF;
+        var (s_Material, s_Property) = ((p_Packed >> 16) & 0xFF, p_Packed >> 24);
         return s_Material == s_Property ? new[] { s_Material } : new[] { s_Material, s_Property };
     }
 
@@ -167,14 +167,14 @@ public class MaterialGridRules : IMaterialGridRules
 
     public bool TryUnpack(uint p_Packed, Func<string, DatabasePartitionBase?> p_Parse, out uint p_Material, out uint p_Property)
     {
-        (p_Material, p_Property) = (p_Packed >> 24, (p_Packed >> 16) & 0xFF);
+        (p_Material, p_Property) = ((p_Packed >> 16) & 0xFF, p_Packed >> 24);
         return true;
     }
 
     /// <summary>The pair packed as BF4 does, in the two high bytes and no flags, and as a MaterialDecl.</summary>
     public bool TryPack(uint p_Material, uint p_Property, Func<string, DatabasePartitionBase?> p_Parse, out uint p_Packed, out object p_Value)
     {
-        p_Packed = (p_Material & 0xFF) << 24 | (p_Property & 0xFF) << 16;
+        p_Packed = (p_Property & 0xFF) << 24 | (p_Material & 0xFF) << 16;
         p_Value = new fb.Entity.MaterialDecl { Packed = p_Packed };
         return p_Material <= 0xFF && p_Property <= 0xFF;
     }

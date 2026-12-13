@@ -68,7 +68,8 @@ public sealed class MaterialMapping
 
     /// <summary>
     /// A source packed material value as the target's: its material and property each mapped, as
-    /// the pair the target has, or the material with itself where it has not that pair.
+    /// the pair the target has, or the material with itself where it has not that pair. A property
+    /// nothing names (its row relates damage only, which names no asset) becomes the material's own.
     /// </summary>
     public bool TryMap(uint p_Packed, out uint p_TargetPacked, out object p_TargetValue)
     {
@@ -77,6 +78,9 @@ public sealed class MaterialMapping
             return false;
 
         var (s_TargetMaterial, s_TargetProperty) = (Material(s_Material), Material(s_Property));
+        if (Unnamed.Contains(s_Property))
+            s_TargetProperty = s_TargetMaterial;
+
         return m_Target.TryPack(s_TargetMaterial, s_TargetProperty, m_TargetParse, out p_TargetPacked, out p_TargetValue)
             || m_Target.TryPack(s_TargetMaterial, s_TargetMaterial, m_TargetParse, out p_TargetPacked, out p_TargetValue);
     }
