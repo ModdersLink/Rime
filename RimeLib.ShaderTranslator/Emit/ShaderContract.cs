@@ -941,14 +941,12 @@ public sealed class ShaderContract
     /// <summary>
     /// Names the inputs of a target by its own use of them, where its shape has no measured layout or has one its use
     /// contradicts: the shader of the meshes laid along broken edges has a rigid mesh's five interpolators and four
-    /// targets, but takes its material index first, then the position and the normals of the world and the object.
+    /// targets, but takes its material index first, then the position and the normals of the world and the object; a lamp's
+    /// has a soldier's six, with the world normal next to the frame in place of the colour.
     /// </summary>
     public void NameByUse(List<Translate.AsmInstruction> p_Instructions)
     {
         var s_Unmeasured = Interpolators.Any(p_I => FieldNameFor(p_I.Index).StartsWith("Interp", StringComparison.Ordinal));
-        if (!s_Unmeasured && !SemanticsVerified)
-            return;
-
         var s_Used = UsedAs(p_Instructions);
         if (!s_Unmeasured && s_Used.All(p_U => FieldNameFor(p_U.Key) == p_U.Value))
             return;
