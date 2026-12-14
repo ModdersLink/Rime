@@ -68,6 +68,26 @@ public class ConversionRulesTest
     }
 
     [Fact]
+    public void GivesAProcessorWithoutAnEvaluatorTheValueFrostbite2DoesItWith()
+    {
+        var s_Source = Emitter();
+        var s_Color = new fb.Emitter.UpdateColorData { InstanceId = new DataContainerId.Index(5), Color = new fb.Core.Vec3 { x = 0.5f, y = 0.25f, z = 2 } };
+        var s_Direction = new fb.Emitter.SpawnDirectionData { InstanceId = new DataContainerId.Index(6) };
+        s_Source.InstanceMap.Add(s_Color.InstanceId, s_Color);
+        s_Source.InstanceMap.Add(s_Direction.InstanceId, s_Direction);
+        s_Source.InstanceMap.Values.OfType<fb.Emitter.SpawnSizeData>().Single(p_S => p_S.Size == 2).NextProcessor.SetValue(Ref(s_Color));
+        s_Color.NextProcessor.SetValue(Ref(s_Direction));
+
+        var s_Processors = Conversion().Convert(s_Source).Instances.OfType<fb.ProcessorData>().ToList();
+
+        (float, float, float, float) Values<T>() where T : fb.ProcessorData =>
+            s_Processors.OfType<T>().Single().DefaultValues is var s_V ? (s_V.x, s_V.y, s_V.z, s_V.w) : default;
+        Assert.Equal((1, 1, 1, 1), Values<fb.SpawnSizeData>());
+        Assert.Equal((0.5f, 0.25f, 2, 1), Values<fb.UpdateColorData>());
+        Assert.Equal((0, 1, 0, 0), Values<fb.SpawnDirectionData>());
+    }
+
+    [Fact]
     public void DropsTheTemplatesNothingReferencesAnyMore()
     {
         var s_Conversion = Conversion();

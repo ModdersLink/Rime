@@ -49,12 +49,12 @@ public class ConversionRules : IConversionRules
             [("LevelData", "GameConfigurationName")] = new("", _ => "gameconfigurations/game") { Reads = ["GameConfigurationName"] },
             // Processors here have no switch to turn them off, nor has a visual environment's radiosity.
             [("ProcessorData", "Enable")] = new("", _ => true),
+            [("ProcessorData", "DefaultValues")] = new("", Unevaluated),
             [("EnlightenComponentData", "Enable")] = new("", _ => true),
             // Frostbite 2 finds a particle's texture by name in the level's emitter system, with the
             // atlas texture's animation layout; normal maps come from the system's default one.
             [("UpdateTextureCoordsData", "TextureInfo1")] = new("BaseTexture", p_Asset => p_Asset) { Reads = ["NormalTexture"] },
             [("UpdateTextureCoordsData", "TextureBlendValue")] = new("", _ => 1f),
-            [("UpdateTextureCoordsData", "DefaultValues")] = new("", _ => new Vec4 { x = 1f }),
             // Frostbite 2 names a track's keys resource.
             [("TransformPartPropertyTrackData", "ResourceName")] = new("Resource"),
             [("AtlasTextureAsset", "TextureName")] = new("Name"),
@@ -184,6 +184,21 @@ public class ConversionRules : IConversionRules
     /// none, client, server or both here, and client, server, both or none in Frostbite 2.
     /// </summary>
     private static Func<object, object> Realm(int p_Shift) => p_Flags => (int)((((uint)p_Flags >> p_Shift) + 3) & 3);
+
+    /// <summary>
+    /// What a processor without an evaluator takes for the evaluator's value, which Frostbite 2 keeps in the
+    /// processor: one, which leaves the processor's own value as it is, but for those whose value is a vector or a
+    /// colour. Those are what Frostbite 2's own emitters have there. Left zero, a colour is black and a size nothing.
+    /// </summary>
+    private static object Unevaluated(object p_Processor) => p_Processor switch
+    {
+        UpdateColorData s_Color => new Vec4 { x = s_Color.Color.x, y = s_Color.Color.y, z = s_Color.Color.z, w = 1f },
+        SpawnDirectionData => new Vec4 { y = 1f },
+        SpawnPositionData => new Vec4 { w = 1f },
+        UpdateRotationData or UpdateTextureCoordsData or SpawnAnimationFrameData => new Vec4 { x = 1f },
+        SpawnAnimationData or SpawnOrientationData => new Vec4(),
+        _ => new Vec4 { x = 1f, y = 1f, z = 1f, w = 1f },
+    };
 
     /// <summary>The type of an emitter's emittables that also says how quads align, as Frostbite 2 has it.</summary>
     private static EmittableType Emittables(EmitterTemplateData p_Template) => (p_Template.EmittableType, p_Template.EmittableAlignment) switch
