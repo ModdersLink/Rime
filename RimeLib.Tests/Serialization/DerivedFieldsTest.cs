@@ -183,8 +183,11 @@ public class DerivedFieldsTest
         s_Group.PhysicsData.SetValue(s_Partition, s_Physics.InstanceId);
         s_Group.MemberDatas.Add(new() { InstanceCount = 2, PhysicsPartCountPerInstance = 3, PhysicsPartRange = new() { First = 4, Last = 9 } });
         s_Group.MemberDatas.Add(new() { InstanceCount = 1, PhysicsPartCountPerInstance = 1, PhysicsPartRange = new() { First = 10, Last = 10 } });
+        var s_Type = new fb.GameShared.StaticModelEntityData { InstanceId = new DataContainerId.Index(3) };
+        foreach (var s_Member in s_Group.MemberDatas)
+            s_Member.MemberType.SetValue(s_Partition, s_Type.InstanceId);
         var s_Source = new Bf4 { Name = "level/group", PartitionGuid = s_Partition, PrimaryInstanceGuid = s_Primary };
-        foreach (var s_Instance in new DataContainerBase[] { s_Group, s_Physics, s_Asset })
+        foreach (var s_Instance in new DataContainerBase[] { s_Group, s_Physics, s_Asset, s_Type })
             s_Source.InstanceMap.Add(s_Instance.InstanceId, s_Instance);
 
         var s_Conversion = Conversion();
@@ -197,6 +200,20 @@ public class DerivedFieldsTest
         var s_Members = ((fb.StaticModelGroupEntityData)s_Converted.PrimaryInstance).MemberDatas;
         Assert.Equal([1, 1.7f], s_Members[0].InstanceScale);
         Assert.Empty(s_Members[1].InstanceScale);
+    }
+
+    /// <summary>BF3 reads the type of a group's member without a check while it creates the level.</summary>
+    [Fact]
+    public void RefusesAGroupMemberWithoutItsType()
+    {
+        var s_Group = new fb.GameShared.StaticModelGroupEntityData { InstanceId = new DataContainerId.Guid(s_Primary) };
+        s_Group.MemberDatas.Add(new() { InstanceCount = 2 });
+        var s_Source = new Bf4 { Name = "level/group", PartitionGuid = s_Partition, PrimaryInstanceGuid = s_Primary };
+        s_Source.InstanceMap.Add(s_Group.InstanceId, s_Group);
+
+        var s_Conversion = Conversion();
+        var s_Converted = s_Conversion.Convert(s_Source);
+        Assert.Throws<System.IO.InvalidDataException>(() => s_Conversion.DeriveAcross([s_Converted]));
     }
 
     [Fact]

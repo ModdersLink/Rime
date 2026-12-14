@@ -243,6 +243,12 @@ public class DerivedFields : IDerivedFields
                 for (var i = 0; i < s_Group.MemberDatas.Count; ++i)
                 {
                     var s_Member = s_Group.MemberDatas[i];
+
+                    // The game reads each member's type without a check, and the group's physics has the member's
+                    // parts in any case, so a member can neither go without its type nor be left out alone.
+                    if (s_Member.MemberType.IsNull())
+                        throw new System.IO.InvalidDataException($"Member {i} of static model group {s_Group.InstanceId} in {s_Partition.Name} has no type: " +
+                            "what it places is not converted. Convert it too, with an exception ('!') to the prefix that leaves it out.");
                     if (!s_Member.MeshEntityType.IsNull())
                         continue;
 

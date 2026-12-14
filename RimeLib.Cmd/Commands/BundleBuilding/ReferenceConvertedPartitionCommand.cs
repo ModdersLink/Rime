@@ -16,7 +16,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
         [CommandArgument(Description = "Id returned by mount_game, of the game to convert from.")]
         public int Id { get; set; }
 
-        [CommandArgument(Description = "Comma-separated partition name prefixes to leave out of the closure, e.g. 'characters/,ui/'; one marked '+' ships the target game's partitions of the same name and GUID instead.", Optional = true)]
+        [CommandArgument(Description = "Comma-separated partition name prefixes to leave out of the closure, e.g. 'characters/,ui/'; one marked '+' ships the target game's partitions of the same name and GUID instead, one marked '!' is converted although another prefix leaves it out.", Optional = true)]
         public string? SkipPrefixes { get; set; }
 
         [CommandArgument(Description = "Names to move, as comma-separated 'from=to', the level's first: each partition name, and string naming one, starting with from is put under to, e.g. 'levels/mp/mp_prison/=Levels/MP_Prison/'.", Optional = true)]

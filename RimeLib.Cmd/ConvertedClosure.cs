@@ -42,6 +42,9 @@ namespace RimeLib.Cmd
         private readonly IPartitionConverter m_Reader;
         private readonly string[] m_SkipPrefixes;
 
+        /// <summary>Exceptions to the prefixes to leave out: what starts with one is converted all the same.</summary>
+        private readonly string[] m_KeepPrefixes;
+
         /// <summary>Skipped prefixes whose partitions the target game supplies itself, under the same name and GUID.</summary>
         private readonly string[] m_TargetOwnPrefixes;
         private readonly (string From, string To)? m_Move;
@@ -71,7 +74,8 @@ namespace RimeLib.Cmd
             m_Context = p_Context;
             m_Mounter = p_Mounter;
             // A prefix marked '+' is the target's own: skipped, its partitions shipped from the target game.
-            m_SkipPrefixes = p_SkipPrefixes.Select(p_P => p_P.TrimStart('+')).ToArray();
+            m_SkipPrefixes = p_SkipPrefixes.Where(p_P => !p_P.StartsWith('!')).Select(p_P => p_P.TrimStart('+')).ToArray();
+            m_KeepPrefixes = p_SkipPrefixes.Where(p_P => p_P.StartsWith('!')).Select(p_P => p_P[1..]).ToArray();
             m_TargetOwnPrefixes = p_SkipPrefixes.Where(p_P => p_P.StartsWith('+')).Select(p_P => p_P[1..]).ToArray();
             m_Move = p_Move;
             m_Reader = EngineInterfaceRegistry.Create<IPartitionConverter>(p_Mounter.GetEngineType());
@@ -127,7 +131,8 @@ namespace RimeLib.Cmd
                 if (!s_Seen.Add(s_Name) || s_Earlier.ContainsKey(s_Name))
                     continue;
 
-                if (m_SkipPrefixes.Any(p_P => s_Name.StartsWith(p_P, StringComparison.OrdinalIgnoreCase)))
+                if (m_SkipPrefixes.Any(p_P => s_Name.StartsWith(p_P, StringComparison.OrdinalIgnoreCase))
+                    && !m_KeepPrefixes.Any(p_P => s_Name.StartsWith(p_P, StringComparison.OrdinalIgnoreCase)))
                 {
                     s_Skipped++;
                     if (m_TargetOwnPrefixes.Any(p_P => s_Name.StartsWith(p_P, StringComparison.OrdinalIgnoreCase)) && TargetOwn(s_Name) is { } s_Own)
