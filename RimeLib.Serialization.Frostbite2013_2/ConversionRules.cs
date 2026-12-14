@@ -4,6 +4,7 @@ using System.Linq;
 using fb.Audio;
 using fb.Core;
 using fb.Emitter;
+using fb.WorldRender;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Serialization.Conversion;
@@ -55,6 +56,12 @@ public class ConversionRules : IConversionRules
             [("ProcessorData", "Enable")] = new("", _ => true),
             [("ProcessorData", "DefaultValues")] = new("", Unevaluated),
             [("EnlightenComponentData", "Enable")] = new("", _ => true),
+            // A light that only bounces lights nothing itself. Frostbite 2 has none such, and what it bounces is in the
+            // level's light probes; shown, it would shine through floors, as a point light casts no shadow.
+            [("LocalLightEntityData", "Visible")] = new("", p_Light => p_Light is LocalLightEntityData { Visible: true, DirectLightEnable: true })
+            {
+                Reads = ["Visible", "DirectLightEnable"],
+            },
             [("SplineData", "FirstOperand")] = new("SplineCurve", p_Curve => EmitterCurves.Fit((SplineCurve)p_Curve).FirstOperand),
             [("SplineData", "SecondOperand")] = new("SplineCurve", p_Curve => EmitterCurves.Fit((SplineCurve)p_Curve).SecondOperand),
             [("SplineData", "Operation")] = new("SplineCurve", p_Curve => EmitterCurves.Fit((SplineCurve)p_Curve).Operation),

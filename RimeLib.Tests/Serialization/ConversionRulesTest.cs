@@ -137,6 +137,17 @@ public class ConversionRulesTest
         Assert.Equal((0f, -1f, 0.5f), (s_Point.Pivot.x, s_Point.Pivot.y, s_Point.Pivot.z));
     }
 
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    public void HidesALightThatOnlyBounces(bool p_Visible, bool p_Direct, bool p_Shown)
+    {
+        var s_Light = new fb.WorldRender.PointLightEntityData { InstanceId = new DataContainerId.Guid(s_Primary), Visible = p_Visible, DirectLightEnable = p_Direct };
+
+        Assert.Equal(p_Shown, Assert.IsType<fb.PointLightEntityData>(Conversion().Convert(Partition(s_Light)).PrimaryInstance).Visible);
+    }
+
     [Fact]
     public void DropsTheTemplatesNothingReferencesAnyMore()
     {
