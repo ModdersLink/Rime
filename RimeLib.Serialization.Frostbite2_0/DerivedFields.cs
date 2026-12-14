@@ -81,6 +81,14 @@ public class DerivedFields : IDerivedFields
             }
         }
 
+        // The game finds a graph's public parameters and events by binary search.
+        foreach (var s_Graph in s_Partition.Instances.Values.OfType<AudioGraphData>())
+        {
+            SortByHash(s_Graph.PublicParameters, s_Partition, p_P => (p_P as AudioGraphParameter)?.NameHash);
+            SortByHash(s_Graph.PublicEvents, s_Partition, p_E => (p_E as AudioGraphEvent)?.NameHash);
+            SortByHash(s_Graph.PublicAssetParameters, s_Partition, p_P => (p_P as AudioGraphAssetParameter)?.NameHash);
+        }
+
         // A shape has a normal per point, up for the flat areas a level's shapes are.
         foreach (var s_Shape in s_Partition.Instances.Values.OfType<VectorShapeData>().Where(p_S => p_S.Normals.Count != p_S.Points.Count))
             s_Shape.Normals = s_Shape.Points.Select(_ => new Vec3 { y = 1 }).ToList();
@@ -305,6 +313,13 @@ public class DerivedFields : IDerivedFields
         /// <summary>The instance a reference points at in the partition, if it points into it.</summary>
         public DataContainerBase? Find(CtrRefBase p_Ref) =>
             p_Ref.PartitionGuid == Partition ? Instances.GetValueOrDefault(p_Ref.InstanceId) : null;
+    }
+
+    private static void SortByHash<T>(RefArray<T> p_List, Scope p_Scope, Func<DataContainerBase?, uint?> p_Hash) where T : DataContainerBase
+    {
+        var s_Sorted = p_List.Where(p_R => p_Hash(p_Scope.Find(p_R)) != null).OrderBy(p_R => p_Hash(p_Scope.Find(p_R))).ToList();
+        p_List.Clear();
+        p_List.AddRange(s_Sorted);
     }
 
     /// <summary>

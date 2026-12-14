@@ -24,6 +24,12 @@ public sealed class ConversionRules
     public IReadOnlyDictionary<string, string> Primary { get; init; } = new Dictionary<string, string>();
 
     /// <summary>
+    /// Instances a partition needs in the target beside its own, given the partition and the source's
+    /// others by GUID: what the source refers to with changes the target can only hold in a copy.
+    /// </summary>
+    public Func<DatabasePartitionBase, Func<GUID, DatabasePartitionBase?>, IEnumerable<DataContainerBase>>? Added { get; init; }
+
+    /// <summary>
     /// Partitions the target has no counterpart of, as it holds what they say in what references
     /// them: by the type of their primary instance. A closure leaves them out.
     /// </summary>
@@ -101,8 +107,8 @@ public sealed class PropertyRules
 
 /// <summary>
 /// Where a target field's value comes from: a path of source fields separated by dots (empty for the
-/// source instance itself), a reference on the way followed to its instance in the partition, and
-/// what the value at its end becomes.
+/// source instance itself) and places in lists, a reference on the way followed to its instance in the
+/// partition, and what the value at its end becomes.
 /// </summary>
 public sealed record FieldSource(string Path, Func<object, object>? Map = null)
 {

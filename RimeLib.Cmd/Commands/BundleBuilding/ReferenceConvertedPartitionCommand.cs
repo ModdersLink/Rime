@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using RimeLib.Cmd.Attributes;
@@ -18,7 +19,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
         [CommandArgument(Description = "Comma-separated partition name prefixes to leave out of the closure, e.g. 'characters/,ui/'; one marked '+' ships the target game's partitions of the same name and GUID instead.", Optional = true)]
         public string? SkipPrefixes { get; set; }
 
-        [CommandArgument(Description = "Names to move, as 'from=to': each partition name, and string naming one, starting with from is put under to, e.g. 'levels/mp/mp_prison/=Levels/MP_Prison/'.", Optional = true)]
+        [CommandArgument(Description = "Names to move, as comma-separated 'from=to', the level's first: each partition name, and string naming one, starting with from is put under to, e.g. 'levels/mp/mp_prison/=Levels/MP_Prison/'.", Optional = true)]
         public string? MoveNames { get; set; }
 
         [CommandArgument(Description = "How many entries to list per kind of loss.", Optional = true)]
@@ -33,22 +34,23 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 ? Array.Empty<string>()
                 : SkipPrefixes!.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
-            (string, string)? s_Move = null;
-            if (!string.IsNullOrWhiteSpace(MoveNames))
+            var s_Moves = new List<(string, string)>();
+            foreach (var s_Named in (MoveNames ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
-                var s_Parts = MoveNames!.Split('=', 2);
+                var s_Parts = s_Named.Split('=', 2);
                 if (s_Parts.Length != 2 || s_Parts[0].Length == 0)
                 {
-                    p_Writer.WriteLine($"'{MoveNames}' is not 'from=to'.");
+                    p_Writer.WriteLine($"'{s_Named}' is not 'from=to'.");
                     return false;
                 }
 
-                s_Move = (s_Parts[0], s_Parts[1]);
+                s_Moves.Add((s_Parts[0], s_Parts[1]));
             }
 
-            if (ConvertedClosure.Create((BundleBuildingContext)p_Context, Id, s_Prefixes, s_Move, p_Writer) is not { } s_Closure)
+            if (ConvertedClosure.Create((BundleBuildingContext)p_Context, Id, s_Prefixes, s_Moves.Count > 0 ? s_Moves[0] : null, p_Writer) is not { } s_Closure)
                 return false;
 
+            s_Closure.MoreMoves = s_Moves.Skip(1).ToList();
             s_Closure.Dump = Dump;
             var s_Result = s_Closure.Add(Name!.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), p_Writer);
             s_Closure.Report.WriteTo(p_Writer, Top);

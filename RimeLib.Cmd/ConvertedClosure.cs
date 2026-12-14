@@ -57,6 +57,9 @@ namespace RimeLib.Cmd
 
         public ConversionReport Report { get; private set; } = new();
 
+        /// <summary>Further names to move beside the level's, which what converts the level's own shaders and terrain goes by.</summary>
+        public IReadOnlyList<(string From, string To)> MoreMoves { get; set; } = [];
+
         /// <summary>Where to write each converted partition as JSON, if anywhere.</summary>
         public DirectoryInfo? Dump { get; set; }
 
@@ -173,6 +176,15 @@ namespace RimeLib.Cmd
                     s_Queue.Enqueue(s_Next);
             }
 
+            var s_Sounds = new SoundClosure(m_Mounter, s_Conversion.Rules);
+            foreach (var (s_Name, s_Reason) in s_Sounds.TakeIncomplete(s_Parsed, s_Earlier.Values))
+            {
+                s_Skipped++;
+                foreach (var s_Chunk in s_Chunks.Where(p_C => p_C.Value == s_Name).ToList())
+                    s_Chunks.Remove(s_Chunk.Key);
+                p_Log.WriteLine($"SKIP {s_Name}: {s_Reason}");
+            }
+
             s_Conversion.ShippedPartitions = s_Parsed.Values.Select(p_P => p_P.PartitionGuid).Concat(s_Earlier.Values.Select(p_P => p_P.PartitionGuid))
                 .Concat(s_TargetOwn.Values).ToHashSet();
             s_Conversion.Strings = Moved;
@@ -251,8 +263,9 @@ namespace RimeLib.Cmd
             Report = s_Conversion.Report;
             var s_ConvertedResources = AddResources(s_Resources, s_Unresolved, p_Log);
             AddTargetPartitions(s_StandInShaders.Concat(s_TargetOwn.Keys).ToList(), p_Log);
+            s_Sounds.AddChunks(s_Converted.Select(p_C => p_C.Partition), m_Context, p_Log);
             // The game waits for a chunk it cannot find rather than failing, so each one left is listed by what names it.
-            var s_ChunksLeft = s_Chunks.Where(p_C => !m_Context.GetChunks().ContainsKey(p_C.Key)).ToList();
+            var s_ChunksLeft = s_Chunks.Where(p_C => !m_Context.GetChunks().ContainsKey(p_C.Key) && !s_SbContext.GetChunks().ContainsKey(p_C.Key)).ToList();
             foreach (var s_Group in s_ChunksLeft.GroupBy(p_C => string.Join('/', p_C.Value.Split('/').Take(2))).OrderByDescending(p_G => p_G.Count()))
                 p_Log.WriteLine($"CHUNKS LEFT {s_Group.Count()} named by {s_Group.Key}/..., e.g. {s_Group.First().Value}");
             return new Result(s_Converted.Count, s_Skipped, s_Resources.Count, s_ConvertedResources, s_ChunksLeft.Count, s_Unresolved);
@@ -1616,8 +1629,7 @@ namespace RimeLib.Cmd
 
         /// <summary>The string with a leading name to move put under its new name.</summary>
         private string Moved(string p_String) =>
-            m_Move is var (s_From, s_To) && p_String.StartsWith(s_From, StringComparison.OrdinalIgnoreCase)
-                ? s_To + p_String[s_From.Length..]
-                : p_String;
+            MoreMoves.Prepend(m_Move ?? ("", "")).FirstOrDefault(p_M => p_M.From.Length > 0 && p_String.StartsWith(p_M.From, StringComparison.OrdinalIgnoreCase))
+                is { From: not null } s_Move ? s_Move.To + p_String[s_Move.From.Length..] : p_String;
     }
 }

@@ -25,9 +25,12 @@ public class ConversionRules : IConversionRules
         {
             ["ScalableEmitterDocument"] = "EmitterDocument",
             ["MeshVariationDatabaseRedirectEntry"] = "MeshVariationDatabaseEntry",
+            ["AudioGraphValueParameterConfigData"] = "SoundPatchConfigurationParameterEntry",
+            ["AudioGraphAssetParameterConfigData"] = "SoundPatchConfigurationAssetEntry",
         },
+        Added = SoundRules.ConfiguredPatches,
         Primary = new Dictionary<string, string> { ["ScalableEmitterDocument"] = "TemplateDataHigh" },
-        Fields = new Dictionary<(string, string), FieldSource>
+        Fields = new Dictionary<(string, string), FieldSource>(SoundRules.Fields)
         {
             [("ScalableEmitterDocument", "TemplateData")] = new("TemplateDataHigh"),
             [("ScalableEmitterDocument", "RootProcessor")] = new("TemplateDataHigh.RootProcessor"),
@@ -155,7 +158,7 @@ public class ConversionRules : IConversionRules
         },
         // A sub-world is included by game mode through Frostbite 2's own level layer inclusion
         // (levellayerinclusion), not a converted copy of levels/mp/levellayerinclusion.
-        EquivalentReferences = new Dictionary<(GUID, GUID), (GUID, GUID)>
+        EquivalentReferences = new Dictionary<(GUID, GUID), (GUID, GUID)>(SoundSystemReferences.ToFrostbite2())
         {
             [(new GUID("9694af88-7a9a-4740-b714-5cacdcabbc25"), new GUID("24727b40-75c3-433c-8603-e4faa1205be4"))] =
                 (new GUID("8553f314-33c6-11de-9a60-82a633f14a46"), new GUID("8b89e816-f442-4194-a093-1f82487cf732")),
