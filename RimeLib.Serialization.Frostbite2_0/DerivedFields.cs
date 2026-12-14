@@ -36,6 +36,7 @@ public class DerivedFields : IDerivedFields
         ListLinkedObjects(p_Partition);
         NumberObjects(p_Partition, s_Partition, 0);
         Name(p_Partition);
+        EmitterSpin.Settle(s_Partition.Instances.Values.OfType<EmitterTemplateData>(), s_Partition.Find);
 
         // The game reads every mesh variation entry's mesh and each of its materials, so an entry
         // missing one the closure left out goes.

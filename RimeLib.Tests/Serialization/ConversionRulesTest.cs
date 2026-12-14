@@ -68,6 +68,87 @@ public class ConversionRulesTest
     }
 
     [Fact]
+    public void GivesAProcessorWithoutAnEvaluatorTheValueFrostbite2DoesItWith()
+    {
+        var s_Source = Emitter();
+        var s_Color = new fb.Emitter.UpdateColorData { InstanceId = new DataContainerId.Index(5), Color = new fb.Core.Vec3 { x = 0.5f, y = 0.25f, z = 2 } };
+        var s_Direction = new fb.Emitter.SpawnDirectionData { InstanceId = new DataContainerId.Index(6) };
+        s_Source.InstanceMap.Add(s_Color.InstanceId, s_Color);
+        s_Source.InstanceMap.Add(s_Direction.InstanceId, s_Direction);
+        s_Source.InstanceMap.Values.OfType<fb.Emitter.SpawnSizeData>().Single(p_S => p_S.Size == 2).NextProcessor.SetValue(Ref(s_Color));
+        s_Color.NextProcessor.SetValue(Ref(s_Direction));
+        s_Color.EvaluatorInput = fb.Emitter.EmittableField.EfNormSpeed;
+
+        var s_Processors = Conversion().Convert(s_Source).Instances.OfType<fb.ProcessorData>().ToList();
+        Assert.Equal(fb.EmittableField.EfOne, s_Processors.OfType<fb.UpdateColorData>().Single().EvaluatorInput);
+
+        (float, float, float, float) Values<T>() where T : fb.ProcessorData =>
+            s_Processors.OfType<T>().Single().DefaultValues is var s_V ? (s_V.x, s_V.y, s_V.z, s_V.w) : default;
+        Assert.Equal((1, 1, 1, 1), Values<fb.SpawnSizeData>());
+        Assert.Equal((0.5f, 0.25f, 2, 1), Values<fb.UpdateColorData>());
+        Assert.Equal((0, 1, 0, 0), Values<fb.SpawnDirectionData>());
+    }
+
+    [Fact]
+    public void MakesOfEvaluatorsFrostbite2LacksItsNearestOnes()
+    {
+        var s_Source = Emitter();
+        var s_Size = s_Source.InstanceMap.Values.OfType<fb.Emitter.SpawnSizeData>().Single(p_S => p_S.Size == 2);
+        var s_Position = new fb.Emitter.SpawnPositionData { InstanceId = new DataContainerId.Index(5) };
+        var s_Direction = new fb.Emitter.SpawnDirectionData { InstanceId = new DataContainerId.Index(6) };
+        // Falls from 1 to 0.25 by 0.2, stays there and rises to 0.75 from 0.8 on.
+        var s_Curve = new fb.Core.SplineCurve
+        {
+            SplineType = fb.Core.SplineType.SplineType_5ControlPoints,
+            XValues0 = new fb.Core.Vec4 { x = 0, y = 0.2f, z = 0.5f, w = 0.8f },
+            YValues0 = new fb.Core.Vec4 { x = 1, y = 0.25f, z = 0.25f, w = 0.25f },
+            YValues3 = new fb.Core.Vec4 { x = 0.25f, y = 1, w = 0.75f },
+        };
+        var s_Spline = new fb.Emitter.SplineData { InstanceId = new DataContainerId.Index(7), SplineCurve = s_Curve };
+        var s_Dome = new fb.Emitter.SuperSphereEvaluatorData
+        {
+            InstanceId = new DataContainerId.Index(8), OuterRadius = 3, StartZenithAngle = 0, EndZenithAngle = 90, Scale = new fb.Core.Vec3 { x = 1, y = 2, z = 1 },
+        };
+        var s_Constant = new fb.Emitter.DefaultEvaluatorData { InstanceId = new DataContainerId.Index(9), Values = new fb.Core.Vec4 { y = -1, z = 0.5f } };
+        foreach (var s_Instance in new DataContainerBase[] { s_Position, s_Direction, s_Spline, s_Dome, s_Constant })
+            s_Source.InstanceMap.Add(s_Instance.InstanceId, s_Instance);
+        s_Size.NextProcessor.SetValue(Ref(s_Position));
+        s_Position.NextProcessor.SetValue(Ref(s_Direction));
+        s_Size.Pre.SetValue(Ref(s_Spline));
+        s_Position.Pre.SetValue(Ref(s_Dome));
+        s_Direction.Pre.SetValue(Ref(s_Constant));
+
+        var s_Partition = Conversion().Convert(s_Source);
+
+        T Evaluator<T>(fb.ProcessorData p_Of) => Assert.IsType<T>(s_Partition.Instances.Single(p_I => p_I.InstanceId == p_Of.Pre.InstanceId));
+        var s_Sum = Evaluator<fb.PolynomialOperatorData>(s_Partition.Instances.OfType<fb.SpawnSizeData>().Single());
+        static double Part(fb.PolynomialTempData p_P, double x) =>
+            p_P.ScaleValue * System.Math.Clamp(((p_P.Coefficients.x * x + p_P.Coefficients.y) * x + p_P.Coefficients.z) * x + p_P.Coefficients.w, p_P.MinClamp, p_P.MaxClamp);
+        Assert.Equal(fb.PolynomialOperation.Addition, s_Sum.Operation);
+        foreach (var x in new[] { 0, 0.1, 0.2, 0.5, 0.8, 0.9, 1 })
+            Assert.InRange(Part(s_Sum.FirstOperand, x) + Part(s_Sum.SecondOperand, x) - RimeLib.Serialization.Frostbite2013_2.EmitterCurves.Evaluate(s_Curve, (float)x), -0.05, 0.05);
+
+        // The upper half of a sphere of radius 3, twice as high: a ball between the ground and 6.
+        var s_Ball = Evaluator<fb.SphereEvaluatorData>(s_Partition.Instances.OfType<fb.SpawnPositionData>().Single());
+        Assert.Equal((3f, 1f, 1f, 1f, 1f), (s_Ball.Radius, s_Ball.Scale.x, MathF.Round(s_Ball.Scale.y, 4), s_Ball.Scale.z, MathF.Round(s_Ball.Pivot.y, 4)));
+
+        var s_Point = Evaluator<fb.SphereEvaluatorData>(s_Partition.Instances.OfType<fb.SpawnDirectionData>().Single());
+        Assert.Equal((1f, 0f, 0f, 0f), (s_Point.Radius, s_Point.Scale.x, s_Point.Scale.y, s_Point.Scale.z));
+        Assert.Equal((0f, -1f, 0.5f), (s_Point.Pivot.x, s_Point.Pivot.y, s_Point.Pivot.z));
+    }
+
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    public void HidesALightThatOnlyBounces(bool p_Visible, bool p_Direct, bool p_Shown)
+    {
+        var s_Light = new fb.WorldRender.PointLightEntityData { InstanceId = new DataContainerId.Guid(s_Primary), Visible = p_Visible, DirectLightEnable = p_Direct };
+
+        Assert.Equal(p_Shown, Assert.IsType<fb.PointLightEntityData>(Conversion().Convert(Partition(s_Light)).PrimaryInstance).Visible);
+    }
+
+    [Fact]
     public void DropsTheTemplatesNothingReferencesAnyMore()
     {
         var s_Conversion = Conversion();

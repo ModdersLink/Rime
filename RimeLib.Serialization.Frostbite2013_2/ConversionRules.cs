@@ -4,6 +4,7 @@ using System.Linq;
 using fb.Audio;
 using fb.Core;
 using fb.Emitter;
+using fb.WorldRender;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Serialization.Conversion;
@@ -27,6 +28,10 @@ public class ConversionRules : IConversionRules
             ["MeshVariationDatabaseRedirectEntry"] = "MeshVariationDatabaseEntry",
             ["AudioGraphValueParameterConfigData"] = "SoundPatchConfigurationParameterEntry",
             ["AudioGraphAssetParameterConfigData"] = "SoundPatchConfigurationAssetEntry",
+            // Evaluators Frostbite 2 has none of, as its own nearest ones.
+            ["SplineData"] = "PolynomialOperatorData",
+            ["SuperSphereEvaluatorData"] = "SphereEvaluatorData",
+            ["DefaultEvaluatorData"] = "SphereEvaluatorData",
         },
         Added = SoundRules.ConfiguredPatches,
         Primary = new Dictionary<string, string> { ["ScalableEmitterDocument"] = "TemplateDataHigh" },
@@ -53,12 +58,33 @@ public class ConversionRules : IConversionRules
             [("LevelData", "GameConfigurationName")] = new("", _ => "gameconfigurations/game") { Reads = ["GameConfigurationName"] },
             // Processors here have no switch to turn them off, nor has a visual environment's radiosity.
             [("ProcessorData", "Enable")] = new("", _ => true),
+            [("ProcessorData", "DefaultValues")] = new("", Unevaluated),
             [("EnlightenComponentData", "Enable")] = new("", _ => true),
+            // A light that only bounces lights nothing itself. Frostbite 2 has none such, and what it bounces is in the
+            // level's light probes; shown, it would shine through floors, as a point light casts no shadow.
+            [("LocalLightEntityData", "Visible")] = new("", p_Light => p_Light is LocalLightEntityData { Visible: true, DirectLightEnable: true })
+            {
+                Reads = ["Visible", "DirectLightEnable"],
+            },
+            [("SplineData", "FirstOperand")] = new("SplineCurve", p_Curve => EmitterCurves.Fit((SplineCurve)p_Curve).FirstOperand),
+            [("SplineData", "SecondOperand")] = new("SplineCurve", p_Curve => EmitterCurves.Fit((SplineCurve)p_Curve).SecondOperand),
+            [("SplineData", "Operation")] = new("SplineCurve", p_Curve => EmitterCurves.Fit((SplineCurve)p_Curve).Operation),
+            [("SplineData", "MinClampResult")] = new("SplineCurve", p_Curve => EmitterCurves.Fit((SplineCurve)p_Curve).MinClampResult),
+            [("SplineData", "MaxClampResult")] = new("SplineCurve", p_Curve => EmitterCurves.Fit((SplineCurve)p_Curve).MaxClampResult),
+            [("SuperSphereEvaluatorData", "Radius")] = new("OuterRadius"),
+            [("SuperSphereEvaluatorData", "Scale")] = new("", p_Part => EmitterCurves.Ball((SuperSphereEvaluatorData)p_Part).Scale)
+            {
+                Reads = ["Scale", "StartZenithAngle", "EndZenithAngle"],
+            },
+            [("SuperSphereEvaluatorData", "Pivot")] = new("", p_Part => EmitterCurves.Ball((SuperSphereEvaluatorData)p_Part).Pivot) { Reads = ["Pivot"] },
+            // A constant is the middle of a sphere of no size.
+            [("DefaultEvaluatorData", "Radius")] = new("", _ => 1f),
+            [("DefaultEvaluatorData", "Scale")] = new("", _ => new Vec3()),
+            [("DefaultEvaluatorData", "Pivot")] = new("Values", p_Values => p_Values is Vec4 s_V ? new Vec3 { x = s_V.x, y = s_V.y, z = s_V.z } : new Vec3()),
             // Frostbite 2 finds a particle's texture by name in the level's emitter system, with the
             // atlas texture's animation layout; normal maps come from the system's default one.
             [("UpdateTextureCoordsData", "TextureInfo1")] = new("BaseTexture", p_Asset => p_Asset) { Reads = ["NormalTexture"] },
             [("UpdateTextureCoordsData", "TextureBlendValue")] = new("", _ => 1f),
-            [("UpdateTextureCoordsData", "DefaultValues")] = new("", _ => new Vec4 { x = 1f }),
             // Frostbite 2 names a track's keys resource.
             [("TransformPartPropertyTrackData", "ResourceName")] = new("Resource"),
             [("AtlasTextureAsset", "TextureName")] = new("Name"),
@@ -85,6 +111,11 @@ public class ConversionRules : IConversionRules
         {
             [("SoundWaveVariationSelection", "SoundWaveVariationSelection_Sequential")] = "SwvsSequential",
             [("SoundWaveVariationSelection", "SoundWaveVariationSelection_Random")] = "SwvsRandom",
+            // Frostbite 2 gives an evaluator no particle's speed, nor the wind. What reads the speed, over the speed
+            // named normal, spawns at that speed or faster; indoors there is no wind.
+            [("EmittableField", "EfNormSpeed")] = "EfOne",
+            [("EmittableField", "EfNormWindSpeed")] = "EfZero",
+            [("EmittableField", "EfEmitterNormWindSpeed")] = "EfZero",
             // The value between Unconnected and Bus in both engines.
             [("SoundGraphPluginConnectionType", "SoundGraphPluginConnectionType_Signal")] = "SoundGraphPluginConnectionType_Voice",
         },
@@ -188,6 +219,21 @@ public class ConversionRules : IConversionRules
     /// none, client, server or both here, and client, server, both or none in Frostbite 2.
     /// </summary>
     private static Func<object, object> Realm(int p_Shift) => p_Flags => (int)((((uint)p_Flags >> p_Shift) + 3) & 3);
+
+    /// <summary>
+    /// What a processor without an evaluator takes for the evaluator's value, which Frostbite 2 keeps in the
+    /// processor: one, which leaves the processor's own value as it is, but for those whose value is a vector or a
+    /// colour. Those are what Frostbite 2's own emitters have there. Left zero, a colour is black and a size nothing.
+    /// </summary>
+    private static object Unevaluated(object p_Processor) => p_Processor switch
+    {
+        UpdateColorData s_Color => new Vec4 { x = s_Color.Color.x, y = s_Color.Color.y, z = s_Color.Color.z, w = 1f },
+        SpawnDirectionData => new Vec4 { y = 1f },
+        SpawnPositionData => new Vec4 { w = 1f },
+        UpdateRotationData or UpdateTextureCoordsData or SpawnAnimationFrameData => new Vec4 { x = 1f },
+        SpawnAnimationData or SpawnOrientationData => new Vec4(),
+        _ => new Vec4 { x = 1f, y = 1f, z = 1f, w = 1f },
+    };
 
     /// <summary>The type of an emitter's emittables that also says how quads align, as Frostbite 2 has it.</summary>
     private static EmittableType Emittables(EmitterTemplateData p_Template) => (p_Template.EmittableType, p_Template.EmittableAlignment) switch

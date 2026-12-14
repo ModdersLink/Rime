@@ -10,7 +10,60 @@ namespace RimeLib.Shader.Frostbite2013_2;
 /// </summary>
 public static class VertexShaderPort
 {
-    private const int c_Functions = 0, c_View = 2, c_FadeRange = 21, c_FadeCurve = 22, c_RowsBeforeBones = 3;
+    private const int c_Functions = 0, c_View = 2, c_FadeRange = 21, c_FadeCurve = 22, c_RowsBeforeBones = 3, c_DclInput = 95;
+
+    /// <summary>
+    /// The shader without the values of its own an instance carries after its transform, which Frostbite 2's particle
+    /// meshes do not have, or null where it needs them. The last one multiplies the colour: it is one, as in the
+    /// solutions without it. They are the last two inputs.
+    /// </summary>
+    public static byte[]? WithoutInstanceData(byte[] p_Vertex)
+    {
+        var s_Chunks = Dxbc.Read(p_Vertex);
+        var s_Code = s_Chunks.FindIndex(p_C => p_C.Tag is "SHEX" or "SHDR");
+        var s_First = DropInstanceData(s_Chunks);
+        var s_Result = new List<ShaderInstruction>();
+        foreach (var s_Instruction in ShaderInstruction.Read(s_Chunks[s_Code].Data))
+        {
+            if (s_Instruction.Opcode == c_DclInput && s_Instruction.Tokens[2] >= s_First)
+                continue;
+
+            if (!s_Instruction.Operands.Any(p_O => p_O.Type == ShaderOperand.c_Input && p_O.Register >= s_First))
+            {
+                s_Result.Add(s_Instruction);
+                continue;
+            }
+
+            // Only as a whole is it known to be the colour.
+            if (s_Instruction.Opcode != ShaderInstruction.c_Mov || s_Instruction.Operands[1].Register != s_First + 1 || s_Instruction.Operands[1].Tokens.Length != 2)
+                return null;
+
+            var s_One = System.BitConverter.SingleToUInt32Bits(1);
+            s_Result.Add(ShaderInstruction.Of(ShaderInstruction.c_Mov, s_Instruction.Saturates, s_Instruction.Operands[0], ShaderOperand.Literals(s_One, s_One, s_One, s_One)));
+        }
+
+        s_Chunks[s_Code] = (s_Chunks[s_Code].Tag, ShaderInstruction.Write(s_Chunks[s_Code].Data, s_Result));
+        return Dxbc.Write(s_Chunks);
+    }
+
+    /// <summary>The signature a vertex shader is stored with, without the same two inputs.</summary>
+    public static byte[] SignatureWithoutInstanceData(byte[] p_Signature)
+    {
+        var s_Chunks = Dxbc.Read(p_Signature);
+        DropInstanceData(s_Chunks);
+        return Dxbc.Write(s_Chunks);
+    }
+
+    /// <summary>Leaves the last two inputs out of the signature, whose entries are counted first; the inputs left.</summary>
+    private static int DropInstanceData(List<(string Tag, byte[] Data)> p_Chunks)
+    {
+        var s_Inputs = p_Chunks.FindIndex(p_C => p_C.Tag == "ISGN");
+        var s_Signature = (byte[])p_Chunks[s_Inputs].Data.Clone();
+        var s_Left = System.BitConverter.ToInt32(s_Signature) - 2;
+        System.BitConverter.TryWriteBytes(s_Signature, s_Left);
+        p_Chunks[s_Inputs] = (p_Chunks[s_Inputs].Tag, s_Signature);
+        return s_Left;
+    }
 
     /// <summary>The shader, or null with the reason it reads what Frostbite 2 does not have.</summary>
     /// <param name="p_Instanced">Whether it reads its transforms from the instance buffer.</param>

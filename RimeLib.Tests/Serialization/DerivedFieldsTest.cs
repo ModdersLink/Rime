@@ -44,6 +44,61 @@ public class DerivedFieldsTest
 
     private static PartitionConversion Conversion() => new(new EbxTypeLibrary(), null, new DerivedFields());
 
+    /// <summary>
+    /// A mesh particle's axes as Frostbite 2 turns them, while they are as long as its sizes, and stands them upright
+    /// again (fb::EmitterInstance::processEmittable): the turns a second it really makes.
+    /// </summary>
+    private static double Turns(double p_Speed, double p_X, double p_Y, double p_Z)
+    {
+        const double c_Time = 1 / 240.0;
+        static double[] Normal(double[] v) => v.Select(p_C => p_C / System.Math.Sqrt(v.Sum(p_V => p_V * p_V))).ToArray();
+        static double[] Cross(double[] a, double[] b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+        var (s_Sin, s_Cos, k) = (System.Math.Sin(p_Speed * c_Time * 2 * System.Math.PI), System.Math.Cos(p_Speed * c_Time * 2 * System.Math.PI), 1 / System.Math.Sqrt(3));
+        double[][] s_Turn = Enumerable.Range(0, 3).Select(r => Enumerable.Range(0, 3).Select(c =>
+            k * k * (1 - s_Cos) + (r == c ? s_Cos : (c - r + 3) % 3 == 1 ? k * s_Sin : -k * s_Sin)).ToArray()).ToArray();
+
+        double[] s_Size = [p_X, p_Y, p_Z];
+        double[][] s_Axes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+        double s_Turned = 0;
+        for (var i = 0; i < 240; ++i)
+        {
+            var s_Long = s_Axes.Select((p_A, a) => p_A.Select(p_C => p_C * s_Size[a]).ToArray()).ToArray();
+            var s_Moved = s_Turn.Select(p_R => Enumerable.Range(0, 3).Select(c => p_R[0] * s_Long[0][c] + p_R[1] * s_Long[1][c] + p_R[2] * s_Long[2][c]).ToArray()).ToArray();
+            var s_Up = Normal(s_Moved[1]);
+            var s_Forward = Normal(Cross(s_Moved[0], s_Up));
+            double[][] s_New = [Normal(Cross(s_Up, s_Forward)), s_Up, s_Forward];
+            var s_Same = Enumerable.Range(0, 3).Sum(a => Enumerable.Range(0, 3).Sum(c => s_New[a][c] * s_Axes[a][c]));
+            s_Turned += System.Math.Acos(System.Math.Clamp((s_Same - 1) / 2, -1, 1));
+            s_Axes = s_New;
+        }
+
+        return s_Turned / (2 * System.Math.PI);
+    }
+
+    /// <summary>A flat shard turns as fast in Frostbite 2 as it is told to in BF4.</summary>
+    [Fact]
+    public void SlowsAFlatParticleByWhatTheEngineAddsToItsTurning()
+    {
+        var s_Document = new fb.Emitter.ScalableEmitterDocument { InstanceId = new DataContainerId.Guid(s_Primary) };
+        var s_Template = new fb.Emitter.EmitterTemplateData { InstanceId = new DataContainerId.Index(1), EmittableType = fb.Emitter.EmittableType.EmittableType_Mesh };
+        var s_Speed = new fb.Emitter.SpawnRotationSpeedData { InstanceId = new DataContainerId.Index(2), RotationSpeed = 0.5f };
+        var s_Flat = new fb.Emitter.UpdateSizeYData { InstanceId = new DataContainerId.Index(3) };
+        var s_Thickness = new fb.Emitter.DefaultEvaluatorData { InstanceId = new DataContainerId.Index(4), Values = new fb.Core.Vec4 { x = 0.2f, y = 0.2f, z = 0.2f, w = 0.2f } };
+        s_Document.TemplateDataHigh.SetValue(new CtrRefBase(s_Partition, s_Template.InstanceId));
+        s_Template.RootProcessor.SetValue(new CtrRefBase(s_Partition, s_Speed.InstanceId));
+        s_Speed.NextProcessor.SetValue(new CtrRefBase(s_Partition, s_Flat.InstanceId));
+        s_Flat.Pre.SetValue(new CtrRefBase(s_Partition, s_Thickness.InstanceId));
+        var s_Source = new Bf4 { Name = "fx/shard", PartitionGuid = s_Partition, PrimaryInstanceGuid = s_Primary };
+        foreach (var s_Instance in new DataContainerBase[] { s_Document, s_Template, s_Speed, s_Flat, s_Thickness })
+            s_Source.InstanceMap.Add(s_Instance.InstanceId, s_Instance);
+
+        var s_Converted = PartitionConversion.Between(EngineType.Frostbite2013_2, EngineType.Frostbite2_0).Convert(s_Source);
+
+        var s_Told = s_Converted.Instances.OfType<fb.SpawnRotationSpeedData>().Single().RotationSpeed;
+        Assert.InRange(Turns(0.5, 1, 0.2, 1), 1.5, 2.5);
+        Assert.InRange(Turns(s_Told, 1, 0.2, 1), 0.4, 0.6);
+    }
+
     /// <summary>A component the target has no type for is left out, and its own components with it.</summary>
     [Fact]
     public void CountsTheComponentsTheTargetKeepsThroughComponentsOnly()
