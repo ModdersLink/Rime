@@ -13,6 +13,7 @@ using BaseState = RimeLib.Shader.Frostbite2_0.Frostbite.Solutions.ShaderSolution
 using BaseVertex = RimeLib.Shader.Frostbite2_0.Frostbite.Shaders.VertexShaderPermutation;
 using PixelPermutation = RimeLib.Shader.Frostbite2_0.Frostbite.Shaders.PixelShaderPermutation;
 using Permutation = RimeLib.Shader.Frostbite2_0.Frostbite.Shaders.ShaderPermutation;
+using Declaration = RimeLib.Shader.Frostbite2_0.Frostbite.ShaderGeometryDeclaration;
 using ShaderConstant = RimeLib.Shader.Frostbite2_0.Frostbite.ShaderConstant;
 using ConstantFunctions = RimeLib.Shader.Frostbite2_0.Frostbite.Functions.ShaderConstantFunctionData;
 using TextureFunctions = RimeLib.Shader.Frostbite2_0.Frostbite.Functions.ShaderTextureFunctionData;
@@ -488,13 +489,28 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
             var s_Key = RimeLib.Frostbite.Utils.HashQuickLowerCase(p_Name);
             var s_Solutions = new List<ushort>();
             var s_Drawn = new List<CarriedState>();
+            var s_Plain = p_Info.Solutions.Any(p_S => Instancing((ShaderSolutionState)p_S.State) == c_WorldTransform);
             foreach (var s_Solution in p_Info.Solutions.Cast<ShaderSolution>())
             {
                 if (s_Solution.VertexPermutation == null || s_Solution.PixelPermutation == null || s_Solution.GeometryPermutation != null ||
                     s_Solution.HullPermutation != null || State((ShaderSolutionState)s_Solution.State, s_Key, s_Solution.SurfaceType) is not { } s_State)
                     continue;
 
-                if (WholeVertex((VertexShaderPermutation)s_Solution.VertexPermutation, s_State, p_Name) is not { } s_Vertex ||
+                var s_Bytecode = s_Solution.VertexPermutation.ShaderBytecode;
+                if (Instancing((ShaderSolutionState)s_Solution.State) == c_WorldTransformInstanceData)
+                {
+                    // Frostbite 2 draws a particle's mesh by its transform alone, in the shader's own solution for that if it has one.
+                    if (s_Plain || WithoutInstanceData(s_State.GeometryDeclarationHash) is not { } s_Declaration ||
+                        VertexShaderPort.WithoutInstanceData(s_Bytecode) is not { } s_Without)
+                        continue;
+
+                    s_Bytecode = s_Without;
+                    s_State.GeometryDeclarationHash = s_Declaration.Hash;
+                    if (m_Declarations.Add(s_Declaration.Hash))
+                        m_Into.Declarations.Add(s_Declaration);
+                }
+
+                if (WholeVertex((VertexShaderPermutation)s_Solution.VertexPermutation, s_Bytecode, s_State, p_Name) is not { } s_Vertex ||
                     WholePixel(s_Solution, p_Reflection, p_Name) is not var (s_Pixel, s_PixelConstants))
                     return [];
 
@@ -540,6 +556,32 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
             return s_Drawn;
         }
 
+        /// <summary>The methods that give an instance its transform, the second with two values of its own after it.</summary>
+        private const uint c_WorldTransform = 4, c_WorldTransformInstanceData = 5;
+
+        private static uint Instancing(ShaderSolutionState p_State) => p_State.PackedState >> 16 & 0xF;
+
+        /// <summary>A declaration without the two values of an instance, or null if it does not end in them.</summary>
+        private Declaration? WithoutInstanceData(uint p_Hash)
+        {
+            if (m_From!.Declarations.FirstOrDefault(p_D => p_D.Hash == p_Hash) is not { } s_Found)
+                return null;
+
+            const int c_InstanceUserData0 = 14;
+            const byte c_InstanceDataSize = 16;
+            var s_Declaration = BaseDatabase.Clone(s_Found);
+            var s_Desc = s_Declaration.Desc;
+            var s_First = s_Desc.Elements.FindIndex(p_E => (int)p_E.Usage == c_InstanceUserData0);
+            if (s_First < 0 || s_First != s_Desc.Elements.Count - 2 || (int)s_Desc.Elements[s_First + 1].Usage != c_InstanceUserData0 + 1)
+                return null;
+
+            s_Desc.Streams[s_Desc.Elements[s_First].StreamIndex].Stride -= c_InstanceDataSize;
+            s_Desc.Elements.RemoveRange(s_First, 2);
+            s_Desc.UnusedElements.Clear();
+            s_Declaration.Hash = s_Desc.Hash;
+            return s_Declaration;
+        }
+
         /// <summary>
         /// The state as Frostbite 2 draws in it, null where it does not: a see-through surface by default or into the
         /// emissive pass, a decal into the g-buffer, of which both write the normal and the colour alike, at the one
@@ -559,7 +601,8 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
             };
             ShaderInstancingMethod? s_Instancing = (s_Packed >> 16 & 0xF) switch
             {
-                <= 4 and var s_Same => (ShaderInstancingMethod)s_Same,
+                <= c_WorldTransform and var s_Same => (ShaderInstancingMethod)s_Same,
+                c_WorldTransformInstanceData => ShaderInstancingMethod.ShaderInstancingMethod_WorldTransform4x3Float,
                 6 => ShaderInstancingMethod.ShaderInstancingMethod_ObjectTranslationScaleHalf,
                 7 => ShaderInstancingMethod.ShaderInstancingMethod_ObjectTranslationScaleHalfInstanceData4x1Half,
                 8 => ShaderInstancingMethod.ShaderInstancingMethod_ObjectTranslationScaleHalfInstanceData4x2Half,
@@ -589,9 +632,9 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
         }
 
         /// <summary>The vertex shader, reading its instances, bones and fade as Frostbite 2 gives them.</summary>
-        private long? WholeVertex(VertexShaderPermutation p_Permutation, BaseState p_State, string p_Name)
+        private long? WholeVertex(VertexShaderPermutation p_Permutation, byte[] p_Bytecode, BaseState p_State, string p_Name)
         {
-            var s_Ported = VertexShaderPort.Port(p_Permutation.ShaderBytecode,
+            var s_Ported = VertexShaderPort.Port(p_Bytecode,
                 p_State.InstancingMethod == ShaderInstancingMethod.ShaderInstancingMethod_DxBuffer,
                 p_State.SkinningMethod is not (ShaderSkinningMethod.ShaderSkinningMethod_None or ShaderSkinningMethod.ShaderSkinningMethod_Null),
                 p_State.ObjectLighting switch
