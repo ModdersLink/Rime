@@ -10,6 +10,8 @@ using BaseDatabase = RimeLib.Shader.Frostbite2_0.Frostbite.ShaderDatabase;
 using BaseInfo = RimeLib.Shader.Frostbite2_0.Frostbite.SurfaceShaderInfo;
 using BaseSolution = RimeLib.Shader.Frostbite2_0.Frostbite.Solutions.ShaderSolution;
 using BaseState = RimeLib.Shader.Frostbite2_0.Frostbite.Solutions.ShaderSolutionState;
+using InputElement = SharpDX.Direct3D11.InputElement;
+using GeometryDeclarationDesc = RimeLib.Mesh.Frostbite2_0.Frostbite.GeometryDeclarationDesc;
 using ShaderGeometryDeclaration = RimeLib.Shader.Frostbite2_0.Frostbite.ShaderGeometryDeclaration;
 using BaseVertex = RimeLib.Shader.Frostbite2_0.Frostbite.Shaders.VertexShaderPermutation;
 using PixelPermutation = RimeLib.Shader.Frostbite2_0.Frostbite.Shaders.PixelShaderPermutation;
@@ -170,6 +172,9 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
 
                     s_Writer.AddTranslated(s_Info, s_Translated, s_OtherInfo, s_Shader.Name, s_OtherPixels, s_OtherDatabase, true, p_Used, s_Shader.Lightmapped != null);
                 }
+
+                if (s_Translated != null && s_Writer.AddGlow(s_Info!, s_Shader.Name) is > 0 and var s_Glowing)
+                    p_Log.WriteLine($"  {s_Shader.Name}: {s_Glowing} solution(s) of its own to glow with.");
             }
 
             s_Into.ShaderInfos = s_Into.ShaderInfos.OrderBy(p_I => p_I.Key).ToList();
@@ -301,6 +306,10 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
                     ? s_UnlitIndex
                     : i;
                 var s_Template = p_Template.Solutions[s_Drawn];
+                // What the stand-in glows with is its own; the shader's comes from its own solutions (AddGlow).
+                if (p_Source != null && s_Own.State.Mode == ShaderRenderMode.ShaderRenderMode_DeferredShadingEmissive)
+                    continue;
+
                 if (s_Template.GeometryPermutation != null)
                 {
                     m_Log.WriteLine($"  {p_Name}: the template's solution {i} has a geometry shader; left out.");
@@ -395,7 +404,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
             {
                 Key = s_Key,
                 SurfaceShaderType = p_Template.SurfaceShaderType,
-                Flags = p_Template.Flags,
+                Flags = p_Source != null ? (byte)(p_Template.Flags & ~c_Glows) : p_Template.Flags,
                 BoolParameterCount = p_Template.BoolParameterCount,
                 BoolParameterDefaultMask = p_Template.BoolParameterDefaultMask,
                 BoolParameterRequiredMask = p_Template.BoolParameterRequiredMask,
@@ -404,6 +413,100 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
                 StreamableExternalTextures = s_StreamableExternal.ToArray(),
                 SolutionIndices = s_Solutions,
             });
+        }
+
+        /// <summary>The flag of a shader with solutions for the emissive pass, in both engines.</summary>
+        private const byte c_Glows = 4;
+
+        /// <summary>
+        /// The solutions a translated shader glows with, as they are: both engines draw what a surface gives off in a
+        /// pass of its own, over the g-buffer's light, so a lamp of which only the g-buffer is translated is dark. One
+        /// for each layout the translated shader draws, its vertex shader reading the values where they lie there.
+        /// </summary>
+        public int AddGlow(BaseInfo p_Info, string p_Name, SceneReflection? p_Reflection = null)
+        {
+            var s_Key = RimeLib.Frostbite.Utils.HashQuickLowerCase(p_Name);
+            if (m_Into.ShaderInfos.FirstOrDefault(p_I => p_I.Key == s_Key) is not { } s_Entry)
+                return 0;
+
+            var s_Glowing = new List<(ShaderSolution Solution, BaseState State)>();
+            foreach (var s_Solution in p_Info.Solutions.Cast<ShaderSolution>())
+            {
+                if (s_Solution.VertexPermutation != null && s_Solution.PixelPermutation != null && s_Solution.GeometryPermutation == null && s_Solution.HullPermutation == null &&
+                    Instancing((ShaderSolutionState)s_Solution.State) != c_WorldTransformInstanceData &&
+                    State((ShaderSolutionState)s_Solution.State, s_Key, s_Solution.SurfaceType, 0) is { Mode: ShaderRenderMode.ShaderRenderMode_DeferredShadingEmissive } s_State)
+                    s_Glowing.Add((s_Solution, s_State));
+            }
+
+            if (s_Glowing.Count == 0)
+                return 0;
+
+            var s_States = s_Entry.SolutionIndices.Select(p_I => m_Into.Solutions[p_I].StateHash).ToHashSet();
+            var s_Added = new List<ushort>();
+            foreach (var s_Drawn in s_Entry.SolutionIndices.Select(p_I => m_Into.Solutions[p_I].State)
+                         .Where(p_S => p_S.Mode == ShaderRenderMode.ShaderRenderMode_DeferredShadingGBufferLayout0).ToList())
+            {
+                var s_State = BaseDatabase.Clone(s_Drawn);
+                s_State.Mode = ShaderRenderMode.ShaderRenderMode_DeferredShadingEmissive;
+                s_State.ObjectLighting = ShaderObjectLighting.ShaderObjectLighting_None;
+                if (s_States.Contains(s_State.Hash))
+                    continue;
+
+                // Its own solution for the layout, or else one whose vertex shader finds all it reads in it.
+                var s_Layout = m_Into.Declarations.FirstOrDefault(p_D => p_D.Hash == s_State.GeometryDeclarationHash)?.Desc;
+                static bool Rigid(ShaderSkinningMethod p_Method) => p_Method is ShaderSkinningMethod.ShaderSkinningMethod_None or ShaderSkinningMethod.ShaderSkinningMethod_Null;
+                var s_Taken = s_Glowing
+                    .Where(p_G => p_G.State.InstancingMethod == s_State.InstancingMethod &&
+                                  (p_G.State.SkinningMethod == s_State.SkinningMethod || Rigid(p_G.State.SkinningMethod) && Rigid(s_State.SkinningMethod)))
+                    .OrderBy(p_G => p_G.State.GeometryDeclarationHash == s_State.GeometryDeclarationHash ? 0 : 1)
+                    .Select(p_G => (p_G.Solution, p_G.State, Elements: Elements(p_G.Solution, s_State.GeometryDeclarationHash, s_Layout)))
+                    .FirstOrDefault(p_G => p_G.Elements != null);
+                if (s_Taken.Elements == null)
+                    continue;
+
+                if (WholeVertex((VertexShaderPermutation)s_Taken.Solution.VertexPermutation!, s_Taken.Solution.VertexPermutation!.ShaderBytecode, s_Taken.State, p_Name) is not { } s_Vertex ||
+                    WholePixel(s_Taken.Solution, s_Taken.State, p_Reflection, p_Name) is not var (s_Pixel, s_PixelConstants))
+                    continue;
+
+                m_Into.VertexPermutations[(int)s_Vertex].Elements = s_Taken.Elements;
+                if (m_Into.Solutions.Count > ushort.MaxValue)
+                    throw new InvalidOperationException("More solutions than a shader database can index.");
+                m_Into.Solutions.Add(new BaseSolution
+                {
+                    StateHash = s_State.Hash,
+                    Flags = (byte)(s_Taken.Solution.Flags & 3),
+                    SurfaceType = s_Taken.Solution.SurfaceType,
+                    BlendMode = s_Taken.Solution.BlendMode,
+                    AlphaRef = 0,
+                    VertexPermutationIndex = s_Vertex,
+                    PixelPermutationIndex = s_Pixel,
+                    VertexConstantsIndex = Constant(s_Taken.Solution.VertexConstants),
+                    PixelConstantsIndex = s_PixelConstants,
+                    State = s_State,
+                });
+                s_States.Add(s_State.Hash);
+                s_Added.Add((ushort)(m_Into.Solutions.Count - 1));
+            }
+
+            if (s_Added.Count > 0)
+            {
+                s_Entry.SolutionIndices = s_Entry.SolutionIndices.Concat(s_Added).ToList();
+                s_Entry.Flags |= c_Glows;
+            }
+
+            return s_Added.Count;
+        }
+
+        /// <summary>The elements of a solution's vertex shader as they lie in another layout, null where it lacks one.</summary>
+        private InputElement[]? Elements(ShaderSolution p_Solution, uint p_Hash, GeometryDeclarationDesc? p_Layout)
+        {
+            var s_Vertex = (VertexShaderPermutation)p_Solution.VertexPermutation!;
+            if (p_Solution.State!.GeometryDeclarationHash == p_Hash)
+                return s_Vertex.Elements;
+
+            return p_Layout != null && m_From!.Declarations.FirstOrDefault(p_D => p_D.Hash == p_Solution.State.GeometryDeclarationHash) is { } s_Own
+                ? DecalLayout.Move(s_Vertex.Elements, s_Own.Desc, p_Layout)
+                : null;
         }
 
         /// <summary>
