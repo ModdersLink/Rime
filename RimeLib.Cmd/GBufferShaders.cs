@@ -84,7 +84,11 @@ namespace RimeLib.Cmd
             return p_Sources[ShaderTranslation.PickSource(p_Sources.Select(p_P => p_P.Bytecode).ToList())];
         }
 
-        /// <summary>Whether any of a target shader's g-buffer solutions takes the source shader's translation; so does a source that writes none, which is not translated.</summary>
+        /// <summary>
+        /// Whether most of a target shader's g-buffer solutions take the source shader's translation; so does a source that
+        /// writes none, which is not translated. The ones that do not draw as the target's own: a diffuse-only shader has a
+        /// few solutions that pass the tangents a normal map needs, and drew a flight of stairs white with all the others.
+        /// </summary>
         public bool Translates(string p_Source, string p_Target)
         {
             var s_Key = (SourceKey(p_Source), TargetKey(p_Target));
@@ -97,8 +101,10 @@ namespace RimeLib.Cmd
                 return m_Translates[s_Key] = false;
 
             var s_Source = Pick(s_Sources, s_Templates);
-            return m_Translates[s_Key] = s_Templates.Any(p_T =>
-                ShaderTranslation.Translate(new ShaderTranslation.Job(s_Source, p_T.Bytecode), out _) is { LightmapTermMissing: false });
+            var s_Taking = s_Templates.GroupBy(p_T => Convert.ToBase64String(p_T.Bytecode)).AsParallel()
+                .Where(p_G => ShaderTranslation.Translate(new ShaderTranslation.Job(s_Source, p_G.First().Bytecode), out _) is { LightmapTermMissing: false })
+                .Sum(p_G => p_G.Count());
+            return m_Translates[s_Key] = 2 * s_Taking > s_Templates.Count;
         }
 
         // The source level's own databases first: another level's holds the shader compiled for its own use, and that
