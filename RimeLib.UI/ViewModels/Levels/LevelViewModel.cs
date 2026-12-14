@@ -35,6 +35,9 @@ public sealed partial class LevelObjectItem : ObservableObject
 
     public LevelPlacement Placement { get; }
 
+    /// <summary>The level panel it's listed in.</summary>
+    public LevelViewModel Owner => m_Owner;
+
     public string Name { get; }
 
     /// <summary>Sub-world › world part › blueprints.</summary>
@@ -602,7 +605,22 @@ public sealed partial class LevelViewModel : Tool
         m_Selection.Set([s_Object]);
     }
 
-    private IEnumerable<LevelObjectItem> SelectedItems() => m_Selection.Objects.Select(p_O => p_O.Tag).OfType<LevelObjectItem>().ToList();
+    /// <summary>The level objects among the viewports' selection.</summary>
+    public IReadOnlyList<LevelObjectItem> SelectedItems() => m_Selection.Objects.Select(p_O => p_O.Tag).OfType<LevelObjectItem>().ToList();
+
+    /// <summary>Sets every selected object's opacity, even when the slider already shows that value.</summary>
+    public void SetSelectedOpacity(double p_Opacity)
+    {
+        m_Scene.Batch(() =>
+        {
+            foreach (var s_Item in SelectedItems())
+                s_Item.Opacity = p_Opacity;
+        });
+
+        m_Syncing = true;
+        SelectionOpacity = p_Opacity;
+        m_Syncing = false;
+    }
 
     partial void OnSelectionOpacityChanged(double value)
     {
@@ -697,6 +715,33 @@ public sealed partial class LevelViewModel : Tool
             var s_Source = s_Item.Placement.Links.Count > 0 ? s_Item.Placement.Target(EditInsidePrefab).Source : s_Item.Placement.Source;
             OpenSourceRequested?.Invoke(this, (s_Game, s_Source.Partition, s_Source.Instance));
         }
+    }
+
+    /// <summary>
+    /// Where an object's own transform is (the reference or static model group instance that places its
+    /// mesh), for a viewport's "View in Property Grid".
+    /// </summary>
+    public static PlacementSource OwnSourceOf(LevelObjectItem p_Item) =>
+        p_Item.Placement.Links.Count > 0 ? p_Item.Placement.Links[^1].Source : p_Item.Placement.Source;
+
+    /// <summary>
+    /// The references that place an object's prefab, nearest first: the prefab it's in, the prefab that one
+    /// is in, and so on up to the one placed in the level (what a move edits). Empty when it's placed directly.
+    /// </summary>
+    public static IReadOnlyList<PlacementSource> ParentSourcesOf(LevelObjectItem p_Item)
+    {
+        var s_Links = p_Item.Placement.Links;
+        var s_Parents = new List<PlacementSource>();
+        for (var i = s_Links.Count - 2; i >= 0; i--)
+            s_Parents.Add(s_Links[i].Source);
+        return s_Parents;
+    }
+
+    /// <summary>Opens a partition in the property grid at a placement's instance.</summary>
+    public void OpenSourceOf(PlacementSource p_Source)
+    {
+        if (Game is { } s_Game)
+            OpenSourceRequested?.Invoke(this, (s_Game, p_Source.Partition, p_Source.Instance));
     }
 
     [RelayCommand]

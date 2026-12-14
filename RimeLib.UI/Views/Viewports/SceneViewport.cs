@@ -69,6 +69,7 @@ public sealed class SceneViewport : VulkanControl
     private MouseButton m_DragButton;
     private Point m_LastPosition;
     private Point m_PressPosition;
+    private Vector3 m_PressCameraPosition;
     private bool m_IsAdditive;
     private float m_FlySpeed = 1f;
     private Rect? m_Marquee;
@@ -251,6 +252,7 @@ public sealed class SceneViewport : VulkanControl
 
         m_DragButton = s_Button;
         m_LastPosition = m_PressPosition = s_Point.Position;
+        m_PressCameraPosition = s_Camera.Position;
         m_IsAdditive = e.KeyModifiers.HasFlag(KeyModifiers.Control);
         m_FlyClock.Restart();
         e.Pointer.Capture(this);
@@ -310,8 +312,11 @@ public sealed class SceneViewport : VulkanControl
         if (m_DragMode == DragMode.None || e.InitialPressMouseButton != m_DragButton)
             return;
 
+        var s_Position = e.GetPosition(this);
+        var s_IsContextClick = IsContextClick(s_Position);
+
         if (m_DragMode == DragMode.Select)
-            CompleteSelection(e.GetPosition(this));
+            CompleteSelection(s_Position);
         else if (m_GizmoDrag is { } s_Drag)
             Gizmo?.Complete(s_Drag);
 
@@ -319,6 +324,37 @@ public sealed class SceneViewport : VulkanControl
         EndDrag();
         e.Pointer.Capture(null);
         e.Handled = true;
+
+        if (s_IsContextClick)
+            RaiseContextRequested(s_Position);
+    }
+
+    /// <summary>
+    /// A right click asks for a context menu on what's under the cursor; the object hit is selected first,
+    /// unless it already is. The handler shows the menu (the viewport doesn't know what its objects are).
+    /// </summary>
+    public event EventHandler<ViewportContextEventArgs>? ContextRequested;
+
+    /// <summary>A right press released where it was, without flying: a click, not a look or pan.</summary>
+    private bool IsContextClick(Point p_Position) =>
+        m_DragButton == MouseButton.Right && m_DragMode is DragMode.Look or DragMode.Pan &&
+        Camera is { } s_Camera && Vector3.Distance(s_Camera.Position, m_PressCameraPosition) < 1e-4f &&
+        System.Math.Abs(p_Position.X - m_PressPosition.X) < c_MarqueeThreshold && System.Math.Abs(p_Position.Y - m_PressPosition.Y) < c_MarqueeThreshold;
+
+    private void RaiseContextRequested(Point p_Position)
+    {
+        if (ContextRequested is null || Scene is not { } s_Scene || Camera is not { } s_Camera)
+            return;
+
+        var s_Size = new Vector2((float)Bounds.Width, (float)Bounds.Height);
+        if (s_Size.X <= 0 || s_Size.Y <= 0)
+            return;
+
+        var s_Hit = Picking.Pick(s_Scene, Picking.GetRay(s_Camera, ToVector(p_Position), s_Size));
+        if (s_Hit is not null && Selection is { } s_Selection && !s_Selection.Contains(s_Hit))
+            s_Selection.Set([s_Hit]);
+
+        ContextRequested?.Invoke(this, new ViewportContextEventArgs(s_Hit, p_Position));
     }
 
     protected override void OnPointerExited(PointerEventArgs e)
@@ -514,4 +550,12 @@ public sealed class SceneViewport : VulkanControl
         (m_PressedKeys.Contains(p_Positive) ? 1f : 0f) - (m_PressedKeys.Contains(p_Negative) ? 1f : 0f);
 
     #endregion
+}
+
+/// <summary>A right click in a viewport: the object under the cursor, if any, and where (in the viewport).</summary>
+public sealed class ViewportContextEventArgs(SceneObject? p_Hit, Point p_Position) : EventArgs
+{
+    public SceneObject? Hit { get; } = p_Hit;
+
+    public Point Position { get; } = p_Position;
 }
