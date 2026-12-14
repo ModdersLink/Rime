@@ -26,7 +26,7 @@ public static partial class Palette
         for (var i = 0; i < 16; ++i)
             if (p_Contract.FieldNameForGraphIndex(i) == p_Field)
                 return true;
-        return false;
+        return p_Contract.DerivesFrame && p_Field.StartsWith("TangentRow", StringComparison.Ordinal);
     }
 
     private static readonly Dictionary<string, NodeDef> s_Defs = new();
@@ -258,19 +258,21 @@ public static partial class Palette
                     return;
                 }
 
+                // No target passes what an instance is drawn with. Materials tint by it: read as white, the particle
+                // keeps its own colour. By the source's index it would be the target's world position.
+                if (p_N.Params.TryGetValue("Meaning", out var s_Proven) && s_Proven == Translate.VertexRoles.InstanceData)
+                {
+                    p_S.Out("Out", "float4(1.0, 1.0, 1.0, 1.0)");
+                    return;
+                }
+
                 var s_Field = p_S.Contract.FieldNameForGraphIndex(s_Index);
                 // The source's meaning, where the builder proved one: the target's field of that name, wherever the
                 // target's layout puts it.
                 if (p_N.Params.TryGetValue("Meaning", out var s_Meaning) && !string.IsNullOrEmpty(s_Meaning) && s_Field != s_Meaning)
                 {
-                    for (var s_Candidate = 0; s_Candidate < 16; ++s_Candidate)
-                    {
-                        if (p_S.Contract.FieldNameForGraphIndex(s_Candidate) == s_Meaning)
-                        {
-                            s_Field = s_Meaning;
-                            break;
-                        }
-                    }
+                    if (HasField(p_S.Contract, s_Meaning))
+                        s_Field = s_Meaning;
 
                     // The frame's third column is the normal.
                     if (s_Field != s_Meaning && s_Meaning == "WorldNormal" && HasField(p_S.Contract, "TangentRow0"))

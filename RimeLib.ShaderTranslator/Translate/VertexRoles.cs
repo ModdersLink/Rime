@@ -14,6 +14,9 @@ public static class VertexRoles
     public const string Normal = "Normal";
     public const string ObjectPos = "ObjectPos";
 
+    /// <summary>What each instance is drawn with, as the colour of a particle's mesh.</summary>
+    public const string InstanceData = "InstanceData";
+
     /// <summary>An input's component, the same value wherever it is moved; an integer one converted to a float.</summary>
     public sealed record InputComponent(int Register, int Component, bool Integer = false);
 

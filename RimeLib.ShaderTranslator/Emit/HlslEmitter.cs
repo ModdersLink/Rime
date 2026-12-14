@@ -402,7 +402,7 @@ public class HlslEmitter
         s_Builder.AppendLine("struct PsIn");
         s_Builder.AppendLine("{");
         s_Builder.AppendLine("    float4 Position    : SV_Position;");
-        foreach (var s_Interp in s_Contract.Interpolators)
+        foreach (var s_Interp in s_Contract.Interpolators.Where(p_I => !ShaderContract.IsDerived(p_I)))
         {
             var s_Type = s_Interp.IsInteger ? "uint  " : "float4";
             var s_Name = s_Contract.FieldNameFor(s_Interp.Index);
@@ -446,6 +446,19 @@ public class HlslEmitter
         s_Builder.AppendLine("PsOut main(PsIn i)");
         s_Builder.AppendLine("{");
         s_Builder.AppendLine("    PsOut o;");
+        if (s_Contract.DerivesFrame)
+        {
+            // The frame's columns as Frostbite's vertex shaders pass them: along u, against v, and the normal.
+            s_Builder.AppendLine("    float3 frameN = normalize(i.WorldNormal.xyz);");
+            s_Builder.AppendLine("    float3 frameX = cross(ddy(i.WorldPos.xyz), frameN), frameY = cross(frameN, ddx(i.WorldPos.xyz));");
+            s_Builder.AppendLine("    float2 frameUvX = ddx(i.TexCoord.xy), frameUvY = ddy(i.TexCoord.xy);");
+            s_Builder.AppendLine("    float3 frameU = frameX * frameUvX.x + frameY * frameUvY.x, frameV = frameX * frameUvX.y + frameY * frameUvY.y;");
+            s_Builder.AppendLine("    float frameScale = (dot(ddx(i.WorldPos.xyz), frameX) < 0.0 ? -1.0 : 1.0) * rsqrt(max(max(dot(frameU, frameU), dot(frameV, frameV)), 1e-20));");
+            foreach (var (s_Row, s_Component) in new[] { (0, 'x'), (1, 'y'), (2, 'z') })
+                s_Builder.AppendLine($"    float4 frameRow{s_Row} = float4(frameU.{s_Component} * frameScale, -frameV.{s_Component} * frameScale, frameN.{s_Component}, 0.0);");
+            p_Body = p_Body.Replace("i.TangentRow", "frameRow", StringComparison.Ordinal);
+        }
+
         s_Builder.Append(p_Body);
         s_Builder.AppendLine("    return o;");
         s_Builder.AppendLine("}");

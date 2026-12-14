@@ -137,7 +137,7 @@ public enum ProbeTransport
 /// </summary>
 public sealed class ShaderContract
 {
-    public ShaderFamily Family { get; init; }
+    public ShaderFamily Family { get; set; }
     public List<SignatureElement> Inputs { get; init; } = new();
     public int RenderTargets { get; init; }
 
@@ -914,12 +914,19 @@ public sealed class ShaderContract
             }
         }
 
+        if (NamedByUse && p_TexCoordIndex >= c_DerivedRow && p_TexCoordIndex < c_DerivedRow + 3)
+            return $"TangentRow{p_TexCoordIndex - c_DerivedRow}";
+
         if (NamedByUse && InterpolatorMeanings.TryGetValue(p_TexCoordIndex, out var s_Meaning))
         {
             if (s_Meaning == "WorldPos" || s_Meaning.StartsWith("TangentRow", StringComparison.Ordinal))
                 return s_Meaning;
             if (s_Meaning == "UvPair")
                 return "TexCoord";
+            if (s_Meaning is "Normal" or "WorldNormal")
+                return "WorldNormal";
+            if (s_Meaning.StartsWith("ProbeSh", StringComparison.Ordinal))
+                return s_Meaning;
         }
 
         return "Interp" + p_TexCoordIndex;
@@ -929,7 +936,101 @@ public sealed class ShaderContract
     /// Whether an interpolator of no measured layout goes by the name its use in the shader proves
     /// (<see cref="InterpolatorMeanings"/>), so that another shader's inputs find it by what it carries.
     /// </summary>
-    public bool NamedByUse { get; set; }
+    public bool NamedByUse { get; private set; }
+
+    /// <summary>
+    /// Names the inputs of a target by its own use of them, where its shape has no measured layout or has one its use
+    /// contradicts: the shader of the meshes laid along broken edges has a rigid mesh's five interpolators and four
+    /// targets, but takes its material index first, then the position and the normals of the world and the object.
+    /// </summary>
+    public void NameByUse(List<Translate.AsmInstruction> p_Instructions)
+    {
+        var s_Unmeasured = Interpolators.Any(p_I => FieldNameFor(p_I.Index).StartsWith("Interp", StringComparison.Ordinal));
+        if (!s_Unmeasured && !SemanticsVerified)
+            return;
+
+        var s_Used = UsedAs(p_Instructions);
+        if (!s_Unmeasured && s_Used.All(p_U => FieldNameFor(p_U.Key) == p_U.Value))
+            return;
+
+        // The layout the shape stands for no longer names anything.
+        if (!s_Unmeasured)
+            Family = ShaderFamily.Unknown;
+        ClassifyInterpolators(p_Instructions);
+        foreach (var (s_Index, s_Field) in s_Used)
+            InterpolatorMeanings[s_Index] = s_Field == "TexCoord" ? "UvPair" : s_Field;
+
+        NamedByUse = true;
+        if (Probes == ProbeTransport.None && s_Used.Values.Count(p_F => p_F.StartsWith("ProbeSh", StringComparison.Ordinal)) == 4)
+            Probes = ProbeTransport.Interpolators;
+
+        // One interpolator per field: the one proven above, or else the first.
+        foreach (var s_Same in Interpolators.GroupBy(p_I => FieldNameFor(p_I.Index)).Where(p_G => !p_G.Key.StartsWith("Interp", StringComparison.Ordinal)).ToList())
+            foreach (var s_Other in s_Same.OrderByDescending(p_I => s_Used.ContainsKey(p_I.Index)).Skip(1))
+                InterpolatorMeanings[s_Other.Index] = "Neutral";
+
+        if (Interpolators.Select(p_I => FieldNameFor(p_I.Index)).ToHashSet() is var s_Fields && !s_Fields.Contains("TangentRow0") &&
+            s_Fields.IsSupersetOf(["WorldPos", "WorldNormal", "TexCoord"]))
+            Inputs.AddRange(Enumerable.Range(c_DerivedRow, 3).Select(i => new SignatureElement { Semantic = "TEXCOORD", Index = i, Register = -1, Mask = 0xF }));
+    }
+
+    /// <summary>Whether a target without a tangent frame has one derived of its position, normal and texture coordinate.</summary>
+    public bool DerivesFrame => Inputs.Any(IsDerived);
+
+    public static bool IsDerived(SignatureElement p_Input) => p_Input.Index >= c_DerivedRow && p_Input.Register < 0;
+
+    // Past the interpolators a shader can have.
+    private const int c_DerivedRow = 32;
+
+    /// <summary>
+    /// The fields the world position, texture coordinate and normal of a target are in, by index: the position the camera's
+    /// is subtracted with, the only coordinate flat textures are sampled at, and, without a frame, the only other vector.
+    /// The rows of the light probes are what the normal is multiplied with, the last one into the sky's share.
+    /// </summary>
+    private Dictionary<int, string> UsedAs(List<Translate.AsmInstruction> p_Instructions)
+    {
+        var s_ByRegister = Interpolators.ToDictionary(p_I => p_I.Register);
+        var s_Used = new Dictionary<int, string>();
+        var s_Flat = new HashSet<int>();
+        var s_Sampled = new HashSet<int>();
+        var s_Rotated = false;
+        var s_Probes = new Dictionary<string, int>();
+        foreach (var s_Instruction in p_Instructions)
+        {
+            var s_Inputs = s_Instruction.Sources.Where(p_S => p_S.Kind == Translate.OperandKind.Input && s_ByRegister.ContainsKey(p_S.Index)).ToList();
+            if (s_Instruction.Opcode.StartsWith("sample", StringComparison.Ordinal) && s_Instruction.Sources.ElementAtOrDefault(0) is { Kind: Translate.OperandKind.Input } s_Coordinate)
+            {
+                s_Sampled.Add(s_Coordinate.Index);
+                // A lightmap is the engine's, at a coordinate of its own.
+                if (s_Instruction.ResourceType == "texture2d" && EngineTextures.All(p_E => p_E.Register != s_Instruction.Sources.ElementAtOrDefault(1)?.Index))
+                    s_Flat.Add(s_Coordinate.Index);
+            }
+            else if (s_Instruction.Opcode == "add" && s_Inputs.FirstOrDefault(p_S => p_S.Negate) is { } s_Position &&
+                     s_Instruction.Sources.Any(p_S => p_S is { Kind: Translate.OperandKind.ConstBuffer, Index: 2, Element: 20 }))
+                s_Used[s_ByRegister[s_Position.Index].Index] = "WorldPos";
+            else if (s_Instruction.Opcode == "dp3" && s_Inputs.Count > 0 && s_Instruction.Sources.Any(p_S => p_S.Kind == Translate.OperandKind.Temp))
+                s_Rotated = true;
+            else if (s_Instruction.Opcode == "dp4" && s_Inputs.Count == 1 && s_Instruction.Destination is { WriteMask.Length: 1 } s_Lit)
+            {
+                if (s_Lit is { Kind: Translate.OperandKind.Output, Index: 2 })
+                    s_Probes["ProbeShO"] = s_ByRegister[s_Inputs[0].Index].Index;
+                else if (s_Lit.Kind == Translate.OperandKind.Temp && s_Lit.WriteMask[0] < 3)
+                    s_Probes["ProbeSh" + "RGB"[s_Lit.WriteMask[0]]] = s_ByRegister[s_Inputs[0].Index].Index;
+            }
+        }
+
+        if (s_Probes.Count == 4 && s_Probes.Values.Distinct().Count() == 4)
+            foreach (var (s_Field, s_Index) in s_Probes)
+                s_Used.TryAdd(s_Index, s_Field);
+
+        if (s_Flat.Count == 1 && s_ByRegister.TryGetValue(s_Flat.Single(), out var s_Uv))
+            s_Used.TryAdd(s_Uv.Index, "TexCoord");
+
+        var s_Vectors = Interpolators.Where(p_I => p_I.UsedMask == 7 && !p_I.IsInteger && !s_Used.ContainsKey(p_I.Index) && !s_Sampled.Contains(p_I.Register)).ToList();
+        if (!s_Rotated && s_Vectors.Count == 1 && s_Used.ContainsValue("WorldPos"))
+            s_Used[s_Vectors[0].Index] = "WorldNormal";
+        return s_Used;
+    }
 
     /// <summary>
     /// The TEXCOORD index of each interpolator the vertex shader is made to pass besides the target's, by the

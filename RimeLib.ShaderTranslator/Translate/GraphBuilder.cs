@@ -1115,6 +1115,8 @@ public sealed class GraphBuilder
                     s_Node.Params["Meaning"] = "WorldNormal";
                 else if (s_Meaning == VertexRoles.ObjectPos)
                     s_Node.Params["Meaning"] = "ObjectPos";
+                else if (s_Meaning == VertexRoles.InstanceData)
+                    s_Node.Params["Meaning"] = VertexRoles.InstanceData;
             }
             if (s_Element == null)
                 Warnings.Add($"v{p_Register} is not in the input signature; assuming TEXCOORD{Math.Max(0, p_Register - 1)}.");

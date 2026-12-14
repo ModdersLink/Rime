@@ -60,20 +60,19 @@ public static class ShaderRetargeter
                 {
                     foreach (var s_Index in FirstUvs(s_SourceContract, s_VertexValues, DxbcSignature.ReadInput(p_SourceVertex), p_VertexInputs))
                         s_SourceContract.InterpolatorMeanings[s_Index] = "UvPair";
+
+                    foreach (var (s_Index, s_Read, s_Values) in Held(s_SourceContract, s_VertexValues, DxbcSignature.ReadInput(p_SourceVertex), p_VertexInputs))
+                        if (s_Read.Count > 0 && s_Read.All(i => s_Values[i]?.Usage.StartsWith("InstanceUserData", StringComparison.Ordinal) == true))
+                            s_SourceContract.InterpolatorMeanings[s_Index] = VertexRoles.InstanceData;
                 }
             }
 
-            // A target of no measured layout (a destruction volume's) is named by its own use of its inputs.
-            if (s_TargetContract.Interpolators.Any(p_I => s_TargetContract.FieldNameFor(p_I.Index).StartsWith("Interp", StringComparison.Ordinal)))
-            {
-                s_TargetContract.ClassifyInterpolators(Disassemble(p_Target));
-                s_TargetContract.NamedByUse = true;
-            }
+            s_TargetContract.NameByUse(Disassemble(p_Target));
 
             // What the source's pixel shader reads of the vertex beyond the first UV set, the target's vertex shader is
             // made to pass.
             var s_Passed = p_SourceVertex == null ? new() : Passed(s_SourceContract, s_VertexValues, DxbcSignature.ReadInput(p_SourceVertex), p_VertexInputs);
-            var s_Next = s_TargetContract.Interpolators.Select(p_I => p_I.Index + 1).DefaultIfEmpty(0).Max();
+            var s_Next = s_TargetContract.Interpolators.Where(p_I => !ShaderContract.IsDerived(p_I)).Select(p_I => p_I.Index + 1).DefaultIfEmpty(0).Max();
             foreach (var s_Index in s_Passed.Keys.Order())
             {
                 s_TargetContract.Passed[s_Index] = s_Next++;
