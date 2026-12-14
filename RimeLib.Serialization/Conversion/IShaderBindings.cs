@@ -23,6 +23,9 @@ public interface IShaderBindings : IEngineInterface
     /// <summary>The meshes the partition has laid along the edges of what breaks, drawn instanced by the breakable object.</summary>
     IEnumerable<InstanceRef> EdgeModelMeshes(DatabasePartitionBase p_Partition);
 
+    /// <summary>The shaders the partition draws with no mesh: its decals', lens flares', sun flares' and screen effects'.</summary>
+    IEnumerable<InstanceRef> MeshlessShaders(DatabasePartitionBase p_Partition);
+
     /// <summary>
     /// The material variations the partition's mesh variation database entries set: the mesh, its material and the
     /// variation of it, whose shader the mesh's subsets of that material draw with in the variation.

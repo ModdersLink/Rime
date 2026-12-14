@@ -25,6 +25,16 @@ public class ShaderBindings : IShaderBindings
     public IEnumerable<InstanceRef> EdgeModelMeshes(DatabasePartitionBase p_Partition) =>
         p_Partition.Instances.OfType<EdgeModelComponentData>().SelectMany(p_C => p_C.RigidMeshes).Where(p_M => !p_M.IsNull()).Select(p_M => Ref(p_M));
 
+    public IEnumerable<InstanceRef> MeshlessShaders(DatabasePartitionBase p_Partition) =>
+        p_Partition.Instances.SelectMany(p_I => p_I switch
+        {
+            DecalEntityData s_Decal => [s_Decal.Shader],
+            LensFlareEntityData s_Flare => s_Flare.Elements.Select(p_E => p_E.Shader),
+            SunFlareComponentData s_Sun => [s_Sun.Element1Shader, s_Sun.Element2Shader, s_Sun.Element3Shader, s_Sun.Element4Shader, s_Sun.Element5Shader],
+            ScreenEffectComponentData s_Effect => [s_Effect.Shader],
+            _ => Enumerable.Empty<CtrRef<SurfaceShaderBaseAsset>>(),
+        }).Where(p_S => !p_S.IsNull()).Select(p_S => Ref(p_S)).Distinct();
+
     public IEnumerable<(InstanceRef Mesh, InstanceRef Material, InstanceRef Variation)> MaterialVariations(DatabasePartitionBase p_Partition) =>
         p_Partition.Instances.OfType<MeshVariationDatabaseEntry>()
             .Where(p_E => !p_E.Mesh.IsNull())
