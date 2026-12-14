@@ -65,6 +65,20 @@ public sealed class Gizmo
 
     public event EventHandler? Changed;
 
+    /// <summary>
+    /// A drag ended with the mouse released (not cancelled). Whoever owns the moved objects turns the moves
+    /// into one undoable command (the level does); objects nobody owns just stay where they were dragged.
+    /// </summary>
+    public event EventHandler<IReadOnlyList<ObjectMove>>? DragCompleted;
+
+    /// <summary>Called by the viewport when a drag ends with the mouse released.</summary>
+    public void Complete(GizmoDrag p_Drag)
+    {
+        var s_Moves = p_Drag.Moves.Where(p_M => p_M.Before != p_M.After).ToList();
+        if (s_Moves.Count > 0)
+            DragCompleted?.Invoke(this, s_Moves);
+    }
+
     public GizmoMode Mode
     {
         get => m_Mode;

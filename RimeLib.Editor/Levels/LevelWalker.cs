@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Collections;
 using System.Collections.Concurrent;
 using System.Numerics;
@@ -61,18 +62,31 @@ public sealed class LevelWalker
         m_Cancel = p_Cancel;
     }
 
+    /// <summary>
+    /// Reads <paramref name="p_LevelPartition"/> and checks that its primary instance is a <c>LevelData</c>, so a
+    /// caller can refuse a wrong partition before it closes anything. Throws with a message for the user otherwise.
+    /// </summary>
+    public static DatabasePartitionBase LevelPartition(ILevelSource p_Source, string p_LevelPartition)
+    {
+        var s_Partition = p_Source.PartitionByName(p_LevelPartition)
+                          ?? throw new InvalidOperationException($"{p_LevelPartition} isn't mounted.");
+        if (!Ebx.IsA(s_Partition.PrimaryInstance, "LevelData"))
+            throw new InvalidOperationException(
+                $"{p_LevelPartition} is a {s_Partition.PrimaryInstance.GetType().Name} partition, not a level. " +
+                "Open Level in Viewports needs a level's LevelData partition.");
+
+        return s_Partition;
+    }
+
     /// <summary>Walks the level whose <c>LevelData</c> is the primary instance of <paramref name="p_LevelPartition"/>.</summary>
     public static LevelLayout Walk(ILevelSource p_Source, string p_LevelPartition, IProgress<string>? p_Progress = null,
         CancellationToken p_Cancel = default)
     {
         var s_Walker = new LevelWalker(p_Source, p_Progress, p_Cancel);
-        var s_Partition = p_Source.PartitionByName(p_LevelPartition)
-                          ?? throw new InvalidOperationException($"{p_LevelPartition} isn't mounted.");
-        if (!Ebx.IsA(s_Partition.PrimaryInstance, "LevelData"))
-            throw new InvalidOperationException($"{p_LevelPartition} is a {s_Partition.PrimaryInstance.GetType().Name}, not a LevelData.");
+        var s_Partition = LevelPartition(p_Source, p_LevelPartition);
 
         s_Walker.m_SubWorlds.Add(new LevelSubWorld(0, s_Partition.Name, true, true, new Dictionary<string, IReadOnlyList<string>>()));
-        s_Walker.WalkBlueprint(s_Partition.PrimaryInstance, s_Partition, Matrix4x4.Identity, new Context(0, "", ""), 0);
+        s_Walker.WalkBlueprint(s_Partition.PrimaryInstance, s_Partition, Matrix4x4.Identity, Context.Of(0), 0);
 
         var s_Warnings = s_Walker.m_Problems.ToList();
         s_Warnings.AddRange(s_Walker.m_Skipped.OrderByDescending(p_Pair => p_Pair.Value).Select(p_Pair => $"{p_Pair.Value} × {p_Pair.Key}"));
@@ -88,9 +102,16 @@ public sealed class LevelWalker
     }
 
     /// <summary>Where the walk is: the sub-world, the world part and the blueprint path.</summary>
-    private readonly record struct Context(int SubWorld, string WorldPart, string Path)
+    private readonly record struct Context(int SubWorld, string WorldPart, string Path, ImmutableList<PlacementLink> Links, Matrix4x4 Root)
     {
         public Context Enter(string p_Name) => this with { Path = Path.Length == 0 ? p_Name : $"{Path} › {p_Name}" };
+
+        public Context Through(PlacementLink p_Link) => this with { Links = Links.Add(p_Link) };
+
+        /// <summary>Into a world part: placements below it are relative to its world transform.</summary>
+        public Context IntoWorldPart(string p_Name, Matrix4x4 p_World) => this with { WorldPart = p_Name, Path = "", Links = [], Root = p_World };
+
+        public static Context Of(int p_SubWorld) => new(p_SubWorld, "", "", [], Matrix4x4.Identity);
     }
 
     /// <summary>A blueprint (or level / world part): its objects are placed relative to <paramref name="p_World"/>.</summary>
@@ -158,6 +179,7 @@ public sealed class LevelWalker
         var s_Local = Ebx.Transform(Ebx.Field(p_Reference, "BlueprintTransform")) ?? Matrix4x4.Identity;
         var s_World = s_Local * p_Parent;
         var s_Name = Ebx.Name(s_Blueprint);
+        var s_Source = new FieldPlacementSource(p_Partition.Name, p_Reference.InstanceId, "BlueprintTransform");
 
         if (Ebx.IsA(s_Blueprint, "ObjectBlueprint"))
         {
@@ -168,14 +190,13 @@ public sealed class LevelWalker
                 return;
             }
 
-            Add(s_Mesh, s_World, p_Parent, new FieldPlacementSource(p_Partition.Name, p_Reference.InstanceId, "BlueprintTransform"),
-                p_Context.Enter(s_Name));
+            Add(s_Mesh, s_World, p_Parent, s_Source, p_Context.Enter(s_Name).Through(new PlacementLink(s_Source, s_Local)));
             return;
         }
 
         var s_Context = Ebx.IsA(p_Reference, "WorldPartReferenceObjectData")
-            ? p_Context with { WorldPart = s_Name, Path = "" }
-            : p_Context.Enter(s_Name);
+            ? p_Context.IntoWorldPart(s_Name, s_World)
+            : p_Context.Enter(s_Name).Through(new PlacementLink(s_Source, s_Local));
         WalkBlueprint(s_Blueprint, s_BlueprintPartition, s_World, s_Context, p_Depth + 1);
     }
 
@@ -189,11 +210,15 @@ public sealed class LevelWalker
             foreach (var s_SettingRef in Ebx.Refs(Ebx.Field(s_Settings, "Settings")))
             {
                 if (Resolve(s_SettingRef, s_SettingsPartition) is not var (s_Setting, s_SettingPartition)
-                    || Ebx.Field(s_Setting, "Criterion") is not CtrRefBase s_CriterionRef
-                    || Resolve(s_CriterionRef, s_SettingPartition) is not var (s_Criterion, _))
+                    || Ebx.Field(s_Setting, "Criterion") is not CtrRefBase s_CriterionRef)
                     continue;
 
-                var s_CriterionName = Ebx.Field(s_Criterion, "Name") as string ?? "";
+                // The criterion (e.g. GameMode) is often in a shared partition the level's bundles don't hold
+                // (BF3). The enabled options are here, so filtering still works under a stand-in name.
+                var s_Criterion = Resolve(s_CriterionRef, s_SettingPartition)?.Instance;
+                var s_CriterionName = s_Criterion is null
+                    ? $"Criterion {s_CriterionRef.PartitionGuid.ToString()[..8]} (not mounted)"
+                    : Ebx.Field(s_Criterion, "Name") as string ?? "";
                 if (s_CriterionName.Length == 0)
                     continue;
 
@@ -202,7 +227,8 @@ public sealed class LevelWalker
 
                 if (!m_Criteria.TryGetValue(s_CriterionName, out var s_Options))
                     m_Criteria[s_CriterionName] = s_Options = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
-                s_Options.UnionWith(Ebx.Strings(Ebx.Field(s_Criterion, "Options")));
+                if (s_Criterion is not null)
+                    s_Options.UnionWith(Ebx.Strings(Ebx.Field(s_Criterion, "Options")));
                 s_Options.UnionWith(s_Enabled);
             }
         }
@@ -227,7 +253,7 @@ public sealed class LevelWalker
             return;
         }
 
-        WalkBlueprint(s_SubWorld.PrimaryInstance, s_SubWorld, Matrix4x4.Identity, new Context(s_Index, "", ""), p_Depth + 1);
+        WalkBlueprint(s_SubWorld.PrimaryInstance, s_SubWorld, Matrix4x4.Identity, Context.Of(s_Index), p_Depth + 1);
     }
 
     private void WalkStaticModelGroup(DataContainerBase p_Group, DatabasePartitionBase p_Partition, Matrix4x4 p_Parent, Context p_Context)
@@ -284,8 +310,9 @@ public sealed class LevelWalker
                     continue;
                 }
 
-                Add(s_Mesh, s_Local * p_Parent, p_Parent, new StaticModelGroupSource(p_Partition.Name, p_Group.InstanceId, m, i, s_FromPhysics),
-                    p_Context.Enter("Static model group"));
+                var s_Source = new StaticModelGroupSource(p_Partition.Name, p_Group.InstanceId, m, i, s_FromPhysics);
+                Add(s_Mesh, s_Local * p_Parent, p_Parent, s_Source,
+                    p_Context.Enter("Static model group").Through(new PlacementLink(s_Source, s_Local, !s_FromPhysics)));
             }
         }
     }
@@ -324,7 +351,8 @@ public sealed class LevelWalker
 
     private void Add(string p_Mesh, Matrix4x4 p_World, Matrix4x4 p_Parent, PlacementSource p_Source, Context p_Context)
     {
-        m_Placements.Add(new LevelPlacement(m_Placements.Count, p_Mesh, p_World, p_Parent, p_Source, p_Context.SubWorld, p_Context.WorldPart, p_Context.Path));
+        m_Placements.Add(new LevelPlacement(m_Placements.Count, p_Mesh, p_World, p_Parent, p_Source, p_Context.SubWorld, p_Context.WorldPart, p_Context.Path,
+            p_Context.Links, p_Context.Root));
         if (m_Placements.Count % 1000 == 0)
             m_Progress?.Report($"{m_Placements.Count:N0} placements…");
     }
@@ -408,6 +436,33 @@ internal static class Ebx
             s_Forward.X, s_Forward.Y, s_Forward.Z, 0,
             s_Trans.X, s_Trans.Y, s_Trans.Z, 1);
     }
+
+    /// <summary>
+    /// A copy of a <c>LinearTransform</c> (as an example of the engine's type) holding <paramref name="p_Matrix"/>:
+    /// rows right, up, forward, trans.
+    /// </summary>
+    public static object WithTransform(object? p_Template, Matrix4x4 p_Matrix)
+    {
+        if (p_Template is null || Transform(p_Template) is null)
+            throw new InvalidOperationException("The field isn't a LinearTransform.");
+
+        var s_Copy = Edits.ValueCloner.Clone(p_Template)!;
+        SetVector(Field(s_Copy, "right")!, new Vector3(p_Matrix.M11, p_Matrix.M12, p_Matrix.M13));
+        SetVector(Field(s_Copy, "up")!, new Vector3(p_Matrix.M21, p_Matrix.M22, p_Matrix.M23));
+        SetVector(Field(s_Copy, "forward")!, new Vector3(p_Matrix.M31, p_Matrix.M32, p_Matrix.M33));
+        SetVector(Field(s_Copy, "trans")!, p_Matrix.Translation);
+        return s_Copy;
+    }
+
+    private static void SetVector(object p_Vector, Vector3 p_Value)
+    {
+        Set(p_Vector, "x", p_Value.X);
+        Set(p_Vector, "y", p_Value.Y);
+        Set(p_Vector, "z", p_Value.Z);
+    }
+
+    private static void Set(object p_Object, string p_Name, object p_Value) =>
+        p_Object.GetType().GetProperty(p_Name, BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase)!.SetValue(p_Object, p_Value);
 
     private static Vector3? Vector(object? p_Vector) =>
         p_Vector is not null && Field(p_Vector, "x") is float s_X && Field(p_Vector, "y") is float s_Y && Field(p_Vector, "z") is float s_Z

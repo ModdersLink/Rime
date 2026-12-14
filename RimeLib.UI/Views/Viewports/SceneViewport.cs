@@ -312,7 +312,10 @@ public sealed class SceneViewport : VulkanControl
 
         if (m_DragMode == DragMode.Select)
             CompleteSelection(e.GetPosition(this));
+        else if (m_GizmoDrag is { } s_Drag)
+            Gizmo?.Complete(s_Drag);
 
+        m_GizmoDrag = null;
         EndDrag();
         e.Pointer.Capture(null);
         e.Handled = true;
@@ -328,6 +331,8 @@ public sealed class SceneViewport : VulkanControl
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
         base.OnPointerCaptureLost(e);
+        // A drag that wasn't released here (another window took the mouse) is cancelled, not half kept.
+        m_GizmoDrag?.Cancel();
         EndDrag();
     }
 

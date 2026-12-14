@@ -20,6 +20,13 @@ public sealed record FieldPlacementSource(string Partition, DataContainerId Inst
 public sealed record StaticModelGroupSource(string Partition, DataContainerId Instance, int Member, int Index, bool FromPhysics)
     : PlacementSource(Partition, Instance);
 
+/// <summary>
+/// One transform on the way from a world part (or sub-world) down to a placed mesh: a reference's
+/// <c>BlueprintTransform</c>, or a static model group instance. <paramref name="Local"/> is its value when
+/// the level was read. Not <paramref name="IsEditable"/> when it comes from Havok physics data (R18).
+/// </summary>
+public sealed record PlacementLink(PlacementSource Source, Matrix4x4 Local, bool IsEditable = true);
+
 /// <summary>One mesh placed in a level.</summary>
 /// <param name="Mesh">The MeshSet resource's name (lowercase).</param>
 /// <param name="World">Its world transform (System.Numerics, row vectors).</param>
@@ -27,6 +34,12 @@ public sealed record StaticModelGroupSource(string Partition, DataContainerId In
 /// <param name="SubWorld">The index of its <see cref="LevelSubWorld"/>.</param>
 /// <param name="WorldPart">The world part it's in, or "" when it's directly in a (sub-)world.</param>
 /// <param name="Path">The blueprints from the world part down to it, for display ("Prefab › Object").</param>
+/// <param name="Links">
+/// Its transforms below the world part, outermost first: <c>World = Links[^1].Local × … × Links[0].Local × Root</c>.
+/// <c>Links[0]</c> is what a move edits (the reference that puts its prefab into the level); the last one is
+/// its own, edited only inside the prefab.
+/// </param>
+/// <param name="Root">The world transform the outermost link is relative to (its world part's).</param>
 public sealed record LevelPlacement(
     int Index,
     string Mesh,
@@ -35,7 +48,13 @@ public sealed record LevelPlacement(
     PlacementSource Source,
     int SubWorld,
     string WorldPart,
-    string Path);
+    string Path,
+    IReadOnlyList<PlacementLink> Links,
+    Matrix4x4 Root)
+{
+    /// <summary>The link a move edits: the outermost, or with <paramref name="p_InsidePrefab"/> its own.</summary>
+    public PlacementLink Target(bool p_InsidePrefab) => p_InsidePrefab ? Links[^1] : Links[0];
+}
 
 /// <summary>
 /// The level itself (<see cref="IsRoot"/>) or a sub-world it includes, e.g. a game mode's layer.

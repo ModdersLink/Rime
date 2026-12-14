@@ -21,6 +21,9 @@ public sealed class GameSession
     private readonly CancellationTokenSource m_Closing = new();
     private readonly Lazy<IPartitionConverter?> m_PartitionConverter;
     private readonly ConcurrentDictionary<string, Lazy<Task<Documents.PartitionDocument>>> m_Documents = new(StringComparer.OrdinalIgnoreCase);
+    // Partitions the cache mustn't drop (R12): open in a document, or edited. Name → (partition, open documents, edited).
+    private readonly Dictionary<string, Pin> m_Pinned = new(StringComparer.OrdinalIgnoreCase);
+    private readonly object m_PinLock = new();
 
     internal GameSession(GameSessionOptions p_Options, IEngineMounter p_Mounter, IContainerTypeResolver p_Types)
     {
@@ -32,6 +35,8 @@ public sealed class GameSession
         Assets = new AssetIndex(p_Mounter);
         Partitions = new PartitionCache(p_Options.PartitionCacheCapacity);
         Caches.Register(new Caches.ParseCache(Partitions));
+        History = new Edits.UndoHistory();
+        History.Touching += OnTouching;
         m_PartitionConverter = new(GetEngineInterface<IPartitionConverter>);
 
         p_Mounter.Mounted += OnMounted;
@@ -55,6 +60,12 @@ public sealed class GameSession
     public AssetIndex Assets { get; }
 
     public PartitionCache Partitions { get; }
+
+    /// <summary>
+    /// This game's undo history and change tracker (<see cref="Edits.UndoHistory.Tracker"/>). Every edit goes
+    /// through it, on the UI thread.
+    /// </summary>
+    public Edits.UndoHistory History { get; }
 
     /// <summary>This session's caches (the parse cache, explorer folder indexes, …), for the Options dialog.</summary>
     public Caches.GameCaches Caches { get; } = new();
@@ -185,10 +196,78 @@ public sealed class GameSession
     /// </summary>
     public DatabasePartitionBase GetPartition(string p_Name, IObjectVariant p_Variant)
     {
+        // An open or edited partition is the one object everything shares, whatever the cache has done since.
+        lock (m_PinLock)
+        {
+            if (m_Pinned.TryGetValue(p_Name, out var s_Pin))
+                return s_Pin.Partition;
+        }
+
         var s_Converter = m_PartitionConverter.Value
             ?? throw new NotSupportedException($"No partition reader is loaded for {Engine}.");
 
         return Partitions.GetOrParse(p_Name, p_Variant, (p_N, p_V) => s_Converter.FromPartitionObject(p_N, p_V, Types));
+    }
+
+    /// <summary>
+    /// A partition to edit: the shared object, pinned so the cache can't drop it (it then lives as long as the
+    /// session). Edits must be made on objects got this way (or from an open document).
+    /// </summary>
+    public DatabasePartitionBase? EditPartition(string p_Name)
+    {
+        var s_Partition = TryGetPartition(p_Name);
+        if (s_Partition is not null)
+            PinPartition(s_Partition, true);
+        return s_Partition;
+    }
+
+    /// <summary>An instance of a partition to edit (see <see cref="EditPartition"/>).</summary>
+    public DataContainerBase? EditInstance(string p_Partition, DataContainerId p_Instance) =>
+        EditPartition(p_Partition)?.Instances.FirstOrDefault(p_I => p_I.InstanceId.Equals(p_Instance));
+
+    /// <summary>Whether the partition is held outside the cache (open or edited).</summary>
+    public bool IsPinned(string p_Name)
+    {
+        lock (m_PinLock)
+            return m_Pinned.ContainsKey(p_Name);
+    }
+
+    private DatabasePartitionBase PinPartition(DatabasePartitionBase p_Partition, bool p_Edited, int p_Documents = 0)
+    {
+        lock (m_PinLock)
+        {
+            if (!m_Pinned.TryGetValue(p_Partition.Name, out var s_Pin))
+                m_Pinned[p_Partition.Name] = s_Pin = new Pin(p_Partition);
+            s_Pin.Edited |= p_Edited;
+            s_Pin.Documents += p_Documents;
+            return s_Pin.Partition;
+        }
+    }
+
+    private void UnpinDocument(string p_Name)
+    {
+        lock (m_PinLock)
+        {
+            if (m_Pinned.TryGetValue(p_Name, out var s_Pin) && --s_Pin.Documents <= 0 && !s_Pin.Edited)
+                m_Pinned.Remove(p_Name);
+        }
+    }
+
+    // Before an edit: what it touches stays in memory from now on.
+    private void OnTouching(object? p_Sender, IReadOnlyList<Edits.AssetKey> p_Assets)
+    {
+        foreach (var s_Asset in p_Assets)
+        {
+            if (s_Asset.Kind == global::RimeLib.Editor.Assets.AssetKinds.Partition && TryGetPartition(s_Asset.Name) is { } s_Partition)
+                PinPartition(s_Partition, true);
+        }
+    }
+
+    private sealed class Pin(DatabasePartitionBase p_Partition)
+    {
+        public DatabasePartitionBase Partition { get; } = p_Partition;
+        public int Documents { get; set; }
+        public bool Edited { get; set; }
     }
 
     /// <summary>A mounted partition by name, using its first variant; none when it isn't mounted.</summary>
@@ -207,7 +286,8 @@ public sealed class GameSession
         {
             if (!Mounter.TryGetPartition(p_N, out var s_Mounted))
                 throw new KeyNotFoundException($"The partition '{p_N}' isn't mounted.");
-            return new Documents.PartitionDocument(this, p_N, GetPartition(p_N, s_Mounted.FirstVariant));
+            var s_Partition = PinPartition(GetPartition(p_N, s_Mounted.FirstVariant), false, 1);
+            return new Documents.PartitionDocument(this, p_N, s_Partition);
         })));
 
         // A failed open is forgotten, so it can be tried again.
@@ -219,8 +299,12 @@ public sealed class GameSession
     /// <summary>Forgets an open document; the next open makes a new one.</summary>
     public void ClosePartition(Documents.PartitionDocument p_Document)
     {
-        if (m_Documents.TryGetValue(p_Document.Name, out var s_Lazy) && s_Lazy.IsValueCreated && s_Lazy.Value.IsCompletedSuccessfully && s_Lazy.Value.Result == p_Document)
-            m_Documents.TryRemove(new KeyValuePair<string, Lazy<Task<Documents.PartitionDocument>>>(p_Document.Name, s_Lazy));
+        if (m_Documents.TryGetValue(p_Document.Name, out var s_Lazy) && s_Lazy.IsValueCreated && s_Lazy.Value.IsCompletedSuccessfully && s_Lazy.Value.Result == p_Document
+            && m_Documents.TryRemove(new KeyValuePair<string, Lazy<Task<Documents.PartitionDocument>>>(p_Document.Name, s_Lazy)))
+        {
+            p_Document.Detach();
+            UnpinDocument(p_Document.Name);
+        }
     }
 
     internal void Close()
@@ -232,6 +316,8 @@ public sealed class GameSession
         Mounter.Mounted -= OnMounted;
         Partitions.Clear();
         m_Documents.Clear();
+        lock (m_PinLock)
+            m_Pinned.Clear();
     }
 
     private void OnMounted(object? p_Sender, MountedEventArgs p_Args)

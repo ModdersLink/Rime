@@ -17,13 +17,19 @@ public sealed class SessionLevelSource(GameSession p_Session) : ILevelSource
             ? p_Session.GetPartition(s_Name, s_Mounted.FirstVariant)
             : null;
 
-    public DatabasePartitionBase? PartitionByName(string p_Name) => p_Session.TryGetPartition(p_Name);
+    // Data names partitions with their case (Levels/MP_001/Conquest); the game lists them lowercase.
+    public DatabasePartitionBase? PartitionByName(string p_Name) =>
+        p_Session.TryGetPartition(p_Name) ?? p_Session.TryGetPartition(p_Name.ToLowerInvariant());
 
     public bool MountBundle(string p_Bundle, CancellationToken p_Cancel)
     {
+        // Sub-worlds name their bundle without the platform folder and with its case (Levels/MP_001/Conquest).
+        if (p_Session.Assets.FindBundle(p_Bundle) is not { } s_Bundle)
+            return false;
+
         try
         {
-            p_Session.MountBundleAsync(p_Bundle, p_Cancel).GetAwaiter().GetResult();
+            p_Session.MountBundleAsync(s_Bundle, p_Cancel).GetAwaiter().GetResult();
             return true;
         }
         catch (Exception s_Ex) when (s_Ex is not OperationCanceledException)

@@ -34,9 +34,40 @@ public partial class PropertyGridView : UserControl
             s_ViewModel.ToggleExpandCommand.Execute(s_Row);
     }
 
-    /// <summary>Enter follows a reference; Right expands; Left collapses.</summary>
+    /// <summary>Enter commits the typed value; Escape puts the value back.</summary>
+    private void OnCellKeyDown(object? p_Sender, KeyEventArgs p_Args)
+    {
+        if (p_Sender is not TextBox { DataContext: PropertyRow s_Row })
+            return;
+
+        switch (p_Args.Key)
+        {
+            case Key.Enter:
+                s_Row.CommitText();
+                break;
+            case Key.Escape:
+                s_Row.Revert();
+                break;
+            default:
+                return;
+        }
+
+        p_Args.Handled = true;
+    }
+
+    // Leaving a field commits it (nothing happens when the text is unchanged).
+    private void OnCellLostFocus(object? p_Sender, Avalonia.Interactivity.RoutedEventArgs p_Args)
+    {
+        if (p_Sender is TextBox { DataContext: PropertyRow s_Row })
+            s_Row.CommitText();
+    }
+
+    /// <summary>Enter follows a reference; Right expands; Left collapses (not while typing in a field).</summary>
     private void OnRowKeyDown(object? p_Sender, KeyEventArgs p_Args)
     {
+        if (p_Args.Source is TextBox)
+            return;
+
         if (ViewModel is not { SelectedRow: { } s_Row } s_ViewModel)
             return;
 

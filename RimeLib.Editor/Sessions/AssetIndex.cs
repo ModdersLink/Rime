@@ -35,6 +35,21 @@ public sealed class AssetIndex
 
     public IEnumerable<string> BundlesIn(string p_Superbundle) => m_Mounter.GetBundlesInSuperbundle(p_Superbundle);
 
+    /// <summary>
+    /// The game's name for a bundle named in data, e.g. <c>Levels/MP_001/Conquest</c> →
+    /// <c>win32/levels/mp_001/conquest</c>: the same name ignoring case, or one ending with it after a
+    /// platform folder. None when the game doesn't list it.
+    /// </summary>
+    public string? FindBundle(string p_Name)
+    {
+        var s_Bundles = m_SuperbundleOfBundle.Value;
+        if (s_Bundles.ContainsKey(p_Name))
+            return s_Bundles.Keys.First(p_B => string.Equals(p_B, p_Name, StringComparison.OrdinalIgnoreCase));
+
+        var s_Suffix = "/" + p_Name.TrimStart('/');
+        return s_Bundles.Keys.Where(p_B => p_B.EndsWith(s_Suffix, StringComparison.OrdinalIgnoreCase)).OrderBy(p_B => p_B.Length).FirstOrDefault();
+    }
+
     /// <summary>The superbundle that holds a bundle, or none for a bundle the game doesn't list.</summary>
     public string? SuperbundleOf(string p_Bundle) => m_SuperbundleOfBundle.Value.GetValueOrDefault(p_Bundle);
 

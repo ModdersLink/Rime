@@ -121,8 +121,11 @@ public sealed partial class LevelViewModel : Tool
     private CancellationTokenSource? m_Loading;
     private bool m_Syncing;
     private int m_SearchVersion;
+    private readonly Gizmo m_Gizmo;
+    private LevelEditor? m_Editor;
+    private RimeLib.Editor.Sessions.GameSession? m_Session;
 
-    public LevelViewModel(Scene p_Scene, Selection p_Selection)
+    public LevelViewModel(Scene p_Scene, Selection p_Selection, Gizmo p_Gizmo)
     {
         Id = "Level";
         Title = "Level";
@@ -132,6 +135,110 @@ public sealed partial class LevelViewModel : Tool
         m_Selection = p_Selection;
         m_Ui = SynchronizationContext.Current ?? new SynchronizationContext();
         m_Selection.Changed += OnSelectionChanged;
+        m_Gizmo = p_Gizmo;
+        m_Gizmo.DragCompleted += OnDragCompleted;
+    }
+
+    /// <summary>The level was edited (a move): its game's history is the one Undo should act on.</summary>
+    public event EventHandler<RimeLib.Editor.Sessions.GameSession>? Edited;
+
+    // ---- Moving (phase 3, step 8) ----
+
+    /// <summary>
+    /// Off: a move edits the reference that puts the object's prefab into the level, so the whole prefab
+    /// instance is selected and moves together. On: it edits the object inside its prefab, which moves it in
+    /// every instance of that prefab.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(InsidePrefabWarning))]
+    public partial bool EditInsidePrefab { get; set; }
+
+    partial void OnEditInsidePrefabChanged(bool value) => OnSelectionChanged(null, EventArgs.Empty);
+
+    /// <summary>What a move of the selected object changes, e.g. "Moves this object in 12 places (every instance of its prefab)".</summary>
+    public string InsidePrefabWarning
+    {
+        get
+        {
+            if (m_Editor is null || SelectedItem is not { } s_Item || s_Item.Placement.Links.Count == 0)
+                return "";
+            var s_Target = s_Item.Placement.Target(EditInsidePrefab);
+            if (!s_Target.IsEditable)
+                return "Comes from physics data: can't be moved yet.";
+            var s_Count = m_Editor.GroupOf(s_Item.Placement, EditInsidePrefab).Count;
+            if (!EditInsidePrefab)
+                return s_Count > 1 ? $"Moves as part of its prefab instance ({s_Count:N0} objects)." : "";
+            return s_Count > 1 ? $"Inside the prefab: moves this object in {s_Count:N0} places (every instance of its prefab)." : "";
+        }
+    }
+
+    private void OnDragCompleted(object? p_Sender, IReadOnlyList<ObjectMove> p_Moves)
+    {
+        if (m_Editor is not { } s_Editor || m_Session is not { IsClosed: false } s_Session)
+            return;
+
+        var s_Moves = p_Moves.Where(p_M => p_M.Object.Tag is LevelObjectItem).ToList();
+        if (s_Moves.Count == 0)
+            return;
+
+        // A prefab instance with a locked object in it doesn't move.
+        var s_Refused = new List<string>();
+        var s_Allowed = new List<(LevelPlacement, System.Numerics.Matrix4x4, System.Numerics.Matrix4x4)>();
+        foreach (var s_Move in s_Moves)
+        {
+            var s_Item = (LevelObjectItem)s_Move.Object.Tag!;
+            var s_Locked = s_Editor.GroupOf(s_Item.Placement, EditInsidePrefab).FirstOrDefault(p_P => m_Items[p_P.Index].IsLocked);
+            if (s_Locked is not null)
+                s_Refused.Add($"{s_Item.Name}: {m_Items[s_Locked.Index].Name} moves with it and is locked.");
+            else
+                s_Allowed.Add((s_Item.Placement, s_Move.Before, s_Move.After));
+        }
+
+        try
+        {
+            var s_Result = s_Editor.Move(s_Allowed, EditInsidePrefab);
+            s_Refused.AddRange(s_Result.Refused);
+            if (s_Result.Written > 0)
+                Edited?.Invoke(this, s_Session);
+        }
+        catch (Exception s_Ex)
+        {
+            s_Refused.Add(s_Ex.Message);
+        }
+
+        // Everything dragged goes where the EBX now says: moved, or back where it was.
+        m_Scene.Batch(() =>
+        {
+            foreach (var s_Move in s_Moves)
+            {
+                var s_Item = (LevelObjectItem)s_Move.Object.Tag!;
+                s_Move.Object.Transform = s_Editor.WorldOf(s_Item.Placement);
+            }
+        });
+
+        Status = s_Refused.Count == 0 ? Status : $"Not moved: {string.Join(" ", s_Refused.Take(3))}{(s_Refused.Count > 3 ? $" (+{s_Refused.Count - 3} more)" : "")}";
+        OnPropertyChanged(nameof(SelectedPosition));
+    }
+
+    // An edit, undo or redo anywhere in the game: objects whose transforms go through it follow.
+    private void OnObjectChanged(object? p_Sender, RimeLib.Editor.Edits.ObjectChange p_Change)
+    {
+        if (m_Editor is not { } s_Editor)
+            return;
+
+        var s_Affected = s_Editor.Affected(p_Change);
+        if (s_Affected.Count == 0)
+            return;
+
+        m_Scene.Batch(() =>
+        {
+            foreach (var s_Placement in s_Affected)
+            {
+                if (m_Items[s_Placement.Index].Object is { } s_Object)
+                    s_Object.Transform = s_Editor.WorldOf(s_Placement);
+            }
+        });
+        OnPropertyChanged(nameof(SelectedPosition));
     }
 
     /// <summary>Asks to open a partition at an instance (a placement's source).</summary>
@@ -172,7 +279,7 @@ public sealed partial class LevelViewModel : Tool
     public partial string SearchText { get; set; } = "";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasSelectedItem), nameof(SelectedSource), nameof(SelectedPosition))]
+    [NotifyPropertyChangedFor(nameof(HasSelectedItem), nameof(SelectedSource), nameof(SelectedPosition), nameof(InsidePrefabWarning))]
     public partial LevelObjectItem? SelectedItem { get; set; }
 
     public bool HasSelectedItem => SelectedItem is not null;
@@ -185,9 +292,11 @@ public sealed partial class LevelViewModel : Tool
         _ => "",
     };
 
-    public string SelectedPosition => SelectedItem is { } s_Item
-        ? $"Position {s_Item.Placement.World.Translation.X:0.##}, {s_Item.Placement.World.Translation.Y:0.##}, {s_Item.Placement.World.Translation.Z:0.##}"
+    public string SelectedPosition => SelectedItem is { } s_Item && WorldOf(s_Item.Placement).Translation is var s_Position
+        ? $"Position {s_Position.X:0.##}, {s_Position.Y:0.##}, {s_Position.Z:0.##}"
         : "";
+
+    private System.Numerics.Matrix4x4 WorldOf(LevelPlacement p_Placement) => m_Editor?.WorldOf(p_Placement) ?? p_Placement.World;
 
     /// <summary>"3 selected" in the viewports.</summary>
     [ObservableProperty]
@@ -201,10 +310,24 @@ public sealed partial class LevelViewModel : Tool
     public partial double SelectionOpacity { get; set; } = 1;
 
     /// <summary>Reads a level and shows it in the scene, replacing the one shown.</summary>
+    /// <summary>
+    /// Throws, with a message for the user, unless <paramref name="p_Partition"/> is a level's LevelData partition.
+    /// Changes nothing: the open level stays open. The parsed partition stays in the parse cache for the walk.
+    /// </summary>
+    public static async Task CheckLevelAsync(ProjectGameEntry p_Game, string p_Partition)
+    {
+        if (p_Game.Session is not { IsClosed: false } s_Session)
+            throw new InvalidOperationException($"{p_Game.Game.Name} isn't open.");
+
+        await Task.Run(() => LevelWalker.LevelPartition(new SessionLevelSource(s_Session), p_Partition));
+    }
+
     public async Task OpenAsync(ProjectGameEntry p_Game, string p_Partition)
     {
         if (p_Game.Session is not { IsClosed: false } s_Session)
             throw new InvalidOperationException($"{p_Game.Game.Name} isn't open.");
+
+        await CheckLevelAsync(p_Game, p_Partition);
 
         Close();
         var s_Cancel = m_Loading = new CancellationTokenSource();
@@ -239,6 +362,9 @@ public sealed partial class LevelViewModel : Tool
         if (s_Cancel.IsCancellationRequested)
             return;
 
+        m_Session = s_Session;
+        m_Editor = new LevelEditor(s_Layout, s_Session.History, s_Session.TryGetPartition, s_Session.EditPartition);
+        s_Session.History.ObjectChanged += OnObjectChanged;
         Show(s_Layout);
         await LoadMeshesAsync(s_Session, s_Cancel.Token);
     }
@@ -349,7 +475,7 @@ public sealed partial class LevelViewModel : Tool
         var s_Objects = new List<SceneObject>(p_Items.Count);
         foreach (var s_Item in p_Items)
         {
-            s_Item.Object = new SceneObject(s_Item.Name, p_Mesh, s_Item.Placement.World) { Tag = s_Item };
+            s_Item.Object = new SceneObject(s_Item.Name, p_Mesh, WorldOf(s_Item.Placement)) { Tag = s_Item };
             ApplyTo(s_Item);
             s_Objects.Add(s_Item.Object);
         }
@@ -426,6 +552,36 @@ public sealed partial class LevelViewModel : Tool
 
     private void OnSelectionChanged(object? p_Sender, EventArgs p_Args)
     {
+        // Moves edit whole prefab instances (unless editing inside the prefab): select all of each one.
+        if (!m_Syncing && m_Editor is { } s_Editor)
+        {
+            var s_Wanted = new List<SceneObject>();
+            var s_Seen = new HashSet<SceneObject>();
+            foreach (var s_Object in m_Selection.Objects)
+            {
+                if (s_Object.Tag is not LevelObjectItem s_Item)
+                {
+                    if (s_Seen.Add(s_Object))
+                        s_Wanted.Add(s_Object);
+                    continue;
+                }
+
+                var s_Group = EditInsidePrefab ? [s_Item.Placement] : s_Editor.GroupOf(s_Item.Placement, false);
+                foreach (var s_Placement in s_Group)
+                {
+                    if (m_Items[s_Placement.Index].Object is { IsVisible: true } s_Member && s_Seen.Add(s_Member))
+                        s_Wanted.Add(s_Member);
+                }
+            }
+
+            if (s_Wanted.Count != m_Selection.Objects.Count)
+            {
+                m_Syncing = true;
+                m_Selection.Set(s_Wanted);
+                m_Syncing = false;
+            }
+        }
+
         var s_Count = m_Selection.Objects.Count;
         HasSelection = s_Count > 0;
         SelectionText = s_Count == 0 ? "Nothing selected" : $"{s_Count:N0} selected";
@@ -436,6 +592,7 @@ public sealed partial class LevelViewModel : Tool
             SelectionOpacity = s_First.Opacity;
             m_Syncing = false;
         }
+        OnPropertyChanged(nameof(InsidePrefabWarning));
     }
 
     partial void OnSelectedItemChanged(LevelObjectItem? value)
@@ -534,8 +691,12 @@ public sealed partial class LevelViewModel : Tool
     [RelayCommand]
     private void OpenSource()
     {
+        // The transform a move would edit.
         if (Game is { } s_Game && SelectedItem is { } s_Item)
-            OpenSourceRequested?.Invoke(this, (s_Game, s_Item.Placement.Source.Partition, s_Item.Placement.Source.Instance));
+        {
+            var s_Source = s_Item.Placement.Links.Count > 0 ? s_Item.Placement.Target(EditInsidePrefab).Source : s_Item.Placement.Source;
+            OpenSourceRequested?.Invoke(this, (s_Game, s_Source.Partition, s_Source.Instance));
+        }
     }
 
     [RelayCommand]
@@ -551,6 +712,10 @@ public sealed partial class LevelViewModel : Tool
     {
         m_Loading?.Cancel();
         m_Loading = null;
+        if (m_Session is not null)
+            m_Session.History.ObjectChanged -= OnObjectChanged;
+        m_Session = null;
+        m_Editor = null;
 
         m_Selection.Set(m_Selection.Objects.Where(p_O => p_O.Tag is not LevelObjectItem).ToList());
         m_Scene.RemoveAll(p_O => p_O.Tag is LevelObjectItem);

@@ -15,6 +15,8 @@
              xmlns:textures="using:RimeLib.UI.ViewModels.Textures"
              xmlns:textureViews="using:RimeLib.UI.Views.Textures"
              xmlns:levels="using:RimeLib.UI.ViewModels.Levels"
+             xmlns:history="using:RimeLib.UI.ViewModels.History"
+             xmlns:historyViews="using:RimeLib.UI.Views.History"
              xmlns:levelViews="using:RimeLib.UI.Views.Levels"
              xmlns:dialogs="using:RimeLib.UI.ViewModels.Dialogs"
              xmlns:dialogViews="using:RimeLib.UI.Views.Dialogs"
@@ -47,6 +49,9 @@
         </DataTemplate>
         <DataTemplate DataType="levels:LevelViewModel">
             <levelViews:LevelView />
+        </DataTemplate>
+        <DataTemplate DataType="history:HistoryViewModel">
+            <historyViews:HistoryView />
         </DataTemplate>
         <DataTemplate DataType="partitions:PropertyGridViewModel">
             <partitionViews:PropertyGridView />

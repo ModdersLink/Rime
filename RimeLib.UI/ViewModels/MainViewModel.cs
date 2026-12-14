@@ -43,7 +43,8 @@ public partial class MainViewModel : ViewModelBase
         m_Start = new StartViewModel(this);
         AssetBrowser.OpenRequested += (_, p_Entry) => _ = OpenAssetAsync(new AssetRef(p_Entry.Game, p_Entry.Kind, p_Entry.Name, p_Entry.Type));
         RegisterViewers();
-        Level = new ViewModels.Levels.LevelViewModel(Scene, Selection);
+        Level = new ViewModels.Levels.LevelViewModel(Scene, Selection, Gizmo);
+        Level.Edited += (_, p_Session) => UseHistoryOf(p_Session);
         Level.OpenSourceRequested += (_, p_Source) => _ = OpenPartitionAsync(p_Source.Game, p_Source.Partition, p_Source.Instance);
         Level.OpenMeshRequested += (_, p_Mesh) =>
             OpenViewer(new AssetRef(p_Mesh.Game, AssetKinds.Resource, p_Mesh.Mesh, "MeshSet"), "mesh",
@@ -54,6 +55,7 @@ public partial class MainViewModel : ViewModelBase
             // The asset browser searches the game whose explorer was last active.
             if (p_Args.Dockable is GameExplorerViewModel s_Explorer)
                 AssetBrowser.CurrentGame = s_Explorer.Entry;
+            FollowEditedGame(p_Args.Dockable);
         };
         m_Factory.DockableHidden += (_, _) => m_Ui.Post(_ => PruneExtraExplorers(), null);
         m_Factory.WindowClosed += (_, _) => m_Ui.Post(_ => PruneExtraExplorers(), null);
@@ -79,6 +81,87 @@ public partial class MainViewModel : ViewModelBase
 
     public EditorSettings Settings { get; } = EditorSettings.Load();
 
+    // ---- Undo and redo: one history per game (R2); the Edit menu acts on the game of the active tab. ----
+
+    private RimeLib.Editor.Sessions.GameSession? m_EditSession;
+
+    /// <summary>The game whose history Undo and Redo act on: the game of the last active tab that edits one.</summary>
+    public RimeLib.Editor.Sessions.GameSession? EditSession
+    {
+        get => m_EditSession is { IsClosed: false } ? m_EditSession : null;
+        private set
+        {
+            if (m_EditSession == value)
+                return;
+            if (m_EditSession is not null)
+                m_EditSession.History.Changed -= OnHistoryChanged;
+            m_EditSession = value;
+            if (value is not null)
+                value.History.Changed += OnHistoryChanged;
+            History.Show(value);
+            OnHistoryChanged(null, EventArgs.Empty);
+        }
+    }
+
+    public string UndoHeader => EditSession?.History.UndoDescription is { } s_Text ? $"_Undo {s_Text}" : "_Undo";
+
+    public string RedoHeader => EditSession?.History.RedoDescription is { } s_Text ? $"_Redo {s_Text}" : "_Redo";
+
+    private void FollowEditedGame(object? p_Dockable)
+    {
+        var s_Session = p_Dockable switch
+        {
+            ViewModels.Partitions.PropertyGridViewModel s_Grid => s_Grid.Document.Session,
+            ViewModels.Partitions.NodeGraphViewModel s_Graph => s_Graph.Document.Session,
+            GameExplorerViewModel s_Explorer => s_Explorer.Entry.Session,
+            ViewModels.Levels.LevelViewModel s_Level => s_Level.Game?.Session,
+            ViewModels.Viewports.ViewportViewModel => Level.Game?.Session,
+            _ => null,
+        };
+        if (s_Session is { IsClosed: false })
+            EditSession = s_Session;
+    }
+
+    /// <summary>A level edit (or anything else made in the viewports) makes its game the one Undo acts on.</summary>
+    internal void UseHistoryOf(RimeLib.Editor.Sessions.GameSession? p_Session)
+    {
+        if (p_Session is { IsClosed: false })
+            EditSession = p_Session;
+    }
+
+    private void OnHistoryChanged(object? p_Sender, EventArgs p_Args)
+    {
+        OnPropertyChanged(nameof(UndoHeader));
+        OnPropertyChanged(nameof(RedoHeader));
+        UndoCommand.NotifyCanExecuteChanged();
+        RedoCommand.NotifyCanExecuteChanged();
+    }
+
+    [RelayCommand(CanExecute = nameof(CanUndo))]
+    private void Undo() => Run(p_H => p_H.Undo());
+
+    [RelayCommand(CanExecute = nameof(CanRedo))]
+    private void Redo() => Run(p_H => p_H.Redo());
+
+    private bool CanUndo() => EditSession?.History.CanUndo == true;
+
+    private bool CanRedo() => EditSession?.History.CanRedo == true;
+
+    private void Run(Action<RimeLib.Editor.Edits.UndoHistory> p_Action)
+    {
+        if (EditSession is not { } s_Session)
+            return;
+        try
+        {
+            p_Action(s_Session.History);
+        }
+        catch (Exception s_Ex)
+        {
+            // A command that can't undo (its objects changed under it) is a bug; say so rather than crash.
+            Status = $"Undo/redo failed: {s_Ex.Message}";
+        }
+    }
+
     /// <summary>The background job in the status bar (cache clears and rebuilds).</summary>
     public BackgroundJob Job { get; } = new();
 
@@ -103,6 +186,12 @@ public partial class MainViewModel : ViewModelBase
         Settings.Save();
         RefreshRecentProjects();
     }
+
+    /// <summary>The history of the game Undo acts on (right dock, Window menu).</summary>
+    public ViewModels.History.HistoryViewModel History { get; } = new();
+
+    [RelayCommand]
+    private void ShowHistory() => m_Factory.ShowRightTool(History);
 
     /// <summary>The level shown in the main viewports, and its panel (right dock).</summary>
     public ViewModels.Levels.LevelViewModel Level { get; }
@@ -342,6 +431,8 @@ public partial class MainViewModel : ViewModelBase
     {
         if (Level.Game == p_Entry && p_Entry.Session is not { IsClosed: false })
             Level.Close();
+        if (m_EditSession is { IsClosed: true })
+            EditSession = null;
         RefreshWindowMenu();
     }, null);
 
@@ -405,9 +496,11 @@ public partial class MainViewModel : ViewModelBase
         if (p_Sender is not GameExplorerViewModel s_Explorer)
             return;
 
-        m_Factory.ShowRightTool(Level);
         try
         {
+            // Refuse a partition that isn't a LevelData before the open level is closed or the panel shown.
+            await Levels.LevelViewModel.CheckLevelAsync(s_Explorer.Entry, p_Row.Name);
+            m_Factory.ShowRightTool(Level);
             await Level.OpenAsync(s_Explorer.Entry, p_Row.Name);
         }
         catch (Exception s_Ex)
@@ -622,6 +715,7 @@ public partial class MainViewModel : ViewModelBase
 
         ToolMenu.Add(new MenuEntry(AssetBrowser.Title ?? "Asset Browser", ShowAssetBrowserCommand, AssetBrowser));
         ToolMenu.Add(new MenuEntry(Level.Title ?? "Level", ShowLevelCommand, Level));
+        ToolMenu.Add(new MenuEntry(History.Title ?? "History", ShowHistoryCommand, History));
 
         if (m_Factory.Tool3 is { } s_Tool3)
             ToolMenu.Add(new MenuEntry(s_Tool3.Title ?? "Tool3", ShowToolCommand, s_Tool3));

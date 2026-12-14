@@ -16,6 +16,12 @@
         <vm:MainViewModel />
     </Design.DataContext>
 
+    <Window.KeyBindings>
+        <KeyBinding Gesture="Ctrl+Z" Command="{Binding UndoCommand}" />
+        <KeyBinding Gesture="Ctrl+Y" Command="{Binding RedoCommand}" />
+        <KeyBinding Gesture="Ctrl+Shift+Z" Command="{Binding RedoCommand}" />
+    </Window.KeyBindings>
+
     <DockPanel>
         <Menu DockPanel.Dock="Top">
             <MenuItem Header="_File">
@@ -36,6 +42,9 @@
                 <MenuItem Header="_Close Project" Command="{Binding CloseProjectCommand}" />
             </MenuItem>
             <MenuItem Header="_Edit">
+                <MenuItem Header="{Binding UndoHeader}" Command="{Binding UndoCommand}" InputGesture="Ctrl+Z" />
+                <MenuItem Header="{Binding RedoHeader}" Command="{Binding RedoCommand}" InputGesture="Ctrl+Y" />
+                <Separator />
                 <MenuItem Header="_Options…" Command="{Binding OptionsCommand}" />
             </MenuItem>
             <MenuItem Header="_Window">

@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Reflection;
+using RimeLib.Editor.Edits;
 using RimeLib.Editor.Sessions;
 using RimeLib.Frostbite.Core;
 using RimeLib.Serialization;
@@ -9,8 +10,8 @@ namespace RimeLib.Editor.Documents;
 /// <summary>
 /// An open partition: the parsed partition from its session (the cached original, not a copy), its
 /// instances, and which instance is selected. Every view of the partition (the property grid, the
-/// node graph) works on this one object, so selecting in one selects in the others; edits will go
-/// through commands on the same object (phase 3).
+/// node graph) works on this one object, so selecting in one selects in the others. Edits go through
+/// commands on the game's <see cref="UndoHistory"/>; the session keeps the partition pinned while it's open.
 /// </summary>
 public sealed class PartitionDocument
 {
@@ -24,16 +25,78 @@ public sealed class PartitionDocument
         Name = p_Name;
         Partition = p_Partition;
 
-        // The primary instance first, then the rest in partition order.
-        var s_Instances = new List<DataContainerBase> { p_Partition.PrimaryInstance };
-        s_Instances.AddRange(p_Partition.Instances.Where(p_I => !ReferenceEquals(p_I, p_Partition.PrimaryInstance)));
-        Instances = s_Instances;
+        Asset = AssetKey.Partition(p_Name);
+        Instances = ReadInstances();
+        m_SelectedInstance = p_Partition.PrimaryInstance;
+        // Tests make documents without a session; there's no history to follow then.
+        if (p_Session is not null)
+            p_Session.History.ObjectChanged += OnObjectChanged;
+    }
 
+    // The primary instance first, then the rest in partition order.
+    private List<DataContainerBase> ReadInstances()
+    {
+        var s_Instances = new List<DataContainerBase> { Partition.PrimaryInstance };
+        s_Instances.AddRange(Partition.Instances.Where(p_I => !ReferenceEquals(p_I, Partition.PrimaryInstance)));
+
+        m_ById.Clear();
         foreach (var s_Instance in s_Instances)
             m_ById.TryAdd(s_Instance.InstanceId, s_Instance);
-
-        m_SelectedInstance = p_Partition.PrimaryInstance;
+        return s_Instances;
     }
+
+    /// <summary>This partition as the history knows it.</summary>
+    public AssetKey Asset { get; }
+
+    public UndoHistory History => Session.History;
+
+    /// <summary>Something in this partition was changed (by an edit, an undo or a redo). Raised on the UI thread.</summary>
+    public event EventHandler<ObjectChange>? Changed;
+
+    private void OnObjectChanged(object? p_Sender, ObjectChange p_Change)
+    {
+        if (!p_Change.Asset.Equals(Asset))
+            return;
+
+        m_Connections = null;
+        if (p_Change.Kind == ObjectChangeKind.Instances)
+        {
+            Instances = ReadInstances();
+            if (m_SelectedInstance is not null && !m_ById.ContainsKey(m_SelectedInstance.InstanceId))
+                SelectedInstance = Partition.PrimaryInstance;
+        }
+
+        Changed?.Invoke(this, p_Change);
+    }
+
+    internal void Detach()
+    {
+        if (Session is not null)
+            Session.History.ObjectChanged -= OnObjectChanged;
+    }
+
+    // ---- Edits (each one undo step on the game's history) ----
+
+    /// <summary>Sets a field of an instance of this partition. Typing into one field merges when <paramref name="p_MergeKey"/> is given.</summary>
+    public void SetValue(DataContainerBase p_Instance, string p_Path, object? p_Value, object? p_MergeKey = null)
+    {
+        var s_Command = new SetValueCommand(Asset, p_Instance, p_Path, p_Value) { MergeKey = p_MergeKey };
+        if (!s_Command.IsNoOp)
+            History.Execute(s_Command);
+    }
+
+    public void InsertElement(DataContainerBase p_Instance, string p_ListPath, int p_Index, object? p_Value) =>
+        History.Execute(new ArrayInsertCommand(Asset, p_Instance, p_ListPath, p_Index, p_Value));
+
+    public void RemoveElement(DataContainerBase p_Instance, string p_ListPath, int p_Index) =>
+        History.Execute(new ArrayRemoveCommand(Asset, p_Instance, p_ListPath, p_Index));
+
+    public void MoveElement(DataContainerBase p_Instance, string p_ListPath, int p_From, int p_To) =>
+        History.Execute(new ArrayMoveCommand(Asset, p_Instance, p_ListPath, p_From, p_To));
+
+    public void AddInstance(DataContainerBase p_Instance) => History.Execute(new AddInstanceCommand(Asset, Partition, p_Instance));
+
+    public void RemoveInstance(DataContainerBase p_Instance) => History.Execute(new RemoveInstanceCommand(Asset, Partition, p_Instance));
 
     public GameSession Session { get; }
 
@@ -41,7 +104,7 @@ public sealed class PartitionDocument
 
     public DatabasePartitionBase Partition { get; }
 
-    public IReadOnlyList<DataContainerBase> Instances { get; }
+    public IReadOnlyList<DataContainerBase> Instances { get; private set; }
 
     public DataContainerBase? SelectedInstance
     {

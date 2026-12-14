@@ -16,7 +16,7 @@ namespace RimeLib.Tests.Editor
 {
     public sealed class LevelWalkerTest
     {
-        private sealed class Partition : DatabasePartitionBase
+        internal sealed class Partition : DatabasePartitionBase
         {
             public readonly List<DataContainerBase> Items = [];
             public override IEnumerable<DataContainerBase> Instances => Items;
@@ -35,7 +35,7 @@ namespace RimeLib.Tests.Editor
             public CtrRef<T> Ref<T>(T p_Instance) where T : DataContainerBase => new(p_Instance.Partition!.PartitionGuid, p_Instance.InstanceId);
         }
 
-        private sealed class Source : ILevelSource
+        internal sealed class Source : ILevelSource
         {
             public readonly List<Partition> Partitions = [];
             public readonly List<string> Mounted = [];
@@ -64,10 +64,10 @@ namespace RimeLib.Tests.Editor
             }
         }
 
-        private static fb.LinearTransform Translation(float p_X, float p_Y, float p_Z) => new() { trans = new fb.Vec3 { x = p_X, y = p_Y, z = p_Z } };
+        internal static fb.LinearTransform Translation(float p_X, float p_Y, float p_Z) => new() { trans = new fb.Vec3 { x = p_X, y = p_Y, z = p_Z } };
 
         // A partition holding an ObjectBlueprint whose StaticModelEntityData shows the mesh "Props/Crate".
-        private static fb.ObjectBlueprint Crate(Source p_Source)
+        internal static fb.ObjectBlueprint Crate(Source p_Source)
         {
             var s_Partition = p_Source.New("props/crate_bp");
             var s_Blueprint = s_Partition.Add(new fb.ObjectBlueprint { Name = "props/crate_bp" });
@@ -78,7 +78,7 @@ namespace RimeLib.Tests.Editor
             return s_Blueprint;
         }
 
-        private static (Source, Partition, fb.LevelData) Level()
+        internal static (Source, Partition, fb.LevelData) Level()
         {
             var s_Source = new Source();
             var s_Partition = s_Source.New("levels/test/test");
@@ -243,25 +243,35 @@ namespace RimeLib.Tests.Editor
             s_Source.New("props/crate_bp").Add(new fb.ObjectBlueprint());
             Assert.Throws<InvalidOperationException>(() => LevelWalker.Walk(s_Source, "props/crate_bp"));
         }
+
+        [Fact]
+        public void LevelPartition_NamesTheWrongType()
+        {
+            var s_Source = new Source();
+            s_Source.New("props/crate_bp").Add(new fb.ObjectBlueprint());
+            var s_Ex = Assert.Throws<InvalidOperationException>(() => LevelWalker.LevelPartition(s_Source, "props/crate_bp"));
+            Assert.Contains("ObjectBlueprint", s_Ex.Message);
+            Assert.Throws<InvalidOperationException>(() => LevelWalker.LevelPartition(s_Source, "missing"));
+        }
     }
 }
 
 // Stand-ins for an engine's generated types: the walker only goes by type and field names.
 namespace RimeLib.Tests.Editor.fb
 {
-    public sealed class Vec3
+    public sealed class Vec3 : EbxSerializable
     {
-        public float x { get; set; }
-        public float y { get; set; }
-        public float z { get; set; }
+        [RimeLib.Serialization.Attributes.ContainerField(0)] public float x { get; set; }
+        [RimeLib.Serialization.Attributes.ContainerField(4)] public float y { get; set; }
+        [RimeLib.Serialization.Attributes.ContainerField(8)] public float z { get; set; }
     }
 
-    public sealed class LinearTransform
+    public sealed class LinearTransform : EbxSerializable
     {
-        public Vec3 right { get; set; } = new() { x = 1 };
-        public Vec3 up { get; set; } = new() { y = 1 };
-        public Vec3 forward { get; set; } = new() { z = 1 };
-        public Vec3 trans { get; set; } = new();
+        [RimeLib.Serialization.Attributes.ContainerField(0)] public Vec3 right { get; set; } = new() { x = 1 };
+        [RimeLib.Serialization.Attributes.ContainerField(16)] public Vec3 up { get; set; } = new() { y = 1 };
+        [RimeLib.Serialization.Attributes.ContainerField(32)] public Vec3 forward { get; set; } = new() { z = 1 };
+        [RimeLib.Serialization.Attributes.ContainerField(48)] public Vec3 trans { get; set; } = new();
     }
 
     /// <summary>Any instance, for references whose target type doesn't matter here.</summary>

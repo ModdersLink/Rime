@@ -6,7 +6,8 @@ namespace RimeLib.Editor.Sessions;
 /// <summary>
 /// One session's parsed partitions, so a partition opened in several places is parsed once. Keeps
 /// the most recently used <see cref="Capacity"/> and drops the rest. Callers share what they get
-/// and must not change it; edits work on their own copy.
+/// and must not change it outside the undo history; partitions that are open or edited are pinned by
+/// the session (<see cref="GameSession.EditPartition"/>), so the one shared object outlives the cache.
 /// </summary>
 public sealed class PartitionCache
 {

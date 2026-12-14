@@ -99,6 +99,10 @@
         <Button Classes="small" Content="Lock all" Command="{Binding LockAllCommand}" />
         <Button Classes="small" Content="Unlock all" Command="{Binding UnlockAllCommand}" />
       </WrapPanel>
+      <CheckBox Content="Edit inside prefab" IsChecked="{Binding EditInsidePrefab}" Margin="0,4,0,0"
+                ToolTip.Tip="Off: moving an object moves its whole prefab instance. On: it moves the object inside its prefab, in every instance of that prefab." />
+      <TextBlock Classes="dim" Text="{Binding InsidePrefabWarning}" TextWrapping="Wrap"
+                 IsVisible="{Binding InsidePrefabWarning, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
       <Grid ColumnDefinitions="Auto,*,Auto" IsEnabled="{Binding HasSelection}">
         <TextBlock Text="Opacity" VerticalAlignment="Center" FontSize="12" />
         <Slider Grid.Column="1" Value="{Binding SelectionOpacity}" Minimum="0" Maximum="1" SmallChange="0.05" LargeChange="0.25"

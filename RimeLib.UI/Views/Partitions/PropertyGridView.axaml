@@ -18,6 +18,21 @@
       <Setter Property="FontSize" Value="11" />
       <Setter Property="Margin" Value="0,4,0,0" />
     </Style>
+    <Style Selector="TextBox.cell">
+      <Setter Property="MinHeight" Value="20" />
+      <Setter Property="Padding" Value="3,0" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBox.cell:focus">
+      <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <Style Selector="TextBlock.error">
+      <Setter Property="Foreground" Value="{DynamicResource SystemErrorTextColor}" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
     <Style Selector="TextBlock.link">
       <Setter Property="Foreground" Value="{DynamicResource SystemAccentColor}" />
       <Setter Property="TextDecorations" Value="Underline" />
@@ -44,6 +59,7 @@
           </DataTemplate>
         </ComboBox.ItemTemplate>
       </ComboBox>
+      <TextBlock Classes="error" Text="{Binding EditError}" IsVisible="{Binding EditError, Converter={x:Static ObjectConverters.IsNotNull}}" />
     </StackPanel>
 
     <!-- Fields: name | value, grouped by declaring class. -->
@@ -52,6 +68,24 @@
       <ListBox.ItemTemplate>
         <DataTemplate x:DataType="vm:PropertyRow">
           <Panel>
+            <Panel.ContextMenu>
+              <ContextMenu IsVisible="{Binding !IsCategory}">
+                <MenuItem Header="_Add Element" IsVisible="{Binding IsList}"
+                          Command="{ReflectionBinding $parent[ListBox].DataContext.AddElementCommand}" CommandParameter="{Binding}" />
+                <MenuItem Header="_Insert Element Before" IsVisible="{Binding IsElement}"
+                          Command="{ReflectionBinding $parent[ListBox].DataContext.InsertElementCommand}" CommandParameter="{Binding}" />
+                <MenuItem Header="_Remove Element" IsVisible="{Binding IsElement}"
+                          Command="{ReflectionBinding $parent[ListBox].DataContext.RemoveElementCommand}" CommandParameter="{Binding}" />
+                <MenuItem Header="Move _Up" IsVisible="{Binding IsElement}"
+                          Command="{ReflectionBinding $parent[ListBox].DataContext.MoveElementUpCommand}" CommandParameter="{Binding}" />
+                <MenuItem Header="Move _Down" IsVisible="{Binding IsElement}"
+                          Command="{ReflectionBinding $parent[ListBox].DataContext.MoveElementDownCommand}" CommandParameter="{Binding}" />
+                <MenuItem Header="Set Reference to _Null" IsVisible="{Binding IsReference}"
+                          Command="{ReflectionBinding $parent[ListBox].DataContext.ClearReferenceCommand}" CommandParameter="{Binding}" />
+                <MenuItem Header="_Follow Reference" IsVisible="{Binding IsReference}"
+                          Command="{ReflectionBinding $parent[ListBox].DataContext.FollowCommand}" CommandParameter="{Binding}" />
+              </ContextMenu>
+            </Panel.ContextMenu>
             <TextBlock Classes="category" Text="{Binding Label}" IsVisible="{Binding IsCategory}" />
             <Grid IsVisible="{Binding !IsCategory}" ColumnDefinitions="Auto,16,0.45*,0.55*" Background="Transparent"
                   ToolTip.Tip="{Binding Path}">
@@ -64,12 +98,18 @@
                 </Panel>
               </Button>
               <TextBlock Grid.Column="2" Text="{Binding Label}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-              <Panel Grid.Column="3">
-                <TextBlock Text="{Binding Value}" IsVisible="{Binding !IsReference}" TextTrimming="CharacterEllipsis"
+              <StackPanel Grid.Column="3">
+                <TextBlock Text="{Binding Value}" IsVisible="{Binding IsReadOnlyValue}" TextTrimming="CharacterEllipsis"
                            VerticalAlignment="Center" />
+                <TextBox Classes="cell" Text="{Binding EditText}" IsVisible="{Binding IsTextEditor}"
+                         KeyDown="OnCellKeyDown" LostFocus="OnCellLostFocus" />
+                <CheckBox IsChecked="{Binding BoolValue}" IsVisible="{Binding IsBoolEditor}" MinHeight="20" Padding="4,0" />
+                <ComboBox ItemsSource="{Binding EnumOptions}" SelectedItem="{Binding EnumValue}" IsVisible="{Binding IsEnumEditor}"
+                          MinHeight="20" Padding="4,0" FontSize="12" HorizontalAlignment="Stretch" />
+                <TextBlock Classes="error" Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
                 <TextBlock Classes="link" Text="{Binding Value}" IsVisible="{Binding IsReference}" TextTrimming="CharacterEllipsis"
                            VerticalAlignment="Center" Tapped="OnLinkTapped" ToolTip.Tip="Go to the referenced instance" />
-              </Panel>
+              </StackPanel>
             </Grid>
           </Panel>
         </DataTemplate>
