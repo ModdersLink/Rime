@@ -22,9 +22,10 @@ public static class Picking
 
         // The projection flips Y for Vulkan, so normalised device Y already points down like pixels do.
         var s_Ndc = p_Point / p_ViewportSize * 2f - Vector2.One;
-        var s_Near = Unproject(new Vector3(s_Ndc, 0f), s_Inverse);
-        var s_Far = Unproject(new Vector3(s_Ndc, 1f), s_Inverse);
-        return new Ray(s_Near, Vector3.Normalize(s_Far - s_Near));
+        // Reversed-Z: depth 1 is the near plane, and 0 is infinitely far in perspective, so take a point between.
+        var s_Near = Unproject(new Vector3(s_Ndc, 1f), s_Inverse);
+        var s_Further = Unproject(new Vector3(s_Ndc, 0.5f), s_Inverse);
+        return new Ray(s_Near, Vector3.Normalize(s_Further - s_Near));
     }
 
     /// <summary>

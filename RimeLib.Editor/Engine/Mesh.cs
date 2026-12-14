@@ -1,14 +1,28 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using System.Runtime.InteropServices;
 
 namespace RimeLib.Editor.Engine;
 
 /// <summary>
-/// A vertex as the GPU reads it. A zero normal means "unlit" (used by lines).
+/// A vertex as the GPU reads it. A zero normal means "unlit" (used by lines). <see cref="TexCoord"/> is
+/// where its material's textures are sampled; zero for meshes without textures.
 /// </summary>
 [StructLayout(LayoutKind.Sequential)]
-public readonly record struct Vertex(Vector3 Position, Vector3 Normal, Vector3 Color);
+public readonly record struct Vertex(Vector3 Position, Vector3 Normal, Vector3 Color, Vector2 TexCoord)
+{
+    public Vertex(Vector3 p_Position, Vector3 p_Normal, Vector3 p_Color) : this(p_Position, p_Normal, p_Color, Vector2.Zero)
+    {
+    }
+}
+
+/// <summary>
+/// A range of a mesh's indices drawn with one material: a subset of a game mesh. A null material is drawn
+/// in the vertices' colour in every render mode.
+/// </summary>
+public sealed record MeshPart(int FirstIndex, int IndexCount, MeshMaterial? Material);
 
 /// <summary>
 /// A mesh drawn with a transform, outside of a scene (such as a gizmo part).
@@ -27,18 +41,25 @@ public enum MeshTopology
 /// </summary>
 public sealed class Mesh
 {
-    public Mesh(Vertex[] p_Vertices, uint[] p_Indices, MeshTopology p_Topology = MeshTopology.Triangles)
+    public Mesh(Vertex[] p_Vertices, uint[] p_Indices, MeshTopology p_Topology = MeshTopology.Triangles, IReadOnlyList<MeshPart>? p_Parts = null)
     {
         Vertices = p_Vertices;
         Indices = p_Indices;
         Topology = p_Topology;
         Bounds = BoundingBox.FromVertices(p_Vertices);
+        Parts = p_Parts ?? [new MeshPart(0, p_Indices.Length, null)];
     }
 
     public Vertex[] Vertices { get; }
     public uint[] Indices { get; }
     public MeshTopology Topology { get; }
     public BoundingBox Bounds { get; }
+
+    /// <summary>The index ranges and their materials; one part without a material unless given.</summary>
+    public IReadOnlyList<MeshPart> Parts { get; }
+
+    /// <summary>Whether a part has textures to show in the Flat and Textured render modes.</summary>
+    public bool HasMaterials => Parts.Any(p_Part => p_Part.Material is not null);
 
     /// <summary>
     /// A cube centred on the origin with flat-shaded faces.

@@ -119,12 +119,12 @@
         <Grid x:Name="Header" DockPanel.Dock="Top" Margin="4,0,4,0" Background="Transparent">
           <Grid.ContextMenu>
             <ContextMenu>
-              <MenuItem Header="_Kind" ToggleType="CheckBox" IsChecked="{Binding KindColumn.IsShown}" />
-              <MenuItem Header="_Type" ToggleType="CheckBox" IsChecked="{Binding TypeColumn.IsShown}" />
-              <MenuItem Header="_Game" ToggleType="CheckBox" IsChecked="{Binding GameColumn.IsShown}" />
-              <MenuItem Header="_Bundles" ToggleType="CheckBox" IsChecked="{Binding BundlesColumn.IsShown}" />
-              <MenuItem Header="_Size" ToggleType="CheckBox" IsChecked="{Binding SizeColumn.IsShown}" />
-              <MenuItem Header="_Path" ToggleType="CheckBox" IsChecked="{Binding PathColumn.IsShown}" />
+              <MenuItem Header="_Kind" ToggleType="CheckBox" IsChecked="{Binding KindColumn.IsShown, Mode=TwoWay}" />
+              <MenuItem Header="_Type" ToggleType="CheckBox" IsChecked="{Binding TypeColumn.IsShown, Mode=TwoWay}" />
+              <MenuItem Header="_Game" ToggleType="CheckBox" IsChecked="{Binding GameColumn.IsShown, Mode=TwoWay}" />
+              <MenuItem Header="_Bundles" ToggleType="CheckBox" IsChecked="{Binding BundlesColumn.IsShown, Mode=TwoWay}" />
+              <MenuItem Header="_Size" ToggleType="CheckBox" IsChecked="{Binding SizeColumn.IsShown, Mode=TwoWay}" />
+              <MenuItem Header="_Path" ToggleType="CheckBox" IsChecked="{Binding PathColumn.IsShown, Mode=TwoWay}" />
               <Separator />
               <MenuItem Header="Show _All Columns" Command="{Binding ShowAllColumnsCommand}" />
             </ContextMenu>

@@ -29,6 +29,9 @@
         <DataTemplate DataType="viewports:ViewportViewModel">
             <viewportViews:ViewportView />
         </DataTemplate>
+        <DataTemplate DataType="viewports:ViewportsDocumentViewModel">
+            <viewportViews:ViewportsDocumentView />
+        </DataTemplate>
         <DataTemplate DataType="tools:ToolViewModel">
             <toolViews:ToolView />
         </DataTemplate>

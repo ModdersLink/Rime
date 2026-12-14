@@ -92,12 +92,28 @@ public static class MeshGeometry
         {
             MaterialName = p_Subset.MaterialName,
             MaterialIndex = p_Subset.MaterialIndex,
+            IsDepthOnly = IsDepthOnly(p_Lod, p_Index),
             Primitive = p_Subset.Primitive,
             VertexCount = (int)p_Subset.VertexCount,
             Attributes = s_Attributes,
             Indices = s_Indices,
             BoneIndices = s_BoneIndices,
         };
+    }
+
+    // The subset categories, in both Frostbite 2 engines: opaque, transparent, transparent decal, z-only.
+    private const int c_ZOnlyCategory = 3;
+
+    /// <summary>Whether the LOD lists the subset as z-only and in no drawn category.</summary>
+    private static bool IsDepthOnly(MeshLodModel p_Lod, int p_Index)
+    {
+        var s_Categories = p_Lod.CategorySubsetIndices;
+        if (s_Categories.Count <= c_ZOnlyCategory || Array.IndexOf(s_Categories[c_ZOnlyCategory], (byte)p_Index) < 0)
+            return false;
+        for (var c = 0; c < c_ZOnlyCategory; ++c)
+            if (Array.IndexOf(s_Categories[c], (byte)p_Index) >= 0)
+                return false;
+        return true;
     }
 
     private static void ReadVertices(MeshSubsetModel p_Subset, VertexLayout p_Layout, byte[] p_Data, Dictionary<VertexUsage, Vector4[]> p_Into, string p_Where, List<string> p_Warnings)

@@ -47,6 +47,12 @@
                 <Separator />
                 <MenuItem Header="_Options…" Command="{Binding OptionsCommand}" />
             </MenuItem>
+            <MenuItem Header="_View">
+                <MenuItem Header="Show _FPS" ToggleType="CheckBox" IsChecked="{Binding ViewportOptions.ShowFps, Mode=TwoWay}"
+                          ToolTip.Tip="Viewports draw only when something changes: the rate shows while the view moves" />
+                <MenuItem Header="Show Camera _Position and Speed" ToggleType="CheckBox" IsChecked="{Binding ViewportOptions.ShowPosition, Mode=TwoWay}"
+                          ToolTip.Tip="The flying speed (right button + WASD) is in metres per second; the wheel while flying changes it, Shift multiplies it by 4" />
+            </MenuItem>
             <MenuItem Header="_Window">
                 <MenuItem Header="Game _Explorers and Tools" ItemsSource="{Binding ToolMenu}">
                     <MenuItem.ItemContainerTheme>

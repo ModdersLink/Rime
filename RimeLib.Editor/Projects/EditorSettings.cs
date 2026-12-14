@@ -25,6 +25,12 @@ public sealed class EditorSettings
     /// <summary>The asset browser's hidden list columns, by name (Kind, Type, Game, Bundles, Size, Path).</summary>
     public List<string> AssetBrowserHiddenColumns { get; set; } = new();
 
+    /// <summary>Whether viewports show their frame rate (View → Show FPS).</summary>
+    public bool ShowViewportFps { get; set; }
+
+    /// <summary>Whether viewports show the camera's position (View → Show Camera Position).</summary>
+    public bool ShowViewportPosition { get; set; }
+
     /// <summary>Project files, most recent first.</summary>
     public List<string> RecentProjects { get; set; } = new();
 

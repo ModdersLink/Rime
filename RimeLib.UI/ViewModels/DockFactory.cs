@@ -13,24 +13,21 @@ using RimeLib.UI.ViewModels.Viewports;
 namespace RimeLib.UI.ViewModels;
 
 /// <summary>
-/// Builds the editor layout: tool panes on both sides and, in the middle, four viewports in a 2x2 grid.
-/// Each viewport is its own document, so it can be dragged, split, floated or closed;
-/// <see cref="CombineViewports"/> gathers them back into the grid. The left dock holds the game
-/// explorers (<paramref name="p_LeftTools"/>); the bottom dock, below the centre, holds the asset
-/// browser (<paramref name="p_BottomTools"/>).
+/// Builds the editor layout: tool panes on both sides and, in the middle, the documents: first the
+/// <see cref="Viewports"/> tab (four viewports in a 2x2 grid of their own), then asset viewers and node graphs
+/// as tabs beside it. The left dock holds the game explorers (<paramref name="p_LeftTools"/>); the bottom dock,
+/// below the centre, holds the asset browser (<paramref name="p_BottomTools"/>).
 /// </summary>
-public class DockFactory(Scene p_Scene, Selection p_Selection, Gizmo p_Gizmo, Func<IReadOnlyList<IDockable>> p_LeftTools, Func<IReadOnlyList<IDockable>> p_BottomTools) : Factory
+public class DockFactory(Scene p_Scene, Selection p_Selection, Gizmo p_Gizmo, ViewportOptions p_ViewportOptions, Func<IReadOnlyList<IDockable>> p_LeftTools, Func<IReadOnlyList<IDockable>> p_BottomTools) : Factory
 {
-    // Reading order of the grid: top-left, top-right, bottom-left, bottom-right.
-    private static readonly ViewportKind[] s_GridKinds =
-        [ViewportKind.Top, ViewportKind.Front, ViewportKind.Left, ViewportKind.Perspective];
-
     private IRootDock? m_Root;
-    private ProportionalDock? m_ViewportArea;
     private ToolDock? m_LeftDock;
     private ToolDock? m_RightDock;
     private ToolDock? m_BottomDock;
     private DocumentDock? m_DocumentDock;
+
+    /// <summary>The centre's Viewports tab, which holds the viewports' own 2x2 layout.</summary>
+    public ViewportsDocumentViewModel Viewports { get; } = new(p_Scene, p_Selection, p_Gizmo, p_ViewportOptions);
 
     /// <summary>The right dock's placeholder tool (to become the property grid).</summary>
     public ToolViewModel? Tool3 { get; private set; }
@@ -64,16 +61,15 @@ public class DockFactory(Scene p_Scene, Selection p_Selection, Gizmo p_Gizmo, Fu
         };
 
         m_RightDock = s_RightDock;
-        m_DocumentDock = null;
 
-        // Never collapses, so it stays in place for CombineViewports even when every viewport is moved out.
-        m_ViewportArea = new ProportionalDock
+        // Never collapses, so documents always have a home; the Viewports tab can't be closed.
+        m_DocumentDock = new DocumentDock
         {
-            Id = "Viewports",
-            Orientation = Orientation.Vertical,
+            Id = "Documents",
+            CanCreateDocument = false,
             IsCollapsable = false,
-            VisibleDockables = CreateList<IDockable>(
-                CreateViewportGrid(s_GridKinds.Select(p_Kind => new ViewportViewModel(p_Scene, p_Selection, p_Gizmo, p_Kind)).ToArray())),
+            ActiveDockable = Viewports,
+            VisibleDockables = CreateList<IDockable>(Viewports),
         };
 
         var s_BottomTools = p_BottomTools();
@@ -88,13 +84,13 @@ public class DockFactory(Scene p_Scene, Selection p_Selection, Gizmo p_Gizmo, Fu
         };
         m_BottomDock = s_BottomDock;
 
-        // The viewports (and documents) above, the asset browser below.
+        // The documents (the viewports first) above, the asset browser below.
         var s_Centre = new ProportionalDock
         {
             Id = "Centre",
             Orientation = Orientation.Vertical,
             VisibleDockables = CreateList<IDockable>(
-                m_ViewportArea,
+                m_DocumentDock,
                 new ProportionalDockSplitter(),
                 s_BottomDock),
         };
@@ -151,25 +147,9 @@ public class DockFactory(Scene p_Scene, Selection p_Selection, Gizmo p_Gizmo, Fu
     public void ShowRightTool(IDockable p_Tool, bool p_Activate = true) => ShowIn(m_RightDock, p_Tool, p_Activate);
 
     /// <summary>
-    /// Shows a document in the centre area, below the viewport grid. The documents dock is made the
-    /// first time; a closed document is added back.
+    /// Shows a document as a tab in the centre, beside the Viewports tab; a closed document is added back.
     /// </summary>
-    public void ShowDocument(IDockable p_Document, bool p_Activate = true)
-    {
-        if (m_Root is null || m_ViewportArea is null)
-            return;
-
-        if (m_DocumentDock is null || !IsShown(m_DocumentDock))
-        {
-            // A documents dock that collapsed (its last document closed) may leave its splitter behind.
-            CleanupOrphanedSplitters(m_ViewportArea);
-            m_DocumentDock = new DocumentDock { Id = "Documents", CanCreateDocument = false, Proportion = 0.4 };
-            AddDockable(m_ViewportArea, new ProportionalDockSplitter());
-            AddDockable(m_ViewportArea, m_DocumentDock);
-        }
-
-        ShowIn(m_DocumentDock, p_Document, p_Activate);
-    }
+    public void ShowDocument(IDockable p_Document, bool p_Activate = true) => ShowIn(m_DocumentDock, p_Document, p_Activate);
 
     private void ShowIn(IDock? p_Dock, IDockable p_Dockable, bool p_Activate)
     {
@@ -242,105 +222,22 @@ public class DockFactory(Scene p_Scene, Selection p_Selection, Gizmo p_Gizmo, Fu
         }
     }
 
-    /// <summary>
-    /// Opens another perspective viewport next to the existing ones.
-    /// </summary>
+    /// <summary>Opens another perspective viewport in the Viewports tab, and brings that tab to the front.</summary>
     public void AddViewport()
     {
-        var s_Viewport = new ViewportViewModel(p_Scene, p_Selection, p_Gizmo, ViewportKind.Perspective);
-        var s_Dock = m_ViewportArea is null
-            ? null
-            : EnumerateDockables(m_ViewportArea).OfType<IDocumentDock>().FirstOrDefault();
-
-        if (s_Dock is null)
-        {
-            CombineViewports();
-            return;
-        }
-
-        AddDockable(s_Dock, s_Viewport);
-        SetActiveDockable(s_Viewport);
+        ShowViewports();
+        Viewports.AddViewport();
     }
 
-    /// <summary>
-    /// Gathers the viewports, wherever they were moved (including floating windows), back into the 2x2
-    /// grid. Each slot reuses an open viewport of its kind, keeping its camera; missing kinds are created
-    /// and extra viewports are closed.
-    /// </summary>
+    /// <summary>Gathers the viewports back into the Viewports tab's 2x2 grid, and brings that tab to the front.</summary>
     public void CombineViewports()
     {
-        if (m_Root is null || m_ViewportArea is null)
-            return;
-
-        var s_Open = EnumerateDockables(m_Root).OfType<ViewportViewModel>().ToList();
-        foreach (var s_Viewport in s_Open)
-            RemoveDockable(s_Viewport, true);
-
-        // Floating windows that held only viewports are now empty, as may be containers left in the area.
-        foreach (var s_Window in m_Root.Windows?.ToList() ?? [])
-        {
-            if (s_Window.Layout is null || !EnumerateDockables(s_Window.Layout).Any(IsContent))
-                RemoveWindow(s_Window);
-        }
-
-        foreach (var s_Child in m_ViewportArea.VisibleDockables?.ToList() ?? [])
-        {
-            if (s_Child != m_DocumentDock && !EnumerateDockables(s_Child).Any(IsContent))
-                RemoveDockable(s_Child, false);
-        }
-
-        var s_Grid = s_GridKinds.Select(p_Kind =>
-        {
-            var s_Reused = s_Open.FirstOrDefault(p_Viewport => p_Viewport.Kind == p_Kind);
-            if (s_Reused is null)
-                return new ViewportViewModel(p_Scene, p_Selection, p_Gizmo, p_Kind);
-
-            s_Open.Remove(s_Reused);
-            return s_Reused;
-        }).ToArray();
-
-        // The grid goes above the documents dock (and its splitter), if there is one.
-        InsertDockable(m_ViewportArea, CreateViewportGrid(s_Grid), 0);
-        if (m_DocumentDock is not null && m_ViewportArea.VisibleDockables?.Count == 2)
-            InsertDockable(m_ViewportArea, new ProportionalDockSplitter(), 1);
-        SetActiveDockable(s_Grid[^1]);
+        ShowViewports();
+        Viewports.CombineViewports();
     }
 
-    /// <summary>
-    /// Two rows of two viewports, each in its own document dock so it can be moved on its own.
-    /// </summary>
-    private ProportionalDock CreateViewportGrid(IReadOnlyList<ViewportViewModel> p_Viewports)
-    {
-        ProportionalDock Row(ViewportViewModel p_Left, ViewportViewModel p_Right) => new()
-        {
-            Orientation = Orientation.Horizontal,
-            VisibleDockables = CreateList<IDockable>(
-                CreateViewportDock(p_Left),
-                new ProportionalDockSplitter(),
-                CreateViewportDock(p_Right)),
-        };
-
-        return new ProportionalDock
-        {
-            Orientation = Orientation.Vertical,
-            VisibleDockables = CreateList<IDockable>(
-                Row(p_Viewports[0], p_Viewports[1]),
-                new ProportionalDockSplitter(),
-                Row(p_Viewports[2], p_Viewports[3])),
-        };
-    }
-
-    private DocumentDock CreateViewportDock(ViewportViewModel p_Viewport) => new()
-    {
-        ActiveDockable = p_Viewport,
-        VisibleDockables = CreateList<IDockable>(p_Viewport),
-        CanCreateDocument = false,
-    };
-
-    /// <summary>
-    /// Whether a dockable is content (a document or tool) rather than layout (a dock or splitter).
-    /// </summary>
-    private static bool IsContent(IDockable p_Dockable) => p_Dockable is not (IDock or IProportionalDockSplitter);
+    /// <summary>Brings the Viewports tab to the front, putting it back in the centre if it was moved elsewhere.</summary>
+    public void ShowViewports() => ShowIn(m_DocumentDock, Viewports, true);
 
     /// <summary>
     /// A dockable and everything below it, including hidden dockables and floating windows of a root.

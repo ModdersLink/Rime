@@ -5,6 +5,7 @@ using System.Numerics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Threading;
 using RimeLib.Editor.Engine;
 using RimeLib.UI.Rendering.Vulkan;
 using Silk.NET.Vulkan;
@@ -41,6 +42,16 @@ public sealed class SceneViewport : VulkanControl
     public static readonly StyledProperty<Gizmo?> GizmoProperty =
         AvaloniaProperty.Register<SceneViewport, Gizmo?>(nameof(Gizmo));
 
+    /// <summary>How meshes are drawn: grey, with their diffuse textures, or fully textured.</summary>
+    public static readonly StyledProperty<RenderMode> RenderModeProperty =
+        AvaloniaProperty.Register<SceneViewport, RenderMode>(nameof(RenderMode));
+
+    public RenderMode RenderMode
+    {
+        get => GetValue(RenderModeProperty);
+        set => SetValue(RenderModeProperty, value);
+    }
+
     /// <summary>
     /// An orbit viewer (e.g. the mesh viewer): left drag orbits, right or middle drag pans, Alt + right
     /// drag zooms; nothing is selected. Otherwise the editor's controls (Alt + left orbits, right looks).
@@ -56,6 +67,12 @@ public sealed class SceneViewport : VulkanControl
     private const float c_DragZoomSpeed = 0.995f; // zoom factor per pixel
     private const float c_WheelZoomSpeed = 0.85f; // zoom factor per wheel notch
     private const float c_FastMultiplier = 4f;
+
+    // Flying speed (WASD while looking), in metres per second; the wheel while flying scales it.
+    private const float c_DefaultFlySpeed = 10f;
+    private const float c_MinFlySpeed = 0.1f;
+    private const float c_MaxFlySpeed = 5000f;
+    private const float c_FlySpeedStep = 1.25f;
     private const double c_MarqueeThreshold = 4; // pixels before a Ctrl + drag becomes a rectangle
 
     private static readonly Selection s_EmptySelection = new();
@@ -71,7 +88,7 @@ public sealed class SceneViewport : VulkanControl
     private Point m_PressPosition;
     private Vector3 m_PressCameraPosition;
     private bool m_IsAdditive;
-    private float m_FlySpeed = 1f;
+    private float m_FlySpeed = c_DefaultFlySpeed;
     private Rect? m_Marquee;
     private GizmoDrag? m_GizmoDrag;
     private GizmoHandle m_HoveredHandle;
@@ -134,20 +151,73 @@ public sealed class SceneViewport : VulkanControl
         private set => SetAndRaise(MarqueeProperty, ref m_Marquee, value);
     }
 
+    // When the last frames were drawn (Stopwatch ticks), for the frame rate.
+    private readonly Queue<long> m_FrameTimes = new();
+    private long m_LastFrame;
+
+    /// <summary>
+    /// Frames drawn in the last second. Viewports draw on demand, so this is 0 while nothing changes and
+    /// the real rate while the camera or the scene moves.
+    /// </summary>
+    public int FramesPerSecond
+    {
+        get
+        {
+            DropOldFrames(Stopwatch.GetTimestamp());
+            return m_FrameTimes.Count;
+        }
+    }
+
+    /// <summary>The average time between the last second's frames, in milliseconds; none with fewer than two.</summary>
+    /// <summary>
+    /// The flying speed, in metres per second (Shift multiplies it by 4); doesn't depend on how far the camera is
+    /// zoomed. The wheel while flying changes it.
+    /// </summary>
+    public float FlySpeed => m_FlySpeed;
+
+    /// <summary>Whether Shift is held, which multiplies <see cref="FlySpeed"/> while flying.</summary>
+    public bool IsFlyingFast => m_PressedKeys.Contains(Key.LeftShift) || m_PressedKeys.Contains(Key.RightShift);
+
+    /// <summary>What Shift multiplies <see cref="FlySpeed"/> by.</summary>
+    public static float FastMultiplier => c_FastMultiplier;
+
+    public double? FrameMilliseconds
+    {
+        get
+        {
+            DropOldFrames(Stopwatch.GetTimestamp());
+            return m_FrameTimes.Count < 2 ? null
+                : Stopwatch.GetElapsedTime(m_FrameTimes.Peek(), m_LastFrame).TotalMilliseconds / (m_FrameTimes.Count - 1);
+        }
+    }
+
+    private void DropOldFrames(long p_Now)
+    {
+        while (m_FrameTimes.Count > 0 && Stopwatch.GetElapsedTime(m_FrameTimes.Peek(), p_Now).TotalSeconds > 1)
+            m_FrameTimes.Dequeue();
+    }
+
     protected override void OnRender(VulkanContext p_Context, CommandBuffer p_CommandBuffer, RenderTarget p_Target)
     {
         if (Scene is not { } s_Scene || Camera is not { } s_Camera)
             return;
 
+        var s_Now = Stopwatch.GetTimestamp();
+        m_FrameTimes.Enqueue(s_Now);
+        m_LastFrame = s_Now;
+        DropOldFrames(s_Now);
+
         var s_Scaling = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1;
-        var s_Settings = new RenderSettings(s_ClearColor, s_OutlineColor, (int)System.Math.Round(c_OutlineWidth * s_Scaling));
+        var s_Settings = new RenderSettings(s_ClearColor, s_OutlineColor, (int)System.Math.Round(c_OutlineWidth * s_Scaling), RenderMode);
 
         List<MeshInstance> s_Overlay = [];
         if (Gizmo is { } s_Gizmo && GetGizmoFrame() is { } s_Frame && GetProjection() is { } s_Projection)
             s_Overlay.AddRange(s_Gizmo.GetDrawList(s_Frame, s_Projection, m_GizmoDrag?.Handle ?? m_HoveredHandle));
 
-        SceneRenderer.Get(p_Context).Render(p_CommandBuffer, p_Target, s_Scene, Selection ?? s_EmptySelection, s_Camera,
-            s_Settings, s_Overlay);
+        // Textures still to upload: draw again next frame, which uploads the next few.
+        if (SceneRenderer.Get(p_Context).Render(p_CommandBuffer, p_Target, s_Scene, Selection ?? s_EmptySelection, s_Camera,
+                s_Settings, s_Overlay))
+            Dispatcher.UIThread.Post(RequestFrame, DispatcherPriority.Background);
     }
 
     protected override void OnBeforeRender()
@@ -166,8 +236,7 @@ public sealed class SceneViewport : VulkanControl
         if (s_Direction == Vector3.Zero)
             return;
 
-        var s_Fast = m_PressedKeys.Contains(Key.LeftShift) || m_PressedKeys.Contains(Key.RightShift);
-        s_Camera.Fly(Vector3.Normalize(s_Direction) * m_FlySpeed * (s_Fast ? c_FastMultiplier : 1f), s_Seconds);
+        s_Camera.Fly(Vector3.Normalize(s_Direction) * m_FlySpeed * (IsFlyingFast ? c_FastMultiplier : 1f), s_Seconds);
 
         // Camera.Changed requests the next frame, so movement continues while a key is held.
     }
@@ -198,6 +267,10 @@ public sealed class SceneViewport : VulkanControl
                 s_Old.Changed -= OnContentChanged;
             if (change.NewValue is Selection s_New)
                 s_New.Changed += OnContentChanged;
+            RequestFrame();
+        }
+        else if (change.Property == RenderModeProperty)
+        {
             RequestFrame();
         }
         else if (change.Property == GizmoProperty)
@@ -380,7 +453,7 @@ public sealed class SceneViewport : VulkanControl
 
         // While flying, the wheel sets the speed instead of zooming, as in Unreal.
         if (m_DragMode == DragMode.Look)
-            m_FlySpeed = System.Math.Clamp(m_FlySpeed * MathF.Pow(1.25f, (float)e.Delta.Y), 0.05f, 50f);
+            m_FlySpeed = System.Math.Clamp(m_FlySpeed * MathF.Pow(c_FlySpeedStep, (float)e.Delta.Y), c_MinFlySpeed, c_MaxFlySpeed);
         else
             s_Camera.Zoom(MathF.Pow(c_WheelZoomSpeed, (float)e.Delta.Y));
 

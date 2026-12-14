@@ -48,6 +48,12 @@ public sealed class MeshSubsetData
 {
     public required string MaterialName { get; init; }
     public uint MaterialIndex { get; init; }
+
+    /// <summary>
+    /// Whether it's only drawn into depth (the z-only category: a shadow or occlusion copy of geometry another
+    /// subset draws, usually positions only); a viewer drawing every subset would draw that geometry twice.
+    /// </summary>
+    public bool IsDepthOnly { get; init; }
     public MeshPrimitive Primitive { get; init; }
     public int VertexCount { get; init; }
 

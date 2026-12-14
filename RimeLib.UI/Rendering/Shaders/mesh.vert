@@ -1,6 +1,6 @@
 #version 450
 
-// Non-instanced meshes (the gizmo overlay); scene objects use mesh_instanced.vert.
+// Non-instanced meshes (the gizmo overlay); scene objects use scene.vert.
 // Matrices come from System.Numerics (row-vector convention, row-major in memory). GLSL reads
 // them column-major, i.e. transposed, which turns v * M into M * v: no transpose is needed.
 layout(push_constant) uniform PushConstants

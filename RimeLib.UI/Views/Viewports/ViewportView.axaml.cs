@@ -1,4 +1,10 @@
+using System;
 using System.Collections.Generic;
+using System.ComponentModel;
+using System.Globalization;
+using Avalonia;
+using Avalonia.Threading;
+using RimeLib.UI.ViewModels.Viewports;
 using System.Linq;
 using Avalonia.Controls;
 using RimeLib.Editor.Levels;
@@ -8,10 +14,80 @@ namespace RimeLib.UI.Views.Viewports;
 
 public partial class ViewportView : UserControl
 {
+    private readonly DispatcherTimer m_StatsTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
+    private ViewportOptions? m_Options;
+
     public ViewportView()
     {
         InitializeComponent();
         Viewport.ContextRequested += OnContextRequested;
+        m_StatsTimer.Tick += (_, _) => UpdateStats();
+    }
+
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        if (m_Options is not null)
+            m_Options.PropertyChanged -= OnOptionsChanged;
+        m_Options = (DataContext as ViewportViewModel)?.Options;
+        if (m_Options is not null)
+            m_Options.PropertyChanged += OnOptionsChanged;
+        OnOptionsChanged(null, null);
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        m_StatsTimer.Stop();
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        OnOptionsChanged(null, null);
+    }
+
+    /// <summary>Shows the stats box and runs its timer only while something in it is turned on.</summary>
+    private void OnOptionsChanged(object? p_Sender, PropertyChangedEventArgs? p_Args)
+    {
+        var s_Shown = m_Options is { } s_Options && (s_Options.ShowFps || s_Options.ShowPosition);
+        Stats.IsVisible = s_Shown;
+        if (s_Shown && VisualRoot is not null)
+        {
+            UpdateStats();
+            m_StatsTimer.Start();
+        }
+        else
+        {
+            m_StatsTimer.Stop();
+        }
+    }
+
+    private void UpdateStats()
+    {
+        if (m_Options is not { } s_Options || DataContext is not ViewportViewModel s_ViewModel)
+            return;
+
+        FpsText.IsVisible = s_Options.ShowFps;
+        if (s_Options.ShowFps)
+        {
+            var s_Fps = Viewport.FramesPerSecond;
+            FpsText.Text = s_Fps == 0 ? "FPS  idle"
+                : Viewport.FrameMilliseconds is { } s_Ms ? $"FPS  {s_Fps,3}  {s_Ms,5:0.0} ms" : $"FPS  {s_Fps,3}";
+        }
+
+        PositionText.IsVisible = s_Options.ShowPosition;
+        if (s_Options.ShowPosition)
+        {
+            var s_Position = s_ViewModel.Camera.Position;
+            PositionText.Text = string.Create(CultureInfo.InvariantCulture, $"X {s_Position.X,9:0.00}  Y {s_Position.Y,9:0.00}  Z {s_Position.Z,9:0.00}");
+
+            // The flying speed (WASD while holding the right button); the wheel while flying changes it.
+            var s_Fast = Viewport.IsFlyingFast;
+            var s_Speed = Viewport.FlySpeed * (s_Fast ? SceneViewport.FastMultiplier : 1f);
+            SpeedText.Text = string.Create(CultureInfo.InvariantCulture, $"Speed {s_Speed:0.##} m/s{(s_Fast ? " (Shift)" : "")}");
+        }
+        SpeedText.IsVisible = s_Options.ShowPosition;
     }
 
     /// <summary>A right click on a level object: offer its partition, and its parents', in the property grid.</summary>

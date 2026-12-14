@@ -55,7 +55,15 @@ public partial class MainViewModel : ViewModelBase
         Level.OpenMeshRequested += (_, p_Mesh) =>
             OpenViewer(new AssetRef(p_Mesh.Game, AssetKinds.Resource, p_Mesh.Mesh, "MeshSet"), "mesh",
                 () => new ViewModels.Meshes.MeshViewerViewModel(p_Mesh.Game, p_Mesh.Mesh));
-        m_Factory = new DockFactory(Scene, Selection, Gizmo, LeftTools, () => [AssetBrowser]);
+        ViewportOptions.ShowFps = Settings.ShowViewportFps;
+        ViewportOptions.ShowPosition = Settings.ShowViewportPosition;
+        ViewportOptions.PropertyChanged += (_, _) =>
+        {
+            Settings.ShowViewportFps = ViewportOptions.ShowFps;
+            Settings.ShowViewportPosition = ViewportOptions.ShowPosition;
+            Settings.Save();
+        };
+        m_Factory = new DockFactory(Scene, Selection, Gizmo, ViewportOptions, LeftTools, () => [AssetBrowser]);
         m_Factory.ActiveDockableChanged += (_, p_Args) =>
         {
             // The asset browser searches the game whose explorer was last active.
@@ -63,6 +71,8 @@ public partial class MainViewModel : ViewModelBase
                 AssetBrowser.CurrentGame = s_Explorer.Entry;
             FollowEditedGame(p_Args.Dockable);
         };
+        // The viewports live in a layout of their own (the Viewports tab), whose activations the editor's doesn't see.
+        m_Factory.Viewports.LayoutFactory.ViewportActivated += (_, p_Viewport) => FollowEditedGame(p_Viewport);
         m_Factory.DockableHidden += (_, _) => m_Ui.Post(_ => PruneExtraExplorers(), null);
         m_Factory.WindowClosed += (_, _) => m_Ui.Post(_ => PruneExtraExplorers(), null);
         m_Factory.DockableClosed += (_, p_Args) => OnDockableClosed(p_Args.Dockable);
@@ -121,7 +131,7 @@ public partial class MainViewModel : ViewModelBase
             ViewModels.Partitions.NodeGraphViewModel s_Graph => s_Graph.Document.Session,
             GameExplorerViewModel s_Explorer => s_Explorer.Entry.Session,
             ViewModels.Levels.LevelViewModel s_Level => s_Level.Game?.Session,
-            ViewModels.Viewports.ViewportViewModel => Level.Game?.Session,
+            ViewModels.Viewports.ViewportViewModel or ViewModels.Viewports.ViewportsDocumentViewModel => Level.Game?.Session,
             _ => null,
         };
         if (s_Session is { IsClosed: false })
@@ -206,6 +216,9 @@ public partial class MainViewModel : ViewModelBase
 
     /// <summary>The asset browser, in the bottom dock.</summary>
     public AssetBrowserViewModel AssetBrowser { get; } = new();
+
+    /// <summary>What every viewport shows over its image (View menu).</summary>
+    public Viewports.ViewportOptions ViewportOptions { get; } = new();
 
     /// <summary>Set by the main window.</summary>
     public IDialogService? Dialogs { get; set; }

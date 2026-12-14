@@ -7,7 +7,7 @@ using Buffer = Silk.NET.Vulkan.Buffer;
 namespace RimeLib.UI.Rendering.Vulkan;
 
 /// <summary>
-/// One drawn instance, laid out as mesh_instanced.vert reads it: the model matrix's rows, then
+/// One drawn instance, laid out as scene.vert reads it: the model matrix's rows, then
 /// <see cref="Extra"/> (x: opacity).
 /// </summary>
 [StructLayout(LayoutKind.Sequential)]

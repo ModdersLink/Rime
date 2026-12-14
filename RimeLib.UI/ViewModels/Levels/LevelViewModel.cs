@@ -126,6 +126,12 @@ public sealed partial class LevelViewModel : Tool
     private int m_SearchVersion;
     private readonly Gizmo m_Gizmo;
     private LevelEditor? m_Editor;
+
+    // The open level's textures, read when a viewport first shows them (Flat and Textured render modes).
+    private MeshTextureLibrary? m_Textures;
+
+    /// <summary>The largest texture size read for viewports, in texels; larger textures use a smaller mip level.</summary>
+    private const int c_MaxTextureSize = 1024;
     private RimeLib.Editor.Sessions.GameSession? m_Session;
 
     public LevelViewModel(Scene p_Scene, Selection p_Selection, Gizmo p_Gizmo)
@@ -411,8 +417,21 @@ public sealed partial class LevelViewModel : Tool
     private async Task LoadMeshesAsync(RimeLib.Editor.Sessions.GameSession p_Session, CancellationToken p_Cancel)
     {
         var s_ByMesh = m_Items.GroupBy(p_I => p_I.Placement.Mesh).ToList();
+
+        var s_Textures = m_Textures = new MeshTextureLibrary((p_Name, p_TextureCancel) =>
+            MeshMaterialResolver.ReadImage(p_Session, p_Name, c_MaxTextureSize, p_TextureCancel));
+        s_Textures.Loaded += (_, _) => m_Scene.Invalidate();
+        s_Textures.Failed += (_, p_Texture) =>
+        {
+            // The renderer can still fail a closed level's texture.
+            if (m_Textures == s_Textures)
+                ReportTexture($"Texture {p_Texture.Name}: {p_Texture.Error}");
+        };
+        var s_Resolver = new MeshMaterialResolver(p_Session);
+        var s_Materials = new System.Collections.Concurrent.ConcurrentDictionary<(string?, string?), MeshMaterial>();
         var s_Done = 0;
         var s_Failed = new List<string>();
+        var s_Untextured = new System.Collections.Concurrent.ConcurrentBag<string>();
         // Not disposed: loads still finishing after a cancel release it.
         var s_Gate = new SemaphoreSlim(4);
 
@@ -425,7 +444,44 @@ public sealed partial class LevelViewModel : Tool
                 {
                     var s_Data = await p_Session.ReadAsync<MeshData>(p_Group.Key, p_Cancel);
                     var s_Lod = s_Data.Lods.FirstOrDefault(p_L => !p_L.IsMissing);
-                    return s_Lod is null ? null : MeshPreview.Combined(s_Lod, s_Grey);
+                    if (s_Lod is null)
+                        return null;
+
+                    // The materials' texture names; textures themselves are read only when drawn.
+                    IReadOnlyList<MaterialTextureNames> s_Names;
+                    try
+                    {
+                        s_Names = s_Resolver.Resolve(p_Group.Key);
+                    }
+                    catch (Exception s_Ex)
+                    {
+                        s_Names = [];
+                        s_Untextured.Add($"{p_Group.Key}: its materials couldn't be looked up: {s_Ex.Message}");
+                    }
+
+                    // Called once per drawn subset with texture coordinates.
+                    MeshMaterial? MaterialOf(int p_Index)
+                    {
+                        if (p_Index < 0 || p_Index >= s_Names.Count)
+                        {
+                            if (s_Names.Count > 0)
+                                s_Untextured.Add($"{p_Group.Key}: material {p_Index} isn't one of its {s_Names.Count} materials");
+                            return null;
+                        }
+
+                        var s_Pair = (s_Names[p_Index].Diffuse, s_Names[p_Index].Normal);
+                        if (s_Pair is (null, null))
+                        {
+                            s_Untextured.Add($"{p_Group.Key}: material {p_Index} names no diffuse or normal texture " +
+                                             "(not in the MeshVariationDatabase or its shader, none named like it in its folder)");
+                            return null;
+                        }
+                        return s_Materials.GetOrAdd(s_Pair, p_Key => new MeshMaterial(p_Key.Item1 ?? p_Key.Item2!,
+                            p_Key.Item1 is null ? null : s_Textures.Get(p_Key.Item1),
+                            p_Key.Item2 is null ? null : s_Textures.Get(p_Key.Item2)));
+                    }
+
+                    return MeshPreview.Combined(s_Lod, s_Grey, MaterialOf);
                 }, p_Cancel);
 
                 if (s_Mesh is null)
@@ -469,6 +525,35 @@ public sealed partial class LevelViewModel : Tool
             Warnings.Add($"Mesh {s_Problem}");
         if (s_Failed.Count > 200)
             Warnings.Add($"… and {s_Failed.Count - 200:N0} more meshes.");
+
+        foreach (var s_Problem in s_Resolver.Problems)
+        {
+            System.Diagnostics.Debug.WriteLine($"[Textures] {s_Problem}");
+            Warnings.Add(s_Problem);
+        }
+
+        // One line per mesh material without textures; the debug output gets every one.
+        var s_UntexturedList = s_Untextured.Distinct().Order(StringComparer.OrdinalIgnoreCase).ToList();
+        foreach (var s_Problem in s_UntexturedList)
+            System.Diagnostics.Debug.WriteLine($"[Textures] {s_Problem}");
+        if (s_UntexturedList.Count > 0)
+            Warnings.Add($"{s_UntexturedList.Count:N0} mesh materials have no textures and draw grey in Flat and Textured " +
+                         "(each is listed in the debug output).");
+        OnPropertyChanged(nameof(HasWarnings));
+    }
+
+    // Texture warnings shown at most; the debug output gets them all.
+    private const int c_MaxTextureWarnings = 200;
+    private int m_TextureWarnings;
+
+    /// <summary>Reports a texture that couldn't be used: in the debug output, and in the warnings while there are few.</summary>
+    private void ReportTexture(string p_Problem)
+    {
+        System.Diagnostics.Debug.WriteLine($"[Textures] {p_Problem}");
+        if (++m_TextureWarnings <= c_MaxTextureWarnings)
+            Warnings.Add(p_Problem);
+        else if (m_TextureWarnings == c_MaxTextureWarnings + 1)
+            Warnings.Add("… more textures failed (see the debug output).");
         OnPropertyChanged(nameof(HasWarnings));
     }
 
@@ -756,6 +841,8 @@ public sealed partial class LevelViewModel : Tool
     public void Close()
     {
         m_Loading?.Cancel();
+        m_Textures?.Cancel();
+        m_Textures = null;
         m_Loading = null;
         if (m_Session is not null)
             m_Session.History.ObjectChanged -= OnObjectChanged;
@@ -770,6 +857,7 @@ public sealed partial class LevelViewModel : Tool
         SubWorlds.Clear();
         Criteria.Clear();
         Warnings.Clear();
+        m_TextureWarnings = 0;
         OnPropertyChanged(nameof(HasWarnings));
         SelectedItem = null;
         Layout = null;

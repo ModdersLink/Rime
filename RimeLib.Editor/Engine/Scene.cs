@@ -88,6 +88,9 @@ public sealed class Scene
         }
     }
 
+    /// <summary>Asks viewports to draw again although no object changed, e.g. when a texture has loaded.</summary>
+    public void Invalidate() => OnChanged();
+
     private int m_BatchDepth;
     private bool m_ChangedInBatch;
 

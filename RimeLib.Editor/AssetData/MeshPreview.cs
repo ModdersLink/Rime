@@ -61,13 +61,18 @@ public static class MeshPreview
 
     /// <summary>
     /// A LOD as one shaded triangle mesh in <paramref name="p_Color"/>: its subsets merged, so a level draws
-    /// each mesh with one instanced draw. Null when it has no triangles.
+    /// each mesh with one instanced draw. Each subset stays a <see cref="MeshPart"/> with its texture
+    /// coordinates and, when <paramref name="p_Material"/> gives one, its material (by the subset's material
+    /// index), for the render modes that show textures. Depth-only subsets (shadow copies of the others) are
+    /// left out unless there's nothing else. Null when it has no triangles.
     /// </summary>
-    public static Engine.Mesh? Combined(MeshLodData p_Lod, Vector3 p_Color)
+    public static Engine.Mesh? Combined(MeshLodData p_Lod, Vector3 p_Color, Func<int, MeshMaterial?>? p_Material = null)
     {
         var s_Vertices = new List<Vertex>();
         var s_Indices = new List<uint>();
-        foreach (var s_Subset in p_Lod.Subsets)
+        var s_Parts = new List<MeshPart>();
+        var s_Drawn = p_Lod.Subsets.Any(p_S => !p_S.IsDepthOnly) ? p_Lod.Subsets.Where(p_S => !p_S.IsDepthOnly) : p_Lod.Subsets;
+        foreach (var s_Subset in s_Drawn)
         {
             var s_Triangles = Triangles(s_Subset);
             var s_Positions = s_Subset.Positions;
@@ -75,14 +80,28 @@ public static class MeshPreview
                 continue;
 
             var s_Normals = s_Subset.Normals ?? SmoothNormals(s_Positions, s_Triangles);
+            var s_TexCoords = s_Subset.TexCoords(0);
             var s_Base = (uint)s_Vertices.Count;
             for (var v = 0; v < s_Positions.Length; ++v)
-                s_Vertices.Add(new Vertex(s_Positions[v], SafeNormal(s_Normals[v]), p_Color));
+            {
+                var s_TexCoord = s_TexCoords is not null && v < s_TexCoords.Length ? s_TexCoords[v] : Vector2.Zero;
+                s_Vertices.Add(new Vertex(s_Positions[v], SafeNormal(s_Normals[v]), p_Color, s_TexCoord));
+            }
+
+            // Without texture coordinates a texture would show one texel: leave such subsets grey.
+            var s_Material = s_TexCoords is null ? null : p_Material?.Invoke((int)s_Subset.MaterialIndex);
+            var s_First = s_Indices.Count;
             foreach (var s_Index in s_Triangles)
                 s_Indices.Add(s_Base + s_Index);
+
+            // Neighbouring subsets with the same material draw as one part.
+            if (s_Parts.Count > 0 && s_Parts[^1].Material == s_Material && s_Parts[^1].FirstIndex + s_Parts[^1].IndexCount == s_First)
+                s_Parts[^1] = s_Parts[^1] with { IndexCount = s_Parts[^1].IndexCount + s_Triangles.Length };
+            else
+                s_Parts.Add(new MeshPart(s_First, s_Triangles.Length, s_Material));
         }
 
-        return s_Indices.Count == 0 ? null : new Engine.Mesh(s_Vertices.ToArray(), s_Indices.ToArray());
+        return s_Indices.Count == 0 ? null : new Engine.Mesh(s_Vertices.ToArray(), s_Indices.ToArray(), MeshTopology.Triangles, s_Parts);
     }
 
     /// <summary>The twelve edges of a box, as lines.</summary>

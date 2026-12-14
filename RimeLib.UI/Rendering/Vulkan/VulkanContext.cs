@@ -48,6 +48,11 @@ public sealed unsafe class VulkanContext
         Sharing = p_Sharing;
         DeviceName = p_DeviceName;
 
+        // CreateDevice enables these when the device has them.
+        p_Api.GetPhysicalDeviceFeatures(p_PhysicalDevice, out var s_Features);
+        SupportsBlockCompression = s_Features.TextureCompressionBC;
+        SupportsAnisotropy = s_Features.SamplerAnisotropy;
+
         p_Api.GetDeviceQueue(p_Device, p_QueueFamilyIndex, 0, out var s_Queue);
         Queue = s_Queue;
 
@@ -72,6 +77,12 @@ public sealed unsafe class VulkanContext
     public CommandPool CommandPool { get; }
     public ImageSharing Sharing { get; }
     public string DeviceName { get; }
+
+    /// <summary>Textures can stay in BC1–BC7: the GPU samples them itself.</summary>
+    public bool SupportsBlockCompression { get; }
+
+    /// <summary>Samplers can filter anisotropically.</summary>
+    public bool SupportsAnisotropy { get; }
 
     /// <summary>
     /// The colour format of shared images: the one the compositor imports on each platform.
@@ -294,11 +305,20 @@ public sealed unsafe class VulkanContext
             TimelineSemaphore = true,
         };
 
+        // Block-compressed textures and anisotropic filtering, for the textured render modes, when available.
+        p_Api.GetPhysicalDeviceFeatures(p_PhysicalDevice, out var s_Supported);
+        var s_Features = new PhysicalDeviceFeatures
+        {
+            TextureCompressionBC = s_Supported.TextureCompressionBC,
+            SamplerAnisotropy = s_Supported.SamplerAnisotropy,
+        };
+
         var s_ExtensionNames = (byte**)SilkMarshal.StringArrayToPtr(p_Extensions);
         try
         {
             var s_CreateInfo = new DeviceCreateInfo
             {
+                PEnabledFeatures = &s_Features,
                 SType = StructureType.DeviceCreateInfo,
                 PNext = p_TimelineSemaphores ? &s_TimelineFeatures : null,
                 QueueCreateInfoCount = 1,

@@ -20,6 +20,7 @@
       <ProjectReference Include="..\RimeLib.Serialization\RimeLib.Serialization.csproj" />
       <ProjectReference Include="..\RimeLib.Mesh\RimeLib.Mesh.csproj" />
       <ProjectReference Include="..\RimeLib.Texture\RimeLib.Texture.csproj" />
+      <ProjectReference Include="..\RimeLib.Shader\RimeLib.Shader.csproj" />
       <ProjectReference Include="..\RimeLib.Havok\RimeLib.Havok.csproj" />
     </ItemGroup>
 
