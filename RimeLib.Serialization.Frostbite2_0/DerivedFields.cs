@@ -19,6 +19,7 @@ public class DerivedFields : IDerivedFields
     private const string c_MeshNameHash = "MeshAsset.NameHash";
     private const string c_ScaleIndex = "GroupHavokAsset.ExternalAssetScaleIndex";
     private const string c_ScaledAssets = "PhysicsEntityData.ScaledAssets";
+    private const string c_PartsInLists = "PhysicsEntityData.EncapsulatePartsInLists";
     private const string c_ConstrainedObject = "PhysicsConstraintData.ConstrainedObject";
     private const string c_MeshEntityType = "StaticModelGroupMemberData.MeshEntityType";
     private const string c_InstanceScale = "StaticModelGroupMemberData.InstanceScale";
@@ -27,7 +28,7 @@ public class DerivedFields : IDerivedFields
 
     public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2_0];
 
-    public IReadOnlySet<string> Fields { get; } = new HashSet<string> { c_RuntimeComponentCount, c_IndexInBlueprint, c_TemplateName, c_NameHash, c_MeshNameHash, c_ScaleIndex, c_ScaledAssets, c_ConstrainedObject, c_MeshEntityType, c_InstanceScale, c_Normals };
+    public IReadOnlySet<string> Fields { get; } = new HashSet<string> { c_RuntimeComponentCount, c_IndexInBlueprint, c_TemplateName, c_NameHash, c_MeshNameHash, c_ScaleIndex, c_ScaledAssets, c_PartsInLists, c_ConstrainedObject, c_MeshEntityType, c_InstanceScale, c_Normals };
 
     public void Derive(DatabasePartitionBase p_Partition, ConversionReport p_Report)
     {
@@ -64,6 +65,14 @@ public class DerivedFields : IDerivedFields
 
             s_Physics.ScaledAssets.Add(new CtrRef<HavokAsset>(s_Physics.Asset.PartitionGuid, s_Physics.Asset.InstanceId));
             s_Physics.Asset = new CtrRef<HavokAsset>();
+        }
+
+        // A debris cluster's parts are bodies of their own, which the game makes from the part's place in
+        // the resource's list; BF3 has no cluster whose physics moves its parts instead.
+        foreach (var s_Physics in s_Partition.Instances.Values.OfType<DebrisClusterData>().Select(p_C => s_Partition.Find(p_C.PhysicsData)).OfType<PhysicsEntityData>())
+        {
+            s_Physics.EncapsulatePartsInLists = true;
+            s_Physics.MovableParts = false;
         }
 
         // A constraint names the object it constrains; where it has none, a link from it to an object
@@ -190,6 +199,20 @@ public class DerivedFields : IDerivedFields
                 ConversionReport.Count(p_Report.Underived, "PhysicsHingeConstraintData: an object also placed without a hinge, which hangs on it there too");
 
         return [.. s_Hinges.Values];
+    }
+
+    public IReadOnlySet<string> PartListAssets(IReadOnlyCollection<DatabasePartitionBase> p_Partitions, Func<GUID, DatabasePartitionBase?> p_Earlier)
+    {
+        var Find = Finder(p_Partitions, p_Earlier);
+        var s_Assets = p_Partitions.SelectMany(p_P => p_P.Instances).OfType<PhysicsEntityData>()
+            .SelectMany(p_P => p_P.ScaledAssets.Select(p_A => (Asset: Find(p_A) as HavokAsset, p_P.EncapsulatePartsInLists)))
+            .Where(p_A => p_A.Asset != null).ToLookup(p_A => p_A.EncapsulatePartsInLists, p_A => p_A.Asset!.Name);
+        var s_InLists = s_Assets[true].ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        // One resource cannot be both: a list of parts is not what another object's collision is made as.
+        if (s_Assets[false].FirstOrDefault(s_InLists.Contains) is { } s_Shared)
+            throw new System.IO.InvalidDataException($"{s_Shared} is the physics of a debris cluster and of another object.");
+        return s_InLists;
     }
 
     private static Vector3 ToVector(Vec3 p_Value) => new(p_Value.x, p_Value.y, p_Value.z);

@@ -31,6 +31,7 @@ public class ConversionRules : IConversionRules
         {
             [("ScalableEmitterDocument", "TemplateData")] = new("TemplateDataHigh"),
             [("ScalableEmitterDocument", "RootProcessor")] = new("TemplateDataHigh.RootProcessor"),
+            [("DebrisClusterData", "ClusterLifetime")] = new("RuntimeClusterLifetime"),
             [("EffectEntityData", "LowEndPc")] = new("Enable.Low"),
             [("EffectEntityData", "MediumPc")] = new("Enable.Medium"),
             [("EffectEntityData", "HighEndPc")] = new("Enable.High"),

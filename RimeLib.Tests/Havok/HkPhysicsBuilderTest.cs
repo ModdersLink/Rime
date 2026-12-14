@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Numerics;
 using RimeLib.Havok;
@@ -241,5 +242,47 @@ public class HkPhysicsBuilderTest
 
         Assert.IsType<HkpHingeConstraintData>(Written(new hkpHinge(Vector3.Zero, Vector3.UnitY, Vector3.UnitZ, null, 0)).Data);
         Assert.Empty(((HavokPhysicsContainer)HkPhysicsBuilder.Build([Box(hkpPlacement.Identity)]).NamedVariants[0].Variant!).Constraints);
+    }
+
+    /// <summary>The game takes part i of a debris cluster out of child i of the list, however many parts there are and shapes a part has.</summary>
+    [Fact]
+    public void ListsADebrisClustersPartsAtTheirIndices()
+    {
+        hkpCollisionShape Piece(int p_Part)
+        {
+            var s_Box = Box(hkpPlacement.FromTranslation(new Vector3(p_Part * 10, 0, 0)));
+            s_Box.UserData = (uint)p_Part;
+            return s_Box;
+        }
+
+        HkpListShape List(int p_PartCount, params int[] p_Parts) => Assert.IsType<HkpListShape>(Assert.Single(
+            ((HavokPhysicsContainer)HkPhysicsBuilder.BuildPartList(p_Parts.Select(Piece).ToList(), p_PartCount).NamedVariants[0].Variant!).Shapes));
+
+        Assert.IsType<HkpBoxShape>(Assert.Single(List(1, 0).Children).Shape);
+
+        // Out of order, with two shapes for part 1 and more parts than another object's list has without a MOPP.
+        var s_Children = List(7, 6, 1, 0, 2, 3, 1, 4, 5).Children.Select(p_C => p_C.Shape!).ToList();
+        Assert.Equal(Enumerable.Range(0, 7).Select(p_I => (ulong)p_I), s_Children.Select(p_C => p_C.UserData));
+        Assert.Equal(2, Assert.IsType<HkpListShape>(s_Children[1]).Children.Count);
+        Assert.Equal(new Vector4(60, 0, 0, 0), Assert.IsType<HkpConvexTranslateShape>(s_Children[6]).Translation);
+
+        Assert.Throws<InvalidDataException>(() => List(3, 0, 2));
+        Assert.Throws<InvalidDataException>(() => List(2, 0, 1, 2));
+    }
+
+    /// <summary>A breakable cluster's body and container share the list of parts, and each part is its breakable child's shape.</summary>
+    [Fact]
+    public void SharesABreakableClustersPartsBetweenItsLists()
+    {
+        IReadOnlyList<(IReadOnlyList<hkpCollisionShape>, hkpPlacement)> Children(hkpPlacement p_Placement) =>
+            [([Box(hkpPlacement.Identity)], hkpPlacement.Identity), ([Box(hkpPlacement.Identity), Box(hkpPlacement.Identity)], p_Placement)];
+
+        var (s_Whole, s_Compound) = HkPhysicsBuilder.BuildBreakableParts(Children(hkpPlacement.Identity), 2);
+        Assert.Equal((0xFFFFFFFFul, 0ul), (s_Whole.UserData, s_Compound.UserData));
+        Assert.Equal([0ul, 1ul], s_Whole.Children.Select(p_C => p_C.Shape!.UserData));
+        Assert.Same(s_Whole.Children[1].Shape, s_Compound.Children[1].Shape);
+
+        Assert.Throws<InvalidDataException>(() => HkPhysicsBuilder.BuildBreakableParts(Children(hkpPlacement.Identity), 3));
+        Assert.Throws<NotSupportedException>(() => HkPhysicsBuilder.BuildBreakableParts(Children(s_Turned), 2));
     }
 }

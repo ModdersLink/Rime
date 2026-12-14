@@ -134,4 +134,17 @@ public class MeshSetConversionTest
         Assert.Equal("BOX_MESH/LOD0", s_Renamed.Lods[0].Name);
         Assert.Equal(Frostbite.Utils.HashQuick("BOX_MESH/LOD0"), s_Renamed.Lods[0].NameHash);
     }
+
+    /// <summary>BF4 has the flag that a composite's parts move at 0x8, which in BF3 is planar reflections; BF3 has it at 0x20.</summary>
+    [Fact]
+    public void KeepsMovablePartsAcrossTheEnginesFlags()
+    {
+        var s_Bf4 = new Bf4Codec();
+        var s_Movable = s_Bf4.Encode(Bf4Crate() with { Flags = MeshFlags.IsBaseLod | MeshFlags.MovablePartsEnable });
+        var s_Set = new RimeLib.Mesh.Frostbite2013_2.Frostbite.MeshSetResource { Cookie = RimeLib.Frostbite.ResourceCookie.Read<RimeLib.Mesh.Frostbite2_0.Frostbite.MeshLayoutCookie>(s_Movable.Meta) };
+        s_Set.Deserialize(s_Movable.Data);
+
+        Assert.Equal(0x9u, (uint)s_Set.Layout.Flags);
+        Assert.Equal(0x21u, (uint)s_Bf4.Decode(s_Movable).Flags);
+    }
 }

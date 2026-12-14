@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Numerics;
 using RimeLib.Havok.Frostbite2_0.Mopp;
@@ -60,6 +61,48 @@ public static class HkPhysicsBuilder
                 : new HkpHingeConstraintData { Transforms = s_Transforms },
             EntityA = p_Shape != null ? HkpRigidBody.ForConstraint(p_Shape) : null,
         };
+    }
+
+    /// <summary>
+    /// The objects of a debris cluster's physics resource as each of BF3's has them: one list with a child
+    /// per part at the part's index, which the game takes a flying part's shape out of without a check.
+    /// </summary>
+    public static HkRootLevelContainer BuildPartList(IReadOnlyList<hkpCollisionShape> p_Shapes, int p_PartCount)
+    {
+        if (p_Shapes.Any(p_S => p_S.Root != 0))
+            throw new NotSupportedException("A debris cluster with more than one container shape.");
+
+        var s_Parts = p_Shapes.ToLookup(p_S => p_S.UserData);
+        if (s_Parts.Count != p_PartCount || s_Parts.Any(p_P => p_P.Key >= p_PartCount))
+            throw new InvalidDataException($"A debris cluster of {p_PartCount} parts with shapes of parts {string.Join(", ", s_Parts.Select(p_P => p_P.Key).Order())}.");
+
+        return new HkRootLevelContainer
+        {
+            NamedVariants = [PhysicsContainer(PartList(Enumerable.Range(0, p_PartCount).Select(p_I => Part([.. s_Parts[(uint)p_I]], p_I)).ToList()))],
+        };
+    }
+
+    /// <summary>The list of a debris cluster's parts, with no MOPP over it however many they are.</summary>
+    public static HkpListShape PartList(List<HkpShape> p_Parts) => p_Parts.Count <= c_ListCapacity
+        ? PlainList(p_Parts, out _)
+        : throw new NotSupportedException($"A debris cluster of {p_Parts.Count} parts, more than a list holds.");
+
+    /// <summary>A part's leaves as one shape: the leaf alone, or a list of them, with the part as their user data.</summary>
+    private static HkpShape Part(IReadOnlyList<hkpCollisionShape> p_Leaves, int p_Part)
+    {
+        if (p_Leaves.Any(p_L => p_L.Kind == "mesh"))
+            throw new NotSupportedException("A debris cluster part whose physics is a mesh, which a body cannot move with.");
+        if (p_Leaves.Count > c_ListCapacity)
+            throw new NotSupportedException($"A debris cluster part of {p_Leaves.Count} pieces, more than a list holds.");
+
+        var s_Pieces = p_Leaves.Select(p_L => WithUserData(Convex(p_L, p_L.Placement), (ulong)p_Part)).ToList<HkpShape>();
+        return s_Pieces.Count == 1 ? s_Pieces[0] : WithUserData(PlainList(s_Pieces, out _), (ulong)p_Part);
+    }
+
+    private static HkRootLevelContainer.NamedVariant PhysicsContainer(HkpShape p_Shape)
+    {
+        var s_Container = new HavokPhysicsContainer { Shapes = [p_Shape] };
+        return new HkRootLevelContainer.NamedVariant("PhysicsContainer", s_Container.ClassName, s_Container);
     }
 
     /// <summary>One container shape from its leaves, as <see cref="Build"/> makes each.</summary>
@@ -419,6 +462,22 @@ public static class HkPhysicsBuilder
         var s_Whole = Mopp(s_Mesh, s_Primitives);
         s_Whole.UserData = 0;
         return (s_Whole, s_Children, s_Keys);
+    }
+
+    /// <summary>
+    /// The physics of a breakable debris cluster as BF3's one has it: the list of its parts, which the
+    /// rigid body and the physics container share, and a list of the same parts that is the compound's.
+    /// </summary>
+    public static (HkpListShape Whole, HkpListShape Compound) BuildBreakableParts(
+        IReadOnlyList<(IReadOnlyList<hkpCollisionShape> Leaves, hkpPlacement Placement)> p_Children, int p_PartCount)
+    {
+        if (p_Children.Count != p_PartCount)
+            throw new InvalidDataException($"A breakable debris cluster of {p_PartCount} parts with {p_Children.Count} breakable children.");
+        if (p_Children.Any(p_C => !IsIdentity(p_C.Placement)))
+            throw new NotSupportedException("A breakable debris cluster whose parts are placed, where BF3's are in the cluster's space.");
+
+        var s_Parts = p_Children.Select((p_C, p_I) => Part(p_C.Leaves, p_I)).ToList();
+        return (PartList(s_Parts), WithUserData(PartList(s_Parts), 0));
     }
 
     private static bool IsIdentity(hkpPlacement p_Placement) =>

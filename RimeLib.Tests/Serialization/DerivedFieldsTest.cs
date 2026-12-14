@@ -249,4 +249,48 @@ public class DerivedFieldsTest
         Assert.Single(((fb.PrefabBlueprint)s_Converted[0].PrimaryInstance).Objects);
         Assert.DoesNotContain(s_Conversion.Report.Underived.Keys, p_K => p_K.StartsWith("PhysicsHinge"));
     }
+
+    /// <summary>A debris cluster's physics gives out its parts by their place in a list, in a resource that is no other object's.</summary>
+    [Fact]
+    public void ListsTheAssetsOfADebrisClusterAsPartLists()
+    {
+        static Bf4 Object(int p_Id, DataContainerBase p_Object, CtrRefBase p_Physics, fb.Physics.HavokAsset p_Asset)
+        {
+            var s_Id = new GUID(Guid.Parse($"00000000-0000-0000-0000-{p_Id:D12}"));
+            var s_Physics = new fb.Physics.PhysicsEntityData { InstanceId = new DataContainerId.Index(2), MovableParts = true };
+            s_Physics.Asset.SetValue(((DataContainerId.Guid)p_Asset.InstanceId).Id, p_Asset.InstanceId);
+            p_Object.InstanceId = new DataContainerId.Guid(s_Id);
+            p_Physics.SetValue(s_Id, s_Physics.InstanceId);
+            var s_Partition4 = new Bf4 { Name = $"props/object_{p_Id}", PartitionGuid = s_Id, PrimaryInstanceGuid = s_Id };
+            s_Partition4.InstanceMap.Add(p_Object.InstanceId, p_Object);
+            s_Partition4.InstanceMap.Add(s_Physics.InstanceId, s_Physics);
+            return s_Partition4;
+        }
+
+        static (Bf4 Partition, fb.Physics.HavokAsset Asset) Asset(int p_Id)
+        {
+            var s_Id = new GUID(Guid.Parse($"00000000-0000-0000-0000-{p_Id:D12}"));
+            var s_Asset = new fb.Physics.HavokAsset { InstanceId = new DataContainerId.Guid(s_Id), Name = $"Props/Asset_{p_Id}" };
+            var s_Partition4 = new Bf4 { Name = s_Asset.Name.ToLowerInvariant(), PartitionGuid = s_Id, PrimaryInstanceGuid = s_Id };
+            s_Partition4.InstanceMap.Add(s_Asset.InstanceId, s_Asset);
+            return (s_Partition4, s_Asset);
+        }
+
+        var (s_ClusterAsset, s_ModelAsset) = (Asset(1000), Asset(2000));
+        var s_Cluster = new fb.Debris.DebrisClusterData { RuntimeClusterLifetime = 120 };
+        var s_Model = new fb.GameShared.DynamicModelEntityData();
+        var s_ClusterPartition = Object(3000, s_Cluster, s_Cluster.PhysicsData, s_ClusterAsset.Asset);
+        var s_ModelPartition = Object(4000, s_Model, s_Model.PhysicsData, s_ModelAsset.Asset);
+
+        var s_Conversion = PartitionConversion.Between(EngineType.Frostbite2013_2, EngineType.Frostbite2_0);
+        var s_Converted = new[] { s_ClusterPartition, s_ModelPartition, s_ClusterAsset.Partition, s_ModelAsset.Partition }.Select(p_P => s_Conversion.Convert(p_P)).ToList();
+
+        Assert.Equal(["Props/Asset_1000"], s_Conversion.PartListAssets(s_Converted));
+        Assert.Equal(120, ((fb.DebrisClusterData)s_Converted[0].PrimaryInstance).ClusterLifetime);
+        var s_Physics = s_Converted.Take(2).Select(p_P => p_P.Instances.OfType<fb.PhysicsEntityData>().Single()).ToList();
+        Assert.Equal([(true, false), (false, true)], s_Physics.Select(p_P => (p_P.EncapsulatePartsInLists, p_P.MovableParts)));
+
+        s_Physics[1].ScaledAssets[0].SetValue(s_Physics[0].ScaledAssets[0].PartitionGuid, s_Physics[0].ScaledAssets[0].InstanceId);
+        Assert.Throws<System.IO.InvalidDataException>(() => s_Conversion.PartListAssets(s_Converted));
+    }
 }

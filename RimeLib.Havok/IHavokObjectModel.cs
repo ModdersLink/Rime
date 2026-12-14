@@ -16,7 +16,9 @@ namespace RimeLib.Havok
         /// </summary>
         /// <exception cref="System.NotSupportedException">A shape has no counterpart in this engine's Havok.</exception>
         /// <param name="p_Hinge">What hangs the body on the world, if anything does.</param>
-        byte[] Rewrite(byte[] p_Resource, System.Collections.Generic.IReadOnlyList<hkpCollisionShape> p_Shapes, hkpHinge? p_Hinge = null);
+        /// <param name="p_PartList">Whether the shape is a list with each part at its index, as a debris cluster's is.</param>
+        /// <exception cref="System.IO.InvalidDataException">The shapes of a part list are not of each of the resource's parts.</exception>
+        byte[] Rewrite(byte[] p_Resource, System.Collections.Generic.IReadOnlyList<hkpCollisionShape> p_Shapes, hkpHinge? p_Hinge = null, bool p_PartList = false);
 
         /// <summary>The meta a physics resource ships with: the sizes of its parts, which the loader reads them by.</summary>
         byte[] Meta(byte[] p_Resource);

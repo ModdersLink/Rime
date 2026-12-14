@@ -157,6 +157,10 @@ public sealed class PartitionConversion
     public IReadOnlyList<WorldHinge> TakeHinges(IReadOnlyCollection<DatabasePartitionBase> p_Converted, Func<GUID, DatabasePartitionBase?>? p_Earlier = null) =>
         m_Derived?.TakeHinges(p_Converted, p_Earlier ?? (_ => null), Report) ?? [];
 
+    /// <summary>The names of the converted physics assets whose resources the target needs with each part at its index in a list.</summary>
+    public IReadOnlySet<string> PartListAssets(IReadOnlyCollection<DatabasePartitionBase> p_Converted, Func<GUID, DatabasePartitionBase?>? p_Earlier = null) =>
+        m_Derived?.PartListAssets(p_Converted, p_Earlier ?? (_ => null)) ?? new HashSet<string>();
+
     /// <summary>
     /// The partition being converted, its instances by id, the ids of those that convert and the
     /// instances made of structs.

@@ -31,4 +31,10 @@ public interface IDerivedFields : IEngineInterface
     /// </summary>
     IReadOnlyList<WorldHinge> TakeHinges(IReadOnlyCollection<DatabasePartitionBase> p_Partitions, Func<GUID, DatabasePartitionBase?> p_Earlier,
         ConversionReport p_Report);
+
+    /// <summary>
+    /// The names of the physics assets the target takes parts out of by their place in a list, a debris
+    /// cluster's: their resources need a list with each part at its index.
+    /// </summary>
+    IReadOnlySet<string> PartListAssets(IReadOnlyCollection<DatabasePartitionBase> p_Partitions, Func<GUID, DatabasePartitionBase?> p_Earlier);
 }
