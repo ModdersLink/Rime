@@ -118,14 +118,16 @@ namespace RimeLib.Utils
             }
             catch
             {
-                // If that fails, try loading the file.
+                // If that fails, try loading the file. LoadFrom (not LoadFile) loads into the default
+                // context and resolves the assembly's own dependencies from its folder, so e.g.
+                // Content.X can find Serialization.X even when neither is in the app's deps.json.
                 try
                 {
                     var s_Path = GetAssemblyPath(p_Name);
                     if (s_Path is null)
                         return false;
 
-                    Assembly.LoadFile(s_Path);
+                    Assembly.LoadFrom(s_Path);
                     return true;
                 }
                 catch
