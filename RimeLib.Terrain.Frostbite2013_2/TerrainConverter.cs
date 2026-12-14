@@ -168,7 +168,7 @@ public class TerrainConverter : ITerrainConverter
         }).ToArray();
 
         p_Log.WriteLine($"VISUAL: {s_Visual.Layers.Length} layer(s), {s_Visual.TerrainLayerCombinationDraws.Length} combination(s) with " +
-            $"{s_Visual.TerrainLayerCombinationDraws.Sum(p_D => p_D.Surface2dDrawMethods.Length)} 2d method(s); {s_Dropped3d} 3d method(s) and the scattering left out.");
+            $"{s_Visual.TerrainLayerCombinationDraws.Sum(p_D => p_D.Surface2dDrawMethods.Length)} 2d and {s_Visual.TerrainLayerCombinationDraws.Sum(p_D => p_D.Surface3dDrawMethods.Length)} 3d method(s); {s_Dropped3d} 3d method(s) and the scattering left out.");
         return s_Visual.Serialize(out var s_Data) ? s_Data : throw new InvalidDataException("the visual terrain did not serialize");
     }
 

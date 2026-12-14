@@ -54,11 +54,14 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
         [CommandArgument(Description = "Names to move in its own shaders' names, as 'from=to', e.g. 'levels/mp/mp_prison/=Levels/MP_Prison/'.", Optional = true)]
         public string? MoveNames { get; set; }
 
+        [CommandArgument(Description = "Whether its own layers also draw the ground close up with their 3d shaders, which add_converted_shaders then has to add too: ground whose shader is missing is not drawn.", Optional = true)]
+        public bool Keep3d { get; set; }
+
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
         {
             if (string.IsNullOrWhiteSpace(Terrain) || string.IsNullOrWhiteSpace(Template))
             {
-                p_Writer.WriteLine("usage: add_template_visual_terrain <terrain> <template> <id> [decals] [decals id] [decal shaders] [visual] [layer combinations] [move]");
+                p_Writer.WriteLine("usage: add_template_visual_terrain <terrain> <template> <id> [decals] [decals id] [decal shaders] [visual] [layer combinations] [move] [keep 3d]");
                 return false;
             }
 
@@ -107,6 +110,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 OwnDecals = s_OwnDecals?.FirstVariant,
                 DecalShaders = DecalShaders,
                 MoveNames = MoveNames,
+                Keep3d = Keep3d,
             }, p_Writer);
 
             if (s_Resources == null)

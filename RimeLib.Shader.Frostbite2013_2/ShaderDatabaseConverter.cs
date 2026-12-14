@@ -46,6 +46,12 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
         ["worldToEnlightenUvTranslation"] = "enlightenUvTranslation",
     };
 
+    /// <summary>What Frostbite 2 scales and moves a terrain's world position by, before the transform into its radiosity's UV.</summary>
+    private const string c_EnlightenTransform = "enlightenUvTransform", c_EnlightenScale = "enlightenScaleAndOffsetXZ";
+
+    /// <summary>The terrain's radiosity textures.</summary>
+    private static readonly string[] s_Irradiance = ["irradianceChroma", "irradianceLuma"];
+
     public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2013_2];
 
     public byte[] Convert(byte[] p_Source, IReadOnlyDictionary<uint, ConvertedShader> p_Shaders, byte[] p_Template, EngineType p_Target,
@@ -675,6 +681,13 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
             var s_Untessellated = p_Info.Solutions.Cast<ShaderSolution>()
                 .Where(p_S => p_S.HullPermutation == null && p_S.DomainPermutation == null).ToList();
 
+            if (p_Template.Solutions.Length > 1 && p_Template.Solutions.All(p_S => p_S.State.Mode is
+                    ShaderRenderMode.ShaderRenderMode_DeferredShadingGBufferLayout0 or ShaderRenderMode.ShaderRenderMode_ZOnly))
+            {
+                Add3dTerrain(p_Info, p_Template, p_Name);
+                return;
+            }
+
             // A role is known only where each side has one solution: a 2d terrain shader's.
             if (s_Untessellated.Count != 1 || p_Template.Solutions.Length != 1)
             {
@@ -708,6 +721,139 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
                 SolutionIndices = s_Solutions,
             };
             m_Into.ShaderInfos.Add(s_Info);
+        }
+
+        // A 3d terrain shader's g-buffer solution in the source's packed state, and the bool parameter for radiosity.
+        private const uint c_TerrainGBuffer = 0x00800300, c_EnlightenEnable = 8;
+
+        /// <summary>
+        /// A 3d terrain shader with every state of the template's. Both engines draw the terrain's patches with the same
+        /// vertex shader, so the template's is kept with the depth-only solutions; a g-buffer solution draws with the
+        /// source's pixel shader and constants. The source tells tessellation and the sky's visibility apart, for which
+        /// the one without is taken, and has no solution for a terrain without radiosity, which its shader is changed for.
+        /// </summary>
+        private void Add3dTerrain(BaseInfo p_Info, BaseInfo p_Template, string p_Name)
+        {
+            if (p_Info.BoolParameterCount != p_Template.BoolParameterCount || !p_Info.BoolParameterIds.SequenceEqual(p_Template.BoolParameterIds))
+            {
+                m_Log.WriteLine($"  {p_Name}: other bool parameters than the template's; left out.");
+                return;
+            }
+
+            var s_Pixels = new Dictionary<uint, (long Pixel, long Constants)>();
+            foreach (var s_State in p_Template.Solutions.Select(p_S => p_S.State).Where(p_S => p_S.Mode == ShaderRenderMode.ShaderRenderMode_DeferredShadingGBufferLayout0))
+            {
+                if (s_Pixels.ContainsKey(s_State.BoolPermutation))
+                    continue;
+
+                var s_Source = p_Info.Solutions.Cast<ShaderSolution>().FirstOrDefault(p_S => p_S.State is ShaderSolutionState
+                {
+                    PackedState: c_TerrainGBuffer, PackedFlags: 0, Quality: 0,
+                } s_Own && s_Own.BoolPermutation == (s_State.BoolPermutation | c_EnlightenEnable) && s_Own.GeometryDeclarationHash == s_State.GeometryDeclarationHash);
+                if (s_Source?.PixelPermutation == null || s_Source.PixelConstants == null ||
+                    TerrainPixel(s_Source, (s_State.BoolPermutation & c_EnlightenEnable) != 0, p_Name) is not { } s_Pixel)
+                {
+                    m_Log.WriteLine($"  {p_Name}: no pixel shader for bool permutation {s_State.BoolPermutation:X}; left out.");
+                    return;
+                }
+
+                s_Pixels.Add(s_State.BoolPermutation, s_Pixel);
+            }
+
+            var s_Key = RimeLib.Frostbite.Utils.HashQuickLowerCase(p_Name);
+            var s_Solutions = new List<ushort>();
+            foreach (var s_Own in p_Template.Solutions)
+            {
+                var s_State = BaseDatabase.Clone(s_Own.State);
+                s_State.SurfaceShaderNameHash = s_Key;
+                if (m_Declarations.Add(s_State.GeometryDeclarationHash))
+                    m_Into.Declarations.AddRange(m_From!.Declarations.Where(p_D => p_D.Hash == s_State.GeometryDeclarationHash).Select(BaseDatabase.Clone));
+
+                var (s_Pixel, s_PixelConstants) = s_State.Mode == ShaderRenderMode.ShaderRenderMode_DeferredShadingGBufferLayout0
+                    ? s_Pixels[s_State.BoolPermutation]
+                    : (s_Own.PixelPermutation == null ? -1 : TemplatePermutation(s_Own.PixelPermutation, new PixelPermutation(), m_Into.PixelPermutations),
+                        TemplateConstant(s_Own.PixelConstants));
+                if (m_Into.Solutions.Count > ushort.MaxValue)
+                    throw new InvalidOperationException("More solutions than a shader database can index.");
+                m_Into.Solutions.Add(new BaseSolution
+                {
+                    StateHash = s_State.Hash,
+                    Flags = s_Own.Flags,
+                    SurfaceType = s_Own.SurfaceType,
+                    BlendMode = s_Own.BlendMode,
+                    AlphaRef = s_Own.AlphaRef,
+                    VertexPermutationIndex = s_Own.VertexPermutation == null ? -1 : TemplatePermutation(s_Own.VertexPermutation, new BaseVertex
+                    {
+                        InputSignatureBytecode = s_Own.VertexPermutation.InputSignatureBytecode,
+                        Elements = s_Own.VertexPermutation.Elements,
+                    }, m_Into.VertexPermutations),
+                    PixelPermutationIndex = s_Pixel,
+                    VertexConstantsIndex = TemplateConstant(s_Own.VertexConstants),
+                    PixelConstantsIndex = s_PixelConstants,
+                    State = s_State,
+                });
+                s_Solutions.Add((ushort)(m_Into.Solutions.Count - 1));
+            }
+
+            m_Into.ShaderInfos.Add(new BaseInfo
+            {
+                Key = s_Key,
+                SurfaceShaderType = p_Template.SurfaceShaderType,
+                Flags = p_Template.Flags,
+                BoolParameterCount = p_Template.BoolParameterCount,
+                BoolParameterDefaultMask = p_Template.BoolParameterDefaultMask,
+                BoolParameterRequiredMask = p_Template.BoolParameterRequiredMask,
+                BoolParameterIds = (uint[])p_Template.BoolParameterIds.Clone(),
+                StreamableTextures = StreamableTextures(p_Info, p_Name),
+                StreamableExternalTextures = StreamableExternalTextures(p_Info, p_Name),
+                SolutionIndices = s_Solutions,
+            });
+        }
+
+        /// <summary>A 3d terrain solution's pixel shader and constants for Frostbite 2's g-buffer, null where it cannot be made.</summary>
+        private (long Pixel, long Constants)? TerrainPixel(ShaderSolution p_Solution, bool p_Lit, string p_Name)
+        {
+            var s_Constants = Constant(p_Solution.PixelConstants);
+            var s_Block = m_Into.Constants[(int)s_Constants];
+            string? s_Failure;
+            byte[]? s_Bytecode;
+            if (p_Lit)
+            {
+                // The engine writes the values one after another, so the added one's register is their count.
+                var s_Transform = s_Block.ExternalValues.FirstOrDefault(p_V => p_V.Name == c_EnlightenTransform);
+                if (s_Transform == null || s_Block.ConstantCount != s_Block.ExternalValues.Length || s_Block.ExternalValues.Any(p_V => p_V.ArraySize != 1))
+                {
+                    m_Log.WriteLine($"  {p_Name}: its constants have no place for '{c_EnlightenScale}'.");
+                    return null;
+                }
+
+                s_Bytecode = TerrainPixelShaderPort.Lit(p_Solution.PixelPermutation!.ShaderBytecode, s_Transform.Index - 1, s_Block.ConstantCount, out s_Failure);
+                s_Block.ExternalValues =
+                [
+                    .. s_Block.ExternalValues,
+                    new() { Name = c_EnlightenScale, Handle = RimeLib.Frostbite.Utils.HashQuickLowerCase(c_EnlightenScale), Index = ++s_Block.ConstantCount, ArraySize = 1, Size = 4 },
+                ];
+            }
+            else
+            {
+                s_Bytecode = TerrainPixelShaderPort.Unlit(p_Solution.PixelPermutation!.ShaderBytecode, out s_Failure);
+                // The engine gives a terrain without radiosity no such textures; what is read of them is not used.
+                foreach (var s_Texture in s_Block.ExternalTextures.Where(p_T => s_Irradiance.Contains(p_T.Name)))
+                    s_Texture.Required = false;
+            }
+
+            if (s_Bytecode == null)
+            {
+                m_Log.WriteLine($"  {p_Name}: {s_Failure}.");
+                return null;
+            }
+
+            if (Pixel(p_Solution.PixelPermutation, p_Name) is not { } s_Pixel)
+                return null;
+
+            m_Into.PixelPermutations[(int)s_Pixel].ShaderBytecode = s_Bytecode;
+            m_Into.PixelPermutations[(int)s_Pixel].Guid = new RimeLib.Frostbite.Core.GUID(new Guid(System.Security.Cryptography.MD5.HashData(s_Bytecode)));
+            return (s_Pixel, s_Constants);
         }
 
         /// <summary>The solution's index in the target, drawn in the template solution's state; null where it uses what the target lacks.</summary>
@@ -846,8 +992,11 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
 
             foreach (var s_Value in s_Constant.ExternalValues)
             {
-                if (s_ExternalValues.TryGetValue(s_Value.Name, out var s_Name))
-                    s_Value.Name = s_Name;
+                if (!s_ExternalValues.TryGetValue(s_Value.Name, out var s_Name))
+                    continue;
+
+                s_Value.Name = s_Name;
+                s_Value.Handle = RimeLib.Frostbite.Utils.HashQuickLowerCase(s_Name);
             }
 
             m_Into.Constants.Add(s_Constant);

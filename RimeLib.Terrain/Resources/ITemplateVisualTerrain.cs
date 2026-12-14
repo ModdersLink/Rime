@@ -40,6 +40,9 @@ public sealed class TemplateVisualTerrainRequest
 
     /// <summary>Names to move in the terrain's own shaders' names, as 'from=to'.</summary>
     public string? MoveNames { get; init; }
+
+    /// <summary>Whether the terrain's own layers keep their 3d draw methods, whose shaders the level then has to hold too.</summary>
+    public bool Keep3d { get; init; }
 }
 
 /// <summary>Gives a terrain the visuals of one of this engine's own terrains.</summary>
