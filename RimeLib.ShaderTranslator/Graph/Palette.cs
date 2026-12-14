@@ -258,6 +258,12 @@ public static partial class Palette
                     return;
                 }
 
+                if (p_N.Params.ContainsKey("CubeDirection") && p_S.Contract.CubeDirection is { } s_Cube)
+                {
+                    p_S.Out("Out", $"i.{p_S.Contract.FieldNameFor(s_Cube)}");
+                    return;
+                }
+
                 // No target passes what an instance is drawn with. Materials tint by it: read as white, the particle
                 // keeps its own colour. By the source's index it would be the target's world position.
                 if (p_N.Params.TryGetValue("Meaning", out var s_Proven) && s_Proven == Translate.VertexRoles.InstanceData)

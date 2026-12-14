@@ -946,6 +946,12 @@ public sealed class ShaderContract
     /// </summary>
     public void NameByUse(List<Translate.AsmInstruction> p_Instructions)
     {
+        var s_Cubes = p_Instructions
+            .Where(p_I => p_I.Opcode.StartsWith("sample", StringComparison.Ordinal) && p_I.ResourceType == "texturecube")
+            .Select(p_I => Interpolators.FirstOrDefault(p_E => p_I.Sources.ElementAtOrDefault(0) is { Kind: Translate.OperandKind.Input } s_Read && s_Read.Index == p_E.Register))
+            .OfType<SignatureElement>().Select(p_E => p_E.Index).Distinct().ToList();
+        CubeDirection = s_Cubes.Count == 1 ? s_Cubes[0] : null;
+
         var s_Unmeasured = Interpolators.Any(p_I => FieldNameFor(p_I.Index).StartsWith("Interp", StringComparison.Ordinal));
         var s_Used = UsedAs(p_Instructions);
         if (!s_Unmeasured && s_Used.All(p_U => FieldNameFor(p_U.Key) == p_U.Value))
@@ -971,6 +977,9 @@ public sealed class ShaderContract
             s_Fields.IsSupersetOf(["WorldPos", "WorldNormal", "TexCoord"]))
             Inputs.AddRange(Enumerable.Range(c_DerivedRow, 3).Select(i => new SignatureElement { Semantic = "TEXCOORD", Index = i, Register = -1, Mask = 0xF }));
     }
+
+    /// <summary>The index of the interpolator the shader looks a cube up with as it is, if there is one.</summary>
+    public int? CubeDirection { get; private set; }
 
     /// <summary>Whether a target without a tangent frame has one derived of its position, normal and texture coordinate.</summary>
     public bool DerivesFrame => Inputs.Any(IsDerived);

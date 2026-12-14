@@ -1014,6 +1014,24 @@ public sealed class GraphBuilder
         return (s_Node.Id, "Out", p_Input.Uniform);
     }
 
+    /// <summary>
+    /// The node of an interpolator a cube is looked up with as it is, apart from its other uses: the world normal of a
+    /// shader drawn unturned is the normal within the object to the cube, which another passes next to the world's.
+    /// </summary>
+    private string? CubeDirectionFor(AsmOperand p_Operand)
+    {
+        if (p_Operand is not { Kind: OperandKind.Input, Negate: false, Absolute: false } || !p_Operand.Swizzle.Take(3).SequenceEqual([0, 1, 2]) ||
+            m_Graph.FindNode(InterpolatorNode(p_Operand.Index)) is not { Kind: "Interpolator" } s_Interpolator ||
+            !int.TryParse(s_Interpolator.GetParam("Index"), out var s_Index) || m_Contract.Passed.ContainsKey(s_Index))
+            return null;
+
+        var s_Node = NewNode("Interpolator");
+        foreach (var (s_Name, s_Value) in s_Interpolator.Params)
+            s_Node.Params[s_Name] = s_Value;
+        s_Node.Params["CubeDirection"] = "1";
+        return s_Node.Id;
+    }
+
     private Value ReadRaw(AsmOperand p_Operand, int p_Slot)
     {
         switch (p_Operand.Kind)
@@ -1912,8 +1930,10 @@ public sealed class GraphBuilder
                 // Two components for a flat fetch, three for the others - the coordinate's width is part of what
                 // makes them different resources.
                 var s_Axes = s_Kind == "Texture" ? new[] { 0, 1 } : new[] { 0, 1, 2 };
-                var s_Coord = ReadVector(p_Instruction.Sources[0], s_Axes);
-                m_Graph.Connect(s_Coord.NodeId, s_Coord.Port, s_Texture.Id, "Coord");
+                var s_Coord = s_Kind == "TextureCube" && CubeDirectionFor(p_Instruction.Sources[0]) is { } s_Direction
+                    ? (s_Direction, "Out", false)
+                    : ReadVector(p_Instruction.Sources[0], s_Axes);
+                m_Graph.Connect(s_Coord.Item1, s_Coord.Item2, s_Texture.Id, "Coord");
 
                 // ⛔ `sample_l` carries an EXPLICIT mip level and it is not decoration: the terrain reads its
                 // heightfield at level 0 on purpose. Dropping it left the mip to the pixel derivatives, which on
