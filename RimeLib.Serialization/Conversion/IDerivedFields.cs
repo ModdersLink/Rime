@@ -17,6 +17,12 @@ public interface IDerivedFields : IEngineInterface
     void Derive(DatabasePartitionBase p_Partition, ConversionReport p_Report);
 
     /// <summary>
+    /// Has the objects of a converted partition go with a breaking part near them, for an engine that tells its
+    /// clients only of parts with a state to go to. Nothing else takes them away.
+    /// </summary>
+    void LetGo(DatabasePartitionBase p_Partition, ConversionReport p_Report);
+
+    /// <summary>
     /// Sets the fields that depend on other partitions, such as those of a level's layers, on
     /// partitions converted together.
     /// </summary>

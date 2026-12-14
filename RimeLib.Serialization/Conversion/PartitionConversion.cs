@@ -72,6 +72,9 @@ public sealed class PartitionConversion
     /// </summary>
     public Func<string, IReadOnlyDictionary<int, float>?>? PartScales { get; set; }
 
+    /// <summary>Whether the objects of the source partition of a name go with what breaks near them (<see cref="IDerivedFields.LetGo"/>); none do without it.</summary>
+    public Func<string, bool>? LetsGo { get; set; }
+
     public PartitionConversion(IEbxTypeLibrary p_Target, ConversionRules? p_Rules = null, IDerivedFields? p_Derived = null)
     {
         m_Target = p_Target;
@@ -143,6 +146,8 @@ public sealed class PartitionConversion
         var s_Result = m_Target.CreatePartition(Strings?.Invoke(p_Source.Name) ?? p_Source.Name, p_Source.PartitionGuid, s_Primary,
             s_Converted.Values.Concat(s_Partition.Inlined).Where(s_Kept.Contains).ToList());
         m_Derived?.Derive(s_Result, Report);
+        if (LetsGo?.Invoke(p_Source.Name) == true)
+            m_Derived?.LetGo(s_Result, Report);
         return s_Result;
     }
 

@@ -257,6 +257,40 @@ public class DerivedFieldsTest
         Assert.Empty(s_Members[1].InstanceScale);
     }
 
+    /// <summary>A board on a wall has one state in BF4; BF3's client only hears of it going with a second and a network id.</summary>
+    [Fact]
+    public void LetsAnObjectGoWithWhatBreaksNearIt()
+    {
+        var s_State = new fb.GameShared.HealthStateData { InstanceId = new DataContainerId.Index(1), Health = 100 };
+        var s_Part = new fb.GameShared.PartComponentData { InstanceId = new DataContainerId.Index(2) };
+        s_Part.HealthStates.Add(new());
+        s_Part.HealthStates[0].SetValue(s_Partition, s_State.InstanceId);
+        var s_Type = new fb.GameShared.StaticModelEntityData { InstanceId = new DataContainerId.Index(3) };
+        s_Type.Components.Add(new());
+        s_Type.Components[0].SetValue(s_Partition, s_Part.InstanceId);
+        s_Type.NetworkInfo.PartNetworkIdRanges.Add(new() { First = uint.MaxValue, Last = uint.MaxValue });
+        var s_Other = new fb.GameShared.StaticModelEntityData { InstanceId = new DataContainerId.Index(4) };
+        var s_Group = new fb.GameShared.StaticModelGroupEntityData { InstanceId = new DataContainerId.Guid(s_Primary), NetworkIdCount = 6 };
+        s_Group.MemberDatas.Add(new() { InstanceCount = 2, NetworkIdRange = new() { First = uint.MaxValue, Last = uint.MaxValue } });
+        s_Group.MemberDatas.Add(new() { InstanceCount = 3, NetworkIdCountPerInstance = 2, NetworkIdRange = new() { First = 0, Last = 5 } });
+        s_Group.MemberDatas[0].MemberType.SetValue(s_Partition, s_Type.InstanceId);
+        s_Group.MemberDatas[1].MemberType.SetValue(s_Partition, s_Other.InstanceId);
+        var s_Source = new Bf4 { Name = "Level/Group", PartitionGuid = s_Partition, PrimaryInstanceGuid = s_Primary };
+        foreach (var s_Instance in new DataContainerBase[] { s_Group, s_Type, s_Other, s_Part, s_State })
+            s_Source.InstanceMap.Add(s_Instance.InstanceId, s_Instance);
+
+        var s_Conversion = Conversion();
+        s_Conversion.LetsGo = p_Name => p_Name == "Level/Group";
+        var s_Converted = s_Conversion.Convert(s_Source);
+        s_Conversion.DeriveAcross([s_Converted]);
+
+        Assert.Equal([1e9f, 0], s_Converted.Instances.OfType<fb.HealthStateData>().Select(p_S => p_S.Health).OrderDescending());
+        Assert.Equal(2, s_Converted.Instances.OfType<fb.PartComponentData>().Single().HealthStates.Count);
+        var s_Members = ((fb.StaticModelGroupEntityData)s_Converted.PrimaryInstance).MemberDatas;
+        Assert.Equal([(1u, 0u, 1u), (2u, 2u, 7u)], s_Members.Select(p_M => (p_M.NetworkIdCountPerInstance, p_M.NetworkIdRange.First, p_M.NetworkIdRange.Last)));
+        Assert.Equal(8u, ((fb.StaticModelGroupEntityData)s_Converted.PrimaryInstance).NetworkIdCount);
+    }
+
     /// <summary>BF3 reads the type of a group's member without a check while it creates the level.</summary>
     [Fact]
     public void RefusesAGroupMemberWithoutItsType()

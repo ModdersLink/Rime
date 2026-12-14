@@ -177,6 +177,9 @@ namespace RimeLib.Cmd.Contexts
         /// <summary>The light at each of the source level's light probes (set_light_probes); null to leave its lighting assets out.</summary>
         internal byte[]? LightProbes { get; set; }
 
+        /// <summary>The source partitions whose objects go with what breaks near them (let_go), in lower case.</summary>
+        internal HashSet<string> LetGo { get; } = new();
+
         /// <summary>The meshes lit by baked lightmaps (set_lightmaps); null for none, all lit by the probes.</summary>
         internal byte[]? Lightmaps { get; set; }
 
@@ -237,6 +240,7 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<TranslateShadersCommand>();
             RegisterCommand<SetLightProbesCommand>();
             RegisterCommand<SetLightmapsCommand>();
+            RegisterCommand<LetGoCommand>();
         }
 
         public void AddCasTocChunk(GUID p_Id, Sha1 p_Sha1)

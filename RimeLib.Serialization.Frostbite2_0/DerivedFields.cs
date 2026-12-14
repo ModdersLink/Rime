@@ -121,6 +121,81 @@ public class DerivedFields : IDerivedFields
     }
 
     /// <summary>
+    /// Gives each part with one state a second, gone, and a network id for it. The server destroys every static part near
+    /// a breaking one, but its clients hear only of states with an id (ServerStaticModelGroupMember::damagePart).
+    /// </summary>
+    public void LetGo(DatabasePartitionBase p_Partition, ConversionReport p_Report)
+    {
+        var s_Scope = Scope.Of(p_Partition);
+        var s_Into = (DatabasePartition)p_Partition;
+        foreach (var s_Model in s_Scope.Instances.Values.OfType<StaticModelEntityData>().ToList())
+        {
+            var s_Parts = s_Model.Components.Select(p_C => s_Scope.Find(p_C)).OfType<PartComponentData>().ToList();
+            if (s_Parts.Count != s_Model.NetworkInfo.PartNetworkIdRanges.Count || s_Model.NetworkInfo.ChildNetworkInfos.Count > 0)
+            {
+                ConversionReport.Count(p_Report.Underived, "StaticModelEntityData.NetworkInfo: an object to let go whose parts are not its network ids'");
+                continue;
+            }
+
+            var s_Next = 0u;
+            for (var i = 0; i < s_Parts.Count; ++i)
+            {
+                var s_States = s_Parts[i].HealthStates;
+                if (s_States.Count == 1 && s_Scope.Find(s_States[0]) is HealthStateData s_Whole)
+                {
+                    var s_Guid = PartitionConversion.Derived(s_Into.PartitionGuid, $"HealthStateData/gone/{s_Parts[i].InstanceId}");
+                    s_Into.InstanceMap[s_Guid] = new HealthStateData { InstanceId = new DataContainerId.Guid(s_Guid), PartIndex = uint.MaxValue, PhysicsEnabled = true, CopyDamageToBanger = true };
+                    s_States.Add(new CtrRef<HealthStateData>(s_Into.PartitionGuid, s_Guid));
+                    s_Whole.Health = c_Unbreakable;
+                }
+
+                var s_Ids = (uint)System.Math.Max(s_States.Count - 1, 0);
+                s_Model.NetworkInfo.PartNetworkIdRanges[i] = s_Ids == 0 ? new IndexRange { First = uint.MaxValue, Last = uint.MaxValue } : new IndexRange { First = s_Next, Last = s_Next + s_Ids - 1 };
+                s_Next += s_Ids;
+            }
+
+            s_Model.NetworkInfo.NetworkIdCount = s_Next;
+        }
+    }
+
+    /// <summary>A health no weapon takes, but the engine's own destruction (FLT_MAX) does.</summary>
+    private const float c_Unbreakable = 1e9f;
+
+    /// <summary>
+    /// Gives each static model group a network id per state its members' types have (<see cref="LetGo"/> adds some),
+    /// member by member.
+    /// </summary>
+    private static void MemberNetworkIds(IReadOnlyCollection<DatabasePartitionBase> p_Partitions, Func<GUID, DatabasePartitionBase?> p_Earlier)
+    {
+        var Find = Finder(p_Partitions, p_Earlier);
+        foreach (var s_Group in p_Partitions.SelectMany(p_P => p_P.Instances).OfType<StaticModelGroupEntityData>())
+        {
+            var s_Changed = false;
+            foreach (var s_Member in s_Group.MemberDatas)
+            {
+                if (Find(s_Member.MemberType) is not StaticModelEntityData { NetworkInfo: var s_Info } || s_Info.NetworkIdCount + s_Info.ChildNetworkIdCount <= s_Member.NetworkIdCountPerInstance)
+                    continue;
+
+                s_Member.NetworkIdCountPerInstance = s_Info.NetworkIdCount + s_Info.ChildNetworkIdCount;
+                s_Changed = true;
+            }
+
+            if (!s_Changed)
+                continue;
+
+            var s_Next = 0u;
+            foreach (var s_Member in s_Group.MemberDatas.Where(p_M => p_M.NetworkIdCountPerInstance > 0))
+            {
+                var s_Ids = s_Member.NetworkIdCountPerInstance * s_Member.InstanceCount;
+                s_Member.NetworkIdRange = new IndexRange { First = s_Next, Last = s_Next + s_Ids - 1 };
+                s_Next += s_Ids;
+            }
+
+            s_Group.NetworkIdCount = s_Next;
+        }
+    }
+
+    /// <summary>
     /// Numbers the objects of each level's or sub-world's layers after its own, layer by layer in the
     /// order it references them.
     /// </summary>
@@ -128,6 +203,7 @@ public class DerivedFields : IDerivedFields
         Func<string, IReadOnlyDictionary<int, float>?> p_PartScales, ConversionReport p_Report)
     {
         MemberMeshes(p_Partitions, p_Earlier, p_Report);
+        MemberNetworkIds(p_Partitions, p_Earlier);
         MemberScales(p_Partitions, p_PartScales, p_Report);
 
         var s_Partitions = p_Partitions.ToDictionary(p_P => p_P.PartitionGuid);
