@@ -671,7 +671,7 @@ public class TerrainConverter : ITerrainConverter
     /// besides stands out of the floors around a hole. The layer is the one with the least ground under it of those
     /// painted over all holes. The mask is blended between its samples, which lie in the middle of the ground's cells,
     /// and any of it hides the ground, so the quarter of a cell at a corner goes when one of the four cells around
-    /// the corner is painted; a sample is cut when each cell around it loses three quarters or more.
+    /// the corner is painted; a sample is cut when each cell around it loses half or more.
     /// </summary>
     private static void CutPaintedHoles(HeightfieldTreeNode p_Root, HeightfieldTree p_Heights, TerrainMaskTree p_Mask,
         Dictionary<(int, int, int), byte[]> p_MaskSamples, Counts p_Counts)
@@ -718,7 +718,7 @@ public class TerrainConverter : ITerrainConverter
         // The four cells around a corner, by their lower corners, and whether a cell is hidden, and all around a corner.
         static (int X, int Z)[] Around((int X, int Z) p_At) => [p_At, (p_At.X - 1, p_At.Z), (p_At.X, p_At.Z - 1), (p_At.X - 1, p_At.Z - 1)];
         static bool IsHidden(HashSet<(int X, int Z)> p_Cells, (int X, int Z) p_Cell) =>
-            new[] { p_Cell, (p_Cell.X + 1, p_Cell.Z), (p_Cell.X, p_Cell.Z + 1), (p_Cell.X + 1, p_Cell.Z + 1) }.Count(p_Corner => Around(p_Corner).Any(p_Cells.Contains)) >= 3;
+            new[] { p_Cell, (p_Cell.X + 1, p_Cell.Z), (p_Cell.X, p_Cell.Z + 1), (p_Cell.X + 1, p_Cell.Z + 1) }.Count(p_Corner => Around(p_Corner).Any(p_Cells.Contains)) >= 2;
         static bool IsCut(HashSet<(int X, int Z)> p_Cells, (int X, int Z) p_At) => Around(p_At).All(p_Cell => IsHidden(p_Cells, p_Cell));
         (int X, int Z) At(HeightfieldTreeNode p_Node, int p_Index) => ((int)MathF.Round(p_Node.BoundingBox.min.x / s_Step) + p_Index % s_Side - s_Border,
             (int)MathF.Round(p_Node.BoundingBox.min.z / s_Step) + p_Index / s_Side - s_Border);
