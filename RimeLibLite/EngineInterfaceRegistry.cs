@@ -9,21 +9,13 @@ namespace RimeLib;
 public static class EngineInterfaceRegistry
 {
     // This is a map of InterfaceType => { EngineType => InterfaceTypeImpl }.
+    // Sessions resolve interfaces from thread-pool reads, so every access to Registry holds this lock.
     private static readonly Dictionary<Type, Dictionary<EngineType, Type>> Registry = new();
+    private static readonly object RegistryLock = new();
 
     public static T Create<T>(EngineType p_Type) where T : IEngineInterface
     {
-        if (!Registry.TryGetValue(typeof(T), out var s_Interfaces))
-        {
-            s_Interfaces = new Dictionary<EngineType, Type>();
-            Registry.Add(typeof(T), s_Interfaces);
-        }
-        
-        if (!s_Interfaces.TryGetValue(p_Type, out var s_InterfaceType))
-        {
-            // If it doesn't exist, then refresh and try again.
-            s_InterfaceType = RefreshInterfaces<T>(p_Type);
-        }
+        var s_InterfaceType = Resolve<T>(p_Type);
 
         // Still doesn't exist. Throw an exception.
         if (s_InterfaceType == null)
@@ -32,20 +24,24 @@ public static class EngineInterfaceRegistry
         return (T) Activator.CreateInstance(s_InterfaceType);
     }
 
-    public static bool IsSupported<T>(EngineType p_Type) where T : IEngineInterface
+    public static bool IsSupported<T>(EngineType p_Type) where T : IEngineInterface => Resolve<T>(p_Type) != null;
+
+    /// <summary>The implementation type of T for the engine, refreshing the registry on a miss; none if unsupported.</summary>
+    private static Type? Resolve<T>(EngineType p_Type) where T : IEngineInterface
     {
-        if (!Registry.TryGetValue(typeof(T), out var s_Interfaces))
+        lock (RegistryLock)
         {
-            s_Interfaces = new Dictionary<EngineType, Type>();
-            Registry.Add(typeof(T), s_Interfaces);
-        }
+            if (!Registry.TryGetValue(typeof(T), out var s_Interfaces))
+            {
+                s_Interfaces = new Dictionary<EngineType, Type>();
+                Registry.Add(typeof(T), s_Interfaces);
+            }
 
-        if (!s_Interfaces.TryGetValue(p_Type, out _))
-        {
-            RefreshInterfaces<T>(p_Type);
+            // If it doesn't exist, then refresh and try again.
+            return s_Interfaces.TryGetValue(p_Type, out var s_InterfaceType)
+                ? s_InterfaceType
+                : RefreshInterfaces<T>(p_Type);
         }
-
-        return Registry[typeof(T)].ContainsKey(p_Type);
     }
 
     /// <summary>
