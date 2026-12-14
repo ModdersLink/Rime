@@ -39,6 +39,8 @@ namespace RimeLib.Shader
         public static ShaderOperand Literals(params uint[] p_Values) => new() { Tokens = [0x00004002, .. p_Values] };
         public static ShaderOperand Temp(int p_Register, int p_Mask) => new() { Tokens = [0x00100002 | (uint)p_Mask << 4, (uint)p_Register] };
 
+        public static ShaderOperand Output(int p_Register, int p_Mask) => new() { Tokens = [0x00102002 | (uint)p_Mask << 4, (uint)p_Register] };
+
         /// <summary>The operand, one component for all.</summary>
         public ShaderOperand Splat(int p_Component) =>
             new() { Tokens = [Tokens[0] & ~0xFFCu | 1 << 2 | (uint)(p_Component * 0b01010101) << 4, .. Tokens.Skip(1)] };

@@ -929,7 +929,9 @@ namespace RimeLib.Cmd
                 return null;
             }
 
-            var s_Carried = s_SbContext.TranslateShaders ? CarryShaders(s_Used.ByShader().Keys, s_AllSubsets, s_To, s_Game, p_Log) : [];
+            // Decals, flares and screen effects draw with shaders no mesh material names, which nothing can stand in for.
+            var s_Meshless = p_Converted.SelectMany(p_C => s_Bindings.MeshlessShaders(p_C.Partition)).Except(s_Used.ByShader().Keys).ToHashSet();
+            var s_Carried = s_SbContext.TranslateShaders ? CarryShaders(s_Used.ByShader().Keys, s_Meshless, s_AllSubsets, s_To, s_Game, p_Log) : [];
             var s_Picks = new Dictionary<InstanceRef, ShaderStandIn>();
             var s_Alike = new Dictionary<InstanceRef, InstanceRef>();
             var s_GBuffers = s_SbContext.TranslateShaders && GBufferShaders.Supports(m_Mounter, s_Game)
@@ -1196,11 +1198,13 @@ namespace RimeLib.Cmd
             : p_States.Any(p_S => p_S.Declaration == p_Subset.Declaration && (p_Subset.Skinning == null || p_S.Skinning == p_Subset.Skinning));
 
         /// <summary>
-        /// Carries over whole the source's shaders that do not write the g-buffer: glass, ice, blowing snow. Such a
+        /// Carries over whole the source's shaders that do not write the g-buffer: glass, ice, blowing snow, decals, flares. Such a
         /// shader writes what is on the screen itself, so its own vertex and pixel shaders draw its meshes, in the
         /// layout they have, with the values both engines give them. Those carried over.
         /// </summary>
-        private HashSet<InstanceRef> CarryShaders(IEnumerable<InstanceRef> p_Shaders, IReadOnlyList<ConvertedSubset> p_Subsets, IMeshSetCodec p_To, IEngineMounter p_Game, TextWriter p_Log)
+        /// <param name="p_Shaders">The shaders of meshes.</param>
+        /// <param name="p_Meshless">Those of what has no mesh, carried over whatever they write.</param>
+        private HashSet<InstanceRef> CarryShaders(IEnumerable<InstanceRef> p_Shaders, IReadOnlySet<InstanceRef> p_Meshless, IReadOnlyList<ConvertedSubset> p_Subsets, IMeshSetCodec p_To, IEngineMounter p_Game, TextWriter p_Log)
         {
             const string c_RenderPath = "ShaderRenderPath_Dx11";
             var s_SbContext = (SbBuildingContext)m_Context.Parent!;
@@ -1214,7 +1218,7 @@ namespace RimeLib.Cmd
             var s_SourceLevel = m_Move is var (s_MoveFrom, _) ? s_MoveFrom.ToLowerInvariant() : null;
             // The source level's own databases first: they hold the shaders as this level draws them.
             var s_Databases = s_Index.Databases.OrderBy(p_D => s_SourceLevel != null && p_D.Name.StartsWith(s_SourceLevel, StringComparison.Ordinal) ? 0 : 1).ToList();
-            var s_Wanted = p_Shaders.Where(p_S => !p_Game.TryGetPartitionByGuid(p_S.Partition, out _, out _))
+            var s_Wanted = p_Shaders.Concat(p_Meshless).Where(p_S => !p_Game.TryGetPartitionByGuid(p_S.Partition, out _, out _))
                 .Select(p_S => (Shader: p_S, SourceName: Name(m_Mounter, p_S))).Select(p_S => (p_S.Shader, p_S.SourceName, Name: Moved(p_S.SourceName).ToLowerInvariant())).ToList();
             foreach (var s_Group in s_Wanted.Where(p_S => !s_SbContext.CarriedStates.ContainsKey(p_S.Name))
                          .GroupBy(p_S => s_Databases.FindIndex(p_D => p_D.Keys.Contains(s_Index.Builder.GetShaderKey(p_S.SourceName)))).Where(p_G => p_G.Key >= 0))
@@ -1223,7 +1227,7 @@ namespace RimeLib.Cmd
                 var s_Shaders = s_Group.Where(p_S =>
                 {
                     var s_Pixels = s_Reader.GetPixelShaders(s_Data, s_Index.Builder.GetShaderKey(p_S.SourceName)).Where(p_P => p_P.RenderPath == c_RenderPath).ToList();
-                    return s_Pixels.Count > 0 && s_Pixels.All(p_P => ShaderTranslation.Outputs(p_P.Bytecode) != 4);
+                    return s_Pixels.Count > 0 && (p_Meshless.Contains(p_S.Shader) || s_Pixels.All(p_P => ShaderTranslation.Outputs(p_P.Bytecode) != 4));
                 }).ToList();
                 if (s_Shaders.Count == 0)
                     continue;
