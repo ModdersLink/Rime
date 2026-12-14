@@ -25,6 +25,10 @@ public class ConversionRules : IConversionRules
         {
             ["ScalableEmitterDocument"] = "EmitterDocument",
             ["MeshVariationDatabaseRedirectEntry"] = "MeshVariationDatabaseEntry",
+            // Evaluators Frostbite 2 has none of, as its own nearest ones.
+            ["SplineData"] = "PolynomialOperatorData",
+            ["SuperSphereEvaluatorData"] = "SphereEvaluatorData",
+            ["DefaultEvaluatorData"] = "SphereEvaluatorData",
         },
         Primary = new Dictionary<string, string> { ["ScalableEmitterDocument"] = "TemplateDataHigh" },
         Fields = new Dictionary<(string, string), FieldSource>
@@ -51,6 +55,21 @@ public class ConversionRules : IConversionRules
             [("ProcessorData", "Enable")] = new("", _ => true),
             [("ProcessorData", "DefaultValues")] = new("", Unevaluated),
             [("EnlightenComponentData", "Enable")] = new("", _ => true),
+            [("SplineData", "FirstOperand")] = new("SplineCurve", p_Curve => EmitterCurves.Fit((SplineCurve)p_Curve).FirstOperand),
+            [("SplineData", "SecondOperand")] = new("SplineCurve", p_Curve => EmitterCurves.Fit((SplineCurve)p_Curve).SecondOperand),
+            [("SplineData", "Operation")] = new("SplineCurve", p_Curve => EmitterCurves.Fit((SplineCurve)p_Curve).Operation),
+            [("SplineData", "MinClampResult")] = new("SplineCurve", p_Curve => EmitterCurves.Fit((SplineCurve)p_Curve).MinClampResult),
+            [("SplineData", "MaxClampResult")] = new("SplineCurve", p_Curve => EmitterCurves.Fit((SplineCurve)p_Curve).MaxClampResult),
+            [("SuperSphereEvaluatorData", "Radius")] = new("OuterRadius"),
+            [("SuperSphereEvaluatorData", "Scale")] = new("", p_Part => EmitterCurves.Ball((SuperSphereEvaluatorData)p_Part).Scale)
+            {
+                Reads = ["Scale", "StartZenithAngle", "EndZenithAngle"],
+            },
+            [("SuperSphereEvaluatorData", "Pivot")] = new("", p_Part => EmitterCurves.Ball((SuperSphereEvaluatorData)p_Part).Pivot) { Reads = ["Pivot"] },
+            // A constant is the middle of a sphere of no size.
+            [("DefaultEvaluatorData", "Radius")] = new("", _ => 1f),
+            [("DefaultEvaluatorData", "Scale")] = new("", _ => new Vec3()),
+            [("DefaultEvaluatorData", "Pivot")] = new("Values", p_Values => p_Values is Vec4 s_V ? new Vec3 { x = s_V.x, y = s_V.y, z = s_V.z } : new Vec3()),
             // Frostbite 2 finds a particle's texture by name in the level's emitter system, with the
             // atlas texture's animation layout; normal maps come from the system's default one.
             [("UpdateTextureCoordsData", "TextureInfo1")] = new("BaseTexture", p_Asset => p_Asset) { Reads = ["NormalTexture"] },
