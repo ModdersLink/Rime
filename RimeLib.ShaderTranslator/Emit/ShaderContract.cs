@@ -715,7 +715,103 @@ public sealed class ShaderContract
     /// that the graph itself has no way to produce, so an emitted variant must synthesize it or the object
     /// ships with the map's precomputed light missing from the channels the engine reads.
     /// </summary>
-    public bool NeedsLightmapTerm => Family == ShaderFamily.RigidMeshLightmap;
+    public bool NeedsLightmapTerm => Family == ShaderFamily.RigidMeshLightmap || m_LightmapUv != null;
+
+    // The operands of the lightmap coordinate, where the shader's own code is read (FindLightmapUv).
+    private (Translate.AsmOperand U, Translate.AsmOperand V, Translate.AsmOperand Uv, Translate.AsmOperand Translation)? m_LightmapUv;
+
+    /// <summary>Whether the instance's place in the lightmap is the first two constants of b0, as for a mesh drawn alone.</summary>
+    public bool LightmapConstants => m_LightmapUv is { U.Kind: Translate.OperandKind.ConstBuffer };
+
+    /// <summary>The coordinate the target reads the lightmap at: the mesh's second unwrap, moved to the instance's place in the atlas.</summary>
+    public string LightmapUv()
+    {
+        if (m_LightmapUv is not var (s_U, s_V, s_Uv, s_Translation))
+            return "float2(dot(i.LightMapUvTransform.xy, i.LightMapUv.xy), dot(i.LightMapUvTransform.zw, i.LightMapUv.xy)) + i.TexCoord.zw";
+
+        string Read(Translate.AsmOperand p_Operand) =>
+            (p_Operand.Kind == Translate.OperandKind.ConstBuffer ? p_Operand.Element == 0 ? "lightMapUvTransform" : "lightMapUvTranslation"
+                : "i." + FieldNameFor(Interpolators.First(p_I => p_I.Register == p_Operand.Index).Index)) +
+            "." + "xyzw"[p_Operand.Swizzle[0]] + "xyzw"[p_Operand.Swizzle[1]];
+        return $"float2(dot({Read(s_U)}, {Read(s_Uv)}), dot({Read(s_V)}, {Read(s_Uv)})) + {Read(s_Translation)}";
+    }
+
+    /// <summary>
+    /// Reads where a lightmapped target takes the lightmap coordinate from: the layouts have it in other interpolators
+    /// each, but all compute it alike, two dots with the instance's transform and its translation added.
+    /// </summary>
+    private void FindLightmapUv(List<Translate.AsmInstruction> p_Instructions)
+    {
+        if (EngineTextures.FirstOrDefault(p_E => p_E.Name.Contains("lightMapIrradianceChroma", StringComparison.OrdinalIgnoreCase)) is not { } s_Chroma)
+            return;
+
+        // The last instruction before another that writes a component of a temporary.
+        int Writer(int p_Before, int p_Register, int p_Component) => p_Instructions.FindLastIndex(p_Before - 1, p_Before, p_I =>
+            p_I.Destination is { Kind: Translate.OperandKind.Temp } s_Into && s_Into.Index == p_Register && s_Into.WriteMask.Contains(p_Component));
+
+        var s_Sample = p_Instructions.FindIndex(p_I => p_I.Opcode.StartsWith("sample", StringComparison.Ordinal) &&
+            p_I.Sources.ElementAtOrDefault(1) is { Kind: Translate.OperandKind.Resource } s_Read && s_Read.Index == s_Chroma.Register);
+        if (s_Sample <= 0 || p_Instructions[s_Sample].Sources[0] is not { Kind: Translate.OperandKind.Temp, Swizzle.Length: >= 2 } s_At)
+            return;
+
+        var s_Add = Writer(s_Sample, s_At.Index, s_At.Swizzle[0]);
+        if (s_Add <= 0 || s_Add != Writer(s_Sample, s_At.Index, s_At.Swizzle[1]) || p_Instructions[s_Add] is not { Opcode: "add", Sources.Count: 2 } s_Sum ||
+            s_Sum.Sources.FirstOrDefault(p_S => p_S.Kind == Translate.OperandKind.Temp) is not { Swizzle.Length: 4 } s_Turned ||
+            s_Sum.Sources.FirstOrDefault(Place) is not { Swizzle.Length: 4 } s_Moved)
+            return;
+
+        var s_Dots = s_At.Swizzle.Take(2).Select(p_C => Writer(s_Add, s_Turned.Index, s_Turned.Swizzle[p_C])).ToList();
+        if (s_Dots.Any(p_D => p_D < 0 || p_Instructions[p_D] is not { Opcode: "dp2", Sources.Count: 2 } s_Dot ||
+                              s_Dot.Sources.Any(p_S => p_S.Swizzle.Length < 2 || p_S.Negate || p_S.Absolute || !Place(p_S))))
+            return;
+
+        // The unwrap is what both dots read alike, the transform's rows what they do not.
+        static string Pair(Translate.AsmOperand p_Operand) => $"{p_Operand.Kind}{p_Operand.Index}[{p_Operand.Element}].{p_Operand.Swizzle[0]}{p_Operand.Swizzle[1]}";
+        var s_First = p_Instructions[s_Dots[0]].Sources;
+        var s_Second = p_Instructions[s_Dots[1]].Sources;
+        var s_Unwrap = s_First.FindIndex(p_S => s_Second.Any(p_O => Pair(p_O) == Pair(p_S)));
+        if (s_Unwrap < 0 || s_First[s_Unwrap].Kind != Translate.OperandKind.Input)
+            return;
+
+        m_LightmapUv = (s_First[1 - s_Unwrap], s_Second.First(p_S => Pair(p_S) != Pair(s_First[s_Unwrap])), s_First[s_Unwrap],
+            new Translate.AsmOperand
+            {
+                Kind = s_Moved.Kind, Index = s_Moved.Index, Element = s_Moved.Element,
+                Swizzle = [s_Moved.Swizzle[s_At.Swizzle[0]], s_Moved.Swizzle[s_At.Swizzle[1]]],
+            });
+
+        bool Place(Translate.AsmOperand p_Operand) =>
+            p_Operand is { Kind: Translate.OperandKind.ConstBuffer, Index: 0, Element: 0 or 1 } ||
+            p_Operand.Kind == Translate.OperandKind.Input && Interpolators.Any(p_I => p_I.Register == p_Operand.Index);
+    }
+
+    /// <summary>
+    /// Moves the target's lightmaps and their sampler to slots the source does not use, so the source's textures keep
+    /// the slots its constants bind them to; what moved where, for the target's bindings of them to follow.
+    /// </summary>
+    public (IReadOnlyDictionary<int, int> Textures, IReadOnlyDictionary<int, int> Samplers) MoveLightmaps(IReadOnlySet<int> p_Textures, IEnumerable<int> p_Samplers)
+    {
+        var s_Textures = new Dictionary<int, int>();
+        var s_Samplers = new Dictionary<int, int>();
+        var s_Maps = EngineTextures.Where(p_E => p_E.Name.Contains("lightMap", StringComparison.OrdinalIgnoreCase)).ToList();
+        var s_Taken = p_Textures.Concat(EngineTextures.Except(s_Maps).Select(p_E => p_E.Register)).ToHashSet();
+        var s_Sampler = p_Samplers.DefaultIfEmpty(-1).Max() + 1;
+        foreach (var s_Map in s_Maps)
+        {
+            var s_Register = s_Map.Register;
+            while (!s_Taken.Add(s_Register))
+                s_Register++;
+
+            s_Textures[s_Map.Register] = s_Register;
+            s_Samplers[SamplerPairs.GetValueOrDefault(s_Map.Register)] = s_Sampler;
+            Resources[Resources.IndexOf(s_Map)] = new ResourceBinding { Name = s_Map.Name, Register = s_Register, InputType = s_Map.InputType };
+        }
+
+        SamplerPairs.Clear();
+        foreach (var s_Register in s_Textures.Values)
+            SamplerPairs[s_Register] = s_Sampler;
+        return (s_Textures, s_Samplers);
+    }
 
     /// <summary>The families that receive the light-probe SH rows as interpolators.</summary>
     public static bool IsProbeTwin(ShaderFamily p_Family) => p_Family is
@@ -946,6 +1042,7 @@ public sealed class ShaderContract
     /// </summary>
     public void NameByUse(List<Translate.AsmInstruction> p_Instructions)
     {
+        FindLightmapUv(p_Instructions);
         var s_Cubes = p_Instructions
             .Where(p_I => p_I.Opcode.StartsWith("sample", StringComparison.Ordinal) && p_I.ResourceType == "texturecube")
             .Select(p_I => Interpolators.FirstOrDefault(p_E => p_I.Sources.ElementAtOrDefault(0) is { Kind: Translate.OperandKind.Input } s_Read && s_Read.Index == p_E.Register))
@@ -957,8 +1054,9 @@ public sealed class ShaderContract
         if (!s_Unmeasured && s_Used.All(p_U => FieldNameFor(p_U.Key) == p_U.Value))
             return;
 
-        // The layout the shape stands for no longer names anything.
-        if (!s_Unmeasured)
+        // The layout the shape stands for no longer names anything: nor does one that has a field elsewhere, as a
+        // lightmapped destruction volume's six, the unwrap packed with the first UV set, counted as a rigid mesh's.
+        if (!s_Unmeasured || s_Used.Any(p_U => Interpolators.Any(p_I => p_I.Index != p_U.Key && FieldNameFor(p_I.Index) == p_U.Value)))
             Family = ShaderFamily.Unknown;
         ClassifyInterpolators(p_Instructions);
         foreach (var (s_Index, s_Field) in s_Used)

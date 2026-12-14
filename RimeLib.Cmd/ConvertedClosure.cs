@@ -479,7 +479,7 @@ namespace RimeLib.Cmd
                 p_Type is ResourceType.EnlightenDatabase or ResourceType.EnlightenStaticDatabase
                 && m_Closure.m_Context.Parent is SbBuildingContext { LightProbes: { } s_Light } s_Sb && ConvertsLight(m_Closure.m_Mounter.GetEngineType(), s_Sb)
                     ? EngineInterfaceRegistry.Create<IEnlightenConverter>(m_Closure.m_Mounter.GetEngineType())
-                        .Convert(p_Type, MountedTextures.Read(p_Variant), p_Target, s_Light, m_Target)
+                        .Convert(p_Type, MountedTextures.Read(p_Variant), p_Target, s_Light, m_Target, s_Sb.Lightmaps)
                     : null;
 
             /// <summary>Whether a resource of the type ships in the target under its moved name, which <see cref="Convert"/> gives it.</summary>
@@ -1340,7 +1340,7 @@ namespace RimeLib.Cmd
 
             var s_SbContext = (SbBuildingContext)m_Context.Parent!;
             var s_Jobs = new List<ShaderTranslation.Job>();
-            var s_Plans = new List<(InstanceRef Shader, string Database, string Name, uint Key, int SourceSolution, uint TemplateKey, List<(int Solution, int Job)> Targets)>();
+            var s_Plans = new List<(InstanceRef Shader, string Database, string Name, uint Key, int SourceSolution, uint TemplateKey, List<(int Solution, int Job)> Targets, ShaderSolutionPixel Source)>();
             foreach (var (s_Shader, s_StandIn) in p_Picks)
             {
                 // A stand-in for the target's own shader draws more of its subsets; there is nothing to translate.
@@ -1385,8 +1385,15 @@ namespace RimeLib.Cmd
                     s_Jobs.Add(new ShaderTranslation.Job(s_Source, s_Template.Bytecode));
                 }
 
-                s_Plans.Add((s_Shader, s_Database, s_Name, s_Key, s_Source.Index, s_TemplateKey, s_Targets));
+                s_Plans.Add((s_Shader, s_Database, s_Name, s_Key, s_Source.Index, s_TemplateKey, s_Targets, s_Source));
             }
+
+            var s_Lightmapped = s_SbContext.Lightmaps == null ? null : p_GBuffers.Lightmapped(s_Plans.Select(p_P => p_P.TemplateKey).ToHashSet());
+            var s_LightmapJobs = s_Plans.ToDictionary(p_P => p_P.Shader, p_P => (s_Lightmapped?.GetValueOrDefault(p_P.TemplateKey) ?? []).Select(p_T =>
+            {
+                s_Jobs.Add(new ShaderTranslation.Job(p_P.Source, p_T));
+                return s_Jobs.Count - 1;
+            }).ToList());
 
             var s_Results = ShaderTranslation.Run(s_Jobs, p_Log);
             foreach (var s_Plan in s_Plans)
@@ -1408,7 +1415,9 @@ namespace RimeLib.Cmd
 
                 s_Translated.Add(s_Plan.Shader);
                 s_SbContext.TranslatedShaders.Add((s_Plan.Database, m_Mounter, s_Plan.Name, m_Move,
-                    new TranslatedShader(Moved(s_Plan.Name).ToLowerInvariant(), s_Plan.Key, s_Plan.SourceSolution, s_Plan.TemplateKey, GBufferShaders.RenderPath, s_Pixels)));
+                    new TranslatedShader(Moved(s_Plan.Name).ToLowerInvariant(), s_Plan.Key, s_Plan.SourceSolution, s_Plan.TemplateKey, GBufferShaders.RenderPath, s_Pixels,
+                        s_Lightmapped == null ? null : s_LightmapJobs[s_Plan.Shader].Where(p_J => s_Results[p_J] is { LightmapTermMissing: false })
+                            .Select(p_J => (s_Jobs[p_J].Target, s_Results[p_J]!.Shader)).ToList())));
             }
 
             return (s_Translated, s_Undrawn);

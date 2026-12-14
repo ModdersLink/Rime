@@ -46,6 +46,24 @@ namespace RimeLib.Cmd
         /// <summary>A target shader's solutions that write the g-buffer, and the database they are in.</summary>
         public (string Database, List<ShaderSolutionPixel> Pixels)? Target(uint p_Key) => Read(false, p_Key);
 
+        /// <summary>The lightmapped g-buffer pixel shaders each of the target shaders has in any database, as a level's database holds them only for what it lights so.</summary>
+        public IReadOnlyDictionary<uint, List<byte[]>> Lightmapped(IReadOnlySet<uint> p_Keys)
+        {
+            var s_Found = m_Target.Databases.AsParallel().AsOrdered().WithDegreeOfParallelism(4).SelectMany(p_D =>
+            {
+                var s_Keys = p_D.Keys.Where(p_Keys.Contains).ToList();
+                if (s_Keys.Count == 0)
+                    return [];
+
+                var s_Data = p_D.Load();
+                return s_Keys.SelectMany(p_K => m_TargetReader.GetPixelShaders(s_Data, p_K).Where(p_P => p_P.RenderPath == RenderPath)
+                        .Select(p_P => p_P.Bytecode).DistinctBy(Convert.ToBase64String)
+                        .Where(p_P => ShaderTranslation.Outputs(p_P) == 4 && ShaderTranslation.ReadsLightmap(p_P)).Select(p_P => (Key: p_K, Pixel: p_P)))
+                    .ToList();
+            }).ToList();
+            return s_Found.GroupBy(p_F => p_F.Key).ToDictionary(p_G => p_G.Key, p_G => p_G.Select(p_F => p_F.Pixel).DistinctBy(Convert.ToBase64String).ToList());
+        }
+
         /// <summary>
         /// The solution of a source shader to translate onto a target's: the picked one, or where the translator does
         /// not model that one, the next it models.

@@ -24,7 +24,10 @@ public static class ShaderRetargeter
     /// binds a lightmap its translation does not write: that would lose the baked light.
     /// </summary>
     /// <param name="Passed">The interpolators the translation reads besides the target's.</param>
-    public sealed record Result(byte[]? Bytecode, bool LightmapTermMissing, string? Failure, IReadOnlyList<Interpolator> Passed);
+    /// <param name="Textures">The slots the target's lightmaps are read at, by the target's own.</param>
+    /// <param name="Samplers">The slot the target's lightmap sampler is at, by the target's own.</param>
+    public sealed record Result(byte[]? Bytecode, bool LightmapTermMissing, string? Failure, IReadOnlyList<Interpolator> Passed,
+        IReadOnlyDictionary<int, int> Textures, IReadOnlyDictionary<int, int> Samplers);
 
     /// <summary>
     /// An interpolator holding vertex values the target does not pass, as the source's vertex shader packs them: the
@@ -90,13 +93,22 @@ public static class ShaderRetargeter
             // The translation draws with the source's constants, its sampler states among them, so a texture keeps the
             // source's sampler: the target's numbers them for its own textures.
             var s_Samplers = new Dictionary<int, int>();
+            static int? Register(Graph.GraphNode p_Node) =>
+                p_Node.Kind is "Texture" or "NormalMap" or "AlphaCoverage" or "TextureCube" or "Texture3D" or "TextureArray" &&
+                int.TryParse(p_Node.GetParam("Register"), out var s_Register) ? s_Register : null;
+
+            // The lightmaps make way for the source's textures: their place is the target's to bind, the source's the
+            // source's constants keep.
+            IReadOnlyDictionary<int, int> s_MovedTextures = new Dictionary<int, int>(), s_MovedSamplers = s_MovedTextures;
+            if (s_TargetContract.NeedsLightmapTerm)
+                (s_MovedTextures, s_MovedSamplers) = s_TargetContract.MoveLightmaps(s_Graph.Nodes.Select(Register).OfType<int>().ToHashSet(), s_SourceContract.SamplerPairs.Values);
+
             foreach (var s_Node in s_Graph.Nodes)
             {
-                if (s_Node.Kind is not ("Texture" or "NormalMap" or "AlphaCoverage" or "TextureCube" or "Texture3D" or "TextureArray") ||
-                    !int.TryParse(s_Node.GetParam("Register"), out var s_Old))
+                if (Register(s_Node) is not { } s_Old)
                     continue;
 
-                // A texture keeps its register unless the target's ENGINE uses it (a lightmapped flavour's t1..t4).
+                // A texture keeps its register unless the target's ENGINE uses it (but for a lightmap, which moved).
                 // BF4 binds instanceVectorBuffer at t0, which the remap counts as an engine slot BF3 does not have
                 // and so shifted every material texture onto its neighbour.
                 var s_New = s_Old;
@@ -127,7 +139,7 @@ public static class ShaderRetargeter
                 s_TargetContract.EngineTextures.Any(p_E => p_E.Name.Contains("lightMap", StringComparison.OrdinalIgnoreCase));
             var s_Inputs = DxbcSignature.ReadInput(s_Compiled.Bytecode.Data).Where(p_I => p_I.Semantic.Equals("TEXCOORD", StringComparison.OrdinalIgnoreCase)).ToList();
             return new Result(s_Compiled.Bytecode.Data, s_LightmapTermMissing, null, s_TargetContract.Passed
-                .Select(p_P => new Interpolator(p_P.Value, s_Inputs.First(p_I => p_I.Index == p_P.Value).Register, s_Passed[p_P.Key])).ToList());
+                .Select(p_P => new Interpolator(p_P.Value, s_Inputs.First(p_I => p_I.Index == p_P.Value).Register, s_Passed[p_P.Key])).ToList(), s_MovedTextures, s_MovedSamplers);
         }
         catch (Exception s_Exception)
         {
@@ -182,5 +194,5 @@ public static class ShaderRetargeter
         return DxbcAsm.Parse(s_Bytecode.Disassemble().Split('\n').Select(p_L => p_L.TrimEnd('\r')));
     }
 
-    private static Result Failed(string p_Reason) => new(null, false, p_Reason, []);
+    private static Result Failed(string p_Reason) => new(null, false, p_Reason, [], new Dictionary<int, int>(), new Dictionary<int, int>());
 }
