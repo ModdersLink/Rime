@@ -31,6 +31,9 @@ public sealed class EditorSettings
     /// <summary>Whether viewports show the camera's position (View → Show Camera Position).</summary>
     public bool ShowViewportPosition { get; set; }
 
+    /// <summary>How the level editor shows a level's ground (View → Terrain).</summary>
+    public Levels.TerrainMode TerrainMode { get; set; } = Levels.TerrainMode.Painted;
+
     /// <summary>Project files, most recent first.</summary>
     public List<string> RecentProjects { get; set; } = new();
 

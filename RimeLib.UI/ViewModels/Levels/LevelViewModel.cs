@@ -134,6 +134,9 @@ public sealed partial class LevelViewModel : Tool
     private const int c_MaxTextureSize = 1024;
     private RimeLib.Editor.Sessions.GameSession? m_Session;
 
+    // The open level's ground, once read; its tiles are in the scene as TerrainTile objects unless hidden.
+    private LevelTerrain? m_Terrain;
+
     public LevelViewModel(Scene p_Scene, Selection p_Selection, Gizmo p_Gizmo)
     {
         Id = "Level";
@@ -150,6 +153,94 @@ public sealed partial class LevelViewModel : Tool
 
     /// <summary>The level was edited (a move): its game's history is the one Undo should act on.</summary>
     public event EventHandler<RimeLib.Editor.Sessions.GameSession>? Edited;
+
+    // ---- Terrain ----
+
+    /// <summary>How the level's ground is shown (View → Terrain). It can't be selected or moved.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsTerrainHidden), nameof(IsTerrainGrey), nameof(IsTerrainPainted))]
+    public partial TerrainMode TerrainMode { get; set; } = TerrainMode.Painted;
+
+    partial void OnTerrainModeChanged(TerrainMode value) => ShowTerrain();
+
+    // One per View → Terrain item: a radio item sets its own to true and the others to false.
+    public bool IsTerrainHidden
+    {
+        get => TerrainMode == TerrainMode.Hidden;
+        set => SetTerrainMode(TerrainMode.Hidden, value);
+    }
+
+    public bool IsTerrainGrey
+    {
+        get => TerrainMode == TerrainMode.Grey;
+        set => SetTerrainMode(TerrainMode.Grey, value);
+    }
+
+    public bool IsTerrainPainted
+    {
+        get => TerrainMode == TerrainMode.Painted;
+        set => SetTerrainMode(TerrainMode.Painted, value);
+    }
+
+    private void SetTerrainMode(TerrainMode p_Mode, bool p_On)
+    {
+        if (p_On)
+            TerrainMode = p_Mode;
+    }
+
+    /// <summary>Puts the terrain's tiles in the scene in the chosen look, or takes them out.</summary>
+    private void ShowTerrain()
+    {
+        m_Scene.Batch(() =>
+        {
+            m_Scene.RemoveAll(p_O => p_O.Tag is TerrainTile);
+            if (m_Terrain is null || TerrainMode == TerrainMode.Hidden)
+                return;
+
+            m_Scene.AddRange(m_Terrain.Tiles.Select(p_Tile =>
+                new SceneObject($"Terrain {p_Tile.Name}", TerrainMode == TerrainMode.Painted ? p_Tile.Painted : p_Tile.Grey, Matrix4x4.Identity)
+                {
+                    Tag = p_Tile,
+                    // Drawn, but not picked or counted in the scene's bounds.
+                    IsHelper = true,
+                }));
+        });
+    }
+
+    /// <summary>Reads the level's terrain beside its meshes; a level without one has none to show.</summary>
+    private async Task LoadTerrainAsync(RimeLib.Editor.Sessions.GameSession p_Session, string p_Partition, MeshMaterialResolver p_Resolver,
+        MeshTextureLibrary p_Textures, Action<LevelTerrain> p_Loaded, CancellationToken p_Cancel)
+    {
+        LevelTerrain? s_Terrain;
+        try
+        {
+            s_Terrain = await LevelTerrain.LoadAsync(p_Session, p_Partition, p_Resolver, p_Textures,
+                new Progress<string>(p_S => System.Diagnostics.Debug.WriteLine($"[Terrain] {p_S}")), p_Cancel);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (Exception s_Ex)
+        {
+            if (!p_Cancel.IsCancellationRequested)
+            {
+                Warnings.Add($"Terrain: {s_Ex.Message}");
+                OnPropertyChanged(nameof(HasWarnings));
+            }
+            return;
+        }
+
+        if (p_Cancel.IsCancellationRequested || s_Terrain is null)
+            return;
+
+        p_Loaded(s_Terrain);
+        m_Terrain = s_Terrain;
+        foreach (var s_Warning in s_Terrain.Warnings)
+            Warnings.Add($"Terrain: {s_Warning}");
+        OnPropertyChanged(nameof(HasWarnings));
+        ShowTerrain();
+    }
 
     // ---- Moving (phase 3, step 8) ----
 
@@ -375,7 +466,18 @@ public sealed partial class LevelViewModel : Tool
         m_Editor = new LevelEditor(s_Layout, s_Session.History, s_Session.TryGetPartition, s_Session.EditPartition);
         s_Session.History.ObjectChanged += OnObjectChanged;
         Show(s_Layout);
-        await LoadMeshesAsync(s_Session, s_Cancel.Token);
+
+        // Painted terrain textures are made by the terrain, the rest read from the game.
+        LevelTerrain? s_Terrain = null;
+        var s_Textures = m_Textures = new MeshTextureLibrary((p_Name, p_TextureCancel) =>
+            p_Name.StartsWith(LevelTerrain.TexturePrefix, StringComparison.Ordinal)
+                ? (s_Terrain ?? throw new InvalidOperationException("The terrain isn't read yet.")).Paint(p_Name, p_TextureCancel)
+                : MeshMaterialResolver.ReadImage(s_Session, p_Name, c_MaxTextureSize, p_TextureCancel));
+        var s_Resolver = new MeshMaterialResolver(s_Session);
+
+        var s_TerrainLoad = LoadTerrainAsync(s_Session, p_Partition, s_Resolver, s_Textures, p_T => s_Terrain = p_T, s_Cancel.Token);
+        await LoadMeshesAsync(s_Session, s_Textures, s_Resolver, s_Cancel.Token);
+        await s_TerrainLoad;
     }
 
     private void Show(LevelLayout p_Layout)
@@ -414,20 +516,18 @@ public sealed partial class LevelViewModel : Tool
     private static string Short(string p_Name) => p_Name[(p_Name.LastIndexOf('/') + 1)..];
 
     /// <summary>Loads each distinct mesh once, in the background, and places its instances as it arrives.</summary>
-    private async Task LoadMeshesAsync(RimeLib.Editor.Sessions.GameSession p_Session, CancellationToken p_Cancel)
+    private async Task LoadMeshesAsync(RimeLib.Editor.Sessions.GameSession p_Session, MeshTextureLibrary p_Textures,
+        MeshMaterialResolver p_Resolver, CancellationToken p_Cancel)
     {
         var s_ByMesh = m_Items.GroupBy(p_I => p_I.Placement.Mesh).ToList();
 
-        var s_Textures = m_Textures = new MeshTextureLibrary((p_Name, p_TextureCancel) =>
-            MeshMaterialResolver.ReadImage(p_Session, p_Name, c_MaxTextureSize, p_TextureCancel));
-        s_Textures.Loaded += (_, _) => m_Scene.Invalidate();
-        s_Textures.Failed += (_, p_Texture) =>
+        p_Textures.Loaded += (_, _) => m_Scene.Invalidate();
+        p_Textures.Failed += (_, p_Texture) =>
         {
             // The renderer can still fail a closed level's texture.
-            if (m_Textures == s_Textures)
+            if (m_Textures == p_Textures)
                 ReportTexture($"Texture {p_Texture.Name}: {p_Texture.Error}");
         };
-        var s_Resolver = new MeshMaterialResolver(p_Session);
         var s_Materials = new System.Collections.Concurrent.ConcurrentDictionary<(string?, string?), MeshMaterial>();
         var s_Done = 0;
         var s_Failed = new List<string>();
@@ -451,7 +551,7 @@ public sealed partial class LevelViewModel : Tool
                     IReadOnlyList<MaterialTextureNames> s_Names;
                     try
                     {
-                        s_Names = s_Resolver.Resolve(p_Group.Key);
+                        s_Names = p_Resolver.Resolve(p_Group.Key);
                     }
                     catch (Exception s_Ex)
                     {
@@ -477,8 +577,8 @@ public sealed partial class LevelViewModel : Tool
                             return null;
                         }
                         return s_Materials.GetOrAdd(s_Pair, p_Key => new MeshMaterial(p_Key.Item1 ?? p_Key.Item2!,
-                            p_Key.Item1 is null ? null : s_Textures.Get(p_Key.Item1),
-                            p_Key.Item2 is null ? null : s_Textures.Get(p_Key.Item2)));
+                            p_Key.Item1 is null ? null : p_Textures.Get(p_Key.Item1),
+                            p_Key.Item2 is null ? null : p_Textures.Get(p_Key.Item2)));
                     }
 
                     return MeshPreview.Combined(s_Lod, s_Grey, MaterialOf);
@@ -526,7 +626,7 @@ public sealed partial class LevelViewModel : Tool
         if (s_Failed.Count > 200)
             Warnings.Add($"… and {s_Failed.Count - 200:N0} more meshes.");
 
-        foreach (var s_Problem in s_Resolver.Problems)
+        foreach (var s_Problem in p_Resolver.Problems)
         {
             System.Diagnostics.Debug.WriteLine($"[Textures] {s_Problem}");
             Warnings.Add(s_Problem);
@@ -849,8 +949,9 @@ public sealed partial class LevelViewModel : Tool
         m_Session = null;
         m_Editor = null;
 
+        m_Terrain = null;
         m_Selection.Set(m_Selection.Objects.Where(p_O => p_O.Tag is not LevelObjectItem).ToList());
-        m_Scene.RemoveAll(p_O => p_O.Tag is LevelObjectItem);
+        m_Scene.RemoveAll(p_O => p_O.Tag is LevelObjectItem or TerrainTile);
 
         m_Items.Clear();
         Objects.ReplaceAll([]);

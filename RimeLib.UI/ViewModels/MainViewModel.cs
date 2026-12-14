@@ -55,6 +55,14 @@ public partial class MainViewModel : ViewModelBase
         Level.OpenMeshRequested += (_, p_Mesh) =>
             OpenViewer(new AssetRef(p_Mesh.Game, AssetKinds.Resource, p_Mesh.Mesh, "MeshSet"), "mesh",
                 () => new ViewModels.Meshes.MeshViewerViewModel(p_Mesh.Game, p_Mesh.Mesh));
+        Level.TerrainMode = Settings.TerrainMode;
+        Level.PropertyChanged += (_, p_Args) =>
+        {
+            if (p_Args.PropertyName != nameof(Level.TerrainMode) || Settings.TerrainMode == Level.TerrainMode)
+                return;
+            Settings.TerrainMode = Level.TerrainMode;
+            Settings.Save();
+        };
         ViewportOptions.ShowFps = Settings.ShowViewportFps;
         ViewportOptions.ShowPosition = Settings.ShowViewportPosition;
         ViewportOptions.PropertyChanged += (_, _) =>

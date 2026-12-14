@@ -190,6 +190,16 @@ public sealed class MeshMaterialResolver
         }
     }
 
+    /// <summary>
+    /// The mounted colour textures the shader database lists for a shader, best first: its <c>_d</c> textures, then
+    /// its <c>_c</c> ones (terrain layers use both), each the surface's own before masks, details and placeholders.
+    /// None when the shader isn't listed.
+    /// </summary>
+    public IReadOnlyList<string> ShaderColourTextures(string p_Shader) =>
+        m_ShaderTextures.Value.TryGetValue(p_Shader, out var s_Bound)
+            ? BySuffix(s_Bound, "_d").Concat(BySuffix(s_Bound, "_c")).Select(Existing).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+            : [];
+
     // Words in a texture's name that mark it as a mask, detail or placeholder rather than the surface's own.
     private static readonly string[] s_SecondaryWords = ["mask", "detail", "dirt", "default", "dummy", "black", "white"];
 
@@ -197,7 +207,11 @@ public sealed class MeshMaterialResolver
     /// The mounted texture ending in <paramref name="p_Suffix"/> among a shader's, preferring the surface's own over
     /// masks, details and placeholders.
     /// </summary>
-    private string? PickBySuffix(IReadOnlyList<string> p_Textures, string p_Suffix)
+    private string? PickBySuffix(IReadOnlyList<string> p_Textures, string p_Suffix) =>
+        BySuffix(p_Textures, p_Suffix).Select(Existing).FirstOrDefault(p_T => p_T is not null);
+
+    /// <summary>The textures ending in <paramref name="p_Suffix"/>, the surface's own first, mounted or not.</summary>
+    private static IEnumerable<string> BySuffix(IReadOnlyList<string> p_Textures, string p_Suffix)
     {
         var s_Candidates = p_Textures.Where(p_T => p_T.EndsWith(p_Suffix, StringComparison.OrdinalIgnoreCase)).ToList();
         var s_Own = s_Candidates.Where(p_T =>
@@ -205,7 +219,7 @@ public sealed class MeshMaterialResolver
             var s_Name = p_T[(p_T.LastIndexOf('/') + 1)..];
             return !s_SecondaryWords.Any(p_W => s_Name.Contains(p_W, StringComparison.OrdinalIgnoreCase));
         });
-        return s_Own.Concat(s_Candidates).Select(Existing).FirstOrDefault(p_T => p_T is not null);
+        return s_Own.Concat(s_Candidates.Except(s_Own));
     }
 
     /// <summary>The textures every mounted shader database binds, by shader name (any case).</summary>

@@ -52,6 +52,14 @@
                           ToolTip.Tip="Viewports draw only when something changes: the rate shows while the view moves" />
                 <MenuItem Header="Show Camera _Position and Speed" ToggleType="CheckBox" IsChecked="{Binding ViewportOptions.ShowPosition, Mode=TwoWay}"
                           ToolTip.Tip="The flying speed (right button + WASD) is in metres per second; the wheel while flying changes it, Shift multiplies it by 4" />
+                <Separator />
+                <MenuItem Header="_Terrain">
+                    <MenuItem Header="_Hidden" ToggleType="Radio" GroupName="Terrain" IsChecked="{Binding Level.IsTerrainHidden, Mode=TwoWay}" />
+                    <MenuItem Header="_Grey" ToggleType="Radio" GroupName="Terrain" IsChecked="{Binding Level.IsTerrainGrey, Mode=TwoWay}"
+                              ToolTip.Tip="The level's ground, shaded grey" />
+                    <MenuItem Header="_Painted" ToggleType="Radio" GroupName="Terrain" IsChecked="{Binding Level.IsTerrainPainted, Mode=TwoWay}"
+                              ToolTip.Tip="The level's ground painted with its layers' textures, blended by their masks, in the Flat and Textured render modes. An approximation: each layer repeats every 8 m" />
+                </MenuItem>
             </MenuItem>
             <MenuItem Header="_Window">
                 <MenuItem Header="Game _Explorers and Tools" ItemsSource="{Binding ToolMenu}">
