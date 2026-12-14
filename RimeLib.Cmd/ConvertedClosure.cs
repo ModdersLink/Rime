@@ -49,6 +49,9 @@ namespace RimeLib.Cmd
         /// <summary>What hangs an object on the world, by the moved name of its physics resource in lower case.</summary>
         private readonly Dictionary<string, WorldHinge> m_Hinges = new();
 
+        /// <summary>The physics resources whose shape is a list with each part at its index, a debris cluster's, by name.</summary>
+        private IReadOnlySet<string> m_PartLists = new HashSet<string>();
+
         /// <summary>
         /// Per source MeshSet, the vertex layouts subsets are repacked to, by LOD and subset index,
         /// for their shader to have a solution for them.
@@ -150,14 +153,6 @@ namespace RimeLib.Cmd
                     continue;
                 }
 
-                // The target draws a converted debris cluster's composite parts without their transforms.
-                if (s_References.Parsed.Instances.Any(p_I => p_I.GetType().Name == "DebrisClusterData"))
-                {
-                    s_Skipped++;
-                    p_Log.WriteLine($"SKIP {s_Name}: debris clusters are not converted");
-                    continue;
-                }
-
                 if (s_Conversion.Rules.HeldByReferrers.Contains(s_Type))
                 {
                     s_Skipped++;
@@ -221,6 +216,7 @@ namespace RimeLib.Cmd
                     s_Unresolved.Add($"{s_Hinge.Asset} hangs on a hinge, but is not converted with what places it");
                 p_Log.WriteLine($"HINGE {s_Hinge.Asset} about {s_Hinge.Axis} at {s_Hinge.Pivot}{(s_Hinge.Limits is var (s_Min, s_Max) ? $", {s_Min} to {s_Max} degrees" : "")}");
             }
+            m_PartLists = s_Conversion.PartListAssets(s_Converted.Select(p_C => p_C.Partition).ToList(), p_Guid => s_EarlierByGuid.GetValueOrDefault(p_Guid));
             AddRegistries(s_Conversion, s_Converted, p_Log);
             ExcludeSkippedSubWorlds(s_Converted, p_Log);
             DropEmptyReferences(s_Converted, p_Log);
@@ -479,9 +475,10 @@ namespace RimeLib.Cmd
                 switch (p_Type)
                 {
                     case ResourceType.HavokPhysicsData:
-                        return Physics(m_Model.Rewrite(MountedTextures.Read(p_Variant), m_Havok.GetShapes(p_Variant, m_Closure.m_Mounter).ToList(), Hinge(p_Target)));
+                        return Physics(m_Model.Rewrite(MountedTextures.Read(p_Variant), m_Havok.GetShapes(p_Variant, m_Closure.m_Mounter).ToList(), Hinge(p_Target),
+                            m_Closure.m_PartLists.Contains(p_Target)));
                     case ResourceType.HavokDestructionPhysicsData when m_Destruction != null:
-                        return Physics(m_Destruction.Convert(MountedTextures.Read(p_Variant), m_Target, out _));
+                        return Physics(m_Destruction.Convert(MountedTextures.Read(p_Variant), m_Target, out _, m_Closure.m_PartLists.Contains(p_Target)));
                     case ResourceType.MeshSet:
                         return Mesh(p_Name, p_Target, p_Variant);
                     case ResourceType.DxTexture:
