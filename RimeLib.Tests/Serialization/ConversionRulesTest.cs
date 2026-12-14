@@ -77,8 +77,10 @@ public class ConversionRulesTest
         s_Source.InstanceMap.Add(s_Direction.InstanceId, s_Direction);
         s_Source.InstanceMap.Values.OfType<fb.Emitter.SpawnSizeData>().Single(p_S => p_S.Size == 2).NextProcessor.SetValue(Ref(s_Color));
         s_Color.NextProcessor.SetValue(Ref(s_Direction));
+        s_Color.EvaluatorInput = fb.Emitter.EmittableField.EfNormSpeed;
 
         var s_Processors = Conversion().Convert(s_Source).Instances.OfType<fb.ProcessorData>().ToList();
+        Assert.Equal(fb.EmittableField.EfOne, s_Processors.OfType<fb.UpdateColorData>().Single().EvaluatorInput);
 
         (float, float, float, float) Values<T>() where T : fb.ProcessorData =>
             s_Processors.OfType<T>().Single().DefaultValues is var s_V ? (s_V.x, s_V.y, s_V.z, s_V.w) : default;

@@ -100,6 +100,11 @@ public class ConversionRules : IConversionRules
         {
             [("SoundWaveVariationSelection", "SoundWaveVariationSelection_Sequential")] = "SwvsSequential",
             [("SoundWaveVariationSelection", "SoundWaveVariationSelection_Random")] = "SwvsRandom",
+            // Frostbite 2 gives an evaluator no particle's speed, nor the wind. What reads the speed, over the speed
+            // named normal, spawns at that speed or faster; indoors there is no wind.
+            [("EmittableField", "EfNormSpeed")] = "EfOne",
+            [("EmittableField", "EfNormWindSpeed")] = "EfZero",
+            [("EmittableField", "EfEmitterNormWindSpeed")] = "EfZero",
             // The value between Unconnected and Bus in both engines.
             [("SoundGraphPluginConnectionType", "SoundGraphPluginConnectionType_Signal")] = "SoundGraphPluginConnectionType_Voice",
         },
