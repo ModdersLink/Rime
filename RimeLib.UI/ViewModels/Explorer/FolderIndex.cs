@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace RimeLib.UI.ViewModels.Explorer;
 
@@ -10,6 +11,11 @@ namespace RimeLib.UI.ViewModels.Explorer;
 public sealed class FolderIndex
 {
     public FolderNode Root { get; } = new("", "");
+
+    /// <summary>Folders below the root, at any depth.</summary>
+    public int CountFolders() => Count(Root);
+
+    private static int Count(FolderNode p_Node) => p_Node.Folders.Values.Sum(p_F => 1 + Count(p_F));
 
     public static FolderIndex Build(IEnumerable<string> p_Partitions, IEnumerable<string> p_Resources)
     {

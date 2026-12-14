@@ -29,6 +29,12 @@ public sealed class Project
 
     public string Folder => Path.GetDirectoryName(FilePath)!;
 
+    /// <summary>The project's folder of rebuildable files, <c>.rime/cache/</c> (gitignored).</summary>
+    public string CacheFolder => Path.Combine(Folder, ".rime", "cache");
+
+    /// <summary>A game's disk cache, <c>.rime/cache/&lt;alias&gt;/</c>.</summary>
+    public Caches.FolderCache DiskCacheOf(ProjectGameEntry p_Entry) => new(Path.Combine(CacheFolder, p_Entry.Game.Alias));
+
     public string UserFilePath => Path.ChangeExtension(FilePath, null) + UserExtension;
 
     public string Name => File.Name;

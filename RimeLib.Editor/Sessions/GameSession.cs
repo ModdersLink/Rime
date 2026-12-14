@@ -31,6 +31,7 @@ public sealed class GameSession
         Types = p_Types;
         Assets = new AssetIndex(p_Mounter);
         Partitions = new PartitionCache(p_Options.PartitionCacheCapacity);
+        Caches.Register(new Caches.ParseCache(Partitions));
         m_PartitionConverter = new(GetEngineInterface<IPartitionConverter>);
 
         p_Mounter.Mounted += OnMounted;
@@ -54,6 +55,9 @@ public sealed class GameSession
     public AssetIndex Assets { get; }
 
     public PartitionCache Partitions { get; }
+
+    /// <summary>This session's caches (the parse cache, explorer folder indexes, …), for the Options dialog.</summary>
+    public Caches.GameCaches Caches { get; } = new();
 
     public bool IsClosed => m_Closing.IsCancellationRequested;
 

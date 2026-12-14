@@ -35,6 +35,9 @@
                 <Separator />
                 <MenuItem Header="_Close Project" Command="{Binding CloseProjectCommand}" />
             </MenuItem>
+            <MenuItem Header="_Edit">
+                <MenuItem Header="_Options…" Command="{Binding OptionsCommand}" />
+            </MenuItem>
             <MenuItem Header="_Window">
                 <MenuItem Header="Game _Explorers and Tools" ItemsSource="{Binding ToolMenu}">
                     <MenuItem.ItemContainerTheme>
@@ -72,6 +75,17 @@
             </MenuItem>
         </Menu>
 
+        <Border DockPanel.Dock="Bottom" Padding="8,2" IsVisible="{Binding Job.Text, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <ProgressBar IsIndeterminate="True" Width="40" Margin="0,0,8,0" IsVisible="{Binding Job.IsRunning}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{Binding Job.Text}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4">
+                    <Button Content="Cancel" Command="{Binding Job.CancelCommand}" IsVisible="{Binding Job.IsRunning}" Padding="8,0" FontSize="12" />
+                    <Button Content="✕" Command="{Binding Job.DismissCommand}" IsVisible="{Binding Job.IsIdle}" Padding="6,0" FontSize="12"
+                            ToolTip.Tip="Hide" />
+                </StackPanel>
+            </Grid>
+        </Border>
         <Border DockPanel.Dock="Bottom" Padding="8,2" IsVisible="{Binding Status, Converter={x:Static ObjectConverters.IsNotNull}}">
             <TextBlock Text="{Binding Status}" FontSize="12" TextTrimming="CharacterEllipsis" />
         </Border>

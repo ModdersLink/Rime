@@ -60,6 +60,9 @@
         <DataTemplate DataType="dialogs:AddGameDialogViewModel">
             <dialogViews:AddGameView />
         </DataTemplate>
+        <DataTemplate DataType="dialogs:OptionsDialogViewModel">
+            <dialogViews:OptionsView />
+        </DataTemplate>
     </Application.DataTemplates>
 
     <Application.Styles>

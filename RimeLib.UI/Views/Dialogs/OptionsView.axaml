@@ -1,0 +1,101 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:RimeLib.UI.ViewModels.Dialogs"
+             x:Class="RimeLib.UI.Views.Dialogs.OptionsView"
+             x:DataType="vm:OptionsDialogViewModel">
+
+  <UserControl.Styles>
+    <Style Selector="TextBlock.dim">
+      <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="Button.small">
+      <Setter Property="Padding" Value="8,2" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="MinHeight" Value="24" />
+    </Style>
+  </UserControl.Styles>
+
+  <TabControl>
+    <TabItem Header="General">
+      <StackPanel Spacing="10" Margin="0,8,0,0">
+        <StackPanel>
+          <CheckBox Content="Mount again what was mounted when a project was closed" IsChecked="{Binding RemountOnOpen}" />
+          <TextBlock Classes="dim" Margin="28,0,0,0"
+                     Text="Applies to projects that don't set this themselves (in their .rimeproj.user file)." />
+        </StackPanel>
+        <CheckBox Content="{Binding RecentProjectsText}" IsChecked="{Binding ClearRecentProjects}" />
+        <CheckBox Content="{Binding RecentGamesText}" IsChecked="{Binding ClearRecentGames}" />
+        <TextBlock Classes="dim" Text="These apply when you press OK." />
+      </StackPanel>
+    </TabItem>
+
+    <TabItem Header="Cache">
+      <DockPanel Margin="0,8,0,0">
+        <StackPanel DockPanel.Dock="Top" Spacing="4">
+          <SelectableTextBlock Text="{Binding ProjectCacheText}" FontSize="12" TextWrapping="Wrap" />
+          <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasProject}">
+            <Button Classes="small" Content="Clear All" Command="{Binding ClearAllCommand}" IsEnabled="{Binding Job.IsIdle}" />
+            <Button Classes="small" Content="Rebuild All" Command="{Binding RebuildAllCommand}" IsEnabled="{Binding Job.IsIdle}"
+                    ToolTip.Tip="Clears every cache, then fills again the ones that fill themselves" />
+            <Button Classes="small" Content="Refresh Sizes" Command="{Binding RefreshSizesCommand}" />
+          </StackPanel>
+          <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding Job.Text, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <TextBlock Classes="dim" Text="{Binding Job.Text}" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Classes="small" Content="Cancel" Command="{Binding Job.CancelCommand}" IsVisible="{Binding Job.IsRunning}" />
+          </Grid>
+          <TextBlock Classes="dim" Text="Cache actions happen at once and keep running if this dialog closes (see the status bar)." />
+        </StackPanel>
+
+        <ScrollViewer MaxHeight="420" Margin="0,6,0,0">
+          <ItemsControl ItemsSource="{Binding Games}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:OptionsGameItem">
+                <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" Padding="0,6">
+                  <StackPanel Spacing="4">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <StackPanel>
+                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                        <TextBlock Classes="dim" Text="{Binding TotalText}" />
+                        <TextBlock Classes="dim" Text="{Binding State}" IsVisible="{Binding State, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Top">
+                        <Button Classes="small" Content="Clear" Command="{Binding ClearCommand}"
+                                IsEnabled="{ReflectionBinding $parent[UserControl].DataContext.Job.IsIdle}" />
+                        <Button Classes="small" Content="Rebuild" Command="{Binding RebuildCommand}"
+                                IsEnabled="{ReflectionBinding $parent[UserControl].DataContext.Job.IsIdle}" />
+                      </StackPanel>
+                    </Grid>
+                    <ItemsControl ItemsSource="{Binding Caches}" Margin="12,0,0,0">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:OptionsCacheItem">
+                          <Grid ColumnDefinitions="*,Auto" Margin="0,2" ToolTip.Tip="{Binding Description}">
+                            <StackPanel>
+                              <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Text="{Binding Name}" FontSize="12" />
+                                <TextBlock Classes="dim" Text="{Binding SizeText}" VerticalAlignment="Center" />
+                              </StackPanel>
+                              <SelectableTextBlock Text="{Binding Location}" FontSize="11" TextWrapping="Wrap"
+                                                   Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Top">
+                              <Button Classes="small" Content="Clear" Command="{Binding ClearCommand}"
+                                      IsEnabled="{ReflectionBinding $parent[UserControl].DataContext.Job.IsIdle}" />
+                              <Button Classes="small" Content="Rebuild" Command="{Binding RebuildCommand}" IsVisible="{Binding CanRebuild}"
+                                      IsEnabled="{ReflectionBinding $parent[UserControl].DataContext.Job.IsIdle}" />
+                            </StackPanel>
+                          </Grid>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </DockPanel>
+    </TabItem>
+  </TabControl>
+</UserControl>

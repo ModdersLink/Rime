@@ -79,6 +79,31 @@ public partial class MainViewModel : ViewModelBase
 
     public EditorSettings Settings { get; } = EditorSettings.Load();
 
+    /// <summary>The background job in the status bar (cache clears and rebuilds).</summary>
+    public BackgroundJob Job { get; } = new();
+
+    [RelayCommand]
+    private async Task Options()
+    {
+        if (Dialogs is null)
+            return;
+
+        var s_Dialog = new OptionsDialogViewModel(Dialogs, Settings, Project, Job);
+        try
+        {
+            if (!await Dialogs.ShowAsync(s_Dialog))
+                return;
+        }
+        finally
+        {
+            s_Dialog.Detach();
+        }
+
+        s_Dialog.Apply();
+        Settings.Save();
+        RefreshRecentProjects();
+    }
+
     /// <summary>The level shown in the main viewports, and its panel (right dock).</summary>
     public ViewModels.Levels.LevelViewModel Level { get; }
 

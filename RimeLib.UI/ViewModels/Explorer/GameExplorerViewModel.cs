@@ -50,6 +50,7 @@ public sealed partial class GameExplorerViewModel : Tool
     private GameSession? m_Session;
     private CancellationTokenSource? m_Search;
     private FolderIndex? m_Folders;
+    private IDisposable? m_FolderCache;
     private bool m_FoldersStale = true;
     private int m_TotalBundles = -1;
 
@@ -302,6 +303,8 @@ public sealed partial class GameExplorerViewModel : Tool
     {
         if (m_Session != null)
             m_Session.Mounted -= OnMounted;
+        m_FolderCache?.Dispose();
+        m_FolderCache = null;
 
         m_Session = p_Session;
         m_Folders = null;
@@ -314,6 +317,12 @@ public sealed partial class GameExplorerViewModel : Tool
             return;
 
         p_Session.Mounted += OnMounted;
+        m_FolderCache = p_Session.Caches.Register(new RimeLib.Editor.Caches.DelegateCache(
+            $"Folder index ({Title})",
+            "Mounted names arranged by path, for this explorer's folder view. Built again when the folder view is shown.",
+            () => new RimeLib.Editor.Caches.CacheSize(null, m_Folders is { } s_Folders ? $"{s_Folders.CountFolders():N0} folders" : "Not built"),
+            _ => ClearFoldersAsync(),
+            (_, _) => RebuildFoldersAsync()));
         Rebuild();
         _ = CountBundlesAsync(p_Session);
     }
@@ -496,6 +505,22 @@ public sealed partial class GameExplorerViewModel : Tool
         };
 
     // ---- Folder view ----
+
+    // The Options dialog's cache actions (on the UI thread).
+    private Task ClearFoldersAsync()
+    {
+        m_Folders = null;
+        m_FoldersStale = true;
+        if (View == ExplorerView.Folders && !IsSearching)
+            Rebuild();
+        return Task.CompletedTask;
+    }
+
+    private Task RebuildFoldersAsync()
+    {
+        m_Folders = null;
+        return m_Session is null ? Task.CompletedTask : BuildFoldersAsync();
+    }
 
     private async Task BuildFoldersAsync()
     {
