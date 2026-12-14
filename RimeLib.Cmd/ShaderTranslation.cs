@@ -43,6 +43,10 @@ namespace RimeLib.Cmd
             return -1;
         }
 
+        /// <summary>Whether a pixel shader samples the engine's lightmaps.</summary>
+        public static bool ReadsLightmap(byte[] p_Pixel) =>
+            DxbcSignature.ReadResources(p_Pixel).Any(p_R => p_R.IsTexture && p_R.Name.Contains("lightMap", StringComparison.OrdinalIgnoreCase));
+
         /// <summary>
         /// Which of a shader's g-buffer pixel shaders to translate: the first, or where that one samples the lightmap,
         /// the one with the same material textures that does not. Translated, a lightmap's textures would be taken for the

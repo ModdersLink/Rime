@@ -143,6 +143,9 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
                         s_ByPixel.TryAdd(System.Convert.ToBase64String(System.Security.Cryptography.SHA1.HashData(s_Own)), s_Translation);
                 }
 
+                foreach (var (s_Own, s_Translation) in s_Shader.Lightmapped ?? [])
+                    s_ByPixel.TryAdd(System.Convert.ToBase64String(System.Security.Cryptography.SHA1.HashData(s_Own)), s_Translation);
+
                 foreach (var s_Other in s_More)
                 {
                     if (s_Other.Databases.GetValueOrDefault(s_Path) is not { } s_OtherDatabase ||
@@ -157,7 +160,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
                             s_OtherPixels[j] = s_Translation;
                     }
 
-                    s_Writer.AddTranslated(s_Info, s_Translated, s_OtherInfo, s_Shader.Name, s_OtherPixels, s_OtherDatabase, true, p_Used);
+                    s_Writer.AddTranslated(s_Info, s_Translated, s_OtherInfo, s_Shader.Name, s_OtherPixels, s_OtherDatabase, true, p_Used, s_Shader.Lightmapped != null);
                 }
             }
 
@@ -238,7 +241,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
         /// by the source solution's constants and the template's engine functions; the template's own elsewhere.
         /// </summary>
         public void AddTranslated(BaseInfo? p_Info, ShaderSolution? p_Source, BaseInfo p_Template, string p_Name, IReadOnlyDictionary<int, TranslatedPixelShader> p_Pixels,
-            BaseDatabase? p_TemplateDatabase = null, bool p_OnlyNewLayouts = false, Func<uint, bool>? p_Used = null)
+            BaseDatabase? p_TemplateDatabase = null, bool p_OnlyNewLayouts = false, Func<uint, bool>? p_Used = null, bool p_Lightmapped = false)
         {
             var s_TemplateDatabase = p_TemplateDatabase ?? m_Template!;
             var s_Key = RimeLib.Frostbite.Utils.HashQuickLowerCase(p_Name);
@@ -257,7 +260,8 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
 
             var s_States = s_Existing == null ? new HashSet<ulong>()
                 : s_Existing.SolutionIndices.Select(p_I => m_Into.Solutions[p_I].StateHash).ToHashSet();
-            // The layouts with skinning methods the entry draws already: another database's solutions add only others.
+            // The layouts with skinning methods the entry draws already: another database's solutions add only others,
+            // and for a level with lightmaps the lightmapped ones of these, which not every database has.
             var s_Layouts = s_Existing == null ? new HashSet<(uint, int)>()
                 : s_Existing.SolutionIndices.Select(p_I => m_Into.Solutions[p_I].State)
                     .Select(p_S => (p_S.GeometryDeclarationHash, (int)p_S.SkinningMethod)).ToHashSet();
@@ -298,7 +302,8 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
                 var s_State = BaseDatabase.Clone(s_Own.State);
                 s_State.SurfaceShaderNameHash = s_Key;
                 if (s_States.Contains(s_State.Hash) ||
-                    p_OnlyNewLayouts && s_Layouts.Contains((s_State.GeometryDeclarationHash, (int)s_State.SkinningMethod)) ||
+                    p_OnlyNewLayouts && s_Layouts.Contains((s_State.GeometryDeclarationHash, (int)s_State.SkinningMethod)) &&
+                    !(p_Lightmapped && s_State.ObjectLighting == fb.ShaderObjectLighting.ShaderObjectLighting_LightMap && p_Pixels.ContainsKey(i)) ||
                     p_Used != null && !p_Used(s_State.GeometryDeclarationHash))
                     continue;
 

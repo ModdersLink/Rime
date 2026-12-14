@@ -16,8 +16,13 @@ namespace RimeLib.Shader
     /// each of that template's solutions (by index, in the render path it was translated for). The template's
     /// vertex shader passes what a translation reads of the vertex besides its own outputs.
     /// </summary>
+    /// <param name="Lightmapped">
+    /// For a level with lightmaps, the translations onto the template's lightmapped pixel shaders in the target's other
+    /// databases, each with the bytecode it replaces: a game's database has them only for what its own level lights so.
+    /// </param>
     public sealed record TranslatedShader(string Name, uint SourceKey, int SourceSolution, uint TemplateKey,
-        string RenderPath, IReadOnlyDictionary<int, TranslatedPixelShader> Pixels);
+        string RenderPath, IReadOnlyDictionary<int, TranslatedPixelShader> Pixels,
+        IReadOnlyList<(byte[] Target, TranslatedPixelShader Pixel)>? Lightmapped = null);
 
     /// <summary>Converts shaders of this engine's shader databases to another engine's.</summary>
     public interface IShaderDatabaseConverter : IEngineInterface
@@ -46,7 +51,8 @@ namespace RimeLib.Shader
         /// <param name="p_Template">A shaderdb resource of the target's engine holding the templates.</param>
         /// <param name="p_MoreTemplates">
         /// The target's other shaderdb resources holding the templates: their solutions for states the first has none
-        /// for are added too, each with the translation of the first's solution whose pixel shader is the same.
+        /// for are added too, each with the translation of the first's solution whose pixel shader is the same, or its
+        /// own lightmapped one's.
         /// </param>
         byte[] ConvertTranslated(byte[] p_Source, IReadOnlyList<TranslatedShader> p_Shaders, byte[] p_Template, EngineType p_Target,
             Func<string, string> p_MoveName, TextWriter p_Log, IReadOnlyList<byte[]>? p_MoreTemplates = null, Func<uint, bool>? p_Used = null);
