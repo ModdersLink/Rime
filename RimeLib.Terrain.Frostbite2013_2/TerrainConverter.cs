@@ -213,6 +213,8 @@ public class TerrainConverter : ITerrainConverter
             NodeBorderWidth = s_Heights.NodeBorderWidth,
             RootNode = Node(s_Root, s_Heights, s_Blocks, s_Counts),
         };
+        if (s_Counts.Holes > 0 && s_SourceMask != null)
+            CutPaintedHoles((HeightfieldTreeNode)s_Target.RootNode, s_Heights, s_SourceMask, s_MaskSamples, s_Counts);
         if (s_Counts.Holes > 0)
             ClearOccluders((HeightfieldTreeNode)s_Target.RootNode);
 
@@ -263,7 +265,7 @@ public class TerrainConverter : ITerrainConverter
             s_Data = [.. s_Data, .. BitConverter.GetBytes(c_FooterZeroIsHole), .. BitConverter.GetBytes(c_FooterVersion), .. BitConverter.GetBytes(c_FooterMagic)];
 
         p_Log.WriteLine($"TERRAIN {p_Name}: {s_Counts.Persistent} heightfield node(s) with samples ({s_Counts.FromChildren} from their children), {s_Counts.Missing} without their block pruned, " +
-            $"{s_Counts.Holes} hole sample(s) kept, {s_Counts.GroundAtZero} ground sample(s) at zero raised; {s_Counts.MaskMissing} mask subtile(s) without samples left out, {s_Counts.ColorMissing} colour tile(s) missing, {s_Counts.ColorFromChildren} from their children.");
+            $"{s_Counts.Holes} hole sample(s) kept, {s_Counts.Cut} cut where terrain layer {s_Counts.HoleLayer} hides the ground, {s_Counts.GroundAtZero} ground sample(s) at zero raised; {s_Counts.MaskMissing} mask subtile(s) without samples left out, {s_Counts.ColorMissing} colour tile(s) missing, {s_Counts.ColorFromChildren} from their children.");
         var s_Name = p_Name.EndsWith(c_StreamingTreeSuffix, StringComparison.Ordinal) ? p_Name[..^c_StreamingTreeSuffix.Length] + c_Frostbite2StreamingTreeSuffix : p_Name;
         return new ConvertedTerrainResource(s_Name, ResourceType.TerrainStreamingTree, s_Data);
     }
@@ -333,6 +335,8 @@ public class TerrainConverter : ITerrainConverter
         public int Persistent;
         public int Missing;
         public int Holes;
+        public int Cut;
+        public int HoleLayer = -1;
         public int GroundAtZero;
         public int FromChildren;
         public int MaskMissing;
@@ -659,6 +663,86 @@ public class TerrainConverter : ITerrainConverter
         }
 
         return s_Data;
+    }
+
+    /// <summary>
+    /// Cuts the ground out where the source's shaders hide it. A terrain there has a layer painted over its holes,
+    /// whose shader discards every pixel it covers, and it covers more than the samples without ground: what it hides
+    /// besides stands out of the floors around a hole. The layer is the one with the least ground under it of those
+    /// painted over all holes. The mask is blended between its samples, which lie in the middle of the ground's cells,
+    /// and any of it hides the ground, so the quarter of a cell at a corner goes when one of the four cells around
+    /// the corner is painted; a sample is cut when each cell around it loses three quarters or more.
+    /// </summary>
+    private static void CutPaintedHoles(HeightfieldTreeNode p_Root, HeightfieldTree p_Heights, TerrainMaskTree p_Mask,
+        Dictionary<(int, int, int), byte[]> p_MaskSamples, Counts p_Counts)
+    {
+        var s_Side = (int)p_Heights.NodeSamplesPerSide;
+        var s_Border = (int)p_Heights.NodeBorderWidth;
+        var s_TileSide = (int)p_Mask.TileSamplesPerSide;
+
+        static IEnumerable<HeightfieldTreeNode> All(HeightfieldTreeNode p_Node) =>
+            p_Node.Children.Cast<HeightfieldTreeNode>().SelectMany(All).Prepend(p_Node);
+        static bool IsHole(HeightfieldTreeNode p_Node, int p_Index) => p_Node.EmbeddedData[2 * p_Index] == 0 && p_Node.EmbeddedData[2 * p_Index + 1] == 0;
+
+        // Only the finest nodes have holes, at their samples' distance.
+        var s_Nodes = All(p_Root).Where(p_N => p_N.HasData).ToList();
+        var s_Level = s_Nodes.Max(p_N => p_N.ID.Level);
+        s_Nodes = s_Nodes.Where(p_N => p_N.ID.Level == s_Level).ToList();
+        var s_Step = (s_Nodes[0].BoundingBox.max.x - s_Nodes[0].BoundingBox.min.x) / (s_Side - 2 * s_Border - 1);
+
+        // The painted cells of each layer, by the cell's lower corner in steps.
+        var s_Painted = new Dictionary<int, HashSet<(int X, int Z)>>();
+        foreach (var s_Node in p_Mask.Nodes)
+        {
+            var s_Samples = s_Node.Subtiles.Any(p_S => p_S.Samples.Length > 0) ? null : p_MaskSamples.GetValueOrDefault(Key(s_Node.ID));
+            var s_Offset = 0;
+            foreach (var s_Subtile in s_Node.Subtiles.Where(p_S => !p_S.IsFull))
+            {
+                var s_Tile = s_Subtile.Samples.Length > 0 ? s_Subtile.Samples : s_Samples != null && s_Offset + s_TileSide * s_TileSide <= s_Samples.Length ? s_Samples[s_Offset..(s_Offset + s_TileSide * s_TileSide)] : null;
+                s_Offset += s_TileSide * s_TileSide;
+                var s_Inner = s_TileSide - 2;
+                if (s_Tile == null || MathF.Abs((s_Subtile.WorldCoverage[2] - s_Subtile.WorldCoverage[0]) / s_Inner - s_Step) > 0.001f)
+                    continue;
+
+                if (!s_Painted.TryGetValue(s_Subtile.TerrainLayerIndex, out var s_Cells))
+                    s_Painted[s_Subtile.TerrainLayerIndex] = s_Cells = [];
+                var (s_X, s_Z) = ((int)MathF.Round(s_Subtile.WorldCoverage[0] / s_Step), (int)MathF.Round(s_Subtile.WorldCoverage[1] / s_Step));
+                for (var i = 0; i < s_Inner * s_Inner; ++i)
+                {
+                    if (s_Tile[(i / s_Inner + 1) * s_TileSide + i % s_Inner + 1] != 0)
+                        s_Cells.Add((s_X + i % s_Inner, s_Z + i / s_Inner));
+                }
+            }
+        }
+
+        // The four cells around a corner, by their lower corners, and whether a cell is hidden, and all around a corner.
+        static (int X, int Z)[] Around((int X, int Z) p_At) => [p_At, (p_At.X - 1, p_At.Z), (p_At.X, p_At.Z - 1), (p_At.X - 1, p_At.Z - 1)];
+        static bool IsHidden(HashSet<(int X, int Z)> p_Cells, (int X, int Z) p_Cell) =>
+            new[] { p_Cell, (p_Cell.X + 1, p_Cell.Z), (p_Cell.X, p_Cell.Z + 1), (p_Cell.X + 1, p_Cell.Z + 1) }.Count(p_Corner => Around(p_Corner).Any(p_Cells.Contains)) >= 3;
+        static bool IsCut(HashSet<(int X, int Z)> p_Cells, (int X, int Z) p_At) => Around(p_At).All(p_Cell => IsHidden(p_Cells, p_Cell));
+        (int X, int Z) At(HeightfieldTreeNode p_Node, int p_Index) => ((int)MathF.Round(p_Node.BoundingBox.min.x / s_Step) + p_Index % s_Side - s_Border,
+            (int)MathF.Round(p_Node.BoundingBox.min.z / s_Step) + p_Index / s_Side - s_Border);
+
+        var s_Holes = s_Nodes.SelectMany(p_N => Enumerable.Range(0, s_Side * s_Side).Where(p_I => IsHole(p_N, p_I)).Select(p_I => At(p_N, p_I))).ToHashSet();
+        if (s_Holes.Count == 0)
+            return;
+
+        var s_Layers = s_Painted.Where(p_L => s_Holes.All(p_H => IsCut(p_L.Value, p_H))).OrderBy(p_L => p_L.Value.Count).ToList();
+        if (s_Layers.Count == 0)
+            return;
+
+        p_Counts.HoleLayer = s_Layers[0].Key;
+        foreach (var s_Node in s_Nodes)
+        {
+            for (var i = 0; i < s_Side * s_Side; ++i)
+            {
+                if (IsHole(s_Node, i) || !IsCut(s_Layers[0].Value, At(s_Node, i)))
+                    continue;
+
+                s_Node.EmbeddedData[2 * i] = s_Node.EmbeddedData[2 * i + 1] = 0;
+                ++p_Counts.Cut;
+            }
+        }
     }
 
     /// <summary>
