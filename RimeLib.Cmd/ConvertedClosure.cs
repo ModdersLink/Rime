@@ -188,6 +188,14 @@ namespace RimeLib.Cmd
             s_Conversion.ShippedPartitions = s_Parsed.Values.Select(p_P => p_P.PartitionGuid).Concat(s_Earlier.Values.Select(p_P => p_P.PartitionGuid))
                 .Concat(s_TargetOwn.Values).ToHashSet();
             s_Conversion.Strings = Moved;
+            s_Conversion.LetsGo = p_Name =>
+            {
+                if (!s_SbContext.LetGo.Contains(p_Name.ToLowerInvariant()))
+                    return false;
+
+                p_Log.WriteLine($"LET GO {p_Name}");
+                return true;
+            };
             // A resource the target names is named as it ships: moved, in lower case as bundles keep it.
             s_Conversion.ResourceNames = p_Ref => m_Mounter.TryGetResource(p_Ref, out var s_Named)
                 && s_Named.FirstVariant.GetResourceType() is var s_Type && ResourceConverters.Ships(s_Type)
@@ -222,7 +230,6 @@ namespace RimeLib.Cmd
             }
 
             var s_ResourcesByTarget = s_Resources.GroupBy(p_R => Moved(p_R).ToLowerInvariant()).ToDictionary(p_G => p_G.Key, p_G => p_G.First());
-            s_Conversion.LetsGo = p_Name => (m_Context.Parent as SbBuildingContext)?.LetGo.Contains(p_Name.ToLowerInvariant()) == true;
             s_Conversion.PartScales = p_Asset => s_ResourcesByTarget.TryGetValue(p_Asset.ToLowerInvariant(), out var s_Physics) ? PartScales(s_Physics, p_Log) : null;
             var s_EarlierByGuid = s_Earlier.Values.ToDictionary(p_P => p_P.PartitionGuid);
             s_Conversion.DeriveAcross(s_Converted.Select(p_C => p_C.Partition).ToList(), p_Guid => s_EarlierByGuid.GetValueOrDefault(p_Guid));
