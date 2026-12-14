@@ -1403,7 +1403,7 @@ namespace RimeLib.Cmd
         /// <param name="Repackable">Whether its vertices are in one stream, which can be repacked.</param>
         /// <param name="Skinning">
         /// The skinning method the target draws it with (fb::ShaderSkinningMethod): none for a rigid mesh, for a composite one
-        /// null, or one bone where its LOD moves its parts (MeshRenderer); unknown (null) for a skinned one, by its bones.
+        /// null, or one bone where the mesh moves its parts (MeshRenderer); unknown (null) for a skinned one, by its bones.
         /// </param>
         /// <param name="Variation">Whether its shader is a material variation's, not its own material's.</param>
         /// <param name="Instancing">
@@ -1416,9 +1416,8 @@ namespace RimeLib.Cmd
 
         private const int c_InstancingEdgeModel = 2, c_InstancingWorldTransform = 4;
 
-        // fb::ShaderSkinningMethod, and fb::MeshLayoutFlags' MovablePartsEnable.
+        // fb::ShaderSkinningMethod.
         private const int c_SkinningNone = 0, c_SkinningLinear1Bone = 1, c_SkinningNull = 9;
-        private const uint c_MovablePartsEnable = 0x20;
 
         /// <summary>The subsets of the converted mesh assets' MeshSets whose material has a shader.</summary>
         private IEnumerable<ConvertedSubset> ConvertedSubsets(List<(string Name, DatabasePartitionBase Partition)> p_Converted, IShaderBindings p_Bindings, IMeshSetCodec p_To)
@@ -1471,7 +1470,7 @@ namespace RimeLib.Cmd
                         int? s_Skinning = s_Model.Kind switch
                         {
                             MeshKind.Rigid => c_SkinningNone,
-                            MeshKind.Composite => ((uint)s_Lod.Flags & c_MovablePartsEnable) != 0 ? c_SkinningLinear1Bone : c_SkinningNull,
+                            MeshKind.Composite => s_Model.Flags.HasFlag(MeshFlags.MovablePartsEnable) ? c_SkinningLinear1Bone : c_SkinningNull,
                             _ => null,
                         };
                         var s_Repackable = s_Lod.Subsets.All(p_S => VertexLayout.OneStream(p_S) != null);

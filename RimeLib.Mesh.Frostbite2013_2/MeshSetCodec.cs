@@ -52,7 +52,7 @@ public class MeshSetCodec : IMeshSetCodec
             ShortName = s_Layout.ShortName.Object,
             NameHash = s_Layout.NameHash,
             Kind = EngineEnums.ToModel<MeshKind>(s_Layout.MeshType),
-            Flags = (MeshFlags)(uint)s_Layout.Flags,
+            Flags = (MeshFlags)MovableParts((uint)s_Layout.Flags),
             BoundsMin = ToVector(s_Layout.BoundingBox.min),
             BoundsMax = ToVector(s_Layout.BoundingBox.max),
             Lods = s_Lods.Select(DecodeLod).ToList(),
@@ -72,7 +72,7 @@ public class MeshSetCodec : IMeshSetCodec
             Layout = new MeshSetLayout
             {
                 MeshType = EngineEnums.ToEngine<MeshType>(p_Model.Kind),
-                Flags = (MeshLayoutFlags)p_Model.Flags,
+                Flags = (MeshLayoutFlags)MovableParts((uint)p_Model.Flags),
                 LodCount = (ushort)s_Lods.Count,
                 TotalSubsetCount = (ushort)s_Lods.Sum(p_Lod => p_Lod.Subsets.Count),
                 BoundingBox = new AxisAlignedBox { min = ToVec3(p_Model.BoundsMin), max = ToVec3(p_Model.BoundsMax) },
@@ -89,6 +89,13 @@ public class MeshSetCodec : IMeshSetCodec
         s_Set.Serialize(out var s_Data);
         return new MeshSetPayload(s_Data!, s_Set.Cookie.ToArray());
     }
+
+    /// <summary>
+    /// A MeshSet's flags with the bit that enables movable parts, which Frostbite 2 has at 0x20 and this
+    /// engine at 0x8, moved from one to the other: BF4 sets 0x8 on exactly the composites whose object's
+    /// physics has movable parts, as BF3 does 0x20. No mesh of BF4 has 0x20, and swapping the two keeps it if one does.
+    /// </summary>
+    private static uint MovableParts(uint p_Flags) => p_Flags & ~0x28u | (p_Flags & 0x8) << 2 | (p_Flags & 0x20) >> 2;
 
     private static MeshSetResource Read(MeshSetPayload p_Payload)
     {
