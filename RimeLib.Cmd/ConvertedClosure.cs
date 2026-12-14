@@ -465,7 +465,7 @@ namespace RimeLib.Cmd
                 p_Type is ResourceType.EnlightenDatabase or ResourceType.EnlightenStaticDatabase
                 && m_Closure.m_Context.Parent is SbBuildingContext { LightProbes: { } s_Light } s_Sb && ConvertsLight(m_Closure.m_Mounter.GetEngineType(), s_Sb)
                     ? EngineInterfaceRegistry.Create<IEnlightenConverter>(m_Closure.m_Mounter.GetEngineType())
-                        .Convert(p_Type, MountedTextures.Read(p_Variant), p_Target, s_Light, m_Target)
+                        .Convert(p_Type, MountedTextures.Read(p_Variant), p_Target, s_Light, m_Target, s_Sb.Lightmaps)
                     : null;
 
             /// <summary>Whether a resource of the type ships in the target under its moved name, which <see cref="Convert"/> gives it.</summary>

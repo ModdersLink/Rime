@@ -30,18 +30,18 @@ public class EnlightenConverter : IEnlightenConverter
 
     public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2013_2];
 
-    public IReadOnlyList<ConvertedEnlightenResource>? Convert(ResourceType p_Type, byte[] p_Data, string p_Name, byte[] p_Light, EngineType p_Target)
+    public IReadOnlyList<ConvertedEnlightenResource>? Convert(ResourceType p_Type, byte[] p_Data, string p_Name, byte[] p_Light, EngineType p_Target, byte[]? p_Lightmaps = null)
     {
         if (p_Type is not (ResourceType.EnlightenDatabase or ResourceType.EnlightenStaticDatabase))
             return null;
         if (p_Target != EngineType.Frostbite2_0)
             throw new NotSupportedException($"light probes are not converted to {p_Target}");
 
-        return p_Type == ResourceType.EnlightenDatabase ? Database(p_Data, p_Name, p_Light) : [Static(p_Name, p_Light)];
+        return p_Type == ResourceType.EnlightenDatabase ? Database(p_Data, p_Name, p_Light, p_Lightmaps) : [Static(p_Name, p_Light)];
     }
 
-    /// <summary>The database without its systems and lightmaps, and its probe sets, each a resource of its own in Frostbite 2.</summary>
-    private static IReadOnlyList<ConvertedEnlightenResource> Database(byte[] p_Data, string p_Name, byte[] p_Light)
+    /// <summary>The database without its systems, the lightmaps those given, and its probe sets, each a resource of its own in Frostbite 2.</summary>
+    private static IReadOnlyList<ConvertedEnlightenResource> Database(byte[] p_Data, string p_Name, byte[] p_Light, byte[]? p_Lightmaps)
     {
         var s_Source = new EnlightenProbeSets(p_Data);
         var s_Count = s_Source.Sets.Sum(p_S => (long)p_S.ProbeCount);
@@ -66,9 +66,24 @@ public class EnlightenConverter : IEnlightenConverter
             s_Resources.Add(ProbeSet(s_SetName, s_Set));
         }
 
+        if (p_Lightmaps != null)
+            AddLightmaps(s_Database, p_Lightmaps);
         s_Database.Serialize(out var s_Written);
         s_Resources.Add(new ConvertedEnlightenResource(p_Name, ResourceType.EnlightenDatabase, s_Written!, null));
         return s_Resources;
+    }
+
+    /// <summary>
+    /// The instances of baked lightmaps. The source's own are for the textures its radiosity fills, and found by
+    /// another hash than Frostbite 2's, which it computes of the GUID and transform as it loads them.
+    /// </summary>
+    private static void AddLightmaps(EnlightenDatabase p_Database, byte[] p_Lightmaps)
+    {
+        using var s_Reader = new RimeReader(new MemoryStream(p_Lightmaps));
+        p_Database.OutputAtlasWidth = s_Reader.ReadUInt32();
+        p_Database.OutputAtlasHeight = s_Reader.ReadUInt32();
+        while (s_Reader.Position < s_Reader.Length)
+            p_Database.LightMapInstances.Add(new LightMapInstance(s_Reader));
     }
 
     /// <summary>

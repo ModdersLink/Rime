@@ -20,6 +20,10 @@ namespace RimeLib.Enlighten
         /// </summary>
         /// <param name="p_Name">The resource's name in the target, in lower case as bundles keep it.</param>
         /// <param name="p_Light">The light at each probe, in the order the sets have them: four floats for red, green, blue and the sky's visibility each.</param>
-        IReadOnlyList<ConvertedEnlightenResource>? Convert(ResourceType p_Type, byte[] p_Data, string p_Name, byte[] p_Light, EngineType p_Target);
+        /// <param name="p_Lightmaps">
+        /// The meshes lit by a lightmap in place of a probe, null for none: the atlas' width and height, then of each the
+        /// GUID of its mesh asset, its transform as placed, and the transform and translation from its lightmap UVs to the atlas.
+        /// </param>
+        IReadOnlyList<ConvertedEnlightenResource>? Convert(ResourceType p_Type, byte[] p_Data, string p_Name, byte[] p_Light, EngineType p_Target, byte[]? p_Lightmaps = null);
     }
 }
