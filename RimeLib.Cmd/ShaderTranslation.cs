@@ -78,7 +78,7 @@ namespace RimeLib.Cmd
             p_Failure = s_Result.Failure;
             return s_Result.Bytecode == null ? null : new Result(new TranslatedPixelShader(s_Result.Bytecode, s_Result.Passed
                 .Select(p_P => new PassedInterpolator(p_P.Index, p_P.Register, p_P.Values.Select(p_V => p_V is var (s_Usage, s_Component, s_Integer) ? new VertexValue(s_Usage, s_Component, s_Integer) : null).ToList()))
-                .ToList()), s_Result.LightmapTermMissing);
+                .ToList(), s_Result.Textures, s_Result.Samplers), s_Result.LightmapTermMissing);
         }
 
         /// <summary>Each job's translation, null where it did not translate; logs how many did and why the others did not.</summary>

@@ -15,5 +15,8 @@ namespace RimeLib.Shader
     public sealed record PassedInterpolator(int Index, int Register, IReadOnlyList<VertexValue?> Values);
 
     /// <summary>A translated pixel shader, and the interpolators the vertex shader drawn with it has to pass besides its own.</summary>
-    public sealed record TranslatedPixelShader(byte[] Bytecode, IReadOnlyList<PassedInterpolator> Passed);
+    /// <param name="Textures">The slots it reads the target's lightmaps at, by the slots the target binds them to.</param>
+    /// <param name="Samplers">The slot it reads them through, by the target's own.</param>
+    public sealed record TranslatedPixelShader(byte[] Bytecode, IReadOnlyList<PassedInterpolator> Passed,
+        IReadOnlyDictionary<int, int> Textures, IReadOnlyDictionary<int, int> Samplers);
 }

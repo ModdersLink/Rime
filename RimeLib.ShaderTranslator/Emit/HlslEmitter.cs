@@ -399,6 +399,17 @@ public class HlslEmitter
             s_Builder.AppendLine();
         }
 
+        // So does a lightmapped one drawn alone its place in the lightmap.
+        if (s_Contract.LightmapConstants && !s_Builder.ToString().Contains("register(b0)"))
+        {
+            s_Builder.AppendLine("cbuffer lightMap : register(b0)");
+            s_Builder.AppendLine("{");
+            s_Builder.AppendLine("    float4 lightMapUvTransform   : packoffset(c0);");
+            s_Builder.AppendLine("    float4 lightMapUvTranslation : packoffset(c1);");
+            s_Builder.AppendLine("};");
+            s_Builder.AppendLine();
+        }
+
         s_Builder.AppendLine("struct PsIn");
         s_Builder.AppendLine("{");
         s_Builder.AppendLine("    float4 Position    : SV_Position;");

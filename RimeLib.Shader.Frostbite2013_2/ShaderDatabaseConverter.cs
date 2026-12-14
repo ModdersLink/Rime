@@ -309,7 +309,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
                 byte[]? s_Passing = null;
                 if (p_Source?.PixelPermutation != null && p_Pixels.TryGetValue(s_Drawn, out var s_Translation) && s_Template.PixelPermutation != null &&
                     Passing(s_Template, s_Translation, p_Name, out s_Passing) &&
-                    TranslatedPixel(p_Source.PixelPermutation, s_Template.PixelPermutation, s_Translation.Bytecode, p_Name) is { } s_Translated)
+                    TranslatedPixel(p_Source.PixelPermutation, s_Template, s_Translation, p_Name) is { } s_Translated)
                 {
                     s_Pixel = s_Translated;
                     s_PixelConstants = Constant(p_Source.PixelConstants);
@@ -431,21 +431,41 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
         /// <summary>
         /// The translated bytecode as a pixel permutation: the source permutation's own constant block (the
         /// translation keeps its parameter layout), the template's engine functions (it speaks the template's
-        /// contract). Null where the source's block has a function the target lacks.
+        /// contract), its lightmaps where the translation reads them. Null where the source's block has a function
+        /// the target lacks, or the template's has no sampler for its lightmaps.
         /// </summary>
-        private long? TranslatedPixel(Permutation p_Source, Permutation p_Template, byte[] p_Bytecode, string p_Name)
+        private long? TranslatedPixel(Permutation p_Source, BaseSolution p_TemplateSolution, TranslatedPixelShader p_Translation, string p_Name)
         {
+            var p_Template = p_TemplateSolution.PixelPermutation!;
+            var s_Lightmap = new[] { p_Template.Constant, p_TemplateSolution.PixelConstants }.OfType<ShaderConstant>().SelectMany(p_C => p_C.Samplers)
+                .Where(p_S => p_Translation.Samplers.ContainsKey((int)p_S.Index)).DistinctBy(p_S => p_S.Index).ToList();
+            if (s_Lightmap.Count < p_Translation.Samplers.Count)
+            {
+                m_Log.WriteLine($"  {p_Name}: the template has no sampler for its lightmaps; the template's pixel shader is kept.");
+                return null;
+            }
+
             var s_Pixel = new PixelPermutation();
             if (!Fill(s_Pixel, p_Source, p_Name))
                 return null;
 
-            s_Pixel.ShaderBytecode = p_Bytecode;
+            s_Pixel.ShaderBytecode = p_Translation.Bytecode;
             m_Into.ConstantFunctions[s_Pixel.ConstantFunctionIndex] = BaseDatabase.Clone(p_Template.ConstantFunction);
-            m_Into.TextureFunctions[s_Pixel.TextureFunctionIndex] = BaseDatabase.Clone(p_Template.TextureFunction);
+            var s_Textures = BaseDatabase.Clone(p_Template.TextureFunction);
+            foreach (var s_Texture in s_Textures.Textures)
+                s_Texture.Index = p_Translation.Textures.TryGetValue((int)s_Texture.Index, out var s_Slot) ? (byte)s_Slot : s_Texture.Index;
+            m_Into.TextureFunctions[s_Pixel.TextureFunctionIndex] = s_Textures;
             // The engine uploads a pass's constants only where it counts any: the source counts its own values, not the
             // light probe's the template's functions fill, without which a draw keeps the constants of the one before.
             var s_Constant = m_Into.Constants[s_Pixel.ConstantIndex];
             s_Constant.ConstantCount = System.Math.Max(s_Constant.ConstantCount, (ushort)p_Template.ConstantFunction.RegisterCount);
+            foreach (var s_Sampler in s_Lightmap)
+            {
+                var s_Slot = (uint)p_Translation.Samplers[(int)s_Sampler.Index];
+                s_Constant.Samplers = s_Constant.Samplers.Where(p_S => p_S.Index != s_Slot)
+                    .Append(new RimeLib.Shader.Frostbite2_0.Frostbite.ShaderConstants.SamplerState { Index = s_Slot, Desc = s_Sampler.Desc }).ToArray();
+            }
+
             m_Into.PixelPermutations.Add(s_Pixel);
             return m_Into.PixelPermutations.Count - 1;
         }

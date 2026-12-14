@@ -2482,23 +2482,27 @@ public static partial class Palette
                 ? Lit(s_Value)
                 : "0";
 
-        // A probe-lit variant carries the object's ambient: the SH rows dotted with the world normal,
-        // RGBM-encoded into RT3 (the light pass decodes rgb*w*8, hence the 1/8 here) plus the occlusion
-        // row's dot in RT2.x. Reproduced instruction-for-instruction from the game's own probe variant.
-        // A user-driven Emissive keeps the classic path — vanilla probe variants carry no authored
-        // emissive, so combining the two has no reference to be faithful to.
+        // RT2.w, the lighting model selector: the root's own, or -- the Metallic pin wired -- the metallic model where the mask is over
+        // half (the reader's thresholds sit at 0.5/255 steps, so the written value is exactly 1/255 or the root's).
+        var s_ModelOut = p_S.HasExplicitValue("Metallic")
+            ? $"(({p_S.In("Metallic")}) > 0.5 ? {Lit((int) ShaderLightingModel.ShaderLightingModel_Metallic)} : {Lit((int) p_Model)}) / 255.0"
+            : $"{Lit((int) p_Model)} / 255.0";
+
         // ⛔ THE FLAVOUR THE MAP'S OWN COPIES DRAW WITH OWES THE GBUFFER A LIGHTMAP TERM. A static model
         // group's instances are lit by a precomputed atlas, and the shader is what writes that light into
         // the channels the light pass reads: RT2.x is the sky visibility and RT3 the irradiance, RGBM. A
         // graph has no way to produce either, so an emitted variant that skips this ships an object with
         // the map's baked light MISSING — which is not "flat", it is wrong in the channels the engine
         // reads. Reproduced instruction-for-instruction from the flavour's own bytecode (measured
-        // 2026-09-05); the atlas transform rides TC0 because it is per-instance.
+        // 2026-09-05); where
+        // the atlas coordinate comes from is the contract's to say.
         if (p_S.Contract is { NeedsLightmapTerm: true } s_LmContract && !p_S.HasExplicitValue("Emissive"))
         {
             string Lm(string p_Suffix) =>
                 s_LmContract.EngineTextures.FirstOrDefault(
-                    p_R => p_R.Name.Contains(p_Suffix, StringComparison.OrdinalIgnoreCase))?.Name ?? "";
+                        p_R => p_R.Name.Contains(p_Suffix, StringComparison.OrdinalIgnoreCase)) is { } s_Map
+                    ? $"{s_Map.Name}.Sample({s_LmContract.SamplerFor(s_Map.Register)}, "
+                    : "";
 
             var s_Chroma = Lm("IrradianceChroma");
             var s_Luma = Lm("IrradianceLuma");
@@ -2507,20 +2511,18 @@ public static partial class Palette
 
             if (s_Chroma.Length > 0 && s_Luma.Length > 0 && s_Dir.Length > 0 && s_Sky.Length > 0)
             {
-                // uv = transform(TC0) applied to the lightmap UV, plus the second UV set as atlas offset.
-                var s_LmUv = p_S.Declare("lmUv", ShaderPortType.SptVec2,
-                    "float2(dot(i.LightMapUvTransform.xy, i.LightMapUv.xy), " +
-                    "dot(i.LightMapUvTransform.zw, i.LightMapUv.xy)) + i.TexCoord.zw");
+                var s_LmUv = p_S.Declare("lmUv", ShaderPortType.SptVec2, s_LmContract.LightmapUv());
 
                 var s_LmC = p_S.Declare("lmChroma", ShaderPortType.SptVec4,
-                    $"{s_Chroma}.Sample(sampler0, {s_LmUv})");
+                    $"{s_Chroma}{s_LmUv})");
                 var s_LmL = p_S.Declare("lmLuma", ShaderPortType.SptScalar,
-                    $"{s_Luma}.Sample(sampler0, {s_LmUv}).x");
+                    $"{s_Luma}{s_LmUv}).x");
                 var s_LmD = p_S.Declare("lmDir", ShaderPortType.SptVec4,
-                    $"{s_Dir}.Sample(sampler0, {s_LmUv})");
+                    $"{s_Dir}{s_LmUv})");
 
-                // RT2.x is the sky visibility and the rest is zero — this flavour writes no model selector.
-                p_S.Line($"o.Target2 = float4({s_Sky}.Sample(sampler0, {s_LmUv}).x, 0, 0, 0);");
+                // RT2.x is the sky visibility; the rest is what the probe-lit flavour of the same shader writes
+                // (the same bytes in each of the 61 pairs compared on MP_Subway).
+                p_S.Line($"o.Target2 = float4({s_Sky}{s_LmUv}).x, {s_Rt2[1]}, {s_Rt2[2]}, {s_ModelOut});");
 
                 var s_LmRgb = p_S.Declare("lmRgb", ShaderPortType.SptVec3,
                     $"{s_LmL} * float3({s_LmC}.y, 1.0 - {s_LmC}.y - {s_LmC}.x, {s_LmC}.x) * 16.0");
@@ -2543,12 +2545,11 @@ public static partial class Palette
             }
         }
 
-        // RT2.w, the lighting model selector: the root's own, or -- the Metallic pin wired -- the metallic model where the mask is over
-        // half (the reader's thresholds sit at 0.5/255 steps, so the written value is exactly 1/255 or the root's).
-        var s_ModelOut = p_S.HasExplicitValue("Metallic")
-            ? $"(({p_S.In("Metallic")}) > 0.5 ? {Lit((int) ShaderLightingModel.ShaderLightingModel_Metallic)} : {Lit((int) p_Model)}) / 255.0"
-            : $"{Lit((int) p_Model)} / 255.0";
-
+        // A probe-lit variant carries the object's ambient: the SH rows dotted with the world normal,
+        // RGBM-encoded into RT3 (the light pass decodes rgb*w*8, hence the 1/8 here) plus the occlusion
+        // row's dot in RT2.x. Reproduced instruction-for-instruction from the game's own probe variant.
+        // A user-driven Emissive keeps the classic path — vanilla probe variants carry no authored
+        // emissive, so combining the two has no reference to be faithful to.
         var s_Probes = p_S.Contract?.Probes ?? ProbeTransport.None;
         if (s_Probes != ProbeTransport.None && !p_S.HasExplicitValue("Emissive"))
         {
