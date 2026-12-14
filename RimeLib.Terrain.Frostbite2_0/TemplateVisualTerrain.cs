@@ -109,7 +109,7 @@ public class TemplateVisualTerrain : ITemplateVisualTerrain
 
     /// <summary>
     /// The terrain's own visual terrain in this engine's layout, its layer combinations drawn with
-    /// its own 2d shaders under their moved names; its mask keeps its layers.
+    /// its own shaders under their moved names; its mask keeps its layers.
     /// </summary>
     private static byte[]? OwnVisual(TemplateVisualTerrainRequest p_Request, VisualTerrain p_Template, TextWriter p_Writer)
     {
@@ -127,11 +127,12 @@ public class TemplateVisualTerrain : ITemplateVisualTerrain
             s_Move.Length == 2 && p_Name.StartsWith(s_Move[0], StringComparison.OrdinalIgnoreCase) ? s_Move[1] + p_Name[s_Move[0].Length..] : p_Name;
 
         var s_Data = EngineInterfaceRegistry.Create<ITerrainConverter>(s_Engine).ConvertVisualTerrain(s_Resource, s_Combinations,
-            p_Template.StreamingTreeResourceName, p_Template.DecalsResourceName, p_Template.SurfaceShaderName, Moved, false, EngineType.Frostbite2_0, p_Writer);
+            p_Template.StreamingTreeResourceName, p_Template.DecalsResourceName, p_Template.SurfaceShaderName, Moved, p_Request.Keep3d, EngineType.Frostbite2_0, p_Writer);
         var s_Converted = new VisualTerrain();
         s_Converted.Deserialize(s_Data);
         var s_Folders = s_Converted.TerrainLayerCombinationDraws
-            .SelectMany(p_D => p_D.Surface2dDrawMethods).Select(p_M => p_M.ShaderName.ToLowerInvariant())
+            .SelectMany(p_D => p_D.Surface2dDrawMethods.Select(p_M => p_M.ShaderName).Concat(p_D.Surface3dDrawMethods.Select(p_M => p_M.ShaderName)))
+            .Select(p_N => p_N.ToLowerInvariant())
             .Select(p_N => p_N[..(p_N.LastIndexOf('/') + 1)]).Distinct();
         p_Writer.WriteLine($"Own layers: hold their shaders under '{string.Join("', '", s_Folders)}' in the shader database (add_converted_shaders); the mask keeps its layers.");
         var s_Added = AddExactSubsets(s_Converted);
@@ -145,7 +146,8 @@ public class TemplateVisualTerrain : ITemplateVisualTerrain
     /// engine draws a tile with the first combination holding its layers and expects to find each
     /// layer a pass masks there. A new one
     /// draws with the shader of the smallest combination holding it, masking only its layers;
-    /// one whose dropped layers the shader masks last draws exactly.
+    /// one whose dropped layers the shader masks last draws exactly. A new one has no 3d method: close
+    /// up it keeps the default surface shader, over what its 2d methods drew.
     /// </summary>
     private static int AddExactSubsets(VisualTerrain p_Visual)
     {
