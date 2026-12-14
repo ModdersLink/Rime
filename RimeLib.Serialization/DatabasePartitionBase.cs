@@ -8,8 +8,11 @@ namespace RimeLib.Serialization;
 
 public abstract class DatabasePartitionBase
 {
+    // Written first whatever order the runtime lists inherited members in.
+    [JsonProperty(Order = -3)]
     public string Name { get; set; } = string.Empty;
 
+    [JsonProperty(Order = -2)]
     public GUID PartitionGuid { get; set; } = GUID.Empty;
 
     [JsonIgnore]
