@@ -21,13 +21,7 @@ public static class VertexShaderPort
     {
         var s_Chunks = Dxbc.Read(p_Vertex);
         var s_Code = s_Chunks.FindIndex(p_C => p_C.Tag is "SHEX" or "SHDR");
-        var s_Inputs = s_Chunks.FindIndex(p_C => p_C.Tag == "ISGN");
-        // The signature's entries are counted first.
-        var s_Signature = (byte[])s_Chunks[s_Inputs].Data.Clone();
-        var s_First = System.BitConverter.ToInt32(s_Signature) - 2;
-        System.BitConverter.TryWriteBytes(s_Signature, s_First);
-        s_Chunks[s_Inputs] = (s_Chunks[s_Inputs].Tag, s_Signature);
-
+        var s_First = DropInstanceData(s_Chunks);
         var s_Result = new List<ShaderInstruction>();
         foreach (var s_Instruction in ShaderInstruction.Read(s_Chunks[s_Code].Data))
         {
@@ -50,6 +44,25 @@ public static class VertexShaderPort
 
         s_Chunks[s_Code] = (s_Chunks[s_Code].Tag, ShaderInstruction.Write(s_Chunks[s_Code].Data, s_Result));
         return Dxbc.Write(s_Chunks);
+    }
+
+    /// <summary>The signature a vertex shader is stored with, without the same two inputs.</summary>
+    public static byte[] SignatureWithoutInstanceData(byte[] p_Signature)
+    {
+        var s_Chunks = Dxbc.Read(p_Signature);
+        DropInstanceData(s_Chunks);
+        return Dxbc.Write(s_Chunks);
+    }
+
+    /// <summary>Leaves the last two inputs out of the signature, whose entries are counted first; the inputs left.</summary>
+    private static int DropInstanceData(List<(string Tag, byte[] Data)> p_Chunks)
+    {
+        var s_Inputs = p_Chunks.FindIndex(p_C => p_C.Tag == "ISGN");
+        var s_Signature = (byte[])p_Chunks[s_Inputs].Data.Clone();
+        var s_Left = System.BitConverter.ToInt32(s_Signature) - 2;
+        System.BitConverter.TryWriteBytes(s_Signature, s_Left);
+        p_Chunks[s_Inputs] = (p_Chunks[s_Inputs].Tag, s_Signature);
+        return s_Left;
     }
 
     /// <summary>The shader, or null with the reason it reads what Frostbite 2 does not have.</summary>

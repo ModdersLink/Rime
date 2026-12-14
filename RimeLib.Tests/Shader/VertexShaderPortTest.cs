@@ -33,6 +33,7 @@ public class VertexShaderPortTest
         var s_Program = ShaderInstruction.Read(s_Chunks[1].Data);
 
         Assert.Equal(7, BitConverter.ToInt32(s_Chunks[0].Data));
+        Assert.Equal(7, BitConverter.ToInt32(Dxbc.Read(VertexShaderPort.SignatureWithoutInstanceData(Shader(8)))[0].Data));
         Assert.Equal(4, s_Program.Count);
         Assert.Equal(0, s_Program[1].Operands[1].Register);
         Assert.Equal(1, s_Program[2].Operands[0].Register);

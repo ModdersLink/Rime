@@ -514,6 +514,13 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
                     WholePixel(s_Solution, p_Reflection, p_Name) is not var (s_Pixel, s_PixelConstants))
                     return [];
 
+                if (Instancing((ShaderSolutionState)s_Solution.State) == c_WorldTransformInstanceData)
+                {
+                    var s_Permutation = m_Into.VertexPermutations[(int)s_Vertex];
+                    s_Permutation.InputSignatureBytecode = VertexShaderPort.SignatureWithoutInstanceData(s_Permutation.InputSignatureBytecode);
+                    s_Permutation.Elements = s_Permutation.Elements[..^2];
+                }
+
                 if (m_Declarations.Add(s_State.GeometryDeclarationHash))
                     m_Into.Declarations.AddRange(m_From!.Declarations.Where(p_D => p_D.Hash == s_State.GeometryDeclarationHash).Select(BaseDatabase.Clone));
 
