@@ -113,8 +113,9 @@ public sealed class PartitionConversion
         if (ContainerType(p_Source.PrimaryInstance.GetType()) == null)
             throw new InvalidDataException($"the primary instance's type {p_Source.PrimaryInstance.GetType().Name} has no counterpart");
 
+        var s_Sources = p_Source.Instances.Concat(m_Rules.Added?.Invoke(p_Source, p_Guid => SourcePartitions?.Invoke(p_Guid)) ?? []).ToList();
         var s_Converted = new Dictionary<DataContainerBase, DataContainerBase>(ReferenceEqualityComparer.Instance);
-        foreach (var s_Instance in p_Source.Instances)
+        foreach (var s_Instance in s_Sources)
         {
             var s_Type = ContainerType(s_Instance.GetType());
             Report.Instances++;
@@ -129,7 +130,7 @@ public sealed class PartitionConversion
             s_Converted.Add(s_Instance, s_Target);
         }
 
-        var s_Partition = new Scope(p_Source.PartitionGuid, p_Source.Instances.ToDictionary(p_I => p_I.InstanceId),
+        var s_Partition = new Scope(p_Source.PartitionGuid, s_Sources.ToDictionary(p_I => p_I.InstanceId),
             s_Converted.Keys.Select(p_I => p_I.InstanceId).ToHashSet());
         foreach (var (s_Source, s_Target) in s_Converted)
             CopyFields(s_Source, s_Target, s_Partition);
@@ -237,7 +238,8 @@ public sealed class PartitionConversion
     public static IEnumerable<CtrRefBase> References(object p_Object) =>
         EbxFields(p_Object.GetType()).SelectMany(p_F => ReferencesIn(p_F.GetValue(p_Object)));
 
-    private static IEnumerable<CtrRefBase> ReferencesIn(object? p_Value) => p_Value switch
+    /// <summary>The references in a field's value.</summary>
+    public static IEnumerable<CtrRefBase> ReferencesIn(object? p_Value) => p_Value switch
     {
         CtrRefBase s_Ref => [s_Ref],
         IList s_List => s_List.Cast<object?>().SelectMany(ReferencesIn),
@@ -264,6 +266,14 @@ public sealed class PartitionConversion
                     return false;
                 if (p_Value == null)
                     return true;
+            }
+
+            if (p_Value is IList s_List && int.TryParse(s_Name, out var s_Place))
+            {
+                p_Value = s_Place < s_List.Count ? s_List[s_Place] : null;
+                if (p_Value == null)
+                    return true;
+                continue;
             }
 
             var s_Field = p_Value!.GetType().GetProperty(s_Name)
