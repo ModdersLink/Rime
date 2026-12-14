@@ -25,6 +25,9 @@ public class EnlightenConverter : IEnlightenConverter
     /// <summary>How far past its box, in metres, a grid lights what no grid holds.</summary>
     private const float c_Reach = 3.0f;
 
+    /// <summary>The widest gap, in metres, to the grid across from it that a grid lights.</summary>
+    private const float c_Gap = 14.0f;
+
     public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2013_2];
 
     public IReadOnlyList<ConvertedEnlightenResource>? Convert(ResourceType p_Type, byte[] p_Data, string p_Name, byte[] p_Light, EngineType p_Target)
@@ -56,7 +59,7 @@ public class EnlightenConverter : IEnlightenConverter
         };
 
         var s_Resources = new List<ConvertedEnlightenResource>();
-        foreach (var s_Set in s_Source.Sets.Concat(Surrounds(s_Source.Sets)).ToList())
+        foreach (var s_Set in Surrounded(s_Source.Sets))
         {
             var s_SetName = $"{p_Name}probeset{s_Resources.Count}";
             s_Database.ProbeSetNames.Add(s_SetName);
@@ -69,43 +72,106 @@ public class EnlightenConverter : IEnlightenConverter
     }
 
     /// <summary>
-    /// For each grid a larger one over the same probes, below every other in priority. A grid is the room's inside,
-    /// and the walls around it have their centre just past it: the source lit those with lightmaps, but without them
-    /// the game gives what lies outside every grid the light of the open sky.
+    /// The sets, and below them in priority larger grids over the same probes. A grid is the room's inside, and the
+    /// walls around it have their centre just past it: the source lit those with lightmaps, but without them the game
+    /// gives what lies outside every grid the light of the open sky. So each grid gets one that reaches a little past
+    /// it, and, lowest, one over each wider gap to a grid across from it, as a floor of several rooms can have its
+    /// centre between them.
     /// </summary>
-    private static List<EnlightenProbeSet> Surrounds(List<EnlightenProbeSet> p_Sets)
+    private static List<EnlightenProbeSet> Surrounded(List<EnlightenProbeSet> p_Sets)
     {
-        var s_Surrounds = new List<EnlightenProbeSet>();
-        foreach (var s_Set in p_Sets.Where(p_S => p_S.StaticProbeSet == 0))
+        var s_Grids = p_Sets.Where(p_S => p_S.StaticProbeSet == 0).ToList();
+        var s_Surrounds = s_Grids.Select(p_S => Grown(p_S, 1)).ToList();
+        var s_Bridges = new List<EnlightenProbeSet>();
+        foreach (var s_Set in s_Grids)
         {
-            static float Reach(Vec3 p_Axis) => c_Reach / MathF.Sqrt(p_Axis.x * p_Axis.x + p_Axis.y * p_Axis.y + p_Axis.z * p_Axis.z);
-
-            // The box is in the set's own space, which its transform may scale.
-            var (s_X, s_Y, s_Z) = (Reach(s_Set.Transform.right), Reach(s_Set.Transform.up), Reach(s_Set.Transform.forward));
-            var (s_Min, s_Max) = (s_Set.BoundingBox.min, s_Set.BoundingBox.max);
-            s_Surrounds.Add(new EnlightenProbeSet
+            var s_Up = Array.IndexOf(Rows(s_Set), Rows(s_Set).MaxBy(p_R => MathF.Abs(p_R.y) / Length(p_R)));
+            for (var i = 0; i < 6; ++i)
             {
-                Transform = s_Set.Transform,
-                InverseTransform = s_Set.InverseTransform,
-                VectorLanes = s_Set.VectorLanes,
-                BoundingBox = new AxisAlignedBox
-                {
-                    min = new Vec3 { x = s_Min.x - s_X, y = s_Min.y - s_Y, z = s_Min.z - s_Z },
-                    max = new Vec3 { x = s_Max.x + s_X, y = s_Max.y + s_Y, z = s_Max.z + s_Z },
-                },
-                BlendDistance = s_Set.BlendDistance,
-                Dim = [.. s_Set.Dim],
-                Priority = 0,
-                ProbeCount = s_Set.ProbeCount,
-                GlobalOffset = s_Set.GlobalOffset,
-                Indirection = [.. s_Set.Indirection!],
-            });
+                var (s_Axis, s_Positive) = (i / 2, i % 2 == 0);
+                if (s_Axis != s_Up && Across(s_Set, s_Grids, s_Axis, s_Positive) is { Gap: > 2 * c_Reach and <= c_Gap } s_Across)
+                    s_Bridges.Add(WithBox(s_Set, 0, s_Across.Min, s_Across.Max));
+            }
         }
 
         foreach (var s_Set in p_Sets)
-            ++s_Set.Priority;
-        return s_Surrounds;
+            s_Set.Priority += 2;
+        return [.. p_Sets, .. s_Surrounds, .. s_Bridges];
     }
+
+    /// <summary>
+    /// The metres from a side of the grid's box to the nearest other grid beyond it, and the box between the parts of
+    /// both that face each other; null without one. Only one that faces at least a metre of the side both ways counts.
+    /// </summary>
+    private static (float Gap, float[] Min, float[] Max)? Across(EnlightenProbeSet p_Set, List<EnlightenProbeSet> p_Grids, int p_Axis, bool p_Positive)
+    {
+        var s_Scale = Rows(p_Set).Select(Length).ToArray();
+        var (s_Min, s_Max) = (Values(p_Set.BoundingBox.min), Values(p_Set.BoundingBox.max));
+        (float Gap, float[] Min, float[] Max)? s_Nearest = null;
+        foreach (var s_Other in p_Grids.Where(p_S => p_S != p_Set))
+        {
+            // The other box's corners in this one's space.
+            var (s_From, s_To) = (Values(s_Other.BoundingBox.min), Values(s_Other.BoundingBox.max));
+            var s_Corners = Enumerable.Range(0, 8).Select(p_I => Transformed(p_Set.InverseTransform, Transformed(s_Other.Transform,
+                [(p_I & 1) == 0 ? s_From[0] : s_To[0], (p_I & 2) == 0 ? s_From[1] : s_To[1], (p_I & 4) == 0 ? s_From[2] : s_To[2]]))).ToList();
+            float Low(int p_K) => s_Corners.Min(p_C => p_C[p_K]);
+            float High(int p_K) => s_Corners.Max(p_C => p_C[p_K]);
+
+            if (Enumerable.Range(0, 3).Any(p_K => p_K != p_Axis && (MathF.Min(High(p_K), s_Max[p_K]) - MathF.Max(Low(p_K), s_Min[p_K])) * s_Scale[p_K] < 1.0f))
+                continue;
+
+            var s_Gap = (p_Positive ? Low(p_Axis) - s_Max[p_Axis] : s_Min[p_Axis] - High(p_Axis)) * s_Scale[p_Axis];
+            // Grids that touch may overlap by a little.
+            if (s_Gap <= -0.5f || s_Gap >= s_Nearest?.Gap)
+                continue;
+
+            var s_Low = Enumerable.Range(0, 3).Select(p_K => p_K == p_Axis ? p_Positive ? s_Max[p_K] : High(p_K) : MathF.Max(Low(p_K), s_Min[p_K])).ToArray();
+            var s_High = Enumerable.Range(0, 3).Select(p_K => p_K == p_Axis ? p_Positive ? Low(p_K) : s_Min[p_K] : MathF.Min(High(p_K), s_Max[p_K])).ToArray();
+            s_Nearest = (s_Gap, s_Low, s_High);
+        }
+
+        return s_Nearest;
+    }
+
+    /// <summary>A grid over the same probes whose box reaches a little past the set's.</summary>
+    private static EnlightenProbeSet Grown(EnlightenProbeSet p_Set, uint p_Priority)
+    {
+        // The box is in the set's own space, which its transform may scale.
+        var s_Reach = Rows(p_Set).Select(p_R => c_Reach / Length(p_R)).ToArray();
+        return WithBox(p_Set, p_Priority, [.. Values(p_Set.BoundingBox.min).Select((p_V, i) => p_V - s_Reach[i])], [.. Values(p_Set.BoundingBox.max).Select((p_V, i) => p_V + s_Reach[i])]);
+    }
+
+    /// <summary>A grid over the same probes with another box, in the set's own space.</summary>
+    private static EnlightenProbeSet WithBox(EnlightenProbeSet p_Set, uint p_Priority, float[] p_Min, float[] p_Max) => new()
+    {
+        Transform = p_Set.Transform,
+        InverseTransform = p_Set.InverseTransform,
+        VectorLanes = p_Set.VectorLanes,
+        BoundingBox = new AxisAlignedBox
+        {
+            min = new Vec3 { x = p_Min[0], y = p_Min[1], z = p_Min[2] },
+            max = new Vec3 { x = p_Max[0], y = p_Max[1], z = p_Max[2] },
+        },
+        BlendDistance = p_Set.BlendDistance,
+        Dim = [.. p_Set.Dim],
+        Priority = p_Priority,
+        ProbeCount = p_Set.ProbeCount,
+        GlobalOffset = p_Set.GlobalOffset,
+        Indirection = [.. p_Set.Indirection!],
+    };
+
+    private static Vec3[] Rows(EnlightenProbeSet p_Set) => [p_Set.Transform.right, p_Set.Transform.up, p_Set.Transform.forward];
+
+    private static float[] Values(Vec3 p_Vector) => [p_Vector.x, p_Vector.y, p_Vector.z];
+
+    private static float Length(Vec3 p_Vector) => MathF.Sqrt(p_Vector.x * p_Vector.x + p_Vector.y * p_Vector.y + p_Vector.z * p_Vector.z);
+
+    private static float[] Transformed(LinearTransform p_Transform, float[] p_Point) =>
+    [
+        p_Point[0] * p_Transform.right.x + p_Point[1] * p_Transform.up.x + p_Point[2] * p_Transform.forward.x + p_Transform.trans.x,
+        p_Point[0] * p_Transform.right.y + p_Point[1] * p_Transform.up.y + p_Point[2] * p_Transform.forward.y + p_Transform.trans.y,
+        p_Point[0] * p_Transform.right.z + p_Point[1] * p_Transform.up.z + p_Point[2] * p_Transform.forward.z + p_Transform.trans.z,
+    ];
 
     /// <summary>
     /// A probe set as Frostbite 2 lays one out. A grid's keeps its indirection, a static one its positions and an
