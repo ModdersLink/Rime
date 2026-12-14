@@ -35,6 +35,8 @@ internal static class SoundRules
         },
         [("SoundPatchConfigurationAsset", "Entries")] = new("ParameterConfigs"),
         [("AudioGraphAssetParameterConfigData", "Value")] = new("Asset"),
+        // Obstructed by no object of its own, as every sound Frostbite 2 ships.
+        [("SoundEntityData", "ObstructionHandle")] = new("", _ => -1),
     };
 
     /// <summary>

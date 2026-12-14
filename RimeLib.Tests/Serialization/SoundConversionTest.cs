@@ -170,4 +170,12 @@ public class SoundConversionTest
         Assert.All(s_Partition.Instances.SelectMany(PartitionConversion.References).Where(p_R => p_R.PartitionGuid == s_ConfigurationPartition),
             p_R => Assert.Contains(s_Partition.Instances, p_I => Equals(p_I.InstanceId, p_R.InstanceId)));
     }
+
+    [Fact]
+    public void ObstructsAPlacedSoundByNoObject()
+    {
+        var s_Sound = new fb.Audio.SoundEntityData { InstanceId = Id(1) };
+
+        Assert.Equal(-1, Of<fb.SoundEntityData>(Conversion().Convert(Partition(s_PatchPartition, s_Sound))).ObstructionHandle);
+    }
 }
