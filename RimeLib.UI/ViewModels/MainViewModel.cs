@@ -42,6 +42,12 @@ public partial class MainViewModel : ViewModelBase
         m_Ui = System.Threading.SynchronizationContext.Current ?? new System.Threading.SynchronizationContext();
         m_Start = new StartViewModel(this);
         AssetBrowser.OpenRequested += (_, p_Entry) => _ = OpenAssetAsync(new AssetRef(p_Entry.Game, p_Entry.Kind, p_Entry.Name, p_Entry.Type));
+        AssetBrowser.HiddenColumns = Settings.AssetBrowserHiddenColumns;
+        AssetBrowser.ColumnsChanged += (_, _) =>
+        {
+            Settings.AssetBrowserHiddenColumns = AssetBrowser.HiddenColumns.ToList();
+            Settings.Save();
+        };
         RegisterViewers();
         Level = new ViewModels.Levels.LevelViewModel(Scene, Selection, Gizmo);
         Level.Edited += (_, p_Session) => UseHistoryOf(p_Session);
@@ -184,6 +190,8 @@ public partial class MainViewModel : ViewModelBase
 
         s_Dialog.Apply();
         Settings.Save();
+        foreach (var s_Explorer in m_Explorers.Values.Concat(m_ExtraExplorers))
+            s_Explorer.NestByPath = Settings.NestAssetsByPath;
         RefreshRecentProjects();
     }
 
@@ -278,7 +286,7 @@ public partial class MainViewModel : ViewModelBase
         while (m_ExtraExplorers.Any(p_E => p_E.Entry == p_Entry && p_E.Instance == s_Instance))
             s_Instance++;
 
-        var s_Explorer = new GameExplorerViewModel(Project, p_Entry, Dialogs, s_Instance);
+        var s_Explorer = new GameExplorerViewModel(Project, p_Entry, Dialogs, s_Instance) { NestByPath = Settings.NestAssetsByPath };
         s_Explorer.OpenRequested += OnExplorerOpenRequested;
         s_Explorer.OpenLevelRequested += OnExplorerOpenLevelRequested;
         m_ExtraExplorers.Add(s_Explorer);
@@ -485,7 +493,7 @@ public partial class MainViewModel : ViewModelBase
         if (Dialogs is null || m_Explorers.ContainsKey(p_Entry))
             return;
 
-        var s_Explorer = new GameExplorerViewModel(Project!, p_Entry, Dialogs);
+        var s_Explorer = new GameExplorerViewModel(Project!, p_Entry, Dialogs) { NestByPath = Settings.NestAssetsByPath };
         s_Explorer.OpenRequested += OnExplorerOpenRequested;
         s_Explorer.OpenLevelRequested += OnExplorerOpenLevelRequested;
         m_Explorers[p_Entry] = s_Explorer;

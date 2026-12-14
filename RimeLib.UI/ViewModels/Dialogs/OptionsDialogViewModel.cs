@@ -26,6 +26,7 @@ public sealed partial class OptionsDialogViewModel : DialogViewModel
         m_Project = p_Project;
         Job = p_Job;
         RemountOnOpen = p_Settings.RemountOnOpen;
+        NestAssetsByPath = p_Settings.NestAssetsByPath;
         RecentProjectCount = p_Settings.RecentProjects.Count;
         RecentGameCount = p_Settings.RecentGames.Count;
 
@@ -45,6 +46,9 @@ public sealed partial class OptionsDialogViewModel : DialogViewModel
     [ObservableProperty]
     public partial bool RemountOnOpen { get; set; }
 
+    [ObservableProperty]
+    public partial bool NestAssetsByPath { get; set; }
+
     public int RecentProjectCount { get; }
 
     public int RecentGameCount { get; }
@@ -63,6 +67,7 @@ public sealed partial class OptionsDialogViewModel : DialogViewModel
     public void Apply()
     {
         m_Settings.RemountOnOpen = RemountOnOpen;
+        m_Settings.NestAssetsByPath = NestAssetsByPath;
         if (ClearRecentProjects)
             m_Settings.RecentProjects.Clear();
         if (ClearRecentGames)

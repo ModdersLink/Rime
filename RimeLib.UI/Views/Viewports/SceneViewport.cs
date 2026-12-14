@@ -436,13 +436,29 @@ public sealed class SceneViewport : VulkanControl
 
     #region Keyboard
 
+    /// <summary>What F frames: the visible selected objects, or the whole scene when none are selected.</summary>
+    private BoundingBox FrameBounds(Scene p_Scene)
+    {
+        var s_Bounds = BoundingBox.Empty;
+        if (Selection is { } s_Selection)
+        {
+            foreach (var s_Object in s_Selection.Objects)
+            {
+                if (s_Object.IsVisible)
+                    s_Bounds = s_Bounds.Union(s_Object.Bounds);
+            }
+        }
+
+        return s_Bounds.IsEmpty ? p_Scene.GetBounds() : s_Bounds;
+    }
+
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
 
         if (e.Key == Key.F && Scene is { } s_Scene && Camera is { } s_Camera)
         {
-            s_Camera.Frame(s_Scene.GetBounds());
+            s_Camera.Frame(FrameBounds(s_Scene));
             e.Handled = true;
             return;
         }

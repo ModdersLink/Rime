@@ -16,6 +16,15 @@ public sealed class EditorSettings
     /// </summary>
     public bool RemountOnOpen { get; set; } = true;
 
+    /// <summary>
+    /// Whether the game explorer's bundle view shows a bundle's partitions and resources in folders by
+    /// their path ("a/b/c" under folders a and b), rather than as one list of full paths.
+    /// </summary>
+    public bool NestAssetsByPath { get; set; } = true;
+
+    /// <summary>The asset browser's hidden list columns, by name (Kind, Type, Game, Bundles, Size, Path).</summary>
+    public List<string> AssetBrowserHiddenColumns { get; set; } = new();
+
     /// <summary>Project files, most recent first.</summary>
     public List<string> RecentProjects { get; set; } = new();
 

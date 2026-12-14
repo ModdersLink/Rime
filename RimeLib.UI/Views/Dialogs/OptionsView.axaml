@@ -25,6 +25,11 @@
           <TextBlock Classes="dim" Margin="28,0,0,0"
                      Text="Applies to projects that don't set this themselves (in their .rimeproj.user file)." />
         </StackPanel>
+        <StackPanel>
+          <CheckBox Content="Show a bundle's partitions and resources in folders by path" IsChecked="{Binding NestAssetsByPath}" />
+          <TextBlock Classes="dim" Margin="28,0,0,0"
+                     Text="Game explorer, bundle view: &quot;a/b/c&quot; shows as c inside folders a and b. Off lists full paths." />
+        </StackPanel>
         <CheckBox Content="{Binding RecentProjectsText}" IsChecked="{Binding ClearRecentProjects}" />
         <CheckBox Content="{Binding RecentGamesText}" IsChecked="{Binding ClearRecentGames}" />
         <TextBlock Classes="dim" Text="These apply when you press OK." />

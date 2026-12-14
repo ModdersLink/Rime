@@ -52,6 +52,9 @@ public sealed partial class GameExplorerViewModel : Tool
     private FolderIndex? m_Folders;
     private IDisposable? m_FolderCache;
     private bool m_FoldersStale = true;
+
+    // The bundle view's folders, per (bundle, group) row, built when the group is first expanded.
+    private readonly Dictionary<(string Bundle, string Group), FolderIndex> m_GroupFolders = new();
     private int m_TotalBundles = -1;
 
     /// <param name="p_Instance">1 for the game's own explorer; 2 and up for extra explorer windows on the same session.</param>
@@ -116,6 +119,13 @@ public sealed partial class GameExplorerViewModel : Tool
 
     [ObservableProperty]
     public partial ExplorerView View { get; set; }
+
+    /// <summary>
+    /// The bundle view shows a bundle's partitions and resources in folders by path, rather than as full
+    /// paths. Set from <see cref="RimeLib.Editor.Projects.EditorSettings.NestAssetsByPath"/>.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool NestByPath { get; set; } = true;
 
     /// <summary>The bottom toolbar's left side: about the selected row.</summary>
     [ObservableProperty]
@@ -265,6 +275,12 @@ public sealed partial class GameExplorerViewModel : Tool
 
     partial void OnShowBundlesChanged(bool value) => Rebuild();
 
+    partial void OnNestByPathChanged(bool value)
+    {
+        if (View == ExplorerView.Bundles)
+            Rebuild();
+    }
+
     partial void OnViewChanged(ExplorerView value)
     {
         OnPropertyChanged(nameof(IsFolderView));
@@ -345,6 +361,7 @@ public sealed partial class GameExplorerViewModel : Tool
         }
 
         var s_Expanded = Rows.Where(p_R => p_R.IsExpanded).Select(KeyOf).ToHashSet();
+        m_GroupFolders.Clear();
         (ExplorerRowKind, string, string?, string?)? s_Selected = SelectedRow is null ? null : KeyOf(SelectedRow);
         m_ContainerRows.Clear();
 
@@ -459,6 +476,10 @@ public sealed partial class GameExplorerViewModel : Tool
                 break;
             }
 
+            case ExplorerRowKind.Group when p_Row.Group == "partitions" && NestByPath:
+                s_Rows.AddRange(FolderChildren(GroupFolders(p_Row, () => FolderIndex.Build(s_Assets.PartitionsIn(p_Row.Bundle!), [])).Root, s_Depth, p_Row));
+                break;
+
             case ExplorerRowKind.Group when p_Row.Group == "partitions":
                 foreach (var s_Name in s_Assets.PartitionsIn(p_Row.Bundle!).Order(StringComparer.OrdinalIgnoreCase))
                     s_Rows.Add(new ExplorerRow(ExplorerRowKind.Partition, s_Name, s_Name, s_Depth, p_Row, false) { Bundle = p_Row.Bundle });
@@ -474,6 +495,11 @@ public sealed partial class GameExplorerViewModel : Tool
                     });
                 break;
 
+            case ExplorerRowKind.Group when p_Row.Group!.StartsWith("resources:", StringComparison.Ordinal) && NestByPath:
+                s_Rows.AddRange(FolderChildren(GroupFolders(p_Row, () => FolderIndex.Build([],
+                    s_Assets.ResourcesIn(p_Row.Bundle!).Where(p_R => p_R.ResourceType.ToString() == p_Row.Name).Select(p_R => p_R.Name))).Root, s_Depth, p_Row));
+                break;
+
             case ExplorerRowKind.Group when p_Row.Group!.StartsWith("resources:", StringComparison.Ordinal):
                 foreach (var (s_Name, _) in s_Assets.ResourcesIn(p_Row.Bundle!).Where(p_R => p_R.ResourceType.ToString() == p_Row.Name).OrderBy(p_R => p_R.Name, StringComparer.OrdinalIgnoreCase))
                     s_Rows.Add(new ExplorerRow(ExplorerRowKind.Resource, s_Name, s_Name, s_Depth, p_Row, false) { Bundle = p_Row.Bundle, Group = p_Row.Name });
@@ -486,7 +512,7 @@ public sealed partial class GameExplorerViewModel : Tool
 
             case ExplorerRowKind.Folder:
             {
-                var s_Node = FindFolder(p_Row.Name);
+                var s_Node = FindFolder(p_Row.Bundle is null ? m_Folders : m_GroupFolders.GetValueOrDefault((p_Row.Bundle, p_Row.Group!)), p_Row.Name);
                 if (s_Node is not null)
                     s_Rows.AddRange(FolderChildren(s_Node, s_Depth, p_Row));
                 break;
@@ -547,14 +573,26 @@ public sealed partial class GameExplorerViewModel : Tool
         return s_Rows;
     }
 
+    /// <summary>
+    /// Folder rows and items under <paramref name="p_Node"/>. In the bundle view <paramref name="p_Parent"/>
+    /// is under a bundle's group: its rows carry that bundle and group, so a folder finds its index again.
+    /// </summary>
     private List<ExplorerRow> FolderChildren(FolderNode p_Node, int p_Depth, ExplorerRow? p_Parent)
     {
+        var s_Bundle = p_Parent?.Bundle;
+        var s_Group = s_Bundle is null ? null : p_Parent!.Group;
+
+        // A resource row under a type group knows its type (see OnExplorerOpenRequested).
+        var s_Type = s_Group is not null && s_Group.StartsWith("resources:", StringComparison.Ordinal) ? s_Group["resources:".Length..] : null;
+
         var s_Rows = new List<ExplorerRow>();
         foreach (var s_Folder in p_Node.Folders.Values)
         {
             var s_Items = (ShowPartitions ? s_Folder.Partitions.Count : 0) + (ShowResources ? s_Folder.Resources.Count : 0);
             s_Rows.Add(new ExplorerRow(ExplorerRowKind.Folder, s_Folder.Path, s_Folder.Name, p_Depth, p_Parent, true)
             {
+                Bundle = s_Bundle,
+                Group = s_Group,
                 Detail = s_Folder.Folders.Count > 0 ? $"{Count(s_Folder.Folders.Count)} folders" + (s_Items > 0 ? $" · {Count(s_Items)}" : "") : Count(s_Items),
             });
         }
@@ -562,21 +600,30 @@ public sealed partial class GameExplorerViewModel : Tool
         if (ShowPartitions)
         {
             foreach (var s_Name in p_Node.Partitions)
-                s_Rows.Add(new ExplorerRow(ExplorerRowKind.Partition, s_Name, LastPart(s_Name), p_Depth, p_Parent, false));
+                s_Rows.Add(new ExplorerRow(ExplorerRowKind.Partition, s_Name, LastPart(s_Name), p_Depth, p_Parent, false) { Bundle = s_Bundle });
         }
 
         if (ShowResources)
         {
             foreach (var s_Name in p_Node.Resources)
-                s_Rows.Add(new ExplorerRow(ExplorerRowKind.Resource, s_Name, LastPart(s_Name), p_Depth, p_Parent, false));
+                s_Rows.Add(new ExplorerRow(ExplorerRowKind.Resource, s_Name, LastPart(s_Name), p_Depth, p_Parent, false) { Bundle = s_Bundle, Group = s_Type });
         }
 
         return s_Rows;
     }
 
-    private FolderNode? FindFolder(string p_Path)
+    /// <summary>The folders of a bundle view group row, built on first use.</summary>
+    private FolderIndex GroupFolders(ExplorerRow p_Group, Func<FolderIndex> p_Build)
     {
-        var s_Node = m_Folders?.Root;
+        var s_Key = (p_Group.Bundle!, p_Group.Group!);
+        if (!m_GroupFolders.TryGetValue(s_Key, out var s_Index))
+            m_GroupFolders[s_Key] = s_Index = p_Build();
+        return s_Index;
+    }
+
+    private static FolderNode? FindFolder(FolderIndex? p_Index, string p_Path)
+    {
+        var s_Node = p_Index?.Root;
         foreach (var s_Part in p_Path.Split('/'))
         {
             if (s_Node is null || !s_Node.Folders.TryGetValue(s_Part, out s_Node))

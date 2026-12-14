@@ -50,6 +50,15 @@ public sealed partial class AssetBrowserViewModel : Tool
         Id = "AssetBrowser";
         Title = "Asset Browser";
         CanClose = true; // hides it (see DockFactory)
+
+        Columns = [NameColumn, KindColumn, TypeColumn, GameColumn, BundlesColumn, SizeColumn, PathColumn];
+        foreach (var s_Column in Columns)
+            s_Column.PropertyChanged += (_, p_Args) =>
+            {
+                if (p_Args.PropertyName == nameof(AssetColumn.IsShown))
+                    ColumnsChanged?.Invoke(this, EventArgs.Empty);
+            };
+        UpdateHeaders();
     }
 
     public BulkObservableCollection<AssetEntry> Results { get; } = new();
@@ -96,31 +105,53 @@ public sealed partial class AssetBrowserViewModel : Tool
     public partial AssetEntry? SelectedEntry { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(NameHeader), nameof(KindHeader), nameof(TypeHeader), nameof(GameHeader), nameof(BundlesHeader), nameof(PathHeader))]
     public partial AssetSortColumn SortColumn { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(NameHeader), nameof(KindHeader), nameof(TypeHeader), nameof(GameHeader), nameof(BundlesHeader), nameof(PathHeader))]
     public partial bool SortDescending { get; set; }
 
-    // Column widths in pixels, shared by the header (resized with its splitters) and every row.
-    [ObservableProperty] public partial double NameWidth { get; set; } = 260;
-    [ObservableProperty] public partial double KindWidth { get; set; } = 70;
-    [ObservableProperty] public partial double TypeWidth { get; set; } = 120;
-    [ObservableProperty] public partial double GameWidth { get; set; } = 110;
-    [ObservableProperty] public partial double BundlesWidth { get; set; } = 60;
-    [ObservableProperty] public partial double SizeWidth { get; set; } = 70;
+    // The list's columns, in order. Widths are shared by the header (resized with its splitters) and every row.
+    public AssetColumn NameColumn { get; } = new("Name", "Name", AssetSortColumn.Name, 260, 60, p_CanHide: false);
+    public AssetColumn KindColumn { get; } = new("Kind", "Kind", AssetSortColumn.Kind, 70, 40);
+    public AssetColumn TypeColumn { get; } = new("Type", "Type", AssetSortColumn.Type, 120, 40);
+    public AssetColumn GameColumn { get; } = new("Game", "Game", AssetSortColumn.Game, 110, 40);
+    public AssetColumn BundlesColumn { get; } = new("Bundles", "Bundles", AssetSortColumn.Bundles, 60, 40);
+    public AssetColumn SizeColumn { get; } = new("Size", "Size", null, 70, 40);
+    public AssetColumn PathColumn { get; } = new("Path", "Path", AssetSortColumn.Path, 0, 60, p_IsFill: true);
 
-    // Header texts, with an arrow on the sorted column.
-    public string NameHeader => Header("Name", AssetSortColumn.Name);
-    public string KindHeader => Header("Kind", AssetSortColumn.Kind);
-    public string TypeHeader => Header("Type", AssetSortColumn.Type);
-    public string GameHeader => Header("Game", AssetSortColumn.Game);
-    public string BundlesHeader => Header("Bundles", AssetSortColumn.Bundles);
-    public string PathHeader => Header("Path", AssetSortColumn.Path);
+    public IReadOnlyList<AssetColumn> Columns { get; }
 
-    private string Header(string p_Label, AssetSortColumn p_Column) =>
-        SortColumn == p_Column ? $"{p_Label} {(SortDescending ? "▼" : "▲")}" : p_Label;
+    /// <summary>A column was shown or hidden.</summary>
+    public event EventHandler? ColumnsChanged;
+
+    /// <summary>The keys of the hidden columns, for the settings.</summary>
+    public IReadOnlyList<string> HiddenColumns
+    {
+        get => Columns.Where(p_C => !p_C.IsShown).Select(p_C => p_C.Key).ToList();
+        set
+        {
+            foreach (var s_Column in Columns)
+                s_Column.IsShown = !s_Column.CanHide || !value.Contains(s_Column.Key, StringComparer.OrdinalIgnoreCase);
+        }
+    }
+
+    [RelayCommand]
+    private void ShowAllColumns()
+    {
+        foreach (var s_Column in Columns)
+            s_Column.IsShown = true;
+    }
+
+    partial void OnSortColumnChanged(AssetSortColumn value) => UpdateHeaders();
+
+    partial void OnSortDescendingChanged(bool value) => UpdateHeaders();
+
+    /// <summary>Puts an arrow on the sorted column's header.</summary>
+    private void UpdateHeaders()
+    {
+        foreach (var s_Column in Columns)
+            s_Column.Header = s_Column.Sort == SortColumn ? $"{s_Column.Title} {(SortDescending ? "▼" : "▲")}" : s_Column.Title;
+    }
 
     [ObservableProperty]
     public partial bool IsBusy { get; set; }

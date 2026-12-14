@@ -84,7 +84,7 @@
                SelectionMode="Single" DoubleTapped="OnRowDoubleTapped" KeyDown="OnRowKeyDown">
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="vm:ExplorerRow">
-            <Grid Classes="row" Classes.unmounted="{Binding !IsMounted}" ColumnDefinitions="Auto,16,Auto,*,Auto,Auto"
+            <Grid Classes="row" Classes.unmounted="{Binding !IsMounted}" ColumnDefinitions="Auto,16,Auto,*,Auto"
                   Background="Transparent">
               <Grid.ContextMenu>
                 <ContextMenu IsVisible="{Binding HasContextMenu}">
@@ -100,20 +100,24 @@
 
               <Border Width="{Binding Indent}" />
               <Button Grid.Column="1" IsVisible="{Binding IsExpandable}" Padding="0" Background="Transparent" BorderThickness="0"
+                      VerticalAlignment="Top" Margin="0,1,0,0"
                       Command="{ReflectionBinding $parent[ListBox].DataContext.ToggleExpandCommand}" CommandParameter="{Binding}">
                 <Panel>
                   <TextBlock Text="▸" IsVisible="{Binding !IsExpanded}" FontSize="11" />
                   <TextBlock Text="▾" IsVisible="{Binding IsExpanded}" FontSize="11" />
                 </Panel>
               </Button>
-              <Border Grid.Column="2" Classes="badge" IsVisible="{Binding !IsMessage}">
+              <Border Grid.Column="2" Classes="badge" IsVisible="{Binding !IsMessage}" VerticalAlignment="Top" Margin="0,1,6,0">
                 <TextBlock Text="{Binding Badge}" />
               </Border>
-              <TextBlock Grid.Column="3" Text="{Binding Label}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
-                         ToolTip.Tip="{Binding Name}" />
+              <!-- The name on its own line, its counts under it. -->
+              <StackPanel Grid.Column="3" VerticalAlignment="Center">
+                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                <TextBlock Classes="dim" Text="{Binding Detail}" TextTrimming="CharacterEllipsis"
+                           IsVisible="{Binding Detail, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              </StackPanel>
               <ProgressBar Grid.Column="4" IsVisible="{Binding IsBusy}" IsIndeterminate="True" Width="28" MinWidth="28"
-                           Height="4" MinHeight="4" Margin="6,0" VerticalAlignment="Center" />
-              <TextBlock Grid.Column="5" Classes="dim" Text="{Binding Detail}" Margin="8,0,2,0" VerticalAlignment="Center" />
+                           Height="4" MinHeight="4" Margin="6,8,6,0" VerticalAlignment="Top" />
             </Grid>
           </DataTemplate>
         </ListBox.ItemTemplate>
