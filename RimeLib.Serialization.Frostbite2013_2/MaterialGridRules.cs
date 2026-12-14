@@ -179,6 +179,31 @@ public class MaterialGridRules : IMaterialGridRules
         return p_Material <= 0xFF && p_Property <= 0xFF;
     }
 
+    public PropertyRelation GetRelation(DatabasePartitionBase p_Grid, uint p_Giver, uint p_Taker)
+    {
+        var s_Grid = (fb.Entity.MaterialGridData)p_Grid.PrimaryInstance;
+        var s_Refs = s_Grid.InteractionGrid[Row(s_Grid, p_Giver)].Items[Row(s_Grid, p_Taker)].PhysicsPropertyProperties;
+        var s_Related = s_Refs.Where(p_R => !p_R.IsNull()).Select(p_R => p_Grid.Instances.First(p_I => p_I != null && p_I.InstanceId.Equals(p_R.InstanceId))).ToList();
+        return new PropertyRelation(
+            s_Related.OfType<fb.GameShared.MaterialRelationDamageData>().FirstOrDefault() is { } s_Damage
+                ? new DamageRelation(s_Damage.CollisionDamageMultiplier, s_Damage.CollisionDamageThreshold, s_Damage.DamageProtectionMultiplier,
+                    s_Damage.DamagePenetrationMultiplier, s_Damage.DamageProtectionThreshold, s_Damage.ExplosionCoverDamageModifier, s_Damage.InflictsDemolitionDamage)
+                : null,
+            s_Related.OfType<fb.GameShared.MaterialRelationPenetrationData>().FirstOrDefault()?.NeverPenetrate);
+    }
+
+    public void AddMaterial(DatabasePartitionBase p_Grid, uint p_Material, uint p_Like) => throw new NotSupportedException();
+
+    public void SetRelation(DatabasePartitionBase p_Grid, uint p_Giver, uint p_Taker, PropertyRelation p_Relation) => throw new NotSupportedException();
+
+    /// <summary>The row of a material the grid has one for.</summary>
+    private static int Row(fb.Entity.MaterialGridData p_Grid, uint p_Material)
+    {
+        if (p_Material >= p_Grid.MaterialIndexMap.Count || p_Grid.MaterialIndexMap[(int)p_Material] == 0 && p_Material != p_Grid.DefaultMaterialIndex)
+            throw new InvalidOperationException($"The grid has no row for material {p_Material}.");
+        return (int)p_Grid.MaterialIndexMap[(int)p_Material];
+    }
+
     private static IEnumerable<uint> Used(fb.Entity.MaterialGridData p_Grid)
     {
         for (var i = 0; i < p_Grid.MaterialIndexMap.Count; ++i)

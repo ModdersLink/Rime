@@ -99,6 +99,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
                         s_Materials.Add(s_Mapping.DefaultMaterial);
                         s_Materials.UnionWith(s_Mapping.Materials.Values);
+                        s_Materials.UnionWith(s_Mapping.PropertyMaterials);
                         foreach (var (s_From, s_To) in s_Mapping.Materials.OrderBy(p_M => p_M.Key))
                             p_Writer.WriteLine($"  material {s_From} -> {s_To} {s_Rules.GetMaterialName(s_To, Parse)}{(s_Mapping.Unnamed.Contains(s_From) ? " (unnamed, default)" : "")}");
                         continue;
@@ -128,6 +129,10 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 s_AssetName.SetValue(s_Target.PrimaryInstance, Partition);
 
             var s_Unrelated = s_Rules.Merge(s_Target, s_Grids.Select(p_G => p_G.Grid!).ToList(), s_Materials);
+            // Converted objects take damage by their source's own properties, which the game has no rows for.
+            if (s_SbContext.ConvertedMaterials is { } s_Converted)
+                p_Writer.WriteLine($"Carries the damage properties of converted materials: {s_Converted.CarryProperties(s_Target)} relations of the source's grid.");
+
             var s_Rows = s_Rules.GetMaterials(s_Target).Count;
 
             var s_Generator = EngineInterfaceRegistry.Create<IPartitionGenerator>(s_SbContext.EngineType);

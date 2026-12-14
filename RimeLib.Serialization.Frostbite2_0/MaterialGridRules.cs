@@ -231,6 +231,77 @@ public class MaterialGridRules : IMaterialGridRules
         return false;
     }
 
+    public PropertyRelation GetRelation(DatabasePartitionBase p_Grid, uint p_Giver, uint p_Taker)
+    {
+        var s_Grid = (fb.MaterialGridData)p_Grid.PrimaryInstance;
+        var s_Refs = s_Grid.InteractionGrid[Row(s_Grid, p_Giver)].Items[Row(s_Grid, p_Taker)].PhysicsPropertyProperties;
+        var s_Related = s_Refs.Where(p_R => !p_R.IsNull()).Select(p_R => p_Grid.Instances.First(p_I => p_I != null && p_I.InstanceId.Equals(p_R.InstanceId))).ToList();
+        return new PropertyRelation(
+            s_Related.OfType<fb.MaterialRelationDamageData>().FirstOrDefault() is { } s_Damage
+                ? new DamageRelation(s_Damage.CollisionDamageMultiplier, s_Damage.CollisionDamageThreshold, s_Damage.DamageProtectionMultiplier,
+                    s_Damage.DamagePenetrationMultiplier, s_Damage.DamageProtectionThreshold, s_Damage.ExplosionCoverDamageModifier, s_Damage.InflictsDemolitionDamage)
+                : null,
+            s_Related.OfType<fb.MaterialRelationPenetrationData>().FirstOrDefault()?.NeverPenetrate);
+    }
+
+    public void AddMaterial(DatabasePartitionBase p_Grid, uint p_Material, uint p_Like)
+    {
+        var s_Grid = (fb.MaterialGridData)p_Grid.PrimaryInstance;
+        if (p_Material >= s_Grid.MaterialIndexMap.Count || s_Grid.MaterialIndexMap[(int)p_Material] != 0 || p_Material == s_Grid.DefaultMaterialIndex)
+            throw new InvalidOperationException($"Material {p_Material} is not free in the grid.");
+
+        static fb.MaterialRelationPropertyPair Copy(fb.MaterialRelationPropertyPair p_Pair)
+        {
+            var s_Copy = new fb.MaterialRelationPropertyPair();
+            s_Copy.PhysicsMaterialProperties.AddRange(p_Pair.PhysicsMaterialProperties);
+            s_Copy.PhysicsPropertyProperties.AddRange(p_Pair.PhysicsPropertyProperties);
+            return s_Copy;
+        }
+
+        var s_Like = Row(s_Grid, p_Like);
+        foreach (var s_Row in s_Grid.InteractionGrid)
+            s_Row.Items.Add(Copy(s_Row.Items[s_Like]));
+        s_Grid.InteractionGrid.Add(new fb.MaterialInteractionGridRow { Items = s_Grid.InteractionGrid[s_Like].Items.Select(Copy).ToList() });
+        s_Grid.MaterialProperties.Add(Copy(s_Grid.MaterialProperties[s_Like]));
+        s_Grid.MaterialIndexMap[(int)p_Material] = (uint)s_Grid.InteractionGrid.Count - 1;
+    }
+
+    public void SetRelation(DatabasePartitionBase p_Grid, uint p_Giver, uint p_Taker, PropertyRelation p_Relation)
+    {
+        var s_Partition = (Ebx.DatabasePartition)p_Grid;
+        var s_Grid = (fb.MaterialGridData)s_Partition.PrimaryInstance;
+        var s_Refs = new RefArray<fb.PhysicsPropertyRelationPropertyData>();
+
+        // Relations of the same values are one instance, as many materials share them.
+        void Add(FormattableString p_Values, fb.PhysicsPropertyRelationPropertyData p_Data)
+        {
+            var s_Guid = PartitionConversion.Derived(s_Partition.PartitionGuid, FormattableString.Invariant(p_Values));
+            p_Data.InstanceId = new DataContainerId.Guid(s_Guid);
+            s_Partition.InstanceMap.TryAdd(s_Guid, p_Data);
+            s_Refs.Add(new CtrRef<fb.PhysicsPropertyRelationPropertyData>(s_Partition.PartitionGuid, p_Data.InstanceId));
+        }
+
+        if (p_Relation.Damage is var (s_Collision, s_CollisionThreshold, s_Protection, s_Penetration, s_Threshold, s_Cover, s_Demolition))
+            Add($"damage {s_Collision} {s_CollisionThreshold} {s_Protection} {s_Penetration} {s_Threshold} {s_Cover} {s_Demolition}", new fb.MaterialRelationDamageData
+            {
+                CollisionDamageMultiplier = s_Collision, CollisionDamageThreshold = s_CollisionThreshold, DamageProtectionMultiplier = s_Protection,
+                DamagePenetrationMultiplier = s_Penetration, DamageProtectionThreshold = s_Threshold, ExplosionCoverDamageModifier = s_Cover,
+                InflictsDemolitionDamage = s_Demolition,
+            });
+        if (p_Relation.NeverPenetrate is { } s_Never)
+            Add($"penetration {s_Never}", new fb.MaterialRelationPenetrationData { NeverPenetrate = s_Never });
+
+        s_Grid.InteractionGrid[Row(s_Grid, p_Giver)].Items[Row(s_Grid, p_Taker)].PhysicsPropertyProperties = s_Refs;
+    }
+
+    /// <summary>The row of a material the grid has one for.</summary>
+    private static int Row(fb.MaterialGridData p_Grid, uint p_Material)
+    {
+        if (p_Material >= p_Grid.MaterialIndexMap.Count || p_Grid.MaterialIndexMap[(int)p_Material] == 0 && p_Material != p_Grid.DefaultMaterialIndex)
+            throw new InvalidOperationException($"The grid has no row for material {p_Material}.");
+        return (int)p_Grid.MaterialIndexMap[(int)p_Material];
+    }
+
     private static IEnumerable<uint> Used(fb.MaterialGridData p_Grid)
     {
         for (var i = 0; i < p_Grid.MaterialIndexMap.Count; ++i)

@@ -26,6 +26,9 @@ public class MaterialMappingTest
         public int Merge(DatabasePartitionBase p_Target, IReadOnlyList<DatabasePartitionBase> p_Sources, ISet<uint>? p_Materials) => throw new NotSupportedException();
         public IReadOnlyDictionary<(uint, uint), string> Describe(DatabasePartitionBase p_Grid) => throw new NotSupportedException();
         public bool TryGetPackedMaterial(object p_Value, Func<CtrRefBase, DataContainerBase?> p_Resolve, out uint p_Packed) => throw new NotSupportedException();
+        public PropertyRelation GetRelation(DatabasePartitionBase p_Grid, uint p_Giver, uint p_Taker) => throw new NotSupportedException();
+        public void AddMaterial(DatabasePartitionBase p_Grid, uint p_Material, uint p_Like) => throw new NotSupportedException();
+        public void SetRelation(DatabasePartitionBase p_Grid, uint p_Giver, uint p_Taker, PropertyRelation p_Relation) => throw new NotSupportedException();
         public IReadOnlyCollection<uint> GetMaterials(uint p_Packed, Func<string, DatabasePartitionBase?> p_Parse) => throw new NotSupportedException();
     }
 
@@ -57,5 +60,54 @@ public class MaterialMappingTest
         Assert.Equal(0x03030000u, Map(c_Wall));
         // A property with a name of its own keeps it, beside the material.
         Assert.Equal(0x01030000u, Map(0x03020000));
+        // One the rules give a property of the target for becomes that.
+        s_Mapping = new MaterialMapping(new Named("Default", null, "Concrete", "Armor"), _ => null, s_Grid, _ => null,
+            new Named("Default", "Armor", "Brick", "Concrete"), _ => null, [], new PropertyRules { Same = new Dictionary<uint, uint> { [71] = 72 } });
+        Assert.Equal(0x48030000u, Map(c_Wall));
+    }
+
+    [Fact]
+    public void CarriesAPropertyTheTargetHasNoneOfWithItsOwnDamage()
+    {
+        // BF4: bullets 1 do 2.5 times the damage to 3. BF3: bullets 1 do none to 2, what 3 is like; 4 is free.
+        var s_Source = Grid([0, 1, 0, 2, 0], 3);
+        m_Bf3.SetRelation(s_Source, 1, 3, Damage(2.5f));
+        var s_Target = Grid([0, 1, 2, 0, 0], 3);
+        m_Bf3.SetRelation(s_Target, 1, 2, Damage(0));
+        m_Bf3.SetRelation(s_Target, 0, 2, Damage(7));
+
+        new MaterialMapping(m_Bf3, _ => null, s_Source, _ => null, m_Bf3, _ => null, [], new PropertyRules
+        {
+            Carried = new Dictionary<uint, (uint, uint)> { [3] = (4, 2) },
+            Weapons = new Dictionary<uint, uint> { [1] = 1 },
+        }).CarryProperties(s_Target);
+
+        Assert.Equal(Damage(2.5f), m_Bf3.GetRelation(s_Target, 1, 4));
+        // A weapon the source has none of does to it what it does to what it is like.
+        Assert.Equal(Damage(7), m_Bf3.GetRelation(s_Target, 0, 4));
+        // The target's own stay as they are.
+        Assert.Equal(Damage(0), m_Bf3.GetRelation(s_Target, 1, 2));
+        Assert.Throws<InvalidOperationException>(() => m_Bf3.AddMaterial(s_Target, 2, 1));
+    }
+
+    private readonly RimeLib.Serialization.Frostbite2_0.MaterialGridRules m_Bf3 = new();
+
+    private static PropertyRelation Damage(float p_Multiplier) => new(new DamageRelation(1, 30, p_Multiplier, 0.75f, 2, 1, true), null);
+
+    /// <summary>A grid of as many rows that relates nothing, with the row of each material.</summary>
+    private static DatabasePartitionBase Grid(List<uint> p_Map, int p_Rows)
+    {
+        var s_Id = Guid.NewGuid();
+        var s_Grid = new RimeLib.Serialization.Frostbite2_0.Ebx.DatabasePartition { PartitionGuid = new(s_Id), PrimaryInstanceGuid = new(s_Id) };
+        var s_Data = new fb.MaterialGridData { InstanceId = new DataContainerId.Guid(new(s_Id)), MaterialIndexMap = p_Map };
+        for (var i = 0; i < p_Rows; ++i)
+        {
+            s_Data.MaterialProperties.Add(new());
+            s_Data.InteractionGrid.Add(new());
+            for (var j = 0; j < p_Rows; ++j)
+                s_Data.InteractionGrid[i].Items.Add(new());
+        }
+        s_Grid.InstanceMap[new(s_Id)] = s_Data;
+        return s_Grid;
     }
 }

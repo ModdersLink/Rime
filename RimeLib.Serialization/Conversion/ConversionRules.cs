@@ -64,6 +64,11 @@ public sealed class ConversionRules
     public IReadOnlyList<(string Keyword, string Material)> MaterialKeywords { get; init; } = [];
 
     /// <summary>
+    /// What becomes of the source's physics properties, whose rows relate damage only and so name no asset.
+    /// </summary>
+    public PropertyRules MaterialProperties { get; init; } = new();
+
+    /// <summary>
     /// Objects the target has none of that put a value out from the start, by type: the value. A field a property
     /// connection sets from one takes it, as what the field itself says is never used in the source.
     /// </summary>
@@ -74,6 +79,24 @@ public sealed class ConversionRules
     /// keeps its registries apart from its sub-worlds; none for one that keeps them inside.
     /// </summary>
     public string? NetworkRegistrySuffix { get; init; }
+}
+
+/// <summary>
+/// The source's physics properties in the target, by global material index.
+/// </summary>
+public sealed class PropertyRules
+{
+    /// <summary>Properties the target has too, taking the same damage from the same weapons: the target's index.</summary>
+    public IReadOnlyDictionary<uint, uint> Same { get; init; } = new Dictionary<uint, uint>();
+
+    /// <summary>
+    /// Properties the target has none of: the index no grid of the target uses that each gets, with the
+    /// source's own relations, and the target's property it is like, for what the source does not have.
+    /// </summary>
+    public IReadOnlyDictionary<uint, (uint Target, uint Like)> Carried { get; init; } = new Dictionary<uint, (uint, uint)>();
+
+    /// <summary>The properties of the target's weapons, and the source's property of the same weapon.</summary>
+    public IReadOnlyDictionary<uint, uint> Weapons { get; init; } = new Dictionary<uint, uint>();
 }
 
 /// <summary>

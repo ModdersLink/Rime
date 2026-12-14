@@ -130,6 +130,29 @@ public class ConversionRules : IConversionRules
             ("mud", "Mud"), ("dirt", "Dirt"), ("earth", "Dirt"), ("snow", "Snow"), ("ice", "Ice"),
             ("hithead", "Head"), ("head", "Head"), ("hitbody", "Body"), ("limbs", "Body"), ("body", "Body"), ("soldier", "Body"),
         ],
+        // What damages an object is its physics property's row. BF4 numbers its materials anew, so the same
+        // property sits at another index: told by the projectiles both games have (the bullets of
+        // 556x45mmnato have property 76 in BF4 and 77 in BF3) and by what each takes from them.
+        MaterialProperties = new PropertyRules
+        {
+            // Indestructible, NoPassThrough, AllProjectiles, BulletsOnly: the same from every weapon below.
+            Same = new Dictionary<uint, uint> { [33] = 34, [108] = 110, [109] = 111, [110] = 112 },
+            // The damage classes were balanced anew for BF4, which is what breaks its objects when they should.
+            // Each gets an index BF3 has no grid row and no content for, and is like BF3's nearest class.
+            Carried = new Dictionary<uint, (uint, uint)>
+            {
+                [71] = (68, 72), [72] = (69, 73), [73] = (70, 74), [74] = (100, 75), [141] = (101, 147), [145] = (102, 152),
+                [163] = (104, 75), [164] = (119, 73), [165] = (125, 152), [193] = (144, 110), [197] = (163, 152),
+            },
+            Weapons = new Dictionary<uint, uint>
+            {
+                [77] = 76, [85] = 83, [166] = 83, // bullets, of bolt action rifles, of 338magnum
+                [88] = 86, [164] = 153, [146] = 140, // buckshot, flechettes, frag rounds
+                [79] = 78, [139] = 134, [80] = 79, [123] = 120, [115] = 234, // blasts of rockets, frag rounds, hand grenades, C4, Javelins
+                [82] = 81, [87] = 85, [116] = 114, [151] = 144, // Stingers, rockets, 40mm grenades, EMP missiles
+                [113] = 111, [149] = 142, // knife, repair tool
+            },
+        },
         // A sub-world is included by game mode through Frostbite 2's own level layer inclusion
         // (levellayerinclusion), not a converted copy of levels/mp/levellayerinclusion.
         EquivalentReferences = new Dictionary<(GUID, GUID), (GUID, GUID)>

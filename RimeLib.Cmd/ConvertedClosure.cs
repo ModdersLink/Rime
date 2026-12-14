@@ -637,7 +637,7 @@ namespace RimeLib.Cmd
             s_SbContext.ConvertedMaterials = new MaterialMapping(
                 EngineInterfaceRegistry.Create<IMaterialGridRules>(m_Mounter.GetEngineType()), Source, m_Reader.FromPartitionObject(s_GridName, s_Grid.FirstVariant),
                 p_Guid => m_Mounter.TryGetPartitionByGuid(p_Guid, out var s_Name, out _) ? s_Name : null,
-                EngineInterfaceRegistry.Create<IMaterialGridRules>(s_SbContext.EngineType), Target, p_Rules.MaterialKeywords);
+                EngineInterfaceRegistry.Create<IMaterialGridRules>(s_SbContext.EngineType), Target, p_Rules.MaterialKeywords, p_Rules.MaterialProperties);
             p_Log.WriteLine($"Materials mapped from {s_GridName} by its rows' assets.");
             return s_SbContext.ConvertedMaterials;
         }
