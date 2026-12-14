@@ -126,6 +126,32 @@ public class HkPhysicsBuilderTest
         }
     }
 
+    private static hkpCollisionShape TwoPartMesh() => new()
+    {
+        Kind = "mesh",
+        Vertices = [Vector3.Zero, Vector3.UnitX, Vector3.UnitZ, new Vector3(5, 0, 0), new Vector3(6, 0, 0), new Vector3(5, 0, 1)],
+        Indices = [0, 1, 2, 3, 4, 5],
+        Triangles = [(3, 1), (7, 2)],
+    };
+
+    [Fact]
+    public void KeepsThePartAndMaterialOfEachTriangle()
+    {
+        var s_Mesh = Assert.IsType<HkpCompressedMeshShape>(Assert.IsType<HkpMoppBvTreeShape>(Only([TwoPartMesh()])).Child);
+
+        Assert.Equal([(3ul, 1u), (7ul, 2u)], s_Mesh.BigTriangles.Select(p_T => (p_T.UserData, p_T.Material)));
+    }
+
+    [Fact]
+    public void SplitsAMeshByPartBesideConvexShapes()
+    {
+        var s_List = Assert.IsType<HkpListShape>(Only([TwoPartMesh(), Box(hkpPlacement.Identity)]));
+        var s_Parts = s_List.Children.Select(p_C => p_C.Shape).OfType<HkpMoppBvTreeShape>().ToList();
+
+        Assert.Equal([3ul, 7ul], s_Parts.Select(p_P => p_P.UserData));
+        Assert.Equal([3ul, 7ul], s_Parts.Select(p_P => Assert.Single(Assert.IsType<HkpCompressedMeshShape>(p_P.Child).BigTriangles).UserData));
+    }
+
     [Fact]
     public void NestsMoreChildrenThanAListHolds()
     {

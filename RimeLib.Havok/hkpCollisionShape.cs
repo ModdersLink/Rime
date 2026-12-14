@@ -43,6 +43,12 @@ public class hkpCollisionShape
     public List<int> Indices { get; set; } = new();
 
     /// <summary>
+    /// Each triangle's part, and its index into the resource's MaterialFlagsAndIndices, where the
+    /// mesh keeps them per triangle; empty where it does not.
+    /// </summary>
+    public List<(uint Part, uint Material)> Triangles { get; set; } = new();
+
+    /// <summary>
     /// Convex only: the hull's face planes as n.p + w = 0.
     ///
     /// Carried because the game HAS them and reconstructing a hull from bare vertices needs a

@@ -79,7 +79,7 @@ public static class HkPhysicsBuilder
         if (s_Meshes.Count > 0 && s_Convex.Count == 0)
             s_Convex.Add(Mesh(s_Meshes));
         else if (s_Meshes.Count > 0)
-            s_Convex.InsertRange(0, s_Meshes.GroupBy(p_M => p_M.UserData).OrderBy(p_G => p_G.Key)
+            s_Convex.InsertRange(0, s_Meshes.SelectMany(ByPart).GroupBy(p_M => p_M.UserData).OrderBy(p_G => p_G.Key)
                 .Select(p_Part => WithUserData(Mesh([.. p_Part]), p_Part.Key)));
 
         return s_Convex.Count switch
@@ -88,6 +88,28 @@ public static class HkPhysicsBuilder
             1 => s_Convex[0],
             _ => List(s_Convex),
         };
+    }
+
+    /// <summary>A mesh as one per part its triangles are in, each with its part as its user data.</summary>
+    private static IEnumerable<hkpCollisionShape> ByPart(hkpCollisionShape p_Mesh)
+    {
+        if (p_Mesh.Triangles.Count == 0)
+            return [p_Mesh];
+
+        return Enumerable.Range(0, p_Mesh.Triangles.Count).GroupBy(p_I => p_Mesh.Triangles[p_I].Part).Select(p_Part =>
+        {
+            var s_Corners = p_Part.SelectMany(p_I => p_Mesh.Indices.GetRange(p_I * 3, 3)).ToList();
+            var s_Used = s_Corners.Distinct().ToList();
+            var s_IndexOf = s_Used.Select((p_V, p_I) => (p_V, p_I)).ToDictionary(p_P => p_P.p_V, p_P => p_P.p_I);
+            return new hkpCollisionShape
+            {
+                Kind = p_Mesh.Kind, Offset = p_Mesh.Offset, Root = p_Mesh.Root, Radius = p_Mesh.Radius,
+                Centre = p_Mesh.Centre, Placement = p_Mesh.Placement, UserData = p_Part.Key,
+                Vertices = s_Used.Select(p_V => p_Mesh.Vertices[p_V]).ToList(),
+                Indices = s_Corners.Select(p_V => s_IndexOf[p_V]).ToList(),
+                Triangles = p_Part.Select(p_I => p_Mesh.Triangles[p_I]).ToList(),
+            };
+        });
     }
 
     private static Vector4 Point(Vector3 p_Value) => new(p_Value, 0f);
@@ -411,7 +433,10 @@ public static class HkPhysicsBuilder
         return p_Shape;
     }
 
-    /// <summary>The triangles of the meshes, placed, as a compressed mesh of big triangles behind a MOPP.</summary>
+    /// <summary>
+    /// The triangles of the meshes, placed, as a compressed mesh of big triangles behind a MOPP, each
+    /// with its part and material, which a ray that hits it reads, as in BF3's own.
+    /// </summary>
     private static HkpShape Mesh(List<hkpCollisionShape> p_Meshes)
     {
         var s_Vertices = new List<Vector4>();
@@ -421,9 +446,12 @@ public static class HkPhysicsBuilder
             var s_Base = s_Vertices.Count;
             s_Vertices.AddRange(s_Leaf.Vertices.Select(p_V => Point(s_Leaf.Placement.Apply(p_V))));
             for (var i = 0; i + 2 < s_Leaf.Indices.Count; i += 3)
+            {
+                var (s_Part, s_Material) = s_Leaf.Triangles.Count > 0 ? s_Leaf.Triangles[i / 3] : (s_Leaf.UserData, 0);
                 s_Triangles.Add(new HkpCompressedMeshShape.BigTriangle(
                     (ushort)(s_Base + s_Leaf.Indices[i]), (ushort)(s_Base + s_Leaf.Indices[i + 1]), (ushort)(s_Base + s_Leaf.Indices[i + 2]),
-                    s_Leaf.UserData, 0, 0xFFFF));
+                    s_Part, s_Material, 0, 0xFFFF));
+            }
         }
 
         if (s_Vertices.Count > ushort.MaxValue)
