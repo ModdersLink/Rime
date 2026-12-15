@@ -24,8 +24,11 @@ public interface IReplacesEntries
     IReadOnlyList<EntryReplacement> Replacements { get; }
 }
 
-/// <summary>An asset's entries and state from now on.</summary>
-public sealed record EntryReplacement(AssetKey Asset, AssetChangeState State, IReadOnlyList<ChangeEntry> Entries);
+/// <summary>
+/// An asset's entries and state from now on. An added or removed asset belongs to a change group as a whole
+/// (<paramref name="Group"/>); left out, it goes into the active group when the step is done.
+/// </summary>
+public sealed record EntryReplacement(AssetKey Asset, AssetChangeState State, IReadOnlyList<ChangeEntry> Entries, string? Group = null);
 
 /// <summary>
 /// One game's change entries: what the project saves, and what makes an asset <b>patched</b> (different from the
@@ -85,6 +88,16 @@ public sealed class ChangeLog
             return Current(p_Asset).State;
     }
 
+    /// <summary>The change group an added or removed asset belongs to; none for a game asset (its entries carry theirs).</summary>
+    public string? GroupOf(AssetKey p_Asset)
+    {
+        lock (m_Lock)
+        {
+            var s_Current = Current(p_Asset);
+            return s_Current.State == AssetChangeState.Game ? null : s_Current.Group ?? "";
+        }
+    }
+
     /// <summary>The asset's entries in order, compacted (<see cref="ChangeCompactor"/>), fixed ones included.</summary>
     public IReadOnlyList<ChangeEntry> EntriesOf(AssetKey p_Asset)
     {
@@ -104,9 +117,11 @@ public sealed class ChangeLog
 
     /// <summary>
     /// The project's saved state of an asset, loaded when the asset is first opened: its state and entries, of which
-    /// <paramref name="p_Conflicted"/> weren't applied. They come before any edit of this session.
+    /// <paramref name="p_Conflicted"/> weren't applied, and the group an added or removed asset belongs to. They come
+    /// before any edit of this session.
     /// </summary>
-    public void Load(AssetKey p_Asset, AssetChangeState p_State, IEnumerable<ChangeEntry> p_Entries, IEnumerable<ChangeEntry>? p_Conflicted = null)
+    public void Load(AssetKey p_Asset, AssetChangeState p_State, IEnumerable<ChangeEntry> p_Entries, IEnumerable<ChangeEntry>? p_Conflicted = null,
+        string? p_Group = null)
     {
         lock (m_Lock)
         {
@@ -115,7 +130,7 @@ public sealed class ChangeLog
                 throw new InvalidOperationException($"{p_Asset} was edited before its saved changes were loaded.");
             s_List.Clear();
             var s_Entries = p_Entries.ToList();
-            s_List.Add(new Item(c_Loaded, null, new EntryReplacement(p_Asset, p_State, s_Entries)));
+            s_List.Add(new Item(c_Loaded, null, new EntryReplacement(p_Asset, p_State, s_Entries, p_Group)));
             foreach (var s_Entry in p_Conflicted ?? [])
                 m_Fixed.Add(s_Entry);
         }
@@ -178,9 +193,15 @@ public sealed class ChangeLog
 
             if (p_C is IReplacesEntries s_Replaces)
             {
-                // A replaced list keeps the groups its entries have.
+                // A replaced list keeps the groups its entries have; an asset added or removed without a group
+                // goes into the step's.
                 foreach (var s_Replacement in s_Replaces.Replacements)
-                    s_Items.Add((s_Replacement.Asset, new Item(0, null, s_Replacement)));
+                {
+                    var s_Grouped = s_Replacement.State != AssetChangeState.Game && s_Replacement.Group is null
+                        ? s_Replacement with { Group = p_Group }
+                        : s_Replacement;
+                    s_Items.Add((s_Replacement.Asset, new Item(0, null, s_Grouped)));
+                }
             }
 
             foreach (var s_Entry in p_C.Entries)
@@ -224,15 +245,15 @@ public sealed class ChangeLog
     }
 
     /// <summary>The asset's state and entries: the last replaced list (or the game's, none) and the entries after it.</summary>
-    private (AssetChangeState State, List<ChangeEntry> Entries) Current(AssetKey p_Asset)
+    private (AssetChangeState State, List<ChangeEntry> Entries, string? Group) Current(AssetKey p_Asset)
     {
         if (!m_Items.TryGetValue(p_Asset, out var s_List))
-            return (AssetChangeState.Game, []);
+            return (AssetChangeState.Game, [], null);
         var s_Start = s_List.FindLastIndex(p_I => p_I.Replacement is not null);
-        var s_State = s_Start >= 0 ? s_List[s_Start].Replacement!.State : AssetChangeState.Game;
-        var s_Entries = s_Start >= 0 ? s_List[s_Start].Replacement!.Entries.ToList() : new List<ChangeEntry>();
+        var s_Replacement = s_Start >= 0 ? s_List[s_Start].Replacement : null;
+        var s_Entries = s_Replacement?.Entries.ToList() ?? new List<ChangeEntry>();
         s_Entries.AddRange(s_List.Skip(s_Start + 1).Select(p_I => p_I.Entry!));
-        return (s_State, s_Entries);
+        return (s_Replacement?.State ?? AssetChangeState.Game, s_Entries, s_Replacement?.Group);
     }
 
     private bool IsFixedLocked(ChangeEntry p_Entry) => m_Fixed.Contains(p_Entry);

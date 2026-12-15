@@ -76,6 +76,12 @@
         <DataTemplate DataType="dialogs:OptionsDialogViewModel">
             <dialogViews:OptionsView />
         </DataTemplate>
+        <DataTemplate DataType="dialogs:ExportPatchDialogViewModel">
+            <dialogViews:ExportPatchView />
+        </DataTemplate>
+        <DataTemplate DataType="dialogs:OpenPatchesDialogViewModel">
+            <dialogViews:OpenPatchesView />
+        </DataTemplate>
     </Application.DataTemplates>
 
     <Application.Styles>

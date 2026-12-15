@@ -243,6 +243,117 @@ public partial class MainViewModel : ViewModelBase
         }
     }
 
+    // ---- Patches (phase 6) ----
+
+    /// <summary>
+    /// File → Export Patch: exports change groups as a <c>.rimepatch</c>. A selection that depends on other groups is
+    /// refused with a choice: pull those changes in, or move them into a dependency mod (its own group and patch) that
+    /// this one requires.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(HasProject))]
+    private async Task ExportPatch()
+    {
+        if (Dialogs is null || Project is not { } s_Project)
+            return;
+        var s_Dialog = new ExportPatchDialogViewModel(Dialogs, s_Project);
+        if (!await Dialogs.ShowAsync(s_Dialog) || s_Dialog.SelectedGame is not { } s_Game)
+            return;
+
+        var s_Request = new PatchExportRequest(s_Dialog.CheckedGroups, s_Dialog.Id.Trim()) { Author = s_Dialog.Author.Trim() };
+        var s_Report = new List<string>();
+        try
+        {
+            PatchExportResult s_Result;
+            try
+            {
+                s_Result = s_Project.ExportPatch(s_Game, s_Request, s_Dialog.FilePath);
+            }
+            catch (PatchDependencyException s_Dependent)
+            {
+                var s_Plan = s_Dependent.Plan;
+                var s_Message = $"{s_Dependent.Message}\n\n{List(s_Plan.Missing.Select(p_M => p_M.ToString()))}\n\n" +
+                                "Pull them into this patch, or move them into a dependency mod (a group and patch of their own) that this patch requires?";
+                var s_Choice = await Dialogs.ChooseAsync("Export Patch", s_Message, ["Pull them in", "Make a dependency mod"]);
+                if (s_Choice is null)
+                    return;
+                if (s_Choice == 0)
+                {
+                    s_Result = s_Project.ExportPatch(s_Game, s_Request with { PullIn = true }, s_Dialog.FilePath);
+                }
+                else
+                {
+                    var s_Base = UniqueGroupName(s_Project, s_Request.Id + "-base");
+                    s_Project.SplitOut(s_Game, s_Plan, s_Base);
+                    var s_BasePath = Path.Combine(Path.GetDirectoryName(s_Dialog.FilePath)!, s_Base + RimeLib.Modding.RimePatch.Extension);
+                    var s_BaseResult = s_Project.ExportPatch(s_Game, new PatchExportRequest(new HashSet<string> { s_Base }, s_Base) { Author = s_Request.Author }, s_BasePath);
+                    s_Report.Add($"Moved {s_Plan.Missing.Count} change{(s_Plan.Missing.Count == 1 ? "" : "s")} into the new group {s_Base}, exported as {s_BasePath} (version {s_BaseResult.Patch.Manifest.Version}).");
+                    s_Result = s_Project.ExportPatch(s_Game,
+                        s_Request with { Requires = [new RimeLib.Modding.PatchRequirement(s_Base, s_BaseResult.Patch.Manifest.Version)] }, s_Dialog.FilePath);
+                }
+            }
+
+            var s_Manifest = s_Result.Patch.Manifest;
+            s_Report.Insert(0, $"Exported {s_Manifest.Id} version {s_Manifest.Version} to {s_Dialog.FilePath}.");
+            if (s_Manifest.Requires.Count > 0)
+                s_Report.Add("It requires " + string.Join(", ", s_Manifest.Requires) + ".");
+            if (s_Result.NotChecked.Count > 0)
+                s_Report.Add($"Not checked against the game (not mounted): {string.Join(", ", s_Result.NotChecked.Take(10))}{(s_Result.NotChecked.Count > 10 ? ", …" : "")}");
+            Status = s_Report[0];
+            PendingChanges.Refresh();
+            await Dialogs.ShowMessageAsync("Export Patch", string.Join("\n\n", s_Report));
+        }
+        catch (PatchCheckException s_Check)
+        {
+            await Dialogs.ShowErrorAsync("Export Patch", $"{s_Check.Message} Nothing was written.\n\n" +
+                                                         List(s_Check.Check.Problems.Where(p_P => p_P.Kind == RimeLib.Modding.PatchProblemKind.Conflict).Select(p_P => p_P.ToString())));
+        }
+        catch (Exception s_Ex) when (s_Ex is InvalidOperationException or ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            await Dialogs.ShowErrorAsync("Export Patch", string.Join("\n\n", s_Report.Append(s_Ex.Message)));
+        }
+    }
+
+    /// <summary>File → Open Patches: opens patches into the project, in load order, as one undoable step.</summary>
+    [RelayCommand(CanExecute = nameof(HasProject))]
+    private async Task OpenPatches()
+    {
+        if (Dialogs is null || Project is not { } s_Project)
+            return;
+        var s_Dialog = new OpenPatchesDialogViewModel(Dialogs, s_Project);
+        if (!await Dialogs.ShowAsync(s_Dialog) || s_Dialog.SelectedGame is not { } s_Game)
+            return;
+
+        try
+        {
+            var s_Result = s_Project.OpenPatches(s_Game, s_Dialog.Patches.Select(p_P => p_P.Patch).ToList());
+            PendingChanges.Refresh();
+            var s_Opened = $"Opened {s_Result.Applied.Count} of {s_Dialog.Patches.Count} patch{(s_Dialog.Patches.Count == 1 ? "" : "es")} into {s_Game.Game.Name}.";
+            Status = s_Opened;
+            await Dialogs.ShowMessageAsync("Open Patches", s_Result.Problems.Count == 0
+                ? s_Opened
+                : $"{s_Opened}\n\n{List(s_Result.Problems.Select(p_P => p_P.ToString()))}");
+        }
+        catch (Exception s_Ex) when (s_Ex is InvalidOperationException or ArgumentException or KeyNotFoundException)
+        {
+            await Dialogs.ShowErrorAsync("Open Patches", s_Ex.Message);
+        }
+    }
+
+    /// <summary>Lines as a bulleted list, at most 20 of them.</summary>
+    private static string List(IEnumerable<string> p_Lines)
+    {
+        var s_Lines = p_Lines.ToList();
+        return string.Join("\n", s_Lines.Take(20).Select(p_L => "• " + p_L)) + (s_Lines.Count > 20 ? $"\n… and {s_Lines.Count - 20} more" : "");
+    }
+
+    private static string UniqueGroupName(Project p_Project, string p_Name)
+    {
+        var s_Name = p_Name;
+        for (var i = 2; p_Project.File.Groups.Any(p_G => string.Equals(p_G.Name, s_Name, StringComparison.OrdinalIgnoreCase)); i++)
+            s_Name = $"{p_Name}-{i}";
+        return s_Name;
+    }
+
     /// <summary>Whether the open project has changes its files don't have yet.</summary>
     public bool HasUnsavedChanges => Project?.HasUnsavedChanges == true;
 
@@ -288,7 +399,7 @@ public partial class MainViewModel : ViewModelBase
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(WindowTitle), nameof(HasProject))]
-    [NotifyCanExecuteChangedFor(nameof(AddGameCommand), nameof(CloseProjectCommand), nameof(SaveProjectCommand))]
+    [NotifyCanExecuteChangedFor(nameof(AddGameCommand), nameof(CloseProjectCommand), nameof(SaveProjectCommand), nameof(ExportPatchCommand), nameof(OpenPatchesCommand))]
     public partial Project? Project { get; set; }
 
     public bool HasProject => Project is not null;

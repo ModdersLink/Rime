@@ -9,7 +9,7 @@ namespace RimeLib.Editor.Projects;
 /// An open project: its shared file, this machine's user file, and a session for each of its games
 /// that is located on this machine. Games are opened only through a project.
 /// </summary>
-public sealed class Project
+public sealed partial class Project
 {
     public const string Extension = ".rimeproj";
     public const string UserExtension = ".rimeproj.user";
@@ -263,12 +263,12 @@ public sealed class Project
             {
                 case Edits.AssetChangeState.Added:
                     var s_Added = s_Session.TryGetPartition(s_Name) ?? throw new InvalidOperationException($"The added partition {s_Name} is missing.");
-                    s_Store.WriteAddedPartition(s_Name, s_Added.ToJsonString(Newtonsoft.Json.Formatting.Indented));
+                    s_Store.WriteAddedPartition(s_Name, s_Added.ToJsonString(Newtonsoft.Json.Formatting.Indented), s_Added.PartitionGuid, s_Log.GroupOf(s_Asset));
                     s_Store.DeleteChanges(s_Name);
                     s_Store.DeleteRemoved(s_Name);
                     break;
                 case Edits.AssetChangeState.Removed:
-                    s_Store.WriteRemoved(s_Name, s_Removed[s_Name]);
+                    s_Store.WriteRemoved(s_Name, s_Removed[s_Name], s_Log.GroupOf(s_Asset));
                     s_Store.DeleteChanges(s_Name);
                     s_Store.DeleteAddedPartition(s_Name);
                     break;

@@ -42,6 +42,9 @@
                 <Separator />
                 <MenuItem Header="_Add Game…" Command="{Binding AddGameCommand}" />
                 <Separator />
+                <MenuItem Header="_Export Patch…" Command="{Binding ExportPatchCommand}" />
+                <MenuItem Header="Open _Patches…" Command="{Binding OpenPatchesCommand}" />
+                <Separator />
                 <MenuItem Header="_Close Project" Command="{Binding CloseProjectCommand}" />
             </MenuItem>
             <MenuItem Header="_Edit">

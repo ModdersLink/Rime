@@ -139,14 +139,21 @@ public static class PartitionReset
     }
 }
 
-/// <summary>Moves entries of one asset to another change group (the objects don't change).</summary>
+/// <summary>
+/// Moves entries of one asset to another change group (the objects don't change). An added or removed asset moves
+/// as a whole: <paramref name="p_AssetGroup"/> is the group it belongs to afterwards.
+/// </summary>
 public sealed class RegroupCommand : IUndoableCommand, IReplacesEntries
 {
-    public RegroupCommand(AssetKey p_Asset, AssetChangeState p_State, IReadOnlyList<ChangeEntry> p_Entries, ISet<ChangeEntry> p_Moving, string p_Group)
+    public RegroupCommand(AssetKey p_Asset, AssetChangeState p_State, IReadOnlyList<ChangeEntry> p_Entries, ISet<ChangeEntry> p_Moving, string p_Group,
+        string? p_AssetGroup = null)
     {
-        Description = $"Move {p_Moving.Count} change{(p_Moving.Count == 1 ? "" : "s")} to {p_Group}";
+        Description = p_State == AssetChangeState.Game || p_Moving.Count > 0
+            ? $"Move {p_Moving.Count} change{(p_Moving.Count == 1 ? "" : "s")} to {p_Group}"
+            : $"Move {p_Asset.Name} to {p_Group}";
         // New entry objects for the moved ones; the others (fixed ones too) stay the same objects.
-        Replacements = [new EntryReplacement(p_Asset, p_State, p_Entries.Select(p_E => p_Moving.Contains(p_E) ? p_E.WithGroup(p_Group) : p_E).ToList())];
+        Replacements = [new EntryReplacement(p_Asset, p_State, p_Entries.Select(p_E => p_Moving.Contains(p_E) ? p_E.WithGroup(p_Group) : p_E).ToList(),
+            p_State == AssetChangeState.Game ? null : p_AssetGroup ?? "")];
         Changes = [new ObjectChange(p_Asset, null, "", ObjectChangeKind.Entries)];
     }
 
@@ -174,7 +181,8 @@ public sealed class AddPartitionCommand : IUndoableCommand, IReplacesEntries
     private readonly GameSession m_Session;
     private readonly DatabasePartitionBase m_Partition;
 
-    public AddPartitionCommand(GameSession p_Session, DatabasePartitionBase p_Partition)
+    /// <param name="p_Group">The change group it belongs to; none for the active group.</param>
+    public AddPartitionCommand(GameSession p_Session, DatabasePartitionBase p_Partition, string? p_Group = null)
     {
         if (p_Session.TryGetPartition(p_Partition.Name) is not null || p_Session.IsRemoved(p_Partition.Name))
             throw new InvalidOperationException($"The game already has a partition named {p_Partition.Name}.");
@@ -182,7 +190,7 @@ public sealed class AddPartitionCommand : IUndoableCommand, IReplacesEntries
         m_Partition = p_Partition;
         var s_Asset = AssetKey.Partition(p_Partition.Name);
         Description = $"Add {p_Partition.Name}";
-        Replacements = [new EntryReplacement(s_Asset, AssetChangeState.Added, [])];
+        Replacements = [new EntryReplacement(s_Asset, AssetChangeState.Added, [], p_Group)];
         Changes = [new ObjectChange(s_Asset, null, "", ObjectChangeKind.Asset)];
     }
 
@@ -211,14 +219,15 @@ public sealed class RemovePartitionCommand : IUndoableCommand, IReplacesEntries
     private readonly DatabasePartitionBase m_Partition;
     private readonly bool m_Added;
 
-    public RemovePartitionCommand(GameSession p_Session, string p_Name)
+    /// <param name="p_Group">The change group a removed game partition belongs to; none for the active group.</param>
+    public RemovePartitionCommand(GameSession p_Session, string p_Name, string? p_Group = null)
     {
         m_Session = p_Session;
         m_Partition = p_Session.TryGetPartition(p_Name) ?? throw new InvalidOperationException($"There is no partition {p_Name}.");
         m_Added = p_Session.IsAdded(p_Name);
         var s_Asset = AssetKey.Partition(m_Partition.Name);
         Description = $"Remove {m_Partition.Name}";
-        Replacements = [new EntryReplacement(s_Asset, m_Added ? AssetChangeState.Game : AssetChangeState.Removed, [])];
+        Replacements = [new EntryReplacement(s_Asset, m_Added ? AssetChangeState.Game : AssetChangeState.Removed, [], m_Added ? null : p_Group)];
         Changes = [new ObjectChange(s_Asset, null, "", ObjectChangeKind.Asset)];
     }
 

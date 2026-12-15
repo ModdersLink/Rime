@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Threading.Tasks;
 
 namespace RimeLib.UI.ViewModels.Dialogs;
@@ -16,4 +17,16 @@ public interface IDialogService
     Task<bool> ConfirmAsync(string p_Title, string p_Message);
 
     Task ShowErrorAsync(string p_Title, string p_Message);
+
+    /// <summary>A message with an OK button.</summary>
+    Task ShowMessageAsync(string p_Title, string p_Message);
+
+    /// <summary>Asks to pick one of <paramref name="p_Choices"/> (buttons, the first the default); none when cancelled.</summary>
+    Task<int?> ChooseAsync(string p_Title, string p_Message, IReadOnlyList<string> p_Choices);
+
+    /// <summary>Picks where to save a file of one type (<paramref name="p_Extension"/> with its dot).</summary>
+    Task<string?> PickSaveFileAsync(string p_Title, string p_SuggestedName, string p_Extension, string p_TypeName);
+
+    /// <summary>Picks files of one type to open, several allowed; empty when cancelled.</summary>
+    Task<IReadOnlyList<string>> PickOpenFilesAsync(string p_Title, string p_Extension, string p_TypeName);
 }

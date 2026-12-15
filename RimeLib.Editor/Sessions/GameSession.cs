@@ -305,18 +305,19 @@ public sealed class GameSession
     public void AttachStore(ChangeStore p_Store)
     {
         Store = p_Store;
+        var s_Removed = p_Store.RemovedPartitions.ToDictionary(p_N => p_N, p_N => p_Store.ReadRemoved(p_N)!, StringComparer.OrdinalIgnoreCase);
         lock (m_PinLock)
         {
             foreach (var s_Name in p_Store.AddedPartitions)
                 m_Added[s_Name] = null;
-            foreach (var s_Name in p_Store.RemovedPartitions)
-                m_Removed[s_Name] = p_Store.ReadRemoved(s_Name)!.PartitionGuid;
+            foreach (var (s_Name, s_Mark) in s_Removed)
+                m_Removed[s_Name] = s_Mark.PartitionGuid;
         }
 
         foreach (var s_Name in p_Store.AddedPartitions)
-            History.Log.Load(Edits.AssetKey.Partition(s_Name), Edits.AssetChangeState.Added, []);
-        foreach (var s_Name in p_Store.RemovedPartitions)
-            History.Log.Load(Edits.AssetKey.Partition(s_Name), Edits.AssetChangeState.Removed, []);
+            History.Log.Load(Edits.AssetKey.Partition(s_Name), Edits.AssetChangeState.Added, [], p_Group: p_Store.AddedGroup(s_Name));
+        foreach (var (s_Name, s_Mark) in s_Removed)
+            History.Log.Load(Edits.AssetKey.Partition(s_Name), Edits.AssetChangeState.Removed, [], p_Group: s_Mark.Group);
     }
 
     /// <summary>Partitions the project adds, by name.</summary>

@@ -117,6 +117,21 @@ public sealed class ChangeEntry
     }
 
     /// <summary>
+    /// A set made from other values: what the field (and, for a set inside a list element, the element) holds now.
+    /// Used when a later patch overrides what an earlier one set, so the entry checks against what it replaces.
+    /// </summary>
+    public ChangeEntry Rebased(JToken? p_Old, JToken? p_Element)
+    {
+        if (Operation != ChangeOperation.Set)
+            throw new InvalidOperationException("Only a set can be rebased.");
+        return new ChangeEntry
+        {
+            Operation = ChangeOperation.Set, Group = Group, Instance = Instance, Path = Path, Old = p_Old, New = New,
+            Element = Element is null ? null : p_Element,
+        };
+    }
+
+    /// <summary>
     /// The entry as JSON, keys in a fixed order and only those its operation uses, so saving the same entries
     /// always writes the same text. A neighbour or element that doesn't exist is left out; one that is a null
     /// reference is written as <c>null</c>, so the two stay distinct.
@@ -232,6 +247,12 @@ public sealed class PartitionChanges
     /// </summary>
     public bool Removed { get; init; }
 
+    /// <summary>
+    /// The change group a removal (or, in an added-partition mark, an addition) belongs to; entries carry their own.
+    /// Written only when set.
+    /// </summary>
+    public string? Group { get; init; }
+
     public List<ChangeEntry> Entries { get; init; } = new();
 
     public JObject ToJson()
@@ -243,6 +264,8 @@ public sealed class PartitionChanges
         };
         if (Removed)
             s_Json["removed"] = true;
+        if (!string.IsNullOrEmpty(Group))
+            s_Json["group"] = Group;
         s_Json["entries"] = new JArray(Entries.Select(p_E => (object)p_E.ToJson()));
         return s_Json;
     }
@@ -262,6 +285,7 @@ public sealed class PartitionChanges
         Name = p_Json.Value<string>("partition") ?? throw new FormatException("Changes have no 'partition'."),
         PartitionGuid = new GUID(p_Json.Value<string>("partitionGuid") ?? throw new FormatException("Changes have no 'partitionGuid'.")),
         Removed = p_Json.Value<bool?>("removed") ?? false,
+        Group = p_Json.Value<string>("group"),
         Entries = (p_Json["entries"] as JArray ?? new JArray()).Select(p_E => ChangeEntry.FromJson((JObject)p_E)).ToList(),
     };
 }

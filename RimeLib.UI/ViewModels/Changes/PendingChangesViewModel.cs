@@ -247,9 +247,9 @@ public sealed partial class PendingChangesViewModel : Tool
                 : null,
         };
 
-        // By group: the assets with entries in it.
+        // By group: the assets with entries in it, and the assets it adds or removes.
         var s_ByGroup = new SortedDictionary<string, List<(AssetKey Asset, List<ChangeEntry> Entries)>>(StringComparer.OrdinalIgnoreCase);
-        var s_Whole = new List<ChangeNode>();
+        var s_WholeByGroup = new Dictionary<string, List<(AssetKey Asset, AssetChangeState State, bool Unsaved)>>(StringComparer.OrdinalIgnoreCase);
         foreach (var s_Asset in s_Patched)
         {
             p_Assets++;
@@ -260,16 +260,12 @@ public sealed partial class PendingChangesViewModel : Tool
             var s_State = s_Log.StateOf(s_Asset);
             if (s_State != AssetChangeState.Game)
             {
-                s_Whole.Add(new ChangeNode
-                {
-                    Kind = ChangeNodeKind.Asset,
-                    Key = $"{s_Key}/w/{s_Asset.Name}",
-                    Text = s_Asset.Name,
-                    Detail = s_State == AssetChangeState.Added ? "added" : "removed",
-                    Game = p_Game,
-                    Asset = s_Asset.Name,
-                    IsUnsaved = s_Unsaved,
-                });
+                var s_AssetGroup = s_Log.GroupOf(s_Asset) ?? "";
+                if (!s_WholeByGroup.TryGetValue(s_AssetGroup, out var s_Whole))
+                    s_WholeByGroup[s_AssetGroup] = s_Whole = new();
+                s_Whole.Add((s_Asset, s_State, s_Unsaved));
+                if (!s_ByGroup.ContainsKey(s_AssetGroup))
+                    s_ByGroup[s_AssetGroup] = new();
                 continue;
             }
 
@@ -284,15 +280,32 @@ public sealed partial class PendingChangesViewModel : Tool
         foreach (var (s_Group, s_Assets) in s_ByGroup)
         {
             var s_GroupKey = $"{s_Key}/{s_Group}";
+            var s_WholeAssets = s_WholeByGroup.GetValueOrDefault(s_Group) ?? [];
             var s_GroupNode = new ChangeNode
             {
                 Kind = ChangeNodeKind.Group,
                 Key = s_GroupKey,
                 Text = s_Group + (s_Group == m_Project!.ActiveGroup ? "  (active)" : ""),
-                Detail = $"{s_Assets.Sum(p_A => p_A.Entries.Count):N0} changes in {s_Assets.Count:N0} assets",
+                Detail = $"{s_Assets.Sum(p_A => p_A.Entries.Count):N0} changes in {s_Assets.Count:N0} assets"
+                         + (s_WholeAssets.Count > 0 ? $", {s_WholeAssets.Count:N0} added or removed" : ""),
                 Game = p_Game,
                 Group = s_Group,
             };
+
+            foreach (var (s_Asset, s_State, s_Unsaved) in s_WholeAssets)
+            {
+                s_GroupNode.Children.Add(new ChangeNode
+                {
+                    Kind = ChangeNodeKind.Asset,
+                    Key = $"{s_GroupKey}/w/{s_Asset.Name}",
+                    Text = s_Asset.Name,
+                    Detail = s_State == AssetChangeState.Added ? "added" : "removed",
+                    Game = p_Game,
+                    Group = s_Group,
+                    Asset = s_Asset.Name,
+                    IsUnsaved = s_Unsaved,
+                });
+            }
 
             foreach (var (s_Asset, s_Entries) in s_Assets)
             {
@@ -331,14 +344,6 @@ public sealed partial class PendingChangesViewModel : Tool
             }
 
             s_Node.Children.Add(s_GroupNode);
-        }
-
-        if (s_Whole.Count > 0)
-        {
-            var s_Section = new ChangeNode { Kind = ChangeNodeKind.Section, Key = $"{s_Key}/whole", Text = "Added and removed assets", Detail = $"{s_Whole.Count:N0}", Game = p_Game };
-            foreach (var s_Child in s_Whole)
-                s_Section.Children.Add(s_Child);
-            s_Node.Children.Add(s_Section);
         }
 
         // Saved changes of partitions not opened this session (they apply when the partition is first opened).
@@ -437,9 +442,18 @@ public sealed partial class PendingChangesViewModel : Tool
             {
                 var s_Key = AssetKey.Partition(s_Asset);
                 var s_Entries = s_Log.EntriesOf(s_Key);
+                var s_State = s_Log.StateOf(s_Key);
+                if (s_State != AssetChangeState.Game)
+                {
+                    // An added or removed asset moves as a whole.
+                    if (s_Log.GroupOf(s_Key) != s_Target)
+                        s_Session.History.Execute(new RegroupCommand(s_Key, s_State, s_Entries, new HashSet<ChangeEntry>(), s_Target, s_Target));
+                    continue;
+                }
+
                 var s_Moving = new HashSet<ChangeEntry>(s_Entries.Where(p_E => Picks(p_Node, s_Asset, p_E) && p_E.Group != s_Target), ReferenceEqualityComparer.Instance);
                 if (s_Moving.Count > 0)
-                    s_Session.History.Execute(new RegroupCommand(s_Key, s_Log.StateOf(s_Key), s_Entries, s_Moving, s_Target));
+                    s_Session.History.Execute(new RegroupCommand(s_Key, s_State, s_Entries, s_Moving, s_Target));
             }
 
             s_Step.Commit();

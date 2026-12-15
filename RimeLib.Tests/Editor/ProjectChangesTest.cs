@@ -224,6 +224,38 @@ public sealed class ProjectChangesTest : IDisposable
         Assert.False(Directory.Exists(Path.Combine(m_Project.Folder, "changes", "bf3")) && Directory.EnumerateFiles(Path.Combine(m_Project.Folder, "changes", "bf3"), "*", SearchOption.AllDirectories).Any());
     }
 
+    /// <summary>Added and removed partitions belong to the group they were added or removed in, and move as a whole.</summary>
+    [Fact]
+    public void AddedAndRemovedPartitions_BelongToAGroup()
+    {
+        var (s_Session, s_Entry) = Open();
+        var s_Log = s_Session.History.Log;
+        var s_New = ChangeEntryTest.Read(c_Engine, ChangeEntryTest.GameFile(c_Engine));
+        s_New.Name = "levels/test/added";
+        s_New.PartitionGuid = new GUID(Guid.Parse("40000000-0000-0000-0000-000000000000"));
+        var s_AddedKey = AssetKey.Partition(s_New.Name);
+
+        s_Log.ActiveGroup = "Props";
+        s_Session.History.Execute(new AddPartitionCommand(s_Session, s_New));
+        s_Log.ActiveGroup = "Cleanup";
+        s_Session.History.Execute(new RemovePartitionCommand(s_Session, c_Name));
+        Assert.Equal("Props", s_Log.GroupOf(s_AddedKey));
+        Assert.Equal("Cleanup", s_Log.GroupOf(s_Asset));
+
+        // Moving the added partition is a step; undoing it moves it back.
+        s_Session.History.Execute(new RegroupCommand(s_AddedKey, AssetChangeState.Added, [], new HashSet<ChangeEntry>(), "Cleanup", "Cleanup"));
+        Assert.Equal("Cleanup", s_Log.GroupOf(s_AddedKey));
+        s_Session.History.Undo();
+        Assert.Equal("Props", s_Log.GroupOf(s_AddedKey));
+        Assert.Equal(AssetChangeState.Added, s_Log.StateOf(s_AddedKey));
+
+        m_Project.SaveChanges(s_Entry);
+        var (s_Reopened, _) = Open();
+        Assert.Equal("Props", s_Reopened.History.Log.GroupOf(s_AddedKey));
+        Assert.Equal("Cleanup", s_Reopened.History.Log.GroupOf(s_Asset));
+        Assert.Null(s_Reopened.History.Log.GroupOf(AssetKey.Partition("levels/test/other")));
+    }
+
     [Fact]
     public void Fingerprint_FollowsTheLayoutFiles()
     {

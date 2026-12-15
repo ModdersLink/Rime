@@ -7,6 +7,8 @@ namespace RimeLib.Modding;
 /// <item><c>changes/&lt;alias&gt;/&lt;partition&gt;.removed.json</c>: a game partition the project removes. A file of its own
 /// rather than a flag inside the changes file, so opening a project knows what is removed from the file names alone,
 /// without reading every change file (they are read when their partition is first opened);</item>
+/// <item><c>changes/&lt;alias&gt;/&lt;partition&gt;.added.json</c>: which change group an added partition belongs to (the
+/// partition file itself is the engine's partition JSON, with no room for it);</item>
 /// <item><c>assets/&lt;alias&gt;/&lt;partition&gt;.partition.json</c>: a partition the project adds, whole, in its engine's
 /// partition JSON (an added asset has no game original to record entries against).</item>
 /// </list>
@@ -27,10 +29,12 @@ public sealed class ChangeStore
     public const string ChangesExtension = ".changes.json";
     public const string PartitionExtension = ".partition.json";
     public const string RemovedExtension = ".removed.json";
+    public const string AddedExtension = ".added.json";
 
     private readonly Dictionary<string, string> m_Changed = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> m_Removed = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> m_Added = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> m_AddedMarks = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Reads which assets have files (their contents are read when asked for).</summary>
     public ChangeStore(string p_ProjectFolder, string p_GameAlias)
@@ -40,6 +44,7 @@ public sealed class ChangeStore
         Scan(ChangesFolder, ChangesExtension, m_Changed);
         Scan(ChangesFolder, RemovedExtension, m_Removed);
         Scan(AssetsFolder, PartitionExtension, m_Added);
+        Scan(ChangesFolder, AddedExtension, m_AddedMarks);
     }
 
     public string ChangesFolder { get; }
@@ -58,10 +63,10 @@ public sealed class ChangeStore
     public PartitionChanges? ReadRemoved(string p_Partition) =>
         m_Removed.TryGetValue(p_Partition, out var s_Path) ? PartitionChanges.FromText(File.ReadAllText(s_Path)) : null;
 
-    public void WriteRemoved(string p_Partition, Frostbite.Core.GUID p_PartitionGuid)
+    public void WriteRemoved(string p_Partition, Frostbite.Core.GUID p_PartitionGuid, string? p_Group = null)
     {
         var s_Path = PathOf(ChangesFolder, p_Partition, RemovedExtension);
-        WriteText(s_Path, new PartitionChanges { Name = p_Partition, PartitionGuid = p_PartitionGuid, Removed = true }.ToText());
+        WriteText(s_Path, new PartitionChanges { Name = p_Partition, PartitionGuid = p_PartitionGuid, Removed = true, Group = p_Group }.ToText());
         m_Removed[p_Partition] = s_Path;
     }
 
@@ -101,17 +106,32 @@ public sealed class ChangeStore
     public string? ReadAddedPartition(string p_Partition) =>
         m_Added.TryGetValue(p_Partition, out var s_Path) ? File.ReadAllText(s_Path) : null;
 
-    public void WriteAddedPartition(string p_Partition, string p_Json)
+    /// <summary>The change group an added partition belongs to, or none (saved before groups were recorded for them).</summary>
+    public string? AddedGroup(string p_Partition) =>
+        m_AddedMarks.TryGetValue(p_Partition, out var s_Path) ? PartitionChanges.FromText(File.ReadAllText(s_Path)).Group : null;
+
+    /// <summary>An added partition's GUID as its mark records it, or none.</summary>
+    public Frostbite.Core.GUID? AddedGuid(string p_Partition) =>
+        m_AddedMarks.TryGetValue(p_Partition, out var s_Path) ? PartitionChanges.FromText(File.ReadAllText(s_Path)).PartitionGuid : null;
+
+    /// <summary>Writes an added partition, whole, and the mark that says which group it belongs to.</summary>
+    public void WriteAddedPartition(string p_Partition, string p_Json, Frostbite.Core.GUID p_PartitionGuid, string? p_Group = null)
     {
         var s_Path = PathOf(AssetsFolder, p_Partition, PartitionExtension);
         WriteText(s_Path, p_Json);
         m_Added[p_Partition] = s_Path;
+
+        var s_Mark = PathOf(ChangesFolder, p_Partition, AddedExtension);
+        WriteText(s_Mark, new PartitionChanges { Name = p_Partition, PartitionGuid = p_PartitionGuid, Group = p_Group }.ToText());
+        m_AddedMarks[p_Partition] = s_Mark;
     }
 
     public void DeleteAddedPartition(string p_Partition)
     {
         if (m_Added.Remove(p_Partition, out var s_Path))
             Delete(s_Path, AssetsFolder);
+        if (m_AddedMarks.Remove(p_Partition, out var s_Mark))
+            Delete(s_Mark, ChangesFolder);
     }
 
     /// <summary>
