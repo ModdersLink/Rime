@@ -73,6 +73,26 @@ public class HavokPhysicsData : IFbSerializable
     {
     }
 
+    public static HavokPhysicsData CreateSinglePart(Packfile.HkRootLevelContainer p_Root, HavokAabb p_Bounds, uint p_Material)
+    {
+        return new HavokPhysicsData
+        {
+            PartCount = 1,
+            Scale = 1,
+            MaterialCountUsed = 1,
+            LocalAabbs = [p_Bounds],
+            MaterialIndices = [0],
+            MaterialFlagsAndIndices = [p_Material, p_Material & 0xFF000000],
+            PartTranslationsOffset = HeaderSizeFor(4),
+            LocalAabbsOffset = HeaderSizeFor(4),
+            MaterialIndicesOffset = HeaderSizeFor(4) + 32,
+            MaterialFlagsAndIndicesOffset = HeaderSizeFor(4) + 32 + 16,
+            Relocations = [8, 20, 32, 44],
+            HavokInstance32 = Packfile.HkPackfile.Write(p_Root, 4),
+            HavokInstance64 = Packfile.HkPackfile.Write(p_Root, 8),
+        };
+    }
+
     public HavokPhysicsData(RimeReader p_Reader)
     {
         Deserialize(p_Reader);
