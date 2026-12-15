@@ -104,6 +104,7 @@ public sealed partial class Project
             Fingerprint = p_Entry.Game.Fingerprint ?? p_Entry.CurrentFingerprint,
             Groups = s_Items.Select(p_I => p_I.Group).Distinct().Order(StringComparer.OrdinalIgnoreCase).ToList(),
             Requires = p_Request.Requires.ToList(),
+            CopyOutsideChanges = File.Build.CopyOutsideChanges,
         });
 
         var (s_Check, s_NotChecked) = Check(s_Session, s_Patch);
@@ -221,6 +222,8 @@ public sealed partial class Project
                 }
 
                 s_Session.History.Execute(new AddPartitionCommand(s_Session, s_Add.Partition, s_Add.Patch));
+                if (s_Add.Bundle != s_Session.AddedBundleOf(s_Name))
+                    s_Session.History.Execute(new PlaceInBundleCommand(s_Session, s_Name, s_Add.Bundle));
             }
 
             s_Step.Commit();

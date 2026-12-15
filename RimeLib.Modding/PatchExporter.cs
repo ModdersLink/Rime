@@ -58,8 +58,8 @@ public sealed class ExportSource
 {
     public Dictionary<string, PartitionChanges> Changes { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Added partitions: their JSON, GUID and group.</summary>
-    public Dictionary<string, (string Json, GUID PartitionGuid, string Group)> Added { get; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Added partitions: their JSON, GUID, group and the bundle they go into (none: the level's main bundle).</summary>
+    public Dictionary<string, (string Json, GUID PartitionGuid, string Group, string? Bundle)> Added { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Removed game partitions: their GUID and group.</summary>
     public Dictionary<string, (GUID PartitionGuid, string Group)> Removed { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -73,7 +73,7 @@ public sealed class ExportSource
         {
             var s_Json = p_Store.ReadAddedPartition(s_Name)!;
             var s_Guid = p_Store.AddedGuid(s_Name) ?? GuidOf(s_Json);
-            s_Source.Added[s_Name] = (s_Json, s_Guid, p_Store.AddedGroup(s_Name) ?? "");
+            s_Source.Added[s_Name] = (s_Json, s_Guid, p_Store.AddedGroup(s_Name) ?? "", p_Store.AddedBundle(s_Name));
         }
 
         foreach (var s_Name in p_Store.RemovedPartitions)
@@ -156,7 +156,11 @@ public static class PatchExporter
             foreach (var s_Item in s_Partition.Where(p_I => !p_I.IsEntry))
             {
                 if (s_Item.Kind == ExportItemKind.Added)
+                {
                     s_Patch.Added[s_Name] = p_Source.Added[s_Name].Json;
+                    if (p_Source.Added[s_Name].Bundle is { } s_Bundle)
+                        s_Patch.AddedBundles[s_Name] = s_Bundle;
+                }
                 else
                     s_Patch.Removed[s_Name] = p_Source.Removed[s_Name].PartitionGuid;
             }

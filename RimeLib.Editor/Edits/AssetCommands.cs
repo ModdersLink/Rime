@@ -258,6 +258,42 @@ public sealed class RemovePartitionCommand : IUndoableCommand, IReplacesEntries
     public bool TryMerge(IUndoableCommand p_Next) => false;
 }
 
+/// <summary>
+/// Chooses the bundle of the level an added partition goes into when the level is generated (phase 8); none puts it
+/// in the level's main bundle.
+/// </summary>
+public sealed class PlaceInBundleCommand : IUndoableCommand
+{
+    private readonly GameSession m_Session;
+    private readonly string m_Name;
+    private readonly string? m_Before;
+    private readonly string? m_After;
+
+    public PlaceInBundleCommand(GameSession p_Session, string p_Name, string? p_Bundle)
+    {
+        if (!p_Session.IsAdded(p_Name))
+            throw new InvalidOperationException($"{p_Name} isn't a partition the project adds.");
+        m_Session = p_Session;
+        m_Name = p_Name;
+        m_Before = p_Session.AddedBundleOf(p_Name);
+        m_After = string.IsNullOrWhiteSpace(p_Bundle) ? null : p_Bundle.Trim();
+        Description = m_After is null ? $"Place {p_Name} in the level's main bundle" : $"Place {p_Name} in {m_After}";
+        Changes = [new ObjectChange(AssetKey.Partition(p_Name), null, "", ObjectChangeKind.Asset)];
+    }
+
+    public string Description { get; }
+
+    public IReadOnlyList<ObjectChange> Changes { get; }
+
+    public IReadOnlyList<AssetEntry> Entries => [];
+
+    public void Do() => m_Session.SetAddedBundle(m_Name, m_After);
+
+    public void Undo() => m_Session.SetAddedBundle(m_Name, m_Before);
+
+    public bool TryMerge(IUndoableCommand p_Next) => false;
+}
+
 /// <summary>Takes back the removal of a game partition, as a new step (its entries put aside at removal don't come back).</summary>
 public sealed class RestorePartitionCommand : IUndoableCommand, IReplacesEntries
 {

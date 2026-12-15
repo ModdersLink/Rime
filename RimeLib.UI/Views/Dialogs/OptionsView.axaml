@@ -36,6 +36,23 @@
       </StackPanel>
     </TabItem>
 
+    <TabItem Header="Project" IsVisible="{Binding HasProject}">
+      <StackPanel Spacing="10" Margin="0,8,0,0">
+        <TextBlock Classes="dim" Text="How levels are generated from this project's patches. Saved in the project file, so everyone working on it generates the same." />
+        <StackPanel>
+          <CheckBox Content="Generate CAS superbundles" IsChecked="{Binding Cas}" />
+          <TextBlock Classes="dim" Margin="28,0,0,0"
+                     Text="CAS refers to the game's CAS data, so any asset in it can be used without copying it. Off (non-CAS) stores everything in the .sb, which stands alone and is more portable." />
+        </StackPanel>
+        <StackPanel>
+          <CheckBox Content="Copy changes to partitions outside the level into its main bundle" IsChecked="{Binding CopyOutsideChanges}" />
+          <TextBlock Classes="dim" Margin="28,0,0,0"
+                     Text="A change to something the level's superbundle doesn't ship (a shared weapon, win32/ui) loads with the level instead of being refused. Written into patches exported from now on." />
+        </StackPanel>
+        <TextBlock Classes="dim" Text="These apply when you press OK." />
+      </StackPanel>
+    </TabItem>
+
     <TabItem Header="Cache">
       <DockPanel Margin="0,8,0,0">
         <StackPanel DockPanel.Dock="Top" Spacing="4">

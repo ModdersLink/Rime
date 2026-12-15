@@ -29,6 +29,8 @@ public sealed partial class OptionsDialogViewModel : DialogViewModel
         NestAssetsByPath = p_Settings.NestAssetsByPath;
         RecentProjectCount = p_Settings.RecentProjects.Count;
         RecentGameCount = p_Settings.RecentGames.Count;
+        Cas = p_Project?.File.Build.Cas ?? false;
+        CopyOutsideChanges = p_Project?.File.Build.CopyOutsideChanges ?? false;
 
         if (p_Project is not null)
             foreach (var s_Entry in p_Project.Games)
@@ -63,9 +65,24 @@ public sealed partial class OptionsDialogViewModel : DialogViewModel
 
     public string RecentGamesText => $"Clear the recent games list ({RecentGameCount:N0}, offered by Add Game)";
 
-    /// <summary>Puts the general settings into the editor's settings (the caller saves them).</summary>
+    // ---- Project: generating levels (phase 8; saved in the project file, shared) ----
+
+    [ObservableProperty]
+    public partial bool Cas { get; set; }
+
+    [ObservableProperty]
+    public partial bool CopyOutsideChanges { get; set; }
+
+    /// <summary>Puts the general settings into the editor's settings (the caller saves them), and the project's into its file.</summary>
     public void Apply()
     {
+        if (m_Project is not null && (m_Project.File.Build.Cas != Cas || m_Project.File.Build.CopyOutsideChanges != CopyOutsideChanges))
+        {
+            m_Project.File.Build.Cas = Cas;
+            m_Project.File.Build.CopyOutsideChanges = CopyOutsideChanges;
+            m_Project.SaveProjectFile();
+        }
+
         m_Settings.RemountOnOpen = RemountOnOpen;
         m_Settings.NestAssetsByPath = NestAssetsByPath;
         if (ClearRecentProjects)

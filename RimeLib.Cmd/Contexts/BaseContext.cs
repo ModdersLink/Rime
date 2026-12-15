@@ -17,6 +17,7 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<SelectGameCommand>();
             RegisterCommand<BuildSbCommand>();
             RegisterCommand<BuildLevelCommand>();
+            RegisterCommand<GenerateLevelCommand>();
         }
 
         public override string GetShortDescription()

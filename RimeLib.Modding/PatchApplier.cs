@@ -25,8 +25,8 @@ public sealed record PatchProblem(PatchProblemKind Kind, string Patch, string? P
     public override string ToString() => $"{Kind}: {Patch}{(Partition is null ? "" : $", {Partition}")}: {Message}";
 }
 
-/// <summary>A partition a patch adds, whole, and the patch that added it.</summary>
-public sealed record AddedPartition(DatabasePartitionBase Partition, string Patch);
+/// <summary>A partition a patch adds, whole, the patch that added it, and the bundle it goes into (none: the level's main bundle).</summary>
+public sealed record AddedPartition(DatabasePartitionBase Partition, string Patch, string? Bundle = null);
 
 /// <summary>A game partition a patch removes, and the patch that removed it.</summary>
 public sealed record RemovedPartition(GUID PartitionGuid, string Patch);
@@ -126,7 +126,7 @@ public sealed class PatchApplier
                     "made on a different game build: it still applies where the partitions and values it names are the same"));
 
             foreach (var (s_Name, s_Json) in s_Patch.Added.OrderBy(p_A => p_A.Key, StringComparer.OrdinalIgnoreCase))
-                ApplyAdded(s_Result, s_State, s_Id, s_Name, s_Json);
+                ApplyAdded(s_Result, s_State, s_Id, s_Name, s_Json, s_Patch.AddedBundles.GetValueOrDefault(s_Name));
 
             foreach (var (s_Name, s_Changes) in s_Patch.Changes.OrderBy(p_C => p_C.Key, StringComparer.OrdinalIgnoreCase))
                 ApplyChanges(s_Result, s_State, s_Id, s_Name, s_Changes);
@@ -193,7 +193,7 @@ public sealed class PatchApplier
         return s_Partition;
     }
 
-    private void ApplyAdded(PatchApplyResult p_Result, State p_State, string p_Id, string p_Name, string p_Json)
+    private void ApplyAdded(PatchApplyResult p_Result, State p_State, string p_Id, string p_Name, string p_Json, string? p_Bundle)
     {
         if (p_Result.Added.TryGetValue(p_Name, out var s_Earlier))
         {
@@ -216,7 +216,7 @@ public sealed class PatchApplier
             return;
         }
 
-        p_Result.Added[p_Name] = new AddedPartition(s_Partition, p_Id);
+        p_Result.Added[p_Name] = new AddedPartition(s_Partition, p_Id, p_Bundle);
         p_State.ChangedBy[p_Name] = p_Id;
     }
 

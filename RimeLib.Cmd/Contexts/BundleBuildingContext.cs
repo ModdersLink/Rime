@@ -389,6 +389,9 @@ namespace RimeLib.Cmd.Contexts
 
         internal string BundleName => m_BundleName;
 
+        /// <summary>The bundle being built, for building blocks shared with the library (<c>RimeLib.Toolkit.Building</c>).</summary>
+        internal BundleBuilder Builder => m_Builder;
+
         internal void SetDerivedRegistry(DataContainerBase p_Registry)
         {
             m_DerivedRegistry = p_Registry;

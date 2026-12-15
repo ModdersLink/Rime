@@ -263,7 +263,8 @@ public sealed partial class Project
             {
                 case Edits.AssetChangeState.Added:
                     var s_Added = s_Session.TryGetPartition(s_Name) ?? throw new InvalidOperationException($"The added partition {s_Name} is missing.");
-                    s_Store.WriteAddedPartition(s_Name, s_Added.ToJsonString(Newtonsoft.Json.Formatting.Indented), s_Added.PartitionGuid, s_Log.GroupOf(s_Asset));
+                    s_Store.WriteAddedPartition(s_Name, s_Added.ToJsonString(Newtonsoft.Json.Formatting.Indented), s_Added.PartitionGuid, s_Log.GroupOf(s_Asset),
+                        s_Session.AddedBundleOf(s_Name));
                     s_Store.DeleteChanges(s_Name);
                     s_Store.DeleteRemoved(s_Name);
                     break;
@@ -302,6 +303,9 @@ public sealed partial class Project
         ProjectJson.Write(FilePath, File);
         GameChanged?.Invoke(this, p_Entry);
     }
+
+    /// <summary>Writes the shared project file only (settings, groups).</summary>
+    public void SaveProjectFile() => ProjectJson.Write(FilePath, File);
 
     /// <summary>Writes the user file, with what each open game has mounted.</summary>
     public void SaveUser()

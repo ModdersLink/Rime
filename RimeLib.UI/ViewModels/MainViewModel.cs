@@ -339,6 +339,66 @@ public partial class MainViewModel : ViewModelBase
         }
     }
 
+    /// <summary>The output folder last generated to, while the editor runs.</summary>
+    private string? m_GenerateOutput;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(GenerateLevelCommand))]
+    public partial bool IsGenerating { get; set; }
+
+    private bool CanGenerate() => HasProject && !IsGenerating;
+
+    /// <summary>
+    /// Build → Generate Level…: the level generated whole, from the project's changes or from patches, as its own
+    /// superbundle under an output folder; the game's files are only read (phase 8).
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanGenerate))]
+    private async Task GenerateLevel()
+    {
+        if (Dialogs is null || Project is not { } s_Project)
+            return;
+        var s_Dialog = new GenerateLevelDialogViewModel(Dialogs, s_Project,
+            m_GenerateOutput ?? Path.Combine(Path.GetDirectoryName(s_Project.FilePath) ?? "", "generated"));
+        if (!await Dialogs.ShowAsync(s_Dialog) || s_Dialog.SelectedGame is not { } s_Game || s_Dialog.SelectedLevel is not { } s_Level)
+            return;
+
+        m_GenerateOutput = s_Dialog.OutputFolder;
+        IsGenerating = true;
+        try
+        {
+            IReadOnlyList<RimeLib.Modding.RimePatch> s_Patches = s_Dialog.FromProject
+                ? [s_Project.PatchOfProject(s_Game)]
+                : s_Dialog.Patches.Patches.Select(p_P => p_P.Patch).ToList();
+            PendingChanges.Refresh();
+            var s_Progress = new Progress<string>(p_Step => Status = $"Generating {s_Level}: {p_Step}…");
+            var s_Cas = s_Dialog.Cas;
+            var s_Output = s_Dialog.OutputFolder;
+            var s_Result = await Task.Run(() => s_Project.GenerateLevelAsync(s_Game, s_Level, s_Output, s_Cas, s_Patches, s_Progress));
+
+            var s_Problems = s_Result.Applied.Problems.Select(p_P => p_P.ToString())
+                .Concat(s_Result.Problems.Select(p_P => "Error: " + p_P))
+                .Concat(s_Result.Warnings.Select(p_W => "Warning: " + p_W)).ToList();
+            var s_Summary = s_Result.HasErrors
+                ? $"Generated {s_Level} with errors; check what was refused before using it.\n\n{s_Result.SuperbundlePath}"
+                : $"Generated {s_Level} ({(s_Cas ? "CAS" : "non-CAS")}, {s_Result.Bundles} bundles, {s_Result.PartitionsWritten} partitions from the changes):\n\n{s_Result.SuperbundlePath}";
+            Status = s_Result.HasErrors ? $"Generated {s_Level} with errors." : $"Generated {s_Level}.";
+            var s_Message = s_Problems.Count == 0 ? s_Summary : $"{s_Summary}\n\n{List(s_Problems)}";
+            if (s_Result.HasErrors)
+                await Dialogs.ShowErrorAsync("Generate Level", s_Message);
+            else
+                await Dialogs.ShowMessageAsync("Generate Level", s_Message);
+        }
+        catch (Exception s_Ex) when (s_Ex is InvalidOperationException or ArgumentException or NotSupportedException or IOException or UnauthorizedAccessException)
+        {
+            Status = $"Generating {s_Level} failed.";
+            await Dialogs.ShowErrorAsync("Generate Level", s_Ex.Message);
+        }
+        finally
+        {
+            IsGenerating = false;
+        }
+    }
+
     /// <summary>Lines as a bulleted list, at most 20 of them.</summary>
     private static string List(IEnumerable<string> p_Lines)
     {
@@ -399,7 +459,7 @@ public partial class MainViewModel : ViewModelBase
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(WindowTitle), nameof(HasProject))]
-    [NotifyCanExecuteChangedFor(nameof(AddGameCommand), nameof(CloseProjectCommand), nameof(SaveProjectCommand), nameof(ExportPatchCommand), nameof(OpenPatchesCommand))]
+    [NotifyCanExecuteChangedFor(nameof(AddGameCommand), nameof(CloseProjectCommand), nameof(SaveProjectCommand), nameof(ExportPatchCommand), nameof(OpenPatchesCommand), nameof(GenerateLevelCommand))]
     public partial Project? Project { get; set; }
 
     public bool HasProject => Project is not null;

@@ -134,6 +134,55 @@ public sealed class ProjectPatchesTest : IDisposable
         Assert.Equal(s_Session.TryGetPartition(c_Name)!.ToJsonString(), s_TargetSession.TryGetPartition(c_Name)!.ToJsonString());
     }
 
+    /// <summary>An added partition's bundle is a step, saved with it, exported in the patch and opened again.</summary>
+    [Fact]
+    public void ThePatchOfTheProject_HoldsEveryGroup_WithoutBumpingVersions()
+    {
+        var (s_Project, s_Session, s_Entry) = Open("Source");
+        var s_Partition = s_Session.EditPartition(c_Name)!;
+        s_Project.File.Build.CopyOutsideChanges = true;
+        InGroup(s_Project, s_Session, "Props", () =>
+            s_Session.History.Execute(new SetValueCommand(s_Asset, ChangeEntryTest.Objects(s_Partition)[0], "Excluded", true)));
+        InGroup(s_Project, s_Session, "Other", () =>
+            s_Session.History.Execute(new SetValueCommand(s_Asset, ChangeEntryTest.Group(s_Partition), $"{c_Transforms}[1].trans.z", 9f)));
+
+        var s_Patch = s_Project.PatchOfProject(s_Entry);
+
+        Assert.Equal(["Other", "Props"], s_Patch.Manifest.Groups);
+        Assert.Equal(2, s_Patch.Changes[c_Name].Entries.Count);
+        Assert.Equal(1, s_Patch.Manifest.Version);
+        Assert.True(s_Patch.Manifest.CopyOutsideChanges);
+        Assert.All(s_Project.File.Groups, p_G => Assert.Equal(0, p_G.Version));
+        Assert.False(s_Project.HasUnsavedChanges);
+    }
+
+    [Fact]
+    public void AnAddedPartitionsBundle_IsSaved_Exported_AndOpened()
+    {
+        var (s_Project, s_Session, s_Entry) = Open("Source");
+        var s_New = ChangeEntryTest.Read(c_Engine, ChangeEntryTest.GameFile(c_Engine));
+        s_New.Name = "levels/test/added";
+        s_New.PartitionGuid = new GUID(Guid.Parse("40000000-0000-0000-0000-000000000000"));
+        s_Session.History.Execute(new AddPartitionCommand(s_Session, s_New));
+        Assert.Null(s_Session.AddedBundleOf(s_New.Name));
+
+        s_Session.History.Execute(new PlaceInBundleCommand(s_Session, s_New.Name, "levels/test/rush"));
+        Assert.Equal("levels/test/rush", s_Session.AddedBundleOf(s_New.Name));
+        s_Session.History.Undo();
+        Assert.Null(s_Session.AddedBundleOf(s_New.Name));
+        s_Session.History.Redo();
+
+        var s_Patch = s_Project.ExportPatch(s_Entry, new PatchExportRequest(Groups("Default"), "rush"), PatchPath("rush")).Patch;
+        Assert.Equal("levels/test/rush", s_Patch.AddedBundles[s_New.Name]);
+        Assert.Equal("levels/test/rush", RimePatch.Read(PatchPath("rush")).AddedBundles[s_New.Name]);
+
+        var (s_Target, s_TargetSession, s_TargetEntry) = Open("Target");
+        s_Target.OpenPatches(s_TargetEntry, [RimePatch.Read(PatchPath("rush"))]);
+        Assert.Equal("levels/test/rush", s_TargetSession.AddedBundleOf(s_New.Name));
+        s_Target.SaveChanges(s_TargetEntry);
+        Assert.Equal("levels/test/rush", new ChangeStore(s_Target.Folder, "bf3").AddedBundle(s_New.Name));
+    }
+
     /// <summary>An entry that no longer applies (kept as a conflict) makes the check refuse the export.</summary>
     [Fact]
     public void APatchThatDoesntApply_IsntWritten()

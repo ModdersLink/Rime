@@ -82,6 +82,12 @@
         <DataTemplate DataType="dialogs:OpenPatchesDialogViewModel">
             <dialogViews:OpenPatchesView />
         </DataTemplate>
+        <DataTemplate DataType="dialogs:GenerateLevelDialogViewModel">
+            <dialogViews:GenerateLevelView />
+        </DataTemplate>
+        <DataTemplate DataType="dialogs:PlaceInBundleDialogViewModel">
+            <dialogViews:PlaceInBundleView />
+        </DataTemplate>
     </Application.DataTemplates>
 
     <Application.Styles>

@@ -288,6 +288,15 @@ namespace RimeLib.Content.Mounting
         IEnumerable<string> GetBundlesInSuperbundle(string p_Superbundle);
 
         /// <summary>
+        /// A bundle's name as the superbundle's toc spells it (bundle names are otherwise given in lower case), for
+        /// writing a superbundle the way the game ships it; the name given when the mounter doesn't keep it.
+        /// </summary>
+        string GetBundleOriginalName(string p_Superbundle, string p_Bundle) => p_Bundle;
+
+        /// <summary>A superbundle's name as its toc spells it (<c>Win32/Levels/MP_001/MP_001</c>); the name given when unknown.</summary>
+        string GetSuperbundleOriginalName(string p_Superbundle) => p_Superbundle;
+
+        /// <summary>
         /// Mount a standalone superbundle that's not described in the game's manifest.
         /// </summary>
         /// <param name="p_Name">The name of the superbundle.</param>

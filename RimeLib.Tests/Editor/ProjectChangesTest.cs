@@ -274,13 +274,12 @@ public sealed class ProjectChangesTest : IDisposable
         Assert.StartsWith("sha256:", s_First);
     }
 
-    /// <summary>The build output decided 2026-12-14: new bundles and patch files by default; editing the game's files off.</summary>
+    /// <summary>Generation defaults decided 2026-12-14: non-CAS, changes outside the level refused.</summary>
     [Fact]
-    public void NewProjects_NeverEditTheGameFilesByDefault_AndHaveADefaultGroup()
+    public void NewProjects_HaveTheBuildDefaults_AndADefaultGroup()
     {
-        Assert.True(m_Project.File.Build.NewBundles);
-        Assert.True(m_Project.File.Build.PatchFiles);
-        Assert.False(m_Project.File.Build.EditGameFiles);
+        Assert.False(m_Project.File.Build.Cas);
+        Assert.False(m_Project.File.Build.CopyOutsideChanges);
         Assert.Equal("Default", m_Project.ActiveGroup);
         Assert.True(File.Exists(Path.Combine(m_Project.Folder, ".gitattributes")));
 
@@ -289,7 +288,7 @@ public sealed class ProjectChangesTest : IDisposable
         var s_Reopened = Project.Open(m_Project.FilePath);
         Assert.Equal(["Default", "Objects"], s_Reopened.File.Groups.Select(p_G => p_G.Name));
         Assert.Equal("Objects", s_Reopened.ActiveGroup);
-        Assert.False(s_Reopened.File.Build.EditGameFiles);
+        Assert.False(s_Reopened.File.Build.CopyOutsideChanges);
     }
 
     /// <summary>A mounter over partitions held in memory: only what a session needs to parse them.</summary>

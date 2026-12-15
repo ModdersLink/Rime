@@ -53,6 +53,9 @@
                 <Separator />
                 <MenuItem Header="_Options…" Command="{Binding OptionsCommand}" />
             </MenuItem>
+            <MenuItem Header="_Build">
+                <MenuItem Header="_Generate Level…" Command="{Binding GenerateLevelCommand}" />
+            </MenuItem>
             <MenuItem Header="_View">
                 <MenuItem Header="Show _FPS" ToggleType="CheckBox" IsChecked="{Binding ViewportOptions.ShowFps, Mode=TwoWay}"
                           ToolTip.Tip="Viewports draw only when something changes: the rate shows while the view moves" />

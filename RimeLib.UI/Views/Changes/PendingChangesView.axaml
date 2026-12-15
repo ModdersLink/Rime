@@ -51,6 +51,8 @@
                           Command="{ReflectionBinding $parent[TreeView].DataContext.RevertCommand}" CommandParameter="{Binding}" />
                 <MenuItem Header="_Move to Active Group" IsVisible="{Binding CanMove}"
                           Command="{ReflectionBinding $parent[TreeView].DataContext.MoveToActiveGroupCommand}" CommandParameter="{Binding}" />
+                <MenuItem Header="_Place in Bundle…" IsVisible="{Binding CanPlace}"
+                          Command="{ReflectionBinding $parent[TreeView].DataContext.PlaceInBundleCommand}" CommandParameter="{Binding}" />
                 <MenuItem Header="_Open" IsVisible="{Binding CanOpen}"
                           Command="{ReflectionBinding $parent[TreeView].DataContext.OpenCommand}" CommandParameter="{Binding}" />
                 <MenuItem Header="_Accept This Game Build" IsVisible="{Binding Warning, Converter={x:Static ObjectConverters.IsNotNull}}"

@@ -253,6 +253,12 @@ public sealed class PartitionChanges
     /// </summary>
     public string? Group { get; init; }
 
+    /// <summary>
+    /// In an added-partition mark: the bundle of the level it goes into (phase 8); none for the level's main bundle.
+    /// Written only when set.
+    /// </summary>
+    public string? Bundle { get; init; }
+
     public List<ChangeEntry> Entries { get; init; } = new();
 
     public JObject ToJson()
@@ -266,6 +272,8 @@ public sealed class PartitionChanges
             s_Json["removed"] = true;
         if (!string.IsNullOrEmpty(Group))
             s_Json["group"] = Group;
+        if (!string.IsNullOrEmpty(Bundle))
+            s_Json["bundle"] = Bundle;
         s_Json["entries"] = new JArray(Entries.Select(p_E => (object)p_E.ToJson()));
         return s_Json;
     }
@@ -286,6 +294,7 @@ public sealed class PartitionChanges
         PartitionGuid = new GUID(p_Json.Value<string>("partitionGuid") ?? throw new FormatException("Changes have no 'partitionGuid'.")),
         Removed = p_Json.Value<bool?>("removed") ?? false,
         Group = p_Json.Value<string>("group"),
+        Bundle = p_Json.Value<string>("bundle"),
         Entries = (p_Json["entries"] as JArray ?? new JArray()).Select(p_E => ChangeEntry.FromJson((JObject)p_E)).ToList(),
     };
 }

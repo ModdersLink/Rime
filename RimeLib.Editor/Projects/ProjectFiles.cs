@@ -22,7 +22,7 @@ public sealed class ProjectFile
     /// </summary>
     public List<ChangeGroup> Groups { get; set; } = [new ChangeGroup { Name = ChangeGroup.DefaultName }];
 
-    /// <summary>What a build makes.</summary>
+    /// <summary>How levels are generated (phase 8).</summary>
     public BuildSettings Build { get; set; } = new();
 }
 
@@ -38,23 +38,24 @@ public sealed class ChangeGroup
 }
 
 /// <summary>
-/// What a build writes (decided 2026-12-14). The game's own files are never edited unless
-/// <see cref="EditGameFiles"/> is turned on: by default a build makes new superbundles and bundles, and/or patch
-/// files, next to the game's.
+/// How a level is generated from the project's patches (phase 8, decided 2026-12-14). The output is always the whole
+/// level, as its own superbundle; the game's own files are never touched. Shared, so everyone working on the
+/// project generates the same.
 /// </summary>
 public sealed class BuildSettings
 {
-    /// <summary>New superbundles and bundles holding the patched and added assets. On by default.</summary>
-    public bool NewBundles { get; set; } = true;
-
-    /// <summary>A <c>.rimepatch</c> per change group. On by default.</summary>
-    public bool PatchFiles { get; set; } = true;
+    /// <summary>
+    /// A CAS superbundle (it refers to the game's CAS data, so any asset there can be used without copying it) rather
+    /// than non-CAS (everything stored inline: the .sb/.toc stands alone, more portable). Off by default.
+    /// </summary>
+    public bool Cas { get; set; }
 
     /// <summary>
-    /// Write the patched assets into the game's own superbundles and bundles instead. <b>Off by default</b>: a
-    /// deliberate opt-in, for setups that can't load extra superbundles. Nothing else ever touches the game's files.
+    /// A patch may change partitions the level's superbundle doesn't ship (a shared weapon, <c>win32/ui</c>): copied
+    /// into the level's main bundle, so they load with the level. Off by default: such a change is refused and
+    /// reported at generation. Written into each exported patch's manifest, so every machine generates the same.
     /// </summary>
-    public bool EditGameFiles { get; set; }
+    public bool CopyOutsideChanges { get; set; }
 }
 
 /// <summary>A game the project works on, as every machine sees it.</summary>

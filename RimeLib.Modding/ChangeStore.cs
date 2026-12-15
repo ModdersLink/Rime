@@ -110,19 +110,23 @@ public sealed class ChangeStore
     public string? AddedGroup(string p_Partition) =>
         m_AddedMarks.TryGetValue(p_Partition, out var s_Path) ? PartitionChanges.FromText(File.ReadAllText(s_Path)).Group : null;
 
+    /// <summary>The bundle an added partition goes into, or none (the level's main bundle).</summary>
+    public string? AddedBundle(string p_Partition) =>
+        m_AddedMarks.TryGetValue(p_Partition, out var s_Path) ? PartitionChanges.FromText(File.ReadAllText(s_Path)).Bundle : null;
+
     /// <summary>An added partition's GUID as its mark records it, or none.</summary>
     public Frostbite.Core.GUID? AddedGuid(string p_Partition) =>
         m_AddedMarks.TryGetValue(p_Partition, out var s_Path) ? PartitionChanges.FromText(File.ReadAllText(s_Path)).PartitionGuid : null;
 
     /// <summary>Writes an added partition, whole, and the mark that says which group it belongs to.</summary>
-    public void WriteAddedPartition(string p_Partition, string p_Json, Frostbite.Core.GUID p_PartitionGuid, string? p_Group = null)
+    public void WriteAddedPartition(string p_Partition, string p_Json, Frostbite.Core.GUID p_PartitionGuid, string? p_Group = null, string? p_Bundle = null)
     {
         var s_Path = PathOf(AssetsFolder, p_Partition, PartitionExtension);
         WriteText(s_Path, p_Json);
         m_Added[p_Partition] = s_Path;
 
         var s_Mark = PathOf(ChangesFolder, p_Partition, AddedExtension);
-        WriteText(s_Mark, new PartitionChanges { Name = p_Partition, PartitionGuid = p_PartitionGuid, Group = p_Group }.ToText());
+        WriteText(s_Mark, new PartitionChanges { Name = p_Partition, PartitionGuid = p_PartitionGuid, Group = p_Group, Bundle = p_Bundle }.ToText());
         m_AddedMarks[p_Partition] = s_Mark;
     }
 

@@ -41,8 +41,16 @@ public sealed class RimePatchManifest
 
     public List<PatchRequirement> Requires { get; init; } = new();
 
-    public JObject ToJson() => new()
+    /// <summary>
+    /// The patch's changes to partitions the level's superbundle doesn't ship are copied into the level's main bundle
+    /// when the level is generated; otherwise they are refused (phase 8). Written only when set.
+    /// </summary>
+    public bool CopyOutsideChanges { get; init; }
+
+    public JObject ToJson()
     {
+        var s_Json = new JObject
+        {
         ["format"] = Format,
         ["id"] = Id,
         ["name"] = Name,
@@ -52,7 +60,11 @@ public sealed class RimePatchManifest
         ["fingerprint"] = Fingerprint,
         ["groups"] = new JArray(Groups),
         ["requires"] = new JArray(Requires.Select(p_R => new JObject { ["id"] = p_R.Id, ["version"] = p_R.MinVersion })),
-    };
+        };
+        if (CopyOutsideChanges)
+            s_Json["copyOutsideChanges"] = true;
+        return s_Json;
+    }
 
     public static RimePatchManifest FromJson(JObject p_Json)
     {
@@ -70,6 +82,7 @@ public sealed class RimePatchManifest
             Fingerprint = (string?)p_Json["fingerprint"],
             Groups = p_Json["groups"]?.Select(p_G => (string)p_G!).ToList() ?? new(),
             Requires = p_Json["requires"]?.Select(p_R => new PatchRequirement((string)p_R["id"]!, (int)p_R["version"]!)).ToList() ?? new(),
+            CopyOutsideChanges = (bool?)p_Json["copyOutsideChanges"] ?? false,
         };
     }
 }
@@ -96,6 +109,7 @@ public sealed class RimePatch
 {
     public const string Extension = ".rimepatch";
     private const string c_Manifest = "manifest.json";
+    private const string c_Bundles = "bundles.json";
 
     // Zip time stamps can't go before 1980: a fixed one keeps exports byte-identical.
     private static readonly DateTimeOffset s_Stamp = new(1980, 1, 1, 0, 0, 0, TimeSpan.Zero);
@@ -110,6 +124,12 @@ public sealed class RimePatch
 
     /// <summary>Added partitions, by name: the partition JSON (as a project stores it).</summary>
     public Dictionary<string, string> Added { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The bundle of the level an added partition goes into, by partition name (<c>bundles.json</c>); one not listed
+    /// goes into the level's main bundle.
+    /// </summary>
+    public Dictionary<string, string> AddedBundles { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     public bool IsEmpty => Changes.Count == 0 && Removed.Count == 0 && Added.Count == 0;
 
@@ -132,6 +152,13 @@ public sealed class RimePatch
                 Text(new PartitionChanges { Name = s_Name, PartitionGuid = s_Guid, Removed = true }.ToJson());
         foreach (var (s_Name, s_Json) in Added)
             s_Files[EntryPath(ChangeStore.AssetsFolderName, s_Name, ChangeStore.PartitionExtension)] = Normalize(s_Json);
+        if (AddedBundles.Count > 0)
+        {
+            var s_Bundles = new JObject();
+            foreach (var (s_Name, s_Bundle) in AddedBundles.OrderBy(p_B => p_B.Key.ToLowerInvariant(), StringComparer.Ordinal))
+                s_Bundles[s_Name.ToLowerInvariant()] = s_Bundle;
+            s_Files[c_Bundles] = Text(s_Bundles);
+        }
 
         using var s_Zip = new ZipArchive(p_Stream, ZipArchiveMode.Create, true);
         foreach (var (s_Path, s_Text) in s_Files)
@@ -160,6 +187,13 @@ public sealed class RimePatch
             var s_Path = s_Entry.FullName.Replace('\\', '/');
             if (s_Path.EndsWith('/') || s_Path == c_Manifest)
                 continue;
+            if (s_Path == c_Bundles)
+            {
+                foreach (var (s_Name, s_Bundle) in (JObject)ChangeValues.Parse(ReadText(s_Entry)))
+                    s_Patch.AddedBundles[s_Name] = (string?)s_Bundle ?? throw new InvalidDataException($"bundles.json has no bundle for {s_Name}.");
+                continue;
+            }
+
             if (s_Path.EndsWith(ChangeStore.ChangesExtension, StringComparison.OrdinalIgnoreCase))
             {
                 var s_Changes = PartitionChanges.FromText(ReadText(s_Entry));

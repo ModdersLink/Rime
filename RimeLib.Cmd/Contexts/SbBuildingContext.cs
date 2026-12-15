@@ -304,29 +304,12 @@ namespace RimeLib.Cmd.Contexts
             {
                 p_Writer.WriteLine("Embedding every payload, emitting no refs.");
             }
-            else if (m_Builder.Cas() && Parent is BaseContext s_BaseContext)
-            {
-                // Give a cas build a catalog membership probe, so a noncas source can ship as a bare
-                // sha1 ref whenever the player's own catalog already holds the identical stored frame.
-                foreach (var s_MounterEntry in s_BaseContext.GetMounters())
-                {
-                    if (s_MounterEntry.Value is ICatalogProbe s_Probe && s_MounterEntry.Value.GetEngineType() == EngineType)
-                    {
-                        m_Builder.WithCatalogProbe(s_Probe.CatalogContainsEntry);
-                        break;
-                    }
-                }
-            }
-
-            var s_OutPath = Path.Join(m_OutPath, m_SbName);
-            Directory.CreateDirectory(Path.GetDirectoryName(s_OutPath)!);
-
-            using var s_TocStream = File.Open(s_OutPath + ".toc", FileMode.Create, FileAccess.ReadWrite);
-            using var s_SbStream = File.Open(s_OutPath + ".sb", FileMode.Create, FileAccess.ReadWrite);
-
-            m_Builder.Build(s_SbStream, s_TocStream);
-
-            foreach (var s_Warning in m_Builder.Warnings)
+            // A cas build gets a catalog membership probe, so a noncas source can ship as a bare sha1 ref whenever
+            // the player's own catalog already holds the identical stored frame.
+            var s_Catalog = !p_NoCasRefs && Parent is BaseContext s_BaseContext
+                ? RimeLib.Toolkit.Building.SuperbundleOutput.CatalogOf(s_BaseContext.GetMounters().Values, EngineType)
+                : null;
+            foreach (var s_Warning in RimeLib.Toolkit.Building.SuperbundleOutput.Write(m_Builder, m_OutPath, m_SbName, s_Catalog))
                 p_Writer.WriteLine($"Warning: {s_Warning}");
         }
 

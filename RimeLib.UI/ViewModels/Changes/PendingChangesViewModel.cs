@@ -50,6 +50,9 @@ public sealed partial class ChangeNode : ObservableObject
 
     public bool IsUnsaved { get; init; }
 
+    /// <summary>A partition the project adds (it can be placed in a bundle of the level).</summary>
+    public bool IsAddedAsset { get; init; }
+
     /// <summary>A warning to show on the row (a different game build).</summary>
     public string? Warning { get; init; }
 
@@ -63,6 +66,8 @@ public sealed partial class ChangeNode : ObservableObject
     public bool CanMove => Kind is ChangeNodeKind.Entry or ChangeNodeKind.Asset or ChangeNodeKind.Group;
 
     public bool CanOpen => Asset is not null && Kind is ChangeNodeKind.Asset or ChangeNodeKind.Entry;
+
+    public bool CanPlace => IsAddedAsset;
 }
 
 /// <summary>
@@ -299,11 +304,14 @@ public sealed partial class PendingChangesViewModel : Tool
                     Kind = ChangeNodeKind.Asset,
                     Key = $"{s_GroupKey}/w/{s_Asset.Name}",
                     Text = s_Asset.Name,
-                    Detail = s_State == AssetChangeState.Added ? "added" : "removed",
+                    Detail = s_State == AssetChangeState.Added
+                        ? "added, " + (p_Session.AddedBundleOf(s_Asset.Name) is { } s_Bundle ? $"in {s_Bundle}" : "in the level's main bundle")
+                        : "removed",
                     Game = p_Game,
                     Group = s_Group,
                     Asset = s_Asset.Name,
                     IsUnsaved = s_Unsaved,
+                    IsAddedAsset = s_State == AssetChangeState.Added,
                 });
             }
 
@@ -523,6 +531,31 @@ public sealed partial class PendingChangesViewModel : Tool
         catch (Exception s_Ex) when (s_Ex is not OperationCanceledException)
         {
             await Dialogs.ShowErrorAsync("Revert", s_Ex.Message);
+        }
+    }
+
+    /// <summary>Chooses the bundle of the level an added partition goes into when the level is generated.</summary>
+    [RelayCommand]
+    private async Task PlaceInBundle(ChangeNode? p_Node)
+    {
+        if (p_Node is not { IsAddedAsset: true, Asset: { } s_Asset, Game.Session: { IsClosed: false } s_Session } || Dialogs is null)
+            return;
+
+        // The bundles of what is mounted whole (a level is mounted by its superbundle).
+        var (s_Superbundles, _) = s_Session.GetRequestedMounts();
+        var s_Bundles = s_Superbundles.SelectMany(s_Session.Assets.BundlesIn).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
+        var s_Dialog = new PlaceInBundleDialogViewModel(Dialogs, s_Asset, s_Bundles, s_Session.AddedBundleOf(s_Asset));
+        if (!await Dialogs.ShowAsync(s_Dialog))
+            return;
+
+        try
+        {
+            s_Session.History.Execute(new PlaceInBundleCommand(s_Session, s_Asset, s_Dialog.Bundle));
+            Edited?.Invoke(this, s_Session);
+        }
+        catch (InvalidOperationException s_Ex)
+        {
+            await Dialogs.ShowErrorAsync("Place in Bundle", s_Ex.Message);
         }
     }
 

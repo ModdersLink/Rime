@@ -28,6 +28,7 @@ public sealed class GameSession
     private readonly object m_PinLock = new();
     // Partitions the project adds (null: saved, not read yet) and game partitions it removes (with their GUIDs).
     private readonly Dictionary<string, DatabasePartitionBase?> m_Added = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> m_AddedBundles = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, GUID> m_Removed = new(StringComparer.OrdinalIgnoreCase);
 
     internal GameSession(GameSessionOptions p_Options, IEngineMounter p_Mounter, IContainerTypeResolver p_Types)
@@ -309,7 +310,11 @@ public sealed class GameSession
         lock (m_PinLock)
         {
             foreach (var s_Name in p_Store.AddedPartitions)
+            {
                 m_Added[s_Name] = null;
+                if (p_Store.AddedBundle(s_Name) is { } s_Bundle)
+                    m_AddedBundles[s_Name] = s_Bundle;
+            }
             foreach (var (s_Name, s_Mark) in s_Removed)
                 m_Removed[s_Name] = s_Mark.PartitionGuid;
         }
@@ -337,6 +342,25 @@ public sealed class GameSession
         {
             lock (m_PinLock)
                 return m_Removed.Select(p_P => (p_P.Key, p_P.Value)).OrderBy(p_P => p_P.Key, StringComparer.OrdinalIgnoreCase).ToList();
+        }
+    }
+
+    /// <summary>The bundle of the level an added partition goes into (phase 8); none for the level's main bundle.</summary>
+    public string? AddedBundleOf(string p_Name)
+    {
+        lock (m_PinLock)
+            return m_AddedBundles.GetValueOrDefault(p_Name);
+    }
+
+    /// <summary>Sets where an added partition goes (see <see cref="Edits.PlaceInBundleCommand"/>).</summary>
+    internal void SetAddedBundle(string p_Name, string? p_Bundle)
+    {
+        lock (m_PinLock)
+        {
+            if (p_Bundle is null)
+                m_AddedBundles.Remove(p_Name);
+            else
+                m_AddedBundles[p_Name] = p_Bundle;
         }
     }
 

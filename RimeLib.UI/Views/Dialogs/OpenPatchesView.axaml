@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:RimeLib.UI.ViewModels.Dialogs"
              xmlns:projects="using:RimeLib.Editor.Projects"
+             xmlns:views="using:RimeLib.UI.Views.Dialogs"
              x:Class="RimeLib.UI.Views.Dialogs.OpenPatchesView"
              x:DataType="vm:OpenPatchesDialogViewModel">
   <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="8" ColumnSpacing="8">
@@ -16,25 +17,7 @@
     </ComboBox>
 
     <TextBlock Grid.Row="1" Text="Patches" VerticalAlignment="Top" Margin="0,6,0,0" />
-    <Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="8">
-      <ListBox ItemsSource="{Binding Patches}" SelectedItem="{Binding SelectedPatch}" Height="220">
-        <ListBox.ItemTemplate>
-          <DataTemplate x:DataType="vm:PatchChoice">
-            <StackPanel>
-              <TextBlock Text="{Binding Title}" />
-              <TextBlock Text="{Binding Detail}" FontSize="11" TextTrimming="CharacterEllipsis"
-                         Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
-            </StackPanel>
-          </DataTemplate>
-        </ListBox.ItemTemplate>
-      </ListBox>
-      <StackPanel Grid.Column="1" Spacing="6">
-        <Button Content="Add…" HorizontalAlignment="Stretch" Command="{Binding AddCommand}" />
-        <Button Content="Remove" HorizontalAlignment="Stretch" Command="{Binding RemoveCommand}" />
-        <Button Content="Up" HorizontalAlignment="Stretch" Command="{Binding MoveUpCommand}" />
-        <Button Content="Down" HorizontalAlignment="Stretch" Command="{Binding MoveDownCommand}" />
-      </StackPanel>
-    </Grid>
+    <views:PatchListView Grid.Row="1" Grid.Column="1" DataContext="{Binding List}" />
 
     <TextBlock Grid.Row="2" Grid.Column="1" TextWrapping="Wrap" FontSize="11"
                Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"

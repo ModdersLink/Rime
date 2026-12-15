@@ -204,9 +204,9 @@ public sealed class RimePatchTest
             ],
         };
         var s_AddedJson = new JObject { ["PartitionGuid"] = s_AddedGuid.ToString(), ["Instances"] = new JArray() }.ToString();
-        s_Source.Added["levels/test/added"] = (s_AddedJson, s_AddedGuid, "A");
+        s_Source.Added["levels/test/added"] = (s_AddedJson, s_AddedGuid, "A", null);
         var s_Pointer = new JObject { ["PartitionGuid"] = Guid.NewGuid().ToString(), ["Ref"] = Reference(s_AddedGuid, s_Instance) }.ToString();
-        s_Source.Added["levels/test/pointer"] = (s_Pointer, new GUID(Guid.NewGuid()), "D");
+        s_Source.Added["levels/test/pointer"] = (s_Pointer, new GUID(Guid.NewGuid()), "D", null);
 
         var s_B = PatchExporter.Plan(s_Source, new HashSet<string> { "B" });
         var s_Needs = Assert.Single(s_B.Missing);

@@ -456,6 +456,29 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
             return s_Bundles;
         }
 
+        public string GetSuperbundleOriginalName(string p_Superbundle) =>
+            TryFindSuperbundle(p_Superbundle, out var s_Superbundle) && !string.IsNullOrEmpty(s_Superbundle.Toc?.Layout.Name)
+            && string.Equals(s_Superbundle.Toc.Layout.Name, p_Superbundle, StringComparison.OrdinalIgnoreCase)
+                ? s_Superbundle.Toc.Layout.Name
+                : p_Superbundle;
+
+        public string GetBundleOriginalName(string p_Superbundle, string p_Bundle)
+        {
+            if (!TryFindSuperbundle(p_Superbundle, out var s_Superbundle))
+                return p_Bundle;
+
+            foreach (var s_Toc in new[] { s_Superbundle.PatchToc, s_Superbundle.Toc })
+            {
+                foreach (var s_Bundle in s_Toc?.Layout.Bundles ?? [])
+                {
+                    if (string.Equals(s_Bundle.Id, p_Bundle, StringComparison.OrdinalIgnoreCase))
+                        return s_Bundle.Id;
+                }
+            }
+
+            return p_Bundle;
+        }
+
         public async Task MountStandaloneSuperbundle(string p_Name, string p_Path, bool p_AutoMount)
         {
             if (string.IsNullOrWhiteSpace(p_Name))
