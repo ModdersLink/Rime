@@ -1,0 +1,73 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:RimeLib.UI.ViewModels.Changes"
+             x:Class="RimeLib.UI.Views.Changes.PendingChangesView"
+             x:DataType="vm:PendingChangesViewModel">
+  <UserControl.Styles>
+    <Style Selector="TextBlock.dim">
+      <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+      <Setter Property="FontSize" Value="11" />
+    </Style>
+    <Style Selector="TextBlock.conflict">
+      <Setter Property="Foreground" Value="#E0A030" />
+    </Style>
+    <Style Selector="TextBlock.warning">
+      <Setter Property="Foreground" Value="#E0A030" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+  </UserControl.Styles>
+
+  <DockPanel Margin="6">
+    <StackPanel DockPanel.Dock="Top" Spacing="4" Margin="0,0,0,6">
+      <TextBlock Text="{Binding Summary}" FontWeight="SemiBold" />
+      <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="6" RowSpacing="4">
+        <TextBlock Grid.Row="0" Grid.Column="0" Text="Active group" VerticalAlignment="Center" FontSize="12" />
+        <ComboBox Grid.Row="0" Grid.Column="1" ItemsSource="{Binding Groups}" SelectedItem="{Binding ActiveGroup}" HorizontalAlignment="Stretch"
+                  ToolTip.Tip="New edits go into this change group. Patches are exported per group." />
+        <TextBlock Grid.Row="1" Grid.Column="0" Text="New group" VerticalAlignment="Center" FontSize="12" />
+        <DockPanel Grid.Row="1" Grid.Column="1">
+          <Button DockPanel.Dock="Right" Content="Add" Command="{Binding AddGroupCommand}" Margin="4,0,0,0" />
+          <TextBox Text="{Binding NewGroupName}" Watermark="Name" />
+        </DockPanel>
+      </Grid>
+      <TextBlock Classes="dim" TextWrapping="Wrap"
+                 Text="Right-click a change, asset or group to revert it or move it to the active group. Each is one step: Undo takes it back. Save with Ctrl+S." />
+    </StackPanel>
+
+    <TreeView ItemsSource="{Binding Nodes}" SelectedItem="{Binding SelectedNode}">
+      <TreeView.Styles>
+        <Style Selector="TreeViewItem" x:DataType="vm:ChangeNode">
+          <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+          <Setter Property="MinHeight" Value="0" />
+        </Style>
+      </TreeView.Styles>
+      <TreeView.ItemTemplate>
+        <TreeDataTemplate DataType="vm:ChangeNode" ItemsSource="{Binding Children}">
+          <StackPanel Background="Transparent">
+            <StackPanel.ContextMenu>
+              <ContextMenu>
+                <MenuItem Header="_Revert" IsVisible="{Binding CanRevert}"
+                          Command="{ReflectionBinding $parent[TreeView].DataContext.RevertCommand}" CommandParameter="{Binding}" />
+                <MenuItem Header="_Move to Active Group" IsVisible="{Binding CanMove}"
+                          Command="{ReflectionBinding $parent[TreeView].DataContext.MoveToActiveGroupCommand}" CommandParameter="{Binding}" />
+                <MenuItem Header="_Open" IsVisible="{Binding CanOpen}"
+                          Command="{ReflectionBinding $parent[TreeView].DataContext.OpenCommand}" CommandParameter="{Binding}" />
+                <MenuItem Header="_Accept This Game Build" IsVisible="{Binding Warning, Converter={x:Static ObjectConverters.IsNotNull}}"
+                          Command="{ReflectionBinding $parent[TreeView].DataContext.AcceptBuildCommand}" CommandParameter="{Binding}" />
+              </ContextMenu>
+            </StackPanel.ContextMenu>
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <TextBlock Text="•" IsVisible="{Binding IsUnsaved}" ToolTip.Tip="Not saved yet" FontWeight="Bold" />
+              <TextBlock Text="{Binding Text}" FontSize="12" Classes.conflict="{Binding IsConflict}" />
+              <TextBlock Classes="dim" Text="{Binding Detail}" VerticalAlignment="Center" />
+            </StackPanel>
+            <TextBlock Classes="dim" Text="conflict: not applied (the game doesn't match its old value)" IsVisible="{Binding IsConflict}"
+                       FontSize="10" />
+            <TextBlock Classes="warning" Text="{Binding Warning}" IsVisible="{Binding Warning, Converter={x:Static ObjectConverters.IsNotNull}}" MaxWidth="420" />
+          </StackPanel>
+        </TreeDataTemplate>
+      </TreeView.ItemTemplate>
+    </TreeView>
+  </DockPanel>
+</UserControl>

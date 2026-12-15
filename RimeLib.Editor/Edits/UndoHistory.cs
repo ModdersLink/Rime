@@ -33,6 +33,9 @@ public sealed class UndoHistory
 
     public ChangeTracker Tracker { get; } = new();
 
+    /// <summary>The change entries of the done steps, per asset (what the project saves).</summary>
+    public ChangeLog Log { get; } = new();
+
     /// <summary>Raised for every change a command makes, done or undone, after it's made.</summary>
     public event EventHandler<ObjectChange>? ObjectChanged;
 
@@ -76,6 +79,7 @@ public sealed class UndoHistory
 
         if (!m_Sealed && m_Done.Count > 0 && m_Done[^1].Command.TryMerge(p_Command))
         {
+            Log.Merged(m_Done[^1].Id, m_Done[^1].Command);
             Changed?.Invoke(this, EventArgs.Empty);
             return;
         }
@@ -108,6 +112,7 @@ public sealed class UndoHistory
         m_Undone.Push(s_Step);
         m_Sealed = true;
         Tracker.Undone(s_Step.Id, s_Step.Assets);
+        Log.Undone(s_Step.Id);
         Notify(s_Step.Command);
         Changed?.Invoke(this, EventArgs.Empty);
     }
@@ -122,6 +127,7 @@ public sealed class UndoHistory
         m_Done.Add(s_Step);
         m_Sealed = true;
         Tracker.Done(s_Step.Id, s_Step.Assets);
+        Log.Redone(s_Step.Id);
         Notify(s_Step.Command);
         Changed?.Invoke(this, EventArgs.Empty);
     }
@@ -154,9 +160,11 @@ public sealed class UndoHistory
         m_Done.Add(s_Step);
         if (m_Done.Count > Limit)
             m_Done.RemoveAt(0);
+        Log.Forget(m_Undone.Select(p_S => p_S.Id));
         m_Undone.Clear();
         m_Sealed = false;
         Tracker.Done(s_Step.Id, s_Step.Assets);
+        Log.Done(s_Step.Id, p_Command);
         Changed?.Invoke(this, EventArgs.Empty);
     }
 

@@ -1,3 +1,4 @@
+using RimeLib.Modding;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using RimeLib.Editor.Edits;
@@ -89,7 +90,7 @@ public sealed class LevelEditor
     {
         if (p_Change.Instance is null)
             return [];
-        if (p_Change.Kind == ObjectChangeKind.Instances && p_Change.Instance.Partition is { } s_Partition)
+        if (p_Change.Kind is ObjectChangeKind.Instances or ObjectChangeKind.Reset && p_Change.Instance.Partition is { } s_Partition)
             m_Instances.Remove(s_Partition);
 
         if (!Through().TryGetValue((p_Change.Asset.Name.ToLowerInvariant(), p_Change.Instance.InstanceId), out var s_List))

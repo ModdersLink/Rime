@@ -1,3 +1,4 @@
+using RimeLib.Modding;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -193,7 +194,7 @@ namespace RimeLib.Tests.Editor
         {
             var (s_History, s_A1, _) = Create();
             var s_Partition = (Partition)s_A1.Partition!;
-            var s_New = new Thing { Name = "new", InstanceId = new DataContainerId.Index(10) };
+            var s_New = new Thing { Name = "new", InstanceId = new DataContainerId.Guid(new RimeLib.Frostbite.Core.GUID(Guid.NewGuid())) };
 
             s_History.Execute(new AddInstanceCommand(s_A, s_Partition, s_New));
             Assert.Equal(2, s_Partition.Map.Count);
@@ -201,6 +202,16 @@ namespace RimeLib.Tests.Editor
             Assert.Single(s_Partition.Map);
 
             Assert.Throws<InvalidOperationException>(() => new RemoveInstanceCommand(s_A, s_Partition, s_A1));
+        }
+
+        /// <summary>R3: an added instance needs a GUID id; an index one mod picks could be picked by another.</summary>
+        [Fact]
+        public void AddInstance_WithAnIndexId_IsRefused()
+        {
+            var (_, s_A1, _) = Create();
+            var s_New = new Thing { Name = "new", InstanceId = new DataContainerId.Index(10) };
+
+            Assert.Throws<ArgumentException>(() => new AddInstanceCommand(s_A, (Partition)s_A1.Partition!, s_New));
         }
 
         [Fact]

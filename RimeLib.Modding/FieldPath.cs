@@ -2,7 +2,7 @@ using System.Collections;
 using System.Reflection;
 using System.Text;
 
-namespace RimeLib.Editor.Edits;
+namespace RimeLib.Modding;
 
 /// <summary>
 /// A field path inside an instance, e.g. <c>Components[2].Transform.trans.y</c>: field names (as the
@@ -78,6 +78,17 @@ public sealed class FieldPath
                && (s_Long.Length == s_Short.Length || s_Long[s_Short.Length] is '.' or '[');
     }
 
+    /// <summary>
+    /// The path of the innermost list element this path goes through: <c>a[3].b</c> → <c>a[3]</c>,
+    /// <c>a[1].b[2].c</c> → <c>a[1].b[2]</c>. Null when it goes through none, or when the path ends at the element
+    /// itself. Change entries record that element as a check (R4): see <c>ChangeEntry.Element</c>.
+    /// </summary>
+    public string? ElementPath()
+    {
+        var s_Last = Array.FindLastIndex(m_Segments, p_S => p_S is int);
+        return s_Last < 0 || s_Last == m_Segments.Length - 1 ? null : Describe(s_Last);
+    }
+
     /// <summary>The value at this path.</summary>
     public object? Get(object p_Root) => Resolve(p_Root).Get();
 
@@ -142,6 +153,17 @@ public readonly record struct FieldSlot(object Owner, PropertyInfo? Property, in
         }
     }
 
-    public static Type ElementType(Type p_ListType) =>
-        p_ListType.IsArray ? p_ListType.GetElementType()! : p_ListType.GetGenericArguments().FirstOrDefault() ?? typeof(object);
+    /// <summary>
+    /// The element type of a list type, from the <c>IList&lt;T&gt;</c> it implements. Not the type's own generic
+    /// argument: <c>RefArray&lt;T&gt;</c> is a list of <c>CtrRef&lt;T&gt;</c>, not of <c>T</c>.
+    /// </summary>
+    public static Type ElementType(Type p_ListType)
+    {
+        if (p_ListType.IsArray)
+            return p_ListType.GetElementType()!;
+        var s_List = p_ListType.IsGenericType && p_ListType.GetGenericTypeDefinition() == typeof(IList<>)
+            ? p_ListType
+            : p_ListType.GetInterfaces().FirstOrDefault(p_I => p_I.IsGenericType && p_I.GetGenericTypeDefinition() == typeof(IList<>));
+        return s_List?.GetGenericArguments()[0] ?? typeof(object);
+    }
 }

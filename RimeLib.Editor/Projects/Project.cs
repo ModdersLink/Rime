@@ -1,3 +1,4 @@
+using RimeLib.Modding;
 using System.Text;
 using RimeLib.Editor.Sessions;
 using RimeLib.Frostbite;
@@ -69,7 +70,8 @@ public sealed class Project
             throw new IOException($"The folder '{s_Folder}' already exists and isn't empty.");
 
         Directory.CreateDirectory(s_Folder);
-        System.IO.File.WriteAllText(Path.Combine(s_Folder, ".gitignore"), "*.user\n.rime/\n");
+        System.IO.File.WriteAllText(Path.Combine(s_Folder, ".gitignore"), GitIgnore);
+        System.IO.File.WriteAllText(Path.Combine(s_Folder, ".gitattributes"), GitAttributes);
 
         var s_Project = new Project(Path.Combine(s_Folder, s_Name + Extension), new ProjectFile { Name = s_Name }, new ProjectUserFile());
         s_Project.Save();
@@ -85,8 +87,23 @@ public sealed class Project
 
         var s_UserPath = Path.ChangeExtension(Path.GetFullPath(p_FilePath), null) + UserExtension;
         var s_User = System.IO.File.Exists(s_UserPath) ? ProjectJson.Read<ProjectUserFile>(s_UserPath) : new ProjectUserFile();
+        if (s_File.Groups.Count == 0)
+            s_File.Groups.Add(new ChangeGroup { Name = ChangeGroup.DefaultName });
+
+        // Projects made before phase 5 have no .gitattributes; one written by hand is left alone.
+        var s_Attributes = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(p_FilePath))!, ".gitattributes");
+        if (!System.IO.File.Exists(s_Attributes))
+            System.IO.File.WriteAllText(s_Attributes, GitAttributes);
         return new Project(p_FilePath, s_File, s_User);
     }
+
+    private const string GitIgnore = "*.user\n.rime/\n";
+
+    // Text files with "\n" line ends everywhere (they're written that way, so diffs stay clean on Windows too); binary
+    // payloads of added assets (resources, chunks: phase 7) through Git LFS when it's installed.
+    private const string GitAttributes =
+        "*.json text eol=lf\n*.rimeproj text eol=lf\n" +
+        "assets/**/*.res filter=lfs diff=lfs merge=lfs -text\nassets/**/*.chunk filter=lfs diff=lfs merge=lfs -text\n";
 
     /// <summary>Whether opening should mount again what was mounted last time: the project's choice, else the global one.</summary>
     public bool ShouldRemount(EditorSettings p_Settings) => User.RemountOnOpen ?? p_Settings.RemountOnOpen;
@@ -111,6 +128,7 @@ public sealed class Project
 
         await OpenSessionAsync(s_Entry, false, p_Progress, p_Cancel).ConfigureAwait(false);
 
+        s_Game.Fingerprint = s_Entry.CurrentFingerprint;
         File.Games.Add(s_Game);
         User.Games[s_Game.Alias] = s_User;
         m_Games.Add(s_Entry);
@@ -170,11 +188,119 @@ public sealed class Project
         GameRemoved?.Invoke(this, p_Entry);
     }
 
-    /// <summary>Writes the project file and the user file.</summary>
+    // ---- Change groups ----
+
+    /// <summary>The group new edits go into.</summary>
+    public string ActiveGroup =>
+        User.ActiveGroup is { } s_Name && File.Groups.Any(p_G => p_G.Name == s_Name) ? s_Name : File.Groups[0].Name;
+
+    /// <summary>The active group changed, or groups were added.</summary>
+    public event EventHandler? GroupsChanged;
+
+    /// <summary>Adds a change group (saved in the project file at once).</summary>
+    public ChangeGroup AddGroup(string p_Name)
+    {
+        var s_Name = p_Name.Trim();
+        if (s_Name.Length == 0)
+            throw new ArgumentException("A change group needs a name.", nameof(p_Name));
+        if (File.Groups.Any(p_G => string.Equals(p_G.Name, s_Name, StringComparison.OrdinalIgnoreCase)))
+            throw new ArgumentException($"There is already a change group named {s_Name}.", nameof(p_Name));
+
+        var s_Group = new ChangeGroup { Name = s_Name };
+        File.Groups.Add(s_Group);
+        ProjectJson.Write(FilePath, File);
+        GroupsChanged?.Invoke(this, EventArgs.Empty);
+        return s_Group;
+    }
+
+    /// <summary>Sets the group new edits go into, in every game.</summary>
+    public void SetActiveGroup(string p_Name)
+    {
+        if (File.Groups.All(p_G => p_G.Name != p_Name))
+            throw new ArgumentException($"There is no change group named {p_Name}.", nameof(p_Name));
+        User.ActiveGroup = p_Name;
+        foreach (var s_Entry in m_Games)
+        {
+            if (s_Entry.Session is { } s_Session)
+                s_Session.History.Log.ActiveGroup = p_Name;
+        }
+
+        SaveUser();
+        GroupsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    // ---- Saving ----
+
+    /// <summary>Whether any open game has changes the project files don't have yet.</summary>
+    public bool HasUnsavedChanges => m_Games.Any(p_E => p_E.Session is { IsClosed: false } s_S && s_S.History.Tracker.HasUnsaved);
+
+    /// <summary>Writes the project file, every open game's changes and the user file.</summary>
     public void Save()
     {
         ProjectJson.Write(FilePath, File);
+        foreach (var s_Entry in m_Games)
+            SaveChanges(s_Entry);
         SaveUser();
+    }
+
+    /// <summary>
+    /// Writes a game's changes: for every asset the session has loaded or edited, its change file, its removal mark
+    /// or (for an added partition) the whole partition; an asset back to the game's own has its files deleted.
+    /// Assets with saved changes that weren't opened this session aren't touched. Files whose text wouldn't change
+    /// aren't written (see <see cref="ChangeStore"/>).
+    /// </summary>
+    public void SaveChanges(ProjectGameEntry p_Entry)
+    {
+        if (p_Entry.Session is not { IsClosed: false, Store: { } s_Store } s_Session)
+            return;
+
+        var s_Log = s_Session.History.Log;
+        var s_Removed = s_Session.RemovedPartitions.ToDictionary(p_R => p_R.Name, p_R => p_R.PartitionGuid, StringComparer.OrdinalIgnoreCase);
+        foreach (var s_Asset in s_Log.KnownAssets.Where(p_A => p_A.Kind == Assets.AssetKinds.Partition))
+        {
+            var s_Name = s_Asset.Name;
+            switch (s_Log.StateOf(s_Asset))
+            {
+                case Edits.AssetChangeState.Added:
+                    var s_Added = s_Session.TryGetPartition(s_Name) ?? throw new InvalidOperationException($"The added partition {s_Name} is missing.");
+                    s_Store.WriteAddedPartition(s_Name, s_Added.ToJsonString(Newtonsoft.Json.Formatting.Indented));
+                    s_Store.DeleteChanges(s_Name);
+                    s_Store.DeleteRemoved(s_Name);
+                    break;
+                case Edits.AssetChangeState.Removed:
+                    s_Store.WriteRemoved(s_Name, s_Removed[s_Name]);
+                    s_Store.DeleteChanges(s_Name);
+                    s_Store.DeleteAddedPartition(s_Name);
+                    break;
+                default:
+                    var s_Entries = s_Log.EntriesOf(s_Asset);
+                    if (s_Entries.Count > 0)
+                    {
+                        var s_Partition = s_Session.TryGetPartition(s_Name) ?? throw new InvalidOperationException($"The patched partition {s_Name} isn't mounted.");
+                        s_Store.WriteChanges(new PartitionChanges { Name = s_Name, PartitionGuid = s_Partition.PartitionGuid, Entries = s_Entries.ToList() });
+                    }
+                    else
+                    {
+                        s_Store.DeleteChanges(s_Name);
+                    }
+
+                    s_Store.DeleteRemoved(s_Name);
+                    s_Store.DeleteAddedPartition(s_Name);
+                    break;
+            }
+        }
+
+        s_Session.History.Tracker.MarkAllSaved();
+    }
+
+    /// <summary>Accepts the game's current build as the one the project's changes are for (after checking the conflicts).</summary>
+    public void AcceptGameBuild(ProjectGameEntry p_Entry)
+    {
+        if (p_Entry.CurrentFingerprint is null)
+            return;
+        p_Entry.Game.Fingerprint = p_Entry.CurrentFingerprint;
+        ProjectJson.Write(FilePath, File);
+        GameChanged?.Invoke(this, p_Entry);
     }
 
     /// <summary>Writes the user file, with what each open game has mounted.</summary>
@@ -210,6 +336,17 @@ public sealed class Project
 
         p_Entry.Error = null;
         var s_Session = await Sessions.OpenAsync(s_Options, p_Progress, p_Cancel).ConfigureAwait(false);
+
+        // The project's saved changes, before anything is parsed; then which build of the game this is.
+        s_Session.AttachStore(new ChangeStore(Folder, p_Entry.Game.Alias));
+        s_Session.History.Log.ActiveGroup = ActiveGroup;
+        p_Entry.CurrentFingerprint = await Task.Run(() => GameFingerprint.Compute(s_Options.GamePath), p_Cancel).ConfigureAwait(false);
+        if (p_Entry.Game.Fingerprint is null && p_Entry.CurrentFingerprint is not null && File.Games.Contains(p_Entry.Game))
+        {
+            p_Entry.Game.Fingerprint = p_Entry.CurrentFingerprint;
+            ProjectJson.Write(FilePath, File);
+        }
+
         p_Entry.Session = s_Session;
         GameChanged?.Invoke(this, p_Entry);
 
@@ -325,4 +462,13 @@ public sealed class ProjectGameEntry
     public Task? Remount { get; internal set; }
 
     public bool IsLocated => UserState.Path != null;
+
+    /// <summary>The build of the game found on this machine (<see cref="GameFingerprint"/>), once opened.</summary>
+    public string? CurrentFingerprint { get; internal set; }
+
+    /// <summary>
+    /// The game on this machine isn't the build the project's changes were made on: they still apply, and every
+    /// entry whose old value no longer matches is listed as a conflict. <see cref="Project.AcceptGameBuild"/> clears it.
+    /// </summary>
+    public bool IsDifferentBuild => Game.Fingerprint is not null && CurrentFingerprint is not null && Game.Fingerprint != CurrentFingerprint;
 }

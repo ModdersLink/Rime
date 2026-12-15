@@ -17,6 +17,8 @@
              xmlns:levels="using:RimeLib.UI.ViewModels.Levels"
              xmlns:history="using:RimeLib.UI.ViewModels.History"
              xmlns:historyViews="using:RimeLib.UI.Views.History"
+             xmlns:changes="using:RimeLib.UI.ViewModels.Changes"
+             xmlns:changesViews="using:RimeLib.UI.Views.Changes"
              xmlns:levelViews="using:RimeLib.UI.Views.Levels"
              xmlns:dialogs="using:RimeLib.UI.ViewModels.Dialogs"
              xmlns:dialogViews="using:RimeLib.UI.Views.Dialogs"
@@ -55,6 +57,9 @@
         </DataTemplate>
         <DataTemplate DataType="history:HistoryViewModel">
             <historyViews:HistoryView />
+        </DataTemplate>
+        <DataTemplate DataType="changes:PendingChangesViewModel">
+            <changesViews:PendingChangesView />
         </DataTemplate>
         <DataTemplate DataType="partitions:PropertyGridViewModel">
             <partitionViews:PropertyGridView />

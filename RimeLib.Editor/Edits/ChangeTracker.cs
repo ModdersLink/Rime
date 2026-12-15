@@ -5,7 +5,7 @@ namespace RimeLib.Editor.Edits;
 /// asset the tracker keeps the ids of the done steps that touched it. The asset is unsaved when the newest
 /// of those isn't the one it had when it was last saved, so undoing back to the saved state makes it saved
 /// again, and a different edit made after an undo doesn't. "Patched" (differs from the game) comes from
-/// change entries in phase 4.
+/// the change entries, in <see cref="ChangeLog"/>.
 /// </summary>
 public sealed class ChangeTracker
 {

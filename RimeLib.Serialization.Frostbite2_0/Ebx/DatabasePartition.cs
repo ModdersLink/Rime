@@ -79,7 +79,16 @@ public class DatabasePartition : DatabasePartitionBase
         
         if (s_Partition == null)
             throw new Exception("Failed to deserialize partition.");
-        
-        return (DatabasePartition) s_Partition;
+
+        // Instances are keyed by their GUID in the JSON and don't carry it themselves: give each its id (and its
+        // partition), as the EBX reader does, so references, edits and change entries can name them.
+        var s_Read = (DatabasePartition) s_Partition;
+        foreach (var (s_Guid, s_Instance) in s_Read.InstanceMap)
+        {
+            s_Instance.InstanceId = new DataContainerId.Guid(s_Guid);
+            s_Instance.Partition = s_Read;
+        }
+
+        return s_Read;
     }
 }

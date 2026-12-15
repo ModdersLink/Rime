@@ -15,6 +15,46 @@ public sealed class ProjectFile
 
     /// <summary>The project's games, in the order they were added.</summary>
     public List<ProjectGame> Games { get; set; } = new();
+
+    /// <summary>
+    /// Named change groups, chosen while editing: every entry is tagged with one, and patches are exported per group
+    /// (phase 6). There is always at least one.
+    /// </summary>
+    public List<ChangeGroup> Groups { get; set; } = [new ChangeGroup { Name = ChangeGroup.DefaultName }];
+
+    /// <summary>What a build makes.</summary>
+    public BuildSettings Build { get; set; } = new();
+}
+
+/// <summary>A change group: a name, and a version that goes up each time it's exported as a patch.</summary>
+public sealed class ChangeGroup
+{
+    public const string DefaultName = "Default";
+
+    public string Name { get; set; } = "";
+
+    /// <summary>0 until the group is first exported.</summary>
+    public int Version { get; set; }
+}
+
+/// <summary>
+/// What a build writes (decided 2026-12-14). The game's own files are never edited unless
+/// <see cref="EditGameFiles"/> is turned on: by default a build makes new superbundles and bundles, and/or patch
+/// files, next to the game's.
+/// </summary>
+public sealed class BuildSettings
+{
+    /// <summary>New superbundles and bundles holding the patched and added assets. On by default.</summary>
+    public bool NewBundles { get; set; } = true;
+
+    /// <summary>A <c>.rimepatch</c> per change group. On by default.</summary>
+    public bool PatchFiles { get; set; } = true;
+
+    /// <summary>
+    /// Write the patched assets into the game's own superbundles and bundles instead. <b>Off by default</b>: a
+    /// deliberate opt-in, for setups that can't load extra superbundles. Nothing else ever touches the game's files.
+    /// </summary>
+    public bool EditGameFiles { get; set; }
 }
 
 /// <summary>A game the project works on, as every machine sees it.</summary>
@@ -33,6 +73,12 @@ public sealed class ProjectGame
 
     /// <summary>The binding assembly name (<c>RimeLib.Bindings.{Engine}.{Bindings}</c>), or none.</summary>
     public string? Bindings { get; set; }
+
+    /// <summary>
+    /// The game build the project's changes were made on (<see cref="RimeLib.Modding.GameFingerprint"/>); none until the
+    /// game is first opened. A different build on open is a warning: entries still apply, with conflicts reported.
+    /// </summary>
+    public string? Fingerprint { get; set; }
 }
 
 /// <summary>
@@ -46,6 +92,9 @@ public sealed class ProjectUserFile
     /// use the global setting (<see cref="EditorSettings.RemountOnOpen"/>).
     /// </summary>
     public bool? RemountOnOpen { get; set; }
+
+    /// <summary>The change group new edits go into; none means the first group.</summary>
+    public string? ActiveGroup { get; set; }
 
     /// <summary>Per game, by <see cref="ProjectGame.Alias"/>.</summary>
     public SortedDictionary<string, ProjectGameUser> Games { get; set; } = new(StringComparer.Ordinal);

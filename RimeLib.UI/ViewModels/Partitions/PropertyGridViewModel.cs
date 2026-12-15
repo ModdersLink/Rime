@@ -1,3 +1,4 @@
+using RimeLib.Modding;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -73,12 +74,18 @@ public sealed partial class PropertyGridViewModel : Tool
 
     private void OnDocumentChanged(object? p_Sender, RimeLib.Editor.Edits.ObjectChange p_Change)
     {
-        if (p_Change.Kind == RimeLib.Editor.Edits.ObjectChangeKind.Instances)
+        if (p_Change.Kind is RimeLib.Editor.Edits.ObjectChangeKind.Asset or RimeLib.Editor.Edits.ObjectChangeKind.Entries)
+            return;
+
+        if (p_Change.Kind is RimeLib.Editor.Edits.ObjectChangeKind.Instances or RimeLib.Editor.Edits.ObjectChangeKind.Reset)
         {
             m_Syncing = true;
             Instances = ReadInstances();
             SelectedInstance = Instances.FirstOrDefault(p_I => ReferenceEquals(p_I.Instance, Document.SelectedInstance));
             m_Syncing = false;
+            // A reset may have changed any field of the instance shown.
+            if (p_Change.Kind == RimeLib.Editor.Edits.ObjectChangeKind.Reset && SelectedInstance is not null && ReferenceEquals(p_Change.Instance, SelectedInstance.Instance))
+                Refresh();
             return;
         }
 
@@ -91,7 +98,7 @@ public sealed partial class PropertyGridViewModel : Tool
         // A field inside a collapsed struct isn't shown: its ancestors' summaries are.
         if (p_Change.Kind == RimeLib.Editor.Edits.ObjectChangeKind.Value && (s_Row is null || s_Row.Node is { Kind: PropertyNodeKind.Value or PropertyNodeKind.Reference }))
         {
-            foreach (var s_Other in Rows.Where(p_R => p_R.Path is not null && RimeLib.Editor.Edits.FieldPath.Overlaps(p_R.Path, p_Change.Path)))
+            foreach (var s_Other in Rows.Where(p_R => p_R.Path is not null && RimeLib.Modding.FieldPath.Overlaps(p_R.Path, p_Change.Path)))
                 s_Other.Load();
             if (s_Row is { IsReference: true, Node.Value: CtrRefBase s_Ref })
                 s_Row.Value = Document.Describe(s_Ref);
@@ -152,7 +159,7 @@ public sealed partial class PropertyGridViewModel : Tool
     }
 
     private int CountOf(string p_List) =>
-        SelectedInstance is { } s_Item && RimeLib.Editor.Edits.FieldPath.Parse(p_List).Get(s_Item.Instance) is System.Collections.IList s_List ? s_List.Count : 0;
+        SelectedInstance is { } s_Item && RimeLib.Modding.FieldPath.Parse(p_List).Get(s_Item.Instance) is System.Collections.IList s_List ? s_List.Count : 0;
 
     /// <summary>Appends a new element (a default value, struct or empty reference) to a list.</summary>
     [RelayCommand]
@@ -161,7 +168,7 @@ public sealed partial class PropertyGridViewModel : Tool
         if (SelectedInstance?.Instance is not { } s_Instance || p_Row is not { IsList: true, Node: { } s_Node })
             return;
         Try(() => Document.InsertElement(s_Instance, s_Node.Path, CountOf(s_Node.Path),
-            RimeLib.Editor.Edits.ArrayCommand.NewElement(RimeLib.Editor.Edits.FieldSlot.ElementType(s_Node.Type))));
+            RimeLib.Editor.Edits.ArrayCommand.NewElement(RimeLib.Modding.FieldSlot.ElementType(s_Node.Type))));
     }
 
     /// <summary>Inserts a new element before this one.</summary>
@@ -170,9 +177,9 @@ public sealed partial class PropertyGridViewModel : Tool
     {
         if (SelectedInstance?.Instance is not { } s_Instance || ElementOf(p_Row) is not var (s_List, s_Index))
             return;
-        var s_Type = RimeLib.Editor.Edits.FieldPath.Parse(s_List).Resolve(s_Instance).Get()?.GetType();
+        var s_Type = RimeLib.Modding.FieldPath.Parse(s_List).Resolve(s_Instance).Get()?.GetType();
         Try(() => Document.InsertElement(s_Instance, s_List, s_Index,
-            RimeLib.Editor.Edits.ArrayCommand.NewElement(RimeLib.Editor.Edits.FieldSlot.ElementType(s_Type ?? typeof(object)))));
+            RimeLib.Editor.Edits.ArrayCommand.NewElement(RimeLib.Modding.FieldSlot.ElementType(s_Type ?? typeof(object)))));
     }
 
     [RelayCommand]

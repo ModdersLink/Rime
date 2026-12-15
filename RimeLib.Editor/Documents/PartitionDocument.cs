@@ -59,7 +59,7 @@ public sealed class PartitionDocument
             return;
 
         m_Connections = null;
-        if (p_Change.Kind == ObjectChangeKind.Instances)
+        if (p_Change.Kind is ObjectChangeKind.Instances or ObjectChangeKind.Reset)
         {
             Instances = ReadInstances();
             if (m_SelectedInstance is not null && !m_ById.ContainsKey(m_SelectedInstance.InstanceId))

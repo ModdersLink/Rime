@@ -51,6 +51,8 @@ public partial class MainViewModel : ViewModelBase
         RegisterViewers();
         Level = new ViewModels.Levels.LevelViewModel(Scene, Selection, Gizmo);
         Level.Edited += (_, p_Session) => UseHistoryOf(p_Session);
+        PendingChanges.OpenRequested += (_, p_Open) => _ = OpenPartitionAsync(p_Open.Game, p_Open.Partition, null);
+        PendingChanges.Edited += (_, p_Session) => UseHistoryOf(p_Session);
         Level.OpenSourceRequested += (_, p_Source) => _ = OpenPartitionAsync(p_Source.Game, p_Source.Partition, p_Source.Instance);
         Level.OpenMeshRequested += (_, p_Mesh) =>
             OpenViewer(new AssetRef(p_Mesh.Game, AssetKinds.Resource, p_Mesh.Mesh, "MeshSet"), "mesh",
@@ -216,6 +218,46 @@ public partial class MainViewModel : ViewModelBase
     /// <summary>The history of the game Undo acts on (right dock, Window menu).</summary>
     public ViewModels.History.HistoryViewModel History { get; } = new();
 
+    /// <summary>Window → Pending Changes: the project's changes by group, with revert and regroup (phase 5).</summary>
+    public ViewModels.Changes.PendingChangesViewModel PendingChanges { get; } = new();
+
+    [RelayCommand]
+    private void ShowPendingChanges() => m_Factory.ShowRightTool(PendingChanges);
+
+    /// <summary>File → Save: the project file, every open game's changes and the user file.</summary>
+    [RelayCommand(CanExecute = nameof(HasProject))]
+    private async Task SaveProject()
+    {
+        if (Project is not { } s_Project)
+            return;
+        try
+        {
+            s_Project.Save();
+            Status = $"Saved {s_Project.Name}";
+            PendingChanges.Refresh();
+        }
+        catch (Exception s_Ex)
+        {
+            if (Dialogs is not null)
+                await Dialogs.ShowErrorAsync("Save", s_Ex.Message);
+        }
+    }
+
+    /// <summary>Whether the open project has changes its files don't have yet.</summary>
+    public bool HasUnsavedChanges => Project?.HasUnsavedChanges == true;
+
+    /// <summary>
+    /// Before the project closes (closing it, opening another, quitting): offers to save unsaved changes. "No"
+    /// discards them; the undo history isn't saved either way (phase 5 step 7).
+    /// </summary>
+    public async Task OfferToSaveAsync()
+    {
+        if (Project is not { HasUnsavedChanges: true } s_Project || Dialogs is null)
+            return;
+        if (await Dialogs.ConfirmAsync("Unsaved Changes", $"Save the changes to {s_Project.Name} first?\n\nNo discards them."))
+            await SaveProject();
+    }
+
     [RelayCommand]
     private void ShowHistory() => m_Factory.ShowRightTool(History);
 
@@ -229,14 +271,24 @@ public partial class MainViewModel : ViewModelBase
     public Viewports.ViewportOptions ViewportOptions { get; } = new();
 
     /// <summary>Set by the main window.</summary>
-    public IDialogService? Dialogs { get; set; }
+    public IDialogService? Dialogs
+    {
+        get => m_Dialogs;
+        set
+        {
+            m_Dialogs = value;
+            PendingChanges.Dialogs = value;
+        }
+    }
+
+    private IDialogService? m_Dialogs;
 
     [ObservableProperty]
     public partial IRootDock? Layout { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(WindowTitle), nameof(HasProject))]
-    [NotifyCanExecuteChangedFor(nameof(AddGameCommand), nameof(CloseProjectCommand))]
+    [NotifyCanExecuteChangedFor(nameof(AddGameCommand), nameof(CloseProjectCommand), nameof(SaveProjectCommand))]
     public partial Project? Project { get; set; }
 
     public bool HasProject => Project is not null;
@@ -370,7 +422,11 @@ public partial class MainViewModel : ViewModelBase
     }
 
     [RelayCommand(CanExecute = nameof(HasProject))]
-    private void CloseProject() => CloseCurrentProject();
+    private async Task CloseProject()
+    {
+        await OfferToSaveAsync();
+        CloseCurrentProject();
+    }
 
     [RelayCommand(CanExecute = nameof(HasProject))]
     private async Task AddGame()
@@ -401,6 +457,7 @@ public partial class MainViewModel : ViewModelBase
 
     private async Task SwitchToAsync(Project p_Project)
     {
+        await OfferToSaveAsync();
         CloseCurrentProject();
 
         Project = p_Project;
@@ -412,6 +469,7 @@ public partial class MainViewModel : ViewModelBase
             AddExplorer(s_Entry);
         ShowExplorers();
         AssetBrowser.SetProject(p_Project);
+        PendingChanges.SetProject(p_Project);
 
         Settings.AddRecentProject(p_Project.FilePath);
         Settings.Save();
@@ -445,6 +503,7 @@ public partial class MainViewModel : ViewModelBase
 
         s_Project.GameChanged -= OnGameChanged;
         AssetBrowser.SetProject(null);
+        PendingChanges.SetProject(null);
         Project = null;
         Status = null;
         ShowExplorers();
@@ -745,6 +804,7 @@ public partial class MainViewModel : ViewModelBase
         ToolMenu.Add(new MenuEntry(AssetBrowser.Title ?? "Asset Browser", ShowAssetBrowserCommand, AssetBrowser));
         ToolMenu.Add(new MenuEntry(Level.Title ?? "Level", ShowLevelCommand, Level));
         ToolMenu.Add(new MenuEntry(History.Title ?? "History", ShowHistoryCommand, History));
+        ToolMenu.Add(new MenuEntry(PendingChanges.Title ?? "Pending Changes", ShowPendingChangesCommand, PendingChanges));
 
         if (m_Factory.Tool3 is { } s_Tool3)
             ToolMenu.Add(new MenuEntry(s_Tool3.Title ?? "Tool3", ShowToolCommand, s_Tool3));

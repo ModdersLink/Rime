@@ -2,6 +2,8 @@ using System.Collections.Concurrent;
 using System.Reflection;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
+using RimeLib.Frostbite.Core;
+using RimeLib.Modding;
 using RimeLib.Serialization;
 
 namespace RimeLib.Editor.Sessions;
@@ -24,6 +26,9 @@ public sealed class GameSession
     // Partitions the cache mustn't drop (R12): open in a document, or edited. Name → (partition, open documents, edited).
     private readonly Dictionary<string, Pin> m_Pinned = new(StringComparer.OrdinalIgnoreCase);
     private readonly object m_PinLock = new();
+    // Partitions the project adds (null: saved, not read yet) and game partitions it removes (with their GUIDs).
+    private readonly Dictionary<string, DatabasePartitionBase?> m_Added = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, GUID> m_Removed = new(StringComparer.OrdinalIgnoreCase);
 
     internal GameSession(GameSessionOptions p_Options, IEngineMounter p_Mounter, IContainerTypeResolver p_Types)
     {
@@ -206,7 +211,7 @@ public sealed class GameSession
         var s_Converter = m_PartitionConverter.Value
             ?? throw new NotSupportedException($"No partition reader is loaded for {Engine}.");
 
-        return Partitions.GetOrParse(p_Name, p_Variant, (p_N, p_V) => s_Converter.FromPartitionObject(p_N, p_V, Types));
+        return Partitions.GetOrParse(p_Name, p_Variant, (p_N, p_V) => ParseWithChanges(p_N, p_V, s_Converter));
     }
 
     /// <summary>
@@ -270,9 +275,169 @@ public sealed class GameSession
         public bool Edited { get; set; }
     }
 
-    /// <summary>A mounted partition by name, using its first variant; none when it isn't mounted.</summary>
-    public DatabasePartitionBase? TryGetPartition(string p_Name) =>
-        Mounter.TryGetPartition(p_Name, out var s_Partition) ? GetPartition(p_Name, s_Partition.FirstVariant) : null;
+    /// <summary>
+    /// A partition by name: one the project adds, or a mounted game partition (first variant, with the project's
+    /// saved changes applied); none when it isn't mounted or the project removes it.
+    /// </summary>
+    public DatabasePartitionBase? TryGetPartition(string p_Name)
+    {
+        lock (m_PinLock)
+        {
+            if (m_Removed.ContainsKey(p_Name))
+                return null;
+            if (m_Added.TryGetValue(p_Name, out var s_Added))
+                return s_Added ?? LoadAddedPartition(p_Name);
+        }
+
+        return Mounter.TryGetPartition(p_Name, out var s_Partition) ? GetPartition(p_Name, s_Partition.FirstVariant) : null;
+    }
+
+    // ---- The project's saved changes (phase 5) ----
+
+    /// <summary>The project's saved changes of this game, once <see cref="AttachStore"/> was called.</summary>
+    public ChangeStore? Store { get; private set; }
+
+    /// <summary>
+    /// Uses a project's saved changes. Added and removed partitions are known at once (from file names); a game
+    /// partition's entries are read and applied when it is first parsed (lazily: a level has thousands of partitions,
+    /// and most are never opened). Call before anything is parsed.
+    /// </summary>
+    public void AttachStore(ChangeStore p_Store)
+    {
+        Store = p_Store;
+        lock (m_PinLock)
+        {
+            foreach (var s_Name in p_Store.AddedPartitions)
+                m_Added[s_Name] = null;
+            foreach (var s_Name in p_Store.RemovedPartitions)
+                m_Removed[s_Name] = p_Store.ReadRemoved(s_Name)!.PartitionGuid;
+        }
+
+        foreach (var s_Name in p_Store.AddedPartitions)
+            History.Log.Load(Edits.AssetKey.Partition(s_Name), Edits.AssetChangeState.Added, []);
+        foreach (var s_Name in p_Store.RemovedPartitions)
+            History.Log.Load(Edits.AssetKey.Partition(s_Name), Edits.AssetChangeState.Removed, []);
+    }
+
+    /// <summary>Partitions the project adds, by name.</summary>
+    public IReadOnlyList<string> AddedPartitions
+    {
+        get
+        {
+            lock (m_PinLock)
+                return m_Added.Keys.OrderBy(p_N => p_N, StringComparer.OrdinalIgnoreCase).ToList();
+        }
+    }
+
+    /// <summary>Game partitions the project removes, with their GUIDs.</summary>
+    public IReadOnlyList<(string Name, GUID PartitionGuid)> RemovedPartitions
+    {
+        get
+        {
+            lock (m_PinLock)
+                return m_Removed.Select(p_P => (p_P.Key, p_P.Value)).OrderBy(p_P => p_P.Key, StringComparer.OrdinalIgnoreCase).ToList();
+        }
+    }
+
+    public bool IsAdded(string p_Name)
+    {
+        lock (m_PinLock)
+            return m_Added.ContainsKey(p_Name);
+    }
+
+    public bool IsRemoved(string p_Name)
+    {
+        lock (m_PinLock)
+            return m_Removed.ContainsKey(p_Name);
+    }
+
+    /// <summary>
+    /// The game's own partition, parsed afresh: no cache, no saved changes, not shared. What reverts rebuild from and
+    /// what change entries are recorded against.
+    /// </summary>
+    public DatabasePartitionBase ParseGamePartition(string p_Name)
+    {
+        if (!Mounter.TryGetPartition(p_Name, out var s_Mounted))
+            throw new KeyNotFoundException($"The partition '{p_Name}' isn't mounted.");
+        var s_Converter = m_PartitionConverter.Value ?? throw new NotSupportedException($"No partition reader is loaded for {Engine}.");
+        return s_Converter.FromPartitionObject(p_Name, s_Mounted.FirstVariant, Types);
+    }
+
+    /// <summary>
+    /// A command that reverts some of a game partition's entries (<paramref name="p_Revert"/> picks them): see
+    /// <see cref="Edits.ResetPartitionCommand"/>. Throws <see cref="Edits.RevertBlockedException"/> when kept
+    /// entries depend on reverted ones.
+    /// </summary>
+    public Edits.ResetPartitionCommand CreateRevert(string p_Name, Func<ChangeEntry, bool> p_Revert, string p_Description)
+    {
+        var s_Asset = Edits.AssetKey.Partition(p_Name);
+        if (History.Log.StateOf(s_Asset) != Edits.AssetChangeState.Game)
+            throw new InvalidOperationException($"{p_Name} is added or removed by the project: undo that instead of reverting entries.");
+        var s_Live = EditPartition(p_Name) ?? throw new KeyNotFoundException($"The partition '{p_Name}' isn't mounted.");
+        var s_Before = History.Log.EntriesOf(s_Asset);
+        var s_After = s_Before.Where(p_E => !p_Revert(p_E)).ToList();
+        return new Edits.ResetPartitionCommand(p_Description, s_Asset, s_Live, () => ParseGamePartition(p_Name), Types, s_Before, s_After, History.Log.IsFixed);
+    }
+
+    /// <summary>Adds a partition the project makes (see <see cref="Edits.AddPartitionCommand"/>).</summary>
+    internal void AddPartition(DatabasePartitionBase p_Partition)
+    {
+        lock (m_PinLock)
+        {
+            m_Added[p_Partition.Name] = p_Partition;
+            PinPartition(p_Partition, true);
+        }
+    }
+
+    internal void TakeBackAddedPartition(string p_Name)
+    {
+        lock (m_PinLock)
+        {
+            m_Added.Remove(p_Name);
+            m_Pinned.Remove(p_Name);
+        }
+    }
+
+    internal void MarkRemoved(string p_Name, GUID p_PartitionGuid)
+    {
+        lock (m_PinLock)
+            m_Removed[p_Name] = p_PartitionGuid;
+    }
+
+    internal void UnmarkRemoved(string p_Name)
+    {
+        lock (m_PinLock)
+            m_Removed.Remove(p_Name);
+    }
+
+    // Under m_PinLock: reads a saved added partition (the engine's partition JSON) the first time it's asked for.
+    private DatabasePartitionBase LoadAddedPartition(string p_Name)
+    {
+        var s_Json = Store?.ReadAddedPartition(p_Name) ?? throw new FileNotFoundException($"The project has no file for {p_Name}.");
+        var s_Converter = m_PartitionConverter.Value ?? throw new NotSupportedException($"No partition reader is loaded for {Engine}.");
+        var s_Partition = s_Converter.FromJsonStream(new StringReader(s_Json), Types);
+        s_Partition.Name = p_Name;
+        m_Added[p_Name] = s_Partition;
+        PinPartition(s_Partition, true);
+        return s_Partition;
+    }
+
+    /// <summary>
+    /// Parses a game partition and applies the project's saved entries to it, if it has any. Entries that no longer
+    /// apply (the game changed, or the file was edited by hand) are kept, not applied, and listed as conflicts.
+    /// A patched partition is pinned like an edited one: its changes must outlive the parse cache.
+    /// </summary>
+    private DatabasePartitionBase ParseWithChanges(string p_Name, IObjectVariant p_Variant, IPartitionConverter p_Converter)
+    {
+        var s_Partition = p_Converter.FromPartitionObject(p_Name, p_Variant, Types);
+        if (Store?.ReadChanges(p_Name) is not { } s_Changes)
+            return s_Partition;
+
+        var s_Result = ChangeApplier.Apply(s_Partition, s_Changes.Entries, Types);
+        History.Log.Load(Edits.AssetKey.Partition(p_Name), Edits.AssetChangeState.Game, s_Changes.Entries, s_Result.Conflicts.Select(p_C => p_C.Entry));
+        PinPartition(s_Partition, true);
+        return s_Partition;
+    }
 
     /// <summary>
     /// The open document of a mounted partition, parsing it off the calling thread the first time.
@@ -284,9 +449,9 @@ public sealed class GameSession
 
         var s_Lazy = m_Documents.GetOrAdd(p_Name, p_N => new Lazy<Task<Documents.PartitionDocument>>(() => Task.Run(() =>
         {
-            if (!Mounter.TryGetPartition(p_N, out var s_Mounted))
-                throw new KeyNotFoundException($"The partition '{p_N}' isn't mounted.");
-            var s_Partition = PinPartition(GetPartition(p_N, s_Mounted.FirstVariant), false, 1);
+            var s_Found = TryGetPartition(p_N)
+                ?? throw new KeyNotFoundException(IsRemoved(p_N) ? $"The project removes the partition '{p_N}'." : $"The partition '{p_N}' isn't mounted.");
+            var s_Partition = PinPartition(s_Found, false, 1);
             return new Documents.PartitionDocument(this, p_N, s_Partition);
         })));
 
@@ -317,7 +482,11 @@ public sealed class GameSession
         Partitions.Clear();
         m_Documents.Clear();
         lock (m_PinLock)
+        {
             m_Pinned.Clear();
+            m_Added.Clear();
+            m_Removed.Clear();
+        }
     }
 
     private void OnMounted(object? p_Sender, MountedEventArgs p_Args)

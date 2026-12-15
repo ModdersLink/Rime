@@ -1,3 +1,4 @@
+using RimeLib.Modding;
 using RimeLib.Editor.Assets;
 using RimeLib.Serialization;
 
@@ -25,6 +26,18 @@ public enum ObjectChangeKind
 
     /// <summary>An instance was added to or removed from the asset (<see cref="ObjectChange.Instance"/>).</summary>
     Instances,
+
+    /// <summary>
+    /// The asset was set back to a state rebuilt from the game (a revert): instances may have come or gone, and any
+    /// field of <see cref="ObjectChange.Instance"/> may have changed. Views read the instance again.
+    /// </summary>
+    Reset,
+
+    /// <summary>The asset as a whole was added to or removed from the project (<see cref="ObjectChange.Instance"/> is null).</summary>
+    Asset,
+
+    /// <summary>Only the asset's saved entries changed (moved to another group), not its objects (<see cref="ObjectChange.Instance"/> is null).</summary>
+    Entries,
 }
 
 /// <summary>
@@ -39,6 +52,9 @@ public sealed record ObjectChange(AssetKey Asset, DataContainerBase? Instance, s
         && (Path.Length == 0 || p_Path.Length == 0 || FieldPath.Overlaps(Path, p_Path));
 }
 
+/// <summary>A change entry and the asset it belongs to.</summary>
+public sealed record AssetEntry(AssetKey Asset, ChangeEntry Entry);
+
 /// <summary>
 /// One edit that can be undone. Commands change <c>fb.*</c> objects only in <see cref="Do"/> and
 /// <see cref="Undo"/>, and say up front what they change (<see cref="Changes"/>), so the history can
@@ -51,6 +67,13 @@ public interface IUndoableCommand
 
     /// <summary>What it changes, the same for doing and undoing.</summary>
     IReadOnlyList<ObjectChange> Changes { get; }
+
+    /// <summary>
+    /// The change entries doing it records, per asset (the project saves these; phase 4). Worked out when the
+    /// command is made, before it runs, so old values and list neighbours are as they were. After a successful
+    /// <see cref="TryMerge"/> they describe the merged edit.
+    /// </summary>
+    IReadOnlyList<AssetEntry> Entries { get; }
 
     void Do();
 
@@ -71,6 +94,8 @@ public sealed class CompositeCommand(string p_Description, IReadOnlyList<IUndoab
     public IReadOnlyList<IUndoableCommand> Commands { get; } = p_Commands;
 
     public IReadOnlyList<ObjectChange> Changes { get; } = p_Commands.SelectMany(p_C => p_C.Changes).ToList();
+
+    public IReadOnlyList<AssetEntry> Entries => Commands.SelectMany(p_C => p_C.Entries).ToList();
 
     public void Do()
     {

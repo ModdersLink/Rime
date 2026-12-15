@@ -19,6 +19,21 @@ public partial class MainWindow : Window
             s_ViewModel.Dialogs = new DialogService(this);
     }
 
+    private bool m_Closing;
+
+    // Unsaved changes: ask (save or discard) before the window goes, then close for real.
+    protected override async void OnClosing(WindowClosingEventArgs p_Args)
+    {
+        base.OnClosing(p_Args);
+        if (m_Closing || DataContext is not MainViewModel { HasUnsavedChanges: true } s_ViewModel)
+            return;
+
+        p_Args.Cancel = true;
+        m_Closing = true;
+        await s_ViewModel.OfferToSaveAsync();
+        Close();
+    }
+
     protected override void OnClosed(EventArgs p_Args)
     {
         (DataContext as MainViewModel)?.Shutdown();
