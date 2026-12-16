@@ -101,13 +101,13 @@ public class TerrainConverter : ITerrainConverter
     }
 
     /// <summary>
-    /// Frostbite 2's visual terrain: this engine's settings and layers without scattering (no
-    /// virtual texture for the layer this engine disables it for), and the layer combination draws
-    /// with their shaders renamed, the destruction mask flag the resource's on each 2d method, and
-    /// without the mask scale methods, which only scattering uses.
+    /// Frostbite 2's visual terrain: this engine's settings and layers (no virtual texture for the
+    /// layer this engine disables it for), and the layer combination draws with their shaders
+    /// renamed, the destruction mask flag the resource's on each method. The meshes scattered on the
+    /// layers and the mask scale methods, which only scattering uses, are kept on request.
     /// </summary>
     public byte[] ConvertVisualTerrain(IResourceObject p_Visual, IResourceObject p_LayerCombinations, string p_StreamingTree, string p_Decals,
-        string p_SurfaceShader, Func<string, string> p_ShaderName, bool p_Keep3d, EngineType p_Target, TextWriter p_Log)
+        string p_SurfaceShader, Func<string, string> p_ShaderName, bool p_Keep3d, bool p_Scattering, EngineType p_Target, TextWriter p_Log)
     {
         if (p_Target != EngineType.Frostbite2_0)
             throw new NotSupportedException($"visual terrain is converted to Frostbite 2 only, not {p_Target}");
@@ -121,8 +121,8 @@ public class TerrainConverter : ITerrainConverter
         {
             MeshScatteringCellFov = s_Source.MeshScatteringCellFov,
             MeshScatteringCellMaskSamplesPerSide = s_Source.MeshScatteringCellMaskSamplesPerSide,
-            MeshScatteringInstancePoolSize = s_Source.MeshScatteringInstancePoolSize,
-            MeshScatteringInstanceDrawBufferSize = s_Source.MeshScatteringInstanceDrawBufferSize,
+            MeshScatteringInstancePoolSize = p_Scattering ? MeshScatteringConverter.Scaled(s_Source.MeshScatteringInstancePoolSize, s_Source) : s_Source.MeshScatteringInstancePoolSize,
+            MeshScatteringInstanceDrawBufferSize = p_Scattering ? MeshScatteringConverter.Scaled(s_Source.MeshScatteringInstanceDrawBufferSize, s_Source) : s_Source.MeshScatteringInstanceDrawBufferSize,
             ResourcePatchFov = s_Source.ResourcePatchFov,
             ResourceLodScale = s_Source.ResourceLodScale,
             ResourceTriangleSizeMin = s_Source.ResourceTriangleSizeMin,
@@ -137,7 +137,11 @@ public class TerrainConverter : ITerrainConverter
             SurfaceShaderName = p_SurfaceShader,
             StreamingTreeResourceName = p_StreamingTree,
             DecalsResourceName = p_Decals,
-            Layers = s_Source.Layers.Select((_, i) => new Frostbite2VisualTerrainLayer { VirtualTextureEnable = i != s_Source.VirtualTextureDisableTerrainLayerIndex }).ToArray(),
+            Layers = s_Source.Layers.Select((p_Layer, i) => new Frostbite2VisualTerrainLayer
+            {
+                VirtualTextureEnable = i != s_Source.VirtualTextureDisableTerrainLayerIndex,
+                ScatteringTypes = p_Scattering ? MeshScatteringConverter.Types(p_Layer, i, p_ShaderName, p_Log) : [],
+            }).ToArray(),
         };
 
         var s_Dropped3d = 0;
@@ -147,6 +151,10 @@ public class TerrainConverter : ITerrainConverter
             return new Frostbite2Draw
             {
                 TerrainLayerIndices = p_Draw.TerrainLayerIndices,
+                MeshScatteringMaskScaleLevelEnd = p_Scattering ? p_Draw.MeshScatteringMaskScaleLevelEnd : (byte)0,
+                MeshScatteringMaskScaleDrawMethods = p_Scattering
+                    ? p_Draw.MeshScatteringMaskScaleDrawMethods.Select(p_Method => MeshScatteringConverter.MaskScale(p_Method, s_Combinations.DestructionMaskEnable, p_ShaderName)).ToArray()
+                    : [],
                 Surface2dDrawMethods = p_Draw.Surface2dDrawMethods.Select(p_Method => new Frostbite2Draw2d
                 {
                     DrawPassType = p_Method.DrawPassType,
@@ -168,7 +176,8 @@ public class TerrainConverter : ITerrainConverter
         }).ToArray();
 
         p_Log.WriteLine($"VISUAL: {s_Visual.Layers.Length} layer(s), {s_Visual.TerrainLayerCombinationDraws.Length} combination(s) with " +
-            $"{s_Visual.TerrainLayerCombinationDraws.Sum(p_D => p_D.Surface2dDrawMethods.Length)} 2d and {s_Visual.TerrainLayerCombinationDraws.Sum(p_D => p_D.Surface3dDrawMethods.Length)} 3d method(s); {s_Dropped3d} 3d method(s) and the scattering left out.");
+            $"{s_Visual.TerrainLayerCombinationDraws.Sum(p_D => p_D.Surface2dDrawMethods.Length)} 2d and {s_Visual.TerrainLayerCombinationDraws.Sum(p_D => p_D.Surface3dDrawMethods.Length)} 3d method(s); {s_Dropped3d} 3d method(s) left out; " +
+            (p_Scattering ? $"{s_Visual.Layers.Sum(p_L => p_L.ScatteringTypes.Length)} scattered mesh(es) with {s_Visual.TerrainLayerCombinationDraws.Sum(p_D => p_D.MeshScatteringMaskScaleDrawMethods.Length)} mask scale method(s)." : "the scattering left out."));
         return s_Visual.Serialize(out var s_Data) ? s_Data : throw new InvalidDataException("the visual terrain did not serialize");
     }
 

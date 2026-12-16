@@ -55,7 +55,7 @@ public class VisualTerrainReader : IVisualTerrain, ITerrainLayerCombinations
         return true;
     }
 
-    // The fields BF4's record shares with Frostbite 2's. Density is the ultra quality level's;
+    // The fields BF4's record shares with Frostbite 2's. Those kept per quality level are the ultra level's;
     // InstanceType carries the instance data mode, which sits where Frostbite 2's instance type does.
     private static VisualTerrainScattering ToInfo(MeshScatteringType p_Type, int p_Layer, int p_Index) => new()
     {
@@ -78,8 +78,10 @@ public class VisualTerrainReader : IVisualTerrain, ITerrainLayerCombinations
         FirstSpawnLevel = (sbyte)p_Type.FirstSpawnLevel,
         RotationMode = (sbyte)p_Type.RotationMode,
         OrientationMode = (sbyte)p_Type.OrientationMode,
-        RotateTowardSlopeWeight = p_Type.RotateTowardsSlopeRandomWeight,
-        ShadowViewDistance = p_Type.ShadowViewDistance,
+        SpawnLevelCount = (sbyte)p_Type.SpawnLevelCounts[3],
+        RotateTowardSlopeWeight = p_Type.RotateTowardsSlopeWeight,
+        CastShadowsEnable = p_Type.CastShadowsEnable[3],
+        ShadowViewDistance = p_Type.ShadowViewDistance[3],
         BillboardingEnable = p_Type.BillboardingEnable,
         InstanceType = (sbyte)p_Type.InstanceDataMode,
         GroundClampBoundingBoxEnable = p_Type.GroundClampBoundingBoxEnable,
@@ -93,8 +95,8 @@ public class VisualTerrainReader : IVisualTerrain, ITerrainLayerCombinations
 
     /// <summary>
     /// Applies the scattering edits onto the shipped resource. Only the fields <see cref="ToInfo"/>
-    /// gives are taken from an edit; the rest of each record stays as shipped. A density edit sets
-    /// every quality level. Layer flags and draws are refused: BF4's VisualTerrain has neither.
+    /// gives are taken from an edit; the rest of each record stays as shipped. An edit of a value
+    /// kept per quality level sets every level. Layer flags and draws are refused: BF4's VisualTerrain has neither.
     /// </summary>
     public bool WriteVisualTerrain(IResourceObject p_Resource, VisualTerrainInfo p_Edits, out byte[]? p_Data, out string? p_Error)
     {
@@ -150,8 +152,13 @@ public class VisualTerrainReader : IVisualTerrain, ITerrainLayerCombinations
             s_Type.FirstSpawnLevel = (byte)s_Edit.FirstSpawnLevel;
             s_Type.RotationMode = (byte)s_Edit.RotationMode;
             s_Type.OrientationMode = (byte)s_Edit.OrientationMode;
-            s_Type.RotateTowardsSlopeRandomWeight = s_Edit.RotateTowardSlopeWeight;
-            s_Type.ShadowViewDistance = s_Edit.ShadowViewDistance;
+            s_Type.RotateTowardsSlopeWeight = s_Edit.RotateTowardSlopeWeight;
+            if (s_Edit.SpawnLevelCount != (sbyte)s_Type.SpawnLevelCounts[3])
+                s_Type.SpawnLevelCounts = Enumerable.Repeat((uint)s_Edit.SpawnLevelCount, 4).ToArray();
+            if (s_Edit.CastShadowsEnable != s_Type.CastShadowsEnable[3])
+                s_Type.CastShadowsEnable = Enumerable.Repeat(s_Edit.CastShadowsEnable, 4).ToArray();
+            if (s_Edit.ShadowViewDistance != s_Type.ShadowViewDistance[3])
+                s_Type.ShadowViewDistance = Enumerable.Repeat(s_Edit.ShadowViewDistance, 4).ToArray();
             s_Type.BillboardingEnable = s_Edit.BillboardingEnable;
             s_Type.InstanceDataMode = (byte)s_Edit.InstanceType;
             s_Type.GroundClampBoundingBoxEnable = s_Edit.GroundClampBoundingBoxEnable;

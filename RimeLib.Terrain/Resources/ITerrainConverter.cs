@@ -35,8 +35,9 @@ public interface ITerrainConverter : IEngineInterface
     /// and shaders, under their names in the target. Draws the target cannot take are left out.
     /// </summary>
     /// <param name="p_SurfaceShader">The target's default surface shader for the terrain.</param>
-    /// <param name="p_ShaderName">A shader's name in the target.</param>
+    /// <param name="p_ShaderName">A shader's or mesh's name in the target.</param>
     /// <param name="p_Keep3d">Whether to keep the 3d draw methods, whose shaders the target then has to hold too.</param>
+    /// <param name="p_Scattering">Whether to keep the meshes scattered on the layers, which the level then has to hold under their names in the target, with the mask scale shaders.</param>
     byte[] ConvertVisualTerrain(IResourceObject p_Visual, IResourceObject p_LayerCombinations, string p_StreamingTree, string p_Decals,
-        string p_SurfaceShader, Func<string, string> p_ShaderName, bool p_Keep3d, EngineType p_Target, TextWriter p_Log);
+        string p_SurfaceShader, Func<string, string> p_ShaderName, bool p_Keep3d, bool p_Scattering, EngineType p_Target, TextWriter p_Log);
 }

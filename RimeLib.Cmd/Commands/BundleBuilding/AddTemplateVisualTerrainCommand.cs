@@ -57,11 +57,14 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
         [CommandArgument(Description = "Whether its own layers also draw the ground close up with their 3d shaders, which add_converted_shaders then has to add too: ground whose shader is missing is not drawn.", Optional = true)]
         public bool Keep3d { get; set; }
 
+        [CommandArgument(Description = "Whether its own layers keep the meshes scattered on them (stones, grass). The level then has to hold those meshes and their mask scale shaders (add_converted_shaders): a scattered mesh that is missing crashes the game.", Optional = true)]
+        public bool Scattering { get; set; }
+
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
         {
             if (string.IsNullOrWhiteSpace(Terrain) || string.IsNullOrWhiteSpace(Template))
             {
-                p_Writer.WriteLine("usage: add_template_visual_terrain <terrain> <template> <id> [decals] [decals id] [decal shaders] [visual] [layer combinations] [move] [keep 3d]");
+                p_Writer.WriteLine("usage: add_template_visual_terrain <terrain> <template> <id> [decals] [decals id] [decal shaders] [visual] [layer combinations] [move] [keep 3d] [scattering]");
                 return false;
             }
 
@@ -111,6 +114,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 DecalShaders = DecalShaders,
                 MoveNames = MoveNames,
                 Keep3d = Keep3d,
+                Scattering = Scattering,
             }, p_Writer);
 
             if (s_Resources == null)
