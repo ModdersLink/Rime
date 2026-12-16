@@ -35,7 +35,7 @@ public sealed class TemplateVisualTerrainRequest
     public IResourceObject? OwnVisual { get; init; }
     public IResourceObject? OwnLayerCombinations { get; init; }
 
-    /// <summary>Decal shaders chosen by hand, as pattern=shader pairs separated by ';'.</summary>
+    /// <summary>Decal shaders chosen by hand, as pattern=shader pairs separated by ';', the shader '*' for the decal's own.</summary>
     public string? DecalShaders { get; init; }
 
     /// <summary>Names to move in the terrain's own shaders' names, as 'from=to'.</summary>

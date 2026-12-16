@@ -897,7 +897,11 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
                 return;
             }
 
-            // A role is known only where each side has one solution: a 2d terrain shader's.
+            // A terrain decal also draws lit, with the sun, where Frostbite 2 only draws it into the g-buffer.
+            if (p_Template.Solutions.Length == 1 && s_Untessellated.Count > 1)
+                s_Untessellated = s_Untessellated.Where(p_S => p_S.State is ShaderSolutionState s_Own && (s_Own.PackedState >> 8 & 0xF) == (uint)p_Template.Solutions[0].State.Mode).ToList();
+
+            // A role is known only where each side has one solution: a 2d terrain shader's or a decal's.
             if (s_Untessellated.Count != 1 || p_Template.Solutions.Length != 1)
             {
                 m_Log.WriteLine($"  {p_Name} ({s_Path}): {s_Untessellated.Count} solution(s) without tessellation, the template {p_Template.Solutions.Length}; " +
@@ -1096,7 +1100,8 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
                 StateHash = s_State.Hash,
                 Flags = p_Template.Flags,
                 SurfaceType = p_Template.SurfaceType,
-                BlendMode = p_Template.BlendMode,
+                // What a decal writes of the g-buffer, the colour alone or the normal too, is its own.
+                BlendMode = p_Template.SurfaceType == SurfaceShaderType.SurfaceShaderType_TransparentDecal ? p_Solution.BlendMode : p_Template.BlendMode,
                 AlphaRef = p_Template.AlphaRef,
                 VertexPermutationIndex = s_Vertex ?? -1,
                 PixelPermutationIndex = s_Pixel ?? -1,

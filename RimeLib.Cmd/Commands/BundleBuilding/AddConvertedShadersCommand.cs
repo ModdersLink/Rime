@@ -140,11 +140,11 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             var s_Converter = EngineInterfaceRegistry.Create<IShaderDatabaseConverter>(s_Engine);
             var s_Converted = s_Converter.Convert(Read(s_SourceResource.FirstVariant), s_Shaders, s_TemplateDatabase.Load(), s_SbContext.EngineType, Moved, p_Writer);
 
-            // The built database's shaders, then the converted ones.
+            // The converted shaders, then the built database's: a shader both games have under one name draws as converted.
             var s_Data = Read(s_Built);
             var s_Keys = s_Builder.GetShaderKeys(s_Data);
             var s_Names = s_Keys.Where(s_Index.Names.ContainsKey).Select(p_K => s_Index.Names[p_K]).Concat(s_Shaders.Values.Select(p_S => p_S.Name)).ToList();
-            var s_Merged = s_Builder.Build([() => s_Data, () => s_Converted], s_Names, false, p_Writer, out var s_Missing);
+            var s_Merged = s_Builder.Build([() => s_Converted, () => s_Data], s_Names, false, p_Writer, out var s_Missing);
             if (s_Keys.Count(s_Index.Names.ContainsKey) != s_Keys.Count)
                 p_Writer.WriteLine($"{s_Keys.Count - s_Keys.Count(s_Index.Names.ContainsKey)} shader(s) of '{s_Name}' are named by no partition of game {TemplateId}; left out.");
             foreach (var s_Shader in s_Missing)
@@ -154,7 +154,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             s_BundleContext.RemoveResource(s_Name);
             s_BundleContext.AddGeneratedResource(s_Name, s_Merged, ResourceType.IShaderDatabase, s_Meta);
 
-            // The converted shaders' partitions and the textures they bind.
+            // The converted shaders' partitions, but for those the target game has itself, and the textures they bind.
             var s_Done = s_Partitions.Where(p_P => !s_Missing.Contains(Moved(p_P).ToLowerInvariant())).ToList();
             var s_ByShader = s_Resolver.GetTexturesByShader();
             var s_Textures = s_Done.SelectMany(p_S => s_ByShader.TryGetValue(p_S, out var s_T) ? s_T : Enumerable.Empty<string>())
@@ -162,7 +162,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             if (ConvertedClosure.Create(s_BundleContext, Id, [], s_Move, p_Writer) is not { } s_Closure)
                 return false;
 
-            var s_Result = s_Closure.Add(s_Done.Concat(s_Textures), p_Writer);
+            var s_Result = s_Closure.Add(s_Done.Where(p_P => !s_TargetGame.TryGetPartition(Moved(p_P).ToLowerInvariant(), out _)).Concat(s_Textures), p_Writer);
             foreach (var s_Line in s_Result.Unresolved)
                 p_Writer.WriteLine($"  {s_Line}");
 

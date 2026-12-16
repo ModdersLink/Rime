@@ -64,9 +64,10 @@ public class TerrainConverter : ITerrainConverter
     /// <summary>
     /// Frostbite 2's decals: the 2d and 3d blocks without tangent space, whose vertices both engines
     /// lay out alike. Frostbite 2's decals carry their opacity in the first and last user mask
-    /// (1,0,0,1 inside, fading at the edges), this engine's in the last, so both take the last.
+    /// (1,0,0,1 inside, fading at the edges), this engine's in the last, so both take the last. This engine's own
+    /// shaders choose by the others what they draw, a road which of its texture's lines, so theirs stay.
     /// </summary>
-    public TerrainDecalsResource ConvertDecals(TerrainDecalsResource p_Decals, EngineType p_Target, TextWriter p_Log)
+    public TerrainDecalsResource ConvertDecals(TerrainDecalsResource p_Decals, EngineType p_Target, Func<string, bool> p_KeepsShader, TextWriter p_Log)
     {
         if (p_Target != EngineType.Frostbite2_0)
             throw new NotSupportedException($"terrain decals are converted to Frostbite 2 only, not {p_Target}");
@@ -83,7 +84,7 @@ public class TerrainConverter : ITerrainConverter
                     continue;
                 }
 
-                foreach (var s_Vertex in s_Vertices)
+                foreach (var s_Vertex in p_KeepsShader(s_Block.SurfaceShaderName) ? [] : s_Vertices)
                 {
                     var s_Opacity = s_Vertex.UserMasks[3];
                     s_Vertex.UserMasks = [s_Opacity, 0, 0, s_Opacity];
