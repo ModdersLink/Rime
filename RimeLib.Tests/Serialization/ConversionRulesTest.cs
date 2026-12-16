@@ -209,6 +209,28 @@ public class ConversionRulesTest
         Assert.Equal(3, s_Converted.IsPropertyConnectionTarget);
     }
 
+    /// <summary>BF4's level places the environments logic fades in by a type of their own, which BF3 has not.</summary>
+    [Fact]
+    public void PlacesAnEnvironmentLogicShowsAboveTheOthers()
+    {
+        var s_Other = new GUID(Guid.Parse("99999999-2222-3333-4444-555555555555"));
+        var s_Entity = new fb.GameShared.VisualEnvironmentEntityData { InstanceId = new DataContainerId.Index(5), Priority = 2 };
+        var s_Blueprint = new fb.GameShared.VisualEnvironmentBlueprint { InstanceId = new DataContainerId.Guid(s_Primary) };
+        s_Blueprint.Object.SetValue(new CtrRefBase(s_Other, s_Entity.InstanceId));
+        var s_Environment = new Bf4 { Name = "ve", PartitionGuid = s_Other, PrimaryInstanceGuid = s_Primary };
+        s_Environment.InstanceMap.Add(s_Entity.InstanceId, s_Entity);
+        s_Environment.InstanceMap.Add(s_Blueprint.InstanceId, s_Blueprint);
+        var s_Placed = new fb.GameShared.LogicVisualEnvironmentReferenceObjectData { InstanceId = new DataContainerId.Guid(s_Primary) };
+        s_Placed.Blueprint.SetValue(new CtrRefBase(s_Other, s_Blueprint.InstanceId));
+        var s_Conversion = Conversion();
+        s_Conversion.SourcePartitions = p_Guid => p_Guid == s_Other ? s_Environment : null;
+
+        var s_Converted = (fb.VisualEnvironmentReferenceObjectData)s_Conversion.Convert(Partition(s_Placed)).PrimaryInstance;
+
+        Assert.Equal(10000002, s_Converted.Priority);
+        Assert.Equal(s_Other, s_Converted.Blueprint.PartitionGuid);
+    }
+
     /// <summary>An evaluator using a parameter of a global list in another partition, as BF4's do.</summary>
     private static (Bf4 Evaluator, Bf4 List) EvaluatorWithParameter(string p_Name)
     {

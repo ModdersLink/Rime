@@ -27,6 +27,8 @@ public class ConversionRules : IConversionRules
             ["ScalableEmitterDocument"] = "EmitterDocument",
             // Frostbite 2's effects have their lights as emitters that act as one (IDerivedFields.Light).
             ["LightEffectEntityData"] = "EmitterEntityData",
+            // A visual environment logic fades in, by an area say: Frostbite 2's placed ones take a visibility as well.
+            ["LogicVisualEnvironmentReferenceObjectData"] = "VisualEnvironmentReferenceObjectData",
             ["MeshVariationDatabaseRedirectEntry"] = "MeshVariationDatabaseEntry",
             ["AudioGraphValueParameterConfigData"] = "SoundPatchConfigurationParameterEntry",
             ["AudioGraphAssetParameterConfigData"] = "SoundPatchConfigurationAssetEntry",
@@ -62,6 +64,8 @@ public class ConversionRules : IConversionRules
             [("ProcessorData", "Enable")] = new("", _ => true),
             [("ProcessorData", "DefaultValues")] = new("", Unevaluated),
             [("EnlightenComponentData", "Enable")] = new("", _ => true),
+            // Frostbite 2 ranks a placed environment by its reference, and what logic shows above all others.
+            [("LogicVisualEnvironmentReferenceObjectData", "Priority")] = new("Blueprint.Object.Priority", p_Priority => 10000000 + (p_Priority as int? ?? 0)),
             // A light that only bounces lights nothing itself. Frostbite 2 has none such, and what it bounces is in the
             // level's light probes; shown, it would shine through floors, as a point light casts no shadow.
             [("LocalLightEntityData", "Visible")] = new("", p_Light => p_Light is LocalLightEntityData { Visible: true, DirectLightEnable: true })
