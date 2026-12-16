@@ -79,7 +79,8 @@ namespace RimeLib.Cmd.Commands.Game
                             $"objLight={Get("ObjectLighting")} decl=0x{Get("GeometryDeclarationHash"):X} space={Get("GeometrySpace")} " +
                             $"skin={Get("SkinningMethod")} inst={Get("InstancingMethod")} outdoor={Get("OutdoorLightEnable")}/{Get("OutdoorLightShadowmapMethod")}/" +
                             $"{Get("OutdoorLightShadowmapQuality")}/{Get("OutdoorLightTransparencyShadowmapEnable")}/{Get("OutdoorLightMultisampleCount")} " +
-                            $"vsf=0x{Get("VertexShaderFragmentNameHash"):X} stateHash=0x{s_StateHash:X}");
+                            $"vsf=0x{Get("VertexShaderFragmentNameHash"):X} stateHash=0x{s_StateHash:X}" +
+                            (Get("PackedState") is { } s_Packed ? $" packed=0x{s_Packed:X}/0x{Get("PackedFlags"):X} quality={Get("Quality")}" : ""));
 
                         // The COMPILED BYTECODE. It is not in systems/shaderprogramdb -- that
                         // holds only engine passes (Sky, deferred lighting, tonemap). Each surface
@@ -98,7 +99,7 @@ namespace RimeLib.Cmd.Commands.Game
                                 ? System.Text.Encoding.ASCII.GetString(s_Bytes, 0, 4) : "-";
 
                             p_Writer.WriteLine($"    {s_Stage}: {(s_Bytes?.Length ?? 0)} bytes, " +
-                                $"magic='{s_Magic}', instructions={s_Instr}");
+                                $"magic='{s_Magic}', instructions={s_Instr}" + (s_Stage == "PixelPermutation" && s_Bytes != null ? $", outputs={ShaderTranslation.Outputs(s_Bytes)}" : ""));
 
                             if (s_Bytes != null && s_Bytes.Length > 0 && Destination != null)
                             {
