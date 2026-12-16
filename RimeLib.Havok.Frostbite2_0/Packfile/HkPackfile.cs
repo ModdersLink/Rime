@@ -110,6 +110,50 @@ public static class HkPackfile
         };
     }
 
+    // RagdollResource uses hkNativePackfileUtils. Its fixups live inside the data section.
+    public static byte[] WriteStandalone(HkRootLevelContainer p_Root, byte p_PointerSize)
+    {
+        var s_Instance = Write(p_Root, p_PointerSize);
+        var s_Data = s_Instance.DataSection;
+        var s_LocalSize = s_Data.GlobalFixupsOffset;
+        s_Data.LocalFixupsOffset = s_Instance.ObjectData.Length;
+        s_Data.GlobalFixupsOffset = s_Data.LocalFixupsOffset + s_LocalSize;
+        s_Data.VirtualFixupsOffset += s_Instance.FixupData.Length;
+        s_Data.ExportsOffset += s_Instance.FixupData.Length;
+        s_Data.ImportsOffset = s_Data.EndOffset = s_Data.ExportsOffset;
+        s_Instance.ObjectData = [.. s_Instance.ObjectData, .. s_Instance.FixupData];
+        s_Instance.ClassNamesSection.LocalFixupsOffset = s_Instance.ClassNamesSection.EndOffset;
+        s_Instance.ClassNamesSection.GlobalFixupsOffset = s_Instance.ClassNamesSection.EndOffset;
+        return s_Instance.Serialize(out var s_Bytes) ? s_Bytes : throw new InvalidDataException("Cannot serialize packfile.");
+    }
+
+    public static HkRootLevelContainer ReadStandalone(byte[] p_Data)
+    {
+        var s_Instance = new HavokPhysicsData.HavokInstance();
+        s_Instance.Deserialize(p_Data);
+        var s_Section = s_Instance.DataSection;
+        using var s_Reader = new BinaryReader(new MemoryStream(s_Instance.ObjectData));
+        s_Reader.BaseStream.Position = s_Section.LocalFixupsOffset;
+        while (s_Reader.BaseStream.Position + 8 <= s_Section.GlobalFixupsOffset)
+        {
+            var s_Source = s_Reader.ReadInt32();
+            if (s_Source == -1)
+                break;
+            s_Instance.ArrayOffsets.Add(s_Source, s_Reader.ReadInt32());
+        }
+        s_Reader.BaseStream.Position = s_Section.GlobalFixupsOffset;
+        while (s_Reader.BaseStream.Position + 12 <= s_Section.VirtualFixupsOffset)
+        {
+            var s_Source = s_Reader.ReadInt32();
+            if (s_Source == -1)
+                break;
+            if (s_Reader.ReadInt32() != c_DataSectionIndex)
+                throw new InvalidDataException("Unexpected target section in standalone physics data.");
+            s_Instance.ObjectOffsets.Add(s_Source, s_Reader.ReadInt32());
+        }
+        return Read(s_Instance);
+    }
+
     /// <summary>A section header; the fixup fields of the data section are what Frostbite keeps there.</summary>
     private static hkPackfileSectionHeader Section(string p_Tag, int p_Start, int p_Local, int p_Global, int p_Virtual, int p_End)
     {

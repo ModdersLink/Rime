@@ -98,4 +98,6 @@ public class hkpCollisionShape
 
     /// <summary>The leaf's hkpShape user data, as the game stores it.</summary>
     public uint UserData { get; set; }
+
+    public uint Material { get; set; }
 }

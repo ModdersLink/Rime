@@ -107,14 +107,10 @@ public sealed class HkpCompressedMeshShape : HkpShapeCollection
     /// <summary>hkQsTransform: translation, rotation as a quaternion, scale.</summary>
     public sealed record QsTransform(Vector4 Translation, Vector4 Rotation, Vector4 Scale);
 
-    /// <summary>
-    /// 16-bit members BF3's build of a big triangle has before its transform index that the SDK's
-    /// header does not declare; zero in every one. The welding info before them is aligned to the
-    /// pointer size, as a chunk's reference is.
-    /// </summary>
-    private const int c_BigTriangleUnnamedHalves = 2;
-
-    public sealed record BigTriangle(ushort A, ushort B, ushort C, uint Material, ushort WeldingInfo, ushort TransformIndex);
+    public sealed record BigTriangle(ushort A, ushort B, ushort C, uint Material, ushort WeldingInfo, ushort TransformIndex)
+    {
+        public ulong UserData { get; init; }
+    }
 
     public sealed record Chunk(Vector4 Offset, List<ushort> Vertices, List<ushort> Indices, List<ushort> StripLengths,
         List<ushort> WeldingInfo, uint MaterialInfo, ushort Reference, ushort TransformIndex);
@@ -179,11 +175,9 @@ public sealed class HkpCompressedMeshShape : HkpShapeCollection
             p_E.Write(p_T.A);
             p_E.Write(p_T.B);
             p_E.Write(p_T.C);
+            p_E.WriteUlong(p_T.UserData);
             p_E.Write(p_T.Material);
-            p_E.Align(p_E.PointerSize);
             p_E.Write(p_T.WeldingInfo);
-            for (var i = 0; i < c_BigTriangleUnnamedHalves; ++i)
-                p_E.Write((ushort)0);
             p_E.Write(p_T.TransformIndex);
         });
         p_Writer.WriteArray(Chunks, 16, (p_E, p_C) =>
@@ -241,11 +235,11 @@ public sealed class HkpCompressedMeshShape : HkpShapeCollection
         BigTriangles = p_Reader.ReadArray(p_Reader.PointerSize, p_E =>
         {
             var (s_A, s_B, s_C) = (p_E.ReadUInt16(), p_E.ReadUInt16(), p_E.ReadUInt16());
-            var (s_Material, s_Welding) = (p_E.ReadUInt32(), p_E.AlignedTo(p_E.PointerSize).ReadUInt16());
-            for (var i = 0; i < c_BigTriangleUnnamedHalves; ++i)
-                if (p_E.ReadUInt16() != 0)
-                    throw new InvalidDataException("A big triangle with a value BF3's do not have before its transform index.");
-            return new BigTriangle(s_A, s_B, s_C, s_Material, s_Welding, p_E.ReadUInt16());
+            var s_UserData = p_E.ReadUlong();
+            return new BigTriangle(s_A, s_B, s_C, p_E.ReadUInt32(), p_E.ReadUInt16(), p_E.ReadUInt16())
+            {
+                UserData = s_UserData
+            };
         });
         Chunks = p_Reader.ReadArray(16, p_E =>
         {

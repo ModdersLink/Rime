@@ -74,19 +74,27 @@ public class HavokPhysicsData : IFbSerializable
     }
 
     public static HavokPhysicsData CreateSinglePart(Packfile.HkRootLevelContainer p_Root, HavokAabb p_Bounds, uint p_Material)
+        => Create(p_Root, [p_Bounds], 1, p_Material);
+
+    public static HavokPhysicsData CreateBreakable(Packfile.HkRootLevelContainer p_Root, List<HavokAabb> p_Bounds)
+        // Breakable models have a final empty box without a material entry.
+        => Create(p_Root, [.. p_Bounds, default], p_Bounds.Count, 0);
+
+    private static HavokPhysicsData Create(Packfile.HkRootLevelContainer p_Root, List<HavokAabb> p_Bounds, int p_Count, uint p_Material)
     {
+        var s_Materials = HeaderSizeFor(4) + p_Bounds.Count * 32;
         return new HavokPhysicsData
         {
-            PartCount = 1,
+            PartCount = (uint)p_Bounds.Count,
             Scale = 1,
             MaterialCountUsed = 1,
-            LocalAabbs = [p_Bounds],
-            MaterialIndices = [0],
+            LocalAabbs = p_Bounds,
+            MaterialIndices = [.. new byte[p_Count]],
             MaterialFlagsAndIndices = [p_Material, p_Material & 0xFF000000],
             PartTranslationsOffset = HeaderSizeFor(4),
             LocalAabbsOffset = HeaderSizeFor(4),
-            MaterialIndicesOffset = HeaderSizeFor(4) + 32,
-            MaterialFlagsAndIndicesOffset = HeaderSizeFor(4) + 32 + 16,
+            MaterialIndicesOffset = s_Materials,
+            MaterialFlagsAndIndicesOffset = s_Materials + RoundUp(p_Count, 16),
             Relocations = [8, 20, 32, 44],
             HavokInstance32 = Packfile.HkPackfile.Write(p_Root, 4),
             HavokInstance64 = Packfile.HkPackfile.Write(p_Root, 8),

@@ -340,11 +340,14 @@ public static class HkPhysicsBuilder
         if (s_Pieces.Count == 0)
             throw new ArgumentException("A breakable shape with no physics.");
 
+        var s_Bits = (int)System.Math.Ceiling(System.Math.Log2(s_Pieces.Count)) + 1;
+        if (s_Pieces.Count - 1 > (uint.MaxValue >> s_Bits))
+            throw new NotSupportedException("Too many collision pieces for one extended mesh subpart.");
+
         var s_Mesh = new HkpExtendedMeshShape
         {
             CollectionType = 1,
-            // Enough bits below the top one for the subpart that the pieces' indices fit beside them.
-            NumBitsForSubpartIndex = (int)System.Math.Ceiling(System.Math.Log2(System.Math.Max(2, s_Pieces.Count))) + 1,
+            NumBitsForSubpartIndex = s_Bits,
             WeldingType = 6,
             TriangleRadius = 0.05f,
             EmbeddedTrianglesSubpart = new HkpExtendedMeshShape.TrianglesSubpart
@@ -398,15 +401,17 @@ public static class HkPhysicsBuilder
         foreach (var s_Leaf in p_Meshes)
         {
             var s_Base = s_Vertices.Count;
+            if (s_Base + s_Leaf.Vertices.Count > ushort.MaxValue || s_Triangles.Count + s_Leaf.Indices.Count / 3 > (1 << 17))
+                throw new NotSupportedException("Split triangle collision into smaller meshes (65535 vertices, 131072 triangles).");
+            if (s_Leaf.Indices.Count % 3 != 0 || s_Leaf.Indices.Any(i => i < 0 || i >= s_Leaf.Vertices.Count))
+                throw new ArgumentException("Invalid collision triangle indices.");
+
             s_Vertices.AddRange(s_Leaf.Vertices.Select(p_V => Point(s_Leaf.Placement.Apply(p_V))));
             for (var i = 0; i + 2 < s_Leaf.Indices.Count; i += 3)
                 s_Triangles.Add(new HkpCompressedMeshShape.BigTriangle(
                     (ushort)(s_Base + s_Leaf.Indices[i]), (ushort)(s_Base + s_Leaf.Indices[i + 1]), (ushort)(s_Base + s_Leaf.Indices[i + 2]),
-                    s_Leaf.UserData, 0, 0xFFFF));
+                    s_Leaf.Material, 0, 0xFFFF) { UserData = s_Leaf.UserData });
         }
-
-        if (s_Vertices.Count > ushort.MaxValue)
-            throw new NotSupportedException($"A mesh of {s_Vertices.Count} vertices, more than a big triangle can index.");
 
         var s_Mesh = new HkpCompressedMeshShape
         {
