@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using fb;
 using RimeLib.Content.Frostbite;
 using RimeLib.Enlighten.Frostbite2013_2.Frostbite;
@@ -11,7 +12,7 @@ using RimeLib.IO;
 
 namespace RimeLib.Enlighten.Frostbite2013_2;
 
-/// <summary>Makes a Frostbite 2013.2 level's light probes a Frostbite 2 level's, lit by baked light alone.</summary>
+/// <summary>Makes a Frostbite 2013.2 level's indirect light a Frostbite 2 level's, by baked light alone or solved live.</summary>
 public class EnlightenConverter : IEnlightenConverter
 {
     /// <summary>What a probe holds: red, green and blue, each a direction and a base value, and the sky's visibility.</summary>
@@ -21,6 +22,12 @@ public class EnlightenConverter : IEnlightenConverter
     private const int c_SetSize = 0xE0;
     private const uint c_IndirectionPointer = 0xC0;
     private const uint c_PositionsPointer = 0xC8;
+    private const uint c_ValidPointer = 0xD0;
+    private const uint c_SolvePointer = 0xD8;
+
+    /// <summary>Enlighten's type of a probe set's data, and the sizes of what points to it and of its meta data.</summary>
+    private const uint c_ProbeSetData = 5;
+    private const int c_RawDataSize = 24, c_ProbeMetaSize = 40;
 
     /// <summary>How far past its box, in metres, a grid lights what no grid holds.</summary>
     private const float c_Reach = 3.0f;
@@ -30,18 +37,26 @@ public class EnlightenConverter : IEnlightenConverter
 
     public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2013_2];
 
-    public IReadOnlyList<ConvertedEnlightenResource>? Convert(ResourceType p_Type, byte[] p_Data, string p_Name, byte[] p_Light, EngineType p_Target, byte[]? p_Lightmaps = null)
+    public IReadOnlyList<ConvertedEnlightenResource>? Convert(ResourceType p_Type, byte[] p_Data, string p_Name, byte[] p_Light, EngineType p_Target, byte[]? p_Lightmaps = null, bool p_Live = false)
     {
-        if (p_Type is not (ResourceType.EnlightenDatabase or ResourceType.EnlightenStaticDatabase))
+        if (p_Type is not (ResourceType.EnlightenDatabase or ResourceType.EnlightenStaticDatabase) && !(p_Live && p_Type == ResourceType.EnlightenShaderDatabase))
             return null;
         if (p_Target != EngineType.Frostbite2_0)
             throw new NotSupportedException($"light probes are not converted to {p_Target}");
 
-        return p_Type == ResourceType.EnlightenDatabase ? Database(p_Data, p_Name, p_Light, p_Lightmaps) : [Static(p_Name, p_Light)];
+        return p_Type switch
+        {
+            ResourceType.EnlightenDatabase => Database(p_Data, p_Name, p_Light, p_Lightmaps, p_Live),
+            ResourceType.EnlightenShaderDatabase => [Shaders(p_Data, p_Name)],
+            _ => [Static(p_Name, p_Light, p_Live)],
+        };
     }
 
-    /// <summary>The database without its systems, the lightmaps those given, and its probe sets, each a resource of its own in Frostbite 2.</summary>
-    private static IReadOnlyList<ConvertedEnlightenResource> Database(byte[] p_Data, string p_Name, byte[] p_Light, byte[]? p_Lightmaps)
+    /// <summary>
+    /// The database and its probe sets, each a resource of its own in Frostbite 2. Solved live it has its systems as well,
+    /// otherwise the lightmaps given.
+    /// </summary>
+    private static IReadOnlyList<ConvertedEnlightenResource> Database(byte[] p_Data, string p_Name, byte[] p_Light, byte[]? p_Lightmaps, bool p_Live)
     {
         var s_Source = new EnlightenProbeSets(p_Data);
         var s_Count = s_Source.Sets.Sum(p_S => (long)p_S.ProbeCount);
@@ -51,6 +66,7 @@ public class EnlightenConverter : IEnlightenConverter
         var s_Database = new EnlightenDatabase
         {
             Enabled = true,
+            DynamicDataEnable = p_Live,
             OutputAtlasWidth = s_Source.OutputAtlasWidth,
             OutputAtlasHeight = s_Source.OutputAtlasHeight,
             ProbeCount = (uint)s_Count,
@@ -58,15 +74,32 @@ public class EnlightenConverter : IEnlightenConverter
             TrailingData = [0],
         };
 
+        var s_Radiosity = p_Live ? new EnlightenRadiosity(p_Data) : null;
+        // The grids Surrounded adds have the probes of one of the source's sets, which its offset tells.
+        var s_Solves = s_Radiosity == null ? [] : s_Source.Sets.Zip(s_Radiosity.ProbeSets).Where(p_S => p_S.First.ProbeCount != 0)
+            .ToDictionary(p_S => p_S.First.GlobalOffset, p_S => p_S.Second);
         var s_Resources = new List<ConvertedEnlightenResource>();
         foreach (var s_Set in Surrounded(s_Source.Sets))
         {
             var s_SetName = $"{p_Name}probeset{s_Resources.Count}";
             s_Database.ProbeSetNames.Add(s_SetName);
-            s_Resources.Add(ProbeSet(s_SetName, s_Set));
+            s_Resources.Add(s_Radiosity == null ? ProbeSet(s_SetName, s_Set) : LiveProbeSet(s_SetName, s_Set, s_Solves[s_Set.GlobalOffset]));
         }
 
-        if (p_Lightmaps != null)
+        if (s_Radiosity != null)
+        {
+            foreach (var s_System in s_Radiosity.Systems)
+            {
+                var s_SystemName = $"{p_Name}system{s_Database.SystemNames.Count}";
+                s_Database.SystemNames.Add(s_SystemName);
+                RadiosityConverter.System(s_System).Serialize(out var s_Data);
+                s_Resources.Add(new ConvertedEnlightenResource(s_SystemName, ResourceType.EnlightenSystem, s_Data!, null));
+            }
+
+            if (p_Lightmaps != null)
+                AddPlacements(s_Database, s_Radiosity, p_Lightmaps);
+        }
+        else if (p_Lightmaps != null)
             AddLightmaps(s_Database, p_Lightmaps);
         s_Database.Serialize(out var s_Written);
         s_Resources.Add(new ConvertedEnlightenResource(p_Name, ResourceType.EnlightenDatabase, s_Written!, null));
@@ -84,6 +117,30 @@ public class EnlightenConverter : IEnlightenConverter
         p_Database.OutputAtlasHeight = s_Reader.ReadUInt32();
         while (s_Reader.Position < s_Reader.Length)
             p_Database.LightMapInstances.Add(new LightMapInstance(s_Reader));
+    }
+
+    /// <summary>
+    /// Where the meshes given are in the atlas the systems fill. The source only has hashes of its placements, so a mesh
+    /// is found by the hash of its own; one the source has none for stays lit by the probes.
+    /// </summary>
+    private static void AddPlacements(EnlightenDatabase p_Database, EnlightenRadiosity p_Radiosity, byte[] p_Lightmaps)
+    {
+        var s_Given = new EnlightenDatabase();
+        AddLightmaps(s_Given, p_Lightmaps);
+        foreach (var s_Instance in s_Given.LightMapInstances)
+        {
+            s_Instance.Serialize(out var s_Bytes);
+            var s_Transform = MemoryMarshal.Cast<byte, float>(s_Bytes.AsSpan(16, 48)).ToArray();
+            var s_Placement = EnlightenInstanceKey.Candidates(s_Bytes![..16], s_Transform)
+                .Select(p_K => p_Radiosity.Instances.GetValueOrDefault(p_K)).FirstOrDefault(p_P => p_P != null);
+            if (s_Placement == null)
+                continue;
+
+            var s_Uv = s_Placement.Transform;
+            s_Instance.UVTransform = new Vec4 { x = s_Uv[0], y = s_Uv[1], z = s_Uv[2], w = s_Uv[3] };
+            s_Instance.UVTranslation = new Vec2 { x = s_Uv[4], y = s_Uv[5] };
+            p_Database.LightMapInstances.Add(s_Instance);
+        }
     }
 
     /// <summary>
@@ -173,6 +230,8 @@ public class EnlightenConverter : IEnlightenConverter
         ProbeCount = p_Set.ProbeCount,
         GlobalOffset = p_Set.GlobalOffset,
         Indirection = [.. p_Set.Indirection!],
+        Positions = p_Set.Positions,
+        PositionLanes = p_Set.PositionLanes,
     };
 
     private static Vec3[] Rows(EnlightenProbeSet p_Set) => [p_Set.Transform.right, p_Set.Transform.up, p_Set.Transform.forward];
@@ -218,9 +277,55 @@ public class EnlightenConverter : IEnlightenConverter
         var s_CellBlock = (s_End + 15) & ~15L;
         var s_Pointers = s_Static ? new[] { c_IndirectionPointer, c_PositionsPointer } : [c_IndirectionPointer];
         p_Set.UnparsedData = [.. new byte[s_CellBlock - s_End], .. s_Pointers.SelectMany(BitConverter.GetBytes)];
+        return Written(p_Name, p_Set, s_CellBlock, s_Pointers);
+    }
+
+    /// <summary>
+    /// A probe set the game solves itself, with all its arrays and then Enlighten's data: what points to it, its meta
+    /// data and how much light of each point of the systems reaches each probe.
+    /// </summary>
+    private static ConvertedEnlightenResource LiveProbeSet(string p_Name, EnlightenProbeSet p_Set, EnlightenRadiosity.ProbeSolve p_Solve)
+    {
+        static long Aligned(long p_Value) => (p_Value + 15) & ~15L;
+
+        if (p_Set.StaticProbeSet != 0)
+            (p_Set.Dim, p_Set.Indirection) = ([0, 0, 0], []);
+        if (p_Set.Positions == null)
+            throw new InvalidDataException($"'{p_Name}' is solved live and needs its probes' positions");
+
+        p_Set.DynamicDataEnable = true;
+        p_Set.ValidIndices = [.. p_Solve.ValidIndices];
+        p_Set.PositionsOffset = c_SetSize;
+        p_Set.ValidIndicesOffset = p_Set.PositionsOffset + 16L * p_Set.ProbeCount;
+        p_Set.IndirectionOffset = p_Set.ValidIndicesOffset + 4L * p_Set.ProbeCount;
+
+        var s_End = p_Set.IndirectionOffset + 4L * p_Set.Indirection!.Count;
+        var s_Raw = Aligned(s_End);
+        var s_Meta = Aligned(s_Raw + c_RawDataSize);
+        var s_Solve = Aligned(s_Meta + c_ProbeMetaSize);
+        var s_Data = RadiosityConverter.Probes(p_Solve.Precomputed);
+        var s_CellBlock = Aligned(s_Solve + s_Data.Length);
+        uint[] s_Pointers = [c_IndirectionPointer, c_PositionsPointer, c_ValidPointer, c_SolvePointer, (uint)s_Raw + 8, (uint)s_Raw + 16];
+        p_Set.EnlightenData = (ulong)s_Raw;
+
+        var s_Rest = new byte[s_CellBlock - s_End];
+        void Put(long p_At, byte[] p_Bytes) => p_Bytes.CopyTo(s_Rest, p_At - s_End);
+        Put(s_Raw, BitConverter.GetBytes(c_ProbeSetData));
+        Put(s_Raw + 4, BitConverter.GetBytes(s_Data.Length));
+        Put(s_Raw + 8, BitConverter.GetBytes(s_Meta));
+        Put(s_Raw + 16, BitConverter.GetBytes(s_Solve));
+        Put(s_Meta, p_Solve.MetaData);
+        Put(s_Solve, s_Data);
+        p_Set.UnparsedData = [.. s_Rest, .. s_Pointers.SelectMany(BitConverter.GetBytes)];
+        return Written(p_Name, p_Set, s_CellBlock, s_Pointers);
+    }
+
+    /// <summary>A laid out probe set with the sizes of its block and of the table of its pointers.</summary>
+    private static ConvertedEnlightenResource Written(string p_Name, EnlightenProbeSet p_Set, long p_CellBlock, uint[] p_Pointers)
+    {
         p_Set.Serialize(out var s_Data);
 
-        var s_Cookie = new EnlightenProbeSetCookie { CellBlockSize = (uint)s_CellBlock, FixUpSize = (uint)(s_Pointers.Length * sizeof(uint)) };
+        var s_Cookie = new EnlightenProbeSetCookie { CellBlockSize = (uint)p_CellBlock, FixUpSize = (uint)(p_Pointers.Length * sizeof(uint)) };
         if (s_Cookie.PayloadSize != s_Data!.Length)
             throw new InvalidDataException($"'{p_Name}' is {s_Data.Length} bytes, not {s_Cookie.PayloadSize}");
 
@@ -231,8 +336,15 @@ public class EnlightenConverter : IEnlightenConverter
     }
 
     /// <summary>The static database of the light, which the source's own may not have: a level lit by live radiosity ships a disabled one.</summary>
-    private static ConvertedEnlightenResource Static(string p_Name, byte[] p_Light)
+    /// <param name="p_Live">Whether there is none, as the source's own: the game prefers the light of an enabled one over solving it.</param>
+    private static ConvertedEnlightenResource Static(string p_Name, byte[] p_Light, bool p_Live)
     {
+        if (p_Live)
+        {
+            new Frostbite2_0.StaticEnlightenDatabase { Enabled = false }.Serialize(out var s_None);
+            return new ConvertedEnlightenResource(p_Name, ResourceType.StaticEnlightenDatabase, s_None!, null);
+        }
+
         // There is no atlas without lightmaps; the game only reads its size.
         var s_Static = new Frostbite2_0.StaticEnlightenDatabase { Enabled = true, OutputAtlasWidth = 1024, OutputAtlasHeight = 1024 };
         using (var s_Reader = new RimeReader(new MemoryStream(p_Light)))
@@ -243,5 +355,24 @@ public class EnlightenConverter : IEnlightenConverter
 
         s_Static.Serialize(out var s_Data);
         return new ConvertedEnlightenResource(p_Name, ResourceType.StaticEnlightenDatabase, s_Data!, null);
+    }
+
+    /// <summary>The colours light bounces off and shines with, by shader.</summary>
+    private static ConvertedEnlightenResource Shaders(byte[] p_Data, string p_Name)
+    {
+        var s_Source = new Frostbite.EnlightenShaderDatabase();
+        s_Source.Cookie.NumMaterials = (uint)(p_Data.Length / Frostbite.EnlightenMaterial.Size);
+        s_Source.Cookie.DataSize = (uint)p_Data.Length;
+        s_Source.Deserialize(p_Data);
+
+        var s_Target = new Frostbite2_0.EnlightenShaderDatabase
+        {
+            Materials = [.. s_Source.Materials.Select(p_M => new Frostbite2_0.EnlightenMaterial
+            {
+                Color = new Vec3 { x = p_M.Color.X, y = p_M.Color.Y, z = p_M.Color.Z }, Guid = p_M.Guid, ShaderId = p_M.ShaderId, Emissive = p_M.Emissive,
+            })],
+        };
+        s_Target.Serialize(out var s_Data);
+        return new ConvertedEnlightenResource(p_Name, ResourceType.EnlightenShaderDatabase, s_Data!, null);
     }
 }

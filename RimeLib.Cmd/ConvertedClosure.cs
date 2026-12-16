@@ -485,7 +485,8 @@ namespace RimeLib.Cmd
                     {
                         foreach (var s_Converted in s_Light)
                             m_Context.AddGeneratedResource(s_Converted.Name, s_Converted.Data, s_Converted.Type, s_Converted.Meta);
-                        p_Log.WriteLine($"RES {s_Target} with {s_Light.Count - 1} probe set(s) <- {s_Name}");
+                        var s_Systems = s_Light.Count(p_L => p_L.Type == ResourceType.EnlightenSystem);
+                        p_Log.WriteLine($"RES {s_Target} with {s_Light.Count - 1 - s_Systems} probe set(s){(s_Systems == 0 ? "" : $" and {s_Systems} system(s) solved live")} <- {s_Name}");
                         s_Added += s_Light.Count;
                         continue;
                     }
@@ -572,12 +573,12 @@ namespace RimeLib.Cmd
                     ? m_Terrain.Convert(p_Variant, p_Target, m_Closure.m_Mounter, m_Target, Material, p_Log)
                     : null;
 
-            /// <summary>The resources a level's light probes become in the target's engine; null for another resource or without their light.</summary>
+            /// <summary>The resources a level's indirect light becomes in the target's engine; null for another resource or without the light of its probes.</summary>
             public IReadOnlyList<ConvertedEnlightenResource>? Light(ResourceType p_Type, IResourceVariant p_Variant, string p_Target) =>
-                p_Type is ResourceType.EnlightenDatabase or ResourceType.EnlightenStaticDatabase
+                p_Type is ResourceType.EnlightenDatabase or ResourceType.EnlightenStaticDatabase or ResourceType.EnlightenShaderDatabase
                 && m_Closure.m_Context.Parent is SbBuildingContext { LightProbes: { } s_Light } s_Sb && ConvertsLight(m_Closure.m_Mounter.GetEngineType(), s_Sb)
                     ? EngineInterfaceRegistry.Create<IEnlightenConverter>(m_Closure.m_Mounter.GetEngineType())
-                        .Convert(p_Type, MountedTextures.Read(p_Variant), p_Target, s_Light, m_Target, s_Sb.Lightmaps)
+                        .Convert(p_Type, MountedTextures.Read(p_Variant), p_Target, s_Light, m_Target, s_Sb.Lightmaps, s_Sb.LiveRadiosity)
                     : null;
 
             /// <summary>Whether a resource of the type ships in the target under its moved name, which <see cref="Convert"/> gives it.</summary>
