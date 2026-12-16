@@ -135,6 +135,15 @@ public class MeshSetConversionTest
         Assert.Equal(Frostbite.Utils.HashQuick("BOX_MESH/LOD0"), s_Renamed.Lods[0].NameHash);
     }
 
+    [Fact]
+    public void AScatteredMeshTakesInstancesWithValues()
+    {
+        var s_Model = MeshSetConversion.StreamInstanced(Bf4Crate());
+
+        Assert.True(s_Model.Flags.HasFlag(MeshFlags.StreamInstancingEnable));
+        Assert.All(s_Model.Lods, p_Lod => Assert.True(p_Lod.Flags.HasFlag(MeshFlags.StreamInstancingEnable | MeshFlags.StreamingEnable)));
+    }
+
     /// <summary>BF4 has the flag that a composite's parts move at 0x8, which in BF3 is planar reflections; BF3 has it at 0x20.</summary>
     [Fact]
     public void KeepsMovablePartsAcrossTheEnginesFlags()

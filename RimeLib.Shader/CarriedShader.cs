@@ -3,7 +3,8 @@ using System.Collections.Generic;
 namespace RimeLib.Shader
 {
     /// <summary>A shader to carry over whole: its name in the target, and its key in the source.</summary>
-    public sealed record CarriedShader(string Name, uint SourceKey);
+    /// <param name="Scattered">Whether it draws what is scattered on the terrain, by its solutions for that into the g-buffer and the shadows.</param>
+    public sealed record CarriedShader(string Name, uint SourceKey, bool Scattered = false);
 
     /// <summary>The reflection the source's engine gives its shaders as one of its own values, where the target's engine has no such value.</summary>
     /// <param name="Texture">The level's reflection cube, as named in the target.</param>

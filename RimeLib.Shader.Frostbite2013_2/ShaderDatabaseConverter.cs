@@ -207,7 +207,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
                 if (s_From.ShaderInfos.FirstOrDefault(p_I => p_I.Key == s_Shader.SourceKey) is not { } s_Info)
                     continue;
 
-                var s_Drawn = s_Writer.AddWhole(s_Info, s_Shader.Name, p_Reflection).ToHashSet();
+                var s_Drawn = (s_Shader.Scattered ? s_Writer.AddScattered(s_Info, s_Shader.Name) : s_Writer.AddWhole(s_Info, s_Shader.Name, p_Reflection)).ToHashSet();
                 // A shader draws in every render path or in none.
                 if (s_States.TryGetValue(s_Shader.Name, out var s_Other))
                     s_Other.IntersectWith(s_Drawn);
@@ -702,6 +702,156 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
             return s_Drawn;
         }
 
+        // What scatters a mesh on the terrain: the vertex shader's part moving it in the wind, turned to the camera or not.
+        private const uint c_Wind = 0xFDF18B8A, c_WindBillboard = 0xA72F22BB;
+
+        /// <summary>The quality scattering is taken at, as its types are (MeshScatteringConverter).</summary>
+        private const uint c_ScatteringQuality = 2;
+
+        private const string c_EnlightenEnableName = "enlightenEnable", c_SkyVisibility = "skyVisibilityTexture";
+
+        /// <summary>
+        /// The shader with its own solutions for what is scattered on the terrain, in the states Frostbite 2 draws that
+        /// in; those states. Both engines hand such a solution the same instances and parameters. This engine has only
+        /// solutions with the terrain's radiosity, Frostbite 2 also draws without.
+        /// </summary>
+        public IReadOnlyList<CarriedState> AddScattered(BaseInfo p_Info, string p_Name)
+        {
+            var s_Key = RimeLib.Frostbite.Utils.HashQuickLowerCase(p_Name);
+            var s_Enlighten = Array.IndexOf(p_Info.BoolParameterIds, RimeLib.Frostbite.Utils.HashQuickLowerCase(c_EnlightenEnableName));
+            var s_EnlightenBit = s_Enlighten < 0 ? 0u : 1u << s_Enlighten;
+            var s_Solutions = new List<ushort>();
+            var s_Drawn = new List<CarriedState>();
+            var s_Hashes = new HashSet<ulong>();
+            foreach (var s_Solution in p_Info.Solutions.Cast<ShaderSolution>())
+            {
+                if (s_Solution.VertexPermutation == null || s_Solution.PixelPermutation == null || s_Solution.GeometryPermutation != null ||
+                    s_Solution.HullPermutation != null || ScatteredState((ShaderSolutionState)s_Solution.State, s_Key) is not { } s_State)
+                    continue;
+
+                if (WholeVertex((VertexShaderPermutation)s_Solution.VertexPermutation, s_Solution.VertexPermutation.ShaderBytecode, s_State, p_Name) is not { } s_Vertex)
+                    return [];
+
+                var s_VertexConstants = Constant(s_Solution.VertexConstants);
+                var s_Surface = s_State.Mode == ShaderRenderMode.ShaderRenderMode_DeferredShadingGBufferLayout0;
+                foreach (var s_Permutation in new[] { s_State.BoolPermutation, (byte)(s_State.BoolPermutation & ~s_EnlightenBit) }.Distinct())
+                {
+                    if (WholePixel(s_Solution, s_State, null, p_Name) is not var (s_Pixel, s_PixelConstants))
+                        return [];
+
+                    if (s_Surface && s_PixelConstants >= 0)
+                    {
+                        var s_Block = m_Into.Constants[(int)s_PixelConstants];
+                        // Frostbite 2 has no sky visibility for the terrain: it is open to the sky, which the white it reads instead says.
+                        foreach (var s_Texture in s_Block.ExternalTextures.Where(p_T => p_T.Name == c_SkyVisibility))
+                            s_Texture.Required = false;
+
+                        // One that writes no radiosity may name its place in it all the same.
+                        var s_Lit = (s_Permutation & s_EnlightenBit) != 0 && s_Block.ExternalValues.Any(p_V => p_V.Name == c_EnlightenTransform) &&
+                            TerrainPixelShaderPort.WritesRadiosity(s_Solution.PixelPermutation.ShaderBytecode);
+                        if (RadiosityPixel(s_Solution.PixelPermutation.ShaderBytecode, s_Block, s_Lit, p_Name) is not { } s_Bytecode)
+                            return [];
+
+                        m_Into.PixelPermutations[(int)s_Pixel].ShaderBytecode = s_Bytecode;
+                        m_Into.PixelPermutations[(int)s_Pixel].Guid = new RimeLib.Frostbite.Core.GUID(new Guid(System.Security.Cryptography.MD5.HashData(s_Bytecode)));
+                    }
+
+                    foreach (var s_Samples in s_Surface ? c_Multisamples : [(byte)1])
+                    {
+                        var s_Own = BaseDatabase.Clone(s_State);
+                        s_Own.BoolPermutation = s_Permutation;
+                        s_Own.OutdoorLightMultisampleCount = s_Samples;
+                        if (!s_Hashes.Add(s_Own.Hash))
+                            continue;
+
+                        if (m_Into.Solutions.Count > ushort.MaxValue)
+                            throw new InvalidOperationException("More solutions than a shader database can index.");
+                        m_Into.Solutions.Add(new BaseSolution
+                        {
+                            StateHash = s_Own.Hash,
+                            Flags = (byte)(s_Solution.Flags & 3),
+                            SurfaceType = s_Solution.SurfaceType,
+                            BlendMode = s_Solution.BlendMode,
+                            AlphaRef = 0,
+                            VertexPermutationIndex = s_Vertex,
+                            PixelPermutationIndex = s_Pixel,
+                            VertexConstantsIndex = s_VertexConstants,
+                            PixelConstantsIndex = s_PixelConstants,
+                            State = s_Own,
+                        });
+                        s_Solutions.Add((ushort)(m_Into.Solutions.Count - 1));
+                    }
+                }
+
+                if (m_Declarations.Add(s_State.GeometryDeclarationHash))
+                    m_Into.Declarations.AddRange(m_From!.Declarations.Where(p_D => p_D.Hash == s_State.GeometryDeclarationHash).Select(BaseDatabase.Clone));
+                s_Drawn.Add(new CarriedState(s_State.GeometryDeclarationHash, (int)s_State.SkinningMethod, (int)s_State.InstancingMethod));
+            }
+
+            if (s_Solutions.Count == 0)
+                return [];
+
+            m_Into.ShaderInfos.Add(new BaseInfo
+            {
+                Key = s_Key,
+                SurfaceShaderType = p_Info.SurfaceShaderType,
+                Flags = (byte)(p_Info.Flags & 0x17 & ~c_Glows),
+                BoolParameterCount = p_Info.BoolParameterCount,
+                BoolParameterDefaultMask = p_Info.BoolParameterDefaultMask,
+                BoolParameterRequiredMask = p_Info.BoolParameterRequiredMask,
+                BoolParameterIds = (uint[])p_Info.BoolParameterIds.Clone(),
+                StreamableTextures = StreamableTextures(p_Info, p_Name),
+                StreamableExternalTextures = StreamableExternalTextures(p_Info, p_Name),
+                SolutionIndices = s_Solutions,
+            });
+            return s_Drawn;
+        }
+
+        /// <summary>The samples a pixel of Frostbite 2's g-buffer may have, each a state of its own.</summary>
+        private static readonly byte[] c_Multisamples = [1, 2, 4];
+
+        /// <summary>
+        /// The state as Frostbite 2 draws scattering in it, into the g-buffer or the shadows, null for any other: instanced by a
+        /// transform or a place and scale, each with up to two values after it. The packed word is laid out as for <see cref="State"/>.
+        /// </summary>
+        private static BaseState? ScatteredState(ShaderSolutionState p_State, uint p_Key)
+        {
+            var s_Packed = p_State.PackedState;
+            ShaderRenderMode? s_Mode = (s_Packed >> 8 & 0xF) switch
+            {
+                2 => ShaderRenderMode.ShaderRenderMode_ZOnly,
+                3 => ShaderRenderMode.ShaderRenderMode_DeferredShadingGBufferLayout0,
+                _ => null,
+            };
+            ShaderInstancingMethod? s_Instancing = Instancing(p_State) switch
+            {
+                >= 1 and <= 3 and var s_Same => (ShaderInstancingMethod)s_Same,
+                6 => ShaderInstancingMethod.ShaderInstancingMethod_ObjectTranslationScaleHalf,
+                7 => ShaderInstancingMethod.ShaderInstancingMethod_ObjectTranslationScaleHalfInstanceData4x1Half,
+                8 => ShaderInstancingMethod.ShaderInstancingMethod_ObjectTranslationScaleHalfInstanceData4x2Half,
+                _ => null,
+            };
+            if (s_Mode is not { } s_DrawMode || s_Instancing is not { } s_DrawInstancing || (s_Packed & 0xF0FF) != 0 || p_State.PackedFlags != 0 ||
+                p_State.Quality != c_ScatteringQuality || p_State.OutdoorLightMultisampleCount > 1 || p_State.TessellationShaderFragmentNameHash != 0 ||
+                p_State.VertexShaderFragmentNameHash is not (c_Wind or c_WindBillboard))
+                return null;
+
+            return new BaseState
+            {
+                SurfaceShaderNameHash = p_Key,
+                VertexShaderFragmentNameHash = p_State.VertexShaderFragmentNameHash,
+                GeometryDeclarationHash = p_State.GeometryDeclarationHash,
+                Mode = s_DrawMode,
+                InstancingMethod = s_DrawInstancing,
+                GeometrySpace = (ShaderGeometrySpace)(s_Packed >> 22 & 3),
+                BoolPermutation = p_State.BoolPermutation,
+                OutdoorLightEnable = p_State.OutdoorLightEnable,
+                OutdoorLightShadowmapMethod = p_State.OutdoorLightShadowmapMethod,
+                OutdoorLightShadowmapQuality = p_State.OutdoorLightShadowmapQuality,
+                OutdoorLightTransparencyShadowmapEnable = p_State.OutdoorLightTransparencyShadowmapEnable,
+            };
+        }
+
         /// <summary>The methods that give an instance its transform, the second with two values of its own after it.</summary>
         private const uint c_WorldTransform = 4, c_WorldTransformInstanceData = 5;
 
@@ -889,6 +1039,9 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
             var s_Path = m_From!.RenderPath;
             var s_Untessellated = p_Info.Solutions.Cast<ShaderSolution>()
                 .Where(p_S => p_S.HullPermutation == null && p_S.DomainPermutation == null).ToList();
+            // Where this engine has one for each quality, the target, which has none, takes the one its scattering is taken at.
+            if (s_Untessellated.Count > 1 && s_Untessellated.Select(p_S => ((ShaderSolutionState)p_S.State).Quality).Distinct().Count() == s_Untessellated.Count)
+                s_Untessellated = s_Untessellated.Where(p_S => ((ShaderSolutionState)p_S.State).Quality == c_ScatteringQuality).ToList();
 
             if (p_Template.Solutions.Length > 1 && p_Template.Solutions.All(p_S => p_S.State.Mode is
                     ShaderRenderMode.ShaderRenderMode_DeferredShadingGBufferLayout0 or ShaderRenderMode.ShaderRenderMode_ZOnly))
@@ -1027,7 +1180,21 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
         private (long Pixel, long Constants)? TerrainPixel(ShaderSolution p_Solution, bool p_Lit, string p_Name)
         {
             var s_Constants = Constant(p_Solution.PixelConstants);
-            var s_Block = m_Into.Constants[(int)s_Constants];
+            if (RadiosityPixel(p_Solution.PixelPermutation!.ShaderBytecode, m_Into.Constants[(int)s_Constants], p_Lit, p_Name) is not { } s_Bytecode ||
+                Pixel(p_Solution.PixelPermutation, p_Name) is not { } s_Pixel)
+                return null;
+
+            m_Into.PixelPermutations[(int)s_Pixel].ShaderBytecode = s_Bytecode;
+            m_Into.PixelPermutations[(int)s_Pixel].Guid = new RimeLib.Frostbite.Core.GUID(new Guid(System.Security.Cryptography.MD5.HashData(s_Bytecode)));
+            return (s_Pixel, s_Constants);
+        }
+
+        /// <summary>
+        /// A pixel shader lit by the terrain's radiosity, or with that left out, for Frostbite 2's g-buffer; null where it
+        /// cannot be made. Its constants take what Frostbite 2 gives it for that.
+        /// </summary>
+        private byte[]? RadiosityPixel(byte[] p_Pixel, ShaderConstant s_Block, bool p_Lit, string p_Name)
+        {
             string? s_Failure;
             byte[]? s_Bytecode;
             if (p_Lit)
@@ -1040,7 +1207,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
                     return null;
                 }
 
-                s_Bytecode = TerrainPixelShaderPort.Lit(p_Solution.PixelPermutation!.ShaderBytecode, s_Transform.Index - 1, s_Block.ConstantCount, out s_Failure);
+                s_Bytecode = TerrainPixelShaderPort.Lit(p_Pixel, s_Transform.Index - 1, s_Block.ConstantCount, out s_Failure);
                 s_Block.ExternalValues =
                 [
                     .. s_Block.ExternalValues,
@@ -1049,24 +1216,15 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
             }
             else
             {
-                s_Bytecode = TerrainPixelShaderPort.Unlit(p_Solution.PixelPermutation!.ShaderBytecode, out s_Failure);
+                s_Bytecode = TerrainPixelShaderPort.Unlit(p_Pixel, out s_Failure);
                 // The engine gives a terrain without radiosity no such textures; what is read of them is not used.
                 foreach (var s_Texture in s_Block.ExternalTextures.Where(p_T => s_Irradiance.Contains(p_T.Name)))
                     s_Texture.Required = false;
             }
 
             if (s_Bytecode == null)
-            {
                 m_Log.WriteLine($"  {p_Name}: {s_Failure}.");
-                return null;
-            }
-
-            if (Pixel(p_Solution.PixelPermutation, p_Name) is not { } s_Pixel)
-                return null;
-
-            m_Into.PixelPermutations[(int)s_Pixel].ShaderBytecode = s_Bytecode;
-            m_Into.PixelPermutations[(int)s_Pixel].Guid = new RimeLib.Frostbite.Core.GUID(new Guid(System.Security.Cryptography.MD5.HashData(s_Bytecode)));
-            return (s_Pixel, s_Constants);
+            return s_Bytecode;
         }
 
         /// <summary>The solution's index in the target, drawn in the template solution's state; null where it uses what the target lacks.</summary>

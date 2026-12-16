@@ -186,6 +186,12 @@ namespace RimeLib.Cmd.Contexts
         /// <summary>The target's emitter converted effects' lights are made from (set_light_emitter); null to leave them out.</summary>
         internal string? LightEmitter { get; set; }
 
+        /// <summary>The source's meshes its terrain scatters (scatter_meshes), in lower case, with the target's instancing methods they are drawn with.</summary>
+        internal Dictionary<string, HashSet<int>> ScatteredMeshes { get; } = new();
+
+        /// <summary>Those of <see cref="ScatteredMeshes"/> a converted closure carried the shaders over for, as the target names them, in lower case.</summary>
+        internal HashSet<string> DrawnScatteredMeshes { get; } = new();
+
         /// <summary>The meshes lit by baked lightmaps (set_lightmaps); null for none, all lit by the probes.</summary>
         internal byte[]? Lightmaps { get; set; }
 
@@ -253,6 +259,7 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<LetGoCommand>();
             RegisterCommand<SetCollisionObjectCommand>();
             RegisterCommand<SetLightEmitterCommand>();
+            RegisterCommand<ScatterMeshesCommand>();
         }
 
         public void AddCasTocChunk(GUID p_Id, Sha1 p_Sha1)

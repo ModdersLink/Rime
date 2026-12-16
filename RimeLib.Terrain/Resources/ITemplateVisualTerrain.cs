@@ -43,6 +43,12 @@ public sealed class TemplateVisualTerrainRequest
 
     /// <summary>Whether the terrain's own layers keep their 3d draw methods, whose shaders the level then has to hold too.</summary>
     public bool Keep3d { get; init; }
+
+    /// <summary>Whether the terrain's own layers keep the meshes scattered on them, which the level then has to hold with the mask scale shaders.</summary>
+    public bool Scattering { get; init; }
+
+    /// <summary>The meshes the level has shaders for that draw them scattered, as this engine names them; others are not scattered.</summary>
+    public IReadOnlyCollection<string> ScatteredMeshes { get; init; } = [];
 }
 
 /// <summary>Gives a terrain the visuals of one of this engine's own terrains.</summary>
