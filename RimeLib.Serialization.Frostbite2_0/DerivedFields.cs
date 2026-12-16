@@ -302,6 +302,176 @@ public class DerivedFields : IDerivedFields
         return [.. s_Hinges.Values];
     }
 
+    /// <remarks>
+    /// ClientStaticModelGroupMember and ServerStaticModelGroupMember fire no event, the single entity's part does
+    /// (ClientPartComponent::onDestruction). A member cannot stay without its shapes: the game counts their parts to the
+    /// instance before them (GroupPhysicsEntity::initPartInfos).
+    /// </remarks>
+    public IReadOnlyDictionary<string, IReadOnlyList<PartSpan>> PlaceMembers(IReadOnlyCollection<DatabasePartitionBase> p_Partitions, Func<GUID, DatabasePartitionBase?> p_Earlier,
+        Func<int, GroupMember?> p_Members, Func<string, IReadOnlyDictionary<int, PartPlacement>?> p_Placements, Action<string> p_Log)
+    {
+        var s_Find = Finder(p_Partitions, p_Earlier);
+        var s_Taken = new Dictionary<string, IReadOnlyList<PartSpan>>(StringComparer.OrdinalIgnoreCase);
+        var s_Variations = p_Partitions.SelectMany(p_P => p_P.Instances.OfType<ObjectVariation>().Select(p_V => (p_V.NameHash, p_P.PartitionGuid, p_V.InstanceId)))
+            .GroupBy(p_V => p_V.NameHash).ToDictionary(p_G => p_G.Key, p_G => p_G.First());
+
+        foreach (var s_Partition in p_Partitions.OfType<DatabasePartition>())
+        {
+            if (s_Partition.PrimaryInstance is not PrefabBlueprint s_World)
+                continue;
+
+            foreach (var s_Group in s_Partition.InstanceMap.Values.OfType<StaticModelGroupEntityData>().ToList())
+            {
+                bool OfGroup(CtrRefBase p_Ref) => p_Ref.PartitionGuid == s_Partition.PartitionGuid && p_Ref.InstanceId.Equals(s_Group.InstanceId);
+                var s_Onto = s_World.EventConnections.Count(p_C => OfGroup(p_C.Target) && !OfGroup(p_C.Source));
+                if (s_Onto > 0)
+                    p_Log($"{s_Partition.Name}: {s_Onto} event(s) from outside into a group's members, which take none");
+
+                var s_From = s_World.EventConnections.Where(p_C => OfGroup(p_C.Source)).ToList();
+                if (s_From.Count == 0)
+                    continue;
+
+                var s_Within = s_From.Count(p_C => OfGroup(p_C.Target));
+                if (s_Within > 0)
+                    p_Log($"{s_Partition.Name}: {s_Within} event(s) from a group's member to another left, which only breaking things in the group would fire");
+
+                var s_Physics = s_Find(s_Group.PhysicsData) is PhysicsEntityData s_Body ? s_Find(s_Body.Asset) as HavokAsset : null;
+                var s_Placements = s_Physics != null ? p_Placements(s_Physics.Name) : null;
+                var s_Placed = new SortedDictionary<int, List<ReferenceObjectData>>();
+                foreach (var s_Out in s_From.Where(p_C => !OfGroup(p_C.Target)).GroupBy(p_C => p_Members(p_C.SourceEvent.Id)?.Member).OrderBy(p_G => p_G.Key).ToList())
+                {
+                    string? s_Problem;
+                    if (s_Out.Key is not { } s_Index || s_Index >= s_Group.MemberDatas.Count)
+                        s_Problem = "an id of no member";
+                    else if ((s_Problem = Place(s_Index, s_Out.ToList())) == null)
+                        continue;
+                    p_Log($"{s_Partition.Name}: {s_Out.Count()} event(s) of member {s_Out.Key} of a group left, which fires none: {s_Problem}");
+                }
+
+                if (s_Placed.Count > 0)
+                    s_Taken[s_Physics!.Name] = Take(s_Group, s_Placed.Keys);
+
+                string? Place(int p_Index, List<EventConnection> p_Out)
+                {
+                    var s_Member = s_Group.MemberDatas[p_Index];
+                    if (s_Placements == null || s_Member.PhysicsPartCountPerInstance == 0 || s_Member.InstanceTransforms.Count > 0)
+                        return "its physics does not place it";
+                    if (s_Group.MemberDatas.Where((p_M, p_I) => p_I != p_Index && !s_Placed.ContainsKey(p_I)).All(p_M => p_M.PhysicsPartCountPerInstance == 0))
+                        return "the group would have no physics left";
+                    if (s_Find(s_Member.MemberType) is not StaticModelEntityData s_Entity
+                        || (p_Partitions.FirstOrDefault(p_P => p_P.PartitionGuid == s_Member.MemberType.PartitionGuid) ?? p_Earlier(s_Member.MemberType.PartitionGuid)) is not { } s_Own
+                        || s_Own.Instances.OfType<ObjectBlueprint>().FirstOrDefault(p_B => p_B.Object.InstanceId.Equals(s_Entity.InstanceId)) is not { } s_Blueprint)
+                        return "its blueprint is not converted";
+
+                    var s_At = new List<(PartPlacement Placement, uint Variation)>();
+                    for (var i = 0; i < s_Member.InstanceCount; ++i)
+                    {
+                        if (!s_Placements.TryGetValue((int)(s_Member.PhysicsPartRange.First + i * s_Member.PhysicsPartCountPerInstance), out var s_Instance))
+                            return "its physics does not place it";
+                        // A single object takes the physics asset of its scale, which only the group's own data would have.
+                        if (MathF.Abs(s_Instance.Scale - 1) > c_ScaleTolerance)
+                            return "it is scaled";
+                        var s_Variation = s_Member.InstanceObjectVariation.ElementAtOrDefault(i);
+                        if (s_Variation != 0 && !s_Variations.ContainsKey(s_Variation))
+                            return $"its variation {s_Variation} is not converted";
+                        s_At.Add((s_Instance, s_Variation));
+                    }
+
+                    // The same event a single object of the blueprint gives out for the one in the member.
+                    IReadOnlyList<int> Given(GroupMember p_Source)
+                    {
+                        if (s_Blueprint.Descriptor.IsNull())
+                            return p_Source.Component == null ? [p_Source.Event] : [];
+                        if (p_Source.Component >= s_Entity.Components.Count)
+                            return [];
+                        CtrRefBase s_Giver = p_Source.Component is { } s_Component ? s_Entity.Components[s_Component] : s_Blueprint.Object;
+                        return s_Giver.IsNull() ? [] : s_Blueprint.EventConnections.Where(p_C => p_C.SourceEvent.Id == p_Source.Event && p_C.Source.InstanceId.Equals(s_Giver.InstanceId)
+                            && p_C.Target.InstanceId.Equals(s_Blueprint.Descriptor.InstanceId)).Select(p_C => p_C.TargetEvent.Id).ToList();
+                    }
+
+                    var s_Leads = p_Out.Select(p_C => (Connection: p_C, Source: p_Members(p_C.SourceEvent.Id)!)).Select(p_C => (p_C.Connection, p_C.Source, Events: Given(p_C.Source))).ToList();
+                    if (s_Leads.FirstOrDefault(p_L => p_L.Events.Count == 0 || p_L.Source.Instance >= s_Member.InstanceCount) is { Connection: { } s_Lost })
+                        return $"its blueprint does not give out event {s_Lost.SourceEvent.Id}";
+
+                    var s_Objects = s_At.Select((p_A, p_I) =>
+                    {
+                        var s_Id = PartitionConversion.Derived(s_Partition.PartitionGuid, $"{nameof(PlaceMembers)}/{s_Group.InstanceId}/{p_Index}/{p_I}");
+                        var s_Object = new ReferenceObjectData
+                        {
+                            InstanceId = new DataContainerId.Guid(s_Id),
+                            BlueprintTransform = new LinearTransform { right = ToVec(p_A.Placement.Right), up = ToVec(p_A.Placement.Up), forward = ToVec(p_A.Placement.Forward), trans = ToVec(p_A.Placement.Translation) },
+                            Blueprint = new CtrRef<Blueprint>(s_Own.PartitionGuid, s_Blueprint.InstanceId),
+                            CastSunShadowEnable = p_I >= s_Member.InstanceCastSunShadow.Count || s_Member.InstanceCastSunShadow[p_I],
+                            IndexInBlueprint = c_NoIndex,
+                            IsEventConnectionTarget = 3,
+                            IsPropertyConnectionTarget = 3,
+                        };
+                        if (p_A.Variation != 0)
+                            s_Object.ObjectVariation.SetValue(s_Variations[p_A.Variation].PartitionGuid, s_Variations[p_A.Variation].InstanceId);
+                        s_Partition.InstanceMap[s_Id] = s_Object;
+                        s_World.Objects.Add(new CtrRef<GameObjectData>(s_Partition.PartitionGuid, s_Id));
+                        return s_Object;
+                    }).ToList();
+
+                    // Two events of the source may be one of the object's: it leads to each target once.
+                    var s_Led = new HashSet<(int, int, GUID, DataContainerId, int, EventConnectionTargetType)>();
+                    foreach (var (s_Connection, s_Source, s_Events) in s_Leads)
+                    {
+                        s_World.EventConnections.Remove(s_Connection);
+                        foreach (var s_Event in s_Events.Where(p_E => s_Led.Add((s_Source.Instance, p_E, s_Connection.Target.PartitionGuid, s_Connection.Target.InstanceId, s_Connection.TargetEvent.Id, s_Connection.TargetType))))
+                            s_World.EventConnections.Add(new EventConnection
+                            {
+                                Source = new CtrRef<DataContainer>(s_Partition.PartitionGuid, s_Objects[s_Source.Instance].InstanceId),
+                                Target = s_Connection.Target,
+                                SourceEvent = new EventSpec { Id = s_Event },
+                                TargetEvent = s_Connection.TargetEvent,
+                                TargetType = s_Connection.TargetType,
+                            });
+                    }
+
+                    bool Into(CtrRefBase p_Target, int p_Id) => OfGroup(p_Target) && p_Members(p_Id)?.Member == p_Index;
+                    var s_Into = s_World.EventConnections.RemoveAll(p_C => Into(p_C.Source, p_C.SourceEvent.Id) || Into(p_C.Target, p_C.TargetEvent.Id))
+                        + s_World.PropertyConnections.RemoveAll(p_C => Into(p_C.Source, p_C.SourceFieldId) || Into(p_C.Target, p_C.TargetFieldId));
+                    s_Placed[p_Index] = s_Objects;
+                    p_Log($"{s_Partition.Name}: {s_Objects.Count} {s_Blueprint.Name} placed singly from member {p_Index} of a group, {s_Leads.Select(p_L => p_L.Source.Instance).Distinct().Count()} of them with {s_Led.Count} event connection(s)"
+                        + (s_Into > 0 ? $"; {s_Into} connection(s) into the member let go" : ""));
+                    return null;
+                }
+            }
+
+            NumberObjects(s_Partition, Scope.Of(s_Partition), 0);
+        }
+
+        return s_Taken;
+    }
+
+    /// <summary>Takes members out of a group: the parts and network ids of the ones after them move up. The parts taken.</summary>
+    private static List<PartSpan> Take(StaticModelGroupEntityData p_Group, IReadOnlyCollection<int> p_Members)
+    {
+        var s_Out = p_Members.Select(p_I => p_Group.MemberDatas[p_I]).ToList();
+        p_Group.MemberDatas.RemoveAll(s_Out.Contains);
+
+        static uint Count(IndexRange p_Range) => p_Range.Last - p_Range.First + 1;
+        static IndexRange Up(IndexRange p_Range, IEnumerable<IndexRange> p_Out)
+        {
+            var s_By = (uint)p_Out.Where(p_O => p_O.First < p_Range.First).Sum(p_O => Count(p_O));
+            return new IndexRange { First = p_Range.First - s_By, Last = p_Range.Last - s_By };
+        }
+
+        var s_Parts = s_Out.Where(p_M => p_M.PhysicsPartCountPerInstance > 0).Select(p_M => p_M.PhysicsPartRange).ToList();
+        var s_Ids = s_Out.Where(p_M => p_M.NetworkIdCountPerInstance > 0).Select(p_M => p_M.NetworkIdRange).ToList();
+        foreach (var s_Member in p_Group.MemberDatas)
+        {
+            if (s_Member.PhysicsPartCountPerInstance > 0)
+                s_Member.PhysicsPartRange = Up(s_Member.PhysicsPartRange, s_Parts);
+            if (s_Member.NetworkIdCountPerInstance > 0)
+                s_Member.NetworkIdRange = Up(s_Member.NetworkIdRange, s_Ids);
+        }
+
+        p_Group.NetworkIdCount -= (uint)s_Ids.Sum(p_R => Count(p_R));
+        return s_Parts.Select(p_R => new PartSpan((int)p_R.First, (int)Count(p_R))).ToList();
+    }
+
     public (string Physics, string Template) PlaceCollision(DatabasePartitionBase p_WorldPart, DatabasePartitionBase p_Object, string p_Name, GUID p_Guid)
     {
         if (p_WorldPart is not DatabasePartition { PrimaryInstance: WorldPartData s_Part } s_World)
@@ -420,6 +590,8 @@ public class DerivedFields : IDerivedFields
     }
 
     private static Vector3 ToVector(Vec3 p_Value) => new(p_Value.x, p_Value.y, p_Value.z);
+
+    private static Vec3 ToVec(Vector3 p_Value) => new() { x = p_Value.X, y = p_Value.Y, z = p_Value.Z };
 
     /// <summary>The coordinate of a vector along an axis that may be scaled.</summary>
     private static float Along(Vector3 p_Value, Vec3 p_Axis) => Vector3.Dot(p_Value, ToVector(p_Axis)) / ToVector(p_Axis).LengthSquared();

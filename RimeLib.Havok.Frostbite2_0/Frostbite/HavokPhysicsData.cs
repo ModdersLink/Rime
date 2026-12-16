@@ -480,6 +480,30 @@ public class HavokPhysicsData : IFbSerializable
         }
     }
 
+    /// <summary>
+    /// Takes parts out of the arrays that have one entry a part, which a static model group's resource has of its
+    /// materials only; the arrays after a shorter one move up with it.
+    /// </summary>
+    public void RemoveParts(IReadOnlyList<(int First, int Count)> p_Parts)
+    {
+        bool Taken(int p_Part) => p_Parts.Any(p_P => p_Part >= p_P.First && p_Part < p_P.First + p_P.Count);
+        List<T> Left<T>(List<T> p_Array) => p_Array.Count == 0 ? p_Array
+            : p_Array.Count == PartCount ? p_Array.Where((_, p_I) => !Taken(p_I)).ToList()
+            : throw new InvalidDataException($"An array of {p_Array.Count} entries in physics of {PartCount} parts.");
+
+        if (p_Parts.Any(p_P => p_P.First < 0 || p_P.Count < 0 || p_P.First + p_P.Count > PartCount))
+            throw new InvalidDataException($"Parts to take out that physics of {PartCount} parts does not have.");
+        PartTranslations = Left(PartTranslations);
+        LocalAabbs = Left(LocalAabbs);
+        MaterialIndices = Left(MaterialIndices);
+        PartCount = (uint)Enumerable.Range(0, (int)PartCount).Count(p_I => !Taken(p_I));
+
+        LocalAabbsOffset = PartTranslationsOffset + RoundUp(PartTranslations.Count * 16, 16);
+        MaterialIndicesOffset = LocalAabbsOffset + RoundUp(LocalAabbs.Count * 32, 16);
+        MaterialFlagsAndIndicesOffset = MaterialIndicesOffset + RoundUp(MaterialIndices.Count, 16);
+        ExtraArrayOffset = ArraySlotCount > 4 ? MaterialFlagsAndIndicesOffset + RoundUp(MaterialFlagsAndIndices.Count * 4, 16) : 0;
+    }
+
     public List<hkpTransform> GetTransforms()
     {
         var s_Transforms = new List<hkpTransform>();

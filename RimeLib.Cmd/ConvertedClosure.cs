@@ -55,6 +55,9 @@ namespace RimeLib.Cmd
         /// <summary>The physics resources whose shape is a list with each part at its index, a debris cluster's, by name.</summary>
         private IReadOnlySet<string> m_PartLists = new HashSet<string>();
 
+        /// <summary>The parts taken out of a static model group's physics resource, as the source numbers them, by its moved name in lower case.</summary>
+        private readonly Dictionary<string, IReadOnlyList<(int First, int Count)>> m_PartsTaken = new();
+
         /// <summary>
         /// Per source MeshSet, the vertex layouts subsets are repacked to, by LOD and subset index,
         /// for their shader to have a solution for them.
@@ -232,8 +235,15 @@ namespace RimeLib.Cmd
             LightEffects(s_Conversion, s_Converted, s_Parsed, p_Log);
             var s_Collision = PlaceCollisionBoxes(s_Conversion, s_Converted, s_Parsed, p_Log);
             var s_ResourcesByTarget = s_Resources.GroupBy(p_R => Moved(p_R).ToLowerInvariant()).ToDictionary(p_G => p_G.Key, p_G => p_G.First());
-            s_Conversion.PartScales = p_Asset => s_ResourcesByTarget.TryGetValue(p_Asset.ToLowerInvariant(), out var s_Physics) ? PartScales(s_Physics, p_Log) : null;
+            s_Conversion.PartScales = p_Asset => s_ResourcesByTarget.TryGetValue(p_Asset.ToLowerInvariant(), out var s_Physics) ? PartScales(s_Physics, p_Asset.ToLowerInvariant(), p_Log) : null;
             var s_EarlierByGuid = s_Earlier.Values.ToDictionary(p_P => p_P.PartitionGuid);
+            if (EngineInterfaceRegistry.IsSupported<IGroupMembers>(m_Mounter.GetEngineType()))
+            {
+                var s_Members = EngineInterfaceRegistry.Create<IGroupMembers>(m_Mounter.GetEngineType());
+                foreach (var (s_Asset, s_Parts) in s_Conversion.PlaceMembers(s_Converted.Select(p_C => p_C.Partition).ToList(), p_Guid => s_EarlierByGuid.GetValueOrDefault(p_Guid), s_Members.Of,
+                             p_Asset => s_ResourcesByTarget.TryGetValue(p_Asset.ToLowerInvariant(), out var s_Physics) ? PartPlacements(s_Physics) : null, p_Line => p_Log.WriteLine($"GROUP {p_Line}")))
+                    m_PartsTaken[s_Asset.ToLowerInvariant()] = s_Parts.Select(p_P => (p_P.First, p_P.Count)).ToList();
+            }
             s_Conversion.DeriveAcross(s_Converted.Select(p_C => p_C.Partition).ToList(), p_Guid => s_EarlierByGuid.GetValueOrDefault(p_Guid));
             foreach (var s_Hinge in s_Conversion.TakeHinges(s_Converted.Select(p_C => p_C.Partition).ToList(), p_Guid => s_EarlierByGuid.GetValueOrDefault(p_Guid)))
             {
@@ -431,13 +441,14 @@ namespace RimeLib.Cmd
         }
 
         /// <summary>The scale a physics resource of the source places each of its instances in, by the instance's first part.</summary>
-        private IReadOnlyDictionary<int, float>? PartScales(string p_Resource, TextWriter p_Log)
+        /// <param name="p_Target">Its moved name in lower case; without the parts taken out of it, the others are numbered as it ships.</param>
+        private IReadOnlyDictionary<int, float>? PartScales(string p_Resource, string p_Target, TextWriter p_Log)
         {
             if (!m_Mounter.TryGetResource(p_Resource, out var s_Resource))
                 return null;
 
             var s_Scales = new Dictionary<int, float>();
-            foreach (var s_Instance in EngineInterfaceRegistry.Create<IHavokConverter>(m_Mounter.GetEngineType()).GetShapes(s_Resource.FirstVariant, m_Mounter)
+            foreach (var s_Instance in Shapes(EngineInterfaceRegistry.Create<IHavokConverter>(m_Mounter.GetEngineType()), s_Resource.FirstVariant, p_Target)
                          .Select(p_S => p_S.Instance).OfType<hkpShapeInstance>().Distinct())
             {
                 var s_Scale = s_Instance.Placement.Scale;
@@ -446,6 +457,28 @@ namespace RimeLib.Cmd
                 s_Scales[s_Instance.FirstPart] = s_Scale.X;
             }
             return s_Scales;
+        }
+
+        /// <summary>The shapes of a physics resource of the source, without those of the parts taken out of it.</summary>
+        private List<hkpCollisionShape> Shapes(IHavokConverter p_Havok, IResourceVariant p_Variant, string p_Target)
+        {
+            var s_Shapes = p_Havok.GetShapes(p_Variant, m_Mounter).ToList();
+            return m_PartsTaken.TryGetValue(p_Target, out var s_Taken) ? hkpShapeInstance.Without(s_Shapes, s_Taken) : s_Shapes;
+        }
+
+        /// <summary>Where a physics resource of the source places each of its instances, by the instance's first part.</summary>
+        private IReadOnlyDictionary<int, PartPlacement>? PartPlacements(string p_Resource)
+        {
+            if (!m_Mounter.TryGetResource(p_Resource, out var s_Resource))
+                return null;
+
+            return EngineInterfaceRegistry.Create<IHavokConverter>(m_Mounter.GetEngineType()).GetShapes(s_Resource.FirstVariant, m_Mounter)
+                .Select(p_S => p_S.Instance).OfType<hkpShapeInstance>().Distinct().ToDictionary(p_I => p_I.FirstPart, p_I =>
+                {
+                    var (s_At, s_Scale) = (p_I.Placement, p_I.Placement.Scale);
+                    return new PartPlacement(s_At.Column0 / s_Scale.X, s_At.Column1 / s_Scale.Y, s_At.Column2 / s_Scale.Z, s_At.Translation,
+                        new[] { s_Scale.X, s_Scale.Y, s_Scale.Z }.MaxBy(p_S => MathF.Abs(p_S - 1)));
+                });
         }
 
         /// <summary>
@@ -592,7 +625,10 @@ namespace RimeLib.Cmd
                 switch (p_Type)
                 {
                     case ResourceType.HavokPhysicsData:
-                        return Physics(m_Model.Rewrite(MountedTextures.Read(p_Variant), m_Havok.GetShapes(p_Variant, m_Closure.m_Mounter).ToList(), Hinge(p_Target),
+                        var s_Physics = MountedTextures.Read(p_Variant);
+                        if (m_Closure.m_PartsTaken.TryGetValue(p_Target, out var s_Taken))
+                            s_Physics = m_Model.WithoutParts(s_Physics, s_Taken);
+                        return Physics(m_Model.Rewrite(s_Physics, m_Closure.Shapes(m_Havok, p_Variant, p_Target), Hinge(p_Target),
                             m_Closure.m_PartLists.Contains(p_Target)));
                     case ResourceType.HavokDestructionPhysicsData when m_Destruction != null:
                         return Physics(m_Destruction.Convert(MountedTextures.Read(p_Variant), m_Target, out _, m_Closure.m_PartLists.Contains(p_Target)));

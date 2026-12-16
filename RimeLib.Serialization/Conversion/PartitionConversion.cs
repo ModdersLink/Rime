@@ -163,6 +163,14 @@ public sealed class PartitionConversion
     public IReadOnlyList<WorldHinge> TakeHinges(IReadOnlyCollection<DatabasePartitionBase> p_Converted, Func<GUID, DatabasePartitionBase?>? p_Earlier = null) =>
         m_Derived?.TakeHinges(p_Converted, p_Earlier ?? (_ => null), Report) ?? [];
 
+    /// <summary>
+    /// Places what switches something from inside a converted static model group as objects of its own, where the target's
+    /// groups connect nothing (<see cref="IDerivedFields.PlaceMembers"/>): before <see cref="DeriveAcross"/>, which numbers them.
+    /// </summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<PartSpan>> PlaceMembers(IReadOnlyCollection<DatabasePartitionBase> p_Converted, Func<GUID, DatabasePartitionBase?>? p_Earlier,
+        Func<int, GroupMember?> p_Members, Func<string, IReadOnlyDictionary<int, PartPlacement>?> p_Placements, Action<string> p_Log) =>
+        m_Derived?.PlaceMembers(p_Converted, p_Earlier ?? (_ => null), p_Members, p_Placements, p_Log) ?? new Dictionary<string, IReadOnlyList<PartSpan>>();
+
     /// <summary>Places an object that is only its physics in a converted world part; null for a target without a way to.</summary>
     public (string Physics, string Template)? PlaceCollision(DatabasePartitionBase p_WorldPart, DatabasePartitionBase p_Object, string p_Name, GUID p_Guid) =>
         m_Derived?.PlaceCollision(p_WorldPart, p_Object, p_Name, p_Guid);

@@ -27,6 +27,13 @@ namespace RimeLib.Havok
         /// <param name="p_Resource">A resource of this engine with one part and one material.</param>
         byte[] WithShapes(byte[] p_Resource, System.Collections.Generic.IReadOnlyList<hkpCollisionShape> p_Boxes);
 
+        /// <summary>
+        /// The physics resource, its packfiles as they are, with the header of one that lacks the parts given; for
+        /// <see cref="Rewrite(byte[], System.Collections.Generic.IReadOnlyList{hkpCollisionShape}, hkpHinge, bool)"/> with the shapes
+        /// <see cref="hkpShapeInstance.Without"/> them.
+        /// </summary>
+        byte[] WithoutParts(byte[] p_Resource, System.Collections.Generic.IReadOnlyList<(int First, int Count)> p_Parts);
+
         /// <summary>The meta a physics resource ships with: the sizes of its parts, which the loader reads them by.</summary>
         byte[] Meta(byte[] p_Resource);
 

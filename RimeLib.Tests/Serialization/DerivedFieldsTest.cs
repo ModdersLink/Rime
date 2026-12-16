@@ -452,6 +452,101 @@ public class DerivedFieldsTest
         Assert.Equal((Id(60), s_Blueprint.InstanceId), (s_Placed.Blueprint.PartitionGuid, s_Placed.Blueprint.InstanceId));
     }
 
+    /// <summary>The ids MP_Prison connects its lamps (the event and the property), its bunk beds' parts and a pallet by.</summary>
+    [Theory]
+    [InlineData(41004, 10, 5, 0, "OnDestroyed")]
+    [InlineData(41005, 10, 5, 0, "OnHealthState1")]
+    [InlineData(-16736212, 10, 5, null, "OnDestroyed")]
+    [InlineData(16778429, 302, 0, 1, "OnHealthState1")]
+    [InlineData(9406, 302, 1, 0, "OnHealthState2")]
+    [InlineData(-16768992, 7, 1, null, "OnDestroyed")]
+    public void ReadsWhatAnIdOnAGroupIsOf(int p_Id, int p_Member, int p_Instance, int? p_Component, string p_Event) =>
+        Assert.Equal(new GroupMember(p_Member, p_Instance, p_Component, (int)Frostbite.Utils.HashQuick(p_Event)), new RimeLib.Serialization.Frostbite2013_2.GroupMembers().Of(p_Id));
+
+    /// <summary>
+    /// BF3's groups fire no events: a lamp of two that switches a light off leaves the group with its neighbour, whose
+    /// parts and network ids the next member moves up to. A member that only connects to another stays.
+    /// </summary>
+    [Fact]
+    public void PlacesGroupMembersThatSwitchSomethingAsObjects()
+    {
+        const int c_Broken = 1160542806;
+        var (s_Level, s_Lamps) = (Id(70), Id(80));
+        CtrRef<fb.DataContainer> To(GUID p_Partition, DataContainerBase p_Instance) => new(p_Partition, p_Instance.InstanceId);
+
+        var s_Lamp = new fb.ObjectBlueprint { Name = "Lamp" };
+        var s_Type = new fb.StaticModelEntityData { NetworkInfo = new() { NetworkIdCount = 2 } };
+        var s_Bulb = new fb.PartComponentData();
+        var s_Interface = new fb.InterfaceDescriptorData();
+        var s_LampPartition = Own("lamp", s_Lamps, s_Lamp, s_Type, s_Bulb, s_Interface);
+        s_Lamp.Object.SetValue(s_Lamps, s_Type.InstanceId);
+        s_Lamp.Descriptor.SetValue(s_Lamps, s_Interface.InstanceId);
+        s_Type.Components.AddRef(new CtrRefBase(s_Lamps, s_Bulb.InstanceId));
+        foreach (var s_Event in new[] { "OnHealthState1", "OnDestroyed" })
+            s_Lamp.EventConnections.Add(new() { Source = To(s_Lamps, s_Bulb), Target = To(s_Lamps, s_Interface), SourceEvent = new() { Id = (int)Frostbite.Utils.HashQuick(s_Event) }, TargetEvent = new() { Id = c_Broken } });
+
+        var s_World = new fb.SubWorldData();
+        var s_Group = new fb.StaticModelGroupEntityData { NetworkIdCount = 10 };
+        var s_Physics = new fb.PhysicsEntityData();
+        var s_Asset = new fb.GroupHavokAsset { Name = "Level/Group_Physics" };
+        var s_Light = new fb.ReferenceObjectData();
+        var s_Partition3 = Own("level", s_Level, s_World, s_Group, s_Physics, s_Asset, s_Light);
+        foreach (var s_Object in new fb.GameObjectData[] { s_Group, s_Light })
+            s_World.Objects.AddRef(new CtrRefBase(s_Level, s_Object.InstanceId));
+        s_Group.PhysicsData.SetValue(s_Level, s_Physics.InstanceId);
+        s_Physics.Asset.SetValue(s_Level, s_Asset.InstanceId);
+        foreach (var (s_First, s_Parts, s_Ids) in new[] { (0u, 2u, 0u), (4u, 3u, 4u), (10u, 1u, 8u) })
+            s_Group.MemberDatas.Add(new()
+            {
+                InstanceCount = 2, PhysicsPartCountPerInstance = s_Parts, PhysicsPartRange = new() { First = s_First, Last = s_First + 2 * s_Parts - 1 },
+                NetworkIdCountPerInstance = s_Ids == 8 ? 1u : 2u, NetworkIdRange = new() { First = s_Ids, Last = s_Ids + (s_Ids == 8 ? 1u : 3u) },
+                MemberType = new CtrRef<fb.GamePhysicsEntityData>(s_Lamps, s_Type.InstanceId),
+            });
+
+        static int Of(int p_Member, int p_Instance, int p_Slot, uint p_Component = 0) => (int)(p_Component << 24 | (uint)p_Instance << 13 | (uint)(p_Member + 1) << 2 | (uint)p_Slot);
+        void Connect(DataContainerBase p_From, int p_Event, DataContainerBase p_To, int p_Input) =>
+            s_World.EventConnections.Add(new() { Source = To(s_Level, p_From), Target = To(s_Level, p_To), SourceEvent = new() { Id = p_Event }, TargetEvent = new() { Id = p_Input }, TargetType = fb.EventConnectionTargetType.EventConnectionTargetType_Client });
+        Connect(s_Group, Of(1, 1, 1), s_Light, 1000);
+        Connect(s_Group, Of(1, 1, 0), s_Light, 1000);
+        Connect(s_Group, Of(1, 1, 0), s_Light, 1001);
+        Connect(s_Group, Of(0, 0, 0), s_Group, Of(2, 0, 0, 0xFF));
+        s_World.PropertyConnections.Add(new() { Source = To(s_Level, s_Light), Target = To(s_Level, s_Group), SourceFieldId = 1000, TargetFieldId = Of(1, 1, 0, 0xFF) });
+
+        var s_Log = new System.Collections.Generic.List<string>();
+        var s_Places = new[] { 0, 2, 4, 7, 10, 11 }.ToDictionary(p_P => p_P, p_P => new PartPlacement(new(0, 0, 1), new(0, 1, 0), new(-1, 0, 0), new(p_P, 5, 6), p_P < 4 ? 2 : 1));
+        var s_Taken = new DerivedFields().PlaceMembers([s_LampPartition, s_Partition3], _ => null, new RimeLib.Serialization.Frostbite2013_2.GroupMembers().Of,
+            p_Name => p_Name == s_Asset.Name ? s_Places : null, s_Log.Add);
+
+        Assert.Equal([new PartSpan(4, 6)], s_Taken[s_Asset.Name]);
+        Assert.Equal([(0u, 3u, 0u, 3u), (4u, 5u, 4u, 5u)], s_Group.MemberDatas.Select(p_M => (p_M.PhysicsPartRange.First, p_M.PhysicsPartRange.Last, p_M.NetworkIdRange.First, p_M.NetworkIdRange.Last)));
+        Assert.Equal(6u, s_Group.NetworkIdCount);
+
+        var s_Placed = s_World.Objects.Skip(2).Select(p_O => Assert.IsType<fb.ReferenceObjectData>(s_Partition3.Instances.Single(p_I => p_I.InstanceId.Equals(p_O.InstanceId)))).ToList();
+        Assert.Equal([4f, 7f], s_Placed.Select(p_P => p_P.BlueprintTransform.trans.x));
+        Assert.All(s_Placed, p_P => Assert.Equal((s_Lamp.InstanceId, 1f, true), (p_P.Blueprint.InstanceId, p_P.BlueprintTransform.right.z, p_P.CastSunShadowEnable)));
+        Assert.Equal([0, 1, 2, 3], new fb.GameObjectData[] { s_Group, s_Light, s_Placed[0], s_Placed[1] }.Select(p_O => (int)p_O.IndexInBlueprint));
+
+        // What the second lamp's two events were to each input is one; the connection within the group is as it was.
+        Assert.Equal([(s_Group.InstanceId, Of(0, 0, 0), Of(2, 0, 0, 0xFF)), (s_Placed[1].InstanceId, c_Broken, 1000), (s_Placed[1].InstanceId, c_Broken, 1001)],
+            s_World.EventConnections.Select(p_C => (p_C.Source.InstanceId, p_C.SourceEvent.Id, p_C.TargetEvent.Id)));
+        Assert.Empty(s_World.PropertyConnections);
+        Assert.Equal(2, s_Log.Count);
+
+        // A group whose lamps do not give the event out, or have no place known, is left as it is.
+        Connect(s_Group, Of(1, 0, 2), s_Light, 1000);
+        Assert.Empty(new DerivedFields().PlaceMembers([s_LampPartition, s_Partition3], _ => null, new RimeLib.Serialization.Frostbite2013_2.GroupMembers().Of,
+            _ => new[] { 0, 2, 4, 5 }.ToDictionary(p_P => p_P, p_P => s_Places[4]), s_Log.Add));
+        Assert.Empty(new DerivedFields().PlaceMembers([s_LampPartition, s_Partition3], _ => null, new RimeLib.Serialization.Frostbite2013_2.GroupMembers().Of, _ => null, s_Log.Add));
+        Assert.Equal((2, 4), (s_Group.MemberDatas.Count, s_World.Objects.Count));
+
+        // Events into a member are told, and stay.
+        Connect(s_Light, 1000, s_Group, Of(0, 0, 0, 0xFF));
+        s_Log.Clear();
+        new DerivedFields().PlaceMembers([s_LampPartition, s_Partition3], _ => null, new RimeLib.Serialization.Frostbite2013_2.GroupMembers().Of, _ => null, s_Log.Add);
+        Assert.Contains(s_Log, p_L => p_L.Contains("1 event(s) from outside"));
+        Assert.Contains(s_World.EventConnections, p_C => p_C.Source.InstanceId.Equals(s_Light.InstanceId));
+    }
+
     /// <summary>BF4 places a lamp and links a hinge to it; BF3 places the lamp, and its physics resource holds the hinge.</summary>
     [Fact]
     public void TakesAHingeOutOfAPrefabIntoTheSpaceOfItsObject()
