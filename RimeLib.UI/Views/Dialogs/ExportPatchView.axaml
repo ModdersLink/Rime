@@ -1,0 +1,49 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:RimeLib.UI.ViewModels.Dialogs"
+             xmlns:projects="using:RimeLib.Editor.Projects"
+             x:Class="RimeLib.UI.Views.Dialogs.ExportPatchView"
+             x:DataType="vm:ExportPatchDialogViewModel">
+  <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="8" ColumnSpacing="8">
+    <TextBlock Text="Game" VerticalAlignment="Center" IsVisible="{Binding HasSeveralGames}" />
+    <ComboBox Grid.Column="1" Grid.ColumnSpan="2" HorizontalAlignment="Stretch" IsVisible="{Binding HasSeveralGames}"
+              ItemsSource="{Binding Games}" SelectedItem="{Binding SelectedGame}">
+      <ComboBox.ItemTemplate>
+        <DataTemplate x:DataType="projects:ProjectGameEntry">
+          <TextBlock Text="{Binding Game.Name}" />
+        </DataTemplate>
+      </ComboBox.ItemTemplate>
+    </ComboBox>
+
+    <TextBlock Grid.Row="1" Text="Groups" VerticalAlignment="Top" Margin="0,6,0,0" />
+    <Border Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" BorderThickness="1" CornerRadius="4" MaxHeight="220"
+            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+      <ScrollViewer>
+        <ItemsControl ItemsSource="{Binding Groups}" Margin="6">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:GroupChoice">
+              <CheckBox IsChecked="{Binding IsChecked}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <TextBlock Text="{Binding Name}" />
+                  <TextBlock Text="{Binding Detail}" FontSize="11" VerticalAlignment="Center"
+                             Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+                </StackPanel>
+              </CheckBox>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+    </Border>
+
+    <TextBlock Grid.Row="2" Text="Id" VerticalAlignment="Center" />
+    <TextBox Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding Id}"
+             PlaceholderText="What other patches require it by; also the file name" />
+
+    <TextBlock Grid.Row="3" Text="Author" VerticalAlignment="Center" />
+    <TextBox Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding Author}" PlaceholderText="Optional" />
+
+    <TextBlock Grid.Row="4" Text="Folder" VerticalAlignment="Center" />
+    <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding Folder}" />
+    <Button Grid.Row="4" Grid.Column="2" Content="Browse…" Command="{Binding BrowseCommand}" />
+  </Grid>
+</UserControl>

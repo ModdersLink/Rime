@@ -1,0 +1,26 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:RimeLib.UI.ViewModels.Dialogs"
+             xmlns:projects="using:RimeLib.Editor.Projects"
+             xmlns:views="using:RimeLib.UI.Views.Dialogs"
+             x:Class="RimeLib.UI.Views.Dialogs.OpenPatchesView"
+             x:DataType="vm:OpenPatchesDialogViewModel">
+  <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="8" ColumnSpacing="8">
+    <TextBlock Text="Game" VerticalAlignment="Center" IsVisible="{Binding HasSeveralGames}" />
+    <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" IsVisible="{Binding HasSeveralGames}"
+              ItemsSource="{Binding Games}" SelectedItem="{Binding SelectedGame}">
+      <ComboBox.ItemTemplate>
+        <DataTemplate x:DataType="projects:ProjectGameEntry">
+          <TextBlock Text="{Binding Game.Name}" />
+        </DataTemplate>
+      </ComboBox.ItemTemplate>
+    </ComboBox>
+
+    <TextBlock Grid.Row="1" Text="Patches" VerticalAlignment="Top" Margin="0,6,0,0" />
+    <views:PatchListView Grid.Row="1" Grid.Column="1" DataContext="{Binding List}" />
+
+    <TextBlock Grid.Row="2" Grid.Column="1" TextWrapping="Wrap" FontSize="11"
+               Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
+               Text="Applied in this order, on top of the project's own changes; where two change the same thing, the later one wins. Mount the level first: the partitions they change must be mounted." />
+  </Grid>
+</UserControl>

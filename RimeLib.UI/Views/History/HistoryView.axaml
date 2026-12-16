@@ -1,0 +1,58 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:RimeLib.UI.ViewModels.History"
+             x:Class="RimeLib.UI.Views.History.HistoryView"
+             x:DataType="vm:HistoryViewModel">
+  <UserControl.Styles>
+    <Style Selector="TextBlock.dim">
+      <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+      <Setter Property="FontSize" Value="11" />
+    </Style>
+    <Style Selector="TextBlock.undone">
+      <Setter Property="Opacity" Value="0.45" />
+      <Setter Property="FontStyle" Value="Italic" />
+    </Style>
+    <Style Selector="TextBlock.current">
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+  </UserControl.Styles>
+
+  <DockPanel Margin="6">
+    <StackPanel DockPanel.Dock="Top" Spacing="2" Margin="0,0,0,4">
+      <TextBlock Text="{Binding GameName}" FontWeight="SemiBold" />
+      <TextBlock Classes="dim" Text="Click a step to undo or redo up to it." />
+    </StackPanel>
+
+    <Expander DockPanel.Dock="Bottom" Header="{Binding UnsavedText}" Margin="0,4,0,0" Padding="4">
+      <ScrollViewer MaxHeight="160">
+        <ItemsControl ItemsSource="{Binding Unsaved}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="x:String">
+              <SelectableTextBlock Text="{Binding}" FontSize="11" TextWrapping="Wrap" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+    </Expander>
+
+    <ListBox ItemsSource="{Binding Steps}" SelectionMode="Single">
+      <ListBox.Styles>
+        <Style Selector="ListBoxItem">
+          <Setter Property="Padding" Value="4,2" />
+          <Setter Property="MinHeight" Value="0" />
+        </Style>
+      </ListBox.Styles>
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="vm:HistoryItem">
+          <Button Background="Transparent" BorderThickness="0" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                  Command="{ReflectionBinding $parent[ListBox].DataContext.GoToCommand}" CommandParameter="{Binding}">
+            <StackPanel>
+              <TextBlock Text="{Binding Description}" Classes.undone="{Binding IsUndone}" Classes.current="{Binding IsCurrent}" FontSize="12" />
+              <TextBlock Classes="dim" Text="{Binding Assets}" TextTrimming="CharacterEllipsis" FontSize="10" />
+            </StackPanel>
+          </Button>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+  </DockPanel>
+</UserControl>

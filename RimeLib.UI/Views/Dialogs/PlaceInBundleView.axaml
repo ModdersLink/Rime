@@ -1,0 +1,15 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:RimeLib.UI.ViewModels.Dialogs"
+             x:Class="RimeLib.UI.Views.Dialogs.PlaceInBundleView"
+             x:DataType="vm:PlaceInBundleDialogViewModel">
+  <StackPanel Spacing="8">
+    <TextBlock TextWrapping="Wrap">
+      <Run Text="Where" />
+      <Run Text="{Binding Partition}" FontWeight="SemiBold" />
+      <Run Text="goes when the level is generated. Only the bundles it's in load it: a game mode's bundle loads it only with that game mode." />
+    </TextBlock>
+    <AutoCompleteBox ItemsSource="{Binding Bundles}" Text="{Binding Selected}" FilterMode="ContainsOrdinal"
+                     MinimumPrefixLength="0" />
+  </StackPanel>
+</UserControl>

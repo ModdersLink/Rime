@@ -9,14 +9,35 @@
                              Scene="{Binding Scene}"
                              Camera="{Binding Camera}"
                              Selection="{Binding Selection}"
-                             Gizmo="{Binding Gizmo}" />
+                             Gizmo="{Binding Gizmo}"
+                             RenderMode="{Binding RenderMode}" />
     <viewports:SelectionMarquee Area="{Binding #Viewport.Marquee}" />
 
     <!-- Later siblings draw over the Vulkan image, so overlays such as this go after the viewport. -->
-    <ComboBox ItemsSource="{x:Static vm:ViewportViewModel.Kinds}"
-              SelectedItem="{Binding Kind}"
-              HorizontalAlignment="Left" VerticalAlignment="Top"
-              Margin="6" MinHeight="24" Padding="8,2"
-              FontSize="12" Opacity="0.85" />
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="6" Spacing="4">
+      <ComboBox ItemsSource="{x:Static vm:ViewportViewModel.Kinds}"
+                SelectedItem="{Binding Kind}"
+                MinHeight="24" Padding="8,2" FontSize="12" Opacity="0.85" />
+      <ComboBox ItemsSource="{x:Static vm:ViewportViewModel.RenderModes}"
+                SelectedItem="{Binding RenderModeChoice}"
+                MinHeight="24" Padding="8,2" FontSize="12" Opacity="0.85"
+                ToolTip.Tip="Unlit: grey. Flat: diffuse textures. Textured: diffuse with alpha cut out, and normal maps. Lit: with the level's lights (coming later).">
+        <ComboBox.ItemContainerTheme>
+          <ControlTheme TargetType="ComboBoxItem" BasedOn="{StaticResource {x:Type ComboBoxItem}}" x:DataType="vm:RenderModeChoice">
+            <Setter Property="IsEnabled" Value="{Binding IsAvailable}" />
+          </ControlTheme>
+        </ComboBox.ItemContainerTheme>
+      </ComboBox>
+    </StackPanel>
+
+    <!-- View → Show FPS / Show Camera Position; filled in by a timer (see ViewportView). -->
+    <Border x:Name="Stats" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="6" Padding="6,3"
+            CornerRadius="3" Background="#99000000" IsHitTestVisible="False" IsVisible="False">
+      <StackPanel>
+        <TextBlock x:Name="FpsText" FontSize="11" FontFamily="monospace" Foreground="White" />
+        <TextBlock x:Name="PositionText" FontSize="11" FontFamily="monospace" Foreground="White" />
+        <TextBlock x:Name="SpeedText" FontSize="11" FontFamily="monospace" Foreground="White" />
+      </StackPanel>
+    </Border>
   </Panel>
 </UserControl>

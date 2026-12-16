@@ -36,17 +36,17 @@ public class EngineMounter : IEngineMounter
     protected ConcurrentDictionary<string, BundleManifest> m_Bundles = new();
     protected ConcurrentDictionary<string, CasBundleEntry> m_CasBundles = new();
 
-    private readonly ConcurrentDictionary<string, MountedObject<IResourceVariant>> m_MountedResources = new();
+    private readonly ConcurrentDictionary<string, IMountedObject<IResourceVariant>> m_MountedResources = new();
     private readonly ConcurrentDictionary<uint, string> m_MountedResourceLowerNameHashes = new();
     private readonly ConcurrentDictionary<ResourceRef, MountedObject<IResourceVariant>> m_MountedResourcesRefs = new();
     
-    private readonly ConcurrentDictionary<string, MountedObject> m_MountedEbxPartitions = new();
+    private readonly ConcurrentDictionary<string, IMountedObject> m_MountedEbxPartitions = new();
     private readonly ConcurrentDictionary<uint, string> m_MountedEbxPartitionsLowerNameHashes = new();
 
-    private readonly ConcurrentDictionary<string, MountedObject> m_MountedDbxPartitions = new();
+    private readonly ConcurrentDictionary<string, IMountedObject> m_MountedDbxPartitions = new();
     private readonly ConcurrentDictionary<uint, string> m_MountedDbxPartitionsLowerNameHashes = new();
 
-    private readonly ConcurrentDictionary<GUID, MountedObject<IChunkVariant>> m_MountedChunks = new();
+    private readonly ConcurrentDictionary<GUID, IMountedObject<IChunkVariant>> m_MountedChunks = new();
 
     private readonly HashSet<string> m_MountedSuperbundles = new HashSet<string>();
     private readonly HashSet<string> m_MountedBundles = new HashSet<string>();
@@ -104,13 +104,13 @@ public class EngineMounter : IEngineMounter
         // Now that we know that we do, let's mount it.
         ParseSuperbundle(s_Superbundle, p_AutoMount);
 
-        lock (m_MountedSuperbundles)
-            m_MountedSuperbundles.Add(p_Superbundle.ToLowerInvariant());
+        MarkSuperbundleMounted(p_Superbundle);
     }
 
     public IEnumerable<string> GetMountedSuperbundles()
     {
-        return m_MountedSuperbundles;
+        lock (m_MountedSuperbundles)
+            return m_MountedSuperbundles.ToArray();
     }
 
     public IEnumerable<string> GetAvailableBundles()
@@ -133,8 +133,7 @@ public class EngineMounter : IEngineMounter
         {
             MountCasBundle(s_CasBundle);
 
-            lock (m_MountedBundles)
-                m_MountedBundles.Add(p_Bundle.ToLowerInvariant());
+            MarkBundleMounted(p_Bundle);
 
             return;
         }
@@ -143,8 +142,7 @@ public class EngineMounter : IEngineMounter
         {
             MountEmbeddedBundle(s_EmbeddedBundle);
 
-            lock (m_MountedBundles)
-                m_MountedBundles.Add(p_Bundle.ToLowerInvariant());
+            MarkBundleMounted(p_Bundle);
 
             return;
         }
@@ -154,13 +152,31 @@ public class EngineMounter : IEngineMounter
 
     public IEnumerable<string> GetMountedBundles()
     {
-        return m_MountedBundles;
+        lock (m_MountedBundles)
+            return m_MountedBundles.ToArray();
     }
+
+    /// <inheritdoc />
+    public event EventHandler<MountedEventArgs>? Mounted;
 
     private void MarkBundleMounted(string p_Bundle)
     {
+        var s_Name = p_Bundle.ToLowerInvariant();
+
         lock (m_MountedBundles)
-            m_MountedBundles.Add(p_Bundle.ToLowerInvariant());
+            m_MountedBundles.Add(s_Name);
+
+        Mounted?.Invoke(this, new MountedEventArgs(MountKind.Bundle, s_Name));
+    }
+
+    private void MarkSuperbundleMounted(string p_Superbundle)
+    {
+        var s_Name = p_Superbundle.ToLowerInvariant();
+
+        lock (m_MountedSuperbundles)
+            m_MountedSuperbundles.Add(s_Name);
+
+        Mounted?.Invoke(this, new MountedEventArgs(MountKind.Superbundle, s_Name));
     }
 
     public IEnumerable<(string Name, ResourceType ResourceType)> GetResourcesInBundle(string p_Bundle)
@@ -307,22 +323,22 @@ public class EngineMounter : IEngineMounter
 
     public IReadOnlyDictionary<string, IMountedObject<IResourceVariant>> GetResources()
     {
-        return m_MountedResources.ToDictionary(p_Pair => p_Pair.Key, p_Pair => p_Pair.Value as IMountedObject<IResourceVariant>);
+        return m_MountedResources;
     }
 
     public IReadOnlyDictionary<GUID, IMountedObject<IChunkVariant>> GetChunks()
     {
-        return m_MountedChunks.ToDictionary(p_Pair => p_Pair.Key, p_Pair => p_Pair.Value as IMountedObject<IChunkVariant>);
+        return m_MountedChunks;
     }
 
     public IReadOnlyDictionary<string, IMountedObject> GetPartitions()
     {
-        return m_MountedEbxPartitions.ToDictionary(p_Pair => p_Pair.Key, p_Pair => p_Pair.Value as IMountedObject);
+        return m_MountedEbxPartitions;
     }
     
     public IReadOnlyDictionary<string, IMountedObject>  GetDbxPartitions()
     {
-        return m_MountedDbxPartitions.ToDictionary(p_Pair => p_Pair.Key, p_Pair => p_Pair.Value as IMountedObject);
+        return m_MountedDbxPartitions;
     }
 
     public IEnumerable<string> GetBundlesInSuperbundle(string p_Superbundle)
@@ -679,7 +695,7 @@ public class EngineMounter : IEngineMounter
 
         m_MountedChunks.AddOrUpdate(s_ChunkEntry.Id, s_MountedObject, (p_GUID, p_MountedObject) =>
         {
-            p_MountedObject.AddOrUpdateVariant(v => v.GetContainedSuperbundle() == p_SbEntry.Name && v.GetContainedBundle() == null, s_Variant);
+            p_MountedObject.Own().AddOrUpdateVariant(v => v.GetContainedSuperbundle() == p_SbEntry.Name && v.GetContainedBundle() == null, s_Variant);
             return p_MountedObject;
         });
     }
@@ -692,8 +708,7 @@ public class EngineMounter : IEngineMounter
         {
             ParseSuperbundle(p_Superbundle, true);
 
-            lock (m_MountedSuperbundles)
-                m_MountedSuperbundles.Add(p_Superbundle.Name.ToLowerInvariant());
+            MarkSuperbundleMounted(p_Superbundle.Name);
         });
     }
 
@@ -946,7 +961,7 @@ public class EngineMounter : IEngineMounter
             var s_NamedObject = m_MountedResources.AddOrUpdate(s_Resource.Name.ToLowerInvariant(), s_MountedObject, (p_GUID, p_MountedObject) =>
             {
                 // If this was already mounted, just add the variant.
-                p_MountedObject.AddVariant(s_Variant);
+                p_MountedObject.Own().AddVariant(s_Variant);
                 return p_MountedObject;
             });
 
@@ -999,7 +1014,7 @@ public class EngineMounter : IEngineMounter
             m_MountedChunks.AddOrUpdate(s_Chunk.Id, s_MountedObject, (p_GUID, p_MountedObject) =>
             {
                 // If this was already mounted, just add the variant.
-                p_MountedObject.AddVariant(s_Variant);
+                p_MountedObject.Own().AddVariant(s_Variant);
                 return p_MountedObject;
             });
         }
@@ -1020,7 +1035,7 @@ public class EngineMounter : IEngineMounter
             m_MountedEbxPartitions.AddOrUpdate(s_Partition.Name.ToLowerInvariant(), s_MountedObject, (p_GUID, p_MountedObject) =>
             {
                 // If this was already mounted, just add the variant.
-                p_MountedObject.AddVariant(s_Variant);
+                p_MountedObject.Own().AddVariant(s_Variant);
                 return p_MountedObject;
             });
 
@@ -1050,7 +1065,7 @@ public class EngineMounter : IEngineMounter
             m_MountedDbxPartitions.AddOrUpdate(s_Partition.Name.ToLowerInvariant(), s_MountedObject, (p_GUID, p_MountedObject) =>
             {
                 // If this was already mounted, just add the variant.
-                p_MountedObject.AddVariant(s_Variant);
+                p_MountedObject.Own().AddVariant(s_Variant);
                 return p_MountedObject;
             });
 
@@ -1079,7 +1094,7 @@ public class EngineMounter : IEngineMounter
             m_MountedResources.AddOrUpdate(s_Resource.Name.ToLowerInvariant(), s_MountedObject, (p_GUID, p_MountedObject) =>
             {
                 // If this was already mounted, just add the variant.
-                p_MountedObject.AddVariant(s_Variant);
+                p_MountedObject.Own().AddVariant(s_Variant);
                 return p_MountedObject;
             });
 
@@ -1103,7 +1118,7 @@ public class EngineMounter : IEngineMounter
             m_MountedChunks.AddOrUpdate(s_Chunk.Id, s_MountedObject, (p_GUID, p_MountedObject) =>
             {
                 // If this was already mounted, just add the variant.
-                p_MountedObject.AddVariant(s_Variant);
+                p_MountedObject.Own().AddVariant(s_Variant);
                 return p_MountedObject;
             });
         }
@@ -1122,7 +1137,7 @@ public class EngineMounter : IEngineMounter
                 m_MountedDbxPartitions.AddOrUpdate(s_Partition.Name.ToLowerInvariant(), s_MountedObject,(p_GUID, p_MountedObject) =>
                 {
                     // If this was already mounted, just add the variant.
-                    p_MountedObject.AddVariant(s_Variant);
+                    p_MountedObject.Own().AddVariant(s_Variant);
                     return p_MountedObject;
                 });
 
@@ -1137,7 +1152,7 @@ public class EngineMounter : IEngineMounter
                 m_MountedEbxPartitions.AddOrUpdate(s_Partition.Name.ToLowerInvariant(), s_MountedObject,(p_GUID, p_MountedObject) =>
                 {
                     // If this was already mounted, just add the variant.
-                    p_MountedObject.AddVariant(s_Variant);
+                    p_MountedObject.Own().AddVariant(s_Variant);
                     return p_MountedObject;
                 });
 

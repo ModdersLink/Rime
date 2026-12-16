@@ -4,8 +4,8 @@ using Silk.NET.Vulkan;
 namespace RimeLib.UI.Rendering.Vulkan;
 
 /// <summary>
-/// What a frame renders into, one framebuffer per <see cref="ViewportPasses"/> pass, and the descriptor set
-/// through which the outline pass reads the selection mask.
+/// What a frame renders into, one framebuffer per <see cref="ViewportPasses"/> pass, the descriptor set
+/// through which the outline pass reads the selection mask, and the frame's instance data buffer.
 /// </summary>
 public readonly record struct RenderTarget(
     uint Width,
@@ -13,7 +13,8 @@ public readonly record struct RenderTarget(
     Framebuffer Scene,
     Framebuffer Mask,
     Framebuffer Outline,
-    DescriptorSet MaskTexture);
+    DescriptorSet MaskTexture,
+    InstanceBuffer Instances);
 
 /// <summary>
 /// The attachments a frame needs next to its shared colour image: depth, the selection mask, the
@@ -52,7 +53,8 @@ internal sealed unsafe class FrameAttachments
             p_Context.CreateFramebuffer(s_Passes.Scene, p_Size, p_ColorView, m_DepthView),
             p_Context.CreateFramebuffer(s_Passes.Mask, p_Size, m_MaskView),
             p_Context.CreateFramebuffer(s_Passes.Outline, p_Size, p_ColorView, m_DepthView),
-            s_MaskTexture);
+            s_MaskTexture,
+            new InstanceBuffer(p_Context));
     }
 
     public RenderTarget Target { get; }
@@ -62,6 +64,7 @@ internal sealed unsafe class FrameAttachments
         var s_Api = m_Context.Api;
         var s_Device = m_Context.Device;
 
+        Target.Instances.Destroy();
         s_Api.DestroyFramebuffer(s_Device, Target.Scene, null);
         s_Api.DestroyFramebuffer(s_Device, Target.Mask, null);
         s_Api.DestroyFramebuffer(s_Device, Target.Outline, null);

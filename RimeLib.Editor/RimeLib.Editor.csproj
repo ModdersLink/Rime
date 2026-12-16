@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
     <!--
       The editing model behind the editor UI: game sessions, commands, undo and change tracking, and the
@@ -9,6 +9,7 @@
         <TargetFramework>net10.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
+        <OutputPath>$(SolutionDir)\bin\$(Configuration)</OutputPath>
 		<AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
 		<AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
     </PropertyGroup>
@@ -17,8 +18,12 @@
       <ProjectReference Include="..\RimeLibLite\RimeLibLite.csproj" />
       <ProjectReference Include="..\RimeLib.Content\RimeLib.Content.csproj" />
       <ProjectReference Include="..\RimeLib.Serialization\RimeLib.Serialization.csproj" />
+      <ProjectReference Include="..\RimeLib.Modding\RimeLib.Modding.csproj" />
       <ProjectReference Include="..\RimeLib.Mesh\RimeLib.Mesh.csproj" />
       <ProjectReference Include="..\RimeLib.Texture\RimeLib.Texture.csproj" />
+      <ProjectReference Include="..\RimeLib.Shader\RimeLib.Shader.csproj" />
+      <ProjectReference Include="..\RimeLib.Terrain\RimeLib.Terrain.csproj" />
+      <ProjectReference Include="..\RimeLib.Havok\RimeLib.Havok.csproj" />
     </ItemGroup>
 
 </Project>

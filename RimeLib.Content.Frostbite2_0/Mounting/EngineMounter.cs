@@ -37,14 +37,14 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
         protected ConcurrentDictionary<string, BundleManifest> m_Bundles = new();
         protected ConcurrentDictionary<string, CasBundleEntry> m_CasBundles = new();
 
-        private readonly ConcurrentDictionary<string, MountedObject<IResourceVariant>> m_MountedResources = new();
+        private readonly ConcurrentDictionary<string, IMountedObject<IResourceVariant>> m_MountedResources = new();
         private readonly ConcurrentDictionary<uint, string> m_MountedResourceLowerNameHashes = new();
         
-        private readonly ConcurrentDictionary<string, MountedObject> m_MountedPartitions = new();
+        private readonly ConcurrentDictionary<string, IMountedObject> m_MountedPartitions = new();
 
         // A cas bundle's dbx entries, the editor's text form of its EBX: kept so a rebuilt bundle can
         // list them as the game's does.
-        private readonly ConcurrentDictionary<string, MountedObject> m_MountedDbx = new();
+        private readonly ConcurrentDictionary<string, IMountedObject> m_MountedDbx = new();
         private readonly ConcurrentDictionary<uint, string> m_MountedPartitionsLowerNameHashes = new();
         private readonly ConcurrentDictionary<GUID, string> m_MountedPartitionsGuids = new();
 
@@ -54,7 +54,7 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
         private readonly ConcurrentQueue<(IObjectVariant Variant, string Name)> m_PendingPartitionGuids = new();
         private readonly object m_PartitionGuidsLock = new();
 
-        private readonly ConcurrentDictionary<GUID, MountedObject<IChunkVariant>> m_MountedChunks = new();
+        private readonly ConcurrentDictionary<GUID, IMountedObject<IChunkVariant>> m_MountedChunks = new();
 
         private readonly HashSet<string> m_MountedSuperbundles = new HashSet<string>();
         private readonly HashSet<string> m_MountedBundles = new HashSet<string>();
@@ -112,13 +112,13 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
             // Now that we know that we do, let's mount it.
             ParseSuperbundle(s_Superbundle, p_AutoMount);
 
-            lock (m_MountedSuperbundles)
-                m_MountedSuperbundles.Add(p_Superbundle.ToLowerInvariant());
+            MarkSuperbundleMounted(p_Superbundle);
         }
 
         public IEnumerable<string> GetMountedSuperbundles()
         {
-            return m_MountedSuperbundles;
+            lock (m_MountedSuperbundles)
+                return m_MountedSuperbundles.ToArray();
         }
 
         // The bundle ids and toc-level chunk refs of a superbundle, patch layered first. A complete
@@ -178,8 +178,7 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
             {
                 MountCasBundle(s_CasBundle);
 
-                lock (m_MountedBundles)
-                    m_MountedBundles.Add(p_Bundle.ToLowerInvariant());
+                MarkBundleMounted(p_Bundle);
 
                 return;
             }
@@ -188,8 +187,7 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
             {
                 MountEmbeddedBundle(s_EmbeddedBundle);
 
-                lock (m_MountedBundles)
-                    m_MountedBundles.Add(p_Bundle.ToLowerInvariant());
+                MarkBundleMounted(p_Bundle);
 
                 return;
             }
@@ -199,13 +197,31 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
 
         public IEnumerable<string> GetMountedBundles()
         {
-            return m_MountedBundles;
+            lock (m_MountedBundles)
+                return m_MountedBundles.ToArray();
         }
+
+        /// <inheritdoc />
+        public event EventHandler<MountedEventArgs>? Mounted;
 
         private void MarkBundleMounted(string p_Bundle)
         {
+            var s_Name = p_Bundle.ToLowerInvariant();
+
             lock (m_MountedBundles)
-                m_MountedBundles.Add(p_Bundle.ToLowerInvariant());
+                m_MountedBundles.Add(s_Name);
+
+            Mounted?.Invoke(this, new MountedEventArgs(MountKind.Bundle, s_Name));
+        }
+
+        private void MarkSuperbundleMounted(string p_Superbundle)
+        {
+            var s_Name = p_Superbundle.ToLowerInvariant();
+
+            lock (m_MountedSuperbundles)
+                m_MountedSuperbundles.Add(s_Name);
+
+            Mounted?.Invoke(this, new MountedEventArgs(MountKind.Superbundle, s_Name));
         }
 
         public IEnumerable<(string Name, ResourceType ResourceType)> GetResourcesInBundle(string p_Bundle)
@@ -393,22 +409,22 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
 
         public IReadOnlyDictionary<string, IMountedObject<IResourceVariant>> GetResources()
         {
-            return m_MountedResources.ToDictionary(p_Pair => p_Pair.Key, p_Pair => p_Pair.Value as IMountedObject<IResourceVariant>);
+            return m_MountedResources;
         }
 
         public IReadOnlyDictionary<GUID, IMountedObject<IChunkVariant>> GetChunks()
         {
-            return m_MountedChunks.ToDictionary(p_Pair => p_Pair.Key, p_Pair => p_Pair.Value as IMountedObject<IChunkVariant>);
+            return m_MountedChunks;
         }
 
         public IReadOnlyDictionary<string, IMountedObject> GetPartitions()
         {
-            return m_MountedPartitions.ToDictionary(p_Pair => p_Pair.Key, p_Pair => p_Pair.Value as IMountedObject);
+            return m_MountedPartitions;
         }
         
         public IReadOnlyDictionary<string, IMountedObject>  GetDbxPartitions()
         {
-            return m_MountedDbx.ToDictionary(p_Pair => p_Pair.Key, p_Pair => p_Pair.Value as IMountedObject);
+            return m_MountedDbx;
         }
 
         public IEnumerable<string> GetDbxPartitionsInBundle(string p_Bundle)
@@ -438,6 +454,29 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
             }
 
             return s_Bundles;
+        }
+
+        public string GetSuperbundleOriginalName(string p_Superbundle) =>
+            TryFindSuperbundle(p_Superbundle, out var s_Superbundle) && !string.IsNullOrEmpty(s_Superbundle.Toc?.Layout.Name)
+            && string.Equals(s_Superbundle.Toc.Layout.Name, p_Superbundle, StringComparison.OrdinalIgnoreCase)
+                ? s_Superbundle.Toc.Layout.Name
+                : p_Superbundle;
+
+        public string GetBundleOriginalName(string p_Superbundle, string p_Bundle)
+        {
+            if (!TryFindSuperbundle(p_Superbundle, out var s_Superbundle))
+                return p_Bundle;
+
+            foreach (var s_Toc in new[] { s_Superbundle.PatchToc, s_Superbundle.Toc })
+            {
+                foreach (var s_Bundle in s_Toc?.Layout.Bundles ?? [])
+                {
+                    if (string.Equals(s_Bundle.Id, p_Bundle, StringComparison.OrdinalIgnoreCase))
+                        return s_Bundle.Id;
+                }
+            }
+
+            return p_Bundle;
         }
 
         public async Task MountStandaloneSuperbundle(string p_Name, string p_Path, bool p_AutoMount)
@@ -812,7 +851,7 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
 
             m_MountedChunks.AddOrUpdate(s_ChunkEntry.Id, s_MountedObject, (p_GUID, p_MountedObject) =>
             {
-                p_MountedObject.AddOrUpdateVariant(v => v.GetContainedSuperbundle() == p_SbEntry.Name && v.GetContainedBundle() == null, s_Variant);
+                p_MountedObject.Own().AddOrUpdateVariant(v => v.GetContainedSuperbundle() == p_SbEntry.Name && v.GetContainedBundle() == null, s_Variant);
                 return p_MountedObject;
             });
         }
@@ -823,8 +862,7 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
             {
                 ParseSuperbundle(p_Superbundle, true);
 
-                lock (m_MountedSuperbundles)
-                    m_MountedSuperbundles.Add(p_Superbundle.Name.ToLowerInvariant());
+                MarkSuperbundleMounted(p_Superbundle.Name);
             });
         }
 
@@ -1018,7 +1056,7 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
                 m_MountedResources.AddOrUpdate(s_Resource.Name.ToLowerInvariant(), s_MountedObject, (p_GUID, p_MountedObject) =>
                 {
                     // If this was already mounted, just add the variant.
-                    p_MountedObject.AddVariant(s_Variant);
+                    p_MountedObject.Own().AddVariant(s_Variant);
                     return p_MountedObject;
                 });
 
@@ -1059,7 +1097,7 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
                     m_MountedChunks.AddOrUpdate(s_Chunk.Id, s_MountedObject, (p_GUID, p_MountedObject) =>
                     {
                         // If this was already mounted, just add the variant.
-                        p_MountedObject.AddVariant(s_Variant);
+                        p_MountedObject.Own().AddVariant(s_Variant);
                         return p_MountedObject;
                     });
                 }
@@ -1072,7 +1110,7 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
                 var s_DbxObject = new MountedObject(s_DbxVariant, s_Dbx.Name);
                 m_MountedDbx.AddOrUpdate(s_Dbx.Name.ToLowerInvariant(), s_DbxObject, (_, p_Existing) =>
                 {
-                    p_Existing.AddVariant(s_DbxVariant);
+                    p_Existing.Own().AddVariant(s_DbxVariant);
                     return p_Existing;
                 });
             }
@@ -1095,7 +1133,7 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
                 m_MountedPartitions.AddOrUpdate(s_Partition.Name.ToLowerInvariant(), s_MountedObject, (p_GUID, p_MountedObject) =>
                 {
                     // If this was already mounted, just add the variant.
-                    p_MountedObject.AddVariant(s_Variant);
+                    p_MountedObject.Own().AddVariant(s_Variant);
                     return p_MountedObject;
                 });
 
@@ -1127,7 +1165,7 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
                 m_MountedResources.AddOrUpdate(s_Resource.Name.ToLowerInvariant(), s_MountedObject, (p_GUID, p_MountedObject) =>
                 {
                     // If this was already mounted, just add the variant.
-                    p_MountedObject.AddVariant(s_Variant);
+                    p_MountedObject.Own().AddVariant(s_Variant);
                     return p_MountedObject;
                 });
 
@@ -1151,7 +1189,7 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
                 m_MountedChunks.AddOrUpdate(s_Chunk.Id, s_MountedObject, (p_GUID, p_MountedObject) =>
                 {
                     // If this was already mounted, just add the variant.
-                    p_MountedObject.AddVariant(s_Variant);
+                    p_MountedObject.Own().AddVariant(s_Variant);
                     return p_MountedObject;
                 });
             }
@@ -1168,7 +1206,7 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
                 m_MountedPartitions.AddOrUpdate(s_Partition.Name.ToLowerInvariant(), s_MountedObject, (p_GUID, p_MountedObject) =>
                 {
                     // If this was already mounted, just add the variant.
-                    p_MountedObject.AddVariant(s_Variant);
+                    p_MountedObject.Own().AddVariant(s_Variant);
                     return p_MountedObject;
                 });
 

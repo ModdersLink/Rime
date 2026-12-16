@@ -28,7 +28,7 @@ public sealed class GizmoDrag
         m_Mode = p_Mode;
         Handle = p_Handle;
         m_Frame = p_Frame;
-        m_Originals = p_Selection.Objects.ToDictionary(p_Object => p_Object, p_Object => p_Object.Transform);
+        m_Originals = p_Selection.Movable.ToDictionary(p_Object => p_Object, p_Object => p_Object.Transform);
         m_StartPoint = p_Point;
         m_StartPosition = GetDragPosition(p_Projection.GetRay(p_Point)) ?? p_Frame.Pivot;
 
@@ -37,6 +37,9 @@ public sealed class GizmoDrag
     }
 
     public GizmoHandle Handle { get; }
+
+    /// <summary>Each moved object with its transform before the drag and now.</summary>
+    public IReadOnlyList<ObjectMove> Moves => m_Originals.Select(p_P => new ObjectMove(p_P.Key, p_P.Value, p_P.Key.Transform)).ToList();
 
     /// <summary>
     /// Moves the drag to a viewport point and updates the objects.
@@ -145,3 +148,6 @@ public sealed class GizmoDrag
         return Vector2.UnitX;
     }
 }
+
+/// <summary>An object a gizmo drag moved: its transform before and after.</summary>
+public sealed record ObjectMove(SceneObject Object, Matrix4x4 Before, Matrix4x4 After);

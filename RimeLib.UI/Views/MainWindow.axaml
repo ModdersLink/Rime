@@ -1,4 +1,4 @@
-﻿<Window xmlns="https://github.com/avaloniaui"
+<Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:RimeLib.UI.ViewModels"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -8,7 +8,7 @@
         x:Class="RimeLib.UI.Views.MainWindow"
         x:DataType="vm:MainViewModel"
         Icon="/Assets/avalonia-logo.ico"
-        Title="RimeLib.UI">
+        Title="{Binding WindowTitle}">
 
     <Design.DataContext>
         <!-- This only sets the DataContext for the previewer in an IDE,
@@ -16,15 +16,111 @@
         <vm:MainViewModel />
     </Design.DataContext>
 
+    <Window.KeyBindings>
+        <KeyBinding Gesture="Ctrl+S" Command="{Binding SaveProjectCommand}" />
+        <KeyBinding Gesture="Ctrl+Z" Command="{Binding UndoCommand}" />
+        <KeyBinding Gesture="Ctrl+Y" Command="{Binding RedoCommand}" />
+        <KeyBinding Gesture="Ctrl+Shift+Z" Command="{Binding RedoCommand}" />
+    </Window.KeyBindings>
+
     <DockPanel>
         <Menu DockPanel.Dock="Top">
+            <MenuItem Header="_File">
+                <MenuItem Header="_New Project…" Command="{Binding NewProjectCommand}" />
+                <MenuItem Header="_Open Project…" Command="{Binding OpenProjectCommand}" />
+                <MenuItem Header="Open _Recent" ItemsSource="{Binding RecentProjects}" IsEnabled="{Binding HasRecentProjects}">
+                    <MenuItem.ItemContainerTheme>
+                        <ControlTheme TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}" x:DataType="x:String">
+                            <Setter Property="Header" Value="{Binding}" />
+                            <Setter Property="Command" Value="{ReflectionBinding $parent[Window].DataContext.OpenProjectFileCommand}" />
+                            <Setter Property="CommandParameter" Value="{Binding}" />
+                        </ControlTheme>
+                    </MenuItem.ItemContainerTheme>
+                </MenuItem>
+                <Separator />
+                <MenuItem Header="_Save" Command="{Binding SaveProjectCommand}" InputGesture="Ctrl+S" />
+                <Separator />
+                <MenuItem Header="_Add Game…" Command="{Binding AddGameCommand}" />
+                <Separator />
+                <MenuItem Header="_Export Patch…" Command="{Binding ExportPatchCommand}" />
+                <MenuItem Header="Open _Patches…" Command="{Binding OpenPatchesCommand}" />
+                <Separator />
+                <MenuItem Header="_Close Project" Command="{Binding CloseProjectCommand}" />
+            </MenuItem>
+            <MenuItem Header="_Edit">
+                <MenuItem Header="{Binding UndoHeader}" Command="{Binding UndoCommand}" InputGesture="Ctrl+Z" />
+                <MenuItem Header="{Binding RedoHeader}" Command="{Binding RedoCommand}" InputGesture="Ctrl+Y" />
+                <Separator />
+                <MenuItem Header="_Options…" Command="{Binding OptionsCommand}" />
+            </MenuItem>
+            <MenuItem Header="_Build">
+                <MenuItem Header="_Generate Level…" Command="{Binding GenerateLevelCommand}" />
+            </MenuItem>
+            <MenuItem Header="_View">
+                <MenuItem Header="Show _FPS" ToggleType="CheckBox" IsChecked="{Binding ViewportOptions.ShowFps, Mode=TwoWay}"
+                          ToolTip.Tip="Viewports draw only when something changes: the rate shows while the view moves" />
+                <MenuItem Header="Show Camera _Position and Speed" ToggleType="CheckBox" IsChecked="{Binding ViewportOptions.ShowPosition, Mode=TwoWay}"
+                          ToolTip.Tip="The flying speed (right button + WASD) is in metres per second; the wheel while flying changes it, Shift multiplies it by 4" />
+                <Separator />
+                <MenuItem Header="_Terrain">
+                    <MenuItem Header="_Hidden" ToggleType="Radio" GroupName="Terrain" IsChecked="{Binding Level.IsTerrainHidden, Mode=TwoWay}" />
+                    <MenuItem Header="_Grey" ToggleType="Radio" GroupName="Terrain" IsChecked="{Binding Level.IsTerrainGrey, Mode=TwoWay}"
+                              ToolTip.Tip="The level's ground, shaded grey" />
+                    <MenuItem Header="_Painted" ToggleType="Radio" GroupName="Terrain" IsChecked="{Binding Level.IsTerrainPainted, Mode=TwoWay}"
+                              ToolTip.Tip="The level's ground painted with its layers' textures, blended by their masks, in the Flat and Textured render modes. An approximation: each layer repeats every 8 m" />
+                </MenuItem>
+            </MenuItem>
             <MenuItem Header="_Window">
+                <MenuItem Header="Game _Explorers and Tools" ItemsSource="{Binding ToolMenu}">
+                    <MenuItem.ItemContainerTheme>
+                        <ControlTheme TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}" x:DataType="vm:MenuEntry">
+                            <Setter Property="Header" Value="{Binding Header}" />
+                            <Setter Property="Command" Value="{Binding Command}" />
+                            <Setter Property="CommandParameter" Value="{Binding Parameter}" />
+                        </ControlTheme>
+                    </MenuItem.ItemContainerTheme>
+                </MenuItem>
+                <MenuItem Header="New Explorer _Window" ItemsSource="{Binding NewExplorerMenu}" IsEnabled="{Binding HasNewExplorerMenu}"
+                          ToolTip.Tip="Another explorer on an open game's session, in its own window">
+                    <MenuItem.ItemContainerTheme>
+                        <ControlTheme TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}" x:DataType="vm:MenuEntry">
+                            <Setter Property="Header" Value="{Binding Header}" />
+                            <Setter Property="Command" Value="{Binding Command}" />
+                            <Setter Property="CommandParameter" Value="{Binding Parameter}" />
+                        </ControlTheme>
+                    </MenuItem.ItemContainerTheme>
+                </MenuItem>
+                <MenuItem Header="Open _Partitions" ItemsSource="{Binding PartitionMenu}" IsEnabled="{Binding HasPartitionMenu}"
+                          ToolTip.Tip="Show a partition's property grid and node graph again">
+                    <MenuItem.ItemContainerTheme>
+                        <ControlTheme TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}" x:DataType="vm:MenuEntry">
+                            <Setter Property="Header" Value="{Binding Header}" />
+                            <Setter Property="Command" Value="{Binding Command}" />
+                            <Setter Property="CommandParameter" Value="{Binding Parameter}" />
+                        </ControlTheme>
+                    </MenuItem.ItemContainerTheme>
+                </MenuItem>                <Separator />
                 <MenuItem Header="_New Viewport" Command="{Binding NewViewportCommand}" />
                 <MenuItem Header="_Combine Viewports" Command="{Binding CombineViewportsCommand}" />
                 <Separator />
                 <MenuItem Header="_Reset Layout" Command="{Binding ResetLayoutCommand}" />
             </MenuItem>
         </Menu>
+
+        <Border DockPanel.Dock="Bottom" Padding="8,2" IsVisible="{Binding Job.Text, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <ProgressBar IsIndeterminate="True" Width="40" Margin="0,0,8,0" IsVisible="{Binding Job.IsRunning}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{Binding Job.Text}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4">
+                    <Button Content="Cancel" Command="{Binding Job.CancelCommand}" IsVisible="{Binding Job.IsRunning}" Padding="8,0" FontSize="12" />
+                    <Button Content="✕" Command="{Binding Job.DismissCommand}" IsVisible="{Binding Job.IsIdle}" Padding="6,0" FontSize="12"
+                            ToolTip.Tip="Hide" />
+                </StackPanel>
+            </Grid>
+        </Border>
+        <Border DockPanel.Dock="Bottom" Padding="8,2" IsVisible="{Binding Status, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <TextBlock Text="{Binding Status}" FontSize="12" TextTrimming="CharacterEllipsis" />
+        </Border>
 
         <DockControl Layout="{Binding Layout}" />
     </DockPanel>

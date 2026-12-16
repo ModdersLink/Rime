@@ -57,6 +57,30 @@ namespace RimeLib.Utils
             return LoadAssembly(s_BindingsAssembly);
         }
 
+        /// <summary>
+        /// Loads a game's binding assembly (<c>RimeLib.Bindings.{engine}.{game}</c>) and returns it, so
+        /// a game session can build its own type lookup from it.
+        /// </summary>
+        public static bool TryLoadBindingAssembly(EngineType p_Engine, string p_GameName, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Assembly? p_Assembly)
+        {
+            var s_Name = $"RimeLib.Bindings.{p_Engine}.{p_GameName}";
+            p_Assembly = null;
+
+            if (!LoadAssembly(s_Name))
+                return false;
+
+            foreach (var s_Assembly in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                if (s_Assembly.GetName().Name == s_Name)
+                {
+                    p_Assembly = s_Assembly;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         public static string? GetAssemblyPath(string p_Name)
         {
             var s_DllName = p_Name + ".dll";
@@ -94,14 +118,16 @@ namespace RimeLib.Utils
             }
             catch
             {
-                // If that fails, try loading the file.
+                // If that fails, try loading the file. LoadFrom (not LoadFile) loads into the default
+                // context and resolves the assembly's own dependencies from its folder, so e.g.
+                // Content.X can find Serialization.X even when neither is in the app's deps.json.
                 try
                 {
                     var s_Path = GetAssemblyPath(p_Name);
                     if (s_Path is null)
                         return false;
 
-                    Assembly.LoadFile(s_Path);
+                    Assembly.LoadFrom(s_Path);
                     return true;
                 }
                 catch

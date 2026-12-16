@@ -1,0 +1,8 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:RimeLib.UI.ViewModels.Viewports"
+             x:Class="RimeLib.UI.Views.Viewports.ViewportsDocumentView"
+             x:DataType="vm:ViewportsDocumentViewModel">
+  <!-- The viewports' own layout (a 2x2 grid of viewport tabs), nested in the centre's Viewports tab. -->
+  <DockControl Layout="{Binding Layout}" />
+</UserControl>

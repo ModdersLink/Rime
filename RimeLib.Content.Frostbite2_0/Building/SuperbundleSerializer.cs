@@ -39,7 +39,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
             if (p_Descriptor.Cas)
                 m_Toc.Layout.Cas = p_Descriptor.Cas;
             else
-                m_Toc.Layout.Tag = Guid.NewGuid();
+                m_Toc.Layout.Tag = p_Descriptor.Tag ?? Guid.NewGuid();
 
             if (p_Descriptor.Cas)
             {
@@ -50,7 +50,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
                 // Serialize non-cas bundles.
                 foreach (var s_Pair in p_Descriptor.Bundles)
                 {
-                    SerializeBundle(s_Pair.Key, s_Pair.Value, s_SbWriter);
+                    SerializeBundle(p_Descriptor.TocIds.GetValueOrDefault(s_Pair.Key) ?? s_Pair.Key, s_Pair.Value, s_SbWriter);
                 }
             }
 
@@ -152,7 +152,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
                 // "Win32/watershaderportfft/mp_017b" and "Win32/watertools/mp_007b", i.e. original
                 // case, while the noncas path lowercases. Lowercasing here to match noncas is a
                 // regression against the only known-good reference.
-                s_BundleData.Add((s_Pair.Value.BundleName, s_FullObject.Serialize()));
+                s_BundleData.Add((p_Descriptor.TocIds.GetValueOrDefault(s_Pair.Key) ?? s_Pair.Value.BundleName, s_FullObject.Serialize()));
             }
 
             s_BundlesListObject.AddElement(new DbObjectElement());

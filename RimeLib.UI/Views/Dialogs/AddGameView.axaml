@@ -1,0 +1,36 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:RimeLib.UI.ViewModels.Dialogs"
+             xmlns:projects="using:RimeLib.Editor.Projects"
+             x:Class="RimeLib.UI.Views.Dialogs.AddGameView"
+             x:DataType="vm:AddGameDialogViewModel">
+  <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="8" ColumnSpacing="8">
+    <TextBlock Text="Recent" VerticalAlignment="Center" IsVisible="{Binding HasRecentGames}" />
+    <ComboBox Grid.Column="1" Grid.ColumnSpan="2" HorizontalAlignment="Stretch" IsVisible="{Binding HasRecentGames}"
+              ItemsSource="{Binding RecentGames}" SelectedItem="{Binding SelectedRecentGame}" PlaceholderText="Pick a game added before">
+      <ComboBox.ItemTemplate>
+        <DataTemplate x:DataType="projects:RecentGame">
+          <StackPanel>
+            <TextBlock Text="{Binding Name}" />
+            <TextBlock Text="{Binding Path}" FontSize="11" Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" />
+          </StackPanel>
+        </DataTemplate>
+      </ComboBox.ItemTemplate>
+    </ComboBox>
+
+    <TextBlock Grid.Row="1" Text="Folder" VerticalAlignment="Center" />
+    <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding GamePath}" PlaceholderText="The game's install folder" />
+    <Button Grid.Row="1" Grid.Column="2" Content="Browse…" Command="{Binding BrowseCommand}" />
+
+    <TextBlock Grid.Row="2" Text="Engine" VerticalAlignment="Center" />
+    <ComboBox Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" HorizontalAlignment="Stretch"
+              ItemsSource="{Binding Engines}" SelectedItem="{Binding Engine}" />
+
+    <TextBlock Grid.Row="3" Text="Bindings" VerticalAlignment="Center" />
+    <TextBox Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding Bindings}"
+             PlaceholderText="Optional, e.g. Warsaw (loads RimeLib.Bindings.&lt;engine&gt;.Warsaw)" />
+
+    <TextBlock Grid.Row="4" Text="Name" VerticalAlignment="Center" />
+    <TextBox Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding Name}" PlaceholderText="Shown on the explorer tab" />
+  </Grid>
+</UserControl>

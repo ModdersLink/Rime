@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+using System;
+using System.Collections.Generic;
 using System.IO;
 using Newtonsoft.Json;
 using RimeLib.Content.Mounting;
@@ -20,6 +21,14 @@ public abstract class DatabasePartitionBase
 
     [JsonIgnore]
     public IObjectVariant? AssociatedVariant { get; set; } = null;
+
+    /// <summary>Adds an instance under its own id; false when the partition has one with that id already.</summary>
+    public virtual bool AddInstance(DataContainerBase p_Instance) =>
+        throw new NotSupportedException($"{GetType().Name} can't add instances.");
+
+    /// <summary>Removes the instance with this id; false when there is none.</summary>
+    public virtual bool RemoveInstance(DataContainerId p_Id) =>
+        throw new NotSupportedException($"{GetType().Name} can't remove instances.");
 
     public abstract string ToJsonString(Formatting p_Formatting = Formatting.None);
     public abstract void ToJsonStream(TextWriter p_Writer, Formatting p_Formatting = Formatting.None);

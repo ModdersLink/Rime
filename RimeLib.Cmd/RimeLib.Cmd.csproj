@@ -27,6 +27,7 @@
     <ProjectReference Include="..\RimeLib.Terrain\RimeLib.Terrain.csproj" />
     <ProjectReference Include="..\RimeLib.Texture\RimeLib.Texture.csproj" />
     <ProjectReference Include="..\RimeLib.Toolkit\RimeLib.Toolkit.csproj" />
+    <ProjectReference Include="..\RimeLib.Modding\RimeLib.Modding.csproj" />
     <ProjectReference Include="..\RimeLibLite\RimeLibLite.csproj" />
   </ItemGroup>
 

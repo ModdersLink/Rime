@@ -46,9 +46,24 @@ namespace RimeLib.Content.Building
             return this;
         }
 
+        /// <summary>The non-CAS toc's tag; without one, each build makes a new tag.</summary>
+        public SuperbundleBuilder WithTag(Guid p_Tag)
+        {
+            m_Descriptor.Tag = p_Tag;
+            return this;
+        }
+
         public SuperbundleBuilder WithBundle(BundleDescriptor p_Bundle)
         {
             m_Descriptor.Bundles[p_Bundle.BundleName.ToLowerInvariant()] = p_Bundle;
+            return this;
+        }
+
+        /// <summary>A bundle the toc names <paramref name="p_TocId"/> (the game's own spelling) rather than by its name.</summary>
+        public SuperbundleBuilder WithBundle(BundleDescriptor p_Bundle, string p_TocId)
+        {
+            WithBundle(p_Bundle);
+            m_Descriptor.TocIds[p_Bundle.BundleName.ToLowerInvariant()] = p_TocId;
             return this;
         }
 

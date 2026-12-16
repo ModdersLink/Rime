@@ -1,0 +1,43 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:RimeLib.UI.ViewModels.Dialogs"
+             xmlns:projects="using:RimeLib.Editor.Projects"
+             xmlns:views="using:RimeLib.UI.Views.Dialogs"
+             x:Class="RimeLib.UI.Views.Dialogs.GenerateLevelView"
+             x:DataType="vm:GenerateLevelDialogViewModel">
+  <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="8" ColumnSpacing="8" Width="560">
+    <TextBlock Text="Game" VerticalAlignment="Center" IsVisible="{Binding HasSeveralGames}" />
+    <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" IsVisible="{Binding HasSeveralGames}"
+              ItemsSource="{Binding Games}" SelectedItem="{Binding SelectedGame}">
+      <ComboBox.ItemTemplate>
+        <DataTemplate x:DataType="projects:ProjectGameEntry">
+          <TextBlock Text="{Binding Game.Name}" />
+        </DataTemplate>
+      </ComboBox.ItemTemplate>
+    </ComboBox>
+
+    <TextBlock Grid.Row="1" Text="Level" VerticalAlignment="Center" />
+    <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" MaxDropDownHeight="400"
+              ItemsSource="{Binding Levels}" SelectedItem="{Binding SelectedLevel}" />
+
+    <TextBlock Grid.Row="2" Text="From" VerticalAlignment="Top" Margin="0,6,0,0" />
+    <StackPanel Grid.Row="2" Grid.Column="1" Spacing="4">
+      <RadioButton GroupName="GenerateFrom" Content="This project's changes (every group, as saved)" IsChecked="{Binding FromProject}" />
+      <RadioButton GroupName="GenerateFrom" Content="Patches, in load order" IsChecked="{Binding FromPatches}" />
+    </StackPanel>
+    <views:PatchListView Grid.Row="3" Grid.Column="1" DataContext="{Binding Patches}" IsVisible="{Binding $parent[UserControl].((vm:GenerateLevelDialogViewModel)DataContext).FromPatches}" />
+
+    <TextBlock Grid.Row="4" Text="Output" VerticalAlignment="Center" />
+    <Grid Grid.Row="4" Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+      <TextBox Text="{Binding OutputFolder}" Watermark="A folder outside the game's" />
+      <Button Grid.Column="1" Content="Browse…" Command="{Binding BrowseCommand}" />
+    </Grid>
+
+    <CheckBox Grid.Row="5" Grid.Column="1" Content="CAS superbundle" IsChecked="{Binding Cas}"
+              ToolTip.Tip="CAS refers to the game's CAS data, so any asset in it can be used without copying it. Non-CAS stores everything inline, so the .sb/.toc stands alone and is more portable." />
+
+    <TextBlock Grid.Row="6" Grid.Column="1" TextWrapping="Wrap" FontSize="11"
+               Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
+               Text="The level is generated whole from the game's own files, as its own .sb/.toc under the output folder (an existing level keeps its name). The game's files are only read. The same game files and patches give the same bytes, here and in the headless generate_level." />
+  </Grid>
+</UserControl>

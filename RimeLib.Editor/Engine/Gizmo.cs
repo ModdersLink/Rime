@@ -65,6 +65,20 @@ public sealed class Gizmo
 
     public event EventHandler? Changed;
 
+    /// <summary>
+    /// A drag ended with the mouse released (not cancelled). Whoever owns the moved objects turns the moves
+    /// into one undoable command (the level does); objects nobody owns just stay where they were dragged.
+    /// </summary>
+    public event EventHandler<IReadOnlyList<ObjectMove>>? DragCompleted;
+
+    /// <summary>Called by the viewport when a drag ends with the mouse released.</summary>
+    public void Complete(GizmoDrag p_Drag)
+    {
+        var s_Moves = p_Drag.Moves.Where(p_M => p_M.Before != p_M.After).ToList();
+        if (s_Moves.Count > 0)
+            DragCompleted?.Invoke(this, s_Moves);
+    }
+
     public GizmoMode Mode
     {
         get => m_Mode;
@@ -79,24 +93,26 @@ public sealed class Gizmo
     }
 
     /// <summary>
-    /// Where the gizmo of <paramref name="p_Selection"/> is in this view; null when nothing is selected
+    /// Where the gizmo of <paramref name="p_Selection"/> is in this view; null when nothing movable is selected
     /// or the pivot is behind the camera.
     /// </summary>
     public GizmoFrame? GetFrame(Selection p_Selection, ViewportProjection p_Projection)
     {
-        if (p_Selection.Objects.Count == 0)
+        // Locked objects stay put, so the gizmo only covers the movable ones.
+        var s_Movable = p_Selection.Movable;
+        if (s_Movable.Count == 0)
             return null;
 
-        var s_Pivot = p_Selection.Objects.Aggregate(Vector3.Zero, (p_Sum, p_Object) => p_Sum + p_Object.Transform.Translation)
-                      / p_Selection.Objects.Count;
+        var s_Pivot = s_Movable.Aggregate(Vector3.Zero, (p_Sum, p_Object) => p_Sum + p_Object.Transform.Translation)
+                      / s_Movable.Count;
 
         var s_WorldPerPixel = p_Projection.GetWorldPerPixel(s_Pivot);
         if (s_WorldPerPixel <= 0)
             return null;
 
         var s_Rotation = Quaternion.Identity;
-        if (Mode == GizmoMode.Scale && p_Selection.Objects.Count == 1 &&
-            Matrix4x4.Decompose(p_Selection.Objects.First().Transform, out _, out var s_ObjectRotation, out _))
+        if (Mode == GizmoMode.Scale && s_Movable.Count == 1 &&
+            Matrix4x4.Decompose(s_Movable[0].Transform, out _, out var s_ObjectRotation, out _))
             s_Rotation = s_ObjectRotation;
 
         return new GizmoFrame(s_Pivot, s_Rotation, s_WorldPerPixel * c_SizeInPixels);

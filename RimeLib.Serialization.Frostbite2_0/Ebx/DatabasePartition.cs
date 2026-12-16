@@ -21,6 +21,16 @@ public class DatabasePartition : DatabasePartitionBase
 
     [JsonIgnore]
     public override DataContainerBase PrimaryInstance => InstanceMap[PrimaryInstanceGuid];
+
+    /// <summary>Instances here are <see cref="DataContainer"/>s with GUID ids.</summary>
+    public override bool AddInstance(DataContainerBase p_Instance)
+    {
+        if (p_Instance is not DataContainer s_Container || p_Instance.InstanceId is not DataContainerId.Guid s_Id)
+            throw new ArgumentException($"Frostbite 2 partitions hold DataContainers with GUID ids, not {p_Instance.GetType().Name} {p_Instance.InstanceId}.", nameof(p_Instance));
+        return InstanceMap.TryAdd(s_Id.Id, s_Container);
+    }
+
+    public override bool RemoveInstance(DataContainerId p_Id) => p_Id is DataContainerId.Guid s_Id && InstanceMap.Remove(s_Id.Id);
         
     [JsonIgnore]
     public DataContainer PrimaryInstanceCtr => InstanceMap[PrimaryInstanceGuid];
@@ -69,7 +79,16 @@ public class DatabasePartition : DatabasePartitionBase
         
         if (s_Partition == null)
             throw new Exception("Failed to deserialize partition.");
-        
-        return (DatabasePartition) s_Partition;
+
+        // Instances are keyed by their GUID in the JSON and don't carry it themselves: give each its id (and its
+        // partition), as the EBX reader does, so references, edits and change entries can name them.
+        var s_Read = (DatabasePartition) s_Partition;
+        foreach (var (s_Guid, s_Instance) in s_Read.InstanceMap)
+        {
+            s_Instance.InstanceId = new DataContainerId.Guid(s_Guid);
+            s_Instance.Partition = s_Read;
+        }
+
+        return s_Read;
     }
 }

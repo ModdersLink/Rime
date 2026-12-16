@@ -20,6 +20,10 @@ public class DatabasePartition : DatabasePartitionBase
 
     [JsonIgnore]
     public override DataContainerBase PrimaryInstance => InstanceMap[new DataContainerId.Guid(PrimaryInstanceGuid)];
+
+    public override bool AddInstance(DataContainerBase p_Instance) => InstanceMap.TryAdd(p_Instance.InstanceId, p_Instance);
+
+    public override bool RemoveInstance(DataContainerId p_Id) => InstanceMap.Remove(p_Id);
         
     // [JsonIgnore]
     // public DataContainerBase PrimaryInstanceCtr => InstanceMap[new DataContainerId.Guid(PrimaryInstanceGuid)];
@@ -54,10 +58,13 @@ public class DatabasePartition : DatabasePartitionBase
         return FromJsonStream(s_Reader);
     }
 
-    public static DatabasePartition FromJsonStream(TextReader p_Reader)
+    public static DatabasePartition FromJsonStream(TextReader p_Reader) => FromJsonStream(p_Reader, DataContainerTypeRegistry.Default);
+
+    /// <summary>Reads a partition from JSON, finding types through one game's resolver.</summary>
+    public static DatabasePartition FromJsonStream(TextReader p_Reader, IContainerTypeResolver p_Types)
     {
         var s_Serializer = new JsonSerializer();
-        s_Serializer.Converters.Add(new DataContainerJsonConverter());
+        s_Serializer.Converters.Add(new DataContainerJsonConverter(p_Types));
         s_Serializer.Converters.Add(new StringEnumConverter());
         s_Serializer.Converters.Add(new CtrRefJsonConverter());
         s_Serializer.NullValueHandling = NullValueHandling.Include;
@@ -68,7 +75,16 @@ public class DatabasePartition : DatabasePartitionBase
         
         if (s_Partition == null)
             throw new Exception("Failed to deserialize partition.");
-        
-        return (DatabasePartition) s_Partition;
+
+        // Instances are keyed by their id in the JSON and don't carry it themselves: give each its id (and its
+        // partition), as the EBX reader does, so references, edits and change entries can name them.
+        var s_Read = (DatabasePartition) s_Partition;
+        foreach (var (s_Id, s_Instance) in s_Read.InstanceMap)
+        {
+            s_Instance.InstanceId = s_Id;
+            s_Instance.Partition = s_Read;
+        }
+
+        return s_Read;
     }
 }

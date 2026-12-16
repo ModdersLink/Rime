@@ -72,18 +72,38 @@ public sealed class Camera
 
     public Matrix4x4 View => Matrix4x4.CreateLookAt(Position, m_Target, Up);
 
+    /// <summary>The perspective near plane, in world units (metres); fixed, whatever the camera looks at.</summary>
+    public const float NearPlane = 0.05f;
+
+    /// <summary>How far the orthographic views see in front of and behind the camera, in world units.</summary>
+    public const float OrthographicDepth = 20000f;
+
     /// <summary>
-    /// The projection for Vulkan: depth 0..1, and Y flipped because Vulkan's clip space points Y down.
+    /// The projection for Vulkan, <b>reversed-Z</b>: depth 1 at the near plane falling towards 0 far away (clear depth
+    /// to 0 and pass the nearer of two depths with greater-or-equal), which with a float depth buffer keeps precision
+    /// all the way out. Perspective: near plane <see cref="NearPlane"/>, no far plane (depth reaches 0 at infinity).
+    /// Orthographic: <see cref="OrthographicDepth"/> in front of and behind the camera. Y is flipped because Vulkan's
+    /// clip space points Y down.
     /// </summary>
     public Matrix4x4 GetProjection(float p_AspectRatio)
     {
-        // Scale the clip planes with the distance so precision follows the scene's scale.
-        var s_Near = m_Distance * 0.01f;
-        var s_Far = m_Distance * 1000f;
-
-        var s_Projection = IsOrthographic
-            ? Matrix4x4.CreateOrthographic(m_OrthographicSize * p_AspectRatio, m_OrthographicSize, s_Near, s_Far)
-            : Matrix4x4.CreatePerspectiveFieldOfView(FieldOfView, p_AspectRatio, s_Near, s_Far);
+        Matrix4x4 s_Projection;
+        if (IsOrthographic)
+        {
+            // Depth 0..1 from near to far, then reversed (z' = w - z; w is 1 here).
+            s_Projection = Matrix4x4.CreateOrthographic(m_OrthographicSize * p_AspectRatio, m_OrthographicSize, -OrthographicDepth, OrthographicDepth)
+                           * (Matrix4x4.Identity with { M33 = -1, M43 = 1 });
+        }
+        else
+        {
+            // Row vectors, looking down -Z: depth = near / distance, w = distance.
+            var s_YScale = 1f / MathF.Tan(FieldOfView * 0.5f);
+            s_Projection = new Matrix4x4(
+                s_YScale / p_AspectRatio, 0, 0, 0,
+                0, s_YScale, 0, 0,
+                0, 0, 0, -1,
+                0, 0, NearPlane, 0);
+        }
 
         return s_Projection * Matrix4x4.CreateScale(1, -1, 1);
     }
@@ -147,16 +167,16 @@ public sealed class Camera
     }
 
     /// <summary>
-    /// Moves camera and target together. <paramref name="p_Local"/> is (right, up, forward), with
-    /// up along world Y; it is scaled by the distance to the target so speed follows the scene's scale.
+    /// Moves camera and target together. <paramref name="p_Velocity"/> is (right, up, forward) in world units
+    /// (metres) per second, with up along world Y; it doesn't depend on the distance to the target.
     /// </summary>
-    public void Fly(Vector3 p_Local, float p_Seconds)
+    public void Fly(Vector3 p_Velocity, float p_Seconds)
     {
-        if (p_Local == Vector3.Zero)
+        if (p_Velocity == Vector3.Zero)
             return;
 
-        var s_Move = Right * p_Local.X + Vector3.UnitY * p_Local.Y + Forward * p_Local.Z;
-        m_Target += s_Move * (m_Distance * p_Seconds);
+        var s_Move = Right * p_Velocity.X + Vector3.UnitY * p_Velocity.Y + Forward * p_Velocity.Z;
+        m_Target += s_Move * p_Seconds;
         OnChanged();
     }
 
