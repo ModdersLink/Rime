@@ -189,6 +189,9 @@ namespace RimeLib.Cmd.Contexts
         /// <summary>The meshes lit by baked lightmaps (set_lightmaps); null for none, all lit by the probes.</summary>
         internal byte[]? Lightmaps { get; set; }
 
+        /// <summary>Whether converted levels keep the radiosity their own game solves as it runs (set_live_radiosity) in place of baked light.</summary>
+        internal bool LiveRadiosity { get; set; }
+
         /// <summary>
         /// The converted shaders whose pixel shaders were translated, with the source shader database each is in,
         /// for add_translated_shaders to give them their entries. Their materials keep their own shaders.
@@ -246,6 +249,7 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<TranslateShadersCommand>();
             RegisterCommand<SetLightProbesCommand>();
             RegisterCommand<SetLightmapsCommand>();
+            RegisterCommand<SetLiveRadiosityCommand>();
             RegisterCommand<LetGoCommand>();
             RegisterCommand<SetCollisionObjectCommand>();
             RegisterCommand<SetLightEmitterCommand>();
