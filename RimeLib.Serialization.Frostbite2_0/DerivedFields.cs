@@ -95,6 +95,11 @@ public class DerivedFields : IDerivedFields
             }
         }
 
+        // BF3 offers an interaction only where a ray from the eye to its point meets nothing, the object it is the
+        // handle of included (isEntityOccluded); BF4's points lie inside those, like a gate's in its lock.
+        foreach (var s_Interaction in s_Partition.Instances.Values.OfType<GameInteractionEntityData>())
+            s_Interaction.TestIfOccluded = false;
+
         // A hub reads as many of its inputs In0, In1... as it is told to; the source's has no count.
         var s_Inputs = s_Partition.Instances.Values.OfType<DataBusData>().SelectMany(p_B => p_B.PropertyConnections)
             .Select(p_C => (Hub: s_Partition.Find(p_C.Target) as BoolHubEntityData, Input: System.Array.IndexOf(s_HubInputs, p_C.TargetFieldId)))

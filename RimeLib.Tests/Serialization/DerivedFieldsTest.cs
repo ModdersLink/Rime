@@ -112,6 +112,19 @@ public class DerivedFieldsTest
         Assert.Equal(2, s_Model.Components.Count);
     }
 
+    /// <summary>BF4's handles lie inside what they open, where BF3's own sight test never reaches.</summary>
+    [Fact]
+    public void OffersInteractionsWhosePointIsInsideAnObject()
+    {
+        var s_Interaction = new fb.GameShared.GameInteractionEntityData { InstanceId = new DataContainerId.Guid(s_Primary), TestIfOccluded = true };
+        var s_Source = new Bf4 { Name = "gate", PartitionGuid = s_Partition, PrimaryInstanceGuid = s_Primary };
+        s_Source.InstanceMap.Add(s_Interaction.InstanceId, s_Interaction);
+
+        var s_Converted = PartitionConversion.Between(EngineType.Frostbite2013_2, EngineType.Frostbite2_0).Convert(s_Source);
+
+        Assert.False(((fb.GameInteractionEntityData)s_Converted.PrimaryInstance).TestIfOccluded);
+    }
+
     /// <summary>BF4's hub has no count of its inputs, and BF3's reads one where it is told none.</summary>
     [Fact]
     public void CountsAHubsConnectedInputs()
