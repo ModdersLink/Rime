@@ -20,7 +20,7 @@ namespace Rime.Authoring;
 
 internal static class Program
 {
-    sealed class Resource(string p_ResourceName, byte[] p_Data, ResourceType p_Type, byte[] p_Meta) : IResourceObject
+    internal sealed class Resource(string p_ResourceName, byte[] p_Data, ResourceType p_Type, byte[] p_Meta) : IResourceObject
     {
         public RimeReader GetReader() => new(new MemoryStream(p_Data, false));
         public long GetSize() => p_Data.Length;
@@ -34,7 +34,7 @@ internal static class Program
         }
     }
 
-    sealed class Partition(byte[] p_Data, string p_Bundle) : IObjectVariant
+    internal sealed class Partition(byte[] p_Data, string p_Bundle) : IObjectVariant
     {
         public RimeReader GetReader() => new(new MemoryStream(p_Data, false));
         public long GetSize() => p_Data.Length;
@@ -46,9 +46,9 @@ internal static class Program
 
     static int Main(string[] p_Args)
     {
-        if (p_Args.Length != 2)
+        if (p_Args.Length is < 2 or > 4)
         {
-            Console.Error.WriteLine("Usage: Rime.Authoring asset.json output-directory");
+            Console.Error.WriteLine("Usage: Rime.Authoring asset.json output-directory [game-root [shader-compiler]]");
             return 2;
         }
         try
@@ -56,7 +56,7 @@ internal static class Program
             using var s_Input = File.OpenRead(p_Args[0]);
             var s_Asset = JsonSerializer.Deserialize<Asset>(s_Input, JsonSerializerOptions.Web)
                 ?? throw new InvalidDataException("Empty asset document.");
-            Build(s_Asset, Path.GetFullPath(p_Args[1]));
+            Build(s_Asset, Path.GetFullPath(p_Args[1]), p_Args.ElementAtOrDefault(2), p_Args.ElementAtOrDefault(3));
             return 0;
         }
         catch (Exception s_Error)
@@ -66,35 +66,53 @@ internal static class Program
         }
     }
 
-    static void Build(Asset p_Asset, string p_Output)
+    static void Build(Asset p_Asset, string p_Output, string? p_Game, string? p_Compiler)
     {
         if (string.IsNullOrWhiteSpace(p_Asset.Id) || string.IsNullOrWhiteSpace(p_Asset.Name) ||
             p_Asset.Name.Split('/').Any(s => s is "" or "." or "..") || p_Asset.Name.Contains('\\'))
             throw new InvalidDataException("Use an asset ID and a relative game path with forward slashes.");
-        if (p_Asset.Bones?.Length > 0 || p_Asset.Clips?.Length > 0)
-            throw new InvalidDataException("This writer supports rigid assets only. Bones and clips require an animation writer.");
-
         var s_Codec = new MeshSetCodec();
         var s_Mesh = Geometry.Mesh(p_Asset, p_Asset.Name + "_Mesh");
         var s_MeshPartition = Partitions.Mesh(p_Asset, s_Mesh);
         var s_PhysicsName = p_Asset.Name + "_Physics_0_Win32";
         var s_Model = Partitions.Model(p_Asset, s_MeshPartition, s_PhysicsName);
+        var s_Animation = p_Asset.Bones?.Length > 0 ? Animation.Build(p_Asset, s_Model) : null;
         var s_Name = "rime_" + s_Model.PartitionGuid.ToString().Replace("-", "");
         var s_BundleName = "win32/" + s_Name;
         var s_Bundle = BundleBuilder.Create(s_BundleName);
         var s_Payload = s_Codec.Encode(s_Mesh);
         s_Bundle.WithResource(s_Mesh.Name, new Resource(s_Mesh.Name, s_Payload.Data, ResourceType.MeshSet, s_Payload.Meta));
-        if (p_Asset.Colliders.Length != 0)
+        if (PhysicsAssets.HasCollision(p_Asset))
         {
             var s_Data = Geometry.Collision(p_Asset);
             var s_Meta = HavokResourceCookie.Of(s_Data).ToArray();
-            s_Bundle.WithResource(s_PhysicsName, new Resource(s_PhysicsName, s_Data, ResourceType.HavokPhysicsData, s_Meta));
+            var s_Type = PhysicsAssets.IsBreakable(p_Asset)
+                ? ResourceType.HavokDestructionPhysicsData : ResourceType.HavokPhysicsData;
+            s_Bundle.WithResource(s_PhysicsName, new Resource(s_PhysicsName, s_Data, s_Type, s_Meta));
         }
 
-        foreach (var s_Partition in new[] { s_Model, s_MeshPartition })
+        var s_Partitions = new List<DatabasePartition> { s_Model, s_MeshPartition };
+        if (s_Animation != null)
+        {
+            s_Partitions.AddRange([s_Animation.Skeleton, s_Animation.Set]);
+            var s_Set = s_Animation.Set.Name;
+            s_Bundle.WithResource(s_Set, new Resource(s_Set, s_Animation.Bank, ResourceType.AssetBank, new byte[16]));
+            if (p_Asset.Colliders.Any(s => s.Bone != null && s.BoneCollision))
+                s_Partitions.Add(PhysicsAssets.BoneCollision(p_Asset, s_Animation.Skeleton));
+            if (p_Asset.Colliders.Any(s => s.Ragdoll != null))
+            {
+                var s_Ragdoll = PhysicsAssets.Ragdoll(p_Asset);
+                var s_Key = s_Ragdoll.Partition.Name;
+                s_Partitions.Add(s_Ragdoll.Partition);
+                s_Bundle.WithResource(s_Key, new Resource(s_Key, s_Ragdoll.Data, ResourceType.RagdollResource, s_Ragdoll.Meta));
+            }
+        }
+
+        foreach (var s_Partition in s_Partitions)
             s_Bundle.WithPartition(s_Partition.Name, new Partition(Partitions.Encode(s_Partition), s_BundleName));
 
         System.Reflection.Assembly.Load("RimeLib.Content.Frostbite2_0");
+        Materials.Add(p_Asset, s_Bundle, s_BundleName, p_Game, p_Compiler);
         var s_Builder = SuperbundleBuilder.Create(EngineType.Frostbite2_0, s_BundleName).WithBundle(s_Bundle.Build());
         Directory.CreateDirectory(p_Output);
         var s_Stage = Directory.CreateDirectory(Path.Combine(p_Output, Path.GetRandomFileName()));
@@ -108,13 +126,8 @@ internal static class Program
                 s_Builder.Build(s_Data, s_Toc);
 
             Verify(s_Path, s_Bundle, s_Mesh);
-            Mod.Write(s_Stage.FullName, s_Name, s_Model);
+            Mod.Write(s_Stage.FullName, s_Name, s_Model, p_Asset.Editor?.Placement, s_Animation?.Conditions ?? []);
             var s_Warnings = s_Builder.Warnings.ToList();
-            s_Warnings.Add("MP_Subway client preview only. Uses the level shader and RGB colors. No custom shader graphs or transparency.");
-            if (p_Asset.Materials.Any(p_Value => !string.IsNullOrEmpty(p_Value.Texture)))
-                s_Warnings.Add("PNG textures are not included. The level shader supplies its original textures.");
-            s_Warnings.Add("All parts and boxes form a single fixed prop. Support flags, destruction and server physics are unavailable.");
-
             var s_Report = new
             {
                 p_Asset.Id,
@@ -123,11 +136,16 @@ internal static class Program
                 Blueprint = s_Model.Name,
                 PartitionGuid = s_Model.PartitionGuid.ToString(),
                 InstanceGuid = s_Model.PrimaryInstanceGuid.ToString(),
+                Conditions = s_Animation?.Conditions ?? [],
                 Mesh = s_Mesh.Name,
                 Subsets = s_Mesh.Lods[0].Subsets.Count,
-                Boxes = p_Asset.Colliders.Length,
+                Kind = s_Mesh.Kind.ToString(),
+                Colliders = p_Asset.Colliders.Length,
+                Bones = p_Asset.Bones?.Length ?? 0,
+                Clips = p_Asset.Clips?.Length ?? 0,
+                Resources = s_Bundle.GetResources().Keys,
                 Dependencies = new[] { Partitions.Shader, "MeshLodGroup 64991a4a-4c5e-11de-b1f5-fe435f0a1d8f" },
-                Files = new[] { s_Base + ".sb", s_Base + ".toc", "ext/Shared/__init__.lua", "ext/Client/__init__.lua", "mod.json" },
+                Files = new[] { s_Base + ".sb", s_Base + ".toc", "ext/Shared/__init__.lua", "mod.json" },
                 Warnings = s_Warnings
             };
             var s_Json = JsonSerializer.Serialize(s_Report, new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true });
@@ -185,12 +203,24 @@ internal static class Program
             {
                 var s_Codec = new MeshSetCodec();
                 var s_Mesh = s_Codec.Decode(new MeshSetPayload(s_Data, s_Meta));
-                if (s_Mesh.Lods[0].Subsets.Any(s => s_Codec.DeclarationHash(s) != 0xc83353e0))
+                var s_Expected = p_Model.Kind switch
+                {
+                    MeshKind.Composite => Geometry.CompositeHash,
+                    MeshKind.Skinned => Geometry.SkinHash,
+                    _ => 0xc83353e0u
+                };
+                if (s_Mesh.Kind != p_Model.Kind || s_Mesh.Lods[0].Subsets.Any(s => s_Codec.DeclarationHash(s) != s_Expected))
                     throw new InvalidDataException("Vertex layout does not match the MP_Subway shader.");
                 if (s_Mesh.Name != p_Model.Name || !s_Mesh.EmbeddedData.AsSpan().SequenceEqual(p_Model.EmbeddedData))
                     throw new InvalidDataException("Mesh data changed during export.");
             }
-            else
+            else if (s_Source.GetResourceType() == ResourceType.RagdollResource)
+            {
+                var s_Length = BitConverter.ToInt32(s_Meta);
+                HkPackfile.ReadStandalone(s_Data[..s_Length]);
+                HkPackfile.ReadStandalone(s_Data[s_Length..]);
+            }
+            else if (s_Source.GetResourceType() is ResourceType.HavokPhysicsData or ResourceType.HavokDestructionPhysicsData)
             {
                 var s_Physics = new HavokPhysicsData();
                 s_Physics.Deserialize(s_Data);

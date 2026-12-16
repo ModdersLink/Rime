@@ -218,7 +218,7 @@ public class ShaderDatabase : IFbSerializable
             if (ShaderAssetName(s_Partition.PrimaryInstance) is not { } s_Name)
                 throw new InvalidDataException($"Primary instance of shader asset partition '{s_Partition.Name}' is not a SurfaceShaderBaseAsset.");
 
-            s_Info.NameHash = RimeLib.Frostbite.Utils.HashQuick(s_Name);
+            s_Info.NameHash = RimeLib.Frostbite.Utils.HashQuickLowerCase(s_Name);
             Shaders.Add(s_Name, s_Info);
         }
     }

@@ -63,7 +63,7 @@ public static class MoppBuilder
             var (s_Key, s_Box) = p_Set[0];
             for (var s_Axis = 0; s_Axis < 3; ++s_Axis)
                 p_Code.Add(new MoppInstruction((byte)((byte)MoppOpcode.DoubleCutX + s_Axis),
-                    [(uint)Plane(s_Box.Min(s_Axis), s_Axis, p_Offset, p_Shift), (uint)Plane(s_Box.Max(s_Axis), s_Axis, p_Offset, p_Shift)]));
+                    [(uint)Plane(s_Box.Min(s_Axis), s_Axis, p_Offset, p_Shift), (uint)UpperPlane(s_Box.Max(s_Axis), s_Axis, p_Offset, p_Shift)]));
             p_Code.Add(Terminal(s_Key));
             return;
         }
@@ -74,7 +74,7 @@ public static class MoppBuilder
         var s_Left = s_Sorted.Take(s_Sorted.Count / 2).ToList();
         var s_Right = s_Sorted.Skip(s_Sorted.Count / 2).ToList();
 
-        var s_First = (uint)s_Left.Max(p_P => Plane(p_P.Box.Max(s_Widest), s_Widest, p_Offset, p_Shift));
+        var s_First = (uint)s_Left.Max(p_P => UpperPlane(p_P.Box.Max(s_Widest), s_Widest, p_Offset, p_Shift));
         var s_Second = (uint)s_Right.Min(p_P => Plane(p_P.Box.Min(s_Widest), s_Widest, p_Offset, p_Shift));
 
         var s_LeftCode = new List<MoppInstruction>();
@@ -108,7 +108,7 @@ public static class MoppBuilder
         for (var s_Axis = 0; s_Axis < 3; ++s_Axis)
         {
             s_Low[s_Axis] = p_Set.Min(p_P => Plane(p_P.Box.Min(s_Axis), s_Axis, p_Offset, p_Shift));
-            s_Extent = System.Math.Max(s_Extent, p_Set.Max(p_P => Plane(p_P.Box.Max(s_Axis), s_Axis, p_Offset, p_Shift)) - s_Low[s_Axis] + 1);
+            s_Extent = System.Math.Max(s_Extent, p_Set.Max(p_P => UpperPlane(p_P.Box.Max(s_Axis), s_Axis, p_Offset, p_Shift)) - s_Low[s_Axis] + 1);
         }
 
         var s_Steps = 0;
@@ -129,6 +129,13 @@ public static class MoppBuilder
     /// primitive passes every plane and cut set from the primitive's own bounds.
     /// </summary>
     private static int Plane(int p_Value, int p_Axis, int[] p_Offset, int p_Shift) => System.Math.Clamp(Cell(p_Value, p_Axis, p_Offset, p_Shift), 0, 255);
+
+    // A ray uses the plane itself. Rounding the upper bound down can skip a surface.
+    private static int UpperPlane(int p_Value, int p_Axis, int[] p_Offset, int p_Shift)
+    {
+        var s_Unit = 1 << (c_TopShift - p_Shift);
+        return Plane(p_Value + s_Unit - 1, p_Axis, p_Offset, p_Shift);
+    }
 
     private static MoppInstruction Terminal(uint p_Key) => p_Key switch
     {
