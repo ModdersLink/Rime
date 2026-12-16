@@ -107,10 +107,10 @@ public class TemplateVisualTerrain : ITemplateVisualTerrain
         return s_Out;
     }
 
-    /// <summary>Takes the scattered meshes the bundle does not have off the layers, for the engine takes each to be loaded; their names.</summary>
-    public static IReadOnlyList<string> LeaveOutMissingMeshes(VisualTerrain p_Terrain, IEnumerable<string> p_Resources)
+    /// <summary>Takes the scattered meshes that are not among those the bundle can draw off the layers, for the engine takes each to be loaded; their names.</summary>
+    public static IReadOnlyList<string> LeaveOutMissingMeshes(VisualTerrain p_Terrain, IEnumerable<string> p_Drawn)
     {
-        var s_Held = p_Resources.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var s_Held = p_Drawn.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var s_Missing = p_Terrain.Layers.SelectMany(p_L => p_L.ScatteringTypes).Select(p_T => p_T.MeshName).Where(p_N => !s_Held.Contains(p_N)).Distinct().ToList();
         foreach (var s_Layer in p_Terrain.Layers)
             s_Layer.ScatteringTypes = s_Layer.ScatteringTypes.Where(p_T => s_Held.Contains(p_T.MeshName)).ToArray();
@@ -140,8 +140,8 @@ public class TemplateVisualTerrain : ITemplateVisualTerrain
             p_Template.StreamingTreeResourceName, p_Template.DecalsResourceName, p_Template.SurfaceShaderName, Moved, p_Request.Keep3d, p_Request.Scattering, EngineType.Frostbite2_0, p_Writer);
         var s_Converted = new VisualTerrain();
         s_Converted.Deserialize(s_Data);
-        foreach (var s_Mesh in LeaveOutMissingMeshes(s_Converted, p_Request.BundleResources.Keys))
-            p_Writer.WriteLine($"SCATTER LEFT OUT '{s_Mesh}': the bundle does not have that mesh yet; add it before the terrain.");
+        foreach (var s_Mesh in LeaveOutMissingMeshes(s_Converted, p_Request.BundleResources.Keys.Intersect(p_Request.ScatteredMeshes, StringComparer.OrdinalIgnoreCase)))
+            p_Writer.WriteLine($"SCATTER LEFT OUT '{s_Mesh}': the bundle has not got that mesh with shaders that draw it scattered; see scatter_meshes.");
         var s_Folders = s_Converted.TerrainLayerCombinationDraws
             .SelectMany(p_D => p_D.Surface2dDrawMethods.Select(p_M => p_M.ShaderName).Concat(p_D.Surface3dDrawMethods.Select(p_M => p_M.ShaderName))
                 .Concat(p_D.MeshScatteringMaskScaleDrawMethods.Select(p_M => p_M.ShaderName)))

@@ -1396,6 +1396,22 @@ namespace RimeLib.Cmd
                     $"{string.Join(" ", s_Own.Elements.Select(p_E => p_E.Usage))} to {string.Join(" ", s_Layout.Elements.Select(p_E => p_E.Usage))}");
             }
 
+            // The terrain scatters a mesh only where each of its subsets has solutions, as written, for every method it is drawn with.
+            foreach (var s_Mesh in p_Subsets.Where(p_S => !p_S.Variation && IsScattered(p_S)).GroupBy(p_S => p_S.Mesh))
+            {
+                bool Draws(ConvertedSubset p_Subset, int p_Method) => s_Scattering.Contains(p_Subset.Shader) && s_Carried.Contains(p_Subset.Shader) &&
+                    (m_Layouts.GetValueOrDefault(p_Subset.Mesh)?.GetValueOrDefault((p_Subset.Lod, p_Subset.Index)) ?? VertexLayout.OneStream(p_Subset.Subset)) is { } s_Written &&
+                    s_SbContext.CarriedStates[s_Names[p_Subset.Shader]].Any(p_S => p_S.Instancing == p_Method &&
+                        p_To.ReadDeclaration(s_SbContext.CarriedDeclarations[p_S.Declaration]) is var (s_Elements, s_Streams) &&
+                        s_Written.Equals(VertexLayout.PerVertexOfInstanced(s_Elements, s_Streams)));
+
+                var s_Undrawn = s_SbContext.ScatteredMeshes[s_Mesh.Key.ToLowerInvariant()].Where(p_M => !s_Mesh.All(p_S => Draws(p_S, p_M))).Order().ToList();
+                if (s_Undrawn.Count == 0)
+                    s_SbContext.DrawnScatteredMeshes.Add(Moved(s_Mesh.Key).ToLowerInvariant());
+                else
+                    p_Log.WriteLine($"NOT SCATTERED {s_Mesh.Key}: no solutions for instancing method(s) {string.Join(", ", s_Undrawn)}");
+            }
+
             return s_Carried;
         }
 

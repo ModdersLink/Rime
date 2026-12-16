@@ -46,6 +46,9 @@ public sealed class TemplateVisualTerrainRequest
 
     /// <summary>Whether the terrain's own layers keep the meshes scattered on them, which the level then has to hold with the mask scale shaders.</summary>
     public bool Scattering { get; init; }
+
+    /// <summary>The meshes the level has shaders for that draw them scattered, as this engine names them; others are not scattered.</summary>
+    public IReadOnlyCollection<string> ScatteredMeshes { get; init; } = [];
 }
 
 /// <summary>Gives a terrain the visuals of one of this engine's own terrains.</summary>
