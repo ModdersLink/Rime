@@ -136,6 +136,28 @@ public class MeshScatteringConverterTest
         Assert.True(s_Method.DestructionMaskEnable);
     }
 
+    /// <summary>Against fb::ShaderInstancingMethod, which has those by place and scale one lower in Frostbite 2 than in Frostbite 2013.2.</summary>
+    [Theory]
+    [InlineData(false, 0, fb.ShaderInstancingMethod.ShaderInstancingMethod_ObjectTransform4x3Half)]
+    [InlineData(false, 1, fb.ShaderInstancingMethod.ShaderInstancingMethod_ObjectTransform4x3InstanceData4x1Half)]
+    [InlineData(true, 0, fb.ShaderInstancingMethod.ShaderInstancingMethod_ObjectTranslationScaleHalf)]
+    [InlineData(true, 2, fb.ShaderInstancingMethod.ShaderInstancingMethod_ObjectTranslationScaleHalfInstanceData4x2Half)]
+    public void DrawsATypesInstancesWithTheTargetsMethod(bool p_Billboard, int p_InstanceType, fb.ShaderInstancingMethod p_Method)
+    {
+        var s_Type = new Target.MeshScatteringType { BillboardingGpuAccelleration = p_Billboard, InstanceType = (sbyte)p_InstanceType };
+
+        Assert.Equal((int)p_Method, MeshScatteringConverter.Instancing(s_Type));
+    }
+
+    [Fact]
+    public void LeavesOutMeshesTheBundleDoesNotHave()
+    {
+        var s_Terrain = Convert([Type("from/rock_Mesh"), Type("from/grass_Mesh")]);
+
+        Assert.Equal(["to/grass_Mesh"], TemplateVisualTerrain.LeaveOutMissingMeshes(s_Terrain, ["To/Rock_mesh"]));
+        Assert.Equal("to/rock_Mesh", Assert.Single(s_Terrain.Layers[1].ScatteringTypes).MeshName);
+    }
+
     [Fact]
     public void LeavesScatteringOutUnlessAsked()
     {

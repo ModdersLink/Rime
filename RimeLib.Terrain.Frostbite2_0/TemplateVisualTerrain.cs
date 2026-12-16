@@ -107,6 +107,16 @@ public class TemplateVisualTerrain : ITemplateVisualTerrain
         return s_Out;
     }
 
+    /// <summary>Takes the scattered meshes the bundle does not have off the layers, for the engine takes each to be loaded; their names.</summary>
+    public static IReadOnlyList<string> LeaveOutMissingMeshes(VisualTerrain p_Terrain, IEnumerable<string> p_Resources)
+    {
+        var s_Held = p_Resources.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var s_Missing = p_Terrain.Layers.SelectMany(p_L => p_L.ScatteringTypes).Select(p_T => p_T.MeshName).Where(p_N => !s_Held.Contains(p_N)).Distinct().ToList();
+        foreach (var s_Layer in p_Terrain.Layers)
+            s_Layer.ScatteringTypes = s_Layer.ScatteringTypes.Where(p_T => s_Held.Contains(p_T.MeshName)).ToArray();
+        return s_Missing;
+    }
+
     /// <summary>
     /// The terrain's own visual terrain in this engine's layout, its layer combinations drawn with
     /// its own shaders under their moved names; its mask keeps its layers.
@@ -130,6 +140,8 @@ public class TemplateVisualTerrain : ITemplateVisualTerrain
             p_Template.StreamingTreeResourceName, p_Template.DecalsResourceName, p_Template.SurfaceShaderName, Moved, p_Request.Keep3d, p_Request.Scattering, EngineType.Frostbite2_0, p_Writer);
         var s_Converted = new VisualTerrain();
         s_Converted.Deserialize(s_Data);
+        foreach (var s_Mesh in LeaveOutMissingMeshes(s_Converted, p_Request.BundleResources.Keys))
+            p_Writer.WriteLine($"SCATTER LEFT OUT '{s_Mesh}': the bundle does not have that mesh yet; add it before the terrain.");
         var s_Folders = s_Converted.TerrainLayerCombinationDraws
             .SelectMany(p_D => p_D.Surface2dDrawMethods.Select(p_M => p_M.ShaderName).Concat(p_D.Surface3dDrawMethods.Select(p_M => p_M.ShaderName))
                 .Concat(p_D.MeshScatteringMaskScaleDrawMethods.Select(p_M => p_M.ShaderName)))

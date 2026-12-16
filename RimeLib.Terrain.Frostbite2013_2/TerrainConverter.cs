@@ -181,6 +181,17 @@ public class TerrainConverter : ITerrainConverter
         return s_Visual.Serialize(out var s_Data) ? s_Data : throw new InvalidDataException("the visual terrain did not serialize");
     }
 
+    public IReadOnlyList<ScatteredMesh> ScatteredMeshes(IResourceObject p_Visual, EngineType p_Target)
+    {
+        if (p_Target != EngineType.Frostbite2_0)
+            throw new NotSupportedException($"visual terrain is converted to Frostbite 2 only, not {p_Target}");
+
+        var s_Source = new VisualTerrain();
+        s_Source.Deserialize(ReadAll(p_Visual));
+        return s_Source.Layers.SelectMany((p_Layer, i) => MeshScatteringConverter.Types(p_Layer, i, p_Name => p_Name, TextWriter.Null))
+            .Select(p_T => new ScatteredMesh(p_T.MeshName, MeshScatteringConverter.Instancing(p_T))).Distinct().ToList();
+    }
+
     private static byte[] ReadAll(IResourceObject p_Resource)
     {
         using var s_Reader = p_Resource.GetReader();

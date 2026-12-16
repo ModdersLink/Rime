@@ -10,6 +10,9 @@ namespace RimeLib.Terrain.Resources;
 /// <summary>A resource a terrain resource becomes in another engine.</summary>
 public sealed record ConvertedTerrainResource(string Name, ResourceType Type, byte[] Data);
 
+/// <summary>A mesh a terrain scatters, as this engine names it, and the target's instancing method it is drawn with (fb::ShaderInstancingMethod).</summary>
+public readonly record struct ScatteredMesh(string Name, int Instancing);
+
 /// <summary>Converts this engine's terrain resources to another engine's.</summary>
 public interface ITerrainConverter : IEngineInterface
 {
@@ -28,6 +31,9 @@ public interface ITerrainConverter : IEngineInterface
     /// shaders, which the target has to replace with its own; blocks the target cannot draw are left out.
     /// </summary>
     TerrainDecalsResource ConvertDecals(TerrainDecalsResource p_Decals, EngineType p_Target, TextWriter p_Log);
+
+    /// <summary>The meshes a visual terrain of this engine scatters in the target, each with every method it is drawn with.</summary>
+    IReadOnlyList<ScatteredMesh> ScatteredMeshes(IResourceObject p_Visual, EngineType p_Target);
 
     /// <summary>
     /// This engine's visual terrain and the draws of its layer combinations as the target's visual

@@ -123,11 +123,13 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 return false;
             }
 
-            // One mounted database holding every template.
-            var s_TemplateDatabase = s_Index.Databases.FirstOrDefault(p_D => s_TemplateKeys.All(p_D.Keys.Contains));
-            if (s_TemplateDatabase.Load == null)
+            // One mounted database holding every template, or else the first for each.
+            var s_Whole = s_Index.Databases.FindIndex(p_D => s_TemplateKeys.All(p_D.Keys.Contains));
+            var s_ByDatabase = s_Shaders.GroupBy(p_S => s_Whole >= 0 ? s_Whole : s_Index.Databases.FindIndex(p_D => p_D.Keys.Contains(p_S.Value.TemplateKey)))
+                .OrderBy(p_G => p_G.Key).ToList();
+            if (s_ByDatabase[0].Key < 0)
             {
-                p_Writer.WriteLine($"No shader database of game {TemplateId} holds every template of '{Templates}'.");
+                p_Writer.WriteLine($"No shader database of game {TemplateId} holds the template of {s_ByDatabase[0].First().Value.Name}.");
                 return false;
             }
 
@@ -138,13 +140,14 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             }
 
             var s_Converter = EngineInterfaceRegistry.Create<IShaderDatabaseConverter>(s_Engine);
-            var s_Converted = s_Converter.Convert(Read(s_SourceResource.FirstVariant), s_Shaders, s_TemplateDatabase.Load(), s_SbContext.EngineType, Moved, p_Writer);
+            var s_Converted = s_ByDatabase.Select(p_G => s_Converter.Convert(Read(s_SourceResource.FirstVariant), p_G.ToDictionary(p_S => p_S.Key, p_S => p_S.Value),
+                s_Index.Databases[p_G.Key].Load(), s_SbContext.EngineType, Moved, p_Writer)).ToList();
 
             // The built database's shaders, then the converted ones.
             var s_Data = Read(s_Built);
             var s_Keys = s_Builder.GetShaderKeys(s_Data);
             var s_Names = s_Keys.Where(s_Index.Names.ContainsKey).Select(p_K => s_Index.Names[p_K]).Concat(s_Shaders.Values.Select(p_S => p_S.Name)).ToList();
-            var s_Merged = s_Builder.Build([() => s_Data, () => s_Converted], s_Names, false, p_Writer, out var s_Missing);
+            var s_Merged = s_Builder.Build([() => s_Data, .. s_Converted.Select(p_C => (Func<byte[]>)(() => p_C))], s_Names, false, p_Writer, out var s_Missing);
             if (s_Keys.Count(s_Index.Names.ContainsKey) != s_Keys.Count)
                 p_Writer.WriteLine($"{s_Keys.Count - s_Keys.Count(s_Index.Names.ContainsKey)} shader(s) of '{s_Name}' are named by no partition of game {TemplateId}; left out.");
             foreach (var s_Shader in s_Missing)

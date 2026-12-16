@@ -12,7 +12,7 @@ namespace RimeLib.Terrain.Frostbite2013_2;
 /// This engine's mesh scattering as Frostbite 2's: the meshes growing on each terrain layer, and the draws that
 /// render where they grow. Where this engine keeps a value per quality level, the high level's is taken.
 /// </summary>
-internal static class MeshScatteringConverter
+public static class MeshScatteringConverter
 {
     /// <summary>The quality level taken of what is kept per level: low, medium, high, ultra.</summary>
     private const int c_Quality = 2;
@@ -53,6 +53,12 @@ internal static class MeshScatteringConverter
         DestructionMaskEnable = p_DestructionMask,
         Level = p_Method.Level,
     };
+
+    /// <summary>
+    /// The method the target draws a type's instances with: by a transform, or for a mesh the vertex shader turns to the
+    /// camera by a place and scale, each with a value after it for the terrain's normal and one for its colour.
+    /// </summary>
+    public static int Instancing(Frostbite2ScatteringType p_Type) => (p_Type.BillboardingGpuAccelleration ? 5 : 1) + p_Type.InstanceType;
 
     /// <summary>A buffer size of the visual terrain at the quality level taken: the target has no factor of its own for it.</summary>
     public static uint Scaled(uint p_Size, VisualTerrain p_Terrain) =>

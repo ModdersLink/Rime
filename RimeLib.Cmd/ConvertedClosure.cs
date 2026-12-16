@@ -659,6 +659,8 @@ namespace RimeLib.Cmd
                 var s_Repacked = new Dictionary<GUID, byte[]>();
                 if (m_Closure.m_Layouts.TryGetValue(p_Name, out var s_Layouts))
                     s_Fitted = Repacked(s_Fitted, s_Layouts, s_Repacked);
+                if (((SbBuildingContext)m_Closure.m_Context.Parent!).ScatteredMeshes.ContainsKey(p_Name.ToLowerInvariant()))
+                    s_Fitted = MeshSetConversion.StreamInstanced(s_Fitted);
 
                 var s_Written = m_MeshTo.Encode(s_Fitted);
                 var s_Chunks = s_Fitted.Lods.Where(p_L => p_L.ChunkId != GUID.Empty).Select(p_L => p_L.ChunkId).Distinct()
@@ -1298,7 +1300,8 @@ namespace RimeLib.Cmd
         /// <summary>
         /// Carries over whole the source's shaders that do not write the g-buffer: glass, ice, blowing snow, decals, flares. Such a
         /// shader writes what is on the screen itself, so its own vertex and pixel shaders draw its meshes, in the
-        /// layout they have, with the values both engines give them. Those carried over.
+        /// layout they have, with the values both engines give them. So does one that only draws what the terrain
+        /// scatters: both engines draw that alike too, and no other shader has solutions for it. Those carried over.
         /// </summary>
         /// <param name="p_Shaders">The shaders of meshes.</param>
         /// <param name="p_Meshless">Those of what has no mesh, carried over whatever they write.</param>
@@ -1318,6 +1321,16 @@ namespace RimeLib.Cmd
             var s_Databases = s_Index.Databases.OrderBy(p_D => s_SourceLevel != null && p_D.Name.StartsWith(s_SourceLevel, StringComparison.Ordinal) ? 0 : 1).ToList();
             var s_Wanted = p_Shaders.Concat(p_Meshless).Where(p_S => !p_Game.TryGetPartitionByGuid(p_S.Partition, out _, out _))
                 .Select(p_S => (Shader: p_S, SourceName: Name(m_Mounter, p_S))).Select(p_S => (p_S.Shader, p_S.SourceName, Name: Moved(p_S.SourceName).ToLowerInvariant())).ToList();
+            bool IsScattered(ConvertedSubset p_Subset) => s_SbContext.ScatteredMeshes.ContainsKey(p_Subset.Mesh.ToLowerInvariant());
+            var s_Scattering = new HashSet<InstanceRef>();
+            foreach (var s_Used in p_Subsets.GroupBy(p_S => p_S.Shader).Where(p_G => p_G.Any(IsScattered)))
+            {
+                if (s_Used.All(IsScattered))
+                    s_Scattering.Add(s_Used.Key);
+                else
+                    p_Log.WriteLine($"NOT SCATTERED {Name(m_Mounter, s_Used.Key)}: it also draws {s_Used.First(p_S => !IsScattered(p_S)).Mesh}, which the terrain does not scatter");
+            }
+
             foreach (var s_Group in s_Wanted.Where(p_S => !s_SbContext.CarriedStates.ContainsKey(p_S.Name))
                          .GroupBy(p_S => s_Databases.FindIndex(p_D => p_D.Keys.Contains(s_Index.Builder.GetShaderKey(p_S.SourceName)))).Where(p_G => p_G.Key >= 0))
             {
@@ -1325,14 +1338,14 @@ namespace RimeLib.Cmd
                 var s_Shaders = s_Group.Where(p_S =>
                 {
                     var s_Pixels = s_Reader.GetPixelShaders(s_Data, s_Index.Builder.GetShaderKey(p_S.SourceName)).Where(p_P => p_P.RenderPath == c_RenderPath).ToList();
-                    return s_Pixels.Count > 0 && (p_Meshless.Contains(p_S.Shader) || s_Pixels.All(p_P => ShaderTranslation.Outputs(p_P.Bytecode) != 4));
+                    return s_Pixels.Count > 0 && (s_Scattering.Contains(p_S.Shader) || p_Meshless.Contains(p_S.Shader) || s_Pixels.All(p_P => ShaderTranslation.Outputs(p_P.Bytecode) != 4));
                 }).ToList();
                 if (s_Shaders.Count == 0)
                     continue;
 
                 s_SbContext.Reflection ??= new(() => FindReflection(p_Log));
                 var s_Result = EngineInterfaceRegistry.Create<IShaderDatabaseConverter>(m_Mounter.GetEngineType()).ConvertWhole(s_Data,
-                    s_Shaders.Select(p_S => new CarriedShader(p_S.Name, s_Index.Builder.GetShaderKey(p_S.SourceName))).ToList(),
+                    s_Shaders.Select(p_S => new CarriedShader(p_S.Name, s_Index.Builder.GetShaderKey(p_S.SourceName), s_Scattering.Contains(p_S.Shader))).ToList(),
                     s_SbContext.Reflection.Value?.Reflection, s_SbContext.EngineType, Moved, p_Log);
 
                 var s_Drawing = new List<(string SourceName, string Name)>();
@@ -1360,15 +1373,19 @@ namespace RimeLib.Cmd
 
             // A subset in a layout its shader has no solution for is repacked to the closest it has one for.
             var s_Names = s_Wanted.ToDictionary(p_S => p_S.Shader, p_S => p_S.Name);
-            foreach (var s_Subset in p_Subsets.Where(p_S => !p_S.Variation && p_S.Repackable && p_S.Instancing == null && s_Carried.Contains(p_S.Shader)))
+            foreach (var s_Subset in p_Subsets.Where(p_S => !p_S.Variation && p_S.Repackable && (p_S.Instancing == null || s_Scattering.Contains(p_S.Shader)) && s_Carried.Contains(p_S.Shader)))
             {
                 var s_States = s_SbContext.CarriedStates[s_Names[s_Subset.Shader]];
-                if (DrawsCarried(s_States, s_Subset) || VertexLayout.OneStream(s_Subset.Subset) is not { } s_Own)
+                var s_Instanced = s_Subset.Instancing != null;
+                if (!s_Instanced && DrawsCarried(s_States, s_Subset) || VertexLayout.OneStream(s_Subset.Subset) is not { } s_Own)
                     continue;
 
-                var s_Layouts = s_States.Where(p_S => s_Subset.Skinning == null || p_S.Skinning == s_Subset.Skinning).Select(p_S => p_S.Declaration).Distinct().Order()
-                    .Select(p_D => p_To.ReadDeclaration(s_SbContext.CarriedDeclarations[p_D]) is var (s_Elements, s_Streams) ? VertexLayout.OneStream(s_Elements, s_Streams) : null)
+                var s_Layouts = s_States.Where(p_S => s_Instanced ? p_S.Instancing == s_Subset.Instancing : s_Subset.Skinning == null || p_S.Skinning == s_Subset.Skinning).Select(p_S => p_S.Declaration).Distinct().Order()
+                    .Select(p_D => p_To.ReadDeclaration(s_SbContext.CarriedDeclarations[p_D]) is var (s_Elements, s_Streams)
+                        ? s_Instanced ? VertexLayout.PerVertexOfInstanced(s_Elements, s_Streams) : VertexLayout.OneStream(s_Elements, s_Streams) : null)
                     .OfType<VertexLayout>().ToList();
+                if (s_Instanced && s_Layouts.Contains(s_Own))
+                    continue;
                 if (VertexLayoutChoice.Closest(s_Own, s_Layouts) is not { } s_Layout)
                     continue;
 
@@ -1535,7 +1552,8 @@ namespace RimeLib.Cmd
         /// <param name="Instancing">
         /// The instancing method the target draws it with, where only one does: an effect's mesh is drawn as particles,
         /// instanced by their world transforms (fb::ShaderInstancingMethod_WorldTransform4x3Float), one laid along
-        /// broken edges with a lightmap offset each (fb::ShaderInstancingMethod_ObjectTransform4x3InstanceData4x1Half).
+        /// broken edges with a lightmap offset each (fb::ShaderInstancingMethod_ObjectTransform4x3InstanceData4x1Half),
+        /// one the terrain scatters as its type has it (scatter_meshes).
         /// </param>
         private sealed record ConvertedSubset(string Mesh, int Lod, int Index, InstanceRef Shader, MeshSubsetModel Subset, uint Declaration, bool Repackable,
             int? Skinning, bool Variation = false, int? Instancing = null);
@@ -1567,6 +1585,7 @@ namespace RimeLib.Cmd
                     s_List.Add((s_Material, s_VariationShader));
             }
 
+            var s_Scattered = ((SbBuildingContext)m_Context.Parent!).ScatteredMeshes;
             var s_EdgeModels = p_Converted.SelectMany(p_C => p_Bindings.EdgeModelMeshes(p_C.Partition)).Select(p_M => p_M.Partition).ToHashSet();
             foreach (var (s_Name, s_Partition) in p_Converted)
             {
@@ -1600,7 +1619,7 @@ namespace RimeLib.Cmd
                             _ => null,
                         };
                         var s_Repackable = s_Lod.Subsets.All(p_S => VertexLayout.OneStream(p_S) != null);
-                        int? s_Instancing = s_EdgeModels.Contains(s_Partition.PartitionGuid) ? c_InstancingEdgeModel
+                        int? s_Instancing = s_Scattered.TryGetValue(s_Name.ToLowerInvariant(), out var s_Methods) ? s_Methods.Min() : s_EdgeModels.Contains(s_Partition.PartitionGuid) ? c_InstancingEdgeModel
                             : s_Name.StartsWith("fx/mesh/", StringComparison.OrdinalIgnoreCase) ? c_InstancingWorldTransform : null;
                         if (s_Subset.MaterialIndex < s_Shaders.Count && s_Shaders[(int)s_Subset.MaterialIndex] is { } s_Shader)
                             yield return new ConvertedSubset(s_Name, l, i, s_Shader, s_Subset, p_To.DeclarationHash(s_Subset), s_Repackable, s_Skinning,
