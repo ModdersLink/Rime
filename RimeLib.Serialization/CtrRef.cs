@@ -3,7 +3,7 @@ using RimeLib.Frostbite.Core;
 
 namespace RimeLib.Serialization;
 
-public class CtrRef<T> : CtrRefBase where T : DataContainerBase
+public class CtrRef<T> : CtrRefBase where T : class
 {
     public CtrRef()
     {

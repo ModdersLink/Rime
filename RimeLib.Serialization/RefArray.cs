@@ -3,7 +3,7 @@
 namespace RimeLib.Serialization;
 
 public class RefArray<T> : List<CtrRef<T>>
-    where T : DataContainerBase
+    where T : class
 {
     public void AddRef(CtrRefBase p_Ref)
     {

@@ -92,4 +92,4 @@ public sealed class EditorSettings
 }
 
 /// <summary>A game as last added, to offer again.</summary>
-public sealed record RecentGame(string Path, EngineType Engine, string? Bindings, string Name);
+public sealed record RecentGame(string Path, EngineType Engine, string? GameName, string Name);

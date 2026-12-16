@@ -19,6 +19,12 @@
   <ItemGroup>
     <ProjectReference Include="..\RimeLib.Serialization.Frostbite2013_2\RimeLib.Serialization.Frostbite2013_2.csproj" />
     <ProjectReference Include="..\RimeLib.Serialization\RimeLib.Serialization.csproj" />
+    <ProjectReference Include="..\RimeLib.CodeGen\RimeLib.CodeGen.csproj" />
+    <ProjectReference Include="..\RimeLib.Serialization.Types\RimeLib.Serialization.Types.csproj" />
+    <!-- Generated game types (generate_types). Aliased: their fb.* names are also the engine projects'. -->
+    <ProjectReference Include="..\RimeLib.Serialization.Venice\RimeLib.Serialization.Venice.csproj" Aliases="Venice" />
+    <ProjectReference Include="..\RimeLib.Serialization.Warsaw\RimeLib.Serialization.Warsaw.csproj" Aliases="Warsaw" />
+    <ProjectReference Include="..\RimeLib.Serialization.Havana\RimeLib.Serialization.Havana.csproj" Aliases="Havana" />
     <ProjectReference Include="..\RimeLib.Mesh.Frostbite2013_2\RimeLib.Mesh.Frostbite2013_2.csproj" />
     <ProjectReference Include="..\RimeLibLite\RimeLibLite.csproj" />
     <ProjectReference Include="..\RimeLib.Terrain\RimeLib.Terrain.csproj" />

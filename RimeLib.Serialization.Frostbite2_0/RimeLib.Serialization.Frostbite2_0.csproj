@@ -14,6 +14,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\RimeLib.Serialization\RimeLib.Serialization.csproj" />
+      <ProjectReference Include="..\RimeLib.Serialization.Types\RimeLib.Serialization.Types.csproj" />
     <ProjectReference Include="..\RimeLibLite\RimeLibLite.csproj" />
   </ItemGroup>
 

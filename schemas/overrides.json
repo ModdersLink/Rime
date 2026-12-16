@@ -1,0 +1,12 @@
+{
+  // What the schemas can't decide for the shared interfaces and enums (PLAN_MULTIGAME.md, phase 3).
+  // generate_types fails when a name here no longer exists. Candidates are in conflicts.md.
+  "Venice": {
+    // "Enum.Member": "SharedMember": the game's member is another game's member of that name.
+    "enumAliases": {
+      "AntSpeedLevel.AntSpeedLevel_Jog_DEPRECATED_DO_NOT_USE": "AntSpeedLevel_Jog"
+    },
+    // "Type.Field": "InterfaceName": the game's field is its own interface member under that name.
+    "fieldRenames": {}
+  }
+}

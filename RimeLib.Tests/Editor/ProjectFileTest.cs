@@ -48,7 +48,7 @@ public sealed class ProjectFileTest : IDisposable
         var s_Game = Assert.Single(s_Reopened.Games);
         Assert.Equal("Battlefield 3", s_Game.Game.Name);
         Assert.Equal(EngineType.Frostbite2_0, s_Game.Game.Engine);
-        Assert.Null(s_Game.Game.Bindings);
+        Assert.Null(s_Game.Game.GameName);
         Assert.Equal("/games/bf3", s_Game.UserState.Path);
         Assert.Equal(["win32/ui"], s_Game.UserState.Mounted.Bundles);
         Assert.False(s_Reopened.ShouldRemount(new EditorSettings { RemountOnOpen = true }));
@@ -72,13 +72,30 @@ public sealed class ProjectFileTest : IDisposable
     public void AGameMissingFromTheUserFile_IsNotLocated()
     {
         var s_Project = Project.Create(m_Root, "MyMod");
-        s_Project.File.Games.Add(new ProjectGame { Alias = "bf4", Name = "Battlefield 4", Engine = EngineType.Frostbite2013_2, Bindings = "Warsaw" });
+        s_Project.File.Games.Add(new ProjectGame { Alias = "bf4", Name = "Battlefield 4", Engine = EngineType.Frostbite2013_2, GameName = "Warsaw" });
         s_Project.Save();
         File.Delete(s_Project.UserFilePath);
 
         var s_Game = Assert.Single(Project.Open(s_Project.FilePath).Games);
         Assert.False(s_Game.IsLocated);
-        Assert.Equal("Warsaw", s_Game.Game.Bindings);
+        Assert.Equal("Warsaw", s_Game.Game.GameName);
+    }
+
+    [Fact]
+    public void AnOlderProjectsBindings_BecomeTheGameName()
+    {
+        var s_Project = Project.Create(m_Root, "MyMod");
+        s_Project.File.Games.Add(new ProjectGame { Alias = "bf4", Name = "Battlefield 4", Engine = EngineType.Frostbite2013_2, GameName = "Warsaw" });
+        s_Project.Save();
+        File.WriteAllText(s_Project.FilePath, File.ReadAllText(s_Project.FilePath).Replace("\"gameName\": \"Warsaw\"", "\"bindings\": \"Warsaw\""));
+
+        var s_Reopened = Project.Open(s_Project.FilePath);
+        Assert.Equal("Warsaw", Assert.Single(s_Reopened.Games).Game.GameName);
+
+        s_Reopened.Save();
+        var s_Saved = File.ReadAllText(s_Project.FilePath);
+        Assert.Contains("\"gameName\": \"Warsaw\"", s_Saved);
+        Assert.DoesNotContain("bindings", s_Saved);
     }
 
     [Fact]

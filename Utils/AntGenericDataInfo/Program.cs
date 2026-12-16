@@ -174,7 +174,7 @@ namespace TextureExtractor
 
                     //PartitionRegistry.RegisterPartition(s_Partition);
 
-                    if (s_Partition.PrimaryInstanceCtr.TypeName != "AntPackageAsset")
+                    if (s_Partition.PrimaryInstanceCtr.GetType().Name != "AntPackageAsset")
                         return;
 
                     var s_AntPackage = s_Partition.PrimaryInstance as AntPackageAsset;
@@ -254,7 +254,7 @@ namespace TextureExtractor
 
                     //PartitionRegistry.RegisterPartition(s_Partition);
 
-                    if (s_Partition.PrimaryInstanceCtr.TypeName != "AntPackageAsset")
+                    if (s_Partition.PrimaryInstanceCtr.GetType().Name != "AntPackageAsset")
                         return;
 
                     var s_AntPackage = s_Partition.PrimaryInstance as AntPackageAsset;
@@ -403,7 +403,7 @@ namespace TextureExtractor
             if (s_Partition == null)
                 return;
 
-            if (s_Partition.PrimaryInstanceCtr.TypeName != "AntPackageAsset")
+            if (s_Partition.PrimaryInstanceCtr.GetType().Name != "AntPackageAsset")
                 return;
 
             var s_AntPackage = s_Partition.PrimaryInstance as AntPackageAsset;

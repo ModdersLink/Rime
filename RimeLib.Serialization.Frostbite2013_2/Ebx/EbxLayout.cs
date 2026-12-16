@@ -1,6 +1,9 @@
+using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using RimeLib.Frostbite.Core;
+using RimeLib.Serialization.Types;
 
 namespace RimeLib.Serialization.Frostbite2013_2.Ebx;
 
@@ -41,17 +44,35 @@ public class EbxFieldLayout
 }
 
 /// <summary>
-/// Every type layout seen in a parsed partition. The writer takes the layouts of the types it
-/// writes from here, so a partition can be written once a partition with the same types was read.
+/// Every type layout seen in the partitions parsed for one game. The writer takes the layouts of the
+/// types it writes from here, so a partition can be written once a partition with the same types was read.
 /// </summary>
-public static class EbxLayoutLibrary
+/// <remarks>
+/// Per game (PLAN_MULTIGAME.md, phase 4): BF4 and Hardline lay out types of one name differently, so each
+/// game's types (<see cref="GameTypes"/>) have their own. The engine's own types, which every 2013.2 game
+/// shares until sessions move to game types, use <see cref="Shared"/>, as all games did before.
+/// </remarks>
+public sealed class EbxLayoutLibrary
 {
-    private static readonly ConcurrentDictionary<string, EbxTypeLayout> m_Layouts = new();
+    private static readonly ConditionalWeakTable<GameTypes, EbxLayoutLibrary> s_PerGame = new();
 
-    public static bool TryGet(string p_Key, out EbxTypeLayout p_Layout) => m_Layouts.TryGetValue(p_Key, out p_Layout!);
+    private readonly ConcurrentDictionary<string, EbxTypeLayout> m_Layouts = new();
+
+    /// <summary>The layouts for the engine's own types.</summary>
+    public static EbxLayoutLibrary Shared { get; } = new();
+
+    /// <summary>The layouts for what a resolver reads: its game's for a game's types, else <see cref="Shared"/>.</summary>
+    public static EbxLayoutLibrary For(IContainerTypeResolver p_Types) =>
+        p_Types is GameTypes s_Game ? s_PerGame.GetValue(s_Game, _ => new EbxLayoutLibrary()) : Shared;
+
+    /// <summary>The layouts for writing objects of this class: its game's, else <see cref="Shared"/>.</summary>
+    public static EbxLayoutLibrary ForClass(Type p_Class) =>
+        GameTypes.Of(p_Class) is { } s_Game ? For(s_Game) : Shared;
+
+    public bool TryGet(string p_Key, out EbxTypeLayout p_Layout) => m_Layouts.TryGetValue(p_Key, out p_Layout!);
 
     /// <summary>Records the layouts of a partition's descriptors (the first layout seen for a key wins).</summary>
-    internal static void Register(IReadOnlyList<TypeDescriptor> p_Types, IReadOnlyList<FieldDescriptor> p_Fields)
+    internal void Register(IReadOnlyList<TypeDescriptor> p_Types, IReadOnlyList<FieldDescriptor> p_Fields)
     {
         var s_Keys = new string?[p_Types.Count];
 

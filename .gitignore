@@ -283,6 +283,10 @@ distalpha/
 # I can't write UIs, so we sloppaing that part
 
 PLAN.md
+PLAN_MULTIGAME.md
 CLAUDE.md
 OPENAI.md
 MEMORIES.md
+
+RimeLib.Serialization.*/
+!RimeLib.Serialization.Types

@@ -28,6 +28,19 @@ public class EbxReader : IDisposable
 
     private DatabasePartition m_Partition = new();
 
+    private readonly IContainerTypeResolver m_Types;
+
+    /// <summary>Reads with the engine's own types.</summary>
+    public EbxReader() : this(ContainerTypeResolver.Instance)
+    {
+    }
+
+    /// <summary>Reads with one game's types (<see cref="RimeLib.Serialization.Types.GameTypes"/>), or the engine's.</summary>
+    public EbxReader(IContainerTypeResolver p_Types)
+    {
+        m_Types = p_Types;
+    }
+
     /// <summary>
     /// The type and field layout this EBX file declares, as JSON.
     ///
@@ -299,9 +312,7 @@ public class EbxReader : IDisposable
         ProcessPayloads();
     }
         
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Type?> s_FbTypes = new();
-
-    private static Type? FbType(string p_Name) => s_FbTypes.GetOrAdd(p_Name, p_N => Type.GetType($"fb.{p_N}"));
+    private Type? FbType(string p_Name) => m_Types.FindType(p_Name);
 
     private void ProcessPayloads()
     {
@@ -331,7 +342,7 @@ public class EbxReader : IDisposable
                 using var s_LimitedReader = new LimitedRimeReader(m_Reader, s_Descriptor.Size, false);
                 ParseTypeInstance(s_LimitedReader, s_Descriptor, s_Instance, s_ContainerType);
 
-                m_Partition.InstanceMap.Add(s_Guid, (s_Instance as DataContainer)!);
+                m_Partition.InstanceMap.Add(s_Guid, s_Instance);
             }
         }
     }
@@ -551,8 +562,9 @@ public class EbxReader : IDisposable
 
     public object GetEnumForValue(int p_Value, TypeDescriptor p_Descriptor, Type p_EnumType, bool p_InArray)
     {
+        // An array's element names no enum: a game's types hold an array whose enum nothing names as ints.
         if (p_InArray)
-            return Enum.ToObject(p_EnumType, p_Value);
+            return p_EnumType.IsEnum ? Enum.ToObject(p_EnumType, p_Value) : p_Value;
 
         string? s_EnumValueName = null;
 

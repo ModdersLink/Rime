@@ -9,10 +9,11 @@ public sealed record GameSessionOptions(string GamePath, EngineType Engine)
     public string? Name { get; init; }
 
     /// <summary>
-    /// The game's binding assembly, <c>RimeLib.Bindings.{Engine}.{Bindings}</c> (e.g. "Warsaw"), whose
-    /// types this session uses on top of the engine's. None when the game has no bindings.
+    /// The game's internal name (e.g. "Warsaw"), which names its types assembly,
+    /// <c>RimeLib.Serialization.Warsaw</c> (PLAN_MULTIGAME.md). Sessions read with the engine's own types
+    /// until phase 5 moves them onto the game's.
     /// </summary>
-    public string? Bindings { get; init; }
+    public string? GameName { get; init; }
 
     /// <summary>The parsed partitions kept per session before the least recently used are dropped.</summary>
     public int PartitionCacheCapacity { get; init; } = 512;

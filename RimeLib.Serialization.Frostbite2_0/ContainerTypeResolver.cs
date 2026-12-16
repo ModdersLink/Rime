@@ -1,5 +1,7 @@
 using System;
-using System.Collections.Concurrent;
+using System.Collections.Frozen;
+using System.Linq;
+using RimeLib.Serialization.Attributes;
 using System.Collections.Generic;
 using System.Reflection;
 using RimeLib.Frostbite;
@@ -7,21 +9,23 @@ using RimeLib.Frostbite;
 namespace RimeLib.Serialization.Frostbite2_0;
 
 /// <summary>
-/// Frostbite 2.0's EBX types: the <c>fb</c> types compiled into this assembly, found the way the
-/// readers find them (<c>Type.GetType("fb." + name)</c>, which only searches this assembly). They
-/// don't vary per game, so every game shares one resolver.
+/// Frostbite 2.0's own EBX types: the <c>fb</c> types compiled into this assembly, by name. Every game
+/// without game types shares it; a game's types are its <see cref="RimeLib.Serialization.Types.GameTypes"/>.
 /// </summary>
 public sealed class ContainerTypeResolver : IContainerTypeResolver
 {
     public static ContainerTypeResolver Instance { get; } = new();
 
-    private readonly ConcurrentDictionary<string, Type?> m_Types = new(StringComparer.Ordinal);
+    private readonly Lazy<FrozenDictionary<string, Type>> m_Types = new(() =>
+        typeof(ContainerTypeResolver).Assembly.GetTypes()
+            .Where(p_T => p_T.Namespace == "fb" && p_T.GetCustomAttribute<ContainerTypeAttribute>() != null)
+            .ToFrozenDictionary(p_T => p_T.Name, StringComparer.Ordinal));
 
     private ContainerTypeResolver()
     {
     }
 
-    public Type? FindType(string p_Name) => m_Types.GetOrAdd(p_Name, p_N => Type.GetType($"fb.{p_N}"));
+    public Type? FindType(string p_Name) => m_Types.Value.GetValueOrDefault(p_Name);
 }
 
 public sealed class ContainerTypeResolverFactory : IContainerTypeResolverFactory

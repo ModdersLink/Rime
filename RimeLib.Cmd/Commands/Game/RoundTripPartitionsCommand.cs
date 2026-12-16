@@ -26,11 +26,35 @@ namespace RimeLib.Cmd.Commands.Game
         [CommandArgument(Description = "Directory to write differing partitions to (shipped and written), for inspection.", Optional = true)]
         public DirectoryInfo? Output { get; set; }
 
+        [CommandArgument(Description = "The game's internal name (Warsaw): read with its generated types, RimeLib.Serialization.<name>, instead of the engine's.", Optional = true)]
+        public string? Game { get; set; }
+
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
         {
             var s_Mounter = ((GameContext)p_Context).GetMounter();
             var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(s_Mounter.GetEngineType());
             var s_Generator = EngineInterfaceRegistry.Create<IPartitionGenerator>(s_Mounter.GetEngineType());
+
+            IContainerTypeResolver? s_Types = null;
+            if (!string.IsNullOrEmpty(Game))
+            {
+                if (!RimeLib.Serialization.Types.GameTypes.TryLoad(Game, out var s_Game))
+                {
+                    p_Writer.WriteLine($"There are no types for {Game}: {RimeLib.Serialization.Types.GameTypes.AssemblyName(Game)} is missing. generate_types makes it.");
+                    return false;
+                }
+                if (s_Game.Engine != s_Mounter.GetEngineType())
+                {
+                    p_Writer.WriteLine($"{Game}'s types are for {s_Game.Engine}, not {s_Mounter.GetEngineType()}.");
+                    return false;
+                }
+                s_Types = s_Game;
+                p_Writer.WriteLine($"Reading with {s_Game}'s types.");
+            }
+
+            DatabasePartitionBase Read(string p_Name, IObjectVariant p_Variant) => s_Types == null
+                ? s_Converter.FromPartitionObject(p_Name, p_Variant)
+                : s_Converter.FromPartitionObject(p_Name, p_Variant, s_Types);
 
             var s_Names = s_Mounter.TryGetPartition(Name!.ToLowerInvariant(), out _)
                 ? new List<string> { Name!.ToLowerInvariant() }
@@ -51,7 +75,7 @@ namespace RimeLib.Cmd.Commands.Game
 
                 try
                 {
-                    var s_Partition = s_Converter.FromPartitionObject(s_Name, s_Mounted.FirstVariant);
+                    var s_Partition = Read(s_Name, s_Mounted.FirstVariant);
                     var s_Stream = new MemoryStream();
                     using (var s_Writer = new RimeWriter(s_Stream))
                         s_Generator.Generate(s_Partition, s_Writer);
@@ -67,7 +91,7 @@ namespace RimeLib.Cmd.Commands.Game
 
                     // Different bytes can still hold the same content: read the written partition
                     // back and compare what both parse to.
-                    var s_Reread = s_Converter.FromPartitionObject(s_Name, new BytesVariant(s_Written));
+                    var s_Reread = Read(s_Name, new BytesVariant(s_Written));
                     if (s_Reread.ToJsonString() == s_Partition.ToJsonString())
                     {
                         ++s_SameContent;

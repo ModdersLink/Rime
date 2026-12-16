@@ -112,7 +112,7 @@ public sealed partial class Project
     /// Adds a game to the project and opens it. The game is recorded only once it opens, so a wrong
     /// path or engine leaves the project unchanged.
     /// </summary>
-    public async Task<ProjectGameEntry> AddGameAsync(string p_GamePath, EngineType p_Engine, string? p_Bindings, string p_Name,
+    public async Task<ProjectGameEntry> AddGameAsync(string p_GamePath, EngineType p_Engine, string? p_GameName, string p_Name,
         IProgress<SessionProgress>? p_Progress = null, CancellationToken p_Cancel = default)
     {
         var s_Name = string.IsNullOrWhiteSpace(p_Name) ? Path.GetFileName(Path.TrimEndingDirectorySeparator(p_GamePath)) : p_Name.Trim();
@@ -121,7 +121,7 @@ public sealed partial class Project
             Alias = UniqueAlias(s_Name),
             Name = s_Name,
             Engine = p_Engine,
-            Bindings = string.IsNullOrWhiteSpace(p_Bindings) ? null : p_Bindings.Trim(),
+            GameName = string.IsNullOrWhiteSpace(p_GameName) ? null : p_GameName.Trim(),
         };
         var s_User = new ProjectGameUser { Path = Path.GetFullPath(p_GamePath) };
         var s_Entry = new ProjectGameEntry(s_Game, s_User);
@@ -335,7 +335,7 @@ public sealed partial class Project
         var s_Options = new GameSessionOptions(p_Entry.UserState.Path!, p_Entry.Game.Engine)
         {
             Name = p_Entry.Game.Name,
-            Bindings = p_Entry.Game.Bindings,
+            GameName = p_Entry.Game.GameName,
         };
 
         p_Entry.Error = null;

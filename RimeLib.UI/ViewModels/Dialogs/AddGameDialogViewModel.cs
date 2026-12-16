@@ -40,7 +40,7 @@ public sealed partial class AddGameDialogViewModel : DialogViewModel
     public partial EngineType Engine { get; set; } = EngineType.Frostbite2_0;
 
     [ObservableProperty]
-    public partial string Bindings { get; set; } = "";
+    public partial string GameName { get; set; } = "";
 
     [ObservableProperty]
     public partial string Name { get; set; } = "";
@@ -52,7 +52,7 @@ public sealed partial class AddGameDialogViewModel : DialogViewModel
 
         GamePath = value.Path;
         Engine = value.Engine;
-        Bindings = value.Bindings ?? "";
+        GameName = value.GameName ?? "";
         Name = value.Name;
     }
 

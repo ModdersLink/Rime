@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Reflection;
 using RimeLib.Content.Mounting;
 using RimeLib.Serialization;
 using RimeLib.Utils;
@@ -28,7 +27,7 @@ public sealed class SessionManager
     public event EventHandler<GameSession>? Closed;
 
     /// <summary>
-    /// Opens a game: loads its engine's support assemblies and bindings, and reads its manifest and
+    /// Opens a game: loads its engine's support assemblies, and reads its manifest and
     /// superbundle list without mounting any. Cancelling stops waiting; a manifest read already
     /// underway finishes in the background and is thrown away.
     /// </summary>
@@ -41,16 +40,9 @@ public sealed class SessionManager
         if (!AssemblyUtils.LoadEngine(p_Options.Engine))
             throw new NotSupportedException($"The {p_Options.Engine} engine is not supported, or its support files are missing.");
 
-        var s_Bindings = new List<Assembly>();
-        if (p_Options.Bindings != null)
-        {
-            if (!AssemblyUtils.TryLoadBindingAssembly(p_Options.Engine, p_Options.Bindings, out var s_Binding))
-                throw new FileNotFoundException($"The bindings 'RimeLib.Bindings.{p_Options.Engine}.{p_Options.Bindings}' could not be loaded.");
-            s_Bindings.Add(s_Binding);
-        }
-
+        // The engine's own types; phase 5 of PLAN_MULTIGAME.md switches to the game's (GameName).
         var s_Types = EngineInterfaceRegistry.IsSupported<IContainerTypeResolverFactory>(p_Options.Engine)
-            ? EngineInterfaceRegistry.Create<IContainerTypeResolverFactory>(p_Options.Engine).Create(s_Bindings)
+            ? EngineInterfaceRegistry.Create<IContainerTypeResolverFactory>(p_Options.Engine).Create([])
             : throw new NotSupportedException($"No EBX type lookup is loaded for {p_Options.Engine}.");
 
         var s_Mounter = EngineInterfaceRegistry.Create<IEngineMounter>(p_Options.Engine);

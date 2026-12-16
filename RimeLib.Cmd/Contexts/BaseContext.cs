@@ -18,6 +18,9 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<BuildSbCommand>();
             RegisterCommand<BuildLevelCommand>();
             RegisterCommand<GenerateLevelCommand>();
+            RegisterCommand<ExtractTypesCommand>();
+            RegisterCommand<GenerateTypesCommand>();
+            RegisterCommand<CompareSchemasCommand>();
         }
 
         public override string GetShortDescription()

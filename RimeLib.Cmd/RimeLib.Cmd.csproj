@@ -17,12 +17,14 @@
 
   <ItemGroup>
     <ProjectReference Include="..\RimeLib.Animation\RimeLib.Animation.csproj" />
+    <ProjectReference Include="..\RimeLib.CodeGen\RimeLib.CodeGen.csproj" />
     <ProjectReference Include="..\RimeLib.Content\RimeLib.Content.csproj" />
     <ProjectReference Include="..\RimeLib.Animation\RimeLib.Animation.csproj" />
     <ProjectReference Include="..\RimeLib.Enlighten\RimeLib.Enlighten.csproj" />
 	<ProjectReference Include="..\RimeLib.Havok\RimeLib.Havok.csproj" />
 	<ProjectReference Include="..\RimeLib.Mesh\RimeLib.Mesh.csproj" />
     <ProjectReference Include="..\RimeLib.Serialization\RimeLib.Serialization.csproj" />
+    <ProjectReference Include="..\RimeLib.Serialization.Types\RimeLib.Serialization.Types.csproj" />
     <ProjectReference Include="..\RimeLib.Shader\RimeLib.Shader.csproj" />
     <ProjectReference Include="..\RimeLib.Terrain\RimeLib.Terrain.csproj" />
     <ProjectReference Include="..\RimeLib.Texture\RimeLib.Texture.csproj" />

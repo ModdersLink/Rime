@@ -218,7 +218,7 @@ public class EbxReader : IDisposable
             m_TypeDescriptors.Add(new TypeDescriptor(m_Reader, m_HashedTypeStrings));
 
         // The layouts, so partitions of these types can be written later.
-        EbxLayoutLibrary.Register(m_TypeDescriptors, m_FieldDescriptors);
+        EbxLayoutLibrary.For(m_Types).Register(m_TypeDescriptors, m_FieldDescriptors);
 
         // Parse instances.
         m_InstanceEntries = new List<InstanceEntry>((int)m_Header.RangeCount);
@@ -554,8 +554,9 @@ public class EbxReader : IDisposable
 
     public object GetEnumForValue(int p_Value, TypeDescriptor p_Descriptor, Type p_EnumType, bool p_InArray)
     {
+        // An array's element names no enum: a game's types hold an array whose enum nothing names as ints.
         if (p_InArray)
-            return Enum.ToObject(p_EnumType, p_Value);
+            return p_EnumType.IsEnum ? Enum.ToObject(p_EnumType, p_Value) : p_Value;
 
         string? s_EnumValueName = null;
 

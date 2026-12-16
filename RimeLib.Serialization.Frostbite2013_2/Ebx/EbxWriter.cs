@@ -21,6 +21,8 @@ public class EbxWriter
     private const uint c_Magic = 0x0FB2D1CE;
 
     private readonly List<EbxTypeLayout> m_Types = new();
+
+    private EbxLayoutLibrary m_Layouts = EbxLayoutLibrary.Shared;
     private readonly Dictionary<string, int> m_TypeIndices = new();
     private readonly List<string> m_TypeStrings = new();
     private readonly HashSet<string> m_TypeStringSet = new();
@@ -53,6 +55,11 @@ public class EbxWriter
             .OrderBy(p_I => ReferenceEquals(p_I, s_Primary) ? 0 : p_I.InstanceId is DataContainerId.Guid ? 1 : 2).ToList();
         for (var i = 0; i < s_Instances.Count; ++i)
             m_InstanceIndices[s_Instances[i].InstanceId] = i;
+
+        // Every instance, and every struct it holds, must be of one game's types (PLAN_MULTIGAME.md), whose
+        // layouts it is then written in.
+        RimeLib.Serialization.Types.EbxObjects.CheckSameGame(s_Instances);
+        m_Layouts = s_Instances.Count > 0 ? EbxLayoutLibrary.ForClass(s_Instances[0].GetType()) : EbxLayoutLibrary.Shared;
 
         var s_Ranges = new List<(string TypeKey, bool Exported, List<DataContainerBase> Instances)>();
         foreach (var s_Instance in s_Instances)
@@ -204,9 +211,9 @@ public class EbxWriter
         return ((MemoryStream)p_Writer.BaseStream).ToArray();
     }
 
-    private static EbxTypeLayout Layout(string p_Key)
+    private EbxTypeLayout Layout(string p_Key)
     {
-        if (!EbxLayoutLibrary.TryGet(p_Key, out var s_Layout))
+        if (!m_Layouts.TryGet(p_Key, out var s_Layout))
             throw new InvalidOperationException($"No layout known for type '{p_Key}'; read a partition that has it first.");
         return s_Layout;
     }
@@ -441,13 +448,13 @@ public class EbxWriter
         return 0x80000000u | (uint)s_Import;
     }
 
-    private static int EnumValue(string? p_TypeKey, object? p_Value, bool p_InArray)
+    private int EnumValue(string? p_TypeKey, object? p_Value, bool p_InArray)
     {
         if (p_Value == null)
             return 0;
 
         // In arrays the value is stored as is; in fields as the descriptor's value for its name.
-        if (!p_InArray && p_TypeKey != null && EbxLayoutLibrary.TryGet(p_TypeKey, out var s_Enum))
+        if (!p_InArray && p_TypeKey != null && m_Layouts.TryGet(p_TypeKey, out var s_Enum))
         {
             var s_Name = p_Value.ToString();
             var s_Field = s_Enum.Fields.FirstOrDefault(p_F => p_F.Name == s_Name);

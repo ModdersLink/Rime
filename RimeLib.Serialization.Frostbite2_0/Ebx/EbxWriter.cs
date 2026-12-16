@@ -4,7 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
-using fb;
 using RimeLib.Frostbite.Core;
 using RimeLib.IO;
 using RimeLib.Serialization.Attributes;
@@ -35,40 +34,48 @@ public class EbxWriter : IEbxWriter
 
     private DatabasePartition m_Partition = new();
 
+    // The factory of the game whose types the partition holds, or null for the engine's own types: fields
+    // and lists of a game's types hold interfaces, and descriptors describe the game's classes.
+    private RimeLib.Serialization.Types.ITypeFactory? m_Factory;
+
     public void Serialize(RimeWriter p_Writer, DatabasePartition p_Partition)
     {
         m_Partition = p_Partition;
 
+        // Every instance, and every struct it holds, must be of one game's types (PLAN_MULTIGAME.md).
+        RimeLib.Serialization.Types.EbxObjects.CheckSameGame(p_Partition.InstanceMap.Values);
+        m_Factory = p_Partition.InstanceMap.Values.Select(p_I => RimeLib.Serialization.Types.GameTypes.Of(p_I.GetType())).FirstOrDefault()?.Factory;
+
         // Group instances by type.
         var s_GroupedInstances = p_Partition.InstanceMap.GroupBy((p_Pair) => p_Pair.Value.GetType());
 
-        var s_SortedInstances = new SortedDictionary<string, SortedDictionary<GUID, DataContainer>>();
+        var s_SortedInstances = new SortedDictionary<string, (Type Type, SortedDictionary<GUID, DataContainerBase> Instances)>();
 
         foreach (var s_InstanceGroup in s_GroupedInstances)
         {
-            var s_Group = new SortedDictionary<GUID, DataContainer>();
+            var s_Group = new SortedDictionary<GUID, DataContainerBase>();
 
             foreach (var (s_InstanceGuid, s_Instance) in s_InstanceGroup)
                 s_Group.Add(s_InstanceGuid, s_Instance);
 
-            s_SortedInstances.Add(s_InstanceGroup.Key.FullName!, s_Group);
+            s_SortedInstances.Add(s_InstanceGroup.Key.FullName!, (s_InstanceGroup.Key, s_Group));
         }
 
         // Calculate internal instance indices.
         // Since everything is grouped and sorted, the indices won't change while we are serializing.
         var s_InstanceIndex = 0u;
 
-        foreach (var (_, s_Group) in s_SortedInstances)
+        foreach (var (_, (_, s_Group)) in s_SortedInstances)
         foreach (var (s_InstanceGuid, _) in s_Group)
             m_InternalInstanceGuids.Add(s_InstanceGuid, s_InstanceIndex++);
 
-        foreach (var (s_TypeName, s_Group) in s_SortedInstances)
+        foreach (var (_, (s_Type, s_Group)) in s_SortedInstances)
         {
             var s_InstanceEntry = new InstanceEntry()
             {
                 InternalCount = 0,
                 ExportCount = 0,
-                TypeDescriptorIndex = WriteTypeDescriptor(Type.GetType(s_TypeName)!),
+                TypeDescriptorIndex = WriteTypeDescriptor(s_Type),
             };
 
             foreach (var (s_InstanceGuid, s_Instance) in s_Group)
@@ -173,8 +180,10 @@ public class EbxWriter : IEbxWriter
         };
 
         var s_ElementType = p_Type.GetGenericArguments()[0];
+        // A reference list holds the referenced class, or its interface for a game's types: either way a reference.
+        s_ElementType = p_Type.GetGenericTypeDefinition() == typeof(RefArray<>) ? typeof(DataContainerBase) : ClassFor(s_ElementType);
 
-        if (typeof(DataContainer).IsAssignableFrom(s_ElementType))
+        if (typeof(DataContainerBase).IsAssignableFrom(s_ElementType))
         {
             s_FieldDescriptor.Flags.SetIsClass(false);
         }
@@ -293,7 +302,7 @@ public class EbxWriter : IEbxWriter
         };
 
         // Set flags.
-        if (typeof(DataContainer).IsAssignableFrom(p_Type))
+        if (typeof(DataContainerBase).IsAssignableFrom(p_Type))
             s_Descriptor.Flags.SetIsClass(false);
         else
             s_Descriptor.Flags.SetIsValueType(false);
@@ -348,28 +357,30 @@ public class EbxWriter : IEbxWriter
             var s_FieldDescriptor = m_FieldDescriptors[(int) (s_Descriptor.LayoutDescriptor + s_Descriptor.FieldCount)];
             ++s_Descriptor.FieldCount;
 
-            if (typeof(CtrRefBase).IsAssignableFrom(s_Property.PropertyType))
+            var s_PropertyType = ClassFor(s_Property.PropertyType);
+
+            if (typeof(CtrRefBase).IsAssignableFrom(s_PropertyType))
             {
                 s_FieldDescriptor.Flags.SetIsClass(false);
             }
-            else if (typeof(EbxSerializable).IsAssignableFrom(s_Property.PropertyType))
+            else if (typeof(EbxSerializable).IsAssignableFrom(s_PropertyType))
             {
                 s_FieldDescriptor.Flags.SetIsValueType(false);
-                s_FieldDescriptor.FieldType = (ushort)WriteTypeDescriptor(s_Property.PropertyType);
+                s_FieldDescriptor.FieldType = (ushort)WriteTypeDescriptor(s_PropertyType);
             }
-            else if (s_Property.PropertyType.IsGenericType)
+            else if (s_PropertyType.IsGenericType)
             {
                 s_FieldDescriptor.Flags.SetIsArray(false);
-                s_FieldDescriptor.FieldType = (ushort)WriteTypeDescriptor(s_Property.PropertyType);
+                s_FieldDescriptor.FieldType = (ushort)WriteTypeDescriptor(s_PropertyType);
             }
-            else if (s_Property.PropertyType.IsEnum)
+            else if (s_PropertyType.IsEnum)
             {
-                s_FieldDescriptor.Flags.SetIsPrimitive(false, s_Property.PropertyType);
-                s_FieldDescriptor.FieldType = (ushort)WriteTypeDescriptor(s_Property.PropertyType);
+                s_FieldDescriptor.Flags.SetIsPrimitive(false, s_PropertyType);
+                s_FieldDescriptor.FieldType = (ushort)WriteTypeDescriptor(s_PropertyType);
             }
             else
             {
-                s_FieldDescriptor.Flags.SetIsPrimitive(false, s_Property.PropertyType);
+                s_FieldDescriptor.Flags.SetIsPrimitive(false, s_PropertyType);
             }
 
             ApplyTypeFlags(s_FieldDescriptor.Flags, s_Property.GetCustomAttributes());
@@ -381,6 +392,16 @@ public class EbxWriter : IEbxWriter
         m_TypeIndices.Add(p_Type.FullName!, (uint) s_Index);
 
         return (uint) s_Index;
+    }
+
+    /// <summary>The game's class for an interface a field or list holds; any other type as it is.</summary>
+    private Type ClassFor(Type p_Type)
+    {
+        if (!p_Type.IsInterface)
+            return p_Type;
+
+        return m_Factory?.ClassOf(p_Type)
+               ?? throw new InvalidOperationException($"A field holds {p_Type.Name}, but {(m_Factory == null ? "the partition holds no game's types" : $"{m_Factory.Game} has no class for it")}.");
     }
 
     private uint WriteTypeString(string p_String)

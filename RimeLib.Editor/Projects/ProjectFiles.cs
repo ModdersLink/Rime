@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using RimeLib.Frostbite;
 
 namespace RimeLib.Editor.Projects;
@@ -72,8 +73,19 @@ public sealed class ProjectGame
 
     public EngineType Engine { get; set; }
 
-    /// <summary>The binding assembly name (<c>RimeLib.Bindings.{Engine}.{Bindings}</c>), or none.</summary>
-    public string? Bindings { get; set; }
+    /// <summary>
+    /// The game's internal name (<c>Warsaw</c>), which names its types assembly
+    /// (<c>RimeLib.Serialization.Warsaw</c>, PLAN_MULTIGAME.md), or none.
+    /// </summary>
+    public string? GameName { get; set; }
+
+    /// <summary>Read only: what project files before game types called <see cref="GameName"/>.</summary>
+    [JsonPropertyName("bindings"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? LegacyBindings
+    {
+        get => null;
+        set => GameName ??= value;
+    }
 
     /// <summary>
     /// The game build the project's changes were made on (<see cref="RimeLib.Modding.GameFingerprint"/>); none until the

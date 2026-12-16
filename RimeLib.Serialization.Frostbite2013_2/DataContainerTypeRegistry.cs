@@ -19,8 +19,11 @@ public sealed class DataContainerTypeRegistry : IContainerTypeResolver
     /// </summary>
     public static DataContainerTypeRegistry Default => s_Default.Value;
 
+    // Never a game types assembly (PLAN_MULTIGAME.md): its types are one game's and implement the shared
+    // interfaces, so mixed with these they'd make partitions no writer accepts. A game reads with its GameTypes.
     private static readonly Lazy<DataContainerTypeRegistry> s_Default = new(() =>
-        new DataContainerTypeRegistry(AppDomain.CurrentDomain.GetAssemblies().Where(p_A => p_A != OwnAssembly).ToArray()));
+        new DataContainerTypeRegistry(AppDomain.CurrentDomain.GetAssemblies()
+            .Where(p_A => p_A != OwnAssembly && p_A.GetCustomAttribute<RimeLib.Serialization.Types.GameTypesAttribute>() == null).ToArray()));
 
     // This assembly's types are the same for every registry; scan them once.
     private static readonly Lazy<Type[]> s_OwnTypes = new(() => ContainerTypes(OwnAssembly).ToArray());

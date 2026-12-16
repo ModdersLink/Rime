@@ -58,12 +58,12 @@ namespace RimeLib.Utils
         }
 
         /// <summary>
-        /// Loads a game's binding assembly (<c>RimeLib.Bindings.{engine}.{game}</c>) and returns it, so
-        /// a game session can build its own type lookup from it.
+        /// Loads a game's types assembly, <c>RimeLib.Serialization.{game}</c> by its internal name
+        /// (<c>Warsaw</c>), made by <c>generate_types</c>, and returns it.
         /// </summary>
-        public static bool TryLoadBindingAssembly(EngineType p_Engine, string p_GameName, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Assembly? p_Assembly)
+        public static bool TryLoadGameTypes(string p_GameName, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Assembly? p_Assembly)
         {
-            var s_Name = $"RimeLib.Bindings.{p_Engine}.{p_GameName}";
+            var s_Name = $"RimeLib.Serialization.{p_GameName}";
             p_Assembly = null;
 
             if (!LoadAssembly(s_Name))

@@ -1,0 +1,7746 @@
+# Warsaw vs Havana
+
+| | Types |
+|---|---|
+| Same layout | 1882 |
+| Different | 620 |
+| Only in Warsaw | 235 |
+| Only in Havana | 829 |
+
+## Different (620)
+
+- **AILocoBaseTaskData**
+  - size 32 → 40
+  - field IsScripted: offset 0x1c → 0x24
+  - field PlayAnimation added (DataContainer at 0x1c)
+  - field ConnectTransforms added (LinearTransform[] at 0x20)
+- **AILocoBinding**
+  - size 220 → 380
+  - field StrafingEnabled added (AntRef at 0xdc)
+  - field AIAction01 added (AntRef at 0xf0)
+  - field AIAction02 added (AntRef at 0x104)
+  - field AIAction03 added (AntRef at 0x118)
+  - field AIAction04 added (AntRef at 0x12c)
+  - field AITargetWorldAngle added (AntRef at 0x140)
+  - field OnNavMesh added (AntRef at 0x154)
+  - field NavMeshForward added (AntRef at 0x168)
+- **AILocoComponentData**
+  - size 1008 → 1216
+  - field VaultBinding: offset 0x14c → 0x1ec
+  - field CoverBinding: offset 0x1d8 → 0x278
+  - field AnimationEntitySpacePriority: offset 0x3e0 → 0x4a8
+  - field WantedYaw: offset 0x3e4 → 0x4ac
+  - field WantedPitch: offset 0x3e8 → 0x4b0
+  - field AimWithFifaLoco: offset 0x3ec → 0x4b4
+  - field StrafeSettings added (AILocoStrafeSettings at 0x494)
+  - field DodgeSettings added (AILocoDodgeSettings at 0x4a0)
+- **AILocoCoverBinding**
+  - size 520 → 540
+  - field CoverDistanceSmall: offset 0x104 → 0x118
+  - field CoverDistanceMedium: offset 0x118 → 0x12c
+  - field DistanceScale: offset 0x12c → 0x140
+  - field AbsoluteDistance: offset 0x140 → 0x154
+  - field AngleToNormal: offset 0x154 → 0x168
+  - field DirectionToCoverVsAITrajectory: offset 0x168 → 0x17c
+  - field CoverNormalVsAITrajectory: offset 0x17c → 0x190
+  - field OutAngle: offset 0x190 → 0x1a4
+  - field ExitCoverDistance: offset 0x1a4 → 0x1b8
+  - field ThreatAngle: offset 0x1b8 → 0x1cc
+  - field StopExitCoverOutAround: offset 0x1cc → 0x1e0
+  - field EnterStrategy: offset 0x1e0 → 0x1f4
+  - field ExitStyle: offset 0x1f4 → 0x208
+  - field InvalidCover added (AntRef at 0x104)
+- **AILocoCoverTaskData**
+  - size 96 → 112
+  - field WorldAngle: offset 0x2c → 0x34
+  - field PeekOut: offset 0x30 → 0x38
+  - field IdleBehavior: offset 0x34 → 0x3c
+  - field ExitPose: offset 0x38 → 0x40
+  - field OffsetLength: offset 0x3c → 0x44
+  - field EnterStrategy: offset 0x40 → 0x48
+  - field ExitAngle: offset 0x44 → 0x4c
+  - field DistanceToNextWaypoint: offset 0x48 → 0x50
+  - field AlignOffsetAlong: offset 0x4c → 0x54
+  - field AlignOffsetPerpendicular: offset 0x50 → 0x58
+  - field ExitStyle: offset 0x54 → 0x5c
+  - field PrepareFireType: offset 0x58 → 0x60
+  - field ForceExitCover: offset 0x5c → 0x64
+  - field UseClientPosition: offset 0x5d → 0x65
+  - field PeekTime added (Float32 at 0x2c)
+  - field PeekRandom added (Float32 at 0x30)
+- **AILocoMoveTaskData**
+  - field UseClientPosition: offset 0x25 → 0x26
+  - field OnlySignalAlmostFinishedWhenMovingTowardsWaypoint: offset 0x26 → 0x27
+  - field UseWayPointRadiusAsAlmostFinishedDistance added (Boolean at 0x25)
+- **AILocoVaultBinding**
+  - field HeightBeforeVault: offset 0x28 → 0x3c
+  - field LengthOfVaultableObject: offset 0x3c → 0x64
+  - field DistanceAfterVault: offset 0x64 → 0x28
+- **AILocoVaultTaskData**
+  - size 48 → 144
+  - field DistanceBeforeVault: offset 0x10 → 0x60
+  - field HeightBeforeVault: offset 0x14 → 0x68
+  - field LengthOfVaultableObject: offset 0x18 → 0x70
+  - field HeightAfterVault: offset 0x1c → 0x6c
+  - field DistanceAfterVault: offset 0x20 → 0x64
+  - field WorldAngle: offset 0x24 → 0x78
+  - field VaultType: offset 0x28 → 0x80
+  - field UseClientPosition: offset 0x2c → 0x85
+  - field ConnectJointTransform added (LinearTransform at 0x10)
+  - field EndPointWorldOffset added (Vec3 at 0x50)
+  - field HeightOfVaultableObject added (Float32 at 0x74)
+  - field WaitForContinueTime added (Float32 at 0x7c)
+  - field UseConnectJointTransform added (Boolean at 0x84)
+- **AIProximityReactionsBinding**
+  - size 540 → 1000
+  - field DrasticAimYawChange: offset 0x208 → 0x3d4
+  - field IsInGas added (AntRef at 0x208)
+  - field HasSeenFlashbang added (AntRef at 0x21c)
+  - field TensionTimeReact added (AntRef at 0x230)
+  - field TensionTimeTargetAngle added (AntRef at 0x244)
+  - field Investigate added (AntRef at 0x258)
+  - field InvestigateReact added (AntRef at 0x26c)
+  - field InvestigateSpamCount added (AntRef at 0x280)
+  - field ThrowGrenade added (AntRef at 0x294)
+  - field ThrowGrenadeTargetAngle added (AntRef at 0x2a8)
+  - field InvestigateTargetAngle added (AntRef at 0x2bc)
+  - field InvestigateTargetLocalAngle added (AntRef at 0x2d0)
+  - field FreezeTargetAngle added (AntRef at 0x2e4)
+  - field FreezeTargetLocalAngle added (AntRef at 0x2f8)
+  - field Freeze added (AntRef at 0x30c)
+  - field FreezeVariant added (AntRef at 0x320)
+  - field FreezeSuspicion added (AntRef at 0x334)
+  - field FreezeScaredReact added (AntRef at 0x348)
+  - field Surprised added (AntRef at 0x35c)
+  - field InvestigateSource added (AntRef at 0x370)
+  - field DrawSecondary added (AntRef at 0x384)
+  - field Dodge added (AntRef at 0x398)
+  - field DodgeStyle added (AntRef at 0x3ac)
+  - field DodgeFacingAngle added (AntRef at 0x3c0)
+- **AIProximityReactionsComponentData**
+  - size 672 → 1136
+  - field MinExplosionImpulseForce: offset 0x27c → 0x448
+  - field MaxExplosionLookDistance: offset 0x280 → 0x44c
+  - field FireReactionDistance: offset 0x284 → 0x450
+  - field DrasticAimYawAmount: offset 0x288 → 0x454
+  - field LookAtHumanTiming: offset 0x28c → 0x460
+  - field UseLocalPlayer: offset 0x290 → 0x464
+  - field Enabled: offset 0x291 → 0x465
+  - field MinSecondaryDrawDelayTime added (Float32 at 0x458)
+  - field MaxSecondaryDrawDelayTime added (Float32 at 0x45c)
+- **AbstractLocoWaypointData**
+  - size 52 → 60
+  - field BaseTask: flags [Blittable] → []
+- **AdsrNodeData**
+  - size 76 → 80
+  - field CalculateDeltaTimeFromTicks added (Boolean at 0x4c)
+- **AdvancedDogTagData**
+  - size 88 → 96
+  - field StatCode: offset 0x4c → 0x54
+  - field StatSID: offset 0x50 → 0x58
+  - field IsStatMeasuredInTime: offset 0x54 → 0x5c
+- **AlternateCameraViewData**
+  - size 240 → 160
+  - field MeshScale removed
+  - field TransformModifier removed
+  - field WorldSpaceLockEfficiency: offset 0x70 → 0x20
+  - field Mesh: offset 0x74 → 0x24
+  - field MaskMeshBlueprint: offset 0x78 → 0x28
+  - field Hud: offset 0x7c → 0x2c
+  - field FadeInDuration: offset 0xcc → 0x80
+  - field FadeOutDuration: offset 0xd0 → 0x84
+  - field BlackDuration: offset 0xd4 → 0x88
+  - field InputSuppression: offset 0xd8 → 0x8c
+  - field ScreenExposureAreaScale: offset 0xdc → 0x90
+  - field AllowFieldOfViewScaling: offset 0xe0 → 0x94
+  - field LockMeshToRenderView: offset 0xe1 → 0x95
+  - field FadeToBlack: offset 0xe2 → 0x96
+  - field ToggleViewChange: offset 0xe3 → 0x97
+  - field UseProfileOptionForToggleViewChange: offset 0xe4 → 0x98
+  - field FLIREnabled: offset 0xe5 → 0x99
+- **AmmoConfigData**
+  - field StartUnloaded removed
+- **AmmoSupplyUnitSphereData**
+  - size 44 → 52
+  - field IgnoredWeaponClasses: offset 0x28 → 0x2c
+  - field SupplyAutoDropSlots added (Boolean at 0x30)
+- **Animated1pOnlyWeaponBinding**
+  - size 80 → 100
+  - field ReputationZoomInSpeed added (AntRef at 0x50)
+- **AnimatedWeaponBinding**
+  - size 1440 → 1560
+  - field PreFiring removed
+  - field BoltAction: offset 0x104 → 0xf0
+  - field PumpAction: offset 0x118 → 0x104
+  - field MeleeAttack: offset 0x12c → 0x118
+  - field QuickThrow: offset 0x140 → 0x12c
+  - field QuickThrowType: offset 0x154 → 0x140
+  - field AimBody: offset 0x168 → 0x190
+  - field AlwaysAimHead: offset 0x17c → 0x1a4
+  - field OneHanded: offset 0x190 → 0x1b8
+  - field OneHandedAiming: offset 0x1a4 → 0x1cc
+  - field AimingEnabled: offset 0x1b8 → 0x1e0
+  - field LowerGun: offset 0x1cc → 0x1f4
+  - field BreathControl: offset 0x1e0 → 0x208
+  - field RflType: offset 0x1f4 → 0x21c
+  - field PstlType: offset 0x208 → 0x230
+  - field HgrType: offset 0x21c → 0x244
+  - field ATType: offset 0x230 → 0x258
+  - field ShgType: offset 0x244 → 0x26c
+  - field LMGType: offset 0x258 → 0x280
+  - field BagType: offset 0x26c → 0x294
+  - field SnpType: offset 0x280 → 0x2a8
+  - field Zoom: offset 0x294 → 0x2bc
+  - field CantedZoom: offset 0x2a8 → 0x2d0
+  - field MagnifierSightToggle: offset 0x2bc → 0x2e4
+  - field MagnifierSightIsUp removed
+  - field AimBodyWeight: offset 0x2e4 → 0x2f8
+  - field DisableZoomToggleWeight: offset 0x2f8 → 0x30c
+  - field ZoomParameter: offset 0x30c → 0x320
+  - field ZoomScaleFactor: offset 0x320 → 0x334
+  - field Dispersion: offset 0x334 → 0x348
+  - field AimTargetPosBody: offset 0x348 → 0x35c
+  - field ZoomOutSpeed: offset 0x35c → 0x370
+  - field ZoomInSpeed: offset 0x370 → 0x384
+  - field UnDeploySpeed: offset 0x384 → 0x398
+  - field DeploySpeed: offset 0x398 → 0x3ac
+  - field LightEnabled: offset 0x3ac → 0x3c0
+  - field FireModeChanged: offset 0x3c0 → 0x3d4
+  - field AnimType: offset 0x3d4 → 0x3e8
+  - field GunDown: offset 0x3e8 → 0x3fc
+  - field AllowSwitchingToWeaponInWater: offset 0x3fc → 0x410
+  - field NumberOfBulletsLeftInGun: offset 0x410 → 0x424
+  - field BulletsLeftInGun: offset 0x424 → 0x438
+  - field AbortVehicleDeploy: offset 0x438 → 0x44c
+  - field CustomizeWeapon: offset 0x44c → 0x460
+  - field CustomizeWeaponSwitch: offset 0x460 → 0x474
+  - field WeaponActionESIG: offset 0x474 → 0x4d8
+  - field IsSprinting: offset 0x488 → 0x4ec
+  - field PreparingToBash: offset 0x49c → 0x500
+  - field JustStartedSprinting: offset 0x4b0 → 0x514
+  - field KickbackMagnitudeFactor: offset 0x4c4 → 0x528
+  - field KickbackSpeedFactor: offset 0x4d8 → 0x53c
+  - field ZoomingTime: offset 0x4ec → 0x550
+  - field TriggerZoomGunTwitch: offset 0x500 → 0x564
+  - field WeaponChooserSignal: offset 0x514 → 0x578
+  - field WeaponClassSignal: offset 0x528 → 0x58c
+  - field OffsetX: offset 0x53c → 0x5a0
+  - field OffsetY: offset 0x550 → 0x5b4
+  - field OffsetZ: offset 0x564 → 0x5c8
+  - field AIAllowFire: offset 0x578 → 0x5dc
+  - field AIAltFireFromAnt: offset 0x58c → 0x5f0
+  - field QuickThrowFireHoldAndRelease added (AntRef at 0x154)
+  - field QuickThrowFireSingle added (AntRef at 0x168)
+  - field QuickThrowSpecificWeapon added (AntRef at 0x17c)
+  - field ReputationFastReady added (AntRef at 0x488)
+  - field ReputationDeploySpeed added (AntRef at 0x49c)
+  - field ReputationUndeploySpeed added (AntRef at 0x4b0)
+  - field ReputationReloadSpeed added (AntRef at 0x4c4)
+  - field AIAllowSecondaryDraw added (AntRef at 0x604)
+- **AnimationSignalEntityData**
+  - field Continuous: offset 0x51 → 0x52
+  - field ApplyToSpecificPlayer added (Boolean at 0x51)
+- **AntAnimatableComponentData**
+  - size 352 → 368
+  - field MeshDatas: offset 0x148 → 0x15c
+  - field JointOutputMode: offset 0x14c → 0x160
+  - field AutoActivate: offset 0x150 → 0x164
+  - field AnimationControlledFromStart: offset 0x151 → 0x165
+  - field ForceDisableCulling: offset 0x152 → 0x166
+- **AntAnimatableEntityData**
+  - size 260 → 280
+  - field InitialAnimationControlMode: offset 0xf4 → 0x108
+  - field JointOutputMode: offset 0xf8 → 0x10c
+  - field JointOutputPropertyIds: offset 0xfc → 0x110
+  - field AutoActivate: offset 0x100 → 0x114
+  - field InitialForceDisableCulling: offset 0x101 → 0x115
+  - field DisableAutoDistanceCulling: offset 0x102 → 0x116
+  - field Interpolation: offset 0x103 → 0x117
+- **AntAnimationHandlerData**
+  - size 224 → 244
+  - field JointOutputFieldHashes: offset 0xd0 → 0xe4
+  - field JointEnabledFieldHashes: offset 0xd4 → 0xe8
+  - field ControllerComplexity: offset 0xd8 → 0xec
+  - field ReportBackFromAnt: offset 0xdc → 0xf0
+  - field EnableMasterSlaveCopy: offset 0xdd → 0xf1
+  - field IsProp: offset 0xde → 0xf2
+- **AntAttentionStateEnum**
+  - member AntAttentionStateEnum_AntEnumCount: 4 → 10
+  - member AntAttentionStateEnum_NoChange: 5 → 11
+  - member AntAttentionStateEnum_Count: 6 → 12
+  - member AntAttentionStateEnum_TensionTime added (4)
+  - member AntAttentionStateEnum_TensionTimeSecondary added (5)
+  - member AntAttentionStateEnum_Investigate added (6)
+  - member AntAttentionStateEnum_Dummy2 added (8)
+  - member AntAttentionStateEnum_Provoke added (9)
+- **AntHitReactionWeaponType**
+  - member AntHitReactionWeaponType_RangeNonLethal added (9)
+  - member AntHitReactionWeaponType_MeleeNonLethal added (10)
+  - member AntHitReactionWeaponType_2HMelee added (11)
+- **AreaTriggerEntityData**
+  - field AllowTriggerFromVehicles added (Boolean at 0xb7)
+- **AttackSettings**
+  - size 232 → 244
+  - field MinCoverDistance added (Float32 at 0xe8)
+  - field MaxCoverDistance added (Float32 at 0xec)
+  - field MaxCoverDistanceNotReachable added (Float32 at 0xf0)
+- **AwardAchievementData**
+  - size 104 → 116
+  - field DurangoSpecific: offset 0x64 → 0x70
+- **AwardData**
+  - size 100 → 112
+  - field KitAssociation: offset 0x1c → 0x20
+  - field ImageName: offset 0x20 → 0x24
+  - field ImageSmallName: offset 0x24 → 0x28
+  - field ImageFancyName: offset 0x28 → 0x30
+  - field SoundName: offset 0x2c → 0x34
+  - field Repeat: offset 0x30 → 0x3c
+  - field MaxRepetitions: offset 0x34 → 0x40
+  - field Dependencies: offset 0x38 → 0x44
+  - field Group: offset 0x3c → 0x48
+  - field Multiplicity: offset 0x40 → 0x4c
+  - field ParentAward: offset 0x44 → 0x50
+  - field Score: offset 0x48 → 0x54
+  - field Bucket: offset 0x4c → 0x58
+  - field UnlockInfos: offset 0x50 → 0x5c
+  - field UnlockGates: offset 0x54 → 0x60
+  - field Licenses: offset 0x58 → 0x64
+  - field Visible: offset 0x5c → 0x68
+  - field VisibleAsDependecy removed
+  - field VisibleForcedWhenAwarded removed
+  - field CriteriaVisibleWithoutLicense: offset 0x5f → 0x69
+  - field HideIfDependenciesNotFulfilled removed
+  - field ForceShowInLicensesTab removed
+  - field HasSameUIMetaDataForMultipleUnlocks removed
+  - field ActiveOnCreation: offset 0x63 → 0x6b
+  - field EORDescriptionSid added (CString at 0x1c)
+  - field ImageAlternateSmallName added (CString at 0x2c)
+  - field Priority added (UInt32 at 0x38)
+  - field RewardVisible added (Boolean at 0x6a)
+  - field Export added (Boolean at 0x6c)
+  - field LegendaryClone added (Boolean at 0x6d)
+- **AwardListenerEntityData**
+  - size 12 → 24
+  - field PausedRequeueTime added (Float32 at 0xc)
+  - field PausedResumeTime added (Float32 at 0x10)
+  - field FilteredAwards added (DataContainer[] at 0x14)
+- **BFAI2SystemData**
+  - size 112 → 328
+  - field Shooting: offset 0x38 → 0x40
+  - field SquadEngageData: offset 0x40 → 0x48
+  - field AreaBookingSettings: offset 0x60 → 0x68
+  - field PreferredRange: offset 0x6c → 0x140
+  - field TacticalWeaponRangeSettings added (TacticalWeaponRangeData[] at 0x74)
+  - field EvasionSettings added (EvasionSettings at 0x78)
+  - field TacticLimitArray added (TacticLimit[] at 0x144)
+- **BFAI2SystemEntityData**
+  - size 12 → 32
+  - field DynamicChargeTacticCount added (Int32 at 0xc)
+  - field CombatGroupAlertNoLOSTimeOutOverride added (Float32 at 0x10)
+  - field SquadItemSupportHumanDeathCooldownModifierCountOverride added (Int32 at 0x14)
+  - field AwareSprintingPenaltyMultiplierOverride added (Float32 at 0x18)
+  - field UseCommonAlt added (Boolean at 0x1c)
+  - field UseAITargetingAlt added (Boolean at 0x1d)
+  - field IsNightTime added (Boolean at 0x1e)
+- **BFAIWeaponData**
+  - size 100 → 104
+  - field ExplosiveProjectileSettings added (DataContainer at 0x64)
+- **BFBrainComponentData**
+  - field SearchAreaDisabled added (Boolean at 0x75)
+  - field ChargeTacticDisabled added (Boolean at 0x76)
+  - field CoverTacticDisabled added (Boolean at 0x77)
+  - field CombatRepositionTacticDisabled added (Boolean at 0x78)
+- **BFCombatBehaviorEntityData**
+  - size 28 → 68
+  - field CombatEnvironment: offset 0x10 → 0x34
+  - field AllowFire: offset 0x14 → 0x38
+  - field AllowFireDuringScriptedAnimations: offset 0x15 → 0x39
+  - field AllowDetectHuman: offset 0x16 → 0x3a
+  - field LessAggressiveToHuman: offset 0x17 → 0x3b
+  - field IsOnHumanSquad: offset 0x18 → 0x3c
+  - field PlayerDesiredDistancePrioHigh added (Float32 at 0x10)
+  - field PlayerDesiredDistancePrioMedium added (Float32 at 0x14)
+  - field PlayerDesiredDistancePrioLow added (Float32 at 0x18)
+  - field PlayerDesiredDistanceWhenActive added (Float32 at 0x1c)
+  - field UseCoverNearHumanRadius added (Float32 at 0x20)
+  - field OverrideStrafeDistanceToTarget added (Float32 at 0x24)
+  - field OverrideStrafeDistanceToDestination added (Float32 at 0x28)
+  - field OverrideFriendlyVsEnemyKillDistance added (Float32 at 0x2c)
+  - field CombatIntensity added (AICombatIntensity at 0x30)
+  - field AllowTakingCover added (Boolean at 0x3d)
+  - field AttackSuperiorTarget added (Boolean at 0x3e)
+  - field SpeedUpWhenNotInView added (Boolean at 0x3f)
+  - field UseCoverNearHuman added (Boolean at 0x40)
+  - field DisablePreCombatCoverFlankingRule added (Boolean at 0x41)
+  - field UseOriginalFriendlyDamageCode added (Boolean at 0x42)
+  - field IgnoreWhizBy added (Boolean at 0x43)
+- **BFCombatGroupEntityData**
+  - size 16 → 20
+  - field GroupName added (CString at 0x10)
+- **BFConcealmentVolumeEntityData**
+  - size 12 → 16
+  - field VisionModifier added (Float32 at 0xc)
+- **BFCoverEntityData**
+  - field HealOnInit added (Boolean at 0x54)
+- **BFFollowWaypointsOrderEntityData**
+  - size 24 → 36
+  - field StartAtGeometricallyClosestWaypoint: offset 0x14 → 0x20
+  - field RequiredPrecisionAtWaypoints added (Float32 at 0x14)
+  - field RequiredPrecisionAtWaypointsY added (Float32 at 0x18)
+  - field SpeedScaleWhenOutOfView added (Float32 at 0x1c)
+  - field SpeedUpWhenOutOfView added (Boolean at 0x21)
+- **BFGameParametersData**
+  - size 64 → 72
+  - field EnablePersistedGameId: offset 0x3c → 0x44
+- **BFLocalPlayerEventGateData**
+  - field UseContextAsPlayer added (Boolean at 0xd)
+- **BFModMask**
+  - member BFModMaskMapPack_Base removed
+  - member BFModMaskMapPack_XP1 removed
+  - member BFModMaskMapPack_XP2 removed
+  - member BFModMaskMapPack_XP3 removed
+  - member BFModMaskMapPack_XP4 removed
+  - member BFModMaskMapPack_XP5 removed
+  - member BFModMaskMapPack_XP6 removed
+  - member BFModMaskMapPack_XP0 removed
+  - member BFModMaskMapPack_XP7 removed
+  - member BFModMask_Count: 9 → 6
+  - member BFModMask_Base added (0)
+  - member BFModMask_Premium added (1)
+  - member BFModMask_XP1 added (2)
+  - member BFModMask_XP2 added (3)
+  - member BFModMask_XP3 added (4)
+  - member BFModMask_XP4 added (5)
+- **BFObjectiveEntityData**
+  - size 28 → 44
+  - field ObjectiveCount: offset 0x14 → 0x18
+  - field DontShowBigWidget: offset 0x18 → 0x28
+  - field FailedSid added (CString at 0x14)
+  - field SortPriority added (Int32 at 0x1c)
+  - field IndentLevel added (Int32 at 0x20)
+  - field IconName added (CString at 0x24)
+  - field RemoveOnSuccess added (Boolean at 0x29)
+  - field Optional added (Boolean at 0x2a)
+- **BFPersistenceData**
+  - size 52 → 60
+  - field ConsumableUnlockSetup: offset 0x30 → 0x38
+- **BFSensingParameterEntityData**
+  - size 20 → 28
+  - field IncludeTerrain: offset 0x10 → 0x18
+  - field VisionRangeOverride added (Float32 at 0x10)
+  - field HearingRangeOverride added (Float32 at 0x14)
+- **BFServerSettings**
+  - size 216 → 220
+  - field NoInteractivityTimeoutPlayerCountPerc removed
+  - field NoInteractivityThresholdLimit: offset 0x2c → 0x28
+  - field NoInteractivityBanRoundCount: offset 0x30 → 0x2c
+  - field TeamKillCountForKick: offset 0x34 → 0x30
+  - field TeamKillValueForKick: offset 0x38 → 0x34
+  - field TeamKillValueIncrease: offset 0x3c → 0x38
+  - field TeamKillValueDecreasePerSecond: offset 0x40 → 0x3c
+  - field TeamKillKickForBan: offset 0x44 → 0x40
+  - field RoundMaxPlayerCount: offset 0x48 → 0x44
+  - field RoundMinPlayerCount: offset 0x4c → 0x48
+  - field RoundLockdownCountdown: offset 0x50 → 0x4c
+  - field RoundRestartCountdown: offset 0x54 → 0x50
+  - field RoundWarmupTimeout: offset 0x58 → 0x54
+  - field RoundPlayersReadyPercent removed
+  - field RoundPlayersReadyMinCount removed
+  - field RoundPlayersReadyBypassTimer removed
+  - field BannerUrl: offset 0x68 → 0x64
+  - field ServerPreset: offset 0x6c → 0x68
+  - field ServerType: offset 0x70 → 0x6c
+  - field ServerExperience: offset 0x74 → 0x70
+  - field ServerDescription: offset 0x78 → 0x74
+  - field ServerMessage: offset 0x7c → 0x78
+  - field ServerAdministrationSettings: offset 0x80 → 0x7c
+  - field ServerAdministrationMapRotation: offset 0x84 → 0x80
+  - field ServerAdministrationMapRotationInformation: offset 0x88 → 0x84
+  - field Spectators: offset 0x8c → 0x88
+  - field PunkBusterVersion: offset 0x90 → 0x8c
+  - field TeamSwitchImbalanceLimit: offset 0x94 → 0x90
+  - field AlternateEORTimeout: offset 0xb0 → 0xb4
+  - field MaxNumSoldierCorpses: offset 0xb4 → 0xb8
+  - field CommanderRankThreshold: offset 0xb8 → 0xbc
+  - field TicketBleedRateModifier: offset 0xbc → 0xc0
+  - field BackendConnectDelay: offset 0xc0 → 0xc4
+  - field DisabledLevels removed
+  - field GunMasterWeaponsPresetIndex removed
+  - field UseSkillBasedBalancing removed
+  - field DisableBattlePickups: offset 0xcf → 0xce
+  - field IsManDownRotationEnabled: offset 0xd0 → 0xcf
+  - field IsKillerCameraEnabled: offset 0xd1 → 0xd0
+  - field MapSequencerEnabled: offset 0xd2 → 0xd1
+  - field KickAPlayerOnVIPJoin: offset 0xd3 → 0xd2
+  - field AlwaysAllowedToSpectate: offset 0xd4 → 0xd3
+  - field DataSanityCheckEnabled: offset 0xd5 → 0xd4
+  - field HostEjectionOnMapRotationChangeEnabled removed
+  - field RoundStartReadyPlayersPercentPatch added (Int32 at 0x58)
+  - field RoundStartReadyPlayersPercentRoundBased added (Int32 at 0x5c)
+  - field RoundsToWin added (Int32 at 0x60)
+  - field TeamSwitchCooldownTime added (Float32 at 0x94)
+  - field CTFRoundTimeModifier added (Float32 at 0xb0)
+  - field ServerGameConfigurationOverride added (CString at 0xc8)
+  - field ForceConsolePlayerLimits added (Boolean at 0xd5)
+  - field CommanderKillswitchEnabled added (Boolean at 0xd6)
+  - field NonVirtualAuthoritative added (Boolean at 0xd7)
+  - field AggressiveAutoBalance added (Boolean at 0xd8)
+  - field InventoryTemplateUpdateKillswitchEnabled added (Boolean at 0xd9)
+  - field EnableProviderIdCheck added (Boolean at 0xda)
+- **BFShootAtTargetsEntityData**
+  - size 28 → 32
+  - field AlwaysHaveLOF added (Boolean at 0x1b)
+  - field SkipHumanIfNoLOF added (Boolean at 0x1c)
+  - field ForceLethalDamage added (Boolean at 0x1d)
+  - field AllowCrouch added (Boolean at 0x1e)
+- **BFSoldierHealthComponentData**
+  - size 128 → 192
+  - field SurvivalistSelfRevivalTime added (Float32 at 0x80)
+  - field SurvivalistSelfRevivalImmortalTime added (Float32 at 0x84)
+  - field EpipenHypo added (DataContainer at 0x88)
+  - field EpiPenMesh added (DataContainer at 0x8c)
+  - field SurvivalistReviveProhibitedTime added (Float32 at 0x90)
+  - field ClassicReviveProhibitedTime added (Float32 at 0x94)
+  - field SurvivalistDeathAnimTime added (Float32 at 0x98)
+  - field SurvivalistEpiPenAnimTime added (Float32 at 0x9c)
+  - field NonLethalTakedownDuration added (Float32 at 0xa0)
+  - field InterrogationDuration added (Float32 at 0xa4)
+  - field InterrogationDurationSP added (Float32 at 0xa8)
+  - field CorpsePriority added (Int32 at 0xac)
+  - field SurvivalistBulletDamage added (Boolean at 0xb0)
+  - field SurvivalistExplosiveDamage added (Boolean at 0xb1)
+  - field SurvivalistRoadKillDamage added (Boolean at 0xb2)
+  - field ClassicReviveBulletDamage added (Boolean at 0xb3)
+  - field ClassicReviveExplosiveDamage added (Boolean at 0xb4)
+  - field ClassicReviveRoadKillDamage added (Boolean at 0xb5)
+  - field SurvivalistManDownPoseConstraints added (PoseConstraintsData at 0xb6)
+- **BFSoldierSpawnTemplateData**
+  - size 52 → 60
+  - field BehaviorTreeGuid added (CString at 0x34)
+  - field IsNonCombatant added (Boolean at 0x38)
+- **BFTimeNudgeBiasEntityData**
+  - size 16 → 20
+  - field AllowFastReplication added (Boolean at 0x10)
+- **BFUIButtonBarData**
+  - size 24 → 28
+  - field UsePlayerControlOptionsOverrides added (Boolean at 0x18)
+- **BFUIElement3SliceStatbarEntityData**
+  - size 256 → 272
+  - field Style: offset 0xe0 → 0xf0
+  - field ColorizationData: offset 0xe4 → 0xf4
+  - field RightAligned: offset 0xf0 → 0x100
+  - field Vertical: offset 0xf1 → 0x101
+  - field UseColorization: offset 0xf2 → 0x102
+- **BFUIElementButtonBarButtonEntityData**
+  - size 208 → 224
+  - field Data: offset 0xc0 → 0xd0
+  - field Action: offset 0xc4 → 0xd4
+  - field DrawInPlace: offset 0xc8 → 0xd8
+  - field ShowWhenDisabled added (Boolean at 0xd9)
+- **BFUIElementColorizedBitmapEntityData**
+  - size 304 → 320
+  - field ColorizationData: offset 0x120 → 0x130
+- **BFUIElementColorizedFillEntityData**
+  - size 224 → 240
+  - field ColorizationData: offset 0xd0 → 0xe0
+- **BFUIElementColorizedTextFieldEntityData**
+  - size 256 → 304
+  - field ColorizationData: offset 0xf0 → 0x120
+- **BFUIIMSettingsAsset**
+  - size 656 → 1040
+  - field WorldIconCfg: offset 0x20 → 0x30
+  - field MapIconCfg: offset 0x240 → 0x3b0
+  - field IconAtlas: offset 0x270 → 0x28
+  - field ButtonsTextureAtlas: offset 0x274 → 0x2c
+  - field DeployCfg: offset 0x278 → 0x3f0
+  - field ChatConfig: offset 0x27c → 0x3f4
+  - field AirRadarConfig: offset 0x280 → 0x3f8
+  - field KeyboardKeyFont: offset 0x28c → 0x404
+- **BFUIWidgetEntityData**
+  - size 56 → 80
+  - alignment 4 → 16
+  - field Color added (Vec3 at 0x40)
+- **BFUIWorldIconBehavior**
+  - size 168 → 172
+  - field VisibleOnMinimap: offset 0xa0 → 0xa4
+  - field MagneticToMinimap: offset 0xa1 → 0xa5
+  - field VisibleOnScreen: offset 0xa2 → 0xa6
+  - field MagneticToScreen: offset 0xa3 → 0xa7
+  - field VisibleBehind: offset 0xa4 → 0xa8
+  - field VisibleOnDeploy: offset 0xa5 → 0xa9
+  - field ScaleOrderIcon: offset 0xa6 → 0xaa
+  - field UseCustomZoneDistance: offset 0xa7 → 0xab
+  - field HeightIndicator added (DataContainer at 0xa0)
+- **BFUnlockAsset**
+  - base UnlockAsset → GatedUnlock
+  - size 64 → 128
+  - alignment 4 → 16
+  - field CompatibilityIdentifiers: offset 0x2c → 0x68
+  - field InventoryType: offset 0x30 → 0x6c
+  - field ZoomLevelStandard: offset 0x34 → 0x70
+  - field ZoomLevelToggled: offset 0x38 → 0x74
+  - field UseListAsExclusion: offset 0x3c → 0x78
+  - field ReticleCustomization added (DataContainer at 0x3c)
+  - field GunBenchReticleScale added (Vec4 at 0x40)
+  - field GunBenchReticleOffset added (Vec4 at 0x50)
+  - field GunBenchScalingMagicNumberMax added (Float32 at 0x60)
+  - field GunBenchScalingMagicNumberMin added (Float32 at 0x64)
+- **BFUseWaypointsEntityData**
+  - size 36 → 44
+  - field Priority: offset 0x18 → 0x20
+  - field TacticCondition: offset 0x1c → 0x24
+  - field StartAtGeometricallyClosestWaypoint: offset 0x20 → 0x28
+  - field AllowAIControlAfterDestinationReached: offset 0x21 → 0x29
+  - field RequiredPrecisionAtWaypoints added (Float32 at 0x18)
+  - field RequiredPrecisionAtWaypointsY added (Float32 at 0x1c)
+- **BFVehicleBehaviorEntityData**
+  - field PreventAllVehicleUsage added (Boolean at 0x15)
+  - field FollowHumanDriver added (Boolean at 0x16)
+- **BasicDogTagData**
+  - size 76 → 84
+- **BasicUnlockInfo**
+  - size 44 → 52
+  - field UnlockScore: offset 0x14 → 0x18
+  - field Licenses: offset 0x18 → 0x1c
+  - field AdditionalLicenses: offset 0x1c → 0x20
+  - field PersistentStorageCode removed
+  - field StringId: offset 0x24 → 0x30
+  - field IgnoreAllUnlocked removed
+  - field BypassLicenseCheckAllUnlocked removed
+  - field SubCategoryIdentifier added (UInt32 at 0x14)
+  - field PurchasePrice added (UInt32 at 0x24)
+  - field PurchaseGates added (UInt32[] at 0x28)
+  - field SPBattlepackCalendarLicense added (CString at 0x2c)
+- **BattlepackAsset**
+  - size 36 → 24
+  - field BattlepackInfos: offset 0xc → 0x10
+  - field Boosts removed
+  - field UnlockInfos removed
+  - field PremiumIds removed
+  - field VeteranIds removed
+  - field WeaponIds removed
+  - field BattlepackItemUnlockIdentifiers added (UInt32[] at 0xc)
+  - field PoolInfos added (BasicPoolInfo[] at 0x14)
+- **BlockSpottingComponentData**
+  - field BlockSpottingEntityManagesItsOwnLifeTime added (Boolean at 0x64)
+- **BlueprintBundleReference**
+  - size 20 → 28
+  - field BaseBundleHash removed
+  - field Parents added (SharedBundleReference[] at 0x14)
+  - field ContainsControllable added (Boolean at 0x18)
+- **BlueprintBundleSettings**
+  - size 12 → 16
+  - field BundleSettingsInfo added (BundleSettingsInfo at 0xc)
+- **BoneCollisionComponentData**
+  - field SkeletonCollisionData removed
+  - field SkeletonCollisionDataList added (DataContainer[] at 0x60)
+  - field CollisionIndex added (Int32 at 0x64)
+- **BoolHubEntityData**
+  - size 20 → 24
+  - field InputSelect: offset 0x10 → 0x14
+  - field InputCount added (Int32 at 0x10)
+- **Boost**
+  - field ToggleIfOnPress removed
+  - field MaxSpeed added (Float32 at 0x18)
+- **BoostData**
+  - base Asset → TemporalConsumableData
+  - size 28 → 52
+  - field Key removed
+  - field ScoreModifier: offset 0x10 → 0x1c
+  - field ScoringBucketModifiers: offset 0x14 → 0x20
+  - field Identifier removed
+  - field StatEventModifier added (Float32 at 0x24)
+  - field StatEvents added (DataContainer[] at 0x28)
+  - field ReputationModifier added (Float32 at 0x2c)
+  - field kitData added (BoostKitData[] at 0x30)
+- **BulletEntityData**
+  - size 320 → 336
+  - field FlyBySound: offset 0xf0 → 0x100
+  - field DudExplosion: offset 0xf4 → 0x104
+  - field Gravity: offset 0xf8 → 0x108
+  - field ImpactImpulse: offset 0xfc → 0x10c
+  - field DetonationTimeVariation: offset 0x100 → 0x114
+  - field VehicleDetonationRadius: offset 0x104 → 0x118
+  - field VehicleDetonationActivationDelay: offset 0x108 → 0x11c
+  - field FlyBySoundRadius: offset 0x10c → 0x120
+  - field FlyBySoundSpeed: offset 0x110 → 0x124
+  - field Stamina: offset 0x114 → 0x128
+  - field DistributeDamageOverTime: offset 0x118 → 0x12c
+  - field StartDamage: offset 0x11c → 0x130
+  - field EndDamage: offset 0x120 → 0x134
+  - field DamageFalloffStartDistance: offset 0x124 → 0x138
+  - field DamageFalloffEndDistance: offset 0x128 → 0x13c
+  - field TimeToArmExplosion: offset 0x12c → 0x140
+  - field FirstFrameTravelDistance: offset 0x130 → 0x144
+  - field HasVehicleDetonation: offset 0x134 → 0x148
+  - field InstantHit: offset 0x135 → 0x149
+  - field StopTrailEffectOnUnspawn: offset 0x136 → 0x14a
+  - field ImpactImpulseMultiplier added (Float32 at 0x110)
+- **CameraComponentData**
+  - size 256 → 240
+  - field CameraTransitionPos: offset 0xa0 → 0x90
+  - field Camera: offset 0xb0 → 0xa0
+  - field FieldOfView: offset 0xb4 → 0xa4
+  - field ForceFieldOfView: offset 0xb8 → 0xa8
+  - field AlternateView: offset 0xbc → 0xac
+  - field OverrideFreelookPitch: offset 0xc0 → 0xb0
+  - field OverrideFreelookYaw: offset 0xc4 → 0xb4
+  - field CameraRelativeControlConfig: offset 0xc8 → 0xb8
+  - field FreezeHeight: offset 0xcc → 0xbc
+  - field SoldierAnimatedCamera: offset 0xd0 → 0xc0
+  - field CameraTransitionTime: offset 0xd8 → 0xc8
+  - field MeshParentComponentNumber: offset 0xdc → 0xcc
+  - field StanceData: offset 0xe0 → 0xd0
+  - field CameraSoundData: offset 0xe8 → 0xd8
+  - field EnableCameraMesh: offset 0xec → 0xdc
+  - field OverrideFreelookEnable: offset 0xed → 0xdd
+  - field AlternateViewEnabled: offset 0xee → 0xde
+  - field IsFirstPerson: offset 0xef → 0xdf
+  - field ReceiveImpulsesAsThirdPerson: offset 0xf0 → 0xe0
+  - field UseCameraTransition: offset 0xf1 → 0xe1
+- **CameraData**
+  - field ShakeFactor: offset 0x3c → 0x40
+  - field StayFadedWhileStreaming: offset 0x40 → 0x44
+  - field SoundListenerFov added (Float32 at 0x3c)
+- **CamoUnlockAsset**
+  - base UnlockAsset → GatedUnlock
+  - size 128 → 144
+  - field CamoTexture: offset 0x2c → 0x3c
+  - field Color1: offset 0x30 → 0x40
+  - field Color2: offset 0x40 → 0x50
+  - field Color3: offset 0x50 → 0x60
+  - field Color4: offset 0x60 → 0x70
+  - field AdaptiveColors: offset 0x70 → 0x88
+  - field CustomMetalEnable added (Float32 at 0x80)
+  - field CustomMetalColor added (Float32 at 0x84)
+  - field AllowGunBenchEditing added (Boolean at 0x89)
+  - field AllowColor1 added (Boolean at 0x8a)
+  - field AllowColor2 added (Boolean at 0x8b)
+  - field AllowColor3 added (Boolean at 0x8c)
+  - field AllowColor4 added (Boolean at 0x8d)
+- **CapturePointEntityData**
+  - size 208 → 224
+  - field ChainlinkOrderIndex removed
+  - field ShowRadius: offset 0x98 → 0x94
+  - field HideRadius: offset 0x9c → 0x98
+  - field UiType: offset 0xa0 → 0x9c
+  - field VerticalOffset: offset 0xa4 → 0xa0
+  - field IconBehavior: offset 0xa8 → 0xa4
+  - field LocationNameSid: offset 0xac → 0xa8
+  - field LocationTextSid: offset 0xb0 → 0xac
+  - field CTFSoldierCarriedFlag: offset 0xb4 → 0xb0
+  - field Enabled: offset 0xbc → 0xc4
+  - field IsCapturedInUpperSphere: offset 0xbd → 0xc7
+  - field UseAreaValuesPerTeam: offset 0xbe → 0xc8
+  - field IntruderWarning: offset 0xbf → 0xc9
+  - field DisableIfEnemyInside: offset 0xc0 → 0xca
+  - field DisableWhenLosingControl: offset 0xc1 → 0xcb
+  - field LoseControlWhenNotClose: offset 0xc2 → 0xcc
+  - field IsVisible: offset 0xc3 → 0xd0
+  - field ShowOnMinimap: offset 0xc4 → 0xd2
+  - field DrawBaseAsForwardBase: offset 0xc5 → 0xd3
+  - field HoistFlag: offset 0xc6 → 0xd4
+  - field StartAtBottom: offset 0xc7 → 0xd5
+  - field RemoveWhenCaptured: offset 0xc8 → 0xd6
+  - field SeesawCapturing: offset 0xc9 → 0xd7
+  - field ForceSpawnAtVehicle: offset 0xca → 0xd9
+  - field UseMirroredVehicleLayout: offset 0xcb → 0xda
+  - field ForcedBlink: offset 0xcc → 0xdb
+  - field CTFBase: offset 0xcd → 0xdc
+  - field CTFSoldier1PCarriedFlag added (DataContainer at 0xb4)
+  - field AttachDataIndex added (Int32 at 0xbc)
+  - field SpeedupUnlockAsset added (DataContainer at 0xc0)
+  - field UseAlternateGeometry added (Boolean at 0xc5)
+  - field InitialOwnerTeamResetOnChanged added (Boolean at 0xc6)
+  - field IsVIPSpawn added (Boolean at 0xcd)
+  - field DefaultSpawnEnabled added (Boolean at 0xce)
+  - field UsesRelativeGeometry added (Boolean at 0xcf)
+  - field ForceSnap added (Boolean at 0xd1)
+  - field CallTeamIndexListenersInitial added (Boolean at 0xd8)
+- **CharacterCustomizationAsset**
+  - size 36 → 32
+  - field SpecializationTable removed
+  - field VoiceOverLabels: offset 0x20 → 0x1c
+- **CharacterEntryComponentData**
+  - size 208 → 224
+  - field AimingConstraints: offset 0xc0 → 0xd0
+- **CharacterLightingComponentData**
+  - field StartFadeOutDistance removed
+  - field EndFadeOutDistance removed
+  - field CharacterLightEnable: offset 0xb8 → 0xb0
+  - field FirstPersonEnable: offset 0xb9 → 0xb1
+  - field LockToCameraDirection: offset 0xba → 0xb2
+- **CharacterMeleeCommonBinding**
+  - size 200 → 320
+  - field Restrained added (AntRef at 0xc8)
+  - field RestrainDefendEnded added (AntRef at 0xdc)
+  - field MeleeWeaponClass added (AntRef at 0xf0)
+  - field FastTakedown added (AntRef at 0x104)
+  - field FreezeTakedown added (AntRef at 0x118)
+  - field FreezeTakeDownVariant added (AntRef at 0x12c)
+- **CharacterSpawnReferenceObjectData**
+  - size 352 → 432
+  - field VehicleEntryIndex: offset 0x140 → 0x150
+  - field Template: offset 0x144 → 0x154
+  - field HumanTargetPreference: offset 0x148 → 0x158
+  - field MenuShowOrder: offset 0x14c → 0x178
+  - field AllowFallbackOnNextAvailabeVehicleEntry: offset 0x150 → 0x198
+  - field SpawnVisible: offset 0x151 → 0x199
+  - field IsTarget: offset 0x152 → 0x19f
+  - field AffectMinimapPosition: offset 0x153 → 0x1a0
+  - field ShowAsLabelOnly: offset 0x154 → 0x1a1
+  - field ShowInMenu: offset 0x155 → 0x1a2
+  - field HumanTargetPreferenceLevel added (HumanTargetPreferenceLevel at 0x15c)
+  - field VisionModifier added (Float32 at 0x160)
+  - field HearingModifier added (Float32 at 0x164)
+  - field VisionAngleAboveOverride added (Float32 at 0x168)
+  - field VisionAngleBelowOverride added (Float32 at 0x16c)
+  - field ProjectileOverride added (DataContainer at 0x170)
+  - field NPCIdentifier added (CString at 0x174)
+  - field SelectionIconOffset added (Vec2 at 0x17c)
+  - field SelectionIconSize added (Vec2 at 0x184)
+  - field SelectionIconSpacing added (Float32 at 0x18c)
+  - field VoiceOverLabels added (DataContainer[] at 0x190)
+  - field VisualOverrideTemplate added (DataContainer at 0x194)
+  - field DisableProjectileProximityAwareness added (Boolean at 0x19a)
+  - field ApplySensingModifiersOnSpawn added (Boolean at 0x19b)
+  - field DisableSuspicionMeter added (Boolean at 0x19c)
+  - field DisableHumanProximityAwareness added (Boolean at 0x19d)
+  - field DisableInterrogation added (Boolean at 0x19e)
+  - field DrawSelectionCount added (Boolean at 0x1a3)
+  - field OnlyCountReady added (Boolean at 0x1a4)
+- **CharacterStateTriggerEntityData**
+  - field HealthToSet: offset 0x70 → 0x74
+  - field HealthToCheck: offset 0x74 → 0x78
+  - field ImmortalTime removed
+  - field ExcludeConnectedVehicles: offset 0x99 → 0x9a
+  - field StayInVehicleOnMove: offset 0x9a → 0x9b
+  - field LeaveVehicleOnMove: offset 0x9b → 0x9c
+  - field CheckAllWeapons: offset 0x9c → 0x9d
+  - field CheckOnlyReadyWeapons: offset 0x9d → 0x9e
+  - field ContinueToCheckIfHoldingWrongWeapon: offset 0x9e → 0x9f
+  - field ShouldCheckSeatIndex: offset 0x9f → 0xa0
+  - field AllowRemoteControlledVehicles: offset 0xa0 → 0xa1
+  - field InstantDeath removed
+  - field CheckHealthGreaterOrEqual: offset 0xa2 → 0xa3
+  - field UseExitPointWhenLeavingVehicle: offset 0xa3 → 0xa4
+  - field DisablePhysicsWhenLeavingVehicle: offset 0xa4 → 0xa5
+  - field LeaveRemoteVehicles: offset 0xa5 → 0xa6
+  - field SeatPose added (VehicleEntryPose at 0x70)
+  - field UseFullTransform added (Boolean at 0x99)
+  - field SetSeatPoseOnVehicleEntry added (Boolean at 0xa2)
+- **CharacterStateType**
+  - member CharacterStateType_OnZipline added (9)
+- **ChargeSettings**
+  - size 20 → 28
+  - field LostVisibilityTimeout added (Float32 at 0x14)
+  - field MinCoverTime added (Float32 at 0x18)
+- **ChaseCameraData**
+  - field TargetOffset: offset 0xa0 → 0xb0
+  - field ToWantedPositionScale: offset 0xb0 → 0xc0
+  - field TargetRotationOffset: offset 0xc0 → 0xd0
+  - field MaxViewRotationAngleDeg: offset 0xc4 → 0xd4
+  - field WantedAngleDeg: offset 0xc8 → 0xd8
+  - field WantedDistance: offset 0xcc → 0xdc
+  - field MaxDistance: offset 0xd0 → 0xe0
+  - field SnapDistance: offset 0xd4 → 0xe4
+  - field ResetDistance: offset 0xd8 → 0xe8
+  - field ForceFieldRadius: offset 0xdc → 0xec
+  - field CollisionRadius: offset 0xe0 → 0xf0
+  - field ForceFieldForceScale: offset 0xe4 → 0xf4
+  - field AwayFromTargetForceScale: offset 0xe8 → 0xf8
+  - field VelocityDrag: offset 0xec → 0xfc
+  - field MaxVelocity: offset 0xf0 → 0x100
+  - field PillMinimumCollisionRadius: offset 0xf4 → 0x104
+  - field PillMaximumCollisionRadius: offset 0xf8 → 0x108
+  - field PillMinimumCollisionLength: offset 0xfc → 0x10c
+  - field PillExpandSizeSpeedAcceleration: offset 0x100 → 0x110
+  - field LookDistanceScale: offset 0x104 → 0x114
+  - field LookDistanceInFrontOfTarget: offset 0x108 → 0x118
+  - field RollWithTargetOptionControl removed
+  - field UpdateRate: offset 0x110 → 0x11c
+  - field KeepTargetPitch: offset 0x114 → 0x120
+  - field ShouldRollWithTarget: offset 0x115 → 0x121
+  - field InheritTargetVelocity: offset 0x116 → 0x122
+  - field BypassChaseCalculations: offset 0x117 → 0x123
+  - field BypassChaseCalculationsX removed
+  - field BypassChaseCalculationsY removed
+  - field BypassChaseCalculationsZ removed
+  - field AltBypassChaseCalculationsX removed
+  - field AltBypassChaseCalculationsY removed
+  - field AltBypassChaseCalculationsZ removed
+  - field HasCollisionAgainstTarget: offset 0x11e → 0x124
+  - field IgnoreCollisionInChaseCalculations: offset 0x11f → 0x125
+  - field HasCollision: offset 0x120 → 0x126
+- **ChassisComponentData**
+  - size 176 → 160
+  - field TriggerGroundEffectOffset removed
+  - field VehicleConfig: offset 0x80 → 0x70
+  - field GearboxConfig: offset 0x84 → 0x74
+  - field CameraRelativeControlConfig: offset 0x88 → 0x78
+  - field WaterEffects: offset 0x8c → 0x7c
+  - field WaterStreakEffects: offset 0x90 → 0x80
+  - field TriggerGroundEffectImpulse: offset 0x94 → 0x84
+  - field TriggerGroundEffectHeight: offset 0x98 → 0x88
+  - field GroundEffectFadeParam: offset 0x9c → 0x8c
+  - field LandingGearLogic: offset 0xa0 → 0x90
+  - field OnImpulseModifiers: offset 0xa4 → 0x94
+  - field AlwaysFullThrottle: offset 0xa8 → 0x9c
+  - field TriggerGroundEffectUseBBCenter removed
+  - field GroundEffectOnTerrainOnly: offset 0xaa → 0x9d
+  - field AllowNegativeThrottle: offset 0xab → 0x9e
+  - field BrakeIsPowerslideWhenThrottleScale added (Float32 at 0x98)
+  - field BrakeIsPowerslideWhenThrottle added (Boolean at 0x9f)
+- **ChildComponentData**
+  - field SoundEffectStartRpm: offset 0xc4 → 0xc8
+  - field SoundEffectStopRpm: offset 0xc8 → 0xcc
+  - field AlignmentSettings: offset 0xcc → 0xd0
+  - field WorldSpacePositionLock: offset 0xd0 → 0xd4
+  - field EnableAlignToCamera: offset 0xd1 → 0xd5
+  - field ResetRotationOnPlayerExit added (Boolean at 0xd6)
+- **ClientSettings**
+  - size 400 → 404
+  - field VisualFrameInterpolation: offset 0x15e → 0x15f
+  - field DebrisClusterEnabled: offset 0x15f → 0x160
+  - field VegetationEnabled: offset 0x160 → 0x161
+  - field ForceEnabled: offset 0x161 → 0x162
+  - field WorldRenderEnabled: offset 0x162 → 0x163
+  - field TerrainEnabled: offset 0x163 → 0x164
+  - field WaterPhysicsEnabled: offset 0x164 → 0x165
+  - field OvergrowthEnabled: offset 0x165 → 0x166
+  - field EffectsEnabled: offset 0x166 → 0x167
+  - field EmittersEnabled: offset 0x167 → 0x168
+  - field PadRumbleEnabled: offset 0x168 → 0x169
+  - field JuicePlayerReportPositionEnabled: offset 0x169 → 0x16a
+  - field LipSyncEnabled: offset 0x16a → 0x16b
+  - field OnDamageSpottingEnabled: offset 0x16b → 0x16c
+  - field IgnoreClientFireRateMultiplier: offset 0x16c → 0x16d
+  - field PauseGameOnStartUp: offset 0x16d → 0x16e
+  - field SkipFirstFastLevelLoad removed
+  - field HavokCaptureToFile: offset 0x183 → 0x184
+  - field UseMouseAndKeyboardSystem: offset 0x184 → 0x185
+  - field UseGlobalGamePadInput: offset 0x185 → 0x186
+  - field ShowBuildId: offset 0x186 → 0x187
+  - field ExtractPersistenceInformation: offset 0x187 → 0x188
+  - field EnableRestTool: offset 0x188 → 0x189
+  - field LocalVehicleSimulationEnabled: offset 0x189 → 0x18a
+  - field AsyncClientBulletEntity: offset 0x18a → 0x18b
+  - field AutoUnspawnDynamicObjects: offset 0x18b → 0x18c
+  - field QuitGameOnServerDisconnect: offset 0x18c → 0x18d
+  - field DebugTrackAllPlayersInSpawnScreen: offset 0x18d → 0x18e
+  - field UseOldKillerCamera: offset 0x18e → 0x18f
+  - field LuaOptionSetEnable: offset 0x18f → 0x190
+  - field VsyncDuringLoadingScreenEnable added (Boolean at 0x15e)
+  - field HavokVDBShowsRaycastWorld added (Boolean at 0x183)
+  - field FrameInterpolationAudioUpdate added (Boolean at 0x191)
+- **ClimbLadderBinding**
+  - size 120 → 140
+  - field LadderVariation added (AntRef at 0x78)
+- **ClimbLadderComponentData**
+  - size 256 → 272
+  - field FreeLook: offset 0xf4 → 0x108
+- **ClimbingStateData**
+  - size 52 → 56
+  - field ClimbOffVerticalTime: offset 0x28 → 0x2c
+  - field ClimbOffHorizontalDistance: offset 0x2c → 0x30
+  - field ClimbOffHorizontalTime: offset 0x30 → 0x34
+  - field ClimbOffVerticalDistanceGrapple added (Float32 at 0x28)
+- **CombatAreaTriggerEntityData**
+  - field UseTransitionGeometry added (Boolean at 0x6f)
+- **CommanderActionBaseData**
+  - size 36 → 32
+  - field WarmUpDuration removed
+  - field ExecutionDuration removed
+  - field CoolDownDurationAfterExecution removed
+  - field CoolDownDurationAfterEnabling removed
+  - field CoolDownDurationAfterAbortingWarmUp removed
+  - field InstanceExecutionDuration added (Float32 at 0x10)
+  - field MaxInstanceAmount added (Int32 at 0x14)
+  - field CoolDownDuration added (Float32 at 0x18)
+  - field AllowRemovalOfFirstInstance added (Boolean at 0x1c)
+- **CommanderActionType**
+  - member CommanderActionType_SectorScan removed
+  - member CommanderActionType_SectorJam removed
+  - member CommanderActionType_Order: 2 → 0
+  - member CommanderActionType_SupplyDrop removed
+  - member CommanderActionType_VehicleSpawn removed
+  - member CommanderActionType_DefenseDrop removed
+  - member CommanderActionType_PromoteSquad removed
+  - member CommanderActionType_LaunchTomahawk removed
+  - member CommanderActionType_RadarScan removed
+  - member CommanderActionType_EarlyWarning removed
+  - member CommanderActionType_InfantryScan removed
+  - member CommanderActionType_VehicleScan removed
+  - member CommanderActionType_SatelliteEMP removed
+  - member CommanderActionType_GunshipDeploy removed
+  - member CommanderActionType_HighValueTarget removed
+  - member CommanderActionType_ReinforceSquad removed
+  - member CommanderActionType_SquadWipeProtection removed
+  - member CommanderActionType_ProxyAttack removed
+  - member CommanderActionType_Communication: 18 → 1
+  - member CommanderActionType_ParaDrop removed
+  - member CommanderActionType_Count: 20 → 13
+  - member CommanderActionType_None: 21 → 14
+  - member CommanderActionType_LogicBomb added (2)
+  - member CommanderActionType_Icebreaker added (3)
+  - member CommanderActionType_Ping added (4)
+  - member CommanderActionType_DOS added (5)
+  - member CommanderActionType_HackerVehicleSpawn added (6)
+  - member CommanderActionType_HackerPromoteSquad added (7)
+  - member CommanderActionType_Trace added (8)
+  - member CommanderActionType_Reroute added (9)
+  - member CommanderActionType_Hotspot added (10)
+  - member CommanderActionType_BackDoor added (11)
+  - member CommanderActionType_BackDoorToggle added (12)
+- **CommanderEntityData**
+  - size 176 → 192
+  - field Team: offset 0x70 → 0x74
+  - field Kit: offset 0x74 → 0x78
+  - field CommanderActionDisplayTime: offset 0x78 → 0x7c
+  - field CommanderViewWidth: offset 0x7c → 0x80
+  - field TopDownCameraSpeed: offset 0x80 → 0x84
+  - field SquadRequestDuration: offset 0x84 → 0x88
+  - field InitialMutinyDisabledDuration: offset 0x88 → 0x8c
+  - field MutinyThreshold: offset 0x8c → 0x90
+  - field MutinyDuration: offset 0x90 → 0x94
+  - field RatingCooldown: offset 0x94 → 0x98
+  - field LocalEMPPulseDuration: offset 0x98 → 0x9c
+  - field GlobalEMPDuration: offset 0x9c → 0xa0
+  - field SquadBarPointsPerSegment: offset 0xa0 → 0xa4
+  - field SquadBarActions: offset 0xa4 → 0xa8
+  - field GlobalActions: offset 0xa8 → 0xac
+  - field AdjustCameraToTerrain: offset 0xac → 0xb0
+  - field Tunables added (DataContainer at 0x70)
+- **CompareBoolEntityData**
+  - size 20 → 24
+  - field FireOnlyIfHackDetected added (Boolean at 0x14)
+- **ConeOutputNodeConfigData**
+  - field OutsideGain: offset 0x34 → 0x38
+  - field PanSize: offset 0x38 → 0x3c
+  - field BleedMinDistance: offset 0x3c → 0x50
+  - field BleedMaxDistance: offset 0x50 → 0x54
+  - field HFDampingAngle: offset 0x54 → 0x58
+  - field ReverbAttenuationCurve: offset 0x58 → 0x5c
+  - field ReverbGain: offset 0x60 → 0x64
+- **ConeOutputNodeData**
+  - size 208 → 224
+  - field PositionX: offset 0x58 → 0x64
+  - field Direction: offset 0x60 → 0x90
+  - field PositionY: offset 0x70 → 0x6c
+  - field PositionZ: offset 0x78 → 0x74
+  - field InnerAngle: offset 0x80 → 0x7c
+  - field OuterAngle: offset 0x88 → 0x84
+  - field OutsideGain: offset 0x90 → 0x8c
+  - field PanSize: offset 0x94 → 0xa0
+  - field BleedMinDistance: offset 0x98 → 0xa4
+  - field BleedMaxDistance: offset 0x9c → 0xa8
+  - field CenterLevel: offset 0xa0 → 0xac
+  - field LfeLevel: offset 0xa8 → 0xb4
+  - field HFDampingAngle: offset 0xb0 → 0xbc
+  - field ReverbAttenuationCurve: offset 0xb4 → 0xc0
+  - field ReverbGain: offset 0xbc → 0xc8
+  - field ReverbMode: offset 0xc0 → 0xcc
+  - field ReverbSend: offset 0xc4 → 0xd0
+  - field PanPlugin: offset 0xc8 → 0xd4
+  - field ReverbSendPlugin: offset 0xcb → 0xd7
+- **CongestionControlSettings**
+  - size 52 → 60
+  - field Enabled: offset 0x30 → 0x38
+  - field MoveFrequencyDividerBest added (UInt32 at 0x30)
+  - field MoveFrequencyDividerWorst added (UInt32 at 0x34)
+- **ConsumableUnlock**
+  - size 56 → 64
+- **ControllableChaseCameraData**
+  - size 320 → 368
+  - field RotateSpeedMultiplier: offset 0x130 → 0x134
+  - field RotateMinUpDown: offset 0x134 → 0x138
+  - field RotateMaxUpDown: offset 0x138 → 0x13c
+  - field UseTargetRelativePitch removed
+  - field MinDistance added (Float32 at 0x130)
+  - field DeadZoneSize added (Float32 at 0x140)
+  - field TrackingZoneSize added (Float32 at 0x144)
+  - field TrackingSpeed added (Float32 at 0x148)
+  - field MinSpeed added (Float32 at 0x14c)
+  - field Acceleration added (Float32 at 0x150)
+  - field MaxSpeed added (Float32 at 0x154)
+  - field MaxAcceleration added (Float32 at 0x158)
+  - field TargetRotationOffset added (Float32 at 0x15c)
+  - field ShouldPitchWithTarget added (Boolean at 0x160)
+  - field ShouldYawWithTarget added (Boolean at 0x161)
+  - field KeepTargetPitch added (Boolean at 0x162)
+- **ControllableEntityData**
+  - field IgnorePhysicsCorrection added (Boolean at 0x91)
+- **CoverControlSettings**
+  - size 24 → 28
+  - field AllowSuppression: offset 0x14 → 0x18
+  - field TakeCoverWhenDamagedTime added (Float32 at 0x14)
+- **CoverPeekBinding**
+  - size 120 → 100
+  - field WeaponDown removed
+- **CoverPeekEntityData**
+  - size 144 → 124
+  - field DetectDistanceForward: offset 0x84 → 0x70
+  - field DetectDistanceHorizontal: offset 0x88 → 0x74
+  - field OverEnabled: offset 0x8c → 0x78
+  - field HorizEnabled: offset 0x8d → 0x79
+- **CoverWaypointData**
+  - size 160 → 176
+- **CriteriaData**
+  - size 52 → 60
+  - field ParamX: offset 0x14 → 0x18
+  - field ParamY: offset 0x18 → 0x1c
+  - field OrParamsX: offset 0x1c → 0x20
+  - field CriteriaType: offset 0x20 → 0x24
+  - field DescriptionSid: offset 0x24 → 0x28
+  - field ScaleFactor: offset 0x28 → 0x2c
+  - field Scale: offset 0x2c → 0x30
+  - field ShouldSummarize: offset 0x30 → 0x34
+  - field ShouldHide: offset 0x31 → 0x35
+  - field CountEvents: offset 0x32 → 0x36
+  - field ScoringBucketValue added (UInt32 at 0x14)
+  - field Export added (Boolean at 0x37)
+  - field LegendaryClone added (Boolean at 0x38)
+- **CriteriaType**
+  - member CriteriaType_GLOBAL_AllTimeTotal: 6 → 8
+  - member CriteriaType_GLOBAL_HighestValue: 7 → 9
+  - member CriteriaType_GLOBAL_HighestValueAlways: 8 → 10
+  - member CriteriaType_GLOBAL_HighestValueInASpawn: 9 → 11
+  - member CriteriaType_GLOBAL_LowestValueAlways: 10 → 14
+  - member CriteriaType_IfNotTrue: 11 → 15
+  - member CriteriaType_IAD_InADeathStreak: 12 → 16
+  - member CriteriaType_LAST_ITEM: 13 → 19
+  - member CriteriaType_LEVEL_BelowLimitValue added (6)
+  - member CriteriaType_LEVEL_ByEpisode added (7)
+  - member CriteriaType_GLOBAL_HighestTotal added (12)
+  - member CriteriaType_GLOBAL_SetTotal added (13)
+  - member CriteriaType_IAR_InASingleRound added (17)
+  - member CriteriaType_SBT_ScoringBucketTotal added (18)
+- **CustomizationUnlockParts**
+  - size 20 → 24
+  - field DefaultSelectionIndex: offset 0xc → 0x10
+  - field SelectableUnlocks: offset 0x10 → 0x14
+  - field PurchaseGate added (DataContainer at 0xc)
+- **CustomizeCharacterData**
+  - field RememberVisualState added (Boolean at 0x1e)
+- **CustomizeSoldierData**
+  - size 48 → 52
+  - field KeepCurrentActiveSlot: offset 0x2c → 0x30
+  - field RemoveAllExistingWeapons: offset 0x2d → 0x31
+  - field DisableDeathPickup: offset 0x2e → 0x32
+  - field DeathPickupPerWeaponList added (DataContainer[] at 0x2c)
+- **CustomizeSoldierEntityData**
+  - field AutoPreloadOnCreation: offset 0x14 → 0x15
+  - field IncludeClient1pPreload added (Boolean at 0x14)
+- **DOTGiverComponentData**
+  - size 160 → 144
+  - field AoEOcclusionRaycastStartOffset removed
+  - field AoERadius: offset 0x70 → 0x60
+  - field AoEDuration: offset 0x74 → 0x64
+  - field AoEMaxOcclusionRaycastRadius removed
+  - field DoTDuration: offset 0x7c → 0x68
+  - field DoTTickDuration: offset 0x80 → 0x6c
+  - field DoTTickDamage: offset 0x84 → 0x70
+  - field DoTSuppressionValue: offset 0x88 → 0x74
+  - field AoEInfiniteDuration: offset 0x8c → 0x7c
+  - field AoEIgnoreObstructed removed
+  - field DoTDontDamageShielded: offset 0x8e → 0x7d
+  - field DamageAll: offset 0x8f → 0x7e
+  - field DamageVehicles: offset 0x90 → 0x7f
+  - field DamageCharacters: offset 0x91 → 0x80
+  - field DamageBangers: offset 0x92 → 0x81
+  - field SuppressionType added (SuppressionEnum at 0x78)
+  - field DamageFriendlyWhenFFEnabled added (Boolean at 0x82)
+- **DamageAreaTriggerEntityData**
+  - field DamageProjectiles removed
+  - field IsExplosionDamage added (Boolean at 0x6f)
+- **DeathExperienceEntityData**
+  - field MinimumHeightOverTerrain: offset 0x4c → 0x50
+  - field RotationBlendFactor: offset 0x50 → 0x54
+  - field InnerRadius: offset 0x54 → 0x58
+  - field OuterRadius: offset 0x58 → 0x5c
+  - field VictimFocusingDistance: offset 0x5c → 0x60
+  - field CapsuleRadius: offset 0x60 → 0x64
+  - field CollisionEnabled: offset 0x64 → 0x68
+  - field ForgettingKillerFovResetSpeed added (Float32 at 0x4c)
+- **DebrisClusterData**
+  - field OnPartCollisionEnable: offset 0xd5 → 0xd6
+  - field KillPartsOnCollision: offset 0xd6 → 0xd7
+  - field DeactivatePartsOnSleep: offset 0xd7 → 0xd8
+  - field SpawnExplosionOnFirstImpactOnly: offset 0xd8 → 0xd9
+  - field NoCollisionGen3 added (Boolean at 0xd5)
+- **DecalSettings**
+  - size 40 → 96
+  - alignment 4 → 16
+  - field DecalImpactLifetimeMs: offset 0x10 → 0x20
+  - field DecalImpactPoolSize: offset 0x14 → 0x24
+  - field StaticBufferMaxVertexCount: offset 0x18 → 0x28
+  - field RingBufferMaxVertexCount: offset 0x1c → 0x2c
+  - field Enable: offset 0x20 → 0x50
+  - field DrawEnable: offset 0x21 → 0x51
+  - field SystemEnable: offset 0x22 → 0x52
+  - field SystemEnable2: offset 0x23 → 0x53
+  - field DrawDecalReflectionOnBreakableModelEnable: offset 0x24 → 0x54
+  - field DebugMemUsageEnable: offset 0x25 → 0x55
+  - field DebugWarningsEnable: offset 0x26 → 0x56
+  - field NvidiaStreamOutputWorkaroundEnable: offset 0x27 → 0x57
+  - field OffscreenDecalRenderTargetClearColor added (Vec4 at 0x10)
+  - field OffscreenDecalRenderTargetWidth added (UInt32 at 0x30)
+  - field OffscreenDecalRenderTargetHeight added (UInt32 at 0x34)
+  - field OffscreenDecalAtlasRenderTargetWidth added (UInt32 at 0x38)
+  - field OffscreenDecalAtlasRenderTargetHeight added (UInt32 at 0x3c)
+  - field OffscreenDecalTextureEntryCount added (UInt32 at 0x40)
+  - field OffscreenDecalResourceAllocType added (OffscreenDecalResourceAlloc at 0x44)
+  - field SkipExpensiveMeshThreshold added (UInt32 at 0x48)
+  - field MaxTriProcessLimitPerUpdate added (UInt32 at 0x4c)
+  - field OffscreenDecalSystemEnable added (Boolean at 0x58)
+  - field OffscreenDecalRenderTargetClear added (Boolean at 0x59)
+  - field OffscreenDecalRenderDrawDebug added (Boolean at 0x5a)
+- **DecalTemplateData**
+  - size 88 → 120
+  - field SortingPriority: offset 0x54 → 0x70
+  - field Projected: offset 0x55 → 0x71
+  - field ProjectMultiple: offset 0x56 → 0x72
+  - field OffscreenShader added (SurfaceShaderInstanceDataStruct at 0x54)
+  - field OffscreenMinimumSize added (Float32 at 0x68)
+  - field MaxTriangles added (Int32 at 0x6c)
+  - field OffscreenEnabled added (Boolean at 0x73)
+  - field ProjectMultipleOnBangers added (Boolean at 0x74)
+- **DefibrillatorWeaponData**
+  - size 64 → 68
+  - field AttackTime: offset 0x10 → 0x14
+  - field FullHealthTime: offset 0x14 → 0x18
+  - field InitialStartHealth: offset 0x18 → 0x1c
+  - field MaxAngleToVictimXZ: offset 0x1c → 0x20
+  - field DefibActionCooldownTime: offset 0x20 → 0x24
+  - field MaxClientBodyDistance: offset 0x24 → 0x28
+  - field UpgradeWeaponData: offset 0x28 → 0x2c
+  - field ClientSideRevive: offset 0x3c → 0x40
+  - field ClientSideKillInVehicles removed
+- **DelayEntityData**
+  - field FireOnlyIfHackDetected added (Boolean at 0x17)
+- **DetonatedWeaponData**
+  - size 24 → 28
+  - field LockingController: offset 0x10 → 0x14
+  - field Range: offset 0x14 → 0x18
+- **DifficultyData**
+  - size 144 → 192
+  - field ReadableName: offset 0x30 → 0x50
+  - field HumanHealthModifier: offset 0x34 → 0x54
+  - field FriendsHealthModifier: offset 0x38 → 0x58
+  - field EnemiesHealthModifier: offset 0x3c → 0x5c
+  - field FriendlyDamageModifier: offset 0x40 → 0x60
+  - field VehicleDamageModifier: offset 0x44 → 0x64
+  - field HumanInCriticalHealth: offset 0x48 → 0x68
+  - field HumanInCriticalHealthDamageModifier: offset 0x4c → 0x6c
+  - field HumanRegenerationRateModifier: offset 0x50 → 0x70
+  - field CriticalFakeImmortalModifier: offset 0x54 → 0x74
+  - field InteractiveManDownDamageModifier: offset 0x58 → 0x78
+  - field InteractiveManDownTimeMultiplier: offset 0x5c → 0x7c
+  - field InteractiveManDownReviveTime: offset 0x60 → 0x80
+  - field AdrenalineKillLimit: offset 0x64 → 0x84
+  - field AttractDistanceFallOffModifier: offset 0x68 → 0x88
+  - field AttractSoftZoneModifier: offset 0x70 → 0x90
+  - field AttractUserInputMultiplierModifier: offset 0x74 → 0x94
+  - field SnapZoomPostTimeNoInputModifier: offset 0x78 → 0x98
+  - field SnapZoomPostTimeModifier: offset 0x7c → 0x9c
+  - field SuckZoomModifier: offset 0x80 → 0xa0
+  - field AiBulletDamageHumanCooldown: offset 0x84 → 0xac
+  - field AIData: offset 0x88 → 0xb0
+  - field UsePitchZoomSnap: offset 0x8c → 0xb4
+  - field VehicleStickyBoxModifier added (Vec3 at 0x30)
+  - field VehicleSnapBoxModifier added (Vec3 at 0x40)
+  - field VehicleSnapZoomPostTimeNoInputModifier added (Float32 at 0xa4)
+  - field VehicleSnapZoomPostTimeModifier added (Float32 at 0xa8)
+- **DirectOutputNodeData**
+  - size 88 → 100
+- **DofComponentData**
+  - field DebugDrawFocusPlane: offset 0xc1 → 0xc2
+  - field IronsightsDofActive: offset 0xc2 → 0xc3
+  - field IronsightsDofCircleBlur: offset 0xc3 → 0xc4
+  - field Gen3Disable added (Boolean at 0xc1)
+- **DogTagData**
+  - size 76 → 84
+  - field NameSID: offset 0x2c → 0x38
+  - field DescriptionSID: offset 0x30 → 0x3c
+  - field ImageName: offset 0x34 → 0x40
+  - field RarenessLevel: offset 0x38 → 0x44
+  - field SmallImageName removed
+  - field Category: offset 0x40 → 0x48
+  - field InvertText: offset 0x44 → 0x4c
+  - field IsAlwaysAvailable: offset 0x45 → 0x4d
+  - field ExcludedOnXenon: offset 0x46 → 0x4f
+  - field ExcludedOnPs3: offset 0x47 → 0x50
+  - field ExcludedOnWin32: offset 0x48 → 0x51
+  - field ExcludedOnGen4a: offset 0x49 → 0x52
+  - field ExcludedOnGen4b: offset 0x4a → 0x53
+  - field IsViral added (Boolean at 0x4e)
+- **DynamicAOComponentData**
+  - size 160 → 192
+  - field Realm: offset 0x70 → 0x80
+  - field SsaoFade: offset 0x74 → 0x88
+  - field SsaoRadius: offset 0x78 → 0x8c
+  - field SsaoMaxDistanceInner: offset 0x7c → 0x90
+  - field SsaoMaxDistanceOuter: offset 0x80 → 0x94
+  - field HbaoRadius: offset 0x84 → 0x98
+  - field HbaoAngleBias: offset 0x88 → 0x9c
+  - field HbaoAttenuation: offset 0x8c → 0xa0
+  - field HbaoContrast: offset 0x90 → 0xa4
+  - field HbaoMaxFootprintRadius: offset 0x94 → 0xa8
+  - field HbaoPowerExponent: offset 0x98 → 0xac
+  - field Enable: offset 0x9c → 0xb0
+  - field OcclusionColor added (Vec3 at 0x70)
+  - field AOType added (DynamicAOType at 0x84)
+- **DynamicWeaponPickupEntityData**
+  - size 224 → 256
+  - field WeaponSlots: offset 0xd0 → 0xf0
+- **EffectEntityData**
+  - size 128 → 144
+  - field StartDelay: offset 0x74 → 0x7c
+  - field ResetInstanceWhenStarted: offset 0x78 → 0x80
+  - field AttachToSpawnSurface: offset 0x79 → 0x81
+  - field Enable: offset 0x7a → 0x82
+  - field TooCrowdedRadius added (Float32 at 0x74)
+  - field MaxInstanceCountTooCrowdedRadius added (Int32 at 0x78)
+- **EffectReferenceObjectData**
+  - size 112 → 128
+  - field AutoStart: offset 0x60 → 0x70
+- **EmitterEntityData**
+  - size 160 → 176
+  - field Emitter: offset 0x80 → 0x90
+  - field SpawnProbability: offset 0x84 → 0x94
+  - field LocalPlayerOnly: offset 0x94 → 0xa5
+  - field DrawOrderSlot added (UInt8 at 0xa4)
+- **EmitterExclusionVolumeData**
+  - size 96 → 112
+  - field FadeAndKill added (Boolean at 0x60)
+- **EmitterTemplateData**
+  - field RepeatParticleSpawning: offset 0xb4 → 0xb8
+  - field FollowSpawnSource: offset 0xb5 → 0xb9
+  - field KillParticlesWithEmitter: offset 0xb6 → 0xba
+  - field ExclusionVolumeCullEnable removed
+  - field Emissive: offset 0xb8 → 0xbb
+  - field Opaque: offset 0xb9 → 0xbc
+  - field ForceNiceSorting: offset 0xba → 0xbe
+  - field LocalSpace: offset 0xbb → 0xbf
+  - field CameraSpace: offset 0xbc → 0xc0
+  - field TransparencySunShadowEnable: offset 0xbd → 0xc1
+  - field CastPlanarReflectionEnable: offset 0xbe → 0xc2
+  - field ForceFullRes: offset 0xbf → 0xc3
+  - field FogFade: offset 0xc0 → 0xc5
+  - field AcceptGlobalParameter1: offset 0xc1 → 0xc6
+  - field AcceptGlobalParameter2: offset 0xc2 → 0xc7
+  - field AcceptGlobalParameter3: offset 0xc3 → 0xc8
+  - field UseOfCustomParamRandomSpawnValuesEnabled: offset 0xc4 → 0xc9
+  - field EmitterWindEvaluationEnable: offset 0xc5 → 0xcb
+  - field EmittableWindEvaluationEnable: offset 0xc6 → 0xcc
+  - field GroupEmittersWithSameBaseTextureOnly: offset 0xc7 → 0xcd
+  - field FacingRatioToAlpha added (Float32 at 0xb4)
+  - field RecieveVertexShadows added (Boolean at 0xbd)
+  - field ForceHalfRes added (Boolean at 0xc4)
+  - field SkipNearCameraFade added (Boolean at 0xca)
+- **EngineComponentData**
+  - field OutputIsEngineInWater added (Boolean at 0x6d)
+- **EngineConfigData**
+  - field MaxReverseSpeed: offset 0x38 → 0x3c
+  - field Boost: offset 0x3c → 0x40
+  - field MaxVehicleHeightOffset: offset 0x58 → 0x5c
+  - field MaxSpeed added (Float32 at 0x38)
+- **EnlightenDataAsset**
+  - size 96 → 112
+  - field DynamicEnable: offset 0x54 → 0x60
+  - field LoadDebugData: offset 0x55 → 0x61
+  - field DynamicXenonEnable: offset 0x56 → 0x62
+  - field DynamicPs3Enable: offset 0x57 → 0x63
+  - field GridBasedSystemGeneration: offset 0x58 → 0x64
+  - field VoxelBasedLeafClustering: offset 0x59 → 0x65
+  - field PixelStitchingEnable: offset 0x5a → 0x66
+  - field EdgeStitchingEnable: offset 0x5b → 0x67
+  - field TerrainEnable: offset 0x5c → 0x68
+  - field TriangleCullingThreshold added (Float32 at 0x54)
+  - field SampleCullingThreshold added (Float32 at 0x58)
+  - field BackFaceTolerance added (Float32 at 0x5c)
+- **EntryComponentData**
+  - size 192 → 208
+  - field HudData: offset 0x84 → 0x90
+  - field EntryOrderNumber: offset 0x90 → 0x9c
+  - field EnterImpulse: offset 0x94 → 0xa0
+  - field EntryRadius: offset 0x98 → 0xa4
+  - field SoldierTransitionInvisbleTime: offset 0x9c → 0xa8
+  - field NumberOfStances: offset 0xa0 → 0xac
+  - field EntrySpottingSettings: offset 0xa4 → 0xb0
+  - field EntryComponentSound: offset 0xa8 → 0xb4
+  - field TriggerEventOnKey: offset 0xac → 0xb8
+  - field ForbiddenForHuman: offset 0xb0 → 0xbc
+  - field IsAllowedToExitInAir: offset 0xb1 → 0xbf
+  - field IsShielded: offset 0xb2 → 0xc0
+  - field LockSoldierAimingToEntry: offset 0xb3 → 0xc1
+  - field ShowSoldierInEntry: offset 0xb4 → 0xc2
+  - field Show1pSoldierInEntry: offset 0xb5 → 0xc3
+  - field StancesEnabled: offset 0xb6 → 0xc4
+  - field ShowSoldierWeaponInEntry: offset 0xb7 → 0xc5
+  - field Show1pSoldierInEntryForPlayerOnly: offset 0xb8 → 0xc6
+  - field Show3pSoldierWeaponInEntry: offset 0xb9 → 0xc7
+  - field ShowSoldierGearInEntry: offset 0xba → 0xc8
+  - field PoseConstraints: offset 0xbb → 0xc9
+  - field AllowRagdollFromEntry: offset 0xbe → 0xcc
+  - field RecenteringRate added (Float32 at 0x84)
+  - field ActivityTimeout added (Float32 at 0x88)
+  - field ActivityList added (Int32[] at 0x8c)
+  - field UseGamePadRecentering added (Boolean at 0xbd)
+  - field GamePadRecenterActive added (Boolean at 0xbe)
+- **EntryInputActionMapsData**
+  - size 24 → 28
+  - field ActionMapSettingsScheme: offset 0xc → 0x10
+  - field DefaultInputActionMap: offset 0x10 → 0x14
+  - field InputActionMaps: offset 0x14 → 0x18
+  - field HiddenID added (UInt32 at 0xc)
+- **EventAndGateEntityData**
+  - size 20 → 24
+  - field FireOnlyIfHackDetected added (Boolean at 0x14)
+- **EventGateEntityData**
+  - field FireOnlyIfHackDetected added (Boolean at 0x11)
+- **EventSplitterEntityData**
+  - field FireOnlyIfHackDetected added (Boolean at 0x11)
+- **EventTrackData**
+  - size 36 → 40
+  - field FireEventsUponSkip: offset 0x20 → 0x24
+  - field UpdatePropertiesAtEvents: offset 0x21 → 0x25
+  - field AntiEventId added (Int32 at 0x20)
+- **ExplosionEntityData**
+  - field UseEntityTransformForDetonationEffect: offset 0x9d → 0x9e
+  - field SecondaryMaterialsActive: offset 0x9e → 0x9f
+  - field HasStunEffect: offset 0x9f → 0xa0
+  - field DisableOcclusion: offset 0xa0 → 0xa1
+  - field DisableStaticEntityOcclusion: offset 0xa1 → 0xa2
+  - field TriggerImpairedHearing: offset 0xa2 → 0xa3
+  - field Enabled: offset 0xa3 → 0xa5
+  - field UseFriendlyEffectForDamageGiver added (Boolean at 0x9d)
+  - field IsAIAnonymous added (Boolean at 0xa4)
+- **ExplosionPackEntityData**
+  - size 336 → 368
+  - field WorldIconOffset: offset 0x100 → 0x110
+  - field SoldierDetonationData: offset 0x110 → 0x120
+  - field ExplosionPackTriggers: offset 0x124 → 0x134
+  - field GravityScale: offset 0x128 → 0x138
+  - field TimeToLiveOnPlayerDeath: offset 0x12c → 0x13c
+  - field Health: offset 0x130 → 0x140
+  - field SpottedTime: offset 0x134 → 0x144
+  - field DefuseRadius: offset 0x138 → 0x148
+  - field IconName: offset 0x13c → 0x14c
+  - field IsDestructible: offset 0x140 → 0x15d
+  - field ReceivesExplosionDamage: offset 0x141 → 0x15e
+  - field ShowInSpectatorUI: offset 0x142 → 0x161
+  - field DisarmExplosion added (DataContainer at 0x150)
+  - field DetonationDelay added (Float32 at 0x154)
+  - field TimeToLiveOnPlayerSwitchTeams added (Float32 at 0x158)
+  - field IsAttachableToVehicles added (Boolean at 0x15c)
+  - field AllowFriendlyInteraction added (Boolean at 0x15f)
+  - field AllowEnemyInteraction added (Boolean at 0x160)
+  - field Disarmable added (Boolean at 0x162)
+  - field IgnoreFriendlyFireRules added (Boolean at 0x163)
+  - field IsAffectedByRFJammer added (Boolean at 0x164)
+- **FPSCameraData**
+  - size 224 → 240
+  - field TurnEffectSettings: offset 0xa0 → 0xb0
+  - field BlurEffectSettings: offset 0xc0 → 0xd0
+  - field FOV: offset 0xd8 → 0xe8
+- **FaceAnimationWaveMapping**
+  - size 8 → 12
+  - field VariationIndex added (UInt8 at 0x8)
+- **FaceAnimationWaveMappings**
+  - size 52 → 72
+  - field Mappings: offset 0x30 → 0x44
+  - field OnInterruptedTalking added (AntRef at 0x30)
+- **FactionId**
+  - member FactionNeutral removed
+  - member FactionUS removed
+  - member FactionRUS removed
+  - member FactionMEC removed
+  - member FactionIdCount removed
+  - member FactionInvalid removed
+  - member FactionId_Neutral added (0)
+  - member FactionId_SWAT added (1)
+  - member FactionId_Thieves added (2)
+  - member FactionId_Detectives added (3)
+  - member FactionId_Bangers added (4)
+  - member FactionId_Count added (5)
+  - member FactionId_Unset added (6)
+- **FadeEntityData**
+  - field FireOnlyIfHackDetected added (Boolean at 0x1a)
+- **FieldUpgradeScoringHandlerData**
+  - size 8 → 12
+  - field UnlockScores added (Float32[] at 0x8)
+- **FireEffectData**
+  - field UseAsMuzzleOffset added (Boolean at 0x49)
+- **FireLogicData**
+  - size 172 → 160
+  - field DelayBetweenBursts removed
+  - field PreFireDelayZoomed removed
+  - field PreFireRequireHold removed
+  - field AutomaticDelay: offset 0x90 → 0x88
+  - field ReloadLogic: offset 0x94 → 0x8c
+  - field ReloadType: offset 0x98 → 0x90
+  - field FireLogicType: offset 0x9c → 0x94
+  - field FireLogicTypeArray: offset 0xa0 → 0x98
+  - field HoldOffReloadUntilFireRelease: offset 0xa4 → 0x9c
+  - field HoldOffReloadUntilZoomRelease: offset 0xa5 → 0x9d
+  - field ForceReloadActionOnFireTrigger: offset 0xa6 → 0x9e
+  - field AlwaysAutoReload: offset 0xa7 → 0x9f
+  - field ZoomTransitionDisableFire removed
+  - field QuickSwitchBackDelay added (Float32 at 0x68)
+- **FireLogicType**
+  - member fltCount: 6 → 7
+  - member fltSecondaryFire added (6)
+- **FiringFunctionData**
+  - field FireEffects1p: offset 0x120 → 0x130
+  - field FireEffects3p: offset 0x124 → 0x134
+  - field Sound: offset 0x128 → 0x138
+  - field FireLogic: offset 0x12c → 0x13c
+  - field Ammo: offset 0x1d8 → 0x1dc
+  - field SelfHealTimeWhenDeployed: offset 0x1fc → 0x200
+  - field UsePrimaryAmmo: offset 0x200 → 0x204
+  - field UnlimitedAmmoForAI: offset 0x201 → 0x205
+- **FlagComponentData**
+  - field UseTransformOverride: offset 0xa4 → 0xa8
+  - field AttachData added (FlagAttachData[] at 0xa4)
+  - field DrawModel added (Boolean at 0xa9)
+- **FlatOutputNodeConfigData**
+  - size 76 → 80
+  - field WorldAngle: offset 0x34 → 0x38
+  - field Angle: offset 0x38 → 0x3c
+  - field ReverbAttenuationCurve: offset 0x3c → 0x40
+  - field ReverbGain: offset 0x44 → 0x48
+  - field IsWorldAligned: offset 0x48 → 0x4c
+- **FlatOutputNodeData**
+  - size 140 → 152
+  - field WorldAngle: offset 0x58 → 0x64
+  - field Angle: offset 0x5c → 0x68
+  - field ReverbAttenuationCurve: offset 0x60 → 0x6c
+  - field ReverbGain: offset 0x68 → 0x74
+  - field ReverbMode: offset 0x6c → 0x78
+  - field ReverbSend: offset 0x70 → 0x7c
+  - field CenterLevel: offset 0x74 → 0x80
+  - field LfeLevel: offset 0x7c → 0x88
+  - field IsWorldAligned: offset 0x84 → 0x90
+  - field PanPlugin: offset 0x85 → 0x91
+  - field ReverbSendPlugin: offset 0x88 → 0x94
+- **FreeStreamingChunksSettings**
+  - size 32 → 40
+  - alignment 4 → 8
+  - field DefaultLoadMask: type Int32 → UInt64
+  - field SuperBundles: offset 0x14 → 0x18
+  - field ChunkSuperBundles: offset 0x18 → 0x1c
+  - field LoadMasks: type Int32[] → UInt64[]
+  - field LoadMasks: offset 0x1c → 0x20
+- **FriendZoneEntityData**
+  - size 32 → 36
+  - field Enabled: offset 0x1c → 0x20
+  - field CountCorpsesForAllTeams: offset 0x1d → 0x21
+  - field InitialZoneRandomized: offset 0x1e → 0x22
+  - field MinFriendZonesToChooseFrom added (Int32 at 0x1c)
+- **FrontEndComponentData**
+  - size 32 → 36
+  - field BecomeLegendaryTimeOutTime added (Int32 at 0x20)
+- **GameInteractionEntityData**
+  - size 208 → 272
+  - field InteractionEntityType: offset 0x84 → 0xb4
+  - field InteractionSid: offset 0x88 → 0xb8
+  - field Blink removed
+  - field InteractingSid: offset 0x90 → 0xbc
+  - field NameSid: offset 0x94 → 0xc0
+  - field InteractionVerticalOffset: offset 0x98 → 0xc4
+  - field FriendlyTextSid: offset 0x9c → 0xd0
+  - field EnemyTextSid: offset 0xa0 → 0xd4
+  - field CapturepointVerticalOffset: offset 0xa4 → 0xd8
+  - field LicensesNeeded removed
+  - field ConsumablesDisabling removed
+  - field IconName: offset 0xb0 → 0xdc
+  - field IconBehavior: offset 0xb4 → 0xe0
+  - field TacticalRadius: offset 0xb8 → 0xe4
+  - field ShrinkSnap: offset 0xbc → 0x102
+  - field ShowAsCapturePoint: offset 0xbd → 0x103
+  - field FriendlyInteractionEnabled: offset 0xbe → 0x104
+  - field EnemyInteractionEnabled: offset 0xbf → 0x105
+  - field ForceSnap: offset 0xc0 → 0x107
+  - field MinHoldToInteractTime added (Float32 at 0x84)
+  - field GamepadHoldToInteractTime added (Float32 at 0x88)
+  - field OffsetFromCenter added (Vec2 at 0x8c)
+  - field MaxPlayersHelping added (Int32 at 0x94)
+  - field TimeLeftToInteract added (Float32 at 0x98)
+  - field TimeLeftToInteractScreenOffset added (Vec2 at 0x9c)
+  - field TimeLeftToInteractScreenOffset_Interacting added (Vec2 at 0xa4)
+  - field TimeLeftToInteractOrderVerticalOffset added (Float32 at 0xac)
+  - field TimeLeftToInteractOrderVerticalOffset_Interacting added (Float32 at 0xb0)
+  - field InteractionPixelOffset added (Vec2 at 0xc8)
+  - field HoldTimeout added (Float32 at 0xe8)
+  - field UIOwnerTeamId added (TeamId at 0xec)
+  - field InteractionKey added (CString at 0xf0)
+  - field SatelliteMapIconPixelOffset added (Vec2 at 0xf4)
+  - field UseScreenSpace added (Boolean at 0xfc)
+  - field AllowUseInWater added (Boolean at 0xfd)
+  - field AllowInterruption added (Boolean at 0xfe)
+  - field ShowTimeLeftToInteract added (Boolean at 0xff)
+  - field FilterOcclusionTest added (Boolean at 0x100)
+  - field UseHighPrecisionTransformGhosting added (Boolean at 0x101)
+  - field OnlyAllowOneInteractionAtATime added (Boolean at 0x106)
+  - field AllowFromVehicle added (Boolean at 0x108)
+  - field DrawInteractionSid added (Boolean at 0x109)
+  - field UseUIOwnerTeamId added (Boolean at 0x10a)
+  - field ShowHintIfOccluded added (Boolean at 0x10b)
+  - field HideHintIfZooming added (Boolean at 0x10c)
+  - field DrawInteractionProgress added (Boolean at 0x10d)
+  - field InterruptOnDeath added (Boolean at 0x10e)
+- **GameModeSize**
+  - field AddPlatformToMetaIdentifier removed
+- **GameParametersData**
+  - size 60 → 68
+  - field OpenToInvites: offset 0x34 → 0x38
+  - field OpenToMatchmaking: offset 0x35 → 0x39
+  - field OpenToJoinByPlayer: offset 0x36 → 0x3a
+  - field OpenToBrowsing: offset 0x37 → 0x3b
+  - field Ranked: offset 0x38 → 0x3c
+  - field JoinInProgressSupported: offset 0x39 → 0x3d
+  - field Teams added (Int32 at 0x34)
+  - field AllowAnyReputation added (Boolean at 0x3e)
+  - field DynamicReputationRequirement added (Boolean at 0x3f)
+  - field DisconnectReservation added (Boolean at 0x40)
+- **GameSettings**
+  - size 124 → 132
+  - field GameSettingsComponents: offset 0x64 → 0x6c
+  - field LogFileEnable: offset 0x68 → 0x70
+  - field ResourceRefreshAlwaysAllowed: offset 0x69 → 0x71
+  - field UseSpeedBasedDetailedCollision: offset 0x6a → 0x72
+  - field UseSingleWeaponSelector: offset 0x6b → 0x73
+  - field AutoAimEnabled: offset 0x6c → 0x74
+  - field HasUnlimitedAmmo: offset 0x6d → 0x75
+  - field HasUnlimitedMags: offset 0x6e → 0x76
+  - field RotateLogs: offset 0x6f → 0x77
+  - field AdjustVehicleCenterOfMass: offset 0x70 → 0x78
+  - field AimAssistEnabled: offset 0x71 → 0x79
+  - field AimAssistUsePolynomials: offset 0x72 → 0x7a
+  - field ForceFreeStreaming: offset 0x73 → 0x7b
+  - field ForceDisableFreeStreaming: offset 0x74 → 0x7c
+  - field IsGodMode: offset 0x75 → 0x7d
+  - field IsJesusMode: offset 0x76 → 0x7e
+  - field IsJesusModeAi: offset 0x77 → 0x7f
+  - field CoreParallelDispatchJobsEnabled: offset 0x78 → 0x80
+  - field GameAdministrationEnabled: offset 0x79 → 0x81
+  - field AllowDestructionOutsideCombatArea: offset 0x7a → 0x82
+  - field ServerFpsLowThreshold added (Float32 at 0x64)
+  - field ServerFpsStallThreshold added (Float32 at 0x68)
+  - field EnableServerFpsTracking added (Boolean at 0x83)
+- **GameTimeSettings**
+  - size 72 → 80
+  - field TimeScale: offset 0x38 → 0x40
+  - field DebugFrameDelay: offset 0x3c → 0x44
+  - field UseWaitableTimers: offset 0x40 → 0x48
+  - field DoubleNoTickWait: offset 0x41 → 0x49
+  - field VariableSimTickTimeEnable: offset 0x42 → 0x4a
+  - field ForceUseSleepTimer: offset 0x43 → 0x4b
+  - field ForceSinglePlayerFixedTick: offset 0x44 → 0x4c
+  - field ForceMultiplayerOneTickMin: offset 0x45 → 0x4d
+  - field EnableSinglePlayerFixedTick: offset 0x46 → 0x4e
+  - field AddClampStallTicks added (Int32 at 0x38)
+  - field AddClampStallTickDelay added (Float32 at 0x3c)
+- **GameTweakAIDamage**
+  - size 12 → 20
+  - field DamageFriendlyKillRange added (Float32 at 0xc)
+  - field DamageToHumanModifier added (Float32 at 0x10)
+- **GameTweakAITargeting**
+  - size 100 → 112
+  - field TimeDelayFromTargetSpottedToAllowFire added (Float32 at 0x64)
+  - field InitialAlertedMinTimeDelayToAllowFire added (Float32 at 0x68)
+  - field InitialAlertedMaxTimeDelayToAllowFire added (Float32 at 0x6c)
+- **GameTweakCommon**
+  - size 136 → 408
+  - field SensingConeRangeWhenAlerted: offset 0x4 → 0xc
+  - field SensingConeAngle: offset 0x8 → 0x10
+  - field SensingConeAngleWhenAlerted: offset 0xc → 0x14
+  - field SensingConeAngleAbove: offset 0x10 → 0x68
+  - field SensingConeAngleBelow: offset 0x14 → 0x6c
+  - field SensingShotFiredDistance: offset 0x18 → 0x70
+  - field SensingHumanDrivenVehicleDistance: offset 0x1c → 0x74
+  - field SensingExplosionDistance: offset 0x20 → 0x78
+  - field SensingGrenadeDistance: offset 0x24 → 0x7c
+  - field DistanceToAwareTimeCurveCentral: offset 0x28 → 0x98
+  - field AwareCurveCentralAngle removed
+  - field DistanceToAwareTimeCurvePeripheral: offset 0x3c → 0xa8
+  - field AwareStandingPenaltyMultiplier: offset 0x4c → 0xf0
+  - field AwareToAlertTime: offset 0x50 → 0xfc
+  - field HighIntensityRadius: offset 0x54 → 0x138
+  - field ConcealmentCoolDownTime: offset 0x58 → 0x13c
+  - field ConcealmentDisableAtDistance: offset 0x5c → 0x140
+  - field PassiveTime: offset 0x60 → 0x144
+  - field GrenadeMinimumTime: offset 0x64 → 0x148
+  - field GrenadeMaximumTime: offset 0x68 → 0x14c
+  - field ChargeGrenadeMinimumTime: offset 0x6c → 0x150
+  - field ChargeGrenadeMaximumTime: offset 0x70 → 0x154
+  - field SimultaneousChargeCount: offset 0x74 → 0x158
+  - field SimultaneousVehicleUsage: offset 0x78 → 0x15c
+  - field MinVehicleBookingDelayOnTokenAvailable: offset 0x7c → 0x160
+  - field MaxVehicleBookingDelayOnTokenAvailable: offset 0x80 → 0x164
+  - field EnemyMinTimeInMediumIntensity: offset 0x84 → 0x168
+  - field SensingConeRangeFarModifier added (Float32 at 0x4)
+  - field SensingConeFarTime added (Float32 at 0x8)
+  - field SensingPeripheralConeRange added (Float32 at 0x18)
+  - field SensingPeripheralConeAngle added (Float32 at 0x1c)
+  - field SensingConeRangeNightTime added (Float32 at 0x20)
+  - field SensingPeripheralConeRangeNightTime added (Float32 at 0x24)
+  - field SensingConeAngleNightTime added (Float32 at 0x28)
+  - field SensingPeripheralConeAngleNightTime added (Float32 at 0x2c)
+  - field SensingConeRangeInvestigate added (Float32 at 0x30)
+  - field SensingPeripheralConeRangeInvestigate added (Float32 at 0x34)
+  - field SensingConeAngleInvestigate added (Float32 at 0x38)
+  - field SensingPeripheralConeAngleInvestigate added (Float32 at 0x3c)
+  - field SensingConeRangeInvestigateNightTime added (Float32 at 0x40)
+  - field SensingPeripheralConeRangeInvestigateNightTime added (Float32 at 0x44)
+  - field SensingConeAngleInvestigateNightTime added (Float32 at 0x48)
+  - field SensingPeripheralConeAngleInvestigateNightTime added (Float32 at 0x4c)
+  - field SensingConeRangeSearch added (Float32 at 0x50)
+  - field SensingPeripheralConeRangeSearch added (Float32 at 0x54)
+  - field SensingConeAngleSearch added (Float32 at 0x58)
+  - field SensingPeripheralConeAngleSearch added (Float32 at 0x5c)
+  - field SensingHumanCrouchPoseVisionModifier added (Float32 at 0x60)
+  - field SensingHumanPronePoseVisionModifier added (Float32 at 0x64)
+  - field SensingGasGrenadeDistance added (Float32 at 0x80)
+  - field SensingCloseSensingDistance added (Float32 at 0x84)
+  - field SensingAllowedHeightDifferenceWhenInCloseSensing added (Float32 at 0x88)
+  - field CombatGroupAlertTime added (Float32 at 0x8c)
+  - field CombatGroupAlertNoLOSTimeOut added (Float32 at 0x90)
+  - field FriendliesAlertNoLOSTimeOut added (Float32 at 0x94)
+  - field DistanceToAwareTimeInSearchCurveCentral added (TinyPiecewiseLinearCurve at 0xb8)
+  - field DistanceToAwareTimeInSearchCurvePeripheral added (TinyPiecewiseLinearCurve at 0xc8)
+  - field DistanceToAlertTimeCurveCloseProximity added (TinyPiecewiseLinearCurve at 0xd8)
+  - field CloseProximityDistance added (Float32 at 0xe8)
+  - field AwareInFreezePenaltyMultiplier added (Float32 at 0xec)
+  - field AwareSprintingPenaltyMultiplier added (Float32 at 0xf4)
+  - field AwareCloseProximityPenaltyMultiplier added (Float32 at 0xf8)
+  - field AwareTimeSpan added (Float32 at 0x100)
+  - field AlertTimeSpan added (Float32 at 0x104)
+  - field SuspicionBeginVisionInvestigate added (Float32 at 0x108)
+  - field SuspicionUnawareToAware added (Float32 at 0x10c)
+  - field SuspicionAwareToAlert added (Float32 at 0x110)
+  - field DistanceToSuspicionRateCurveCentral added (TinyPiecewiseLinearCurve at 0x114)
+  - field DistanceToSuspicionRateCurvePeripheral added (TinyPiecewiseLinearCurve at 0x124)
+  - field SuspicionDecayRate added (Float32 at 0x134)
+  - field InvestigateSpamTimeLimit added (Float32 at 0x16c)
+  - field InvestigateSpamCountLimit added (Int32 at 0x170)
+  - field SearchSpamTimeLimit added (Float32 at 0x174)
+  - field SearchSpamCountLimit added (Int32 at 0x178)
+  - field SearchGunShotSoundDistanceLimit added (Float32 at 0x17c)
+  - field SearchDuration added (Float32 at 0x180)
+  - field SquadItemSupportMinTime added (Float32 at 0x184)
+  - field SquadItemSupportMaxTime added (Float32 at 0x188)
+  - field SquadItemSupportHumanCriticalHealthRatio added (Float32 at 0x18c)
+  - field SquadItemSupportHumanDeathCooldownModifierCount added (UInt32 at 0x190)
+  - field SquadItemSupportHumanDeathCooldownModifier added (Float32 at 0x194)
+- **GameTweakData**
+  - size 324 → 812
+  - field AITargeting: offset 0x90 → 0x1a0
+  - field AIDamage: offset 0xf4 → 0x210
+  - field BucketDamage: offset 0x100 → 0x224
+  - field Sniper: offset 0x120 → 0x244
+  - field Panic: offset 0x130 → 0x254
+  - field Blinded: offset 0x13c → 0x260
+  - field TensionTimeSettings added (GameTweakTensionTime at 0x268)
+  - field AISoundDefaults added (BFAISoundDefaults at 0x328)
+- **GhostedProjectileEntityData**
+  - size 256 → 272
+  - field ProxyConvergenceDelay: offset 0xf0 → 0x100
+  - field ProxyConvergenceDuration: offset 0xf4 → 0x104
+  - field ProxyConvergenceInstantOnAttach: offset 0xf8 → 0x108
+  - field ForceProxyConvergence: offset 0xf9 → 0x109
+- **GrenadeEntityData**
+  - size 288 → 304
+  - field Gravity: offset 0x100 → 0x110
+  - field CollisionSpeedMultiplier: offset 0x104 → 0x114
+  - field MinBounceSpeed: offset 0x108 → 0x118
+  - field CollisionDamage: offset 0x10c → 0x11c
+  - field GrenadeType: offset 0x110 → 0x120
+  - field HudIndicatorIcon: offset 0x114 → 0x124
+  - field UseGrenadeCollisionMessage removed
+  - field ShowHudIndicator: offset 0x119 → 0x129
+  - field TimeOutOnTeleport added (Boolean at 0x128)
+- **GrenadeType**
+  - member GrenadeType_Distraction added (4)
+- **GunSwayBaseMoveData**
+  - size 92 → 76
+  - field Moving: offset 0x18 → 0x10
+  - field Recoil: offset 0x30 → 0x20
+  - field GunSwayLag: offset 0x48 → 0x38
+- **GunSwayBaseMoveJumpData**
+  - size 188 → 140
+  - field Moving: offset 0x18 → 0x10
+  - field Jumping: offset 0x30 → 0x20
+  - field Sprinting: offset 0x48 → 0x30
+  - field VaultingSmallObject: offset 0x60 → 0x40
+  - field VaultingMediumObject: offset 0x78 → 0x50
+  - field Recoil: offset 0x90 → 0x60
+  - field GunSwayLag: offset 0xa8 → 0x78
+- **GunSwayCrouchProneData**
+  - size 184 → 152
+  - field Zoom: offset 0x5c → 0x4c
+- **GunSwayData**
+  - size 1088 → 880
+  - field Crouch: offset 0x180 → 0x120
+  - field Prone: offset 0x238 → 0x1b8
+  - field ProneToCrouch: offset 0x2f0 → 0x250
+  - field ProneToStand: offset 0x30c → 0x264
+  - field CrouchToProne: offset 0x328 → 0x278
+  - field CrouchToStand: offset 0x344 → 0x28c
+  - field StandToProne: offset 0x360 → 0x2a0
+  - field StandToCrouch: offset 0x37c → 0x2b4
+  - field SuppressionModifierUnzoomed: offset 0x398 → 0x2c8
+  - field SuppressionModifierZoomed: offset 0x3dc → 0x30c
+  - field ModifierUnlocks: offset 0x420 → 0x350
+  - field DeviationScaleFactorZoom: offset 0x424 → 0x354
+  - field GameplayDeviationScaleFactorZoom: offset 0x428 → 0x358
+  - field DeviationScaleFactorNoZoom: offset 0x42c → 0x35c
+  - field GameplayDeviationScaleFactorNoZoom: offset 0x430 → 0x360
+  - field ShootingRecoilDecreaseScale: offset 0x434 → 0x364
+  - field FirstShotRecoilMultiplier: offset 0x438 → 0x368
+  - field CameraRecoil: offset 0x43c → 0x36c
+- **GunSwayDispersionData**
+  - size 24 → 16
+  - field NoFireDecreasePerSecond removed
+  - field NoFireTimeThreshold removed
+- **GunSwayStanceTransition**
+  - size 28 → 20
+  - field CoolDown: offset 0x18 → 0x10
+- **GunSwayStandData**
+  - size 376 → 280
+  - field Zoom: offset 0xbc → 0x8c
+- **HealingSupplyUnitSphereData**
+  - size 44 → 48
+  - field DistributeHealingOverTime: offset 0x28 → 0x2c
+- **HudData**
+  - size 80 → 84
+  - field ShowMinimap: offset 0x40 → 0x44
+  - field HideAmmo: offset 0x41 → 0x45
+  - field InfiniteAmmo: offset 0x42 → 0x46
+  - field HideCrosshairWhenAimOnFriend: offset 0x43 → 0x47
+  - field UseRenderTarget: offset 0x44 → 0x48
+  - field UseRangeMeter: offset 0x45 → 0x49
+  - field UseAimWarning: offset 0x46 → 0x4a
+  - field UsePredictedSight: offset 0x47 → 0x4b
+  - field UseWeaponOrientations: offset 0x48 → 0x4c
+  - field UseVelocityVectorMarker: offset 0x49 → 0x4d
+  - field UseLockingController: offset 0x4a → 0x4e
+  - field UseThrust: offset 0x4b → 0x4f
+  - field UseGForce: offset 0x4c → 0x50
+  - field UseSkidSlip: offset 0x4d → 0x51
+  - field UseClimbRate: offset 0x4e → 0x52
+  - field AltitudeReadoutOffset added (Float32 at 0x40)
+- **IndirectFireWeaponData**
+  - size 48 → 52
+  - field Dispersion: offset 0x10 → 0x14
+  - field DelayBeforeAimingCamera: offset 0x2c → 0x30
+- **InfinityType**
+  - member InfinityType_None added (5)
+- **IngameMenuCategoryType**
+  - member IngameMenuCategoryType_GunRange added (2)
+- **IngameMenuElementData**
+  - size 16 → 20
+  - field NewContentDataKey added (Int32 at 0x10)
+- **InputConceptIdentifiers**
+  - alignment 4 → 132
+  - member ConceptRecenterCamera removed
+  - member ConceptFire removed
+  - member ConceptAltFire removed
+  - member ConceptFireCountermeasure removed
+  - member ConceptReload removed
+  - member ConceptZoom removed
+  - member ConceptToggleCamera removed
+  - member ConceptSprint removed
+  - member ConceptCrawl removed
+  - member ConceptToggleWeaponLight removed
+  - member ConceptSelectPartyMember0 removed
+  - member ConceptSelectPartyMember1 removed
+  - member ConceptSelectPartyMember2 removed
+  - member ConceptSelectPartyMember3 removed
+  - member ConceptLockTarget removed
+  - member ConceptCrosshairMoveX removed
+  - member ConceptCrosshairMoveY removed
+  - member ConceptTacticalMenu removed
+  - member ConceptConversationSelect removed
+  - member ConceptConversationSkip removed
+  - member ConceptConversationChangeSelection removed
+  - member ConceptJump removed
+  - member ConceptCrouch removed
+  - member ConceptCrouchOnHold removed
+  - member ConceptProne removed
+  - member ConceptInteract removed
+  - member ConceptPickUp removed
+  - member ConceptDrop removed
+  - member ConceptBreathControl removed
+  - member ConceptParachute removed
+  - member ConceptSwitchInventoryItem removed
+  - member ConceptSelectInventoryItem1 removed
+  - member ConceptSelectInventoryItem2 removed
+  - member ConceptSelectInventoryItem3 removed
+  - member ConceptSelectInventoryItem4 removed
+  - member ConceptSelectInventoryItem5 removed
+  - member ConceptSelectInventoryItem6 removed
+  - member ConceptSelectInventoryItem7 removed
+  - member ConceptSelectInventoryItem8 removed
+  - member ConceptSelectInventoryItem9 removed
+  - member ConceptSwitchToPrimaryWeapon removed
+  - member ConceptSwitchToGrenadeLauncher removed
+  - member ConceptSwitchToStaticGadget removed
+  - member ConceptSwitchToDynamicGadget1 removed
+  - member ConceptSwitchToDynamicGadget2 removed
+  - member ConceptMeleeAttack removed
+  - member ConceptThrowGrenade removed
+  - member ConceptCycleFireMode removed
+  - member ConceptChangeVehicle removed
+  - member ConceptBrake removed
+  - member ConceptHandBrake removed
+  - member ConceptClutch removed
+  - member ConceptGearUp removed
+  - member ConceptGearDown removed
+  - member ConceptGearSwitch removed
+  - member ConceptNextPosition removed
+  - member ConceptSelectPosition1 removed
+  - member ConceptSelectPosition2 removed
+  - member ConceptSelectPosition3 removed
+  - member ConceptSelectPosition4 removed
+  - member ConceptSelectPosition5 removed
+  - member ConceptSelectPosition6 removed
+  - member ConceptSelectPosition7 removed
+  - member ConceptSelectPosition8 removed
+  - member ConceptCameraPitch removed
+  - member ConceptCameraYaw removed
+  - member ConceptMapZoom removed
+  - member ConceptMapInnerZoom removed
+  - member ConceptMapSize removed
+  - member ConceptMapThreeDimensional removed
+  - member ConceptScoreboard removed
+  - member ConceptScoreboardAndMenuCombo removed
+  - member ConceptMenu removed
+  - member ConceptSpawnMenu removed
+  - member ConceptCancel removed
+  - member ConceptCommMenu1 removed
+  - member ConceptCommMenu2 removed
+  - member ConceptCommMenu3 removed
+  - member ConceptAccept removed
+  - member ConceptDecline removed
+  - member ConceptSelect removed
+  - member ConceptBack removed
+  - member ConceptActivate removed
+  - member ConceptDeactivate removed
+  - member ConceptEdit removed
+  - member ConceptView removed
+  - member ConceptParentNavigateLeft removed
+  - member ConceptParentNavigateRight removed
+  - member ConceptMenuZoomIn removed
+  - member ConceptMenuZoomOut removed
+  - member ConceptPanX removed
+  - member ConceptPanY removed
+  - member ConceptBattledashToggle removed
+  - member ConceptVoiceFunction1 removed
+  - member ConceptSquadVoice removed
+  - member ConceptSayAllChat removed
+  - member ConceptTeamChat removed
+  - member ConceptSquadChat removed
+  - member ConceptSquadLeaderChat removed
+  - member ConceptToggleChat removed
+  - member ConceptQuicktimeInteractDrag removed
+  - member ConceptQuicktimeFire removed
+  - member ConceptQuicktimeBlock removed
+  - member ConceptQuicktimeFastMelee removed
+  - member ConceptQuicktimeJumpClimb removed
+  - member ConceptQuicktimeCrouchDuck removed
+  - member ConceptFreeCameraMoveUp removed
+  - member ConceptFreeCameraMoveDown removed
+  - member ConceptFreeCameraMoveLR removed
+  - member ConceptFreeCameraMoveFB removed
+  - member ConceptFreeCameraMoveUD removed
+  - member ConceptFreeCameraRotateX removed
+  - member ConceptFreeCameraRotateY removed
+  - member ConceptFreeCameraRotateZ removed
+  - member ConceptFreeCameraIncreaseSpeed removed
+  - member ConceptFreeCameraDecreaseSpeed removed
+  - member ConceptFreeCameraFOVModifier removed
+  - member ConceptFreeCameraChangeFOV removed
+  - member ConceptFreeCameraSwitchSpeed removed
+  - member ConceptFreeCameraTurboSpeed removed
+  - member ConceptFreeCameraActivator1 removed
+  - member ConceptFreeCameraActivator2 removed
+  - member ConceptFreeCameraActivator3 removed
+  - member ConceptFreeCameraMayaInputActivator removed
+  - member ConceptTargetedCameraDistance removed
+  - member ConceptTargetedCameraRotateX removed
+  - member ConceptTargetedCameraRotateY removed
+  - member ConceptTargetedCameraChangeSpeed removed
+  - member ConceptLThumb removed
+  - member ConceptRThumb removed
+  - member ConceptLeftStickX removed
+  - member ConceptLeftStickY removed
+  - member ConceptRightStickX removed
+  - member ConceptRightStickY removed
+  - member ConceptButtonDPadLeft removed
+  - member ConceptButtonDPadRight removed
+  - member ConceptButtonDPadUp removed
+  - member ConceptButtonDPadDown removed
+  - member ConceptButtonA removed
+  - member ConceptButtonB removed
+  - member ConceptButtonX removed
+  - member ConceptButtonY removed
+  - member ConceptButtonSelect removed
+  - member ConceptButtonStart removed
+  - member ConceptButtonL1 removed
+  - member ConceptButtonL2 removed
+  - member ConceptButtonR1 removed
+  - member ConceptButtonR2 removed
+  - member ConceptButtonLeftThumb removed
+  - member ConceptButtonRightThumb removed
+  - member ConceptToggleMinimapType removed
+  - member ConceptDeployZoom removed
+  - member ConceptMenuDigitalUp removed
+  - member ConceptMenuDigitalDown removed
+  - member ConceptMenuDigitalLeft removed
+  - member ConceptMenuDigitalRight removed
+  - member ConceptRightStickUp removed
+  - member ConceptRightStickDown removed
+  - member ConceptRightStickLeft removed
+  - member ConceptRightStickRight removed
+  - member ConceptMultipleSelect removed
+  - member ConceptSelectAll removed
+  - member ConceptMinimize removed
+  - member ConceptMoveCameraUp removed
+  - member ConceptMoveCameraDown removed
+  - member ConceptMoveCameraLeft removed
+  - member ConceptMoveCameraRight removed
+  - member ConceptSelectSquad1 removed
+  - member ConceptSelectSquad2 removed
+  - member ConceptSelectSquad3 removed
+  - member ConceptSelectSquad4 removed
+  - member ConceptSelectSquad5 removed
+  - member ConceptSelectSquad6 removed
+  - member ConceptSelectSquad7 removed
+  - member ConceptSelectSquad8 removed
+  - member ConceptSelectSquad9 removed
+  - member ConceptSpectatorViewPrev removed
+  - member ConceptSpectatorViewNext removed
+  - member ConceptSpectatorTargetPrev removed
+  - member ConceptSpectatorTargetNext removed
+  - member ConceptSpectatorViewTableTop removed
+  - member ConceptSpectatorViewFirstPerson removed
+  - member ConceptSpectatorViewThirdPerson removed
+  - member ConceptSpectatorViewFreeCam removed
+  - member ConceptSpectatorViewPlayer1 removed
+  - member ConceptSpectatorViewPlayer2 removed
+  - member ConceptSpectatorViewPlayer3 removed
+  - member ConceptSpectatorViewPlayer4 removed
+  - member ConceptSpectatorViewPlayer5 removed
+  - member ConceptSpectatorViewPlayer6 removed
+  - member ConceptSpectatorViewPlayer7 removed
+  - member ConceptSpectatorViewPlayer8 removed
+  - member ConceptSpectatorViewPlayer9 removed
+  - member ConceptSpectatorViewPlayer10 removed
+  - member ConceptSpectatorViewPlayer11 removed
+  - member ConceptSpectatorViewPlayer12 removed
+  - member ConceptSpectatorViewPlayer13 removed
+  - member ConceptSpectatorViewPlayer14 removed
+  - member ConceptSpectatorViewPlayer15 removed
+  - member ConceptSpectatorViewPlayer16 removed
+  - member ConceptSpectatorViewOptions removed
+  - member ConceptSpectatorHudVisibility removed
+  - member ConceptAnalogZoom removed
+  - member ConceptSpectatorTargetPrevInSquad removed
+  - member ConceptSpectatorTargetNextInSquad removed
+  - member ConceptSpectatorTargetPrevOnTeam removed
+  - member ConceptSpectatorTargetNextOnTeam removed
+  - member ConceptSpectatorFreeCameraIncreaseSpeed removed
+  - member ConceptSpectatorFreeCameraDecreaseSpeed removed
+  - member ConceptSpectatorFreeCameraSwitchSpeed removed
+  - member ConceptSpectatorFreeCameraMoveLR removed
+  - member ConceptSpectatorFreeCameraMoveUD removed
+  - member ConceptSpectatorFreeCameraMoveFB removed
+  - member ConceptSpectatorFreeCameraRotateX removed
+  - member ConceptSpectatorFreeCameraRotateY removed
+  - member ConceptSpectatorFreeCameraRotateZ removed
+  - member ConceptSpectatorFreeCameraTurboSpeed removed
+  - member ConceptSpectatorFreeCameraFOVModifier removed
+  - member ConceptSpectatorFreeCameraChangeFOV removed
+  - member ConceptSpectatorSquadLeft removed
+  - member ConceptSpectatorSquadRight removed
+  - member ConceptSpectatorSquadUp removed
+  - member ConceptSpectatorSquadDown removed
+  - member ConceptSpectatorSquadActivate removed
+  - member ConceptTwinkleReload removed
+  - member ConceptTwinkleAccept removed
+  - member ConceptTwinkleDecline removed
+  - member ConceptTwinkleOption1 removed
+  - member ConceptTwinkleOption2 removed
+  - member ConceptTwinkleOption3 removed
+  - member ConceptTwinkleOption4 removed
+  - member ConceptTwinklePrevious removed
+  - member ConceptTwinkleNext removed
+  - member ConceptTwinkleHome removed
+  - member ConceptTwinkleEnd removed
+  - member ConceptTwinkleUp removed
+  - member ConceptTwinkleDown removed
+  - member ConceptTwinkleLeft removed
+  - member ConceptTwinkleRight removed
+  - member ConceptTwinkleSelect removed
+  - member ConceptTwinkleStart removed
+  - member ConceptTwinkleScrollUp removed
+  - member ConceptTwinkleScrollDown removed
+  - member ConceptUndefined removed
+  - member ConceptSize removed
+- **InputDeviceKeys**
+  - member IDK_FRExclamation added (240)
+- **InputRestrictionEntityData**
+  - size 64 → 68
+  - field SelectWeapon1: offset 0x34 → 0x35
+  - field SelectWeapon2: offset 0x35 → 0x36
+  - field SelectWeapon3: offset 0x36 → 0x37
+  - field SelectWeapon4: offset 0x37 → 0x38
+  - field SelectWeapon5: offset 0x38 → 0x39
+  - field SelectWeapon6: offset 0x39 → 0x3a
+  - field SelectWeapon7: offset 0x3a → 0x3b
+  - field SelectWeapon8: offset 0x3b → 0x3c
+  - field SelectWeapon9: offset 0x3c → 0x3d
+  - field CommoRose: offset 0x3d → 0x3e
+  - field ToggleLight: offset 0x3e → 0x3f
+  - field CycleFireMode: offset 0x3f → 0x40
+  - field ThrowDistraction added (Boolean at 0x34)
+  - field Interact added (Boolean at 0x41)
+  - field VehiclePoseSwitch added (Boolean at 0x42)
+- **InteractionEntityData**
+  - field MaxUses: offset 0x58 → 0x5c
+  - field DisplayWithinRadius: offset 0x5c → 0x60
+  - field PreInteractionSoundEffect: offset 0x60 → 0x64
+  - field TestIfOccluded: offset 0x64 → 0x69
+  - field AllowInteractionViaRemoteEntry: offset 0x65 → 0x6a
+  - field UseDisplayWithinRadius: offset 0x66 → 0x6b
+  - field Enabled: offset 0x67 → 0x6c
+  - field AllowedOcclusionRadius added (Float32 at 0x58)
+  - field UseWithinAngleOnlyOnStart added (Boolean at 0x68)
+- **InteractionEntityType**
+  - member IET_HeistBreakIn added (5)
+  - member IET_HeistMainBreakIn added (6)
+  - member IET_SquadHeistBreakIn added (7)
+- **InventoryType**
+  - member IT_ADSAutoLight added (7)
+- **JetEngineConfigData**
+  - size 144 → 160
+  - field OutOfWaterContactThresholdTime: offset 0x78 → 0x7c
+  - field OutOfWaterContactRampDownTime: offset 0x7c → 0x80
+  - field SteeringSensitivity: offset 0x80 → 0x84
+  - field PowerFadeOutRange: offset 0x84 → 0x88
+  - field IsTurnable: offset 0x8c → 0x90
+  - field IsWaterJetEngine: offset 0x8d → 0x91
+  - field UseForcePositionWaterTest: offset 0x8e → 0x92
+  - field UseHullInWaterTest: offset 0x8f → 0x93
+  - field LandForceMagnitudeMultiplier added (Float32 at 0x78)
+- **KeyedTransformLayerData**
+  - size 52 → 56
+  - field ForceMinimumRotationPathBetweenKeys added (Boolean at 0x34)
+- **KillAllEntityData**
+  - size 20 → 24
+  - field FireOnlyIfHackDetected added (Boolean at 0x14)
+- **KillCounterEntityData**
+  - size 52 → 64
+  - field IgnoreAI: offset 0x30 → 0x3c
+  - field Enabled: offset 0x31 → 0x3d
+  - field NoAttackerKillWeight added (KillWeight at 0x30)
+- **KitPickupEntityData**
+  - size 224 → 256
+  - field KeepAdditionalWeapons: offset 0xd0 → 0xf0
+- **LensFlareComponentData**
+  - field AlphaScale added (Float32 at 0x64)
+  - field SizeScale added (Float32 at 0x68)
+- **LensFlareElement**
+  - size 192 → 208
+  - field RotationDistCurve: offset 0x80 → 0x90
+  - field Shader: offset 0x90 → 0xa0
+  - field RayDistance: offset 0x94 → 0xa4
+  - field Size: offset 0x98 → 0xa8
+  - field SizeCamDistMax: offset 0xa0 → 0xb0
+  - field AlphaCamDistMax: offset 0xa4 → 0xb4
+  - field RotationLocal: offset 0xa8 → 0xbc
+  - field RotationDistMultiplier: offset 0xac → 0xc0
+  - field RotationAlignedToRay: offset 0xb0 → 0xc5
+  - field AlphaTimeCurve added (Vec4 at 0x80)
+  - field AlphaTimeCurveLength added (Float32 at 0xb8)
+  - field AlphaTimeCurveLoop added (Boolean at 0xc4)
+- **LensFlareEntityData**
+  - size 96 → 176
+  - field OccluderSize: offset 0x50 → 0x90
+  - field DepthBias: offset 0x54 → 0x94
+  - field Elements: offset 0x58 → 0x98
+  - field Visible: offset 0x5c → 0xa4
+  - field DebugDrawOccluder: offset 0x5d → 0xa5
+  - field HalfRes: offset 0x5e → 0xa6
+  - field ShaderParam0 added (Vec4 at 0x50)
+  - field ShaderParam1 added (Vec4 at 0x60)
+  - field ShaderParam2 added (Vec4 at 0x70)
+  - field ShaderParam3 added (Vec4 at 0x80)
+  - field AlphaScale added (Float32 at 0x9c)
+  - field SizeScale added (Float32 at 0xa0)
+- **LevelData**
+  - size 164 → 228
+  - field LevelReference: offset 0x34 → 0x3c
+  - field PathfindingBlobs: offset 0x38 → 0x40
+  - field AISystem: offset 0x3c → 0x44
+  - field AI2System: offset 0x40 → 0x48
+  - field WorldSizeXZ: offset 0x44 → 0x4c
+  - field LevelDescription: offset 0x48 → 0x50
+  - field GameConfigurationName: offset 0x58 → 0x9c
+  - field DefaultFOV: offset 0x5c → 0xa0
+  - field InfantryFOVMultiplier: offset 0x60 → 0xa4
+  - field StreamPoolPreset: offset 0x64 → 0xa8
+  - field VoiceOverSystem: offset 0x68 → 0xac
+  - field VoiceOverLogic: offset 0x6c → 0xb0
+  - field MaxVehicleHeight: offset 0x70 → 0xb4
+  - field EnlightenShaderDatabase: offset 0x74 → 0xb8
+  - field AntProjectAsset: offset 0x78 → 0xbc
+  - field AerialHeightmapData: offset 0x7c → 0xc0
+  - field CameraModes: offset 0x80 → 0xc4
+  - field CameraTransitions: offset 0x84 → 0xc8
+  - field PreloadInfo: offset 0x88 → 0xcc
+  - field FaceAnimationsWaveMappings: offset 0x90 → 0xd4
+  - field AutoLoadBundles: offset 0x94 → 0xd8
+  - field UnlockIdTable: offset 0x98 → 0xdc
+  - field MaxFreeCameraHeight removed
+  - field HugeBroadPhase: offset 0xa0 → 0xe0
+  - field FreeStreamingEnable: offset 0xa1 → 0xe1
+- **LevelDescription**
+  - size 16 → 76
+  - field Name: offset 0x0 → 0x4
+  - field Description: offset 0x4 → 0xc
+  - field Components: offset 0x8 → 0x3c
+  - field IsMultiplayer: offset 0xc → 0x43
+  - field IsCoop: offset 0xd → 0x44
+  - field IsMenu: offset 0xe → 0x45
+  - field IsEpilogue: offset 0xf → 0x47
+  - field Chapter added (Int32 at 0x0)
+  - field LoadingName added (CString at 0x8)
+  - field LoadingDescription added (CString at 0x10)
+  - field LevelLoadTips added (CString[] at 0x14)
+  - field LevelLoadTipInputActions added (LoadingTipinputAction[] at 0x18)
+  - field WarrantTextures added (CString[] at 0x1c)
+  - field WarrantNames added (CString[] at 0x20)
+  - field InvestigationTextures added (CString[] at 0x24)
+  - field InvestigationNames added (CString[] at 0x28)
+  - field InvestigationDescriptions added (CString[] at 0x2c)
+  - field TextureSkipMipLevelUID added (UInt32 at 0x30)
+  - field DynamicObjectCullDistanceFar added (Float32 at 0x34)
+  - field DynamicObjectCullAreaFactor added (Float32 at 0x38)
+  - field ShowInvestigationLink added (Boolean at 0x40)
+  - field ShowGearLink added (Boolean at 0x41)
+  - field IsAvailableInTrial added (Boolean at 0x42)
+  - field IsPrologue added (Boolean at 0x46)
+  - field isHub added (Boolean at 0x48)
+  - field IsPlayground added (Boolean at 0x49)
+  - field ShowScannerLevelArea added (Boolean at 0x4a)
+  - field Force3pAntChunks added (Boolean at 0x4b)
+- **LevelDescriptionAsset**
+  - size 64 → 128
+  - field Bundles: offset 0x24 → 0x60
+  - field StartPoints: offset 0x28 → 0x64
+  - field SuperBundles: offset 0x2c → 0x68
+  - field LevelGuid: offset 0x30 → 0x6c
+  - field TextureSkipMipLevelUID added (UInt32 at 0x7c)
+- **LevelStartPoint**
+  - field IsDevelopmentOnly added (Boolean at 0x9)
+- **LightEffectEntityData**
+  - size 192 → 208
+  - field IntensityCurve: offset 0x80 → 0x90
+  - field Light: offset 0x90 → 0xa0
+  - field Lifetime: offset 0x94 → 0xa4
+  - field SpawnProbability: offset 0x98 → 0xa8
+  - field RandomIntensityMin: offset 0xa8 → 0xb8
+  - field RandomIntensityMax: offset 0xac → 0xbc
+  - field IntensityMin: offset 0xb0 → 0xc0
+  - field IntensityMax: offset 0xb4 → 0xc4
+  - field Looping: offset 0xb8 → 0xc8
+  - field LocalPlayerOnly: offset 0xb9 → 0xc9
+- **LiveServerProxySettings**
+  - size 76 → 44
+  - field Host removed
+  - field Port removed
+  - field DnsRefreshFrequency removed
+  - field ServerQueryProviderSnapshotRefreshFrequency removed
+  - field ServerQueryProviderMaxQueriesPerSecond removed
+  - field LiveScoreboardProviderSnapshotRefreshFrequency: offset 0x24 → 0x10
+  - field LiveScoreboardProviderUrl: offset 0x28 → 0x14
+  - field LiveScoreboardProviderRolloutModulo: offset 0x2c → 0x18
+  - field MetricsProviderSnapshotRefreshFrequency: offset 0x30 → 0x1c
+  - field MetricsProviderUrl: offset 0x34 → 0x20
+  - field DistroDataProviderSnapshotRefreshFrequency removed
+  - field DistroDataProviderUrl removed
+  - field EditorialConfigEnabled: offset 0x40 → 0x24
+  - field Enabled: offset 0x41 → 0x25
+  - field ServerQueryProviderEnabled removed
+  - field LiveScoreboardProviderEnabled: offset 0x43 → 0x26
+  - field LiveScoreboardProviderUseUDP removed
+  - field MetricsProviderEnabled: offset 0x45 → 0x27
+  - field MetricsProviderKeyConflictDetectionEnabled: offset 0x46 → 0x28
+  - field MetricsProviderGzipCompressionEnabled: offset 0x47 → 0x29
+  - field DistroDataProviderEnabled removed
+  - field DistroDataProviderGzipCompressionEnabled removed
+- **LocalLightEntityData**
+  - field Intensity: offset 0x84 → 0x88
+  - field AttenuationOffset: offset 0x88 → 0x90
+  - field EnlightenColorMode: offset 0x8c → 0x94
+  - field Visible: offset 0x90 → 0x98
+  - field DirectLightEnable: offset 0x91 → 0x99
+  - field SpecularEnable: offset 0x92 → 0x9a
+  - field EnlightenEnable: offset 0x93 → 0x9b
+  - field Gen3RadiusScale added (Float32 at 0x84)
+  - field Gen3IntensityScale added (Float32 at 0x8c)
+- **LocalPlayerEventEntityData**
+  - size 16 → 20
+  - field SupportSpectators added (Boolean at 0x10)
+  - field UseContextAsPlayer added (Boolean at 0x11)
+- **LocalWindForceSphereComponentData**
+  - field KillOuterRadius added (Float32 at 0x84)
+  - field KillInnerRadius added (Float32 at 0x88)
+- **LocalWindForceSphereEntityData**
+  - field KillOuterRadius added (Float32 at 0x74)
+  - field KillInnerRadius added (Float32 at 0x78)
+- **LocatorEntityData**
+  - field ExplosiveExclusionRadius added (Float32 at 0x54)
+- **LockType**
+  - member LockNever: 4 → 5
+  - member LockTypeCount: 5 → 6
+  - member LockOnTrackingDart added (4)
+- **LockingTargetComponentData**
+  - field IsAffectedByRFJammer added (Boolean at 0xbe)
+- **LockingWeaponData**
+  - size 36 → 40
+  - field LockingController: offset 0x10 → 0x14
+  - field SecondaryLockingController: offset 0x14 → 0x18
+  - field WarnLock: offset 0x18 → 0x1c
+  - field OverrideLockingControllerSettings: offset 0x1c → 0x20
+  - field IsHoming: offset 0x1d → 0x21
+  - field IsGuided: offset 0x1e → 0x22
+  - field IsGuidedWhenZoomed: offset 0x1f → 0x23
+  - field IsGuidedHoming: offset 0x20 → 0x24
+  - field FireOnlyWhenLockedOn: offset 0x21 → 0x25
+  - field GuideOnlyWhenLockedOn: offset 0x22 → 0x26
+- **LodBinding**
+  - size 100 → 120
+  - field DisableInterpolation_Bool added (AntRef at 0x64)
+- **LogicReferenceObjectData**
+  - size 112 → 128
+  - field SubRealm: offset 0x60 → 0x70
+- **LogicVisualEnvironmentReferenceObjectData**
+  - size 96 → 112
+- **LogicalExpressionNodeData**
+  - size 24 → 32
+  - field Inputs: offset 0x8 → 0x10
+  - field Trigger: offset 0xc → 0x14
+  - field Operator: offset 0x14 → 0x1c
+  - field Reset added (AudioGraphNodePort at 0x8)
+- **LogicalExpressionOperator**
+  - member LogicalExpressionOperator_And2 added (4)
+- **MapMarkerEntityData**
+  - field MarkerType: offset 0xbc → 0xc0
+  - field VisibleForTeam: offset 0xc0 → 0xc4
+  - field OwnerTeam: offset 0xc4 → 0xc8
+  - field HudIcon: offset 0xc8 → 0xcc
+  - field IconName: offset 0xcc → 0xd0
+  - field IconBehavior: offset 0xd0 → 0xd4
+  - field VerticalOffset: offset 0xd4 → 0xd8
+  - field FocusPointRadius: offset 0xd8 → 0xdc
+  - field FocusPriority: offset 0xdc → 0xe0
+  - field ProgressTime: offset 0xe0 → 0xe4
+  - field Progress: offset 0xe4 → 0xe8
+  - field TrackedPlayersInRange: offset 0xe8 → 0xec
+  - field TrackingPlayerRange: offset 0xec → 0xf0
+  - field InstantFlagReturnRadius: offset 0xf0 → 0xf4
+  - field ProgressPlayerSpeedUpPercentage: offset 0xf4 → 0xf8
+  - field ProgressTime1Player: offset 0xf8 → 0xfc
+  - field ProgressMinTime: offset 0xfc → 0x100
+  - field PulseTimeLength removed
+  - field IsVisible: offset 0x104 → 0x108
+  - field ShowAirTargetBox: offset 0x105 → 0x10b
+  - field IsFocusPoint: offset 0x106 → 0x10c
+  - field Snap: offset 0x107 → 0x10d
+  - field OnlyShowSnapped: offset 0x108 → 0x10e
+  - field UseMarkerTransform: offset 0x109 → 0x10f
+  - field ServerControlledPosition: offset 0x10a → 0x110
+  - field PositionStatic: offset 0x10b → 0x111
+  - field Enabled: offset 0x10c → 0x112
+  - field ShowDistanceInText: offset 0x10d → 0x113
+  - field ShowProgress: offset 0x10e → 0x115
+  - field UsePulseTimeLength removed
+  - field OverrideVisibleForTeamInSpectator removed
+  - field BlinkRate added (Float32 at 0xbc)
+  - field BagNumber added (Int32 at 0x104)
+  - field StartBlinkingOnShow added (Boolean at 0x109)
+  - field ShowOnRadar added (Boolean at 0x10a)
+  - field FlagControlMarker added (Boolean at 0x114)
+- **MapMarkerType**
+  - member MMTHeistBag added (9)
+  - member MMTHeistBagDeliveryPoint added (10)
+  - member MMTBloodMoneyVault added (11)
+  - member MMTBloodMoneyPile added (12)
+  - member MMTHotwireAreaMarker added (13)
+  - member MMTHostageVictimDeliveryPoint added (14)
+  - member MMTHitReturnPoint added (15)
+  - member MMTHackerHotspot added (16)
+- **MapRotationConfig**
+  - size 28 → 16
+  - field Platforms removed
+  - field NameSid: offset 0x8 → 0x4
+  - field DescSid: offset 0xc → 0x8
+  - field Mod removed
+  - field Key removed
+  - field MapRotation removed
+  - field Experience added (DataContainer at 0xc)
+- **MapRotationEntry**
+  - size 16 → 8
+  - field ShortGameModeName removed
+  - field FullGameModeName removed
+  - field MapName removed
+  - field FullMapName removed
+  - field GameMode added (DataContainer at 0x0)
+  - field Map added (DataContainer at 0x4)
+- **MatchmakingCriteria**
+  - size 64 → 120
+  - field ModRule: offset 0x20 → 0x30
+  - field SlotUtilizationRule: offset 0x28 → 0x38
+  - field FreePlayerSlotsRule: offset 0x38 → 0x48
+  - field TeamUEDBalanceRule added (MatchmakingUserExtendedDataRule at 0x20)
+  - field TeamUEDPositionParityRule added (MatchmakingUserExtendedDataRule at 0x28)
+  - field ReputationRule added (MatchmakingReputationRule at 0x50)
+  - field TeamCompositionRule added (MatchmakingTeamCompositionRule at 0x54)
+  - field TeamCountRule added (MatchmakingTeamCountRule at 0x5c)
+  - field TeamMinSizeRule added (MatchmakingTeamMinSizeRule at 0x60)
+  - field TotalPlayerSlotsRule added (MatchmakingTotalPlayerSlotsRule at 0x68)
+- **MatchmakingSession**
+  - size 92 → 148
+  - field CreateGameParams: offset 0x50 → 0x88
+  - field OnNotFound: offset 0x54 → 0x8c
+  - field Modifiers: offset 0x58 → 0x90
+- **MatchmakingSessionMode**
+  - member MatchmakingSessionMode_Invalid: 4 → 6
+  - member MatchmakingSessionMode_CreateCompetitiveGameStandard added (4)
+  - member MatchmakingSessionMode_CreateCompetitiveGamePremium added (5)
+- **MaterialPropertySoundData**
+  - size 32 → 36
+  - field MaterialVehicleTireSoundId added (Float32 at 0x20)
+- **MaterialRelationVehicleData**
+  - size 24 → 32
+  - field GroundEffect: offset 0x14 → 0x1c
+  - field WheelDamagedEffect added (DataContainer at 0x14)
+  - field WheelDestroyedEffect added (DataContainer at 0x18)
+- **MedicBagHealingSphereWeaponData**
+  - size 32 → 36
+  - field Healer: offset 0x10 → 0x14
+  - field HealthPointsRefillSpeed: offset 0x18 → 0x1c
+  - field HealthPointsPerBag: offset 0x1c → 0x20
+- **MeleeEntityCommonData**
+  - size 408 → 540
+  - field TriggerDelay: offset 0x14c → 0x1c4
+  - field DefendWindowDelay: offset 0x150 → 0x1c8
+  - field DefendWindowDuration: offset 0x154 → 0x1cc
+  - field KillDeadline: offset 0x158 → 0x1d0
+  - field FrontAttackKillDeadline: offset 0x15c → 0x1d4
+  - field DefendKillDeadline: offset 0x160 → 0x1d8
+  - field ReviveDelay: offset 0x164 → 0x1e8
+  - field MeleeEndDelay: offset 0x168 → 0x1ec
+  - field InvalidMeleeAttackZone: offset 0x16c → 0x1f0
+  - field MeleeAttackFrontZone: offset 0x170 → 0x1f4
+  - field MeleeAttackBackZone: offset 0x174 → 0x1f8
+  - field MeleeAttackFrustumAngle: offset 0x178 → 0x1fc
+  - field MeleeAttackDistance: offset 0x17c → 0x200
+  - field MaxAttackHeightDifference: offset 0x180 → 0x204
+  - field KillDamage: offset 0x184 → 0x208
+  - field ProneAttackType: offset 0x188 → 0x20c
+  - field CrouchAttackType: offset 0x18c → 0x210
+  - field ReviveAttackType: offset 0x190 → 0x214
+  - field EnableDefend: offset 0x194 → 0x218
+  - field EnableAbortPossibility: offset 0x195 → 0x219
+  - field RestrainEndDeadline added (Float32 at 0x1dc)
+  - field FastTakedownEndDeadline added (Float32 at 0x1e0)
+  - field NonLethalTakeDownEndDeadline added (Float32 at 0x1e4)
+- **MeleeWeaponData**
+  - size 20 → 28
+  - field UseCannedAnimation: offset 0x10 → 0x18
+  - field UseSphereDamage: offset 0x11 → 0x19
+  - field MeleeVariation added (MeleeVariationEnum at 0x14)
+- **MemoryLevelDescriptionComponent**
+  - size 184 → 152
+  - field TexturePoolSizeGen4a removed
+  - field TexturePoolSizeGen4b removed
+  - field MeshPoolSizePs3: offset 0x1c → 0x14
+  - field MeshPoolSizePs3Cell: offset 0x20 → 0x18
+  - field MeshPoolSizeXenon: offset 0x24 → 0x1c
+  - field MeshPoolSizePC removed
+  - field MeshPoolSizeGen4a removed
+  - field MeshPoolSizeGen4b removed
+  - field EmitterBaseAtlasWidth: offset 0x40 → 0x20
+  - field EmitterBaseAtlasHeight: offset 0x54 → 0x34
+  - field EmitterBaseAtlasMipmapCount: offset 0x68 → 0x48
+  - field EmitterNormalAtlasWidth: offset 0x7c → 0x5c
+  - field EmitterNormalAtlasHeight: offset 0x90 → 0x70
+  - field EmitterNormalAtlasMipmapCount: offset 0xa4 → 0x84
+- **MeshAsset**
+  - field StreamingEnable: offset 0x3c → 0x3e
+  - field OccluderMeshEnable: offset 0x3d → 0x3f
+  - field OccluderHighPriority: offset 0x3e → 0x40
+  - field OccluderIsConservative: offset 0x3f → 0x41
+  - field DestructionMaterialEnable: offset 0x40 → 0x42
+  - field AcceptProjectMultipleDecalEnable added (Boolean at 0x3c)
+  - field ManualDrawOrderEnable added (Boolean at 0x3d)
+- **MeshLodGroup**
+  - size 48 → 52
+  - field MultiPlayerStartLodIndex added (Int32 at 0x30)
+- **MeshMaterial**
+  - size 72 → 76
+  - field SmoothEdgeVertices: offset 0x44 → 0x48
+  - field ManualDrawOrderPriority added (UInt32 at 0x44)
+- **MeshProjectileEntityData**
+  - size 240 → 256
+  - field InitialAngularVelocity: offset 0xc0 → 0xd0
+  - field Mesh: offset 0xd0 → 0xe0
+  - field TrailEffect: offset 0xd4 → 0xe4
+  - field InstantAttachableTestDistance: offset 0xd8 → 0xe8
+  - field InstantAttachableVisualConvergenceDelay: offset 0xdc → 0xec
+  - field InstantAttachableVisualConvergenceDuration: offset 0xe0 → 0xf0
+  - field MaxAttachableInclination: offset 0xe4 → 0xf4
+  - field UnspawnAfterDetonationDelay: offset 0xe8 → 0xf8
+  - field IsAttachable: offset 0xec → 0xfc
+  - field InstantAttachableTestUnderReticule: offset 0xed → 0xfd
+  - field ExtraDamping: offset 0xee → 0xfe
+- **Minimap2DEntityData**
+  - size 36 → 48
+  - field Visible: offset 0x20 → 0x2c
+  - field IsPatch: offset 0x21 → 0x2d
+  - field ViewWidthOverride added (Float32 at 0x20)
+  - field ViewWidthOverridePriority added (Int32 at 0x24)
+  - field MapAlphaOverride added (Float32 at 0x28)
+  - field UseViewWidthOverride added (Boolean at 0x2e)
+- **MissileEntityData**
+  - size 416 → 432
+  - field EngineEffect: offset 0x100 → 0x110
+  - field DudExplosion: offset 0x104 → 0x114
+  - field FlyBySound: offset 0x108 → 0x118
+  - field EngineStrength: offset 0x10c → 0x11c
+  - field MaxSpeed: offset 0x110 → 0x120
+  - field EngineTimeToIgnition: offset 0x114 → 0x124
+  - field EngineTimeToLive: offset 0x118 → 0x128
+  - field TimeToActivateGuidingSystem: offset 0x11c → 0x12c
+  - field TimeToArm: offset 0x120 → 0x130
+  - field MaxTurnAngle: offset 0x124 → 0x134
+  - field MinTurnAngle: offset 0x128 → 0x138
+  - field TurnAngleMultiplier: offset 0x12c → 0x13c
+  - field Drag: offset 0x130 → 0x140
+  - field Gravity: offset 0x134 → 0x144
+  - field FlyBySoundRadius: offset 0x138 → 0x148
+  - field FlyBySoundSpeed: offset 0x13c → 0x14c
+  - field ImpactImpulse: offset 0x140 → 0x150
+  - field Damage: offset 0x144 → 0x154
+  - field DefaultTeam: offset 0x148 → 0x158
+  - field WarnTarget: offset 0x14c → 0x15c
+  - field LockingController: offset 0x150 → 0x160
+  - field LockableInfo: offset 0x154 → 0x164
+  - field UnguidedData: offset 0x15c → 0x16c
+  - field NearTargetDetonation: offset 0x170 → 0x180
+  - field MaxBankAngle: offset 0x180 → 0x190
+  - field BankingSpeed: offset 0x184 → 0x194
+  - field Icon: offset 0x188 → 0x198
+  - field TargetIcon: offset 0x18c → 0x19c
+  - field TargetIconEnemy: offset 0x190 → 0x1a0
+  - field MinGhostFrequency: offset 0x194 → 0x1a4
+  - field ApplyGravityWhenGuided: offset 0x198 → 0x1a8
+  - field WarnOnPointingMissile: offset 0x199 → 0x1a9
+  - field EnableBanking: offset 0x19a → 0x1aa
+- **MixGroup**
+  - size 20 → 24
+  - field Parameters: offset 0xc → 0x10
+  - field GroupIndex: offset 0x10 → 0x14
+  - field ParentGroupIndex: offset 0x12 → 0x16
+  - field NameHash added (UInt32 at 0xc)
+- **MobileSpawnComponentData**
+  - size 112 → 128
+  - field EnterMobileSpawnPoint: offset 0x6c → 0x71
+  - field ParachuteInstantDeployAtSpawn: offset 0x6d → 0x72
+  - field CooldownTime added (Float32 at 0x6c)
+  - field AlwaysAllowTeamSpawn added (Boolean at 0x70)
+  - field CheckAboveForSpawn added (Boolean at 0x73)
+  - field CooldownOnInit added (Boolean at 0x74)
+  - field ApplyCooldownToUser added (Boolean at 0x75)
+  - field IsAffectedByRFJammer added (Boolean at 0x76)
+- **ModelAnimationUpdateOrder**
+  - member ModelAnimationUpdateOrder_PreFrame: 1 → 2
+- **MovieEntityData**
+  - size 32 → 36
+  - field IsNormalMap: offset 0x1c → 0x20
+  - field IsLooping: offset 0x1d → 0x21
+  - field PreBuffer: offset 0x1e → 0x22
+  - field Gen3MovieStreamBufferSize added (Float32 at 0x1c)
+  - field PreventAudioFromStreaming added (Boolean at 0x23)
+- **MultiCrossfaderGroup**
+  - size 48 → 72
+  - field FadeType: offset 0x2c → 0x44
+  - field FadeAmplitudeIn added (AudioGraphNodePort at 0x2c)
+  - field FadeBeginIn added (AudioGraphNodePort at 0x34)
+  - field FadeEndIn added (AudioGraphNodePort at 0x3c)
+- **MultipleTransformNodeData**
+  - size 20 → 28
+  - field Result added (AudioGraphNodePort at 0x14)
+- **NotificationMessageEntityInfo**
+  - size 12 → 28
+  - field TextureId added (CString at 0xc)
+  - field BackgroundTextureId added (CString at 0x10)
+  - field TransitionId added (Int32 at 0x14)
+  - field AudioId added (Int32 at 0x18)
+- **OBBCollisionEntityData**
+  - size 128 → 144
+  - field VehicleOnlyCollision added (Boolean at 0x80)
+- **OnlineProviderAsset**
+  - field Configurations: type OnlineProviderConfiguration[] → OnlineProviderConfigurationList[]
+- **OnlineSettings**
+  - size 132 → 136
+  - field ResolvedEnvironment removed
+  - field Provider: offset 0x20 → 0x1c
+  - field Platforms: offset 0x24 → 0x20
+  - field ServiceNameOverride: offset 0x28 → 0x24
+  - field BlazeLogLevel: offset 0x2c → 0x28
+  - field DirtySockLogLevel: offset 0x30 → 0x2c
+  - field RichPresence: offset 0x34 → 0x30
+  - field LicenseConfig: offset 0x38 → 0x34
+  - field MatchmakingOptions: offset 0x3c → 0x38
+  - field MatchmakingMode: offset 0x40 → 0x3c
+  - field Region: offset 0x44 → 0x40
+  - field Country: offset 0x48 → 0x44
+  - field PingSite: offset 0x4c → 0x48
+  - field MatchmakingToken: offset 0x50 → 0x4c
+  - field NegativeUserCacheRefreshPeriod: offset 0x54 → 0x50
+  - field ServerLoginEmail: offset 0x58 → 0x54
+  - field ServerLoginPassword: offset 0x5c → 0x58
+  - field ServerLoginPersonaName: offset 0x60 → 0x5c
+  - field BlazeServerConnectionTimeout: offset 0x64 → 0x60
+  - field BlazeServerTimeout: offset 0x68 → 0x64
+  - field BlazeClientConnectionTimeout: offset 0x6c → 0x68
+  - field BlazeClientTimeout: offset 0x70 → 0x6c
+  - field DirtySockServerPacketQueueCapacity: offset 0x74 → 0x70
+  - field ClientIsPresenceEnabled: offset 0x78 → 0x7c
+  - field ServerIsPresenceEnabled: offset 0x79 → 0x7d
+  - field UseExternalLoginFlow: offset 0x7a → 0x7e
+  - field IsSecure: offset 0x7b → 0x7f
+  - field EnableQoS: offset 0x7c → 0x80
+  - field MatchmakeImmediately: offset 0x7d → 0x81
+  - field ServerIsReconfigurable: offset 0x7e → 0x82
+  - field SupportHostMigration: offset 0x7f → 0x83
+  - field ServerAllowAnyReputation: offset 0x80 → 0x85
+  - field LoadoutFormat added (UInt32 at 0x74)
+  - field ReputationRequirement added (MatchmakingReputationRequirement at 0x78)
+  - field DirtySockServerHandleICMP added (Boolean at 0x84)
+- **OrientationNodeData**
+  - size 48 → 20
+  - field ListenerRelativeYaw removed
+  - field ListenerRelativePitch removed
+  - field ListenerRelativeRoll removed
+  - field TowardsListenerAngle removed
+  - field ListenerAngularVelocity: offset 0x28 → 0x8
+  - field Entries added (DataContainer[] at 0x10)
+- **OriginPresenceBackendData**
+  - size 28 → 16
+  - field Timeout removed
+  - field PartyType removed
+  - field PartySupportEnabled removed
+- **OutdoorLightComponentData**
+  - size 272 → 288
+  - field CloudShadowTexture: offset 0xc4 → 0xdc
+  - field CloudShadowSpeed: offset 0xc8 → 0xe0
+  - field CloudShadowSize: offset 0xd0 → 0xe8
+  - field CloudShadowCoverage: offset 0xd4 → 0xec
+  - field CloudShadowExponent: offset 0xd8 → 0xf0
+  - field CloudShadowStartFade: offset 0xdc → 0xf4
+  - field CloudShadowsFadeDistance: offset 0xe0 → 0xf8
+  - field CloudXZTranslation: offset 0xe4 → 0xfc
+  - field CloudShadowAddressingMode: offset 0xec → 0x104
+  - field TranslucencyAmbient: offset 0xf0 → 0x108
+  - field TranslucencyScale: offset 0xf4 → 0x10c
+  - field TranslucencyPower: offset 0xf8 → 0x110
+  - field TranslucencyDistortion: offset 0xfc → 0x114
+  - field Enable: offset 0x100 → 0x118
+  - field ShadowSunRotationEnable: offset 0x101 → 0x119
+  - field CloudShadowEnable: offset 0x102 → 0x11e
+  - field CloudShadowIsTopDown: offset 0x103 → 0x11f
+  - field ShadowSliceCount added (UInt32 at 0xc4)
+  - field ShadowScreenAreaCullScale added (Float32 at 0xc8)
+  - field ShadowFirstSliceScale added (Float32 at 0xcc)
+  - field ShadowSecondSliceScale added (Float32 at 0xd0)
+  - field OverrideSpotlightShadowQuality added (UInt32 at 0xd4)
+  - field OverrideSpotlightShadowmapPoissonFilterScale added (Float32 at 0xd8)
+  - field EnableShadowScreenAreaCulling added (Boolean at 0x11a)
+  - field OverrideShadowEnable added (Boolean at 0x11b)
+  - field OverrideSpotlightShadoowEnable added (Boolean at 0x11c)
+  - field OverrideSpotlightShadowmapPoissonFilterScaleEnable added (Boolean at 0x11d)
+- **OutputNodeConfigData**
+  - size 52 → 56
+  - field HFObstructionAmplitudeReduction removed
+  - field Gain: offset 0x28 → 0x24
+  - field MixGroup: offset 0x2c → 0x28
+  - field EnableHdr: offset 0x30 → 0x34
+  - field MainSendGainDamping added (Float32 at 0x2c)
+  - field ReverbSendGainDamping added (Float32 at 0x30)
+- **OutputNodeData**
+  - size 88 → 100
+  - field HFObstructionAmplitudeReduction removed
+  - field Gain: offset 0x34 → 0x30
+  - field MainSend: offset 0x38 → 0x34
+  - field TransformSource: offset 0x3c → 0x38
+  - field OutputName: offset 0x40 → 0x3c
+  - field OutputNameHash: offset 0x44 → 0x40
+  - field MixGroup: offset 0x48 → 0x44
+  - field Solo: offset 0x4c → 0x58
+  - field EnableHdr: offset 0x4d → 0x59
+  - field LowPassPlugin: offset 0x4e → 0x5a
+  - field VuPlugin: offset 0x51 → 0x5d
+  - field MainSendPlugin: offset 0x54 → 0x60
+  - field LowPassFreq added (AudioGraphNodePort at 0x48)
+  - field MainSendGainDamping added (Float32 at 0x50)
+  - field ReverbSendGainDamping added (Float32 at 0x54)
+- **OverHeatData**
+  - size 96 → 112
+  - field DropHeatWhileFiring added (Boolean at 0x60)
+- **PathFollowingComponentData**
+  - field PreferredPathfindingIndex removed
+  - field AlternatePathfindingIndices removed
+  - field PreferredPathfindingLayer added (PathfindingLayer at 0x64)
+  - field AlternatePathfindingLayers added (DataContainer[] at 0x68)
+- **PersistenceData**
+  - size 48 → 56
+  - field RetentionPolicy: offset 0x20 → 0x28
+  - field ConsumableMappings: offset 0x24 → 0x2c
+  - field DeltaGameReports: offset 0x28 → 0x30
+  - field HistoryDaily: offset 0x29 → 0x31
+  - field HistoryWeekly: offset 0x2a → 0x32
+  - field HistoryMonthly: offset 0x2b → 0x33
+  - field OutputProperties: offset 0x2c → 0x34
+  - field LegendaryDefaultGroup added (DataContainer at 0x20)
+  - field LegendaryDefaultSPGroup added (DataContainer at 0x24)
+- **PersistentValueTemplateData**
+  - field Export added (Boolean at 0x19)
+  - field LegendaryClone added (Boolean at 0x1a)
+- **PickupEntityData**
+  - size 208 → 240
+  - field PhysicsBlueprint: offset 0x80 → 0x90
+  - field Mesh: offset 0x84 → 0x94
+  - field TimeToShowWeaponMesh: offset 0x88 → 0x98
+  - field PreferredWeaponSlot: offset 0x8c → 0x9c
+  - field TimeToLive: offset 0x90 → 0xa0
+  - field IconName: offset 0x94 → 0xac
+  - field MinRandomSpareAmmoPercent: offset 0x98 → 0xb0
+  - field MaxRandomSpareAmmoPercent: offset 0x9c → 0xb4
+  - field MinRandomClipAmmoPercent: offset 0xa0 → 0xb8
+  - field MaxRandomClipAmmoPercent: offset 0xa4 → 0xbc
+  - field RandomizeAmmoOnDropForPlayer: offset 0xa8 → 0xc0
+  - field InteractionRadius: offset 0xac → 0xc4
+  - field DisplayWithinRadius: offset 0xb0 → 0xc8
+  - field TacticalRadius: offset 0xb4 → 0xcc
+  - field UseWeaponMesh: offset 0xb8 → 0xd0
+  - field UnspawnOnPickup: offset 0xb9 → 0xd1
+  - field UnspawnOnAmmoPickup: offset 0xba → 0xd2
+  - field ContentIsStatic: offset 0xbb → 0xd3
+  - field PositionIsStatic: offset 0xbc → 0xd4
+  - field AllowPickup: offset 0xbd → 0xd5
+  - field IgnoreNullWeaponSlots: offset 0xbe → 0xd6
+  - field ForceWeaponSlotSelection: offset 0xbf → 0xd7
+  - field DisplayInMiniMap: offset 0xc0 → 0xd8
+  - field HasAutomaticAmmoPickup: offset 0xc1 → 0xda
+  - field ReplaceAllContent: offset 0xc2 → 0xdb
+  - field RemoveWeaponOnDrop: offset 0xc3 → 0xdc
+  - field UseDisplayWithinRadius: offset 0xc4 → 0xdd
+  - field KeepAmmoState: offset 0xc5 → 0xe0
+  - field DropSpawnOffset added (Vec3 at 0x80)
+  - field DisplayTypeInScanner added (PickupScannerType at 0xa4)
+  - field Alpha added (Float32 at 0xa8)
+  - field DisplayInScanner added (Boolean at 0xd9)
+  - field ShowHintIfOccluded added (Boolean at 0xde)
+  - field AllowInteractionIfOccluded added (Boolean at 0xdf)
+- **PlayVideoEntityData**
+  - field PreventAudioFromStreaming added (Boolean at 0x1b)
+- **PlayerEntryComponentData**
+  - size 224 → 256
+  - field AnimationAccelerationMultiplier: offset 0xc0 → 0xe0
+  - field AntEntryID: offset 0xd0 → 0xf0
+  - field AntEntryId: offset 0xd4 → 0xf4
+  - field AntEntryEnumeration: offset 0xd8 → 0xf8
+  - field DriverShooting1pSoldierOffset added (Vec3 at 0xd0)
+  - field DriverShootingAntEntryEnumeration added (DataContainer at 0xfc)
+- **PlayerFilterEntityData**
+  - field InvertFilter: offset 0x10 → 0x11
+  - field ForwardToSpectators: offset 0x11 → 0x12
+  - field TriggerPlayerEventForHumansOnly added (Boolean at 0x10)
+- **PlayerInputTriggerEntityData**
+  - field NonInvertedCamera added (Boolean at 0x2b)
+- **PlayerLookAtEntityData**
+  - field ContinuousUpdate added (Boolean at 0xc)
+- **PlayerTypeProfile**
+  - size 52 → 68
+  - field Battlepacks: offset 0x20 → 0x28
+  - field SkillLevelParams: offset 0x24 → 0x2c
+  - field StaticUnlocks: offset 0x28 → 0x30
+  - field SpamSettings: offset 0x2c → 0x34
+  - field OrderedUnlockNames: offset 0x30 → 0x40
+  - field Investigations added (DataContainer at 0x20)
+  - field Inventory added (DataContainer at 0x24)
+  - field CuratedUnlocks added (DataContainer at 0x38)
+  - field GunBenchSlotUnlocks added (DataContainer[] at 0x3c)
+- **PointSystemParamsAsset**
+  - field KillStreakHVT removed
+  - field NemesisKillX: offset 0x24 → 0x20
+  - field CameraSpotAssistX added (UInt32 at 0x24)
+- **PowerToolWeaponData**
+  - size 36 → 40
+  - field RepairSound: offset 0x10 → 0x14
+  - field RepairCompletedSound: offset 0x14 → 0x18
+  - field DamageSound: offset 0x18 → 0x1c
+  - field RepairMaterialPair: offset 0x1c → 0x20
+  - field PlayFireEffectOnRepairOnly: offset 0x20 → 0x24
+- **PreRoundEntityData**
+  - field Ready removed
+  - field NeededPlayersReadyCount_TwoTeams removed
+- **PresenceServerBrowserServiceData**
+  - size 80 → 136
+  - field ListCapacity: offset 0x4c → 0x84
+- **PresetTypeConfig**
+  - size 28 → 32
+  - field Platforms added (DataContainer[] at 0x1c)
+- **ProfileOptionDataEnumItem**
+  - size 8 → 12
+  - field Default: offset 0x4 → 0x8
+  - field Enabled added (DataContainer[] at 0x4)
+- **ProfileOptionsType**
+  - member GstCount: 9 → 10
+  - member GstSPProfile added (9)
+- **ProjectileEntityData**
+  - size 192 → 208
+  - field DetonateOnTimeout: offset 0xb8 → 0xbc
+  - field ServerProjectileDisabled: offset 0xb9 → 0xbd
+  - field HideOnDetonation: offset 0xba → 0xbe
+  - field VehicleLightingEnable removed
+  - field NeutralNPCTestRadius added (Float32 at 0xb8)
+  - field AllowNearNeutralNPC added (Boolean at 0xbf)
+  - field AllowInsideExclusionRadius added (Boolean at 0xc0)
+- **PropellerEngineConfigData**
+  - field MaxHorizontalVelocity removed
+  - field ApplyForceAsTorque: offset 0x118 → 0x114
+  - field EnableNewHelicopter: offset 0x119 → 0x115
+  - field SPAllowed: offset 0x11a → 0x116
+  - field SPDefault: offset 0x11b → 0x117
+- **PropertyCastEntityData**
+  - size 32 → 36
+  - field FloatValue: offset 0x10 → 0x14
+  - field IntValue: offset 0x14 → 0x18
+  - field StringValue: offset 0x18 → 0x1c
+  - field BoolValue: offset 0x1c → 0x20
+  - field Precision added (Int32 at 0x10)
+- **PropertyGateEntityData**
+  - field FireOnlyIfHackDetected added (Boolean at 0x7b)
+- **QuickMatchFilterInfo**
+  - size 12 → 16
+  - field Platforms added (DataContainer[] at 0xc)
+- **RailRideHeliData**
+  - size 400 → 416
+  - field RootTransform: offset 0x70 → 0x80
+  - field ReferenceTransform: offset 0xb0 → 0xc0
+  - field BlendTransform: offset 0xf0 → 0x100
+  - field PointToOverride: offset 0x130 → 0x140
+  - field AngularApproachSlow: offset 0x140 → 0x150
+  - field AngularApproachFast: offset 0x144 → 0x154
+  - field TiltMax: offset 0x148 → 0x158
+  - field TiltAccelMult: offset 0x14c → 0x15c
+  - field TiltSpeedMult: offset 0x150 → 0x160
+  - field VeerDurationMin: offset 0x154 → 0x164
+  - field VeerDurationMax: offset 0x158 → 0x168
+  - field VeerPositionOffsetMin: offset 0x15c → 0x16c
+  - field VeerPositionOffsetMax: offset 0x160 → 0x170
+  - field VeerHeadingOffsetMin: offset 0x164 → 0x174
+  - field VeerHeadingOffsetMax: offset 0x168 → 0x178
+  - field SimulationStepsPerFrame: offset 0x16c → 0x17c
+  - field SoundAccelToThrottleMult: offset 0x170 → 0x180
+  - field SoundSpeedToThrottleMult: offset 0x174 → 0x184
+  - field Blend: offset 0x178 → 0x18c
+  - field SpeedMultiplier: offset 0x17c → 0x190
+  - field EnablePointToOverride: offset 0x180 → 0x195
+  - field UseSegmentExternalTime: offset 0x181 → 0x196
+  - field Braking: offset 0x182 → 0x197
+  - field TransformWaypoints: offset 0x183 → 0x198
+  - field ApplySpeedFix: offset 0x184 → 0x199
+  - field FollowTargetPos added (Vec3 at 0x70)
+  - field FollowTargetHeight added (Float32 at 0x188)
+  - field FollowTarget added (Boolean at 0x194)
+- **RailRideHeliSegmentData**
+  - field Looping: offset 0x3c → 0x40
+  - field TeleportOnActivate: offset 0x3d → 0x41
+  - field ForceSpeedOnActivate: offset 0x3e → 0x42
+  - field ForceDirectionOnActivate: offset 0x3f → 0x43
+  - field TeleportOnLoop: offset 0x40 → 0x44
+  - field OldRailCompatibility: offset 0x41 → 0x45
+  - field OnReachedCount added (Int32 at 0x3c)
+- **RandomDelayEntityData**
+  - field FireOnlyIfHackDetected added (Boolean at 0x1b)
+- **RandomMultiEventEntityData**
+  - field TrueRandom added (Boolean at 0x17)
+- **RankParamsAsset**
+  - size 16 → 24
+  - field LegendaryLevels added (DataContainer[] at 0x10)
+  - field SkillMatchRanks added (DataContainer[] at 0x14)
+- **ReferenceObjectData**
+  - size 96 → 112
+  - field CastReflectionEnable: offset 0x5d → 0x5f
+  - field Excluded: offset 0x5e → 0x60
+  - field DisableSunShadowRecursive added (Boolean at 0x5d)
+  - field DisableSunShadowGen3 added (Boolean at 0x5e)
+  - field ExcludeFromBatching added (Boolean at 0x61)
+- **RegularCameraViewData**
+  - size 64 → 48
+  - field MeshScale removed
+  - field InputSuppression: offset 0x20 → 0x10
+  - field FieldOfView: offset 0x24 → 0x14
+  - field Mesh: offset 0x28 → 0x18
+  - field MaskMeshBlueprint: offset 0x2c → 0x1c
+  - field ScreenExposureAreaScale: offset 0x30 → 0x20
+  - field FLIREnabled: offset 0x34 → 0x24
+  - field AllowFieldOfViewScaling: offset 0x35 → 0x25
+  - field LockMeshToRenderView: offset 0x36 → 0x26
+- **RemoteEntryComponentData**
+  - size 192 → 208
+- **RetargetTransformEntityData**
+  - size 16 → 24
+  - field ComponentName: offset 0xc → 0x10
+  - field ServerUpdatePass added (UpdatePass at 0xc)
+  - field PassClientTranformImmediately added (Boolean at 0x14)
+  - field ApplyOwnerTransform added (Boolean at 0x15)
+- **RigidBodyCollisionLayer**
+  - member RigidBodyCollisionLayer_Size: 18 → 19
+  - member RigidBodyCollisionLayer_VehicleOnlyLayer added (18)
+- **RotorComponentData**
+  - field ForceHideRotor added (Boolean at 0x8b)
+  - field ForceLowHideHighShow added (Boolean at 0x8c)
+  - field ForceLowShowHighHide added (Boolean at 0x8d)
+- **RouteType**
+  - member RouteContinuous added (2)
+- **SamplerNodeData**
+  - size 156 → 172
+  - field Buffer: offset 0x48 → 0x50
+  - field Trigger: offset 0x50 → 0x58
+  - field Release: offset 0x58 → 0x60
+  - field Step: offset 0x60 → 0x68
+  - field Output: offset 0x68 → 0x70
+  - field Finished: offset 0x70 → 0x78
+  - field Buffered: offset 0x78 → 0x80
+  - field Position: offset 0x80 → 0x90
+  - field Wave: offset 0x88 → 0x98
+  - field Loop: offset 0x8c → 0x9c
+  - field Plugins: offset 0x90 → 0xa0
+  - field PitchSource: offset 0x94 → 0xa4
+  - field Version: offset 0x98 → 0xa8
+  - field BufferTimeout added (AudioGraphNodePort at 0x48)
+  - field BufferTimedout added (AudioGraphNodePort at 0x88)
+- **ScaleTransformLayerData**
+  - size 40 → 44
+  - field IsUniform added (Boolean at 0x28)
+- **ScenarioWaypointData**
+  - size 160 → 176
+  - field PlayAnimation: offset 0x34 → 0x3c
+  - field ScenarioAntRef: offset 0x38 → 0x90
+  - field ScenarioTask: offset 0x50 → 0x40
+- **ScoringBucket**
+  - member ScoringBucket_Conquest removed
+  - member ScoringBucket_Rush removed
+  - member ScoringBucket_Deathmatch: 7 → 9
+  - member ScoringBucket_Obliteration removed
+  - member ScoringBucket_Domination removed
+  - member ScoringBucket_Elimination: 10 → 8
+  - member ScoringBucket_AirSuperiority removed
+  - member ScoringBucket_CarrierAssault removed
+  - member ScoringBucket_Award: 13 → 5
+  - member ScoringBucket_VehicleMBT: 14 → 16
+  - member ScoringBucket_VehicleIFV: 15 → 17
+  - member ScoringBucket_VehicleAA: 16 → 18
+  - member ScoringBucket_VehicleAttackHeli: 17 → 27
+  - member ScoringBucket_VehicleScoutHeli: 18 → 19
+  - member ScoringBucket_VehicleAttackJet: 19 → 20
+  - member ScoringBucket_VehicleStealthJet removed
+  - member ScoringBucket_VehicleDrone removed
+  - member ScoringBucket_VehicleBomber removed
+  - member ScoringBucket_KitAssault: 24 → 34
+  - member ScoringBucket_KitEngineer: 25 → 35
+  - member ScoringBucket_KitRecon: 26 → 36
+  - member ScoringBucket_KitSupport: 27 → 37
+  - member ScoringBucket_SinglePlayer: 28 → 54
+  - member ScoringBucket_Cooperation: 29 → 39
+  - member ScoringBucket_CoopIndivid: 30 → 40
+  - member ScoringBucket_Unlock: 31 → 6
+  - member ScoringBucket_AssaultRifles: 32 → 41
+  - member ScoringBucket_Carbines removed
+  - member ScoringBucket_SniperRifles: 34 → 42
+  - member ScoringBucket_LMGs: 35 → 43
+  - member ScoringBucket_Shotguns: 36 → 44
+  - member ScoringBucket_PDWs: 37 → 45
+  - member ScoringBucket_DMRs removed
+  - member ScoringBucket_Handguns: 39 → 46
+  - member ScoringBucket_RocketLaunchers: 40 → 47
+  - member ScoringBucket_HandGranades: 41 → 48
+  - member ScoringBucket_UnderslungLaunchers removed
+  - member ScoringBucket_Commander: 43 → 38
+  - member ScoringBucket_CaptureTheFlag: 44 → 7
+  - member ScoringBucket_Chainlink removed
+  - member ScoringBucket_Gunmaster removed
+  - member ScoringBucket_LastScoringBucketItem: 47 → 61
+  - member ScoringBucket_TurfWar added (10)
+  - member ScoringBucket_Heist added (11)
+  - member ScoringBucket_BloodMoney added (12)
+  - member ScoringBucket_Hit added (13)
+  - member ScoringBucket_Hostage added (14)
+  - member ScoringBucket_Hotwire added (15)
+  - member ScoringBucket_VehicleCAT added (22)
+  - member ScoringBucket_VehicleMSP added (23)
+  - member ScoringBucket_VehicleSUV added (24)
+  - member ScoringBucket_VehicleTransportHeli added (25)
+  - member ScoringBucket_VehicleGunBoat added (26)
+  - member ScoringBucket_VehiclePlane added (28)
+  - member ScoringBucket_VehicleSedan added (29)
+  - member ScoringBucket_VehicleCoupe added (30)
+  - member ScoringBucket_VehicleJetski added (31)
+  - member ScoringBucket_VehicleOffroadMotorcycle added (32)
+  - member ScoringBucket_VehicleStreetMotorcycle added (33)
+  - member ScoringBucket_SPAuthorized added (49)
+  - member ScoringBucket_SPUnauthorized added (50)
+  - member ScoringBucket_BadCopPoints added (51)
+  - member ScoringBucket_BlackMarket added (52)
+  - member ScoringBucket_Cop added (53)
+  - member ScoringBucket_CashSpent added (55)
+  - member ScoringBucket_WhiteHat added (56)
+  - member ScoringBucket_GrayHat added (57)
+  - member ScoringBucket_BlackHat added (58)
+  - member ScoringBucket_BountyHunter added (59)
+  - member ScoringBucket_SquadHeist added (60)
+- **ScoringBucketData**
+  - field HideInEOR added (Boolean at 0x27)
+- **ScoringBucketType**
+  - member ScoringBucketType_Count: 5 → 6
+  - member ScoringBucketType_GameMode added (5)
+- **ScoringBucketUnlockData**
+  - size 48 → 56
+- **ScoringTypeData**
+  - size 48 → 68
+  - field Bucket: offset 0x20 → 0x30
+  - field Score: offset 0x24 → 0x34
+  - field AdditionalValueMultiplier: offset 0x28 → 0x38
+  - field ShowForTeam: offset 0x2c → 0x42
+  - field DisplayStatValue removed
+  - field TextureId added (CString at 0x20)
+  - field BackgroundTextureId added (CString at 0x24)
+  - field TransitionId added (Int32 at 0x28)
+  - field AudioId added (Int32 at 0x2c)
+  - field GCType added (GCScoringType at 0x3c)
+  - field AppendMoneyToNotification added (Boolean at 0x40)
+  - field OutputOnScoringWidget added (Boolean at 0x41)
+- **ScoringVisibilityType**
+  - member ScoringVisibilityType_Hidden: 2 → 3
+  - member ScoringVisibilityType_Critical added (2)
+- **SequenceEntityData**
+  - size 56 → 60
+  - field PauseOnRestore added (Boolean at 0x38)
+- **ServerInfoSetting**
+  - size 12 → 16
+  - field IsBool: offset 0x8 → 0xc
+  - field EnumValues added (ServerInfoEnumValue[] at 0x8)
+  - field IsEnum added (Boolean at 0xd)
+- **ServerSettings**
+  - size 408 → 396
+  - field FrameHistoryTime: offset 0x10c → 0x114
+  - field FrameHistoryTimeSoldiers removed
+  - field LoadingTimeout: offset 0x114 → 0x118
+  - field IngameTimeout: offset 0x118 → 0x11c
+  - field OutgoingFrequency: offset 0x11c → 0x120
+  - field OutgoingHighFrequency: offset 0x120 → 0x124
+  - field OutgoingHighFrequencyRconCap: offset 0x124 → 0x128
+  - field IncomingRate: offset 0x128 → 0x12c
+  - field OutgoingRate: offset 0x12c → 0x130
+  - field OutgoingHighFrequencyRate: offset 0x130 → 0x134
+  - field Playlist: offset 0x134 → 0x138
+  - field DedicatedServerCpu: offset 0x138 → 0x13c
+  - field SaveGameVersion: offset 0x13c → 0x140
+  - field ServerName: offset 0x140 → 0x144
+  - field ServerPassword: offset 0x144 → 0x148
+  - field VehicleSpawnDelayModifier: offset 0x148 → 0x14c
+  - field HumanHealthMultiplier: offset 0x14c → 0x150
+  - field RespawnTimeModifier: offset 0x150 → 0x154
+  - field AdministrationPassword: offset 0x154 → 0x158
+  - field RemoteAdministrationPort: offset 0x158 → 0x15c
+  - field ServerFpsLowThresholdPerc removed
+  - field ServerFpsLowThresholdCritPerc removed
+  - field ServerFpsStallThreshold removed
+  - field DebrisClusterEnabled: offset 0x168 → 0x160
+  - field VegetationEnabled: offset 0x169 → 0x161
+  - field WaterPhysicsEnabled: offset 0x16a → 0x162
+  - field IsDesertingAllowed: offset 0x16b → 0x163
+  - field IsRenderDamageEvents: offset 0x16c → 0x164
+  - field RespawnOnDeathPosition: offset 0x16d → 0x165
+  - field IsStatsEnabled: offset 0x16e → 0x166
+  - field IsNetworkStatsEnabled: offset 0x16f → 0x167
+  - field IsAiEnabled: offset 0x170 → 0x168
+  - field IsDestructionEnabled: offset 0x171 → 0x169
+  - field IsSoldierAnimationEnabled: offset 0x172 → 0x16a
+  - field IsSoldierDetailedCollisionEnabled: offset 0x173 → 0x16b
+  - field LoadSavePoint: offset 0x174 → 0x16c
+  - field DisableCutscenes: offset 0x175 → 0x16d
+  - field HavokVisualDebugger: offset 0x176 → 0x16e
+  - field HavokCaptureToFile: offset 0x177 → 0x16f
+  - field ShowTriggerDebugText: offset 0x178 → 0x170
+  - field TimeoutGame: offset 0x179 → 0x171
+  - field AILooksIntoCamera: offset 0x17a → 0x172
+  - field DeathmatchDebugInfo: offset 0x17b → 0x173
+  - field UseDebugSocket: offset 0x17c → 0x174
+  - field OverrideRemoteInternetSimulation: offset 0x17d → 0x175
+  - field AllowOverrideInternetSimulation: offset 0x17e → 0x176
+  - field JobEnable: offset 0x17f → 0x177
+  - field ThreadingEnable: offset 0x180 → 0x178
+  - field DrawActivePhysicsObjects: offset 0x181 → 0x179
+  - field IsRanked: offset 0x182 → 0x17a
+  - field UnlockResolver: offset 0x183 → 0x17b
+  - field ScoringLogEnabled: offset 0x184 → 0x17c
+  - field HighFrequencyUpdateEnabled: offset 0x185 → 0x17d
+  - field HighFrequencyUpdateAllowedOnGen3 removed
+  - field ServerStallSmoothingEnabled: offset 0x187 → 0x17e
+  - field TrialAccountOnUnofficialKick removed
+  - field ForcePlaylist: offset 0x189 → 0x180
+  - field AutoUnspawnBangers: offset 0x18a → 0x181
+  - field RegulatedAIThrottle: offset 0x18b → 0x182
+  - field EnableAnimationCulling: offset 0x18c → 0x183
+  - field FallBackToSquadSpawn: offset 0x18d → 0x184
+  - field VehicleSpawnAllowed: offset 0x18e → 0x185
+  - field AdministrationEnabled: offset 0x18f → 0x186
+  - field AdministrationLogEnabled: offset 0x190 → 0x187
+  - field AdministrationTimeStampLogNames: offset 0x191 → 0x188
+  - field AdministrationEventsEnabled: offset 0x192 → 0x189
+  - field AdministrationServerNameRestricted: offset 0x193 → 0x18a
+  - field ServerSidePatchingEnabled removed
+  - field EnableServerFpsTracking removed
+  - field FastReplicationStatesEnabled added (Boolean at 0x17f)
+- **ServerTypeValues**
+  - member ServerType_UNRANKED: 2 → 3
+  - member ServerType_PRIVATE: 3 → 4
+  - member ServerType_SKILLED added (2)
+- **SettingEntityData**
+  - size 28 → 32
+  - field FloatSettingName: offset 0x18 → 0x1c
+  - field UintSettingName added (CString at 0x18)
+- **ShotConfigData**
+  - field SpawnDelayZoomed removed
+  - field QuickSwitchFireDelay added (Float32 at 0x54)
+- **SimpleTransformOperation**
+  - member SimpleTransformOperation_Min added (20)
+  - member SimpleTransformOperation_Max added (21)
+  - member SimpleTransformOperation_UseY added (22)
+  - member SimpleTransformOperation_Sign added (23)
+- **SkyComponentData**
+  - size 320 → 336
+  - field SkyEnvmap8BitTexScale: offset 0x128 → 0x12c
+  - field CustomEnvmapTexture: offset 0x12c → 0x130
+  - field CustomEnvmapScale: offset 0x130 → 0x134
+  - field CustomEnvmapAmbient: offset 0x134 → 0x138
+  - field SkyVisibilityExponent: offset 0x138 → 0x13c
+  - field Enable: offset 0x13c → 0x140
+  - field IndirectCubeMapOverride: offset 0x13d → 0x141
+  - field SkyEnvmapScale added (Float32 at 0x128)
+- **SoldierAimingSimulationData**
+  - size 120 → 124
+  - field Modifiers: offset 0x70 → 0x74
+  - field ReturnToZoomAfterReload: offset 0x74 → 0x78
+  - field MeleeTakedownLockAimToTargetSpeed added (Float32 at 0x70)
+- **SoldierBodyComponentData**
+  - size 112 → 128
+  - field OverrideGravity: offset 0x6c → 0x70
+  - field OverrideVelocity: offset 0x6d → 0x71
+  - field DisableParachute: offset 0x6e → 0x72
+  - field ClimbSpeedMultiplier added (Float32 at 0x6c)
+  - field UseScubaControls added (Boolean at 0x73)
+- **SoldierCustomizationAsset**
+  - size 40 → 36
+  - field WeaponTable: offset 0x24 → 0x20
+- **SoldierEntityData**
+  - field ExplosionDamageModifier: offset 0x10c → 0x110
+  - field RegenerationDelayModifier: offset 0x110 → 0x114
+  - field FallDamageThreshold: offset 0x114 → 0x118
+  - field UseSpineXRotation: offset 0x118 → 0x120
+  - field ShowWeaponWhenDead: offset 0x119 → 0x121
+  - field EnableGroundmapLighting: offset 0x11a → 0x122
+  - field LowerGunOnOwnTeam: offset 0x11b → 0x123
+  - field ProximityCheck: offset 0x11c → 0x124
+  - field FreeSpaceCheck: offset 0x11d → 0x125
+  - field CollisionEnabled: offset 0x11e → 0x128
+  - field PhysicsControlled: offset 0x11f → 0x129
+  - field IsPushable: offset 0x120 → 0x12a
+  - field HumanPlayerControlled: offset 0x121 → 0x12b
+  - field InteractiveManDownAllowed: offset 0x122 → 0x12c
+  - field ShowNametag: offset 0x123 → 0x12d
+  - field BulletDamageModifier added (Float32 at 0x10c)
+  - field TripwireDelayModifier added (Float32 at 0x11c)
+  - field Stealth added (Boolean at 0x126)
+  - field ShowHumanSquadHudIndicator added (Boolean at 0x127)
+  - field ShowOnMiniMap added (Boolean at 0x12e)
+- **SoldierEntryComponentData**
+  - size 256 → 320
+  - field AnimationAccelerationMultiplier: offset 0xd0 → 0xe0
+  - field AntEntryEnumeration: offset 0xe0 → 0x100
+  - field WorldSpaceLockEfficiency: offset 0xe4 → 0x104
+  - field LeaveSoldierInPlace: offset 0xf4 → 0x130
+  - field ClampSoldierOffsetToBoundingBox: offset 0xf5 → 0x131
+  - field ClampSoldierYOffsetToFloor: offset 0xf6 → 0x132
+  - field HideVehicleHud: offset 0xf7 → 0x133
+  - field WindowSeat1pOff added (Vec3 at 0xf0)
+  - field AntWindowPoseEntryEnumeration added (DataContainer at 0x114)
+  - field SitToWindowTransitionTime added (Float32 at 0x118)
+  - field WindowToSitTransitionTime added (Float32 at 0x11c)
+  - field WindowPoseMinPitch added (Float32 at 0x120)
+  - field WindowPoseMaxPitch added (Float32 at 0x124)
+  - field WindowPoseMinYaw added (Float32 at 0x128)
+  - field WindowPoseMaxYaw added (Float32 at 0x12c)
+  - field WoldspaceAimLock added (Boolean at 0x134)
+  - field AllowPoseChanges added (Boolean at 0x135)
+  - field AllowRagdollFromWindowPose added (Boolean at 0x136)
+  - field AIRespectYawConstraints added (Boolean at 0x137)
+- **SoldierFootplantEffectComponentData**
+  - field FullFootplantingEnabled: offset 0x70 → 0x78
+  - field OffsetFootPlantLeft added (Float32 at 0x70)
+  - field OffsetFootPlantRight added (Float32 at 0x74)
+- **SoldierHealthModuleBinding**
+  - size 480 → 620
+  - field Health: offset 0x1cc → 0x258
+  - field SurvivalistManDown added (AntRef at 0x1cc)
+  - field SurvivalistReviveAccepted added (AntRef at 0x1e0)
+  - field SurvivalistManDownCycle added (AntRef at 0x1f4)
+  - field RangedNonLethalReaction added (AntRef at 0x208)
+  - field InterrogationMode added (AntRef at 0x21c)
+  - field FreezeNoBadge added (AntRef at 0x230)
+  - field InFreeze added (AntRef at 0x244)
+- **SoldierParachuteComponentData**
+  - field AutoDeployInitialDelay: offset 0xd8 → 0xdc
+  - field AutoDeployGroundDistance: offset 0xdc → 0xe0
+  - field AutoDeployMinGroundDistance: offset 0xe0 → 0xe4
+  - field AutoDeployEnabled: offset 0xe4 → 0xe8
+  - field AutoDeployOnceOnSpawnOnly: offset 0xe5 → 0xe9
+  - field DeployTime added (Float32 at 0xd8)
+- **SoldierSettings**
+  - size 28 → 32
+  - field SoldierWeaponSwitching removed
+  - field MaxNumberDroppedPickups: offset 0x14 → 0x18
+  - field MaxVisiblePickupWeapons: offset 0x18 → 0x1c
+  - field SoldierWeaponSwitchingSP added (DataContainer at 0x10)
+  - field SoldierWeaponSwitchingMP added (DataContainer at 0x14)
+- **SoldierSuppressionComponentData**
+  - field SuppressionAbortsHealthRegeneration: offset 0x88 → 0x8c
+  - field CheckLineOfSight: offset 0x89 → 0x8d
+  - field SuppressionLevelWriteEnabled: offset 0x8a → 0x8e
+  - field GasSuppressionDamageMultiplier added (Float32 at 0x88)
+  - field IgnoreGasSuppression added (Boolean at 0x8f)
+- **SoldierTactics**
+  - size 72 → 104
+  - field EngageSettings: offset 0x2c → 0x44
+  - field WeaponSuppressionSettings: offset 0x34 → 0x4c
+  - field VehicleSuppressionSettings: offset 0x40 → 0x58
+  - field SquadItemSupportSettings added (DataContainer at 0x2c)
+  - field RepositionFire added (DataContainer at 0x30)
+  - field SideStepFire added (DataContainer at 0x34)
+  - field DefendAreaSettings added (DataContainer at 0x38)
+  - field ThrowGrenadeSettings added (DataContainer at 0x3c)
+  - field BackOutSettings added (DataContainer at 0x40)
+  - field PreCombatSettings added (PreCombatSettings at 0x60)
+- **SoldierWeaponData**
+  - field AnimBaseSet: offset 0x174 → 0x178
+  - field QuickThrowType: offset 0x178 → 0x17c
+  - field SoldierWeaponBlueprint: offset 0x17c → 0x180
+  - field PersistenceId: offset 0x180 → 0x184
+  - field SecondaryActionInputAction: offset 0x184 → 0x188
+  - field VoiceOverInfo: offset 0x188 → 0x18c
+  - field WeaponFloatParam: offset 0x18c → 0x190
+  - field MaxRangeMeterDistance: offset 0x190 → 0x194
+  - field SocketsInWeapon: offset 0x194 → 0x198
+  - field HideWhenOutOfAmmo: offset 0x198 → 0x19c
+  - field AllowSwitchingToWeaponOutOfAmmo: offset 0x199 → 0x19d
+  - field AllowSwitchingToWeaponReloading: offset 0x19a → 0x19e
+  - field SwitchToPrimaryWhenOutOfAmmo: offset 0x19b → 0x19f
+  - field WaitForFireBeforeSwitchToPrimaryWhenOutOfAmmo: offset 0x19c → 0x1a0
+  - field SwitchToSecondaryWhenPrimaryOutOfAmmo removed
+  - field FireAndSwitchBackToPrevSupported: offset 0x19e → 0x1a1
+  - field AllowSwitchingToWeaponInVehicles: offset 0x19f → 0x1a2
+  - field AllowSwitchingToWeaponInWater: offset 0x1a0 → 0x1a3
+  - field LowerOnOwnTeam: offset 0x1a1 → 0x1a4
+  - field RedeployWhenSwitchingWeaponStates: offset 0x1a2 → 0x1a5
+  - field UseQuickThrowOnAutomaticSwitchback: offset 0x1a3 → 0x1a6
+  - field EnableBreathControl: offset 0x1a4 → 0x1a7
+  - field CanBeInSupportedShooting: offset 0x1a5 → 0x1a8
+  - field UseDetailedRangeMeterQuery: offset 0x1a6 → 0x1a9
+  - field IsSilenced: offset 0x1a7 → 0x1aa
+  - field SkipFirstZoomLevel: offset 0x1a8 → 0x1ab
+  - field AllowAiDropCurrent added (Boolean at 0x1ac)
+- **SoldierWeaponSwitchingData**
+  - size 32 → 36
+  - field ToggleAction: offset 0x18 → 0x1c
+  - field ToggleMaxHoldTime: offset 0x1c → 0x20
+  - field ScrollableWeapons added (DataContainer[] at 0x18)
+- **SoldierWeaponUnlockAsset**
+  - size 92 → 160
+  - field WeaponBundleName removed
+  - field Weapon1pBundleName removed
+  - field NonStreamedBlueprint: offset 0x34 → 0x70
+  - field Customization: offset 0x38 → 0x74
+  - field Extra: offset 0x3c → 0x78
+  - field WeaponIdentifier: offset 0x40 → 0x80
+  - field Category removed
+  - field WeaponData: offset 0x48 → 0x84
+  - field WeaponData: flags [Blittable] → []
+  - field UnlockToBlueprintBundle: offset 0x58 → 0x9c
+  - field WeaponBlueprintBundleReference added (BlueprintBundleReference at 0x38)
+  - field Weapon1pBlueprintBundleReference added (BlueprintBundleReference at 0x54)
+  - field Value added (DataContainer at 0x7c)
+- **SoldierWeaponsComponentData**
+  - size 1792 → 1984
+  - field SecondaryWeaponId removed
+  - field DefaultAimingController: offset 0xa8 → 0xa4
+  - field AnimatedWeaponBinding: offset 0xac → 0xa8
+  - field Animated1pOnlyWeaponBinding: offset 0x64c → 0x6c0
+  - field Animated3pOnlyWeaponBinding: offset 0x69c → 0x724
+  - field WeaponSkeleton: offset 0x6d8 → 0x760
+  - field AmmoClipIncreaseMultiplier: offset 0x6dc → 0x764
+  - field GrenadeIncrease: offset 0x6e0 → 0x768
+  - field UnderslungGrenadeIncrease: offset 0x6e4 → 0x76c
+  - field ExplosiveIncreaseMultiplier: offset 0x6e8 → 0x770
+  - field DropWeaponPickup: offset 0x6ec → 0x7a0
+  - field UseExternalAimDir: offset 0x6f0 → 0x7ac
+  - field UnlimitedAmmo: offset 0x6f1 → 0x7ad
+  - field UnlimitedMags: offset 0x6f2 → 0x7ae
+  - field ForceZoom removed
+  - field IsOwnedByAI: offset 0x6f4 → 0x7b0
+  - field MineIncreaseMultiplier added (Float32 at 0x774)
+  - field PrimaryWeaponMagIncrease added (Int32 at 0x778)
+  - field MedicalDeployIncrease added (Int32 at 0x77c)
+  - field AmmoDeployIncrease added (Int32 at 0x780)
+  - field MissileIncrease added (Int32 at 0x784)
+  - field RepairToolMultiplier added (Float32 at 0x788)
+  - field ReloadSpeedMultiplier added (Float32 at 0x78c)
+  - field AimSpeedMultiplier added (Float32 at 0x790)
+  - field SwapSpeedMultiplier added (Float32 at 0x794)
+  - field TimeToLiveMultiplier added (Float32 at 0x798)
+  - field ThrowSpeedMultiplier added (Float32 at 0x79c)
+  - field InitialWeaponSlot added (WeaponSlot at 0x7a4)
+  - field AlternateMeleeWeaponSlot added (WeaponSlot at 0x7a8)
+  - field FastReadyEnabled added (Boolean at 0x7af)
+  - field DontLoadCustomization added (Boolean at 0x7b1)
+- **SoundAreaEntityData**
+  - field NoVerticalFade added (Boolean at 0x21)
+- **SoundEffectEntityData**
+  - size 144 → 160
+  - field Sound: offset 0x80 → 0x90
+- **SoundPatchAsset**
+  - size 88 → 80
+  - field RadiusFalloffScalar removed
+  - field MinObstructionValue removed
+  - field MaxObstructionValue removed
+  - field DopplerFactor: offset 0x38 → 0x2c
+  - field MasterPitch: offset 0x3c → 0x30
+  - field DefaultStartEvent: offset 0x40 → 0x34
+  - field DefaultStopEvent: offset 0x44 → 0x38
+  - field DefaultEnterScopeEvent: offset 0x48 → 0x3c
+  - field DefaultForceInitEvent: offset 0x4c → 0x40
+  - field MaxAllowableDucking: offset 0x50 → 0x44
+  - field IsLooping: offset 0x54 → 0x48
+  - field IsPersistent: offset 0x55 → 0x49
+  - field UpdateHdr: offset 0x56 → 0x4b
+  - field IncludeMeasuredGain: offset 0x57 → 0x4c
+  - field DoNotExpel added (Boolean at 0x4a)
+  - field OutputNodeObstruction added (Boolean at 0x4d)
+  - field CheckUnderWater added (Boolean at 0x4e)
+- **SoundPatchConfigurationAsset**
+  - size 60 → 52
+  - field RadiusFalloffScalar removed
+  - field MinObstructionValue removed
+  - field MaxObstructionValue removed
+  - field Mixer: offset 0x2c → 0x20
+  - field NodeConfigs: offset 0x30 → 0x24
+  - field ParameterConfigs: offset 0x34 → 0x28
+  - field EnableObstructionOverrides removed
+  - field DebugData added (DataContainer at 0x2c)
+  - field DoNotExpel added (Boolean at 0x30)
+- **SoundWaveAsset**
+  - field StreamingMode: offset 0x37 → 0x38
+  - field ChannelCount: offset 0x38 → 0x39
+  - field VoicePriority: offset 0x39 → 0x3a
+  - field RandomPersistentVariations added (Boolean at 0x37)
+  - field SubtitlePriority added (UInt8 at 0x3b)
+- **SpawnReferenceObjectData**
+  - size 320 → 336
+  - field ControllableTransform: offset 0x60 → 0x70
+  - field ControllableInput: offset 0xa0 → 0xb0
+  - field ExtraSpawnData: offset 0xe0 → 0xf0
+  - field LocationNameSid: offset 0xe4 → 0xf4
+  - field LocationTextSid: offset 0xe8 → 0xf8
+  - field Team: offset 0xec → 0xfc
+  - field InitialSpawnDelay: offset 0xf0 → 0x100
+  - field SpawnDelay: offset 0xf4 → 0x104
+  - field MaxCount: offset 0xf8 → 0x108
+  - field MaxCountSimultaneously: offset 0xfc → 0x10c
+  - field TotalCountSimultaneouslyOfType: offset 0x100 → 0x110
+  - field SpawnAreaRadius: offset 0x104 → 0x114
+  - field SpawnProtectionRadius: offset 0x108 → 0x11c
+  - field SpawnProtectionFriendlyKilledCount: offset 0x10c → 0x120
+  - field SpawnProtectionFriendlyKilledTime: offset 0x110 → 0x124
+  - field TakeControlEntryIndex: offset 0x114 → 0x128
+  - field RotationYaw: offset 0x118 → 0x12c
+  - field RotationPitch: offset 0x11c → 0x130
+  - field RotationRoll: offset 0x120 → 0x134
+  - field Throttle: offset 0x124 → 0x138
+  - field Enabled: offset 0x128 → 0x13c
+  - field LockedTeam: offset 0x129 → 0x13d
+  - field InitialAutoSpawn: offset 0x12a → 0x13e
+  - field AutoSpawn: offset 0x12b → 0x13f
+  - field QueueSpawnEvent: offset 0x12c → 0x140
+  - field UseAsSpawnPoint: offset 0x12d → 0x141
+  - field SpawnProtectionCheckAllTeams: offset 0x12e → 0x142
+  - field ClearBangersOnSpawn: offset 0x12f → 0x143
+  - field OnlySendEventForHumanPlayers: offset 0x130 → 0x144
+  - field SendWeaponEvents: offset 0x131 → 0x145
+  - field TryToSpawnOutOfSight: offset 0x132 → 0x146
+  - field TakeControlOnTransformChange: offset 0x133 → 0x147
+  - field ReturnControlOnIdle: offset 0x134 → 0x148
+  - field SpawnClearRadius added (Float32 at 0x118)
+- **SpecialBehavior**
+  - size 12 → 16
+  - field AllowFireWhileTargetIsHidden: offset 0x8 → 0xc
+  - field NoViewFrustumTestDistance added (Float32 at 0x8)
+  - field MatchBurstDamageWithFiring added (Boolean at 0xd)
+  - field DisableAimAtGroundWhenNotDoingDamage added (Boolean at 0xe)
+- **SphereCollisionEntityData**
+  - field VehicleOnlyCollision added (Boolean at 0x84)
+- **SpotLightEntityData**
+  - size 224 → 240
+  - field FrustumAsCone: offset 0xd0 → 0xd8
+  - field FrustumAsConeIntensityScale: offset 0xd4 → 0xdc
+  - field CastShadowsMinLevel: offset 0xd8 → 0xe0
+  - field FrustumAsConeAngle: offset 0xdc → 0xe4
+  - field CastShadowsEnable: offset 0xdd → 0xe5
+  - field ShadowFadeDistance added (Float32 at 0xd0)
+  - field ShadowIntensity added (Float32 at 0xd4)
+- **SpottingComponentData**
+  - size 192 → 176
+  - field SpottingDistFov removed
+  - field PassiveSpottingFov removed
+  - field PassiveSpottingDistFov removed
+  - field TeamOrderFov: offset 0x70 → 0x64
+  - field TeamOrderDistFov removed
+  - field SpottingDistance: offset 0x78 → 0x68
+  - field PassiveSpottingDistance removed
+  - field PassiveSpottingTimeInterval: offset 0x80 → 0x6c
+  - field TimeRequiredToPassiveSpot: offset 0x84 → 0x70
+  - field OrderNeedAmmoPercentage: offset 0x88 → 0x74
+  - field OrderHealPercentage: offset 0x8c → 0x78
+  - field OrderRepairPercentage: offset 0x90 → 0x7c
+  - field PickupOrderDistance: offset 0x94 → 0x80
+  - field HealOrderDistance: offset 0x98 → 0x84
+  - field AmmoOrderDistance: offset 0x9c → 0x88
+  - field RepairOrderDistance: offset 0xa0 → 0x8c
+  - field CoolDownHistoryTime: offset 0xa4 → 0x90
+  - field CoolDownAllowedSpotsWithinHistory: offset 0xa8 → 0x94
+  - field AutoSpottingTimeInterval: offset 0xac → 0x98
+  - field ActiveSpottingTargetTimeMultiplier: offset 0xb0 → 0x9c
+  - field AutoSpottingSpeedThreshold removed
+  - field OnlyAllowedToHaveOneSpottedPlayer: offset 0xb8 → 0xa0
+  - field RequireLineOfSight: offset 0xb9 → 0xa1
+  - field ActiveSpottingEnabled: offset 0xba → 0xa2
+  - field PassiveSpottingEnabled: offset 0xbb → 0xa3
+  - field AutoSpottingEnabled: offset 0xbc → 0xa4
+  - field AutoSpottingHighlightSpottedEnemies removed
+- **SpottingTargetComponentData**
+  - field SpottableWhenNotControlled added (Boolean at 0x7a)
+  - field CanBePassiveSpotted added (Boolean at 0x7b)
+- **SquadTargettingData**
+  - size 12 → 20
+  - field TargetRange added (Float32 at 0xc)
+  - field ForcedAITargetRange added (Float32 at 0x10)
+- **StatEvent**
+  - alignment 4 → 132
+  - member StatEvent_TeamKill: 11 → 12
+  - member StatEvent_PaybackKill: 12 → 13
+  - member StatEvent_AvengerKill: 13 → 14
+  - member StatEvent_TeamAvengerKill: 14 → 15
+  - member StatEvent_SquadAvengerKill: 15 → 16
+  - member StatEvent_SaviorKill: 16 → 17
+  - member StatEvent_TeamSaviorKill: 17 → 18
+  - member StatEvent_SquadSaviorKill: 18 → 19
+  - member StatEvent_DriverAssist: 19 → 20
+  - member StatEvent_PassengerAssist: 20 → 21
+  - member StatEvent_SquadPassengerAssist: 21 → 22
+  - member StatEvent_RoadKill: 22 → 23
+  - member StatEvent_Death: 23 → 25
+  - member StatEvent_MultiKill: 24 → 26
+  - member StatEvent_MultiKill_On_X: 25 → 27
+  - member StatEvent_PostMortemKill: 26 → 30
+  - member StatEvent_AdrenalineKill: 27 → 31
+  - member StatEvent_AdrenalineKill_On_X: 28 → 32
+  - member StatEvent_KillStreak: 29 → 33
+  - member StatEvent_KillStreakX: 30 → 34
+  - member StatEvent_TimedKillStreak: 31 → 35
+  - member StatEvent_TimedKillStreak_On_X: 32 → 36
+  - member StatEvent_CancelKillStreak: 33 → 37
+  - member StatEvent_Comeback: 34 → 38
+  - member StatEvent_SquadWipe: 35 → 39
+  - member StatEvent_NemesisKill: 36 → 40
+  - member StatEvent_NemesisKillX: 37 → 41
+  - member StatEvent_CancelNemesisKill: 38 → 42
+  - member StatEvent_SecondsAs_X: 39 → 43
+  - member StatEvent_SecondsWith_X: 40 → 44
+  - member StatEvent_SecondsIn_X: 41 → 45
+  - member StatEvent_SecondsOn_X: 42 → 46
+  - member StatEvent_VehicleDamage_X: 43 → 47
+  - member StatEvent_MobilityCriticalHit_X: 44 → 48
+  - member StatEvent_MobilityKill_X: 45 → 49
+  - member StatEvent_FirepowerCriticalHit_X: 46 → 50
+  - member StatEvent_FirepowerKill_X: 47 → 51
+  - member StatEvent_Destroy_X: 48 → 52
+  - member StatEvent_Destroy_X_As_Y: 49 → 53
+  - member StatEvent_Destroy_X_In_Y: 50 → 54
+  - member StatEvent_Destroy_X_On_Y: 51 → 55
+  - member StatEvent_DestroyWith_X_As_Y: 52 → 56
+  - member StatEvent_Destroy_X_With_Y: 53 → 58
+  - member StatEvent_DestroyExplosives removed
+  - member StatEvent_Disabled_X: 55 → 61
+  - member StatEvent_KillOfWith_X_As_Y: 56 → 64
+  - member StatEvent_TaggedDamageAssist_X: 57 → 65
+  - member StatEvent_SquadTaggedDamageAssist_X: 58 → 66
+  - member StatEvent_TaggedDestroy_X: 59 → 67
+  - member StatEvent_SquadTaggedDestroy_X: 60 → 68
+  - member StatEvent_Tagged_X: 61 → 69
+  - member StatEvent_SuppressWith_X_As_Y: 62 → 70
+  - member StatEvent_Level_X_Completed_Y_Difficulty: 63 → 72
+  - member StatEvent_Level_X_Completed_Y_Difficulty_WithTimeValue: 64 → 73
+  - member StatEvent_CleanLevel_X_Completed: 65 → 75
+  - member StatEvent_RoundOverOutcome_X_On_Y: 66 → 77
+  - member StatEvent_Rounds: 67 → 81
+  - member StatEvent_Headshot_X_With_Y: 68 → 82
+  - member StatEvent_HeadshotAs_X_With_Y: 69 → 83
+  - member StatEvent_HeadshotDistance_With_X: 70 → 84
+  - member StatEvent_Headshot_On_X: 71 → 85
+  - member StatEvent_SelfHeal: 72 → 86
+  - member StatEvent_BestSquad: 73 → 87
+  - member StatEvent_ShotsFired_With_X: 74 → 88
+  - member StatEvent_ShotsHit_With_X: 75 → 89
+  - member StatEvent_SpotAssist: 76 → 90
+  - member StatEvent_TeamSpotAssist: 77 → 91
+  - member StatEvent_SquadSpotAssist: 78 → 92
+  - member StatEvent_RadarAssist: 79 → 95
+  - member StatEvent_TeamRadarAssist: 80 → 96
+  - member StatEvent_SquadRadarAssist: 81 → 97
+  - member StatEvent_SuppressionAssist: 82 → 98
+  - member StatEvent_SquadSuppressionAssist: 83 → 99
+  - member StatEvent_Heal: 84 → 101
+  - member StatEvent_TeamHeal: 85 → 102
+  - member StatEvent_SquadHeal: 86 → 103
+  - member StatEvent_Revive: 87 → 104
+  - member StatEvent_TeamRevive: 88 → 105
+  - member StatEvent_SquadRevive: 89 → 106
+  - member StatEvent_ReviveAccepted: 90 → 107
+  - member StatEvent_TeamReviveAccepted: 91 → 108
+  - member StatEvent_SquadReviveAccepted: 92 → 109
+  - member StatEvent_ManDownRevive: 93 → 110
+  - member StatEvent_Resupply: 94 → 111
+  - member StatEvent_TeamResupply: 95 → 112
+  - member StatEvent_SquadResupply: 96 → 113
+  - member StatEvent_KillAssist: 97 → 114
+  - member StatEvent_KillAssistAsKill: 98 → 115
+  - member StatEvent_SquadKillAssistAsKill: 99 → 116
+  - member StatEvent_Repair: 100 → 117
+  - member StatEvent_TeamRepair: 101 → 118
+  - member StatEvent_SquadRepair: 102 → 119
+  - member StatEvent_VehicleDestroyAssist: 103 → 120
+  - member StatEvent_TreeDestroyed removed
+  - member StatEvent_WallDestroyed removed
+  - member StatEvent_CapturingCapturePoint: 106 → 121
+  - member StatEvent_CaptureCapturePoint: 107 → 122
+  - member StatEvent_NeutralizeCapturePoint: 108 → 123
+  - member StatEvent_CapturePointDefense: 109 → 124
+  - member StatEvent_CapturePointAttack: 110 → 125
+  - member StatEvent_CapturePointLeaderBonus: 111 → 126
+  - member StatEvent_CapturePointDominationBonus: 112 → 127
+  - member StatEvent_CrateInteraction: 113 → 128
+  - member StatEvent_CrateArmed: 114 → 129
+  - member StatEvent_CrateDisarmed: 115 → 130
+  - member StatEvent_CrateDestroyed: 116 → 131
+  - member StatEvent_CrateDefendKill: 117 → 132
+  - member StatEvent_CrateAttackKill: 118 → 133
+  - member StatEvent_BombPickedUp: 119 → 134
+  - member StatEvent_BombDelivered: 120 → 135
+  - member StatEvent_BombDeliveredAssist: 121 → 136
+  - member StatEvent_BombCarrierKilled: 122 → 137
+  - member StatEvent_BombPossession: 123 → 138
+  - member StatEvent_OrderBonus removed
+  - member StatEvent_OrderFollowed removed
+  - member StatEvent_CommanderOrderAccepted removed
+  - member StatEvent_CommanderTomahawkLaunched removed
+  - member StatEvent_CommanderTomahawkDamaged removed
+  - member StatEvent_CommanderTomahawkDestroyed removed
+  - member StatEvent_CommanderScanAssist removed
+  - member StatEvent_CommanderHVTMarked removed
+  - member StatEvent_CommanderHVTKilled removed
+  - member StatEvent_CommanderHVTEliminated removed
+  - member StatEvent_CommanderEarlyWarningIssued removed
+  - member StatEvent_CommanderSquadPromoted removed
+  - member StatEvent_CommanderSquadReinforced removed
+  - member StatEvent_CommanderGunshipDeployed removed
+  - member StatEvent_CommanderGunshipKillAssist removed
+  - member StatEvent_CommanderUnanimousSupport removed
+  - member StatEvent_CommanderVehicleDropUsed removed
+  - member StatEvent_CommanderSupplyDropUsed removed
+  - member StatEvent_CommanderEMPBonus removed
+  - member StatEvent_UniqueAward removed
+  - member StatEvent_DogTag removed
+  - member StatEvent_DogTag_On_X removed
+  - member StatEvent_DogTagSavior removed
+  - member StatEvent_DogTagPayback removed
+  - member StatEvent_SquadSpawn removed
+  - member StatEvent_SquadSpawnOnRemoteVehicle_X removed
+  - member StatEvent_SquadSpawnOnEquipment removed
+  - member StatEvent_DriverSpawnBonus removed
+  - member StatEvent_SquadSpawnLastAlive removed
+  - member StatEvent_Suicide removed
+  - member StatEvent_AISquadKill removed
+  - member StatEvent_AISquadKill_On_X removed
+  - member StatEvent_GainAward_X removed
+  - member StatEvent_PlayerScoreboardPosition_X removed
+  - member StatEvent_GainedHighestRank removed
+  - member StatEvent_Rank_X removed
+  - member StatEvent_GainedHighestUnlockInBucket_X removed
+  - member StatEvent_ConsumableUnlocked removed
+  - member StatEvent_Misc_X_and_Y removed
+  - member StatEvent_TotalScoreOn_X_Difficulty_Y removed
+  - member StatEvent_Score_On_X removed
+  - member StatEvent_CTF_Capture removed
+  - member StatEvent_CTF_CaptureStreak removed
+  - member StatEvent_CTF_CaptureAssist removed
+  - member StatEvent_CTF_PickUp removed
+  - member StatEvent_CTF_PickUpAssist removed
+  - member StatEvent_CTF_Return removed
+  - member StatEvent_CTF_CarrierAssist removed
+  - member StatEvent_CTF_CarrierAssistStreak removed
+  - member StatEvent_CTF_FlagTransporter_In_X removed
+  - member StatEvent_CTF_CarrierSavior removed
+  - member StatEvent_CTF_CarrierSuppression removed
+  - member StatEvent_CTF_CarrierKiller removed
+  - member StatEvent_CTF_CarrierKillAssist removed
+  - member StatEvent_CTF_CarrierHeal removed
+  - member StatEvent_StartedFire removed
+  - member StatEvent_StartedFire_With_X removed
+  - member StatEvent_DamageAreaKill removed
+  - member StatEvent_DamageAreaKill_On_X removed
+  - member StatEvent_Kill_In_X_On_Y removed
+  - member StatEvent_CHLK_NewLink removed
+  - member StatEvent_CHLK_DoubleLink removed
+  - member StatEvent_CHLK_BreakLink removed
+  - member StatEvent_CHLK_IncreaseLinkCount removed
+  - member StatEvent_CHLK_DecreaseLinkCount removed
+  - member StatEvent_CHLK_BreakTwoLink removed
+  - member StatEvent_CHLK_LinkAttack removed
+  - member StatEvent_CHLK_LinkDefense removed
+  - member StatEvent_Gunmaster_Level removed
+  - member StatEvent_Gunmaster_Winner removed
+  - member StatEvent_ActiveSpot_In_X removed
+  - member StatEvent_KillWith_X_While_Swimming removed
+  - member StatEvent_RoundOverOutcome_X_On_Level_Y removed
+  - member StatEvent_SecondsIn_X_Airborne removed
+  - member StatEvent_DistanceAs_X removed
+  - member StatEvent_DistanceIn_X removed
+  - member StatEvent_ExplosiveDamageEnemyWith_X removed
+  - member StatEvent_DestroyDecoyPack removed
+  - member StatEvent_ConsumableUnlocked_X removed
+  - member StatEvent_Invalid removed
+  - member StatEvent_Damage removed
+  - member StatEvent_LAST_ITEM removed
+  - member StatEvent_KillOf_X_With_Y added (11)
+  - member StatEvent_RoadKill_Bailout_Of_X added (24)
+  - member StatEvent_MultiKillLarge added (28)
+  - member StatEvent_MultiKill_Driver_Assist_From_X added (29)
+  - member StatEvent_DestroyWith_X_From_Y added (57)
+  - member StatEvent_DestroyExplosives_X added (59)
+  - member StatEvent_Destroy_Driver_Assist_X_From_Y added (60)
+  - member StatEvent_Disabled_Driver_Assist_X_From_Y added (62)
+  - member StatEvent_Disabled_AlarmSpeaker added (63)
+  - member StatEvent_ObjectiveCompleted added (71)
+  - member StatEvent_Level_X_Completed_Y_Minimum_Difficulty added (74)
+  - member StatEvent_SP_Completed_OnlyWithCopWeapons added (76)
+  - member StatEvent_SingleRoundOverOutcome_X_On_Y added (78)
+  - member StatEvent_RoundOverWithTeam_X added (79)
+  - member StatEvent_RoundOverAsHackerWithOutcome_X added (80)
+  - member StatEvent_SpotAssistFrom_X added (93)
+  - member StatEvent_CameraSpotAssist added (94)
+  - member StatEvent_GasSuppressionAssist added (100)
+  - member StatEvent_Zipline added (139)
+  - member StatEvent_TeamZipline added (140)
+  - member StatEvent_SquadZipline added (141)
+  - member StatEvent_GrapplingHook added (142)
+  - member StatEvent_TeamGrapplingHook added (143)
+  - member StatEvent_SquadGrapplingHook added (144)
+  - member StatEvent_TeamMatesRemaining_OnTeam_X added (145)
+  - member StatEvent_TicketsRemainingPercentage_OnTeam_X added (146)
+  - member StatEvent_Heist_No_Capture added (147)
+  - member StatEvent_Heist_Capture added (148)
+  - member StatEvent_Heist_CaptureStreak added (149)
+  - member StatEvent_Heist_CaptureAssist added (150)
+  - member StatEvent_Heist_PickUp added (151)
+  - member StatEvent_Heist_PickUpAssist added (152)
+  - member StatEvent_Heist_Return added (153)
+  - member StatEvent_Heist_ReturnAssist added (154)
+  - member StatEvent_Heist_CarrierAssist added (155)
+  - member StatEvent_Heist_CarrierAssistStreak added (156)
+  - member StatEvent_Heist_Transporter_In_X added (157)
+  - member StatEvent_Heist_CarrierSavior added (158)
+  - member StatEvent_Heist_CarrierSuppression added (159)
+  - member StatEvent_Heist_CarrierKiller added (160)
+  - member StatEvent_Heist_CarrierKillAssist added (161)
+  - member StatEvent_Heist_CarrierHeal added (162)
+  - member StatEvent_Heist_DoubleDown added (163)
+  - member StatEvent_Heist_Lockdown added (164)
+  - member StatEvent_Heist_Defender added (165)
+  - member StatEvent_Heist_SecureDropoff added (166)
+- **StatEventTriggerEntityData**
+  - size 28 → 36
+  - field MiscParamX: offset 0x10 → 0x18
+  - field MiscParamY: offset 0x14 → 0x1c
+  - field SendTo: offset 0x18 → 0x20
+  - field ParamX added (DataContainer at 0x10)
+  - field ParamY added (DataContainer at 0x14)
+- **StaticCameraData**
+  - size 256 → 272
+  - field LeftCurve: offset 0xa0 → 0xb0
+  - field RightCurve: offset 0xa4 → 0xb4
+  - field UpCurve: offset 0xa8 → 0xb8
+  - field DownCurve: offset 0xac → 0xbc
+  - field LoosePartPhysics: offset 0xb0 → 0xc0
+  - field LeftYawAngle: offset 0xb4 → 0xc4
+  - field RightYawAngle: offset 0xb8 → 0xc8
+  - field UpPitchAngle: offset 0xbc → 0xcc
+  - field DownPitchAngle: offset 0xc0 → 0xd0
+  - field AverageFilterFrames: offset 0xc4 → 0xd4
+  - field YawInputAction: offset 0xc8 → 0xd8
+  - field PitchInputAction: offset 0xcc → 0xdc
+  - field WorldSpaceLockEfficiencyYaw: offset 0xd0 → 0xe0
+  - field WorldSpaceLockEfficiencyYawAway: offset 0xd4 → 0xe4
+  - field WorldSpaceLockEfficiencyPitch: offset 0xd8 → 0xe8
+  - field YawSensitivityNonZoomed: offset 0xdc → 0xec
+  - field YawSensitivityZoomed: offset 0xe0 → 0xf0
+  - field PitchSensitivityNonZoomed: offset 0xe4 → 0xf4
+  - field PitchSensitivityZoomed: offset 0xe8 → 0xf8
+  - field MergeLeftAndRightCurves: offset 0xec → 0xfc
+  - field MergeUpAndDownCurves: offset 0xed → 0xfd
+  - field MirrorHorizontalCurves: offset 0xee → 0xfe
+  - field MirrorVerticalCurves: offset 0xef → 0xff
+  - field AccumulateInput: offset 0xf0 → 0x100
+  - field ResetAccumulatedInputOnViewChange: offset 0xf1 → 0x101
+- **StaticModelEntityData**
+  - size 176 → 240
+  - field PartLinks: offset 0x80 → 0xc0
+  - field Mesh: offset 0x84 → 0xc4
+  - field BoneCount: offset 0x88 → 0xc8
+  - field BasePoseTransforms: offset 0x8c → 0xcc
+  - field PhysicsPartInfos: offset 0x90 → 0xd0
+  - field NetworkInfo: offset 0x94 → 0xd4
+  - field ExcludeFromNearbyObjectDestruction: offset 0xa4 → 0xe4
+  - field AnimatePhysics: offset 0xa5 → 0xe5
+  - field TerrainShaderNodesEnable: offset 0xa6 → 0xe6
+  - field Visible: offset 0xa7 → 0xe7
+  - field ClientTransform added (LinearTransform at 0x80)
+  - field DeleteObjectForCinematics added (Boolean at 0xe8)
+  - field AllowAttachingProjectiles added (Boolean at 0xe9)
+  - field AllowGrapple added (Boolean at 0xea)
+- **StaticModelGroupMemberData**
+  - size 72 → 76
+  - field InstanceRadiosityTypeOverride: offset 0x10 → 0x14
+  - field InstanceEnabled: offset 0x14 → 0x18
+  - field InstanceTerrainShaderNodesEnable: offset 0x18 → 0x1c
+  - field MemberType: offset 0x1c → 0x20
+  - field MeshAsset: offset 0x20 → 0x24
+  - field InstanceCount: offset 0x24 → 0x28
+  - field HealthStateEntityManagerId: offset 0x28 → 0x2c
+  - field PhysicsPartRange: offset 0x2c → 0x30
+  - field PhysicsPartCountPerInstance: offset 0x34 → 0x38
+  - field NetworkIdRange: offset 0x38 → 0x3c
+  - field NetworkIdCountPerInstance: offset 0x40 → 0x44
+  - field PartComponentCount: offset 0x44 → 0x48
+  - field InstanceExcludeFromBatching added (Boolean[] at 0x10)
+- **StatsCategoryKitData**
+  - size 20 → 24
+  - field FirstCharacterCustomizationId added (UInt32 at 0x14)
+- **StatsCategoryVehicleData**
+  - size 24 → 28
+  - field FirstVehicleCustomizationId added (UInt32 at 0x18)
+- **StoredWeaponData**
+  - size 16 → 24
+  - field WeaponClass: offset 0x0 → 0x4
+  - field MagCount: offset 0x4 → 0x8
+  - field MagCapacity: offset 0x8 → 0xc
+  - field SwitchToPrimaryWhenOutOfAmmo: offset 0xc → 0x14
+  - field SuppressionData added (DataContainer at 0x0)
+  - field SpecialWeaponFlags added (Int32 at 0x10)
+- **StreamingGateEntityData**
+  - size 16 → 96
+  - alignment 4 → 16
+  - field SecondaryViewTransform added (LinearTransform at 0x10)
+  - field DrawTimeout added (Boolean at 0x50)
+- **SubSurfaceScatteringComponentData**
+  - size 224 → 352
+  - field AdvancedSssMat1Width: offset 0x90 → 0xa0
+  - field AdvancedSssMat2Width: offset 0xa0 → 0xc0
+  - field AdvancedSssMat3Width: offset 0xb0 → 0xe0
+  - field AdvancedSssMat4Width: offset 0xc0 → 0x100
+  - field Realm: offset 0xd0 → 0x120
+  - field SimpleSssRolloffKeyLight: offset 0xd4 → 0x124
+  - field SimpleSssRolloffLocalLight: offset 0xd8 → 0x128
+  - field AdvancedSssEnable: offset 0xdc → 0x154
+  - field AdvancedSssMat0EdgeShadow added (Vec3 at 0x90)
+  - field AdvancedSssMat1EdgeShadow added (Vec3 at 0xb0)
+  - field AdvancedSssMat2EdgeShadow added (Vec3 at 0xd0)
+  - field AdvancedSssMat3EdgeShadow added (Vec3 at 0xf0)
+  - field AdvancedSssMat4EdgeShadow added (Vec3 at 0x110)
+  - field AdvancedSssMat0Blend added (Float32 at 0x12c)
+  - field AdvancedSssMat0SpecularShadow added (Float32 at 0x130)
+  - field AdvancedSssMat1Blend added (Float32 at 0x134)
+  - field AdvancedSssMat1SpecularShadow added (Float32 at 0x138)
+  - field AdvancedSssMat2Blend added (Float32 at 0x13c)
+  - field AdvancedSssMat2SpecularShadow added (Float32 at 0x140)
+  - field AdvancedSssMat3Blend added (Float32 at 0x144)
+  - field AdvancedSssMat3SpecularShadow added (Float32 at 0x148)
+  - field AdvancedSssMat4Blend added (Float32 at 0x14c)
+  - field AdvancedSssMat4SpecularShadow added (Float32 at 0x150)
+- **SubWorldData**
+  - size 48 → 56
+  - field IsWin32SubLevel: offset 0x28 → 0x30
+  - field IsXenonSubLevel: offset 0x29 → 0x31
+  - field IsPs3SubLevel: offset 0x2a → 0x32
+  - field IsGen4aSubLevel: offset 0x2b → 0x33
+  - field IsGen4bSubLevel: offset 0x2c → 0x34
+  - field RememberStateOnStreamOut: offset 0x2d → 0x35
+  - field OffscreenDecalTextureEntryCount added (Int32 at 0x28)
+  - field AutoAssetCollector added (DataContainer at 0x2c)
+- **SubWorldReferenceObjectData**
+  - size 128 → 144
+  - field BundleName: offset 0x60 → 0x70
+  - field PreloadedBundleNames: offset 0x64 → 0x74
+  - field BundleHeap: offset 0x68 → 0x78
+  - field InclusionSettings: offset 0x74 → 0x84
+  - field AutoLoad: offset 0x78 → 0x88
+  - field IsWin32SubLevel: offset 0x79 → 0x89
+  - field IsXenonSubLevel: offset 0x7a → 0x8a
+  - field IsPs3SubLevel: offset 0x7b → 0x8b
+  - field IsGen4aSubLevel: offset 0x7c → 0x8c
+  - field IsGen4bSubLevel: offset 0x7d → 0x8d
+- **SubtitleMessageEntityInfo**
+  - size 16 → 20
+  - field DisplayTime: offset 0xc → 0x10
+  - field Priority added (UInt32 at 0xc)
+- **SunFlareComponentData**
+  - size 656 → 720
+  - field Element1SizeOccluderCurve: offset 0x70 → 0xb0
+  - field Element1SizeScreenPosCurve: offset 0x80 → 0xc0
+  - field Element1AlphaOccluderCurve: offset 0x90 → 0xd0
+  - field Element1AlphaScreenPosCurve: offset 0xa0 → 0xe0
+  - field Element1RotationDistCurve: offset 0xb0 → 0xf0
+  - field Element2SizeOccluderCurve: offset 0xc0 → 0x100
+  - field Element2SizeScreenPosCurve: offset 0xd0 → 0x110
+  - field Element2AlphaOccluderCurve: offset 0xe0 → 0x120
+  - field Element2AlphaScreenPosCurve: offset 0xf0 → 0x130
+  - field Element2RotationDistCurve: offset 0x100 → 0x140
+  - field Element3SizeOccluderCurve: offset 0x110 → 0x150
+  - field Element3SizeScreenPosCurve: offset 0x120 → 0x160
+  - field Element3AlphaOccluderCurve: offset 0x130 → 0x170
+  - field Element3AlphaScreenPosCurve: offset 0x140 → 0x180
+  - field Element3RotationDistCurve: offset 0x150 → 0x190
+  - field Element4SizeOccluderCurve: offset 0x160 → 0x1a0
+  - field Element4SizeScreenPosCurve: offset 0x170 → 0x1b0
+  - field Element4AlphaOccluderCurve: offset 0x180 → 0x1c0
+  - field Element4AlphaScreenPosCurve: offset 0x190 → 0x1d0
+  - field Element4RotationDistCurve: offset 0x1a0 → 0x1e0
+  - field Element5SizeOccluderCurve: offset 0x1b0 → 0x1f0
+  - field Element5SizeScreenPosCurve: offset 0x1c0 → 0x200
+  - field Element5AlphaOccluderCurve: offset 0x1d0 → 0x210
+  - field Element5AlphaScreenPosCurve: offset 0x1e0 → 0x220
+  - field Element5RotationDistCurve: offset 0x1f0 → 0x230
+  - field Realm: offset 0x200 → 0x240
+  - field OccluderSize: offset 0x204 → 0x244
+  - field Element1Shader: offset 0x208 → 0x248
+  - field Element1RayDistance: offset 0x20c → 0x24c
+  - field Element1Size: offset 0x210 → 0x250
+  - field Element1RotationLocal: offset 0x218 → 0x258
+  - field Element1RotationDistMultiplier: offset 0x21c → 0x25c
+  - field Element2Shader: offset 0x220 → 0x260
+  - field Element2RayDistance: offset 0x224 → 0x264
+  - field Element2Size: offset 0x228 → 0x268
+  - field Element2RotationLocal: offset 0x230 → 0x270
+  - field Element2RotationDistMultiplier: offset 0x234 → 0x274
+  - field Element3Shader: offset 0x238 → 0x278
+  - field Element3RayDistance: offset 0x23c → 0x27c
+  - field Element3Size: offset 0x240 → 0x280
+  - field Element3RotationLocal: offset 0x248 → 0x288
+  - field Element3RotationDistMultiplier: offset 0x24c → 0x28c
+  - field Element4Shader: offset 0x250 → 0x290
+  - field Element4RayDistance: offset 0x254 → 0x294
+  - field Element4Size: offset 0x258 → 0x298
+  - field Element4RotationLocal: offset 0x260 → 0x2a0
+  - field Element4RotationDistMultiplier: offset 0x264 → 0x2a4
+  - field Element5Shader: offset 0x268 → 0x2a8
+  - field Element5RayDistance: offset 0x26c → 0x2ac
+  - field Element5Size: offset 0x270 → 0x2b0
+  - field Element5RotationLocal: offset 0x278 → 0x2b8
+  - field Element5RotationDistMultiplier: offset 0x27c → 0x2bc
+  - field Enable: offset 0x280 → 0x2c0
+  - field DebugDrawOccluder: offset 0x281 → 0x2c1
+  - field Element1Enable: offset 0x282 → 0x2c2
+  - field Element1RotationAlignedToRay: offset 0x283 → 0x2c3
+  - field Element2Enable: offset 0x284 → 0x2c4
+  - field Element2RotationAlignedToRay: offset 0x285 → 0x2c5
+  - field Element3Enable: offset 0x286 → 0x2c6
+  - field Element3RotationAlignedToRay: offset 0x287 → 0x2c7
+  - field Element4Enable: offset 0x288 → 0x2c8
+  - field Element4RotationAlignedToRay: offset 0x289 → 0x2c9
+  - field Element5Enable: offset 0x28a → 0x2ca
+  - field Element5RotationAlignedToRay: offset 0x28b → 0x2cb
+  - field ShaderParam0 added (Vec4 at 0x70)
+  - field ShaderParam1 added (Vec4 at 0x80)
+  - field ShaderParam2 added (Vec4 at 0x90)
+  - field ShaderParam3 added (Vec4 at 0xa0)
+- **SupplyData**
+  - size 28 → 20
+  - field ExcludeDamagedSoldierTime removed
+  - field ExcludeSuppressedSoldierTime removed
+  - field SupplySoldiers: offset 0x14 → 0xc
+  - field SupplyVehicles: offset 0x15 → 0xd
+  - field TeamSpecific: offset 0x16 → 0xf
+  - field ExcludeSelf: offset 0x17 → 0x10
+  - field ExcludeSoldiersUnderwater removed
+  - field ExcludeSoldierIfInMelee removed
+  - field SupplySoldiersInVehicles added (Boolean at 0xe)
+- **SupplySphereComponentData**
+  - field Enabled: offset 0x7c → 0x74
+- **SupplySphereEntityData**
+  - size 368 → 400
+  - field SupplyData: offset 0x150 → 0x170
+- **SupplySphereWeaponData**
+  - size 44 → 40
+  - field SupplyData: offset 0x10 → 0x14
+- **SupplyUnitSphereData**
+  - size 40 → 44
+  - field ForceUseInstantRefill: offset 0x24 → 0x28
+  - field InfiniteCapacity: offset 0x25 → 0x29
+  - field SupplierUnlock added (DataContainer at 0x24)
+- **SyncedBFSettings**
+  - size 72 → 80
+  - field AllUnlocksUnlocked: offset 0x38 → 0x3c
+  - field NoMinimap: offset 0x39 → 0x3d
+  - field NoHud: offset 0x3a → 0x3e
+  - field NoMinimapSpotting: offset 0x3b → 0x40
+  - field No3dSpotting: offset 0x3c → 0x41
+  - field NoNameTag: offset 0x3d → 0x42
+  - field OnlySquadLeaderSpawn: offset 0x3e → 0x43
+  - field TeamSwitchingAllowed: offset 0x3f → 0x44
+  - field RevertBackToBF3KillerCamera: offset 0x40 → 0x45
+  - field DisableHitIndicators: offset 0x41 → 0x46
+  - field DisableVehicleCommanderActions: offset 0x42 → 0x47
+  - field IsCompetitive: offset 0x43 → 0x49
+  - field CommanderEnabled: offset 0x44 → 0x4a
+  - field FieldUpgradeSystemActive: offset 0x45 → 0x4b
+  - field NotifyServerWhenIgnoringDamage: offset 0x46 → 0x4c
+  - field ForceCrashWhenIgnoringDamage: offset 0x47 → 0x4d
+  - field CuratedUnlockListIndex added (Int32 at 0x38)
+  - field NoKillFeed added (Boolean at 0x3f)
+  - field RequireReadyPlayersToStart added (Boolean at 0x48)
+  - field DisableSurvivalistDuringMelee added (Boolean at 0x4e)
+- **SyncedGameSettings**
+  - size 96 → 48
+  - field HighLatency removed
+  - field CriticalLatency removed
+  - field HighLatencyVariation removed
+  - field CriticalLatencyVariation removed
+  - field MaxLatencyForHighFreq removed
+  - field HighPacketLossRatio removed
+  - field CriticalPacketLossRatio removed
+  - field LowMonitorRefresh removed
+  - field LowClientFps removed
+  - field BadExperienceIconsHoldTime removed
+  - field PromoteHighFrequencyScore removed
+  - field DemoteHighFrequencyScore removed
+  - field DisableToggleEntryCamera: offset 0x50 → 0x28
+  - field DisableRegenerateHealth: offset 0x51 → 0x29
+  - field EnableFriendlyFire: offset 0x52 → 0x2a
+  - field AllowClientSideDamageArbitration: offset 0x53 → 0x2b
+  - field ForceReloadWholeMags: offset 0x54 → 0x2c
+  - field TireTrailsEnabled removed
+  - field SpecEvent1 removed
+  - field SpecEvent2 removed
+  - field SpecEvent3 removed
+  - field SpecEvent4 removed
+  - field SpecEvent5 removed
+  - field AimAssistRotationEnabled: offset 0x5b → 0x2d
+  - field AimAssistSlowdownEnabled removed
+  - field MaxEnqueuedMoveCount added (UInt32 at 0x20)
+  - field FrameHistoryTimeSoldiers added (Float32 at 0x24)
+  - field RandomStartingMap added (Boolean at 0x2e)
+- **TargetCameraData**
+  - size 160 → 176
+- **TargetingData**
+  - size 24 → 32
+- **TeamAssignMode**
+  - member TamNoAutoTeamAssignment added (3)
+- **TeamFilterEntityData**
+  - field SupportSpectators added (Boolean at 0x16)
+- **TicketCounterEntityData**
+  - size 56 → 52
+  - field NumberOfTicketsToDecrement removed
+  - field TicketPercentages: offset 0x20 → 0x1c
+  - field TicketLossStart: offset 0x24 → 0x20
+  - field InitialTicketCount: offset 0x28 → 0x24
+  - field DecreaseTickets: offset 0x2c → 0x28
+  - field SetBestSquadSpawner: offset 0x30 → 0x2c
+  - field HaltTicketLossOnEqualPointCount: offset 0x31 → 0x2d
+  - field ResetCapturePointsOnReset: offset 0x32 → 0x2e
+  - field SpawnAlwaysAllowed: offset 0x33 → 0x2f
+  - field GameModeCounterModifierAllowed removed
+  - field IsActive: offset 0x35 → 0x30
+  - field FastBleedWhenAllFlagsControlledByEnemy removed
+- **TimelineEntityData**
+  - size 60 → 68
+  - field InitTime: offset 0x1c → 0x20
+  - field StartTime: offset 0x20 → 0x24
+  - field EndTime: offset 0x24 → 0x28
+  - field JumpTime: offset 0x28 → 0x2c
+  - field PlaybackRate: offset 0x2c → 0x30
+  - field ExternalTime: offset 0x30 → 0x34
+  - field AutoPlay: offset 0x34 → 0x3c
+  - field AutoInitConnectedProperties: offset 0x35 → 0x3d
+  - field ResetOnFinished removed
+  - field AllowAnimationCarryForward: offset 0x37 → 0x3f
+  - field Looping: offset 0x38 → 0x40
+  - field Infinite: offset 0x39 → 0x41
+  - field RuntimeFramerate added (TimelineFramerate at 0x1c)
+  - field ExternalAudioTime added (Float32 at 0x38)
+  - field ResetTimeOnStarted added (Boolean at 0x3e)
+- **TimerNodeData**
+  - size 52 → 56
+  - field ResetSingleShotProgress added (Boolean at 0x34)
+- **TonemapComponentData**
+  - field ChromostereopsisScale: offset 0x98 → 0xa4
+  - field ChromostereopsisOffset: offset 0x9c → 0xa8
+  - field ChromostereopsisEnable: offset 0xa0 → 0xac
+  - field BloomDetailTexture added (DataContainer at 0x98)
+  - field BloomDetailScale added (Float32 at 0x9c)
+  - field BloomDetailFalloff added (Float32 at 0xa0)
+- **TransformBuilderEntityData**
+  - field MakeOrthoNormal added (Boolean at 0x51)
+- **UIAirRadarWidgetData**
+  - size 96 → 128
+  - field SweepTexture: offset 0x38 → 0x70
+  - field SweepSpeed: offset 0x3c → 0x74
+  - field SweepColor: offset 0x40 → 0x50
+- **UIAltitudeMeterWidgetData**
+  - size 84 → 112
+  - alignment 4 → 16
+  - field ClimbRateFactor: offset 0x38 → 0x50
+  - field ClimbRateTexture: offset 0x3c → 0x54
+  - field ClimbRateOffsetX: offset 0x40 → 0x58
+  - field AltitudeBarTexture: offset 0x44 → 0x5c
+  - field AltitudeBarBackgroundTexture: offset 0x48 → 0x60
+  - field MaxAltitude: offset 0x4c → 0x64
+  - field ShowClimbRate: offset 0x50 → 0x68
+- **UIAutoScrollTextSettings**
+  - size 20 → 28
+  - field ScrollWrapSpacingFactor added (Float32 at 0x14)
+  - field ScaleScrollSpeedByTextHeight added (Boolean at 0x18)
+- **UIAvailableSquadsWidgetData**
+  - size 160 → 192
+  - field RowHeight: offset 0x38 → 0x70
+  - field Font: offset 0x3c → 0x74
+  - field SelectedSquadDisabledColor: offset 0x40 → 0x50
+  - field FontLocalSquad: offset 0x60 → 0x78
+  - field SelectedRowFontLocalSquad: offset 0x64 → 0x7c
+  - field SelectedRowFontNoFocusLocalSquad: offset 0x68 → 0x80
+  - field TableStyle: offset 0x6c → 0x84
+  - field CellSpacing: offset 0x70 → 0x88
+  - field KillsCellWidth: offset 0x74 → 0x8c
+  - field DeathsCellWidth: offset 0x78 → 0x90
+  - field ScoreCellWidth: offset 0x7c → 0x94
+  - field SelectedRowFill: offset 0x80 → 0x98
+  - field SelectedRowFont: offset 0x84 → 0x9c
+  - field SelectedRowFillNoFocus: offset 0x88 → 0xa0
+  - field SelectedRowFontNoFocus: offset 0x8c → 0xa4
+  - field ScrollbarWidth: offset 0x90 → 0xa8
+  - field ScrollbarMargin: offset 0x94 → 0xac
+  - field ListBackgroundFill: offset 0x98 → 0xb0
+  - field SquadPlayersIconWidth: offset 0x9c → 0xb4
+- **UIAwardPresentationWidgetData**
+  - size 60 → 96
+  - alignment 4 → 16
+  - field MetaDataItemID: offset 0x38 → 0x50
+- **UIBadConnectionWidgetData**
+  - size 56 → 80
+  - alignment 4 → 16
+- **UIBankAngleWidgetData**
+  - size 84 → 112
+  - alignment 4 → 16
+  - field MinAngle: offset 0x38 → 0x50
+  - field MaxAngle: offset 0x3c → 0x54
+  - field MarkerTexture: offset 0x40 → 0x58
+  - field MarkerOffsetY: offset 0x44 → 0x5c
+  - field LinesOffsetY: offset 0x48 → 0x60
+  - field LinesTexture: offset 0x4c → 0x64
+  - field Mirrored: offset 0x50 → 0x68
+- **UIBasicLoadingIndicatorWidgetData**
+  - size 60 → 96
+  - alignment 4 → 16
+  - field StartVisible: offset 0x38 → 0x50
+- **UIBattledashAutoListWidgetData**
+  - size 124 → 160
+  - alignment 4 → 16
+  - field Categories: offset 0x38 → 0x50
+  - field HeaderFont: offset 0x3c → 0x54
+  - field HeaderBackgroundFill: offset 0x40 → 0x58
+  - field HeaderLeftMargin: offset 0x44 → 0x5c
+  - field HeaderPadding: offset 0x48 → 0x60
+  - field HeaderHeight: offset 0x4c → 0x64
+  - field HeaderTextAlignment: offset 0x50 → 0x68
+  - field EmptyHeaderInfoWidget: offset 0x54 → 0x6c
+  - field ListPadding: offset 0x58 → 0x70
+  - field RowBackgroundFill: offset 0x5c → 0x74
+  - field ListRowWidget: offset 0x60 → 0x78
+  - field PinholeMarkerSize: offset 0x64 → 0x7c
+  - field HighlightAnimationSpeed: offset 0x68 → 0x80
+  - field ScrollBarStyle: offset 0x6c → 0x8c
+  - field ScrollbarWidth: offset 0x70 → 0x90
+  - field ScrollbarMargin: offset 0x74 → 0x94
+  - field UseStickyCategories removed
+  - field DrawHiddenRowsCount: offset 0x79 → 0x98
+  - field HasRowImages: offset 0x7a → 0x99
+  - field RankIconPathFormat added (CString at 0x84)
+  - field LegendaryIconPathFormat added (CString at 0x88)
+- **UIBattledashFriendDetailsWidgetData**
+  - size 72 → 112
+  - alignment 4 → 16
+  - field FriendDetailsItems: offset 0x38 → 0x50
+  - field ListPaneWidget: offset 0x3c → 0x54
+  - field InfoFont: offset 0x40 → 0x58
+  - field LoadingIndicatorTimeout: offset 0x44 → 0x5c
+  - field RankIconPathFormat added (CString at 0x60)
+  - field LegendaryIconPathFormat added (CString at 0x64)
+- **UIBattledashFriendsPageWidgetData**
+  - size 56 → 80
+  - alignment 4 → 16
+- **UIBattledashRootWidgetData**
+  - size 56 → 80
+  - alignment 4 → 16
+- **UIBattledashWidgetData**
+  - size 256 → 272
+  - field PaneSpacing: offset 0x38 → 0xb0
+  - field IconPadding: offset 0x3c → 0xb4
+  - field IconColor: offset 0x40 → 0x50
+  - field IconHighlightColor: offset 0x60 → 0x70
+  - field PaneBackgroundColor: offset 0x80 → 0x90
+  - field IconNumberPadding: offset 0xa0 → 0xb8
+  - field OverrideLabelWidth: offset 0xa4 → 0xbc
+  - field IndicatorFont: offset 0xa8 → 0xc0
+  - field IndicatorHighlightFont: offset 0xac → 0xc4
+  - field Indicators: offset 0xb0 → 0xc8
+  - field Gen3Indicators: offset 0xb4 → 0xcc
+  - field LoadingDisplayUpdateFrequency: offset 0xb8 → 0xd0
+  - field ScaleUpSpeed: offset 0xbc → 0xd4
+  - field NotificationFont: offset 0xc0 → 0xd8
+  - field NotificationDisplayTime: offset 0xc4 → 0xdc
+  - field TabContextTimeout: offset 0xc8 → 0xe4
+  - field NotificationAnimationTime: offset 0xcc → 0xe8
+  - field NotificationVOffset: offset 0xd0 → 0xec
+  - field NotificationFadeOutTime: offset 0xd4 → 0xf0
+  - field inGame: offset 0xd8 → 0xf4
+  - field SpinAngle: offset 0xdc → 0xf8
+  - field StartPointX: offset 0xe0 → 0xfc
+  - field StartPointY: offset 0xe4 → 0x100
+  - field Rotation: offset 0xe8 → 0x104
+  - field AnimationSpeed: offset 0xec → 0x108
+  - field DrawPanesInGame: offset 0xf0 → 0x10c
+  - field NotificationDisplayMaxTime added (Float32 at 0xe0)
+- **UIBattlepackDescription**
+  - size 44 → 56
+  - field Description: offset 0x18 → 0x1c
+  - field ImageName: offset 0x1c → 0x28
+  - field OpenImageName: offset 0x20 → 0x2c
+  - field LineartImageName: offset 0x24 → 0x30
+  - field LineartOpenImageName: offset 0x28 → 0x34
+  - field AwardReasonLabel added (CString at 0x18)
+  - field ImageSet added (DataContainer at 0x20)
+  - field ImageSetName added (CString at 0x24)
+- **UIBattlepackItemDescription**
+  - base UIItemDescription → UIItemWithRarenessDescription
+  - field Name: offset 0x14 → 0x18
+  - field Description: offset 0x18 → 0x1c
+  - field Category: offset 0x1c → 0x20
+  - field TexturePath: offset 0x20 → 0x24
+  - field RarenessLevel removed
+- **UIBattlepackOpeningWidgetData**
+  - size 320 → 144
+  - field AdvancedItemFill removed
+  - field StandardItemFill removed
+  - field AdvancedItemColor removed
+  - field StandardItemColor removed
+  - field SuperiorItemColor removed
+  - field DistinguishedItemColor removed
+  - field SpecialItemColor removed
+  - field PremiumItemColor removed
+  - field SuperiorItemFill removed
+  - field DistinguishedItemFill removed
+  - field SpecialItemFill removed
+  - field PremiumItemFill removed
+  - field CellTemplate: offset 0x110 → 0x50
+  - field NormalFill removed
+  - field SelectedFill removed
+  - field SelectedLabelFill removed
+  - field DescriptionBackgroundFill removed
+  - field NormalFont removed
+  - field CellSpacing: offset 0x128 → 0x5c
+  - field CellHeight: offset 0x12c → 0x58
+  - field HiddenCardTexture removed
+  - field RevealedCardTexture removed
+  - field BattlepackOpeningCellPaintHeight: offset 0x138 → 0x60
+  - field BattlepackOpeningCellPaintWidth: offset 0x13c → 0x64
+  - field CellWidth added (Float32 at 0x54)
+  - field IntroAnimTarget added (Vec2 at 0x68)
+  - field OutroAnimTime added (Float32 at 0x70)
+  - field OutroScale added (Float32 at 0x74)
+  - field OutroAnimTarget added (Vec2 at 0x78)
+  - field SelectedScale added (Float32 at 0x80)
+  - field SelectAnimTime added (Float32 at 0x84)
+  - field RarityColors added (DataContainer at 0x88)
+  - field ShowItemsProgress added (Float32 at 0x8c)
+- **UIBattlepacksMenuWidgetData**
+  - size 160 → 112
+  - field BattlepackStepperCellTemplate: offset 0x38 → 0x50
+  - field StoreStepperCellTemplate: offset 0x3c → 0x54
+  - field LabelColor removed
+  - field LabelSelectedColor removed
+  - field StepperBackgroundNormalFill removed
+  - field StepperBackgroundSelectedFill removed
+  - field StepperEmptyFill: offset 0x88 → 0x58
+  - field LabelSelectedFill removed
+  - field StepperOpenButtonStyle: offset 0x90 → 0x5c
+  - field SelectedStyleStore added (DataContainer at 0x60)
+  - field SelectedStyleMyPacks added (DataContainer at 0x64)
+  - field SelectedStyleUpcoming added (DataContainer at 0x68)
+- **UIBigMapWidgetData**
+  - size 56 → 112
+  - alignment 4 → 16
+  - field MapFocusMargins added (Vec4 at 0x50)
+  - field UseOnlyInfantryCombatArea added (Boolean at 0x60)
+- **UIBuildInfoWidgetData**
+  - size 60 → 96
+  - alignment 4 → 16
+  - field RandomizeLocationInterval: offset 0x38 → 0x50
+- **UIButtonBarWidgetData**
+  - size 144 → 176
+  - field ButtonAndTextSeparation: offset 0x38 → 0x90
+  - field EntrySeparation: offset 0x3c → 0x94
+  - field EnabledColor: offset 0x40 → 0x50
+  - field DisabledColor: offset 0x60 → 0x70
+  - field TextYOffset: offset 0x80 → 0x98
+  - field FontStyle: offset 0x84 → 0x9c
+  - field RespectRightRectEdge added (Boolean at 0xa0)
+- **UIButtonsTextureAtlasAsset**
+  - size 164 → 180
+  - field TextureAtlas: offset 0x9c → 0xac
+  - field OnDemandEnable: offset 0xa0 → 0xb0
+  - field OverrideTexture added (UITextureAtlasInfo at 0x9c)
+- **UICCTVWidgetData**
+  - size 160 → 176
+  - field NoiseSpeed: offset 0x38 → 0x70
+  - field ScanlineWrapAmount: offset 0x3c → 0x74
+  - field Color removed
+  - field ScanlineSpeed: offset 0x60 → 0x78
+  - field ScanlinePower: offset 0x64 → 0x7c
+  - field ColorScanlineWrapAmount: offset 0x68 → 0x80
+  - field ColorScanlineSpeed: offset 0x6c → 0x84
+  - field ColorScanlinePower: offset 0x70 → 0x88
+  - field RgbSaturation: offset 0x74 → 0x8c
+  - field RgbContrast: offset 0x78 → 0x90
+  - field RDistortAmount: offset 0x7c → 0x94
+  - field Power: offset 0x80 → 0x98
+  - field ExternalPowerSpeed: offset 0x84 → 0x9c
+  - field DistortMinTime: offset 0x88 → 0xa0
+  - field DistortMaxTime: offset 0x8c → 0xa4
+  - field TVNoiseSpeed: offset 0x90 → 0xa8
+  - field EnableNoise: offset 0x94 → 0xac
+  - field CCTVColor added (UIElementColor at 0x50)
+- **UICalibrateTVScreenWidgetData**
+  - size 56 → 80
+  - alignment 4 → 16
+- **UIChatWidgetData**
+  - size 112 → 128
+  - field ChannelFont: offset 0x38 → 0x60
+  - field SenderFont: offset 0x3c → 0x64
+  - field AdminColor: offset 0x40 → 0x50
+  - field MessageFont: offset 0x50 → 0x68
+  - field RowSpacing: offset 0x54 → 0x6c
+  - field StartFadeOutTime: offset 0x58 → 0x70
+  - field EndFadeOutTime: offset 0x5c → 0x74
+  - field ModeStartFadeOutTime: offset 0x60 → 0x78
+  - field ModeEndFadeOutTime: offset 0x64 → 0x7c
+- **UIColorConfiguration**
+  - size 320 → 608
+  - field ObjectOfInterest1 added (UIElementColor at 0x140)
+  - field ObjectOfInterest2 added (UIElementColor at 0x160)
+  - field TaggedFriendlyNpc added (UIElementColor at 0x180)
+  - field StatBase added (UIElementColor at 0x1a0)
+  - field StatIncrease added (UIElementColor at 0x1c0)
+  - field StatDecrease added (UIElementColor at 0x1e0)
+  - field EnemySearch added (UIElementColor at 0x200)
+  - field EnemyInvestigate added (UIElementColor at 0x220)
+  - field SPScoringAmountColor added (UIElementColor at 0x240)
+- **UICommanderAssetStatusWidgetData**
+  - size 288 → 592
+  - field ProgressbarStyleWarmUp: offset 0x38 → 0x1b0
+  - field ProgressbarStyleRunning: offset 0x3c → 0x1b4
+  - field IconEnabledColor: offset 0x40 → 0xd0
+  - field IconWarmupColor: offset 0x60 → 0xf0
+  - field IconCooldownColor: offset 0x80 → 0x110
+  - field IconRunningColor: offset 0xa0 → 0x150
+  - field IconDisabledColor: offset 0xc0 → 0x170
+  - field ProgressbarStyleCoolDown: offset 0xe0 → 0x1b8
+  - field FontStyleRunning: offset 0xe4 → 0x1c0
+  - field FontStyleDisabled: offset 0xe8 → 0x1c4
+  - field FontStyleEnabled: offset 0xec → 0x1c8
+  - field FontStyleWarmup: offset 0xf0 → 0x1cc
+  - field FontStyleCooldown: offset 0xf4 → 0x1d0
+  - field RowSpacing: offset 0xf8 → 0x1d8
+  - field RowHeight: offset 0xfc → 0x1dc
+  - field TextPadding: offset 0x100 → 0x1e0
+  - field ObjectiveBackgroundData: offset 0x104 → 0x218
+  - field AssetBackgroundData: offset 0x108 → 0x21c
+  - field AssetIconSize: offset 0x10c → 0x224
+  - field ExludedActions: offset 0x114 → 0x240
+  - field OverHeatBarColor added (UIElementColor at 0x50)
+  - field OverHeatBackFadeInColor added (UIElementColor at 0x70)
+  - field OverHeatBackFadeOutColor added (UIElementColor at 0x90)
+  - field InstanceAvailableColor added (UIElementColor at 0xb0)
+  - field IconOverHeatColor added (UIElementColor at 0x130)
+  - field IcebreakerLineColor added (UIElementColor at 0x190)
+  - field ProgressbarStyleOverHeat added (DataContainer at 0x1bc)
+  - field FontStyleOverHeat added (DataContainer at 0x1d4)
+  - field SelectedRowHeight added (Int32 at 0x1e4)
+  - field ProgressCircleDiameter added (Int32 at 0x1e8)
+  - field TooltipFontStyleRunning added (DataContainer at 0x1ec)
+  - field TooltipFontStyleDisabled added (DataContainer at 0x1f0)
+  - field TooltipFontStyleEnabled added (DataContainer at 0x1f4)
+  - field TooltipFontStyleWarmup added (DataContainer at 0x1f8)
+  - field TooltipFontStyleCooldown added (DataContainer at 0x1fc)
+  - field TooltipFontStyleOverHeat added (DataContainer at 0x200)
+  - field ProgressionFooterStyle added (DataContainer at 0x204)
+  - field ProgressionFooterWidth added (Int32 at 0x208)
+  - field InstanceIconTextureName added (CString at 0x20c)
+  - field InstanceIconSize added (Float32 at 0x210)
+  - field InstanceIconPadding added (Float32 at 0x214)
+  - field AssetIconBackgroundData added (DataContainer at 0x220)
+  - field IcebreakerLineWidth added (Float32 at 0x22c)
+  - field IcebreakerLineMinSpeed added (Float32 at 0x230)
+  - field IcebreakerLineMaxSpeed added (Float32 at 0x234)
+  - field IcebreakerLineSpread added (Float32 at 0x238)
+  - field IcebreakerFeedbackDuration added (Float32 at 0x23c)
+- **UICommanderMinimapIconsWidgetData**
+  - size 64 → 96
+  - alignment 4 → 16
+  - field VisualWidgetType: offset 0x38 → 0x50
+  - field SatelliteMode: offset 0x3c → 0x54
+  - field AirRadarMode: offset 0x3d → 0x55
+  - field ShowAllSquadOrders: offset 0x3e → 0x56
+- **UICommanderSquadStatusWidgetData**
+  - size 160 → 304
+  - field RowSpacing: offset 0x38 → 0xd0
+  - field SquadLeaderSpace: offset 0x3c → 0xd4
+  - field UnavailabilityColor: offset 0x40 → 0x50
+  - field SquadMemberSpace: offset 0x60 → 0xd8
+  - field TextPadding: offset 0x64 → 0xdc
+  - field SquadInfoBackgroundData: offset 0x68 → 0xe0
+  - field SquadInfoMutinyBackgroundData: offset 0x6c → 0xe4
+  - field SquadIconBackgroundData: offset 0x70 → 0xe8
+  - field SquadIconMutinyBackgroundData: offset 0x74 → 0xec
+  - field SquadIconBackgroundSize: offset 0x78 → 0xf0
+  - field SquadInfoBackgroundSize: offset 0x80 → 0xf8
+  - field SquadBarStyleSelected: offset 0x88 → 0x10c
+  - field SquadBarStyleUnselected: offset 0x8c → 0x110
+  - field SquadBarHeight: offset 0x90 → 0x114
+  - field SquadBarOffset: offset 0x94 → 0x118
+  - field PlayerFont: offset 0x98 → 0x11c
+  - field PromoteFeedback added (PerkFeedback at 0x70)
+  - field RerouteFeedback added (PerkFeedback at 0xa0)
+  - field ScrollBarStyle added (DataContainer at 0x100)
+  - field SelectedCellFill added (DataContainer at 0x104)
+  - field UnselectedCellFill added (DataContainer at 0x108)
+  - field SquadLeaderVOIPIconXOffset added (Float32 at 0x120)
+  - field SquadLeaderVOIPIconYOffset added (Float32 at 0x124)
+  - field PromoteFeedbackDuration added (Float32 at 0x128)
+- **UICommanderStatusWidgetData**
+  - size 68 → 80
+  - alignment 4 → 16
+  - field BackgroundFillData removed
+  - field NameTextXOffset removed
+  - field VoipIconXOffset removed
+- **UICommanderVehicleScreenData**
+  - size 496 → 656
+  - field CrosshairEnabledColor: offset 0x40 → 0xb0
+  - field CrosshairDisabledColor: offset 0x60 → 0xd0
+  - field SelectedSquadBackgroundColor: offset 0x80 → 0xf0
+  - field MenuIconColor: offset 0xa0 → 0x110
+  - field MenuIconDisabledColor: offset 0xc0 → 0x130
+  - field MenuIconHoverColor: offset 0xe0 → 0x150
+  - field MenuIconCooldownColor: offset 0x100 → 0x170
+  - field MenuIconWarmupColor: offset 0x120 → 0x190
+  - field MenuIconRunningColor: offset 0x140 → 0x1b0
+  - field SelectedSquadFont: offset 0x160 → 0x1d0
+  - field UnselectedSquadFont: offset 0x164 → 0x1d4
+  - field SelectedSquadTextPadding: offset 0x168 → 0x1d8
+  - field EnemyObjectiveActions: offset 0x170 → 0x1e0
+  - field FriendlyObjectiveActions: offset 0x174 → 0x1e4
+  - field NeutralCPActions: offset 0x178 → 0x204
+  - field SquadActions: offset 0x17c → 0x208
+  - field PlayerActions: offset 0x180 → 0x20c
+  - field FreeActions: offset 0x184 → 0x210
+  - field TopAlignedAssets: offset 0x188 → 0x214
+  - field RightAlignedAssets: offset 0x18c → 0x218
+  - field BottomAlignedAssets: offset 0x190 → 0x21c
+  - field MenuEnableAnimSpeed: offset 0x194 → 0x224
+  - field MenuDisableAnimSpeed: offset 0x198 → 0x228
+  - field MenuEnableAnimDistance: offset 0x19c → 0x22c
+  - field MenuDisableAnimDistance: offset 0x1a0 → 0x230
+  - field ProgressbarStyleWarmUp: offset 0x1a4 → 0x234
+  - field ProgressbarStyleRunning: offset 0x1a8 → 0x238
+  - field ProgressbarStyleCoolDown: offset 0x1ac → 0x23c
+  - field MenuButtonPadding: offset 0x1b0 → 0x244
+  - field MenuButtonSize: offset 0x1b4 → 0x248
+  - field MenuButtonStyle: offset 0x1bc → 0x250
+  - field MenuButtonDisabledStyle: offset 0x1c0 → 0x254
+  - field MenuButtonProgressStyle: offset 0x1c4 → 0x258
+  - field EnabledButtonFont: offset 0x1c8 → 0x25c
+  - field DisabledButtonFont: offset 0x1cc → 0x260
+  - field MenuIconSize: offset 0x1d0 → 0x264
+  - field ScrollThreshold3dView: offset 0x1d8 → 0x26c
+  - field TimeThreshold3dView: offset 0x1dc → 0x270
+  - field MinZoomThreshold3dView: offset 0x1e0 → 0x274
+  - field MouseSpeed3dView: offset 0x1e4 → 0x278
+  - field FriendlyCPActions added (DataContainer[] at 0x1e8)
+  - field EnemyExcludingNeutralCPActions added (DataContainer[] at 0x1ec)
+  - field BloodMoneyVaultAndCounterActions added (DataContainer[] at 0x1f0)
+  - field EnemyActionInstanceActions added (DataContainer[] at 0x1f4)
+  - field FriendlyBackdoorActions added (DataContainer[] at 0x1f8)
+  - field EnemyBackdoorActions added (DataContainer[] at 0x1fc)
+  - field NeutralBackdoorActions added (DataContainer[] at 0x200)
+  - field LeftAlignedAssets added (DataContainer[] at 0x220)
+  - field ProgressbarStyleOverHeat added (DataContainer at 0x240)
+  - field ActionDescriptions added (ActionDescription[] at 0x27c)
+  - field ActionHints added (ActionDescription[] at 0x280)
+  - field CrosshairEdgePushTranslateSpeed added (Float32 at 0x284)
+- **UICommanderVehicleWidgetData**
+  - size 56 → 80
+  - alignment 4 → 16
+- **UICommoRoseWidgetData**
+  - size 208 → 272
+  - field ButtonInfo: offset 0x38 → 0x90
+  - field InactiveRect: offset 0x3c → 0x94
+  - field ActiveRect: offset 0x4c → 0xa4
+  - field InactiveFontStyle: offset 0x5c → 0xb4
+  - field InactiveRectColor: offset 0x60 → 0x50
+  - field ActiveRectColor: offset 0x80 → 0x70
+  - field ActiveFontStyle: offset 0xa0 → 0xb8
+  - field DeadzoneSize: offset 0xa4 → 0xbc
+  - field ButtonStickyness: offset 0xa8 → 0xc0
+  - field InputReturnDelay: offset 0xac → 0xc4
+  - field FastFadeSeconds: offset 0xb0 → 0xc8
+  - field SlowFadeSeconds: offset 0xb4 → 0xcc
+  - field HighlightBumpSeconds: offset 0xb8 → 0xd0
+  - field HighlightBumps: offset 0xbc → 0xd4
+  - field DrawDirectionArrow: offset 0xc0 → 0x104
+  - field HackerBrandingStyle added (DataContainer at 0xd8)
+  - field HackerBrandingDefaultRect added (UIElementRect at 0xdc)
+  - field HackerBrandingFontStyle added (DataContainer at 0xec)
+  - field HackerBrandingSID added (CString at 0xf0)
+  - field HackerBrandingIconName added (CString at 0xf4)
+  - field HackerBrandingIconSize added (Float32 at 0xf8)
+  - field HackerBrandingPadding added (Float32 at 0xfc)
+  - field HackerBrandingBorderWidth added (Float32 at 0x100)
+- **UICompassWidgetData**
+  - size 96 → 128
+  - field DirectionMakerCount: offset 0x38 → 0x70
+  - field DirectionMarkerLineLength: offset 0x3c → 0x74
+  - field DirectionMarkerColor: offset 0x40 → 0x50
+- **UICreditsWidgetData**
+  - size 116 → 160
+  - alignment 4 → 16
+  - field HeaderFontStyle: offset 0x38 → 0x50
+  - field TitleFontStyle: offset 0x3c → 0x54
+  - field NameFontStyle: offset 0x40 → 0x58
+  - field LeadsNameFontStyleLeft: offset 0x44 → 0x5c
+  - field LeadsNameFontStyleRight: offset 0x48 → 0x60
+  - field ScrollSpeed: offset 0x4c → 0x64
+  - field ExtraSpaceBetweenRows: offset 0x50 → 0x74
+  - field EmptyRowHeight: offset 0x54 → 0x78
+  - field SpaceBetweenColumns: offset 0x58 → 0x7c
+  - field HeaderRowHeight: offset 0x5c → 0x80
+  - field TitleRowHeight: offset 0x60 → 0x84
+  - field NameRowHeight: offset 0x64 → 0x88
+  - field LeadsNameRowHeight: offset 0x68 → 0x8c
+  - field StartOffset: offset 0x6c → 0x90
+  - field CreditsAssetPaths: offset 0x70 → 0x94
+  - field ScrollSpeedMultiplierIncrement added (Float32 at 0x68)
+  - field ScrollSpeedMultiplierMax added (Float32 at 0x6c)
+  - field ScrollSpeedMultiplierMin added (Float32 at 0x70)
+- **UICrosshairWidgetData**
+  - size 80 → 96
+  - alignment 4 → 16
+  - field DashId removed
+  - field DotId removed
+  - field ShotgunId removed
+  - field DuckbillId removed
+  - field GrenadeId removed
+  - field ForceAlwaysShowCrosshair removed
+  - field TextureIds added (DataContainer at 0x50)
+  - field GrenadeDrawCenter added (Vec2 at 0x54)
+- **UICurrentCommanderWidgetData**
+  - size 56 → 112
+  - alignment 4 → 16
+  - field CommanderEmblemElementName added (CString at 0x50)
+  - field EnemyCommanderEmblemElementName added (CString at 0x54)
+  - field ApplyForEnemyCommanderElementName added (CString at 0x58)
+  - field ApplyForEnemyCommanderSID added (CString at 0x5c)
+  - field RatingLayerName added (CString at 0x60)
+  - field RatingPendingLayerName added (CString at 0x64)
+  - field NoRatingLayerName added (CString at 0x68)
+- **UICustomEmblemWidgetData**
+  - size 56 → 96
+  - alignment 4 → 16
+  - field PlayerId added (Int32 at 0x50)
+  - field UseKillerPlayer added (Boolean at 0x54)
+  - field UsePlayerId added (Boolean at 0x55)
+- **UIDataKeyBitmapWidgetData**
+  - size 68 → 96
+  - alignment 4 → 16
+  - field NamePrefix: offset 0x38 → 0x50
+  - field NamePostfix: offset 0x3c → 0x54
+  - field BitmapNameDataKey: offset 0x40 → 0x58
+- **UIDeployButtonWidgetData**
+  - size 80 → 96
+  - alignment 4 → 16
+  - field Team1_Ready_Count removed
+  - field Team1_Ready_Need removed
+  - field Team2_Ready_Count removed
+  - field Team2_Ready_Need removed
+  - field Timer removed
+  - field Ready removed
+  - field IAmReady removed
+  - field Ready_TwoTeams removed
+  - field DoDeployCountdownRotateAnims added (Boolean at 0x50)
+- **UIDeployScreenData**
+  - size 64 → 176
+  - field VisualWidgetType: offset 0x30 → 0x70
+  - field VehicleNameFontStyle: offset 0x34 → 0x74
+  - field ShowDamagedPlayerWarningDuring: offset 0x38 → 0x78
+  - field SpawnPointHoverColor added (UIElementColor at 0x30)
+  - field VehicleGridHoverColor added (UIElementColor at 0x50)
+  - field ButtonBarSortOrderSelectSpawn added (Int32 at 0x80)
+  - field ButtonBarSortOrderDeploy added (Int32 at 0x84)
+  - field ButtonBarSortOrderSetup added (Int32 at 0x88)
+  - field ButtonBarSortOrderZoom added (Int32 at 0x8c)
+  - field ButtonBarSortOrderRandomDeploy added (Int32 at 0x90)
+  - field ButtonBarSortOrderSelectSquadSpawn added (Int32 at 0x94)
+  - field ButtonBarSortOrderSelectVehicle added (Int32 at 0x98)
+  - field ButtonBarSortOrderSelectVehicleBack added (Int32 at 0x9c)
+  - field VehicleGridHoveredTextureName added (CString at 0xa0)
+  - field VehicleGridSelectedTextBoxSolidAlpha added (Float32 at 0xa4)
+  - field UseNewInputScheme added (Boolean at 0xa8)
+  - field ButtonBarShowDeploy added (Boolean at 0xa9)
+  - field ButtonBarShowSetup added (Boolean at 0xaa)
+  - field EnableHoverStates added (Boolean at 0xab)
+- **UIDeployZoomWidgetData**
+  - size 72 → 96
+  - alignment 4 → 16
+  - field MaxElevation: offset 0x38 → 0x50
+  - field MinElevation: offset 0x3c → 0x54
+  - field ElevationDecimals: offset 0x40 → 0x58
+  - field Suffix: offset 0x44 → 0x5c
+- **UIDiscSwapBackgroundWidgetData**
+  - size 56 → 80
+  - alignment 4 → 16
+- **UIDynamicGamertagWidgetData**
+  - size 68 → 96
+  - alignment 4 → 16
+  - field BackgroundMargin: offset 0x38 → 0x50
+  - field BackgroundFill: offset 0x40 → 0x58
+- **UIElementBitmapEntityData**
+  - size 288 → 304
+  - field UVRect: offset 0xc0 → 0xd0
+  - field DistanceFieldParams: offset 0xd0 → 0xe0
+  - field Style: offset 0x100 → 0x110
+  - field TextureId: offset 0x104 → 0x114
+  - field TextureIdPropertyName: offset 0x108 → 0x118
+  - field SizeScalePropertyName removed
+  - field DistanceField: offset 0x110 → 0x120
+  - field BlendType added (UIElementBlendType at 0x11c)
+  - field PreserveTextureAspectRatio added (Boolean at 0x121)
+- **UIElementButtonEntityData**
+  - size 240 → 272
+  - field Style: offset 0xc0 → 0xd0
+  - field Text: offset 0xc4 → 0xd4
+  - field Action: offset 0xd8 → 0xec
+  - field ActionGotFocus: offset 0xdc → 0xf0
+  - field ActionLostFocus: offset 0xe0 → 0xf4
+  - field KeyboardShortcut: offset 0xe4 → 0xf8
+  - field EnabledProperty: offset 0xe8 → 0xfc
+  - field UseAutoScroll: offset 0xec → 0x100
+  - field Enabled: offset 0xed → 0x101
+  - field TextOffset added (Float32 at 0xe8)
+- **UIElementCustomEntityData**
+  - size 224 → 240
+  - field Style: offset 0xc0 → 0xd0
+  - field Text: offset 0xc4 → 0xd4
+  - field FontStyle: offset 0xd8 → 0xe8
+  - field TextureId: offset 0xdc → 0xec
+- **UIElementDummyEntityData**
+  - size 208 → 224
+  - field DrawBackGround: offset 0xc0 → 0xd0
+- **UIElementEditBoxEntityData**
+  - size 224 → 240
+  - field Style: offset 0xc0 → 0xd0
+  - field DataSource: offset 0xc4 → 0xd4
+  - field OnEnteredText: offset 0xd0 → 0xe0
+  - field MaxTextLength: offset 0xd4 → 0xe4
+  - field PasswordMaskingEnabled removed
+- **UIElementEntityData**
+  - size 192 → 208
+  - field Visible: offset 0xb8 → 0xc8
+  - field Scale added (Float32 at 0xb8)
+  - field ScaleAnchor added (Vec2 at 0xbc)
+  - field Alpha added (Float32 at 0xc4)
+  - field ScaleAnchorScreenRelative added (Boolean at 0xc9)
+- **UIElementFillData**
+  - field DrawTexture added (Boolean at 0x16a)
+- **UIElementFillEntityData**
+  - size 208 → 224
+  - field Style: offset 0xc0 → 0xd0
+  - field DrawBackground: offset 0xc4 → 0xd8
+  - field DrawOutline: offset 0xc5 → 0xd9
+  - field DynamicWidth added (Float32 at 0xd4)
+  - field UseDynamicWidth added (Boolean at 0xda)
+- **UIElementFontDefinition**
+  - field FontLookup removed
+  - field Font: offset 0xc → 0x8
+  - field LetterSpacing: offset 0x14 → 0x30
+  - field RowSpacing: offset 0x18 → 0x34
+  - field Filters: offset 0x1c → 0x38
+  - field Color: offset 0x20 → 0x10
+- **UIElementSlice9FillData**
+  - size 56 → 60
+  - field TiledFill: offset 0x34 → 0x38
+  - field FillCenter: offset 0x35 → 0x39
+  - field OriginalTextureSize added (Int32 at 0x34)
+- **UIElementStatbarBaseEntityData**
+  - size 224 → 240
+  - field FracProperty: offset 0xc0 → 0xd0
+  - field CurrentValueData: offset 0xc4 → 0xd4
+  - field MaxValueData: offset 0xc8 → 0xd8
+  - field FracDataValue: offset 0xcc → 0xdc
+  - field FracDataValueMultiplier: offset 0xd0 → 0xe0
+- **UIElementTextFieldEntityData**
+  - size 240 → 288
+  - field Style: offset 0xc0 → 0xe0
+  - field Text: offset 0xc4 → 0xe4
+  - field FontStyle: offset 0xd8 → 0xf8
+  - field TextOffset: offset 0xdc → 0xfc
+  - field AutoAdjustLeftPadding: offset 0xe0 → 0x100
+  - field AutoAdjustRightPadding: offset 0xe4 → 0x104
+  - field AutoScrollSettings removed
+  - field AutoAdjustWidth: offset 0xec → 0x114
+  - field UseAutoScroll: offset 0xed → 0x115
+  - field BackgroundTint added (Vec4 at 0xd0)
+  - field ScrollSpeedMultiplier added (Float32 at 0x108)
+  - field BlendType added (UIElementBlendType at 0x10c)
+  - field SchematicTextInputs added (CString[] at 0x110)
+- **UIElementVideoEntityData**
+  - size 208 → 224
+  - field VideoPlayerIdentifier: offset 0xc0 → 0xd0
+  - field Fullscreen: offset 0xc4 → 0xd4
+- **UIElementWidgetReferenceEntityData**
+  - size 320 → 352
+  - field UIElementTransform: offset 0x70 → 0x80
+  - field Color: offset 0xa0 → 0xb0
+  - field PositionOffset: offset 0xc0 → 0xd0
+  - field RotationOffset: offset 0xd0 → 0xe0
+  - field InstanceName: offset 0xe0 → 0xf0
+  - field InstanceNameHash: offset 0xe4 → 0xf4
+  - field InclusionSettings: offset 0xe8 → 0xf8
+  - field Size: offset 0xf8 → 0x108
+  - field LayoutMode: offset 0x100 → 0x110
+  - field Offset: offset 0x104 → 0x114
+  - field Anchor: offset 0x10c → 0x11c
+  - field Position: offset 0x114 → 0x124
+  - field Expansion: offset 0x11c → 0x12c
+  - field CodeAccessIdentifier: offset 0x12c → 0x14c
+  - field UseElementSize: offset 0x130 → 0x150
+  - field Scale added (Float32 at 0x13c)
+  - field ScaleAnchor added (Vec2 at 0x140)
+  - field Alpha added (Float32 at 0x148)
+  - field ScaleAnchorScreenRelative added (Boolean at 0x151)
+- **UIEmergencyTickerWidgetData**
+  - size 144 → 160
+  - field ScrollingSpeed: offset 0x38 → 0x90
+  - field StartFreezeTime: offset 0x3c → 0x94
+  - field WarningTriangleColor: offset 0x40 → 0x50
+  - field BoostIconColor: offset 0x60 → 0x70
+  - field EndFreezeTime: offset 0x80 → 0x98
+- **UIEndOfRoundEntityData**
+  - size 20 → 24
+  - field NumBestItems added (Int32 at 0x14)
+- **UIEquipmentSwitchWidgetData**
+  - size 60 → 96
+  - alignment 4 → 16
+  - field LookAtThreshold: offset 0x38 → 0x50
+- **UIEventLogWidgetData**
+  - size 128 → 160
+  - field Font: offset 0x38 → 0x70
+  - field LineSpacing: offset 0x3c → 0x74
+  - field KillWeaponColor: offset 0x40 → 0x50
+  - field NudgeDownDistance: offset 0x60 → 0x78
+  - field MaxTrackedLines: offset 0x64 → 0x7c
+  - field UnderPopulatedLineExpiryTime: offset 0x68 → 0x80
+  - field OverPopulatedLineExpiryTime: offset 0x6c → 0x84
+  - field LineAddCooldown: offset 0x70 → 0x88
+  - field FadeTime: offset 0x74 → 0x8c
+  - field HorizonalAlignment added (UIElementAlignment at 0x90)
+- **UIGameModeEventWidgetData**
+  - size 60 → 96
+  - alignment 4 → 16
+  - field TextBlinkSpeed: offset 0x38 → 0x50
+- **UIHighlightWidgetData**
+  - size 56 → 144
+  - alignment 4 → 16
+  - field NewIconNormalTint added (UIElementColor at 0x50)
+  - field NewIconHighlightedTint added (UIElementColor at 0x70)
+- **UIHitIndicatorWidgetData**
+  - size 60 → 112
+  - alignment 4 → 16
+  - field HitIndicatorIcons removed
+  - field BaseShowTime added (Float32 at 0x50)
+  - field MaxShowTime added (Float32 at 0x54)
+  - field DamageToSecondsFactor added (Float32 at 0x58)
+  - field TimeBeforeFadeOut added (Float32 at 0x5c)
+  - field StartOffset added (Float32 at 0x60)
+  - field OffsetDuration added (Float32 at 0x64)
+- **UIHudBackgroundWidgetData**
+  - size 144 → 96
+  - field UseOpacitySettingProfileOption removed
+  - field ScanlineSpeed removed
+  - field BackgroundColor removed
+  - field ScanlineUVWrap removed
+  - field ScanlineAlpha removed
+  - field ColorScanlineSpeed removed
+  - field ColorScanlineUVWrap removed
+  - field ColorScanlineAlpha removed
+  - field Expand removed
+  - field CutoffMargin removed
+  - field ShapeId removed
+  - field Style removed
+  - field UseOpacitySetting: offset 0x88 → 0x50
+  - field RenderDummiesSeparately removed
+- **UIHudIcon**
+  - member UIHudIcon_CanSupplyAmmo removed
+  - member UIHudIcon_CanSupplyMedic removed
+  - member UIHudIcon_CanSupplyRepair removed
+  - member UIHudIcon_Count: 162 → 159
+- **UIHudInventoryWidgetData**
+  - size 60 → 112
+  - alignment 4 → 16
+  - field InventoryFont: offset 0x38 → 0x50
+  - field ScalePulseDuration added (Float32 at 0x54)
+  - field ScalePulseMagnitude added (Float32 at 0x58)
+  - field ShowDuration added (Float32 at 0x5c)
+  - field DisplayDuration added (Float32 at 0x60)
+  - field HideDuration added (Float32 at 0x64)
+- **UIIMSettingsAsset**
+  - size 32 → 40
+- **UIIconState**
+  - member UIIconState_Count: 12 → 21
+  - member UIIconState_ObjectOfInterest1 added (12)
+  - member UIIconState_ObjectOfInterest2 added (13)
+  - member UIIconState_TaggedFriendlyNpc added (14)
+  - member UIIconState_StatBase added (15)
+  - member UIIconState_StatIncrease added (16)
+  - member UIIconState_StatDecrease added (17)
+  - member UIIconState_EnemySearch added (18)
+  - member UIIconState_EnemyInvestigate added (19)
+  - member UIIconState_SPScoringAmountColor added (20)
+- **UIIngameBoostsWidgetData**
+  - size 208 → 224
+  - field MenuButtonStyle: offset 0x38 → 0xd0
+  - field FocusedFill: offset 0x3c → 0xd4
+  - field DefaultBoostArrowColor: offset 0x40 → 0x50
+  - field ActiveBoostArrowColor: offset 0x60 → 0x70
+  - field ActiveBoostTextHighlightColor: offset 0x80 → 0x90
+  - field ActiveBoostTextDefaultColor: offset 0xa0 → 0xb0
+  - field UnfocusedFill: offset 0xc0 → 0xd8
+- **UIIngameMapRotationWidgetData**
+  - size 56 → 80
+  - alignment 4 → 16
+- **UIIngameMenuWidgetData**
+  - size 84 → 112
+  - alignment 4 → 16
+  - field VerticalSpacing: offset 0x38 → 0x50
+  - field HorizontalPadding: offset 0x3c → 0x54
+  - field VerticalAlignment: offset 0x40 → 0x58
+  - field HorizonalAlignment: offset 0x44 → 0x5c
+  - field TextRightSpacing: offset 0x48 → 0x60
+  - field TextAnimationWidth: offset 0x4c → 0x64
+  - field TextAnimationSpeed: offset 0x50 → 0x68
+  - field TextOffset added (Float32 at 0x6c)
+- **UIInputAction**
+  - member UIInputAction_TwinkleBegin removed
+  - member UIInputAction_ReloadTwinkle removed
+  - member UIInputAction_TwinkleAccept removed
+  - member UIInputAction_TwinkleDecline removed
+  - member UIInputAction_TwinkleOption1 removed
+  - member UIInputAction_TwinkleOption2 removed
+  - member UIInputAction_TwinkleOption3 removed
+  - member UIInputAction_TwinkleOption4 removed
+  - member UIInputAction_TwinklePrevious removed
+  - member UIInputAction_TwinkleNext removed
+  - member UIInputAction_TwinkleHome removed
+  - member UIInputAction_TwinkleEnd removed
+  - member UIInputAction_TwinkleUp removed
+  - member UIInputAction_TwinkleDown removed
+  - member UIInputAction_TwinkleLeft removed
+  - member UIInputAction_TwinkleRight removed
+  - member UIInputAction_TwinkleSelect removed
+  - member UIInputAction_TwinkleStart removed
+  - member UIInputAction_TwinkleScrollUp removed
+  - member UIInputAction_TwinkleScrollDown removed
+  - member UIInputAction_TwinkleFinish removed
+  - member UIInputAction_Size: 101 → 103
+  - member UIInputAction_None: 102 → 104
+  - member UIInputAction_DeployVehicleSelectUp added (80)
+  - member UIInputAction_DeployVehicleSelectDown added (81)
+  - member UIInputAction_DeployVehicleSelectLeft added (82)
+  - member UIInputAction_DeployVehicleSelectRight added (83)
+  - member UIInputAction_DeployPrevSpawnListItem added (84)
+  - member UIInputAction_DeployNextSpawnListItem added (85)
+  - member UIInputAction_SelectNextCase added (86)
+  - member UIInputAction_SelectPreviousCase added (87)
+  - member UIInputAction_JumpToEvidenceDetailScreen added (88)
+  - member UIInputAction_SwitchToStaticGadget added (89)
+  - member UIInputAction_ShowLargeCCTV added (90)
+  - member UIInputAction_CustomizeBack added (91)
+  - member UIInputAction_CustomizePreviousCategory added (92)
+  - member UIInputAction_CustomizeNextCategory added (93)
+  - member UIInputAction_CustomizeNavLeft added (94)
+  - member UIInputAction_CustomizeNavRight added (95)
+  - member UIInputAction_GunBenchIncreaseSlider added (96)
+  - member UIInputAction_GunBenchDecreaseSlider added (97)
+  - member UIInputAction_GunBenchMoveReticleUp added (98)
+  - member UIInputAction_GunBenchMoveReticleDown added (99)
+  - member UIInputAction_GunBenchMoveReticleLeft added (100)
+  - member UIInputAction_GunBenchMoveReticleRight added (101)
+  - member UIInputAction_GunBenchRecenterReticle added (102)
+- **UIInputDebuggingWidgetData**
+  - size 56 → 80
+  - alignment 4 → 16
+- **UIInteractionWidgetData**
+  - size 56 → 80
+  - alignment 4 → 16
+- **UIKillCardBarWidgetData**
+  - size 56 → 80
+  - alignment 4 → 16
+- **UIKillScreenWidgetData**
+  - size 56 → 80
+  - alignment 4 → 16
+- **UIKillerInfoWidgetData**
+  - size 56 → 80
+  - alignment 4 → 16
+- **UIKitItemDescription**
+  - base UIItemDescription → UICommonItemDescription
+  - size 128 → 144
+  - field Name removed
+  - field UnlockName: offset 0x18 → 0x34
+  - field Description removed
+  - field CamoBackground: offset 0x20 → 0x40
+  - field CamoColor1: offset 0x30 → 0x50
+  - field CamoColor2: offset 0x40 → 0x60
+  - field CamoColor3: offset 0x50 → 0x70
+  - field Category removed
+  - field TexturePath removed
+  - field IconTexturePath removed
+  - field UnlockTexturePath removed
+  - field HudIcon: offset 0x70 → 0x38
+  - field RarenessLevel removed
+  - field HiddenInProgression: offset 0x78 → 0x3c
+  - field NotExplicitelySelectable: offset 0x79 → 0x3d
+  - field UseCamoShader: offset 0x7a → 0x3e
+  - field CamoAdaptiveColors: offset 0x7b → 0x3f
+  - field IsEditable added (Boolean at 0x80)
+  - field IsMetallic added (Boolean at 0x81)
+  - field AllowCamoBackground added (Boolean at 0x82)
+  - field AllowCamoColor1 added (Boolean at 0x83)
+  - field AllowCamoColor2 added (Boolean at 0x84)
+  - field AllowCamoColor3 added (Boolean at 0x85)
+- **UIKitLoadoutSlotWidgetData**
+  - size 60 → 96
+  - alignment 4 → 16
+  - field HighlightedColor: offset 0x38 → 0x50
+  - field UseLargeTexture added (Boolean at 0x54)
+  - field ImageHandlesClicks added (Boolean at 0x55)
+  - field BackgroundHandlesClicks added (Boolean at 0x56)
+  - field BackgroundClickableOnlyIfValidInfo added (Boolean at 0x57)
+  - field LabelHandlesClicks added (Boolean at 0x58)
+- **UILevelDescription**
+  - field MiniatureTexturePath removed
+  - field LargeTexturePath added (CString at 0x20)
+- **UILevelDescriptionComponent**
+  - size 128 → 160
+  - field LevelCompledStatData: offset 0x34 → 0x38
+  - field LevelScoreStatData: offset 0x44 → 0x48
+  - field SortIndex: offset 0x54 → 0x58
+  - field GPSPosition: offset 0x58 → 0x70
+  - field LevelLoadData: offset 0x70 → 0x88
+  - field LevelAwardCodes: offset 0x74 → 0x8c
+  - field LevelConsumableUnlocksIds: offset 0x78 → 0x90
+  - field IsMenuLevel: offset 0x7c → 0x98
+  - field IsPlaygroundLevel: offset 0x7d → 0x99
+  - field LoadingMusicAutomaticStop: offset 0x7e → 0x9a
+  - field CommanderSetup added (DataContainer at 0x34)
+  - field EpisodeTabSID added (CString at 0x5c)
+  - field StreamingInstallGroup added (CString at 0x60)
+  - field StreamingInstallGroupAlt added (CString at 0x64)
+  - field HubMatchData added (HubMatchData[] at 0x68)
+  - field Warrants added (DataContainer[] at 0x94)
+  - field IgnoreSortOverride added (Boolean at 0x9b)
+- **UILevelLoadData**
+  - size 44 → 40
+  - field MaxLoadingImagesGen4 removed
+  - field WidgetDataPath: offset 0x20 → 0x1c
+  - field GameModeData: offset 0x24 → 0x20
+  - field HasLoadingMovie: offset 0x28 → 0x24
+- **UILevelLoadGameModeData**
+  - size 16 → 96
+  - alignment 4 → 16
+  - field GameModeIdentifier: offset 0x0 → 0x40
+  - field PackageIdentifier: offset 0x4 → 0x44
+  - field BackgroundImagesPath: offset 0x8 → 0x48
+  - field IconData: offset 0xc → 0x50
+  - field DefaultCameraTransform added (LinearTransform at 0x0)
+  - field LoadingVoiceoverPath added (CString at 0x4c)
+- **UILoadingProgressWidgetData**
+  - size 80 → 112
+  - alignment 4 → 16
+  - field BlinkRate: offset 0x38 → 0x50
+  - field BlinkTime: offset 0x3c → 0x54
+  - field PreBlinkTime: offset 0x40 → 0x58
+  - field TypingTime: offset 0x44 → 0x5c
+  - field PostBlinkTime: offset 0x48 → 0x60
+  - field DeleteTextTime: offset 0x4c → 0x64
+- **UILockWarningIndicatorWidgetData**
+  - size 56 → 80
+  - alignment 4 → 16
+- **UIMPLoadingWidgetData**
+  - size 112 → 240
+  - alignment 4 → 16
+  - field IconLabelFontStyle: offset 0x38 → 0x50
+  - field LoadHintUpdateFreq: offset 0x3c → 0x54
+  - field ScanDelay: offset 0x40 → 0x58
+  - field ScanSpeed: offset 0x44 → 0x5c
+  - field DistortPowerMin: offset 0x48 → 0x60
+  - field DistortPowerMax: offset 0x4c → 0x64
+  - field ScanlineAlphaMin: offset 0x50 → 0x68
+  - field ScanlineAlphaMax: offset 0x54 → 0x6c
+  - field RedShiftStart: offset 0x58 → 0x70
+  - field RedShiftEnd: offset 0x5c → 0x74
+  - field GreenShiftStart: offset 0x60 → 0x78
+  - field GreenShiftEnd: offset 0x64 → 0x7c
+  - field BlueShiftStart: offset 0x68 → 0x80
+  - field BlueShiftEnd: offset 0x6c → 0x84
+  - field RSPHeaderLayerName added (CString at 0x88)
+  - field RSPExpansionPackLayerName added (CString at 0x8c)
+  - field RSPPresetLayerName added (CString at 0x90)
+  - field RSPRankingLayerName added (CString at 0x94)
+  - field ServerTickRateLayerName added (CString at 0x98)
+  - field SubtitleScrollRate added (Float32 at 0x9c)
+  - field SubtitleTextSeparation added (Float32 at 0xa0)
+  - field SubtitleFont added (DataContainer at 0xa4)
+  - field BreakingNewsScrollRate added (Float32 at 0xa8)
+  - field BreakingNewsTextSeparation added (Float32 at 0xac)
+  - field BreakingNewsFont added (DataContainer at 0xb0)
+  - field BreakingNewsLowAlpha added (Float32 at 0xb4)
+  - field BreakingNewsHighAlpha added (Float32 at 0xb8)
+  - field StatsInfoScrollRate added (Float32 at 0xbc)
+  - field StatsInfoTextSeparation added (Float32 at 0xc0)
+  - field StatsInfoFont added (DataContainer at 0xc4)
+  - field ServerPresetNormal added (CString at 0xc8)
+  - field ServerPresetHardcore added (CString at 0xcc)
+  - field ServerPresetCustom added (CString at 0xd0)
+  - field ServerPresetPerformance added (CString at 0xd4)
+  - field PlayerRankLabel added (CString at 0xd8)
+  - field NextUnlockLabel added (CString at 0xdc)
+  - field NextAssignmentLabel added (CString at 0xe0)
+  - field UnopenedBattlepackLabel added (CString at 0xe4)
+- **UIMainMenuCommerceWidgetData**
+  - size 56 → 80
+  - alignment 4 → 16
+- **UIMainMenuGamerWidgetData**
+  - size 60 → 96
+  - alignment 4 → 16
+  - field TextRightEdgeOffset: offset 0x38 → 0x50
+- **UIMainMenuOverlayWidgetData**
+  - size 56 → 80
+  - alignment 4 → 16
+- **UIMainMenuTopStoryWidgetData**
+  - size 56 → 80
+  - alignment 4 → 16
+- **UIManagePlayersWidgetData**
+  - size 56 → 80
+  - alignment 4 → 16
+- **UIManageServerPresetsCompData**
+  - size 28 → 32
+  - field RspPresetSettingOverride added (RspPresetPlatformSettingConstraints[] at 0x1c)
+- **UIManageServerRootWidgetData**
+  - size 56 → 80
+  - alignment 4 → 16
+- **UIMatchMakingMapPackDescription**
+  - field Identifier removed
+  - field LevelPaths removed
+  - field ImagePath: offset 0x24 → 0x20
+  - field MapPack added (DataContainer at 0x14)
+  - field SortIndex added (Int32 at 0x24)
+- **UIMatchmakingDescription**
+  - field SupportedMapPacks removed
+  - field IncludedPlatforms removed
+  - field VideoThumbnailPath: offset 0x2c → 0x24
+  - field HasTutorialVideo removed
+  - field isPremiumPlaylist removed
+  - field Experiences added (DataContainer[] at 0x28)
+  - field QuickMatchDisableMask added (Int32 at 0x2c)
+  - field ShowSubScreen added (Boolean at 0x30)
+- **UIMenuHintWidgetData**
+  - size 56 → 80
+  - alignment 4 → 16
+- **UIMinimapBaseWidgetData**
+  - size 60 → 96
+  - alignment 4 → 16
+  - field PopParentColorState removed
+  - field AllowRuntimeResizing: offset 0x39 → 0x50
+- **UIMinimapIconConfiguration**
+  - size 48 → 64
+  - field MapIconMinHeightThreshold added (Float32 at 0x24)
+  - field MapIconMaxHeightThreshold added (Float32 at 0x28)
+  - field MapIconMinScale added (Float32 at 0x2c)
+  - field MapIconMinOpacity added (Float32 at 0x30)
+  - field DimIconsAbove added (Boolean at 0x34)
+  - field DimIconsBelow added (Boolean at 0x35)
+- **UIMinimapIconTextureState**
+  - field ShouldRotate: offset 0x10 → 0x11
+  - field MayColorize added (Boolean at 0x10)
+- **UIMinimapIconsWidgetData**
+  - size 64 → 96
+  - alignment 4 → 16
+  - field VisualWidgetType: offset 0x38 → 0x50
+  - field SatelliteMode: offset 0x3c → 0x54
+  - field AirRadarMode: offset 0x3d → 0x55
+  - field ShowAllSquadOrders: offset 0x3e → 0x56
+- **UIMinimapOrdersWidgetData**
+  - size 120 → 160
+  - alignment 4 → 16
+  - field VisualWidgetType: offset 0x38 → 0x50
+  - field PendingOrderStyle: offset 0x3c → 0x54
+  - field UnselectedPendingOrderStyle: offset 0x40 → 0x58
+  - field AttackOrderStyle: offset 0x44 → 0x5c
+  - field AttackOrderSquadStyle: offset 0x48 → 0x60
+  - field UnselectedAttackOrderStyle: offset 0x4c → 0x64
+  - field DefendOrderStyle: offset 0x50 → 0x68
+  - field DefendOrderSquadStyle: offset 0x54 → 0x6c
+  - field UnselectedDefendOrderStyle: offset 0x58 → 0x70
+  - field StartpointBuffer: offset 0x5c → 0x78
+  - field EndpointBuffer: offset 0x60 → 0x7c
+  - field EndpointStickBorderBuffer: offset 0x64 → 0x80
+  - field StartpointStickBorderBuffer: offset 0x6c → 0x88
+  - field FullscreenMapMode: offset 0x74 → 0x90
+  - field ShowAllSquadOrders: offset 0x75 → 0x91
+  - field HotspotOrderStyle added (DataContainer at 0x74)
+- **UIMinimapUAVWidgetData**
+  - size 192 → 304
+  - field VisualWidgetType: offset 0x38 → 0x70
+  - field FriendlyScanStyle: offset 0x3c → 0x74
+  - field BackgroundColor: offset 0x40 → 0x50
+  - field EnemyScanStyle: offset 0x60 → 0x78
+  - field FriendlyJamStyle: offset 0x64 → 0x7c
+  - field EnemyJamStyle: offset 0x68 → 0x80
+  - field FriendlyVehicleScanStyle: offset 0x6c → 0x84
+  - field FriendlyInfantryScanStyle: offset 0x70 → 0x88
+  - field FriendlyRadarScanStyle: offset 0x74 → 0x8c
+  - field ArrowSize: offset 0x78 → 0x90
+  - field ArrowTextue: offset 0x80 → 0x98
+  - field ScanlineSpeed: offset 0x84 → 0x9c
+  - field ScanlineUVWrap: offset 0x88 → 0xa0
+  - field EnemyScanlineAlpha: offset 0x8c → 0xa4
+  - field FriendlyScanlineAlpha: offset 0x90 → 0xa8
+  - field ColorScanlineTextureId: offset 0x94 → 0xac
+  - field ScanlineTextureId: offset 0x98 → 0xb0
+  - field ColorScanlineSpeed: offset 0x9c → 0xb4
+  - field ColorScanlineUVWrap: offset 0xa0 → 0xb8
+  - field EnemyColorScanlineAlpha: offset 0xa4 → 0xbc
+  - field FriendlyColorScanlineAlpha: offset 0xa8 → 0xc0
+  - field Expand: offset 0xac → 0xc4
+  - field ShapeId: offset 0xb4 → 0xcc
+  - field ScanlineVertical: offset 0xb8 → 0x128
+  - field ColorScanlineVertical: offset 0xb9 → 0x129
+  - field FriendlyPingLifetimeStyle added (DataContainer at 0xd0)
+  - field FriendlyPingCircles added (UIPingCircle[] at 0xd4)
+  - field EnemyPingLifetimeStyle added (DataContainer at 0xd8)
+  - field EnemyPingCircles added (UIPingCircle[] at 0xdc)
+  - field FriendlyDDOSFeedback added (UIDDOSFeedback at 0xe0)
+  - field EnemyDDOSFeedback added (UIDDOSFeedback at 0xec)
+  - field TraceFeedback added (UITraceFeedback at 0xf8)
+  - field FriendlyHotspotCircles added (UIHotspotCircle[] at 0x104)
+  - field FriendlyHotspotCrosshairs added (UIHotspotCrosshair[] at 0x108)
+  - field FriendlyHotspotLifetimeStyle added (DataContainer at 0x10c)
+  - field FriendlyLogicBombFeedback added (UILogicBombFeedback at 0x110)
+  - field EnemyLogicBombFeedback added (UILogicBombFeedback at 0x11c)
+- **UIMinimapVisualWidgetData**
+  - size 384 → 368
+  - field WidgetType: offset 0x38 → 0x130
+  - field MaskName: offset 0x3c → 0x134
+  - field MinimapColor: offset 0x40 → 0x50
+  - field JointColor: offset 0x60 → 0x70
+  - field JointNameColor1: offset 0x80 → 0x90
+  - field JointNameColor2: offset 0xa0 → 0xb0
+  - field LineColor: offset 0xc0 → 0xd0
+  - field AreaColor: offset 0xe0 → 0xf0
+  - field SecondaryColor: offset 0x100 → 0x110
+  - field CapturePointAreaNeutralColor removed
+  - field NativeViewWidth: offset 0x140 → 0x138
+  - field ViewVelocityExpandFactor: offset 0x144 → 0x13c
+  - field ViewVelocityMin: offset 0x148 → 0x140
+  - field ViewVelocityMax: offset 0x14c → 0x144
+  - field JointImage: offset 0x150 → 0x14c
+  - field JointNameFont: offset 0x154 → 0x150
+  - field JointNameSequence: offset 0x158 → 0x154
+  - field LineWidth: offset 0x15c → 0x158
+  - field PatternWidth: offset 0x160 → 0x15c
+  - field PatternSoftness: offset 0x164 → 0x160
+  - field CapturePointAreaAlpha removed
+  - field CapturePointBlinkRate removed
+  - field UseStencil: offset 0x170 → 0x164
+  - field UseMask: offset 0x171 → 0x165
+  - field RenderCombatArea: offset 0x172 → 0x166
+  - field RenderCapturePointArea removed
+  - field UseCapturePointAreaNeutralColor removed
+  - field MapAlphaValue added (Float32 at 0x148)
+  - field IsPatternScreenRelative added (Boolean at 0x167)
+- **UIModDescription**
+  - field Identifier removed
+  - field Mod added (DataContainer at 0x14)
+- **UIMyServersWidgetData**
+  - size 72 → 96
+  - alignment 4 → 16
+  - field StepperCellTemplate: offset 0x38 → 0x50
+  - field StepperBackgroundNormalFill: offset 0x3c → 0x54
+  - field StepperBackgroundSelectedFill: offset 0x40 → 0x58
+  - field StepperNormalFont: offset 0x44 → 0x5c
+- **UINPXTooltipEntityData**
+  - field CanInterrupt added (Boolean at 0x29)
+- **UINPXTooltipWidgetData**
+  - size 160 → 192
+  - field TitleLowerPadding: offset 0x38 → 0x60
+  - field ContentAlpha: offset 0x3c → 0x64
+  - field ParentScreenRect: offset 0x40 → 0x50
+  - field CloseAction: offset 0x50 → 0x68
+  - field IconTextureIds: offset 0x54 → 0x6c
+  - field PreBlinkTime: offset 0x58 → 0x70
+  - field CursorBlinkRate: offset 0x5c → 0x74
+  - field ExpansionTime: offset 0x60 → 0x78
+  - field TitleTextRate: offset 0x64 → 0x7c
+  - field TitleTypingAnimationTime: offset 0x68 → 0x80
+  - field SecondaryBlinkTime: offset 0x6c → 0x84
+  - field WaitingTime: offset 0x70 → 0x88
+  - field TitleBodyFadeTime: offset 0x74 → 0x8c
+  - field ShrinkTime: offset 0x78 → 0x90
+  - field PostBlinkTime: offset 0x7c → 0x94
+  - field FullscreenBackgroundFadeInDuration: offset 0x80 → 0x98
+  - field FullscreenBackgroundFadeOutDuration: offset 0x84 → 0x9c
+  - field IconTextOffset: offset 0x88 → 0xa0
+  - field PresetLayouts: offset 0x8c → 0xa4
+  - field PaddingAfterButton: offset 0x90 → 0xa8
+  - field InputEaterFill: offset 0x94 → 0xac
+  - field BlockedByScreen: offset 0x98 → 0xb1
+  - field ShowAnimationDrop added (Boolean at 0xb0)
+- **UINametagBehavior**
+  - size 24 → 36
+  - field MagneticToScreen: offset 0x4 → 0x10
+  - field IconVisibility: offset 0x5 → 0x11
+  - field NameVisibility: offset 0x9 → 0x15
+  - field HealthVisibility: offset 0xd → 0x19
+  - field DistanceVisibility: offset 0x11 → 0x1d
+  - field CarriableIconFarDistance added (Float32 at 0x4)
+  - field CarriableIconPixelOffsetYClose added (Float32 at 0x8)
+  - field CarriableIconPixelOffsetYFar added (Float32 at 0xc)
+- **UINametagConfiguration**
+  - size 304 → 400
+  - field MapIconMinHeightThreshold removed
+  - field MapIconMaxHeightThreshold removed
+  - field MapIconMinScale removed
+  - field MapIconMinOpacity removed
+  - field MapIconMaxScale removed
+  - field IconSpacingMultiplier: offset 0x68 → 0x54
+  - field SquadBehavior: offset 0x6c → 0x58
+  - field FriendlyBehavior: offset 0x84 → 0x7c
+  - field ImportantFriendlyBehavior: offset 0x9c → 0xa0
+  - field FriendlyGadgetBehavior: offset 0xb4 → 0xc4
+  - field NeutralBehavior: offset 0xcc → 0xe8
+  - field EnemyBehavior: offset 0xe4 → 0x10c
+  - field SpottedEnemyBehavior: offset 0xfc → 0x154
+  - field ActiveBlinkRate: offset 0x114 → 0x178
+  - field FadeInTime: offset 0x118 → 0x17c
+  - field FadeOutTime: offset 0x11c → 0x180
+  - field PotentialTargetOpacity: offset 0x120 → 0x184
+  - field RepairIconScale: offset 0x124 → 0x188
+  - field RepairDirectionOffset: offset 0x128 → 0x18c
+  - field DimIconsAbove removed
+  - field DimIconsBelow removed
+  - field ScaleUpIconsAbove removed
+  - field ImportantEnemyBehavior added (UINametagBehavior at 0x130)
+- **UINotificationMessageWidgetData**
+  - field MessageDuration: offset 0x38 → 0x50
+  - field FadeDuration: offset 0x3c → 0x54
+  - field YellMessageColor removed
+  - field MessageMinDuration: offset 0x50 → 0x58
+- **UIObjectiveHintWidgetData**
+  - size 84 → 112
+  - alignment 4 → 16
+  - field IconName: offset 0x38 → 0x50
+  - field Speed: offset 0x3c → 0x54
+  - field Cutoff: offset 0x40 → 0x58
+  - field BlinkCount: offset 0x44 → 0x5c
+  - field AlphaProperty: offset 0x48 → 0x60
+  - field AlphaMultiplier: offset 0x4c → 0x64
+  - field AllowRuntimeResizing removed
+  - field UseSmoothing added (Boolean at 0x68)
+- **UIObjectiveStatusBarWidgetData**
+  - size 60 → 112
+  - alignment 4 → 16
+  - field BlinkRate: offset 0x38 → 0x50
+  - field ItemsPerLine added (Int32 at 0x54)
+  - field ConquestIconMargins added (Vec2 at 0x58)
+  - field CenterConquestIcons added (Boolean at 0x60)
+- **UIOptionTableColumn**
+  - size 12 → 20
+  - field rightSpacing: offset 0x8 → 0x10
+  - field TextAlignment added (UIElementAlignment at 0x8)
+  - field TextOffset added (Float32 at 0xc)
+- **UIOptionsConsoleControlsWidgetData**
+  - size 136 → 176
+  - alignment 4 → 16
+  - field SoldierMappings: offset 0x4c → 0x70
+  - field VehicleMappings: offset 0x58 → 0x7c
+  - field HeliMappings: offset 0x64 → 0x88
+  - field JetMappings: offset 0x70 → 0x94
+  - field Modes: offset 0x7c → 0xa0
+  - field DefaultMode: offset 0x80 → 0xa4
+  - field DefaultTitle: offset 0x84 → 0xa8
+- **UIOptionsKeybindingsWidgetData**
+  - size 144 → 176
+  - field ActivationString: offset 0x38 → 0x70
+  - field TabName: offset 0x3c → 0x74
+  - field HeaderFontColor: offset 0x40 → 0x50
+  - field Headers: offset 0x60 → 0x78
+  - field HeaderFont: offset 0x64 → 0x7c
+  - field HeaderFill: offset 0x68 → 0x80
+  - field HeaderHeight: offset 0x6c → 0x84
+  - field RowButtonStyle: offset 0x70 → 0x88
+  - field RowHeight: offset 0x74 → 0x8c
+  - field AutoScrollSpeed: offset 0x78 → 0x90
+  - field ScrollBarWidth: offset 0x7c → 0x94
+  - field ScrollBarMargin: offset 0x80 → 0x98
+  - field ScrollBarStyle: offset 0x84 → 0x9c
+  - field Columns: offset 0x88 → 0xa0
+  - field Types: offset 0x8c → 0xa4
+- **UIOptionsListWidgetData**
+  - size 76 → 112
+  - alignment 4 → 16
+  - field ActivationString: offset 0x38 → 0x50
+  - field TabName: offset 0x3c → 0x54
+  - field Options: offset 0x40 → 0x58
+  - field SelectorTemplate: offset 0x44 → 0x5c
+  - field SliderTemplate: offset 0x48 → 0x60
+  - field CampaignCompletedNormal added (DataContainer at 0x64)
+  - field CampaignCompletedHard added (DataContainer at 0x68)
+- **UIOptionsManagerWidgetData**
+  - size 136 → 160
+  - alignment 4 → 16
+  - field ButtonStyle: offset 0x38 → 0x50
+  - field RowSpacing: offset 0x3c → 0x54
+  - field RowHeight: offset 0x40 → 0x58
+  - field AutoScrollSpeed: offset 0x44 → 0x5c
+  - field ScrollBarWidth: offset 0x48 → 0x60
+  - field ScrollBarMargin: offset 0x4c → 0x64
+  - field ScrollBarStyle: offset 0x50 → 0x68
+  - field SelectorTemplate: offset 0x54 → 0x6c
+  - field SelectorTextureNormal: offset 0x58 → 0x70
+  - field SelectorTextureMouseOver: offset 0x5c → 0x74
+  - field SelectorTextureSelected: offset 0x60 → 0x78
+  - field AnimationDuration: offset 0x64 → 0x7c
+  - field AnimationTargetOffset: offset 0x68 → 0x80
+  - field SliderTemplate: offset 0x6c → 0x84
+  - field SliderBackgroundStyle: offset 0x70 → 0x88
+  - field SliderStyle: offset 0x74 → 0x8c
+  - field SliderBackgroundPadding: offset 0x78 → 0x90
+  - field ButtonTemplate: offset 0x7c → 0x94
+  - field MinAllowedResolutionHeight: offset 0x80 → 0x98
+  - field AskBeforeUnsavedLeave: offset 0x84 → 0x9c
+- **UIOptionsOption**
+  - size 64 → 60
+  - field SelectedEventName removed
+  - field SliderDisplayMode: offset 0x34 → 0x30
+  - field CustomData: offset 0x38 → 0x34
+  - field IsButton: offset 0x3c → 0x38
+  - field ApplyOnChange: offset 0x3d → 0x39
+- **UIOptionsSliderDisplay**
+  - member UIOptionsSliderDisplay_FOV removed
+  - member UIOptionsSliderDisplay_ToColorComponent removed
+- **UIOptionsSpecialCase**
+  - member UIOptionsSpecialCase_SeparatorText: 19 → 20
+  - member UIOptionsSpecialCase_AimAssistServerOverride: 20 → 21
+  - member UIOptionsSpecialCase_AimAssistSlowdownServerOverride removed
+  - member UIOptionsSpecialCase_AutoLean removed
+  - member UIOptionsSpecialCase_AllowNetworkGraphGen4b removed
+  - member UIOptionsSpecialCase_OptionalCrashReports added (19)
+  - member UIOptionsSpecialCase_SpectatorCustomTeamColor added (22)
+  - member UIOptionsSpecialCase_NetworkPerfGraph added (23)
+- **UIOptionsVideoWidgetData**
+  - size 80 → 128
+  - alignment 4 → 16
+  - field AdvancedListStartIndex: offset 0x4c → 0x70
+- **UIPackCompData**
+  - size 28 → 48
+  - field AllCategoryDesc added (InventoryCategory at 0x1c)
+  - field CategoryNamesList added (InventoryCategory[] at 0x2c)
+- **UIPassengerListWidgetData**
+  - size 116 → 96
+  - alignment 4 → 16
+  - field UseOpacitySettingProfileOption removed
+  - field ShowPlayerRanksProfileOption removed
+  - field ShowPlayerClassProfileOption removed
+  - field VehicleDataSource removed
+  - field RankOffsetX removed
+  - field ClassOffsetX removed
+  - field ExtraIconOffsetX removed
+  - field IconsScale removed
+  - field PlayerFont: offset 0x6c → 0x5c
+  - field AlignLeft removed
+  - field AlignTop removed
+- **UIPauseTransitionWidgetData**
+  - size 84 → 112
+  - alignment 4 → 16
+  - field TransitionLength: offset 0x38 → 0x50
+  - field DistortPower: offset 0x3c → 0x54
+  - field RedShiftPower: offset 0x40 → 0x58
+  - field GreenShiftPower: offset 0x44 → 0x5c
+  - field BlueShiftPower: offset 0x48 → 0x60
+  - field DistortOffset: offset 0x4c → 0x64
+  - field ShiftOffset: offset 0x50 → 0x68
+- **UIPerformanceTestWidgetData**
+  - size 64 → 96
+  - alignment 4 → 16
+  - field SecondsToProbe: offset 0x38 → 0x50
+  - field Settings: offset 0x3c → 0x54
+- **UIPitchLadderWidgetData**
+  - size 132 → 160
+  - alignment 4 → 16
+  - field FontStyle: offset 0x38 → 0x50
+  - field Width: offset 0x3c → 0x54
+  - field VelocityVectorTexture: offset 0x40 → 0x58
+  - field LineSpacingDegrees: offset 0x44 → 0x5c
+  - field LineSpacingPixels: offset 0x48 → 0x60
+  - field LinesRotationFactor: offset 0x4c → 0x64
+  - field SideLexture: offset 0x50 → 0x68
+  - field AboveZeroTexture: offset 0x54 → 0x6c
+  - field BelowZeroTexture: offset 0x58 → 0x70
+  - field ZeroTexture: offset 0x5c → 0x74
+  - field OffsetYHorizontalZeroAbove: offset 0x60 → 0x78
+  - field OffsetYHorizontalNegative: offset 0x64 → 0x7c
+  - field OffsetXHorizontalLines: offset 0x68 → 0x80
+  - field NumbersOffsetXPixels: offset 0x6c → 0x84
+  - field NumbersOffsetYPixels: offset 0x70 → 0x88
+  - field VelocityVectorScaleX: offset 0x74 → 0x8c
+  - field VelocityVectorScaleY: offset 0x78 → 0x90
+  - field UseVelocityVector: offset 0x7c → 0x94
+  - field VirtualHorizon: offset 0x7d → 0x95
+  - field UseLeftSide: offset 0x7e → 0x96
+  - field UseRightSide: offset 0x7f → 0x97
+  - field MultiLine: offset 0x80 → 0x98
+- **UIPlayerFrustumWidgetData**
+  - size 56 → 80
+  - alignment 4 → 16
+- **UIPreRoundInfoWidgetData**
+  - size 56 → 80
+  - alignment 4 → 16
+- **UIPreRoundRootWidgetData**
+  - size 56 → 80
+  - alignment 4 → 16
+- **UIProgressionBarWidgetData**
+  - size 112 → 128
+  - field IncreaseBarAnimationDuration: offset 0x38 → 0x60
+  - field DecreaseBarAnimationDuration: offset 0x3c → 0x64
+  - field IconGlowColor: offset 0x40 → 0x50
+  - field NegativeFadeInAnimationDuration: offset 0x50 → 0x68
+  - field NegativeFadeOutAnimationDuration: offset 0x54 → 0x6c
+  - field GrowAnimationDuration: offset 0x58 → 0x70
+  - field ShrinkAnimationDuration: offset 0x5c → 0x74
+  - field GrowAnimationScale: offset 0x60 → 0x78
+  - field IconUnavalibleAlpha: offset 0x64 → 0x7c
+- **UIQuickMatchCompData**
+  - size 64 → 48
+  - field NormalWithTutorialButtons removed
+  - field NormalNoTutorialButtons removed
+  - field BuyDlcWithTutorialButtons removed
+  - field BuyDlcNoTutorialButtons removed
+  - field Filters: offset 0x2c → 0x1c
+  - field NewbiePopupTitle: offset 0x30 → 0x20
+  - field NewbiePopupDescription: offset 0x34 → 0x24
+  - field NormalPopupTitle: offset 0x38 → 0x28
+  - field NormalPopupDescription: offset 0x3c → 0x2c
+- **UIReceiveDamageIndicatorWidgetData**
+  - size 76 → 112
+  - alignment 4 → 16
+  - field DisplayTime: offset 0x38 → 0x50
+  - field DisplayTimeFullAlpha: offset 0x3c → 0x54
+  - field DamageToOpacity: offset 0x40 → 0x58
+  - field Phase1Duration: offset 0x44 → 0x5c
+  - field Phase2Alpha: offset 0x48 → 0x60
+- **UIRevivalScreenWidgetData**
+  - size 56 → 80
+  - alignment 4 → 16
+- **UISPLoadingWidgetData**
+  - size 108 → 144
+  - alignment 4 → 16
+  - field IconLabelFontStyle: offset 0x38 → 0x50
+  - field ScanDelay: offset 0x3c → 0x54
+  - field ScanSpeed: offset 0x40 → 0x58
+  - field DistortPowerMin: offset 0x44 → 0x5c
+  - field DistortPowerMax: offset 0x48 → 0x60
+  - field ScanlineAlphaMin: offset 0x4c → 0x64
+  - field ScanlineAlphaMax: offset 0x50 → 0x68
+  - field RedShiftStart: offset 0x54 → 0x6c
+  - field RedShiftEnd: offset 0x58 → 0x70
+  - field GreenShiftStart: offset 0x5c → 0x74
+  - field GreenShiftEnd: offset 0x60 → 0x78
+  - field BlueShiftStart: offset 0x64 → 0x7c
+  - field BlueShiftEnd: offset 0x68 → 0x80
+  - field TooltipFadeTime added (Float32 at 0x84)
+  - field TooltipTimeout added (Float32 at 0x88)
+- **UIScoreboardCompData**
+  - size 32 → 40
+  - field MaxUpdateInterval removed
+  - field RankInfos added (RankTextureInfo[] at 0x1c)
+  - field LegendaryLevelSmallIconName added (CString[] at 0x20)
+  - field SkillMatchSmallIconName added (CString[] at 0x24)
+- **UIScoreboardRootWidgetData**
+  - size 60 → 96
+  - alignment 4 → 16
+  - field EndOfRoundOffset: offset 0x38 → 0x50
+  - field NumScoreboardsInRow added (UInt32 at 0x54)
+  - field HighValueTargetIconName added (CString at 0x58)
+  - field HighValueTargetIconScale added (Float32 at 0x5c)
+- **UIScoreboardWidgetData**
+  - size 304 → 368
+  - field TableStyle: offset 0x38 → 0x70
+  - field CellSpacing: offset 0x3c → 0x74
+  - field PingColumnFontColor: offset 0x40 → 0x50
+  - field LocalPlayerFill: offset 0x60 → 0x78
+  - field LocalPlayerNumberFont: offset 0x64 → 0x7c
+  - field LocalPlayerSquadFont: offset 0x68 → 0x80
+  - field SelectedPlayerFill: offset 0x6c → 0x84
+  - field SelectedPlayerFont: offset 0x70 → 0x88
+  - field SelectedPlayerNotSpectatableFill: offset 0x74 → 0x8c
+  - field FriendlyHeaderFill: offset 0x78 → 0x90
+  - field EnemyHeaderFill: offset 0x7c → 0x94
+  - field SpectatorHeaderFill: offset 0x80 → 0x98
+  - field TeamNameLeftPadding: offset 0x84 → 0x9c
+  - field ScoreColumnFill: offset 0x88 → 0xa0
+  - field NumbersFont: offset 0x8c → 0xa4
+  - field SelectedPlayerNumbersFont: offset 0x90 → 0xa8
+  - field LocalPlayerSquadNumbersFont: offset 0x94 → 0xac
+  - field ScrollbarWidth: offset 0x98 → 0xbc
+  - field ScrollbarMargin: offset 0x9c → 0xc0
+  - field EndOfRoundPreScrollTime: offset 0xa0 → 0xc4
+  - field EndOfRoundScrollTime: offset 0xa4 → 0xc8
+  - field EndOfRoundScrollDA: offset 0xa8 → 0xcc
+  - field EndOfRoundScrollDB: offset 0xac → 0xd0
+  - field NumberColumnStyle: offset 0xb0 → 0xd4
+  - field RankColumnStyle: offset 0xc0 → 0xe4
+  - field VoipColumnStyle: offset 0xd0 → 0xf4
+  - field NameColumnStyle: offset 0xe0 → 0x104
+  - field KillsColumnStyle: offset 0xf0 → 0x114
+  - field DeathsColumnStyle: offset 0x100 → 0x124
+  - field ScoreColumnStyle: offset 0x110 → 0x134
+  - field PingColumnStyle: offset 0x120 → 0x144
+  - field RankNumbersFont added (DataContainer at 0xb0)
+  - field SelectedPlayerRankNumbersFont added (DataContainer at 0xb4)
+  - field LocalPlayerSquadRankNumbersFont added (DataContainer at 0xb8)
+  - field RankSuitIconSize added (Vec2 at 0x154)
+  - field DeadPlayerFont added (DataContainer at 0x15c)
+  - field NemesisIconName added (CString at 0x160)
+  - field PlayerNameDetailImageMargin added (Float32 at 0x164)
+- **UIScoringWidgetData**
+  - size 384 → 480
+  - field LineSpeed: offset 0x38 → 0x170
+  - field LineHeight: offset 0x3c → 0x174
+  - field ScoreEventRect: offset 0x40 → 0x50
+  - field ScoreAmountRect: offset 0x50 → 0x60
+  - field BoostIconRect: offset 0x60 → 0x70
+  - field WeaponTextColor: offset 0x70 → 0x80
+  - field ScoreTextColor: offset 0x90 → 0xa0
+  - field ScoreAmountColor: offset 0xb0 → 0xc0
+  - field BoostIconColor: offset 0xd0 → 0xe0
+  - field SwipeStartRect: offset 0xf0 → 0x130
+  - field AggregatorColor: offset 0x100 → 0x140
+  - field AggregatorDrawRect: offset 0x120 → 0x160
+  - field TableSize: offset 0x130 → 0x178
+  - field AlphaScale: offset 0x134 → 0x180
+  - field LineMajorFontStyle: offset 0x138 → 0x184
+  - field LineMinorFontStyle: offset 0x13c → 0x188
+  - field LineDisplayTime: offset 0x140 → 0x18c
+  - field LineStartFadeTime: offset 0x144 → 0x190
+  - field LineAlphaDecreaseSpeed: offset 0x148 → 0x194
+  - field LineScaleSpeed: offset 0x14c → 0x198
+  - field LineTargetScale: offset 0x150 → 0x19c
+  - field SwipeSpeed: offset 0x154 → 0x1b0
+  - field SwipeTarget: offset 0x158 → 0x1b4
+  - field ShowEventTime: offset 0x15c → 0x1b8
+  - field AggregatorAlphaDecreaseSpeed: offset 0x160 → 0x1bc
+  - field AggregatorFont: offset 0x164 → 0x1c0
+  - field AggregatorScaleSpeed: offset 0x168 → 0x1c4
+  - field AggregatorTargetScale: offset 0x16c → 0x1c8
+  - field AggregatorLifetime: offset 0x170 → 0x1cc
+  - field CursorFrameRate: offset 0x174 → 0x1d4
+  - field DisplayKillInfo: offset 0x178 → 0x1dc
+  - field DrawCursor: offset 0x179 → 0x1dd
+  - field BlinkCursor: offset 0x17a → 0x1de
+  - field GCIconRect added (Vec4 at 0x100)
+  - field GCIconColor added (UIElementColor at 0x110)
+  - field SDTableSize added (UInt32 at 0x17c)
+  - field MajorEventMinDisplayTime added (Float32 at 0x1a0)
+  - field ScoreEventTextAlignment added (UIElementAlignment at 0x1a4)
+  - field ScoreAmountTextAlignment added (UIElementAlignment at 0x1a8)
+  - field WeaponVictimTextGap added (Float32 at 0x1ac)
+  - field AggregatorTextAlignment added (UIElementAlignment at 0x1d0)
+  - field AppendMoneyFormatSid added (CString at 0x1d8)
+- **UIScreenRenderEntityData**
+  - size 176 → 208
+  - field ScreenData: offset 0x70 → 0x80
+  - field Scale removed
+  - field ProjectionMode: offset 0x78 → 0x98
+  - field RenderPass: offset 0x7c → 0x9c
+  - field UpdateOrder: offset 0x80 → 0xa0
+  - field RenderToRootView: offset 0x84 → 0xa4
+  - field InputEvents: offset 0x88 → 0xa8
+  - field OutputEvents: offset 0x8c → 0xac
+  - field InputFloatProperties: offset 0x90 → 0xb0
+  - field InputIntProperties: offset 0x94 → 0xb4
+  - field InputBoolProperties: offset 0x98 → 0xb8
+  - field InputStringProperties: offset 0x9c → 0xbc
+  - field InputTransformProperties: offset 0xa0 → 0xc0
+  - field InputVec3Properties: offset 0xa4 → 0xc4
+  - field InputVec4Properties: offset 0xa8 → 0xc8
+  - field UseGameViewProjection: offset 0xac → 0xcc
+  - field EnableDepthCulling: offset 0xad → 0xcd
+  - field CenterScreen: offset 0xae → 0xce
+  - field WorldScale added (Float32 at 0x84)
+  - field BlueprintScale added (Float32 at 0x88)
+  - field BlueprintScaleAnchor added (Vec2 at 0x8c)
+  - field BlueprintAlpha added (Float32 at 0x94)
+- **UISensingIndicatorWidgetData**
+  - size 68 → 80
+  - alignment 4 → 16
+  - field BumpDuration removed
+  - field BumpMaxScale removed
+  - field BumpExponent removed
+- **UIServerBrowserFiltersWidgetData**
+  - size 72 → 96
+  - alignment 4 → 16
+  - field CellTemplates: offset 0x38 → 0x50
+  - field ScrollBarStyle: offset 0x3c → 0x54
+  - field ScrollbarWidth: offset 0x40 → 0x58
+  - field ScrollbarMargin: offset 0x44 → 0x5c
+- **UIServerBrowserWidgetData**
+  - size 72 → 112
+  - alignment 4 → 16
+  - field RowTemplate: offset 0x38 → 0x50
+  - field ScrollBarStyle: offset 0x3c → 0x54
+  - field ScrollbarWidth: offset 0x40 → 0x58
+  - field ScrollbarMargin: offset 0x44 → 0x5c
+  - field ServerBrowserRefreshMinWaitTime added (Float32 at 0x60)
+- **UIServerInfoWidgetData**
+  - size 56 → 80
+  - alignment 4 → 16
+- **UISettings**
+  - field FontConfiguration removed
+  - field OneBundlePerGraph: offset 0x24 → 0x20
+  - field DrawEnable: offset 0x25 → 0x21
+  - field JobsEnabled removed
+  - field EnableJobs added (Boolean at 0x22)
+  - field ScaleformSafeMode added (Boolean at 0x23)
+  - field ReduceUpdateInDeployScreen added (Boolean at 0x24)
+- **UISetupServerWizardCompData**
+  - size 36 → 32
+  - field PasswdMaxLen removed
+- **UISoldierAppearanceDescription**
+  - base UIItemDescription → UICommonItemDescription
+  - field Name removed
+  - field UnlockName: offset 0x18 → 0x34
+  - field RarenessLevel removed
+  - field Description removed
+  - field Category removed
+  - field TexturePath removed
+  - field IconTexturePath removed
+  - field UnlockTexturePath removed
+  - field HudIcon: offset 0x34 → 0x38
+  - field RequiredLicensesToShow removed
+  - field HideIfNotUnlocked removed
+- **UISoldierCompData**
+  - size 76 → 80
+  - field UseSquadSpawn: offset 0x48 → 0x4c
+  - field SpawnOnSquadLeaders: offset 0x49 → 0x4d
+  - field UseVehicleTeamSpawn: offset 0x4a → 0x4e
+  - field ArmoredInsertUnlock added (DataContainer at 0x48)
+- **UISoldierStatusWidgetData**
+  - size 96 → 144
+  - alignment 4 → 16
+  - field MaxGrenadesToDisplay: offset 0x38 → 0x50
+  - field ReloadAreaHeight removed
+  - field ReloadAreaSpeed removed
+  - field AmmoAnimationDuration: offset 0x44 → 0x54
+  - field AmmoAnimationTargetScale: offset 0x48 → 0x58
+  - field SoldierHealthAnimationStartMinChange: offset 0x4c → 0x5c
+  - field SoldierHealthAnimationDuration: offset 0x50 → 0x60
+  - field SoldierHealthAnimationTargetScale: offset 0x54 → 0x64
+  - field VehicleHealthAnimationDuration: offset 0x58 → 0x6c
+  - field VehicleHealthAnimationTargetScale: offset 0x5c → 0x70
+  - field SoldierHealthPulseThreshold added (Int32 at 0x68)
+  - field VehicleHealthPulseThreshold added (Int32 at 0x74)
+  - field WeaponTypeAnimationDuration added (Float32 at 0x78)
+  - field WeaponTypeAnimationTargetScale added (Float32 at 0x7c)
+  - field WeaponTypeAlphaAnimationDuration added (Float32 at 0x80)
+- **UISpecializationMetaData**
+  - base UIItemDescription → UIItemWithRarenessDescription
+  - size 36 → 48
+  - field Name: offset 0x14 → 0x18
+  - field Description: offset 0x18 → 0x1c
+  - field IconPath: offset 0x1c → 0x24
+  - field ImagePath: offset 0x20 → 0x28
+  - field Category added (CString at 0x20)
+  - field FormatSid added (CString at 0x2c)
+- **UISpectatorCameraBarWidgetData**
+  - size 56 → 80
+  - alignment 4 → 16
+- **UISpectatorCompData**
+  - size 28 → 32
+  - field CustomTeamInfoUpdatePeriodSeconds added (Float32 at 0x1c)
+- **UISpectatorOptionsManagerWidgetData**
+  - size 136 → 160
+  - alignment 4 → 16
+- **UISpectatorPlayerBarWidgetData**
+  - size 64 → 96
+  - alignment 4 → 16
+  - field HighlightFill: offset 0x38 → 0x50
+  - field HighlightFontStyle: offset 0x3c → 0x54
+- **UISpectatorPlayerCardWidgetData**
+  - size 56 → 80
+  - alignment 4 → 16
+- **UISpectatorPlayerInfoWidgetData**
+  - size 60 → 96
+  - alignment 4 → 16
+  - field CustomizationDisplay: offset 0x38 → 0x50
+- **UISpectatorPlayerNameWidgetData**
+  - size 60 → 96
+  - alignment 4 → 16
+  - field PlayerNamePadding: offset 0x38 → 0x50
+- **UISpectatorRootWidgetData**
+  - size 60 → 96
+  - alignment 4 → 16
+  - field ScoreBarYOffsetWhenSelectionGroupHidden: offset 0x38 → 0x50
+- **UISpectatorScoreBarWidgetData**
+  - size 56 → 80
+  - alignment 4 → 16
+- **UISpectatorSelectorBarWidgetData**
+  - size 56 → 96
+  - alignment 4 → 16
+  - field ViewCycleDelay added (Float32 at 0x50)
+- **UISpectatorSoldierStatusWidgetData**
+  - size 96 → 144
+  - alignment 4 → 16
+- **UISpectatorSquadBoxWidgetData**
+  - size 56 → 144
+  - alignment 4 → 16
+- **UISpectatorSquadPlayerWidgetData**
+  - size 60 → 160
+  - alignment 4 → 16
+  - field KillsDeathsWidth: offset 0x38 → 0x90
+- **UISpectatorSquadsWidgetData**
+  - size 128 → 176
+  - field SquadTemplate: offset 0x38 → 0x70
+  - field PlayerTemplate: offset 0x3c → 0x74
+  - field DisabledKitIconColor: offset 0x40 → 0x50
+  - field DisabledPlayerFontStyle: offset 0x60 → 0x78
+  - field SquadNarrowWidth: offset 0x64 → 0x7c
+  - field SquadSpacing: offset 0x68 → 0x80
+  - field SquadTeamSpacing: offset 0x6c → 0x84
+  - field PlayerSpacingY: offset 0x70 → 0x88
+  - field AnimTime: offset 0x74 → 0x8c
+  - field SquadboxHeaderUsesTeamColor: offset 0x78 → 0xa0
+  - field SquadboxExtensionUsesTeamColor: offset 0x79 → 0xa1
+  - field LeftSquadBoxPlayerStyle added (UISpectatorSquadPlayerStyle at 0x90)
+  - field RightSquadBoxPlayerStyle added (UISpectatorSquadPlayerStyle at 0x94)
+  - field PlayerObjectiveIconMargin added (Float32 at 0x98)
+  - field SquadScrollBarStyle added (DataContainer at 0x9c)
+- **UISpectatorTableTopScreenData**
+  - field ZoomTickEventStep added (Float32 at 0x74)
+- **UISpectatorViewInputWidgetData**
+  - size 128 → 144
+  - field TurboPressedColor: offset 0x40 → 0x50
+  - field TurboReleasedColor: offset 0x60 → 0x70
+- **UISpectatorWidgetData**
+  - size 56 → 80
+  - alignment 4 → 16
+- **UISquadDeployListWidgetData**
+  - size 76 → 112
+  - alignment 4 → 16
+  - field RowTemplate: offset 0x38 → 0x50
+  - field ScrollBarStyle: offset 0x3c → 0x54
+  - field ScrollbarWidth: offset 0x40 → 0x58
+  - field ScrollbarMargin: offset 0x44 → 0x5c
+  - field ExistingSquadIcons: offset 0x48 → 0x60
+- **UISquadDeployMembersWidgetData**
+  - size 88 → 128
+  - alignment 4 → 16
+  - field RowTemplate: offset 0x38 → 0x50
+  - field ScrollBarStyle: offset 0x3c → 0x54
+  - field ScrollbarWidth: offset 0x40 → 0x58
+  - field ScrollbarMargin: offset 0x44 → 0x5c
+  - field QuickmatchData removed
+  - field BadSettings: offset 0x4c → 0x60
+  - field MinLeaveDisbandSquadPopupDisplayTime added (Float32 at 0x6c)
+  - field AntiSpamPopupTime added (Float32 at 0x70)
+- **UISquadListWidgetData**
+  - size 272 → 288
+  - field RowHeight: offset 0x38 → 0xd0
+  - field VoipIconOffsetX: offset 0x3c → 0xd4
+  - field DeadColor removed
+  - field UnavailabilityColor: offset 0x60 → 0x50
+  - field DecorationLineStyle: offset 0x80 → 0x70
+  - field SelectionCrossLineStyle: offset 0xb0 → 0xa0
+  - field KitIconOffsetX: offset 0xe0 → 0xd8
+  - field PlayerNameOffsetX: offset 0xe4 → 0xdc
+  - field SquadLeaderIconOffsetX: offset 0xe8 → 0xe0
+  - field PlayerFont: offset 0xec → 0xe8
+  - field DecorationLineLength: offset 0xf0 → 0xec
+  - field SquadBarOffsetX: offset 0xf4 → 0xf0
+  - field SquadBarOffsetY: offset 0xf8 → 0xf4
+  - field CommanderStatusOffsetX: offset 0xfc → 0xf8
+  - field CommanderStatusOffsetY: offset 0x100 → 0xfc
+  - field ShowPlayerRanksProfileOption removed
+  - field ShowSquadMateRequestsProfileOption removed
+  - field RequestIconOffsetX added (Float32 at 0xe4)
+  - field RequestTextOffsetX added (Float32 at 0x100)
+  - field RequestTextOffsetY added (Float32 at 0x104)
+  - field RequestIconSize added (Vec2 at 0x108)
+  - field SquadNameOffsetX added (Float32 at 0x110)
+  - field SquadNameOffsetY added (Float32 at 0x114)
+- **UIStepperWidgetData**
+  - size 112 → 144
+  - field CellSpacing: offset 0x38 → 0x70
+  - field CellWidth: offset 0x3c → 0x74
+  - field ArrowColor: offset 0x40 → 0x50
+  - field ArrowWidth: offset 0x60 → 0x78
+  - field ArrowHeight: offset 0x64 → 0x7c
+  - field NavigateLeftAction added (UIInputAction at 0x80)
+  - field NavigateRightAction added (UIInputAction at 0x84)
+- **UISubtitlesWidgetData**
+  - size 56 → 80
+  - alignment 4 → 16
+- **UITabBarWidgetData**
+  - size 160 → 240
+  - field Buttons: offset 0x38 → 0x70
+  - field DefaultIndexProperty: offset 0x3c → 0x74
+  - field NewContentIconColor: offset 0x40 → 0x50
+  - field BackgroundFillData: offset 0x60 → 0x8c
+  - field ButtonStyle: offset 0x64 → 0x90
+  - field DisabledButtonStyle: offset 0x68 → 0x94
+  - field VisibilityAnimationSpeed: offset 0x6c → 0x98
+  - field MaxVisibleButtons: offset 0x70 → 0x9c
+  - field ButtonSpacing: offset 0x74 → 0xa0
+  - field NavPadding: offset 0x78 → 0xa4
+  - field NavArrowTexture removed
+  - field NewContentIconName: offset 0x80 → 0xc4
+  - field NewContentIconPadding: offset 0x84 → 0xc8
+  - field NewContentIconScaling: offset 0x8c → 0xd0
+  - field SelectedTab: offset 0x94 → 0xe0
+  - field UseTabButtons: offset 0x98 → 0xe4
+  - field UseDPad: offset 0x99 → 0xe5
+  - field UseStick: offset 0x9a → 0xe6
+  - field DistributeSizeEqually: offset 0x9b → 0xe7
+  - field ButtonTextHorizontalAlignment added (UIElementAlignment at 0x78)
+  - field ButtonTextOffset added (Float32 at 0x7c)
+  - field ForceHoveredIndex added (Int32 at 0x80)
+  - field LeftTabInputAction added (UIInputAction at 0x84)
+  - field RightTabInputAction added (UIInputAction at 0x88)
+  - field BarPadding added (Float32 at 0xa8)
+  - field PCTabButtonLeftStyle added (DataContainer at 0xac)
+  - field PCTabButtonLeftText added (CString at 0xb0)
+  - field PCTabButtonRightStyle added (DataContainer at 0xb4)
+  - field PCTabButtonRightText added (CString at 0xb8)
+  - field TabButtonSize added (Float32 at 0xbc)
+  - field PCTabButtonSize added (Float32 at 0xc0)
+  - field NewContentAlpha added (Float32 at 0xd8)
+  - field NewContentAlignment added (TabBarContentIndicatorAlignment at 0xdc)
+  - field UseNewContentAlpha added (Boolean at 0xe8)
+  - field Active added (Boolean at 0xe9)
+- **UITeamSetupWidgetData**
+  - size 56 → 80
+  - alignment 4 → 16
+- **UITextEntryListWidgetData**
+  - size 192 → 208
+  - field ScrollSpeed: offset 0x38 → 0x90
+  - field ScrollBarWidth: offset 0x3c → 0x94
+  - field EntryFontColor: offset 0x40 → 0x50
+  - field HeaderFontColor: offset 0x60 → 0x70
+  - field ScrollBarMargin: offset 0x80 → 0x98
+  - field ScrollBarStyle: offset 0x84 → 0x9c
+  - field Entries: offset 0x88 → 0xa0
+  - field EntryHeight: offset 0x8c → 0xa4
+  - field EntryRowFill: offset 0x90 → 0xa8
+  - field EntryFontStyle: offset 0x94 → 0xac
+  - field RowSpacing: offset 0x98 → 0xb0
+  - field Header: offset 0x9c → 0xb4
+  - field HeaderHeight: offset 0xa0 → 0xb8
+  - field HeaderRowFill: offset 0xa4 → 0xbc
+  - field HeaderFontStyle: offset 0xa8 → 0xc0
+  - field ScrollUpAction: offset 0xac → 0xc4
+  - field ScrollDownAction: offset 0xb0 → 0xc8
+- **UITextListWidgetData**
+  - size 108 → 160
+  - alignment 4 → 16
+  - field RowHeight: offset 0x38 → 0x50
+  - field CategoryHeight: offset 0x3c → 0x54
+  - field Font: offset 0x40 → 0x58
+  - field TableStyle: offset 0x44 → 0x5c
+  - field CellSpacing: offset 0x48 → 0x60
+  - field SelectedRowFill: offset 0x4c → 0x64
+  - field SelectedRowFont: offset 0x50 → 0x68
+  - field XOffset: offset 0x54 → 0x74
+  - field XOffsetRight: offset 0x58 → 0x78
+  - field ScrollbarWidth: offset 0x5c → 0x80
+  - field ScrollbarMargin: offset 0x60 → 0x84
+  - field WidgetTemplate: offset 0x64 → 0x88
+  - field AlwaysShowScrollbar: offset 0x68 → 0x94
+  - field DisabledRowFill added (DataContainer at 0x6c)
+  - field DisabledRowFont added (DataContainer at 0x70)
+  - field ColumnType added (UITextListColumnType at 0x7c)
+  - field NavigateUpAction added (UIInputAction at 0x8c)
+  - field NavigateDownAction added (UIInputAction at 0x90)
+  - field IsLooping added (Boolean at 0x95)
+- **UITooltipEntityData**
+  - size 24 → 28
+  - field NoFadeOut added (Boolean at 0x18)
+- **UITooltipLine**
+  - size 16 → 20
+  - field Description: offset 0x8 → 0xc
+  - field HideWhenMissingIcon: offset 0xc → 0x10
+  - field AnalogStickDirectionHint added (UIAnalogStickIconDirectionHint at 0x8)
+- **UITooltipWidgetData**
+  - size 68 → 144
+  - alignment 4 → 16
+  - field LineSpacing: offset 0x38 → 0x50
+  - field FadeInDuration: offset 0x3c → 0x54
+  - field FadeOutDuration: offset 0x40 → 0x58
+  - field Padding added (Float32 at 0x5c)
+  - field IconToTextPadding added (Int32 at 0x60)
+  - field IconToLeftBorderPadding added (Int32 at 0x64)
+  - field PaddingToTop added (Int32 at 0x68)
+  - field PaddingToBottom added (Int32 at 0x6c)
+  - field PaddingTextToRight added (Int32 at 0x70)
+  - field PaddingTextToLeft added (Int32 at 0x74)
+  - field SpaceBetweenWrappedLines added (Int32 at 0x78)
+  - field CharacterWidth added (Int32 at 0x7c)
+  - field ForceTooltip added (Boolean at 0x80)
+- **UITopStoryPopupWidgetData**
+  - size 72 → 96
+  - alignment 4 → 16
+  - field Xp0MovieConfig: offset 0x38 → 0x50
+  - field ScrollBarStyle: offset 0x3c → 0x54
+  - field ScrollbarWidth: offset 0x40 → 0x58
+  - field ScrollbarMargin: offset 0x44 → 0x5c
+- **UITurretRotationWidgetData**
+  - size 80 → 112
+  - alignment 4 → 16
+  - field TankBodyTexture: offset 0x38 → 0x50
+  - field MainGunTexture: offset 0x3c → 0x54
+  - field MachineGunTexture: offset 0x40 → 0x58
+  - field GunnerModeProperty: offset 0x44 → 0x5c
+  - field MainGunYOffset: offset 0x48 → 0x60
+  - field MachineGunYOffset: offset 0x4c → 0x64
+- **UITwoLinerWidgetData**
+  - size 56 → 80
+  - alignment 4 → 16
+- **UIUnlockRequirementWidgetData**
+  - size 96 → 128
+  - field StatbarStyle: offset 0x38 → 0x70
+  - field ProgressionColor: offset 0x40 → 0x50
+- **UIVehicleCompassWidgetData**
+  - size 100 → 128
+  - alignment 4 → 16
+  - field MarkerTexture: offset 0x38 → 0x50
+  - field MarkerOffsetY: offset 0x3c → 0x54
+  - field FullCircleMultiplier: offset 0x40 → 0x58
+  - field Intervals: offset 0x44 → 0x5c
+  - field LabelsOffsetX: offset 0x48 → 0x60
+  - field LabelsOffsetY: offset 0x4c → 0x64
+  - field FontStyle: offset 0x50 → 0x68
+  - field LinesOffsetY: offset 0x54 → 0x6c
+  - field LinesTexture: offset 0x58 → 0x70
+  - field DegreesPerTexture: offset 0x5c → 0x74
+  - field DisplaySWNE: offset 0x60 → 0x78
+- **UIVehicleUnlockDescription**
+  - base UIItemDescription → UICommonItemDescription
+  - size 48 → 56
+  - field Name removed
+  - field Description removed
+  - field Category removed
+  - field TexturePath removed
+  - field IconTexturePath removed
+  - field UnlockTexturePath removed
+  - field HiddenInProgression: offset 0x2c → 0x34
+  - field NotExplicitelySelectable: offset 0x2d → 0x35
+  - field HideIconInHud: offset 0x2e → 0x36
+- **UIVoiceCommandsListWidgetData**
+  - size 192 → 208
+- **UIVoipStatusWidgetData**
+  - size 56 → 80
+  - alignment 4 → 16
+- **UIWeaponAccessoryDescription**
+  - base UIItemDescription → UICommonItemDescription
+  - size 72 → 92
+  - field Name removed
+  - field Description removed
+  - field Category removed
+  - field TexturePath removed
+  - field IconTexturePath removed
+  - field UnlockTexturePath removed
+  - field RarenessLevel removed
+  - field StatDamage: offset 0x30 → 0x34
+  - field StatAccuracy: offset 0x34 → 0x38
+  - field StatMobility: offset 0x38 → 0x3c
+  - field StatRange: offset 0x3c → 0x40
+  - field StatHandling: offset 0x40 → 0x44
+  - field CoreAccessory: offset 0x44 → 0x58
+  - field HiddenInProgression: offset 0x45 → 0x59
+  - field GunBenchReticleGuideWidgetOffset added (Vec2 at 0x48)
+  - field GunBenchReticleOffsetScale added (Vec2 at 0x50)
+- **UIWeaponCompareWidgetData**
+  - size 240 → 256
+  - field BackgroundFillData: offset 0x38 → 0xf0
+  - field Group1VerticalOffset: offset 0x3c → 0xf4
+  - field ProgressionColor: offset 0x40 → 0x50
+  - field ComparisonNeutralColor: offset 0x60 → 0x70
+  - field ComparisonIncreasingColor: offset 0x80 → 0x90
+  - field ComparisonDecreasingColor: offset 0xa0 → 0xb0
+  - field DisabledFiremodeColor: offset 0xc0 → 0xd0
+  - field StatbarStyle: offset 0xe0 → 0xf8
+- **UIWeaponDescription**
+  - base UIItemDescription → UICommonItemDescription
+  - field Name removed
+  - field UnlockName: offset 0x18 → 0x34
+  - field Description removed
+  - field Category removed
+  - field TexturePath removed
+  - field IconTexturePath removed
+  - field UnlockTexturePath removed
+  - field Ammo: offset 0x30 → 0x38
+  - field RateOfFire: offset 0x34 → 0x40
+  - field AmmoType: offset 0x38 → 0x44
+  - field Range: offset 0x3c → 0x48
+  - field StatDamage: offset 0x40 → 0x4c
+  - field StatAccuracy: offset 0x44 → 0x50
+  - field StatMobility: offset 0x48 → 0x54
+  - field StatRange: offset 0x4c → 0x58
+  - field StatHandling: offset 0x50 → 0x5c
+  - field RarenessLevel removed
+  - field RequiredLicensesToShow removed
+  - field FireModeSingle: offset 0x5c → 0x60
+  - field FireModeBurst: offset 0x5d → 0x61
+  - field FireModeAuto: offset 0x5e → 0x62
+  - field HiddenInProgression: offset 0x5f → 0x63
+  - field HideIfNotUnlocked removed
+  - field AmmoExtended added (CString at 0x3c)
+- **UIWeaponSelectorGridWidgetData**
+  - size 100 → 128
+  - alignment 4 → 16
+  - field RowTemplate: offset 0x38 → 0x50
+  - field ItemTemplate: offset 0x3c → 0x54
+  - field CategoryDisplayOrder: offset 0x40 → 0x58
+  - field SlotPrimary: offset 0x44 → 0x5c
+  - field SlotSecondary: offset 0x48 → 0x60
+  - field GridStepperConfig: offset 0x4c → 0x64
+  - field UnlockEverything: offset 0x60 → 0x78
+- **UIWeaponSelectorSlotDisplayData**
+  - size 68 → 96
+  - alignment 4 → 16
+  - field WeaponSelectorGridWidgetCAI: offset 0x38 → 0x50
+  - field SlotTemplatePrimary: offset 0x3c → 0x54
+  - field SlotTemplateSecondary: offset 0x40 → 0x58
+- **UIWebViewWidgetData**
+  - size 64 → 96
+  - alignment 4 → 16
+  - field URL: offset 0x38 → 0x50
+  - field Persistent: offset 0x3c → 0x54
+- **UIWidgetEntityData**
+  - size 56 → 60
+  - field Visible: offset 0x34 → 0x38
+  - field BlendType added (UIElementBlendType at 0x34)
+- **UIWorldIconConfiguration**
+  - size 544 → 896
+  - field NametagCfg: offset 0x1b0 → 0x2d0
+  - field SPNametagCfg: offset 0x1b4 → 0x2d4
+  - field HardcoreNametagCfg: offset 0x1b8 → 0x2d8
+  - field ShieldIconCfg: offset 0x1bc → 0x2dc
+  - field ColorBlindModes: offset 0x1cc → 0x2ec
+  - field ZoneDistanceCfg: offset 0x1d0 → 0x2f0
+  - field RequestIconBlinkRate: offset 0x1d8 → 0x2f8
+  - field GrenadeCfg: offset 0x1dc → 0x2fc
+  - field MapFont: offset 0x210 → 0x330
+  - field HudFont: offset 0x214 → 0x334
+  - field SPFriendlyFireNameDisplayDuration added (Float32 at 0x338)
+  - field HudButtonPromptFont added (DataContainer at 0x33c)
+  - field ObjHudIconOffset_Dist added (Vec2 at 0x340)
+  - field ObjHudIconOffset_Dist_Interacting added (Vec2 at 0x348)
+  - field ObjHudIconOffset_Label added (Vec2 at 0x350)
+  - field ObjHudIconOffset_Label_Interacting added (Vec2 at 0x358)
+  - field ObjHudIconOffset_Label_IfDist added (Vec2 at 0x360)
+  - field ObjHudIconOrderLabelOffset added (Vec2 at 0x368)
+  - field SpectatorCustomTeamColorList added (UIElementColor[] at 0x370)
+- **UavCameraData**
+  - size 240 → 256
+  - field ViewDistance: offset 0xa0 → 0xb0
+  - field ViewDistanceCurve: offset 0xa4 → 0xb4
+  - field ViewAngle: offset 0xa8 → 0xb8
+  - field ViewAngleCurve: offset 0xac → 0xbc
+  - field RotationSpeed: offset 0xb0 → 0xc0
+  - field RotationSpeedCurve: offset 0xb4 → 0xc4
+  - field ZoomFov: offset 0xb8 → 0xc8
+  - field ZoomDelay: offset 0xbc → 0xcc
+  - field ZoomTransitionTime: offset 0xc0 → 0xd0
+  - field Fov: offset 0xc4 → 0xd4
+  - field FocusPoint: offset 0xc8 → 0xd8
+  - field CenterPoint: offset 0xd8 → 0xe8
+  - field UpWeightDistance: offset 0xe8 → 0xf8
+- **UnderFireTriggerEntityData**
+  - field SendPlayerEvent removed
+  - field IgnoreAIProjectileImpacts added (Boolean at 0x73)
+- **UnlockAsset**
+  - size 44 → 56
+- **UnlockAssetBase**
+  - size 44 → 56
+  - field NextLevelUnlockAsset: offset 0x1c → 0x2c
+  - field PersistentStorageCode removed
+  - field AvailableForPlayer: offset 0x24 → 0x30
+  - field AutoAvailable: offset 0x28 → 0x34
+  - field IgnoreAllUnlocked removed
+  - field BypassLicenseCheckAllUnlocked removed
+  - field HiddenInProgression: offset 0x2b → 0x35
+  - field SubCategoryIdentifier added (UInt32 at 0x1c)
+  - field SPSubCategoryIdentifier added (UInt32 at 0x20)
+  - field ExclusionCategoryHash added (UInt32 at 0x24)
+  - field Morality added (MoralityType at 0x28)
+- **UnlockEntityData**
+  - size 32 → 36
+  - field ServerUsePrevIfNoCurrChar removed
+  - field InvertTest: offset 0x1d → 0x20
+  - field ContextPlayer: offset 0x1e → 0x21
+  - field ContextPlayerUnlockSlot added (WeaponSlot at 0x1c)
+- **UnlockEntityPlayerQueryType**
+  - member UnlockEntityPlayerQueryType_EquippedDogtagUnlocks removed
+  - member UnlockEntityPlayerQueryType_VisualUnlocks removed
+  - member UnlockEntityPlayerQueryType_PlayerVisualUnlocks added (3)
+  - member UnlockEntityPlayerQueryType_PlayerOwnsUnlocks added (4)
+  - member UnlockEntityPlayerQueryType_PlayerUnlockInSlot added (5)
+- **UnlockToBlueprintBundle**
+  - size 24 → 48
+  - field BundleName removed
+  - field IsFirstPersonOnly: offset 0x14 → 0x2c
+  - field BlueprintBundleReference added (BlueprintBundleReference at 0x10)
+- **UnlockWeaponAndSlot**
+  - size 16 → 20
+  - field PassiveGadget added (DataContainer at 0x10)
+- **UpdateCollisionData**
+  - size 44 → 48
+  - field EnableForMP added (Boolean at 0x2c)
+- **UpdatePass**
+  - member UpdatePass_Count: 9 → 10
+  - member UpdatePass_RealTimeUserInterface added (9)
+- **ValueUnlockAsset**
+  - base UnlockAssetBase → GatedUnlock
+  - size 48 → 68
+  - field UnlockValues: offset 0x2c → 0x3c
+  - field DropWithKit added (Boolean at 0x40)
+- **VaultComponentData**
+  - field VaultThroughMaterial added (MaterialDecl at 0x11c)
+- **VaultWaypointData**
+  - size 112 → 208
+- **VecSplitterEntityData**
+  - size 48 → 64
+  - field Vec2 added (Vec2 at 0x30)
+- **VectorMathOp**
+  - member VectorMathOp_Transform removed
+  - member VectorMathOp_InverseTransform removed
+  - member VectorMathOp_Rotate removed
+  - member VectorMathOp_InverseRotate removed
+  - member VectorMathOp_LengthSqr added (7)
+  - member VectorMathOp_Distance added (8)
+  - member VectorMathOp_DistanceSqr added (9)
+- **VehicleComponentData**
+  - size 176 → 160
+- **VehicleConfigData**
+  - field FloatPhysics: offset 0xb4 → 0xb8
+  - field Stabilizer: offset 0xb8 → 0xbc
+  - field Stabilizers: offset 0xbc → 0xc0
+  - field ConstantForce: offset 0xc0 → 0xc4
+  - field VehicleModeAtReset: offset 0xc4 → 0xc8
+  - field BodyMass: offset 0xc8 → 0xcc
+  - field GravityModifier: offset 0xcc → 0xd0
+  - field YawMin: offset 0xd0 → 0xd4
+  - field YawMax: offset 0xd4 → 0xd8
+  - field DownForceBaseFactor: offset 0xd8 → 0xdc
+  - field DownForceWheelFactor: offset 0xdc → 0xe0
+  - field VehicleModeChangeEnteringTime: offset 0xe0 → 0xe4
+  - field VehicleModeChangeStartingTime: offset 0xe4 → 0xe8
+  - field VehicleModeChangeStoppingTime: offset 0xe8 → 0xec
+  - field VehicleModeChangeLeavingTime: offset 0xec → 0xf0
+  - field StandStillLowSpeedTimeLimit: offset 0xf0 → 0xf4
+  - field StaticFrictionBreakCollisionMod: offset 0xf4 → 0xf8
+  - field StaticFrictionBreakVelocityMod: offset 0xf8 → 0xfc
+  - field CoefficientOfAirFriction: offset 0xfc → 0x100
+  - field AirDensity: offset 0x100 → 0x104
+  - field AirDragArea: offset 0x104 → 0x108
+  - field WindResistanceBaseFactor: offset 0x108 → 0x10c
+  - field WindResistanceVelocityFactor: offset 0x10c → 0x110
+  - field WindResistanceVelocityFactorMin: offset 0x110 → 0x114
+  - field WindResistanceVelocityFactorMax: offset 0x114 → 0x118
+  - field UseInputYawAsThrottle: offset 0x118 → 0x11c
+  - field AntiRollBars: offset 0x12c → 0x130
+  - field MaxGroundSpeed: offset 0x134 → 0x138
+  - field ProximityHeightTranslation: offset 0x138 → 0x13c
+  - field FrictionAtLowVelocity: offset 0x13c → 0x140
+  - field UseDownForce: offset 0x140 → 0x144
+  - field UseDownForceWheelFactor: offset 0x141 → 0x145
+  - field UseGearbox: offset 0x142 → 0x146
+  - field UseStandStillBrake: offset 0x143 → 0x147
+  - field UseStandStillSleep: offset 0x144 → 0x148
+  - field UseTurnAroundForce: offset 0x145 → 0x149
+  - field UseMotorcycleControl: offset 0x146 → 0x14a
+  - field InvertPitchAllowed: offset 0x147 → 0x14b
+  - field UseWindResistance: offset 0x148 → 0x14c
+- **VehicleDeployWeaponData**
+  - size 40 → 44
+  - field DeployAreaRadius: offset 0x10 → 0x14
+  - field DeployAreaGroundRayLength: offset 0x14 → 0x18
+  - field DeployAreaGroundFlatness: offset 0x18 → 0x1c
+  - field PreviewObject: offset 0x1c → 0x20
+  - field CanRemoteEnterVehicle: offset 0x20 → 0x24
+  - field UsePreview: offset 0x21 → 0x25
+  - field CheckClearSky: offset 0x22 → 0x26
+  - field IsAllowedToPickupDeployedVehicle: offset 0x23 → 0x27
+  - field AllowMultipleDeployedVehicles: offset 0x24 → 0x28
+  - field DestroyVehicleWhenWeaponIsDestroyed removed
+  - field DeployAtFeet added (Boolean at 0x29)
+- **VehicleEntityData**
+  - size 672 → 736
+  - field ControllableType: offset 0x110 → 0x120
+  - field DisabledDamageThreshold: offset 0x114 → 0x124
+  - field ClearDisabledDamageThreshold: offset 0x118 → 0x128
+  - field PreDestructionDamageThreshold: offset 0x11c → 0x12c
+  - field FrontHealthZone: offset 0x120 → 0x130
+  - field RearHealthZone: offset 0x13c → 0x150
+  - field LeftHealthZone: offset 0x158 → 0x170
+  - field RightHealthZone: offset 0x174 → 0x190
+  - field TopHealthZone: offset 0x190 → 0x1b0
+  - field TopHitHeight: offset 0x1ac → 0x1d0
+  - field TopHitAngle: offset 0x1b0 → 0x1d4
+  - field RegenerationDelay: offset 0x1b4 → 0x1d8
+  - field RegenerationRate: offset 0x1b8 → 0x1dc
+  - field ArmorMultiplier: offset 0x1bc → 0x1e0
+  - field RegenerationDelayMultiplier: offset 0x1c0 → 0x1e4
+  - field RegenerationRateMultiplier: offset 0x1c4 → 0x1e8
+  - field EmergencyRepairHealth: offset 0x1c8 → 0x1ec
+  - field DecayDelay: offset 0x1cc → 0x1f0
+  - field DecayRate: offset 0x1d0 → 0x1f4
+  - field CriticallyDamagedEffect: offset 0x1d4 → 0x1f8
+  - field CriticalDamageTime: offset 0x1d8 → 0x1fc
+  - field PreExplosionEffect: offset 0x1dc → 0x200
+  - field PreExplosionTime: offset 0x1e0 → 0x204
+  - field Explosion: offset 0x1e4 → 0x208
+  - field Mesh: offset 0x1e8 → 0x20c
+  - field CockpitMesh: offset 0x1ec → 0x210
+  - field NameSid: offset 0x1f0 → 0x218
+  - field MaxPlayersInVehicle: offset 0x1f4 → 0x21c
+  - field MinSpeedForMineActivation: offset 0x1f8 → 0x220
+  - field UpsideDownDamage: offset 0x1fc → 0x224
+  - field UpsideDownDamageDelay: offset 0x200 → 0x228
+  - field UpsideDownAngle: offset 0x204 → 0x22c
+  - field WaterDamage: offset 0x208 → 0x230
+  - field BelowWaterDamageDelay: offset 0x20c → 0x234
+  - field WaterDamageOffset: offset 0x210 → 0x238
+  - field VelocityDamageThreshold: offset 0x214 → 0x23c
+  - field VelocityDamageMagnifier: offset 0x218 → 0x240
+  - field RepairRateModifier: offset 0x21c → 0x244
+  - field RepairRatePassengerModifier removed
+  - field KillSoldierCollisionSpeedThreshold: offset 0x224 → 0x248
+  - field ExitSpeedThreshold: offset 0x228 → 0x24c
+  - field ExitDirectionSpeedThreshold: offset 0x22c → 0x250
+  - field FLIRValue: offset 0x230 → 0x254
+  - field MPMode: offset 0x234 → 0x258
+  - field ExitCameraSwitchDelay: offset 0x238 → 0x25c
+  - field AngleOfImpact: offset 0x23c → 0x260
+  - field LockingTimeMultiplier: offset 0x254 → 0x278
+  - field VehicleLockableInfo: offset 0x258 → 0x27c
+  - field HighAltitudeLockHeight: offset 0x268 → 0x28c
+  - field Sound: offset 0x26c → 0x290
+  - field VoiceOverInfo: offset 0x270 → 0x294
+  - field NametagHeightScale: offset 0x274 → 0x298
+  - field SpottingFovScale: offset 0x278 → 0x29c
+  - field AllowVehicleOutsideCombatAreas: offset 0x27c → 0x2b4
+  - field UseTopZone: offset 0x27d → 0x2b5
+  - field HealthZonesShareDamage: offset 0x27e → 0x2b6
+  - field UseProtectedShields: offset 0x27f → 0x2b7
+  - field ShowPlayerHealth: offset 0x280 → 0x2b8
+  - field ForegroundRenderCockpitMesh: offset 0x281 → 0x2b9
+  - field MotionBlurMask: offset 0x282 → 0x2ba
+  - field SuppressDamageByPassengers: offset 0x283 → 0x2bb
+  - field IsAffectedByEMP: offset 0x284 → 0x2bc
+  - field CanTakeDynamicFireDamage: offset 0x285 → 0x2bd
+  - field ThrowOutSoldierInsideOnWaterDamage: offset 0x286 → 0x2be
+  - field IgnoreSoldierCollisionNormal: offset 0x287 → 0x2bf
+  - field ChoseExitPointByDirection: offset 0x288 → 0x2c0
+  - field ExitAllowed: offset 0x289 → 0x2c1
+  - field EnableGroundmapLighting: offset 0x28a → 0x2c2
+  - field UseAsTeamSpawner: offset 0x28b → 0x2c3
+  - field IsLockable: offset 0x28c → 0x2c5
+  - field NeverReportVehicleAsEmpty: offset 0x28d → 0x2c6
+  - field UseLowAltitudeHeatSignature: offset 0x28e → 0x2c7
+  - field UseSpottingTargetComponentForRaycast: offset 0x28f → 0x2c8
+  - field EquipmentFakeVehicle: offset 0x290 → 0x2c9
+  - field ExplosionPacksAttachable: offset 0x291 → 0x2ca
+  - field DamageGiverOverrideOwnerVehicle: offset 0x292 → 0x2cb
+  - field VehicleLightingEnable removed
+  - field UsableIconOffset added (Vec3 at 0x110)
+  - field PassengerShieldedAmount added (Float32 at 0x214)
+  - field UsableIconName added (CString at 0x2a0)
+  - field UsableIconBehavior added (DataContainer at 0x2a4)
+  - field AbandonedTimeMultiplier added (Float32 at 0x2a8)
+  - field AbandonedRadiusMultiplier added (Float32 at 0x2ac)
+  - field ExplosiveDelayModifier added (Float32 at 0x2b0)
+  - field UseAsTeamSpawnerForUnlock added (Boolean at 0x2c4)
+  - field RotateIconWithCamera added (Boolean at 0x2cc)
+  - field AllowDriverAnimationInCutscene added (Boolean at 0x2cd)
+  - field GivesImmunityToGas added (Boolean at 0x2ce)
+  - field ManualDrawOrderForceReverse added (Boolean at 0x2cf)
+  - field ManualDrawOrderForceForward added (Boolean at 0x2d0)
+  - field ForceHighFrequencyUpdate added (Boolean at 0x2d1)
+  - field ForceReplicatedVelocity added (Boolean at 0x2d2)
+- **VehicleEntryListenerBinding**
+  - size 320 → 460
+  - field VehicleOpenEntryIndex: offset 0x104 → 0x140
+  - field InVehicleRetrigger: offset 0x118 → 0x154
+  - field VehicleEntryChooserIndex: offset 0x12c → 0x168
+  - field VehicleWindowEntryIndex added (AntRef at 0x104)
+  - field AntVehicleInWindowSeat added (AntRef at 0x118)
+  - field AntVehicleSwitchSeatPose added (AntRef at 0x12c)
+  - field VehicleExitAnimationType added (AntRef at 0x17c)
+  - field VehicleEntryId added (AntRef at 0x190)
+  - field ExitVehicleEnd added (AntRef at 0x1a4)
+  - field ExitedVehicle added (AntRef at 0x1b8)
+- **VehicleEntryListenerComponentData**
+  - size 448 → 592
+  - field VehicleCameraControl: offset 0x1a0 → 0x22c
+  - field AnimationEntitySpacePriority: offset 0x1b4 → 0x240
+  - field AnimationWheelTransformDelay: offset 0x1b8 → 0x244
+- **VehicleHealthComponentData**
+  - field AlternateFakeImmortalDamageCalc removed
+- **VehicleHealthZoneData**
+  - size 28 → 32
+  - field UseDamageAngleCalculation: offset 0x18 → 0x1c
+  - field VehicleDamageMultiplier added (Float32 at 0x18)
+- **VehicleHudData**
+  - field IsImportant added (Boolean at 0x26)
+  - field OnlyDrawWhenSpotted added (Boolean at 0x27)
+- **VehicleInputData**
+  - size 80 → 84
+  - field AdvancedSteeringInputYawThreshold added (Float32 at 0x50)
+- **VehicleProjectileEntityData**
+  - size 224 → 240
+  - field Vehicle: offset 0xc0 → 0xd0
+  - field EnterDelay: offset 0xc4 → 0xd4
+  - field AlignWithGroundRayLength: offset 0xc8 → 0xd8
+  - field NoVehicleCollisionTime: offset 0xcc → 0xdc
+  - field AutoEnter: offset 0xd0 → 0xe0
+  - field AlignWithGround: offset 0xd1 → 0xe1
+  - field CheckGroundWhenSpawned: offset 0xd2 → 0xe2
+  - field DeployInsideNeutralCombatAreaOnly: offset 0xd3 → 0xe3
+- **VehicleSpawnReferenceObjectData**
+  - size 384 → 400
+  - field WreckDuration: offset 0x140 → 0x150
+  - field EnterRestriction: offset 0x144 → 0x154
+  - field BotBailWhenHealthBelow: offset 0x148 → 0x158
+  - field BotBailOutDelay: offset 0x14c → 0x15c
+  - field RespawnRange: offset 0x150 → 0x160
+  - field TimeUntilAbandoned: offset 0x154 → 0x164
+  - field TimeUntilAbandonedIsDestroyed: offset 0x158 → 0x168
+  - field KeepAliveRadius: offset 0x15c → 0x16c
+  - field ActiveStanceEntryIndex: offset 0x160 → 0x174
+  - field ActiveStance: offset 0x164 → 0x178
+  - field VehicleIsNearDistance: offset 0x168 → 0x17c
+  - field SetTeamOnSpawn: offset 0x16c → 0x180
+  - field AffectedByImpulse: offset 0x16d → 0x181
+  - field AIAllowedToFollowHumanInVehicle: offset 0x16e → 0x182
+  - field AIUseExitPoints: offset 0x16f → 0x183
+  - field ApplyDamageToAbandonedVehicles: offset 0x170 → 0x184
+  - field EnableAvailableSeatOutput: offset 0x171 → 0x185
+  - field TimeUntilUnoccupied added (Float32 at 0x170)
+  - field DisregardSpawnAllowedSetting added (Boolean at 0x186)
+  - field DisregardSpawnAllowedSettingDynamic added (Boolean at 0x187)
+- **VehicleStateTriggerEntityData**
+  - field VehicleSeatIndex removed
+  - field AllowHumanToEnterAllSeats: offset 0x80 → 0x7c
+  - field RestrictHumanToSpecificSeat: offset 0x81 → 0x7d
+  - field AllowAiToEnterAllSeats: offset 0x82 → 0x7e
+  - field BanAiFromSpecificSeat: offset 0x83 → 0x7f
+  - field TriggerCriticalOnHealthSet: offset 0x84 → 0x80
+  - field CheckHealthGreaterOrEqual: offset 0x85 → 0x81
+  - field ShouldDestroyVehicles: offset 0x86 → 0x82
+  - field ShouldDestroyBangers: offset 0x87 → 0x83
+- **VeniceFPSCameraData**
+  - size 240 → 256
+  - field SuppressionBlurAmountMultiplier: offset 0xe0 → 0xf0
+  - field SuppressionBlurSizeMultiplier: offset 0xe4 → 0xf4
+- **VeniceOnlineSettings**
+  - size 200 → 264
+  - field ClientGameConfigurationOverride: offset 0x84 → 0x88
+  - field EntitlementQueries: offset 0x88 → 0x8c
+  - field ModInfo: offset 0x8c → 0x90
+  - field SonarVoipAddress: offset 0x90 → 0x94
+  - field QueueCapacityOverride: offset 0x94 → 0x98
+  - field DogTagUploadPolicy: offset 0x98 → 0x9c
+  - field PingPeriod: offset 0x9c → 0xa0
+  - field BattlelogReportURL: offset 0xa0 → 0xa4
+  - field BattlelogApiUrl: offset 0xa4 → 0xa8
+  - field InGamePartyAllowedLicenseList: offset 0xa8 → 0xb0
+  - field MinCommanderRank: offset 0xac → 0xb4
+  - field LogTransmitterUrl: offset 0xb0 → 0xb8
+  - field MaxNoobRank: offset 0xb4 → 0xbc
+  - field EnableSnowroller: offset 0xb8 → 0xf0
+  - field PunkBusterActivateClient: offset 0xb9 → 0xf1
+  - field PunkBusterActivateServer: offset 0xba → 0xf2
+  - field PunkBusterKillSwitchActivated: offset 0xbb → 0xf3
+  - field FairFightEnabled: offset 0xbc → 0xf5
+  - field BattlelogMidGameReportActive: offset 0xbd → 0xf6
+  - field IsCommander: offset 0xbe → 0xf7
+  - field EnableProgressionUpload: offset 0xbf → 0xf8
+  - field BlazeDisableDownloadFriendsStats: offset 0xc0 → 0xf9
+  - field BlazeDisableAssociationLists: offset 0xc1 → 0xfa
+  - field BlazeDisableAllStatsDownloading: offset 0xc2 → 0xfb
+  - field DisableMiniGameBrowserAutoUpdate: offset 0xc3 → 0xfc
+  - field DisableDurangoVoip: offset 0xc4 → 0xfd
+  - field DisableInGameParty: offset 0xc5 → 0xfe
+  - field LogTransmitterEnabled: offset 0xc6 → 0x103
+  - field isNoobOnly removed
+  - field ClientCfgDLStatus added (ClientConfigDownloadStatus at 0xac)
+  - field QuickmatchMenuDisableMask added (UInt32 at 0xc0)
+  - field EngMgrSettings added (EngMgrSettings at 0xc4)
+  - field StoreFrontCategoryItemsUpdatePeriod added (Float32 at 0xec)
+  - field PunkBusterRunThreaded added (Boolean at 0xf4)
+  - field DisableBeta added (Boolean at 0xff)
+  - field DisableBetaSharing added (Boolean at 0x100)
+  - field DisableLegendary added (Boolean at 0x101)
+  - field DisableCompetitive added (Boolean at 0x102)
+  - field IsNoobOnly added (Boolean at 0x104)
+  - field UseEngagementManagerForConsoleNews added (Boolean at 0x105)
+- **VeniceSoldierCustomizationAsset**
+  - size 44 → 60
+  - field KitType added (KitType at 0x24)
+  - field LoadoutUnlocks added (DataContainer[] at 0x2c)
+  - field StatsCategory added (DataContainer at 0x30)
+  - field SoldierCustomizationItemHash added (UInt32 at 0x34)
+  - field LevelUnlockGate added (DataContainer at 0x38)
+- **VeniceSoldierHealthModuleData**
+  - size 572 → 712
+  - field InteractiveManDown: offset 0x234 → 0x2c0
+  - field TakeDamageInInteractiveMandown: offset 0x235 → 0x2c1
+  - field InteractiveManDownPoseConstraints: offset 0x236 → 0x2c2
+- **VeniceUISettings**
+  - size 56 → 48
+  - field TwinkleWidgetPath removed
+  - field TwinkleScreenPath removed
+  - field GetStatsInOnlineFlow: offset 0x34 → 0x2c
+  - field IsDemoMode: offset 0x35 → 0x2d
+  - field ShowConnectionHUDIcons: offset 0x36 → 0x2e
+  - field AllowNetworkGraphGen4b removed
+- **VeniceVehicleCustomizationAsset**
+  - size 28 → 32
+  - field VehicleCustomizationItemHash added (UInt32 at 0x1c)
+- **VisionModifier**
+  - size 40 → 48
+  - field FlashlightModifier: offset 0x20 → 0x28
+  - field AlwaysSeeHuman: offset 0x24 → 0x2c
+  - field SensingCloseSensingDistance added (Float32 at 0x20)
+  - field SensingAllowedHeightDifferenceWhenInCloseSensing added (Float32 at 0x24)
+- **VisualEnvironmentEffectEntityData**
+  - size 192 → 224
+  - field LifetimeCurve: offset 0x80 → 0x90
+  - field CullAngleCurve: offset 0x90 → 0xa0
+  - field CullDistanceCurve: offset 0xa0 → 0xb0
+  - field VisualEnvironment: offset 0xb0 → 0xd0
+  - field Lifetime: offset 0xb4 → 0xd4
+  - field SampleOnStartOnly: offset 0xb8 → 0xd8
+  - field IgnoreDead removed
+  - field IgnoreInShieldedEntry removed
+  - field HideOccluded: offset 0xbb → 0xd9
+  - field RaycastWithDetailMesh removed
+  - field FadeHudDuringEffect: offset 0xbd → 0xda
+  - field FalloffAngleCurve added (Vec4 at 0xc0)
+  - field IgnoreOcclusionTestOnSeeThroughMaterials added (Boolean at 0xdb)
+- **VisualEnvironmentReferenceObjectData**
+  - size 112 → 128
+  - field Priority: offset 0x60 → 0x70
+  - field OverrideVisibility: offset 0x64 → 0x74
+- **VisualUnlockAsset**
+  - size 100 → 152
+  - field OutObjectBlueprint: offset 0x2c → 0x38
+  - field BlueprintBundleReference: offset 0x30 → 0x40
+  - field FirstPersonBundle: offset 0x44 → 0x5c
+  - field FaceposerLibraryIndex: offset 0x58 → 0x78
+  - field VisualUnlockAssets: offset 0x5c → 0x7c
+  - field RenderIn1p: offset 0x60 → 0x90
+  - field OnDemandLoaded: offset 0x61 → 0x91
+  - field VisualIsNetworkedResource: offset 0x62 → 0x92
+  - field OutOverlayEffectBlueprint added (DataContainer at 0x3c)
+  - field VisualUnlockExclusionAssets added (DataContainer[] at 0x80)
+  - field ExclusionGroups added (CString[] at 0x84)
+  - field GroupName added (CString at 0x88)
+  - field ConditionalVisualUnlocks added (ConditionalVisualUnlock[] at 0x8c)
+  - field HasClothColors added (Boolean at 0x93)
+  - field HasNylonColors added (Boolean at 0x94)
+  - field HasLeatherColors added (Boolean at 0x95)
+  - field HasCamoColors added (Boolean at 0x96)
+- **VoiceOverConversationEntityData**
+  - size 64 → 72
+  - field TrackInfos: offset 0x2c → 0x30
+  - field TriggerDelay: offset 0x30 → 0x34
+  - field FinishedDelay: offset 0x34 → 0x38
+  - field PronunciationIndex: offset 0x38 → 0x3c
+  - field RunOnce: offset 0x3c → 0x44
+  - field NeedsTriggerResult: offset 0x3d → 0x45
+  - field BufferTimeout added (Float32 at 0x40)
+- **VoiceOverConversationInfo**
+  - size 32 → 36
+  - field LastSequenceIndex: offset 0x1c → 0x20
+  - field TimeLines added (UInt32[] at 0x1c)
+- **VoiceOverConversationNode**
+  - size 76 → 88
+  - field Interval: offset 0x18 → 0x20
+  - field FinishedRelationship: offset 0x1c → 0x24
+  - field BlockedRelationship: offset 0x20 → 0x28
+  - field ConditionMode: offset 0x24 → 0x2c
+  - field Probability: offset 0x28 → 0x30
+  - field Conversation: offset 0x2c → 0x34
+  - field SourceWearingMask added (VoiceOverValueConnection at 0x18)
+- **VoiceOverConversationNodeConfigData**
+  - size 52 → 56
+- **VoiceOverDialogClip**
+  - size 32 → 36
+  - field SequenceIndex: offset 0x1c → 0x20
+  - field TimeLineNameHash added (UInt32 at 0x1c)
+- **VoiceOverDialogTake**
+  - size 4 → 8
+  - field TakeSoundParameters added (VoiceOverDialogTakeSoundParameter[] at 0x4)
+- **VoiceOverGameStateWriterEntityData**
+  - size 20 → 48
+  - alignment 4 → 16
+  - field PropertyName: offset 0xc → 0x20
+  - field Value: offset 0x10 → 0x28
+  - field VoiceOverValueType added (VoiceOverValueType at 0xc)
+  - field VectorValue added (Vec3 at 0x10)
+  - field IntValue added (Int32 at 0x24)
+  - field BoolValue added (Boolean at 0x2c)
+- **WaterInteractEntityData**
+  - size 816 → 832
+  - field DetailSimulation: offset 0x327 → 0x328
+  - field ShorelineEnable: offset 0x32b → 0x32c
+  - field InteractiveWavesEnable: offset 0x32c → 0x32d
+  - field DrawBeforeTerrain added (Boolean at 0x327)
+- **WaterLevelDescriptionComponent**
+  - size 136 → 132
+  - field Enabled: type PlatformScalableBool → Boolean
+  - field Enabled: flags [Blittable] → [LayoutImmutable, Blittable]
+- **WaveSwitcherNodeData**
+  - size 52 → 60
+  - field Waves: offset 0x28 → 0x30
+  - field DefaultIndex: offset 0x2c → 0x34
+  - field IsRandom: offset 0x30 → 0x38
+  - field RandomStartIndex: offset 0x31 → 0x39
+  - field WaveCount added (AudioGraphNodePort at 0x28)
+- **WeaponClassEnum**
+  - member wcBallisticShield removed
+  - member wcAutoInjector: 27 → 26
+  - member wcKnife: 28 → 27
+  - member wcLaserDesignator: 29 → 28
+  - member wcLaserPainter: 30 → 29
+  - member wcMedKit: 31 → 30
+  - member wcMortarStrike: 32 → 31
+  - member wcPowerTool: 33 → 32
+  - member wcTracerDart: 34 → 33
+  - member wcRadioBeacon: 35 → 34
+  - member wcEodBot: 36 → 35
+  - member wcReconMav: 37 → 36
+  - member wcUGS: 38 → 37
+  - member wcUnarmed: 39 → 38
+  - member wcCount: 40 → 44
+  - member wcNone: 41 → 45
+  - member wcHandCuffs added (39)
+  - member wcBaseballBat added (40)
+  - member wcPoliceBaton added (41)
+  - member wcBadge added (42)
+  - member wcTaser added (43)
+- **WeaponComponentData**
+  - field LockTimeMultiplier: offset 0xac → 0xb0
+  - field LockingAcceptanceAngleMultiplier: offset 0xb0 → 0xb4
+  - field WeaponItemHash: offset 0xb4 → 0xb8
+  - field SequentialFiring: offset 0xb8 → 0xbc
+  - field RateOfFireMultiplier added (Float32 at 0xac)
+- **WeaponData**
+  - size 16 → 20
+  - field ShowLaserPaintedVehicles: offset 0xc → 0x10
+  - field WeaponUndeployTime added (Float32 at 0xc)
+  - field CoverPeekAllowed added (Boolean at 0x11)
+- **WeaponFiringData**
+  - size 64 → 68
+  - field ReactivateCooldownTime: offset 0x10 → 0x14
+  - field DisableZoomOnDeployTime: offset 0x14 → 0x18
+  - field AltDeployTime: offset 0x18 → 0x1c
+  - field AltDeployId: offset 0x1c → 0x20
+  - field WeaponSway: offset 0x20 → 0x24
+  - field Rumble: offset 0x24 → 0x28
+  - field SupportDelayStand: offset 0x30 → 0x34
+  - field SupportDelayProne: offset 0x34 → 0x38
+  - field UseAutoAiming: offset 0x38 → 0x3c
+  - field InflictSelfDamage: offset 0x39 → 0x3d
+  - field ShowEnemyNametagOnAim: offset 0x3a → 0x3e
+  - field ReloadWholeMags: offset 0x3b → 0x3f
+  - field DisableReloadWhileSprinting: offset 0x3c → 0x40
+  - field AbortReloadOnSprint: offset 0x3d → 0x41
+  - field QuickSwitchDeployTime added (Float32 at 0x10)
+- **WeaponMagazineModifier**
+  - size 24 → 20
+  - field InitialNumberOfMagazines removed
+- **WeaponProjectileModifier**
+  - size 20 → 24
+  - field MaxCount: offset 0x10 → 0x14
+  - field Projectile added (DataContainer at 0x10)
+- **WeaponStateData**
+  - field SendFireWhenPrefiring removed
+- **WeaponUnlockAsset**
+  - size 44 → 56
+- **WeaponUnlockPickupData**
+  - size 36 → 40
+  - field AltWeaponSlot: offset 0x10 → 0x14
+  - field LinkedToWeaponSlot: offset 0x14 → 0x18
+  - field MinAmmo: offset 0x18 → 0x1c
+  - field MaxAmmo: offset 0x1c → 0x20
+  - field UnlimitedAmmoPickup: offset 0x20 → 0x24
+- **WeaponUnlockPickupEntityData**
+  - size 224 → 256
+  - field Weapons: offset 0xd0 → 0xf0
+  - field UseForPersistence: offset 0xd4 → 0xf4
+- **WeaponZeroingModifier**
+  - size 20 → 16
+  - field DefaultZeroingDistance removed
+- **WheelConfigData**
+  - field SlopeGripMinAngle: offset 0xb8 → 0xbc
+  - field SlopeGripMaxAngle: offset 0xbc → 0xc0
+  - field SlopeGripExponent: offset 0xc0 → 0xc4
+  - field OffGroundGravityModifier: offset 0xc4 → 0xc8
+  - field SideSlipAngleMaxSlipCondition: offset 0xc8 → 0xcc
+  - field AngularVelocityMinSlipCondition: offset 0xcc → 0xd0
+  - field WheelVelocityXMinSlipCondition: offset 0xd0 → 0xd4
+  - field WheelSlipRatioMaxSlipCondition: offset 0xd4 → 0xd8
+  - field LongitudinalFrictionForceMaxFactor: offset 0xd8 → 0xdc
+  - field LateralFrictionForceMaxFactor: offset 0xdc → 0xe0
+  - field LongitudeFrictionScale: offset 0xe0 → 0xe4
+  - field LattitudeFrictionScale: offset 0xe4 → 0xe8
+  - field WheelFrictionLattitudeBrakeScale: offset 0xe8 → 0xec
+  - field Resistance: offset 0xec → 0xf0
+  - field FxTorqueRadiusMultiplier: offset 0xf0 → 0xf4
+  - field FrictionMomentVelocityMin: offset 0xf4 → 0xf8
+  - field FrictionMomentVelocityMax: offset 0xf8 → 0xfc
+  - field FrictionMomentMultiplier: offset 0xfc → 0x100
+  - field FrictionMomentMaxFactor: offset 0x100 → 0x104
+  - field BrakeFactor: offset 0x104 → 0x108
+  - field BrakeForce: offset 0x108 → 0x10c
+  - field HandBrakeFactor: offset 0x10c → 0x110
+  - field HandBrakeForce: offset 0x110 → 0x114
+  - field TotalFrictionScale: offset 0x114 → 0x118
+  - field TotalLateralFrictionScale: offset 0x118 → 0x11c
+  - field LateralPosK: offset 0x11c → 0x120
+  - field LateralNegK: offset 0x120 → 0x124
+  - field LongitudinalPosK: offset 0x124 → 0x128
+  - field LongitudinalNegK: offset 0x128 → 0x12c
+  - field AlignMomScale: offset 0x12c → 0x130
+  - field WheelBaseLateral: offset 0x130 → 0x134
+  - field WheelBaseLongitudinal: offset 0x134 → 0x138
+  - field DrivingType: offset 0x138 → 0x13c
+  - field SteeringType: offset 0x13c → 0x140
+  - field FrictionMethod: offset 0x140 → 0x144
+  - field RotationDirectionIndex: offset 0x144 → 0x148
+  - field SteeringAngleIndex: offset 0x148 → 0x14c
+  - field PacejkaConfigIndex: offset 0x14c → 0x150
+  - field EngineIndex: offset 0x150 → 0x154
+  - field AckermanDeviceType: offset 0x154 → 0x158
+  - field CollisionMaterialPair: offset 0x158 → 0x15c
+  - field AllowGripSlipTransition: offset 0x15c → 0x160
+  - field AutoHandBrakeIfNoThrottleAndSteer: offset 0x15d → 0x161
+  - field UseRollingResistanceVelocityFactor: offset 0x15e → 0x162
+  - field UseRollingResistanceBaseFactor: offset 0x15f → 0x163
+  - field UseEngineBrake: offset 0x160 → 0x164
+  - field IsAllowedToSpin: offset 0x161 → 0x165
+  - field HasSteeringInverted: offset 0x162 → 0x166
+  - field UseFrictionMoment: offset 0x163 → 0x167
+  - field UseLowSpeedAutoBrake: offset 0x164 → 0x168
+  - field AdjustWheelRotation: offset 0x165 → 0x169
+  - field AdvancedSteeringSensitivity added (FrictionScaleAtVelocityWithInput[] at 0xb8)
+- **WindComponentData**
+  - size 144 → 160
+  - field WindVariationMultiplier: offset 0x7c → 0x80
+  - field WindVariationRateMultiplier: offset 0x80 → 0x84
+  - field WindMicroVariationMultiplier: offset 0x84 → 0x88
+  - field TurbulenceMultiplier: offset 0x88 → 0x8c
+  - field TurbulenceScale: offset 0x8c → 0x90
+  - field AdditiveWindStrength added (Float32 at 0x7c)
+- **WorldData**
+  - size 52 → 60
+  - field Components: offset 0x30 → 0x38
+- **WorldPartReferenceObjectData**
+  - size 96 → 112
+- **ZeroingWeaponData**
+  - size 16 → 20
+- **ZoomLevelData**
+  - size 124 → 128
+  - field SwayPitchMagnitude: offset 0x20 → 0x24
+  - field SwayYawMagnitude: offset 0x24 → 0x28
+  - field SupportedSwayPitchMagnitude: offset 0x28 → 0x2c
+  - field SupportedSwayYawMagnitude: offset 0x2c → 0x30
+  - field SuppressedSwayPitchMagnitude: offset 0x30 → 0x34
+  - field SuppressedSwayYawMagnitude: offset 0x34 → 0x38
+  - field SuppressedSwayMinFactor: offset 0x38 → 0x3c
+  - field TimePitchMultiplier: offset 0x3c → 0x40
+  - field TimeYawMultiplier: offset 0x40 → 0x44
+  - field DispersionMultiplier: offset 0x44 → 0x48
+  - field DispersionRotation: offset 0x48 → 0x4c
+  - field RecoilMultiplier: offset 0x4c → 0x50
+  - field RecoilFovMultiplier: offset 0x50 → 0x54
+  - field CameraImpulseMultiplier: offset 0x54 → 0x58
+  - field StartFadeToBlackAtTime: offset 0x58 → 0x5c
+  - field FadeToBlackDuration: offset 0x5c → 0x60
+  - field StartFadeFromBlackAtTime: offset 0x60 → 0x64
+  - field FadeFromBlackDuration: offset 0x64 → 0x68
+  - field ScreenExposureAreaScale: offset 0x68 → 0x6c
+  - field OnActivateEventType: offset 0x6c → 0x70
+  - field AttractYawStrength: offset 0x70 → 0x74
+  - field AttractPitchStrength: offset 0x74 → 0x78
+  - field AllowFieldOfViewScaling: offset 0x78 → 0x7c
+  - field FadeToBlackInZoomTransition: offset 0x79 → 0x7d
+  - field UseFovSpecialisation: offset 0x7a → 0x7e
+  - field UseWeaponMeshZoom1p: offset 0x7b → 0x7f
+  - field MoveSpeedMultiplierMP added (Float32 at 0x20)
+
+## Only in Warsaw (235)
+
+- AimAssistNodeComponentData
+- AimAssistNodeSnapPointComponentData
+- AimingConstraintEntityData
+- AirburstWeaponData
+- AreaImmunityComponentData
+- AssemblyDescriptorData
+- AutoSpotterUnlockAsset
+- BFClassSpecialization
+- BFFlankingCorridorEntityData
+- BFFollowAreaEntityData
+- BFFriendlyAreaEntityData
+- BFModMaskMapping
+- BFPlayerFilterExtEntityData
+- BFSpawnData
+- BallisticShieldEntityData
+- BallisticShieldHealthComponentData
+- BallisticShieldWeaponData
+- BlinkType
+- BlockAimAssistComponentData
+- BlockAimAssistData
+- ChainlinkScoringHandlerData
+- CharacterAnimationEntityData
+- ChildMovingBodyData
+- ClearAreaTriggerEntityData
+- ClothAsset
+- ClothBoneTableEntry
+- ClothEntityData
+- ClothInteractionComponentData
+- ClothSectionMapping
+- ClothStateSetupTransition
+- ClothStateSetupTransitionLookup
+- ClothStatesSetup
+- CommanderAssetData
+- ConsumableTriggerEntityData
+- ControlInputEntityData
+- CoverPrepareFireEntityData
+- CustomOptionData
+- CustomWeaponTypeModifier
+- DynamicEnvmapComponentData
+- EarlyWarningActionData
+- EliminationPreRoundEntityData
+- EndPointData
+- ExplosionPackInfantryTrigger
+- ExplosionPackTripwireTrigger
+- FirstPartyUIEntityData
+- FollowObjectEntityData
+- GameModData
+- GetPlayerNameEntityData
+- GunMasterKillCounterEntityData
+- GunMasterLevelInfo
+- GunMasterWeaponsPreset
+- GunshipDeployActionData
+- HighPassButterworthNodeData
+- HighValueTargetActionData
+- InfantryScanActionData
+- LaserPainterData
+- LaunchTomahawkActionData
+- LevelDescriptionOverrideEntityData
+- LevolutionMessageEntityData
+- LevolutionType
+- LifeCounterEntityData
+- LinearMovingBodyData
+- LookAtEntityData
+- LowPassFir64NodeData
+- MaskVolumeEntityData
+- MatrixPannerNodeData
+- MessageReciever
+- MissileHealthComponentData
+- MissilePhysicsComponentData
+- MultipleActorScenarioEntityData
+- MultipleTriggerEntityData
+- ObjectiveEntityData
+- ObjectiveType
+- OffsetInfo
+- OrderActionData
+- OriginPartyType
+- PasswordInputHandlerEntityData
+- PathfindingStreamEntityData
+- PersistentAwardDataStatRef
+- PlatformScalableBool
+- PlayerAliveFilterEntityData
+- PlayerSpottedEntityData
+- PresencePartyServiceData
+- PresenceUserProfileServiceData
+- PromoteSquadActionData
+- ProxyAttackActionData
+- RadarScanActionData
+- RailRideHeliPointToSide
+- RailRideNodePointToData
+- RailgunWeaponData
+- ReinforceSquadActionData
+- RenderVolumeEntityData
+- RenderVolumeTransformType
+- RibbonVolumeTemplateData
+- SatelliteEMPActionData
+- SectorJamActionData
+- SectorScanActionData
+- ShieldComponentData
+- ShieldControllerComponentData
+- ShieldPhysicsComponentData
+- SimpleDofParamConverterEntityData
+- SlowMotionEntityData
+- SnowrollerSettings
+- SoldierDecoyComponentData
+- SpartaAudioEffectsAsset
+- SpartaBundleAsset
+- SpartaDataAsset
+- SpartaExtensionSettings
+- SpartaFrontEndAudioEntityData
+- SpartaFrontEndCoreEntityData
+- SpartaGatewayHostSettings
+- SpartaGatewaySettings
+- SpartaGatewayToOnlineEnvironmentMapping
+- SpartaOnlineEnvironment
+- SpartaPresenceBackendData
+- SpartaPs4Service
+- SpartaSoundSettings
+- SpartaWarsawFrontEndEntityData
+- SpottingEntityData
+- SpriteDofParamConverterEntityData
+- SpyderHunterWeaponData
+- SquadDeployGameMode
+- SquadDeployGameModeData
+- SquadDeployMapPack
+- SquadDeployMapPackData
+- SquadDeployQuickmatchData
+- SquadId
+- SquadWipeProtectionActionData
+- StartEntityData
+- StatCategoriesConsumableTree
+- StatsCategoryConsumableData
+- SupplyDropActionData
+- SyncedSequenceEntityData
+- TelemetryTriggerEntityData
+- TextureArrayAsset
+- ThrowAtTargetWeaponData
+- TimedFuseComponentData
+- TireTrailConfiguration
+- TireTrailVehicleComponentData
+- TireTrailVehicleSkidMarkConfigData
+- TireTrailsLevelDescriptionComponent
+- TitanScoringInfoState
+- TripwireEntityData
+- TwinkleEnabledEntityData
+- TwinkleOverlayEntityData
+- TwinkleUICppScreenData
+- TwinkleUISettings
+- TwinkleUIWidgetData
+- TwinkleUIWidgetEntityData
+- UIAssignmentsCompData
+- UIAutoScrollSettings
+- UIBatteryMeterWidgetData
+- UIBattleLogChallengesCompData
+- UIBattledashChallengeDetailsWidgetData
+- UIBattledashChallengesPageWidgetData
+- UIBattledashCreateChallengeConfirmWidgetData
+- UIBattledashCreateChallengeInvitesWidgetData
+- UIBattledashCreateChallengeWidgetData
+- UIBattledashHListWidgetData
+- UIBattledashHorisontalListData
+- UIBattlelogDataSource
+- UIBoostDescription
+- UIBoostInfoWidgetData
+- UIChainlinkInfoBarWidgetData
+- UICommanderBarWidgetData
+- UICommanderPresenceWidgetData
+- UICustomize3DModelEntityData
+- UICustomizeItemListWidgetData
+- UICustomizeProgressionWidgetData
+- UICustomizeSlotsWidgetData
+- UICustomizeStateEntityData
+- UICustomizeVehiclesTabBarWidgetData
+- UIElementStatbarEntityData
+- UIGadgetInfoWidgetData
+- UIGameTypeDescription
+- UIGunMasterCompData
+- UIGunmasterDetailedProgressBarWidgetData
+- UIGunmasterProgressBarWidgetData
+- UIGunmasterScoreboardWidgetData
+- UIGunmasterScoringInfoWidgetData
+- UIHitIndicatorIcon
+- UIHitIndicatorIconType
+- UIHudFloodFillWidgetData
+- UIImmediateModeFontBundle
+- UIImmediateModeFontConfigurationAsset
+- UIImmediateModeFontLookup
+- UIIndirectFireIconsWidgetData
+- UIJavelinIndicatorWidgetData
+- UIJavelinWidgetData
+- UIKitLoadoutSlotHandlerWidgetData
+- UIMainMenuFriendsWidgetData
+- UIMainMenuPersistenceWidgetData
+- UIMatchmakingGamemodeMappack
+- UIMinimapObjectiveWidgetData
+- UINuiImageFeedbackWidgetData
+- UINuiSkeletonFeedbackWidgetData
+- UINuiSpeechFeedbackWidgetData
+- UIObjectiveWidgetBaseData
+- UIObjectiveWidgetData
+- UIObliterationBombWidgetData
+- UIOptionSelectorWidgetData
+- UIPageChildWidgetData
+- UIPasswordWidgetData
+- UIPlayerFilter
+- UIPremiumGlowWidgetData
+- UIPremiumIconWidgetData
+- UISPFriendsLeaderboardWidgetData
+- UISPProgressionDataWidgetData
+- UISPProgressionWidgetData
+- UISocialStatisticsCompData
+- UISoldierProgressionGridWidgetData
+- UISpChapterIntrodutionWidgetData
+- UISpartaCompData
+- UISquadBarWidgetData
+- UITitanScoringInfoWidgetData
+- UIVehicleLoadoutSlotWidgetData
+- UIWeaponAccessoryInfoWidgetData
+- UpdateShaderParam04Data
+- UpdateShaderParam05Data
+- UpdateShaderParam06Data
+- UpdateShaderParam07Data
+- UpdateShaderParam08Data
+- UserMusicControllerNodeData
+- Vec2PropertyTrackData
+- VehicleInaccuracySettings
+- VehicleLightingComponentData
+- VehicleLightingMode
+- VehicleScanActionData
+- VehicleSpawnActionData
+- VehicleSpawnStateEntityData
+- WaterDepthEntityData
+- WeaponAnimatedFireTypeModifier
+- WeaponAnimationConfigurationModifier
+- WeaponClassModifier
+- WidgetMovieData
+
+## Only in Havana (829)
+
+- AIAimingConstraintsData
+- AIEntryData
+- AILocoDodgeSettings
+- AILocoStrafeSettings
+- AISoundComponentData
+- AIWeaponData
+- ANTAnimatableCameraTrackData
+- ANTAnimatableCameraTransformLayerData
+- ANTBlendCurveType
+- ANTBlendKeyframe
+- ANTBlendKeyframeTrackData
+- ANTBoneAnimationTrackData
+- ANTBoneTrackData
+- ANTBoolTrackData
+- ANTClipEndRule
+- ANTClipKeyframe
+- ANTClipKeyframeTrackData
+- ANTControlTrackData
+- ANTFloatTrackData
+- ANTIntTrackData
+- ANTLayerBlendType
+- ANTLayerData
+- ANTSignalTrackData
+- ActionDescription
+- ActionSpotCondition
+- ActionSpotPriority
+- ActionSpotSubPriority
+- ActivateMixerCondition
+- ActivateMixerNodeData
+- AllPassNodeData
+- AndConditionNodeData
+- AnimationToPhysicsComponentData
+- ArmamentData
+- AssetListAsset
+- AssetListEntry
+- AssetListParserEntry
+- AssetListParserNodeData
+- AssetStatusNodeData
+- AssetSwitcherEntry
+- AssetSwitcherNodeData
+- AttachAnimatableEntityData
+- AttachEntityBaseData
+- AttachEntityData
+- AttachTransformLayerData
+- AttachedANTControlTrackData
+- AttachedModelComponentData
+- AttachedModelHealthComponentData
+- AttachedModelPhysicsComponentData
+- AudioDistanceTuningAsset
+- AudioNamePatchPair
+- AuthoredContextualActionDescription
+- AutomatedScannerEntityData
+- AwardDelayComponentData
+- BFAI2NavObstacleComponentData
+- BFAI2StateEntityData
+- BFAIBoundaryEntityData
+- BFAIEncounterManagerEntityData
+- BFAIFreezeStateEntityData
+- BFAINavObstacleEntityData
+- BFAINavObstaclePenalty
+- BFAINavObstacleSpawnerComponentData
+- BFAISound
+- BFAISoundAreaEntityData
+- BFAISoundDefaults
+- BFAISoundEntityData
+- BFAISoundType
+- BFAITensionTimeStateEntityData
+- BFAllGameModsAsset
+- BFModAsset
+- BFSearchAreaEntityData
+- BFTacticEntityData
+- BFThrowGrenadeEntityData
+- BFUIElementButtonBarPressAndReleaseButtonEntityData
+- BackDoorActionData
+- BackDoorToggleActionData
+- BandPassFir64NodeData
+- BasherStopType
+- BasicFadeData
+- BasicPoolInfo
+- BattlepackData
+- BigMessageRightsEntityData
+- BlazeEnvironmentInfo
+- BlazeInventoryAsset
+- BloodMoneyBagTrackerEntityData
+- BloodMoneyCounterEntityData
+- BloodMoneyScoringHandlerData
+- BloodMoneyVaultEntityData
+- BoolUnlockValuePair
+- BoostKitData
+- BountySpawnReferenceObjectData
+- BountyTrackerEntityData
+- BreakInComponentData
+- BundleManagerStatusEntityData
+- BundleSettingsInfo
+- CMAudioBufferOption
+- CalendarBattlepackDrop
+- CalendarBattlepacksAsset
+- CameraDirectorKeyframe
+- CameraDirectorTrackBaseData
+- CameraDirectorTrackData
+- CameraTrackBaseData
+- CameraTrackData
+- CarriableCounterEntityData
+- CarriableSpawnReferenceObjectData
+- CarriableTrackerEntityData
+- CashData
+- CashGrabCounterEntityData
+- CashGrabScoringHandlerData
+- CharacterVisualTemplateData
+- ChorusNodeData
+- CinematicCommonEntityData
+- CinematicInEntityData
+- CinematicInstance
+- CinematicInstanceRuntimeEntityData
+- CinematicOutEntityData
+- CinematicQueryEntityData
+- CinematicSettings
+- ClientConfigDownloadStatus
+- ClientTransformBoundaryLimiterEntityData
+- ClueType
+- ClueTypeData
+- CodedContextualActionDescription
+- ColorKeyframe
+- ColorReference
+- ColorTrackData
+- CommanderEventInterfaceEntityData
+- CommanderLevelData
+- CommanderTunablesAsset
+- CompareUnlockEntityData
+- ConditionalFloatEntityData
+- ConditionalIntEntityData
+- ConditionalStateEntityData
+- ConditionalStringEntityData
+- ConditionalTransformEntityData
+- ConditionalUIntEntityData
+- ConditionalVec2EntityData
+- ConditionalVec3EntityData
+- ConditionalVec4EntityData
+- ConditionalVisualUnlock
+- ConstantEvaluatorData
+- ConsumableData
+- ConsumableGroupAsset
+- ContextualActionDescriptionBase
+- CrossfadeType
+- CrossfaderNodeData
+- CrosshairTextureIds
+- CuratedUnlockList
+- CuratedUnlocksAsset
+- CustomWeaponAnimationBinding
+- CustomWeaponAnimationData
+- CustomizableWeaponForceUnlocks
+- CustomizeCharacterEntityData
+- CustomizeItemData
+- CyclicLfoNodeData
+- DOSActionData
+- DataSourceQueryEntityData
+- DebugVolumeNodeData
+- DecoyData
+- DecoyEntityData
+- DecoyEntityInteractionData
+- DefaultANTLayerData
+- DefendAreaSettings
+- DemoEvent
+- DemoEventCheckEntityData
+- DodgeEvasionSettings
+- DoorStopperComponentData
+- DosScoringHandlerData
+- DriverPlayerEventEntityData
+- DummyUnlockAsset
+- DynamicAOType
+- DynamicExclusionVolumeData
+- DynamicTeamFilterEntityData
+- ECMPose
+- EmitterExclusionVolumeComponentData
+- EncounterConfig
+- EncounterZoneConfig
+- EngMgrPlatformSettings
+- EngMgrSettings
+- EntityTrackBaseData
+- EntityTrackData
+- EorAwardsStyle
+- EqualConditionNodeData
+- EulerTransformSplitterEntityData
+- EvasionSettings
+- EvasionTokenSettings
+- EventChannel
+- EventCombinerEntry
+- EventCombinerNodeData
+- EventDelayEntry
+- EventDelayNodeData
+- EventLogMessageEntityInfo
+- EventOrderGateEntityData
+- EventQueueEntityData
+- EventSequenceGateEntry
+- EventSequenceGateNodeData
+- EventSequenceOrderMode
+- EventSequencerNodeData
+- EventSequencerOutEvent
+- EventSequencerPlayback
+- EventSpammerNodeData
+- EvidenceStatusEntityData
+- ExplosionPackRayCastTrigger
+- ExplosionPackSoldierRadiusTrigger
+- ExplosionPackWeaponData
+- ExplosiveProjectileSettings
+- FactionEventSplitterData
+- FactionUnlockAsset
+- FactionUnlockInfo
+- FadeKillData
+- FadeTrackData
+- FadeTrackKeyframe
+- FadeTrackKeyframeType
+- Fir64Asset
+- Fir64NodeData
+- FlagAnimationBinding
+- FlagAttachData
+- FlagTrackerEntityData
+- FlangerNodeData
+- FlashlightWeaponData
+- FloatDecayEntityData
+- FloatInterpolationEntityData
+- FloatOscillatorEntityData
+- FollowWayPointType
+- ForceCustomizeLoadoutNameData
+- ForceUnlockEntityData
+- ForceUnlockKitId
+- ForceUnlockProfileId
+- ForceUnlockWeaponSlotId
+- ForceWeaponUnlockAsset
+- FrameRateNodeData
+- FrictionScaleAtVelocityWithInput
+- FullScreenTutorialType
+- GCScoringType
+- GadgetAttachModelWeaponData
+- GadgetLauncherVolumeType
+- GadgetLauncherWeaponData
+- GadgetSpawnerProjectileEntityData
+- GadgetTypeEnum
+- GameAIEntryData
+- GameOptionsEntityData
+- GameTweakTensionTime
+- GameplayCameraTrackData
+- GatedUnlock
+- GearboxGearRatioOutputMode
+- GearboxNodeConfigData
+- GearboxNodeData
+- GearboxOverloadMode
+- GinsuAsset
+- GinsuPlayerNodeData
+- GrappleClimbableComponentData
+- GrappleVolumeEntityData
+- GreaterConditionNodeData
+- GreaterOrEqualConditionNodeData
+- HVTFilterEntityData
+- HackableComponentData
+- HackerBackDoorTunables
+- HackerBackDoorTunablesMap
+- HackerBackDoorType
+- HackerDDOSTunables
+- HackerDDOSTunablesMap
+- HackerHotSpotTunables
+- HackerHotSpotTunablesMap
+- HackerLogicBombTunables
+- HackerLogicBombTunablesMap
+- HackerOverclockTunables
+- HackerOverclockTunablesMap
+- HackerPingTunables
+- HackerPingTunablesMap
+- HackerPromoteSquadActionData
+- HackerRerouteTunables
+- HackerRerouteTunablesMap
+- HackerTraceTunables
+- HackerTraceTunablesMap
+- HackerTunablesBase
+- HackerTunablesDuration
+- HackerTunablesDurationMaxInPlay
+- HackerTunablesDurationMaxInPlayRadius
+- HackerUpgradeTunables
+- HackerUpgradeTunablesMap
+- HackerVehicleDropTunables
+- HackerVehicleDropTunablesMap
+- HavanaActionDirectiveEntityData
+- HavanaActionSpotEntityData
+- HavanaAimingConstraintEntityData
+- HavanaAreaTriggerEntityData
+- HavanaAssetReferenceData
+- HavanaAttachedModelEntityData
+- HavanaAttackAligningDirectiveEntityData
+- HavanaAttackBlockerDirectiveEntityData
+- HavanaAttackDirectiveEntityData
+- HavanaAttackPaintTraderDirectiveEntityData
+- HavanaAttackRammingDirectiveEntityData
+- HavanaBoundingBoxComponentData
+- HavanaButtonBarAlphaAnimButtonEntityData
+- HavanaButtonBarButtonEntityData
+- HavanaCarAIBasherEntityData
+- HavanaCase
+- HavanaClue
+- HavanaCombatAreaTriggerEntityData
+- HavanaDamageAreaTriggerEntityData
+- HavanaDamageScoringHandlerData
+- HavanaEngineComponentData
+- HavanaExplosionEmitterEntityData
+- HavanaExplosionPackEntityData
+- HavanaExplosionPackInteractionData
+- HavanaHDBundleAsset
+- HavanaHDBundleCollectionAsset
+- HavanaHDBundleEntityData
+- HavanaHDBundleSettings
+- HavanaHackerBackDoorEntityData
+- HavanaHackerBackDoorGroupEntityData
+- HavanaInvestigationSetup
+- HavanaLoadingFlowEntityData
+- HavanaLocalPlayerFilterData
+- HavanaMPScoringHandlerData
+- HavanaMapMarkerEntityData
+- HavanaNotificationMessageEntityInfo
+- HavanaPlayerEntryComponentData
+- HavanaPreRoundEntityData
+- HavanaRadarSweepComponentData
+- HavanaSPScoringHandlerData
+- HavanaSPSoldierCustomizationAsset
+- HavanaSimpleDriverComponentData
+- HavanaSoldierEntryComponentData
+- HavanaSoldierMaskModifiersEntityData
+- HavanaSupportedShootingComponentData
+- HavanaSurviveAIFailsafeEntityData
+- HavanaTeamFilterEntityData
+- HavanaTeleportAreaEntityData
+- HavanaUIElementSheenEntityData
+- HavanaVehicleEntryListenerComponentData
+- HavanaVehicleWaypointData
+- HavanaVehicleWindowHealthComponentData
+- HavanaVideoTeaserEntityData
+- HavanaVideoTeaserTriggerPlaybackEntityData
+- HavanaVideoTeaserTriggerType
+- HavanaWaypointDirectiveEntityData
+- HealthShaderParameterComponentData
+- HeistBagTrackerEntityData
+- HeistCounterEntityData
+- HeistScoringHandlerData
+- HitCounterEntityData
+- HitScoringHandlerData
+- HostageCounterEntityData
+- HostageScoringHandlerData
+- HostageVictimTrackerEntityData
+- HotspotActionData
+- HotspotScoringHandlerData
+- HotwireCounterEntityData
+- HotwireScoringHandlerData
+- HotwireVehicleTrackerEntityData
+- HovercraftFloatPhysicsData
+- HubMatchData
+- HumanTargetPreferenceLevel
+- IcebreakerActionData
+- IconColorTint
+- ImpulseLfoNodeData
+- InputActionInfo
+- IntTrackData
+- InventoryAsset
+- InventoryCategory
+- InvestigationComponentData
+- JittererNodeData
+- KitGatedUnlock
+- KitType
+- LakeUtilData
+- LanguageSplitterEntityData
+- LastEventEntry
+- LastEventNodeData
+- LaunchControllerBaseData
+- LaunchControllerData
+- LegendaryLevelData
+- LensFlareEffectEntityData
+- LensFlareProxyEntityData
+- LessConditionNodeData
+- LessOrEqualConditionNodeData
+- LevelVehicleLightControlEntityData
+- LfoWaveMode
+- LightControlEntityData
+- LinearTransformNodeData
+- LinkChannel
+- LinkTrackData
+- LoadingTipinputAction
+- LocalTeamCompareData
+- LocalTeamFilterData
+- LocalWindForceConeComponentData
+- LocalWindForceSamplerEntityData
+- LogicBombActionData
+- LogicBombScoringHandlerData
+- MapRotationExperience
+- MapRotationGameMode
+- MapRotationMap
+- MapRotationMapPack
+- MatchmakingReputationRequirement
+- MatchmakingReputationRule
+- MatchmakingTeamCompositionRule
+- MatchmakingTeamCountRule
+- MatchmakingTeamMinSizeRule
+- MatchmakingTotalPlayerSlotsRule
+- MathIntOpEntityData
+- MeatShieldBinding
+- MeatShieldComponentData
+- MeleeVariationEnum
+- MinMaxNodeData
+- MinimapViewContext
+- MinimapViewModEntityData
+- MixerGroupNodeData
+- MobilityData
+- MoralityType
+- MotorbikeData
+- MultiPointLine
+- MultiPointLinePoint
+- MultiPointLineType
+- MultiTapParamDelayEntry
+- MultiTapParamDelayNodeData
+- MultitrackData
+- MultitrackLayerData
+- MusicAsset
+- MusicBaseAsset
+- MusicEventData
+- MusicFadeData
+- MusicFadeType
+- MusicInputData
+- MusicInterfaceAsset
+- MusicOverlayData
+- MusicOverlayVariation
+- MusicParameterData
+- MusicPhraseData
+- MusicPhraseSelectionType
+- MusicPlayableData
+- MusicPlayerEntry
+- MusicPlayerNodeData
+- MusicPlayerPlugins
+- MusicPlayerRoutedPlugins
+- MusicPlayerRoutedTargetPlugins
+- MusicPlayerRoutedVoice
+- MusicSegmentData
+- MusicSelector
+- MusicSelectorTriggerType
+- MusicStreamableData
+- MusicSyncType
+- MusicTransition
+- NetPerfDataColumn
+- NetPerfDataColumnInfoType
+- NetPerfDataSeries
+- NetPerfDataSeriesInfoType
+- NetPerfGraphProperties
+- NotEqualConditionNodeData
+- ObjectiveFiltering
+- OffscreenDecalResourceAlloc
+- OnValueChangedMode
+- OnValueChangedNodeData
+- OnlineProviderConfigurationList
+- OrConditionNodeData
+- OrientationNodeEntry
+- OverlayColorsComponentData
+- OverlayComponentData
+- OverlayControl
+- PaintTraderType
+- Pan2dNodeData
+- Pan2dOutputChannelCount
+- Pan3DNodeData
+- Pan3dOutputChannelCount
+- ParamRouterEntry
+- ParamRouterNodeData
+- ParameterAutoNormalizeNodeData
+- ParameterCrossfadeNodeData
+- ParameterHighpassNodeData
+- PathfindingLayer
+- PathfindingNavLinkAltPlayAnimationData
+- PathfindingNavLinkData
+- PathfindingNavLinkDirection
+- PathfindingNavLinkEntityData
+- PathfindingNavLinkPenalty
+- PathfindingNavLinkType
+- PauseSimulationEntityData
+- PerfJournalBookmarkEntityData
+- PerfJournalBookmarkLabelEntityData
+- PerkFeedback
+- PickupScannerType
+- PickupSpawnReferenceObjectData
+- PingActionData
+- PingScoringHandlerData
+- PlatformTunerNodeData
+- PlayerSavedBoolEntityData
+- PointEnvelopeNodeConfigData
+- PointEnvelopeNodeData
+- PolynomialParamColorInterpData
+- PolynomialParamData
+- PreCombatSettings
+- PresenceGamegroupServiceData
+- PresenceSeasonsServiceData
+- ProceduralAwareness2ComponentData
+- ProceduralAwareness2TargetEntityData
+- ProceduralAwareness2TargetQueryComponentBinding
+- ProceduralAwareness2TargetQueryComponentData
+- PropertyChannel
+- PropertyRealmCastData
+- PropertyType
+- RFJammerWeaponData
+- RailRideSegmentData
+- RailRideVehicleData
+- RailRideVehicleType
+- RailRideVehicleWaypointData
+- RandomScaleCeilingMode
+- RandomScaleNodeData
+- RankTextureInfo
+- RaytraceRefinement
+- ReflectedSequenceEntityData
+- ReflectionSourceSelectorEntityData
+- ReportingProjectileEntityData
+- RepositionFireSettings
+- ReputationElementInfo
+- RerouteActionData
+- ReticleCustomizationAsset
+- ReticleUnlockAsset
+- RetriggerEntry
+- RetriggerNodeData
+- RetriggerPlayback
+- RspPresetPlatformSettingConstraints
+- RspPresetSettingConstraints
+- RspPresetSettingRangeOverride
+- SabotageComponentData
+- SabotageWeaponData
+- SampleAndForgetEntry
+- SampleAndForgetNodeData
+- SampleAndHoldNodeData
+- SampleTextureData
+- ScannerComponentData
+- ScannerNodeData
+- ScannerOverlayEffect
+- ScannerScoringHandlerData
+- ScannerWeaponData
+- SchematicChannelAsset
+- SchematicChannelEntityData
+- ScreenSpaceRaytraceComponentData
+- ScriptableProgressMeterEntityData
+- SecurityCameraComponentData
+- SequencerEntry
+- SequencerNodeData
+- SerialConditionEntry
+- SerialConditionNodeData
+- SerialConditionOp
+- SerialConditionSource
+- ServerInfoEnumValue
+- SharedBundleReference
+- ShowRoomTextures
+- SideStepFireSettings
+- SimilarOrderEntry
+- SimilarOrderNodeData
+- SingleplayerInventoryAsset
+- SkillMatchRankData
+- SkillMatchScoreboardColumnInfo
+- SmartPadWeaponData
+- SoldierInteractionData
+- SoldierInterrogationInteractionData
+- SoldierRequestAmmoInteractionData
+- SoldierRequestHealthInteractionData
+- SoldierResupplyRequestInteractionData
+- SoldierSearchBodyInteractionData
+- SoldierZiplineComponentData
+- SortIndexByValueEntry
+- SortIndexByValueNodeData
+- SoundMasterEntityData
+- SoundObstructionEntityData
+- SoundPatchConfigurationDebugData
+- SoundReflectionLocationEntityData
+- SoundReflectionLocationQueryEntityData
+- SoundRotationNodeData
+- SoundScopeSetupData
+- SoundScopeSetupEntityData
+- SoundScopeStrategyMapping
+- SoundVelocityNodeData
+- SpatialSoundAreaEntityData
+- SpotlightWaypointData
+- SprayTagComponentData
+- SquadItemSupportSettings
+- StatBarInfo
+- StatCategoriesScannerTree
+- StatsCategoryScannerData
+- StatusUpdateMessageEntityInfo
+- StringConcatEntityData
+- SubHarmonicSynthNodeData
+- SubLevelSetEntityData
+- SuppressedBehavior
+- SuppressionEnum
+- SyncedMultiBoolEntityData
+- SyncedVectorEntityData
+- SynchedFadeData
+- TabBarContentIndicatorAlignment
+- TacticLimit
+- TacticalWeaponRangeData
+- TacticsType
+- TalliedConsumableData
+- TalliedConsumableGroup
+- TaserWeaponData
+- TeamIdEntityData
+- TeleportCarriableEntityData
+- TemporalConsumableData
+- TemporalConsumableGroup
+- TerrainShaderParameter
+- TerrainShaderParameterDataType
+- TerrainShaderParameterEntityData
+- TextureFilter
+- ThrowGrenadeSettings
+- TimeMode
+- TimelineFramerate
+- TimelineKeyframeData
+- ToWorldSpaceTransformEntityData
+- TooltipQueueBackgroundInfo
+- TooltipQueueDataSource
+- TooltipQueueIconInfo
+- TooltipQueueTextInfo
+- TraceActionData
+- TraceScoringHandlerData
+- TrackingDartComponentData
+- TrackingDartProjectileEntityData
+- TrialModeEntityData
+- TriggeredConditionNodeData
+- TurretData
+- TutorialReminderComponentData
+- UIAnalogStickIconDirectionHint
+- UIApplyInventoryItemWidgetData
+- UIBattlepackImageSet
+- UIBattlepackInventoryWidgetData
+- UIBattlepackRarityStyle
+- UIBattlepacksGridWidgetData
+- UIBattlepacksRootWidgetData
+- UIBlazeCompData
+- UIBloodMoneyCounterCompData
+- UICameraCompData
+- UICashGrabCounterCompData
+- UICombatAreaEntityData
+- UICommanderSelectionContext
+- UICommonItemDescription
+- UIConsumableDescription
+- UIDDOSCircleLayer
+- UIDDOSDistortionParams
+- UIDDOSFeedback
+- UIDDOSImageLayer
+- UIDDOSMask
+- UIDispatchCompData
+- UIG60CounterCompData
+- UIG60InfoWidgetData
+- UIHavanaAwardWidgetData
+- UIHavanaBigObjectiveDisplayData
+- UIHavanaCaseEvidenceWidgetData
+- UIHavanaCaseHeaderWidgetData
+- UIHavanaCaseInfoEntityData
+- UIHavanaCaseLetterWidgetData
+- UIHavanaCaseRewardWidgetData
+- UIHavanaCaseScrollerWidgetData
+- UIHavanaCaseWidgetData
+- UIHavanaCashWidgetData
+- UIHavanaCustomize3DModelEntityData
+- UIHavanaCustomizeBoostClassItemStyle
+- UIHavanaCustomizeBoostItemStyle
+- UIHavanaCustomizeBoostWidgetData
+- UIHavanaCustomizeClassSelectionWidgetData
+- UIHavanaCustomizeCompData
+- UIHavanaCustomizeItemInfoWidgetData
+- UIHavanaCustomizeItemScrollingListItemWidgetData
+- UIHavanaCustomizeItemScrollingListWidgetData
+- UIHavanaCustomizeReputationInfoSubWidgetData
+- UIHavanaCustomizeReputationInfoWidgetData
+- UIHavanaCustomizeReputationSlotWidgetData
+- UIHavanaCustomizeRootBaseWidgetData
+- UIHavanaCustomizeRootWidgetData
+- UIHavanaCustomizeSelectionGroupSubWidgetData
+- UIHavanaCustomizeSelectionGroupWidgetData
+- UIHavanaCustomizeSlotsBaseWidgetData
+- UIHavanaCustomizeSlotsSubWidgetData
+- UIHavanaCustomizeSlotsWidgetData
+- UIHavanaCustomizeWalletWidgetData
+- UIHavanaCustomizeWeaponLicenseWidgetData
+- UIHavanaDeployButtonWidgetData
+- UIHavanaDeployClassCyclingButton
+- UIHavanaDeployClassSelectionWidgetData
+- UIHavanaDeployKitInfoWidgetData
+- UIHavanaDeployKitSlotWidgetData
+- UIHavanaDeploySpawnListItemStyle
+- UIHavanaDeploySpawnListWidgetData
+- UIHavanaElementBitmapEntityData
+- UIHavanaElementButtonEntityData
+- UIHavanaElementInputLabelEntityData
+- UIHavanaElementSensingIndicatorEntityData
+- UIHavanaElementStatbarEntityData
+- UIHavanaEndOfChapterWidgetData
+- UIHavanaEndOfRoundCompData
+- UIHavanaEoRAssignmentsObjectiveWidgetData
+- UIHavanaEoRAssignmentsTableItemWidgetData
+- UIHavanaEoRAssignmentsWidgetData
+- UIHavanaEoRGearProgressionWidgetData
+- UIHavanaEoRGearWidgetData
+- UIHavanaEoROverviewServiceStarsWidgetData
+- UIHavanaEoROverviewWidgetData
+- UIHavanaEoRProgressionWidgetData
+- UIHavanaEpisodeOverviewWidgetData
+- UIHavanaEvidenceDetailWidgetData
+- UIHavanaEvidenceEntityData
+- UIHavanaEvidenceInstanceWidgetData
+- UIHavanaEvidenceWidgetData
+- UIHavanaExpertProgressionGridWidgetData
+- UIHavanaFullScreenTutorialEntityData
+- UIHavanaFullScreenTutorialWidgetData
+- UIHavanaGCBCTutorialSlide
+- UIHavanaGCBCTutorialWidgetData
+- UIHavanaGCHudProgressionWidgetData
+- UIHavanaGameModeEventWidgetData
+- UIHavanaHackerProgressionGridWidgetData
+- UIHavanaHackerProgressionInfoWidgetData
+- UIHavanaHudScreenData
+- UIHavanaIGCFrameWidgetData
+- UIHavanaInteractionWidgetData
+- UIHavanaInvestigationNotifierWidgetData
+- UIHavanaInvestigationWidgetData
+- UIHavanaMinimapAreaEntityData
+- UIHavanaMinimapObjectiveWidgetData
+- UIHavanaMinimapVisualWidgetData
+- UIHavanaNetPerfWidgetData
+- UIHavanaNextCaseLineWidgetData
+- UIHavanaNotificationMessageWidgetData
+- UIHavanaObjectiveStatusBarWidgetData
+- UIHavanaPassengerListWidgetData
+- UIHavanaPreRoundCompData
+- UIHavanaProgressionInfoWidgetData
+- UIHavanaReminderEntityData
+- UIHavanaSPObjectiveWidgetData
+- UIHavanaScannerLevelAreaWidgetData
+- UIHavanaScannerWidgetData
+- UIHavanaScoreboardWidgetData
+- UIHavanaSetupScreenWidgetData
+- UIHavanaShowRoomWidgetData
+- UIHavanaSkillMatchEORWidgetData
+- UIHavanaSkillMatchInfoWidgetData
+- UIHavanaSkillMatchScoreboardWidgetData
+- UIHavanaSoldierProgressionGridWidgetData
+- UIHavanaSoldierStatusWidgetData
+- UIHavanaSpectatorSquadsWidgetData
+- UIHavanaSwitchFactionWidgetData
+- UIHavanaTableWidgetData
+- UIHavanaTextListEntry
+- UIHavanaTextListWidgetData
+- UIHavanaUnlockRequirementWidgetData
+- UIHavanaWarrantWidgetData
+- UIHeightIndicator
+- UIHeistBagCounterCompData
+- UIHitCounterCompData
+- UIHostageCounterCompData
+- UIHotspotCircle
+- UIHotspotCrosshair
+- UIHotwireCounterCompData
+- UIIngameMenuBackgroundScreenData
+- UIItemWithRarenessDescription
+- UIKitDescription
+- UILogicBombFeedback
+- UINetworkAdminMessageCompData
+- UINetworkAdminMessageWidgetData
+- UIPingCircle
+- UIReputationBarWidgetData
+- UIReputationCompData
+- UIReputationPerkSelectionSubWidgetData
+- UIReputationPerkSelectionWidgetData
+- UISPLoadingRootData
+- UIScannerCompData
+- UIScannerNameplatesWidgetData
+- UIScannerTagBoxTemplateWidgetData
+- UIScannerTagBoxWidgetData
+- UIScriptableProgressMeterWidgetData
+- UISkillMatchCompData
+- UISpectatorSquadPlayerStyle
+- UIStatusInfoWidgetData
+- UIStatusUpdateWidgetData
+- UIStoreFrontLoadingWidgetData
+- UISurveyWidgetData
+- UITensionTimeCompData
+- UITextListColumnType
+- UITooltipAsset
+- UITooltipQueueWidgetData
+- UITraceFeedback
+- UITraceLineParams
+- UIVehicleCustomizationDescription
+- UIWeaponAccessoryCategoryDescription
+- UnlockCategoryAsset
+- VOEntry
+- VanityModifierData
+- VanityUnlockAsset
+- Vec3HubEntityData
+- Vec3TrackData
+- Vec4HubEntityData
+- VectorInsideAreaEntityData
+- VehicleBouncePhysicsComponentData
+- VehicleEntryPose
+- VehicleHornComponentData
+- VehicleLightControlEntityData
+- VehiclePartComponentData
+- VehiclePoliceLightEntityData
+- VehicleRadioAsset
+- VehicleRadioComponentData
+- VehicleRadioEntityData
+- VehicleScrapeComponentData
+- VehicleSirenComponentData
+- VehicleSoundPatch
+- VehicleSpotlightComponentData
+- VehicleVariationComponentData
+- VehicleWeaponUnlockPickupComponentData
+- VehicleWeaponUnlockPickupInteractionData
+- VeniceSoldierWeaponUnlockAsset
+- VisualInterpolationComponentData
+- VisualInterpolationSpringComponentData
+- VoiceOverArithmeticExpressionType
+- VoiceOverArithmeticNode
+- VoiceOverContainerNodeConfigData
+- VoiceOverDialogTakeSoundParameter
+- VoiceOverDistanceNodeConfigData
+- VoiceOverLabelNodeConfigData
+- VoiceOverProbabilityNodeConfigData
+- VoucherData
+- WarrantData
+- WheelConfigMotorbikeData
+- WipeProfileEntityData
+- XOrConditionNodeData
+- XboxOneKinectServiceData
+- ZiplineBinding
+- ZiplineModelHealthComponentData
+- ZiplineProjectileEntityData
+- ZiplineRopeComponentData
+- ZiplineStateData
+- ZiplineWeaponData

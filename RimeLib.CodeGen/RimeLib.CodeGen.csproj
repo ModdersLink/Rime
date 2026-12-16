@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+      Generates the fb.* types: extracts a game's types into a schema (schemas/<InternalName>.json) and emits
+      C# from schemas. Engine-neutral: engine code is reached through EngineInterfaceRegistry, and engine or
+      game assemblies are only ever loaded at run time, never referenced. See PLAN_MULTIGAME.md.
+    -->
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <OutputPath>$(SolutionDir)\bin\$(Configuration)</OutputPath>
+        <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+        <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+        <Platforms>AnyCPU</Platforms>
+        <Configurations>Release;Debug</Configurations>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <ProjectReference Include="..\RimeLibLite\RimeLibLite.csproj" />
+      <ProjectReference Include="..\RimeLib.Content\RimeLib.Content.csproj" />
+      <ProjectReference Include="..\RimeLib.Serialization\RimeLib.Serialization.csproj" />
+    </ItemGroup>
+
+</Project>

@@ -50,6 +50,7 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<MountStandaloneSbCommand>();
             RegisterCommand<ListMountedSbCommand>();
             RegisterCommand<VerifySuperbundleCommand>();
+            RegisterCommand<ExtractEbxTypesCommand>();
             RegisterCommand<ListBundlesCommand>();
             RegisterCommand<MountBundleCommand>();
             RegisterCommand<MountAllBundlesCommand>();
