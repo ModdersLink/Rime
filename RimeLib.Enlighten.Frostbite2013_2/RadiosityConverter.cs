@@ -84,9 +84,10 @@ public static class RadiosityConverter
         Copy(s_Writer, p_Data.AsSpan(s_After, s_Systems * c_GuidSize));
         // What a debug view shows of pixels without light.
         Pad(s_Writer, s_Width * s_Height * sizeof(int));
-        // Which of its eight neighbours each two by two pixels are smoothed with, in rows of whole sixteens.
-        for (var y = 0; y < s_HalfHeight; ++y)
-            Copy(s_Writer, p_Data.AsSpan(s_After + s_Systems * c_GuidSize + y * Aligned(s_HalfWidth), s_HalfWidth));
+        // Which of its eight neighbours each two by two pixels are smoothed with, after a number per system the older
+        // has none of. One smoothed with pixels that do not exist has next to no directionality, which the light is
+        // divided by: it glows.
+        Copy(s_Writer, p_Data.AsSpan(s_After + s_Systems * c_GuidSize + Aligned(s_Systems * sizeof(int)), s_HalfWidth * s_HalfHeight));
 
         p_MaxBudget = 0;
         for (var i = 0; i < s_Buckets; ++i)

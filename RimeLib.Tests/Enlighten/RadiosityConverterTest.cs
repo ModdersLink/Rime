@@ -35,12 +35,15 @@ public class RadiosityConverterTest
         p_Writer.Write(5);
         p_Writer.Write(2);
 
-        // The bucket: its data comes after the GUIDs and one row of sixteen neighbours.
+        // The bucket: its data comes after the GUIDs, a number per system and the neighbours.
         foreach (var s_Value in new ushort[] { 5, 2, 3, 1, 2, 0 })
             p_Writer.Write(s_Value);
-        p_Writer.Write(96 - 32);
+        p_Writer.Write(112 - 32);
         p_Writer.Write(s_Guid);
         p_Writer.Write(s_Guid);
+        p_Writer.Write(230);
+        p_Writer.Write(488);
+        Align(p_Writer);
         p_Writer.Write(new byte[] { 0xAB, 0xCD });
         Align(p_Writer);
 
@@ -66,7 +69,7 @@ public class RadiosityConverterTest
         Assert.Equal((5, 2, 16, 0), (BitConverter.ToUInt16(s_Data, 32), BitConverter.ToUInt16(s_Data, 34), BitConverter.ToInt32(s_Data, 36), BitConverter.ToInt32(s_Data, 40)));
         // Where its first pixel is, and that no bucket follows.
         Assert.Equal((2, 0, -1), (BitConverter.ToUInt16(s_Data, 48), BitConverter.ToUInt16(s_Data, 50), BitConverter.ToInt32(s_Data, 60)));
-        // Two GUIDs, a number per pixel, then the neighbours without the row's padding.
+        // Two GUIDs, a number per pixel, then the neighbours without the numbers per system.
         Assert.Equal([0xAB, 0xCD], s_Data[(64 + 32 + 32)..(64 + 32 + 34)]);
 
         var s_At = 32 + BitConverter.ToInt32(s_Data, 44);
