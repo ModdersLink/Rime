@@ -25,9 +25,10 @@ public interface ITerrainConverter : IEngineInterface
 
     /// <summary>
     /// This engine's terrain decals in the target's layout. Their blocks still name this engine's
-    /// shaders, which the target has to replace with its own; blocks the target cannot draw are left out.
+    /// shaders, which the target has to replace with its own or to hold converted; blocks the target cannot draw are left out.
     /// </summary>
-    TerrainDecalsResource ConvertDecals(TerrainDecalsResource p_Decals, EngineType p_Target, TextWriter p_Log);
+    /// <param name="p_KeepsShader">Whether blocks with a shader of this engine draw with it, so with the user masks it reads, in the target too.</param>
+    TerrainDecalsResource ConvertDecals(TerrainDecalsResource p_Decals, EngineType p_Target, Func<string, bool> p_KeepsShader, TextWriter p_Log);
 
     /// <summary>
     /// This engine's visual terrain and the draws of its layer combinations as the target's visual

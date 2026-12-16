@@ -122,12 +122,8 @@ public class TemplateVisualTerrain : ITemplateVisualTerrain
             return null;
         }
 
-        var s_Move = (p_Request.MoveNames ?? "").Split('=', 2);
-        string Moved(string p_Name) =>
-            s_Move.Length == 2 && p_Name.StartsWith(s_Move[0], StringComparison.OrdinalIgnoreCase) ? s_Move[1] + p_Name[s_Move[0].Length..] : p_Name;
-
         var s_Data = EngineInterfaceRegistry.Create<ITerrainConverter>(s_Engine).ConvertVisualTerrain(s_Resource, s_Combinations,
-            p_Template.StreamingTreeResourceName, p_Template.DecalsResourceName, p_Template.SurfaceShaderName, Moved, p_Request.Keep3d, EngineType.Frostbite2_0, p_Writer);
+            p_Template.StreamingTreeResourceName, p_Template.DecalsResourceName, p_Template.SurfaceShaderName, p_N => Moved(p_Request, p_N), p_Request.Keep3d, EngineType.Frostbite2_0, p_Writer);
         var s_Converted = new VisualTerrain();
         s_Converted.Deserialize(s_Data);
         var s_Folders = s_Converted.TerrainLayerCombinationDraws
@@ -287,7 +283,17 @@ public class TemplateVisualTerrain : ITemplateVisualTerrain
         return new GeneratedResource(p_StreamingTree, s_Data, ResourceType.TerrainStreamingTree, s_Resource.TryGetMeta(out var s_Meta) ? s_Meta : null);
     }
 
-    /// <summary>The terrain's own decals in this engine's layout, drawn with the template's decal shaders.</summary>
+    /// <summary>The name of one of the terrain's own shaders in the level.</summary>
+    private static string Moved(TemplateVisualTerrainRequest p_Request, string p_Name)
+    {
+        var s_Move = (p_Request.MoveNames ?? "").Split('=', 2);
+        return s_Move.Length == 2 && p_Name.StartsWith(s_Move[0], StringComparison.OrdinalIgnoreCase) ? s_Move[1] + p_Name[s_Move[0].Length..] : p_Name;
+    }
+
+    /// <summary>
+    /// The terrain's own decals in this engine's layout, drawn with the template's decal shaders or, where
+    /// chosen so, with their own under their moved names.
+    /// </summary>
     private static TerrainDecalsResource? OwnDecals(TemplateVisualTerrainRequest p_Request, TerrainDecalsResource p_Template, TextWriter p_Writer)
     {
         var s_Resource = p_Request.OwnDecals!;
@@ -295,6 +301,12 @@ public class TemplateVisualTerrain : ITemplateVisualTerrain
         TerrainDecalsResource s_Source;
         using (var s_Reader = s_Resource.GetReader())
             s_Source = EngineInterfaceRegistry.Create<ITerrainDecalsConverter>(s_Engine).Read(s_Reader);
+
+        var s_Overrides = (p_Request.DecalShaders ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(p_Pair => p_Pair.Split('=', 2, StringSplitOptions.TrimEntries))
+            .Select(p_Pair => (p_Pair[0], p_Pair.Length > 1 ? p_Pair[1] : ""))
+            .ToList();
+        var s_Shaders = new TemplateDecalShaders(p_Template, s_Overrides);
 
         if (s_Engine != EngineType.Frostbite2_0)
         {
@@ -304,14 +316,8 @@ public class TemplateVisualTerrain : ITemplateVisualTerrain
                 return null;
             }
 
-            s_Source = EngineInterfaceRegistry.Create<ITerrainConverter>(s_Engine).ConvertDecals(s_Source, EngineType.Frostbite2_0, p_Writer);
+            s_Source = EngineInterfaceRegistry.Create<ITerrainConverter>(s_Engine).ConvertDecals(s_Source, EngineType.Frostbite2_0, p_S => s_Shaders.KeepsOwn(Moved(p_Request, p_S)), p_Writer);
         }
-
-        var s_Overrides = (p_Request.DecalShaders ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(p_Pair => p_Pair.Split('=', 2, StringSplitOptions.TrimEntries))
-            .Select(p_Pair => (p_Pair[0], p_Pair.Length > 1 ? p_Pair[1] : ""))
-            .ToList();
-        var s_Shaders = new TemplateDecalShaders(p_Template, s_Overrides);
 
         var s_Blocks = new List<(DecalGeometry Geometry, DecalBlock Block, DecalGeometryKind Kind, (string Shader, string ZOnlyShader) Target)>();
         var s_Matches = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -319,14 +325,14 @@ public class TemplateVisualTerrain : ITemplateVisualTerrain
         {
             foreach (var s_Block in s_Geometry.Blocks)
             {
-                var s_Match = s_Shaders.Match(s_Kind, s_Block.SurfaceShaderName);
+                var s_Match = s_Shaders.Match(s_Kind, Moved(p_Request, s_Block.SurfaceShaderName), Moved(p_Request, s_Block.ZOnlySurfaceShaderName));
                 s_Matches[$"{s_Kind} {s_Block.SurfaceShaderName}"] = s_Match?.Shader ?? "(left out)";
                 if (s_Match is not { } s_Target)
                     continue;
 
                 s_Blocks.Add((s_Geometry, s_Block, s_Kind, s_Target));
 
-                // The template draws its 3d decals far away as 2d ones.
+                // The template draws its 3d decals far away as 2d ones; one with its own shader has its own 2d block, if any.
                 if (s_Kind == DecalGeometryKind.Decal3d && s_Shaders.Counterpart2d(s_Target.Shader) is { } s_Target2d)
                     s_Blocks.Add((s_Geometry, s_Block, DecalGeometryKind.Decal2d, s_Target2d));
             }

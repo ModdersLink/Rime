@@ -42,7 +42,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
         [CommandArgument(Description = "Id returned by mount_game, of the game the decals are in.", Optional = true)]
         public int DecalsId { get; set; }
 
-        [CommandArgument(Description = "Decal shaders chosen by hand, as pattern=shader pairs separated by ';': a decal whose shader contains the pattern draws with the template's shader, or is left out when it is empty.", Optional = true)]
+        [CommandArgument(Description = "Decal shaders chosen by hand, as pattern=shader pairs separated by ';': a decal whose shader contains the pattern draws with the template's shader, is left out when it is empty, or keeps its own when it is '*', which add_converted_shaders then has to add; '=*' keeps every decal's own.", Optional = true)]
         public string? DecalShaders { get; set; }
 
         [CommandArgument(Description = "The terrain's own visual terrain resource in the decals' game, e.g. levels/mp/mp_prison/mp_prison_terrain_8k/mp_prison_terrain_8k: the terrain then draws with its own layers and shaders (add_converted_shaders), only the template's default surface shader and decal shaders kept.", Optional = true)]
