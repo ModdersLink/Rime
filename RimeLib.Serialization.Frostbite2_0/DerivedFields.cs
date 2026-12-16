@@ -323,6 +323,10 @@ public class DerivedFields : IDerivedFields
             foreach (var s_Group in s_Partition.InstanceMap.Values.OfType<StaticModelGroupEntityData>().ToList())
             {
                 bool OfGroup(CtrRefBase p_Ref) => p_Ref.PartitionGuid == s_Partition.PartitionGuid && p_Ref.InstanceId.Equals(s_Group.InstanceId);
+                var s_Onto = s_World.EventConnections.Count(p_C => OfGroup(p_C.Target) && !OfGroup(p_C.Source));
+                if (s_Onto > 0)
+                    p_Log($"{s_Partition.Name}: {s_Onto} event(s) from outside into a group's members, which take none");
+
                 var s_From = s_World.EventConnections.Where(p_C => OfGroup(p_C.Source)).ToList();
                 if (s_From.Count == 0)
                     continue;

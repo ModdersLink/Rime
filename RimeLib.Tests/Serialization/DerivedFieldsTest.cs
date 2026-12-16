@@ -538,6 +538,13 @@ public class DerivedFieldsTest
             _ => new[] { 0, 2, 4, 5 }.ToDictionary(p_P => p_P, p_P => s_Places[4]), s_Log.Add));
         Assert.Empty(new DerivedFields().PlaceMembers([s_LampPartition, s_Partition3], _ => null, new RimeLib.Serialization.Frostbite2013_2.GroupMembers().Of, _ => null, s_Log.Add));
         Assert.Equal((2, 4), (s_Group.MemberDatas.Count, s_World.Objects.Count));
+
+        // Events into a member are told, and stay.
+        Connect(s_Light, 1000, s_Group, Of(0, 0, 0, 0xFF));
+        s_Log.Clear();
+        new DerivedFields().PlaceMembers([s_LampPartition, s_Partition3], _ => null, new RimeLib.Serialization.Frostbite2013_2.GroupMembers().Of, _ => null, s_Log.Add);
+        Assert.Contains(s_Log, p_L => p_L.Contains("1 event(s) from outside"));
+        Assert.Contains(s_World.EventConnections, p_C => p_C.Source.InstanceId.Equals(s_Light.InstanceId));
     }
 
     /// <summary>BF4 places a lamp and links a hinge to it; BF3 places the lamp, and its physics resource holds the hinge.</summary>
