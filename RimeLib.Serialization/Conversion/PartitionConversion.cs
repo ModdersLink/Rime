@@ -429,6 +429,14 @@ public sealed class PartitionConversion
                 p_Reason = $"no {p_Type.Name} {s_Enum}";
                 return false;
 
+            // Later games keep an input action as the hash of the name the enum had for it.
+            case int s_Hash when p_Type.IsEnum:
+                p_Result = Enum.GetValues(p_Type).Cast<object>().FirstOrDefault(p_V => (int)Frostbite.Utils.HashQuick(p_V.ToString()!) == s_Hash);
+                if (p_Result != null)
+                    return true;
+                p_Reason = $"no {p_Type.Name} whose name hashes to {s_Hash}";
+                return false;
+
             case EbxSerializable when !typeof(DataContainerBase).IsAssignableFrom(p_Type) && typeof(EbxSerializable).IsAssignableFrom(p_Type) && !p_Type.IsAbstract:
                 p_Result = Activator.CreateInstance(p_Type)!;
                 CopyFields(p_Value, p_Result, p_Scope);

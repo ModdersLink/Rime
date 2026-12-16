@@ -24,11 +24,15 @@ public class DerivedFields : IDerivedFields
     private const string c_MeshEntityType = "StaticModelGroupMemberData.MeshEntityType";
     private const string c_InstanceScale = "StaticModelGroupMemberData.InstanceScale";
     private const string c_Normals = "VectorShapeData.Normals";
+    private const string c_HubInputs = "BoolHubEntityData.InputCount";
     private const ushort c_NoIndex = ushort.MaxValue;
+
+    /// <summary>The ids of a hub's inputs, by their number.</summary>
+    private static readonly int[] s_HubInputs = Enumerable.Range(0, 32).Select(p_I => (int)Frostbite.Utils.HashQuick($"In{p_I}")).ToArray();
 
     public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2_0];
 
-    public IReadOnlySet<string> Fields { get; } = new HashSet<string> { c_RuntimeComponentCount, c_IndexInBlueprint, c_TemplateName, c_NameHash, c_MeshNameHash, c_ScaleIndex, c_ScaledAssets, c_PartsInLists, c_ConstrainedObject, c_MeshEntityType, c_InstanceScale, c_Normals };
+    public IReadOnlySet<string> Fields { get; } = new HashSet<string> { c_RuntimeComponentCount, c_IndexInBlueprint, c_TemplateName, c_NameHash, c_MeshNameHash, c_ScaleIndex, c_ScaledAssets, c_PartsInLists, c_ConstrainedObject, c_MeshEntityType, c_InstanceScale, c_Normals, c_HubInputs };
 
     public void Derive(DatabasePartitionBase p_Partition, ConversionReport p_Report)
     {
@@ -90,6 +94,13 @@ public class DerivedFields : IDerivedFields
                 s_Bus.LinkConnections.Remove(s_Link);
             }
         }
+
+        // A hub reads as many of its inputs In0, In1... as it is told to; the source's has no count.
+        var s_Inputs = s_Partition.Instances.Values.OfType<DataBusData>().SelectMany(p_B => p_B.PropertyConnections)
+            .Select(p_C => (Hub: s_Partition.Find(p_C.Target) as BoolHubEntityData, Input: System.Array.IndexOf(s_HubInputs, p_C.TargetFieldId)))
+            .Where(p_C => p_C.Hub != null && p_C.Input >= 0);
+        foreach (var s_Hub in s_Inputs.GroupBy(p_C => p_C.Hub!).Where(p_H => p_H.Key.InputCount == 0))
+            s_Hub.Key.InputCount = s_Hub.Max(p_C => p_C.Input) + 1;
 
         // The game finds a graph's public parameters and events by binary search.
         foreach (var s_Graph in s_Partition.Instances.Values.OfType<AudioGraphData>())

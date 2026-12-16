@@ -112,6 +112,32 @@ public class DerivedFieldsTest
         Assert.Equal(2, s_Model.Components.Count);
     }
 
+    /// <summary>BF4's hub has no count of its inputs, and BF3's reads one where it is told none.</summary>
+    [Fact]
+    public void CountsAHubsConnectedInputs()
+    {
+        var s_Blueprint = new fb.Entity.SpatialPrefabBlueprint { InstanceId = new DataContainerId.Guid(s_Primary), Name = "gate" };
+        var s_Hub = new fb.Entity.BoolHubEntityData { InstanceId = new DataContainerId.Index(1) };
+        var s_Bool = new fb.Entity.BoolEntityData { InstanceId = new DataContainerId.Index(2) };
+        s_Blueprint.Objects.AddRef(new CtrRefBase(s_Partition, s_Hub.InstanceId));
+        s_Blueprint.Objects.AddRef(new CtrRefBase(s_Partition, s_Bool.InstanceId));
+        foreach (var s_Input in new[] { "In0", "In1", "InputSelect" })
+        {
+            var s_Connection = new fb.Core.PropertyConnection { TargetFieldId = (int)Frostbite.Utils.HashQuick(s_Input) };
+            s_Connection.Source.SetValue(new CtrRefBase(s_Partition, s_Bool.InstanceId));
+            s_Connection.Target.SetValue(new CtrRefBase(s_Partition, s_Hub.InstanceId));
+            s_Blueprint.PropertyConnections.Add(s_Connection);
+        }
+
+        var s_Source = new Bf4 { Name = "gate", PartitionGuid = s_Partition, PrimaryInstanceGuid = s_Primary };
+        foreach (var s_Instance in new DataContainerBase[] { s_Blueprint, s_Hub, s_Bool })
+            s_Source.InstanceMap.Add(s_Instance.InstanceId, s_Instance);
+
+        var s_Converted = PartitionConversion.Between(EngineType.Frostbite2013_2, EngineType.Frostbite2_0).Convert(s_Source);
+
+        Assert.Equal(2, s_Converted.Instances.OfType<fb.BoolHubEntityData>().Single().InputCount);
+    }
+
     /// <summary>A null reference among an entity's components counts, as one Frostbite 2's build left out.</summary>
     [Fact]
     public void CountsANullComponentAsOneLeftOut()
