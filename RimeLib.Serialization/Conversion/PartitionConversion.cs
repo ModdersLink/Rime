@@ -163,6 +163,13 @@ public sealed class PartitionConversion
     public IReadOnlyList<WorldHinge> TakeHinges(IReadOnlyCollection<DatabasePartitionBase> p_Converted, Func<GUID, DatabasePartitionBase?>? p_Earlier = null) =>
         m_Derived?.TakeHinges(p_Converted, p_Earlier ?? (_ => null), Report) ?? [];
 
+    /// <summary>Places an object that is only its physics in a converted world part; null for a target without a way to.</summary>
+    public (string Physics, string Template)? PlaceCollision(DatabasePartitionBase p_WorldPart, DatabasePartitionBase p_Object, string p_Name, GUID p_Guid) =>
+        m_Derived?.PlaceCollision(p_WorldPart, p_Object, p_Name, p_Guid);
+
+    /// <summary>Has an emitter entity of a converted effect be a light like the target's emitter given.</summary>
+    public void Light(DatabasePartitionBase p_Effect, EffectLight p_Light, DatabasePartitionBase p_Emitter) => m_Derived?.Light(p_Effect, p_Light, p_Emitter);
+
     /// <summary>The names of the converted physics assets whose resources the target needs with each part at its index in a list.</summary>
     public IReadOnlySet<string> PartListAssets(IReadOnlyCollection<DatabasePartitionBase> p_Converted, Func<GUID, DatabasePartitionBase?>? p_Earlier = null) =>
         m_Derived?.PartListAssets(p_Converted, p_Earlier ?? (_ => null)) ?? new HashSet<string>();

@@ -229,6 +229,8 @@ namespace RimeLib.Cmd
                 }
             }
 
+            LightEffects(s_Conversion, s_Converted, s_Parsed, p_Log);
+            var s_Collision = PlaceCollisionBoxes(s_Conversion, s_Converted, s_Parsed, p_Log);
             var s_ResourcesByTarget = s_Resources.GroupBy(p_R => Moved(p_R).ToLowerInvariant()).ToDictionary(p_G => p_G.Key, p_G => p_G.First());
             s_Conversion.PartScales = p_Asset => s_ResourcesByTarget.TryGetValue(p_Asset.ToLowerInvariant(), out var s_Physics) ? PartScales(s_Physics, p_Log) : null;
             var s_EarlierByGuid = s_Earlier.Values.ToDictionary(p_P => p_P.PartitionGuid);
@@ -271,13 +273,101 @@ namespace RimeLib.Cmd
 
             Report = s_Conversion.Report;
             var s_ConvertedResources = AddResources(s_Resources, s_Unresolved, p_Log);
-            AddTargetPartitions(s_StandInShaders.Concat(s_TargetOwn.Keys).ToList(), p_Log);
+            foreach (var (s_Name, s_Data, s_Meta) in s_Collision)
+                m_Context.AddGeneratedResource(s_Name, s_Data, ResourceType.HavokPhysicsData, s_Meta);
+            AddTargetPartitions(s_StandInShaders.Concat(s_TargetOwn.Keys).Concat(s_Collision.Count > 0 ? [s_SbContext.CollisionObject!] : []).ToList(), p_Log);
             s_Sounds.AddChunks(s_Converted.Select(p_C => p_C.Partition), m_Context, p_Log);
             // The game waits for a chunk it cannot find rather than failing, so each one left is listed by what names it.
             var s_ChunksLeft = s_Chunks.Where(p_C => !m_Context.GetChunks().ContainsKey(p_C.Key) && !s_SbContext.GetChunks().ContainsKey(p_C.Key)).ToList();
             foreach (var s_Group in s_ChunksLeft.GroupBy(p_C => string.Join('/', p_C.Value.Split('/').Take(2))).OrderByDescending(p_G => p_G.Count()))
                 p_Log.WriteLine($"CHUNKS LEFT {s_Group.Count()} named by {s_Group.Key}/..., e.g. {s_Group.First().Value}");
             return new Result(s_Converted.Count, s_Skipped, s_Resources.Count, s_ConvertedResources, s_ChunksLeft.Count, s_Unresolved);
+        }
+
+        /// <summary>
+        /// Makes each light a converted effect's source has an emitter that is only a light, like the target's own one
+        /// named by set_light_emitter. Without one the entity is left without an emitter and dropped.
+        /// </summary>
+        private void LightEffects(PartitionConversion p_Conversion, List<(string Name, DatabasePartitionBase Partition)> p_Converted,
+            IReadOnlyDictionary<string, DatabasePartitionBase> p_Sources, TextWriter p_Log)
+        {
+            if (((SbBuildingContext)m_Context.Parent!).LightEmitter is not { } s_Emitter || !EngineInterfaceRegistry.IsSupported<IEffectLights>(m_Mounter.GetEngineType()))
+                return;
+
+            var s_Reader = EngineInterfaceRegistry.Create<IEffectLights>(m_Mounter.GetEngineType());
+            foreach (var (s_Name, s_Effect) in p_Converted)
+            {
+                var s_Lights = s_Reader.Of(p_Sources[s_Name]);
+                if (s_Lights.Count == 0)
+                    continue;
+
+                if (TargetGame() is not var (_, s_Game) || !s_Game.TryGetPartition(s_Emitter, out var s_Own))
+                {
+                    p_Log.WriteLine($"LIGHT {s_Name}: {s_Lights.Count} light(s) left out, the target game has no {s_Emitter}");
+                    continue;
+                }
+
+                foreach (var s_Light in s_Lights)
+                    p_Conversion.Light(s_Effect, s_Light, EngineInterfaceRegistry.Create<IPartitionConverter>(s_Game.GetEngineType()).FromPartitionObject(s_Emitter, s_Own.FirstVariant));
+                p_Log.WriteLine($"LIGHT {s_Name}: {s_Lights.Count} light(s)");
+            }
+        }
+
+        /// <summary>
+        /// Gives each converted world part whose source has collision boxes an undrawn object with all of them, like the
+        /// target's own one named by set_collision_object. The physics resources of these objects.
+        /// </summary>
+        private List<(string Name, byte[] Data, byte[]? Meta)> PlaceCollisionBoxes(PartitionConversion p_Conversion, List<(string Name, DatabasePartitionBase Partition)> p_Converted,
+            IReadOnlyDictionary<string, DatabasePartitionBase> p_Sources, TextWriter p_Log)
+        {
+            var s_Resources = new List<(string, byte[], byte[]?)>();
+            var s_Object = ((SbBuildingContext)m_Context.Parent!).CollisionObject;
+            if (!EngineInterfaceRegistry.IsSupported<ICollisionBoxes>(m_Mounter.GetEngineType()))
+                return s_Resources;
+
+            var s_Reader = EngineInterfaceRegistry.Create<ICollisionBoxes>(m_Mounter.GetEngineType());
+            foreach (var (s_Name, s_Part) in p_Converted.ToList())
+            {
+                var s_Boxes = s_Reader.Of(p_Sources[s_Name]);
+                if (s_Boxes.Count == 0)
+                    continue;
+
+                if (s_Object == null || TargetGame() is not var (_, s_Game) || !s_Game.TryGetPartition(s_Object, out var s_Own))
+                {
+                    p_Log.WriteLine($"COLLISION {s_Name}: {s_Boxes.Count} box(es) left out, {(s_Object == null ? "no set_collision_object" : $"the target game has no {s_Object}")}");
+                    continue;
+                }
+
+                var s_Placed = EngineInterfaceRegistry.Create<IPartitionConverter>(s_Game.GetEngineType()).FromPartitionObject(s_Object, s_Own.FirstVariant);
+                var s_New = $"{s_Part.Name}_collisionboxes".ToLowerInvariant();
+                if (p_Conversion.PlaceCollision(s_Part, s_Placed, s_New, PartitionConversion.Derived(s_Part.PartitionGuid, "CollisionBoxes")) is not var (s_Physics, s_Template)
+                    || !s_Game.TryGetResource(s_Template.ToLowerInvariant(), out var s_Resource))
+                    throw new InvalidDataException($"the target's {s_Object} has no physics to make collision boxes like");
+
+                var s_Model = EngineInterfaceRegistry.Create<IHavokObjectModel>(s_Game.GetEngineType());
+                var s_Data = s_Model.WithShapes(MountedTextures.Read(s_Resource.FirstVariant), s_Boxes.Select(Shape).ToList());
+                s_Resources.Add((s_Physics.ToLowerInvariant(), s_Data, s_Model.Meta(s_Data)));
+                p_Converted.Add((s_New, s_Placed));
+                p_Log.WriteLine($"COLLISION {s_Name}: {s_Boxes.Count} box(es) in {s_New}");
+            }
+
+            return s_Resources;
+        }
+
+        /// <summary>The box as Havok has one: rounded by its radius, which its extents leave room for.</summary>
+        private static hkpCollisionShape Shape(CollisionBox p_Box)
+        {
+            const float c_Radius = 0.03f;
+            var s_Radius = MathF.Min(c_Radius, MathF.Min(p_Box.HalfExtents.X, MathF.Min(p_Box.HalfExtents.Y, p_Box.HalfExtents.Z)) / 2);
+            // A box is the same mirrored, and Havok only turns it.
+            var s_Forward = System.Numerics.Vector3.Cross(p_Box.Right, p_Box.Up);
+            return new hkpCollisionShape
+            {
+                Kind = "box",
+                Radius = s_Radius,
+                HalfExtents = p_Box.HalfExtents - new System.Numerics.Vector3(s_Radius),
+                Placement = new hkpPlacement(p_Box.Right, p_Box.Up, s_Forward, p_Box.Centre),
+            };
         }
 
         /// <summary>

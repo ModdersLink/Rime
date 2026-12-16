@@ -25,6 +25,8 @@ public class ConversionRules : IConversionRules
         Types = new Dictionary<string, string>
         {
             ["ScalableEmitterDocument"] = "EmitterDocument",
+            // Frostbite 2's effects have their lights as emitters that act as one (IDerivedFields.Light).
+            ["LightEffectEntityData"] = "EmitterEntityData",
             ["MeshVariationDatabaseRedirectEntry"] = "MeshVariationDatabaseEntry",
             ["AudioGraphValueParameterConfigData"] = "SoundPatchConfigurationParameterEntry",
             ["AudioGraphAssetParameterConfigData"] = "SoundPatchConfigurationAssetEntry",

@@ -286,6 +286,109 @@ public class DerivedFields : IDerivedFields
         return [.. s_Hinges.Values];
     }
 
+    public (string Physics, string Template) PlaceCollision(DatabasePartitionBase p_WorldPart, DatabasePartitionBase p_Object, string p_Name, GUID p_Guid)
+    {
+        if (p_WorldPart is not DatabasePartition { PrimaryInstance: WorldPartData s_Part } s_World)
+            throw new System.IO.InvalidDataException($"{p_WorldPart.Name} is not a world part to place collision in.");
+
+        var s_Scope = Scope.Of(p_Object);
+        if (p_Object.PrimaryInstance is not ObjectBlueprint s_Blueprint || s_Scope.Find(s_Blueprint.Object) is not StaticModelEntityData s_Entity
+            || s_Scope.Find(s_Entity.PhysicsData) is not PhysicsEntityData s_Physics || s_Entity.PhysicsPartInfos.Count != 1
+            || s_Physics.ScaledAssets.Select(p_A => s_Scope.Find(p_A)).OfType<HavokAsset>().FirstOrDefault(p_A => p_A.Scale == 1) is not { } s_Asset)
+            throw new System.IO.InvalidDataException($"{p_Object.Name} is not a static object with physics of one part at its own size.");
+
+        var s_Template = s_Asset.Name;
+        foreach (var s_Other in s_Physics.ScaledAssets.Select(p_A => p_A.InstanceId).Where(p_I => !p_I.Equals(s_Asset.InstanceId)).ToList())
+            ((DatabasePartition)p_Object).InstanceMap.Remove(((DataContainerId.Guid)s_Other).Id);
+        s_Physics.ScaledAssets.RemoveAll(p_A => !p_A.InstanceId.Equals(s_Asset.InstanceId));
+        if (!s_Physics.Asset.IsNull())
+            s_Physics.Asset.SetValue(p_Object.PartitionGuid, s_Asset.InstanceId);
+        s_Asset.Name = p_Name + "_physics_win32";
+        s_Blueprint.Name = p_Name;
+        s_Entity.Visible = false;
+        s_Entity.ExcludeFromNearbyObjectDestruction = true;
+        var s_Own = Moved(p_Object, p_Guid, p_Name).ToList();
+        p_Object.Name = p_Name;
+        p_Object.PartitionGuid = p_Guid;
+        ((DatabasePartition)p_Object).PrimaryInstanceGuid = ((DataContainerId.Guid)s_Blueprint.InstanceId).Id;
+        ((DatabasePartition)p_Object).InstanceMap.Clear();
+        foreach (var s_Instance in s_Own)
+            ((DatabasePartition)p_Object).InstanceMap[((DataContainerId.Guid)s_Instance.InstanceId).Id] = s_Instance;
+
+        var s_Id = PartitionConversion.Derived(s_World.PartitionGuid, $"{nameof(PlaceCollision)}/{p_Guid}");
+        s_World.InstanceMap[s_Id] = new ReferenceObjectData
+        {
+            InstanceId = new DataContainerId.Guid(s_Id),
+            BlueprintTransform = new LinearTransform { right = new Vec3 { x = 1 }, up = new Vec3 { y = 1 }, forward = new Vec3 { z = 1 } },
+            Blueprint = new CtrRef<Blueprint>(p_Guid, s_Blueprint.InstanceId),
+            IndexInBlueprint = c_NoIndex,
+            IsEventConnectionTarget = 3,
+            IsPropertyConnectionTarget = 3,
+        };
+        s_Part.Objects.Add(new CtrRef<GameObjectData>(s_World.PartitionGuid, s_Id));
+        return (s_Asset.Name, s_Template);
+    }
+
+    public void Light(DatabasePartitionBase p_Effect, EffectLight p_Light, DatabasePartitionBase p_Emitter)
+    {
+        var s_Effect = (DatabasePartition)p_Effect;
+        var s_Id = PartitionConversion.InstanceGuid(p_Effect.PartitionGuid, p_Light.Instance);
+        if (s_Effect.InstanceMap.GetValueOrDefault(s_Id) is not EmitterEntityData s_Entity)
+            return;
+
+        var s_Scope = Scope.Of(p_Emitter);
+        if (p_Emitter.Instances.OfType<EmitterDocument>().SingleOrDefault() is not { } s_Document
+            || s_Scope.Find(s_Document.TemplateData) is not EmitterTemplateData s_Template || s_Scope.Find(s_Template.RootProcessor) is not UpdateAgeData s_Age)
+            throw new System.IO.InvalidDataException($"{p_Emitter.Name} is not an emitter with a template.");
+
+        s_Document.Name = s_Template.Name = $"{p_Effect.Name}/light_{s_Id}";
+        s_Template.ActAsPointLight = true;
+        s_Template.PointLightColor = new Vec3 { x = p_Light.Color.X, y = p_Light.Color.Y, z = p_Light.Color.Z };
+        s_Template.PointLightRadius = p_Light.Radius;
+        s_Template.PointLightIntensity = new Vec4 { x = p_Light.Curve.X, y = p_Light.Curve.Y, z = p_Light.Curve.Z, w = p_Light.Curve.W };
+        // The engine takes the pivot along the world's axes; the entity is where the light is.
+        s_Template.PointLightPivot = new Vec3();
+        (s_Template.PointLightMinClamp, s_Template.PointLightMaxClamp) = p_Light.Range;
+        (s_Template.PointLightRandomIntensityMin, s_Template.PointLightRandomIntensityMax) = p_Light.Random;
+        s_Template.Lifetime = p_Light.Lifetime;
+        s_Template.RepeatParticleSpawning = p_Light.Loops;
+
+        // The light is on only while the emitter has a particle. So it has one, without size, texture or speed, that
+        // outlasts the light and goes with the emitter.
+        s_Template.MaxCount = 1;
+        s_Template.KillParticlesWithEmitter = true;
+        s_Age.Lifetime = p_Light.Loops ? c_Endless : 2 * p_Light.Lifetime;
+        foreach (var s_Instance in p_Emitter.Instances)
+        {
+            switch (s_Instance)
+            {
+                case SpawnSpeedData s_Speed: s_Speed.Speed = 0; break;
+                case SpawnSizeData s_Size: s_Size.Size = 0; break;
+                case UpdateTextureCoordsData s_Coords: s_Coords.TextureInfo1.TextureName = ""; break;
+            }
+        }
+
+        foreach (var s_Instance in Moved(p_Emitter, p_Effect.PartitionGuid, $"{nameof(Light)}/{s_Id}"))
+            s_Effect.InstanceMap[((DataContainerId.Guid)s_Instance.InstanceId).Id] = s_Instance;
+        s_Entity.Emitter = new CtrRef<EmitterAsset>(p_Effect.PartitionGuid, s_Document.InstanceId);
+    }
+
+    /// <summary>A particle's lifetime in seconds that no round outlasts.</summary>
+    private const float c_Endless = 10000;
+
+    /// <summary>The partition's instances as ones of another, with ids of their own there and the references among them kept.</summary>
+    private static List<DataContainer> Moved(DatabasePartitionBase p_From, GUID p_To, string p_Key)
+    {
+        DataContainerId Id(DataContainerId p_Id) => new DataContainerId.Guid(PartitionConversion.Derived(p_To, $"{p_Key}/{p_Id}"));
+
+        foreach (var s_Ref in PartitionReferences.Of(p_From).Where(p_R => p_R.PartitionGuid == p_From.PartitionGuid).ToList())
+            s_Ref.SetValue(p_To, Id(s_Ref.InstanceId));
+        var s_Instances = p_From.Instances.Cast<DataContainer>().ToList();
+        foreach (var s_Instance in s_Instances)
+            s_Instance.InstanceId = Id(s_Instance.InstanceId);
+        return s_Instances;
+    }
+
     public IReadOnlySet<string> PartListAssets(IReadOnlyCollection<DatabasePartitionBase> p_Partitions, Func<GUID, DatabasePartitionBase?> p_Earlier)
     {
         var Find = Finder(p_Partitions, p_Earlier);

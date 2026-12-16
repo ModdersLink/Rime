@@ -39,6 +39,21 @@ public interface IDerivedFields : IEngineInterface
         ConversionReport p_Report);
 
     /// <summary>
+    /// Makes an object of the engine one that is only its physics, under the name and GUID given, and places it in the
+    /// world part: what stands in for collision boxes the engine has no entity for. Nothing of it is drawn.
+    /// </summary>
+    /// <param name="p_Object">A static object of the engine with physics of one part, whose instances become the new one's.</param>
+    /// <returns>The name the physics resource with the boxes has to have, and that of the object's own it is made from.</returns>
+    (string Physics, string Template) PlaceCollision(DatabasePartitionBase p_WorldPart, DatabasePartitionBase p_Object, string p_Name, GUID p_Guid);
+
+    /// <summary>
+    /// Has an emitter entity of a converted effect be a light: gives it a copy of one of the engine's own emitters that
+    /// are only a light, with this one's color, radius and course.
+    /// </summary>
+    /// <param name="p_Emitter">The partition of the engine's emitter, whose instances become the copy's.</param>
+    void Light(DatabasePartitionBase p_Effect, EffectLight p_Light, DatabasePartitionBase p_Emitter);
+
+    /// <summary>
     /// The names of the physics assets the target takes parts out of by their place in a list, a debris
     /// cluster's: their resources need a list with each part at its index.
     /// </summary>

@@ -20,6 +20,13 @@ namespace RimeLib.Havok
         /// <exception cref="System.IO.InvalidDataException">The shapes of a part list are not of each of the resource's parts.</exception>
         byte[] Rewrite(byte[] p_Resource, System.Collections.Generic.IReadOnlyList<hkpCollisionShape> p_Shapes, hkpHinge? p_Hinge = null, bool p_PartList = false);
 
+        /// <summary>
+        /// A physics resource of one part with the shapes as its collision in place of its own, its material kept:
+        /// what a level's solid boxes are made into.
+        /// </summary>
+        /// <param name="p_Resource">A resource of this engine with one part and one material.</param>
+        byte[] WithShapes(byte[] p_Resource, System.Collections.Generic.IReadOnlyList<hkpCollisionShape> p_Boxes);
+
         /// <summary>The meta a physics resource ships with: the sizes of its parts, which the loader reads them by.</summary>
         byte[] Meta(byte[] p_Resource);
 

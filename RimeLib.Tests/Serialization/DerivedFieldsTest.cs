@@ -309,6 +309,110 @@ public class DerivedFieldsTest
     public void IsTheTargetsInterface() =>
         Assert.IsType<DerivedFields>(EngineInterfaceRegistry.Create<IDerivedFields>(EngineType.Frostbite2_0));
 
+    private static RimeLib.Serialization.Frostbite2_0.Ebx.DatabasePartition Own(string p_Name, GUID p_Guid, params fb.DataContainer[] p_Instances)
+    {
+        var s_Partition3 = new RimeLib.Serialization.Frostbite2_0.Ebx.DatabasePartition { Name = p_Name, PartitionGuid = p_Guid, PrimaryInstanceGuid = Id(1) };
+        for (var i = 0; i < p_Instances.Length; ++i)
+        {
+            p_Instances[i].InstanceId = new DataContainerId.Guid(Id(i + 1));
+            s_Partition3.InstanceMap.Add(Id(i + 1), p_Instances[i]);
+        }
+        return s_Partition3;
+    }
+
+    private static GUID Id(int p_Index) => new(Guid.Parse($"00000000-0000-0000-0000-{16 * p_Index:D12}"));
+
+    /// <summary>BF4's effects play a light of their own; BF3's have an emitter with a particle that nobody sees for it.</summary>
+    [Fact]
+    public void MakesAnEffectsLightsIntoEmittersOfTheirOwn()
+    {
+        var s_Lamp = new fb.WorldRender.PointLightEntityData { InstanceId = new DataContainerId.Index(2), Color = new() { x = 6, y = 3, z = 2 }, Intensity = 5, Radius = 7 };
+        fb.GameShared.LightEffectEntityData Effect(long p_Id, float p_Lifetime, bool p_Loops)
+        {
+            var s_Effect = new fb.GameShared.LightEffectEntityData { InstanceId = new DataContainerId.Index(p_Id), Lifetime = p_Lifetime, Looping = p_Loops, IntensityMin = 0.5f, IntensityMax = 1 };
+            s_Effect.IntensityCurve = new() { x = 1, y = 2, z = 3, w = 4 };
+            s_Effect.Light.SetValue(s_Partition, s_Lamp.InstanceId);
+            return s_Effect;
+        }
+
+        fb.GameShared.LightEffectEntityData[] s_Effects = [Effect(3, 0.2f, false), Effect(4, 5, true), Effect(5, -1, false)];
+        var s_Root = new fb.Entity.EffectEntityData { InstanceId = new DataContainerId.Index(1) };
+        var s_Blueprint = new fb.Entity.EffectBlueprint { InstanceId = new DataContainerId.Guid(s_Primary) };
+        s_Blueprint.Object.SetValue(s_Partition, s_Root.InstanceId);
+        var s_Source = new Bf4 { Name = "fx/fire", PartitionGuid = s_Partition, PrimaryInstanceGuid = s_Primary };
+        foreach (var s_Instance in new DataContainerBase[] { s_Blueprint, s_Root, s_Lamp }.Concat(s_Effects))
+            s_Source.InstanceMap.Add(s_Instance.InstanceId, s_Instance);
+        foreach (var s_Effect in s_Effects)
+            s_Root.Components.AddRef(new CtrRefBase(s_Partition, s_Effect.InstanceId));
+
+        var s_Conversion = PartitionConversion.Between(EngineType.Frostbite2013_2, EngineType.Frostbite2_0);
+        var s_Converted = s_Conversion.Convert(s_Source);
+        var s_Lights = EngineInterfaceRegistry.Create<IEffectLights>(EngineType.Frostbite2013_2).Of(s_Source);
+        Assert.Equal(3, s_Lights.Count);
+        foreach (var s_Light in s_Lights)
+        {
+            var s_Document = new fb.EmitterDocument { Name = "fx/light" };
+            var s_Template = new fb.EmitterTemplateData { Name = "fx/light" };
+            var s_Emitter = Own("fx/light", Id(99), s_Template, s_Document, new fb.UpdateAgeData { Lifetime = 1 }, new fb.SpawnSpeedData { Speed = 6 });
+            s_Document.TemplateData.SetValue(Id(99), s_Template.InstanceId);
+            s_Template.RootProcessor.SetValue(Id(99), new DataContainerId.Guid(Id(3)));
+            s_Conversion.Light(s_Converted, s_Light, s_Emitter);
+        }
+
+        T Find<T>(CtrRefBase p_Ref) where T : class
+        {
+            Assert.Equal(s_Partition, p_Ref.PartitionGuid);
+            return Assert.IsType<T>(s_Converted.Instances.Single(p_I => p_I.InstanceId.Equals(p_Ref.InstanceId)));
+        }
+
+        var s_Templates = Assert.IsType<fb.EffectEntityData>(s_Converted.Instances.Single(p_I => p_I is fb.EffectEntityData and not fb.EmitterEntityData)).Components
+            .Select(p_C => Find<fb.EmitterTemplateData>(Find<fb.EmitterDocument>(Find<fb.EmitterEntityData>(p_C).Emitter).TemplateData)).ToList();
+        Assert.Equal(3, s_Templates.Select(p_T => p_T.Name).Distinct().Count());
+        Assert.All(s_Templates, p_T =>
+        {
+            Assert.True(p_T.ActAsPointLight);
+            Assert.True(p_T.KillParticlesWithEmitter);
+            Assert.Equal((30f, 15f, 10f, 7f), (p_T.PointLightColor.x, p_T.PointLightColor.y, p_T.PointLightColor.z, p_T.PointLightRadius));
+            Assert.Equal((0.5f, 1f), (p_T.PointLightMinClamp, p_T.PointLightMaxClamp));
+        });
+        Assert.Equal([(0.2f, false, 1f, 4f), (5f, true, 1f, 4f), (1f, true, 0f, 4f)],
+            s_Templates.Select(p_T => (p_T.Lifetime, p_T.RepeatParticleSpawning, p_T.PointLightIntensity.x, p_T.PointLightIntensity.w)));
+        Assert.Equal([0.4f, 10000f, 10000f], s_Templates.Select(p_T => Find<fb.UpdateAgeData>(p_T.RootProcessor).Lifetime));
+        Assert.All(s_Converted.Instances.OfType<fb.SpawnSpeedData>(), p_S => Assert.Equal(0, p_S.Speed));
+    }
+
+    /// <summary>BF3 has no entity for a box that only stops what runs into it, but objects with a mesh that is not drawn.</summary>
+    [Fact]
+    public void PlacesCollisionAsAnObjectThatIsNotDrawn()
+    {
+        var s_Blueprint = new fb.ObjectBlueprint { Name = "Wall" };
+        var s_Model = new fb.StaticModelEntityData { Visible = true };
+        s_Model.PhysicsPartInfos.Add(new());
+        var s_Physics = new fb.PhysicsEntityData();
+        var s_Half = new fb.HavokAsset { Name = "Wall_Physics_0", Scale = 0.5f };
+        var s_Whole = new fb.HavokAsset { Name = "Wall_Physics_1", Scale = 1 };
+        var s_Object = Own("wall", Id(99), s_Blueprint, s_Model, s_Physics, s_Half, s_Whole);
+        s_Blueprint.Object.SetValue(Id(99), s_Model.InstanceId);
+        s_Model.PhysicsData.SetValue(Id(99), s_Physics.InstanceId);
+        s_Physics.ScaledAssets.AddRef(new CtrRefBase(Id(99), s_Half.InstanceId));
+        s_Physics.ScaledAssets.AddRef(new CtrRefBase(Id(99), s_Whole.InstanceId));
+        var s_Part = new fb.WorldPartData();
+        var s_World = Own("level/layer", Id(50), s_Part);
+
+        var (s_Resource, s_Template) = new DerivedFields().PlaceCollision(s_World, s_Object, "level/layer_boxes", Id(60));
+        Assert.Equal(("level/layer_boxes_physics_win32", "Wall_Physics_1"), (s_Resource, s_Template));
+        Assert.False(s_Model.Visible);
+        Assert.Same(s_Blueprint, s_Object.PrimaryInstance);
+        Assert.Equal(4, s_Object.InstanceMap.Count);
+        Assert.All(s_Object.InstanceMap, p_I => Assert.Equal(new DataContainerId.Guid(p_I.Key), p_I.Value.InstanceId));
+        Assert.Equal((Id(60), s_Whole.InstanceId), (Assert.Single(s_Physics.ScaledAssets).PartitionGuid, s_Physics.ScaledAssets[0].InstanceId));
+        Assert.Equal(s_Model.InstanceId, s_Blueprint.Object.InstanceId);
+
+        var s_Placed = Assert.Single(s_World.Instances.OfType<fb.ReferenceObjectData>());
+        Assert.Equal(s_Placed.InstanceId, Assert.Single(s_Part.Objects).InstanceId);
+        Assert.Equal((Id(60), s_Blueprint.InstanceId), (s_Placed.Blueprint.PartitionGuid, s_Placed.Blueprint.InstanceId));
+    }
+
     /// <summary>BF4 places a lamp and links a hinge to it; BF3 places the lamp, and its physics resource holds the hinge.</summary>
     [Fact]
     public void TakesAHingeOutOfAPrefabIntoTheSpaceOfItsObject()
