@@ -56,6 +56,15 @@ public class HavokObjectModel : IHavokObjectModel
         return s_Data;
     }
 
+    public byte[] WithoutParts(byte[] p_Resource, IReadOnlyList<(int First, int Count)> p_Parts)
+    {
+        var s_Physics = new HavokPhysicsData(new RimeReader(new MemoryStream(p_Resource)));
+        s_Physics.RemoveParts(p_Parts);
+        if (!s_Physics.Serialize(out var s_Data))
+            throw new InvalidDataException("The physics resource could not be written.");
+        return s_Data;
+    }
+
     public byte[] Meta(byte[] p_Resource) => HavokResourceCookie.Of(p_Resource).ToArray();
 
     public IReadOnlyList<string> CheckMopps(byte[] p_Resource, out int p_Trees)

@@ -39,6 +39,18 @@ public interface IDerivedFields : IEngineInterface
         ConversionReport p_Report);
 
     /// <summary>
+    /// Places the members of the converted static model groups that switch something outside their group as objects of
+    /// their own, with their connections, for an engine whose groups connect nothing. They leave the group whole, so the
+    /// parts of the ones after them move up.
+    /// </summary>
+    /// <param name="p_Members">What an id of a connection to a source's group is of.</param>
+    /// <param name="p_Placements">Where the source's physics resource of a converted asset's name places instances, by their first part; null where there is none.</param>
+    /// <param name="p_Log">Gets a line for each member placed, and for what is left as it is.</param>
+    /// <returns>The parts each group's physics resource has to lose, as the source numbers them, by the name of its converted asset.</returns>
+    IReadOnlyDictionary<string, IReadOnlyList<PartSpan>> PlaceMembers(IReadOnlyCollection<DatabasePartitionBase> p_Partitions, Func<GUID, DatabasePartitionBase?> p_Earlier,
+        Func<int, GroupMember?> p_Members, Func<string, IReadOnlyDictionary<int, PartPlacement>?> p_Placements, Action<string> p_Log);
+
+    /// <summary>
     /// Makes an object of the engine one that is only its physics, under the name and GUID given, and places it in the
     /// world part: what stands in for collision boxes the engine has no entity for. Nothing of it is drawn.
     /// </summary>

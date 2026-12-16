@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Numerics;
 using RimeLib.Havok;
+using RimeLib.Havok.Frostbite2_0.Frostbite;
 using RimeLib.Havok.Frostbite2_0.Mopp;
 using RimeLib.Havok.Frostbite2_0.Packfile;
 using Xunit;
@@ -181,6 +182,67 @@ public class HkPhysicsBuilderTest
             var s_Read = HkPackfile.Read(HkPackfile.Write(s_Root, s_PointerSize));
             Assert.Equal(2, ((HavokPhysicsContainer)s_Read.NamedVariants[0].Variant!).Shapes.Count);
         }
+    }
+
+    [Fact]
+    public void TakesInstancesOutOfAGroupsPhysics()
+    {
+        // Instances of two parts each; the middle two of four go, and the last one's parts with their materials move up.
+        var s_Leaves = Enumerable.Range(0, 4).Select(p_I => new hkpShapeInstance { Index = p_I, FirstPart = p_I * 2, PartCount = 2, Placement = hkpPlacement.FromTranslation(new Vector3(p_I * 20, 0, 0)) })
+            .SelectMany(p_M => new[] { 0u, 1u }.Select(p_Part => new hkpCollisionShape { Kind = "box", HalfExtents = Vector3.One, Offset = 64 + p_Part, UserData = p_Part, Instance = p_M })).ToList();
+        (int, int)[] s_Out = [(2, 4)];
+        var s_Resource = Resource(HkPhysicsBuilder.Build(s_Leaves), [.. Enumerable.Range(0, 24).Select(p_I => (byte)(p_I + 10))], [7, 8, 9]);
+        var s_Model = new HavokObjectModel();
+
+        var s_Left = hkpShapeInstance.Without(s_Leaves, s_Out);
+        Assert.Equal([(0, 0f), (2, 60f)], s_Left.Select(p_L => (p_L.Instance!.FirstPart, p_L.Instance.Placement.Translation.X)).Distinct());
+        Assert.Equal(4, s_Left.Count);
+
+        var s_Physics = new HavokPhysicsData(new RimeLib.IO.RimeReader(new MemoryStream(s_Model.Rewrite(s_Model.WithoutParts(s_Resource, s_Out), s_Left))));
+        Assert.Equal(20u, s_Physics.PartCount);
+        Assert.Equal([10, 11, 16, 17, 18], s_Physics.MaterialIndices.Take(5).Select(p_M => (int)p_M));
+        Assert.Equal(20, s_Physics.MaterialIndices.Count);
+        Assert.Equal([7u, 8u, 9u], s_Physics.MaterialFlagsAndIndices);
+        var s_Shape = ((HavokPhysicsContainer)HkPackfile.Read(s_Physics.HavokInstance32).NamedVariants[0].Variant!).Shapes[0];
+        Assert.Equal([0ul, 2ul], ((HkpExtendedMeshShape)((HkpMoppBvTreeShape)s_Shape).Child!).ShapesSubparts.Select(p_S => p_S.UserData));
+
+        Assert.Equal(s_Resource, s_Model.WithoutParts(s_Resource, []));
+        Assert.Throws<InvalidDataException>(() => hkpShapeInstance.Without(s_Left, [(1, 2)]));
+        Assert.Throws<InvalidDataException>(() => s_Model.WithoutParts(s_Resource, [(20, 8)]));
+    }
+
+    /// <summary>A static model group's physics resource: a material for each part and no other array of the parts.</summary>
+    private static byte[] Resource(HkRootLevelContainer p_Root, byte[] p_Indices, uint[] p_Materials)
+    {
+        var s_Stream = new MemoryStream();
+        var s_Writer = new RimeLib.IO.RimeWriter(s_Stream);
+        var s_AfterIndices = 0x40L + (p_Indices.Length + 15 & ~15);
+        s_Writer.Write((uint)p_Indices.Length);
+        foreach (var (s_Count, s_Offset) in new[] { (0, 0x40L), (0, 0x40L), (p_Indices.Length, 0x40L), (p_Materials.Length, s_AfterIndices) })
+        {
+            s_Writer.Write(s_Count);
+            s_Writer.Write(s_Offset);
+        }
+        s_Writer.Align(16);
+        s_Writer.Write(p_Indices);
+        s_Writer.Align(16);
+        foreach (var s_Material in p_Materials)
+            s_Writer.Write(s_Material);
+        s_Writer.Align(16);
+        var s_Packfiles = new byte[] { 4, 8 }.Select(p_Size => HkPackfile.Write(p_Root, p_Size)).ToList();
+        foreach (var s_Packfile in s_Packfiles)
+        {
+            Assert.True(s_Packfile.Serialize(out var s_Data));
+            s_Writer.Write(s_Data);
+            s_Writer.Align(16);
+        }
+        foreach (var s_Packfile in s_Packfiles)
+            s_Writer.Write(s_Packfile.FixupData.Length);
+        foreach (var s_Packfile in s_Packfiles)
+            s_Writer.Write(s_Packfile.FixupData);
+        foreach (var s_Relocation in new[] { 8, 0x14, 0x20, 0x2C })
+            s_Writer.Write(s_Relocation);
+        return s_Stream.ToArray();
     }
 
     [Fact]
