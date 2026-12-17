@@ -128,18 +128,18 @@ The REPL is always in one context. Each has its own commands; `help` lists them.
 
 ```
 BaseContext                         [N games mounted]
- ├─ select_game <id> ──────────►  GameContext                  [id - path - engine]
- │                                 inspect, dump, verify, extract, round-trip one mounted game
- └─ build_sb <name> ... ───────►  SbBuildingContext             build a superbundle
-                                    └─ build_bundle <name> ─►  BundleBuildingContext
-                                                                add/replace partitions, resources, chunks
+ └─ select_game <id> ──────────►  GameContext                  [id - path - engine]
+                                   inspect, dump, verify, extract, round-trip one mounted game
+                                    └─ build_sb <name> ... ─►  SbBuildingContext     build a superbundle for this game
+                                         └─ build_bundle <name> ─►  BundleBuildingContext
+                                                                     add/replace partitions, resources, chunks
 ```
 
 | Context | Entered with | What it's for | Leaves with |
 |---|---|---|---|
-| Base | start | `mount_game`, `dismount_game`, `list_games`, `select_game`, `build_sb`, `build_level`, `generate_level`, `generate_types`, `extract_types`, `compare_schemas` | `exit` (quits) |
-| Game | `select_game <id>` | Listing and mounting superbundles and bundles; dumping partitions, resources, chunks, meshes, textures, shaders, terrain; analysis (`analyze_level`, `where_is`, `find_partitions`); checks (`round_trip_*`, `verify_superbundle`, `check_*`); `extract_ebx_types` | `exit` |
-| Superbundle building | `build_sb <name> <engine> <folder> [cas] [game]` | Adding bundles and chunks | `build` (writes it), `exit` |
+| Base | start | `mount_game`, `dismount_game`, `list_games`, `select_game`, `build_level`, `generate_level`, `generate_types`, `extract_types`, `compare_schemas` | `exit` (quits) |
+| Game | `select_game <id>` | Listing and mounting superbundles and bundles; dumping partitions, resources, chunks, meshes, textures, shaders, terrain; analysis (`analyze_level`, `where_is`, `find_partitions`); checks (`round_trip_*`, `verify_superbundle`, `check_*`); `extract_ebx_types`; `build_sb` | `exit` |
+| Superbundle building | `build_sb <name> <folder> [cas]` inside a game: for that game, of its engine | Adding bundles and chunks | `build` (writes it), `exit` |
 | Bundle building | `build_bundle <name>` inside a superbundle | Adding, replacing, cloning and removing partitions, resources and chunks; converted content from another game; registries, mesh variation databases, shader databases | `build` (adds it to the superbundle) |
 
 The game context offers only what the engine supports: commands that need, say, `IMeshConverter` appear only
@@ -189,8 +189,8 @@ DROP
 A line reading exactly `DROP` hands over to the interactive REPL once the script is done, with the games it
 mounted still mounted. Empty lines are skipped. The script keeps going after a failing command.
 
-`External/RimeScripts/` has older examples. They predate required game names, so add the name to their
-`mount_game` and `build_sb` lines before running them.
+`External/RimeScripts/` has older examples. They predate required game names and `build_sb` inside a game:
+add the name to their `mount_game` lines, and run `build_sb <name> <folder> [cas]` after `select_game`.
 
 ### Piped stdin
 
@@ -242,7 +242,9 @@ bundle's registry and mesh variation database. See `docs/recipes/` and `docs/lev
 ### Build a superbundle by hand
 
 ```
-build_sb mysb Frostbite2_0 ./out false Venice
+mount_game "/games/Battlefield 3" Frostbite2_0 false Venice
+select_game 1
+build_sb mysb ./out false
 build_bundle win32/levels/mylevel/mylevel
 add_partition levels/mylevel/mylevel ./mylevel.ebx
 build
@@ -250,16 +252,16 @@ build
 ```
 
 The first `build` finishes the bundle and returns to the superbundle; the second writes the superbundle and
-returns to the base context.
+returns to the game.
 
 ### Add a game's types
 
 ```
 mount_game "/games/Battlefield Hardline" Frostbite2013_2 false Havana
 select_game 1
-extract_ebx_types Havana schemas/Havana.json
+extract_ebx_types schemas/Havana.json
 exit
-generate_types schemas
+generate_types schemas /tmp/rime-types
 ```
 
 The full procedure, including overrides and checks, is in the

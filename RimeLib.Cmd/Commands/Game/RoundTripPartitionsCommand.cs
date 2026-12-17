@@ -26,23 +26,14 @@ namespace RimeLib.Cmd.Commands.Game
         [CommandArgument(Description = "Directory to write differing partitions to (shipped and written), for inspection.", Optional = true)]
         public DirectoryInfo? Output { get; set; }
 
-        [CommandArgument(Description = "The game's internal name (Warsaw): read with its generated types, RimeLib.Serialization.<name>, instead of the mounted game's.", Optional = true)]
-        public string? Game { get; set; }
-
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
         {
             var s_Mounter = ((GameContext)p_Context).GetMounter();
             var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(s_Mounter.GetEngineType());
             var s_Generator = EngineInterfaceRegistry.Create<IPartitionGenerator>(s_Mounter.GetEngineType());
 
-            // The game named here, else the one mount_game named.
+            // The selected game's types, as mount_game named it.
             IContainerTypeResolver s_Types = MountedGames.TypesOf(s_Mounter);
-            if (!string.IsNullOrEmpty(Game))
-            {
-                if (!MountedGames.TryLoad(Game, s_Mounter.GetEngineType(), p_Writer, out var s_Game))
-                    return false;
-                s_Types = s_Game;
-            }
             p_Writer.WriteLine($"Reading with {s_Types}'s types.");
 
             DatabasePartitionBase Read(string p_Name, IObjectVariant p_Variant) => s_Converter.FromPartitionObject(p_Name, p_Variant, s_Types);

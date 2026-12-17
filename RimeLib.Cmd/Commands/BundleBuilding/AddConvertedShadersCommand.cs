@@ -41,7 +41,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
         {
             var s_BundleContext = (BundleBuildingContext)p_Context;
             var s_SbContext = (SbBuildingContext)s_BundleContext.Parent!;
-            var s_Mounters = ((BaseContext)s_SbContext.Parent!).GetMounters();
+            var s_Mounters = s_SbContext.Base.GetMounters();
             if (string.IsNullOrWhiteSpace(Name) || string.IsNullOrWhiteSpace(Source) || string.IsNullOrWhiteSpace(Templates))
             {
                 p_Writer.WriteLine("usage: add_converted_shaders <name> <source> <id> <pattern=template;...> <template id> [move]");

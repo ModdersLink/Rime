@@ -74,7 +74,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             DatabasePartitionBase? s_Target = null;
             if (s_Variants.TryGetValue(s_TargetName, out var s_TargetVariant))
                 s_Target = s_Converter.Read(s_TargetName, s_TargetVariant, s_Sb.Game);
-            else if (((BaseContext)s_Sb.Parent!).GetMounters().TryGetValue(Id, out var s_Game) && s_Game.GetEngineType() == s_Sb.EngineType
+            else if (s_Sb.Base.GetMounters().TryGetValue(Id, out var s_Game) && s_Game.GetEngineType() == s_Sb.EngineType
                      && s_Game.TryGetPartition(s_TargetName, out var s_Mounted))
                 s_Target = s_Converter.Read(s_Game, s_TargetName, s_Mounted.FirstVariant);
 
@@ -124,7 +124,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             s_Bundle.RemovePartition(s_Name);
             s_Bundle.AddRawPartitionBytes(s_Name, s_Stream.ToArray());
             // What the bundle now refers to in the mounted game ships with it: the target, or what the copy references.
-            var s_Mounter = ((BaseContext)s_Sb.Parent!).GetMounters()[Id];
+            var s_Mounter = s_Sb.Base.GetMounters()[Id];
             var s_Referenced = s_Copy == null
                 ? s_Variants.ContainsKey(s_TargetName) ? [] : [s_TargetName]
                 : AnalyzeRegistryCommand.References(s_Copy, s_Copy.GetType().Name, 0)

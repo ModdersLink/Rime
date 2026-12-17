@@ -135,8 +135,16 @@ namespace RimeLib.Cmd.Contexts
 
         public EngineType EngineType;
 
-        /// <summary>The game the superbundle is for, as build_sb named it: its partitions are made and read with its types.</summary>
-        public required RimeLib.Serialization.Types.GameTypes Game { get; init; }
+        /// <summary>The game the superbundle is for, the one selected when build_sb ran: its partitions are made and read with its types.</summary>
+        public RimeLib.Serialization.Types.GameTypes Game { get; }
+
+        /// <summary>The selected game the superbundle is for, and its id among the mounted games.</summary>
+        internal IEngineMounter Mounter { get; }
+
+        internal int MounterId { get; }
+
+        /// <summary>The base context, which holds every mounted game.</summary>
+        internal BaseContext Base { get; }
 
         /// <summary>Per level partition built so far, the meshes its mesh variation database's keys cover.</summary>
         internal Dictionary<string, IReadOnlyCollection<string>> DerivedMeshes { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -198,14 +206,20 @@ namespace RimeLib.Cmd.Contexts
 
         protected SuperbundleBuilder m_Builder;
 
-        public SbBuildingContext(BaseContext p_Parent, EngineType p_EngineType, string p_OutPath, string p_SbName, bool p_Cas = false)
+        /// <summary>A superbundle for the game of <paramref name="p_Parent"/>, of its engine, made with its types.</summary>
+        /// <exception cref="GameTypesMissingException">The game was mounted without its types.</exception>
+        public SbBuildingContext(GameContext p_Parent, string p_OutPath, string p_SbName, bool p_Cas = false)
         {
             Parent = p_Parent;
-            EngineType = p_EngineType;
+            Base = (BaseContext)p_Parent.Parent!;
+            Mounter = p_Parent.GetMounter();
+            MounterId = p_Parent.Id;
+            Game = MountedGames.TypesOf(Mounter);
+            EngineType = Mounter.GetEngineType();
             m_OutPath = p_OutPath;
             m_SbName = p_SbName;
 
-            m_Builder = SuperbundleBuilder.Create(p_EngineType, p_SbName, p_Cas);
+            m_Builder = SuperbundleBuilder.Create(EngineType, p_SbName, p_Cas);
 
             RegisterCommand<AddChunkCommand>();
             RegisterCommand<AddExistingChunkCommand>();
@@ -309,7 +323,7 @@ namespace RimeLib.Cmd.Contexts
             }
             // A cas build gets a catalog membership probe, so a noncas source can ship as a bare sha1 ref whenever
             // the player's own catalog already holds the identical stored frame.
-            var s_Catalog = !p_NoCasRefs && Parent is BaseContext s_BaseContext
+            var s_Catalog = !p_NoCasRefs && Base is { } s_BaseContext
                 ? RimeLib.Toolkit.Building.SuperbundleOutput.CatalogOf(s_BaseContext.GetMounters().Values, EngineType)
                 : null;
             foreach (var s_Warning in RimeLib.Toolkit.Building.SuperbundleOutput.Write(m_Builder, m_OutPath, m_SbName, s_Catalog))

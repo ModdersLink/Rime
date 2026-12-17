@@ -28,7 +28,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
         {
             var s_BundleContext = (BundleBuildingContext)p_Context;
             var s_SbContext = (SbBuildingContext)s_BundleContext.Parent!;
-            var s_BaseContext = (BaseContext)s_SbContext.Parent!;
+            var s_BaseContext = s_SbContext.Base;
 
             if (!s_BaseContext.GetMounters().TryGetValue(Id, out var s_Mounter))
             {

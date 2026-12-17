@@ -51,7 +51,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
             var s_Bundle = (BundleBuildingContext)p_Context;
             var s_Sb = (SbBuildingContext)s_Bundle.Parent!;
-            var s_Mounters = ((BaseContext)s_Sb.Parent!).GetMounters();
+            var s_Mounters = s_Sb.Base.GetMounters();
             if (!s_Mounters.TryGetValue(TemplateId, out var s_Game) || s_Game.GetEngineType() != s_Sb.EngineType
                 || !s_Game.TryGetPartition(Template!.ToLowerInvariant(), out var s_TemplateObject))
             {

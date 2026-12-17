@@ -16,24 +16,28 @@ namespace RimeLib.Cmd.Commands.Game
     /// existing schema is merged into (<see cref="SchemaMerge"/>), not replaced. See
     /// PLAN_MULTIGAME.md, phase 2.
     /// </summary>
-    [CommandDescription("Writes the schema of the types in the mounted game's EBX, without needing any fb types.")]
+    [CommandDescription("Writes the schema of the types in the selected game's EBX, named as mount_game named the game, without needing its types.")]
     public class ExtractEbxTypesCommand : Command
     {
-        [CommandArgument(Description = "The game's internal name, e.g. Havana.")]
-        public string? Game { get; set; }
-
         [CommandArgument(Description = "The schema file to write, e.g. schemas/Havana.json.")]
         public FileInfo? Destination { get; set; }
 
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
         {
-            if (string.IsNullOrWhiteSpace(Game) || Destination == null)
+            if (Destination == null)
             {
-                p_Writer.WriteLine("Usage: extract_ebx_types <game> <schema.json>");
+                p_Writer.WriteLine("Usage: extract_ebx_types <schema.json>");
                 return false;
             }
 
+            // The selected game, by the internal name mount_game gave it.
             var s_Mounter = ((GameContext)p_Context).GetMounter();
+            if (MountedGames.NameOf(s_Mounter) is not { } s_Game)
+            {
+                p_Writer.WriteLine("The selected game was mounted without an internal name: mount it again with one (mount_game <path> <engine> <auto_mount> <game>).");
+                return false;
+            }
+
             var s_Reader = Require<IEbxSchemaReader>(s_Mounter.GetEngineType(), p_Writer);
             if (s_Reader == null)
                 return false;
@@ -50,7 +54,7 @@ namespace RimeLib.Cmd.Commands.Game
                 }
             }
 
-            var s_Result = EbxSchemaExtractor.Extract(s_Mounter, s_Reader, Game!, s_Sources, p_Count =>
+            var s_Result = EbxSchemaExtractor.Extract(s_Mounter, s_Reader, s_Game, s_Sources, p_Count =>
             {
                 p_Writer.WriteLine($"  {p_Count} partitions...");
                 p_Writer.Flush();

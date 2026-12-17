@@ -491,7 +491,7 @@ namespace RimeLib.Cmd.Contexts
             // mesh texture bind path never uploads a texture whose group it cannot pool.
             try
             {
-                var s_BaseContext = (BaseContext)((SbBuildingContext)Parent!).Parent!;
+                var s_BaseContext = ((SbBuildingContext)Parent!).Base;
                 var s_Mounter = s_BaseContext.GetMounters().Values.FirstOrDefault();
                 if (s_Mounter != null && s_Mounter.TryGetResource(p_Attributes.Name, out var s_Original))
                 {

@@ -38,7 +38,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
             var s_Bundle = (BundleBuildingContext)p_Context;
             var s_Sb = (SbBuildingContext)s_Bundle.Parent!;
-            if (!((BaseContext)s_Sb.Parent!).GetMounters().TryGetValue(Id, out var s_Game) || s_Game.GetEngineType() != s_Sb.EngineType)
+            if (!s_Sb.Base.GetMounters().TryGetValue(Id, out var s_Game) || s_Game.GetEngineType() != s_Sb.EngineType)
             {
                 p_Writer.WriteLine($"Id ({Id}) is not a mounted game of this engine.");
                 return false;

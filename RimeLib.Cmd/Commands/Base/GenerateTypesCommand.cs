@@ -1,11 +1,7 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using RimeLib.Cmd.Attributes;
 using RimeLib.CodeGen.Emit;
-using RimeLib.CodeGen.Schema;
-using RimeLib.CodeGen.Shared;
 
 namespace RimeLib.Cmd.Commands.Base
 {
@@ -42,33 +38,7 @@ namespace RimeLib.Cmd.Commands.Base
 
             try
             {
-                var s_Schemas = s_Folder.GetFiles("*.json")
-                    .Where(p_F => p_F.Name != SchemaOverrides.FileName)
-                    .OrderBy(p_F => p_F.Name, StringComparer.Ordinal)
-                    .Select(p_F => SchemaStore.Load(p_F.FullName))
-                    .ToList();
-                if (s_Schemas.Count == 0)
-                {
-                    p_Writer.WriteLine($"No schemas in {s_Folder.FullName}.");
-                    return false;
-                }
-
-                Output.Create();
-                var s_Model = SharedModel.Build(s_Schemas, SchemaOverrides.Load(Path.Combine(s_Folder.FullName, SchemaOverrides.FileName)));
-                var s_Shared = GameProject.WriteShared(s_Model, Output.FullName);
-                p_Writer.WriteLine($"Generated {s_Model.Interfaces.Count} interfaces and {s_Model.Enums.Count} enums ({s_Shared} files) into " +
-                                   $"{Path.Combine(Output.FullName, GameProject.TypesProject, "Generated")}.");
-
-                foreach (var s_Schema in s_Schemas)
-                {
-                    var s_Members = TypeGenerator.LoadMembers(Path.Combine(s_Folder.FullName, "members", s_Schema.Game));
-                    var s_Project = GameProject.Write(s_Schema, s_Model.For(s_Schema.Game), Output.FullName, s_Members);
-                    p_Writer.WriteLine($"Generated {s_Schema.Types.Count} {s_Schema.Game} types ({s_Schema.Engine}) into {Path.GetDirectoryName(s_Project)}.");
-                }
-
-                var s_Report = Path.Combine(s_Folder.FullName, "conflicts.md");
-                File.WriteAllText(s_Report, s_Model.ConflictsMarkdown());
-                p_Writer.WriteLine($"{s_Model.Conflicts.Values.Sum(p_L => p_L.Count)} conflicts and notes written to {s_Report}.");
+                TypesGeneration.Run(s_Folder.FullName, Output.FullName, p_Writer);
             }
             catch (Exception s_Exception) when (s_Exception is IOException or System.Text.Json.JsonException or InvalidDataException or NotSupportedException or InvalidOperationException)
             {
@@ -76,7 +46,6 @@ namespace RimeLib.Cmd.Commands.Base
                 return false;
             }
 
-            p_Writer.WriteLine("Copy them next to the solution (Generated over RimeLib.Serialization.Types/Generated), then build there.");
             return true;
         }
     }

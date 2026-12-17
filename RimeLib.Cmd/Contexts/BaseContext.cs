@@ -15,7 +15,6 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<DismountGameCommand>();
             RegisterCommand<ListGamesCommand>();
             RegisterCommand<SelectGameCommand>();
-            RegisterCommand<BuildSbCommand>();
             RegisterCommand<BuildLevelCommand>();
             RegisterCommand<GenerateLevelCommand>();
             RegisterCommand<ExtractTypesCommand>();

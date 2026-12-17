@@ -51,7 +51,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
             var s_Bundle = (BundleBuildingContext)p_Context;
             var s_Sb = (SbBuildingContext)s_Bundle.Parent!;
-            var s_Mounters = ((BaseContext)s_Sb.Parent!).GetMounters();
+            var s_Mounters = s_Sb.Base.GetMounters();
             if (!s_Mounters.TryGetValue(Source, out var s_SourceGame) || !s_Mounters.TryGetValue(Target, out var s_TargetGame)
                 || s_TargetGame.GetEngineType() != s_Sb.EngineType)
             {

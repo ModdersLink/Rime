@@ -49,7 +49,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
             var s_BundleContext = (BundleBuildingContext)p_Context;
             var s_SbBuildingContext = (SbBuildingContext?)s_BundleContext.Parent;
-            var s_BaseContext = s_SbBuildingContext?.Parent as BaseContext;
+            var s_BaseContext = s_SbBuildingContext?.Base;
             if (s_SbBuildingContext == null || s_BaseContext == null)
             {
                 p_Writer.WriteLine("Context is invalid.");

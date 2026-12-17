@@ -67,7 +67,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             if (s_Visuals == null)
                 return false;
 
-            var s_Mounters = ((BaseContext)s_Bundle.Parent!.Parent!).GetMounters();
+            var s_Mounters = ((SbBuildingContext)s_Bundle.Parent!).Base.GetMounters();
             if (!s_Mounters.TryGetValue(Id, out var s_Game)
                 || !s_Game.TryGetResource(Template!.ToLowerInvariant(), out var s_Template))
             {

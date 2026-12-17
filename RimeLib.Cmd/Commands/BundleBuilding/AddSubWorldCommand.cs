@@ -55,7 +55,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 return false;
             }
 
-            if (!((BaseContext)s_Sb.Parent!).GetMounters().TryGetValue(TemplateId, out var s_Game)
+            if (!s_Sb.Base.GetMounters().TryGetValue(TemplateId, out var s_Game)
                 || !s_Game.TryGetPartition(TemplateLevel!, out var s_Mounted) || s_Mounted.FirstVariant is not { } s_TemplateVariant)
             {
                 p_Writer.WriteLine($"No mounted level '{TemplateLevel}' in game {TemplateId}.");

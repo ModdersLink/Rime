@@ -27,6 +27,12 @@ namespace RimeLib.Cmd.Commands.Base
             /// <summary>The id of the mounted game the content comes from (mount it with automount).</summary>
             public int Game { get; set; } = 1;
             public EngineType Engine { get; set; }
+
+            /// <summary>
+            /// The id of the mounted game the level is built for, whose types and engine the superbundle takes. By
+            /// default <see cref="Game"/> where it is of <see cref="Engine"/>, else the only mounted game of it.
+            /// </summary>
+            public int? Target { get; set; }
             public string Superbundle { get; set; } = "";
             public string Output { get; set; } = "";
             public bool Cas { get; set; }
@@ -162,8 +168,23 @@ namespace RimeLib.Cmd.Commands.Base
                     p_Writer.WriteLine($"  {s_Time:hh\\:mm\\:ss}  {s_Verb}");
             }
 
-            if (!Run($"build_sb {Quote(s_Recipe.Superbundle)} {s_Recipe.Engine} {Quote(s_Recipe.Output)} {s_Recipe.Cas}"))
+            // build_sb builds for the selected game.
+            var s_Targets = s_Base.GetMounters().Where(p_M => p_M.Value.GetEngineType() == s_Recipe.Engine).Select(p_M => p_M.Key).ToList();
+            var s_Target = s_Recipe.Target
+                ?? (s_Mounter.GetEngineType() == s_Recipe.Engine ? s_Recipe.Game : s_Targets.Count == 1 ? s_Targets[0] : null);
+            if (s_Target == null)
+            {
+                p_Writer.WriteLine(s_Targets.Count == 0
+                    ? $"No {s_Recipe.Engine} game is mounted to build the level for."
+                    : $"{s_Targets.Count} {s_Recipe.Engine} games are mounted ({string.Join(", ", s_Targets)}): give the recipe's \"target\" the id of the one the level is for.");
                 return false;
+            }
+
+            if (!Run($"select_game {s_Target}") || !Run($"build_sb {Quote(s_Recipe.Superbundle)} {Quote(s_Recipe.Output)} {s_Recipe.Cas}"))
+            {
+                Unwind(ref s_Context, s_Base, p_Writer);
+                return false;
+            }
 
             foreach (var s_Bundle in s_Recipe.Bundles)
             {

@@ -59,19 +59,18 @@ Star Wars Battlefront II `Walrus`, Mass Effect Andromeda `Contact`, Dragon Age I
 
 The per-game types assemblies (`RimeLib.Serialization.Venice`, `.Warsaw`, `.Havana`) are **generated** from
 the checked-in schemas in `schemas/` and are not in the repository (they are gitignored). Several projects in
-the solution reference them, so a fresh clone builds the REPL first, generates the types with it, and then
-builds the rest:
+the solution reference them, and the REPL needs the shared interfaces (`RimeLib.Serialization.Types/Generated`)
+to build, so generation runs from `Utils/TypeGen`, which references only `RimeLib.CodeGen` and needs nothing
+generated:
 
 ```sh
-# 1. Build the REPL. It doesn't need any game's types, and builds every engine project with it.
-dotnet build Utils/RimeREPL/RimeREPL.csproj -c Debug
-
-# 2. Generate the shared interfaces and every game's types project from schemas/ into an output folder.
-#    generate_types only writes files: it builds nothing and doesn't touch the solution.
+# 1. Build TypeGen and generate the shared interfaces and every game's types project from schemas/ into an
+#    output folder. It only writes files: it builds nothing and doesn't touch the solution.
 cd /path/to/Rime
-echo "generate_types schemas /tmp/rime-types" | dotnet bin/Debug/RimeREPL.dll
+dotnet build Utils/TypeGen/TypeGen.csproj -c Debug
+dotnet Utils/TypeGen/bin/Debug/TypeGen.dll schemas /tmp/rime-types
 
-# 3. Copy the output next to the solution (each game's project folder, and Generated/ over
+# 2. Copy the output next to the solution (each game's project folder, and Generated/ over
 #    RimeLib.Serialization.Types/Generated), add any new game project to the solution, and build.
 cp -r /tmp/rime-types/RimeLib.Serialization.* .
 dotnet build RimeLibLite.sln -c Debug
@@ -220,8 +219,10 @@ schemas/members/<Game>/*.cs                shared enums: the union of every game
 - **Loading:** `GameTypes.TryLoad("Warsaw", out var types)` loads `RimeLib.Serialization.Warsaw` from the
   application folder. The assembly names its game, engine and factory with
   `[assembly: GameTypes("Warsaw", EngineType.Frostbite2013_2, typeof(WarsawTypeFactory))]`.
-- **Every game must be named.** `mount_game`, `build_sb`, `generate_level`, editor sessions and projects all
-  take the internal name; neither engine has types of its own any more.
+- **Every game must be named.** `mount_game`, `generate_level`, editor sessions and projects take the internal
+  name; neither engine has types of its own any more. The REPL's other commands run inside the selected game
+  (`select_game`) and take it from there: `extract_ebx_types`, `round_trip_partitions`, and `build_sb`, whose
+  superbundle is for that game, of its engine.
 
 The names in the generated code are not invented by Rime: they're the ones the EBX type descriptors carry.
 
@@ -246,7 +247,7 @@ Warning: there are no types for Havana yet (RimeLib.Serialization.Havana is miss
 references hold are filled in from the other schemas in the same folder, by type and field name.
 
 ```
-> extract_ebx_types Havana schemas/Havana.json
+> extract_ebx_types schemas/Havana.json
 > exit
 ```
 

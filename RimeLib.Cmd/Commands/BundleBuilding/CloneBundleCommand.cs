@@ -22,7 +22,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
         {
-            var s_BaseContext = (BaseContext)p_Context.Parent!.Parent!;
+            var s_BaseContext = ((SbBuildingContext)p_Context.Parent!).Base;
             if (!(s_BaseContext).TryGetMounterById(Id, out var s_Mounter))
             {
                 p_Writer.WriteLine($"Could not find a mounted game with the specified id '{Id}'. Use the 'list_games' command to see a list of currently mounted games.");

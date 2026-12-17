@@ -37,7 +37,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             }
 
             var s_SbBuildingContext = (SbBuildingContext)s_BundleContext.Parent!;
-            var s_BaseContext = (BaseContext)s_SbBuildingContext.Parent!;
+            var s_BaseContext = s_SbBuildingContext.Base;
             var s_Mounter = s_BaseContext.GetMounters().Values.FirstOrDefault();
             if (s_Mounter == null)
             {

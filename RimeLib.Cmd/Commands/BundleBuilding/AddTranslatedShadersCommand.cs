@@ -34,7 +34,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 return false;
             }
 
-            if (!((BaseContext)s_SbContext.Parent!).GetMounters().TryGetValue(TemplateId, out var s_TargetGame) || s_TargetGame.GetEngineType() != s_SbContext.EngineType)
+            if (!s_SbContext.Base.GetMounters().TryGetValue(TemplateId, out var s_TargetGame) || s_TargetGame.GetEngineType() != s_SbContext.EngineType)
             {
                 p_Writer.WriteLine($"Id ({TemplateId}) is not a mounted game of this bundle's engine.");
                 return false;
@@ -65,7 +65,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             var s_Translated = new List<string>();
 
             // One conversion per source database and the template database holding the stand-ins of its shaders.
-            var s_Mounters = ((BaseContext)s_SbContext.Parent!).GetMounters();
+            var s_Mounters = s_SbContext.Base.GetMounters();
             var s_TexturesAdded = 0;
             foreach (var s_Group in s_SbContext.TranslatedShaders
                          .GroupBy(p_T => (p_T.SourceDatabase, p_T.Source, p_T.Move, Template: s_Index.Databases.FindIndex(p_D => p_D.Keys.Contains(p_T.Shader.TemplateKey)))))

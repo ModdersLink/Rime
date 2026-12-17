@@ -64,6 +64,7 @@ namespace RimeLib.Cmd.Commands.Base
 
                 // Register the mounter with the context.
                 var s_MounterId = ((BaseContext)p_Context).RegisterMounter(s_Mounter);
+                MountedGames.SetName(s_Mounter, Game.Trim());
                 if (s_Types != null)
                 {
                     MountedGames.Set(s_Mounter, s_Types);

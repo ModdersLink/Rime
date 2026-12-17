@@ -82,7 +82,7 @@ namespace RimeLib.Cmd
         public static PartitionClosure? Create(BundleBuildingContext p_Context, int p_Id, IReadOnlyList<string> p_SkipPrefixes, TextWriter p_Log)
         {
             var s_SbBuildingContext = (SbBuildingContext)p_Context.Parent!;
-            var s_BaseContext = (BaseContext)s_SbBuildingContext.Parent!;
+            var s_BaseContext = s_SbBuildingContext.Base;
 
             if (!s_BaseContext.GetMounters().TryGetValue(p_Id, out var s_Mounter))
             {

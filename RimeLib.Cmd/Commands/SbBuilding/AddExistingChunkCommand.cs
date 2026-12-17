@@ -23,7 +23,7 @@ namespace RimeLib.Cmd.Commands.SbBuilding
 
             var s_ContextEngineType = s_BuildingContext.EngineType;
             // Get the base context
-            var s_BaseContext = p_Context.Parent as BaseContext;
+            var s_BaseContext = s_BuildingContext.Base;
             if (s_BaseContext is null)
             {
                 p_Writer.WriteLine("Parent is not base context, contact a dev.");

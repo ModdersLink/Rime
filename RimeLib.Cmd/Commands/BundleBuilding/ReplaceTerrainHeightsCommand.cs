@@ -65,7 +65,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             var s_Building = (BundleBuildingContext)p_Context;
             var s_Sb = (SbBuildingContext?)s_Building.Parent;
 
-            if (s_Sb?.Parent is not BaseContext s_Base)
+            if (s_Sb?.Base is not { } s_Base)
             {
                 p_Writer.WriteLine("Parent context is invalid.");
                 return false;

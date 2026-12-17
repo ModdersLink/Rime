@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
@@ -15,6 +16,14 @@ namespace RimeLib.Cmd
     internal static class MountedGames
     {
         private static readonly ConditionalWeakTable<IEngineMounter, GameTypes> s_Games = new();
+
+        // The internal name mount_game was given, with types or (for extraction only) without.
+        private static readonly ConditionalWeakTable<IEngineMounter, string> s_Names = new();
+
+        public static void SetName(IEngineMounter p_Mounter, string p_Game) => s_Names.AddOrUpdate(p_Mounter, p_Game);
+
+        /// <summary>The internal name the game was mounted with.</summary>
+        public static string? NameOf(IEngineMounter p_Mounter) => s_Names.TryGetValue(p_Mounter, out var s_Name) ? s_Name : null;
 
         /// <summary>Loads a game's types and checks they are for this engine; says why not to the writer.</summary>
         public static bool TryLoad(string p_Game, EngineType p_Engine, TextWriter p_Writer, [NotNullWhen(true)] out GameTypes? p_Types)

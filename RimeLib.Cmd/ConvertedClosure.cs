@@ -84,7 +84,7 @@ namespace RimeLib.Cmd
         public static ConvertedClosure? Create(BundleBuildingContext p_Context, int p_Id, IReadOnlyList<string> p_SkipPrefixes, (string From, string To)? p_Move, TextWriter p_Log)
         {
             var s_SbBuildingContext = (SbBuildingContext)p_Context.Parent!;
-            var s_BaseContext = (BaseContext)s_SbBuildingContext.Parent!;
+            var s_BaseContext = s_SbBuildingContext.Base;
 
             if (!s_BaseContext.GetMounters().TryGetValue(p_Id, out var s_Mounter))
             {
@@ -711,17 +711,11 @@ namespace RimeLib.Cmd
                 p_Log.WriteLine($"DROPPED {s_Count} {s_What} without its asset");
         }
 
-        /// <summary>The mounted game of the bundle's engine, which the converted content may use content of.</summary>
+        /// <summary>The game the superbundle is for, which the converted content may use content of.</summary>
         private (int Id, IEngineMounter Game)? TargetGame()
         {
             var s_SbContext = (SbBuildingContext)m_Context.Parent!;
-            foreach (var (s_Id, s_Game) in ((BaseContext)s_SbContext.Parent!).GetMounters())
-            {
-                if (s_Game.GetEngineType() == s_SbContext.EngineType)
-                    return (s_Id, s_Game);
-            }
-
-            return null;
+            return (s_SbContext.MounterId, s_SbContext.Mounter);
         }
 
         /// <summary>

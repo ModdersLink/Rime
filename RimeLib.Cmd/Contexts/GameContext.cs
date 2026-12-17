@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using Newtonsoft.Json;
+using RimeLib.Cmd.Commands.Base;
 using RimeLib.Cmd.Commands.Game;
 using RimeLib.Terrain.Resources;
 using RimeLib.Content.Frostbite;
@@ -33,6 +34,9 @@ namespace RimeLib.Cmd.Contexts
 
         internal IEngineMounter GetMounter() => m_Mounter;
 
+        /// <summary>The game's id among the mounted games.</summary>
+        internal int Id => m_Id;
+
         /// <summary>
         /// GameContext constructor
         /// </summary>
@@ -51,6 +55,7 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<ListMountedSbCommand>();
             RegisterCommand<VerifySuperbundleCommand>();
             RegisterCommand<ExtractEbxTypesCommand>();
+            RegisterCommand<BuildSbCommand>();
             RegisterCommand<ListBundlesCommand>();
             RegisterCommand<MountBundleCommand>();
             RegisterCommand<MountAllBundlesCommand>();
