@@ -246,6 +246,29 @@ namespace RimeLib.Tests.CodeGen
         }
 
         [Fact]
+        public void Fb2013_2_ImportsNoModuleOfOnlySharedMathTypes()
+        {
+            // As extracted from EBX: the math types in Core, which a game with interfaces holds as the shared classes.
+            var s_Schema = new GameSchema
+            {
+                Game = "TestGame", Engine = "Frostbite2013_2", Types =
+                [
+                    new TypeSchema { Name = "Vec3", Kind = TypeKind.Struct, Module = "Core", Alignment = 16, Size = 16,
+                        Fields = [new FieldSchema { Name = "x", Type = "Float32", Offset = 0 }, new FieldSchema { Name = "y", Type = "Float32", Offset = 4 }, new FieldSchema { Name = "z", Type = "Float32", Offset = 8 }] },
+                    new TypeSchema { Name = "CgPoint", Kind = TypeKind.Struct, Module = "Render", Alignment = 16, Size = 16,
+                        Fields = [new FieldSchema { Name = "Position", Type = "Vec3", Offset = 0 }] },
+                ],
+            };
+            var s_View = RimeLib.CodeGen.Shared.SharedModel.Build([s_Schema]).For("TestGame");
+
+            var s_Files = TypeGenerator.EmitAll(s_Schema, p_Shared: s_View).ToDictionary(p_F => p_F.Path, p_F => p_F.Text);
+
+            Assert.Equal(["CgPoint.cs"], s_Files.Keys);
+            Assert.DoesNotContain("using fb.Core;", s_Files["CgPoint.cs"]);
+            Assert.Contains("Types.Vec3", s_Files["CgPoint.cs"]);
+        }
+
+        [Fact]
         public void GameProject_WontReplaceAProjectItDidntGenerate()
         {
             var s_Folder = Directory.CreateTempSubdirectory("rime-codegen-").FullName;

@@ -113,8 +113,10 @@ namespace RimeLib.Tests.CodeGen
             var s_Schema = Extract();
             var s_Text = TypeGenerator.EmitAll(s_Schema).Single(p_F => p_F.Path == "CgDerived.cs").Text;
 
-            // The float array counts as Core; the type's own module is never imported.
-            Assert.Contains("using RimeLib.Serialization;\n\nusing fb.Core;\n\nnamespace", s_Text);
+            // The float array would count as Core, but the game has no Core type, so no fb.Core namespace to import;
+            // the type's own module is never imported.
+            Assert.Contains("using RimeLib.Serialization;\n\n\nnamespace", s_Text);
+            Assert.DoesNotContain("using fb.Core;", s_Text);
             Assert.Contains("namespace fb.RimeCodeGenTest;\n\n[ContainerType(8, 64)]\npublic class CgDerived\n\t: fb.RimeCodeGenTest.CgBase\n{\n", s_Text);
             Assert.Contains("\tpublic CgDerived()\n\t{\n\t\t//CgBase\n\t\tPriority = 7;\n\t}\n\t\n", s_Text);
             Assert.Contains("\tpublic CgPair Pair { get; set; } = new()\n\t{\n\t\tb = 2.500f,\n\t\ta = 1.000f,\n\t};\n", s_Text);

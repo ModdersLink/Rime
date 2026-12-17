@@ -79,7 +79,7 @@ public sealed class GameTypes : IGameTypes
 
     private static FrozenDictionary<string, Type> ContainerTypes(Assembly p_Assembly)
     {
-        // The shared math classes (MathTypes.cs) are every game's.
+        // The shared math classes (RimeLib.Serialization/Math) are every game's.
         var s_Types = new Dictionary<string, Type>(StringComparer.Ordinal)
         {
             [nameof(Vec2)] = typeof(Vec2), [nameof(Vec3)] = typeof(Vec3), [nameof(Vec4)] = typeof(Vec4),

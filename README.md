@@ -66,12 +66,14 @@ builds the rest:
 # 1. Build the REPL. It doesn't need any game's types, and builds every engine project with it.
 dotnet build Utils/RimeREPL/RimeREPL.csproj -c Debug
 
-# 2. Generate the shared interfaces and every game's types assembly from schemas/,
-#    add them to the solution and build them into bin/Debug.
+# 2. Generate the shared interfaces and every game's types project from schemas/ into an output folder.
+#    generate_types only writes files: it builds nothing and doesn't touch the solution.
 cd /path/to/Rime
-echo "generate_types schemas" | dotnet bin/Debug/RimeREPL.dll
+echo "generate_types schemas /tmp/rime-types" | dotnet bin/Debug/RimeREPL.dll
 
-# 3. Build everything else.
+# 3. Copy the output next to the solution (each game's project folder, and Generated/ over
+#    RimeLib.Serialization.Types/Generated), add any new game project to the solution, and build.
+cp -r /tmp/rime-types/RimeLib.Serialization.* .
 dotnet build RimeLibLite.sln -c Debug
 ```
 
@@ -251,11 +253,13 @@ references hold are filled in from the other schemas in the same folder, by type
 If the file exists, the new schema is **merged** into it, not replacing it: EBX gives the file layout of every
 type it has, defaults and types from other sources are kept, and nothing is dropped.
 
-**3. Generate.** This regenerates the shared interfaces and *every* game's assembly (the interfaces are the
-union of all of them), adds new projects to `RimeLibLite.sln` and builds them.
+**3. Generate.** This regenerates the shared interfaces and *every* game's project (the interfaces are the
+union of all of them) into an output folder. It only writes files: copy them next to the solution (each
+`RimeLib.Serialization.<Game>/`, and `RimeLib.Serialization.Types/Generated` over the project's own), add a new
+game's project to `RimeLibLite.sln`, and build.
 
 ```
-> generate_types schemas
+> generate_types schemas /tmp/rime-types
 ```
 
 **4. Read `schemas/conflicts.md`.** It lists what the schemas couldn't decide: fields whose type differs
@@ -274,8 +278,8 @@ games have (often a rename). Resolve them in `schemas/overrides.json`:
 ```
 
 Hand-written members for a generated class (e.g. `Vec3.ToString()` in Venice) go in
-`schemas/members/<Game>/<Type>.cs` and are inserted at the end of the class. Then run `generate_types schemas`
-again. A name in `overrides.json` that no longer exists fails generation, so stale overrides can't linger.
+`schemas/members/<Game>/<Type>.cs` and are inserted at the end of the class. Then run `generate_types` again
+and copy the output. A name in `overrides.json` that no longer exists fails generation, so stale overrides can't linger.
 
 **5. Check it.** Mount with the name, which now loads the types, and round-trip a level's partitions: each is
 read with the game's types and written back, and the bytes compared with the shipped ones.
@@ -290,7 +294,7 @@ It reports each partition as identical, same content, or failed; give it an outp
 to keep the shipped and written bytes of the ones that differ.
 
 **6. Commit** the schema, `overrides.json`, `members/`, `conflicts.md` and `RimeLib.Serialization.Types/Generated`.
-The game project itself stays out of git; others get it by running `generate_types schemas`.
+The game project itself stays out of git; others get it by running `generate_types` and copying the output.
 
 Do not edit generated files by hand: neither a game's `fb/` folder nor `RimeLib.Serialization.Types/Generated`.
 Change the schema, the overrides or the members and regenerate. The hand-written parts of

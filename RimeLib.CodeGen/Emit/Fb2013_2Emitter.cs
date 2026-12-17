@@ -47,13 +47,22 @@ public sealed class Fb2013_2Emitter(GameSchema p_Schema, IReadOnlyDictionary<str
     /// fbc ordered these by the executable's field order, which the generated types don't keep, so this
     /// order matches most files, not all.
     /// </summary>
+    private HashSet<string> EmittedModules => m_EmittedModules ??= Schema.Types
+        .Where(p_T => p_T.Module != null && (Shared == null || !SharedModel.MathTypes.Contains(p_T.Name)))
+        .Select(p_T => p_T.Module!)
+        .ToHashSet(StringComparer.Ordinal);
+
+    private HashSet<string>? m_EmittedModules;
+
     private List<string> ReferencedModules(TypeSchema p_Type)
     {
         var s_Modules = new List<string>();
 
+        // Only a module with a class of the game's own: with interfaces the math types (Core's) are the shared
+        // classes, so a game may have no fb.Core namespace for a using to name.
         void Add(string? p_Module)
         {
-            if (p_Module != null && p_Module != p_Type.Module && !s_Modules.Contains(p_Module))
+            if (p_Module != null && p_Module != p_Type.Module && !s_Modules.Contains(p_Module) && EmittedModules.Contains(p_Module))
                 s_Modules.Add(p_Module);
         }
 

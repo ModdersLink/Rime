@@ -128,7 +128,7 @@ public sealed class SharedModel
 
     /// <summary>
     /// The engine's math structs, which every game lays out alike: each is one hand-written class in
-    /// RimeLib.Serialization.Types (<c>MathTypes.cs</c>) that every game's fields hold, with no interface
+    /// RimeLib.Serialization (<c>Math/</c>, namespace RimeLib.Serialization.Types) that every game's fields hold, with no interface
     /// and no class of the game's own. Generation fails if a game lays one out differently.
     /// </summary>
     public static readonly IReadOnlySet<string> MathTypes = new HashSet<string>(StringComparer.Ordinal)

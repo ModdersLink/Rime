@@ -76,8 +76,8 @@ public static class EbxObjects
     private static void Check(object p_Object, string p_Path, Assembly p_Expected)
     {
         var s_Type = p_Object.GetType();
-        // The shared math classes (MathTypes.cs) belong to every game.
-        if (s_Type.Assembly == typeof(EbxObjects).Assembly)
+        // The shared math classes (RimeLib.Serialization/Math) belong to every game.
+        if (s_Type.Assembly == typeof(Vec3).Assembly)
             return;
         if (s_Type.Assembly != p_Expected)
             throw new InvalidOperationException(

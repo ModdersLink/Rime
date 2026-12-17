@@ -5,9 +5,10 @@ using RimeLib.CodeGen.Shared;
 namespace RimeLib.CodeGen.Emit;
 
 /// <summary>
-/// A game's types assembly, <c>RimeLib.Serialization.&lt;Game&gt;</c>: a generated project next to the solution,
-/// its <c>fb/</c> folder emitted from the game's schema, built into the solution's <c>bin/&lt;Configuration&gt;</c>
-/// like every other Rime assembly. See PLAN_MULTIGAME.md.
+/// What <c>generate_types</c> writes into an output folder, to be copied next to the solution by hand: the shared
+/// interfaces and enums (<c>RimeLib.Serialization.Types/Generated</c>), and per game the project
+/// <c>RimeLib.Serialization.&lt;Game&gt;</c> (its csproj, <c>fb/</c> and <c>Game/</c>). Nothing is built or added to
+/// the solution here. See PLAN_MULTIGAME.md.
 /// </summary>
 public static class GameProject
 {
@@ -20,12 +21,13 @@ public static class GameProject
     public const string TypesProject = "RimeLib.Serialization.Types";
 
     /// <summary>
-    /// Replaces the generated interfaces and enums of <see cref="TypesProject"/> (its <c>Generated/</c> folder;
-    /// nothing else of the project); returns how many files.
+    /// Writes the shared interfaces and enums to <c>&lt;output&gt;/RimeLib.Serialization.Types/Generated</c>, replacing
+    /// an earlier generation there; returns how many files. The project itself is hand-written and not written:
+    /// copy the folder over its <c>Generated/</c>.
     /// </summary>
-    public static int WriteShared(SharedModel p_Model, string p_SolutionDirectory)
+    public static int WriteShared(SharedModel p_Model, string p_OutputDirectory)
     {
-        var s_Directory = Path.Combine(p_SolutionDirectory, TypesProject, "Generated");
+        var s_Directory = Path.Combine(p_OutputDirectory, TypesProject, "Generated");
         if (Directory.Exists(s_Directory))
             foreach (var s_File in Directory.EnumerateFiles(s_Directory, "*.cs", SearchOption.AllDirectories))
                 File.Delete(s_File);
@@ -43,15 +45,15 @@ public static class GameProject
     }
 
     /// <summary>
-    /// Writes the project, its classes (<c>fb/</c>) and their enum mappings and factory (<c>Game/</c>) under
-    /// <paramref name="p_SolutionDirectory"/>, replacing those of an earlier generation; returns the project
-    /// file's path.
+    /// Writes the project file, its classes (<c>fb/</c>) and their enum mappings and factory (<c>Game/</c>) under
+    /// <paramref name="p_OutputDirectory"/>, replacing those of an earlier generation; returns the project file's
+    /// path. The project isn't built or added to a solution.
     /// </summary>
     /// <exception cref="InvalidOperationException">The project folder holds a project that wasn't generated.</exception>
-    public static string Write(GameSchema p_Schema, GameView p_Shared, string p_SolutionDirectory, IReadOnlyDictionary<string, string>? p_Members = null)
+    public static string Write(GameSchema p_Schema, GameView p_Shared, string p_OutputDirectory, IReadOnlyDictionary<string, string>? p_Members = null)
     {
         var s_Name = ProjectName(p_Schema.Game);
-        var s_Directory = Path.Combine(p_SolutionDirectory, s_Name);
+        var s_Directory = Path.Combine(p_OutputDirectory, s_Name);
         var s_ProjectFile = Path.Combine(s_Directory, s_Name + ".csproj");
         var s_Types = Path.Combine(s_Directory, "fb");
         var s_Game = Path.Combine(s_Directory, "Game");
