@@ -290,3 +290,5 @@ MEMORIES.md
 
 RimeLib.Serialization.*/
 !RimeLib.Serialization.Types
+# The engine projects match the pattern above but are source, not generated.
+!RimeLib.Serialization.Frostbite*/

@@ -83,7 +83,7 @@ public static class GameProject
             "\n" +
             $"    {c_Marker} from schemas/{p_Schema.Game}.json: the {p_Schema.Game} fb types. Don't edit; regenerate. -->\n" +
             "    <PropertyGroup>\n" +
-            "        <TargetFramework>net10.0</TargetFramework>\n" +
+            "        <TargetFramework>net11.0</TargetFramework>\n" +
             "        <ImplicitUsings>enable</ImplicitUsings>\n" +
             "        <Nullable>enable</Nullable>\n" +
             "        <OutputPath>$(SolutionDir)\\bin\\$(Configuration)</OutputPath>\n" +

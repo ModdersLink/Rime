@@ -1,43 +1,62 @@
-# build-release.ps1 — build a COMPLETE RimeREPL CLI release into dist/.
+# build-release.ps1 — build a complete RimeREPL release into dist/.
 #
-# Why this exists: RimeREPL only *references* the Content + Serialization support
-# assemblies, so a plain `dotnet build` of RimeREPL does NOT build the other
-# Frostbite2_0 support assemblies (Texture/Shader/Havok/Mesh/Toolkit). Those are loaded
-# dynamically at mount time (LoadSupportAssembly), so if their DLLs aren't next to
-# RimeREPL.exe the matching commands silently don't register — e.g. `dump_texture` needs
-# RimeLib.Texture.Frostbite2_0.dll. This script builds RimeREPL + every Frostbite2_0
-# support assembly into one folder, ready to zip and ship.
+# RimeREPL references neither the engine assemblies (RimeLib.<Area>.Frostbite*) nor the game
+# types assemblies (RimeLib.Serialization.<Game>): it loads both from its own folder at run time.
+# So a release is RimeREPL plus every one of them, published into one folder:
 #
-# Usage:  pwsh ./build-release.ps1     (or right-click → Run with PowerShell)
+#   1. Build RimeREPL. This also builds every engine project into bin/<Configuration>.
+#   2. Generate the game types from schemas/ with the REPL's generate_types. The game projects
+#      are gitignored, so they don't exist until this runs; without them no partition can be read.
+#   3. Publish RimeREPL (self-contained), every engine project and every game project into dist/.
+#
+# CI runs this script too (.github/workflows/build.yml).
+#
+# Usage:  pwsh ./build-release.ps1 [-Runtime win-x64] [-Configuration Release]
+
+param(
+    [string]$Runtime = "win-x64",
+    [string]$Configuration = "Release"
+)
 
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 $dist = Join-Path $PSScriptRoot "dist"
+$bin = Join-Path $PSScriptRoot "bin/$Configuration"
 if (Test-Path $dist) { Remove-Item -Recurse -Force $dist }
 
-# RimeREPL first (the exe + base libs), then EVERY Frostbite2_0 support assembly. ALL of
-# them (Content, Serialization, Texture, Shader, Havok, Mesh, Toolkit) are loaded
-# dynamically at mount time, not referenced by RimeREPL — so each must be built explicitly
-# or it won't be in the output (e.g. without Content.Frostbite2_0.dll, mount_game fails).
-$projects = @(
-    "Utils\RimeREPL\RimeREPL.csproj"
-    "RimeLib.Content.Frostbite2_0\RimeLib.Content.Frostbite2_0.csproj"
-    "RimeLib.Serialization.Frostbite2_0\RimeLib.Serialization.Frostbite2_0.csproj"
-    "RimeLib.Texture.Frostbite2_0\RimeLib.Texture.Frostbite2_0.csproj"
-    "RimeLib.Shader.Frostbite2_0\RimeLib.Shader.Frostbite2_0.csproj"
-    "RimeLib.Havok.Frostbite2_0\RimeLib.Havok.Frostbite2_0.csproj"
-    "RimeLib.Mesh.Frostbite2_0\RimeLib.Mesh.Frostbite2_0.csproj"
-    "RimeLib.Terrain.Frostbite2_0\RimeLib.Terrain.Frostbite2_0.csproj"
-    "RimeLib.Toolkit.Frostbite2_0\RimeLib.Toolkit.Frostbite2_0.csproj"
-)
+function Invoke-Dotnet {
+    dotnet @args
+    if ($LASTEXITCODE -ne 0) { throw "dotnet $($args -join ' ') failed" }
+}
 
-foreach ($p in $projects) {
-    Write-Host "==> building $p" -ForegroundColor Cyan
-    dotnet build $p -c Release -o $dist --nologo
-    if ($LASTEXITCODE -ne 0) { throw "build failed: $p" }
+# 1. The REPL, with every engine project.
+Write-Host "==> building RimeREPL ($Configuration)" -ForegroundColor Cyan
+Invoke-Dotnet build Utils/RimeREPL/RimeREPL.csproj -c $Configuration --nologo
+
+# 2. The game types.
+$games = Get-ChildItem schemas -Filter *.json | Where-Object { $_.Name -ne "overrides.json" } | ForEach-Object { $_.BaseName }
+Write-Host "==> generating game types: $($games -join ', ')" -ForegroundColor Cyan
+"generate_types schemas" | dotnet (Join-Path $bin "RimeREPL.dll") | Write-Host
+
+# Piped mode keeps going after a failed command and exits with 0, so check the result.
+foreach ($game in $games) {
+    if (-not (Test-Path (Join-Path $bin "RimeLib.Serialization.$game.dll"))) {
+        throw "generate_types did not build RimeLib.Serialization.$game (see its output above)"
+    }
+}
+
+# 3. Publish everything into dist/.
+Write-Host "==> publishing RimeREPL ($Runtime)" -ForegroundColor Cyan
+Invoke-Dotnet publish Utils/RimeREPL/RimeREPL.csproj -c $Configuration -r $Runtime --self-contained true -p:UseAppHost=true -o $dist --nologo
+
+$libraries = @(Get-ChildItem -Directory -Filter "RimeLib.*.Frostbite*" | ForEach-Object { "$($_.Name)/$($_.Name).csproj" })
+$libraries += $games | ForEach-Object { "RimeLib.Serialization.$_/RimeLib.Serialization.$_.csproj" }
+
+foreach ($project in $libraries) {
+    Write-Host "==> publishing $project" -ForegroundColor Cyan
+    Invoke-Dotnet publish $project -c $Configuration -r $Runtime --self-contained false -o $dist --nologo
 }
 
 Write-Host ""
 Write-Host "Release ready in: $dist" -ForegroundColor Green
-Write-Host "Contains RimeREPL.exe + all Frostbite2_0 support DLLs (so replace_resource AND"
-Write-Host "dump_texture/dump_resource/dump_partition_json/etc. all work). Zip dist/ to share."
+Write-Host "RimeREPL, $($libraries.Count - $games.Count) engine assemblies and the types of $($games -join ', ')."
