@@ -135,17 +135,8 @@ namespace RimeLib.Cmd.Contexts
 
         public EngineType EngineType;
 
-        /// <summary>The game the superbundle is for, as build_sb named it; null when it named none.</summary>
-        public RimeLib.Serialization.Types.GameTypes? Game { get; init; }
-
-        /// <summary>The game partitions are made for; says how to name it when build_sb was given none.</summary>
-        internal bool RequireGame(TextWriter p_Writer, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out RimeLib.Serialization.Types.GameTypes? p_Game)
-        {
-            p_Game = Game;
-            if (p_Game == null)
-                p_Writer.WriteLine("This makes partitions for a game: name its internal name when building the superbundle (build_sb <name> <engine> <output_path> <cas> Warsaw).");
-            return p_Game != null;
-        }
+        /// <summary>The game the superbundle is for, as build_sb named it: its partitions are made and read with its types.</summary>
+        public required RimeLib.Serialization.Types.GameTypes Game { get; init; }
 
         /// <summary>Per level partition built so far, the meshes its mesh variation database's keys cover.</summary>
         internal Dictionary<string, IReadOnlyCollection<string>> DerivedMeshes { get; } = new(StringComparer.OrdinalIgnoreCase);

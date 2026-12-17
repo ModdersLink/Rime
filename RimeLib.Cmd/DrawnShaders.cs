@@ -40,7 +40,7 @@ namespace RimeLib.Cmd
             {
                 try
                 {
-                    var s_Partition = s_Walk.m_Converter.Read(s_Name, s_Variant, MountedGames.Of(s_Walk.m_Mounter));
+                    var s_Partition = s_Walk.m_Converter.Read(s_Name, s_Variant, MountedGames.TypesOf(s_Walk.m_Mounter));
                     s_Walk.m_Partitions[s_Partition.PartitionGuid] = s_Partition;
                     s_Own.Add(s_Partition);
                 }
@@ -105,7 +105,7 @@ namespace RimeLib.Cmd
             try
             {
                 if (m_Mounter.TryGetPartitionByGuid(p_Guid, out var s_Name, out var s_Mounted))
-                    s_Partition = PartitionCache.Parse(m_Converter, s_Name, s_Mounted.FirstVariant, MountedGames.Of(m_Mounter));
+                    s_Partition = PartitionCache.Parse(m_Converter, s_Name, s_Mounted.FirstVariant, MountedGames.TypesOf(m_Mounter));
             }
             catch (Exception)
             {

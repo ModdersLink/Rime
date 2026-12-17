@@ -59,8 +59,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 return false;
             }
 
-            if (!s_Sb.RequireGame(p_Writer, out var s_Types))
-                return false;
+            var s_Types = s_Sb.Game;
 
             var s_Engine = s_Sb.EngineType;
             var s_TargetReader = EngineInterfaceRegistry.Create<IPartitionConverter>(s_Engine);
@@ -74,7 +73,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             }
 
             var s_Level = s_TargetReader.FromPartitionObject(s_Name, s_Variant, s_Types);
-            if (Read(s_SourceGame, s_SourceReader, Minimap!.ToLowerInvariant(), MountedGames.Of(s_SourceGame)) is not { } s_SourceMinimap
+            if (Read(s_SourceGame, s_SourceReader, Minimap!.ToLowerInvariant(), MountedGames.TypesOf(s_SourceGame)) is not { } s_SourceMinimap
                 || EngineInterfaceRegistry.Create<IMinimapSource>(s_SourceGame.GetEngineType()).Read(s_SourceMinimap) is not var (s_SourceTexture, s_Frame))
             {
                 p_Writer.WriteLine($"Game {Source} has no minimap asset '{Minimap}'.");
@@ -131,7 +130,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             return true;
         }
 
-        private static DatabasePartitionBase? Read(IEngineMounter p_Game, IPartitionConverter p_Reader, string p_Name, IContainerTypeResolver? p_Types) =>
+        private static DatabasePartitionBase? Read(IEngineMounter p_Game, IPartitionConverter p_Reader, string p_Name, IContainerTypeResolver p_Types) =>
             p_Game.TryGetPartition(p_Name, out var s_Partition) ? p_Reader.Read(p_Name, s_Partition.FirstVariant, p_Types) : null;
 
         /// <summary>The texture of a texture asset, which is named after its partition, with its chunk.</summary>

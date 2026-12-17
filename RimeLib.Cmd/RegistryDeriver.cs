@@ -34,7 +34,7 @@ namespace RimeLib.Cmd
         public Dictionary<GUID, string?> PartitionNames { get; } = new();
 
         private readonly IPartitionConverter m_Converter;
-        private readonly IContainerTypeResolver? m_Types;
+        private readonly IContainerTypeResolver m_Types;
         private readonly ILevelIndexes m_Indexes;
         private readonly AssetReferenceScanner m_Scanner;
         private readonly Func<string, IObjectVariant?>? m_Override;
@@ -56,7 +56,7 @@ namespace RimeLib.Cmd
             Mounter = p_Mounter;
             var s_Engine = p_Mounter.GetEngineType();
             m_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(s_Engine);
-            m_Types = MountedGames.Of(p_Mounter);
+            m_Types = MountedGames.TypesOf(p_Mounter);
             m_Indexes = EngineInterfaceRegistry.Create<ILevelIndexes>(s_Engine);
             Rules = EngineInterfaceRegistry.Create<IRegistryRules>(s_Engine);
             m_Scanner = new AssetReferenceScanner(p_Mounter, m_Converter, TryCreate<ITextureConverter>(s_Engine), TryCreate<IMeshConverter>(s_Engine));

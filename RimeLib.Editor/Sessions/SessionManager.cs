@@ -40,8 +40,8 @@ public sealed class SessionManager
         if (!AssemblyUtils.LoadEngine(p_Options.Engine))
             throw new NotSupportedException($"The {p_Options.Engine} engine is not supported, or its support files are missing.");
 
-        // The game's types (GameName); the engine's own where the game has no name yet.
-        p_Progress?.Report(new SessionProgress($"Loading {p_Options.GameName ?? p_Options.Engine.ToString()} types"));
+        // The game's types (GameName); a game without one can't be opened, the engines having no types of their own.
+        p_Progress?.Report(new SessionProgress($"Loading {p_Options.GameName} types"));
         var s_Types = RimeLib.Modding.GameTypeLoading.For(p_Options.Engine, p_Options.GameName);
 
         var s_Mounter = EngineInterfaceRegistry.Create<IEngineMounter>(p_Options.Engine);

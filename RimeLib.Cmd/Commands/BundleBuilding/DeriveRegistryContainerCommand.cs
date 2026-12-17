@@ -44,8 +44,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 return false;
             }
 
-            if (!s_SbContext.RequireGame(p_Writer, out var s_Types))
-                return false;
+            var s_Types = s_SbContext.Game;
 
             var s_BundleName = s_BundleContext.BundleName.ToLowerInvariant();
             var s_Root = (Partition ?? (s_BundleName.StartsWith("win32/") ? s_BundleName["win32/".Length..] : s_BundleName)).ToLowerInvariant();

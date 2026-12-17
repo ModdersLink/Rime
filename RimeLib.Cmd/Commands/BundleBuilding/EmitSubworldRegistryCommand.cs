@@ -37,8 +37,9 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             var s_SbContext = (SbBuildingContext)s_BundleContext.Parent!;
 
             var s_Builder = Require<IRegistryContainerBuilder>(s_SbContext.EngineType, p_Writer);
-            if (s_Builder == null || !s_SbContext.RequireGame(p_Writer, out var s_Types))
+            if (s_Builder == null)
                 return false;
+            var s_Types = s_SbContext.Game;
 
             var s_Generated = s_BundleContext.GetGeneratedRegistry();
             var s_Registry = s_Generated == null ? null : s_Builder.Read(s_Generated);

@@ -75,7 +75,7 @@ public sealed class ProjectGame
 
     /// <summary>
     /// The game's internal name (<c>Warsaw</c>), which names its types assembly
-    /// (<c>RimeLib.Serialization.Warsaw</c>, PLAN_MULTIGAME.md), or none.
+    /// (<c>RimeLib.Serialization.Warsaw</c>, PLAN_MULTIGAME.md). Opening the game needs it; older files may lack it.
     /// </summary>
     public string? GameName { get; set; }
 

@@ -9,7 +9,7 @@ using RimeLib.Frostbite;
 
 namespace RimeLib.UI.ViewModels.Dialogs;
 
-/// <summary>Add Game: the install folder, its engine, optional bindings and a display name.</summary>
+/// <summary>Add Game: the install folder, its engine, its internal name (which names its types) and a display name.</summary>
 public sealed partial class AddGameDialogViewModel : DialogViewModel
 {
     public AddGameDialogViewModel(IDialogService p_Dialogs, IReadOnlyList<RecentGame> p_RecentGames) : base(p_Dialogs)
@@ -64,6 +64,8 @@ public sealed partial class AddGameDialogViewModel : DialogViewModel
         Validate();
     }
 
+    partial void OnGameNameChanged(string value) => Validate();
+
     partial void OnNameChanged(string value) => Validate();
 
     private string? m_SuggestedName;
@@ -79,6 +81,7 @@ public sealed partial class AddGameDialogViewModel : DialogViewModel
     {
         Problem = string.IsNullOrWhiteSpace(GamePath) ? "Choose the game's folder."
             : !Directory.Exists(GamePath.Trim()) ? "That folder doesn't exist."
+            : string.IsNullOrWhiteSpace(GameName) ? "Enter the game's internal name: Venice (BF3), Warsaw (BF4) or Havana (Hardline)."
             : string.IsNullOrWhiteSpace(Name) ? "Enter a name."
             : null;
     }

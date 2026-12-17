@@ -560,6 +560,10 @@ public class EbxReader : IDisposable
 
         string? s_EnumValueName = null;
 
+        // Discrepancy: TypeDescriptor.FieldCount is only the count's low byte. Bit 8 is the top bit of the
+        // alignment byte (0x84 for an alignment of 4), so an enum of more than 255 members is cut short here:
+        // Hardline's InputConceptIdentifiers (265) reads as 9 and StatEvent (423) as 167, and their higher values
+        // throw below. EbxSchemaReader decodes the bit, so Havana's types hold every member.
         for (var i = p_Descriptor.LayoutDescriptor; i < (p_Descriptor.LayoutDescriptor + p_Descriptor.FieldCount); ++i)
         {
             if (p_Value == m_FieldDescriptors[(int) i].Offset)

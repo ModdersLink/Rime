@@ -62,21 +62,26 @@ namespace RimeLib.Tests.CodeGen
                 Type("array", FieldType.Array, 13, 1, 4, 4),
             };
 
-            var s_Strings = Encoding.UTF8.GetBytes(string.Join('\0', s_Fields.Select(p_F => p_F.Name).Concat(s_Types.Select(p_T => p_T.Name)).Distinct()) + "\0");
+            return Partition(s_Fields, s_Types);
+        }
+
+        private static byte[] Partition(List<FieldDescriptor> p_Fields, List<TypeDescriptor> p_Types)
+        {
+            var s_Strings = Encoding.UTF8.GetBytes(string.Join('\0', p_Fields.Select(p_F => p_F.Name).Concat(p_Types.Select(p_T => p_T.Name)).Distinct()) + "\0");
 
             using var s_Stream = new MemoryStream();
             using var s_Writer = new RimeWriter(s_Stream, p_ShouldDispose: false);
             new StreamingPartitionHeader
             {
                 Magic = 0x0FB2D1CE,
-                FieldDescriptorCount = (ushort)s_Fields.Count,
-                TypeDescriptorCount = (ushort)s_Types.Count,
+                FieldDescriptorCount = (ushort)p_Fields.Count,
+                TypeDescriptorCount = (ushort)p_Types.Count,
                 TypeStringTableSize = (ushort)s_Strings.Length,
             }.Serialize(s_Writer);
             s_Writer.Align(16);
             s_Writer.Write(s_Strings);
-            s_Fields.ForEach(p_F => p_F.Serialize(s_Writer));
-            s_Types.ForEach(p_T => p_T.Serialize(s_Writer));
+            p_Fields.ForEach(p_F => p_F.Serialize(s_Writer));
+            p_Types.ForEach(p_T => p_T.Serialize(s_Writer));
             s_Writer.Flush();
             return s_Stream.ToArray();
         }
@@ -106,6 +111,21 @@ namespace RimeLib.Tests.CodeGen
             Assert.Equal([("CgMode_Off", 0L), ("CgMode_On", 1L)], s_Types["CgMode"].Members);
             Assert.Equal(EbxTypeKind.Struct, s_Types["CgVec"].Kind);
             Assert.Equal(EbxTypeKind.Array, s_Types["array"].Kind);
+        }
+
+        [Fact]
+        public void SchemaReader_ReadsBit8OfAFieldCountFromTheAlignmentByte()
+        {
+            // As Hardline stores InputConceptIdentifiers: 265 members, the count's low byte (9) in the count
+            // and its bit 8 in the alignment byte's top bit (4 | 0x80).
+            var s_Fields = Enumerable.Range(0, 265).Select(p_I => Field($"Concept{p_I}", FieldType.Void, 0, p_I)).ToList();
+            var s_Types = new List<TypeDescriptor> { Type("Concepts", FieldType.Enum, 0, 9, 0x84, 4) };
+
+            var s_Enum = Assert.Single(new EbxSchemaReader().ReadTypes(Partition(s_Fields, s_Types))!);
+
+            Assert.Equal(265, s_Enum.Members.Count);
+            Assert.Equal(("Concept264", 264L), s_Enum.Members[^1]);
+            Assert.Equal(4, s_Enum.Alignment);
         }
 
         [Fact]

@@ -56,15 +56,16 @@ public class ContainerTypeResolverTest
     [Fact]
     public void EngineTypes_WinOverBindings_AndDontLeakAcrossEngines()
     {
-        // A type every engine assembly defines: the 2013.2 registry gives its own, the 2.0 resolver its own.
+        // A 2013.2 engine type: its registry gives its own over a binding's, and the 2.0 resolver, whose engine
+        // types are gone (phase 5), doesn't find it.
         var s_Name = typeof(Registry2013).Assembly.GetTypes()
             .Where(p_Type => p_Type.GetCustomAttribute<ContainerTypeAttribute>() != null)
             .Select(p_Type => p_Type.Name)
-            .First(p_Name => Resolver2_0.Instance.FindType(p_Name) != null);
+            .First();
 
         var s_Registry = new Registry2013([Binding("GameD", s_Name, "Shadow")]);
 
         Assert.Same(typeof(Registry2013).Assembly, s_Registry.FindType(s_Name)!.Assembly);
-        Assert.Same(typeof(Resolver2_0).Assembly, Resolver2_0.Instance.FindType(s_Name)!.Assembly);
+        Assert.Null(Resolver2_0.Instance.FindType(s_Name));
     }
 }

@@ -26,7 +26,7 @@ namespace RimeLib.Cmd.Commands.Game
         [CommandArgument(Description = "Directory to write differing partitions to (shipped and written), for inspection.", Optional = true)]
         public DirectoryInfo? Output { get; set; }
 
-        [CommandArgument(Description = "The game's internal name (Warsaw): read with its generated types, RimeLib.Serialization.<name>, instead of the engine's.", Optional = true)]
+        [CommandArgument(Description = "The game's internal name (Warsaw): read with its generated types, RimeLib.Serialization.<name>, instead of the mounted game's.", Optional = true)]
         public string? Game { get; set; }
 
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
@@ -35,20 +35,17 @@ namespace RimeLib.Cmd.Commands.Game
             var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(s_Mounter.GetEngineType());
             var s_Generator = EngineInterfaceRegistry.Create<IPartitionGenerator>(s_Mounter.GetEngineType());
 
-            // The game named here, else the one mount_game named, else the engine's own types.
-            IContainerTypeResolver? s_Types = MountedGames.Of(s_Mounter);
+            // The game named here, else the one mount_game named.
+            IContainerTypeResolver s_Types = MountedGames.TypesOf(s_Mounter);
             if (!string.IsNullOrEmpty(Game))
             {
                 if (!MountedGames.TryLoad(Game, s_Mounter.GetEngineType(), p_Writer, out var s_Game))
                     return false;
                 s_Types = s_Game;
             }
-            if (s_Types != null)
-                p_Writer.WriteLine($"Reading with {s_Types}'s types.");
+            p_Writer.WriteLine($"Reading with {s_Types}'s types.");
 
-            DatabasePartitionBase Read(string p_Name, IObjectVariant p_Variant) => s_Types == null
-                ? s_Converter.FromPartitionObject(p_Name, p_Variant)
-                : s_Converter.FromPartitionObject(p_Name, p_Variant, s_Types);
+            DatabasePartitionBase Read(string p_Name, IObjectVariant p_Variant) => s_Converter.FromPartitionObject(p_Name, p_Variant, s_Types);
 
             var s_Names = s_Mounter.TryGetPartition(Name!.ToLowerInvariant(), out _)
                 ? new List<string> { Name!.ToLowerInvariant() }

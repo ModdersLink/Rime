@@ -61,7 +61,7 @@ public static class LevelGenerator
     /// (<see cref="GameTypeLoading.For"/>): what both the headless generator and the editor call, so the same inputs give
     /// the same bytes from either.
     /// </summary>
-    /// <param name="p_GameName">The game's internal name (Warsaw); null reads with the engine's own types.</param>
+    /// <param name="p_GameName">The game's internal name (Warsaw); null takes the one the patches state. One of them must name it.</param>
     public static async Task<LevelGenerationResult> GenerateFromGameAsync(string p_GameFolder, EngineType p_Engine, string? p_GameName,
         LevelGenerationRequest p_Request, IProgress<string>? p_Progress = null)
     {

@@ -98,10 +98,10 @@ namespace RimeLib.Cmd
                 return null;
             }
 
-            if (!MountedGames.Require(s_Mounter, p_Log, out var s_SourceTypes) || !s_SbBuildingContext.RequireGame(p_Log, out var s_TargetTypes))
+            if (!MountedGames.Require(s_Mounter, p_Log, out var s_SourceTypes))
                 return null;
 
-            return new ConvertedClosure(p_Context, s_Mounter, s_SourceTypes, s_TargetTypes, p_SkipPrefixes.ToArray(), p_Move);
+            return new ConvertedClosure(p_Context, s_Mounter, s_SourceTypes, s_SbBuildingContext.Game, p_SkipPrefixes.ToArray(), p_Move);
         }
 
         /// <summary>Converts the named partitions and their closure, and adds them to the bundle.</summary>

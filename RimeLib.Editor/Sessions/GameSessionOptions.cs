@@ -10,8 +10,8 @@ public sealed record GameSessionOptions(string GamePath, EngineType Engine)
 
     /// <summary>
     /// The game's internal name (e.g. "Warsaw"), which names its types assembly,
-    /// <c>RimeLib.Serialization.Warsaw</c> (PLAN_MULTIGAME.md). Sessions read with the engine's own types
-    /// until phase 5 moves them onto the game's.
+    /// <c>RimeLib.Serialization.Warsaw</c> (PLAN_MULTIGAME.md). Sessions read with the game's types, so opening
+    /// one needs it; it is nullable only because older project files may lack it.
     /// </summary>
     public string? GameName { get; init; }
 

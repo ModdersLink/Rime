@@ -35,21 +35,22 @@ namespace RimeLib.Cmd
             return true;
         }
 
-        /// <summary>Reads a partition with a game's types, or with the engine's where there are none.</summary>
-        public static DatabasePartitionBase Read(this IPartitionConverter p_Converter, string p_Name, IObjectVariant p_Variant, IContainerTypeResolver? p_Types) =>
-            p_Types == null ? p_Converter.FromPartitionObject(p_Name, p_Variant) : p_Converter.FromPartitionObject(p_Name, p_Variant, p_Types);
+        /// <summary>Reads a partition with a game's types.</summary>
+        public static DatabasePartitionBase Read(this IPartitionConverter p_Converter, string p_Name, IObjectVariant p_Variant, IContainerTypeResolver p_Types) =>
+            p_Converter.FromPartitionObject(p_Name, p_Variant, p_Types);
 
         /// <summary>Reads a mounted game's partition with the types mount_game named.</summary>
         public static DatabasePartitionBase Read(this IPartitionConverter p_Converter, IEngineMounter p_Game, string p_Name, IObjectVariant p_Variant) =>
-            p_Converter.Read(p_Name, p_Variant, Of(p_Game));
+            p_Converter.Read(p_Name, p_Variant, TypesOf(p_Game));
 
         public static void Set(IEngineMounter p_Mounter, GameTypes p_Types) => s_Games.AddOrUpdate(p_Mounter, p_Types);
 
         public static GameTypes? Of(IEngineMounter p_Mounter) => s_Games.TryGetValue(p_Mounter, out var s_Types) ? s_Types : null;
 
-        /// <summary>The types a mounted game reads with: the ones mount_game named, else the engine's own until phase 5 removes them.</summary>
-        public static IContainerTypeResolver TypesOf(IEngineMounter p_Mounter) =>
-            Of(p_Mounter) ?? (IContainerTypeResolver)RimeLib.Modding.GameTypeLoading.For(p_Mounter.GetEngineType(), null);
+        /// <summary>The types a mounted game reads with, as mount_game named them; the engines have none of their own.</summary>
+        /// <exception cref="InvalidOperationException">The game was mounted without them, which mount_game no longer allows.</exception>
+        public static GameTypes TypesOf(IEngineMounter p_Mounter) =>
+            Of(p_Mounter) ?? throw new System.InvalidOperationException($"'{p_Mounter.GetGamePath()}' has no game types: mount it with its internal name (mount_game <path> <engine> <auto_mount> Warsaw).");
 
         /// <summary>The mounted game's types; says how to name them when mount_game was given none.</summary>
         public static bool Require(IEngineMounter p_Mounter, TextWriter p_Writer, [NotNullWhen(true)] out GameTypes? p_Types)

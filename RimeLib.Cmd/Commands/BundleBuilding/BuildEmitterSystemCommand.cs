@@ -66,8 +66,9 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             }
 
             var s_Rules = Require<IEmitterSystemRules>(s_Sb.EngineType, p_Writer);
-            if (s_Rules == null || !s_Sb.RequireGame(p_Writer, out var s_Types))
+            if (s_Rules == null)
                 return false;
+            var s_Types = s_Sb.Game;
 
             var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(s_Sb.EngineType);
             var s_TemplatePartition = s_Converter.FromPartitionObject(Template!.ToLowerInvariant(), s_TemplateObject.FirstVariant, s_Types);

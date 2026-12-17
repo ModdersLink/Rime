@@ -47,7 +47,7 @@ namespace RimeLib.Cmd
                 if (s_Into.Length == 0)
                     continue;
 
-                var s_Parsed = s_Reader.Read(s_Name, s_Variant, MountedGames.Of(p_Game));
+                var s_Parsed = s_Reader.Read(s_Name, s_Variant, MountedGames.TypesOf(p_Game));
                 foreach (var s_Pool in s_Into)
                     s_Pools[s_Pool].Add(p_Bindings, s_Parsed);
             }

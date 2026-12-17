@@ -71,7 +71,7 @@ public class GameTypesReadWriteTest
         Assert.NotNull(Havana.FindType("LevelDescriptionInclusionCategory"));
         Assert.Null(Warsaw.FindType("NoSuchType"));
         Assert.Same(Warsaw, GameTypes.Of(s_Warsaw));
-        Assert.Null(GameTypes.Of(typeof(fb.MeshAsset)));
+        Assert.Null(GameTypes.Of(typeof(LinearTransform)));
     }
 
     [Fact]
@@ -80,10 +80,6 @@ public class GameTypesReadWriteTest
         Assert.NotSame(EbxLayoutLibrary.For(Warsaw), EbxLayoutLibrary.For(Havana));
         Assert.Same(EbxLayoutLibrary.For(Warsaw), EbxLayoutLibrary.ForClass(Warsaw.FindType("MeshAsset")!));
         Assert.NotSame(EbxLayoutLibrary.Shared, EbxLayoutLibrary.For(Warsaw));
-
-        // The engine's own types (until phase 5 removes them), which a session without a game name reads with, share one library as before.
-        Assert.Same(EbxLayoutLibrary.Shared, EbxLayoutLibrary.For(EngineInterfaceRegistry.Create<IContainerTypeResolverFactory>(RimeLib.Frostbite.EngineType.Frostbite2013_2).Create([])));
-        Assert.Same(EbxLayoutLibrary.Shared, EbxLayoutLibrary.ForClass(typeof(fb.MeshAsset)));
     }
 
     [Fact]
@@ -192,21 +188,22 @@ public class GameTypesReadWriteTest
     [Fact]
     public void Frostbite2_0_WritesTheFileLayoutsDescriptors()
     {
-        var s_Read = Read(Write(Bf3Partition()), Fb2_0.ContainerTypeResolver.Instance);
+        var s_Read = Read(Write(Bf3Partition()), Venice);
 
-        // The engine's own types read it too: the descriptors are the game's classes', not the interfaces'.
-        var s_Model = Assert.IsType<fb.StaticModelEntityData>(s_Read.PrimaryInstance);
+        // The descriptors are the game's classes', not the interfaces': it reads back as BF3's own classes.
+        var s_Model = Assert.IsType<Venice::fb.StaticModelEntityData>(s_Read.PrimaryInstance);
         Assert.Equal(12.5f, s_Model.Transform.trans.x);
         Assert.Equal(2, s_Model.BasePoseTransforms.Count);
-        Assert.Equal([fb.ChatChannelType.CctTeam, fb.ChatChannelType.CctSquad], s_Read.Instances.OfType<fb.ChatSettings>().Single().Channels);
+        Assert.Equal([Venice::fb.ChatChannelType.CctTeam, Venice::fb.ChatChannelType.CctSquad], s_Read.Instances.OfType<Venice::fb.ChatSettings>().Single().Channels);
     }
 
     [Fact]
     public void Frostbite2_0_RefusesToMixGames()
     {
         var s_Partition = Bf3Partition();
-        var s_Engine = new fb.ReferenceObjectData { InstanceId = new DataContainerId.Guid(s_ElsewhereGuid) };
-        s_Partition.AddInstance(s_Engine);
+        // BF4's object in a BF3 partition.
+        var s_Other = new Warsaw::fb.Entity.ReferenceObjectData { InstanceId = new DataContainerId.Guid(s_ElsewhereGuid) };
+        s_Partition.AddInstance(s_Other);
 
         Assert.Throws<InvalidOperationException>(() => Write(s_Partition));
     }
