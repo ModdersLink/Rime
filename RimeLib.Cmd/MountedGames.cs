@@ -48,17 +48,26 @@ namespace RimeLib.Cmd
         public static GameTypes? Of(IEngineMounter p_Mounter) => s_Games.TryGetValue(p_Mounter, out var s_Types) ? s_Types : null;
 
         /// <summary>The types a mounted game reads with, as mount_game named them; the engines have none of their own.</summary>
-        /// <exception cref="InvalidOperationException">The game was mounted without them, which mount_game no longer allows.</exception>
+        /// <exception cref="GameTypesMissingException">The game was mounted before it had types, for extraction only.</exception>
         public static GameTypes TypesOf(IEngineMounter p_Mounter) =>
-            Of(p_Mounter) ?? throw new System.InvalidOperationException($"'{p_Mounter.GetGamePath()}' has no game types: mount it with its internal name (mount_game <path> <engine> <auto_mount> Warsaw).");
+            Of(p_Mounter) ?? throw new GameTypesMissingException(NoTypes(p_Mounter));
+
+        private static string NoTypes(IEngineMounter p_Mounter) =>
+            $"'{p_Mounter.GetGamePath()}' was mounted without game types, for extraction only: run extract_ebx_types and generate_types, then mount it again.";
 
         /// <summary>The mounted game's types; says how to name them when mount_game was given none.</summary>
         public static bool Require(IEngineMounter p_Mounter, TextWriter p_Writer, [NotNullWhen(true)] out GameTypes? p_Types)
         {
             p_Types = Of(p_Mounter);
             if (p_Types == null)
-                p_Writer.WriteLine($"This needs the game's types: mount '{p_Mounter.GetGamePath()}' with its internal name (mount_game <path> <engine> <auto_mount> Warsaw).");
+                p_Writer.WriteLine(NoTypes(p_Mounter));
             return p_Types != null;
         }
     }
+
+    /// <summary>
+    /// A command needs the types of a game mounted without them (for extraction only); the command fails
+    /// with the message instead of ending the session.
+    /// </summary>
+    internal sealed class GameTypesMissingException(string p_Message) : System.InvalidOperationException(p_Message);
 }

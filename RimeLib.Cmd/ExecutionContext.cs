@@ -168,7 +168,15 @@ namespace RimeLib.Cmd
             }
 
             // Execute the command!
-            return s_Command.Execute(ref p_Context, p_Writer);
+            try
+            {
+                return s_Command.Execute(ref p_Context, p_Writer);
+            }
+            catch (GameTypesMissingException s_Exception)
+            {
+                p_Writer.WriteLine(s_Exception.Message);
+                return false;
+            }
         }
 
         /// <summary>

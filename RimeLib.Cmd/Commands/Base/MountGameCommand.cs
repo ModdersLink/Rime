@@ -20,7 +20,7 @@ namespace RimeLib.Cmd.Commands.Base
         [CommandArgument(Description = "Whether to automatically mount all superbundles and their contained bundles. Defaults to false.", Optional = true)]
         public bool AutoMount { get; set; } = false;
 
-        [CommandArgument(Description = "The game's internal name (Venice, Warsaw, Havana): partitions are read with its generated types, RimeLib.Serialization.<name>. Required; it comes after auto_mount.", Optional = true)]
+        [CommandArgument(Description = "The game's internal name (Venice, Warsaw, Havana): partitions are read with its generated types, RimeLib.Serialization.<name>. Required; it comes after auto_mount. A game with no types yet mounts for extract_ebx_types only.", Optional = true)]
         public string? Game { get; set; }
 
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
@@ -45,7 +45,13 @@ namespace RimeLib.Cmd.Commands.Base
                 return false;
             }
 
-            if (!MountedGames.TryLoad(Game, Engine, p_Writer, out var s_Types))
+            // A game with no types yet still mounts, so extract_ebx_types can make its first schema; whatever
+            // reads partitions refuses until generate_types has made the types (PLAN_MULTIGAME.md).
+            RimeLib.Serialization.Types.GameTypes? s_Types = null;
+            if (!RimeLib.Serialization.Types.GameTypes.TryLoad(Game, out _))
+                p_Writer.WriteLine($"Warning: there are no types for {Game} yet ({RimeLib.Serialization.Types.GameTypes.AssemblyName(Game)} is missing). " +
+                                   "Only extraction works: extract_ebx_types, then generate_types, make them.");
+            else if (!MountedGames.TryLoad(Game, Engine, p_Writer, out s_Types))
                 return false;
 
             // Create the mounter and mount the game.
@@ -58,8 +64,11 @@ namespace RimeLib.Cmd.Commands.Base
 
                 // Register the mounter with the context.
                 var s_MounterId = ((BaseContext)p_Context).RegisterMounter(s_Mounter);
-                MountedGames.Set(s_Mounter, s_Types);
-                p_Writer.WriteLine($"Reading with {s_Types}'s types.");
+                if (s_Types != null)
+                {
+                    MountedGames.Set(s_Mounter, s_Types);
+                    p_Writer.WriteLine($"Reading with {s_Types}'s types.");
+                }
 
                 p_Writer.WriteLine($"Game successfully mounted with id '{s_MounterId}'.");
 
