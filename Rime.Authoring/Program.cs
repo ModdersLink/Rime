@@ -46,6 +46,9 @@ internal static class Program
 
     static int Main(string[] p_Args)
     {
+        if (p_Args is ["--project", "asset" or "edit" or "build" or "package"])
+            return Project.Run(p_Args[1]);
+
         if (p_Args.Length is < 2 or > 4)
         {
             Console.Error.WriteLine("Usage: Rime.Authoring asset.json output-directory [game-root [shader-compiler]]");
@@ -66,7 +69,7 @@ internal static class Program
         }
     }
 
-    static void Build(Asset p_Asset, string p_Output, string? p_Game, string? p_Compiler)
+    internal static void Build(Asset p_Asset, string p_Output, string? p_Game, string? p_Compiler)
     {
         if (string.IsNullOrWhiteSpace(p_Asset.Id) || string.IsNullOrWhiteSpace(p_Asset.Name) ||
             p_Asset.Name.Split('/').Any(s => s is "" or "." or "..") || p_Asset.Name.Contains('\\'))
