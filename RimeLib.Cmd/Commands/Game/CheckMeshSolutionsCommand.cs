@@ -75,7 +75,7 @@ namespace RimeLib.Cmd.Commands.Game
                     || !s_Resource.FirstVariant.TryGetMeta(out var s_Meta))
                     continue;
 
-                var s_Shaders = s_Bindings.MeshShaders(s_Reader.FromPartitionObject(s_Name, s_Partition.FirstVariant));
+                var s_Shaders = s_Bindings.MeshShaders(s_Reader.Read(s_Mounter, s_Name, s_Partition.FirstVariant));
                 var s_Model = s_Codec.Decode(new MeshSetPayload(MountedTextures.Read(s_Resource.FirstVariant), s_Meta));
                 var s_Detail = Detail.Split(',', StringSplitOptions.RemoveEmptyEntries).Any(p_D => s_Name.Contains(p_D, StringComparison.OrdinalIgnoreCase));
                 if (s_Detail)

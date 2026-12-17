@@ -99,7 +99,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 // The textures their constants bind by name, which the engine resolves when it draws them - a
                 // missing one is a null texture in the draw, not a blank surface.
                 var s_Resolver = EngineInterfaceRegistry.Create<IShaderResolver>(s_Source.GetEngineType());
-                s_Resolver.Initialize(s_SourceResource.FirstVariant, s_Source);
+                s_Resolver.Initialize(s_SourceResource.FirstVariant, s_Source, MountedGames.TypesOf(s_Source));
                 var s_ByShader = s_Resolver.GetTexturesByShader();
                 var s_Textures = s_Group.Select(p_T => p_T.SourceName.ToLowerInvariant())
                     .SelectMany(p_S => s_ByShader.TryGetValue(p_S, out var s_T) ? s_T : Enumerable.Empty<string>())
@@ -124,7 +124,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                     continue;
 
                 var s_TemplateResolver = EngineInterfaceRegistry.Create<IShaderResolver>(s_SbContext.EngineType);
-                s_TemplateResolver.Initialize(s_TemplateResource.FirstVariant, s_TargetGame);
+                s_TemplateResolver.Initialize(s_TemplateResource.FirstVariant, s_TargetGame, MountedGames.TypesOf(s_TargetGame));
                 var s_ByTemplate = s_TemplateResolver.GetTexturesByShader();
                 foreach (var s_Key in s_Group.Select(p_T => p_T.Shader.TemplateKey).Distinct())
                 {

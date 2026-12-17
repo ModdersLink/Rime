@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
+using RimeLib.Serialization.Types;
 
 namespace RimeLib.Serialization.Frostbite2013_2;
 
@@ -39,31 +40,32 @@ public class RegistryRules : IRegistryRules
 
     public IEnumerable<string> GetSubWorldBundles(DataContainerBase p_Instance)
     {
-        if (p_Instance is fb.Entity.SubWorldReferenceObjectData s_SubWorld && !string.IsNullOrEmpty(s_SubWorld.BundleName))
+        if (p_Instance is ISubWorldReferenceObjectData s_SubWorld && !string.IsNullOrEmpty(s_SubWorld.BundleName))
             yield return s_SubWorld.BundleName;
     }
 
-    public DataContainerBase CreateRegistry(IReadOnlyDictionary<string, List<CtrRefBase>> p_Entries)
+    public DataContainerBase CreateRegistry(IGameTypes p_Game, IReadOnlyDictionary<string, List<CtrRefBase>> p_Entries)
     {
-        var s_Registry = new fb.Entity.NetworkRegistryAsset { InstanceId = new DataContainerId.Guid(GUID.Empty) };
+        var s_Registry = p_Game.Factory.Create<INetworkRegistryAsset>();
+        s_Registry.InstanceId = new DataContainerId.Guid(GUID.Empty);
         foreach (var s_Entry in p_Entries.GetValueOrDefault(c_Registry) ?? new List<CtrRefBase>())
-            s_Registry.Objects.Add(new CtrRef<fb.Core.DataContainer>(s_Entry.PartitionGuid, s_Entry.InstanceId));
-        return s_Registry;
+            s_Registry.Objects.Add(new CtrRef<IDataContainer>(s_Entry.PartitionGuid, s_Entry.InstanceId));
+        return (DataContainerBase)s_Registry;
     }
 
     public string GetRegistryPartitionName(string p_LevelPartition) => $"{p_LevelPartition}_networkregistry_win32";
 
     public void SetRegistry(DatabasePartitionBase p_Partition, IReadOnlyDictionary<string, List<CtrRefBase>> p_Entries)
     {
-        var s_Registry = (fb.Entity.NetworkRegistryAsset)p_Partition.PrimaryInstance;
+        var s_Registry = (INetworkRegistryAsset)p_Partition.PrimaryInstance;
         s_Registry.Objects.Clear();
         foreach (var s_Entry in p_Entries.GetValueOrDefault(c_Registry) ?? new List<CtrRefBase>())
-            s_Registry.Objects.Add(new CtrRef<fb.Core.DataContainer>(s_Entry.PartitionGuid, s_Entry.InstanceId));
+            s_Registry.Objects.Add(new CtrRef<IDataContainer>(s_Entry.PartitionGuid, s_Entry.InstanceId));
     }
 
     public bool IsDescriptionOnly(DataContainerBase p_Instance)
     {
-        return p_Instance is fb.Entity.InterfaceDescriptorData or fb.Core.DynamicDataContainer;
+        return p_Instance is IInterfaceDescriptorData or IDynamicDataContainer;
     }
 
     public IEnumerable<string> GetLevelBundles(string p_LevelPartition)
@@ -75,42 +77,42 @@ public class RegistryRules : IRegistryRules
     {
         switch (p_Instance)
         {
-            case fb.Entity.SubWorldData:
+            case ISubWorldData:
                 return false;
-            case fb.Entity.Blueprint s_Blueprint:
+            case IBlueprint s_Blueprint:
                 return NeedsNetworkId(s_Blueprint);
-            case fb.Entity.SubWorldReferenceObjectData s_SubWorld:
+            case ISubWorldReferenceObjectData s_SubWorld:
                 // A sub-world by bundle name; the one without a bundle (a blueprint instead) is not.
                 return !string.IsNullOrEmpty(s_SubWorld.BundleName);
-            case fb.GameShared.SpawnReferenceObjectData:
+            case ISpawnReferenceObjectData:
                 return true;
-            case fb.Entity.ReferenceObjectData s_Reference:
-                return p_Resolve(s_Reference.Blueprint) is fb.Entity.Blueprint s_Target && NeedsNetworkId(s_Target) && s_Target is not fb.GameShared.LevelData;
-            case fb.GameShared.UnlockAssetBase or fb.GameShared.CharacterCustomizationAsset:
+            case IReferenceObjectData s_Reference:
+                return p_Resolve(s_Reference.Blueprint) is IBlueprint s_Target && NeedsNetworkId(s_Target) && s_Target is not ILevelData;
+            case IUnlockAssetBase or ICharacterCustomizationAsset:
                 return true;
             default:
                 return IsNetworkedEntity(p_Instance);
         }
     }
 
-    private static bool NeedsNetworkId(fb.Entity.Blueprint p_Blueprint) => (p_Blueprint.Flags & c_NeedNetworkId) != 0;
+    private static bool NeedsNetworkId(IBlueprint p_Blueprint) => (p_Blueprint.Flags & c_NeedNetworkId) != 0;
 
     private static bool IsNetworkedEntity(DataContainerBase p_Instance)
     {
         return p_Instance switch
         {
-            fb.Debris.DebrisClusterData s_Debris => !s_Debris.ClientSideOnly,
-            fb.GameShared.BulletEntityData => false,
-            fb.SoldierShared.WeaponEntityData or fb.GameShared.ControllableEntityData or fb.GameShared.ProjectileEntityData
-                or fb.Venice.VehicleProjectileEntityData or fb.SoldierShared.PickupEntityData or fb.GameShared.BangerEntityData
-                or fb.Vegetation.VegetationBaseEntityData
-                or fb.Entity.SyncedBoolEntityData or fb.Entity.SyncedIntEntityData or fb.Entity.SyncedFloatEntityData
-                or fb.GameShared.SyncedSequenceEntityData or fb.Entity.SyncedTransformEntityData
-                or fb.GameShared.ObjectiveEntityData or fb.VeniceShared.CapturePointEntityData or fb.GameShared.MapMarkerEntityData
-                or fb.GameShared.CombatAreaTriggerEntityData or fb.GameShared.GameInteractionEntityData
-                or fb.Venice.LifeCounterEntityData or fb.VeniceShared.TicketCounterEntityData or fb.Venice.KillCounterEntityData or fb.Venice.GetPlayerNameEntityData
-                or fb.VeniceShared.PreRoundEntityData or fb.VeniceShared.RoundOverEntityData or fb.Venice.CoopLobbyEntityData
-                or fb.Venice.TrackPlayerEntityData or fb.VeniceShared.CommanderEntityData or fb.GameShared.PlayAnimationData => true,
+            IDebrisClusterData s_Debris => !s_Debris.ClientSideOnly,
+            IBulletEntityData => false,
+            IWeaponEntityData or IControllableEntityData or IProjectileEntityData
+                or IVehicleProjectileEntityData or IPickupEntityData or IBangerEntityData
+                or IVegetationBaseEntityData
+                or ISyncedBoolEntityData or ISyncedIntEntityData or ISyncedFloatEntityData
+                or ISyncedSequenceEntityData or ISyncedTransformEntityData
+                or IObjectiveEntityData or ICapturePointEntityData or IMapMarkerEntityData
+                or ICombatAreaTriggerEntityData or IGameInteractionEntityData
+                or ILifeCounterEntityData or ITicketCounterEntityData or IKillCounterEntityData or IGetPlayerNameEntityData
+                or IPreRoundEntityData or IRoundOverEntityData or ICoopLobbyEntityData
+                or ITrackPlayerEntityData or ICommanderEntityData or IPlayAnimationData => true,
             _ => false,
         };
     }

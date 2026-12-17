@@ -39,7 +39,7 @@ namespace RimeLib.Cmd.Commands.Game
             }
 
             var s_Resolver = EngineInterfaceRegistry.Create<IShaderResolver>(s_Mounter.GetEngineType());
-            s_Resolver.Initialize(s_Variant, s_Mounter);
+            s_Resolver.Initialize(s_Variant, s_Mounter, MountedGames.TypesOf(s_Mounter));
 
             // The resolver keeps the parsed container, reached by reflection here so this command does
             // not depend on a version-specific type.

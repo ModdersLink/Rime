@@ -39,6 +39,10 @@ namespace RimeLib.Cmd
         private readonly IEngineMounter m_Mounter;
         private readonly AssetReferenceScanner m_Scanner;
         private readonly IPartitionConverter m_Reader;
+
+        /// <summary>The source game's types, which it is read with, and the bundle's game's, which it is converted to.</summary>
+        private readonly IGameTypes m_SourceTypes;
+        private readonly IGameTypes m_TargetTypes;
         private readonly string[] m_SkipPrefixes;
 
         /// <summary>Skipped prefixes whose partitions the target game supplies itself, under the same name and GUID.</summary>
@@ -56,10 +60,13 @@ namespace RimeLib.Cmd
         /// <summary>Where to write each converted partition as JSON, if anywhere.</summary>
         public DirectoryInfo? Dump { get; set; }
 
-        private ConvertedClosure(BundleBuildingContext p_Context, IEngineMounter p_Mounter, string[] p_SkipPrefixes, (string From, string To)? p_Move)
+        private ConvertedClosure(BundleBuildingContext p_Context, IEngineMounter p_Mounter, IGameTypes p_SourceTypes, IGameTypes p_TargetTypes,
+            string[] p_SkipPrefixes, (string From, string To)? p_Move)
         {
             m_Context = p_Context;
             m_Mounter = p_Mounter;
+            m_SourceTypes = p_SourceTypes;
+            m_TargetTypes = p_TargetTypes;
             // A prefix marked '+' is the target's own: skipped, its partitions shipped from the target game.
             m_SkipPrefixes = p_SkipPrefixes.Select(p_P => p_P.TrimStart('+')).ToArray();
             m_TargetOwnPrefixes = p_SkipPrefixes.Where(p_P => p_P.StartsWith('+')).Select(p_P => p_P[1..]).ToArray();
@@ -91,7 +98,10 @@ namespace RimeLib.Cmd
                 return null;
             }
 
-            return new ConvertedClosure(p_Context, s_Mounter, p_SkipPrefixes.ToArray(), p_Move);
+            if (!MountedGames.Require(s_Mounter, p_Log, out var s_SourceTypes) || !s_SbBuildingContext.RequireGame(p_Log, out var s_TargetTypes))
+                return null;
+
+            return new ConvertedClosure(p_Context, s_Mounter, s_SourceTypes, s_TargetTypes, p_SkipPrefixes.ToArray(), p_Move);
         }
 
         /// <summary>Converts the named partitions and their closure, and adds them to the bundle.</summary>
@@ -111,7 +121,7 @@ namespace RimeLib.Cmd
             var s_Earlier = s_SbContext.ConvertedPartitions;
             s_SbContext.SharedConversionBundle ??= m_Context.BundleName;
             var s_Shares = string.Equals(s_SbContext.SharedConversionBundle, m_Context.BundleName, StringComparison.OrdinalIgnoreCase);
-            var s_Conversion = PartitionConversion.Between(m_Mounter.GetEngineType(), s_SbContext.EngineType);
+            var s_Conversion = PartitionConversion.Between(m_Mounter.GetEngineType(), m_TargetTypes);
             while (s_Queue.TryDequeue(out var s_Name))
             {
                 if (!s_Seen.Add(s_Name) || s_Earlier.ContainsKey(s_Name))
@@ -189,7 +199,7 @@ namespace RimeLib.Cmd
             }
 
             s_Conversion.SourcePartitions = p_Guid => m_Mounter.TryGetPartitionByGuid(p_Guid, out var s_Name, out var s_Mounted)
-                ? m_Reader.FromPartitionObject(s_Name, s_Mounted.FirstVariant)
+                ? m_Reader.FromPartitionObject(s_Name, s_Mounted.FirstVariant, m_SourceTypes)
                 : null;
 
             var s_Converted = new List<(string Name, DatabasePartitionBase Partition)>();
@@ -515,13 +525,13 @@ namespace RimeLib.Cmd
             }
 
             var s_TargetReader = EngineInterfaceRegistry.Create<IPartitionConverter>(s_SbContext.EngineType);
-            DatabasePartitionBase? Source(string p_Name) => m_Mounter.TryGetPartition(p_Name, out var s_P) ? m_Reader.FromPartitionObject(p_Name, s_P.FirstVariant) : null;
-            DatabasePartitionBase? Target(string p_Name) => s_TargetMounter.TryGetPartition(p_Name, out var s_P) ? s_TargetReader.FromPartitionObject(p_Name, s_P.FirstVariant) : null;
+            DatabasePartitionBase? Source(string p_Name) => m_Mounter.TryGetPartition(p_Name, out var s_P) ? m_Reader.FromPartitionObject(p_Name, s_P.FirstVariant, m_SourceTypes) : null;
+            DatabasePartitionBase? Target(string p_Name) => s_TargetMounter.TryGetPartition(p_Name, out var s_P) ? s_TargetReader.FromPartitionObject(p_Name, s_P.FirstVariant, m_TargetTypes) : null;
 
             s_SbContext.ConvertedMaterials = new MaterialMapping(
-                EngineInterfaceRegistry.Create<IMaterialGridRules>(m_Mounter.GetEngineType()), Source, m_Reader.FromPartitionObject(s_GridName, s_Grid.FirstVariant),
+                EngineInterfaceRegistry.Create<IMaterialGridRules>(m_Mounter.GetEngineType()), Source, m_Reader.FromPartitionObject(s_GridName, s_Grid.FirstVariant, m_SourceTypes),
                 p_Guid => m_Mounter.TryGetPartitionByGuid(p_Guid, out var s_Name, out _) ? s_Name : null,
-                EngineInterfaceRegistry.Create<IMaterialGridRules>(s_SbContext.EngineType), Target, p_Rules.MaterialKeywords);
+                EngineInterfaceRegistry.Create<IMaterialGridRules>(s_SbContext.EngineType), Target, m_TargetTypes, p_Rules.MaterialKeywords);
             p_Log.WriteLine($"Materials mapped from {s_GridName} by its rows' assets.");
             return s_SbContext.ConvertedMaterials;
         }
@@ -559,7 +569,7 @@ namespace RimeLib.Cmd
                 if (!NetworkRegistries.Lacks(s_Partition) || !m_Mounter.TryGetPartition(s_Name + s_Suffix, out var s_Registry))
                     continue;
 
-                var s_Source = m_Reader.FromPartitionObject(s_Name + s_Suffix, s_Registry.FirstVariant);
+                var s_Source = m_Reader.FromPartitionObject(s_Name + s_Suffix, s_Registry.FirstVariant, m_SourceTypes);
                 p_Converted[i] = (s_Name, NetworkRegistries.WithRegistry(s_Target, s_Partition, s_Source, p_R => Source(p_R)?.GetType(), Kept, p_Conversion.Report, out var s_Registered));
                 var s_Networked = AddNetworkedEntities(p_Converted[i].Partition, p_Converted);
                 p_Log.WriteLine($"REG {s_Name}: {s_Registered} object(s) from {s_Name + s_Suffix}; the target's rules add {s_Networked}");
@@ -1268,8 +1278,8 @@ namespace RimeLib.Cmd
             if (TargetGame() is not var (_, s_Game) || !s_Game.TryGetPartition(p_Name, out var s_Target) || !m_Mounter.TryGetPartition(p_Name, out var s_Source))
                 return null;
 
-            var s_SourceGuid = m_Reader.FromPartitionObject(p_Name, s_Source.FirstVariant).PartitionGuid;
-            var s_TargetGuid = EngineInterfaceRegistry.Create<IPartitionConverter>(s_Game.GetEngineType()).FromPartitionObject(p_Name, s_Target.FirstVariant).PartitionGuid;
+            var s_SourceGuid = m_Reader.FromPartitionObject(p_Name, s_Source.FirstVariant, m_SourceTypes).PartitionGuid;
+            var s_TargetGuid = EngineInterfaceRegistry.Create<IPartitionConverter>(s_Game.GetEngineType()).FromPartitionObject(p_Name, s_Target.FirstVariant, m_TargetTypes).PartitionGuid;
             return s_SourceGuid == s_TargetGuid ? s_SourceGuid : null;
         }
 

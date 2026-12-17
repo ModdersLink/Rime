@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -16,6 +16,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\RimeLib.Serialization.Venice\RimeLib.Serialization.Venice.csproj" Aliases="Venice" />
+    <ProjectReference Include="..\..\RimeLib.Serialization.Types\RimeLib.Serialization.Types.csproj" />
     <ProjectReference Include="..\..\RimeLib.Content.Frostbite2_0\RimeLib.Content.Frostbite2_0.csproj" />
     <ProjectReference Include="..\..\RimeLib.Content\RimeLib.Content.csproj" />
     <ProjectReference Include="..\..\RimeLib.Mesh\RimeLib.Mesh.csproj" />

@@ -56,7 +56,7 @@ namespace RimeLib.Cmd.Commands.Game
             // iterating a converted one closes the shared stream out from under it (see
             // MeshVariationDbAddEntryCommand). Same guard LevelMeshConverter.WalkLevel uses.
             if (!PartitionRegistry.Partitions.Any())
-                PartitionRegistry.ParseAndRegisterAllPartitions(s_Mounter);
+                PartitionRegistry.ParseAndRegisterAllPartitions(s_Mounter, MountedGames.TypesOf(s_Mounter));
 
             if (!s_Mounter.TryGetPartition(Name!, out var s_SrcMounted))
             {
@@ -65,7 +65,7 @@ namespace RimeLib.Cmd.Commands.Game
             }
 
             var s_Variant = s_SrcMounted.Variants.FirstOrDefault(p_V => p_V.GetContainedBundle() != null) ?? s_SrcMounted.FirstVariant;
-            var s_Db = s_Converter.FromPartitionObject(Name!, s_Variant!);
+            var s_Db = s_Converter.Read(s_Mounter, Name!, s_Variant!);
 
             // mesh -> variation hash -> material index -> parameter -> texture resource.
             //

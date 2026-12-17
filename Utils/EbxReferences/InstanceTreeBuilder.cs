@@ -1,8 +1,10 @@
+extern alias Venice;
 using System.Collections;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Reflection;
-using fb;
+using Venice::fb;
+using RimeLib.Serialization.Types;
 using RimeLib.Frostbite.Core;
 using RimeLib.Serialization;
 using RimeLib.Serialization.Attributes;

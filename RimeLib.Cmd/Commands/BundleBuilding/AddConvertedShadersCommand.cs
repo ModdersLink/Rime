@@ -92,7 +92,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
             // The source's shaders by partition name, with the textures their constants bind.
             var s_Resolver = EngineInterfaceRegistry.Create<IShaderResolver>(s_Engine);
-            s_Resolver.Initialize(s_SourceResource.FirstVariant, s_Game);
+            s_Resolver.Initialize(s_SourceResource.FirstVariant, s_Game, MountedGames.TypesOf(s_Game));
             var s_SourceBuilder = EngineInterfaceRegistry.Create<IShaderDatabaseBuilder>(s_Engine);
             var s_Index = ShaderDatabaseIndex.Get(s_TargetGame);
             var s_Builder = s_Index.Builder;

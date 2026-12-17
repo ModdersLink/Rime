@@ -4,10 +4,10 @@ using System.IO;
 using System.Linq;
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
-using fb.Render;
 using RimeLib.Frostbite;
 using RimeLib.IO;
 using RimeLib.Mesh.Frostbite2_0.Frostbite;
+using RimeLib.Serialization.Types;
 
 namespace RimeLib.Mesh.Frostbite2013_2.Frostbite;
 

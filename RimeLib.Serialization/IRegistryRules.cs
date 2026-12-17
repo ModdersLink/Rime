@@ -45,7 +45,7 @@ public interface IRegistryRules : IEngineInterface
     /// The engine's registry object holding the given entries per kind (a RegistryContainer, or the
     /// NetworkRegistryAsset of a registry partition).
     /// </summary>
-    DataContainerBase CreateRegistry(IReadOnlyDictionary<string, List<CtrRefBase>> p_Entries);
+    DataContainerBase CreateRegistry(IGameTypes p_Game, IReadOnlyDictionary<string, List<CtrRefBase>> p_Entries);
 
     /// <summary>
     /// The partition that holds a level partition's registry: the level partition itself when the

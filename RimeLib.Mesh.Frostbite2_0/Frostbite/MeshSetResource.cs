@@ -4,9 +4,9 @@ using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Text;
-using fb;
 using RimeLib.Frostbite;
 using RimeLib.IO;
+using RimeLib.Serialization.Types;
 
 namespace RimeLib.Mesh.Frostbite2_0.Frostbite
 {

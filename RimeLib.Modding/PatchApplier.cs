@@ -166,6 +166,9 @@ public sealed class PatchApplier
     {
         if (p_Patch.Manifest.Engine != m_Engine)
             return $"made for {p_Patch.Manifest.Engine}, not {m_Engine}";
+        // Games of one engine name their types apart; a patch with no game named is checked by engine alone.
+        if (p_Patch.Manifest.Game is { } s_Game && (m_Types as IGameTypes)?.Game is { } s_Own && !string.Equals(s_Game, s_Own, StringComparison.OrdinalIgnoreCase))
+            return $"made for {s_Game}, not {s_Own}";
         foreach (var s_Requirement in p_Patch.Manifest.Requires)
         {
             var s_Met = p_Result.Applied.LastOrDefault(p_A => string.Equals(p_A.Id, s_Requirement.Id, StringComparison.OrdinalIgnoreCase));

@@ -5,6 +5,7 @@ using BaseSolution = RimeLib.Shader.Frostbite2_0.Frostbite.Solutions.ShaderSolut
 using BaseState = RimeLib.Shader.Frostbite2_0.Frostbite.Solutions.ShaderSolutionState;
 using BaseVertex = RimeLib.Shader.Frostbite2_0.Frostbite.Shaders.VertexShaderPermutation;
 using BaseInfo = RimeLib.Shader.Frostbite2_0.Frostbite.SurfaceShaderInfo;
+using RimeLib.Serialization.Types;
 
 namespace RimeLib.Shader.Frostbite2013_2.Frostbite;
 
@@ -28,7 +29,7 @@ public class ShaderDatabase : Frostbite2_0.Frostbite.ShaderDatabase
 
     public override Frostbite2_0.Frostbite.ShaderDatabase CreateEmpty() => new ShaderDatabase { RenderPath = RenderPath, QualityLevel = QualityLevel };
 
-    protected override string? ShaderAssetName(DataContainerBase? p_Primary) => (p_Primary as fb.Render.SurfaceShaderBaseAsset)?.Name;
+    protected override string? ShaderAssetName(DataContainerBase? p_Primary) => (p_Primary as ISurfaceShaderBaseAsset)?.Name;
 
     protected override void DeserializeHeader(RimeReader p_Reader) => QualityLevel = p_Reader.ReadUInt32();
 

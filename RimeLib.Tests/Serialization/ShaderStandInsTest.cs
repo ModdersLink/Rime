@@ -1,3 +1,4 @@
+extern alias Venice;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -74,10 +75,10 @@ public class ShaderStandInsTest
             PartitionGuid = Shader(9).Partition,
             PrimaryInstanceGuid = Shader(9).Instance,
         };
-        var s_Material = new fb.MeshMaterial { InstanceId = new DataContainerId.Guid(Shader(9).Instance) };
+        var s_Material = new Venice::fb.MeshMaterial { InstanceId = new DataContainerId.Guid(Shader(9).Instance) };
         s_Material.Shader.Shader.SetValue(Shader(1).Partition, new DataContainerId.Guid(Shader(1).Instance));
-        s_Material.Shader.TextureParameters.Add(new fb.TextureShaderParameter { ParameterName = "Diffuse" });
-        s_Material.Shader.TextureParameters.Add(new fb.TextureShaderParameter { ParameterName = "Detail" });
+        s_Material.Shader.TextureParameters.Add(new Venice::fb.TextureShaderParameter { ParameterName = "Diffuse" });
+        s_Material.Shader.TextureParameters.Add(new Venice::fb.TextureShaderParameter { ParameterName = "Detail" });
         s_Partition.InstanceMap.Add(Shader(9).Instance, s_Material);
 
         var s_Dropped = new ShaderBindings().Rebind(s_Partition, new Dictionary<InstanceRef, ShaderStandIn>

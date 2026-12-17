@@ -13,7 +13,7 @@ public static class PartitionRegistry
     private static readonly ConcurrentDictionary<GUID, DatabasePartitionBase> m_PartitionMap = new();
     public static IEnumerable<DatabasePartitionBase> Partitions => m_PartitionMap.Values;
 
-    public static void ParseAndRegisterAllPartitions(IEngineMounter p_Mounter)
+    public static void ParseAndRegisterAllPartitions(IEngineMounter p_Mounter, IContainerTypeResolver p_Types)
     {
         var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(p_Mounter.GetEngineType());
 
@@ -21,7 +21,7 @@ public static class PartitionRegistry
         Parallel.ForEach(p_Mounter.GetPartitions(), (s_Kvp) =>
         {
             var (s_Name, s_PartitionObj) = s_Kvp;
-            var s_Partition = s_Converter.FromPartitionObject(s_Name, s_PartitionObj.FirstVariant);
+            var s_Partition = s_Converter.FromPartitionObject(s_Name, s_PartitionObj.FirstVariant, p_Types);
             RegisterPartition(s_Partition);
         });
     }

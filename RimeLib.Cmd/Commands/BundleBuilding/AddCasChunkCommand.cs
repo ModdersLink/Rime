@@ -39,6 +39,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
         {
+            
             var s_BundleContext = (BundleBuildingContext)p_Context;
             var s_SbBuildingContext = (SbBuildingContext?)s_BundleContext.Parent;
             var s_BaseContext = s_SbBuildingContext?.Parent as BaseContext;

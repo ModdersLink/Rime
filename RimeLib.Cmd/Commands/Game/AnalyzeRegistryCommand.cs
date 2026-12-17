@@ -335,7 +335,7 @@ namespace RimeLib.Cmd.Commands.Game
 
             try
             {
-                return m_Converter.FromPartitionObject(p_Name, s_Mounted.FirstVariant);
+                return m_Converter.Read(m_Mounter, p_Name, s_Mounted.FirstVariant);
             }
             catch (Exception)
             {

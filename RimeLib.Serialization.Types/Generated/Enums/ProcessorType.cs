@@ -1,0 +1,70 @@
+///////////////////////////////////////////////////////////////
+//                                                           //
+// This is an automatically generated file.                  //
+// Do *NOT* modify unless you really know what you're doing. //
+//                                                           //
+///////////////////////////////////////////////////////////////
+
+namespace RimeLib.Serialization.Types;
+
+/// <summary>ProcessorType, in Venice, Warsaw: every game's members, numbered by Rime, never written to a file.</summary>
+public enum ProcessorType
+{
+	PtBaseEmitter,
+	PtSpawnRate,
+	PtSpawnSpeed,
+	PtSpawnPosition,
+	PtSpawnDirection,
+	PtSpawnSize,
+	PtSpawnAnimation,
+	PtSpawnAnimationFrame,
+	PtSpawnRotation,
+	PtSpawnOrientation,
+	PtSpawnRotationSpeed,
+	PtUpdatePosition,
+	PtUpdateAge,
+	PtTurbulance,
+	PtGravity,
+	PtLocalForce,
+	PtAirResistance,
+	PtUpdateLinearVelocity,
+	PtUpdateOrientation,
+	PtEmitter,
+	PtUpdateColor,
+	PtUpdateColorLeaf,
+	PtUpdateTransparency,
+	PtUpdateTextureCoords,
+	PtUpdateRotation,
+	PtUpdateSizeX,
+	PtUpdateSizeY,
+	PtUpdateSizeZ,
+	PtUpdateSize,
+	PtUpdateAlphaLevelMin,
+	PtUpdateAlphaLevelMax,
+	PtUpdateAlphaLevelScale,
+	PtUpdateClipScale,
+	PtUpdateCameraProximity,
+	ProcessorTypeCount,
+	PtPreRoll,
+	PtSpawnRibbonRate,
+	PtSpawnPointCloud,
+	PtSpawnColorRandom,
+	PtUpdateRibbonFade,
+	PtUpdateRibbonTexture,
+	PtWorldWind,
+	PtWorldForces,
+	PtUpdateCollision,
+	PtUpdateQuadBendingAngle,
+	PtUpdateShaderParam01,
+	PtUpdateShaderParam02,
+	PtUpdateShaderParam03,
+	PtUpdateShaderParam04,
+	PtUpdateShaderParam05,
+	PtUpdateShaderParam06,
+	PtUpdateShaderParam07,
+	PtUpdateShaderParam08,
+	PtUpdateShaderParam09,
+	PtUpdateShaderParam10,
+	PtUpdateShaderParam11,
+	PtUpdateShaderParam12,
+}

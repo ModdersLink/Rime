@@ -21,6 +21,7 @@ public sealed partial class Project
             Name = Name,
             Version = System.Math.Max(1, s_Used.Select(p_G => p_G.Version).DefaultIfEmpty(0).Max()),
             Engine = p_Entry.Game.Engine,
+            Game = p_Entry.Game.GameName,
             Fingerprint = p_Entry.Game.Fingerprint ?? p_Entry.CurrentFingerprint,
             Groups = s_Items.Select(p_I => p_I.Group).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList(),
             CopyOutsideChanges = File.Build.CopyOutsideChanges,
@@ -37,7 +38,7 @@ public sealed partial class Project
     {
         var s_Game = p_Entry.UserState.Path ?? throw new InvalidOperationException($"{p_Entry.Game.Name} isn't located on this machine.");
         IReadOnlyList<RimePatch> s_Patches = p_Patches ?? [PatchOfProject(p_Entry)];
-        return LevelGenerator.GenerateFromGameAsync(s_Game, p_Entry.Game.Engine,
+        return LevelGenerator.GenerateFromGameAsync(s_Game, p_Entry.Game.Engine, p_Entry.Game.GameName,
             new LevelGenerationRequest(p_Superbundle, s_Patches, p_OutputFolder) { Cas = p_Cas }, p_Progress);
     }
 }

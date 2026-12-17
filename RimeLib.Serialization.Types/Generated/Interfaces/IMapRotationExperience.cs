@@ -1,0 +1,25 @@
+///////////////////////////////////////////////////////////////
+//                                                           //
+// This is an automatically generated file.                  //
+// Do *NOT* modify unless you really know what you're doing. //
+//                                                           //
+///////////////////////////////////////////////////////////////
+
+using System.Collections.Generic;
+using RimeLib.Frostbite.Core;
+using RimeLib.Serialization;
+
+namespace RimeLib.Serialization.Types;
+
+/// <summary>MapRotationExperience, in Havana.</summary>
+public interface IMapRotationExperience : IDataContainerPolicyAsset
+{
+	/// <summary>In Havana.</summary>
+	string Identifier { get; set; }
+	/// <summary>In Havana.</summary>
+	CtrRef<IDataContainer> MapPack { get; set; }
+	/// <summary>In Havana.</summary>
+	List<IMapRotationEntry> MapRotation { get; set; }
+	/// <summary>In Havana.</summary>
+	List<int> Platforms { get; set; }
+}

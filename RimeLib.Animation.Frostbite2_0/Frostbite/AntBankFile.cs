@@ -26,9 +26,9 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
         }
 
         /// <summary>The bank blob for an AntPackageAsset partition, or null with a reason.</summary>
-        public static byte[]? Read(IEngineMounter p_Mounter, string p_Name, out string p_Source, out string? p_Error)
+        public static byte[]? Read(IEngineMounter p_Mounter, IContainerTypeResolver p_Types, string p_Name, out string p_Source, out string? p_Error)
         {
-            var s_Location = Locate(p_Mounter, p_Name);
+            var s_Location = Locate(p_Mounter, p_Types, p_Name);
             p_Source = s_Location.Source;
             p_Error = s_Location.Error;
             return s_Location.Data;
@@ -43,13 +43,13 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
         /// chunk path and 233 leave StreamingGuid all-zero, so a chunk-only reader sees barely a
         /// quarter of the game's animation.
         /// </summary>
-        public static Location Locate(IEngineMounter p_Mounter, string p_Name)
+        public static Location Locate(IEngineMounter p_Mounter, IContainerTypeResolver p_Types, string p_Name)
         {
             if (!p_Mounter.TryGetPartition(p_Name, out var s_PartitionObject))
                 return new Location { Error = $"Could not find partition '{p_Name}'." };
 
             var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(p_Mounter.GetEngineType());
-            var s_Partition = s_Converter.FromPartitionObject(p_Name, s_PartitionObject.FirstVariant);
+            var s_Partition = s_Converter.FromPartitionObject(p_Name, s_PartitionObject.FirstVariant, p_Types);
 
             dynamic? s_Package = null;
 

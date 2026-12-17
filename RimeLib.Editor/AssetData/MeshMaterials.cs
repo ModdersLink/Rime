@@ -237,7 +237,7 @@ public sealed class MeshMaterialResolver
             try
             {
                 var s_Resolver = EngineInterfaceRegistry.Create<IShaderResolver>(m_Session.Engine);
-                s_Resolver.Initialize(s_Resource.FirstVariant, m_Session.Mounter);
+                s_Resolver.Initialize(s_Resource.FirstVariant, m_Session.Mounter, m_Session.Types);
                 foreach (var (s_Shader, s_Textures) in s_Resolver.GetTexturesByShader())
                     s_Index.TryAdd(s_Shader, s_Textures.ToList());
             }

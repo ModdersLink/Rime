@@ -1,0 +1,33 @@
+///////////////////////////////////////////////////////////////
+//                                                           //
+// This is an automatically generated file.                  //
+// Do *NOT* modify unless you really know what you're doing. //
+//                                                           //
+///////////////////////////////////////////////////////////////
+
+using System.Collections.Generic;
+using RimeLib.Frostbite.Core;
+using RimeLib.Serialization;
+
+namespace RimeLib.Serialization.Types;
+
+/// <summary>SoldierWeaponDispersion, in Venice.</summary>
+public interface ISoldierWeaponDispersion : IEbxSerializable
+{
+	/// <summary>In Venice.</summary>
+	IFiringDispersionData CrouchDispersion { get; set; }
+	/// <summary>In Venice.</summary>
+	float DecreasePerSecond { get; set; }
+	/// <summary>In Venice.</summary>
+	float JumpDispersionAngle { get; set; }
+	/// <summary>In Venice.</summary>
+	float MoveDispersionAngle { get; set; }
+	/// <summary>In Venice.</summary>
+	float MoveZoomedDispersionAngle { get; set; }
+	/// <summary>In Venice.</summary>
+	IFiringDispersionData ProneDispersion { get; set; }
+	/// <summary>In Venice.</summary>
+	float ProneTransitionDispersionAngle { get; set; }
+	/// <summary>In Venice.</summary>
+	IFiringDispersionData StandDispersion { get; set; }
+}

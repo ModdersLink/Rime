@@ -66,8 +66,8 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             string s_Summary;
             try
             {
-                s_Built = s_Composer.AddSubWorld(s_Converter.FromPartitionObject(s_LevelName, s_LevelVariant),
-                    s_Converter.FromPartitionObject(TemplateLevel!, s_TemplateVariant), TemplateBundle!, Bundle!, out s_Summary);
+                s_Built = s_Composer.AddSubWorld(s_Converter.Read(s_LevelName, s_LevelVariant, s_Sb.Game),
+                    s_Converter.Read(s_Game, TemplateLevel!, s_TemplateVariant), TemplateBundle!, Bundle!, out s_Summary);
             }
             catch (InvalidDataException s_Ex)
             {

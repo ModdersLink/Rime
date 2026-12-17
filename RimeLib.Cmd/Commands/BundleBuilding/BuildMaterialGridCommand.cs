@@ -59,8 +59,8 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 try
                 {
                     if (s_Partitions.TryGetValue(p_Name, out var s_Own))
-                        return s_Converter.FromPartitionObject(p_Name, s_Own);
-                    return s_Mounter.TryGetPartition(p_Name, out var s_Mounted) ? s_Converter.FromPartitionObject(p_Name, s_Mounted.FirstVariant) : null;
+                        return s_Converter.Read(p_Name, s_Own, s_SbContext.Game);
+                    return s_Mounter.TryGetPartition(p_Name, out var s_Mounted) ? s_Converter.Read(s_Mounter, p_Name, s_Mounted.FirstVariant) : null;
                 }
                 catch (Exception)
                 {
@@ -131,7 +131,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 s_Generator.Generate(s_Target, s_Writer);
             var s_Bytes = s_Stream.ToArray();
 
-            var s_Reread = s_Converter.FromPartitionObject(s_Name, new BundlePartitionVariant(new SbBuildingContext.MemoryReader(s_Bytes), s_BundleContext.BundleName));
+            var s_Reread = s_Converter.Read(s_Name, new BundlePartitionVariant(new SbBuildingContext.MemoryReader(s_Bytes), s_BundleContext.BundleName), s_SbContext.Game);
             if (s_Rules.GetMaterials(s_Reread).Count != s_Rows)
             {
                 p_Writer.WriteLine($"The built grid reads back with {s_Rules.GetMaterials(s_Reread).Count} materials instead of {s_Rows}; not added.");
@@ -152,7 +152,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             // Against the game's grid of that name, when there is one.
             if (s_Mounter.TryGetPartition(s_Name, out var s_Retail))
             {
-                var s_Shipped = s_Rules.Describe(s_Converter.FromPartitionObject(s_Name, s_Retail.FirstVariant));
+                var s_Shipped = s_Rules.Describe(s_Converter.Read(s_Mounter, s_Name, s_Retail.FirstVariant));
                 var s_Built = s_Rules.Describe(s_Reread);
                 var s_Same = s_Shipped.Count(p_P => s_Built.TryGetValue(p_P.Key, out var s_Text) && s_Text == p_P.Value);
                 p_Writer.WriteLine($"The game's '{s_Name}': {s_Shipped.Count} relations and properties, {s_Same} the same in the built grid, {s_Built.Count - s_Built.Keys.Count(s_Shipped.ContainsKey)} only in the built one.");
@@ -175,7 +175,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 return false;
             }
 
-            var s_Level = p_Converter.FromPartitionObject(p_Level, s_Variant);
+            var s_Level = p_Converter.Read(p_Level, s_Variant, ((SbBuildingContext)p_Bundle.Parent!).Game);
             if (s_Level.PrimaryInstance.GetType().GetProperty("RuntimeMaterialGrid")?.GetValue(s_Level.PrimaryInstance) is not CtrRefBase s_Ref)
             {
                 p_Writer.WriteLine($"'{p_Level}' has no world whose RuntimeMaterialGrid could point at the grid.");

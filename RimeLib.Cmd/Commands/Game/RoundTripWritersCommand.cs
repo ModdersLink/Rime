@@ -112,7 +112,7 @@ namespace RimeLib.Cmd.Commands.Game
                     s_Payload = WriterRoundTrip.ReadAll(l_Resource.FirstVariant);
 
                     var s_Resolver = EngineInterfaceRegistry.Create<IShaderResolver>(p_Mounter.GetEngineType());
-                    s_Resolver.Initialize(l_Resource.FirstVariant, p_Mounter);
+                    s_Resolver.Initialize(l_Resource.FirstVariant, p_Mounter, MountedGames.TypesOf(p_Mounter));
 
                     s_Container = s_Resolver.GetType().GetProperty("ShaderDatabaseContainer")?.GetValue(s_Resolver);
                 }

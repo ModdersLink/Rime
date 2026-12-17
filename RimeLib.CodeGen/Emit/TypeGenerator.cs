@@ -35,7 +35,8 @@ public static class TypeGenerator
     public static IEnumerable<(string Path, string Text)> EmitAll(GameSchema p_Schema, IReadOnlyDictionary<string, string>? p_Members = null, GameView? p_Shared = null)
     {
         var s_Emitter = CreateEmitter(p_Schema, p_Members, p_Shared);
-        return p_Schema.Types.Select(s_Emitter.Emit);
+        // With interfaces, the math types are the Types project's shared classes, not the game's.
+        return p_Schema.Types.Where(p_T => p_Shared == null || !SharedModel.MathTypes.Contains(p_T.Name)).Select(s_Emitter.Emit);
     }
 
     /// <summary>Writes every type's file into <paramref name="p_Directory"/>; returns how many.</summary>

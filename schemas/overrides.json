@@ -7,6 +7,14 @@
       "AntSpeedLevel.AntSpeedLevel_Jog_DEPRECATED_DO_NOT_USE": "AntSpeedLevel_Jog"
     },
     // "Type.Field": "InterfaceName": the game's field is its own interface member under that name.
-    "fieldRenames": {}
+    "fieldRenames": {
+      // References to entry instances here; structs in BF4 and Hardline (Entries, RedirectEntries).
+      "MeshVariationDatabase.Entries": "EntryInstances",
+      "MeshVariationDatabase.RedirectEntries": "RedirectEntryInstances",
+      // Signed here, unsigned in BF4.
+      "SoundWaveVariation.ChunkIndex": "SignedChunkIndex",
+      "SoundWaveVariation.FirstLoopSegmentIndex": "SignedFirstLoopSegmentIndex",
+      "SoundWaveVariation.LastLoopSegmentIndex": "SignedLastLoopSegmentIndex"
+    }
   }
 }

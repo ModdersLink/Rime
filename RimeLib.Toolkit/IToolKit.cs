@@ -1,6 +1,7 @@
 ﻿using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using SharpGLTF.Scenes;
+using RimeLib.Serialization;
 
 namespace RimeLib.Toolkit;
 
@@ -9,7 +10,8 @@ namespace RimeLib.Toolkit;
 /// </summary>
 public interface IToolKit : IEngineInterface
 {
-    public bool Initialize(IEngineMounter p_Mounter, TextWriter p_OutputWriter);
+    /// <summary>Starts on a mounted game, reading its partitions with <paramref name="p_Types"/>, the game's types.</summary>
+    public bool Initialize(IEngineMounter p_Mounter, IContainerTypeResolver p_Types, TextWriter p_OutputWriter);
 
     public bool ConvertLevelMesh(string p_LevelPartition, out SceneBuilder? p_SceneBuilder);
 

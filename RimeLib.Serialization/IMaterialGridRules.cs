@@ -53,5 +53,5 @@ public interface IMaterialGridRules : IEngineInterface
     /// keeps, and the EBX value (a MaterialContainerPair reference or a MaterialDecl). False where
     /// the engine has no such pair.
     /// </summary>
-    bool TryPack(uint p_Material, uint p_Property, Func<string, DatabasePartitionBase?> p_Parse, out uint p_Packed, out object p_Value);
+    bool TryPack(IGameTypes p_Game, uint p_Material, uint p_Property, Func<string, DatabasePartitionBase?> p_Parse, out uint p_Packed, out object p_Value);
 }

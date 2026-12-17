@@ -279,7 +279,7 @@ namespace RimeLib.Cmd.Commands.Game
                     if (!s_Mounter.TryGetPartition(s_Name, out var s_Object))
                         continue;
 
-                    var s_Db = s_Converter.FromPartitionObject(s_Name, s_Object.FirstVariant);
+                    var s_Db = s_Converter.Read(s_Mounter, s_Name, s_Object.FirstVariant);
 
                     foreach (var s_Instance in s_Db.Instances)
                     {
@@ -322,7 +322,7 @@ namespace RimeLib.Cmd.Commands.Game
 
                     var s_Variant = s_Object.Variants.FirstOrDefault(p_V => p_V.GetContainedBundle() != null)
                                     ?? s_Object.FirstVariant;
-                    var s_Db = s_Converter.FromPartitionObject(s_Name, s_Variant);
+                    var s_Db = s_Converter.Read(s_Mounter, s_Name, s_Variant);
 
                     // Redirect entries state a variation hash as well as entries do.
                     var s_Rows = s_Rules!.ReadEntries(s_Db).Select(p_E => (p_E.Mesh, p_E.VariationHash))
@@ -373,7 +373,7 @@ namespace RimeLib.Cmd.Commands.Game
 
                 try
                 {
-                    s_Names = s_Codec!.ReadNames(s_Mounter, s_Name, out s_Objects, out s_BankError);
+                    s_Names = s_Codec!.ReadNames(s_Mounter, MountedGames.TypesOf(s_Mounter), s_Name, out s_Objects, out s_BankError);
                 }
                 catch (Exception s_Ex)
                 {

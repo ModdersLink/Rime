@@ -5,6 +5,7 @@ using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Shader.Frostbite2013_2.Frostbite;
+using RimeLib.Serialization;
 
 namespace RimeLib.Shader.Frostbite2013_2;
 
@@ -33,7 +34,7 @@ public class ShaderResolver : IShaderResolver
 
     public IReadOnlyDictionary<string, ISet<string>> GetTexturesByShader() => m_TexturesByShader;
 
-    public void Initialize(IResourceObject resource, IEngineMounter mounter)
+    public void Initialize(IResourceObject resource, IEngineMounter mounter, IContainerTypeResolver types)
     {
         m_ShaderNames.Clear();
         m_TextureNames.Clear();
@@ -50,7 +51,7 @@ public class ShaderResolver : IShaderResolver
         var s_Container = new ShaderDatabaseContainer();
         s_Container.Deserialize(s_Data);
         foreach (var s_Database in s_Container.Databases.Values)
-            s_Database.ResolveNames(mounter);
+            s_Database.ResolveNames(mounter, types);
         ShaderDatabaseContainer = s_Container;
 
         foreach (var s_Database in s_Container.Databases.Values)

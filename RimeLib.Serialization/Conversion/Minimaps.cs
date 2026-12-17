@@ -28,7 +28,7 @@ public interface IMinimapTarget : IEngineInterface
     InstanceRef? Texture(DatabasePartitionBase p_Level);
 
     /// <summary>A texture asset of this engine, which finds its texture resource by its name.</summary>
-    DataContainerBase TextureAsset(string p_Name);
+    DataContainerBase TextureAsset(IGameTypes p_Game, string p_Name);
 
     /// <summary>
     /// Sets a level's minimap settings to a template level's, showing the texture over the frame and

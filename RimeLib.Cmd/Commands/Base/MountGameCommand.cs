@@ -20,6 +20,9 @@ namespace RimeLib.Cmd.Commands.Base
         [CommandArgument(Description = "Whether to automatically mount all superbundles and their contained bundles. Defaults to false.", Optional = true)]
         public bool AutoMount { get; set; } = false;
 
+        [CommandArgument(Description = "The game's internal name (Venice, Warsaw, Havana): partitions are read with its generated types, RimeLib.Serialization.<name>. Commands that build or convert partitions need it.", Optional = true)]
+        public string? Game { get; set; }
+
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
         {
             if (!Path!.Exists)
@@ -35,6 +38,10 @@ namespace RimeLib.Cmd.Commands.Base
                 return false;
             }
 
+            RimeLib.Serialization.Types.GameTypes? s_Types = null;
+            if (!string.IsNullOrEmpty(Game) && !MountedGames.TryLoad(Game, Engine, p_Writer, out s_Types))
+                return false;
+
             // Create the mounter and mount the game.
             p_Writer.WriteLine("Mounting game. Please wait...");
 
@@ -45,6 +52,11 @@ namespace RimeLib.Cmd.Commands.Base
 
                 // Register the mounter with the context.
                 var s_MounterId = ((BaseContext)p_Context).RegisterMounter(s_Mounter);
+                if (s_Types != null)
+                {
+                    MountedGames.Set(s_Mounter, s_Types);
+                    p_Writer.WriteLine($"Reading with {s_Types}'s types.");
+                }
 
                 p_Writer.WriteLine($"Game successfully mounted with id '{s_MounterId}'.");
 

@@ -1,0 +1,31 @@
+///////////////////////////////////////////////////////////////
+//                                                           //
+// This is an automatically generated file.                  //
+// Do *NOT* modify unless you really know what you're doing. //
+//                                                           //
+///////////////////////////////////////////////////////////////
+
+using System.Collections.Generic;
+using RimeLib.Frostbite.Core;
+using RimeLib.Serialization;
+
+namespace RimeLib.Serialization.Types;
+
+/// <summary>UIButtonBarWidgetData, in Havana, Warsaw.</summary>
+public interface IUIButtonBarWidgetData : IBFUIWidgetEntityData
+{
+	/// <summary>In Havana, Warsaw.</summary>
+	float ButtonAndTextSeparation { get; set; }
+	/// <summary>In Havana, Warsaw.</summary>
+	IUIElementColor DisabledColor { get; set; }
+	/// <summary>In Havana, Warsaw.</summary>
+	IUIElementColor EnabledColor { get; set; }
+	/// <summary>In Havana, Warsaw.</summary>
+	float EntrySeparation { get; set; }
+	/// <summary>In Havana, Warsaw.</summary>
+	CtrRef<IUIElementFontStyle> FontStyle { get; set; }
+	/// <summary>In Havana.</summary>
+	bool RespectRightRectEdge { get; set; }
+	/// <summary>In Havana, Warsaw.</summary>
+	float TextYOffset { get; set; }
+}

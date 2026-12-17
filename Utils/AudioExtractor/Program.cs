@@ -1,5 +1,7 @@
-﻿using CommandLine;
-using fb;
+﻿extern alias Venice;
+using CommandLine;
+using Venice::fb;
+using RimeLib.Serialization.Types;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Serialization.Frostbite2_0.Ebx;
@@ -91,7 +93,7 @@ namespace AudioExtractor
             if (!p_Options.Quiet)
                 Console.WriteLine($"Everything is now mounted! Starting audio conversion.");
             
-            PartitionRegistry.ParseAndRegisterAllPartitions(s_Mounter);
+            PartitionRegistry.ParseAndRegisterAllPartitions(s_Mounter, RimeLib.Serialization.Types.GameTypes.FromAssembly(typeof(Venice::fb.MeshAsset).Assembly));
             
             var s_Results = PartitionRegistry.Partitions.Where(p_Partition => p_Partition.PrimaryInstance.GetType().Name == "SoundWaveAsset");
             foreach (var s_Partition in s_Results)

@@ -40,7 +40,7 @@ namespace RimeLib.Cmd.Commands.Game
             }
 
             var s_Variant = s_SrcMounted.Variants.FirstOrDefault(p_V => p_V.GetContainedBundle() != null) ?? s_SrcMounted.FirstVariant;
-            var s_Db = s_Converter.FromPartitionObject(Name!, s_Variant!);
+            var s_Db = s_Converter.Read(s_Mounter, Name!, s_Variant!);
 
             var s_Needle = Mesh!.ToLowerInvariant();
             var s_Matched = 0;

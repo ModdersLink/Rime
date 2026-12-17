@@ -17,6 +17,7 @@ public static class SharedTypes
             ShapeKind.Primitive => TypeEmitter.PrimitiveName(p_Shape.Type)!,
             ShapeKind.UnnamedEnum => "int",
             ShapeKind.Enum => p_Prefix + SharedModel.EnumName(p_Shape.Type),
+            ShapeKind.Struct => p_Prefix + SharedModel.StructName(p_Shape.Type),
             _ => p_Prefix + SharedModel.InterfaceName(p_Shape.Type),
         };
 

@@ -101,6 +101,7 @@ public sealed partial class Project
             Version = s_Version,
             Author = p_Request.Author,
             Engine = p_Entry.Game.Engine,
+            Game = p_Entry.Game.GameName,
             Fingerprint = p_Entry.Game.Fingerprint ?? p_Entry.CurrentFingerprint,
             Groups = s_Items.Select(p_I => p_I.Group).Distinct().Order(StringComparer.OrdinalIgnoreCase).ToList(),
             Requires = p_Request.Requires.ToList(),

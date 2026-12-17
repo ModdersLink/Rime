@@ -1,4 +1,5 @@
-﻿using CommandLine;
+﻿extern alias Venice;
+using CommandLine;
 using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
@@ -14,7 +15,8 @@ using System.Collections.Generic;
 using System;
 using System.Linq;
 using System.Threading.Tasks;
-using fb;
+using Venice::fb;
+using RimeLib.Serialization.Types;
 using System.IO;
 using RimeLib.Ant.Frostbite2_0.Frostbite;
 using RimeLib.Animation.EA.Readers;
@@ -166,7 +168,7 @@ namespace TextureExtractor
                 lock (s_LockObject)
                 {
 
-                    var s_Reader = new EbxReader();
+                    var s_Reader = new EbxReader(RimeLib.Serialization.Types.GameTypes.FromAssembly(typeof(Venice::fb.MeshAsset).Assembly));
 
                     var s_Partition = s_Reader.ParsePartition(p_PartitionPair.Key, p_PartitionPair.Value.FirstVariant);
                     if (s_Partition == null)
@@ -246,7 +248,7 @@ namespace TextureExtractor
                 lock (s_LockObject)
                 {
 
-                    var s_Reader = new EbxReader();
+                    var s_Reader = new EbxReader(RimeLib.Serialization.Types.GameTypes.FromAssembly(typeof(Venice::fb.MeshAsset).Assembly));
 
                     var s_Partition = s_Reader.ParsePartition(p_PartitionPair.Key, p_PartitionPair.Value.FirstVariant);
                     if (s_Partition == null)
@@ -397,7 +399,7 @@ namespace TextureExtractor
                 return;
 
 
-            var s_Reader = new EbxReader();
+            var s_Reader = new EbxReader(RimeLib.Serialization.Types.GameTypes.FromAssembly(typeof(Venice::fb.MeshAsset).Assembly));
 
             var s_Partition = s_Reader.ParsePartition(p_Path, s_PartitionObject.FirstVariant);
             if (s_Partition == null)

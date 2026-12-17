@@ -1,9 +1,9 @@
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
-using fb;
 using RimeLib.Frostbite;
 using RimeLib.IO;
 using RimeLib.Shader.Frostbite2_0.Frostbite.Shaders;
+using RimeLib.Serialization.Types;
 
 namespace RimeLib.Shader.Frostbite2_0.Frostbite.Solutions;
 

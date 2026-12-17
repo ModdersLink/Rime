@@ -2,7 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.IO;
-using fb.Render;
+using RimeLib.Serialization.Types;
 
 namespace RimeLib.Mesh.Frostbite2013_2.Frostbite;
 

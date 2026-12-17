@@ -1,0 +1,22 @@
+///////////////////////////////////////////////////////////////
+//                                                           //
+// This is an automatically generated file.                  //
+// Do *NOT* modify unless you really know what you're doing. //
+//                                                           //
+///////////////////////////////////////////////////////////////
+
+using System.Collections.Generic;
+using RimeLib.Frostbite.Core;
+using RimeLib.Serialization;
+
+namespace RimeLib.Serialization.Types;
+
+/// <summary>LensFlareComponentData, in Havana, Venice, Warsaw.</summary>
+public interface ILensFlareComponentData : IComponentData
+{
+	/// <summary>In Havana.</summary>
+	float AlphaScale { get; set; }
+	CtrRef<ILensFlareEntityData> LensFlare { get; set; }
+	/// <summary>In Havana.</summary>
+	float SizeScale { get; set; }
+}

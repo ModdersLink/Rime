@@ -1,11 +1,12 @@
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
-using fb;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.IO;
 using RimeLib.IO.Conversion;
+using RimeLib.Serialization.Types;
+using RimeLib.Serialization;
 
 namespace RimeLib.Shader.Frostbite2_0.Frostbite;
 
@@ -24,10 +25,10 @@ public class ShaderDatabaseContainer : IFbSerializable
         Deserialize(p_Reader);
     }
 
-    public ShaderDatabaseContainer(RimeReader p_Reader, IEngineMounter p_Mounter) : this(p_Reader)
+    public ShaderDatabaseContainer(RimeReader p_Reader, IEngineMounter p_Mounter, IContainerTypeResolver p_Types) : this(p_Reader)
     {
         foreach (var s_Database in Databases.Values)
-            s_Database.ResolveNames(p_Mounter);
+            s_Database.ResolveNames(p_Mounter, p_Types);
     }
 
     protected virtual ShaderDatabase CreateDatabase() => new();

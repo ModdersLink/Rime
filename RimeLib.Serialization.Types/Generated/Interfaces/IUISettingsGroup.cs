@@ -1,0 +1,20 @@
+///////////////////////////////////////////////////////////////
+//                                                           //
+// This is an automatically generated file.                  //
+// Do *NOT* modify unless you really know what you're doing. //
+//                                                           //
+///////////////////////////////////////////////////////////////
+
+using System.Collections.Generic;
+using RimeLib.Frostbite.Core;
+using RimeLib.Serialization;
+
+namespace RimeLib.Serialization.Types;
+
+/// <summary>UISettingsGroup, in Havana, Venice, Warsaw.</summary>
+public interface IUISettingsGroup : IEbxSerializable
+{
+	string NameSid { get; set; }
+	int ScreenColumn { get; set; }
+	List<IUISettingsItem> SettingsItems { get; set; }
+}

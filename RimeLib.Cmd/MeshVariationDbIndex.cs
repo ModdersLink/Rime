@@ -58,7 +58,7 @@ namespace RimeLib.Cmd
                 {
                     var s_Variant = s_Mounted.Variants.FirstOrDefault(p_V => p_V.GetContainedBundle() != null)
                                     ?? s_Mounted.FirstVariant;
-                    var s_Db = s_Converter.FromPartitionObject(s_Name, s_Variant);
+                    var s_Db = s_Converter.Read(p_Mounter, s_Name, s_Variant);
                     s_Databases++;
 
                     // Redirect entries alias the mesh's variation-0 set and bind nothing of their own.

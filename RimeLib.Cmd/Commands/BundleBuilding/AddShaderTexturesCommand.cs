@@ -57,7 +57,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             }
 
             var s_Resolver = EngineInterfaceRegistry.Create<IShaderResolver>(s_SbContext.EngineType);
-            s_Resolver.Initialize(s_Database, s_Mounter);
+            s_Resolver.Initialize(s_Database, s_Mounter, MountedGames.TypesOf(s_Mounter));
             var s_ByShader = s_Resolver.GetTexturesByShader();
 
             // The shaders the level's content uses: everything its partition reaches (meshes from
@@ -78,7 +78,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(s_SbContext.EngineType);
                 s_Content = s_Partitions.SelectMany(p_P =>
                 {
-                    try { return s_Converter.FromPartitionObject(p_P.Key, p_P.Value).Instances.Where(p_I => p_I != null); }
+                    try { return s_Converter.Read(p_P.Key, p_P.Value, s_SbContext.Game).Instances.Where(p_I => p_I != null); }
                     catch (Exception) { return Enumerable.Empty<DataContainerBase>(); }
                 }).ToList();
             }

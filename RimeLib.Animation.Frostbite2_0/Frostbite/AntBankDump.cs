@@ -7,6 +7,7 @@ using RimeLib.Animation;
 using RimeLib.Content.Mounting;
 using RimeLib.IO;
 using RimeLib.Serialization;
+using RimeLib.Serialization.Types;
 
 namespace Rimelib.Animation.Frostbite2_0.Frostbite
 {
@@ -27,11 +28,11 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
     /// </summary>
     internal static class AntBankDump
     {
-        public static AnimationBankReport Dump(IEngineMounter p_Mounter, string p_Partition, int p_Samples)
+        public static AnimationBankReport Dump(IEngineMounter p_Mounter, IContainerTypeResolver p_Types, string p_Partition, int p_Samples)
         {
             var s_Mounter = p_Mounter;
 
-            var s_Location = AntBankFile.Locate(s_Mounter, p_Partition);
+            var s_Location = AntBankFile.Locate(s_Mounter, p_Types, p_Partition);
             if (s_Location.Data == null)
                 return new AnimationBankReport { Message = s_Location.Error ?? $"No bank for {p_Partition}." };
 
@@ -320,7 +321,7 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
 
             foreach (var s_Instance in p_Partition.Instances)
             {
-                if (s_Instance is not fb.AntAnimationSetAsset s_Set)
+                if (s_Instance is not IAntAnimationSetAsset s_Set)
                     continue;
 
                 string? s_Skeleton = null;

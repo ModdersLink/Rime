@@ -1,12 +1,12 @@
 using System;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
-using fb;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.IO;
 using Matrix4x4 = System.Numerics.Matrix4x4;
 using Vector4 = System.Numerics.Vector4;
+using RimeLib.Serialization.Types;
 
 namespace RimeLib.Mesh.Frostbite2_0.Frostbite
 {

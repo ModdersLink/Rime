@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
+using RimeLib.Serialization.Types;
 
 namespace RimeLib.Serialization.Frostbite2_0;
 
@@ -16,7 +17,7 @@ public class MaterialGridRules : IMaterialGridRules
 
     public IReadOnlyCollection<uint> GetMaterials(DatabasePartitionBase p_Grid)
     {
-        if (p_Grid.PrimaryInstance is not fb.MaterialGridData s_Grid)
+        if (p_Grid.PrimaryInstance is not IMaterialGridData s_Grid)
             return Array.Empty<uint>();
 
         return Used(s_Grid).ToList();
@@ -25,15 +26,16 @@ public class MaterialGridRules : IMaterialGridRules
     public int Merge(DatabasePartitionBase p_Target, IReadOnlyList<DatabasePartitionBase> p_Sources, ISet<uint>? p_Materials)
     {
         var s_Target = (Ebx.DatabasePartition)p_Target;
-        var s_Grid = (fb.MaterialGridData)s_Target.PrimaryInstance;
+        var s_Grid = (IMaterialGridData)s_Target.PrimaryInstance;
+        var s_Types = s_Target.Factory();
 
         // The union of the sources, first source first.
-        var s_Properties = new Dictionary<uint, (fb.MaterialRelationPropertyPair Pair, DatabasePartitionBase From)>();
-        var s_Relations = new Dictionary<(uint, uint), (fb.MaterialRelationPropertyPair Pair, DatabasePartitionBase From)>();
+        var s_Properties = new Dictionary<uint, (IMaterialRelationPropertyPair Pair, DatabasePartitionBase From)>();
+        var s_Relations = new Dictionary<(uint, uint), (IMaterialRelationPropertyPair Pair, DatabasePartitionBase From)>();
         var s_Size = s_Grid.MaterialIndexMap.Count;
         foreach (var s_Source in p_Sources)
         {
-            if (s_Source.PrimaryInstance is not fb.MaterialGridData s_From)
+            if (s_Source.PrimaryInstance is not IMaterialGridData s_From)
                 continue;
 
             s_Size = System.Math.Max(s_Size, s_From.MaterialIndexMap.Count);
@@ -55,16 +57,15 @@ public class MaterialGridRules : IMaterialGridRules
             s_Target.InstanceMap.Remove(s_Key);
 
         var s_Copies = new Dictionary<(GUID, DataContainerId), DataContainerId>();
-        fb.MaterialRelationPropertyPair Copy((fb.MaterialRelationPropertyPair Pair, DatabasePartitionBase From) p_Source)
+        IMaterialRelationPropertyPair Copy((IMaterialRelationPropertyPair Pair, DatabasePartitionBase From) p_Source)
         {
-            return new fb.MaterialRelationPropertyPair
-            {
-                PhysicsMaterialProperties = CopyRefs(p_Source.Pair.PhysicsMaterialProperties, p_Source.From),
-                PhysicsPropertyProperties = CopyRefs(p_Source.Pair.PhysicsPropertyProperties, p_Source.From),
-            };
+            var s_Pair = s_Types.Create<IMaterialRelationPropertyPair>();
+            s_Pair.PhysicsMaterialProperties = CopyRefs(p_Source.Pair.PhysicsMaterialProperties, p_Source.From);
+            s_Pair.PhysicsPropertyProperties = CopyRefs(p_Source.Pair.PhysicsPropertyProperties, p_Source.From);
+            return s_Pair;
         }
 
-        RefArray<T> CopyRefs<T>(RefArray<T> p_Refs, DatabasePartitionBase p_From) where T : DataContainerBase
+        RefArray<T> CopyRefs<T>(RefArray<T> p_Refs, DatabasePartitionBase p_From) where T : class
         {
             var s_Result = new RefArray<T>();
             foreach (var s_Ref in p_Refs)
@@ -78,7 +79,7 @@ public class MaterialGridRules : IMaterialGridRules
                     var s_Guid = new GUID(Guid.NewGuid());
                     s_Id = new DataContainerId.Guid(s_Guid);
                     s_Instance.InstanceId = s_Id;
-                    s_Target.InstanceMap[s_Guid] = (fb.DataContainer)s_Instance;
+                    s_Target.InstanceMap[s_Guid] = s_Instance;
                     s_Copies[(p_From.PartitionGuid, s_Ref.InstanceId)] = s_Id;
                 }
 
@@ -93,17 +94,14 @@ public class MaterialGridRules : IMaterialGridRules
         s_Grid.MaterialProperties = s_Indices.Select(i => Copy(s_Properties[i])).ToList();
 
         var s_Missing = 0;
-        s_Grid.InteractionGrid = s_Indices.Select(i => new fb.MaterialInteractionGridRow
-        {
-            Items = s_Indices.Select(j =>
+        s_Grid.InteractionGrid = s_Indices.Select(i => s_Types.Create<IMaterialInteractionGridRow>(p_Row => p_Row.Items = s_Indices.Select(j =>
             {
                 if (s_Relations.TryGetValue((i, j), out var s_Relation))
                     return Copy(s_Relation);
 
                 ++s_Missing;
                 return Copy(s_Relations.GetValueOrDefault((i, s_Default), s_Relations.GetValueOrDefault((s_Default, j), s_Relations[(s_Default, s_Default)])));
-            }).ToList(),
-        }).ToList();
+            }).ToList())).ToList();
 
         return s_Missing;
     }
@@ -111,11 +109,11 @@ public class MaterialGridRules : IMaterialGridRules
     public IReadOnlyDictionary<(uint, uint), string> Describe(DatabasePartitionBase p_Grid)
     {
         var s_Result = new Dictionary<(uint, uint), string>();
-        if (p_Grid.PrimaryInstance is not fb.MaterialGridData s_Grid)
+        if (p_Grid.PrimaryInstance is not IMaterialGridData s_Grid)
             return s_Result;
 
         var s_Instances = p_Grid.Instances.Where(p_I => p_I != null).GroupBy(p_I => p_I.InstanceId).ToDictionary(p_G => p_G.Key, p_G => p_G.First());
-        string Text(fb.MaterialRelationPropertyPair p_Pair)
+        string Text(IMaterialRelationPropertyPair p_Pair)
         {
             string Refs(IEnumerable<CtrRefBase> p_Refs) => string.Join(";", p_Refs.Select(p_R =>
             {
@@ -147,7 +145,7 @@ public class MaterialGridRules : IMaterialGridRules
     private List<string>? m_Names;
 
     /// <summary>Each pair's packed value and reference, by material and property.</summary>
-    private Dictionary<(uint, uint), (uint Packed, CtrRef<fb.MaterialContainerPair> Ref)>? m_PairsByMaterial;
+    private Dictionary<(uint, uint), (uint Packed, CtrRef<IMaterialContainerPair> Ref)>? m_PairsByMaterial;
 
     private void LoadContainer(Func<string, DatabasePartitionBase?> p_Parse)
     {
@@ -156,14 +154,14 @@ public class MaterialGridRules : IMaterialGridRules
 
         m_Pairs = new List<(uint, uint)>();
         m_Names = new List<string>();
-        m_PairsByMaterial = new Dictionary<(uint, uint), (uint, CtrRef<fb.MaterialContainerPair>)>();
-        if (p_Parse(c_ContainerPartition) is not { PrimaryInstance: fb.MaterialContainerAsset s_Container } s_Partition)
+        m_PairsByMaterial = new Dictionary<(uint, uint), (uint, CtrRef<IMaterialContainerPair>)>();
+        if (p_Parse(c_ContainerPartition) is not { PrimaryInstance: IMaterialContainerAsset s_Container } s_Partition)
             return;
 
         var s_Instances = s_Partition.Instances.Where(p_I => p_I != null).GroupBy(p_I => p_I.InstanceId).ToDictionary(p_G => p_G.Key, p_G => p_G.First());
         foreach (var s_Ref in s_Container.MaterialPairs)
         {
-            if (s_Instances.GetValueOrDefault(s_Ref.InstanceId) is not fb.MaterialContainerPair s_Pair)
+            if (s_Instances.GetValueOrDefault(s_Ref.InstanceId) is not IMaterialContainerPair s_Pair)
             {
                 m_Pairs.Add((uint.MaxValue, uint.MaxValue));
                 continue;
@@ -171,7 +169,7 @@ public class MaterialGridRules : IMaterialGridRules
 
             var s_Key = ((uint)(byte)s_Pair.PhysicsMaterialIndex, (uint)(byte)s_Pair.PhysicsPropertyIndex);
             m_Pairs.Add(s_Key);
-            m_PairsByMaterial.TryAdd(s_Key, (s_Pair.FlagsAndIndex, new CtrRef<fb.MaterialContainerPair>(s_Partition.PartitionGuid, s_Ref.InstanceId)));
+            m_PairsByMaterial.TryAdd(s_Key, (s_Pair.FlagsAndIndex, new CtrRef<IMaterialContainerPair>(s_Partition.PartitionGuid, s_Ref.InstanceId)));
         }
 
         m_Names.AddRange(s_Container.MaterialNames);
@@ -180,7 +178,7 @@ public class MaterialGridRules : IMaterialGridRules
     public bool TryGetPackedMaterial(object p_Value, Func<CtrRefBase, DataContainerBase?> p_Resolve, out uint p_Packed)
     {
         p_Packed = 0;
-        if (p_Value is not CtrRef<fb.MaterialContainerPair> s_Ref || p_Resolve(s_Ref) is not fb.MaterialContainerPair s_Pair)
+        if (p_Value is not CtrRef<IMaterialContainerPair> s_Ref || p_Resolve(s_Ref) is not IMaterialContainerPair s_Pair)
             return false;
 
         p_Packed = s_Pair.FlagsAndIndex;
@@ -217,7 +215,7 @@ public class MaterialGridRules : IMaterialGridRules
     }
 
     /// <summary>The shared container's pair of the material and property, its packed value and a reference to it.</summary>
-    public bool TryPack(uint p_Material, uint p_Property, Func<string, DatabasePartitionBase?> p_Parse, out uint p_Packed, out object p_Value)
+    public bool TryPack(IGameTypes p_Game, uint p_Material, uint p_Property, Func<string, DatabasePartitionBase?> p_Parse, out uint p_Packed, out object p_Value)
     {
         LoadContainer(p_Parse);
         if (m_PairsByMaterial!.TryGetValue((p_Material, p_Property), out var s_Pair))
@@ -230,7 +228,7 @@ public class MaterialGridRules : IMaterialGridRules
         return false;
     }
 
-    private static IEnumerable<uint> Used(fb.MaterialGridData p_Grid)
+    private static IEnumerable<uint> Used(IMaterialGridData p_Grid)
     {
         for (var i = 0; i < p_Grid.MaterialIndexMap.Count; ++i)
         {

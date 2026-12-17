@@ -1,5 +1,5 @@
-﻿using fb;
-using RimeLib.IO;
+﻿using RimeLib.IO;
+using RimeLib.Serialization.Types;
 
 namespace RimeLib.Terrain.Frostbite2_0.Frostbite.Destruction;
 

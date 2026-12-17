@@ -2,8 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using fb.Core;
-using fb.Render;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.IO;
@@ -13,6 +11,7 @@ using Matrix4x4 = System.Numerics.Matrix4x4;
 using MeshLayoutCookie = RimeLib.Mesh.Frostbite2_0.Frostbite.MeshLayoutCookie;
 using Vector3 = System.Numerics.Vector3;
 using Vector4 = System.Numerics.Vector4;
+using RimeLib.Serialization.Types;
 
 namespace RimeLib.Mesh.Frostbite2013_2;
 

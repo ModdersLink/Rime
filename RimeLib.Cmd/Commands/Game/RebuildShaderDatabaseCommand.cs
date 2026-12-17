@@ -32,7 +32,7 @@ namespace RimeLib.Cmd.Commands.Game
             }
 
             var s_Resolver = EngineInterfaceRegistry.Create<IShaderResolver>(s_Mounter.GetEngineType());
-            s_Resolver.Initialize(s_Reference.FirstVariant, s_Mounter);
+            s_Resolver.Initialize(s_Reference.FirstVariant, s_Mounter, MountedGames.TypesOf(s_Mounter));
             var s_Shaders = s_Resolver.GetShaderNames().ToList();
 
             var s_Index = ShaderDatabaseIndex.Get(s_Mounter);

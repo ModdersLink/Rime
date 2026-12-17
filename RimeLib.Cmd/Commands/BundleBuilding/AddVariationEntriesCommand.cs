@@ -66,8 +66,8 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 return false;
             }
 
-            var s_Database = s_Converter.FromPartitionObject(s_Name, s_Variant);
-            var s_SourceDb = s_Converter.FromPartitionObject(Source!.ToLowerInvariant(),
+            var s_Database = s_Converter.Read(s_Name, s_Variant, s_Sb.Game);
+            var s_SourceDb = s_Converter.Read(s_Game, Source!.ToLowerInvariant(),
                 s_Mounted.Variants.FirstOrDefault(p_V => p_V.GetContainedBundle() != null) ?? s_Mounted.FirstVariant);
 
             // The meshes the bundle ships itself: a dependency bundle's meshes have their entries
@@ -94,7 +94,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
             // Read it back, so a database that doesn't parse never reaches the bundle.
             var s_Bytes = s_Stream.ToArray();
-            var s_Reread = s_Converter.FromPartitionObject(s_Name, new BundlePartitionVariant(new SbBuildingContext.MemoryReader(s_Bytes), s_Bundle.BundleName));
+            var s_Reread = s_Converter.Read(s_Name, new BundlePartitionVariant(new SbBuildingContext.MemoryReader(s_Bytes), s_Bundle.BundleName), s_Sb.Game);
             var s_Expected = s_Rules.ReadEntries(s_Database).Count();
             if (s_Rules.ReadEntries(s_Reread).Count() != s_Expected)
             {

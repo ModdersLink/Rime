@@ -41,7 +41,7 @@ namespace RimeLib.Cmd.Commands.Game
             }
 
             var s_Resolver = EngineInterfaceRegistry.Create<IShaderResolver>(s_Mounter.GetEngineType());
-            s_Resolver.Initialize(s_Resource.FirstVariant, s_Mounter);
+            s_Resolver.Initialize(s_Resource.FirstVariant, s_Mounter, MountedGames.TypesOf(s_Mounter));
 
             // Reached by reflection, the same way DumpShaderDbCommand does, so this command does not
             // depend on a version-specific shaderdb type.

@@ -1,0 +1,25 @@
+///////////////////////////////////////////////////////////////
+//                                                           //
+// This is an automatically generated file.                  //
+// Do *NOT* modify unless you really know what you're doing. //
+//                                                           //
+///////////////////////////////////////////////////////////////
+
+using System.Collections.Generic;
+using RimeLib.Frostbite.Core;
+using RimeLib.Serialization;
+
+namespace RimeLib.Serialization.Types;
+
+/// <summary>UIBattledashIndicatorData, in Havana, Warsaw.</summary>
+public interface IUIBattledashIndicatorData : IEbxSerializable
+{
+	/// <summary>In Havana, Warsaw.</summary>
+	float IndicatorFadeTime { get; set; }
+	/// <summary>In Havana, Warsaw.</summary>
+	string Name { get; set; }
+	/// <summary>In Havana, Warsaw.</summary>
+	float OverrideIconSize { get; set; }
+	/// <summary>In Havana, Warsaw.</summary>
+	string TextureId { get; set; }
+}

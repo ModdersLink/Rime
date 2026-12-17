@@ -35,22 +35,16 @@ namespace RimeLib.Cmd.Commands.Game
             var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(s_Mounter.GetEngineType());
             var s_Generator = EngineInterfaceRegistry.Create<IPartitionGenerator>(s_Mounter.GetEngineType());
 
-            IContainerTypeResolver? s_Types = null;
+            // The game named here, else the one mount_game named, else the engine's own types.
+            IContainerTypeResolver? s_Types = MountedGames.Of(s_Mounter);
             if (!string.IsNullOrEmpty(Game))
             {
-                if (!RimeLib.Serialization.Types.GameTypes.TryLoad(Game, out var s_Game))
-                {
-                    p_Writer.WriteLine($"There are no types for {Game}: {RimeLib.Serialization.Types.GameTypes.AssemblyName(Game)} is missing. generate_types makes it.");
+                if (!MountedGames.TryLoad(Game, s_Mounter.GetEngineType(), p_Writer, out var s_Game))
                     return false;
-                }
-                if (s_Game.Engine != s_Mounter.GetEngineType())
-                {
-                    p_Writer.WriteLine($"{Game}'s types are for {s_Game.Engine}, not {s_Mounter.GetEngineType()}.");
-                    return false;
-                }
                 s_Types = s_Game;
-                p_Writer.WriteLine($"Reading with {s_Game}'s types.");
             }
+            if (s_Types != null)
+                p_Writer.WriteLine($"Reading with {s_Types}'s types.");
 
             DatabasePartitionBase Read(string p_Name, IObjectVariant p_Variant) => s_Types == null
                 ? s_Converter.FromPartitionObject(p_Name, p_Variant)

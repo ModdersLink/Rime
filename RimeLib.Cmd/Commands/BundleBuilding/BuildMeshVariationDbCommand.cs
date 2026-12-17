@@ -87,7 +87,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
             // Read it back, so a database that doesn't parse never reaches the bundle.
             var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(s_SbContext.EngineType);
-            var s_Reread = s_Converter.FromPartitionObject(s_Name, new BundlePartitionVariant(new SbBuildingContext.MemoryReader(s_Bytes), s_BundleName));
+            var s_Reread = s_Converter.Read(s_Name, new BundlePartitionVariant(new SbBuildingContext.MemoryReader(s_Bytes), s_BundleName), s_SbContext.Game);
             var s_RereadCount = s_MeshDeriver.Rules.ReadEntries(s_Reread).Count();
             if (s_RereadCount != s_Entries.Count)
             {
@@ -123,7 +123,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             // Against the game's database of that name, when there is one.
             if (s_Mounter.TryGetPartition(s_Name, out var s_Retail))
             {
-                var s_Shipped = s_Converter.FromPartitionObject(s_Name, s_Retail.FirstVariant);
+                var s_Shipped = s_Converter.Read(s_Mounter, s_Name, s_Retail.FirstVariant);
                 var s_ShippedKeys = s_MeshDeriver.Rules.ReadEntries(s_Shipped).Select(p_E => (s_Deriver.Key(p_E.Mesh.PartitionGuid, p_E.Mesh.InstanceId), p_E.VariationHash)).ToHashSet();
                 p_Writer.WriteLine($"The game's '{s_Name}': {s_ShippedKeys.Count} entries, {s_ShippedKeys.Count(s_Result.Keys.Contains)} of them built, {s_Result.Keys.Count(p_K => !s_ShippedKeys.Contains(p_K))} built that it lacks.");
                 foreach (var (s_Key, s_Hash) in s_ShippedKeys.Where(p_K => !s_Result.Keys.Contains(p_K)))

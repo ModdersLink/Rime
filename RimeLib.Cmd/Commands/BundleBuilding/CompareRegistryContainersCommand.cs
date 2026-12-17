@@ -50,7 +50,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
             try
             {
-                var s_ExistingPartition = s_Converter.FromPartitionObject(PartitionName, (IObjectVariant)s_ExistingObject);
+                var s_ExistingPartition = s_Converter.Read(PartitionName, (IObjectVariant)s_ExistingObject, s_SbContext.Game);
                 var s_ExistingRegistry = s_ExistingPartition.Instances.Select(s_Builder.Read).FirstOrDefault(p_R => p_R != null);
 
                 if (s_ExistingRegistry == null)

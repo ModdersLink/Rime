@@ -113,6 +113,7 @@ public sealed class SharedModel
         var s_Model = new SharedModel(p_Games, p_Overrides ?? new SchemaOverrides());
         s_Model.CheckOverrides();
         s_Model.BuildEnums();
+        s_Model.CheckMathTypes();
         s_Model.BuildInterfaces();
         s_Model.PlaceMembers();
         foreach (var s_Game in s_Model.Games)
@@ -124,6 +125,19 @@ public sealed class SharedModel
     public GameView For(string p_Game) => m_Views[p_Game];
 
     public static string InterfaceName(string p_Type) => "I" + p_Type.Replace("::", "_");
+
+    /// <summary>
+    /// The engine's math structs, which every game lays out alike: each is one hand-written class in
+    /// RimeLib.Serialization.Types (<c>MathTypes.cs</c>) that every game's fields hold, with no interface
+    /// and no class of the game's own. Generation fails if a game lays one out differently.
+    /// </summary>
+    public static readonly IReadOnlySet<string> MathTypes = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "Vec2", "Vec3", "Vec4", "LinearTransform", "AxisAlignedBox", "IndexRange",
+    };
+
+    /// <summary>What a field holding the struct is typed as: the shared math class, else the interface.</summary>
+    public static string StructName(string p_Type) => MathTypes.Contains(p_Type) ? p_Type : InterfaceName(p_Type);
 
     public static string EnumName(string p_Type) => p_Type.Replace("::", "_");
 
@@ -227,38 +241,74 @@ public sealed class SharedModel
         }
     }
 
+    /// <summary>Fails unless every game that has a math type lays it out alike: a struct of one size, alignment and fields.</summary>
+    private void CheckMathTypes()
+    {
+        foreach (var s_Name in MathTypes)
+        {
+            var s_Layouts = Games.Where(p_G => m_Types[p_G].ContainsKey(s_Name))
+                .Select(p_G => (Game: p_G, Layout: Layout(m_Types[p_G][s_Name])))
+                .ToList();
+            if (s_Layouts.Select(p_L => p_L.Layout).Distinct().Count() > 1)
+                throw new InvalidDataException($"Math type {s_Name} is laid out differently between games, so it can't be one shared class: " +
+                                               string.Join("; ", s_Layouts.Select(p_L => $"{p_L.Game} {p_L.Layout}")));
+        }
+
+        static string Layout(TypeSchema p_Type) =>
+            $"{p_Type.Kind} size {p_Type.Size} align {p_Type.Alignment}: " +
+            string.Join(", ", (p_Type.Fields ?? []).Select(p_F => $"{p_F.Name} {p_F.Type}{(p_F.Array ? "[]" : "")} @{p_F.Offset}"));
+    }
+
     private void BuildInterfaces()
     {
         foreach (var s_Game in Games)
         {
-            foreach (var s_Type in m_Types[s_Game].Values.Where(p_T => p_T.Kind != TypeKind.Enum))
+            foreach (var s_Type in m_Types[s_Game].Values.Where(p_T => p_T.Kind != TypeKind.Enum && !MathTypes.Contains(p_T.Name)))
             {
                 if (!Interfaces.TryGetValue(s_Type.Name, out var s_Interface))
                     Interfaces[s_Type.Name] = s_Interface = new SharedInterface { Name = s_Type.Name, Bases = [], Games = [] };
 
                 s_Interface.Games.Add(s_Game);
-                if (s_Type.Base != null && !s_Interface.Bases.Contains(s_Type.Base))
-                    s_Interface.Bases.Add(s_Type.Base);
             }
         }
 
+        // Bases: only those every game with the type agrees on (Ancestors), so `x is IY` holds exactly where
+        // x's class derives Y in its own game: a class gets the interfaces of its real bases from them.
+        foreach (var s_Name in Interfaces.Keys)
+            Ancestors(s_Name, []);
+
         foreach (var s_Interface in Interfaces.Values)
         {
-            if (s_Interface.Bases.Count > 1)
-                Report("Types with a different base in different games (the interface inherits each)",
-                    $"`{s_Interface.Name}`: " + string.Join(", ", s_Interface.Games.Select(p_G => $"{p_G} {m_Types[p_G][s_Interface.Name].Base ?? "(none)"}")));
+            var s_Chains = s_Interface.Games.ToDictionary(p_G => p_G, p_G => GameChain(p_G, s_Interface.Name).Skip(1).ToList());
+            var s_LeftOut = s_Chains.Values.SelectMany(p_C => p_C).Distinct().Where(p_A => !Ancestors(s_Interface.Name).Contains(p_A)).ToList();
+            if (s_LeftOut.Count > 0)
+                Report("Types whose bases differ between games (the interface inherits only those all its games agree on; `is` the others is false where a game's class doesn't derive them)",
+                    $"`{s_Interface.Name}`: " + string.Join(", ", s_Interface.Games.Select(p_G => $"{p_G} {m_Types[p_G][s_Interface.Name].Base ?? "(none)"}")) +
+                    $"; leaves out {string.Join(", ", s_LeftOut.Order(StringComparer.Ordinal).Select(p_A => $"`{p_A}`"))}");
 
             var s_Kinds = s_Interface.Games.Select(p_G => m_Types[p_G][s_Interface.Name].Kind).Distinct().ToList();
             if (s_Kinds.Count > 1)
                 Report("Types that are a data container in one game and a struct in another",
                     $"`{s_Interface.Name}`: " + string.Join(", ", s_Interface.Games.Select(p_G => $"{p_G} {m_Types[p_G][s_Interface.Name].Kind}")));
         }
-
-        foreach (var s_Name in Interfaces.Keys)
-            Ancestors(s_Name, []);
     }
 
-    /// <summary>The type's proper ancestors over every game.</summary>
+    /// <summary>Whether a type is a data container (a class) in every game that has it.</summary>
+    public bool IsClass(string p_Type) => Interfaces[p_Type].Games.All(p_G => m_Types[p_G][p_Type].Kind == TypeKind.Class);
+
+    /// <summary>A game's type and its bases, nearest first.</summary>
+    private IEnumerable<string> GameChain(string p_Game, string p_Type)
+    {
+        var s_Seen = new HashSet<string>(StringComparer.Ordinal);
+        for (var s_Type = m_Types[p_Game].GetValueOrDefault(p_Type); s_Type != null; s_Type = s_Type.Base == null ? null : m_Types[p_Game].GetValueOrDefault(s_Type.Base))
+        {
+            if (!s_Seen.Add(s_Type.Name))
+                throw new InvalidDataException($"{p_Game}: the inheritance of {p_Type} loops at {s_Type.Name}.");
+            yield return s_Type.Name;
+        }
+    }
+
+    /// <summary>The type's interface's proper ancestors: the types every game with it agrees are its bases.</summary>
     internal HashSet<string> Ancestors(string p_Type) => m_Ancestors[p_Type];
 
     private HashSet<string> Ancestors(string p_Type, HashSet<string> p_Visiting)
@@ -269,11 +319,21 @@ public sealed class SharedModel
         if (!p_Visiting.Add(p_Type))
             throw new InvalidDataException($"The inheritance of {p_Type} loops across games: {string.Join(" → ", p_Visiting)}.");
 
+        // The ancestors every game with the type has, nearest first (by the first game's chain). Each becomes
+        // a base unless a nearer one's interface already inherits it. A base's own games include all of these,
+        // so what it inherits is agreed here too.
+        var s_Interface = Interfaces[p_Type];
+        var s_Chains = s_Interface.Games.Select(p_G => GameChain(p_G, p_Type).Skip(1).ToList()).ToList();
+        var s_Agreed = s_Chains[0].Where(p_A => s_Chains.All(p_C => p_C.Contains(p_A))).ToList();
+
         var s_Ancestors = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var s_Base in Interfaces.TryGetValue(p_Type, out var s_Interface) ? s_Interface.Bases : [])
+        foreach (var s_Base in s_Agreed)
         {
+            if (s_Ancestors.Contains(s_Base))
+                continue;
             if (!Interfaces.ContainsKey(s_Base))
                 throw new InvalidDataException($"{p_Type}'s base {s_Base} is no data container or struct.");
+            s_Interface.Bases.Add(s_Base);
             s_Ancestors.Add(s_Base);
             s_Ancestors.UnionWith(Ancestors(s_Base, p_Visiting));
         }
@@ -311,7 +371,7 @@ public sealed class SharedModel
         var s_Declared = new Dictionary<(string Type, string Name), List<(string Game, Shape Shape)>>();
         foreach (var s_Game in Games)
         {
-            foreach (var s_Type in m_Types[s_Game].Values.Where(p_T => p_T.Kind != TypeKind.Enum))
+            foreach (var s_Type in m_Types[s_Game].Values.Where(p_T => Interfaces.ContainsKey(p_T.Name)))
             {
                 foreach (var s_Field in s_Type.Fields ?? [])
                 {
@@ -347,8 +407,56 @@ public sealed class SharedModel
             });
         }
 
-        // A name inherited from two interfaces neither of which derives from the other (a base that moved
-        // between games) is ambiguous in C#. Where that first happens, the interface re-declares it (`new`),
+        // A field a type's class has in some game through a base the games don't agree on isn't reached
+        // through the interface's bases: the interface declares it. Ancestors first, so their additions count.
+        foreach (var s_Type in Interfaces.Keys.OrderBy(p_T => Ancestors(p_T).Count).ThenBy(p_T => p_T, StringComparer.Ordinal))
+        {
+            var s_Reaching = new SortedDictionary<string, List<(string Game, Shape Shape)>>(StringComparer.Ordinal);
+            foreach (var s_Game in Interfaces[s_Type].Games)
+            {
+                foreach (var s_Ancestor in GameChain(s_Game, s_Type).Skip(1).Where(p_A => !Ancestors(s_Type).Contains(p_A)))
+                {
+                    foreach (var s_Field in m_Types[s_Game][s_Ancestor].Fields ?? [])
+                    {
+                        var s_Name = InterfaceFieldName(s_Game, s_Ancestor, s_Field.Name);
+                        if (!s_Reaching.TryGetValue(s_Name, out var s_List))
+                            s_Reaching[s_Name] = s_List = [];
+                        s_List.Add((s_Game, ShapeOf(s_Game, s_Field)));
+                    }
+                }
+            }
+
+            var s_Closure = Closure(s_Type);
+            foreach (var (s_Name, s_Declarations) in s_Reaching)
+            {
+                if (s_Closure.ContainsKey(s_Name))
+                {
+                    // Declared here in other games: these games' classes have it too.
+                    if (Interfaces[s_Type].Members.FirstOrDefault(p_M => p_M.Name == s_Name) is { } s_Own)
+                        s_Own.Games.AddRange(s_Declarations.Select(p_D => p_D.Game).Distinct().Except(s_Own.Games).ToList());
+                    continue;
+                }
+
+                var s_Shape = Resolve(s_Declarations.Select(p_D => p_D.Shape).ToList());
+                if (s_Shape == null)
+                {
+                    Report("Fields whose type differs between games (left out of the interface; a field rename gives each its own member)",
+                        $"`{s_Type}.{s_Name}` (through bases the games disagree on): " + string.Join(", ", s_Declarations.Select(p_D => $"{p_D.Game} {p_D.Shape}").Distinct()));
+                    continue;
+                }
+
+                Interfaces[s_Type].Members.Add(new SharedMember
+                {
+                    Owner = s_Type, Name = s_Name, Shape = s_Shape, Games = s_Declarations.Select(p_D => p_D.Game).Distinct().ToList(),
+                });
+                Report("Members an interface declares because its classes reach them through bases the games disagree on",
+                    $"`{InterfaceName(s_Type)}.{s_Name}`");
+            }
+
+            m_Closure.Remove(s_Type);
+        }
+
+        // A name inherited from two interfaces neither of which derives from the other is ambiguous in C#. Where that first happens, the interface re-declares it (`new`),
         // hiding both. Ancestors first, so a re-declaration is seen below it.
         foreach (var s_Type in Interfaces.Keys.OrderBy(p_T => Ancestors(p_T).Count).ThenBy(p_T => p_T, StringComparer.Ordinal))
         {
@@ -468,7 +576,7 @@ public sealed class GameView
         m_Model = p_Model;
         Game = p_Game;
 
-        foreach (var s_Type in p_Model.TypesOf(p_Game).Where(p_T => p_T.Kind != TypeKind.Enum).OrderBy(p_T => p_T.Name, StringComparer.Ordinal))
+        foreach (var s_Type in p_Model.TypesOf(p_Game).Where(p_T => p_Model.Interfaces.ContainsKey(p_T.Name)).OrderBy(p_T => p_T.Name, StringComparer.Ordinal))
             Handle(s_Type);
     }
 

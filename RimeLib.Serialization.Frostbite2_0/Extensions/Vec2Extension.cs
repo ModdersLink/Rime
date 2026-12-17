@@ -1,5 +1,5 @@
-using fb;
 using RimeLib.IO;
+using RimeLib.Serialization.Types;
 
 namespace RimeLib.Serialization.Frostbite2_0.Extensions;
 

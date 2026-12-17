@@ -1,11 +1,11 @@
 ﻿using System.Collections.Generic;
 ﻿
-using fb;
 using RimeLib.IO;
 using System;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using RimeLib.Serialization.Frostbite2_0.Extensions;
+using RimeLib.Serialization.Types;
 
 namespace RimeLib.Terrain.Frostbite2_0.Frostbite.Destruction;
 

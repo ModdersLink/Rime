@@ -72,7 +72,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             try
             {
                 var s_Resolver = EngineInterfaceRegistry.Create<IShaderResolver>(s_EngineType);
-                s_Resolver.Initialize(s_ResourceVariant, s_EngineMounter);
+                s_Resolver.Initialize(s_ResourceVariant, s_EngineMounter, MountedGames.TypesOf(s_EngineMounter));
                 var s_TextureNames = s_Resolver.GetTextureNames();
 
                 foreach (var s_TextureName in s_TextureNames)

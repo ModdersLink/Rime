@@ -1,6 +1,7 @@
+extern alias Venice;
 using System;
 using System.Linq;
-using fb;
+using Venice::fb;
 using RimeLib.Editor.Documents;
 using RimeLib.Frostbite.Core;
 using RimeLib.Serialization;
@@ -23,11 +24,11 @@ public class PartitionDocumentTest
         s_Object.BlueprintTransform.trans.y = 2f;
 
         var s_Blueprint = new PrefabBlueprint { InstanceId = new DataContainerId.Guid(s_BlueprintGuid), Name = "levels/test/prefab" };
-        s_Blueprint.Objects.Add(new CtrRef<GameObjectData>(s_PartitionGuid, s_ObjectGuid));
+        s_Blueprint.Objects.Add(new CtrRef<RimeLib.Serialization.Types.IGameObjectData>(s_PartitionGuid, s_ObjectGuid));
         s_Blueprint.EventConnections.Add(new EventConnection
         {
-            Source = new CtrRef<DataContainer>(s_PartitionGuid, s_BlueprintGuid),
-            Target = new CtrRef<DataContainer>(s_PartitionGuid, s_ObjectGuid),
+            Source = new CtrRef<RimeLib.Serialization.Types.IDataContainer>(s_PartitionGuid, s_BlueprintGuid),
+            Target = new CtrRef<RimeLib.Serialization.Types.IDataContainer>(s_PartitionGuid, s_ObjectGuid),
         });
 
         // A placed object listed first, to check the primary instance still comes first.

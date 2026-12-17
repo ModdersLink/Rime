@@ -4,6 +4,7 @@ using System.Numerics;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Serialization.Conversion;
+using RimeLib.Serialization.Types;
 
 namespace RimeLib.Serialization.Frostbite2_0;
 
@@ -14,7 +15,7 @@ public class EmitterSystemRules : IEmitterSystemRules
 
     public EmitterSystemModel? ReadSystem(DataContainerBase p_Instance)
     {
-        if (p_Instance is not fb.EmitterSystemAsset s_System)
+        if (p_Instance is not IEmitterSystemAsset s_System)
             return null;
 
         var s_Model = new EmitterSystemModel { BaseAtlas = s_System.BaseAtlasTexture, NormalAtlas = s_System.NormalAtlasTexture };
@@ -23,37 +24,40 @@ public class EmitterSystemRules : IEmitterSystemRules
         return s_Model;
     }
 
-    public DataContainerBase CreateSystem(string p_Name, GUID p_InstanceGuid, EmitterSystemModel p_System)
+    public DataContainerBase CreateSystem(IGameTypes p_Game, string p_Name, GUID p_InstanceGuid, EmitterSystemModel p_System)
     {
-        var s_System = new fb.EmitterSystemAsset
-        {
-            Name = p_Name,
-            InstanceId = new DataContainerId.Guid(p_InstanceGuid),
-            BaseAtlasTexture = new CtrRef<fb.TextureAsset>(p_System.BaseAtlas.PartitionGuid, p_System.BaseAtlas.InstanceId),
-            NormalAtlasTexture = new CtrRef<fb.TextureAsset>(p_System.NormalAtlas.PartitionGuid, p_System.NormalAtlas.InstanceId),
-        };
+        var s_Types = p_Game.Factory;
+        var s_System = s_Types.Create<IEmitterSystemAsset>();
+        s_System.Name = p_Name;
+        s_System.InstanceId = new DataContainerId.Guid(p_InstanceGuid);
+        s_System.BaseAtlasTexture = new CtrRef<ITextureAsset>(p_System.BaseAtlas.PartitionGuid, p_System.BaseAtlas.InstanceId);
+        s_System.NormalAtlasTexture = new CtrRef<ITextureAsset>(p_System.NormalAtlas.PartitionGuid, p_System.NormalAtlas.InstanceId);
 
         foreach (var s_Entry in p_System.Entries)
         {
-            s_System.TextureInfos.Add(new fb.EmitterTextureAtlasInfo
-            {
-                TextureName = s_Entry.TextureName,
-                MinUv = new fb.Vec2 { x = s_Entry.MinUv.X, y = s_Entry.MinUv.Y },
-                MaxUv = new fb.Vec2 { x = s_Entry.MaxUv.X, y = s_Entry.MaxUv.Y },
-            });
+            var s_Info = s_Types.Create<IEmitterTextureAtlasInfo>();
+            s_Info.TextureName = s_Entry.TextureName;
+            s_Info.MinUv = new Vec2 { x = s_Entry.MinUv.X, y = s_Entry.MinUv.Y };
+            s_Info.MaxUv = new Vec2 { x = s_Entry.MaxUv.X, y = s_Entry.MaxUv.Y };
+            s_System.TextureInfos.Add(s_Info);
         }
 
-        return s_System;
+        return (DataContainerBase)s_System;
     }
 
-    public string? GetTextureAssetName(DataContainerBase p_Instance) => (p_Instance as fb.TextureAsset)?.Name;
+    public string? GetTextureAssetName(DataContainerBase p_Instance) => (p_Instance as ITextureAsset)?.Name;
 
-    public DataContainerBase CreateTextureAsset(string p_Name, GUID p_InstanceGuid) =>
-        new fb.TextureAsset { Name = p_Name, InstanceId = new DataContainerId.Guid(p_InstanceGuid) };
+    public DataContainerBase CreateTextureAsset(IGameTypes p_Game, string p_Name, GUID p_InstanceGuid)
+    {
+        var s_Asset = p_Game.Factory.Create<ITextureAsset>();
+        s_Asset.Name = p_Name;
+        s_Asset.InstanceId = new DataContainerId.Guid(p_InstanceGuid);
+        return (DataContainerBase)s_Asset;
+    }
 
     public IEnumerable<string> GetEmitterTextureNames(DataContainerBase p_Instance)
     {
-        if (p_Instance is fb.UpdateTextureCoordsData s_Coords)
+        if (p_Instance is IUpdateTextureCoordsData s_Coords)
             yield return s_Coords.TextureInfo1.TextureName;
     }
 }

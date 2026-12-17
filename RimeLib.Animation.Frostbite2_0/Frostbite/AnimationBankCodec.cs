@@ -6,6 +6,7 @@ using RimeLib.Animation;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.IO;
+using RimeLib.Serialization;
 
 namespace Rimelib.Animation.Frostbite2_0.Frostbite
 {
@@ -16,18 +17,18 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
 
         public string PackagePrefix => "animations/antanimations/";
 
-        public AnimationBankReport DumpBank(IEngineMounter p_Mounter, string p_Partition, int p_Samples) =>
-            AntBankDump.Dump(p_Mounter, p_Partition, p_Samples);
+        public AnimationBankReport DumpBank(IEngineMounter p_Mounter, IContainerTypeResolver p_Types, string p_Partition, int p_Samples) =>
+            AntBankDump.Dump(p_Mounter, p_Types, p_Partition, p_Samples);
 
-        public AnimationBankReport CheckCodecs(IEngineMounter p_Mounter, IReadOnlyList<string> p_Partitions, bool p_Sweep, bool p_WithEditProbe) =>
-            AntCodecCheck.Check(p_Mounter, p_Partitions, p_Sweep, p_WithEditProbe);
+        public AnimationBankReport CheckCodecs(IEngineMounter p_Mounter, IContainerTypeResolver p_Types, IReadOnlyList<string> p_Partitions, bool p_Sweep, bool p_WithEditProbe) =>
+            AntCodecCheck.Check(p_Mounter, p_Types, p_Partitions, p_Sweep, p_WithEditProbe);
 
-        public AnimationBankReport DumpCodecClips(IEngineMounter p_Mounter, IReadOnlyList<string> p_Partitions, Action<string, object> p_Bank) =>
-            AntCodecClips.Dump(p_Mounter, p_Partitions, p_Bank);
+        public AnimationBankReport DumpCodecClips(IEngineMounter p_Mounter, IContainerTypeResolver p_Types, IReadOnlyList<string> p_Partitions, Action<string, object> p_Bank) =>
+            AntCodecClips.Dump(p_Mounter, p_Types, p_Partitions, p_Bank);
 
-        public AnimationBankReport Patch(IEngineMounter p_Mounter, string p_Partition, string p_EditsJson, TextWriter p_Log)
+        public AnimationBankReport Patch(IEngineMounter p_Mounter, IContainerTypeResolver p_Types, string p_Partition, string p_EditsJson, TextWriter p_Log)
         {
-            var s_Data = AntBankFile.Read(p_Mounter, p_Partition, out var s_Source, out var s_ReadError);
+            var s_Data = AntBankFile.Read(p_Mounter, p_Types, p_Partition, out var s_Source, out var s_ReadError);
 
             if (s_Data == null)
                 return new AnimationBankReport { Message = s_ReadError ?? $"No bank for {p_Partition}." };
@@ -75,10 +76,10 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
             };
         }
 
-        public IReadOnlyCollection<string>? ReadNames(IEngineMounter p_Mounter, string p_Partition, out long p_Objects, out string? p_Error)
+        public IReadOnlyCollection<string>? ReadNames(IEngineMounter p_Mounter, IContainerTypeResolver p_Types, string p_Partition, out long p_Objects, out string? p_Error)
         {
             p_Objects = 0;
-            var s_Blob = AntBankFile.Read(p_Mounter, p_Partition, out _, out p_Error);
+            var s_Blob = AntBankFile.Read(p_Mounter, p_Types, p_Partition, out _, out p_Error);
 
             if (s_Blob == null)
             {

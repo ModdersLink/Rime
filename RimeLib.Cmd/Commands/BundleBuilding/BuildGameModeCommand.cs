@@ -97,7 +97,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                     p_Writer.WriteLine($"The bundle has no partition '{s_Name}'.");
                     return false;
                 }
-                s_Parts.Add(s_Converter.FromPartitionObject(s_Name, s_Variant));
+                s_Parts.Add(s_Converter.Read(s_Name, s_Variant, s_Sb.Game));
             }
 
             DatabasePartitionBase s_Built;
@@ -140,7 +140,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
         private static DatabasePartitionBase? Parse(IEngineMounter p_Game, string p_Name) =>
             p_Game.TryGetPartition(p_Name, out var s_Mounted) && s_Mounted.FirstVariant is { } s_Variant
-                ? EngineInterfaceRegistry.Create<IPartitionConverter>(p_Game.GetEngineType()).FromPartitionObject(p_Name, s_Variant)
+                ? EngineInterfaceRegistry.Create<IPartitionConverter>(p_Game.GetEngineType()).Read(p_Game, p_Name, s_Variant)
                 : null;
     }
 }

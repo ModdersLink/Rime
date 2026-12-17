@@ -32,8 +32,7 @@ public class GameTypesReadWriteTest
 
     private static GUID Guid(string p_Text) => new(System.Guid.Parse(p_Text));
 
-    // The interfaces carry the game's fields only; an object's id is DataContainerBase's (see phase 5).
-    private static void Id(object p_Instance, GUID p_Guid) => ((DataContainerBase)p_Instance).InstanceId = new DataContainerId.Guid(p_Guid);
+    private static void Id(IDataContainerBase p_Instance, GUID p_Guid) => p_Instance.InstanceId = new DataContainerId.Guid(p_Guid);
 
     private static readonly GUID s_PartitionGuid = Guid("11111111-0000-0000-0000-000000000001");
     private static readonly GUID s_ModelGuid = Guid("22222222-0000-0000-0000-000000000001");
@@ -64,7 +63,9 @@ public class GameTypesReadWriteTest
         Assert.Equal(Warsaw.Factory.ClassOf(typeof(IMeshAsset)), s_Warsaw);
         Assert.NotEqual(s_Warsaw, s_Havana);
         Assert.True(Warsaw.FindType("EnlightenType")!.IsEnum);
-        Assert.True(Warsaw.FindType("LinearTransform")!.IsAssignableTo(typeof(ILinearTransform)));
+        // The math types are one shared class every game resolves.
+        Assert.Equal(typeof(LinearTransform), Warsaw.FindType("LinearTransform"));
+        Assert.Equal(typeof(LinearTransform), Havana.FindType("LinearTransform"));
 
         // Hardline's own type; BF4 has no such type and doesn't borrow the engine's or another game's.
         Assert.NotNull(Havana.FindType("LevelDescriptionInclusionCategory"));
@@ -80,8 +81,8 @@ public class GameTypesReadWriteTest
         Assert.Same(EbxLayoutLibrary.For(Warsaw), EbxLayoutLibrary.ForClass(Warsaw.FindType("MeshAsset")!));
         Assert.NotSame(EbxLayoutLibrary.Shared, EbxLayoutLibrary.For(Warsaw));
 
-        // The engine's own types, which sessions still read with, share one library as before.
-        Assert.Same(EbxLayoutLibrary.Shared, EbxLayoutLibrary.For(ChangeEntryTest.Types(RimeLib.Frostbite.EngineType.Frostbite2013_2)));
+        // The engine's own types (until phase 5 removes them), which a session without a game name reads with, share one library as before.
+        Assert.Same(EbxLayoutLibrary.Shared, EbxLayoutLibrary.For(EngineInterfaceRegistry.Create<IContainerTypeResolverFactory>(RimeLib.Frostbite.EngineType.Frostbite2013_2).Create([])));
         Assert.Same(EbxLayoutLibrary.Shared, EbxLayoutLibrary.ForClass(typeof(fb.MeshAsset)));
     }
 
@@ -120,12 +121,11 @@ public class GameTypesReadWriteTest
         s_Model.Components.Add(new CtrRef<IGameObjectData>(s_ElsewhereGuid, new DataContainerId.Guid(s_ElsewhereGuid)));
         for (var i = 0; i < 2; ++i)
         {
-            var s_Pose = s_Types.Create<ILinearTransform>();
+            var s_Pose = new LinearTransform();
             s_Pose.up.y = i + 1;
             s_Model.BasePoseTransforms.Add(s_Pose);
         }
-        var s_Range = s_Types.Create<IIndexRange>();
-        s_Range.Last = 9;
+        var s_Range = new IndexRange { Last = 9 };
         s_Model.NetworkInfo.PartNetworkIdRanges.Add(s_Range);
 
         var s_Mesh = s_Types.Create<IRigidMeshAsset>();

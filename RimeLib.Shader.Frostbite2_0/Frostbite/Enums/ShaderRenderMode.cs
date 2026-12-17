@@ -1,0 +1,23 @@
+namespace RimeLib.Shader.Frostbite2_0;
+
+// Hand-written (PLAN_MULTIGAME.md, phase 5): Frostbite 2.0's resource data stores this enum's values, so
+// it keeps the engine's numbering, which the games' EBX enums and the shared enum don't promise.
+// ResourceEnumsTest checks it against BF3's schema.
+public enum ShaderRenderMode : int
+{
+    ShaderRenderMode_Default = 0,
+    ShaderRenderMode_DynamicEnvmap = 1,
+    ShaderRenderMode_ZOnly = 2,
+    ShaderRenderMode_DeferredShadingGBufferLayout0 = 3,
+    ShaderRenderMode_DeferredShadingGBufferLayout1 = 4,
+    ShaderRenderMode_DeferredShadingEmissive = 5,
+    ShaderRenderMode_DeferredShadingUnlit = 6,
+    ShaderRenderMode_VelocityVector = 7,
+    ShaderRenderMode_DistortionVector = 8,
+    ShaderRenderMode_AmbientOcclusionVolume = 9,
+    ShaderRenderMode_DebugSimple = 10,
+    ShaderRenderMode_DebugMulti = 11,
+    ShaderRenderMode_DebugOverdraw = 12,
+    ShaderRenderMode_DebugShaderCost = 13,
+    ShaderRenderModeCount = 14
+}

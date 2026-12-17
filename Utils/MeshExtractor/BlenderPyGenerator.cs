@@ -1,4 +1,6 @@
-﻿using fb;
+﻿extern alias Venice;
+using Venice::fb;
+using RimeLib.Serialization.Types;
 using RimeLib.Content.Mounting;
 using RimeLib.IO;
 using RimeLib.Math;
@@ -8,7 +10,10 @@ using System.IO;
 using System.Text;
 using RimeLib.Mesh.Frostbite2_0.Frostbite;
 // fb's enum, as before the Frostbite 2 mesh layout moved into this namespace.
-using MeshSubsetCategory = fb.MeshSubsetCategory;
+using MeshSubsetCategory = Venice::fb.MeshSubsetCategory;
+// The mesh resource's own numbering (PLAN_MULTIGAME.md, phase 5), not the EBX enums'.
+using VertexElementFormat = RimeLib.Mesh.Frostbite2_0.VertexElementFormat;
+using VertexElementUsage = RimeLib.Mesh.Frostbite2_0.VertexElementUsage;
 
 namespace MeshExtractor
 {

@@ -1,6 +1,8 @@
-﻿using RimeLib.Frostbite.Core;
+﻿extern alias Venice;
+using RimeLib.Frostbite.Core;
 using System.Numerics;
-using fb;
+using Venice::fb;
+using RimeLib.Serialization.Types;
 
 namespace MeshExtractor
 {

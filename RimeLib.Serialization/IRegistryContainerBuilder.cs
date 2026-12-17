@@ -19,7 +19,7 @@ public sealed class RegistryContainerModel
 public interface IRegistryContainerBuilder : IEngineInterface
 {
     /// <summary>An empty registry container.</summary>
-    DataContainerBase Create();
+    DataContainerBase Create(IGameTypes p_Game);
 
     /// <summary>
     /// Adds to a container from <see cref="Create"/> what a partition's instances register:
@@ -32,5 +32,5 @@ public interface IRegistryContainerBuilder : IEngineInterface
     RegistryContainerModel? Read(DataContainerBase p_Instance);
 
     /// <summary>A partition whose sub-world's registry container lists the given entries.</summary>
-    DatabasePartitionBase CreateSubWorld(string p_PartitionName, string p_SubWorldName, RegistryContainerModel p_Registry);
+    DatabasePartitionBase CreateSubWorld(IGameTypes p_Game, string p_PartitionName, string p_SubWorldName, RegistryContainerModel p_Registry);
 }

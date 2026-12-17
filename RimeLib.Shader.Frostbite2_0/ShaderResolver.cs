@@ -7,6 +7,7 @@ using System.Linq;
 using System.Reflection;
 using RimeLib.Shader.Frostbite2_0.Frostbite;
 using RimeLib.Content.Frostbite;
+using RimeLib.Serialization;
 
 namespace RimeLib.Shader.Frostbite2_0
 {
@@ -79,7 +80,7 @@ namespace RimeLib.Shader.Frostbite2_0
             return s_Result;
         }
 
-        public void Initialize(IResourceObject resource, IEngineMounter mounter)
+        public void Initialize(IResourceObject resource, IEngineMounter mounter, IContainerTypeResolver types)
         {
             if (resource == null)
                 return;
@@ -87,7 +88,7 @@ namespace RimeLib.Shader.Frostbite2_0
             if (resource.GetResourceType() != ResourceType.DxShaderDatabase && resource.GetResourceType() != ResourceType.IShaderDatabase)
                 return;
 
-            ShaderDatabaseContainer = new ShaderDatabaseContainer(resource.GetReader(), mounter);
+            ShaderDatabaseContainer = new ShaderDatabaseContainer(resource.GetReader(), mounter, types);
         }
     }
 }

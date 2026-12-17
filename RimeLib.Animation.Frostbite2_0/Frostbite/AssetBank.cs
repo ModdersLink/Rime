@@ -1,5 +1,4 @@
-﻿using fb;
-using RimeLib.Animation.EA;
+﻿using RimeLib.Animation.EA;
 using RimeLib.Animation.EA.GenericData;
 using RimeLib.Animation.EA.Reflection;
 using RimeLib.Animation.EA.Resolver;
@@ -15,6 +14,7 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 using System.Threading.Tasks;
+using RimeLib.Serialization.Types;
 
 namespace Rimelib.Animation.Frostbite2_0.Frostbite
 {

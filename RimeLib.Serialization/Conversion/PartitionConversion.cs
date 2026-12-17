@@ -25,7 +25,8 @@ namespace RimeLib.Serialization.Conversion;
 /// </summary>
 public sealed class PartitionConversion
 {
-    private readonly IEbxTypeLibrary m_Target;
+    private readonly IGameTypes m_Target;
+    private readonly IEbxTypeLibrary m_Library;
     private readonly ConversionRules m_Rules;
     private readonly IDerivedFields? m_Derived;
     private readonly Dictionary<(Type, Type), FieldMap> m_Fields = new();
@@ -65,24 +66,26 @@ public sealed class PartitionConversion
     /// </summary>
     public Func<object, Type, object?>? Values { get; set; }
 
-    public PartitionConversion(IEbxTypeLibrary p_Target, ConversionRules? p_Rules = null, IDerivedFields? p_Derived = null)
+    /// <param name="p_Target">The game whose types the partitions become.</param>
+    public PartitionConversion(IGameTypes p_Target, ConversionRules? p_Rules = null, IDerivedFields? p_Derived = null)
     {
         m_Target = p_Target;
+        m_Library = EngineInterfaceRegistry.Create<IEbxTypeLibrary>(p_Target.Engine);
         m_Rules = p_Rules ?? new ConversionRules();
         m_Derived = p_Derived;
     }
 
     /// <summary>
-    /// A conversion to the target engine's types with the source engine's rules for it and the
-    /// target's derived fields, where the engines have them.
+    /// A conversion to the target game's types with the source engine's rules for the target's engine
+    /// and that engine's derived fields, where the engines have them.
     /// </summary>
-    public static PartitionConversion Between(EngineType p_Source, EngineType p_Target) => new(
-        EngineInterfaceRegistry.Create<IEbxTypeLibrary>(p_Target),
+    public static PartitionConversion Between(EngineType p_Source, IGameTypes p_Target) => new(
+        p_Target,
         EngineInterfaceRegistry.IsSupported<IConversionRules>(p_Source)
-            ? EngineInterfaceRegistry.Create<IConversionRules>(p_Source).For(p_Target)
+            ? EngineInterfaceRegistry.Create<IConversionRules>(p_Source).For(p_Target.Engine)
             : null,
-        EngineInterfaceRegistry.IsSupported<IDerivedFields>(p_Target)
-            ? EngineInterfaceRegistry.Create<IDerivedFields>(p_Target)
+        EngineInterfaceRegistry.IsSupported<IDerivedFields>(p_Target.Engine)
+            ? EngineInterfaceRegistry.Create<IDerivedFields>(p_Target.Engine)
             : null);
 
     /// <summary>
@@ -130,7 +133,7 @@ public sealed class PartitionConversion
         var s_Primary = PrimaryGuid(p_Source, s_Partition);
         var s_Kept = Reached(s_Converted, s_Partition, s_Primary);
         Report.ConvertedInstances += s_Converted.Values.Count(s_Kept.Contains);
-        var s_Result = m_Target.CreatePartition(Strings?.Invoke(p_Source.Name) ?? p_Source.Name, p_Source.PartitionGuid, s_Primary,
+        var s_Result = m_Library.CreatePartition(Strings?.Invoke(p_Source.Name) ?? p_Source.Name, p_Source.PartitionGuid, s_Primary,
             s_Converted.Values.Concat(s_Partition.Inlined).Where(s_Kept.Contains).ToList());
         m_Derived?.Derive(s_Result, Report);
         return s_Result;
@@ -298,7 +301,7 @@ public sealed class PartitionConversion
                 || (s_From.Map != null && s_Value is CtrRefBase && !typeof(CtrRefBase).IsAssignableFrom(s_To.PropertyType) && !Follow(s_Value, "", p_Scope, out s_Value)))
                 ConversionReport.Count(Report.UnconvertedValues, $"{s_Field}: a reference on the way to a partition not found");
             else if (s_Value != null)
-                Set(p_Target, s_To, s_From.Map == null ? s_Value : s_From.Map(s_Value), p_Scope, s_Field);
+                Set(p_Target, s_To, s_From.Make?.Invoke(s_Value, m_Target.Factory) ?? (s_From.Map == null ? s_Value : s_From.Map(s_Value)), p_Scope, s_Field);
         }
     }
 
@@ -314,6 +317,9 @@ public sealed class PartitionConversion
     {
         p_Reason = "";
         p_Result = null;
+        // A field of a struct the games hold differently is the game's interface: its class here.
+        if (p_Type.IsInterface && !p_Type.IsGenericType)
+            p_Type = m_Target.Factory.ClassOf(p_Type) ?? p_Type;
         if (p_Value != null && Values?.Invoke(p_Value, p_Type) is { } s_Given)
         {
             p_Result = s_Given;
@@ -491,8 +497,11 @@ public sealed class PartitionConversion
 
         var s_TargetFields = EbxFields(p_Target).ToArray();
         var s_SourceFields = EbxFields(p_Source).ToArray();
+        // Rules are about the source's types: a value a rule made as the target game's own class (FieldSource.Make)
+        // copies field by field.
+        var s_Ruled = m_Target.FindType(p_Source.Name) != p_Source;
         var s_Sourced = s_TargetFields
-            .Select(p_F => (Source: FieldRule(p_Source, p_F.Name), Target: p_F))
+            .Select(p_F => (Source: s_Ruled ? FieldRule(p_Source, p_F.Name) : null, Target: p_F))
             .Where(p_F => p_F.Source != null)
             .Select(p_F => (p_F.Source!, p_F.Target))
             .ToArray();

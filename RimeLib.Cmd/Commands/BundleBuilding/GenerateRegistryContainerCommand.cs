@@ -25,11 +25,11 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             }
 
             var s_Builder = Require<IRegistryContainerBuilder>(s_SbContext.EngineType, p_Writer);
-            if (s_Builder == null)
+            if (s_Builder == null || !s_SbContext.RequireGame(p_Writer, out var s_Types))
                 return false;
 
             var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(s_SbContext.EngineType);
-            var s_Registry = s_Builder.Create();
+            var s_Registry = s_Builder.Create(s_Types);
 
             foreach (var s_PartitionEntry in s_Partitions)
             {
@@ -38,7 +38,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
                 try
                 {
-                    s_Builder.Add(s_Registry, s_Converter.FromPartitionObject(s_Name, (IObjectVariant)s_Object));
+                    s_Builder.Add(s_Registry, s_Converter.FromPartitionObject(s_Name, (IObjectVariant)s_Object, s_Types));
                 }
                 catch (Exception s_Exception)
                 {

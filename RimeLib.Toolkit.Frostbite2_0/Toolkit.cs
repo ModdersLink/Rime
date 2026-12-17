@@ -2,12 +2,14 @@
 using RimeLib.Frostbite;
 using RimeLib.Utils;
 using SharpGLTF.Scenes;
+using RimeLib.Serialization;
 
 namespace RimeLib.Toolkit.Frostbite2_0;
 
 public class Toolkit : IToolKit
 {
     protected IEngineMounter? Mounter;
+    private IContainerTypeResolver? m_Types;
     protected TextWriter? Writer;
 
     private bool m_Initialized = false;
@@ -17,9 +19,10 @@ public class Toolkit : IToolKit
         return [EngineType.Frostbite2_0];
     }
 
-    public bool Initialize(IEngineMounter p_Mounter, TextWriter p_OutputWriter)
+    public bool Initialize(IEngineMounter p_Mounter, IContainerTypeResolver p_Types, TextWriter p_OutputWriter)
     {
         Mounter = p_Mounter;
+        m_Types = p_Types;
         Writer = p_OutputWriter;
         
         m_Initialized = true;
@@ -34,7 +37,7 @@ public class Toolkit : IToolKit
         if (!m_Initialized)
             return false;
         
-        var s_LevelMeshConverter = new LevelMeshConverter(Mounter!, Writer!);
+        var s_LevelMeshConverter = new LevelMeshConverter(Mounter!, m_Types!, Writer!);
         if (s_LevelMeshConverter.ExportLevelMesh(p_LevelPartition, out p_SceneBuilder)) 
             return true;
         
@@ -52,7 +55,7 @@ public class Toolkit : IToolKit
         if (!m_Initialized)
             return false;
 
-        var s_LevelMeshConverter = new LevelMeshConverter(Mounter!, Writer!);
+        var s_LevelMeshConverter = new LevelMeshConverter(Mounter!, m_Types!, Writer!);
 
         if (s_LevelMeshConverter.ExportLevelPlacements(p_LevelPartition, out var s_Transforms) && s_Transforms is not null)
         {

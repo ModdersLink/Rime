@@ -21,6 +21,7 @@ public sealed class MaterialMapping
     private readonly Func<string, DatabasePartitionBase?> m_SourceParse;
     private readonly IMaterialGridRules m_Target;
     private readonly Func<string, DatabasePartitionBase?> m_TargetParse;
+    private readonly IGameTypes m_TargetTypes;
     private readonly IReadOnlyList<(string Keyword, string Material)> m_Keywords;
     private readonly Dictionary<uint, List<string>> m_RowAssets;
     private readonly Dictionary<string, uint> m_TargetByName = new(StringComparer.OrdinalIgnoreCase);
@@ -37,9 +38,9 @@ public sealed class MaterialMapping
 
     public MaterialMapping(IMaterialGridRules p_Source, Func<string, DatabasePartitionBase?> p_SourceParse, DatabasePartitionBase p_SourceGrid,
         Func<GUID, string?> p_SourceName, IMaterialGridRules p_Target, Func<string, DatabasePartitionBase?> p_TargetParse,
-        IReadOnlyList<(string Keyword, string Material)> p_Keywords)
+        IGameTypes p_TargetTypes, IReadOnlyList<(string Keyword, string Material)> p_Keywords)
     {
-        (m_Source, m_SourceParse, m_Target, m_TargetParse, m_Keywords) = (p_Source, p_SourceParse, p_Target, p_TargetParse, p_Keywords);
+        (m_Source, m_SourceParse, m_Target, m_TargetParse, m_TargetTypes, m_Keywords) = (p_Source, p_SourceParse, p_Target, p_TargetParse, p_TargetTypes, p_Keywords);
         m_RowAssets = RowAssets(p_SourceGrid, p_SourceName);
 
         for (uint i = 0; m_Target.GetMaterialName(i, m_TargetParse) is { } s_Name; ++i)
@@ -48,7 +49,7 @@ public sealed class MaterialMapping
     }
 
     /// <summary>The target's default material with itself, packed, for a value that maps to nothing.</summary>
-    public uint DefaultPacked => m_Target.TryPack(DefaultMaterial, DefaultMaterial, m_TargetParse, out var s_Packed, out _) ? s_Packed : 0;
+    public uint DefaultPacked => m_Target.TryPack(m_TargetTypes, DefaultMaterial, DefaultMaterial, m_TargetParse, out var s_Packed, out _) ? s_Packed : 0;
 
     /// <summary>The target material a source material becomes.</summary>
     public uint Material(uint p_Source)
@@ -77,8 +78,8 @@ public sealed class MaterialMapping
             return false;
 
         var (s_TargetMaterial, s_TargetProperty) = (Material(s_Material), Material(s_Property));
-        return m_Target.TryPack(s_TargetMaterial, s_TargetProperty, m_TargetParse, out p_TargetPacked, out p_TargetValue)
-            || m_Target.TryPack(s_TargetMaterial, s_TargetMaterial, m_TargetParse, out p_TargetPacked, out p_TargetValue);
+        return m_Target.TryPack(m_TargetTypes, s_TargetMaterial, s_TargetProperty, m_TargetParse, out p_TargetPacked, out p_TargetValue)
+            || m_Target.TryPack(m_TargetTypes, s_TargetMaterial, s_TargetMaterial, m_TargetParse, out p_TargetPacked, out p_TargetValue);
     }
 
     /// <summary>The target material named by the keyword the material's row assets name most, earlier keywords first among equals.</summary>

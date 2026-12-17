@@ -23,13 +23,13 @@ public interface IEmitterSystemRules : IEngineInterface
     EmitterSystemModel? ReadSystem(DataContainerBase p_Instance);
 
     /// <summary>An emitter system instance named <paramref name="p_Name"/>.</summary>
-    DataContainerBase CreateSystem(string p_Name, GUID p_InstanceGuid, EmitterSystemModel p_System);
+    DataContainerBase CreateSystem(IGameTypes p_Game, string p_Name, GUID p_InstanceGuid, EmitterSystemModel p_System);
 
     /// <summary>The name of the texture asset an instance is, or null when it is not one.</summary>
     string? GetTextureAssetName(DataContainerBase p_Instance);
 
     /// <summary>A texture asset instance named <paramref name="p_Name"/>.</summary>
-    DataContainerBase CreateTextureAsset(string p_Name, GUID p_InstanceGuid);
+    DataContainerBase CreateTextureAsset(IGameTypes p_Game, string p_Name, GUID p_InstanceGuid);
 
     /// <summary>The atlas texture names an emitter's instance looks up, none for other instances.</summary>
     IEnumerable<string> GetEmitterTextureNames(DataContainerBase p_Instance);

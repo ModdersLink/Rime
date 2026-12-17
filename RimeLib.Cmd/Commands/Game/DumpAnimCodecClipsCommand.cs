@@ -53,7 +53,7 @@ namespace RimeLib.Cmd.Commands.Game
                 .OrderBy(x => x, StringComparer.Ordinal)
                 .ToList();
 
-            var s_Result = s_Codec.DumpCodecClips(s_Mounter, s_Names, (p_Name, p_Bank) =>
+            var s_Result = s_Codec.DumpCodecClips(s_Mounter, MountedGames.TypesOf(s_Mounter), s_Names, (p_Name, p_Bank) =>
                 File.WriteAllText(Path.Combine(Destination.FullName, p_Name.Replace('/', '_') + ".json"),
                                   JsonConvert.SerializeObject(p_Bank, Formatting.None)));
 

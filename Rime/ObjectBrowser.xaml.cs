@@ -73,7 +73,7 @@ namespace Rime
                 using var s_ShaderReader = s_ResourceObj.FirstVariant.GetReader();
                 var s_ShaderData = s_ShaderReader.ToArray();
                 using var s_TempShaderReader = new RimeReader(new MemoryStream(s_ShaderData));
-                var s_ShaderDb = new ShaderDatabaseContainer(s_TempShaderReader, s_Mounter);
+                var s_ShaderDb = new ShaderDatabaseContainer(s_TempShaderReader, s_Mounter, RimeLib.EngineInterfaceRegistry.Create<RimeLib.Serialization.IContainerTypeResolverFactory>(s_Mounter.GetEngineType()).Create([]));
 
                 var s_Path = s_ShaderDb.Databases[ShaderRenderPath.ShaderRenderPath_Dx11];
 
@@ -85,7 +85,7 @@ namespace Rime
 
             var s_Resources = new List<ObjectItem>();
 
-            PartitionRegistry.ParseAndRegisterAllPartitions(s_Mounter);
+            PartitionRegistry.ParseAndRegisterAllPartitions(s_Mounter, RimeLib.EngineInterfaceRegistry.Create<RimeLib.Serialization.IContainerTypeResolverFactory>(s_Mounter.GetEngineType()).Create([]));
 
             foreach (var s_Partition in PartitionRegistry.Partitions)
             {

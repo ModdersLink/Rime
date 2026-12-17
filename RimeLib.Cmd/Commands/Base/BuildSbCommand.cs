@@ -21,6 +21,9 @@ namespace RimeLib.Cmd.Commands.Base
         [CommandArgument(Description = "Build this as a content addressable storage superbundle.", Optional = true)]
         public bool Cas { get; set; }
 
+        [CommandArgument(Description = "The internal name of the game the superbundle is for (Venice, Warsaw, Havana): its partitions are made with that game's generated types. Commands that make partitions need it.", Optional = true)]
+        public string? Game { get; set; }
+
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
         {
             try
@@ -48,8 +51,12 @@ namespace RimeLib.Cmd.Commands.Base
                 return false;
             }
 
+            RimeLib.Serialization.Types.GameTypes? s_Game = null;
+            if (!string.IsNullOrEmpty(Game) && !MountedGames.TryLoad(Game, Engine, p_Writer, out s_Game))
+                return false;
+
             // Create a new sb building context and replace our current one with it.
-            p_Context = new SbBuildingContext((BaseContext) p_Context, Engine, OutputPath!.FullName, Name!, Cas);
+            p_Context = new SbBuildingContext((BaseContext) p_Context, Engine, OutputPath!.FullName, Name!, Cas) { Game = s_Game };
             return true;
         }
     }

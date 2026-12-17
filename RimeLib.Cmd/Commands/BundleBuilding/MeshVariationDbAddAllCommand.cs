@@ -73,7 +73,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             }
 
             var s_SrcVariant = s_SrcMounted.Variants.FirstOrDefault(p_V => p_V.GetContainedBundle() != null) ?? s_SrcMounted.FirstVariant;
-            var s_SrcDb = s_Converter.FromPartitionObject(SourceName!, s_SrcVariant!);
+            var s_SrcDb = s_Converter.Read(s_EngineMounter, SourceName!, s_SrcVariant!);
 
             var s_WithDestruction = string.Equals(IncludeDestruction, "true", StringComparison.OrdinalIgnoreCase);
 

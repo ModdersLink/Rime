@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using fb;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.IO;
@@ -13,6 +12,7 @@ using MeshSubsetCategory = RimeLib.Mesh.Frostbite2_0.Frostbite.MeshSubsetCategor
 using PrimitiveType = RimeLib.Mesh.Frostbite2_0.Frostbite.PrimitiveType;
 using Vector3 = System.Numerics.Vector3;
 using Vector4 = System.Numerics.Vector4;
+using RimeLib.Serialization.Types;
 
 namespace RimeLib.Mesh.Frostbite2_0;
 

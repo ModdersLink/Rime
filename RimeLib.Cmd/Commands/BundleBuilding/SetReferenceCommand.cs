@@ -57,7 +57,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 return false;
             }
 
-            var s_Partition = s_Converter.FromPartitionObject(s_Name, s_Variant);
+            var s_Partition = s_Converter.Read(s_Name, s_Variant, s_Sb.Game);
             var s_Value = s_Partition.PrimaryInstance.GetType().GetProperty(Field!)?.GetValue(s_Partition.PrimaryInstance);
             // A reference array keeps its non-null references and gains the target.
             var s_Element = s_Value?.GetType().GetInterfaces()
@@ -73,10 +73,10 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             var s_TargetName = Target!.ToLowerInvariant();
             DatabasePartitionBase? s_Target = null;
             if (s_Variants.TryGetValue(s_TargetName, out var s_TargetVariant))
-                s_Target = s_Converter.FromPartitionObject(s_TargetName, s_TargetVariant);
+                s_Target = s_Converter.Read(s_TargetName, s_TargetVariant, s_Sb.Game);
             else if (((BaseContext)s_Sb.Parent!).GetMounters().TryGetValue(Id, out var s_Game) && s_Game.GetEngineType() == s_Sb.EngineType
                      && s_Game.TryGetPartition(s_TargetName, out var s_Mounted))
-                s_Target = s_Converter.FromPartitionObject(s_TargetName, s_Mounted.FirstVariant);
+                s_Target = s_Converter.Read(s_Game, s_TargetName, s_Mounted.FirstVariant);
 
             if (s_Target == null)
             {

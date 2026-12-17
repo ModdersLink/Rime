@@ -32,13 +32,17 @@ namespace RimeLib.Cmd.Commands.Game
                 return false;
             }
 
+            // Converting reads the source as its game's objects and makes the target game's.
+            if (!MountedGames.Require(s_Source, p_Writer, out var s_SourceTypes) || !MountedGames.Require(s_Target, p_Writer, out var s_TargetTypes))
+                return false;
+
             var s_Reader = EngineInterfaceRegistry.Create<IPartitionConverter>(s_Source.GetEngineType());
             var s_TargetReader = EngineInterfaceRegistry.Create<IPartitionConverter>(s_Target.GetEngineType());
             var s_TargetWriter = EngineInterfaceRegistry.Create<IPartitionGenerator>(s_Target.GetEngineType());
-            var s_Conversion = PartitionConversion.Between(s_Source.GetEngineType(), s_Target.GetEngineType());
+            var s_Conversion = PartitionConversion.Between(s_Source.GetEngineType(), s_TargetTypes);
             var s_SameEngine = s_Source.GetEngineType() == s_Target.GetEngineType();
             s_Conversion.SourcePartitions = p_Guid => s_Source.TryGetPartitionByGuid(p_Guid, out var s_Name, out var s_Mounted)
-                ? s_Reader.FromPartitionObject(s_Name, s_Mounted.FirstVariant)
+                ? s_Reader.FromPartitionObject(s_Name, s_Mounted.FirstVariant, s_SourceTypes)
                 : null;
 
             var s_Name = Name.ToLowerInvariant();
@@ -62,7 +66,7 @@ namespace RimeLib.Cmd.Commands.Game
 
                 try
                 {
-                    var s_Original = s_Reader.FromPartitionObject(s_Partition, s_Mounted.FirstVariant);
+                    var s_Original = s_Reader.FromPartitionObject(s_Partition, s_Mounted.FirstVariant, s_SourceTypes);
                     s_Partitions.Add((s_Partition, s_Original, s_Conversion.Convert(s_Original)));
                 }
                 catch (Exception s_Ex) when (IsConversionFailure(s_Ex))
@@ -80,7 +84,7 @@ namespace RimeLib.Cmd.Commands.Game
                 {
                     var s_Written = Write(s_TargetWriter, s_Result);
                     var s_Read = s_TargetReader.FromPartitionObject(s_Partition,
-                        new BundlePartitionVariant(new SbBuildingContext.MemoryReader(s_Written), Name));
+                        new BundlePartitionVariant(new SbBuildingContext.MemoryReader(s_Written), Name), s_TargetTypes);
                     if (!Write(s_TargetWriter, s_Read).AsSpan().SequenceEqual(s_Written))
                         throw new InvalidDataException("written differently after reading it back");
                     if (s_SameEngine && !Write(s_TargetWriter, s_Original).AsSpan().SequenceEqual(s_Written))

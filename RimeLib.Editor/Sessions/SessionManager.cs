@@ -40,10 +40,9 @@ public sealed class SessionManager
         if (!AssemblyUtils.LoadEngine(p_Options.Engine))
             throw new NotSupportedException($"The {p_Options.Engine} engine is not supported, or its support files are missing.");
 
-        // The engine's own types; phase 5 of PLAN_MULTIGAME.md switches to the game's (GameName).
-        var s_Types = EngineInterfaceRegistry.IsSupported<IContainerTypeResolverFactory>(p_Options.Engine)
-            ? EngineInterfaceRegistry.Create<IContainerTypeResolverFactory>(p_Options.Engine).Create([])
-            : throw new NotSupportedException($"No EBX type lookup is loaded for {p_Options.Engine}.");
+        // The game's types (GameName); the engine's own where the game has no name yet.
+        p_Progress?.Report(new SessionProgress($"Loading {p_Options.GameName ?? p_Options.Engine.ToString()} types"));
+        var s_Types = RimeLib.Modding.GameTypeLoading.For(p_Options.Engine, p_Options.GameName);
 
         var s_Mounter = EngineInterfaceRegistry.Create<IEngineMounter>(p_Options.Engine);
 

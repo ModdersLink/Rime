@@ -1,3 +1,4 @@
+extern alias Venice;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -61,7 +62,14 @@ public sealed class RimePatchTest
     [Fact]
     public void Written_ThenRead_IsTheSame_AndTheSameBytesEveryTime()
     {
-        var s_Patch = WithChanges(Patch("props", 3, "sha256:game", new PatchRequirement("base", 2)), SetZ(4));
+        var s_Patch = WithChanges(new RimePatch
+        {
+            Manifest = new RimePatchManifest
+            {
+                Id = "props", Name = "props", Version = 3, Engine = c_Engine, Game = "Venice", Fingerprint = "sha256:game",
+                Groups = ["props"], Requires = [new PatchRequirement("base", 2)],
+            },
+        }, SetZ(4));
         s_Patch.Removed["levels/test/gone"] = ChangeEntryTest.s_Partition;
         s_Patch.Added["levels/test/added"] = Vanilla().ToJsonString(Newtonsoft.Json.Formatting.Indented);
 
@@ -74,6 +82,8 @@ public sealed class RimePatchTest
         var s_Read = RimePatch.Read(new MemoryStream(s_First.ToArray()));
         Assert.Equal("props", s_Read.Manifest.Id);
         Assert.Equal(3, s_Read.Manifest.Version);
+        Assert.Equal(c_Engine, s_Read.Manifest.Engine);
+        Assert.Equal("Venice", s_Read.Manifest.Game);
         Assert.Equal("base >= 2", s_Read.Manifest.Requires.Single().ToString());
         Assert.Equal(s_Patch.Changes[c_Name].ToText(), s_Read.Changes[c_Name].ToText());
         Assert.Equal(ChangeEntryTest.s_Partition, s_Read.Removed["levels/test/gone"]);
@@ -148,6 +158,42 @@ public sealed class RimePatchTest
         var s_Moved = Applier().Apply([s_Other]);
         Assert.Contains("GUID", Assert.Single(s_Moved.Problems).Message);
         Assert.Empty(s_Moved.Patched);
+    }
+
+    [Fact]
+    public void AManifestWithoutAGame_ReadsAsNoneStated()
+    {
+        var s_Json = Patch("old").Manifest.ToJson();
+        s_Json.Remove("game");
+
+        Assert.Null(RimePatchManifest.FromJson(s_Json).Game);
+    }
+
+    private static RimePatch ForGame(string p_Id, string? p_Game) => new()
+    {
+        Manifest = new RimePatchManifest { Id = p_Id, Name = p_Id, Engine = c_Engine, Game = p_Game, Groups = [p_Id] },
+    };
+
+    [Fact]
+    public void APatchForAnotherGameOfTheEngine_IsRefused()
+    {
+        var s_Venice = RimeLib.Serialization.Types.GameTypes.FromAssembly(typeof(Venice::fb.RigidMeshAsset).Assembly);
+        var s_Applier = new PatchApplier(c_Engine, _ => null, (_, _) => throw new InvalidOperationException(), s_Venice, null);
+
+        var s_Result = s_Applier.Apply([ForGame("other", "Warsaw"), ForGame("own", "Venice"), ForGame("unstated", null)]);
+
+        Assert.Contains(s_Result.Problems, p_P => p_P.Kind == PatchProblemKind.Error && p_P.Message.Contains("made for Warsaw, not Venice"));
+        Assert.Equal(["own", "unstated"], s_Result.Applied.Select(p_A => p_A.Id));
+    }
+
+    [Fact]
+    public void TheGeneratorsGame_IsTheOneNamed_ElseThePatchesStated()
+    {
+        Assert.Equal("Venice", LevelGenerator.GameOf(null, [ForGame("a", null), ForGame("b", "Venice")]));
+        Assert.Equal("Venice", LevelGenerator.GameOf("Venice", [ForGame("a", "venice")]));
+        Assert.Null(LevelGenerator.GameOf(null, [ForGame("a", null)]));
+        Assert.Throws<ArgumentException>(() => LevelGenerator.GameOf("Venice", [ForGame("a", "Warsaw")]));
+        Assert.Throws<ArgumentException>(() => LevelGenerator.GameOf(null, [ForGame("a", "Venice"), ForGame("b", "Havana")]));
     }
 
     [Fact]

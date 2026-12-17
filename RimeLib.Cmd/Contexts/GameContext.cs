@@ -433,7 +433,7 @@ namespace RimeLib.Cmd.Contexts
 
             var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(m_Mounter.GetEngineType());
 
-            var s_Partition = s_Converter.FromPartitionObject(p_Name, s_PartitionObject.FirstVariant);
+            var s_Partition = s_Converter.Read(m_Mounter, p_Name, s_PartitionObject.FirstVariant);
             s_Partition.ToJsonFile(p_Destination.FullName, p_Formatting);
         }
 
@@ -455,7 +455,7 @@ namespace RimeLib.Cmd.Contexts
 
             var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(m_Mounter.GetEngineType());
 
-            var s_Partition = s_Converter.FromPartitionObject(s_Name, s_PartitionObject.FirstVariant);
+            var s_Partition = s_Converter.Read(m_Mounter, s_Name, s_PartitionObject.FirstVariant);
             s_Partition.ToJsonFile(p_Destination.FullName, p_Formatting);
         }
 
@@ -713,7 +713,7 @@ namespace RimeLib.Cmd.Contexts
         {
             var s_Toolkit = EngineInterfaceRegistry.Create<IToolKit>(m_Mounter.GetEngineType());
 
-            if (!s_Toolkit.Initialize(m_Mounter, p_Writer))
+            if (!s_Toolkit.Initialize(m_Mounter, MountedGames.TypesOf(m_Mounter), p_Writer))
             {
                 p_Writer.WriteLine("Failed to initialize toolkit.");
                 return false;
@@ -779,7 +779,7 @@ namespace RimeLib.Cmd.Contexts
         {
             var s_Toolkit = EngineInterfaceRegistry.Create<IToolKit>(m_Mounter.GetEngineType());
 
-            if (!s_Toolkit.Initialize(m_Mounter, p_Writer))
+            if (!s_Toolkit.Initialize(m_Mounter, MountedGames.TypesOf(m_Mounter), p_Writer))
             {
                 p_Writer.WriteLine($"Failed to initialize toolkit.");
                 return;

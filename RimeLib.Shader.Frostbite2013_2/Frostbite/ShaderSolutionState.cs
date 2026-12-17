@@ -1,6 +1,6 @@
 using System.IO;
-using fb;
 using RimeLib.IO;
+using RimeLib.Shader.Frostbite2_0;
 
 namespace RimeLib.Shader.Frostbite2013_2.Frostbite;
 

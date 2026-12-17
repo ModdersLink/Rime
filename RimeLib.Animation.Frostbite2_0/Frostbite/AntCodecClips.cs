@@ -5,6 +5,7 @@ using System.Linq;
 using Newtonsoft.Json;
 using RimeLib.Animation;
 using RimeLib.Content.Mounting;
+using RimeLib.Serialization;
 
 namespace Rimelib.Animation.Frostbite2_0.Frostbite
 {
@@ -24,7 +25,7 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
     /// </summary>
     internal static class AntCodecClips
     {
-        public static AnimationBankReport Dump(IEngineMounter p_Mounter, IReadOnlyList<string> p_Partitions, Action<string, object> p_Bank)
+        public static AnimationBankReport Dump(IEngineMounter p_Mounter, IContainerTypeResolver p_Types, IReadOnlyList<string> p_Partitions, Action<string, object> p_Bank)
         {
             var s_Mounter = p_Mounter;
             var s_Names = p_Partitions;
@@ -36,7 +37,7 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
 
             foreach (var s_Name in s_Names)
             {
-                var s_Data = AntBankFile.Read(s_Mounter, s_Name, out var s_Source, out _);
+                var s_Data = AntBankFile.Read(s_Mounter, p_Types, s_Name, out var s_Source, out _);
 
                 if (s_Data == null)
                     continue;

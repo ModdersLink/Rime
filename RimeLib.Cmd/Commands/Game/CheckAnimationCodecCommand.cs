@@ -71,7 +71,7 @@ namespace RimeLib.Cmd.Commands.Game
                 s_Names.Add(Name!);
             }
 
-            var s_Result = s_Codec.CheckCodecs(s_Mounter, s_Names, Name == "*", EditProbe != null);
+            var s_Result = s_Codec.CheckCodecs(s_Mounter, MountedGames.TypesOf(s_Mounter), s_Names, Name == "*", EditProbe != null);
 
             if (s_Result.Report == null)
             {

@@ -80,7 +80,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
             // Parse through the engine interface to enumerate the partition's guids.
             var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(s_SbBuildingContext.EngineType);
-            var s_Db = s_Converter.FromPartitionObject(OrigName!, s_Variant);
+            var s_Db = s_Converter.Read(s_EngineMounter, OrigName!, s_Variant);
 
             var s_Remaps = new List<(byte[] Old, GUID New)>();
             var s_Seen = new HashSet<string>();

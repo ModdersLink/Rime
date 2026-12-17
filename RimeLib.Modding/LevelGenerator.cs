@@ -57,11 +57,13 @@ public sealed class LevelGenerationResult
 public static class LevelGenerator
 {
     /// <summary>
-    /// Generates from the game in <paramref name="p_GameFolder"/>, mounted afresh, with the engine's own EBX types: what
-    /// both the headless generator and the editor call, so the same inputs give the same bytes from either.
+    /// Generates from the game in <paramref name="p_GameFolder"/>, mounted afresh, with its game's EBX types
+    /// (<see cref="GameTypeLoading.For"/>): what both the headless generator and the editor call, so the same inputs give
+    /// the same bytes from either.
     /// </summary>
-    public static async Task<LevelGenerationResult> GenerateFromGameAsync(string p_GameFolder, EngineType p_Engine, LevelGenerationRequest p_Request,
-        IProgress<string>? p_Progress = null)
+    /// <param name="p_GameName">The game's internal name (Warsaw); null reads with the engine's own types.</param>
+    public static async Task<LevelGenerationResult> GenerateFromGameAsync(string p_GameFolder, EngineType p_Engine, string? p_GameName,
+        LevelGenerationRequest p_Request, IProgress<string>? p_Progress = null)
     {
         var s_Game = Path.GetFullPath(p_GameFolder);
         var s_Output = Path.GetFullPath(p_Request.OutputFolder);
@@ -70,14 +72,34 @@ public static class LevelGenerator
         var s_Wrong = p_Request.Patches.FirstOrDefault(p_P => p_P.Manifest.Engine != p_Engine);
         if (s_Wrong is not null)
             throw new ArgumentException($"{s_Wrong.Manifest.Id} is for {s_Wrong.Manifest.Engine}, not {p_Engine}.", nameof(p_Request));
+        p_GameName = GameOf(p_GameName, p_Request.Patches);
         if (!RimeLib.Utils.AssemblyUtils.LoadEngine(p_Engine))
             throw new NotSupportedException($"The {p_Engine} engine is not supported, or its support files are missing.");
 
-        var s_Types = EngineInterfaceRegistry.Create<IContainerTypeResolverFactory>(p_Engine).Create([]);
+        var s_Types = GameTypeLoading.For(p_Engine, p_GameName);
         var s_Mounter = EngineInterfaceRegistry.Create<IEngineMounter>(p_Engine);
         p_Progress?.Report("Mounting the game");
         await s_Mounter.Mount(s_Game, false, p_Engine).ConfigureAwait(false);
         return await GenerateAsync(s_Mounter, s_Types, GameFingerprint.Compute(s_Game), p_Request with { OutputFolder = s_Output }, p_Progress).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The game to generate for: the one named, else the one the patches state. Patches stating another game, or
+    /// games that differ, are refused.
+    /// </summary>
+    public static string? GameOf(string? p_GameName, IEnumerable<RimePatch> p_Patches)
+    {
+        var s_Game = string.IsNullOrWhiteSpace(p_GameName) ? null : p_GameName.Trim();
+        foreach (var s_Patch in p_Patches)
+        {
+            if (s_Patch.Manifest.Game is not { } s_Stated)
+                continue;
+            if (s_Game != null && !string.Equals(s_Game, s_Stated, StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException($"{s_Patch.Manifest.Id} is for {s_Stated}, not {s_Game}.", nameof(p_Patches));
+            s_Game ??= s_Stated;
+        }
+
+        return s_Game;
     }
 
     public static async Task<LevelGenerationResult> GenerateAsync(IEngineMounter p_Mounter, IContainerTypeResolver p_Types, string? p_Fingerprint,

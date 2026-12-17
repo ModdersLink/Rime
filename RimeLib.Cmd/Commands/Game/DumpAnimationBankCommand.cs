@@ -49,7 +49,7 @@ namespace RimeLib.Cmd.Commands.Game
             if (s_Codec == null)
                 return false;
 
-            var s_Result = s_Codec.DumpBank(s_Mounter, Name!, Samples);
+            var s_Result = s_Codec.DumpBank(s_Mounter, MountedGames.TypesOf(s_Mounter), Name!, Samples);
 
             if (s_Result.Report != null)
                 File.WriteAllText(Destination.FullName, JsonConvert.SerializeObject(s_Result.Report, Formatting.Indented));

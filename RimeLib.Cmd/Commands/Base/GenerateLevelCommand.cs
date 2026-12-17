@@ -33,11 +33,14 @@ namespace RimeLib.Cmd.Commands.Base
         [CommandArgument(Description = "The .rimepatch files in load order, separated by ';'. None gives the level as the game ships it.", Optional = true)]
         public string? Patches { get; set; }
 
+        [CommandArgument(Description = "The game's internal name (Venice, Warsaw, Havana): read with its generated types, RimeLib.Serialization.<name>.", Optional = true)]
+        public string? GameName { get; set; }
+
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
         {
             if (Game is not { Exists: true } || Output == null || string.IsNullOrWhiteSpace(Superbundle))
             {
-                p_Writer.WriteLine("usage: generate_level <game> <engine> <superbundle> <output> [cas] [patches]");
+                p_Writer.WriteLine("usage: generate_level <game> <engine> <superbundle> <output> [cas] [patches] [game name]");
                 return false;
             }
 
@@ -45,7 +48,7 @@ namespace RimeLib.Cmd.Commands.Base
             {
                 var s_Patches = (Patches ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                     .Select(RimePatch.Read).ToList();
-                var s_Result = LevelGenerator.GenerateFromGameAsync(Game.FullName, Engine,
+                var s_Result = LevelGenerator.GenerateFromGameAsync(Game.FullName, Engine, GameName,
                     new LevelGenerationRequest(Superbundle, s_Patches, Output.FullName) { Cas = Cas }, new SynchronousProgress(p_Writer)).GetAwaiter().GetResult();
 
                 foreach (var s_Problem in s_Result.Applied.Problems)

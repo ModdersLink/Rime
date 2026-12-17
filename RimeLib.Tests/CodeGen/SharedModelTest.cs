@@ -8,8 +8,8 @@ using Xunit;
 namespace RimeLib.Tests.CodeGen;
 
 /// <summary>
-/// The shared interfaces over two synthetic games (PLAN_MULTIGAME.md, phase 3). GameA's Entity derives Mid,
-/// which declares Moved; GameB's Entity derives DataContainer and declares Moved itself, holds Enabled as a
+/// The shared interfaces over two synthetic games (PLAN_MULTIGAME.md, phases 3 and 5). GameA's Entity derives
+/// Mid, which declares Moved; GameB's Entity derives DataContainer and declares Moved itself, holds Enabled as a
 /// float where GameA has a bool, names the class Target holds where GameA doesn't, and has an enum member
 /// GameA hasn't.
 /// </summary>
@@ -71,19 +71,22 @@ public class SharedModelTest
         new() { Games = { [p_Game] = p_Overrides } };
 
     [Fact]
-    public void Interfaces_InheritEveryBaseAndHoldEachFieldOnce()
+    public void Interfaces_InheritOnlyTheBasesEveryGameAgreesOn()
     {
         var s_Model = Build();
         var s_Entity = s_Model.Interfaces["Entity"];
 
-        Assert.Equal(["Mid", "DataContainer"], s_Entity.Bases);
+        // Only GameA's Entity is a Mid, so IEntity isn't: `is IMid` is true only for GameA's.
+        Assert.Equal(["DataContainer"], s_Entity.Bases);
+        Assert.Contains(s_Model.Conflicts.Values.SelectMany(p_L => p_L), p_L => p_L == "`Entity`: GameA Mid, GameB DataContainer; leaves out `Mid`");
 
-        // Moved is Mid's in GameA, so it's IMid's member; IEntity doesn't repeat it.
+        // Moved is IMid's, and IEntity's too, as both games' Entity have it (GameA's through Mid).
         Assert.Equal(["Moved"], s_Model.Interfaces["Mid"].Members.Select(p_M => p_M.Name));
-        Assert.Equal(["Extra", "Mode", "Modes", "Pos", "Target"], s_Entity.Members.Select(p_M => p_M.Name));
+        Assert.Equal(["Extra", "Mode", "Modes", "Moved", "Pos", "Target"], s_Entity.Members.Select(p_M => p_M.Name).Order());
 
         var s_Members = s_Entity.Members.ToDictionary(p_M => p_M.Name);
         Assert.Equal(["GameB"], s_Members["Extra"].Games);
+        Assert.Equal(["GameA", "GameB"], s_Members["Moved"].Games.Order());
         Assert.Equal(new Shape(ShapeKind.Enum, "Mode", true), s_Members["Modes"].Shape);
 
         // GameA doesn't name Target's class, GameB does.
@@ -156,9 +159,9 @@ public class SharedModelTest
     }
 
     [Fact]
-    public void AMemberInheritedFromTwoBases_IsRedeclared()
+    public void AMemberReachedThroughBasesTheGamesDisagreeOn_IsDeclaredOnTheType()
     {
-        // X's base moved from P to Q, and both have C: IX : IP, IQ would make X.C ambiguous.
+        // X's base moved from P to Q, and both have C: IX inherits neither, and declares C itself.
         GameSchema Game(string p_Game, string p_Base) => new()
         {
             Game = p_Game, Engine = "Frostbite2013_2",
@@ -174,6 +177,37 @@ public class SharedModelTest
         var s_Model = SharedModel.Build([Game("GameA", "P"), Game("GameB", "Q")]);
         var s_Member = Assert.Single(s_Model.Interfaces["X"].Members);
 
+        Assert.Equal(["DataContainer"], s_Model.Interfaces["X"].Bases);
+        Assert.False(s_Member.Hides);
+        Assert.Equal(("C", 2), (s_Member.Name, s_Member.Games.Count));
+        Assert.Contains("\tbool C { get; set; }", SharedEmitter.EmitShared(s_Model).Single(p_F => p_F.Path == "Interfaces/IX.cs").Text);
+
+        // Each game's class implements C with its base's property.
+        Assert.Empty(s_Model.For("GameA").Explicit("X"));
+        Assert.Empty(s_Model.For("GameB").Explicit("X"));
+    }
+
+    [Fact]
+    public void AMemberInheritedFromTwoBases_IsRedeclared()
+    {
+        // The games order P and Q oppositely, and each declares C on a different one: X derives both in both
+        // games, so IX : IP, IQ, and IP and IQ (whose games disagree) have their own C. X.C would be ambiguous.
+        GameSchema Game(string p_Game, bool p_PFirst) => new()
+        {
+            Game = p_Game, Engine = "Frostbite2013_2",
+            Types =
+            [
+                Class("DataContainer", null, 8),
+                p_PFirst ? Class("P", "Q", 16, Field("C", Primitives.Boolean, 12)) : Class("P", "DataContainer", 12),
+                p_PFirst ? Class("Q", "DataContainer", 12) : Class("Q", "P", 16, Field("C", Primitives.Boolean, 12)),
+                Class("X", p_PFirst ? "P" : "Q", 16),
+            ],
+        };
+
+        var s_Model = SharedModel.Build([Game("GameA", true), Game("GameB", false)]);
+        var s_Member = Assert.Single(s_Model.Interfaces["X"].Members);
+
+        Assert.Equal(["P", "Q"], s_Model.Interfaces["X"].Bases.Order());
         Assert.True(s_Member.Hides);
         Assert.Equal("C", s_Member.Name);
         Assert.Contains("\tnew bool C { get; set; }", SharedEmitter.EmitShared(s_Model).Single(p_F => p_F.Path == "Interfaces/IX.cs").Text);
@@ -184,9 +218,10 @@ public class SharedModelTest
     {
         var s_Model = Build();
         var s_Shared = SharedEmitter.EmitShared(s_Model).ToDictionary(p_F => p_F.Path, p_F => p_F.Text);
-        Assert.Contains("public interface IEntity : IMid, IDataContainer\n", s_Shared["Interfaces/IEntity.cs"]);
+        Assert.Contains("public interface IEntity : IDataContainer\n", s_Shared["Interfaces/IEntity.cs"]);
         Assert.Contains("\tIList<Mode> Modes { get; set; }\n", s_Shared["Interfaces/IEntity.cs"]);
-        Assert.Contains("public interface IDataContainer : IEbxSerializable\n", s_Shared["Interfaces/IDataContainer.cs"]);
+        Assert.Contains("public interface IDataContainer : IDataContainerBase\n", s_Shared["Interfaces/IDataContainer.cs"]);
+        Assert.Contains("public interface IVec : IEbxSerializable\n", s_Shared["Interfaces/IVec.cs"]);
 
         var s_Schema = GameA();
         var s_Emitter = TypeGenerator.CreateEmitter(s_Schema, null, s_Model.For("GameA"));

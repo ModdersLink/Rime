@@ -570,7 +570,7 @@ namespace RimeLib.Cmd.Commands.Game
 
                 try
                 {
-                    s_Resolver.Initialize(PickVariant(s_Resource.Variants, m_ItemBundles[s_Key]) ?? s_Resource.FirstVariant, m_Mounter);
+                    s_Resolver.Initialize(PickVariant(s_Resource.Variants, m_ItemBundles[s_Key]) ?? s_Resource.FirstVariant, m_Mounter, MountedGames.TypesOf(m_Mounter));
                     var s_Shaders = s_Resolver.GetShaderNames();
 
                     foreach (var s_Shader in s_Shaders)
@@ -732,7 +732,7 @@ namespace RimeLib.Cmd.Commands.Game
                         var s_Variant = s_Partitions[i].Value.FirstVariant;
                         try
                         {
-                            s_Type = m_Converter.FromPartitionObject(s_Name, s_Variant).PrimaryInstance?.GetType().Name ?? "?";
+                            s_Type = m_Converter.Read(m_Mounter, s_Name, s_Variant).PrimaryInstance?.GetType().Name ?? "?";
                         }
                         catch (Exception)
                         {

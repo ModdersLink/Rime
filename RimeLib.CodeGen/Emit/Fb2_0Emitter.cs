@@ -104,7 +104,7 @@ public sealed class Fb2_0Emitter(GameSchema p_Schema, IReadOnlyDictionary<string
     private string Initializer(FieldSchema p_Field)
     {
         if (Shared != null && !p_Field.Array && !Primitives.IsPrimitive(Emitted(p_Field.Type)) && KindOf(p_Field.Type) == TypeKind.Struct)
-            return $" = new {ClassName(p_Field.Type)}();";
+            return SharedModel.MathTypes.Contains(p_Field.Type) ? $" = new Types.{p_Field.Type}();" : $" = new {ClassName(p_Field.Type)}();";
 
         if (p_Field.Array || !Primitives.IsPrimitive(p_Field.Type) || p_Field.Type == Primitives.ResourceRef)
             return " = new();";

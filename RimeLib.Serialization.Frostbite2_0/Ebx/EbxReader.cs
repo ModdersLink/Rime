@@ -8,8 +8,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Text;
-using fb;
 using RimeLib.Content.Mounting;
+using RimeLib.Serialization.Types;
 
 namespace RimeLib.Serialization.Frostbite2_0.Ebx;
 

@@ -10,6 +10,7 @@ using RimeLib.Animation.Frostbite2_0.EA.Compression.Vbr;
 using RimeLib.Animation;
 using RimeLib.Content.Mounting;
 using RimeLib.IO;
+using RimeLib.Serialization;
 
 namespace Rimelib.Animation.Frostbite2_0.Frostbite
 {
@@ -35,7 +36,7 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
     /// </summary>
     internal static class AntCodecCheck
     {
-        public static AnimationBankReport Check(IEngineMounter p_Mounter, IReadOnlyList<string> p_Partitions, bool p_Sweep, bool p_WithEditProbe)
+        public static AnimationBankReport Check(IEngineMounter p_Mounter, IContainerTypeResolver p_Types, IReadOnlyList<string> p_Partitions, bool p_Sweep, bool p_WithEditProbe)
         {
             var s_Mounter = p_Mounter;
             var s_Names = p_Partitions;
@@ -79,7 +80,7 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
 
             foreach (var s_Name in s_Names)
             {
-            var s_Data = AntBankFile.Read(s_Mounter, s_Name, out s_Source, out var s_ReadError);
+            var s_Data = AntBankFile.Read(s_Mounter, p_Types, s_Name, out s_Source, out var s_ReadError);
 
             if (s_Data == null)
             {

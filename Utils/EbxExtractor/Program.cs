@@ -18,6 +18,9 @@ class Program
 
         [Value(1, MetaName = "engineType", Required = true, HelpText = "The engine type of the game.")]
         public EngineType EngineType { get; set; }
+
+        [Value(2, MetaName = "game", Required = false, HelpText = "The game's internal name (Venice, Warsaw, Havana): read with its generated types, RimeLib.Serialization.<name>. Without it, the engine's own types.")]
+        public string? Game { get; set; }
     }
 
     static void Main(string[] p_Args)
@@ -52,7 +55,17 @@ class Program
         await s_Mounter.MountSuperbundle("Win32/Globals", true);
         await s_Mounter.MountSuperbundle("Win32/FrontEndChunks", true);
         await s_Mounter.MountSuperbundle("win32/levels/frontend/frontend", true);
-        PartitionRegistry.ParseAndRegisterAllPartitions(s_Mounter);
+        IContainerTypeResolver s_Types;
+        if (string.IsNullOrEmpty(p_Options.Game))
+            s_Types = EngineInterfaceRegistry.Create<IContainerTypeResolverFactory>(s_Mounter.GetEngineType()).Create([]);
+        else if (RimeLib.Serialization.Types.GameTypes.TryLoad(p_Options.Game, out var s_Game) && s_Game.Engine == p_Options.EngineType)
+            s_Types = s_Game;
+        else
+        {
+            Console.WriteLine($"There are no {p_Options.EngineType} types for {p_Options.Game}: {RimeLib.Serialization.Types.GameTypes.AssemblyName(p_Options.Game)} is missing or for another engine. generate_types makes it.");
+            return;
+        }
+        PartitionRegistry.ParseAndRegisterAllPartitions(s_Mounter, s_Types);
 
         // const string c_Name = "common/hardware/gadgets/launchers/stinger/art/skins/gsr0001/spo_stinger_gsr0001";
         // // const string c_Name = "common/characters/mp/customization/cosmetics/spo/spo_egy_desert";

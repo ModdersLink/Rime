@@ -1,8 +1,7 @@
 using System.Linq;
-using fb.Entity;
-using fb.VeniceShared;
 using RimeLib.Frostbite;
 using RimeLib.Serialization.Conversion;
+using RimeLib.Serialization.Types;
 
 namespace RimeLib.Serialization.Frostbite2013_2;
 
@@ -16,10 +15,10 @@ public class MinimapSource : IMinimapSource
 
     public (InstanceRef Texture, MinimapFrame Frame)? Read(DatabasePartitionBase p_Partition)
     {
-        if (p_Partition.PrimaryInstance is not Minimap2DTextureAsset s_Asset
+        if (p_Partition.PrimaryInstance is not IMinimap2DTextureAsset s_Asset
             || s_Asset.RootTileIndex < 0 || s_Asset.RootTileIndex >= s_Asset.Tiles.Count
             || s_Asset.Tiles[s_Asset.RootTileIndex].Texture is not { } s_Root || s_Root.IsNull()
-            || p_Partition.Instances.OfType<OBBData>().FirstOrDefault() is not { } s_Box)
+            || p_Partition.Instances.OfType<IOBBData>().FirstOrDefault() is not { } s_Box)
             return null;
 
         var s_Center = s_Box.Transform.trans;

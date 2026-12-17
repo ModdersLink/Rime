@@ -24,14 +24,17 @@ namespace RimeLib.Cmd
             return new Scope();
         }
 
-        /// <summary>The partition parsed, from the cache when one is active. A partition that does not parse throws every time.</summary>
-        public static DatabasePartitionBase Parse(IPartitionConverter p_Converter, string p_Name, IObjectVariant p_Variant)
+        /// <summary>
+        /// The partition parsed with a game's types (the engine's where null), from the cache when one is active.
+        /// A partition that does not parse throws every time. A mounted object is one game's, read with that game's types.
+        /// </summary>
+        public static DatabasePartitionBase Parse(IPartitionConverter p_Converter, string p_Name, IObjectVariant p_Variant, IContainerTypeResolver? p_Types)
         {
             var s_Cache = s_Current;
             if (s_Cache == null || p_Variant is BundlePartitionVariant)
-                return p_Converter.FromPartitionObject(p_Name, p_Variant);
+                return p_Converter.Read(p_Name, p_Variant, p_Types);
 
-            return s_Cache.GetOrAdd((p_Variant, p_Name), p_Key => new Lazy<DatabasePartitionBase>(() => p_Converter.FromPartitionObject(p_Key.Item2, p_Key.Item1))).Value;
+            return s_Cache.GetOrAdd((p_Variant, p_Name), p_Key => new Lazy<DatabasePartitionBase>(() => p_Converter.Read(p_Key.Item2, p_Key.Item1, p_Types))).Value;
         }
 
         private sealed class Scope : IDisposable

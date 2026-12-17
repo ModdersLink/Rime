@@ -37,7 +37,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             var s_SbContext = (SbBuildingContext)s_BundleContext.Parent!;
 
             var s_Builder = Require<IRegistryContainerBuilder>(s_SbContext.EngineType, p_Writer);
-            if (s_Builder == null)
+            if (s_Builder == null || !s_SbContext.RequireGame(p_Writer, out var s_Types))
                 return false;
 
             var s_Generated = s_BundleContext.GetGeneratedRegistry();
@@ -62,7 +62,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
             try
             {
-                var s_Partition = s_Builder.CreateSubWorld(PartitionName!, SubWorldName!, s_Emitted);
+                var s_Partition = s_Builder.CreateSubWorld(s_Types, PartitionName!, SubWorldName!, s_Emitted);
 
                 var s_Stream = new MemoryStream();
                 using var s_Writer = new RimeWriter(s_Stream);

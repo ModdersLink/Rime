@@ -226,7 +226,8 @@ public sealed class Fb2013_2Emitter(GameSchema p_Schema, IReadOnlyDictionary<str
     }
 
     /// <summary>A new struct: target-typed, or, held as its interface, the game's class.</summary>
-    private string NewStruct(string p_Type) => Shared == null ? "new()" : $"new {Qualified(p_Type)}()";
+    private string NewStruct(string p_Type) => Shared == null ? "new()"
+        : SharedModel.MathTypes.Contains(p_Type) ? $"new Types.{p_Type}()" : $"new {Qualified(p_Type)}()";
 
     private string StructValue(string p_Type, JsonObject p_Value, int p_Indent)
     {

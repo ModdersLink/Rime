@@ -1,11 +1,11 @@
-﻿using fb;
-using RimeLib.IO;
+﻿using RimeLib.IO;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using RimeLib.Serialization.Frostbite2_0.Extensions;
-using AxisAlignedBox2 = fb.AxisAlignedBox;
+using AxisAlignedBox2 = RimeLib.Serialization.Types.AxisAlignedBox;
+using RimeLib.Serialization.Types;
 
 namespace RimeLib.Terrain.Frostbite2_0.Frostbite.TerrainMaterial;
 public class TerrainMaterialTree : RasterTree

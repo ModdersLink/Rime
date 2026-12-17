@@ -4,7 +4,7 @@ using System;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Text;
-using fb;
+using RimeLib.Serialization.Types;
 
 namespace RimeLib.Shader.Frostbite2_0.Frostbite.ShaderConstants;
 

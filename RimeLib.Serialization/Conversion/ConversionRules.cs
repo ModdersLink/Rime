@@ -1,3 +1,4 @@
+using RimeLib.Serialization.Types;
 using RimeLib.Frostbite.Core;
 using System;
 using System.Collections.Generic;
@@ -77,6 +78,15 @@ public sealed class ConversionRules
 /// </summary>
 public sealed record FieldSource(string Path, Func<object, object>? Map = null)
 {
+    /// <summary>
+    /// A source whose value the mapping makes as the target game's objects, with its factory: for a
+    /// struct the target has and the source may not.
+    /// </summary>
+    public FieldSource(string p_Path, Func<object, ITypeFactory, object> p_Make) : this(p_Path) => Make = p_Make;
+
+    /// <summary>What the value at the path's end becomes, made with the target game's factory; see <see cref="Map"/>.</summary>
+    public Func<object, ITypeFactory, object>? Make { get; }
+
     /// <summary>Other source fields the mapping reads, which are therefore not dropped.</summary>
     public IReadOnlyList<string> Reads { get; init; } = [];
 }

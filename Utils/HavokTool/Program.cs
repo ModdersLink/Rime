@@ -1,4 +1,5 @@
-﻿using CommandLine;
+﻿extern alias Venice;
+using CommandLine;
 using RimeLib.Frostbite;
 using System;
 using System.Diagnostics.CodeAnalysis;
@@ -201,7 +202,7 @@ namespace EbxExtractor
 
                 using var s_PartitionReader = s_PartitionObject.FirstVariant.GetReader();
                 
-                using var s_EbxReader = new EbxReader();
+                using var s_EbxReader = new EbxReader(RimeLib.Serialization.Types.GameTypes.FromAssembly(typeof(Venice::fb.MeshAsset).Assembly));
                 var s_Partition = s_EbxReader.ParsePartition(s_PartitionName, s_PartitionReader);
                 
                 var s_TargetPath = Path.Join(@"B:\ebx-dump2", s_PartitionName + ".json");

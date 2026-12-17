@@ -1,11 +1,13 @@
-﻿using CommandLine;
+﻿extern alias Venice;
+using CommandLine;
 using RimeLib.Frostbite;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
-using fb;
+using Venice::fb;
+using RimeLib.Serialization.Types;
 using IceBloc.Export;
 using IceBloc.InternalFormats;
 using RimeLib;
@@ -19,7 +21,10 @@ using RimeLib.Serialization;
 using RimeLib.Shader.Frostbite2_0.Frostbite;
 using RimeLib.Texture;
 using RimeLib.Utils;
-using VertexElementUsage = fb.VertexElementUsage;
+// The mesh resource's own numbering (PLAN_MULTIGAME.md, phase 5), not the EBX enums'.
+using VertexElementFormat = RimeLib.Mesh.Frostbite2_0.VertexElementFormat;
+using VertexElementUsage = RimeLib.Mesh.Frostbite2_0.VertexElementUsage;
+using ShaderRenderPath = RimeLib.Shader.Frostbite2_0.ShaderRenderPath;
 using RimeLib.Mesh.Frostbite2_0.Frostbite;
 
 namespace EbxExtractor
@@ -212,7 +217,7 @@ namespace EbxExtractor
                 return;
 
             var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(s_Mounter.GetEngineType());
-            var s_SkeletonPartition = s_Converter.FromPartitionObject("Animations/Skeletons/VeniceAntSke01", s_SkeletonPartitionObj.FirstVariant);
+            var s_SkeletonPartition = s_Converter.FromPartitionObject("Animations/Skeletons/VeniceAntSke01", s_SkeletonPartitionObj.FirstVariant, RimeLib.Serialization.Types.GameTypes.FromAssembly(typeof(Venice::fb.MeshAsset).Assembly));
             var s_Asset = s_SkeletonPartition.PrimaryInstance as SkeletonAsset;
             
             using var s_MeshReader = s_Resource.FirstVariant.GetReader();

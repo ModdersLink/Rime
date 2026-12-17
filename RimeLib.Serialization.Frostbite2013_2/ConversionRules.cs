@@ -1,13 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using fb.Audio;
-using fb.Core;
-using fb.Emitter;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Serialization.Conversion;
 using FbUtils = RimeLib.Frostbite.Utils;
+using RimeLib.Serialization.Types;
 
 namespace RimeLib.Serialization.Frostbite2013_2;
 
@@ -41,7 +39,7 @@ public class ConversionRules : IConversionRules
             [("PropertyConnection", "SourceFieldId")] = new("SourceFieldId", ParameterField),
             [("PropertyConnection", "TargetFieldId")] = new("TargetFieldId", ParameterField),
             [("DataField", "Id")] = new("Id", ParameterField),
-            [("EmitterTemplateData", "EmittableType")] = new("", p_Template => Emittables((EmitterTemplateData)p_Template))
+            [("EmitterTemplateData", "EmittableType")] = new("", p_Template => Emittables((IEmitterTemplateData)p_Template))
             {
                 Reads = ["EmittableType", "EmittableAlignment"],
             },
@@ -67,7 +65,7 @@ public class ConversionRules : IConversionRules
             [("DataBusData", "InterfaceHasConnections")] = new("Flags", Bit(1)),
             [("DataBusData", "AlwaysCreateEntityBusClient")] = new("Flags", Bit(2)),
             [("DataBusData", "AlwaysCreateEntityBusServer")] = new("Flags", Bit(3)),
-            [("SoundWaveAsset", "Variations")] = new("", p_Wave => Variations((SoundWaveAsset)p_Wave))
+            [("SoundWaveAsset", "Variations")] = new("", (p_Wave, p_Types) => Variations((ISoundWaveAsset)p_Wave, p_Types))
             {
                 Reads = ["RuntimeVariations", "Segments", "Subtitles"],
             },
@@ -156,7 +154,7 @@ public class ConversionRules : IConversionRules
     private static Func<object, object> Realm(int p_Shift) => p_Flags => (int)((((uint)p_Flags >> p_Shift) + 3) & 3);
 
     /// <summary>The type of an emitter's emittables that also says how quads align, as Frostbite 2 has it.</summary>
-    private static EmittableType Emittables(EmitterTemplateData p_Template) => (p_Template.EmittableType, p_Template.EmittableAlignment) switch
+    private static EmittableType Emittables(IEmitterTemplateData p_Template) => (p_Template.EmittableType, p_Template.EmittableAlignment) switch
     {
         (EmittableType.EmittableType_Quad, EmittableAlignment.EmittableAlignment_Screen) => EmittableType.ScreenAlignedQuad,
         // A quad stretched by its motion lies along its direction.
@@ -171,17 +169,23 @@ public class ConversionRules : IConversionRules
 
     /// <summary>
     /// A sound wave's variations, each with its range of the wave's segments and subtitles, as
-    /// Frostbite 2 has them.
+    /// Frostbite 2 has them: BF3's, whose chunk and loop indices are signed. An index past a signed
+    /// byte's range stays 0, as BF3 can't hold it.
     /// </summary>
-    private static List<SoundWaveVariation> Variations(SoundWaveAsset p_Wave) => p_Wave.RuntimeVariations.Select(p_Variation => new SoundWaveVariation
+    private static List<ISoundWaveVariation> Variations(ISoundWaveAsset p_Wave, ITypeFactory p_Types) => p_Wave.RuntimeVariations.Select(p_Variation =>
     {
-        Segments = p_Wave.Segments.Skip(p_Variation.FirstSegmentIndex).Take(p_Variation.SegmentCount).ToList(),
-        Subtitles = p_Wave.Subtitles.Skip(p_Variation.FirstSubtitleIndex).Take(p_Variation.SubtitleCount).ToList(),
-        PersistentDataSize = p_Variation.PersistentDataSize,
-        ChunkIndex = p_Variation.ChunkIndex,
-        FirstLoopSegmentIndex = p_Variation.FirstLoopSegmentIndex,
-        LastLoopSegmentIndex = p_Variation.LastLoopSegmentIndex,
+        var s_Variation = p_Types.Create<ISoundWaveVariation>();
+        s_Variation.Segments = p_Wave.Segments.Skip(p_Variation.FirstSegmentIndex).Take(p_Variation.SegmentCount).ToList();
+        s_Variation.Subtitles = p_Wave.Subtitles.Skip(p_Variation.FirstSubtitleIndex).Take(p_Variation.SubtitleCount).ToList();
+        s_Variation.SignedChunkIndex = Signed(p_Variation.ChunkIndex);
+        s_Variation.SignedFirstLoopSegmentIndex = Signed(p_Variation.FirstLoopSegmentIndex);
+        s_Variation.SignedLastLoopSegmentIndex = Signed(p_Variation.LastLoopSegmentIndex);
+        // Set exactly where the variation's segments have seek tables, in both engines.
+        s_Variation.SeekTablesSize = p_Variation.PersistentDataSize;
+        return s_Variation;
     }).ToList();
+
+    private static sbyte Signed(byte p_Value) => p_Value <= sbyte.MaxValue ? (sbyte)p_Value : (sbyte)0;
 
     public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2013_2];
 

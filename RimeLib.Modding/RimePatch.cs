@@ -33,6 +33,12 @@ public sealed class RimePatchManifest
 
     public required EngineType Engine { get; init; }
 
+    /// <summary>
+    /// The game's internal name (Venice, Warsaw, Havana): the game whose types the changes are made with
+    /// (PLAN_MULTIGAME.md, phase 5). Null in patches made before projects named their game.
+    /// </summary>
+    public string? Game { get; init; }
+
     /// <summary>The game build the changes were made on (<see cref="GameFingerprint"/>); a different one is a warning.</summary>
     public string? Fingerprint { get; init; }
 
@@ -57,6 +63,7 @@ public sealed class RimePatchManifest
         ["version"] = Version,
         ["author"] = Author,
         ["engine"] = Engine.ToString(),
+        ["game"] = Game,
         ["fingerprint"] = Fingerprint,
         ["groups"] = new JArray(Groups),
         ["requires"] = new JArray(Requires.Select(p_R => new JObject { ["id"] = p_R.Id, ["version"] = p_R.MinVersion })),
@@ -79,6 +86,7 @@ public sealed class RimePatchManifest
             Version = (int?)p_Json["version"] ?? 1,
             Author = (string?)p_Json["author"] ?? "",
             Engine = Enum.Parse<EngineType>((string?)p_Json["engine"] ?? throw new InvalidDataException("The patch manifest has no engine.")),
+            Game = (string?)p_Json["game"],
             Fingerprint = (string?)p_Json["fingerprint"],
             Groups = p_Json["groups"]?.Select(p_G => (string)p_G!).ToList() ?? new(),
             Requires = p_Json["requires"]?.Select(p_R => new PatchRequirement((string)p_R["id"]!, (int)p_R["version"]!)).ToList() ?? new(),

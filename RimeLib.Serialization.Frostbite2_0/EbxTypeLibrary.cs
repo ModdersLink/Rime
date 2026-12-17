@@ -4,19 +4,19 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using fb;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Serialization.Attributes;
 using RimeLib.Serialization.Conversion;
 using RimeLib.Serialization.Frostbite2_0.Ebx;
+using RimeLib.Serialization.Types;
 
 namespace RimeLib.Serialization.Frostbite2_0;
 
 public class EbxTypeLibrary : IEbxTypeLibrary
 {
     private static readonly Lazy<FrozenDictionary<string, Type>> s_Types = new(() =>
-        typeof(DataContainer).Assembly.GetTypes()
+        typeof(IDataContainer).Assembly.GetTypes()
             .Where(p_Type => p_Type.GetCustomAttribute<ContainerTypeAttribute>() != null)
             .ToFrozenDictionary(p_Type => p_Type.Name, StringComparer.Ordinal));
 
@@ -29,11 +29,11 @@ public class EbxTypeLibrary : IEbxTypeLibrary
         var s_Partition = new DatabasePartition { Name = p_Name, PartitionGuid = p_PartitionGuid, PrimaryInstanceGuid = p_PrimaryInstanceGuid };
         foreach (var s_Instance in p_Instances)
         {
-            if (s_Instance is not DataContainer s_Container || s_Instance.InstanceId is not DataContainerId.Guid s_Id)
-                throw new InvalidDataException($"a {s_Instance.GetType().Name} that is not a Frostbite 2 container with a GUID");
+            if (s_Instance.InstanceId is not DataContainerId.Guid s_Id)
+                throw new InvalidDataException($"a {s_Instance.GetType().Name} without a GUID, which Frostbite 2 needs");
 
-            s_Container.Partition = s_Partition;
-            s_Partition.InstanceMap.Add(s_Id.Id, s_Container);
+            s_Instance.Partition = s_Partition;
+            s_Partition.InstanceMap.Add(s_Id.Id, s_Instance);
         }
 
         if (!s_Partition.InstanceMap.ContainsKey(p_PrimaryInstanceGuid))

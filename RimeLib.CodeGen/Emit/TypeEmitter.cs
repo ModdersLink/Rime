@@ -188,7 +188,7 @@ public abstract class TypeEmitter
         {
             (null, _) or (_, TypeKind.Enum) => ClassName(s_Type),
             (_, TypeKind.Class) => "Types." + SharedModel.InterfaceName(Shared.ReferenceTarget(p_Declarer.Name, p_Field.Name)),
-            _ => "Types." + SharedModel.InterfaceName(s_Type),
+            _ => "Types." + SharedModel.StructName(s_Type),
         };
 
         if (p_Field.Array)

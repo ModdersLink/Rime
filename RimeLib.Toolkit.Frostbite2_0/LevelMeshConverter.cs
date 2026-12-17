@@ -1,5 +1,4 @@
 using System.Numerics;
-using fb;
 using RimeLib.Content.Mounting;
 using RimeLib.Havok;
 using RimeLib.Math;
@@ -7,6 +6,7 @@ using RimeLib.Mesh;
 using RimeLib.Serialization;
 using SharpGLTF.Scenes;
 using SharpGLTF.Transforms;
+using RimeLib.Serialization.Types;
 
 namespace RimeLib.Toolkit.Frostbite2_0;
 
@@ -15,25 +15,27 @@ public class LevelMeshConverter
     private readonly Dictionary<string, List<LinearTransform>> m_MeshLocations = new();
     private readonly List<KeyValuePair<LightBuilder, LinearTransform>> m_Lights = [];
     private IEngineMounter m_Mounter;
+    private readonly IContainerTypeResolver m_Types;
     private TextWriter m_Writer;
 
-    public LevelMeshConverter(IEngineMounter p_Mounter, TextWriter p_Writer)
+    public LevelMeshConverter(IEngineMounter p_Mounter, IContainerTypeResolver p_Types, TextWriter p_Writer)
     {
         m_Mounter = p_Mounter;
+        m_Types = p_Types;
         m_Writer = p_Writer;
     }
 
-    private void HandleVehicleBlueprint(VehicleBlueprint p_Blueprint, LinearTransform p_Transform)
+    private void HandleVehicleBlueprint(IVehicleBlueprint p_Blueprint, LinearTransform p_Transform)
     {
         m_Writer.WriteLine($"{p_Blueprint.Name} located at ({p_Transform.trans})");
     }
 
-    private void HandleSoldierBlueprint(SoldierBlueprint p_Blueprint, LinearTransform p_Transform)
+    private void HandleSoldierBlueprint(ISoldierBlueprint p_Blueprint, LinearTransform p_Transform)
     {
         m_Writer.WriteLine($"{p_Blueprint.Name} located at ({p_Transform.trans})");
     }
 
-    private void HandleSpatialPrefabBlueprint(SpatialPrefabBlueprint p_Blueprint, LinearTransform p_TransformBase)
+    private void HandleSpatialPrefabBlueprint(ISpatialPrefabBlueprint p_Blueprint, LinearTransform p_TransformBase)
     {
         m_Writer.WriteLine($"{p_Blueprint.Name} located at ({p_TransformBase.trans})");
 
@@ -84,7 +86,7 @@ public class LevelMeshConverter
         };
     }
 
-    private void HandlePrefabBlueprint(PrefabBlueprint p_Blueprint, LinearTransform p_TransformBase)
+    private void HandlePrefabBlueprint(IPrefabBlueprint p_Blueprint, LinearTransform p_TransformBase)
     {
         m_Writer.WriteLine($"PrefabBlueprint {p_Blueprint.Name} located at ({p_TransformBase.trans})");
 
@@ -96,7 +98,7 @@ public class LevelMeshConverter
 
             switch (s_Object)
             {
-                case ReferenceObjectData s_ReferenceObjectData:
+                case IReferenceObjectData s_ReferenceObjectData:
                     var s_ObjectTransform = s_ReferenceObjectData.BlueprintTransform;
                     
                     // I have no idea if this is how this is calculated, yolo?
@@ -104,51 +106,51 @@ public class LevelMeshConverter
 
                     switch (s_ReferenceObjectData.Blueprint.Get())
                     {
-                        case SpatialPrefabBlueprint s_SpatialPrefabBlueprint:
+                        case ISpatialPrefabBlueprint s_SpatialPrefabBlueprint:
                             HandleSpatialPrefabBlueprint(s_SpatialPrefabBlueprint, s_NewTransform);
                             break;
-                        case ObjectBlueprint s_ObjectBlueprint:
+                        case IObjectBlueprint s_ObjectBlueprint:
                             HandleObjectBlueprint(s_ObjectBlueprint, s_NewTransform);
                             break;
                         default:
-                            m_Writer.WriteLine($"UNHANDLED OBJECT: {s_Object.TypeName}");
+                            m_Writer.WriteLine($"UNHANDLED OBJECT: {s_Object.GetType().Name}");
                             break;
                     }
 
                     break;
-                case PointLightEntityData s_PointLightEntityData:
+                case IPointLightEntityData s_PointLightEntityData:
                     break;
-                case SpotLightEntityData s_SpotLightEntityData:
+                case ISpotLightEntityData s_SpotLightEntityData:
                     break;
-                case RandomEventEntityData:
-                case ObjectVariationSwitchEntityData:
-                case AreaProximityEntityData:
-                case SyncedBoolEntityData:
-                case DelayEntityData:
-                case CameraEntityData:
-                case MixerEntityData:
-                case IrReverbEntityData:
-                case SoundAreaEntityData:
-                case MathOpEntityData:
-                case FloatEntityData:
-                case VolumeVectorShapeData:
-                case BoolEntityData:
-                case OBBData:
-                case SequenceEntityData:
-                case GeometryTriggerEntityData:
-                case LocatorEntityData:
-                case SoundEntityData:
-                case RandomDelayEntityData:
-                case ModelAnimationEntityData:
+                case IRandomEventEntityData:
+                case IObjectVariationSwitchEntityData:
+                case IAreaProximityEntityData:
+                case ISyncedBoolEntityData:
+                case IDelayEntityData:
+                case ICameraEntityData:
+                case IMixerEntityData:
+                case IIrReverbEntityData:
+                case ISoundAreaEntityData:
+                case IMathOpEntityData:
+                case IFloatEntityData:
+                case IVolumeVectorShapeData:
+                case IBoolEntityData:
+                case IOBBData:
+                case ISequenceEntityData:
+                case IGeometryTriggerEntityData:
+                case ILocatorEntityData:
+                case ISoundEntityData:
+                case IRandomDelayEntityData:
+                case IModelAnimationEntityData:
                     break;
                 default:
-                    m_Writer.WriteLine($"UNKNOWN HANDLED OBJECT {s_Object.TypeName}.");
+                    m_Writer.WriteLine($"UNKNOWN HANDLED OBJECT {s_Object.GetType().Name}.");
                     break;
             }
         }
     }
 
-    private void HandleObjectBlueprint(ObjectBlueprint p_Blueprint, LinearTransform p_Transform)
+    private void HandleObjectBlueprint(IObjectBlueprint p_Blueprint, LinearTransform p_Transform)
     {
         var s_Object = p_Blueprint.Object.Get();
         if (s_Object is null)
@@ -161,32 +163,32 @@ public class LevelMeshConverter
 
         switch (s_Object)
         {
-            case StaticModelEntityData s_StaticModelEntityData:
+            case IStaticModelEntityData s_StaticModelEntityData:
                 s_MeshName = s_StaticModelEntityData.Mesh.Get()?.Name ?? s_MeshName;
                 break;
-            case DynamicModelEntityData s_DynamicModelEntityData:
+            case IDynamicModelEntityData s_DynamicModelEntityData:
                 s_MeshName = s_DynamicModelEntityData.Mesh.Get()?.Name ?? s_MeshName;
                 break;
-            case MeshProxyEntityData s_MeshProxyEntityData:
+            case IMeshProxyEntityData s_MeshProxyEntityData:
                 s_MeshName = s_MeshProxyEntityData.Mesh.Get()?.Name ?? s_MeshName;
                 break;
-            case VegetationTreeEntityData s_VegetationTreeEntityData:
+            case IVegetationTreeEntityData s_VegetationTreeEntityData:
                 s_MeshName = s_VegetationTreeEntityData.Mesh.Get()?.Name ?? s_MeshName;
                 break;
-            case BreakableModelEntityData s_BreakableModelEntityData:
+            case IBreakableModelEntityData s_BreakableModelEntityData:
                 s_MeshName = s_BreakableModelEntityData.Mesh.Get()?.Name ?? s_MeshName;
                 break;
-            case EffectEntityData:
+            case IEffectEntityData:
                 // Ignored
                 break;
             default:
-                m_Writer.WriteLine($"ObjectBlueprintPoint: {s_Object.TypeName}");
+                m_Writer.WriteLine($"ObjectBlueprintPoint: {s_Object.GetType().Name}");
                 break;
         }
 
 
         m_Writer.WriteLine(
-            $"ObjectBlueprint {p_Blueprint.Name} located at ({p_Transform.trans}) OBJECT: {s_Object.TypeName}.");
+            $"ObjectBlueprint {p_Blueprint.Name} located at ({p_Transform.trans}) OBJECT: {s_Object.GetType().Name}.");
 
         if (m_MeshLocations.TryGetValue(s_MeshName, out var s_MeshLocations))
         {
@@ -201,7 +203,7 @@ public class LevelMeshConverter
         }
     }
 
-    private void HandleReferenceObjectData(ReferenceObjectData p_ReferenceObjectData, bool p_IncludeExcluded = false)
+    private void HandleReferenceObjectData(IReferenceObjectData p_ReferenceObjectData, bool p_IncludeExcluded = false)
     {
         // Exclusion check
         if (p_ReferenceObjectData.Excluded && !p_IncludeExcluded)
@@ -222,39 +224,39 @@ public class LevelMeshConverter
         // If we have a blueprint break out based on supported types
         switch (p_ReferenceObjectData.Blueprint.Get())
         {
-            case VehicleBlueprint s_VehicleBlueprint:
+            case IVehicleBlueprint s_VehicleBlueprint:
                 HandleVehicleBlueprint(s_VehicleBlueprint, s_BlueprintTransform);
                 break;
-            case SoldierBlueprint s_SoldierBlueprint:
+            case ISoldierBlueprint s_SoldierBlueprint:
                 HandleSoldierBlueprint(s_SoldierBlueprint, s_BlueprintTransform);
                 break;
-            case SpatialPrefabBlueprint s_SpatialPrefabBlueprint:
+            case ISpatialPrefabBlueprint s_SpatialPrefabBlueprint:
                 // s_SpatialPrefabBlueprint.blueprintTransform.trans + objects.trans
                 HandleSpatialPrefabBlueprint(s_SpatialPrefabBlueprint, s_BlueprintTransform);
                 break;
-            case PrefabBlueprint s_PrefabBlueprint:
+            case IPrefabBlueprint s_PrefabBlueprint:
                 HandlePrefabBlueprint(s_PrefabBlueprint, s_BlueprintTransform);
                 break;
-            case ObjectBlueprint s_ObjectBlueprint:
+            case IObjectBlueprint s_ObjectBlueprint:
                 HandleObjectBlueprint(s_ObjectBlueprint, s_BlueprintTransform);
                 break;
             default:
-                m_Writer.WriteLine($"UNKNOWN BLUEPRINT TYPE: {p_ReferenceObjectData.Blueprint.Instance?.TypeName}");
+                m_Writer.WriteLine($"UNKNOWN BLUEPRINT TYPE: {p_ReferenceObjectData.Blueprint.Instance?.GetType().Name}");
                 break;
         }
     }
 
-    private void HandleRoadData(RoadData p_RoadData)
+    private void HandleRoadData(IRoadData p_RoadData)
     {
         m_Writer.WriteLine($"Parsing RoadData ({p_RoadData.InstanceId}), PointCount: ({p_RoadData.Points.Count}).");
 
         // TODO: Handle RoadData points in a GLTF spline
     }
 
-    private void HandlePointLightEntity(PointLightEntityData p_PointLightEntityData)
+    private void HandlePointLightEntity(IPointLightEntityData p_PointLightEntityData)
     {
         m_Writer.WriteLine(
-            $"PointLight: {p_PointLightEntityData.TypeName} located at {p_PointLightEntityData.Transform.trans}");
+            $"PointLight: {p_PointLightEntityData.GetType().Name} located at {p_PointLightEntityData.Transform.trans}");
 
         var s_PointLight = new LightBuilder.Point
         {
@@ -269,10 +271,10 @@ public class LevelMeshConverter
             new KeyValuePair<LightBuilder, LinearTransform>(s_PointLight, p_PointLightEntityData.Transform));
     }
 
-    private void HandleSpotLightEntity(SpotLightEntityData p_SpotLightEntityData)
+    private void HandleSpotLightEntity(ISpotLightEntityData p_SpotLightEntityData)
     {
         m_Writer.WriteLine(
-            $"SpotLight: {p_SpotLightEntityData.TypeName} located at {p_SpotLightEntityData.Transform.trans}");
+            $"SpotLight: {p_SpotLightEntityData.GetType().Name} located at {p_SpotLightEntityData.Transform.trans}");
 
         var s_SpotLight = new LightBuilder.Spot
         {
@@ -293,7 +295,7 @@ public class LevelMeshConverter
     /// <param name="p_Writer">Output text writer</param>
     /// <param name="p_IncludeExcluded">Do we want to include WorldPartReferenceObjectData.excluded anyway?</param>
     /// <exception cref="InvalidDataException"></exception>
-    private void HandleWorldPart(WorldPartReferenceObjectData p_Data, TextWriter p_Writer,
+    private void HandleWorldPart(IWorldPartReferenceObjectData p_Data, TextWriter p_Writer,
         bool p_IncludeExcluded = false)
     {
         // Skip handling this WorldPartData if it's excluded
@@ -304,7 +306,7 @@ public class LevelMeshConverter
         }
 
         // Cast and check for WorldPartData
-        if (p_Data.Blueprint.Get() is not WorldPartData s_WorldPartData)
+        if (p_Data.Blueprint.Get() is not IWorldPartData s_WorldPartData)
         {
             // If we did not get a WorldPartData skip it
             p_Writer.WriteLine($"WorldPartReferenceObjectData.blueprint is not WorldPartData");
@@ -329,36 +331,36 @@ public class LevelMeshConverter
                 // TODO
                 // ReferenceObjectData
                 // RoadData
-                case ReferenceObjectData s_ReferenceObjectData:
+                case IReferenceObjectData s_ReferenceObjectData:
                     HandleReferenceObjectData(s_ReferenceObjectData);
                     break;
-                case RoadData s_RoadData:
+                case IRoadData s_RoadData:
                     HandleRoadData(s_RoadData);
                     break;
-                case PointLightEntityData s_PointLightEntityData:
+                case IPointLightEntityData s_PointLightEntityData:
                     HandlePointLightEntity(s_PointLightEntityData);
                     break;
-                case SpotLightEntityData s_SpotLightEntityData:
+                case ISpotLightEntityData s_SpotLightEntityData:
                     HandleSpotLightEntity(s_SpotLightEntityData);
                     break;
-                case GeometryTriggerEntityData:
-                case SequenceEntityData:
-                case PlayerFilterEntityData:
-                case DecalEntityData:
-                case OccluderVolumeEntityData:
-                case SoldierTestEntityData:
-                case TestPointEntityData:
-                case PredestructionEntityData:
-                case TerrainQuadDecalData:
+                case IGeometryTriggerEntityData:
+                case ISequenceEntityData:
+                case IPlayerFilterEntityData:
+                case IDecalEntityData:
+                case IOccluderVolumeEntityData:
+                case ISoldierTestEntityData:
+                case ITestPointEntityData:
+                case IPredestructionEntityData:
+                case ITerrainQuadDecalData:
                     break;
                 default:
-                    p_Writer.WriteLine($"UNHANDLED WorldPartData.Object ({s_Object.TypeName}).");
+                    p_Writer.WriteLine($"UNHANDLED WorldPartData.Object ({s_Object.GetType().Name}).");
                     break;
             }
         }
     }
 
-    private void HandleSubWorld(SubWorldReferenceObjectData p_Data, TextWriter p_Writer)
+    private void HandleSubWorld(ISubWorldReferenceObjectData p_Data, TextWriter p_Writer)
     {
         // Debug logging
         p_Writer.WriteLine($"Parsing SubWorld ({p_Data.BundleName}).");
@@ -371,7 +373,7 @@ public class LevelMeshConverter
         }
     }
 
-    private void HandleStaticModelGroupEntity(StaticModelGroupEntityData p_Data, TextWriter p_Writer)
+    private void HandleStaticModelGroupEntity(IStaticModelGroupEntityData p_Data, TextWriter p_Writer)
     {
         // Get the physics data
         var s_PhysicsData = p_Data.PhysicsData.Get();
@@ -390,7 +392,7 @@ public class LevelMeshConverter
         }
 
         // Logging purposes to feed into log processing later
-        p_Writer.WriteLine($"PhysicsAsset Type: {s_PhysicsAsset.TypeName}");
+        p_Writer.WriteLine($"PhysicsAsset Type: {s_PhysicsAsset.GetType().Name}");
 
         var s_ResourceName = s_PhysicsAsset.Name;
         if (!m_Mounter.TryGetResource(s_ResourceName, out var s_Resource))
@@ -414,17 +416,17 @@ public class LevelMeshConverter
 
             switch (s_MemberType)
             {
-                case StaticModelEntityData s_StaticModelEntityData:
+                case IStaticModelEntityData s_StaticModelEntityData:
                     s_MeshName = s_StaticModelEntityData.Mesh.Get()?.Name ?? s_MeshName;
                     break;
             }
 
             switch (s_MeshEntityType)
             {
-                case CompositeMeshEntityData s_CompositeMeshEntityData:
+                case ICompositeMeshEntityData s_CompositeMeshEntityData:
                     s_MeshName = s_CompositeMeshEntityData.Mesh.Get()?.Name ?? s_MeshName;
                     break;
-                case RigidMeshEntityData s_RigidMeshEntityData:
+                case IRigidMeshEntityData s_RigidMeshEntityData:
                     s_MeshName = s_RigidMeshEntityData.Mesh.Get()?.Name ?? s_MeshName;
                     break;
             }
@@ -458,7 +460,7 @@ public class LevelMeshConverter
     /// instances -- the ones whose transforms live in the Havok physics data -- are included.
     /// </summary>
     internal bool ExportLevelPlacements(string p_LevelPartitionName,
-        out Dictionary<string, List<fb.LinearTransform>>? p_OutPlacements)
+        out Dictionary<string, List<LinearTransform>>? p_OutPlacements)
     {
         p_OutPlacements = null;
 
@@ -477,7 +479,7 @@ public class LevelMeshConverter
     private bool WalkLevel(string p_LevelPartitionName)
     {
         if (!PartitionRegistry.Partitions.Any())
-            PartitionRegistry.ParseAndRegisterAllPartitions(m_Mounter!);
+            PartitionRegistry.ParseAndRegisterAllPartitions(m_Mounter!, m_Types);
 
         m_Lights.Clear();
         m_MeshLocations.Clear();
@@ -491,7 +493,7 @@ public class LevelMeshConverter
             return false;
         }
 
-        if (s_LevelPartition.PrimaryInstance is not LevelData s_LevelData)
+        if (s_LevelPartition.PrimaryInstance is not ILevelData s_LevelData)
         {
             m_Writer.WriteLine($"Partition {p_LevelPartitionName} LevelData not found.");
             return false;
@@ -508,17 +510,17 @@ public class LevelMeshConverter
 
             switch (s_LevelObject)
             {
-                case WorldPartReferenceObjectData s_WorldPartReference:
+                case IWorldPartReferenceObjectData s_WorldPartReference:
                     HandleWorldPart(s_WorldPartReference, m_Writer);
                     break;
-                case SubWorldReferenceObjectData s_SubWorldReference:
+                case ISubWorldReferenceObjectData s_SubWorldReference:
                     HandleSubWorld(s_SubWorldReference, m_Writer);
                     break;
-                case StaticModelGroupEntityData s_StaticModelGroup:
+                case IStaticModelGroupEntityData s_StaticModelGroup:
                     HandleStaticModelGroupEntity(s_StaticModelGroup, m_Writer);
                     break;
                 default:
-                    m_Writer.WriteLine($"UNKNOWN LEVEL OBJECT: {s_LevelObject.TypeName}");
+                    m_Writer.WriteLine($"UNKNOWN LEVEL OBJECT: {s_LevelObject.GetType().Name}");
                     break;
             }
         }
@@ -533,7 +535,7 @@ public class LevelMeshConverter
         
         // If we do not have any partitions loaded, load them
         if (!PartitionRegistry.Partitions.Any())
-            PartitionRegistry.ParseAndRegisterAllPartitions(m_Mounter!);
+            PartitionRegistry.ParseAndRegisterAllPartitions(m_Mounter!, m_Types);
 
         // Clear out any existing lights/meshes that may have been there before
         m_Lights.Clear();
@@ -551,7 +553,7 @@ public class LevelMeshConverter
         }
 
         // Check that the primary instance is LevelData
-        if (s_LevelPartition.PrimaryInstance is not LevelData s_LevelData)
+        if (s_LevelPartition.PrimaryInstance is not ILevelData s_LevelData)
         {
             m_Writer.WriteLine($"Partition {p_LevelPartitionName} LevelData not found.");
             return false;
@@ -576,17 +578,17 @@ public class LevelMeshConverter
             // Determine level object type
             switch (s_LevelObject)
             {
-                case WorldPartReferenceObjectData s_WorldPartReference:
+                case IWorldPartReferenceObjectData s_WorldPartReference:
                     HandleWorldPart(s_WorldPartReference, m_Writer);
                     break;
-                case SubWorldReferenceObjectData s_SubWorldReference:
+                case ISubWorldReferenceObjectData s_SubWorldReference:
                     HandleSubWorld(s_SubWorldReference, m_Writer);
                     break;
-                case StaticModelGroupEntityData s_StaticModelGroup:
+                case IStaticModelGroupEntityData s_StaticModelGroup:
                     HandleStaticModelGroupEntity(s_StaticModelGroup, m_Writer);
                     break;
                 default:
-                    m_Writer.WriteLine($"UNKNOWN LEVEL OBJECT: {s_LevelObject.TypeName}");
+                    m_Writer.WriteLine($"UNKNOWN LEVEL OBJECT: {s_LevelObject.GetType().Name}");
                     break;
             }
         }

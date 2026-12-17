@@ -66,11 +66,11 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             }
 
             var s_Rules = Require<IEmitterSystemRules>(s_Sb.EngineType, p_Writer);
-            if (s_Rules == null)
+            if (s_Rules == null || !s_Sb.RequireGame(p_Writer, out var s_Types))
                 return false;
 
             var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(s_Sb.EngineType);
-            var s_TemplatePartition = s_Converter.FromPartitionObject(Template!.ToLowerInvariant(), s_TemplateObject.FirstVariant);
+            var s_TemplatePartition = s_Converter.FromPartitionObject(Template!.ToLowerInvariant(), s_TemplateObject.FirstVariant, s_Types);
             if (s_Rules.ReadSystem(s_TemplatePartition.PrimaryInstance) is not { } s_Template)
             {
                 p_Writer.WriteLine($"'{Template}' is not an emitter system.");
@@ -80,8 +80,8 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             var s_Codec = EngineInterfaceRegistry.Create<ITextureCodec>(s_Sb.EngineType);
             var s_Folder = Name![..(Name!.LastIndexOf('/') + 1)];
             var s_Textures = ReadAtlasTextures(s_Sb, s_Source, p_Writer);
-            var s_Base = Atlas(s_Bundle, s_Game, s_Codec, s_Converter, s_Rules, s_Template.BaseAtlas, s_Folder, s_Textures, p_Writer);
-            var s_Normal = Atlas(s_Bundle, s_Game, s_Codec, s_Converter, s_Rules, s_Template.NormalAtlas, s_Folder, [], p_Writer);
+            var s_Base = Atlas(s_Bundle, s_Game, s_Types, s_Codec, s_Converter, s_Rules, s_Template.BaseAtlas, s_Folder, s_Textures, p_Writer);
+            var s_Normal = Atlas(s_Bundle, s_Game, s_Types, s_Codec, s_Converter, s_Rules, s_Template.NormalAtlas, s_Folder, [], p_Writer);
             if (s_Base == null || s_Normal == null)
                 return false;
 
@@ -105,7 +105,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
             var s_Name = Name!.ToLowerInvariant();
             var s_Guid = PartitionConversion.Derived(s_TemplatePartition.PartitionGuid, s_Name);
-            AddPartition(s_Bundle, s_Name, s_Guid, s_Rules.CreateSystem(Name!, s_Guid, s_System));
+            AddPartition(s_Bundle, s_Name, s_Guid, s_Rules.CreateSystem(s_Types, Name!, s_Guid, s_System));
 
             // Converted emitters look their textures up by name; one not here samples the whole base atlas.
             var s_Missing = s_Sb.ConvertedPartitions.Values.SelectMany(p_P => p_P.Instances).SelectMany(s_Rules.GetEmitterTextureNames)
@@ -152,11 +152,11 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
         /// The template's atlas grown with the textures, added beside the system as a texture asset
         /// of the template atlas's name, its resource and its chunk; none where the template has no such atlas.
         /// </summary>
-        private static (CtrRefBase Reference, TextureAtlas Atlas)? Atlas(BundleBuildingContext p_Bundle, IEngineMounter p_Game, ITextureCodec p_Codec,
+        private static (CtrRefBase Reference, TextureAtlas Atlas)? Atlas(BundleBuildingContext p_Bundle, IEngineMounter p_Game, IGameTypes p_Types, ITextureCodec p_Codec,
             IPartitionConverter p_Converter, IEmitterSystemRules p_Rules, CtrRefBase p_Template, string p_Folder, List<AtlasTexture> p_Textures, TextWriter p_Writer)
         {
             if (!p_Game.TryGetPartitionByGuid(p_Template.PartitionGuid, out var s_PartitionName, out var s_Partition)
-                || p_Converter.FromPartitionObject(s_PartitionName, s_Partition.FirstVariant) is not { } s_AssetPartition
+                || p_Converter.FromPartitionObject(s_PartitionName, s_Partition.FirstVariant, p_Types) is not { } s_AssetPartition
                 || p_Rules.GetTextureAssetName(s_AssetPartition.PrimaryInstance) is not { } s_AssetName
                 || !p_Game.TryGetResource(s_AssetName.ToLowerInvariant(), out var s_Resource))
             {
@@ -184,7 +184,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             p_Bundle.AddChunk(s_Image.ChunkId, new MemoryChunk(s_Written.Chunk,
                 EngineInterfaceRegistry.Create<IChunkMetaWriter>(((SbBuildingContext)p_Bundle.Parent!).EngineType).Create(s_Hash, s_FirstMip), s_Hash));
 
-            var s_Texture = p_Rules.CreateTextureAsset(s_Name, s_Guid);
+            var s_Texture = p_Rules.CreateTextureAsset(p_Types, s_Name, s_Guid);
             AddPartition(p_Bundle, s_Lower, s_Guid, s_Texture);
             p_Writer.WriteLine($"'{s_Lower}': {s_TemplateImage.Width}x{s_TemplateImage.Height} of '{s_PartitionName}' grown to {s_Image.Width}x{s_Image.Height}, {s_Image.MipCount} mips.");
             return (new CtrRef<DataContainerBase>(s_Guid, s_Texture.InstanceId), s_Atlas);

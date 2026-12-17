@@ -71,7 +71,7 @@ namespace RimeLib.Cmd.Commands.Game
                 return false;
             }
 
-            var s_Result = s_Codec.Patch(s_Mounter, Name!, File.ReadAllText(Edits.FullName), p_Writer);
+            var s_Result = s_Codec.Patch(s_Mounter, MountedGames.TypesOf(s_Mounter), Name!, File.ReadAllText(Edits.FullName), p_Writer);
 
             if (s_Result.Bank == null)
             {

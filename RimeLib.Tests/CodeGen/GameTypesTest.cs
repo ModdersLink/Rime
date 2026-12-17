@@ -108,22 +108,52 @@ public class GameTypesTest
         EbxObjects.CheckSameGame([s_Entity]);
 
         // Compiles: the field holds the interface. Only the writer can tell.
-        s_Entity.Transform = s_Havana.Create<ILinearTransform>();
+        s_Entity.NetworkInfo = s_Havana.Create<IStaticModelNetworkInfo>();
 
         var s_Exception = Assert.Throws<InvalidOperationException>(() => EbxObjects.CheckSameGame([s_Entity]));
-        Assert.Contains("StaticModelEntityData.Transform holds fb.Core.LinearTransform from RimeLib.Serialization.Havana, expected RimeLib.Serialization.Warsaw", s_Exception.Message);
+        Assert.Contains("StaticModelEntityData.NetworkInfo holds fb.GameShared.StaticModelNetworkInfo from RimeLib.Serialization.Havana, expected RimeLib.Serialization.Warsaw", s_Exception.Message);
     }
 
     [Fact]
-    public void AMemberInheritedFromTwoBases_HasOneName()
+    public void TheWritersCheck_TakesTheSharedMathTypesAsEveryGames()
     {
-        // IWeaponEntityData inherits Components from two unrelated bases (it moved between BF3 and BF4).
-        // Without the re-declaration this wouldn't compile: the name would be ambiguous.
-        static RefArray<IGameObjectData> Components(IWeaponEntityData p_Weapon) => p_Weapon.Components;
+        var s_Entity = s_Warsaw.Create<IStaticModelEntityData>();
+        s_Entity.Transform = new LinearTransform { trans = new Vec3 { x = 1 } };
 
-        Assert.NotNull(typeof(IWeaponEntityData).GetProperty(nameof(IWeaponEntityData.Components), BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly));
-        Assert.Equal(2, typeof(IWeaponEntityData).GetInterfaces().Count(p_I => p_I.GetProperty(nameof(IWeaponEntityData.Components), BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly) != null));
-        _ = (Func<IWeaponEntityData, RefArray<IGameObjectData>>)Components;
+        // The same class whichever game's object holds it, and no game's: nothing to refuse.
+        EbxObjects.CheckSameGame([s_Entity]);
+        Assert.IsType<LinearTransform>(s_Havana.Create<IStaticModelEntityData>().Transform);
+    }
+
+    [Fact]
+    public void TypeTests_FollowEachGamesOwnHierarchy()
+    {
+        // WeaponEntityData derives GameEntityData in BF3, GameComponentEntityData in BF4 (which has no
+        // GameEntityData): `is` answers by the object's own game.
+        var s_Bf3 = s_Venice.ClassOf(typeof(IWeaponEntityData))!;
+        var s_Bf4 = s_Warsaw.ClassOf(typeof(IWeaponEntityData))!;
+
+        Assert.True(s_Bf3.IsAssignableTo(typeof(IGameEntityData)));
+        Assert.False(s_Bf4.IsAssignableTo(typeof(IGameEntityData)));
+        Assert.True(s_Bf4.IsAssignableTo(typeof(IGameComponentEntityData)));
+        Assert.False(s_Bf3.IsAssignableTo(typeof(IGameComponentEntityData)));
+
+        // Both games' share the agreed base, and the members either reaches through the bases they disagree on.
+        Assert.True(s_Bf4.IsAssignableTo(typeof(ISpatialEntityData)));
+        static (bool, RefArray<IGameObjectData>) Members(IWeaponEntityData p_Weapon) => (p_Weapon.Enabled, p_Weapon.Components);
+        _ = (Func<IWeaponEntityData, (bool, RefArray<IGameObjectData>)>)Members;
+    }
+
+    [Fact]
+    public void AnObjectsIdAndPartition_AreOnItsInterface()
+    {
+        var s_Mesh = s_Warsaw.Create<IMeshAsset>();
+        var s_Id = new DataContainerId.Index(3);
+
+        s_Mesh.InstanceId = s_Id;
+
+        Assert.Equal(s_Id, ((DataContainerBase)s_Mesh).InstanceId);
+        Assert.Null(s_Mesh.Partition);
     }
 
     [Fact]

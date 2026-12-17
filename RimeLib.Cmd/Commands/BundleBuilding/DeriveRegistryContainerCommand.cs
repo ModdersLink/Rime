@@ -44,6 +44,9 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 return false;
             }
 
+            if (!s_SbContext.RequireGame(p_Writer, out var s_Types))
+                return false;
+
             var s_BundleName = s_BundleContext.BundleName.ToLowerInvariant();
             var s_Root = (Partition ?? (s_BundleName.StartsWith("win32/") ? s_BundleName["win32/".Length..] : s_BundleName)).ToLowerInvariant();
 
@@ -65,7 +68,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 p_Writer.WriteLine($"No entries; '{s_OwnPartition}' is left out, as the engine ships no empty registry.");
                 return true;
             }
-            s_BundleContext.SetDerivedRegistry(s_Deriver.Rules.CreateRegistry(s_Entries));
+            s_BundleContext.SetDerivedRegistry(s_Deriver.Rules.CreateRegistry(s_Types, s_Entries));
 
             // The partition that holds the registry gets rewritten with it: the level partition
             // itself, or the registry's own partition.

@@ -114,11 +114,11 @@ public class MeshSetConversionTest
     [Fact]
     public void MapsUsagesByNameAcrossTheEnginesNumbering()
     {
-        // BF4 inserts DisplacementMapTexCoord before RadiosityTexCoord, which shifts its number.
-        Assert.Equal(41, (int)EngineEnums.ToEngine<fb.VertexElementUsage>(VertexUsage.RadiosityTexCoord));
-        Assert.Equal(42, (int)EngineEnums.ToEngine<fb.Render.VertexElementUsage>(VertexUsage.RadiosityTexCoord));
-        Assert.Equal(VertexUsage.RadiosityTexCoord, EngineEnums.ToModel<VertexUsage>((fb.Render.VertexElementUsage)42));
-        Assert.False(EngineEnums.TryToEngine<fb.VertexElementUsage>(VertexUsage.DisplacementMapTexCoord, out _));
+        // The mesh resources' own numbering (the projects' enums). BF4 inserts DisplacementMapTexCoord before RadiosityTexCoord, which shifts its number.
+        Assert.Equal(41, (int)EngineEnums.ToEngine<RimeLib.Mesh.Frostbite2_0.VertexElementUsage>(VertexUsage.RadiosityTexCoord));
+        Assert.Equal(42, (int)EngineEnums.ToEngine<RimeLib.Mesh.Frostbite2013_2.VertexElementUsage>(VertexUsage.RadiosityTexCoord));
+        Assert.Equal(VertexUsage.RadiosityTexCoord, EngineEnums.ToModel<VertexUsage>((RimeLib.Mesh.Frostbite2013_2.VertexElementUsage)42));
+        Assert.False(EngineEnums.TryToEngine<RimeLib.Mesh.Frostbite2_0.VertexElementUsage>(VertexUsage.DisplacementMapTexCoord, out _));
     }
 
     [Fact]

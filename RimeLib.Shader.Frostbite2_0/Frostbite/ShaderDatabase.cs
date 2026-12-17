@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
-using fb;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.IO;
@@ -10,6 +9,7 @@ using RimeLib.Serialization;
 using RimeLib.Shader.Frostbite2_0.Frostbite.Functions;
 using RimeLib.Shader.Frostbite2_0.Frostbite.Shaders;
 using RimeLib.Shader.Frostbite2_0.Frostbite.Solutions;
+using RimeLib.Serialization.Types;
 
 namespace RimeLib.Shader.Frostbite2_0.Frostbite;
 
@@ -45,10 +45,10 @@ public class ShaderDatabase : IFbSerializable
     {
     }
 
-    public ShaderDatabase(RimeReader p_Reader, IEngineMounter p_Mounter)
+    public ShaderDatabase(RimeReader p_Reader, IEngineMounter p_Mounter, IContainerTypeResolver p_Types)
     {
         Deserialize(p_Reader);
-        ResolveNames(p_Mounter);
+        ResolveNames(p_Mounter, p_Types);
     }
 
     protected virtual ShaderSolution CreateSolution() => new();
@@ -205,7 +205,7 @@ public class ShaderDatabase : IFbSerializable
     /// Names the shader table by the shader assets its keys hash: each shader's partition is read
     /// for its asset's name, which keeps the case the partition names lose.
     /// </summary>
-    public void ResolveNames(IEngineMounter p_Mounter)
+    public void ResolveNames(IEngineMounter p_Mounter, IContainerTypeResolver p_Types)
     {
         Shaders.Clear();
         var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(p_Mounter.GetEngineType());
@@ -214,7 +214,7 @@ public class ShaderDatabase : IFbSerializable
             if (!p_Mounter.TryGetPartitionByHashLower(s_Info.Key, out var s_PartitionObject))
                 throw new InvalidDataException($"Could not find partition for shader asset with hash '{s_Info.Key}'. Is the appropriate content mounted?");
 
-            var s_Partition = s_Converter.FromPartitionObject(s_PartitionObject.OriginalName, s_PartitionObject.FirstVariant);
+            var s_Partition = s_Converter.FromPartitionObject(s_PartitionObject.OriginalName, s_PartitionObject.FirstVariant, p_Types);
             if (ShaderAssetName(s_Partition.PrimaryInstance) is not { } s_Name)
                 throw new InvalidDataException($"Primary instance of shader asset partition '{s_Partition.Name}' is not a SurfaceShaderBaseAsset.");
 
@@ -224,7 +224,7 @@ public class ShaderDatabase : IFbSerializable
     }
 
     /// <summary>The name of a shader partition's primary instance, null when it is no surface shader asset.</summary>
-    protected virtual string? ShaderAssetName(DataContainerBase? p_Primary) => (p_Primary as SurfaceShaderBaseAsset)?.Name;
+    protected virtual string? ShaderAssetName(DataContainerBase? p_Primary) => (p_Primary as ISurfaceShaderBaseAsset)?.Name;
 
     /// <summary>Each pool's name and record count, in file order.</summary>
     public virtual IEnumerable<(string Name, int Count)> PoolCounts()

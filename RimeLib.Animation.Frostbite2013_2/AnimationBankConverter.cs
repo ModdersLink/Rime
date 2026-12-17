@@ -8,7 +8,8 @@ using RimeLib.Animation.Frostbite;
 using RimeLib.Animation.Frostbite2_0;
 using RimeLib.Frostbite;
 using RimeLib.IO.Conversion;
-using Frostbite2Packaging = fb.AntPackagingType;
+using Frostbite2Packaging = RimeLib.Animation.Frostbite2_0.AntPackagingType;
+using RimeLib.Serialization.Types;
 
 namespace RimeLib.Animation.Frostbite2013_2;
 

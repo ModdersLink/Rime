@@ -40,7 +40,7 @@ namespace RimeLib.Cmd.Commands.Game
                 if (!s_Mounter.TryGetPartition(s_Name.ToLowerInvariant(), out var s_Partition))
                     continue;
 
-                var s_Database = s_Converter.FromPartitionObject(s_Name, s_Partition.FirstVariant);
+                var s_Database = s_Converter.Read(s_Mounter, s_Name, s_Partition.FirstVariant);
                 ++s_Databases;
                 foreach (var (s_Mesh, s_Hash, _) in s_Rules.ReadEntries(s_Database))
                     (s_Hash == 0 ? s_Plain : s_Varied).Add(s_Mesh.PartitionGuid);
@@ -56,7 +56,7 @@ namespace RimeLib.Cmd.Commands.Game
                 if (!s_Mounter.TryGetPartition(s_Mesh.ToLowerInvariant(), out var s_Partition))
                     continue;
 
-                var s_Guid = s_Converter.FromPartitionObject(s_Mesh, s_Partition.FirstVariant).PartitionGuid;
+                var s_Guid = s_Converter.Read(s_Mounter, s_Mesh, s_Partition.FirstVariant).PartitionGuid;
                 if (s_Plain.Contains(s_Guid))
                     continue;
                 if (s_Varied.Contains(s_Guid))

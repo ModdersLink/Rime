@@ -344,7 +344,8 @@ namespace RimeLib.Cmd.Contexts
             var s_Generator = EngineInterfaceRegistry.Create<IPartitionGenerator>(((SbBuildingContext)Parent!).EngineType);
 
             using var s_JsonReader = p_File.OpenText();
-            var s_Partition = s_Converter.FromJsonStream(s_JsonReader);
+            var s_Game = ((SbBuildingContext)Parent!).Game;
+            var s_Partition = s_Game == null ? s_Converter.FromJsonStream(s_JsonReader) : s_Converter.FromJsonStream(s_JsonReader, s_Game);
 
             var s_Stream = new MemoryStream();
             using var s_Writer = new RimeWriter(s_Stream);

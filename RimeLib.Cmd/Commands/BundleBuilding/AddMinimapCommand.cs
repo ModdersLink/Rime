@@ -59,6 +59,9 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 return false;
             }
 
+            if (!s_Sb.RequireGame(p_Writer, out var s_Types))
+                return false;
+
             var s_Engine = s_Sb.EngineType;
             var s_TargetReader = EngineInterfaceRegistry.Create<IPartitionConverter>(s_Engine);
             var s_SourceReader = EngineInterfaceRegistry.Create<IPartitionConverter>(s_SourceGame.GetEngineType());
@@ -70,15 +73,15 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 return false;
             }
 
-            var s_Level = s_TargetReader.FromPartitionObject(s_Name, s_Variant);
-            if (Read(s_SourceGame, s_SourceReader, Minimap!.ToLowerInvariant()) is not { } s_SourceMinimap
+            var s_Level = s_TargetReader.FromPartitionObject(s_Name, s_Variant, s_Types);
+            if (Read(s_SourceGame, s_SourceReader, Minimap!.ToLowerInvariant(), MountedGames.Of(s_SourceGame)) is not { } s_SourceMinimap
                 || EngineInterfaceRegistry.Create<IMinimapSource>(s_SourceGame.GetEngineType()).Read(s_SourceMinimap) is not var (s_SourceTexture, s_Frame))
             {
                 p_Writer.WriteLine($"Game {Source} has no minimap asset '{Minimap}'.");
                 return false;
             }
 
-            if (Read(s_TargetGame, s_TargetReader, Template!.ToLowerInvariant()) is not { } s_Template || s_Rules.Texture(s_Template) is not { } s_TemplateTexture)
+            if (Read(s_TargetGame, s_TargetReader, Template!.ToLowerInvariant(), s_Types) is not { } s_Template || s_Rules.Texture(s_Template) is not { } s_TemplateTexture)
             {
                 p_Writer.WriteLine($"Game {Target} has no level '{Template}' with a minimap texture.");
                 return false;
@@ -108,10 +111,10 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             var s_Hash = (int)Frostbite.Utils.HashQuick(s_TextureName);
             s_Bundle.AddChunk(s_Grey.ChunkId, new MemoryChunk(s_Written.Chunk, EngineInterfaceRegistry.Create<IChunkMetaWriter>(s_Engine).Create(s_Hash, s_FirstMip), s_Hash));
 
-            var s_Asset = s_Rules.TextureAsset(s_TextureName);
+            var s_Asset = s_Rules.TextureAsset(s_Types, s_TextureName);
             s_Asset.InstanceId = new DataContainerId.Guid(s_TextureGuid);
-            var s_Types = EngineInterfaceRegistry.Create<IEbxTypeLibrary>(s_Engine);
-            Add(s_Bundle, s_Engine, s_TextureName, s_Types.CreatePartition(s_TextureName, s_TextureGuid, s_TextureGuid, [s_Asset]));
+            var s_Library = EngineInterfaceRegistry.Create<IEbxTypeLibrary>(s_Engine);
+            Add(s_Bundle, s_Engine, s_TextureName, s_Library.CreatePartition(s_TextureName, s_TextureGuid, s_TextureGuid, [s_Asset]));
 
             var s_Referenced = s_Rules.Set(s_Level, s_Template, new InstanceRef(s_TextureGuid, s_TextureGuid), s_Frame);
             if (s_Referenced == null)
@@ -128,8 +131,8 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             return true;
         }
 
-        private static DatabasePartitionBase? Read(IEngineMounter p_Game, IPartitionConverter p_Reader, string p_Name) =>
-            p_Game.TryGetPartition(p_Name, out var s_Partition) ? p_Reader.FromPartitionObject(p_Name, s_Partition.FirstVariant) : null;
+        private static DatabasePartitionBase? Read(IEngineMounter p_Game, IPartitionConverter p_Reader, string p_Name, IContainerTypeResolver? p_Types) =>
+            p_Game.TryGetPartition(p_Name, out var s_Partition) ? p_Reader.Read(p_Name, s_Partition.FirstVariant, p_Types) : null;
 
         /// <summary>The texture of a texture asset, which is named after its partition, with its chunk.</summary>
         private static TextureImage Texture(IEngineMounter p_Game, ITextureCodec p_Codec, GUID p_Asset, out IChunkVariant p_Chunk)

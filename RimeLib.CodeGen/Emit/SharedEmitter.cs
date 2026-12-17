@@ -45,11 +45,14 @@ public static class SharedEmitter
         s_Text.Append("using System.Collections.Generic;\nusing RimeLib.Frostbite.Core;\nusing RimeLib.Serialization;\n\n");
         s_Text.Append($"namespace {TypesNamespace};\n\n");
 
-        var s_Bases = p_Interface.Bases.Count == 0 ? "IEbxSerializable" : string.Join(", ", p_Interface.Bases.Select(SharedModel.InterfaceName));
+        // A root data container (DataContainer) extends IDataContainerBase, which DataContainerBase implements:
+        // an object's id and partition, which no game declares as a field.
+        var s_Root = p_Model.IsClass(p_Interface.Name) ? "IDataContainerBase" : "IEbxSerializable";
+        var s_Bases = p_Interface.Bases.Count == 0 ? s_Root : string.Join(", ", p_Interface.Bases.Select(SharedModel.InterfaceName));
         s_Text.Append($"/// <summary>{p_Interface.Name}, in {Games(p_Interface.Games)}.</summary>\n");
         s_Text.Append($"public interface {SharedModel.InterfaceName(p_Interface.Name)} : {s_Bases}\n{{\n");
 
-        foreach (var s_Member in p_Interface.Members)
+        foreach (var s_Member in p_Interface.Members.OrderBy(p_M => p_M.Name, StringComparer.Ordinal))
         {
             if (s_Member.Games.Count < p_Model.Games.Count)
                 s_Text.Append($"\t/// <summary>In {Games(s_Member.Games)}.</summary>\n");
@@ -115,7 +118,7 @@ public static class SharedEmitter
     private static string Factory(GameSchema p_Schema, TypeEmitter p_Emitter, string p_Namespace)
     {
         var s_Name = $"{p_Schema.Game}TypeFactory";
-        var s_Types = p_Schema.Types.Where(p_T => p_T.Kind != TypeKind.Enum).ToList();
+        var s_Types = p_Schema.Types.Where(p_T => p_T.Kind != TypeKind.Enum && !SharedModel.MathTypes.Contains(p_T.Name)).ToList();
 
         var s_Text = new StringBuilder(c_Header);
         s_Text.Append($"using System.Collections.Frozen;\nusing Types = {TypesNamespace};\n\n");

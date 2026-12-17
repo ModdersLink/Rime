@@ -1,10 +1,10 @@
-﻿using fb;
-using RimeLib.IO;
+﻿using RimeLib.IO;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using RimeLib.Serialization.Types;
 
 namespace RimeLib.Serialization.Frostbite2_0.Extensions
 {

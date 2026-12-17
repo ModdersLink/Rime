@@ -1,4 +1,5 @@
-﻿using CommandLine;
+﻿extern alias Venice;
+using CommandLine;
 using RimeLib;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
@@ -46,7 +47,7 @@ class Program
         Console.WriteLine($"Mounting game with engine '{p_Options.EngineType}' at path '{p_Options.GamePath}'. Please wait, this could take a while.");
 
         await s_Mounter.Mount(p_Options.GamePath, true, s_Mounter.GetEngineType());
-        PartitionRegistry.ParseAndRegisterAllPartitions(s_Mounter);
+        PartitionRegistry.ParseAndRegisterAllPartitions(s_Mounter, RimeLib.Serialization.Types.GameTypes.FromAssembly(typeof(Venice::fb.MeshAsset).Assembly));
 
         // const string c_Name = "Levels/MP_001/Conquest";
         const string c_Name = "Levels/MP_Subway/MP_Subway/Settings_Win32";
@@ -54,7 +55,7 @@ class Program
             return;
 
         var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(s_Mounter.GetEngineType());
-        var s_SkeletonPartition = s_Converter.FromPartitionObject(c_Name, s_SkeletonPartitionObj.FirstVariant);
+        var s_SkeletonPartition = s_Converter.FromPartitionObject(c_Name, s_SkeletonPartitionObj.FirstVariant, RimeLib.Serialization.Types.GameTypes.FromAssembly(typeof(Venice::fb.MeshAsset).Assembly));
 
 
         var s_Builder = new InstanceTreeBuilder();

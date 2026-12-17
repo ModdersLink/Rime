@@ -1,4 +1,5 @@
-﻿using CommandLine;
+﻿extern alias Venice;
+using CommandLine;
 using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
@@ -165,7 +166,7 @@ namespace ShaderInfo
             var s_ShaderDbData = p_ResourceReader.ToArray();
 
             using var s_Reader = new RimeReader(new MemoryStream(s_ShaderDbData));
-            var s_Container = new ShaderDatabaseContainer(s_Reader, p_Mounter);
+            var s_Container = new ShaderDatabaseContainer(s_Reader, p_Mounter, RimeLib.Serialization.Types.GameTypes.FromAssembly(typeof(Venice::fb.MeshAsset).Assembly));
 
             foreach (var (s_Path, s_Database) in s_Container.Databases)
             {

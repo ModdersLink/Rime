@@ -1,4 +1,5 @@
-﻿using CommandLine;
+﻿extern alias Venice;
+using CommandLine;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.IO;
@@ -17,9 +18,14 @@ using System.Linq;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using RimeLib.Serialization.Frostbite2_0.Ebx;
-using fb;
+using Venice::fb;
+using RimeLib.Serialization.Types;
 using RimeLib;
 using MeshSubsetCategory = RimeLib.Mesh.Frostbite2_0.Frostbite.MeshSubsetCategory;
+// The mesh resource's own numbering (PLAN_MULTIGAME.md, phase 5), not the EBX enums'.
+using VertexElementFormat = RimeLib.Mesh.Frostbite2_0.VertexElementFormat;
+using VertexElementUsage = RimeLib.Mesh.Frostbite2_0.VertexElementUsage;
+using MeshType = RimeLib.Mesh.Frostbite2_0.MeshType;
 using SharpGLTF.Transforms;
 using System.Text;
 using RimeLib.Mesh.Frostbite2_0.Frostbite;
@@ -174,7 +180,7 @@ namespace MeshExtractor
                 using var s_PartitionReader = s_PartitionObject.FirstVariant.GetReader();
                 
 
-                var s_Reader = new EbxReader();
+                var s_Reader = new EbxReader(RimeLib.Serialization.Types.GameTypes.FromAssembly(typeof(Venice::fb.MeshAsset).Assembly));
 
                 /*var s_Partition = s_Reader.ParsePartition(s_PartitionName, s_PartitionReader);
                 if (s_Partition == null)

@@ -1,5 +1,6 @@
 using RimeLib.Content.Mounting;
 using System.Collections.Generic;
+using RimeLib.Serialization;
 
 namespace RimeLib.Shader
 {
@@ -17,6 +18,8 @@ namespace RimeLib.Shader
         /// the database format doesn't say per shader.
         /// </summary>
         IReadOnlyDictionary<string, ISet<string>> GetTexturesByShader();
-        void Initialize(IResourceObject resource, IEngineMounter mounter);
+
+        /// <summary>Reads the shader database; shader partitions are read with <paramref name="types"/>, the mounted game's.</summary>
+        void Initialize(IResourceObject resource, IEngineMounter mounter, IContainerTypeResolver types);
     }
 }

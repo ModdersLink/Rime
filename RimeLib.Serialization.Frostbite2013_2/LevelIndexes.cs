@@ -1,4 +1,5 @@
 using RimeLib.Frostbite;
+using RimeLib.Serialization.Types;
 
 namespace RimeLib.Serialization.Frostbite2013_2;
 
@@ -18,8 +19,8 @@ public class LevelIndexes : ILevelIndexes
     {
         return p_PrimaryInstance switch
         {
-            fb.Render.MeshVariationDatabase => "MeshVariationDatabase",
-            fb.Entity.NetworkRegistryAsset => "NetworkRegistryAsset",
+            IMeshVariationDatabase => "MeshVariationDatabase",
+            INetworkRegistryAsset => "NetworkRegistryAsset",
             _ => null,
         };
     }
@@ -33,7 +34,7 @@ public class LevelIndexes : ILevelIndexes
     {
         switch (p_Partition.PrimaryInstance)
         {
-            case fb.Render.MeshVariationDatabase s_Database:
+            case IMeshVariationDatabase s_Database:
                 foreach (var s_Entry in s_Database.Entries)
                 {
                     if (s_Entry?.Mesh != null && !s_Entry.Mesh.IsNull())
@@ -41,7 +42,7 @@ public class LevelIndexes : ILevelIndexes
                 }
                 break;
 
-            case fb.Entity.NetworkRegistryAsset s_Registry:
+            case INetworkRegistryAsset s_Registry:
                 foreach (var s_Object in s_Registry.Objects)
                 {
                     if (!s_Object.IsNull())
