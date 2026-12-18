@@ -3,8 +3,8 @@ select_game 1
 mount_bundle win32/levels/sp_paris/sp_paris
 list_bundle_chunks win32/levels/sp_paris/sp_paris
 exit
-build_sb mysb Frostbite2_0 ./ true
-build_bundle mybundle
+build_sb Win32/mysb Frostbite2_0 ./ true
+build_bundle Win32/mybundle
 add_existing_chunk 9b2eee17-3fc9-31ba-f46b-39f3a0c34905 1
 add_existing_chunk 45f85ee4-e2e3-64e4-c828-6fd4c9000a5c 1
 add_existing_chunk c2b38395-4bf0-3b84-320c-fef8834ace02 1
@@ -15,5 +15,5 @@ add_existing_chunk 695e2cb8-9170-77c8-da2b-b1e5263a3a54 1
 build
 build
 select_game 1
-mount_standalone_sb mysb D:\data\source\Rime\bin\Debug\mysb.sb true
+mount_standalone_sb Win32/mysb D:\data\source\Rime\bin\Debug\Win32\mysb.sb true
 DROP
