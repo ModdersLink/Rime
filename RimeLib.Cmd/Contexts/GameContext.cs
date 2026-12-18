@@ -123,6 +123,7 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<CatalogAssetsCommand>();
             RegisterCommand<InspectSoundCommand>();
             RegisterCommand<BuildSoundCommand>();
+            RegisterCommand<ShaderDbOverlapCommand>();
 
             var s_EngineType = m_Mounter.GetEngineType();
 
