@@ -2,6 +2,7 @@
 using System.IO;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
+using RimeLib.Content.Building;
 
 namespace RimeLib.Cmd.Commands.SbBuilding
 {
@@ -17,7 +18,18 @@ namespace RimeLib.Cmd.Commands.SbBuilding
             {
                 p_Writer.WriteLine("Building superbundle. Please wait...");
 
-                ((SbBuildingContext)p_Context).Build(p_Writer, NoCasRefs);
+                try
+                {
+                    ((SbBuildingContext)p_Context).Build(p_Writer, NoCasRefs);
+                }
+                catch (GameContentEmbedException s_Refused)
+                {
+                    // Refs-only refused to embed game data; nothing was written. Stay in the context so
+                    // the offending entries can be removed and the build retried.
+                    p_Writer.WriteLine("Failed to build superbundle:");
+                    p_Writer.WriteLine(s_Refused.Message);
+                    return false;
+                }
 
                 p_Writer.WriteLine("Superbundle successfully built!");
 
