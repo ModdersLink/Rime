@@ -701,10 +701,12 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
                     continue;
                 }
 
-                if (s_Manifest.RequireVersion > 0 && (m_AuthoritativePackage == null || m_AuthoritativePackage.Version < s_Manifest.RequireVersion))
+                // The current EA app / Steam BF3 install (build 1776553) ships no Update/Patch: the patch is merged
+                // into the base Data folder while the xpack manifests still say "RequireVersion 6". Without an
+                // authoritative package the base Data is the patched game, so the requirement is met.
+                if (s_Manifest.RequireVersion > 0 && m_AuthoritativePackage != null && m_AuthoritativePackage.Version < s_Manifest.RequireVersion)
                 {
-                    var s_Found = m_AuthoritativePackage == null ? "no authoritative package" : $"version {m_AuthoritativePackage.Version}";
-                    SkipPackage(s_Manifest, $"requires authoritative version {s_Manifest.RequireVersion}, found {s_Found}");
+                    SkipPackage(s_Manifest, $"requires authoritative version {s_Manifest.RequireVersion}, found version {m_AuthoritativePackage.Version}");
                     continue;
                 }
 
