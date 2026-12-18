@@ -93,6 +93,7 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<ReplaceResourceCommand>();
             RegisterCommand<ReplaceResourceAsCommand>();
             RegisterCommand<RemoveResourceCommand>();
+            RegisterCommand<RemoveTerrainCommand>();
 
             if (EngineInterfaceRegistry.IsSupported<ITerrainDecalsConverter>(p_Parent.EngineType))
                 RegisterCommand<ReplaceTerrainDecalsCommand>();
