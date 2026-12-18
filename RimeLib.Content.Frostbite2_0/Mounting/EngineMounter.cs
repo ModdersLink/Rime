@@ -562,8 +562,14 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
                 if (s_Manifest.RequireVersion <= 0) 
                     continue;
 
+                // The current EA app / Steam BF3 install (build 1776553, Dec 2026) no longer ships
+                // Update/Patch: the patch content is merged into the base Data folder, while the
+                // xpack manifests still say "RequireVersion 6". With no authoritative package the
+                // base Data IS the patched game, and everything below (catalog, layout.toc,
+                // superbundles) already falls back to it. Refusing to mount here made Rime
+                // unusable on every up-to-date install.
                 if (m_AuthoritativePackage == null)
-                    throw new Exception($"Package '{s_Manifest.Name}' requires an authoritative package, but one is not found.");
+                    continue;
 
                 if (m_AuthoritativePackage.Version < s_Manifest.RequireVersion)
                     throw new Exception($"Package '{s_Manifest.Name}' requires authoritative package with version {s_Manifest.RequireVersion} but we have version {m_AuthoritativePackage.Version}.");
