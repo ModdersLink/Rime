@@ -1,4 +1,4 @@
-using RimeLib.Content.Building;
+﻿using RimeLib.Content.Building;
 using RimeLib.Content.Mounting;
 
 namespace RimeLib.Toolkit.Building;
@@ -13,14 +13,40 @@ public static class SuperbundleOutput
     /// </summary>
     public static IReadOnlyList<string> Write(SuperbundleBuilder p_Builder, string p_Folder, string p_Name, IEngineMounter? p_Catalog = null)
     {
-        if (p_Builder.Cas() && p_Catalog is ICatalogProbe s_Probe)
+        var s_RefsOnly = p_Builder.GameContent() != GameContentMode.Embed;
+        if (s_RefsOnly)
+        {
+            // Refs-only is only meaningful for a cas superbundle, and only against the game's OWN
+            // catalogs: a ref into a probe catalog (mount_external_cat) resolves from bytes the mod ships.
+            if (!p_Builder.Cas())
+                throw new InvalidOperationException("refs-only needs a cas superbundle (build_sb ... true refsonly).");
+            if (p_Catalog is not ICatalogProbe s_GameProbe)
+                throw new InvalidOperationException("refs-only needs a mounted game whose catalogs can be probed (mount_game first).");
+            p_Builder.WithCatalogProbe(s_GameProbe.GameCatalogContainsEntry);
+        }
+        else if (p_Builder.Cas() && p_Catalog is ICatalogProbe s_Probe)
             p_Builder.WithCatalogProbe(s_Probe.CatalogContainsEntry);
 
         var s_Path = Path.Join(p_Folder, p_Name);
         Directory.CreateDirectory(Path.GetDirectoryName(s_Path)!);
-        using (var s_Toc = File.Open(s_Path + ".toc", FileMode.Create, FileAccess.ReadWrite))
-        using (var s_Sb = File.Open(s_Path + ".sb", FileMode.Create, FileAccess.ReadWrite))
-            p_Builder.Build(s_Sb, s_Toc);
+
+        // Build beside the output and move into place only once the whole build succeeded, so a build
+        // that refuses (refs-only) or throws leaves neither a truncated file nor a half-written pair.
+        var s_TmpToc = s_Path + ".toc.tmp";
+        var s_TmpSb = s_Path + ".sb.tmp";
+        try
+        {
+            using (var s_Toc = File.Open(s_TmpToc, FileMode.Create, FileAccess.ReadWrite))
+            using (var s_Sb = File.Open(s_TmpSb, FileMode.Create, FileAccess.ReadWrite))
+                p_Builder.Build(s_Sb, s_Toc);
+            File.Move(s_TmpToc, s_Path + ".toc", true);
+            File.Move(s_TmpSb, s_Path + ".sb", true);
+        }
+        finally
+        {
+            File.Delete(s_TmpToc);
+            File.Delete(s_TmpSb);
+        }
         return p_Builder.Warnings;
     }
 }

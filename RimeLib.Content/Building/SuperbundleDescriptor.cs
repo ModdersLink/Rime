@@ -14,6 +14,13 @@ namespace RimeLib.Content.Building
         // instead of an inline copy. Left null, nothing is assumed to be catalog-backed.
         public Func<Sha1, bool>? CatalogProbe { get; set; }
 
+        // Cas builds only: what may happen to game-sourced content (see GameContentMode). Under a
+        // refs-only mode CatalogProbe must answer for the game's own catalogs alone.
+        public GameContentMode GameContent { get; set; } = GameContentMode.Embed;
+
+        // Filled by the serializer on a refs-only build.
+        public GameContentReport GameContentReport { get; set; } = new();
+
         // Non-cas builds only: the toc's tag. Left null, a new one is made for each build, so two builds of
         // the same content differ; set it (for example from the build's inputs) for byte-identical output.
         public Guid? Tag { get; set; }

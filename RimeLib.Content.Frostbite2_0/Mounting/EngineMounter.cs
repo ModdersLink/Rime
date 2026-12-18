@@ -748,6 +748,11 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
         {
             if (m_ExternalProbeCatalog != null && m_ExternalProbeCatalog.ContainsEntry(p_Hash))
                 return true;
+            return GameCatalogContainsEntry(p_Hash);
+        }
+
+        public bool GameCatalogContainsEntry(Sha1 p_Hash)
+        {
             if (m_Catalog == null)
                 return false;
             if (m_Catalog.AuthoritativeCatalog != null && m_Catalog.AuthoritativeCatalog.ContainsEntry(p_Hash))

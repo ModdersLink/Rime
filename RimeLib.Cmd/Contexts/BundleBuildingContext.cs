@@ -458,9 +458,10 @@ namespace RimeLib.Cmd.Contexts
             m_Builder.WithChunk(p_Image.ChunkId, new MemoryChunk(s_Resource.Chunk, null, unchecked((int)Frostbite.Utils.HashQuickLowerCase(p_Name))));
         }
 
-        internal void AddGeneratedResource(string p_Name, byte[] p_Data, ResourceType p_Type, byte[]? p_Meta)
+        /// <param name="p_GameSource">Where the data came from, when it was built from game data (see IGameDerived).</param>
+        internal void AddGeneratedResource(string p_Name, byte[] p_Data, ResourceType p_Type, byte[]? p_Meta, string? p_GameSource = null)
         {
-            m_Builder.WithResource(p_Name, new MemoryResource(p_Name, p_Data, p_Type, p_Meta));
+            m_Builder.WithResource(p_Name, new MemoryResource(p_Name, p_Data, p_Type, p_Meta) { GameSource = p_GameSource });
         }
 
         internal BundleDescriptor Build()

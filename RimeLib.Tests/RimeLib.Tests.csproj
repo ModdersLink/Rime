@@ -32,6 +32,7 @@
     <ProjectReference Include="..\RimeLib.Havok.Frostbite2_0\RimeLib.Havok.Frostbite2_0.csproj" />
     <ProjectReference Include="..\RimeLib.Cmd\RimeLib.Cmd.csproj" />
     <ProjectReference Include="..\RimeLib.Editor\RimeLib.Editor.csproj" />
+    <ProjectReference Include="..\RimeLib.Content.Frostbite2_0\RimeLib.Content.Frostbite2_0.csproj" />
   </ItemGroup>
 
 </Project>

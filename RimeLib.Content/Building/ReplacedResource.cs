@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using RimeLib.Content.Mounting;
@@ -12,7 +12,7 @@ namespace RimeLib.Content.Building
     /// A resource with another resource's type, meta and id but different contents, from memory or
     /// from a file, optionally under another name or with other meta.
     /// </summary>
-    public class ReplacedResource : IResourceObject
+    public class ReplacedResource : IResourceObject, IGameDerived
     {
         private readonly IResourceObject m_Original;
         private readonly Func<RimeReader> m_Reader;
@@ -48,6 +48,9 @@ namespace RimeLib.Content.Building
                 () => new RimeReader(File.Open(p_Path, FileMode.Open, FileAccess.Read, FileShare.Read)),
                 () => new FileInfo(p_Path).Length, p_Name, p_Meta);
         }
+
+        /// <summary>Set when the contents were built from game data (see <see cref="IGameDerived"/>).</summary>
+        public string? GameSource { get; init; }
 
         public ResourceType GetResourceType() => m_Original.GetResourceType();
 

@@ -95,7 +95,7 @@ namespace RimeLib.Cmd
                 ++s_Waves;
                 foreach (var (s_Id, _) in Chunks(s_Partition))
                 {
-                    var s_Chunk = new MemoryChunk(m_Data[s_Id], s_Meta.Create(s_Hash, null), s_Hash);
+                    var s_Chunk = new MemoryChunk(m_Data[s_Id], s_Meta.Create(s_Hash, null), s_Hash) { GameSource = "converted from another game's sound" };
                     if (!s_SbContext.GetChunks().ContainsKey(s_Id))
                         (s_Streamed, s_Size) = (s_Streamed + 1, s_Size + s_Chunk.GetSize());
                     s_SbContext.AddChunk(s_Id, s_Chunk);

@@ -1,4 +1,4 @@
-using RimeLib.Frostbite.Core;
+﻿using RimeLib.Frostbite.Core;
 
 namespace RimeLib.Content.Mounting
 {
@@ -6,5 +6,11 @@ namespace RimeLib.Content.Mounting
     public interface ICatalogProbe
     {
         bool CatalogContainsEntry(Sha1 p_Hash);
+
+        /// <summary>
+        /// Whether the game's OWN catalogs (the install's cas.cat and its patch) hold the blob, leaving out
+        /// any build-time probe catalog: a ref into one of those resolves only from bytes the mod ships.
+        /// </summary>
+        bool GameCatalogContainsEntry(Sha1 p_Hash) => CatalogContainsEntry(p_Hash);
     }
 }

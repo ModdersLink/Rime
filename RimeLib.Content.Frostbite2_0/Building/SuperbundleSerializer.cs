@@ -29,6 +29,11 @@ namespace RimeLib.Content.Frostbite2_0.Building
             m_Chunks = new List<ChunkInfo>();
             m_Bundles = new List<BundleInfo>();
             m_Warnings = new List<string>();
+            p_Descriptor.GameContentReport = new GameContentReport();
+
+            var s_RefsOnly = p_Descriptor.Cas && p_Descriptor.GameContent != GameContentMode.Embed;
+            if (p_Descriptor.GameContent != GameContentMode.Embed && !p_Descriptor.Cas)
+                throw new InvalidOperationException("refs-only applies to cas superbundles only.");
 
             // Set up an sb writer to use.
             using var s_SbWriter = new RimeWriter(p_OutputSbStream, Endianness.BigEndian, false);
@@ -43,7 +48,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
 
             if (p_Descriptor.Cas)
             {
-                SerializeCasBundles(p_Descriptor, s_SbWriter);
+                s_SbWriter.Write(SerializeCasBundles(p_Descriptor));
             }
             else
             {
@@ -57,12 +62,39 @@ namespace RimeLib.Content.Frostbite2_0.Building
             // TODO: Validate that this code produces in the toc not sb for cas bundles?
             // Serialize chunks.
             foreach (var s_Pair in p_Descriptor.Chunks)
+            {
+                if (s_RefsOnly && TryTocChunkAsRef(p_Descriptor, s_Pair.Key, s_Pair.Value, out var s_Ref))
+                {
+                    // A game chunk becomes a toc ref; a rejected one (null) is left out.
+                    if (s_Ref != null)
+                        m_Chunks.Add(new ChunkInfo { Id = s_Pair.Key, Sha1 = s_Ref });
+                    continue;
+                }
+
                 SerializeChunk(s_Pair.Key, s_Pair.Value, s_SbWriter);
+            }
 
             // Toc chunks are bare id and sha1 refs with no payload written; the engine fetches them
             // from the catalog by hash.
             foreach (var s_Pair in p_Descriptor.CasTocChunks)
+            {
+                if (s_RefsOnly && !p_Descriptor.CatalogProbe!(s_Pair.Value))
+                {
+                    p_Descriptor.GameContentReport.Rejected.Add(new GameContentEntry(p_Descriptor.SuperbundleName, "toc-chunk",
+                        s_Pair.Key.ToString(), 0, "toc chunk ref", "sha1 not in the game's cas.cat"));
+                    continue;
+                }
+
                 m_Chunks.Add(new ChunkInfo { Id = s_Pair.Key, Sha1 = s_Pair.Value });
+            }
+
+            // A strict refs-only build fails before the toc is written; SuperbundleOutput builds into
+            // temporary files and discards them, so nothing reaches the output folder.
+            if (p_Descriptor.GameContent == GameContentMode.RefsOnly && p_Descriptor.GameContentReport.Rejected.Count > 0)
+                throw new GameContentEmbedException(p_Descriptor.GameContentReport.Rejected);
+            if (s_RefsOnly)
+                foreach (var s_Rejected in p_Descriptor.GameContentReport.Rejected)
+                    m_Warnings.Add($"refs-only dropped {s_Rejected}");
 
             // Assign final chunk and bundle info.
             m_Toc.Layout.Chunks = m_Chunks.ToArray();
@@ -120,7 +152,50 @@ namespace RimeLib.Content.Frostbite2_0.Building
             m_Bundles.Add(s_BundleInfo);
         }
 
-        private void SerializeCasBundles(SuperbundleDescriptor p_Descriptor, RimeWriter p_SbWriter)
+        /// <summary>
+        /// Refs-only, for a toc chunk added with a payload: true when it is game content, with the sha1
+        /// to list it under, or null when it cannot be a ref (recorded as rejected). False for mod content,
+        /// which is written as before.
+        /// </summary>
+        private static bool TryTocChunkAsRef(SuperbundleDescriptor p_Descriptor, GUID p_Id, IChunkObject p_Chunk, out Sha1? p_Ref)
+        {
+            p_Ref = null;
+            var s_Readable = CasBundleManifestBuilder.ResolveReadable(p_Chunk);
+            var s_Source = CasBundleManifestBuilder.GameSourceOf(p_Chunk, s_Readable);
+            if (s_Source == null)
+                return false;
+
+            Sha1? s_Hash = s_Readable switch
+            {
+                RimeLib.Content.Frostbite2_0.Mounting.CatalogReadable s_Catalog => s_Catalog.GetCompressedHash(),
+                RimeLib.Content.Frostbite2_0.Mounting.InlineReadable s_Inline => s_Inline.GetCompressedHash(),
+                RimeLib.Content.Frostbite2_0.Frostbite.Chunks.CasChunkEntry s_Cas => s_Cas.Hash,
+                _ => null,
+            };
+
+            string? s_Reason = null;
+            if (s_Readable is IGameDerived { GameSource: not null } || p_Chunk is IGameDerived { GameSource: not null })
+                s_Reason = "built from game data; no catalog holds these bytes";
+            else if (s_Hash == null)
+                s_Reason = "noncas toc chunk; its bytes are not addressable in cas.cat";
+            else if (p_Chunk.GetRangeStart() != 0 || p_Chunk.GetLogicalOffset() != 0)
+                s_Reason = "slice of a chunk; a toc ref addresses the whole blob";
+            else if (!p_Descriptor.CatalogProbe!(s_Hash))
+                s_Reason = "sha1 not in the game's cas.cat";
+
+            if (s_Reason == null)
+            {
+                p_Ref = s_Hash;
+                p_Descriptor.GameContentReport.GameRefs++;
+                return true;
+            }
+
+            p_Descriptor.GameContentReport.Rejected.Add(new GameContentEntry(p_Descriptor.SuperbundleName, "toc-chunk",
+                p_Id.ToString(), p_Chunk.GetSize(), s_Source, s_Reason));
+            return true;
+        }
+
+        private byte[] SerializeCasBundles(SuperbundleDescriptor p_Descriptor)
         {
             // Bundles
             var s_BundlesListObject = new DbObject();
@@ -134,7 +209,8 @@ namespace RimeLib.Content.Frostbite2_0.Building
 
             foreach (var s_Pair in p_Descriptor.Bundles)
             {
-                var s_Builder = new CasBundleManifestBuilder(s_Pair.Value, p_Descriptor.CatalogProbe);
+                var s_Builder = new CasBundleManifestBuilder(s_Pair.Value, p_Descriptor.CatalogProbe,
+                    p_Descriptor.GameContent, p_Descriptor.GameContentReport);
                 var s_Object = s_Builder.GetDbObject();
 
                 // Has the Object | Anon
@@ -188,7 +264,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
                 s_SearchStart = s_Offset + s_Data.Length;
             }
 
-            p_SbWriter.Write(s_AllBytes);
+            return s_AllBytes;
         }
 
         private static int IndexOf(byte[] p_Haystack, byte[] p_Needle, int p_Start)
