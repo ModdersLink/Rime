@@ -1,4 +1,4 @@
-﻿using RimeLib.Content.Building;
+using RimeLib.Content.Building;
 using RimeLib.Content.Frostbite2013_2.Frostbite.Bundles;
 using RimeLib.Content.Frostbite2013_2.Frostbite.Sb;
 using RimeLib.Content.Mounting;
@@ -38,7 +38,7 @@ namespace RimeLib.Content.Frostbite2013_2.Building
             if (p_Descriptor.Cas)
                 m_Toc.Layout.Cas = p_Descriptor.Cas;
             else
-                m_Toc.Layout.Tag = Guid.NewGuid();
+                m_Toc.Layout.Tag = p_Descriptor.Tag ?? Guid.NewGuid();
 
             if (p_Descriptor.Cas)
             {
