@@ -18,11 +18,22 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
     [CommandDescription("Builds the bundle's mesh variation database from its level partition's content and the mounted game's databases.")]
     public class BuildMeshVariationDbCommand : Command
     {
-        [CommandArgument(Description = "The level partition (LevelData or SubWorldData), or several roots separated by ';' (names or partition GUIDs) (e.g. every vehicle blueprint of an asset bundle): their keys are united and the database is named after the first. Default: the bundle name without its platform prefix.", Optional = true)]
+        [CommandArgument(Description = "The level partition (LevelData or SubWorldData), or several roots separated by ';' (names or partition GUIDs) (e.g. every vehicle blueprint of an asset bundle): their keys are united and the database is named after the first. '-': no roots, only the placed variations (named after the first). Default: the bundle name without its platform prefix.", Optional = true)]
         public string? Partition { get; set; }
 
         [CommandArgument(Description = "The id of the mounted game to resolve everything outside the bundle with.", Optional = true)]
         public int Id { get; set; } = 1;
+
+        [CommandArgument(Description = "Object variations placements use, as root@hash pairs separated by ';' (root: a name or partition GUID, as above; hash: the placement's variation hash, decimal). Each adds only the keys the root's meshes have with that variation, from whichever game database binds them, so a root the level already ships keeps its own appearance; a pair no database in the game binds fails the build.", Optional = true)]
+        public string? Variations { get; set; }
+
+        /// <summary>The root of the first placed variation, which names a variations-only database.</summary>
+        private string FirstVariationRoot()
+        {
+            var s_First = (Variations ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault() ?? "";
+            var s_At = s_First.LastIndexOf('@');
+            return s_At > 0 ? s_First[..s_At] : "";
+        }
 
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
         {
@@ -43,7 +54,9 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             }
 
             var s_BundleName = s_BundleContext.BundleName.ToLowerInvariant();
-            var s_Roots = (Partition ?? (s_BundleName.StartsWith("win32/") ? s_BundleName["win32/".Length..] : s_BundleName)).ToLowerInvariant()
+            // "-": no roots, only the placed variations (a bundle whose placements reuse meshes the level ships)
+            var s_VariationsOnly = Partition == "-";
+            var s_Roots = (s_VariationsOnly ? FirstVariationRoot() : Partition ?? (s_BundleName.StartsWith("win32/") ? s_BundleName["win32/".Length..] : s_BundleName)).ToLowerInvariant()
                 .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 // A partition GUID (what a level save records per placed blueprint) names its partition.
                 .Select(p_R => System.Guid.TryParse(p_R, out _) && !s_Mounter.TryGetPartition(p_R, out _)
@@ -77,12 +90,59 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             var s_MeshDeriver = new MeshVariationDeriver(s_Deriver);
             // Each root's placements decide which variation its meshes are looked up with; a root only adds a plain
             // entry for the bundle's other meshes, so an asset bundle needs every root's keys, not the first's.
-            var s_Result = s_MeshDeriver.Derive(s_Root, s_Partitions.Keys.Where(p_N => p_N != s_Name), p_Writer, s_SbContext.DerivedMeshes.GetValueOrDefault);
-            foreach (var s_R in s_Roots.Skip(1))
+            var s_Result = s_VariationsOnly ? new MeshVariationDeriver.Result() : s_MeshDeriver.Derive(s_Root, s_Partitions.Keys.Where(p_N => p_N != s_Name), p_Writer, s_SbContext.DerivedMeshes.GetValueOrDefault);
+            foreach (var s_R in s_Roots.Skip(1).Where(_ => !s_VariationsOnly))
                 s_Result.Keys.UnionWith(s_MeshDeriver.Derive(s_R, s_Partitions.Keys.Where(p_N => p_N != s_Name), TextWriter.Null, s_SbContext.DerivedMeshes.GetValueOrDefault).Keys);
             if (s_Roots.Length > 1)
                 p_Writer.WriteLine($"{s_Roots.Length} roots: {s_Result.Keys.Count} keys together.");
             s_SbContext.DerivedMeshes[s_Root] = s_Result.Keys.Select(p_K => p_K.Mesh).ToHashSet();
+            // The variations placements use (a level save records one per placement), which the roots' own content
+            // never reaches: the client draws a placed mesh only through its (mesh, variation) entry, and a missing
+            // one is a null read once the mesh is in view.
+            var s_Unbound = new List<string>();
+            foreach (var s_Pair in (Variations ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                var s_At = s_Pair.LastIndexOf('@');
+                if (s_At <= 0 || !uint.TryParse(s_Pair[(s_At + 1)..], out var s_Hash))
+                {
+                    p_Writer.WriteLine($"Variation '{s_Pair}' is not root@hash.");
+                    return false;
+                }
+
+                var s_VRoot = s_Pair[..s_At].ToLowerInvariant();
+                if (System.Guid.TryParse(s_VRoot, out _) && !s_Mounter.TryGetPartition(s_VRoot, out _))
+                    s_VRoot = s_Mounter.TryGetPartitionByGuid(new GUID(s_VRoot), out var s_ByGuid, out _) ? s_ByGuid.ToLowerInvariant() : s_VRoot;
+                if (s_Deriver.GetVariant(s_VRoot) == null)
+                {
+                    p_Writer.WriteLine($"Variation {s_Hash} of '{s_VRoot}': no partition of that name; left out.");
+                    continue;
+                }
+
+                var s_VKeys = s_MeshDeriver.DeriveVariationKeys(s_VRoot, s_Hash, out var s_Meshes);
+                if (s_Meshes == 0)
+                {
+                    p_Writer.WriteLine($"Variation {s_Hash} of {s_VRoot}: it draws no mesh; nothing to bind.");
+                    continue;
+                }
+
+                if (s_VKeys.Count == 0)
+                {
+                    s_Unbound.Add($"{s_VRoot} with variation {s_Hash}");
+                    continue;
+                }
+
+                var s_New = s_VKeys.Count(p_K => s_Result.Keys.Add(p_K));
+                p_Writer.WriteLine($"Variation {s_Hash} of {s_VRoot}: {s_VKeys.Count} key(s), {s_New} new, from {string.Join(", ", s_VKeys.Select(p_K => s_MeshDeriver.Pool[p_K][0].Database).Distinct())}.");
+            }
+
+            if (s_Unbound.Count > 0)
+            {
+                foreach (var s_U in s_Unbound)
+                    p_Writer.WriteLine($"UNBOUND {s_U}: no mesh variation database in the game binds its meshes with it; the client would draw them with no variation set.");
+                p_Writer.WriteLine($"{s_Unbound.Count} placed variation(s) no database binds; not built.");
+                return false;
+            }
+
             var s_Entries = s_MeshDeriver.EntriesFor(s_Result.Keys);
             if (s_Entries.Count == 0 && s_MeshDeriver.Rules.OmitsEmptyDatabase)
             {

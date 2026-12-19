@@ -160,7 +160,26 @@ namespace RimeLib.Cmd
         /// plainly (unlocks list variations and meshes side by side). Only keys some database in the
         /// game binds count.
         /// </summary>
+        /// <summary>
+        /// The keys @p_Root's meshes have when it is placed with object variation @p_Hash (a level save records one per
+        /// placement): the walk from the root with that variation, only its keys with that hash, and only those some
+        /// database in the game binds. Empty when no database binds any of them.
+        /// </summary>
+        /// <param name="p_Meshes">How many meshes the walk reaches with that variation, bound or not (0: the root
+        /// draws nothing with it, so nothing needs binding).</param>
+        public HashSet<(string Mesh, uint Hash)> DeriveVariationKeys(string p_Root, uint p_Hash, out int p_Meshes)
+        {
+            var (s_Closure, _) = m_Deriver.ReachedContent(p_Root.ToLowerInvariant());
+            var s_Keys = DeriveKeys(s_Closure, out _, out _, p_Hash, out var s_Reached);
+            p_Meshes = s_Reached.Count(p_K => p_K.Hash == p_Hash);
+            s_Keys.RemoveWhere(p_K => p_K.Hash != p_Hash);
+            return s_Keys;
+        }
+
         private HashSet<(string Mesh, uint Hash)> DeriveKeys(LevelClosure p_Closure, out HashSet<string> p_PlainMeshes, out HashSet<uint> p_Variations)
+            => DeriveKeys(p_Closure, out p_PlainMeshes, out p_Variations, 0, out _);
+
+        private HashSet<(string Mesh, uint Hash)> DeriveKeys(LevelClosure p_Closure, out HashSet<string> p_PlainMeshes, out HashSet<uint> p_Variations, uint p_RootHash, out HashSet<(string Mesh, uint Hash)> p_Reached)
         {
             var s_Keys = new HashSet<(string, uint)>();
             p_PlainMeshes = new HashSet<string>();
@@ -200,7 +219,7 @@ namespace RimeLib.Cmd
             }
 
             if (p_Closure.Partitions.TryGetValue(p_Closure.Root, out var s_Root) && s_Root.PrimaryInstance != null)
-                Reach(m_Deriver.Key(s_Root.PartitionGuid, s_Root.PrimaryInstance.InstanceId), 0);
+                Reach(m_Deriver.Key(s_Root.PartitionGuid, s_Root.PrimaryInstance.InstanceId), p_RootHash);
 
             while (s_Queue.Count > 0)
             {
@@ -251,6 +270,7 @@ namespace RimeLib.Cmd
                     s_Keys.Add((s_Mesh, 0u));
             }
 
+            p_Reached = new HashSet<(string Mesh, uint Hash)>(s_Keys);
             s_Keys.IntersectWith(Pool.Keys);
             return s_Keys;
         }

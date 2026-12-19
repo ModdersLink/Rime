@@ -82,6 +82,7 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<CheckMeshConversionCommand>();
             RegisterCommand<CheckMeshSolutionsCommand>();
             RegisterCommand<CheckMeshVariationsCommand>();
+            RegisterCommand<CheckPlacedVariationsCommand>();
             RegisterCommand<DumpMeshVariationDbVariationsCommand>();
             RegisterCommand<DumpMeshTexturesCommand>();
             RegisterCommand<ListPartitionsCommand>();
