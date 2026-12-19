@@ -120,9 +120,9 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 }
 
                 var s_VKeys = s_MeshDeriver.DeriveVariationKeys(s_VRoot, s_Hash, out var s_Meshes, out var s_RedirectOnly);
-                // A key only a redirect binds draws the mesh's variation-0 set. The redirect itself would need that
-                // entry registered before this database (an unchecked lookup on the client), so the database carries
-                // a plain entry with the variation-0 materials under the placed hash: the same look, nothing to order.
+                // A key only a redirect binds draws the mesh's variation-0 set. A redirect works only alongside the
+                // entry it aliases, which a carried database cannot count on being loaded, so the database carries a
+                // plain entry with the variation-0 materials under the placed hash: the same look, nothing to order.
                 var s_Aliased = 0;
                 foreach (var s_Key in s_RedirectOnly)
                 {
