@@ -433,7 +433,13 @@ namespace RimeLib.Cmd
             // A chunk that only chunk superbundles carry, outside any bundle (BF4's localisation
             // and mpchunks voice-over), loads with them, not with a bundle. A level's own
             // superbundle-level chunks, which other levels borrow, are not such.
-            if (s_Chunk.Variants.All(p_V => p_V.GetContainedBundle() == null && !p_V.GetContainedSuperbundle().Contains("/levels/", StringComparison.OrdinalIgnoreCase)))
+            //
+            // BF3's are not resident either: win32/chunks0..2 and the expansions' xpNchunks hold the
+            // high LODs of meshes the levels that use them stream, and a level that does not is
+            // missing them. Skipped, 445 mesh LOD chunks of AllVehicles were absent on MP_007: the
+            // BTR-90 drew nothing (its LOD 0 and 1) while the client held the entity (2026-12-19).
+            if (((SbBuildingContext)m_Context.Parent!).EngineType != RimeLib.Frostbite.EngineType.Frostbite2_0
+                && s_Chunk.Variants.All(p_V => p_V.GetContainedBundle() == null && !p_V.GetContainedSuperbundle().Contains("/levels/", StringComparison.OrdinalIgnoreCase)))
             {
                 m_Skipped++;
                 return;
