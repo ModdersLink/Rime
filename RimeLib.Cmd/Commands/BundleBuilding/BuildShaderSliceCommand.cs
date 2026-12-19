@@ -107,8 +107,20 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             }
             s_Adder.AddAll(s_ToAdd, p_Writer);
 
+            // The textures the slice's shaders bind (the database names them, not only the shader partitions): the
+            // client creates them for every shader it registers, so the slice carries each one no dependency bundle
+            // does, the way add_shader_textures does for a level's database.
+            var s_Resolver = EngineInterfaceRegistry.Create<RimeLib.Shader.IShaderResolver>(s_Mounter.GetEngineType());
+            s_Resolver.Initialize(s_BundleContext.GetResources()[s_Name], s_Mounter);
+            var s_Sliced = s_Spelled.Except(s_Missing).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var s_Textures = s_Resolver.GetTexturesByShader()
+                .Where(p_S => s_Sliced.Contains(p_S.Key)).SelectMany(p_S => p_S.Value).Select(p_T => p_T.ToLowerInvariant())
+                .Where(p_T => !s_BundleContext.GetPartitions().ContainsKey(p_T) && s_Mounter.TryGetPartition(p_T, out _))
+                .Distinct().OrderBy(p_T => p_T, StringComparer.Ordinal).ToList();
+            s_Adder.AddAll(s_Textures, p_Writer);
+
             p_Writer.WriteLine($"Built slice '{s_Name}' ({s_Data.Length} bytes): {s_Spelled.Count - s_Missing.Count()} of {s_Wanted.Count} shader(s); " +
-                $"added {s_ToAdd.Count} shader partition(s) with their closure.");
+                $"added {s_ToAdd.Count} shader partition(s) and {s_Textures.Count} texture(s) they bind with their closure.");
             return s_Missing.Count() == 0 && s_Spelled.Count == s_Wanted.Count;
         }
     }

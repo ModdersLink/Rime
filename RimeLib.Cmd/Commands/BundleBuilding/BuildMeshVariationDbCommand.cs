@@ -18,7 +18,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
     [CommandDescription("Builds the bundle's mesh variation database from its level partition's content and the mounted game's databases.")]
     public class BuildMeshVariationDbCommand : Command
     {
-        [CommandArgument(Description = "The level partition (LevelData or SubWorldData), or several roots separated by ';' (e.g. every vehicle blueprint of an asset bundle): their keys are united and the database is named after the first. Default: the bundle name without its platform prefix.", Optional = true)]
+        [CommandArgument(Description = "The level partition (LevelData or SubWorldData), or several roots separated by ';' (names or partition GUIDs) (e.g. every vehicle blueprint of an asset bundle): their keys are united and the database is named after the first. Default: the bundle name without its platform prefix.", Optional = true)]
         public string? Partition { get; set; }
 
         [CommandArgument(Description = "The id of the mounted game to resolve everything outside the bundle with.", Optional = true)]
@@ -44,7 +44,22 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
             var s_BundleName = s_BundleContext.BundleName.ToLowerInvariant();
             var s_Roots = (Partition ?? (s_BundleName.StartsWith("win32/") ? s_BundleName["win32/".Length..] : s_BundleName)).ToLowerInvariant()
-                .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                // A partition GUID (what a level save records per placed blueprint) names its partition.
+                .Select(p_R => System.Guid.TryParse(p_R, out _) && !s_Mounter.TryGetPartition(p_R, out _)
+                    && s_Mounter.TryGetPartitionByGuid(new GUID(p_R), out var s_ByGuid, out _) ? s_ByGuid.ToLowerInvariant() : p_R)
+                .Distinct().ToArray();
+            // A GUID that names no partition is a placement whose blueprint is gone: the closure reports it, and it
+            // has no meshes to look up.
+            foreach (var s_Gone in s_Roots.Where(p_R => System.Guid.TryParse(p_R, out _)))
+                p_Writer.WriteLine($"Root {s_Gone} names no partition; left out.");
+            s_Roots = s_Roots.Where(p_R => !System.Guid.TryParse(p_R, out _)).ToArray();
+            if (s_Roots.Length == 0)
+            {
+                p_Writer.WriteLine("No roots name a partition; no database built.");
+                return true;
+            }
+
             var s_Root = s_Roots[0];
             var s_Name = $"{s_Root}/meshvariationdb_win32";
 

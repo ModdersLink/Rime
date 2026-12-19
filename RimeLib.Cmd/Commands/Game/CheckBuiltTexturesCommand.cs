@@ -21,11 +21,17 @@ namespace RimeLib.Cmd.Commands.Game
         [CommandArgument(Description = "How many failing textures to list.", Optional = true)]
         public int List { get; set; } = 50;
 
+        [CommandArgument(Description = "Comma-separated bundles of the game that always load with the superbundle (the level it is built for): a texture one of them carries counts as carried.", Optional = true)]
+        public string? With { get; set; }
+
+        [CommandArgument(Description = "Comma-separated bundles of the level the superbundle is built for (its main bundle and every gamemode bundle; one ending in '/' names every bundle under it, win32/levels/xp5_002/): each partition a built bundle carries that one of them also carries is listed, since the same partition loaded twice (a breakable above all) can kill the server.", Optional = true)]
+        public string? Level { get; set; }
+
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
         {
             if (Path is not { Exists: true })
             {
-                p_Writer.WriteLine("usage: check_built_textures <built.sb> [list]");
+                p_Writer.WriteLine("usage: check_built_textures <built.sb> [list] [with] [level]");
                 return false;
             }
 
@@ -36,6 +42,9 @@ namespace RimeLib.Cmd.Commands.Game
             s_Context.MountStandaloneSuperbundle(s_Name, Path.FullName, true);
 
             bool Ours(IObjectVariant p_V) => p_V.GetContainedSuperbundle().Equals(s_Name, StringComparison.OrdinalIgnoreCase);
+            var s_With = (With ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            bool Loaded(IObjectVariant p_V) => p_V.GetContainedBundle() is { } s_B && s_With.Contains(s_B);
 
             var s_Problems = new List<string>();
             int s_Checked = 0;
@@ -176,7 +185,7 @@ namespace RimeLib.Cmd.Commands.Game
                     {
                         ++s_Named;
                         var s_Where = !s_Mounter.TryGetResource(s_Texture, out var s_Tex) ? "nowhere in the game"
-                            : s_Tex.Variants.Any(p_V => Ours(p_V)) ? null
+                            : s_Tex.Variants.Any(p_V => Ours(p_V) || Loaded(p_V)) ? null
                             : string.Join(", ", s_Tex.Variants.Select(p_V => p_V.GetContainedBundle()).Distinct().Take(3));
                         if (s_Where != null)
                         {
@@ -185,6 +194,35 @@ namespace RimeLib.Cmd.Commands.Game
                             s_Set.Add(s_Texture.ToLowerInvariant());
                         }
                     }
+                }
+            }
+
+            // Partitions a built bundle carries that the level's own bundles carry too: the client and the server
+            // then hold two copies of one partition, and a breakable loaded twice kills the server.
+            var s_Level = (Level ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .ToList();
+            if (s_Level.Count > 0)
+            {
+                var s_Dups = new SortedDictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+                foreach (var (s_Key, s_Partition) in s_Mounter.GetPartitions())
+                {
+                    var s_Theirs = s_Partition.Variants.Select(p_V => p_V.GetContainedBundle())
+                        .Where(p_B => p_B != null && s_Level.Any(p_L => p_L.EndsWith('/') ? p_B.StartsWith(p_L, StringComparison.OrdinalIgnoreCase) : p_B.Equals(p_L, StringComparison.OrdinalIgnoreCase))).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                    if (s_Theirs.Count == 0)
+                        continue;
+                    foreach (var s_Mine in s_Partition.Variants.Where(p_V => Ours(p_V)).Select(p_V => p_V.GetContainedBundle() ?? "?").Distinct(StringComparer.OrdinalIgnoreCase))
+                    {
+                        if (!s_Dups.TryGetValue(s_Mine, out var s_List))
+                            s_Dups[s_Mine] = s_List = new List<string>();
+                        s_List.Add($"{s_Partition.OriginalName ?? s_Key} also in {string.Join(", ", s_Theirs)}");
+                    }
+                }
+                p_Writer.WriteLine($"{s_Dups.Values.Sum(p_L => p_L.Count)} partition(s) carried that the level's own bundles carry too.");
+                foreach (var (s_Bundle, s_List) in s_Dups)
+                {
+                    p_Writer.WriteLine($"  {s_Bundle}: {s_List.Count}");
+                    foreach (var s_Line in s_List.OrderBy(p_L => p_L, StringComparer.OrdinalIgnoreCase))
+                        p_Writer.WriteLine($"    DUP {s_Line}");
                 }
             }
 
