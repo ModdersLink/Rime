@@ -18,7 +18,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
     [CommandDescription("Builds the bundle's mesh variation database from its level partition's content and the mounted game's databases.")]
     public class BuildMeshVariationDbCommand : Command
     {
-        [CommandArgument(Description = "The level partition (LevelData or SubWorldData). Default: the bundle name without its platform prefix.", Optional = true)]
+        [CommandArgument(Description = "The level partition (LevelData or SubWorldData), or several roots separated by ';' (e.g. every vehicle blueprint of an asset bundle): their keys are united and the database is named after the first. Default: the bundle name without its platform prefix.", Optional = true)]
         public string? Partition { get; set; }
 
         [CommandArgument(Description = "The id of the mounted game to resolve everything outside the bundle with.", Optional = true)]
@@ -43,13 +43,15 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             }
 
             var s_BundleName = s_BundleContext.BundleName.ToLowerInvariant();
-            var s_Root = (Partition ?? (s_BundleName.StartsWith("win32/") ? s_BundleName["win32/".Length..] : s_BundleName)).ToLowerInvariant();
+            var s_Roots = (Partition ?? (s_BundleName.StartsWith("win32/") ? s_BundleName["win32/".Length..] : s_BundleName)).ToLowerInvariant()
+                .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var s_Root = s_Roots[0];
             var s_Name = $"{s_Root}/meshvariationdb_win32";
 
 
             // A cached build for the same inputs: this bundle's partitions and the meshes other bundles' databases took.
             // "plain-v2": a plainly used mesh no game database has gets the engine's plain entry (MeshVariationDeriver)
-            var s_CacheKey = BuildCache.Key("mvdb", new[] { "plain-v2", s_Root }
+            var s_CacheKey = BuildCache.Key("mvdb", new[] { "plain-v2" }.Concat(s_Roots).Append("--")
                 .Concat(s_BundleContext.GetPartitions().Keys.Select(p_N => p_N.ToLowerInvariant()).Where(p_N => p_N != s_Name).OrderBy(p_N => p_N, StringComparer.Ordinal))
                 .Append("--")
                 .Concat(s_SbContext.DerivedMeshes.Where(p_D => !string.Equals(p_D.Key, s_Root, StringComparison.OrdinalIgnoreCase))
@@ -81,14 +83,23 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
             var s_Partitions = BundlePartitionVariant.All(s_BundleContext);
             var s_Deriver = new RegistryDeriver(s_Mounter, s_BaseContext.PartitionsOf(s_Mounter).Reader, p_N => s_Partitions.GetValueOrDefault(p_N), s_Partitions.Keys);
-            if (s_Deriver.GetVariant(s_Root) == null)
+            foreach (var s_R in s_Roots)
             {
-                p_Writer.WriteLine($"No partition named '{s_Root}' in the bundle or the mounted game.");
-                return false;
+                if (s_Deriver.GetVariant(s_R) == null)
+                {
+                    p_Writer.WriteLine($"No partition named '{s_R}' in the bundle or the mounted game.");
+                    return false;
+                }
             }
 
             var s_MeshDeriver = new MeshVariationDeriver(s_Deriver);
+            // Each root's placements decide which variation its meshes are looked up with; a root only adds a plain
+            // entry for the bundle's other meshes, so an asset bundle needs every root's keys, not the first's.
             var s_Result = s_MeshDeriver.Derive(s_Root, s_Partitions.Keys.Where(p_N => p_N != s_Name), p_Writer, s_SbContext.DerivedMeshes.GetValueOrDefault);
+            foreach (var s_R in s_Roots.Skip(1))
+                s_Result.Keys.UnionWith(s_MeshDeriver.Derive(s_R, s_Partitions.Keys.Where(p_N => p_N != s_Name), TextWriter.Null, s_SbContext.DerivedMeshes.GetValueOrDefault).Keys);
+            if (s_Roots.Length > 1)
+                p_Writer.WriteLine($"{s_Roots.Length} roots: {s_Result.Keys.Count} keys together.");
             s_SbContext.DerivedMeshes[s_Root] = s_Result.Keys.Select(p_K => p_K.Mesh).ToHashSet();
             var s_Entries = s_MeshDeriver.EntriesFor(s_Result.Keys);
             if (s_Entries.Count == 0 && s_MeshDeriver.Rules.OmitsEmptyDatabase)
