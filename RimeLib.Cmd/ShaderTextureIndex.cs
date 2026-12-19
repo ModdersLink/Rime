@@ -74,7 +74,7 @@ namespace RimeLib.Cmd
         }
 
         /// <summary>`win32/levels/mp_007/mp_007` -> `levels/mp_007/mp_007/shaderdb`.</summary>
-        private static string DatabaseOf(string p_Superbundle)
+        public static string DatabaseOf(string p_Superbundle)
         {
             var s_Name = p_Superbundle.Replace('\\', '/');
             var s_Slash = s_Name.IndexOf('/');
