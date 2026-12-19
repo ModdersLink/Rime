@@ -15,6 +15,13 @@
 
   <ItemGroup>
     <PackageReference Include="CommandLineParser" Version="2.9.1" />
+    <!--
+      The engine assemblies below are not referenced, so the packages they use are not copied with
+      them. RimeLib.Shader.Frostbite2_0 reads shader databases with SharpDX: without it in the output
+      every shader database fails to read (a WARN per database), and closures quietly leave out the
+      textures the shaders bind. A clean clone built only this project had exactly that.
+    -->
+    <PackageReference Include="SharpDX.Direct3D11" Version="4.2.0" />
   </ItemGroup>
 
   <ItemGroup>
