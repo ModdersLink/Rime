@@ -14,10 +14,10 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
     [CommandDescription("Lists the shaders this bundle draws with that a shader database lacks, and the databases that hold them.")]
     public class ShaderCoverageCommand : Command
     {
-        [CommandArgument(Description = "The shader database the content is loaded next to, e.g. levels/mp_007/mp_007/shaderdb.")]
+        [CommandArgument(Description = "The shader database the content is loaded next to, e.g. levels/mp_007/mp_007/shaderdb, or a regex over the database names (^levels/mp_) to check against every level it matches.")]
         public string Database { get; set; } = "";
 
-        [CommandArgument(Description = "The JSON file to write: {drawn, missing: [{shader, databases}]}.")]
+        [CommandArgument(Description = "The JSON file to write: {drawn, checked, missing: [{shader, lackedBy, databases}], sizes}.")]
         public string Output { get; set; } = "";
 
         [CommandArgument(Description = "The id of the mounted game.", Optional = true)]
@@ -36,31 +36,41 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
             var s_Index = ShaderDatabaseIndex.Get(s_Mounter);
             var s_Name = Database.ToLowerInvariant();
-            var s_Target = s_Index.Databases.FirstOrDefault(p_D => p_D.Name == s_Name);
-            if (s_Target.Name == null)
+            var s_Pattern = new System.Text.RegularExpressions.Regex(Database, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            var s_Targets = s_Index.Databases.Where(p_D => p_D.Name == s_Name).ToList();
+            if (s_Targets.Count == 0)
+                s_Targets = s_Index.Databases.Where(p_D => s_Pattern.IsMatch(p_D.Name)).ToList();
+            if (s_Targets.Count == 0)
             {
-                p_Writer.WriteLine($"No mounted shader database '{Database}'.");
+                p_Writer.WriteLine($"No mounted shader database matches '{Database}'.");
                 return false;
             }
 
             var s_Drawn = DrawnShaders.Of(s_BundleContext, s_Mounter, s_BaseContext.PartitionsOf(s_Mounter).Reader, s_Index.IsShader);
             var s_Missing = s_Drawn
-                .Where(p_S => !s_Target.Keys.Contains(s_Index.Builder.GetShaderKey(p_S)))
-                .OrderBy(p_S => p_S, System.StringComparer.Ordinal)
-                .Select(p_S =>
+                .Select(p_S => (Shader: p_S, Key: s_Index.Builder.GetShaderKey(p_S)))
+                .Select(p_S => (p_S.Shader, p_S.Key, LackedBy: s_Targets.Where(p_D => !p_D.Keys.Contains(p_S.Key)).Select(p_D => p_D.Name).ToList()))
+                .Where(p_S => p_S.LackedBy.Count > 0)
+                .OrderBy(p_S => p_S.Shader, System.StringComparer.Ordinal)
+                .Select(p_S => new
                 {
-                    var s_Key = s_Index.Builder.GetShaderKey(p_S);
-                    return new
-                    {
-                        shader = p_S,
-                        databases = s_Index.Databases.Where(p_D => p_D.Keys.Contains(s_Key)).Select(p_D => p_D.Name).ToList(),
-                    };
+                    shader = p_S.Shader,
+                    lackedBy = p_S.LackedBy,
+                    databases = s_Index.Databases.Where(p_D => p_D.Keys.Contains(p_S.Key)).Select(p_D => p_D.Name).ToList(),
                 })
                 .ToList();
+            // the size of every database that holds a missing shader: referencing one loads all of it
+            var s_Sizes = s_Missing.SelectMany(p_M => p_M.databases).Distinct()
+                .ToDictionary(p_N => p_N, p_N => (long)s_Index.Databases.First(p_D => p_D.Name == p_N).Load().Length);
 
-            File.WriteAllText(Output, JsonSerializer.Serialize(new { drawn = s_Drawn.Count, missing = s_Missing },
-                new JsonSerializerOptions { WriteIndented = true }));
-            p_Writer.WriteLine($"{s_Drawn.Count} shader(s) drawn, {s_Missing.Count} not in {Database}.");
+            File.WriteAllText(Output, JsonSerializer.Serialize(new
+            {
+                drawn = s_Drawn.Count,
+                @checked = s_Targets.Select(p_D => p_D.Name).ToList(),
+                missing = s_Missing,
+                sizes = s_Sizes,
+            }, new JsonSerializerOptions { WriteIndented = true }));
+            p_Writer.WriteLine($"{s_Drawn.Count} shader(s) drawn, {s_Missing.Count} missing from at least one of {s_Targets.Count} database(s).");
             return true;
         }
     }
