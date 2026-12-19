@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
@@ -209,6 +209,8 @@ namespace RimeLib.Cmd.Contexts
 
             m_Builder = SuperbundleBuilder.Create(p_EngineType, p_SbName, p_Cas);
             m_Builder.WithGameContent(p_GameContent);
+            // the same input builds the same files: the toc's tag comes from the name, not Guid.NewGuid()
+            m_Builder.WithTag(TocTag.ForName(p_SbName));
 
             RegisterCommand<AddChunkCommand>();
             RegisterCommand<AddExistingChunkCommand>();

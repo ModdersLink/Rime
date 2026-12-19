@@ -154,7 +154,7 @@ namespace RimeLib.Cmd.Tests
             s_Context!.ProcessCommand("help", s_Out, out s_Context);
         }
 
-        [Fact]
+        [Fact(Skip = "A dump tool, not a test: reads a BF3 install at B:\\Games\\Battlefield 3 and writes every partition under C:\\Research\\Venice\\Dump.")]
         public void TestThing2()
         {
             var s_Mounter = EngineInterfaceRegistry.Create<IEngineMounter>(EngineType.Frostbite2_0);

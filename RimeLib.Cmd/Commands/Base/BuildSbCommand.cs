@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
 using RimeLib.Content.Building;
@@ -45,7 +45,11 @@ namespace RimeLib.Cmd.Commands.Base
                 return false;
             }
 
-            // TODO: Make sure that the Sb name is valid.
+            if (!PlatformNames.HasPlatform(Name))
+            {
+                p_Writer.WriteLine(PlatformNames.Problem("superbundle", Name));
+                return false;
+            }
 
             if (GameContent != GameContentMode.Embed)
             {

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
@@ -14,6 +14,9 @@ namespace Rime.Utils.RimeREPL
         {
             [Option('q', "quiet", Required = false, Default = false, HelpText = "Suppress console output.")]
             public bool Quiet { get; set; } = false;
+
+            [Option("keep-going", Required = false, Default = false, HelpText = "Commands file: run every line even after one fails (exit status still says it failed).")]
+            public bool KeepGoing { get; set; } = false;
 
             [Value(0, MetaName = "commands file", Required = false, HelpText = "A text file containing commands to be executed, one in each line.")]
             public string? CommandsFile { get; set; }
@@ -44,7 +47,7 @@ namespace Rime.Utils.RimeREPL
 
                 if (p_Options.CommandsFile != null)
                 {
-                    ProcessCommandsFromFile(p_Options.CommandsFile);
+                    Environment.ExitCode = ProcessCommandsFromFile(p_Options.CommandsFile, p_Options.KeepGoing);
                     return;
                 }
 
@@ -61,13 +64,17 @@ namespace Rime.Utils.RimeREPL
             }).WithNotParsed(p_Err => { Environment.Exit(1); });
         }
 
-        private static void ProcessCommandsFromFile(string p_CommandsFile)
+        /// <summary>
+        /// Runs a commands file. It stops at the first command that fails and returns 2 (a build that went on
+        /// would print "successfully built" over a superbundle missing what the failed step was for, and exit 0);
+        /// --keep-going runs the rest and still returns 2. Blank lines and lines starting with '#' are skipped.
+        /// </summary>
+        private static int ProcessCommandsFromFile(string p_CommandsFile, bool p_KeepGoing)
         {
             if (!File.Exists(p_CommandsFile))
             {
                 Console.WriteLine("The specified file could not be found.");
-                Environment.Exit(1);
-                return;
+                return 1;
             }
 
             var s_Output = Console.Out;
@@ -79,15 +86,48 @@ namespace Rime.Utils.RimeREPL
             ExecutionContext s_StartingContext = s_Context;
 
             bool s_DropToRepl = false;
+            var s_Failed = 0;
+            var s_LineNumber = 0;
             foreach (var s_Line in File.ReadLines(p_CommandsFile))
             {
+                s_LineNumber++;
+
                 if (s_Line == "DROP")
                 {
                     s_DropToRepl = true;
                     continue;
                 }
-                
-                s_Context.ProcessCommand(s_Line, s_Output, out s_Context);
+
+                var s_Trimmed = s_Line.Trim();
+                if (s_Trimmed.Length == 0 || s_Trimmed.StartsWith('#'))
+                    continue;
+
+                ExecutionContext? s_Next;
+                bool s_Ok;
+                try
+                {
+                    s_Ok = s_Context.ProcessCommand(s_Line, s_Output, out s_Next);
+                }
+                catch (Exception s_Exception)
+                {
+                    Console.Error.WriteLine($"[error] {s_Exception}");
+                    s_Ok = false;
+                    s_Next = s_Context;
+                }
+
+                if (!s_Ok)
+                {
+                    s_Failed++;
+                    Console.Error.WriteLine($"{p_CommandsFile}:{s_LineNumber}: '{s_Trimmed}' failed" +
+                                            (p_KeepGoing ? "; going on (--keep-going)" : "; stopping (--keep-going runs the rest)"));
+                    if (!p_KeepGoing)
+                        return 2;
+                }
+
+                // A null context means the base context was asked to exit.
+                if (s_Next == null)
+                    break;
+                s_Context = s_Next;
             }
 
             if (s_DropToRepl)
@@ -95,6 +135,8 @@ namespace Rime.Utils.RimeREPL
                 var s_REPL = new REPL((BaseContext?)s_StartingContext);
                 s_REPL.Process();
             }
+
+            return s_Failed > 0 ? 2 : 0;
         }
 
         private static IEnumerable<string> ReadStdinLines()
