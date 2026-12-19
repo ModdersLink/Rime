@@ -203,6 +203,18 @@ namespace RimeLib.Cmd.Commands.Game
                 .ToList();
             if (s_Level.Count > 0)
             {
+                var s_PartitionConverter = EngineInterfaceRegistry.Create<RimeLib.Serialization.IPartitionConverter>(s_Mounter.GetEngineType());
+                string TypeOf(string p_Name, IObjectVariant p_V)
+                {
+                    try
+                    {
+                        return s_PartitionConverter.FromPartitionObject(p_Name, p_V).PrimaryInstance?.GetType().Name ?? "?";
+                    }
+                    catch (Exception)
+                    {
+                        return "?";
+                    }
+                }
                 var s_Dups = new SortedDictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
                 foreach (var (s_Key, s_Partition) in s_Mounter.GetPartitions())
                 {
@@ -210,11 +222,16 @@ namespace RimeLib.Cmd.Commands.Game
                         .Where(p_B => p_B != null && s_Level.Any(p_L => p_L.EndsWith('/') ? p_B.StartsWith(p_L, StringComparison.OrdinalIgnoreCase) : p_B.Equals(p_L, StringComparison.OrdinalIgnoreCase))).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
                     if (s_Theirs.Count == 0)
                         continue;
-                    foreach (var s_Mine in s_Partition.Variants.Where(p_V => Ours(p_V)).Select(p_V => p_V.GetContainedBundle() ?? "?").Distinct(StringComparer.OrdinalIgnoreCase))
+                    var s_Ours = s_Partition.Variants.Where(p_V => Ours(p_V)).ToList();
+                    if (s_Ours.Count == 0)
+                        continue;
+                    var s_PartitionName = s_Partition.OriginalName ?? s_Key;
+                    var s_Type = TypeOf(s_PartitionName, s_Ours[0]);
+                    foreach (var s_Mine in s_Ours.Select(p_V => p_V.GetContainedBundle() ?? "?").Distinct(StringComparer.OrdinalIgnoreCase))
                     {
                         if (!s_Dups.TryGetValue(s_Mine, out var s_List))
                             s_Dups[s_Mine] = s_List = new List<string>();
-                        s_List.Add($"{s_Partition.OriginalName ?? s_Key} also in {string.Join(", ", s_Theirs)}");
+                        s_List.Add($"{s_PartitionName} ({s_Type}) also in {string.Join(", ", s_Theirs)}");
                     }
                 }
                 p_Writer.WriteLine($"{s_Dups.Values.Sum(p_L => p_L.Count)} partition(s) carried that the level's own bundles carry too.");
