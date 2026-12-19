@@ -348,6 +348,17 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
             return p_Meta != null;
         }
 
+        public IReadOnlyList<(GUID Guid, DbObject? Meta)>? GetChunksWithBundleMeta(string p_Bundle)
+        {
+            if (m_CasBundles.ContainsKey(p_Bundle.ToLowerInvariant()) || !m_Bundles.TryGetValue(p_Bundle.ToLowerInvariant(), out var s_Bundle))
+                return null;
+            var s_Records = s_Bundle.ChunkMeta;
+            var s_Out = new List<(GUID, DbObject?)>(s_Bundle.Chunks.Count);
+            for (var i = 0; i < s_Bundle.Chunks.Count; i++)
+                s_Out.Add((s_Bundle.Chunks[i].Id, i < s_Records.Count ? DbObjectConverter.ToDbObject(s_Records[i]) : null));
+            return s_Out;
+        }
+
         private void IndexChunkMeta(IEnumerable<ChunkEntry.ChunkMetaEntry>? p_Records)
         {
             if (p_Records == null)
