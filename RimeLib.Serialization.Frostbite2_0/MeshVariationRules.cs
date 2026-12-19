@@ -89,6 +89,18 @@ public class MeshVariationRules : IMeshVariationRules
         }
     }
 
+    public object AliasEntry(object p_Plain, uint p_Hash, RimeLib.Frostbite.Core.GUID p_InstanceGuid)
+    {
+        var s_Plain = (fb.MeshVariationDatabaseEntry)p_Plain;
+        return new fb.MeshVariationDatabaseEntry
+        {
+            InstanceId = new DataContainerId.Guid(p_InstanceGuid),
+            Mesh = s_Plain.Mesh,
+            VariationAssetNameHash = p_Hash,
+            Materials = new List<fb.MeshVariationDatabaseMaterial>(s_Plain.Materials),
+        };
+    }
+
     public void AddEntries(DatabasePartitionBase p_Database, IReadOnlyList<object> p_Entries, IReadOnlyList<object> p_Redirects)
     {
         var s_Partition = (Ebx.DatabasePartition)p_Database;

@@ -76,6 +76,14 @@ public interface IMeshVariationRules : IEngineInterface
     /// </summary>
     void AddEntries(DatabasePartitionBase p_Database, IReadOnlyList<object> p_Entries, IReadOnlyList<object> p_Redirects);
 
+    /// <summary>
+    /// A plain entry under @p_Hash with @p_Plain's mesh and materials: what a redirect of that mesh and hash draws (a
+    /// redirect aliases the mesh's variation-0 set). A database that carries a placed variation only a redirect
+    /// binds carries this instead, as the redirect needs the variation-0 entry registered before it.
+    /// </summary>
+    object AliasEntry(object p_Plain, uint p_Hash, RimeLib.Frostbite.Core.GUID p_InstanceGuid) =>
+        throw new System.NotSupportedException("This engine's databases have no redirects to resolve.");
+
     /// <summary>Whether a mesh used with a variation also gets its plain entry (Frostbite 2013.2), or only when used plainly.</summary>
     bool PlainEntryWithVariations { get; }
 }

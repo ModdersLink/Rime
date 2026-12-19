@@ -100,6 +100,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             // never reaches: the client draws a placed mesh only through its (mesh, variation) entry, and a missing
             // one is a null read once the mesh is in view.
             var s_Unbound = new List<string>();
+            var s_Aliases = new Dictionary<(string Mesh, uint Hash), object>();
             foreach (var s_Pair in (Variations ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
                 var s_At = s_Pair.LastIndexOf('@');
@@ -119,12 +120,32 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 }
 
                 var s_VKeys = s_MeshDeriver.DeriveVariationKeys(s_VRoot, s_Hash, out var s_Meshes, out var s_RedirectOnly);
-                if (s_RedirectOnly.Count > 0)
+                // A key only a redirect binds draws the mesh's variation-0 set. The redirect itself would need that
+                // entry registered before this database (an unchecked lookup on the client), so the database carries
+                // a plain entry with the variation-0 materials under the placed hash: the same look, nothing to order.
+                var s_Aliased = 0;
+                foreach (var s_Key in s_RedirectOnly)
                 {
-                    // a redirect is an alias inside the database that holds it; building one here is not supported
-                    s_Unbound.Add($"{s_VRoot} with variation {s_Hash} (only a redirect in {string.Join(", ", s_RedirectOnly.SelectMany(p_K => s_MeshDeriver.Redirects[p_K]).Distinct())} binds {s_RedirectOnly.Count} of its mesh(es); load that database or place another variation)");
-                    continue;
+                    var s_Plain = (s_Key.Mesh, 0u);
+                    if (!s_MeshDeriver.Pool.TryGetValue(s_Plain, out var s_PlainEntries))
+                    {
+                        s_Unbound.Add($"{s_VRoot} with variation {s_Hash} (a redirect in {string.Join(", ", s_MeshDeriver.Redirects[s_Key])} aliases {s_Deriver.PartitionName(s_Key.Mesh) ?? s_Key.Mesh}'s plain entry, which no database binds)");
+                        continue;
+                    }
+
+                    var s_Holders = s_MeshDeriver.Redirects[s_Key];
+                    var s_From = s_PlainEntries.FirstOrDefault(p_E => s_Holders.Contains(p_E.Database));
+                    if (s_From.Entry == null)
+                        s_From = s_PlainEntries[0];
+                    var s_Guid = new GUID(new Guid(System.Security.Cryptography.MD5.HashData(System.Text.Encoding.UTF8.GetBytes($"alias {s_Key.Mesh}@{s_Key.Hash}"))));
+                    if (s_Aliases.TryAdd(s_Key, s_MeshDeriver.Rules.AliasEntry(s_From.Entry, s_Key.Hash, s_Guid)))
+                        s_Aliased++;
                 }
+
+                if (s_RedirectOnly.Count > 0)
+                    p_Writer.WriteLine($"Variation {s_Hash} of {s_VRoot}: {s_RedirectOnly.Count} key(s) only a redirect binds, {s_Aliased} new, carried as the plain entry's materials from {string.Join(", ", s_RedirectOnly.SelectMany(p_K => s_MeshDeriver.Redirects[p_K]).Distinct())}.");
+                if (s_VKeys.Count == 0 && s_RedirectOnly.Count > 0)
+                    continue;
 
                 if (s_Meshes == 0)
                 {
@@ -151,6 +172,8 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             }
 
             var s_Entries = s_MeshDeriver.EntriesFor(s_Result.Keys);
+            s_Entries.AddRange(s_Aliases.Where(p_A => !s_Result.Keys.Contains(p_A.Key))
+                .OrderBy(p_A => p_A.Key.Mesh, StringComparer.Ordinal).ThenBy(p_A => p_A.Key.Hash).Select(p_A => p_A.Value));
             if (s_Entries.Count == 0 && s_MeshDeriver.Rules.OmitsEmptyDatabase)
             {
                 s_BundleContext.RemovePartition(s_Name);
