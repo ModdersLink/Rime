@@ -20,6 +20,8 @@ namespace RimeLib.Cmd.Commands.Game
         [CommandArgument(Description = "Partition or resource name, e.g. levels/coop_009/architecture/wirelightsblink")]
         public string? Name { get; set; }
 
+        // Each row ends with the name it answers (kind, superbundle, bundle, name, tab-separated), so many
+        // where_is in one command file -- whose output carries no echo of the commands -- read back row by row.
         // Written to a FILE, not just the console: the REPL's output is consumed by whatever is
         // driving it, so a console-only answer cannot be read back by a tool.
         [CommandArgument(Description = "The output .json file", Optional = true)]
@@ -41,7 +43,7 @@ namespace RimeLib.Cmd.Commands.Game
             {
                 foreach (var s_Variant in s_Partition.Variants)
                 {
-                    p_Writer.WriteLine($"partition\t{s_Variant.GetContainedSuperbundle()}\t{s_Variant.GetContainedBundle() ?? "(none)"}");
+                    p_Writer.WriteLine($"partition\t{s_Variant.GetContainedSuperbundle()}\t{s_Variant.GetContainedBundle() ?? "(none)"}\t{Name}");
                     s_Rows.Add(new { kind = "partition", superbundle = s_Variant.GetContainedSuperbundle(), bundle = s_Variant.GetContainedBundle() });
                     s_Found = true;
                 }
@@ -51,14 +53,14 @@ namespace RimeLib.Cmd.Commands.Game
             {
                 foreach (var s_Variant in s_Resource.Variants)
                 {
-                    p_Writer.WriteLine($"resource\t{s_Variant.GetContainedSuperbundle()}\t{s_Variant.GetContainedBundle() ?? "(none)"}");
+                    p_Writer.WriteLine($"resource\t{s_Variant.GetContainedSuperbundle()}\t{s_Variant.GetContainedBundle() ?? "(none)"}\t{Name}");
                     s_Rows.Add(new { kind = "resource", superbundle = s_Variant.GetContainedSuperbundle(), bundle = s_Variant.GetContainedBundle() });
                     s_Found = true;
                 }
             }
 
             if (!s_Found)
-                p_Writer.WriteLine($"Not mounted: {Name}");
+                p_Writer.WriteLine($"missing\t\t\t{Name}");
 
             if (Destination != null)
                 File.WriteAllText(Destination.FullName,
