@@ -60,6 +60,7 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<ListResourcesCommand>();
             RegisterCommand<ListResourcesOfTypeCommand>();
             RegisterCommand<DeriveMaterialsCommand>();
+            RegisterCommand<DeriveMaterialRelationsCommand>();
             RegisterCommand<DumpShaderDbCommand>();
             RegisterCommand<DumpShaderTexturesCommand>();
             RegisterCommand<RoundTripShaderDatabasesCommand>();

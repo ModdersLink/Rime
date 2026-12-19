@@ -140,6 +140,31 @@ public class MaterialGridRules : IMaterialGridRules
         return s_Result;
     }
 
+    public IReadOnlyDictionary<(uint, uint), (IReadOnlyList<DataContainerBase> Material, IReadOnlyList<DataContainerBase> Property)>? GetRelations(DatabasePartitionBase p_Grid)
+    {
+        var s_Result = new Dictionary<(uint, uint), (IReadOnlyList<DataContainerBase>, IReadOnlyList<DataContainerBase>)>();
+        if (p_Grid.PrimaryInstance is not fb.MaterialGridData s_Grid)
+            return s_Result;
+
+        var s_Instances = p_Grid.Instances.Where(p_I => p_I != null).GroupBy(p_I => p_I.InstanceId).ToDictionary(p_G => p_G.Key, p_G => p_G.First());
+        IReadOnlyList<DataContainerBase> Resolve(IEnumerable<CtrRefBase> p_Refs) =>
+            p_Refs.Where(p_R => !p_R.IsNull() && p_R.PartitionGuid == p_Grid.PartitionGuid)
+                .Select(p_R => s_Instances.GetValueOrDefault(p_R.InstanceId)).Where(p_I => p_I != null).Select(p_I => p_I!).ToList();
+        (IReadOnlyList<DataContainerBase>, IReadOnlyList<DataContainerBase>) Halves(fb.MaterialRelationPropertyPair p_Pair) =>
+            (Resolve(p_Pair.PhysicsMaterialProperties), Resolve(p_Pair.PhysicsPropertyProperties));
+
+        var s_Used = Used(s_Grid).ToList();
+        foreach (var i in s_Used)
+        {
+            var s_Row = (int)s_Grid.MaterialIndexMap[(int)i];
+            s_Result[(i, uint.MaxValue)] = Halves(s_Grid.MaterialProperties[s_Row]);
+            foreach (var j in s_Used)
+                s_Result[(i, j)] = Halves(s_Grid.InteractionGrid[s_Row].Items[(int)s_Grid.MaterialIndexMap[(int)j]]);
+        }
+
+        return s_Result;
+    }
+
     private const string c_ContainerPartition = "materials/materialcontainer";
 
     // The container's pairs by position, as (PhysicsMaterialIndex, PhysicsPropertyIndex), and its material names.

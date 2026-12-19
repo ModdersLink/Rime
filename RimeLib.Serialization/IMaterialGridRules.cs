@@ -31,6 +31,14 @@ public interface IMaterialGridRules : IEngineInterface
     IReadOnlyDictionary<(uint, uint), string> Describe(DatabasePartitionBase p_Grid);
 
     /// <summary>
+    /// Every relation and material property of a grid as the relation instances themselves, by global
+    /// material index pair (row material, column material), a material's properties under the pair of
+    /// the index with <c>uint.MaxValue</c>: the instances of the pair's material half and of its
+    /// property half. Null where the engine does not lay grids out as rows of such pairs.
+    /// </summary>
+    IReadOnlyDictionary<(uint, uint), (IReadOnlyList<DataContainerBase> Material, IReadOnlyList<DataContainerBase> Property)>? GetRelations(DatabasePartitionBase p_Grid) => null;
+
+    /// <summary>
     /// Whether an EBX value is a material reference, and the packed material value it stands for:
     /// a MaterialContainerPair reference (Frostbite 2) or a MaterialDecl (Frostbite 2013.2).
     /// </summary>
