@@ -52,6 +52,61 @@ namespace RimeLib.Cmd.Commands.Game
 
             p_Writer.WriteLine($"{s_Checked} texture(s) in {Path.Name}: {s_Checked - s_Problems.Count} fine, {s_Problems.Count} the renderer would refuse.");
 
+            // A texture the level also ships: the client ends up with one header and one chunk per name and id, and
+            // ours must agree with the game's or the pair it creates from is mismatched (CreateTexture2D E_INVALIDARG at
+            // the GAZ-3937 Vodnik on MP_007, which ships the Vodnik itself).
+            var s_Clashes = new List<string>();
+            foreach (var (s_Key, s_Resource) in s_Mounter.GetResources())
+            {
+                var s_OursTex = s_Resource.Variants.FirstOrDefault(p_V => Ours(p_V) && p_V.GetResourceType() == ResourceType.DxTexture);
+                if (s_OursTex == null)
+                    continue;
+                var s_Header = MountedTextures.Read(s_OursTex);
+                foreach (var s_Game in s_Resource.Variants.Where(p_V => !Ours(p_V)))
+                {
+                    var s_GameHeader = MountedTextures.Read(s_Game);
+                    if (!s_GameHeader.AsSpan().SequenceEqual(s_Header))
+                    {
+                        string s_Why;
+                        try
+                        {
+                            var s_A = s_Codec.Decode(s_Key, s_Header, Array.Empty<byte>());
+                            var s_B = s_Codec.Decode(s_Key, s_GameHeader, Array.Empty<byte>());
+                            s_Why = $"ours {s_A.Format} {s_A.Width}x{s_A.Height} mips {s_A.MipCount} from {s_A.MipBaseIndex} chunk {s_A.ChunkId}, "
+                                + $"{s_Game.GetContainedBundle()}'s {s_B.Format} {s_B.Width}x{s_B.Height} mips {s_B.MipCount} from {s_B.MipBaseIndex} chunk {s_B.ChunkId}";
+                        }
+                        catch (Exception s_Ex)
+                        {
+                            s_Why = "headers differ (" + s_Ex.Message + ")";
+                        }
+                        s_Clashes.Add($"{s_Key}: {s_Why}");
+                        break;
+                    }
+                }
+            }
+
+            // ...and a chunk the game also ships must be the same slice of the same bytes.
+            foreach (var (s_Id, s_Chunk) in s_Mounter.GetChunks())
+            {
+                var s_Mine = s_Chunk.Variants.Where(p_V => Ours(p_V)).ToList();
+                // A whole copy (from offset 0) holds every slice a level ships of it: a level keeping only the low
+                // mips' tail is the usual shape, not a clash.
+                if (s_Mine.Count == 0 || s_Mine.Any(p_M => Slice(p_M).StartsWith("offset 0 ", StringComparison.Ordinal)))
+                    continue;
+                foreach (var s_Game in s_Chunk.Variants.Where(p_V => !Ours(p_V) && p_V.GetContainedBundle() != null))
+                {
+                    var s_Theirs = Slice(s_Game);
+                    if (s_Mine.Any(p_M => Slice(p_M) == s_Theirs))
+                        continue;
+                    s_Clashes.Add($"chunk {s_Id}: ours {Slice(s_Mine[0])}, {s_Game.GetContainedBundle()}'s {s_Theirs}");
+                    break;
+                }
+            }
+
+            p_Writer.WriteLine($"{s_Clashes.Count} texture(s) or chunk(s) that differ from the game's own copy (a level that ships it too loads both).");
+            foreach (var s_Clash in s_Clashes.Take(List))
+                p_Writer.WriteLine($"  {s_Clash}");
+
             // Every LOD of every mesh streams its own chunk; one the superbundle does not carry draws nothing (the
             // client holds the entity and shows no geometry at that LOD: the BTR-90's LOD 0 and 1, 2026-12-19).
             var s_MeshConverter = EngineInterfaceRegistry.Create<RimeLib.Mesh.IMeshConverter>(s_Mounter.GetEngineType());
@@ -111,6 +166,18 @@ namespace RimeLib.Cmd.Commands.Game
             foreach (var (s_Where, s_Set) in s_Unshipped.OrderByDescending(p_W => p_W.Value.Count).Take(List))
                 p_Writer.WriteLine($"  {s_Set.Count} only in {s_Where}: {string.Join(" ", s_Set.Take(4))}{(s_Set.Count > 4 ? " ..." : "")}");
             return s_Problems.Count == 0 && s_Missing == 0 && s_MeshProblems.Count == 0;
+        }
+
+        /// <summary>A chunk variant's slice of its payload, as far as the variant's kind reports it.</summary>
+        private static string Slice(IChunkVariant p_V)
+        {
+            static string Of(Func<uint> p_Get)
+            {
+                try { return p_Get().ToString(); }
+                catch (NotImplementedException) { return "?"; }
+            }
+
+            return $"offset {Of(p_V.GetLogicalOffset)} size {Of(p_V.GetLogicalSize)} range {Of(p_V.GetRangeStart)}-{Of(p_V.GetRangeEnd)}";
         }
 
         /// <summary>Where the game keeps a chunk: its superbundles, and whether in a bundle or loose in the superbundle.</summary>
