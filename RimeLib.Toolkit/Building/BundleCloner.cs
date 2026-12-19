@@ -1,6 +1,8 @@
 using RimeLib.Content.Building;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
+using RimeLib.Frostbite.Core;
+using RimeLib.Frostbite.Db;
 
 namespace RimeLib.Toolkit.Building;
 
@@ -29,7 +31,25 @@ public static class BundleCloner
     {
         var s_Complete = true;
 
-        foreach (var (s_Guid, s_Hash) in p_Mounter.GetChunksWithHashInBundle(p_Bundle))
+        // A non-CAS bundle (BF3's expansion content) keeps its chunkMeta records apart from its chunks, so its chunks
+        // carry no record of their own and GetChunksWithHashInBundle lists none of them: a clone of xp3_alborz had 0
+        // of its ~2500 chunks. Every chunk goes in with the record the game ships beside it.
+        var s_NonCas = p_Mounter.GetChunksWithBundleMeta(p_Bundle);
+        foreach (var (s_Guid, s_Meta) in s_NonCas ?? (IReadOnlyList<(GUID Guid, DbObject? Meta)>)Array.Empty<(GUID, DbObject?)>())
+        {
+            if (!p_Mounter.TryGetChunk(s_Guid, out var s_Chunk))
+            {
+                p_Problems.Add($"Could not find chunk {s_Guid.ToString("D")}.");
+                s_Complete = false;
+                continue;
+            }
+
+            p_Target.WithChunk(s_Guid, s_Chunk.Variants.FirstOrDefault(p_V => p_V.IsInBundle(p_Bundle)) ?? s_Chunk.FirstVariant);
+            if (s_Meta != null)
+                p_Target.WithChunkMeta(s_Guid, s_Meta);
+        }
+
+        foreach (var (s_Guid, s_Hash) in s_NonCas == null ? p_Mounter.GetChunksWithHashInBundle(p_Bundle) : Enumerable.Empty<(GUID Guid, int AssetNameHash)>())
         {
             if (!p_Mounter.TryGetChunk(s_Guid, out var s_Chunk))
             {

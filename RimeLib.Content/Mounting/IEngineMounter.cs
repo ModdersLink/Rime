@@ -222,6 +222,14 @@ namespace RimeLib.Content.Mounting
         }
 
         /// <summary>
+        /// A bundle's chunks with its chunkMeta records, in the order the game ships them, for a bundle whose records
+        /// are not paired with its chunks (BF3's non-CAS bundles: all expansion content). Record i is not chunk i's:
+        /// the engine reads the list as a set keyed by h32. Writing record i beside chunk i therefore reproduces the
+        /// game's bundle. Null for a bundle whose chunks carry their own record (<see cref="GetChunksWithHashInBundle"/>).
+        /// </summary>
+        IReadOnlyList<(GUID Guid, DbObject? Meta)>? GetChunksWithBundleMeta(string p_Bundle) => null;
+
+        /// <summary>
         /// Try to get a mounted partition. The partition will be provided in an output parameter.
         /// </summary>
         /// <param name="p_Path">The path to the partition.</param>
