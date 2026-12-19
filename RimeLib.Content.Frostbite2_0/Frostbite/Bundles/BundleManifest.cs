@@ -45,7 +45,7 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Bundles
         public RimeReader GetReader()
         {
             // Figure out which endianness our readers should have.
-            var s_Endianness = (ContainedSuperbundle.Toc.Layout.Cas.HasValue && ContainedSuperbundle.Toc.Layout.Cas.Value) ? Endianness.LittleEndian : Endianness.BigEndian;
+            var s_Endianness = ContainedSuperbundle.PayloadEndianness;
 
             var s_SbPath = ContainedSuperbundle.Path + ".sb";
 
@@ -134,7 +134,7 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Bundles
         public RimeReader GetReader()
         {
             // Figure out which endianness our readers should have.
-            var s_Endianness = (ContainedSuperbundle.Toc.Layout.Cas.HasValue && ContainedSuperbundle.Toc.Layout.Cas.Value) ? Endianness.LittleEndian : Endianness.BigEndian;
+            var s_Endianness = ContainedSuperbundle.PayloadEndianness;
 
             var s_SbPath = ContainedSuperbundle.Path + ".sb";
 
@@ -229,7 +229,7 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Bundles
         public override RimeReader GetReader()
         {
             // Figure out which endianness our readers should have.
-            var s_Endianness = (ContainedSuperbundle.Toc.Layout.Cas.HasValue && ContainedSuperbundle.Toc.Layout.Cas.Value) ? Endianness.LittleEndian : Endianness.BigEndian;
+            var s_Endianness = ContainedSuperbundle.PayloadEndianness;
 
             var s_SbPath = ContainedSuperbundle.Path + ".sb";
 
