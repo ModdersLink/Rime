@@ -9,6 +9,7 @@ using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Frostbite.Db;
+using RimeLib.Mesh.Sets;
 using RimeLib.Texture.Images;
 
 namespace RimeLib.Cmd.Commands.Game
@@ -52,6 +53,31 @@ namespace RimeLib.Cmd.Commands.Game
             }
 
             p_Writer.WriteLine($"{s_Checked} texture(s) in {Path.Name}: {s_Checked - s_Problems.Count} fine, {s_Problems.Count} the renderer would refuse.");
+
+            // Every LOD of every mesh streams its own chunk; one the superbundle does not carry draws nothing (the
+            // client holds the entity and shows no geometry at that LOD: the BTR-90's LOD 0 and 1, 2026-12-19).
+            var s_MeshCodec = EngineInterfaceRegistry.Create<RimeLib.Mesh.Sets.IMeshSetCodec>(s_Mounter.GetEngineType());
+            var s_MeshProblems = new List<string>();
+            int s_Meshes = 0;
+            foreach (var (s_Key, s_Resource) in s_Mounter.GetResources())
+            {
+                foreach (var s_Variant in s_Resource.Variants.Where(p_V => Ours(p_V) && p_V.GetResourceType() == ResourceType.MeshSet))
+                {
+                    ++s_Meshes;
+                    foreach (var (s_Id, s_Lod) in s_MeshCodec.Decode(MeshSetPayload.Read(s_Variant)).Lods.Select((p_L, l) => (p_L.ChunkId, l)))
+                    {
+                        if (s_Id == GUID.Empty)
+                            continue;
+                        if (!s_Mounter.TryGetChunk(s_Id, out var s_Chunk))
+                            s_MeshProblems.Add($"{s_Key} LOD {s_Lod}: chunk {s_Id} is not mounted anywhere");
+                        else if (!s_Chunk.Variants.Any(p_V => Ours(p_V)))
+                            s_MeshProblems.Add($"{s_Key} LOD {s_Lod}: chunk {s_Id} is not carried (the game has it only in {Holders(s_Chunk)})");
+                    }
+                }
+            }
+            p_Writer.WriteLine($"{s_Meshes} mesh(es): {s_MeshProblems.Count} LOD chunk(s) not carried.");
+            foreach (var s_Problem in s_MeshProblems.Take(List))
+                p_Writer.WriteLine($"  {s_Problem}");
             foreach (var s_Problem in s_Problems.Take(List))
                 p_Writer.WriteLine($"  {s_Problem}");
 
@@ -86,8 +112,12 @@ namespace RimeLib.Cmd.Commands.Game
             p_Writer.WriteLine($"{s_Named} texture(s) named by the carried shader databases: {s_Missing} not carried.");
             foreach (var (s_Where, s_Set) in s_Unshipped.OrderByDescending(p_W => p_W.Value.Count).Take(List))
                 p_Writer.WriteLine($"  {s_Set.Count} only in {s_Where}: {string.Join(" ", s_Set.Take(4))}{(s_Set.Count > 4 ? " ..." : "")}");
-            return s_Problems.Count == 0 && s_Missing == 0;
+            return s_Problems.Count == 0 && s_Missing == 0 && s_MeshProblems.Count == 0;
         }
+
+        /// <summary>Where the game keeps a chunk: its superbundles, and whether in a bundle or loose in the superbundle.</summary>
+        private static string Holders(IMountedObject<IChunkVariant> p_Chunk) =>
+            string.Join(", ", p_Chunk.Variants.Select(p_V => p_V.GetContainedSuperbundle() + (p_V.GetContainedBundle() == null ? " (loose)" : "")).Distinct().Take(4));
 
         private static string? Check(IEngineMounter p_Mounter, ITextureCodec p_Codec, string p_Name, IResourceVariant p_Variant,
             Func<IObjectVariant, bool> p_Ours)
@@ -119,6 +149,8 @@ namespace RimeLib.Cmd.Commands.Game
 
             // The copy this superbundle carries is the one the client streams when it has one.
             var s_Own = s_Chunk.Variants.Where(p_V => p_Ours(p_V)).ToList();
+            if (s_Own.Count == 0)
+                return $"chunk {s_Image.ChunkId} is not carried (the game has it only in {Holders(s_Chunk)}): {s_Shape}";
             var s_Whole = s_Own.FirstOrDefault(p_V => p_V.GetLogicalOffset() == 0) ?? s_Own.FirstOrDefault()
                 ?? MountedTextures.WholeChunk(p_Mounter, s_Image.ChunkId);
             long s_Size;
