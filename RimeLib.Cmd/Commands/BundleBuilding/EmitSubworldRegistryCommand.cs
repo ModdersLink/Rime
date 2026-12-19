@@ -21,7 +21,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
         [CommandArgument(Description = "SubWorldData.Name, e.g. Levels/VehMenu/m1abrams (cosmetic; the loader keys off PartitionName).")]
         public string? SubWorldName { get; set; }
 
-        [CommandArgument(Description = "'mvdbonly' emits only the MVDB and leaves the other registries empty, for a SubWorld realized through SWROD. Omit or '-' for the full closure.")]
+        [CommandArgument(Optional = true, Description = "'mvdbonly' emits only the MVDB and leaves the other registries empty, for a SubWorld realized through SWROD. Omit or '-' for the full closure.")]
         public string? Mode { get; set; }
 
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
