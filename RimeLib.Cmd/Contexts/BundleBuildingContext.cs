@@ -291,9 +291,11 @@ namespace RimeLib.Cmd.Contexts
             m_Builder.WithChunk(p_Guid, new SbBuildingContext.ChunkFileReader(((SbBuildingContext)Parent!).EngineType, p_File.FullName, p_AssetHash, p_FirstMip));
         }
 
-        internal void AddChunk(GUID p_Guid, IChunkObject p_Object)
+        internal void AddChunk(GUID p_Guid, IChunkObject p_Object, RimeLib.Frostbite.Db.DbObject? p_Meta = null)
         {
             m_Builder.WithChunk(p_Guid, p_Object);
+            if (p_Meta != null)
+                m_Builder.WithChunkMeta(p_Guid, p_Meta);
         }
 
         internal void RemoveChunk(GUID p_Guid)

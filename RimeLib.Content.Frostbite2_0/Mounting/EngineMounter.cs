@@ -56,6 +56,9 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
 
         private readonly ConcurrentDictionary<GUID, IMountedObject<IChunkVariant>> m_MountedChunks = new();
 
+        // Every mounted bundle's chunkMeta records, by h32. See IEngineMounter.TryGetChunkMeta.
+        private readonly ConcurrentDictionary<int, ChunkEntry.ChunkMetaEntry> m_ChunkMetaByHash = new();
+
         private readonly HashSet<string> m_MountedSuperbundles = new HashSet<string>();
         private readonly HashSet<string> m_MountedBundles = new HashSet<string>();
 
@@ -337,6 +340,21 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
 
             p_Resource = null;
             return false;
+        }
+
+        public bool TryGetChunkMeta(int p_AssetNameHash, [NotNullWhen(true)] out DbObject? p_Meta)
+        {
+            p_Meta = m_ChunkMetaByHash.TryGetValue(p_AssetNameHash, out var s_Entry) ? DbObjectConverter.ToDbObject(s_Entry) : null;
+            return p_Meta != null;
+        }
+
+        private void IndexChunkMeta(IEnumerable<ChunkEntry.ChunkMetaEntry>? p_Records)
+        {
+            if (p_Records == null)
+                return;
+            foreach (var s_Record in p_Records)
+                if (s_Record.AssetNameHash != 0)
+                    m_ChunkMetaByHash.TryAdd(s_Record.AssetNameHash, s_Record);
         }
 
         public bool TryGetChunk(GUID p_GUID, [NotNullWhen(true)] out IMountedObject<IChunkVariant>? p_Chunk)
@@ -1048,6 +1066,8 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
 
         protected bool MountCasBundle(CasBundleEntry p_Bundle)
         {
+            IndexChunkMeta(p_Bundle.Bundle.ChunkMeta);
+
             // Mount all resources.
             foreach (var s_Resource in p_Bundle.Bundle.ResourceEntries)
             {
@@ -1163,6 +1183,8 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
 
         protected bool MountEmbeddedBundle(BundleManifest p_Bundle)
         {
+            IndexChunkMeta(p_Bundle.ChunkMeta);
+
             // Mount all resources.
             foreach (var s_Resource in p_Bundle.Resources)
             {

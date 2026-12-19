@@ -2,6 +2,7 @@
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
+using RimeLib.Frostbite.Db;
 
 namespace RimeLib.Content.Building
 {
@@ -24,6 +25,12 @@ namespace RimeLib.Content.Building
         /// Chunks
         /// </summary>
         public Dictionary<GUID, IChunkObject> Chunks { get; }
+
+        /// <summary>
+        /// The chunkMeta record to write for a chunk whose own object carries none, typically the
+        /// game's record for the texture that streams from it (see IEngineMounter.TryGetChunkMeta).
+        /// </summary>
+        public Dictionary<GUID, DbObject> ChunkMeta { get; }
 
         /// <summary>
         /// Ebx Partitions
@@ -53,6 +60,7 @@ namespace RimeLib.Content.Building
 
             Resources = new Dictionary<string, IResourceObject>();
             Chunks = new Dictionary<GUID, IChunkObject>();
+            ChunkMeta = new Dictionary<GUID, DbObject>();
             Partitions = new Dictionary<string, IReadableObject>();
             Dbx = new Dictionary<string, IReadableObject>();
             DependencyBundles = new List<string>();

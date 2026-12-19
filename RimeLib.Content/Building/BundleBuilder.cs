@@ -47,6 +47,12 @@ namespace RimeLib.Content.Building
             return this;
         }
 
+        public BundleBuilder WithChunkMeta(GUID p_Guid, RimeLib.Frostbite.Db.DbObject p_Meta)
+        {
+            m_Descriptor.ChunkMeta[p_Guid] = p_Meta;
+            return this;
+        }
+
         public BundleBuilder WithPartition(string p_Path, IReadableObject p_Partition)
         {
             m_Descriptor.Partitions[p_Path.ToLowerInvariant()] = p_Partition;

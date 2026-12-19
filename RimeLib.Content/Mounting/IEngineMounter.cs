@@ -210,6 +210,18 @@ namespace RimeLib.Content.Mounting
         bool TryGetChunk(GUID p_GUID, [NotNullWhen(true)] out IMountedObject<IChunkVariant>? p_Chunk);
 
         /// <summary>
+        /// The game's chunkMeta record for a resource, by h32 (the resource name's HashQuick). A
+        /// texture that streams from a chunk finds the record by its own name: without it the engine
+        /// does not load the texture from its base mip. Records are per bundle in the game, not per
+        /// chunk, so a chunk's variants need not carry the record of the texture that uses it.
+        /// </summary>
+        bool TryGetChunkMeta(int p_AssetNameHash, [NotNullWhen(true)] out DbObject? p_Meta)
+        {
+            p_Meta = null;
+            return false;
+        }
+
+        /// <summary>
         /// Try to get a mounted partition. The partition will be provided in an output parameter.
         /// </summary>
         /// <param name="p_Path">The path to the partition.</param>

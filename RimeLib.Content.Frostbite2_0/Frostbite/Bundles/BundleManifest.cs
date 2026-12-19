@@ -410,6 +410,13 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Bundles
         public List<ResourceEntry> Resources { get; set; } = new List<ResourceEntry>();
         public List<BundleChunkEntry> Chunks { get; set; } = new List<BundleChunkEntry>();
 
+        /// <summary>
+        /// The bundle's chunkMeta records. They are not parallel to <see cref="Chunks"/>: the engine
+        /// reads them as a set keyed by h32, the name hash of the resource (a texture) that streams
+        /// from a chunk, and a texture finds its record by its own name.
+        /// </summary>
+        public IReadOnlyList<Chunks.ChunkEntry.ChunkMetaEntry> ChunkMeta => m_ChunkMeta;
+
         public SuperbundleEntry ContainedSuperbundle { get; set; }
         public BundleInfo ContainedBundle { get; set; }
         public BundleInfo? PatchBundle { get; set; }
@@ -560,9 +567,8 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Bundles
                 // Get the chunk info.
                 var s_ChunkEntry = m_Chunks[i];
 
-                // TODO: This is not the right chunkMeta.
-                // Get the chunk meta. 
-                //var s_ChunkMeta = m_ChunkMeta[i];
+                // No meta per chunk here: this bundle's chunkMeta list is keyed by resource name
+                // hash, not chunk position (see ChunkMeta).
 
                 // Get the data offset for this entry.
                 var s_Offset = p_Reader.Position;

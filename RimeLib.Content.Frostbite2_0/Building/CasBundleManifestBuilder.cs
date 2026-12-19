@@ -407,8 +407,12 @@ namespace RimeLib.Content.Frostbite2_0.Building
 
                 ChunkEntry.ChunkMetaEntry s_ChunkMeta;
 
-                // Copy the chunk meta if it exists
-                if (s_ChunkObject.TryGetMeta(out DbObject? s_MetaData))
+                // The record carried for the chunk's owner wins, then the chunk's own.
+                if (m_Descriptor.ChunkMeta.TryGetValue(s_ChunkId, out var s_OwnedMeta))
+                {
+                    s_ChunkMeta = DbObjectConverter.FromDbObject<ChunkEntry.ChunkMetaEntry>(s_OwnedMeta);
+                }
+                else if (s_ChunkObject.TryGetMeta(out DbObject? s_MetaData))
                 {
                     s_ChunkMeta = DbObjectConverter.FromDbObject<ChunkEntry.ChunkMetaEntry>(s_MetaData);
                 }

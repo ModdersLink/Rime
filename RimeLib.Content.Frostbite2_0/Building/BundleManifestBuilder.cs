@@ -145,7 +145,9 @@ namespace RimeLib.Content.Frostbite2_0.Building
                     // Set metadata data.
                     var s_MetaObject = new DbObject();
 
-                    if (s_ChunkObject.TryGetMeta(out var s_ChunkMetaEntry))
+                    if (m_Descriptor.ChunkMeta.TryGetValue(s_GUID, out var s_Owned))
+                        s_MetaObject = s_Owned;
+                    else if (s_ChunkObject.TryGetMeta(out var s_ChunkMetaEntry))
                         s_MetaObject = s_ChunkMetaEntry;
                     else
                     {

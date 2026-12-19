@@ -448,16 +448,25 @@ namespace RimeLib.Cmd
             // The variant that carries the owner's name hash is the one the game's own bundle ships.
             // It is ranged to exactly the slice that resource asks for. Any other variant is a
             // different slice of the same payload and reads the wrong bytes.
+            //
+            // The chunkMeta record is the owner's, not the chunk's: the engine keys it by the owner's
+            // name hash and a texture without one is streamed up from its tail mip, which D3D
+            // refuses. Bundles the game builds without CAS (all of BF3's expansion content) keep
+            // their records apart from their chunks, so no variant carries it; the game's record for
+            // the owner is carried instead.
             IChunkVariant? s_Variant = null;
+            RimeLib.Frostbite.Db.DbObject? s_Meta = null;
             if (!string.IsNullOrEmpty(p_AssetName))
             {
                 var s_Hash = (int)RimeLib.Frostbite.Utils.HashQuick(p_AssetName!);
                 s_Variant = s_Chunk.Variants.FirstOrDefault(p_V => p_V.GetAssetNameHash() == s_Hash);
+                if (s_Variant == null)
+                    m_Mounter.TryGetChunkMeta(s_Hash, out s_Meta);
             }
 
             s_Variant ??= s_Chunk.Variants.FirstOrDefault(p_V => p_V.GetAssetNameHash() != null) ?? s_Chunk.FirstVariant;
 
-            m_Context.AddChunk(p_Id, s_Variant);
+            m_Context.AddChunk(p_Id, s_Variant, s_Meta);
             m_AddedChunks++;
             m_Log.WriteLine($"CHNK {p_Id} <- {p_Origin}");
         }

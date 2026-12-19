@@ -103,6 +103,33 @@ namespace RimeLib.Cmd.Commands.Game
                 }
             }
 
+            // Every chunk carried whole must be the game's bytes: a copy read wrong out of its source (a loose chunk
+            // superbundle, an inline expansion one) ships garbage the client dies parsing.
+            int s_Compared = 0;
+            var s_Corrupt = new List<string>();
+            foreach (var (s_Id, s_Chunk) in s_Mounter.GetChunks())
+            {
+                var s_Mine = s_Chunk.Variants.FirstOrDefault(p_V => Ours(p_V) && Slice(p_V).StartsWith("offset 0 ", StringComparison.Ordinal));
+                var s_Game = s_Chunk.Variants.FirstOrDefault(p_V => !Ours(p_V) && Slice(p_V).StartsWith("offset 0 ", StringComparison.Ordinal));
+                if (s_Mine == null || s_Game == null)
+                    continue;
+                ++s_Compared;
+                try
+                {
+                    var s_A = MountedTextures.Read(s_Mine);
+                    var s_B = MountedTextures.Read(s_Game);
+                    if (!s_A.AsSpan().SequenceEqual(s_B))
+                        s_Corrupt.Add($"chunk {s_Id}: ours {s_A.Length} bytes, {s_Game.GetContainedSuperbundle()}{(s_Game.GetContainedBundle() == null ? " (loose)" : "")} {s_B.Length} bytes, first difference at {FirstDifference(s_A, s_B)}");
+                }
+                catch (Exception s_Ex)
+                {
+                    s_Corrupt.Add($"chunk {s_Id}: unreadable ({s_Ex.GetType().Name}: {s_Ex.Message})");
+                }
+            }
+            p_Writer.WriteLine($"{s_Compared} whole chunk(s) compared with the game's: {s_Corrupt.Count} differ.");
+            foreach (var s_Line in s_Corrupt.Take(List))
+                p_Writer.WriteLine($"  {s_Line}");
+
             p_Writer.WriteLine($"{s_Clashes.Count} texture(s) or chunk(s) that differ from the game's own copy (a level that ships it too loads both).");
             foreach (var s_Clash in s_Clashes.Take(List))
                 p_Writer.WriteLine($"  {s_Clash}");
@@ -165,7 +192,35 @@ namespace RimeLib.Cmd.Commands.Game
             p_Writer.WriteLine($"{s_Named} texture(s) named by the carried shader databases: {s_Missing} not carried.");
             foreach (var (s_Where, s_Set) in s_Unshipped.OrderByDescending(p_W => p_W.Value.Count).Take(List))
                 p_Writer.WriteLine($"  {s_Set.Count} only in {s_Where}: {string.Join(" ", s_Set.Take(4))}{(s_Set.Count > 4 ? " ..." : "")}");
-            return s_Problems.Count == 0 && s_Missing == 0 && s_MeshProblems.Count == 0;
+            return s_Problems.Count == 0 && s_Missing == 0 && s_MeshProblems.Count == 0 && s_Corrupt.Count == 0;
+        }
+
+        private static readonly HashSet<TexturePixelFormat> s_BlockCompressed = new()
+        {
+            TexturePixelFormat.Dxt1, TexturePixelFormat.Dxt1A, TexturePixelFormat.Dxt3, TexturePixelFormat.Dxt5, TexturePixelFormat.Dxt5A,
+            TexturePixelFormat.Dxn, TexturePixelFormat.Bc7, TexturePixelFormat.NormalDxn, TexturePixelFormat.NormalDxt1,
+            TexturePixelFormat.NormalDxt5, TexturePixelFormat.NormalDxt5Rga,
+        };
+
+        /// <summary>The first tail size the engine would create that D3D refuses, streaming up from one mip.</summary>
+        private static string? TailProblem(TextureImage p_Image)
+        {
+            for (var n = 1; n <= p_Image.MipCount; n++)
+            {
+                int s_W = p_Image.Width >> (p_Image.MipCount - n), s_H = p_Image.Height >> (p_Image.MipCount - n);
+                if (s_W < 1 || s_H < 1 || (s_BlockCompressed.Contains(p_Image.Format) && (s_W % 4 != 0 || s_H % 4 != 0)))
+                    return $"{n} mip(s) make a {s_W}x{s_H} {p_Image.Format} texture";
+            }
+            return null;
+        }
+
+        private static int FirstDifference(byte[] p_A, byte[] p_B)
+        {
+            var s_N = System.Math.Min(p_A.Length, p_B.Length);
+            for (var i = 0; i < s_N; i++)
+                if (p_A[i] != p_B[i])
+                    return i;
+            return s_N;
         }
 
         /// <summary>A chunk variant's slice of its payload, as far as the variant's kind reports it.</summary>
@@ -232,6 +287,17 @@ namespace RimeLib.Cmd.Commands.Game
             var s_Want = p_Codec.ChunkSize(s_Image);
             if (s_Whole.GetLogicalOffset() == 0 && s_Size != s_Want)
                 return $"chunk {s_Image.ChunkId} ({(s_Own.Count > 0 ? "ours" : "the game's")}) is {s_Size} bytes, the header gives {s_Want}: {s_Shape}";
+
+            // The engine force-loads a texture from its base mip only when the bundle's chunkMeta has a record for
+            // it (h32 = the texture's name hash). Without one it streams up from the smallest tail mip, taking
+            // width >> (mips - n) unclamped: 0 for a non-square texture, under 4 for a block-compressed one, and
+            // CreateTexture2D refuses it (E_INVALIDARG; hidden while the chunk could not be read at all).
+            var s_NameHash = (int)RimeLib.Frostbite.Utils.HashQuick(p_Name);
+            if (!s_Own.Any(p_C => p_C.GetAssetNameHash() == s_NameHash))
+            {
+                var s_Tail = TailProblem(s_Image);
+                return $"chunk {s_Image.ChunkId} has no chunkMeta record for it (h32 {(uint)s_NameHash:X8}; ours carry {string.Join(", ", s_Own.Select(p_C => p_C.GetAssetNameHash() is { } h ? ((uint)h).ToString("X8") : "none").Distinct())}), so it streams up from its tail{(s_Tail != null ? ": " + s_Tail : "")}: {s_Shape}; game copies: {string.Join("; ", s_Chunk.Variants.Where(p_V => !p_Ours(p_V)).Select(p_V => $"{p_V.GetContainedSuperbundle()}/{p_V.GetContainedBundle() ?? "(loose)"} h32 {(p_V.GetAssetNameHash() is { } h ? ((uint)h).ToString("X8") : "none")}").Take(6))}";
+            }
 
             foreach (var s_Copy in s_Own)
             {
