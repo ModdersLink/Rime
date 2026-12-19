@@ -21,8 +21,12 @@ public static class BundleCloner
     /// Partitions (by name, any case) to write differently: a replacement takes the original's place (same name and
     /// position); null leaves the partition out (its dbx entry too).
     /// </param>
+    /// <param name="p_IncludeDbx">
+    /// Also copy the bundle's dbx entries (the editor's text form of the EBX). The engine never fetches them, so a
+    /// bundle built to be loaded leaves them out; keep them only for a clone that must list what retail lists.
+    /// </param>
     public static bool CloneInto(IEngineMounter p_Mounter, string p_Bundle, BundleBuilder p_Target, ICollection<string> p_Problems,
-        IReadOnlyDictionary<string, IReadableObject?>? p_Replace = null)
+        IReadOnlyDictionary<string, IReadableObject?>? p_Replace = null, bool p_IncludeDbx = false)
     {
         var s_Complete = true;
         var s_Unpaired = new Queue<DbObject>(p_Mounter.GetUnpairedChunkMeta(p_Bundle));
@@ -81,6 +85,9 @@ public static class BundleCloner
 
             p_Target.WithPartition(s_Partition.OriginalName, s_Partition.VariantIn(p_Bundle));
         }
+
+        if (!p_IncludeDbx)
+            return s_Complete;
 
         // Dbx entries, where the engine mounts them, in the bundle's order.
         var s_Dbx = p_Mounter.GetDbxPartitions();
