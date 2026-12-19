@@ -193,6 +193,7 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<BuildEmitterSystemCommand>();
             RegisterCommand<AddTemplateVisualTerrainCommand>();
             RegisterCommand<ClonePartitionFreshCommand>();
+            RegisterCommand<ForkPartitionsCommand>();
             RegisterCommand<MeshVariationDbAddEntryCommand>();
             RegisterCommand<MeshVariationDbAddAllCommand>();
             RegisterCommand<StripSbLevelChunksCommand>();
