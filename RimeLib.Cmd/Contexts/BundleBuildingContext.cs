@@ -167,6 +167,7 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<AddVariationEntriesCommand>();
             RegisterCommand<BuildShaderDatabaseCommand>();
             RegisterCommand<CollectDrawnShadersCommand>();
+            RegisterCommand<ShaderCoverageCommand>();
             RegisterCommand<BuildMaterialGridCommand>();
             RegisterCommand<CompareRegistryContainersCommand>();
             RegisterCommand<EmitSubworldRegistryCommand>();
