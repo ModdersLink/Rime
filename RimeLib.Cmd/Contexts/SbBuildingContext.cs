@@ -325,6 +325,14 @@ namespace RimeLib.Cmd.Contexts
             foreach (var s_Warning in RimeLib.Toolkit.Building.SuperbundleOutput.Write(m_Builder, m_OutPath, m_SbName, s_Catalog))
                 p_Writer.WriteLine($"Warning: {s_Warning}");
 
+            // Per bundle, what ships inline and what reads the player's install: the inline part is what a
+            // mod adds to the client's memory when the bundle loads.
+            foreach (var (s_Bundle, s_Kinds) in m_Builder.GameContentReport.Bundles)
+            {
+                foreach (var (s_Kind, s_Tally) in s_Kinds)
+                    p_Writer.WriteLine($"CONTENT {s_Bundle} {s_Kind} refs={s_Tally.Refs} ref_bytes={s_Tally.RefBytes} inline={s_Tally.Inline} inline_bytes={s_Tally.InlineBytes}");
+            }
+
             if (s_RefsOnly)
             {
                 var s_Report = m_Builder.GameContentReport;

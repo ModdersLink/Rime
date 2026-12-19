@@ -23,11 +23,23 @@ namespace RimeLib.Cmd
     /// Anything a dependency bundle already carries is skipped, so the level's own copy wins and
     /// nothing is registered twice. What the bundle already holds counts as done, so adding a
     /// second root does not re-walk the first one's closure.
+    ///
+    /// A root's partitions go into the bundle dependencies first: each after every partition it
+    /// references (cycles broken where they close). Frostbite wants what a partition references
+    /// loaded before it, and a bundle in walk order (the root first) wedges the server once enough
+    /// textures come late.
     /// </summary>
     internal sealed class PartitionClosure
     {
         /// <summary>What one root added, and the references it could not resolve.</summary>
-        public sealed record Result(int Partitions, int Resources, int Chunks, int Meshes, int Skipped, int Walked, IReadOnlyList<string> Unresolved);
+        public sealed record Result(string Root, int Partitions, int Resources, int Chunks, int Meshes, int Skipped, int Walked, IReadOnlyList<string> Unresolved, IReadOnlyList<string> Terrains)
+        {
+            /// <summary>Where the root was added from ("superbundle / bundle"); null when it was not added.</summary>
+            public string? RootSource { get; init; }
+        }
+
+        private const string c_StreamingTree = ".streamingtree";
+        private static readonly string[] c_TerrainParts = ["", c_StreamingTree, ".visual", ".decals"];
 
         private readonly Queue<string> m_PartitionQueue = new();
         private readonly Queue<string> m_ResourceQueue = new();
@@ -38,10 +50,20 @@ namespace RimeLib.Cmd
         private readonly HashSet<string> m_SeenPartitions = new(StringComparer.OrdinalIgnoreCase);
         // The partition that first referenced each queued one, for the log.
         private readonly Dictionary<string, string> m_ReferencedFrom = new(StringComparer.OrdinalIgnoreCase);
+        // The same for resources, for the terrains a closure leaves out.
+        private readonly Dictionary<string, string> m_ResourceFrom = new(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> m_SeenResources = new(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<GUID> m_SeenChunks = new();
 
         private readonly List<string> m_Unresolved = new();
+        private readonly List<string> m_Terrains = new();
+        private string? m_Root;
+        private string? m_RootSource;
+
+        // This root's partitions, in walk order, added to the bundle dependencies first at the end.
+        private readonly List<(string Name, IObjectVariant Variant)> m_Pending = new();
+        // What each walked partition ("p:") or resource ("r:") references, for that order.
+        private readonly Dictionary<string, List<string>> m_Edges = new(StringComparer.OrdinalIgnoreCase);
 
         private HashSet<string> m_ExcludedPartitions = new(StringComparer.OrdinalIgnoreCase);
         private HashSet<string> m_ExcludedResources = new(StringComparer.OrdinalIgnoreCase);
@@ -136,10 +158,14 @@ namespace RimeLib.Cmd
         /// <summary>Adds the named partition, even if the bundle already holds it, and its closure.</summary>
         public Result Add(string p_Name)
         {
+            m_Pending.Clear();
+            m_Edges.Clear();
+            m_Terrains.Clear();
             m_PartitionQueue.Clear();
             m_ResourceQueue.Clear();
             m_ChunkQueue.Clear();
             m_ReferencedFrom.Clear();
+            m_ResourceFrom.Clear();
             m_Unresolved.Clear();
             m_AddedPartitions = m_AddedResources = m_AddedChunks = m_AddedMeshes = m_Skipped = m_Walked = 0;
 
@@ -150,7 +176,9 @@ namespace RimeLib.Cmd
             m_SeenResources.UnionWith(m_Context.GetResources().Keys);
             m_SeenChunks.UnionWith(m_Context.GetChunks().Keys);
 
-            var s_Root = p_Name.ToLowerInvariant();
+            var s_Root = ResolveRoot(p_Name);
+            m_Root = s_Root;
+            m_RootSource = null;
             m_SeenPartitions.Remove(s_Root);
             m_PartitionQueue.Enqueue(s_Root);
 
@@ -169,7 +197,99 @@ namespace RimeLib.Cmd
                 }
             }
 
-            return new Result(m_AddedPartitions, m_AddedResources, m_AddedChunks, m_AddedMeshes, m_Skipped, m_Walked, m_Unresolved.ToList());
+            foreach (var (s_Name, s_Variant) in DependenciesFirst(s_Root))
+                m_Context.AddPartition(s_Name, s_Variant);
+
+            return new Result(s_Root, m_AddedPartitions, m_AddedResources, m_AddedChunks, m_AddedMeshes, m_Skipped, m_Walked, m_Unresolved.ToList(), m_Terrains.ToList())
+            {
+                RootSource = m_RootSource,
+            };
+        }
+
+        /// <summary>
+        /// A root as a partition name: a name is used as it is, and a partition GUID (what a level save
+        /// records for each placed blueprint) is looked up. A GUID that names nothing stays a GUID, and
+        /// is reported unresolved like a name that names nothing.
+        /// </summary>
+        public string ResolveRoot(string p_Root)
+        {
+            if (Guid.TryParse(p_Root, out _) && !m_Mounter.TryGetPartition(p_Root, out _)
+                && m_Mounter.TryGetPartitionByGuid(new GUID(p_Root), out var s_Name, out _))
+                return s_Name.ToLowerInvariant();
+
+            return p_Root.ToLowerInvariant();
+        }
+
+        /// <summary>
+        /// This root's partitions, each after the partitions it references: a post-order walk of what
+        /// the closure scanned, through resources and dependency-bundle partitions too, since a
+        /// reference can pass through either. A cycle is broken where it closes.
+        /// </summary>
+        private List<(string Name, IObjectVariant Variant)> DependenciesFirst(string p_Root)
+        {
+            var s_Pending = new Dictionary<string, IObjectVariant>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (s_Name, s_Variant) in m_Pending)
+                s_Pending[s_Name] = s_Variant;
+
+            var s_Ordered = new List<(string, IObjectVariant)>(m_Pending.Count);
+            var s_Visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var s_Stack = new Stack<(string Node, int Next)>();
+
+            void Visit(string p_Start)
+            {
+                if (!s_Visited.Add(p_Start))
+                    return;
+
+                s_Stack.Push((p_Start, 0));
+                while (s_Stack.Count > 0)
+                {
+                    var (s_Node, s_Next) = s_Stack.Pop();
+                    if (m_Edges.TryGetValue(s_Node, out var s_Targets) && s_Next < s_Targets.Count)
+                    {
+                        s_Stack.Push((s_Node, s_Next + 1));
+                        if (s_Visited.Add(s_Targets[s_Next]))
+                            s_Stack.Push((s_Targets[s_Next], 0));
+                        continue;
+                    }
+
+                    if (s_Node.StartsWith("p:", StringComparison.Ordinal) && s_Pending.TryGetValue(s_Node[2..], out var s_Variant))
+                        s_Ordered.Add((s_Node[2..], s_Variant));
+                }
+            }
+
+            Visit("p:" + p_Root);
+            // Anything the walk from the root did not reach keeps walk order, still dependencies first.
+            foreach (var (s_Name, _) in m_Pending)
+                Visit("p:" + s_Name);
+
+            return s_Ordered;
+        }
+
+        /// <summary>X, X.streamingtree, X.visual or X.decals of a terrain X (an asset with a streaming tree).</summary>
+        private bool IsTerrain(string p_Name)
+        {
+            foreach (var s_Suffix in c_TerrainParts)
+            {
+                if (s_Suffix.Length > 0 && !p_Name.EndsWith(s_Suffix, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                var s_Tree = p_Name[..^s_Suffix.Length] + c_StreamingTree;
+                if (m_Mounter.TryGetResource(s_Tree, out _) || m_Mounter.TryGetPartition(s_Tree, out _))
+                    return true;
+            }
+
+            return false;
+        }
+
+        private bool SkipsTerrain(string p_Name, string p_Kind)
+        {
+            if (!m_Context.ClosureExcludesTerrain || !IsTerrain(p_Name))
+                return false;
+
+            m_Skipped++;
+            var s_From = (p_Kind == "resource" ? m_ResourceFrom : m_ReferencedFrom).GetValueOrDefault(p_Name);
+            m_Terrains.Add(s_From != null ? $"{p_Kind} {p_Name} <- {s_From}" : $"{p_Kind} {p_Name}");
+            return true;
         }
 
         /// <summary>
@@ -350,6 +470,9 @@ namespace RimeLib.Cmd
                 return;
             }
 
+            if (SkipsTerrain(p_Name, "partition"))
+                return;
+
             // A self-contained dependency bundle brings its own closure, so there is nothing left to
             // walk here. A walked one does not: its content's references still ship with us.
             if (m_ExcludedPartitions.Contains(p_Name))
@@ -358,7 +481,7 @@ namespace RimeLib.Cmd
                 if (m_WalkedPartitions.Contains(p_Name) && m_Mounter.TryGetPartition(p_Name, out var s_Walked))
                 {
                     m_Walked++;
-                    Enqueue(m_Scanner.ScanPartition(p_Name, s_Walked.FirstVariant), p_Name);
+                    Enqueue(m_Scanner.ScanPartition(p_Name, s_Walked.FirstVariant), p_Name, "p:" + p_Name);
                 }
                 return;
             }
@@ -373,16 +496,21 @@ namespace RimeLib.Cmd
                 ? s_Partition.Variants.FirstOrDefault(p_V => p_V.Cas && p_V.GetContainedBundle() != null) ?? s_Partition.FirstVariant
                 : s_Partition.FirstVariant;
 
-            m_Context.AddPartition(p_Name, s_Variant);
+            m_Pending.Add((p_Name, s_Variant));
+            if (string.Equals(p_Name, m_Root, StringComparison.OrdinalIgnoreCase))
+                m_RootSource = $"{s_Variant.GetContainedSuperbundle()} / {s_Variant.GetContainedBundle()}";
             m_AddedPartitions++;
             m_Log.WriteLine(m_ReferencedFrom.TryGetValue(p_Name, out var s_From) ? $"PART {p_Name} <- {s_From}" : $"PART {p_Name}");
 
-            Enqueue(m_Scanner.ScanPartition(p_Name, s_Variant), p_Name);
+            Enqueue(m_Scanner.ScanPartition(p_Name, s_Variant), p_Name, "p:" + p_Name);
         }
 
         private void ProcessResource(string p_Name)
         {
             if (!m_SeenResources.Add(p_Name))
+                return;
+
+            if (SkipsTerrain(p_Name, "resource"))
                 return;
 
             if (IsSkippedByPrefix(p_Name) || m_ExcludedResources.Contains(p_Name))
@@ -416,7 +544,7 @@ namespace RimeLib.Cmd
             foreach (var s_PayloadResource in s_References.PayloadResources)
                 m_Log.WriteLine($"PAY  {p_Name} -> res {s_PayloadResource}");
 
-            Enqueue(s_References, $"res {p_Name}");
+            Enqueue(s_References, $"res {p_Name}", "r:" + p_Name);
         }
 
         private void ProcessChunk(GUID p_Id, string? p_AssetName, string p_Origin)
@@ -472,17 +600,26 @@ namespace RimeLib.Cmd
         }
 
         /// <summary>Queues everything one scanned item references, and records what it could not scan.</summary>
-        private void Enqueue(AssetReferenceScanner.References p_References, string? p_From)
+        private void Enqueue(AssetReferenceScanner.References p_References, string? p_From, string p_Node)
         {
+            if (!m_Edges.TryGetValue(p_Node, out var s_Edges))
+                m_Edges[p_Node] = s_Edges = new List<string>();
+
             foreach (var s_Partition in p_References.Partitions)
             {
                 if (p_From != null)
                     m_ReferencedFrom.TryAdd(s_Partition, p_From);
                 m_PartitionQueue.Enqueue(s_Partition);
+                s_Edges.Add("p:" + s_Partition);
             }
 
             foreach (var s_Resource in p_References.Resources)
+            {
+                if (p_From != null)
+                    m_ResourceFrom.TryAdd(s_Resource, p_From);
                 m_ResourceQueue.Enqueue(s_Resource);
+                s_Edges.Add("r:" + s_Resource);
+            }
 
             foreach (var s_Chunk in p_References.Chunks)
                 m_ChunkQueue.Enqueue(s_Chunk);

@@ -67,6 +67,43 @@ namespace RimeLib.Content.Building
 
         /// <summary>Game entries that could not be ref'd (failed or dropped).</summary>
         public List<GameContentEntry> Rejected { get; } = new();
+
+        /// <summary>
+        /// What each bundle of a cas build holds, per kind (ebx, res, chunk): entries written as sha1 refs
+        /// and entries carried inline, with their stored sizes. Inline bytes ship in the superbundle and
+        /// load with the bundle; refs read the player's own install.
+        /// </summary>
+        public SortedDictionary<string, SortedDictionary<string, ContentTally>> Bundles { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        public void Count(string p_Bundle, string p_Kind, long p_Size, bool p_Inline)
+        {
+            if (!Bundles.TryGetValue(p_Bundle, out var s_Kinds))
+                Bundles[p_Bundle] = s_Kinds = new SortedDictionary<string, ContentTally>(StringComparer.Ordinal);
+            if (!s_Kinds.TryGetValue(p_Kind, out var s_Tally))
+                s_Kinds[p_Kind] = s_Tally = new ContentTally();
+
+            if (p_Inline)
+            {
+                s_Tally.Inline++;
+                s_Tally.InlineBytes += p_Size;
+            }
+            else
+            {
+                s_Tally.Refs++;
+                s_Tally.RefBytes += p_Size;
+            }
+        }
+    }
+
+    /// <summary>One kind of entry in one bundle: how many are refs and how many inline, and their stored bytes.</summary>
+    public sealed class ContentTally
+    {
+        public int Refs { get; set; }
+        public long RefBytes { get; set; }
+        public int Inline { get; set; }
+        public long InlineBytes { get; set; }
+
+        public override string ToString() => $"{Refs} ref'd ({RefBytes} bytes), {Inline} inline ({InlineBytes} bytes)";
     }
 
     /// <summary>A refs-only build found game content it could only have shipped as bytes.</summary>

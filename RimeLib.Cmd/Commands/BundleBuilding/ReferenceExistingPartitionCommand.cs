@@ -8,7 +8,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
     [CommandDescription("Adds an existing partition and its whole dependency closure, skipping whatever the dependency bundles already carry.")]
     internal class ReferenceExistingPartitionCommand : Command
     {
-        [CommandArgument(Description = "The name of the partition.")]
+        [CommandArgument(Description = "The name of the partition, or its partition GUID (what a level save records for a placed blueprint).")]
         public string? Name { get; set; }
 
         [CommandArgument(Description = "Id returned by mount_game.", Optional = true)]
@@ -37,10 +37,23 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
             var s_Result = s_Closure.Add(Name!);
 
-            p_Writer.WriteLine($"Closure of '{Name}': +{s_Result.Partitions} partition(s), +{s_Result.Resources} resource(s), +{s_Result.Chunks} chunk(s), {s_Result.Skipped} already covered{(s_Result.Walked > 0 ? $", {s_Result.Walked} of those walked" : "")}.");
+            if (!string.Equals(s_Result.Root, Name, StringComparison.OrdinalIgnoreCase))
+                p_Writer.WriteLine($"Root {Name} is '{s_Result.Root}'.");
+
+            p_Writer.WriteLine($"Closure of '{s_Result.Root}': +{s_Result.Partitions} partition(s), +{s_Result.Resources} resource(s), +{s_Result.Chunks} chunk(s), {s_Result.Skipped} already covered{(s_Result.Walked > 0 ? $", {s_Result.Walked} of those walked" : "")}.");
+
+            if (s_Result.RootSource != null)
+                p_Writer.WriteLine($"ROOT {s_Result.Root} from {s_Result.RootSource}");
 
             if (s_Result.Meshes > 0)
                 p_Writer.WriteLine($"{s_Result.Meshes} mesh(es) added, with the textures their MeshVariationDatabase entries bind.");
+
+            if (s_Result.Terrains.Count > 0)
+            {
+                p_Writer.WriteLine($"{s_Result.Terrains.Count} terrain part(s) left out (exclude_terrain):");
+                foreach (var s_Line in s_Result.Terrains)
+                    p_Writer.WriteLine($"  TERRAIN {s_Line}");
+            }
 
             if (s_Result.Unresolved.Count == 0)
                 return true;

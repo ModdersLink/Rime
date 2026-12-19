@@ -149,6 +149,12 @@ namespace RimeLib.Cmd.Contexts
         /// </summary>
         public bool BindMeshVariationTextures { get; set; } = true;
 
+        /// <summary>
+        /// Whether closures leave every terrain out (exclude_terrain): a bundle of another level's
+        /// objects must not bring that level's terrain along.
+        /// </summary>
+        public bool ClosureExcludesTerrain { get; set; }
+
         public BundleBuildingContext(SbBuildingContext p_Parent, string p_BundleName)
         {
             Parent = p_Parent;
@@ -170,6 +176,7 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<ReplaceResourceAsCommand>();
             RegisterCommand<RemoveResourceCommand>();
             RegisterCommand<RemoveTerrainCommand>();
+            RegisterCommand<ExcludeTerrainCommand>();
 
             if (EngineInterfaceRegistry.IsSupported<ITerrainDecalsConverter>(p_Parent.EngineType))
                 RegisterCommand<ReplaceTerrainDecalsCommand>();

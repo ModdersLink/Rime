@@ -336,6 +336,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
 
                 if (!Enforce("res", s_ResourceName, s_ResourceObject, s_Readable, s_ResourceHash, s_CompressedSize, ref s_ResourceInline))
                     continue;
+                m_Report.Count(m_Descriptor.BundleName, "res", s_CompressedSize, s_ResourceInline != null);
 
                 s_ResourceEntries.Add(new CasBundle.Resource
                 {
@@ -404,6 +405,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
 
                 if (!Enforce("chunk", s_ChunkId.ToString(), s_ChunkObject, s_Readable, s_ChunkHash, s_ReadableSize, ref s_ChunkInline, s_CannotRef))
                     continue;
+                m_Report.Count(m_Descriptor.BundleName, "chunk", s_ReadableSize, s_ChunkInline != null);
 
                 ChunkEntry.ChunkMetaEntry s_ChunkMeta;
 
@@ -517,6 +519,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
 
                 if (!Enforce("ebx", s_PartitionName, s_PartitionObject, s_Readable, s_PartitionHash, s_PartitionSize, ref s_PartitionInline))
                     continue;
+                m_Report.Count(m_Descriptor.BundleName, "ebx", s_PartitionSize, s_PartitionInline != null);
 
                 s_EbxEntries.Add(new CasBundle.Ebx
                 {
