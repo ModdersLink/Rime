@@ -105,6 +105,7 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<RoundTripWritersCommand>();
             RegisterCommand<DumpEnlightenCommand>();
             RegisterCommand<DumpLevelEnlightenCommand>();
+            RegisterCommand<ShaderDbOverlapCommand>();
 
             var s_EngineType = m_Mounter.GetEngineType();
 

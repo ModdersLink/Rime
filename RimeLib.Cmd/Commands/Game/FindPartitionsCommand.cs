@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Linq;
+using RimeLib.Serialization;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
 
@@ -20,11 +22,14 @@ namespace RimeLib.Cmd.Commands.Game
         [CommandArgument(Description = "A file to write the names to, one per line.", Optional = true)]
         public FileInfo? Destination { get; set; }
 
+        [CommandArgument(Description = "asset-names: write each partition's primary instance Name (the game's own casing, e.g. Vehicles/A-10_THUNDERBOLT/A10_THUNDERBOLT) instead of the lowercase partition name; the partition name when it has none.", Optional = true)]
+        public string? Output { get; set; }
+
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
         {
             if (string.IsNullOrWhiteSpace(Types))
             {
-                p_Writer.WriteLine("usage: find_partitions <types> [superbundles|-] [prefixes|-] [destination]");
+                p_Writer.WriteLine("usage: find_partitions <types> [superbundles|-] [prefixes|-] [destination|-] [asset-names]");
                 return false;
             }
 
@@ -32,12 +37,33 @@ namespace RimeLib.Cmd.Commands.Game
                 ? Array.Empty<string>()
                 : p_Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
-            var s_Found = PartitionQuery.Find(((GameContext)p_Context).GetMounter(), List(Types), List(Superbundles), List(Prefixes));
+            var s_Mounter = ((GameContext)p_Context).GetMounter();
+            var s_Found = PartitionQuery.Find(s_Mounter, List(Types), List(Superbundles), List(Prefixes));
+            if (string.Equals(Output, "asset-names", StringComparison.OrdinalIgnoreCase))
+            {
+                var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(s_Mounter.GetEngineType());
+                s_Found = s_Found.Select(p_Name =>
+                {
+                    try
+                    {
+                        if (s_Mounter.TryGetPartition(p_Name, out var s_Mounted)
+                            && PartitionCache.Parse(s_Converter, p_Name, s_Mounted.FirstVariant).PrimaryInstance is { } s_Primary
+                            && s_Primary.GetType().GetProperty("Name")?.GetValue(s_Primary) is string s_Asset
+                            && string.Equals(s_Asset, p_Name, StringComparison.OrdinalIgnoreCase))
+                            return s_Asset;
+                    }
+                    catch (Exception)
+                    {
+                        // Unparsable: keep the partition name.
+                    }
+                    return p_Name;
+                }).ToList();
+            }
             foreach (var s_Name in s_Found)
                 p_Writer.WriteLine(s_Name);
             p_Writer.WriteLine($"{s_Found.Count} partition(s).");
 
-            if (Destination != null)
+            if (Destination != null && Destination.Name != "-")
                 File.WriteAllLines(Destination.FullName, s_Found);
             return true;
         }

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using RimeLib.Cmd.Contexts;
@@ -10,7 +10,7 @@ using RimeLib.IO;
 namespace RimeLib.Cmd
 {
     /// <summary>A partition of a bundle being built, readable like a mounted one.</summary>
-    internal class BundlePartitionVariant : IObjectVariant
+    internal class BundlePartitionVariant : IObjectVariant, RimeLib.Content.Building.IGameDerived
     {
         private readonly IReadableObject m_Object;
         private readonly string m_Bundle;
@@ -30,6 +30,7 @@ namespace RimeLib.Cmd
         }
 
         public bool Cas => false;
+        public string? GameSource => (m_Object as RimeLib.Content.Building.IGameDerived)?.GameSource;
         public RimeReader GetReader() => m_Object.GetReader();
         public long GetSize() => m_Object.GetSize();
         public Sha1? GetSha1() => (m_Object as IObjectWithHash)?.GetSha1();

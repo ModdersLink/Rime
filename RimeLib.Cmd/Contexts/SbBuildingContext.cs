@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
+using System.Linq;
 using RimeLib.Cmd.Commands.SbBuilding;
 using RimeLib.Content.Building;
 using RimeLib.Content.Mounting;
@@ -36,9 +37,12 @@ namespace RimeLib.Cmd.Contexts
             }
         }
 
-        internal class MemoryReader : IReadableObject
+        internal class MemoryReader : IReadableObject, IGameDerived
         {
             private readonly byte[] m_Data;
+
+            /// <summary>Set when the bytes were built from game data (see <see cref="IGameDerived"/>).</summary>
+            public string? GameSource { get; init; }
 
             public MemoryReader(byte[] p_Data)
             {
@@ -195,7 +199,8 @@ namespace RimeLib.Cmd.Contexts
 
         protected SuperbundleBuilder m_Builder;
 
-        public SbBuildingContext(BaseContext p_Parent, EngineType p_EngineType, string p_OutPath, string p_SbName, bool p_Cas = false)
+        public SbBuildingContext(BaseContext p_Parent, EngineType p_EngineType, string p_OutPath, string p_SbName, bool p_Cas = false,
+            GameContentMode p_GameContent = GameContentMode.Embed)
         {
             Parent = p_Parent;
             EngineType = p_EngineType;
@@ -203,6 +208,7 @@ namespace RimeLib.Cmd.Contexts
             m_SbName = p_SbName;
 
             m_Builder = SuperbundleBuilder.Create(p_EngineType, p_SbName, p_Cas);
+            m_Builder.WithGameContent(p_GameContent);
 
             RegisterCommand<AddChunkCommand>();
             RegisterCommand<AddExistingChunkCommand>();
@@ -244,6 +250,8 @@ namespace RimeLib.Cmd.Contexts
             s_Text += $"Output toc: {s_OutPath}.toc\n";
             s_Text += $"Chunks added: {s_Chunks}\n";
             s_Text += $"Bundles added: {s_Bundles}";
+            if (m_Builder.GameContent() != GameContentMode.Embed)
+                s_Text += $"\nGame content: {m_Builder.GameContent()} (game data only as sha1 refs to cas.cat)";
 
             return s_Text;
         }
@@ -300,6 +308,9 @@ namespace RimeLib.Cmd.Contexts
         /// </param>
         internal void Build(TextWriter p_Writer, bool p_NoCasRefs = false)
         {
+            var s_RefsOnly = m_Builder.GameContent() != GameContentMode.Embed;
+            if (s_RefsOnly && p_NoCasRefs)
+                throw new InvalidOperationException("build true (embed every payload) contradicts refs-only; drop one of them.");
             if (m_Builder.Cas() && p_NoCasRefs)
             {
                 p_Writer.WriteLine("Embedding every payload, emitting no refs.");
@@ -311,6 +322,15 @@ namespace RimeLib.Cmd.Contexts
                 : null;
             foreach (var s_Warning in RimeLib.Toolkit.Building.SuperbundleOutput.Write(m_Builder, m_OutPath, m_SbName, s_Catalog))
                 p_Writer.WriteLine($"Warning: {s_Warning}");
+
+            if (s_RefsOnly)
+            {
+                var s_Report = m_Builder.GameContentReport;
+                p_Writer.WriteLine($"refs-only: {s_Report.GameRefs} game entries as sha1 refs ({s_Report.InlineMadeRefs} of them retail-inline), " +
+                    $"{s_Report.DbxInlineMadeRefs} retail-inline dbx as bare refs, {s_Report.ModIdenticalToGame} mod ebx identical to the game's as refs, " +
+                    $"{s_Report.ModInline} mod-authored entries inline ({s_Report.ModInlineBytes} bytes), " +
+                    $"{s_Report.Rejected.Count} game entries dropped ({s_Report.Rejected.Sum(p_R => p_R.Size)} bytes).");
+            }
         }
 
         internal bool Cas()

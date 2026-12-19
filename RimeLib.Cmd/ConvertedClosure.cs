@@ -65,7 +65,7 @@ namespace RimeLib.Cmd
             m_TargetOwnPrefixes = p_SkipPrefixes.Where(p_P => p_P.StartsWith('+')).Select(p_P => p_P[1..]).ToArray();
             m_Move = p_Move;
             m_Reader = EngineInterfaceRegistry.Create<IPartitionConverter>(p_Mounter.GetEngineType());
-            m_Scanner = new AssetReferenceScanner(p_Mounter, m_Reader, null, null) { BindMeshVariationTextures = false };
+            m_Scanner = new AssetReferenceScanner(p_Mounter, m_Reader, null, null) { BindMeshVariationTextures = false, BindShaderTextures = false };
         }
 
         /// <summary>
@@ -227,7 +227,10 @@ namespace RimeLib.Cmd
                     s_Partition.ToJsonFile(s_File.FullName, Newtonsoft.Json.Formatting.Indented);
                 }
 
-                m_Context.AddPartition(s_Target, new BundlePartitionVariant(new SbBuildingContext.MemoryReader(s_Stream.ToArray()), m_Context.BundleName));
+                // Converted from another game's partition: the mod built it, but from that game's data,
+                // so a refs-only build must not ship it (IGameDerived).
+                m_Context.AddPartition(s_Target, new BundlePartitionVariant(new SbBuildingContext.MemoryReader(s_Stream.ToArray())
+                    { GameSource = $"converted from {m_Mounter.GetEngineType()} {s_Name}" }, m_Context.BundleName));
                 if (s_Shares)
                     s_Earlier[s_Name] = s_Partition;
                 p_Log.WriteLine(s_Target == s_Name ? $"PART {s_Name}" : $"PART {s_Target} <- {s_Name}");
@@ -269,7 +272,8 @@ namespace RimeLib.Cmd
                             s_Left[s_Type.ToString()] = s_Left.GetValueOrDefault(s_Type.ToString()) + 1;
                         foreach (var s_Converted in s_Terrain)
                         {
-                            m_Context.AddGeneratedResource(s_Converted.Name, s_Converted.Data, s_Converted.Type, null);
+                            m_Context.AddGeneratedResource(s_Converted.Name, s_Converted.Data, s_Converted.Type, null,
+                                $"converted from {m_Mounter.GetEngineType()} {s_Name}");
                             p_Log.WriteLine($"RES {s_Converted.Name} ({s_Converted.Type}) <- {s_Name}");
                             ++s_Added;
                         }
@@ -283,7 +287,8 @@ namespace RimeLib.Cmd
                         continue;
                     }
 
-                    m_Context.AddResource(s_Target, new ReplacedResource(s_Variant, s_Data, s_Target, s_Meta));
+                    m_Context.AddResource(s_Target, new ReplacedResource(s_Variant, s_Data, s_Target, s_Meta)
+                        { GameSource = $"converted from {m_Mounter.GetEngineType()} {s_Name}" });
                     foreach (var (s_Id, s_Chunk) in s_Chunks)
                         m_Context.AddChunk(s_Id, s_Chunk);
                     p_Log.WriteLine(s_Target == s_Name ? $"RES {s_Name}" : $"RES {s_Target} <- {s_Name}");
@@ -489,7 +494,8 @@ namespace RimeLib.Cmd
                 int? s_FirstMip = s_Source.TryGetMeta(out var s_Meta) && s_Meta.TryGetByKey<DbObject>("meta", out var s_Inner)
                     && s_Inner!.Value.TryGetByKey<int>("firstMip", out var s_Mip) ? s_Mip!.Value : null;
                 var s_Hash = (int)Frostbite.Utils.HashQuick(p_Resource);
-                return new MemoryChunk(p_Data ?? MountedTextures.Read(s_Source), m_ChunkMeta.Create(s_Hash, s_FirstMip), s_Hash);
+                return new MemoryChunk(p_Data ?? MountedTextures.Read(s_Source), m_ChunkMeta.Create(s_Hash, s_FirstMip), s_Hash)
+                    { GameSource = $"converted from {m_Closure.m_Mounter.GetEngineType()} chunk {p_Id} of {p_Resource}" };
             }
         }
 

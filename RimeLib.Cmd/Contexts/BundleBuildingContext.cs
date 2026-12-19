@@ -169,6 +169,7 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<ReplaceResourceCommand>();
             RegisterCommand<ReplaceResourceAsCommand>();
             RegisterCommand<RemoveResourceCommand>();
+            RegisterCommand<RemoveTerrainCommand>();
 
             if (EngineInterfaceRegistry.IsSupported<ITerrainDecalsConverter>(p_Parent.EngineType))
                 RegisterCommand<ReplaceTerrainDecalsCommand>();
@@ -239,6 +240,7 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<AddVariationEntriesCommand>();
             RegisterCommand<BuildShaderDatabaseCommand>();
             RegisterCommand<CollectDrawnShadersCommand>();
+            RegisterCommand<ShaderCoverageCommand>();
             RegisterCommand<BuildMaterialGridCommand>();
             RegisterCommand<CompareRegistryContainersCommand>();
             RegisterCommand<EmitSubworldRegistryCommand>();
@@ -533,9 +535,10 @@ namespace RimeLib.Cmd.Contexts
             }
         }
 
-        internal void AddGeneratedResource(string p_Name, byte[] p_Data, ResourceType p_Type, byte[]? p_Meta)
+        /// <param name="p_GameSource">Where the data came from, when it was built from game data (see IGameDerived).</param>
+        internal void AddGeneratedResource(string p_Name, byte[] p_Data, ResourceType p_Type, byte[]? p_Meta, string? p_GameSource = null)
         {
-            m_Builder.WithResource(p_Name, new ResourceMemoryReader(p_Data, p_Type, p_Name, p_Meta));
+            m_Builder.WithResource(p_Name, new ResourceMemoryReader(p_Data, p_Type, p_Name, p_Meta) { GameSource = p_GameSource });
         }
 
         internal BundleDescriptor Build()

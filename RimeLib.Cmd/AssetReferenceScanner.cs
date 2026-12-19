@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using RimeLib.Content.Frostbite;
@@ -78,6 +79,9 @@ namespace RimeLib.Cmd
         /// <summary>Whether a mesh partition binds the textures its MeshVariationDatabase entries name.</summary>
         public bool BindMeshVariationTextures { get; init; } = true;
 
+        /// <summary>Whether a ShaderGraph partition brings the textures it streams itself (ShaderTextureIndex).</summary>
+        public bool BindShaderTextures { get; init; } = true;
+
         private readonly IEngineMounter m_Mounter;
         private readonly IPartitionConverter m_PartitionConverter;
         private readonly ITextureConverter? m_TextureConverter;
@@ -121,6 +125,9 @@ namespace RimeLib.Cmd
 
                 if (BindMeshVariationTextures)
                     CollectMeshVariationTextures(p_Name, s_Parsed.PartitionGuid, s_References);
+
+                if (BindShaderTextures && s_References.TypeName == "ShaderGraph")
+                    CollectShaderTextures(p_Name, s_References);
             }
             catch (Exception s_Ex)
             {
@@ -161,6 +168,26 @@ namespace RimeLib.Cmd
 
                 p_References.Partitions.Add(s_TextureName);
             }
+        }
+
+        /// <summary>
+        /// The textures a shader streams itself, which only its levels' shader databases list. A
+        /// material painted by its shader has none in its MeshVariationDatabase entry, so without
+        /// these the shader binds a null texture on any level that does not already load them.
+        /// </summary>
+        private void CollectShaderTextures(string p_Name, References p_References)
+        {
+            var s_Log = new StringWriter();
+            foreach (var s_Texture in ShaderTextureIndex.TexturesOf(m_Mounter, p_Name, s_Log))
+            {
+                if (m_Mounter.TryGetPartition(s_Texture, out _))
+                    p_References.Partitions.Add(s_Texture);
+                else
+                    p_References.Problems.Add($"shader texture {s_Texture} streamed by {p_Name} is not mounted");
+            }
+
+            foreach (var s_Line in s_Log.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                p_References.Problems.Add(s_Line.TrimEnd('\r'));
         }
 
         /// <summary>

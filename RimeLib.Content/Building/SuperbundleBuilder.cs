@@ -46,6 +46,18 @@ namespace RimeLib.Content.Building
             return this;
         }
 
+        /// <summary>What a cas build may do with game-sourced content; see <see cref="GameContentMode"/>.</summary>
+        public SuperbundleBuilder WithGameContent(GameContentMode p_Mode)
+        {
+            m_Descriptor.GameContent = p_Mode;
+            return this;
+        }
+
+        public GameContentMode GameContent() => m_Descriptor.GameContent;
+
+        /// <summary>What the last refs-only <see cref="Build"/> wrote and rejected.</summary>
+        public GameContentReport GameContentReport => m_Descriptor.GameContentReport;
+
         /// <summary>The non-CAS toc's tag; without one, each build makes a new tag.</summary>
         public SuperbundleBuilder WithTag(Guid p_Tag)
         {

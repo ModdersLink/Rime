@@ -1,4 +1,4 @@
-using System.Diagnostics.CodeAnalysis;
+﻿using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite.Db;
@@ -7,7 +7,7 @@ using RimeLib.IO;
 namespace RimeLib.Content.Building
 {
     /// <summary>A whole chunk from memory, with the meta and asset name hash it is shipped with.</summary>
-    public sealed class MemoryChunk : IChunkObject
+    public sealed class MemoryChunk : IChunkObject, IGameDerived
     {
         private readonly byte[] m_Data;
         private readonly DbObject? m_Meta;
@@ -19,6 +19,9 @@ namespace RimeLib.Content.Building
             m_Meta = p_Meta;
             m_AssetNameHash = p_AssetNameHash;
         }
+
+        /// <summary>Set when the bytes were built from game data (see <see cref="IGameDerived"/>).</summary>
+        public string? GameSource { get; init; }
 
         public RimeReader GetReader() => new(new MemoryStream(m_Data, false));
 
