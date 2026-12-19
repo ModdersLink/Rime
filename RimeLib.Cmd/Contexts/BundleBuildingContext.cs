@@ -239,6 +239,7 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<HoistContentCommand>();
             RegisterCommand<AddVariationEntriesCommand>();
             RegisterCommand<BuildShaderDatabaseCommand>();
+            RegisterCommand<BuildShaderSliceCommand>();
             RegisterCommand<CollectDrawnShadersCommand>();
             RegisterCommand<ShaderCoverageCommand>();
             RegisterCommand<BuildMaterialGridCommand>();

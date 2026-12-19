@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -47,6 +48,14 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             }
 
             var s_Drawn = DrawnShaders.Of(s_BundleContext, s_Mounter, s_Index.IsShader);
+            // A mesh draws with what its mesh variation database entries bind, and those are the only way its shaders
+            // are counted: a bundle with meshes and no database of its own reports none of them, which reads as
+            // "nothing missing". Say so rather than answer for meshes it cannot see.
+            var s_Names = s_BundleContext.GetPartitions().Keys.ToList();
+            var s_Meshes = s_Names.Count(p_N => p_N.EndsWith("_mesh", StringComparison.OrdinalIgnoreCase));
+            if (s_Meshes > 0 && !s_Names.Any(p_N => p_N.Contains("meshvariationdb", StringComparison.OrdinalIgnoreCase)))
+                p_Writer.WriteLine($"WARNING: {s_Meshes} mesh partition(s) and no mesh variation database in this bundle: their shaders are " +
+                    "not counted. Run build_mesh_variation_db before shader_coverage.");
             var s_Missing = s_Drawn
                 .Select(p_S => (Shader: p_S, Key: s_Index.Builder.GetShaderKey(p_S)))
                 .Select(p_S => (p_S.Shader, p_S.Key, LackedBy: s_Targets.Where(p_D => !p_D.Keys.Contains(p_S.Key)).Select(p_D => p_D.Name).ToList()))
