@@ -95,7 +95,7 @@ namespace RimeLib.Cmd
             m_TargetOwnPrefixes = p_SkipPrefixes.Where(p_P => p_P.StartsWith('+')).Select(p_P => p_P[1..]).ToArray();
             m_Move = p_Move;
             m_Reader = p_Reader;
-            m_Scanner = new AssetReferenceScanner(p_Mounter, m_Reader, null, null) { BindMeshVariationTextures = false };
+            m_Scanner = new AssetReferenceScanner(p_Mounter, m_Reader, null, null) { BindMeshVariationTextures = false, BindShaderTextures = false };
             m_Converters = new ResourceConverters(this, p_Mounter.GetEngineType(), p_Sb.EngineType);
         }
 
