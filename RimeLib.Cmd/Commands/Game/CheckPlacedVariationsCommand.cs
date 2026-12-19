@@ -48,7 +48,11 @@ namespace RimeLib.Cmd.Commands.Game
                     continue;
 
                 ++s_Databases;
-                foreach (var (s_Mesh, s_Hash, _) in s_Rules.ReadEntries(s_Converter.FromPartitionObject(s_Name, s_Partition.FirstVariant)))
+                var s_Database = s_Converter.FromPartitionObject(s_Name, s_Partition.FirstVariant);
+                foreach (var (s_Mesh, s_Hash, _) in s_Rules.ReadEntries(s_Database))
+                    s_Bound.Add((s_Deriver.Key(s_Mesh.PartitionGuid, s_Mesh.InstanceId), s_Hash));
+                // a redirect aliases the mesh's variation-0 entry: the key is bound
+                foreach (var (s_Mesh, s_Hash) in s_Rules.ReadRedirects(s_Database))
                     s_Bound.Add((s_Deriver.Key(s_Mesh.PartitionGuid, s_Mesh.InstanceId), s_Hash));
             }
 
@@ -71,7 +75,8 @@ namespace RimeLib.Cmd.Commands.Game
                     continue;
                 }
 
-                var s_Keys = s_MeshDeriver.DeriveVariationKeys(s_Root, s_Hash, out var s_Meshes);
+                var s_Keys = s_MeshDeriver.DeriveVariationKeys(s_Root, s_Hash, out var s_Meshes, out var s_RedirectOnly);
+                s_Keys.UnionWith(s_RedirectOnly);
                 if (s_Meshes == 0)
                 {
                     ++s_Fine;
@@ -93,7 +98,8 @@ namespace RimeLib.Cmd.Commands.Game
                 }
 
                 ++s_Missing;
-                var s_Where = s_Lacking.SelectMany(p_K => s_MeshDeriver.Pool[p_K].Select(p_E => p_E.Database)).Distinct().OrderBy(p_D => p_D, StringComparer.Ordinal);
+                var s_Where = s_Lacking.SelectMany(p_K => s_MeshDeriver.Pool.TryGetValue(p_K, out var s_E) ? s_E.Select(p_E => p_E.Database)
+                    : s_MeshDeriver.Redirects[p_K].Select(p_D => p_D + " (redirect)")).Distinct().OrderBy(p_D => p_D, StringComparer.Ordinal);
                 p_Writer.WriteLine($"MISSING {s_Root}@{s_Hash}: {s_Lacking.Count} of {s_Keys.Count} key(s) unbound here; bound in {string.Join(", ", s_Where.Take(3))}");
             }
 

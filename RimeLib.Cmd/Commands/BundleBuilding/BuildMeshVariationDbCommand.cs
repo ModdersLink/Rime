@@ -118,7 +118,14 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                     continue;
                 }
 
-                var s_VKeys = s_MeshDeriver.DeriveVariationKeys(s_VRoot, s_Hash, out var s_Meshes);
+                var s_VKeys = s_MeshDeriver.DeriveVariationKeys(s_VRoot, s_Hash, out var s_Meshes, out var s_RedirectOnly);
+                if (s_RedirectOnly.Count > 0)
+                {
+                    // a redirect is an alias inside the database that holds it; building one here is not supported
+                    s_Unbound.Add($"{s_VRoot} with variation {s_Hash} (only a redirect in {string.Join(", ", s_RedirectOnly.SelectMany(p_K => s_MeshDeriver.Redirects[p_K]).Distinct())} binds {s_RedirectOnly.Count} of its mesh(es); load that database or place another variation)");
+                    continue;
+                }
+
                 if (s_Meshes == 0)
                 {
                     p_Writer.WriteLine($"Variation {s_Hash} of {s_VRoot}: it draws no mesh; nothing to bind.");

@@ -55,7 +55,35 @@ namespace RimeLib.Cmd
             }
         }
 
-        private sealed record MountedPool(int Databases, List<(GUID MeshPartition, DataContainerId MeshInstance, uint Hash, string Database, string Fingerprint, object Entry)> Entries);
+        private sealed record MountedPool(int Databases, List<(GUID MeshPartition, DataContainerId MeshInstance, uint Hash, string Database, string Fingerprint, object Entry)> Entries,
+            List<(GUID MeshPartition, DataContainerId MeshInstance, uint Hash, string Database)> Redirects);
+
+        /// <summary>
+        /// The keys some database in the mounted game binds only by a redirect (an alias of the mesh's variation-0
+        /// entry, listing no materials), with the databases that hold it.
+        /// </summary>
+        public Dictionary<(string Mesh, uint Hash), List<string>> Redirects
+        {
+            get
+            {
+                if (m_Redirects != null)
+                    return m_Redirects;
+
+                var s_Mounted = s_MountedPools.GetValue(m_Deriver.Mounter, _ => ReadMountedPool());
+                m_Redirects = new();
+                foreach (var s_Item in s_Mounted.Redirects)
+                {
+                    var s_Key = (m_Deriver.Key(s_Item.MeshPartition, s_Item.MeshInstance), s_Item.Hash);
+                    if (!m_Redirects.TryGetValue(s_Key, out var s_List))
+                        m_Redirects[s_Key] = s_List = new();
+                    s_List.Add(s_Item.Database);
+                }
+
+                return m_Redirects;
+            }
+        }
+
+        private Dictionary<(string Mesh, uint Hash), List<string>>? m_Redirects;
 
         private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IEngineMounter, MountedPool> s_MountedPools = new();
 
@@ -63,6 +91,7 @@ namespace RimeLib.Cmd
         {
             var s_Databases = 0;
             var s_Entries = new List<(GUID, DataContainerId, uint, string, string, object)>();
+            var s_Redirects = new List<(GUID, DataContainerId, uint, string)>();
             foreach (var s_Name in m_Deriver.Mounter.GetPartitions().Keys.Where(p_N => p_N.EndsWith("meshvariationdb_win32", StringComparison.OrdinalIgnoreCase)))
             {
                 var s_Lower = s_Name.ToLowerInvariant();
@@ -72,9 +101,11 @@ namespace RimeLib.Cmd
                 ++s_Databases;
                 foreach (var (s_Mesh, s_Hash, s_Entry) in m_Rules.ReadEntries(s_Parsed))
                     s_Entries.Add((s_Mesh.PartitionGuid, s_Mesh.InstanceId, s_Hash, s_Lower, m_Rules.Fingerprint(s_Entry), s_Entry));
+                foreach (var (s_Mesh, s_Hash) in m_Rules.ReadRedirects(s_Parsed))
+                    s_Redirects.Add((s_Mesh.PartitionGuid, s_Mesh.InstanceId, s_Hash, s_Lower));
             }
 
-            return new MountedPool(s_Databases, s_Entries);
+            return new MountedPool(s_Databases, s_Entries, s_Redirects);
         }
 
         public class Result
@@ -167,11 +198,17 @@ namespace RimeLib.Cmd
         /// </summary>
         /// <param name="p_Meshes">How many meshes the walk reaches with that variation, bound or not (0: the root
         /// draws nothing with it, so nothing needs binding).</param>
+        /// <returns>The keys an entry binds; those only a redirect binds are counted in Redirects, not returned.</returns>
         public HashSet<(string Mesh, uint Hash)> DeriveVariationKeys(string p_Root, uint p_Hash, out int p_Meshes)
+            => DeriveVariationKeys(p_Root, p_Hash, out p_Meshes, out _);
+
+        /// <param name="p_RedirectOnly">The reached keys no entry binds but a redirect does.</param>
+        public HashSet<(string Mesh, uint Hash)> DeriveVariationKeys(string p_Root, uint p_Hash, out int p_Meshes, out HashSet<(string Mesh, uint Hash)> p_RedirectOnly)
         {
             var (s_Closure, _) = m_Deriver.ReachedContent(p_Root.ToLowerInvariant());
             var s_Keys = DeriveKeys(s_Closure, out _, out _, p_Hash, out var s_Reached);
             p_Meshes = s_Reached.Count(p_K => p_K.Hash == p_Hash);
+            p_RedirectOnly = s_Reached.Where(p_K => p_K.Hash == p_Hash && !Pool.ContainsKey(p_K) && Redirects.ContainsKey(p_K)).ToHashSet();
             s_Keys.RemoveWhere(p_K => p_K.Hash != p_Hash);
             return s_Keys;
         }
