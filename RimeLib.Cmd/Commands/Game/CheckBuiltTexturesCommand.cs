@@ -1,0 +1,149 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using RimeLib.Cmd.Attributes;
+using RimeLib.Cmd.Contexts;
+using RimeLib.Content.Frostbite;
+using RimeLib.Content.Mounting;
+using RimeLib.Frostbite;
+using RimeLib.Frostbite.Core;
+using RimeLib.Frostbite.Db;
+using RimeLib.Texture.Images;
+
+namespace RimeLib.Cmd.Commands.Game
+{
+    [CommandDescription("Mounts a built superbundle next to the game and checks every texture it carries the way the renderer will create it: a header the codec reads, dimensions and a mip count that fit each other, a chunk that is mounted and the size the header gives, and a chunkMeta firstMip equal to the header's mip base. A texture that fails here is one CreateTexture2D refuses in game (E_INVALIDARG), which kills the client.")]
+    public class CheckBuiltTexturesCommand : Command
+    {
+        [CommandArgument(Description = "The built superbundle's .sb file.")]
+        public FileInfo? Path { get; set; }
+
+        [CommandArgument(Description = "How many failing textures to list.", Optional = true)]
+        public int List { get; set; } = 50;
+
+        public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
+        {
+            if (Path is not { Exists: true })
+            {
+                p_Writer.WriteLine("usage: check_built_textures <built.sb> [list]");
+                return false;
+            }
+
+            var s_Context = (GameContext)p_Context;
+            var s_Mounter = s_Context.GetMounter();
+            var s_Codec = EngineInterfaceRegistry.Create<ITextureCodec>(s_Mounter.GetEngineType());
+            var s_Name = "check/" + System.IO.Path.GetFileNameWithoutExtension(Path.Name) + "_" + DateTime.Now.Ticks;
+            s_Context.MountStandaloneSuperbundle(s_Name, Path.FullName, true);
+
+            bool Ours(IObjectVariant p_V) => p_V.GetContainedSuperbundle().Equals(s_Name, StringComparison.OrdinalIgnoreCase);
+
+            var s_Problems = new List<string>();
+            int s_Checked = 0;
+            foreach (var (s_Key, s_Resource) in s_Mounter.GetResources())
+            {
+                foreach (var s_Variant in s_Resource.Variants.Where(p_V => Ours(p_V) && p_V.GetResourceType() == ResourceType.DxTexture))
+                {
+                    ++s_Checked;
+                    var s_Problem = Check(s_Mounter, s_Codec, s_Key, s_Variant, Ours);
+                    if (s_Problem != null)
+                        s_Problems.Add($"{s_Key} in {s_Variant.GetContainedBundle()}: {s_Problem}");
+                }
+            }
+
+            p_Writer.WriteLine($"{s_Checked} texture(s) in {Path.Name}: {s_Checked - s_Problems.Count} fine, {s_Problems.Count} the renderer would refuse.");
+            foreach (var s_Problem in s_Problems.Take(List))
+                p_Writer.WriteLine($"  {s_Problem}");
+
+            // The textures the carried shader databases' shaders name. The client creates them for the shaders it
+            // registers, and one the superbundle does not carry is only there if the level being played happens to
+            // ship it.
+            var s_Unshipped = new SortedDictionary<string, SortedSet<string>>(StringComparer.Ordinal);
+            int s_Named = 0;
+            foreach (var (s_Key, s_Resource) in s_Mounter.GetResources())
+            {
+                foreach (var s_Db in s_Resource.Variants.Where(p_V => Ours(p_V) && p_V.GetResourceType() is ResourceType.IShaderDatabase or ResourceType.DxShaderDatabase))
+                {
+                    var s_Resolver = EngineInterfaceRegistry.Create<RimeLib.Shader.IShaderResolver>(s_Mounter.GetEngineType());
+                    s_Resolver.Initialize(s_Db, s_Mounter);
+                    foreach (var s_Texture in s_Resolver.GetTexturesByShader().Values.SelectMany(p_T => p_T).Distinct(StringComparer.OrdinalIgnoreCase))
+                    {
+                        ++s_Named;
+                        var s_Where = !s_Mounter.TryGetResource(s_Texture, out var s_Tex) ? "nowhere in the game"
+                            : s_Tex.Variants.Any(p_V => Ours(p_V)) ? null
+                            : string.Join(", ", s_Tex.Variants.Select(p_V => p_V.GetContainedBundle()).Distinct().Take(3));
+                        if (s_Where != null)
+                        {
+                            if (!s_Unshipped.TryGetValue(s_Where, out var s_Set))
+                                s_Unshipped[s_Where] = s_Set = new SortedSet<string>(StringComparer.Ordinal);
+                            s_Set.Add(s_Texture.ToLowerInvariant());
+                        }
+                    }
+                }
+            }
+
+            var s_Missing = s_Unshipped.Values.Sum(p_S => p_S.Count);
+            p_Writer.WriteLine($"{s_Named} texture(s) named by the carried shader databases: {s_Missing} not carried.");
+            foreach (var (s_Where, s_Set) in s_Unshipped.OrderByDescending(p_W => p_W.Value.Count).Take(List))
+                p_Writer.WriteLine($"  {s_Set.Count} only in {s_Where}: {string.Join(" ", s_Set.Take(4))}{(s_Set.Count > 4 ? " ..." : "")}");
+            return s_Problems.Count == 0 && s_Missing == 0;
+        }
+
+        private static string? Check(IEngineMounter p_Mounter, ITextureCodec p_Codec, string p_Name, IResourceVariant p_Variant,
+            Func<IObjectVariant, bool> p_Ours)
+        {
+            TextureImage s_Image;
+            try
+            {
+                s_Image = p_Codec.Decode(p_Name, p_Variant.ReadAll(), Array.Empty<byte>());
+            }
+            catch (Exception s_Ex)
+            {
+                return "header: " + s_Ex.Message;
+            }
+
+            var s_Shape = $"{s_Image.Format} {s_Image.Width}x{s_Image.Height}x{s_Image.Depth}, {s_Image.SliceCount} slice(s), {s_Image.MipCount} mip(s) from {s_Image.MipBaseIndex}";
+            if (s_Image.Width <= 0 || s_Image.Height <= 0 || s_Image.Depth <= 0 || s_Image.SliceCount <= 0)
+                return "empty dimension: " + s_Shape;
+            var s_Largest = System.Math.Max(s_Image.Width, System.Math.Max(s_Image.Height, s_Image.Depth));
+            var s_MaxMips = 1 + (int)System.Math.Floor(System.Math.Log2(s_Largest));
+            if (s_Image.MipCount <= 0 || s_Image.MipCount > s_MaxMips)
+                return $"mip count does not fit the size (at most {s_MaxMips}): {s_Shape}";
+            if (s_Image.MipBaseIndex < 0 || s_Image.MipBaseIndex >= s_Image.MipCount)
+                return "mip base outside the mips: " + s_Shape;
+            if (s_Image.ChunkId == GUID.Empty)
+                return null;
+
+            if (!p_Mounter.TryGetChunk(s_Image.ChunkId, out var s_Chunk))
+                return $"chunk {s_Image.ChunkId} is not mounted anywhere: {s_Shape}";
+
+            // The copy this superbundle carries is the one the client streams when it has one.
+            var s_Own = s_Chunk.Variants.Where(p_V => p_Ours(p_V)).ToList();
+            var s_Whole = s_Own.FirstOrDefault(p_V => p_V.GetLogicalOffset() == 0) ?? s_Own.FirstOrDefault()
+                ?? MountedTextures.WholeChunk(p_Mounter, s_Image.ChunkId);
+            long s_Size;
+            try
+            {
+                using var s_Reader = s_Whole.GetReader();
+                s_Size = s_Reader.Length;
+            }
+            catch (Exception s_Ex)
+            {
+                return $"chunk {s_Image.ChunkId} unreadable ({s_Ex.Message}): {s_Shape}";
+            }
+
+            var s_Want = p_Codec.ChunkSize(s_Image);
+            if (s_Whole.GetLogicalOffset() == 0 && s_Size != s_Want)
+                return $"chunk {s_Image.ChunkId} ({(s_Own.Count > 0 ? "ours" : "the game's")}) is {s_Size} bytes, the header gives {s_Want}: {s_Shape}";
+
+            foreach (var s_Copy in s_Own)
+            {
+                if (s_Copy.TryGetMeta(out var s_Meta) && s_Meta.TryGetByKey<DbObject>("meta", out var s_Inner)
+                    && s_Inner!.Value.TryGetByKey<int>("firstMip", out var s_Mip) && s_Mip!.Value != s_Image.MipBaseIndex)
+                    return $"chunkMeta firstMip {s_Mip.Value} where the header's mip base is {s_Image.MipBaseIndex}: {s_Shape}";
+            }
+
+            return null;
+        }
+    }
+}
