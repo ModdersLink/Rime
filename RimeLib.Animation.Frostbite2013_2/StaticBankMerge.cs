@@ -1,3 +1,5 @@
+using RimeLib.Animation.EA;
+using RimeLib.Animation.EA.GenericData;
 using RimeLib.IO;
 using RimeLib.IO.Conversion;
 using System;
@@ -5,7 +7,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 
-namespace RimeLib.Animation.EA.GenericData
+namespace RimeLib.Animation.Frostbite2013_2
 {
     /// <summary>
     /// Merges what a set of root assets reaches in one static (level) ANT bank into another: e.g. an SP level's AI
