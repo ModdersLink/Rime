@@ -9,6 +9,7 @@ using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.IO;
 using RimeLib.Serialization;
+using RimeLib.Serialization.Conversion;
 
 namespace RimeLib.Cmd.Commands.BundleBuilding
 {
@@ -87,7 +88,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                         return false;
                     }
                     s_Template = s_Found;
-                    s_Template.PartitionGuid = new GUID(Guid.NewGuid());
+                    s_Template.PartitionGuid = PartitionConversion.Derived(s_Template.PartitionGuid, s_RegistryName);
                 }
 
                 s_Template.Name = s_RegistryName;

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
@@ -169,16 +169,55 @@ namespace RimeLib.Cmd.Contexts
         internal IReadOnlyDictionary<string, RimeLib.Serialization.Conversion.ShaderStandIns>? ShaderStandIns { get; set; }
 
         /// <summary>
-        /// The shader translator (RimeShaderEditor) that translates converted shaders' g-buffer pixel shaders onto
-        /// their stand-ins' (set_shader_translator); null to only stand in.
+        /// Whether converted shaders' g-buffer pixel shaders are translated onto their stand-ins'
+        /// (translate_shaders) rather than only stood in for.
         /// </summary>
-        internal string? ShaderTranslator { get; set; }
+        internal bool TranslateShaders { get; set; }
+
+        /// <summary>The light at each of the source level's light probes (set_light_probes); null to leave its lighting assets out.</summary>
+        internal byte[]? LightProbes { get; set; }
+
+        /// <summary>The source partitions whose objects go with what breaks near them (let_go), in lower case.</summary>
+        internal HashSet<string> LetGo { get; } = new();
+
+        /// <summary>The target's object converted levels' collision boxes are made from (set_collision_object); null to leave them out.</summary>
+        internal string? CollisionObject { get; set; }
+
+        /// <summary>The target's emitter converted effects' lights are made from (set_light_emitter); null to leave them out.</summary>
+        internal string? LightEmitter { get; set; }
+
+        /// <summary>The source's meshes its terrain scatters (scatter_meshes), in lower case, with the target's instancing methods they are drawn with.</summary>
+        internal Dictionary<string, HashSet<int>> ScatteredMeshes { get; } = new();
+
+        /// <summary>Those of <see cref="ScatteredMeshes"/> a converted closure carried the shaders over for, as the target names them, in lower case.</summary>
+        internal HashSet<string> DrawnScatteredMeshes { get; } = new();
+
+        /// <summary>The meshes lit by baked lightmaps (set_lightmaps); null for none, all lit by the probes.</summary>
+        internal byte[]? Lightmaps { get; set; }
+
+        /// <summary>Whether converted levels keep the radiosity their own game solves as it runs (set_live_radiosity) in place of baked light.</summary>
+        internal bool LiveRadiosity { get; set; }
 
         /// <summary>
         /// The converted shaders whose pixel shaders were translated, with the source shader database each is in,
         /// for add_translated_shaders to give them their entries. Their materials keep their own shaders.
         /// </summary>
         internal List<(string SourceDatabase, RimeLib.Content.Mounting.IEngineMounter Source, string SourceName, (string From, string To)? Move, RimeLib.Shader.TranslatedShader Shader)> TranslatedShaders { get; } = new();
+
+        /// <summary>Shaders of one source database carried over whole, for add_translated_shaders to add to the level's.</summary>
+        internal sealed record CarriedPart(string SourceDatabase, RimeLib.Content.Mounting.IEngineMounter Source, (string From, string To)? Move,
+            IReadOnlyList<(string SourceName, string Name)> Shaders, byte[] Database);
+
+        internal List<CarriedPart> CarriedShaders { get; } = new();
+
+        /// <summary>The states each shader carried over draws in, by its name in the target.</summary>
+        internal Dictionary<string, IReadOnlySet<RimeLib.Shader.CarriedState>> CarriedStates { get; } = new();
+
+        /// <summary>The vertex declarations of those states, by hash.</summary>
+        internal Dictionary<uint, byte[]> CarriedDeclarations { get; } = new();
+
+        /// <summary>The reflection of the source level, with its texture's name there; null where none was found, looked for once.</summary>
+        internal Lazy<(RimeLib.Shader.SceneReflection Reflection, string SourceTexture)?>? Reflection { get; set; }
 
         /// <summary>The vertex declarations the converted meshes' subsets are drawn with, as written.</summary>
         internal HashSet<uint> UsedDeclarations { get; } = new();
@@ -213,10 +252,17 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<RemoveBundleCommand>();
             RegisterCommand<ListBundlesCommand>();
             RegisterCommand<BuildCommand>();
-            RegisterCommand<SetShaderTranslatorCommand>();
+            RegisterCommand<TranslateShadersCommand>();
+            RegisterCommand<SetLightProbesCommand>();
+            RegisterCommand<SetLightmapsCommand>();
+            RegisterCommand<SetLiveRadiosityCommand>();
+            RegisterCommand<LetGoCommand>();
+            RegisterCommand<SetCollisionObjectCommand>();
+            RegisterCommand<SetLightEmitterCommand>();
+            RegisterCommand<ScatterMeshesCommand>();
         }
 
-        internal void AddCasTocChunk(GUID p_Id, Sha1 p_Sha1)
+        public void AddCasTocChunk(GUID p_Id, Sha1 p_Sha1)
         {
             m_Builder.WithCasTocChunk(p_Id, p_Sha1);
         }

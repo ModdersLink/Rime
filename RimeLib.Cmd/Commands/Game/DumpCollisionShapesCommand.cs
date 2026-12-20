@@ -65,6 +65,15 @@ namespace RimeLib.Cmd.Commands.Game
                     s.Radius,
                     s.CylinderRadius,
                     s.HasConnectivity,
+                    s.UserData,
+                    // What a static model group's member is: the parts it numbers and where it is.
+                    Instance = s.Instance == null ? null : new
+                    {
+                        s.Instance.FirstPart,
+                        s.Instance.PartCount,
+                        Translation = new[] { s.Instance.Placement.Translation.X, s.Instance.Placement.Translation.Y, s.Instance.Placement.Translation.Z },
+                        Scale = s.Instance.Placement.Scale.X
+                    },
                     Centre = new[] { s.Centre.X, s.Centre.Y, s.Centre.Z },
                     // Three COLUMNS, the way Havok stores a rotation. Identity for an unrotated
                     // placement, which is what 46,941 of BF3's 68,436 placements are.

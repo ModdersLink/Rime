@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.IO;
+using System.Linq;
 using RimeLib;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
@@ -78,7 +79,8 @@ namespace RimeLib.Cmd.Commands.Game
                             $"objLight={Get("ObjectLighting")} decl=0x{Get("GeometryDeclarationHash"):X} space={Get("GeometrySpace")} " +
                             $"skin={Get("SkinningMethod")} inst={Get("InstancingMethod")} outdoor={Get("OutdoorLightEnable")}/{Get("OutdoorLightShadowmapMethod")}/" +
                             $"{Get("OutdoorLightShadowmapQuality")}/{Get("OutdoorLightTransparencyShadowmapEnable")}/{Get("OutdoorLightMultisampleCount")} " +
-                            $"vsf=0x{Get("VertexShaderFragmentNameHash"):X} stateHash=0x{s_StateHash:X}");
+                            $"vsf=0x{Get("VertexShaderFragmentNameHash"):X} stateHash=0x{s_StateHash:X}" +
+                            (Get("PackedState") is { } s_Packed ? $" packed=0x{s_Packed:X}/0x{Get("PackedFlags"):X} quality={Get("Quality")}" : ""));
 
                         // The COMPILED BYTECODE. It is not in systems/shaderprogramdb -- that
                         // holds only engine passes (Sky, deferred lighting, tonemap). Each surface
@@ -97,7 +99,7 @@ namespace RimeLib.Cmd.Commands.Game
                                 ? System.Text.Encoding.ASCII.GetString(s_Bytes, 0, 4) : "-";
 
                             p_Writer.WriteLine($"    {s_Stage}: {(s_Bytes?.Length ?? 0)} bytes, " +
-                                $"magic='{s_Magic}', instructions={s_Instr}");
+                                $"magic='{s_Magic}', instructions={s_Instr}" + (s_Stage == "PixelPermutation" && s_Bytes != null ? $", outputs={ShaderTranslation.Outputs(s_Bytes)}" : ""));
 
                             if (s_Bytes != null && s_Bytes.Length > 0 && Destination != null)
                             {
@@ -106,9 +108,11 @@ namespace RimeLib.Cmd.Commands.Game
                                 // exception escapes ProcessCommand and takes the whole REPL down --
                                 // which reads as "this shader crashes the dumper" rather than "the
                                 // output path was not there".
-                                Directory.CreateDirectory(Destination);
+                                // A folder per shader: the state hash alone is the same for shaders drawn alike.
+                                var s_Folder = Path.Combine(Destination, s_ShaderName.ToLowerInvariant().Replace('/', '+'));
+                                Directory.CreateDirectory(s_Folder);
 
-                                File.WriteAllBytes(Path.Combine(Destination,
+                                File.WriteAllBytes(Path.Combine(s_Folder,
                                     $"{s_Stage}.{s_StateHash:X}.bin"), s_Bytes);
                             }
                         }
@@ -117,12 +121,28 @@ namespace RimeLib.Cmd.Commands.Game
                         // scale lives here and nowhere else -- the client has been guessing it
                         // with a hardcoded tile size. Printed with their register index, because
                         // the index is what the shader indexes them by.
+                        static string Default(object p_External) =>
+                            p_External.GetType().GetProperty("DefaultValue")?.GetValue(p_External) is { } s_Default
+                                ? "=" + string.Join(",", new[] { "x", "y", "z", "w" }.Select(p_N => s_Default.GetType().GetProperty(p_N)?.GetValue(s_Default)))
+                                : "";
+
                         foreach (var s_Which in new[] { "PixelConstants", "VertexConstants" })
                         {
                             var s_Constants = s_Solution.GetType().GetProperty(s_Which)?.GetValue(s_Solution);
 
                             if (s_Constants == null)
                                 continue;
+
+                            // What the engine sets by name: a parameter missing here is one the draw's own value never reaches.
+                            foreach (var s_Kind in new[] { "ExternalTextures", "ExternalValues" })
+                            {
+                                if (s_Constants.GetType().GetProperty(s_Kind)?.GetValue(s_Constants) is not Array { Length: > 0 } s_Externals)
+                                    continue;
+
+                                p_Writer.WriteLine($"    {s_Which} {s_Kind}: " + string.Join(" ", s_Externals.Cast<object>().Select(p_E =>
+                                    string.Join(":", p_E.GetType().GetProperties().Where(p_P => p_P.PropertyType == typeof(string) || p_P.PropertyType.IsPrimitive)
+                                        .Select(p_P => p_P.GetValue(p_E))) + Default(p_E))));
+                            }
 
                             var s_Start = s_Constants.GetType().GetProperty("ValueConstantsStart")?.GetValue(s_Constants);
                             var s_Values = s_Constants.GetType().GetProperty("ValueConstants")?.GetValue(s_Constants)

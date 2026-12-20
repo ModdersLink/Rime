@@ -45,7 +45,9 @@ namespace RimeLib.Content.Mounting
 
     public interface IChunkVariant : IChunkObject, IObjectVariant 
     {
-        
+        /// <summary>This variant with other chunk meta: the same stored bytes and range, shipped with the meta given
+        /// (the owner's entry of a bundle's chunk meta table, which is keyed by name hash).</summary>
+        IChunkVariant WithMeta(DbObject p_Meta) => this;
     }
 
     /// <summary>
@@ -208,6 +210,15 @@ namespace RimeLib.Content.Mounting
         /// <param name="p_Chunk">The output chunk object.</param>
         /// <returns>When the return value is `true` then the output will **not** be `null`. When it's `false` it **will** be `null`.</returns>
         bool TryGetChunk(GUID p_GUID, [NotNullWhen(true)] out IMountedObject<IChunkVariant>? p_Chunk);
+
+        /// <summary>A bundle's chunk meta entry for an asset name hash. The chunk meta is a table the engine keys by the
+        /// owner's name hash ({h32, meta}: the game builds its chunk meta records from it and
+        /// the texture manager finds a texture's firstMip by its name hash), not one entry per chunk.</summary>
+        bool TryGetChunkMeta(string p_Bundle, int p_AssetNameHash, [NotNullWhen(true)] out DbObject? p_Meta)
+        {
+            p_Meta = null;
+            return false;
+        }
 
         /// <summary>
         /// Try to get a mounted partition. The partition will be provided in an output parameter.

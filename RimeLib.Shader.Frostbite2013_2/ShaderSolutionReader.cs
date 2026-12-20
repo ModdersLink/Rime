@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using RimeLib.Frostbite;
+using RimeLib.Shader.Frostbite2_0;
 using RimeLib.Shader.Frostbite2013_2.Frostbite;
 
 namespace RimeLib.Shader.Frostbite2013_2;
@@ -25,10 +26,20 @@ public class ShaderSolutionReader : IShaderSolutionReader
             for (var i = 0; i < s_Info.Solutions.Length; i++)
             {
                 if (s_Info.Solutions[i].PixelPermutation?.ShaderBytecode is { Length: > 0 } s_Bytecode)
-                    s_Result.Add(new ShaderSolutionPixel(s_Path.ToString(), i, s_Bytecode));
+                    s_Result.Add(new ShaderSolutionPixel(s_Path.ToString(), i, s_Bytecode, s_Info.Solutions[i].VertexPermutation?.ShaderBytecode is { Length: > 0 } s_Vertex ? s_Vertex : null,
+                        VertexShaderInputs.Read<fb.Render.VertexElementUsage>(s_Info.Solutions[i])));
             }
         }
 
         return s_Result;
+    }
+
+    public IReadOnlySet<uint> GetShadersReading(byte[] p_Database, string p_Parameter)
+    {
+        var s_Container = new ShaderDatabaseContainer();
+        s_Container.Deserialize(p_Database);
+        return s_Container.Databases.SelectMany(p_D => p_D.Value.ShaderInfos)
+            .Where(p_I => p_I.Solutions.Any(p_S => p_S.PixelConstants?.ExternalTextures.Any(p_T => p_T.Name == p_Parameter) == true))
+            .Select(p_I => p_I.Key).ToHashSet();
     }
 }

@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
@@ -18,8 +19,8 @@ namespace RimeLib.Cmd
         public IEngineMounter Mounter { get; }
         public IShaderDatabaseBuilder Builder { get; }
 
-        /// <summary>By name, with a loader for the data and the shader keys held.</summary>
-        public List<(string Name, Func<byte[]> Load, ISet<uint> Keys)> Databases { get; } = new();
+        /// <summary>By name, with a loader for the data, the shader keys held and the render paths (null: not known).</summary>
+        public List<(string Name, Func<byte[]> Load, ISet<uint> Keys, IReadOnlyCollection<string>? RenderPaths)> Databases { get; } = new();
 
         public HashSet<uint> AllKeys { get; } = new();
 
@@ -37,14 +38,29 @@ namespace RimeLib.Cmd
                     continue;
 
                 var s_Variant = s_Resource.FirstVariant;
+                // Read out of the game once and kept in the build cache (per install: the game's databases never
+                // change): reading one replays its bundle's patch and decompresses it, most of a database build's time.
+                var s_Kept = BuildCache.Dir == null ? null
+                    : Path.Combine(BuildCache.Dir, "shaderdb-sources", string.Concat(s_Name.ToLowerInvariant().Select(p_C => char.IsLetterOrDigit(p_C) ? p_C : '_'))
+                        + "-" + Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(System.Text.Encoding.UTF8.GetBytes(s_Name.ToLowerInvariant())))[..8] + ".bin");
                 byte[] Load()
                 {
-                    using var s_Reader = s_Variant.GetReader();
-                    return s_Reader.ReadBytes((int)s_Reader.Length);
+                    if (s_Kept != null && File.Exists(s_Kept))
+                        return File.ReadAllBytes(s_Kept);
+                    byte[] s_Data;
+                    using (var s_Reader = s_Variant.GetReader())
+                        s_Data = s_Reader.ReadBytes((int)s_Reader.Length);
+                    if (s_Kept != null)
+                    {
+                        Directory.CreateDirectory(Path.GetDirectoryName(s_Kept)!);
+                        File.WriteAllBytes(s_Kept + ".tmp", s_Data);
+                        File.Move(s_Kept + ".tmp", s_Kept, true);
+                    }
+                    return s_Data;
                 }
 
-                var s_Keys = Builder.GetShaderKeys(Load());
-                Databases.Add((s_Name.ToLowerInvariant(), Load, s_Keys));
+                var (s_Keys, s_Paths) = Builder.GetShaderKeysAndRenderPaths(Load());
+                Databases.Add((s_Name.ToLowerInvariant(), Load, s_Keys, s_Paths));
                 AllKeys.UnionWith(s_Keys);
             }
 
@@ -65,6 +81,15 @@ namespace RimeLib.Cmd
 
         /// <summary>The vertex declarations each shader has solutions for, over every mounted database.</summary>
         public ShaderDeclarations Declarations => m_Declarations ??= ShaderDeclarations.Merge(Databases.Select(p_D => Builder.GetDeclarations(p_D.Load())));
+
+        private HashSet<uint>? m_Volumes;
+
+        /// <summary>
+        /// The shaders that draw a destruction volume, by key: those that read its distance field. Their vertices carry
+        /// which of its materials each part breaks to, which only such a shader's vertex shader passes on.
+        /// </summary>
+        public HashSet<uint> Volumes => m_Volumes ??= !EngineInterfaceRegistry.IsSupported<IShaderSolutionReader>(Mounter.GetEngineType()) ? []
+            : Databases.SelectMany(p_D => EngineInterfaceRegistry.Create<IShaderSolutionReader>(Mounter.GetEngineType()).GetShadersReading(p_D.Load(), "distanceFieldTexture")).ToHashSet();
 
         private HashSet<string>? m_Imported;
 

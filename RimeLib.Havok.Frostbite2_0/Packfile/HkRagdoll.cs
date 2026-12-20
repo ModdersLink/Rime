@@ -58,51 +58,8 @@ public sealed class HkpPhysicsSystem : HkObject
     }
 }
 
-public sealed class HkpConstraintInstance : HkObject
-{
-    public override string ClassName => "hkpConstraintInstance";
-    public HkpJointData? Data { get; set; }
-    public HkpRigidBody? Child { get; set; }
-    public HkpRigidBody? Parent { get; set; }
-    public string? Name { get; set; }
-
-    protected internal override void Write(HkWriter p_Writer)
-    {
-        var s_Start = p_Writer.Position;
-        base.Write(p_Writer);
-        p_Writer.WritePointerSlot();
-        p_Writer.WriteObject(Data);
-        p_Writer.WritePointerSlot();
-        p_Writer.WriteObject(Child);
-        p_Writer.WriteObject(Parent);
-        p_Writer.Write((byte)1);
-        p_Writer.Write(true);
-        p_Writer.Write((byte)0);
-        HkSmallArray.Write(p_Writer, 0);
-        p_Writer.WriteString(Name);
-        var s_Size = p_Writer.PointerSize == 4 ? 64 : 112;
-        while (p_Writer.Position < s_Start + s_Size)
-            p_Writer.Write((byte)0);
-    }
-
-    protected internal override void Read(HkReader p_Reader)
-    {
-        base.Read(p_Reader);
-        p_Reader.SkipPointerSlot();
-        Data = p_Reader.ReadObject<HkpJointData>();
-        p_Reader.SkipPointerSlot();
-        Child = p_Reader.ReadObject<HkpRigidBody>();
-        Parent = p_Reader.ReadObject<HkpRigidBody>();
-        p_Reader.ReadByte();
-        p_Reader.ReadBool();
-        p_Reader.ReadByte();
-        HkSmallArray.Read(p_Reader);
-        Name = p_Reader.ReadString();
-    }
-}
-
 // Passive joints have no motor fixups. These offsets are those of Havok 2010's packed atom arrays.
-public sealed class HkpJointData(bool p_Hinge) : HkObject
+public sealed class HkpJointData(bool p_Hinge) : HkpConstraintData
 {
     public override string ClassName => p_Hinge ? "hkpLimitedHingeConstraintData" : "hkpRagdollConstraintData";
     public Matrix4x4 ChildFrame { get; set; } = Matrix4x4.Identity;

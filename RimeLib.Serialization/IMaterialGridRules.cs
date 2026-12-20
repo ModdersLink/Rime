@@ -54,4 +54,20 @@ public interface IMaterialGridRules : IEngineInterface
     /// the engine has no such pair.
     /// </summary>
     bool TryPack(uint p_Material, uint p_Property, Func<string, DatabasePartitionBase?> p_Parse, out uint p_Packed, out object p_Value);
+
+    /// <summary>What a grid relates one physics property doing damage with another taking it, by global material index.</summary>
+    PropertyRelation GetRelation(DatabasePartitionBase p_Grid, uint p_Giver, uint p_Taker);
+
+    /// <summary>Gives a grid a row for a material index it has none for, relating as <paramref name="p_Like"/> does.</summary>
+    void AddMaterial(DatabasePartitionBase p_Grid, uint p_Material, uint p_Like);
+
+    /// <summary>Relates one physics property of a grid doing damage with another taking it, in place of what did.</summary>
+    void SetRelation(DatabasePartitionBase p_Grid, uint p_Giver, uint p_Taker, PropertyRelation p_Relation);
 }
+
+/// <summary>What two physics properties relate: damage and penetration, each null where nothing is related.</summary>
+public readonly record struct PropertyRelation(DamageRelation? Damage, bool? NeverPenetrate);
+
+/// <summary>A MaterialRelationDamageData, by the fields every engine has.</summary>
+public readonly record struct DamageRelation(float CollisionMultiplier, float CollisionThreshold, float ProtectionMultiplier,
+    float PenetrationMultiplier, float ProtectionThreshold, float ExplosionCoverModifier, bool Demolition);

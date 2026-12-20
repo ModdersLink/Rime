@@ -37,6 +37,14 @@ public class TerrainConverter : ITerrainConverter
     private const string c_StreamingTreeSuffix = ".streamingtree_win32";
     private const string c_Frostbite2StreamingTreeSuffix = ".streamingtree";
 
+    /// <summary>
+    /// The footer after a streaming tree whose zero samples are holes, which Venice Unleashed reads
+    /// and the engine's loader never reaches: flags, version, magic "VUTH".
+    /// </summary>
+    private const uint c_FooterZeroIsHole = 1;
+    private const uint c_FooterVersion = 1;
+    private const uint c_FooterMagic = 0x48545556;
+
     public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2013_2];
 
     public IReadOnlyList<ConvertedTerrainResource> Convert(IResourceObject p_Resource, string p_Name, IEngineMounter p_Mounter, EngineType p_Target,
@@ -56,9 +64,10 @@ public class TerrainConverter : ITerrainConverter
     /// <summary>
     /// Frostbite 2's decals: the 2d and 3d blocks without tangent space, whose vertices both engines
     /// lay out alike. Frostbite 2's decals carry their opacity in the first and last user mask
-    /// (1,0,0,1 inside, fading at the edges), this engine's in the last, so both take the last.
+    /// (1,0,0,1 inside, fading at the edges), this engine's in the last, so both take the last. This engine's own
+    /// shaders choose by the others what they draw, a road which of its texture's lines, so theirs stay.
     /// </summary>
-    public TerrainDecalsResource ConvertDecals(TerrainDecalsResource p_Decals, EngineType p_Target, TextWriter p_Log)
+    public TerrainDecalsResource ConvertDecals(TerrainDecalsResource p_Decals, EngineType p_Target, Func<string, bool> p_KeepsShader, TextWriter p_Log)
     {
         if (p_Target != EngineType.Frostbite2_0)
             throw new NotSupportedException($"terrain decals are converted to Frostbite 2 only, not {p_Target}");
@@ -75,7 +84,7 @@ public class TerrainConverter : ITerrainConverter
                     continue;
                 }
 
-                foreach (var s_Vertex in s_Vertices)
+                foreach (var s_Vertex in p_KeepsShader(s_Block.SurfaceShaderName) ? [] : s_Vertices)
                 {
                     var s_Opacity = s_Vertex.UserMasks[3];
                     s_Vertex.UserMasks = [s_Opacity, 0, 0, s_Opacity];
@@ -93,13 +102,13 @@ public class TerrainConverter : ITerrainConverter
     }
 
     /// <summary>
-    /// Frostbite 2's visual terrain: this engine's settings and layers without scattering (no
-    /// virtual texture for the layer this engine disables it for), and the layer combination draws
-    /// with their shaders renamed, the destruction mask flag the resource's on each 2d method, and
-    /// without the mask scale methods, which only scattering uses.
+    /// Frostbite 2's visual terrain: this engine's settings and layers (no virtual texture for the
+    /// layer this engine disables it for), and the layer combination draws with their shaders
+    /// renamed, the destruction mask flag the resource's on each method. The meshes scattered on the
+    /// layers and the mask scale methods, which only scattering uses, are kept on request.
     /// </summary>
     public byte[] ConvertVisualTerrain(IResourceObject p_Visual, IResourceObject p_LayerCombinations, string p_StreamingTree, string p_Decals,
-        string p_SurfaceShader, Func<string, string> p_ShaderName, bool p_Keep3d, EngineType p_Target, TextWriter p_Log)
+        string p_SurfaceShader, Func<string, string> p_ShaderName, bool p_Keep3d, bool p_Scattering, EngineType p_Target, TextWriter p_Log)
     {
         if (p_Target != EngineType.Frostbite2_0)
             throw new NotSupportedException($"visual terrain is converted to Frostbite 2 only, not {p_Target}");
@@ -113,8 +122,8 @@ public class TerrainConverter : ITerrainConverter
         {
             MeshScatteringCellFov = s_Source.MeshScatteringCellFov,
             MeshScatteringCellMaskSamplesPerSide = s_Source.MeshScatteringCellMaskSamplesPerSide,
-            MeshScatteringInstancePoolSize = s_Source.MeshScatteringInstancePoolSize,
-            MeshScatteringInstanceDrawBufferSize = s_Source.MeshScatteringInstanceDrawBufferSize,
+            MeshScatteringInstancePoolSize = p_Scattering ? MeshScatteringConverter.Scaled(s_Source.MeshScatteringInstancePoolSize, s_Source) : s_Source.MeshScatteringInstancePoolSize,
+            MeshScatteringInstanceDrawBufferSize = p_Scattering ? MeshScatteringConverter.Scaled(s_Source.MeshScatteringInstanceDrawBufferSize, s_Source) : s_Source.MeshScatteringInstanceDrawBufferSize,
             ResourcePatchFov = s_Source.ResourcePatchFov,
             ResourceLodScale = s_Source.ResourceLodScale,
             ResourceTriangleSizeMin = s_Source.ResourceTriangleSizeMin,
@@ -129,7 +138,11 @@ public class TerrainConverter : ITerrainConverter
             SurfaceShaderName = p_SurfaceShader,
             StreamingTreeResourceName = p_StreamingTree,
             DecalsResourceName = p_Decals,
-            Layers = s_Source.Layers.Select((_, i) => new Frostbite2VisualTerrainLayer { VirtualTextureEnable = i != s_Source.VirtualTextureDisableTerrainLayerIndex }).ToArray(),
+            Layers = s_Source.Layers.Select((p_Layer, i) => new Frostbite2VisualTerrainLayer
+            {
+                VirtualTextureEnable = i != s_Source.VirtualTextureDisableTerrainLayerIndex,
+                ScatteringTypes = p_Scattering ? MeshScatteringConverter.Types(p_Layer, i, p_ShaderName, p_Log) : [],
+            }).ToArray(),
         };
 
         var s_Dropped3d = 0;
@@ -139,6 +152,10 @@ public class TerrainConverter : ITerrainConverter
             return new Frostbite2Draw
             {
                 TerrainLayerIndices = p_Draw.TerrainLayerIndices,
+                MeshScatteringMaskScaleLevelEnd = p_Scattering ? p_Draw.MeshScatteringMaskScaleLevelEnd : (byte)0,
+                MeshScatteringMaskScaleDrawMethods = p_Scattering
+                    ? p_Draw.MeshScatteringMaskScaleDrawMethods.Select(p_Method => MeshScatteringConverter.MaskScale(p_Method, s_Combinations.DestructionMaskEnable, p_ShaderName)).ToArray()
+                    : [],
                 Surface2dDrawMethods = p_Draw.Surface2dDrawMethods.Select(p_Method => new Frostbite2Draw2d
                 {
                     DrawPassType = p_Method.DrawPassType,
@@ -160,8 +177,20 @@ public class TerrainConverter : ITerrainConverter
         }).ToArray();
 
         p_Log.WriteLine($"VISUAL: {s_Visual.Layers.Length} layer(s), {s_Visual.TerrainLayerCombinationDraws.Length} combination(s) with " +
-            $"{s_Visual.TerrainLayerCombinationDraws.Sum(p_D => p_D.Surface2dDrawMethods.Length)} 2d method(s); {s_Dropped3d} 3d method(s) and the scattering left out.");
+            $"{s_Visual.TerrainLayerCombinationDraws.Sum(p_D => p_D.Surface2dDrawMethods.Length)} 2d and {s_Visual.TerrainLayerCombinationDraws.Sum(p_D => p_D.Surface3dDrawMethods.Length)} 3d method(s); {s_Dropped3d} 3d method(s) left out; " +
+            (p_Scattering ? $"{s_Visual.Layers.Sum(p_L => p_L.ScatteringTypes.Length)} scattered mesh(es) with {s_Visual.TerrainLayerCombinationDraws.Sum(p_D => p_D.MeshScatteringMaskScaleDrawMethods.Length)} mask scale method(s)." : "the scattering left out."));
         return s_Visual.Serialize(out var s_Data) ? s_Data : throw new InvalidDataException("the visual terrain did not serialize");
+    }
+
+    public IReadOnlyList<ScatteredMesh> ScatteredMeshes(IResourceObject p_Visual, EngineType p_Target)
+    {
+        if (p_Target != EngineType.Frostbite2_0)
+            throw new NotSupportedException($"visual terrain is converted to Frostbite 2 only, not {p_Target}");
+
+        var s_Source = new VisualTerrain();
+        s_Source.Deserialize(ReadAll(p_Visual));
+        return s_Source.Layers.SelectMany((p_Layer, i) => MeshScatteringConverter.Types(p_Layer, i, p_Name => p_Name, TextWriter.Null))
+            .Select(p_T => new ScatteredMesh(p_T.MeshName, MeshScatteringConverter.Instancing(p_T))).Distinct().ToList();
     }
 
     private static byte[] ReadAll(IResourceObject p_Resource)
@@ -205,6 +234,11 @@ public class TerrainConverter : ITerrainConverter
             NodeBorderWidth = s_Heights.NodeBorderWidth,
             RootNode = Node(s_Root, s_Heights, s_Blocks, s_Counts),
         };
+        if (s_Counts.Holes > 0 && s_SourceMask != null)
+            CutPaintedHoles((HeightfieldTreeNode)s_Target.RootNode, s_Heights, s_SourceMask, s_MaskSamples, s_Counts);
+        if (s_Counts.Holes > 0)
+            ClearOccluders((HeightfieldTreeNode)s_Target.RootNode);
+
         s_Target.PersistentNodeCount = (uint)s_Counts.Persistent;
         s_Target.ResourceAtlasSampleCountX = s_Target.ResourceAtlasSampleCountY =
             OnePageAtlas(s_Heights.NodeSamplesPerSide, s_Target.PersistentNodeCount, System.Math.Max(s_Heights.ResourceAtlasSampleCountX, s_Heights.ResourceAtlasSampleCountY));
@@ -248,8 +282,11 @@ public class TerrainConverter : ITerrainConverter
         if (!s_Tree.Serialize(out var s_Data))
             throw new InvalidDataException("the converted streaming tree did not serialize");
 
+        if (s_Counts.Holes > 0)
+            s_Data = [.. s_Data, .. BitConverter.GetBytes(c_FooterZeroIsHole), .. BitConverter.GetBytes(c_FooterVersion), .. BitConverter.GetBytes(c_FooterMagic)];
+
         p_Log.WriteLine($"TERRAIN {p_Name}: {s_Counts.Persistent} heightfield node(s) with samples ({s_Counts.FromChildren} from their children), {s_Counts.Missing} without their block pruned, " +
-            $"{s_Counts.Holes} hole sample(s) filled; {s_Counts.MaskMissing} mask subtile(s) without samples left out, {s_Counts.ColorMissing} colour tile(s) missing, {s_Counts.ColorFromChildren} from their children.");
+            $"{s_Counts.Holes} hole sample(s) kept, {s_Counts.Cut} cut where terrain layer {s_Counts.HoleLayer} hides the ground, {s_Counts.GroundAtZero} ground sample(s) at zero raised; {s_Counts.MaskMissing} mask subtile(s) without samples left out, {s_Counts.ColorMissing} colour tile(s) missing, {s_Counts.ColorFromChildren} from their children.");
         var s_Name = p_Name.EndsWith(c_StreamingTreeSuffix, StringComparison.Ordinal) ? p_Name[..^c_StreamingTreeSuffix.Length] + c_Frostbite2StreamingTreeSuffix : p_Name;
         return new ConvertedTerrainResource(s_Name, ResourceType.TerrainStreamingTree, s_Data);
     }
@@ -319,6 +356,9 @@ public class TerrainConverter : ITerrainConverter
         public int Persistent;
         public int Missing;
         public int Holes;
+        public int Cut;
+        public int HoleLayer = -1;
+        public int GroundAtZero;
         public int FromChildren;
         public int MaskMissing;
         public int ColorMissing;
@@ -480,8 +520,9 @@ public class TerrainConverter : ITerrainConverter
 
     /// <summary>
     /// The node as Frostbite 2 keeps it, its samples in the tree. A node whose block is missing is
-    /// kept as pruned, so its children stay; a node that marks some samples as no ground has them
-    /// raised to its lowest ground, which Frostbite 2 would otherwise read as ground at zero.
+    /// kept as pruned, so its children stay. A node that marks some samples as no ground keeps them
+    /// at zero, which Venice Unleashed reads as a hole when the tree's footer says so; ground
+    /// at zero in any node is raised to one, so zero means no ground only.
     /// </summary>
     private static HeightfieldTreeNode Node(HeightfieldTreeNode p_Source, HeightfieldTree p_Heights, Dictionary<(int, int, int), byte[]> p_Blocks, Counts p_Counts)
     {
@@ -511,7 +552,7 @@ public class TerrainConverter : ITerrainConverter
             var s_Occluder = (int)(p_Heights.OccluderGridStackSize * 2);
             s_Node.HasData = true;
             s_Node.HasPersistent = true;
-            s_Node.EmbeddedData = p_Source.PartialNonPhysics ? WithoutHoles(s_Block[..s_Samples], p_Counts) : s_Block[..s_Samples];
+            s_Node.EmbeddedData = WithHoles(s_Block[..s_Samples], p_Source.PartialNonPhysics, p_Counts);
             s_Node.MinMaxData = s_Block[s_Samples..(s_Samples + s_MinMax)];
             s_Node.OccluderGridData = s_Block[(s_Samples + s_MinMax)..(s_Samples + s_MinMax + s_Occluder)];
             ++p_Counts.Persistent;
@@ -607,24 +648,122 @@ public class TerrainConverter : ITerrainConverter
         p_Node.OccluderGridData = new byte[p_Heights.OccluderGridStackSize * 2];
     }
 
-    /// <summary>The samples with each zero, no ground, raised to the lowest ground sample.</summary>
-    private static byte[] WithoutHoles(byte[] p_Samples, Counts p_Counts)
+    /// <summary>
+    /// Lays a terrain's occluder grid flat at the bottom of the world, where it hides nothing. The
+    /// source marks a cell with a hole by heights of zero, and Frostbite 2 draws every cell: between
+    /// ground and a hole it gets a wall down to zero, which hides what is inside or behind the hole.
+    /// Its grid has no way to leave a cell out, so clearing only some moves the wall elsewhere.
+    /// </summary>
+    public static void ClearOccluders(HeightfieldTreeNode p_Node)
     {
-        var s_Samples = new ushort[p_Samples.Length / 2];
-        Buffer.BlockCopy(p_Samples, 0, s_Samples, 0, p_Samples.Length);
-        var s_Ground = s_Samples.Where(p_S => p_S != 0).DefaultIfEmpty().Min();
-        for (var i = 0; i < s_Samples.Length; ++i)
+        p_Node.OccluderGridData = new byte[p_Node.OccluderGridData.Length];
+        foreach (var s_Child in p_Node.Children.Cast<HeightfieldTreeNode>())
+            ClearOccluders(s_Child);
+    }
+
+    /// <summary>
+    /// The samples with zero for no ground only: a node with holes keeps its zeros, any other has
+    /// them raised by one step of the height scale.
+    /// </summary>
+    private static byte[] WithHoles(byte[] p_Samples, bool p_HasHoles, Counts p_Counts)
+    {
+        var s_Data = (byte[])p_Samples.Clone();
+        for (var i = 0; i < s_Data.Length; i += 2)
         {
-            if (s_Samples[i] != 0)
+            if (s_Data[i] != 0 || s_Data[i + 1] != 0)
                 continue;
 
-            s_Samples[i] = s_Ground;
-            ++p_Counts.Holes;
+            if (p_HasHoles)
+            {
+                ++p_Counts.Holes;
+                continue;
+            }
+
+            s_Data[i] = 1;
+            ++p_Counts.GroundAtZero;
         }
 
-        var s_Data = new byte[p_Samples.Length];
-        Buffer.BlockCopy(s_Samples, 0, s_Data, 0, s_Data.Length);
         return s_Data;
+    }
+
+    /// <summary>
+    /// Cuts the ground out where the source's shaders hide it. A terrain there has a layer painted over its holes,
+    /// whose shader discards every pixel it covers, and it covers more than the samples without ground: what it hides
+    /// besides stands out of the floors around a hole. The layer is the one with the least ground under it of those
+    /// painted over all holes. The mask is blended between its samples, which lie in the middle of the ground's cells,
+    /// and any of it hides the ground, so the quarter of a cell at a corner goes when one of the four cells around
+    /// the corner is painted; a sample is cut when each cell around it loses half or more.
+    /// </summary>
+    private static void CutPaintedHoles(HeightfieldTreeNode p_Root, HeightfieldTree p_Heights, TerrainMaskTree p_Mask,
+        Dictionary<(int, int, int), byte[]> p_MaskSamples, Counts p_Counts)
+    {
+        var s_Side = (int)p_Heights.NodeSamplesPerSide;
+        var s_Border = (int)p_Heights.NodeBorderWidth;
+        var s_TileSide = (int)p_Mask.TileSamplesPerSide;
+
+        static IEnumerable<HeightfieldTreeNode> All(HeightfieldTreeNode p_Node) =>
+            p_Node.Children.Cast<HeightfieldTreeNode>().SelectMany(All).Prepend(p_Node);
+        static bool IsHole(HeightfieldTreeNode p_Node, int p_Index) => p_Node.EmbeddedData[2 * p_Index] == 0 && p_Node.EmbeddedData[2 * p_Index + 1] == 0;
+
+        // Only the finest nodes have holes, at their samples' distance.
+        var s_Nodes = All(p_Root).Where(p_N => p_N.HasData).ToList();
+        var s_Level = s_Nodes.Max(p_N => p_N.ID.Level);
+        s_Nodes = s_Nodes.Where(p_N => p_N.ID.Level == s_Level).ToList();
+        var s_Step = (s_Nodes[0].BoundingBox.max.x - s_Nodes[0].BoundingBox.min.x) / (s_Side - 2 * s_Border - 1);
+
+        // The painted cells of each layer, by the cell's lower corner in steps.
+        var s_Painted = new Dictionary<int, HashSet<(int X, int Z)>>();
+        foreach (var s_Node in p_Mask.Nodes)
+        {
+            var s_Samples = s_Node.Subtiles.Any(p_S => p_S.Samples.Length > 0) ? null : p_MaskSamples.GetValueOrDefault(Key(s_Node.ID));
+            var s_Offset = 0;
+            foreach (var s_Subtile in s_Node.Subtiles.Where(p_S => !p_S.IsFull))
+            {
+                var s_Tile = s_Subtile.Samples.Length > 0 ? s_Subtile.Samples : s_Samples != null && s_Offset + s_TileSide * s_TileSide <= s_Samples.Length ? s_Samples[s_Offset..(s_Offset + s_TileSide * s_TileSide)] : null;
+                s_Offset += s_TileSide * s_TileSide;
+                var s_Inner = s_TileSide - 2;
+                if (s_Tile == null || MathF.Abs((s_Subtile.WorldCoverage[2] - s_Subtile.WorldCoverage[0]) / s_Inner - s_Step) > 0.001f)
+                    continue;
+
+                if (!s_Painted.TryGetValue(s_Subtile.TerrainLayerIndex, out var s_Cells))
+                    s_Painted[s_Subtile.TerrainLayerIndex] = s_Cells = [];
+                var (s_X, s_Z) = ((int)MathF.Round(s_Subtile.WorldCoverage[0] / s_Step), (int)MathF.Round(s_Subtile.WorldCoverage[1] / s_Step));
+                for (var i = 0; i < s_Inner * s_Inner; ++i)
+                {
+                    if (s_Tile[(i / s_Inner + 1) * s_TileSide + i % s_Inner + 1] != 0)
+                        s_Cells.Add((s_X + i % s_Inner, s_Z + i / s_Inner));
+                }
+            }
+        }
+
+        // The four cells around a corner, by their lower corners, and whether a cell is hidden, and all around a corner.
+        static (int X, int Z)[] Around((int X, int Z) p_At) => [p_At, (p_At.X - 1, p_At.Z), (p_At.X, p_At.Z - 1), (p_At.X - 1, p_At.Z - 1)];
+        static bool IsHidden(HashSet<(int X, int Z)> p_Cells, (int X, int Z) p_Cell) =>
+            new[] { p_Cell, (p_Cell.X + 1, p_Cell.Z), (p_Cell.X, p_Cell.Z + 1), (p_Cell.X + 1, p_Cell.Z + 1) }.Count(p_Corner => Around(p_Corner).Any(p_Cells.Contains)) >= 2;
+        static bool IsCut(HashSet<(int X, int Z)> p_Cells, (int X, int Z) p_At) => Around(p_At).All(p_Cell => IsHidden(p_Cells, p_Cell));
+        (int X, int Z) At(HeightfieldTreeNode p_Node, int p_Index) => ((int)MathF.Round(p_Node.BoundingBox.min.x / s_Step) + p_Index % s_Side - s_Border,
+            (int)MathF.Round(p_Node.BoundingBox.min.z / s_Step) + p_Index / s_Side - s_Border);
+
+        var s_Holes = s_Nodes.SelectMany(p_N => Enumerable.Range(0, s_Side * s_Side).Where(p_I => IsHole(p_N, p_I)).Select(p_I => At(p_N, p_I))).ToHashSet();
+        if (s_Holes.Count == 0)
+            return;
+
+        var s_Layers = s_Painted.Where(p_L => s_Holes.All(p_H => IsCut(p_L.Value, p_H))).OrderBy(p_L => p_L.Value.Count).ToList();
+        if (s_Layers.Count == 0)
+            return;
+
+        p_Counts.HoleLayer = s_Layers[0].Key;
+        foreach (var s_Node in s_Nodes)
+        {
+            for (var i = 0; i < s_Side * s_Side; ++i)
+            {
+                if (IsHole(s_Node, i) || !IsCut(s_Layers[0].Value, At(s_Node, i)))
+                    continue;
+
+                s_Node.EmbeddedData[2 * i] = s_Node.EmbeddedData[2 * i + 1] = 0;
+                ++p_Counts.Cut;
+            }
+        }
     }
 
     /// <summary>

@@ -73,6 +73,19 @@ public class PartitionConversionTest
         Assert.DoesNotContain("MeshMaterial.TessellationMaxDistance", s_Conversion.Report.DroppedFields.Keys);
     }
 
+    /// <summary>BF4 keeps an input action as the hash of its name: what listens for Interact still does.</summary>
+    [Fact]
+    public void MapsHashedInputActionsByName()
+    {
+        var s_Interaction = new fb.GameShared.GameInteractionEntityData { InstanceId = new DataContainerId.Guid(s_Primary), InputAction = 1573615674 };
+        var s_Source = new Bf4 { Name = "gate", PartitionGuid = s_Partition, PrimaryInstanceGuid = s_Primary };
+        s_Source.InstanceMap.Add(s_Interaction.InstanceId, s_Interaction);
+
+        var s_Converted = new PartitionConversion(new EbxTypeLibrary()).Convert(s_Source);
+
+        Assert.Equal(fb.EntryInputActionEnum.EIAInteract, ((fb.GameInteractionEntityData)s_Converted.PrimaryInstance).InputAction);
+    }
+
     [Fact]
     public void MapsEnumsByValueName()
     {

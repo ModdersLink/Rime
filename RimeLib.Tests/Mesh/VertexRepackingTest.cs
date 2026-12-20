@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Numerics;
@@ -69,6 +70,29 @@ public class VertexRepackingTest
         Assert.Equal(s_Chunk, s_Written);
         Assert.Empty(s_Missing);
         Assert.Equal(s_Lod.Subsets.Select(p_S => p_S.VertexOffset), s_Repacked.Subsets.Select(p_S => p_S.VertexOffset));
+    }
+
+    [Fact]
+    public void RepacksLodsEmbeddedInTheResource()
+    {
+        var (s_Lod, s_Data) = HalfLod();
+        s_Data = s_Data[..92];
+        var s_Model = new MeshSetModel
+        {
+            Name = "crate",
+            ShortName = "crate",
+            Lods = [s_Lod, s_Lod with { AuxVertexIndexDataOffset = 96 }],
+            EmbeddedData = [.. s_Data, 0, 0, 0, 0, .. s_Data],
+        };
+
+        var s_Repacked = VertexRepacking.RepackEmbedded(s_Model, new Dictionary<(int, int), VertexLayout> { [(0, 1)] = s_Float });
+
+        Assert.Equal([s_Half.Stride, s_Float.Stride], s_Repacked.Lods[0].Subsets.Select(p_S => p_S.VertexStride));
+        var s_First = VertexRepacking.Repack(s_Lod, s_Data, [s_Half, s_Float], out _).Chunk;
+        Assert.Equal(s_First, s_Repacked.EmbeddedData[..s_First.Length]);
+        // The other LOD is as it was, past the first one's new size.
+        Assert.Equal((uint)s_First.Length, s_Repacked.Lods[1].AuxVertexIndexDataOffset);
+        Assert.Equal(s_Data, s_Repacked.EmbeddedData[s_First.Length..(s_First.Length + 92)]);
     }
 
     [Fact]

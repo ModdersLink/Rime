@@ -142,6 +142,41 @@ public class EbxReader : IDisposable
         return s_Types[(int)new InstanceEntry(s_Reader).TypeDescriptorIndex].Name;
     }
 
+    /// <summary>
+    /// The type names of every instance range of an EBX partition (the classes the game instantiates when it loads
+    /// it), from the metadata alone.
+    /// </summary>
+    public static IEnumerable<string?> ReadInstanceTypeNames(byte[] p_Ebx)
+    {
+        using var s_Source = new RimeReader(new MemoryStream(p_Ebx));
+        var s_Magic = s_Source.ReadBytes(4);
+        s_Source.Seek(-4, SeekOrigin.Current);
+
+        RimeReader s_Reader;
+        if (IsLittleEndian(s_Magic))
+            s_Reader = new RimeReader(s_Source, Endianness.LittleEndian, false);
+        else if (IsBigEndian(s_Magic))
+            s_Reader = new RimeReader(s_Source, Endianness.BigEndian, false);
+        else
+            throw new Exception("The supplied file has an invalid magic header.");
+
+        var s_Header = new StreamingPartitionHeader(s_Reader);
+        s_Reader.Align(16);
+        s_Reader.Seek(s_Header.ImportCount * ImportEntry.SizeOf, SeekOrigin.Current);
+        var s_Strings = TypeStrings(s_Reader, s_Header.TypeStringTableSize);
+
+        for (var i = 0; i < s_Header.FieldDescriptorCount; ++i)
+            _ = new FieldDescriptor(s_Reader, s_Strings);
+        var s_Types = new List<TypeDescriptor>(s_Header.TypeDescriptorCount);
+        for (var i = 0; i < s_Header.TypeDescriptorCount; ++i)
+            s_Types.Add(new TypeDescriptor(s_Reader, s_Strings));
+
+        var s_Names = new List<string?>(s_Header.RangeCount);
+        for (var i = 0; i < s_Header.RangeCount; ++i)
+            s_Names.Add(s_Types[new InstanceEntry(s_Reader).TypeDescriptorIndex].Name);
+        return s_Names;
+    }
+
     private static Dictionary<uint, string> TypeStrings(RimeReader p_Reader, int p_Size)
     {
         var s_Strings = new Dictionary<uint, string>();
@@ -155,6 +190,16 @@ public class EbxReader : IDisposable
         // The endian wrapper below does not dispose the source, so without this using every call
         // leaks the source's file handle; the GUID index calls this once per mounted partition.
         using var s_Source = p_Variant.GetReader();
+        return GetPartitionGuid(s_Source);
+    }
+
+    /// <summary>
+    /// Reads the partition GUID from the header of the partition <paramref name="p_Source"/> is positioned at.
+    /// Leaves the source open.
+    /// </summary>
+    public static GUID GetPartitionGuid(RimeReader p_Source)
+    {
+        var s_Source = p_Source;
 
         var s_Magic = s_Source.ReadBytes(4);
         s_Source.Seek(-4, SeekOrigin.Current);
@@ -328,6 +373,27 @@ public class EbxReader : IDisposable
         
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<(Type, string), byte> m_ReportedMissingFields = new();
 
+    /// <summary>
+    /// A field written as a plain value by an older type layout, read into a field that is now a PlatformScalable*
+    /// struct (BF4's SP level descriptions: WaterLevelDescriptionComponent.Enabled as a bool). The value becomes the
+    /// struct's Default, the other platforms keep their zero value - as the game's own in-memory data shows it.
+    /// Any other value is returned as it is.
+    /// </summary>
+    private static object? PlatformScalableFromScalar(object? p_Value, Type p_PropertyType)
+    {
+        if (p_Value == null || p_PropertyType.IsInstanceOfType(p_Value) || !p_PropertyType.Name.StartsWith("PlatformScalable", StringComparison.Ordinal))
+            return p_Value;
+        var s_Default = p_PropertyType.GetProperty("Default");
+        if (s_Default == null)
+            return p_Value;
+        var s_Struct = Activator.CreateInstance(p_PropertyType)!;
+        foreach (var s_Platform in p_PropertyType.GetProperties())
+            if (s_Platform.CanWrite && s_Platform.PropertyType == s_Default.PropertyType)
+                s_Platform.SetValue(s_Struct, Activator.CreateInstance(s_Default.PropertyType));
+        s_Default.SetValue(s_Struct, Convert.ChangeType(p_Value, s_Default.PropertyType));
+        return s_Struct;
+    }
+
     private void ParseTypeInstance(RimeReader p_Reader, TypeDescriptor p_Descriptor, object p_Instance, Type p_InstanceType)
     {
         var s_StartPosition = p_Reader.Position;
@@ -398,7 +464,7 @@ public class EbxReader : IDisposable
                     break;
                 default:
                     var s_Value = ParseSimpleType(p_Reader, s_FieldDescriptor.Flags.Type);
-                    s_PropertyType.SetValue(p_Instance, s_Value);
+                    s_PropertyType.SetValue(p_Instance, PlatformScalableFromScalar(s_Value, s_PropertyType.PropertyType));
                     break;
             }
         }

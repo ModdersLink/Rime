@@ -38,6 +38,9 @@ public abstract class ChunkEntry : IReadableObjectWithHash
 	}
 
 	public abstract RimeReader GetReader();
+
+	/// <summary>The chunk as stored (codec blocks when the game frames it), not unpacked.</summary>
+	public virtual RimeReader GetStoredReader() => throw new NotSupportedException($"no stored form for {GetType().Name}");
 	public abstract long GetSize();
 	public abstract Sha1? GetSha1();
 }

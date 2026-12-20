@@ -8,6 +8,7 @@ using RimeLib.Cmd.Contexts;
 using RimeLib.Frostbite.Core;
 using RimeLib.IO;
 using RimeLib.Serialization;
+using RimeLib.Serialization.Conversion;
 
 namespace RimeLib.Cmd.Commands.BundleBuilding
 {
@@ -15,7 +16,8 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
     /// Builds a level's material grid from the game's grids: rows for the materials of the given
     /// grids (or of every grid), relations from every grid in the game. Every retail grid is a
     /// consistent piece of one global grid, so the rows and relations copied are the ones the game
-    /// uses everywhere. Lists the partitions the relations reference, which have to ship too.
+    /// uses everywhere. Lists the partitions the relations reference, which have to ship too, and adds
+    /// them where asked to.
     /// </summary>
     [CommandDescription("Builds a material grid partition from the mounted game's grids, for the materials of the given grids or of all of them.")]
     public class BuildMaterialGridCommand : Command
@@ -32,11 +34,14 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
         [CommandArgument(Description = "A level partition of this bundle to point at the grid, through its world's RuntimeMaterialGrid.", Optional = true)]
         public string? Level { get; set; }
 
+        [CommandArgument(Description = "Add what the grid's relations reference (impact effects, decals, sounds) to the bundle, which no other bundle loads for a level.", Optional = true)]
+        public bool Carry { get; set; }
+
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
         {
             if (string.IsNullOrWhiteSpace(Partition) || string.IsNullOrWhiteSpace(Materials))
             {
-                p_Writer.WriteLine("usage: build_material_grid <name> <all|grid,grid,...> [id]");
+                p_Writer.WriteLine("usage: build_material_grid <name> <all|grid,grid,...> [id] [level] [carry]");
                 return false;
             }
 
@@ -94,6 +99,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
                         s_Materials.Add(s_Mapping.DefaultMaterial);
                         s_Materials.UnionWith(s_Mapping.Materials.Values);
+                        s_Materials.UnionWith(s_Mapping.PropertyMaterials);
                         foreach (var (s_From, s_To) in s_Mapping.Materials.OrderBy(p_M => p_M.Key))
                             p_Writer.WriteLine($"  material {s_From} -> {s_To} {s_Rules.GetMaterialName(s_To, Parse)}{(s_Mapping.Unnamed.Contains(s_From) ? " (unnamed, default)" : "")}");
                         continue;
@@ -114,7 +120,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             if (s_Target == null)
             {
                 s_Target = Parse(s_Grids[0].Name)!;
-                s_Target.PartitionGuid = new GUID(Guid.NewGuid());
+                s_Target.PartitionGuid = PartitionConversion.Derived(s_Target.PartitionGuid, s_Name);
             }
             s_Target.Name = s_Name;
 
@@ -123,6 +129,10 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 s_AssetName.SetValue(s_Target.PrimaryInstance, Partition);
 
             var s_Unrelated = s_Rules.Merge(s_Target, s_Grids.Select(p_G => p_G.Grid!).ToList(), s_Materials);
+            // Converted objects take damage by their source's own properties, which the game has no rows for.
+            if (s_SbContext.ConvertedMaterials is { } s_Converted)
+                p_Writer.WriteLine($"Carries the damage properties of converted materials: {s_Converted.CarryProperties(s_Target)} relations of the source's grid.");
+
             var s_Rows = s_Rules.GetMaterials(s_Target).Count;
 
             var s_Generator = EngineInterfaceRegistry.Create<IPartitionGenerator>(s_SbContext.EngineType);
@@ -160,6 +170,20 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
             if (!string.IsNullOrWhiteSpace(Level) && !PointLevelAt(s_BundleContext, s_Converter, s_Generator, Level!.ToLowerInvariant(), s_Reread, p_Writer))
                 return false;
+
+            if (Carry)
+            {
+                if (PartitionClosure.Create(s_BundleContext, Id, [], p_Writer) is not { } s_Closure)
+                    return false;
+
+                var s_Added = s_External.Select(p_R => s_Closure.Add(p_R)).ToList();
+                var s_Unresolved = s_Added.SelectMany(p_A => p_A.Unresolved).Distinct().ToList();
+                p_Writer.WriteLine($"Carries what the relations reference: +{s_Added.Sum(p_A => p_A.Partitions)} partition(s), +{s_Added.Sum(p_A => p_A.Resources)} resource(s), +{s_Added.Sum(p_A => p_A.Chunks)} chunk(s).");
+                foreach (var s_Line in s_Unresolved)
+                    p_Writer.WriteLine($"  unresolved: {s_Line}");
+                if (s_Unresolved.Count > 0)
+                    return false;
+            }
 
             p_Writer.WriteLine($"Built '{s_Name}' from {s_Grids.Count} grids: {s_Rows} materials, {s_Unrelated} material pairs no grid relates (given the default material's relation), {s_External.Count} partitions referenced, {s_Bytes.Length} bytes.");
             return true;

@@ -22,6 +22,11 @@ internal class ChunkVariant : ObjectVariant, IChunkVariant
 		m_LogicalSize = p_LogicalSize;
 	}
 
+	public IChunkVariant WithMeta(DbObject p_Meta)
+	{
+		return new ChunkVariant(m_Readable, m_LogicalOffset, m_LogicalSize, p_Meta, m_ContainedSuperbundle, m_ContainedBundle);
+	}
+
 	public bool TryGetMeta([NotNullWhen(true)] out DbObject? p_Meta)
 	{
 		p_Meta = m_Meta;

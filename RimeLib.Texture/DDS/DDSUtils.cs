@@ -434,13 +434,16 @@ public static class DDSUtils
     {
         var s_Chain = new uint[15];
         var s_Compressed = IsCompressed(p_Header);
+        // The engine takes a row's length from the size: 8 and 16 bit formats, described by their bit count, are not 4 bytes a texel.
+        var s_Components = !p_Header.PixelFormat.Flags.HasFlag(DDSFormatFlags.FourCC) && p_Header.PixelFormat.RGBBitCount is 8 or 16
+            ? p_Header.PixelFormat.RGBBitCount / 8 : 4;
 
         for (uint i = 0; i < p_Header.MipMapCount; ++i)
         {
             if (s_Compressed)
                 s_Chain[i] = CalculateDXTSizeFromHeader(p_Header, i);
             else
-                s_Chain[i] = CalcualteRGBSizeFromHeader(p_Header.Width, p_Header.Height, 4, i);
+                s_Chain[i] = CalcualteRGBSizeFromHeader(p_Header.Width, p_Header.Height, s_Components, i);
         }
 
         return s_Chain;

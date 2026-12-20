@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using RimeLib.Frostbite.Core;
 using RimeLib.IO;
 
 namespace RimeLib.Mesh.Sets;
@@ -101,6 +102,39 @@ public static class VertexRepacking
 
         p_Missing = s_Missing.Order().ToList();
         return (p_Lod with { Subsets = s_Subsets, VertexDataSize = s_VertexDataSize }, s_Stream.ToArray());
+    }
+
+    /// <summary>
+    /// The mesh with the LODs embedded in its resource repacked, each subset that has a layout to it. The
+    /// embedded data holds each LOD's vertices, then its indices, from the LOD's offset into it.
+    /// </summary>
+    public static MeshSetModel RepackEmbedded(MeshSetModel p_Model, IReadOnlyDictionary<(int Lod, int Subset), VertexLayout> p_Layouts)
+    {
+        bool Embedded(MeshLodModel p_Lod) => p_Lod.ChunkId == GUID.Empty;
+        if (!p_Layouts.Keys.Any(p_K => Embedded(p_Model.Lods[p_K.Lod])))
+            return p_Model;
+
+        var s_Lods = p_Model.Lods.ToList();
+        var s_Embedded = new MemoryStream();
+        for (var l = 0; l < s_Lods.Count; ++l)
+        {
+            var s_Lod = s_Lods[l];
+            if (!Embedded(s_Lod))
+                continue;
+
+            var s_Data = p_Model.EmbeddedData.AsSpan((int)s_Lod.AuxVertexIndexDataOffset, (int)(s_Lod.VertexDataSize + s_Lod.IndexDataSize)).ToArray();
+            if (Enumerable.Range(0, s_Lod.Subsets.Count).Any(i => p_Layouts.ContainsKey((l, i))))
+            {
+                var s_Layouts = s_Lod.Subsets.Select((p_S, i) => p_Layouts.TryGetValue((l, i), out var s_Layout) ? s_Layout : VertexLayout.Of(p_S)).ToList();
+                (s_Lod, s_Data) = Repack(s_Lod, s_Data, s_Layouts, out _);
+            }
+
+            s_Lods[l] = s_Lod with { AuxVertexIndexDataOffset = (uint)s_Embedded.Length };
+            s_Embedded.Write(s_Data);
+            s_Embedded.Write(new byte[(Alignment - s_Embedded.Length % Alignment) % Alignment]);
+        }
+
+        return p_Model with { Lods = s_Lods, EmbeddedData = s_Embedded.ToArray() };
     }
 
     private static void WriteVertex(RimeReader p_Reader, long p_Vertex, VertexLayout p_From, VertexLayout p_To, RimeWriter p_Writer, ISet<VertexUsage> p_Missing)

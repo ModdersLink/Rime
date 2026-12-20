@@ -24,7 +24,7 @@ namespace RimeLib.Cmd
     /// nothing is registered twice. What the bundle already holds counts as done, so adding a
     /// second root does not re-walk the first one's closure.
     /// </summary>
-    internal sealed class PartitionClosure
+    public sealed class PartitionClosure
     {
         /// <summary>What one root added, and the references it could not resolve.</summary>
         public sealed record Result(int Partitions, int Resources, int Chunks, int Meshes, int Skipped, int Walked, IReadOnlyList<string> Unresolved);
@@ -39,6 +39,8 @@ namespace RimeLib.Cmd
         // The partition that first referenced each queued one, for the log.
         private readonly Dictionary<string, string> m_ReferencedFrom = new(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> m_SeenResources = new(StringComparer.OrdinalIgnoreCase);
+        // The bundle each added resource's copy came from: its chunks are taken from the same bundle (see ProcessChunk).
+        private readonly Dictionary<string, string> m_ResourceBundles = new(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<GUID> m_SeenChunks = new();
 
         private readonly List<string> m_Unresolved = new();
@@ -129,7 +131,7 @@ namespace RimeLib.Cmd
             var s_Closure = new PartitionClosure(p_Context, s_Mounter, s_Scanner, p_SkipPrefixes.ToArray(), p_Log);
             s_Closure.WarnOnPartialMount(p_Log);
             s_Closure.CollectExclusions();
-            MeshVariationDbIndex.Build(s_Mounter, p_Log);
+            Timed("mvdb index", () => { MeshVariationDbIndex.Build(s_Mounter, p_Log); return 0; });
             return s_Closure;
         }
 
@@ -145,6 +147,7 @@ namespace RimeLib.Cmd
 
             m_SeenPartitions.Clear();
             m_SeenResources.Clear();
+            m_ResourceBundles.Clear();
             m_SeenChunks.Clear();
             m_SeenPartitions.UnionWith(m_Context.GetPartitions().Keys);
             m_SeenResources.UnionWith(m_Context.GetResources().Keys);
@@ -215,7 +218,9 @@ namespace RimeLib.Cmd
         /// table the engine builds per bundle, so a chunk in the level's bundle is not reachable
         /// from ours, and a miss on that path hangs retail instead of failing.
         /// </summary>
-        private void CollectExclusions()
+        private void CollectExclusions() => Timed("dependency coverage", () => { CollectExclusionsUntimed(); return 0; });
+
+        private void CollectExclusionsUntimed()
         {
             // The same for every root of the bundle, so worked out once.
             if (m_Context.Coverage is { } s_Coverage && s_Coverage.Mounter == m_Mounter)
@@ -235,6 +240,11 @@ namespace RimeLib.Cmd
                     AddBundleCoverage(s_Bundle, s_SelfContained, new HashSet<string>());
             }
             m_WalkedPartitions.ExceptWith(s_SelfContained);
+
+            // what the target already has loaded without a bundle naming it (add_loaded_content)
+            m_ExcludedPartitions.UnionWith(m_Context.GetLoadedPartitions());
+            m_ExcludedResources.UnionWith(m_Context.GetLoadedResources());
+            m_WalkedPartitions.ExceptWith(m_Context.GetLoadedPartitions());
 
             CollectScenarioExclusions();
 
@@ -339,6 +349,27 @@ namespace RimeLib.Cmd
             }
         }
 
+        /// <summary>Where closure time goes, summed over every closure since the last <see cref="ProfileReport"/>.</summary>
+        public static readonly Dictionary<string, (long Ticks, int Count)> Profile = new();
+
+        private static T Timed<T>(string p_What, Func<T> p_Fn)
+        {
+            var s_Start = System.Diagnostics.Stopwatch.GetTimestamp();
+            try { return p_Fn(); }
+            finally
+            {
+                var s_Ticks = System.Diagnostics.Stopwatch.GetTimestamp() - s_Start;
+                lock (Profile) { Profile.TryGetValue(p_What, out var s_P); Profile[p_What] = (s_P.Ticks + s_Ticks, s_P.Count + 1); }
+            }
+        }
+
+        public static string ProfileReport()
+        {
+            lock (Profile)
+                return string.Join(Environment.NewLine, Profile.OrderByDescending(p_P => p_P.Value.Ticks)
+                    .Select(p_P => $"  {p_P.Key,-28} {p_P.Value.Ticks / (double)System.Diagnostics.Stopwatch.Frequency,8:0.00} s  x{p_P.Value.Count}"));
+        }
+
         private void ProcessPartition(string p_Name)
         {
             if (!m_SeenPartitions.Add(p_Name))
@@ -363,7 +394,8 @@ namespace RimeLib.Cmd
                 return;
             }
 
-            if (!m_Mounter.TryGetPartition(p_Name, out var s_Partition))
+            IMountedObject? s_Partition = null;
+            if (!Timed("lookup partition", () => m_Mounter.TryGetPartition(p_Name, out s_Partition)) || s_Partition == null)
             {
                 m_Unresolved.Add($"partition {p_Name}");
                 return;
@@ -377,7 +409,7 @@ namespace RimeLib.Cmd
             m_AddedPartitions++;
             m_Log.WriteLine(m_ReferencedFrom.TryGetValue(p_Name, out var s_From) ? $"PART {p_Name} <- {s_From}" : $"PART {p_Name}");
 
-            Enqueue(m_Scanner.ScanPartition(p_Name, s_Variant), p_Name);
+            Enqueue(Timed("scan partition", () => m_Scanner.ScanPartition(p_Name, s_Variant)), p_Name);
         }
 
         private void ProcessResource(string p_Name)
@@ -391,7 +423,8 @@ namespace RimeLib.Cmd
                 return;
             }
 
-            if (!m_Mounter.TryGetResource(p_Name, out var s_Resource))
+            IMountedObject<IResourceVariant>? s_Resource = null;
+            if (!Timed("lookup resource", () => m_Mounter.TryGetResource(p_Name, out s_Resource)) || s_Resource == null)
             {
                 // Most names tried here are speculative suffixes, so a miss is normal and not worth
                 // reporting.
@@ -404,6 +437,8 @@ namespace RimeLib.Cmd
 
             m_Context.AddResource(p_Name, s_Variant);
             m_AddedResources++;
+            if (s_Variant.GetContainedBundle() is { } s_ResourceBundle)
+                m_ResourceBundles[p_Name] = s_ResourceBundle;
 
             var s_Type = s_Variant.GetResourceType();
             m_Log.WriteLine($"RES  {p_Name} ({s_Type})");
@@ -411,7 +446,7 @@ namespace RimeLib.Cmd
             if (s_Type == ResourceType.MeshSet)
                 m_AddedMeshes++;
 
-            var s_References = m_Scanner.ScanResource(p_Name, s_Variant);
+            var s_References = Timed("scan resource", () => m_Scanner.ScanResource(p_Name, s_Variant));
 
             foreach (var s_PayloadResource in s_References.PayloadResources)
                 m_Log.WriteLine($"PAY  {p_Name} -> res {s_PayloadResource}");
@@ -419,12 +454,37 @@ namespace RimeLib.Cmd
             Enqueue(s_References, $"res {p_Name}");
         }
 
+        private IChunkMetaWriter? m_ChunkMetaWriter;
+        private bool m_ChunkMetaWriterTried;
+
+        /// <summary>The mounted engine's chunk meta writer, or null when it has none.</summary>
+        private IChunkMetaWriter? ChunkMetaWriter()
+        {
+            if (!m_ChunkMetaWriterTried)
+            {
+                m_ChunkMetaWriterTried = true;
+                var s_Engine = m_Mounter.GetEngineType();
+                if (EngineInterfaceRegistry.IsSupported<IChunkMetaWriter>(s_Engine))
+                    m_ChunkMetaWriter = EngineInterfaceRegistry.Create<IChunkMetaWriter>(s_Engine);
+            }
+            return m_ChunkMetaWriter;
+        }
+
+        /// <summary>The asset a chunk was reached from: "name#Type" or "res name" -> name.</summary>
+        private static string OwnerOf(string p_Origin)
+        {
+            var s_Name = p_Origin.StartsWith("res ", StringComparison.Ordinal) ? p_Origin[4..] : p_Origin;
+            var s_Hash = s_Name.IndexOf('#');
+            return (s_Hash >= 0 ? s_Name[..s_Hash] : s_Name).ToLowerInvariant();
+        }
+
         private void ProcessChunk(GUID p_Id, string? p_AssetName, string p_Origin)
         {
             if (!m_SeenChunks.Add(p_Id))
                 return;
 
-            if (!m_Mounter.TryGetChunk(p_Id, out var s_Chunk))
+            IMountedObject<IChunkVariant>? s_Chunk = null;
+            if (!Timed("lookup chunk", () => m_Mounter.TryGetChunk(p_Id, out s_Chunk)) || s_Chunk == null)
             {
                 m_Unresolved.Add($"chunk {p_Id} (from {p_Origin})");
                 return;
@@ -439,22 +499,73 @@ namespace RimeLib.Cmd
                 return;
             }
 
+            // Optionally (RIME_SKIP_CHUNK_SBS: comma-separated chunk superbundles the game keeps mounted, e.g.
+            // win32/mpchunks0) a chunk one of those carries is left to it as well.
+            if (Environment.GetEnvironmentVariable("RIME_SKIP_CHUNK_SBS") is { Length: > 0 } s_SkipSbs
+                && s_Chunk.Variants.Any(p_V => p_V.GetContainedBundle() == null && s_SkipSbs.Split(',').Contains(p_V.GetContainedSuperbundle(), StringComparer.OrdinalIgnoreCase)))
+            {
+                m_Skipped++;
+                return;
+            }
+
             // The variant that carries the owner's name hash is the one the game's own bundle ships.
             // It is ranged to exactly the slice that resource asks for. Any other variant is a
             // different slice of the same payload and reads the wrong bytes.
+            // Without an asset name the owner is what the chunk was reached from (a sound wave, a texture): the meta
+            // the game pairs with a chunk carries its owner's name hash. Taking that copy matters beyond ranges: the
+            // non-cas bundles (every expansion's) give a chunk another entry's meta as rime pairs them, so their copy
+            // can carry another asset's name hash - a sound chunk claiming a texture's, which the texture manager then
+            // finds twice and stops on ("appears more than once"), or a sound wave's chunk nobody claims.
             IChunkVariant? s_Variant = null;
-            if (!string.IsNullOrEmpty(p_AssetName))
-            {
-                var s_Hash = (int)RimeLib.Frostbite.Utils.HashQuick(p_AssetName!);
-                s_Variant = s_Chunk.Variants.FirstOrDefault(p_V => p_V.GetAssetNameHash() == s_Hash);
-            }
+            var s_Owner = !string.IsNullOrEmpty(p_AssetName) ? p_AssetName! : OwnerOf(p_Origin);
 
-            s_Variant ??= s_Chunk.Variants.FirstOrDefault(p_V => p_V.GetAssetNameHash() != null) ?? s_Chunk.FirstVariant;
+            // The copy in the bundle the owner resource was taken from: a resource and the chunk slice it reads go
+            // together (an expansion's bundles each ship their own version of a texture, naming its own chunk and range),
+            // and the chunk meta goes with them - a table keyed by the owner's name hash, not one entry per chunk
+            // (rime's per-chunk pairing is by index, which the non-cas bundles do not keep), so that bundle's entry for
+            // the owner is looked up by hash.
+            if (!string.IsNullOrEmpty(s_Owner) && m_ResourceBundles.TryGetValue(s_Owner, out var s_OwnerBundle)
+                && s_Chunk.Variants.FirstOrDefault(p_V => p_V.IsInBundle(s_OwnerBundle)) is { } s_Same)
+            {
+                var s_OwnerHash = (int)RimeLib.Frostbite.Utils.HashQuick(s_Owner);
+                // No entry for the owner there: the texture ships without a firstMip, so its chunk carries just its name hash
+                s_Variant = s_Same.GetAssetNameHash() == s_OwnerHash ? s_Same
+                    : m_Mounter.TryGetChunkMeta(s_OwnerBundle, s_OwnerHash, out var s_OwnerMeta) ? s_Same.WithMeta(s_OwnerMeta)
+                    : ChunkMetaWriter() is { } s_Writer ? s_Same.WithMeta(s_Writer.Create(s_OwnerHash, null))
+                    : null;
+                // An engine whose chunks keep the meta they came with (Frostbite 2) leaves another asset's on it: the copy
+                // naming the owner is looked for instead.
+                if (s_Variant?.GetAssetNameHash() != s_OwnerHash || !Streams(s_Chunk, s_Variant))
+                    s_Variant = null;
+            }
+            // Otherwise the copy read in full, then the one naming the owner, then a cas bundle's, whose pairing is right.
+            if (s_Variant == null)
+            {
+                int? s_Hash = string.IsNullOrEmpty(s_Owner) ? null : (int)RimeLib.Frostbite.Utils.HashQuick(s_Owner);
+                s_Variant = s_Chunk.Variants
+                    .OrderByDescending(p_V => Streams(s_Chunk, p_V))
+                    .ThenByDescending(p_V => s_Hash != null && p_V.GetAssetNameHash() == s_Hash)
+                    .ThenByDescending(p_V => p_V.GetAssetNameHash() != null)
+                    .ThenByDescending(p_V => p_V.Cas)
+                    .First();
+                if (!Streams(s_Chunk, s_Variant))
+                    m_Log.WriteLine($"SLICE {p_Id} <- {p_Origin}: no copy of it is whole, and no superbundle every level loads has the rest");
+            }
 
             m_Context.AddChunk(p_Id, s_Variant);
             m_AddedChunks++;
             m_Log.WriteLine($"CHNK {p_Id} <- {p_Origin}");
         }
+
+        /// <summary>
+        /// Whether a level shipping this copy of a chunk can read all of it. A bundle may ship only a texture's small mips,
+        /// which the game fills up from the whole chunk: one of the chunk superbundles every level loads (chunks0 and its
+        /// like) has to have it. An expansion's textures have theirs in the expansion's own, which other levels do not load.
+        /// </summary>
+        private static bool Streams(IMountedObject<IChunkVariant> p_Chunk, IChunkVariant p_Variant) =>
+            (p_Variant.GetRangeStart() == 0 && p_Variant.GetLogicalOffset() == 0)
+            || p_Chunk.Variants.Any(p_V => p_V.GetContainedBundle() == null
+                && p_V.GetContainedSuperbundle().Split('/')[^1].StartsWith("chunks", StringComparison.OrdinalIgnoreCase));
 
         /// <summary>Queues everything one scanned item references, and records what it could not scan.</summary>
         private void Enqueue(AssetReferenceScanner.References p_References, string? p_From)

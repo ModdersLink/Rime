@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
@@ -8,6 +8,7 @@ using RimeLib.Cmd.Contexts;
 using RimeLib.Content.Building;
 using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
+using RimeLib.Enlighten;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Frostbite.Db;
@@ -41,9 +42,21 @@ namespace RimeLib.Cmd
         private readonly IPartitionConverter m_Reader;
         private readonly string[] m_SkipPrefixes;
 
+        /// <summary>Exceptions to the prefixes to leave out: what starts with one is converted all the same.</summary>
+        private readonly string[] m_KeepPrefixes;
+
         /// <summary>Skipped prefixes whose partitions the target game supplies itself, under the same name and GUID.</summary>
         private readonly string[] m_TargetOwnPrefixes;
         private readonly (string From, string To)? m_Move;
+
+        /// <summary>What hangs an object on the world, by the moved name of its physics resource in lower case.</summary>
+        private readonly Dictionary<string, WorldHinge> m_Hinges = new();
+
+        /// <summary>The physics resources whose shape is a list with each part at its index, a debris cluster's, by name.</summary>
+        private IReadOnlySet<string> m_PartLists = new HashSet<string>();
+
+        /// <summary>The parts taken out of a static model group's physics resource, as the source numbers them, by its moved name in lower case.</summary>
+        private readonly Dictionary<string, IReadOnlyList<(int First, int Count)>> m_PartsTaken = new();
 
         /// <summary>
         /// Per source MeshSet, the vertex layouts subsets are repacked to, by LOD and subset index,
@@ -53,6 +66,9 @@ namespace RimeLib.Cmd
 
         public ConversionReport Report { get; private set; } = new();
 
+        /// <summary>Further names to move beside the level's, which what converts the level's own shaders and terrain goes by.</summary>
+        public IReadOnlyList<(string From, string To)> MoreMoves { get; set; } = [];
+
         /// <summary>Where to write each converted partition as JSON, if anywhere.</summary>
         public DirectoryInfo? Dump { get; set; }
 
@@ -61,7 +77,8 @@ namespace RimeLib.Cmd
             m_Context = p_Context;
             m_Mounter = p_Mounter;
             // A prefix marked '+' is the target's own: skipped, its partitions shipped from the target game.
-            m_SkipPrefixes = p_SkipPrefixes.Select(p_P => p_P.TrimStart('+')).ToArray();
+            m_SkipPrefixes = p_SkipPrefixes.Where(p_P => !p_P.StartsWith('!')).Select(p_P => p_P.TrimStart('+')).ToArray();
+            m_KeepPrefixes = p_SkipPrefixes.Where(p_P => p_P.StartsWith('!')).Select(p_P => p_P[1..]).ToArray();
             m_TargetOwnPrefixes = p_SkipPrefixes.Where(p_P => p_P.StartsWith('+')).Select(p_P => p_P[1..]).ToArray();
             m_Move = p_Move;
             m_Reader = EngineInterfaceRegistry.Create<IPartitionConverter>(p_Mounter.GetEngineType());
@@ -117,7 +134,8 @@ namespace RimeLib.Cmd
                 if (!s_Seen.Add(s_Name) || s_Earlier.ContainsKey(s_Name))
                     continue;
 
-                if (m_SkipPrefixes.Any(p_P => s_Name.StartsWith(p_P, StringComparison.OrdinalIgnoreCase)))
+                if (m_SkipPrefixes.Any(p_P => s_Name.StartsWith(p_P, StringComparison.OrdinalIgnoreCase))
+                    && !m_KeepPrefixes.Any(p_P => s_Name.StartsWith(p_P, StringComparison.OrdinalIgnoreCase)))
                 {
                     s_Skipped++;
                     if (m_TargetOwnPrefixes.Any(p_P => s_Name.StartsWith(p_P, StringComparison.OrdinalIgnoreCase)) && TargetOwn(s_Name) is { } s_Own)
@@ -139,18 +157,10 @@ namespace RimeLib.Cmd
                 }
 
                 var s_Type = s_References.Parsed.PrimaryInstance.GetType().Name;
-                if (s_ResourceAssets.TryGetValue(s_Type, out var s_Converts) && !s_Converts(m_Mounter.GetEngineType()))
+                if (s_ResourceAssets.TryGetValue(s_Type, out var s_Converts) && !s_Converts(m_Mounter.GetEngineType(), (SbBuildingContext)m_Context.Parent!))
                 {
                     s_Skipped++;
                     p_Log.WriteLine($"SKIP {s_Name}: a {s_Type} keeps its data in a resource that is not converted");
-                    continue;
-                }
-
-                // The target draws a converted debris cluster's composite parts without their transforms.
-                if (s_References.Parsed.Instances.Any(p_I => p_I.GetType().Name == "DebrisClusterData"))
-                {
-                    s_Skipped++;
-                    p_Log.WriteLine($"SKIP {s_Name}: debris clusters are not converted");
                     continue;
                 }
 
@@ -169,9 +179,26 @@ namespace RimeLib.Cmd
                     s_Queue.Enqueue(s_Next);
             }
 
+            var s_Sounds = new SoundClosure(m_Mounter, s_Conversion.Rules);
+            foreach (var (s_Name, s_Reason) in s_Sounds.TakeIncomplete(s_Parsed, s_Earlier.Values))
+            {
+                s_Skipped++;
+                foreach (var s_Chunk in s_Chunks.Where(p_C => p_C.Value == s_Name).ToList())
+                    s_Chunks.Remove(s_Chunk.Key);
+                p_Log.WriteLine($"SKIP {s_Name}: {s_Reason}");
+            }
+
             s_Conversion.ShippedPartitions = s_Parsed.Values.Select(p_P => p_P.PartitionGuid).Concat(s_Earlier.Values.Select(p_P => p_P.PartitionGuid))
                 .Concat(s_TargetOwn.Values).ToHashSet();
             s_Conversion.Strings = Moved;
+            s_Conversion.LetsGo = p_Name =>
+            {
+                if (!s_SbContext.LetGo.Contains(p_Name.ToLowerInvariant()))
+                    return false;
+
+                p_Log.WriteLine($"LET GO {p_Name}");
+                return true;
+            };
             // A resource the target names is named as it ships: moved, in lower case as bundles keep it.
             s_Conversion.ResourceNames = p_Ref => m_Mounter.TryGetResource(p_Ref, out var s_Named)
                 && s_Named.FirstVariant.GetResourceType() is var s_Type && ResourceConverters.Ships(s_Type)
@@ -205,12 +232,33 @@ namespace RimeLib.Cmd
                 }
             }
 
+            LightEffects(s_Conversion, s_Converted, s_Parsed, p_Log);
+            var s_Collision = PlaceCollisionBoxes(s_Conversion, s_Converted, s_Parsed, p_Log);
+            var s_ResourcesByTarget = s_Resources.GroupBy(p_R => Moved(p_R).ToLowerInvariant()).ToDictionary(p_G => p_G.Key, p_G => p_G.First());
+            s_Conversion.PartScales = p_Asset => s_ResourcesByTarget.TryGetValue(p_Asset.ToLowerInvariant(), out var s_Physics) ? PartScales(s_Physics, p_Asset.ToLowerInvariant(), p_Log) : null;
             var s_EarlierByGuid = s_Earlier.Values.ToDictionary(p_P => p_P.PartitionGuid);
+            if (EngineInterfaceRegistry.IsSupported<IGroupMembers>(m_Mounter.GetEngineType()))
+            {
+                var s_Members = EngineInterfaceRegistry.Create<IGroupMembers>(m_Mounter.GetEngineType());
+                foreach (var (s_Asset, s_Parts) in s_Conversion.PlaceMembers(s_Converted.Select(p_C => p_C.Partition).ToList(), p_Guid => s_EarlierByGuid.GetValueOrDefault(p_Guid), s_Members.Of,
+                             p_Asset => s_ResourcesByTarget.TryGetValue(p_Asset.ToLowerInvariant(), out var s_Physics) ? PartPlacements(s_Physics) : null, p_Line => p_Log.WriteLine($"GROUP {p_Line}")))
+                    m_PartsTaken[s_Asset.ToLowerInvariant()] = s_Parts.Select(p_P => (p_P.First, p_P.Count)).ToList();
+            }
             s_Conversion.DeriveAcross(s_Converted.Select(p_C => p_C.Partition).ToList(), p_Guid => s_EarlierByGuid.GetValueOrDefault(p_Guid));
+            foreach (var s_Hinge in s_Conversion.TakeHinges(s_Converted.Select(p_C => p_C.Partition).ToList(), p_Guid => s_EarlierByGuid.GetValueOrDefault(p_Guid)))
+            {
+                if (s_ResourcesByTarget.ContainsKey(s_Hinge.Asset.ToLowerInvariant()))
+                    m_Hinges[s_Hinge.Asset.ToLowerInvariant()] = s_Hinge;
+                else
+                    s_Unresolved.Add($"{s_Hinge.Asset} hangs on a hinge, but is not converted with what places it");
+                p_Log.WriteLine($"HINGE {s_Hinge.Asset} about {s_Hinge.Axis} at {s_Hinge.Pivot}{(s_Hinge.Limits is var (s_Min, s_Max) ? $", {s_Min} to {s_Max} degrees" : "")}");
+            }
+            m_PartLists = s_Conversion.PartListAssets(s_Converted.Select(p_C => p_C.Partition).ToList(), p_Guid => s_EarlierByGuid.GetValueOrDefault(p_Guid));
             AddRegistries(s_Conversion, s_Converted, p_Log);
             ExcludeSkippedSubWorlds(s_Converted, p_Log);
             DropEmptyReferences(s_Converted, p_Log);
             var s_StandInShaders = RebindShaders(s_Converted, p_Log);
+            PointAtLoaded(s_Converted, s_StandInShaders.Concat(s_TargetOwn.Keys), s_SbContext, p_Log);
 
             var s_Writer = EngineInterfaceRegistry.Create<IPartitionGenerator>(((SbBuildingContext)m_Context.Parent!).EngineType);
             foreach (var (s_Name, s_Partition) in s_Converted)
@@ -235,12 +283,202 @@ namespace RimeLib.Cmd
 
             Report = s_Conversion.Report;
             var s_ConvertedResources = AddResources(s_Resources, s_Unresolved, p_Log);
-            AddTargetPartitions(s_StandInShaders.Concat(s_TargetOwn.Keys).ToList(), p_Log);
+            foreach (var (s_Name, s_Data, s_Meta) in s_Collision)
+                m_Context.AddGeneratedResource(s_Name, s_Data, ResourceType.HavokPhysicsData, s_Meta);
+            AddTargetPartitions(s_StandInShaders.Concat(s_TargetOwn.Keys).Concat(s_Collision.Count > 0 ? [s_SbContext.CollisionObject!] : []).ToList(), p_Log);
+            s_Sounds.AddChunks(s_Converted.Select(p_C => p_C.Partition), m_Context, p_Log);
             // The game waits for a chunk it cannot find rather than failing, so each one left is listed by what names it.
-            var s_ChunksLeft = s_Chunks.Where(p_C => !m_Context.GetChunks().ContainsKey(p_C.Key)).ToList();
+            var s_ChunksLeft = s_Chunks.Where(p_C => !m_Context.GetChunks().ContainsKey(p_C.Key) && !s_SbContext.GetChunks().ContainsKey(p_C.Key)).ToList();
             foreach (var s_Group in s_ChunksLeft.GroupBy(p_C => string.Join('/', p_C.Value.Split('/').Take(2))).OrderByDescending(p_G => p_G.Count()))
                 p_Log.WriteLine($"CHUNKS LEFT {s_Group.Count()} named by {s_Group.Key}/..., e.g. {s_Group.First().Value}");
             return new Result(s_Converted.Count, s_Skipped, s_Resources.Count, s_ConvertedResources, s_ChunksLeft.Count, s_Unresolved);
+        }
+
+        /// <summary>
+        /// Makes each light a converted effect's source has an emitter that is only a light, like the target's own one
+        /// named by set_light_emitter. Without one the entity is left without an emitter and dropped.
+        /// </summary>
+        private void LightEffects(PartitionConversion p_Conversion, List<(string Name, DatabasePartitionBase Partition)> p_Converted,
+            IReadOnlyDictionary<string, DatabasePartitionBase> p_Sources, TextWriter p_Log)
+        {
+            if (((SbBuildingContext)m_Context.Parent!).LightEmitter is not { } s_Emitter || !EngineInterfaceRegistry.IsSupported<IEffectLights>(m_Mounter.GetEngineType()))
+                return;
+
+            var s_Reader = EngineInterfaceRegistry.Create<IEffectLights>(m_Mounter.GetEngineType());
+            foreach (var (s_Name, s_Effect) in p_Converted)
+            {
+                var s_Lights = s_Reader.Of(p_Sources[s_Name]);
+                if (s_Lights.Count == 0)
+                    continue;
+
+                if (TargetGame() is not var (_, s_Game) || !s_Game.TryGetPartition(s_Emitter, out var s_Own))
+                {
+                    p_Log.WriteLine($"LIGHT {s_Name}: {s_Lights.Count} light(s) left out, the target game has no {s_Emitter}");
+                    continue;
+                }
+
+                foreach (var s_Light in s_Lights)
+                    p_Conversion.Light(s_Effect, s_Light, EngineInterfaceRegistry.Create<IPartitionConverter>(s_Game.GetEngineType()).FromPartitionObject(s_Emitter, s_Own.FirstVariant));
+                p_Log.WriteLine($"LIGHT {s_Name}: {s_Lights.Count} light(s)");
+            }
+        }
+
+        /// <summary>
+        /// Gives each converted world part whose source has collision boxes an undrawn object with all of them, like the
+        /// target's own one named by set_collision_object. The physics resources of these objects.
+        /// </summary>
+        private List<(string Name, byte[] Data, byte[]? Meta)> PlaceCollisionBoxes(PartitionConversion p_Conversion, List<(string Name, DatabasePartitionBase Partition)> p_Converted,
+            IReadOnlyDictionary<string, DatabasePartitionBase> p_Sources, TextWriter p_Log)
+        {
+            var s_Resources = new List<(string, byte[], byte[]?)>();
+            var s_Object = ((SbBuildingContext)m_Context.Parent!).CollisionObject;
+            if (!EngineInterfaceRegistry.IsSupported<ICollisionBoxes>(m_Mounter.GetEngineType()))
+                return s_Resources;
+
+            var s_Reader = EngineInterfaceRegistry.Create<ICollisionBoxes>(m_Mounter.GetEngineType());
+            foreach (var (s_Name, s_Part) in p_Converted.ToList())
+            {
+                var s_Boxes = s_Reader.Of(p_Sources[s_Name]);
+                if (s_Boxes.Count == 0)
+                    continue;
+
+                if (s_Object == null || TargetGame() is not var (_, s_Game) || !s_Game.TryGetPartition(s_Object, out var s_Own))
+                {
+                    p_Log.WriteLine($"COLLISION {s_Name}: {s_Boxes.Count} box(es) left out, {(s_Object == null ? "no set_collision_object" : $"the target game has no {s_Object}")}");
+                    continue;
+                }
+
+                var s_Placed = EngineInterfaceRegistry.Create<IPartitionConverter>(s_Game.GetEngineType()).FromPartitionObject(s_Object, s_Own.FirstVariant);
+                var s_New = $"{s_Part.Name}_collisionboxes".ToLowerInvariant();
+                if (p_Conversion.PlaceCollision(s_Part, s_Placed, s_New, PartitionConversion.Derived(s_Part.PartitionGuid, "CollisionBoxes")) is not var (s_Physics, s_Template)
+                    || !s_Game.TryGetResource(s_Template.ToLowerInvariant(), out var s_Resource))
+                    throw new InvalidDataException($"the target's {s_Object} has no physics to make collision boxes like");
+
+                var s_Model = EngineInterfaceRegistry.Create<IHavokObjectModel>(s_Game.GetEngineType());
+                var s_Data = s_Model.WithShapes(MountedTextures.Read(s_Resource.FirstVariant), s_Boxes.Select(Shape).ToList());
+                s_Resources.Add((s_Physics.ToLowerInvariant(), s_Data, s_Model.Meta(s_Data)));
+                p_Converted.Add((s_New, s_Placed));
+                p_Log.WriteLine($"COLLISION {s_Name}: {s_Boxes.Count} box(es) in {s_New}");
+            }
+
+            return s_Resources;
+        }
+
+        /// <summary>The box as Havok has one: rounded by its radius, which its extents leave room for.</summary>
+        private static hkpCollisionShape Shape(CollisionBox p_Box)
+        {
+            const float c_Radius = 0.03f;
+            var s_Radius = MathF.Min(c_Radius, MathF.Min(p_Box.HalfExtents.X, MathF.Min(p_Box.HalfExtents.Y, p_Box.HalfExtents.Z)) / 2);
+            // A box is the same mirrored, and Havok only turns it.
+            var s_Forward = System.Numerics.Vector3.Cross(p_Box.Right, p_Box.Up);
+            return new hkpCollisionShape
+            {
+                Kind = "box",
+                Radius = s_Radius,
+                HalfExtents = p_Box.HalfExtents - new System.Numerics.Vector3(s_Radius),
+                Placement = new hkpPlacement(p_Box.Right, p_Box.Up, s_Forward, p_Box.Centre),
+            };
+        }
+
+        /// <summary>
+        /// Points references at the partition the game has under the name of the one they are to, where that is another
+        /// with a GUID of its own: one of the superbundle's shared bundle, which the game loads first and then skips a
+        /// later one of the name, or one of the target's own that this bundle takes in the converted one's place. A
+        /// reference to the GUID of the one left out is null: a material without its shader is not drawn.
+        /// </summary>
+        /// <param name="p_TargetOwn">The target's own partitions this bundle takes, by name.</param>
+        private void PointAtLoaded(List<(string Name, DatabasePartitionBase Partition)> p_Converted, IEnumerable<string> p_TargetOwn, SbBuildingContext p_SbContext, TextWriter p_Log)
+        {
+            var s_Game = TargetGame() is var (_, s_Mounted) ? s_Mounted : null;
+            var s_TargetReader = EngineInterfaceRegistry.Create<IPartitionConverter>(p_SbContext.EngineType);
+            var s_Held = new Dictionary<string, IObjectVariant>(StringComparer.OrdinalIgnoreCase);
+            foreach (var s_Name in p_TargetOwn)
+                if (s_Game != null && s_Game.TryGetPartition(s_Name.ToLowerInvariant(), out var s_Taken))
+                    s_Held[s_Name] = s_Taken.FirstVariant;
+            if (p_SbContext.SharedConversionBundle is { } s_Shared && p_SbContext.GetBuiltBundle(s_Shared) is { } s_Bundle)
+                foreach (var (s_Name, s_Object) in s_Bundle.Partitions)
+                    s_Held[s_Name] = s_Object as IObjectVariant ?? new BundlePartitionVariant(s_Object, s_Shared);
+            var s_Own = p_Converted.ToDictionary(p_C => p_C.Partition.PartitionGuid, p_C => p_C.Partition.Name);
+            var s_Others = new Dictionary<GUID, (string Name, DatabasePartitionBase Loaded, DataContainerId? Primary)?>();
+
+            (string Name, DatabasePartitionBase Loaded, DataContainerId? Primary)? Other(GUID p_Guid)
+            {
+                if (s_Others.TryGetValue(p_Guid, out var s_Known))
+                    return s_Known;
+
+                DatabasePartitionBase? s_Referenced = null;
+                if (!s_Own.TryGetValue(p_Guid, out var s_Name) && s_Game != null && s_Game.TryGetPartitionByGuid(p_Guid, out s_Name, out var s_Partition))
+                    s_Referenced = s_TargetReader.FromPartitionObject(s_Name, s_Partition.FirstVariant);
+                else if (s_Name != null)
+                    s_Referenced = p_Converted.First(p_C => p_C.Partition.PartitionGuid == p_Guid).Partition;
+
+                if (s_Name == null || !s_Held.TryGetValue(s_Name, out var s_Object))
+                    return s_Others[p_Guid] = null;
+
+                var s_Loaded = s_TargetReader.FromPartitionObject(s_Name, s_Object);
+                return s_Others[p_Guid] = s_Loaded.PartitionGuid == p_Guid ? null
+                    : (s_Name, s_Loaded, s_Referenced?.PartitionGuid == p_Guid ? s_Referenced.PrimaryInstance.InstanceId : null);
+            }
+
+            var s_Counts = new SortedDictionary<string, (int Pointed, int Left)>(StringComparer.Ordinal);
+            foreach (var (_, s_Partition) in p_Converted)
+            foreach (var s_Ref in PartitionReferences.Of(s_Partition).Where(p_R => p_R.PartitionGuid != s_Partition.PartitionGuid))
+            {
+                if (Other(s_Ref.PartitionGuid) is not var (s_Name, s_Loaded, s_Primary))
+                    continue;
+
+                var s_Id = s_Loaded.Instances.Any(p_I => Equals(p_I.InstanceId, s_Ref.InstanceId)) ? s_Ref.InstanceId
+                    : s_Primary == null || Equals(s_Primary, s_Ref.InstanceId) ? s_Loaded.PrimaryInstance.InstanceId
+                    : null;
+                var (s_Pointed, s_Left) = s_Counts.GetValueOrDefault(s_Name);
+                s_Counts[s_Name] = s_Id == null ? (s_Pointed, s_Left + 1) : (s_Pointed + 1, s_Left);
+                if (s_Id != null)
+                    s_Ref.SetValue(s_Loaded.PartitionGuid, s_Id);
+            }
+
+            foreach (var (s_Name, (s_Pointed, s_Left)) in s_Counts)
+                p_Log.WriteLine($"POINTED {s_Pointed} reference(s) to {s_Name} at the one loaded under its name" + (s_Left > 0 ? $"; {s_Left} to an instance it has not got" : ""));
+        }
+
+        /// <summary>The scale a physics resource of the source places each of its instances in, by the instance's first part.</summary>
+        /// <param name="p_Target">Its moved name in lower case; without the parts taken out of it, the others are numbered as it ships.</param>
+        private IReadOnlyDictionary<int, float>? PartScales(string p_Resource, string p_Target, TextWriter p_Log)
+        {
+            if (!m_Mounter.TryGetResource(p_Resource, out var s_Resource))
+                return null;
+
+            var s_Scales = new Dictionary<int, float>();
+            foreach (var s_Instance in Shapes(EngineInterfaceRegistry.Create<IHavokConverter>(m_Mounter.GetEngineType()), s_Resource.FirstVariant, p_Target)
+                         .Select(p_S => p_S.Instance).OfType<hkpShapeInstance>().Distinct())
+            {
+                var s_Scale = s_Instance.Placement.Scale;
+                if (MathF.Max(MathF.Abs(s_Scale.X - s_Scale.Y), MathF.Abs(s_Scale.X - s_Scale.Z)) > 1e-3f * MathF.Abs(s_Scale.X))
+                    p_Log.WriteLine($"SCALE {p_Resource}: part {s_Instance.FirstPart} is scaled by {s_Scale}, drawn by its first as a group's scale is one number");
+                s_Scales[s_Instance.FirstPart] = s_Scale.X;
+            }
+            return s_Scales;
+        }
+
+        /// <summary>The shapes of a physics resource of the source, without those of the parts taken out of it.</summary>
+        private List<hkpCollisionShape> Shapes(IHavokConverter p_Havok, IResourceVariant p_Variant, string p_Target)
+        {
+            var s_Shapes = p_Havok.GetShapes(p_Variant, m_Mounter).ToList();
+            return m_PartsTaken.TryGetValue(p_Target, out var s_Taken) ? hkpShapeInstance.Without(s_Shapes, s_Taken) : s_Shapes;
+        }
+
+        /// <summary>Where a physics resource of the source places each of its instances, by the instance's first part.</summary>
+        private IReadOnlyDictionary<int, PartPlacement>? PartPlacements(string p_Resource)
+        {
+            if (!m_Mounter.TryGetResource(p_Resource, out var s_Resource))
+                return null;
+
+            return EngineInterfaceRegistry.Create<IHavokConverter>(m_Mounter.GetEngineType()).GetShapes(s_Resource.FirstVariant, m_Mounter)
+                .Select(p_S => p_S.Instance).OfType<hkpShapeInstance>().Distinct().ToDictionary(p_I => p_I.FirstPart, p_I =>
+                {
+                    var (s_At, s_Scale) = (p_I.Placement, p_I.Placement.Scale);
+                    return new PartPlacement(s_At.Column0 / s_Scale.X, s_At.Column1 / s_Scale.Y, s_At.Column2 / s_Scale.Z, s_At.Translation,
+                        new[] { s_Scale.X, s_Scale.Y, s_Scale.Z }.MaxBy(p_S => MathF.Abs(p_S - 1)));
+                });
         }
 
         /// <summary>
@@ -273,6 +511,16 @@ namespace RimeLib.Cmd
                             p_Log.WriteLine($"RES {s_Converted.Name} ({s_Converted.Type}) <- {s_Name}");
                             ++s_Added;
                         }
+                        continue;
+                    }
+
+                    if (s_Converters.Light(s_Type, s_Variant, s_Target.ToLowerInvariant()) is { } s_Light)
+                    {
+                        foreach (var s_Converted in s_Light)
+                            m_Context.AddGeneratedResource(s_Converted.Name, s_Converted.Data, s_Converted.Type, s_Converted.Meta);
+                        var s_Systems = s_Light.Count(p_L => p_L.Type == ResourceType.EnlightenSystem);
+                        p_Log.WriteLine($"RES {s_Target} with {s_Light.Count - 1 - s_Systems} probe set(s){(s_Systems == 0 ? "" : $" and {s_Systems} system(s) solved live")} <- {s_Name}");
+                        s_Added += s_Light.Count;
                         continue;
                     }
 
@@ -358,6 +606,14 @@ namespace RimeLib.Cmd
                     ? m_Terrain.Convert(p_Variant, p_Target, m_Closure.m_Mounter, m_Target, Material, p_Log)
                     : null;
 
+            /// <summary>The resources a level's indirect light becomes in the target's engine; null for another resource or without the light of its probes.</summary>
+            public IReadOnlyList<ConvertedEnlightenResource>? Light(ResourceType p_Type, IResourceVariant p_Variant, string p_Target) =>
+                p_Type is ResourceType.EnlightenDatabase or ResourceType.EnlightenStaticDatabase or ResourceType.EnlightenShaderDatabase
+                && m_Closure.m_Context.Parent is SbBuildingContext { LightProbes: { } s_Light } s_Sb && ConvertsLight(m_Closure.m_Mounter.GetEngineType(), s_Sb)
+                    ? EngineInterfaceRegistry.Create<IEnlightenConverter>(m_Closure.m_Mounter.GetEngineType())
+                        .Convert(p_Type, MountedTextures.Read(p_Variant), p_Target, s_Light, m_Target, s_Sb.Lightmaps, s_Sb.LiveRadiosity)
+                    : null;
+
             /// <summary>Whether a resource of the type ships in the target under its moved name, which <see cref="Convert"/> gives it.</summary>
             public static bool Ships(ResourceType p_Type) => p_Type is ResourceType.HavokPhysicsData or ResourceType.HavokDestructionPhysicsData
                 or ResourceType.MeshSet or ResourceType.DxTexture or ResourceType.OccluderMesh or ResourceType.AnimTrackData or ResourceType.AssetBank;
@@ -369,9 +625,13 @@ namespace RimeLib.Cmd
                 switch (p_Type)
                 {
                     case ResourceType.HavokPhysicsData:
-                        return Physics(m_Model.Rewrite(MountedTextures.Read(p_Variant), m_Havok.GetShapes(p_Variant, m_Closure.m_Mounter).ToList()));
+                        var s_Physics = MountedTextures.Read(p_Variant);
+                        if (m_Closure.m_PartsTaken.TryGetValue(p_Target, out var s_Taken))
+                            s_Physics = m_Model.WithoutParts(s_Physics, s_Taken);
+                        return Physics(m_Model.Rewrite(s_Physics, m_Closure.Shapes(m_Havok, p_Variant, p_Target), Hinge(p_Target),
+                            m_Closure.m_PartLists.Contains(p_Target)));
                     case ResourceType.HavokDestructionPhysicsData when m_Destruction != null:
-                        return Physics(m_Destruction.Convert(MountedTextures.Read(p_Variant), m_Target, out _));
+                        return Physics(m_Destruction.Convert(MountedTextures.Read(p_Variant), m_Target, out _, m_Closure.m_PartLists.Contains(p_Target)));
                     case ResourceType.MeshSet:
                         return Mesh(p_Name, p_Target, p_Variant);
                     case ResourceType.DxTexture:
@@ -396,6 +656,12 @@ namespace RimeLib.Cmd
 
                 return (s_Data, null, []);
             }
+
+            /// <summary>What a physics resource's object hangs on, if it does.</summary>
+            private hkpHinge? Hinge(string p_Target) => m_Closure.m_Hinges.TryGetValue(p_Target, out var s_Hinge)
+                ? new hkpHinge(s_Hinge.Pivot, s_Hinge.Axis, s_Hinge.Up,
+                    s_Hinge.Limits is var (s_Min, s_Max) ? (float.DegreesToRadians(s_Min), float.DegreesToRadians(s_Max)) : null, s_Hinge.Friction)
+                : null;
 
             /// <summary>A packed material as the target's pair, the default's where it does not map, or as it is without a mapping.</summary>
             private uint Material(uint p_Packed) =>
@@ -430,6 +696,8 @@ namespace RimeLib.Cmd
                 var s_Repacked = new Dictionary<GUID, byte[]>();
                 if (m_Closure.m_Layouts.TryGetValue(p_Name, out var s_Layouts))
                     s_Fitted = Repacked(s_Fitted, s_Layouts, s_Repacked);
+                if (((SbBuildingContext)m_Closure.m_Context.Parent!).ScatteredMeshes.ContainsKey(p_Name.ToLowerInvariant()))
+                    s_Fitted = MeshSetConversion.StreamInstanced(s_Fitted);
 
                 var s_Written = m_MeshTo.Encode(s_Fitted);
                 var s_Chunks = s_Fitted.Lods.Where(p_L => p_L.ChunkId != GUID.Empty).Select(p_L => p_L.ChunkId).Distinct()
@@ -454,7 +722,7 @@ namespace RimeLib.Cmd
                     (s_Lods[l], p_Chunks[s_Lod.ChunkId]) = VertexRepacking.Repack(s_Lod, s_Chunk, s_Layouts, out _);
                 }
 
-                return p_Model with { Lods = s_Lods };
+                return VertexRepacking.RepackEmbedded(p_Model with { Lods = s_Lods }, p_Layouts);
             }
 
             /// <summary>
@@ -521,7 +789,7 @@ namespace RimeLib.Cmd
             s_SbContext.ConvertedMaterials = new MaterialMapping(
                 EngineInterfaceRegistry.Create<IMaterialGridRules>(m_Mounter.GetEngineType()), Source, m_Reader.FromPartitionObject(s_GridName, s_Grid.FirstVariant),
                 p_Guid => m_Mounter.TryGetPartitionByGuid(p_Guid, out var s_Name, out _) ? s_Name : null,
-                EngineInterfaceRegistry.Create<IMaterialGridRules>(s_SbContext.EngineType), Target, p_Rules.MaterialKeywords);
+                EngineInterfaceRegistry.Create<IMaterialGridRules>(s_SbContext.EngineType), Target, p_Rules.MaterialKeywords, p_Rules.MaterialProperties);
             p_Log.WriteLine($"Materials mapped from {s_GridName} by its rows' assets.");
             return s_SbContext.ConvertedMaterials;
         }
@@ -634,19 +902,23 @@ namespace RimeLib.Cmd
             }
         }
 
-        /// <summary>The fields an object is nothing without: a reference object's blueprint, a terrain's asset, a mesh's, a radiosity's data, an animation's set.</summary>
-        private static readonly string[] s_EssentialAssets = ["Blueprint", "TerrainAsset", "Mesh", "EnlightenData", "AnimationSet", "Sound"];
+        /// <summary>The fields an object is nothing without: a reference object's blueprint, a terrain's asset, a mesh's, a radiosity's data, an animation's set, an effect's emitter (the engine starts one unchecked).</summary>
+        private static readonly string[] s_EssentialAssets = ["Blueprint", "TerrainAsset", "Mesh", "EnlightenData", "AnimationSet", "Sound", "Emitter"];
 
         /// <summary>
         /// Assets whose data is in a resource only some engines convert, with whether a source engine
         /// does: an animation set's clips are in an ANT bank. Where it does not, the asset is left out
-        /// with what refers to it. No engine converts a static Enlighten database.
+        /// with what refers to it. The Enlighten databases are converted only with the light they are to hold.
         /// </summary>
-        private static readonly Dictionary<string, Func<EngineType, bool>> s_ResourceAssets = new()
+        private static readonly Dictionary<string, Func<EngineType, SbBuildingContext, bool>> s_ResourceAssets = new()
         {
-            ["AntAnimationSetAsset"] = EngineInterfaceRegistry.IsSupported<IAnimationBankConverter>,
-            ["StaticEnlightenData"] = _ => false,
+            ["AntAnimationSetAsset"] = (p_Source, _) => EngineInterfaceRegistry.IsSupported<IAnimationBankConverter>(p_Source),
+            ["EnlightenDataAsset"] = ConvertsLight,
+            ["StaticEnlightenData"] = ConvertsLight,
         };
+
+        private static bool ConvertsLight(EngineType p_Source, SbBuildingContext p_Sb) =>
+            p_Sb.LightProbes != null && EngineInterfaceRegistry.IsSupported<IEnlightenConverter>(p_Source);
 
         /// <summary>
         /// Takes each object whose essential asset the closure left out, a vehicle spawn without its
@@ -771,6 +1043,13 @@ namespace RimeLib.Cmd
 
             // The stand-in an earlier bundle translated a shader onto, from any pool.
             var s_GameIndex = ShaderDatabaseIndex.Get(s_Game);
+            // A shader of a destruction volume stands in by another one, the one that reaches most of its subsets.
+            var s_SourceIndex = ShaderDatabaseIndex.Get(m_Mounter);
+            var s_Volumes = s_Pools[""].Where(p_S => s_GameIndex.Volumes.Contains(s_GameIndex.Builder.GetShaderKey(Name(s_Game, p_S))));
+            ShaderStandIn? Volume(InstanceRef p_Shader, ShaderParameters p_Parameters) =>
+                s_SourceIndex.Volumes.Contains(s_SourceIndex.Builder.GetShaderKey(Name(m_Mounter, p_Shader)))
+                    ? s_Volumes.ChooseDrawing(p_Parameters, p_S => Score(p_S, p_Shader))
+                    : null;
             ShaderStandIn? Translated(InstanceRef p_Shader, ShaderParameters p_Parameters)
             {
                 var s_Moved = Moved(Name(m_Mounter, p_Shader)).ToLowerInvariant();
@@ -787,11 +1066,44 @@ namespace RimeLib.Cmd
                 return null;
             }
 
+            // Decals, flares and screen effects draw with shaders no mesh material names, which nothing can stand in for.
+            var s_Meshless = p_Converted.SelectMany(p_C => s_Bindings.MeshlessShaders(p_C.Partition)).Except(s_Used.ByShader().Keys).ToHashSet();
+            var s_Carried = s_SbContext.TranslateShaders ? CarryShaders(s_Used.ByShader().Keys, s_Meshless, s_AllSubsets, s_To, s_Game, p_Log) : [];
             var s_Picks = new Dictionary<InstanceRef, ShaderStandIn>();
             var s_Alike = new Dictionary<InstanceRef, InstanceRef>();
+            var s_GBuffers = s_SbContext.TranslateShaders && GBufferShaders.Supports(m_Mounter, s_Game)
+                ? new GBufferShaders(m_Mounter, s_Game, m_Move is var (s_MoveFrom, _) ? s_MoveFrom : null) : null;
             int s_Plainly = 0, s_Owned = 0;
+
+            // A stand-in the shader does not translate onto would draw as it is, a weapon's shader on a flight of
+            // stairs: the next best that draws as many of the subsets and takes the translation, where there is one.
+            ShaderStandIn Translatable(InstanceRef p_Shader, ShaderParameters p_Parameters, ShaderStandIn p_Pick, Func<InstanceRef, long> p_Score, Func<InstanceRef, int> p_Drawn)
+            {
+                const int c_Tries = 40;
+                bool Translates(InstanceRef p_StandIn) => s_GBuffers.Translates(Name(m_Mounter, p_Shader), Name(s_Game, p_StandIn));
+                if (s_GBuffers == null || Translates(p_Pick.Shader))
+                    return p_Pick;
+
+                var s_Tried = new HashSet<InstanceRef> { p_Pick.Shader };
+                while (s_Tried.Count <= c_Tries &&
+                       s_Pools[""].ChooseDrawing(p_Parameters, p_S => s_Tried.Contains(p_S) ? -1 : p_Score(p_S)) is { } s_Other &&
+                       s_Tried.Add(s_Other.Shader) && p_Drawn(s_Other.Shader) >= p_Drawn(p_Pick.Shader))
+                {
+                    if (!Translates(s_Other.Shader))
+                        continue;
+
+                    p_Log.WriteLine($"TRANSLATABLE {Name(m_Mounter, p_Shader)}: onto {Name(s_Game, s_Other.Shader)}, not onto {Name(s_Game, p_Pick.Shader)}");
+                    return s_Other;
+                }
+
+                return p_Pick;
+            }
+
             foreach (var (s_Shader, (s_Parameters, _)) in s_Used.ByShader())
             {
+                if (s_Carried.Contains(s_Shader))
+                    continue;
+
                 var s_From = Pool(s_Shader, s_Parameters);
                 if (s_Game.TryGetPartitionByGuid(s_Shader.Partition, out _, out _))
                 {
@@ -806,6 +1118,18 @@ namespace RimeLib.Cmd
                     }
 
                     continue;
+                }
+
+                if (Volume(s_Shader, s_Parameters) is { } s_OfVolume)
+                {
+                    var s_Reached = Reached(s_OfVolume.Shader, s_Shader);
+                    p_Log.WriteLine($"VOLUME {Name(m_Mounter, s_Shader)}: {Name(s_Game, s_OfVolume.Shader)} reaches {s_Reached}/{s_Subsets[s_Shader].Count()} subset(s)");
+                    if (s_Reached == s_Subsets[s_Shader].Count())
+                    {
+                        s_Picks[s_Shader] = s_OfVolume;
+                        s_Alike[s_Shader] = s_OfVolume.Shader;
+                        continue;
+                    }
                 }
 
                 var s_Chosen = s_From.Choose(s_Parameters, p_S => Score(p_S, s_Shader));
@@ -837,6 +1161,9 @@ namespace RimeLib.Cmd
                     s_Alike[s_Shader] = s_Plain.Shader;
                     ++s_Plainly;
                 }
+
+                if (s_Picks.TryGetValue(s_Shader, out var s_Picked))
+                    s_Picks[s_Shader] = Translatable(s_Shader, s_Parameters, s_Picked, p_S => Score(p_S, s_Shader), p_S => Reached(p_S, s_Shader));
             }
 
             foreach (var (s_Shader, s_Pick) in s_Picks.OrderBy(p_P => Name(m_Mounter, p_P.Key), StringComparer.Ordinal))
@@ -900,9 +1227,19 @@ namespace RimeLib.Cmd
                     : p_S).ToLookup(p_S => p_S.Shader);
             var s_BoundShaders = s_Used.ByShader();
             int s_VariationAll = 0, s_VariationDrawn = 0, s_Repicked = 0;
+            var s_Skipped = new List<(ConvertedSubset Subset, string Line)>();
             foreach (var s_Group in s_Final)
             {
                 var s_Shader = s_Group.Key;
+                if (s_Carried.Contains(s_Shader))
+                {
+                    // Another shader's material may have had the mesh repacked for it.
+                    foreach (var s_Subset in s_Group.Where(p_S => !DrawsCarried(s_SbContext.CarriedStates[Moved(Name(m_Mounter, s_Shader)).ToLowerInvariant()], p_S)))
+                        p_Log.WriteLine($"UNDRAWN{(s_Subset.Variation ? " VARIATION" : "")} {s_Subset.Mesh} LOD {s_Subset.Lod} subset {s_Subset.Index}: " +
+                            $"{Name(m_Mounter, s_Shader)}, carried over, has no solution for {s_Subset.Declaration:X8}");
+                    continue;
+                }
+
                 int DrawnBy(InstanceRef p_StandIn) => s_Group.Count(p_S => s_Declarations.Draws(p_StandIn, p_S));
                 var s_Count = s_Group.Count();
                 var s_Current = s_Picks.TryGetValue(s_Shader, out var s_Was) ? DrawnBy(s_Was.Shader) : -1;
@@ -917,6 +1254,7 @@ namespace RimeLib.Cmd
                         s_Best = s_Any;
                     if (s_Best != null && DrawnBy(s_Best.Shader) > s_Current)
                     {
+                        s_Best = Translatable(s_Shader, s_Bound.Parameters, s_Best, p_S => DrawnBy(p_S), DrawnBy);
                         if (s_Was != null)
                             p_Log.WriteLine($"RESTANDIN {Name(m_Mounter, s_Shader)}: {Name(s_Game, s_Was.Shader)} draws {s_Current}/{s_Count} subset(s) as written, " +
                                 $"{Name(s_Game, s_Best.Shader)} {DrawnBy(s_Best.Shader)}");
@@ -935,8 +1273,31 @@ namespace RimeLib.Cmd
                 }
 
                 foreach (var s_Subset in s_Group.Where(p_S => !s_Declarations.Draws(s_DrawnWith, p_S)))
-                    p_Log.WriteLine($"UNDRAWN{(s_Subset.Variation ? " VARIATION" : "")} {s_Subset.Mesh} LOD {s_Subset.Lod} subset {s_Subset.Index}: {Name(s_Game, s_DrawnWith)} has no solution for " +
-                        $"{s_Subset.Declaration:X8} with skinning {s_Subset.Skinning?.ToString() ?? "any"}");
+                    s_Skipped.Add((s_Subset, $"UNDRAWN{(s_Subset.Variation ? " VARIATION" : "")} {s_Subset.Mesh} LOD {s_Subset.Lod} subset {s_Subset.Index}: {Name(s_Game, s_DrawnWith)} has no solution for " +
+                        $"{s_Subset.Declaration:X8} with skinning {s_Subset.Skinning?.ToString() ?? "any"}"));
+            }
+
+            // A subset is fitted to its own material's shader, which may draw a layout its variations' shaders do not:
+            // where all of them draw another one of its elements, it is written in that.
+            var s_Drawings = s_Final.SelectMany(p_G => p_G).ToLookup(p_S => (p_S.Mesh, p_S.Lod, p_S.Index));
+            foreach (var s_Group in s_Skipped.GroupBy(p_S => (p_S.Subset.Mesh, p_S.Subset.Lod, p_S.Subset.Index)))
+            {
+                var s_Own = s_AllSubsets.FirstOrDefault(p_S => !p_S.Variation && (p_S.Mesh, p_S.Lod, p_S.Index) == s_Group.Key);
+                var s_Users = s_Drawings[s_Group.Key].Select(p_S => p_S.Shader).Distinct().ToList();
+                if (s_Own is { Repackable: true, Instancing: null } && !s_Users.Any(s_Carried.Contains) &&
+                    VertexLayout.OneStream(s_Group.First().Subset.Subset) is { } s_Current &&
+                    s_Declarations.Shared(s_Users.Select(p_S => s_Picks.TryGetValue(p_S, out var s_Pick) ? s_Pick.Shader : p_S), s_Own, s_Current) is { } s_Layout)
+                {
+                    if (!m_Layouts.TryGetValue(s_Own.Mesh, out var s_Mesh))
+                        m_Layouts[s_Own.Mesh] = s_Mesh = new Dictionary<(int, int), VertexLayout>();
+                    s_Mesh[(s_Own.Lod, s_Own.Index)] = s_Layout;
+                    s_VariationDrawn += s_Group.Count(p_S => p_S.Subset.Variation);
+                    p_Log.WriteLine($"REFITTED {s_Own.Mesh} LOD {s_Own.Lod} subset {s_Own.Index}: to a layout the {s_Users.Count} shader(s) it is drawn with share");
+                    continue;
+                }
+
+                foreach (var (_, s_Line) in s_Group)
+                    p_Log.WriteLine(s_Line);
             }
 
             p_Log.WriteLine($"Shaders: {s_Repicked} stand-in(s) picked again for the subsets as written.");
@@ -955,71 +1316,199 @@ namespace RimeLib.Cmd
             }
             // A translated shader keeps its own shader and parameters: it draws with its stand-in's solutions, so
             // its subsets were repacked like the stand-in's above, but its materials are not pointed at it.
-            var s_Translated = s_SbContext.ShaderTranslator is { } s_Translator
-                ? TranslateShaders(s_Picks, s_Alike, s_Game, s_Translator, p_Log)
-                : new HashSet<InstanceRef>();
-            var s_StandingIn = s_Picks.Where(p_P => !s_Translated.Contains(p_P.Key)).ToDictionary(p_P => p_P.Key, p_P => p_P.Value);
+            // So does a transparent one an opaque shader would stand in for: without solutions it is not drawn.
+            var (s_Translated, s_Undrawn) = s_SbContext.TranslateShaders
+                ? TranslateShaders(s_Picks, s_Alike, s_Game, s_GBuffers, p_Log)
+                : ([], []);
+            var s_StandingIn = s_Picks.Where(p_P => !s_Translated.Contains(p_P.Key) && !s_Undrawn.Contains(p_P.Key)).ToDictionary(p_P => p_P.Key, p_P => p_P.Value);
 
             var s_Dropped = p_Converted.Sum(p_C => s_Bindings.Rebind(p_C.Partition, s_StandingIn).Count);
-            p_Log.WriteLine($"Shaders: {s_StandingIn.Count} stood in for, {s_Translated.Count} translated, {s_Plainly} of them by the most used diffuse shader, {s_Owned} of the target's own for drawing more; " +
+            p_Log.WriteLine($"Shaders: {s_StandingIn.Count} stood in for, {s_Translated.Count} translated, {s_Undrawn.Count} transparent ones not drawn, {s_Plainly} of them by the most used diffuse shader, {s_Owned} of the target's own for drawing more; " +
                 $"{s_Skinned.Count} used by skinned meshes, {s_Composite.Count} by composite ones; {s_Dropped} parameter(s) the stand-ins do not take dropped.");
             return s_StandingIn.Values.Select(p_S => s_Game.TryGetPartitionByGuid(p_S.Shader.Partition, out var s_Name, out _) ? s_Name : null)
                 .OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        /// <summary>Whether one of a carried shader's states draws the subset; an instanced one's declaration has the instances' stream beside the subset's.</summary>
+        private static bool DrawsCarried(IReadOnlySet<CarriedState> p_States, ConvertedSubset p_Subset) => p_Subset.Instancing is { } s_Instancing
+            ? p_States.Any(p_S => p_S.Instancing == s_Instancing)
+            : p_States.Any(p_S => p_S.Declaration == p_Subset.Declaration && (p_Subset.Skinning == null || p_S.Skinning == p_Subset.Skinning));
+
+        /// <summary>
+        /// Carries over whole the source's shaders that do not write the g-buffer: glass, ice, blowing snow, decals, flares. Such a
+        /// shader writes what is on the screen itself, so its own vertex and pixel shaders draw its meshes, in the
+        /// layout they have, with the values both engines give them. So does one that only draws what the terrain
+        /// scatters: both engines draw that alike too, and no other shader has solutions for it. Those carried over.
+        /// </summary>
+        /// <param name="p_Shaders">The shaders of meshes.</param>
+        /// <param name="p_Meshless">Those of what has no mesh, carried over whatever they write.</param>
+        private HashSet<InstanceRef> CarryShaders(IEnumerable<InstanceRef> p_Shaders, IReadOnlySet<InstanceRef> p_Meshless, IReadOnlyList<ConvertedSubset> p_Subsets, IMeshSetCodec p_To, IEngineMounter p_Game, TextWriter p_Log)
+        {
+            const string c_RenderPath = "ShaderRenderPath_Dx11";
+            var s_SbContext = (SbBuildingContext)m_Context.Parent!;
+            var s_Carried = new HashSet<InstanceRef>();
+            if (!EngineInterfaceRegistry.IsSupported<IShaderSolutionReader>(m_Mounter.GetEngineType()) ||
+                !EngineInterfaceRegistry.IsSupported<IShaderDatabaseConverter>(m_Mounter.GetEngineType()))
+                return s_Carried;
+
+            var s_Index = ShaderDatabaseIndex.Get(m_Mounter);
+            var s_Reader = EngineInterfaceRegistry.Create<IShaderSolutionReader>(m_Mounter.GetEngineType());
+            var s_SourceLevel = m_Move is var (s_MoveFrom, _) ? s_MoveFrom.ToLowerInvariant() : null;
+            // The source level's own databases first: they hold the shaders as this level draws them.
+            var s_Databases = s_Index.Databases.OrderBy(p_D => s_SourceLevel != null && p_D.Name.StartsWith(s_SourceLevel, StringComparison.Ordinal) ? 0 : 1).ToList();
+            var s_Wanted = p_Shaders.Concat(p_Meshless).Where(p_S => !p_Game.TryGetPartitionByGuid(p_S.Partition, out _, out _))
+                .Select(p_S => (Shader: p_S, SourceName: Name(m_Mounter, p_S))).Select(p_S => (p_S.Shader, p_S.SourceName, Name: Moved(p_S.SourceName).ToLowerInvariant())).ToList();
+            bool IsScattered(ConvertedSubset p_Subset) => s_SbContext.ScatteredMeshes.ContainsKey(p_Subset.Mesh.ToLowerInvariant());
+            var s_Scattering = new HashSet<InstanceRef>();
+            foreach (var s_Used in p_Subsets.GroupBy(p_S => p_S.Shader).Where(p_G => p_G.Any(IsScattered)))
+            {
+                if (s_Used.All(IsScattered))
+                    s_Scattering.Add(s_Used.Key);
+                else
+                    p_Log.WriteLine($"NOT SCATTERED {Name(m_Mounter, s_Used.Key)}: it also draws {s_Used.First(p_S => !IsScattered(p_S)).Mesh}, which the terrain does not scatter");
+            }
+
+            foreach (var s_Group in s_Wanted.Where(p_S => !s_SbContext.CarriedStates.ContainsKey(p_S.Name))
+                         .GroupBy(p_S => s_Databases.FindIndex(p_D => p_D.Keys.Contains(s_Index.Builder.GetShaderKey(p_S.SourceName)))).Where(p_G => p_G.Key >= 0))
+            {
+                var s_Data = s_Databases[s_Group.Key].Load();
+                var s_Shaders = s_Group.Where(p_S =>
+                {
+                    var s_Pixels = s_Reader.GetPixelShaders(s_Data, s_Index.Builder.GetShaderKey(p_S.SourceName)).Where(p_P => p_P.RenderPath == c_RenderPath).ToList();
+                    return s_Pixels.Count > 0 && (s_Scattering.Contains(p_S.Shader) || p_Meshless.Contains(p_S.Shader) || s_Pixels.All(p_P => ShaderTranslation.Outputs(p_P.Bytecode) != 4));
+                }).ToList();
+                if (s_Shaders.Count == 0)
+                    continue;
+
+                s_SbContext.Reflection ??= new(() => FindReflection(p_Log));
+                var s_Result = EngineInterfaceRegistry.Create<IShaderDatabaseConverter>(m_Mounter.GetEngineType()).ConvertWhole(s_Data,
+                    s_Shaders.Select(p_S => new CarriedShader(p_S.Name, s_Index.Builder.GetShaderKey(p_S.SourceName), s_Scattering.Contains(p_S.Shader))).ToList(),
+                    s_SbContext.Reflection.Value?.Reflection, s_SbContext.EngineType, Moved, p_Log);
+
+                var s_Drawing = new List<(string SourceName, string Name)>();
+                foreach (var s_Shader in s_Shaders)
+                {
+                    if (!s_Result.States.TryGetValue(s_Shader.Name, out var s_States))
+                    {
+                        p_Log.WriteLine($"NOT CARRIED {s_Shader.SourceName}: none of its solutions is drawn in the target");
+                        continue;
+                    }
+
+                    s_SbContext.CarriedStates[s_Shader.Name] = s_States;
+                    s_Drawing.Add((s_Shader.SourceName, s_Shader.Name));
+                    p_Log.WriteLine($"CARRIED {s_Shader.SourceName}: its own shaders, in {s_States.Count} state(s)");
+                }
+
+                foreach (var (s_Hash, s_Declaration) in s_Result.Declarations)
+                    s_SbContext.CarriedDeclarations.TryAdd(s_Hash, s_Declaration);
+                if (s_Drawing.Count > 0)
+                    s_SbContext.CarriedShaders.Add(new(s_Databases[s_Group.Key].Name, m_Mounter, m_Move, s_Drawing, s_Result.Database));
+            }
+
+            foreach (var s_Shader in s_Wanted.Where(p_S => s_SbContext.CarriedStates.ContainsKey(p_S.Name)))
+                s_Carried.Add(s_Shader.Shader);
+
+            // A subset in a layout its shader has no solution for is repacked to the closest it has one for.
+            var s_Names = s_Wanted.ToDictionary(p_S => p_S.Shader, p_S => p_S.Name);
+            foreach (var s_Subset in p_Subsets.Where(p_S => !p_S.Variation && p_S.Repackable && (p_S.Instancing == null || s_Scattering.Contains(p_S.Shader)) && s_Carried.Contains(p_S.Shader)))
+            {
+                var s_States = s_SbContext.CarriedStates[s_Names[s_Subset.Shader]];
+                var s_Instanced = s_Subset.Instancing != null;
+                if (!s_Instanced && DrawsCarried(s_States, s_Subset) || VertexLayout.OneStream(s_Subset.Subset) is not { } s_Own)
+                    continue;
+
+                var s_Layouts = s_States.Where(p_S => s_Instanced ? p_S.Instancing == s_Subset.Instancing : s_Subset.Skinning == null || p_S.Skinning == s_Subset.Skinning).Select(p_S => p_S.Declaration).Distinct().Order()
+                    .Select(p_D => p_To.ReadDeclaration(s_SbContext.CarriedDeclarations[p_D]) is var (s_Elements, s_Streams)
+                        ? s_Instanced ? VertexLayout.PerVertexOfInstanced(s_Elements, s_Streams) : VertexLayout.OneStream(s_Elements, s_Streams) : null)
+                    .OfType<VertexLayout>().ToList();
+                if (s_Instanced && s_Layouts.Contains(s_Own))
+                    continue;
+                if (VertexLayoutChoice.Closest(s_Own, s_Layouts) is not { } s_Layout)
+                    continue;
+
+                if (!m_Layouts.TryGetValue(s_Subset.Mesh, out var s_Mesh))
+                    m_Layouts[s_Subset.Mesh] = s_Mesh = new Dictionary<(int, int), VertexLayout>();
+                s_Mesh[(s_Subset.Lod, s_Subset.Index)] = s_Layout;
+                p_Log.WriteLine($"REPACKED {s_Subset.Mesh} LOD {s_Subset.Lod} subset {s_Subset.Index} for {s_Names[s_Subset.Shader]}: " +
+                    $"{string.Join(" ", s_Own.Elements.Select(p_E => p_E.Usage))} to {string.Join(" ", s_Layout.Elements.Select(p_E => p_E.Usage))}");
+            }
+
+            // The terrain scatters a mesh only where each of its subsets has solutions, as written, for every method it is drawn with.
+            foreach (var s_Mesh in p_Subsets.Where(p_S => !p_S.Variation && IsScattered(p_S)).GroupBy(p_S => p_S.Mesh))
+            {
+                bool Draws(ConvertedSubset p_Subset, int p_Method) => s_Scattering.Contains(p_Subset.Shader) && s_Carried.Contains(p_Subset.Shader) &&
+                    (m_Layouts.GetValueOrDefault(p_Subset.Mesh)?.GetValueOrDefault((p_Subset.Lod, p_Subset.Index)) ?? VertexLayout.OneStream(p_Subset.Subset)) is { } s_Written &&
+                    s_SbContext.CarriedStates[s_Names[p_Subset.Shader]].Any(p_S => p_S.Instancing == p_Method &&
+                        p_To.ReadDeclaration(s_SbContext.CarriedDeclarations[p_S.Declaration]) is var (s_Elements, s_Streams) &&
+                        s_Written.Equals(VertexLayout.PerVertexOfInstanced(s_Elements, s_Streams)));
+
+                var s_Undrawn = s_SbContext.ScatteredMeshes[s_Mesh.Key.ToLowerInvariant()].Where(p_M => !s_Mesh.All(p_S => Draws(p_S, p_M))).Order().ToList();
+                if (s_Undrawn.Count == 0)
+                    s_SbContext.DrawnScatteredMeshes.Add(Moved(s_Mesh.Key).ToLowerInvariant());
+                else
+                    p_Log.WriteLine($"NOT SCATTERED {s_Mesh.Key}: no solutions for instancing method(s) {string.Join(", ", s_Undrawn)}");
+            }
+
+            return s_Carried;
+        }
+
+        /// <summary>
+        /// The reflection the source level's skies give its shaders: the cube most of them name, with that sky's
+        /// scale and ambient. Null where the level has none.
+        /// </summary>
+        private (SceneReflection Reflection, string SourceTexture)? FindReflection(TextWriter p_Log)
+        {
+            if (m_Move is not var (s_Level, _) || !EngineInterfaceRegistry.IsSupported<ITextureCodec>(m_Mounter.GetEngineType()))
+                return null;
+
+            var s_Found = new List<(string Texture, float Scale, float Ambient)>();
+            foreach (var (s_Name, s_Partition) in m_Mounter.GetPartitions().Where(p_P => p_P.Key.StartsWith(s_Level, StringComparison.OrdinalIgnoreCase)).OrderBy(p_P => p_P.Key, StringComparer.Ordinal))
+            {
+                foreach (var s_Instance in m_Reader.FromPartitionObject(s_Name, s_Partition.FirstVariant).Instances.Where(p_I => p_I.GetType().Name == "SkyComponentData"))
+                {
+                    var s_Type = s_Instance.GetType();
+                    if (s_Type.GetProperty("CustomEnvmapTexture")?.GetValue(s_Instance) is CtrRefBase s_Texture &&
+                        m_Mounter.TryGetPartitionByGuid(s_Texture.PartitionGuid, out var s_TextureName, out _) &&
+                        s_Type.GetProperty("CustomEnvmapScale")?.GetValue(s_Instance) is float s_Scale &&
+                        s_Type.GetProperty("CustomEnvmapAmbient")?.GetValue(s_Instance) is float s_Ambient)
+                        s_Found.Add((s_TextureName, s_Scale, s_Ambient));
+                }
+            }
+
+            if (s_Found.GroupBy(p_F => p_F).OrderByDescending(p_G => p_G.Count()).FirstOrDefault()?.Key is not { } s_Reflection ||
+                !m_Mounter.TryGetResource(s_Reflection.Texture.ToLowerInvariant(), out var s_Resource))
+            {
+                p_Log.WriteLine("REFLECTION none: no sky of the level names one");
+                return null;
+            }
+
+            var s_Image = EngineInterfaceRegistry.Create<ITextureCodec>(m_Mounter.GetEngineType())
+                .Decode(s_Reflection.Texture, MountedTextures.Read(s_Resource.FirstVariant), []);
+            p_Log.WriteLine($"REFLECTION {s_Reflection.Texture}: {s_Image.Kind}, {s_Image.MipCount} mip(s), scale {s_Reflection.Scale}, ambient {s_Reflection.Ambient}, named by {s_Found.Count} sky(s)");
+            return (new SceneReflection(Moved(s_Reflection.Texture).ToLowerInvariant(), s_Image.MipCount, s_Reflection.Scale, s_Reflection.Ambient), s_Reflection.Texture);
         }
 
         /// <summary>
         /// Translates each stood-in source shader's g-buffer pixel shader onto every g-buffer solution of its
         /// stand-in (the render path the translator speaks, DX11) and records those with any solution translated
         /// for add_translated_shaders. A solution whose translation would lose its lightmap keeps the stand-in's.
-        /// The source shaders translated.
+        /// The source shaders translated, and those that draw transparent but whose stand-in is opaque: a sheet of
+        /// blowing snow would be a solid wall.
         /// </summary>
-        private HashSet<InstanceRef> TranslateShaders(IReadOnlyDictionary<InstanceRef, ShaderStandIn> p_Picks, IReadOnlyDictionary<InstanceRef, InstanceRef> p_Alike,
-            IEngineMounter p_Game, string p_Translator, TextWriter p_Log)
+        private (HashSet<InstanceRef> Translated, HashSet<InstanceRef> Undrawn) TranslateShaders(IReadOnlyDictionary<InstanceRef, ShaderStandIn> p_Picks, IReadOnlyDictionary<InstanceRef, InstanceRef> p_Alike,
+            IEngineMounter p_Game, GBufferShaders? p_GBuffers, TextWriter p_Log)
         {
-            const string c_RenderPath = "ShaderRenderPath_Dx11";
             var s_Translated = new HashSet<InstanceRef>();
-            if (!EngineInterfaceRegistry.IsSupported<IShaderSolutionReader>(m_Mounter.GetEngineType()) ||
-                !EngineInterfaceRegistry.IsSupported<IShaderSolutionReader>(p_Game.GetEngineType()))
+            var s_Undrawn = new HashSet<InstanceRef>();
+            if (p_GBuffers == null)
             {
                 p_Log.WriteLine("Shaders are not translated: their solutions are not read for these engines.");
-                return s_Translated;
-            }
-
-            var s_SourceIndex = ShaderDatabaseIndex.Get(m_Mounter);
-            var s_TargetIndex = ShaderDatabaseIndex.Get(p_Game);
-            var s_SourceReader = EngineInterfaceRegistry.Create<IShaderSolutionReader>(m_Mounter.GetEngineType());
-            var s_TargetReader = EngineInterfaceRegistry.Create<IShaderSolutionReader>(p_Game.GetEngineType());
-            var s_Loaded = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
-
-            // The DX11 solutions of a shader that write the g-buffer, and the database it is in.
-            // The source level's own databases first: another level's holds the shader compiled for its own use, and
-            // that compile is not the one this level's materials draw with.
-            var s_SourceLevel = m_Move is var (s_MoveFrom, _) ? s_MoveFrom.ToLowerInvariant() : null;
-
-            (string Database, List<ShaderSolutionPixel> GBuffer)? GBuffer(ShaderDatabaseIndex p_Index, IShaderSolutionReader p_Reader, uint p_Key)
-            {
-                var s_Databases = p_Index == s_SourceIndex && s_SourceLevel != null
-                    ? p_Index.Databases.OrderBy(p_D => p_D.Name.StartsWith(s_SourceLevel, StringComparison.Ordinal) ? 0 : 1).ToList()
-                    : p_Index.Databases;
-                foreach (var (s_Name, s_Load, s_Keys) in s_Databases)
-                {
-                    if (!s_Keys.Contains(p_Key))
-                        continue;
-
-                    if (!s_Loaded.TryGetValue(s_Name, out var s_Data))
-                        s_Loaded[s_Name] = s_Data = s_Load();
-
-                    var s_Pixels = p_Reader.GetPixelShaders(s_Data, p_Key)
-                        .Where(p_P => p_P.RenderPath == c_RenderPath && ShaderTranslation.Outputs(p_P.Bytecode) == 4).ToList();
-                    return (s_Name, s_Pixels);
-                }
-
-                return null;
+                return (s_Translated, s_Undrawn);
             }
 
             var s_SbContext = (SbBuildingContext)m_Context.Parent!;
             var s_Jobs = new List<ShaderTranslation.Job>();
-            var s_Plans = new List<(InstanceRef Shader, string Database, string Name, uint Key, int SourceSolution, uint TemplateKey, List<(int Solution, int Job)> Targets)>();
+            var s_Plans = new List<(InstanceRef Shader, string Database, string Name, uint Key, int SourceSolution, uint TemplateKey, List<(int Solution, int Job)> Targets, ShaderSolutionPixel Source)>();
             foreach (var (s_Shader, s_StandIn) in p_Picks)
             {
                 // A stand-in for the target's own shader draws more of its subsets; there is nothing to translate.
@@ -1027,8 +1516,8 @@ namespace RimeLib.Cmd
                     continue;
 
                 var s_Name = Name(m_Mounter, s_Shader);
-                var s_Key = s_SourceIndex.Builder.GetShaderKey(s_Name);
-                var s_TemplateKey = s_TargetIndex.Builder.GetShaderKey(Name(p_Game, s_StandIn.Shader));
+                var s_Key = p_GBuffers.SourceKey(s_Name);
+                var s_TemplateKey = p_GBuffers.TargetKey(Name(p_Game, s_StandIn.Shader));
 
                 // A translated shader keeps its name, so the database holds one entry for it, drawn with one
                 // stand-in's solutions: an earlier bundle's translation serves this one when it is onto the
@@ -1043,42 +1532,63 @@ namespace RimeLib.Cmd
                     s_Translated.Add(s_Shader);
                     continue;
                 }
-                if (GBuffer(s_SourceIndex, s_SourceReader, s_Key) is not var (s_Database, s_Sources) || s_Sources.Count == 0 ||
-                    GBuffer(s_TargetIndex, s_TargetReader, s_TemplateKey) is not var (_, s_Templates) || s_Templates.Count == 0)
+                if (p_GBuffers.Source(s_Key) is not var (s_Database, s_Sources) ||
+                    p_GBuffers.Target(s_TemplateKey) is not var (_, s_Templates) || s_Templates.Count == 0)
                     continue;
+                if (s_Sources.Count == 0)
+                {
+                    p_Log.WriteLine($"NOT DRAWN {s_Name}: it is transparent, its stand-in {Name(p_Game, s_StandIn.Shader)} is not");
+                    s_Undrawn.Add(s_Shader);
+                    continue;
+                }
+
+                var s_Source = GBufferShaders.Pick(s_Sources, s_Templates);
+                if (s_Source != s_Sources[0])
+                    p_Log.WriteLine($"UNLIGHTMAPPED {s_Name}: translated from solution {s_Source.Index}, without the lightmap or the first the translator models");
 
                 var s_Targets = new List<(int, int)>();
                 foreach (var s_Template in s_Templates)
                 {
                     s_Targets.Add((s_Template.Index, s_Jobs.Count));
-                    s_Jobs.Add(new ShaderTranslation.Job(s_Sources[0].Bytecode, s_Template.Bytecode));
+                    s_Jobs.Add(new ShaderTranslation.Job(s_Source, s_Template.Bytecode));
                 }
 
-                s_Plans.Add((s_Shader, s_Database, s_Name, s_Key, s_Sources[0].Index, s_TemplateKey, s_Targets));
+                s_Plans.Add((s_Shader, s_Database, s_Name, s_Key, s_Source.Index, s_TemplateKey, s_Targets, s_Source));
             }
 
-            var s_Results = ShaderTranslation.Run(p_Translator, s_Jobs, p_Log);
+            var s_Lightmapped = s_SbContext.Lightmaps == null ? null : p_GBuffers.Lightmapped(s_Plans.Select(p_P => p_P.TemplateKey).ToHashSet());
+            var s_LightmapJobs = s_Plans.ToDictionary(p_P => p_P.Shader, p_P => (s_Lightmapped?.GetValueOrDefault(p_P.TemplateKey) ?? []).Select(p_T =>
+            {
+                s_Jobs.Add(new ShaderTranslation.Job(p_P.Source, p_T));
+                return s_Jobs.Count - 1;
+            }).ToList());
+
+            var s_Results = ShaderTranslation.Run(s_Jobs, p_Log);
             foreach (var s_Plan in s_Plans)
             {
-                var s_Pixels = new Dictionary<int, byte[]>();
+                var s_Pixels = new Dictionary<int, TranslatedPixelShader>();
                 foreach (var (s_Solution, s_Job) in s_Plan.Targets)
                 {
                     if (s_Results[s_Job] is { LightmapTermMissing: false } s_Result)
-                        s_Pixels[s_Solution] = s_Result.Bytecode;
+                        s_Pixels[s_Solution] = s_Result.Shader;
                 }
 
                 p_Log.WriteLine(s_Pixels.Count == 0
                     ? $"STANDIN KEPT {s_Plan.Name}: none of its stand-in's {s_Plan.Targets.Count} g-buffer solution(s) translated"
-                    : $"TRANSLATED {s_Plan.Name}: {s_Pixels.Count} of its stand-in's {s_Plan.Targets.Count} g-buffer solution(s)");
+                    : $"TRANSLATED {s_Plan.Name}: {s_Pixels.Count} of its stand-in's {s_Plan.Targets.Count} g-buffer solution(s)" +
+                      (s_Pixels.Values.First().Passed is { Count: > 0 } s_Passed
+                          ? $", passing it {string.Join(" ", s_Passed.SelectMany(p_P => p_P.Values).OfType<VertexValue>().Select(p_V => p_V.Usage).Distinct())}" : ""));
                 if (s_Pixels.Count == 0)
                     continue;
 
                 s_Translated.Add(s_Plan.Shader);
                 s_SbContext.TranslatedShaders.Add((s_Plan.Database, m_Mounter, s_Plan.Name, m_Move,
-                    new TranslatedShader(Moved(s_Plan.Name).ToLowerInvariant(), s_Plan.Key, s_Plan.SourceSolution, s_Plan.TemplateKey, c_RenderPath, s_Pixels)));
+                    new TranslatedShader(Moved(s_Plan.Name).ToLowerInvariant(), s_Plan.Key, s_Plan.SourceSolution, s_Plan.TemplateKey, GBufferShaders.RenderPath, s_Pixels,
+                        s_Lightmapped == null ? null : s_LightmapJobs[s_Plan.Shader].Where(p_J => s_Results[p_J] is { LightmapTermMissing: false })
+                            .Select(p_J => (s_Jobs[p_J].Target, s_Results[p_J]!.Shader)).ToList())));
             }
 
-            return s_Translated;
+            return (s_Translated, s_Undrawn);
         }
 
         /// <summary>The name of the partition of an instance, or its GUID where the game has none.</summary>
@@ -1086,24 +1596,25 @@ namespace RimeLib.Cmd
             p_Game.TryGetPartitionByGuid(p_Ref.Partition, out var s_Name, out _) ? s_Name : p_Ref.Partition.ToString();
 
         /// <summary>A subset of a converted MeshSet as the target writes it, with its material's shader and its vertex declaration's hash.</summary>
-        /// <param name="Repackable">Whether its vertices are in one stream of a LOD's chunk, which can be repacked.</param>
+        /// <param name="Repackable">Whether its vertices are in one stream, which can be repacked.</param>
         /// <param name="Skinning">
         /// The skinning method the target draws it with (fb::ShaderSkinningMethod): none for a rigid mesh, for a composite one
-        /// null, or one bone where its LOD moves its parts (MeshRenderer); unknown (null) for a skinned one, by its bones.
+        /// null, or one bone where the mesh moves its parts (MeshRenderer); unknown (null) for a skinned one, by its bones.
         /// </param>
         /// <param name="Variation">Whether its shader is a material variation's, not its own material's.</param>
         /// <param name="Instancing">
         /// The instancing method the target draws it with, where only one does: an effect's mesh is drawn as particles,
-        /// instanced by their world transforms (fb::ShaderInstancingMethod_WorldTransform4x3Float).
+        /// instanced by their world transforms (fb::ShaderInstancingMethod_WorldTransform4x3Float), one laid along
+        /// broken edges with a lightmap offset each (fb::ShaderInstancingMethod_ObjectTransform4x3InstanceData4x1Half),
+        /// one the terrain scatters as its type has it (scatter_meshes).
         /// </param>
         private sealed record ConvertedSubset(string Mesh, int Lod, int Index, InstanceRef Shader, MeshSubsetModel Subset, uint Declaration, bool Repackable,
             int? Skinning, bool Variation = false, int? Instancing = null);
 
-        private const int c_InstancingWorldTransform = 4;
+        private const int c_InstancingEdgeModel = 2, c_InstancingWorldTransform = 4;
 
-        // fb::ShaderSkinningMethod, and fb::MeshLayoutFlags' MovablePartsEnable.
+        // fb::ShaderSkinningMethod.
         private const int c_SkinningNone = 0, c_SkinningLinear1Bone = 1, c_SkinningNull = 9;
-        private const uint c_MovablePartsEnable = 0x20;
 
         /// <summary>The subsets of the converted mesh assets' MeshSets whose material has a shader.</summary>
         private IEnumerable<ConvertedSubset> ConvertedSubsets(List<(string Name, DatabasePartitionBase Partition)> p_Converted, IShaderBindings p_Bindings, IMeshSetCodec p_To)
@@ -1127,6 +1638,8 @@ namespace RimeLib.Cmd
                     s_List.Add((s_Material, s_VariationShader));
             }
 
+            var s_Scattered = ((SbBuildingContext)m_Context.Parent!).ScatteredMeshes;
+            var s_EdgeModels = p_Converted.SelectMany(p_C => p_Bindings.EdgeModelMeshes(p_C.Partition)).Select(p_M => p_M.Partition).ToHashSet();
             foreach (var (s_Name, s_Partition) in p_Converted)
             {
                 var s_Shaders = p_Bindings.MeshShaders(s_Partition);
@@ -1155,11 +1668,12 @@ namespace RimeLib.Cmd
                         int? s_Skinning = s_Model.Kind switch
                         {
                             MeshKind.Rigid => c_SkinningNone,
-                            MeshKind.Composite => ((uint)s_Lod.Flags & c_MovablePartsEnable) != 0 ? c_SkinningLinear1Bone : c_SkinningNull,
+                            MeshKind.Composite => s_Model.Flags.HasFlag(MeshFlags.MovablePartsEnable) ? c_SkinningLinear1Bone : c_SkinningNull,
                             _ => null,
                         };
-                        var s_Repackable = s_Lod.ChunkId != GUID.Empty && VertexLayout.OneStream(s_Subset) != null;
-                        int? s_Instancing = s_Name.StartsWith("fx/mesh/", StringComparison.OrdinalIgnoreCase) ? c_InstancingWorldTransform : null;
+                        var s_Repackable = s_Lod.Subsets.All(p_S => VertexLayout.OneStream(p_S) != null);
+                        int? s_Instancing = s_Scattered.TryGetValue(s_Name.ToLowerInvariant(), out var s_Methods) ? s_Methods.Min() : s_EdgeModels.Contains(s_Partition.PartitionGuid) ? c_InstancingEdgeModel
+                            : s_Name.StartsWith("fx/mesh/", StringComparison.OrdinalIgnoreCase) ? c_InstancingWorldTransform : null;
                         if (s_Subset.MaterialIndex < s_Shaders.Count && s_Shaders[(int)s_Subset.MaterialIndex] is { } s_Shader)
                             yield return new ConvertedSubset(s_Name, l, i, s_Shader, s_Subset, p_To.DeclarationHash(s_Subset), s_Repackable, s_Skinning,
                                 Instancing: s_Instancing);
@@ -1232,6 +1746,20 @@ namespace RimeLib.Cmd
             public VertexLayout? Closest(InstanceRef p_Shader, ConvertedSubset p_Subset) =>
                 VertexLayout.OneStream(p_Subset.Subset) is { } s_Own ? VertexLayoutChoice.Closest(s_Own, Layouts(p_Shader, p_Subset.Skinning, p_Subset.Instancing)) : null;
 
+            /// <summary>
+            /// The layout of the current one's elements, in any order, that every one of the shaders has a solution for;
+            /// where there is none, one without the vertex colour alone.
+            /// </summary>
+            public VertexLayout? Shared(IEnumerable<InstanceRef> p_Shaders, ConvertedSubset p_Subset, VertexLayout p_Current)
+            {
+                var s_Usages = p_Current.Elements.Select(p_E => p_E.Usage).ToHashSet();
+                var s_Uncoloured = s_Usages.Where(p_U => p_U != VertexUsage.Color0).ToHashSet();
+                var s_Shared = p_Shaders.Select(p_S => Layouts(p_S, p_Subset.Skinning, p_Subset.Instancing).ToList())
+                    .Aggregate((p_All, p_One) => p_All.Where(p_One.Contains).ToList())
+                    .Where(p_L => s_Uncoloured.SetEquals(p_L.Elements.Select(p_E => p_E.Usage).Where(p_U => p_U != VertexUsage.Color0 || !s_Usages.Contains(p_U))));
+                return VertexLayout.OneStream(p_Subset.Subset) is { } s_Own ? VertexLayoutChoice.Closest(s_Own, s_Shared) : null;
+            }
+
             private uint? Key(InstanceRef p_Shader)
             {
                 if (!m_Keys.TryGetValue(p_Shader.Partition, out var s_Key))
@@ -1285,8 +1813,7 @@ namespace RimeLib.Cmd
 
         /// <summary>The string with a leading name to move put under its new name.</summary>
         private string Moved(string p_String) =>
-            m_Move is var (s_From, s_To) && p_String.StartsWith(s_From, StringComparison.OrdinalIgnoreCase)
-                ? s_To + p_String[s_From.Length..]
-                : p_String;
+            MoreMoves.Prepend(m_Move ?? ("", "")).FirstOrDefault(p_M => p_M.From.Length > 0 && p_String.StartsWith(p_M.From, StringComparison.OrdinalIgnoreCase))
+                is { From: not null } s_Move ? s_Move.To + p_String[s_Move.From.Length..] : p_String;
     }
 }
