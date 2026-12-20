@@ -25,6 +25,15 @@ public abstract class DatabasePartitionBase
     [JsonIgnore]
     public IObjectVariant? AssociatedVariant { get; set; } = null;
 
+    /// <summary>The instance with this id; none when the partition has no such instance.</summary>
+    public virtual DataContainerBase? FindInstance(DataContainerId p_Id)
+    {
+        foreach (var s_Instance in Instances)
+            if (s_Instance.InstanceId.Equals(p_Id))
+                return s_Instance;
+        return null;
+    }
+
     /// <summary>Adds an instance under its own id; false when the partition has one with that id already.</summary>
     public virtual bool AddInstance(DataContainerBase p_Instance) =>
         throw new NotSupportedException($"{GetType().Name} can't add instances.");

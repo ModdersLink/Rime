@@ -36,34 +36,33 @@ public class DerivedFields : IDerivedFields
 
     public void Derive(DatabasePartitionBase p_Partition, ConversionReport p_Report)
     {
-        var s_Partition = Scope.Of(p_Partition);
         ListLinkedObjects(p_Partition);
-        NumberObjects(p_Partition, s_Partition, 0);
+        NumberObjects(p_Partition, 0);
         Name(p_Partition);
-        EmitterSpin.Settle(s_Partition.Instances.Values.OfType<EmitterTemplateData>(), s_Partition.Find);
+        EmitterSpin.Settle(p_Partition.Instances.OfType<EmitterTemplateData>(), p_Ref => Find(p_Partition, p_Ref));
 
         // The game reads every mesh variation entry's mesh and each of its materials, so an entry
         // missing one the closure left out goes.
         bool Missing(CtrRef<MeshVariationDatabaseEntry> p_Entry) =>
-            s_Partition.Find(p_Entry) is MeshVariationDatabaseEntry s_Entry
+            Find(p_Partition, p_Entry) is MeshVariationDatabaseEntry s_Entry
             && (s_Entry.Mesh.IsNull() || s_Entry.Materials.Any(p_M => p_M.Material.IsNull()));
 
         // A redirect takes the materials of its mesh's plain entry in the same database, which the
         // game reads without checking it is there.
-        foreach (var s_Database in s_Partition.Instances.Values.OfType<MeshVariationDatabase>())
+        foreach (var s_Database in p_Partition.Instances.OfType<MeshVariationDatabase>())
         {
             s_Database.Entries.RemoveAll(Missing);
-            var s_Plain = s_Database.Entries.Select(p_E => s_Partition.Find(p_E)).OfType<MeshVariationDatabaseEntry>()
+            var s_Plain = s_Database.Entries.Select(p_E => Find(p_Partition, p_E)).OfType<MeshVariationDatabaseEntry>()
                 .Where(p_E => p_E.VariationAssetNameHash == 0).Select(p_E => (p_E.Mesh.PartitionGuid, p_E.Mesh.InstanceId)).ToHashSet();
             s_Database.RedirectEntries.RemoveAll(p_R => Missing(p_R)
-                || s_Partition.Find(p_R) is MeshVariationDatabaseEntry s_Redirect && !s_Plain.Contains((s_Redirect.Mesh.PartitionGuid, s_Redirect.Mesh.InstanceId)));
+                || Find(p_Partition, p_R) is MeshVariationDatabaseEntry s_Redirect && !s_Plain.Contains((s_Redirect.Mesh.PartitionGuid, s_Redirect.Mesh.InstanceId)));
         }
 
         // An object's physics keeps its assets by scale, the unscaled one first; only a static model
         // group's own physics refers to its group asset directly.
-        var s_GroupPhysics = s_Partition.Instances.Values.OfType<StaticModelGroupEntityData>()
-            .Select(p_G => s_Partition.Find(p_G.PhysicsData)).ToHashSet();
-        foreach (var s_Physics in s_Partition.Instances.Values.OfType<PhysicsEntityData>())
+        var s_GroupPhysics = p_Partition.Instances.OfType<StaticModelGroupEntityData>()
+            .Select(p_G => Find(p_Partition, p_G.PhysicsData)).ToHashSet();
+        foreach (var s_Physics in p_Partition.Instances.OfType<PhysicsEntityData>())
         {
             if (s_GroupPhysics.Contains(s_Physics) || s_Physics.ScaledAssets.Count > 0 || s_Physics.Asset.IsNull())
                 continue;
@@ -74,7 +73,7 @@ public class DerivedFields : IDerivedFields
 
         // A debris cluster's parts are bodies of their own, which the game makes from the part's place in
         // the resource's list; BF3 has no cluster whose physics moves its parts instead.
-        foreach (var s_Physics in s_Partition.Instances.Values.OfType<DebrisClusterData>().Select(p_C => s_Partition.Find(p_C.PhysicsData)).OfType<PhysicsEntityData>())
+        foreach (var s_Physics in p_Partition.Instances.OfType<DebrisClusterData>().Select(p_C => Find(p_Partition, p_C.PhysicsData)).OfType<PhysicsEntityData>())
         {
             s_Physics.EncapsulatePartsInLists = true;
             s_Physics.MovableParts = false;
@@ -82,14 +81,14 @@ public class DerivedFields : IDerivedFields
 
         // A constraint names the object it constrains; where it has none, a link from it to an object
         // says which, and is the constraint's field rather than a connection.
-        foreach (var s_Bus in s_Partition.Instances.Values.OfType<DataBusData>())
+        foreach (var s_Bus in p_Partition.Instances.OfType<DataBusData>())
         {
             var s_Named = s_Bus.LinkConnections.Where(p_Link =>
-                s_Partition.Find(p_Link.Source) is PhysicsConstraintData { ConstrainedObject: var s_Object } && s_Object.IsNull()
-                && s_Partition.Find(p_Link.Target) is ReferenceObjectData).ToList();
+                Find(p_Partition, p_Link.Source) is PhysicsConstraintData { ConstrainedObject: var s_Object } && s_Object.IsNull()
+                && Find(p_Partition, p_Link.Target) is ReferenceObjectData).ToList();
             foreach (var s_Link in s_Named)
             {
-                ((PhysicsConstraintData)s_Partition.Find(s_Link.Source)!).ConstrainedObject =
+                ((PhysicsConstraintData)Find(p_Partition, s_Link.Source)!).ConstrainedObject =
                     new CtrRef<ReferenceObjectData>(s_Link.Target.PartitionGuid, s_Link.Target.InstanceId);
                 s_Bus.LinkConnections.Remove(s_Link);
             }
@@ -97,37 +96,37 @@ public class DerivedFields : IDerivedFields
 
         // BF3 offers an interaction only where a ray from the eye to its point meets nothing, the object it is the
         // handle of included (isEntityOccluded); BF4's points lie inside those, like a gate's in its lock.
-        foreach (var s_Interaction in s_Partition.Instances.Values.OfType<GameInteractionEntityData>())
+        foreach (var s_Interaction in p_Partition.Instances.OfType<GameInteractionEntityData>())
             s_Interaction.TestIfOccluded = false;
 
         // A hub reads as many of its inputs In0, In1... as it is told to; the source's has no count.
-        var s_Inputs = s_Partition.Instances.Values.OfType<DataBusData>().SelectMany(p_B => p_B.PropertyConnections)
-            .Select(p_C => (Hub: s_Partition.Find(p_C.Target) as BoolHubEntityData, Input: System.Array.IndexOf(s_HubInputs, p_C.TargetFieldId)))
+        var s_Inputs = p_Partition.Instances.OfType<DataBusData>().SelectMany(p_B => p_B.PropertyConnections)
+            .Select(p_C => (Hub: Find(p_Partition, p_C.Target) as BoolHubEntityData, Input: System.Array.IndexOf(s_HubInputs, p_C.TargetFieldId)))
             .Where(p_C => p_C.Hub != null && p_C.Input >= 0);
         foreach (var s_Hub in s_Inputs.GroupBy(p_C => p_C.Hub!).Where(p_H => p_H.Key.InputCount == 0))
             s_Hub.Key.InputCount = s_Hub.Max(p_C => p_C.Input) + 1;
 
         // The game finds a graph's public parameters and events by binary search.
-        foreach (var s_Graph in s_Partition.Instances.Values.OfType<AudioGraphData>())
+        foreach (var s_Graph in p_Partition.Instances.OfType<AudioGraphData>())
         {
-            SortByHash(s_Graph.PublicParameters, s_Partition, p_P => (p_P as AudioGraphParameter)?.NameHash);
-            SortByHash(s_Graph.PublicEvents, s_Partition, p_E => (p_E as AudioGraphEvent)?.NameHash);
-            SortByHash(s_Graph.PublicAssetParameters, s_Partition, p_P => (p_P as AudioGraphAssetParameter)?.NameHash);
+            SortByHash(s_Graph.PublicParameters, p_Partition, p_P => (p_P as AudioGraphParameter)?.NameHash);
+            SortByHash(s_Graph.PublicEvents, p_Partition, p_E => (p_E as AudioGraphEvent)?.NameHash);
+            SortByHash(s_Graph.PublicAssetParameters, p_Partition, p_P => (p_P as AudioGraphAssetParameter)?.NameHash);
         }
 
         // A shape has a normal per point, up for the flat areas a level's shapes are.
-        foreach (var s_Shape in s_Partition.Instances.Values.OfType<VectorShapeData>().Where(p_S => p_S.Normals.Count != p_S.Points.Count))
+        foreach (var s_Shape in p_Partition.Instances.OfType<VectorShapeData>().Where(p_S => p_S.Normals.Count != p_S.Points.Count))
             s_Shape.Normals = s_Shape.Points.Select(_ => new Vec3 { y = 1 }).ToList();
 
         // One scale index per external asset, the unscaled one where the source gives none.
-        foreach (var s_Group in s_Partition.Instances.Values.OfType<GroupHavokAsset>())
+        foreach (var s_Group in p_Partition.Instances.OfType<GroupHavokAsset>())
             while (s_Group.ExternalAssetScaleIndex.Count < s_Group.ExternalAssets.Count)
                 s_Group.ExternalAssetScaleIndex.Add(0);
 
-        foreach (var s_Entity in s_Partition.Instances.Values.OfType<GameEntityData>())
+        foreach (var s_Entity in p_Partition.Instances.OfType<GameEntityData>())
         {
             // A component in another partition would have to be counted with its own; the value converted is kept.
-            if (ComponentCount(s_Entity.Components, s_Partition) is not { } s_Count)
+            if (ComponentCount(s_Entity.Components, p_Partition) is not { } s_Count)
                 ConversionReport.Count(p_Report.Underived, $"{c_RuntimeComponentCount}: a component in another partition");
             else if (s_Count > sbyte.MaxValue)
                 ConversionReport.Count(p_Report.Underived, $"{c_RuntimeComponentCount}: more than {sbyte.MaxValue} components");
@@ -142,11 +141,10 @@ public class DerivedFields : IDerivedFields
     /// </summary>
     public void LetGo(DatabasePartitionBase p_Partition, ConversionReport p_Report)
     {
-        var s_Scope = Scope.Of(p_Partition);
         var s_Into = (DatabasePartition)p_Partition;
-        foreach (var s_Model in s_Scope.Instances.Values.OfType<StaticModelEntityData>().ToList())
+        foreach (var s_Model in p_Partition.Instances.OfType<StaticModelEntityData>().ToList())
         {
-            var s_Parts = s_Model.Components.Select(p_C => s_Scope.Find(p_C)).OfType<PartComponentData>().ToList();
+            var s_Parts = s_Model.Components.Select(p_C => Find(p_Partition, p_C)).OfType<PartComponentData>().ToList();
             if (s_Parts.Count != s_Model.NetworkInfo.PartNetworkIdRanges.Count || s_Model.NetworkInfo.ChildNetworkInfos.Count > 0)
             {
                 ConversionReport.Count(p_Report.Underived, "StaticModelEntityData.NetworkInfo: an object to let go whose parts are not its network ids'");
@@ -157,7 +155,7 @@ public class DerivedFields : IDerivedFields
             for (var i = 0; i < s_Parts.Count; ++i)
             {
                 var s_States = s_Parts[i].HealthStates;
-                if (s_States.Count == 1 && s_Scope.Find(s_States[0]) is HealthStateData s_Whole)
+                if (s_States.Count == 1 && Find(p_Partition, s_States[0]) is HealthStateData s_Whole)
                 {
                     var s_Guid = PartitionConversion.Derived(s_Into.PartitionGuid, $"HealthStateData/gone/{s_Parts[i].InstanceId}");
                     s_Into.InstanceMap[s_Guid] = new HealthStateData { InstanceId = new DataContainerId.Guid(s_Guid), PartIndex = uint.MaxValue, PhysicsEnabled = true, CopyDamageToBanger = true };
@@ -232,7 +230,7 @@ public class DerivedFields : IDerivedFields
                 if (!s_Partitions.TryGetValue(s_Layer.Blueprint.PartitionGuid, out var s_Part) || s_Part.PrimaryInstance is not WorldPartData)
                     continue;
 
-                s_Next += NumberObjects(s_Part, Scope.Of(s_Part), s_Next);
+                s_Next += NumberObjects(s_Part, s_Next);
                 s_Numbered.Add(s_Part.PartitionGuid);
             }
         }
@@ -439,7 +437,7 @@ public class DerivedFields : IDerivedFields
                 }
             }
 
-            NumberObjects(s_Partition, Scope.Of(s_Partition), 0);
+            NumberObjects(s_Partition, 0);
         }
 
         return s_Taken;
@@ -477,10 +475,9 @@ public class DerivedFields : IDerivedFields
         if (p_WorldPart is not DatabasePartition { PrimaryInstance: WorldPartData s_Part } s_World)
             throw new System.IO.InvalidDataException($"{p_WorldPart.Name} is not a world part to place collision in.");
 
-        var s_Scope = Scope.Of(p_Object);
-        if (p_Object.PrimaryInstance is not ObjectBlueprint s_Blueprint || s_Scope.Find(s_Blueprint.Object) is not StaticModelEntityData s_Entity
-            || s_Scope.Find(s_Entity.PhysicsData) is not PhysicsEntityData s_Physics || s_Entity.PhysicsPartInfos.Count != 1
-            || s_Physics.ScaledAssets.Select(p_A => s_Scope.Find(p_A)).OfType<HavokAsset>().FirstOrDefault(p_A => p_A.Scale == 1) is not { } s_Asset)
+        if (p_Object.PrimaryInstance is not ObjectBlueprint s_Blueprint || Find(p_Object, s_Blueprint.Object) is not StaticModelEntityData s_Entity
+            || Find(p_Object, s_Entity.PhysicsData) is not PhysicsEntityData s_Physics || s_Entity.PhysicsPartInfos.Count != 1
+            || s_Physics.ScaledAssets.Select(p_A => Find(p_Object, p_A)).OfType<HavokAsset>().FirstOrDefault(p_A => p_A.Scale == 1) is not { } s_Asset)
             throw new System.IO.InvalidDataException($"{p_Object.Name} is not a static object with physics of one part at its own size.");
 
         var s_Template = s_Asset.Name;
@@ -522,9 +519,8 @@ public class DerivedFields : IDerivedFields
         if (s_Effect.InstanceMap.GetValueOrDefault(s_Id) is not EmitterEntityData s_Entity)
             return;
 
-        var s_Scope = Scope.Of(p_Emitter);
         if (p_Emitter.Instances.OfType<EmitterDocument>().SingleOrDefault() is not { } s_Document
-            || s_Scope.Find(s_Document.TemplateData) is not EmitterTemplateData s_Template || s_Scope.Find(s_Template.RootProcessor) is not UpdateAgeData s_Age)
+            || Find(p_Emitter, s_Document.TemplateData) is not EmitterTemplateData s_Template || Find(p_Emitter, s_Template.RootProcessor) is not UpdateAgeData s_Age)
             throw new System.IO.InvalidDataException($"{p_Emitter.Name} is not an emitter with a template.");
 
         s_Document.Name = s_Template.Name = $"{p_Effect.Name}/light_{s_Id}";
@@ -658,8 +654,7 @@ public class DerivedFields : IDerivedFields
         {
             foreach (var s_Group in s_Partition.Instances.OfType<StaticModelGroupEntityData>())
             {
-                var s_Scope = Scope.Of(s_Partition);
-                if (s_Scope.Find(s_Group.PhysicsData) is not PhysicsEntityData s_Physics || s_Scope.Find(s_Physics.Asset) is not HavokAsset s_Asset
+                if (Find(s_Partition, s_Group.PhysicsData) is not PhysicsEntityData s_Physics || Find(s_Partition, s_Physics.Asset) is not HavokAsset s_Asset
                     || p_PartScales(s_Asset.Name) is not { } s_Scales)
                     continue;
 
@@ -693,28 +688,16 @@ public class DerivedFields : IDerivedFields
     private static Func<CtrRefBase, DataContainerBase?> Finder(IReadOnlyCollection<DatabasePartitionBase> p_Partitions, Func<GUID, DatabasePartitionBase?> p_Earlier)
     {
         var s_Converted = p_Partitions.ToDictionary(p_P => p_P.PartitionGuid);
-        var s_Scopes = new Dictionary<GUID, Scope?>();
-        return p_Ref =>
-        {
-            if (!s_Scopes.TryGetValue(p_Ref.PartitionGuid, out var s_Scope))
-                s_Scopes[p_Ref.PartitionGuid] = s_Scope = (s_Converted.GetValueOrDefault(p_Ref.PartitionGuid) ?? p_Earlier(p_Ref.PartitionGuid)) is { } s_Partition ? Scope.Of(s_Partition) : null;
-            return s_Scope?.Find(p_Ref);
-        };
+        return p_Ref => (s_Converted.GetValueOrDefault(p_Ref.PartitionGuid) ?? p_Earlier(p_Ref.PartitionGuid)) is { } s_Partition ? Find(s_Partition, p_Ref) : null;
     }
 
-    private sealed record Scope(GUID Partition, Dictionary<DataContainerId, DataContainerBase> Instances)
-    {
-        public static Scope Of(DatabasePartitionBase p_Partition) =>
-            new(p_Partition.PartitionGuid, p_Partition.Instances.ToDictionary(p_I => p_I.InstanceId));
+    /// <summary>The instance a reference points at in the partition, if it points into it.</summary>
+    private static DataContainerBase? Find(DatabasePartitionBase p_Partition, CtrRefBase p_Ref) =>
+        p_Ref.PartitionGuid == p_Partition.PartitionGuid ? p_Partition.FindInstance(p_Ref.InstanceId) : null;
 
-        /// <summary>The instance a reference points at in the partition, if it points into it.</summary>
-        public DataContainerBase? Find(CtrRefBase p_Ref) =>
-            p_Ref.PartitionGuid == Partition ? Instances.GetValueOrDefault(p_Ref.InstanceId) : null;
-    }
-
-    private static void SortByHash<T>(RefArray<T> p_List, Scope p_Scope, Func<DataContainerBase?, uint?> p_Hash) where T : DataContainerBase
+    private static void SortByHash<T>(RefArray<T> p_List, DatabasePartitionBase p_Partition, Func<DataContainerBase?, uint?> p_Hash) where T : DataContainerBase
     {
-        var s_Sorted = p_List.Where(p_R => p_Hash(p_Scope.Find(p_R)) != null).OrderBy(p_R => p_Hash(p_Scope.Find(p_R))).ToList();
+        var s_Sorted = p_List.Where(p_R => p_Hash(Find(p_Partition, p_R)) != null).OrderBy(p_R => p_Hash(Find(p_Partition, p_R))).ToList();
         p_List.Clear();
         p_List.AddRange(s_Sorted);
     }
@@ -770,9 +753,9 @@ public class DerivedFields : IDerivedFields
     /// order a walk through them first reaches them, returning how many; components of components,
     /// an effect's objects and objects the walk does not reach have no index.
     /// </summary>
-    private static int NumberObjects(DatabasePartitionBase p_Partition, Scope p_Scope, int p_First)
+    private static int NumberObjects(DatabasePartitionBase p_Partition, int p_First)
     {
-        foreach (var s_Object in p_Scope.Instances.Values.OfType<GameObjectData>())
+        foreach (var s_Object in p_Partition.Instances.OfType<GameObjectData>())
             s_Object.IndexInBlueprint = c_NoIndex;
 
         IEnumerable<CtrRefBase> s_Roots = p_Partition.PrimaryInstance switch
@@ -790,7 +773,7 @@ public class DerivedFields : IDerivedFields
 
         void Number(CtrRefBase p_Ref, GameObjectData? p_Parent, int p_Depth)
         {
-            if (p_Scope.Find(p_Ref) is not GameObjectData s_Object || !s_Reached.Add(s_Object))
+            if (Find(p_Partition, p_Ref) is not GameObjectData s_Object || !s_Reached.Add(s_Object))
                 return;
 
             if (p_Depth == 0 || (p_Depth == 1 && p_Parent is not EffectEntityData))
@@ -814,7 +797,7 @@ public class DerivedFields : IDerivedFields
     /// its own), or none if one is in another partition. A null reference counts as a component,
     /// as one the build left out.
     /// </summary>
-    private static int? ComponentCount(RefArray<GameObjectData> p_Objects, Scope p_Scope)
+    private static int? ComponentCount(RefArray<GameObjectData> p_Objects, DatabasePartitionBase p_Partition)
     {
         var s_Count = 0;
         foreach (var s_Ref in p_Objects)
@@ -825,12 +808,12 @@ public class DerivedFields : IDerivedFields
                 continue;
             }
 
-            switch (p_Scope.Find(s_Ref))
+            switch (Find(p_Partition, s_Ref))
             {
                 case null:
                     return null;
                 case ComponentData s_Component:
-                    if (ComponentCount(s_Component.Components, p_Scope) is not { } s_Own)
+                    if (ComponentCount(s_Component.Components, p_Partition) is not { } s_Own)
                         return null;
                     s_Count += 1 + s_Own;
                     break;
