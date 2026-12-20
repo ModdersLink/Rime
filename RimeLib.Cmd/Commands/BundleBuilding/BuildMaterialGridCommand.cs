@@ -5,8 +5,8 @@ using System.Linq;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Commands.Game;
 using RimeLib.Cmd.Contexts;
+using RimeLib.Content.Building;
 using RimeLib.Frostbite.Core;
-using RimeLib.IO;
 using RimeLib.Serialization;
 using RimeLib.Serialization.Conversion;
 
@@ -56,7 +56,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
             var s_Name = Partition!.ToLowerInvariant();
             var s_Rules = EngineInterfaceRegistry.Create<IMaterialGridRules>(s_SbContext.EngineType);
-            var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(s_SbContext.EngineType);
+            var s_Converter = s_BaseContext.PartitionsOf(s_Mounter).Reader;
             var s_Partitions = BundlePartitionVariant.All(s_BundleContext);
 
             DatabasePartitionBase? Parse(string p_Name)
@@ -135,21 +135,17 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
             var s_Rows = s_Rules.GetMaterials(s_Target).Count;
 
-            var s_Generator = EngineInterfaceRegistry.Create<IPartitionGenerator>(s_SbContext.EngineType);
-            var s_Stream = new MemoryStream();
-            using (var s_Writer = new RimeWriter(s_Stream))
-                s_Generator.Generate(s_Target, s_Writer);
-            var s_Bytes = s_Stream.ToArray();
+            var s_Generator = s_BaseContext.PartitionsOf(s_Mounter).Writer;
+            var s_Bytes = s_Generator.ToBytes(s_Target);
 
-            var s_Reread = s_Converter.FromPartitionObject(s_Name, new BundlePartitionVariant(new SbBuildingContext.MemoryReader(s_Bytes), s_BundleContext.BundleName));
+            var s_Reread = s_Converter.FromPartitionObject(s_Name, new BundlePartitionVariant(new MemoryObject(s_Bytes), s_BundleContext.BundleName));
             if (s_Rules.GetMaterials(s_Reread).Count != s_Rows)
             {
                 p_Writer.WriteLine($"The built grid reads back with {s_Rules.GetMaterials(s_Reread).Count} materials instead of {s_Rows}; not added.");
                 return false;
             }
 
-            s_BundleContext.RemovePartition(s_Name);
-            s_BundleContext.AddRawPartitionBytes(s_Name, s_Bytes);
+            s_BundleContext.ReplacePartition(s_Name, s_Bytes);
 
             // What the relations reference outside the grid (effects, sounds, decals) has to ship.
             var s_External = s_Reread.Instances.Where(p_I => p_I != null)
@@ -207,11 +203,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             }
 
             s_Ref.SetValue(p_Grid.PartitionGuid, p_Grid.PrimaryInstance.InstanceId);
-            var s_Stream = new MemoryStream();
-            using (var s_Writer = new RimeWriter(s_Stream))
-                p_Generator.Generate(s_Level, s_Writer);
-            p_Bundle.RemovePartition(p_Level);
-            p_Bundle.AddRawPartitionBytes(p_Level, s_Stream.ToArray());
+            p_Bundle.ReplacePartition(p_Level, p_Generator.ToBytes(s_Level));
             p_Writer.WriteLine($"'{p_Level}' now creates its material grid from the built one.");
             return true;
         }

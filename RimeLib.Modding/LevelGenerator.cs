@@ -2,7 +2,6 @@ using RimeLib.Content.Building;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
-using RimeLib.IO;
 using RimeLib.IO.Conversion;
 using RimeLib.Serialization;
 using RimeLib.Toolkit.Building;
@@ -85,7 +84,7 @@ public static class LevelGenerator
     {
         var s_Engine = p_Mounter.GetEngineType();
         var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(s_Engine);
-        var s_Generator = EngineInterfaceRegistry.Create<IPartitionGenerator>(s_Engine);
+        var s_Generator = EngineInterfaceRegistry.Create<IPartitionGenerator>(s_Engine).ForGame(p_Types);
 
         p_Progress?.Report($"Mounting {p_Request.Superbundle}");
         await p_Mounter.MountSuperbundle(p_Request.Superbundle, true).ConfigureAwait(false);
@@ -131,20 +130,12 @@ public static class LevelGenerator
         var s_Result = new LevelGenerationResult { Applied = s_Applied };
         s_Result.Problems.AddRange(s_Problems);
 
-        byte[] Write(DatabasePartitionBase p_Partition)
-        {
-            var s_Stream = new MemoryStream();
-            using (var s_Writer = new RimeWriter(s_Stream, Endianness.LittleEndian, false))
-                s_Generator.Generate(p_Partition, s_Writer);
-            return s_Stream.ToArray();
-        }
-
         // Per bundle: partitions replaced (patched) or left out (removed), and partitions added to it.
         var s_Replace = s_Bundles.ToDictionary(p_B => p_B, _ => new Dictionary<string, IReadableObject?>(StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase);
         var s_Add = s_Bundles.ToDictionary(p_B => p_B, _ => new SortedDictionary<string, IReadableObject>(StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase);
         foreach (var (s_Name, s_Partition) in s_Applied.Patched.OrderBy(p_P => p_P.Key, StringComparer.OrdinalIgnoreCase))
         {
-            var s_Bytes = new MemoryObject(Write(s_Partition));
+            var s_Bytes = new MemoryObject(s_Generator.ToBytes(s_Partition));
             if (s_InLevel.TryGetValue(s_Name, out var s_Holders))
             {
                 foreach (var s_Bundle in s_Holders)
@@ -174,7 +165,7 @@ public static class LevelGenerator
                 continue;
             }
 
-            s_Add[s_Bundle][s_Added.Partition.Name] = new MemoryObject(Write(s_Added.Partition));
+            s_Add[s_Bundle][s_Added.Partition.Name] = new MemoryObject(s_Generator.ToBytes(s_Added.Partition));
             s_Result.PartitionsWritten++;
         }
 

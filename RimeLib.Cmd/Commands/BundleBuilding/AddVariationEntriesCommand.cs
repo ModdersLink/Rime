@@ -4,10 +4,10 @@ using System.IO;
 using System.Linq;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
+using RimeLib.Content.Building;
 using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite.Core;
-using RimeLib.IO;
 using RimeLib.Serialization;
 
 namespace RimeLib.Cmd.Commands.BundleBuilding
@@ -46,7 +46,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 return false;
             }
 
-            var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(s_Sb.EngineType);
+            var s_Converter = s_Sb.PartitionsOf(Id).Reader;
             var s_Rules = EngineInterfaceRegistry.Create<IMeshVariationRules>(s_Sb.EngineType);
             var s_Name = Partition!.ToLowerInvariant();
             var s_Variants = BundlePartitionVariant.All(s_Bundle);
@@ -131,13 +131,9 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             }
 
             s_Rules.AddEntries(s_Database, s_Entries, s_Redirects);
-            var s_Stream = new MemoryStream();
-            using (var s_Writer = new RimeWriter(s_Stream))
-                EngineInterfaceRegistry.Create<IPartitionGenerator>(s_Sb.EngineType).Generate(s_Database, s_Writer);
-
             // Read it back, so a database that doesn't parse never reaches the bundle.
-            var s_Bytes = s_Stream.ToArray();
-            var s_Reread = s_Converter.FromPartitionObject(s_Name, new BundlePartitionVariant(new SbBuildingContext.MemoryReader(s_Bytes), s_Bundle.BundleName));
+            var s_Bytes = s_Sb.PartitionsOf(Id).Writer.ToBytes(s_Database);
+            var s_Reread = s_Converter.FromPartitionObject(s_Name, new BundlePartitionVariant(new MemoryObject(s_Bytes), s_Bundle.BundleName));
             var s_Expected = s_Rules.ReadEntries(s_Database).Count();
             if (s_Rules.ReadEntries(s_Reread).Count() != s_Expected)
             {
@@ -145,8 +141,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 return false;
             }
 
-            s_Bundle.RemovePartition(s_Name);
-            s_Bundle.AddRawPartitionBytes(s_Name, s_Bytes);
+            s_Bundle.ReplacePartition(s_Name, s_Bytes);
 
             var s_Needed = s_Entries.Concat(s_Redirects)
                 .SelectMany(p_E => Game.AnalyzeRegistryCommand.References(p_E, p_E.GetType().Name, 0))

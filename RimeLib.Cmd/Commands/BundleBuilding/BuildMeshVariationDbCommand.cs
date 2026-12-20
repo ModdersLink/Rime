@@ -4,8 +4,8 @@ using System.IO;
 using System.Linq;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
+using RimeLib.Content.Building;
 using RimeLib.Frostbite.Core;
-using RimeLib.IO;
 using RimeLib.Serialization;
 
 namespace RimeLib.Cmd.Commands.BundleBuilding
@@ -81,7 +81,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             }
 
             var s_Partitions = BundlePartitionVariant.All(s_BundleContext);
-            var s_Deriver = new RegistryDeriver(s_Mounter, p_N => s_Partitions.GetValueOrDefault(p_N), s_Partitions.Keys);
+            var s_Deriver = new RegistryDeriver(s_Mounter, s_BaseContext.PartitionsOf(s_Mounter).Reader, p_N => s_Partitions.GetValueOrDefault(p_N), s_Partitions.Keys);
             if (s_Deriver.GetVariant(s_Root) == null)
             {
                 p_Writer.WriteLine($"No partition named '{s_Root}' in the bundle or the mounted game.");
@@ -120,16 +120,12 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             s_Template.Name = s_Name;
             s_MeshDeriver.Rules.SetEntries(s_Template, s_Entries);
 
-            var s_Generator = EngineInterfaceRegistry.Create<IPartitionGenerator>(s_SbContext.EngineType);
-            var s_Stream = new MemoryStream();
-            using (var s_Writer = new RimeWriter(s_Stream))
-                s_Generator.Generate(s_Template, s_Writer);
-
-            var s_Bytes = s_Stream.ToArray();
+            var s_Generator = s_BaseContext.PartitionsOf(s_Mounter).Writer;
+            var s_Bytes = s_Generator.ToBytes(s_Template);
 
             // Read it back, so a database that doesn't parse never reaches the bundle.
-            var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(s_SbContext.EngineType);
-            var s_Reread = s_Converter.FromPartitionObject(s_Name, new BundlePartitionVariant(new SbBuildingContext.MemoryReader(s_Bytes), s_BundleName));
+            var s_Converter = s_BaseContext.PartitionsOf(s_Mounter).Reader;
+            var s_Reread = s_Converter.FromPartitionObject(s_Name, new BundlePartitionVariant(new MemoryObject(s_Bytes), s_BundleName));
             var s_RereadCount = s_MeshDeriver.Rules.ReadEntries(s_Reread).Count();
             if (s_RereadCount != s_Entries.Count)
             {
@@ -137,8 +133,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 return false;
             }
 
-            s_BundleContext.RemovePartition(s_Name);
-            s_BundleContext.AddRawPartitionBytes(s_Name, s_Bytes);
+            s_BundleContext.ReplacePartition(s_Name, s_Bytes);
             if (s_Template.PrimaryInstance.InstanceId is DataContainerId.Guid s_Primary)
                 s_BundleContext.AddMeshVariationDbRegistryRef(s_Template.PartitionGuid, s_Primary.Id);
 
