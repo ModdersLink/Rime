@@ -3,12 +3,14 @@ using System.Collections.Generic;
 using System.Linq;
 using System.IO;
 using RimeLib.Terrain.Frostbite2_0.Frostbite;
+using BuildMode = RimeLib.Terrain.Frostbite2_0.BuildMode;
+using NodeUsage = RimeLib.Terrain.Frostbite2_0.NodeUsage;
 using MaskTree = RimeLib.Terrain.Frostbite2013_2.Frostbite.TerrainMaskTree;
 using BaseMaskTree = RimeLib.Terrain.Frostbite2_0.Frostbite.TerrainMask.TerrainMaskTree;
 
 namespace RimeLib.Terrain.Frostbite2013_2;
 
-// A port of the engine's terrain mask tree pipeline: how the engine turns the
+// A port of Frostbite's terrain mask tree build: how the engine turns the
 // TerrainData's layers into a TerrainMaskTreeAsset (which layers are gathered and which
 // are skipped), how each layer's mask raster becomes a layer mask tree
 // (raster tree setup, high resolution coverage nodes, single layer optimization,
@@ -123,7 +125,7 @@ public sealed class TerrainMaskSourceRaster
             var s_Instance = s_Instances[p_Guid];
             var s_Node = new TerrainMaskSourceNode();
             if (Field(s_Instance, "NodeUsage") is { } s_Usage)
-                s_Node.Usage = Enum.Parse<TerrainMaskTreeBuilder.NodeUsage>(s_Usage.Replace("RasterNodeUsage_", ""));
+                s_Node.Usage = Enum.Parse<NodeUsage>(s_Usage.Replace("RasterNodeUsage_", ""));
             var s_Children = s_Instance.Elements("array").FirstOrDefault(p_A => (string?)p_A.Attribute("name") == "Children")?.Elements("item").ToList();
             if (s_Children is { Count: > 0 })
             {
@@ -162,7 +164,7 @@ public sealed class TerrainMaskSourceNode
     /// </summary>
     public byte[]? Samples { get; set; }
 
-    public TerrainMaskTreeBuilder.NodeUsage Usage { get; set; } = TerrainMaskTreeBuilder.NodeUsage.Default;
+    public NodeUsage Usage { get; set; } = NodeUsage.Default;
 
     /// <summary>Four children or none.</summary>
     public TerrainMaskSourceNode[]? Children { get; set; }
@@ -196,7 +198,7 @@ public sealed class TerrainMaskTreeSettings
     public float MaskThreshold { get; set; } = 0.03f;
 
     /// <summary>The terrain's mask build mode (InlinePersistentStreamRest by default).</summary>
-    public TerrainMaskTreeBuilder.BuildMode BuildMode { get; set; } = TerrainMaskTreeBuilder.BuildMode.InlinePersistentStreamRest;
+    public BuildMode BuildMode { get; set; } = BuildMode.InlinePersistentStreamRest;
 
     /// <summary>False only in realtime edit mode.</summary>
     public bool CullSubtilesEnable { get; set; } = true;
@@ -277,10 +279,6 @@ public sealed class TerrainMaskTreeBuildResult
 public static class TerrainMaskTreeBuilder
 {
     public enum LayerType { IgnoreMask = 0, Masked = 1, BinaryMasked = 2 }
-
-    public enum BuildMode { InlinePersistentStreamRest = 0, InlinePersistentRemoveRest = 1, InlineAll = 2 }
-
-    public enum NodeUsage { Default = 0, Disabled = 1, Persistent = 2, PersistentDedicatedServer = 3, Skipped = 4 }
 
     private static readonly int[] s_ChildOffsetX = { 0, 1, 1, 0 };
     private static readonly int[] s_ChildOffsetY = { 0, 0, 1, 1 };
