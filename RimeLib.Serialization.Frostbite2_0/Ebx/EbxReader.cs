@@ -2,6 +2,7 @@
 using RimeLib.IO;
 using RimeLib.IO.Conversion;
 using RimeLib.Serialization.Attributes;
+using RimeLib.Serialization.Ebx;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -93,15 +94,7 @@ public class EbxReader : IDisposable
             AssociatedVariant = p_Variant,
         };
 
-        var s_Magic = s_Reader.ReadBytes(4);
-        s_Reader.Seek(-4, SeekOrigin.Current);
-
-        if (IsLittleEndian(s_Magic))
-            m_Reader = new RimeReader(s_Reader, Endianness.LittleEndian, false);
-        else if (IsBigEndian(s_Magic))
-            m_Reader = new RimeReader(s_Reader, Endianness.BigEndian, false);
-        else
-            throw new Exception("The supplied file has an invalid magic header.");
+        m_Reader = EbxByteOrder.Open(s_Reader);
 
         ProcessHeader();
 
@@ -116,17 +109,7 @@ public class EbxReader : IDisposable
     {
         using var s_Source = p_Variant.GetReader();
 
-        var s_Magic = s_Source.ReadBytes(4);
-        s_Source.Seek(-4, SeekOrigin.Current);
-
-        RimeReader s_Reader;
-
-        if (IsLittleEndian(s_Magic))
-            s_Reader = new RimeReader(s_Source, Endianness.LittleEndian, false);
-        else if (IsBigEndian(s_Magic))
-            s_Reader = new RimeReader(s_Source, Endianness.BigEndian, false);
-        else
-            throw new Exception("The supplied file has an invalid magic header.");
+        var s_Reader = EbxByteOrder.Open(s_Source);
 
         var s_Header = new StreamingPartitionHeader(s_Reader);
 
@@ -137,24 +120,17 @@ public class EbxReader : IDisposable
         return (s_Header.PartitionGuid, s_Imports);
     }
 
+    public static string? ReadPrimaryTypeName(IObjectVariant p_Variant) => ReadIdentity(p_Variant).PrimaryType;
+
     /// <summary>
-    /// The type name of the partition's primary instance, without parsing its payload: the
-    /// metadata, then the instance guids until the header's primary one.
+    /// The partition's guid and the type name of its primary instance, without parsing its payload:
+    /// the metadata, then the instance guids until the header's primary one.
     /// </summary>
-    public static string? ReadPrimaryTypeName(IObjectVariant p_Variant)
+    public static (GUID Partition, string? PrimaryType) ReadIdentity(IObjectVariant p_Variant)
     {
         using var s_Source = p_Variant.GetReader();
 
-        var s_Magic = s_Source.ReadBytes(4);
-        s_Source.Seek(-4, SeekOrigin.Current);
-
-        RimeReader s_Reader;
-        if (IsLittleEndian(s_Magic))
-            s_Reader = new RimeReader(s_Source, Endianness.LittleEndian, false);
-        else if (IsBigEndian(s_Magic))
-            s_Reader = new RimeReader(s_Source, Endianness.BigEndian, false);
-        else
-            throw new Exception("The supplied file has an invalid magic header.");
+        var s_Reader = EbxByteOrder.Open(s_Source);
 
         var s_Header = new StreamingPartitionHeader(s_Reader);
         s_Reader.Seek(s_Header.ImportCount * ImportEntry.SizeOf, SeekOrigin.Current);
@@ -182,12 +158,12 @@ public class EbxReader : IDisposable
             for (var i = 0; i < s_Entry.ExportCount; ++i)
             {
                 if (new GUID(s_Reader).Equals(s_Header.PrimaryInstanceGuid))
-                    return s_Type.Name;
+                    return (s_Header.PartitionGuid, s_Type.Name);
                 s_Reader.Seek(s_Type.Size, SeekOrigin.Current);
             }
         }
 
-        return null;
+        return (s_Header.PartitionGuid, null);
     }
 
     public static GUID GetPartitionGuid(IObjectVariant p_Variant)
@@ -197,17 +173,7 @@ public class EbxReader : IDisposable
         // partition, so the leak exhausts the process descriptors before the game is fully mounted.
         using var s_Source = p_Variant.GetReader();
 
-        var s_Magic = s_Source.ReadBytes(4);
-        s_Source.Seek(-4, SeekOrigin.Current);
-
-        RimeReader s_Reader;
-
-        if (IsLittleEndian(s_Magic))
-            s_Reader = new RimeReader(s_Source, Endianness.LittleEndian, false);
-        else if (IsBigEndian(s_Magic))
-            s_Reader = new RimeReader(s_Source, Endianness.BigEndian, false);
-        else
-            throw new Exception("The supplied file has an invalid magic header.");
+        var s_Reader = EbxByteOrder.Open(s_Source);
 
         var s_Header = new StreamingPartitionHeader(s_Reader);
         return s_Header.PartitionGuid;
@@ -504,51 +470,11 @@ public class EbxReader : IDisposable
         {
             case FieldType.CString:
                 return GetStringAtOffset(p_Reader.ReadUInt32());
-            case FieldType.Boolean:
-                return p_Reader.ReadBool();
-            case FieldType.Int8:
-                return p_Reader.ReadSByte();
-            case FieldType.UInt8:
-                return p_Reader.ReadUByte();
-            case FieldType.Int16:
-                return p_Reader.ReadInt16();
-            case FieldType.UInt16:
-                return p_Reader.ReadUInt16();
-            case FieldType.Int32:
-                return p_Reader.ReadInt32();
-            case FieldType.UInt32:
-                return p_Reader.ReadUInt32();
-            case FieldType.Int64:
-                return p_Reader.ReadInt64();
-            case FieldType.UInt64:
-                return p_Reader.ReadUInt64();
-            case FieldType.Float32:
-                return p_Reader.ReadSingle();
-            case FieldType.Float64:
-                return p_Reader.ReadDouble();
-            case FieldType.Guid:
-                return new GUID(p_Reader);
             default:
-                throw new Exception($"Unsupported field type {p_Type}.");
+                return EbxPrimitive.Read(p_Reader, p_Type);
         }
     }
         
-    private static bool IsLittleEndian(byte[] p_Data)
-    {
-        return p_Data[0] == 0xCE &&
-               p_Data[1] == 0xD1 &&
-               p_Data[2] == 0xB2 &&
-               p_Data[3] == 0x0F;
-    }
-        
-    private static bool IsBigEndian(byte[] p_Data)
-    {
-        return p_Data[3] == 0xCE &&
-               p_Data[2] == 0xD1 &&
-               p_Data[1] == 0xB2 &&
-               p_Data[0] == 0x0F;
-    }
-
     public object GetEnumForValue(int p_Value, TypeDescriptor p_Descriptor, Type p_EnumType, bool p_InArray)
     {
         if (p_InArray)

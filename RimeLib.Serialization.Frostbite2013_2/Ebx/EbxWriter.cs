@@ -11,10 +11,10 @@ using RimeLib.IO.Conversion;
 namespace RimeLib.Serialization.Frostbite2013_2.Ebx;
 
 /// <summary>
-/// Writes a Frostbite 2013.2 EBX partition. Type and field descriptors come from
-/// <see cref="EbxLayoutLibrary"/>, so every type written has to have been read in some partition
-/// first; the tables, strings, imports, instances and arrays are laid out the way the game's files
-/// lay them out (see the layout notes in each step).
+/// Writes a Frostbite 2013.2 EBX partition. Type and field descriptors come from the game's
+/// <see cref="EbxLayoutLibrary"/>, so every type written has to have been read in some partition of
+/// that game first; the tables, strings, imports, instances and arrays are laid out the way the
+/// game's files lay them out (see the layout notes in each step).
 /// </summary>
 public class EbxWriter
 {
@@ -37,6 +37,19 @@ public class EbxWriter
     private RimeWriter m_Strings = null!;
     private RimeWriter m_ArrayData = null!;
     private DatabasePartition m_Partition = new();
+
+    private readonly EbxLayoutLibrary m_Layouts;
+
+    /// <summary>A writer using the layouts read through <see cref="DataContainerTypeRegistry.Default"/>.</summary>
+    public EbxWriter() : this(DataContainerTypeRegistry.Default)
+    {
+    }
+
+    /// <summary>A writer using the layouts read through one game's resolver.</summary>
+    public EbxWriter(IContainerTypeResolver p_Types)
+    {
+        m_Layouts = EbxLayoutLibrary.Of(p_Types);
+    }
 
     /// <summary>Writes the partition to <paramref name="p_Writer"/>, in that writer's byte order.</summary>
     public void Write(RimeWriter p_Writer, DatabasePartition p_Partition)
@@ -204,10 +217,10 @@ public class EbxWriter
         return ((MemoryStream)p_Writer.BaseStream).ToArray();
     }
 
-    private static EbxTypeLayout Layout(string p_Key)
+    private EbxTypeLayout Layout(string p_Key)
     {
-        if (!EbxLayoutLibrary.TryGet(p_Key, out var s_Layout))
-            throw new InvalidOperationException($"No layout known for type '{p_Key}'; read a partition that has it first.");
+        if (!m_Layouts.TryGet(p_Key, out var s_Layout))
+            throw new InvalidOperationException($"No layout known for type '{p_Key}'; read a partition of this game that has it first.");
         return s_Layout;
     }
 
@@ -441,13 +454,13 @@ public class EbxWriter
         return 0x80000000u | (uint)s_Import;
     }
 
-    private static int EnumValue(string? p_TypeKey, object? p_Value, bool p_InArray)
+    private int EnumValue(string? p_TypeKey, object? p_Value, bool p_InArray)
     {
         if (p_Value == null)
             return 0;
 
         // In arrays the value is stored as is; in fields as the descriptor's value for its name.
-        if (!p_InArray && p_TypeKey != null && EbxLayoutLibrary.TryGet(p_TypeKey, out var s_Enum))
+        if (!p_InArray && p_TypeKey != null && m_Layouts.TryGet(p_TypeKey, out var s_Enum))
         {
             var s_Name = p_Value.ToString();
             var s_Field = s_Enum.Fields.FirstOrDefault(p_F => p_F.Name == s_Name);

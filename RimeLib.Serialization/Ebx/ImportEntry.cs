@@ -3,7 +3,7 @@ using System.Runtime.Serialization;
 using RimeLib.Frostbite.Core;
 using RimeLib.IO;
 
-namespace RimeLib.Serialization.Frostbite2_0.Ebx;
+namespace RimeLib.Serialization.Ebx;
 
 public class ImportEntry
 {

@@ -19,4 +19,8 @@ public interface IPartitionImportReader : IEngineInterface
 
     /// <summary>The type name of the partition's primary instance, read without parsing the partition.</summary>
     string? ReadPrimaryTypeName(IObjectVariant p_Variant);
+
+    /// <summary>The partition's GUID and its primary instance's type name, read without parsing the partition.</summary>
+    (GUID Partition, string? PrimaryType) ReadIdentity(IObjectVariant p_Variant) =>
+        (ReadImports(p_Variant).Partition, ReadPrimaryTypeName(p_Variant));
 }

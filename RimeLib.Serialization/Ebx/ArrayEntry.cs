@@ -2,7 +2,7 @@
 using System.Runtime.Serialization;
 using RimeLib.IO;
 
-namespace RimeLib.Serialization.Frostbite2_0.Ebx;
+namespace RimeLib.Serialization.Ebx;
 
 public class ArrayEntry // arrayRepeater
 {

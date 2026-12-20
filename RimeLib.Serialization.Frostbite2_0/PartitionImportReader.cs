@@ -19,4 +19,6 @@ public class PartitionImportReader : IPartitionImportReader
     }
 
     public string? ReadPrimaryTypeName(IObjectVariant p_Variant) => EbxReader.ReadPrimaryTypeName(p_Variant);
+
+    public (GUID Partition, string? PrimaryType) ReadIdentity(IObjectVariant p_Variant) => EbxReader.ReadIdentity(p_Variant);
 }
