@@ -2,6 +2,7 @@
 using RimeLib.IO;
 using RimeLib.IO.Conversion;
 using RimeLib.Serialization.Attributes;
+using RimeLib.Serialization.Ebx;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -30,16 +31,18 @@ public class EbxReader : IDisposable
     private DatabasePartition m_Partition = new();
 
     private readonly IContainerTypeResolver m_Types;
+    private readonly EbxLayoutLibrary m_Layouts;
 
     /// <summary>A reader using <see cref="DataContainerTypeRegistry.Default"/>.</summary>
     public EbxReader() : this(DataContainerTypeRegistry.Default)
     {
     }
 
-    /// <summary>A reader that finds types through one game's resolver.</summary>
+    /// <summary>A reader that finds types through one game's resolver and records layouts in it.</summary>
     public EbxReader(IContainerTypeResolver p_Types)
     {
         m_Types = p_Types;
+        m_Layouts = EbxLayoutLibrary.Of(p_Types);
     }
 
     public DatabasePartition ParsePartition(string p_Name, IObjectVariant p_Variant)
@@ -58,15 +61,7 @@ public class EbxReader : IDisposable
             AssociatedVariant = p_Variant,
         };
 
-        var s_Magic = s_Reader.ReadBytes(4);
-        s_Reader.Seek(-4, SeekOrigin.Current);
-
-        if (IsLittleEndian(s_Magic))
-            m_Reader = new RimeReader(s_Reader, Endianness.LittleEndian, false);
-        else if (IsBigEndian(s_Magic))
-            m_Reader = new RimeReader(s_Reader, Endianness.BigEndian, false);
-        else
-            throw new Exception("The supplied file has an invalid magic header.");
+        m_Reader = EbxByteOrder.Open(s_Reader);
 
         ProcessHeader();
 
@@ -81,17 +76,7 @@ public class EbxReader : IDisposable
     {
         using var s_Source = p_Variant.GetReader();
 
-        var s_Magic = s_Source.ReadBytes(4);
-        s_Source.Seek(-4, SeekOrigin.Current);
-
-        RimeReader s_Reader;
-
-        if (IsLittleEndian(s_Magic))
-            s_Reader = new RimeReader(s_Source, Endianness.LittleEndian, false);
-        else if (IsBigEndian(s_Magic))
-            s_Reader = new RimeReader(s_Source, Endianness.BigEndian, false);
-        else
-            throw new Exception("The supplied file has an invalid magic header.");
+        var s_Reader = EbxByteOrder.Open(s_Source);
 
         var s_Header = new StreamingPartitionHeader(s_Reader);
 
@@ -114,16 +99,7 @@ public class EbxReader : IDisposable
     {
         using var s_Source = p_Variant.GetReader();
 
-        var s_Magic = s_Source.ReadBytes(4);
-        s_Source.Seek(-4, SeekOrigin.Current);
-
-        RimeReader s_Reader;
-        if (IsLittleEndian(s_Magic))
-            s_Reader = new RimeReader(s_Source, Endianness.LittleEndian, false);
-        else if (IsBigEndian(s_Magic))
-            s_Reader = new RimeReader(s_Source, Endianness.BigEndian, false);
-        else
-            throw new Exception("The supplied file has an invalid magic header.");
+        var s_Reader = EbxByteOrder.Open(s_Source);
 
         var s_Header = new StreamingPartitionHeader(s_Reader);
         if (s_Header.RangeCount == 0)
@@ -149,16 +125,7 @@ public class EbxReader : IDisposable
     public static IEnumerable<string?> ReadInstanceTypeNames(byte[] p_Ebx)
     {
         using var s_Source = new RimeReader(new MemoryStream(p_Ebx));
-        var s_Magic = s_Source.ReadBytes(4);
-        s_Source.Seek(-4, SeekOrigin.Current);
-
-        RimeReader s_Reader;
-        if (IsLittleEndian(s_Magic))
-            s_Reader = new RimeReader(s_Source, Endianness.LittleEndian, false);
-        else if (IsBigEndian(s_Magic))
-            s_Reader = new RimeReader(s_Source, Endianness.BigEndian, false);
-        else
-            throw new Exception("The supplied file has an invalid magic header.");
+        var s_Reader = EbxByteOrder.Open(s_Source);
 
         var s_Header = new StreamingPartitionHeader(s_Reader);
         s_Reader.Align(16);
@@ -201,17 +168,7 @@ public class EbxReader : IDisposable
     {
         var s_Source = p_Source;
 
-        var s_Magic = s_Source.ReadBytes(4);
-        s_Source.Seek(-4, SeekOrigin.Current);
-
-        RimeReader s_Reader;
-
-        if (IsLittleEndian(s_Magic))
-            s_Reader = new RimeReader(s_Source, Endianness.LittleEndian, false);
-        else if (IsBigEndian(s_Magic))
-            s_Reader = new RimeReader(s_Source, Endianness.BigEndian, false);
-        else
-            throw new Exception("The supplied file has an invalid magic header.");
+        var s_Reader = EbxByteOrder.Open(s_Source);
 
         var s_Header = new StreamingPartitionHeader(s_Reader);
         return s_Header.PartitionGuid;
@@ -263,7 +220,7 @@ public class EbxReader : IDisposable
             m_TypeDescriptors.Add(new TypeDescriptor(m_Reader, m_HashedTypeStrings));
 
         // The layouts, so partitions of these types can be written later.
-        EbxLayoutLibrary.Register(m_TypeDescriptors, m_FieldDescriptors);
+        m_Layouts.Register(m_TypeDescriptors, m_FieldDescriptors);
 
         // Parse instances.
         m_InstanceEntries = new List<InstanceEntry>((int)m_Header.RangeCount);
@@ -569,55 +526,15 @@ public class EbxReader : IDisposable
             case FieldType.CString:
             case FieldType.FileRef:
                 return GetStringAtOffset(p_Reader.ReadUInt32());
-            case FieldType.Boolean:
-                return p_Reader.ReadBool();
-            case FieldType.Int8:
-                return p_Reader.ReadSByte();
-            case FieldType.UInt8:
-                return p_Reader.ReadUByte();
-            case FieldType.Int16:
-                return p_Reader.ReadInt16();
-            case FieldType.UInt16:
-                return p_Reader.ReadUInt16();
-            case FieldType.Int32:
-                return p_Reader.ReadInt32();
-            case FieldType.UInt32:
-                return p_Reader.ReadUInt32();
-            case FieldType.Int64:
-                return p_Reader.ReadInt64();
-            case FieldType.UInt64:
-                return p_Reader.ReadUInt64();
-            case FieldType.Float32:
-                return p_Reader.ReadSingle();
-            case FieldType.Float64:
-                return p_Reader.ReadDouble();
-            case FieldType.Guid:
-                return new GUID(p_Reader);
             case FieldType.Sha1:
                 return new Sha1(p_Reader);
             case FieldType.ResourceRef:
                 return new ResourceRef(p_Reader);
             default:
-                throw new Exception($"Unsupported field type {p_Type}.");
+                return EbxPrimitive.Read(p_Reader, p_Type);
         }
     }
         
-    private static bool IsLittleEndian(byte[] p_Data)
-    {
-        return p_Data[0] == 0xCE &&
-               p_Data[1] == 0xD1 &&
-               p_Data[2] == 0xB2 &&
-               p_Data[3] == 0x0F;
-    }
-        
-    private static bool IsBigEndian(byte[] p_Data)
-    {
-        return p_Data[3] == 0xCE &&
-               p_Data[2] == 0xD1 &&
-               p_Data[1] == 0xB2 &&
-               p_Data[0] == 0x0F;
-    }
-
     public object GetEnumForValue(int p_Value, TypeDescriptor p_Descriptor, Type p_EnumType, bool p_InArray)
     {
         if (p_InArray)

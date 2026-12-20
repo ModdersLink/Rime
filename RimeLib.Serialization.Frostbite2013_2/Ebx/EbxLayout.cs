@@ -41,23 +41,31 @@ public class EbxFieldLayout
 }
 
 /// <summary>
-/// Every type layout seen in a parsed partition. The writer takes the layouts of the types it
-/// writes from here, so a partition can be written once a partition with the same types was read.
+/// Every type layout seen in the partitions one game's registry parsed (see
+/// <see cref="DataContainerTypeRegistry.Layouts"/>). The writer takes the layouts of the types it
+/// writes from here, so a partition can be written once a partition of that game with the same
+/// types was read.
 /// </summary>
-public static class EbxLayoutLibrary
+public sealed class EbxLayoutLibrary
 {
-    private static readonly ConcurrentDictionary<string, EbxTypeLayout> m_Layouts = new();
+    private readonly ConcurrentDictionary<string, EbxTypeLayout> m_Layouts = new();
 
-    public static bool TryGet(string p_Key, out EbxTypeLayout p_Layout) => m_Layouts.TryGetValue(p_Key, out p_Layout!);
+    /// <summary>The layouts of the game whose registry this is.</summary>
+    internal static EbxLayoutLibrary Of(IContainerTypeResolver p_Types) =>
+        p_Types is DataContainerTypeRegistry s_Registry
+            ? s_Registry.Layouts
+            : throw new ArgumentException("Frostbite 2013.2 EBX needs a Frostbite 2013.2 type registry.", nameof(p_Types));
+
+    public bool TryGet(string p_Key, out EbxTypeLayout p_Layout) => m_Layouts.TryGetValue(p_Key, out p_Layout!);
 
     /// <summary>Every layout known so far.</summary>
-    public static ICollection<EbxTypeLayout> All => m_Layouts.Values;
+    public ICollection<EbxTypeLayout> All => m_Layouts.Values;
 
     /// <summary>A layout made elsewhere (no partition read so far has the type); false if the key is already known.</summary>
-    public static bool Add(EbxTypeLayout p_Layout) => m_Layouts.TryAdd(p_Layout.Key, p_Layout);
+    public bool Add(EbxTypeLayout p_Layout) => m_Layouts.TryAdd(p_Layout.Key, p_Layout);
 
     /// <summary>Records the layouts of a partition's descriptors (the first layout seen for a key wins).</summary>
-    internal static void Register(IReadOnlyList<TypeDescriptor> p_Types, IReadOnlyList<FieldDescriptor> p_Fields)
+    internal void Register(IReadOnlyList<TypeDescriptor> p_Types, IReadOnlyList<FieldDescriptor> p_Fields)
     {
         var s_Keys = new string?[p_Types.Count];
 

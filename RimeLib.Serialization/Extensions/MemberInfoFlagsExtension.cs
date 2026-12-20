@@ -1,7 +1,7 @@
 using RimeLib.Frostbite.Core;
 using RimeLib.IO;
 
-namespace RimeLib.Serialization.Frostbite2_0.Extensions;
+namespace RimeLib.Serialization.Extensions;
 
 public static class MemberInfoFlagsExtension
 {
