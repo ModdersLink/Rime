@@ -5,6 +5,8 @@ using System.Linq;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
 using RimeLib.Content.Frostbite;
+using RimeLib.Content.Mounting;
+using RimeLib.Frostbite;
 using RimeLib.Texture.Images;
 
 namespace RimeLib.Cmd.Commands.Game
@@ -43,8 +45,7 @@ namespace RimeLib.Cmd.Commands.Game
 
                 s_Textures++;
                 byte[] s_Header;
-                using (var s_Reader = s_Variant.GetReader())
-                    s_Header = s_Reader.ReadBytes((int)s_Reader.Length);
+                s_Header = s_Variant.ReadAll();
 
                 TextureImage s_Image;
                 try
@@ -73,7 +74,7 @@ namespace RimeLib.Cmd.Commands.Game
                     continue;
                 }
 
-                var s_Full = s_Chunk.Variants.FirstOrDefault(p_V => p_V.GetLogicalOffset() == 0) ?? s_Chunk.FirstVariant;
+                var s_Full = s_Chunk.Whole();
                 var s_Expected = s_Codec.ChunkSize(s_Image);
                 if (s_Full.GetSize() != s_Expected)
                 {
@@ -89,8 +90,7 @@ namespace RimeLib.Cmd.Commands.Game
                     continue;
 
                 byte[] s_ChunkData;
-                using (var s_Reader = s_Full.GetReader())
-                    s_ChunkData = s_Reader.ReadBytes((int)s_Reader.Length);
+                s_ChunkData = s_Full.ReadAll();
 
                 if (s_Codec.Encode(s_Codec.Decode(s_Name, s_Header, s_ChunkData), s_Name, s_Header).Chunk.AsSpan().SequenceEqual(s_ChunkData))
                     s_Tally.Realigned++;

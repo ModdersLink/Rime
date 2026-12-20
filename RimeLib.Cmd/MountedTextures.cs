@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
+using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Texture.Images;
 
@@ -25,7 +26,7 @@ namespace RimeLib.Cmd
             {
                 try
                 {
-                    s_Groups.Add(p_Codec.Decode(s_Name, Read(s_Resource.FirstVariant), Array.Empty<byte>()).Group);
+                    s_Groups.Add(p_Codec.Decode(s_Name, s_Resource.FirstVariant.ReadAll(), Array.Empty<byte>()).Group);
                 }
                 catch (InvalidDataException)
                 {
@@ -36,10 +37,23 @@ namespace RimeLib.Cmd
             return s_Groups;
         }
 
-        public static byte[] Read(IObjectVariant p_Variant)
+        /// <summary>
+        /// The texture as the source reads it and fitted to the target's formats and streaming groups.
+        /// Both have the source chunk's texels only where the fit needs them. Without them the source
+        /// chunk ships as it is.
+        /// </summary>
+        public static (TextureImage Source, TextureImage Fitted) Fit(IEngineMounter p_Mounter, string p_Name, byte[] p_Header,
+            ITextureCodec p_From, ITextureCodec p_To, IReadOnlyCollection<string> p_Groups)
         {
-            using var s_Reader = p_Variant.GetReader();
-            return s_Reader.ReadBytes((int)s_Reader.Length);
+            var s_Source = p_From.Decode(p_Name, p_Header, Array.Empty<byte>());
+            if (TextureConversion.NeedsData(s_Source, p_From, p_To))
+                s_Source = p_From.Decode(p_Name, p_Header, WholeChunk(p_Mounter, s_Source.ChunkId).ReadAll());
+
+            var s_Fitted = TextureConversion.ToFormats(s_Source, p_To.Formats).Copy();
+            s_Fitted.Group = TextureConversion.ToGroups(s_Source.Group, p_Groups);
+            // An on-demand texture streams from a pool the target creates only for its own such textures.
+            s_Fitted.Options &= ~TextureOptions.OnDemandLoaded;
+            return (s_Source, s_Fitted);
         }
 
         /// <summary>The whole chunk: the variant read from its start, where others hold a range of it.</summary>
@@ -47,7 +61,7 @@ namespace RimeLib.Cmd
         {
             if (!p_Mounter.TryGetChunk(p_Id, out var s_Chunk))
                 throw new InvalidDataException($"Chunk {p_Id} is not mounted.");
-            return s_Chunk.Variants.FirstOrDefault(p_V => p_V.GetLogicalOffset() == 0) ?? s_Chunk.FirstVariant;
+            return s_Chunk.Whole();
         }
     }
 }

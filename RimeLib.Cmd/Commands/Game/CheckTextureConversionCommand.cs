@@ -6,6 +6,7 @@ using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
 using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
+using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Texture.Images;
 
@@ -45,18 +46,12 @@ namespace RimeLib.Cmd.Commands.Game
             foreach (var (s_Name, s_Resource) in MountedTextures.All(s_Source))
             {
                 s_Textures++;
-                var s_Header = MountedTextures.Read(s_Resource.FirstVariant);
                 try
                 {
-                    var s_Image = s_From.Decode(s_Name, s_Header, Array.Empty<byte>());
+                    var (s_Image, s_Fitted) = MountedTextures.Fit(s_Source, s_Name, s_Resource.FirstVariant.ReadAll(), s_From, s_To, s_Groups);
                     if (Chunks && s_Image.ChunkId != GUID.Empty
-                        && MountedTextures.Read(MountedTextures.WholeChunk(s_Source, s_Image.ChunkId)).Length is var s_Size && s_Size != s_From.ChunkSize(s_Image))
+                        && MountedTextures.WholeChunk(s_Source, s_Image.ChunkId).ReadAll().Length is var s_Size && s_Size != s_From.ChunkSize(s_Image))
                         throw new InvalidDataException($"A {s_Size} byte chunk where the header gives {s_From.ChunkSize(s_Image)}.");
-                    if (TextureConversion.NeedsData(s_Image.Format, s_To.Formats))
-                        s_Image = s_From.Decode(s_Name, s_Header, MountedTextures.Read(MountedTextures.WholeChunk(s_Source, s_Image.ChunkId)));
-
-                    var s_Fitted = TextureConversion.ToFormats(s_Image, s_To.Formats).Copy();
-                    s_Fitted.Group = TextureConversion.ToGroups(s_Image.Group, s_Groups);
 
                     var s_Written = s_To.Encode(s_Fitted, s_Name);
                     var s_Read = s_To.Decode(s_Name, s_Written.Header, s_Written.Chunk);
