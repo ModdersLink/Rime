@@ -1,6 +1,8 @@
-using RimeLib.Content.Mounting;
+using System;
+using System.Collections.Generic;
+using System.Linq;
 
-namespace RimeLib.Content.Frostbite2014_4.Mounting
+namespace RimeLib.Content.Mounting
 {
     internal class MountedObject<T> : IMountedObject<T> where T : IObjectVariant
     {
@@ -38,10 +40,11 @@ namespace RimeLib.Content.Frostbite2014_4.Mounting
                 m_Variants.Add(p_Variant);
         }
 
-        internal void RemoveVariant(T p_Variant)
+        /// <summary>Puts the variants in key order, keeping the order of those with the same key.</summary>
+        internal void SortVariants(Func<T, int> p_Key)
         {
             lock (m_SyncRoot)
-                m_Variants.RemoveAll(p_OtherVariant => p_OtherVariant.Equals(p_Variant));
+                m_Variants = m_Variants.OrderBy(p_Key).ToList();
         }
 
         internal void AddOrUpdateVariant(Func<T, bool> p_Match, T p_NewVariant)
@@ -94,10 +97,11 @@ namespace RimeLib.Content.Frostbite2014_4.Mounting
                 m_Variants.Add(p_Variant);
         }
 
-        internal void RemoveVariant(IObjectVariant p_Variant)
+        /// <summary>Puts the variants in key order, keeping the order of those with the same key.</summary>
+        internal void SortVariants(Func<IObjectVariant, int> p_Key)
         {
             lock (m_SyncRoot)
-                m_Variants.RemoveAll(p_OtherVariant => p_OtherVariant.Equals(p_Variant));
+                m_Variants = m_Variants.OrderBy(p_Key).ToList();
         }
 
         internal void AddOrUpdateVariant(Func<IObjectVariant, bool> p_Match, IObjectVariant p_NewVariant)
@@ -113,14 +117,11 @@ namespace RimeLib.Content.Frostbite2014_4.Mounting
             }
         }
     }
-}
 
-namespace RimeLib.Content.Frostbite2014_4.Mounting
-{
     /// <summary>
-    /// The mounter's dictionaries hold the public interface, so they can be handed out as they are
-    /// (see IEngineMounter.GetPartitions). Everything in them is this mounter's own MountedObject, so
-    /// the mounter gets it back with Own() to add or sort variants.
+    /// The index's dictionaries hold the public interface, so they can be handed out as they are
+    /// (see IEngineMounter.GetPartitions). Everything in them is the index's own MountedObject, so
+    /// the index gets it back with Own() to add or sort variants.
     /// </summary>
     internal static class MountedObjectExtensions
     {

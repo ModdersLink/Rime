@@ -1,3 +1,4 @@
+using RimeLib.Content.Frostbite;
 using RimeLib.Content.Frostbite.Bundles;
 using RimeLib.Content.Frostbite2013_2.Frostbite.Chunks;
 using RimeLib.Content.Frostbite2013_2.Frostbite.Sb;
@@ -8,6 +9,7 @@ using RimeLib.Frostbite.Core;
 using RimeLib.Frostbite.Db;
 using RimeLib.IO;
 using RimeLib.IO.Conversion;
+using IBundleContents = RimeLib.Content.Mounting.IBundleContents;
 
 namespace RimeLib.Content.Frostbite2013_2.Frostbite.Bundles;
 
@@ -466,7 +468,7 @@ public class BundleChunkEntry : ChunkEntry
     }
 }
 
-public class BundleManifest
+public class BundleManifest : IBundleContents
 {
     // Size = 32
     public class Header
@@ -598,6 +600,15 @@ public class BundleManifest
     public bool InUpdate { get; set; }
 
     public bool IsDbx => m_Header.IsDbx;
+
+    IEnumerable<(string Name, ResourceType ResourceType)> IBundleContents.ResourceNames =>
+        Resources.Select(p_Resource => (p_Resource.Name, (ResourceType)p_Resource.ResourceType));
+
+    IEnumerable<GUID> IBundleContents.ChunkIds => Chunks.Select(p_Chunk => p_Chunk.Id);
+
+    IEnumerable<(GUID Guid, int AssetNameHash)> IBundleContents.ChunkNameHashes => Chunks.Select(p_Chunk => (p_Chunk.Id, p_Chunk.Meta.AssetNameHash));
+
+    IEnumerable<string> IBundleContents.PartitionNames => Ebx.Select(p_Partition => p_Partition.Name);
 
     /// <summary>The bundle's chunk meta table as stored: entries keyed by asset name hash, in no relation to the
     /// order of the chunks.</summary>
