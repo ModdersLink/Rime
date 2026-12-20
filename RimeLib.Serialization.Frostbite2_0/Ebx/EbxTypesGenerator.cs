@@ -42,7 +42,7 @@ public class EbxTypesGenerator : IEbxTypesGenerator
     /// </summary>
     /// <param name="p_GameName">Game codename to specify</param>
     /// <returns>Final Game data</returns>
-    public Game? ParseGame(string p_GameName)
+    public Game?ParseGame(string p_GameName)
     {
         return new Game
         {

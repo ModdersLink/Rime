@@ -1,6 +1,6 @@
 ﻿// See https://aka.ms/new-console-template for more information
 
-using System.Threading.Tasks;
+using System.Text.Json;
 using CommandLine;
 using RimeLib;
 using RimeLib.Content.Mounting;
@@ -17,8 +17,11 @@ internal class Options
 
     [Value(1, MetaName = "engineType", Required = true, HelpText = "The engine type of the game.")]
     public required EngineType EngineType { get; set; }
+    
+    [Value(2, MetaName = "gameName", Required = true, HelpText = "The name of the game.")]
+    public string GameName { get; set; } = string.Empty;
 
-    [Value(2, MetaName = "outputDir", Required = true, HelpText = "Output directory for generated files.")]
+    [Value(3, MetaName = "outputDir", Required = true, HelpText = "Output directory for generated files.")]
     public required string OutputDirectory { get; set; } = string.Empty;
     
     [Option('q', "quiet", Default = false, HelpText = "Disable console output.")]
@@ -36,6 +39,7 @@ internal class Program
                 try
                 {
                     await LoadAndDumpFiles(p_Options);
+                    Console.WriteLine("dumping complete.");
                 }
                 catch (Exception e)
                 {
@@ -92,6 +96,15 @@ internal class Program
         });
 #endif
         
-        var s_Game = s_Generator.ParseGame("Venice");
+        var s_Game = s_Generator.ParseGame(p_Options.GameName);
+        
+        var s_Data = JsonSerializer.Serialize<Game>(s_Game, new  JsonSerializerOptions { WriteIndented = true });
+        
+        if (!Directory.Exists(p_Options.OutputDirectory))
+            Directory.CreateDirectory(p_Options.OutputDirectory);
+        
+        await using TextWriter s_Writer = new StreamWriter($"{p_Options.OutputDirectory}/{p_Options.GameName}.json");
+        await s_Writer.WriteAsync(s_Data);
+        
     }
 }
