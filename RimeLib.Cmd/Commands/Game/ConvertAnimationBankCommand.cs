@@ -9,6 +9,7 @@ using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
 using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
+using RimeLib.Frostbite;
 
 namespace RimeLib.Cmd.Commands.Game
 {
@@ -43,8 +44,8 @@ namespace RimeLib.Cmd.Commands.Game
                 return false;
             }
 
-            var s_Converter = EngineInterfaceRegistry.Create<IAnimationBankConverter>(s_Source.GetEngineType());
-            var s_Converted = s_Converter.Convert(s_Data, s_Target.GetEngineType(), p_Writer);
+            var s_Imported = EngineInterfaceRegistry.Create<IAnimationBankImporter>(s_Source.GetEngineType()).Import(s_Data);
+            var s_Converted = EngineInterfaceRegistry.Create<IImportedAnimationBankWriter>(s_Target.GetEngineType()).Write(s_Imported, p_Writer);
             File.WriteAllBytes(Destination!.FullName, s_Converted);
 
             var s_Bank = new AnimationSetBank();
@@ -84,8 +85,7 @@ namespace RimeLib.Cmd.Commands.Game
                 ? $"{p_Name}: meta {Convert.ToHexString(s_Meta)}"
                 : $"{p_Name}: no meta");
 
-            using var s_Reader = s_Resource.FirstVariant.GetReader();
-            return s_Reader.ReadBytes((int)s_Reader.Length);
+            return s_Resource.FirstVariant.ReadAll();
         }
 
         /// <summary>
