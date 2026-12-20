@@ -42,7 +42,7 @@ namespace RimeLib.Cmd.Commands.Game
             if (s_Rules == null)
                 return false;
 
-            var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(s_Mounter.GetEngineType());
+            var s_Converter = ((GameContext)p_Context).Partitions.Reader;
 
             // A CtrRef resolves through the PartitionRegistry, and nothing here filled it.
             //

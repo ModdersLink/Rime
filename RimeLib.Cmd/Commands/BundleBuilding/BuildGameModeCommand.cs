@@ -7,7 +7,6 @@ using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
-using RimeLib.IO;
 using RimeLib.Serialization;
 using RimeLib.Serialization.Conversion;
 
@@ -58,7 +57,8 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
             var s_Bundle = (BundleBuildingContext)p_Context;
             var s_Sb = (SbBuildingContext)s_Bundle.Parent!;
-            var s_Mounters = ((BaseContext)s_Sb.Parent!).GetMounters();
+            var s_Base = (BaseContext)s_Sb.Parent!;
+            var s_Mounters = s_Base.GetMounters();
             if (!s_Mounters.TryGetValue(TemplateId, out var s_TemplateGame) || !s_Mounters.TryGetValue(SourceId, out var s_SourceGame))
             {
                 p_Writer.WriteLine("Mount the template's and the source's games first.");
@@ -75,19 +75,19 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             if (s_Composer == null)
                 return false;
 
-            if (Parse(s_TemplateGame, Template!) is not { } s_TemplatePartition)
+            if (Parse(s_TemplateGame, s_Base.PartitionsOf(s_TemplateGame).Reader, Template!) is not { } s_TemplatePartition)
             {
                 p_Writer.WriteLine($"'{Template}' is not a partition of the template's game.");
                 return false;
             }
 
-            if (Parse(s_SourceGame, Source!) is not { } s_SourcePartition)
+            if (Parse(s_SourceGame, s_Base.PartitionsOf(s_SourceGame).Reader, Source!) is not { } s_SourcePartition)
             {
                 p_Writer.WriteLine($"'{Source}' is not a partition of the source's game.");
                 return false;
             }
 
-            var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(s_Sb.EngineType);
+            var s_Converter = s_Sb.PartitionsOf(TemplateId).Reader;
             var s_BundleParts = BundlePartitionVariant.All(s_Bundle);
             var s_Parts = new List<DatabasePartitionBase>();
             foreach (var s_Name in Parts!.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
@@ -111,12 +111,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 return false;
             }
 
-            var s_Stream = new MemoryStream();
-            using (var s_Writer = new RimeWriter(s_Stream))
-                EngineInterfaceRegistry.Create<IPartitionGenerator>(s_Sb.EngineType).Generate(s_Built, s_Writer);
-
-            s_Bundle.RemovePartition(s_Built.Name);
-            s_Bundle.AddRawPartitionBytes(s_Built.Name, s_Stream.ToArray());
+            s_Bundle.ReplacePartition(s_Built.Name, s_Sb.PartitionsOf(TemplateId).Writer.ToBytes(s_Built));
             p_Writer.WriteLine($"Built '{s_Built.Name}' from '{Template}'.");
             return true;
         }
@@ -138,9 +133,9 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
         private static int FieldId(string p_Field) =>
             int.TryParse(p_Field, NumberStyles.Integer, CultureInfo.InvariantCulture, out var s_Id) ? s_Id : unchecked((int)RimeLib.Frostbite.Utils.HashQuick(p_Field));
 
-        private static DatabasePartitionBase? Parse(IEngineMounter p_Game, string p_Name) =>
+        private static DatabasePartitionBase? Parse(IEngineMounter p_Game, IPartitionConverter p_Reader, string p_Name) =>
             p_Game.TryGetPartition(p_Name, out var s_Mounted) && s_Mounted.FirstVariant is { } s_Variant
-                ? EngineInterfaceRegistry.Create<IPartitionConverter>(p_Game.GetEngineType()).FromPartitionObject(p_Name, s_Variant)
+                ? p_Reader.FromPartitionObject(p_Name, s_Variant)
                 : null;
     }
 }

@@ -38,10 +38,10 @@ namespace RimeLib.Cmd
         private readonly IHavokMaterials? m_Havok;
         private readonly ITerrainHeightfield? m_Terrain;
 
-        public MaterialCollector(IEngineMounter p_Mounter)
+        public MaterialCollector(IEngineMounter p_Mounter, IPartitionConverter p_Reader)
         {
             m_Mounter = p_Mounter;
-            m_Deriver = new RegistryDeriver(p_Mounter);
+            m_Deriver = new RegistryDeriver(p_Mounter, p_Reader);
             var s_Engine = p_Mounter.GetEngineType();
             m_Rules = EngineInterfaceRegistry.Create<IMaterialGridRules>(s_Engine);
             m_Havok = EngineInterfaceRegistry.IsSupported<IHavokMaterials>(s_Engine) ? EngineInterfaceRegistry.Create<IHavokMaterials>(s_Engine) : null;
@@ -191,9 +191,7 @@ namespace RimeLib.Cmd
             {
                 // A string naming a mounted bundle (weapon, vehicle and configuration bundles are named so).
                 m_MountedBundles ??= m_Mounter.GetMountedBundles().Select(p_B => p_B.ToLowerInvariant()).ToHashSet();
-                var s_Bundle = s_String.ToLowerInvariant();
-                if (!s_Bundle.StartsWith("win32/"))
-                    s_Bundle = "win32/" + s_Bundle;
+                var s_Bundle = BundleNames.Engine(s_String);
                 if (s_String.Length > 0 && m_MountedBundles.Contains(s_Bundle) && !s_Bundle.Contains("/levels/"))
                     m_Bundles.Add(s_Bundle);
                 return;

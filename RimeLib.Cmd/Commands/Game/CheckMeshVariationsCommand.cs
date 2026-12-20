@@ -27,7 +27,7 @@ namespace RimeLib.Cmd.Commands.Game
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
         {
             var s_Mounter = ((GameContext)p_Context).GetMounter();
-            var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(s_Mounter.GetEngineType());
+            var s_Converter = ((GameContext)p_Context).Partitions.Reader;
             var s_Rules = EngineInterfaceRegistry.Create<IMeshVariationRules>(s_Mounter.GetEngineType());
             var s_Bundles = s_Mounter.GetMountedBundles().Where(p_B => p_B.StartsWith(Bundles, StringComparison.OrdinalIgnoreCase)).ToList();
 

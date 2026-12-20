@@ -40,7 +40,7 @@ namespace RimeLib.Cmd.Commands.Game
             var s_Rules = EngineInterfaceRegistry.Create<IMeshVariationRules>(s_Mounter.GetEngineType());
             var s_Root = Partition!.ToLowerInvariant();
             var s_DatabaseName = (Database ?? $"{s_Root}/meshvariationdb_win32").ToLowerInvariant();
-            var s_Deriver = new RegistryDeriver(s_Mounter);
+            var s_Deriver = new RegistryDeriver(s_Mounter, ((GameContext)p_Context).Partitions.Reader);
             var s_MeshDeriver = new MeshVariationDeriver(s_Deriver);
             var s_Pool = s_MeshDeriver.Pool;
             p_Writer.WriteLine($"Pool: {s_MeshDeriver.PoolDatabases} databases, {s_Pool.Count} keys, {s_Pool.Count(p_P => p_P.Value.Select(p_E => p_E.Fingerprint).Distinct().Count() > 1)} bound differently in different databases.");

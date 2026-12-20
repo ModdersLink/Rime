@@ -4,7 +4,6 @@ using System.IO;
 using System.Linq;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
-using RimeLib.IO;
 using RimeLib.Serialization;
 using RimeLib.Serialization.Conversion;
 
@@ -47,7 +46,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             if (s_Composer == null)
                 return false;
 
-            var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(s_Sb.EngineType);
+            var s_Converter = s_Sb.PartitionsOf(TemplateId).Reader;
             var s_LevelName = Level!.ToLowerInvariant();
             if (!BundlePartitionVariant.All(s_Bundle).TryGetValue(s_LevelName, out var s_LevelVariant))
             {
@@ -75,11 +74,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 return false;
             }
 
-            var s_Stream = new MemoryStream();
-            using (var s_Writer = new RimeWriter(s_Stream))
-                EngineInterfaceRegistry.Create<IPartitionGenerator>(s_Sb.EngineType).Generate(s_Built, s_Writer);
-            s_Bundle.RemovePartition(s_LevelName);
-            s_Bundle.AddRawPartitionBytes(s_LevelName, s_Stream.ToArray());
+            s_Bundle.ReplacePartition(s_LevelName, s_Sb.PartitionsOf(TemplateId).Writer.ToBytes(s_Built));
             p_Writer.WriteLine($"'{s_LevelName}' includes '{Bundle}' as '{TemplateLevel}' includes '{TemplateBundle}': {s_Summary}.");
             return true;
         }

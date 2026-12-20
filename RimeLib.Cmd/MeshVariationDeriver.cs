@@ -143,7 +143,7 @@ namespace RimeLib.Cmd
         {
             try
             {
-                return EngineInterfaceRegistry.Create<IPartitionConverter>(m_Deriver.Mounter.GetEngineType()).FromPartitionObject(p_Name, p_Variant);
+                return m_Deriver.Reader.FromPartitionObject(p_Name, p_Variant);
             }
             catch (Exception)
             {

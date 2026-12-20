@@ -43,7 +43,7 @@ namespace RimeLib.Cmd
         /// <summary>What identifies the install the cached index was built from (e.g. the layout's size and time).</summary>
         public static string CacheStamp { get; set; } = "";
 
-        public static void Build(IEngineMounter p_Mounter, TextWriter p_Writer)
+        public static void Build(IEngineMounter p_Mounter, IPartitionConverter p_Reader, TextWriter p_Writer)
         {
             if (ReferenceEquals(m_BuiltFor, p_Mounter))
                 return;
@@ -78,12 +78,12 @@ namespace RimeLib.Cmd
 
             // One database per bundle, always named `<bundlePath>/MeshVariationDb_<platform>`. Match
             // on the name, so only a few hundred partitions are parsed instead of the whole game. Parsed in
-            // parallel (each worker its own converter), merged after.
+            // parallel (each worker its own rules), merged after.
             var s_Names = p_Mounter.GetPartitions().Where(p_P => p_P.Key.IndexOf("meshvariationdb", StringComparison.OrdinalIgnoreCase) >= 0).ToList();
             var s_Found = new System.Collections.Concurrent.ConcurrentBag<(GUID Mesh, GUID Texture)>();
             var s_Warnings = new System.Collections.Concurrent.ConcurrentBag<string>();
             System.Threading.Tasks.Parallel.ForEach(s_Names,
-                () => (Conv: EngineInterfaceRegistry.Create<IPartitionConverter>(p_Mounter.GetEngineType()), Rules: EngineInterfaceRegistry.Create<IMeshVariationRules>(p_Mounter.GetEngineType())),
+                () => EngineInterfaceRegistry.Create<IMeshVariationRules>(p_Mounter.GetEngineType()),
                 (p_Item, _, p_Local) =>
                 {
                     try
@@ -91,15 +91,15 @@ namespace RimeLib.Cmd
                         var s_Variant = p_Item.Value.Variants.FirstOrDefault(p_V => p_V.GetContainedBundle() != null && p_V.Cas)
                                         ?? p_Item.Value.Variants.FirstOrDefault(p_V => p_V.GetContainedBundle() != null)
                                         ?? p_Item.Value.FirstVariant;
-                        var s_Db = p_Local.Conv.FromPartitionObject(p_Item.Key, s_Variant);
+                        var s_Db = p_Reader.FromPartitionObject(p_Item.Key, s_Variant);
                         System.Threading.Interlocked.Increment(ref s_Databases);
                         // Redirect entries alias the mesh's variation-0 set and bind nothing of their own.
-                        foreach (var (s_Mesh, _, s_Entry) in p_Local.Rules.ReadEntries(s_Db))
+                        foreach (var (s_Mesh, _, s_Entry) in p_Local.ReadEntries(s_Db))
                         {
                             if (s_Mesh.IsNull())
                                 continue;
                             System.Threading.Interlocked.Increment(ref s_Entries);
-                            foreach (var s_Texture in p_Local.Rules.GetTextures(s_Entry))
+                            foreach (var s_Texture in p_Local.GetTextures(s_Entry))
                                 s_Found.Add((s_Mesh.PartitionGuid, s_Texture.PartitionGuid));
                         }
                     }

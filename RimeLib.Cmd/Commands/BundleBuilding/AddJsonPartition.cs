@@ -21,7 +21,8 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 return false;
             }
 
-            ((BundleBuildingContext) p_Context).AddJsonPartition(Name!, FilePath);
+            using var s_Reader = FilePath.OpenText();
+            ((BundleBuildingContext) p_Context).AddJsonPartition(s_Reader, Name!);
 
             return true;
         }
