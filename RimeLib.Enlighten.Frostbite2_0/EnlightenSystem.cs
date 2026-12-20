@@ -58,6 +58,24 @@ public class EnlightenSystem : IFbSerializable
     {
     }
 
+    /// <summary>
+    /// The meta data from the fields another version of Enlighten has in the same place, its first <see cref="MetaDataSize"/>
+    /// bytes, with what the solver of Frostbite 2 has at the others.
+    /// </summary>
+    /// <param name="p_Budget">The most points of a bucket, which the solver keeps room for spherical harmonics of.</param>
+    /// <param name="p_Environment">The resolution of the environment.</param>
+    /// <param name="p_Directional">Whether the light has directions.</param>
+    public static byte[] MetaDataOf(ReadOnlySpan<byte> p_Shared, int p_Budget, int p_Environment, int p_Directional)
+    {
+        var s_Meta = p_Shared[..MetaDataSize].ToArray();
+        BitConverter.TryWriteBytes(s_Meta.AsSpan(0x18), p_Budget);
+        BitConverter.TryWriteBytes(s_Meta.AsSpan(0x1C), 0);
+        // After the number of pixels.
+        BitConverter.TryWriteBytes(s_Meta.AsSpan(0x24), p_Directional);
+        BitConverter.TryWriteBytes(s_Meta.AsSpan(0x28), p_Environment);
+        return s_Meta;
+    }
+
     public EnlightenSystem(RimeReader p_Reader)
     {
         Deserialize(p_Reader);
