@@ -46,7 +46,7 @@ namespace RimeLib.Serialization.Frostbite2013_2.Ebx
             return new Game
             {
                 Name = p_GameName,
-                EngineType = EngineType.Frostbite2_0,
+                EngineType = EngineType.Frostbite2013_2,
                 Classes = m_Classes,
                 Enums = m_Enums,
             };
@@ -232,6 +232,9 @@ namespace RimeLib.Serialization.Frostbite2013_2.Ebx
             using var s_Reader = new RimeReader(new MemoryStream(s_Metadata), s_Endianness);
 
             var s_PartitionHeader = new StreamingPartitionHeader(s_Reader);
+
+            // The 56-byte header is padded to the next 16 bytes before the import table.
+            s_Reader.Align(16);
             s_Reader.Seek(s_PartitionHeader.ImportCount * ImportEntry.SizeOf, SeekOrigin.Current);
 
             var s_Strings = new Dictionary<uint, string>();
@@ -242,8 +245,7 @@ namespace RimeLib.Serialization.Frostbite2013_2.Ebx
             for (var i = 0; i < s_PartitionHeader.FieldDescriptorCount; ++i)
                 s_Fields.Add(new FieldDescriptor(s_Reader, s_Strings));
 
-            s_Reader.Align(16);
-
+            // Unlike Frostbite 2, type descriptors follow the field descriptors with no padding.
             var s_Types = new List<TypeDescriptor>((int)s_PartitionHeader.TypeDescriptorCount);
             for (var i = 0; i < s_PartitionHeader.TypeDescriptorCount; ++i)
                 s_Types.Add(new TypeDescriptor(s_Reader, s_Strings));
