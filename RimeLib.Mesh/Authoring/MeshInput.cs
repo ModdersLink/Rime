@@ -1,0 +1,20 @@
+using System.Collections.Generic;
+using RimeLib.Animation.Authoring;
+using RimeLib.Mesh.Sets;
+
+namespace RimeLib.Mesh.Authoring;
+
+/// <summary>
+/// One part as the Blender export contract writes it. Slots index <see cref="MeshInput.SlotNames"/>, one per triangle.
+/// Joints and Weights hold four source joints and weights per vertex. A skinned part without both follows the reference joint.
+/// </summary>
+public sealed record MeshPart(string Id, float[] Positions, float[] Normals, float[] Uv, int[] Indices, int[] Slots,
+    int[]? Joints = null, float[]? Weights = null);
+
+/// <summary>
+/// Name is the MeshSet name (the caller passes "&lt;asset name&gt;_Mesh"). Kind selects the mesh type. A skinned mesh needs
+/// Joints, the animation build's joint map: unweighted parts follow its reference joint. A composite mesh draws each part under the part index of its position in Parts.
+/// </summary>
+public sealed record MeshInput(string Name, IReadOnlyList<MeshPart> Parts, IReadOnlyList<string> SlotNames,
+    MeshKind Kind = MeshKind.Rigid, JointMap? Joints = null);
+
