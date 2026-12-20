@@ -6,8 +6,7 @@ using RimeLib.Cmd.Contexts;
 using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite.Core;
-using RimeLib.Mesh;
-using RimeLib.Serialization;
+using RimeLib.Mesh.Sets;
 using RimeLib.Texture;
 
 namespace RimeLib.Cmd
@@ -98,7 +97,7 @@ namespace RimeLib.Cmd
                 return null;
             }
 
-            var s_PartitionConverter = EngineInterfaceRegistry.Create<IPartitionConverter>(s_Mounter.GetEngineType());
+            var s_PartitionConverter = s_BaseContext.PartitionsOf(s_Mounter).Reader;
 
             ITextureConverter? s_TextureConverter = null;
             try
@@ -112,18 +111,18 @@ namespace RimeLib.Cmd
                 p_Log.WriteLine($"WARN: no texture converter ({s_Ex.Message}). Texture chunks will not be resolved.");
             }
 
-            IMeshConverter? s_MeshConverter = null;
+            IMeshSetCodec? s_MeshCodec = null;
             try
             {
-                s_MeshConverter = EngineInterfaceRegistry.Create<IMeshConverter>(s_SbBuildingContext.EngineType);
+                s_MeshCodec = EngineInterfaceRegistry.Create<IMeshSetCodec>(s_SbBuildingContext.EngineType);
             }
             catch (Exception s_Ex)
             {
                 // Same as textures: without it every mesh ships without its streamed geometry.
-                p_Log.WriteLine($"WARN: no mesh converter ({s_Ex.Message}). Mesh chunks will not be resolved.");
+                p_Log.WriteLine($"WARN: no mesh codec ({s_Ex.Message}). Mesh chunks will not be resolved.");
             }
 
-            var s_Scanner = new AssetReferenceScanner(s_Mounter, s_PartitionConverter, s_TextureConverter, s_MeshConverter)
+            var s_Scanner = new AssetReferenceScanner(s_Mounter, s_PartitionConverter, s_TextureConverter, s_MeshCodec)
             {
                 BindMeshVariationTextures = p_Context.BindMeshVariationTextures,
             };
@@ -131,7 +130,7 @@ namespace RimeLib.Cmd
             var s_Closure = new PartitionClosure(p_Context, s_Mounter, s_Scanner, p_SkipPrefixes.ToArray(), p_Log);
             s_Closure.WarnOnPartialMount(p_Log);
             s_Closure.CollectExclusions();
-            Timed("mvdb index", () => { MeshVariationDbIndex.Build(s_Mounter, p_Log); return 0; });
+            Timed("mvdb index", () => { MeshVariationDbIndex.Build(s_Mounter, s_PartitionConverter, p_Log); return 0; });
             return s_Closure;
         }
 

@@ -70,12 +70,12 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             }
             else if (Partition != null)
             {
-                var s_Deriver = new RegistryDeriver(s_Mounter, p_N => s_Partitions.GetValueOrDefault(p_N), s_Partitions.Keys);
+                var s_Deriver = new RegistryDeriver(s_Mounter, s_BaseContext.PartitionsOf(s_Mounter).Reader, p_N => s_Partitions.GetValueOrDefault(p_N), s_Partitions.Keys);
                 s_Content = s_Deriver.ReachedContent(Partition.ToLowerInvariant()).Content;
             }
             else
             {
-                var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(s_SbContext.EngineType);
+                var s_Converter = s_BaseContext.PartitionsOf(s_Mounter).Reader;
                 s_Content = s_Partitions.SelectMany(p_P =>
                 {
                     try { return s_Converter.FromPartitionObject(p_P.Key, p_P.Value).Instances.Where(p_I => p_I != null); }

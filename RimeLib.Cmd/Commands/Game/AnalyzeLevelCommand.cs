@@ -9,7 +9,7 @@ using RimeLib.Cmd.Contexts;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
-using RimeLib.Mesh;
+using RimeLib.Mesh.Sets;
 using RimeLib.Serialization;
 using RimeLib.Shader;
 using RimeLib.Texture;
@@ -100,14 +100,14 @@ namespace RimeLib.Cmd.Commands.Game
                 return false;
             }
 
-            var s_PartitionConverter = EngineInterfaceRegistry.Create<IPartitionConverter>(s_Engine);
+            var s_PartitionConverter = ((GameContext)p_Context).Partitions.Reader;
             var s_Scanner = new AssetReferenceScanner(m_Mounter, s_PartitionConverter,
-                TryCreate<ITextureConverter>(s_Engine, p_Writer), TryCreate<IMeshConverter>(s_Engine, p_Writer));
+                TryCreate<ITextureConverter>(s_Engine, p_Writer), TryCreate<IMeshSetCodec>(s_Engine, p_Writer));
             m_Scanner = s_Scanner;
             m_Converter = s_PartitionConverter;
             m_Indexes = TryCreate<ILevelIndexes>(s_Engine, p_Writer);
 
-            MeshVariationDbIndex.Build(m_Mounter, p_Writer);
+            MeshVariationDbIndex.Build(m_Mounter, s_PartitionConverter, p_Writer);
 
             // 1. Which bundles of the level hold which items.
             foreach (var s_Bundle in s_Bundles)
