@@ -1,72 +1,64 @@
-using System;
-using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using RimeLib.Terrain.Frostbite2013_2.Frostbite;
-using Frostbite2MaskScaleMethod = RimeLib.Terrain.Frostbite2_0.Frostbite.VisualTerrain.MeshScatteringMaskScaleMethod;
-using Frostbite2ScatteringType = RimeLib.Terrain.Frostbite2_0.Frostbite.VisualTerrain.MeshScatteringType;
+using RimeLib.Terrain.Resources;
 
 namespace RimeLib.Terrain.Frostbite2013_2;
 
 /// <summary>
-/// This engine's mesh scattering as Frostbite 2's: the meshes growing on each terrain layer, and the draws that
-/// render where they grow. Where this engine keeps a value per quality level, the high level's is taken.
+/// This engine's visual terrain as another engine takes it: its settings and the meshes growing on each terrain layer.
+/// Where this engine keeps a value per quality level, the high level's is taken.
 /// </summary>
 public static class MeshScatteringConverter
 {
     /// <summary>The quality level taken of what is kept per level: low, medium, high, ultra.</summary>
     private const int c_Quality = 2;
 
-    /// <summary>The scattering types of a layer that grow at the quality level taken, or none when the whole layer grows nothing.</summary>
-    public static Frostbite2ScatteringType[] Types(VisualTerrainLayer p_Layer, int p_Index, Func<string, string> p_Name, TextWriter p_Log)
+    public static VisualTerrainConversion Conversion(VisualTerrain p_Terrain)
     {
-        var s_Types = new List<Frostbite2ScatteringType>();
-        foreach (var s_Type in p_Layer.ScatteringTypes)
+        var s_Conversion = new VisualTerrainConversion
         {
-            // The target divides by what the levels add up to, and its fixup reads the mesh unchecked.
-            if (!s_Type.Enabled[c_Quality] || s_Type.Density[c_Quality] <= 0 || s_Type.SpawnLevelCounts[c_Quality] == 0 || s_Type.MeshName.Length == 0)
-            {
-                p_Log.WriteLine($"SCATTER: layer {p_Index} '{s_Type.MeshName}' does not grow at the quality level taken.");
-                continue;
-            }
+            MeshScatteringCellFov = p_Terrain.MeshScatteringCellFov,
+            MeshScatteringCellMaskSamplesPerSide = p_Terrain.MeshScatteringCellMaskSamplesPerSide,
+            MeshScatteringInstancePoolSize = p_Terrain.MeshScatteringInstancePoolSize,
+            MeshScatteringInstanceDrawBufferSize = p_Terrain.MeshScatteringInstanceDrawBufferSize,
+            MeshScatteringScaleFactor = p_Terrain.MeshScatteringScaleFactors[c_Quality],
+            ResourcePatchFov = p_Terrain.ResourcePatchFov,
+            ResourceLodScale = p_Terrain.ResourceLodScale,
+            ResourceTriangleSizeMin = p_Terrain.ResourceTriangleSizeMin,
+            TextureDetailFalloffCurve = p_Terrain.TextureDetailFalloffCurve,
+            TextureDetailFalloffDistance = p_Terrain.TextureDetailFalloffDistance,
+            TextureDetailFalloffFactor = p_Terrain.TextureDetailFalloffFactor,
+            TextureInvisibleDetailReductionFactor = p_Terrain.TextureInvisibleDetailReductionFactor,
+            TextureOccludedDetailReductionFactor = p_Terrain.TextureOccludedDetailReductionFactor,
+            LayerVirtualTexture = p_Terrain.Layers.Select((_, i) => i != p_Terrain.VirtualTextureDisableTerrainLayerIndex).ToList(),
+        };
 
-            var s_Converted = Type(s_Type, p_Name);
-            var s_Lost = Lost(s_Type);
-            p_Log.WriteLine($"SCATTER: layer {p_Index} '{s_Converted.MeshName}', {s_Converted.Density} per m2 at level(s) {s_Converted.FirstSpawnLevel}-{s_Converted.FirstSpawnLevel + s_Converted.SpawnLevelCount - 1}" +
-                (s_Lost.Length > 0 ? "; not carried: " + s_Lost : ""));
-            s_Types.Add(s_Converted);
+        for (var s_Layer = 0; s_Layer < p_Terrain.Layers.Length; ++s_Layer)
+        {
+            var s_Types = p_Terrain.Layers[s_Layer].ScatteringTypes;
+            for (var s_Index = 0; s_Index < s_Types.Length; ++s_Index)
+            {
+                var s_Type = s_Types[s_Index];
+                if (!s_Type.Enabled[c_Quality])
+                {
+                    s_Conversion.Warnings.Add($"Layer {s_Layer} '{s_Type.MeshName}' does not grow at the quality level taken.");
+                    continue;
+                }
+
+                s_Conversion.Scattering.Add(Type(s_Type, s_Layer, s_Index));
+                if (Lost(s_Type) is { Length: > 0 } s_Lost)
+                    s_Conversion.Warnings.Add($"Layer {s_Layer} '{s_Type.MeshName}' does not carry {s_Lost}.");
+            }
         }
 
-        return s_Types.ToArray();
+        return s_Conversion;
     }
 
-    /// <summary>
-    /// The target's mask scale method: which masks its shader reads, in the order it was built for, and the layers it
-    /// writes out. The destruction mask flag is the resource's here.
-    /// </summary>
-    public static Frostbite2MaskScaleMethod MaskScale(RimeLib.Terrain.Frostbite2_0.Frostbite.VisualTerrain.MeshScatteringMaskScaleMethod p_Method,
-        bool p_DestructionMask, Func<string, string> p_Name) => new()
+    private static VisualTerrainScattering Type(MeshScatteringType p_Type, int p_Layer, int p_Index) => new()
     {
-        MaskedTerrainLayerIndices = p_Method.MaskedTerrainLayerIndices,
-        OutputLayerOrder = p_Method.OutputLayerOrder,
-        ShaderName = p_Name(p_Method.ShaderName),
-        DestructionMaskEnable = p_DestructionMask,
-        Level = p_Method.Level,
-    };
-
-    /// <summary>
-    /// The method the target draws a type's instances with: by a transform, or for a mesh the vertex shader turns to the
-    /// camera by a place and scale, each with a value after it for the terrain's normal and one for its colour.
-    /// </summary>
-    public static int Instancing(Frostbite2ScatteringType p_Type) => (p_Type.BillboardingGpuAccelleration ? 5 : 1) + p_Type.InstanceType;
-
-    /// <summary>A buffer size of the visual terrain at the quality level taken: the target has no factor of its own for it.</summary>
-    public static uint Scaled(uint p_Size, VisualTerrain p_Terrain) =>
-        (uint)MathF.Ceiling(p_Size * MathF.Max(1, p_Terrain.MeshScatteringScaleFactors[c_Quality]));
-
-    private static Frostbite2ScatteringType Type(MeshScatteringType p_Type, Func<string, string> p_Name) => new()
-    {
-        MeshName = p_Name(p_Type.MeshName),
+        Layer = p_Layer,
+        Index = p_Index,
+        MeshName = p_Type.MeshName,
         VariationAssetNameHash = p_Type.VariationAssetNameHash,
         Density = p_Type.Density[c_Quality],
         // This engine has the quality in the density itself, the target scales one that is not locked.
@@ -92,7 +84,7 @@ public static class MeshScatteringConverter
         // This engine only has billboards turned by the vertex shader.
         BillboardingEnable = p_Type.BillboardingEnable,
         BillboardingGpuAccelleration = p_Type.BillboardingEnable,
-        // None, the terrain's normal, its normal and colour; the target has neither atlas tiles nor wind per instance.
+        // None, the terrain's normal, its normal and colour; neither atlas tiles nor wind per instance are carried.
         InstanceType = p_Type.InstanceDataMode switch { 1 or 2 => 1, 3 => 2, _ => 0 },
         GroundClampBoundingBoxEnable = p_Type.GroundClampBoundingBoxEnable,
     };

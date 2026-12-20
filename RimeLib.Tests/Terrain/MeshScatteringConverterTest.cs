@@ -8,7 +8,6 @@ using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.IO;
 using RimeLib.Terrain.Frostbite2_0;
-using RimeLib.Terrain.Frostbite2013_2;
 using RimeLib.Terrain.Frostbite2013_2.Frostbite;
 using Xunit;
 using Target = RimeLib.Terrain.Frostbite2_0.Frostbite.VisualTerrain;
@@ -74,11 +73,12 @@ public class MeshScatteringConverterTest
         Assert.True(s_Visual.Serialize(out var s_VisualData));
         Assert.True(s_Combinations.Serialize(out var s_CombinationData));
 
-        var s_Data = new TerrainConverter().ConvertVisualTerrain(new Resource(s_VisualData, ResourceType.VisualTerrain), new Resource(s_CombinationData, ResourceType.VisualTerrain),
-            "tree", "decals", "surface", p_Name => p_Name.Replace("from/", "to/"), false, p_Scattering, EngineType.Frostbite2_0, TextWriter.Null);
-        var s_Result = new Target.VisualTerrain();
-        s_Result.Deserialize(s_Data);
-        return s_Result;
+        var s_Reader = new RimeLib.Terrain.Frostbite2013_2.VisualTerrainReader();
+        Assert.True(s_Reader.ReadVisualTerrain(new Resource(s_VisualData, ResourceType.VisualTerrain), null!, out var s_VisualInfo));
+        Assert.True(s_Reader.ReadLayerCombinations(new Resource(s_CombinationData, ResourceType.TerrainLayerCombinations), out var s_CombinationInfo));
+
+        return TemplateVisualTerrain.FromSource(s_VisualInfo!, s_CombinationInfo!, "tree", "decals", "surface", p_Name => p_Name.Replace("from/", "to/"),
+            false, p_Scattering, TextWriter.Null);
     }
 
     [Fact]
@@ -146,7 +146,7 @@ public class MeshScatteringConverterTest
     {
         var s_Type = new Target.MeshScatteringType { BillboardingGpuAccelleration = p_Billboard, InstanceType = (sbyte)p_InstanceType };
 
-        Assert.Equal((int)p_Method, MeshScatteringConverter.Instancing(s_Type));
+        Assert.Equal((int)p_Method, TemplateVisualTerrain.Instancing(s_Type));
     }
 
     [Fact]
