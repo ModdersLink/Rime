@@ -6,13 +6,13 @@ using System.IO.Compression;
 using System.Linq;
 using System.Xml.Linq;
 using RimeLib.Terrain.Frostbite2_0.Frostbite;
-using BuildMode = RimeLib.Terrain.Frostbite2013_2.TerrainMaskTreeBuilder.BuildMode;
-using NodeUsage = RimeLib.Terrain.Frostbite2013_2.TerrainMaskTreeBuilder.NodeUsage;
+using BuildMode = RimeLib.Terrain.Frostbite2_0.BuildMode;
+using NodeUsage = RimeLib.Terrain.Frostbite2_0.NodeUsage;
 using ColorTree = RimeLib.Terrain.Frostbite2013_2.Frostbite.TerrainColorTree;
 
 namespace RimeLib.Terrain.Frostbite2013_2;
 
-// A port of the engine's terrain colour tree pipeline: how the terrain pipeline turns the TerrainData's
+// A port of Frostbite's terrain colour tree build: how the terrain pipeline turns the TerrainData's
 // colour raster into a TerrainColorTreeAsset (its settings: tile size from StreamingTileSamplesPerSide >>
 // colour blurriness plus 2 * the tile border width, atlas aligned to 128, coverage from the elevation raster's root, skip
 // levels), how the engine builds the tree (colour tree setup ->
@@ -26,8 +26,8 @@ namespace RimeLib.Terrain.Frostbite2013_2;
 // in rows, copied into a NodeSamplesPerSide-square atlas slot.
 //
 // The BC1 compressor: the ISPC texture compressor is off, so the engine runs NVTT's production-quality DXT1
-// compressor (squish's weighted cluster fit; a single-colour block goes to optimal single-colour tables). Neither NVTT nor
-// its squish fork is in the engine source tree, so that part is a port of libsquish's ClusterFit (one iteration, uniform
+// compressor (squish's weighted cluster fit; a single-colour block goes to optimal single-colour tables). Rime has
+// neither NVTT nor its squish fork, so that part is a port of libsquish's ClusterFit (one iteration, uniform
 // metric, as NVTT's default colour weights) and of the single-colour table method; see BlockCompressor.
 
 /// <summary>A RasterQuadtreeNodeData of the colour raster. Children in the engine's order (offsets x 0,1,1,0 / z 0,0,1,1).</summary>

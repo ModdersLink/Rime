@@ -71,6 +71,14 @@ public sealed class TerrainMaskNode
 
     /// <summary>In the order they are painted, lowest layer first.</summary>
     public List<TerrainLayerMask> Layers { get; } = new();
+
+    public bool Pruned { get; set; }
+
+    /// <summary>Whether the tree keeps the node's samples instead of streaming them.</summary>
+    public bool Persistent { get; set; }
+
+    public int NonTrivialSubtileCount { get; set; }
+    public int NonTrivialPersistentSubtileCountRecursive { get; set; }
 }
 
 /// <summary>How much of one layer covers part of a mask node.</summary>
@@ -89,4 +97,9 @@ public sealed class TerrainLayerMask
     /// covers the whole part.
     /// </summary>
     public byte[]? Samples { get; set; }
+
+    public bool IsLeaf { get; set; }
+
+    /// <summary>Which cells of the part the layer covers at all, a bit per cell of each grid level.</summary>
+    public byte[] CoverageGridStack { get; set; } = [];
 }

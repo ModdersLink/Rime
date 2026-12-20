@@ -6,14 +6,11 @@ using System.Linq;
 using System.Numerics;
 using System.Xml.Linq;
 using RimeLib.Terrain.Frostbite2_0.Frostbite;
-using BuildMode = RimeLib.Terrain.Frostbite2013_2.TerrainMaskTreeBuilder.BuildMode;
-using NodeUsage = RimeLib.Terrain.Frostbite2013_2.TerrainMaskTreeBuilder.NodeUsage;
-using HfTree = RimeLib.Terrain.Frostbite2013_2.Frostbite.HeightfieldTree;
-using HfNode = RimeLib.Terrain.Frostbite2013_2.Frostbite.HeightfieldTreeNode;
+using RimeLib.Terrain.Frostbite2_0.Frostbite.Heightfield;
 
-namespace RimeLib.Terrain.Frostbite2013_2;
+namespace RimeLib.Terrain.Frostbite2_0;
 
-// A port of the engine's heightfield tree pipeline: how the terrain build turns the TerrainData into
+// A port of Frostbite's heightfield tree build: how the terrain build turns the TerrainData into
 // a HeightfieldTreeAsset, how the heightfield tree is built from the
 // elevation raster (setup:
 // shape the tree to the source nodes, read the leaf tiles, fill inner nodes bottom up;
@@ -23,10 +20,10 @@ namespace RimeLib.Terrain.Frostbite2013_2;
 // This is the "old path" (the tiled heightfield tree pipeline switched off), which does the whole
 // build in one tree.
 //
-// Not ported, because the 2013.2 node format has no place for them or the inputs are absent in our levels:
+// Not ported, because the 2013.2 node format has no place for them or the inputs are absent in the converted levels:
 //  - the patch's highest shadow angle cosine: the 2013.2 node has no such float.
-//  - holes from the non-physics layer: our levels have no such raster; ContainsHoles stays false.
-//  - the user density map: our levels' TerrainData has none.
+//  - holes from the non-physics layer: the converted levels have no such raster; ContainsHoles stays false.
+//  - the user density map: the converted levels' TerrainData has none.
 
 /// <summary>A RasterQuadtreeNodeData of the elevation raster. Children in the engine's order (offsets x 0,1,1,0 / z 0,0,1,1).</summary>
 public sealed class HeightfieldSourceNode
@@ -213,6 +210,29 @@ public sealed class HeightfieldTreeSettings
     /// <summary>HeightfieldTreeAsset.DummyDensityMapEnable: the terrain build sets it false. True fills every density map with 128.</summary>
     public bool DummyDensityMapEnable { get; set; }
 
+    /// <summary>Whether nodes carry density maps. Frostbite 2013.2 trees do, Frostbite 2 trees have no place for them.</summary>
+    public bool DensityMapEnable { get; set; } = true;
+
+    /// <summary>
+    /// Whether nodes carry occluder grids computed from their samples; otherwise the grids lie flat at the bottom of
+    /// the world and hide nothing. A terrain with holes needs that: Frostbite 2 draws every occluder cell, so a cell
+    /// between ground and a hole becomes a wall down to zero that hides what is inside or behind the hole.
+    /// </summary>
+    public bool OccluderGridsEnable { get; set; } = true;
+
+    /// <summary>
+    /// Whether samples below about 0.1 m are raised, so that Havok does not read the ground there as a hole. Frostbite 2
+    /// has no terrain holes, and its trees keep samples at zero.
+    /// </summary>
+    public bool HeightfieldMaxFilterEnable { get; set; } = true;
+
+    /// <summary>
+    /// Whether disabled nodes still take their source samples, so that their parents and the borders of their
+    /// neighbours are made from them. Frostbite 2 trees are built this way. The disabled nodes themselves are never
+    /// written.
+    /// </summary>
+    public bool DisabledNodesKeepData { get; set; }
+
     /// <summary>
     /// Not what the engine does: it applies skip levels but never marks the first valid level persistent,
     /// so with skip levels and the streaming build mode no node is persistent. Set to also run that engine function after
@@ -231,7 +251,7 @@ public sealed class HeightfieldTreeSettings
     /// HeightfieldBlurriness and AdditionalBlurriness is not recorded; it is taken as all HeightfieldBlurriness, which
     /// gives the same tree). Skip levels and build mode are not recorded either and keep their defaults.
     /// </summary>
-    public static HeightfieldTreeSettings FromTemplate(HfTree p_Template)
+    public static HeightfieldTreeSettings FromTemplate(HeightfieldTreeBase p_Template)
     {
         var s_Pot = p_Template.NodeSamplesPerSide - 2 * p_Template.NodeBorderWidth - 1;
         return new HeightfieldTreeSettings
@@ -240,6 +260,7 @@ public sealed class HeightfieldTreeSettings
             HeightfieldBlurriness = (uint)p_Template.ResourceBlurrinessFactorExponent,
             AdditionalBlurriness = 0,
             StreamingTileSamplesPerSide = s_Pot << p_Template.ResourceBlurrinessFactorExponent,
+            DensityMapEnable = p_Template.DensityMapNodeSamplesPerSide > 0,
         };
     }
 }
@@ -336,11 +357,12 @@ public sealed class HeightfieldBuildResult
         Nodes().FirstOrDefault(p_N => p_N.ID.Level == p_Level && p_N.ID.IndexX == p_X && p_N.ID.IndexY == p_Y);
 
     /// <summary>
-    /// Writes the header fields the pipeline derives and the node tree into <paramref name="p_Target"/>. Fields the
-    /// pipeline takes straight from the TerrainData (atlas sample counts, physics settings, the PS3 RSX settings) are left
-    /// as the target has them.
+    /// Writes the header fields the pipeline derives and the node tree into <paramref name="p_Target"/>, a Frostbite 2
+    /// tree: no density maps, no skipped node count, and no flags or children after a node with neither data nor a skip.
+    /// Fields the pipeline takes straight from the TerrainData (atlas sample counts, physics settings, the PS3 RSX
+    /// settings) are left as the target has them.
     /// </summary>
-    public void WriteTo(HfTree p_Target)
+    public void WriteTo(HeightfieldTree p_Target)
     {
         p_Target.NodeSamplesPerSide = NodeSamplesPerSide;
         p_Target.NodeBorderWidth = NodeBorderWidth;
@@ -350,43 +372,24 @@ public sealed class HeightfieldBuildResult
         p_Target.WorldScaleY = WorldSizeY / 65535.0f;
         p_Target.MinMaxStackDepth = MinMaxStackDepth;
         p_Target.OccluderGridStackDepth = OccluderGridStackDepth;
-        p_Target.DensityMapNodeSamplesPerSide = DensityMapNodeSamplesPerSide;
-        p_Target.DensityMapBorderWidth = DensityMapBorderWidth;
-        p_Target.DensityMapNodeSamplesPerSidePot = DensityMapNodeSamplesPerSidePot;
-        p_Target.DensityMapResolutionRatio = DensityMapResolutionRatio;
         p_Target.NodeCount = NodeCount;
-        p_Target.PersistentNodeCount = PersistentNodeCount;
+        p_Target.PersistentNodeCount = PersistentNodeCount + PersistentDedicatedServerNodeCount;
         p_Target.PersistentDedicatedServerNodeCount = PersistentDedicatedServerNodeCount;
-        p_Target.SkippedNodeCount = SkippedNodeCount;
         p_Target.LevelMax = LevelMax;
-
-        // HeightfieldTreeBase.ComputeStackSizes
-        p_Target.MinMaxStackSize = 0;
-        for (var i = 0; i < MinMaxStackDepth; ++i)
-        {
-            var s_Side = (1u << ((int)MinMaxStackDepth - 1)) >> i;
-            p_Target.MinMaxStackSize += 2 * s_Side * s_Side;
-        }
-        p_Target.OccluderGridStackSize = 0;
-        for (var i = 0; i < OccluderGridStackDepth; ++i)
-        {
-            var s_Side = ((1u << ((int)OccluderGridStackDepth - 1)) >> i) + 1;
-            p_Target.OccluderGridStackSize += s_Side * s_Side;
-        }
+        p_Target.ComputeStackSizes();
 
         uint s_FirstFree = 1;
         p_Target.RootNode = ToNode(Root, ref s_FirstFree);
     }
 
-    private static HfNode ToNode(HeightfieldBuiltNode p_Node, ref uint p_FirstFree)
+    private static HeightfieldTreeNode ToNode(HeightfieldBuiltNode p_Node, ref uint p_FirstFree)
     {
-        var s_Node = new HfNode
+        var s_Node = new HeightfieldTreeNode
         {
             ID = new QuadtreeNodeId(p_Node.ID),
             Disabled = p_Node.Disabled,
             HasBeenPruned = p_Node.Skipped,
             HasData = p_Node.HasData,
-            PartialNonPhysics = p_Node.ContainsHoles,
             HasPersistent = p_Node.Persistent,
         };
         s_Node.BoundingBox.min.x = p_Node.BoundingBoxMin[0];
@@ -406,16 +409,14 @@ public sealed class HeightfieldBuildResult
             s_Node.Flags |= (ushort)RasterTreeNodeFlags.CanBeStreamedIn;
         else if (s_Node.HasBeenPruned)
             s_Node.Flags |= (ushort)RasterTreeNodeFlags.Pruned;
-
-        if (s_Node.HasBeenPruned)
-            s_Node.PrunedMinMaxData = TerrainHeightfieldBuilder.ToBytes(p_Node.MinMaxStack);
+        else
+            return s_Node;
 
         if (s_Node.HasData && s_Node.HasPersistent)
         {
             s_Node.EmbeddedData = TerrainHeightfieldBuilder.ToBytes(p_Node.Samples!);
             s_Node.MinMaxData = TerrainHeightfieldBuilder.ToBytes(p_Node.MinMaxStack);
             s_Node.OccluderGridData = TerrainHeightfieldBuilder.ToBytes(p_Node.OccluderGrids.SelectMany(p_G => p_G).ToArray());
-            s_Node.DensityMapData = (byte[])p_Node.DensityMap.Clone();
         }
 
         if (p_Node.Children.Length > 0)
@@ -448,7 +449,7 @@ public static class TerrainHeightfieldBuilder
         return s_Tree.Write();
     }
 
-    internal static byte[] ToBytes(ushort[] p_Values)
+    public static byte[] ToBytes(ushort[] p_Values)
     {
         var s_Bytes = new byte[p_Values.Length * 2];
         for (var i = 0; i < p_Values.Length; ++i)
@@ -933,7 +934,7 @@ public static class TerrainHeightfieldBuilder
             if (!Box.Overlap(p_Source.Coverage, p_Target.Raster.Coverage))
                 return;
 
-            if (p_Target.Usage != NodeUsage.Disabled && (p_Target.Raster.SamplesPerMeter >= p_Source.SamplesPerMeter || !p_Target.HasChildren))
+            if ((p_Target.Usage != NodeUsage.Disabled || m_Settings.DisabledNodesKeepData) && (p_Target.Raster.SamplesPerMeter >= p_Source.SamplesPerMeter || !p_Target.HasChildren))
             {
                 AllocateRasterDataWithDefaultValue(p_Target.Raster);
                 ResampleSubraster(p_Target.Raster, p_Source);
@@ -985,8 +986,11 @@ public static class TerrainHeightfieldBuilder
                 m_Log.Add("Heightfield has no data attached. Creating default low-resolution raster.");
 
             // Heights below the hole marker would read as holes in Havok; snap them up
-            var s_Epsilon = (ushort)(FloatToU16(0.1f * 0xffff / m_Asset.MaxHeight) + 2);
-            HeightfieldMaxFilter(m_Root, s_Epsilon);
+            if (m_Settings.HeightfieldMaxFilterEnable)
+            {
+                var s_Epsilon = (ushort)(FloatToU16(0.1f * 0xffff / m_Asset.MaxHeight) + 2);
+                HeightfieldMaxFilter(m_Root, s_Epsilon);
+            }
 
             GenerateMinMaxData(m_Root);
 
@@ -994,13 +998,15 @@ public static class TerrainHeightfieldBuilder
 
             GenerateOccluderGrid(m_Root);
 
-            // Density maps always on: the 2013.2 tree always carries density maps
-            m_DensityMapNodeBorderWidth = 1;
-            m_DensityMapResolutionRatio = 0.25f;
-            m_DensityMapNodeSamplesPerSidePot = (uint)(m_TargetSamplesPerSidePot * m_DensityMapResolutionRatio);
-            m_DensityMapNodeSamplesPerSide = m_DensityMapNodeSamplesPerSidePot + 2 * m_DensityMapNodeBorderWidth + 1;
-            GenerateDensityMapData(m_Root);
-            // User density map: not applied (our levels have none)
+            if (m_Settings.DensityMapEnable)
+            {
+                m_DensityMapNodeBorderWidth = 1;
+                m_DensityMapResolutionRatio = 0.25f;
+                m_DensityMapNodeSamplesPerSidePot = (uint)(m_TargetSamplesPerSidePot * m_DensityMapResolutionRatio);
+                m_DensityMapNodeSamplesPerSide = m_DensityMapNodeSamplesPerSidePot + 2 * m_DensityMapNodeBorderWidth + 1;
+                GenerateDensityMapData(m_Root);
+                // User density map: not applied (the converted levels have none)
+            }
 
             if (m_Settings.BuildMode == BuildMode.InlinePersistentRemoveRest)
                 PruneNonPersistent(m_Root);
@@ -1216,6 +1222,12 @@ public static class TerrainHeightfieldBuilder
                 return;
 
             var s_LevelCount = (int)m_OccluderGridLevelCount;
+            if (!m_Settings.OccluderGridsEnable)
+            {
+                p_Node.OccluderGrids = Enumerable.Range(0, s_LevelCount).Select(l => new ushort[((1 << l) + 1) * ((1 << l) + 1)]).ToList();
+                return;
+            }
+
             p_Node.OccluderGrids = Enumerable.Range(0, s_LevelCount).Select(_ => Array.Empty<ushort>()).ToList();
             var s_SizeX = p_Node.NonOverlappingWorldCoverage.SizeX;
             var s_WorldScaleY = m_ScaleFactorY;
@@ -1908,7 +1920,8 @@ public static class TerrainHeightfieldBuilder
                     s_Stream.Write(ToBytes(p_Node.MinMaxDatas[i]));
                 foreach (var s_Grid in p_Node.OccluderGrids)
                     s_Stream.Write(ToBytes(s_Grid));
-                s_Stream.Write(p_Node.DensityMapData.Data!);
+                if (m_Settings.DensityMapEnable)
+                    s_Stream.Write(p_Node.DensityMapData.Data!);
                 s_NodeData = s_Stream.ToArray();
                 if (!s_Persistent)
                     p_Streamed[s_Id] = s_NodeData;

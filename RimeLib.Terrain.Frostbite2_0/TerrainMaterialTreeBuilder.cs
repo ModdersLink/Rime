@@ -6,12 +6,11 @@ using System.Linq;
 using System.Xml.Linq;
 using RimeLib.Terrain.Frostbite2_0.Frostbite;
 using RimeLib.Terrain.Frostbite2_0.Frostbite.TerrainMaterial;
-using NodeUsage = RimeLib.Terrain.Frostbite2013_2.TerrainMaskTreeBuilder.NodeUsage;
 using MatTree = RimeLib.Terrain.Frostbite2_0.Frostbite.TerrainMaterial.TerrainMaterialTree;
 
-namespace RimeLib.Terrain.Frostbite2013_2;
+namespace RimeLib.Terrain.Frostbite2_0;
 
-// A port of the engine's terrain material tree pipeline (the non-tile "old path"): how
+// A port of Frostbite's terrain material tree build (the non-tile "old path"): how
 // the terrain build sets up the TerrainMaterialTreeAsset from the terrain's physics materials raster
 // (InlineAll, target tile = the raster's DataSamplesPerNodeSide, border 0, blurriness 0, SkipLevels 10000, Materials =
 // the raster's Materials, background = the terrain's background material), how the material tree
@@ -428,94 +427,9 @@ public static class TerrainMaterialTreeBuilder
     /// <summary>A node's data as the engine writes it: 4-bit indices, RLE-compressed per line.</summary>
     public static (byte[] Rle, ushort[] LineSizes) WriteNodeData(byte[] p_Samples, int p_SamplesPerSide)
     {
-        var s_Pairs = ConvertTo4Bit(p_Samples, p_SamplesPerSide, p_SamplesPerSide, p_SamplesPerSide, 0);
-        var s_Lines = RleCompress(s_Pairs, p_SamplesPerSide / 2, p_SamplesPerSide);
-        var s_Rle = s_Lines.SelectMany(p_L => p_L).ToArray();
-        return (s_Rle, s_Lines.Select(p_L => (ushort)p_L.Length).ToArray());
-    }
-
-    /// <summary>Packs to 4 bits: sample pairs, the even sample in the low nibble.</summary>
-    public static byte[] ConvertTo4Bit(byte[] p_Data, int p_DataWidth, int p_TargetWidth, int p_Height, int p_Shifts)
-    {
-        if ((p_TargetWidth & 1) != 0) throw new ArgumentException("Assumes an even width");
-        var s_Out = new byte[p_TargetWidth / 2 * p_Height];
-        var s_Offset = 0;
-        var s_Clamp = p_DataWidth - 1;
-        for (var y = 0; y < p_Height; ++y)
-            for (var x = 0; x < p_TargetWidth - 1; x += 2, ++s_Offset)
-            {
-                var s_P0 = (uint)p_Data[y * p_DataWidth + System.Math.Min(x, s_Clamp)] >> p_Shifts;
-                var s_P1 = (uint)p_Data[y * p_DataWidth + System.Math.Min(x + 1, s_Clamp)] >> p_Shifts;
-                s_Out[s_Offset] = (byte)(s_P0 | (s_P1 << 4));
-            }
-        return s_Out;
-    }
-
-    /// <summary>
-    /// The engine's RLE, one line per row: values are written as they come; two equal values in a row
-    /// are followed by how many more samples (beyond the first) the run reaches.
-    /// </summary>
-    public static List<byte[]> RleCompress(byte[] p_Data, int p_Width, int p_Height)
-    {
-        if (p_Width > 256) throw new ArgumentException($"Width: {p_Width}");
-        const uint c_None = ~0u;
-        var s_Lines = new List<byte[]>(p_Height);
-        for (var y = 0; y < p_Height; ++y)
-        {
-            var s_Line = new List<byte>(p_Width * 2);
-            uint s_P0 = c_None, s_P1 = c_None;
-            byte s_Count = 0;
-            for (var x = 0; x < p_Width; ++x)
-            {
-                uint s_V = p_Data[y * p_Width + x];
-                if (s_P0 == c_None)
-                    s_P0 = s_V;
-                else if (s_P1 == c_None)
-                    s_P1 = s_V;
-                else if (s_P0 == s_P1)
-                {
-                    if (s_Count == 0)
-                    {
-                        s_Line.Add((byte)s_P0);
-                        s_Line.Add((byte)s_P1);
-                        s_Count++;
-                    }
-
-                    if (s_P1 == s_V)
-                        s_Count++;
-                    else
-                    {
-                        s_Line.Add(s_Count);
-                        s_P0 = s_V;
-                        s_P1 = c_None;
-                        s_Count = 0;
-                    }
-                }
-                else
-                {
-                    s_Line.Add((byte)s_P0);
-                    s_P0 = s_P1;
-                    s_P1 = s_V;
-                }
-            }
-
-            // final entry on line
-            if (s_Count == 0)
-            {
-                s_Line.Add((byte)s_P0);
-                if (s_P1 != c_None)
-                    s_Line.Add((byte)s_P1);
-                if (s_P0 == s_P1)
-                    s_Line.Add(1);   // special case for two equal values last on line
-            }
-            else
-            {
-                s_Line.Add(s_Count);
-            }
-
-            s_Lines.Add(s_Line.ToArray());
-        }
-        return s_Lines;
+        var s_Packed = TerrainRle.PackRows(p_Samples, p_SamplesPerSide, p_SamplesPerSide);
+        var s_Rle = TerrainRle.Encode(s_Packed, TerrainRle.BytesPerLine(p_SamplesPerSide), p_SamplesPerSide, out var s_LineSizes);
+        return (s_Rle, s_LineSizes);
     }
 
     /// <summary>The node's sample pair plus the runtime's nibble select: the 4-bit slot at (x, y).</summary>
@@ -614,8 +528,7 @@ public static class TerrainMaterialTreeBuilder
             MinX -= p_Width; MinY -= p_Width; MaxX += p_Width; MaxY += p_Width;
         }
 
-        // Overlap is taken as inclusive (touching boxes overlap), InnerOverlap as strict, as in the mask tree port; the
-        // engine's Engine.Math definitions are not in the source tree. With inclusive overlap a non-disabled leaf without a
+        // Overlap is taken as inclusive (touching boxes overlap), InnerOverlap as strict, as in the mask tree port. With inclusive overlap a non-disabled leaf without a
         // tile that touches a painted tile gets an all-zero raster (slot 0) instead of staying empty (background).
         public static bool Overlap(Box p_A, Box p_B) =>
             p_A.MinX <= p_B.MaxX && p_B.MinX <= p_A.MaxX && p_A.MinY <= p_B.MaxY && p_B.MinY <= p_A.MaxY;
