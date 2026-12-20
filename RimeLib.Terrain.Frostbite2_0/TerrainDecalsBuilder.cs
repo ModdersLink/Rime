@@ -93,15 +93,6 @@ namespace RimeLib.Terrain.Frostbite2_0
 
         public TerrainDecalsResource Build() => m_Decals;
 
-        /// <summary>A block's vertices of a Frostbite 2 geometry and its indices into them.</summary>
-        public static (List<DecalVertex> Vertices, List<uint> Indices) BlockGeometry(DecalGeometry p_Geometry, DecalBlock p_Block)
-        {
-            var s_Vertices = p_Geometry.Vertices!.GetRange((int)p_Block.VertexBegin, (int)(p_Block.VertexEnd - p_Block.VertexBegin));
-            var s_Indices = p_Geometry.Indices.GetRange((int)p_Block.StartIndex, (int)p_Block.PrimitiveCount * 3)
-                .Select(p_Index => p_Index - p_Block.VertexBegin).ToList();
-            return (s_Vertices, s_Indices);
-        }
-
         private DecalGeometry Geometry(DecalGeometryKind p_Kind) =>
             p_Kind == DecalGeometryKind.Decal2d ? m_Decals.Geometry2d : m_Decals.Geometry3d;
     }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using RimeLib.Frostbite;
 using RimeLib.IO;
 using RimeLib.IO.Conversion;
@@ -74,6 +75,17 @@ namespace RimeLib.Terrain.Frostbite2_0
             DecalGeometryKind.Water => 36,   // 18 packed ushorts
             _ => throw new ArgumentOutOfRangeException(nameof(p_Kind)),
         };
+
+        public virtual (List<DecalVertex> Vertices, List<uint> Indices)? BlockGeometry(DecalGeometry p_Geometry, DecalBlock p_Block, DecalGeometryKind p_Kind)
+        {
+            if (p_Kind == DecalGeometryKind.Water)
+                return null;
+
+            var s_Vertices = p_Geometry.Vertices!.GetRange((int)p_Block.VertexBegin, (int)(p_Block.VertexEnd - p_Block.VertexBegin));
+            var s_Indices = p_Geometry.Indices.GetRange((int)p_Block.StartIndex, (int)p_Block.PrimitiveCount * 3)
+                .Select(p_Index => p_Index - p_Block.VertexBegin).ToList();
+            return (s_Vertices, s_Indices);
+        }
 
         public TerrainDecalsResource Read(RimeReader p_Reader)
         {

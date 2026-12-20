@@ -17,7 +17,24 @@ public class VisualTerrainDraw
     public string Shader { get; set; } = string.Empty;
     /// <summary>Which layers this draw blends, in order.</summary>
     public List<int> Layers { get; set; } = new();
-    /// <summary>2d draws paint the ground; 3d draws are the ones with world-space projection.</summary>
+    /// <summary>
+    /// 2d draws paint the ground; 3d draws are the ones with world-space projection; maskscale draws write the masks
+    /// mesh scattering reads.
+    /// </summary>
     public string Kind { get; set; } = string.Empty;
     public int Level { get; set; }
+
+    /// <summary>The index of the draw's layer combination in <see cref="VisualTerrainInfo.Combinations"/>.</summary>
+    public int Combination { get; set; }
+
+    /// <summary>A 2d draw's pass (fb::TerrainDrawPassType).</summary>
+    public int PassType { get; set; }
+
+    /// <summary>The layers a 3d draw draws directly.</summary>
+    public int DirectLayers { get; set; }
+
+    /// <summary>The layers a maskscale draw writes out, in order.</summary>
+    public List<int> OutputLayers { get; set; } = new();
+
+    public bool DestructionMask { get; set; }
 }

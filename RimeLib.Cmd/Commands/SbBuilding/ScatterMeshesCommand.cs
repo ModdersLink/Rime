@@ -31,11 +31,18 @@ namespace RimeLib.Cmd.Commands.SbBuilding
                 return false;
             }
 
-            var s_Converter = Require<ITerrainConverter>(s_Game.GetEngineType(), p_Writer);
-            if (s_Converter == null)
+            var s_Reader = Require<IVisualTerrain>(s_Game.GetEngineType(), p_Writer);
+            var s_Target = Require<ITemplateVisualTerrain>(s_Context.EngineType, p_Writer);
+            if (s_Reader == null || s_Target == null)
                 return false;
 
-            foreach (var (s_Name, s_Instancing) in s_Converter.ScatteredMeshes(s_Visual.FirstVariant, s_Context.EngineType))
+            if (!s_Reader.ReadVisualTerrain(s_Visual.FirstVariant, s_Game, out var s_Info) || s_Info?.Conversion is null)
+            {
+                p_Writer.WriteLine($"Visual terrain of {s_Game.GetEngineType()} is not converted.");
+                return false;
+            }
+
+            foreach (var (s_Name, s_Instancing) in s_Target.ScatteredMeshes(s_Info))
             {
                 var s_Key = s_Name.ToLowerInvariant();
                 if (!s_Context.ScatteredMeshes.TryGetValue(s_Key, out var s_Methods))

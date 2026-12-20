@@ -3,7 +3,6 @@ using System.IO;
 using System.Linq;
 using RimeLib.Frostbite;
 using RimeLib.Terrain.Frostbite2_0;
-using RimeLib.Terrain.Frostbite2013_2;
 using RimeLib.Terrain.Resources;
 using Xunit;
 
@@ -78,9 +77,10 @@ public class TerrainDecalShadersTest
             GeometryWater = new DecalGeometry(),
         };
 
-        var s_Converted = new TerrainConverter().ConvertDecals(s_Decals, EngineType.Frostbite2_0, p_S => p_Keeps && p_S == c_Road, TextWriter.Null);
+        var s_Converted = TemplateVisualTerrain.BlockGeometry(new RimeLib.Terrain.Frostbite2013_2.TerrainDecalsConverter(), EngineType.Frostbite2013_2,
+            s_Decals.Geometry3d, s_Block, DecalGeometryKind.Decal3d, p_Keeps);
 
-        Assert.Equal(3, s_Converted.Geometry3d.Vertices!.Count);
-        Assert.All(s_Converted.Geometry3d.Vertices, p_V => Assert.Equal(p_Expected, p_V.UserMasks));
+        Assert.Equal(3, s_Converted!.Value.Vertices.Count);
+        Assert.All(s_Converted.Value.Vertices, p_V => Assert.Equal(p_Expected, p_V.UserMasks));
     }
 }

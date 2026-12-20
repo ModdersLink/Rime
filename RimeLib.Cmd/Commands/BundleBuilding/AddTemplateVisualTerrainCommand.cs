@@ -109,6 +109,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 BundleResources = s_Bundle.GetResources(),
                 ScatteredMeshes = ((SbBuildingContext)s_Bundle.Parent!).DrawnScatteredMeshes,
                 OwnEngine = s_OwnGame?.GetEngineType() ?? s_Game.GetEngineType(),
+                OwnGame = s_OwnGame,
                 OwnVisual = s_OwnVisual?.FirstVariant,
                 OwnLayerCombinations = s_OwnCombinations?.FirstVariant,
                 OwnDecals = s_OwnDecals?.FirstVariant,

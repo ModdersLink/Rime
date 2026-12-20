@@ -28,6 +28,9 @@ public sealed class TemplateVisualTerrainRequest
     /// <summary>The engine of the terrain's own decals and visual terrain.</summary>
     public EngineType OwnEngine { get; init; }
 
+    /// <summary>The game the terrain's own visual terrain is in, when it is given.</summary>
+    public IEngineMounter? OwnGame { get; init; }
+
     /// <summary>The terrain's own decals, or null for decals with no geometry.</summary>
     public IResourceObject? OwnDecals { get; init; }
 
@@ -51,9 +54,18 @@ public sealed class TemplateVisualTerrainRequest
     public IReadOnlyCollection<string> ScatteredMeshes { get; init; } = [];
 }
 
+/// <summary>A mesh a terrain scatters, as its own engine names it, and the instancing method it is drawn with (fb::ShaderInstancingMethod).</summary>
+public readonly record struct ScatteredMesh(string Name, int Instancing);
+
 /// <summary>Gives a terrain the visuals of one of this engine's own terrains.</summary>
 public interface ITemplateVisualTerrain : IEngineInterface
 {
+    /// <summary>
+    /// The meshes another engine's visual terrain scatters in this engine's, each with every method it is drawn with.
+    /// <paramref name="p_Source"/> needs its <see cref="VisualTerrainInfo.Conversion"/>.
+    /// </summary>
+    IReadOnlyList<ScatteredMesh> ScatteredMeshes(VisualTerrainInfo p_Source);
+
     /// <summary>
     /// The visual terrain, decals and, where the bundle holds it, the streaming tree to add, or null
     /// when that cannot be done; what it did and why not are written to <paramref name="p_Log"/>.

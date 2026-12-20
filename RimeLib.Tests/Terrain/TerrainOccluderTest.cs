@@ -1,5 +1,7 @@
+using System.Linq;
+using RimeLib.Terrain.Frostbite2_0;
 using RimeLib.Terrain.Frostbite2_0.Frostbite.Heightfield;
-using RimeLib.Terrain.Frostbite2013_2;
+using RimeLib.Terrain.Resources;
 using Xunit;
 
 namespace RimeLib.Tests.Terrain;
@@ -7,23 +9,43 @@ namespace RimeLib.Tests.Terrain;
 public class TerrainOccluderTest
 {
     [Fact]
-    public void ClearsEveryNodesOccludersAndNothingElse()
+    public void HolesSinkToZeroAndFlattenTheOccluders()
     {
-        var s_Leaf = new HeightfieldTreeNode { OccluderGridData = [1, 2, 0, 0], EmbeddedData = [5, 6], MinMaxData = [7, 8] };
-        var s_Empty = new HeightfieldTreeNode();
-        var s_Root = new HeightfieldTreeNode
+        const int c_Side = 129;
+        var s_Layers = new TerrainLayers
         {
-            OccluderGridData = [3, 4, 5, 6],
-            Children = [new HeightfieldTreeNode { OccluderGridData = [9, 9, 9, 9], Children = [s_Leaf] }, s_Empty],
+            Height = new TerrainHeightmap
+            {
+                Width = c_Side,
+                Height = c_Side,
+                MinX = -64,
+                MinZ = -64,
+                Spacing = 1,
+                HeightScale = 1024f / 65535,
+                Samples = Enumerable.Repeat((ushort)20000, c_Side * c_Side).ToArray(),
+            },
+            Holes = new bool[c_Side * c_Side],
+            Settings = new TerrainSettings
+            {
+                UnblurredSamplesPerNodeSidePot = 128,
+                NodeSamplesPerSide = 133,
+                NodeBorderWidth = 2,
+                WorldSizeY = 1024,
+                ResourceAtlasSampleCountX = 2048,
+                ResourceAtlasSampleCountY = 2048,
+                PhysicsMetersPerSample = -1,
+            },
         };
+        s_Layers.Holes[64 * c_Side + 64] = true;
 
-        TerrainConverter.ClearOccluders(s_Root);
+        var (s_Bytes, _) = new TerrainWriter().Encode(s_Layers, "levels/x/terrain.streamingtree");
 
-        Assert.Equal(new byte[4], s_Root.OccluderGridData);
-        Assert.Equal(new byte[4], ((HeightfieldTreeNode)s_Root.Children[0]).OccluderGridData);
-        Assert.Equal(new byte[4], s_Leaf.OccluderGridData);
-        Assert.Equal(new byte[] { 5, 6 }, s_Leaf.EmbeddedData);
-        Assert.Equal(new byte[] { 7, 8 }, s_Leaf.MinMaxData);
-        Assert.Empty(s_Empty.OccluderGridData);
+        var s_Tree = new TerrainStreamingTree();
+        s_Tree.Deserialize(s_Bytes);
+        var s_Root = (HeightfieldTreeNode)s_Tree.HeightfieldTree!.HeightfieldRootNode!;
+        Assert.NotEmpty(s_Root.OccluderGridData);
+        Assert.All(s_Root.OccluderGridData, p_Byte => Assert.Equal(0, p_Byte));
+        Assert.Equal(0, s_Layers.Height.Samples[64 * c_Side + 64]);
+        Assert.NotEqual(0, s_Root.EmbeddedData[0]);
     }
 }
