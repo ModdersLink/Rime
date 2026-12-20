@@ -1,9 +1,12 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Newtonsoft.Json;
 using RimeLib;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
+using RimeLib.Content.Frostbite;
+using RimeLib.Frostbite;
 using RimeLib.Shader;
 
 namespace RimeLib.Cmd.Commands.Game
@@ -40,21 +43,13 @@ namespace RimeLib.Cmd.Commands.Game
                 return false;
             }
 
-            var s_Resolver = EngineInterfaceRegistry.Create<IShaderResolver>(s_Mounter.GetEngineType());
-            s_Resolver.Initialize(s_Resource.FirstVariant, s_Mounter);
-
-            // Reached by reflection, the same way DumpShaderDbCommand does, so this command does not
-            // depend on a version-specific shaderdb type.
-            var s_Container = s_Resolver.GetType().GetProperty("ShaderDatabaseContainer")?.GetValue(s_Resolver);
-            var s_Databases = s_Container?.GetType().GetProperty("Databases")?.GetValue(s_Container)
-                as System.Collections.IDictionary;
-
-            if (s_Databases == null)
+            if (s_Resource.FirstVariant.GetResourceType() is not (ResourceType.DxShaderDatabase or ResourceType.IShaderDatabase))
             {
                 p_Writer.WriteLine("No render-path databases in shaderdb.");
                 return false;
             }
 
+            var s_Paths = EngineInterfaceRegistry.Create<IShaderDatabaseBuilder>(s_Mounter.GetEngineType()).ReadShaders(s_Resource.FirstVariant.ReadAll(), s_Mounter);
             var s_Shaders = new Dictionary<string, List<string>>();
 
             // register -> texture, per shader.
@@ -65,76 +60,27 @@ namespace RimeLib.Cmd.Commands.Game
             // known from their material, instead of guessed at from filenames.
             var s_Registers = new Dictionary<string, Dictionary<string, string>>();
 
-            foreach (var s_Key in s_Databases.Keys)
+            foreach (var s_Path in s_Paths)
             {
-                var s_Db = s_Databases[s_Key];
-
-                if (s_Db!.GetType().GetProperty("Shaders")?.GetValue(s_Db) is not System.Collections.IDictionary s_Set)
-                    continue;
-
-                foreach (var s_ShaderKey in s_Set.Keys)
+                foreach (var s_Shader in s_Path.Shaders)
                 {
                     // Per render path: a shader translated for one keeps its template's textures in the others.
-                    var s_ShaderName = s_Databases.Count > 1 ? $"{s_Key}:{s_ShaderKey}" : s_ShaderKey?.ToString() ?? "";
-                    var s_Info = s_Set[s_ShaderKey];
-
-                    if (s_Info!.GetType().GetProperty("StreamableTextures")?.GetValue(s_Info) is not System.Array s_Textures)
-                        continue;
-
-                    var s_Names = new List<string>();
-
-                    foreach (var s_Texture in s_Textures)
-                    {
-                        var s_TextureName = s_Texture?.GetType().GetProperty("Name")?.GetValue(s_Texture)?.ToString();
-
-                        if (!string.IsNullOrWhiteSpace(s_TextureName))
-                            s_Names.Add(s_TextureName!);
-                    }
+                    var s_ShaderName = s_Paths.Count > 1 ? $"{s_Path.Name}:{s_Shader.Name}" : s_Shader.Name;
 
                     // The EXTERNAL slots too: a shader that streams nothing of its own can still
                     // declare parameters something else is expected to fill, and their names say
                     // what the surface actually wants ("external:Diffuse"). Without them a shader
                     // with no streamables looks like a shader with no textures.
-                    if (s_Info.GetType().GetProperty("StreamableExternalTextures")?.GetValue(s_Info) is System.Array s_External)
-                    {
-                        foreach (var s_Slot in s_External)
-                        {
-                            var s_Parameter = s_Slot?.GetType().GetProperty("ParameterName")?.GetValue(s_Slot)?.ToString();
-
-                            if (!string.IsNullOrWhiteSpace(s_Parameter))
-                                s_Names.Add("external:" + s_Parameter);
-                        }
-                    }
+                    var s_Names = s_Shader.StreamedTextures.Where(p_N => !string.IsNullOrWhiteSpace(p_N))
+                        .Concat(s_Shader.StreamedParameters.Where(p_N => !string.IsNullOrWhiteSpace(p_N)).Select(p_N => "external:" + p_N)).ToList();
 
                     var s_ByRegister = new Dictionary<string, string>();
-
-                    if (s_Info.GetType().GetProperty("Solutions")?.GetValue(s_Info) is System.Array s_Solutions)
+                    foreach (var s_Solution in s_Shader.Solutions)
+                    foreach (var s_Constants in new[] { s_Solution.PixelConstants, s_Solution.VertexConstants })
+                    foreach (var s_Texture in s_Constants?.Textures ?? [])
                     {
-                        foreach (var s_Solution in s_Solutions)
-                        {
-                            foreach (var s_Which in new[] { "PixelConstants", "VertexConstants" })
-                            {
-                                var s_Constants = s_Solution?.GetType().GetProperty(s_Which)?.GetValue(s_Solution);
-
-                                if (s_Constants?.GetType().GetProperty("Textures")?.GetValue(s_Constants)
-                                        is not System.Array s_Constant)
-                                    continue;
-
-                                foreach (var s_Entry in s_Constant)
-                                {
-                                    var s_TexName = s_Entry?.GetType().GetProperty("Name")?.GetValue(s_Entry)?.ToString();
-                                    var s_Reg = s_Entry?.GetType().GetProperty("Index")?.GetValue(s_Entry);
-
-                                    if (string.IsNullOrWhiteSpace(s_TexName) || s_Reg == null)
-                                        continue;
-
-                                    var s_RegKey = System.Convert.ToInt32(s_Reg).ToString();
-
-                                    if (!s_ByRegister.ContainsKey(s_RegKey))
-                                        s_ByRegister[s_RegKey] = s_TexName!;
-                                }
-                            }
-                        }
+                        if (!string.IsNullOrWhiteSpace(s_Texture.Name))
+                            s_ByRegister.TryAdd(s_Texture.Register.ToString(), s_Texture.Name);
                     }
 
                     if (s_ByRegister.Count > 0 && !s_Registers.ContainsKey(s_ShaderName))
