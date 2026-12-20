@@ -28,12 +28,10 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 return false;
             }
 
-            var s_SbBuildingContext = (SbBuildingContext)s_BundleContext.Parent!;
-            var s_BaseContext = (BaseContext)s_SbBuildingContext.Parent!;
-            var s_Mounter = s_BaseContext.GetMounters().Values.FirstOrDefault();
+            var s_Mounter = ((SbBuildingContext)s_BundleContext.Parent!).Target?.Game;
             if (s_Mounter == null)
             {
-                p_Writer.WriteLine("strip_sblevel_chunks: no mounter found.");
+                p_Writer.WriteLine("strip_sblevel_chunks: no game of the superbundle's engine mounted.");
                 return false;
             }
 

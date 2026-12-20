@@ -36,26 +36,6 @@ namespace RimeLib.Cmd.Contexts
             }
         }
 
-        internal class MemoryReader : IReadableObject
-        {
-            private readonly byte[] m_Data;
-
-            public MemoryReader(byte[] p_Data)
-            {
-                m_Data = p_Data;
-            }
-
-            public RimeReader GetReader()
-            {
-                return new RimeReader(new MemoryStream(m_Data));
-            }
-
-            public long GetSize()
-            {
-                return m_Data.Length;
-            }
-        }
-
         internal class ChunkFileReader : FileReader, IChunkObject
         {
             private readonly string? m_AssetName;
@@ -135,6 +115,19 @@ namespace RimeLib.Cmd.Contexts
 
         public EngineType EngineType;
 
+        /// <summary>The mounted game this superbundle is built for, whose content converted content uses; none where no game of its engine is mounted.</summary>
+        internal (int Id, IEngineMounter Game)? Target { get; }
+
+        /// <summary>The partition reader and writer of <see cref="Target"/>, or the engine's own without one.</summary>
+        internal GamePartitions Partitions { get; }
+
+        /// <summary>The partition reader and writer of mounted game <paramref name="p_Id"/> when it has this engine, otherwise <see cref="Partitions"/>.</summary>
+        internal GamePartitions PartitionsOf(int p_Id)
+        {
+            var s_Base = (BaseContext)Parent!;
+            return s_Base.GetMounters().TryGetValue(p_Id, out var s_Game) && s_Game.GetEngineType() == EngineType ? s_Base.PartitionsOf(s_Game) : Partitions;
+        }
+
         /// <summary>Per level partition built so far, the meshes its mesh variation database's keys cover.</summary>
         internal Dictionary<string, IReadOnlyCollection<string>> DerivedMeshes { get; } = new(StringComparer.OrdinalIgnoreCase);
 
@@ -154,6 +147,12 @@ namespace RimeLib.Cmd.Contexts
         /// not see each other's partitions, so each converts its own.
         /// </summary>
         internal string? SharedConversionBundle { get; set; }
+
+        /// <summary>
+        /// The subsets of the MeshSets the shared bundle converted, by source name, in the layouts they are written in:
+        /// a later bundle does not write the mesh again, so its material variations draw these subsets as they are.
+        /// </summary>
+        internal Dictionary<string, IReadOnlyList<RimeLib.Toolkit.Conversion.ConvertedSubset>> ConvertedMeshSubsets { get; } = new(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>
         /// How the converted partitions' materials map to this engine's, once a converted closure
@@ -234,10 +233,14 @@ namespace RimeLib.Cmd.Contexts
 
         protected SuperbundleBuilder m_Builder;
 
-        public SbBuildingContext(BaseContext p_Parent, EngineType p_EngineType, string p_OutPath, string p_SbName, bool p_Cas = false)
+        /// <param name="p_Target">The mounted game of the engine the superbundle is built for, when there is one.</param>
+        public SbBuildingContext(BaseContext p_Parent, EngineType p_EngineType, string p_OutPath, string p_SbName, bool p_Cas,
+            (int Id, IEngineMounter Game)? p_Target)
         {
             Parent = p_Parent;
             EngineType = p_EngineType;
+            Target = p_Target;
+            Partitions = p_Target is var (_, s_Game) ? p_Parent.PartitionsOf(s_Game) : GamePartitions.Unbound(p_EngineType);
             m_OutPath = p_OutPath;
             m_SbName = p_SbName;
 
@@ -352,9 +355,7 @@ namespace RimeLib.Cmd.Contexts
             }
             // A cas build gets a catalog membership probe, so a noncas source can ship as a bare sha1 ref whenever
             // the player's own catalog already holds the identical stored frame.
-            var s_Catalog = !p_NoCasRefs && Parent is BaseContext s_BaseContext
-                ? RimeLib.Toolkit.Building.SuperbundleOutput.CatalogOf(s_BaseContext.GetMounters().Values, EngineType)
-                : null;
+            var s_Catalog = p_NoCasRefs ? null : Target?.Game;
             foreach (var s_Warning in RimeLib.Toolkit.Building.SuperbundleOutput.Write(m_Builder, m_OutPath, m_SbName, s_Catalog))
                 p_Writer.WriteLine($"Warning: {s_Warning}");
         }

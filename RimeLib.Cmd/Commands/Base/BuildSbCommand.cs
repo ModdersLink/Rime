@@ -1,6 +1,8 @@
 ﻿using System.IO;
+using System.Linq;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
+using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Utils;
 
@@ -21,8 +23,16 @@ namespace RimeLib.Cmd.Commands.Base
         [CommandArgument(Description = "Build this as a content addressable storage superbundle.", Optional = true)]
         public bool Cas { get; set; }
 
+        [CommandArgument(Description = "The id of the mounted game the superbundle is built for, whose content converted content uses. " +
+                                       "Needed only when several games of the engine are mounted.", Optional = true)]
+        public int Target { get; set; }
+
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
         {
+            var s_Base = (BaseContext)p_Context;
+            if (!TryGetTarget(s_Base, p_Writer, out var s_Target))
+                return false;
+
             try
             {
                 OutputPath!.Create();
@@ -49,7 +59,35 @@ namespace RimeLib.Cmd.Commands.Base
             }
 
             // Create a new sb building context and replace our current one with it.
-            p_Context = new SbBuildingContext((BaseContext) p_Context, Engine, OutputPath!.FullName, Name!, Cas);
+            p_Context = new SbBuildingContext(s_Base, Engine, OutputPath!.FullName, Name!, Cas, s_Target);
+            return true;
+        }
+
+        /// <summary>The mounted game given as the target, or the only one of the engine; none where no game of the engine is mounted.</summary>
+        private bool TryGetTarget(BaseContext p_Base, TextWriter p_Writer, out (int Id, IEngineMounter Game)? p_Target)
+        {
+            p_Target = null;
+            if (Target != 0)
+            {
+                if (!p_Base.TryGetMounterById(Target, out var s_Game) || s_Game!.GetEngineType() != Engine)
+                {
+                    p_Writer.WriteLine($"No game of engine '{Engine}' is mounted as {Target}.");
+                    return false;
+                }
+
+                p_Target = (Target, s_Game!);
+                return true;
+            }
+
+            var s_Games = p_Base.GetMounters().Where(p_M => p_M.Value.GetEngineType() == Engine).ToList();
+            if (s_Games.Count > 1)
+            {
+                p_Writer.WriteLine($"Games {string.Join(", ", s_Games.Select(p_M => p_M.Key))} are of engine '{Engine}': give the id of the one the superbundle is built for.");
+                return false;
+            }
+
+            if (s_Games.Count == 1)
+                p_Target = (s_Games[0].Key, s_Games[0].Value);
             return true;
         }
     }
