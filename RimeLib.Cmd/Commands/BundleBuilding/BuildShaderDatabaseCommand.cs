@@ -55,8 +55,8 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
             // A cached build for the same inputs: this bundle's partitions, the meshes the mesh variation databases cover
             // (what is drawn through them changes with those, not with the partitions' names) and what the others draw.
-            // "drawn-v2": a shaderless material counts the default mesh shader (DrawnShaders)
-            var s_CacheKey = BuildCache.Key("shaderdb", new[] { "drawn-v2", s_Name, AllSolutions.ToString(), Always ?? "" }
+            // "drawn-v2": a shaderless material counts the default mesh shader (DrawnShaders); "v3": pixel programs are regenerated
+            var s_CacheKey = BuildCache.Key("shaderdb", new[] { "drawn-v3", s_Name, AllSolutions.ToString(), Always ?? "" }
                 .Concat(s_BundleContext.GetPartitions().Keys.Select(p_N => p_N.ToLowerInvariant()).OrderBy(p_N => p_N, StringComparer.Ordinal))
                 .Append("--")
                 .Concat(s_SbContext.DerivedMeshes.SelectMany(p_D => p_D.Value.Select(p_M => p_D.Key.ToLowerInvariant() + "|" + p_M)).OrderBy(p_N => p_N, StringComparer.Ordinal))
@@ -96,7 +96,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             var s_KeySets = s_Sources.Select(p_S => p_S.Keys).ToList();
 
             var s_Partitions = s_BundleContext.GetPartitions().Keys.Select(p_N => p_N.ToLowerInvariant()).ToHashSet();
-            var s_Used = DrawnShaders.Of(s_BundleContext, s_Mounter, s_Index.IsShader);
+            var s_Used = DrawnShaders.Of(s_BundleContext, s_Mounter, s_BaseContext.PartitionsOf(s_Mounter).Reader, s_Index.IsShader);
             p_Writer.WriteLine($"[t] drawn {s_Sw.Elapsed.TotalSeconds:0.0} s");
             var s_Others = s_SbContext.DrawnShaders.Where(p_N => !s_Used.Contains(p_N)).ToHashSet();
             s_Used.UnionWith(s_Others);
@@ -142,8 +142,8 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 return s_NewPath || p_S.Keys.Overlaps(s_WantedKeys);
             }).ToList();
             p_Writer.WriteLine($"[t] sources: {s_Read.Count} of {s_Sources.Count} hold a shader it needs or start a render path");
-            // and a merge already made from the same: kept by those inputs
-            var s_BuildKey = BuildCache.Key("shaderdb-merge", new[] { "v1", AllSolutions.ToString() }
+            // and a merge already made from the same: kept by those inputs ("v2": pixel programs are regenerated)
+            var s_BuildKey = BuildCache.Key("shaderdb-merge", new[] { "v2", AllSolutions.ToString() }
                 .Concat(s_Read.Select(p_S => p_S.Name)).Append("--").Concat(s_Shaders));
             byte[] s_Data;
             List<string> s_Missing;

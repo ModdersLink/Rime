@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
 using RimeLib.Content.Frostbite;
+using RimeLib.Frostbite;
 using RimeLib.Shader;
 
 namespace RimeLib.Cmd.Commands.BundleBuilding
@@ -133,18 +134,12 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 return false;
             }
 
-            byte[] Read(Content.Mounting.IResourceObject p_Resource)
-            {
-                using var s_Reader = p_Resource.GetReader();
-                return s_Reader.ReadBytes((int)s_Reader.Length);
-            }
-
             var s_Converter = EngineInterfaceRegistry.Create<IShaderDatabaseConverter>(s_Engine);
-            var s_Converted = s_ByDatabase.Select(p_G => s_Converter.Convert(Read(s_SourceResource.FirstVariant), p_G.ToDictionary(p_S => p_S.Key, p_S => p_S.Value),
+            var s_Converted = s_ByDatabase.Select(p_G => s_Converter.Convert(s_SourceResource.FirstVariant.ReadAll(), p_G.ToDictionary(p_S => p_S.Key, p_S => p_S.Value),
                 s_Index.Databases[p_G.Key].Load(), s_SbContext.EngineType, Moved, p_Writer)).ToList();
 
             // The converted shaders, then the built database's: a shader both games have under one name draws as converted.
-            var s_Data = Read(s_Built);
+            var s_Data = s_Built.ReadAll();
             var s_Keys = s_Builder.GetShaderKeys(s_Data);
             var s_Names = s_Keys.Where(s_Index.Names.ContainsKey).Select(p_K => s_Index.Names[p_K]).Concat(s_Shaders.Values.Select(p_S => p_S.Name)).ToList();
             var s_Merged = s_Builder.Build([.. s_Converted.Select(p_C => (Func<byte[]>)(() => p_C)), () => s_Data], s_Names, false, p_Writer, out var s_Missing);

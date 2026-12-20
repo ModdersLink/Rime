@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using fb;
 using RimeLib.Frostbite;
+using RimeLib.Shader.Frostbite2_0;
 using RimeLib.Shader.Frostbite2013_2.Frostbite;
 using BaseContainer = RimeLib.Shader.Frostbite2_0.Frostbite.ShaderDatabaseContainer;
 using BaseDatabase = RimeLib.Shader.Frostbite2_0.Frostbite.ShaderDatabase;
@@ -20,6 +21,9 @@ using Declaration = RimeLib.Shader.Frostbite2_0.Frostbite.ShaderGeometryDeclarat
 using ShaderConstant = RimeLib.Shader.Frostbite2_0.Frostbite.ShaderConstant;
 using ConstantFunctions = RimeLib.Shader.Frostbite2_0.Frostbite.Functions.ShaderConstantFunctionData;
 using TextureFunctions = RimeLib.Shader.Frostbite2_0.Frostbite.Functions.ShaderTextureFunctionData;
+using SourceMode = fb.Render.ShaderRenderMode;
+using SourceInstancing = fb.Render.ShaderInstancingMethod;
+using SourceSpace = fb.Render.ShaderGeometrySpace;
 
 namespace RimeLib.Shader.Frostbite2013_2;
 
@@ -101,6 +105,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
             p_Log.WriteLine($"render path {s_Path}: {s_Into.ShaderInfos.Count} shader(s), {s_Into.Solutions.Count} solution(s) converted.");
         }
 
+        PixelRegeneration.Run(s_Result);
         return s_Result.Serialize(out var s_Data) ? s_Data : [];
     }
 
@@ -184,8 +189,12 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
                 $"{s_Writer.Translated} with a translated pixel shader.");
         }
 
+        PixelRegeneration.Run(s_Result);
         return s_Result.Serialize(out var s_Data) ? s_Data : [];
     }
+
+    public TranslatedPixelShader? Translate(ShaderSolutionPixel p_Source, ShaderSolutionPixel p_Target, out string? p_Failure) =>
+        PixelShaderTranslation.Translate(p_Source, p_Target, out p_Failure);
 
     public CarriedShaders ConvertWhole(byte[] p_Source, IReadOnlyList<CarriedShader> p_Shaders, SceneReflection? p_Reflection, EngineType p_Target,
         Func<string, string> p_MoveName, TextWriter p_Log)
@@ -220,6 +229,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
             s_Result.Databases.Add(s_Path, s_Into);
         }
 
+        PixelRegeneration.Run(s_Result);
         return new CarriedShaders(s_Result.Serialize(out var s_Data) ? s_Data : [],
             s_States.Where(p_S => p_S.Value.Count > 0).ToDictionary(p_S => p_S.Key, p_S => (IReadOnlySet<CarriedState>)p_S.Value),
             s_Result.Databases.Values.SelectMany(p_D => p_D.Declarations).GroupBy(p_D => p_D.Hash)
@@ -433,7 +443,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
             foreach (var s_Solution in p_Info.Solutions.Cast<ShaderSolution>())
             {
                 if (s_Solution.VertexPermutation != null && s_Solution.PixelPermutation != null && s_Solution.GeometryPermutation == null && s_Solution.HullPermutation == null &&
-                    Instancing((ShaderSolutionState)s_Solution.State) != c_WorldTransformInstanceData &&
+                    ((ShaderSolutionState)s_Solution.State).Instancing != SourceInstancing.ShaderInstancingMethod_WorldTransform4x3FloatInstanceData4x2Half &&
                     State((ShaderSolutionState)s_Solution.State, s_Key, s_Solution.SurfaceType, 0) is { Mode: ShaderRenderMode.ShaderRenderMode_DeferredShadingEmissive } s_State)
                     s_Glowing.Add((s_Solution, s_State));
             }
@@ -624,7 +634,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
             var s_Key = RimeLib.Frostbite.Utils.HashQuickLowerCase(p_Name);
             var s_Solutions = new List<ushort>();
             var s_Drawn = new List<CarriedState>();
-            var s_Plain = p_Info.Solutions.Any(p_S => Instancing((ShaderSolutionState)p_S.State) == c_WorldTransform);
+            var s_Plain = p_Info.Solutions.Any(p_S => ((ShaderSolutionState)p_S.State).Instancing == SourceInstancing.ShaderInstancingMethod_WorldTransform4x3Float);
             // What is laid over the screen is drawn once, so it is taken at the best quality it has; what is in the world at the lowest.
             var s_Quality = p_Info.Solutions.Select(p_S => (ShaderSolutionState)p_S.State).Where(OnScreen).Select(p_S => p_S.Quality).DefaultIfEmpty().Max();
             foreach (var s_Solution in p_Info.Solutions.Cast<ShaderSolution>())
@@ -634,7 +644,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
                     continue;
 
                 var s_Bytecode = s_Solution.VertexPermutation.ShaderBytecode;
-                if (Instancing((ShaderSolutionState)s_Solution.State) == c_WorldTransformInstanceData)
+                if (((ShaderSolutionState)s_Solution.State).Instancing == SourceInstancing.ShaderInstancingMethod_WorldTransform4x3FloatInstanceData4x2Half)
                 {
                     // Frostbite 2 draws a particle's mesh by its transform alone, in the shader's own solution for that if it has one.
                     if (s_Plain || WithoutInstanceData(s_State.GeometryDeclarationHash) is not { } s_Declaration ||
@@ -651,7 +661,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
                     WholePixel(s_Solution, s_State, p_Reflection, p_Name) is not var (s_Pixel, s_PixelConstants))
                     return [];
 
-                if (Instancing((ShaderSolutionState)s_Solution.State) == c_WorldTransformInstanceData)
+                if (((ShaderSolutionState)s_Solution.State).Instancing == SourceInstancing.ShaderInstancingMethod_WorldTransform4x3FloatInstanceData4x2Half)
                 {
                     var s_Permutation = m_Into.VertexPermutations[(int)s_Vertex];
                     s_Permutation.InputSignatureBytecode = VertexShaderPort.SignatureWithoutInstanceData(s_Permutation.InputSignatureBytecode);
@@ -811,29 +821,16 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
         private static readonly byte[] c_Multisamples = [1, 2, 4];
 
         /// <summary>
-        /// The state as Frostbite 2 draws scattering in it, into the g-buffer or the shadows, null for any other: instanced by a
-        /// transform or a place and scale, each with up to two values after it. The packed word is laid out as for <see cref="State"/>.
+        /// The state as Frostbite 2 draws scattering in it, into the g-buffer or the shadows, null for any other
+        /// (<see cref="CarriedStates.DrawsScattered"/>).
         /// </summary>
         private static BaseState? ScatteredState(ShaderSolutionState p_State, uint p_Key)
         {
-            var s_Packed = p_State.PackedState;
-            ShaderRenderMode? s_Mode = (s_Packed >> 8 & 0xF) switch
-            {
-                2 => ShaderRenderMode.ShaderRenderMode_ZOnly,
-                3 => ShaderRenderMode.ShaderRenderMode_DeferredShadingGBufferLayout0,
-                _ => null,
-            };
-            ShaderInstancingMethod? s_Instancing = Instancing(p_State) switch
-            {
-                >= 1 and <= 3 and var s_Same => (ShaderInstancingMethod)s_Same,
-                6 => ShaderInstancingMethod.ShaderInstancingMethod_ObjectTranslationScaleHalf,
-                7 => ShaderInstancingMethod.ShaderInstancingMethod_ObjectTranslationScaleHalfInstanceData4x1Half,
-                8 => ShaderInstancingMethod.ShaderInstancingMethod_ObjectTranslationScaleHalfInstanceData4x2Half,
-                _ => null,
-            };
-            if (s_Mode is not { } s_DrawMode || s_Instancing is not { } s_DrawInstancing || (s_Packed & 0xF0FF) != 0 || p_State.PackedFlags != 0 ||
-                p_State.Quality != c_ScatteringQuality || p_State.OutdoorLightMultisampleCount > 1 || p_State.TessellationShaderFragmentNameHash != 0 ||
-                p_State.VertexShaderFragmentNameHash is not (c_Wind or c_WindBillboard))
+            if (p_State.ColorScaleAndTechnique != 0 || p_State.PackedFlags != 0 || p_State.Quality != c_ScatteringQuality ||
+                p_State.OutdoorLightMultisampleCount > 1 || p_State.TessellationShaderFragmentNameHash != 0 ||
+                p_State.VertexShaderFragmentNameHash is not (c_Wind or c_WindBillboard) ||
+                TargetMode(p_State.RenderMode) is not { } s_Mode || TargetInstancing(p_State.Instancing) is not { } s_Instancing ||
+                !CarriedStates.DrawsScattered(s_Mode, s_Instancing, (ShaderSkinningMethod)p_State.Skinning))
                 return null;
 
             return new BaseState
@@ -841,9 +838,9 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
                 SurfaceShaderNameHash = p_Key,
                 VertexShaderFragmentNameHash = p_State.VertexShaderFragmentNameHash,
                 GeometryDeclarationHash = p_State.GeometryDeclarationHash,
-                Mode = s_DrawMode,
-                InstancingMethod = s_DrawInstancing,
-                GeometrySpace = (ShaderGeometrySpace)(s_Packed >> 22 & 3),
+                Mode = s_Mode,
+                InstancingMethod = s_Instancing,
+                GeometrySpace = (ShaderGeometrySpace)p_State.Space,
                 BoolPermutation = p_State.BoolPermutation,
                 OutdoorLightEnable = p_State.OutdoorLightEnable,
                 OutdoorLightShadowmapMethod = p_State.OutdoorLightShadowmapMethod,
@@ -852,10 +849,41 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
             };
         }
 
-        /// <summary>The methods that give an instance its transform, the second with two values of its own after it.</summary>
-        private const uint c_WorldTransform = 4, c_WorldTransformInstanceData = 5;
+        /// <summary>The source's render mode as Frostbite 2 numbers it, null where Frostbite 2 has no such mode.</summary>
+        private static ShaderRenderMode? TargetMode(SourceMode p_Mode) => p_Mode switch
+        {
+            SourceMode.ShaderRenderMode_Default => ShaderRenderMode.ShaderRenderMode_Default,
+            SourceMode.ShaderRenderMode_DynamicEnvmap => ShaderRenderMode.ShaderRenderMode_DynamicEnvmap,
+            SourceMode.ShaderRenderMode_ZOnly => ShaderRenderMode.ShaderRenderMode_ZOnly,
+            SourceMode.ShaderRenderMode_DeferredShadingGBufferLayout0 => ShaderRenderMode.ShaderRenderMode_DeferredShadingGBufferLayout0,
+            SourceMode.ShaderRenderMode_DeferredShadingGBufferLayout1 => ShaderRenderMode.ShaderRenderMode_DeferredShadingGBufferLayout1,
+            SourceMode.ShaderRenderMode_DeferredShadingEmissive => ShaderRenderMode.ShaderRenderMode_DeferredShadingEmissive,
+            SourceMode.ShaderRenderMode_DeferredShadingUnlit => ShaderRenderMode.ShaderRenderMode_DeferredShadingUnlit,
+            SourceMode.ShaderRenderMode_VelocityVector => ShaderRenderMode.ShaderRenderMode_VelocityVector,
+            SourceMode.ShaderRenderMode_DistortionVector => ShaderRenderMode.ShaderRenderMode_DistortionVector,
+            SourceMode.ShaderRenderMode_AmbientOcclusionVolume => ShaderRenderMode.ShaderRenderMode_AmbientOcclusionVolume,
+            SourceMode.ShaderRenderMode_DebugMulti => ShaderRenderMode.ShaderRenderMode_DebugMulti,
+            _ => null,
+        };
 
-        private static uint Instancing(ShaderSolutionState p_State) => p_State.PackedState >> 16 & 0xF;
+        /// <summary>
+        /// The source's instancing method as Frostbite 2 numbers it, null where Frostbite 2 has no such method. A world
+        /// transform with two values of an instance after it is drawn by its transform alone (<see cref="AddWhole"/>).
+        /// </summary>
+        private static ShaderInstancingMethod? TargetInstancing(SourceInstancing p_Method) => p_Method switch
+        {
+            SourceInstancing.ShaderInstancingMethod_None => ShaderInstancingMethod.ShaderInstancingMethod_None,
+            SourceInstancing.ShaderInstancingMethod_ObjectTransform4x3Half => ShaderInstancingMethod.ShaderInstancingMethod_ObjectTransform4x3Half,
+            SourceInstancing.ShaderInstancingMethod_ObjectTransform4x3InstanceData4x1Half => ShaderInstancingMethod.ShaderInstancingMethod_ObjectTransform4x3InstanceData4x1Half,
+            SourceInstancing.ShaderInstancingMethod_ObjectTransform4x3InstanceData4x2Half => ShaderInstancingMethod.ShaderInstancingMethod_ObjectTransform4x3InstanceData4x2Half,
+            SourceInstancing.ShaderInstancingMethod_WorldTransform4x3Float or SourceInstancing.ShaderInstancingMethod_WorldTransform4x3FloatInstanceData4x2Half =>
+                ShaderInstancingMethod.ShaderInstancingMethod_WorldTransform4x3Float,
+            SourceInstancing.ShaderInstancingMethod_ObjectTranslationScaleHalf => ShaderInstancingMethod.ShaderInstancingMethod_ObjectTranslationScaleHalf,
+            SourceInstancing.ShaderInstancingMethod_ObjectTranslationScaleHalfInstanceData4x1Half => ShaderInstancingMethod.ShaderInstancingMethod_ObjectTranslationScaleHalfInstanceData4x1Half,
+            SourceInstancing.ShaderInstancingMethod_ObjectTranslationScaleHalfInstanceData4x2Half => ShaderInstancingMethod.ShaderInstancingMethod_ObjectTranslationScaleHalfInstanceData4x2Half,
+            SourceInstancing.ShaderInstancingMethod_DxBuffer => ShaderInstancingMethod.ShaderInstancingMethod_DxBuffer,
+            _ => null,
+        };
 
         /// <summary>A declaration without the two values of an instance, or null if it does not end in them.</summary>
         private Declaration? WithoutInstanceData(uint p_Hash)
@@ -879,46 +907,29 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
         }
 
         /// <summary>
-        /// The state as Frostbite 2 draws in it, null where it does not: a see-through surface by default or into the
-        /// emissive pass, a decal into the g-buffer, of which both write the normal and the colour alike, at the one
-        /// quality given. The packed word is, from its lowest bits, the colour scale
-        /// and technique (8 bits), then the mode, the skinning and the instancing method (4 each), the object
-        /// lighting and the geometry space (2 each).
+        /// The state as Frostbite 2 draws in it, null where it does not (<see cref="CarriedStates.DrawsWhole"/>), at the
+        /// one quality given. A decal is one of a see-through decal shader or in the source's decal layout, which writes
+        /// the normal and the colour alike.
         /// </summary>
         private static BaseState? State(ShaderSolutionState p_State, uint p_Key, SurfaceShaderType p_Surface, uint p_Quality)
         {
-            var s_Packed = p_State.PackedState;
-            ShaderRenderMode? s_Mode = (s_Packed >> 8 & 0xF) switch
-            {
-                0 => ShaderRenderMode.ShaderRenderMode_Default,
-                3 when p_Surface == SurfaceShaderType.SurfaceShaderType_TransparentDecal ||
-                       p_State.GeometryDeclarationHash == DecalLayout.c_Source && p_State.OutdoorLightMultisampleCount <= 1 => ShaderRenderMode.ShaderRenderMode_DeferredShadingGBufferLayout0,
-                7 => ShaderRenderMode.ShaderRenderMode_DeferredShadingEmissive,
-                _ => null,
-            };
-            ShaderInstancingMethod? s_Instancing = (s_Packed >> 16 & 0xF) switch
-            {
-                <= c_WorldTransform and var s_Same => (ShaderInstancingMethod)s_Same,
-                c_WorldTransformInstanceData => ShaderInstancingMethod.ShaderInstancingMethod_WorldTransform4x3Float,
-                6 => ShaderInstancingMethod.ShaderInstancingMethod_ObjectTranslationScaleHalf,
-                7 => ShaderInstancingMethod.ShaderInstancingMethod_ObjectTranslationScaleHalfInstanceData4x1Half,
-                8 => ShaderInstancingMethod.ShaderInstancingMethod_ObjectTranslationScaleHalfInstanceData4x2Half,
-                10 => ShaderInstancingMethod.ShaderInstancingMethod_DxBuffer,
-                _ => null,
-            };
-            if (s_Mode is not { } s_DrawMode || s_Instancing is not { } s_DrawInstancing || (s_Packed & 0xFF) != 0 || p_State.PackedFlags != 0 ||
-                p_State.Quality != p_Quality || p_State.TessellationShaderFragmentNameHash != 0 || p_State.VertexShaderFragmentNameHash != 0)
+            var s_Decal = p_Surface == SurfaceShaderType.SurfaceShaderType_TransparentDecal ||
+                          p_State.GeometryDeclarationHash == DecalLayout.c_Source && p_State.OutdoorLightMultisampleCount <= 1;
+            if (p_State.ColorScaleAndTechnique != 0 || p_State.PackedFlags != 0 || p_State.Quality != p_Quality ||
+                p_State.TessellationShaderFragmentNameHash != 0 || p_State.VertexShaderFragmentNameHash != 0 ||
+                TargetMode(p_State.RenderMode) is not { } s_Mode || !CarriedStates.DrawsWhole(s_Mode, s_Decal) ||
+                TargetInstancing(p_State.Instancing) is not { } s_Instancing)
                 return null;
 
             return new BaseState
             {
                 SurfaceShaderNameHash = p_Key,
                 GeometryDeclarationHash = p_State.GeometryDeclarationHash == DecalLayout.c_Source ? DecalLayout.Target.Hash : p_State.GeometryDeclarationHash,
-                Mode = s_DrawMode,
-                SkinningMethod = (ShaderSkinningMethod)(s_Packed >> 12 & 0xF),
-                InstancingMethod = s_DrawInstancing,
-                ObjectLighting = (ShaderObjectLighting)(s_Packed >> 20 & 3),
-                GeometrySpace = (ShaderGeometrySpace)(s_Packed >> 22 & 3),
+                Mode = s_Mode,
+                SkinningMethod = (ShaderSkinningMethod)p_State.Skinning,
+                InstancingMethod = s_Instancing,
+                ObjectLighting = (ShaderObjectLighting)p_State.Lighting,
+                GeometrySpace = (ShaderGeometrySpace)p_State.Space,
                 BoolPermutation = p_State.BoolPermutation,
                 OutdoorLightEnable = p_State.OutdoorLightEnable,
                 OutdoorLightShadowmapMethod = p_State.OutdoorLightShadowmapMethod,
@@ -933,7 +944,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
             p_State.GeometryDeclarationHash == DecalLayout.Target.Hash ? SurfaceShaderType.SurfaceShaderType_TransparentDecal : p_Surface;
 
         /// <summary>Whether the state draws in the screen's space rather than in the world's.</summary>
-        private static bool OnScreen(ShaderSolutionState p_State) => (ShaderGeometrySpace)(p_State.PackedState >> 22 & 3) == ShaderGeometrySpace.ShaderGeometrySpace_Screen;
+        private static bool OnScreen(ShaderSolutionState p_State) => p_State.Space == SourceSpace.ShaderGeometrySpace_Screen;
 
         /// <summary>The vertex shader, reading its instances, bones and fade as Frostbite 2 gives them, and a decal's vertices as it lays them out.</summary>
         private long? WholeVertex(VertexShaderPermutation p_Permutation, byte[] p_Bytecode, BaseState p_State, string p_Name)
@@ -1010,7 +1021,13 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
 
             if (Surface(p_Solution.SurfaceType, p_State) != p_Solution.SurfaceType)
             {
-                s_Pixel.ShaderBytecode = DecalPixelShader.Cover(s_From.ShaderBytecode);
+                if (DecalPixelShader.Cover(s_From.ShaderBytecode, out var s_Failure) is not { } s_Covered)
+                {
+                    m_Log.WriteLine($"  {p_Name}: {s_Failure}; not carried over.");
+                    return null;
+                }
+
+                s_Pixel.ShaderBytecode = s_Covered;
                 s_Pixel.Guid = new RimeLib.Frostbite.Core.GUID(new Guid(System.Security.Cryptography.MD5.HashData(s_Pixel.ShaderBytecode)));
             }
 
@@ -1052,7 +1069,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
 
             // A terrain decal also draws lit, with the sun, where Frostbite 2 only draws it into the g-buffer.
             if (p_Template.Solutions.Length == 1 && s_Untessellated.Count > 1)
-                s_Untessellated = s_Untessellated.Where(p_S => p_S.State is ShaderSolutionState s_Own && (s_Own.PackedState >> 8 & 0xF) == (uint)p_Template.Solutions[0].State.Mode).ToList();
+                s_Untessellated = s_Untessellated.Where(p_S => p_S.State is ShaderSolutionState s_Own && TargetMode(s_Own.RenderMode) == p_Template.Solutions[0].State.Mode).ToList();
 
             // A role is known only where each side has one solution: a 2d terrain shader's or a decal's.
             if (s_Untessellated.Count != 1 || p_Template.Solutions.Length != 1)
