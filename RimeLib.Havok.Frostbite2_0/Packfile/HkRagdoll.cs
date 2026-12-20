@@ -59,9 +59,9 @@ public sealed class HkpPhysicsSystem : HkObject
 }
 
 // Passive joints have no motor fixups. These offsets are those of Havok 2010's packed atom arrays.
-public sealed class HkpJointData(bool p_Hinge) : HkpConstraintData
+public sealed class HkpRagdollConstraintData : HkpConstraintData
 {
-    public override string ClassName => p_Hinge ? "hkpLimitedHingeConstraintData" : "hkpRagdollConstraintData";
+    public override string ClassName => "hkpRagdollConstraintData";
     public Matrix4x4 ChildFrame { get; set; } = Matrix4x4.Identity;
     public Matrix4x4 ParentFrame { get; set; } = Matrix4x4.Identity;
     public Vector2 Twist { get; set; }
@@ -98,50 +98,32 @@ public sealed class HkpJointData(bool p_Hinge) : HkpConstraintData
         p_Writer.Write(0x5f7ffff0);
 
         At(s_Wide ? 192 : 176);
-        if (p_Hinge)
-        {
-            p_Writer.Write(0x12);
-            p_Writer.Write(0x00440040);
-            p_Writer.Write(0x10);
-            At(s_Wide ? 216 : 196);
-            p_Writer.Write(0x00010011);
-            p_Writer.Write(1);
-            p_Writer.Write(2f);
-            p_Writer.Write(0x0001000e);
-            p_Writer.Write(Twist.X);
-            p_Writer.Write(Twist.Y);
-            p_Writer.Write(1f);
-            p_Writer.Write(0x0c);
-        }
-        else
-        {
-            p_Writer.Write(0x13);
-            p_Writer.Write(0x00640060);
-            Rotation(ParentFrame);
-            At(s_Wide ? 288 : 256);
-            p_Writer.Write(0x00010011);
-            p_Writer.Write(3);
-            p_Writer.Write(2f);
-            p_Writer.Write(0x0001000f);
-            p_Writer.Write(1);
-            p_Writer.Write(Twist.X);
-            p_Writer.Write(Twist.Y);
-            p_Writer.Write(0.8f);
-            p_Writer.Write(0x00010010);
-            p_Writer.Write(0x00380000);
-            p_Writer.Write(-100f);
-            p_Writer.Write(Cone);
-            p_Writer.Write(0.8f);
-            p_Writer.Write(0x00010010);
-            p_Writer.Write(0x101);
-            p_Writer.Write(Plane.X);
-            p_Writer.Write(Plane.Y);
-            p_Writer.Write(0.8f);
-        }
+        p_Writer.Write(0x13);
+        p_Writer.Write(0x00640060);
+        Rotation(ParentFrame);
+        At(s_Wide ? 288 : 256);
+        p_Writer.Write(0x00010011);
+        p_Writer.Write(3);
+        p_Writer.Write(2f);
+        p_Writer.Write(0x0001000f);
+        p_Writer.Write(1);
+        p_Writer.Write(Twist.X);
+        p_Writer.Write(Twist.Y);
+        p_Writer.Write(0.8f);
+        p_Writer.Write(0x00010010);
+        p_Writer.Write(0x00380000);
+        p_Writer.Write(-100f);
+        p_Writer.Write(Cone);
+        p_Writer.Write(0.8f);
+        p_Writer.Write(0x00010010);
+        p_Writer.Write(0x101);
+        p_Writer.Write(Plane.X);
+        p_Writer.Write(Plane.Y);
+        p_Writer.Write(0.8f);
         p_Writer.Write(5);
         p_Writer.Write(0x30);
         p_Writer.Write(0x7f7fffee);
-        At(p_Hinge ? (s_Wide ? 272 : 256) : (s_Wide ? 384 : 352));
+        At(s_Wide ? 384 : 352);
     }
 
     protected internal override void Read(HkReader p_Reader)
@@ -164,14 +146,11 @@ public sealed class HkpJointData(bool p_Hinge) : HkpConstraintData
         Skip(s_Wide ? 48 : 32);
         ChildFrame = Frame();
         ParentFrame = Frame();
-        Skip(p_Hinge ? (s_Wide ? 56 : 52) : (s_Wide ? 132 : 116));
+        Skip(s_Wide ? 132 : 116);
         Twist = new Vector2(p_Reader.ReadSingle(), p_Reader.ReadSingle());
-        if (!p_Hinge)
-        {
-            Skip(16);
-            Cone = p_Reader.ReadSingle();
-            Skip(12);
-            Plane = new Vector2(p_Reader.ReadSingle(), p_Reader.ReadSingle());
-        }
+        Skip(16);
+        Cone = p_Reader.ReadSingle();
+        Skip(12);
+        Plane = new Vector2(p_Reader.ReadSingle(), p_Reader.ReadSingle());
     }
 }

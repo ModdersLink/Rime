@@ -106,4 +106,7 @@ public class hkpCollisionShape
     public uint UserData { get; set; }
 
     public uint Material { get; set; }
+
+    /// <summary>The collision filter word of the nearest list child the leaf is under, zero when it is under none.</summary>
+    public uint CollisionFilterInfo { get; set; }
 }
