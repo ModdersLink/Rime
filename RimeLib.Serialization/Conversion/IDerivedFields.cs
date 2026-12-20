@@ -17,9 +17,57 @@ public interface IDerivedFields : IEngineInterface
     void Derive(DatabasePartitionBase p_Partition, ConversionReport p_Report);
 
     /// <summary>
+    /// Has the objects of a converted partition go with a breaking part near them, for an engine that tells its
+    /// clients only of parts with a state to go to. Nothing else takes them away.
+    /// </summary>
+    void LetGo(DatabasePartitionBase p_Partition, ConversionReport p_Report);
+
+    /// <summary>
     /// Sets the fields that depend on other partitions, such as those of a level's layers, on
     /// partitions converted together.
     /// </summary>
     /// <param name="p_Earlier">A partition converted before, which the partitions may refer to, by GUID.</param>
-    void DeriveAcross(IReadOnlyCollection<DatabasePartitionBase> p_Partitions, Func<GUID, DatabasePartitionBase?> p_Earlier, ConversionReport p_Report);
+    /// <param name="p_PartScales">The scale the source's physics resource of a converted asset's name places instances in, by their first part; null where there is none.</param>
+    void DeriveAcross(IReadOnlyCollection<DatabasePartitionBase> p_Partitions, Func<GUID, DatabasePartitionBase?> p_Earlier,
+        Func<string, IReadOnlyDictionary<int, float>?> p_PartScales, ConversionReport p_Report);
+
+    /// <summary>
+    /// Takes the hinges between an object and the world out of the partitions, for an engine whose
+    /// level data only places the object and whose physics resource of it holds the hinge.
+    /// </summary>
+    IReadOnlyList<WorldHinge> TakeHinges(IReadOnlyCollection<DatabasePartitionBase> p_Partitions, Func<GUID, DatabasePartitionBase?> p_Earlier,
+        ConversionReport p_Report);
+
+    /// <summary>
+    /// Places the members of the converted static model groups that switch something outside their group as objects of
+    /// their own, with their connections, for an engine whose groups connect nothing. They leave the group whole, so the
+    /// parts of the ones after them move up.
+    /// </summary>
+    /// <param name="p_Members">What an id of a connection to a source's group is of.</param>
+    /// <param name="p_Placements">Where the source's physics resource of a converted asset's name places instances, by their first part; null where there is none.</param>
+    /// <param name="p_Log">Gets a line for each member placed, and for what is left as it is.</param>
+    /// <returns>The parts each group's physics resource has to lose, as the source numbers them, by the name of its converted asset.</returns>
+    IReadOnlyDictionary<string, IReadOnlyList<PartSpan>> PlaceMembers(IReadOnlyCollection<DatabasePartitionBase> p_Partitions, Func<GUID, DatabasePartitionBase?> p_Earlier,
+        Func<int, GroupMember?> p_Members, Func<string, IReadOnlyDictionary<int, PartPlacement>?> p_Placements, Action<string> p_Log);
+
+    /// <summary>
+    /// Makes an object of the engine one that is only its physics, under the name and GUID given, and places it in the
+    /// world part: what stands in for collision boxes the engine has no entity for. Nothing of it is drawn.
+    /// </summary>
+    /// <param name="p_Object">A static object of the engine with physics of one part, whose instances become the new one's.</param>
+    /// <returns>The name the physics resource with the boxes has to have, and that of the object's own it is made from.</returns>
+    (string Physics, string Template) PlaceCollision(DatabasePartitionBase p_WorldPart, DatabasePartitionBase p_Object, string p_Name, GUID p_Guid);
+
+    /// <summary>
+    /// Has an emitter entity of a converted effect be a light: gives it a copy of one of the engine's own emitters that
+    /// are only a light, with this one's color, radius and course.
+    /// </summary>
+    /// <param name="p_Emitter">The partition of the engine's emitter, whose instances become the copy's.</param>
+    void Light(DatabasePartitionBase p_Effect, EffectLight p_Light, DatabasePartitionBase p_Emitter);
+
+    /// <summary>
+    /// The names of the physics assets the target takes parts out of by their place in a list, a debris
+    /// cluster's: their resources need a list with each part at its index.
+    /// </summary>
+    IReadOnlySet<string> PartListAssets(IReadOnlyCollection<DatabasePartitionBase> p_Partitions, Func<GUID, DatabasePartitionBase?> p_Earlier);
 }

@@ -57,6 +57,21 @@ public class MeshVariationRules : IMeshVariationRules
 
     public bool IsMesh(DataContainerBase p_Instance) => p_Instance is fb.Render.MeshAsset;
 
+    public object? CreatePlainEntry(DataContainerBase p_Mesh)
+    {
+        if (p_Mesh is not fb.Render.MeshAsset s_Mesh || s_Mesh.Partition == null)
+            return null;
+        var s_Entry = new fb.Render.MeshVariationDatabaseEntry { Mesh = new CtrRef<fb.Render.MeshAsset>(s_Mesh.Partition.PartitionGuid, s_Mesh.InstanceId) };
+        foreach (var s_Ref in s_Mesh.Materials)
+        {
+            var s_Material = new fb.Render.MeshVariationDatabaseMaterial { Material = new CtrRef<fb.Render.MeshMaterial>(s_Ref.PartitionGuid, s_Ref.InstanceId) };
+            if (s_Mesh.Partition.Instances.FirstOrDefault(p_I => p_I != null && p_I.InstanceId.Equals(s_Ref.InstanceId)) is fb.Render.MeshMaterial s_Own)
+                s_Material.TextureParameters.AddRange(s_Own.Shader.TextureParameters);
+            s_Entry.Materials.Add(s_Material);
+        }
+        return s_Entry;
+    }
+
     public IEnumerable<CtrRefBase> GetTextures(object p_Entry) =>
         ((fb.Render.MeshVariationDatabaseEntry)p_Entry).Materials.SelectMany(p_M => p_M.TextureParameters)
             .Where(p_P => p_P?.Value != null && !p_P.Value.IsNull()).Select(p_P => (CtrRefBase)p_P.Value);

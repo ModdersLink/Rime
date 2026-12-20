@@ -42,7 +42,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
         [CommandArgument(Description = "Id returned by mount_game, of the game the decals are in.", Optional = true)]
         public int DecalsId { get; set; }
 
-        [CommandArgument(Description = "Decal shaders chosen by hand, as pattern=shader pairs separated by ';': a decal whose shader contains the pattern draws with the template's shader, or is left out when it is empty.", Optional = true)]
+        [CommandArgument(Description = "Decal shaders chosen by hand, as pattern=shader pairs separated by ';': a decal whose shader contains the pattern draws with the template's shader, is left out when it is empty, or keeps its own when it is '*', which add_converted_shaders then has to add; '=*' keeps every decal's own.", Optional = true)]
         public string? DecalShaders { get; set; }
 
         [CommandArgument(Description = "The terrain's own visual terrain resource in the decals' game, e.g. levels/mp/mp_prison/mp_prison_terrain_8k/mp_prison_terrain_8k: the terrain then draws with its own layers and shaders (add_converted_shaders), only the template's default surface shader and decal shaders kept.", Optional = true)]
@@ -54,11 +54,17 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
         [CommandArgument(Description = "Names to move in its own shaders' names, as 'from=to', e.g. 'levels/mp/mp_prison/=Levels/MP_Prison/'.", Optional = true)]
         public string? MoveNames { get; set; }
 
+        [CommandArgument(Description = "Whether its own layers also draw the ground close up with their 3d shaders, which add_converted_shaders then has to add too: ground whose shader is missing is not drawn.", Optional = true)]
+        public bool Keep3d { get; set; }
+
+        [CommandArgument(Description = "Whether its own layers keep the meshes scattered on them (stones, grass). The level then has to hold those meshes and their mask scale shaders (add_converted_shaders): a scattered mesh that is missing crashes the game.", Optional = true)]
+        public bool Scattering { get; set; }
+
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
         {
             if (string.IsNullOrWhiteSpace(Terrain) || string.IsNullOrWhiteSpace(Template))
             {
-                p_Writer.WriteLine("usage: add_template_visual_terrain <terrain> <template> <id> [decals] [decals id] [decal shaders] [visual] [layer combinations] [move]");
+                p_Writer.WriteLine("usage: add_template_visual_terrain <terrain> <template> <id> [decals] [decals id] [decal shaders] [visual] [layer combinations] [move] [keep 3d] [scattering]");
                 return false;
             }
 
@@ -101,12 +107,15 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 Template = s_Template.FirstVariant,
                 TemplateName = Template!,
                 BundleResources = s_Bundle.GetResources(),
+                ScatteredMeshes = ((SbBuildingContext)s_Bundle.Parent!).DrawnScatteredMeshes,
                 OwnEngine = s_OwnGame?.GetEngineType() ?? s_Game.GetEngineType(),
                 OwnVisual = s_OwnVisual?.FirstVariant,
                 OwnLayerCombinations = s_OwnCombinations?.FirstVariant,
                 OwnDecals = s_OwnDecals?.FirstVariant,
                 DecalShaders = DecalShaders,
                 MoveNames = MoveNames,
+                Keep3d = Keep3d,
+                Scattering = Scattering,
             }, p_Writer);
 
             if (s_Resources == null)

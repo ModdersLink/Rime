@@ -20,6 +20,8 @@ namespace RimeLib.Cmd.Commands.Game
             {
                 ((GameContext) p_Context).DumpResource(Name!, Destination!);
                 p_Writer.WriteLine("Resource successfully dumped.");
+                if (((GameContext) p_Context).GetMounter().TryGetResource(Name!, out var s_Resource) && s_Resource.FirstVariant.TryGetMeta(out var s_Meta))
+                    p_Writer.WriteLine($"Meta: {Convert.ToHexString(s_Meta)}");
                 return true;
             }
             catch (Exception s_Exception)

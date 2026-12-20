@@ -107,9 +107,19 @@ public class TemplateVisualTerrain : ITemplateVisualTerrain
         return s_Out;
     }
 
+    /// <summary>Takes the scattered meshes that are not among those the bundle can draw off the layers, for the engine takes each to be loaded; their names.</summary>
+    public static IReadOnlyList<string> LeaveOutMissingMeshes(VisualTerrain p_Terrain, IEnumerable<string> p_Drawn)
+    {
+        var s_Held = p_Drawn.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var s_Missing = p_Terrain.Layers.SelectMany(p_L => p_L.ScatteringTypes).Select(p_T => p_T.MeshName).Where(p_N => !s_Held.Contains(p_N)).Distinct().ToList();
+        foreach (var s_Layer in p_Terrain.Layers)
+            s_Layer.ScatteringTypes = s_Layer.ScatteringTypes.Where(p_T => s_Held.Contains(p_T.MeshName)).ToArray();
+        return s_Missing;
+    }
+
     /// <summary>
     /// The terrain's own visual terrain in this engine's layout, its layer combinations drawn with
-    /// its own 2d shaders under their moved names; its mask keeps its layers.
+    /// its own shaders under their moved names; its mask keeps its layers.
     /// </summary>
     private static byte[]? OwnVisual(TemplateVisualTerrainRequest p_Request, VisualTerrain p_Template, TextWriter p_Writer)
     {
@@ -122,16 +132,16 @@ public class TemplateVisualTerrain : ITemplateVisualTerrain
             return null;
         }
 
-        var s_Move = (p_Request.MoveNames ?? "").Split('=', 2);
-        string Moved(string p_Name) =>
-            s_Move.Length == 2 && p_Name.StartsWith(s_Move[0], StringComparison.OrdinalIgnoreCase) ? s_Move[1] + p_Name[s_Move[0].Length..] : p_Name;
-
         var s_Data = EngineInterfaceRegistry.Create<ITerrainConverter>(s_Engine).ConvertVisualTerrain(s_Resource, s_Combinations,
-            p_Template.StreamingTreeResourceName, p_Template.DecalsResourceName, p_Template.SurfaceShaderName, Moved, false, EngineType.Frostbite2_0, p_Writer);
+            p_Template.StreamingTreeResourceName, p_Template.DecalsResourceName, p_Template.SurfaceShaderName, p_N => Moved(p_Request, p_N), p_Request.Keep3d, p_Request.Scattering, EngineType.Frostbite2_0, p_Writer);
         var s_Converted = new VisualTerrain();
         s_Converted.Deserialize(s_Data);
+        foreach (var s_Mesh in LeaveOutMissingMeshes(s_Converted, p_Request.BundleResources.Keys.Intersect(p_Request.ScatteredMeshes, StringComparer.OrdinalIgnoreCase)))
+            p_Writer.WriteLine($"SCATTER LEFT OUT '{s_Mesh}': the bundle has not got that mesh with shaders that draw it scattered; see scatter_meshes.");
         var s_Folders = s_Converted.TerrainLayerCombinationDraws
-            .SelectMany(p_D => p_D.Surface2dDrawMethods).Select(p_M => p_M.ShaderName.ToLowerInvariant())
+            .SelectMany(p_D => p_D.Surface2dDrawMethods.Select(p_M => p_M.ShaderName).Concat(p_D.Surface3dDrawMethods.Select(p_M => p_M.ShaderName))
+                .Concat(p_D.MeshScatteringMaskScaleDrawMethods.Select(p_M => p_M.ShaderName)))
+            .Select(p_N => p_N.ToLowerInvariant())
             .Select(p_N => p_N[..(p_N.LastIndexOf('/') + 1)]).Distinct();
         p_Writer.WriteLine($"Own layers: hold their shaders under '{string.Join("', '", s_Folders)}' in the shader database (add_converted_shaders); the mask keeps its layers.");
         var s_Added = AddExactSubsets(s_Converted);
@@ -145,7 +155,8 @@ public class TemplateVisualTerrain : ITemplateVisualTerrain
     /// engine draws a tile with the first combination holding its layers and expects to find each
     /// layer a pass masks there. A new one
     /// draws with the shader of the smallest combination holding it, masking only its layers;
-    /// one whose dropped layers the shader masks last draws exactly.
+    /// one whose dropped layers the shader masks last draws exactly. A new one has no 3d method: close
+    /// up it keeps the default surface shader, over what its 2d methods drew.
     /// </summary>
     private static int AddExactSubsets(VisualTerrain p_Visual)
     {
@@ -173,10 +184,12 @@ public class TemplateVisualTerrain : ITemplateVisualTerrain
                 var s_Holder = s_Draws.Where(p_D => s_Subset.All(p_D.TerrainLayerIndices.Contains))
                     .OrderBy(p_D => p_D.Surface2dDrawMethods.All(p_M => MasksFirst(p_M.MaskedTerrainLayerIndices, s_Subset)) ? 0 : 1)
                     .ThenBy(p_D => p_D.TerrainLayerIndices.Length).First();
+                var s_MaskScale = MaskScaleMethods(s_Draws, s_Subset);
                 s_Added.Add(new TerrainLayerCombinationDraw
                 {
                     TerrainLayerIndices = s_Subset,
-                    MeshScatteringMaskScaleLevelEnd = s_Holder.MeshScatteringMaskScaleLevelEnd,
+                    MeshScatteringMaskScaleLevelEnd = s_MaskScale.Methods.Length > 0 ? s_MaskScale.LevelEnd : s_Holder.MeshScatteringMaskScaleLevelEnd,
+                    MeshScatteringMaskScaleDrawMethods = s_MaskScale.Methods,
                     Surface2dDrawMethods = s_Holder.Surface2dDrawMethods.Select(p_M => new Surface2dDrawMethod
                     {
                         DrawPassType = p_M.DrawPassType,
@@ -195,6 +208,42 @@ public class TemplateVisualTerrain : ITemplateVisualTerrain
         static string Key(IEnumerable<byte> p_Layers) => string.Join(',', p_Layers.Order());
         static bool MasksFirst(byte[] p_Masked, byte[] p_Subset) =>
             p_Masked.TakeWhile(p_Subset.Contains).Count() == p_Masked.Count(p_Subset.Contains);
+    }
+
+    /// <summary>
+    /// The methods rendering where meshes grow for a set of layers no combination was made for: at each level the
+    /// one, of any combination, masking the most of these layers and no other, as its shader was built for exactly
+    /// the layers it masks. None where no shader fits: the engine then grows nothing there.
+    /// </summary>
+    public static (MeshScatteringMaskScaleMethod[] Methods, byte LevelEnd) MaskScaleMethods(IReadOnlyList<TerrainLayerCombinationDraw> p_Draws, byte[] p_Layers)
+    {
+        var s_Methods = new List<MeshScatteringMaskScaleMethod>();
+        byte s_End = 0;
+        var s_Last = p_Draws.Where(p_D => p_D.MeshScatteringMaskScaleDrawMethods.Length > 0).Select(p_D => (int)p_D.MeshScatteringMaskScaleLevelEnd).DefaultIfEmpty(0).Max();
+        for (var s_Level = 0; s_Level < s_Last; ++s_Level)
+        {
+            var s_Best = p_Draws.Where(p_D => s_Level < p_D.MeshScatteringMaskScaleLevelEnd)
+                .Select(p_D => p_D.MeshScatteringMaskScaleDrawMethods.LastOrDefault(p_M => p_M.Level <= s_Level)).OfType<MeshScatteringMaskScaleMethod>()
+                .Where(p_M => p_M.MaskedTerrainLayerIndices.All(p_Layers.Contains))
+                .OrderByDescending(p_M => p_M.MaskedTerrainLayerIndices.Length).ThenByDescending(p_M => p_M.OutputLayerOrder.Length).FirstOrDefault();
+            if (s_Best == null)
+                continue;
+
+            s_End = (byte)(s_Level + 1);
+            if (s_Methods.Count > 0 && s_Methods[^1].ShaderName == s_Best.ShaderName)
+                continue;
+
+            s_Methods.Add(new MeshScatteringMaskScaleMethod
+            {
+                MaskedTerrainLayerIndices = s_Best.MaskedTerrainLayerIndices,
+                OutputLayerOrder = s_Best.OutputLayerOrder,
+                ShaderName = s_Best.ShaderName,
+                DestructionMaskEnable = s_Best.DestructionMaskEnable,
+                Level = (byte)s_Level,
+            });
+        }
+
+        return (s_Methods.ToArray(), s_End);
     }
 
     /// <summary>Gives the mask of the bundle's streaming tree the template's layers.</summary>
@@ -285,7 +334,17 @@ public class TemplateVisualTerrain : ITemplateVisualTerrain
         return new GeneratedResource(p_StreamingTree, s_Data, ResourceType.TerrainStreamingTree, s_Resource.TryGetMeta(out var s_Meta) ? s_Meta : null);
     }
 
-    /// <summary>The terrain's own decals in this engine's layout, drawn with the template's decal shaders.</summary>
+    /// <summary>The name of one of the terrain's own shaders in the level.</summary>
+    private static string Moved(TemplateVisualTerrainRequest p_Request, string p_Name)
+    {
+        var s_Move = (p_Request.MoveNames ?? "").Split('=', 2);
+        return s_Move.Length == 2 && p_Name.StartsWith(s_Move[0], StringComparison.OrdinalIgnoreCase) ? s_Move[1] + p_Name[s_Move[0].Length..] : p_Name;
+    }
+
+    /// <summary>
+    /// The terrain's own decals in this engine's layout, drawn with the template's decal shaders or, where
+    /// chosen so, with their own under their moved names.
+    /// </summary>
     private static TerrainDecalsResource? OwnDecals(TemplateVisualTerrainRequest p_Request, TerrainDecalsResource p_Template, TextWriter p_Writer)
     {
         var s_Resource = p_Request.OwnDecals!;
@@ -293,6 +352,12 @@ public class TemplateVisualTerrain : ITemplateVisualTerrain
         TerrainDecalsResource s_Source;
         using (var s_Reader = s_Resource.GetReader())
             s_Source = EngineInterfaceRegistry.Create<ITerrainDecalsConverter>(s_Engine).Read(s_Reader);
+
+        var s_Overrides = (p_Request.DecalShaders ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(p_Pair => p_Pair.Split('=', 2, StringSplitOptions.TrimEntries))
+            .Select(p_Pair => (p_Pair[0], p_Pair.Length > 1 ? p_Pair[1] : ""))
+            .ToList();
+        var s_Shaders = new TemplateDecalShaders(p_Template, s_Overrides);
 
         if (s_Engine != EngineType.Frostbite2_0)
         {
@@ -302,14 +367,8 @@ public class TemplateVisualTerrain : ITemplateVisualTerrain
                 return null;
             }
 
-            s_Source = EngineInterfaceRegistry.Create<ITerrainConverter>(s_Engine).ConvertDecals(s_Source, EngineType.Frostbite2_0, p_Writer);
+            s_Source = EngineInterfaceRegistry.Create<ITerrainConverter>(s_Engine).ConvertDecals(s_Source, EngineType.Frostbite2_0, p_S => s_Shaders.KeepsOwn(Moved(p_Request, p_S)), p_Writer);
         }
-
-        var s_Overrides = (p_Request.DecalShaders ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(p_Pair => p_Pair.Split('=', 2, StringSplitOptions.TrimEntries))
-            .Select(p_Pair => (p_Pair[0], p_Pair.Length > 1 ? p_Pair[1] : ""))
-            .ToList();
-        var s_Shaders = new TemplateDecalShaders(p_Template, s_Overrides);
 
         var s_Blocks = new List<(DecalGeometry Geometry, DecalBlock Block, DecalGeometryKind Kind, (string Shader, string ZOnlyShader) Target)>();
         var s_Matches = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -317,14 +376,14 @@ public class TemplateVisualTerrain : ITemplateVisualTerrain
         {
             foreach (var s_Block in s_Geometry.Blocks)
             {
-                var s_Match = s_Shaders.Match(s_Kind, s_Block.SurfaceShaderName);
+                var s_Match = s_Shaders.Match(s_Kind, Moved(p_Request, s_Block.SurfaceShaderName), Moved(p_Request, s_Block.ZOnlySurfaceShaderName));
                 s_Matches[$"{s_Kind} {s_Block.SurfaceShaderName}"] = s_Match?.Shader ?? "(left out)";
                 if (s_Match is not { } s_Target)
                     continue;
 
                 s_Blocks.Add((s_Geometry, s_Block, s_Kind, s_Target));
 
-                // The template draws its 3d decals far away as 2d ones.
+                // The template draws its 3d decals far away as 2d ones; one with its own shader has its own 2d block, if any.
                 if (s_Kind == DecalGeometryKind.Decal3d && s_Shaders.Counterpart2d(s_Target.Shader) is { } s_Target2d)
                     s_Blocks.Add((s_Geometry, s_Block, DecalGeometryKind.Decal2d, s_Target2d));
             }

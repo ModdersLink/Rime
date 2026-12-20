@@ -46,6 +46,40 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             var s_Root = (Partition ?? (s_BundleName.StartsWith("win32/") ? s_BundleName["win32/".Length..] : s_BundleName)).ToLowerInvariant();
             var s_Name = $"{s_Root}/meshvariationdb_win32";
 
+            var s_Sw = System.Diagnostics.Stopwatch.StartNew();
+
+            // A cached build for the same inputs: this bundle's partitions and the meshes other bundles' databases took.
+            // "plain-v2": a plainly used mesh no game database has gets the engine's plain entry (MeshVariationDeriver)
+            var s_CacheKey = BuildCache.Key("mvdb", new[] { "plain-v2", s_Root }
+                .Concat(s_BundleContext.GetPartitions().Keys.Select(p_N => p_N.ToLowerInvariant()).Where(p_N => p_N != s_Name).OrderBy(p_N => p_N, StringComparer.Ordinal))
+                .Append("--")
+                .Concat(s_SbContext.DerivedMeshes.Where(p_D => !string.Equals(p_D.Key, s_Root, StringComparison.OrdinalIgnoreCase))
+                    .SelectMany(p_D => p_D.Value.Select(p_M => p_D.Key.ToLowerInvariant() + "|" + p_M)).OrderBy(p_N => p_N, StringComparer.Ordinal)));
+            if (BuildCache.Has(s_CacheKey, "meshes", "needed", "ids", "data"))
+            {
+                s_SbContext.DerivedMeshes[s_Root] = BuildCache.ReadLines(s_CacheKey!, "meshes").ToHashSet(StringComparer.Ordinal);
+                var s_CachedBytes = BuildCache.ReadBytes(s_CacheKey!, "data");
+                s_BundleContext.RemovePartition(s_Name);
+                if (s_CachedBytes.Length == 0)
+                {
+                    p_Writer.WriteLine($"No entries (build cache); '{s_Name}' is left out.");
+                    return true;
+                }
+                s_BundleContext.AddRawPartitionBytes(s_Name, s_CachedBytes);
+                var s_Ids = BuildCache.ReadLines(s_CacheKey!, "ids");
+                if (s_Ids.Length == 2)
+                    s_BundleContext.AddMeshVariationDbRegistryRef(new GUID(s_Ids[0]), new GUID(s_Ids[1]));
+                var s_CachedNeeded = BuildCache.ReadLines(s_CacheKey!, "needed").Where(p_N => !s_BundleContext.GetPartitions().ContainsKey(p_N)).ToList();
+                if (PartitionClosure.Create((BundleBuildingContext)p_Context, Id, [], TextWriter.Null) is not { } s_CachedAdder)
+                {
+                    p_Writer.WriteLine($"No game {Id} of this bundle's engine is mounted to add their closure from.");
+                    return false;
+                }
+                s_CachedAdder.AddAll(s_CachedNeeded, p_Writer);
+                p_Writer.WriteLine($"'{s_Name}' from the build cache ({s_CachedBytes.Length} bytes); added {s_CachedNeeded.Count} partition(s) the entries bind, with their closure.");
+                return true;
+            }
+
             var s_Partitions = BundlePartitionVariant.All(s_BundleContext);
             var s_Deriver = new RegistryDeriver(s_Mounter, p_N => s_Partitions.GetValueOrDefault(p_N), s_Partitions.Keys);
             if (s_Deriver.GetVariant(s_Root) == null)
@@ -54,12 +88,19 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 return false;
             }
 
+            p_Writer.WriteLine($"[t] setup {s_Sw.Elapsed.TotalSeconds:0.0} s");
             var s_MeshDeriver = new MeshVariationDeriver(s_Deriver);
             var s_Result = s_MeshDeriver.Derive(s_Root, s_Partitions.Keys.Where(p_N => p_N != s_Name), p_Writer, s_SbContext.DerivedMeshes.GetValueOrDefault);
+            p_Writer.WriteLine($"[t] derive {s_Sw.Elapsed.TotalSeconds:0.0} s");
             s_SbContext.DerivedMeshes[s_Root] = s_Result.Keys.Select(p_K => p_K.Mesh).ToHashSet();
             var s_Entries = s_MeshDeriver.EntriesFor(s_Result.Keys);
+            p_Writer.WriteLine($"[t] entries {s_Sw.Elapsed.TotalSeconds:0.0} s");
             if (s_Entries.Count == 0 && s_MeshDeriver.Rules.OmitsEmptyDatabase)
             {
+                BuildCache.Write(s_CacheKey, "meshes", s_SbContext.DerivedMeshes[s_Root]);
+                BuildCache.Write(s_CacheKey, "needed", Array.Empty<string>());
+                BuildCache.Write(s_CacheKey, "ids", Array.Empty<string>());
+                BuildCache.Write(s_CacheKey, "data", Array.Empty<byte>());
                 s_BundleContext.RemovePartition(s_Name);
                 p_Writer.WriteLine($"No entries; '{s_Name}' is left out, as the engine ships no empty database.");
                 return true;
@@ -72,7 +113,8 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             {
                 var s_Any = s_MeshDeriver.Pool.Values.First()[0].Database;
                 s_Template = s_Deriver.ParseCopy(s_Any)!;
-                s_Template.PartitionGuid = new GUID(Guid.NewGuid());
+                // from the database's name, so the same build makes the same bytes (a cached and a fresh build agree)
+                s_Template.PartitionGuid = new GUID(new Guid(System.Security.Cryptography.MD5.HashData(System.Text.Encoding.UTF8.GetBytes("meshvariationdb:" + s_Name))));
             }
 
             s_Template.Name = s_Name;
@@ -115,6 +157,11 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             }
 
             s_Adder.AddAll(s_Needed, p_Writer);
+            BuildCache.Write(s_CacheKey, "meshes", s_SbContext.DerivedMeshes[s_Root]);
+            BuildCache.Write(s_CacheKey, "needed", s_Needed!);
+            BuildCache.Write(s_CacheKey, "ids", s_Template.PrimaryInstance.InstanceId is DataContainerId.Guid s_CachePrimary
+                ? new[] { s_Template.PartitionGuid.ToString(), s_CachePrimary.Id.ToString() } : Array.Empty<string>());
+            BuildCache.Write(s_CacheKey, "data", s_Bytes);
             if (s_Needed.Count > 0)
                 p_Writer.WriteLine($"Added {s_Needed.Count} partition(s) the entries bind, with their closure.");
 

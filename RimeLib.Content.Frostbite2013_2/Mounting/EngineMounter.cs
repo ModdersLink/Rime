@@ -76,6 +76,31 @@ public class EngineMounter : IEngineMounter
             ParseSuperbundles();
     }
 
+    /// <summary>The cas catalogs (the patch's authoritative), for reading stored payloads.</summary>
+    public Catalog? Catalog => m_Catalog;
+
+    /// <summary>A bundle from a cas superbundle, by name (any case).</summary>
+    public bool TryGetCasBundle(string p_Name, [NotNullWhen(true)] out CasBundleEntry? p_Bundle) =>
+        m_CasBundles.TryGetValue(p_Name.ToLowerInvariant(), out p_Bundle);
+
+    /// <summary>A bundle stored in a non-cas superbundle, by name (any case).</summary>
+    public bool TryGetEmbeddedBundle(string p_Name, [NotNullWhen(true)] out BundleManifest? p_Bundle) =>
+        m_Bundles.TryGetValue(p_Name.ToLowerInvariant(), out p_Bundle);
+
+    /// <summary>Every bundle of the cas superbundles.</summary>
+    public IEnumerable<CasBundleEntry> CasBundles => m_CasBundles.Values;
+
+    /// <summary>A superbundle chunk (listed in a toc, not in a bundle).</summary>
+    public bool TryGetSuperbundleChunk(GUID p_Id, [NotNullWhen(true)] out ChunkEntry? p_Chunk)
+    {
+        if (m_Chunks.TryGetValue(p_Id, out p_Chunk)) return true;
+        // toc chunks of superbundles mounted on their own (languages): only in the mounted chunk's variants
+        p_Chunk = m_MountedChunks.TryGetValue(p_Id, out var s_Mounted)
+            ? s_Mounted.Variants.OfType<ObjectVariant>().Select(v => v.GetReadable()).OfType<ChunkEntry>().FirstOrDefault()
+            : null;
+        return p_Chunk != null;
+    }
+
     public string GetGamePath()
     {
         return m_GamePath;
@@ -214,6 +239,21 @@ public class EngineMounter : IEngineMounter
                 }
             }
         }
+    }
+
+    public bool TryGetChunkMeta(string p_Bundle, int p_AssetNameHash, [NotNullWhen(true)] out DbObject? p_Meta)
+    {
+        p_Meta = null;
+        IEnumerable<ChunkEntry.ChunkMetaEntry>? s_Table = null;
+        if (m_CasBundles.TryGetValue(p_Bundle.ToLowerInvariant(), out var s_CasBundle))
+            s_Table = s_CasBundle.Current.ChunkMeta;
+        else if (m_Bundles.TryGetValue(p_Bundle.ToLowerInvariant(), out var s_Bundle))
+            s_Table = s_Bundle.ChunkMetaEntries;
+        var s_Entry = s_Table?.FirstOrDefault(p_E => p_E.AssetNameHash == p_AssetNameHash);
+        if (s_Entry == null)
+            return false;
+        p_Meta = DbObjectConverter.ToDbObject(s_Entry);
+        return true;
     }
 
     public IEnumerable<GUID> GetChunksInBundle(string p_Bundle)
@@ -372,43 +412,108 @@ public class EngineMounter : IEngineMounter
             while (m_PendingPartitionGuids.TryDequeue(out var s_Entry))
                 s_Pending.Add(s_Entry);
 
-            // Superbundles mounted in parallel queue their partitions interleaved.
+            // One read per partition (a partition ships in many bundles, every copy with the same header): the cas
+            // copy where there is one, read directly rather than replayed from a patched superbundle. Kept in mount
+            // order (superbundles mounted in parallel queue theirs interleaved), so a GUID shared by two partitions
+            // resolves to the one mounted last.
+            var s_Last = new Dictionary<string, int>(StringComparer.Ordinal);
+            var s_Best = new Dictionary<string, IObjectVariant>(StringComparer.Ordinal);
             s_Pending = s_Pending.OrderBy(p_P => SuperbundleIndex(p_P.Variant)).ToList();
-
-            // Read in parallel, then apply in mount order, so a GUID shared by two partitions resolves
-            // to the one mounted last.
-            var s_Guids = new GUID?[s_Pending.Count];
-            var s_Cache = PartitionGuidCache.Load();
-            var s_Read = 0;
-            Parallel.For(0, s_Pending.Count, i =>
+            for (var i = 0; i < s_Pending.Count; i++)
             {
-                var s_Hash = PayloadHash(s_Pending[i].Variant);
-                if (s_Hash != null && s_Cache.TryGet(s_Pending[i].Name, s_Hash, out var s_Cached))
-                {
-                    s_Guids[i] = s_Cached;
-                    return;
-                }
+                var (s_V, s_N) = s_Pending[i];
+                s_Last[s_N] = i;
+                if (!s_Best.TryGetValue(s_N, out var s_B) || (!s_B.Cas && s_V.Cas))
+                    s_Best[s_N] = s_V;
+            }
 
+            var s_Order = s_Last.OrderBy(p_P => p_P.Value).Select(p_P => p_P.Key).ToList();
+            var s_Guids = new GUID?[s_Order.Count];
+            var s_Hashes = new Sha1?[s_Order.Count];
+
+            // What an earlier run read, by the payload's sha1.
+            var s_Cache = PartitionGuidCache.Load();
+            Parallel.For(0, s_Order.Count, i =>
+            {
+                s_Hashes[i] = PayloadHash(s_Best[s_Order[i]]);
+                if (s_Hashes[i] is { } s_Hash && s_Cache.TryGet(s_Order[i], s_Hash, out var s_Cached))
+                    s_Guids[i] = s_Cached;
+            });
+
+            // A partition in a patched bundle is read out of the bundle rebuilt from its patch, and rebuilding it walks
+            // the whole bundle. Rebuild each such bundle once and read all of its partitions from it.
+            var s_Single = new List<int>();
+            var s_ByBundle = new Dictionary<BundleManifest, List<(int Index, EbxEntry Entry)>>(ReferenceEqualityComparer.Instance);
+            for (var i = 0; i < s_Order.Count; i++)
+            {
+                if (s_Guids[i] is not null)
+                    continue;
+
+                if ((s_Best[s_Order[i]] as ObjectVariant)?.GetReadable() is EbxEntry { IsPatched: true } s_Entry)
+                {
+                    if (!s_ByBundle.TryGetValue(s_Entry.ContainedBundle, out var s_Entries))
+                        s_ByBundle[s_Entry.ContainedBundle] = s_Entries = new List<(int Index, EbxEntry Entry)>();
+                    s_Entries.Add((i, s_Entry));
+                }
+                else
+                {
+                    s_Single.Add(i);
+                }
+            }
+
+            var s_Read = 0;
+
+            void Read(int i, Func<GUID> p_Read)
+            {
                 try
                 {
-                    s_Guids[i] = EbxReader.GetPartitionGuid(s_Pending[i].Variant);
+                    s_Guids[i] = p_Read();
                     Interlocked.Increment(ref s_Read);
-                    if (s_Hash != null)
-                        s_Cache.Add(s_Pending[i].Name, s_Hash, s_Guids[i]!);
+                    if (s_Hashes[i] is { } s_Hash)
+                        s_Cache.Add(s_Order[i], s_Hash, s_Guids[i]!);
                 }
                 catch (Exception s_Exception)
                 {
-                    Debug.WriteLine($"Could not read the partition GUID of {s_Pending[i].Name}: {s_Exception.Message}");
+                    Debug.WriteLine($"Could not read the partition GUID of {s_Order[i]}: {s_Exception.Message}");
+                }
+            }
+
+            // Read in parallel, the biggest bundles first, so one is not left running alone at the end.
+            var s_Bundles = s_ByBundle.Values.OrderByDescending(p_E => p_E.Count).ToList();
+            Parallel.ForEach(Partitioner.Create(s_Bundles, EnumerablePartitionerOptions.NoBuffering), s_Entries =>
+            {
+                RimePatchReader s_Bundle;
+                try
+                {
+                    s_Bundle = s_Entries[0].Entry.OpenPatchedBundle();
+                }
+                catch (Exception s_Exception)
+                {
+                    Debug.WriteLine($"Could not open the patched bundle {s_Entries[0].Entry.ContainedBundle.ContainedBundle.Id}: {s_Exception.Message}");
+                    return;
+                }
+
+                using (s_Bundle)
+                {
+                    foreach (var (s_Index, s_Entry) in s_Entries)
+                        Read(s_Index, () =>
+                        {
+                            using var s_Reader = s_Entry.GetReader(s_Bundle);
+                            return EbxReader.GetPartitionGuid(s_Reader);
+                        });
                 }
             });
+
+            Parallel.ForEach(s_Single, i => Read(i, () => EbxReader.GetPartitionGuid(s_Best[s_Order[i]])));
 
             if (s_Read > 0)
                 s_Cache.Save();
 
-            for (var i = 0; i < s_Pending.Count; i++)
+            // Then applied in mount order.
+            for (var i = 0; i < s_Order.Count; i++)
             {
                 if (s_Guids[i] is { } s_Guid)
-                    m_MountedEbxPartitionsGuids[s_Guid] = s_Pending[i].Name;
+                    m_MountedEbxPartitionsGuids[s_Guid] = s_Order[i];
             }
         }
     }
@@ -519,10 +624,7 @@ public class EngineMounter : IEngineMounter
             // Store the authoritative package separately.
             if (s_Manifest.Authoritative)
             {
-                if (m_AuthoritativePackage != null)
-                    throw new Exception("Found more than one authoritative packages for game. This is unsupported.");
-
-                m_AuthoritativePackage = s_Manifest;
+                m_AuthoritativePackage = m_AuthoritativePackage == null ? s_Manifest : SamePackage(m_AuthoritativePackage, s_Manifest);
                 continue;
             }
 
@@ -545,6 +647,21 @@ public class EngineMounter : IEngineMounter
             if (m_AuthoritativePackage.Version < s_Manifest.RequireVersion)
                 throw new Exception($"Package '{s_Manifest.Name}' requires authoritative package with version {s_Manifest.RequireVersion} but we have version {m_AuthoritativePackage.Version}.");
         }
+    }
+
+    /// <summary>
+    /// The one to mount of two copies of the same authoritative package: the one in the folder named after it. The other
+    /// is a copy set aside under another name (Update\Patch beside a renamed one the game was repaired over).
+    /// </summary>
+    private static PackageManifest SamePackage(PackageManifest p_First, PackageManifest p_Second)
+    {
+        static bool InOwnFolder(PackageManifest p_Manifest) =>
+            string.Equals(Path.GetFileName(Path.GetDirectoryName(p_Manifest.Path)), p_Manifest.Name, StringComparison.OrdinalIgnoreCase);
+
+        if (!string.Equals(p_First.Name, p_Second.Name, StringComparison.OrdinalIgnoreCase) || InOwnFolder(p_First) == InOwnFolder(p_Second))
+            throw new Exception($"Found more than one authoritative package for the game: '{p_First.Path}' and '{p_Second.Path}'.");
+
+        return InOwnFolder(p_First) ? p_First : p_Second;
     }
 
     protected void ParseCatalogs()

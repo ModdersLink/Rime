@@ -4,6 +4,7 @@ using System.Linq;
 using fb.Audio;
 using fb.Core;
 using fb.Emitter;
+using fb.WorldRender;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Serialization.Conversion;
@@ -24,13 +25,25 @@ public class ConversionRules : IConversionRules
         Types = new Dictionary<string, string>
         {
             ["ScalableEmitterDocument"] = "EmitterDocument",
+            // Frostbite 2's effects have their lights as emitters that act as one (IDerivedFields.Light).
+            ["LightEffectEntityData"] = "EmitterEntityData",
+            // A visual environment logic fades in, by an area say: Frostbite 2's placed ones take a visibility as well.
+            ["LogicVisualEnvironmentReferenceObjectData"] = "VisualEnvironmentReferenceObjectData",
             ["MeshVariationDatabaseRedirectEntry"] = "MeshVariationDatabaseEntry",
+            ["AudioGraphValueParameterConfigData"] = "SoundPatchConfigurationParameterEntry",
+            ["AudioGraphAssetParameterConfigData"] = "SoundPatchConfigurationAssetEntry",
+            // Evaluators Frostbite 2 has none of, as its own nearest ones.
+            ["SplineData"] = "PolynomialOperatorData",
+            ["SuperSphereEvaluatorData"] = "SphereEvaluatorData",
+            ["DefaultEvaluatorData"] = "SphereEvaluatorData",
         },
+        Added = SoundRules.ConfiguredPatches,
         Primary = new Dictionary<string, string> { ["ScalableEmitterDocument"] = "TemplateDataHigh" },
-        Fields = new Dictionary<(string, string), FieldSource>
+        Fields = new Dictionary<(string, string), FieldSource>(SoundRules.Fields)
         {
             [("ScalableEmitterDocument", "TemplateData")] = new("TemplateDataHigh"),
             [("ScalableEmitterDocument", "RootProcessor")] = new("TemplateDataHigh.RootProcessor"),
+            [("DebrisClusterData", "ClusterLifetime")] = new("RuntimeClusterLifetime"),
             [("EffectEntityData", "LowEndPc")] = new("Enable.Low"),
             [("EffectEntityData", "MediumPc")] = new("Enable.Medium"),
             [("EffectEntityData", "HighEndPc")] = new("Enable.High"),
@@ -47,13 +60,37 @@ public class ConversionRules : IConversionRules
             },
             // Frostbite 2's game configuration, which a level names.
             [("LevelData", "GameConfigurationName")] = new("", _ => "gameconfigurations/game") { Reads = ["GameConfigurationName"] },
-            // Processors here have no switch to turn them off.
+            // Processors here have no switch to turn them off, nor has a visual environment's radiosity.
             [("ProcessorData", "Enable")] = new("", _ => true),
+            [("ProcessorData", "DefaultValues")] = new("", Unevaluated),
+            [("EnlightenComponentData", "Enable")] = new("", _ => true),
+            // Frostbite 2 ranks a placed environment by its reference, and what logic shows above all others.
+            [("LogicVisualEnvironmentReferenceObjectData", "Priority")] = new("Blueprint.Object.Priority", p_Priority => 10000000 + (p_Priority as int? ?? 0)),
+            // A light that only bounces lights nothing itself. Frostbite 2 has none such, and what it bounces is in the
+            // level's light probes; shown, it would shine through floors, as a point light casts no shadow.
+            [("LocalLightEntityData", "Visible")] = new("", p_Light => p_Light is LocalLightEntityData { Visible: true, DirectLightEnable: true })
+            {
+                Reads = ["Visible", "DirectLightEnable"],
+            },
+            [("SplineData", "FirstOperand")] = new("SplineCurve", p_Curve => EmitterCurves.Fit((SplineCurve)p_Curve).FirstOperand),
+            [("SplineData", "SecondOperand")] = new("SplineCurve", p_Curve => EmitterCurves.Fit((SplineCurve)p_Curve).SecondOperand),
+            [("SplineData", "Operation")] = new("SplineCurve", p_Curve => EmitterCurves.Fit((SplineCurve)p_Curve).Operation),
+            [("SplineData", "MinClampResult")] = new("SplineCurve", p_Curve => EmitterCurves.Fit((SplineCurve)p_Curve).MinClampResult),
+            [("SplineData", "MaxClampResult")] = new("SplineCurve", p_Curve => EmitterCurves.Fit((SplineCurve)p_Curve).MaxClampResult),
+            [("SuperSphereEvaluatorData", "Radius")] = new("OuterRadius"),
+            [("SuperSphereEvaluatorData", "Scale")] = new("", p_Part => EmitterCurves.Ball((SuperSphereEvaluatorData)p_Part).Scale)
+            {
+                Reads = ["Scale", "StartZenithAngle", "EndZenithAngle"],
+            },
+            [("SuperSphereEvaluatorData", "Pivot")] = new("", p_Part => EmitterCurves.Ball((SuperSphereEvaluatorData)p_Part).Pivot) { Reads = ["Pivot"] },
+            // A constant is the middle of a sphere of no size.
+            [("DefaultEvaluatorData", "Radius")] = new("", _ => 1f),
+            [("DefaultEvaluatorData", "Scale")] = new("", _ => new Vec3()),
+            [("DefaultEvaluatorData", "Pivot")] = new("Values", p_Values => p_Values is Vec4 s_V ? new Vec3 { x = s_V.x, y = s_V.y, z = s_V.z } : new Vec3()),
             // Frostbite 2 finds a particle's texture by name in the level's emitter system, with the
             // atlas texture's animation layout; normal maps come from the system's default one.
             [("UpdateTextureCoordsData", "TextureInfo1")] = new("BaseTexture", p_Asset => p_Asset) { Reads = ["NormalTexture"] },
             [("UpdateTextureCoordsData", "TextureBlendValue")] = new("", _ => 1f),
-            [("UpdateTextureCoordsData", "DefaultValues")] = new("", _ => new Vec4 { x = 1f }),
             // Frostbite 2 names a track's keys resource.
             [("TransformPartPropertyTrackData", "ResourceName")] = new("Resource"),
             [("AtlasTextureAsset", "TextureName")] = new("Name"),
@@ -80,6 +117,11 @@ public class ConversionRules : IConversionRules
         {
             [("SoundWaveVariationSelection", "SoundWaveVariationSelection_Sequential")] = "SwvsSequential",
             [("SoundWaveVariationSelection", "SoundWaveVariationSelection_Random")] = "SwvsRandom",
+            // Frostbite 2 gives an evaluator no particle's speed, nor the wind. What reads the speed, over the speed
+            // named normal, spawns at that speed or faster; indoors there is no wind.
+            [("EmittableField", "EfNormSpeed")] = "EfOne",
+            [("EmittableField", "EfNormWindSpeed")] = "EfZero",
+            [("EmittableField", "EfEmitterNormWindSpeed")] = "EfZero",
             // The value between Unconnected and Bus in both engines.
             [("SoundGraphPluginConnectionType", "SoundGraphPluginConnectionType_Signal")] = "SoundGraphPluginConnectionType_Voice",
         },
@@ -108,6 +150,12 @@ public class ConversionRules : IConversionRules
         PositionalLists = new HashSet<string> { "GroupHavokAsset.ExternalAssets" },
         // Evaluators and connections name the parameters of fx/globaleffectparameterlist instead.
         HeldByReferrers = new HashSet<string> { "EffectParameterList" },
+        // Frostbite 2 has nothing that makes a vector of numbers other objects set.
+        Outputs = new Dictionary<string, Func<object, object>>
+        {
+            ["VecBuilderEntityData"] = p_Builder => p_Builder is fb.Entity.VecBuilderEntityData s_Vec
+                ? new Vec4 { x = s_Vec.X, y = s_Vec.Y, z = s_Vec.Z, w = s_Vec.W } : p_Builder,
+        },
         // A sub-world's network registry is a partition beside it.
         NetworkRegistrySuffix = "_networkregistry_win32",
         // BF4 ships no material names; the impact effects, sounds and decals of a material's row say
@@ -123,9 +171,32 @@ public class ConversionRules : IConversionRules
             ("mud", "Mud"), ("dirt", "Dirt"), ("earth", "Dirt"), ("snow", "Snow"), ("ice", "Ice"),
             ("hithead", "Head"), ("head", "Head"), ("hitbody", "Body"), ("limbs", "Body"), ("body", "Body"), ("soldier", "Body"),
         ],
+        // What damages an object is its physics property's row. BF4 numbers its materials anew, so the same
+        // property sits at another index: told by the projectiles both games have (the bullets of
+        // 556x45mmnato have property 76 in BF4 and 77 in BF3) and by what each takes from them.
+        MaterialProperties = new PropertyRules
+        {
+            // Indestructible, NoPassThrough, AllProjectiles, BulletsOnly: the same from every weapon below.
+            Same = new Dictionary<uint, uint> { [33] = 34, [108] = 110, [109] = 111, [110] = 112 },
+            // The damage classes were balanced anew for BF4, which is what breaks its objects when they should.
+            // Each gets an index BF3 has no grid row and no content for, and is like BF3's nearest class.
+            Carried = new Dictionary<uint, (uint, uint)>
+            {
+                [71] = (68, 72), [72] = (69, 73), [73] = (70, 74), [74] = (100, 75), [141] = (101, 147), [145] = (102, 152),
+                [163] = (104, 75), [164] = (119, 73), [165] = (125, 152), [193] = (144, 110), [197] = (163, 152),
+            },
+            Weapons = new Dictionary<uint, uint>
+            {
+                [77] = 76, [85] = 83, [166] = 83, // bullets, of bolt action rifles, of 338magnum
+                [88] = 86, [164] = 153, [146] = 140, // buckshot, flechettes, frag rounds
+                [79] = 78, [139] = 134, [80] = 79, [123] = 120, [115] = 234, // blasts of rockets, frag rounds, hand grenades, C4, Javelins
+                [82] = 81, [87] = 85, [116] = 114, [151] = 144, // Stingers, rockets, 40mm grenades, EMP missiles
+                [113] = 111, [149] = 142, // knife, repair tool
+            },
+        },
         // A sub-world is included by game mode through Frostbite 2's own level layer inclusion
         // (levellayerinclusion), not a converted copy of levels/mp/levellayerinclusion.
-        EquivalentReferences = new Dictionary<(GUID, GUID), (GUID, GUID)>
+        EquivalentReferences = new Dictionary<(GUID, GUID), (GUID, GUID)>(SoundSystemReferences.ToFrostbite2())
         {
             [(new GUID("9694af88-7a9a-4740-b714-5cacdcabbc25"), new GUID("24727b40-75c3-433c-8603-e4faa1205be4"))] =
                 (new GUID("8553f314-33c6-11de-9a60-82a633f14a46"), new GUID("8b89e816-f442-4194-a093-1f82487cf732")),
@@ -154,6 +225,21 @@ public class ConversionRules : IConversionRules
     /// none, client, server or both here, and client, server, both or none in Frostbite 2.
     /// </summary>
     private static Func<object, object> Realm(int p_Shift) => p_Flags => (int)((((uint)p_Flags >> p_Shift) + 3) & 3);
+
+    /// <summary>
+    /// What a processor without an evaluator takes for the evaluator's value, which Frostbite 2 keeps in the
+    /// processor: one, which leaves the processor's own value as it is, but for those whose value is a vector or a
+    /// colour. Those are what Frostbite 2's own emitters have there. Left zero, a colour is black and a size nothing.
+    /// </summary>
+    private static object Unevaluated(object p_Processor) => p_Processor switch
+    {
+        UpdateColorData s_Color => new Vec4 { x = s_Color.Color.x, y = s_Color.Color.y, z = s_Color.Color.z, w = 1f },
+        SpawnDirectionData => new Vec4 { y = 1f },
+        SpawnPositionData => new Vec4 { w = 1f },
+        UpdateRotationData or UpdateTextureCoordsData or SpawnAnimationFrameData => new Vec4 { x = 1f },
+        SpawnAnimationData or SpawnOrientationData => new Vec4(),
+        _ => new Vec4 { x = 1f, y = 1f, z = 1f, w = 1f },
+    };
 
     /// <summary>The type of an emitter's emittables that also says how quads align, as Frostbite 2 has it.</summary>
     private static EmittableType Emittables(EmitterTemplateData p_Template) => (p_Template.EmittableType, p_Template.EmittableAlignment) switch

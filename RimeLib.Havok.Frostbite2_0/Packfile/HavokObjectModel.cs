@@ -24,7 +24,46 @@ public class HavokObjectModel : IHavokObjectModel
         return s_Data;
     }
 
-    public byte[] Rewrite(byte[] p_Resource, IReadOnlyList<hkpCollisionShape> p_Shapes) => HkPackfile.Rewrite(p_Resource, HkPhysicsBuilder.Build(p_Shapes));
+    public byte[] Rewrite(byte[] p_Resource, IReadOnlyList<hkpCollisionShape> p_Shapes, hkpHinge? p_Hinge = null, bool p_PartList = false) =>
+        HkPackfile.Rewrite(p_Resource, p_PartList
+            ? HkPhysicsBuilder.BuildPartList(p_Shapes, (int)new HavokPhysicsData(new RimeReader(new MemoryStream(p_Resource))).PartCount)
+            : HkPhysicsBuilder.Build(p_Shapes, p_Hinge));
+
+    public byte[] WithShapes(byte[] p_Resource, IReadOnlyList<hkpCollisionShape> p_Boxes)
+    {
+        var s_Physics = new HavokPhysicsData(new RimeReader(new MemoryStream(p_Resource)));
+        if (s_Physics.PartCount != 1 || s_Physics.LocalAabbs.Count != 1)
+            throw new InvalidDataException($"A physics resource of {s_Physics.PartCount} parts, not one.");
+
+        var (s_Min, s_Max) = (new Vector3(float.MaxValue), new Vector3(float.MinValue));
+        foreach (var s_Box in p_Boxes)
+        {
+            if (s_Box.Kind != "box" || s_Box.UserData != 0)
+                throw new System.NotSupportedException($"A {s_Box.Kind} of part {s_Box.UserData} among the boxes of one part.");
+
+            var s_Half = s_Box.HalfExtents + new Vector3(s_Box.Radius);
+            var s_Reach = Vector3.Abs(s_Box.Placement.Column0) * s_Half.X + Vector3.Abs(s_Box.Placement.Column1) * s_Half.Y + Vector3.Abs(s_Box.Placement.Column2) * s_Half.Z;
+            s_Min = Vector3.Min(s_Min, s_Box.Placement.Translation - s_Reach);
+            s_Max = Vector3.Max(s_Max, s_Box.Placement.Translation + s_Reach);
+        }
+
+        s_Physics.LocalAabbs[0] = new HavokAabb(new Vector4(s_Min, s_Physics.LocalAabbs[0].Min.W), new Vector4(s_Max, s_Physics.LocalAabbs[0].Max.W));
+        var s_Root = HkPhysicsBuilder.Build(p_Boxes);
+        s_Physics.HavokInstance32 = HkPackfile.Write(s_Root, 4);
+        s_Physics.HavokInstance64 = HkPackfile.Write(s_Root, 8);
+        if (!s_Physics.Serialize(out var s_Data))
+            throw new InvalidDataException("The physics resource could not be written.");
+        return s_Data;
+    }
+
+    public byte[] WithoutParts(byte[] p_Resource, IReadOnlyList<(int First, int Count)> p_Parts)
+    {
+        var s_Physics = new HavokPhysicsData(new RimeReader(new MemoryStream(p_Resource)));
+        s_Physics.RemoveParts(p_Parts);
+        if (!s_Physics.Serialize(out var s_Data))
+            throw new InvalidDataException("The physics resource could not be written.");
+        return s_Data;
+    }
 
     public byte[] Meta(byte[] p_Resource) => HavokResourceCookie.Of(p_Resource).ToArray();
 
@@ -41,11 +80,12 @@ public class HavokObjectModel : IHavokObjectModel
                 continue;
 
             ++p_Trees;
-            Check("BF3's", s_Code.Offset, s_Code.Instructions, s_Primitives, s_Misses);
+            // BF3's are over closer bounds than these where a shape is rotated, so not up to each face of them.
+            Check("BF3's", s_Code.Offset, s_Code.Instructions, s_Primitives, false, s_Misses);
             if (s_Primitives.Count > 0)
             {
                 var (s_Offset, s_Built) = MoppBuilder.Build(s_Primitives);
-                Check("Rime's", s_Offset, s_Built, s_Primitives, s_Misses);
+                Check("Rime's", s_Offset, s_Built, s_Primitives, true, s_Misses);
             }
         }
 
@@ -78,16 +118,29 @@ public class HavokObjectModel : IHavokObjectModel
         }
     }
 
-    private static void Check(string p_Whose, Vector4 p_Offset, IReadOnlyList<MoppInstruction> p_Code, List<MoppPrimitive> p_Primitives, List<string> p_Misses)
+    private static void Check(string p_Whose, Vector4 p_Offset, IReadOnlyList<MoppInstruction> p_Code, List<MoppPrimitive> p_Primitives, bool p_Faces, List<string> p_Misses)
     {
         var s_Query = new MoppQuery(p_Code);
         foreach (var s_Primitive in p_Primitives)
         {
             var s_Box = MoppBuilder.ToBox(s_Primitive, new Vector3(p_Offset.X, p_Offset.Y, p_Offset.Z), p_Offset.W);
-            if (!s_Query.Query(s_Box).Contains(s_Primitive.Key))
-                p_Misses.Add($"{p_Whose} MOPP does not find key 0x{s_Primitive.Key:X} of {p_Primitives.Count}");
+            foreach (var s_Part in p_Faces ? Faces(s_Box).Prepend(s_Box) : [s_Box])
+            {
+                if (s_Query.Query(s_Part).Contains(s_Primitive.Key))
+                    continue;
+
+                p_Misses.Add($"{p_Whose} MOPP does not find key 0x{s_Primitive.Key:X} of {p_Primitives.Count}{(s_Part == s_Box ? "" : " from one of its faces")}");
+                break;
+            }
         }
     }
+
+    /// <summary>The box's six faces, each as thin as the space goes: what something resting on a shape touches of it.</summary>
+    private static IEnumerable<MoppBox> Faces(MoppBox p_Box) =>
+    [
+        p_Box with { MinX = p_Box.MaxX }, p_Box with { MinY = p_Box.MaxY }, p_Box with { MinZ = p_Box.MaxZ },
+        p_Box with { MaxX = p_Box.MinX }, p_Box with { MaxY = p_Box.MinY }, p_Box with { MaxZ = p_Box.MinZ },
+    ];
 
     /// <summary>Every MOPP tree the root's shapes reach.</summary>
     private static IEnumerable<HkpMoppBvTreeShape> Trees(HkObject p_Object, HashSet<HkObject>? p_Seen = null)

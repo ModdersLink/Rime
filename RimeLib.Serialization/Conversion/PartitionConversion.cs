@@ -65,6 +65,16 @@ public sealed class PartitionConversion
     /// </summary>
     public Func<object, Type, object?>? Values { get; set; }
 
+    /// <summary>
+    /// The scale the source's physics resource places its instances in, by their first part, given
+    /// the converted name of the physics asset. A static model group the target scales in its data
+    /// takes it from there where the source keeps it with the physics.
+    /// </summary>
+    public Func<string, IReadOnlyDictionary<int, float>?>? PartScales { get; set; }
+
+    /// <summary>Whether the objects of the source partition of a name go with what breaks near them (<see cref="IDerivedFields.LetGo"/>); none do without it.</summary>
+    public Func<string, bool>? LetsGo { get; set; }
+
     public PartitionConversion(IEbxTypeLibrary p_Target, ConversionRules? p_Rules = null, IDerivedFields? p_Derived = null)
     {
         m_Target = p_Target;
@@ -106,8 +116,9 @@ public sealed class PartitionConversion
         if (ContainerType(p_Source.PrimaryInstance.GetType()) == null)
             throw new InvalidDataException($"the primary instance's type {p_Source.PrimaryInstance.GetType().Name} has no counterpart");
 
+        var s_Sources = p_Source.Instances.Concat(m_Rules.Added?.Invoke(p_Source, p_Guid => SourcePartitions?.Invoke(p_Guid)) ?? []).ToList();
         var s_Converted = new Dictionary<DataContainerBase, DataContainerBase>(ReferenceEqualityComparer.Instance);
-        foreach (var s_Instance in p_Source.Instances)
+        foreach (var s_Instance in s_Sources)
         {
             var s_Type = ContainerType(s_Instance.GetType());
             Report.Instances++;
@@ -122,10 +133,12 @@ public sealed class PartitionConversion
             s_Converted.Add(s_Instance, s_Target);
         }
 
-        var s_Partition = new Scope(p_Source.PartitionGuid, p_Source.Instances.ToDictionary(p_I => p_I.InstanceId),
+        var s_Partition = new Scope(p_Source.PartitionGuid, s_Sources.ToDictionary(p_I => p_I.InstanceId),
             s_Converted.Keys.Select(p_I => p_I.InstanceId).ToHashSet());
         foreach (var (s_Source, s_Target) in s_Converted)
             CopyFields(s_Source, s_Target, s_Partition);
+        foreach (var s_Source in s_Converted.Keys)
+            SetOutputs(s_Source, s_Converted, s_Partition);
 
         var s_Primary = PrimaryGuid(p_Source, s_Partition);
         var s_Kept = Reached(s_Converted, s_Partition, s_Primary);
@@ -133,6 +146,8 @@ public sealed class PartitionConversion
         var s_Result = m_Target.CreatePartition(Strings?.Invoke(p_Source.Name) ?? p_Source.Name, p_Source.PartitionGuid, s_Primary,
             s_Converted.Values.Concat(s_Partition.Inlined).Where(s_Kept.Contains).ToList());
         m_Derived?.Derive(s_Result, Report);
+        if (LetsGo?.Invoke(p_Source.Name) == true)
+            m_Derived?.LetGo(s_Result, Report);
         return s_Result;
     }
 
@@ -142,7 +157,30 @@ public sealed class PartitionConversion
     /// </summary>
     /// <param name="p_Earlier">A partition converted before, which the converted ones may refer to, by GUID.</param>
     public void DeriveAcross(IReadOnlyCollection<DatabasePartitionBase> p_Converted, Func<GUID, DatabasePartitionBase?>? p_Earlier = null) =>
-        m_Derived?.DeriveAcross(p_Converted, p_Earlier ?? (_ => null), Report);
+        m_Derived?.DeriveAcross(p_Converted, p_Earlier ?? (_ => null), PartScales ?? (_ => null), Report);
+
+    /// <summary>The hinges between an object and the world that the target keeps in the object's physics resource, taken out of the converted partitions.</summary>
+    public IReadOnlyList<WorldHinge> TakeHinges(IReadOnlyCollection<DatabasePartitionBase> p_Converted, Func<GUID, DatabasePartitionBase?>? p_Earlier = null) =>
+        m_Derived?.TakeHinges(p_Converted, p_Earlier ?? (_ => null), Report) ?? [];
+
+    /// <summary>
+    /// Places what switches something from inside a converted static model group as objects of its own, where the target's
+    /// groups connect nothing (<see cref="IDerivedFields.PlaceMembers"/>): before <see cref="DeriveAcross"/>, which numbers them.
+    /// </summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<PartSpan>> PlaceMembers(IReadOnlyCollection<DatabasePartitionBase> p_Converted, Func<GUID, DatabasePartitionBase?>? p_Earlier,
+        Func<int, GroupMember?> p_Members, Func<string, IReadOnlyDictionary<int, PartPlacement>?> p_Placements, Action<string> p_Log) =>
+        m_Derived?.PlaceMembers(p_Converted, p_Earlier ?? (_ => null), p_Members, p_Placements, p_Log) ?? new Dictionary<string, IReadOnlyList<PartSpan>>();
+
+    /// <summary>Places an object that is only its physics in a converted world part; null for a target without a way to.</summary>
+    public (string Physics, string Template)? PlaceCollision(DatabasePartitionBase p_WorldPart, DatabasePartitionBase p_Object, string p_Name, GUID p_Guid) =>
+        m_Derived?.PlaceCollision(p_WorldPart, p_Object, p_Name, p_Guid);
+
+    /// <summary>Has an emitter entity of a converted effect be a light like the target's emitter given.</summary>
+    public void Light(DatabasePartitionBase p_Effect, EffectLight p_Light, DatabasePartitionBase p_Emitter) => m_Derived?.Light(p_Effect, p_Light, p_Emitter);
+
+    /// <summary>The names of the converted physics assets whose resources the target needs with each part at its index in a list.</summary>
+    public IReadOnlySet<string> PartListAssets(IReadOnlyCollection<DatabasePartitionBase> p_Converted, Func<GUID, DatabasePartitionBase?>? p_Earlier = null) =>
+        m_Derived?.PartListAssets(p_Converted, p_Earlier ?? (_ => null)) ?? new HashSet<string>();
 
     /// <summary>
     /// The partition being converted, its instances by id, the ids of those that convert and the
@@ -151,6 +189,28 @@ public sealed class PartitionConversion
     private sealed record Scope(GUID Partition, Dictionary<DataContainerId, DataContainerBase> Sources, HashSet<DataContainerId> Converted)
     {
         public List<DataContainerBase> Inlined { get; } = new();
+    }
+
+    /// <summary>Sets the fields an object's property connections set from one of <see cref="ConversionRules.Outputs"/> to its value.</summary>
+    private void SetOutputs(object p_Source, Dictionary<DataContainerBase, DataContainerBase> p_Converted, Scope p_Scope)
+    {
+        if (m_Rules.Outputs.Count == 0 || p_Source.GetType().GetProperty("PropertyConnections")?.GetValue(p_Source) is not IEnumerable s_Connections)
+            return;
+
+        foreach (var s_Connection in s_Connections)
+        {
+            object? Field(string p_Name) => s_Connection.GetType().GetProperty(p_Name)?.GetValue(s_Connection);
+            DataContainerBase? End(string p_Name) => Field(p_Name) is CtrRefBase s_Ref && s_Ref.PartitionGuid == p_Scope.Partition
+                ? p_Scope.Sources.GetValueOrDefault(s_Ref.InstanceId) : null;
+
+            if (End("Source") is not { } s_From || p_Converted.ContainsKey(s_From) || !m_Rules.Outputs.TryGetValue(s_From.GetType().Name, out var s_Output) ||
+                End("Target") is not { } s_To || !p_Converted.TryGetValue(s_To, out var s_Target) || Field("TargetFieldId") is not int s_Id)
+                continue;
+
+            var s_Field = EbxFields(s_Target.GetType()).FirstOrDefault(p_F => (int)RimeLib.Frostbite.Utils.HashQuick(p_F.Name) == s_Id);
+            if (s_Field != null)
+                Set(s_Target, s_Field, s_Output(s_From), p_Scope, $"{s_To.GetType().Name}.{s_Field.Name}");
+        }
     }
 
     /// <summary>The GUID of the target's primary instance: the source's, or the one a <see cref="ConversionRules.Primary"/> rule leads to.</summary>
@@ -198,7 +258,8 @@ public sealed class PartitionConversion
     public static IEnumerable<CtrRefBase> References(object p_Object) =>
         EbxFields(p_Object.GetType()).SelectMany(p_F => ReferencesIn(p_F.GetValue(p_Object)));
 
-    private static IEnumerable<CtrRefBase> ReferencesIn(object? p_Value) => p_Value switch
+    /// <summary>The references in a field's value.</summary>
+    public static IEnumerable<CtrRefBase> ReferencesIn(object? p_Value) => p_Value switch
     {
         CtrRefBase s_Ref => [s_Ref],
         IList s_List => s_List.Cast<object?>().SelectMany(ReferencesIn),
@@ -225,6 +286,14 @@ public sealed class PartitionConversion
                     return false;
                 if (p_Value == null)
                     return true;
+            }
+
+            if (p_Value is IList s_List && int.TryParse(s_Name, out var s_Place))
+            {
+                p_Value = s_Place < s_List.Count ? s_List[s_Place] : null;
+                if (p_Value == null)
+                    return true;
+                continue;
             }
 
             var s_Field = p_Value!.GetType().GetProperty(s_Name)
@@ -366,6 +435,14 @@ public sealed class PartitionConversion
                 if (Enum.TryParse(p_Type, s_Name, out p_Result) && Enum.IsDefined(p_Type, p_Result!))
                     return true;
                 p_Reason = $"no {p_Type.Name} {s_Enum}";
+                return false;
+
+            // Later games keep an input action as the hash of the name the enum had for it.
+            case int s_Hash when p_Type.IsEnum:
+                p_Result = Enum.GetValues(p_Type).Cast<object>().FirstOrDefault(p_V => (int)Frostbite.Utils.HashQuick(p_V.ToString()!) == s_Hash);
+                if (p_Result != null)
+                    return true;
+                p_Reason = $"no {p_Type.Name} whose name hashes to {s_Hash}";
                 return false;
 
             case EbxSerializable when !typeof(DataContainerBase).IsAssignableFrom(p_Type) && typeof(EbxSerializable).IsAssignableFrom(p_Type) && !p_Type.IsAbstract:

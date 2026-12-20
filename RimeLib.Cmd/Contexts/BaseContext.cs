@@ -35,7 +35,7 @@ namespace RimeLib.Cmd.Contexts
             return m_Mounters;
         }
 
-        internal int RegisterMounter(IEngineMounter p_Mounter)
+        public int RegisterMounter(IEngineMounter p_Mounter)
         {
             var s_Id = ++m_LastMounterId;
             m_Mounters[s_Id] = p_Mounter;

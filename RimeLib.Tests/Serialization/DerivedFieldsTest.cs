@@ -44,6 +44,61 @@ public class DerivedFieldsTest
 
     private static PartitionConversion Conversion() => new(new EbxTypeLibrary(), null, new DerivedFields());
 
+    /// <summary>
+    /// A mesh particle's axes as Frostbite 2 turns them, while they are as long as its sizes, and stands them upright
+    /// again (fb::EmitterInstance::processEmittable): the turns a second it really makes.
+    /// </summary>
+    private static double Turns(double p_Speed, double p_X, double p_Y, double p_Z)
+    {
+        const double c_Time = 1 / 240.0;
+        static double[] Normal(double[] v) => v.Select(p_C => p_C / System.Math.Sqrt(v.Sum(p_V => p_V * p_V))).ToArray();
+        static double[] Cross(double[] a, double[] b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+        var (s_Sin, s_Cos, k) = (System.Math.Sin(p_Speed * c_Time * 2 * System.Math.PI), System.Math.Cos(p_Speed * c_Time * 2 * System.Math.PI), 1 / System.Math.Sqrt(3));
+        double[][] s_Turn = Enumerable.Range(0, 3).Select(r => Enumerable.Range(0, 3).Select(c =>
+            k * k * (1 - s_Cos) + (r == c ? s_Cos : (c - r + 3) % 3 == 1 ? k * s_Sin : -k * s_Sin)).ToArray()).ToArray();
+
+        double[] s_Size = [p_X, p_Y, p_Z];
+        double[][] s_Axes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+        double s_Turned = 0;
+        for (var i = 0; i < 240; ++i)
+        {
+            var s_Long = s_Axes.Select((p_A, a) => p_A.Select(p_C => p_C * s_Size[a]).ToArray()).ToArray();
+            var s_Moved = s_Turn.Select(p_R => Enumerable.Range(0, 3).Select(c => p_R[0] * s_Long[0][c] + p_R[1] * s_Long[1][c] + p_R[2] * s_Long[2][c]).ToArray()).ToArray();
+            var s_Up = Normal(s_Moved[1]);
+            var s_Forward = Normal(Cross(s_Moved[0], s_Up));
+            double[][] s_New = [Normal(Cross(s_Up, s_Forward)), s_Up, s_Forward];
+            var s_Same = Enumerable.Range(0, 3).Sum(a => Enumerable.Range(0, 3).Sum(c => s_New[a][c] * s_Axes[a][c]));
+            s_Turned += System.Math.Acos(System.Math.Clamp((s_Same - 1) / 2, -1, 1));
+            s_Axes = s_New;
+        }
+
+        return s_Turned / (2 * System.Math.PI);
+    }
+
+    /// <summary>A flat shard turns as fast in Frostbite 2 as it is told to in BF4.</summary>
+    [Fact]
+    public void SlowsAFlatParticleByWhatTheEngineAddsToItsTurning()
+    {
+        var s_Document = new fb.Emitter.ScalableEmitterDocument { InstanceId = new DataContainerId.Guid(s_Primary) };
+        var s_Template = new fb.Emitter.EmitterTemplateData { InstanceId = new DataContainerId.Index(1), EmittableType = fb.Emitter.EmittableType.EmittableType_Mesh };
+        var s_Speed = new fb.Emitter.SpawnRotationSpeedData { InstanceId = new DataContainerId.Index(2), RotationSpeed = 0.5f };
+        var s_Flat = new fb.Emitter.UpdateSizeYData { InstanceId = new DataContainerId.Index(3) };
+        var s_Thickness = new fb.Emitter.DefaultEvaluatorData { InstanceId = new DataContainerId.Index(4), Values = new fb.Core.Vec4 { x = 0.2f, y = 0.2f, z = 0.2f, w = 0.2f } };
+        s_Document.TemplateDataHigh.SetValue(new CtrRefBase(s_Partition, s_Template.InstanceId));
+        s_Template.RootProcessor.SetValue(new CtrRefBase(s_Partition, s_Speed.InstanceId));
+        s_Speed.NextProcessor.SetValue(new CtrRefBase(s_Partition, s_Flat.InstanceId));
+        s_Flat.Pre.SetValue(new CtrRefBase(s_Partition, s_Thickness.InstanceId));
+        var s_Source = new Bf4 { Name = "fx/shard", PartitionGuid = s_Partition, PrimaryInstanceGuid = s_Primary };
+        foreach (var s_Instance in new DataContainerBase[] { s_Document, s_Template, s_Speed, s_Flat, s_Thickness })
+            s_Source.InstanceMap.Add(s_Instance.InstanceId, s_Instance);
+
+        var s_Converted = PartitionConversion.Between(EngineType.Frostbite2013_2, EngineType.Frostbite2_0).Convert(s_Source);
+
+        var s_Told = s_Converted.Instances.OfType<fb.SpawnRotationSpeedData>().Single().RotationSpeed;
+        Assert.InRange(Turns(0.5, 1, 0.2, 1), 1.5, 2.5);
+        Assert.InRange(Turns(s_Told, 1, 0.2, 1), 0.4, 0.6);
+    }
+
     /// <summary>A component the target has no type for is left out, and its own components with it.</summary>
     [Fact]
     public void CountsTheComponentsTheTargetKeepsThroughComponentsOnly()
@@ -55,6 +110,45 @@ public class DerivedFieldsTest
         Assert.Equal(2, s_Model.RuntimeComponentCount);
         Assert.Equal(1, s_Child.RuntimeComponentCount);
         Assert.Equal(2, s_Model.Components.Count);
+    }
+
+    /// <summary>BF4's handles lie inside what they open, where BF3's own sight test never reaches.</summary>
+    [Fact]
+    public void OffersInteractionsWhosePointIsInsideAnObject()
+    {
+        var s_Interaction = new fb.GameShared.GameInteractionEntityData { InstanceId = new DataContainerId.Guid(s_Primary), TestIfOccluded = true };
+        var s_Source = new Bf4 { Name = "gate", PartitionGuid = s_Partition, PrimaryInstanceGuid = s_Primary };
+        s_Source.InstanceMap.Add(s_Interaction.InstanceId, s_Interaction);
+
+        var s_Converted = PartitionConversion.Between(EngineType.Frostbite2013_2, EngineType.Frostbite2_0).Convert(s_Source);
+
+        Assert.False(((fb.GameInteractionEntityData)s_Converted.PrimaryInstance).TestIfOccluded);
+    }
+
+    /// <summary>BF4's hub has no count of its inputs, and BF3's reads one where it is told none.</summary>
+    [Fact]
+    public void CountsAHubsConnectedInputs()
+    {
+        var s_Blueprint = new fb.Entity.SpatialPrefabBlueprint { InstanceId = new DataContainerId.Guid(s_Primary), Name = "gate" };
+        var s_Hub = new fb.Entity.BoolHubEntityData { InstanceId = new DataContainerId.Index(1) };
+        var s_Bool = new fb.Entity.BoolEntityData { InstanceId = new DataContainerId.Index(2) };
+        s_Blueprint.Objects.AddRef(new CtrRefBase(s_Partition, s_Hub.InstanceId));
+        s_Blueprint.Objects.AddRef(new CtrRefBase(s_Partition, s_Bool.InstanceId));
+        foreach (var s_Input in new[] { "In0", "In1", "InputSelect" })
+        {
+            var s_Connection = new fb.Core.PropertyConnection { TargetFieldId = (int)Frostbite.Utils.HashQuick(s_Input) };
+            s_Connection.Source.SetValue(new CtrRefBase(s_Partition, s_Bool.InstanceId));
+            s_Connection.Target.SetValue(new CtrRefBase(s_Partition, s_Hub.InstanceId));
+            s_Blueprint.PropertyConnections.Add(s_Connection);
+        }
+
+        var s_Source = new Bf4 { Name = "gate", PartitionGuid = s_Partition, PrimaryInstanceGuid = s_Primary };
+        foreach (var s_Instance in new DataContainerBase[] { s_Blueprint, s_Hub, s_Bool })
+            s_Source.InstanceMap.Add(s_Instance.InstanceId, s_Instance);
+
+        var s_Converted = PartitionConversion.Between(EngineType.Frostbite2013_2, EngineType.Frostbite2_0).Convert(s_Source);
+
+        Assert.Equal(2, s_Converted.Instances.OfType<fb.BoolHubEntityData>().Single().InputCount);
     }
 
     /// <summary>A null reference among an entity's components counts, as one Frostbite 2's build left out.</summary>
@@ -172,7 +266,375 @@ public class DerivedFieldsTest
         Assert.Equal(1, s_Conversion.Report.Underived["GameObjectData.IndexInBlueprint: a world part no level converted with it references, numbered from 0"]);
     }
 
+    /// <summary>BF4 scales a group's instances in its physics alone; a member of unscaled ones gets no scales.</summary>
+    [Fact]
+    public void ScalesAGroupsInstancesAsItsPhysicsPlacesThem()
+    {
+        var s_Asset = new fb.Physics.GroupHavokAsset { InstanceId = new DataContainerId.Index(1), Name = "level/group_physics" };
+        var s_Physics = new fb.Physics.PhysicsEntityData { InstanceId = new DataContainerId.Index(2) };
+        s_Physics.Asset.SetValue(s_Partition, s_Asset.InstanceId);
+        var s_Group = new fb.GameShared.StaticModelGroupEntityData { InstanceId = new DataContainerId.Guid(s_Primary) };
+        s_Group.PhysicsData.SetValue(s_Partition, s_Physics.InstanceId);
+        s_Group.MemberDatas.Add(new() { InstanceCount = 2, PhysicsPartCountPerInstance = 3, PhysicsPartRange = new() { First = 4, Last = 9 } });
+        s_Group.MemberDatas.Add(new() { InstanceCount = 1, PhysicsPartCountPerInstance = 1, PhysicsPartRange = new() { First = 10, Last = 10 } });
+        var s_Type = new fb.GameShared.StaticModelEntityData { InstanceId = new DataContainerId.Index(3) };
+        foreach (var s_Member in s_Group.MemberDatas)
+            s_Member.MemberType.SetValue(s_Partition, s_Type.InstanceId);
+        var s_Source = new Bf4 { Name = "level/group", PartitionGuid = s_Partition, PrimaryInstanceGuid = s_Primary };
+        foreach (var s_Instance in new DataContainerBase[] { s_Group, s_Physics, s_Asset, s_Type })
+            s_Source.InstanceMap.Add(s_Instance.InstanceId, s_Instance);
+
+        var s_Conversion = Conversion();
+        s_Conversion.PartScales = p_Asset => p_Asset == "level/group_physics"
+            ? new System.Collections.Generic.Dictionary<int, float> { [4] = 1, [7] = 1.7f, [10] = 0.9999999f }
+            : null;
+        var s_Converted = s_Conversion.Convert(s_Source);
+        s_Conversion.DeriveAcross([s_Converted]);
+
+        var s_Members = ((fb.StaticModelGroupEntityData)s_Converted.PrimaryInstance).MemberDatas;
+        Assert.Equal([1, 1.7f], s_Members[0].InstanceScale);
+        Assert.Empty(s_Members[1].InstanceScale);
+    }
+
+    /// <summary>A board on a wall has one state in BF4; BF3's client only hears of it going with a second and a network id.</summary>
+    [Fact]
+    public void LetsAnObjectGoWithWhatBreaksNearIt()
+    {
+        var s_State = new fb.GameShared.HealthStateData { InstanceId = new DataContainerId.Index(1), Health = 100 };
+        var s_Part = new fb.GameShared.PartComponentData { InstanceId = new DataContainerId.Index(2) };
+        s_Part.HealthStates.Add(new());
+        s_Part.HealthStates[0].SetValue(s_Partition, s_State.InstanceId);
+        var s_Type = new fb.GameShared.StaticModelEntityData { InstanceId = new DataContainerId.Index(3) };
+        s_Type.Components.Add(new());
+        s_Type.Components[0].SetValue(s_Partition, s_Part.InstanceId);
+        s_Type.NetworkInfo.PartNetworkIdRanges.Add(new() { First = uint.MaxValue, Last = uint.MaxValue });
+        var s_Other = new fb.GameShared.StaticModelEntityData { InstanceId = new DataContainerId.Index(4) };
+        var s_Group = new fb.GameShared.StaticModelGroupEntityData { InstanceId = new DataContainerId.Guid(s_Primary), NetworkIdCount = 6 };
+        s_Group.MemberDatas.Add(new() { InstanceCount = 2, NetworkIdRange = new() { First = uint.MaxValue, Last = uint.MaxValue } });
+        s_Group.MemberDatas.Add(new() { InstanceCount = 3, NetworkIdCountPerInstance = 2, NetworkIdRange = new() { First = 0, Last = 5 } });
+        s_Group.MemberDatas[0].MemberType.SetValue(s_Partition, s_Type.InstanceId);
+        s_Group.MemberDatas[1].MemberType.SetValue(s_Partition, s_Other.InstanceId);
+        var s_Source = new Bf4 { Name = "Level/Group", PartitionGuid = s_Partition, PrimaryInstanceGuid = s_Primary };
+        foreach (var s_Instance in new DataContainerBase[] { s_Group, s_Type, s_Other, s_Part, s_State })
+            s_Source.InstanceMap.Add(s_Instance.InstanceId, s_Instance);
+
+        var s_Conversion = Conversion();
+        s_Conversion.LetsGo = p_Name => p_Name == "Level/Group";
+        var s_Converted = s_Conversion.Convert(s_Source);
+        s_Conversion.DeriveAcross([s_Converted]);
+
+        Assert.Equal([1e9f, 0], s_Converted.Instances.OfType<fb.HealthStateData>().Select(p_S => p_S.Health).OrderDescending());
+        Assert.Equal(2, s_Converted.Instances.OfType<fb.PartComponentData>().Single().HealthStates.Count);
+        var s_Members = ((fb.StaticModelGroupEntityData)s_Converted.PrimaryInstance).MemberDatas;
+        Assert.Equal([(1u, 0u, 1u), (2u, 2u, 7u)], s_Members.Select(p_M => (p_M.NetworkIdCountPerInstance, p_M.NetworkIdRange.First, p_M.NetworkIdRange.Last)));
+        Assert.Equal(8u, ((fb.StaticModelGroupEntityData)s_Converted.PrimaryInstance).NetworkIdCount);
+    }
+
+    /// <summary>BF3 reads the type of a group's member without a check while it creates the level.</summary>
+    [Fact]
+    public void RefusesAGroupMemberWithoutItsType()
+    {
+        var s_Group = new fb.GameShared.StaticModelGroupEntityData { InstanceId = new DataContainerId.Guid(s_Primary) };
+        s_Group.MemberDatas.Add(new() { InstanceCount = 2 });
+        var s_Source = new Bf4 { Name = "level/group", PartitionGuid = s_Partition, PrimaryInstanceGuid = s_Primary };
+        s_Source.InstanceMap.Add(s_Group.InstanceId, s_Group);
+
+        var s_Conversion = Conversion();
+        var s_Converted = s_Conversion.Convert(s_Source);
+        Assert.Throws<System.IO.InvalidDataException>(() => s_Conversion.DeriveAcross([s_Converted]));
+    }
+
     [Fact]
     public void IsTheTargetsInterface() =>
         Assert.IsType<DerivedFields>(EngineInterfaceRegistry.Create<IDerivedFields>(EngineType.Frostbite2_0));
+
+    private static RimeLib.Serialization.Frostbite2_0.Ebx.DatabasePartition Own(string p_Name, GUID p_Guid, params fb.DataContainer[] p_Instances)
+    {
+        var s_Partition3 = new RimeLib.Serialization.Frostbite2_0.Ebx.DatabasePartition { Name = p_Name, PartitionGuid = p_Guid, PrimaryInstanceGuid = Id(1) };
+        for (var i = 0; i < p_Instances.Length; ++i)
+        {
+            p_Instances[i].InstanceId = new DataContainerId.Guid(Id(i + 1));
+            s_Partition3.InstanceMap.Add(Id(i + 1), p_Instances[i]);
+        }
+        return s_Partition3;
+    }
+
+    private static GUID Id(int p_Index) => new(Guid.Parse($"00000000-0000-0000-0000-{16 * p_Index:D12}"));
+
+    /// <summary>BF4's effects play a light of their own; BF3's have an emitter with a particle that nobody sees for it.</summary>
+    [Fact]
+    public void MakesAnEffectsLightsIntoEmittersOfTheirOwn()
+    {
+        var s_Lamp = new fb.WorldRender.PointLightEntityData { InstanceId = new DataContainerId.Index(2), Color = new() { x = 6, y = 3, z = 2 }, Intensity = 5, Radius = 7 };
+        fb.GameShared.LightEffectEntityData Effect(long p_Id, float p_Lifetime, bool p_Loops)
+        {
+            var s_Effect = new fb.GameShared.LightEffectEntityData { InstanceId = new DataContainerId.Index(p_Id), Lifetime = p_Lifetime, Looping = p_Loops, IntensityMin = 0.5f, IntensityMax = 1 };
+            s_Effect.IntensityCurve = new() { x = 1, y = 2, z = 3, w = 4 };
+            s_Effect.Light.SetValue(s_Partition, s_Lamp.InstanceId);
+            return s_Effect;
+        }
+
+        fb.GameShared.LightEffectEntityData[] s_Effects = [Effect(3, 0.2f, false), Effect(4, 5, true), Effect(5, -1, false)];
+        var s_Root = new fb.Entity.EffectEntityData { InstanceId = new DataContainerId.Index(1) };
+        var s_Blueprint = new fb.Entity.EffectBlueprint { InstanceId = new DataContainerId.Guid(s_Primary) };
+        s_Blueprint.Object.SetValue(s_Partition, s_Root.InstanceId);
+        var s_Source = new Bf4 { Name = "fx/fire", PartitionGuid = s_Partition, PrimaryInstanceGuid = s_Primary };
+        foreach (var s_Instance in new DataContainerBase[] { s_Blueprint, s_Root, s_Lamp }.Concat(s_Effects))
+            s_Source.InstanceMap.Add(s_Instance.InstanceId, s_Instance);
+        foreach (var s_Effect in s_Effects)
+            s_Root.Components.AddRef(new CtrRefBase(s_Partition, s_Effect.InstanceId));
+
+        var s_Conversion = PartitionConversion.Between(EngineType.Frostbite2013_2, EngineType.Frostbite2_0);
+        var s_Converted = s_Conversion.Convert(s_Source);
+        var s_Lights = EngineInterfaceRegistry.Create<IEffectLights>(EngineType.Frostbite2013_2).Of(s_Source);
+        Assert.Equal(3, s_Lights.Count);
+        foreach (var s_Light in s_Lights)
+        {
+            var s_Document = new fb.EmitterDocument { Name = "fx/light" };
+            var s_Template = new fb.EmitterTemplateData { Name = "fx/light" };
+            var s_Emitter = Own("fx/light", Id(99), s_Template, s_Document, new fb.UpdateAgeData { Lifetime = 1 }, new fb.SpawnSpeedData { Speed = 6 });
+            s_Document.TemplateData.SetValue(Id(99), s_Template.InstanceId);
+            s_Template.RootProcessor.SetValue(Id(99), new DataContainerId.Guid(Id(3)));
+            s_Conversion.Light(s_Converted, s_Light, s_Emitter);
+        }
+
+        T Find<T>(CtrRefBase p_Ref) where T : class
+        {
+            Assert.Equal(s_Partition, p_Ref.PartitionGuid);
+            return Assert.IsType<T>(s_Converted.Instances.Single(p_I => p_I.InstanceId.Equals(p_Ref.InstanceId)));
+        }
+
+        var s_Templates = Assert.IsType<fb.EffectEntityData>(s_Converted.Instances.Single(p_I => p_I is fb.EffectEntityData and not fb.EmitterEntityData)).Components
+            .Select(p_C => Find<fb.EmitterTemplateData>(Find<fb.EmitterDocument>(Find<fb.EmitterEntityData>(p_C).Emitter).TemplateData)).ToList();
+        Assert.Equal(3, s_Templates.Select(p_T => p_T.Name).Distinct().Count());
+        Assert.All(s_Templates, p_T =>
+        {
+            Assert.True(p_T.ActAsPointLight);
+            Assert.True(p_T.KillParticlesWithEmitter);
+            Assert.Equal((30f, 15f, 10f, 7f), (p_T.PointLightColor.x, p_T.PointLightColor.y, p_T.PointLightColor.z, p_T.PointLightRadius));
+            Assert.Equal((0.5f, 1f), (p_T.PointLightMinClamp, p_T.PointLightMaxClamp));
+        });
+        Assert.Equal([(0.2f, false, 1f, 4f), (5f, true, 1f, 4f), (1f, true, 0f, 4f)],
+            s_Templates.Select(p_T => (p_T.Lifetime, p_T.RepeatParticleSpawning, p_T.PointLightIntensity.x, p_T.PointLightIntensity.w)));
+        Assert.Equal([0.4f, 10000f, 10000f], s_Templates.Select(p_T => Find<fb.UpdateAgeData>(p_T.RootProcessor).Lifetime));
+        Assert.All(s_Converted.Instances.OfType<fb.SpawnSpeedData>(), p_S => Assert.Equal(0, p_S.Speed));
+    }
+
+    /// <summary>BF3 has no entity for a box that only stops what runs into it, but objects with a mesh that is not drawn.</summary>
+    [Fact]
+    public void PlacesCollisionAsAnObjectThatIsNotDrawn()
+    {
+        var s_Blueprint = new fb.ObjectBlueprint { Name = "Wall" };
+        var s_Model = new fb.StaticModelEntityData { Visible = true };
+        s_Model.PhysicsPartInfos.Add(new());
+        var s_Physics = new fb.PhysicsEntityData();
+        var s_Half = new fb.HavokAsset { Name = "Wall_Physics_0", Scale = 0.5f };
+        var s_Whole = new fb.HavokAsset { Name = "Wall_Physics_1", Scale = 1 };
+        var s_Object = Own("wall", Id(99), s_Blueprint, s_Model, s_Physics, s_Half, s_Whole);
+        s_Blueprint.Object.SetValue(Id(99), s_Model.InstanceId);
+        s_Model.PhysicsData.SetValue(Id(99), s_Physics.InstanceId);
+        s_Physics.ScaledAssets.AddRef(new CtrRefBase(Id(99), s_Half.InstanceId));
+        s_Physics.ScaledAssets.AddRef(new CtrRefBase(Id(99), s_Whole.InstanceId));
+        var s_Part = new fb.WorldPartData();
+        var s_World = Own("level/layer", Id(50), s_Part);
+
+        var (s_Resource, s_Template) = new DerivedFields().PlaceCollision(s_World, s_Object, "level/layer_boxes", Id(60));
+        Assert.Equal(("level/layer_boxes_physics_win32", "Wall_Physics_1"), (s_Resource, s_Template));
+        Assert.False(s_Model.Visible);
+        Assert.Same(s_Blueprint, s_Object.PrimaryInstance);
+        Assert.Equal(4, s_Object.InstanceMap.Count);
+        Assert.All(s_Object.InstanceMap, p_I => Assert.Equal(new DataContainerId.Guid(p_I.Key), p_I.Value.InstanceId));
+        Assert.Equal((Id(60), s_Whole.InstanceId), (Assert.Single(s_Physics.ScaledAssets).PartitionGuid, s_Physics.ScaledAssets[0].InstanceId));
+        Assert.Equal(s_Model.InstanceId, s_Blueprint.Object.InstanceId);
+
+        var s_Placed = Assert.Single(s_World.Instances.OfType<fb.ReferenceObjectData>());
+        Assert.Equal(s_Placed.InstanceId, Assert.Single(s_Part.Objects).InstanceId);
+        Assert.Equal((Id(60), s_Blueprint.InstanceId), (s_Placed.Blueprint.PartitionGuid, s_Placed.Blueprint.InstanceId));
+    }
+
+    /// <summary>The ids MP_Prison connects its lamps (the event and the property), its bunk beds' parts and a pallet by.</summary>
+    [Theory]
+    [InlineData(41004, 10, 5, 0, "OnDestroyed")]
+    [InlineData(41005, 10, 5, 0, "OnHealthState1")]
+    [InlineData(-16736212, 10, 5, null, "OnDestroyed")]
+    [InlineData(16778429, 302, 0, 1, "OnHealthState1")]
+    [InlineData(9406, 302, 1, 0, "OnHealthState2")]
+    [InlineData(-16768992, 7, 1, null, "OnDestroyed")]
+    public void ReadsWhatAnIdOnAGroupIsOf(int p_Id, int p_Member, int p_Instance, int? p_Component, string p_Event) =>
+        Assert.Equal(new GroupMember(p_Member, p_Instance, p_Component, (int)Frostbite.Utils.HashQuick(p_Event)), new RimeLib.Serialization.Frostbite2013_2.GroupMembers().Of(p_Id));
+
+    /// <summary>
+    /// BF3's groups fire no events: a lamp of two that switches a light off leaves the group with its neighbour, whose
+    /// parts and network ids the next member moves up to. A member that only connects to another stays.
+    /// </summary>
+    [Fact]
+    public void PlacesGroupMembersThatSwitchSomethingAsObjects()
+    {
+        const int c_Broken = 1160542806;
+        var (s_Level, s_Lamps) = (Id(70), Id(80));
+        CtrRef<fb.DataContainer> To(GUID p_Partition, DataContainerBase p_Instance) => new(p_Partition, p_Instance.InstanceId);
+
+        var s_Lamp = new fb.ObjectBlueprint { Name = "Lamp" };
+        var s_Type = new fb.StaticModelEntityData { NetworkInfo = new() { NetworkIdCount = 2 } };
+        var s_Bulb = new fb.PartComponentData();
+        var s_Interface = new fb.InterfaceDescriptorData();
+        var s_LampPartition = Own("lamp", s_Lamps, s_Lamp, s_Type, s_Bulb, s_Interface);
+        s_Lamp.Object.SetValue(s_Lamps, s_Type.InstanceId);
+        s_Lamp.Descriptor.SetValue(s_Lamps, s_Interface.InstanceId);
+        s_Type.Components.AddRef(new CtrRefBase(s_Lamps, s_Bulb.InstanceId));
+        foreach (var s_Event in new[] { "OnHealthState1", "OnDestroyed" })
+            s_Lamp.EventConnections.Add(new() { Source = To(s_Lamps, s_Bulb), Target = To(s_Lamps, s_Interface), SourceEvent = new() { Id = (int)Frostbite.Utils.HashQuick(s_Event) }, TargetEvent = new() { Id = c_Broken } });
+
+        var s_World = new fb.SubWorldData();
+        var s_Group = new fb.StaticModelGroupEntityData { NetworkIdCount = 10 };
+        var s_Physics = new fb.PhysicsEntityData();
+        var s_Asset = new fb.GroupHavokAsset { Name = "Level/Group_Physics" };
+        var s_Light = new fb.ReferenceObjectData();
+        var s_Partition3 = Own("level", s_Level, s_World, s_Group, s_Physics, s_Asset, s_Light);
+        foreach (var s_Object in new fb.GameObjectData[] { s_Group, s_Light })
+            s_World.Objects.AddRef(new CtrRefBase(s_Level, s_Object.InstanceId));
+        s_Group.PhysicsData.SetValue(s_Level, s_Physics.InstanceId);
+        s_Physics.Asset.SetValue(s_Level, s_Asset.InstanceId);
+        foreach (var (s_First, s_Parts, s_Ids) in new[] { (0u, 2u, 0u), (4u, 3u, 4u), (10u, 1u, 8u) })
+            s_Group.MemberDatas.Add(new()
+            {
+                InstanceCount = 2, PhysicsPartCountPerInstance = s_Parts, PhysicsPartRange = new() { First = s_First, Last = s_First + 2 * s_Parts - 1 },
+                NetworkIdCountPerInstance = s_Ids == 8 ? 1u : 2u, NetworkIdRange = new() { First = s_Ids, Last = s_Ids + (s_Ids == 8 ? 1u : 3u) },
+                MemberType = new CtrRef<fb.GamePhysicsEntityData>(s_Lamps, s_Type.InstanceId),
+            });
+
+        static int Of(int p_Member, int p_Instance, int p_Slot, uint p_Component = 0) => (int)(p_Component << 24 | (uint)p_Instance << 13 | (uint)(p_Member + 1) << 2 | (uint)p_Slot);
+        void Connect(DataContainerBase p_From, int p_Event, DataContainerBase p_To, int p_Input) =>
+            s_World.EventConnections.Add(new() { Source = To(s_Level, p_From), Target = To(s_Level, p_To), SourceEvent = new() { Id = p_Event }, TargetEvent = new() { Id = p_Input }, TargetType = fb.EventConnectionTargetType.EventConnectionTargetType_Client });
+        Connect(s_Group, Of(1, 1, 1), s_Light, 1000);
+        Connect(s_Group, Of(1, 1, 0), s_Light, 1000);
+        Connect(s_Group, Of(1, 1, 0), s_Light, 1001);
+        Connect(s_Group, Of(0, 0, 0), s_Group, Of(2, 0, 0, 0xFF));
+        s_World.PropertyConnections.Add(new() { Source = To(s_Level, s_Light), Target = To(s_Level, s_Group), SourceFieldId = 1000, TargetFieldId = Of(1, 1, 0, 0xFF) });
+
+        var s_Log = new System.Collections.Generic.List<string>();
+        var s_Places = new[] { 0, 2, 4, 7, 10, 11 }.ToDictionary(p_P => p_P, p_P => new PartPlacement(new(0, 0, 1), new(0, 1, 0), new(-1, 0, 0), new(p_P, 5, 6), p_P < 4 ? 2 : 1));
+        var s_Taken = new DerivedFields().PlaceMembers([s_LampPartition, s_Partition3], _ => null, new RimeLib.Serialization.Frostbite2013_2.GroupMembers().Of,
+            p_Name => p_Name == s_Asset.Name ? s_Places : null, s_Log.Add);
+
+        Assert.Equal([new PartSpan(4, 6)], s_Taken[s_Asset.Name]);
+        Assert.Equal([(0u, 3u, 0u, 3u), (4u, 5u, 4u, 5u)], s_Group.MemberDatas.Select(p_M => (p_M.PhysicsPartRange.First, p_M.PhysicsPartRange.Last, p_M.NetworkIdRange.First, p_M.NetworkIdRange.Last)));
+        Assert.Equal(6u, s_Group.NetworkIdCount);
+
+        var s_Placed = s_World.Objects.Skip(2).Select(p_O => Assert.IsType<fb.ReferenceObjectData>(s_Partition3.Instances.Single(p_I => p_I.InstanceId.Equals(p_O.InstanceId)))).ToList();
+        Assert.Equal([4f, 7f], s_Placed.Select(p_P => p_P.BlueprintTransform.trans.x));
+        Assert.All(s_Placed, p_P => Assert.Equal((s_Lamp.InstanceId, 1f, true), (p_P.Blueprint.InstanceId, p_P.BlueprintTransform.right.z, p_P.CastSunShadowEnable)));
+        Assert.Equal([0, 1, 2, 3], new fb.GameObjectData[] { s_Group, s_Light, s_Placed[0], s_Placed[1] }.Select(p_O => (int)p_O.IndexInBlueprint));
+
+        // What the second lamp's two events were to each input is one; the connection within the group is as it was.
+        Assert.Equal([(s_Group.InstanceId, Of(0, 0, 0), Of(2, 0, 0, 0xFF)), (s_Placed[1].InstanceId, c_Broken, 1000), (s_Placed[1].InstanceId, c_Broken, 1001)],
+            s_World.EventConnections.Select(p_C => (p_C.Source.InstanceId, p_C.SourceEvent.Id, p_C.TargetEvent.Id)));
+        Assert.Empty(s_World.PropertyConnections);
+        Assert.Equal(2, s_Log.Count);
+
+        // A group whose lamps do not give the event out, or have no place known, is left as it is.
+        Connect(s_Group, Of(1, 0, 2), s_Light, 1000);
+        Assert.Empty(new DerivedFields().PlaceMembers([s_LampPartition, s_Partition3], _ => null, new RimeLib.Serialization.Frostbite2013_2.GroupMembers().Of,
+            _ => new[] { 0, 2, 4, 5 }.ToDictionary(p_P => p_P, p_P => s_Places[4]), s_Log.Add));
+        Assert.Empty(new DerivedFields().PlaceMembers([s_LampPartition, s_Partition3], _ => null, new RimeLib.Serialization.Frostbite2013_2.GroupMembers().Of, _ => null, s_Log.Add));
+        Assert.Equal((2, 4), (s_Group.MemberDatas.Count, s_World.Objects.Count));
+
+        // Events into a member are told, and stay.
+        Connect(s_Light, 1000, s_Group, Of(0, 0, 0, 0xFF));
+        s_Log.Clear();
+        new DerivedFields().PlaceMembers([s_LampPartition, s_Partition3], _ => null, new RimeLib.Serialization.Frostbite2013_2.GroupMembers().Of, _ => null, s_Log.Add);
+        Assert.Contains(s_Log, p_L => p_L.Contains("1 event(s) from outside"));
+        Assert.Contains(s_World.EventConnections, p_C => p_C.Source.InstanceId.Equals(s_Light.InstanceId));
+    }
+
+    /// <summary>BF4 places a lamp and links a hinge to it; BF3 places the lamp, and its physics resource holds the hinge.</summary>
+    [Fact]
+    public void TakesAHingeOutOfAPrefabIntoTheSpaceOfItsObject()
+    {
+        var s_Lamp = new GUID(Guid.Parse("00000000-0000-0000-0000-000000001000"));
+        var s_Prefab = new GUID(Guid.Parse("00000000-0000-0000-0000-000000002000"));
+        var s_LampPhysics = new GUID(Guid.Parse("00000000-0000-0000-0000-000000003000"));
+        var s_Asset = new fb.Physics.HavokAsset { InstanceId = new DataContainerId.Guid(s_LampPhysics), Name = "Lights/Lamp_Physics" };
+        var s_AssetPartition = new Bf4 { Name = "lights/lamp_physics", PartitionGuid = s_LampPhysics, PrimaryInstanceGuid = s_LampPhysics };
+        s_AssetPartition.InstanceMap.Add(s_Asset.InstanceId, s_Asset);
+        var s_Physics = new fb.Physics.PhysicsEntityData { InstanceId = new DataContainerId.Index(2) };
+        s_Physics.Asset.SetValue(s_LampPhysics, s_Asset.InstanceId);
+        var s_Model = new fb.GameShared.DynamicModelEntityData { InstanceId = new DataContainerId.Index(3) };
+        s_Model.PhysicsData.SetValue(s_Lamp, s_Physics.InstanceId);
+        var s_Blueprint = new fb.Entity.ObjectBlueprint { InstanceId = new DataContainerId.Guid(s_Lamp) };
+        s_Blueprint.Object.SetValue(s_Lamp, s_Model.InstanceId);
+        var s_Object = new Bf4 { Name = "lights/lamp", PartitionGuid = s_Lamp, PrimaryInstanceGuid = s_Lamp };
+        foreach (var s_Instance in new DataContainerBase[] { s_Blueprint, s_Physics, s_Model })
+            s_Object.InstanceMap.Add(s_Instance.InstanceId, s_Instance);
+
+        // The lamp is turned a quarter about the vertical: its right is the prefab's forward.
+        var s_Placed = new fb.Entity.ReferenceObjectData();
+        s_Placed.Blueprint.SetValue(s_Lamp, s_Blueprint.InstanceId);
+        s_Placed.BlueprintTransform = new() { right = new() { z = 1 }, up = new() { y = 1 }, forward = new() { x = -1 }, trans = new() { x = 5, y = 1 } };
+        var s_Hinge = new fb.Physics.PhysicsHingeConstraintData { HasLimits = true, MinAngle = -35, MaxAngle = 35 };
+        s_Hinge.Transform = new() { right = new() { z = 1 }, up = new() { y = 1 }, forward = new() { x = -1 }, trans = new() { x = 5, y = 3, z = 0.5f } };
+        var s_Holder = new fb.Entity.PrefabBlueprint();
+        var s_Source = Prefab(s_Prefab, s_Holder, s_Placed, s_Hinge);
+        var s_Link = new fb.Core.LinkConnection();
+        s_Link.Source.SetValue(s_Prefab, s_Hinge.InstanceId);
+        s_Link.Target.SetValue(s_Prefab, s_Placed.InstanceId);
+        s_Holder.LinkConnections.Add(s_Link);
+
+        var s_Conversion = Conversion();
+        DatabasePartitionBase[] s_Converted = [s_Conversion.Convert(s_Source), s_Conversion.Convert(s_Object), s_Conversion.Convert(s_AssetPartition)];
+        s_Conversion.DeriveAcross(s_Converted);
+        var s_Taken = Assert.Single(s_Conversion.TakeHinges(s_Converted));
+
+        Assert.Equal("Lights/Lamp_Physics", s_Taken.Asset);
+        Assert.Equal(new System.Numerics.Vector3(0.5f, 2, 0), s_Taken.Pivot);
+        Assert.Equal(System.Numerics.Vector3.UnitX, s_Taken.Axis);
+        Assert.Equal((-35, 35), s_Taken.Limits);
+        Assert.IsType<fb.ReferenceObjectData>(s_Converted[0].Instances.Single(p_I => p_I is fb.GameObjectData));
+        Assert.Single(((fb.PrefabBlueprint)s_Converted[0].PrimaryInstance).Objects);
+        Assert.DoesNotContain(s_Conversion.Report.Underived.Keys, p_K => p_K.StartsWith("PhysicsHinge"));
+    }
+
+    /// <summary>A debris cluster's physics gives out its parts by their place in a list, in a resource that is no other object's.</summary>
+    [Fact]
+    public void ListsTheAssetsOfADebrisClusterAsPartLists()
+    {
+        static Bf4 Object(int p_Id, DataContainerBase p_Object, CtrRefBase p_Physics, fb.Physics.HavokAsset p_Asset)
+        {
+            var s_Id = new GUID(Guid.Parse($"00000000-0000-0000-0000-{p_Id:D12}"));
+            var s_Physics = new fb.Physics.PhysicsEntityData { InstanceId = new DataContainerId.Index(2), MovableParts = true };
+            s_Physics.Asset.SetValue(((DataContainerId.Guid)p_Asset.InstanceId).Id, p_Asset.InstanceId);
+            p_Object.InstanceId = new DataContainerId.Guid(s_Id);
+            p_Physics.SetValue(s_Id, s_Physics.InstanceId);
+            var s_Partition4 = new Bf4 { Name = $"props/object_{p_Id}", PartitionGuid = s_Id, PrimaryInstanceGuid = s_Id };
+            s_Partition4.InstanceMap.Add(p_Object.InstanceId, p_Object);
+            s_Partition4.InstanceMap.Add(s_Physics.InstanceId, s_Physics);
+            return s_Partition4;
+        }
+
+        static (Bf4 Partition, fb.Physics.HavokAsset Asset) Asset(int p_Id)
+        {
+            var s_Id = new GUID(Guid.Parse($"00000000-0000-0000-0000-{p_Id:D12}"));
+            var s_Asset = new fb.Physics.HavokAsset { InstanceId = new DataContainerId.Guid(s_Id), Name = $"Props/Asset_{p_Id}" };
+            var s_Partition4 = new Bf4 { Name = s_Asset.Name.ToLowerInvariant(), PartitionGuid = s_Id, PrimaryInstanceGuid = s_Id };
+            s_Partition4.InstanceMap.Add(s_Asset.InstanceId, s_Asset);
+            return (s_Partition4, s_Asset);
+        }
+
+        var (s_ClusterAsset, s_ModelAsset) = (Asset(1000), Asset(2000));
+        var s_Cluster = new fb.Debris.DebrisClusterData { RuntimeClusterLifetime = 120 };
+        var s_Model = new fb.GameShared.DynamicModelEntityData();
+        var s_ClusterPartition = Object(3000, s_Cluster, s_Cluster.PhysicsData, s_ClusterAsset.Asset);
+        var s_ModelPartition = Object(4000, s_Model, s_Model.PhysicsData, s_ModelAsset.Asset);
+
+        var s_Conversion = PartitionConversion.Between(EngineType.Frostbite2013_2, EngineType.Frostbite2_0);
+        var s_Converted = new[] { s_ClusterPartition, s_ModelPartition, s_ClusterAsset.Partition, s_ModelAsset.Partition }.Select(p_P => s_Conversion.Convert(p_P)).ToList();
+
+        Assert.Equal(["Props/Asset_1000"], s_Conversion.PartListAssets(s_Converted));
+        Assert.Equal(120, ((fb.DebrisClusterData)s_Converted[0].PrimaryInstance).ClusterLifetime);
+        var s_Physics = s_Converted.Take(2).Select(p_P => p_P.Instances.OfType<fb.PhysicsEntityData>().Single()).ToList();
+        Assert.Equal([(true, false), (false, true)], s_Physics.Select(p_P => (p_P.EncapsulatePartsInLists, p_P.MovableParts)));
+
+        s_Physics[1].ScaledAssets[0].SetValue(s_Physics[0].ScaledAssets[0].PartitionGuid, s_Physics[0].ScaledAssets[0].InstanceId);
+        Assert.Throws<System.IO.InvalidDataException>(() => s_Conversion.PartListAssets(s_Converted));
+    }
 }

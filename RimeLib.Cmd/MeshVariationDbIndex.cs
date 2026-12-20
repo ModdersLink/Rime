@@ -34,6 +34,15 @@ namespace RimeLib.Cmd
         /// Parses every mounted MeshVariationDatabase once. Cheap to call again, because it rebuilds
         /// only when handed a different mounter.
         /// </summary>
+        /// <summary>
+        /// A file to keep the index in between runs (null: none). Parsing every database of a fully mounted game takes
+        /// minutes; the index only changes with the install, so it is reused while <see cref="CacheStamp"/> matches.
+        /// </summary>
+        public static string? CachePath { get; set; }
+
+        /// <summary>What identifies the install the cached index was built from (e.g. the layout's size and time).</summary>
+        public static string CacheStamp { get; set; } = "";
+
         public static void Build(IEngineMounter p_Mounter, TextWriter p_Writer)
         {
             if (ReferenceEquals(m_BuiltFor, p_Mounter))
@@ -41,54 +50,88 @@ namespace RimeLib.Cmd
 
             m_Textures.Clear();
 
+            if (CachePath != null && File.Exists(CachePath))
+            {
+                using var s_In = new StreamReader(CachePath);
+                if (s_In.ReadLine() == CacheStamp)
+                {
+                    string? s_Line;
+                    while ((s_Line = s_In.ReadLine()) != null)
+                    {
+                        var s_Tab = s_Line.IndexOf('	');
+                        if (s_Tab < 0) continue;
+                        var s_Set = new HashSet<GUID>();
+                        foreach (var s_T in s_Line[(s_Tab + 1)..].Split(',', StringSplitOptions.RemoveEmptyEntries))
+                            s_Set.Add(new GUID(s_T));
+                        m_Textures[new GUID(s_Line[..s_Tab])] = s_Set;
+                    }
+                    m_BuiltFor = p_Mounter;
+                    p_Writer.WriteLine($"MVDB index: textures for {m_Textures.Count} mesh partition(s), from {CachePath}");
+                    return;
+                }
+                m_Textures.Clear();
+            }
+
             var s_Databases = 0;
             var s_Entries = 0;
 
-            var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(p_Mounter.GetEngineType());
-            var s_Rules = EngineInterfaceRegistry.Create<IMeshVariationRules>(p_Mounter.GetEngineType());
 
             // One database per bundle, always named `<bundlePath>/MeshVariationDb_<platform>`. Match
-            // on the name, so only a few hundred partitions are parsed instead of the whole game.
-            foreach (var (s_Name, s_Mounted) in p_Mounter.GetPartitions())
-            {
-                if (s_Name.IndexOf("meshvariationdb", StringComparison.OrdinalIgnoreCase) < 0)
-                    continue;
-
-                try
+            // on the name, so only a few hundred partitions are parsed instead of the whole game. Parsed in
+            // parallel (each worker its own converter), merged after.
+            var s_Names = p_Mounter.GetPartitions().Where(p_P => p_P.Key.IndexOf("meshvariationdb", StringComparison.OrdinalIgnoreCase) >= 0).ToList();
+            var s_Found = new System.Collections.Concurrent.ConcurrentBag<(GUID Mesh, GUID Texture)>();
+            var s_Warnings = new System.Collections.Concurrent.ConcurrentBag<string>();
+            System.Threading.Tasks.Parallel.ForEach(s_Names,
+                () => (Conv: EngineInterfaceRegistry.Create<IPartitionConverter>(p_Mounter.GetEngineType()), Rules: EngineInterfaceRegistry.Create<IMeshVariationRules>(p_Mounter.GetEngineType())),
+                (p_Item, _, p_Local) =>
                 {
-                    var s_Variant = s_Mounted.Variants.FirstOrDefault(p_V => p_V.GetContainedBundle() != null)
-                                    ?? s_Mounted.FirstVariant;
-                    var s_Db = s_Converter.FromPartitionObject(s_Name, s_Variant);
-                    s_Databases++;
-
-                    // Redirect entries alias the mesh's variation-0 set and bind nothing of their own.
-                    foreach (var (s_Mesh, _, s_Entry) in s_Rules.ReadEntries(s_Db))
+                    try
                     {
-                        if (s_Mesh.IsNull())
-                            continue;
-                        s_Entries++;
-
-                        foreach (var s_Texture in s_Rules.GetTextures(s_Entry))
+                        var s_Variant = p_Item.Value.Variants.FirstOrDefault(p_V => p_V.GetContainedBundle() != null && p_V.Cas)
+                                        ?? p_Item.Value.Variants.FirstOrDefault(p_V => p_V.GetContainedBundle() != null)
+                                        ?? p_Item.Value.FirstVariant;
+                        var s_Db = p_Local.Conv.FromPartitionObject(p_Item.Key, s_Variant);
+                        System.Threading.Interlocked.Increment(ref s_Databases);
+                        // Redirect entries alias the mesh's variation-0 set and bind nothing of their own.
+                        foreach (var (s_Mesh, _, s_Entry) in p_Local.Rules.ReadEntries(s_Db))
                         {
-                            if (!m_Textures.TryGetValue(s_Mesh.PartitionGuid, out var s_Set))
-                            {
-                                s_Set = new HashSet<GUID>();
-                                m_Textures[s_Mesh.PartitionGuid] = s_Set;
-                            }
-
-                            s_Set.Add(s_Texture.PartitionGuid);
+                            if (s_Mesh.IsNull())
+                                continue;
+                            System.Threading.Interlocked.Increment(ref s_Entries);
+                            foreach (var s_Texture in p_Local.Rules.GetTextures(s_Entry))
+                                s_Found.Add((s_Mesh.PartitionGuid, s_Texture.PartitionGuid));
                         }
                     }
-                }
-                catch (Exception s_Ex)
+                    catch (Exception s_Ex)
+                    {
+                        s_Warnings.Add($"WARN: could not index MVDB '{p_Item.Key}': {s_Ex.Message}");
+                    }
+                    return p_Local;
+                },
+                _ => { });
+            foreach (var w in s_Warnings) p_Writer.WriteLine(w);
+            foreach (var (s_Mesh, s_Texture) in s_Found)
+            {
+                if (!m_Textures.TryGetValue(s_Mesh, out var s_Set))
                 {
-                    p_Writer.WriteLine($"WARN: could not index MVDB '{s_Name}': {s_Ex.Message}");
+                    s_Set = new HashSet<GUID>();
+                    m_Textures[s_Mesh] = s_Set;
                 }
+                s_Set.Add(s_Texture);
             }
 
             m_BuiltFor = p_Mounter;
 
             p_Writer.WriteLine($"MVDB index: {s_Entries} entr(ies) from {s_Databases} database(s), binding textures for {m_Textures.Count} mesh partition(s).");
+
+            if (CachePath != null)
+            {
+                using var s_Out = new StreamWriter(CachePath);
+                s_Out.WriteLine(CacheStamp);
+                foreach (var (s_Mesh, s_Set) in m_Textures)
+                    s_Out.WriteLine(s_Mesh + "	" + string.Join(",", s_Set));
+            }
         }
 
         /// <summary>

@@ -32,6 +32,9 @@ namespace RimeLib.Shader
         /// <summary>The keys of the shaders a database holds, across its render paths.</summary>
         ISet<uint> GetShaderKeys(byte[] p_Data);
 
+        /// <summary>The keys of the shaders a database holds, and its render paths (null when not known).</summary>
+        (ISet<uint> Keys, IReadOnlyCollection<string>? RenderPaths) GetShaderKeysAndRenderPaths(byte[] p_Data) => (GetShaderKeys(p_Data), null);
+
         /// <summary>The key a database stores a shader under.</summary>
         uint GetShaderKey(string p_Name);
 

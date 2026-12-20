@@ -50,6 +50,12 @@ public static class EbxLayoutLibrary
 
     public static bool TryGet(string p_Key, out EbxTypeLayout p_Layout) => m_Layouts.TryGetValue(p_Key, out p_Layout!);
 
+    /// <summary>Every layout known so far.</summary>
+    public static ICollection<EbxTypeLayout> All => m_Layouts.Values;
+
+    /// <summary>A layout made elsewhere (no partition read so far has the type); false if the key is already known.</summary>
+    public static bool Add(EbxTypeLayout p_Layout) => m_Layouts.TryAdd(p_Layout.Key, p_Layout);
+
     /// <summary>Records the layouts of a partition's descriptors (the first layout seen for a key wins).</summary>
     internal static void Register(IReadOnlyList<TypeDescriptor> p_Types, IReadOnlyList<FieldDescriptor> p_Fields)
     {
