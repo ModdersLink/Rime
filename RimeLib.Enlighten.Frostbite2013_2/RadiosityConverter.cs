@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using RimeLib.Enlighten.Frostbite2013_2.Frostbite;
 using RimeLib.IO;
 
@@ -11,17 +12,13 @@ namespace RimeLib.Enlighten.Frostbite2013_2;
 /// </summary>
 public static class RadiosityConverter
 {
-    private const uint c_RadiosityMagic = 0x47534547, c_RadiosityVersion = 30, c_OldRadiosityVersion = 22;
+    private const uint c_RadiosityMagic = 0x47534547, c_RadiosityVersion = 30;
     private const uint c_WorkspaceMagic = 0x57494547;
     private const uint c_TreeMagic = 0x47444547;
     private const uint c_ProbesMagic = 0x48534547, c_ProbesVersion = 16, c_OldProbesVersion = 10;
     private const int c_VisibilityVersion = 4;
 
-    private const int c_BucketSize = 16, c_OldBucketSize = 32, c_ProbeSize = 16, c_GuidSize = 16;
-
-    /// <summary>Frostbite 2 solves sixteen points at a time and reads each byte as 127 more than it is.</summary>
-    private const int c_Lanes = 16;
-    private const byte c_Zero = 127;
+    private const int c_BucketSize = 16, c_ProbeSize = 16, c_GuidSize = 16;
 
     /// <summary>Frostbite 2's header of an input workspace has the system's GUID and its own size, which the newer one lacks.</summary>
     private const int c_WorkspaceHeader = 0x80, c_OldWorkspaceHeader = 0x90;
@@ -39,18 +36,13 @@ public static class RadiosityConverter
     {
         Check(p_System.Visibility, 0x53564547, c_VisibilityVersion, "visibility");
         var s_Radiosity = Radiosity(p_System.Radiosity, out var s_Budget);
-        var s_Meta = p_System.MetaData.AsSpan(0, Frostbite2_0.EnlightenSystem.MetaDataSize).ToArray();
-        // The newer one has the size of its solver's memory where the older has the budget for spherical harmonics.
-        BitConverter.TryWriteBytes(s_Meta.AsSpan(0x18), s_Budget);
-        BitConverter.TryWriteBytes(s_Meta.AsSpan(0x1C), 0);
-        // After the number of pixels: the resolution of the environment, then whether the light has directions.
-        var (s_Environment, s_Directional) = (BitConverter.ToInt32(s_Meta, 0x24), BitConverter.ToInt32(s_Meta, 0x28));
-        BitConverter.TryWriteBytes(s_Meta.AsSpan(0x24), s_Directional);
-        BitConverter.TryWriteBytes(s_Meta.AsSpan(0x28), s_Environment);
+        // The newer one has the size of its solver's memory where the older has the budget; after the number of pixels
+        // it has the resolution of the environment, then whether the light has directions.
+        var (s_Environment, s_Directional) = (Int(p_System.MetaData, 0x24), Int(p_System.MetaData, 0x28));
 
         return new Frostbite2_0.EnlightenSystem
         {
-            MetaData = s_Meta,
+            MetaData = Frostbite2_0.EnlightenSystem.MetaDataOf(p_System.MetaData, s_Budget, s_Environment, s_Directional),
             Radiosity = s_Radiosity,
             InputWorkspace = InputWorkspace(p_System.InputWorkspace, p_System.MetaData.AsSpan(0, c_GuidSize)),
             Visibility = p_System.Visibility,
@@ -72,109 +64,79 @@ public static class RadiosityConverter
         Check(p_Data, c_RadiosityMagic, c_RadiosityVersion, "radiosity");
         var (s_Buckets, s_Systems) = (Int(p_Data, 8), Int(p_Data, 12));
         var (s_Width, s_Height) = (Short(p_Data, 16), Short(p_Data, 18));
-        var (s_HalfWidth, s_HalfHeight) = (s_Width / 2, s_Height / 2);
 
-        var s_Stream = new MemoryStream();
-        using var s_Writer = new RimeWriter(s_Stream);
-        foreach (var s_Value in new[] { (int)c_RadiosityMagic, (int)c_OldRadiosityVersion, s_Buckets, s_Systems, s_Width, s_Height, Int(p_Data, 24), Int(p_Data, 28) })
-            s_Writer.Write(s_Value);
-        Pad(s_Writer, s_Buckets * c_OldBucketSize);
-
-        var s_After = 32 + s_Buckets * c_BucketSize;
-        Copy(s_Writer, p_Data.AsSpan(s_After, s_Systems * c_GuidSize));
-        // What a debug view shows of pixels without light.
-        Pad(s_Writer, s_Width * s_Height * sizeof(int));
+        var s_Guids = 32 + s_Buckets * c_BucketSize;
         // Which of its eight neighbours each two by two pixels are smoothed with, after a number per system the older
         // has none of. One smoothed with pixels that do not exist has next to no directionality, which the light is
         // divided by: it glows.
-        Copy(s_Writer, p_Data.AsSpan(s_After + s_Systems * c_GuidSize + Aligned(s_Systems * sizeof(int)), s_HalfWidth * s_HalfHeight));
+        var s_Neighbours = s_Guids + s_Systems * c_GuidSize + Aligned(s_Systems * sizeof(int));
+        var s_System = new Frostbite2_0.RadiositySystem(s_Systems, s_Width, s_Height, Int(p_Data, 24), Int(p_Data, 28),
+            p_Data.AsSpan(s_Guids, s_Systems * c_GuidSize).ToArray(), p_Data.AsSpan(s_Neighbours, s_Width / 2 * (s_Height / 2)).ToArray(),
+            [.. Enumerable.Range(0, s_Buckets).Select(i => Bucket(p_Data, 32 + i * c_BucketSize, s_Systems))]);
 
-        p_MaxBudget = 0;
-        for (var i = 0; i < s_Buckets; ++i)
+        p_MaxBudget = s_System.Buckets.Select(p_B => p_B.Budget).DefaultIfEmpty().Max();
+        return s_System.Serialize();
+    }
+
+    /// <summary>A bucket of pixels, its points made a multiple of the older solver's lanes by points that weigh nothing.</summary>
+    private static Frostbite2_0.RadiositySystem.Bucket Bucket(byte[] p_Data, int p_At, int p_Systems)
+    {
+        var (s_Pixels, s_Quads, s_Budget) = (Short(p_Data, p_At), Short(p_Data, p_At + 2), Short(p_Data, p_At + 4));
+        var (s_Small, s_BucketSystems, s_Cached) = (p_Data[p_At + 6] != 0, Short(p_Data, p_At + 8), Short(p_Data, p_At + 10));
+        if (s_BucketSystems != p_Systems || s_Cached != 0)
+            throw new NotSupportedException($"a bucket of {s_BucketSystems} systems in a system of {p_Systems}, {s_Cached} cached");
+
+        var s_Data = p_At + Int(p_Data, p_At + 12);
+        var s_Points = s_Data + 2 * s_Budget;
+        var s_Counts = s_Data + 4 * s_Budget;
+        var s_Directions = Aligned(s_Data + 4 * s_Budget + 2 * p_Systems);
+        var s_Factors = s_Directions + s_Budget * s_Quads;
+        var s_Atlas = (s_Factors + (s_Pixels * s_Budget >> (s_Small ? 1 : 0)) + 3) & ~3;
+
+        const int c_Lanes = Frostbite2_0.RadiositySystem.Lanes;
+        const byte c_Zero = Frostbite2_0.RadiositySystem.Zero;
+        var s_OldBudget = (s_Budget + c_Lanes - 1) / c_Lanes * c_Lanes;
+        var s_Added = s_OldBudget - s_Budget;
+
+        var s_Weights = new byte[s_Pixels * s_OldBudget];
+        Array.Fill(s_Weights, c_Zero);
+        for (var s_Pixel = 0; s_Pixel < s_Pixels; ++s_Pixel)
         {
-            var s_At = 32 + i * c_BucketSize;
-            var (s_Pixels, s_Quads, s_Budget) = (Short(p_Data, s_At), Short(p_Data, s_At + 2), Short(p_Data, s_At + 4));
-            var (s_Small, s_BucketSystems, s_Cached) = (p_Data[s_At + 6] != 0, Short(p_Data, s_At + 8), Short(p_Data, s_At + 10));
-            if (s_BucketSystems != s_Systems || s_Cached != 0)
-                throw new NotSupportedException($"a bucket of {s_BucketSystems} systems in a system of {s_Systems}, {s_Cached} cached");
-
-            var s_Data = s_At + Int(p_Data, s_At + 12);
-            var s_Maxima = p_Data.AsSpan(s_Data, 2 * s_Budget);
-            var s_Points = p_Data.AsSpan(s_Data + 2 * s_Budget, 2 * s_Budget);
-            var s_Counts = p_Data.AsSpan(s_Data + 4 * s_Budget, 2 * s_Systems).ToArray();
-            var s_Directions = Aligned(s_Data + 4 * s_Budget + 2 * s_Systems);
-            var s_Factors = s_Directions + s_Budget * s_Quads;
-            var s_Atlas = (s_Factors + (s_Pixels * s_Budget >> (s_Small ? 1 : 0)) + 3) & ~3;
-
-            var s_OldBudget = (s_Budget + c_Lanes - 1) / c_Lanes * c_Lanes;
-            var s_Added = s_OldBudget - s_Budget;
-            p_MaxBudget = int.Max(p_MaxBudget, s_OldBudget);
-            // The points added weigh nothing. They have to be counted to a system for the solver to clear what it has of them.
-            if (s_Added != 0)
-                BitConverter.TryWriteBytes(s_Counts.AsSpan(2 * s_Systems - 2), (ushort)(Short(s_Counts, 2 * s_Systems - 2) + s_Added));
-
-            Pad(s_Writer, Aligned((int)s_Writer.Position) - (int)s_Writer.Position);
-            var s_OldAt = 32 + i * c_OldBucketSize;
-            var s_OldData = (int)s_Writer.Position;
-            for (var s_Pixel = 0; s_Pixel < s_Pixels; ++s_Pixel)
+            for (var s_Point = 0; s_Point < s_Budget; ++s_Point)
             {
-                for (var s_Point = 0; s_Point < s_OldBudget; ++s_Point)
+                var s_Index = s_Pixel * s_Budget + s_Point;
+                float s_Factor;
+                if (s_Small)
                 {
-                    if (s_Point >= s_Budget)
-                    {
-                        s_Writer.Write(c_Zero);
-                        continue;
-                    }
-
-                    var s_Index = s_Pixel * s_Budget + s_Point;
-                    float s_Factor;
-                    if (s_Small)
-                    {
-                        var s_Root = (p_Data[s_Factors + s_Index / 2] >> (s_Index % 2 * 4) & 15) / 15.0f;
-                        s_Factor = s_Root * s_Root;
-                    }
-                    else
-                        s_Factor = p_Data[s_Factors + s_Index] / 255.0f;
-
-                    s_Writer.Write((byte)(c_Zero + (int)MathF.Round(s_Factor * c_Zero)));
+                    var s_Root = (p_Data[s_Factors + s_Index / 2] >> (s_Index % 2 * 4) & 15) / 15.0f;
+                    s_Factor = s_Root * s_Root;
                 }
+                else
+                    s_Factor = p_Data[s_Factors + s_Index] / 255.0f;
+
+                s_Weights[s_Pixel * s_OldBudget + s_Point] = (byte)(c_Zero + (int)MathF.Round(s_Factor * c_Zero));
             }
-
-            for (var s_Quad = 0; s_Quad < s_Quads; ++s_Quad)
-            {
-                Copy(s_Writer, p_Data.AsSpan(s_Directions + s_Quad * s_Budget, s_Budget));
-                Pad(s_Writer, s_Added);
-            }
-
-            Copy(s_Writer, s_Maxima);
-            Pad(s_Writer, 2 * s_Added);
-            Copy(s_Writer, s_Points);
-            Pad(s_Writer, 2 * s_Added);
-            // One normal for each two by two pixels, but room for one of each pixel.
-            Copy(s_Writer, p_Data.AsSpan(s_Atlas + 4 * s_Pixels, 4 * s_Quads));
-            Pad(s_Writer, 4 * (s_Pixels - s_Quads));
-            Copy(s_Writer, p_Data.AsSpan(s_Atlas, 4 * s_Pixels));
-            s_Writer.Write(s_Counts);
-            Pad(s_Writer, s_Counts.Length);
-
-            var s_End = s_Writer.Position;
-            s_Writer.Seek(s_OldAt, SeekOrigin.Begin);
-            s_Writer.Write((ushort)s_Pixels);
-            s_Writer.Write((ushort)s_Quads);
-            s_Writer.Write(s_OldBudget);
-            s_Writer.Write(0);
-            s_Writer.Write(s_OldData - s_OldAt);
-            s_Writer.Write((ushort)(s_Pixels == 0 ? 0 : Short(p_Data, s_Atlas)));
-            s_Writer.Write((ushort)(s_Pixels == 0 ? 0 : Short(p_Data, s_Atlas + 2 * s_Pixels)));
-            s_Writer.Write(0);
-            s_Writer.Write(0);
-            s_Writer.Write(i == s_Buckets - 1 ? -1 : 1);
-            s_Writer.Seek(s_End, SeekOrigin.Begin);
         }
 
-        Pad(s_Writer, Aligned((int)s_Writer.Position) - (int)s_Writer.Position);
-        s_Writer.Flush();
-        return s_Stream.ToArray();
+        var s_QuadDirections = new byte[s_Quads * s_OldBudget];
+        for (var s_Quad = 0; s_Quad < s_Quads; ++s_Quad)
+            p_Data.AsSpan(s_Directions + s_Quad * s_Budget, s_Budget).CopyTo(s_QuadDirections.AsSpan(s_Quad * s_OldBudget));
+
+        var s_PointCounts = p_Data.AsSpan(s_Counts, 2 * p_Systems).ToArray();
+        // The points added weigh nothing. They have to be counted to a system for the solver to clear what it has of them.
+        if (s_Added != 0)
+            BitConverter.TryWriteBytes(s_PointCounts.AsSpan(2 * p_Systems - 2), (ushort)(Short(s_PointCounts, 2 * p_Systems - 2) + s_Added));
+
+        return new Frostbite2_0.RadiositySystem.Bucket(s_Pixels, s_Quads, s_OldBudget, s_Weights, s_QuadDirections,
+            Padded(p_Data.AsSpan(s_Data, 2 * s_Budget), 2 * s_OldBudget), Padded(p_Data.AsSpan(s_Points, 2 * s_Budget), 2 * s_OldBudget),
+            p_Data.AsSpan(s_Atlas + 4 * s_Pixels, 4 * s_Quads).ToArray(), p_Data.AsSpan(s_Atlas, 4 * s_Pixels).ToArray(), s_PointCounts);
+    }
+
+    private static byte[] Padded(ReadOnlySpan<byte> p_Bytes, int p_Length)
+    {
+        var s_Padded = new byte[p_Length];
+        p_Bytes.CopyTo(s_Padded);
+        return s_Padded;
     }
 
     /// <summary>The points that are lit: the same arrays after a longer header.</summary>
