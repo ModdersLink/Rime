@@ -5,6 +5,7 @@ using System.Linq;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
 using RimeLib.Content.Frostbite;
+using RimeLib.Frostbite;
 using RimeLib.Shader;
 
 namespace RimeLib.Cmd.Commands.Game
@@ -46,14 +47,8 @@ namespace RimeLib.Cmd.Commands.Game
                 p_Writer.WriteLine($"  NO SOURCE {s_Name}");
 
             var s_Names = s_Shaders.GroupBy(s_Builder.GetShaderKey).ToDictionary(p_G => p_G.Key, p_G => p_G.First());
-            s_Builder.Compare(s_Built, Read(s_Reference.FirstVariant), s_Names, p_Writer);
+            s_Builder.Compare(s_Built, s_Reference.FirstVariant.ReadAll(), s_Names, p_Writer);
             return true;
-        }
-
-        internal static byte[] Read(Content.Mounting.IResourceVariant p_Variant)
-        {
-            using var s_Reader = p_Variant.GetReader();
-            return s_Reader.ReadBytes((int)s_Reader.Length);
         }
     }
 }

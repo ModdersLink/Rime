@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
+using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Serialization;
 using RimeLib.Shader;
@@ -48,8 +49,7 @@ namespace RimeLib.Cmd
                     if (s_Kept != null && File.Exists(s_Kept))
                         return File.ReadAllBytes(s_Kept);
                     byte[] s_Data;
-                    using (var s_Reader = s_Variant.GetReader())
-                        s_Data = s_Reader.ReadBytes((int)s_Reader.Length);
+                    s_Data = s_Variant.ReadAll();
                     if (s_Kept != null)
                     {
                         Directory.CreateDirectory(Path.GetDirectoryName(s_Kept)!);
@@ -88,8 +88,7 @@ namespace RimeLib.Cmd
         /// The shaders that draw a destruction volume, by key: those that read its distance field. Their vertices carry
         /// which of its materials each part breaks to, which only such a shader's vertex shader passes on.
         /// </summary>
-        public HashSet<uint> Volumes => m_Volumes ??= !EngineInterfaceRegistry.IsSupported<IShaderSolutionReader>(Mounter.GetEngineType()) ? []
-            : Databases.SelectMany(p_D => EngineInterfaceRegistry.Create<IShaderSolutionReader>(Mounter.GetEngineType()).GetShadersReading(p_D.Load(), "distanceFieldTexture")).ToHashSet();
+        public HashSet<uint> Volumes => m_Volumes ??= Databases.SelectMany(p_D => Builder.GetShadersReading(p_D.Load(), "distanceFieldTexture")).ToHashSet();
 
         private HashSet<string>? m_Imported;
 

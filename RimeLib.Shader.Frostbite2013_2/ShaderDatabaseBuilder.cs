@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using RimeLib.Frostbite;
 using RimeLib.Shader.Frostbite2013_2.Frostbite;
@@ -5,6 +6,7 @@ using BaseContainer = RimeLib.Shader.Frostbite2_0.Frostbite.ShaderDatabaseContai
 using BaseMerger = RimeLib.Shader.Frostbite2_0.Frostbite.ShaderDatabaseMerger;
 using BasePermutation = RimeLib.Shader.Frostbite2_0.Frostbite.Shaders.ShaderPermutation;
 using BaseSolution = RimeLib.Shader.Frostbite2_0.Frostbite.Solutions.ShaderSolution;
+using BaseState = RimeLib.Shader.Frostbite2_0.Frostbite.Solutions.ShaderSolutionState;
 
 namespace RimeLib.Shader.Frostbite2013_2;
 
@@ -19,6 +21,38 @@ public class ShaderDatabaseBuilder : Frostbite2_0.ShaderDatabaseBuilder
     protected override BaseContainer CreateContainer() => new ShaderDatabaseContainer();
 
     protected override BaseMerger CreateMerger(IEnumerable<uint> p_Wanted, bool p_AllSolutions) => new ShaderDatabaseMerger(p_Wanted, p_AllSolutions);
+
+    // The skinning and instancing methods are in the packed fields, which are not decoded.
+    protected override ShaderSolutionMethods Methods(BaseState p_State) => new(null, null);
+
+    // The pass, skinning, instancing, lighting and space are bit fields of the packed word, in this engine's numbering.
+    // Technique and color scale share its low byte and are not told apart.
+    protected override ShaderStateEntry State(BaseState p_State)
+    {
+        var s_State = (ShaderSolutionState)p_State;
+        static string? Name<T>(T p_Value) where T : struct, Enum => Enum.IsDefined(p_Value) ? p_Value.ToString() : null;
+
+        return new ShaderStateEntry(
+            s_State.GeometryDeclarationHash,
+            s_State.VertexShaderFragmentNameHash,
+            s_State.BoolPermutation,
+            Name(s_State.RenderMode),
+            Name(s_State.Lighting),
+            Name(s_State.Space),
+            Name(s_State.Skinning),
+            Name(s_State.Instancing),
+            null,
+            null,
+            s_State.OutdoorLightEnable,
+            s_State.OutdoorLightShadowmapMethod.ToString(),
+            s_State.OutdoorLightShadowmapQuality.ToString(),
+            s_State.OutdoorLightTransparencyShadowmapEnable,
+            s_State.OutdoorLightMultisampleCount,
+            new ShaderPackedState(s_State.PackedState, s_State.PackedFlags, s_State.Quality));
+    }
+
+    protected override IReadOnlyDictionary<int, VertexValue?[]> VertexInputs(BaseSolution p_Solution) =>
+        Frostbite2_0.VertexShaderInputs.Read<fb.Render.VertexElementUsage>(p_Solution);
 
     protected override void ClearIndices(BaseSolution p_Solution)
     {
