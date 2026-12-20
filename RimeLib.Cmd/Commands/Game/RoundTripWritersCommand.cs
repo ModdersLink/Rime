@@ -109,7 +109,7 @@ namespace RimeLib.Cmd.Commands.Game
 
                 try
                 {
-                    s_Payload = WriterRoundTrip.ReadAll(l_Resource.FirstVariant);
+                    s_Payload = l_Resource.FirstVariant.ReadAll();
 
                     var s_Resolver = EngineInterfaceRegistry.Create<IShaderResolver>(p_Mounter.GetEngineType());
                     s_Resolver.Initialize(l_Resource.FirstVariant, p_Mounter);
@@ -252,7 +252,7 @@ namespace RimeLib.Cmd.Commands.Game
 
                 try
                 {
-                    var s_Payload = WriterRoundTrip.ReadAll(l_Resource.FirstVariant);
+                    var s_Payload = l_Resource.FirstVariant.ReadAll();
                     var s_File = Path.Combine(HavokDumpDir.FullName,
                                               l_Resource.OriginalName.Replace('/', '_') + ".bin");
 

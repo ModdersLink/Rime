@@ -113,18 +113,13 @@ namespace RimeLib.Content.Frostbite2_0.Building
         {
             return GetCached(m_CompressedCache, p_Object, p_Source =>
             {
-                using var s_Reader = p_Source.GetReader();
-                return CompressBlocks(s_Reader.ReadBytes((int)s_Reader.Length));
+                return CompressBlocks(p_Source.ReadAll());
             });
         }
 
         private (byte[] Data, Sha1 Hash) GetFileBackedRaw(IReadableObject p_Object)
         {
-            return GetCached(m_RawCache, p_Object, p_Source =>
-            {
-                using var s_Reader = p_Source.GetReader();
-                return s_Reader.ReadBytes((int)s_Reader.Length);
-            });
+            return GetCached(m_RawCache, p_Object, p_Source => p_Source.ReadAll());
         }
 
         // Compresses raw bytes into the zlib block payload format: a run of segments, each one a
@@ -208,7 +203,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
         IReadableObject ResolveReadable(IReadableObject p_Object)
         {
             if (p_Object is ObjectVariant s_Variant) return s_Variant.GetReadable();
-            return p_Object; // FileReader, ChunkFileReader, ResourceFileReader, MemoryReader, etc.
+            return p_Object; // FileReader, ChunkFileReader, ResourceFileReader, MemoryObject, etc.
         }
 
         public DbObject GetDbObject()
@@ -221,7 +216,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
                 var s_ResourceObject = s_ResourcePair.Value;
 
                 // Resolve the underlying readable - supports both mounted ObjectVariant/ResourceVariant
-                // and file/memory-backed objects (ResourceFileReader, ResourceMemoryReader, etc.)
+                // and file/memory-backed objects (ResourceFileReader, MemoryResource, etc.)
                 var s_Readable = ResolveReadable(s_ResourceObject);
 
                 // Get the metadata (if it exists)

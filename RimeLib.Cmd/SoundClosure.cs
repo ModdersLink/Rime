@@ -127,7 +127,7 @@ namespace RimeLib.Cmd
             if (p_Id.HasCompressionFlag())
                 return $"its chunk {p_Id} is compressed";
 
-            var s_Data = MountedTextures.Read(MountedTextures.WholeChunk(m_Mounter, p_Id));
+            var s_Data = MountedTextures.WholeChunk(m_Mounter, p_Id).ReadAll();
             if (s_Data.Length != p_Size)
                 s_Data = Unframed(s_Data);
             if (s_Data.Length != p_Size)

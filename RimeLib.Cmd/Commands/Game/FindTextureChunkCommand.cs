@@ -4,6 +4,7 @@ using System.Linq;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
 using RimeLib.Content.Frostbite;
+using RimeLib.Frostbite;
 using RimeLib.Texture.Images;
 
 namespace RimeLib.Cmd.Commands.Game
@@ -26,7 +27,7 @@ namespace RimeLib.Cmd.Commands.Game
                 TextureImage s_Image;
                 try
                 {
-                    s_Image = s_Codec.Decode(s_Name, MountedTextures.Read(s_Resource.FirstVariant), []);
+                    s_Image = s_Codec.Decode(s_Name, s_Resource.FirstVariant.ReadAll(), []);
                 }
                 catch (Exception s_Ex) when (s_Ex is InvalidDataException or NotSupportedException or ArgumentException)
                 {
