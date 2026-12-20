@@ -26,17 +26,17 @@ namespace RimeLib.Cmd
         private readonly HashSet<string> m_Shaders = new(StringComparer.OrdinalIgnoreCase);
         private const string c_DefaultMeshShader = "systems/mesh/defaultshader";
 
-        private DrawnShaders(IEngineMounter p_Mounter, Func<string, bool> p_IsShader)
+        private DrawnShaders(IEngineMounter p_Mounter, IPartitionConverter p_Reader, Func<string, bool> p_IsShader)
         {
             m_Mounter = p_Mounter;
             m_IsShader = p_IsShader;
-            m_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(p_Mounter.GetEngineType());
+            m_Converter = p_Reader;
             m_Rules = EngineInterfaceRegistry.Create<IMeshVariationRules>(p_Mounter.GetEngineType());
         }
 
-        public static HashSet<string> Of(BundleBuildingContext p_Bundle, IEngineMounter p_Mounter, Func<string, bool> p_IsShader)
+        public static HashSet<string> Of(BundleBuildingContext p_Bundle, IEngineMounter p_Mounter, IPartitionConverter p_Reader, Func<string, bool> p_IsShader)
         {
-            var s_Walk = new DrawnShaders(p_Mounter, p_IsShader);
+            var s_Walk = new DrawnShaders(p_Mounter, p_Reader, p_IsShader);
             var s_Own = new List<DatabasePartitionBase>();
             foreach (var (s_Name, s_Variant) in BundlePartitionVariant.All(p_Bundle))
             {

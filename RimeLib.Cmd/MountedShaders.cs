@@ -18,8 +18,8 @@ namespace RimeLib.Cmd
         /// The shaders of the game's own mesh materials, with the textures its mesh variation
         /// databases bind; only its skinned meshes' where <paramref name="p_Skinned"/>.
         /// </summary>
-        public static ShaderStandIns StandIns(IEngineMounter p_Game, IShaderBindings p_Bindings, bool p_Skinned = false) =>
-            ByMesh(p_Game, p_Bindings)[p_Skinned ? c_Skinned : ""];
+        public static ShaderStandIns StandIns(IEngineMounter p_Game, IPartitionConverter p_Reader, IShaderBindings p_Bindings, bool p_Skinned = false) =>
+            ByMesh(p_Game, p_Reader, p_Bindings)[p_Skinned ? c_Skinned : ""];
 
         /// <summary>
         /// The shaders of the game's own mesh materials by the kind of mesh they draw, as a shader
@@ -27,10 +27,9 @@ namespace RimeLib.Cmd
         /// a skinned mesh's, a composite mesh's, a rigid or composite mesh's (under the rigid mesh
         /// asset's type) and any mesh's (under ""). Each with the textures the databases bind.
         /// </summary>
-        public static IReadOnlyDictionary<string, ShaderStandIns> ByMesh(IEngineMounter p_Game, IShaderBindings p_Bindings)
+        public static IReadOnlyDictionary<string, ShaderStandIns> ByMesh(IEngineMounter p_Game, IPartitionConverter p_Reader, IShaderBindings p_Bindings)
         {
             var s_Primary = EngineInterfaceRegistry.Create<IPartitionImportReader>(p_Game.GetEngineType());
-            var s_Reader = EngineInterfaceRegistry.Create<IPartitionConverter>(p_Game.GetEngineType());
             var s_Pools = new[] { "", c_Skinned, c_Composite, c_Rigid }.ToDictionary(p_K => p_K, _ => new MaterialShaders());
             foreach (var (s_Name, s_Partition) in p_Game.GetPartitions().OrderBy(p_P => p_P.Key, StringComparer.Ordinal))
             {
@@ -47,7 +46,7 @@ namespace RimeLib.Cmd
                 if (s_Into.Length == 0)
                     continue;
 
-                var s_Parsed = s_Reader.FromPartitionObject(s_Name, s_Variant);
+                var s_Parsed = p_Reader.FromPartitionObject(s_Name, s_Variant);
                 foreach (var s_Pool in s_Into)
                     s_Pools[s_Pool].Add(p_Bindings, s_Parsed);
             }
