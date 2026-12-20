@@ -13,6 +13,7 @@ using RimeLib.Content.Scaleform;
 using RimeLib.Frostbite.Core;
 using RimeLib.IO;
 using RimeLib.Mesh;
+using RimeLib.Mesh.Sets;
 using RimeLib.Serialization;
 using RimeLib.Texture;
 using RimeLib.Toolkit;
@@ -32,6 +33,9 @@ namespace RimeLib.Cmd.Contexts
         protected IEngineMounter m_Mounter;
 
         internal IEngineMounter GetMounter() => m_Mounter;
+
+        /// <summary>The partition reader and writer bound to this game when it was mounted.</summary>
+        internal GamePartitions Partitions => ((BaseContext)Parent!).PartitionsOf(m_Mounter);
 
         /// <summary>
         /// GameContext constructor
@@ -77,6 +81,9 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<DumpEbxLayoutCommand>();
             RegisterCommand<ListResourcesOfTypeJsonCommand>();
             RegisterCommand<DumpShaderSolutionsCommand>();
+            RegisterCommand<InspectShaderCommand>();
+            RegisterCommand<CheckShaderGenerationCommand>();
+            RegisterCommand<GenerateSurfaceCommand>();
             RegisterCommand<CheckMeshConversionCommand>();
             RegisterCommand<CheckMeshSolutionsCommand>();
             RegisterCommand<CheckMeshVariationsCommand>();
@@ -105,6 +112,12 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<RoundTripWritersCommand>();
             RegisterCommand<DumpEnlightenCommand>();
             RegisterCommand<DumpLevelEnlightenCommand>();
+            RegisterCommand<InspectAnimationCommand>();
+            RegisterCommand<BuildShadersCommand>();
+            RegisterCommand<BuildLevelBundleCommand>();
+            RegisterCommand<BuildAssetCommand>();
+            RegisterCommand<InspectAssetCommand>();
+            RegisterCommand<CatalogAssetsCommand>();
 
             var s_EngineType = m_Mounter.GetEngineType();
 
@@ -147,10 +160,18 @@ namespace RimeLib.Cmd.Contexts
                 RegisterCommand<DumpVisualTerrainCommand>();
                 RegisterCommand<CheckVisualTerrainCommand>();
                 RegisterCommand<WriteVisualTerrainCommand>();
+                RegisterCommand<InspectTerrainLayersCommand>();
                 RegisterCommand<DumpCollisionShapesCommand>();
             }
 
-            if (EngineInterfaceRegistry.IsSupported<IMeshConverter>(s_EngineType))
+            if (EngineInterfaceRegistry.IsSupported<ITerrainSurface>(s_EngineType))
+            {
+                RegisterCommand<ExportTerrainHeightmapCommand>();
+                RegisterCommand<ExportTerrainLayerCommand>();
+                RegisterCommand<PreviewTerrainHeightmapCommand>();
+            }
+
+            if (EngineInterfaceRegistry.IsSupported<IMeshSetCodec>(s_EngineType))
             {
                 RegisterCommand<DumpMeshCommand>();
 
@@ -430,7 +451,7 @@ namespace RimeLib.Cmd.Contexts
             if (p_Destination.Directory != null && !Directory.Exists(p_Destination.Directory.FullName))
                 Directory.CreateDirectory(p_Destination.Directory.FullName);
 
-            var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(m_Mounter.GetEngineType());
+            var s_Converter = Partitions.Reader;
 
             var s_Partition = s_Converter.FromPartitionObject(p_Name, s_PartitionObject.FirstVariant);
             s_Partition.ToJsonFile(p_Destination.FullName, p_Formatting);
@@ -452,7 +473,7 @@ namespace RimeLib.Cmd.Contexts
             if (p_Destination.Directory != null && !Directory.Exists(p_Destination.Directory.FullName))
                 Directory.CreateDirectory(p_Destination.Directory.FullName);
 
-            var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(m_Mounter.GetEngineType());
+            var s_Converter = Partitions.Reader;
 
             var s_Partition = s_Converter.FromPartitionObject(s_Name, s_PartitionObject.FirstVariant);
             s_Partition.ToJsonFile(p_Destination.FullName, p_Formatting);
@@ -607,21 +628,20 @@ namespace RimeLib.Cmd.Contexts
                 if (s_Variant.GetResourceType() != ResourceType.MeshSet)
                     continue;
 
-                // Create a new mesh converter
-                var s_Converter = EngineInterfaceRegistry.Create<IMeshConverter>(m_Mounter.GetEngineType());
+                var s_Codec = EngineInterfaceRegistry.Create<IMeshSetCodec>(m_Mounter.GetEngineType());
+                var s_Model = MeshExporter.ToModel(MeshExporter.Meshes(s_Codec.Decode(MeshSetPayload.Read(s_Variant)), m_Mounter));
 
                 switch (p_Type)
                 {
                     case MeshConverterType.Gltf:
-                        s_Converter.ConvertToGltf(s_Variant, m_Mounter, p_Destination.FullName);
+                        s_Model.SaveGLTF(p_Destination.FullName, new WriteSettings { JsonIndented = true });
                         break;
                     case MeshConverterType.Glb:
-                        s_Converter.ConvertToGlb(s_Variant, m_Mounter, p_Destination.FullName);
+                        s_Model.SaveGLB(p_Destination.FullName, new WriteSettings { JsonIndented = true });
                         break;
                     case MeshConverterType.Obj:
-                        s_Converter.ConvertToObj(s_Variant, m_Mounter, p_Destination.FullName);
+                        s_Model.SaveAsWavefront(p_Destination.FullName);
                         break;
-                    case MeshConverterType.BlenderScript:
                     default:
                         throw new NotImplementedException($"Unknown mesh converter type '{p_Type}'.");
                 }
@@ -647,13 +667,13 @@ namespace RimeLib.Cmd.Contexts
             switch (s_Variant.GetResourceType())
             {
                  case ResourceType.MeshSet:
-                    if (!EngineInterfaceRegistry.IsSupported<IMeshConverter>(m_Mounter.GetEngineType()))
+                    if (!EngineInterfaceRegistry.IsSupported<IMeshSetCodec>(m_Mounter.GetEngineType()))
                     {
                         throw new NotImplementedException($"Dumping mesh resources with chunks is not yet implemented for engine type '{m_Mounter.GetEngineType()}'.");
                     }
 
-                    var s_MeshConverter = EngineInterfaceRegistry.Create<IMeshConverter>(m_Mounter.GetEngineType());
-                    Dictionary<string, GUID> s_MeshChunks = s_MeshConverter.GetChunkGuids(s_Variant);
+                    var s_MeshChunks = EngineInterfaceRegistry.Create<IMeshSetCodec>(m_Mounter.GetEngineType()).Decode(MeshSetPayload.Read(s_Variant)).Lods
+                        .Where(p_Lod => p_Lod.ChunkId != GUID.Empty).Select(p_Lod => (Key: p_Lod.Name, Value: p_Lod.ChunkId)).ToList();
 
                     foreach (var s_MeshChunk in s_MeshChunks)
                         DumpChunk(s_MeshChunk.Value, new FileInfo(Path.Combine(p_Destination.FullName, s_MeshChunk.Key + ".chunk")));

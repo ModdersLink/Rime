@@ -19,6 +19,16 @@ namespace RimeLib.Cmd
         public abstract bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer);
 
         /// <summary>
+        /// The path of the report the command wrote, also when it refused the request.
+        /// </summary>
+        public string? ReportPath { get; protected set; }
+
+        /// <summary>
+        /// Why the command failed, set by commands whose callers need more than the text output.
+        /// </summary>
+        public BuildError? Error { get; protected set; }
+
+        /// <summary>
         /// The engine's implementation of <typeparamref name="T"/>, or null after writing that this
         /// command is not supported on the engine.
         /// </summary>
