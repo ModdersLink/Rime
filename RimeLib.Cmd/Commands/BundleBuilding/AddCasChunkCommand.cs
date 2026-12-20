@@ -3,7 +3,6 @@ using RimeLib.Cmd.Contexts;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite.Core;
 using System.IO;
-using System.Linq;
 
 namespace RimeLib.Cmd.Commands.BundleBuilding
 {
@@ -41,8 +40,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
         {
             var s_BundleContext = (BundleBuildingContext)p_Context;
             var s_SbBuildingContext = (SbBuildingContext?)s_BundleContext.Parent;
-            var s_BaseContext = s_SbBuildingContext?.Parent as BaseContext;
-            if (s_SbBuildingContext == null || s_BaseContext == null)
+            if (s_SbBuildingContext == null)
             {
                 p_Writer.WriteLine("Context is invalid.");
                 return false;
@@ -54,10 +52,10 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 return false;
             }
 
-            var s_Mounter = s_BaseContext.GetMounters().Values.FirstOrDefault();
+            var s_Mounter = s_SbBuildingContext.Target?.Game;
             if (s_Mounter == null)
             {
-                p_Writer.WriteLine("add_cas_chunk: no game mounted.");
+                p_Writer.WriteLine("add_cas_chunk: no game of the superbundle's engine mounted.");
                 return false;
             }
 

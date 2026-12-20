@@ -1,6 +1,5 @@
 using RimeLib.Content.Building;
 using RimeLib.Content.Mounting;
-using RimeLib.Frostbite;
 
 namespace RimeLib.Toolkit.Building;
 
@@ -24,8 +23,4 @@ public static class SuperbundleOutput
             p_Builder.Build(s_Sb, s_Toc);
         return p_Builder.Warnings;
     }
-
-    /// <summary>The first mounter of <paramref name="p_Engine"/> among <paramref name="p_Mounters"/>, to probe the catalogs of.</summary>
-    public static IEngineMounter? CatalogOf(IEnumerable<IEngineMounter> p_Mounters, EngineType p_Engine) =>
-        p_Mounters.FirstOrDefault(p_M => p_M is ICatalogProbe && p_M.GetEngineType() == p_Engine);
 }
