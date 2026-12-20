@@ -31,7 +31,9 @@ public class TerrainConverter : ITerrainConverter
 
         return p_Resource.GetResourceType() switch
         {
-            ResourceType.TerrainStreamingTree => [StreamingTree(p_Resource, p_Name, p_Mounter, p_Target, p_Materials, p_Log)],
+            // Node for node: the writer rebuilds the whole root at full resolution, which a Frostbite 2 client never finishes
+            // streaming while it loads the level (the server, which loads every node, is fine).
+            ResourceType.TerrainStreamingTree => [TerrainStreamingTreePort.StreamingTree(p_Resource, p_Name, p_Mounter, p_Materials, p_Log)],
             ResourceType.VisualTerrain => [TerrainResource(p_Name)],
             _ => [],
         };
