@@ -1,7 +1,9 @@
-﻿using System.IO;
+﻿using System;
+using System.IO;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
-using RimeLib.Texture.Generation;
+using RimeLib.Frostbite.Core;
+using RimeLib.Texture.Images;
 
 namespace RimeLib.Cmd.Commands.BundleBuilding
 {
@@ -37,16 +39,23 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 return false;
             }
 
-            var s_Attributes = new TextureAttributes()
+            try
             {
-                Name = AssetName!,
-                TextureGroup = TextureGroup ?? "Default",
-                SrgbGamma = SrgbGamma,
-                Streaming = Streaming,
-                IsNormalMap = NormalMap,
-            };
+                var s_Image = ImageImport.DecodeDds(File.ReadAllBytes(FilePath.FullName), NormalMap);
+                s_Image.Options = (Streaming ? TextureOptions.Streaming : TextureOptions.None) | (SrgbGamma ? TextureOptions.SrgbGamma : TextureOptions.None);
 
-            ((BundleBuildingContext) p_Context).AddDDSTexture(FilePath, s_Attributes);
+                // Textures must always be compressed so set the flag in the GUID.
+                var s_ChunkId = new GUID(Guid.NewGuid());
+                s_ChunkId.SetCompressionFlag(true);
+                s_Image.ChunkId = s_ChunkId;
+
+                ((BundleBuildingContext)p_Context).AddTexture(AssetName!, s_Image, TextureGroup);
+            }
+            catch (Exception s_Error) when (s_Error is InvalidDataException or ArgumentException)
+            {
+                p_Writer.WriteLine($"{FilePath.Name}: {s_Error.Message}");
+                return false;
+            }
 
             return true;
         }
