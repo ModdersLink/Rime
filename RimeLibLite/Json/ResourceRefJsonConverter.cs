@@ -1,4 +1,5 @@
 using System;
+using System.Numerics;
 using Newtonsoft.Json;
 using RimeLib.Frostbite.Core;
 using RimeLib.IO;
@@ -38,9 +39,19 @@ public class ResourceRefJsonConverter : JsonConverter
 
         if (p_Reader.TokenType == JsonToken.Integer)
         {
-            var s_Value = (long?)p_Reader.Value;
-            if (s_Value.HasValue)
-                return new ResourceRef((ulong)s_Value.Value);
+            // Newtonsoft reads integers above long.MaxValue as BigInteger.
+            switch (p_Reader.Value)
+            {
+                case long s_Value:
+                    return new ResourceRef((ulong)s_Value);
+
+                case BigInteger s_Value when s_Value >= ulong.MinValue && s_Value <= ulong.MaxValue:
+                    return new ResourceRef((ulong)s_Value);
+
+                default:
+                    throw new JsonSerializationException(
+                        $"ResourceRef integer {p_Reader.Value} is out of range");
+            }
         }
 
         throw new JsonSerializationException(
