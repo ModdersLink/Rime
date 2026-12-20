@@ -21,6 +21,9 @@ internal static class PixelShaderTranslation
     private const int c_Seeds = 4;
     private const string c_Lanes = "xyzw";
 
+    // D3D_NAME values of what the rasterizer gives a pixel shader by itself.
+    private const int c_PrimitiveId = 7, c_IsFrontFace = 9, c_SampleIndex = 10;
+
     // The vertex elements the target's vertex shader reads for itself: another value passed in their place would not
     // be what the mesh holds there.
     private static readonly HashSet<string> s_TargetOwn =
@@ -81,6 +84,7 @@ internal static class PixelShaderTranslation
 
         var s_Moved = new Dictionary<string, string>();
         var s_PassedLanes = new Dictionary<ShaderSignatureElement, VertexValue?[]>();
+        var s_Generated = new HashSet<ShaderSignatureElement>();
         foreach (var s_Reference in s_Read)
         {
             var s_Register = $"{GraphShaderSource.NodeOf(s_Reference)}.{GraphShaderSource.LaneOf(s_Reference)}";
@@ -107,6 +111,13 @@ internal static class PixelShaderTranslation
             if (s_Found != null)
             {
                 s_Moved[s_Reference] = s_Found.Replace('.', ':');
+                continue;
+            }
+
+            // The rasterizer gives these to any pixel shader that declares them; no vertex shader passes them.
+            if (s_Element.SystemValue is c_PrimitiveId or c_IsFrontFace or c_SampleIndex)
+            {
+                s_Generated.Add(s_Element);
                 continue;
             }
 
@@ -141,6 +152,15 @@ internal static class PixelShaderTranslation
             s_Interpolation.Add(new InputDeclaration(s_Passed.Register, s_Element.Mask, 2));
             foreach (var s_Reference in s_Read.Where(p_R => GraphShaderSource.NodeOf(p_R) == $"v{s_Element.Register}" && !s_Moved.ContainsKey(p_R)))
                 s_Moved[s_Reference] = $"v{s_Passed.Register}:{GraphShaderSource.LaneOf(s_Reference)}";
+        }
+
+        // A value of the rasterizer the target's pixel shader does not declare is declared after the others.
+        foreach (var s_Element in s_Generated.OrderBy(p_E => p_E.Register))
+        {
+            var s_Register = s_Next++;
+            s_Elements.Add(s_Element with { Register = s_Register });
+            foreach (var s_Reference in s_Read.Where(p_R => GraphShaderSource.NodeOf(p_R) == $"v{s_Element.Register}" && !s_Moved.ContainsKey(p_R)))
+                s_Moved[s_Reference] = $"v{s_Register}:{GraphShaderSource.LaneOf(s_Reference)}";
         }
 
         string Move(string p_Reference) => s_Moved.GetValueOrDefault(p_Reference, p_Reference);
