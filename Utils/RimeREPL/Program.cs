@@ -3,7 +3,12 @@ using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Text.RegularExpressions;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using CommandLine;
+using RimeLib;
 using RimeLib.Cmd;
 using RimeLib.Cmd.Contexts;
 
@@ -15,6 +20,9 @@ namespace Rime.Utils.RimeREPL
         {
             [Option('q', "quiet", Required = false, Default = false, HelpText = "Suppress console output.")]
             public bool Quiet { get; set; } = false;
+
+            [Option("json", Required = false, Default = false, HelpText = "Read one JSON request per line from standard input and write one JSON reply per line to standard output.")]
+            public bool Json { get; set; } = false;
 
             [Value(0, MetaName = "commands file", Required = false, HelpText = "A text file containing commands to be executed, one in each line.")]
             public string? CommandsFile { get; set; }
@@ -45,6 +53,18 @@ namespace Rime.Utils.RimeREPL
             Parser.Default.ParseArguments<Options>(p_Args).WithParsed(p_Options =>
             {
                 Quiet = p_Options.Quiet;
+
+                if (p_Options.Json)
+                {
+                    if (p_Options.CommandsFile != null)
+                    {
+                        Console.Error.WriteLine("--json reads requests from standard input and does not take a commands file.");
+                        Environment.Exit(1);
+                    }
+
+                    ProcessJsonRequests();
+                    return;
+                }
 
                 if (p_Options.CommandsFile != null)
                 {
@@ -189,6 +209,208 @@ namespace Rime.Utils.RimeREPL
                 new REPL(s_StartingContext).Process();
 
             return true;
+        }
+
+        // The replies never end up in HTML, so keep quotes, '<' and non-ASCII paths readable.
+        private static readonly JsonSerializerOptions s_ReplyOptions = new()
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        };
+
+        private sealed class Reply
+        {
+            [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+            public JsonElement? Id { get; init; }
+
+            public bool Ok { get; init; }
+
+            public string? Report { get; init; }
+            public BuildError? Error { get; init; }
+        }
+
+        private static void ProcessJsonRequests()
+        {
+            // Standard output carries only the replies. Command output and anything the libraries
+            // write to the console go to standard error, so they cannot corrupt a reply.
+            var s_Replies = Console.OpenStandardOutput();
+            var s_Diagnostics = Quiet ? TextWriter.Null : Console.Error;
+            Console.SetOut(s_Diagnostics);
+
+            var s_Requests = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
+            ExecutionContext? s_Context = new BaseContext();
+
+            string? s_Line;
+            while (s_Context != null && (s_Line = s_Requests.ReadLine()) != null)
+            {
+                if (string.IsNullOrWhiteSpace(s_Line))
+                    continue;
+
+                var s_Reply = ProcessJsonRequest(s_Line, s_Context, s_Diagnostics);
+                s_Context = s_Reply.NextContext;
+
+                s_Replies.Write(JsonSerializer.SerializeToUtf8Bytes(s_Reply.Reply, s_ReplyOptions));
+                s_Replies.WriteByte((byte)'\n');
+                s_Replies.Flush();
+            }
+        }
+
+        private static (Reply Reply, ExecutionContext? NextContext) ProcessJsonRequest(string p_Line, ExecutionContext p_Context, TextWriter p_Diagnostics)
+        {
+            JsonElement s_Request;
+
+            try
+            {
+                using var s_Document = JsonDocument.Parse(p_Line);
+                s_Request = s_Document.RootElement.Clone();
+            }
+            catch (JsonException s_Exception)
+            {
+                return (ErrorReply(null, "invalid_request", $"The request is not valid JSON: {s_Exception.Message}"), p_Context);
+            }
+
+            if (s_Request.ValueKind != JsonValueKind.Object)
+                return (ErrorReply(null, "invalid_request", "The request must be a JSON object."), p_Context);
+
+            JsonElement? s_Id = null;
+
+            if (s_Request.TryGetProperty("id", out var s_IdValue) && s_IdValue.ValueKind is JsonValueKind.Number or JsonValueKind.String)
+                s_Id = s_IdValue;
+
+            var s_Arguments = ReadCommandArguments(s_Request);
+
+            if (s_Id == null || s_Arguments == null)
+                return (ErrorReply(s_Id, "invalid_request", "The request needs a number or string 'id', a string 'command' and an optional 'args' array of strings."), p_Context);
+
+            var s_Output = new CapturingWriter(p_Diagnostics);
+            ExecutionContext? s_NextContext;
+            Command? s_Command;
+            bool s_Success;
+
+            try
+            {
+                s_Success = p_Context.ExecuteCommand(s_Arguments, s_Output, out s_NextContext, out s_Command);
+            }
+            catch (Exception s_Exception)
+            {
+                p_Diagnostics.WriteLine(s_Exception);
+                return (ErrorReply(s_Id, "exception", s_Exception.Message), p_Context);
+            }
+
+            if (s_Success)
+            {
+                var s_Reply = new Reply
+                {
+                    Id = s_Id,
+                    Ok = true,
+                    Report = s_Command!.ReportPath,
+                };
+
+                return (s_Reply, s_NextContext);
+            }
+
+            // A refusal can still write a report that says why.
+            if (s_Command?.Error != null)
+                return (ErrorReply(s_Id, s_Command.Error, s_Command.ReportPath), s_NextContext);
+
+            string s_Code;
+
+            if (s_Command != null)
+                s_Code = "command_failed";
+            else if (p_Context.HasCommand(s_Arguments[0]))
+                s_Code = "invalid_arguments";
+            else
+                s_Code = "unknown_command";
+
+            var s_Message = s_Output.Text.Trim();
+
+            if (s_Message.Length == 0)
+                s_Message = $"'{s_Arguments[0]}' failed without output.";
+
+            return (ErrorReply(s_Id, s_Code, s_Message), s_NextContext);
+        }
+
+        private static string[]? ReadCommandArguments(JsonElement p_Request)
+        {
+            if (!p_Request.TryGetProperty("command", out var s_Command) || s_Command.ValueKind != JsonValueKind.String)
+                return null;
+
+            var s_Arguments = new List<string> { s_Command.GetString()! };
+
+            if (!p_Request.TryGetProperty("args", out var s_Args))
+                return s_Arguments.ToArray();
+
+            if (s_Args.ValueKind != JsonValueKind.Array)
+                return null;
+
+            foreach (var s_Arg in s_Args.EnumerateArray())
+            {
+                if (s_Arg.ValueKind != JsonValueKind.String)
+                    return null;
+
+                s_Arguments.Add(s_Arg.GetString()!);
+            }
+
+            return s_Arguments.ToArray();
+        }
+
+        private static Reply ErrorReply(JsonElement? p_Id, string p_Code, string p_Message)
+        {
+            return ErrorReply(p_Id, new BuildError(p_Code, p_Message));
+        }
+
+        private static Reply ErrorReply(JsonElement? p_Id, BuildError p_Error, string? p_Report = null)
+        {
+            return new Reply
+            {
+                Id = p_Id,
+                Ok = false,
+                Report = p_Report,
+                Error = p_Error,
+            };
+        }
+
+        /// <summary>
+        /// Forwards command output to the diagnostics writer and keeps the most recent part of it
+        /// for the error message of a failed reply.
+        /// </summary>
+        private sealed class CapturingWriter : TextWriter
+        {
+            // A failed command writes its error last, so a long command only needs its latest output.
+            private const int c_MaxCapturedLength = 64 * 1024;
+
+            private readonly TextWriter m_Forward;
+            private readonly StringBuilder m_Text = new StringBuilder();
+
+            public string Text => m_Text.ToString();
+
+            public CapturingWriter(TextWriter p_Forward)
+            {
+                m_Forward = p_Forward;
+            }
+
+            public override Encoding Encoding => Encoding.UTF8;
+
+            public override void Write(char p_Value)
+            {
+                m_Text.Append(p_Value);
+                Trim();
+                m_Forward.Write(p_Value);
+            }
+
+            public override void Write(string? p_Value)
+            {
+                m_Text.Append(p_Value);
+                Trim();
+                m_Forward.Write(p_Value);
+            }
+
+            private void Trim()
+            {
+                if (m_Text.Length > 2 * c_MaxCapturedLength)
+                    m_Text.Remove(0, m_Text.Length - c_MaxCapturedLength);
+            }
         }
     }
 }
