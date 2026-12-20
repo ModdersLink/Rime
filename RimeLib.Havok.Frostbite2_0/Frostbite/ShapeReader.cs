@@ -393,7 +393,7 @@ public class ShapeReader
 
             p_Reader.Seek(p_DataStart + s_Subpart + c_EmsSubpartRotationOffset, SeekOrigin.Begin);
             var s_Q = new Quaternion(p_Reader.ReadSingle(), p_Reader.ReadSingle(), p_Reader.ReadSingle(), p_Reader.ReadSingle());
-            var s_T = ReadVector3(p_Reader, p_DataStart + s_Subpart + c_EmsSubpartTranslationOffset);
+            var s_T = At(p_Reader, p_DataStart + s_Subpart + c_EmsSubpartTranslationOffset).ReadVector3();
 
             if (s_Q.LengthSquared() < 1e-6f)
                 s_Q = Quaternion.Identity;

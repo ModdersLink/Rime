@@ -660,7 +660,7 @@ public class HavokPhysicsData : IFbSerializable
 
                     foreach (var (l_Placement, l_Children) in s_Subparts)
                         foreach (var l_Child in l_Children)
-                            Visit(l_Child, p_Placement.Compose(l_Placement), p_Offset, p_Depth + 1);
+                            Visit(l_Child, p_Placement.Then(l_Placement), p_Offset, p_Depth + 1);
 
                     return;
                 }
