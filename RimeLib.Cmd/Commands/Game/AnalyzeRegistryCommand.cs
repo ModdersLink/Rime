@@ -8,7 +8,7 @@ using RimeLib.Cmd.Contexts;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
-using RimeLib.Mesh;
+using RimeLib.Mesh.Sets;
 using RimeLib.Serialization;
 using RimeLib.Texture;
 
@@ -50,9 +50,9 @@ namespace RimeLib.Cmd.Commands.Game
 
             m_Mounter = ((GameContext)p_Context).GetMounter();
             var s_Engine = m_Mounter.GetEngineType();
-            m_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(s_Engine);
+            m_Converter = ((GameContext)p_Context).Partitions.Reader;
             var s_Indexes = EngineInterfaceRegistry.Create<ILevelIndexes>(s_Engine);
-            m_Scanner = new AssetReferenceScanner(m_Mounter, m_Converter, TryCreate<ITextureConverter>(s_Engine), TryCreate<IMeshConverter>(s_Engine));
+            m_Scanner = new AssetReferenceScanner(m_Mounter, m_Converter, TryCreate<ITextureConverter>(s_Engine), TryCreate<IMeshSetCodec>(s_Engine));
 
             var s_Root = Partition!.ToLowerInvariant();
             if (!m_Mounter.TryGetPartition(s_Root, out _))

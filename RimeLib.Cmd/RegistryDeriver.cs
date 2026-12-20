@@ -5,7 +5,7 @@ using System.Linq;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
-using RimeLib.Mesh;
+using RimeLib.Mesh.Sets;
 using RimeLib.Serialization;
 using RimeLib.Texture;
 
@@ -20,6 +20,9 @@ namespace RimeLib.Cmd
     internal class RegistryDeriver
     {
         public IEngineMounter Mounter { get; }
+
+        /// <summary>The mounted game's partition reader.</summary>
+        public IPartitionConverter Reader => m_Converter;
         public IRegistryRules Rules { get; }
 
         /// <summary>Every instance parsed so far, by key, with its partition name.</summary>
@@ -48,16 +51,18 @@ namespace RimeLib.Cmd
         /// <summary>The instances (by key) that reference an instance, from the closures read so far.</summary>
         public IReadOnlyList<string> ReferrersOf(string p_Key) => m_ReferrersOf.GetValueOrDefault(p_Key) ?? (IReadOnlyList<string>)Array.Empty<string>();
 
+        /// <param name="p_Reader">The mounted game's partition reader.</param>
         /// <param name="p_Override">Partitions to read instead of the mounted ones, by lowercase name.</param>
         /// <param name="p_OwnBundlePartitions">The partitions of the level's bundle, when not the mounted bundle.</param>
-        public RegistryDeriver(IEngineMounter p_Mounter, Func<string, IObjectVariant?>? p_Override = null, IEnumerable<string>? p_OwnBundlePartitions = null)
+        public RegistryDeriver(IEngineMounter p_Mounter, IPartitionConverter p_Reader, Func<string, IObjectVariant?>? p_Override = null,
+            IEnumerable<string>? p_OwnBundlePartitions = null)
         {
             Mounter = p_Mounter;
             var s_Engine = p_Mounter.GetEngineType();
-            m_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(s_Engine);
+            m_Converter = p_Reader;
             m_Indexes = EngineInterfaceRegistry.Create<ILevelIndexes>(s_Engine);
             Rules = EngineInterfaceRegistry.Create<IRegistryRules>(s_Engine);
-            m_Scanner = new AssetReferenceScanner(p_Mounter, m_Converter, TryCreate<ITextureConverter>(s_Engine), TryCreate<IMeshConverter>(s_Engine));
+            m_Scanner = new AssetReferenceScanner(p_Mounter, m_Converter, TryCreate<ITextureConverter>(s_Engine), TryCreate<IMeshSetCodec>(s_Engine));
             m_Override = p_Override;
             m_OwnBundlePartitions = p_OwnBundlePartitions;
         }

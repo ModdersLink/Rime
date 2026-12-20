@@ -1,7 +1,6 @@
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
 using RimeLib.Frostbite.Core;
-using RimeLib.IO;
 using RimeLib.Serialization;
 using System;
 using System.Collections.Generic;
@@ -58,16 +57,13 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             s_Emitted.Blueprints.AddRange(Distinct(s_MvdbOnly ? s_Empty : s_Registry.Blueprints, null));
             s_Emitted.ReferenceObjects.AddRange(Distinct(s_MvdbOnly ? s_Empty : s_Registry.ReferenceObjects, null));
 
-            var s_Generator = EngineInterfaceRegistry.Create<IPartitionGenerator>(s_SbContext.EngineType);
+            var s_Generator = s_SbContext.Partitions.Writer;
 
             try
             {
                 var s_Partition = s_Builder.CreateSubWorld(PartitionName!, SubWorldName!, s_Emitted);
 
-                var s_Stream = new MemoryStream();
-                using var s_Writer = new RimeWriter(s_Stream);
-                s_Generator.Generate(s_Partition, s_Writer);
-                s_BundleContext.AddRawPartitionBytes(PartitionName!, s_Stream.ToArray());
+                s_BundleContext.AddRawPartitionBytes(PartitionName!, s_Generator.ToBytes(s_Partition));
             }
             catch (Exception s_Ex)
             {

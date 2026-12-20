@@ -43,7 +43,7 @@ namespace RimeLib.Cmd.Commands.Game
                 return false;
             }
 
-            m_Deriver = new RegistryDeriver(s_Mounter);
+            m_Deriver = new RegistryDeriver(s_Mounter, ((GameContext)p_Context).Partitions.Reader);
             var s_Result = m_Deriver.Derive(s_Root, RegistryPartition, p_Writer);
             var s_Closure = s_Result.Closure;
             if (s_Closure.Registries.Count == 0)
