@@ -19,4 +19,11 @@ public class ClassType
     public int Size { get; set; }
 
     public List<string>? Flags { get; set; }
+
+    /// <summary>
+    /// Fields declared by this class, in layout order (inherited fields excluded)
+    /// </summary>
+    public List<FieldType> Fields { get; set; } = [];
+
+    public override string ToString() => $"Class {Name}";
 }

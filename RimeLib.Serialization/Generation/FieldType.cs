@@ -15,4 +15,6 @@ public class FieldType
     public List<string>? Flags { get; set; }
 
     public string DefaultValue { get; set; } = string.Empty;
+    
+    public override string ToString() => $"Field {Type} {Name} Offset {Offset} Array {Array}";
 }

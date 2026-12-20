@@ -1,5 +1,6 @@
 ﻿// See https://aka.ms/new-console-template for more information
 
+using System.Threading.Tasks;
 using CommandLine;
 using RimeLib;
 using RimeLib.Content.Mounting;
@@ -26,18 +27,34 @@ internal class Options
 
 internal class Program
 {
-    static void Main(string[] p_Args)
+    static Task Main(string[] p_Args)
     {
-        Parser.Default.ParseArguments<Options>(p_Args).WithParsed(p_Options =>
+        try
         {
-            LoadAndDumpFiles(p_Options);
-        }).WithNotParsed(p_Error =>
+            Parser.Default.ParseArguments<Options>(p_Args).WithParsed(async void (p_Options) =>
+            {
+                try
+                {
+                    await LoadAndDumpFiles(p_Options);
+                }
+                catch (Exception e)
+                {
+                    Console.WriteLine(e.Message);
+                    Environment.Exit(1);
+                }
+            }).WithNotParsed(p_Error =>
+            {
+                Environment.Exit(1);
+            });
+            return Task.CompletedTask;
+        }
+        catch (Exception exception)
         {
-            Environment.Exit(1);
-        });
+            return Task.FromException(exception);
+        }
     }
 
-    static async void LoadAndDumpFiles(Options p_Options)
+    static async Task LoadAndDumpFiles(Options p_Options)
     {
         // Load the base libraries
         if (!AssemblyUtils.LoadSupportAssembly(AssemblyType.Content, p_Options.EngineType) ||
@@ -55,12 +72,26 @@ internal class Program
         
         var s_Generator = EngineInterfaceRegistry.Create<IEbxTypesGenerator>(p_Options.EngineType);
         
+#if !DEBUG
         foreach (var (s_Name, s_MountedPartition) in s_Mounter.GetPartitions())
         {
             if (!p_Options.Quiet)
                 Console.WriteLine($"Parsing {s_Name}.");
-            
+
             s_Generator.ParseEbx(s_Name, s_MountedPartition);
         }
+#else
+        // ParseEbx is thread-safe, so partitions are parsed concurrently; reading each
+        // partition's descriptors is the expensive part.
+        Parallel.ForEach(s_Mounter.GetPartitions(), p_Partition =>
+        {
+            if (!p_Options.Quiet)
+                Console.WriteLine($"Parsing {p_Partition.Key}.");
+
+            s_Generator.ParseEbx(p_Partition.Key, p_Partition.Value);
+        });
+#endif
+        
+        var s_Game = s_Generator.ParseGame("Venice");
     }
 }

@@ -14,4 +14,6 @@ public class EnumType
     /// Value, Key
     /// </summary>
     public SortedDictionary<long, string> ValueKeys { get; set; } = [];
+
+    public override string ToString() => $"Enum {Name}";
 }
