@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using fb.Audio;
@@ -66,11 +66,25 @@ public class ConversionRules : IConversionRules
             [("EnlightenComponentData", "Enable")] = new("", _ => true),
             // Frostbite 2 ranks a placed environment by its reference, and what logic shows above all others.
             [("LogicVisualEnvironmentReferenceObjectData", "Priority")] = new("Blueprint.Object.Priority", p_Priority => 10000000 + (p_Priority as int? ?? 0)),
-            // A light that only bounces lights nothing itself. Frostbite 2 has none such, and what it bounces is in the
-            // level's light probes; shown, it would shine through floors, as a point light casts no shadow.
-            [("LocalLightEntityData", "Visible")] = new("", p_Light => p_Light is LocalLightEntityData { Visible: true, DirectLightEnable: true })
+            // A light that only bounces (no direct light) has no switch in Frostbite 2, and its renderer hands Enlighten
+            // only the lights it draws: hidden, it would light nothing, its bounce included. So it stays shown, bounces
+            // what this engine's would (Override: the colour scale as it is, Multiply's product worked out), and gives
+            // just above the least direct light the renderer keeps, too little to see or to shine through floors.
+            [("LocalLightEntityData", "Visible")] = new("", p_Light => p_Light is LocalLightEntityData { Visible: true } s_Light && (s_Light.DirectLightEnable || s_Light.EnlightenEnable))
             {
-                Reads = ["Visible", "DirectLightEnable"],
+                Reads = ["Visible", "DirectLightEnable", "EnlightenEnable"],
+            },
+            [("LocalLightEntityData", "EnlightenColorMode")] = new("", p_Light => BouncesOnly(p_Light) ? EnlightenColorMode.EnlightenColorMode_Override : ((LocalLightEntityData)p_Light).EnlightenColorMode)
+            {
+                Reads = ["EnlightenColorMode", "DirectLightEnable", "EnlightenEnable", "Visible"],
+            },
+            [("LocalLightEntityData", "EnlightenColorScale")] = new("", p_Light => BouncesOnly(p_Light) ? BounceColor((LocalLightEntityData)p_Light) : ((LocalLightEntityData)p_Light).EnlightenColorScale)
+            {
+                Reads = ["EnlightenColorScale", "EnlightenColorMode", "Color", "Intensity", "DirectLightEnable", "EnlightenEnable", "Visible"],
+            },
+            [("LocalLightEntityData", "Intensity")] = new("", p_Light => BouncesOnly(p_Light) ? LeastDirectIntensity((LocalLightEntityData)p_Light) : ((LocalLightEntityData)p_Light).Intensity)
+            {
+                Reads = ["Intensity", "Color", "Radius", "DirectLightEnable", "EnlightenEnable", "Visible"],
             },
             [("SplineData", "FirstOperand")] = new("SplineCurve", p_Curve => EmitterCurves.Fit((SplineCurve)p_Curve).FirstOperand),
             [("SplineData", "SecondOperand")] = new("SplineCurve", p_Curve => EmitterCurves.Fit((SplineCurve)p_Curve).SecondOperand),
@@ -242,6 +256,28 @@ public class ConversionRules : IConversionRules
     };
 
     /// <summary>The type of an emitter's emittables that also says how quads align, as Frostbite 2 has it.</summary>
+    private static bool BouncesOnly(object p_Light) => p_Light is LocalLightEntityData { Visible: true, DirectLightEnable: false, EnlightenEnable: true };
+
+    /// <summary>What a light gives Enlighten: in Multiply mode its colour scale times its colour and intensity.</summary>
+    private static Vec3 BounceColor(LocalLightEntityData p_Light) => p_Light.EnlightenColorMode == EnlightenColorMode.EnlightenColorMode_Override
+        ? p_Light.EnlightenColorScale
+        : new Vec3
+        {
+            x = p_Light.EnlightenColorScale.x * p_Light.Color.x * p_Light.Intensity,
+            y = p_Light.EnlightenColorScale.y * p_Light.Color.y * p_Light.Intensity,
+            z = p_Light.EnlightenColorScale.z * p_Light.Color.z * p_Light.Intensity,
+        };
+
+    /// <summary>
+    /// Frostbite 2 drops a light whose colour times intensity times radius has a squared length under 1e-5. This intensity
+    /// makes that length 0.01 (squared 1e-4), a ten-thousandth of what an ordinary lamp of intensity 5 and radius 5 gives.
+    /// </summary>
+    private static float LeastDirectIntensity(LocalLightEntityData p_Light)
+    {
+        var s_Length = MathF.Sqrt(p_Light.Color.x * p_Light.Color.x + p_Light.Color.y * p_Light.Color.y + p_Light.Color.z * p_Light.Color.z) * MathF.Max(p_Light.Radius, 0.001f);
+        return s_Length > 0 ? 0.01f / s_Length : 0;
+    }
+
     private static EmittableType Emittables(EmitterTemplateData p_Template) => (p_Template.EmittableType, p_Template.EmittableAlignment) switch
     {
         (EmittableType.EmittableType_Quad, EmittableAlignment.EmittableAlignment_Screen) => EmittableType.ScreenAlignedQuad,
