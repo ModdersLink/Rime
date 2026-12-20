@@ -186,6 +186,12 @@ reads it back: on cloned retail `mp_subway` all 1025 entries, `rush` all 993 plu
   scattering meshes; `TerrainStreamingTree` names its tile chunks. On `mp_siege` this reaches 48
   shaders only the shader database listed before (37 permutations, the default surface shader, 10
   decal shaders), 18 terrain chunks and 5 scattering meshes.
+- A BF4 streaming tree converts through `ITerrainCodec` and `ITerrainWriter`: the 2013_2 `TerrainCodec.Decode` reads it into
+  `TerrainLayers` (heights on one grid at the finest level, masks, colour, materials, destruction, holes), the
+  materials are mapped, and the 2_0 `TerrainWriter.Encode` writes a BF3 tree with new chunks, one lod0 chunk per
+  node at uniform density. Its chunks are not all in the level superbundle: on `mp_siege` 18 of the tree's 70
+  chunks are, and the rest resolve only with the whole game mounted. BF3 has no terrain holes, so hole samples
+  sink to zero and the occluder grids lie flat (see the 2_0 `TerrainCodec` remarks).
 - The level's material grid: `LevelData.RuntimeMaterialGrid` (see [Material grid](#material-grid)).
 
 ### How the shader database is filled
