@@ -10,7 +10,6 @@ using RimeLib.IO;
 using RimeLib.Mesh.Frostbite2013_2.Frostbite;
 using RimeLib.Mesh.Sets;
 using Matrix4x4 = System.Numerics.Matrix4x4;
-using MeshLayoutCookie = RimeLib.Mesh.Frostbite2_0.Frostbite.MeshLayoutCookie;
 using Vector3 = System.Numerics.Vector3;
 using Vector4 = System.Numerics.Vector4;
 
@@ -35,6 +34,10 @@ public class MeshSetCodec : IMeshSetCodec
     public int MaxLodCount => MeshSetLayout.MaxLodCount;
 
     public IReadOnlyCollection<VertexUsage> Usages => s_Usages;
+
+    public int PartMaskSize => MeshLayout.PartMaskSize;
+
+    public (VertexLayout Layout, int MaxPaletteBones)? AuthoredFormat(MeshKind p_Kind) => null;
 
     public MeshSetModel Decode(MeshSetPayload p_Payload)
     {
