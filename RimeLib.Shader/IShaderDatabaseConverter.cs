@@ -68,5 +68,15 @@ namespace RimeLib.Shader
         /// <param name="p_Reflection">The level's reflection, for shaders that take it from the engine; those are left out without one.</param>
         CarriedShaders ConvertWhole(byte[] p_Source, IReadOnlyList<CarriedShader> p_Shaders, SceneReflection? p_Reflection, EngineType p_Target,
             Func<string, string> p_MoveName, TextWriter p_Log);
+
+        /// <summary>
+        /// A g-buffer pixel shader of this engine rewritten for a solution of the target's engine: it reads what the
+        /// target's vertex shader passes, and the vertex values that shader is made to pass besides, and writes the
+        /// target's g-buffer, the light there as the target's own pixel shader reads it. Null with the reason where it
+        /// does not translate.
+        /// </summary>
+        /// <param name="p_Source">The solution to translate, with the vertex shader drawn with it.</param>
+        /// <param name="p_Target">The target's solution the translation is drawn in, with its vertex shader.</param>
+        TranslatedPixelShader? Translate(ShaderSolutionPixel p_Source, ShaderSolutionPixel p_Target, out string? p_Failure);
     }
 }

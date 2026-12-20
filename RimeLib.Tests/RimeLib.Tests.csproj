@@ -31,7 +31,6 @@
     <ProjectReference Include="..\RimeLib.Shader.Frostbite2013_2\RimeLib.Shader.Frostbite2013_2.csproj" />
     <ProjectReference Include="..\RimeLib.Havok.Frostbite2_0\RimeLib.Havok.Frostbite2_0.csproj" />
     <ProjectReference Include="..\RimeLib.Editor\RimeLib.Editor.csproj" />
-    <ProjectReference Include="..\RimeLib.ShaderTranslator\RimeLib.ShaderTranslator.csproj" />
   </ItemGroup>
 
 </Project>
