@@ -66,6 +66,11 @@ public class ConversionRules : IConversionRules
             [("EnlightenComponentData", "Enable")] = new("", _ => true),
             // Frostbite 2 ranks a placed environment by its reference, and what logic shows above all others.
             [("LogicVisualEnvironmentReferenceObjectData", "Priority")] = new("Blueprint.Object.Priority", p_Priority => 10000000 + (p_Priority as int? ?? 0)),
+            // Exposure: a level's light as Frostbite 2 renders it (its live radiosity matches this engine's to 0.2 stops)
+            // is dim enough indoors that this engine's upper limit leaves rooms near black; BF3's own indoor looks
+            // allow ten times as much (Operation Metro: 30). Measured in Operation Locker: 3 -> 30 lights a tunnel like
+            // its other rooms, its colour grading included. Why this engine needs less is not known.
+            [("TonemapComponentData", "MaxExposure")] = new("MaxExposure", p_Max => (float)p_Max * 10),
             // A light that only bounces (no direct light) has no switch in Frostbite 2, and its renderer hands Enlighten
             // only the lights it draws: hidden, it would light nothing, its bounce included. So it stays shown, bounces
             // what this engine's would (Override: the colour scale as it is, Multiply's product worked out), and gives
