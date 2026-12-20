@@ -30,15 +30,24 @@ public sealed class PartitionConversion
     private readonly IDerivedFields? m_Derived;
     private readonly Dictionary<(Type, Type), FieldMap> m_Fields = new();
     private readonly Dictionary<Type, object> m_Defaults = new();
-    private readonly Dictionary<GUID, Dictionary<DataContainerId, DataContainerBase>?> m_SourceInstances = new();
+    private readonly Dictionary<GUID, DatabasePartitionBase?> m_SourcePartitions = new();
+    private Func<GUID, DatabasePartitionBase?>? m_SourcePartitionLookup;
 
     public ConversionReport Report { get; } = new();
 
     /// <summary>
     /// The source engine's partitions by GUID, if they can be looked up, for rules whose path leads
-    /// through a reference to another partition.
+    /// through a reference to another partition. Each is looked up once per conversion.
     /// </summary>
-    public Func<GUID, DatabasePartitionBase?>? SourcePartitions { get; set; }
+    public Func<GUID, DatabasePartitionBase?>? SourcePartitions
+    {
+        get => m_SourcePartitionLookup;
+        set
+        {
+            m_SourcePartitionLookup = value;
+            m_SourcePartitions.Clear();
+        }
+    }
 
     /// <summary>
     /// The partitions the target ships, if it ships only some: a reference to another partition is
@@ -116,7 +125,8 @@ public sealed class PartitionConversion
         if (ContainerType(p_Source.PrimaryInstance.GetType()) == null)
             throw new InvalidDataException($"the primary instance's type {p_Source.PrimaryInstance.GetType().Name} has no counterpart");
 
-        var s_Sources = p_Source.Instances.Concat(m_Rules.Added?.Invoke(p_Source, p_Guid => SourcePartitions?.Invoke(p_Guid)) ?? []).ToList();
+        var s_Added = m_Rules.Added?.Invoke(p_Source, p_Guid => SourcePartitions?.Invoke(p_Guid)).ToList() ?? [];
+        var s_Sources = p_Source.Instances.Concat(s_Added).ToList();
         var s_Converted = new Dictionary<DataContainerBase, DataContainerBase>(ReferenceEqualityComparer.Instance);
         foreach (var s_Instance in s_Sources)
         {
@@ -133,7 +143,7 @@ public sealed class PartitionConversion
             s_Converted.Add(s_Instance, s_Target);
         }
 
-        var s_Partition = new Scope(p_Source.PartitionGuid, s_Sources.ToDictionary(p_I => p_I.InstanceId),
+        var s_Partition = new Scope(p_Source, s_Added.ToDictionary(p_I => p_I.InstanceId), s_Sources.Count,
             s_Converted.Keys.Select(p_I => p_I.InstanceId).ToHashSet());
         foreach (var (s_Source, s_Target) in s_Converted)
             CopyFields(s_Source, s_Target, s_Partition);
@@ -183,11 +193,15 @@ public sealed class PartitionConversion
         m_Derived?.PartListAssets(p_Converted, p_Earlier ?? (_ => null)) ?? new HashSet<string>();
 
     /// <summary>
-    /// The partition being converted, its instances by id, the ids of those that convert and the
-    /// instances made of structs.
+    /// The partition being converted, the instances the rules add to it, how many instances both have,
+    /// the ids of those that convert and the instances made of structs.
     /// </summary>
-    private sealed record Scope(GUID Partition, Dictionary<DataContainerId, DataContainerBase> Sources, HashSet<DataContainerId> Converted)
+    private sealed record Scope(DatabasePartitionBase Source, Dictionary<DataContainerId, DataContainerBase> Added, int InstanceCount, HashSet<DataContainerId> Converted)
     {
+        public GUID Partition => Source.PartitionGuid;
+
+        public DataContainerBase? Find(DataContainerId p_Id) => Source.FindInstance(p_Id) ?? Added.GetValueOrDefault(p_Id);
+
         public List<DataContainerBase> Inlined { get; } = new();
     }
 
@@ -201,7 +215,7 @@ public sealed class PartitionConversion
         {
             object? Field(string p_Name) => s_Connection.GetType().GetProperty(p_Name)?.GetValue(s_Connection);
             DataContainerBase? End(string p_Name) => Field(p_Name) is CtrRefBase s_Ref && s_Ref.PartitionGuid == p_Scope.Partition
-                ? p_Scope.Sources.GetValueOrDefault(s_Ref.InstanceId) : null;
+                ? p_Scope.Find(s_Ref.InstanceId) : null;
 
             if (End("Source") is not { } s_From || p_Converted.ContainsKey(s_From) || !m_Rules.Outputs.TryGetValue(s_From.GetType().Name, out var s_Output) ||
                 End("Target") is not { } s_To || !p_Converted.TryGetValue(s_To, out var s_Target) || Field("TargetFieldId") is not int s_Id)
@@ -311,19 +325,22 @@ public sealed class PartitionConversion
         if (p_Ref.IsNull())
             return true;
 
-        var s_Instances = p_Ref.PartitionGuid == p_Scope.Partition ? p_Scope.Sources : SourceInstances(p_Ref.PartitionGuid);
-        if (s_Instances == null || !s_Instances.TryGetValue(p_Ref.InstanceId, out var s_Instance))
-            return false;
-        p_Instance = s_Instance;
-        return true;
+        p_Instance = p_Ref.PartitionGuid == p_Scope.Partition ? p_Scope.Find(p_Ref.InstanceId) : SourcePartition(p_Ref.PartitionGuid)?.FindInstance(p_Ref.InstanceId);
+        return p_Instance != null;
     }
 
-    /// <summary>The instances of another source partition by id, if <see cref="SourcePartitions"/> has it.</summary>
-    private Dictionary<DataContainerId, DataContainerBase>? SourceInstances(GUID p_Partition)
+    /// <summary>
+    /// The source instance a reference leads to, through <see cref="SourcePartitions"/>; none for a
+    /// null reference or one whose partition or instance is not found.
+    /// </summary>
+    public DataContainerBase? SourceInstance(CtrRefBase p_Ref) =>
+        p_Ref.IsNull() ? null : SourcePartition(p_Ref.PartitionGuid)?.FindInstance(p_Ref.InstanceId);
+
+    private DatabasePartitionBase? SourcePartition(GUID p_Partition)
     {
-        if (!m_SourceInstances.TryGetValue(p_Partition, out var s_Instances))
-            m_SourceInstances[p_Partition] = s_Instances = SourcePartitions?.Invoke(p_Partition)?.Instances.ToDictionary(p_I => p_I.InstanceId);
-        return s_Instances;
+        if (!m_SourcePartitions.TryGetValue(p_Partition, out var s_Partition))
+            m_SourcePartitions[p_Partition] = s_Partition = SourcePartitions?.Invoke(p_Partition);
+        return s_Partition;
     }
 
     /// <summary>The rules the conversion follows.</summary>
@@ -526,8 +543,8 @@ public sealed class PartitionConversion
         {
             // A chain (an emitter's processors) leads past a dropped link to the link it leads to.
             var s_Name = p_Field[(p_Field.LastIndexOf('.') + 1)..];
-            if (p_Scope.Sources.TryGetValue(p_Ref.InstanceId, out var s_Dropped) && s_Dropped.GetType().GetProperty(s_Name)?.GetValue(s_Dropped) is CtrRefBase s_Next
-                && p_Spliced < p_Scope.Sources.Count)
+            if (p_Scope.Find(p_Ref.InstanceId) is { } s_Dropped && s_Dropped.GetType().GetProperty(s_Name)?.GetValue(s_Dropped) is CtrRefBase s_Next
+                && p_Spliced < p_Scope.InstanceCount)
             {
                 ConversionReport.Count(Report.SplicedReferences, p_Field);
                 return Resolve(s_Next, p_Scope, p_Field, p_Spliced + 1);
