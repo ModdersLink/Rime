@@ -1,6 +1,7 @@
 using System.IO;
 using RimeLib;
 using RimeLib.Content.Mounting;
+using RimeLib.Frostbite;
 using RimeLib.IO;
 using RimeLib.Serialization;
 
@@ -70,11 +71,10 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
 
             if (p_Mounter.TryGetChunk(s_Guid, out var s_Chunk) && s_Chunk.FirstVariant != null)
             {
-                using var s_ChunkReader = s_Chunk.FirstVariant.GetReader();
                 return new Location
                 {
                     Partition = s_Partition, StreamingGuid = s_Guid, FileName = s_FileName,
-                    Data = s_ChunkReader.ReadBytes((int)s_ChunkReader.Length), Source = "chunk:" + s_Guid.ToString("D"),
+                    Data = s_Chunk.FirstVariant.ReadAll(), Source = "chunk:" + s_Guid.ToString("D"),
                 };
             }
 
@@ -90,11 +90,10 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
                     continue;
                 }
 
-                using var s_ResReader = s_Res.FirstVariant.GetReader();
                 return new Location
                 {
                     Partition = s_Partition, StreamingGuid = s_Guid, FileName = s_FileName,
-                    Data = s_ResReader.ReadBytes((int)s_ResReader.Length), Source = "resource:" + s_Candidate,
+                    Data = s_Res.FirstVariant.ReadAll(), Source = "resource:" + s_Candidate,
                 };
             }
 
