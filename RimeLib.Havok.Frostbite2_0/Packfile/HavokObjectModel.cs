@@ -65,6 +65,29 @@ public class HavokObjectModel : IHavokObjectModel
         return s_Data;
     }
 
+    public byte[] Write(IReadOnlyList<hkpCollisionShape> p_Shapes, Vector3 p_Min, Vector3 p_Max)
+    {
+        var s_Physics = HavokPhysicsData.CreateSinglePart(HkPhysicsBuilder.Build(p_Shapes), new HavokAabb(new Vector4(p_Min, 0), new Vector4(p_Max, 0)), 0);
+        if (!s_Physics.Serialize(out var s_Data))
+            throw new InvalidDataException("The physics resource could not be written.");
+        return s_Data;
+    }
+
+    public IReadOnlyList<hkpCollisionShape> Leaves(byte[] p_Resource)
+    {
+        var s_Physics = new HavokPhysicsData(new RimeReader(new MemoryStream(p_Resource)));
+        var s_Narrow = HkShapeLeaves.Leaves(HkPackfile.Read(s_Physics.HavokInstance32));
+        var s_Wide = HkShapeLeaves.Leaves(HkPackfile.Read(s_Physics.HavokInstance64));
+        if (!s_Narrow.Select(HkShapeLeaves.Describe).SequenceEqual(s_Wide.Select(HkShapeLeaves.Describe)))
+            throw new InvalidDataException("The 32-bit and 64-bit collision packfiles read back differently.");
+        return s_Narrow;
+    }
+
+    public string ResourceName(string p_Asset) => PhysicsName(p_Asset);
+
+    /// <summary>BF3 names a physics resource after its asset, with the physics part index and the platform.</summary>
+    internal static string PhysicsName(string p_Asset) => p_Asset + "_Physics_0_Win32";
+
     public byte[] Meta(byte[] p_Resource) => HavokResourceCookie.Of(p_Resource).ToArray();
 
     public IReadOnlyList<string> CheckMopps(byte[] p_Resource, out int p_Trees)

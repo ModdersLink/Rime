@@ -4,6 +4,7 @@ using Newtonsoft.Json;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
 using RimeLib;
+using RimeLib.Frostbite;
 using RimeLib.Havok;
 
 namespace RimeLib.Cmd.Commands.Game
@@ -39,9 +40,11 @@ namespace RimeLib.Cmd.Commands.Game
                 return false;
             }
 
+            byte[] s_Data;
+            s_Data = s_Resource.FirstVariant.ReadAll();
+
             var s_Converter = EngineInterfaceRegistry.Create<IHavokConverter>(s_Mounter.GetEngineType());
-            var s_Shapes = s_Converter.GetShapes(s_Resource.FirstVariant, s_Mounter).ToList();
-            var s_Wrapper = s_Converter.GetWrapper(s_Resource.FirstVariant, s_Mounter);
+            var (s_Shapes, s_Wrapper) = s_Converter.ReadCollision(s_Data);
 
             File.WriteAllText(Destination.FullName, JsonConvert.SerializeObject(new
             {

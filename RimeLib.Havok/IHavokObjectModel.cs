@@ -34,6 +34,21 @@ namespace RimeLib.Havok
         /// </summary>
         byte[] WithoutParts(byte[] p_Resource, System.Collections.Generic.IReadOnlyList<(int First, int Count)> p_Parts);
 
+        /// <summary>
+        /// A physics resource of one part with the shapes as its collision, the default material and the given bounds:
+        /// what an authored model's ordinary collision is made into.
+        /// </summary>
+        /// <exception cref="System.IO.InvalidDataException">A shape cannot be written.</exception>
+        byte[] Write(System.Collections.Generic.IReadOnlyList<hkpCollisionShape> p_Shapes, System.Numerics.Vector3 p_Min, System.Numerics.Vector3 p_Max);
+
+        /// <summary>The collision leaves of a resource <see cref="Write"/> made, read from both packfiles, which must agree.</summary>
+        /// <exception cref="System.NotSupportedException">A packfile holds a shape the leaf reader does not cover.</exception>
+        /// <exception cref="System.IO.InvalidDataException">The two packfiles read back differently.</exception>
+        System.Collections.Generic.IReadOnlyList<hkpCollisionShape> Leaves(byte[] p_Resource);
+
+        /// <summary>What the game calls the physics resource of an asset.</summary>
+        string ResourceName(string p_Asset);
+
         /// <summary>The meta a physics resource ships with: the sizes of its parts, which the loader reads them by.</summary>
         byte[] Meta(byte[] p_Resource);
 

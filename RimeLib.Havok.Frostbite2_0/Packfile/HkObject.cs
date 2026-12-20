@@ -73,7 +73,7 @@ public static class HkClasses
         ["hkpExtendedMeshShape"] = (0x177114a2, () => new HkpExtendedMeshShape()),
         ["hkpPhysicsData"] = (0xc2a461e4, () => new HkpPhysicsData()),
         ["hkpPhysicsSystem"] = (0xff724c17, () => new HkpPhysicsSystem()),
-        ["hkpRagdollConstraintData"] = (0x8fb5dd29, () => new HkpJointData(false)),
+        ["hkpRagdollConstraintData"] = (0x8fb5dd29, () => new HkpRagdollConstraintData()),
         ["hkpRigidBody"] = (0x75f8d805, () => new HkpRigidBody()),
         ["hkpConstraintInstance"] = (0x034eba5f, () => new HkpConstraintInstance()),
         ["hkpHingeConstraintData"] = (0x9590f046, () => new HkpHingeConstraintData()),

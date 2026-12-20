@@ -14,6 +14,8 @@ public class HavokDestructionConverter : IHavokDestructionConverter
 {
     public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2013_2];
 
+    public bool SupportsTarget(EngineType p_Target) => p_Target == EngineType.Frostbite2_0;
+
     public byte[] Convert(byte[] p_Resource, EngineType p_Target, out IReadOnlyDictionary<string, int> p_Dropped, bool p_PartList = false)
     {
         if (p_Target != EngineType.Frostbite2_0)

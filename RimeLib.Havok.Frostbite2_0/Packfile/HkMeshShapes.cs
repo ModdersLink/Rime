@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.IO;
 using System.Numerics;
 using RimeLib.Havok.Frostbite2_0.Mopp;
 
@@ -115,16 +114,10 @@ public sealed class HkpCompressedMeshShape : HkpShapeCollection
 
     /// <summary>Triangles of one part, which BF3's build keeps as the chunk's user data.</summary>
     public sealed record Chunk(Vector4 Offset, List<ushort> Vertices, List<ushort> Indices, List<ushort> StripLengths,
-        List<ushort> WeldingInfo, ulong UserData, ushort Reference, ushort TransformIndex);
-
-    /// <summary>
-    /// What every one of BF3's chunks holds after its transform index, where its material is: none,
-    /// which leaves a hit the material of its part.
-    /// </summary>
-    private const uint c_ChunkTrailer = 0xFFFFFFFF;
+        List<ushort> WeldingInfo, ulong UserData, uint MaterialInfo, ushort Reference, ushort TransformIndex);
 
     public sealed record ConvexPiece(Vector4 Offset, List<ushort> Vertices, List<byte> FaceVertices, List<ushort> FaceOffsets,
-        ushort Reference, ushort TransformIndex);
+        ulong UserData, ushort Reference, ushort TransformIndex);
 
     public sealed record NamedMaterial(uint FilterInfo, string? Name);
 
@@ -189,9 +182,9 @@ public sealed class HkpCompressedMeshShape : HkpShapeCollection
             p_E.WriteArray(p_C.StripLengths, 2, (p_V, p_X) => p_V.Write(p_X));
             p_E.WriteArray(p_C.WeldingInfo, 2, (p_V, p_X) => p_V.Write(p_X));
             p_E.WriteUlong(p_C.UserData);
+            p_E.Write(p_C.MaterialInfo);
             p_E.Write(p_C.Reference);
             p_E.Write(p_C.TransformIndex);
-            p_E.Write(c_ChunkTrailer);
         });
         p_Writer.WriteArray(ConvexPieces, 16, (p_E, p_P) =>
         {
@@ -199,6 +192,7 @@ public sealed class HkpCompressedMeshShape : HkpShapeCollection
             p_E.WriteArray(p_P.Vertices, 2, (p_V, p_X) => p_V.Write(p_X));
             p_E.WriteArray(p_P.FaceVertices, 1, (p_V, p_X) => p_V.Write(p_X));
             p_E.WriteArray(p_P.FaceOffsets, 2, (p_V, p_X) => p_V.Write(p_X));
+            p_E.WriteUlong(p_P.UserData);
             p_E.Write(p_P.Reference);
             p_E.Write(p_P.TransformIndex);
         });
@@ -237,19 +231,13 @@ public sealed class HkpCompressedMeshShape : HkpShapeCollection
             var (s_A, s_B, s_C) = (p_E.ReadUInt16(), p_E.ReadUInt16(), p_E.ReadUInt16());
             return new BigTriangle(s_A, s_B, s_C, p_E.ReadUlong(), p_E.ReadUInt32(), p_E.ReadUInt16(), p_E.ReadUInt16());
         });
-        Chunks = p_Reader.ReadArray(16, p_E =>
-        {
-            var s_Chunk = new Chunk(p_E.ReadVector4(),
-                p_E.ReadArray(2, p_V => p_V.ReadUInt16()), p_E.ReadArray(2, p_V => p_V.ReadUInt16()),
-                p_E.ReadArray(2, p_V => p_V.ReadUInt16()), p_E.ReadArray(2, p_V => p_V.ReadUInt16()),
-                p_E.ReadUlong(), p_E.ReadUInt16(), p_E.ReadUInt16());
-            if (p_E.ReadUInt32() is var s_Trailer && s_Trailer != c_ChunkTrailer)
-                throw new InvalidDataException($"A compressed mesh chunk ends in 0x{s_Trailer:X8}, where BF3's end in 0x{c_ChunkTrailer:X8}.");
-            return s_Chunk;
-        });
+        Chunks = p_Reader.ReadArray(16, p_E => new Chunk(p_E.ReadVector4(),
+            p_E.ReadArray(2, p_V => p_V.ReadUInt16()), p_E.ReadArray(2, p_V => p_V.ReadUInt16()),
+            p_E.ReadArray(2, p_V => p_V.ReadUInt16()), p_E.ReadArray(2, p_V => p_V.ReadUInt16()),
+            p_E.ReadUlong(), p_E.ReadUInt32(), p_E.ReadUInt16(), p_E.ReadUInt16()));
         ConvexPieces = p_Reader.ReadArray(16, p_E => new ConvexPiece(p_E.ReadVector4(),
             p_E.ReadArray(2, p_V => p_V.ReadUInt16()), p_E.ReadArray(1, p_V => p_V.ReadByte()),
-            p_E.ReadArray(2, p_V => p_V.ReadUInt16()), p_E.ReadUInt16(), p_E.ReadUInt16()));
+            p_E.ReadArray(2, p_V => p_V.ReadUInt16()), p_E.ReadUlong(), p_E.ReadUInt16(), p_E.ReadUInt16()));
         Error = p_Reader.ReadSingle();
         BoundsMin = p_Reader.ReadVector4();
         BoundsMax = p_Reader.ReadVector4();

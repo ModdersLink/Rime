@@ -7,15 +7,10 @@ namespace RimeLib.Havok
         IEnumerable<hkpTransform> GetTransforms(IResourceObject p_Resource, IEngineMounter p_Mounter);
 
         /// <summary>
-        /// Every collision shape in the resource. Writing collision already worked; without this the
-        /// game's own collision could be carried but never edited.
+        /// Every collision shape in a HavokPhysicsData resource and its Frostbite wrapper, read in one
+        /// pass. The wrapper omits padding, water header slots and relocations, so rewriting the
+        /// packfiles still needs the original bytes.
         /// </summary>
-        IEnumerable<hkpCollisionShape> GetShapes(IResourceObject p_Resource, IEngineMounter p_Mounter);
-
-        /// <summary>
-        /// The Frostbite part metadata around the packfiles. Without it a rebuild cannot be
-        /// byte-identical: the shapes are only half the file.
-        /// </summary>
-        hkpPhysicsWrapper GetWrapper(IResourceObject p_Resource, IEngineMounter p_Mounter);
+        HavokCollision ReadCollision(byte[] p_Resource);
     }
 }

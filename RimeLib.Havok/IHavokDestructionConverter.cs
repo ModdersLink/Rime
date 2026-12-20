@@ -6,6 +6,9 @@ namespace RimeLib.Havok
     /// <summary>An engine's destruction resources, its breakable bodies' physics, built in another engine's Havok.</summary>
     public interface IHavokDestructionConverter : IEngineInterface
     {
+        /// <summary>Whether <see cref="Convert"/> builds resources for this target engine.</summary>
+        bool SupportsTarget(EngineType p_Target);
+
         /// <summary>
         /// The resource with its packfiles built in <paramref name="p_Target"/>'s Havok, its Frostbite
         /// header kept, and what the target's classes have no room for, by what it is and how often.

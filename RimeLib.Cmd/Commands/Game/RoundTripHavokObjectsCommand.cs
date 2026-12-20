@@ -5,6 +5,7 @@ using System.Linq;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
 using RimeLib.Content.Frostbite;
+using RimeLib.Frostbite;
 using RimeLib.Havok;
 
 namespace RimeLib.Cmd.Commands.Game
@@ -34,8 +35,7 @@ namespace RimeLib.Cmd.Commands.Game
 
                 ++s_Total;
                 byte[] s_Data;
-                using (var s_Reader = s_Resource.FirstVariant.GetReader())
-                    s_Data = s_Reader.ReadBytes((int)s_Reader.Length);
+                s_Data = s_Resource.FirstVariant.ReadAll();
 
                 try
                 {
