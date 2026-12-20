@@ -410,6 +410,12 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Bundles
         public List<ResourceEntry> Resources { get; set; } = new List<ResourceEntry>();
         public List<BundleChunkEntry> Chunks { get; set; } = new List<BundleChunkEntry>();
 
+        /// <summary>
+        /// The chunk meta table as stored. Its rows are not paired with <see cref="Chunks"/>: the engine looks them up by
+        /// name hash.
+        /// </summary>
+        public IReadOnlyList<Chunks.ChunkEntry.ChunkMetaEntry> ChunkMeta => m_ChunkMeta;
+
         public SuperbundleEntry ContainedSuperbundle { get; set; }
         public BundleInfo ContainedBundle { get; set; }
         public BundleInfo? PatchBundle { get; set; }

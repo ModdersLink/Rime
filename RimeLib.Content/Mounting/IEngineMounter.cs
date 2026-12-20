@@ -112,6 +112,9 @@ namespace RimeLib.Content.Mounting
         /// <returns>A list of superbundle names.</returns>
         IEnumerable<string> GetAvailableSuperbundles();
 
+        /// <summary>The superbundles the game loads before any level, which a level's content is read with.</summary>
+        IEnumerable<string> GetSharedSuperbundles() => System.Array.Empty<string>();
+
         /// <summary>
         /// Mount a specific superbundle by its name.
         /// </summary>
@@ -178,6 +181,16 @@ namespace RimeLib.Content.Mounting
         /// <param name="p_Bundle">The name of the bundle.</param>
         /// <returns>A list of partition names.</returns>
         IEnumerable<string> GetPartitionsInBundle(string p_Bundle);
+
+        /// <summary>
+        /// The partitions of a bundle whose superbundle is mounted, as readable variants, without mounting the bundle.
+        /// None where the engine does not support it.
+        /// </summary>
+        IEnumerable<(string Name, IObjectVariant Variant)> GetPartitionVariantsInBundle(string p_Bundle) =>
+            System.Array.Empty<(string, IObjectVariant)>();
+
+        /// <summary>The installed files a superbundle is read from, base and patch level; none where unknown.</summary>
+        IEnumerable<string> GetSuperbundleFiles(string p_Superbundle) => System.Array.Empty<string>();
 
         /// <summary>
         /// Try to get a mounted resource. The resource will be provided in an output parameter.
