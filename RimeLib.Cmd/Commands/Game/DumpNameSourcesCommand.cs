@@ -8,6 +8,7 @@ using RimeLib.Animation;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
 using RimeLib.Content.Mounting;
+using RimeLib.Frostbite;
 using RimeLib.IO;
 using RimeLib.Serialization;
 
@@ -165,8 +166,7 @@ namespace RimeLib.Cmd.Commands.Game
 
                 try
                 {
-                    using var s_Reader = s_Entry.Value.FirstVariant.GetReader();
-                    s_Data = s_Reader.ReadBytes((int)s_Reader.Length);
+                    s_Data = s_Entry.Value.FirstVariant.ReadAll();
                 }
                 catch (Exception)
                 {
@@ -255,7 +255,7 @@ namespace RimeLib.Cmd.Commands.Game
             p_Writer.Flush();
 
             // ---- 4. ObjectVariation: name and hash on the SAME instance ------------------------
-            var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(s_Mounter.GetEngineType());
+            var s_Converter = s_Context.Partitions.Reader;
 
             // The mesh variation and Ant passes need their engine interfaces; without one, its
             // partitions are left out.

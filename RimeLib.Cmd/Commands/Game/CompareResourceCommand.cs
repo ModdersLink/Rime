@@ -4,6 +4,7 @@ using System.IO;
 using Newtonsoft.Json;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
+using RimeLib.Frostbite;
 
 namespace RimeLib.Cmd.Commands.Game
 {
@@ -90,8 +91,7 @@ namespace RimeLib.Cmd.Commands.Game
 
             try
             {
-                using var s_Reader = s_Resource.FirstVariant.GetReader();
-                s_Shipped = s_Reader.ReadBytes((int)s_Reader.Length);
+                s_Shipped = s_Resource.FirstVariant.ReadAll();
             }
             catch (Exception)                                // noqa
             {

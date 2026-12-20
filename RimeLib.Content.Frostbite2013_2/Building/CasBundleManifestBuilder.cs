@@ -60,14 +60,6 @@ public class CasBundleManifestBuilder
         _ => null,
     };
 
-    private static byte[] ReadAll(IReadableObject p_Object)
-    {
-        using var s_Reader = p_Object.GetReader();
-        var s_Bytes = new MemoryStream();
-        s_Reader.CopyTo(s_Bytes);
-        return s_Bytes.ToArray();
-    }
-
     /// <summary>The bytes in the codec blocks a compressed cas payload is stored in.</summary>
     private static byte[] Encode(byte[] p_Raw, CodecMethod p_Method = CodecMethod.Zlib)
     {
@@ -116,7 +108,7 @@ public class CasBundleManifestBuilder
         var s_Key = GameKey(p_Object) is { } s_Game ? $"{s_Game}:{p_Method}:{InlineLevel}" : null;
         if (s_Key != null && s_GameInline.TryGetValue(s_Key, out var s_Hit))
             return s_Hit;
-        var s_Raw = ReadAll(p_Object);
+        var s_Raw = p_Object.ReadAll();
         var s_Stored = Encode(s_Raw, p_Method);
         var s_Result = (s_Stored, s_Raw.Length, Sha1.FromData(s_Stored));
         if (s_Key != null)
