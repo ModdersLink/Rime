@@ -25,6 +25,9 @@ public class MeshSetCodec : IMeshSetCodec
     /// <summary>A slot the writer points at what it places, if the slot is not null.</summary>
     private const ulong Placed = 1;
 
+    // Linear skinning consumes three constants per bone, with 180 available.
+    private const int MaxPaletteBones = 60;
+
     private static readonly HashSet<VertexUsage> s_Usages = Enum.GetValues<VertexUsage>()
         .Where(p_Usage => EngineEnums.TryToEngine<VertexElementUsage>(p_Usage, out _))
         .ToHashSet();
@@ -34,6 +37,33 @@ public class MeshSetCodec : IMeshSetCodec
     public int MaxLodCount => MeshSetLayout.MaxLodCount;
 
     public IReadOnlyCollection<VertexUsage> Usages => s_Usages;
+
+    public int PartMaskSize => MeshLayout.PartMaskSize;
+
+    public (VertexLayout Layout, int MaxPaletteBones)? AuthoredFormat(MeshKind p_Kind)
+    {
+        var s_Elements = new List<VertexElement>
+        {
+            new(VertexUsage.Pos, VertexFormat.Half3, 0, 0),
+            new(VertexUsage.BinormalSign, VertexFormat.Half, 6, 0)
+        };
+        if (p_Kind == MeshKind.Skinned)
+        {
+            s_Elements.Add(new(VertexUsage.BoneIndices, VertexFormat.UByte4, 8, 0));
+            s_Elements.Add(new(VertexUsage.BoneWeights, VertexFormat.UByte4N, 12, 0));
+            s_Elements.Add(new(VertexUsage.Color0, VertexFormat.UByte4N, 16, 0));
+        }
+
+        var s_Normal = p_Kind == MeshKind.Skinned ? 20 : 8;
+        s_Elements.Add(new(VertexUsage.Normal, VertexFormat.Half4, (byte)s_Normal, 0));
+        s_Elements.Add(new(VertexUsage.Tangent, VertexFormat.Half4, (byte)(s_Normal + 8), 0));
+        s_Elements.Add(new(VertexUsage.TexCoord0, VertexFormat.Half2, (byte)(s_Normal + 16), 0));
+        if (p_Kind == MeshKind.Composite)
+            s_Elements.Add(new(VertexUsage.BoneIndices, VertexFormat.UByte4, 28, 0));
+        else
+            s_Elements.Add(new(VertexUsage.TexCoord1, VertexFormat.Half2, (byte)(s_Normal + 20), 0));
+        return (new VertexLayout(s_Elements, p_Kind == MeshKind.Skinned ? (byte)48 : (byte)32), MaxPaletteBones);
+    }
 
     public MeshSetModel Decode(MeshSetPayload p_Payload)
     {

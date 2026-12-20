@@ -60,7 +60,7 @@ public class MeshPrimitiveRoundTrip : IWriterRoundTrip
 
             try
             {
-                s_Payload = WriterRoundTrip.ReadAll(l_Resource.FirstVariant);
+                s_Payload = l_Resource.FirstVariant.ReadAll();
             }
             catch (Exception)
             {
@@ -177,7 +177,7 @@ public class MeshPrimitiveRoundTrip : IWriterRoundTrip
 
             try
             {
-                s_Payload = WriterRoundTrip.ReadAll(l_Resource.FirstVariant);
+                s_Payload = l_Resource.FirstVariant.ReadAll();
             }
             catch (Exception)
             {
