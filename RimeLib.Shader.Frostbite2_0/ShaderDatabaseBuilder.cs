@@ -32,6 +32,41 @@ public class ShaderDatabaseBuilder : IShaderDatabaseBuilder
         return s_Container;
     }
 
+    private const int c_KeptContainers = 4;
+
+    private readonly LinkedList<(byte[] Data, Lazy<ShaderDatabaseContainer> Container)> m_Kept = new();
+
+    /// <summary>
+    /// The container of a database looked into again and again, for reading only: the last few stay parsed, by the array
+    /// they were read from. A conversion looks up hundreds of shaders one by one, and parsing a database takes far longer.
+    /// </summary>
+    private ShaderDatabaseContainer ReadKept(byte[] p_Data)
+    {
+        Lazy<ShaderDatabaseContainer> s_Container;
+        lock (m_Kept)
+        {
+            var s_Node = m_Kept.First;
+            while (s_Node != null && !ReferenceEquals(s_Node.Value.Data, p_Data))
+                s_Node = s_Node.Next;
+
+            if (s_Node == null)
+            {
+                s_Node = new((p_Data, new Lazy<ShaderDatabaseContainer>(() => Read(p_Data))));
+                if (m_Kept.Count == c_KeptContainers)
+                    m_Kept.RemoveLast();
+            }
+            else
+            {
+                m_Kept.Remove(s_Node);
+            }
+
+            m_Kept.AddFirst(s_Node);
+            s_Container = s_Node.Value.Container;
+        }
+
+        return s_Container.Value;
+    }
+
     private static byte[] Write(ShaderDatabaseContainer p_Container) => p_Container.Serialize(out var s_Data) ? s_Data : [];
 
     public byte[] RoundTrip(byte[] p_Data) => Write(Read(p_Data));
@@ -94,7 +129,7 @@ public class ShaderDatabaseBuilder : IShaderDatabaseBuilder
     public IReadOnlyList<ShaderSolutionPixel> GetPixelShaders(byte[] p_Data, uint p_Key)
     {
         var s_Result = new List<ShaderSolutionPixel>();
-        foreach (var (s_Path, s_Database) in Read(p_Data).Databases)
+        foreach (var (s_Path, s_Database) in ReadKept(p_Data).Databases)
         {
             var s_Info = s_Database.ShaderInfos.FirstOrDefault(p_I => p_I.Key == p_Key);
             if (s_Info == null)
