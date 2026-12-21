@@ -569,11 +569,11 @@ public class DerivedFieldsTest
     }
 
     /// <summary>
-    /// BF4 gives a dynamic model its part as a component, a hung lamp a light in it too; BF3 holds the part in Part and makes
-    /// no components, which ClientDynamicModelEntity would never delete.
+    /// BF4 gives a dynamic model its part as a component, a hung lamp a light in it too; BF3 holds the part in Part, and
+    /// the light becomes the model's own component, which vu-ng deletes with it.
     /// </summary>
     [Fact]
-    public void HoldsADynamicModelsPartInPartAndGivesItNoComponents()
+    public void HoldsADynamicModelsPartInPartAndKeepsOnlyItsLight()
     {
         var s_Guid = new GUID(Guid.Parse("00000000-0000-0000-0000-000000004000"));
         var s_Light = new fb.GameShared.LightComponentData { InstanceId = new DataContainerId.Index(4) };
@@ -591,12 +591,13 @@ public class DerivedFieldsTest
         var s_Converted = s_Conversion.Convert(s_Source);
 
         var s_Held = s_Converted.Instances.OfType<fb.DynamicModelEntityData>().Single();
-        Assert.Empty(s_Held.Components);
-        Assert.Equal(0, s_Held.RuntimeComponentCount);
+        var s_HeldLight = Assert.IsType<fb.LightComponentData>(s_Converted.Instances.Single(p_I => p_I.InstanceId.Equals(Assert.Single(s_Held.Components).InstanceId)));
+        Assert.Equal(1, s_Held.RuntimeComponentCount);
+        Assert.Equal(1, s_HeldLight.IndexInBlueprint);
         var s_HeldPart = Assert.IsType<fb.PartComponentData>(s_Converted.Instances.Single(p_I => p_I.InstanceId.Equals(s_Held.Part.InstanceId)));
         Assert.Empty(s_HeldPart.Components);
         Assert.Equal(ushort.MaxValue, s_HeldPart.IndexInBlueprint);
-        Assert.Contains(s_Conversion.Report.Underived.Keys, p_K => p_K.Contains("LightComponentData"));
+        Assert.DoesNotContain(s_Conversion.Report.Underived.Keys, p_K => p_K.Contains("LightComponentData"));
     }
 
     /// <summary>BF4 places a lamp and links a hinge to it; BF3 places the lamp, and its physics resource holds the hinge.</summary>
