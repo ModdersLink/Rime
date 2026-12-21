@@ -256,7 +256,6 @@ namespace RimeLib.Cmd
                              p_Asset => s_ResourcesByTarget.TryGetValue(p_Asset.ToLowerInvariant(), out var s_Physics) ? PartPlacements(s_Physics) : null, p_Line => p_Log.WriteLine($"GROUP {p_Line}")))
                     m_PartsTaken[s_Asset.ToLowerInvariant()] = s_Parts.Select(p_P => (p_P.First, p_P.Count)).ToList();
             }
-            s_Conversion.DeriveAcross(s_Converted.Select(p_C => p_C.Partition).ToList(), p_Guid => s_EarlierByGuid.GetValueOrDefault(p_Guid));
             foreach (var s_Hinge in s_Conversion.TakeHinges(s_Converted.Select(p_C => p_C.Partition).ToList(), p_Guid => s_EarlierByGuid.GetValueOrDefault(p_Guid)))
             {
                 if (s_ResourcesByTarget.ContainsKey(s_Hinge.Asset.ToLowerInvariant()))
@@ -265,6 +264,7 @@ namespace RimeLib.Cmd
                     s_Unresolved.Add($"{s_Hinge.Asset} hangs on a hinge, but is not converted with what places it");
                 p_Log.WriteLine($"HINGE {s_Hinge.Asset} about {s_Hinge.Axis} at {s_Hinge.Pivot}{(s_Hinge.Limits is var (s_Min, s_Max) ? $", {s_Min} to {s_Max} degrees" : "")}");
             }
+            s_Conversion.DeriveAcross(s_Converted.Select(p_C => p_C.Partition).ToList(), p_Guid => s_EarlierByGuid.GetValueOrDefault(p_Guid));
             m_PartLists = s_Conversion.PartListAssets(s_Converted.Select(p_C => p_C.Partition).ToList(), p_Guid => s_EarlierByGuid.GetValueOrDefault(p_Guid));
             AddRegistries(s_Conversion, s_Converted, p_Log);
             ExcludeSkippedSubWorlds(s_Converted, p_Log);
