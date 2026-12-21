@@ -225,6 +225,27 @@ public class DerivedFieldsTest
         return s_Partition4;
     }
 
+    /// <summary>
+    /// A sequence that starts by itself before a sound that plays on creation starts the sound first, and BF3's sound then
+    /// makes a second one over it that nothing releases; the sound goes before the sequence.
+    /// </summary>
+    [Fact]
+    public void PutsASoundThatPlaysOnCreationBeforeASequenceThatStartsByItself()
+    {
+        var s_Guid = new GUID(Guid.Parse("00000000-0000-0000-0000-000000005000"));
+        var s_Sequence = new fb.Entity.SequenceEntityData { AutoStart = true };
+        var s_Sound = new fb.Audio.SoundEntityData { PlayOnCreation = true };
+        var s_Quiet = new fb.Audio.SoundEntityData();
+        var s_Converted = Conversion().Convert(Prefab(s_Guid, new fb.Entity.PrefabBlueprint(), s_Sequence, s_Quiet, s_Sound));
+
+        var s_Prefab = (fb.PrefabBlueprint)s_Converted.PrimaryInstance;
+        var s_Order = s_Prefab.Objects.Select(p_O => s_Converted.Instances.Single(p_I => p_I.InstanceId.Equals(p_O.InstanceId))).ToList();
+        Assert.True(Assert.IsType<fb.SoundEntityData>(s_Order[0]).PlayOnCreation);
+        Assert.IsType<fb.SequenceEntityData>(s_Order[1]);
+        Assert.False(Assert.IsType<fb.SoundEntityData>(s_Order[2]).PlayOnCreation);
+        Assert.Equal([0, 1, 2], s_Order.Cast<fb.GameObjectData>().Select(p_O => (int)p_O.IndexInBlueprint));
+    }
+
     [Fact]
     public void NumbersALevelsLayersAfterItsObjectsInTheOrderItReferencesThem()
     {

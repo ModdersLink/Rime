@@ -38,6 +38,7 @@ public class DerivedFields : IDerivedFields
     {
         ListLinkedObjects(p_Partition);
         HoldParts(p_Partition, p_Report);
+        PlaySoundsFirst(p_Partition);
         NumberObjects(p_Partition, 0);
         Name(p_Partition);
         EmitterSpin.Settle(p_Partition.Instances.OfType<EmitterTemplateData>(), p_Ref => Find(p_Partition, p_Ref));
@@ -134,6 +135,27 @@ public class DerivedFields : IDerivedFields
             else
                 s_Entity.RuntimeComponentCount = (sbyte)s_Count;
         }
+    }
+
+    /// <summary>
+    /// BF3 initialises a blueprint's objects in their order. A sequence that starts by itself sends its events when it is
+    /// initialised, so one before a sound that plays on creation starts that sound first, and the sound's own start then
+    /// makes a second one over it (SoundEntity::onInit), which nothing releases: Locker's spinning fans kept theirs past
+    /// the level, and the level's unload crashed on it. Such a sound goes before the first sequence that starts by itself.
+    /// </summary>
+    private static void PlaySoundsFirst(DatabasePartitionBase p_Partition)
+    {
+        if (p_Partition.PrimaryInstance is not PrefabBlueprint s_Prefab)
+            return;
+
+        var s_First = s_Prefab.Objects.FindIndex(p_O => Find(p_Partition, p_O) is SequenceEntityData { AutoStart: true });
+        if (s_First < 0)
+            return;
+
+        var s_Late = s_Prefab.Objects.Skip(s_First).Where(p_O => Find(p_Partition, p_O) is SoundEntityData { PlayOnCreation: true }).ToList();
+        foreach (var s_Sound in s_Late)
+            s_Prefab.Objects.Remove(s_Sound);
+        s_Prefab.Objects.InsertRange(s_First, s_Late);
     }
 
     /// <summary>
