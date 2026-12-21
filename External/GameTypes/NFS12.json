@@ -52318,33 +52318,6 @@
       ]
     },
     {
-      "Name": "UnlockablePack",
-      "Base": "Unlockable",
-      "Alignment": 4,
-      "Size": 36,
-      "Flags": [
-        "Class"
-      ],
-      "Fields": [
-        {
-          "Name": "UnlockingStrategy",
-          "Type": "UnlockablePackType",
-          "Array": false,
-          "Offset": 28,
-          "Flags": [],
-          "DefaultValue": ""
-        },
-        {
-          "Name": "Unlockables",
-          "Type": "DataContainer",
-          "Array": true,
-          "Offset": 32,
-          "Flags": [],
-          "DefaultValue": ""
-        }
-      ]
-    },
-    {
       "Name": "NISLocatorData",
       "Base": "GameEntityData",
       "Alignment": 16,
@@ -57448,6 +57421,33 @@
             "LayoutImmutable",
             "Blittable"
           ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "UnlockablePack",
+      "Base": "Unlockable",
+      "Alignment": 4,
+      "Size": 36,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "UnlockingStrategy",
+          "Type": "UnlockablePackType",
+          "Array": false,
+          "Offset": 28,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Unlockables",
+          "Type": "DataContainer",
+          "Array": true,
+          "Offset": 32,
+          "Flags": [],
           "DefaultValue": ""
         }
       ]
@@ -83338,14 +83338,6 @@
       }
     },
     {
-      "Name": "UnlockablePackType",
-      "ValueKeys": {
-        "0": "UnlockablePackType_All",
-        "1": "UnlockablePackType_Sequential",
-        "2": "UnlockablePackType_Random"
-      }
-    },
-    {
       "Name": "NumberGeneratorMode",
       "ValueKeys": {
         "0": "NumberGeneratorMode_RandomUniform"
@@ -83796,6 +83788,14 @@
         "0": "ERoadTessellationOptimizer_Default",
         "1": "ERoadTessellationOptimizer_Cull",
         "2": "ERoadTessellationOptimizer_Clip"
+      }
+    },
+    {
+      "Name": "UnlockablePackType",
+      "ValueKeys": {
+        "0": "UnlockablePackType_All",
+        "1": "UnlockablePackType_Sequential",
+        "2": "UnlockablePackType_Random"
       }
     },
     {

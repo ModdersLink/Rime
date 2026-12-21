@@ -152,14 +152,24 @@ namespace RimeLib.Serialization.Frostbite2013_2.Ebx
         }
 
         /// <summary>
-        /// The name of the type a field's descriptor points to, or its field type code when it points nowhere.
+        /// The name of a field's type. Bases, structs, arrays, enums and class references always point at their
+        /// type descriptor; primitives (and anything else) store index 0, which is just the partition's first
+        /// type (DataContainer), so they are named by their field type code unless they point elsewhere.
         /// </summary>
         private static string GetTypeName(FieldDescriptor p_Field, IReadOnlyList<TypeDescriptor> p_Types)
         {
-            if (p_Field.FieldType < p_Types.Count && !string.IsNullOrEmpty(p_Types[p_Field.FieldType].Name))
+            var s_Code = p_Field.Flags.Type;
+            var s_PointsAtType = s_Code is FbFieldType.Void or FbFieldType.ValueType or FbFieldType.Array or FbFieldType.Enum or FbFieldType.Class
+                                 || p_Field.FieldType != 0;
+
+            // An enum array's member stores index 0 instead of its enum: all that is known is the enum's 32-bit storage.
+            if (s_Code == FbFieldType.Enum && p_Field.FieldType == 0)
+                return nameof(FbFieldType.Int32);
+
+            if (s_PointsAtType && p_Field.FieldType < p_Types.Count && !string.IsNullOrEmpty(p_Types[p_Field.FieldType].Name))
                 return p_Types[p_Field.FieldType].Name;
 
-            return p_Field.Flags.Type.ToString();
+            return s_Code.ToString();
         }
 
         /// <summary>

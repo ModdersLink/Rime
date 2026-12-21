@@ -5,7 +5,7 @@
       generator shares with the editor. It holds no UI and no editor state (sessions, undo).
     -->
     <PropertyGroup>
-        <TargetFramework>net10.0</TargetFramework>
+        <TargetFramework>net11.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
         <OutputPath>$(SolutionDir)\bin\$(Configuration)</OutputPath>

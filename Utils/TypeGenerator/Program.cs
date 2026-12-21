@@ -5,43 +5,11 @@ using System.Text.Json;
 using CommandLine;
 using RimeLib;
 using RimeLib.Content.Mounting;
-using RimeLib.Frostbite;
 using RimeLib.Serialization.Generation;
 using RimeLib.Utils;
+using TypeGenerator.Options;
 
 namespace TypeGenerator;
-
-[Verb("parseGame", HelpText = "Parses game types to json.")]
-internal class ParseGameOptions : CommonOptions
-{
-    [Value(0, MetaName = "gamePath", Required = true, HelpText = "The path of the game to be whose content you want to extract.")]
-    public required string GamePath { get; set; } = string.Empty;
-
-    [Value(1, MetaName = "engineType", Required = true, HelpText = "The engine type of the game.")]
-    public required EngineType EngineType { get; set; }
-    
-    [Value(2, MetaName = "gameName", Required = true, HelpText = "The name of the game.")]
-    public string GameName { get; set; } = string.Empty;
-}
-
-[Verb("createInterfaces", HelpText = "Creates interfaces for Rime from all parsed game jsons.")]
-internal class CreateInterfacesOptions : CommonOptions
-{
-    [Value(0, MetaName = "inputDirectory", Required = true, HelpText = "Input directory containing all games .jsons")]
-    public required string InputDirectory { get; set; } = string.Empty;
-    
-    [Option('c', "createProjects", HelpText = "Create C# .csproj projects.")]
-    public bool CreateProjects { get; set; }
-}
-
-internal class CommonOptions
-{
-    [Option('q', "quiet", Default = false, HelpText = "Disable console output.")]
-    public bool Quiet { get; set; }
-    
-    [Option('o', "outputDir", Required = true, HelpText = "Output directory for generated files.")]
-    public required string OutputDirectory { get; set; } = string.Empty;
-}
 
 internal class Program
 {
@@ -49,11 +17,13 @@ internal class Program
     {
         try
         {
-            Parser.Default.ParseArguments<ParseGameOptions, CreateInterfacesOptions>(p_Args).WithParsed<ParseGameOptions>(async void (p_Options) =>
+            Parser.Default.ParseArguments<ParseGameOptions, CreateInterfacesOptions>(p_Args).WithParsed<ParseGameOptions>(p_Options =>
             {
                 try
                 {
-                    await LoadAndParseGame(p_Options);
+                    // Block until done: an async void handler would let Main return (and the process exit) mid-write,
+                    // leaving a truncated json.
+                    LoadAndParseGame(p_Options).GetAwaiter().GetResult();
                     Console.WriteLine("dumping complete.");
                 }
                 catch (Exception e)
@@ -109,7 +79,7 @@ internal class Program
         
         var s_Generator = EngineInterfaceRegistry.Create<IEbxTypesGenerator>(p_Options.EngineType);
         
-#if !DEBUG
+#if DEBUG
         foreach (var (s_Name, s_MountedPartition) in s_Mounter.GetPartitions())
         {
             if (!p_Options.Quiet)
@@ -136,9 +106,7 @@ internal class Program
         if (!Directory.Exists(p_Options.OutputDirectory))
             Directory.CreateDirectory(p_Options.OutputDirectory);
         
-        await using TextWriter s_Writer = new StreamWriter($"{p_Options.OutputDirectory}/{p_Options.GameName}.json");
-        await s_Writer.WriteAsync(s_Data);
-        
+        await File.WriteAllTextAsync(Path.Combine(p_Options.OutputDirectory, $"{p_Options.GameName}.json"), s_Data);
     }
 
     /// <summary>
@@ -438,7 +406,17 @@ internal class Program
                     if (s_Resolution == ConflictResolution.Omit)
                         continue;
 
-                    s_PropertyType = s_ChosenType;
+                    if (s_Resolution == ConflictResolution.Union)
+                    {
+                        s_PropertyType = CleanIdentifier(s_Class.Name, $"class '{s_Class.Name}'") +
+                                         CleanIdentifier(s_Field.Name, $"field '{s_Class.Name}.{s_Field.Name}'") + "Union";
+
+                        AddFile(s_PropertyType, $"{s_PropertyType}.cs", CreateUnion(s_PropertyType, $"{s_Class.Name}.{s_Field.Name}", s_Choices));
+                    }
+                    else
+                    {
+                        s_PropertyType = s_ChosenType;
+                    }
                 }
 
                 // Fields only some games have
@@ -640,26 +618,31 @@ internal class Program
 
     private enum ConflictResolution
     {
+        Union,
         UseType,
         Omit,
         Stop,
     }
 
     /// <summary>
-    /// Asks the user how to resolve a field whose type differs between games: one of the games' types,
-    /// leave the property out, stop generating, or a type they enter. Asks again until the answer is valid.
+    /// Asks the user how to resolve a field whose type differs between games: a union of the games' types
+    /// (the default, taken on an empty answer), one of the games' types, leave the property out, stop
+    /// generating, or a type they enter. Asks again until the answer is valid.
     /// </summary>
     private static (ConflictResolution Resolution, string? Type) AskTypeConflict(string p_Field,
         IReadOnlyList<(string Description, string PropertyType)> p_Choices)
     {
-        var s_OmitKey = (char)('A' + p_Choices.Count);
+        const char c_UnionKey = 'A';
+        const char c_FirstChoiceKey = 'B';
+        var s_OmitKey = (char)(c_FirstChoiceKey + p_Choices.Count);
         var s_StopKey = (char)(s_OmitKey + 1);
         var s_EnterKey = (char)(s_OmitKey + 2);
 
         Console.WriteLine($"What should the type of '{p_Field}' be?");
+        Console.WriteLine($"  {c_UnionKey}) Union of {string.Join(", ", UnionCases(p_Choices))} (default)");
 
         for (var i = 0; i < p_Choices.Count; ++i)
-            Console.WriteLine($"  {(char)('A' + i)}) {p_Choices[i].PropertyType} ({p_Choices[i].Description})");
+            Console.WriteLine($"  {(char)(c_FirstChoiceKey + i)}) {p_Choices[i].PropertyType} ({p_Choices[i].Description})");
 
         Console.WriteLine($"  {s_OmitKey}) Omit the property");
         Console.WriteLine($"  {s_StopKey}) Stop, writing nothing");
@@ -667,7 +650,7 @@ internal class Program
 
         while (true)
         {
-            Console.Write("Choice: ");
+            Console.Write($"Choice [{c_UnionKey}]: ");
             var s_Line = Console.ReadLine();
 
             if (s_Line is null)
@@ -678,6 +661,9 @@ internal class Program
 
             s_Line = s_Line.Trim();
 
+            if (s_Line.Length == 0)
+                return (ConflictResolution.Union, null);
+
             if (s_Line.Length != 1)
             {
                 Console.WriteLine($"Enter a letter from A to {s_EnterKey}.");
@@ -686,8 +672,11 @@ internal class Program
 
             var s_Key = char.ToUpperInvariant(s_Line[0]);
 
-            if (s_Key >= 'A' && s_Key < s_OmitKey)
-                return (ConflictResolution.UseType, p_Choices[s_Key - 'A'].PropertyType);
+            if (s_Key == c_UnionKey)
+                return (ConflictResolution.Union, null);
+
+            if (s_Key >= c_FirstChoiceKey && s_Key < s_OmitKey)
+                return (ConflictResolution.UseType, p_Choices[s_Key - c_FirstChoiceKey].PropertyType);
 
             if (s_Key == s_OmitKey)
                 return (ConflictResolution.Omit, null);
@@ -717,6 +706,40 @@ internal class Program
 
             Console.WriteLine($"Enter a letter from A to {s_EnterKey}.");
         }
+    }
+
+    /// <summary>
+    /// The distinct C# types of a conflict's choices, in first-seen order: games whose ebx types map to the
+    /// same C# type (String and CString, say) share a case, since a union cannot list a type twice.
+    /// </summary>
+    private static List<string> UnionCases(IReadOnlyList<(string Description, string PropertyType)> p_Choices) =>
+        p_Choices.Select(p_Choice => p_Choice.PropertyType).Distinct(StringComparer.Ordinal).ToList();
+
+    /// <summary>
+    /// Text escaped for an xml doc comment.
+    /// </summary>
+    private static string XmlText(string p_Text) => p_Text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
+
+    /// <summary>
+    /// A C# 15 union declaration holding any of the types the games give a field.
+    /// </summary>
+    private static string CreateUnion(string p_UnionName, string p_Field, IReadOnlyList<(string Description, string PropertyType)> p_Choices)
+    {
+        var s_Builder = new StringBuilder();
+        AppendFileHeader(s_Builder);
+        s_Builder.AppendLine("\t/// <summary>");
+        s_Builder.AppendLine($"\t/// The type of {p_Field}, which differs between games.");
+        s_Builder.AppendLine("\t/// </summary>");
+        s_Builder.AppendLine("\t/// <remarks>");
+
+        foreach (var (s_Description, s_PropertyType) in p_Choices)
+            s_Builder.AppendLine($"\t/// {XmlText(s_PropertyType)}: {XmlText(s_Description)}.<br/>");
+
+        s_Builder.AppendLine("\t/// </remarks>");
+        s_Builder.AppendLine($"\tpublic union {p_UnionName}({string.Join(", ", UnionCases(p_Choices))});");
+        s_Builder.AppendLine("}");
+
+        return s_Builder.ToString();
     }
 
     /// <summary>
