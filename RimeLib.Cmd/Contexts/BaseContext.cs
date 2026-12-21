@@ -23,6 +23,7 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<WriteTypescriptCommand>();
             RegisterCommand<BuildSbCommand>();
             RegisterCommand<BuildLevelCommand>();
+            RegisterCommand<PortLevelCommand>();
             RegisterCommand<GenerateLevelCommand>();
         }
 
