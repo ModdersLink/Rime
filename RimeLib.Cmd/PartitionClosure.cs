@@ -532,8 +532,8 @@ namespace RimeLib.Cmd
                     : m_Mounter.TryGetChunkMeta(s_OwnerBundle, s_OwnerHash, out var s_OwnerMeta) ? s_Same.WithMeta(s_OwnerMeta)
                     : ChunkMetaWriter() is { } s_Writer ? s_Same.WithMeta(s_Writer.Create(s_OwnerHash, null))
                     : null;
-                // An engine whose chunks keep the meta they came with (Frostbite 2) leaves another asset's on it: the copy
-                // naming the owner is looked for instead.
+                // A mounter whose variants keep the meta they came with leaves another asset's on it: the copy naming the
+                // owner is looked for instead.
                 if (s_Variant?.GetAssetNameHash() != s_OwnerHash || !Streams(s_Chunk, s_Variant))
                     s_Variant = null;
             }
@@ -547,6 +547,12 @@ namespace RimeLib.Cmd
                     .ThenByDescending(p_V => p_V.GetAssetNameHash() != null)
                     .ThenByDescending(p_V => p_V.Cas)
                     .First();
+                // Where no copy names the owner, the one taken carries another asset's meta. BF3 finds a texture's chunk entry by
+                // that name and keeps no mip of a texture without one loaded, so it went on streaming the texture into the
+                // level's pool after the level had destroyed it, and crashed.
+                if (s_Hash != null && s_Variant.GetAssetNameHash() != s_Hash && m_ResourceBundles.ContainsKey(s_Owner!)
+                    && ChunkMetaWriter() is { } s_Meta)
+                    s_Variant = s_Variant.WithMeta(s_Meta.Create(s_Hash, null));
                 if (!Streams(s_Chunk, s_Variant))
                     m_Log.WriteLine($"SLICE {p_Id} <- {p_Origin}: no copy of it is whole, and no superbundle every level loads has the rest");
             }
