@@ -1,36 +1,62 @@
 # Mesh materials and object variations
 
-Open a material by mesh, object variation and material slot. The mesh contains the base parameters. The object variation can replace the shader and override values. A level's `MeshVariationDatabase` pairs them and supplies the texture bindings. Save edits to the records that supply the result. A new named material in the editor is an authoring preset. Exporting it writes a `MeshMaterial` instance for each assigned mesh and updates the database entries that draw it.
+To change a material, identify the mesh, object variation and material slot. The mesh supplies base parameters. The variation can replace the shader or override values. The level’s `MeshVariationDatabase` pairs the two and supplies texture bindings. Edit the record that supplies the value you want to change.
 
-This chapter specifies the partition side of [the shader and material editor](shaders-and-materials.md). See runtime lookup and preview for the live renderer and [shader database](shader-database.md) for compiled records. A `ShaderGraph` partition gives the shader a name and settings. The shipped partition does not contain its original node graph or executable programs. Use the compiled records to decide what an existing material can edit.
+A named editor material is a preset. Export writes a `MeshMaterial` instance for each assigned mesh and updates the database entries that draw it. A shipped `ShaderGraph` contains a name and settings. To find editable parameters, inspect the compiled records in the [shader database](shader-database.md). See [shader and material editing](shaders-and-materials.md) for graph compilation.
+
+Use the [current writer](#current-authoring-writer) for an authored asset. For installed content, [resolve the active subset](#find-the-material-that-draws-a-subset) before you [choose the scope of a save](#choose-the-scope-of-a-save). The [banner example](#build-the-banner-material) connects the partition and texture records.
 
 The installed examples come from the base Windows `Data/Win32/Levels/MP_Subway/MP_Subway.sb` and its referenced content. Rime's `bin/bf3-ebx-json` is a separate sample. The export and preview procedures are implementation specifications.
 
 ## Current authoring writer
 
-`AssetBuild.Materials` in Rime's `RimeLib.Toolkit/Authoring` resolves one binding per slot. `AssetPartitions.Materials` in `RimeLib.Toolkit.Frostbite2_0/Authoring` writes the partitions. Every slot without a `surface/<slot>` target override gets a private surface under `<asset name>/materials/<slot identifier>`, converted to lowercase. This includes plain colors, so a build has no fixed reference to an installed shader. A slot with an override uses that existing surface after Rime checks it against the mesh declarations. `AssetIds.For` derives identifiers from the asset and slot keys. The mesh instance and its database row reference the same material identifier. All authored slots on a mesh use a single base variation database entry. Its variation hash is zero.
+Rime resolves one binding per slot with `AssetBuild.Materials` in `RimeLib.Toolkit/Authoring`. `AssetPartitions.Materials` in `RimeLib.Toolkit.Frostbite2_0/Authoring` writes the partitions.
 
-The new surface uses an external vector named `Color` (handle `0x0a8c06d8`) at pixel constant buffer `b1`. Its three active components multiply the sampled color. The optional two-dimensional texture named `Diffuse` (handle `0xa6c6f28b`) uses the template's texture register for that parameter and the template's sampler state. The loader maps these through the compiled constant records. HLSL variable names can differ. The writer puts the same texture reference in the mesh shader instance and the variation row.
+- By default, Rime creates a private surface named `<asset name>/materials/<slot identifier>` in lowercase. Even a plain color gets a private surface, so it needs no fixed reference to an installed shader.
+- With a `surface/<slot>` target override, Rime checks the existing surface against the mesh declarations before using it.
 
-The texture name ends in `_d`. The texture partition, resource and chunk have distinct roles. The `TextureAsset` names the `DxTexture` resource. Its header names the chunk containing all resolutions. The configured format is `Argb8888`. Decoded bytes in memory run red, green, blue, alpha on this renderer. The writer generates a complete mipmap chain, averaging color in linear light and alpha directly. It then encodes each color back to standard RGB. It sets base index zero and the gamma and no-skip flags. It uses `TextureCodec` to read back the bytes and chunk identifier before bundling.
+`AssetIds.For` derives identifiers from asset and slot keys. The mesh instance and its database row reference the same material identifier. All authored slots on a mesh share one base database entry with variation hash zero.
+
+The loader resolves bindings from compiled constant records. High-Level Shader Language (HLSL) variable names can differ.
+
+| External parameter | Handle | Binding |
+| --- | --- | --- |
+| `Color` | `0x0a8c06d8` | The three active vector components in pixel constant buffer `b1` multiply the sampled color. |
+| `Diffuse` | `0xa6c6f28b` | This optional two-dimensional texture uses the template’s texture register and sampler state. The writer copies the same reference to the mesh shader instance and the variation row. |
+
+For a texture named with the `_d` suffix, the `TextureAsset` partition names the `DxTexture` resource. Its header identifies the chunk that contains every resolution. With `Argb8888`, this renderer decodes bytes in red, green, blue, alpha order.
+
+The writer builds a complete mipmap chain. It averages color in linear light and alpha directly, then converts color back to standard RGB. It sets base index zero and the gamma and no-skip flags. Before bundling, it checks the bytes and chunk identifier with `TextureCodec`.
 
 ## Find the material that draws a subset
 
-1. Capture the selected model's `MeshAsset`, active object variation hash, subset material index and resource compartment. Resolve the matching mounted bundle variant. Keep the partition and instance globally unique identifiers (GUIDs) for every reference. Do not select the first variant with the same path.
-2. Resolve `MeshAsset.Materials[slot]` and the database entry with the key below. Read `entry.Materials[slot]`. Follow its `Material` reference even if it differs from the mesh's list. Report the difference. Database order supplies the runtime instances. Keep the slot number stable across all [mesh levels and subsets](meshes-and-collisions.md).
-3. Read the base material, optional `MaterialVariation` and the database row's own `TextureParameters`. Resolve the effective shader and parameters as specified below. Retain the source arrays and references separately from the result.
-4. Match the resolved shader name to the current compiled solution. Collect external value handles, array lengths and defaults, external texture handles, required flags and texture types, and boolean identifiers and default mask. Show which passes use each control. A compiled constant or texture with no external binding needs a shader edit. A texture streaming list alone does not establish a writable binding.
-5. For each value display the effective value and its source. Mark overrides hidden by a higher-priority parameter block. Keep unused source fields in the saved partition. Identify an unresolved compiled handle numerically until a matching name is known. A hexadecimal label hashed as text produces a different handle.
+A valid mesh path can still identify several mounted variants. Resolve the instance that the renderer draws before editing anything.
 
-`MeshModel` uses `ObjectVariation.NameHash` or zero when no variation is selected. `ClientStaticModelGroupMember` reads `InstanceObjectVariation` by instance. `MeshVariationManager` builds the following unsigned 64-bit key and returns null for an absent key. There is no automatic lookup of the zero variation on a miss.
+1. Record the model’s `MeshAsset`, active object variation hash, subset material index and resource compartment. Resolve the matching mounted bundle variant. Retain the partition and instance globally unique identifiers (GUIDs) of every reference.
+2. Look up `MeshAsset.Materials[slot]` and compute the [variation key](#compute-the-variation-key). Compare the mesh material with the `Material` reference at `entry.Materials[slot]`. If they disagree, report the difference and follow the database row. Runtime instances follow database order. Preserve the slot across all [mesh levels and subsets](meshes-and-collisions.md).
+3. Read the base material, optional `MaterialVariation` and row’s `TextureParameters`. Preserve the source arrays and references separately from the effective values.
+4. Match the effective shader name to the current compiled solution. Record external value handles, array lengths and defaults. For external textures, record handles, required flags and texture types. For booleans, record identifiers and the default mask.
+5. Show which passes use each control, where each value comes from and which overrides a higher-priority block hides. Preserve unused source fields on save.
+
+A streaming list alone cannot establish that the shader accepts a texture override. If a compiled constant or texture lacks an external binding, edit the shader. Keep unresolved handles numeric. Hashing a hexadecimal display label as text produces a different handle.
+
+### Compute the variation key
+
+For ordinary draws, `MeshModel` takes `ObjectVariation.NameHash` or zero if the placement has no variation. For grouped draws, `ClientStaticModelGroupMember` reads each instance’s `InstanceObjectVariation`.
+
+`MeshVariationManager` combines the two hashes into an unsigned 64-bit key. A missing key returns null. The engine does not retry the lookup with a zero variation.
 
 ```text
 key = (uint64(mesh.NameHash) << 32) | entry.VariationAssetNameHash
 ```
 
-For new assets compute `MeshAsset.NameHash` from the full mesh asset name and `ObjectVariation.NameHash` from its own full name. Copy the latter to the database entry. Use zero only for an unvaried draw. Use the stored values for existing assets. `BaseShaderSystem` uses the resolved shader's full `Name` to find the surface shader. Its partition GUID is for asset resolution. It does not participate in this hash.
+### Hash new names and check collisions
 
-`StringUtil`, `HashStringNoCase` and `RenderTypes`, `getShaderParameterHandle` use the same arithmetic on bytes. Parameter names are the bare external names. Omit the terminating zero. Rime `Utils.HashQuickLowerCase` agrees for names in the ASCII character set. For other names use the actual encoded bytes and this case rule.
+Keep stored hashes on existing assets. For a new asset, hash each full asset name separately. Store the results in `MeshAsset.NameHash` and `ObjectVariation.NameHash`. Copy the variation hash to the database entry. Reserve zero for a plain draw.
+
+`BaseShaderSystem` finds a surface by the resolved shader’s full `Name`. Its partition GUID resolves the asset but contributes no bytes to this hash.
+
+Use the same byte arithmetic as `StringUtil`’s `HashStringNoCase` and `RenderTypes`’ `getShaderParameterHandle`. Hash the bare external parameter name without the terminating zero. Rime’s `Utils.HashQuickLowerCase` agrees for ASCII names. For other names, apply this case rule to the actual encoded bytes.
 
 ```text
 h = 5381
@@ -41,11 +67,15 @@ for byte in name:
 return h
 ```
 
-Check collisions on creation. Two names that differ only by letter case have the same handle. Reject distinct shader names with the same hash in the target set. Check material names within each parameter category. A vector and a vector array also share the same final lookup table.
+Check for collisions before creating records. Case-only differences produce identical handles. Reject colliding shader names in the target set. Check material parameters within each category, treating vectors and vector arrays as one category because they share a lookup table.
 
 ## Write the partitions
 
-Use `RimeLib.Serialization.Frostbite2_0`, its `fb` classes and `Ebx/EbxWriter.cs`. The table gives Rime's generated output layout for the Windows binary partitions (EBX). Sizes and offsets are bytes from the start of the named record. The inherited `Asset.Name` is a string offset at 8. References, array indices, string offsets, hashes and enums each occupy four bytes. Booleans occupy one. Write zero padding. Use the native serializer to generate descriptors.
+**Read the descriptors before patching installed data.** Rime can write a valid layout with different offsets from the original.
+
+Generate matching descriptors with the native serializer in `RimeLib.Serialization.Frostbite2_0`. Use the `fb` classes and `Ebx/EbxWriter.cs`.
+
+The table describes generated Windows binary partitions (EBX). Count bytes from the start of each named record. The inherited `Asset.Name` string offset starts at 8. References, array indices, string offsets, hashes and enums take four bytes each. A boolean takes one byte. Zero the padding.
 
 | Record | Size | Fields and offsets |
 |---|---:|---|
@@ -65,26 +95,75 @@ Use `RimeLib.Serialization.Frostbite2_0`, its `fb` classes and `Ebx/EbxWriter.cs
 | `MeshVariationDatabaseEntry` | 20 | `Mesh` reference 8, `VariationAssetNameHash` 12, `Materials` array of inline rows 16 |
 | `MeshVariationDatabaseMaterial` | 12 | `Material` reference 0, `MaterialVariation` reference 4, `TextureParameters` array 8 |
 
-**Read the descriptors on import.** In the installed parasol mesh, `MeshAsset.NameHash` is at 36 and the flags start at 24. `VectorShaderParameter` stores name at 0, type at 4 and value at 16. Rime writes the layouts above. This difference is valid when the writer supplies matching descriptors. `StreamingPartitionReader::mapLayout` maps field hashes to runtime offsets. The marshaller reads each source `fieldOffset` and writes the mapped `secondaryOffset`. Keep the field names and types intact. Never patch an installed vector at the generated offset. Rime's `EbxReader.ParseTypeInstance` also seeks by the source descriptor.
+### Read imported offsets from descriptors
 
-In a saved partition null references are zero, local references are one plus the instance index and external references are `0x80000000 | importIndex`. An import identifies both partition and instance. Rime sorts instances by type and GUID on output. Resolve references by identity and regenerate indices. Array indices address descriptors with byte offset, element count and type descriptor index. The array payload starts at `metaSize + stringTableSize + arrayOffset`. Strings use offsets within the string block. An index of zero can denote an actual array or string. Use empty lists for unused arrays. Preserve `PrimaryInstanceGuid` explicitly even when the primary object is not serialized first.
+The installed parasol mesh places `MeshAsset.NameHash` at 36 and starts its flags at 24. Its `VectorShaderParameter` places the name at 0, type at 4 and value at 16. Never patch that vector at the generated offset in the table.
+
+Both layouts work when the field names and types remain intact. `StreamingPartitionReader::mapLayout` maps field hashes to runtime offsets. The marshaller reads each source `fieldOffset` and writes the mapped `secondaryOffset`. Rime’s `EbxReader.ParseTypeInstance` also follows the source descriptor.
+
+### Rebuild references after sorting
+
+Rime sorts instances by type and GUID on output. Resolve by identity, regenerate indices and preserve `PrimaryInstanceGuid` even if the primary object moves.
+
+- Encode null references as zero and local references as the instance index plus one.
+- Encode external references as `0x80000000 | importIndex`. Each import identifies a partition and instance.
+- Resolve array indices through descriptors containing a byte offset, element count and type descriptor index. The payload begins at `metaSize + stringTableSize + arrayOffset`.
+- Resolve strings relative to the string block. Zero can identify a real array or string. Use empty lists for unused arrays.
 
 ### Choose the scope of a save
 
-- **Base material.** Change the inline material in the mesh partition. List each variation inheriting the value. For texture changes find the affected database rows explicitly. The baked database list does not record whether an identical binding was originally inherited. Offer a choice of affected rows.
-- **Existing variation.** Edit the row's `MeshMaterialVariation` in its owning partition. If another row references the same instance and should stay unchanged, create a new local variation instance in that partition and repoint only the selected row. Remove an override by removing that category's entry so the base can supply it. For a texture restore the selected source binding in the database row.
-- **New look on one placement.** Create an `ObjectVariation` as the primary asset and one `MeshMaterialVariation` for each changed slot in its partition. Leave the variation's shader reference null to inherit. Create a full ordinary database entry, referencing every base material, using null variation references on unchanged slots. Copy all effective texture lists and apply the edits. Set `ReferenceObjectData.ObjectVariation` or the corresponding grouped instance's `InstanceObjectVariation` hash. Include entries for every other mesh reached by this placement. An unchanged mesh can use a redirect if its zero entry exists.
-- **New mesh.** Create its base material instances in the mesh partition, set `ShaderInstance` null, set the inline shader reference, fill all arrays and append local references to `MeshAsset.Materials`. Add a zero entry for plain draws. Create any other required keys from the placements. A mesh used exclusively through named variations may have no zero entry in installed data.
+Identify other placements that share the selected records. Decide whether those placements should change before you modify the material.
 
-Create new database entries as local instances of the database partition and append their references to the appropriate list. Preserve unrelated entries, redirects and partition identities on replacement. For an additional database containing new keys give its partition, primary asset and entries new persistent GUIDs. Use the database as the primary instance of its partition. In the engine, `Compartment::beginInternalPostBundleFixup` queues each newly loaded partition's primary instance for `ResourceSystemOp_Register`. `MeshVariationManager::update` receives this operation and calls `onDatabaseLoading`. Wait for this registration before creating the model.
+#### Change the base material
 
-Rime's `RegistryContainerBuilder` also adds the database to `RegistryContainer.AssetRegistry`. Its comment attributes material indexing to `Level:RegisterEntityResources`. In the engine that hook fires after `NetworkDataRegistry::add` assigns network identifiers. Mesh material registration follows the resource system path above. Preserve existing network registries when editing a level. The authoring writer does not need to modify one to register a new mesh variation database.
+Edit the inline material in the mesh partition. List every variation that inherits the value. For textures, let the author select affected database rows. The baked list cannot distinguish an inherited binding from an identical explicit binding.
 
-Rime `MeshVariationRules.ReadEntries` and `ReadRedirectEntries` enumerate the two lists separately. `AddEntries` skips instances already present in the map. Edit existing instances in place and pass only new instances for insertion. `SetEntries` removes all non-primary instances and clears both lists. `MeshVariationDbAddEntryCommand` copies the first match unless asked for all, scans ordinary entries only and serializes the stripped source under another bundle key. It does not assign a fresh partition identity. Use it as a reference for extracting dependencies. For authoring, build a distinct database or replace the original deliberately. `GetShaderInstance` omits boolean and array values, parameter types and the legacy branch. `GetDrawnMaterials` selects the variation instead of tracing inherited base values. Read both actual records for the editor and dependency scan.
+#### Change an existing variation
+
+Edit the row’s `MeshMaterialVariation` in its owning partition. To protect other rows sharing that instance, create a local copy and redirect only the selected row.
+
+Remove a category’s override entry to restore the inherited value. For a texture, restore the selected source binding in the database row.
+
+#### Change one placement
+
+1. Create a primary `ObjectVariation` asset. Add one `MeshMaterialVariation` per changed slot to its partition. Leave the variation’s shader reference null to inherit.
+2. Create a full ordinary database entry. Reference every base material, leave variation references null on unchanged slots and copy every effective texture list before applying edits.
+3. Set `ReferenceObjectData.ObjectVariation` or the grouped instance’s `InstanceObjectVariation` hash.
+4. Include entries for every other mesh reached by this placement. An unchanged mesh can redirect to its zero entry if one exists.
+
+#### Add a mesh
+
+Create base material instances in the mesh partition. Set `ShaderInstance` to null, set the inline shader reference, fill all arrays and append local references to `MeshAsset.Materials`.
+
+Add a zero entry for plain draws and generate other keys from the placements. An installed mesh used only through named variations may have no zero entry.
+
+### Register the database
+
+Create entries locally in the database partition and append references to the appropriate list. Preserve unrelated entries, redirects and partition identities on replacement. For an additional database with new keys, assign new persistent GUIDs to its partition, primary asset and entries.
+
+Make the database the primary instance. `Compartment::beginInternalPostBundleFixup` queues each new partition’s primary instance for `ResourceSystemOp_Register`. `MeshVariationManager::update` receives the operation and calls `onDatabaseLoading`. Wait for registration before creating the model.
+
+Preserve the level’s network registries. Rime’s `RegistryContainerBuilder` adds the database to `RegistryContainer.AssetRegistry` and attributes material indexing to `Level:RegisterEntityResources`. That hook runs after `NetworkDataRegistry::add` assigns network identifiers. The resource system registers mesh materials independently, so the authoring writer can register a database without changing the network registry.
+
+### Preserve entries outside the edit
+
+Read ordinary and redirect entries separately with `MeshVariationRules.ReadEntries` and `ReadRedirectEntries`. Edit existing instances in place and pass only new instances to `AddEntries`, which skips instances already in the map. **`SetEntries` removes every non-primary instance and clears both lists.**
+
+`MeshVariationDbAddEntryCommand` illustrates how to extract dependencies. It scans ordinary entries, copies the first match unless asked for all, and serializes the stripped source under another bundle key. It keeps the original partition identity. For authoring, build a distinct database or deliberately replace the original.
+
+Read both source records for the editor and dependency scan. `GetShaderInstance` omits booleans, arrays, parameter types and the legacy branch. `GetDrawnMaterials` selects the variation without tracing inherited base values.
 
 ## Add or replace a two-dimensional texture
 
-A material references a `TextureAsset` partition. The texture loader needs a same-name `DxTexture` resource of type `0x5c4954a6` with 16 zero metadata bytes, plus a chunk whose identifier matches its header. A resource and chunk alone cannot satisfy an external asset reference. For a replacement preserve the original partition and instance GUIDs. To change only the selected material, create a new asset and update its database binding. Overwriting a shared texture changes every consumer.
+**Replacing a shared texture changes every consumer.** Preserve partition and instance GUIDs for a replacement. For an edit limited to one material, create a new asset and update its database binding.
+
+The loader needs all three records.
+
+1. The material references a `TextureAsset` partition.
+2. The asset names a `DxTexture` resource of type `0x5c4954a6` with 16 zero metadata bytes.
+3. The header identifies the chunk containing the image data.
+
+A resource and chunk alone leave the external asset reference unresolved.
 
 `Texture` defines `TextureHeader`. `DxTextureLoader` loads 128 bytes and derives the initial width, height and level count from the base index. Use this little-endian layout for Windows.
 
@@ -99,39 +178,112 @@ A material references a `TextureAsset` partition. The texture loader needs a sam
 | 104, 108 | Unsigned 32-bit | Sum of level sizes, lowercase hash of full texture resource name |
 | 112 | 16 bytes | Texture group, zero-padded |
 
-A mipmap is one image in a sequence of resolutions. For the simplest new asset store the full sequence from the original resolution to one pixel in a single chunk. Use base index zero and disable streaming. Set `SrgbGamma` (2) for color encoded in standard red, green and blue space when the shader expects gamma correction. Leave it clear for linear data and normal maps. Preserve existing `Streaming` (1), `CpuResource` (4), `OnDemandLoaded` (8), `Mutable` (16) and `NoSkipmip` (32) settings only when retaining the corresponding loading behavior.
+### Compute mip sizes and loading flags
 
-Use the `RenderEnums` schema. Choose `DXT1` (0) for opaque block-compressed color, `DXT5` (2) when a separate alpha channel is needed. Normal textures may use `NormalDXN` (17), `NormalDXT1` (18), `NormalDXT5` (19) or `NormalDXT5RGA` (20). Match the program's channel decoding. A format number alone cannot convert the pixel channels. Generate color mipmaps in linear space before re-encoding. Average and renormalize normal vectors before packing them. Accept a precomputed DirectDraw Surface (DDS) file with matching encoding as a simple input.
+A mipmap is one image in a sequence of resolutions. For the simplest new asset store the full sequence from the original resolution to one pixel in a single chunk. Use base index zero and disable streaming.
 
-For level `i` compute `w = max(1,width >> i)` and `h = max(1,height >> i)`. For these compressed formats use `ceil(w/4) * ceil(h/4) * blockBytes`, with 8 bytes for DXT1 and NormalDXT1 and 16 for the other listed formats. Concatenate the image data in level order without the DDS header. An 8 by 8 DXT1 image has level sizes `32, 8, 8, 8` and a 56-byte chunk. Keep the chain within 15 entries. For a new chunk persist its GUID and use Rime's compression flag convention consistently in both references.
+Set `SrgbGamma` (2) for color encoded in standard red, green and blue space when the shader expects gamma correction. Leave it clear for linear data and normal maps. Preserve existing `Streaming` (1), `CpuResource` (4), `OnDemandLoaded` (8), `Mutable` (16) and `NoSkipmip` (32) settings only when retaining the corresponding loading behavior.
 
-Use `RimeLib.Texture.Frostbite2_0/TextureCodec.cs` and `RimeLib.Texture/Images/TextureImage.cs` for the native output. Set `Kind`, `Format`, `Options`, dimensions, `SliceCount`, `MipCount`, `MipBaseIndex`, `ChunkId`, `Group` and tightly packed `Data`. Verify the input length against `DataSize()`. `TextureHeaderCodec.Encode` computes sizes for each resolution, realigns rows and emits the header and chunk. Submit those with the texture partition. Give the chunk metadata `h32` the same 32 bits as `resourceNameHash`. In `TextureManager_getForceLoadedMips`, push-based loading with chunks present returns no forced levels if the hash has no metadata match. A single match takes `meta.firstMip` if present and otherwise uses the header base. For a full new chain use zero. Preserve existing partial chunk ranges only when retaining the underlying stream.
+Use the `RenderEnums` schema. Choose `DXT1` (0) for opaque block-compressed color, `DXT5` (2) when a separate alpha channel is needed. Normal textures may use `NormalDXN` (17), `NormalDXT1` (18), `NormalDXT5` (19) or `NormalDXT5RGA` (20). Match the program's channel decoding. A format number alone cannot convert the pixel channels.
 
-There are several differences in the alternate Rime import path.
+Generate color mipmaps in linear space before re-encoding. Average and renormalize normal vectors before packing them. Accept a precomputed DirectDraw Surface (DDS) file with matching encoding as a simple input.
 
-- `BundleBuildingContext.AddDDSTexture` adds a resource and chunk. Write the texture partition separately. `TextureGenerator` selects a two-dimensional type, takes depth from the file and generates a new chunk GUID each time. Supply depth 1 and retain the generated identifier with the authoring record or use the codec with a persisted identifier.
-- `TextureGenerator` and `ChunkMemoryReader.GetAssetNameHash` use case-sensitive `HashQuick`. Supply a lowercase resource path to both. The codec uses `HashQuickLowerCase`. Preserve the case of the original asset name when replacing it.
-- `DDSUtils.CalculateDXTSizeFromHeader` divides the previous byte count by four down to a single block. At level one of a 16 by 4 DXT1 image it returns 8 bytes. The 8 by 2 image needs 16. Its uncompressed path also assumes four components. Use the per-level format calculation above.
-- The command comments treat the group `Default` as unusable. The installed `objects/metaldoor_01/metaldoor_01_ao_d` header uses `Default`. `TextureStreamingManager` selects persistent and on-demand pools from flags. Preserve the original group where available. Nothing observed establishes a general requirement to change that name.
+For level `i` compute `w = max(1,width >> i)` and `h = max(1,height >> i)`. For these compressed formats use `ceil(w/4) * ceil(h/4) * blockBytes`, with 8 bytes for DXT1 and NormalDXT1 and 16 for the other listed formats. Concatenate the image data in level order without the DDS header.
+
+An 8 by 8 DXT1 image has level sizes `32, 8, 8, 8` and a 56-byte chunk. Keep the chain within 15 entries. For a new chunk persist its GUID and use Rime's compression flag convention consistently in both references.
+
+### Encode and verify the chunk
+
+Use `RimeLib.Texture.Frostbite2_0/TextureCodec.cs` and `RimeLib.Texture/Images/TextureImage.cs` for the native output. Set `Kind`, `Format`, `Options`, dimensions, `SliceCount`, `MipCount`, `MipBaseIndex`, `ChunkId`, `Group` and tightly packed `Data`. Verify the input length against `DataSize()`. `TextureHeaderCodec.Encode` computes sizes for each resolution, realigns rows and emits the header and chunk. Submit those with the texture partition.
+
+Give the chunk metadata `h32` the same 32 bits as `resourceNameHash`. In `TextureManager_getForceLoadedMips`, push-based loading with chunks present returns no forced levels if the hash has no metadata match. A single match takes `meta.firstMip` if present and otherwise uses the header base. For a full new chain use zero. Preserve existing partial chunk ranges only when retaining the underlying stream.
+
+### Check alternate import paths
+
+Check these differences before using the alternate importer.
+
+#### Create a complete asset
+
+`BundleBuildingContext.AddDDSTexture` adds the resource and chunk. Write the texture partition separately. `TextureGenerator` selects a two-dimensional type but takes depth from the file. Supply depth 1. Each run produces a fresh chunk GUID. Retain it with the authoring record or supply a persistent identifier to the codec.
+
+#### Match the resource name
+
+Pass a lowercase resource path to `TextureGenerator` and `ChunkMemoryReader.GetAssetNameHash`. Both use case-sensitive `HashQuick`. The codec uses `HashQuickLowerCase`. Preserve the original asset name’s case on replacement.
+
+#### Recompute each mip size
+
+`DDSUtils.CalculateDXTSizeFromHeader` divides the previous byte count by four down to one block. For a 16 by 4 DXT1 image it returns 8 bytes at level one. The 8 by 2 image needs 16 bytes. Its uncompressed path assumes four components. Use the per-level format calculation above.
+
+#### Preserve the original group
+
+The command comments question `Default`, but the installed `objects/metaldoor_01/metaldoor_01_ao_d` header uses it. `TextureStreamingManager` selects persistent and on-demand pools from flags. The sample gives no reason to rename the group.
 
 ## Trace installed examples
 
-In `levels/mp_subway/mp_subway/meshvariationdb_win32` the base game has 1023 ordinary entries and one redirect. The parasol example uses the path stem `props/streetprops/parasol_01/parasol_01a`.
+### Compare the parasol variations
 
-1. `_mesh` has hash `0xfc60c226` and two materials. The first inline material has `Color = (0.592,0.496,0.282,0.282)` and `Color2 = (0.106,0.251,0.284,0.284)`, both type 6. The fourth components show why treating every color as opaque and forcing the last component to one loses data.
-2. `_v4` has hash `0x61ca02b7`. The entry at byte 163292 of the decompressed database partition has key `0xfc60c22661ca02b7`. Its inline rows begin at 213980. The first row references a variation with shader `_v4_shader`, hash `0x44fa47e1`. It replaces both colors with `(1,1,1,1)` and `(0.782,0.288,0.047,0.047)`. The handles are `0x0a8c06d8` and `0x5c0ce1ea`. The second row keeps its original material. Both texture lists are empty.
-3. The installed entry GUID is `a12bc397-3ca1-2817-d3f4-2bfe3e019bb2`. Rime's sample at the same database path assigns this parasol binding to `e519734d-6254-2f85-e569-95c624c15ada`. The former identifier names a different mesh in that sample. This is a data difference. It does not establish a parser defect. Resolve the active mesh and variation before retaining the active entry's identity.
+The base game’s `levels/mp_subway/mp_subway/meshvariationdb_win32` contains 1023 ordinary entries and one redirect. Append the suffixes below to `props/streetprops/parasol_01/parasol_01a`.
 
-For a textured case, `objects/metaldoor_01/metaldoor_01_frame_mesh` uses a zero entry. Its row binds `Diffuse`, handle `0xa6c6f28b`, to `metaldoor_01_d` and `Normal`, handle `0x623e3436`, to `metaldoor_01_n` in the same directory. The resources are 512 by 1024 with 11 levels, base 2 and chain size 349544 bytes. Diffuse uses format 0 and flags 3. Normal uses format 18 and flags 1. The diffuse chunk metadata has `h32 = 989031032` and `firstMip = 2`. Its logical offset is 327680. This is an existing partially loaded stream. Do not copy its offsets to a new full image.
+The `_mesh` asset has hash `0xfc60c226` and two materials. The `_v4` variation has hash `0x61ca02b7`. Look up `0xfc60c22661ca02b7` at byte 163292 in the decompressed database partition. The inline rows start at 213980.
+
+The first row selects `_v4_shader` (hash `0x44fa47e1`) and overrides both type 6 colors. Preserve the fourth components. Forcing opacity would lose data.
+
+| Parameter | Handle | First inline material | Variation |
+| --- | --- | --- | --- |
+| `Color` | `0x0a8c06d8` | `Color = (0.592,0.496,0.282,0.282)` | `(1,1,1,1)` |
+| `Color2` | `0x5c0ce1ea` | `Color2 = (0.106,0.251,0.284,0.284)` | `(0.782,0.288,0.047,0.047)` |
+
+The second row retains its original material. Both texture lists are empty.
+
+Resolve the active mesh and variation before keeping an entry GUID. The installed binding uses `a12bc397-3ca1-2817-d3f4-2bfe3e019bb2`. Rime’s sample at the same path uses `e519734d-6254-2f85-e569-95c624c15ada`. In that sample the installed GUID names another mesh. This difference alone cannot establish a parser defect.
+
+### Inspect a partially loaded texture
+
+The zero entry for `objects/metaldoor_01/metaldoor_01_frame_mesh` binds two textures in the same directory. Both resources measure 512 by 1024 with 11 levels, base 2 and a 349544-byte chain.
+
+| Parameter | Handle | Texture | Format | Flags |
+| --- | --- | --- | --- | --- |
+| `Diffuse` | `0xa6c6f28b` | `metaldoor_01_d` | 0 | 3 |
+| `Normal` | `0x623e3436` | `metaldoor_01_n` | 18 | 1 |
+
+The diffuse chunk has `h32 = 989031032`, `firstMip = 2` and logical offset 327680. These offsets describe a partial stream. Recompute them for a new full image.
 
 ## Build the banner material
 
 Use the opaque mesh in [mesh authoring](meshes-and-collisions.md) and the `models/banner/ink` program in [shader authoring](shaders-and-materials.md). The following names stand for references to the generated partition and instance identities. Emit the GUID pairs through Rime.
 
-1. Create a `ShaderGraph` named `models/banner/ink`. Its surface hash is `0x80cd2ca1`. Install the matching compiled surface and solutions for the banner declaration and passes. They need external vector `Tint`, handle `0x7c73c1c2`, and a two-dimensional external texture `Pattern`, handle `0x959dcc2d`. The shader samples the first texture coordinates.
-2. Create `TextureAsset` named `models/banner/pattern_d` and its resource and chunk as above. Header hash and chunk `h32` are `0x2869ab1e`. This hash identifies the texture resource. The parameter handle still comes from `Pattern`.
-3. In `models/banner/banner_Mesh` create slot zero with the inline graph reference and one `VectorShaderParameter` named `Tint`, type `ShaderParameterType_Vec3`, value `(1,1,1,0)` for a three-component graph input with a zero padding lane. Leave the other inline arrays empty. Reference that instance from the mesh's `Materials` array.
-4. Add a database entry for key `0x812623b500000000`. Its only row references the mesh material and has a null variation. Set its `TextureParameters` to one record with `ParameterName = Pattern` and `Value` referencing the new texture asset. This yields a 52-byte block with one vector and one texture.
-5. For a blue version create `models/banner/blue` with `NameHash = 0x9a79a0d3`. Add a `MeshMaterialVariation` to it with a null shader reference and `Tint = (0.1,0.3,1,0)`. Create key `0x812623b59a79a0d3` using the same mesh and material, the new variation instance and the same complete texture row. Assign the object variation to one placement. The plain placement remains white before texture multiplication.
+### Install the compiled surface
 
-After packing, remount the staged bundle and resolve both placements through their actual registry and database references. Compare the effective vectors, texture names, selected shader hash, declaration, booleans and pass bindings with the preview. Check the texture chunk identifier, hash and sizes independently. In game, switch placements and reload the bundle to check persistence and release. The installed examples and arithmetic were checked here. The proposed writes and game preview remain to be verified during implementation.
+Create a `ShaderGraph` named `models/banner/ink`. Its surface hash is `0x80cd2ca1`. Install the matching compiled surface and solutions for the banner declaration and passes.
+
+They need external vector `Tint`, handle `0x7c73c1c2`, and a two-dimensional external texture `Pattern`, handle `0x959dcc2d`. The shader samples the first texture coordinates.
+
+### Bind the pattern texture
+
+Create `TextureAsset` named `models/banner/pattern_d` and its resource and chunk as above. Header hash and chunk `h32` are `0x2869ab1e`.
+
+This hash identifies the texture resource. The parameter handle still comes from `Pattern`.
+
+### Set the base tint
+
+In `models/banner/banner_Mesh` create slot zero with the inline graph reference and one `VectorShaderParameter` named `Tint`, type `ShaderParameterType_Vec3`, value `(1,1,1,0)` for a three-component graph input with a zero padding lane.
+
+Leave the other inline arrays empty. Reference that instance from the mesh's `Materials` array.
+
+### Write the ordinary entry
+
+Add a database entry for key `0x812623b500000000`. Its only row references the mesh material and has a null variation.
+
+Set its `TextureParameters` to one record with `ParameterName = Pattern` and `Value` referencing the new texture asset. This yields a 52-byte block with one vector and one texture.
+
+### Assign blue to one placement
+
+For a blue version create `models/banner/blue` with `NameHash = 0x9a79a0d3`. Add a `MeshMaterialVariation` to it with a null shader reference and `Tint = (0.1,0.3,1,0)`.
+
+Create key `0x812623b59a79a0d3` using the same mesh and material, the new variation instance and the same complete texture row. Assign the object variation to one placement. The plain placement remains white before texture multiplication.
+
+After packing, remount the staged bundle and resolve both placements through their actual registry and database references. Compare the effective vectors, texture names, selected shader hash, declaration, booleans and pass bindings with the preview. Check the texture chunk identifier, hash and sizes independently.
+
+In game, switch placements and reload the bundle to check persistence and release.
+
+The installed examples and arithmetic were checked here. The proposed writes and game preview remain to be verified during implementation.

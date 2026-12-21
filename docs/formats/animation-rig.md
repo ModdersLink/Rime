@@ -1,22 +1,40 @@
 # Building a model rig, actor and scene in an animation set
 
-This appendix specifies a self-contained rig for the [animation exporter](animation.md). The object keys, fields and offsets below come from the installed Win32 `FlagNormal_Anim` resource in the base `MP_Subway` superbundle. The choice to reuse its actor structure for a new rig is a proposal. The stored data and the reader code were verified. A new rig still needs a playback check.
+Use one export table to build the two skeletons required by the [animation exporter](animation.md). The object keys, fields and offsets here come from the installed Win32 `FlagNormal_Anim` resource in the base `MP_Subway` superbundle. The stored data and reader code were checked. Reusing the flag's actor structure for a new rig is a proposal that still needs a playback check.
 
-The engine reads two skeletons. The Frostbite `SkeletonAsset` partition defines the render bones and their bind matrices. The ANT animation bank contains a different `SkeletonAsset`, a rig and a pose layout. Use a single export table to build both. Keep each joint's render index, animation index, parent, exact exported name, bind matrices, default animation transform and corresponding Blender bone in that table. On import retain the two index orders and the two poses independently.
+The Frostbite `SkeletonAsset` partition supplies render bones and bind matrices. The ANT bank holds a separate `SkeletonAsset`, rig and pose layout. For each joint, record the render index, animation index, parent, exact exported name, bind matrices, default animation transform and corresponding Blender bone.
+
+On import, keep both index orders and poses independently. Start with [joint selection](#from-a-blender-armature-to-the-joint-table) and [sampling](#transform-convention-and-sampling). Use the [binary field reference](#binary-field-reference) to check offsets and the [new model example](#worked-new-model) to check skinning.
 
 ## From a Blender armature to the joint table
 
-1. Select the armature, export root and meshes. Retain every weighted joint, every joint used by constraints after baking, attachments, collision or gameplay, and each required ancestor. Keep imported identity and ordering on a replacement. For a new rig, walk parents before children in stable armature order. If a control drives a bone but needs no runtime transform, bake the resulting bone transform and omit the control. On omission recompute the local transform against the nearest retained parent.
-2. For a new model reserve index 0 for `Reference` and index 1 for `AITrajectory`. Create these export records without editing the armature when missing. They are unweighted helpers in this design. Parent every ordinary top-level joint to `AITrajectory`. Use a stationary identity `Reference`. Use an identity `AITrajectory` for in-place playback. For an authored trajectory assign the sampled movement to this joint and remove the movement from its children's local matrices. Reusing the same movement in the entity transform and in the skeleton moves the mesh twice.
-3. Put `(-1,1)` in the reference joint's `(ParentIndex,JointType)` and `(0,0)` in the trajectory joint. Set `TrajJointIndex=1`. For ordinary bones use type 0. Preserve imported type 1 for null joints. The ANT rig skeleton defines `BONETYPE_BONE=0` and `BONETYPE_NULL=1`. `SkeletonAsset` builds children and siblings by scanning the parent indices in array order. It compares joint names with `Strcmp`.
-4. Keep names unique even under case folding. Use explicit export names for Blender names with dots, for example `Hand.L` mapped to `Hand_L`. Report collisions for the artist to resolve. `Rig::BuildLayout` takes the substring before the first dot and compares the complete slot name with the joint name and a suffix. The slot name including its terminator must fit a 255-byte buffer. This leaves 252 encoded bytes for the joint name with a two-byte suffix. Reuse this mapping in mesh vertex groups, attachment names, rig defaults and collision. Leave the Blender names unchanged.
-5. Reject a missing trajectory name, cycles, duplicate joints, a parent assigned after its child, or an index that uses `0xff`. In the engine's `AntAnimationSkeleton` the constructor looks up the literal `AITrajectory` and reads the conversion array before its missing-index check. The ANT trajectory index alone cannot substitute for that name. `AntPoseUpdater` stores shared job counts and parent indices in unsigned bytes. Limit this export path to at most 255 joints including helpers and apply the separate mesh palette limit to each subset.
+1. Select the armature, export root and meshes. Retain every weighted joint, every joint used by constraints after baking, attachments, collision or gameplay, and each required ancestor. Keep imported identity and ordering on a replacement.
+
+   For a new rig, walk parents before children in stable armature order. If a control drives a bone but needs no runtime transform, bake the resulting bone transform and omit the control. On omission recompute the local transform against the nearest retained parent.
+2. For a new model, reserve index 0 for `Reference` and index 1 for `AITrajectory`. If missing, create the unweighted helpers in the export records without changing the armature. Parent each ordinary top-level joint to `AITrajectory`.
+
+   Keep `Reference` stationary at identity. Use identity for `AITrajectory` during in-place playback. For an authored trajectory, assign sampled movement to this joint and remove it from its children's local matrices. Applying the movement to both the entity and skeleton moves the mesh twice.
+3. Put `(-1,1)` in the reference joint's `(ParentIndex,JointType)` and `(0,0)` in the trajectory joint. Set `TrajJointIndex=1`. For ordinary bones use type 0. Preserve imported type 1 for null joints. The ANT rig skeleton defines `BONETYPE_BONE=0` and `BONETYPE_NULL=1`.
+
+   `SkeletonAsset` builds children and siblings by scanning the parent indices in array order. It compares joint names with `Strcmp`.
+4. Keep names unique even under case folding. Use explicit export names for Blender names with dots, for example `Hand.L` mapped to `Hand_L`. Report collisions for the artist to resolve. `Rig::BuildLayout` takes the substring before the first dot and compares the complete slot name with the joint name and a suffix.
+
+   The slot name including its terminator must fit a 255-byte buffer. This leaves 252 encoded bytes for the joint name with a two-byte suffix. Reuse this mapping in mesh vertex groups, attachment names, rig defaults and collision.
+
+   Leave the Blender names unchanged.
+5. Reject missing trajectory names, cycles, duplicate joints, parents after their children and indices that use `0xff`. Include the literal name `AITrajectory`. The `AntAnimationSkeleton` constructor reads the conversion array after the name lookup but before checking for a missing index. The ANT trajectory index cannot replace the name.
+
+   Limit the export to 255 joints including helpers. `AntPoseUpdater` stores shared job counts and parent indices in unsigned bytes. Apply the separate mesh palette limit to each subset.
 
 The sample has 20 joints. `Reference` and `AITrajectory` precede `joint1` through `joint18`. All ordinary joints have parent 1. Its ANT skeleton is the object with local key 3. The partition `animations/characters/sp/shared/objects/cloths/flags/flagnormal_skeleton` in Rime's `bin/bf3-ebx-json` export has the same names and parent indices.
 
 ## Transform convention and sampling
 
-Use Blender column-vector notation for the following algorithm. `C` maps Blender coordinates to model coordinates, including the scene unit conversion. Use the same `C` as the mesh. `A` is the transform from armature object space to the chosen export root. Sample an animated object transform only if that object's motion belongs to the clip. When it belongs to the placed entity, keep it out of `A`. For an imported armature let `K[j]` be the constant local frame correction for bone j. Use identity for a new armature.
+Use Blender column-vector notation for the following algorithm. `C` maps Blender coordinates to model coordinates, including the scene unit conversion. Use the same `C` as the mesh. `A` is the transform from armature object space to the chosen export root.
+
+Sample an animated object transform only if that object's motion belongs to the clip. When it belongs to the placed entity, keep it out of `A`. For an imported armature let `K[j]` be the constant local frame correction for bone j.
+
+Use identity for a new armature.
 
 ```text
 converted(M) = C * M * inverse(C)
@@ -28,19 +46,47 @@ bindLocal[j] = inverse(B[parent[j]]) * B[j]
 sampleLocal[j,t] = inverse(W[parent[j],t]) * W[j,t]
 ```
 
-Use identity for a missing parent's model matrix. Insert the reference and trajectory matrices into the model-space arrays before deriving locals. On a replacement, calculate `K` once at import from the original bind pose. Editing the bind pose and recomputing `K` from the old asset would undo the edit. Preserve the matrix basis rather than reconstructing it from head and tail. A bone's roll is significant.
+Use identity for a missing parent's model matrix. Insert the reference and trajectory matrices into the model-space arrays before deriving locals. On a replacement, calculate `K` once at import from the original bind pose.
 
-Write `BoneNames[j]`, `Hierarchy[j]`, `LocalPose[j]=bindLocal[j]` and `ModelPose[j]=B[j]` in the render skeleton. With a fixed identity reference the formulas match the engine's special parent-zero rule. Rime's `RimeLib.Serialization.Frostbite2_0/fb/LinearTransform.cs` calls the vector at offset 0 `right`. `AntConversionUtils` copies `left` to the first axis without inversion. Write the first basis column to offset 0, the second to 16, the third to 32 and translation to 48 in the 64-byte transform. Do not negate the first column because of the name discrepancy. Keep the existing partition serializer for vector padding and references.
+Editing the bind pose and recomputing `K` from the old asset would undo the edit. Preserve the matrix basis rather than reconstructing it from head and tail. A bone's roll is significant.
 
-Decompose each sampled local transform into scale, unit quaternion and translation. Write quaternion components x, y, z, w. Blender's quaternion component access by name avoids accidental w-first packing. Check that recomposition reproduces the matrix. Bake static nonuniform object scale into the mesh and rig consistently. Report unsupported per-joint shear, reflections or animated nonuniform scale at the offending joint and frame. `poseUpdateJobActual` copies only the x component of scale to the render pose. For a fresh model use uniform unit scale on the helper joints.
+Write `BoneNames[j]`, `Hierarchy[j]`, `LocalPose[j]=bindLocal[j]` and `ModelPose[j]=B[j]` in the render skeleton. With a fixed identity reference the formulas match the engine's special parent-zero rule.
 
-The pose job reads each animation joint via `m_renderToAntConversionMap`. It uses the local transform unchanged when the parent is invalid **or zero**. Otherwise it composes local with parent world in engine order, equivalent to parent world times local in the column notation above. After completing that traversal it rotates the trajectory world transform about its up axis by `1.5707964` radians. `JobHelpers::rotate` performs this correction. Descendants have already been computed. Do not apply a compensating rotation to the entire rig. Avoid skin weights on the helper. For `UseTraj2Ref=true` the job saves the translations of joints 0 and 1, resets their translation and scale during composition, restores the reference separately and adds trajectory translation to the other render transforms. The pose interpolate job has the corresponding interpolated path. Start with `UseTraj2Ref=false` unless matching an existing rig.
+Rime's `RimeLib.Serialization.Frostbite2_0/fb/LinearTransform.cs` calls the vector at offset 0 `right`. `AntConversionUtils` copies `left` to the first axis without inversion. Write the first basis column to offset 0, the second to 16, the third to 32 and translation to 48 in the 64-byte transform.
 
-For each ordinary joint compare the displayed skin transform with `W[j,t] * inverse(B[j])` in column notation. At bind pose a weighted vertex must stay in place. In a new absolute rig use bind locals as animation defaults. On import keep the defaults supplied in `RigAsset`. For example, the flag's `Translations.joint1.t` is approximately `(0.22460225,-0.65864968,-2.16122532)`. The matching Rime skeleton export gives `LocalPose[2].trans` approximately `(0,0.7535653,-2.7118263)`. Those records serve different purposes. An omitted channel uses the rig default, while skinning inverts the render model pose.
+Do not negate the first column because of the name discrepancy. Keep the existing partition serializer for vector padding and references.
+
+Decompose each sampled local transform into scale, unit quaternion and translation. Write quaternion components x, y, z, w. Blender's quaternion component access by name avoids accidental w-first packing.
+
+Check that recomposition reproduces the matrix. Bake static nonuniform object scale into the mesh and rig consistently. Report unsupported per-joint shear, reflections or animated nonuniform scale at the offending joint and frame.
+
+`poseUpdateJobActual` copies only the x component of scale to the render pose. For a fresh model use uniform unit scale on the helper joints.
+
+### Follow the pose job through the hierarchy
+
+The pose job reads each animation joint via `m_renderToAntConversionMap`. It uses the local transform unchanged when the parent is invalid **or zero**. Otherwise it composes local with parent world in engine order, equivalent to parent world times local in the column notation above.
+
+After completing that traversal it rotates the trajectory world transform about its up axis by `1.5707964` radians. `JobHelpers::rotate` performs this correction. Descendants have already been computed.
+
+Do not apply a compensating rotation to the entire rig. Avoid skin weights on the helper. For `UseTraj2Ref=true` the job saves the translations of joints 0 and 1, resets their translation and scale during composition, restores the reference separately and adds trajectory translation to the other render transforms.
+
+The pose interpolate job has the corresponding interpolated path. Start with `UseTraj2Ref=false` unless matching an existing rig.
+
+### Distinguish bind pose from channel defaults
+
+At bind pose a weighted vertex must stay in place. Compare each ordinary joint's displayed skin transform with `W[j,t] * inverse(B[j])` in column notation.
+
+Use bind locals as animation defaults for a new absolute rig. Preserve the defaults from `RigAsset` on import. An omitted channel uses the rig default, while skinning inverts the render model pose.
+
+For example, the flag stores approximately `(0.22460225,-0.65864968,-2.16122532)` in `Translations.joint1.t`. The matching Rime skeleton export gives approximately `(0,0.7535653,-2.7118263)` for `LocalPose[2].trans`. Copying one into the other would change the pose.
 
 ## Exact rig construction
 
-The following local keys deliberately match the sample. They are identifiers in the first little-endian word of each 16-byte reference. Zero denotes a null reference. Use the remaining bytes as zeros for this profile. Use the top-level object order in the next section if retaining the sample's partition indices. A new writer may assign other dense keys if it also rewrites every reference.
+The following local keys deliberately match the sample. They are identifiers in the first little-endian word of each 16-byte reference. Zero denotes a null reference. Use the remaining bytes as zeros for this profile.
+
+Use the top-level object order in the next section if retaining the sample's partition indices. A new writer may assign other dense keys if it also rewrites every reference.
+
+### Create the joint layouts
 
 Create these layouts once, then refer to them by key. Each `LayoutAsset` has `NoReorder=false`, `MinAlignment=1` and its `Slots` array in animation joint order. Each entry holds a string and an unsigned 32-bit type hash. Here `J` denotes the exact joint name.
 
@@ -65,6 +111,8 @@ Create key 5 as `DeltaTrajLayoutAsset` named `DeltaTrajectory` with no positive 
 | 6 | lastTranslation | Translation |
 | 7 | lastRotation | Quaternion |
 
+### Assemble the layout hierarchy
+
 Build `LayoutHierarchyAsset` records with these reference arrays.
 
 | Key | Name | LayoutAssets | Children |
@@ -83,9 +131,15 @@ quaternion(j)  = N + 8 + j
 translation(j) = 2*N + 8 + j
 ```
 
-Keep the delta slots in the numbering even for an in-place clip. Do not sample those eight slots as bone channels. For the flag, the first 20 indices in `ChannelToDofAsset.IndexData` run from 28 through 47. The next is 49, followed by 0 through 19, then 48 and 50 through 67. The sample places trajectory translation first among its vectors. Resolve the map in actual payload order instead of assuming vectors come in skeleton order.
+Keep the delta slots in the numbering even for an in-place clip. Do not sample those eight slots as bone channels. For the flag, the first 20 indices in `ChannelToDofAsset.IndexData` run from 28 through 47.
 
-For `RigAsset` key 1 set `FeatureCollection=2`, `Skeleton=3`, `DofSetLists=[4]` and `DeltaTrajDofSet=5`. Key 2 is an empty `FeatureCollectionAsset` named `RigFeatures`. Create key 3 with the joint table above. Leave `DefaultFloatValues` and `DefaultIntValues` empty for a bone-only rig. For each joint J append both of these records to `DefaultVector3Values` and one to `DefaultVector4Values`.
+The next is 49, followed by 0 through 19, then 48 and 50 through 67. The sample places trajectory translation first among its vectors. Resolve the map in actual payload order instead of assuming vectors come in skeleton order.
+
+### Set rig defaults
+
+For `RigAsset` key 1 set `FeatureCollection=2`, `Skeleton=3`, `DofSetLists=[4]` and `DeltaTrajDofSet=5`. Key 2 is an empty `FeatureCollectionAsset` named `RigFeatures`. Create key 3 with the joint table above.
+
+Leave `DefaultFloatValues` and `DefaultIntValues` empty for a bone-only rig. For each joint J append both of these records to `DefaultVector3Values` and one to `DefaultVector4Values`.
 
 ```text
 DefaultDofVector3("Scales." + J + ".s", scale.xyz)
@@ -113,7 +167,11 @@ The field names below are in schema slot order. References are local keys. Creat
 | 16 | AnimatableConfigAsset | `Parent=0`, `DefaultPose=0`, `StartPosition=(0,0,0)`, `StartRotation=(0,0,0,1)`, `PlayerScale=1`, `FeatureCollection=31`, `OverrideGameStateTarget=[]`, `OverrideGameStateData=[]` |
 | 15 | ActorAsset | `AnimatableAsset=13`, `ConfigAsset=16`. Write an inline `ActorGroupAsset` as its base with zero key, empty name and null base. |
 
-Key 12 has no incoming reference in this sample. Retain it when reproducing the object order. A fresh writer may omit it if it recalculates all partition indices. `AntSkeletonManager::addSkeletonRef` calls through the config's feature collection before falling back to the animatable's primary rig feature. That is why key 31 exists. A config-level rig overrides the ordinary rig. `ActorAsset::CreateAnimatable` passes the configuration to the animatable asset. `AntAnimatable::init` obtains the pose and rig through `PrimaryRigFeature`. The model entity supplies a root controller later via `Animatable::setController(const AntAsset*)`, which asks for the controller interface and installs the instance through `ControllerFeature`.
+Key 12 has no incoming reference in this sample. Retain it when reproducing the object order. A fresh writer may omit it if it recalculates all partition indices. `AntSkeletonManager::addSkeletonRef` calls through the config's feature collection before falling back to the animatable's primary rig feature.
+
+That is why key 31 exists. A config-level rig overrides the ordinary rig. `ActorAsset::CreateAnimatable` passes the configuration to the animatable asset. `AntAnimatable::init` obtains the pose and rig through `PrimaryRigFeature`.
+
+The model entity supplies a root controller later via `Animatable::setController(const AntAsset*)`, which asks for the controller interface and installs the instance through `ControllerFeature`.
 
 ### Scene operations
 
@@ -126,6 +184,8 @@ Key 12 has no incoming reference in this sample. Retain it when reproducing the 
 | 21 | RigOpListAsset | `DataRigOps` contains the single inline binding below |
 | 22 | RigOpListUpdate | `RigOpListKey=21`, `RunOnSpuKey=true`, `NumJobs=0`, `MaxAnimatablesPerJob=0`, `QueueBatchSize=0` |
 | 23 | SceneOpMatrixAsset | `SceneOpAssets=[17,22]`, `AnimatableAssets=[13]`, `CellInfo=[true,true]`, `DeltaTicks=20` |
+
+### Bind scene operations
 
 The binding and its parameter are inline structs inside key 21. The sample writes the following values.
 
@@ -142,15 +202,27 @@ RigOpListBinding
     DataEnableKey       0
 ```
 
-The ANT rig op list factory finds the operation by its registered name and the parameter by exact string comparison. It selects a layout hierarchy, single layout, game-state value or name in that order. Here the single layout is key 5. The matrix runs the controller first and then the rig operation list. `DeltaTrajectory` runs inside that list. Placing key 19 directly in `SceneOpAssets` would ask it for the wrong interface.
+The ANT rig op list factory finds the operation by its registered name and the parameter by exact string comparison. It selects a layout hierarchy, single layout, game-state value or name in that order.
 
-`SceneOpMatrixAssetFactory` indexes `CellInfo[operation + animatable * operationCount]`. Emit exactly one boolean for every operation and animatable pair. The animatable reference here is key 13, distinct from actor key 15. `AntSceneOpMatrix` obtains the writable delta-ticks instance from the matrix and can insert the engine pre-update and pose-update operations when it has an animated entity pointer. Do not duplicate those engine operations in the bank. The matrix and rig operation must share the same tick signal.
+Here the single layout is key 5. The matrix runs the controller first and then the rig operation list. `DeltaTrajectory` runs inside that list. Placing key 19 directly in `SceneOpAssets` would ask it for the wrong interface.
+
+`SceneOpMatrixAssetFactory` indexes `CellInfo[operation + animatable * operationCount]`. Emit exactly one boolean for every operation and animatable pair. The animatable reference here is key 13, distinct from actor key 15.
+
+`AntSceneOpMatrix` obtains the writable delta-ticks instance from the matrix and can insert the engine pre-update and pose-update operations when it has an animated entity pointer. Do not duplicate those engine operations in the bank.
+
+The matrix and rig operation must share the same tick signal.
 
 ### Controllers and top-level order
 
-The flag stores a clip controller at key 24 with `Target=4`, `Anim=25`, `NumTicks=136`, `FPS=30`, `FPSScale=0.5`, `DeltaTrajectory=3` and `Distance=0`. Key 25 contains a compressed animation with a nested `AnimationAsset` base, `EndFrame=68` and `ChannelToDofAsset=32`. The base has zero key and an empty name. Key 27 is `ClipInitParam` with `StartTick=0`. Key 26 is `LoopingControllerAsset` with `SubjectControllerAsset=24`, `SubjectInitParams=27`, `IsLoopControl=false`, start and loop start both zero, and `LoopEndTime=136`. Both controller records include a nested `ControllerAsset` base with zero key, empty name and `TagCollectionSet=0`. There is no separate top-level base object.
+The flag stores a clip controller at key 24 with `Target=4`, `Anim=25`, `NumTicks=136`, `FPS=30`, `FPSScale=0.5`, `DeltaTrajectory=3` and `Distance=0`. Key 25 contains a compressed animation with a nested `AnimationAsset` base, `EndFrame=68` and `ChannelToDofAsset=32`.
 
-For a new action use the raw codec and sampling rules in [the clip specification](animation-clips.md). Substitute the raw class, layout and payload for key 25, including its new codec type. Update the channel map, duration and trajectory policy together. If using a distinct loop payload, allocate a new clip subject for the loop. Additional actions can share key 4 and may share key 32 only for the same channel order and membership.
+The base has zero key and an empty name. Key 27 is `ClipInitParam` with `StartTick=0`. Key 26 is `LoopingControllerAsset` with `SubjectControllerAsset=24`, `SubjectInitParams=27`, `IsLoopControl=false`, start and loop start both zero, and `LoopEndTime=136`.
+
+Both controller records include a nested `ControllerAsset` base with zero key, empty name and `TagCollectionSet=0`. There is no separate top-level base object.
+
+For a new action use the raw codec and sampling rules in [the clip specification](animation-clips.md). Substitute the raw class, layout and payload for key 25, including its new codec type. Update the channel map, duration and trajectory policy together.
+
+If using a distinct loop payload, allocate a new clip subject for the loop. Additional actions can share key 4 and may share key 32 only for the same channel order and membership.
 
 The complete order of top-level keys in this fixture is
 
@@ -164,7 +236,11 @@ Find key 15's **position** for `ActorAssetIndex`, key 23's for `SceneOpMatrixAss
 
 These offsets describe the flag's little-endian reflection data. Use the layout carried by each source bank when reading. For export check that the chosen layout hash and slots match the registered factory. The factories act on slot numbers. Field order in a generated class cannot determine the physical offsets.
 
-Offsets are relative to the field payload, after following the object's `DataOffset`. Inline records begin at the array element itself. The stride column is the aligned size of the field payload alone. It excludes any `LayoutData` header and out-of-line storage. The next column gives byte offsets of `__guid`, `__name` and `__base` in that order. Each remaining entry gives the field name, reflected type and byte offset. Fields proceed by slot number from zero. Brackets mean an array descriptor.
+Offsets are relative to the field payload, after following the object's `DataOffset`. Inline records begin at the array element itself. The stride column is the aligned size of the field payload alone.
+
+It excludes any `LayoutData` header and out-of-line storage. The next column gives byte offsets of `__guid`, `__name` and `__base` in that order. Each remaining entry gives the field name, reflected type and byte offset.
+
+Fields proceed by slot number from zero. Brackets mean an array descriptor.
 
 | Layout | Hash in hex | Stride | Common offsets | Slots in order |
 |---|---|---|---|---|
@@ -201,7 +277,9 @@ Offsets are relative to the field payload, after following the object's `DataOff
 Use the following rules to lay out arrays in this table.
 
 - Write unsigned 32-bit capacity, unsigned 32-bit count and a 64-bit body-relative offset at bytes 0, 4 and 8. Choose capacity equal to count. Write zeros throughout for an empty array. A nonempty string counts the terminating zero. Use a zero descriptor for an empty string when matching the sample.
-- The variable-array slot in reflection describes the 16-byte descriptor. Find the **element layout** by the slot's referenced layout hash. Its stride is `alignUp(layout.mDataSize, layout.mAlignment)`. Align the initial payload to that layout's alignment. Element i starts at `payload + stride*i`. The last element only needs `layout.mDataSize` bytes before aligning the following allocation. This is how `LayoutConstValue::operator[]` and `LayoutValue::AssureCapacity` address the data.
+- The variable-array slot in reflection describes the 16-byte descriptor. Find the **element layout** by the slot's referenced layout hash. Its stride is `alignUp(layout.mDataSize, layout.mAlignment)`.
+
+  Align the initial payload to that layout's alignment. Element i starts at `payload + stride*i`. The last element only needs `layout.mDataSize` bytes before aligning the following allocation. This is how `LayoutConstValue::operator[]` and `LayoutValue::AssureCapacity` address the data.
 - Reserve the complete inline element array before appending nested strings and arrays. Add a relocation for the offset field of every nonempty descriptor. Recurse into inline elements to collect their own offsets. Use the same data body origin for all of them. A GUID inside an array is a value and needs no relocation of its own.
 - `JointInfo` and `LayoutEntry` use 24-byte strides. The latter has a 20-byte value and padding between records. Vectors occupy 16 bytes, including an unused fourth float for a three-component vector. The sample stores `ff` for true and `00` for false in `CellInfo`. `LayoutConstValue::AsBool` accepts any nonzero byte.
 
@@ -213,9 +291,15 @@ In the sample, data block at bank index 4 has its body at resource byte 17372. A
 0c000000 0c000000 44020000 00000000 c6532e7a 00000000
 ```
 
-The first two words encode a 12-byte string. The 64-bit offset points to body byte 580, which holds `Reference.s` and its terminator. The next word is the scale type hash. The last word pads the stride. The next entry begins at 128. Its string begins at 592. The relocation list begins with 40 for the object name pointer, 56 for the slot array and 112, 136 for the first two slot names. Do not use 580 or 592 as relocation entries. Those are destinations.
+The first two words encode a 12-byte string. The 64-bit offset points to body byte 580, which holds `Reference.s` and its terminator. The next word is the scale type hash. The last word pads the stride.
 
-A more deeply nested example is the rig operation list at bank index 15. Its data body starts at resource byte 21300. `DataRigOps` starts at body byte 48 and points to one binding at 104. The binding's operation-type string is at 168. Its parameter descriptor points to 184. The observed relocations are 40, 56, 112, 128 and 208. The empty `DataName` and the reference keys contribute no entries. This example exercises both an inline array and an array inside one of its elements.
+The next entry begins at 128. Its string begins at 592. The relocation list begins with 40 for the object name pointer, 56 for the slot array and 112, 136 for the first two slot names. Do not use 580 or 592 as relocation entries.
+
+Those are destinations.
+
+A more deeply nested example is the rig operation list at bank index 15. Its data body starts at resource byte 21300. `DataRigOps` starts at body byte 48 and points to one binding at 104. The binding's operation-type string is at 168.
+
+Its parameter descriptor points to 184. The observed relocations are 40, 56, 112, 128 and 208. The empty `DataName` and the reference keys contribute no entries. This example exercises both an inline array and an array inside one of its elements.
 
 ## Worked new model
 
@@ -228,10 +312,24 @@ Use a hinge-like model with bones `Base` and `Lid`. These numbers are proposed e
 | 2 | Base | 1 | 0 | 2 | 14 | 18 | 6, 7, 8 |
 | 3 | Lid | 2 | 0 | 3 | 15 | 19 | 9, 10, 11 |
 
-The Lid model bind translation is `(0,3,0)`. Put that in `ModelPose[3]`. Put `(0,2,0)` in `LocalPose[3]` and in the default named `Translations.Lid.t`. For a first uncompressed clip write all four quaternion channels followed by all four scales and all four translations. Use storage type 1, with `IndexData=[12,13,14,15,0,1,2,3,16,17,18,19]`. The frame uses 48 floats or 192 bytes. Its scale region starts at byte 64. Its translation region starts at byte 128. Lid translation starts at byte 176. If a later sample raises the Lid local y translation to 2.25 while everything else stays fixed, the resulting model y must be 3.25 and the skinned displacement must be 0.25. Check a Lid rotation sample as well. Translation alone cannot detect an inverted quaternion.
+The Lid model bind translation is `(0,3,0)`. Store it in `ModelPose[3]`. Store `(0,2,0)` in both `LocalPose[3]` and the default named `Translations.Lid.t`.
+
+1. Write all four quaternion channels, then all four scales, then all four translations. Use storage type 1 with `IndexData=[12,13,14,15,0,1,2,3,16,17,18,19]`.
+2. Check the uncompressed frame. It contains 48 floats or 192 bytes. Scales start at byte 64, translations at byte 128 and Lid translation at byte 176.
+3. Raise only the Lid local y translation to 2.25. Verify that model y becomes 3.25 and the skinned displacement is 0.25.
+4. Test a Lid rotation too. Translation alone cannot detect an inverted quaternion.
 
 ## Rime discrepancies and implementation checks
 
-The classes under `RimeLib.Animation.Frostbite2_0/ant` narrow several references beyond what the engine accepts. `SceneOpMatrixAsset.SceneOpAssets` is typed as `IdRefArray<ControllerUpdate>`. In the actual flag bank the second element is a `RigOpListUpdate`, which derives from `AntObject` in Rime. `FeatureCollectionAsset.FeatureAssets` is typed as `IdRefArray<PrimaryRigFeatureAsset>`, although key 14 includes a controller feature and a model feature. `DeltaTrajLayoutAsset` inherits `LayoutAsset` in Rime, but its registered schema and the real data block supply no layout base. Use raw GUIDs and the slot definitions when writing these fields. Resolve them against the engine's required interface. Avoid copying inherited C# properties into the wire payload.
+The classes under `RimeLib.Animation.Frostbite2_0/ant` narrow several references beyond what the engine accepts. `SceneOpMatrixAsset.SceneOpAssets` is typed as `IdRefArray<ControllerUpdate>`. In the actual flag bank the second element is a `RigOpListUpdate`, which derives from `AntObject` in Rime.
 
-Before producing a bundle, reconstruct the flat layout and every default name from the serialized bank. Verify the two worked relocation lists on the installed sample. For a new rig, compare all parent chains, bind transforms and default names against the export table. Inspect first, last and interpolated poses after loading the packed set. If the actor initializes but time stays still, check the matrix's `DeltaTicks` instance, `CellInfo` order and the actual animatable key. If a single joint stays in its default pose, check the first dot in its slot name, type hash, target layout membership, channel index and exact render-to-animation name match before changing the clip codec.
+`FeatureCollectionAsset.FeatureAssets` is typed as `IdRefArray<PrimaryRigFeatureAsset>`, although key 14 includes a controller feature and a model feature. `DeltaTrajLayoutAsset` inherits `LayoutAsset` in Rime, but its registered schema and the real data block supply no layout base.
+
+Use raw GUIDs and the slot definitions when writing these fields. Resolve them against the engine's required interface. Avoid copying inherited C# properties into the wire payload.
+
+Before bundling, reconstruct the flat layout and every default name from the serialized bank. Verify the two worked relocation lists on the installed sample. For a new rig, compare all parent chains, bind transforms and default names against the export table.
+
+Load the packed set and inspect first, last and interpolated poses. Use the symptom to choose the next check.
+
+- If the actor initializes but time stands still, inspect the matrix's `DeltaTicks` instance, `CellInfo` order and actual animatable key.
+- If one joint stays in its default pose, check the first dot in its slot name, type hash, target layout membership, channel index and exact render-to-animation name match before changing the clip codec.

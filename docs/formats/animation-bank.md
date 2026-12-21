@@ -1,28 +1,50 @@
 # Writing a native animation bank
 
-Build a self-contained `AnimationSet` with Rime's existing `AnimationSetBank` writer. Supply a complete set of layouts from the mounted game. This supports a new skeleton, clips and controllers without an engine format change. A layout describes a type, including field numbers, offsets and storage. An instance holds the values of one object of that type. Adding a clip changes the instances. It does not require inventing a layout.
+Use `AnimationSetBank` to write a private `AnimationSet` for a new skeleton, clips and controllers. The bank contains layouts and instances. A layout defines a type's field numbers, offsets and storage. Each instance supplies values for one object of that type. Adding another clip of the same type changes the instances and reuses the layout.
 
-This appendix specifies the resource payload before bundle compression. See [animation authoring](animation.md) for the corresponding Frostbite partitions, [rig construction](animation-rig.md) for the actor, [clip export](animation-clips.md) for the sampled values and [controller graphs](animation-graphs.md) for graph compilation. Paths starting with `RimeLib` refer to Rime.
+This procedure ends at the uncompressed resource payload. The [package boundaries](#package-and-stream-boundaries), [reflection block](#reflection-block) and [data blocks](#data-block-construction) explain what the serializer writes. Use the [worked examples](#worked-binary-examples) to debug mismatches.
+
+For the surrounding assets, see [animation authoring](animation.md) for Frostbite partitions, [rig construction](animation-rig.md) for the actor, [clip export](animation-clips.md) for samples and [controller graphs](animation-graphs.md) for the graph compiler. Paths beginning with `RimeLib` are relative to Rime.
 
 ## Build the resource with Rime
 
-For Battlefield 3, `AnimationBankWriter` in Rime's `RimeLib.Animation.Frostbite2_0/Authoring` uses `AntLayouts.Create()`. Steps 1 and 2 describe how to verify that dictionary or extend it for new types. The exporter starts at step 3 with those verified definitions.
+Battlefield 3's `AnimationBankWriter` in `RimeLib.Animation.Frostbite2_0/Authoring` starts with `AntLayouts.Create()`. If the dictionary already covers the types you need, begin at step 3. Use steps 1 and 2 to verify or extend it for the mounted game revision.
 
-1. Mount the intended Frostbite 2 revision. Resolve `animations/antanimations/s_basicassets` as an `AssetBank` resource, type `0x51a3c853`. Read the uncompressed payload. Use the prefix rules below to skip the static metadata. At the resulting stream offset read the stream header and its largest-block field, then a `RelocatableBlob` of type `Reflection`. Pass its body reader to `new Reflection(reader)`. The layout collection is sufficient. There is no need to construct all the static bank's animation objects.
-2. Build a dictionary of layouts by hash and a secondary lookup by exact name. Check the names, field slots and hashes against the registered factories as described below. Keep one `LayoutHeader` per hash. For missing types, read another bank’s reflection or derive a layout from the target engine's registered schema. Resolve every `EntryHeader.Layout` to the canonical object for its hash. If two layouts have the same hash and different definitions, stop with their names and originating resources.
-3. Build the ordered list of top-level objects. Assign each a local key first, so that a transition may refer to another object before it exists. In a new set, use nonzero consecutive keys. For an edit, keep old keys and existing root order when possible. Assign the next unused key for new nodes. Keep an independent map from object to zero-based stream index. Write the indices into `AntAnimationSetAsset` after the list is final.
-4. Use `Instance.Create(layout)` for the top-level object and for each object that the data owns through a `DataRef`. Use `Instance.Create(layout, false)` for inline structures, including vector values. Set fields by exact name. Use `List<object?>` for repeated values and dynamic arrays. A null string differs from an empty string. Use `Guid.Empty` for an absent object reference and `null` for an absent base. The generated default values are storage defaults. The rig and graph compilers must supply semantic defaults such as identity rotations.
-5. Collect the layout of **every** instance, recursively including the objects inside lists and base classes. Pass that sequence to `Reflection.Gather`. It follows field-type links, but a `DataRef` field identifies only the pointer type. Its concrete base layout would be missing if the caller supplied only the top-level layouts.
-6. Set `AnimationSetBank.PackagingType = 3`. Set `Archive.BigEndian = false`, `Archive.Reflection` to the gathered reflection and `Archive.Objects` to the ordered list. Leave `SizeOfLargestBlock` at zero for a fresh archive. Call `Serialize(out bytes)`. Supply the returned bytes directly as the resource, with the same normalized path as the animation-set partition and 16 zero metadata bytes for the observed Win32 format. The serializer already emits the package word.
-7. Read the resulting bytes back with `AnimationSetBank.Deserialize`. Compare slot values, GUIDs (globally unique identifiers), root indices and referenced layouts. Check the relocation tables separately. A reader that directly seeks to file offsets can succeed even when a missing relocation would prevent native loading.
+1. Mount the target Frostbite 2 revision. Resolve `animations/antanimations/s_basicassets` as an `AssetBank` of type `0x51a3c853` and read its uncompressed payload. Skip the static metadata using the [prefix rules](#package-prefixes-for-existing-project-banks).
 
-The entry points are `RimeLib.Animation/Frostbite/AnimationSetBank.cs`, `RimeLib.Animation/EA/GenericData/{Archive,Instance,Reflection,DataBlob,RelocatableBlob}.cs` and `RimeLib.Animation/EA/Reflection/{LayoutHeader,EntryHeader}.cs`. `RimeLib.Animation.Frostbite2_0/ImportedAnimationBankWriter.cs` shows how to gather layouts and write a Frostbite 2 set. `RimeLib.Animation.Frostbite2013_2/AnimationBankImporter.cs` reads Frostbite 2013.2's banks, whose package number differs.
+   Read the stream header, including the largest-block field, then a `RelocatableBlob` of type `Reflection`. Pass its body reader to `new Reflection(reader)`. Stop at the layout collection. You can skip the static bank's animation objects.
+2. Index layouts by hash and by exact name. Check names, slots and hashes against the [registered factories](#recreate-or-check-a-registered-layout). For missing types, read another bank's reflection or derive the layout from the target engine's registered schema.
+
+   Keep one `LayoutHeader` per hash. Resolve each `EntryHeader.Layout` to that object. If one hash identifies conflicting definitions, stop and report both names and source resources.
+3. Reserve local keys before filling references. A transition can then refer to an object you haven't created yet. Assign consecutive nonzero keys in a fresh set. On an edit, preserve keys and root order where possible and assign the next unused key to each new node.
+
+   Map each top-level object to its zero-based position in the ordered stream. Write these positions into `AntAnimationSetAsset` only after the order is final.
+4. Create each top-level object and each object owned through a `DataRef` with `Instance.Create(layout)`. For inline structures such as vectors, use `Instance.Create(layout, false)`. Set fields by exact name. Store repeated values and dynamic arrays in `List<object?>`.
+
+   Preserve the distinction between null and empty strings. Use `Guid.Empty` for an absent object reference and `null` for an absent base. The generated defaults initialize storage. The rig and graph compilers must supply meaningful values such as identity rotations.
+5. Collect every instance layout recursively, including objects inside lists and base classes. Pass the sequence to `Reflection.Gather`. This method follows field-type links, but a `DataRef` identifies only the pointer type. Gathering only top-level layouts would omit the concrete base layout.
+6. Set `AnimationSetBank.PackagingType = 3` and `Archive.BigEndian = false`. Assign the gathered reflection to `Archive.Reflection` and the ordered list to `Archive.Objects`. Leave `SizeOfLargestBlock` at zero for a fresh archive.
+
+   Call `Serialize(out bytes)`. The returned bytes already include the package word. For the observed Win32 format, use them directly as the resource, with 16 zero metadata bytes and the same normalized path as the animation-set partition.
+7. Read the bytes with `AnimationSetBank.Deserialize`. Compare slot values, globally unique identifiers (GUIDs), root indices and referenced layouts. Check relocation tables independently. Direct file seeks can hide a missing relocation that will prevent the game from loading the bank.
+
+### Find the serializer and import paths
+
+The entry points are `RimeLib.Animation/Frostbite/AnimationSetBank.cs`, `RimeLib.Animation/EA/GenericData/{Archive,Instance,Reflection,DataBlob,RelocatableBlob}.cs` and `RimeLib.Animation/EA/Reflection/{LayoutHeader,EntryHeader}.cs`.
+
+`RimeLib.Animation.Frostbite2_0/ImportedAnimationBankWriter.cs` shows how to gather layouts and write a Frostbite 2 set. `RimeLib.Animation.Frostbite2013_2/AnimationBankImporter.cs` reads Frostbite 2013.2's banks, whose package number differs.
 
 ### Rime coverage and differences
 
-The original 58 definitions in `RimeLib.Animation.Frostbite2_0/AntLayouts.cs` omitted raw clips and state flow. The authoring branch also defines `RawAnimationAsset`, `StateFlowControllerAsset`, `StateFlowNodeControllerAsset`, `StateFlowTransitionAsset`, `NullTag`, `BoolAsset`, `IBlendAsset` and `BlendCurveAsset`. All 66 definitions match the installed static bank's hashes, header properties and field descriptions. The static bank contains 261 layouts. The generated C# types alone do not add layouts to `AntLayouts.Create()`. Use one dictionary for the whole archive because `Reflection.Gather` deduplicates by object identity.
+The original 58 definitions in `RimeLib.Animation.Frostbite2_0/AntLayouts.cs` omitted raw clips and state flow. The authoring branch also defines `RawAnimationAsset`, `StateFlowControllerAsset`, `StateFlowNodeControllerAsset`, `StateFlowTransitionAsset`, `NullTag`, `BoolAsset`, `IBlendAsset` and `BlendCurveAsset`.
 
-The note in `Frostbite/AssetBank.cs` about having no writer is stale for animation sets. `AssetBankStructs.RoundTrip` uses the generic writer for type 3. `AntBankPatcher` serves fixed-size edits. `PackageMeta.Serialize` is unimplemented for the shared project formats. `Archive.Deserialize` rejects RefPack compression, which `GenericDataArchiver::LoadStream` can unwrap. All inspected streams in the base MP_Subway superbundle were plain little-endian. Keep that format for new banks.
+All 66 definitions match the installed static bank's hashes, header properties and field descriptions. The static bank contains 261 layouts. The generated C# types alone do not add layouts to `AntLayouts.Create()`.
+
+Use one dictionary for the whole archive because `Reflection.Gather` deduplicates by object identity.
+
+Use `AssetBankStructs.RoundTrip` for type 3. It calls the generic writer despite the stale note in `Frostbite/AssetBank.cs`. Use `AntBankPatcher` for fixed-size edits. Shared project formats still lack `PackageMeta.Serialize`.
+
+Keep new streams plain and little-endian, as in every inspected base MP_Subway stream. `GenericDataArchiver::LoadStream` can unwrap RefPack compression, but `Archive.Deserialize` rejects it.
 
 ## Package and stream boundaries
 
@@ -37,11 +59,15 @@ Use unsigned integers of the width indicated by `u8`, `u16`, `u32` and `u64`. An
 | 20 | nested block | One `GD.REFLl` block |
 | end of reflection | nested blocks | One `GD.DATAl` block per top-level object in bank order |
 
+### Locate blocks and size the scratch allocation
+
 Let `S` be the offset of `GD.STRMl`. Start the nested blocks at `S + 16`. Stop at `S + streamSize`. There is no object count or end marker. The loader identifies blocks by the first seven tag bytes, with `l` or `b` selecting the byte order of the block. The writer should use the same endianness throughout the stream.
 
 For either nested block starting at `P`, write the tag at +0, complete block size at +8 and relocation-table offset at +12. The block body starts at `B = P + 16`. The relocation table starts at `P + relocationOffset`. The following block starts at `P + blockSize`. No separate gap follows the table.
 
-The scratch size must cover `max(dataBlockSize - 16)` across the data blocks. Include their relocation tables. Reflection uses a separate allocation. A larger declared size is legal. The installed flag bank declares 10,484 bytes while its largest data body with relocations needs 9,292. `LoadAllocator` reuses this allocation from offset zero for every data block. Pointers into another data block cannot survive this process.
+The scratch size must cover `max(dataBlockSize - 16)` across the data blocks. Include their relocation tables. Reflection uses a separate allocation. A larger declared size is legal. The installed flag bank declares 10,484 bytes while its largest data body with relocations needs 9,292.
+
+`LoadAllocator` reuses this allocation from offset zero for every data block. Pointers into another data block cannot survive this process.
 
 ### Package prefixes for existing project banks
 
@@ -57,17 +83,31 @@ For other package kinds `AntResourceLoaders` reads a big-endian package word, th
 | 20 | AssetBytes | Runtime asset budget. This is separate from the stream byte length. |
 | 24 | ExtraBytes | Size of the extension starting at 28 |
 
-For zero extension, the stream begins at 28. For the installed static bank the extension has seven words, in order from byte 28 through 52. They are `TotalNonStaticAssetCount`, `MaxNonStaticAssetCount`, `MaxNonStaticImportCount`, `StaticBundleImportBucketSize`, `StaticBundleImportBucketEntries`, `StaticBundleFlatImportCount`, `StaticBundleImportCountInSlots`. The import map follows at 56. Each entry holds a big-endian key, a Win32 pointer placeholder and an interface type, each four bytes. `AssetResolver::LoadStaticImportMap` swaps only the key. It consumes 12 bytes per slot, including unused slots. In `s_basicassets`, `ExtraBytes=28`, slot count is 8,960 and the stream starts at 107,576. Confirm that the calculated position agrees with `4 + MetaBytes` and the stream tag.
+For zero extension, the stream begins at 28. For the installed static bank the extension has seven words, in order from byte 28 through 52. They are `TotalNonStaticAssetCount`, `MaxNonStaticAssetCount`, `MaxNonStaticImportCount`, `StaticBundleImportBucketSize`, `StaticBundleImportBucketEntries`, `StaticBundleFlatImportCount`, `StaticBundleImportCountInSlots`.
 
-Rime's Frostbite 2 `PackageMeta.Deserialize` reads an extra `StaticGuidToIntSize` even for this 28-byte extension. It seeks back but may then skip that many bytes of the map. The first map key was 1 in the sample, below Rime's skip threshold of 8. This masks the discrepancy there. Read exactly the declared extension. A second difference is that the zero-extension return bypasses the method's restoration of the previous byte order. Set each subsequent reader's byte order explicitly when extracting layouts.
+The import map follows at 56. Each entry holds a big-endian key, a Win32 pointer placeholder and an interface type, each four bytes. `AssetResolver::LoadStaticImportMap` swaps only the key. It consumes 12 bytes per slot, including unused slots.
 
-Existing shared banks use a different key convention. `BaseAssetResolver::GuidToInt` interprets the first four bytes in big-endian order. Bit `0x80000` selects static storage. `AssetResolver::create` sizes that storage and the bundle arrays from the static metadata. The observed static bank declares 63,370 assets and has 62,766 data blocks. `ResolveStaticBundleImports` advances through a map in key order. Preserve existing imported keys, order, metadata and dependencies when using such a bank as a source. Adding global objects would require rebuilding capacities and static-to-bundle import slots across the project. This writer creates private sets instead. It never writes shared project metadata.
+In `s_basicassets`, `ExtraBytes=28`, slot count is 8,960 and the stream starts at 107,576. Confirm that the calculated position agrees with `4 + MetaBytes` and the stream tag.
+
+Rime's Frostbite 2 `PackageMeta.Deserialize` reads an extra `StaticGuidToIntSize` even for this 28-byte extension. It seeks back but may then skip that many bytes of the map. The first map key was 1 in the sample, below Rime's skip threshold of 8.
+
+This masks the discrepancy there. Read exactly the declared extension. A second difference is that the zero-extension return bypasses the method's restoration of the previous byte order. Set each subsequent reader's byte order explicitly when extracting layouts.
+
+Existing shared banks use a different key convention. `BaseAssetResolver::GuidToInt` interprets the first four bytes in big-endian order. Bit `0x80000` selects static storage. `AssetResolver::create` sizes that storage and the bundle arrays from the static metadata.
+
+The observed static bank declares 63,370 assets and has 62,766 data blocks. `ResolveStaticBundleImports` advances through a map in key order. Preserve existing imported keys, order, metadata and dependencies when using such a bank as a source.
+
+Adding global objects would require rebuilding capacities and static-to-bundle import slots across the project. This writer creates private sets instead. It never writes shared project metadata.
 
 ## Reflection block
 
-A reflection body contains a u64 layout count at body offset zero and one u64 pointer per layout starting at +8. Each pointer holds the layout's offset from the same reflection body. Emit them in ascending unsigned hash order as Rime does. `LayoutCollection` also sorts them on load and looks them up by hash. `Methods::LoadREFL` adds space for its own allocator and reference count in memory. Do not serialize these as part of the reflection body.
+A reflection body contains a u64 layout count at body offset zero and one u64 pointer per layout starting at +8. Each pointer holds the layout's offset from the same reflection body. Emit them in ascending unsigned hash order as Rime does.
 
-Allocate the first layout at `8 + 8 * count`. For each layout calculate its serialized size as `32 + 32 * slotCount + stringTableLength`. Align the next layout start to eight bytes. Fill in every layout position before writing the field pointers. The runtime's `Layout::GetLayoutSize` rounds a **memory allocation** to 16. The serialized layout offsets in the flag reflection are eight-byte aligned.
+`LayoutCollection` also sorts them on load and looks them up by hash. `Methods::LoadREFL` adds space for its own allocator and reference count in memory. Do not serialize these as part of the reflection body.
+
+Allocate the first layout at `8 + 8 * count`. For each layout calculate its serialized size as `32 + 32 * slotCount + stringTableLength`. Align the next layout start to eight bytes. Fill in every layout position before writing the field pointers.
+
+The runtime's `Layout::GetLayoutSize` rounds a **memory allocation** to 16. The serialized layout offsets in the flag reflection are eight-byte aligned.
 
 ### Layout header and entries
 
@@ -97,7 +137,9 @@ Use `slotCount = maxSlot - minSlot + 1`. A native scalar has min 0 and max −1.
 
 A gap has a zero type hash, zero count and no pointer. Preserve it. `ClipControllerAsset` has an unused slot 2. Renumbering subsequent slots changes both the hash and the factory's inputs.
 
-The string table starts with a zero byte, then the layout name followed by a zero byte, then zero-terminated field names in schema declaration order. Offset zero means no name. For object schemas `Schema::Schema` declares `__name` first at slot −2, `__guid` second at −3, then `__base` at −1. The entry table stores those fields in numeric order. Their strings retain declaration order. Preserve the exact spelling and byte sequence.
+The string table starts with a zero byte, then the layout name followed by a zero byte, then zero-terminated field names in schema declaration order. Offset zero means no name. For object schemas `Schema::Schema` declares `__name` first at slot −2, `__guid` second at −3, then `__base` at −1.
+
+The entry table stores those fields in numeric order. Their strings retain declaration order. Preserve the exact spelling and byte sequence.
 
 ### Native type numbers
 
@@ -123,8 +165,14 @@ Write zero for false and `0xff` for true, matching the sampled raw clip and Rime
 Prefer the game's reflection. The following algorithm specifies how to verify it and how to obtain a missing layout from the target's factory. A new combination of controller nodes uses the registered types. Merely writing the description of an unregistered object cannot give the game a factory for it.
 
 1. Read the schema registration in the corresponding factory and preserve its reorder argument. With a factory, prepend the three negative slots in declaration order above, with types String, Guid and DataRef. Plain nested structures without a factory have no implicit fields. Start the minimum at zero, maximum at −1 and alignment at the schema minimum, normally 1.
-2. Build the string table in declaration order. Allocate and zero entries for the full slot range. For each declared slot copy the child hash, element size, alignment, flags and count. Dynamic arrays override size and alignment with descriptor values. Compute the placement alignment as the maximum of element alignment and any forced alignment. The runtime checks the force bits in order 2, 4, 8.
-3. To place values, visit slots by ascending number if reordering is off. Otherwise sort by descending placement alignment, descending element size, descending count, ascending unsigned type hash, then ascending signed slot number. Skip empty slots. Align the cursor to each placement alignment, store its offset, then advance by `(count - 1) * align(elementSize, elementAlign) + elementSize`. Take the maximum placement alignment for the layout. Store the final cursor as data size without rounding the tail.
+2. Build the string table in declaration order. Allocate and zero entries for the full slot range. For each declared slot copy the child hash, element size, alignment, flags and count. Dynamic arrays override size and alignment with descriptor values.
+
+   Compute the placement alignment as the maximum of element alignment and any forced alignment. The runtime checks the force bits in order 2, 4, 8.
+3. To place values, visit slots by ascending number if reordering is off. Otherwise sort by descending placement alignment, descending element size, descending count, ascending unsigned type hash, then ascending signed slot number.
+
+   Skip empty slots. Align the cursor to each placement alignment, store its offset, then advance by `(count - 1) * align(elementSize, elementAlign) + elementSize`. Take the maximum placement alignment for the layout.
+
+   Store the final cursor as data size without rounding the tail.
 4. Return to ascending slot order. From the last slot backwards initialize each run length to its count. When the following entry has the same layout hash and flags, add its run length. Store the low 16 bits. Follow `Layout::Init` and `Layout::SortByAlignmentAndSize`.
 5. Calculate the layout's 32-bit cyclic redundancy check using `Layout::CalculateHash` and `CRC32`. Start with zero. For each slot, including holes, feed consecutive little-endian values in this order, without padding.
 
@@ -137,7 +185,11 @@ u32 valueOffset
 u16 runLengthBits
 ```
 
-Append the complete string table with the leading zero and all terminators, then little-endian i32 min slot, i32 max slot and u32 layout alignment. For each input byte exclusive-or the byte into the high eight bits of the accumulator. Shift left one bit eight times. On each shift, if the pre-shift high bit was set, exclusive-or with `0x04c11db7`. Keep the low 32 bits. No bit reversal or final complement. Native types instead use their fixed numbers. `SchemaRegistry::FindFactory` looks up this layout hash. The separate name lookup in `SchemaRegistry` cannot substitute for it.
+Append the complete string table with the leading zero and all terminators, then little-endian i32 min slot, i32 max slot and u32 layout alignment. For each input byte exclusive-or the byte into the high eight bits of the accumulator.
+
+Shift left one bit eight times. On each shift, if the pre-shift high bit was set, exclusive-or with `0x04c11db7`. Keep the low 32 bits. No bit reversal or final complement. Native types instead use their fixed numbers.
+
+`SchemaRegistry::FindFactory` looks up this layout hash. The separate name lookup in `SchemaRegistry` cannot substitute for it.
 
 All non-native layout hashes were recomputed in the six inspected MP_Subway banks. The 246 distinct non-native name/hash pairs matched. Field positions and inline sizes for the non-native layouts of the static bank were recalculated too. These values provide cross-checks for the writer.
 
@@ -180,14 +232,24 @@ The first byte of a field is at `objectStart + dataOffset + entry.Offset`. For a
 
 Use the following two passes per object. They mirror `DataBlob.WriteObject`, `WriteInline` and `WriteDeferred`. The loader accepts arbitrary valid target offsets. Following this order also reproduces the observed field traversal and makes byte comparisons useful.
 
-1. Reserve the complete header and inline value area, starting at an offset aligned to `max(8, layout.Alignment)`. Set the header. Write each fixed-width scalar and identifier at its declared offset. For inline structures, recurse through inline fields without allocating headers. For a fixed repetition, the stride is `align(entry.ElementSize, entry.ElementAlign)`. Leave all dynamic descriptors and data references zero.
+1. Reserve the complete header and inline value area, starting at an offset aligned to `max(8, layout.Alignment)`. Set the header. Write each fixed-width scalar and identifier at its declared offset. For inline structures, recurse through inline fields without allocating headers.
+
+   For a fixed repetition, the stride is `align(entry.ElementSize, entry.ElementAlign)`. Leave all dynamic descriptors and data references zero.
 2. Visit slots by numeric order, including negative slots. Allocate out-of-line data at the end of the body and patch the reserved fields by offset. Keep offsets even if buffer growth changes the buffer address. Record relocations in traversal order. Recurse into inline structures for their deferred values too.
 3. For a string, encode the bytes using the single-byte Latin-1 encoding used by Rime. Reject embedded zero bytes and names that would lose characters. Append one zero byte. Store the length including this terminator as both capacity and count. A non-null empty string occupies one byte. A null string leaves its descriptor zero.
-4. For a dynamic array, write a descriptor with `u32 capacity`, `u32 count` and `u64 bodyOffset`. Set both numbers to the element count. A zero-length array has an all-zero descriptor. For a nonempty array, align the target to the **child layout's** alignment. Use `stride = align(child.DataSize, child.Alignment)`. Reserve `(count - 1) * stride + child.DataSize`. Write all elements inline before appending the owned data of any element. Then process the deferred values in element order. For an array of GUIDs, only the array's pointer is relocated.
-5. For a non-null `DataRef`, record the pointer-field position, recursively emit the referenced object with its own header and patch the field with that object's body offset. Keep all nested pointers relative to the same body. Use this representation for `__base`. A derived clip owns its `AnimationAsset` base this way. An owned base usually has a zero GUID and null name. Do not assign it a separate bank index.
+4. For a dynamic array, write a descriptor with `u32 capacity`, `u32 count` and `u64 bodyOffset`. Set both numbers to the element count. A zero-length array has an all-zero descriptor. For a nonempty array, align the target to the **child layout's** alignment.
+
+   Use `stride = align(child.DataSize, child.Alignment)`. Reserve `(count - 1) * stride + child.DataSize`. Write all elements inline before appending the owned data of any element. Then process the deferred values in element order.
+
+   For an array of GUIDs, only the array's pointer is relocated.
+5. For a non-null `DataRef`, record the pointer-field position, recursively emit the referenced object with its own header and patch the field with that object's body offset. Keep all nested pointers relative to the same body.
+
+   Use this representation for `__base`. A derived clip owns its `AnimationAsset` base this way. An owned base usually has a zero GUID and null name. Do not assign it a separate bank index.
 6. For a GUID import, write the target's 16 key bytes inline. A new private set uses `new Guid(localKey, 0, 0, new byte[8])` in Rime with a positive signed integer as the first argument. The serialized first word is little-endian. Keep all remaining bytes zero. A graph cycle must use imports. Recursive ownership through `DataRef` cannot represent a state transition cycle.
 
-The order of capacity and count is defined by the Generic Data types and `LayoutConstValue::GetCount`. Rime also requires them to be equal when reading these arrays. A dynamic array's descriptor alignment is independent of the alignment of the pointed-to elements. For example, an array of Float has descriptor alignment 8 and element alignment 4. A Vector3 occupies 16 bytes even though it has three components.
+The order of capacity and count is defined by the Generic Data types and `LayoutConstValue::GetCount`. Rime also requires them to be equal when reading these arrays. A dynamic array's descriptor alignment is independent of the alignment of the pointed-to elements.
+
+For example, an array of Float has descriptor alignment 8 and element alignment 4. A Vector3 occupies 16 bytes even though it has three components.
 
 ### Finish a relocatable block
 
@@ -202,11 +264,19 @@ Pad the body to four bytes. Set `relocationOffset = 16 + paddedBodyBytes`. Appen
 
 ### Resolve the bank
 
-`AntAssetResolver::InternalOnReceive` selects the most-derived factory. It creates the asset once. `InternalBuildAsset` recursively processes slot −1 and runs factories from base to derived on the same asset. The resolver then registers its key and adds the top-level asset to the bank. Verify that every concrete header in a base chain has a factory. A missing base factory cannot be replaced with a plain inline structure.
+`AntAssetResolver::InternalOnReceive` selects the most-derived factory. It creates the asset once. `InternalBuildAsset` recursively processes slot −1 and runs factories from base to derived on the same asset.
 
-`SimpleAssetResolver::InternalRegisterImport` reads the first word of the GUID directly. It either obtains the requested interface from an existing object or records the key, type and destination pointer for later resolution. `InternalRegisterAsset` grows an array to fit the key. `ResolveImports` indexes that array for remaining imports. Validate against the factory's requested interface. The existence of a key alone cannot prevent a null result. Keep the highest key small and all required references inside the same set. A type-3 bank cannot borrow a signal from the static resolver by copying its GUID.
+The resolver then registers its key and adds the top-level asset to the bank. Verify that every concrete header in a base chain has a factory. A missing base factory cannot be replaced with a plain inline structure.
 
-The base resolver also computes a byte-swapped key for its static duplicate check. `SimpleAssetResolver::GetAsset` in `AntAssetResolver` returns null, so this check does not suppress private objects. The shared resolver's `Validated` callbacks are absent from the simple resolver's import pass. For example, `LayoutHierarchyAssetFactory::Validated` calls `Rehash`. Check the actual consumer before depending on such a cache in a new private graph. The existing `LayoutHierarchyAsset::FindLayoutAsset` scans its array directly.
+`SimpleAssetResolver::InternalRegisterImport` reads the first word of the GUID directly. It either obtains the requested interface from an existing object or records the key, type and destination pointer for later resolution.
+
+`InternalRegisterAsset` grows an array to fit the key. `ResolveImports` indexes that array for remaining imports. Validate against the factory's requested interface. The existence of a key alone cannot prevent a null result.
+
+Keep the highest key small and all required references inside the same set. A type-3 bank cannot borrow a signal from the static resolver by copying its GUID.
+
+The base resolver also computes a byte-swapped key for its static duplicate check. `SimpleAssetResolver::GetAsset` in `AntAssetResolver` returns null, so this check does not suppress private objects. The shared resolver's `Validated` callbacks are absent from the simple resolver's import pass.
+
+For example, `LayoutHierarchyAssetFactory::Validated` calls `Rehash`. Check the actual consumer before depending on such a cache in a new private graph. The existing `LayoutHierarchyAsset::FindLayoutAsset` scans its array directly.
 
 ## Worked binary examples
 
@@ -222,7 +292,9 @@ The flag resource `animations/characters/sp/shared/objects/cloths/flags/flagnorm
 
 The stream is 33,476 bytes. The reflection starts at 20, has size 12,372, relocation offset 11,360 and 252 relocation entries. Its body starts at 36. It contains 48 layout pointers. The first data block begins at 12,392.
 
-Layout pointer 47 is at body offset 384, resource byte 420. Its value 10,856 leads to byte 10,892, the `ClipControllerAsset` layout. Its min and max slots are −3 and 7. Data size is 89 and alignment is 8. The string table begins at byte 11,276. Slot 1 (`Anim`) has its entry at byte 11,052. The layout pointer at byte 11,076 contains 1,184, taking the reader to byte 1,220, the Guid layout. The corresponding pointer position in the reflection relocation list is 11,040.
+Layout pointer 47 is at body offset 384, resource byte 420. Its value 10,856 leads to byte 10,892, the `ClipControllerAsset` layout. Its min and max slots are −3 and 7. Data size is 89 and alignment is 8.
+
+The string table begins at byte 11,276. Slot 1 (`Anim`) has its entry at byte 11,052. The layout pointer at byte 11,076 contains 1,184, taking the reader to byte 1,220, the Guid layout. The corresponding pointer position in the reflection relocation list is 11,040.
 
 Top-level object 18 begins at 22,000. Its block size is 260, relocation offset 248 and body origin 22,016. The header selects hash `0xfc431be4` and a data offset of 32. The inline value begins at 22,048.
 
@@ -238,7 +310,9 @@ Top-level object 18 begins at 22,000. Its block size is 260, relocation offset 2
 | 6 | 88 | Delta trajectory byte 3 |
 | 7 | 84 | Distance Float 0 |
 
-The base header has hash `0x9792444b`. Its inline fields start at 22,192. The table at 22,248 is the sequence of u32 values `2, 40, 48`. These positions point to the name and base pointer fields. The next block begins at 22,260. A writer that treated the GUIDs as pointers would have extra table entries. All 32 data blocks in this sample were walked, and all 203 relocation positions were reproduced in order by traversing the field descriptions.
+The base header has hash `0x9792444b`. Its inline fields start at 22,192. The table at 22,248 is the sequence of u32 values `2, 40, 48`. These positions point to the name and base pointer fields. The next block begins at 22,260.
+
+A writer that treated the GUIDs as pointers would have extra table entries. All 32 data blocks in this sample were walked, and all 203 relocation positions were reproduced in order by traversing the field descriptions.
 
 ### Write a raw clip with its base
 
@@ -273,8 +347,18 @@ The name occupies bytes starting at 10,213. Align the next object to eight bytes
 | 68 | 3 EndFrame | UInt16 | 1 |
 | 70 | 4 Additive | Bool | `0xff` |
 
-The key times at 10,348 are `00 00 01 00`. The data starts at 10,352 and contains two frames of 320 floats. Its end is 12,912, exactly the start of the relocation table. The table holds `4, 72, 80, 40, 56`. These are the count, then the pointer fields for the name, base, key times and samples in traversal order. The next block starts at 12,932. For a fresh absolute action set Additive to false, generate the sample values from the rig and link a new local channel map. The original additive data here demonstrates storage only.
+The key times at 10,348 are `00 00 01 00`. The data starts at 10,352 and contains two frames of 320 floats. Its end is 12,912, exactly the start of the relocation table. The table holds `4, 72, 80, 40, 56`.
+
+These are the count, then the pointer fields for the name, base, key times and samples in traversal order. The next block starts at 12,932. For a fresh absolute action set Additive to false, generate the sample values from the rig and link a new local channel map.
+
+The original additive data here demonstrates storage only.
 
 ### Acceptance checks for the exporter
 
-For each block compare the declared size to the next start. Require one reflection preceding the data. Check every populated entry's child hash against its pointed-to layout, and every owned object's header hash against the gathered set. Enumerate live pointers from the values and compare their positions with the relocation table. Verify targets stay inside their body and satisfy their declared alignment. Confirm every indexed top-level object has the expected runtime type and every required GUID resolves to a compatible object. Finally load an exported set through the real resource loader, inspect the actor, scene matrix and selected controller, then run playback. The byte and source checks in this appendix did not exercise Rime serialization or engine playback.
+The byte and source checks here did not exercise Rime serialization or engine playback. Verify both before accepting a new exporter.
+
+1. Check that one reflection block precedes the data and that each declared block size reaches the next block start.
+2. Check each populated entry's child hash against its target layout. Check every owned object's header hash against the gathered layouts.
+3. Enumerate live pointers from the values. Compare their field positions with the relocation table and verify each target stays inside its body at the declared alignment.
+4. Check the runtime type of every indexed top-level object. Resolve each required GUID to a compatible object.
+5. Load the set through the game resource loader. Inspect the actor, scene matrix and selected controller, then run playback.
