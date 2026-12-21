@@ -109,7 +109,7 @@ internal class Program
         
         var s_Generator = EngineInterfaceRegistry.Create<IEbxTypesGenerator>(p_Options.EngineType);
         
-#if DEBUG
+#if !DEBUG
         foreach (var (s_Name, s_MountedPartition) in s_Mounter.GetPartitions())
         {
             if (!p_Options.Quiet)
