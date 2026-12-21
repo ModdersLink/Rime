@@ -125,7 +125,6 @@ namespace RimeLib.Cmd
         /// <summary>Converts the named partitions and their closure, and adds them to the bundle.</summary>
         public Result Add(IEnumerable<string> p_Roots, TextWriter p_Log)
         {
-            var s_Timer = new StageTimer(p_Log);
             p_Roots = p_Roots.ToList();
             var s_Parsed = new Dictionary<string, DatabasePartitionBase>(StringComparer.OrdinalIgnoreCase);
             var s_Seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -190,7 +189,6 @@ namespace RimeLib.Cmd
                     s_Queue.Enqueue(s_Next);
             }
 
-            s_Timer.Stage("read partitions");
             var s_Sounds = new SoundClosure(m_Mounter, s_Conversion.Rules);
             foreach (var (s_Name, s_Reason) in s_Sounds.TakeIncomplete(s_Parsed, s_Earlier.Values))
             {
@@ -231,7 +229,6 @@ namespace RimeLib.Cmd
             s_Conversion.SourcePartitions = p_Guid => s_ParsedByGuid.GetValueOrDefault(p_Guid)
                 ?? (m_Mounter.TryGetPartitionByGuid(p_Guid, out var s_Name, out var s_Mounted) ? m_Reader.FromPartitionObject(s_Name, s_Mounted.FirstVariant) : null);
 
-            s_Timer.Stage("sounds and materials");
             var s_Converted = new List<(string Name, DatabasePartitionBase Partition)>();
             var s_Failed = new Dictionary<GUID, string>();
             foreach (var (s_Name, s_Source) in s_Parsed)
@@ -247,7 +244,6 @@ namespace RimeLib.Cmd
                 }
             }
 
-            s_Timer.Stage("convert partitions");
             LightEffects(s_Conversion, s_Converted, s_Parsed, p_Log);
             var s_Collision = PlaceCollisionBoxes(s_Conversion, s_Converted, s_Parsed, p_Log);
             var s_ResourcesByTarget = s_Resources.GroupBy(p_R => Moved(p_R).ToLowerInvariant()).ToDictionary(p_G => p_G.Key, p_G => p_G.First());
@@ -273,9 +269,7 @@ namespace RimeLib.Cmd
             AddRegistries(s_Conversion, s_Converted, p_Log);
             ExcludeSkippedSubWorlds(s_Converted, p_Log);
             DropEmptyReferences(s_Converted, p_Log);
-            s_Timer.Stage("derive fields");
             var s_StandInShaders = RebindShaders(s_Converted, p_Log);
-            s_Timer.Stage("shaders");
             PointAtLoaded(s_Converted, s_StandInShaders.Concat(s_TargetOwn.Keys), p_Log);
             ReportDangling(s_Converted, s_Failed, s_Unresolved);
 
@@ -297,15 +291,12 @@ namespace RimeLib.Cmd
                 p_Log.WriteLine(s_Target == s_Name ? $"PART {s_Name}" : $"PART {s_Target} <- {s_Name}");
             }
 
-            s_Timer.Stage("write partitions");
             Report = s_Conversion.Report;
             var s_ConvertedResources = AddResources(s_Resources, s_Unresolved, p_Log);
-            s_Timer.Stage("resources");
             foreach (var (s_Name, s_Data, s_Meta) in s_Collision)
                 m_Context.AddGeneratedResource(s_Name, s_Data, ResourceType.HavokPhysicsData, s_Meta);
             AddTargetPartitions(s_StandInShaders.Concat(s_TargetOwn.Keys).Concat(s_Collision.Count > 0 ? [m_Sb.CollisionObject!] : []).ToList(), p_Log);
             s_Sounds.AddChunks(s_Converted.Select(p_C => p_C.Partition), m_Context, p_Log);
-            s_Timer.Stage("sound chunks");
             // The game waits for a chunk it cannot find rather than failing, so each one left is listed by what names it.
             var s_ChunksLeft = s_Chunks.Where(p_C => !m_Context.GetChunks().ContainsKey(p_C.Key) && !m_Sb.GetChunks().ContainsKey(p_C.Key)).ToList();
             foreach (var s_Group in s_ChunksLeft.GroupBy(p_C => string.Join('/', p_C.Value.Split('/').Take(2))).OrderByDescending(p_G => p_G.Count()))
@@ -507,7 +498,6 @@ namespace RimeLib.Cmd
         private int AddResources(IEnumerable<string> p_Resources, List<string> p_Unresolved, TextWriter p_Log)
         {
             var s_Added = 0;
-            var s_Timer = new StageTimer(p_Log);
             var s_Left = new SortedDictionary<string, int>(StringComparer.Ordinal);
 
             foreach (var s_Name in p_Resources.Order(StringComparer.OrdinalIgnoreCase))
@@ -562,13 +552,8 @@ namespace RimeLib.Cmd
                 {
                     p_Unresolved.Add($"resource {s_Name} not converted: {s_Ex.Message}");
                 }
-                finally
-                {
-                    s_Timer.Part(s_Type.ToString());
-                }
             }
 
-            s_Timer.Parts("resources");
             p_Log.WriteLine($"Resources not converted yet: {string.Join(", ", s_Left.Select(p_L => $"{p_L.Value} {p_L.Key}"))}");
             return s_Added;
         }
@@ -1095,7 +1080,6 @@ namespace RimeLib.Cmd
             var s_Bindings = EngineInterfaceRegistry.Create<IShaderBindings>(m_Sb.EngineType);
             var s_Pools = m_Sb.ShaderStandIns ??= MountedShaders.ByMesh(s_Game, m_Sb.Partitions.Reader, s_Bindings);
 
-            var s_Timer = new StageTimer(p_Log);
             var s_Used = new MaterialShaders();
             var s_UsedBy = new Dictionary<string, MaterialShaders> { [MountedShaders.c_Skinned] = new(), [MountedShaders.c_Composite] = new() };
             foreach (var (_, s_Partition) in p_Converted)
@@ -1118,7 +1102,6 @@ namespace RimeLib.Cmd
             var s_Declarations = new SolutionLayouts(() => s_GameIndex.Declarations,
                 p_Shader => s_Game.TryGetPartitionByGuid(p_Shader.Partition, out var s_Name, out _) ? s_GameIndex.Builder.GetShaderKey(s_Name) : null, s_To);
             var s_AllSubsets = ConvertedSubsets(p_Converted, s_Bindings, s_To, p_Log).ToList();
-            s_Timer.Stage("shaders: meshes fitted");
 
             // The stand-in an earlier bundle translated a shader onto, from any pool.
             ShaderStandIn? Translated(InstanceRef p_Shader, ShaderParameters p_Parameters)
@@ -1140,7 +1123,6 @@ namespace RimeLib.Cmd
             // Decals, flares and screen effects draw with shaders no mesh material names, which nothing can stand in for.
             var s_Meshless = p_Converted.SelectMany(p_C => s_Bindings.MeshlessShaders(p_C.Partition)).Except(s_Used.ByShader().Keys).ToHashSet();
             var s_Carried = m_Sb.TranslateShaders ? CarryShaders(s_Used.ByShader().Keys, s_Meshless, s_AllSubsets, s_To, s_Game, p_Log) : [];
-            s_Timer.Stage("shaders: carried");
             var s_GBuffers = m_Sb.TranslateShaders && GBufferShaders.Supports(m_Mounter, s_Game)
                 ? new GBufferShaders(m_Mounter, s_Game, m_Move is var (s_MoveFrom, _) ? s_MoveFrom : null) : null;
 
@@ -1152,7 +1134,6 @@ namespace RimeLib.Cmd
                 s_GBuffers == null ? null : (InstanceRef p_Shader, InstanceRef p_StandIn) => s_GBuffers.Translates(Name(m_Mounter, p_Shader), Name(s_Game, p_StandIn)),
                 m_Layouts);
             var s_Choices = ShaderSelection.Choose(s_Candidates);
-            s_Timer.Stage("shaders: stand-ins chosen");
             LogChoices(s_Choices, s_Carried, s_Game, p_Log);
 
             foreach (var (s_Mesh, s_Layouts) in s_Choices.Layouts)
@@ -1182,7 +1163,6 @@ namespace RimeLib.Cmd
             var (s_Translated, s_Undrawn) = m_Sb.TranslateShaders
                 ? TranslateShaders(s_Choices.Picks, s_Choices.Alike, s_Game, s_GBuffers, p_Log)
                 : ([], []);
-            s_Timer.Stage("shaders: translated");
             var s_StandingIn = s_Choices.Picks.Where(p_P => !s_Translated.Contains(p_P.Key) && !s_Undrawn.Contains(p_P.Key)).ToDictionary(p_P => p_P.Key, p_P => p_P.Value);
 
             var s_Dropped = p_Converted.Sum(p_C => s_Bindings.Rebind(p_C.Partition, s_StandingIn).Count);
