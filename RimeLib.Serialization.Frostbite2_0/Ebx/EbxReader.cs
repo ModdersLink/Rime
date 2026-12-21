@@ -18,7 +18,7 @@ public class EbxReader : IDisposable
     private StreamingPartitionHeader m_Header = new();
     private RimeReader m_Reader = new(new MemoryStream());
     private List<ImportEntry> m_ImportEntries = new();
-    public List<string> m_TypeStrings = new();
+    private List<string> m_TypeStrings = new();
     private Dictionary<uint, string> m_HashedTypeStrings = new();
     private List<FieldDescriptor> m_FieldDescriptors = new();
     private List<TypeDescriptor> m_TypeDescriptors = new();
@@ -27,6 +27,10 @@ public class EbxReader : IDisposable
     private List<GUID> m_InternalInstanceGuids = new();
 
     private DatabasePartition m_Partition = new();
+    
+    internal FieldDescriptor[] FieldDescriptors => m_FieldDescriptors.ToArray();
+    internal  TypeDescriptor[] TypeDescriptors => m_TypeDescriptors.ToArray();
+    internal string[]  TypeStrings => m_TypeStrings.ToArray();
 
     /// <summary>
     /// The type and field layout this EBX file declares, as JSON.
