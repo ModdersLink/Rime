@@ -1,39 +1,78 @@
-# Native formats for asset authoring
+# Native Frostbite formats
 
-Use these chapters to trace an authored asset to the records the Windows version of Battlefield 3 reads. Start with the task you need to complete.
+## Windows games
 
-- To build an asset, prepare the [asset request](../asset-requests.md) and run `build_asset` in the mounted game. The [command reference](../repl-commands.md) explains how to select a game and supply request files.
-- To move content between engines, check the [intermediate formats](../intermediate-formats.md) for native bytes, templates and conversion limits.
-- To assemble a level, see the [level builder plan](../level-builder-plan.md). The plan separates measured coverage from proposed features.
+- [Frostbite 2.0 (Battlefield 3)](Frostbite2_0/README.md)
+- [Frostbite 2013.2 (Battlefield 4)](Frostbite2013_2/README.md)
 
-## Reading order
+## Files and records
 
-Choose a topic below. Each introductory chapter links the parts of a working asset. Use the detailed chapters to check individual records.
+| Format | Battlefield 3 | Battlefield 4 |
+| --- | --- | --- |
+| Package manifests (`package.mft`) | [2.0](Frostbite2_0/content.md#select-the-package-and-revision) | [2013.2](Frostbite2013_2/content.md#locate-a-superbundle) |
+| Content layout (`layout.toc`) | [2.0](Frostbite2_0/content.md#select-the-package-and-revision) | [2013.2](Frostbite2013_2/content.md#locate-a-superbundle) |
+| Superbundle tables of contents (`.toc`) and data files (`.sb`) | [2.0](Frostbite2_0/content.md#select-a-range-in-the-superbundle) | [2013.2](Frostbite2013_2/content.md#locate-a-superbundle) |
+| Content catalogs (`cas.cat`) and archives (`.cas`) | [2.0](Frostbite2_0/content.md#resolve-a-catalog-hash) | [2013.2](Frostbite2013_2/content.md#resolve-a-catalog-hash) |
+| Embedded bundle manifests | [2.0](Frostbite2_0/bundles.md#decode-the-embedded-manifest) | [2013.2](Frostbite2013_2/bundles.md#decode-the-embedded-manifest) |
+| Content-addressable storage bundles | [2.0](Frostbite2_0/bundles.md#read-a-cas-bundle) | [2013.2](Frostbite2013_2/bundles.md#read-the-cas-alternative) |
+| Chunk records and resource metadata | [2.0](Frostbite2_0/bundles.md#connect-records-to-payloads) | [2013.2](Frostbite2013_2/bundles.md#trace-a-resource-identifier) |
+| Bundle deltas and patch instructions | [2.0](Frostbite2_0/content.md#reconstruct-an-embedded-delta) | [2013.2](Frostbite2013_2/content.md#reconstruct-an-embedded-delta) |
+| Typed manifest fields (`DbObject`) | [2.0](shared/records.md#read-a-field) | [2013.2](shared/records.md#read-a-field) |
+| Compressed blocks | [2.0](shared/records.md#frostbite-20-zlib-segments) | [2013.2](shared/records.md#frostbite-20132-packed-blocks) |
+| EBX partitions | [2.0](Frostbite2_0/ebx.md) | [2013.2](Frostbite2013_2/ebx.md) |
+| EBX field descriptors and type codes | [2.0](shared/ebx-fields.md) | [2013.2](shared/ebx-fields.md) |
+| Levels, sub-worlds and game modes | [2.0](Frostbite2_0/levels.md) | [2013.2](Frostbite2013_2/levels.md) |
+| Network registries | [2.0](Frostbite2_0/levels.md#read-the-network-registries) | [2013.2](Frostbite2013_2/levels.md#find-the-owning-network-registry) |
+| Materials and mesh variation databases | [2.0](Frostbite2_0/materials.md) | [2013.2](Frostbite2013_2/materials.md) |
+| Sound waves, variations, segments and subtitles | [2.0](Frostbite2_0/audio.md) | [2013.2](Frostbite2013_2/audio.md) |
+| Heightfields and terrain tiles | [2.0](Frostbite2_0/terrain.md#decode-a-heightfield) | [2013.2](Frostbite2013_2/terrain.md#decode-a-heightfield) |
+| Animation banks and clips | [2.0](Frostbite2_0/animation.md) | [2013.2](Frostbite2013_2/animation.md) |
+| Animation state chunks | – | [2013.2](Frostbite2013_2/animation.md#animation-state-chunks) |
+| Bone collision and ragdoll constraints | [2.0](Frostbite2_0/ragdolls.md) | [2013.2](Frostbite2013_2/ragdolls.md) |
+| Scaleform movies | [2.0](shared/movies.md) | [2013.2](shared/movies.md) |
+| Movie texture assets | [2.0](shared/movie-textures.md) | [2013.2](shared/movie-textures.md) |
 
-1. [Animation](animation.md) traces a model from its partition to playback.
-   - [Bank writer](animation-bank.md) covers package headers, reflection, field layout, imports, relocation and worked binary records.
-   - [Rig and actor](animation-rig.md) builds the two skeletons, pose slots, defaults, features and update operations. The worked model has a base and a hinged lid.
-   - [Action and clip writer](animation-clips.md) samples Blender, writes channel maps and raw frames, extracts motion, wraps loops and binds a prefab.
-   - [Graph compiler](animation-graphs.md) constructs inputs, timed tags, blends, states, conditions and transitions. It includes a complete idle and movement graph.
-2. [Meshes and collisions](meshes-and-collisions.md) builds rigid, skinned and composite meshes, including declarations, buffers, bone palettes, part masks, streaming and a complete triangle layout.
-   - [Ordinary collision](collisions.md) builds primitive, hull, compound and triangle shapes, query trees, material lookups, physics resources and fixups.
-   - [Bone collision and ragdolls](ragdolls.md) covers capsules, simulated bodies, joint frames, angular limits, skeleton mapping and standalone Havok files.
-   - [Destruction](destruction.md) covers breakable pieces, child keys, connections, display parts, debris, entity components and replication. The worked wall connects these records.
-3. [Shaders and materials](shaders-and-materials.md) covers the material expression, how Rime lowers it onto a template's pixel programs, and a worked new shader for both sampled render paths.
-   - [Materials](materials.md) covers effective parameter values, object variations, texture and partition writers.
+## Resource types
 
-   - [Database writer](shader-database.md) builds the path containers, stage pools, constants, states, solution records and surface lookup tables.
-4. [Terrain](terrain.md) traces surface layers, height samples, collision and streaming. It distinguishes the current level build from proposed editing and verification steps.
+The type value identifies the payload format in a bundle. “Undocumented” means the type has a known name and value but no layout guide. A dash means the available records do not establish use in that game.
 
-## Format research baseline
+| Native name | Type value | Battlefield 3 | Battlefield 4 |
+| --- | --- | --- | --- |
+| `AnimatedPointCloud` | `0xC6DBEE07` | Undocumented | – |
+| `AnimTrackData` | `0xD070EED1` | [Animation](Frostbite2_0/animation.md#separate-animation-tracks) | [Animation](Frostbite2013_2/animation.md#separate-animation-tracks) |
+| `AssetBank` | `0x51A3C853` | [Animation](Frostbite2_0/animation.md) | [Animation](Frostbite2013_2/animation.md) |
+| `AtlasTexture` | `0x957C32B1` | – | [Textures](Frostbite2013_2/textures.md#read-an-atlas) |
+| `CompiledLuaResource` | `0xAFECB022` | – | [Lua](Frostbite2013_2/lua.md) |
+| `Dx11ShaderProgramDatabase` | `0xF04F0C81` | – | Undocumented |
+| `Dx11Texture` | `0xBCC7FB86` | – | Undocumented |
+| `DxShaderDatabase` | `0xE565EB15` | [Shaders](Frostbite2_0/shaders.md) | – |
+| `DxShaderProgramDatabase` | `0x10F0E5A1` | [Shaders](Frostbite2_0/shaders.md#built-in-programs) | – |
+| `DxTexture` | `0x5C4954A6` | [Textures](Frostbite2_0/textures.md) | [Textures](Frostbite2013_2/textures.md) |
+| `EnlightenDatabase` | `0x70C5CB3E` | [Lighting](Frostbite2_0/lighting.md) | [Lighting](Frostbite2013_2/lighting.md) |
+| `EnlightenProbeSet` | `0xE156AF73` | [Lighting](Frostbite2_0/lighting.md) | – |
+| `EnlightenShaderDatabase` | `0x59CEEB57` | [Lighting](Frostbite2_0/lighting.md) | [Lighting](Frostbite2013_2/lighting.md) |
+| `EnlightenStaticDatabase` | `0xC6CD3286` | – | [Lighting](Frostbite2013_2/lighting.md) |
+| `EnlightenSystem` | `0x5BDFDEFE` | [Lighting](Frostbite2_0/lighting.md) | – |
+| `HavokClothPhysicsData` | `0xE36F0D59` | – | [Physics](Frostbite2013_2/physics.md#destruction-ragdolls-and-cloth) |
+| `HavokDestructionPhysicsData` | `0x4864737B` | [Destruction](Frostbite2_0/destruction.md) | [Destruction](Frostbite2013_2/destruction.md) |
+| `HavokPhysicsData` | `0x91043F65` | [Physics](Frostbite2_0/physics.md) | [Physics](Frostbite2013_2/physics.md) |
+| `ImpulseResponse` | `0xC78B9D9D` | Undocumented | – |
+| `IShaderDatabase` | `0x36F3F2C0` | [Shaders](Frostbite2_0/shaders.md) | [Shaders](Frostbite2013_2/shaders.md) |
+| `ITexture` | `0xC417BBD3` | Undocumented | – |
+| `MeshSet` | `0x49B156D4` | [Meshes](Frostbite2_0/meshes.md) | [Meshes](Frostbite2013_2/meshes.md) |
+| `MovieTexture` | `0x31E779A2` | – | Undocumented |
+| `OccluderMesh` | `0x30B4A553` | [Meshes](Frostbite2_0/meshes.md#occlusion-geometry) | – |
+| `RagdollResource` | `0x319D8CD0` | [Ragdolls](Frostbite2_0/ragdolls.md#select-the-standalone-packfile) | [Ragdolls](Frostbite2013_2/ragdolls.md#select-the-havok-image) |
+| `RawFileData` | `0x3568E2B7` | Undocumented | – |
+| `RenderTexture` | `0x41D57E10` | Undocumented | – |
+| `StaticEnlightenDatabase` | `0x7AEFC446` | [Lighting](Frostbite2_0/lighting.md) | – |
+| `SwfMovie` | `0x2D47A5FF` | [Movies](shared/movies.md) | [Movies](shared/movies.md) |
+| `Terrain` | `0x6BB6D7D2` | [Terrain](Frostbite2_0/terrain.md) | – |
+| `TerrainDecals` | `0x15E1F32E` | [Terrain](Frostbite2_0/terrain.md) | [Terrain](Frostbite2013_2/terrain.md) |
+| `TerrainLayerCombinations` | `0xA23E75DB` | – | [Terrain](Frostbite2013_2/terrain.md) |
+| `TerrainStreamingTree` | `0x22FE8AC8` | [Terrain](Frostbite2_0/terrain.md#find-the-streaming-tree-root) | [Terrain](Frostbite2013_2/terrain.md#find-the-streaming-tree-root) |
+| `VisualTerrain` | `0x1CA38E06` | [Terrain](Frostbite2_0/terrain.md) | [Terrain](Frostbite2013_2/terrain.md) |
 
-Use installed content and observed engine behavior to resolve differences between a reader and a writer. The original research compared Rime `7f38b655` and sample partition exports against base Windows Battlefield 3 data, mainly `Globals` and `Levels/MP_Subway/MP_Subway`. A patch or another level can change pool positions, dependencies and available shaders. Treat the counts as sample results.
+## Related guides
 
-The checks below establish what the research covered. A matching binary alone cannot demonstrate that the game renders or simulates an edited asset correctly.
-
-- Animation checks included recomputing 246 distinct non-native layout name and hash pairs and walking the flag's 203 relocation positions. The static package extension is shorter than Rime's reader assumes. Several typed controller and feature references are too narrow. Use the actual registered slots.
-- Mesh checks covered 1,339 distinct sets. The set and level flags have different meanings despite the shared Rime enum. The handoff includes embedded and separately catalogued geometry. The proposed Blender axis mapping, tangent convention and texture streaming estimate need a visual check.
-- Collision checks included a real triangle whose part and material differ, standalone ragdoll files at both pointer widths and the Paris facade's 45 breakable parts, 331 leaf keys and 110 connections. The baseline Rime revision needed changes for separate triangle user data and material, conservative query bounds, standalone fixups and some destruction records. A serialized display mapping cannot supply missing runtime callbacks.
-- Shader checks included both path containers, all 15,134 stored state hashes, the declaration checksums and selected compiled input, binding and output records. Original graph source is unavailable in the sampled cooked assets. The illustrated compiler targets mesh surfaces with known pass interfaces. Editing values on other surfaces is possible wherever the runtime binding can be resolved.
-
-Prefer the native playback and data paths. Keep the existing behavior for untouched content. Material booleans that the game ignores for existing assets stay ignored.
+- [Asset authoring in Battlefield 3](authoring.md)
