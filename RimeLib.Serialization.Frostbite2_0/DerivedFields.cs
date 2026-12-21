@@ -37,6 +37,7 @@ public class DerivedFields : IDerivedFields
     public void Derive(DatabasePartitionBase p_Partition, ConversionReport p_Report)
     {
         ListLinkedObjects(p_Partition);
+        HoldParts(p_Partition, p_Report);
         NumberObjects(p_Partition, 0);
         Name(p_Partition);
         EmitterSpin.Settle(p_Partition.Instances.OfType<EmitterTemplateData>(), p_Ref => Find(p_Partition, p_Ref));
@@ -132,6 +133,35 @@ public class DerivedFields : IDerivedFields
                 ConversionReport.Count(p_Report.Underived, $"{c_RuntimeComponentCount}: more than {sbyte.MaxValue} components");
             else
                 s_Entity.RuntimeComponentCount = (sbyte)s_Count;
+        }
+    }
+
+    /// <summary>
+    /// BF3's dynamic models hold their part in Part and have no components: all 211 of its own, with a runtime component
+    /// count of 0. Frostbite 2013 has no Part, so its part comes as a component. ClientDynamicModelEntity deletes no
+    /// components, so each one the game made kept its entity bus after the level went, and the level's data bus table with
+    /// it, which crashed the next level's load. The part goes into Part and the rest, a light on a hung lamp say, goes.
+    /// </summary>
+    private static void HoldParts(DatabasePartitionBase p_Partition, ConversionReport p_Report)
+    {
+        foreach (var s_Model in p_Partition.Instances.OfType<DynamicModelEntityData>().Where(p_M => p_M.Components.Count > 0))
+        {
+            var s_Part = s_Model.Components.FirstOrDefault(p_C => Find(p_Partition, p_C) is PartComponentData);
+            if (s_Part != null && s_Model.Part.IsNull())
+                s_Model.Part.SetValue(s_Part);
+            else if (s_Part != null)
+                ConversionReport.Count(p_Report.Underived, "DynamicModelEntityData.Components: a part beside the one in Part, left out");
+
+            foreach (var s_Left in s_Model.Components.Where(p_C => !ReferenceEquals(p_C, s_Part)))
+                ConversionReport.Count(p_Report.Underived, $"DynamicModelEntityData.Components: a {Find(p_Partition, s_Left)?.GetType().Name ?? "component"}, which a dynamic model never has, left out");
+            if (s_Model.Part.IsNull() ? false : Find(p_Partition, s_Model.Part) is PartComponentData { Components.Count: > 0 } s_Held)
+            {
+                foreach (var s_Under in s_Held.Components)
+                    ConversionReport.Count(p_Report.Underived, $"PartComponentData.Components: a {Find(p_Partition, s_Under)?.GetType().Name ?? "component"} in a dynamic model's part, which the game never makes, left out");
+                s_Held.Components.Clear();
+            }
+
+            s_Model.Components.Clear();
         }
     }
 
@@ -252,6 +282,7 @@ public class DerivedFields : IDerivedFields
         var s_Hung = new Dictionary<GUID, int>();
         foreach (var s_Partition in p_Partitions.OfType<DatabasePartition>())
         {
+            var s_Took = false;
             foreach (var s_Hinge in s_Partition.InstanceMap.Values.OfType<PhysicsHingeConstraintData>().ToList())
             {
                 if (Find(s_Hinge.ConstrainedObject) is not ReferenceObjectData s_Placed
@@ -289,7 +320,14 @@ public class DerivedFields : IDerivedFields
                 }
                 foreach (var s_Id in s_Partition.InstanceMap.Where(p_I => ReferenceEquals(p_I.Value, s_Hinge)).Select(p_I => p_I.Key).ToList())
                     s_Partition.InstanceMap.Remove(s_Id);
+                s_Took = true;
             }
+
+            // The hinge had a number among the blueprint's objects, and BF3 numbers them without a gap: a hung lamp's
+            // prefab kept objects 1 and 2 of two, and the game kept those objects' entity buses after the level went,
+            // which crashed the next level's load. A world part gets its numbers across the level after this.
+            if (s_Took)
+                NumberObjects(s_Partition, 0);
         }
 
         // The physics resource is the object's wherever it is placed, so it hangs there too.

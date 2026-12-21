@@ -547,6 +547,37 @@ public class DerivedFieldsTest
         Assert.Contains(s_World.EventConnections, p_C => p_C.Source.InstanceId.Equals(s_Light.InstanceId));
     }
 
+    /// <summary>
+    /// BF4 gives a dynamic model its part as a component, a hung lamp a light in it too; BF3 holds the part in Part and makes
+    /// no components, which ClientDynamicModelEntity would never delete.
+    /// </summary>
+    [Fact]
+    public void HoldsADynamicModelsPartInPartAndGivesItNoComponents()
+    {
+        var s_Guid = new GUID(Guid.Parse("00000000-0000-0000-0000-000000004000"));
+        var s_Light = new fb.GameShared.LightComponentData { InstanceId = new DataContainerId.Index(4) };
+        var s_Part = new fb.GameShared.PartComponentData { InstanceId = new DataContainerId.Index(3) };
+        s_Part.Components.Add(new CtrRef<fb.Entity.GameObjectData>(s_Guid, s_Light.InstanceId));
+        var s_Model = new fb.GameShared.DynamicModelEntityData { InstanceId = new DataContainerId.Index(2) };
+        s_Model.Components.Add(new CtrRef<fb.Entity.GameObjectData>(s_Guid, s_Part.InstanceId));
+        var s_Blueprint = new fb.Entity.ObjectBlueprint { InstanceId = new DataContainerId.Guid(s_Guid) };
+        s_Blueprint.Object.SetValue(s_Guid, s_Model.InstanceId);
+        var s_Source = new Bf4 { Name = "objects/lamp", PartitionGuid = s_Guid, PrimaryInstanceGuid = s_Guid };
+        foreach (var s_Instance in new DataContainerBase[] { s_Blueprint, s_Model, s_Part, s_Light })
+            s_Source.InstanceMap.Add(s_Instance.InstanceId, s_Instance);
+
+        var s_Conversion = Conversion();
+        var s_Converted = s_Conversion.Convert(s_Source);
+
+        var s_Held = s_Converted.Instances.OfType<fb.DynamicModelEntityData>().Single();
+        Assert.Empty(s_Held.Components);
+        Assert.Equal(0, s_Held.RuntimeComponentCount);
+        var s_HeldPart = Assert.IsType<fb.PartComponentData>(s_Converted.Instances.Single(p_I => p_I.InstanceId.Equals(s_Held.Part.InstanceId)));
+        Assert.Empty(s_HeldPart.Components);
+        Assert.Equal(ushort.MaxValue, s_HeldPart.IndexInBlueprint);
+        Assert.Contains(s_Conversion.Report.Underived.Keys, p_K => p_K.Contains("LightComponentData"));
+    }
+
     /// <summary>BF4 places a lamp and links a hinge to it; BF3 places the lamp, and its physics resource holds the hinge.</summary>
     [Fact]
     public void TakesAHingeOutOfAPrefabIntoTheSpaceOfItsObject()
@@ -574,7 +605,8 @@ public class DerivedFieldsTest
         var s_Hinge = new fb.Physics.PhysicsHingeConstraintData { HasLimits = true, MinAngle = -35, MaxAngle = 35 };
         s_Hinge.Transform = new() { right = new() { z = 1 }, up = new() { y = 1 }, forward = new() { x = -1 }, trans = new() { x = 5, y = 3, z = 0.5f } };
         var s_Holder = new fb.Entity.PrefabBlueprint();
-        var s_Source = Prefab(s_Prefab, s_Holder, s_Placed, s_Hinge);
+        // The hinge comes first, as in Locker's hung lamps, so taking it leaves a gap before the lamp.
+        var s_Source = Prefab(s_Prefab, s_Holder, s_Hinge, s_Placed);
         var s_Link = new fb.Core.LinkConnection();
         s_Link.Source.SetValue(s_Prefab, s_Hinge.InstanceId);
         s_Link.Target.SetValue(s_Prefab, s_Placed.InstanceId);
@@ -589,7 +621,7 @@ public class DerivedFieldsTest
         Assert.Equal(new System.Numerics.Vector3(0.5f, 2, 0), s_Taken.Pivot);
         Assert.Equal(System.Numerics.Vector3.UnitX, s_Taken.Axis);
         Assert.Equal((-35, 35), s_Taken.Limits);
-        Assert.IsType<fb.ReferenceObjectData>(s_Converted[0].Instances.Single(p_I => p_I is fb.GameObjectData));
+        Assert.Equal(0, Assert.IsType<fb.ReferenceObjectData>(s_Converted[0].Instances.Single(p_I => p_I is fb.GameObjectData)).IndexInBlueprint);
         Assert.Single(((fb.PrefabBlueprint)s_Converted[0].PrimaryInstance).Objects);
         Assert.DoesNotContain(s_Conversion.Report.Underived.Keys, p_K => p_K.StartsWith("PhysicsHinge"));
     }
