@@ -29,11 +29,9 @@ internal static class PixelShaderTranslation
     private static readonly HashSet<string> s_TargetOwn =
         ["BoneIndices", "Normal", "Tangent", "Binormal", "BinormalSign", "VisInfo", "RadiosityTexCoord", "InstanceUserData0", "InstanceUserData1"];
 
-    // Frostbite 2013's materials are authored for its own lighting, on a larger scale than Frostbite 2's: the median
-    // SpecularScale of a level's materials is 2.5 against 0.3 over Frostbite 2's own, and SmoothnessScale 2.0 against
-    // 1.0. Taken as they are, every surface reflects the sky about eight times as strongly as the target's own do, and
-    // the level reads milky white. The g-buffer holds the square root of the specular.
-    private static readonly string s_Smoothness = Literal(1f / 2f), s_Specular = Literal(MathF.Sqrt(0.3f / 2.5f));
+    // The deferred passes of both engines read the g-buffer alike but for the smoothness: a specular power of
+    // 2^(12s + 1) here, 2^(10s + 1) in Frostbite 2. The specular is taken as it is.
+    private static readonly string s_Smoothness = Literal(12f / 10f);
 
     /// <summary>The source's g-buffer pixel shader for the target's solution, or null with the reason it does not translate.</summary>
     public static TranslatedPixelShader? Translate(ShaderSolutionPixel p_Source, ShaderSolutionPixel p_Target, out string? p_Failure)
@@ -392,21 +390,17 @@ internal static class PixelShaderTranslation
         return p_Interface.ConstantBuffers.FirstOrDefault(p_B => p_B.Name == s_Name)?.Variables.Select(p_V => (p_V.Name, p_V.Offset)).ToHashSet();
     }
 
-    /// <summary>The program with the smoothness and the specular on Frostbite 2's scale.</summary>
+    /// <summary>The program with the smoothness on Frostbite 2's scale. What goes over 1 is cut by the target's format, as here.</summary>
     private static AnchoredProgram? Scale(AnchoredProgram p_Program, out string? p_Failure)
     {
-        var s_Additions = new List<ShaderNodeAddition>();
-        var s_Edits = new List<ShaderEdit>();
-        foreach (var (s_Register, s_Scale) in new[] { ("o0", s_Smoothness), ("o1", s_Specular) })
+        if (p_Program.Graph.Outputs.FirstOrDefault(p_O => p_O is { Register: "o0", Lane: "w" }) is not { } s_Output)
         {
-            if (p_Program.Graph.Outputs.FirstOrDefault(p_O => p_O.Register == s_Register && p_O.Lane == "w") is not { } s_Output)
-                continue;
-
-            s_Additions.Add(new ShaderNodeAddition($"scaled_{s_Register}", "mul", ["x"], [Argument("a", s_Output.Source), Argument("b", s_Scale)]));
-            s_Edits.Add(new ShaderEdit("output", $"{s_Register}.w", Sources: [$"+scaled_{s_Register}:x"]));
+            p_Failure = null;
+            return p_Program;
         }
 
-        return PixelGraphEdit.Change(p_Program, s_Edits, s_Additions, null, out p_Failure);
+        return PixelGraphEdit.Change(p_Program, [new ShaderEdit("output", "o0.w", Sources: ["+smoothness:x"])],
+            [new ShaderNodeAddition("smoothness", "mul", ["x"], [Argument("a", s_Output.Source), Argument("b", s_Smoothness)])], null, out p_Failure);
     }
 
     /// <summary>

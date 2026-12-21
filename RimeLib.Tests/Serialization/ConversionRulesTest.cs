@@ -150,13 +150,13 @@ public class ConversionRulesTest
     }
 
     [Fact]
-    public void AllowsTenTimesTheExposure()
+    public void KeepsTheExposureLimits()
     {
         var s_Tonemap = new fb.Render.TonemapComponentData { InstanceId = new DataContainerId.Guid(s_Primary), MaxExposure = 3, MinExposure = 1 };
 
         var s_Converted = Assert.IsType<fb.TonemapComponentData>(Conversion().Convert(Partition(s_Tonemap)).PrimaryInstance);
 
-        Assert.Equal((30f, 1f), (s_Converted.MaxExposure, s_Converted.MinExposure));
+        Assert.Equal((3f, 1f), (s_Converted.MaxExposure, s_Converted.MinExposure));
     }
 
     [Fact]
