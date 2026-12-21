@@ -133,6 +133,7 @@ namespace RimeLib.Cmd.Contexts
             if (EngineInterfaceRegistry.IsSupported<IPartitionConverter>(s_EngineType))
             {
                 RegisterCommand<ReferenceExistingPartitionCommand>();
+                RegisterCommand<ReferenceBundlePartitionsCommand>();
             }
 
             RegisterCommand<RemovePartitionCommand>();

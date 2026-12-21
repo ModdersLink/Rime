@@ -263,6 +263,8 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<SetCollisionObjectCommand>();
             RegisterCommand<SetLightEmitterCommand>();
             RegisterCommand<ScatterMeshesCommand>();
+            RegisterCommand<CloneBundlesCommand>();
+            RegisterCommand<ConvertBundleCommand>();
         }
 
         public void AddCasTocChunk(GUID p_Id, Sha1 p_Sha1)
