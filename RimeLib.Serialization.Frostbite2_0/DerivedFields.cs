@@ -162,7 +162,9 @@ public class DerivedFields : IDerivedFields
     /// BF3's dynamic models hold their part in Part and have no components: all 211 of its own, with a runtime component
     /// count of 0. Frostbite 2013 has no Part, so its part comes as a component. ClientDynamicModelEntity deletes no
     /// components, so each one the game made kept its entity bus after the level went, and the level's data bus table with
-    /// it, which crashed the next level's load. The part goes into Part and the rest, a light on a hung lamp say, goes.
+    /// it, which crashed the next level's load. The part goes into Part. A light, on its own or in the part as a hung lamp has
+    /// it, stays as the model's only kind of component: a newer VU deletes those with the model, where BF3 itself would
+    /// still crash. The rest goes.
     /// </summary>
     private static void HoldParts(DatabasePartitionBase p_Partition, ConversionReport p_Report)
     {
@@ -174,16 +176,25 @@ public class DerivedFields : IDerivedFields
             else if (s_Part != null)
                 ConversionReport.Count(p_Report.Underived, "DynamicModelEntityData.Components: a part beside the one in Part, left out");
 
-            foreach (var s_Left in s_Model.Components.Where(p_C => !ReferenceEquals(p_C, s_Part)))
+            var s_Lights = s_Model.Components.Where(p_C => Find(p_Partition, p_C) is LightComponentData).ToList();
+            foreach (var s_Left in s_Model.Components.Where(p_C => !ReferenceEquals(p_C, s_Part) && !s_Lights.Contains(p_C)))
                 ConversionReport.Count(p_Report.Underived, $"DynamicModelEntityData.Components: a {Find(p_Partition, s_Left)?.GetType().Name ?? "component"}, which a dynamic model never has, left out");
             if (s_Model.Part.IsNull() ? false : Find(p_Partition, s_Model.Part) is PartComponentData { Components.Count: > 0 } s_Held)
             {
-                foreach (var s_Under in s_Held.Components)
+                foreach (var s_Light in s_Held.Components.Where(p_C => Find(p_Partition, p_C) is LightComponentData))
+                {
+                    var s_Data = (LightComponentData)Find(p_Partition, s_Light)!;
+                    s_Data.Transform = LevelComposer.ToWorld(s_Data.Transform, s_Held.Transform);
+                    s_Lights.Add(s_Light);
+                }
+                foreach (var s_Under in s_Held.Components.Where(p_C => !s_Lights.Contains(p_C)))
                     ConversionReport.Count(p_Report.Underived, $"PartComponentData.Components: a {Find(p_Partition, s_Under)?.GetType().Name ?? "component"} in a dynamic model's part, which the game never makes, left out");
                 s_Held.Components.Clear();
             }
 
             s_Model.Components.Clear();
+            foreach (var s_Light in s_Lights)
+                s_Model.Components.Add(s_Light);
         }
     }
 

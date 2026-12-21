@@ -276,7 +276,7 @@ public class LevelComposer : ILevelComposer
     private static LinearTransform Identity() => new() { right = new Vec3 { x = 1 }, up = new Vec3 { y = 1 }, forward = new Vec3 { z = 1 }, trans = new Vec3() };
 
     /// <summary>A transform relative to a frame, in the frame's parent.</summary>
-    private static LinearTransform ToWorld(LinearTransform p_Local, LinearTransform p_Frame)
+    internal static LinearTransform ToWorld(LinearTransform p_Local, LinearTransform p_Frame)
     {
         Vec3 Rotate(Vec3 p_V) => new()
         {
