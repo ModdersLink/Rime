@@ -71,8 +71,98 @@ public class LevelComposer : ILevelComposer
         var s_ModeValues = s_ModePartition != null ? InterfaceValues(s_ModePartition) : new Dictionary<int, string>();
         var s_ModeFrames = s_ModePartition != null ? InterfaceFrames(p_SourceGame, s_ModePartition) : new Dictionary<int, LinearTransform>();
 
-        return Build(p_Name, p_TemplateGame, p_Template, s_TemplateWorld, s_SourceLinks, s_ModeValues, s_ModeFrames, p_Parts, p_Fields, p_Log);
+        var s_Fields = new Dictionary<int, int>(p_Fields);
+        if (s_ModePartition != null)
+        {
+            foreach (var (s_Field, s_From) in SetupLinks(s_ModePartition).Where(p_L => s_SourceLinks.ContainsKey(p_L.Value) && !s_SourceLinks.ContainsKey(p_L.Key)))
+                s_Fields.TryAdd(s_Field, s_From);
+            PairTransforms(s_Fields, p_TemplateGame, p_Template, p_SourceGame, s_ModePartition);
+        }
+        PairLinks(s_Fields, p_TemplateGame, p_Template, s_TemplateWorld, s_SourceLinks, p_Parts);
+        foreach (var (s_Field, s_From) in s_Fields.Where(p_F => !p_Fields.ContainsKey(p_F.Key)))
+            p_Log.WriteLine($"FIELD {s_Field} is the source's {s_From}");
+
+        return Build(p_Name, p_TemplateGame, p_Template, s_TemplateWorld, s_SourceLinks, s_ModeValues, s_ModeFrames, p_Parts, s_Fields, p_Log);
     }
+
+    /// <summary>By a setup's link field, the interface field a mode's sub-world passes it on as: the setups' own fields are alike in both games.</summary>
+    private static Dictionary<int, int> SetupLinks(DatabasePartitionBase p_Mode)
+    {
+        var s_Fields = new Dictionary<int, int>();
+        if (InterfaceRef(p_Mode.PrimaryInstance) is not { } s_Interface)
+            return s_Fields;
+
+        foreach (var s_Link in Items(p_Mode.PrimaryInstance, "LinkConnections"))
+        {
+            if (Field(s_Link, "Target") is CtrRefBase s_Target && SameRef(s_Target, s_Interface))
+                s_Fields.TryAdd((int)Field(s_Link, "SourceFieldId")!, (int)Field(s_Link, "TargetFieldId")!);
+        }
+        return s_Fields;
+    }
+
+    /// <summary>
+    /// Pairs a link field of the template's that the source has under no name known with the one left of the source's to
+    /// objects of the same type, the one with the most alike number of them.
+    /// </summary>
+    private static void PairLinks(Dictionary<int, int> p_Fields, IEngineMounter p_TemplateGame, DatabasePartitionBase p_TemplatePartition, SubWorldData p_Template,
+        IReadOnlyDictionary<int, List<CtrRefBase>> p_SourceLinks, IReadOnlyList<DatabasePartitionBase> p_Parts)
+    {
+        var s_Types = p_Parts.SelectMany(p_P => p_P.Instances.Select(p_I => (Key: Key(p_P.PartitionGuid, p_I.InstanceId), p_I.GetType().Name))).ToDictionary(p_O => p_O.Key, p_O => p_O.Name);
+        var s_Groups = p_Template.LinkConnections.GroupBy(p_L => p_L.SourceFieldId).ToList();
+        var s_Taken = s_Groups.Select(p_G => p_Fields.GetValueOrDefault(p_G.Key, p_G.Key)).ToHashSet();
+        foreach (var s_Group in s_Groups.Where(p_G => !p_Fields.ContainsKey(p_G.Key) && !p_SourceLinks.ContainsKey(p_G.Key)))
+        {
+            if (Find(p_TemplateGame, p_TemplatePartition, s_Group.First().Target) is not { } s_Object)
+                continue;
+
+            var s_Alike = p_SourceLinks.Where(p_L => !s_Taken.Contains(p_L.Key) && p_L.Value.TrueForAll(p_T =>
+                    s_Types.GetValueOrDefault(Key(p_T.PartitionGuid, new DataContainerId.Guid(PartitionConversion.InstanceGuid(p_T.PartitionGuid, p_T.InstanceId)))) == s_Object.GetType().Name))
+                .OrderBy(p_L => System.Math.Abs(p_L.Value.Count - s_Group.Count())).ThenBy(p_L => p_L.Key).Select(p_L => (int?)p_L.Key).FirstOrDefault();
+            if (s_Alike is not { } s_From)
+                continue;
+
+            p_Fields[s_Group.Key] = s_From;
+            s_Taken.Add(s_From);
+        }
+    }
+
+    /// <summary>Pairs each interface field of the template's that places a camera with the source's that does, in their order.</summary>
+    private static void PairTransforms(Dictionary<int, int> p_Fields, IEngineMounter p_TemplateGame, DatabasePartitionBase p_Template, IEngineMounter p_SourceGame, DatabasePartitionBase p_Mode)
+    {
+        foreach (var (s_Field, s_From) in Cameras(p_TemplateGame, p_Template).Zip(Cameras(p_SourceGame, p_Mode)))
+            p_Fields.TryAdd(s_Field, s_From);
+    }
+
+    /// <summary>The fields of a sub-world's interface that a setup of it places a camera by.</summary>
+    private static List<int> Cameras(IEngineMounter p_Game, DatabasePartitionBase p_SubWorld)
+    {
+        var s_Fields = new List<int>();
+        foreach (var (s_Connection, s_Object) in Fed(p_Game, p_SubWorld))
+        {
+            if (Field(s_Object, "Blueprint") is not CtrRefBase s_Blueprint || !p_Game.TryGetPartitionByGuid(s_Blueprint.PartitionGuid, out var s_Name, out _) || Parse(p_Game, s_Name) is not { } s_Setup)
+                continue;
+
+            var s_Id = (int)Field(s_Connection, "TargetFieldId")!;
+            if (Fed(p_Game, s_Setup).Any(p_F => (int)Field(p_F.Connection, "SourceFieldId")! == s_Id && p_F.Object.GetType().Name == nameof(CameraEntityData)))
+                s_Fields.Add((int)Field(s_Connection, "SourceFieldId")!);
+        }
+        return s_Fields;
+    }
+
+    /// <summary>What a blueprint's interface feeds, with the connection.</summary>
+    private static IEnumerable<(object Connection, DataContainerBase Object)> Fed(IEngineMounter p_Game, DatabasePartitionBase p_Blueprint)
+    {
+        if (InterfaceRef(p_Blueprint.PrimaryInstance) is not { } s_Interface)
+            yield break;
+
+        foreach (var s_Connection in Items(p_Blueprint.PrimaryInstance, "PropertyConnections"))
+        {
+            if (Field(s_Connection, "Source") is CtrRefBase s_Source && SameRef(s_Source, s_Interface) && Field(s_Connection, "Target") is CtrRefBase s_Target && Find(p_Game, p_Blueprint, s_Target) is { } s_Object)
+                yield return (s_Connection, s_Object);
+        }
+    }
+
+    private static IEnumerable<object> Items(object p_Object, string p_Field) => (Field(p_Object, p_Field) as IEnumerable ?? Array.Empty<object>()).Cast<object>();
 
     /// <summary>
     /// The template's sub-world holding its setups, each output link of theirs to the linked

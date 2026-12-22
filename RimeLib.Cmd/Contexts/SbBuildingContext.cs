@@ -173,26 +173,30 @@ namespace RimeLib.Cmd.Contexts
         /// </summary>
         internal bool TranslateShaders { get; set; }
 
-        /// <summary>The light at each of the source level's light probes (set_light_probes); null to leave its lighting assets out.</summary>
+        /// <summary>The light at each of the source level's light probes (set_light_probes); null to leave its lighting assets out unless its radiosity is live.</summary>
         internal byte[]? LightProbes { get; set; }
 
         /// <summary>The source partitions whose objects go with what breaks near them (let_go), in lower case.</summary>
         internal HashSet<string> LetGo { get; } = new();
 
-        /// <summary>The target's object converted levels' collision boxes are made from (set_collision_object); null to leave them out.</summary>
-        internal string? CollisionObject { get; set; }
-
-        /// <summary>The target's emitter converted effects' lights are made from (set_light_emitter); null to leave them out.</summary>
-        internal string? LightEmitter { get; set; }
-
         /// <summary>The source's meshes its terrain scatters (scatter_meshes), in lower case, with the target's instancing methods they are drawn with.</summary>
         internal Dictionary<string, HashSet<int>> ScatteredMeshes { get; } = new();
+
+        /// <summary>The source's meshes its effects throw (throw_meshes).</summary>
+        internal HashSet<string> ThrownMeshes { get; } = new(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>Those of <see cref="ScatteredMeshes"/> a converted closure carried the shaders over for, as the target names them, in lower case.</summary>
         internal HashSet<string> DrawnScatteredMeshes { get; } = new();
 
         /// <summary>The meshes lit by baked lightmaps (set_lightmaps); null for none, all lit by the probes.</summary>
         internal byte[]? Lightmaps { get; set; }
+
+        /// <summary>Where the levels converted place the meshes a lightmap can light, and those of the meshes, by partition, whose shaders take one.</summary>
+        internal List<RimeLib.Serialization.Conversion.MeshPlacement> LitPlacements { get; } = new();
+        internal HashSet<GUID> LightmappedMeshes { get; } = new();
+
+        /// <summary>The target's shaders, by key, that converted ones are drawn as and that have lightmapped solutions.</summary>
+        internal HashSet<uint> LightmappedTemplates { get; } = new();
 
         /// <summary>Whether converted levels keep the radiosity their own game solves as it runs (set_live_radiosity) in place of baked light.</summary>
         internal bool LiveRadiosity { get; set; }
@@ -259,9 +263,8 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<SetLightProbesCommand>();
             RegisterCommand<SetLightmapsCommand>();
             RegisterCommand<SetLiveRadiosityCommand>();
+            RegisterCommand<ThrowMeshesCommand>();
             RegisterCommand<LetGoCommand>();
-            RegisterCommand<SetCollisionObjectCommand>();
-            RegisterCommand<SetLightEmitterCommand>();
             RegisterCommand<ScatterMeshesCommand>();
             RegisterCommand<CloneBundlesCommand>();
             RegisterCommand<ConvertBundleCommand>();

@@ -169,6 +169,23 @@ public sealed class PartitionConversion
     public void DeriveAcross(IReadOnlyCollection<DatabasePartitionBase> p_Converted, Func<GUID, DatabasePartitionBase?>? p_Earlier = null) =>
         m_Derived?.DeriveAcross(p_Converted, p_Earlier ?? (_ => null), PartScales ?? (_ => null), Report);
 
+    /// <summary>
+    /// Has the objects that hang on walls that break, wherever they are placed, go with them (<see cref="IDerivedFields.Hanging"/>);
+    /// before <see cref="DeriveAcross"/>, which counts their states. Which ones.
+    /// </summary>
+    public IReadOnlyList<DatabasePartitionBase> LetHangingGo(IReadOnlyCollection<DatabasePartitionBase> p_Converted, Func<GUID, DatabasePartitionBase?>? p_Earlier,
+        Func<string, IReadOnlyDictionary<int, PartPlacement>?> p_Placements, Func<string, (System.Numerics.Vector3 Min, System.Numerics.Vector3 Max)?> p_Bounds)
+    {
+        var s_Hanging = m_Derived?.Hanging(p_Converted, p_Earlier ?? (_ => null), p_Placements, p_Bounds) ?? [];
+        foreach (var s_Object in s_Hanging)
+            m_Derived!.LetGo(s_Object, Report);
+        return s_Hanging;
+    }
+
+    /// <summary>Where the converted worlds place the meshes that a lightmap can light; before <see cref="PlaceMembers"/>, which takes some out of their groups.</summary>
+    public IReadOnlyList<MeshPlacement> LitPlacements(IReadOnlyCollection<DatabasePartitionBase> p_Converted, Func<GUID, DatabasePartitionBase?>? p_Earlier,
+        Func<string, IReadOnlyDictionary<int, PartPlacement>?> p_Placements) => m_Derived?.LitPlacements(p_Converted, p_Earlier ?? (_ => null), p_Placements) ?? [];
+
     /// <summary>The hinges between an object and the world that the target keeps in the object's physics resource, taken out of the converted partitions.</summary>
     public IReadOnlyList<WorldHinge> TakeHinges(IReadOnlyCollection<DatabasePartitionBase> p_Converted, Func<GUID, DatabasePartitionBase?>? p_Earlier = null) =>
         m_Derived?.TakeHinges(p_Converted, p_Earlier ?? (_ => null), Report) ?? [];
@@ -181,12 +198,12 @@ public sealed class PartitionConversion
         Func<int, GroupMember?> p_Members, Func<string, IReadOnlyDictionary<int, PartPlacement>?> p_Placements, Action<string> p_Log) =>
         m_Derived?.PlaceMembers(p_Converted, p_Earlier ?? (_ => null), p_Members, p_Placements, p_Log) ?? new Dictionary<string, IReadOnlyList<PartSpan>>();
 
-    /// <summary>Places an object that is only its physics in a converted world part; null for a target without a way to.</summary>
-    public (string Physics, string Template)? PlaceCollision(DatabasePartitionBase p_WorldPart, DatabasePartitionBase p_Object, string p_Name, GUID p_Guid) =>
-        m_Derived?.PlaceCollision(p_WorldPart, p_Object, p_Name, p_Guid);
+    /// <summary>Places an object that is only its physics in a converted world part; null for a target without a way to, or without a mesh for it.</summary>
+    public (DatabasePartitionBase Object, string Physics)? PlaceCollision(DatabasePartitionBase p_WorldPart, IEnumerable<DatabasePartitionBase> p_Partitions, string p_Name, GUID p_Guid) =>
+        m_Derived?.PlaceCollision(p_WorldPart, p_Partitions, p_Name, p_Guid);
 
-    /// <summary>Has an emitter entity of a converted effect be a light like the target's emitter given.</summary>
-    public void Light(DatabasePartitionBase p_Effect, EffectLight p_Light, DatabasePartitionBase p_Emitter) => m_Derived?.Light(p_Effect, p_Light, p_Emitter);
+    /// <summary>Has an emitter entity of a converted effect be a light.</summary>
+    public void Light(DatabasePartitionBase p_Effect, EffectLight p_Light) => m_Derived?.Light(p_Effect, p_Light);
 
     /// <summary>The names of the converted physics assets whose resources the target needs with each part at its index in a list.</summary>
     public IReadOnlySet<string> PartListAssets(IReadOnlyCollection<DatabasePartitionBase> p_Converted, Func<GUID, DatabasePartitionBase?>? p_Earlier = null) =>

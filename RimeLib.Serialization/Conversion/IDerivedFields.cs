@@ -1,3 +1,4 @@
+using System.Numerics;
 using System;
 using System.Collections.Generic;
 using RimeLib.Frostbite.Core;
@@ -21,6 +22,14 @@ public interface IDerivedFields : IEngineInterface
     /// clients only of parts with a state to go to. Nothing else takes them away.
     /// </summary>
     void LetGo(DatabasePartitionBase p_Partition, ConversionReport p_Report);
+
+    /// <summary>The converted partitions whose object hangs on a wall that breaks wherever it is placed: what <see cref="LetGo"/> is for.</summary>
+    IReadOnlyList<DatabasePartitionBase> Hanging(IReadOnlyCollection<DatabasePartitionBase> p_Partitions, Func<GUID, DatabasePartitionBase?> p_Earlier,
+        Func<string, IReadOnlyDictionary<int, PartPlacement>?> p_Placements, Func<string, (Vector3 Min, Vector3 Max)?> p_Bounds);
+
+    /// <summary>Where the worlds among the converted partitions place the meshes that a lightmap can light.</summary>
+    IReadOnlyList<MeshPlacement> LitPlacements(IReadOnlyCollection<DatabasePartitionBase> p_Partitions, Func<GUID, DatabasePartitionBase?> p_Earlier,
+        Func<string, IReadOnlyDictionary<int, PartPlacement>?> p_Placements);
 
     /// <summary>
     /// Sets the fields that depend on other partitions, such as those of a level's layers, on
@@ -51,19 +60,18 @@ public interface IDerivedFields : IEngineInterface
         Func<int, GroupMember?> p_Members, Func<string, IReadOnlyDictionary<int, PartPlacement>?> p_Placements, Action<string> p_Log);
 
     /// <summary>
-    /// Makes an object of the engine one that is only its physics, under the name and GUID given, and places it in the
+    /// Makes an object that is only its physics, under the name and GUID given, and places it in the
     /// world part: what stands in for collision boxes the engine has no entity for. Nothing of it is drawn.
     /// </summary>
-    /// <param name="p_Object">A static object of the engine with physics of one part, whose instances become the new one's.</param>
-    /// <returns>The name the physics resource with the boxes has to have, and that of the object's own it is made from.</returns>
-    (string Physics, string Template) PlaceCollision(DatabasePartitionBase p_WorldPart, DatabasePartitionBase p_Object, string p_Name, GUID p_Guid);
+    /// <param name="p_Partitions">What the level has by then: the object needs a mesh, drawn or not.</param>
+    /// <returns>The object, and the name the physics resource with the boxes has to have; null if there is no mesh to give it.</returns>
+    (DatabasePartitionBase Object, string Physics)? PlaceCollision(DatabasePartitionBase p_WorldPart, IEnumerable<DatabasePartitionBase> p_Partitions, string p_Name, GUID p_Guid);
 
     /// <summary>
-    /// Has an emitter entity of a converted effect be a light: gives it a copy of one of the engine's own emitters that
-    /// are only a light, with this one's color, radius and course.
+    /// Has an emitter entity of a converted effect be a light: gives it an emitter that is only a
+    /// light, with this one's color, radius and course.
     /// </summary>
-    /// <param name="p_Emitter">The partition of the engine's emitter, whose instances become the copy's.</param>
-    void Light(DatabasePartitionBase p_Effect, EffectLight p_Light, DatabasePartitionBase p_Emitter);
+    void Light(DatabasePartitionBase p_Effect, EffectLight p_Light);
 
     /// <summary>
     /// The names of the physics assets the target takes parts out of by their place in a list, a debris

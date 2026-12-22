@@ -1,45 +1,81 @@
 using System;
 using System.Diagnostics;
 using System.IO;
-using Newtonsoft.Json;
+using System.Linq;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
+using RimeLib.Content.Mounting;
+using RimeLib.Frostbite;
 
 namespace RimeLib.Cmd.Commands.Base
 {
-    /// <summary>Builds a level of another engine's game for this one from a <see cref="LevelPort"/>, by running the commands it stands for.</summary>
-    [CommandDescription("Builds another engine's level for this one from a port recipe (.json), such as a Battlefield 4 level for Battlefield 3.")]
+    /// <summary>
+    /// Builds a level of another engine's game for this one: works out from the two mounted games what the level needs
+    /// (<see cref="LevelPortReader"/>) and runs the commands that takes.
+    /// </summary>
+    [CommandDescription("Builds another engine's level for this one, such as a Battlefield 4 level for Battlefield 3. Mount both games with automount first.")]
     public class PortLevelCommand : Command
     {
-        [CommandArgument(Description = "The recipe .json; the files it names are relative to it.")]
-        public FileInfo? Recipe { get; set; }
+        [CommandArgument(Description = "The level to convert, e.g. levels/mp/mp_prison/mp_prison.")]
+        public string? Source { get; set; }
+
+        [CommandArgument(Description = "The level of the target game to take what the source has no counterpart of from, such as its game mode, UI and weapons, e.g. levels/mp_subway/mp_subway.")]
+        public string? Template { get; set; }
 
         [CommandArgument(Description = "The folder to write the superbundle under.")]
         public string? Output { get; set; }
 
-        [CommandArgument(Description = "Only list the commands it stands for.", Optional = true)]
+        [CommandArgument(Description = "Only list the commands it runs.", Optional = true)]
         public bool List { get; set; }
+
+        [CommandArgument(Description = "The game mode to build, as the template names it.", Optional = true)]
+        public string Mode { get; set; } = "TeamDeathmatch";
 
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
         {
-            if (Recipe is not { Exists: true } || string.IsNullOrWhiteSpace(Output))
+            if (string.IsNullOrWhiteSpace(Source) || string.IsNullOrWhiteSpace(Template) || string.IsNullOrWhiteSpace(Output))
             {
-                p_Writer.WriteLine("usage: port_level <recipe.json> <output folder> [list]");
+                p_Writer.WriteLine("usage: port_level <level> <template level> <output folder> [list] [mode]");
                 return false;
             }
 
-            var s_Port = JsonConvert.DeserializeObject<LevelPort>(File.ReadAllText(Recipe.FullName),
-                new JsonSerializerSettings { MissingMemberHandling = MissingMemberHandling.Error, ObjectCreationHandling = ObjectCreationHandling.Replace })!;
+            var s_Base = (BaseContext)p_Context;
+            (int Id, IEngineMounter Game) Holding(string p_Level, EngineType p_Engine) => s_Base.GetMounters()
+                .Where(p_M => p_M.Value.GetEngineType() == p_Engine && p_M.Value.TryGetPartition(p_Level.ToLowerInvariant(), out _))
+                .Select(p_M => (p_M.Key, p_M.Value)).FirstOrDefault();
+
+            var (s_SourceId, s_Source) = Holding(Source, EngineType.Frostbite2013_2);
+            var (s_TargetId, s_Target) = Holding(Template, EngineType.Frostbite2_0);
+            if (s_Source == null || s_Target == null)
+            {
+                p_Writer.WriteLine($"No mounted game has '{(s_Source == null ? Source : Template)}'.");
+                return false;
+            }
+
+            LevelPort s_Port;
+            var s_Watch = Stopwatch.StartNew();
+            try
+            {
+                s_Port = new LevelPortReader(s_Source, s_Base.PartitionsOf(s_Source).Reader, s_Target, s_Base.PartitionsOf(s_Target).Reader).Read(Source, Template, Mode, p_Writer);
+            }
+            catch (InvalidDataException s_Ex)
+            {
+                p_Writer.WriteLine(s_Ex.Message);
+                return false;
+            }
+
+            p_Writer.WriteLine($"  took {s_Watch.Elapsed.TotalSeconds:0.0} s");
+            (s_Port.SourceGame, s_Port.TargetGame) = (s_SourceId, s_TargetId);
             var s_Context = p_Context;
-            foreach (var s_Command in s_Port.Commands(Output, Recipe.DirectoryName!))
+            foreach (var s_Command in s_Port.Commands(Output))
             {
                 p_Writer.WriteLine($"> {s_Command}");
                 if (List)
                     continue;
 
-                var s_Watch = Stopwatch.StartNew();
+                s_Watch.Restart();
                 var s_Done = s_Context.ProcessCommand(s_Command, p_Writer, out var s_Next);
-                p_Writer.WriteLine($"[time] {s_Watch.Elapsed.TotalSeconds:0.0}s");
+                p_Writer.WriteLine($"  took {s_Watch.Elapsed.TotalSeconds:0.0} s");
                 if (!s_Done || s_Next == null)
                 {
                     p_Writer.WriteLine($"port_level stopped: this command failed, see above: {s_Command}");
