@@ -46,6 +46,10 @@ namespace RimeLib.Cmd.Commands.Base
                     return false;
                 }
 
+                // What a long step leaves behind is given back before the next one, which may need as much.
+                if (s_Watch.Elapsed.TotalSeconds > 10)
+                    GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, true, true);
+
                 s_Context = s_Next;
             }
 

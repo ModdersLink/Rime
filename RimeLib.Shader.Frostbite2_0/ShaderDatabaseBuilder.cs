@@ -67,6 +67,12 @@ public class ShaderDatabaseBuilder : IShaderDatabaseBuilder
         return s_Container.Value;
     }
 
+    public void Release()
+    {
+        lock (m_Kept)
+            m_Kept.Clear();
+    }
+
     private static byte[] Write(ShaderDatabaseContainer p_Container) => p_Container.Serialize(out var s_Data) ? s_Data : [];
 
     public byte[] RoundTrip(byte[] p_Data) => Write(Read(p_Data));

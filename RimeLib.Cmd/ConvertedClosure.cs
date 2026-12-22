@@ -1168,6 +1168,9 @@ namespace RimeLib.Cmd
             var s_Dropped = p_Converted.Sum(p_C => s_Bindings.Rebind(p_C.Partition, s_StandingIn).Count);
             p_Log.WriteLine($"Shaders: {s_StandingIn.Count} stood in for, {s_Translated.Count} translated, {s_Undrawn.Count} transparent ones not drawn, {s_Choices.Plainly} of them by the most used diffuse shader, {s_Choices.Owned} of the target's own for drawing more; " +
                 $"{s_Skinned.Count} used by skinned meshes, {s_Composite.Count} by composite ones; {s_Dropped} parameter(s) the stand-ins do not take dropped.");
+            // Nothing looks into the shader databases one by one until the next bundle is converted.
+            s_GameIndex.Builder.Release();
+            s_SourceIndex.Builder.Release();
             return s_StandingIn.Values.Select(p_S => s_Game.TryGetPartitionByGuid(p_S.Shader.Partition, out var s_Name, out _) ? s_Name : null)
                 .OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }

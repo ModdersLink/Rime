@@ -110,7 +110,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
     }
 
     public byte[] ConvertTranslated(byte[] p_Source, IReadOnlyList<TranslatedShader> p_Shaders, byte[] p_Template, EngineType p_Target,
-        Func<string, string> p_MoveName, TextWriter p_Log, IReadOnlyList<byte[]>? p_MoreTemplates = null, Func<uint, bool>? p_Used = null)
+        Func<string, string> p_MoveName, TextWriter p_Log, IEnumerable<byte[]>? p_MoreTemplates = null, Func<uint, bool>? p_Used = null)
     {
         if (p_Target != EngineType.Frostbite2_0)
             throw new NotSupportedException($"shaders are converted to Frostbite 2 only, not {p_Target}");
@@ -119,11 +119,15 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
         s_Source.Deserialize(p_Source);
         var s_Template = new BaseContainer();
         s_Template.Deserialize(p_Template);
-        // A mesh draws with the solution for its declaration, which another of the target's databases may hold.
+        // A mesh draws with the solution for its declaration, which another of the target's databases may hold. Of those
+        // only the templates are kept: the databases are too big to hold them all.
+        var s_TemplateKeys = p_Shaders.Select(p_S => p_S.TemplateKey).ToHashSet();
         var s_More = (p_MoreTemplates ?? []).Select(p_D =>
         {
             var s_Container = new BaseContainer();
             s_Container.Deserialize(p_D);
+            foreach (var s_Database in s_Container.Databases.Values)
+                s_Database.KeepOnly(s_TemplateKeys);
             return s_Container;
         }).ToList();
 

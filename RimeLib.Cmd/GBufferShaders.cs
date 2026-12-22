@@ -4,6 +4,7 @@ using System.Linq;
 using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite.Core;
+using RimeLib.IO;
 using RimeLib.Serialization;
 using RimeLib.Shader;
 
@@ -17,7 +18,10 @@ namespace RimeLib.Cmd
 
         private readonly ShaderDatabaseIndex m_Source, m_Target;
         private readonly string? m_SourceLevel;
-        private readonly Dictionary<(ShaderDatabaseIndex, string), byte[]> m_Loaded = new();
+        // The databases read before, and the last few of them in memory: together they are gigabytes.
+        private const int c_InMemory = 3;
+        private readonly Dictionary<(ShaderDatabaseIndex, string), SpooledBytes> m_Loaded = new();
+        private readonly LinkedList<((ShaderDatabaseIndex, string) Key, byte[] Data)> m_InMemory = new();
         private readonly Dictionary<(bool Source, uint Key), (string Database, List<ShaderSolutionPixel> Pixels)?> m_Read = new();
         private readonly Dictionary<(uint Source, uint Template), bool> m_Translates = new();
 
@@ -91,6 +95,32 @@ namespace RimeLib.Cmd
             return m_Translates[s_Key] = 2 * s_Taking > s_Templates.Count;
         }
 
+        private byte[] Data((ShaderDatabaseIndex, string) p_Key, Func<byte[]> p_Load)
+        {
+            var s_Node = m_InMemory.First;
+            while (s_Node != null && s_Node.Value.Key != p_Key)
+                s_Node = s_Node.Next;
+
+            if (s_Node != null)
+            {
+                m_InMemory.Remove(s_Node);
+            }
+            else
+            {
+                byte[] s_Data;
+                if (m_Loaded.TryGetValue(p_Key, out var s_Loaded))
+                    s_Data = s_Loaded.ToArray();
+                else
+                    m_Loaded[p_Key] = new SpooledBytes(s_Data = p_Load());
+                s_Node = new((p_Key, s_Data));
+                if (m_InMemory.Count == c_InMemory)
+                    m_InMemory.RemoveLast();
+            }
+
+            m_InMemory.AddFirst(s_Node);
+            return s_Node.Value.Data;
+        }
+
         // The source level's own databases first: another level's holds the shader compiled for its own use, and that
         // compile is not the one this level's materials draw with.
         private (string Database, List<ShaderSolutionPixel> Pixels)? Read(bool p_Source, uint p_Key)
@@ -107,10 +137,7 @@ namespace RimeLib.Cmd
                 if (!s_Keys.Contains(p_Key))
                     continue;
 
-                if (!m_Loaded.TryGetValue((s_Index, s_Name), out var s_Data))
-                    m_Loaded[(s_Index, s_Name)] = s_Data = s_Load();
-
-                return m_Read[(p_Source, p_Key)] = (s_Name, s_Index.Builder.GetPixelShaders(s_Data, p_Key)
+                return m_Read[(p_Source, p_Key)] = (s_Name, s_Index.Builder.GetPixelShaders(Data((s_Index, s_Name), s_Load), p_Key)
                     .Where(p_P => p_P.RenderPath == RenderPath && p_P.Outputs == 4).ToList());
             }
 
