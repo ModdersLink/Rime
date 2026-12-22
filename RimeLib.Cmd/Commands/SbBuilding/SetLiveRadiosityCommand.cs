@@ -10,7 +10,7 @@ namespace RimeLib.Cmd.Commands.SbBuilding
     /// in the source's own atlas, and the level's partition has to keep its shader database, whose colours the light
     /// bounces off. The level must not point its static light at baked textures, which the game would show instead.
     /// </summary>
-    [CommandDescription("Has converted closures keep their level's live radiosity in place of baked light. Needs set_light_probes and set_lightmaps.")]
+    [CommandDescription("Has converted closures keep their level's live radiosity in place of baked light; set_light_probes is not needed then.")]
     public class SetLiveRadiosityCommand : Command
     {
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)

@@ -351,6 +351,84 @@ public class DerivedFieldsTest
         Assert.Equal(8u, ((fb.StaticModelGroupEntityData)s_Converted.PrimaryInstance).NetworkIdCount);
     }
 
+    /// <summary>A sign hangs on a wall 4 wide and 3 high that breaks in a circle of 1.5 around its middle.</summary>
+    [Theory]
+    [InlineData(0, 1.5f, 0.2f, true)]
+    [InlineData(0, 1.5f, 0.5f, false)] // in front of it, not on it
+    [InlineData(0, 0.5f, 0.2f, false)] // stands on the floor
+    [InlineData(1.4f, 1.5f, 0.2f, false)] // half of it stays
+    public void FindsWhatHangsOnAWallThatBreaks(float p_X, float p_Y, float p_Z, bool p_Hangs)
+    {
+        static fb.LinearTransform At(float p_X, float p_Y, float p_Z) => new() { right = new() { x = 1 }, up = new() { y = 1 }, forward = new() { z = 1 }, trans = new() { x = p_X, y = p_Y, z = p_Z } };
+        var s_Volume = new fb.DestructionVolumeData { BoundingBox = new() { min = new() { x = -2, z = -0.1f }, max = new() { x = 2, y = 3, z = 0.1f } } };
+        s_Volume.Impacts.Add(new() { y = 1.5f, w = 1.5f });
+        var s_Wall = Own("wall", Id(10), s_Volume, new fb.BreakablePartComponentData { DestroyNearbyStaticEntities = true });
+
+        var s_Mesh = Own("sign_mesh", Id(20), new fb.RigidMeshAsset { Name = "sign_mesh" });
+        var s_Model = new fb.StaticModelEntityData();
+        s_Model.Mesh.SetValue(Id(20), s_Mesh.PrimaryInstance.InstanceId);
+        var s_Part = new fb.PartComponentData();
+        s_Part.HealthStates.Add(new());
+        var s_Sign = Own("sign", Id(30), s_Model, s_Part);
+
+        DatabasePartitionBase Placed(string p_Name, int p_Id, bool p_World, params (int Object, fb.LinearTransform At)[] p_Objects)
+        {
+            var s_References = p_Objects.Select(p_O => new fb.ReferenceObjectData { BlueprintTransform = p_O.At, Blueprint = new CtrRef<fb.Blueprint>(Id(p_O.Object), new DataContainerId.Guid(Id(p_O.Object + 1))) });
+            return Own(p_Name, Id(p_Id), s_References.Prepend<DataContainerBase>(p_World ? new fb.WorldPartData() : new fb.PrefabBlueprint()).Cast<fb.DataContainer>().ToArray());
+        }
+
+        // The wall is somewhere in the world, not at its origin.
+        var s_World = Placed("level/layer", 40, true, (10, At(100, 5, 0)), (30, At(100 + p_X, 5 + p_Y, p_Z)));
+        System.Collections.Generic.IReadOnlyList<DatabasePartitionBase> Hanging(params DatabasePartitionBase[] p_More) => new DerivedFields().Hanging([s_Wall, s_Mesh, s_Sign, s_World, .. p_More], _ => null, _ => null,
+            p_Mesh => p_Mesh == "sign_mesh" ? (new(-0.5f, -0.4f, -0.05f), new(0.5f, 0.4f, 0.05f)) : null);
+
+        Assert.Equal(p_Hangs ? [s_Sign] : [], Hanging());
+        // Another of it away from the wall, or in a prefab, wherever that is.
+        Assert.Empty(Hanging(Placed("level/other", 50, true, (30, At(0, 1.5f, 0)))));
+        Assert.Empty(Hanging(Placed("prefab", 60, false, (30, At(0, 1.5f, 0)))));
+    }
+
+    /// <summary>A lamp in a prefab turned a quarter, on its own in the world and with edges; and a mesh light only comes to by probes.</summary>
+    [Fact]
+    public void FindsWhereStaticLightFallsOnAMesh()
+    {
+        static fb.LinearTransform At(float p_X, bool p_Turned = false) => new()
+        {
+            right = p_Turned ? new() { z = -1 } : new() { x = 1 }, up = new() { y = 1 }, forward = p_Turned ? new() { x = 1 } : new() { z = 1 }, trans = new() { x = p_X },
+        };
+        DatabasePartitionBase Object(string p_Name, int p_Id, fb.EnlightenType p_Light, out DatabasePartitionBase p_Mesh, params fb.DataContainer[] p_More)
+        {
+            p_Mesh = Own(p_Name + "_mesh", Id(p_Id), new fb.RigidMeshAsset { Name = p_Name + "_mesh", EnlightenType = p_Light });
+            var s_Model = new fb.StaticModelEntityData { Transform = At(0) };
+            s_Model.Mesh.SetValue(Id(p_Id), p_Mesh.PrimaryInstance.InstanceId);
+            var s_Blueprint = new fb.ObjectBlueprint { Name = p_Name };
+            var s_Object = Own(p_Name, Id(p_Id + 1), [s_Blueprint, s_Model, .. p_More]);
+            s_Blueprint.Object.SetValue(Id(p_Id + 1), s_Model.InstanceId);
+            return s_Object;
+        }
+        DatabasePartitionBase Placing(int p_Id, fb.PrefabBlueprint p_Holder, params (DatabasePartitionBase Object, fb.LinearTransform At)[] p_Objects)
+        {
+            var s_References = p_Objects.Select(p_O => new fb.ReferenceObjectData
+                { BlueprintTransform = p_O.At, Blueprint = new CtrRef<fb.Blueprint>(p_O.Object.PartitionGuid, p_O.Object.PrimaryInstance.InstanceId) }).ToList();
+            var s_Partition3 = Own($"placing{p_Id}", Id(p_Id), s_References.Prepend<fb.DataContainer>(p_Holder).ToArray());
+            s_References.ForEach(p_R => p_Holder.Objects.AddRef(new CtrRefBase(Id(p_Id), p_R.InstanceId)));
+            return s_Partition3;
+        }
+
+        var s_Edges = new fb.EdgeModelComponentData();
+        s_Edges.RigidMeshes.AddRef(new CtrRefBase(Id(10), new DataContainerId.Guid(Id(1))));
+        var s_Lamp = Object("lamp", 10, fb.EnlightenType.EnlightenType_Static, out var s_LampMesh);
+        var s_Broken = Object("broken", 20, fb.EnlightenType.EnlightenType_Static, out var s_BrokenMesh, s_Edges);
+        var s_Barrel = Object("barrel", 30, fb.EnlightenType.EnlightenType_Dynamic, out var s_BarrelMesh);
+        var s_Prefab = Placing(40, new fb.PrefabBlueprint(), (s_Lamp, At(2)));
+        var s_World = Placing(50, new fb.SubWorldData(), (s_Prefab, At(100, true)), (s_Lamp, At(7)), (s_Broken, At(1)), (s_Barrel, At(1)));
+
+        var s_Placed = new DerivedFields().LitPlacements([s_World, s_Prefab, s_Lamp, s_LampMesh, s_Broken, s_BrokenMesh, s_Barrel, s_BarrelMesh], _ => null, _ => null);
+        Assert.All(s_Placed, p_P => Assert.Equal((Id(10), s_LampMesh.PrimaryInstance.InstanceId), (p_P.Partition, p_P.Mesh)));
+        // Two along the prefab's own axis, which a quarter turn has point the other way along the world's third.
+        Assert.Equal([new(100, 0, -2), new(7, 0, 0)], s_Placed.Select(p_P => p_P.Transform.Translation));
+    }
+
     /// <summary>BF3 reads the type of a group's member without a check while it creates the level.</summary>
     [Fact]
     public void RefusesAGroupMemberWithoutItsType()
@@ -410,14 +488,7 @@ public class DerivedFieldsTest
         var s_Lights = EngineInterfaceRegistry.Create<IEffectLights>(EngineType.Frostbite2013_2).Of(s_Source);
         Assert.Equal(3, s_Lights.Count);
         foreach (var s_Light in s_Lights)
-        {
-            var s_Document = new fb.EmitterDocument { Name = "fx/light" };
-            var s_Template = new fb.EmitterTemplateData { Name = "fx/light" };
-            var s_Emitter = Own("fx/light", Id(99), s_Template, s_Document, new fb.UpdateAgeData { Lifetime = 1 }, new fb.SpawnSpeedData { Speed = 6 });
-            s_Document.TemplateData.SetValue(Id(99), s_Template.InstanceId);
-            s_Template.RootProcessor.SetValue(Id(99), new DataContainerId.Guid(Id(3)));
-            s_Conversion.Light(s_Converted, s_Light, s_Emitter);
-        }
+            s_Conversion.Light(s_Converted, s_Light);
 
         T Find<T>(CtrRefBase p_Ref) where T : class
         {
@@ -438,35 +509,42 @@ public class DerivedFieldsTest
         Assert.Equal([(0.2f, false, 1f, 4f), (5f, true, 1f, 4f), (1f, true, 0f, 4f)],
             s_Templates.Select(p_T => (p_T.Lifetime, p_T.RepeatParticleSpawning, p_T.PointLightIntensity.x, p_T.PointLightIntensity.w)));
         Assert.Equal([0.4f, 10000f, 10000f], s_Templates.Select(p_T => Find<fb.UpdateAgeData>(p_T.RootProcessor).Lifetime));
-        Assert.All(s_Converted.Instances.OfType<fb.SpawnSpeedData>(), p_S => Assert.Equal(0, p_S.Speed));
+        Assert.All(s_Templates, p_T =>
+        {
+            var s_Chain = new System.Collections.Generic.List<fb.ProcessorData>();
+            for (var s_Next = p_T.RootProcessor; !s_Next.IsNull(); s_Next = s_Chain[^1].NextProcessor)
+                s_Chain.Add((fb.ProcessorData)s_Converted.Instances.Single(p_I => p_I.InstanceId.Equals(s_Next.InstanceId)));
+            Assert.Equal(12, s_Chain.Count);
+            Assert.All(s_Chain, p_P => Assert.True(p_P.Enable));
+            Assert.Equal((0f, 0f), (s_Chain.OfType<fb.SpawnSpeedData>().Single().Speed, s_Chain.OfType<fb.SpawnSizeData>().Single().Size));
+        });
     }
 
     /// <summary>BF3 has no entity for a box that only stops what runs into it, but objects with a mesh that is not drawn.</summary>
     [Fact]
     public void PlacesCollisionAsAnObjectThatIsNotDrawn()
     {
-        var s_Blueprint = new fb.ObjectBlueprint { Name = "Wall" };
-        var s_Model = new fb.StaticModelEntityData { Visible = true };
-        s_Model.PhysicsPartInfos.Add(new());
-        var s_Physics = new fb.PhysicsEntityData();
-        var s_Half = new fb.HavokAsset { Name = "Wall_Physics_0", Scale = 0.5f };
-        var s_Whole = new fb.HavokAsset { Name = "Wall_Physics_1", Scale = 1 };
-        var s_Object = Own("wall", Id(99), s_Blueprint, s_Model, s_Physics, s_Half, s_Whole);
-        s_Blueprint.Object.SetValue(Id(99), s_Model.InstanceId);
-        s_Model.PhysicsData.SetValue(Id(99), s_Physics.InstanceId);
-        s_Physics.ScaledAssets.AddRef(new CtrRefBase(Id(99), s_Half.InstanceId));
-        s_Physics.ScaledAssets.AddRef(new CtrRefBase(Id(99), s_Whole.InstanceId));
         var s_Part = new fb.WorldPartData();
         var s_World = Own("level/layer", Id(50), s_Part);
+        var s_Hides = Own("a_mesh", Id(70), new fb.RigidMeshAsset { OccluderMeshEnable = true });
+        var s_Mesh = Own("b_mesh", Id(80), new fb.RigidMeshAsset());
+        Assert.Null(new DerivedFields().PlaceCollision(s_World, [s_World, s_Hides], "level/layer_boxes", Id(60)));
 
-        var (s_Resource, s_Template) = new DerivedFields().PlaceCollision(s_World, s_Object, "level/layer_boxes", Id(60));
-        Assert.Equal(("level/layer_boxes_physics_win32", "Wall_Physics_1"), (s_Resource, s_Template));
+        var (s_Object, s_Resource) = new DerivedFields().PlaceCollision(s_World, [s_Mesh, s_Hides], "level/layer_boxes", Id(60))!.Value;
+        T Find<T>(CtrRefBase p_Ref) where T : class
+        {
+            Assert.Equal(Id(60), p_Ref.PartitionGuid);
+            return Assert.IsType<T>(s_Object.Instances.Single(p_I => p_I.InstanceId.Equals(p_Ref.InstanceId)));
+        }
+
+        var s_Blueprint = Assert.IsType<fb.ObjectBlueprint>(s_Object.PrimaryInstance);
+        var s_Model = Find<fb.StaticModelEntityData>(s_Blueprint.Object);
         Assert.False(s_Model.Visible);
-        Assert.Same(s_Blueprint, s_Object.PrimaryInstance);
-        Assert.Equal(4, s_Object.InstanceMap.Count);
-        Assert.All(s_Object.InstanceMap, p_I => Assert.Equal(new DataContainerId.Guid(p_I.Key), p_I.Value.InstanceId));
-        Assert.Equal((Id(60), s_Whole.InstanceId), (Assert.Single(s_Physics.ScaledAssets).PartitionGuid, s_Physics.ScaledAssets[0].InstanceId));
-        Assert.Equal(s_Model.InstanceId, s_Blueprint.Object.InstanceId);
+        Assert.Equal((Id(80), s_Mesh.PrimaryInstance.InstanceId), (s_Model.Mesh.PartitionGuid, s_Model.Mesh.InstanceId));
+        var s_Physics = Find<fb.PhysicsEntityData>(s_Model.PhysicsData);
+        Assert.Equal(s_Resource, Find<fb.HavokAsset>(Assert.Single(s_Physics.ScaledAssets)).Name);
+        Assert.Equal([fb.RigidBodyType.RBTypeCollision, fb.RigidBodyType.RBTypeRaycast], s_Physics.RigidBodies.Select(p_B => Find<fb.RigidBodyData>(p_B).RigidBodyType));
+        Assert.Single(Find<fb.PartComponentData>(Assert.Single(s_Model.Components)).HealthStates);
 
         var s_Placed = Assert.Single(s_World.Instances.OfType<fb.ReferenceObjectData>());
         Assert.Equal(s_Placed.InstanceId, Assert.Single(s_Part.Objects).InstanceId);

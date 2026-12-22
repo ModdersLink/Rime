@@ -37,16 +37,19 @@ public class EnlightenConverter : IEnlightenConverter
 
     public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2013_2];
 
-    public IReadOnlyList<ConvertedEnlightenResource>? Convert(ResourceType p_Type, byte[] p_Data, string p_Name, byte[] p_Light, EngineType p_Target, byte[]? p_Lightmaps = null, bool p_Live = false)
+    public IReadOnlyList<ConvertedEnlightenResource>? Convert(ResourceType p_Type, byte[] p_Data, string p_Name, byte[]? p_Light, EngineType p_Target, byte[]? p_Lightmaps = null, bool p_Live = false,
+        IEnumerable<PlacedMesh>? p_Placed = null)
     {
         if (p_Type is not (ResourceType.EnlightenDatabase or ResourceType.EnlightenStaticDatabase) && !(p_Live && p_Type == ResourceType.EnlightenShaderDatabase))
             return null;
         if (p_Target != EngineType.Frostbite2_0)
             throw new NotSupportedException($"light probes are not converted to {p_Target}");
+        if (!p_Live && p_Light == null)
+            throw new ArgumentNullException(nameof(p_Light), "baked light needs the light at the probes");
 
         return p_Type switch
         {
-            ResourceType.EnlightenDatabase => Database(p_Data, p_Name, p_Light, p_Lightmaps, p_Live),
+            ResourceType.EnlightenDatabase => Database(p_Data, p_Name, p_Light, p_Lightmaps, p_Live, p_Placed ?? []),
             ResourceType.EnlightenShaderDatabase => [Shaders(p_Data, p_Name)],
             _ => [Static(p_Name, p_Light, p_Live)],
         };
@@ -56,11 +59,11 @@ public class EnlightenConverter : IEnlightenConverter
     /// The database and its probe sets, each a resource of its own in Frostbite 2. Solved live it has its systems as well,
     /// otherwise the lightmaps given.
     /// </summary>
-    private static IReadOnlyList<ConvertedEnlightenResource> Database(byte[] p_Data, string p_Name, byte[] p_Light, byte[]? p_Lightmaps, bool p_Live)
+    private static IReadOnlyList<ConvertedEnlightenResource> Database(byte[] p_Data, string p_Name, byte[]? p_Light, byte[]? p_Lightmaps, bool p_Live, IEnumerable<PlacedMesh> p_Placed)
     {
         var s_Source = new EnlightenProbeSets(p_Data);
         var s_Count = s_Source.Sets.Sum(p_S => (long)p_S.ProbeCount);
-        if (p_Light.Length != s_Count * c_ProbeSize)
+        if (!p_Live && p_Light!.Length != s_Count * c_ProbeSize)
             throw new InvalidDataException($"the light is of {p_Light.Length / c_ProbeSize} probe(s), '{p_Name}' has {s_Count}");
 
         var s_Database = new EnlightenDatabase
@@ -96,8 +99,7 @@ public class EnlightenConverter : IEnlightenConverter
                 s_Resources.Add(new ConvertedEnlightenResource(s_SystemName, ResourceType.EnlightenSystem, s_Data!, null));
             }
 
-            if (p_Lightmaps != null)
-                AddPlacements(s_Database, s_Radiosity, p_Lightmaps);
+            AddPlacements(s_Database, s_Radiosity, p_Placed);
         }
         else if (p_Lightmaps != null)
             AddLightmaps(s_Database, p_Lightmaps);
@@ -120,28 +122,57 @@ public class EnlightenConverter : IEnlightenConverter
     }
 
     /// <summary>
-    /// Where the meshes given are in the atlas the systems fill. The source only has hashes of its placements, so a mesh
+    /// Where the meshes placed are in the atlas the systems fill. The source only has hashes of its placements, so a mesh
     /// is found by the hash of its own; one the source has none for stays lit by the probes.
     /// </summary>
-    private static void AddPlacements(EnlightenDatabase p_Database, EnlightenRadiosity p_Radiosity, byte[] p_Lightmaps)
+    private static void AddPlacements(EnlightenDatabase p_Database, EnlightenRadiosity p_Radiosity, IEnumerable<PlacedMesh> p_Placed)
     {
-        var s_Given = new EnlightenDatabase();
-        AddLightmaps(s_Given, p_Lightmaps);
-        foreach (var s_Instance in s_Given.LightMapInstances)
+        var s_Taken = new HashSet<uint>();
+        foreach (var s_Mesh in p_Placed)
         {
-            s_Instance.Serialize(out var s_Bytes);
-            var s_Transform = MemoryMarshal.Cast<byte, float>(s_Bytes.AsSpan(16, 48)).ToArray();
-            var s_Placement = EnlightenInstanceKey.Candidates(s_Bytes![..16], s_Transform)
-                .Select(p_K => p_Radiosity.Instances.GetValueOrDefault(p_K)).FirstOrDefault(p_P => p_P != null);
-            if (s_Placement == null)
+            var s_Key = EnlightenInstanceKey.Candidates(s_Mesh.Mesh, s_Mesh.Transform).Where(p_Radiosity.Instances.ContainsKey).Select(p_K => (uint?)p_K).FirstOrDefault();
+            if (s_Key is not { } s_Found || !s_Taken.Add(s_Found))
                 continue;
 
-            var s_Uv = s_Placement.Transform;
-            s_Instance.UVTransform = new Vec4 { x = s_Uv[0], y = s_Uv[1], z = s_Uv[2], w = s_Uv[3] };
-            s_Instance.UVTranslation = new Vec2 { x = s_Uv[4], y = s_Uv[5] };
-            p_Database.LightMapInstances.Add(s_Instance);
+            var s_Uv = p_Radiosity.Instances[s_Found].Transform;
+            foreach (var s_Transform in Spellings(s_Mesh.Transform))
+            {
+                using var s_Reader = new RimeReader(new MemoryStream([.. s_Mesh.Mesh, .. MemoryMarshal.AsBytes<float>(s_Transform), .. new byte[c_UvSize]]));
+                p_Database.LightMapInstances.Add(new LightMapInstance(s_Reader)
+                {
+                    UVTransform = new Vec4 { x = s_Uv[0], y = s_Uv[1], z = s_Uv[2], w = s_Uv[3] },
+                    UVTranslation = new Vec2 { x = s_Uv[4], y = s_Uv[5] },
+                });
+            }
         }
     }
+
+    /// <summary>
+    /// A placement, and the ones just across the steps it is at the edge of: Frostbite 2 finds a mesh by the hundredths of
+    /// its position and of the diagonal of its axes, which it works out itself and may round to either side.
+    /// </summary>
+    private static List<float[]> Spellings(float[] p_Transform)
+    {
+        List<float[]> s_Spellings = [p_Transform];
+        foreach (var (s_At, s_Edge) in s_Steps)
+        {
+            var s_Value = p_Transform[s_At] * 100.0 + c_Half;
+            var s_Step = System.Math.Round(s_Value);
+            if (System.Math.Abs(s_Value - s_Step) >= s_Edge || s_Step == 0)
+                continue;
+
+            var s_Across = (float)((s_Step - c_Half + (s_Value < s_Step ? s_Edge : -s_Edge)) / 100);
+            s_Spellings.AddRange(s_Spellings.Select(p_S => { var s_Other = (float[])p_S.Clone(); s_Other[s_At] = s_Across; return s_Other; }).ToList());
+        }
+
+        return s_Spellings;
+    }
+
+    private const double c_Half = 0.4999;
+    private const int c_UvSize = 24;
+
+    /// <summary>The values of a placement that count for its hash, and how near the edge of a step rounding decides.</summary>
+    private static readonly (int At, double Edge)[] s_Steps = [(9, 0.02), (10, 0.02), (11, 0.02), (0, 0.002), (4, 0.002), (8, 0.002)];
 
     /// <summary>
     /// The sets, and below them in priority larger grids over the same probes. A grid is the room's inside, and the
@@ -337,7 +368,7 @@ public class EnlightenConverter : IEnlightenConverter
 
     /// <summary>The static database of the light, which the source's own may not have: a level lit by live radiosity ships a disabled one.</summary>
     /// <param name="p_Live">Whether there is none, as the source's own: the game prefers the light of an enabled one over solving it.</param>
-    private static ConvertedEnlightenResource Static(string p_Name, byte[] p_Light, bool p_Live)
+    private static ConvertedEnlightenResource Static(string p_Name, byte[]? p_Light, bool p_Live)
     {
         if (p_Live)
         {
@@ -347,9 +378,9 @@ public class EnlightenConverter : IEnlightenConverter
 
         // There is no atlas without lightmaps; the game only reads its size.
         var s_Static = new Frostbite2_0.StaticEnlightenDatabase { Enabled = true, OutputAtlasWidth = 1024, OutputAtlasHeight = 1024 };
-        using (var s_Reader = new RimeReader(new MemoryStream(p_Light)))
+        using (var s_Reader = new RimeReader(new MemoryStream(p_Light!)))
         {
-            for (var i = 0; i < p_Light.Length / c_ProbeSize; ++i)
+            for (var i = 0; i < p_Light!.Length / c_ProbeSize; ++i)
                 s_Static.Probes.Add(new StaticEnlightenProbe(s_Reader));
         }
 

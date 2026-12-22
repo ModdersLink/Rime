@@ -1,4 +1,5 @@
 using System.Numerics;
+using RimeLib.Frostbite.Core;
 
 namespace RimeLib.Serialization.Conversion;
 
@@ -21,6 +22,9 @@ public interface IGroupMembers : IEngineInterface
 
 /// <summary>Where a group's physics resource places the instance with a part, its axes of length 1 and its scale apart, the one furthest from 1.</summary>
 public sealed record PartPlacement(Vector3 Right, Vector3 Up, Vector3 Forward, Vector3 Translation, float Scale);
+
+/// <summary>Where a level places a mesh asset, given by its partition and instance: a matrix of row vectors.</summary>
+public sealed record MeshPlacement(GUID Partition, DataContainerId Mesh, Matrix4x4 Transform);
 
 /// <summary>Parts of a physics resource, by the first and how many.</summary>
 public sealed record PartSpan(int First, int Count);
