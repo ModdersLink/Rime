@@ -31,11 +31,14 @@ namespace RimeLib.Cmd.Commands.Base
         [CommandArgument(Description = "The game mode to build, as the template names it.", Optional = true)]
         public string Mode { get; set; } = "TeamDeathmatch";
 
+        [CommandArgument(Description = "The target game's prefab the mode is set up by, for when the one found is not it (see the log).", Optional = true)]
+        public string? Setup { get; set; }
+
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
         {
             if (string.IsNullOrWhiteSpace(Source) || string.IsNullOrWhiteSpace(Template) || string.IsNullOrWhiteSpace(Output))
             {
-                p_Writer.WriteLine("usage: port_level <level> <template level> <output folder> [list] [mode]");
+                p_Writer.WriteLine("usage: port_level <level> <template level> <output folder> [list] [mode] [setup]");
                 return false;
             }
 
@@ -56,7 +59,7 @@ namespace RimeLib.Cmd.Commands.Base
             var s_Watch = Stopwatch.StartNew();
             try
             {
-                s_Port = new LevelPortReader(s_Source, s_Base.PartitionsOf(s_Source).Reader, s_Target, s_Base.PartitionsOf(s_Target).Reader).Read(Source, Template, Mode, p_Writer);
+                s_Port = new LevelPortReader(s_Source, s_Base.PartitionsOf(s_Source).Reader, s_Target, s_Base.PartitionsOf(s_Target).Reader).Read(Source, Template, Mode, Setup, p_Writer);
             }
             catch (InvalidDataException s_Ex)
             {
@@ -67,26 +70,25 @@ namespace RimeLib.Cmd.Commands.Base
             p_Writer.WriteLine($"  took {s_Watch.Elapsed.TotalSeconds:0.0} s");
             (s_Port.SourceGame, s_Port.TargetGame) = (s_SourceId, s_TargetId);
             var s_Context = p_Context;
-            foreach (var s_Command in s_Port.Commands(Output))
+            foreach (var s_Command in s_Port.Steps(Output))
             {
-                p_Writer.WriteLine($"> {s_Command}");
+                var s_Line = CommandUtils.Format(s_Command);
+                p_Writer.WriteLine($"> {s_Line}");
                 if (List)
                     continue;
 
                 s_Watch.Restart();
-                var s_Done = s_Context.ProcessCommand(s_Command, p_Writer, out var s_Next);
+                var s_Done = s_Command.Execute(ref s_Context, p_Writer);
                 p_Writer.WriteLine($"  took {s_Watch.Elapsed.TotalSeconds:0.0} s");
-                if (!s_Done || s_Next == null)
+                if (!s_Done)
                 {
-                    p_Writer.WriteLine($"port_level stopped: this command failed, see above: {s_Command}");
+                    p_Writer.WriteLine($"port_level stopped: this command failed, see above: {s_Line}");
                     return false;
                 }
 
                 // What a long step leaves behind is given back before the next one, which may need as much.
                 if (s_Watch.Elapsed.TotalSeconds > 10)
                     GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, true, true);
-
-                s_Context = s_Next;
             }
 
             return true;
