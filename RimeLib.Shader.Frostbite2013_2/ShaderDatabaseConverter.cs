@@ -151,7 +151,8 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
                 var s_Translated = s_Path.ToString() == s_Shader.RenderPath && s_Info != null && s_Shader.SourceSolution < s_Info.Solutions.Length
                     ? (ShaderSolution)s_Info.Solutions[s_Shader.SourceSolution] : null;
                 var s_Pixels = s_Translated == null ? new Dictionary<int, TranslatedPixelShader>() : s_Shader.Pixels;
-                s_Writer.AddTranslated(s_Info, s_Translated, s_TemplateInfo, s_Shader.Name, s_Pixels);
+                Func<uint, bool>? s_Draws = s_Shader.Draws is { } s_Drawn ? s_Drawn.Contains : null;
+                s_Writer.AddTranslated(s_Info, s_Translated, s_TemplateInfo, s_Shader.Name, s_Pixels, p_Used: s_Draws);
 
                 // The translations by the template pixel shader they replace, for the same pixel shader in another
                 // database's solutions.
@@ -179,7 +180,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
                             s_OtherPixels[j] = s_Translation;
                     }
 
-                    s_Writer.AddTranslated(s_Info, s_Translated, s_OtherInfo, s_Shader.Name, s_OtherPixels, s_OtherDatabase, true, p_Used, s_Shader.Lightmapped != null);
+                    s_Writer.AddTranslated(s_Info, s_Translated, s_OtherInfo, s_Shader.Name, s_OtherPixels, s_OtherDatabase, true, s_Draws ?? p_Used, s_Shader.Lightmapped != null);
                 }
 
                 if (s_Translated != null && s_Writer.AddGlow(s_Info!, s_Shader.Name) is > 0 and var s_Glowing)
@@ -197,8 +198,10 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
         return s_Result.Serialize(out var s_Data) ? s_Data : [];
     }
 
+    public bool WritesGBuffer(ShaderSolutionPixel p_Pixel) => PixelShaderTranslation.WritesGBuffer(p_Pixel);
+
     public TranslatedPixelShader? Translate(ShaderSolutionPixel p_Source, ShaderSolutionPixel p_Target, out string? p_Failure) =>
-        PixelShaderTranslation.Translate(p_Source, p_Target, out p_Failure);
+        KeptTranslations.Translate(p_Source, p_Target, out p_Failure);
 
     public CarriedShaders ConvertWhole(byte[] p_Source, IReadOnlyList<CarriedShader> p_Shaders, SceneReflection? p_Reflection, EngineType p_Target,
         Func<string, string> p_MoveName, TextWriter p_Log)
@@ -334,7 +337,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
                 s_State.SurfaceShaderNameHash = s_Key;
                 if (s_States.Contains(s_State.Hash) ||
                     p_OnlyNewLayouts && s_Layouts.Contains((s_State.GeometryDeclarationHash, (int)s_State.SkinningMethod)) &&
-                    !(p_Lightmapped && s_State.ObjectLighting == fb.ShaderObjectLighting.ShaderObjectLighting_LightMap && p_Pixels.ContainsKey(i)) ||
+                    !(p_Lightmapped && s_State.ObjectLighting == fb.ShaderObjectLighting.ShaderObjectLighting_LightMap && p_Pixels.ContainsKey(s_Drawn)) ||
                     p_Used != null && !p_Used(s_State.GeometryDeclarationHash))
                     continue;
 
@@ -388,7 +391,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
                 };
 
                 if (m_Into.Solutions.Count > ushort.MaxValue)
-                    throw new InvalidOperationException("More solutions than a shader database can index.");
+                    throw new TooManySolutionsException();
                 if (!s_States.Add(s_Converted.StateHash))
                     continue;
 
@@ -484,7 +487,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
 
                 m_Into.VertexPermutations[(int)s_Vertex].Elements = s_Taken.Elements;
                 if (m_Into.Solutions.Count > ushort.MaxValue)
-                    throw new InvalidOperationException("More solutions than a shader database can index.");
+                    throw new TooManySolutionsException();
                 m_Into.Solutions.Add(new BaseSolution
                 {
                     StateHash = s_State.Hash,
@@ -678,7 +681,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
                         : m_From!.Declarations.Where(p_D => p_D.Hash == s_State.GeometryDeclarationHash).Select(BaseDatabase.Clone));
 
                 if (m_Into.Solutions.Count > ushort.MaxValue)
-                    throw new InvalidOperationException("More solutions than a shader database can index.");
+                    throw new TooManySolutionsException();
                 m_Into.Solutions.Add(new BaseSolution
                 {
                     StateHash = s_State.Hash,
@@ -779,7 +782,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
                             continue;
 
                         if (m_Into.Solutions.Count > ushort.MaxValue)
-                            throw new InvalidOperationException("More solutions than a shader database can index.");
+                            throw new TooManySolutionsException();
                         m_Into.Solutions.Add(new BaseSolution
                         {
                             StateHash = s_Own.Hash,
@@ -1112,6 +1115,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
 
         // A 3d terrain shader's g-buffer solution in the source's packed state, and the bool parameter for radiosity.
         private const uint c_TerrainGBuffer = 0x00800300, c_EnlightenEnable = 8;
+        private const string c_DestructionMaskEnable = "destructionMaskEnable";
 
         /// <summary>
         /// A 3d terrain shader with every state of the template's. Both engines draw the terrain's patches with the same
@@ -1127,8 +1131,22 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
                 return;
             }
 
+            // The engine asks for the destruction mask as the terrain's layers say, for which every solution of the source
+            // is alike; the template's level may have it the other way. The vertex shader is the same for both.
+            var s_Mask = Array.IndexOf(p_Info.BoolParameterIds, RimeLib.Frostbite.Utils.HashQuickLowerCase(c_DestructionMaskEnable), 0, p_Info.BoolParameterCount) is var s_Bit and >= 0
+                ? (byte)(1 << s_Bit) : (byte)0;
+            var s_Masked = p_Info.Solutions.Any(p_S => (p_S.State.BoolPermutation & s_Mask) != 0);
+            var s_States = new List<(BaseSolution Own, BaseState State)>();
+            foreach (var s_Own in p_Template.Solutions)
+            {
+                var s_State = BaseDatabase.Clone(s_Own.State);
+                s_State.BoolPermutation = (byte)(s_Masked ? s_State.BoolPermutation | s_Mask : s_State.BoolPermutation & ~s_Mask);
+                if (s_States.All(p_S => p_S.State.Hash != s_State.Hash))
+                    s_States.Add((s_Own, s_State));
+            }
+
             var s_Pixels = new Dictionary<uint, (long Pixel, long Constants)>();
-            foreach (var s_State in p_Template.Solutions.Select(p_S => p_S.State).Where(p_S => p_S.Mode == ShaderRenderMode.ShaderRenderMode_DeferredShadingGBufferLayout0))
+            foreach (var s_State in s_States.Select(p_S => p_S.State).Where(p_S => p_S.Mode == ShaderRenderMode.ShaderRenderMode_DeferredShadingGBufferLayout0))
             {
                 if (s_Pixels.ContainsKey(s_State.BoolPermutation))
                     continue;
@@ -1149,9 +1167,8 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
 
             var s_Key = RimeLib.Frostbite.Utils.HashQuickLowerCase(p_Name);
             var s_Solutions = new List<ushort>();
-            foreach (var s_Own in p_Template.Solutions)
+            foreach (var (s_Own, s_State) in s_States)
             {
-                var s_State = BaseDatabase.Clone(s_Own.State);
                 s_State.SurfaceShaderNameHash = s_Key;
                 if (m_Declarations.Add(s_State.GeometryDeclarationHash))
                     m_Into.Declarations.AddRange(m_From!.Declarations.Where(p_D => p_D.Hash == s_State.GeometryDeclarationHash).Select(BaseDatabase.Clone));
@@ -1161,7 +1178,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
                     : (s_Own.PixelPermutation == null ? -1 : TemplatePermutation(s_Own.PixelPermutation, new PixelPermutation(), m_Into.PixelPermutations),
                         TemplateConstant(s_Own.PixelConstants));
                 if (m_Into.Solutions.Count > ushort.MaxValue)
-                    throw new InvalidOperationException("More solutions than a shader database can index.");
+                    throw new TooManySolutionsException();
                 m_Into.Solutions.Add(new BaseSolution
                 {
                     StateHash = s_State.Hash,
@@ -1290,7 +1307,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
             };
 
             if (m_Into.Solutions.Count > ushort.MaxValue)
-                throw new InvalidOperationException("More solutions than a shader database can index.");
+                throw new TooManySolutionsException();
             m_Into.Solutions.Add(s_Converted);
             return (ushort)(m_Into.Solutions.Count - 1);
         }

@@ -138,23 +138,8 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 return s_NewPath || p_S.Keys.Overlaps(s_WantedKeys);
             }).ToList();
             p_Writer.WriteLine($"{s_Read.Count} of {s_Sources.Count} mounted database(s) hold a shader it needs or start a render path.");
-            // and a merge already made from the same: kept by those inputs ("v2": pixel programs are regenerated)
-            var s_BuildKey = BuildCache.Key("shaderdb-merge", new[] { "v2", AllSolutions.ToString() }
-                .Concat(s_Read.Select(p_S => p_S.Name)).Append("--").Concat(s_Shaders));
-            byte[] s_Data;
-            List<string> s_Missing;
-            if (BuildCache.Has(s_BuildKey, "data", "missing"))
-            {
-                s_Data = BuildCache.ReadBytes(s_BuildKey!, "data");
-                s_Missing = BuildCache.ReadLines(s_BuildKey!, "missing").ToList();
-                p_Writer.WriteLine("merge from the build cache");
-            }
-            else
-            {
-                s_Data = s_Builder.Build(s_Read.Select(p_S => p_S.Load), s_Shaders, AllSolutions, p_Writer, out s_Missing);
-                BuildCache.Write(s_BuildKey, "data", s_Data);
-                BuildCache.Write(s_BuildKey, "missing", s_Missing);
-            }
+            var s_Data = KeptShaderDatabases.Build(s_Builder, s_Read.Select(p_S => KeptShaderDatabases.Source.Of(s_Index, p_S.Name, p_S.Load)).ToList(), s_Shaders, AllSolutions, p_Writer,
+                out var s_Missing);
             foreach (var s_Shader in s_Missing)
                 p_Writer.WriteLine($"  NO SOURCE {s_Shader}");
 

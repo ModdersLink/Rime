@@ -174,7 +174,7 @@ public class ShaderDatabaseMerger
 
                 var s_New = CopySolution(p_Copier, s_Index);
                 if (s_New > ushort.MaxValue)
-                    throw new InvalidOperationException("More solutions than a shader database can index.");
+                    throw new TooManySolutionsException();
                 s_Into.SolutionIndices.Add((ushort)s_New);
             }
         }

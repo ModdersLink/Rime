@@ -12,7 +12,7 @@ public readonly record struct HavokAabb(Vector4 Min, Vector4 Max);
 public class HavokPhysicsData : IFbSerializable
 {
     public uint PartCount { get; private set; }
-    public float Scale { get; private set; }
+    public float Scale { get; internal set; }
     public byte MaterialCountUsed { get; private set; }
     public byte HighestMaterialIndex { get; private set; }
     /// <summary>Each a Vec3: four floats with its padding.</summary>

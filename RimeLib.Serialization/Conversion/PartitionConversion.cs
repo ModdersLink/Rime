@@ -190,6 +190,10 @@ public sealed class PartitionConversion
     public IReadOnlyList<WorldHinge> TakeHinges(IReadOnlyCollection<DatabasePartitionBase> p_Converted, Func<GUID, DatabasePartitionBase?>? p_Earlier = null) =>
         m_Derived?.TakeHinges(p_Converted, p_Earlier ?? (_ => null), Report) ?? [];
 
+    /// <summary>The physics assets the target needs for the scales converted static models are placed at (<see cref="IDerivedFields.ScaleAssets"/>).</summary>
+    public IReadOnlyList<ScaledPhysics> ScaleAssets(IReadOnlyCollection<DatabasePartitionBase> p_Converted, Func<GUID, DatabasePartitionBase?>? p_Earlier, Func<string, bool> p_CanScale) =>
+        m_Derived?.ScaleAssets(p_Converted, p_Earlier ?? (_ => null), p_CanScale, Report) ?? [];
+
     /// <summary>
     /// Places what switches something from inside a converted static model group as objects of its own, where the target's
     /// groups connect nothing (<see cref="IDerivedFields.PlaceMembers"/>): before <see cref="DeriveAcross"/>, which numbers them.
@@ -198,9 +202,9 @@ public sealed class PartitionConversion
         Func<int, GroupMember?> p_Members, Func<string, IReadOnlyDictionary<int, PartPlacement>?> p_Placements, Action<string> p_Log) =>
         m_Derived?.PlaceMembers(p_Converted, p_Earlier ?? (_ => null), p_Members, p_Placements, p_Log) ?? new Dictionary<string, IReadOnlyList<PartSpan>>();
 
-    /// <summary>Places an object that is only its physics in a converted world part; null for a target without a way to, or without a mesh for it.</summary>
-    public (DatabasePartitionBase Object, string Physics)? PlaceCollision(DatabasePartitionBase p_WorldPart, IEnumerable<DatabasePartitionBase> p_Partitions, string p_Name, GUID p_Guid) =>
-        m_Derived?.PlaceCollision(p_WorldPart, p_Partitions, p_Name, p_Guid);
+    /// <summary>Places an object that is only its physics in a converted world part or other prefab; null for a target without a way to, without a mesh for it, or for another partition.</summary>
+    public (DatabasePartitionBase Object, string Physics)? PlaceCollision(DatabasePartitionBase p_Prefab, IEnumerable<DatabasePartitionBase> p_Partitions, string p_Name, GUID p_Guid) =>
+        m_Derived?.PlaceCollision(p_Prefab, p_Partitions, p_Name, p_Guid);
 
     /// <summary>Has an emitter entity of a converted effect be a light.</summary>
     public void Light(DatabasePartitionBase p_Effect, EffectLight p_Light) => m_Derived?.Light(p_Effect, p_Light);

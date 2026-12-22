@@ -24,6 +24,9 @@ public static class PixelRegeneration
     /// <summary>Regenerated programs by the SHA-256 of the program they replace, for the life of the process.</summary>
     static readonly ConcurrentDictionary<string, byte[]> s_Regenerated = new();
 
+    /// <summary>The same across runs; one that does not regenerate is kept as nothing, and tried again for its reason.</summary>
+    static readonly KeptResults s_Kept = new("pixel-programs", typeof(PixelRegeneration));
+
     public static string Id(byte[] p_Bytecode) => Convert.ToHexString(SHA256.HashData(p_Bytecode)).ToLowerInvariant();
 
     /// <summary>
@@ -47,15 +50,16 @@ public static class PixelRegeneration
                 return;
             }
 
-            var s_Result = GraphRegeneration.Regenerate(p_Group.First().ShaderBytecode, Seeds);
-            if (s_Result is not { Succeeded: true })
+            var s_Program = p_Group.First().ShaderBytecode;
+            var s_Bytecode = s_Kept.Get(s_Program, () => GraphRegeneration.Regenerate(s_Program, Seeds) is { Succeeded: true } s_Made ? s_Made.Bytecode! : []);
+            if (s_Bytecode.Length == 0)
             {
-                s_Problems.Add($"{p_Group.Key}: {s_Result?.Problem ?? "not a pixel program"}");
+                s_Problems.Add($"{p_Group.Key}: {GraphRegeneration.Regenerate(s_Program, Seeds)?.Problem ?? "not a pixel program"}");
                 return;
             }
 
-            s_Regenerated[p_Group.Key] = s_Results[p_Group.Key] = s_Result.Bytecode!;
-            s_Regenerated[Id(s_Result.Bytecode!)] = s_Result.Bytecode!;
+            s_Regenerated[p_Group.Key] = s_Results[p_Group.Key] = s_Bytecode;
+            s_Regenerated[Id(s_Bytecode)] = s_Bytecode;
         });
 
         if (!s_Problems.IsEmpty)

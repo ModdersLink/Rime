@@ -48,6 +48,16 @@ public interface IDerivedFields : IEngineInterface
         ConversionReport p_Report);
 
     /// <summary>
+    /// Gives each converted static model that is placed at another scale than its own a physics asset for that scale, for an
+    /// engine that scales no collision but takes the asset nearest in scale. After <see cref="TakeHinges"/>, so a hinge is
+    /// taken for the asset the others are made from.
+    /// </summary>
+    /// <param name="p_CanScale">Whether the resource of a converted physics asset's name can be made at another scale.</param>
+    /// <returns>The assets added, whose resources have to be made.</returns>
+    IReadOnlyList<ScaledPhysics> ScaleAssets(IReadOnlyCollection<DatabasePartitionBase> p_Partitions, Func<GUID, DatabasePartitionBase?> p_Earlier,
+        Func<string, bool> p_CanScale, ConversionReport p_Report);
+
+    /// <summary>
     /// Places the members of the converted static model groups that switch something outside their group as objects of
     /// their own, with their connections, for an engine whose groups connect nothing. They leave the group whole, so the
     /// parts of the ones after them move up.
@@ -61,11 +71,11 @@ public interface IDerivedFields : IEngineInterface
 
     /// <summary>
     /// Makes an object that is only its physics, under the name and GUID given, and places it in the
-    /// world part: what stands in for collision boxes the engine has no entity for. Nothing of it is drawn.
+    /// world part or other prefab: what stands in for collision boxes the engine has no entity for. Nothing of it is drawn.
     /// </summary>
     /// <param name="p_Partitions">What the level has by then: the object needs a mesh, drawn or not.</param>
-    /// <returns>The object, and the name the physics resource with the boxes has to have; null if there is no mesh to give it.</returns>
-    (DatabasePartitionBase Object, string Physics)? PlaceCollision(DatabasePartitionBase p_WorldPart, IEnumerable<DatabasePartitionBase> p_Partitions, string p_Name, GUID p_Guid);
+    /// <returns>The object, and the name the physics resource with the boxes has to have; null if there is no mesh to give it, or the partition is no prefab.</returns>
+    (DatabasePartitionBase Object, string Physics)? PlaceCollision(DatabasePartitionBase p_Prefab, IEnumerable<DatabasePartitionBase> p_Partitions, string p_Name, GUID p_Guid);
 
     /// <summary>
     /// Has an emitter entity of a converted effect be a light: gives it an emitter that is only a
@@ -79,3 +89,6 @@ public interface IDerivedFields : IEngineInterface
     /// </summary>
     IReadOnlySet<string> PartListAssets(IReadOnlyCollection<DatabasePartitionBase> p_Partitions, Func<GUID, DatabasePartitionBase?> p_Earlier);
 }
+
+/// <summary>A physics asset that is another at a scale.</summary>
+public sealed record ScaledPhysics(string Asset, string Name, float Scale);
