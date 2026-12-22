@@ -1,14 +1,21 @@
-using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using RimeLib.Cmd.Commands.Base;
+using RimeLib.Cmd.Commands.BundleBuilding;
+using RimeLib.Cmd.Commands.SbBuilding;
+using RimeLib.Frostbite;
+using RimeLib.Frostbite.Core;
+using BuildBundleContent = RimeLib.Cmd.Commands.BundleBuilding.BuildCommand;
+using BuildSuperbundle = RimeLib.Cmd.Commands.SbBuilding.BuildCommand;
+using RemoveBundleChunk = RimeLib.Cmd.Commands.BundleBuilding.RemoveChunkCommand;
 
 namespace RimeLib.Cmd
 {
     /// <summary>
     /// A level of a Frostbite 2013.2 game to build for a Frostbite 2 game, with a level of that game as the template for
     /// what the source has no counterpart of. <see cref="LevelPortReader"/> fills it in from the games, and
-    /// <see cref="Commands"/> writes it out as the commands that build it, so a port can be read and run by hand.
+    /// <see cref="Steps"/> are the commands that build it.
     /// </summary>
     internal sealed class LevelPort
     {
@@ -113,7 +120,7 @@ namespace RimeLib.Cmd
             public string Bundle { get; set; } = "";
             public List<string> RemovePartitions { get; set; } = new();
             public List<string> RemoveResources { get; set; } = new();
-            public List<string> RemoveChunks { get; set; } = new();
+            public List<GUID> RemoveChunks { get; set; } = new();
             public string Convert { get; set; } = "";
             public List<string> Skip { get; set; } = new();
 
@@ -126,110 +133,135 @@ namespace RimeLib.Cmd
 
         /// <summary>The commands that build the level, for a session with both games mounted.</summary>
         /// <param name="p_Output">The folder to write the superbundle under.</param>
-        public IEnumerable<string> Commands(string p_Output)
+        public IEnumerable<Command> Steps(string p_Output)
         {
             var (s_SourceFolder, s_TargetFolder, s_TemplateFolder) = (Folder(Source), Folder(Target), Folder(Template));
             var s_Level = Target.ToLowerInvariant();
             var s_Main = "Win32/" + Target;
             var s_Move = $"{s_SourceFolder}={s_TargetFolder}";
             var s_Moves = $"{s_Move},sound/={s_TargetFolder}Sound/";
+            var s_Terrain = Terrain == null ? null : s_SourceFolder + Terrain.Name.ToLowerInvariant();
+            var (s_Variations, s_TemplateVariations) = (s_Level + "/meshvariationdb_win32", Template + "/meshvariationdb_win32");
+            var s_Shaders = s_Level + "/shaderdb";
+
             // Only the main bundle holds the level's radiosity.
-            string Skips(IEnumerable<string>? p_More = null) => string.Join(",", Skip.Append(Source + "/enlighten").Concat(p_More ?? []));
+            string Skips(IEnumerable<string>? p_More = null) => List(Skip.Append(Source + "/enlighten").Concat(p_More ?? []));
+            ReferenceExistingPartitionCommand Own(string p_Partition) => new() { Name = p_Partition, Id = TargetGame };
+            SetReferenceCommand Refers(string p_Field, string p_To, string? p_Instance = null) => new() { Partition = s_Level, Field = p_Field, Target = p_To, Id = TargetGame, Instance = p_Instance };
 
-            yield return $"build_sb {s_Main} Frostbite2_0 {Quote(p_Output)}";
-            yield return "translate_shaders";
-            yield return "set_live_radiosity";
+            yield return new BuildSbCommand { Name = s_Main, Engine = EngineType.Frostbite2_0, OutputPath = new DirectoryInfo(p_Output) };
+            yield return new TranslateShadersCommand();
+            yield return new SetLiveRadiosityCommand();
             if (Thrown.Count > 0)
-                yield return $"throw_meshes {string.Join(",", Thrown)}";
-            var s_Terrain = Terrain == null ? "" : s_SourceFolder + Terrain.Name.ToLowerInvariant();
-            if (Terrain?.Scatter is { } s_Scatter)
-                yield return $"scatter_meshes {s_Terrain} {s_Scatter}";
+                yield return new ThrowMeshesCommand { Meshes = List(Thrown) };
+            if (Terrain?.Scatter is { } s_Method)
+                yield return new ScatterMeshesCommand { Visual = s_Terrain, Id = s_Method };
 
-            yield return $"build_bundle {s_Main}";
+            yield return new BuildBundleCommand { Bundle = s_Main };
             foreach (var s_Root in TargetRoots)
-                yield return $"reference_existing_partition {s_Root} {TargetGame}";
-            yield return $"reference_converted_partition {string.Join(",", new[] { Source, Source + "/meshvariationdb_win32" }.Concat(Roots))} {SourceGame} {string.Join(",", Skip)} {s_Moves} {Top}";
-            yield return $"build_material_grid {Target}/MaterialGrid_Win32/Grid all {TargetGame} {s_Level} true";
+                yield return Own(s_Root);
+            yield return new ReferenceConvertedPartitionCommand
+                { Name = List(Roots.Prepend(Source + "/meshvariationdb_win32").Prepend(Source)), Id = SourceGame, SkipPrefixes = List(Skip), MoveNames = s_Moves, Top = Top };
+            yield return new BuildMaterialGridCommand { Partition = Target + "/MaterialGrid_Win32/Grid", Materials = "all", Id = TargetGame, Level = s_Level, Carry = true };
             foreach (var (s_Name, s_Like) in Modes.Select(p_M => (p_M.Name, p_M.Name)).Concat(Bundles.Where(p_B => p_B.IncludedLike != null).Select(p_B => (p_B.Name, p_B.IncludedLike!))))
-                yield return $"add_sub_world {s_Level} {s_TargetFolder}{s_Name} {TargetGame} {Template} {s_TemplateFolder}{s_Like}";
+                yield return new AddSubWorldCommand
+                    { Level = s_Level, Bundle = s_TargetFolder + s_Name, TemplateId = TargetGame, TemplateLevel = Template, TemplateBundle = s_TemplateFolder + s_Like };
             if (Terrain != null)
-                yield return $"add_template_visual_terrain {s_TargetFolder}{Terrain.Name} {Terrain.Template}.visual {TargetGame} {s_Terrain}.decals {SourceGame} \"=*\" {s_Terrain} {s_Terrain}.layercombinations_win32 {s_Move} true {(Terrain.Scatter != null ? "true" : "false")}";
+                yield return new AddTemplateVisualTerrainCommand
+                {
+                    Terrain = s_TargetFolder + Terrain.Name, Template = Terrain.Template + ".visual", Id = TargetGame, Decals = s_Terrain + ".decals", DecalsId = SourceGame, DecalShaders = "=*",
+                    Visual = s_Terrain, LayerCombinations = s_Terrain + ".layercombinations_win32", MoveNames = s_Move, Keep3d = true, Scattering = Terrain.Scatter != null,
+                };
             if (SoundStates != null)
-                yield return $"set_reference {s_Level} SoundStates {SoundStates} {TargetGame}";
+                yield return Refers("SoundStates", SoundStates);
             if (VoiceOverSystem != null)
-                yield return $"set_reference {s_Level} VoiceOverSystem {VoiceOverSystem} {TargetGame}";
+                yield return Refers("VoiceOverSystem", VoiceOverSystem);
             if (SkeletonDatabase != null)
-                yield return $"set_reference {s_Level} AnimatedSkeletonDatabase {Template} {TargetGame} {SkeletonDatabase}";
+                yield return Refers("AnimatedSkeletonDatabase", Template, SkeletonDatabase);
             if (Minimap != null)
-                yield return $"add_minimap {s_Level} {Minimap} {SourceGame} {Template} {TargetGame}";
+                yield return new AddMinimapCommand { Partition = s_Level, Minimap = Minimap, Source = SourceGame, Template = Template, Target = TargetGame };
             if (Animations != null)
-                yield return $"reference_existing_partition {Animations} {TargetGame} true {Animations}/";
+                yield return new ReferenceExistingPartitionCommand { Name = Animations, Id = TargetGame, Strict = true, SkipPrefixes = Animations + "/" };
             // What the game leaves to each level's bundle: the weapons' animations and shaders.
             var s_Weapons = (Animations == null ? [] : new[] { Animations + "/" }).Concat(WeaponShaders).ToList();
             if (s_Weapons.Count > 0)
-                yield return $"reference_bundle_partitions win32/{Template} {string.Join(",", s_Weapons)} {TargetGame}";
+                yield return new ReferenceBundlePartitionsCommand { Bundle = "win32/" + Template, Prefixes = List(s_Weapons), Id = TargetGame };
             if (Animations != null)
-                yield return $"set_reference {s_Level} AntProjectAssets {Animations} {TargetGame}";
+                yield return Refers("AntProjectAssets", Animations);
             foreach (var s_Mode in Modes)
-                yield return $"hoist_content {s_Mode.Setup} SoldierWeaponBlueprint,EffectBlueprint {TargetGame}";
-            yield return $"add_variation_entries {s_Level}/meshvariationdb_win32 {Template}/meshvariationdb_win32 {TargetGame}";
-            yield return "build";
+                yield return new HoistContentCommand { Partition = s_Mode.Setup, Types = "SoldierWeaponBlueprint,EffectBlueprint", Id = TargetGame };
+            yield return new AddVariationEntriesCommand { Partition = s_Variations, Source = s_TemplateVariations, Id = TargetGame };
+            yield return new BuildBundleContent();
 
             foreach (var s_Bundle in Bundles)
             {
                 var s_From = s_SourceFolder + s_Bundle.Name.ToLowerInvariant();
-                yield return $"convert_bundle Win32/{s_TargetFolder}{s_Bundle.Name} {s_Main} {s_From},{s_From}/meshvariationdb_win32 {SourceGame} {Skips(s_Bundle.Skip)} {s_Moves} {Top}";
+                yield return new ConvertBundleCommand
+                {
+                    Bundle = $"Win32/{s_TargetFolder}{s_Bundle.Name}", After = s_Main, Partitions = $"{s_From},{s_From}/meshvariationdb_win32", Id = SourceGame,
+                    SkipPrefixes = Skips(s_Bundle.Skip), MoveNames = s_Moves, Top = Top,
+                };
             }
 
             foreach (var s_Mode in Modes)
             {
                 var (s_Name, s_Like) = (s_TargetFolder + s_Mode.Name, s_TemplateFolder + s_Mode.Name.ToLowerInvariant());
-                yield return $"build_bundle Win32/{s_Name}";
-                yield return $"add_dependency_bundle {s_Main}";
-                yield return $"reference_converted_partition {s_SourceFolder}{s_Mode.Layer} {SourceGame} {Skips()} {s_Moves} {Top}";
-                yield return $"reference_existing_partition {s_Mode.Setup} {TargetGame}";
-                yield return $"reference_existing_partition {s_Like}/meshvariationdb_win32 {TargetGame}";
-                yield return $"build_game_mode {s_Name} {TargetGame} {s_Like} {SourceGame} {s_SourceFolder}{s_Mode.Source} {s_SourceFolder}{s_Mode.Mode} {s_TargetFolder.ToLowerInvariant()}{s_Mode.Layer}";
-                yield return $"add_variation_entries {s_Like}/meshvariationdb_win32 {Template}/meshvariationdb_win32 {TargetGame}";
-                yield return $"derive_registry_container {s_Name.ToLowerInvariant()} {TargetGame}";
-                yield return $"collect_drawn_shaders {TargetGame}";
-                yield return "build";
+                yield return new BuildBundleCommand { Bundle = "Win32/" + s_Name };
+                yield return new AddDependencyBundleCommand { Name = s_Main };
+                yield return new ReferenceConvertedPartitionCommand { Name = s_SourceFolder + s_Mode.Layer, Id = SourceGame, SkipPrefixes = Skips(), MoveNames = s_Moves, Top = Top };
+                yield return Own(s_Mode.Setup);
+                yield return Own(s_Like + "/meshvariationdb_win32");
+                yield return new BuildGameModeCommand
+                {
+                    Name = s_Name, TemplateId = TargetGame, Template = s_Like, SourceId = SourceGame, Source = s_SourceFolder + s_Mode.Source, Mode = s_SourceFolder + s_Mode.Mode,
+                    Parts = s_TargetFolder.ToLowerInvariant() + s_Mode.Layer,
+                };
+                yield return new AddVariationEntriesCommand { Partition = s_Like + "/meshvariationdb_win32", Source = s_TemplateVariations, Id = TargetGame };
+                yield return new DeriveRegistryContainerCommand { Partition = s_Name.ToLowerInvariant(), Id = TargetGame };
+                yield return new CollectDrawnShadersCommand { Id = TargetGame };
+                yield return new BuildBundleContent();
             }
 
             if (Clone.Count > 0)
-                yield return $"clone_bundles win32/{Template}_ {s_Main}_ {string.Join(",", Clone)} {TargetGame}";
+                yield return new CloneBundlesCommand { From = $"win32/{Template}_", To = s_Main + "_", Names = List(Clone), Id = TargetGame };
             foreach (var s_Loading in new[] { LoadingMusic, LoadingPicture }.OfType<LoadingPort>())
             {
-                yield return $"build_bundle {s_Main}_{s_Loading.Bundle}";
-                yield return $"clone_bundle win32/{Template}_{s_Loading.Bundle.ToLowerInvariant()} {TargetGame}";
+                yield return new BuildBundleCommand { Bundle = $"{s_Main}_{s_Loading.Bundle}" };
+                yield return new CloneBundleCommand { Bundle = $"win32/{Template}_{s_Loading.Bundle.ToLowerInvariant()}", Id = TargetGame };
                 foreach (var s_Partition in s_Loading.RemovePartitions)
-                    yield return $"remove_partition {s_Partition}";
+                    yield return new RemovePartitionCommand { Name = s_Partition };
                 foreach (var s_Resource in s_Loading.RemoveResources)
-                    yield return $"remove_resource {s_Resource}";
+                    yield return new RemoveResourceCommand { Name = s_Resource };
                 foreach (var s_Chunk in s_Loading.RemoveChunks)
-                    yield return $"remove_chunk {s_Chunk}";
-                yield return $"reference_converted_partition {s_Loading.Convert} {SourceGame} {(s_Loading.Skip.Count > 0 ? string.Join(",", s_Loading.Skip) : "\"\"")} {(s_Loading.Move ? s_Move : "")}".TrimEnd();
+                    yield return new RemoveBundleChunk { Guid = s_Chunk };
+                yield return new ReferenceConvertedPartitionCommand
+                    { Name = s_Loading.Convert, Id = SourceGame, SkipPrefixes = List(s_Loading.Skip), MoveNames = s_Loading.Move ? s_Move : null };
                 if (s_Loading.Configuration is var (s_Own, s_Template))
-                    yield return $"convert_sound_configuration {s_Own} {SourceGame} {s_Template} {TargetGame}";
-                yield return "build";
+                    yield return new ConvertSoundConfigurationCommand { Name = s_Own, Id = SourceGame, Template = s_Template, TemplateId = TargetGame };
+                yield return new BuildBundleContent();
             }
 
             // The main bundle again, for what depends on all the others.
-            yield return $"build_bundle {s_Main}";
-            yield return $"add_variation_entries {s_Level}/meshvariationdb_win32 * {TargetGame}";
-            yield return $"build_emitter_system {Target}/EmitterSystem_Win32 {Template}/emittersystem_win32 {TargetGame} {SourceGame}";
-            yield return $"set_reference {s_Level} EmitterSystemAsset {s_Level}/emittersystem_win32 {TargetGame}";
-            yield return $"build_shader_database {s_Level}/shaderdb true {TargetGame} systems/{(Terrain == null ? "" : "," + Folder(Terrain.Template))}";
-            yield return $"add_shader_textures {s_Level}/shaderdb * {TargetGame}";
+            yield return new BuildBundleCommand { Bundle = s_Main };
+            yield return new AddVariationEntriesCommand { Partition = s_Variations, Source = "*", Id = TargetGame };
+            yield return new BuildEmitterSystemCommand { Name = Target + "/EmitterSystem_Win32", Template = Template + "/emittersystem_win32", TemplateId = TargetGame, SourceId = SourceGame };
+            yield return Refers("EmitterSystemAsset", s_Level + "/emittersystem_win32");
+            yield return new BuildShaderDatabaseCommand
+                { Name = s_Shaders, AllSolutions = true, Id = TargetGame, Always = List(Terrain == null ? ["systems/"] : ["systems/", Folder(Terrain.Template)]) };
+            yield return new AddShaderTexturesCommand { Name = s_Shaders, Partition = "*", Id = TargetGame };
             if (Terrain is { Shaders.Count: > 0 })
-                yield return $"add_converted_shaders {s_Level}/shaderdb {Source}/shaderdb {SourceGame} \"{string.Join(";", Terrain.Shaders.Select(p_S => $"{p_S.Key}={p_S.Value}"))}\" {TargetGame} {s_Move}";
-            yield return $"add_translated_shaders {s_Level}/shaderdb {TargetGame}";
-            yield return "build";
-            yield return "build";
+                yield return new AddConvertedShadersCommand
+                {
+                    Name = s_Shaders, Source = Source + "/shaderdb", Id = SourceGame, Templates = string.Join(";", Terrain.Shaders.Select(p_S => $"{p_S.Key}={p_S.Value}")),
+                    TemplateId = TargetGame, MoveNames = s_Move,
+                };
+            yield return new AddTranslatedShadersCommand { Name = s_Shaders, TemplateId = TargetGame };
+            yield return new BuildBundleContent();
+            yield return new BuildSuperbundle();
         }
 
-        private static string Folder(string p_Name) => p_Name[..(p_Name.LastIndexOf('/') + 1)];
+        private static string List(IEnumerable<string> p_Names) => string.Join(",", p_Names);
 
-        private static string Quote(string p_Value) => p_Value.Contains(' ') ? $"\"{p_Value}\"" : p_Value;
+        private static string Folder(string p_Name) => p_Name[..(p_Name.LastIndexOf('/') + 1)];
     }
 }

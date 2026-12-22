@@ -102,8 +102,8 @@ public class LevelPortReaderTest
         m_Target.Bundles["win32/levels/mp_pier/mp_pier_uiplaying"] = [];
     }
 
-    private LevelPort Read(string p_Mode = "TeamDeathmatch") =>
-        new LevelPortReader(m_Source.Mounter, m_Source.Reader, m_Target.Mounter, m_Target.Reader).Read(c_Level, c_Template, p_Mode, TextWriter.Null);
+    private LevelPort Read(string p_Mode = "TeamDeathmatch", string? p_Setup = null) =>
+        new LevelPortReader(m_Source.Mounter, m_Source.Reader, m_Target.Mounter, m_Target.Reader).Read(c_Level, c_Template, p_Mode, p_Setup, TextWriter.Null);
 
     [Fact]
     public void ReadsTheLevelsBundlesAndMode()
@@ -120,6 +120,34 @@ public class LevelPortReaderTest
     /// <summary>The prefab that holds the most of the others, of the game's: the level's own holds more.</summary>
     [Fact]
     public void SetsTheModeUpByTheGamesLargestPrefab() => Assert.Equal("gameplay/tdm_setup", Read().Modes[0].Setup);
+
+    [Fact]
+    public void SetsTheModeUpByThePrefabGiven()
+    {
+        Assert.Equal("gameplay/a_score", Read(p_Setup: "Gameplay/A_Score").Modes[0].Setup);
+        Assert.Contains("no 'gameplay/none'", Assert.Throws<InvalidDataException>(() => Read(p_Setup: "gameplay/none")).Message);
+    }
+
+    /// <summary>A step printed is the command that runs it.</summary>
+    [Fact]
+    public void PrintsEachStepAsItIsTyped()
+    {
+        var s_Port = Read();
+        s_Port.Terrain = new() { Name = "Terrain/Terrain", Template = "levels/mp_dock/terrain", Scatter = 1, Shaders = { ["a__*__2d__*"] = "b", ["c"] = "d" } };
+        s_Port.LoadingPicture = new() { Bundle = "uiloadingmp", RemoveResources = ["ui/a"], RemoveChunks = [new GUID(Guid.NewGuid())], Convert = "ui/b", Move = true };
+        s_Port.LoadingMusic = new() { Bundle = "loading_music", RemovePartitions = ["sound/a"], Convert = "sound/b", Configuration = ("sound/c", "sound/d") };
+        foreach (var s_Step in s_Port.Steps("D:/a folder/"))
+        {
+            var s_Line = CommandUtils.Format(s_Step);
+            var s_Typed = CommandUtils.ParseArguments(s_Line).ToArray();
+            Assert.Equal(CommandUtils.GetCommandName(s_Step.GetType()), s_Typed[0]);
+            var s_Again = (Command)Activator.CreateInstance(s_Step.GetType())!;
+            CommandUtils.PopulateCommandArguments(s_Again, s_Typed);
+            // A name left out and an empty one are the same to every command.
+            Assert.Equal(Value(s_Step), Value(s_Again));
+            static string Value(Command p_Command) => string.Join("|", CommandUtils.GetCommandArguments(p_Command.GetType()).Select(p_A => p_A.Item1.GetValue(p_Command)?.ToString()?.TrimEnd('/')));
+        }
+    }
 
     [Fact]
     public void TakesFromTheTemplateWhatItNames()
