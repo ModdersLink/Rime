@@ -46,7 +46,6 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             var s_Root = (Partition ?? (s_BundleName.StartsWith("win32/") ? s_BundleName["win32/".Length..] : s_BundleName)).ToLowerInvariant();
             var s_Name = $"{s_Root}/meshvariationdb_win32";
 
-            var s_Sw = System.Diagnostics.Stopwatch.StartNew();
 
             // A cached build for the same inputs: this bundle's partitions and the meshes other bundles' databases took.
             // "plain-v2": a plainly used mesh no game database has gets the engine's plain entry (MeshVariationDeriver)
@@ -88,13 +87,10 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 return false;
             }
 
-            p_Writer.WriteLine($"[t] setup {s_Sw.Elapsed.TotalSeconds:0.0} s");
             var s_MeshDeriver = new MeshVariationDeriver(s_Deriver);
             var s_Result = s_MeshDeriver.Derive(s_Root, s_Partitions.Keys.Where(p_N => p_N != s_Name), p_Writer, s_SbContext.DerivedMeshes.GetValueOrDefault);
-            p_Writer.WriteLine($"[t] derive {s_Sw.Elapsed.TotalSeconds:0.0} s");
             s_SbContext.DerivedMeshes[s_Root] = s_Result.Keys.Select(p_K => p_K.Mesh).ToHashSet();
             var s_Entries = s_MeshDeriver.EntriesFor(s_Result.Keys);
-            p_Writer.WriteLine($"[t] entries {s_Sw.Elapsed.TotalSeconds:0.0} s");
             if (s_Entries.Count == 0 && s_MeshDeriver.Rules.OmitsEmptyDatabase)
             {
                 BuildCache.Write(s_CacheKey, "meshes", s_SbContext.DerivedMeshes[s_Root]);
