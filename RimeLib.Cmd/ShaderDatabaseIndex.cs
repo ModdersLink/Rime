@@ -46,6 +46,13 @@ namespace RimeLib.Cmd
                         + "-" + Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(System.Text.Encoding.UTF8.GetBytes(s_Name.ToLowerInvariant())))[..8] + ".bin");
                 byte[] Load()
                 {
+                    var s_Loaded = Read();
+                    LeaveRoom(s_Loaded.Length);
+                    return s_Loaded;
+                }
+
+                byte[] Read()
+                {
                     if (s_Kept != null && File.Exists(s_Kept))
                         return File.ReadAllBytes(s_Kept);
                     byte[] s_Data;
@@ -69,6 +76,22 @@ namespace RimeLib.Cmd
                 if (p_Mounter.TryGetPartitionByHashLower(s_Key, out var s_Partition))
                     Names[s_Key] = s_Partition.OriginalName.ToLowerInvariant();
             }
+        }
+
+        private const long c_CollectEvery = 384L << 20;
+        private static long s_SinceCollected;
+
+        /// <summary>
+        /// Parsed, a database takes several times its size, and going through all of a game's leaves gigabytes that the
+        /// runtime is in no hurry to collect: they are collected every few databases.
+        /// </summary>
+        private static void LeaveRoom(long p_Size)
+        {
+            var s_Since = System.Threading.Interlocked.Add(ref s_SinceCollected, p_Size);
+            if (s_Since < c_CollectEvery || System.Threading.Interlocked.CompareExchange(ref s_SinceCollected, 0, s_Since) != s_Since)
+                return;
+
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, true, false);
         }
 
         public static ShaderDatabaseIndex Get(IEngineMounter p_Mounter)

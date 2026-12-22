@@ -52,10 +52,10 @@ namespace RimeLib.Shader
         /// <param name="p_MoreTemplates">
         /// The target's other shaderdb resources holding the templates: their solutions for states the first has none
         /// for are added too, each with the translation of the first's solution whose pixel shader is the same, or its
-        /// own lightmapped one's.
+        /// own lightmapped one's. Read one at a time.
         /// </param>
         byte[] ConvertTranslated(byte[] p_Source, IReadOnlyList<TranslatedShader> p_Shaders, byte[] p_Template, EngineType p_Target,
-            Func<string, string> p_MoveName, TextWriter p_Log, IReadOnlyList<byte[]>? p_MoreTemplates = null, Func<uint, bool>? p_Used = null);
+            Func<string, string> p_MoveName, TextWriter p_Log, IEnumerable<byte[]>? p_MoreTemplates = null, Func<uint, bool>? p_Used = null);
 
         /// <summary>
         /// A shader database of the target's engine holding each see-through shader under its name with its own

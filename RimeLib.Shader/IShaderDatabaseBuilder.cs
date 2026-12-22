@@ -51,6 +51,9 @@ namespace RimeLib.Shader
         /// <summary>The solutions of a shader with a pixel shader, in every render path of a database; none where it has no such shader.</summary>
         IReadOnlyList<ShaderSolutionPixel> GetPixelShaders(byte[] p_Data, uint p_Key);
 
+        /// <summary>Lets go of the databases <see cref="GetPixelShaders"/> keeps parsed for the next call.</summary>
+        void Release();
+
         /// <summary>The shaders of a database with a pixel shader that reads the texture the engine or a material sets by this parameter, by key.</summary>
         IReadOnlySet<uint> GetShadersReading(byte[] p_Data, string p_Parameter);
 

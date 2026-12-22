@@ -85,7 +85,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
                 // The stand-ins' solutions in every database: whether a mesh draws was decided over all of them.
                 var s_TemplateKeys = s_Shaders.Select(p_S => p_S.TemplateKey).ToHashSet();
-                var s_More = s_Index.Databases.Where((p_D, i) => i != s_Template && p_D.Keys.Overlaps(s_TemplateKeys)).Select(p_D => p_D.Load()).ToList();
+                var s_More = s_Index.Databases.Where((p_D, i) => i != s_Template && p_D.Keys.Overlaps(s_TemplateKeys)).Select(p_D => p_D.Load());
                 var s_Converter = EngineInterfaceRegistry.Create<IShaderDatabaseConverter>(s_Source.GetEngineType());
                 var s_Converted = s_Converter.ConvertTranslated(s_SourceResource.FirstVariant.ReadAll(), s_Shaders, s_Index.Databases[s_Template].Load(),
                     s_SbContext.EngineType, Moved, p_Writer, s_More, s_SbContext.UsedDeclarations.Contains);
