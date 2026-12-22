@@ -182,6 +182,9 @@ namespace RimeLib.Cmd.Contexts
         /// <summary>The source's meshes its terrain scatters (scatter_meshes), in lower case, with the target's instancing methods they are drawn with.</summary>
         internal Dictionary<string, HashSet<int>> ScatteredMeshes { get; } = new();
 
+        /// <summary>Name prefixes of the source's partitions no converted closure takes (leave_out).</summary>
+        internal HashSet<string> LeftOut { get; } = new(StringComparer.OrdinalIgnoreCase);
+
         /// <summary>The source's meshes its effects throw (throw_meshes).</summary>
         internal HashSet<string> ThrownMeshes { get; } = new(StringComparer.OrdinalIgnoreCase);
 
@@ -264,6 +267,7 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<SetLightmapsCommand>();
             RegisterCommand<SetLiveRadiosityCommand>();
             RegisterCommand<ThrowMeshesCommand>();
+            RegisterCommand<LeaveOutCommand>();
             RegisterCommand<LetGoCommand>();
             RegisterCommand<ScatterMeshesCommand>();
             RegisterCommand<CloneBundlesCommand>();

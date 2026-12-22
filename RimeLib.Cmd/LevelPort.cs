@@ -32,7 +32,7 @@ namespace RimeLib.Cmd
         public int SourceGame { get; set; } = 1;
         public int TargetGame { get; set; } = 2;
 
-        /// <summary>What of the source's the target game has its own of, left out of every conversion.</summary>
+        /// <summary>What of the source's the target game has its own of, left out of every conversion (leave_out).</summary>
         public List<string> Skip { get; set; } = new();
 
         /// <summary>More partitions to convert into the main bundle.</summary>
@@ -122,7 +122,6 @@ namespace RimeLib.Cmd
             public List<string> RemoveResources { get; set; } = new();
             public List<GUID> RemoveChunks { get; set; } = new();
             public string Convert { get; set; } = "";
-            public List<string> Skip { get; set; } = new();
 
             /// <summary>Whether the converted names move into the target's folder.</summary>
             public bool Move { get; set; }
@@ -145,13 +144,15 @@ namespace RimeLib.Cmd
             var s_Shaders = s_Level + "/shaderdb";
 
             // Only the main bundle holds the level's radiosity.
-            string Skips(IEnumerable<string>? p_More = null) => List(Skip.Append(Source + "/enlighten").Concat(p_More ?? []));
+            var s_Radiosity = Source + "/enlighten";
             ReferenceExistingPartitionCommand Own(string p_Partition) => new() { Name = p_Partition, Id = TargetGame };
             SetReferenceCommand Refers(string p_Field, string p_To, string? p_Instance = null) => new() { Partition = s_Level, Field = p_Field, Target = p_To, Id = TargetGame, Instance = p_Instance };
 
             yield return new BuildSbCommand { Name = s_Main, Engine = EngineType.Frostbite2_0, OutputPath = new DirectoryInfo(p_Output) };
             yield return new TranslateShadersCommand();
             yield return new SetLiveRadiosityCommand();
+            if (Skip.Count > 0)
+                yield return new LeaveOutCommand { Prefixes = List(Skip) };
             if (Thrown.Count > 0)
                 yield return new ThrowMeshesCommand { Meshes = List(Thrown) };
             if (Terrain?.Scatter is { } s_Method)
@@ -161,7 +162,7 @@ namespace RimeLib.Cmd
             foreach (var s_Root in TargetRoots)
                 yield return Own(s_Root);
             yield return new ReferenceConvertedPartitionCommand
-                { Name = List(Roots.Prepend(Source + "/meshvariationdb_win32").Prepend(Source)), Id = SourceGame, SkipPrefixes = List(Skip), MoveNames = s_Moves, Top = Top };
+                { Name = List(Roots.Prepend(Source + "/meshvariationdb_win32").Prepend(Source)), Id = SourceGame, MoveNames = s_Moves, Top = Top };
             yield return new BuildMaterialGridCommand { Partition = Target + "/MaterialGrid_Win32/Grid", Materials = "all", Id = TargetGame, Level = s_Level, Carry = true };
             foreach (var (s_Name, s_Like) in Modes.Select(p_M => (p_M.Name, p_M.Name)).Concat(Bundles.Where(p_B => p_B.IncludedLike != null).Select(p_B => (p_B.Name, p_B.IncludedLike!))))
                 yield return new AddSubWorldCommand
@@ -199,7 +200,7 @@ namespace RimeLib.Cmd
                 yield return new ConvertBundleCommand
                 {
                     Bundle = $"Win32/{s_TargetFolder}{s_Bundle.Name}", After = s_Main, Partitions = $"{s_From},{s_From}/meshvariationdb_win32", Id = SourceGame,
-                    SkipPrefixes = Skips(s_Bundle.Skip), MoveNames = s_Moves, Top = Top,
+                    SkipPrefixes = List(s_Bundle.Skip.Prepend(s_Radiosity)), MoveNames = s_Moves, Top = Top,
                 };
             }
 
@@ -208,7 +209,7 @@ namespace RimeLib.Cmd
                 var (s_Name, s_Like) = (s_TargetFolder + s_Mode.Name, s_TemplateFolder + s_Mode.Name.ToLowerInvariant());
                 yield return new BuildBundleCommand { Bundle = "Win32/" + s_Name };
                 yield return new AddDependencyBundleCommand { Name = s_Main };
-                yield return new ReferenceConvertedPartitionCommand { Name = s_SourceFolder + s_Mode.Layer, Id = SourceGame, SkipPrefixes = Skips(), MoveNames = s_Moves, Top = Top };
+                yield return new ReferenceConvertedPartitionCommand { Name = s_SourceFolder + s_Mode.Layer, Id = SourceGame, SkipPrefixes = s_Radiosity, MoveNames = s_Moves, Top = Top };
                 yield return Own(s_Mode.Setup);
                 yield return Own(s_Like + "/meshvariationdb_win32");
                 yield return new BuildGameModeCommand
@@ -235,7 +236,7 @@ namespace RimeLib.Cmd
                 foreach (var s_Chunk in s_Loading.RemoveChunks)
                     yield return new RemoveBundleChunk { Guid = s_Chunk };
                 yield return new ReferenceConvertedPartitionCommand
-                    { Name = s_Loading.Convert, Id = SourceGame, SkipPrefixes = List(s_Loading.Skip), MoveNames = s_Loading.Move ? s_Move : null };
+                    { Name = s_Loading.Convert, Id = SourceGame, MoveNames = s_Loading.Move ? s_Move : null };
                 if (s_Loading.Configuration is var (s_Own, s_Template))
                     yield return new ConvertSoundConfigurationCommand { Name = s_Own, Id = SourceGame, Template = s_Template, TemplateId = TargetGame };
                 yield return new BuildBundleContent();

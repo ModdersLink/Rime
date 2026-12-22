@@ -232,8 +232,6 @@ namespace RimeLib.Cmd
             var s_Held = m_Target.Held(s_Bundle);
             var s_Theirs = m_Target.Named(p_Theirs).Where(p_N => s_Held.Contains(p_N) && m_Target.ContentOf(p_N) == LevelContent.SoundWave)
                 .Append(p_Theirs).Order(StringComparer.Ordinal).ToList();
-            var s_Left = new SortedSet<string>(StringComparer.Ordinal);
-            Reached([s_Wave], [], Folder(p_Port.Source), s_Left);
             p_Port.Clone.Remove(s_Rest);
             p_Port.LoadingMusic = new LevelPort.LoadingPort
             {
@@ -241,7 +239,6 @@ namespace RimeLib.Cmd
                 RemovePartitions = s_Theirs,
                 RemoveChunks = ChunksOf(s_Bundle, s_Theirs.SelectMany(p_N => m_Target.Mounter.TryGetPartition(p_N, out var s_Partition) ? new[] { s_Partition.FirstVariant.ReadAll() } : [])),
                 Convert = s_Wave,
-                Skip = s_Left.ToList(),
                 Configuration = (p_Ours, p_Theirs),
             };
         }

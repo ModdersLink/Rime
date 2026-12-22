@@ -87,7 +87,7 @@ namespace RimeLib.Cmd
             m_Mounter = p_Mounter;
             m_Target = p_Sb.Target?.Game;
             // A prefix marked '+' is the target's own: skipped, its partitions shipped from the target game.
-            m_SkipPrefixes = p_SkipPrefixes.Where(p_P => !p_P.StartsWith('!')).Select(p_P => p_P.TrimStart('+')).ToArray();
+            m_SkipPrefixes = p_SkipPrefixes.Where(p_P => !p_P.StartsWith('!')).Select(p_P => p_P.TrimStart('+')).Concat(p_Sb.LeftOut).ToArray();
             m_KeepPrefixes = p_SkipPrefixes.Where(p_P => p_P.StartsWith('!')).Select(p_P => p_P[1..]).ToArray();
             m_TargetOwnPrefixes = p_SkipPrefixes.Where(p_P => p_P.StartsWith('+')).Select(p_P => p_P[1..]).ToArray();
             m_Move = p_Move;
