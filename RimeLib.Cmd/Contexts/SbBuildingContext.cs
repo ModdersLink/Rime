@@ -201,6 +201,9 @@ namespace RimeLib.Cmd.Contexts
         internal List<RimeLib.Serialization.Conversion.MeshPlacement> LitPlacements { get; } = new();
         internal HashSet<GUID> LightmappedMeshes { get; } = new();
 
+        /// <summary>The converted meshes a subset or variation of which has no lightmapped solution: given a lightmap, it would not be drawn.</summary>
+        internal HashSet<GUID> UnlightmappedMeshes { get; } = new();
+
         /// <summary>The target's shaders, by key, that converted ones are drawn as and that have lightmapped solutions.</summary>
         internal HashSet<uint> LightmappedTemplates { get; } = new();
 
@@ -230,6 +233,9 @@ namespace RimeLib.Cmd.Contexts
 
         /// <summary>The vertex declarations the converted meshes' subsets are drawn with, as written.</summary>
         internal HashSet<uint> UsedDeclarations { get; } = new();
+
+        /// <summary>Those of them each converted shader's subsets are drawn with, by its name in the target.</summary>
+        internal Dictionary<string, HashSet<uint>> DeclarationsByShader { get; } = new();
 
         /// <summary>
         /// The source resources the converted closures met of a type not converted, by their name in

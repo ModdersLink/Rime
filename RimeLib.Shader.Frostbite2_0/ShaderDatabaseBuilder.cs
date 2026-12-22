@@ -98,6 +98,7 @@ public class ShaderDatabaseBuilder : IShaderDatabaseBuilder
         var s_ByShader = new Dictionary<uint, HashSet<uint>>();
         var s_Methods = new Dictionary<(uint, uint), HashSet<ShaderSolutionMethods>>();
         var s_Declarations = new Dictionary<uint, byte[]>();
+        var s_Lightmapped = new HashSet<(uint, uint, int?)>();
         var s_Mismatches = 0;
         foreach (var s_Database in Read(p_Data).Databases.Values)
         {
@@ -114,6 +115,8 @@ public class ShaderDatabaseBuilder : IShaderDatabaseBuilder
                     if (!s_Methods.TryGetValue((s_Shader.Key, s_Declaration), out var s_Observed))
                         s_Methods[(s_Shader.Key, s_Declaration)] = s_Observed = new HashSet<ShaderSolutionMethods>();
                     s_Observed.Add(Methods(s_Solution.State));
+                    if (s_Solution.State.ObjectLighting == ShaderObjectLighting.ShaderObjectLighting_LightMap)
+                        s_Lightmapped.Add((s_Shader.Key, s_Declaration, Methods(s_Solution.State).Skinning));
                     if (s_Solution.State.Hash != s_Solution.StateHash)
                         ++s_Mismatches;
                 }
@@ -126,7 +129,7 @@ public class ShaderDatabaseBuilder : IShaderDatabaseBuilder
             }
         }
 
-        return ShaderDeclarations.Of(s_ByShader, s_Methods, s_Declarations, s_Mismatches);
+        return ShaderDeclarations.Of(s_ByShader, s_Methods, s_Declarations, s_Lightmapped, s_Mismatches);
     }
 
     /// <summary>The skinning and instancing methods a solution state holds.</summary>

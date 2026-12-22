@@ -1000,12 +1000,11 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
 
         protected void ParseSuperbundles()
         {
-            Parallel.ForEach(m_Superbundles, p_Superbundle =>
-            {
-                ParseSuperbundle(p_Superbundle, true);
+            Parallel.ForEach(m_Superbundles, p_Superbundle => ParseSuperbundle(p_Superbundle, true));
 
-                MarkSuperbundleMounted(p_Superbundle.Name);
-            });
+            // In their order, so that what is kept for a game as mounted is found again.
+            foreach (var s_Superbundle in m_Superbundles)
+                MarkSuperbundleMounted(s_Superbundle.Name);
 
             // Superbundles finish in any order, and content in several of them gets its variants in the
             // order they finished. Put everything in superbundle order, as parsing them one after

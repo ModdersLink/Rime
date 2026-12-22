@@ -38,6 +38,14 @@ public class HavokObjectModel : IHavokObjectModel
         return s_Data;
     }
 
+    public byte[] WithScale(byte[] p_Resource, float p_Scale)
+    {
+        var s_Physics = new HavokPhysicsData(new RimeReader(new MemoryStream(p_Resource))) { Scale = p_Scale };
+        if (!s_Physics.Serialize(out var s_Data))
+            throw new InvalidDataException("The physics resource could not be written.");
+        return s_Data;
+    }
+
     public byte[] Write(IReadOnlyList<hkpCollisionShape> p_Shapes, Vector3 p_Min, Vector3 p_Max)
     {
         var s_Physics = HavokPhysicsData.CreateSinglePart(HkPhysicsBuilder.Build(p_Shapes), new HavokAabb(new Vector4(p_Min, 0), new Vector4(p_Max, 0)), 0);

@@ -1,3 +1,4 @@
+using RimeLib.Cmd;
 using System;
 using System.Linq;
 using RimeLib.Frostbite;
@@ -551,6 +552,99 @@ public class DerivedFieldsTest
         Assert.Equal((Id(60), s_Blueprint.InstanceId), (s_Placed.Blueprint.PartitionGuid, s_Placed.Blueprint.InstanceId));
     }
 
+    /// <summary>A server without network ids to give kicks whoever joins; BF4's levels do not say how many they need.</summary>
+    [Fact]
+    public void GivesALevelNetworkIds()
+    {
+        var s_Level = new fb.LevelData();
+        new DerivedFields().Derive(Own("level", Id(50), s_Level), new ConversionReport());
+        Assert.InRange(s_Level.MaxEntityBusNetworkCount, 4000u, 16383u - 512);
+    }
+
+    /// <summary>MP_Siege reads whether a match is competitive, a setting BF3 has not and crashes on.</summary>
+    [Fact]
+    public void LeavesOutSettingsTheGameLacks()
+    {
+        var s_Entity = new fb.SettingEntityData { BoolSettingName = "SyncedBFSettings.IsCompetitive", IntSettingName = "", FloatSettingName = "Nothing" };
+        var s_Kept = new fb.SettingEntityData { BoolSettingName = "Server.VehicleSpawnAllowed" };
+        new DerivedFields().Derive(Own("settings", Id(50), s_Entity, s_Kept), new ConversionReport());
+        Assert.Equal("", s_Entity.BoolSettingName);
+        Assert.Equal("", s_Entity.FloatSettingName);
+        Assert.Equal("Server.VehicleSpawnAllowed", s_Kept.BoolSettingName);
+    }
+
+    /// <summary>MP_Siege measures the distance to areas left out with their sound, and to ones a prefab gets from what places it.</summary>
+    [Fact]
+    public void FindsObjectsLinkedToNothing()
+    {
+        const int c_Geometry = 838548383;
+        fb.LinkConnection Link(DatabasePartitionBase p_From, DataContainerBase p_Source, int p_Field, DatabasePartitionBase p_To, DataContainerBase p_Target, int p_Input = 0) => new()
+        {
+            Source = new CtrRef<fb.DataContainer>(p_From.PartitionGuid, p_Source.InstanceId), SourceFieldId = p_Field,
+            Target = new CtrRef<fb.DataContainer>(p_To.PartitionGuid, p_Target.InstanceId), TargetFieldId = p_Input,
+        };
+
+        fb.AreaProximityEntityData s_Linked = new(), s_Alone = new(), s_Given = new();
+        fb.OBBData s_Area = new();
+        fb.InterfaceDescriptorData s_Interface = new();
+        fb.LogicPrefabBlueprint s_Prefab = new();
+        var s_Inner = Own("prefabs/inner", Id(60), s_Prefab, s_Interface, s_Given);
+        s_Prefab.LinkConnections.Add(Link(s_Inner, s_Given, c_Geometry, s_Inner, s_Interface, 7));
+
+        fb.LogicReferenceObjectData s_Placed = new() { Blueprint = new(s_Inner.PartitionGuid, s_Prefab.InstanceId) };
+        fb.SubWorldData s_World = new();
+        var s_Outer = Own("level", Id(70), s_World, s_Linked, s_Alone, s_Area, s_Placed);
+        s_World.LinkConnections.Add(Link(s_Outer, s_Linked, c_Geometry, s_Outer, s_Area));
+
+        Assert.Equal(new[] { UnlinkedObjects.Key(s_Inner.PartitionGuid, s_Given.InstanceId), UnlinkedObjects.Key(s_Outer.PartitionGuid, s_Alone.InstanceId) }.Order(),
+            UnlinkedObjects.Find([s_Inner, s_Outer]).Keys.Order());
+        s_World.LinkConnections.Add(Link(s_Outer, s_Placed, 7, s_Outer, s_Area));
+        Assert.Equal(UnlinkedObjects.Key(s_Outer.PartitionGuid, s_Alone.InstanceId), Assert.Single(UnlinkedObjects.Find([s_Inner, s_Outer])).Key);
+
+        foreach (var s_Object in new[] { s_Linked, s_Alone })
+        {
+            s_Object.AutoStart = true;
+            s_World.EventConnections.Add(new fb.EventConnection
+            {
+                Source = new CtrRef<fb.DataContainer>(s_Outer.PartitionGuid, s_Placed.InstanceId), Target = new CtrRef<fb.DataContainer>(s_Outer.PartitionGuid, s_Object.InstanceId),
+            });
+        }
+
+        foreach (var s_Object in new[] { s_Linked, s_Alone })
+            s_World.PropertyConnections.Add(new fb.PropertyConnection { Source = new CtrRef<fb.DataContainer>(s_Outer.PartitionGuid, s_Object.InstanceId), SourceFieldId = 1 });
+
+        UnlinkedObjects.Rest([s_Inner, s_Outer]);
+        Assert.Equal([1, 193453899], s_World.PropertyConnections.Select(p_C => p_C.SourceFieldId));
+        Assert.True(s_Linked.AutoStart);
+        Assert.False(s_Alone.AutoStart);
+        Assert.Equal(s_Linked.InstanceId, Assert.Single(s_World.EventConnections).Target.InstanceId);
+    }
+
+    /// <summary>The game walks the bones of MP_Siege's trees without end when it counts none.</summary>
+    [Fact]
+    public void GivesATreeItsBonePositions()
+    {
+        var s_Tree = new fb.VegetationTreeEntityData { Hierarchy = { -1, 0 } };
+        s_Tree.BasePoseTransforms.Add(new fb.LinearTransform());
+        s_Tree.BasePoseTransforms.Add(new fb.LinearTransform { trans = new fb.Vec3 { x = 1, y = 2, z = 3 } });
+        new DerivedFields().Derive(Own("tree", Id(50), s_Tree), new ConversionReport());
+        Assert.Equal([(0f, 0f, 0f), (1f, 2f, 3f)], s_Tree.BasePoseTranslations.Select(p_T => (p_T.x, p_T.y, p_T.z)));
+    }
+
+    /// <summary>MP_Siege has such boxes in prefabs, whose objects BF3 numbers without a gap; what holds no objects gets none.</summary>
+    [Fact]
+    public void PlacesCollisionInAPrefab()
+    {
+        var s_Prefab = new fb.SpatialPrefabBlueprint();
+        var s_Partition = Own("prefabs/storefronts", Id(50), s_Prefab);
+        var s_Mesh = Own("b_mesh", Id(80), new fb.RigidMeshAsset());
+        Assert.NotNull(new DerivedFields().PlaceCollision(s_Partition, [s_Mesh], "prefabs/boxes", Id(60)));
+        var s_Placed = Assert.Single(s_Partition.Instances.OfType<fb.ReferenceObjectData>());
+        Assert.Equal(s_Placed.InstanceId, Assert.Single(s_Prefab.Objects).InstanceId);
+        Assert.Equal(0, s_Placed.IndexInBlueprint);
+        Assert.Null(new DerivedFields().PlaceCollision(s_Mesh, [s_Mesh], "prefabs/boxes", Id(60)));
+    }
+
     /// <summary>The ids MP_Prison connects its lamps (the event and the property), its bunk beds' parts and a pallet by.</summary>
     [Theory]
     [InlineData(41004, 10, 5, 0, "OnDestroyed")]
@@ -724,6 +818,11 @@ public class DerivedFieldsTest
         Assert.Equal(0, Assert.IsType<fb.ReferenceObjectData>(s_Converted[0].Instances.Single(p_I => p_I is fb.GameObjectData)).IndexInBlueprint);
         Assert.Single(((fb.PrefabBlueprint)s_Converted[0].PrimaryInstance).Objects);
         Assert.DoesNotContain(s_Conversion.Report.Underived.Keys, p_K => p_K.StartsWith("PhysicsHinge"));
+
+        // Another lamp's hinge comes out of another placement, so not to the last digit the same.
+        Assert.True(s_Taken.HangsAs(s_Taken with { Pivot = s_Taken.Pivot + new System.Numerics.Vector3(1e-6f, 0, 0) }));
+        Assert.False(s_Taken.HangsAs(s_Taken with { Pivot = s_Taken.Pivot + System.Numerics.Vector3.UnitY }));
+        Assert.False(s_Taken.HangsAs(s_Taken with { Limits = null }));
     }
 
     /// <summary>A debris cluster's physics gives out its parts by their place in a list, in a resource that is no other object's.</summary>
@@ -768,5 +867,50 @@ public class DerivedFieldsTest
 
         s_Physics[1].ScaledAssets[0].SetValue(s_Physics[0].ScaledAssets[0].PartitionGuid, s_Physics[0].ScaledAssets[0].InstanceId);
         Assert.Throws<System.IO.InvalidDataException>(() => s_Conversion.PartListAssets(s_Converted));
+    }
+
+    /// <summary>A static model placed at a scale takes a physics asset made at it; one inside a scaled prefab, one at both scales.</summary>
+    [Fact]
+    public void GivesAStaticModelAPhysicsAssetForEachScaleItIsPlacedAt()
+    {
+        var s_Box = new GUID(Guid.Parse("00000000-0000-0000-0000-000000001000"));
+        var s_Inner = new GUID(Guid.Parse("00000000-0000-0000-0000-000000002000"));
+        var s_Outer = new GUID(Guid.Parse("00000000-0000-0000-0000-000000003000"));
+        var s_Asset = new fb.Physics.HavokAsset { InstanceId = new DataContainerId.Index(1), Name = "Props/Box_Physics" };
+        var s_Physics = new fb.Physics.PhysicsEntityData { InstanceId = new DataContainerId.Index(2) };
+        s_Physics.Asset.SetValue(s_Box, s_Asset.InstanceId);
+        var s_Model = new fb.GameShared.StaticModelEntityData { InstanceId = new DataContainerId.Index(3) };
+        s_Model.PhysicsData.SetValue(s_Box, s_Physics.InstanceId);
+        var s_Blueprint = new fb.Entity.ObjectBlueprint { InstanceId = new DataContainerId.Guid(s_Box) };
+        s_Blueprint.Object.SetValue(s_Box, s_Model.InstanceId);
+        var s_Object = new Bf4 { Name = "props/box", PartitionGuid = s_Box, PrimaryInstanceGuid = s_Box };
+        foreach (var s_Instance in new DataContainerBase[] { s_Blueprint, s_Asset, s_Physics, s_Model })
+            s_Object.InstanceMap.Add(s_Instance.InstanceId, s_Instance);
+
+        static fb.Entity.ReferenceObjectData Place(GUID p_Blueprint, float p_Scale)
+        {
+            var s_Placed = new fb.Entity.ReferenceObjectData { BlueprintTransform = new() { right = new() { z = p_Scale }, up = new() { y = p_Scale }, forward = new() { x = -p_Scale } } };
+            s_Placed.Blueprint.SetValue(p_Blueprint, new DataContainerId.Guid(p_Blueprint));
+            return s_Placed;
+        }
+
+        System.Collections.Generic.List<DatabasePartitionBase> Converted(PartitionConversion p_Conversion) => new[]
+        {
+            s_Object, Prefab(s_Inner, new fb.Entity.PrefabBlueprint(), Place(s_Box, 0.1f), Place(s_Box, 0.1f), Place(s_Box, 1)),
+            Prefab(s_Outer, new fb.Entity.PrefabBlueprint(), Place(s_Inner, 1), Place(s_Inner, 2)),
+        }.Select(p_Conversion.Convert).ToList();
+
+        var s_Conversion = Conversion();
+        var s_Converted = Converted(s_Conversion);
+        Assert.Equal([("Props/Box_Physics", "Props/Box_Physics_Scale0.1", 0.1f), ("Props/Box_Physics", "Props/Box_Physics_Scale0.2", 0.2f), ("Props/Box_Physics", "Props/Box_Physics_Scale2", 2f)],
+            s_Conversion.ScaleAssets(s_Converted, null, _ => true).Select(p_S => (p_S.Asset, p_S.Name, p_S.Scale)));
+        var s_Assets = s_Converted[0].Instances.OfType<fb.PhysicsEntityData>().Single().ScaledAssets.Select(p_A => (fb.HavokAsset)s_Converted[0].FindInstance(p_A.InstanceId)!).ToList();
+        Assert.Equal([1f, 0.1f, 0.2f, 2f], s_Assets.Select(p_A => p_A.Scale));
+
+        // One whose resource cannot be made at a scale keeps the one it has, and is reported.
+        s_Conversion = Conversion();
+        s_Converted = Converted(s_Conversion);
+        Assert.Empty(s_Conversion.ScaleAssets(s_Converted, null, _ => false));
+        Assert.Equal(3, s_Conversion.Report.Underived.Keys.Count(p_K => p_K.StartsWith("HavokAsset.Scale")));
     }
 }

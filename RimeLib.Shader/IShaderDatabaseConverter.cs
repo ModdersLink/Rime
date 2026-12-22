@@ -22,11 +22,24 @@ namespace RimeLib.Shader
     /// </param>
     public sealed record TranslatedShader(string Name, uint SourceKey, int SourceSolution, uint TemplateKey,
         string RenderPath, IReadOnlyDictionary<int, TranslatedPixelShader> Pixels,
-        IReadOnlyList<(byte[] Target, TranslatedPixelShader Pixel)>? Lightmapped = null);
+        IReadOnlyList<(byte[] Target, TranslatedPixelShader Pixel)>? Lightmapped = null)
+    {
+        /// <summary>The vertex declarations to give it solutions for; null for all its template has.</summary>
+        public IReadOnlySet<uint>? Draws { get; init; }
+    }
+
+    /// <summary>A render path got more solutions than a shader database numbers.</summary>
+    public sealed class TooManySolutionsException() : InvalidOperationException("More solutions than a shader database can index.");
 
     /// <summary>Converts shaders of this engine's shader databases to another engine's.</summary>
     public interface IShaderDatabaseConverter : IEngineInterface
     {
+        /// <summary>
+        /// Whether a pixel shader of this engine writes the g-buffer: all its targets, or the first ones with the packed
+        /// normal, as plants and rubble do that leave their lighting to the engine's defaults. A transparent one writes light.
+        /// </summary>
+        bool WritesGBuffer(ShaderSolutionPixel p_Pixel);
+
         /// <summary>
         /// A shader database of the target's engine holding the given shaders of this engine's
         /// database, each under its name in the target. Each takes the type and solution states of

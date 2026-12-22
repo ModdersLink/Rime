@@ -32,6 +32,11 @@ namespace RimeLib.Cmd
         {
             Mounter = p_Mounter;
             Builder = EngineInterfaceRegistry.Create<IShaderDatabaseBuilder>(p_Mounter.GetEngineType());
+            m_Keys = new("shader-keys", Builder.GetType());
+            m_KeptDeclarations = new("shader-declarations", Builder.GetType());
+            m_Reading = new("shader-textures", Builder.GetType());
+            Install = InstallOf(p_Mounter);
+            var s_Found = new List<(string Name, Func<byte[]> Load)>();
 
             foreach (var (s_Name, s_Resource) in p_Mounter.GetResources().OrderBy(p_R => p_R.Key, StringComparer.Ordinal))
             {
@@ -66,8 +71,12 @@ namespace RimeLib.Cmd
                     return s_Data;
                 }
 
-                var (s_Keys, s_Paths) = Builder.GetShaderKeysAndRenderPaths(Load());
-                Databases.Add((s_Name.ToLowerInvariant(), Load, s_Keys, s_Paths));
+                s_Found.Add((s_Name.ToLowerInvariant(), Load));
+            }
+
+            foreach (var (s_Name, s_Load, (s_Keys, s_Paths)) in Each(s_Found, p_D => (p_D.Name, p_D.Load, KeysOf(p_D.Name, p_D.Load))))
+            {
+                Databases.Add((s_Name, s_Load, s_Keys, s_Paths));
                 AllKeys.UnionWith(s_Keys);
             }
 
@@ -77,6 +86,69 @@ namespace RimeLib.Cmd
                     Names[s_Key] = s_Partition.OriginalName.ToLowerInvariant();
             }
         }
+
+        private readonly KeptResults m_Keys, m_KeptDeclarations, m_Reading;
+
+        /// <summary>The game as installed and mounted, which what is read out of its databases is kept for.</summary>
+        public string Install { get; }
+
+        /// <summary>
+        /// The size and time of the game's archives, and the superbundles mounted in their order: which of a database's
+        /// variants comes first is theirs.
+        /// </summary>
+        private static string InstallOf(IEngineMounter p_Mounter)
+        {
+            var s_Path = p_Mounter.GetGamePath();
+            var s_Files = Directory.Exists(s_Path)
+                ? new DirectoryInfo(s_Path).EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true })
+                    .Where(p_F => p_F.Extension.ToLowerInvariant() is ".toc" or ".sb" or ".cat").Concat(MountedFiles(p_Mounter))
+                : MountedFiles(p_Mounter);
+            return string.Join("\n", s_Files.Select(p_F => $"{p_F.FullName}:{p_F.Length}:{p_F.LastWriteTimeUtc.Ticks}").Distinct().Order(StringComparer.Ordinal)
+                .Append("--").Concat(p_Mounter.GetMountedSuperbundles()));
+        }
+
+        // Those of a mod are not in the game's directory.
+        private static IEnumerable<FileInfo> MountedFiles(IEngineMounter p_Mounter) =>
+            p_Mounter.GetMountedSuperbundles().SelectMany(p_Mounter.GetSuperbundleFiles).Select(p_P => new FileInfo(p_P)).Where(p_F => p_F.Exists);
+
+        // Parsed, a database takes hundreds of megabytes: a few at a time.
+        private static List<TResult> Each<T, TResult>(IEnumerable<T> p_Databases, Func<T, TResult> p_Read) =>
+            p_Databases.AsParallel().AsOrdered().WithDegreeOfParallelism(4).Select(p_Read).ToList();
+
+        private byte[] Kept(KeptResults p_Results, string p_Name, string p_What, Func<byte[]> p_Read) => p_Results.Get(KeptResults.Inputs(p_Writer =>
+        {
+            p_Writer.Write(Install);
+            p_Writer.Write(p_Name);
+            p_Writer.Write(p_What);
+        }), p_Read);
+
+        private (ISet<uint> Keys, IReadOnlyCollection<string>? RenderPaths) KeysOf(string p_Name, Func<byte[]> p_Load)
+        {
+            using var s_Reader = new BinaryReader(new MemoryStream(Kept(m_Keys, p_Name, "", () =>
+            {
+                var (s_Keys, s_Paths) = Builder.GetShaderKeysAndRenderPaths(p_Load());
+                return KeptResults.Inputs(p_Writer =>
+                {
+                    Write(p_Writer, s_Keys);
+                    p_Writer.Write(s_Paths?.Count ?? -1);
+                    foreach (var s_Path in s_Paths ?? [])
+                        p_Writer.Write(s_Path);
+                });
+            })));
+            var s_Read = ReadKeys(s_Reader);
+            var s_Count = s_Reader.ReadInt32();
+            return (s_Read, s_Count < 0 ? null : Enumerable.Range(0, s_Count).Select(_ => s_Reader.ReadString()).ToList());
+        }
+
+        private static void Write(BinaryWriter p_Writer, IEnumerable<uint> p_Keys)
+        {
+            var s_Keys = p_Keys.ToList();
+            p_Writer.Write(s_Keys.Count);
+            foreach (var s_Key in s_Keys)
+                p_Writer.Write(s_Key);
+        }
+
+        private static HashSet<uint> ReadKeys(BinaryReader p_Reader) => Enumerable.Range(0, p_Reader.ReadInt32()).Select(_ => p_Reader.ReadUInt32()).ToHashSet();
 
         private const long c_CollectEvery = 384L << 20;
         private static long s_SinceCollected;
@@ -103,7 +175,12 @@ namespace RimeLib.Cmd
         private ShaderDeclarations? m_Declarations;
 
         /// <summary>The vertex declarations each shader has solutions for, over every mounted database.</summary>
-        public ShaderDeclarations Declarations => m_Declarations ??= ShaderDeclarations.Merge(Databases.Select(p_D => Builder.GetDeclarations(p_D.Load())));
+        public ShaderDeclarations Declarations => m_Declarations ??= ShaderDeclarations.Merge(Each(Databases, p_D =>
+        {
+            using var s_Reader = new BinaryReader(new MemoryStream(Kept(m_KeptDeclarations, p_D.Name, "",
+                () => KeptResults.Inputs(Builder.GetDeclarations(p_D.Load()).Write))));
+            return ShaderDeclarations.Read(s_Reader);
+        }));
 
         private HashSet<uint>? m_Volumes;
 
@@ -111,7 +188,14 @@ namespace RimeLib.Cmd
         /// The shaders that draw a destruction volume, by key: those that read its distance field. Their vertices carry
         /// which of its materials each part breaks to, which only such a shader's vertex shader passes on.
         /// </summary>
-        public HashSet<uint> Volumes => m_Volumes ??= Databases.SelectMany(p_D => Builder.GetShadersReading(p_D.Load(), "distanceFieldTexture")).ToHashSet();
+        public HashSet<uint> Volumes => m_Volumes ??= Each(Databases, p_D => ShadersReading(p_D.Name, p_D.Load, "distanceFieldTexture")).SelectMany(p_K => p_K).ToHashSet();
+
+        private HashSet<uint> ShadersReading(string p_Name, Func<byte[]> p_Load, string p_Parameter)
+        {
+            using var s_Reader = new BinaryReader(new MemoryStream(Kept(m_Reading, p_Name, p_Parameter,
+                () => KeptResults.Inputs(p_Writer => Write(p_Writer, Builder.GetShadersReading(p_Load(), p_Parameter))))));
+            return ReadKeys(s_Reader);
+        }
 
         private HashSet<string>? m_Imported;
 

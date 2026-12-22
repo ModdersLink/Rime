@@ -51,7 +51,7 @@ public class EnlightenConverter : IEnlightenConverter
         {
             ResourceType.EnlightenDatabase => Database(p_Data, p_Name, p_Light, p_Lightmaps, p_Live, p_Placed ?? []),
             ResourceType.EnlightenShaderDatabase => [Shaders(p_Data, p_Name)],
-            _ => [Static(p_Name, p_Light, p_Live)],
+            _ => [Static(p_Data, p_Name, p_Light, p_Live)],
         };
     }
 
@@ -66,10 +66,12 @@ public class EnlightenConverter : IEnlightenConverter
         if (!p_Live && p_Light!.Length != s_Count * c_ProbeSize)
             throw new InvalidDataException($"the light is of {p_Light.Length / c_ProbeSize} probe(s), '{p_Name}' has {s_Count}");
 
+        var s_Radiosity = p_Live ? new EnlightenRadiosity(p_Data) : null;
+        var s_Solved = s_Radiosity is { Baked: false };
         var s_Database = new EnlightenDatabase
         {
             Enabled = true,
-            DynamicDataEnable = p_Live,
+            DynamicDataEnable = s_Solved,
             OutputAtlasWidth = s_Source.OutputAtlasWidth,
             OutputAtlasHeight = s_Source.OutputAtlasHeight,
             ProbeCount = (uint)s_Count,
@@ -77,16 +79,15 @@ public class EnlightenConverter : IEnlightenConverter
             TrailingData = [0],
         };
 
-        var s_Radiosity = p_Live ? new EnlightenRadiosity(p_Data) : null;
         // The grids Surrounded adds have the probes of one of the source's sets, which its offset tells.
-        var s_Solves = s_Radiosity == null ? [] : s_Source.Sets.Zip(s_Radiosity.ProbeSets).Where(p_S => p_S.First.ProbeCount != 0)
+        var s_Solves = !s_Solved ? [] : s_Source.Sets.Zip(s_Radiosity!.ProbeSets).Where(p_S => p_S.First.ProbeCount != 0)
             .ToDictionary(p_S => p_S.First.GlobalOffset, p_S => p_S.Second);
         var s_Resources = new List<ConvertedEnlightenResource>();
         foreach (var s_Set in Surrounded(s_Source.Sets))
         {
             var s_SetName = $"{p_Name}probeset{s_Resources.Count}";
             s_Database.ProbeSetNames.Add(s_SetName);
-            s_Resources.Add(s_Radiosity == null ? ProbeSet(s_SetName, s_Set) : LiveProbeSet(s_SetName, s_Set, s_Solves[s_Set.GlobalOffset]));
+            s_Resources.Add(!s_Solved ? ProbeSet(s_SetName, s_Set) : LiveProbeSet(s_SetName, s_Set, s_Solves[s_Set.GlobalOffset]));
         }
 
         if (s_Radiosity != null)
@@ -100,12 +101,38 @@ public class EnlightenConverter : IEnlightenConverter
             }
 
             AddPlacements(s_Database, s_Radiosity, p_Placed);
+            foreach (var (s_Uv, s_Bounds) in s_Radiosity.TerrainLightmaps)
+                s_Database.TerrainLightMaps.Add(TerrainLightmap(s_Uv, s_Bounds));
         }
         else if (p_Lightmaps != null)
             AddLightmaps(s_Database, p_Lightmaps);
         s_Database.Serialize(out var s_Written);
         s_Resources.Add(new ConvertedEnlightenResource(p_Name, ResourceType.EnlightenDatabase, s_Written!, null));
         return s_Resources;
+    }
+
+    /// <summary>
+    /// A part of the terrain in the atlas. The source places it by the position in the world, Frostbite 2 by the position
+    /// within the part's box, from 0 to 1: u = x * T.x + z * T.y and v = x * T.z + z * T.w, and the translation, of both.
+    /// </summary>
+    public static EnlightenTerrainLightmap TerrainLightmap(float[] p_Transform, float[] p_Bounds)
+    {
+        var (s_MinX, s_MinZ, s_SizeX, s_SizeZ) = (p_Bounds[0], p_Bounds[1], p_Bounds[2] - p_Bounds[0], p_Bounds[3] - p_Bounds[1]);
+        return new EnlightenTerrainLightmap
+        {
+            // The source has no heights, and Frostbite 2 reads none.
+            WorldBoundingBox = new AxisAlignedBox
+            {
+                min = new Vec3 { x = p_Bounds[0], z = p_Bounds[1] },
+                max = new Vec3 { x = p_Bounds[2], z = p_Bounds[3] },
+            },
+            UVTransform = new Vec4 { x = p_Transform[0] * s_SizeX, y = p_Transform[1] * s_SizeZ, z = p_Transform[2] * s_SizeX, w = p_Transform[3] * s_SizeZ },
+            UVTranslation = new Vec2
+            {
+                x = p_Transform[4] + p_Transform[0] * s_MinX + p_Transform[1] * s_MinZ,
+                y = p_Transform[5] + p_Transform[2] * s_MinX + p_Transform[3] * s_MinZ,
+            },
+        };
     }
 
     /// <summary>
@@ -367,13 +394,22 @@ public class EnlightenConverter : IEnlightenConverter
     }
 
     /// <summary>The static database of the light, which the source's own may not have: a level lit by live radiosity ships a disabled one.</summary>
-    /// <param name="p_Live">Whether there is none, as the source's own: the game prefers the light of an enabled one over solving it.</param>
-    private static ConvertedEnlightenResource Static(string p_Name, byte[]? p_Light, bool p_Live)
+    /// <param name="p_Live">Whether it is the source's own, as the game prefers the light of an enabled one over solving it.</param>
+    private static ConvertedEnlightenResource Static(byte[] p_Data, string p_Name, byte[]? p_Light, bool p_Live)
     {
         if (p_Live)
         {
-            new Frostbite2_0.StaticEnlightenDatabase { Enabled = false }.Serialize(out var s_None);
-            return new ConvertedEnlightenResource(p_Name, ResourceType.StaticEnlightenDatabase, s_None!, null);
+            // A disabled one is a marker word alone, an enabled one ends with a table of one word.
+            var s_Source = new Frostbite.StaticEnlightenDatabase();
+            s_Source.Cookie.Enabled = p_Data.Length > sizeof(uint) ? 1u : 0u;
+            s_Source.Cookie.DataSize = (uint)(p_Data.Length - sizeof(uint));
+            s_Source.Cookie.RelocSize = sizeof(uint);
+            s_Source.Deserialize(p_Data);
+            new Frostbite2_0.StaticEnlightenDatabase
+            {
+                Enabled = s_Source.Enabled, OutputAtlasWidth = s_Source.OutputAtlasWidth, OutputAtlasHeight = s_Source.OutputAtlasHeight, Probes = s_Source.Probes,
+            }.Serialize(out var s_Own);
+            return new ConvertedEnlightenResource(p_Name, ResourceType.StaticEnlightenDatabase, s_Own!, null);
         }
 
         // There is no atlas without lightmaps; the game only reads its size.

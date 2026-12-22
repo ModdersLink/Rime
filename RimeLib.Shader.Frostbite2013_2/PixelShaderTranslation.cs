@@ -33,6 +33,12 @@ internal static class PixelShaderTranslation
     // 2^(12s + 1) here, 2^(10s + 1) in Frostbite 2. The specular is taken as it is.
     private static readonly string s_Smoothness = Literal(12f / 10f);
 
+    /// <summary>Whether the pixel shader writes the g-buffer: its four targets, or two or three of them with the normal packed in the first,
+    /// cut out by its texture. One that writes those without cutting out may be a decal, blended by its alpha.</summary>
+    public static bool WritesGBuffer(ShaderSolutionPixel p_Pixel) =>
+        p_Pixel.Outputs == 4 || p_Pixel.Outputs is 2 or 3 && PixelGraphEdit.Recover(p_Pixel.Bytecode).Graph is var s_Graph
+            && s_Graph.Nodes.Any(p_N => p_N.Opcode is "discard_z" or "discard_nz") && Normal(s_Graph) != null;
+
     /// <summary>The source's g-buffer pixel shader for the target's solution, or null with the reason it does not translate.</summary>
     public static TranslatedPixelShader? Translate(ShaderSolutionPixel p_Source, ShaderSolutionPixel p_Target, out string? p_Failure)
     {
@@ -587,11 +593,33 @@ internal static class PixelShaderTranslation
                     Vector(p_Seed, "BinormalSign", 0));
             }
 
+            if (s_Value is { Usage: "Normal" or "Tangent", Component: < 3 })
+                return BitConverter.SingleToUInt32Bits(Vector(p_Seed, s_Value.Usage, s_Value.Component));
+
             var s_Number = GraphEvaluator.Number(p_Seed, $"{s_Value.Usage}.{s_Value.Component}");
             return s_Value.Integer ? s_Number & 0xff : s_Number;
         }
 
-        private static float Vector(int p_Seed, string p_Usage, int p_Component) => BitConverter.UInt32BitsToSingle(GraphEvaluator.Number(p_Seed, $"{p_Usage}.{p_Component}"));
+        // A mesh's normal and tangent are of unit length and at right angles, so a shader that normalizes one passes what
+        // a shader that does not passes.
+        private static float Vector(int p_Seed, string p_Usage, int p_Component) => p_Usage switch
+        {
+            "Normal" => Unit(p_Seed, "Normal")[p_Component],
+            "Tangent" => Tangent(p_Seed)[p_Component],
+            _ => BitConverter.UInt32BitsToSingle(GraphEvaluator.Number(p_Seed, $"{p_Usage}.{p_Component}")),
+        };
+
+        private static System.Numerics.Vector3 Unit(int p_Seed, string p_Usage)
+        {
+            float At(int p_Component) => BitConverter.UInt32BitsToSingle(GraphEvaluator.Number(p_Seed, $"{p_Usage}.{p_Component}"));
+            return System.Numerics.Vector3.Normalize(new System.Numerics.Vector3(At(0), At(1), At(2)));
+        }
+
+        private static System.Numerics.Vector3 Tangent(int p_Seed)
+        {
+            var (s_Normal, s_Tangent) = (Unit(p_Seed, "Normal"), Unit(p_Seed, "Tangent"));
+            return System.Numerics.Vector3.Normalize(s_Tangent - s_Normal * System.Numerics.Vector3.Dot(s_Normal, s_Tangent));
+        }
 
         public uint? Constant(int p_Seed, long p_Buffer, long p_Element, int p_Lane)
         {

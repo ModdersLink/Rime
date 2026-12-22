@@ -26,7 +26,7 @@ namespace RimeLib.Terrain.Frostbite2013_2;
 /// materials. Rebuilding the terrain from its decoded heights instead fills the whole root at full resolution
 /// (5461 nodes for an 8 km terrain), more than a Frostbite 2 client streams while loading a level.
 /// </summary>
-internal static class TerrainStreamingTreePort
+public static class TerrainStreamingTreePort
 {
     private const string c_StreamingTreeSuffix = ".streamingtree_win32";
     private const string c_Frostbite2StreamingTreeSuffix = ".streamingtree";
@@ -402,7 +402,8 @@ internal static class TerrainStreamingTreePort
         }
 
         s_Node.Children = p_Source.Children.Cast<HeightfieldTreeNode>().Select(p_C => (RasterTreeNode)Node(p_C, p_Heights, p_Blocks, p_Counts)).ToArray();
-        if (!s_Node.HasData && s_Node.Children.Length == 4 && s_Node.Children.All(p_C => p_C is HeightfieldTreeNode { HasData: true }))
+        if (!s_Node.HasData && s_Node.Children.Length == 4 && s_Node.Children.Any(p_C => p_C is HeightfieldTreeNode { HasData: true })
+            && s_Node.Children.All(p_C => p_C is HeightfieldTreeNode { HasData: true } or HeightfieldTreeNode { Disabled: true }))
         {
             FromChildren(s_Node, p_Heights);
             ++p_Counts.Persistent;
@@ -416,19 +417,22 @@ internal static class TerrainStreamingTreePort
     /// Gives a node its data from its four children, as Frostbite 2 culls from the root's min/max
     /// stack whether or not it is loaded: every second child sample, edge samples clamped; each
     /// finer min/max level the children's next coarser one tiled by quadrant, the coarsest their
-    /// overall range; an occluder grid of zeros.
+    /// overall range; an occluder grid of zeros. A disabled child, ground a level leaves out, has no data:
+    /// its quadrant goes on from the edge of a child next to it, within the overall range.
     /// </summary>
-    private static void FromChildren(HeightfieldTreeNode p_Node, HeightfieldTree p_Heights)
+    public static void FromChildren(HeightfieldTreeNode p_Node, HeightfieldTree p_Heights)
     {
         var s_Side = (int)p_Heights.NodeSamplesPerSide;
         var s_Border = (int)p_Heights.NodeBorderWidth;
         var s_Inner = s_Side - 2 * s_Border - 1;
-        var s_Children = new HeightfieldTreeNode[4];
-        foreach (var s_Child in p_Node.Children.Cast<HeightfieldTreeNode>())
+        var s_Children = new HeightfieldTreeNode?[4];
+        foreach (var s_Child in p_Node.Children.Cast<HeightfieldTreeNode>().Where(p_C => p_C.HasData))
             s_Children[(s_Child.ID.IndexX - 2 * p_Node.ID.IndexX) + 2 * (s_Child.ID.IndexY - 2 * p_Node.ID.IndexY)] = s_Child;
 
         static ushort Read(byte[] p_Data, int p_Index) => (ushort)(p_Data[2 * p_Index] | p_Data[2 * p_Index + 1] << 8);
 
+        // A child itself, then the ones beside it, then the one across, as differences of the quadrant.
+        int[] s_Nearby = [0, 1, 2, 3];
         var s_Samples = new byte[s_Side * s_Side * 2];
         for (var y = 0; y < s_Side; ++y)
         {
@@ -438,13 +442,18 @@ internal static class TerrainStreamingTreePort
                 var s_Y = 2 * System.Math.Clamp(y - s_Border, 0, s_Inner);
                 var s_QuadX = s_X > s_Inner ? 1 : 0;
                 var s_QuadY = s_Y > s_Inner ? 1 : 0;
-                var s_Child = s_Children[s_QuadX + 2 * s_QuadY];
-                var s_Value = Read(s_Child.EmbeddedData, s_X - s_QuadX * s_Inner + s_Border + (s_Y - s_QuadY * s_Inner + s_Border) * s_Side);
+                var s_Quad = s_QuadX + 2 * s_QuadY;
+                var s_Nearest = s_Nearby.Select(p_Q => p_Q ^ s_Quad).First(p_Q => s_Children[p_Q] != null);
+                var s_ChildX = System.Math.Clamp(s_X - (s_Nearest & 1) * s_Inner, 0, s_Inner);
+                var s_ChildY = System.Math.Clamp(s_Y - (s_Nearest >> 1) * s_Inner, 0, s_Inner);
+                var s_Value = Read(s_Children[s_Nearest]!.EmbeddedData, s_ChildX + s_Border + (s_ChildY + s_Border) * s_Side);
                 s_Samples[2 * (x + y * s_Side)] = (byte)s_Value;
                 s_Samples[2 * (x + y * s_Side) + 1] = (byte)(s_Value >> 8);
             }
         }
 
+        var s_LeastOfAll = s_Children.OfType<HeightfieldTreeNode>().Min(p_C => Read(p_C.MinMaxData, 0));
+        var s_MostOfAll = s_Children.OfType<HeightfieldTreeNode>().Max(p_C => Read(p_C.MinMaxData, 1));
         var s_MinMax = new byte[p_Heights.MinMaxStackSize * 2];
         var s_Offset = 0;
         var s_ChildOffset = 0;
@@ -455,16 +464,10 @@ internal static class TerrainStreamingTreePort
             {
                 for (var x = 0; x < s_LevelSide; ++x)
                 {
-                    ushort s_Min, s_Max;
-                    if (s_Level == 0)
+                    var (s_Min, s_Max) = (s_LeastOfAll, s_MostOfAll);
+                    var s_Half = s_LevelSide / 2;
+                    if (s_Level > 0 && s_Children[x / s_Half + 2 * (y / s_Half)] is { } s_Child)
                     {
-                        s_Min = s_Children.Min(p_C => Read(p_C.MinMaxData, 0));
-                        s_Max = s_Children.Max(p_C => Read(p_C.MinMaxData, 1));
-                    }
-                    else
-                    {
-                        var s_Half = s_LevelSide / 2;
-                        var s_Child = s_Children[x / s_Half + 2 * (y / s_Half)];
                         var s_Pair = s_ChildOffset + x % s_Half + y % s_Half * s_Half;
                         s_Min = Read(s_Child.MinMaxData, 2 * s_Pair);
                         s_Max = Read(s_Child.MinMaxData, 2 * s_Pair + 1);
