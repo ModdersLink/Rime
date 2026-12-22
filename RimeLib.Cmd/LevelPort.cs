@@ -93,21 +93,28 @@ namespace RimeLib.Cmd
             /// <summary>Name prefixes to leave out beside the port's.</summary>
             public List<string> Skip { get; set; } = new();
 
-            /// <summary>The template's sub-world this one is included like, for a bundle that is one.</summary>
-            public string? IncludedLike { get; set; }
+            /// <summary>The mode this one is loaded in, for a bundle that is one's alone.</summary>
+            public ModePort? Mode { get; set; }
         }
 
-        /// <summary>A game mode's sub-world, built from the template's of the same name (build_game_mode).</summary>
+        /// <summary>A game mode's sub-world, built from one of the target game's (build_game_mode).</summary>
         public sealed class ModePort
         {
             public string Name { get; set; } = "";
 
-            /// <summary>The source's sub-world that links the mode's objects, and its layer that holds them, by name in the source's folder.</summary>
-            public string Source { get; set; } = "";
-            public string Layer { get; set; } = "";
+            /// <summary>The target game's sub-world it is built from, and the level that has it: the template or one whose mode has as many flags.</summary>
+            public string Template { get; set; } = "";
+            public string TemplateLevel { get; set; } = "";
 
-            /// <summary>The target game's setup of the mode, whose weapons and effects the main bundle holds.</summary>
-            public string Setup { get; set; } = "";
+            /// <summary>The source's sub-world that links the mode's objects, and the layers that hold them, by name in the source's folder.</summary>
+            public string Source { get; set; } = "";
+            public List<string> Layers { get; set; } = new();
+
+            /// <summary>Name prefixes the layers leave out beside the port's: the source game's setups.</summary>
+            public List<string> Skip { get; set; } = new();
+
+            /// <summary>The target game's setups of the mode, whose weapons and effects the main bundle holds.</summary>
+            public List<string> Setups { get; set; } = new();
 
             /// <summary>The bundle of the source mode's sub-world, e.g. TeamDeathmatch0.</summary>
             public string Mode { get; set; } = "";
@@ -134,7 +141,7 @@ namespace RimeLib.Cmd
         /// <param name="p_Output">The folder to write the superbundle under.</param>
         public IEnumerable<Command> Steps(string p_Output)
         {
-            var (s_SourceFolder, s_TargetFolder, s_TemplateFolder) = (Folder(Source), Folder(Target), Folder(Template));
+            var (s_SourceFolder, s_TargetFolder) = (Folder(Source), Folder(Target));
             var s_Level = Target.ToLowerInvariant();
             var s_Main = "Win32/" + Target;
             var s_Move = $"{s_SourceFolder}={s_TargetFolder}";
@@ -164,9 +171,9 @@ namespace RimeLib.Cmd
             yield return new ReferenceConvertedPartitionCommand
                 { Name = List(Roots.Prepend(Source + "/meshvariationdb_win32").Prepend(Source)), Id = SourceGame, MoveNames = s_Moves, Top = Top };
             yield return new BuildMaterialGridCommand { Partition = Target + "/MaterialGrid_Win32/Grid", Materials = "all", Id = TargetGame, Level = s_Level, Carry = true };
-            foreach (var (s_Name, s_Like) in Modes.Select(p_M => (p_M.Name, p_M.Name)).Concat(Bundles.Where(p_B => p_B.IncludedLike != null).Select(p_B => (p_B.Name, p_B.IncludedLike!))))
+            foreach (var (s_Name, s_Mode) in Modes.Select(p_M => (p_M.Name, p_M)).Concat(Bundles.Where(p_B => p_B.Mode != null).Select(p_B => (p_B.Name, p_B.Mode!))))
                 yield return new AddSubWorldCommand
-                    { Level = s_Level, Bundle = s_TargetFolder + s_Name, TemplateId = TargetGame, TemplateLevel = Template, TemplateBundle = s_TemplateFolder + s_Like };
+                    { Level = s_Level, Bundle = s_TargetFolder + s_Name, TemplateId = TargetGame, TemplateLevel = s_Mode.TemplateLevel, TemplateBundle = s_Mode.Template };
             if (Terrain != null)
                 yield return new AddTemplateVisualTerrainCommand
                 {
@@ -189,8 +196,8 @@ namespace RimeLib.Cmd
                 yield return new ReferenceBundlePartitionsCommand { Bundle = "win32/" + Template, Prefixes = List(s_Weapons), Id = TargetGame };
             if (Animations != null)
                 yield return Refers("AntProjectAssets", Animations);
-            foreach (var s_Mode in Modes)
-                yield return new HoistContentCommand { Partition = s_Mode.Setup, Types = "SoldierWeaponBlueprint,EffectBlueprint", Id = TargetGame };
+            foreach (var s_Setup in Modes.SelectMany(p_M => p_M.Setups).Distinct())
+                yield return new HoistContentCommand { Partition = s_Setup, Types = "SoldierWeaponBlueprint,EffectBlueprint", Id = TargetGame };
             yield return new AddVariationEntriesCommand { Partition = s_Variations, Source = s_TemplateVariations, Id = TargetGame };
             yield return new BuildBundleContent();
 
@@ -206,18 +213,19 @@ namespace RimeLib.Cmd
 
             foreach (var s_Mode in Modes)
             {
-                var (s_Name, s_Like) = (s_TargetFolder + s_Mode.Name, s_TemplateFolder + s_Mode.Name.ToLowerInvariant());
+                var (s_Name, s_Like) = (s_TargetFolder + s_Mode.Name, s_Mode.Template.ToLowerInvariant());
                 yield return new BuildBundleCommand { Bundle = "Win32/" + s_Name };
                 yield return new AddDependencyBundleCommand { Name = s_Main };
-                yield return new ReferenceConvertedPartitionCommand { Name = s_SourceFolder + s_Mode.Layer, Id = SourceGame, SkipPrefixes = s_Radiosity, MoveNames = s_Moves, Top = Top };
-                yield return Own(s_Mode.Setup);
+                yield return new ReferenceConvertedPartitionCommand { Name = List(s_Mode.Layers.Select(p_L => s_SourceFolder + p_L)), Id = SourceGame, SkipPrefixes = List(s_Mode.Skip.Prepend(s_Radiosity)), MoveNames = s_Moves, Top = Top };
+                foreach (var s_Setup in s_Mode.Setups)
+                    yield return Own(s_Setup);
                 yield return Own(s_Like + "/meshvariationdb_win32");
                 yield return new BuildGameModeCommand
                 {
                     Name = s_Name, TemplateId = TargetGame, Template = s_Like, SourceId = SourceGame, Source = s_SourceFolder + s_Mode.Source, Mode = s_SourceFolder + s_Mode.Mode,
-                    Parts = s_TargetFolder.ToLowerInvariant() + s_Mode.Layer,
+                    Parts = List(s_Mode.Layers.Select(p_L => s_TargetFolder.ToLowerInvariant() + p_L)),
                 };
-                yield return new AddVariationEntriesCommand { Partition = s_Like + "/meshvariationdb_win32", Source = s_TemplateVariations, Id = TargetGame };
+                yield return new AddVariationEntriesCommand { Partition = s_Like + "/meshvariationdb_win32", Source = s_Mode.TemplateLevel + "/meshvariationdb_win32", Id = TargetGame };
                 yield return new DeriveRegistryContainerCommand { Partition = s_Name.ToLowerInvariant(), Id = TargetGame };
                 yield return new CollectDrawnShadersCommand { Id = TargetGame };
                 yield return new BuildBundleContent();

@@ -884,7 +884,8 @@ namespace RimeLib.Cmd
 
         /// <summary>
         /// Gives each converted sub-world that has no RegistryContainer the one its source's network
-        /// registry makes, over the objects the bundle has.
+        /// registry makes, over the objects the bundle has. Where the source has none, as nothing in it is
+        /// networked, it gets one all the same: the target's engine reads every sub-world's.
         /// </summary>
         private void AddRegistries(PartitionConversion p_Conversion, List<(string Name, DatabasePartitionBase Partition)> p_Converted, TextWriter p_Log)
         {
@@ -904,13 +905,13 @@ namespace RimeLib.Cmd
             for (var i = 0; i < p_Converted.Count; ++i)
             {
                 var (s_Name, s_Partition) = p_Converted[i];
-                if (!NetworkRegistries.Lacks(s_Partition) || !m_Mounter.TryGetPartition(s_Name + s_Suffix, out var s_Registry))
+                if (!NetworkRegistries.Lacks(s_Partition))
                     continue;
 
-                var s_Source = m_Reader.FromPartitionObject(s_Name + s_Suffix, s_Registry.FirstVariant);
+                var s_Source = m_Mounter.TryGetPartition(s_Name + s_Suffix, out var s_Registry) ? m_Reader.FromPartitionObject(s_Name + s_Suffix, s_Registry.FirstVariant) : null;
                 p_Converted[i] = (s_Name, NetworkRegistries.WithRegistry(s_Target, s_Partition, s_Source, p_R => p_Conversion.SourceInstance(p_R)?.GetType(), Kept, p_Conversion.Report, out var s_Registered));
                 var s_Networked = AddNetworkedEntities(p_Converted[i].Partition, p_Converted);
-                p_Log.WriteLine($"REG {s_Name}: {s_Registered} object(s) from {s_Name + s_Suffix}; the target's rules add {s_Networked}");
+                p_Log.WriteLine($"REG {s_Name}: {s_Registered} object(s) from {(s_Source == null ? "no registry" : s_Name + s_Suffix)}; the target's rules add {s_Networked}");
             }
         }
 

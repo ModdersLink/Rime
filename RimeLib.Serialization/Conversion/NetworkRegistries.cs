@@ -35,9 +35,9 @@ public static class NetworkRegistries
     /// The sub-world with a RegistryContainer of the registry's objects and its primary instance
     /// referring to it. An object is left out where <paramref name="p_Kept"/> says the target does
     /// not have it; <paramref name="p_SourceType"/> gives an object's type in the source. How many
-    /// objects it registers comes out as <paramref name="p_Registered"/>.
+    /// objects it registers comes out as <paramref name="p_Registered"/>. Without a registry the container is empty.
     /// </summary>
-    public static DatabasePartitionBase WithRegistry(IEbxTypeLibrary p_Target, DatabasePartitionBase p_SubWorld, DatabasePartitionBase p_Registry,
+    public static DatabasePartitionBase WithRegistry(IEbxTypeLibrary p_Target, DatabasePartitionBase p_SubWorld, DatabasePartitionBase? p_Registry,
         Func<CtrRefBase, Type?> p_SourceType, Func<CtrRefBase, bool> p_Kept, ConversionReport p_Report, out int p_Registered)
     {
         p_Registered = 0;
@@ -46,7 +46,7 @@ public static class NetworkRegistries
         var s_Guid = PartitionConversion.Derived(p_SubWorld.PartitionGuid, c_ContainerType);
         s_Container.InstanceId = new DataContainerId.Guid(s_Guid);
 
-        var s_Objects = p_Registry.PrimaryInstance.GetType().GetProperty(c_ObjectsField)?.GetValue(p_Registry.PrimaryInstance) as IEnumerable
+        var s_Objects = p_Registry == null ? Enumerable.Empty<CtrRefBase>() : p_Registry.PrimaryInstance.GetType().GetProperty(c_ObjectsField)?.GetValue(p_Registry.PrimaryInstance) as IEnumerable
             ?? throw new InvalidOperationException($"{p_Registry.Name}'s primary instance has no {c_ObjectsField}");
 
         foreach (var s_Object in s_Objects.OfType<CtrRefBase>())
