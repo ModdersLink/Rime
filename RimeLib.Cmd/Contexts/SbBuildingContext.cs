@@ -185,6 +185,9 @@ namespace RimeLib.Cmd.Contexts
         /// <summary>Name prefixes of the source's partitions no converted closure takes (leave_out).</summary>
         internal HashSet<string> LeftOut { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+        /// <summary>The bundles the converted sub-worlds have the game load on Windows, which waits for one that is not there forever.</summary>
+        internal HashSet<string> LoadedSubWorlds { get; } = new(StringComparer.OrdinalIgnoreCase);
+
         /// <summary>The source's meshes its effects throw (throw_meshes).</summary>
         internal HashSet<string> ThrownMeshes { get; } = new(StringComparer.OrdinalIgnoreCase);
 

@@ -970,9 +970,15 @@ namespace RimeLib.Cmd
                 foreach (var s_Instance in s_Partition.Instances.Where(p_I => p_I.GetType().Name == "SubWorldReferenceObjectData"))
                 {
                     var s_Type = s_Instance.GetType();
-                    if (s_Type.GetProperty("BundleName")?.GetValue(s_Instance) is not string { Length: > 0 } s_Bundle
-                        || !s_Skipped.Any(p_P => s_Bundle.StartsWith(p_P, StringComparison.OrdinalIgnoreCase)))
+                    if (s_Type.GetProperty("BundleName")?.GetValue(s_Instance) is not string { Length: > 0 } s_Bundle)
                         continue;
+
+                    if (!s_Skipped.Any(p_P => s_Bundle.StartsWith(p_P, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        if (s_Type.GetProperty("IsWin32SubLevel")?.GetValue(s_Instance) is true && s_Type.GetProperty("Excluded")?.GetValue(s_Instance) is not true)
+                            m_Sb.LoadedSubWorlds.Add(s_Bundle);
+                        continue;
+                    }
 
                     // Excluded alone still has the game load an autoloaded sub-world's bundle.
                     s_Type.GetProperty("Excluded")!.SetValue(s_Instance, true);
