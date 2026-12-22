@@ -114,6 +114,8 @@ public class LevelPortReaderTest
         var s_Mode = Assert.Single(s_Port.Modes);
         Assert.Equal(("TeamDeathmatch", "infantry", "layer_tdm", "TeamDeathmatch0"), (s_Mode.Name, s_Mode.Source, s_Mode.Layer, s_Mode.Mode));
         Assert.Equal(["levels/mp/mp_yard/teamdeathmatch0", "levels/mp/mp_yard/domination0", "levels/mp/mp_yard/layer_tdm"], s_Port.Bundles[1].Skip);
+        // Its content loads the world of the modes, which is a bundle of the level's own here.
+        Assert.Equal(["levels/mp/mp_yard/infantry"], s_Port.Bundles[0].Skip);
         Assert.Equal("ui/yard_map", s_Port.Minimap);
     }
 

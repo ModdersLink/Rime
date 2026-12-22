@@ -69,6 +69,10 @@ namespace RimeLib.Cmd
             var s_Worlds = m_Source.Levels.SubWorlds(s_Level);
             s_Port.Bundles.AddRange(s_Worlds.Select(p_W => new LevelPort.BundlePort { Name = Last(p_W) }));
             ReadMode(s_Port, s_Worlds, p_Mode, p_Setup?.ToLowerInvariant() ?? FindSetup(s_Port.Template, p_Mode));
+            // What a bundle's sub-world loads in turn is not converted, or a bundle of the level's own as the modes' is: the
+            // game would wait for one that is not there.
+            foreach (var s_Bundle in s_Port.Bundles.Where(p_B => m_Source.Has(s_Folder + p_B.Name.ToLowerInvariant())))
+                s_Bundle.Skip = m_Source.Levels.SubWorlds(m_Source.Open(s_Folder + s_Bundle.Name.ToLowerInvariant())).Select(p_W => p_W.ToLowerInvariant()).Union(s_Bundle.Skip).ToList();
             ReadTerrain(s_Port, s_Folder);
             ReadLoadingMusic(s_Port, s_Ours.LoadingMusic?.ToLowerInvariant(), s_Theirs.LoadingMusic?.ToLowerInvariant());
             ReadLoadingPicture(s_Port, s_Ours.LoadingPictures.OrderBy(p_P => p_Mode.Equals(p_P.Mode, StringComparison.OrdinalIgnoreCase) ? 0 : 1).Select(p_P => p_P.Picture.ToLowerInvariant()),
@@ -130,13 +134,13 @@ namespace RimeLib.Cmd
                 if (m_Source.Levels.Mode(s_World, s_Found) is not { } s_Mode || m_Source.Name(s_Mode.Objects) is not { } s_Layer)
                     throw new InvalidDataException($"'{s_Name}' links nothing to '{s_Found}'.");
 
-                // The modes' own sub-worlds are not converted, nor their logic; the layer goes into the mode's bundle.
+                // The modes' logic is not converted; the layer goes into the mode's bundle.
                 var s_Logic = s_Mode.WorldParts.Select(m_Source.Name).OfType<string>().Where(p_N => p_N.EndsWith("_schematic", StringComparison.Ordinal));
                 p_Port.Bundles.Add(new LevelPort.BundlePort
                 {
                     Name = Last(m_Source.Levels.NameOf(s_World)),
                     IncludedLike = p_Mode,
-                    Skip = s_Modes.Select(p_M => p_M.ToLowerInvariant()).Append(s_Layer).Concat(s_Logic).ToList(),
+                    Skip = s_Logic.Prepend(s_Layer).ToList(),
                 });
                 p_Port.Modes.Add(new LevelPort.ModePort { Name = p_Mode, Source = s_Name[s_Folder.Length..], Layer = s_Layer[s_Folder.Length..], Mode = Last(s_Found), Setup = p_Setup });
                 return;
