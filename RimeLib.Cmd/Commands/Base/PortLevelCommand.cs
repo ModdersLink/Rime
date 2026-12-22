@@ -31,7 +31,7 @@ namespace RimeLib.Cmd.Commands.Base
         [CommandArgument(Description = "The game mode to build, as the template names it.", Optional = true)]
         public string Mode { get; set; } = "TeamDeathmatch";
 
-        [CommandArgument(Description = "The target game's prefab the mode is set up by, for when the one found is not it (see the log).", Optional = true)]
+        [CommandArgument(Description = "The target game's prefab the mode is set up by, or sub-world it is built from, for when the one found is not it (see the log).", Optional = true)]
         public string? Setup { get; set; }
 
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)

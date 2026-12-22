@@ -71,6 +71,9 @@ public class LevelComposer : ILevelComposer
         var s_ModeValues = s_ModePartition != null ? InterfaceValues(s_ModePartition) : new Dictionary<int, string>();
         var s_ModeFrames = s_ModePartition != null ? InterfaceFrames(p_SourceGame, s_ModePartition) : new Dictionary<int, LinearTransform>();
 
+        if (s_ModePartition != null && PlacedSetups(p_SourceGame, s_ModePartition, s_SourceLinks) is { } s_Placed && s_Placed.SelectMany(p_S => p_S.Links.Keys).GroupBy(p_F => p_F).Any(p_G => p_G.Count() > 1))
+            return BuildPlaced(p_Name, p_TemplateGame, p_Template, s_TemplateWorld, p_SourceGame, s_ModePartition, s_Placed, s_SourceLinks, s_ModeValues, p_Parts, p_Log);
+
         var s_Fields = new Dictionary<int, int>(p_Fields);
         if (s_ModePartition != null)
         {
@@ -256,9 +259,23 @@ public class LevelComposer : ILevelComposer
             p_Writer.WriteLine($"FIELD {s_Field.Id}: '{s_Field.Value}'");
         }
 
+        return Assemble(p_Name, p_TemplateGame, p_TemplatePartition, p_Template, s_TemplateDescriptor, s_Setups, s_Links, s_Linked, p_Parts);
+    }
+
+    /// <summary>A mode's sub-world of setups and links, with the template's connections among those setups.</summary>
+    /// <param name="p_Descriptor">The template's interface, already under its new id.</param>
+    /// <param name="p_Setups">By the template's reference to each.</param>
+    private static DatabasePartitionBase Assemble(string p_Name, IEngineMounter p_TemplateGame, DatabasePartitionBase p_TemplatePartition, SubWorldData p_Template,
+        InterfaceDescriptorData p_Descriptor, Dictionary<string, ReferenceObjectData> p_Setups, List<LinkConnection> p_Links, List<DataContainerBase> p_Linked, IReadOnlyList<DatabasePartitionBase> p_Parts)
+    {
+        var s_PartitionGuid = PartitionConversion.Derived(p_TemplatePartition.PartitionGuid, p_Name);
+        GUID NewGuid(string p_Key) => PartitionConversion.Derived(s_PartitionGuid, p_Key);
+        CtrRef<T> Local<T>(DataContainerBase p_Instance) where T : DataContainer => new(s_PartitionGuid, p_Instance.InstanceId);
+        var s_Descriptor = (CtrRefBase)p_Template.Descriptor;
+
         CtrRef<DataContainer>? Retarget(CtrRefBase p_Ref) =>
-            SameRef(p_Ref, s_Descriptor) ? Local<DataContainer>(s_TemplateDescriptor)
-            : s_Setups.TryGetValue(Key(p_Ref), out var s_Setup) ? Local<DataContainer>(s_Setup)
+            SameRef(p_Ref, s_Descriptor) ? Local<DataContainer>(p_Descriptor)
+            : p_Setups.TryGetValue(Key(p_Ref), out var s_Setup) ? Local<DataContainer>(s_Setup)
             : null;
 
         var s_Properties = p_Template.PropertyConnections
@@ -274,7 +291,7 @@ public class LevelComposer : ILevelComposer
 
         // A world part reference per partition of linked objects, so the sub-world creates them.
         var s_PartReference = p_Template.Objects.First(p_O => Find(p_TemplateGame, p_TemplatePartition, p_O) is WorldPartReferenceObjectData);
-        var s_PartReferences = s_Linked.Select(p_O => Part(p_Parts, p_O)).Distinct().Select(p_P =>
+        var s_PartReferences = p_Linked.Select(p_O => Part(p_Parts, p_O)).Distinct().Select(p_P =>
         {
             var s_Reference = (WorldPartReferenceObjectData)Find(p_TemplateGame, Parse(p_TemplateGame, p_TemplatePartition.Name)!, s_PartReference)!;
             s_Reference.InstanceId = new DataContainerId.Guid(NewGuid($"part/{p_P.Name}"));
@@ -282,25 +299,265 @@ public class LevelComposer : ILevelComposer
             return s_Reference;
         }).ToList();
 
-        var s_Objects = s_PartReferences.Cast<ReferenceObjectData>().Concat(s_Setups.Values).ToList();
+        var s_Objects = s_PartReferences.Cast<ReferenceObjectData>().Concat(p_Setups.Values).ToList();
         for (var i = 0; i < s_Objects.Count; ++i)
             s_Objects[i].IndexInBlueprint = (ushort)i;
 
         p_Template.Name = p_Name;
         p_Template.InstanceId = new DataContainerId.Guid(NewGuid("world"));
-        p_Template.Descriptor = Local<InterfaceDescriptorData>(s_TemplateDescriptor);
+        p_Template.Descriptor = Local<InterfaceDescriptorData>(p_Descriptor);
         p_Template.Objects = new RefArray<GameObjectData>();
         p_Template.Objects.AddRange(s_Objects.Select(Local<GameObjectData>));
-        p_Template.LinkConnections = s_Links;
+        p_Template.LinkConnections = p_Links;
         p_Template.PropertyConnections = s_Properties;
         p_Template.EventConnections = s_Events;
         p_Template.RegistryContainer = new CtrRef<RegistryContainer>();
 
-        var s_Instances = new List<DataContainerBase> { p_Template, s_TemplateDescriptor };
+        var s_Instances = new List<DataContainerBase> { p_Template, p_Descriptor };
         s_Instances.AddRange(s_Objects);
         return new EbxTypeLibrary()
             .CreatePartition(p_Name.ToLowerInvariant(), s_PartitionGuid, NewGuid("world"), s_Instances);
     }
+
+    /// <summary>A setup a source mode places on the map, a flag or a base, with the objects it links by field.</summary>
+    private sealed record Placed(DataContainerBase Setup, Dictionary<int, List<CtrRefBase>> Links, string Blueprint)
+    {
+        public LinearTransform Frame => Transform(Field(Setup, "BlueprintTransform")!);
+    }
+
+    /// <summary>The setups a source mode's sub-world links from; what they link through its interface is the outer sub-world's.</summary>
+    private static List<Placed> PlacedSetups(IEngineMounter p_Game, DatabasePartitionBase p_Mode, IReadOnlyDictionary<int, List<CtrRefBase>> p_Outer)
+    {
+        var s_Interface = InterfaceRef(p_Mode.PrimaryInstance);
+        var s_Placed = new List<Placed>();
+        foreach (var s_Group in Items(p_Mode.PrimaryInstance, "LinkConnections").GroupBy(p_L => Key(Normalized((CtrRefBase)Field(p_L, "Source")!))))
+        {
+            if (Find(p_Game, p_Mode, (CtrRefBase)Field(s_Group.First(), "Source")!) is not { } s_Setup || s_Setup.GetType().Name != nameof(ReferenceObjectData)
+                || Field(s_Setup, "Blueprint") is not CtrRefBase s_Blueprint || !p_Game.TryGetPartitionByGuid(s_Blueprint.PartitionGuid, out var s_Name, out _))
+                continue;
+
+            var s_Links = s_Group.GroupBy(p_L => (int)Field(p_L, "SourceFieldId")!).ToDictionary(p_G => p_G.Key, p_G => p_G.SelectMany(p_L =>
+            {
+                var s_Target = (CtrRefBase)Field(p_L, "Target")!;
+                return s_Interface != null && SameRef(s_Target, s_Interface) ? p_Outer.GetValueOrDefault((int)Field(p_L, "TargetFieldId")!) ?? [] : [s_Target];
+            }).ToList());
+            s_Placed.Add(new Placed(s_Setup, s_Links, s_Name.ToLowerInvariant()));
+        }
+        return s_Placed;
+    }
+
+    /// <summary>
+    /// A mode of flags and bases: each the template places takes the place, the objects, the name and the cameras of one of
+    /// the source's, the first flag of the first and so on, and one too many goes. The rest of the template's setups (tickets,
+    /// teams, voices) stay as they are.
+    /// </summary>
+    private static DatabasePartitionBase BuildPlaced(string p_Name, IEngineMounter p_TemplateGame, DatabasePartitionBase p_TemplatePartition, SubWorldData p_Template,
+        IEngineMounter p_SourceGame, DatabasePartitionBase p_Mode, List<Placed> p_Placed, IReadOnlyDictionary<int, List<CtrRefBase>> p_Outer, Dictionary<int, string> p_ModeValues,
+        IReadOnlyList<DatabasePartitionBase> p_Parts, TextWriter p_Log)
+    {
+        var s_PartitionGuid = PartitionConversion.Derived(p_TemplatePartition.PartitionGuid, p_Name);
+        GUID NewGuid(string p_Key) => PartitionConversion.Derived(s_PartitionGuid, p_Key);
+        var s_Descriptor = (CtrRefBase)p_Template.Descriptor;
+        var s_Interface = (InterfaceDescriptorData)Find(p_TemplateGame, p_TemplatePartition, s_Descriptor)!;
+
+        // What the template's own layers hold: the game's prefabs among it are its setups, all else is its map.
+        var s_Objects = new Dictionary<string, DataContainerBase>();
+        var s_Setups = new Dictionary<string, ReferenceObjectData>();
+        var s_Blueprints = new Dictionary<string, DatabasePartitionBase>();
+        var s_Folder = p_TemplatePartition.Name[..(p_TemplatePartition.Name.LastIndexOf('/') + 1)];
+        foreach (var s_Part in p_TemplatePartition.Instances.OfType<WorldPartReferenceObjectData>().Where(p_R => !p_R.Blueprint.IsNull()))
+        {
+            if (!p_TemplateGame.TryGetPartitionByGuid(s_Part.Blueprint.PartitionGuid, out var s_PartName, out _) || Parse(p_TemplateGame, s_PartName) is not { } s_Layer)
+                continue;
+
+            foreach (var s_Instance in s_Layer.Instances)
+            {
+                var s_Key = Key(s_Layer.PartitionGuid, s_Instance.InstanceId);
+                s_Objects[s_Key] = s_Instance;
+                if (s_Instance is ReferenceObjectData s_Setup and not SpawnReferenceObjectData && !s_Setup.Blueprint.IsNull()
+                    && p_TemplateGame.TryGetPartitionByGuid(s_Setup.Blueprint.PartitionGuid, out var s_Of, out _) && !s_Of.StartsWith(s_Folder, StringComparison.OrdinalIgnoreCase)
+                    && Parse(p_TemplateGame, s_Of) is { PrimaryInstance: PrefabBlueprint } s_Blueprint)
+                    (s_Setups[s_Key], s_Blueprints[s_Key]) = (s_Setup, s_Blueprint);
+            }
+        }
+
+        var s_TemplateLinks = p_Template.LinkConnections.Where(p_L => s_Setups.ContainsKey(Key(p_L.Source))).ToLookup(p_L => Key(p_L.Source));
+        var s_Pairs = Pair(p_Template, s_Setups, s_Blueprints, s_TemplateLinks, p_SourceGame, p_Placed, p_Log);
+        // Each a source setup's kind but without one.
+        var s_Kinds = p_Placed.SelectMany(p_P => p_P.Links.Keys).GroupBy(p_F => p_F).Where(p_G => p_G.Count() > 1).Select(p_G => p_G.Key).ToHashSet();
+        foreach (var s_Key in s_Setups.Keys.Where(p_K => !s_Pairs.ContainsKey(p_K) && s_TemplateLinks[p_K].Any(p_L => s_Kinds.Contains(p_L.SourceFieldId))).ToList())
+            s_Setups.Remove(s_Key);
+
+        var s_PartObjects = p_Parts.SelectMany(p_P => p_P.Instances.Select(p_I => (Key: Key(p_P.PartitionGuid, p_I.InstanceId), Instance: p_I))).ToDictionary(p_O => p_O.Key, p_O => p_O.Instance);
+        List<DataContainerBase> Converted(IEnumerable<CtrRefBase>? p_Refs) => (p_Refs ?? []).Select(p_R => s_PartObjects.GetValueOrDefault(Key(Normalized(p_R)))).OfType<DataContainerBase>().ToList();
+
+        // The areas the mode has for each team, which no flag links: each keeps the other's base out.
+        var s_Areas = new Dictionary<(string, int), List<DataContainerBase>>();
+        var s_Bases = s_Pairs.Where(p_P => TeamOf(p_SourceGame, p_P.Value.Blueprint).Length > 0).ToList();
+        if (s_Bases.Count == 2)
+        {
+            var s_Linked = p_Placed.SelectMany(p_P => p_P.Links.Values.SelectMany(p_L => p_L)).Select(p_R => Key(Normalized(p_R))).ToHashSet();
+            var s_Shapes = Converted(p_Outer.Values.SelectMany(p_T => p_T).Where(p_T => !s_Linked.Contains(Key(Normalized(p_T))))).OfType<VolumeVectorShapeData>().Distinct().ToList();
+            foreach (var s_Link in s_Setups.Keys.Where(p_K => !s_Pairs.ContainsKey(p_K)).SelectMany(p_K => s_TemplateLinks[p_K]))
+            {
+                if (s_Objects.GetValueOrDefault(Key(s_Link.Target)) is not VolumeVectorShapeData s_Shape)
+                    continue;
+
+                var s_Excluded = s_Bases.Where(p_B => !Holds(s_Shape, s_Setups[p_B.Key].BlueprintTransform.trans)).ToList();
+                if (s_Excluded.Count == 1 && s_Shapes.Find(p_S => !Holds(p_S, s_Excluded[0].Value.Frame.trans)) is { } s_Same)
+                    s_Areas[(Key(s_Link.Source), s_Link.SourceFieldId)] = [s_Same];
+            }
+        }
+
+        var s_Links = new List<LinkConnection>();
+        var s_AllLinked = new List<DataContainerBase>();
+        var s_NewIds = s_Setups.ToDictionary(p_S => p_S.Key, p_S => new DataContainerId.Guid(NewGuid($"setup/{p_S.Key}")));
+        foreach (var s_Key in s_Setups.Keys)
+        {
+            foreach (var s_Group in s_TemplateLinks[s_Key].GroupBy(p_L => (p_L.SourceFieldId, p_L.TargetFieldId)))
+            {
+                var s_Targets = s_Pairs.TryGetValue(s_Key, out var s_Source) ? Converted(s_Source.Links.GetValueOrDefault(s_Group.Key.SourceFieldId))
+                    : s_Areas.GetValueOrDefault((s_Key, s_Group.Key.SourceFieldId)) ?? [];
+                p_Log.WriteLine($"LINK {s_Blueprints[s_Key].Name} {s_Group.Key.SourceFieldId}: {s_Targets.Count} of the source's {s_Source?.Links.GetValueOrDefault(s_Group.Key.SourceFieldId)?.Count ?? s_Targets.Count} objects (the template links {s_Group.Count()})");
+                s_Links.AddRange(s_Targets.Select(p_T => new LinkConnection
+                {
+                    Source = new CtrRef<DataContainer>(s_PartitionGuid, s_NewIds[s_Key]),
+                    Target = new CtrRef<DataContainer>(Part(p_Parts, p_T).PartitionGuid, p_T.InstanceId),
+                    SourceFieldId = s_Group.Key.SourceFieldId,
+                    TargetFieldId = s_Group.Key.TargetFieldId,
+                }));
+                s_AllLinked.AddRange(s_Targets);
+            }
+        }
+
+        foreach (var s_Field in s_Interface.Fields)
+        {
+            var s_Fed = p_Template.PropertyConnections.Where(p_C => SameRef(p_C.Source, s_Descriptor) && p_C.SourceFieldId == s_Field.Id && s_Setups.ContainsKey(Key(p_C.Target))).ToList();
+            if (s_Fed.Count == 0)
+                continue;
+
+            var (s_To, s_Id) = (Key(s_Fed[0].Target), s_Fed[0].TargetFieldId);
+            var s_Source = s_Pairs.GetValueOrDefault(s_To);
+            if (s_Field.Value.StartsWith("LinearTransform", StringComparison.Ordinal))
+            {
+                // The cameras a player looks through who is to spawn there, one a team; anything else is moved for the template's map.
+                var s_Cameras = Fed(p_TemplateGame, s_Blueprints[s_To]).Where(p_F => p_F.Object is CameraEntityData).Select(p_F => (int)Field(p_F.Connection, "SourceFieldId")!).Distinct().ToList();
+                var s_Placed = s_Source == null ? [] : CamerasOf(p_SourceGame, p_Mode, s_Source.Setup);
+                var s_At = p_Template.PropertyConnections.Where(p_C => SameRef(p_C.Source, s_Descriptor) && Key(p_C.Target) == s_To && s_Cameras.Contains(p_C.TargetFieldId)).Select(p_C => p_C.TargetFieldId).Order().ToList().IndexOf(s_Id);
+                if (s_Source != null)
+                    s_Field.Value = Format(s_At >= 0 && s_Placed.Count > 0 ? ToLocal(s_Placed[s_At % s_Placed.Count], s_Source.Frame) : Identity());
+            }
+            else if (s_Source != null && Items(p_Mode.PrimaryInstance, "PropertyConnections").FirstOrDefault(p_C => (int)Field(p_C, "TargetFieldId")! == s_Id
+                && Key(Normalized((CtrRefBase)Field(p_C, "Target")!)) == Key(Normalized(RefTo(p_SourceGame, p_Mode, s_Source.Setup)))
+                && InterfaceRef(p_Mode.PrimaryInstance) is { } s_Ours && SameRef((CtrRefBase)Field(p_C, "Source")!, s_Ours)) is { } s_Same
+                && p_ModeValues.TryGetValue((int)Field(s_Same, "SourceFieldId")!, out var s_Value))
+                s_Field.Value = Spelled(s_Value);
+            p_Log.WriteLine($"FIELD {s_Field.Id}: '{s_Field.Value}'");
+        }
+
+        // What the source gives its setups that these take as well but the template gives none of, as the radius of a flag without an area.
+        foreach (var s_Key in s_Pairs.Keys)
+        {
+            var (s_Source, s_Takes) = (Key(Normalized(RefTo(p_SourceGame, p_Mode, s_Pairs[s_Key].Setup))), s_Blueprints[s_Key].Instances.OfType<InterfaceDescriptorData>().SelectMany(p_I => p_I.Fields).ToList());
+            foreach (var s_Given in Items(p_Mode.PrimaryInstance, "PropertyConnections").Where(p_C => Key(Normalized((CtrRefBase)Field(p_C, "Target")!)) == s_Source
+                         && InterfaceRef(p_Mode.PrimaryInstance) is { } s_Ours && SameRef((CtrRefBase)Field(p_C, "Source")!, s_Ours)))
+            {
+                var (s_From, s_To) = ((int)Field(s_Given, "SourceFieldId")!, (int)Field(s_Given, "TargetFieldId")!);
+                if (s_Takes.Find(p_F => p_F.Id == s_To) is not { } s_Taken || !p_ModeValues.TryGetValue(s_From, out var s_Value)
+                    || p_Template.PropertyConnections.Exists(p_C => Key(p_C.Target) == s_Key && p_C.TargetFieldId == s_To))
+                    continue;
+
+                if (!s_Interface.Fields.Exists(p_F => p_F.Id == s_From))
+                    s_Interface.Fields.Add(new DataField { Id = s_From, Value = s_Value, AccessType = s_Taken.AccessType });
+                p_Template.PropertyConnections.Add(new PropertyConnection
+                {
+                    Source = new CtrRef<DataContainer>(s_Descriptor.PartitionGuid, s_Descriptor.InstanceId), Target = p_Template.LinkConnections.First(p_L => Key(p_L.Source) == s_Key).Source,
+                    SourceFieldId = s_From, TargetFieldId = s_To,
+                });
+                p_Log.WriteLine($"FIELD {s_From}: '{s_Value}' for {s_To} of {s_Pairs[s_Key].Blueprint}");
+            }
+        }
+
+        foreach (var (s_Key, s_Setup) in s_Setups)
+        {
+            s_Setup.InstanceId = s_NewIds[s_Key];
+            if (s_Pairs.TryGetValue(s_Key, out var s_Source))
+                s_Setup.BlueprintTransform = s_Source.Frame;
+        }
+        s_Interface.InstanceId = new DataContainerId.Guid(NewGuid("interface"));
+        return Assemble(p_Name, p_TemplateGame, p_TemplatePartition, p_Template, s_Interface, s_Setups, s_Links, s_AllLinked, p_Parts);
+    }
+
+    /// <summary>
+    /// The source's setup for each of the template's: those that link by the same fields, in the order of their team or letter.
+    /// </summary>
+    private static Dictionary<string, Placed> Pair(SubWorldData p_Template, Dictionary<string, ReferenceObjectData> p_Setups, Dictionary<string, DatabasePartitionBase> p_Blueprints,
+        ILookup<string, LinkConnection> p_Links, IEngineMounter p_SourceGame, List<Placed> p_Placed, TextWriter p_Log)
+    {
+        // The template's have theirs from the mode's own setup: a team, and the texts of a flag's letter.
+        string Given(string p_Key) => string.Join("|", p_Template.PropertyConnections.Where(p_C => Key(p_C.Target) == p_Key && p_Setups.ContainsKey(Key(p_C.Source)))
+            .OrderBy(p_C => p_C.TargetFieldId).Select(p_C => Constant(p_Blueprints[Key(p_C.Source)], p_C.SourceFieldId)));
+
+        var s_Pairs = new Dictionary<string, Placed>();
+        foreach (var s_Field in p_Placed.SelectMany(p_P => p_P.Links.Keys).GroupBy(p_F => p_F).Where(p_G => p_G.Count() > 1)
+                     // By what all of a kind have: a flag may be without an area of its own.
+                     .OrderByDescending(p_G => p_G.Count()).ThenBy(p_G => p_G.Key).Select(p_G => p_G.Key))
+        {
+            var s_Theirs = p_Setups.Keys.Where(p_K => !s_Pairs.ContainsKey(p_K) && p_Links[p_K].Any(p_L => p_L.SourceFieldId == s_Field)).OrderBy(Given, StringComparer.Ordinal);
+            var s_Ours = p_Placed.Where(p_P => !s_Pairs.ContainsValue(p_P) && p_P.Links.ContainsKey(s_Field)).OrderBy(p_P => TeamOf(p_SourceGame, p_P.Blueprint), StringComparer.Ordinal).ThenBy(p_P => p_P.Blueprint, StringComparer.Ordinal);
+            foreach (var (s_Their, s_Our) in s_Theirs.Zip(s_Ours))
+            {
+                s_Pairs[s_Their] = s_Our;
+                p_Log.WriteLine($"SETUP {p_Blueprints[s_Their].Name} ({Given(s_Their)}) is the source's {s_Our.Blueprint}");
+            }
+        }
+        return s_Pairs;
+    }
+
+    /// <summary>The value a blueprint's interface gives out by a field when it only passes a constant on.</summary>
+    private static string Constant(DatabasePartitionBase p_Blueprint, int p_Field)
+    {
+        if (InterfaceRef(p_Blueprint.PrimaryInstance) is not { } s_Interface)
+            return "";
+
+        var s_From = Items(p_Blueprint.PrimaryInstance, "PropertyConnections").FirstOrDefault(p_C => (int)Field(p_C, "TargetFieldId")! == p_Field
+            && SameRef((CtrRefBase)Field(p_C, "Source")!, s_Interface) && SameRef((CtrRefBase)Field(p_C, "Target")!, s_Interface));
+        return s_From == null ? "" : InterfaceValues(p_Blueprint).GetValueOrDefault((int)Field(s_From, "SourceFieldId")!) ?? "";
+    }
+
+    /// <summary>The team a base's blueprint gives it to; empty for a flag, which has none.</summary>
+    private static string TeamOf(IEngineMounter p_Game, string p_Blueprint) =>
+        Parse(p_Game, p_Blueprint)?.Instances.Select(p_I => Field(p_I, "InitialOwnerTeam")?.ToString()).FirstOrDefault(p_T => p_T != null) ?? "";
+
+    /// <summary>Where the cameras are a source mode has for one of its setups: those that report to it.</summary>
+    private static List<LinearTransform> CamerasOf(IEngineMounter p_Game, DatabasePartitionBase p_Mode, DataContainerBase p_Setup)
+    {
+        var s_Setup = Key(Normalized(RefTo(p_Game, p_Mode, p_Setup)));
+        return Items(p_Mode.PrimaryInstance, "EventConnections").Where(p_C => Key(Normalized((CtrRefBase)Field(p_C, "Target")!)) == s_Setup)
+            .Select(p_C => Find(p_Game, p_Mode, (CtrRefBase)Field(p_C, "Source")!)).OfType<DataContainerBase>()
+            .Where(p_O => p_O.GetType().Name == nameof(CameraEntityData)).Select(p_O => Transform(Field(p_O, "Transform")!)).ToList();
+    }
+
+    /// <summary>The mode's reference to one of the setups it links from.</summary>
+    private static CtrRefBase RefTo(IEngineMounter p_Game, DatabasePartitionBase p_Mode, DataContainerBase p_Setup) =>
+        Items(p_Mode.PrimaryInstance, "LinkConnections").Select(p_L => (CtrRefBase)Field(p_L, "Source")!)
+            .First(p_R => PartitionConversion.InstanceGuid(p_R.PartitionGuid, p_R.InstanceId) == PartitionConversion.InstanceGuid(p_R.PartitionGuid, p_Setup.InstanceId));
+
+    /// <summary>Whether a point is inside a shape, seen from above.</summary>
+    internal static bool Holds(VectorShapeData p_Shape, Vec3 p_Point)
+    {
+        var (s_Inside, s_Points) = (false, p_Shape.Points);
+        for (int i = 0, j = s_Points.Count - 1; i < s_Points.Count; j = i++)
+        {
+            if (s_Points[i].z > p_Point.z != s_Points[j].z > p_Point.z
+                && p_Point.x < (s_Points[j].x - s_Points[i].x) * (p_Point.z - s_Points[i].z) / (s_Points[j].z - s_Points[i].z) + s_Points[i].x)
+                s_Inside = !s_Inside;
+        }
+        return s_Inside;
+    }
+
+    /// <summary>A text's id spelled out, as this game has no such text and would show the id: ID_CAP_MESS_HALL is MESS HALL.</summary>
+    internal static string Spelled(string p_Value) => Regex.Replace(p_Value, "^CString \"ID_[A-Z0-9]+_([A-Z0-9_]+)\"$", p_M => $"CString \"{p_M.Groups[1].Value.Replace('_', ' ')}\"");
 
     /// <summary>By field id, the objects the source sub-world links its reference to the mode's sub-world to.</summary>
     private static Dictionary<int, List<CtrRefBase>>? SourceLinks(DatabasePartitionBase p_Source, string p_Mode)

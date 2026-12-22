@@ -36,8 +36,29 @@ public class LevelReader : ILevelSource
         };
     }
 
-    public IReadOnlyList<string> SubWorlds(DatabasePartitionBase p_World) =>
-        p_World.Instances.OfType<SubWorldReferenceObjectData>().Where(p_R => p_R.BundleName.Length > 0 && p_R.IsWin32SubLevel).Select(p_R => p_R.BundleName).ToList();
+    public IReadOnlyList<LevelWorld> SubWorlds(DatabasePartitionBase p_World) =>
+        p_World.Instances.OfType<SubWorldReferenceObjectData>().Where(p_R => p_R.BundleName.Length > 0 && p_R.IsWin32SubLevel).Select(p_R => World(p_World, p_R)).ToList();
+
+    private static LevelWorld World(DatabasePartitionBase p_World, SubWorldReferenceObjectData p_Reference)
+    {
+        var s_Settings = p_Reference.InclusionSettings.IsNull() ? null : p_World.FindInstance(p_Reference.InclusionSettings.InstanceId) as SubWorldInclusionSettings;
+        return new LevelWorld(p_Reference.BundleName, (s_Settings?.Settings ?? []).Select(p_S => p_World.FindInstance(p_S.InstanceId)).OfType<SubWorldInclusionSetting>().SelectMany(p_S => p_S.EnabledOptions).ToList());
+    }
+
+    public ModeSetups Setups(DatabasePartitionBase p_Mode, Func<GUID, DatabasePartitionBase?> p_Open)
+    {
+        if (p_Mode.PrimaryInstance is not SubWorldData s_World)
+            return new ModeSetups(new Dictionary<int, int>(), 0);
+
+        // What spawns something links objects too, but is placed on the map rather than part of the mode.
+        var s_Setups = s_World.LinkConnections.Select(p_L => p_L.Source.PartitionGuid).Distinct()
+            .Select(p_G => p_G == p_Mode.PartitionGuid ? p_Mode : p_Open(p_G)).OfType<DatabasePartitionBase>()
+            .SelectMany(p_P => p_P.Instances.Where(p_I => p_I.GetType() == typeof(ReferenceObjectData)).Select(p_I => (p_P.PartitionGuid, p_I.InstanceId))).ToHashSet();
+        return new ModeSetups(
+            s_World.LinkConnections.Where(p_L => s_Setups.Contains((p_L.Source.PartitionGuid, p_L.Source.InstanceId)))
+                .GroupBy(p_L => p_L.SourceFieldId).ToDictionary(p_G => p_G.Key, p_G => p_G.Select(p_L => p_L.Source.InstanceId).Distinct().Count()),
+            s_World.LinkConnections.Count + s_World.PropertyConnections.Count + s_World.EventConnections.Count);
+    }
 
     public string NameOf(DatabasePartitionBase p_Partition) => p_Partition.PrimaryInstance is fb.Core.Asset s_Asset ? s_Asset.Name : p_Partition.Name;
 
@@ -54,7 +75,7 @@ public class LevelReader : ILevelSource
     };
 
     /// <summary>The world links the reference to the mode's sub-world to the mode's objects, nearly all of one layer.</summary>
-    public LevelMode? Mode(DatabasePartitionBase p_World, string p_Bundle)
+    public LevelMode? Mode(DatabasePartitionBase p_World, string p_Bundle, DatabasePartitionBase? p_Mode)
     {
         if (p_World.PrimaryInstance is not SubWorldData s_World
             || p_World.Instances.OfType<SubWorldReferenceObjectData>().FirstOrDefault(p_R => p_R.BundleName == p_Bundle) is not { } s_Mode)
@@ -62,7 +83,10 @@ public class LevelReader : ILevelSource
 
         var s_Layer = s_World.LinkConnections.Where(p_L => p_L.Source.InstanceId.Equals(s_Mode.InstanceId) && !p_L.Target.IsNull())
             .GroupBy(p_L => p_L.Target.PartitionGuid).MaxBy(p_G => p_G.Count());
-        return s_Layer == null ? null : new LevelMode(s_Layer.Key,
+        // A mode of flags and bases has some of their objects itself.
+        var s_Own = ((p_Mode?.PrimaryInstance as SubWorldData)?.LinkConnections ?? []).Select(p_L => p_L.Target.PartitionGuid)
+            .Where(p_G => p_G != p_Mode!.PartitionGuid && p_G != GUID.Empty && p_G != s_Layer?.Key).Distinct();
+        return s_Layer == null ? null : new LevelMode(s_Own.Prepend(s_Layer.Key).ToList(),
             p_World.Instances.OfType<WorldPartReferenceObjectData>().Where(p_R => !p_R.Blueprint.IsNull()).Select(p_R => p_R.Blueprint.PartitionGuid).ToList());
     }
 

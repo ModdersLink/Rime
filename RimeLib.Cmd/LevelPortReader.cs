@@ -30,6 +30,8 @@ namespace RimeLib.Cmd
                 ? p_Reader.FromPartitionObject(p_Name, s_Partition.FirstVariant)
                 : throw new InvalidDataException($"There is no partition '{p_Name}'; mount its superbundle.");
 
+            public DatabasePartitionBase? Open(GUID p_Partition) => Name(p_Partition) is { } s_Name ? Open(s_Name) : null;
+
             public LevelContent ContentOf(string p_Name) => Levels.ContentOf(Open(p_Name));
 
             /// <summary>The partition a reference is to, in lower case; null for none.</summary>
@@ -52,7 +54,7 @@ namespace RimeLib.Cmd
         }
 
         /// <summary>Throws <see cref="InvalidDataException"/> when a level or the game mode is not there.</summary>
-        /// <param name="p_Setup">The template game's prefab to set the mode up by; null to find it.</param>
+        /// <param name="p_Setup">The template game's prefab to set the mode up by or sub-world to build it from; null to find them.</param>
         public LevelPort Read(string p_Source, string p_Template, string p_Mode, string? p_Setup, TextWriter p_Log)
         {
             var s_Port = new LevelPort { Source = p_Source.ToLowerInvariant(), Template = p_Template.ToLowerInvariant() };
@@ -67,12 +69,12 @@ namespace RimeLib.Cmd
             ReadTemplate(s_Port, s_Theirs);
 
             var s_Worlds = m_Source.Levels.SubWorlds(s_Level);
-            s_Port.Bundles.AddRange(s_Worlds.Select(p_W => new LevelPort.BundlePort { Name = Last(p_W) }));
-            ReadMode(s_Port, s_Worlds, p_Mode, p_Setup?.ToLowerInvariant() ?? FindSetup(s_Port.Template, p_Mode));
+            s_Port.Bundles.AddRange(s_Worlds.Select(p_W => new LevelPort.BundlePort { Name = Last(p_W.Bundle) }));
+            ReadMode(s_Port, s_Worlds, p_Mode, p_Setup?.ToLowerInvariant());
             // What a bundle's sub-world loads in turn is not converted, or a bundle of the level's own as the modes' is: the
             // game would wait for one that is not there.
             foreach (var s_Bundle in s_Port.Bundles.Where(p_B => m_Source.Has(s_Folder + p_B.Name.ToLowerInvariant())))
-                s_Bundle.Skip = m_Source.Levels.SubWorlds(m_Source.Open(s_Folder + s_Bundle.Name.ToLowerInvariant())).Select(p_W => p_W.ToLowerInvariant()).Union(s_Bundle.Skip).ToList();
+                s_Bundle.Skip = m_Source.Levels.SubWorlds(m_Source.Open(s_Folder + s_Bundle.Name.ToLowerInvariant())).Select(p_W => p_W.Bundle.ToLowerInvariant()).Union(s_Bundle.Skip).ToList();
             ReadTerrain(s_Port, s_Folder);
             ReadLoadingMusic(s_Port, s_Ours.LoadingMusic?.ToLowerInvariant(), s_Theirs.LoadingMusic?.ToLowerInvariant());
             ReadLoadingPicture(s_Port, s_Ours.LoadingPictures.OrderBy(p_P => p_Mode.Equals(p_P.Mode, StringComparison.OrdinalIgnoreCase) ? 0 : 1).Select(p_P => p_P.Picture.ToLowerInvariant()),
@@ -80,7 +82,7 @@ namespace RimeLib.Cmd
             ReadContent(s_Port, s_Folder);
 
             p_Log.WriteLine($"{s_Port.Target}: {string.Join(", ", s_Port.Bundles.Select(p_B => p_B.Name))}; "
-                + $"{string.Join(", ", s_Port.Modes.Select(p_M => $"{p_M.Name} set up by {p_M.Setup}"))}; "
+                + $"{string.Join(", ", s_Port.Modes.Select(p_M => $"{p_M.Name} from {p_M.Template} set up by {string.Join(", ", p_M.Setups)}"))}; "
                 + $"terrain {s_Port.Terrain?.Name ?? "none"}; {s_Port.Roots.Count} mesh(es) its effects throw; "
                 + $"loading music {s_Port.LoadingMusic?.Convert ?? "of the template"}, picture {s_Port.LoadingPicture?.Convert ?? "of the template"}.");
             return s_Port;
@@ -106,43 +108,53 @@ namespace RimeLib.Cmd
         }
 
         /// <summary>
-        /// The mode, named as the template names it: the source's sub-world that holds the sub-worlds of the modes played
-        /// on the same ground, this one among them, links it the objects of one of its layers.
+        /// The mode: the source's sub-world that holds the sub-worlds of the modes played on the same ground, this one among
+        /// them, links it the objects of one of its layers. A mode of flags and bases has layers of its own as well.
         /// </summary>
-        private void ReadMode(LevelPort p_Port, IEnumerable<string> p_Worlds, string p_Mode, string? p_Setup)
+        private void ReadMode(LevelPort p_Port, IEnumerable<LevelWorld> p_Worlds, string p_Mode, string? p_Setup)
         {
-            if (p_Setup == null || !m_Target.Has(p_Setup))
-                throw new InvalidDataException(p_Setup == null ? $"'{p_Port.Template}' has no {p_Mode} to build it from." : $"There is no '{p_Setup}' to set {p_Mode} up by.");
+            if (p_Setup != null && !m_Target.Has(p_Setup))
+                throw new InvalidDataException($"There is no '{p_Setup}' to set {p_Mode} up by.");
 
             var s_Folder = Folder(p_Port.Source);
-            var s_Queue = new Queue<string>(p_Worlds);
-            var s_Seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            while (s_Queue.TryDequeue(out var s_Name))
+            var s_Worlds = p_Worlds.ToList();
+            for (var i = 0; i < s_Worlds.Count; ++i)
             {
-                s_Name = s_Name.ToLowerInvariant();
-                if (!s_Seen.Add(s_Name) || !m_Source.Has(s_Name))
+                var s_Name = s_Worlds[i].Bundle.ToLowerInvariant();
+                if (!m_Source.Has(s_Name))
                     continue;
 
                 var s_World = m_Source.Open(s_Name);
-                var s_Modes = m_Source.Levels.SubWorlds(s_World).ToList();
-                if (s_Modes.Find(p_M => Last(p_M).TrimEnd('0').Equals(p_Mode, StringComparison.OrdinalIgnoreCase)) is not { } s_Found)
+                var s_Modes = m_Source.Levels.SubWorlds(s_World);
+                if (s_Modes.FirstOrDefault(p_M => Last(p_M.Bundle).TrimEnd('0').Equals(p_Mode, StringComparison.OrdinalIgnoreCase))?.Bundle is not { } s_Found)
                 {
-                    s_Modes.ForEach(s_Queue.Enqueue);
+                    s_Worlds.AddRange(s_Modes.Where(p_M => !s_Worlds.Exists(p_W => p_W.Bundle.Equals(p_M.Bundle, StringComparison.OrdinalIgnoreCase))));
                     continue;
                 }
 
-                if (m_Source.Levels.Mode(s_World, s_Found) is not { } s_Mode || m_Source.Name(s_Mode.Objects) is not { } s_Layer)
+                var s_Own = m_Source.Has(s_Found.ToLowerInvariant()) ? m_Source.Open(s_Found.ToLowerInvariant()) : null;
+                if (m_Source.Levels.Mode(s_World, s_Found, s_Own) is not { } s_Mode || s_Mode.Objects.Select(m_Source.Name).OfType<string>().ToList() is not { Count: > 0 } s_Layers)
                     throw new InvalidDataException($"'{s_Name}' links nothing to '{s_Found}'.");
 
-                // The modes' logic is not converted; the layer goes into the mode's bundle.
+                var s_Port = new LevelPort.ModePort { Name = p_Mode, Source = s_Name[s_Folder.Length..], Layers = s_Layers.Select(p_L => p_L[s_Folder.Length..]).ToList(), Mode = Last(s_Found) };
+                FindTemplate(p_Port, s_Port, s_Own == null ? null : m_Source.Levels.Setups(s_Own, m_Source.Open), p_Setup);
+                // The target game's setups take the place of those the source places among a mode's own objects.
+                if (s_Layers.Count > 1)
+                    s_Port.Skip = s_Layers.SelectMany(m_Source.Named).Distinct().Where(p_N => m_Source.ContentOf(p_N) == LevelContent.Prefab).Order(StringComparer.Ordinal).ToList();
+                p_Port.Modes.Add(s_Port);
+
+                // The modes' logic is not converted; the layers go into the mode's bundle.
                 var s_Logic = s_Mode.WorldParts.Select(m_Source.Name).OfType<string>().Where(p_N => p_N.EndsWith("_schematic", StringComparison.Ordinal));
-                p_Port.Bundles.Add(new LevelPort.BundlePort
-                {
-                    Name = Last(m_Source.Levels.NameOf(s_World)),
-                    IncludedLike = p_Mode,
-                    Skip = s_Logic.Prepend(s_Layer).ToList(),
-                });
-                p_Port.Modes.Add(new LevelPort.ModePort { Name = p_Mode, Source = s_Name[s_Folder.Length..], Layer = s_Layer[s_Folder.Length..], Mode = Last(s_Found), Setup = p_Setup });
+                var s_Skip = s_Logic.Prepend(s_Layers[0]).ToList();
+                // The level may load it itself, then it is one of its bundles already.
+                if (p_Port.Bundles.Find(p_B => p_B.Name.Equals(Last(s_Name), StringComparison.OrdinalIgnoreCase)) is { } s_Loaded)
+                    s_Loaded.Skip.AddRange(s_Skip);
+                else
+                    p_Port.Bundles.Add(new LevelPort.BundlePort { Name = Last(m_Source.Levels.NameOf(s_World)), Mode = s_Port, Skip = s_Skip });
+                // What else is there in this mode but not in every one; what only holds other worlds is passed over, as they are added.
+                p_Port.Bundles.AddRange(s_Worlds.Where((p_W, p_At) => p_At != i && p_W.IsFor(p_Mode) && m_Source.Has(p_W.Bundle.ToLowerInvariant())
+                        && m_Source.Levels.SubWorlds(m_Source.Open(p_W.Bundle.ToLowerInvariant())).Count == 0 && !p_Port.Bundles.Exists(p_B => p_B.Name == Last(p_W.Bundle)))
+                    .Select(p_W => new LevelPort.BundlePort { Name = Last(p_W.Bundle), Mode = s_Port }).ToList());
                 return;
             }
 
@@ -150,17 +162,55 @@ namespace RimeLib.Cmd
         }
 
         /// <summary>
-        /// The prefab a mode of the template level is set up by: of those that are the game's, not the level's, the one that
-        /// holds the most of the others. Nothing marks it as the setup, so this is a guess: a mode that names a larger prefab
-        /// for something else would be set up by that. Null when the template has no such mode.
+        /// The target game's sub-world to build a mode from: the template level's, or where that has fewer flags or bases than
+        /// the source, the other level's that has enough and the least beside.
         /// </summary>
-        private string? FindSetup(string p_Template, string p_Mode)
+        /// <param name="p_Given">A sub-world to build it from, or a prefab to set the template's up by; null to find both.</param>
+        private void FindTemplate(LevelPort p_Port, LevelPort.ModePort p_Mode, ModeSetups? p_Needs, string? p_Given)
         {
-            var s_Mode = Folder(p_Template) + p_Mode.ToLowerInvariant();
-            if (!m_Target.Has(s_Mode))
-                return null;
+            var s_Needs = (p_Needs?.Fields ?? new Dictionary<int, int>()).Where(p_F => p_F.Value > 1).ToList();
+            var s_Prefab = p_Given != null && m_Target.ContentOf(p_Given) == LevelContent.Prefab;
+            (string Level, string World, ModeSetups Setups)? In(string p_Level)
+            {
+                var s_Worlds = m_Target.Levels.SubWorlds(m_Target.Open(p_Level)).Where(p_W => p_W.IsFor(p_Mode.Name) && m_Target.Has(p_W.Bundle.ToLowerInvariant())).ToList();
+                // Another level's may be in parts, of which one would lack the teams or tickets of the others.
+                if (p_Level != p_Port.Template && p_Given == null && (s_Worlds.Count > 1 || s_Worlds.Exists(p_W => m_Target.Levels.SubWorlds(m_Target.Open(p_W.Bundle.ToLowerInvariant())).Count > 0)))
+                    return null;
 
-            var s_Prefabs = m_Target.Named(s_Mode).Where(p_N => !p_N.StartsWith(Folder(p_Template), StringComparison.Ordinal) && m_Target.ContentOf(p_N) == LevelContent.Prefab)
+                var s_World = s_Worlds.Find(p_W => (p_Given == null || s_Prefab || p_W.Bundle.Equals(p_Given, StringComparison.OrdinalIgnoreCase)))?.Bundle;
+                return s_World == null ? null : (p_Level, s_World, m_Target.Levels.Setups(m_Target.Open(s_World.ToLowerInvariant()), m_Target.Open));
+            }
+
+            bool Fits((string, string, ModeSetups Setups) p_Found) => p_Given != null || s_Needs.TrueForAll(p_N => p_Found.Setups.Fields.GetValueOrDefault(p_N.Key) >= p_N.Value);
+            var s_Found = In(p_Port.Template);
+            if (s_Found is not { } s_Own || !Fits(s_Own))
+            {
+                // A level is named as the folder it is in.
+                s_Found = s_Needs.Count == 0 && p_Given == null ? null : Partitions(m_Target, "levels/")
+                    .Where(p_N => p_N.Split('/') is [_, var s_In, var s_As] && s_In == s_As && p_N != p_Port.Template && m_Target.Levels.Outline(m_Target.Open(p_N)) != null)
+                    .Select(In).Where(p_F => p_F is { } s_Other && Fits(s_Other))
+                    .OrderBy(p_F => s_Needs.Sum(p_N => p_F!.Value.Setups.Fields.GetValueOrDefault(p_N.Key) - p_N.Value)).ThenBy(p_F => p_F!.Value.Setups.Connections).FirstOrDefault();
+            }
+
+            if (s_Found is not { } s_Template)
+                throw new InvalidDataException($"No level has a {p_Mode.Name} to build it from, or none with as many flags and bases.");
+
+            (p_Mode.Template, p_Mode.TemplateLevel) = (s_Template.World, s_Template.Level);
+            var s_World = s_Template.World.ToLowerInvariant();
+            p_Mode.Setups = s_Needs.Count > 0
+                ? m_Target.Named(s_World).Where(p_N => p_N.StartsWith(s_World + "/", StringComparison.Ordinal)).SelectMany(m_Target.Named).Distinct()
+                    .Where(p_N => !p_N.StartsWith(Folder(s_World), StringComparison.Ordinal) && m_Target.ContentOf(p_N) == LevelContent.Prefab).Order(StringComparer.Ordinal).ToList()
+                : [s_Prefab ? p_Given! : FindSetup(s_World) ?? throw new InvalidDataException($"'{s_World}' has no setup.")];
+        }
+
+        /// <summary>
+        /// The prefab a sub-world of a mode is set up by: of those that are the game's, not the level's, the one that holds the
+        /// most of the others. Nothing marks it as the setup, so this is a guess: a mode that names a larger prefab for something
+        /// else would be set up by that.
+        /// </summary>
+        private string? FindSetup(string p_World)
+        {
+            var s_Prefabs = m_Target.Named(p_World).Where(p_N => !p_N.StartsWith(Folder(p_World), StringComparison.Ordinal) && m_Target.ContentOf(p_N) == LevelContent.Prefab)
                 .ToDictionary(p_N => p_N, p_N => m_Target.Named(p_N).ToList());
             int Holds(string p_Name)
             {
@@ -288,7 +338,7 @@ namespace RimeLib.Cmd
 
             var s_Main = From(p_Port.Source, []);
             var s_Reached = p_Port.Bundles.SelectMany(p_B => From(p_Folder + p_B.Name.ToLowerInvariant(), p_B.Skip).Values)
-                .Concat(p_Port.Modes.SelectMany(p_M => From(p_Folder + p_M.Layer, []).Values))
+                .Concat(p_Port.Modes.SelectMany(p_M => p_M.Layers.SelectMany(p_L => From(p_Folder + p_L, p_M.Skip).Values)))
                 .Concat(s_Main.Values).ToList();
 
             var (s_ByEmitters, s_Others) = Thrown(s_Reached);
