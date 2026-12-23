@@ -229,7 +229,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
             {
                 p_Writer.Align(16);
 
-                using var s_HashWriter = new HashingRimeWriter(new MemoryStream());
+                using var s_HashWriter = new HashingRimeWriter(Stream.Null);
                 {
                     using var s_HashReader = p_Resource.Value.GetReader();
                     s_HashReader.CopyTo(s_HashWriter);
