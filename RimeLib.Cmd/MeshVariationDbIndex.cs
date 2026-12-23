@@ -78,20 +78,23 @@ namespace RimeLib.Cmd
 
             // One database per bundle, always named `<bundlePath>/MeshVariationDb_<platform>`. Match
             // on the name, so only a few hundred partitions are parsed instead of the whole game. Parsed in
-            // parallel (each worker its own rules), merged after.
+            // parallel (each worker its own rules), merged after in the order of the names: a closure adds a mesh's
+            // textures in the order found, and a build has to write the same file each time.
             var s_Names = p_Mounter.GetPartitions().Where(p_P => p_P.Key.IndexOf("meshvariationdb", StringComparison.OrdinalIgnoreCase) >= 0).ToList();
-            var s_Found = new System.Collections.Concurrent.ConcurrentBag<(GUID Mesh, GUID Texture)>();
+            var s_Found = new List<(GUID Mesh, GUID Texture)>[s_Names.Count];
             var s_Warnings = new System.Collections.Concurrent.ConcurrentBag<string>();
-            System.Threading.Tasks.Parallel.ForEach(s_Names,
+            System.Threading.Tasks.Parallel.For(0, s_Names.Count,
                 () => EngineInterfaceRegistry.Create<IMeshVariationRules>(p_Mounter.GetEngineType()),
-                (p_Item, _, p_Local) =>
+                (p_Index, _, p_Local) =>
                 {
+                    var s_Item = s_Names[p_Index];
+                    var s_Textures = s_Found[p_Index] = new List<(GUID Mesh, GUID Texture)>();
                     try
                     {
-                        var s_Variant = p_Item.Value.Variants.FirstOrDefault(p_V => p_V.GetContainedBundle() != null && p_V.Cas)
-                                        ?? p_Item.Value.Variants.FirstOrDefault(p_V => p_V.GetContainedBundle() != null)
-                                        ?? p_Item.Value.FirstVariant;
-                        var s_Db = p_Reader.FromPartitionObject(p_Item.Key, s_Variant);
+                        var s_Variant = s_Item.Value.Variants.FirstOrDefault(p_V => p_V.GetContainedBundle() != null && p_V.Cas)
+                                        ?? s_Item.Value.Variants.FirstOrDefault(p_V => p_V.GetContainedBundle() != null)
+                                        ?? s_Item.Value.FirstVariant;
+                        var s_Db = p_Reader.FromPartitionObject(s_Item.Key, s_Variant);
                         System.Threading.Interlocked.Increment(ref s_Databases);
                         // Redirect entries alias the mesh's variation-0 set and bind nothing of their own.
                         foreach (var (s_Mesh, _, s_Entry) in p_Local.ReadEntries(s_Db))
@@ -100,18 +103,18 @@ namespace RimeLib.Cmd
                                 continue;
                             System.Threading.Interlocked.Increment(ref s_Entries);
                             foreach (var s_Texture in p_Local.GetTextures(s_Entry))
-                                s_Found.Add((s_Mesh.PartitionGuid, s_Texture.PartitionGuid));
+                                s_Textures.Add((s_Mesh.PartitionGuid, s_Texture.PartitionGuid));
                         }
                     }
                     catch (Exception s_Ex)
                     {
-                        s_Warnings.Add($"WARN: could not index MVDB '{p_Item.Key}': {s_Ex.Message}");
+                        s_Warnings.Add($"WARN: could not index MVDB '{s_Item.Key}': {s_Ex.Message}");
                     }
                     return p_Local;
                 },
                 _ => { });
             foreach (var w in s_Warnings) p_Writer.WriteLine(w);
-            foreach (var (s_Mesh, s_Texture) in s_Found)
+            foreach (var (s_Mesh, s_Texture) in s_Found.SelectMany(p_F => p_F))
             {
                 if (!m_Textures.TryGetValue(s_Mesh, out var s_Set))
                 {

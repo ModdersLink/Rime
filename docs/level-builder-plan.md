@@ -7,6 +7,8 @@ The design goal is to start with an empty level that loads and add one bundle at
 - **Analysis coverage.** `analyze_level` accounted for every item in every bundle of `mp_subway` and `mp_siege` (0 unexplained items). BF4 required [two reader fixes](#bf4). A known leftover counts as explained.
 - **Rebuild coverage.** A recipe can explain a missing item without knowing how to generate it. Compare the rebuilt partitions and indexes with the originals. Neither this comparison nor a byte-identical clone proves the level loads.
 
+To build a BF4 level for BF3, see [Port a level](port-level.md) instead.
+
 Start with [the builder design](#builder-design) and the [sample recipes](#recipe-results). For a mismatch, check [bundle dependencies](#cross-bundle-effects), [registries](#registry-rules-for-bf3), [mesh variation databases](#mesh-variation-databases), [shader selection](#how-the-shader-database-is-filled) or [material grids](#material-grid). The [remaining work](#phases) separates proposed features from current behavior.
 
 ## Builder design

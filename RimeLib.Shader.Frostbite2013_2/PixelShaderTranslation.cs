@@ -21,16 +21,23 @@ internal static class PixelShaderTranslation
     private const int c_Seeds = 4;
     private const string c_Lanes = "xyzw";
 
+    // D3D_NAME values of what the rasterizer gives a pixel shader by itself.
+    private const int c_PrimitiveId = 7, c_IsFrontFace = 9, c_SampleIndex = 10;
+
     // The vertex elements the target's vertex shader reads for itself: another value passed in their place would not
     // be what the mesh holds there.
     private static readonly HashSet<string> s_TargetOwn =
         ["BoneIndices", "Normal", "Tangent", "Binormal", "BinormalSign", "VisInfo", "RadiosityTexCoord", "InstanceUserData0", "InstanceUserData1"];
 
-    // Frostbite 2013's materials are authored for its own lighting, on a larger scale than Frostbite 2's: the median
-    // SpecularScale of a level's materials is 2.5 against 0.3 over Frostbite 2's own, and SmoothnessScale 2.0 against
-    // 1.0. Taken as they are, every surface reflects the sky about eight times as strongly as the target's own do, and
-    // the level reads milky white. The g-buffer holds the square root of the specular.
-    private static readonly string s_Smoothness = Literal(1f / 2f), s_Specular = Literal(MathF.Sqrt(0.3f / 2.5f));
+    // The deferred passes of both engines read the g-buffer alike but for the smoothness: a specular power of
+    // 2^(12s + 1) here, 2^(10s + 1) in Frostbite 2. The specular is taken as it is.
+    private static readonly string s_Smoothness = Literal(12f / 10f);
+
+    /// <summary>Whether the pixel shader writes the g-buffer: its four targets, or two or three of them with the normal packed in the first,
+    /// cut out by its texture. One that writes those without cutting out may be a decal, blended by its alpha.</summary>
+    public static bool WritesGBuffer(ShaderSolutionPixel p_Pixel) =>
+        p_Pixel.Outputs == 4 || p_Pixel.Outputs is 2 or 3 && PixelGraphEdit.Recover(p_Pixel.Bytecode).Graph is var s_Graph
+            && s_Graph.Nodes.Any(p_N => p_N.Opcode is "discard_z" or "discard_nz") && Normal(s_Graph) != null;
 
     /// <summary>The source's g-buffer pixel shader for the target's solution, or null with the reason it does not translate.</summary>
     public static TranslatedPixelShader? Translate(ShaderSolutionPixel p_Source, ShaderSolutionPixel p_Target, out string? p_Failure)
@@ -81,6 +88,7 @@ internal static class PixelShaderTranslation
 
         var s_Moved = new Dictionary<string, string>();
         var s_PassedLanes = new Dictionary<ShaderSignatureElement, VertexValue?[]>();
+        var s_Generated = new HashSet<ShaderSignatureElement>();
         foreach (var s_Reference in s_Read)
         {
             var s_Register = $"{GraphShaderSource.NodeOf(s_Reference)}.{GraphShaderSource.LaneOf(s_Reference)}";
@@ -107,6 +115,13 @@ internal static class PixelShaderTranslation
             if (s_Found != null)
             {
                 s_Moved[s_Reference] = s_Found.Replace('.', ':');
+                continue;
+            }
+
+            // The rasterizer gives these to any pixel shader that declares them; no vertex shader passes them.
+            if (s_Element.SystemValue is c_PrimitiveId or c_IsFrontFace or c_SampleIndex)
+            {
+                s_Generated.Add(s_Element);
                 continue;
             }
 
@@ -141,6 +156,15 @@ internal static class PixelShaderTranslation
             s_Interpolation.Add(new InputDeclaration(s_Passed.Register, s_Element.Mask, 2));
             foreach (var s_Reference in s_Read.Where(p_R => GraphShaderSource.NodeOf(p_R) == $"v{s_Element.Register}" && !s_Moved.ContainsKey(p_R)))
                 s_Moved[s_Reference] = $"v{s_Passed.Register}:{GraphShaderSource.LaneOf(s_Reference)}";
+        }
+
+        // A value of the rasterizer the target's pixel shader does not declare is declared after the others.
+        foreach (var s_Element in s_Generated.OrderBy(p_E => p_E.Register))
+        {
+            var s_Register = s_Next++;
+            s_Elements.Add(s_Element with { Register = s_Register });
+            foreach (var s_Reference in s_Read.Where(p_R => GraphShaderSource.NodeOf(p_R) == $"v{s_Element.Register}" && !s_Moved.ContainsKey(p_R)))
+                s_Moved[s_Reference] = $"v{s_Register}:{GraphShaderSource.LaneOf(s_Reference)}";
         }
 
         string Move(string p_Reference) => s_Moved.GetValueOrDefault(p_Reference, p_Reference);
@@ -372,21 +396,17 @@ internal static class PixelShaderTranslation
         return p_Interface.ConstantBuffers.FirstOrDefault(p_B => p_B.Name == s_Name)?.Variables.Select(p_V => (p_V.Name, p_V.Offset)).ToHashSet();
     }
 
-    /// <summary>The program with the smoothness and the specular on Frostbite 2's scale.</summary>
+    /// <summary>The program with the smoothness on Frostbite 2's scale. What goes over 1 is cut by the target's format, as here.</summary>
     private static AnchoredProgram? Scale(AnchoredProgram p_Program, out string? p_Failure)
     {
-        var s_Additions = new List<ShaderNodeAddition>();
-        var s_Edits = new List<ShaderEdit>();
-        foreach (var (s_Register, s_Scale) in new[] { ("o0", s_Smoothness), ("o1", s_Specular) })
+        if (p_Program.Graph.Outputs.FirstOrDefault(p_O => p_O is { Register: "o0", Lane: "w" }) is not { } s_Output)
         {
-            if (p_Program.Graph.Outputs.FirstOrDefault(p_O => p_O.Register == s_Register && p_O.Lane == "w") is not { } s_Output)
-                continue;
-
-            s_Additions.Add(new ShaderNodeAddition($"scaled_{s_Register}", "mul", ["x"], [Argument("a", s_Output.Source), Argument("b", s_Scale)]));
-            s_Edits.Add(new ShaderEdit("output", $"{s_Register}.w", Sources: [$"+scaled_{s_Register}:x"]));
+            p_Failure = null;
+            return p_Program;
         }
 
-        return PixelGraphEdit.Change(p_Program, s_Edits, s_Additions, null, out p_Failure);
+        return PixelGraphEdit.Change(p_Program, [new ShaderEdit("output", "o0.w", Sources: ["+smoothness:x"])],
+            [new ShaderNodeAddition("smoothness", "mul", ["x"], [Argument("a", s_Output.Source), Argument("b", s_Smoothness)])], null, out p_Failure);
     }
 
     /// <summary>
@@ -573,11 +593,33 @@ internal static class PixelShaderTranslation
                     Vector(p_Seed, "BinormalSign", 0));
             }
 
+            if (s_Value is { Usage: "Normal" or "Tangent", Component: < 3 })
+                return BitConverter.SingleToUInt32Bits(Vector(p_Seed, s_Value.Usage, s_Value.Component));
+
             var s_Number = GraphEvaluator.Number(p_Seed, $"{s_Value.Usage}.{s_Value.Component}");
             return s_Value.Integer ? s_Number & 0xff : s_Number;
         }
 
-        private static float Vector(int p_Seed, string p_Usage, int p_Component) => BitConverter.UInt32BitsToSingle(GraphEvaluator.Number(p_Seed, $"{p_Usage}.{p_Component}"));
+        // A mesh's normal and tangent are of unit length and at right angles, so a shader that normalizes one passes what
+        // a shader that does not passes.
+        private static float Vector(int p_Seed, string p_Usage, int p_Component) => p_Usage switch
+        {
+            "Normal" => Unit(p_Seed, "Normal")[p_Component],
+            "Tangent" => Tangent(p_Seed)[p_Component],
+            _ => BitConverter.UInt32BitsToSingle(GraphEvaluator.Number(p_Seed, $"{p_Usage}.{p_Component}")),
+        };
+
+        private static System.Numerics.Vector3 Unit(int p_Seed, string p_Usage)
+        {
+            float At(int p_Component) => BitConverter.UInt32BitsToSingle(GraphEvaluator.Number(p_Seed, $"{p_Usage}.{p_Component}"));
+            return System.Numerics.Vector3.Normalize(new System.Numerics.Vector3(At(0), At(1), At(2)));
+        }
+
+        private static System.Numerics.Vector3 Tangent(int p_Seed)
+        {
+            var (s_Normal, s_Tangent) = (Unit(p_Seed, "Normal"), Unit(p_Seed, "Tangent"));
+            return System.Numerics.Vector3.Normalize(s_Tangent - s_Normal * System.Numerics.Vector3.Dot(s_Normal, s_Tangent));
+        }
 
         public uint? Constant(int p_Seed, long p_Buffer, long p_Element, int p_Lane)
         {

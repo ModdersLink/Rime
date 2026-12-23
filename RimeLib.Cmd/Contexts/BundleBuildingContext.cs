@@ -120,6 +120,7 @@ namespace RimeLib.Cmd.Contexts
                 EngineInterfaceRegistry.IsSupported<IPartitionGenerator>(s_EngineType))
             {
                 RegisterCommand<AddJsonPartitionCommand>();
+                RegisterCommand<ConvertSoundConfigurationCommand>();
             }
 
             if (EngineInterfaceRegistry.IsSupported<IEbxTypeLibrary>(s_EngineType) &&
@@ -133,6 +134,7 @@ namespace RimeLib.Cmd.Contexts
             if (EngineInterfaceRegistry.IsSupported<IPartitionConverter>(s_EngineType))
             {
                 RegisterCommand<ReferenceExistingPartitionCommand>();
+                RegisterCommand<ReferenceBundlePartitionsCommand>();
             }
 
             RegisterCommand<RemovePartitionCommand>();

@@ -1,10 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
-using System.IO.Compression;
 using System.Linq;
-using ICSharpCode.SharpZipLib.Zip.Compression;
-using ICSharpCode.SharpZipLib.Zip.Compression.Streams;
 using RimeLib.Content.Building;
 using RimeLib.Content.Frostbite;
 using RimeLib.Content.Frostbite2_0.Frostbite.Bundles;
@@ -224,82 +221,83 @@ namespace RimeLib.Content.Frostbite2_0.Building
 
             var s_ResourceIndex = 0;
 
-            foreach (var s_Resource in m_Resources)
+            SegmentCompressor.Run(m_Resources, p_Resource =>
+            {
+                using var s_Reader = p_Resource.Value.GetReader();
+                return s_Reader.BaseStream is ZlibRimeReader ? null : ReadAll(s_Reader);
+            }, (p_Resource, p_Segments) =>
             {
                 p_Writer.Align(16);
-                
-                var s_ShouldCompress = true;
 
                 using var s_HashWriter = new HashingRimeWriter(new MemoryStream());
                 {
-                    using var s_HashReader = s_Resource.Value.GetReader();
+                    using var s_HashReader = p_Resource.Value.GetReader();
                     s_HashReader.CopyTo(s_HashWriter);
                 }
-                using var s_ResourceReader = s_Resource.Value.GetReader();
 
                 var s_Hash = s_HashWriter.GetHash();
                 s_Hashes.Add(s_Hash);
 
                 s_Hash.Serialize(s_ChecksumWriter);
 
-                if (s_ShouldCompress)
+                uint s_CompressedSize;
+                if (p_Segments == null)
                 {
-                    uint s_CompressedSize;
-                    if (s_ResourceReader.BaseStream is ZlibRimeReader s_ZlibReader)
-                    {
-                        var s_ByteBuffer = s_ZlibReader.GetRawBytes();
-                        p_Writer.Write(s_ByteBuffer);
-                        s_CompressedSize = (uint)s_ByteBuffer.Length;
-                    }
-                    else
-                    {
-                        s_CompressedSize = WriteCompressed(p_Writer, s_ResourceReader);
-                    }
-
-                    // Go back and patch the entry sizes.
-                    var s_CurrentOffset = p_Writer.Position;
-
-                    // 12 = EntryRecord size, 4 = offset to PayloadSize.
-                    p_Writer.Seek(m_ResourceEntriesOffset + (12 * s_ResourceIndex) + 4, SeekOrigin.Begin);
-                    p_Writer.Write(s_CompressedSize);
-                    p_Writer.Seek(s_CurrentOffset, SeekOrigin.Begin);
+                    using var s_ResourceReader = p_Resource.Value.GetReader();
+                    var s_ByteBuffer = ((ZlibRimeReader)s_ResourceReader.BaseStream).GetRawBytes();
+                    p_Writer.Write(s_ByteBuffer);
+                    s_CompressedSize = (uint)s_ByteBuffer.Length;
                 }
                 else
                 {
-                    // s_ResourceReader.Seek(0, SeekOrigin.Begin);
-                    p_Writer.Write(s_ResourceReader);
+                    s_CompressedSize = WriteCompressed(p_Writer, p_Segments);
                 }
-                
+
+                // Go back and patch the entry sizes.
+                var s_CurrentOffset = p_Writer.Position;
+
+                // 12 = EntryRecord size, 4 = offset to PayloadSize.
+                p_Writer.Seek(m_ResourceEntriesOffset + (12 * s_ResourceIndex) + 4, SeekOrigin.Begin);
+                p_Writer.Write(s_CompressedSize);
+                p_Writer.Seek(s_CurrentOffset, SeekOrigin.Begin);
+
                 ++s_ResourceIndex;
-            }
-            
+            });
+
             var s_ChunkIndex = 0;
 
-            foreach (var s_Chunk in m_Descriptor.Chunks)
+            SegmentCompressor.Run(m_Descriptor.Chunks, p_Chunk =>
+            {
+                if (!p_Chunk.Key.HasCompressionFlag())
+                    return null;
+
+                // TODO: should we pass the size (range end - range start) instead of relying on the reader's length?
+                using var s_Reader = p_Chunk.Value.GetReader();
+                return s_Reader.BaseStream is ZlibRimeReader ? null : ReadAll(s_Reader);
+            }, (p_Chunk, p_Segments) =>
             {
                 p_Writer.Align(16);
-                
-                using var s_ChunkReader = s_Chunk.Value.GetReader();
+
                 using var s_HashWriter = new HashingRimeWriter(p_Writer, false);
-                
-                if (s_Chunk.Key.HasCompressionFlag())
+
+                if (p_Chunk.Key.HasCompressionFlag())
                 {
                     uint s_CompressedSize;
-                    if (s_ChunkReader.BaseStream is ZlibRimeReader s_ZlibReader)
+                    if (p_Segments == null)
                     {
-                        var s_ByteBuffer = Ranged(s_ZlibReader.GetRawBytes(), s_Chunk.Value);
+                        using var s_ChunkReader = p_Chunk.Value.GetReader();
+                        var s_ByteBuffer = Ranged(((ZlibRimeReader)s_ChunkReader.BaseStream).GetRawBytes(), p_Chunk.Value);
                         p_Writer.Write(s_ByteBuffer);
                         s_CompressedSize = (uint)s_ByteBuffer.Length;
                     }
                     else
                     {
-                        // TODO: should we pass the size (range end - range start) instead of relying on the reader's length?
-                        s_CompressedSize = WriteCompressed(s_HashWriter, s_ChunkReader);
+                        s_CompressedSize = WriteCompressed(s_HashWriter, p_Segments);
                     }
 
                     // Go back and patch the entry sizes.
                     var s_CurrentOffset = p_Writer.Position;
-                    var s_RangeStart = s_Chunk.Value.GetRangeStart();
+                    var s_RangeStart = p_Chunk.Value.GetRangeStart();
 
                     // 28 = ChunkEntry size, 20 = Offset to RangeEnd.
                     p_Writer.Seek(m_ChunkEntriesOffset + (28 * s_ChunkIndex) + 20, SeekOrigin.Begin);
@@ -309,6 +307,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
                 else
                 {
                     // The reader gives the payload, not its stored stream, which the range is a slice of.
+                    using var s_ChunkReader = p_Chunk.Value.GetReader();
                     s_ChunkReader.CopyTo(s_HashWriter);
                 }
 
@@ -317,8 +316,8 @@ namespace RimeLib.Content.Frostbite2_0.Building
                 s_Hash.Serialize(s_ChecksumWriter);
 
                 ++s_ChunkIndex;
-            }
-            
+            });
+
             p_Writer.Align(16);
 
             // Store final checksum, which is a sha1 of all the sha1s.
@@ -377,60 +376,30 @@ namespace RimeLib.Content.Frostbite2_0.Building
             s_EntryRecord.Serialize(p_ManifestWriter);
         }
 
-        private uint WriteCompressed(RimeWriter p_Writer, Stream p_InputStream)
+        private static byte[] ReadAll(Stream p_Stream)
         {
-            var s_CompressedSegments = new List<Tuple<byte[], uint>>();
-            var s_LeftBytes = p_InputStream.Length;
-            while (s_LeftBytes > 0)
-            {
-                // Compressed segments are at most 0x10000 (65536) bytes in size.
-                var s_BytesToCompress = (uint) System.Math.Min(0x10000, s_LeftBytes);
-                s_LeftBytes -= s_BytesToCompress;
+            var s_Data = new byte[p_Stream.Length];
+            var s_Read = p_Stream.ReadAtLeast(s_Data, s_Data.Length, false);
+            if (s_Read != s_Data.Length)
+                throw new Exception($"An error occurred while reading the data of a bundle entry. Tried reading {s_Data.Length} bytes but read {s_Read}.");
+            return s_Data;
+        }
 
-                var s_ByteBuffer = new byte[s_BytesToCompress];
-                var s_BytesRead = p_InputStream.Read(s_ByteBuffer);
-
-                if (s_BytesRead != s_BytesToCompress)
-                {
-                    throw new Exception(
-                        $"An error occurred while reading the data of a texture chunk. Tried reading {s_BytesToCompress} bytes but read {s_BytesRead}."
-                    );
-                }
-
-                var s_CompressionMemoryStream = new MemoryStream();
-                using (var s_CompressionStream = new DeflaterOutputStream(s_CompressionMemoryStream, new Deflater(Deflater.BEST_COMPRESSION), 4096))
-                {
-                    s_CompressionStream.Write(s_ByteBuffer);
-                    s_CompressionStream.Finish();
-                    s_CompressionStream.Dispose();
-
-                }
-
-                var s_Segment = s_CompressionMemoryStream.ToArray();
-
-                // A full block that deflating did not shrink is written verbatim, as the game's own
-                // builder does. That is also the only shape read back as stored, so a deflated full
-                // block of exactly that length would be misread.
-                if (s_BytesToCompress == ZlibRimeReader.c_MaxSegmentSize && s_Segment.Length >= s_BytesToCompress)
-                    s_Segment = s_ByteBuffer;
-
-                s_CompressedSegments.Add(Tuple.Create(s_Segment, s_BytesToCompress));
-            }
-            
-            // Now write the final compressed data.
+        private static uint WriteCompressed(RimeWriter p_Writer, IReadOnlyList<SegmentCompressor.Segment> p_Segments)
+        {
             uint s_TotalSize = 0;
 
             var s_LastEndianess = p_Writer.Endianness;
             p_Writer.Endianness = Endianness.BigEndian;
-            
-            foreach (var (s_CompressedSegment, s_OriginalSize) in s_CompressedSegments)
+
+            foreach (var (s_Data, s_OriginalSize) in p_Segments)
             {
-                p_Writer.Write((uint)s_OriginalSize);
-                p_Writer.Write((uint)s_CompressedSegment.Length);
-                p_Writer.Write(s_CompressedSegment);
+                p_Writer.Write(s_OriginalSize);
+                p_Writer.Write((uint)s_Data.Length);
+                p_Writer.Write(s_Data);
 
                 s_TotalSize += 8;
-                s_TotalSize += (uint) s_CompressedSegment.Length;
+                s_TotalSize += (uint)s_Data.Length;
             }
 
             p_Writer.Endianness = s_LastEndianess;

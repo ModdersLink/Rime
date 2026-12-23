@@ -9,7 +9,7 @@ namespace RimeLib.Cmd.Commands.SbBuilding
     /// live radiosity. The textures are the level's: its static light's irradiance and direction (StaticEnlightenData)
     /// and its sky visibility (EnlightenDataAsset); without all four the game lights these meshes by the probes too.
     /// </summary>
-    [CommandDescription("Has converted closures light the meshes in the file by baked lightmaps. Needs set_light_probes.")]
+    [CommandDescription("Has converted closures light the meshes in the file by baked lightmaps. Needs set_light_probes or set_live_radiosity.")]
     public class SetLightmapsCommand : Command
     {
         // A LightMapInstance as Frostbite 2 stores it, after the atlas' width and height.

@@ -60,6 +60,9 @@ namespace RimeLib.Cmd
         /// <summary>The physics resources whose shape is a list with each part at its index, a debris cluster's, by name.</summary>
         private IReadOnlySet<string> m_PartLists = new HashSet<string>();
 
+        /// <summary>The physics assets that are others at a scale, by the moved name of the one they are of, in lower case.</summary>
+        private ILookup<string, ScaledPhysics> m_Scaled = Array.Empty<ScaledPhysics>().ToLookup(p_S => p_S.Asset);
+
         /// <summary>The parts taken out of a static model group's physics resource, as the source numbers them, by its moved name in lower case.</summary>
         private readonly Dictionary<string, IReadOnlyList<(int First, int Count)>> m_PartsTaken = new();
 
@@ -87,7 +90,7 @@ namespace RimeLib.Cmd
             m_Mounter = p_Mounter;
             m_Target = p_Sb.Target?.Game;
             // A prefix marked '+' is the target's own: skipped, its partitions shipped from the target game.
-            m_SkipPrefixes = p_SkipPrefixes.Where(p_P => !p_P.StartsWith('!')).Select(p_P => p_P.TrimStart('+')).ToArray();
+            m_SkipPrefixes = p_SkipPrefixes.Where(p_P => !p_P.StartsWith('!')).Select(p_P => p_P.TrimStart('+')).Concat(p_Sb.LeftOut).ToArray();
             m_KeepPrefixes = p_SkipPrefixes.Where(p_P => p_P.StartsWith('!')).Select(p_P => p_P[1..]).ToArray();
             m_TargetOwnPrefixes = p_SkipPrefixes.Where(p_P => p_P.StartsWith('+')).Select(p_P => p_P[1..]).ToArray();
             m_Move = p_Move;
@@ -245,10 +248,17 @@ namespace RimeLib.Cmd
             }
 
             LightEffects(s_Conversion, s_Converted, s_Parsed, p_Log);
-            var s_Collision = PlaceCollisionBoxes(s_Conversion, s_Converted, s_Parsed, p_Log);
+            var s_Collision = PlaceCollisionBoxes(s_Conversion, s_Converted, s_Parsed, s_Earlier.Values, p_Log);
             var s_ResourcesByTarget = s_Resources.GroupBy(p_R => Moved(p_R).ToLowerInvariant()).ToDictionary(p_G => p_G.Key, p_G => p_G.First());
             s_Conversion.PartScales = p_Asset => s_ResourcesByTarget.TryGetValue(p_Asset.ToLowerInvariant(), out var s_Physics) ? PartScales(s_Physics, p_Asset.ToLowerInvariant(), p_Log) : null;
             var s_EarlierByGuid = s_Earlier.Values.ToDictionary(p_P => p_P.PartitionGuid);
+            foreach (var s_Object in s_Conversion.LetHangingGo(s_Converted.Select(p_C => p_C.Partition).ToList(), p_Guid => s_EarlierByGuid.GetValueOrDefault(p_Guid),
+                         p_Asset => s_ResourcesByTarget.TryGetValue(p_Asset.ToLowerInvariant(), out var s_Physics) ? PartPlacements(s_Physics) : null,
+                         p_Mesh => s_ResourcesByTarget.TryGetValue(p_Mesh.ToLowerInvariant(), out var s_Name) ? MeshBounds(s_Name) : null))
+                p_Log.WriteLine($"HANGS {s_Object.Name} on walls that break, and goes with them");
+            if (m_Sb.LiveRadiosity)
+                m_Sb.LitPlacements.AddRange(s_Conversion.LitPlacements(s_Converted.Select(p_C => p_C.Partition).ToList(), p_Guid => s_EarlierByGuid.GetValueOrDefault(p_Guid),
+                    p_Asset => s_ResourcesByTarget.TryGetValue(p_Asset.ToLowerInvariant(), out var s_Physics) ? PartPlacements(s_Physics) : null));
             if (EngineInterfaceRegistry.IsSupported<IGroupMembers>(m_Mounter.GetEngineType()))
             {
                 var s_Members = EngineInterfaceRegistry.Create<IGroupMembers>(m_Mounter.GetEngineType());
@@ -256,7 +266,6 @@ namespace RimeLib.Cmd
                              p_Asset => s_ResourcesByTarget.TryGetValue(p_Asset.ToLowerInvariant(), out var s_Physics) ? PartPlacements(s_Physics) : null, p_Line => p_Log.WriteLine($"GROUP {p_Line}")))
                     m_PartsTaken[s_Asset.ToLowerInvariant()] = s_Parts.Select(p_P => (p_P.First, p_P.Count)).ToList();
             }
-            s_Conversion.DeriveAcross(s_Converted.Select(p_C => p_C.Partition).ToList(), p_Guid => s_EarlierByGuid.GetValueOrDefault(p_Guid));
             foreach (var s_Hinge in s_Conversion.TakeHinges(s_Converted.Select(p_C => p_C.Partition).ToList(), p_Guid => s_EarlierByGuid.GetValueOrDefault(p_Guid)))
             {
                 if (s_ResourcesByTarget.ContainsKey(s_Hinge.Asset.ToLowerInvariant()))
@@ -265,13 +274,22 @@ namespace RimeLib.Cmd
                     s_Unresolved.Add($"{s_Hinge.Asset} hangs on a hinge, but is not converted with what places it");
                 p_Log.WriteLine($"HINGE {s_Hinge.Asset} about {s_Hinge.Axis} at {s_Hinge.Pivot}{(s_Hinge.Limits is var (s_Min, s_Max) ? $", {s_Min} to {s_Max} degrees" : "")}");
             }
+            m_Scaled = s_Conversion.ScaleAssets(s_Converted.Select(p_C => p_C.Partition).ToList(), p_Guid => s_EarlierByGuid.GetValueOrDefault(p_Guid),
+                    p_Asset => s_ResourcesByTarget.TryGetValue(p_Asset.ToLowerInvariant(), out var s_Physics) && m_Mounter.TryGetResource(s_Physics, out var s_Resource)
+                        && s_Resource.FirstVariant.GetResourceType() == ResourceType.HavokPhysicsData)
+                .ToLookup(p_S => p_S.Asset.ToLowerInvariant());
+            s_Conversion.DeriveAcross(s_Converted.Select(p_C => p_C.Partition).ToList(), p_Guid => s_EarlierByGuid.GetValueOrDefault(p_Guid));
             m_PartLists = s_Conversion.PartListAssets(s_Converted.Select(p_C => p_C.Partition).ToList(), p_Guid => s_EarlierByGuid.GetValueOrDefault(p_Guid));
             AddRegistries(s_Conversion, s_Converted, p_Log);
             ExcludeSkippedSubWorlds(s_Converted, p_Log);
             DropEmptyReferences(s_Converted, p_Log);
+            // After those, as a link goes with the object it leads to.
+            foreach (var s_Unlinked in UnlinkedObjects.Rest(s_Converted.Select(p_C => p_C.Partition).ToList()).GroupBy(p_T => p_T))
+                p_Log.WriteLine($"AT REST {s_Unlinked.Count()} {s_Unlinked.Key} without the object it works on");
             var s_StandInShaders = RebindShaders(s_Converted, p_Log);
             PointAtLoaded(s_Converted, s_StandInShaders.Concat(s_TargetOwn.Keys), p_Log);
             ReportDangling(s_Converted, s_Failed, s_Unresolved);
+            DropDangling(s_Converted, s_Parsed, p_Log);
 
             var s_Writer = m_Sb.Partitions.Writer;
             foreach (var (s_Name, s_Partition) in s_Converted)
@@ -295,7 +313,7 @@ namespace RimeLib.Cmd
             var s_ConvertedResources = AddResources(s_Resources, s_Unresolved, p_Log);
             foreach (var (s_Name, s_Data, s_Meta) in s_Collision)
                 m_Context.AddGeneratedResource(s_Name, s_Data, ResourceType.HavokPhysicsData, s_Meta);
-            AddTargetPartitions(s_StandInShaders.Concat(s_TargetOwn.Keys).Concat(s_Collision.Count > 0 ? [m_Sb.CollisionObject!] : []).ToList(), p_Log);
+            AddTargetPartitions(s_StandInShaders.Concat(s_TargetOwn.Keys).ToList(), p_Log);
             s_Sounds.AddChunks(s_Converted.Select(p_C => p_C.Partition), m_Context, p_Log);
             // The game waits for a chunk it cannot find rather than failing, so each one left is listed by what names it.
             var s_ChunksLeft = s_Chunks.Where(p_C => !m_Context.GetChunks().ContainsKey(p_C.Key) && !m_Sb.GetChunks().ContainsKey(p_C.Key)).ToList();
@@ -304,74 +322,72 @@ namespace RimeLib.Cmd
             return new Result(s_Converted.Count, s_Skipped, s_Resources.Count, s_ConvertedResources, s_ChunksLeft.Count, s_Unresolved);
         }
 
-        /// <summary>
-        /// Makes each light a converted effect's source has an emitter that is only a light, like the target's own one
-        /// named by set_light_emitter. Without one the entity is left without an emitter and dropped.
-        /// </summary>
+        /// <summary>Makes each light a converted effect's source has an emitter that is only a light.</summary>
         private void LightEffects(PartitionConversion p_Conversion, List<(string Name, DatabasePartitionBase Partition)> p_Converted,
             IReadOnlyDictionary<string, DatabasePartitionBase> p_Sources, TextWriter p_Log)
         {
-            if (m_Sb.LightEmitter is not { } s_Emitter || !EngineInterfaceRegistry.IsSupported<IEffectLights>(m_Mounter.GetEngineType()))
+            if (!EngineInterfaceRegistry.IsSupported<IEffectLights>(m_Mounter.GetEngineType()))
                 return;
 
             var s_Reader = EngineInterfaceRegistry.Create<IEffectLights>(m_Mounter.GetEngineType());
             foreach (var (s_Name, s_Effect) in p_Converted)
             {
                 var s_Lights = s_Reader.Of(p_Sources[s_Name]);
-                if (s_Lights.Count == 0)
-                    continue;
-
-                if (m_Target is not { } s_Game || !s_Game.TryGetPartition(s_Emitter, out var s_Own))
-                {
-                    p_Log.WriteLine($"LIGHT {s_Name}: {s_Lights.Count} light(s) left out, the target game has no {s_Emitter}");
-                    continue;
-                }
-
                 foreach (var s_Light in s_Lights)
-                    p_Conversion.Light(s_Effect, s_Light, m_Sb.Partitions.Reader.FromPartitionObject(s_Emitter, s_Own.FirstVariant));
-                p_Log.WriteLine($"LIGHT {s_Name}: {s_Lights.Count} light(s)");
+                    p_Conversion.Light(s_Effect, s_Light);
+                if (s_Lights.Count > 0)
+                    p_Log.WriteLine($"LIGHT {s_Name}: {s_Lights.Count} light(s)");
             }
         }
 
         /// <summary>
-        /// Gives each converted world part whose source has collision boxes an undrawn object with all of them, like the
-        /// target's own one named by set_collision_object. The physics resources of these objects.
+        /// Gives each converted world part or other prefab whose source has collision boxes an undrawn object with all of them. The physics
+        /// resources of these objects.
         /// </summary>
         private List<(string Name, byte[] Data, byte[]? Meta)> PlaceCollisionBoxes(PartitionConversion p_Conversion, List<(string Name, DatabasePartitionBase Partition)> p_Converted,
-            IReadOnlyDictionary<string, DatabasePartitionBase> p_Sources, TextWriter p_Log)
+            IReadOnlyDictionary<string, DatabasePartitionBase> p_Sources, IEnumerable<DatabasePartitionBase> p_Earlier, TextWriter p_Log)
         {
             var s_Resources = new List<(string, byte[], byte[]?)>();
-            var s_Object = m_Sb.CollisionObject;
-            if (!EngineInterfaceRegistry.IsSupported<ICollisionBoxes>(m_Mounter.GetEngineType()))
+            if (!EngineInterfaceRegistry.IsSupported<ICollisionBoxes>(m_Mounter.GetEngineType()) || !EngineInterfaceRegistry.IsSupported<IHavokObjectModel>(m_Sb.EngineType))
                 return s_Resources;
 
             var s_Reader = EngineInterfaceRegistry.Create<ICollisionBoxes>(m_Mounter.GetEngineType());
+            var s_Level = p_Converted.Select(p_C => p_C.Partition).Concat(p_Earlier).ToList();
             foreach (var (s_Name, s_Part) in p_Converted.ToList())
             {
                 var s_Boxes = s_Reader.Of(p_Sources[s_Name]);
                 if (s_Boxes.Count == 0)
                     continue;
 
-                if (s_Object == null || m_Target is not { } s_Game || !s_Game.TryGetPartition(s_Object, out var s_Own))
+                var s_New = $"{s_Part.Name}_collisionboxes".ToLowerInvariant();
+                if (p_Conversion.PlaceCollision(s_Part, s_Level, s_New, PartitionConversion.Derived(s_Part.PartitionGuid, "CollisionBoxes")) is not var (s_Object, s_Physics))
                 {
-                    p_Log.WriteLine($"COLLISION {s_Name}: {s_Boxes.Count} box(es) left out, {(s_Object == null ? "no set_collision_object" : $"the target game has no {s_Object}")}");
+                    p_Log.WriteLine($"COLLISION {s_Name}: {s_Boxes.Count} box(es) left out: {(s_Part.PrimaryInstance?.GetType().Name ?? "it")} holds no objects, or the level has no mesh an object of them could have");
                     continue;
                 }
 
-                var s_Placed = m_Sb.Partitions.Reader.FromPartitionObject(s_Object, s_Own.FirstVariant);
-                var s_New = $"{s_Part.Name}_collisionboxes".ToLowerInvariant();
-                if (p_Conversion.PlaceCollision(s_Part, s_Placed, s_New, PartitionConversion.Derived(s_Part.PartitionGuid, "CollisionBoxes")) is not var (s_Physics, s_Template)
-                    || !s_Game.TryGetResource(s_Template.ToLowerInvariant(), out var s_Resource))
-                    throw new InvalidDataException($"the target's {s_Object} has no physics to make collision boxes like");
-
-                var s_Model = EngineInterfaceRegistry.Create<IHavokObjectModel>(s_Game.GetEngineType());
-                var s_Data = s_Model.WithShapes(s_Resource.FirstVariant.ReadAll(), s_Boxes.Select(Shape).ToList());
+                var s_Model = EngineInterfaceRegistry.Create<IHavokObjectModel>(m_Sb.EngineType);
+                var (s_Min, s_Max) = Bounds(s_Boxes);
+                var s_Data = s_Model.Write(s_Boxes.Select(Shape).ToList(), s_Min, s_Max);
                 s_Resources.Add((s_Physics.ToLowerInvariant(), s_Data, s_Model.Meta(s_Data)));
-                p_Converted.Add((s_New, s_Placed));
+                p_Converted.Add((s_New, s_Object));
                 p_Log.WriteLine($"COLLISION {s_Name}: {s_Boxes.Count} box(es) in {s_New}");
             }
 
             return s_Resources;
+        }
+
+        private static (System.Numerics.Vector3 Min, System.Numerics.Vector3 Max) Bounds(IReadOnlyList<CollisionBox> p_Boxes)
+        {
+            var (s_Min, s_Max) = (new System.Numerics.Vector3(float.MaxValue), new System.Numerics.Vector3(float.MinValue));
+            foreach (var s_Box in p_Boxes)
+            {
+                var s_Reach = System.Numerics.Vector3.Abs(s_Box.Right) * s_Box.HalfExtents.X + System.Numerics.Vector3.Abs(s_Box.Up) * s_Box.HalfExtents.Y
+                    + System.Numerics.Vector3.Abs(s_Box.Forward) * s_Box.HalfExtents.Z;
+                s_Min = System.Numerics.Vector3.Min(s_Min, s_Box.Centre - s_Reach);
+                s_Max = System.Numerics.Vector3.Max(s_Max, s_Box.Centre + s_Reach);
+            }
+            return (s_Min, s_Max);
         }
 
         /// <summary>The box as Havok has one: rounded by its radius, which its extents leave room for.</summary>
@@ -476,14 +492,25 @@ namespace RimeLib.Cmd
             return m_PartsTaken.TryGetValue(p_Target, out var s_Taken) ? hkpShapeInstance.Without(s_Shapes, s_Taken) : s_Shapes;
         }
 
+        /// <summary>The bounds of a mesh of the source.</summary>
+        private (System.Numerics.Vector3 Min, System.Numerics.Vector3 Max)? MeshBounds(string p_Resource)
+        {
+            if (!m_Mounter.TryGetResource(p_Resource, out var s_Resource) || !EngineInterfaceRegistry.IsSupported<IMeshSetCodec>(m_Mounter.GetEngineType()))
+                return null;
+
+            var s_Model = EngineInterfaceRegistry.Create<IMeshSetCodec>(m_Mounter.GetEngineType()).Decode(MeshSetPayload.Read(s_Resource.FirstVariant));
+            return (s_Model.BoundsMin, s_Model.BoundsMax);
+        }
+
         /// <summary>Where a physics resource of the source places each of its instances, by the instance's first part.</summary>
+        /// <remarks>An object that has one shape to run into and another to shoot at is two instances of the same parts in the same place.</remarks>
         private IReadOnlyDictionary<int, PartPlacement>? PartPlacements(string p_Resource)
         {
             if (!m_Mounter.TryGetResource(p_Resource, out var s_Resource))
                 return null;
 
             return EngineInterfaceRegistry.Create<IHavokConverter>(m_Mounter.GetEngineType()).ReadCollision(s_Resource.FirstVariant.ReadAll()).Shapes
-                .Select(p_S => p_S.Instance).OfType<hkpShapeInstance>().Distinct().ToDictionary(p_I => p_I.FirstPart, p_I =>
+                .Select(p_S => p_S.Instance).OfType<hkpShapeInstance>().DistinctBy(p_I => p_I.FirstPart).ToDictionary(p_I => p_I.FirstPart, p_I =>
                 {
                     var (s_At, s_Scale) = (p_I.Placement, p_I.Placement.Scale);
                     return new PartPlacement(s_At.Column0 / s_Scale.X, s_At.Column1 / s_Scale.Y, s_At.Column2 / s_Scale.Z, s_At.Translation,
@@ -546,6 +573,12 @@ namespace RimeLib.Cmd
                     foreach (var (s_Id, s_Chunk) in s_Chunks)
                         m_Context.AddChunk(s_Id, s_Chunk);
                     p_Log.WriteLine(s_Target == s_Name ? $"RES {s_Name}" : $"RES {s_Target} <- {s_Name}");
+                    foreach (var s_Scaled in m_Scaled[s_Target.ToLowerInvariant()])
+                    {
+                        var (s_ScaledData, s_ScaledMeta) = m_Converters.PhysicsAt(s_Scaled.Scale, s_Target.ToLowerInvariant(), s_Variant);
+                        m_Context.AddGeneratedResource(s_Scaled.Name.ToLowerInvariant(), s_ScaledData, s_Type, s_ScaledMeta);
+                        p_Log.WriteLine($"RES {s_Scaled.Name.ToLowerInvariant()} <- {s_Name} at a scale of {s_Scaled.Scale}");
+                    }
                     ++s_Added;
                 }
                 catch (Exception s_Ex) when (s_Ex is NotSupportedException or InvalidDataException or ArgumentException or KeyNotFoundException)
@@ -668,13 +701,20 @@ namespace RimeLib.Cmd
                     ? (m_Terrain ??= EngineInterfaceRegistry.Create<ITerrainConverter>(m_Source)).Convert(p_Variant, p_Target, m_Closure.m_Mounter, m_Target, Material, p_Log)
                     : null;
 
-            /// <summary>The resources a level's indirect light becomes in the target's engine; null for another resource or without the light of its probes.</summary>
+            /// <summary>The resources a level's indirect light becomes in the target's engine; null for another resource, or with neither live radiosity nor the light of its probes.</summary>
             public IReadOnlyList<ConvertedEnlightenResource>? Light(ResourceType p_Type, IResourceVariant p_Variant, string p_Target) =>
                 p_Type is ResourceType.EnlightenDatabase or ResourceType.EnlightenStaticDatabase or ResourceType.EnlightenShaderDatabase
-                && m_Closure.m_Sb is { LightProbes: { } s_Light } s_Sb && ConvertsLight(m_Source, s_Sb)
+                && m_Closure.m_Sb is var s_Sb && ConvertsLight(m_Source, s_Sb)
                     ? EngineInterfaceRegistry.Create<IEnlightenConverter>(m_Source)
-                        .Convert(p_Type, p_Variant.ReadAll(), p_Target, s_Light, m_Target, s_Sb.Lightmaps, s_Sb.LiveRadiosity)
+                        .Convert(p_Type, p_Variant.ReadAll(), p_Target, s_Sb.LightProbes, m_Target, s_Sb.Lightmaps, s_Sb.LiveRadiosity,
+                            s_Sb.LitPlacements.Where(p_P => s_Sb.LightmappedMeshes.Contains(p_P.Partition)).Select(Placed))
                     : null;
+
+            private static PlacedMesh Placed(MeshPlacement p_Placement)
+            {
+                var m = p_Placement.Transform;
+                return new PlacedMesh(((DataContainerId.Guid)p_Placement.Mesh).Id.Id, [m.M11, m.M12, m.M13, m.M21, m.M22, m.M23, m.M31, m.M32, m.M33, m.M41, m.M42, m.M43]);
+            }
 
             /// <summary>The resource's payload, meta and chunks in the target's engine; null for a type not converted yet.</summary>
             /// <param name="p_Target">The moved name, in lower case as bundles keep it.</param>
@@ -686,13 +726,7 @@ namespace RimeLib.Cmd
                 switch (p_Type)
                 {
                     case ResourceType.HavokPhysicsData:
-                    {
-                        var s_Data = p_Variant.ReadAll();
-                        if (m_Closure.m_PartsTaken.TryGetValue(p_Target, out var s_Taken))
-                            s_Data = Model.WithoutParts(s_Data, s_Taken);
-                        return Physics(Model.Rewrite(s_Data, m_Closure.Shapes(Havok, s_Data, p_Target), Hinge(p_Target),
-                            m_Closure.m_PartLists.Contains(p_Target)));
-                    }
+                        return Physics(Rewritten(p_Target, p_Variant, null));
                     case ResourceType.HavokDestructionPhysicsData:
                     {
                         var s_Data = Destruction.Convert(p_Variant.ReadAll(), m_Target, out var s_Dropped, m_Closure.m_PartLists.Contains(p_Target));
@@ -711,6 +745,25 @@ namespace RimeLib.Cmd
                     default:
                         return null;
                 }
+            }
+
+            /// <summary>A physics resource whose object is placed at a scale, as the target needs it for that scale: its shapes and its hinge at the scale.</summary>
+            public (byte[] Data, byte[]? Meta) PhysicsAt(float p_Scale, string p_Target, IResourceVariant p_Variant)
+            {
+                var (s_Data, s_Meta, _) = Physics(Model.WithScale(Rewritten(p_Target, p_Variant, p_Scale), p_Scale));
+                return (s_Data, s_Meta);
+            }
+
+            private byte[] Rewritten(string p_Target, IResourceVariant p_Variant, float? p_Scale)
+            {
+                var s_Data = p_Variant.ReadAll();
+                if (m_Closure.m_PartsTaken.TryGetValue(p_Target, out var s_Taken))
+                    s_Data = Model.WithoutParts(s_Data, s_Taken);
+                var s_Shapes = m_Closure.Shapes(Havok, s_Data, p_Target);
+                var s_Hinge = Hinge(p_Target);
+                if (p_Scale is { } s_Scale)
+                    (s_Shapes, s_Hinge) = (hkpCollisionShape.Scaled(s_Shapes, s_Scale), s_Hinge == null ? null : s_Hinge with { Pivot = s_Hinge.Pivot * s_Scale });
+                return Model.Rewrite(s_Data, s_Shapes, s_Hinge, m_Closure.m_PartLists.Contains(p_Target));
             }
 
             /// <summary>A resource the target lays out alike, as it is with its meta: the target reads and writes it back unchanged.</summary>
@@ -862,7 +915,8 @@ namespace RimeLib.Cmd
 
         /// <summary>
         /// Gives each converted sub-world that has no RegistryContainer the one its source's network
-        /// registry makes, over the objects the bundle has.
+        /// registry makes, over the objects the bundle has. Where the source has none, as nothing in it is
+        /// networked, it gets one all the same: the target's engine reads every sub-world's.
         /// </summary>
         private void AddRegistries(PartitionConversion p_Conversion, List<(string Name, DatabasePartitionBase Partition)> p_Converted, TextWriter p_Log)
         {
@@ -882,13 +936,13 @@ namespace RimeLib.Cmd
             for (var i = 0; i < p_Converted.Count; ++i)
             {
                 var (s_Name, s_Partition) = p_Converted[i];
-                if (!NetworkRegistries.Lacks(s_Partition) || !m_Mounter.TryGetPartition(s_Name + s_Suffix, out var s_Registry))
+                if (!NetworkRegistries.Lacks(s_Partition))
                     continue;
 
-                var s_Source = m_Reader.FromPartitionObject(s_Name + s_Suffix, s_Registry.FirstVariant);
+                var s_Source = m_Mounter.TryGetPartition(s_Name + s_Suffix, out var s_Registry) ? m_Reader.FromPartitionObject(s_Name + s_Suffix, s_Registry.FirstVariant) : null;
                 p_Converted[i] = (s_Name, NetworkRegistries.WithRegistry(s_Target, s_Partition, s_Source, p_R => p_Conversion.SourceInstance(p_R)?.GetType(), Kept, p_Conversion.Report, out var s_Registered));
                 var s_Networked = AddNetworkedEntities(p_Converted[i].Partition, p_Converted);
-                p_Log.WriteLine($"REG {s_Name}: {s_Registered} object(s) from {s_Name + s_Suffix}; the target's rules add {s_Networked}");
+                p_Log.WriteLine($"REG {s_Name}: {s_Registered} object(s) from {(s_Source == null ? "no registry" : s_Name + s_Suffix)}; the target's rules add {s_Networked}");
             }
         }
 
@@ -948,9 +1002,15 @@ namespace RimeLib.Cmd
                 foreach (var s_Instance in s_Partition.Instances.Where(p_I => p_I.GetType().Name == "SubWorldReferenceObjectData"))
                 {
                     var s_Type = s_Instance.GetType();
-                    if (s_Type.GetProperty("BundleName")?.GetValue(s_Instance) is not string { Length: > 0 } s_Bundle
-                        || !s_Skipped.Any(p_P => s_Bundle.StartsWith(p_P, StringComparison.OrdinalIgnoreCase)))
+                    if (s_Type.GetProperty("BundleName")?.GetValue(s_Instance) is not string { Length: > 0 } s_Bundle)
                         continue;
+
+                    if (!s_Skipped.Any(p_P => s_Bundle.StartsWith(p_P, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        if (s_Type.GetProperty("IsWin32SubLevel")?.GetValue(s_Instance) is true && s_Type.GetProperty("Excluded")?.GetValue(s_Instance) is not true)
+                            m_Sb.LoadedSubWorlds.Add(s_Bundle);
+                        continue;
+                    }
 
                     // Excluded alone still has the game load an autoloaded sub-world's bundle.
                     s_Type.GetProperty("Excluded")!.SetValue(s_Instance, true);
@@ -960,13 +1020,13 @@ namespace RimeLib.Cmd
             }
         }
 
-        /// <summary>The fields an object is nothing without: a reference object's blueprint, a terrain's asset, a mesh's, a radiosity's data, an animation's set, an effect's emitter (the engine starts one unchecked).</summary>
-        private static readonly string[] s_EssentialAssets = ["Blueprint", "TerrainAsset", "Mesh", "EnlightenData", "AnimationSet", "Sound", "Emitter"];
+        /// <summary>The fields an object is nothing without: a reference object's blueprint, a terrain's asset, a mesh's, a radiosity's data, an animation's set, an effect's emitter or a movie (the engine starts either unchecked).</summary>
+        private static readonly string[] s_EssentialAssets = ["Blueprint", "TerrainAsset", "Mesh", "EnlightenData", "AnimationSet", "Sound", "Emitter", "Movie"];
 
         /// <summary>
         /// Assets whose data is in a resource only some engines convert, with whether a source engine
         /// does: an animation set's clips are in an ANT bank. Where it does not, the asset is left out
-        /// with what refers to it. The Enlighten databases are converted only with the light they are to hold.
+        /// with what refers to it. The Enlighten databases are converted only with the light they are to hold, or to be solved live.
         /// </summary>
         private static readonly Dictionary<string, Func<EngineType, SbBuildingContext, bool>> s_ResourceAssets = new()
         {
@@ -976,7 +1036,7 @@ namespace RimeLib.Cmd
         };
 
         private static bool ConvertsLight(EngineType p_Source, SbBuildingContext p_Sb) =>
-            p_Sb.LightProbes != null && EngineInterfaceRegistry.IsSupported<IEnlightenConverter>(p_Source);
+            (p_Sb.LiveRadiosity || p_Sb.LightProbes != null) && EngineInterfaceRegistry.IsSupported<IEnlightenConverter>(p_Source);
 
         /// <summary>
         /// Takes each object whose essential asset the closure left out, a vehicle spawn without its
@@ -990,17 +1050,21 @@ namespace RimeLib.Cmd
                 s_EssentialAssets.Any(p_F => p_Instance.GetType().GetProperty(p_F)?.GetValue(p_Instance) is CtrRefBase { } s_Asset && s_Asset.IsNull())
                 && p_Instance.GetType().GetProperty("BundleName")?.GetValue(p_Instance) is not string { Length: > 0 };
 
-            static string Key(GUID p_Partition, DataContainerId p_Id) => $"{p_Partition}/{PartitionConversion.InstanceGuid(p_Partition, p_Id)}";
+            Drop(p_Converted, p_Converted.SelectMany(p_C => p_C.Partition.Instances.Where(Empty)
+                    .Select(p_I => (Key: UnlinkedObjects.Key(p_C.Partition.PartitionGuid, p_I.InstanceId), Type: p_I.GetType().Name)))
+                .ToDictionary(p_E => p_E.Key, p_E => p_E.Type), "its asset", p_Log);
+        }
 
-            var s_Empty = p_Converted.SelectMany(p_C => p_C.Partition.Instances.Where(Empty)
-                    .Select(p_I => (Key: Key(p_C.Partition.PartitionGuid, p_I.InstanceId), Type: p_I.GetType().Name)))
-                .ToDictionary(p_E => p_E.Key, p_E => p_E.Type);
-            if (s_Empty.Count == 0)
+        /// <summary>Takes objects out of every list that names them.</summary>
+        /// <param name="p_Objects">Their types, by <see cref="UnlinkedObjects.Key"/>.</param>
+        private static void Drop(List<(string Name, DatabasePartitionBase Partition)> p_Converted, Dictionary<string, string> p_Objects, string p_Without, TextWriter p_Log)
+        {
+            if (p_Objects.Count == 0)
                 return;
 
             string? EmptyNamed(object? p_Value) => p_Value switch
             {
-                CtrRefBase s_Ref when !s_Ref.IsNull() => s_Empty.GetValueOrDefault(Key(s_Ref.PartitionGuid, s_Ref.InstanceId)),
+                CtrRefBase s_Ref when !s_Ref.IsNull() => p_Objects.GetValueOrDefault(UnlinkedObjects.Key(s_Ref.PartitionGuid, s_Ref.InstanceId)),
                 EbxSerializable s_Element and not DataContainerBase => s_Element.GetType().GetProperties()
                     .Where(p_P => typeof(CtrRefBase).IsAssignableFrom(p_P.PropertyType))
                     .Select(p_P => EmptyNamed(p_P.GetValue(s_Element))).FirstOrDefault(p_T => p_T != null),
@@ -1028,7 +1092,7 @@ namespace RimeLib.Cmd
             }
 
             foreach (var (s_What, s_Count) in s_Dropped)
-                p_Log.WriteLine($"DROPPED {s_Count} {s_What} without its asset");
+                p_Log.WriteLine($"DROPPED {s_Count} {s_What} without {p_Without}");
         }
 
         /// <summary>
@@ -1060,6 +1124,45 @@ namespace RimeLib.Cmd
                     .GroupBy(p_R => p_Failed[p_R.PartitionGuid]);
                 foreach (var s_Group in s_Dangling)
                     p_Unresolved.Add($"partition {s_Name} refers {s_Group.Count()} time(s) to {s_Group.Key}, which was not converted");
+            }
+        }
+
+        /// <summary>
+        /// Lets go of each reference to an instance its own partition has not got, which could not be written: one was
+        /// taken out of a converted partition with something still naming it.
+        /// </summary>
+        private static void DropDangling(List<(string Name, DatabasePartitionBase Partition)> p_Converted, IReadOnlyDictionary<string, DatabasePartitionBase> p_Sources, TextWriter p_Log)
+        {
+            foreach (var (s_Name, s_Partition) in p_Converted)
+            {
+                var s_Has = s_Partition.Instances.Select(p_I => p_I.InstanceId).ToHashSet();
+                bool Dangles(CtrRefBase p_Ref) => !p_Ref.IsNull() && p_Ref.PartitionGuid == s_Partition.PartitionGuid && !s_Has.Contains(p_Ref.InstanceId);
+                foreach (var s_Instance in s_Partition.Instances)
+                foreach (var s_Property in s_Instance.GetType().GetProperties().Where(p_P => p_P.GetIndexParameters().Length == 0))
+                {
+                    var s_Value = s_Property.GetValue(s_Instance);
+                    var s_Dangling = PartitionConversion.ReferencesIn(s_Value is DataContainerBase or byte[] ? null : s_Value).Where(Dangles).ToList();
+                    if (s_Dangling.Count == 0)
+                        continue;
+
+                    foreach (var s_Id in s_Dangling.Select(p_R => p_R.InstanceId).Distinct())
+                    {
+                        var s_Was = p_Sources.GetValueOrDefault(s_Name)?.Instances.FirstOrDefault(p_I => new DataContainerId.Guid(PartitionConversion.InstanceGuid(s_Partition.PartitionGuid, p_I.InstanceId)).Equals(s_Id));
+                        p_Log.WriteLine($"DANGLING {s_Name}: {s_Instance.GetType().Name}.{s_Property.Name} named a {s_Was?.GetType().Name ?? "?"} that is taken out of it");
+                    }
+
+                    if (s_Value is IList s_List && s_List.Count > 0 && s_List[0] is CtrRefBase)
+                    {
+                        for (var i = s_List.Count - 1; i >= 0; --i)
+                            if (Dangles((CtrRefBase)s_List[i]!))
+                                s_List.RemoveAt(i);
+                    }
+                    else
+                    {
+                        foreach (var s_Ref in s_Dangling)
+                            s_Ref.SetValue(GUID.Empty, new DataContainerId.Guid(GUID.Empty));
+                    }
+                }
             }
         }
 
@@ -1150,11 +1253,19 @@ namespace RimeLib.Cmd
                     m_Sb.ConvertedMeshSubsets.TryAdd(s_Mesh.Key, s_Mesh.DistinctBy(p_S => (p_S.Lod, p_S.Index)).ToList());
             }
 
-            m_Sb.UsedDeclarations.UnionWith(s_Choices.Written.Select(p_S => p_S.Declaration));
-            foreach (var s_Subset in s_Choices.Written.Where(p_S => p_S.Instancing != null))
+            foreach (var s_Drawn in s_Choices.Written.GroupBy(p_S => p_S.Shader))
             {
-                if (VertexLayout.OneStream(s_Subset.Subset) is { } s_Own)
-                    m_Sb.UsedDeclarations.UnionWith(s_Declarations.InstancedDeclarations(s_Own));
+                var s_Shader = Moved(Name(m_Mounter, s_Drawn.Key)).ToLowerInvariant();
+                if (!m_Sb.DeclarationsByShader.TryGetValue(s_Shader, out var s_Its))
+                    m_Sb.DeclarationsByShader[s_Shader] = s_Its = new();
+                s_Its.UnionWith(s_Drawn.Select(p_S => p_S.Declaration));
+                foreach (var s_Subset in s_Drawn.Where(p_S => p_S.Instancing != null))
+                {
+                    if (VertexLayout.OneStream(s_Subset.Subset) is { } s_Own)
+                        s_Its.UnionWith(s_Declarations.InstancedDeclarations(s_Own));
+                }
+
+                m_Sb.UsedDeclarations.UnionWith(s_Its);
             }
 
             // A translated shader keeps its own shader and parameters: it draws with its stand-in's solutions, so
@@ -1163,11 +1274,40 @@ namespace RimeLib.Cmd
             var (s_Translated, s_Undrawn) = m_Sb.TranslateShaders
                 ? TranslateShaders(s_Choices.Picks, s_Choices.Alike, s_Game, s_GBuffers, p_Log)
                 : ([], []);
+            // A mesh with a lightmap is drawn by lightmapped solutions only, so what each of its subsets is drawn as, in
+            // each variation, has to have one for its layout. A mesh an earlier bundle converted loses its lightmap when
+            // a variation of this one has none.
+            bool Lightmapped(ConvertedSubset p_Subset) => s_GBuffers != null && s_Choices.Picks.TryGetValue(p_Subset.Shader, out var s_Pick)
+                && s_GBuffers.TargetKey(Name(s_Game, s_Pick.Shader)) is var s_Key && m_Sb.LightmappedTemplates.Contains(s_Key)
+                && s_GameIndex.Declarations.DrawsLightmapped(s_Key, p_Subset.Declaration, p_Subset.Skinning);
+            var s_Guids = p_Converted.ToDictionary(p_C => p_C.Name, p_C => p_C.Partition.PartitionGuid);
+            foreach (var s_Mesh in s_Choices.Written.GroupBy(p_S => p_S.Mesh))
+            {
+                if (!s_Guids.TryGetValue(s_Mesh.Key, out var s_Guid) && m_Sb.ConvertedPartitions.TryGetValue(s_Mesh.Key, out var s_Earlier))
+                    s_Guid = s_Earlier.PartitionGuid;
+                if (s_Guid == null)
+                    continue;
+
+                if (s_Mesh.All(Lightmapped))
+                {
+                    if (!m_Sb.UnlightmappedMeshes.Contains(s_Guid) && s_Mesh.Any(p_S => !p_S.Variation))
+                        m_Sb.LightmappedMeshes.Add(s_Guid);
+                }
+                else if (m_Sb.UnlightmappedMeshes.Add(s_Guid) && m_Sb.LightmappedTemplates.Count > 0)
+                {
+                    m_Sb.LightmappedMeshes.Remove(s_Guid);
+                    p_Log.WriteLine($"NO LIGHTMAP {s_Mesh.Key}: {s_Mesh.Count(p_S => !Lightmapped(p_S))}/{s_Mesh.Count()} subset(s) have no lightmapped solution for their layout");
+                }
+            }
+
             var s_StandingIn = s_Choices.Picks.Where(p_P => !s_Translated.Contains(p_P.Key) && !s_Undrawn.Contains(p_P.Key)).ToDictionary(p_P => p_P.Key, p_P => p_P.Value);
 
             var s_Dropped = p_Converted.Sum(p_C => s_Bindings.Rebind(p_C.Partition, s_StandingIn).Count);
             p_Log.WriteLine($"Shaders: {s_StandingIn.Count} stood in for, {s_Translated.Count} translated, {s_Undrawn.Count} transparent ones not drawn, {s_Choices.Plainly} of them by the most used diffuse shader, {s_Choices.Owned} of the target's own for drawing more; " +
                 $"{s_Skinned.Count} used by skinned meshes, {s_Composite.Count} by composite ones; {s_Dropped} parameter(s) the stand-ins do not take dropped.");
+            // Nothing looks into the shader databases one by one until the next bundle is converted.
+            s_GameIndex.Builder.Release();
+            s_SourceIndex.Builder.Release();
             return s_StandingIn.Values.Select(p_S => s_Game.TryGetPartitionByGuid(p_S.Shader.Partition, out var s_Name, out _) ? s_Name : null)
                 .OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }
@@ -1230,6 +1370,7 @@ namespace RimeLib.Cmd
                 return s_Carried;
 
             var s_Index = ShaderDatabaseIndex.Get(m_Mounter);
+            var s_Converter = EngineInterfaceRegistry.Create<IShaderDatabaseConverter>(m_Mounter.GetEngineType());
             var s_SourceLevel = m_Move is var (s_MoveFrom, _) ? s_MoveFrom.ToLowerInvariant() : null;
             // The source level's own databases first: they hold the shaders as this level draws them.
             var s_Databases = s_Index.Databases.OrderBy(p_D => s_SourceLevel != null && p_D.Name.StartsWith(s_SourceLevel, StringComparison.Ordinal) ? 0 : 1).ToList();
@@ -1252,7 +1393,7 @@ namespace RimeLib.Cmd
                 var s_Shaders = s_Group.Where(p_S =>
                 {
                     var s_Pixels = s_Index.Builder.GetPixelShaders(s_Data, s_Index.Builder.GetShaderKey(p_S.SourceName)).Where(p_P => p_P.RenderPath == c_RenderPath).ToList();
-                    return s_Pixels.Count > 0 && (s_Scattering.Contains(p_S.Shader) || p_Meshless.Contains(p_S.Shader) || s_Pixels.All(p_P => p_P.Outputs != 4));
+                    return s_Pixels.Count > 0 && (s_Scattering.Contains(p_S.Shader) || p_Meshless.Contains(p_S.Shader) || !s_Pixels.Any(s_Converter.WritesGBuffer));
                 }).ToList();
                 if (s_Shaders.Count == 0)
                     continue;
@@ -1418,9 +1559,9 @@ namespace RimeLib.Cmd
                     continue;
                 }
 
-                var s_Source = GBufferShaders.Pick(s_Sources);
+                var s_Source = p_GBuffers.Pick(s_Key, s_TemplateKey);
                 if (s_Source != s_Sources[0])
-                    p_Log.WriteLine($"UNLIGHTMAPPED {s_Name}: translated from solution {s_Source.Index}, without the lightmap");
+                    p_Log.WriteLine($"SOLUTION {s_Name}: translated from its solution {s_Source.Index}, as the first has a lightmap or does not translate");
 
                 var s_Targets = new List<(int, int)>();
                 foreach (var s_Template in s_Templates)
@@ -1432,7 +1573,8 @@ namespace RimeLib.Cmd
                 s_Plans.Add((s_Shader, s_Database, s_Name, s_Key, s_Source.Index, s_TemplateKey, s_Targets, s_Source));
             }
 
-            var s_Lightmapped = m_Sb.Lightmaps == null ? null : p_GBuffers.Lightmapped(s_Plans.Select(p_P => p_P.TemplateKey).ToHashSet());
+            var s_Lightmapped = m_Sb.Lightmaps == null && !m_Sb.LiveRadiosity ? null : p_GBuffers.Lightmapped(s_Plans.Select(p_P => p_P.TemplateKey).ToHashSet());
+            m_Sb.LightmappedTemplates.UnionWith(s_Lightmapped?.Keys ?? []);
             var s_LightmapJobs = s_Plans.ToDictionary(p_P => p_P.Shader, p_P => (s_Lightmapped?.GetValueOrDefault(p_P.TemplateKey) ?? []).Select(p_T =>
             {
                 s_Jobs.Add(new ShaderTranslation.Job(p_P.Source, p_T));
@@ -1536,7 +1678,7 @@ namespace RimeLib.Cmd
                         };
                         var s_Repackable = s_Lod.Subsets.All(p_S => VertexLayout.OneStream(p_S) != null);
                         int? s_Instancing = s_Scattered.TryGetValue(s_Name.ToLowerInvariant(), out var s_Methods) ? s_Methods.Min() : s_EdgeModels.Contains(s_Partition.PartitionGuid) ? c_InstancingEdgeModel
-                            : s_Name.StartsWith("fx/mesh/", StringComparison.OrdinalIgnoreCase) ? c_InstancingWorldTransform : null;
+                            : m_Sb.ThrownMeshes.Contains(s_Name) ? c_InstancingWorldTransform : null;
                         if (s_Subset.MaterialIndex < s_Shaders.Count && s_Shaders[(int)s_Subset.MaterialIndex] is { } s_Shader)
                             yield return new ConvertedSubset(s_Name, l, i, s_Shader, s_Subset, p_To.DeclarationHash(s_Subset), s_Repackable, s_Skinning,
                                 Instancing: s_Instancing);

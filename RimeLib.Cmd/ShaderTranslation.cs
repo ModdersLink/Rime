@@ -36,6 +36,14 @@ namespace RimeLib.Cmd
             return System.Math.Max(0, s_Same >= 0 ? s_Same : s_Textures.FindIndex(p_T => !p_T.Any(Lightmap)));
         }
 
+        /// <summary>How many of the material's textures another pixel shader of it leaves out; null for one that samples others, a lightmap or none.</summary>
+        public static int? TexturesLeft(byte[] p_Pixel, byte[] p_Material)
+        {
+            var s_Textures = Textures(p_Pixel).ToHashSet();
+            var s_Material = Textures(p_Material).Where(p_N => !Lightmap(p_N)).ToHashSet();
+            return s_Textures.IsSubsetOf(s_Material) && (s_Textures.Count > 0 || s_Material.Count == 0) ? s_Material.Count - s_Textures.Count : null;
+        }
+
         private static IEnumerable<string> Textures(byte[] p_Pixel) =>
             ShaderProgram.Read(p_Pixel).Resources.Where(p_R => p_R.Kind == ShaderResourceKind.Texture).Select(p_R => p_R.Name ?? "");
 

@@ -210,4 +210,21 @@ public class RadiosityConverterTest
         s_Data[4] = 23;
         Assert.Throws<InvalidDataException>(() => new EnlightenSystem().Deserialize(s_Data));
     }
+
+    /// <summary>The source looks a part of the terrain up by the position in the world, Frostbite 2 by the one within the part's box.</summary>
+    [Fact]
+    public void PlacesATerrainPartByThePositionInItsBox()
+    {
+        float[] s_Transform = [0.01f, 0.002f, 0.003f, 0.02f, 0.5f, 0.25f];
+        float[] s_Bounds = [-100, 50, 28, 306];
+        var s_Part = EnlightenConverter.TerrainLightmap(s_Transform, s_Bounds);
+
+        foreach (var (x, z) in new[] { (-100f, 50f), (28f, 306f), (-30f, 100f) })
+        {
+            var (s_X, s_Z) = ((x - s_Bounds[0]) / (s_Bounds[2] - s_Bounds[0]), (z - s_Bounds[1]) / (s_Bounds[3] - s_Bounds[1]));
+            var (s_Uv, s_Move) = (s_Part.UVTransform, s_Part.UVTranslation);
+            Assert.Equal(x * s_Transform[0] + z * s_Transform[1] + s_Transform[4], s_X * s_Uv.x + s_Z * s_Uv.y + s_Move.x, 4);
+            Assert.Equal(x * s_Transform[2] + z * s_Transform[3] + s_Transform[5], s_X * s_Uv.z + s_Z * s_Uv.w + s_Move.y, 4);
+        }
+    }
 }

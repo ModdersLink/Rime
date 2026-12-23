@@ -12,7 +12,7 @@ namespace RimeLib.Enlighten.Frostbite2013_2.Frostbite;
 /// </summary>
 public class EnlightenRadiosity
 {
-    private const int c_InstanceCount = 0x08, c_TerrainCount = 0x0C, c_InstancePointer = 0x10, c_InstanceSize = 48;
+    private const int c_InstanceCount = 0x08, c_TerrainCount = 0x0C, c_InstancePointer = 0x10, c_TerrainPointer = 0x18, c_InstanceSize = 48;
     private const int c_SystemCount = 0x20, c_SystemPointer = 0x24, c_SystemSize = 112;
     private const int c_SetCount = 0x2C, c_SetPointer = 0x30, c_SetSize = 0xF0, c_ValidPointer = 0xE0, c_SolvePointer = 0xE8;
     private const int c_CoreBlock = 0x30, c_WorkspaceSize = 32, c_SolveBlock = 0x70;
@@ -31,7 +31,13 @@ public class EnlightenRadiosity
     /// <summary>The meshes in the atlas by <see cref="EnlightenInstanceKey"/>.</summary>
     public Dictionary<uint, Placement> Instances { get; } = [];
 
+    /// <summary>Where the parts of the terrain are in the atlas, and the smallest and the largest x and z of each.</summary>
+    public List<(float[] Transform, float[] Bounds)> TerrainLightmaps { get; } = [];
+
     public List<System> Systems { get; } = [];
+
+    /// <summary>Whether the level has its light baked, in place of systems that solve it as it runs.</summary>
+    public bool Baked => Systems.Count == 0;
 
     /// <summary>One per probe set, in their order.</summary>
     public List<ProbeSolve> ProbeSets { get; } = [];
@@ -41,17 +47,25 @@ public class EnlightenRadiosity
     public EnlightenRadiosity(byte[] p_Data)
     {
         m_Data = p_Data;
-        if (Int(c_TerrainCount) != 0)
-            throw new NotSupportedException($"{Int(c_TerrainCount)} terrain lightmap(s), which no level read so far has");
+        if (Int(c_TerrainCount) != 0 && Int(c_SystemCount) != 0)
+            throw new NotSupportedException($"{Int(c_TerrainCount)} terrain lightmap(s) solved live, which no level read so far has");
+
+        // The placement in the atlas as an instance has it, then the smallest and the largest x and z of what it covers.
+        for (var i = 0; i < Int(c_TerrainCount); ++i)
+        {
+            var s_Terrain = Pointer(c_TerrainPointer) + i * c_InstanceSize;
+            TerrainLightmaps.Add((MemoryMarshal.Cast<byte, float>(Bytes(s_Terrain, 24)).ToArray(), MemoryMarshal.Cast<byte, float>(Bytes(s_Terrain + 32, 16)).ToArray()));
+        }
 
         var s_Instance = Pointer(c_InstancePointer);
         for (var i = 0; i < Int(c_InstanceCount); ++i, s_Instance += c_InstanceSize)
-            Instances.Add((uint)Int(s_Instance + 32), new Placement(MemoryMarshal.Cast<byte, float>(Bytes(s_Instance, 24)).ToArray()));
+            Instances.TryAdd((uint)Int(s_Instance + 32), new Placement(MemoryMarshal.Cast<byte, float>(Bytes(s_Instance, 24)).ToArray()));
 
         for (var i = 0; i < Int(c_SystemCount); ++i)
             Systems.Add(ReadSystem(Pointer(c_SystemPointer) + i * c_SystemSize, i));
 
-        for (var i = 0; i < Int(c_SetCount); ++i)
+        // Without systems the light is baked, and the sets have nothing to solve.
+        for (var i = 0; i < Int(c_SetCount) && Baked == false; ++i)
         {
             var s_Set = Pointer(c_SetPointer) + i * c_SetSize;
             var s_Solve = Pointer(s_Set + c_SolvePointer);

@@ -347,4 +347,26 @@ public class HkPhysicsBuilderTest
         Assert.Throws<InvalidDataException>(() => HkPhysicsBuilder.BuildBreakableParts(Children(hkpPlacement.Identity), 3));
         Assert.Throws<NotSupportedException>(() => HkPhysicsBuilder.BuildBreakableParts(Children(s_Turned), 2));
     }
+
+    /// <summary>What an object placed at a scale runs into: each shape and where it is, about the object's origin, alone or in an instance.</summary>
+    [Fact]
+    public void ScalesAnObjectsShapesAboutItsOrigin()
+    {
+        var s_Box = Box(hkpPlacement.FromTranslation(new Vector3(4, 5, 6)));
+        var s_Scaled = hkpCollisionShape.Scaled([s_Box], 0.5f);
+
+        var s_Placed = Assert.IsType<HkpConvexTranslateShape>(Only(s_Scaled));
+        Assert.Equal(new Vector4(2, 2.5f, 3, 0), s_Placed.Translation);
+        Assert.Equal(new Vector4(0.5f, 1, 1.5f, 0.5f), Assert.IsType<HkpBoxShape>(s_Placed.Child).HalfExtents);
+        Assert.Equal(new Vector3(4, 5, 6), s_Box.Placement.Translation);
+
+        var s_Instance = new hkpShapeInstance { FirstPart = 3, PartCount = 1, Placement = hkpPlacement.FromTranslation(new Vector3(8, 0, 0)) };
+        var s_Two = hkpCollisionShape.Scaled(Enumerable.Range(0, 2).Select(_ => new hkpCollisionShape
+        {
+            Kind = "box", HalfExtents = Vector3.One, Instance = s_Instance, Placement = s_Instance.Placement,
+        }), 0.5f);
+        Assert.Same(s_Two[0].Instance, s_Two[1].Instance);
+        Assert.Equal((3, new Vector3(4, 0, 0), new Vector3(0.5f)), (s_Two[0].Instance!.FirstPart, s_Two[0].Instance!.Placement.Translation, s_Two[0].Instance!.Placement.Scale));
+        Assert.Equal(new Vector3(8, 0, 0), s_Instance.Placement.Translation);
+    }
 }

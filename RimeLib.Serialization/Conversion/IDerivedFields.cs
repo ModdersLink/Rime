@@ -1,3 +1,4 @@
+using System.Numerics;
 using System;
 using System.Collections.Generic;
 using RimeLib.Frostbite.Core;
@@ -22,6 +23,14 @@ public interface IDerivedFields : IEngineInterface
     /// </summary>
     void LetGo(DatabasePartitionBase p_Partition, ConversionReport p_Report);
 
+    /// <summary>The converted partitions whose object hangs on a wall that breaks wherever it is placed: what <see cref="LetGo"/> is for.</summary>
+    IReadOnlyList<DatabasePartitionBase> Hanging(IReadOnlyCollection<DatabasePartitionBase> p_Partitions, Func<GUID, DatabasePartitionBase?> p_Earlier,
+        Func<string, IReadOnlyDictionary<int, PartPlacement>?> p_Placements, Func<string, (Vector3 Min, Vector3 Max)?> p_Bounds);
+
+    /// <summary>Where the worlds among the converted partitions place the meshes that a lightmap can light.</summary>
+    IReadOnlyList<MeshPlacement> LitPlacements(IReadOnlyCollection<DatabasePartitionBase> p_Partitions, Func<GUID, DatabasePartitionBase?> p_Earlier,
+        Func<string, IReadOnlyDictionary<int, PartPlacement>?> p_Placements);
+
     /// <summary>
     /// Sets the fields that depend on other partitions, such as those of a level's layers, on
     /// partitions converted together.
@@ -39,6 +48,16 @@ public interface IDerivedFields : IEngineInterface
         ConversionReport p_Report);
 
     /// <summary>
+    /// Gives each converted static model that is placed at another scale than its own a physics asset for that scale, for an
+    /// engine that scales no collision but takes the asset nearest in scale. After <see cref="TakeHinges"/>, so a hinge is
+    /// taken for the asset the others are made from.
+    /// </summary>
+    /// <param name="p_CanScale">Whether the resource of a converted physics asset's name can be made at another scale.</param>
+    /// <returns>The assets added, whose resources have to be made.</returns>
+    IReadOnlyList<ScaledPhysics> ScaleAssets(IReadOnlyCollection<DatabasePartitionBase> p_Partitions, Func<GUID, DatabasePartitionBase?> p_Earlier,
+        Func<string, bool> p_CanScale, ConversionReport p_Report);
+
+    /// <summary>
     /// Places the members of the converted static model groups that switch something outside their group as objects of
     /// their own, with their connections, for an engine whose groups connect nothing. They leave the group whole, so the
     /// parts of the ones after them move up.
@@ -51,19 +70,18 @@ public interface IDerivedFields : IEngineInterface
         Func<int, GroupMember?> p_Members, Func<string, IReadOnlyDictionary<int, PartPlacement>?> p_Placements, Action<string> p_Log);
 
     /// <summary>
-    /// Makes an object of the engine one that is only its physics, under the name and GUID given, and places it in the
-    /// world part: what stands in for collision boxes the engine has no entity for. Nothing of it is drawn.
+    /// Makes an object that is only its physics, under the name and GUID given, and places it in the
+    /// world part or other prefab: what stands in for collision boxes the engine has no entity for. Nothing of it is drawn.
     /// </summary>
-    /// <param name="p_Object">A static object of the engine with physics of one part, whose instances become the new one's.</param>
-    /// <returns>The name the physics resource with the boxes has to have, and that of the object's own it is made from.</returns>
-    (string Physics, string Template) PlaceCollision(DatabasePartitionBase p_WorldPart, DatabasePartitionBase p_Object, string p_Name, GUID p_Guid);
+    /// <param name="p_Partitions">What the level has by then: the object needs a mesh, drawn or not.</param>
+    /// <returns>The object, and the name the physics resource with the boxes has to have; null if there is no mesh to give it, or the partition is no prefab.</returns>
+    (DatabasePartitionBase Object, string Physics)? PlaceCollision(DatabasePartitionBase p_Prefab, IEnumerable<DatabasePartitionBase> p_Partitions, string p_Name, GUID p_Guid);
 
     /// <summary>
-    /// Has an emitter entity of a converted effect be a light: gives it a copy of one of the engine's own emitters that
-    /// are only a light, with this one's color, radius and course.
+    /// Has an emitter entity of a converted effect be a light: gives it an emitter that is only a
+    /// light, with this one's color, radius and course.
     /// </summary>
-    /// <param name="p_Emitter">The partition of the engine's emitter, whose instances become the copy's.</param>
-    void Light(DatabasePartitionBase p_Effect, EffectLight p_Light, DatabasePartitionBase p_Emitter);
+    void Light(DatabasePartitionBase p_Effect, EffectLight p_Light);
 
     /// <summary>
     /// The names of the physics assets the target takes parts out of by their place in a list, a debris
@@ -71,3 +89,6 @@ public interface IDerivedFields : IEngineInterface
     /// </summary>
     IReadOnlySet<string> PartListAssets(IReadOnlyCollection<DatabasePartitionBase> p_Partitions, Func<GUID, DatabasePartitionBase?> p_Earlier);
 }
+
+/// <summary>A physics asset that is another at a scale.</summary>
+public sealed record ScaledPhysics(string Asset, string Name, float Scale);
