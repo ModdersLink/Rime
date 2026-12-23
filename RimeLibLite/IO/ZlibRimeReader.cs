@@ -1,8 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
-using ICSharpCode.SharpZipLib.Zip.Compression;
-using ICSharpCode.SharpZipLib.Zip.Compression.Streams;
+using System.IO.Compression;
 using RimeLib.IO.Conversion;
 
 namespace RimeLib.IO
@@ -62,7 +61,7 @@ namespace RimeLib.IO
             // Only a stored segment is passed through as-is. Equal sizes alone do not mean stored:
             // a deflated segment may end up larger, smaller or exactly as large as the block it holds.
             if (!IsStored(p_Segment))
-                s_Stream = new InflaterInputStream(s_Stream, new Inflater(), (int)p_Segment.OriginalSize);
+                s_Stream = new ZLibStream(s_Stream, CompressionMode.Decompress);
 
             return s_Stream;
         }
@@ -242,7 +241,7 @@ namespace RimeLib.IO
                 var s_SizeToRead = s_AbsoluteOffset - m_CurrentPosition;
 
                 var s_JunkData = new byte[s_SizeToRead];
-                m_SegmentStream.Read(s_JunkData, 0, (int)s_SizeToRead);
+                m_SegmentStream.ReadAtLeast(s_JunkData, s_JunkData.Length, false);
             }
             else
             {
@@ -253,7 +252,7 @@ namespace RimeLib.IO
 
 
                 var s_JunkData = new byte[s_OffsetInStream];
-                m_SegmentStream.Read(s_JunkData, 0, (int)s_OffsetInStream);
+                m_SegmentStream.ReadAtLeast(s_JunkData, s_JunkData.Length, false);
             }
             m_CurrentPosition = s_AbsoluteOffset;
 
@@ -266,7 +265,8 @@ namespace RimeLib.IO
 
             while (s_Remaining > 0)
             {
-                var s_ReadData = m_SegmentStream.Read(p_Data, p_Index + (p_Count - s_Remaining), System.Math.Min(s_Remaining, (int)m_Segments[m_CurrentSegment].OriginalSize));
+                var s_Wanted = System.Math.Min(s_Remaining, (int)m_Segments[m_CurrentSegment].OriginalSize);
+                var s_ReadData = m_SegmentStream.ReadAtLeast(p_Data.AsSpan(p_Index + (p_Count - s_Remaining), s_Wanted), s_Wanted, false);
 
                 m_CurrentPosition += s_ReadData;
                 s_Remaining -= s_ReadData;
