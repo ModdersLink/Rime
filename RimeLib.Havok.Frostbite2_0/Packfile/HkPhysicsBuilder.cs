@@ -523,7 +523,8 @@ public static class HkPhysicsBuilder
 
         var s_Mesh = new HkpCompressedMeshShape
         {
-            UserData = c_ContainerUserData,
+            // A soldier on a triangle looks its part up by this without a check, so it has to be one of the object's.
+            UserData = s_Triangles.Min(p_T => p_T.UserData),
             CollectionType = 6,
             BitsPerIndex = 17,
             BitsPerWIndex = 18,
