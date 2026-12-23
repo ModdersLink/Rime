@@ -148,7 +148,7 @@ Dismount a mounted game.
 
 If several mounts match the target engine, you must supply `cas` and an explicit `target` ID.
 
-#### [`build_sb <name> <engine> <output_path> [cas=false] [target=0]`](../RimeLib.Cmd/Commands/Base/BuildSbCommand.cs)
+#### [`build_sb <name> <engine> <output_path> [cas=false] [target] [game_content=embed]`](../RimeLib.Cmd/Commands/Base/BuildSbCommand.cs)
 
 A mounted target supplies the catalog and is needed for `add_cas_chunk`, `cap_texture`, `strip_sb_level_chunks` and `clone_sb_chunks`.
 
@@ -158,7 +158,8 @@ Create the output directory and enter Superbundle. With `target=0`, Rime uses th
 - `engine` (EngineType). Target engine.
 - `output_path` (directory). Output directory. Rime creates it if necessary.
 - `cas` (boolean). Use content-addressable storage.
-- `target` (integer). Matching mount ID.
+- `target` (integer). Matching mount ID. You can leave it out before `game_content`: `true refsonly` means `true 0 refsonly`.
+- `game_content` (GameContentMode). What a CAS build does with content from the game. `embed` refers to what the catalog holds and embeds the rest. `refsonly` never embeds game content and fails if the catalog lacks some. `refsonlydrop` leaves such content out and reports it.
 
 #### [`build_level <recipe>`](../RimeLib.Cmd/Commands/Base/BuildLevelCommand.cs)
 

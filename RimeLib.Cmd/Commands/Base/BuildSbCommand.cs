@@ -1,4 +1,5 @@
-﻿using System.IO;
+﻿using System;
+using System.IO;
 using System.Linq;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
@@ -31,8 +32,9 @@ namespace RimeLib.Cmd.Commands.Base
         public bool Cas { get; set; }
 
         [CommandArgument(Description = "The id of the mounted game the superbundle is built for, whose content converted content uses. " +
-                                       "Needed only when several games of the engine are mounted.", Optional = true)]
-        public int Target { get; set; }
+                                       "Needed only when several games of the engine are mounted. Can be left out before game_content.", Optional = true)]
+        public string? Target { get; set; }
+
         [CommandArgument(Description = "What a cas build may do with game-sourced content: embed (default: ref what cas.cat holds, " +
             "embed the rest), refsonly (ref everything; fail listing anything not in cas.cat), refsonlydrop (ref everything; " +
             "leave out and report anything not in cas.cat). Refs-only never embeds game bytes.", Optional = true)]
@@ -41,7 +43,13 @@ namespace RimeLib.Cmd.Commands.Base
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
         {
             var s_Base = (BaseContext)p_Context;
-            if (!TryGetTarget(s_Base, p_Writer, out var s_Target))
+            if (!TryReadTarget(Target, GameContent, out var s_TargetId, out var s_GameContent))
+            {
+                p_Writer.WriteLine($"'{Target}' is neither the id of a mounted game nor one of {string.Join(", ", Enum.GetNames<GameContentMode>())}.");
+                return false;
+            }
+
+            if (!TryGetTarget(s_Base, s_TargetId, p_Writer, out var s_Target))
                 return false;
 
             try
@@ -56,7 +64,7 @@ namespace RimeLib.Cmd.Commands.Base
 
             // TODO: Make sure that the Sb name is valid.
 
-            if (GameContent != GameContentMode.Embed)
+            if (s_GameContent != GameContentMode.Embed)
             {
                 if (!Cas)
                 {
@@ -86,23 +94,34 @@ namespace RimeLib.Cmd.Commands.Base
             }
 
             // Create a new sb building context and replace our current one with it.
-            p_Context = new SbBuildingContext(s_Base, Engine, OutputPath!.FullName, Name!, Cas, s_Target, GameContent);
+            p_Context = new SbBuildingContext(s_Base, Engine, OutputPath!.FullName, Name!, Cas, s_Target, s_GameContent);
             return true;
         }
 
+        /// <summary>Reads the target argument: a game id, or the content mode where the id was left out ("true refsonly").</summary>
+        public static bool TryReadTarget(string? p_Target, GameContentMode p_Given, out int p_Id, out GameContentMode p_Mode)
+        {
+            p_Id = 0;
+            p_Mode = p_Given;
+            if (string.IsNullOrEmpty(p_Target) || int.TryParse(p_Target, out p_Id))
+                return true;
+
+            return p_Given == GameContentMode.Embed && Enum.TryParse(p_Target, true, out p_Mode);
+        }
+
         /// <summary>The mounted game given as the target, or the only one of the engine; none where no game of the engine is mounted.</summary>
-        private bool TryGetTarget(BaseContext p_Base, TextWriter p_Writer, out (int Id, IEngineMounter Game)? p_Target)
+        private bool TryGetTarget(BaseContext p_Base, int p_Id, TextWriter p_Writer, out (int Id, IEngineMounter Game)? p_Target)
         {
             p_Target = null;
-            if (Target != 0)
+            if (p_Id != 0)
             {
-                if (!p_Base.TryGetMounterById(Target, out var s_Game) || s_Game!.GetEngineType() != Engine)
+                if (!p_Base.TryGetMounterById(p_Id, out var s_Game) || s_Game!.GetEngineType() != Engine)
                 {
-                    p_Writer.WriteLine($"No game of engine '{Engine}' is mounted as {Target}.");
+                    p_Writer.WriteLine($"No game of engine '{Engine}' is mounted as {p_Id}.");
                     return false;
                 }
 
-                p_Target = (Target, s_Game!);
+                p_Target = (p_Id, s_Game!);
                 return true;
             }
 
