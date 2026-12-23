@@ -46,25 +46,23 @@ namespace RimeLib.Animation.Frostbite2_0.EA.Compression.DCT
         }
 
 
-        public Vector4 UnpackVec(DctAnimationAsset p_Dct, List<short> p_Values, ushort p_Frame)
+        public Vector4 UnpackVec(List<short> p_Values, float[] p_Coeffs)
         {
             var s_Result = new Vector4(0.0f);
-
-            var s_Coefs = GenerateCoeffs(p_Dct, p_Frame);
 
             for(var i=0; i < 8; i++)
             {
                 var s_Vec = new Vector4(p_Values[i*4 + 0], p_Values[i * 4 + 1], p_Values[i * 4 + 2], p_Values[i * 4 + 3]);
 
-                s_Result += Vector4.Multiply(s_Vec, s_Coefs[i]);
+                s_Result += Vector4.Multiply(s_Vec, p_Coeffs[i]);
             }
 
             return s_Result;
         }
 
-        public Vector4 UnpackQuat(DctAnimationAsset p_Dct, List<short> p_Values, ushort p_Frame)
+        public Vector4 UnpackQuat(List<short> p_Values, float[] p_Coeffs)
         {
-            var s_Vec = UnpackVec(p_Dct, p_Values, p_Frame);
+            var s_Vec = UnpackVec(p_Values, p_Coeffs);
             return Vector4.Normalize(s_Vec);
         }
 
@@ -91,6 +89,7 @@ namespace RimeLib.Animation.Frostbite2_0.EA.Compression.DCT
             for (var s_Frame = 0; s_Frame < p_Dct.NumKeys; ++s_Frame)
             {
                 var s_Row = new Vector4[s_DofTotal];
+                var s_Coeffs = GenerateCoeffs(p_Dct, (ushort)s_Frame);
                 var s_BlockIdx = s_Frame / 8;
 
                 if (s_BlockIdx == 1 && s_IsSecondBlockIgnored)
@@ -106,8 +105,8 @@ namespace RimeLib.Animation.Frostbite2_0.EA.Compression.DCT
                     var s_Block = s_Decoded[s_DataIdx];
 
                     s_Row[s_DofIdx] = s_DofIdx < p_Dct.NumQuats
-                        ? UnpackQuat(p_Dct, s_Block, (ushort)s_Frame)
-                        : UnpackVec(p_Dct, s_Block, (ushort)s_Frame);
+                        ? UnpackQuat(s_Block, s_Coeffs)
+                        : UnpackVec(s_Block, s_Coeffs);
                 }
 
                 s_Frames[s_Frame] = s_Row;
@@ -197,7 +196,7 @@ namespace RimeLib.Animation.Frostbite2_0.EA.Compression.DCT
 
                 foreach (var s_AnimChannel in s_DofTable)
                 {
-                    List<short> s_Block = new();
+                    List<short> s_Block = new(32);
 
                     // first block doesnt have component 0
                     // deltas not needed on first block.
