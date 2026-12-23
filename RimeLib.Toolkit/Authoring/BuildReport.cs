@@ -219,8 +219,10 @@ public sealed record RuntimeSummary(string Bundle, AssetReference Blueprint, Run
 
 /// <summary>
 /// The bundle of a weapon model, the mesh asset a weapon or projectile refers to, and the joints that move its geometry.
+/// Place is the left, up, forward and trans of a rigid attachment relative to the root joint of the weapon, null for every
+/// other model.
 /// </summary>
-public sealed record WeaponModelSummary(string Bundle, AssetReference Mesh, string[] Joints);
+public sealed record WeaponModelSummary(string Bundle, AssetReference Mesh, string[] Joints, float[]? Place);
 
 /// <summary>
 /// The result of a build step. Kept in memory between the steps of a whole build and written as build.json only by

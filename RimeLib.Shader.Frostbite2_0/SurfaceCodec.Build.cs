@@ -67,6 +67,9 @@ public partial class SurfaceCodec
         if (!HlslCompiler.IsAvailable(out var s_Problem))
             throw new BuildException(BuildError.ShaderCompilerUnavailable, s_Problem);
 
+        if (p_Request.IsReticle)
+            return BuildReticle(p_Mounter, p_Request);
+
         var s_Declarations = p_Request.Declarations.Distinct().ToList();
         foreach (var s_Declaration in s_Declarations.Where(p_D => Draw(p_D.Skinning) == null))
             throw new BuildException(BuildError.Unsupported,

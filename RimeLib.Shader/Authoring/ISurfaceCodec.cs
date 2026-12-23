@@ -40,10 +40,11 @@ public sealed record PrivateSurface(string Name, MaterialExpression? Expression 
 /// <summary>
 /// The surfaces to build, the declaration of every mesh subset that draws with them, the target bundles to take the
 /// template from and the target level. The codec chooses the template, the target surface whose solutions the private
-/// surfaces copy, by the kind of mesh the declarations come from.
+/// surfaces copy, by the kind of mesh the declarations come from. A reticle is see-through and glows in its color, and
+/// the red channel of its texture is how solid it is.
 /// </summary>
 public sealed record SurfaceDatabaseRequest(IReadOnlyList<PrivateSurface> Surfaces, IReadOnlyList<SubsetDeclaration> Declarations, IReadOnlyList<string> Bundles,
-    string Level);
+    string Level, bool IsReticle = false);
 
 /// <summary>A surface to write under a key, as copies of the source solutions its variants name.</summary>
 public sealed record SurfaceEdit(uint Key, IReadOnlyList<VariantEdit> Variants);
