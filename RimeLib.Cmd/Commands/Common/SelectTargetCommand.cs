@@ -12,9 +12,9 @@ using RimeLib.Utils;
 
 namespace RimeLib.Cmd.Commands.Common
 {
-    [CommandDescription("Mounts a level of a game with its bundles and enters the game, from any context. The target last selected stays " +
-                        "mounted, and any other is mounted in a new mount of the game. Target: {game, engine, level, superbundles?, bundles, " +
-                        "selection?}. The selection names what a later command mounts by itself, such as inspect_animation's bundles.")]
+    [CommandDescription("Mounts a level of a game with its bundles and enters the game, from any context. The targets last selected " +
+                        "stay mounted, and any other is mounted in a new mount of the game. Target: {game, engine, level, superbundles?, bundles, " +
+                        "folders?, selection?}. The folders hold superbundles that are not of the game, at Win32/NAME.sb. The selection names what a later command mounts by itself, such as inspect_animation's bundles.")]
     public class SelectTargetCommand : Command
     {
         [CommandArgument(Description = "The target as JSON text.")]
@@ -46,44 +46,44 @@ namespace RimeLib.Cmd.Commands.Common
             var s_Level = BundleNames.Engine(s_Target.Level);
             var s_Superbundles = Names(s_Target.Superbundles ?? [], s_Level);
             var s_Bundles = Names(s_Target.Bundles, s_Level);
-            var s_Key = string.Join("\n", s_Game, s_Engine, s_Level, string.Join("|", s_Superbundles), string.Join("|", s_Bundles), s_Target.Selection ?? "");
+            var s_Files = FindFiles(s_Target.Folders ?? [], s_Superbundles.Prepend(s_Level));
+            var s_Key = string.Join("\n", s_Game, s_Engine, s_Level, string.Join("|", s_Superbundles), string.Join("|", s_Bundles),
+                string.Join("|", s_Files.Values.Select(p_File => $"{p_File} {File.GetLastWriteTimeUtc(p_File):O}")), s_Target.Selection ?? "");
 
-            if (s_Base.Target is not { } s_Selected || s_Selected.Key != s_Key || !s_Base.TryGetMounterById(s_Selected.Id, out _))
+            // No game is selected when the new target fails.
+            p_Context = s_Base;
+
+            if (!AssemblyUtils.LoadEngine(s_Engine))
+                return Fail(p_Writer, new BuildError(BuildError.Unsupported, $"The engine {s_Engine} is not supported.", Field: "engine"));
+
+            try
             {
-                // Nothing stays mounted when the new target fails.
-                if (s_Base.Target is { } s_Old)
-                    s_Base.DeregisterMounter(s_Old.Id);
-
-                s_Base.Target = null;
-                p_Context = s_Base;
-
-                if (!AssemblyUtils.LoadEngine(s_Engine))
-                    return Fail(p_Writer, new BuildError(BuildError.Unsupported, $"The engine {s_Engine} is not supported.", Field: "engine"));
-
-                try
+                var (s_Selected, s_Id) = s_Base.Kept(s_Key, () =>
                 {
                     var s_Mounter = EngineInterfaceRegistry.Create<IEngineMounter>(s_Engine);
                     s_Mounter.Mount(s_Game, false, s_Engine).GetAwaiter().GetResult();
 
                     foreach (var s_Superbundle in s_Mounter.GetSharedSuperbundles().Append(s_Level).Concat(s_Superbundles).Distinct())
-                        s_Mounter.MountSuperbundle(s_Superbundle, false).GetAwaiter().GetResult();
+                    {
+                        if (s_Files.TryGetValue(s_Superbundle, out var s_File))
+                            s_Mounter.MountStandaloneSuperbundle(s_Superbundle, s_File, false).GetAwaiter().GetResult();
+                        else if (s_Superbundle != s_Level || s_Files.Count == 0 || s_Mounter.GetAvailableSuperbundles().Contains(s_Level))
+                            s_Mounter.MountSuperbundle(s_Superbundle, false).GetAwaiter().GetResult();
+                    }
 
                     foreach (var s_Bundle in s_Bundles.Prepend(s_Level))
                         s_Mounter.MountBundle(s_Bundle).GetAwaiter().GetResult();
 
-                    s_Base.Target = (s_Key, s_Base.RegisterMounter(s_Mounter));
-                }
-                catch (Exception s_Error)
-                {
-                    p_Writer.WriteLine($"Could not mount {s_Level} of {s_Game}: {s_Error.Message}");
-                    return false;
-                }
+                    return s_Mounter;
+                });
+                p_Context = new GameContext(s_Base, s_Id, s_Selected);
+                return true;
             }
-
-            var s_Id = s_Base.Target!.Value.Id;
-            s_Base.TryGetMounterById(s_Id, out var s_Current);
-            p_Context = new GameContext(s_Base, s_Id, s_Current!);
-            return true;
+            catch (Exception s_Error)
+            {
+                p_Writer.WriteLine($"Could not mount {s_Level} of {s_Game}: {s_Error.Message}");
+                return false;
+            }
         }
 
         private bool Fail(TextWriter p_Writer, BuildError p_Error)
@@ -96,6 +96,19 @@ namespace RimeLib.Cmd.Commands.Common
         /// <summary>The names as the mounter lists them, sorted and without the level's own.</summary>
         private static List<string> Names(IEnumerable<string> p_Names, string p_Level) =>
             p_Names.Select(BundleNames.Engine).Where(p_Name => p_Name != p_Level).Distinct().Order(StringComparer.Ordinal).ToList();
+
+        /// <summary>The files of the superbundles that are in one of the folders, by the superbundle's name.</summary>
+        private static Dictionary<string, string> FindFiles(IEnumerable<string> p_Folders, IEnumerable<string> p_Superbundles)
+        {
+            var s_Files = new Dictionary<string, string>();
+            foreach (var s_Folder in p_Folders.Where(Directory.Exists))
+            {
+                foreach (var s_File in Directory.EnumerateFiles(s_Folder, "*.sb", SearchOption.AllDirectories))
+                    s_Files.TryAdd(BundleNames.Engine(Path.ChangeExtension(Path.GetRelativePath(s_Folder, s_File), null).Replace('\\', '/')), s_File);
+            }
+
+            return p_Superbundles.Where(s_Files.ContainsKey).ToDictionary(p_Name => p_Name, p_Name => s_Files[p_Name]);
+        }
 
         public sealed class TargetRequest
         {
@@ -111,6 +124,9 @@ namespace RimeLib.Cmd.Commands.Common
             public List<string>? Superbundles { get; set; }
 
             public List<string>? Bundles { get; set; }
+
+            /// <summary>Folders with superbundles that are not of the game. The level can be in one of them, under any superbundle name.</summary>
+            public List<string>? Folders { get; set; }
 
             public string? Selection { get; set; }
         }

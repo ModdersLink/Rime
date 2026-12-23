@@ -22,6 +22,7 @@ public class EbxWriter : IEbxWriter
     private readonly RimeWriter m_MetaWriter = new(new MemoryStream());
 
     private readonly List<ImportEntry> m_ImportEntries = new();
+    private readonly Dictionary<(GUID Partition, GUID Instance), int> m_ImportIndices = new();
     private readonly List<FieldDescriptor> m_FieldDescriptors = new();
     private readonly List<TypeDescriptor> m_TypeDescriptors = new();
     private readonly List<InstanceEntry> m_InstanceEntries = new();
@@ -417,15 +418,11 @@ public class EbxWriter : IEbxWriter
         }
 
         // See if we already have an entry for this import.
-        var s_ImportIndex = m_ImportEntries.FindIndex(
-            (p_Entry) => p_Entry.InstanceGuid == s_InstanceId.Id &&
-                         p_Entry.PartitionGuid == p_CtrRef.PartitionGuid
-        );
-
-        if (s_ImportIndex == -1)
+        if (!m_ImportIndices.TryGetValue((p_CtrRef.PartitionGuid, s_InstanceId.Id), out var s_ImportIndex))
         {
             // Import not found, create one.
             s_ImportIndex = m_ImportEntries.Count;
+            m_ImportIndices.Add((p_CtrRef.PartitionGuid, s_InstanceId.Id), s_ImportIndex);
 
             m_ImportEntries.Add(new ImportEntry()
             {

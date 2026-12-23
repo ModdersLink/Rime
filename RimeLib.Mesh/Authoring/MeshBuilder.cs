@@ -40,7 +40,7 @@ public static class MeshBuilder
         if (!s_Skinned && !s_Composite && s_Kind != MeshKind.Rigid)
             throw new InvalidDataException($"A mesh cannot be of kind {s_Kind}.");
 
-        var (s_Layout, s_MaxPaletteBones) = p_Codec.AuthoredFormat(s_Kind)
+        var (s_Layout, s_MaxPaletteBones) = p_Codec.AuthoredFormat(s_Kind, p_Input.IsReticle)
             ?? throw new NotSupportedException("This engine has no vertex layout for authored meshes.");
 
         if (s_Skinned)
@@ -172,8 +172,8 @@ public static class MeshBuilder
             Flags = MeshFlags.IsBaseLod,
             IndexSize = s_Geometry.Max(p_Subset => p_Subset.VertexCount) <= 65536 ? 2 : 4,
             Subsets = s_Subsets,
-            // Opaque and z-only. Shadow maps draw only the z-only category.
-            CategorySubsetIndices = [s_Drawn, [], [], s_Drawn]
+            // Opaque and z-only, or transparent. Shadow maps draw only the z-only category.
+            CategorySubsetIndices = p_Input.IsReticle ? [[], s_Drawn, [], []] : [s_Drawn, [], [], s_Drawn]
         }, s_Geometry);
         return new MeshSetModel
         {

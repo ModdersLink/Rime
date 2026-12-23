@@ -127,11 +127,8 @@ public class RegistryRules : IRegistryRules
             yield return (c_ReferenceObjects, s_Self);
     }
 
-    public IEnumerable<string> GetSubWorldBundles(DataContainerBase p_Instance)
-    {
-        if (p_Instance is fb.SubWorldReferenceObjectData s_SubWorld && !string.IsNullOrEmpty(s_SubWorld.BundleName))
-            yield return s_SubWorld.BundleName;
-    }
+    public IEnumerable<string> GetSubWorldBundles(DataContainerBase p_Instance) =>
+        p_Instance is fb.SubWorldReferenceObjectData s_SubWorld && !string.IsNullOrEmpty(s_SubWorld.BundleName) ? [s_SubWorld.BundleName] : [];
 
     public DataContainerBase CreateRegistry(IReadOnlyDictionary<string, List<CtrRefBase>> p_Entries)
     {
@@ -197,6 +194,7 @@ public class RegistryRules : IRegistryRules
                 or fb.CoopLobbyEntityData
                 or fb.ObjectiveEntityData or fb.CapturePointEntityData or fb.MapMarkerEntityData or fb.CombatAreaTriggerEntityData
                 or fb.GameInteractionEntityData or fb.LifeCounterEntityData or fb.TicketCounterEntityData or fb.KillCounterEntityData
+                or fb.GunMasterKillCounterEntityData or fb.FlagCounterEntityData or fb.TrackPlayerEntityData or fb.AmmoCrateEntityData
                 or fb.PreRoundEntityData or fb.RoundOverEntityData => true,
             _ => false,
         };

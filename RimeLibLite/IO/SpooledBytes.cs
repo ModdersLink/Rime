@@ -121,11 +121,20 @@ namespace RimeLib.IO
             }
         }
 
-        /// <summary>A temporary file, which closing its handle deletes.</summary>
+        /// <summary>A temporary file, which goes away with its handle.</summary>
         private sealed class SpoolFile
         {
-            public SafeFileHandle Handle { get; } = File.OpenHandle(Path.Combine(Path.GetTempPath(), $"rime-{Guid.NewGuid():N}.tmp"),
-                FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Delete, FileOptions.DeleteOnClose);
+            public SafeFileHandle Handle { get; }
+
+            public SpoolFile()
+            {
+                var s_Path = Path.Combine(Path.GetTempPath(), $"rime-{Guid.NewGuid():N}.tmp");
+                Handle = File.OpenHandle(s_Path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Delete, FileOptions.DeleteOnClose);
+
+                // Elsewhere .NET deletes the file itself, which a process that is killed does not do. An open file works without its name.
+                if (!OperatingSystem.IsWindows())
+                    File.Delete(s_Path);
+            }
         }
 
         /// <summary>A part of a file, for reading, which holds the file.</summary>

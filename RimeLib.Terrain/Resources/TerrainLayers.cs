@@ -12,6 +12,12 @@ public sealed class TerrainLayers
     /// <summary>The heights on one grid over the heightfield root square, at the spacing of its finest level.</summary>
     public TerrainHeightmap Height { get; set; } = new();
 
+    /// <summary>
+    /// The area [min x, min z, max x, max z] that players see the ground from. The ground may lose the height samples that
+    /// nobody misses from there, the more the farther away it is. Without an area it keeps all of them.
+    /// </summary>
+    public double[]? DetailArea { get; set; }
+
     /// <summary>Where the ground is cut away, one flag per <see cref="Height"/> sample, or null for none.</summary>
     public bool[]? Holes { get; set; }
 

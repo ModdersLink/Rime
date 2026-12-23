@@ -35,9 +35,10 @@ public interface IMeshSetCodec : IEngineInterface
 
     /// <summary>
     /// The vertex layout a mesh of the kind built from authored parts is written in, the one this engine's mesh shaders
-    /// are compiled for, and the most bones a skinned subset's palette holds. None where the engine has no such layout.
+    /// are compiled for, and the most bones a skinned subset's palette holds. The surfaces of reticles are compiled for another
+    /// layout. None where the engine has no such layout.
     /// </summary>
-    (VertexLayout Layout, int MaxPaletteBones)? AuthoredFormat(MeshKind p_Kind);
+    (VertexLayout Layout, int MaxPaletteBones)? AuthoredFormat(MeshKind p_Kind, bool p_IsReticle = false);
 
     MeshSetModel Decode(MeshSetPayload p_Payload);
 

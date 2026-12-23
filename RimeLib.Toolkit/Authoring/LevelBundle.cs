@@ -8,12 +8,9 @@ using RimeLib.Toolkit.Building;
 
 namespace RimeLib.Toolkit.Authoring;
 
-/// <summary>A level build: partitions, placed objects and terrain, each optional, in the bundle of one superbundle.</summary>
-public sealed class LevelRequest
+/// <summary>What a project puts in a level: partitions, placed objects and terrain, each optional.</summary>
+public abstract class LevelContent
 {
-    /// <summary>The superbundle to build, including the platform.</summary>
-    public string? Superbundle { get; set; }
-
     /// <summary>A file of complete JSON partitions to put in the bundle.</summary>
     public string? Partitions { get; set; }
 
@@ -30,6 +27,13 @@ public sealed class LevelRequest
 
     /// <summary>The level's terrain and the project's strokes on it.</summary>
     public TerrainRequest? Terrain { get; set; }
+}
+
+/// <summary>A level build: the content in the bundle of one superbundle.</summary>
+public sealed class LevelRequest : LevelContent
+{
+    /// <summary>The superbundle to build, including the platform.</summary>
+    public string? Superbundle { get; set; }
 }
 
 /// <summary>
@@ -84,11 +88,7 @@ public static class LevelBundle
 
         if (p_Request.Bundles is { Length: > 0 })
         {
-            var s_Partitions = EngineInterfaceRegistry.Create<IAssetPartitions>(p_Mounter.GetEngineType());
-            foreach (var s_Path in p_Request.Bundles)
-                s_Partitions.CopyBundle(Path.ChangeExtension(s_Path, null), s_Bundle, s_Sb);
-
-            s_Partitions.ShareTextures(s_Bundle, p_Request.Superbundle);
+            AddBundles(s_Sb, s_Bundle, p_Mounter, p_Request.Bundles, p_Request.Superbundle);
             s_Report = s_Report with { Bundles = p_Request.Bundles.Length };
         }
 
@@ -98,7 +98,7 @@ public static class LevelBundle
                 throw new BuildException(BuildError.Unsupported, $"Placing objects is not supported on {p_Mounter.GetEngineType()}.", Field: "world");
 
             var s_Name = p_Request.Superbundle[(p_Request.Superbundle.LastIndexOf('/') + 1)..];
-            var (s_World, s_Ids) = EngineInterfaceRegistry.Create<ILevelWorld>(p_Mounter.GetEngineType()).Build(s_Name, s_Placements);
+            var (s_World, s_Ids) = EngineInterfaceRegistry.Create<ILevelWorld>(p_Mounter.GetEngineType()).Build(s_Name, s_Placements, p_Hash => Variation(p_Mounter, p_Reader, p_Hash));
             s_Bundle.WithPartition(s_World.Name.ToLowerInvariant(), new MemoryObject(p_Writer.ToBytes(s_World)));
             s_Report = s_Report with { Partitions = s_Report.Partitions + 1, World = s_Ids };
         }
@@ -106,7 +106,7 @@ public static class LevelBundle
 
         if (p_Request.Images is { Length: > 0 })
         {
-            AddMenuBundle(s_Sb, EngineInterfaceRegistry.Create<IAssetPartitions>(p_Mounter.GetEngineType()), p_Request);
+            AddMenuBundle(s_Sb, p_Mounter, p_Request.Images, p_Request.Superbundle);
             s_Report = s_Report with { Images = p_Request.Images.Length };
         }
 
@@ -119,17 +119,28 @@ public static class LevelBundle
         return s_Report with { Warnings = [..s_Report.Warnings, ..SuperbundleOutput.Write(s_Sb, p_Output, p_Request.Superbundle)] };
     }
 
-    static void AddMenuBundle(SuperbundleBuilder p_Sb, IAssetPartitions p_Partitions, LevelRequest p_Request)
+    /// <summary>The contents of finished superbundles, by their .sb files.</summary>
+    internal static void AddBundles(SuperbundleBuilder p_Sb, BundleBuilder p_Bundle, IEngineMounter p_Mounter, string[] p_Files, string p_Superbundle)
     {
-        var s_Bundle = BundleBuilder.Create(p_Request.Superbundle + "_menu");
+        var s_Partitions = EngineInterfaceRegistry.Create<IAssetPartitions>(p_Mounter.GetEngineType());
+        foreach (var s_Path in p_Files)
+            s_Partitions.CopyBundle(Path.ChangeExtension(s_Path, null), p_Bundle, p_Sb);
 
-        foreach (var s_Image in p_Request.Images!)
+        s_Partitions.ShareTextures(p_Bundle, p_Superbundle);
+    }
+
+    internal static void AddMenuBundle(SuperbundleBuilder p_Sb, IEngineMounter p_Mounter, MenuImage[] p_Images, string p_Superbundle)
+    {
+        var s_Partitions = EngineInterfaceRegistry.Create<IAssetPartitions>(p_Mounter.GetEngineType());
+        var s_Bundle = BundleBuilder.Create(p_Superbundle + "_menu");
+
+        foreach (var s_Image in p_Images)
         {
             var s_Png = File.ReadAllBytes(s_Image.File);
 
             try
             {
-                foreach (var (s_Resource, s_Chunk) in p_Partitions.MenuPictures(s_Image.Name.ToLowerInvariant(), s_Png))
+                foreach (var (s_Resource, s_Chunk) in s_Partitions.MenuPictures(s_Image.Name.ToLowerInvariant(), s_Png))
                 {
                     s_Bundle.WithResource(s_Resource);
                     // A texture that is loaded on demand reads its chunk from the superbundle.
@@ -145,8 +156,17 @@ public static class LevelBundle
         p_Sb.WithBundle(s_Bundle.Build());
     }
 
+    /// <summary>The object variation with the name hash. It has the name of its partition.</summary>
+    internal static DatabasePartitionBase Variation(IEngineMounter p_Mounter, IPartitionConverter p_Reader, uint p_Hash)
+    {
+        if (!p_Mounter.TryGetPartitionByHashLower(p_Hash, out var s_Partition))
+            throw new BuildException(BuildError.InvalidInput, $"The game has no object variation with the hash {p_Hash}.", Field: "world.placements");
+
+        return p_Reader.FromPartitionObject(s_Partition.OriginalName.ToLowerInvariant(), s_Partition.FirstVariant);
+    }
+
     /// <summary>Each partition of a JSON array of named partitions, under its name in lower case.</summary>
-    static int AddJsonPartitions(BundleBuilder p_Bundle, string p_Path, IPartitionConverter p_Reader, IPartitionGenerator p_Writer)
+    internal static int AddJsonPartitions(BundleBuilder p_Bundle, string p_Path, IPartitionConverter p_Reader, IPartitionGenerator p_Writer)
     {
         using var s_File = File.OpenText(p_Path);
         using var s_Reader = new JsonTextReader(s_File) { DateParseHandling = DateParseHandling.None };
@@ -203,7 +223,7 @@ public static class LevelBundle
 
         // Read back through the chunks just made: a tree or chunk that does not parse fails here.
         var s_Made = s_Chunks.ToDictionary(p_C => p_C.Id, p_C => p_C.Data);
-        var s_Surface = LevelTerrain.ReadSurface(p_Mounter, new TerrainState { Name = s_State.Name, Tree = s_Tree }, p_Id => s_Made.GetValueOrDefault(p_Id));
+        var s_Surface = LevelTerrain.ReadSurface(p_Mounter, new TerrainState { Name = s_State.Name, Tree = s_Tree }, p_Id => s_Made.GetValueOrDefault(p_Id)?.ToArray());
         s_Warnings.AddRange(s_Surface.Warnings);
 
         var s_TerrainBundle = p_Superbundle + "_terrain";
@@ -220,7 +240,7 @@ public static class LevelBundle
             HeightTiles = s_Surface.Tiles.Count,
             Spacing = s_Layers.Height.Spacing,
             Chunks = s_Chunks.Count,
-            Bytes = s_Tree.Length + s_Chunks.Sum(p_C => (long)p_C.Data.Length),
+            Bytes = s_Tree.Length + s_Chunks.Sum(p_C => p_C.Data.Length),
             ChangedMaskSamples = s_ChangedMask,
             ClippedMaskSamples = s_Clipped,
             Warnings = s_Warnings.ToArray(),

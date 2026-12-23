@@ -108,29 +108,26 @@ public class MeshVariationRules : IMeshVariationRules
 
     public bool UsesMeshesUnvaried(DataContainerBase p_Instance) => p_Instance is fb.EmitterTemplateData;
 
-    public IEnumerable<(CtrRefBase Placed, uint VariationHash)> GetPlacements(DataContainerBase p_Instance, System.Func<CtrRefBase, DataContainerBase?> p_Resolve)
+    public IEnumerable<(CtrRefBase Placed, uint VariationHash)> GetPlacements(DataContainerBase p_Instance, System.Func<CtrRefBase, DataContainerBase?> p_Resolve) => p_Instance switch
     {
-        switch (p_Instance)
+        fb.StaticModelGroupEntityData s_Group => GetMembers(s_Group),
+        // A reference object places its blueprint's meshes with its variation, or plainly.
+        fb.ReferenceObjectData s_Reference when !s_Reference.Blueprint.IsNull() =>
+            [(s_Reference.Blueprint, (p_Resolve(s_Reference.ObjectVariation) as fb.ObjectVariation)?.NameHash ?? 0u)],
+        fb.BlueprintAndVariationPair s_Pair when !s_Pair.BaseAsset.IsNull() =>
+            [(s_Pair.BaseAsset, (p_Resolve(s_Pair.Variation) as fb.ObjectVariation)?.NameHash ?? 0u)],
+        _ => [],
+    };
+
+    private static IEnumerable<(CtrRefBase Placed, uint VariationHash)> GetMembers(fb.StaticModelGroupEntityData p_Group)
+    {
+        foreach (var s_Member in p_Group.MemberDatas)
         {
-            case fb.StaticModelGroupEntityData s_Group:
-                foreach (var s_Member in s_Group.MemberDatas)
-                {
-                    var s_Hashes = Enumerable.Range(0, (int)s_Member.InstanceCount)
-                        .Select(i => i < s_Member.InstanceObjectVariation.Count ? s_Member.InstanceObjectVariation[i] : 0u).Distinct().ToList();
-                    foreach (var s_Placed in new CtrRefBase[] { s_Member.MeshEntityType, s_Member.MemberType }.Where(p_R => !p_R.IsNull()))
-                    foreach (var s_Hash in s_Hashes)
-                        yield return (s_Placed, s_Hash);
-                }
-                break;
-
-            // A reference object places its blueprint's meshes with its variation, or plainly.
-            case fb.ReferenceObjectData s_Reference when !s_Reference.Blueprint.IsNull():
-                yield return (s_Reference.Blueprint, p_Resolve(s_Reference.ObjectVariation) is fb.ObjectVariation s_ReferenceVariation ? s_ReferenceVariation.NameHash : 0u);
-                break;
-
-            case fb.BlueprintAndVariationPair s_Pair when !s_Pair.BaseAsset.IsNull():
-                yield return (s_Pair.BaseAsset, p_Resolve(s_Pair.Variation) is fb.ObjectVariation s_Variation ? s_Variation.NameHash : 0u);
-                break;
+            var s_Hashes = Enumerable.Range(0, (int)s_Member.InstanceCount)
+                .Select(i => i < s_Member.InstanceObjectVariation.Count ? s_Member.InstanceObjectVariation[i] : 0u).Distinct().ToList();
+            foreach (var s_Placed in new CtrRefBase[] { s_Member.MeshEntityType, s_Member.MemberType }.Where(p_R => !p_R.IsNull()))
+            foreach (var s_Hash in s_Hashes)
+                yield return (s_Placed, s_Hash);
         }
     }
 

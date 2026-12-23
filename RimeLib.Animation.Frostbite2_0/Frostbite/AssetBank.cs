@@ -486,18 +486,14 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
             {
                 case LayoutType.Guid:
                 {
-                    var s_List = p_PropertyType.GetValue(p_Instance);
-
-                    //var s_AddRef = s_List!.GetType().GetMethod("AddRef")!;
-
-                    var s_AddRef = s_List!.GetType().GetMethod("AddRef")!;
+                    var s_List = (IIdRefArray)p_PropertyType.GetValue(p_Instance)!;
 
                     for (var i = 0; i < s_Count; i++)
                     {
                         p_Reader.Seek(s_Offset + s_AlignedSize * i, SeekOrigin.Begin);
 
                         var s_Guid = new AntGuid(p_Reader);
-                        s_AddRef.Invoke(s_List, new object[] { s_Guid, Resolver });
+                        s_List.AddRef(s_Guid, Resolver);
                     }
                     break;
                 }
@@ -531,6 +527,13 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
                 default:
                 {
                     var s_List = p_PropertyType.GetValue(p_Instance) as System.Collections.IList;
+
+                    if (s_List is List<byte> s_Bytes)
+                    {
+                        p_Reader.Seek(s_Offset, SeekOrigin.Begin);
+                        s_Bytes.AddRange(p_Reader.ReadBytes((int)s_Count));
+                        break;
+                    }
 
                     for (var i = 0; i < s_Count; i++)
                     {

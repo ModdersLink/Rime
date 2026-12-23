@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Numerics;
+using System.Threading.Tasks;
 using RimeLib.Animation.Authoring;
 using RimeLib.Animation.EA.GenericData;
 using RimeLib.Animation.EA.Types;
@@ -26,6 +27,10 @@ public partial class WeaponMotionBuilder : AnimationSetWriter, IWeaponMotionBuil
     const byte c_True = 0xFF;
 
     readonly List<(string Motion, List<string> Joints)> m_LostJoints = [];
+
+    /// <summary>The work that fills the clips with their keys, which takes the most time of a motion.</summary>
+    readonly List<Task> m_Data = [];
+
     IReadOnlySet<string> m_UnusedJoints = new HashSet<string>();
 
     public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2_0];
@@ -57,15 +62,18 @@ public partial class WeaponMotionBuilder : AnimationSetWriter, IWeaponMotionBuil
                 Truncate(Items(s_Replacements, "Replacements"), s_Pairs);
                 Truncate(m_Warnings, s_Warnings);
                 Truncate(m_LostJoints, s_LostJoints);
-                s_Refused.AddRange(s_Group.Select(p_M => new RefusedMotion(p_M.Id, p_M.Controller, $"{p_M.Name} cannot be used. {s_Problem.Message}")));
+                var s_Reason = $"{Names(s_Group.Select(p_M => p_M.Name).ToList(), "motions")} cannot be used. {s_Problem.Message}";
+                s_Refused.AddRange(s_Group.Select(p_M => new RefusedMotion(p_M.Id, p_M.Controller, s_Reason)));
             }
         }
 
         if (s_Summaries.Count == 0)
-            throw new InvalidDataException(string.Join('\n', s_Refused.Select(p_M => p_M.Reason)));
+            throw new InvalidDataException(string.Join('\n', s_Refused.Select(p_M => p_M.Reason).Distinct()));
 
         foreach (var s_Clip in s_Additive.Where(MovesUnusedJoints))
             CopyStill(s_Clip, s_Replacements);
+
+        Task.WhenAll(m_Data).GetAwaiter().GetResult();
 
         foreach (var s_Motions in m_LostJoints.GroupBy(p_L => Names(p_L.Joints), p_L => p_L.Motion))
             m_Warnings.Add($"In the game, {Names(s_Motions.Distinct().ToList(), "motions")} cannot move {s_Motions.Key}. That movement is not used.");
@@ -205,7 +213,6 @@ public partial class WeaponMotionBuilder : AnimationSetWriter, IWeaponMotionBuil
         // A clip needs two keys to have a length.
         var s_Keys = System.Math.Max(2, p_Motion.Frames);
         var s_Channels = Channels(p_Motion, p_Source);
-        var s_Frames = Frames(p_Motion, p_Source, s_Channels, s_Keys);
 
         var s_Map = Add("ChannelToDofAsset", p_Motion.Name);
         SetSlots(s_Map, s_Channels.Select(p_C => p_C.Slot), p_Source.Slots.Count);
@@ -224,7 +231,11 @@ public partial class WeaponMotionBuilder : AnimationSetWriter, IWeaponMotionBuil
         s_Clip["Vec3Count"] = s_Channels.Count(p_C => p_C.Channel.Kind is ClipChannelKind.Translation or ClipChannelKind.Scale);
         s_Clip["FloatCount"] = s_Channels.Count(p_C => p_C.Channel.Kind == ClipChannelKind.Float);
         Items(s_Clip, "KeyTimes").AddRange(Enumerable.Range(0, s_Keys).Select(p_Key => (object?)(short)p_Key));
-        Items(s_Clip, "Data").AddRange(ClipWriter.Uncompressed(s_Frames, s_Channels.Count(p_C => p_C.Channel.Kind != ClipChannelKind.Float)).Cast<object?>());
+        m_Data.Add(Task.Run(() =>
+        {
+            var s_Frames = Frames(p_Motion, p_Source, s_Channels, s_Keys);
+            s_Clip["Data"] = ClipWriter.Uncompressed(s_Frames, s_Channels.Count(p_C => p_C.Channel.Kind != ClipChannelKind.Float)).Cast<object?>().ToList();
+        }));
 
         var s_ControllerBase = Record("ControllerAsset");
         s_ControllerBase["TagCollectionSet"] = SharedKey(p_Source.Controller.TagCollectionSet.ReferenceId);

@@ -12,7 +12,16 @@ public enum WeaponModelUse
     Held,
 
     /// <summary>A rigid projectile.</summary>
-    Projectile
+    Projectile,
+
+    /// <summary>A part that a weapon can carry. It is rigid with a place on the weapon, or skinned when a joint below Wep_Root moves it.</summary>
+    Attachment,
+
+    /// <summary>
+    /// The picture in a sight. It is rigid and see-through and glows in the color of its material. The brightness of the
+    /// material's texture is how solid it is.
+    /// </summary>
+    Reticle
 }
 
 /// <summary>
@@ -37,8 +46,10 @@ public static partial class AssetBuild
         var s_Engine = RequireAuthoring(p_Mounter);
         var s_Partitions = EngineInterfaceRegistry.Create<IAssetPartitions>(s_Engine);
 
-        var s_Held = s_Model.Use == WeaponModelUse.Held;
-        var s_Skeleton = s_Held ? s_Partitions.WeaponSkeleton(p_Mounter) : new WeaponSkeleton([], -1);
+        var s_IsAttachment = s_Model.Use == WeaponModelUse.Attachment;
+        var s_Skeleton = s_IsAttachment || s_Model.Use == WeaponModelUse.Held ? s_Partitions.WeaponSkeleton(p_Mounter) : new WeaponSkeleton([], -1);
+        var s_Place = s_IsAttachment ? PlaceOnRoot(s_Document, s_Skeleton) : null;
+        var s_Held = s_Model.Use == WeaponModelUse.Held || s_IsAttachment && s_Place is null;
         var s_Asset = s_Document with
         {
             Id = "weapon/" + s_Model.Id,
@@ -46,25 +57,27 @@ public static partial class AssetBuild
             Parts = s_Held && s_Document.Bones.Length > 0
                 ? Rebind(s_Document, s_Skeleton.Joints)
                 : s_Document.Parts.Select(p_P => p_P with { Joints = null, Weights = null }).ToArray(),
-            Bones = s_Skeleton.Joints.ToArray(),
+            Bones = s_Held ? s_Skeleton.Joints.ToArray() : [],
             Clips = [],
             Animation = null,
             Colliders = [],
-            Connections = []
+            Connections = [],
+            IsReticle = s_Model.Use == WeaponModelUse.Reticle
         };
 
         var s_Names = s_Skeleton.Joints.Select(p_J => p_J.Name).ToArray();
         var s_Joints = s_Held ? new JointMap(s_Names, Enumerable.Range(0, s_Names.Length).ToArray(), s_Skeleton.Root, s_Skeleton.Root) : null;
 
-        var s_Mesh = Mesh(s_Asset, s_Engine, s_Joints);
         var s_Target = RequireMountedTarget(s_Asset, p_Mounter, s_Partitions);
-        var s_Materials = Materials(s_Asset, p_Mounter, s_Target, s_Partitions, s_Mesh.Summary);
-        var s_LodGroup = s_Held ? s_Partitions.WeaponLodGroup(p_Mounter, s_Target) : s_Partitions.LodGroup(p_Mounter, s_Target);
+        var s_MeshTask = Task.Run(() => Mesh(s_Asset, s_Engine, s_Joints));
+        var s_Materials = Materials(s_Asset, p_Mounter, s_Target, s_Partitions, s_MeshTask);
+        var s_Mesh = s_MeshTask.GetAwaiter().GetResult();
+        var s_LodGroup = s_Model.Use != WeaponModelUse.Projectile ? s_Partitions.WeaponLodGroup(p_Mounter, s_Target) : s_Partitions.LodGroup(p_Mounter, s_Target);
         var (s_Partition, s_Reference) = s_Partitions.Mesh(s_Asset, s_Mesh.Summary, s_Materials.Bindings, s_LodGroup);
 
         var s_Report = new BuildReport("build_weapon_model", s_Asset.Id, s_Asset.Name, s_Target)
         {
-            WeaponModel = new WeaponModelSummary(AssetIds.Bundle(s_Asset.Id), s_Reference, s_Held ? UsedJoints(s_Asset.Parts, s_Names, s_Skeleton.Root) : [])
+            WeaponModel = new WeaponModelSummary(AssetIds.Bundle(s_Asset.Id), s_Reference, s_Held ? UsedJoints(s_Asset.Parts, s_Names, s_Skeleton.Root) : [], s_Place)
         };
         Write(s_Report, s_Asset, p_Mounter, s_Partitions, s_Mesh, s_Materials, s_LodGroup, [], [s_Partition], p_Output);
         return s_Report;
@@ -136,6 +149,31 @@ public static partial class AssetBuild
         }
 
         return p_Part with { Positions = s_Positions, Normals = s_Normals, Joints = s_Joints };
+    }
+
+    /// <summary>
+    /// Where the origin of an attachment is, relative to the root joint of the weapon: left, up, forward and trans. Null when
+    /// another joint moves a part of it.
+    /// </summary>
+    static float[]? PlaceOnRoot(AssetDocument p_Asset, WeaponSkeleton p_Skeleton)
+    {
+        var s_RootName = p_Skeleton.Joints[p_Skeleton.Root].Name;
+        var s_Root = Array.FindIndex(p_Asset.Bones, p_Bone => string.Equals(p_Bone.Name, s_RootName, StringComparison.OrdinalIgnoreCase));
+        if (s_Root < 0)
+            throw new BuildException(BuildError.InvalidInput, $"An attachment needs the joint {s_RootName}.", Field: "bones");
+
+        var s_Names = p_Asset.Bones.Select(p_Bone => p_Bone.Name).ToArray();
+        if (UsedJoints(p_Asset.Parts, s_Names, s_Root).Any(p_Name => p_Name != s_Names[s_Root]))
+            return null;
+
+        if (!Matrix4x4.Invert(Pose(p_Asset.Bones[s_Root]), out var s_Place))
+            throw new BuildException(BuildError.InvalidInput, $"Bone {s_RootName} has a rest pose without volume.", Field: $"bones/{s_Root}/bind");
+
+        return
+        [
+            s_Place.M11, s_Place.M12, s_Place.M13, s_Place.M21, s_Place.M22, s_Place.M23,
+            s_Place.M31, s_Place.M32, s_Place.M33, s_Place.M41, s_Place.M42, s_Place.M43
+        ];
     }
 
     static string[] UsedJoints(MeshPart[] p_Parts, string[] p_Names, int p_Root)

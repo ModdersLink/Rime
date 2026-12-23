@@ -18,6 +18,7 @@ public class EbxReader : IDisposable
 {
     private StreamingPartitionHeader m_Header = new();
     private RimeReader m_Reader = new(new MemoryStream());
+    private ReadOnlyMemory<byte> m_Bytes;
     private List<ImportEntry> m_ImportEntries = new();
     public List<string> m_TypeStrings = new();
     private Dictionary<uint, string> m_HashedTypeStrings = new();
@@ -86,6 +87,7 @@ public class EbxReader : IDisposable
         using (var s_Source = p_Variant.GetReader())
             s_Source.CopyTo(s_Bytes);
         s_Bytes.Position = 0;
+        m_Bytes = s_Bytes.GetBuffer().AsMemory(0, (int)s_Bytes.Length);
         using var s_Reader = new RimeReader(s_Bytes);
 
         m_Partition = new DatabasePartition
@@ -528,33 +530,11 @@ public class EbxReader : IDisposable
 
     public string GetStringAtOffset(uint p_Offset)
     {
-        var s_String = "";
+        if (p_Offset == 0xFFFFFFFF)
+            return "";
 
-        if (p_Offset != 0xFFFFFFFF)
-        {
-            var s_CurrentOffset = m_Reader.Position;
-
-            m_Reader.Seek((int) (m_Header.MetaSize + p_Offset), SeekOrigin.Begin);
-
-            using var s_TempStream = new RimeWriter(new MemoryStream());
-
-            while (true)
-            {
-                var s_Byte = m_Reader.ReadUByte();
-
-                if (s_Byte == 0x00)
-                    break;
-
-                s_TempStream.Write(s_Byte);
-            }
-
-            s_TempStream.Flush();
-            s_String = Encoding.UTF8.GetString(((MemoryStream) s_TempStream.BaseStream).ToArray());
-                
-            m_Reader.Seek(s_CurrentOffset, SeekOrigin.Begin);
-        }
-
-        return s_String;
+        var s_Rest = m_Bytes.Span[(int)(m_Header.MetaSize + p_Offset)..];
+        return Encoding.UTF8.GetString(s_Rest[..s_Rest.IndexOf((byte)0)]);
     }
 
     public void Dispose()

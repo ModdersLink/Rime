@@ -15,8 +15,8 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
         public WeaponPose? ReadWeaponPose(IEngineMounter p_Mounter, AnimationInspectionRequest p_Request, string p_View,
             IReadOnlyList<string> p_Controllers, out AnimationInspection? p_Inspection, out string? p_Error)
         {
-            var s_Run = new Inspection(p_Mounter, p_Request);
-            p_Inspection = s_Run.Run(out p_Error);
+            var s_Run = Run(p_Mounter, p_Request, out p_Error);
+            p_Inspection = s_Run.Result;
 
             if (p_Inspection == null)
                 return null;
@@ -158,8 +158,37 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
                 {
                     Stances = p_View == "thirdPerson" && p_Controllers.Count == 0 ? Stances(s_Rig, s_Weapon) : null,
                     StanceClips = s_Standing.ArmTarget == null ? [] : s_Weapon.Clips.Where(p_Clip => p_Clip.Stance != null
-                        && Single(((ant.ClipControllerAsset)RecordOf(p_Clip.Controller).Object).Target) == s_Standing.ArmTarget).Select(p_Clip => p_Clip.Controller).ToHashSet()
+                        && Single(((ant.ClipControllerAsset)RecordOf(p_Clip.Controller).Object).Target) == s_Standing.ArmTarget).Select(p_Clip => p_Clip.Controller).ToHashSet(),
+                    AimedCamera = p_View == "firstPerson" && p_Controllers.Count == 0 ? AimedCamera(s_Rig, s_Standing.Pose, s_Weapon) : null
                 };
+            }
+
+            private JointTransform? AimedCamera(Rig p_Rig, JointTransform[] p_Hold, AnimationWeapon p_Weapon)
+            {
+                if (p_Weapon.Clips.FirstOrDefault(p_Clip => p_Clip.Action == "aim" && p_Clip.Attachment == null) is not { } s_Aim)
+                    return null;
+
+                var s_Clip = ReadClip(ClipController(s_Aim.Controller));
+                var s_Pose = (JointTransform[])p_Hold.Clone();
+                Apply(p_Rig, s_Pose, s_Clip, s_Clip.EndFrame);
+
+                var s_Camera = InModel("CameraJoint");
+                var s_Weapon = InModel("Wep_Root");
+                var s_ToWeapon = Quaternion.Conjugate(s_Weapon.Rotation);
+                return new JointTransform(s_ToWeapon * s_Camera.Rotation, Vector3.Transform(s_Camera.Translation - s_Weapon.Translation, s_ToWeapon), Vector3.One);
+
+                JointTransform InModel(string p_Joint)
+                {
+                    var s_Result = new JointTransform(Quaternion.Identity, Vector3.Zero, Vector3.One);
+
+                    for (var i = p_Rig.Index[p_Joint]; i >= 0; i = p_Rig.Joints[i].Parent)
+                    {
+                        s_Result = new JointTransform(s_Pose[i].Rotation * s_Result.Rotation,
+                            s_Pose[i].Translation + Vector3.Transform(s_Result.Translation, s_Pose[i].Rotation), Vector3.One);
+                    }
+
+                    return s_Result;
+                }
             }
 
             /// <summary>The poses of the stances that the weapon has. Some equipment has no motion for a soldier who crawls.</summary>
@@ -192,7 +221,7 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
                 Apply(p_Rig, s_Idle, s_Rifle, s_Rifle.EndFrame);
                 var s_TicksPerFrame = 1 / ((ant.ClipControllerAsset)p_Movement.Object).FPSScale;
                 var s_Weights = s_Masks.Masks.Select(p_Mask => MaskWeights((ant.BlendMaskListAsset)Single(p_Mask)!.Object)).ToList();
-                var s_Tags = m_ById.Values.Where(p_Record => s_Sequence.FreeHands.Contains(p_Record.Stored)).Select(p_Record => (ant.FloatGameStateTag)p_Record.Object).OrderBy(p_Tag => p_Tag.Time).ToList();
+                var s_Tags = m_ById.Values.Where(p_Record => p_Record.Object is ant.FloatGameStateTag && s_Sequence.FreeHands.Contains(p_Record.Stored)).Select(p_Record => (ant.FloatGameStateTag)p_Record.Object).OrderBy(p_Tag => p_Tag.Time).ToList();
 
                 return p_Frame =>
                 {

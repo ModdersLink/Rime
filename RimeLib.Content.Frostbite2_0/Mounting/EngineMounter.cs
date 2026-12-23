@@ -42,31 +42,30 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
         protected List<SuperbundleEntry> m_Superbundles = new List<SuperbundleEntry>();
         protected Catalog? m_Catalog;
 
-        protected ConcurrentDictionary<GUID, ChunkEntry> m_Chunks = new();
         protected ConcurrentDictionary<string, BundleManifest> m_Bundles = new();
         protected ConcurrentDictionary<string, CasBundleEntry> m_CasBundles = new();
 
-        private readonly ConcurrentDictionary<string, IMountedObject<IResourceVariant>> m_MountedResources = new();
-        private readonly ConcurrentDictionary<uint, string> m_MountedResourceLowerNameHashes = new();
+        private LayeredDictionary<string, IMountedObject<IResourceVariant>> m_MountedResources = new();
+        private ConcurrentDictionary<uint, string> m_MountedResourceLowerNameHashes = new();
         
-        private readonly ConcurrentDictionary<string, IMountedObject> m_MountedPartitions = new();
+        private LayeredDictionary<string, IMountedObject> m_MountedPartitions = new();
 
         // A cas bundle's dbx entries, the editor's text form of its EBX: kept so a rebuilt bundle can
         // list them as the game's does.
-        private readonly ConcurrentDictionary<string, IMountedObject> m_MountedDbx = new();
-        private readonly ConcurrentDictionary<uint, string> m_MountedPartitionsLowerNameHashes = new();
-        private readonly ConcurrentDictionary<GUID, string> m_MountedPartitionsGuids = new();
+        private LayeredDictionary<string, IMountedObject> m_MountedDbx = new();
+        private ConcurrentDictionary<uint, string> m_MountedPartitionsLowerNameHashes = new();
+        private ConcurrentDictionary<GUID, string> m_MountedPartitionsGuids = new();
 
         // Partitions mounted since the GUID index was last brought up to date. Reading a partition's
         // GUID means opening and decompressing its ebx, so it happens the first time something looks a
         // partition up by GUID, not while mounting.
-        private readonly ConcurrentQueue<(IObjectVariant Variant, string Name)> m_PendingPartitionGuids = new();
-        private readonly object m_PartitionGuidsLock = new();
+        private List<(IObjectVariant Variant, string Name, Sha1 Hash)> m_PendingPartitionGuids = new();
+        private object m_PartitionGuidsLock = new();
 
-        private readonly ConcurrentDictionary<GUID, IMountedObject<IChunkVariant>> m_MountedChunks = new();
+        private LayeredDictionary<GUID, IMountedObject<IChunkVariant>> m_MountedChunks = new();
 
-        private readonly HashSet<string> m_MountedSuperbundles = new HashSet<string>();
-        private readonly HashSet<string> m_MountedBundles = new HashSet<string>();
+        private HashSet<string> m_MountedSuperbundles = new HashSet<string>();
+        private HashSet<string> m_MountedBundles = new HashSet<string>();
 
         public async Task Mount(string p_GamePath, bool p_AutoMount, EngineType p_Type)
         {
@@ -85,6 +84,30 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
             // Do this only when in "automount" mode.
             if (p_AutoMount)
                 ParseSuperbundles();
+        }
+
+        /// <inheritdoc />
+        public IEngineMounter Copy()
+        {
+            IndexPendingPartitionGuids();
+
+            var s_Copy = (EngineMounter)MemberwiseClone();
+            s_Copy.Mounted = null;
+            s_Copy.m_Superbundles = new(m_Superbundles);
+            s_Copy.m_Bundles = new(m_Bundles);
+            s_Copy.m_CasBundles = new(m_CasBundles);
+            s_Copy.m_MountedResources = new(m_MountedResources, p_Object => p_Object.Own().Copy());
+            s_Copy.m_MountedResourceLowerNameHashes = new(m_MountedResourceLowerNameHashes);
+            s_Copy.m_MountedPartitions = new(m_MountedPartitions, p_Object => p_Object.Own().Copy());
+            s_Copy.m_MountedDbx = new(m_MountedDbx, p_Object => p_Object.Own().Copy());
+            s_Copy.m_MountedPartitionsLowerNameHashes = new(m_MountedPartitionsLowerNameHashes);
+            s_Copy.m_MountedPartitionsGuids = new(m_MountedPartitionsGuids);
+            s_Copy.m_PendingPartitionGuids = new();
+            s_Copy.m_PartitionGuidsLock = new();
+            s_Copy.m_MountedChunks = new(m_MountedChunks, p_Object => p_Object.Own().Copy());
+            s_Copy.m_MountedSuperbundles = new(m_MountedSuperbundles);
+            s_Copy.m_MountedBundles = new(m_MountedBundles);
+            return s_Copy;
         }
 
         public string GetGamePath()
@@ -471,23 +494,30 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
         /// </summary>
         private void IndexPendingPartitionGuids()
         {
-            if (m_PendingPartitionGuids.IsEmpty)
+            if (m_PendingPartitionGuids.Count == 0)
                 return;
 
             lock (m_PartitionGuidsLock)
             {
-                var s_Pending = new List<(IObjectVariant Variant, string Name)>();
-                while (m_PendingPartitionGuids.TryDequeue(out var s_Entry))
-                    s_Pending.Add(s_Entry);
+                var s_Pending = m_PendingPartitionGuids;
 
                 // Read in parallel, then apply in mount order, so a GUID shared by two partitions
-                // resolves to the one mounted last.
+                // resolves to the one mounted last. Most partitions are in many bundles: each is read once.
+                var s_Read = new ConcurrentDictionary<(string, Sha1), GUID>();
                 var s_Guids = new GUID[s_Pending.Count];
-                Parallel.For(0, s_Pending.Count, i => s_Guids[i] = EbxReader.GetPartitionGuid(s_Pending[i].Variant));
+                Parallel.For(0, s_Pending.Count, i => s_Guids[i] = s_Read.GetOrAdd((s_Pending[i].Name, s_Pending[i].Hash), _ => EbxReader.GetPartitionGuid(s_Pending[i].Variant)));
 
                 for (var i = 0; i < s_Pending.Count; i++)
                     m_MountedPartitionsGuids[s_Guids[i]] = s_Pending[i].Name;
+
+                m_PendingPartitionGuids = new();
             }
+        }
+
+        private void AddPendingPartitionGuid(IObjectVariant p_Variant, string p_Name, Sha1 p_Hash)
+        {
+            lock (m_PartitionGuidsLock)
+                m_PendingPartitionGuids.Add((p_Variant, p_Name, p_Hash));
         }
 
         public IReadOnlyDictionary<string, IMountedObject<IResourceVariant>> GetResources()
@@ -772,17 +802,9 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
 
             var s_Entry = new CasChunkEntry(p_Id, s_Hash, m_Catalog);
 
-            DbObject? s_Meta = null;
-            if (p_H32.HasValue)
-            {
-                s_Meta = new DbObject();
-                s_Meta.AddElement(new DbObjectElement("h32", p_H32.Value));
-
-                var s_Inner = new DbObject();
-                if (p_FirstMip.HasValue)
-                    s_Inner.AddElement(new DbObjectElement("firstMip", p_FirstMip.Value));
-                s_Meta.AddElement(new DbObjectElement("meta", s_Inner, false));
-            }
+            var s_Meta = p_H32.HasValue
+                ? new ChunkEntry.ChunkMetaEntry { AssetNameHash = p_H32.Value, Payload = new() { FirstMip = p_FirstMip } }
+                : null;
 
             p_Variant = new ChunkVariant(s_Entry, p_RangeStart ?? 0, p_RangeEnd,
                 p_LogicalOffset ?? 0, s_Meta, "manifest", null);
@@ -1002,15 +1024,10 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
                 s_ChunkEntry = new SbChunkEntry(p_Chunk.Id, p_Chunk.Offset!.Value, p_Chunk.Size!.Value, p_SbEntry, p_Patch);
             }
 
-            // Add to list of chunks.
-            // TODO: Remove this.
-            m_Chunks.AddOrUpdate(s_ChunkEntry.Id, s_ChunkEntry, (p_Key, p_Old) => s_ChunkEntry);
-
             // Mount.
             var s_Variant = new ChunkVariant(s_ChunkEntry, 0, null, 0, null, p_SbEntry.Name, null);
-            var s_MountedObject = new MountedObject<IChunkVariant>(s_Variant, s_ChunkEntry.Id.ToString());
 
-            m_MountedChunks.AddOrUpdate(s_ChunkEntry.Id, s_MountedObject, (p_GUID, p_MountedObject) =>
+            m_MountedChunks.AddOrUpdate(s_ChunkEntry.Id, p_GUID => new MountedObject<IChunkVariant>(s_Variant, p_GUID.ToString()), (p_GUID, p_MountedObject) =>
             {
                 p_MountedObject.Own().AddOrUpdateVariant(v => v.GetContainedSuperbundle() == p_SbEntry.Name && v.GetContainedBundle() == null, s_Variant);
                 return p_MountedObject;
@@ -1238,20 +1255,16 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
                     p_Bundle.ContainedSuperbundle.Name, p_Bundle.Bundle.Path);
 
                 // Mount.
-                var s_MountedObject = new MountedObject<IResourceVariant>(s_Variant, s_Resource.Name);
+                var s_Name = Shared.Name(s_Resource.Name.ToLowerInvariant());
 
-                m_MountedResources.AddOrUpdate(s_Resource.Name.ToLowerInvariant(), s_MountedObject, (p_GUID, p_MountedObject) =>
+                m_MountedResources.AddOrUpdate(s_Name, _ => new MountedObject<IResourceVariant>(s_Variant, s_Resource.Name), (p_GUID, p_MountedObject) =>
                 {
                     // If this was already mounted, just add the variant.
                     p_MountedObject.Own().AddVariant(s_Variant);
                     return p_MountedObject;
                 });
 
-                m_MountedResourceLowerNameHashes.AddOrUpdate(
-                    RimeLib.Frostbite.Utils.HashQuickLowerCase(s_Resource.Name),
-                    s_Resource.Name.ToLowerInvariant(),
-                    (_, _) => s_Resource.Name.ToLowerInvariant()
-                );
+                m_MountedResourceLowerNameHashes[RimeLib.Frostbite.Utils.HashQuickLowerCase(s_Resource.Name)] = s_Name;
             }
 
             // Mount all chunks.
@@ -1259,11 +1272,11 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
                 for (var i = 0; i < p_Bundle.Bundle.ChunkEntries.Length; i++)
                 {
                     var s_Chunk = p_Bundle.Bundle.ChunkEntries[i];
-                    DbObject? s_Meta = null;
+                    ChunkEntry.ChunkMetaEntry? s_Meta = null;
 
                     // If we have any meta, set it.
                     if (p_Bundle.Bundle.ChunkMeta is not null && p_Bundle.Bundle.ChunkMeta.Length > i)
-                        s_Meta = DbObjectConverter.ToDbObject(p_Bundle.Bundle.ChunkMeta[i]);
+                        s_Meta = p_Bundle.Bundle.ChunkMeta[i];
 
                     // Create variant. Prefer catalog instead of inline. ContainsEntry seems expensive
                     IReadableObjectWithHash? s_Readable = null;
@@ -1279,9 +1292,7 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
                         p_Bundle.Bundle.Path);
 
                     // Mount.
-                    var s_MountedObject = new MountedObject<IChunkVariant>(s_Variant, s_Chunk.Id.ToString());
-
-                    m_MountedChunks.AddOrUpdate(s_Chunk.Id, s_MountedObject, (p_GUID, p_MountedObject) =>
+                    m_MountedChunks.AddOrUpdate(s_Chunk.Id, p_GUID => new MountedObject<IChunkVariant>(s_Variant, p_GUID.ToString()), (p_GUID, p_MountedObject) =>
                     {
                         // If this was already mounted, just add the variant.
                         p_MountedObject.Own().AddVariant(s_Variant);
@@ -1294,8 +1305,7 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
             {
                 var s_DbxReadable = new DbxReadable(s_Dbx, m_Catalog);
                 var s_DbxVariant = new ObjectVariant(s_DbxReadable, p_Bundle.ContainedSuperbundle.Name, p_Bundle.Bundle.Path);
-                var s_DbxObject = new MountedObject(s_DbxVariant, s_Dbx.Name);
-                m_MountedDbx.AddOrUpdate(s_Dbx.Name.ToLowerInvariant(), s_DbxObject, (_, p_Existing) =>
+                m_MountedDbx.AddOrUpdate(Shared.Name(s_Dbx.Name.ToLowerInvariant()), _ => new MountedObject(s_DbxVariant, s_Dbx.Name), (_, p_Existing) =>
                 {
                     p_Existing.Own().AddVariant(s_DbxVariant);
                     return p_Existing;
@@ -1308,22 +1318,18 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
                 var s_Variant = CreatePartitionVariant(p_Bundle, s_Partition);
 
                 // Mount.
-                var s_MountedObject = new MountedObject(s_Variant, s_Partition.Name);
+                var s_Name = Shared.Name(s_Partition.Name.ToLowerInvariant());
 
-                m_MountedPartitions.AddOrUpdate(s_Partition.Name.ToLowerInvariant(), s_MountedObject, (p_GUID, p_MountedObject) =>
+                m_MountedPartitions.AddOrUpdate(s_Name, _ => new MountedObject(s_Variant, s_Partition.Name), (p_GUID, p_MountedObject) =>
                 {
                     // If this was already mounted, just add the variant.
                     p_MountedObject.Own().AddVariant(s_Variant);
                     return p_MountedObject;
                 });
 
-                m_MountedPartitionsLowerNameHashes.AddOrUpdate(
-                    RimeLib.Frostbite.Utils.HashQuickLowerCase(s_Partition.Name),
-                    s_Partition.Name.ToLowerInvariant(),
-                    (_, _) => s_Partition.Name.ToLowerInvariant()
-                );
+                m_MountedPartitionsLowerNameHashes[RimeLib.Frostbite.Utils.HashQuickLowerCase(s_Partition.Name)] = s_Name;
 
-                m_PendingPartitionGuids.Enqueue((s_Variant, s_Partition.Name.ToLowerInvariant()));
+                AddPendingPartitionGuid(s_Variant, s_Name, s_Partition.Hash);
             }
 
             
@@ -1340,20 +1346,16 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
                     p_Bundle.ContainedSuperbundle.Name, p_Bundle.ContainedBundle.Id);
 
                 // Mount.
-                var s_MountedObject = new MountedObject<IResourceVariant>(s_Variant, s_Resource.Name);
+                var s_Name = Shared.Name(s_Resource.Name.ToLowerInvariant());
 
-                m_MountedResources.AddOrUpdate(s_Resource.Name.ToLowerInvariant(), s_MountedObject, (p_GUID, p_MountedObject) =>
+                m_MountedResources.AddOrUpdate(s_Name, _ => new MountedObject<IResourceVariant>(s_Variant, s_Resource.Name), (p_GUID, p_MountedObject) =>
                 {
                     // If this was already mounted, just add the variant.
                     p_MountedObject.Own().AddVariant(s_Variant);
                     return p_MountedObject;
                 });
 
-                m_MountedResourceLowerNameHashes.AddOrUpdate(
-                    RimeLib.Frostbite.Utils.HashQuickLowerCase(s_Resource.Name),
-                    s_Resource.Name.ToLowerInvariant(),
-                    (_, _) => s_Resource.Name.ToLowerInvariant()
-                );
+                m_MountedResourceLowerNameHashes[RimeLib.Frostbite.Utils.HashQuickLowerCase(s_Resource.Name)] = s_Name;
             }
 
             // Mount all chunks.
@@ -1361,13 +1363,11 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
             foreach (var s_Chunk in p_Bundle.Chunks)
             {
                 // Create variant.
-                var s_Variant = new ChunkVariant(s_Chunk, s_Chunk.RangeStart, s_Chunk.RangeEnd, s_Chunk.LogicalOffset, s_Chunk.Meta != null ? DbObjectConverter.ToDbObject(s_Chunk.Meta) : null,
+                var s_Variant = new ChunkVariant(s_Chunk, s_Chunk.RangeStart, s_Chunk.RangeEnd, s_Chunk.LogicalOffset, s_Chunk.Meta,
                     p_Bundle.ContainedSuperbundle.Name, p_Bundle.ContainedBundle.Id);
 
                 // Mount.
-                var s_MountedObject = new MountedObject<IChunkVariant>(s_Variant, s_Chunk.Id.ToString());
-
-                m_MountedChunks.AddOrUpdate(s_Chunk.Id, s_MountedObject, (p_GUID, p_MountedObject) =>
+                m_MountedChunks.AddOrUpdate(s_Chunk.Id, p_GUID => new MountedObject<IChunkVariant>(s_Variant, p_GUID.ToString()), (p_GUID, p_MountedObject) =>
                 {
                     // If this was already mounted, just add the variant.
                     p_MountedObject.Own().AddVariant(s_Variant);
@@ -1381,22 +1381,18 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
                 var s_Variant = CreatePartitionVariant(p_Bundle, s_Partition);
 
                 // Mount.
-                var s_MountedObject = new MountedObject(s_Variant, s_Partition.Name);
+                var s_Name = Shared.Name(s_Partition.Name.ToLowerInvariant());
 
-                m_MountedPartitions.AddOrUpdate(s_Partition.Name.ToLowerInvariant(), s_MountedObject, (p_GUID, p_MountedObject) =>
+                m_MountedPartitions.AddOrUpdate(s_Name, _ => new MountedObject(s_Variant, s_Partition.Name), (p_GUID, p_MountedObject) =>
                 {
                     // If this was already mounted, just add the variant.
                     p_MountedObject.Own().AddVariant(s_Variant);
                     return p_MountedObject;
                 });
 
-                m_MountedPartitionsLowerNameHashes.AddOrUpdate(
-                    RimeLib.Frostbite.Utils.HashQuickLowerCase(s_Partition.Name),
-                    s_Partition.Name.ToLowerInvariant(),
-                    (_, _) => s_Partition.Name.ToLowerInvariant()
-                );
+                m_MountedPartitionsLowerNameHashes[RimeLib.Frostbite.Utils.HashQuickLowerCase(s_Partition.Name)] = s_Name;
 
-                m_PendingPartitionGuids.Enqueue((s_Variant, s_Partition.Name.ToLowerInvariant()));
+                AddPendingPartitionGuid(s_Variant, s_Name, s_Partition.Hash);
             }
 
             return true;

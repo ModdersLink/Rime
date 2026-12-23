@@ -100,6 +100,11 @@ public sealed class TerrainLayerMask
 
     public bool IsLeaf { get; set; }
 
-    /// <summary>Which cells of the part the layer covers at all, a bit per cell of each grid level.</summary>
+    /// <summary>Which cells of the part the layer covers at all, a bit per cell of each grid level, the coarsest level first.</summary>
     public byte[] CoverageGridStack { get; set; } = [];
+
+    public const int CoverageGridLevels = 4;
+
+    /// <summary>The bit of a cell in <see cref="CoverageGridStack"/>. Level l has 2^l cells per side, as TerrainTextureGenerator and TerrainBuildJob read it.</summary>
+    public static int CoverageBit(int p_Level, int p_X, int p_Z) => ((1 << (2 * p_Level)) - 1) / 3 + (p_Z << p_Level) + p_X;
 }

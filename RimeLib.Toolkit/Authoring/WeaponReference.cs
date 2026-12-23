@@ -17,10 +17,17 @@ public sealed record WeaponReferenceRequest(string Level, string Subject, string
 /// with the weapon at the hip. The rest pose of the weapon's joints is the weapon's own space at the origin.
 /// <see cref="ClipJoints"/> lists the joints that a new motion of this view has to provide, and <see cref="Clips"/> all
 /// motions the game plays for the weapon in this view. <see cref="WeaponWords"/> has the words of their labels.
-/// <see cref="Stances"/> is there in third person together with the model.
+/// <see cref="Stances"/> is there in third person together with the model. <see cref="Version"/> is <see cref="CurrentVersion"/>.
 /// </summary>
-public sealed record WeaponReference(string Weapon, string View, WeaponReferenceCamera Camera, List<string> ClipJoints,
-    List<WeaponReferenceClip> Clips, WeaponWords WeaponWords, List<string> Notes, byte[]? Model, WeaponReferenceStances? Stances);
+public sealed record WeaponReference(int Version, string Weapon, string View, WeaponReferenceCamera Camera, List<string> ClipJoints,
+    List<WeaponReferenceClip> Clips, WeaponWords WeaponWords, List<string> Notes, byte[]? Model, WeaponReferenceStances? Stances)
+{
+    /// <summary>
+    /// Raise it with VERSION of the Blender add-on and WeaponReceive.VERSION of MapEditor when what they send to each other for a
+    /// weapon changes: this report, or the models and motions that <see cref="AssetBuild"/> reads.
+    /// </summary>
+    public const int CurrentVersion = 1;
+}
 
 /// <summary>
 /// The poses of a soldier by his stance: stand, crouch, prone and crawl. A pose has one sample for each of
@@ -35,8 +42,11 @@ public sealed record WeaponReferenceStances(List<string> Joints, Dictionary<stri
 /// </summary>
 public sealed record WeaponReferenceStance(List<float> Below, List<float> Ready);
 
-/// <summary>The camera of a view: the joint it follows and its vertical field of view in degrees at the hip and aimed.</summary>
-public sealed record WeaponReferenceCamera(string Joint, float FieldOfView, float AimedFieldOfView);
+/// <summary>
+/// The camera of a view: the joint it follows and its vertical field of view in degrees at the hip and aimed.
+/// <see cref="Aimed"/> is in first person the sample of the joint in the space of Wep_Root while the player aims with the iron sights.
+/// </summary>
+public sealed record WeaponReferenceCamera(string Joint, float FieldOfView, float AimedFieldOfView, float[]? Aimed);
 
 /// <summary>
 /// A motion of the weapon. <see cref="Label"/> is what to call it in a list, <see cref="Name"/> what the game calls it.

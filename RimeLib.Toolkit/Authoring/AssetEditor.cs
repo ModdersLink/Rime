@@ -225,7 +225,8 @@ public static class AssetEditor
         var s_Max = new JsonNode?[3];
         foreach (var s_Part in Objects(p_Document["parts"]))
         {
-            var s_Positions = (JsonArray)s_Part["positions"]!;
+            var s_Positions = s_Part["positions"] as JsonArray ??
+                new JsonArray(AssetDocument.Numbers<float>(s_Part["positions"])!.Select(p_V => (JsonNode)(double)p_V).ToArray());
             for (var i = 0; i < s_Positions.Count; i++)
             {
                 var s_Value = s_Positions[i]!.GetValue<double>();

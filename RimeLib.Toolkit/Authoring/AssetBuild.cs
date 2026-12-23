@@ -41,7 +41,7 @@ public static partial class AssetBuild
             return new MeshInput(p_Asset.MeshName, p_Asset.Parts, s_Slots, MeshKind.Composite);
 
         if (p_Asset.Bones.Length == 0)
-            return new MeshInput(p_Asset.MeshName, p_Asset.Parts, s_Slots);
+            return new MeshInput(p_Asset.MeshName, p_Asset.Parts, s_Slots, IsReticle: p_Asset.IsReticle);
 
         return new MeshInput(p_Asset.MeshName, p_Asset.Parts, s_Slots, MeshKind.Skinned, p_Joints);
     }
@@ -58,7 +58,7 @@ public static partial class AssetBuild
     {
         var s_Input = MeshInput(p_Asset, p_Joints);
         var s_Codec = EngineInterfaceRegistry.Create<IMeshSetCodec>(p_Engine);
-        if (s_Codec.AuthoredFormat(s_Input.Kind) is null)
+        if (s_Codec.AuthoredFormat(s_Input.Kind, s_Input.IsReticle) is null)
             throw new BuildException(BuildError.Unsupported, $"This engine has no mesh writer. Build for {EngineType.Frostbite2_0}.", Field: "parts");
 
         MeshSetModel s_Model;
@@ -180,16 +180,18 @@ public static partial class AssetBuild
 
     /// <summary>The binding of every material slot, in slot order, and the outputs of the private surfaces.</summary>
     static MaterialsResult Materials(AssetDocument p_Asset, IEngineMounter p_Mounter, AssetTarget p_Target, IAssetPartitions p_Partitions,
-        MeshSummary p_Mesh)
+        Task<MeshResult> p_Mesh)
     {
         var s_Codec = EngineInterfaceRegistry.Create<ISurfaceCodec>(p_Mounter.GetEngineType());
+        var s_Private = p_Asset.Materials.Where(p_M => p_Target.Override("surface/" + p_M.Id) == null).ToList();
 
-        // An image takes most of the time of its material, so the images are read side by side, each once.
-        var s_TextureTasks = p_Asset.Materials.Where(p_M => p_M.Texture != null && p_Target.Override("surface/" + p_M.Id) == null)
+        // The images, the mesh and the shader database take most of the time, so they are made side by side, each image once.
+        var s_TextureTasks = s_Private.Where(p_M => p_M.Texture != null)
             .DistinctBy(p_M => p_M.Texture).ToDictionary(p_M => p_M.Texture!, p_M => Task.Run(() => Texture(p_Asset, p_Partitions, p_M)));
+        var s_Declarations = p_Mesh.GetAwaiter().GetResult().Summary.Declarations;
+        var s_SurfacesTask = s_Private.Count > 0 ? Task.Run(() => BuildPrivateSurfaces(p_Asset, p_Mounter, p_Target, s_Private, s_Declarations)) : null;
 
         var s_Bindings = new List<MaterialBinding>();
-        var s_Private = new List<AssetMaterial>();
         var s_Textures = new Dictionary<Guid, TextureData>();
         foreach (var s_Material in p_Asset.Materials)
         {
@@ -207,7 +209,6 @@ public static partial class AssetBuild
                 }
 
                 s_Bindings.Add(s_Binding);
-                s_Private.Add(s_Material);
                 continue;
             }
 
@@ -223,7 +224,7 @@ public static partial class AssetBuild
                     $"Remove the override \"{s_Key}\" to build a private surface, or remove the texture.", Slot: s_Material.Id, Field: s_Field);
 
             var s_Surface = p_Partitions.Surface(p_Mounter, p_Target, s_Material.Id, s_Name);
-            var s_Check = s_Codec.Check(p_Mounter, new SurfaceRequest(s_Surface.Selected, p_Mesh.Declarations, p_Target.Bundles));
+            var s_Check = s_Codec.Check(p_Mounter, new SurfaceRequest(s_Surface.Selected, s_Declarations, p_Target.Bundles));
             if (s_Check.Problems.Count > 0)
                 throw new BuildException(BuildError.OverrideInvalid,
                     $"Surface {s_Name} cannot draw material {s_Material.Name}: {string.Join("; ", s_Check.Problems)}.",
@@ -234,9 +235,9 @@ public static partial class AssetBuild
 
         var s_Resources = s_Textures.Values.Select(p_T => p_T.Resource).ToList();
         var s_Templates = new List<SurfaceTemplate>();
-        if (s_Private.Count > 0)
+        if (s_SurfacesTask != null)
         {
-            var s_Surfaces = BuildPrivateSurfaces(p_Asset, p_Mounter, p_Target, s_Private, p_Mesh.Declarations);
+            var s_Surfaces = s_SurfacesTask.GetAwaiter().GetResult();
             s_Resources.Add(p_Partitions.ShaderDatabase(p_Asset, s_Surfaces.Data));
             s_Templates.AddRange(s_Surfaces.Templates);
         }
@@ -305,7 +306,7 @@ public static partial class AssetBuild
 
         var s_Codec = EngineInterfaceRegistry.Create<ISurfaceCodec>(p_Mounter.GetEngineType());
         var s_Request = new SurfaceDatabaseRequest(p_Materials.Select(p_M => PrivateSurface(p_Asset, p_M, s_Codec.DiffuseParameter)).ToList(), p_Declarations.ToList(),
-            p_Target.Bundles, p_Target.Level);
+            p_Target.Bundles, p_Target.Level, p_Asset.IsReticle);
         try
         {
             return s_Codec.Build(p_Mounter, s_Request);
@@ -428,7 +429,7 @@ public static partial class AssetBuild
 
         var s_Partitions = EngineInterfaceRegistry.Create<IAssetPartitions>(s_Engine);
         var s_Target = RequireMountedTarget(p_Asset, p_Mounter, s_Partitions);
-        var s_Materials = Materials(p_Asset, p_Mounter, s_Target, s_Partitions, s_Mesh.Summary);
+        var s_Materials = Materials(p_Asset, p_Mounter, s_Target, s_Partitions, Task.FromResult(s_Mesh));
         return Link(p_Asset, p_Mounter, s_Target, s_Partitions, s_Mesh, s_Physics, s_Rig, s_Animation, s_Materials, p_Output);
     }
 

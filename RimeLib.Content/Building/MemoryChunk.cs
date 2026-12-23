@@ -13,8 +13,13 @@ namespace RimeLib.Content.Building
         private readonly int? m_AssetNameHash;
 
         public MemoryChunk(byte[] p_Data, DbObject? p_Meta, int? p_AssetNameHash)
+            : this(new SpooledBytes(p_Data), p_Meta, p_AssetNameHash)
         {
-            m_Data = new SpooledBytes(p_Data);
+        }
+
+        public MemoryChunk(SpooledBytes p_Data, DbObject? p_Meta, int? p_AssetNameHash)
+        {
+            m_Data = p_Data;
             m_Meta = p_Meta;
             m_AssetNameHash = p_AssetNameHash;
         }

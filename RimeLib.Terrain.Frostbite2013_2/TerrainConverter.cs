@@ -57,7 +57,7 @@ public class TerrainConverter : ITerrainConverter
         var s_Name = p_Name.EndsWith(c_StreamingTreeSuffix, StringComparison.Ordinal) ? p_Name[..^c_StreamingTreeSuffix.Length] + c_Frostbite2StreamingTreeSuffix : p_Name;
         var (s_Tree, s_Chunks) = EngineInterfaceRegistry.Create<ITerrainWriter>(p_Target).Encode(s_Layers, s_Name);
         p_Log.WriteLine($"TERRAIN {p_Name}: {s_Layers.Height.Width}x{s_Layers.Height.Height} heights every {s_Layers.Height.Spacing} m, " +
-            $"{s_Layers.Holes?.Count(p_H => p_H) ?? 0} hole sample(s); {s_Tree.Length} bytes and {s_Chunks.Count} chunk(s) of {s_Chunks.Sum(p_C => (long)p_C.Data.Length)} bytes.");
-        return new ConvertedTerrainResource(s_Name, ResourceType.TerrainStreamingTree, s_Tree, s_Chunks);
+            $"{s_Layers.Holes?.Count(p_H => p_H) ?? 0} hole sample(s); {s_Tree.Length} bytes and {s_Chunks.Count} chunk(s) of {s_Chunks.Sum(p_C => p_C.Data.Length)} bytes.");
+        return new ConvertedTerrainResource(s_Name, ResourceType.TerrainStreamingTree, s_Tree, s_Chunks.Select(p_C => (p_C.Id, p_C.Data.ToArray())).ToList());
     }
 }
