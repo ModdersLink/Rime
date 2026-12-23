@@ -368,6 +368,9 @@ internal class Program
             s_Builder.AppendLine();
             s_Builder.AppendLine("\t{");
 
+            // Unions are nested in the interface ahead of its properties, so they're written apart and joined at the end
+            var s_Unions = new StringBuilder();
+            var s_Properties = new StringBuilder();
             var s_First = true;
 
             foreach (var s_Field in s_Class.Fields)
@@ -408,10 +411,12 @@ internal class Program
 
                     if (s_Resolution == ConflictResolution.Union)
                     {
-                        s_PropertyType = CleanIdentifier(s_Class.Name, $"class '{s_Class.Name}'") +
-                                         CleanIdentifier(s_Field.Name, $"field '{s_Class.Name}.{s_Field.Name}'") + "Union";
+                        s_PropertyType = CleanIdentifier(s_Field.Name, $"field '{s_Class.Name}.{s_Field.Name}'") + "Union";
 
-                        AddFile(s_PropertyType, $"{s_PropertyType}.cs", CreateUnion(s_PropertyType, $"{s_Class.Name}.{s_Field.Name}", s_Choices));
+                        if (s_Unions.Length > 0)
+                            s_Unions.AppendLine();
+
+                        AppendUnion(s_Unions, s_PropertyType, $"{s_Class.Name}.{s_Field.Name}", s_Choices);
                     }
                     else
                     {
@@ -434,18 +439,24 @@ internal class Program
                 var s_PropertyName = Identifier(s_Field.Name, $"field '{s_Class.Name}.{s_Field.Name}'");
 
                 if (!s_First)
-                    s_Builder.AppendLine();
+                    s_Properties.AppendLine();
 
                 s_First = false;
 
-                s_Builder.AppendLine($"\t\t/// <remarks>{s_Field.Name}: {s_TypesDescription}.</remarks>");
-                s_Builder.AppendLine($"\t\t{(s_Hides ? "new " : string.Empty)}{s_PropertyType} {s_PropertyName}");
-                s_Builder.AppendLine("\t\t{");
-                s_Builder.AppendLine("\t\t\tget => throw new NotImplementedException();");
-                s_Builder.AppendLine("\t\t\tset => throw new NotImplementedException();");
-                s_Builder.AppendLine("\t\t}");
+                s_Properties.AppendLine($"\t\t/// <remarks>{s_Field.Name}: {s_TypesDescription}.</remarks>");
+                s_Properties.AppendLine($"\t\t{(s_Hides ? "new " : string.Empty)}{s_PropertyType} {s_PropertyName}");
+                s_Properties.AppendLine("\t\t{");
+                s_Properties.AppendLine("\t\t\tget => throw new NotImplementedException();");
+                s_Properties.AppendLine("\t\t\tset => throw new NotImplementedException();");
+                s_Properties.AppendLine("\t\t}");
             }
 
+            s_Builder.Append(s_Unions);
+
+            if (s_Unions.Length > 0 && s_Properties.Length > 0)
+                s_Builder.AppendLine();
+
+            s_Builder.Append(s_Properties);
             s_Builder.AppendLine("\t}");
             s_Builder.AppendLine("}");
 
@@ -721,25 +732,20 @@ internal class Program
     private static string XmlText(string p_Text) => p_Text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
 
     /// <summary>
-    /// A C# 15 union declaration holding any of the types the games give a field.
+    /// Appends a C# 15 union declaration, nested in the field's interface, holding any of the types the games give the field.
     /// </summary>
-    private static string CreateUnion(string p_UnionName, string p_Field, IReadOnlyList<(string Description, string PropertyType)> p_Choices)
+    private static void AppendUnion(StringBuilder p_Builder, string p_UnionName, string p_Field, IReadOnlyList<(string Description, string PropertyType)> p_Choices)
     {
-        var s_Builder = new StringBuilder();
-        AppendFileHeader(s_Builder);
-        s_Builder.AppendLine("\t/// <summary>");
-        s_Builder.AppendLine($"\t/// The type of {p_Field}, which differs between games.");
-        s_Builder.AppendLine("\t/// </summary>");
-        s_Builder.AppendLine("\t/// <remarks>");
+        p_Builder.AppendLine("\t\t/// <summary>");
+        p_Builder.AppendLine($"\t\t/// The type of {p_Field}, which differs between games.");
+        p_Builder.AppendLine("\t\t/// </summary>");
+        p_Builder.AppendLine("\t\t/// <remarks>");
 
         foreach (var (s_Description, s_PropertyType) in p_Choices)
-            s_Builder.AppendLine($"\t/// {XmlText(s_PropertyType)}: {XmlText(s_Description)}.<br/>");
+            p_Builder.AppendLine($"\t\t/// {XmlText(s_PropertyType)}: {XmlText(s_Description)}.<br/>");
 
-        s_Builder.AppendLine("\t/// </remarks>");
-        s_Builder.AppendLine($"\tpublic union {p_UnionName}({string.Join(", ", UnionCases(p_Choices))});");
-        s_Builder.AppendLine("}");
-
-        return s_Builder.ToString();
+        p_Builder.AppendLine("\t\t/// </remarks>");
+        p_Builder.AppendLine($"\t\tpublic union {p_UnionName}({string.Join(", ", UnionCases(p_Choices))});");
     }
 
     /// <summary>
