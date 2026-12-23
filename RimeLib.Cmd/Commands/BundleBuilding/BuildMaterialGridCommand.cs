@@ -75,7 +75,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
             // Every grid in the game.
             var s_Grids = s_Mounter.GetPartitions().Keys.Select(p_N => p_N.ToLowerInvariant())
-                .Where(p_N => p_N.Contains("materialgrid")).Distinct()
+                .Where(p_N => p_N.Contains("materialgrid")).Distinct().AsParallel().AsOrdered()
                 .Select(p_N => (Name: p_N, Grid: Parse(p_N))).Where(p_G => p_G.Grid != null && s_Rules.GetMaterials(p_G.Grid!).Count > 0).ToList();
             if (s_Grids.Count == 0)
             {

@@ -170,6 +170,7 @@ public partial class SurfaceCodec : ISurfaceCodec
                 TextureType = Enum.Parse<TextureType>(p_B.Fields!["type"]),
                 Required = bool.Parse(p_B.Fields["required"])
             }).ToArray();
+        s_Block.Textures = s_Block.Textures.Where(p_T => p_Bindings.Any(p_B => p_B is { Kind: "texture", Block: "solution" } && p_B.Slot == p_T.Index)).ToArray();
         return s_Block;
     }
 }

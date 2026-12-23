@@ -48,6 +48,9 @@ namespace RimeLib.Content.Mounting
         /// <summary>This variant with other chunk meta: the same stored bytes and range, shipped with the meta given
         /// (the owner's entry of a bundle's chunk meta table, which is keyed by name hash).</summary>
         IChunkVariant WithMeta(DbObject p_Meta) => this;
+
+        /// <summary>This variant with the stored bytes of another copy of the chunk, and its own range and meta.</summary>
+        IChunkVariant WithPayload(IChunkVariant p_Copy) => this;
     }
 
     /// <summary>
@@ -331,5 +334,11 @@ namespace RimeLib.Content.Mounting
         /// <param name="p_AutoMount">Whether to automatically mount the contained bundles.</param>
         /// <returns></returns>
         Task MountStandaloneSuperbundle(string p_Name, string p_Path, bool p_AutoMount);
+
+        /// <summary>
+        /// A mounter with the same content, which goes its own way from here: what is mounted in one of the two later is not
+        /// in the other.
+        /// </summary>
+        IEngineMounter Copy() => throw new System.NotSupportedException($"The mounter of {GetEngineType()} cannot be copied.");
     }
 }

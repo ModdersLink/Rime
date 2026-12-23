@@ -37,7 +37,7 @@ public class MeshSetCodec : IMeshSetCodec
 
     public int PartMaskSize => MeshLayout.PartMaskSize;
 
-    public (VertexLayout Layout, int MaxPaletteBones)? AuthoredFormat(MeshKind p_Kind) => null;
+    public (VertexLayout Layout, int MaxPaletteBones)? AuthoredFormat(MeshKind p_Kind, bool p_IsReticle = false) => null;
 
     public MeshSetModel Decode(MeshSetPayload p_Payload)
     {

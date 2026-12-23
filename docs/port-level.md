@@ -27,7 +27,7 @@ The arguments of `port_level` are:
 
 To see or change a single step, list the commands, copy them into a file after the two `mount_game` lines and run that.
 
-Operation Locker takes 7 to 8 minutes and 8 GB of memory with the .NET settings `DOTNET_gcServer=0`, `DOTNET_GCConserveMemory=5` and `DOTNET_GCgen0size=0x8000000`. The defaults have not been measured. A build also keeps about 4 GB in `rime-*.tmp` files in the temporary folder, which it deletes at the end.
+Operation Locker takes about 4 minutes and 9 GB of memory the first time (Linux, 8 processors). Later builds take the translated shaders from the cache and need 1 to 2 minutes and 7 GB. A build also keeps about 4 GB in `rime-*.tmp` files in the temporary folder, which it deletes at the end.
 
 ## What it reads
 

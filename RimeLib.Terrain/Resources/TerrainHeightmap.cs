@@ -1,7 +1,9 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using RimeLib.Json;
 
@@ -55,10 +57,8 @@ public sealed class TerrainHeightmap
         var s_U = (p_X - MinX) / Spacing;
         var s_V = (p_Z - MinZ) / Spacing;
 
-        // Positions computed in single precision land a hair off the grid.
-        const double c_Snap = 1e-4;
-        s_U = SnapToGrid(s_U, c_Snap);
-        s_V = SnapToGrid(s_V, c_Snap);
+        s_U = SnapToGrid(s_U, Snap);
+        s_V = SnapToGrid(s_V, Snap);
 
         if (s_U < 0 || s_V < 0 || s_U > Width - 1 || s_V > Height - 1)
             return false;
@@ -75,6 +75,9 @@ public sealed class TerrainHeightmap
         p_Value = s_Row0 + (s_Row1 - s_Row0) * s_Fz;
         return true;
     }
+
+    /// <summary>Positions computed in single precision land this much of a sample off the grid.</summary>
+    internal const double Snap = 1e-4;
 
     private double At(int p_X, int p_Z) => Samples[p_Z * Width + p_X];
 
@@ -127,7 +130,7 @@ public sealed class TerrainHeightmap
                 Terrain = p_Terrain,
             };
 
-            if ((long)s_Map.Width * s_Map.Height <= c_MaxSamples)
+            if ((long)s_Map.Width * s_Map.Height <= (p_Spacing is null ? c_MaxSamples : c_MaxRequestedSamples))
                 break;
 
             if (p_Spacing is not null)
@@ -140,8 +143,8 @@ public sealed class TerrainHeightmap
             throw new InvalidDataException("The bounds hold fewer than two samples on a side.");
 
         s_Map.Samples = new ushort[s_Map.Width * s_Map.Height];
-        var s_Covered = new bool[s_Map.Samples.Length];
-        var s_OnTileSample = new bool[s_Map.Samples.Length];
+        var s_Covered = new BitArray(s_Map.Samples.Length);
+        var s_OnTileSample = new BitArray(s_Map.Samples.Length);
         var s_Upsampled = new SortedSet<double>();
 
         // Coarsest first, so that finer tiles overwrite the samples they share. A tile's border samples are source
@@ -162,7 +165,13 @@ public sealed class TerrainHeightmap
             }
         }
 
-        var s_Holes = s_Covered.Count(p_C => !p_C);
+        var s_Holes = 0;
+        for (var i = 0; i < s_Covered.Length; ++i)
+        {
+            if (!s_Covered[i])
+                ++s_Holes;
+        }
+
         var s_Notes = new List<string>();
         if (s_Upsampled.Count > 0)
             s_Notes.Add($"Tiles with {string.Join(", ", s_Upsampled.Select(p_S => p_S + " m"))} spacing were interpolated to {s_Spacing} m.");
@@ -175,11 +184,14 @@ public sealed class TerrainHeightmap
         return s_Map;
     }
 
-    /// <summary>Most samples in one heightmap: 8193² (8192 intervals), 128 MiB of samples.</summary>
+    /// <summary>Most samples in one heightmap without a requested spacing: 8193² (8192 intervals), 128 MiB of samples.</summary>
     private const long c_MaxSamples = 8193L * 8193L;
 
+    /// <summary>Most samples with a requested spacing: 32 km every 2 m, the largest terrain a level has.</summary>
+    private const long c_MaxRequestedSamples = 16385L * 16385L;
+
     /// <summary>Writes the tile's heights onto every grid sample inside its box. False when none is.</summary>
-    private bool Fill(TerrainSurfaceTile p_Tile, TerrainSurface p_Surface, bool[] p_Covered, bool[] p_OnTileSample)
+    private bool Fill(TerrainSurfaceTile p_Tile, TerrainSurface p_Surface, BitArray p_Covered, BitArray p_OnTileSample)
     {
         var s_Side = p_Surface.SamplesPerSide;
         var s_Border = p_Surface.BorderWidth;
@@ -220,7 +232,7 @@ public sealed class TerrainHeightmap
     }
 
     /// <summary>Writes the tile's border samples onto the grid samples they sit on exactly, where no tile sample is.</summary>
-    private void FillBorder(TerrainSurfaceTile p_Tile, TerrainSurface p_Surface, bool[] p_OnTileSample)
+    private void FillBorder(TerrainSurfaceTile p_Tile, TerrainSurface p_Surface, BitArray p_OnTileSample)
     {
         var s_Side = p_Surface.SamplesPerSide;
         var s_Border = p_Surface.BorderWidth;
@@ -276,14 +288,7 @@ public sealed class TerrainHeightmap
         var s_Raw = Path.ChangeExtension(p_Path, ".r16");
         var s_Json = Path.ChangeExtension(p_Path, ".json");
 
-        var s_Bytes = new byte[Samples.Length * 2];
-        for (var i = 0; i < Samples.Length; ++i)
-        {
-            s_Bytes[i * 2] = (byte)Samples[i];
-            s_Bytes[i * 2 + 1] = (byte)(Samples[i] >> 8);
-        }
-
-        File.WriteAllBytes(s_Raw, s_Bytes);
+        File.WriteAllBytes(s_Raw, MemoryMarshal.AsBytes(Samples.AsSpan()));
 
         var (s_MinHeight, s_MaxHeight) = HeightRange();
         File.WriteAllText(s_Json, JsonSerializer.Serialize(new Sidecar
@@ -311,6 +316,15 @@ public sealed class TerrainHeightmap
     /// fallback's units.
     /// </summary>
     public static TerrainHeightmap Read(string p_Path, TerrainHeightmap? p_Fallback = null)
+    {
+        var s_File = Open(p_Path, p_Fallback);
+        var s_Map = s_File.Rows(0, s_File.Map.Height);
+        s_Map.Terrain = s_File.Map.Terrain;
+        return s_Map;
+    }
+
+    /// <summary><see cref="Read"/> without the samples.</summary>
+    public static TerrainHeightmapFile Open(string p_Path, TerrainHeightmap? p_Fallback = null)
     {
         var s_JsonPath = Path.ChangeExtension(p_Path, ".json");
         TerrainHeightmap s_Map;
@@ -356,18 +370,14 @@ public sealed class TerrainHeightmap
             throw new InvalidDataException($"{p_Path} has no {Path.GetFileName(s_JsonPath)} beside it to place it.");
         }
 
-        var s_Bytes = File.ReadAllBytes(s_RawPath);
-        if (s_Bytes.Length != (long)s_Map.Width * s_Map.Height * 2)
+        var s_Length = new FileInfo(s_RawPath).Length;
+        if (s_Length != (long)s_Map.Width * s_Map.Height * 2)
         {
-            throw new InvalidDataException($"{Path.GetFileName(s_RawPath)} has {s_Bytes.Length} bytes; a {s_Map.Width}x{s_Map.Height} " +
+            throw new InvalidDataException($"{Path.GetFileName(s_RawPath)} has {s_Length} bytes; a {s_Map.Width}x{s_Map.Height} " +
                                            $"heightmap of 16-bit samples has {(long)s_Map.Width * s_Map.Height * 2}.");
         }
 
-        s_Map.Samples = new ushort[s_Map.Width * s_Map.Height];
-        for (var i = 0; i < s_Map.Samples.Length; ++i)
-            s_Map.Samples[i] = (ushort)(s_Bytes[i * 2] | (s_Bytes[i * 2 + 1] << 8));
-
-        return s_Map;
+        return new TerrainHeightmapFile(s_Map, s_RawPath);
     }
 
     /// <summary>A layer file's .json.</summary>
@@ -398,6 +408,40 @@ public sealed class TerrainHeightmap
         public float MaxHeight { get; set; }
         public string? Terrain { get; set; }
         public string? Resampled { get; set; }
+    }
+}
+
+/// <summary>A heightmap whose samples stay in its file, for a grid too large to hold beside the terrain's own.</summary>
+/// <param name="Map">The placement, without samples.</param>
+public sealed record TerrainHeightmapFile(TerrainHeightmap Map, string RawPath)
+{
+    /// <summary>The one or two rows that the heights at world Z <paramref name="p_Z"/> lie between.</summary>
+    public TerrainHeightmap RowsAt(double p_Z)
+    {
+        var s_First = System.Math.Clamp((int)System.Math.Floor((p_Z - Map.MinZ) / Map.Spacing + TerrainHeightmap.Snap), 0, Map.Height - 1);
+        return Rows(s_First, System.Math.Min(2, Map.Height - s_First));
+    }
+
+    /// <summary>Some of the rows as a heightmap.</summary>
+    public TerrainHeightmap Rows(int p_First, int p_Count)
+    {
+        var s_Rows = new TerrainHeightmap
+        {
+            Width = Map.Width,
+            Height = p_Count,
+            MinX = Map.MinX,
+            MinZ = Map.MinZ + p_First * Map.Spacing,
+            Spacing = Map.Spacing,
+            HeightScale = Map.HeightScale,
+            Samples = new ushort[Map.Width * p_Count],
+        };
+
+        using var s_File = File.OpenRead(RawPath);
+        s_File.Position = (long)p_First * Map.Width * 2;
+        for (var z = 0; z < p_Count; ++z)
+            s_File.ReadExactly(MemoryMarshal.AsBytes(s_Rows.Samples.AsSpan(z * Map.Width, Map.Width)));
+
+        return s_Rows;
     }
 }
 

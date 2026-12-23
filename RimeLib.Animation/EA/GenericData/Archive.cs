@@ -43,8 +43,21 @@ namespace RimeLib.Animation.EA.GenericData
 
         public Reflection? Reflection { get; set; } = null;
 
-        /// <summary>The objects, one per data blob, in the stream's order.</summary>
-        public List<Instance> Objects { get; set; } = new();
+        private List<Instance>? m_Objects;
+        private List<RelocatableBlob> m_DataBlobs = new();
+
+        /// <summary>
+        /// The objects, one per data blob, in the stream's order. They are read when they are first used, because a loader
+        /// makes its own objects from the same blobs and few of its users need these too.
+        /// </summary>
+        public List<Instance> Objects
+        {
+            get => m_Objects ??= m_DataBlobs.Select(ReadObject).ToList();
+            set => m_Objects = value;
+        }
+
+        /// <summary>One of <see cref="Objects"/>, read without the others.</summary>
+        public Instance ReadObject(int p_Index) => m_Objects?[p_Index] ?? ReadObject(m_DataBlobs[p_Index]);
 
         /// <summary>
         /// Where the data blob currently being handed to the loader begins in the FILE, so a
@@ -64,7 +77,7 @@ namespace RimeLib.Animation.EA.GenericData
             {
                 new(GenericDataBlobType.Reflection, BigEndian, Reflection.Payload(s_Endianness, out var s_Pointers), s_Pointers),
             };
-            s_Blobs.AddRange(Objects.Select(p_Object => new DataBlob(Reflection, p_Object).ToBlob(BigEndian)));
+            s_Blobs.AddRange(Objects.AsParallel().AsOrdered().Select(p_Object => new DataBlob(Reflection, p_Object).ToBlob(BigEndian)));
 
             using var s_Stream = new MemoryStream();
             using (var s_Writer = new RimeWriter(s_Stream, s_Endianness, false))
@@ -115,7 +128,8 @@ namespace RimeLib.Animation.EA.GenericData
             else
                 throw new InvalidDataException($"Expected Reflection block as first block. Got [{s_ReflHeader.Type}]");
 
-            Objects = new List<Instance>();
+            m_Objects = null;
+            m_DataBlobs = new List<RelocatableBlob>();
 
             while (s_RootStream.Position < s_RootStream.Length)
             {
@@ -124,12 +138,7 @@ namespace RimeLib.Animation.EA.GenericData
                 if (s_DataHeader.Type != GenericDataBlobType.Data)
                     throw new InvalidDataException("Unsupported blob format");
 
-                using (var s_ObjectReader = s_DataHeader.GetReader())
-                {
-                    var s_Object = new DataBlob(Reflection);
-                    s_Object.Deserialize(s_ObjectReader);
-                    Objects.Add(s_Object.Root!);
-                }
+                m_DataBlobs.Add(s_DataHeader);
 
                 if (m_LoaderCallback == null)
                     continue;
@@ -143,6 +152,14 @@ namespace RimeLib.Animation.EA.GenericData
 
                 m_LoaderCallback.ParseData(s_Reader, s_Data);
             }
+        }
+
+        private Instance ReadObject(RelocatableBlob p_Blob)
+        {
+            using var s_Reader = p_Blob.GetReader();
+            var s_Object = new DataBlob(Reflection!);
+            s_Object.Deserialize(s_Reader);
+            return s_Object.Root!;
         }
 
         public bool Serialize([NotNullWhen(true)] out byte[]? p_Data)

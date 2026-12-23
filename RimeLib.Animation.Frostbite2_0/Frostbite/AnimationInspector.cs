@@ -6,6 +6,7 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
+using System.Text.Json;
 using RimeLib;
 using RimeLib.Animation;
 using RimeLib.Animation.EA.Types;
@@ -32,7 +33,31 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
         public EngineType[] GetSupportedEngines() => new[] { EngineType.Frostbite2_0 };
 
         public AnimationInspection? Inspect(IEngineMounter p_Mounter, AnimationInspectionRequest p_Request, out string? p_Error) =>
-            new Inspection(p_Mounter, p_Request).Run(out p_Error);
+            Run(p_Mounter, p_Request, out p_Error).Result;
+
+        /// <summary>
+        /// The last inspection of each mounted game. The page of a weapon inspects it, and each build of its motions needs the
+        /// same inspection again.
+        /// </summary>
+        private static readonly ConditionalWeakTable<IEngineMounter, Inspection> s_LastInspections = new();
+
+        /// <summary>Inspects, unless the last inspection of the game was the same and nothing was mounted since.</summary>
+        private static Inspection Run(IEngineMounter p_Mounter, AnimationInspectionRequest p_Request, out string? p_Error)
+        {
+            string Key() => $"{p_Mounter.GetMountedSuperbundles().Count()}/{p_Mounter.GetMountedBundles().Count()}/{JsonSerializer.Serialize(p_Request)}";
+
+            p_Error = null;
+            if (s_LastInspections.TryGetValue(p_Mounter, out var s_Run) && s_Run.Key == Key())
+                return s_Run;
+
+            s_Run = new Inspection(p_Mounter, p_Request);
+            s_Run.Result = s_Run.Run(out p_Error);
+            s_Run.Key = Key();
+            if (s_Run.Result != null)
+                s_LastInspections.AddOrUpdate(p_Mounter, s_Run);
+
+            return s_Run;
+        }
 
         private sealed class Bank
         {
@@ -59,8 +84,10 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
             public uint Key => Object.InstanceId.ReferenceIndex;
             public string Id => $"{Bank.ProjectId}:{Bank.Slot}:{Index}";
 
+            private RimeLib.Animation.EA.GenericData.Instance? m_Stored;
+
             /// <summary>The record as the bank stores it.</summary>
-            public RimeLib.Animation.EA.GenericData.Instance Stored => Bank.Assets!.Archive.Objects[Index];
+            public RimeLib.Animation.EA.GenericData.Instance Stored => m_Stored ??= Bank.Assets!.Archive.ReadObject(Index);
 
             /// <summary>Every non-null key reference the record holds.</summary>
             public List<Import> Imports { get; init; } = null!;
@@ -93,10 +120,10 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
         private sealed record LoadedBank(AssetBank Assets, List<List<Import>> Imports);
 
         /// <summary>
-        /// The banks that earlier requests loaded, by the hash of their bytes. The static bank takes seconds to parse. The
-        /// banks go when the mounted game does.
+        /// The banks of the last inspection, by the hash of their stored bytes. The static bank takes a second to parse and is
+        /// the same in every level.
         /// </summary>
-        private static readonly ConditionalWeakTable<IEngineMounter, Dictionary<string, LoadedBank>> c_LoadedBanks = new();
+        private static Dictionary<string, LoadedBank> s_LastBanks = new();
 
         /// <summary>
         /// A record on the way to the clips of a weapon. The rest of the step only names where a clip was found: the chooser
@@ -152,6 +179,7 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
             private readonly Dictionary<string, (AntBankFile.Location Location, LoadedBank? Bank, string? Error)> m_Blobs =
                 new(StringComparer.OrdinalIgnoreCase);
 
+            private readonly Dictionary<string, LoadedBank> m_LoadedBanks = new();
             private readonly Dictionary<uint, List<Record>> m_ByKey = new();
             private readonly Dictionary<string, Record> m_ById = new();
             private readonly Dictionary<uint, List<(Record User, Import Import)>> m_Users = new();
@@ -164,6 +192,11 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
 
             /// <summary>The names of the signals that the subject never sets.</summary>
             private readonly HashSet<string> m_NeverSet = new();
+
+            /// <summary>The request, and how much was mounted after the run.</summary>
+            public string? Key { get; set; }
+
+            public AnimationInspection? Result { get; set; }
 
             public Inspection(IEngineMounter p_Mounter, AnimationInspectionRequest p_Request)
             {
@@ -246,6 +279,8 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
                             GetBank(s_ProjectId, s_Slot);
                     }
                 }
+
+                s_LastBanks = m_LoadedBanks;
 
                 var s_Rows = new List<AnimationReference>();
 
@@ -793,7 +828,7 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
                         MountBundle(s_Owners[0], s_Chunk);
                     else if (s_Owners.Count > 1)
                         m_Notes.Add($"Bundles {string.Join(", ", s_Owners)} all carry {s_Chunk}. Only those already mounted are used.");
-                    else if (s_Location.Data == null)
+                    else if (s_Location.Blob == null)
                         m_Notes.Add($"No registered bundle carries {s_Chunk}.");
                 }
             }
@@ -1117,11 +1152,11 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
                     LoadedBank? s_Loaded = null;
                     var s_Error = s_Location.Error;
 
-                    if (s_Location.Data != null)
+                    if (s_Location.Blob != null)
                     {
                         try
                         {
-                            s_Loaded = LoadBank(s_Location.Data);
+                            s_Loaded = LoadBank(s_Location.Blob);
                         }
                         catch (Exception s_Ex)
                         {
@@ -1133,7 +1168,7 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
                     m_Blobs[s_Package.Name] = s_Blob;
                 }
 
-                var s_Static = s_Blob.Location.Data != null && PackageKind(s_Blob.Location.Data) == fb.AntPackagingType.AntPackagingType_Static;
+                var s_Static = s_Blob.Location.Blob is { } s_Stored && PackageKind(s_Stored) == fb.AntPackagingType.AntPackagingType_Static;
                 var s_Objects = s_Blob.Bank?.Assets.Objects ?? new List<AntObject>();
                 var s_StaticKeyed = s_Objects.FindIndex(p_Object => (p_Object.InstanceId.ReferenceIndex & c_StaticKeyBit) != 0);
 
@@ -1152,24 +1187,25 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
                 return s_Bank;
             }
 
-            private LoadedBank LoadBank(byte[] p_Data)
+            private LoadedBank LoadBank(IObjectVariant p_Blob)
             {
-                var s_Loaded = c_LoadedBanks.GetOrCreateValue(m_Mounter);
-                var s_Hash = Convert.ToHexString(SHA256.HashData(p_Data));
+                var s_Hash = Convert.ToHexString(p_Blob.GetCompressedHash()?.Hash ?? SHA256.HashData(p_Blob.ReadAll()));
 
-                if (!s_Loaded.TryGetValue(s_Hash, out var s_Bank))
+                if (!m_LoadedBanks.TryGetValue(s_Hash, out var s_Bank) && !s_LastBanks.TryGetValue(s_Hash, out s_Bank))
                 {
-                    var s_Assets = AntBankFile.Load(p_Data);
-                    s_Loaded[s_Hash] = s_Bank = new LoadedBank(s_Assets, s_Assets.Objects.Select(p_Object => Imports(p_Object, "").ToList()).ToList());
+                    var s_Assets = AntBankFile.Load(p_Blob.ReadAll());
+                    s_Bank = new LoadedBank(s_Assets, s_Assets.Objects.Select(p_Object => Imports(p_Object, "").ToList()).ToList());
                 }
 
+                m_LoadedBanks[s_Hash] = s_Bank;
                 return s_Bank;
             }
 
             /// <summary>The package word at the start of the blob, which the loader also accepts byte-swapped.</summary>
-            private static fb.AntPackagingType PackageKind(byte[] p_Data)
+            private static fb.AntPackagingType PackageKind(IObjectVariant p_Blob)
             {
-                var s_Word = BinaryPrimitives.ReadUInt32BigEndian(p_Data);
+                using var s_Reader = p_Blob.GetReader();
+                var s_Word = BinaryPrimitives.ReadUInt32BigEndian(s_Reader.ReadBytes(4));
 
                 if (s_Word > (uint)fb.AntPackagingType.AntPackagingType_AnimationSet)
                     s_Word = BinaryPrimitives.ReverseEndianness(s_Word);
@@ -1295,7 +1331,7 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
                     s_Note = "Ordinals are stream indices if every record created and registered.";
 
                 return new AnimationPackage(p_Bank.ProjectId, p_Bank.Slot, p_Bank.Package.Name, p_Bank.Package.PackagingType.ToString(),
-                    p_Bank.Location.Partition != null, p_Bank.Location.Data == null ? null : p_Bank.Location.Source, p_Bank.Assets != null,
+                    p_Bank.Location.Partition != null, p_Bank.Location.Blob == null ? null : p_Bank.Location.Source, p_Bank.Assets != null,
                     p_Bank.Assets == null ? BankError(p_Bank) : null, p_Bank.Static, p_Bank.Records.Count,
                     p_Bank.Assets == null || p_Bank.Static ? null : p_Bank.OrdinalLimit, s_Note,
                     p_Bank.ListContents ? p_Bank.Records.Select(p_Record => p_Record.Id).ToList() : new List<string>());

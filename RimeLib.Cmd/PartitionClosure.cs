@@ -137,20 +137,29 @@ namespace RimeLib.Cmd
         /// <summary>Adds the named partition, even if the bundle already holds it, and its closure.</summary>
         public Result Add(string p_Name)
         {
+            CollectPresent();
+            return AddOne(p_Name);
+        }
+
+        private void CollectPresent()
+        {
+            m_SeenPartitions.Clear();
+            m_SeenResources.Clear();
+            m_SeenChunks.Clear();
+            m_SeenPartitions.UnionWith(m_Context.GetPartitions().Keys);
+            m_SeenResources.UnionWith(m_Context.GetResources().Keys);
+            m_SeenChunks.UnionWith(m_Context.GetChunks().Keys);
+        }
+
+        private Result AddOne(string p_Name)
+        {
             m_PartitionQueue.Clear();
             m_ResourceQueue.Clear();
             m_ChunkQueue.Clear();
             m_ReferencedFrom.Clear();
             m_Unresolved.Clear();
-            m_AddedPartitions = m_AddedResources = m_AddedChunks = m_AddedMeshes = m_Skipped = m_Walked = 0;
-
-            m_SeenPartitions.Clear();
-            m_SeenResources.Clear();
             m_ResourceBundles.Clear();
-            m_SeenChunks.Clear();
-            m_SeenPartitions.UnionWith(m_Context.GetPartitions().Keys);
-            m_SeenResources.UnionWith(m_Context.GetResources().Keys);
-            m_SeenChunks.UnionWith(m_Context.GetChunks().Keys);
+            m_AddedPartitions = m_AddedResources = m_AddedChunks = m_AddedMeshes = m_Skipped = m_Walked = 0;
 
             var s_Root = p_Name.ToLowerInvariant();
             m_SeenPartitions.Remove(s_Root);
@@ -180,9 +189,12 @@ namespace RimeLib.Cmd
         /// </summary>
         public void AddAll(IEnumerable<string> p_Names, TextWriter p_Writer)
         {
+            // What one name added or could not find counts as done for the next ones.
+            CollectPresent();
+
             var s_Unresolved = new List<string>();
             foreach (var s_Name in p_Names)
-                s_Unresolved.AddRange(Add(s_Name).Unresolved);
+                s_Unresolved.AddRange(AddOne(s_Name).Unresolved);
 
             if (s_Unresolved.Count == 0)
                 return;
@@ -563,6 +575,11 @@ namespace RimeLib.Cmd
                 if (!Streams(s_Chunk, s_Variant))
                     m_Log.WriteLine($"SLICE {p_Id} <- {p_Origin}: no copy of it is whole, and no superbundle every level loads has the rest");
             }
+
+            // A cas bundle counts the range from the start of the chunk. A non-cas one ships only the range.
+            if (m_Context.Cas() && !s_Variant.Cas && s_Variant.GetRangeStart() != 0
+                && s_Chunk.Variants.Where(p_V => p_V.GetRangeStart() == 0).OrderByDescending(p_V => p_V.Cas).FirstOrDefault() is { } s_Whole)
+                s_Variant = s_Variant.WithPayload(s_Whole);
 
             m_Context.AddChunk(p_Id, s_Variant);
             m_AddedChunks++;

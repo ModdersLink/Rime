@@ -180,10 +180,11 @@ namespace RimeLib.Cmd
             .OrderBy(p_Facet => p_Facet.Name, StringComparer.Ordinal)
             .ToList();
 
-        /// <summary>Each available superbundle, in layout order, with the size and time of the files it is read from.</summary>
+        /// <summary>Each superbundle of the game, in layout order, with the size and time of the files it is read from.</summary>
         private static List<(string Name, string Fingerprint)> ReadSources(IEngineMounter p_Mounter)
         {
             return p_Mounter.GetAvailableSuperbundles()
+                .Where(p_Superbundle => p_Mounter.GetSuperbundleFiles(p_Superbundle).All(p_File => p_File.StartsWith(p_Mounter.GetGamePath())))
                 .Select(p_Superbundle => (p_Superbundle, string.Join("|", p_Mounter.GetSuperbundleFiles(p_Superbundle).Select(FileFingerprint))))
                 .ToList();
         }

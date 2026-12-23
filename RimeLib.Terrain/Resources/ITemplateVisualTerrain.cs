@@ -22,6 +22,12 @@ public sealed class TemplateVisualTerrainRequest
     public required IResourceObject Template { get; init; }
     public string TemplateName { get; init; } = string.Empty;
 
+    /// <summary>
+    /// How many quadtree levels more the terrain has than the template for the same metres. The engine picks the shader
+    /// of the near ground by level.
+    /// </summary>
+    public int LevelOffset { get; init; }
+
     /// <summary>The bundle's resources, where the terrain's streaming tree may be.</summary>
     public IReadOnlyDictionary<string, IResourceObject> BundleResources { get; init; } = new Dictionary<string, IResourceObject>();
 

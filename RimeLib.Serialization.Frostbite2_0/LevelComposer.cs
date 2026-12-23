@@ -620,10 +620,10 @@ public partial class LevelComposer : ILevelComposer
         return new LinearTransform { right = Vector("right"), up = Vector("up"), forward = Vector("forward"), trans = Vector("trans") };
     }
 
-    private static LinearTransform Identity() => new() { right = new Vec3 { x = 1 }, up = new Vec3 { y = 1 }, forward = new Vec3 { z = 1 }, trans = new Vec3() };
+    public static LinearTransform Identity() => new() { right = new Vec3 { x = 1 }, up = new Vec3 { y = 1 }, forward = new Vec3 { z = 1 }, trans = new Vec3() };
 
     /// <summary>A transform relative to a frame, in the frame's parent.</summary>
-    internal static LinearTransform ToWorld(LinearTransform p_Local, LinearTransform p_Frame)
+    public static LinearTransform ToWorld(LinearTransform p_Local, LinearTransform p_Frame)
     {
         Vec3 Rotate(Vec3 p_V) => new()
         {
@@ -690,7 +690,7 @@ public partial class LevelComposer : ILevelComposer
         MathF.Sqrt(MathF.Pow(p_A.trans.x - p_B.trans.x, 2) + MathF.Pow(p_A.trans.y - p_B.trans.y, 2) + MathF.Pow(p_A.trans.z - p_B.trans.z, 2));
 
     /// <summary>A transform as an interface field's value.</summary>
-    private static string Format(LinearTransform p_Transform)
+    public static string Format(LinearTransform p_Transform)
     {
         static string Vector(Vec3 p_V) => string.Create(CultureInfo.InvariantCulture, $"({p_V.x},{p_V.y},{p_V.z})");
         return $"LinearTransform ({Vector(p_Transform.right)},{Vector(p_Transform.up)},{Vector(p_Transform.forward)},{Vector(p_Transform.trans)})";

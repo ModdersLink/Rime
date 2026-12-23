@@ -5,6 +5,7 @@ using Newtonsoft.Json;
 using RimeLib.Animation.EA.Types;
 using RimeLib.Animation;
 using RimeLib.Content.Mounting;
+using RimeLib.Frostbite;
 using RimeLib.IO;
 using RimeLib.Serialization;
 
@@ -32,12 +33,12 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
             var s_Mounter = p_Mounter;
 
             var s_Location = AntBankFile.Locate(s_Mounter, p_Partition);
-            if (s_Location.Data == null)
+            if (s_Location.Blob == null)
                 return new AnimationBankReport { Message = s_Location.Error ?? $"No bank for {p_Partition}." };
 
             var s_Partition = s_Location.Partition!;
             var s_Guid = s_Location.StreamingGuid;
-            var s_Data = s_Location.Data;
+            var s_Data = s_Location.Blob.ReadAll();
             var s_Source = s_Location.Source;
 
             var s_Bank = new AssetBank();

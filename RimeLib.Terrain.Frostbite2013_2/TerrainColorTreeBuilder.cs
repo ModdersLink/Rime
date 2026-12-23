@@ -144,10 +144,10 @@ public sealed class ColorSourceRaster
     /// </summary>
     public static byte[] ReadTile(string p_Path, uint p_SamplesPerSide)
     {
-        var s_Rgba = Png.Read(File.ReadAllBytes(p_Path), out var s_Width, out var s_Height);
-        if (s_Width != p_SamplesPerSide || s_Height != p_SamplesPerSide)
-            throw new InvalidDataException($"Texture \"{p_Path}\" does not have the expected resolution. Is ({s_Width}x{s_Height}), expected ({p_SamplesPerSide}x{p_SamplesPerSide}).");
-        return s_Rgba;
+        var s_Image = ImageImport.Decode(File.ReadAllBytes(p_Path));
+        if (s_Image.Width != p_SamplesPerSide || s_Image.Height != p_SamplesPerSide)
+            throw new InvalidDataException($"Texture \"{p_Path}\" does not have the expected resolution. Is ({s_Image.Width}x{s_Image.Height}), expected ({p_SamplesPerSide}x{p_SamplesPerSide}).");
+        return s_Image.Data;
     }
 
     /// <summary>Writes a tile the way the editor does (an 8-bit RGBA PNG; see <see cref="ReadTile"/>).</summary>
@@ -1042,112 +1042,10 @@ public static class TerrainColorTreeBuilder
     }
 }
 
-/// <summary>A minimal PNG codec for colormap tiles: 8-bit RGB / RGBA, non-interlaced.</summary>
+/// <summary>Writes colormap tiles as PNG files.</summary>
 public static class Png
 {
     private static readonly byte[] s_Signature = { 137, 80, 78, 71, 13, 10, 26, 10 };
-
-    /// <summary>Decodes to R, G, B, A samples, top row first (3-channel images get alpha 255; grayscale - the editor's byte
-    /// rasters, saved as grayscale - the gray in R, G and B).</summary>
-    public static byte[] Read(byte[] p_File, out int p_Width, out int p_Height)
-    {
-        if (p_File.Length < 8 || !p_File.AsSpan(0, 8).SequenceEqual(s_Signature))
-            throw new InvalidDataException("not a PNG");
-        p_Width = p_Height = 0;
-        int s_BitDepth = 0, s_ColorType = 0, s_Interlace = 0;
-        var s_Idat = new MemoryStream();
-        for (var s_Pos = 8; s_Pos + 8 <= p_File.Length;)
-        {
-            var s_Length = (p_File[s_Pos] << 24) | (p_File[s_Pos + 1] << 16) | (p_File[s_Pos + 2] << 8) | p_File[s_Pos + 3];
-            var s_Type = System.Text.Encoding.ASCII.GetString(p_File, s_Pos + 4, 4);
-            var s_Data = s_Pos + 8;
-            if (s_Type == "IHDR")
-            {
-                p_Width = (p_File[s_Data] << 24) | (p_File[s_Data + 1] << 16) | (p_File[s_Data + 2] << 8) | p_File[s_Data + 3];
-                p_Height = (p_File[s_Data + 4] << 24) | (p_File[s_Data + 5] << 16) | (p_File[s_Data + 6] << 8) | p_File[s_Data + 7];
-                s_BitDepth = p_File[s_Data + 8];
-                s_ColorType = p_File[s_Data + 9];
-                s_Interlace = p_File[s_Data + 12];
-            }
-            else if (s_Type == "IDAT")
-            {
-                s_Idat.Write(p_File, s_Data, s_Length);
-            }
-            else if (s_Type == "IEND")
-            {
-                break;
-            }
-            s_Pos = s_Data + s_Length + 4;
-        }
-
-        // the engine needs 8 bits per channel and 3 or 4 channels
-        if (s_BitDepth != 8 || (s_ColorType != 0 && s_ColorType != 2 && s_ColorType != 6) || s_Interlace != 0)
-            throw new NotSupportedException($"PNG with bit depth {s_BitDepth}, colour type {s_ColorType}, interlace {s_Interlace}: raster tiles are 8-bit gray, RGB or RGBA");
-
-        var s_Channels = s_ColorType == 6 ? 4 : s_ColorType == 2 ? 3 : 1;
-        var s_Stride = p_Width * s_Channels;
-        var s_Raw = new byte[(s_Stride + 1) * p_Height];
-        s_Idat.Position = 0;
-        using (var s_Z = new ZLibStream(s_Idat, CompressionMode.Decompress))
-        {
-            var s_Read = 0;
-            while (s_Read < s_Raw.Length)
-            {
-                var n = s_Z.Read(s_Raw, s_Read, s_Raw.Length - s_Read);
-                if (n == 0)
-                    throw new InvalidDataException("truncated PNG image data");
-                s_Read += n;
-            }
-        }
-
-        var s_Pixels = new byte[s_Stride * p_Height];
-        for (var y = 0; y < p_Height; ++y)
-        {
-            var s_Filter = s_Raw[y * (s_Stride + 1)];
-            var s_In = y * (s_Stride + 1) + 1;
-            var s_Row = y * s_Stride;
-            for (var x = 0; x < s_Stride; ++x)
-            {
-                int s_A = x >= s_Channels ? s_Pixels[s_Row + x - s_Channels] : 0;
-                int s_B = y > 0 ? s_Pixels[s_Row - s_Stride + x] : 0;
-                int s_C = x >= s_Channels && y > 0 ? s_Pixels[s_Row - s_Stride + x - s_Channels] : 0;
-                int s_Pred = s_Filter switch
-                {
-                    0 => 0,
-                    1 => s_A,
-                    2 => s_B,
-                    3 => (s_A + s_B) / 2,
-                    4 => Paeth(s_A, s_B, s_C),
-                    _ => throw new InvalidDataException($"PNG filter {s_Filter}"),
-                };
-                s_Pixels[s_Row + x] = (byte)(s_Raw[s_In + x] + s_Pred);
-            }
-        }
-
-        if (s_Channels == 4)
-            return s_Pixels;
-        var s_Rgba = new byte[p_Width * p_Height * 4];
-        if (s_Channels == 1)
-        {
-            for (int i = 0, j = 0; i < s_Pixels.Length; i++, j += 4)
-            {
-                s_Rgba[j] = s_Rgba[j + 1] = s_Rgba[j + 2] = s_Pixels[i]; s_Rgba[j + 3] = 255;
-            }
-            return s_Rgba;
-        }
-        for (int i = 0, j = 0; i < s_Pixels.Length; i += 3, j += 4)
-        {
-            s_Rgba[j] = s_Pixels[i]; s_Rgba[j + 1] = s_Pixels[i + 1]; s_Rgba[j + 2] = s_Pixels[i + 2]; s_Rgba[j + 3] = 255;
-        }
-        return s_Rgba;
-    }
-
-    private static int Paeth(int a, int b, int c)
-    {
-        var p = a + b - c;
-        int pa = System.Math.Abs(p - a), pb = System.Math.Abs(p - b), pc = System.Math.Abs(p - c);
-        return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
-    }
 
     /// <summary>Encodes R, G, B, A samples (top row first) as an 8-bit RGBA PNG.</summary>
     public static byte[] WriteRgba(byte[] p_Rgba, int p_Width, int p_Height)

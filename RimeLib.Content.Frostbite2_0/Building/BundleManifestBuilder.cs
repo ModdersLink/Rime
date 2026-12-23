@@ -266,15 +266,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
 
             var s_ChunkIndex = 0;
 
-            SegmentCompressor.Run(m_Descriptor.Chunks, p_Chunk =>
-            {
-                if (!p_Chunk.Key.HasCompressionFlag())
-                    return null;
-
-                // TODO: should we pass the size (range end - range start) instead of relying on the reader's length?
-                using var s_Reader = p_Chunk.Value.GetReader();
-                return s_Reader.BaseStream is ZlibRimeReader ? null : ReadAll(s_Reader);
-            }, (p_Chunk, p_Segments) =>
+            CompressChunks(m_Descriptor.Chunks, (p_Chunk, p_Segments) =>
             {
                 p_Writer.Align(16);
 
@@ -385,7 +377,25 @@ namespace RimeLib.Content.Frostbite2_0.Building
             return s_Data;
         }
 
-        private static uint WriteCompressed(RimeWriter p_Writer, IReadOnlyList<SegmentCompressor.Segment> p_Segments)
+        /// <summary>
+        /// Hands each chunk to <paramref name="p_Write"/> with its segments, or with null when its id says that it is not
+        /// compressed or its reader is over compressed data already.
+        /// </summary>
+        internal static void CompressChunks(IEnumerable<KeyValuePair<GUID, IChunkObject>> p_Chunks,
+            Action<KeyValuePair<GUID, IChunkObject>, IReadOnlyList<SegmentCompressor.Segment>?> p_Write)
+        {
+            SegmentCompressor.Run(p_Chunks, p_Chunk =>
+            {
+                if (!p_Chunk.Key.HasCompressionFlag())
+                    return null;
+
+                // TODO: should we pass the size (range end - range start) instead of relying on the reader's length?
+                using var s_Reader = p_Chunk.Value.GetReader();
+                return s_Reader.BaseStream is ZlibRimeReader ? null : ReadAll(s_Reader);
+            }, p_Write);
+        }
+
+        internal static uint WriteCompressed(RimeWriter p_Writer, IReadOnlyList<SegmentCompressor.Segment> p_Segments)
         {
             uint s_TotalSize = 0;
 

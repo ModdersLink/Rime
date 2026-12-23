@@ -38,9 +38,9 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
         internal static (Func<string, LoadedController> Read, IEnumerable<LoadedClip> Additive) ControllerReader(IEngineMounter p_Mounter,
             AnimationInspectionRequest p_Request, IReadOnlyList<WeaponMotion> p_Motions)
         {
-            var s_Run = new Inspection(p_Mounter, p_Request);
+            var s_Run = Run(p_Mounter, p_Request, out var s_Error);
 
-            if (s_Run.Run(out var s_Error) is not { } s_Inspection)
+            if (s_Run.Result is not { } s_Inspection)
                 throw new InvalidDataException(s_Error);
 
             return (p_Id => s_Run.Controller(s_Inspection, p_Id, p_Motions), s_Run.Additive());

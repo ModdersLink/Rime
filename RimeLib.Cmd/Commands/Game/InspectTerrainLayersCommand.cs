@@ -22,7 +22,7 @@ namespace RimeLib.Cmd.Commands.Game
                 throw new BuildException(BuildError.InvalidInput, "The request names no level or .streamingtree resource.", Field: "streamingTree");
 
             var s_Engine = s_Mounter.GetEngineType();
-            var s_Decoded = Decode(s_Mounter, s_State);
+            var s_Decoded = Decode(s_Mounter, s_State, p_WithHeights: false);
 
             // Visual layer index to the number of mask subtiles it has and how many of them store samples.
             var s_Masks = (s_Decoded.Masks?.Nodes ?? []).Where(p_Node => !p_Node.Pruned).SelectMany(p_Node => p_Node.Layers)

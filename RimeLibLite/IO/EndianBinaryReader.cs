@@ -252,6 +252,14 @@ namespace RimeLib.IO
             return ReadFully(p_Data, p_Offset, p_Count);
         }
 
+        private const int c_MaxRead = 0x10000;
+
+        /// <summary>
+        /// Reads a part at a time: the stream class copies through a shared buffer as large as what is asked for, and the
+        /// runtime keeps those, hundreds of megabytes after a few large files.
+        /// </summary>
+        public override int Read(Span<byte> p_Data) => base.Read(p_Data[..System.Math.Min(p_Data.Length, c_MaxRead)]);
+
 	    /// <summary>
 	    /// Reads the specified number of bytes, returning them in a new byte array.
 	    /// If not enough bytes are available before the end of the stream, this

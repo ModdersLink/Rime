@@ -40,7 +40,7 @@ public class MeshSetCodec : IMeshSetCodec
 
     public int PartMaskSize => MeshLayout.PartMaskSize;
 
-    public (VertexLayout Layout, int MaxPaletteBones)? AuthoredFormat(MeshKind p_Kind)
+    public (VertexLayout Layout, int MaxPaletteBones)? AuthoredFormat(MeshKind p_Kind, bool p_IsReticle = false)
     {
         var s_Elements = new List<VertexElement>
         {
@@ -58,6 +58,9 @@ public class MeshSetCodec : IMeshSetCodec
         s_Elements.Add(new(VertexUsage.Normal, VertexFormat.Half4, (byte)s_Normal, 0));
         s_Elements.Add(new(VertexUsage.Tangent, VertexFormat.Half4, (byte)(s_Normal + 8), 0));
         s_Elements.Add(new(VertexUsage.TexCoord0, VertexFormat.Half2, (byte)(s_Normal + 16), 0));
+        if (p_IsReticle)
+            return (new VertexLayout(s_Elements, 32), MaxPaletteBones);
+
         if (p_Kind == MeshKind.Composite)
             s_Elements.Add(new(VertexUsage.BoneIndices, VertexFormat.UByte4, 28, 0));
         else
