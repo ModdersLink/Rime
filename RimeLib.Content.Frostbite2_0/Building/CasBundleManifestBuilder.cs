@@ -6,13 +6,10 @@ using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Frostbite.Db;
 using RimeLib.IO;
-using RimeLib.IO.Conversion;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using ICSharpCode.SharpZipLib.Zip.Compression;
-using ICSharpCode.SharpZipLib.Zip.Compression.Streams;
 
 namespace RimeLib.Content.Frostbite2_0.Building
 {
@@ -126,43 +123,12 @@ namespace RimeLib.Content.Frostbite2_0.Building
         }
 
         // Compresses raw bytes into the zlib block payload format: a run of segments, each one a
-        // big-endian uint32 original size, a big-endian uint32 compressed size and the deflate data,
-        // with each segment covering at most 0x10000 uncompressed bytes. Mirrors the noncas
-        // BundleManifestBuilder so ZlibRimeReader and the game read it back.
+        // big-endian uint32 original size, a big-endian uint32 compressed size and the deflate data.
         private static byte[] CompressBlocks(byte[] p_Raw)
         {
             using var s_Output = new MemoryStream();
-
-            var s_Offset = 0;
-            do
-            {
-                var s_BlockSize = System.Math.Min(0x10000, p_Raw.Length - s_Offset);
-
-                using var s_DeflateOutput = new MemoryStream();
-                using (var s_Deflate = new DeflaterOutputStream(s_DeflateOutput, new Deflater(Deflater.BEST_COMPRESSION), 4096))
-                {
-                    s_Deflate.Write(p_Raw, s_Offset, s_BlockSize);
-                    s_Deflate.Finish();
-                }
-
-                var s_Block = s_DeflateOutput.ToArray();
-
-                // A full block that deflating did not shrink is written verbatim, as the game's own
-                // builder does. That is also the only shape read back as stored, so a deflated full
-                // block of exactly that length would be misread.
-                var s_Stored = s_BlockSize == ZlibRimeReader.c_MaxSegmentSize && s_Block.Length >= s_BlockSize;
-
-                s_Output.Write(EndianBitConverter.Big.GetBytes((uint)s_BlockSize));
-                s_Output.Write(EndianBitConverter.Big.GetBytes((uint)(s_Stored ? s_BlockSize : s_Block.Length)));
-
-                if (s_Stored)
-                    s_Output.Write(p_Raw, s_Offset, s_BlockSize);
-                else
-                    s_Output.Write(s_Block);
-
-                s_Offset += s_BlockSize;
-            }
-            while (s_Offset < p_Raw.Length);
+            using var s_Writer = new RimeWriter(s_Output);
+            SegmentCompressor.Run([p_Raw], p_Data => p_Data, (_, p_Segments) => BundleManifestBuilder.WriteCompressed(s_Writer, p_Segments!));
 
             return s_Output.ToArray();
         }
@@ -287,10 +253,12 @@ namespace RimeLib.Content.Frostbite2_0.Building
                     var (s_Stored, s_StoredHash) = GetStoredFrame(s_Readable);
                     s_ReadableSize = s_Stored.Length;
                     s_ChunkHash = s_StoredHash;
-                    // A sliced source only keeps its slice semantics as inline data, since a ref would
-                    // re-base the range against a slice-sized blob. Only whole chunks become refs.
-                    var s_Sliced = s_RangeStart != 0 || s_LogicalOffset != 0;
-                    var s_CanRef = !s_Sliced && m_CatalogProbe != null && m_CatalogProbe(s_StoredHash);
+                    // The engine counts the range from the start of the stored chunk, inline or not. A non-cas
+                    // bundle holds only the range.
+                    if (s_RangeStart >= s_Stored.Length)
+                        throw new InvalidDataException($"The chunk {s_ChunkId} of bundle {m_Descriptor.BundleName} is only the end of one. A cas bundle needs the whole chunk.");
+
+                    var s_CanRef = m_CatalogProbe != null && m_CatalogProbe(s_StoredHash);
                     s_ChunkInline = s_CanRef ? null : s_Stored;
                 }
                 else if (IsFileBacked(s_Readable) && !s_ChunkId.HasCompressionFlag())

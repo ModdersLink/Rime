@@ -56,8 +56,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
 
             // TODO: Validate that this code produces in the toc not sb for cas bundles?
             // Serialize chunks.
-            foreach (var s_Pair in p_Descriptor.Chunks)
-                SerializeChunk(s_Pair.Key, s_Pair.Value, s_SbWriter);
+            BundleManifestBuilder.CompressChunks(p_Descriptor.Chunks, (p_Chunk, p_Segments) => SerializeChunk(p_Chunk.Key, p_Chunk.Value, p_Segments, s_SbWriter));
 
             // Toc chunks are bare id and sha1 refs with no payload written; the engine fetches them
             // from the catalog by hash.
@@ -73,29 +72,25 @@ namespace RimeLib.Content.Frostbite2_0.Building
             m_Toc.Serialize(s_TocWriter);
         }
 
-        private void SerializeChunk(GUID p_Id, IChunkObject p_Chunk, RimeWriter p_SbWriter)
+        private void SerializeChunk(GUID p_Id, IChunkObject p_Chunk, IReadOnlyList<SegmentCompressor.Segment>? p_Segments, RimeWriter p_SbWriter)
         {
-            //if (p_Id.HasCompressionFlag())
-            //    throw new Exception("Packing compressed chunks is not currently supported.");
+            var s_Offset = p_SbWriter.Position;
 
-            var s_ChunkInfo = new ChunkInfo
+            if (p_Segments != null)
             {
-                Id = p_Id,
-                Offset = p_SbWriter.Position,
-                Size = p_Chunk.GetSize(),
-            };
-
-            // Write chunk data to sb.
-            using var s_ChunkReader = p_Chunk.GetReader();
-
-            // TODO: Eventually replace this with a more "proper" workaround
-            if (p_Id.HasCompressionFlag())
-                ((s_ChunkReader.BaseStream as RimeReader)?.BaseStream as RimeReader)?.CopyTo(p_SbWriter);
+                BundleManifestBuilder.WriteCompressed(p_SbWriter, p_Segments);
+            }
             else
-                s_ChunkReader.CopyTo(p_SbWriter);
+            {
+                using var s_ChunkReader = p_Chunk.GetReader();
+                if (s_ChunkReader.BaseStream is ZlibRimeReader s_Compressed)
+                    p_SbWriter.Write(s_Compressed.GetRawBytes());
+                else
+                    s_ChunkReader.CopyTo(p_SbWriter);
+            }
 
             // Add chunk info to layout.
-            m_Chunks.Add(s_ChunkInfo);
+            m_Chunks.Add(new ChunkInfo { Id = p_Id, Offset = s_Offset, Size = p_SbWriter.Position - s_Offset });
         }
 
         private void SerializeBundle(string p_Path, BundleDescriptor p_Descriptor, RimeWriter p_SbWriter)
