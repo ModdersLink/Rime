@@ -68,24 +68,6 @@ public static class TerrainStrokes
         return Apply(p_Map.Samples, p_Map.MinX, p_Map.MinZ, p_Map.Spacing, p_Map.Width, s_Changes);
     }
 
-    /// <summary>
-    /// Adds paint dabs to a mask image, <see cref="TerrainDab.Amount"/> (-1 to 1) of full coverage at the centre.
-    /// Returns the number of samples that changed.
-    /// </summary>
-    public static int PaintMask(TerrainImage p_Mask, IEnumerable<TerrainDab> p_Dabs)
-    {
-        var s_Changes = new List<Change>();
-
-        foreach (var s_Dab in p_Dabs)
-        {
-            if (s_Dab.IsUsable && s_Dab.Amount != 0)
-                s_Changes.Add(new Change(Box(p_Mask.MinX, p_Mask.MinZ, p_Mask.Spacing, p_Mask.Width, p_Mask.Height, s_Dab),
-                    p_Z => (p_X, p_Value) => p_Value + s_Dab.Falloff(p_X, p_Z) * s_Dab.Amount * 255.0));
-        }
-
-        return Apply(p_Mask.Samples, p_Mask.MinX, p_Mask.MinZ, p_Mask.Spacing, p_Mask.Width, s_Changes);
-    }
-
     /// <summary>The most materials one terrain holds: its samples are 4-bit palette indices.</summary>
     public const int MaterialPaletteMax = 16;
 

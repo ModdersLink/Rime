@@ -58,7 +58,7 @@ namespace RimeLib.Cmd.Commands.Game
 
             var s_Material = s_Decoded.Material;
             var s_Writable = EngineInterfaceRegistry.IsSupported<ITerrainWriter>(s_Engine);
-            var s_Paint = s_Writable && s_Masks.Values.Any(p_M => p_M.Partial > 0);
+            var s_Paint = s_Writable && s_Masks.Count > 0;
             var s_NotWritten = $"Terrains are read but not rebuilt on {s_Engine}.";
 
             return new
@@ -74,10 +74,7 @@ namespace RimeLib.Cmd.Commands.Game
                 writable = s_Writable,
                 reasons = new
                 {
-                    paint = !s_Writable ? s_NotWritten
-                        : s_Paint
-                            ? "Paint changes coverage only where the layer is already painted. Raising a layer where it is absent needs new layer combinations, which are not generated."
-                            : "This terrain has no layer masks with stored samples.",
+                    paint = !s_Writable ? s_NotWritten : s_Paint ? null : "This terrain has no layer masks.",
                     material = !s_Writable ? s_NotWritten : s_Material != null ? null : "This terrain has no physical material tree.",
                     import = s_Writable ? null : s_NotWritten,
                 },

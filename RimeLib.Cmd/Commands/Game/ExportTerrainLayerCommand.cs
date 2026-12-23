@@ -1,4 +1,5 @@
 using System.IO;
+using System.Linq;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
 using RimeLib.Terrain.Resources;
@@ -22,8 +23,8 @@ namespace RimeLib.Cmd.Commands.Game
             var s_Layers = Decode(s_Mounter, s_State, p_WithHeights: false);
 
             TerrainImage s_Image;
-            int s_Changed;
-            var s_Clipped = 0;
+            int? s_Changed = null;
+            string[] s_Warnings = [];
 
             switch (p_Request.Layer)
             {
@@ -33,9 +34,8 @@ namespace RimeLib.Cmd.Commands.Game
                     if (s_Layers.Masks is null)
                         throw new BuildException(BuildError.Unsupported, $"{s_State.Name} has no layer masks.", Field: "layer");
 
-                    // The file shows what a build makes of the strokes: they are written into the subtiles with the
-                    // clip rule and read back.
-                    s_Changed = ApplyPaintStrokes(s_Layers.Masks, s_Index, p_Request.Edits, out s_Clipped);
+                    // The file shows what a build makes of the strokes: they are written into the subtiles and read back.
+                    s_Warnings = PaintMasks(s_Mounter, s_Layers, s_State.Visual, p_Request.Edits).ToArray();
                     s_Image = TerrainMaskEdit.Grid(s_Layers.Masks, s_Index);
                     break;
 
@@ -66,7 +66,7 @@ namespace RimeLib.Cmd.Commands.Game
                 s_Image.Palette,
                 s_Image.BackgroundMaterial,
                 ChangedSamples = s_Changed,
-                ClippedSamples = s_Clipped,
+                Warnings = s_Warnings,
                 StreamingTree = s_State.Name,
             };
         }
