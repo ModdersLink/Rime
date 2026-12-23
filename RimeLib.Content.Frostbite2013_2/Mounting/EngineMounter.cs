@@ -964,11 +964,11 @@ public class EngineMounter : IEngineMounter
         for (var i = 0; i < p_Bundle.Current.ChunkEntries?.Length; i++)
         {
             var s_Chunk = p_Bundle.Current.ChunkEntries[i];
-            DbObject? s_Meta = null;
+            ChunkEntry.ChunkMetaEntry? s_Meta = null;
 
             // If we have any meta, set it.
             if (p_Bundle.Current.ChunkMeta?.Length > i)
-                s_Meta = DbObjectConverter.ToDbObject(p_Bundle.Current.ChunkMeta[i]);
+                s_Meta = p_Bundle.Current.ChunkMeta[i];
 
             var s_Readable = Readable(s_Chunk.InlineData, s_Chunk.Hash, s_Chunk.Id.HasCompressionFlag(), s_Chunk);
             m_Mounted.AddChunk(s_Chunk.Id, new ChunkVariant(s_Readable, s_Chunk.LogicalOffset, s_Chunk.LogicalSize, s_Meta, s_Superbundle, s_Bundle));
@@ -1021,7 +1021,7 @@ public class EngineMounter : IEngineMounter
         }
 
         foreach (var s_Chunk in p_Bundle.Chunks)
-            m_Mounted.AddChunk(s_Chunk.Id, new ChunkVariant(s_Chunk, s_Chunk.LogicalOffset, s_Chunk.LogicalSize, DbObjectConverter.ToDbObject(s_Chunk.Meta), s_Superbundle, s_Bundle));
+            m_Mounted.AddChunk(s_Chunk.Id, new ChunkVariant(s_Chunk, s_Chunk.LogicalOffset, s_Chunk.LogicalSize, s_Chunk.Meta, s_Superbundle, s_Bundle));
 
         foreach (var s_Partition in p_Bundle.Ebx)
         {

@@ -37,7 +37,7 @@ namespace RimeLib.Content.Mounting
         /// <summary>Adds a resource variant. A resource without an id passes null: id 0 would join every id-less resource under one key.</summary>
         public void AddResource(string p_Name, IResourceVariant p_Variant, ResourceRef? p_Id)
         {
-            var s_NameLower = p_Name.ToLowerInvariant();
+            var s_NameLower = Shared.Name(p_Name.ToLowerInvariant());
             var s_MountedObject = new MountedObject<IResourceVariant>(p_Variant, p_Name);
 
             var s_NamedObject = m_Resources.AddOrUpdate(s_NameLower, s_MountedObject, (_, p_Existing) =>
@@ -89,7 +89,7 @@ namespace RimeLib.Content.Mounting
         private static void AddPartition(ConcurrentDictionary<string, IMountedObject> p_Partitions, ConcurrentDictionary<uint, string> p_Hashes,
             string p_Name, IObjectVariant p_Variant)
         {
-            var s_NameLower = p_Name.ToLowerInvariant();
+            var s_NameLower = Shared.Name(p_Name.ToLowerInvariant());
 
             p_Partitions.AddOrUpdate(s_NameLower, new MountedObject(p_Variant, p_Name), (_, p_Existing) =>
             {

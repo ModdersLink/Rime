@@ -10,6 +10,7 @@ using RimeLib.Frostbite.Db;
 using RimeLib.IO;
 using RimeLib.IO.Conversion;
 using IBundleContents = RimeLib.Content.Mounting.IBundleContents;
+using Shared = RimeLib.Content.Mounting.Shared;
 
 namespace RimeLib.Content.Frostbite2013_2.Frostbite.Bundles;
 
@@ -116,7 +117,7 @@ internal static class PatchedBundleCache
 
  public class EbxEntry : IReadableObjectWithHash
 {
-    public string Name { get; set; }
+    public string Name { get; set => field = Shared.Name(value); }
 
     public SuperbundleEntry ContainedSuperbundle { get; set; }
     public BundleManifest ContainedBundle { get; set; }
@@ -232,7 +233,7 @@ internal static class PatchedBundleCache
 
 public class ResourceEntry : IReadableObjectWithHash
 {
-    public string Name { get; set; }
+    public string Name { get; set => field = Shared.Name(value); }
 
     public Sha1 Hash { get; set; }
 
@@ -588,12 +589,12 @@ public class BundleManifest : IBundleContents
 
     private readonly Header m_Header;
     private readonly uint m_ManifestSize;
-    private readonly List<Sha1> m_Hashes = new ();
-    private readonly List<EntryRecord> m_Records = new ();
-    private readonly List<uint> m_ResourceTypeHashes = new ();
-    private readonly List<byte[]> m_ResourceMeta = new ();
+    private List<Sha1> m_Hashes = new ();
+    private List<EntryRecord> m_Records = new ();
+    private List<uint> m_ResourceTypeHashes = new ();
+    private List<byte[]> m_ResourceMeta = new ();
     private readonly List<ResourceRef> m_ResourceIds = new ();
-    private readonly List<ChunkEntry> m_Chunks = new ();
+    private List<ChunkEntry> m_Chunks = new ();
     private readonly Chunks.ChunkEntry.ChunkMetaEntry[] m_ChunkMeta = new Chunks.ChunkEntry.ChunkMetaEntry[0];
     private readonly byte[] m_TextBlock;
     private readonly long m_StartPosition;
@@ -647,7 +648,7 @@ public class BundleManifest : IBundleContents
         {
             // Read the contained entry SHA1s
             for (var i = 0; i < m_Header.EntryCount; ++i)
-                m_Hashes.Add(new Sha1(p_Reader));
+                m_Hashes.Add(Shared.Hash(new Sha1(p_Reader)));
         }
 
         // Read all the entry records
@@ -691,11 +692,11 @@ public class BundleManifest : IBundleContents
 
         // Clean up.
         m_TextBlock = new byte[0];
-        m_Hashes.Clear();
-        m_Records.Clear();
-        m_ResourceTypeHashes.Clear();
-        m_ResourceMeta.Clear();
-        m_Chunks.Clear();
+        m_Hashes = [];
+        m_Records = [];
+        m_ResourceTypeHashes = [];
+        m_ResourceMeta = [];
+        m_Chunks = [];
     }
 
     private void ParseEntries(RimeReader p_Reader)
