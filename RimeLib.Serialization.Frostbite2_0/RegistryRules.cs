@@ -127,11 +127,8 @@ public class RegistryRules : IRegistryRules
             yield return (c_ReferenceObjects, s_Self);
     }
 
-    public IEnumerable<string> GetSubWorldBundles(DataContainerBase p_Instance)
-    {
-        if (p_Instance is fb.SubWorldReferenceObjectData s_SubWorld && !string.IsNullOrEmpty(s_SubWorld.BundleName))
-            yield return s_SubWorld.BundleName;
-    }
+    public IEnumerable<string> GetSubWorldBundles(DataContainerBase p_Instance) =>
+        p_Instance is fb.SubWorldReferenceObjectData s_SubWorld && !string.IsNullOrEmpty(s_SubWorld.BundleName) ? [s_SubWorld.BundleName] : [];
 
     public DataContainerBase CreateRegistry(IReadOnlyDictionary<string, List<CtrRefBase>> p_Entries)
     {

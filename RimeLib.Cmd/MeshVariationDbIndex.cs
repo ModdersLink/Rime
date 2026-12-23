@@ -36,6 +36,9 @@ namespace RimeLib.Cmd
 
         private sealed record KeptIndex(List<IObjectVariant> Variants, MeshVariationDbIndex Index);
 
+        /// <summary>The index of each mounter until it mounts more. Finding the databases takes a search through all partitions.</summary>
+        private static readonly ConditionalWeakTable<IEngineMounter, MeshVariationDbIndex> s_OfMounter = new();
+
         /// <summary>The one last asked for with <see cref="Build"/>.</summary>
         private static MeshVariationDbIndex? s_Current;
 
@@ -51,6 +54,20 @@ namespace RimeLib.Cmd
 
         /// <summary>The index of a mounted game, read when it is not kept.</summary>
         public static MeshVariationDbIndex Of(IEngineMounter p_Mounter, IPartitionConverter p_Reader, TextWriter p_Writer)
+        {
+            if (s_OfMounter.TryGetValue(p_Mounter, out var s_Index))
+                return s_Index;
+
+            s_Index = Find(p_Mounter, p_Reader, p_Writer);
+            s_OfMounter.AddOrUpdate(p_Mounter, s_Index);
+            p_Mounter.Mounted -= Forget;
+            p_Mounter.Mounted += Forget;
+            return s_Index;
+        }
+
+        private static void Forget(object? p_Mounter, MountedEventArgs p_Args) => s_OfMounter.Remove((IEngineMounter)p_Mounter!);
+
+        private static MeshVariationDbIndex Find(IEngineMounter p_Mounter, IPartitionConverter p_Reader, TextWriter p_Writer)
         {
             // One database per bundle, always named `<bundlePath>/MeshVariationDb_<platform>`. Match
             // on the name, so only a few hundred partitions are parsed instead of the whole game.

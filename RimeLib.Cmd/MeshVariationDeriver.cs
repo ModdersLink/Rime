@@ -69,7 +69,11 @@ namespace RimeLib.Cmd
         public Result Derive(string p_Root, IEnumerable<string> p_OwnBundlePartitions, TextWriter p_Log, Func<string, IReadOnlyCollection<string>?>? p_KnownSubWorldMeshes = null)
         {
             var s_Root = p_Root.ToLowerInvariant();
-            var (s_Closure, s_All) = m_Deriver.ReachedContent(s_Root);
+            var s_Closure = m_Deriver.BuildClosure(s_Root);
+
+            // What the level reaches takes long to work out, and the partition of a game mode has no sub-worlds.
+            var s_HasSubWorlds = s_Closure.Instances.SelectMany(m_Deriver.Rules.GetSubWorldBundles).Any();
+            var s_All = s_HasSubWorlds ? m_Deriver.ReachedContent(s_Closure, true, null, null) : [];
 
             var s_Covered = new HashSet<string>();
             foreach (var s_SubWorld in s_All.SelectMany(m_Deriver.Rules.GetSubWorldBundles).Select(p_B => p_B.ToLowerInvariant()).Where(p_B => p_B != s_Root).Distinct())
@@ -84,7 +88,7 @@ namespace RimeLib.Cmd
                     continue;
                 }
 
-                var (s_SubClosure, _) = m_Deriver.ReachedContent(s_SubWorld);
+                var s_SubClosure = m_Deriver.BuildClosure(s_SubWorld);
                 var s_SubKeys = DeriveKeys(s_SubClosure, out _, out _);
                 s_Covered.UnionWith(s_SubKeys.Select(p_K => p_K.Mesh));
                 p_Log.WriteLine($"  sub-world {s_SubWorld}: {s_SubKeys.Count} keys.");
@@ -156,18 +160,18 @@ namespace RimeLib.Cmd
             // Partitions count whole once their primary instance is reached, except for what a
             // placement places (a static model group's members sit in the level partition).
             var s_Placed = new HashSet<string>();
-            var s_Siblings = new Dictionary<string, List<string>>();
+            var s_Siblings = new Dictionary<string, List<RegistryDeriver.IndexedInstance>>();
             foreach (var s_Partition in p_Closure.Partitions.Values)
             {
-                var s_Instances = s_Partition.Instances.Where(p_I => p_I != null).ToList();
+                var s_Instances = m_Deriver.InstancesOf(s_Partition);
                 foreach (var s_Instance in s_Instances)
                 {
-                    foreach (var (s_Target, _) in m_Rules.GetPlacements(s_Instance, m_Deriver.Resolve))
+                    foreach (var (s_Target, _) in m_Rules.GetPlacements(s_Instance.Instance, m_Deriver.Resolve))
                         s_Placed.Add(m_Deriver.Key(s_Target.PartitionGuid, s_Target.InstanceId));
                 }
 
                 if (s_Partition.PrimaryInstance != null)
-                    s_Siblings[m_Deriver.Key(s_Partition.PartitionGuid, s_Partition.PrimaryInstance.InstanceId)] = m_Deriver.KeysOf(s_Partition).ToList();
+                    s_Siblings[m_Deriver.Key(s_Partition.PartitionGuid, s_Partition.PrimaryInstance.InstanceId)] = s_Instances;
             }
 
             var s_Seen = new HashSet<(string, uint)>();
@@ -179,10 +183,10 @@ namespace RimeLib.Cmd
                     return;
 
                 s_Queue.Enqueue((p_Key, p_Hash));
-                foreach (var s_Sibling in s_Siblings.GetValueOrDefault(p_Key) ?? new List<string>())
+                foreach (var s_Sibling in s_Siblings.GetValueOrDefault(p_Key) ?? [])
                 {
-                    if (!s_Placed.Contains(s_Sibling))
-                        Reach(s_Sibling, p_Hash);
+                    if (!s_Placed.Contains(s_Sibling.Key))
+                        Reach(s_Sibling.Key, p_Hash);
                 }
             }
 

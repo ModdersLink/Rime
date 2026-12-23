@@ -46,7 +46,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 : p_Type == p_P);
 
             var s_Root = Partition.ToLowerInvariant();
-            var s_Closure = new RegistryDeriver(s_Mounter, s_BaseContext.PartitionsOf(s_Mounter).Reader).ReachedContent(s_Root).Closure;
+            var s_Closure = new RegistryDeriver(s_Mounter, s_BaseContext.PartitionsOf(s_Mounter).Reader).ReachedPartitions(s_Root);
             var s_Hoisted = s_Closure.Partitions
                 .Where(p_P => p_P.Key != s_Root && p_P.Value.PrimaryInstance != null && Matches(p_P.Value.PrimaryInstance.GetType().Name))
                 .Select(p_P => p_P.Key)
