@@ -137,20 +137,29 @@ namespace RimeLib.Cmd
         /// <summary>Adds the named partition, even if the bundle already holds it, and its closure.</summary>
         public Result Add(string p_Name)
         {
+            CollectPresent();
+            return AddOne(p_Name);
+        }
+
+        private void CollectPresent()
+        {
+            m_SeenPartitions.Clear();
+            m_SeenResources.Clear();
+            m_SeenChunks.Clear();
+            m_SeenPartitions.UnionWith(m_Context.GetPartitions().Keys);
+            m_SeenResources.UnionWith(m_Context.GetResources().Keys);
+            m_SeenChunks.UnionWith(m_Context.GetChunks().Keys);
+        }
+
+        private Result AddOne(string p_Name)
+        {
             m_PartitionQueue.Clear();
             m_ResourceQueue.Clear();
             m_ChunkQueue.Clear();
             m_ReferencedFrom.Clear();
             m_Unresolved.Clear();
-            m_AddedPartitions = m_AddedResources = m_AddedChunks = m_AddedMeshes = m_Skipped = m_Walked = 0;
-
-            m_SeenPartitions.Clear();
-            m_SeenResources.Clear();
             m_ResourceBundles.Clear();
-            m_SeenChunks.Clear();
-            m_SeenPartitions.UnionWith(m_Context.GetPartitions().Keys);
-            m_SeenResources.UnionWith(m_Context.GetResources().Keys);
-            m_SeenChunks.UnionWith(m_Context.GetChunks().Keys);
+            m_AddedPartitions = m_AddedResources = m_AddedChunks = m_AddedMeshes = m_Skipped = m_Walked = 0;
 
             var s_Root = p_Name.ToLowerInvariant();
             m_SeenPartitions.Remove(s_Root);
@@ -180,9 +189,12 @@ namespace RimeLib.Cmd
         /// </summary>
         public void AddAll(IEnumerable<string> p_Names, TextWriter p_Writer)
         {
+            // What one name added or could not find counts as done for the next ones.
+            CollectPresent();
+
             var s_Unresolved = new List<string>();
             foreach (var s_Name in p_Names)
-                s_Unresolved.AddRange(Add(s_Name).Unresolved);
+                s_Unresolved.AddRange(AddOne(s_Name).Unresolved);
 
             if (s_Unresolved.Count == 0)
                 return;
