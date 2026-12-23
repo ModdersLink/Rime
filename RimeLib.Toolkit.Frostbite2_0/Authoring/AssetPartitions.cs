@@ -180,16 +180,54 @@ public class AssetPartitions : IAssetPartitions
     internal static PartitionData Encode(DatabasePartition p_Partition) =>
         new(p_Partition.Name, new Guid(p_Partition.PartitionGuid.Id), new PartitionGenerator().ToBytes(p_Partition));
 
+    const int c_KeptImages = 8;
+
+    /// <summary>
+    /// The compressed images used last, by the hash of their file and whether they are for a reticle. The models of a weapon
+    /// often share an image, and are often built again with the same ones.
+    /// </summary>
+    static readonly List<(string Key, Lazy<TextureImage> Image)> s_LastImages = [];
+
     public TextureData Texture(AssetDocument p_Asset, byte[] p_Png)
+    {
+        var s_Key = $"{p_Asset.IsReticle}/{Convert.ToHexString(SHA256.HashData(p_Png))}";
+        Lazy<TextureImage> s_Image;
+        lock (s_LastImages)
+        {
+            s_Image = s_LastImages.Find(p_Last => p_Last.Key == s_Key).Image ?? new Lazy<TextureImage>(() => ColorImage(p_Png, p_Asset.IsReticle));
+            s_LastImages.RemoveAll(p_Last => p_Last.Key == s_Key);
+            s_LastImages.Add((s_Key, s_Image));
+            if (s_LastImages.Count > c_KeptImages)
+                s_LastImages.RemoveAt(0);
+        }
+
+        return Texture(p_Asset.Id, p_Asset.Name, s_Image.Value.Copy());
+    }
+
+    static TextureImage ColorImage(byte[] p_Png, bool p_IsReticle)
     {
         // A color texture that is read through the sRGB view and is stored whole in the asset's bundle.
         var s_Image = ImageImport.Decode(p_Png);
+        if (p_IsReticle)
+            KeepSolid(s_Image.Data);
+
         s_Image.Options = TextureOptions.SrgbGamma | TextureOptions.NoSkipMip;
         ImageImport.GenerateMips(s_Image);
         if (ImageImport.CanCompress(s_Image))
             ImageImport.Compress(s_Image);
 
-        return Texture(p_Asset.Id, p_Asset.Name, s_Image);
+        return s_Image;
+    }
+
+    /// <summary>Turns a picture into how solid each texel is: its brightest channel times its alpha.</summary>
+    static void KeepSolid(byte[] p_Texels)
+    {
+        for (var i = 0; i < p_Texels.Length; i += 4)
+        {
+            var s_Solid = System.Math.Max(p_Texels[i], System.Math.Max(p_Texels[i + 1], p_Texels[i + 2])) * p_Texels[i + 3] / 255;
+            p_Texels.AsSpan(i, 3).Fill((byte)s_Solid);
+            p_Texels[i + 3] = 255;
+        }
     }
 
     /// <summary>A texture whose name and identifiers come from its content and from the asset or superbundle that owns it.</summary>

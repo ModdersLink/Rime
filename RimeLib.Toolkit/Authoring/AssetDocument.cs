@@ -46,6 +46,10 @@ public sealed record AssetDocument(string Id, string Name, MeshPart[] Parts, Ass
     [JsonIgnore]
     public IReadOnlyList<bool> Fixed { get; init; } = [];
 
+    /// <summary>The picture in a sight, see <see cref="WeaponModelUse.Reticle"/>.</summary>
+    [JsonIgnore]
+    public bool IsReticle { get; init; }
+
     /// <summary>An asset with support connections is a connected breakable model.</summary>
     [JsonIgnore]
     public bool Breakable => Connections.Count > 0;
