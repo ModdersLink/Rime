@@ -35,7 +35,7 @@ namespace RimeLib.Cmd
             m_Keys = new("shader-keys", Builder.GetType());
             m_KeptDeclarations = new("shader-declarations", Builder.GetType());
             m_Reading = new("shader-textures", Builder.GetType());
-            Install = InstallOf(p_Mounter);
+            m_Install = new(() => InstallOf(p_Mounter));
             var s_Found = new List<(string Name, Func<byte[]> Load)>();
 
             foreach (var (s_Name, s_Resource) in p_Mounter.GetResources().OrderBy(p_R => p_R.Key, StringComparer.Ordinal))
@@ -50,13 +50,6 @@ namespace RimeLib.Cmd
                     : Path.Combine(BuildCache.Dir, "shaderdb-sources", string.Concat(s_Name.ToLowerInvariant().Select(p_C => char.IsLetterOrDigit(p_C) ? p_C : '_'))
                         + "-" + Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(System.Text.Encoding.UTF8.GetBytes(s_Name.ToLowerInvariant())))[..8] + ".bin");
                 byte[] Load()
-                {
-                    var s_Loaded = Read();
-                    LeaveRoom(s_Loaded.Length);
-                    return s_Loaded;
-                }
-
-                byte[] Read()
                 {
                     if (s_Kept != null && File.Exists(s_Kept))
                         return File.ReadAllBytes(s_Kept);
@@ -89,8 +82,24 @@ namespace RimeLib.Cmd
 
         private readonly KeptResults m_Keys, m_KeptDeclarations, m_Reading;
 
-        /// <summary>The game as installed and mounted, which what is read out of its databases is kept for.</summary>
-        public string Install { get; }
+        /// <summary>
+        /// What is read out of a database is kept for the files of its superbundle. The game as a whole would not do: a
+        /// level that is being built is mounted as well, and is another one each time.
+        /// </summary>
+        public string Identity(string p_Database)
+        {
+            if (!Mounter.TryGetResource(p_Database, out var s_Resource))
+                return "";
+
+            var s_Variant = s_Resource.FirstVariant;
+            var s_Files = Mounter.GetSuperbundleFiles(s_Variant.GetContainedSuperbundle()).Select(p_P => new FileInfo(p_P)).Where(p_F => p_F.Exists).ToList();
+            return s_Files.Count == 0 ? m_Install.Value
+                : string.Join("\n", s_Files.Select(Describe).Append(s_Variant.GetContainedSuperbundle()).Append(s_Variant.GetContainedBundle() ?? ""));
+        }
+
+        private readonly Lazy<string> m_Install;
+
+        private static string Describe(FileInfo p_File) => $"{p_File.FullName}:{p_File.Length}:{p_File.LastWriteTimeUtc.Ticks}";
 
         /// <summary>
         /// The size and time of the game's archives, and the superbundles mounted in their order: which of a database's
@@ -103,7 +112,7 @@ namespace RimeLib.Cmd
                 ? new DirectoryInfo(s_Path).EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true })
                     .Where(p_F => p_F.Extension.ToLowerInvariant() is ".toc" or ".sb" or ".cat").Concat(MountedFiles(p_Mounter))
                 : MountedFiles(p_Mounter);
-            return string.Join("\n", s_Files.Select(p_F => $"{p_F.FullName}:{p_F.Length}:{p_F.LastWriteTimeUtc.Ticks}").Distinct().Order(StringComparer.Ordinal)
+            return string.Join("\n", s_Files.Select(Describe).Distinct().Order(StringComparer.Ordinal)
                 .Append("--").Concat(p_Mounter.GetMountedSuperbundles()));
         }
 
@@ -111,13 +120,13 @@ namespace RimeLib.Cmd
         private static IEnumerable<FileInfo> MountedFiles(IEngineMounter p_Mounter) =>
             p_Mounter.GetMountedSuperbundles().SelectMany(p_Mounter.GetSuperbundleFiles).Select(p_P => new FileInfo(p_P)).Where(p_F => p_F.Exists);
 
-        // Parsed, a database takes hundreds of megabytes: a few at a time.
+        // Parsed, a database takes hundreds of megabytes: two at a time.
         private static List<TResult> Each<T, TResult>(IEnumerable<T> p_Databases, Func<T, TResult> p_Read) =>
-            p_Databases.AsParallel().AsOrdered().WithDegreeOfParallelism(4).Select(p_Read).ToList();
+            p_Databases.AsParallel().AsOrdered().WithDegreeOfParallelism(2).Select(p_Read).ToList();
 
         private byte[] Kept(KeptResults p_Results, string p_Name, string p_What, Func<byte[]> p_Read) => p_Results.Get(KeptResults.Inputs(p_Writer =>
         {
-            p_Writer.Write(Install);
+            p_Writer.Write(Identity(p_Name));
             p_Writer.Write(p_Name);
             p_Writer.Write(p_What);
         }), p_Read);
@@ -149,22 +158,6 @@ namespace RimeLib.Cmd
         }
 
         private static HashSet<uint> ReadKeys(BinaryReader p_Reader) => Enumerable.Range(0, p_Reader.ReadInt32()).Select(_ => p_Reader.ReadUInt32()).ToHashSet();
-
-        private const long c_CollectEvery = 384L << 20;
-        private static long s_SinceCollected;
-
-        /// <summary>
-        /// Parsed, a database takes several times its size, and going through all of a game's leaves gigabytes that the
-        /// runtime is in no hurry to collect: they are collected every few databases.
-        /// </summary>
-        private static void LeaveRoom(long p_Size)
-        {
-            var s_Since = System.Threading.Interlocked.Add(ref s_SinceCollected, p_Size);
-            if (s_Since < c_CollectEvery || System.Threading.Interlocked.CompareExchange(ref s_SinceCollected, 0, s_Since) != s_Since)
-                return;
-
-            GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, true, false);
-        }
 
         public static ShaderDatabaseIndex Get(IEngineMounter p_Mounter)
         {

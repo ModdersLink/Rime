@@ -81,7 +81,7 @@ namespace RimeLib.IO
         {
             BaseStream.Seek(m_StartPosition, SeekOrigin.Begin);
             var s_ByteBuffer = new byte[BaseStream.Length];
-            BaseStream.Read(s_ByteBuffer);
+            BaseStream.Read(s_ByteBuffer, 0, s_ByteBuffer.Length);
             return s_ByteBuffer;
         }
 

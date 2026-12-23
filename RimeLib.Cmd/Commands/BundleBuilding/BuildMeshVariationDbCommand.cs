@@ -107,7 +107,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             var s_Template = s_Deriver.ParseCopy(s_Name);
             if (s_Template == null)
             {
-                var s_Any = s_MeshDeriver.Pool.Values.First()[0].Database;
+                var s_Any = s_MeshDeriver.Pool.Values.First();
                 s_Template = s_Deriver.ParseCopy(s_Any)!;
                 // from the database's name, so the same build makes the same bytes (a cached and a fresh build agree)
                 s_Template.PartitionGuid = new GUID(new Guid(System.Security.Cryptography.MD5.HashData(System.Text.Encoding.UTF8.GetBytes("meshvariationdb:" + s_Name))));

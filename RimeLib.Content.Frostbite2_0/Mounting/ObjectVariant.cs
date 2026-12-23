@@ -13,17 +13,14 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
         protected IReadableObjectWithHash m_Readable;
         protected string m_ContainedSuperbundle;
         protected string? m_ContainedBundle;
-        protected bool m_Cas;
 
-        public bool Cas => m_Cas;
+        public bool Cas => m_Readable is CatalogReadable or CasChunkEntry;
 
         public ObjectVariant(IReadableObjectWithHash p_Readable, string p_ContainedSuperbundle, string? p_ContainedBundle)
         {
             m_Readable = p_Readable;
             m_ContainedSuperbundle = p_ContainedSuperbundle;
             m_ContainedBundle = p_ContainedBundle;
-
-            m_Cas = (p_Readable is CatalogReadable || p_Readable is CasChunkEntry);
         }
 
         public RimeReader GetReader()
@@ -54,6 +51,11 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
         public Sha1? GetSha1()
         {
             return m_Readable.GetSha1();
+        }
+
+        public Sha1? GetCompressedHash()
+        {
+            return m_Readable.GetCompressedHash();
         }
     }
 }

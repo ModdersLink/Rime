@@ -257,7 +257,10 @@ namespace RimeLib.Frostbite.Core
 
         public void Deserialize(RimeReader p_Reader)
         {
-            m_Guid = new Guid(p_Reader.ReadInt32(), p_Reader.ReadInt16(), p_Reader.ReadInt16(), p_Reader.ReadBytes(8));
+            Span<byte> s_Data = stackalloc byte[8];
+            var (s_A, s_B, s_C) = (p_Reader.ReadInt32(), p_Reader.ReadInt16(), p_Reader.ReadInt16());
+            p_Reader.ReadExactly(s_Data);
+            m_Guid = new Guid(s_A, s_B, s_C, s_Data[0], s_Data[1], s_Data[2], s_Data[3], s_Data[4], s_Data[5], s_Data[6], s_Data[7]);
         }
 
         public void Deserialize(byte[] p_Data)

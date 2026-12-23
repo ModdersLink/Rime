@@ -130,14 +130,16 @@ namespace RimeLib.Cmd
                 return s_Known;
 
             // Asked of the two databases as installed, so a kept answer needs neither read.
+            var s_Source = DatabaseOf(true, s_Key.Item1)?.Name ?? "";
+            var s_Target = DatabaseOf(false, s_Key.Item2)?.Name ?? "";
             var s_Kept = m_KeptTranslates.Get(KeptResults.Inputs(p_Writer =>
             {
                 p_Writer.Write(c_TranslatesVersion);
-                p_Writer.Write(m_Source.Install);
-                p_Writer.Write(DatabaseOf(true, s_Key.Item1)?.Name ?? "");
+                p_Writer.Write(m_Source.Identity(s_Source));
+                p_Writer.Write(s_Source);
                 p_Writer.Write(s_Key.Item1);
-                p_Writer.Write(m_Target.Install);
-                p_Writer.Write(DatabaseOf(false, s_Key.Item2)?.Name ?? "");
+                p_Writer.Write(m_Target.Identity(s_Target));
+                p_Writer.Write(s_Target);
                 p_Writer.Write(s_Key.Item2);
             }), () => [(byte)(Translate(s_Key.Item1, s_Key.Item2) ? 1 : 0)]);
             return m_Translates[s_Key] = s_Kept[0] != 0;
@@ -195,7 +197,7 @@ namespace RimeLib.Cmd
         {
             using var s_Reader = new BinaryReader(new MemoryStream(m_KeptPixels.Get(KeptResults.Inputs(p_Writer =>
             {
-                p_Writer.Write(p_Index.Install);
+                p_Writer.Write(p_Index.Identity(p_Database));
                 p_Writer.Write(p_Database);
                 p_Writer.Write(p_Key);
                 p_Writer.Write(p_What);
