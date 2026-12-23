@@ -1,9 +1,11 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using RimeLib.Animation;
 using RimeLib.Animation.Authoring;
 using RimeLib.Content.Building;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
+using RimeLib.Json;
 using RimeLib.Toolkit.Building;
 
 namespace RimeLib.Toolkit.Authoring;
@@ -38,7 +40,8 @@ public static partial class AssetBuild
             throw new BuildException(BuildError.InvalidInput, "The request needs a weapon and at least one motion.", Field: "motions");
 
         var s_Partitions = EngineInterfaceRegistry.Create<IAssetPartitions>(RequireAuthoring(p_Mounter));
-        var s_Motions = p_Builder.Build(p_Mounter, p_Request.Weapon, p_Request.Unlock, p_Request.Motions.Select(p_Motion => ReadAction(p_Request.Folder, p_Motion)).ToList(),
+        var s_Actions = p_Request.Motions.Select(p_Motion => Task.Run(() => ReadAction(p_Request.Folder, p_Motion))).ToList();
+        var s_Motions = p_Builder.Build(p_Mounter, p_Request.Weapon, p_Request.Unlock, s_Actions.Select(p_Action => p_Action.GetAwaiter().GetResult()).ToList(),
             s_Partitions.UnusedWeaponJoints(p_Mounter, p_Request.Weapon.Subject));
 
         var s_Id = "weaponmotions/" + p_Request.Id;
@@ -54,7 +57,9 @@ public static partial class AssetBuild
     }
 
     /// <summary>An Action as the Blender add-on sends it (blender-export.md). Only these fields matter here.</summary>
-    sealed record BlenderAction(string Id, string Name, int Frames, float Rate, string[] Joints, float[] Samples, float[]? Base, MotionMarker[]? Markers, int? Rounds);
+    sealed record BlenderAction(string Id, string Name, int Frames, float Rate, string[] Joints,
+        [property: JsonConverter(typeof(NumberArrayJsonConverter<float>))] float[] Samples, [property: JsonConverter(typeof(NumberArrayJsonConverter<float>))] float[]? Base,
+        MotionMarker[]? Markers, int? Rounds);
 
     static WeaponMotion ReadAction(string? p_Folder, WeaponMotionChoice p_Motion)
     {
