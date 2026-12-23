@@ -7,6 +7,7 @@ using System.Security.Cryptography;
 using System.Text;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
+using RimeLib.IO;
 using RimeLib.Terrain.Frostbite2_0.Frostbite;
 using RimeLib.Terrain.Frostbite2_0.Frostbite.Destruction;
 using RimeLib.Terrain.Frostbite2_0.Frostbite.Heightfield;
@@ -25,13 +26,13 @@ namespace RimeLib.Terrain.Frostbite2_0;
 /// Encode builds the heightfield and the material tree with the engine's own pipelines
 /// (<see cref="TerrainHeightfieldBuilder"/>, <see cref="TerrainMaterialTreeBuilder"/>) and writes the mask, colour and
 /// destruction trees as decoded. The streaming tree is the union of the heightfield, mask and colour trees. Every
-/// streaming node has its own lod0 chunk and no lod1 chunk.
+/// streaming node has a lod0 chunk, shared by the nodes with the same data, and no lod1 chunk.
 /// </remarks>
 public class TerrainWriter : ITerrainWriter
 {
     public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2_0];
 
-    public (byte[] Tree, IReadOnlyList<(GUID Id, byte[] Data)> Chunks) Encode(TerrainLayers p_Layers, string p_TreeName)
+    public (byte[] Tree, IReadOnlyList<(GUID Id, SpooledBytes Data)> Chunks) Encode(TerrainLayers p_Layers, string p_TreeName)
     {
         // Frostbite 2 has no holes. A hole's samples go to zero and the occluder grids flat, so the terrain sinks
         // there and hides nothing behind it.
@@ -45,33 +46,7 @@ public class TerrainWriter : ITerrainWriter
         }
 
         var s_Settings = p_Layers.Settings;
-        var s_Built = BuildHeights(p_Layers);
-
-        var s_Heightfield = new HeightfieldTree
-        {
-            ResourceAtlasSampleCountX = s_Settings.ResourceAtlasSampleCountX,
-            ResourceAtlasSampleCountY = s_Settings.ResourceAtlasSampleCountY,
-            PhysicsMetersPerSample = s_Settings.PhysicsMetersPerSample > 0
-                ? (float)System.Math.Min(s_Settings.PhysicsMetersPerSample, p_Layers.Height.Spacing)
-                : s_Settings.PhysicsMetersPerSample,
-            PhysicsCropWidth = BitConverter.Int32BitsToSingle(s_Settings.PhysicsCropWidth),
-            Ps3RsxHeightfieldEnable = s_Settings.Ps3RsxHeightfieldEnable,
-            Ps3RsxHeightfieldCacheFraction = s_Settings.Ps3RsxHeightfieldCacheFraction,
-        };
-        s_Built.WriteTo(s_Heightfield);
-
-        // The dedicated server loads every streamed node with heights, so its atlas holds them all.
-        var s_Streamed = s_Built.StreamedNodeData.Count;
-        s_Heightfield.PersistentDedicatedServerNodeCount = (uint)s_Streamed;
-        s_Heightfield.PersistentNodeCount = s_Built.PersistentNodeCount + (uint)s_Streamed;
-
-        var s_StockAtlasSide = System.Math.Max(s_Heightfield.ResourceAtlasSampleCountX, s_Heightfield.ResourceAtlasSampleCountY);
-        var s_AtlasSide = ServerAtlasSide(s_StockAtlasSide, s_Heightfield.NodeSamplesPerSide, s_Heightfield.PersistentNodeCount);
-        if (s_AtlasSide != s_StockAtlasSide)
-        {
-            s_Heightfield.ResourceAtlasSampleCountX = s_AtlasSide;
-            s_Heightfield.ResourceAtlasSampleCountY = s_AtlasSide;
-        }
+        var s_Heights = EncodeHeights(p_Layers, out var s_Heightfield);
 
         var s_Tree = new TerrainStreamingTree
         {
@@ -99,22 +74,74 @@ public class TerrainWriter : ITerrainWriter
                 s_Tree.RasterTreeOrder.Add((s_Type, null));
         }
 
-        var s_Chunks = new List<(GUID, byte[])>();
+        var s_Chunks = new Dictionary<GUID, SpooledBytes>();
         var s_Count = 0u;
-        s_Tree.RootNode = StreamingNode(s_Tree, new QuadtreeNodeId(), s_Built.StreamedNodeData, p_Layers, p_TreeName, s_Chunks, ref s_Count);
+        s_Tree.RootNode = StreamingNode(s_Tree, new QuadtreeNodeId(), s_Heights, p_Layers, p_TreeName, s_Chunks, ref s_Count);
         s_Tree.NodeCount = s_Count;
 
         if (!s_Tree.Serialize(out var s_Bytes))
             throw new InvalidDataException("The streaming tree could not be written.");
 
-        return (s_Bytes, s_Chunks);
+        return (s_Bytes, s_Chunks.Select(p_C => (p_C.Key, p_C.Value)).ToList());
     }
 
-    private const uint c_AtlasPagesMax = 16;
+    /// <summary>The heightfield tree, and the nodes whose heights are in the chunks.</summary>
+    private static Dictionary<QuadtreeNodeId, HeightfieldBuiltNode> EncodeHeights(TerrainLayers p_Layers, out HeightfieldTree p_Tree)
+    {
+        var s_Settings = p_Layers.Settings;
+        var s_Built = BuildHeights(p_Layers);
+
+        p_Tree = new HeightfieldTree
+        {
+            ResourceAtlasSampleCountX = s_Settings.ResourceAtlasSampleCountX,
+            ResourceAtlasSampleCountY = s_Settings.ResourceAtlasSampleCountY,
+            PhysicsMetersPerSample = s_Settings.PhysicsMetersPerSample > 0
+                ? (float)System.Math.Min(s_Settings.PhysicsMetersPerSample, p_Layers.Height.Spacing)
+                : s_Settings.PhysicsMetersPerSample,
+            PhysicsCropWidth = BitConverter.Int32BitsToSingle(s_Settings.PhysicsCropWidth),
+            Ps3RsxHeightfieldEnable = s_Settings.Ps3RsxHeightfieldEnable,
+            Ps3RsxHeightfieldCacheFraction = s_Settings.Ps3RsxHeightfieldCacheFraction,
+        };
+        s_Built.WriteTo(p_Tree);
+
+        var s_Spare = p_Layers.DetailArea is null ? 0 : SpareNodes(s_Built);
+        p_Tree.NodeCount += s_Spare;
+
+        // The dedicated server loads every streamed node with heights, so its atlas holds them all.
+        var s_Streamed = (uint)s_Built.StreamedNodes.Count;
+        p_Tree.PersistentDedicatedServerNodeCount = s_Streamed;
+        p_Tree.PersistentNodeCount = s_Built.PersistentNodeCount + s_Streamed + s_Spare;
+
+        var s_StockAtlasSide = System.Math.Max(p_Tree.ResourceAtlasSampleCountX, p_Tree.ResourceAtlasSampleCountY);
+        var s_AtlasSide = ServerAtlasSide(s_StockAtlasSide, p_Tree.NodeSamplesPerSide, p_Tree.PersistentNodeCount);
+        if (s_AtlasSide != s_StockAtlasSide)
+        {
+            p_Tree.ResourceAtlasSampleCountX = s_AtlasSide;
+            p_Tree.ResourceAtlasSampleCountY = s_AtlasSide;
+        }
+
+        return s_Built.StreamedNodes;
+    }
+
+    private const uint c_SpareNodesMax = 4096;
+    private const uint c_NodesMax = ushort.MaxValue;
+
+    /// <summary>
+    /// How many nodes the tree counts more than it has. The engine takes the finer nodes from them that a crater needs
+    /// on ground that <see cref="IsEnough"/> made coarse.
+    /// </summary>
+    private static uint SpareNodes(HeightfieldBuildResult p_Built)
+    {
+        var s_FullTree = ((4u << (int)(2 * p_Built.LevelMax)) - 1) / 3;
+        var s_Spare = System.Math.Min(c_SpareNodesMax, s_FullTree - p_Built.NodeCount);
+        return System.Math.Min(s_Spare, c_NodesMax - p_Built.NodeCount) & ~3u;
+    }
+
+    private const uint c_AtlasPagesMax = 18;
     private const uint c_AtlasSideMax = 8192;
 
     /// <summary>
-    /// The atlas side, from the stock one up, whose pages hold every persistent node. The engine has room for 16 atlas
+    /// The atlas side, from the stock one up, whose pages hold every persistent node. The engine has room for 18 atlas
     /// pages (HeightfieldTreeAtlasData) and caps the side at 8192 samples. The dedicated server counts every streamed
     /// node as persistent, and a page holds (side / node samples)^2 nodes.
     /// </summary>
@@ -132,8 +159,9 @@ public class TerrainWriter : ITerrainWriter
     }
 
     /// <summary>
-    /// The heightfield through the engine's pipeline: one source tile per node at the deepest disabled level (or the
-    /// root), so that disabled nodes stay disabled, refined to the grid's spacing.
+    /// The heightfield through the engine's pipeline: one source tile per node, down to the grid's spacing or, with a
+    /// detail area, to a node whose samples are enough. The first node of each level always has children, because the
+    /// engine takes the spacing of the ground from the deepest node.
     /// </summary>
     private static HeightfieldBuildResult BuildHeights(TerrainLayers p_Layers)
     {
@@ -149,11 +177,13 @@ public class TerrainWriter : ITerrainWriter
         if (1 << s_SourceLevel > s_Leaves)
             throw new InvalidDataException($"The terrain disables nodes at level {s_SourceLevel}, finer than the heightmap's spacing.");
 
-        var s_TileIntervals = (s_Map.Width - 1) >> s_SourceLevel;
         HeightfieldSourceNode Source(int p_Level, int p_X, int p_Y)
         {
-            var s_Disabled = p_Layers.Disabled.Any(p_D => p_D.Level <= p_Level && p_D.IndexX == p_X >> (p_Level - p_D.Level) && p_D.IndexY == p_Y >> (p_Level - p_D.Level));
-            if (p_Level < s_SourceLevel)
+            var s_NodeIntervals = (s_Map.Width - 1) >> p_Level;
+            var s_Step = s_NodeIntervals / s_Intervals;
+            var s_First = p_Y * s_NodeIntervals * s_Map.Width + p_X * s_NodeIntervals;
+            var s_IsLeaf = s_Step == 1 || (p_Level >= s_SourceLevel && (p_X | p_Y) != 0 && IsEnough(s_Map, s_First, s_Intervals, s_Step, p_Layers.DetailArea));
+            if (!s_IsLeaf)
             {
                 return new HeightfieldSourceNode
                 {
@@ -163,10 +193,18 @@ public class TerrainWriter : ITerrainWriter
                 };
             }
 
-            var s_Tile = new ushort[(s_TileIntervals + 1) * (s_TileIntervals + 1)];
-            for (var z = 0; z <= s_TileIntervals; ++z)
-                Array.Copy(s_Map.Samples, (p_Y * s_TileIntervals + z) * s_Map.Width + p_X * s_TileIntervals, s_Tile, z * (s_TileIntervals + 1), s_TileIntervals + 1);
-            return new HeightfieldSourceNode { Samples = s_Tile, Usage = s_Disabled ? NodeUsage.Disabled : NodeUsage.Default };
+            var s_Disabled = p_Layers.Disabled.Any(p_D => p_D.Level <= p_Level && p_D.IndexX == p_X >> (p_Level - p_D.Level) && p_D.IndexY == p_Y >> (p_Level - p_D.Level));
+            return new HeightfieldSourceNode { Samples = Tile, Usage = s_Disabled ? NodeUsage.Disabled : NodeUsage.Default };
+
+            ushort[] Tile()
+            {
+                var s_Tile = new ushort[(s_Intervals + 1) * (s_Intervals + 1)];
+                for (var z = 0; z <= s_Intervals; ++z)
+                for (var x = 0; x <= s_Intervals; ++x)
+                    s_Tile[z * (s_Intervals + 1) + x] = s_Map.Samples[s_First + (z * s_Map.Width + x) * s_Step];
+
+                return s_Tile;
+            }
         }
 
         var s_Root = Source(0, 0, 0);
@@ -174,8 +212,8 @@ public class TerrainWriter : ITerrainWriter
 
         var s_Raster = new HeightfieldSourceRaster
         {
-            DataSamplesPerNodeSide = (uint)s_TileIntervals + 1,
-            TileSamplesPerNodeSide = (uint)s_TileIntervals + 1,
+            DataSamplesPerNodeSide = (uint)s_Intervals + 1,
+            TileSamplesPerNodeSide = (uint)s_Intervals + 1,
             MaxHeight = s_Settings.WorldSizeY,
             Root = s_Root,
         };
@@ -192,6 +230,249 @@ public class TerrainWriter : ITerrainWriter
             HeightfieldMaxFilterEnable = false,
             OccluderGridsEnable = p_Layers.Holes is null,
         });
+    }
+
+    /// <summary>The most a coarser node may change the ground inside the detail area, in metres.</summary>
+    private const float c_HeightError = 0.05f;
+
+    /// <summary>What the height error grows by per metre of distance from the area: about one pixel.</summary>
+    private const float c_HeightErrorSlope = 0.001f;
+
+    /// <summary>The coarsest node inside the detail area. A crater on a coarser one needs too many finer nodes.</summary>
+    private const int c_DetailStepMax = 8;
+
+    /// <summary>
+    /// Whether every <paramref name="p_Step"/>th sample is enough for a node: the other samples lie on the surface between
+    /// them as far as one can see from the detail area.
+    /// </summary>
+    private static bool IsEnough(TerrainHeightmap p_Map, int p_First, int p_Intervals, int p_Step, double[]? p_DetailArea)
+    {
+        if (p_DetailArea is not [var s_MinX, var s_MinZ, var s_MaxX, var s_MaxZ])
+            return false;
+
+        var s_NodeX = p_Map.MinX + p_First % p_Map.Width * p_Map.Spacing;
+        var s_NodeZ = p_Map.MinZ + p_First / p_Map.Width * p_Map.Spacing;
+        var s_Size = p_Intervals * p_Step * p_Map.Spacing;
+        var s_DistanceX = System.Math.Max(0, System.Math.Max(s_NodeX - s_MaxX, s_MinX - s_NodeX - s_Size));
+        var s_DistanceZ = System.Math.Max(0, System.Math.Max(s_NodeZ - s_MaxZ, s_MinZ - s_NodeZ - s_Size));
+        var s_Distance = (float)double.Hypot(s_DistanceX, s_DistanceZ);
+        if (s_Distance == 0 && p_Step > c_DetailStepMax)
+            return false;
+
+        var s_Limit = (c_HeightError + c_HeightErrorSlope * s_Distance) / p_Map.HeightScale;
+
+        for (var z = 0; z <= p_Intervals * p_Step; ++z)
+        {
+            var s_Cell = System.Math.Min(z / p_Step, p_Intervals - 1);
+            var s_Above = p_First + s_Cell * p_Step * p_Map.Width;
+            var s_Below = s_Above + p_Step * p_Map.Width;
+            var s_Row = p_First + z * p_Map.Width;
+            var s_Z = (float)z / p_Step - s_Cell;
+            var s_Left = Corner(0);
+
+            for (var x = 0; x < p_Intervals * p_Step; x += p_Step)
+            {
+                var s_Right = Corner(x + p_Step);
+
+                for (var i = 0; i <= p_Step; ++i)
+                {
+                    var s_Height = s_Left + (s_Right - s_Left) * i / p_Step;
+                    if (MathF.Abs(s_Height - p_Map.Samples[s_Row + x + i]) > s_Limit)
+                        return false;
+                }
+
+                s_Left = s_Right;
+            }
+
+            float Corner(int p_X) => float.Lerp(Rounded(s_Above + p_X), Rounded(s_Below + p_X), s_Z);
+        }
+
+        return true;
+
+        // As the pipeline rounds the heights of a coarser node.
+        ushort Rounded(int p_Index) => (ushort)((p_Map.Samples[p_Index] + p_Step / 2) & -p_Step);
+    }
+
+    public TerrainMaskLayers PaintGround(TerrainMaskLayers p_Ground, IReadOnlyDictionary<int, List<TerrainDab>> p_Paint, IEnumerable<IReadOnlyList<int>> p_Combinations, double p_Spacing)
+    {
+        var s_Lowest = p_Ground.Nodes[0].Layers[0].Layer;
+        var s_Combinations = p_Combinations.Select(p_C => p_C.Aggregate(0, (p_Bits, p_Layer) => p_Bits | 1 << p_Layer)).ToArray();
+        var s_Side = p_Ground.TileSamplesPerSide - 2;
+
+        TerrainMaskSourceNode Paint(double p_MinX, double p_MinZ, double p_Size, List<TerrainDab> p_Dabs)
+        {
+            var s_Dabs = p_Dabs.Where(p_D => IsTouched(p_D, p_MinX, p_MinZ, p_Size)).ToList();
+            var s_Spacing = p_Size / s_Side;
+            if (s_Dabs.Count > 0 && s_Spacing > p_Spacing)
+            {
+                return new TerrainMaskSourceNode
+                {
+                    Children = Enumerable.Range(0, 4)
+                        .Select(i => Paint(p_MinX + p_Size / 2 * QuadtreeNodeId.m_QuadtreeNodeChildOffsetX[i], p_MinZ + p_Size / 2 * QuadtreeNodeId.m_QuadtreeNodeChildOffsetY[i], p_Size / 2, s_Dabs))
+                        .ToArray(),
+                };
+            }
+
+            if (s_Dabs.Count == 0)
+                return new TerrainMaskSourceNode();
+
+            var s_Image = new TerrainImage
+            {
+                Width = s_Side,
+                Height = s_Side,
+                MinX = p_MinX + s_Spacing / 2,
+                MinZ = p_MinZ + s_Spacing / 2,
+                Spacing = s_Spacing,
+                Samples = new byte[s_Side * s_Side],
+            };
+            TerrainStrokes.PaintMask(s_Image, s_Dabs);
+            return new TerrainMaskSourceNode { Samples = s_Image.Samples };
+        }
+
+        var s_Coverage = p_Ground.Coverage;
+        var s_Layers = new List<TerrainMaskLayer>();
+        for (var i = 0; i <= BitOperations.Log2((uint)s_Combinations.Max()); ++i)
+        {
+            var s_Dabs = p_Paint.GetValueOrDefault(i) ?? [];
+            s_Layers.Add(new TerrainMaskLayer
+            {
+                Name = i.ToString(),
+                OpaqueMaskEnable = false,
+                LayerType = i == s_Lowest ? TerrainMaskTreeBuilder.LayerType.IgnoreMask : TerrainMaskTreeBuilder.LayerType.Masked,
+                MaskRaster = i == s_Lowest || s_Dabs.Count == 0 ? null : new TerrainMaskSourceRaster
+                {
+                    WorldCoverageMinX = s_Coverage[0],
+                    WorldCoverageMinZ = s_Coverage[1],
+                    WorldCoverageMaxX = s_Coverage[2],
+                    WorldCoverageMaxZ = s_Coverage[3],
+                    DataSamplesPerNodeSide = (uint)s_Side,
+                    TileSamplesPerNodeSide = (uint)s_Side,
+                    Root = Paint(s_Coverage[0], s_Coverage[1], s_Coverage[2] - s_Coverage[0], s_Dabs),
+                },
+            });
+        }
+
+        var s_Settings = TerrainMaskTreeSettings.FromTemplate(EncodeMasks(p_Ground));
+        s_Settings.MaskThreshold = 0;
+
+        var s_Tree = new TerrainMaskTree();
+        var s_Built = TerrainMaskTreeBuilder.Build(s_Tree, s_Layers, s_Settings);
+
+        var s_Masks = DecodeMasks(s_Tree, s_Tree.Nodes.Where(p_N => s_Built.StreamedNodeData.ContainsKey(p_N.ID))
+            .ToDictionary(p_N => (RasterTreeNode)p_N, p_N => new ArraySegment<byte>(s_Built.StreamedNodeData[p_N.ID])));
+        CompleteCombinations(s_Masks, s_Combinations);
+        return s_Masks;
+    }
+
+    private static bool IsTouched(TerrainDab p_Dab, double p_MinX, double p_MinZ, double p_Size)
+    {
+        var s_X = p_Dab.X - System.Math.Clamp(p_Dab.X, p_MinX, p_MinX + p_Size);
+        var s_Z = p_Dab.Z - System.Math.Clamp(p_Dab.Z, p_MinZ, p_MinZ + p_Size);
+        return p_Dab.IsUsable && s_X * s_X + s_Z * s_Z < p_Dab.Radius * p_Dab.Radius;
+    }
+
+    /// <summary>
+    /// The engine draws each cell of the ground with one combination of layers and reads a mask for every layer of it.
+    /// This gives a cell empty masks for the layers that only its combination has.
+    /// </summary>
+    private static void CompleteCombinations(TerrainMaskLayers p_Masks, int[] p_Combinations)
+    {
+        var s_Nodes = p_Masks.Nodes.ToDictionary(p_N => new TerrainNodeId(p_N.Level, p_N.IndexX, p_N.IndexY));
+
+        foreach (var s_Node in p_Masks.Nodes)
+        {
+            var s_IsLeaf = !s_Nodes.ContainsKey(new TerrainNodeId(s_Node.Level + 1, s_Node.IndexX * 2, s_Node.IndexY * 2));
+            var s_Drawn = Enumerable.Range(1, s_Node.Level)
+                .SelectMany(i => s_Nodes[new TerrainNodeId(s_Node.Level - i, s_Node.IndexX >> i, s_Node.IndexY >> i)].Layers.Where(p_L => p_L.IsLeaf))
+                .Concat(s_Node.Layers)
+                .ToList();
+            var s_Size = (s_Node.MaxX - s_Node.MinX) / p_Masks.TilesPerNodeSide;
+
+            for (var i = 0; i < p_Masks.TilesPerNodeSide * p_Masks.TilesPerNodeSide; ++i)
+            {
+                var s_MinX = s_Node.MinX + i % p_Masks.TilesPerNodeSide * s_Size;
+                var s_MinZ = s_Node.MinZ + i / p_Masks.TilesPerNodeSide * s_Size;
+                var s_Masks = s_Drawn.Where(p_L => p_L.MinX <= s_MinX && s_MinX < p_L.MaxX && p_L.MinZ <= s_MinZ && s_MinZ < p_L.MaxZ).ToList();
+                var s_Missing = MissingLayers(s_Masks, s_MinX, s_MinZ, s_Size, p_Combinations);
+
+                foreach (var (s_Layer, s_CoverageGridStack) in s_Missing)
+                {
+                    s_Node.Layers.Add(new TerrainLayerMask
+                    {
+                        Layer = s_Layer,
+                        MinX = s_MinX,
+                        MinZ = s_MinZ,
+                        MaxX = s_MinX + s_Size,
+                        MaxZ = s_MinZ + s_Size,
+                        Samples = new byte[p_Masks.TileSamplesPerSide * p_Masks.TileSamplesPerSide],
+                        IsLeaf = s_IsLeaf,
+                        CoverageGridStack = s_CoverageGridStack,
+                    });
+                }
+
+                s_Node.NonTrivialSubtileCount += s_Missing.Count;
+                p_Masks.SubtileCount += (uint)s_Missing.Count;
+            }
+
+            s_Node.Layers.Sort((p_A, p_B) => (p_A.Layer, p_A.MinZ, p_A.MinX).CompareTo((p_B.Layer, p_B.MinZ, p_B.MinX)));
+        }
+
+        var s_Root = p_Masks.Nodes[0];
+        s_Root.NonTrivialPersistentSubtileCountRecursive = s_Root.NonTrivialSubtileCount;
+        p_Masks.PersistentNonTrivialSubtileCount = (uint)s_Root.NonTrivialSubtileCount;
+    }
+
+    /// <summary>
+    /// The layers that the combinations of a tile's cells have and its masks do not, each with the coverage grids of the
+    /// cells that need it.
+    /// </summary>
+    private static SortedDictionary<int, byte[]> MissingLayers(List<TerrainLayerMask> p_Masks, float p_MinX, float p_MinZ, float p_Size, int[] p_Combinations)
+    {
+        var s_Missing = new SortedDictionary<int, byte[]>();
+
+        for (var s_Level = 0; s_Level < TerrainLayerMask.CoverageGridLevels; ++s_Level)
+        {
+            var s_Side = 1 << s_Level;
+            for (var s_Cell = 0; s_Cell < s_Side * s_Side; ++s_Cell)
+            {
+                var (s_CellX, s_CellZ) = (s_Cell % s_Side, s_Cell / s_Side);
+                var s_X = p_MinX + (s_CellX + 0.5f) * p_Size / s_Side;
+                var s_Z = p_MinZ + (s_CellZ + 0.5f) * p_Size / s_Side;
+                var s_Layers = p_Masks.Where(p_L => Covers(p_L, s_X, s_Z, p_Size / s_Side)).Aggregate(0, (p_Bits, p_L) => p_Bits | 1 << p_L.Layer);
+                var s_Bit = TerrainLayerMask.CoverageBit(s_Level, s_CellX, s_CellZ);
+
+                for (var s_Bits = p_Combinations.First(p_C => (p_C & s_Layers) == s_Layers) & ~s_Layers; s_Bits != 0; s_Bits &= s_Bits - 1)
+                {
+                    var s_Layer = BitOperations.TrailingZeroCount(s_Bits);
+                    if (!s_Missing.TryGetValue(s_Layer, out var s_Stack))
+                        s_Missing[s_Layer] = s_Stack = new byte[TerrainMaskTreeBuilder.CoverageGridStackSize(TerrainLayerMask.CoverageGridLevels)];
+
+                    s_Stack[s_Bit / 8] |= (byte)(1 << s_Bit % 8);
+                }
+            }
+        }
+
+        return s_Missing;
+    }
+
+    private static bool Covers(TerrainLayerMask p_Mask, float p_X, float p_Z, float p_CellSize)
+    {
+        var s_Size = p_Mask.MaxX - p_Mask.MinX;
+        var s_Level = System.Math.Min(BitOperations.Log2((uint)(s_Size / p_CellSize)), TerrainLayerMask.CoverageGridLevels - 1);
+        var s_Side = 1 << s_Level;
+        var s_Bit = TerrainLayerMask.CoverageBit(s_Level, (int)((p_X - p_Mask.MinX) / s_Size * s_Side), (int)((p_Z - p_Mask.MinZ) / s_Size * s_Side));
+        return (p_Mask.CoverageGridStack[s_Bit / 8] & 1 << s_Bit % 8) != 0;
+    }
+
+    private static bool IsUniform(byte[] p_Samples, int p_First, int p_Side, int p_Width)
+    {
+        for (var z = 0; z < p_Side; ++z)
+        {
+            if (p_Samples.AsSpan(p_First + z * p_Width, p_Side).ContainsAnyExcept(p_Samples[p_First]))
+                return false;
+        }
+
+        return true;
     }
 
     private static TerrainMaskTree EncodeMasks(TerrainMaskLayers p_Masks)
@@ -284,8 +565,8 @@ public class TerrainWriter : ITerrainWriter
     }
 
     /// <summary>
-    /// The material tree through the engine's pipeline: one source tile per node at the image's level, a tile that no
-    /// node covered disabled.
+    /// The material tree through the engine's pipeline: one source tile per node, down to the image's spacing where the
+    /// ground has more than one material, a tile that no node covered disabled.
     /// </summary>
     private static TerrainMaterialTree EncodeMaterial(TerrainImage p_Image, int p_PerNode)
     {
@@ -307,7 +588,10 @@ public class TerrainWriter : ITerrainWriter
 
         void Fill(PhysicsMaterialsSourceNode p_Node, int p_Level, int p_X, int p_Y)
         {
-            if (1 << p_Level < s_Tiles)
+            var s_Side = p_Image.Width >> p_Level;
+            var s_Step = s_Side / s_PerNode;
+            var s_First = p_Y * s_Side * p_Image.Width + p_X * s_Side;
+            if (s_Step > 1 && !IsUniform(p_Image.Samples, s_First, s_Side, p_Image.Width))
             {
                 var s_Children = p_Node.Split();
                 for (var i = 0; i < 4; ++i)
@@ -320,7 +604,7 @@ public class TerrainWriter : ITerrainWriter
             for (var z = 0; z < s_PerNode; ++z)
             for (var x = 0; x < s_PerNode; ++x)
             {
-                var s_Index = p_Image.Samples[(p_Y * s_PerNode + z) * p_Image.Width + p_X * s_PerNode + x];
+                var s_Index = p_Image.Samples[s_First + (z * p_Image.Width + x) * s_Step];
                 if (s_Index == TerrainImage.Background)
                 {
                     // Inside a node every sample needs a material; the background takes a palette entry.
@@ -384,10 +668,11 @@ public class TerrainWriter : ITerrainWriter
 
     /// <summary>
     /// The streaming node with <paramref name="p_Id"/> and its children: a node wherever a streamed tree has one. Its
-    /// lod0 chunk holds each streamed tree's data of the node, in type order.
+    /// lod0 chunk holds each streamed tree's data of the node, in type order. A node's heights are dropped once they are in
+    /// its chunk.
     /// </summary>
-    private static HeightfieldNode StreamingNode(TerrainStreamingTree p_Tree, QuadtreeNodeId p_Id, Dictionary<QuadtreeNodeId, byte[]> p_Heights,
-        TerrainLayers p_Layers, string p_TreeName, List<(GUID, byte[])> p_Chunks, ref uint p_Count)
+    private static HeightfieldNode StreamingNode(TerrainStreamingTree p_Tree, QuadtreeNodeId p_Id, Dictionary<QuadtreeNodeId, HeightfieldBuiltNode> p_Heights,
+        TerrainLayers p_Layers, string p_TreeName, Dictionary<GUID, SpooledBytes> p_Chunks, ref uint p_Count)
     {
         ++p_Count;
         var s_Node = new HeightfieldNode { ID = p_Id };
@@ -408,7 +693,8 @@ public class TerrainWriter : ITerrainWriter
             switch (s_RasterNode)
             {
                 case HeightfieldTreeNode:
-                    s_Chunk.Write(p_Heights[p_Id]);
+                    p_Heights.Remove(p_Id, out var s_Built);
+                    s_Chunk.Write(s_Built!.NodeData);
                     break;
                 case TerrainMaskTree.Node s_Mask:
                     foreach (var s_Subtile in s_Mask.Subtiles.Where(p_S => !p_S.IsFull))
@@ -427,8 +713,8 @@ public class TerrainWriter : ITerrainWriter
                 throw new InvalidDataException(s_Error);
 
             s_Node.Lod0ChunkSize = (uint)s_Bytes.Length;
-            s_Node.Lod0ChunkID = ChunkId(p_TreeName, p_Id, s_Bytes);
-            p_Chunks.Add((s_Node.Lod0ChunkID, s_Bytes));
+            s_Node.Lod0ChunkID = ChunkId(p_TreeName, s_Bytes);
+            p_Chunks[s_Node.Lod0ChunkID] = new SpooledBytes(s_Bytes);
         }
 
         s_Node.PersistentDedicatedServer = s_Node.TreeNode is { HasData: true, Disabled: false };
@@ -443,10 +729,12 @@ public class TerrainWriter : ITerrainWriter
         return s_Node;
     }
 
-    /// <summary>The same for the same tree, node and bytes, so rebuilds keep their ids, and apart from every stock id.</summary>
-    private static GUID ChunkId(string p_TreeName, QuadtreeNodeId p_Id, byte[] p_Bytes)
+    /// <summary>The same for the same tree and bytes, so rebuilds keep their ids, and apart from every stock id.</summary>
+    private static GUID ChunkId(string p_TreeName, byte[] p_Bytes)
     {
-        byte[] s_Input = [.. Encoding.UTF8.GetBytes(p_TreeName.ToLowerInvariant()), p_Id.Level, .. BitConverter.GetBytes(p_Id.IndexX), .. BitConverter.GetBytes(p_Id.IndexY), .. p_Bytes];
-        return new GUID(new Guid(MD5.HashData(s_Input)));
+        byte[] s_Input = [.. Encoding.UTF8.GetBytes(p_TreeName.ToLowerInvariant()), .. p_Bytes];
+        var s_Id = new GUID(new Guid(MD5.HashData(s_Input)));
+        s_Id.SetCompressionFlag(true);
+        return s_Id;
     }
 }

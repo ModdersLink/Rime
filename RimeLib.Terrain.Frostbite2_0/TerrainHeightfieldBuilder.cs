@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Numerics;
+using System.Threading.Tasks;
 using System.Xml.Linq;
 using RimeLib.Terrain.Frostbite2_0.Frostbite;
 using RimeLib.Terrain.Frostbite2_0.Frostbite.Heightfield;
@@ -34,12 +35,12 @@ public sealed class HeightfieldSourceNode
     public string RasterFile { get; set; } = "";
 
     /// <summary>
-    /// The raster file's samples (DataSamplesPerNodeSide², rows of x, u16 = height / MaxHeight * 65535), or null when the
-    /// node has no file or its file is missing: both read as DefaultHeight (when loading tiles,
+    /// Makes the raster file's samples (DataSamplesPerNodeSide², rows of x, u16 = height / MaxHeight * 65535), or null when
+    /// the node has no file or its file is missing: both read as DefaultHeight (when loading tiles,
     /// the engine fills such tiles with the default, also for file-less leaves). Files on
-    /// nodes with children are ignored by the engine.
+    /// nodes with children are ignored by the engine. The build asks for one tile at a time and changes it.
     /// </summary>
-    public ushort[]? Samples { get; set; }
+    public Func<ushort[]>? Samples { get; set; }
 
     /// <summary>RasterQuadtreeNodeData.WorldCoverage (min x, min z, max x, max z); null for the parent's quadrant.</summary>
     public float[]? WorldCoverage { get; set; }
@@ -149,7 +150,7 @@ public sealed class HeightfieldSourceRaster
             // Only leaf files are read; a missing file reads as default
             var s_Path = Path.Combine(p_Directory, s_Node.RasterFile);
             if (File.Exists(s_Path))
-                s_Node.Samples = ReadTile(s_Path, p_DataSamplesPerNodeSide);
+                s_Node.Samples = () => ReadTile(s_Path, p_DataSamplesPerNodeSide);
         }
 
         return s_Node;
@@ -303,7 +304,9 @@ public sealed class HeightfieldBuiltNode
     public HeightfieldBuiltNode[] Children { get; set; } = [];
 
     /// <summary>The node's data block: samples, min/max stack, occluder grids, density map. Empty without data.</summary>
-    public byte[] NodeData { get; init; } = [];
+    public byte[] NodeData => !HasData
+        ? []
+        : [.. TerrainHeightfieldBuilder.ToBytes(Samples!), .. TerrainHeightfieldBuilder.ToBytes(MinMaxStack), .. OccluderGrids.SelectMany(TerrainHeightfieldBuilder.ToBytes), .. DensityMap];
 }
 
 public sealed class HeightfieldBuildResult
@@ -331,10 +334,10 @@ public sealed class HeightfieldBuildResult
     public uint LevelMax { get; init; }
 
     /// <summary>
-    /// The heightfield's share of a streamed node's chunk, by node id: for every node with data that is not persistent, its
+    /// Every node with data that is not persistent, by id: the chunk of its streaming node holds its
     /// <see cref="HeightfieldBuiltNode.NodeData"/>.
     /// </summary>
-    public Dictionary<QuadtreeNodeId, byte[]> StreamedNodeData { get; init; } = new();
+    public Dictionary<QuadtreeNodeId, HeightfieldBuiltNode> StreamedNodes { get; init; } = new();
 
     /// <summary>What the engine logs while building.</summary>
     public List<string> Log { get; init; } = new();
@@ -773,9 +776,14 @@ public static class TerrainHeightfieldBuilder
                 GenerateLeafNodeData(s_Sources[q].Node, s_Sources[q].Coverage);
 
             // Finalize: fill inner nodes bottom up
-            var s_Targets = BreadthFirst();
-            for (var q = s_Targets.Count - 1; q >= 0; --q)
-                GenerateInnerNodeData(s_Targets[q]);
+            BottomUp(GenerateInnerNodeData);
+        }
+
+        /// <summary>Calls <paramref name="p_Action"/> for every node: the deepest level first, the nodes of a level in parallel.</summary>
+        private void BottomUp(Action<Node> p_Action)
+        {
+            foreach (var s_Level in BreadthFirst().GroupBy(p_N => p_N.Level).Reverse())
+                Parallel.ForEach(s_Level, p_Action);
         }
 
         private List<Node> BreadthFirst()
@@ -885,9 +893,9 @@ public static class TerrainHeightfieldBuilder
             ushort[] s_Data;
             if (p_Source.Samples != null)
             {
-                if (p_Source.Samples.Length != s_Count)
-                    throw new ArgumentException($"Heightfield raster tile file \"{p_Source.RasterFile}\" has {p_Source.Samples.Length} samples; expected {s_Count}");
-                s_Data = (ushort[])p_Source.Samples.Clone();
+                s_Data = p_Source.Samples();
+                if (s_Data.Length != s_Count)
+                    throw new ArgumentException($"Heightfield raster tile file \"{p_Source.RasterFile}\" has {s_Data.Length} samples; expected {s_Count}");
             }
             else
             {
@@ -992,11 +1000,12 @@ public static class TerrainHeightfieldBuilder
                 HeightfieldMaxFilter(m_Root, s_Epsilon);
             }
 
-            GenerateMinMaxData(m_Root);
+            BottomUp(GenerateMinMaxData);
 
             // Patch shadow angle: no place in the 2013.2 node; holes: no non-physics layer
 
-            GenerateOccluderGrid(m_Root);
+            BottomUp(GenerateOccluderGrid);
+            MatchNodeEdges(m_Root, m_Root);
 
             if (m_Settings.DensityMapEnable)
             {
@@ -1099,16 +1108,7 @@ public static class TerrainHeightfieldBuilder
                     s_Data[i] = p_MinHeight;
         }
 
-        // Min/max data, children first
         private void GenerateMinMaxData(Node p_Node)
-        {
-            if (p_Node.Children[0] != null)
-                foreach (var s_Child in p_Node.Children)
-                    GenerateMinMaxData(s_Child!);
-            InternalCalculateMinMaxData(p_Node);
-        }
-
-        private void InternalCalculateMinMaxData(Node p_Node)
         {
             if (!p_Node.HasData)
                 return;
@@ -1202,21 +1202,7 @@ public static class TerrainHeightfieldBuilder
             }
         }
 
-        private void GenerateOccluderGrid(Node p_Root)
-        {
-            GenerateOccluderGridHelper(p_Root);
-            MatchNodeEdges(p_Root, p_Root);
-        }
-
-        private void GenerateOccluderGridHelper(Node p_Node)
-        {
-            if (p_Node.HasChildren)
-                foreach (var s_Child in p_Node.Children)
-                    GenerateOccluderGridHelper(s_Child!);
-            InternalCalculateOccluderGrid(p_Node);
-        }
-
-        private void InternalCalculateOccluderGrid(Node p_Node)
+        private void GenerateOccluderGrid(Node p_Node)
         {
             if (!p_Node.HasData)
                 return;
@@ -1863,7 +1849,7 @@ public static class TerrainHeightfieldBuilder
                     ++s_Skipped;
             }
 
-            var s_Streamed = new Dictionary<QuadtreeNodeId, byte[]>();
+            var s_Streamed = new Dictionary<QuadtreeNodeId, HeightfieldBuiltNode>();
             var s_Root = WriteNodesRecursive(m_Root, 0, 0, s_Streamed);
 
             return new HeightfieldBuildResult
@@ -1886,13 +1872,13 @@ public static class TerrainHeightfieldBuilder
                 PersistentDedicatedServerNodeCount = s_PersistentDs,
                 SkippedNodeCount = s_Skipped,
                 LevelMax = s_LevelMax,
-                StreamedNodeData = s_Streamed,
+                StreamedNodes = s_Streamed,
                 Log = m_Log,
             };
         }
 
         // Writes a node and its children, depth first
-        private HeightfieldBuiltNode WriteNodesRecursive(Node p_Node, float p_ParentMin, float p_ParentMax, Dictionary<QuadtreeNodeId, byte[]> p_Streamed)
+        private HeightfieldBuiltNode WriteNodesRecursive(Node p_Node, float p_ParentMin, float p_ParentMax, Dictionary<QuadtreeNodeId, HeightfieldBuiltNode> p_Streamed)
         {
             // Nodes without min/max take the parent's elevation range
             float s_Min = p_ParentMin, s_Max = p_ParentMax;
@@ -1908,24 +1894,6 @@ public static class TerrainHeightfieldBuilder
             var s_Disabled = p_Node.Usage == NodeUsage.Disabled;
             var s_Skipped = p_Node.Usage == NodeUsage.Skipped;
             var s_HasData = p_Node.Raster.HasData && !s_Disabled;
-            var s_Persistent = p_Node.Usage == NodeUsage.Persistent;
-
-            byte[] s_NodeData = [];
-            if (s_HasData)
-            {
-                // Node data block: samples, min/max (coarsest first), occluder grids, density map
-                using var s_Stream = new MemoryStream();
-                s_Stream.Write(ToBytes(p_Node.Raster.Data!));
-                for (var i = p_Node.MinMaxDatas.Count - 1; i >= 0; --i)
-                    s_Stream.Write(ToBytes(p_Node.MinMaxDatas[i]));
-                foreach (var s_Grid in p_Node.OccluderGrids)
-                    s_Stream.Write(ToBytes(s_Grid));
-                if (m_Settings.DensityMapEnable)
-                    s_Stream.Write(p_Node.DensityMapData.Data!);
-                s_NodeData = s_Stream.ToArray();
-                if (!s_Persistent)
-                    p_Streamed[s_Id] = s_NodeData;
-            }
 
             var s_Out = new HeightfieldBuiltNode
             {
@@ -1936,12 +1904,13 @@ public static class TerrainHeightfieldBuilder
                 Usage = p_Node.Usage,
                 HasData = s_HasData,
                 ContainsHoles = p_Node.ContainsHoles,
-                Samples = s_HasData ? (ushort[])p_Node.Raster.Data!.Clone() : null,
-                MinMaxLevels = p_Node.MinMaxDatas.Select(p_L => (ushort[])p_L.Clone()).ToList(),
-                OccluderGrids = p_Node.OccluderGrids.Select(p_G => (ushort[])p_G.Clone()).ToList(),
-                DensityMap = p_Node.DensityMapData.Data is { } d ? (byte[])d.Clone() : [],
-                NodeData = s_NodeData,
+                Samples = s_HasData ? p_Node.Raster.Data : null,
+                MinMaxLevels = p_Node.MinMaxDatas,
+                OccluderGrids = p_Node.OccluderGrids,
+                DensityMap = p_Node.DensityMapData.Data ?? [],
             };
+            if (s_HasData && !s_Out.Persistent)
+                p_Streamed[s_Id] = s_Out;
 
             if (s_Disabled)
                 return s_Out;

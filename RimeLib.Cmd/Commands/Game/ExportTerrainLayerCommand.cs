@@ -19,7 +19,7 @@ namespace RimeLib.Cmd.Commands.Game
 
             var s_Mounter = p_Game.GetMounter();
             var s_State = Load(s_Mounter, p_Request);
-            var s_Layers = Decode(s_Mounter, s_State);
+            var s_Layers = Decode(s_Mounter, s_State, p_WithHeights: false);
 
             TerrainImage s_Image;
             int s_Changed;

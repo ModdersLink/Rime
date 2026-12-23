@@ -98,13 +98,13 @@ Leave this context without building. In Base, end the session.
 
 ### [`select_target <target>`](../RimeLib.Cmd/Commands/Common/SelectTargetCommand.cs)
 
-**The three games last used stay mounted.** Selecting another target drops the oldest of them before Rime attempts the new mount. Every `select_target` leaves any unfinished build. See [JSON requests](#json-requests-over-standard-input) for a complete example.
+**The three games last used stay mounted.** They are the targets last selected and the whole game that `create_level` reads. Selecting another target drops the oldest of them before Rime attempts the new mount. Every `select_target` leaves any unfinished build. See [JSON requests](#json-requests-over-standard-input) for a complete example.
 
 Enter Mounted game and mount the shared superbundles, level and requested bundles.
 
 - `target` (text). Inline JSON object.
 
-Supply the installation directory (`game`), `engine`, `level` and a `bundles` array, which can be empty. Optional `superbundles` adds containers. Optional `selection` distinguishes later content choices.
+Supply the installation directory (`game`), `engine`, `level` and a `bundles` array, which can be empty. Optional `superbundles` adds containers. Optional `folders` lists folders with superbundles that are not of the game, at `Win32/<name>.sb`. The level can be in one of them. Optional `selection` distinguishes later content choices.
 
 Rime resolves `game` from the working directory. It lowercases level and bundle paths, normalizes slashes and add `win32/` when absent. Rime mounts the level as both a superbundle and a bundle. Reuse requires the same resolved game path, engine, normalized level and bundle lists, and `selection`.
 
@@ -582,6 +582,15 @@ Build `superbundle` from an optional `partitions` file and `world.placements`. A
 
 - `input` (file). JSON request.
 - `output` (directory). Destination for results.
+
+#### [`create_level <input> <output>`](../RimeLib.Cmd/Commands/Game/CreateLevelCommand.cs)
+
+Execution needs the FB2 `INewLevel`.
+
+Make a level from nothing, with flat ground, light and game modes, in superbundles of its own. Writes `create_level.json` beside the request. See [New levels](new-level.md).
+
+- `input` (file). JSON request.
+- `output` (directory). The `sb` folder of a mod.
 
 #### [`inspect_sound <input> <output>`](../RimeLib.Cmd/Commands/Game/InspectSoundCommand.cs)
 

@@ -3,6 +3,7 @@ using fb;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Serialization;
+using RimeLib.Serialization.Frostbite2_0;
 using RimeLib.Serialization.Frostbite2_0.Ebx;
 using RimeLib.Toolkit.Authoring;
 
@@ -19,7 +20,7 @@ public class LevelWorld : ILevelWorld
 
     public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2_0];
 
-    public (DatabasePartitionBase Partition, LevelWorldReport Report) Build(string p_Bundle, IReadOnlyList<LevelPlacement> p_Placements)
+    public (DatabasePartitionBase Partition, LevelWorldReport Report) Build(string p_Bundle, IReadOnlyList<LevelPlacement> p_Placements, Func<uint, DatabasePartitionBase> p_Variation)
     {
         var s_PartitionGuid = Derive(p_Bundle + "/world");
         var s_Partition = new DatabasePartition { Name = p_Bundle + "/World", PartitionGuid = s_PartitionGuid };
@@ -40,12 +41,20 @@ public class LevelWorld : ILevelWorld
                 if (s_Parts.Count == 0)
                     s_Partition.PrimaryInstanceGuid = s_PartGuid;
                 s_Parts.Add(new Guid(s_PartGuid.Id));
-                s_Part = new WorldPartData { Name = p_Bundle + "/World" + s_Parts.Count, Enabled = true };
-                s_Partition.InstanceMap.Add(s_PartGuid, s_Part);
+                s_Part = new WorldPartData { InstanceId = new DataContainerId.Guid(s_PartGuid), Name = p_Bundle + "/World" + s_Parts.Count, Enabled = true };
+                s_Partition.AddInstance(s_Part);
             }
 
             var s_ObjectGuid = Derive(p_Bundle + "/object/" + s_Placement.Id);
-            s_Partition.InstanceMap.Add(s_ObjectGuid, Placement(s_Placement, s_Field));
+            var s_Object = Placement(s_Placement, s_Field);
+            s_Object.InstanceId = new DataContainerId.Guid(s_ObjectGuid);
+            if (s_Placement.Variation != 0)
+            {
+                var s_Variation = p_Variation(s_Placement.Variation);
+                s_Object.ObjectVariation = new CtrRef<ObjectVariation>(s_Variation.PartitionGuid, s_Variation.PrimaryInstance.InstanceId);
+            }
+
+            s_Partition.AddInstance(s_Object);
             s_Part.Objects.Add(new CtrRef<GameObjectData>(s_PartitionGuid, s_ObjectGuid));
             s_Objects.Add(s_Placement.Id, new Guid(s_ObjectGuid.Id));
         }
@@ -62,8 +71,12 @@ public class LevelWorld : ILevelWorld
         if (p_Placement.Transform is not { Length: 12 } s_Transform)
             throw new BuildException(BuildError.InvalidInput, "A placement's transform is not 12 numbers.", Field: p_Field + ".transform");
 
-        var s_Effect = s_Blueprint.Type == "EffectBlueprint";
-        var s_Object = s_Effect ? new EffectReferenceObjectData { AutoStart = true } : new ReferenceObjectData();
+        var s_Object = s_Blueprint.Type switch
+        {
+            "EffectBlueprint" => new EffectReferenceObjectData { AutoStart = true },
+            "VehicleBlueprint" => VehicleSpawn(),
+            _ => new ReferenceObjectData(),
+        };
         s_Object.IsEventConnectionTarget = (sbyte)Realm.Realm_None;
         s_Object.IsPropertyConnectionTarget = (sbyte)Realm.Realm_None;
         s_Object.BlueprintTransform = new LinearTransform
@@ -78,6 +91,39 @@ public class LevelWorld : ILevelWorld
         s_Object.Excluded = p_Placement.Excluded;
         return s_Object;
     }
+
+    /// <summary>
+    /// A vehicle that both teams can take, with the values of the stock levels' neutral vehicles. The client
+    /// crashes on a vehicle that a plain ReferenceObjectData made.
+    /// </summary>
+    static VehicleSpawnReferenceObjectData VehicleSpawn() => new()
+    {
+        AirdropTransform = LevelComposer.Identity(),
+        AirDropCarrierTransform = LevelComposer.Identity(),
+        ControllableInput = LevelComposer.Identity(),
+        ControllableTransform = LevelComposer.Identity(),
+        Team = TeamId.TeamNeutral,
+        Enabled = true,
+        AutoSpawn = true,
+        InitialAutoSpawn = true,
+        SpawnDelay = 30,
+        MaxCountSimultaneously = 1,
+        SpawnAreaRadius = 2.5f,
+        SpawnProtectionRadius = 20,
+        SpawnProtectionFriendlyKilledTime = 30,
+        SpawnProtectionCheckAllTeams = true,
+        ClearBangersOnSpawn = true,
+        TakeControlOnTransformChange = true,
+        ReturnControlOnIdle = true,
+        OnlySendEventForHumanPlayers = true,
+        UseAsSpawnPoint = true,
+        TimeUntilAbandoned = 10,
+        TimeUntilAbandonedIsDestroyed = 10,
+        BotBailOutDelay = 0.5f,
+        RespawnRange = 15,
+        KeepAliveRadius = 20,
+        AffectedByImpulse = true,
+    };
 
     static Vec3 Vec(double[] p_Values, int p_Start) =>
         new() { x = (float)p_Values[p_Start], y = (float)p_Values[p_Start + 1], z = (float)p_Values[p_Start + 2] };
