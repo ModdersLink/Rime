@@ -3,12 +3,10 @@ using System.Collections.Generic;
 using System.Linq;
 using System.IO;
 using RimeLib.Terrain.Frostbite2_0.Frostbite;
-using BuildMode = RimeLib.Terrain.Frostbite2_0.BuildMode;
-using NodeUsage = RimeLib.Terrain.Frostbite2_0.NodeUsage;
-using MaskTree = RimeLib.Terrain.Frostbite2013_2.Frostbite.TerrainMaskTree;
-using BaseMaskTree = RimeLib.Terrain.Frostbite2_0.Frostbite.TerrainMask.TerrainMaskTree;
+using RimeLib.Texture.Images;
+using MaskTree = RimeLib.Terrain.Frostbite2_0.Frostbite.TerrainMask.TerrainMaskTree;
 
-namespace RimeLib.Terrain.Frostbite2013_2;
+namespace RimeLib.Terrain.Frostbite2_0;
 
 // A port of Frostbite's terrain mask tree build: how the engine turns the
 // TerrainData's layers into a TerrainMaskTreeAsset (which layers are gathered and which
@@ -139,11 +137,11 @@ public sealed class TerrainMaskSourceRaster
                 if (!File.Exists(s_Path)) s_Node.Samples = new byte[s_N * s_N];
                 else
                 {
-                    var s_Rgba = Png.Read(File.ReadAllBytes(s_Path), out var s_W, out var s_H);
-                    if (s_W != s_N || s_H != s_N)
-                        throw new InvalidDataException($"Texture \"{s_Path}\" does not have the expected resolution. Is ({s_W}x{s_H}), expected ({s_N}x{s_N}).");
+                    var s_Image = ImageImport.Decode(File.ReadAllBytes(s_Path));
+                    if (s_Image.Width != s_N || s_Image.Height != s_N)
+                        throw new InvalidDataException($"Texture \"{s_Path}\" does not have the expected resolution. Is ({s_Image.Width}x{s_Image.Height}), expected ({s_N}x{s_N}).");
                     s_Node.Samples = new byte[s_N * s_N];
-                    for (var i = 0; i < s_Node.Samples.Length; ++i) s_Node.Samples[i] = s_Rgba[i * 4];
+                    for (var i = 0; i < s_Node.Samples.Length; ++i) s_Node.Samples[i] = s_Image.Data[i * 4];
                 }
             }
             return s_Node;
@@ -208,18 +206,14 @@ public sealed class TerrainMaskTreeSettings
 
     /// <summary>
     /// The settings of a shipped tree: its tile and atlas sizes, blurriness and coverage, its subtile relative level
-    /// (the u32 the 2013.2 model calls FirstValidLevel, which is the pipeline's SubtileRelativeLevel) and the grid stack
-    /// level count from its subtiles' coverage grid size.
+    /// from its tiles per node side and the grid stack level count from its subtiles' coverage grid size.
     /// </summary>
     public static TerrainMaskTreeSettings FromTemplate(MaskTree p_Template)
     {
-        if (p_Template.TilesPerNodeSide != 1u << (int)p_Template.FirstValidLevel)
-            throw new ArgumentException($"template tree has {p_Template.TilesPerNodeSide} tiles per node side but subtile relative level {p_Template.FirstValidLevel}");
-
         var s_Settings = new TerrainMaskTreeSettings
         {
             TileSamplesPerSide = p_Template.TileSamplesPerSide,
-            SubtileRelativeLevel = p_Template.FirstValidLevel,
+            SubtileRelativeLevel = (uint)System.Numerics.BitOperations.Log2(p_Template.TilesPerNodeSide),
             AtlasSampleCountX = p_Template.ResourceAtlasSampleCountX,
             AtlasSampleCountY = p_Template.ResourceAtlasSampleCountY,
             Blurriness = p_Template.BlurrinessFactorExponent,
@@ -1334,7 +1328,8 @@ public static class TerrainMaskTreeBuilder
 
             ++m_NodeCount;
             m_SubtileCount += s_Node.SubtileCount;
-            s_Node.Usage = p_MarkTargetAsPersistent ? NodeUsage.Persistent : NodeUsage.Default;
+            // The ground is drawn from the root until the finer nodes are streamed in.
+            s_Node.Usage = p_MarkTargetAsPersistent || p_NodeId.Level == 0 ? NodeUsage.Persistent : NodeUsage.Default;
 
             if (s_HasChildData)
             {
@@ -1455,7 +1450,7 @@ public static class TerrainMaskTreeBuilder
             }
         }
 
-        // Writes the nodes and their data as the engine does, into the 2013.2 model
+        // Writes the nodes and their data as the engine does
         public void WriteTo(MaskTree p_Target)
         {
             if (m_NodeCount > 0xffff)
@@ -1463,7 +1458,6 @@ public static class TerrainMaskTreeBuilder
 
             p_Target.TileSamplesPerSide = m_Settings.TileSamplesPerSide;
             p_Target.TilesPerNodeSide = 1u << (int)m_Settings.SubtileRelativeLevel;
-            p_Target.FirstValidLevel = m_Settings.SubtileRelativeLevel;
             p_Target.ResourceAtlasSampleCountX = m_Settings.AtlasSampleCountX;
             p_Target.ResourceAtlasSampleCountY = m_Settings.AtlasSampleCountY;
             p_Target.BlurrinessFactorExponent = m_Settings.Blurriness;
@@ -1478,12 +1472,12 @@ public static class TerrainMaskTreeBuilder
             p_Target.PersistentNonTrivialSubtileCount = s_PersistentNonTrivial;
             m_Result.NonTrivialSubtileCount = s_NonTrivial;
 
-            BaseMaskTree.Node WriteNode(MaskNode p_Node)
+            MaskTree.Node WriteNode(MaskNode p_Node)
             {
                 if (p_Node.SubtileCount > 0xffff)
                     throw new InvalidOperationException($"mask node L{p_Node.Id.Level} X{p_Node.Id.IndexX} Y{p_Node.Id.IndexY} has {p_Node.SubtileCount} subtiles");
 
-                var s_Out = new BaseMaskTree.Node
+                var s_Out = new MaskTree.Node
                 {
                     ID = p_Node.Id,
                     HasBeenPruned = p_Node.Usage == NodeUsage.Skipped,
@@ -1497,7 +1491,7 @@ public static class TerrainMaskTreeBuilder
                     foreach (var s_LayerNode in s_Nodes)
                     {
                         var c = s_LayerNode.NonOverlappingWorldCoverage;
-                        s_Out.Subtiles.Add(new BaseMaskTree.Subtile
+                        s_Out.Subtiles.Add(new MaskTree.Subtile
                         {
                             TerrainLayerIndex = (byte)s_LayerIndex,
                             WorldCoverage = [c.MinX, c.MinY, c.MaxX, c.MaxY],

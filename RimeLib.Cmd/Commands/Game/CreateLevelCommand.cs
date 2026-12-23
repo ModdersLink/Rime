@@ -1,0 +1,131 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using RimeLib.Cmd.Attributes;
+using RimeLib.Cmd.Commands.Base;
+using RimeLib.Cmd.Commands.BundleBuilding;
+using RimeLib.Cmd.Commands.SbBuilding;
+using RimeLib.Cmd.Contexts;
+using RimeLib.Content.Mounting;
+using RimeLib.Frostbite;
+using RimeLib.Toolkit.Authoring;
+using BuildBundleContent = RimeLib.Cmd.Commands.BundleBuilding.BuildCommand;
+using BuildSuperbundle = RimeLib.Cmd.Commands.SbBuilding.BuildCommand;
+
+namespace RimeLib.Cmd.Commands.Game
+{
+    [CommandDescription("Makes a new level with flat ground, light and game modes in a superbundle of its own. " +
+                        "Request: {id, level, title?, width, length, modes: [the map list's names]}. The report is written beside the request.")]
+    public class CreateLevelCommand : JsonCommand<NewLevelRequest>
+    {
+        // The output directory is the mod's superbundle folder, so the report goes beside the request.
+        protected override string GetReportPath(string p_Output) =>
+            Path.Combine(Path.GetDirectoryName(Path.GetFullPath(Input!))!, "create_level.json");
+
+        protected override object Run(GameContext p_Game, NewLevelRequest p_Request, string p_Output, TextWriter p_Writer)
+        {
+            var s_Watch = Stopwatch.StartNew();
+            var s_Base = (BaseContext)p_Game.Parent!;
+            var s_Engine = p_Game.GetMounter().GetEngineType();
+
+            // The content of a level comes from everywhere in the game, which stays mounted without the level.
+            var s_Path = p_Game.GetMounter().GetGamePath();
+            var s_Mounter = s_Base.Kept($"{s_Path}\n{s_Engine}", () =>
+            {
+                var s_Whole = EngineInterfaceRegistry.Create<IEngineMounter>(s_Engine);
+                s_Whole.Mount(s_Path, true, s_Engine).GetAwaiter().GetResult();
+                return s_Whole;
+            }).Mounter.Copy();
+            var s_Id = s_Base.RegisterMounter(s_Mounter);
+            var s_Folder = Directory.CreateTempSubdirectory("rime_level_");
+
+            try
+            {
+                var s_Partitions = s_Base.PartitionsOf(s_Mounter);
+                var s_Assets = (p_Request.Assets ?? []).Select(p_Asset => s_Mounter.TryGetPartitionByGuid(AssetIds.Reference(p_Asset), out var s_Name, out _)
+                    ? s_Name
+                    : throw new BuildException(BuildError.InvalidInput, $"The game has no partition {p_Asset}.", Field: "assets")).ToList();
+                var (s_Report, s_Prefabs) = NewLevel.WriteParts(s_Mounter, p_Request, s_Partitions.Reader, s_Partitions.Writer, s_Folder.FullName, p_Output, p_Writer);
+                foreach (var s_Superbundle in s_Report.Superbundles)
+                {
+                    var s_Root = s_Superbundle == s_Report.Superbundle ? s_Folder.FullName : p_Output;
+                    s_Mounter.MountStandaloneSuperbundle(s_Superbundle, Path.Combine(s_Root, s_Superbundle + ".sb"), true).GetAwaiter().GetResult();
+                }
+
+                RunSteps(s_Base, Steps(s_Report, s_Prefabs, s_Assets, s_Id, s_Engine, p_Output), p_Writer);
+                return s_Report with { Seconds = System.Math.Round(s_Watch.Elapsed.TotalSeconds, 1) };
+            }
+            finally
+            {
+                s_Base.DeregisterMounter(s_Id);
+                s_Folder.Delete(true);
+            }
+        }
+
+        private static void RunSteps(BaseContext p_Base, IEnumerable<Command> p_Steps, TextWriter p_Writer)
+        {
+            using var s_Cache = PartitionCache.Begin();
+            ExecutionContext s_Context = p_Base;
+
+            foreach (var s_Step in p_Steps)
+            {
+                p_Writer.WriteLine($"> {CommandUtils.Format(s_Step)}");
+                var s_Watch = Stopwatch.StartNew();
+                if (!s_Step.Execute(ref s_Context, p_Writer))
+                    throw new BuildException(BuildError.Unsupported, $"{CommandUtils.GetCommandName(s_Step.GetType())} failed, see the log.");
+                p_Writer.WriteLine($"  took {s_Watch.Elapsed.TotalSeconds:0.0} s");
+            }
+        }
+
+        private static IEnumerable<Command> Steps(NewLevelReport p_Level, IReadOnlyDictionary<string, IReadOnlyList<string>> p_Prefabs, IReadOnlyList<string> p_Assets, int p_Id, EngineType p_Engine, string p_Output)
+        {
+            var s_Template = EngineInterfaceRegistry.Create<INewLevel>(p_Engine).Template;
+            var s_Main = p_Level.Superbundle!;
+            var s_Level = p_Level.Level!.ToLowerInvariant();
+            var s_Shaders = s_Level + "/shaderdb";
+
+            yield return new BuildSbCommand { Name = s_Main, Engine = p_Engine, Cas = true, OutputPath = new DirectoryInfo(p_Output), Target = p_Id };
+
+            yield return new BuildBundleCommand { Bundle = s_Main };
+            foreach (var s_Superbundle in s_Template.Superbundles)
+                yield return new AddDependencySuperbundleCommand { Name = s_Superbundle };
+            yield return new ReferenceExistingPartitionCommand { Name = s_Level, Id = p_Id };
+            foreach (var s_Name in s_Template.Named.Concat(p_Assets))
+                yield return new ReferenceExistingPartitionCommand { Name = s_Name, Id = p_Id };
+            yield return new BuildMaterialGridCommand { Partition = p_Level.Level + "/MaterialGrid_Win32/Grid", Materials = "all", Id = p_Id, Level = s_Level };
+            yield return new ReferenceBundlePartitionsCommand { Bundle = "win32/" + s_Template.Level, Prefixes = string.Join(",", s_Template.Weapons), Id = p_Id };
+            foreach (var s_Mode in p_Level.Modes)
+                yield return new HoistContentCommand { Partition = s_Mode.Partition, Types = "SoldierWeaponBlueprint,EffectBlueprint,UI*,VeniceUI*,ShaderGraph", Id = p_Id };
+            yield return new BuildMeshVariationDbCommand { Partition = s_Level, Id = p_Id };
+            yield return new BuildBundleContent();
+
+            foreach (var s_Mode in p_Level.Modes)
+            {
+                yield return new BuildBundleCommand { Bundle = "Win32/" + s_Mode.Bundle };
+                yield return new AddDependencyBundleCommand { Name = s_Main };
+                foreach (var s_Superbundle in s_Template.Superbundles)
+                    yield return new AddDependencySuperbundleCommand { Name = s_Superbundle };
+                yield return new ReferenceExistingPartitionCommand { Name = s_Mode.Partition, Id = p_Id };
+                foreach (var s_Prefab in p_Prefabs[s_Mode.Bundle])
+                    yield return new ReferenceExistingPartitionCommand { Name = s_Prefab, Id = p_Id };
+                yield return new BuildMeshVariationDbCommand { Partition = s_Mode.Partition, Id = p_Id };
+                yield return new CollectDrawnShadersCommand { Id = p_Id };
+                yield return new DeriveRegistryContainerCommand { Partition = s_Mode.Partition, Id = p_Id };
+                yield return new BuildBundleContent();
+            }
+
+            yield return new CloneBundlesCommand { From = $"win32/{s_Template.Level}_", To = s_Main + "_", Names = string.Join(",", s_Template.Bundles), Id = p_Id };
+
+            // The main bundle again, for what depends on all the others.
+            yield return new BuildBundleCommand { Bundle = s_Main };
+            yield return new BuildShaderDatabaseCommand
+                { Name = s_Shaders, AllSolutions = true, Id = p_Id, Always = $"systems/,{s_Template.Terrain[..(s_Template.Terrain.LastIndexOf('/') + 1)]}" };
+            yield return new AddShaderTexturesCommand { Name = s_Shaders, Partition = "*", Id = p_Id };
+            yield return new DeriveRegistryContainerCommand { Partition = s_Level, Id = p_Id };
+            yield return new BuildBundleContent();
+            yield return new BuildSuperbundle();
+        }
+    }
+}

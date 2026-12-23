@@ -54,6 +54,9 @@ public class TemplateVisualTerrain : ITemplateVisualTerrain
         foreach (var s_Layer in s_Visual.Layers)
             s_Layer.ScatteringTypes = [];
 
+        foreach (var s_Method in s_Visual.TerrainLayerCombinationDraws.SelectMany(p_D => p_D.Surface3dDrawMethods))
+            s_Method.Level = (byte)System.Math.Max(s_Method.Level + p_Request.LevelOffset, 0);
+
         if (!s_Visual.Serialize(out var s_VisualData))
         {
             p_Writer.WriteLine("The visual terrain did not serialize.");
