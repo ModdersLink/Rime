@@ -42,6 +42,9 @@ public sealed record WeaponPose(List<AnimationJoint> Joints, List<string> ClipJo
     /// the difference to <see cref="StancePose.Below"/> of the soldier who stands.
     /// </summary>
     public HashSet<string> StanceClips { get; init; } = [];
+
+    /// <summary>Where the camera of a soldier who aims is, in the space of the weapon's root joint. Null in third person and when clips are read.</summary>
+    public JointTransform? AimedCamera { get; init; }
 }
 
 /// <summary>

@@ -35,8 +35,11 @@ public sealed record WeaponReferenceStances(List<string> Joints, Dictionary<stri
 /// </summary>
 public sealed record WeaponReferenceStance(List<float> Below, List<float> Ready);
 
-/// <summary>The camera of a view: the joint it follows and its vertical field of view in degrees at the hip and aimed.</summary>
-public sealed record WeaponReferenceCamera(string Joint, float FieldOfView, float AimedFieldOfView);
+/// <summary>
+/// The camera of a view: the joint it follows and its vertical field of view in degrees at the hip and aimed.
+/// <see cref="Aimed"/> is in first person the sample of the joint in the space of Wep_Root while the player aims with the iron sights.
+/// </summary>
+public sealed record WeaponReferenceCamera(string Joint, float FieldOfView, float AimedFieldOfView, float[]? Aimed);
 
 /// <summary>
 /// A motion of the weapon. <see cref="Label"/> is what to call it in a list, <see cref="Name"/> what the game calls it.
