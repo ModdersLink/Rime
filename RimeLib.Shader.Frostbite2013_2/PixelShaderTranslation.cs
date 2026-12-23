@@ -53,7 +53,7 @@ internal static class PixelShaderTranslation
         if (s_SourceVertex == null || s_TargetVertex == null)
             return null;
 
-        var s_Program = PixelGraphEdit.Recover(p_Source.Bytecode);
+        var s_Program = OffWithoutMovie(PixelGraphEdit.Recover(p_Source.Bytecode));
         var s_Target = PixelGraphEdit.Recover(p_Target.Bytecode);
         var s_Rebound = Rebind(s_Program, s_SourceVertex, s_Target.Interface, s_Target.Graph.Declarations, s_TargetVertex, out var s_Passed, out p_Failure);
         if (s_Rebound == null || Lighting(s_Rebound, s_Target, out var s_Textures, out var s_Samplers, out p_Failure) is not { } s_Lit)
@@ -394,6 +394,40 @@ internal static class PixelShaderTranslation
     {
         var s_Name = p_Interface.Resources.FirstOrDefault(p_R => p_R.Kind == ShaderResourceKind.ConstantBuffer && p_R.Register == p_Slot)?.Name;
         return p_Interface.ConstantBuffers.FirstOrDefault(p_B => p_B.Name == s_Name)?.Variables.Select(p_V => (p_V.Name, p_V.Offset)).ToHashSet();
+    }
+
+    /// <summary>
+    /// The program with a screen black where no movie plays on it. Frostbite 2013.2 plays one movie on any number of
+    /// objects, Frostbite 2 on the one its movie entity links to: the others have none of the three channels, which are
+    /// white then, and as a colour that is pink.
+    /// </summary>
+    public static byte[] OffWithoutMovie(byte[] p_Pixel)
+    {
+        if (p_Pixel.AsSpan().IndexOf("g_yChannel"u8) < 0)
+            return p_Pixel;
+
+        var s_Program = PixelGraphEdit.Recover(p_Pixel);
+        var s_Off = OffWithoutMovie(s_Program);
+        return ReferenceEquals(s_Off, s_Program) ? p_Pixel : PixelGraphEdit.Compile(s_Off, out _) ?? p_Pixel;
+    }
+
+    /// <inheritdoc cref="OffWithoutMovie(byte[])"/>
+    internal static AnchoredProgram OffWithoutMovie(AnchoredProgram p_Program)
+    {
+        // What the first read of a channel gives; more than one read is of the same place.
+        string? Channel(string p_Name) => p_Program.Interface.Resources.FirstOrDefault(p_R => p_R.Kind == ShaderResourceKind.Texture && p_R.Name?.EndsWith(p_Name, StringComparison.Ordinal) == true) is { } s_Texture
+            ? p_Program.Graph.Nodes.FirstOrDefault(p_N => p_N.Kind == "resource" && p_N.Block == null && p_N.Arguments.Any(p_A => p_A.Pin == "texture" && p_A.Register == $"t{s_Texture.Register}")) is { Lanes: [var s_Lane, ..] } s_Node
+                ? $"{s_Node.Id}:{s_Lane}" : null
+            : null;
+        if (Channel("g_yChannel") is not { } s_Y || Channel("g_crChannel") is not { } s_Cr || Channel("g_cbChannel") is not { } s_Cb)
+            return p_Program;
+
+        ShaderNodeAddition Add(string p_Id, string p_Opcode, params string[] p_Sources) => new(p_Id, p_Opcode, ["x"], p_Sources.Select((p_S, p_I) => Argument(((char)('a' + p_I)).ToString(), p_S)).ToList());
+        return PixelGraphEdit.Change(p_Program, ShaderGraphChanges.Relink(p_Program.Graph, new Dictionary<string, string> { [s_Y] = "+moviey:x", [s_Cr] = "+moviecr:x", [s_Cb] = "+moviecb:x" }),
+        [
+            Add("movieleast", "min", s_Cr, s_Cb), Add("movieall", "min", s_Y, "+movieleast:x"), Add("movieplays", "lt", "+movieall:x", Literal(0.999f)),
+            Add("moviey", "movc", "+movieplays:x", s_Y, Literal(0)), Add("moviecr", "movc", "+movieplays:x", s_Cr, Literal(0.5f)), Add("moviecb", "movc", "+movieplays:x", s_Cb, Literal(0.5f)),
+        ], null, out _) ?? p_Program;
     }
 
     /// <summary>The program with the smoothness on Frostbite 2's scale. What goes over 1 is cut by the target's format, as here.</summary>

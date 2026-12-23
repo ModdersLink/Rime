@@ -1029,9 +1029,15 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
             if (!Fill(s_Pixel, s_From, p_Name, p_F => (uint)p_F is c_CustomEnvmap or c_EnvmapMipCounts or c_CustomEnvmapScaleAmbient))
                 return null;
 
+            if (PixelShaderTranslation.OffWithoutMovie(s_From.ShaderBytecode) is var s_Off && s_Off != s_From.ShaderBytecode)
+            {
+                s_Pixel.ShaderBytecode = s_Off;
+                s_Pixel.Guid = new RimeLib.Frostbite.Core.GUID(new Guid(System.Security.Cryptography.MD5.HashData(s_Off)));
+            }
+
             if (Surface(p_Solution.SurfaceType, p_State) != p_Solution.SurfaceType)
             {
-                if (DecalPixelShader.Cover(s_From.ShaderBytecode, out var s_Failure) is not { } s_Covered)
+                if (DecalPixelShader.Cover(s_Pixel.ShaderBytecode, out var s_Failure) is not { } s_Covered)
                 {
                     m_Log.WriteLine($"  {p_Name}: {s_Failure}; not carried over.");
                     return null;
