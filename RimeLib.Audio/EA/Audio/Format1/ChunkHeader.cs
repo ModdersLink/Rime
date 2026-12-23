@@ -36,7 +36,11 @@ public class ChunkHeader : IFbSerializable
 
 	public bool Serialize(RimeWriter p_Writer)
 	{
-		throw new NotImplementedException();
+		p_Writer.WriteByte((byte)Type);
+		p_Writer.WriteByte((byte)(TotalSize >> 16));
+		p_Writer.WriteByte((byte)(TotalSize >> 8));
+		p_Writer.WriteByte((byte)TotalSize);
+		return true;
 	}
 
 	public bool Serialize([NotNullWhen(true)] out byte[]? p_Data)
