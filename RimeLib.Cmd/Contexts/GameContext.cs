@@ -116,6 +116,7 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<ExportWeaponReferenceCommand>();
             RegisterCommand<BuildShadersCommand>();
             RegisterCommand<BuildLevelBundleCommand>();
+            RegisterCommand<CreateLevelCommand>();
             RegisterCommand<BuildAssetCommand>();
             RegisterCommand<BuildWeaponModelCommand>();
             RegisterCommand<BuildWeaponMotionsCommand>();

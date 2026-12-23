@@ -102,7 +102,8 @@ namespace RimeLib.Cmd
         public Result Derive(string p_Root, string? p_RegistryPartition, TextWriter p_Log)
         {
             var s_Root = p_Root.ToLowerInvariant();
-            var s_Closure = BuildClosure(s_Root, p_RegistryPartition);
+            // Registries that cover their bundle need only the root and its registries.
+            var s_Closure = BuildClosure(s_Root, p_RegistryPartition, !Rules.CoversBundle);
             var s_Derived = Rules.CoversBundle ? DeriveFromBundle(s_Root, p_Log) : DeriveFromClosure(s_Closure);
             var s_Result = new Result { Closure = s_Closure, Entries = s_Derived, Own = s_Derived.ToDictionary(p_P => p_P.Key, p_P => p_P.Value.ToList()) };
             if (Rules.CoversBundle)
@@ -124,7 +125,7 @@ namespace RimeLib.Cmd
                     continue;
                 }
 
-                var s_SubClosure = BuildClosure(s_SubWorld, null);
+                var s_SubClosure = BuildClosure(s_SubWorld);
                 var s_SubDerived = DeriveFromClosure(s_SubClosure);
                 s_Result.SubWorlds[s_SubWorld] = s_SubDerived;
                 p_Log.WriteLine($"  sub-world {s_SubWorld}: closure of {s_SubClosure.Partitions.Count} partitions, {s_SubDerived.Values.Sum(p_L => p_L.Count)} entries.");
@@ -154,7 +155,8 @@ namespace RimeLib.Cmd
             return s_Key;
         }
 
-        public IEnumerable<string> Keys => m_KeyReferences.Keys;
+        /// <summary>The keys of every instance read or referenced so far.</summary>
+        public IEnumerable<string> Keys => Instances.Keys.Concat(m_ReferencesOf.Values.SelectMany(p_T => p_T)).Concat(m_KeyReferences.Keys).Distinct();
 
         /// <summary>The name of the partition an entry is in, looking it up in the mounted game if needed.</summary>
         public string? PartitionName(string p_Key)
@@ -162,7 +164,7 @@ namespace RimeLib.Cmd
             if (Instances.TryGetValue(p_Key, out var s_Found))
                 return s_Found.Partition;
 
-            var s_Guid = m_KeyReferences[p_Key].PartitionGuid;
+            var s_Guid = new GUID(p_Key[..p_Key.IndexOf('/')]);
             if (!PartitionNames.TryGetValue(s_Guid, out var s_Name))
                 PartitionNames[s_Guid] = s_Name = Mounter.TryGetPartitionByGuid(s_Guid, out var s_Resolved, out _) ? s_Resolved.ToLowerInvariant() : null;
 
@@ -204,27 +206,30 @@ namespace RimeLib.Cmd
                 s_Partition.Variants.Any(p_V => p_V.GetContainedBundle() is { } s_Bundle && p_Bundles.Contains(s_Bundle));
         }
 
-        private LevelClosure BuildClosure(string p_Root, string? p_RegistryPartition)
+        /// <summary>Only the partitions a level partition reaches, without recording their instances here, which takes longer.</summary>
+        public LevelClosure ReachedPartitions(string p_Root) => LevelClosure.Build(m_Scanner, m_Indexes, Parse, p_Root);
+
+        /// <summary>The partitions a level partition reaches, with their instances and references recorded here.</summary>
+        public LevelClosure BuildClosure(string p_Root, string? p_RegistryPartition = null, bool p_Walk = true)
         {
-            // Registries that cover their bundle need only the root and its registries.
-            var s_Closure = LevelClosure.Build(GetVariant, m_Scanner, m_Indexes, Parse, p_Root, p_RegistryPartition, !Rules.CoversBundle);
+            var s_Closure = LevelClosure.Build(m_Scanner, m_Indexes, Parse, p_Root, p_RegistryPartition, p_Walk);
             Index(s_Closure);
             return s_Closure;
         }
 
         /// <summary>An instance of a partition, with the instances it references. These are null for a registry.</summary>
-        private sealed record IndexedInstance(string Key, DataContainerBase Instance, List<(string Key, CtrRefBase Reference)>? Targets);
+        public sealed record IndexedInstance(string Key, DataContainerBase Instance, List<string>? Targets);
 
         /// <summary>The instances of a parsed partition, kept with it: the derivers of a run share the partitions they read.</summary>
         private static readonly ConditionalWeakTable<DatabasePartitionBase, List<IndexedInstance>> s_IndexedInstances = new();
 
-        private List<IndexedInstance> InstancesOf(DatabasePartitionBase p_Partition)
+        public List<IndexedInstance> InstancesOf(DatabasePartitionBase p_Partition)
         {
             return s_IndexedInstances.GetValue(p_Partition, _ => p_Partition.Instances.Where(p_I => p_I != null)
                 .Select(p_I => new IndexedInstance(KeyText(p_Partition.PartitionGuid, p_I.InstanceId), p_I, TargetsOf(p_I))).ToList());
         }
 
-        private List<(string Key, CtrRefBase Reference)>? TargetsOf(DataContainerBase p_Instance)
+        private List<string>? TargetsOf(DataContainerBase p_Instance)
         {
             // The registries themselves are not content: nothing is reached through them.
             if (m_Indexes.GetEmbeddedIndexes(p_Instance).Any())
@@ -234,11 +239,8 @@ namespace RimeLib.Cmd
                 return [];
 
             return Commands.Game.AnalyzeRegistryCommand.References(p_Instance, p_Instance.GetType().Name, 0)
-                .Select(p_R => (KeyText(p_R.Ref.PartitionGuid, p_R.Ref.InstanceId), new CtrRefBase(p_R.Ref.PartitionGuid, p_R.Ref.InstanceId))).ToList();
+                .Select(p_R => KeyText(p_R.Ref.PartitionGuid, p_R.Ref.InstanceId)).ToList();
         }
-
-        /// <summary>The keys of a partition's instances.</summary>
-        public IEnumerable<string> KeysOf(DatabasePartitionBase p_Partition) => InstancesOf(p_Partition).Select(p_I => p_I.Key);
 
         /// <summary>Records a closure's instances and the references between them.</summary>
         private void Index(LevelClosure p_Closure)
@@ -256,13 +258,8 @@ namespace RimeLib.Cmd
                 foreach (var (s_Key, s_Instance, s_Targets) in InstancesOf(s_Parsed))
                 {
                     Instances[s_Key] = (s_Name, s_Instance);
-                    m_KeyReferences.TryAdd(s_Key, new CtrRefBase(s_Parsed.PartitionGuid, s_Instance.InstanceId));
-                    if (s_Targets == null)
-                        continue;
-
-                    m_ReferencesOf[s_Key] = s_Targets.ConvertAll(p_T => p_T.Key);
-                    foreach (var (s_Target, s_Reference) in s_Targets)
-                        m_KeyReferences.TryAdd(s_Target, s_Reference);
+                    if (s_Targets != null)
+                        m_ReferencesOf[s_Key] = s_Targets;
                 }
             }
         }
@@ -312,8 +309,7 @@ namespace RimeLib.Cmd
         public (LevelClosure Closure, List<DataContainerBase> Content) ReachedContent(string p_Root, bool p_WholePartitions = true,
             Func<DataContainerBase, bool>? p_DontFollow = null, Func<string, bool>? p_NotAsSibling = null)
         {
-            var s_Closure = LevelClosure.Build(GetVariant, m_Scanner, m_Indexes, Parse, p_Root.ToLowerInvariant());
-            Index(s_Closure);
+            var s_Closure = BuildClosure(p_Root);
             return (s_Closure, Reached(s_Closure, p_WholePartitions, p_DontFollow, p_NotAsSibling));
         }
 

@@ -21,7 +21,7 @@ public class TerrainCodec : ITerrainCodec
 {
     public virtual EngineType[] GetSupportedEngines() => [EngineType.Frostbite2_0];
 
-    public virtual TerrainLayers Decode(byte[] p_Tree, Func<GUID, byte[]?> p_ReadChunk)
+    public virtual TerrainLayers Decode(byte[] p_Tree, Func<GUID, byte[]?> p_ReadChunk, bool p_WithHeights = true)
     {
         var s_Tree = new TerrainStreamingTree();
         s_Tree.Deserialize(p_Tree);
@@ -36,19 +36,19 @@ public class TerrainCodec : ITerrainCodec
         if (s_Errors.Count > 0)
             throw new InvalidDataException(s_Errors[0]);
 
-        if (!new TerrainSurfaceReader().ReadSurface(p_Tree, p_ReadChunk, out var s_Surface) || s_Surface is null)
-            throw new InvalidDataException("The streaming tree has no heightfield.");
+        var s_Layers = new TerrainLayers { Settings = DecodeSettings(s_Tree, s_Heightfield) };
 
-        var s_Box = s_Root.BoundingBox;
-        var s_Intervals = (int)(s_Heightfield.NodeSamplesPerSide - 2 * s_Heightfield.NodeBorderWidth - 1);
-        var s_Finest = s_Surface.Tiles.Max(p_T => p_T.Level);
-        var s_Spacing = (double)(s_Box.max.x - s_Box.min.x) / s_Intervals / (1 << s_Finest);
-
-        var s_Layers = new TerrainLayers
+        if (p_WithHeights)
         {
-            Height = TerrainHeightmap.FromSurface(s_Surface, null, [s_Box.min.x, s_Box.min.z, s_Box.max.x, s_Box.max.z], s_Spacing),
-            Settings = DecodeSettings(s_Tree, s_Heightfield),
-        };
+            if (!new TerrainSurfaceReader().ReadSurface(p_Tree, p_ReadChunk, out var s_Surface) || s_Surface is null)
+                throw new InvalidDataException("The streaming tree has no heightfield.");
+
+            var s_Box = s_Root.BoundingBox;
+            var s_Intervals = (int)(s_Heightfield.NodeSamplesPerSide - 2 * s_Heightfield.NodeBorderWidth - 1);
+            var s_Finest = s_Surface.Tiles.Max(p_T => p_T.Level);
+            var s_Spacing = (double)(s_Box.max.x - s_Box.min.x) / s_Intervals / (1 << s_Finest);
+            s_Layers.Height = TerrainHeightmap.FromSurface(s_Surface, null, [s_Box.min.x, s_Box.min.z, s_Box.max.x, s_Box.max.z], s_Spacing);
+        }
 
         foreach (var s_Node in Walk<HeightfieldTreeNode>(s_Root).Where(p_N => p_N.Disabled))
             s_Layers.Disabled.Add(Id(s_Node.ID));
@@ -135,7 +135,7 @@ public class TerrainCodec : ITerrainCodec
         return s_Image;
     }
 
-    protected static TerrainMaskLayers DecodeMasks(TerrainMaskTree p_Tree, Dictionary<RasterTreeNode, ArraySegment<byte>> p_Streamed)
+    protected internal static TerrainMaskLayers DecodeMasks(TerrainMaskTree p_Tree, Dictionary<RasterTreeNode, ArraySegment<byte>> p_Streamed)
     {
         var s_TileBytes = (int)(p_Tree.TileSamplesPerSide * p_Tree.TileSamplesPerSide);
         var s_Masks = new TerrainMaskLayers

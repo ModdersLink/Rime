@@ -1,8 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using RimeLib.Content.Mounting;
+using System.Runtime.CompilerServices;
 using RimeLib.Frostbite;
+using RimeLib.Frostbite.Core;
 using RimeLib.Serialization;
 
 namespace RimeLib.Cmd
@@ -32,9 +33,12 @@ namespace RimeLib.Cmd
 
         public IEnumerable<DataContainerBase> Instances => Partitions.Values.SelectMany(p_P => p_P.Instances).Where(p_I => p_I != null);
 
-        /// <param name="p_GetPartition">Looks a partition up by lowercase name.</param>
+        /// <summary>The partitions a parsed partition refers to, kept with it: the closures of a run share the partitions they read.</summary>
+        private static readonly ConditionalWeakTable<DatabasePartitionBase, List<GUID>> s_References = new();
+
+        /// <param name="p_Parse">Reads a partition by lowercase name, from several threads.</param>
         /// <param name="p_Walk">False to read only the root and its registries, not what it references.</param>
-        public static LevelClosure Build(Func<string, IObjectVariant?> p_GetPartition, AssetReferenceScanner p_Scanner, ILevelIndexes p_Indexes,
+        public static LevelClosure Build(AssetReferenceScanner p_Scanner, ILevelIndexes p_Indexes,
             Func<string, DatabasePartitionBase?> p_Parse, string p_Root, string? p_RegistryPartition = null, bool p_Walk = true)
         {
             var s_Closure = new LevelClosure(p_Root.ToLowerInvariant());
@@ -45,34 +49,37 @@ namespace RimeLib.Cmd
             {
                 // Partitions scan independently: each level of the walk is scanned in parallel, then
                 // taken in order, so the result is that of walking them one at a time.
-                var s_Scanned = new AssetReferenceScanner.References?[s_Level.Count];
+                var s_Scanned = new (DatabasePartitionBase Partition, List<string> References)?[s_Level.Count];
                 var s_Current = s_Level;
                 System.Threading.Tasks.Parallel.For(0, s_Current.Count, i =>
                 {
-                    if (p_GetPartition(s_Current[i]) is { } s_Variant)
-                        s_Scanned[i] = p_Scanner.ScanPartition(s_Current[i], s_Variant, p_I => p_Indexes.GetEmbeddedIndexes(p_I).Any());
+                    if (p_Parse(s_Current[i]) is not { } s_Parsed)
+                        return;
+
+                    var s_Guids = s_References.GetValue(s_Parsed, _ => p_Scanner.ScanPartitionGuids(s_Parsed, p_I => p_Indexes.GetEmbeddedIndexes(p_I).Any()));
+                    s_Scanned[i] = (s_Parsed, p_Scanner.PartitionNames(s_Parsed, s_Guids));
                 });
 
                 s_Level = new List<string>();
                 for (var s_Index = 0; s_Index < s_Current.Count; s_Index++)
                 {
                     var s_Name = s_Current[s_Index];
-                    if (s_Scanned[s_Index] is not { Parsed: not null } s_References)
+                    if (s_Scanned[s_Index] is not var (s_Partition, s_Names))
                         continue;
 
-                    s_Closure.Partitions[s_Name] = s_References.Parsed;
+                    s_Closure.Partitions[s_Name] = s_Partition;
 
                     if (s_Name == s_Closure.Root)
                     {
-                        foreach (var s_Instance in s_References.Parsed.Instances)
+                        foreach (var s_Instance in s_Partition.Instances)
                         foreach (var (s_Kind, s_Entries) in p_Indexes.GetEmbeddedIndexes(s_Instance))
                             s_Closure.Registries.Add((s_Kind, s_Entries.ToList()));
                     }
 
-                    if (!p_Walk || p_Indexes.GetPartitionIndexKind(s_References.Parsed.PrimaryInstance) != null)
+                    if (!p_Walk || p_Indexes.GetPartitionIndexKind(s_Partition.PrimaryInstance) != null)
                         continue;
 
-                    foreach (var s_Next in s_References.Partitions)
+                    foreach (var s_Next in s_Names)
                     {
                         if (!s_Seen.Add(s_Next))
                             continue;

@@ -13,7 +13,6 @@ namespace RimeLib.Terrain.Resources;
 public static class TerrainMaskEdit
 {
     private const int c_BorderWidth = 1;
-    private const int c_CoverageGridLevels = 4;
 
     /// <summary>
     /// The layer's coverage over the mask tree at the finest subtile's sample spacing, cell centred. Each sample
@@ -168,17 +167,16 @@ public static class TerrainMaskEdit
 
     /// <summary>
     /// Whether every level of the subtile's coverage grid stack marks the cell at (u, v), 0 to 1 across the subtile.
-    /// Level l has 2^l cells per side and starts at bit (4^l - 1) / 3, as TerrainTextureGenerator and TerrainBuildJob
-    /// read it. The renderer skips a subtile in a cell whose bit is clear.
+    /// The renderer skips a subtile in a cell whose bit is clear.
     /// </summary>
     private static bool IsCovered(byte[] p_Stack, double p_U, double p_V)
     {
-        for (var s_Level = 0; s_Level < c_CoverageGridLevels; ++s_Level)
+        for (var s_Level = 0; s_Level < TerrainLayerMask.CoverageGridLevels; ++s_Level)
         {
             var s_Side = 1 << s_Level;
             var s_X = System.Math.Min(s_Side - 1, (int)(p_U * s_Side));
             var s_Y = System.Math.Min(s_Side - 1, (int)(p_V * s_Side));
-            var s_Bit = ((1 << (2 * s_Level)) - 1) / 3 + s_Y * s_Side + s_X;
+            var s_Bit = TerrainLayerMask.CoverageBit(s_Level, s_X, s_Y);
 
             if (s_Bit / 8 >= p_Stack.Length || (p_Stack[s_Bit / 8] & (1 << (s_Bit % 8))) == 0)
                 return false;

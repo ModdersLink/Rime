@@ -27,7 +27,7 @@ public class TerrainCodec : Frostbite2_0.TerrainCodec
 {
     public override EngineType[] GetSupportedEngines() => [EngineType.Frostbite2013_2];
 
-    public override TerrainLayers Decode(byte[] p_Tree, Func<GUID, byte[]?> p_ReadChunk)
+    public override TerrainLayers Decode(byte[] p_Tree, Func<GUID, byte[]?> p_ReadChunk, bool p_WithHeights = true)
     {
         var s_Tree = new TerrainStreamingTree();
         s_Tree.Deserialize(p_Tree);
@@ -95,11 +95,14 @@ public class TerrainCodec : Frostbite2_0.TerrainCodec
         if (s_HasHoles && s_Layers.Masks is not null)
             CutPaintedHoles(s_Surface, s_Layers.Masks);
 
-        var s_Finest = s_Surface.Tiles.Max(p_T => p_T.Level);
-        var s_Spacing = (double)(s_Box.max.x - s_Box.min.x) / s_Intervals / (1 << s_Finest);
-        s_Layers.Height = TerrainHeightmap.FromSurface(s_Surface, null, [s_Box.min.x, s_Box.min.z, s_Box.max.x, s_Box.max.z], s_Spacing);
-        if (s_HasHoles)
-            s_Layers.Holes = s_Layers.Height.Samples.Select(p_S => p_S == 0).ToArray();
+        if (p_WithHeights)
+        {
+            var s_Finest = s_Surface.Tiles.Max(p_T => p_T.Level);
+            var s_Spacing = (double)(s_Box.max.x - s_Box.min.x) / s_Intervals / (1 << s_Finest);
+            s_Layers.Height = TerrainHeightmap.FromSurface(s_Surface, null, [s_Box.min.x, s_Box.min.z, s_Box.max.x, s_Box.max.z], s_Spacing);
+            if (s_HasHoles)
+                s_Layers.Holes = s_Layers.Height.Samples.Select(p_S => p_S == 0).ToArray();
+        }
 
         if (s_Tree.TerrainMaterialTree is { } s_Material)
             s_Layers.Material = DecodeMaterial(s_Material);

@@ -48,6 +48,9 @@ namespace RimeLib.Content.Mounting
         /// <summary>This variant with other chunk meta: the same stored bytes and range, shipped with the meta given
         /// (the owner's entry of a bundle's chunk meta table, which is keyed by name hash).</summary>
         IChunkVariant WithMeta(DbObject p_Meta) => this;
+
+        /// <summary>This variant with the stored bytes of another copy of the chunk, and its own range and meta.</summary>
+        IChunkVariant WithPayload(IChunkVariant p_Copy) => this;
     }
 
     /// <summary>
