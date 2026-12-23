@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
+using RimeLib.Content.Building;
 using RimeLib.Content.Mounting;
 using RimeLib.Json;
 using RimeLib.Shader;
@@ -95,7 +96,7 @@ namespace RimeLib.Cmd.Commands.Game
                 if (p_Request.Database != null && !string.Equals(p_Request.Database, s_Database.Name, StringComparison.OrdinalIgnoreCase))
                     continue;
 
-                foreach (var s_Key in s_Builder.GetShaderKeys(s_Database.Data).OrderBy(p_K => p_K))
+                foreach (var s_Key in s_Builder.GetShaderKeys(new MemoryObject(s_Database.Data)).OrderBy(p_K => p_K))
                 {
                     SurfaceModel? s_Surface;
                     try

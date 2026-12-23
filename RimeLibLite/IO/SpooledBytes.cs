@@ -15,6 +15,8 @@ namespace RimeLib.IO
         private const long c_Smallest = 32 << 10;
         private const long c_ReadWhole = 1 << 20;
         private const long c_FileSize = 256L << 20;
+        // Larger ones get a file of their own, so their room is back as soon as they are let go.
+        private const long c_LargestShared = 8 << 20;
 
         private static readonly object s_Lock = new();
         private static SpoolFile? s_Current;
@@ -103,7 +105,7 @@ namespace RimeLib.IO
 
             try
             {
-                if (p_Length > c_FileSize / 4)
+                if (p_Length > c_LargestShared)
                     return (new SpoolFile(), 0);
 
                 lock (s_Lock)
@@ -128,7 +130,8 @@ namespace RimeLib.IO
 
             public SpoolFile()
             {
-                var s_Path = Path.Combine(Path.GetTempPath(), $"rime-{Guid.NewGuid():N}.tmp");
+                var s_Directory = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "Rime"));
+                var s_Path = Path.Combine(s_Directory.FullName, $"{Guid.NewGuid():N}.tmp");
                 Handle = File.OpenHandle(s_Path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Delete, FileOptions.DeleteOnClose);
 
                 // Elsewhere .NET deletes the file itself, which a process that is killed does not do. An open file works without its name.

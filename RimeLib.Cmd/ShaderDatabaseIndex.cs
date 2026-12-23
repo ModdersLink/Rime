@@ -6,6 +6,7 @@ using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
+using RimeLib.IO;
 using RimeLib.Serialization;
 using RimeLib.Shader;
 
@@ -20,8 +21,8 @@ namespace RimeLib.Cmd
         public IEngineMounter Mounter { get; }
         public IShaderDatabaseBuilder Builder { get; }
 
-        /// <summary>By name, with a loader for the data, the shader keys held and the render paths (null: not known).</summary>
-        public List<(string Name, Func<byte[]> Load, ISet<uint> Keys, IReadOnlyCollection<string>? RenderPaths)> Databases { get; } = new();
+        /// <summary>By name, with the shader keys held and the render paths.</summary>
+        public List<(string Name, IReadableObject Data, IReadOnlySet<uint> Keys, IReadOnlyCollection<string> RenderPaths)> Databases { get; } = new();
 
         public HashSet<uint> AllKeys { get; } = new();
 
@@ -36,7 +37,7 @@ namespace RimeLib.Cmd
             m_KeptDeclarations = new("shader-declarations", Builder.GetType());
             m_Reading = new("shader-textures", Builder.GetType());
             m_Install = new(() => InstallOf(p_Mounter));
-            var s_Found = new List<(string Name, Func<byte[]> Load)>();
+            var s_Found = new List<(string Name, IReadableObject Data)>();
 
             foreach (var (s_Name, s_Resource) in p_Mounter.GetResources().OrderBy(p_R => p_R.Key, StringComparer.Ordinal))
             {
@@ -49,27 +50,12 @@ namespace RimeLib.Cmd
                 var s_Kept = BuildCache.Dir == null ? null
                     : Path.Combine(BuildCache.Dir, "shaderdb-sources", string.Concat(s_Name.ToLowerInvariant().Select(p_C => char.IsLetterOrDigit(p_C) ? p_C : '_'))
                         + "-" + Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(System.Text.Encoding.UTF8.GetBytes(s_Name.ToLowerInvariant())))[..8] + ".bin");
-                byte[] Load()
-                {
-                    if (s_Kept != null && File.Exists(s_Kept))
-                        return File.ReadAllBytes(s_Kept);
-                    byte[] s_Data;
-                    s_Data = s_Variant.ReadAll();
-                    if (s_Kept != null)
-                    {
-                        Directory.CreateDirectory(Path.GetDirectoryName(s_Kept)!);
-                        File.WriteAllBytes(s_Kept + ".tmp", s_Data);
-                        File.Move(s_Kept + ".tmp", s_Kept, true);
-                    }
-                    return s_Data;
-                }
-
-                s_Found.Add((s_Name.ToLowerInvariant(), Load));
+                s_Found.Add((s_Name.ToLowerInvariant(), s_Kept == null ? s_Variant : new KeptObject(s_Variant, s_Kept)));
             }
 
-            foreach (var (s_Name, s_Load, (s_Keys, s_Paths)) in Each(s_Found, p_D => (p_D.Name, p_D.Load, KeysOf(p_D.Name, p_D.Load))))
+            foreach (var (s_Name, s_Data, (s_Keys, s_Paths)) in Each(s_Found, p_D => (p_D.Name, p_D.Data, KeysOf(p_D.Name, p_D.Data))))
             {
-                Databases.Add((s_Name, s_Load, s_Keys, s_Paths));
+                Databases.Add((s_Name, s_Data, s_Keys, s_Paths));
                 AllKeys.UnionWith(s_Keys);
             }
 
@@ -78,6 +64,26 @@ namespace RimeLib.Cmd
                 if (p_Mounter.TryGetPartitionByHashLower(s_Key, out var s_Partition))
                     Names[s_Key] = s_Partition.OriginalName.ToLowerInvariant();
             }
+        }
+
+        /// <summary>An object read once and kept in a file.</summary>
+        private sealed class KeptObject(IReadableObject p_Object, string p_Path) : IReadableObject
+        {
+            public RimeReader GetReader()
+            {
+                if (!File.Exists(p_Path))
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(p_Path)!);
+                    using (var s_Reader = p_Object.GetReader())
+                    using (var s_File = File.Create(p_Path + ".tmp"))
+                        s_Reader.CopyTo(s_File);
+                    File.Move(p_Path + ".tmp", p_Path, true);
+                }
+
+                return new RimeReader(File.OpenRead(p_Path));
+            }
+
+            public long GetSize() => p_Object.GetSize();
         }
 
         private readonly KeptResults m_Keys, m_KeptDeclarations, m_Reading;
@@ -131,22 +137,23 @@ namespace RimeLib.Cmd
             p_Writer.Write(p_What);
         }), p_Read);
 
-        private (ISet<uint> Keys, IReadOnlyCollection<string>? RenderPaths) KeysOf(string p_Name, Func<byte[]> p_Load)
+        private (IReadOnlySet<uint> Keys, IReadOnlyCollection<string> RenderPaths) KeysOf(string p_Name, IReadableObject p_Data)
         {
             using var s_Reader = new BinaryReader(new MemoryStream(Kept(m_Keys, p_Name, "", () =>
             {
-                var (s_Keys, s_Paths) = Builder.GetShaderKeysAndRenderPaths(p_Load());
+                var s_Contents = Builder.GetContents(p_Data, c_VolumeParameter);
+                DeclarationsOf(p_Name, () => s_Contents.Declarations);
+                VolumesOf(p_Name, () => s_Contents.Reading);
                 return KeptResults.Inputs(p_Writer =>
                 {
-                    Write(p_Writer, s_Keys);
-                    p_Writer.Write(s_Paths?.Count ?? -1);
-                    foreach (var s_Path in s_Paths ?? [])
+                    Write(p_Writer, s_Contents.Keys);
+                    p_Writer.Write(s_Contents.RenderPaths.Count);
+                    foreach (var s_Path in s_Contents.RenderPaths)
                         p_Writer.Write(s_Path);
                 });
             })));
             var s_Read = ReadKeys(s_Reader);
-            var s_Count = s_Reader.ReadInt32();
-            return (s_Read, s_Count < 0 ? null : Enumerable.Range(0, s_Count).Select(_ => s_Reader.ReadString()).ToList());
+            return (s_Read, Enumerable.Range(0, s_Reader.ReadInt32()).Select(_ => s_Reader.ReadString()).ToList());
         }
 
         private static void Write(BinaryWriter p_Writer, IEnumerable<uint> p_Keys)
@@ -170,10 +177,14 @@ namespace RimeLib.Cmd
         /// <summary>The vertex declarations each shader has solutions for, over every mounted database.</summary>
         public ShaderDeclarations Declarations => m_Declarations ??= ShaderDeclarations.Merge(Each(Databases, p_D =>
         {
-            using var s_Reader = new BinaryReader(new MemoryStream(Kept(m_KeptDeclarations, p_D.Name, "",
-                () => KeptResults.Inputs(Builder.GetDeclarations(p_D.Load()).Write))));
+            using var s_Reader = new BinaryReader(new MemoryStream(DeclarationsOf(p_D.Name, () => Builder.GetDeclarations(p_D.Data))));
             return ShaderDeclarations.Read(s_Reader);
         }));
+
+        private byte[] DeclarationsOf(string p_Name, Func<ShaderDeclarations> p_Read) =>
+            Kept(m_KeptDeclarations, p_Name, "", () => KeptResults.Inputs(p_Read().Write));
+
+        private const string c_VolumeParameter = "distanceFieldTexture";
 
         private HashSet<uint>? m_Volumes;
 
@@ -181,14 +192,14 @@ namespace RimeLib.Cmd
         /// The shaders that draw a destruction volume, by key: those that read its distance field. Their vertices carry
         /// which of its materials each part breaks to, which only such a shader's vertex shader passes on.
         /// </summary>
-        public HashSet<uint> Volumes => m_Volumes ??= Each(Databases, p_D => ShadersReading(p_D.Name, p_D.Load, "distanceFieldTexture")).SelectMany(p_K => p_K).ToHashSet();
-
-        private HashSet<uint> ShadersReading(string p_Name, Func<byte[]> p_Load, string p_Parameter)
+        public HashSet<uint> Volumes => m_Volumes ??= Each(Databases, p_D =>
         {
-            using var s_Reader = new BinaryReader(new MemoryStream(Kept(m_Reading, p_Name, p_Parameter,
-                () => KeptResults.Inputs(p_Writer => Write(p_Writer, Builder.GetShadersReading(p_Load(), p_Parameter))))));
+            using var s_Reader = new BinaryReader(new MemoryStream(VolumesOf(p_D.Name, () => Builder.GetContents(p_D.Data, c_VolumeParameter).Reading)));
             return ReadKeys(s_Reader);
-        }
+        }).SelectMany(p_K => p_K).ToHashSet();
+
+        private byte[] VolumesOf(string p_Name, Func<IEnumerable<uint>> p_Read) =>
+            Kept(m_Reading, p_Name, c_VolumeParameter, () => KeptResults.Inputs(p_Writer => Write(p_Writer, p_Read())));
 
         private HashSet<string>? m_Imported;
 

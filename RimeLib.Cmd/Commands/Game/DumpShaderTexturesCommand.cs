@@ -49,7 +49,7 @@ namespace RimeLib.Cmd.Commands.Game
                 return false;
             }
 
-            var s_Paths = EngineInterfaceRegistry.Create<IShaderDatabaseBuilder>(s_Mounter.GetEngineType()).ReadShaders(s_Resource.FirstVariant.ReadAll(), s_Mounter);
+            var s_Paths = EngineInterfaceRegistry.Create<IShaderDatabaseBuilder>(s_Mounter.GetEngineType()).ReadShaders(s_Resource.FirstVariant, s_Mounter);
             var s_Shaders = new Dictionary<string, List<string>>();
 
             // register -> texture, per shader.

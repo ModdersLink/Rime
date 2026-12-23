@@ -51,7 +51,7 @@ namespace RimeLib.Shader
         /// <param name="p_Shaders">The shaders to convert, by key in the source.</param>
         /// <param name="p_Template">A shaderdb resource of the target's engine holding the templates.</param>
         /// <param name="p_MoveName">A texture's name as it is named in the target.</param>
-        byte[] Convert(byte[] p_Source, IReadOnlyDictionary<uint, ConvertedShader> p_Shaders, byte[] p_Template, EngineType p_Target,
+        byte[] Convert(IReadableObject p_Source, IReadOnlyDictionary<uint, ConvertedShader> p_Shaders, IReadableObject p_Template, EngineType p_Target,
             Func<string, string> p_MoveName, TextWriter p_Log);
 
         /// <summary>
@@ -67,8 +67,8 @@ namespace RimeLib.Shader
         /// for are added too, each with the translation of the first's solution whose pixel shader is the same, or its
         /// own lightmapped one's. Read one at a time.
         /// </param>
-        byte[] ConvertTranslated(byte[] p_Source, IReadOnlyList<TranslatedShader> p_Shaders, byte[] p_Template, EngineType p_Target,
-            Func<string, string> p_MoveName, TextWriter p_Log, IEnumerable<byte[]>? p_MoreTemplates = null, Func<uint, bool>? p_Used = null);
+        byte[] ConvertTranslated(IReadableObject p_Source, IReadOnlyList<TranslatedShader> p_Shaders, IReadableObject p_Template, EngineType p_Target,
+            Func<string, string> p_MoveName, TextWriter p_Log, IEnumerable<IReadableObject>? p_MoreTemplates = null, Func<uint, bool>? p_Used = null);
 
         /// <summary>
         /// A shader database of the target's engine holding each see-through shader under its name with its own
@@ -79,7 +79,7 @@ namespace RimeLib.Shader
         /// </summary>
         /// <param name="p_Source">This engine's shaderdb resource, holding the shaders.</param>
         /// <param name="p_Reflection">The level's reflection, for shaders that take it from the engine; those are left out without one.</param>
-        CarriedShaders ConvertWhole(byte[] p_Source, IReadOnlyList<CarriedShader> p_Shaders, SceneReflection? p_Reflection, EngineType p_Target,
+        CarriedShaders ConvertWhole(IReadableObject p_Source, IReadOnlyList<CarriedShader> p_Shaders, SceneReflection? p_Reflection, EngineType p_Target,
             Func<string, string> p_MoveName, TextWriter p_Log);
 
         /// <summary>

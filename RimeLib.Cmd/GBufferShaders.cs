@@ -4,8 +4,8 @@ using System.IO;
 using System.Linq;
 using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
+using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
-using RimeLib.IO;
 using RimeLib.Serialization;
 using RimeLib.Shader;
 
@@ -19,10 +19,6 @@ namespace RimeLib.Cmd
 
         private readonly ShaderDatabaseIndex m_Source, m_Target;
         private readonly string? m_SourceLevel;
-        // The databases read before, and the last few of them in memory: together they are gigabytes.
-        private const int c_InMemory = 3;
-        private readonly Dictionary<(ShaderDatabaseIndex, string), SpooledBytes> m_Loaded = new();
-        private readonly LinkedList<((ShaderDatabaseIndex, string) Key, byte[] Data)> m_InMemory = new();
         private readonly Dictionary<(bool Source, uint Key), (string Database, List<ShaderSolutionPixel> Pixels)?> m_Read = new();
         private readonly Dictionary<(uint Source, uint Template), bool> m_Translates = new();
         private readonly KeptResults m_KeptTranslates, m_KeptPixels;
@@ -67,8 +63,7 @@ namespace RimeLib.Cmd
                 if (s_Keys.Count == 0)
                     return [];
 
-                var s_Data = new Lazy<byte[]>(p_D.Load);
-                return s_Keys.SelectMany(p_K => Kept(m_Target, p_D.Name, p_K, "lightmapped", () => m_Target.Builder.GetPixelShaders(s_Data.Value, p_K)
+                return s_Keys.SelectMany(p_K => Kept(m_Target, p_D.Name, p_K, "lightmapped", () => m_Target.Builder.GetPixelShaders(p_D.Data, p_K)
                         .Where(p_P => p_P.RenderPath == RenderPath).DistinctBy(p_P => Convert.ToBase64String(p_P.Bytecode))
                         .Where(p_P => p_P.Outputs == 4 && ShaderTranslation.ReadsLightmap(p_P.Bytecode))).Select(p_P => (Key: p_K, Pixel: p_P)))
                     .ToList();
@@ -155,41 +150,15 @@ namespace RimeLib.Cmd
             return 2 * Taking(Pick(p_Source, p_Target), s_Templates) > s_Templates.Count;
         }
 
-        private byte[] Data((ShaderDatabaseIndex, string) p_Key, Func<byte[]> p_Load)
-        {
-            var s_Node = m_InMemory.First;
-            while (s_Node != null && s_Node.Value.Key != p_Key)
-                s_Node = s_Node.Next;
-
-            if (s_Node != null)
-            {
-                m_InMemory.Remove(s_Node);
-            }
-            else
-            {
-                byte[] s_Data;
-                if (m_Loaded.TryGetValue(p_Key, out var s_Loaded))
-                    s_Data = s_Loaded.ToArray();
-                else
-                    m_Loaded[p_Key] = new SpooledBytes(s_Data = p_Load());
-                s_Node = new((p_Key, s_Data));
-                if (m_InMemory.Count == c_InMemory)
-                    m_InMemory.RemoveLast();
-            }
-
-            m_InMemory.AddFirst(s_Node);
-            return s_Node.Value.Data;
-        }
-
         private (string Database, List<ShaderSolutionPixel> Pixels)? Read(bool p_Source, uint p_Key)
         {
             if (m_Read.TryGetValue((p_Source, p_Key), out var s_Known))
                 return s_Known;
-            if (DatabaseOf(p_Source, p_Key) is not var (s_Name, s_Load))
+            if (DatabaseOf(p_Source, p_Key) is not var (s_Name, s_Data))
                 return m_Read[(p_Source, p_Key)] = null;
 
             var s_Index = p_Source ? m_Source : m_Target;
-            return m_Read[(p_Source, p_Key)] = (s_Name, Kept(s_Index, s_Name, p_Key, p_Source ? "g-buffer, first targets" : "g-buffer", () => s_Index.Builder.GetPixelShaders(Data((s_Index, s_Name), s_Load), p_Key)
+            return m_Read[(p_Source, p_Key)] = (s_Name, Kept(s_Index, s_Name, p_Key, p_Source ? "g-buffer, first targets" : "g-buffer", () => s_Index.Builder.GetPixelShaders(s_Data, p_Key)
                 .Where(p_P => p_P.RenderPath == RenderPath && (p_Source ? Converter.WritesGBuffer(p_P) : p_P.Outputs == 4))));
         }
 
@@ -213,12 +182,12 @@ namespace RimeLib.Cmd
 
         // The source level's own databases first: another level's holds the shader compiled for its own use, and that
         // compile is not the one this level's materials draw with.
-        private (string Name, Func<byte[]> Load)? DatabaseOf(bool p_Source, uint p_Key)
+        private (string Name, IReadableObject Data)? DatabaseOf(bool p_Source, uint p_Key)
         {
             var s_Holding = (p_Source ? m_Source : m_Target).Databases.Where(p_D => p_D.Keys.Contains(p_Key));
             if (p_Source && m_SourceLevel != null)
                 s_Holding = s_Holding.OrderBy(p_D => p_D.Name.StartsWith(m_SourceLevel, StringComparison.Ordinal) ? 0 : 1);
-            return s_Holding.Select(p_D => ((string, Func<byte[]>)?)(p_D.Name, p_D.Load)).FirstOrDefault();
+            return s_Holding.Select(p_D => ((string, IReadableObject)?)(p_D.Name, p_D.Data)).FirstOrDefault();
         }
     }
 }

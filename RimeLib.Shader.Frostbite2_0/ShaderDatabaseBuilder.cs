@@ -25,7 +25,7 @@ public class ShaderDatabaseBuilder : IShaderDatabaseBuilder
 
     protected virtual ShaderDatabaseMerger CreateMerger(IEnumerable<uint> p_Wanted, bool p_AllSolutions) => new(p_Wanted, p_AllSolutions);
 
-    private ShaderDatabaseContainer Read(byte[] p_Data)
+    private ShaderDatabaseContainer Read(IReadableObject p_Data)
     {
         var s_Container = CreateContainer();
         s_Container.Deserialize(p_Data);
@@ -34,13 +34,13 @@ public class ShaderDatabaseBuilder : IShaderDatabaseBuilder
 
     private const int c_KeptContainers = 4;
 
-    private readonly LinkedList<(byte[] Data, Lazy<ShaderDatabaseContainer> Container)> m_Kept = new();
+    private readonly LinkedList<(IReadableObject Data, Lazy<ShaderDatabaseContainer> Container)> m_Kept = new();
 
     /// <summary>
-    /// The container of a database looked into again and again, for reading only: the last few stay parsed, by the array
-    /// they were read from. A conversion looks up hundreds of shaders one by one, and parsing a database takes far longer.
+    /// The container of a database looked into again and again, for reading only: the last few stay parsed. A conversion
+    /// looks up hundreds of shaders one by one, and parsing a database takes far longer.
     /// </summary>
-    private ShaderDatabaseContainer ReadKept(byte[] p_Data)
+    private ShaderDatabaseContainer ReadKept(IReadableObject p_Data)
     {
         Lazy<ShaderDatabaseContainer> s_Container;
         lock (m_Kept)
@@ -75,32 +75,37 @@ public class ShaderDatabaseBuilder : IShaderDatabaseBuilder
 
     private static byte[] Write(ShaderDatabaseContainer p_Container) => p_Container.Serialize(out var s_Data) ? s_Data : [];
 
-    public byte[] RoundTrip(byte[] p_Data) => Write(Read(p_Data));
+    public byte[] RoundTrip(IReadableObject p_Data) => Write(Read(p_Data));
 
-    public string Describe(byte[] p_Data) => string.Join("\n", Read(p_Data).Databases.Values.Select(p_D =>
+    public string Describe(IReadableObject p_Data) => string.Join("\n", Read(p_Data).Databases.Values.Select(p_D =>
         $"render path {p_D.RenderPath}: {p_D.ShaderInfos.Count} shaders, " +
         string.Join(", ", p_D.PoolCounts().Select(p_P => $"{p_P.Count} {p_P.Name}")) +
         $", {p_D.Declarations.Count} declarations"));
 
-    public ISet<uint> GetShaderKeys(byte[] p_Data) => Read(p_Data).Databases.Values.SelectMany(p_D => p_D.ShaderInfos).Select(p_S => p_S.Key).ToHashSet();
+    public ISet<uint> GetShaderKeys(IReadableObject p_Data) => ShaderKeys(Read(p_Data));
 
-    public (ISet<uint> Keys, IReadOnlyCollection<string>? RenderPaths) GetShaderKeysAndRenderPaths(byte[] p_Data)
+    private static HashSet<uint> ShaderKeys(ShaderDatabaseContainer p_Container) =>
+        p_Container.Databases.Values.SelectMany(p_D => p_D.ShaderInfos).Select(p_S => p_S.Key).ToHashSet();
+
+    public ShaderDatabaseContents GetContents(IReadableObject p_Data, string p_Parameter)
     {
         var s_Container = Read(p_Data);
-        return (s_Container.Databases.Values.SelectMany(p_D => p_D.ShaderInfos).Select(p_S => p_S.Key).ToHashSet(),
-            s_Container.Databases.Values.Select(p_D => p_D.RenderPath.ToString()).ToList());
+        return new ShaderDatabaseContents(ShaderKeys(s_Container), s_Container.Databases.Values.Select(p_D => p_D.RenderPath.ToString()).ToList(),
+            Declarations(s_Container), ShadersReading(s_Container, p_Parameter));
     }
 
     public uint GetShaderKey(string p_Name) => RimeLib.Frostbite.Utils.HashQuickLowerCase(p_Name);
 
-    public ShaderDeclarations GetDeclarations(byte[] p_Data)
+    public ShaderDeclarations GetDeclarations(IReadableObject p_Data) => Declarations(Read(p_Data));
+
+    private ShaderDeclarations Declarations(ShaderDatabaseContainer p_Container)
     {
         var s_ByShader = new Dictionary<uint, HashSet<uint>>();
         var s_Methods = new Dictionary<(uint, uint), HashSet<ShaderSolutionMethods>>();
         var s_Declarations = new Dictionary<uint, byte[]>();
         var s_Lightmapped = new HashSet<(uint, uint, int?)>();
         var s_Mismatches = 0;
-        foreach (var s_Database in Read(p_Data).Databases.Values)
+        foreach (var s_Database in p_Container.Databases.Values)
         {
             foreach (var s_Shader in s_Database.ShaderInfos)
             {
@@ -135,7 +140,7 @@ public class ShaderDatabaseBuilder : IShaderDatabaseBuilder
     /// <summary>The skinning and instancing methods a solution state holds.</summary>
     protected virtual ShaderSolutionMethods Methods(ShaderSolutionState p_State) => new((int)p_State.SkinningMethod, (int)p_State.InstancingMethod);
 
-    public IReadOnlyList<ShaderSolutionPixel> GetPixelShaders(byte[] p_Data, uint p_Key)
+    public IReadOnlyList<ShaderSolutionPixel> GetPixelShaders(IReadableObject p_Data, uint p_Key)
     {
         var s_Result = new List<ShaderSolutionPixel>();
         foreach (var (s_Path, s_Database) in ReadKept(p_Data).Databases)
@@ -158,12 +163,12 @@ public class ShaderDatabaseBuilder : IShaderDatabaseBuilder
     /// <summary>What the inputs of a solution's vertex shader hold, by their semantic index.</summary>
     protected virtual IReadOnlyDictionary<int, VertexValue?[]> VertexInputs(ShaderSolution p_Solution) => VertexShaderInputs.Read(p_Solution);
 
-    public IReadOnlySet<uint> GetShadersReading(byte[] p_Data, string p_Parameter) =>
-        Read(p_Data).Databases.SelectMany(p_D => p_D.Value.ShaderInfos)
+    private static HashSet<uint> ShadersReading(ShaderDatabaseContainer p_Container, string p_Parameter) =>
+        p_Container.Databases.SelectMany(p_D => p_D.Value.ShaderInfos)
             .Where(p_I => p_I.Solutions.Any(p_S => p_S.PixelConstants?.ExternalTextures.Any(p_T => p_T.Name == p_Parameter) == true))
             .Select(p_I => p_I.Key).ToHashSet();
 
-    public IReadOnlyList<ShaderRenderPathEntry> ReadShaders(byte[] p_Data, IEngineMounter p_Names)
+    public IReadOnlyList<ShaderRenderPathEntry> ReadShaders(IReadableObject p_Data, IEngineMounter p_Names)
     {
         var s_Result = new List<ShaderRenderPathEntry>();
         foreach (var (s_Path, s_Database) in Read(p_Data).Databases)
@@ -210,18 +215,18 @@ public class ShaderDatabaseBuilder : IShaderDatabaseBuilder
         p_Constants.ValueConstantsStart,
         p_Constants.ValueConstants.Select(p_V => new[] { p_V.x, p_V.y, p_V.z, p_V.w }).ToList());
 
-    public byte[] Build(IEnumerable<Func<byte[]>> p_Sources, IReadOnlyCollection<string> p_Shaders, bool p_AllSolutions,
+    public byte[] Build(IEnumerable<IReadableObject> p_Sources, IReadOnlyCollection<string> p_Shaders, bool p_AllSolutions,
         TextWriter p_Log, out List<string> p_Missing)
     {
         var s_Keys = p_Shaders.GroupBy(GetShaderKey).ToDictionary(p_G => p_G.Key, p_G => p_G.First());
         var s_Merger = CreateMerger(s_Keys.Keys, p_AllSolutions);
 
-        foreach (var s_Load in p_Sources)
+        foreach (var s_Source in p_Sources)
         {
             // Without other solutions to collect, the sources stop mattering once every shader is found.
             if (!p_AllSolutions && s_Merger.Found.Count() == s_Keys.Count)
                 break;
-            s_Merger.Add(Read(s_Load()));
+            s_Merger.Add(Read(s_Source));
         }
 
         var s_Found = s_Merger.Found.ToHashSet();
@@ -235,7 +240,7 @@ public class ShaderDatabaseBuilder : IShaderDatabaseBuilder
         return Write(s_Result);
     }
 
-    public void Compare(byte[] p_Built, byte[] p_Reference, IReadOnlyDictionary<uint, string> p_Names, TextWriter p_Writer)
+    public void Compare(IReadableObject p_Built, IReadableObject p_Reference, IReadOnlyDictionary<uint, string> p_Names, TextWriter p_Writer)
     {
         var s_Built = Read(p_Built);
         var s_Reference = Read(p_Reference);

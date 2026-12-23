@@ -42,8 +42,12 @@ public class ShaderDatabaseContainer : IFbSerializable
         for (var i = 0; i < s_Count; i++)
         {
             var s_Path = (ShaderRenderPath)p_Reader.ReadUInt32();
+            var s_Size = p_Reader.ReadUInt32();
+            var s_Start = p_Reader.Position;
             var s_Database = CreateDatabase();
-            s_Database.Deserialize(p_Reader.ReadBytes((int)p_Reader.ReadUInt32()));
+            s_Database.Deserialize(p_Reader);
+            if (p_Reader.Position != s_Start + s_Size)
+                throw new InvalidDataException($"The shader database of {s_Path} has {s_Size} bytes, but {p_Reader.Position - s_Start} were read.");
             Databases.Add(s_Path, s_Database);
         }
 
@@ -55,10 +59,14 @@ public class ShaderDatabaseContainer : IFbSerializable
         p_Writer.Write((uint)Databases.Count);
         foreach (var (s_Path, s_Database) in Databases)
         {
-            s_Database.Serialize(out var s_Data);
             p_Writer.Write((uint)s_Path);
-            p_Writer.Write((uint)s_Data!.Length);
-            p_Writer.Write(s_Data);
+            var s_Start = p_Writer.Position;
+            p_Writer.Write(0u);
+            s_Database.Serialize(p_Writer);
+            var s_End = p_Writer.Position;
+            p_Writer.Seek(s_Start, SeekOrigin.Begin);
+            p_Writer.Write((uint)(s_End - s_Start - sizeof(uint)));
+            p_Writer.Seek(s_End, SeekOrigin.Begin);
         }
 
         return true;
@@ -72,6 +80,15 @@ public class ShaderDatabaseContainer : IFbSerializable
 
         p_Data = s_Stream.ToArray();
         return true;
+    }
+
+    /// <summary>Reads a database without an array of the whole, which takes up to a hundred megabytes.</summary>
+    public void Deserialize(IReadableObject p_Data)
+    {
+        using var s_Data = p_Data.GetReader();
+        // Its records are read back and forth, for which a compressed object begins anew each time.
+        using var s_Reader = new RimeReader(new SpooledBytes(s_Data, p_Data.GetSize()).Open());
+        Deserialize(s_Reader);
     }
 
     public void Deserialize(byte[] p_Data)

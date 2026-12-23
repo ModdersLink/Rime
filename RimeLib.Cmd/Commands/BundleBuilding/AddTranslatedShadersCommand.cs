@@ -89,11 +89,11 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 // The stand-ins' solutions in every database: whether a mesh draws was decided over all of them.
                 var s_TemplateKeys = s_Shaders.Select(p_S => p_S.TemplateKey).ToHashSet();
                 var s_More = s_Index.Databases.Where((p_D, i) => i != s_Template && p_D.Keys.Overlaps(s_TemplateKeys))
-                    .Select(p_D => KeptShaderDatabases.Source.Of(s_Index, p_D.Name, p_D.Load)).ToList();
+                    .Select(p_D => KeptShaderDatabases.Source.Of(s_Index, p_D.Name, p_D.Data)).ToList();
                 var s_Converter = EngineInterfaceRegistry.Create<IShaderDatabaseConverter>(s_Source.GetEngineType());
                 s_Parts.Add(p_Solutions => KeptShaderDatabases.ConvertTranslated(s_Converter,
-                    KeptShaderDatabases.Source.Of(ShaderDatabaseIndex.Get(s_Source), s_SourceDatabase, s_SourceResource.FirstVariant.ReadAll), s_Shaders.Select(p_S => p_S with { Draws = Draws(p_S.Name, p_Solutions) }).ToList(),
-                    KeptShaderDatabases.Source.Of(s_Index, s_Index.Databases[s_Template].Name, s_Index.Databases[s_Template].Load),
+                    KeptShaderDatabases.Source.Of(ShaderDatabaseIndex.Get(s_Source), s_SourceDatabase, s_SourceResource.FirstVariant), s_Shaders.Select(p_S => p_S with { Draws = Draws(p_S.Name, p_Solutions) }).ToList(),
+                    KeptShaderDatabases.Source.Of(s_Index, s_Index.Databases[s_Template].Name, s_Index.Databases[s_Template].Data),
                     s_SbContext.EngineType, s_Move, Moved, p_Writer, s_More, s_SbContext.UsedDeclarations));
                 s_Translated.AddRange(s_Shaders.Select(p_S => p_S.Name));
 
@@ -167,7 +167,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             // The built database's shaders, then the translated ones. A shader the database got from another engine
             // (add_converted_shaders: the terrain's) is no partition of this engine's game but one of the bundle's.
             var s_Data = s_Built.ReadAll();
-            var s_Keys = s_Builder.GetShaderKeys(s_Data);
+            var s_Keys = s_Builder.GetShaderKeys(s_Built);
             var s_BundleNames = new Dictionary<uint, string>();
             foreach (var s_Partition in s_BundleContext.GetPartitions().Keys)
                 s_BundleNames.TryAdd(s_Builder.GetShaderKey(s_Partition), s_Partition.ToLowerInvariant());
