@@ -62,6 +62,10 @@ public class LevelModes : ILevelModes
         const int c_TicketsTeam1 = 998329935;
         const int c_TicketsTeam2 = 998329932;
 
+        // The name of a flag for each team, a text of the game. Its icon and the minimap show the text.
+        const int c_FlagNameTeam1 = -1917953749;
+        const int c_FlagNameTeam2 = -1917953752;
+
         // By flag, the cameras through which each team sees it on the spawn screen.
         int[][] s_Cameras =
         [
@@ -99,6 +103,8 @@ public class LevelModes : ILevelModes
                 p_Group.Set(s_Flag, Id("AreaValue"), s_Value);
                 p_Group.Set(s_Flag, Id("CaptureRadius"), (float)s_Flags[i].Radius);
                 p_Group.Set(s_Flag, Id("LocationTextSid"), s_Letter.ToString());
+                p_Group.Set(s_Flag, c_FlagNameTeam1, $"ID_H_US_{s_Letter}");
+                p_Group.Set(s_Flag, c_FlagNameTeam2, $"ID_H_RU_{s_Letter}");
                 foreach (var s_Camera in s_Cameras[i])
                     p_Group.Set(s_Flag, s_Camera, Map.Overview());
                 p_Group.Spawns("spawn", s_Flags[i].Spawns, (s_Flag, 1751730141), (s_Flag, 1879290430));
