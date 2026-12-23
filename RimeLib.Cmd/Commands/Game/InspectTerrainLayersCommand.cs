@@ -1,8 +1,13 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
+using RimeLib.Content.Mounting;
+using RimeLib.Frostbite;
+using RimeLib.Shader;
 using RimeLib.Terrain.Resources;
 using RimeLib.Toolkit.Authoring;
 using static RimeLib.Toolkit.Authoring.LevelTerrain;
@@ -37,13 +42,14 @@ namespace RimeLib.Cmd.Commands.Game
                 EngineInterfaceRegistry.Create<IVisualTerrain>(s_Engine).ReadVisualTerrain(s_VisualResource.FirstVariant, s_Mounter, out s_Visual);
 
             var s_LayerCount = System.Math.Max(s_Visual?.LayerCount ?? 0, s_Masks.Count == 0 ? 0 : s_Masks.Keys.Max() + 1);
+            var s_Names = LayerNames(s_Mounter, p_Request.Level, s_Visual, s_LayerCount);
             var s_Layers = Enumerable.Range(0, s_LayerCount).Select(p_Index =>
             {
                 s_Masks.TryGetValue(p_Index, out var s_Counts);
                 return new
                 {
                     index = p_Index,
-                    name = $"Layer {p_Index}",
+                    name = s_Names[p_Index] ?? $"Layer {p_Index}",
                     scatter = s_Visual?.Scattering.Where(p_S => p_S.Layer == p_Index).Select(p_S => p_S.MeshName).ToArray() ?? [],
                     subtiles = s_Counts.Subtiles,
                     partialSubtiles = s_Counts.Partial,
@@ -76,6 +82,42 @@ namespace RimeLib.Cmd.Commands.Game
                     import = s_Writable ? null : s_NotWritten,
                 },
             };
+        }
+
+        /// <summary>
+        /// Each layer's name, from its colour texture. None for a layer without a shader of its own: its texture is a guess.
+        /// </summary>
+        private static string?[] LayerNames(IEngineMounter p_Mounter, string? p_Level, VisualTerrainInfo? p_Visual, int p_LayerCount)
+        {
+            var s_Names = new string?[p_LayerCount];
+            if (p_Visual == null || p_Level == null || !EngineInterfaceRegistry.IsSupported<IShaderResolver>(p_Mounter.GetEngineType())
+                || !p_Mounter.TryGetResource(p_Level + "/shaderdb", out var s_Database) || s_Database.FirstVariant == null)
+                return s_Names;
+
+            var s_Resolver = EngineInterfaceRegistry.Create<IShaderResolver>(p_Mounter.GetEngineType());
+            s_Resolver.Initialize(s_Database.FirstVariant, p_Mounter);
+            var s_ByShader = s_Resolver.GetTexturesByShader();
+            IReadOnlyList<string> ColourTextures(string p_Shader) =>
+                s_ByShader.TryGetValue(p_Shader, out var s_Bound) ? ShaderTextures.Colour(s_Bound).ToList() : [];
+
+            var s_Textures = TerrainLayerTextures.Find(p_Visual, p_LayerCount, ColourTextures);
+            foreach (var s_Draw in p_Visual.Draws)
+            {
+                if (TerrainLayerTextures.ShaderLayers(s_Draw.Shader) is [var s_Layer] && s_Layer < p_LayerCount && ColourTextures(s_Draw.Shader).Count > 0)
+                    s_Names[s_Layer] = TextureTitle(s_Textures[s_Layer]!);
+            }
+
+            return s_Names;
+        }
+
+        /// <summary>"Levels/MP_007/Textures/MP_007_Asphalt01_D" gives "Asphalt 01".</summary>
+        private static string TextureTitle(string p_Texture)
+        {
+            var s_Parts = p_Texture.Split('/');
+            var s_Prefix = s_Parts.Length > 2 ? $"T|{s_Parts[1].Replace("_", "_?")}" : "T";
+            var s_Name = Regex.Replace(s_Parts[^1], $"^({s_Prefix})_|_[CD]$", "", RegexOptions.IgnoreCase);
+
+            return Regex.Replace(s_Name, "_|(?<=[a-z])(?=[A-Z0-9])|(?<=[0-9])(?=[A-Z])", " ");
         }
     }
 }
