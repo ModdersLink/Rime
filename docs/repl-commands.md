@@ -98,7 +98,7 @@ Leave this context without building. In Base, end the session.
 
 ### [`select_target <target>`](../RimeLib.Cmd/Commands/Common/SelectTargetCommand.cs)
 
-**Switching targets drops the previous target mount before Rime attempts the new mount.** It also leaves any unfinished build. See [JSON requests](#json-requests-over-standard-input) for a complete example.
+**The two targets last selected stay mounted.** Selecting another one drops the older of them before Rime attempts the new mount. Every `select_target` leaves any unfinished build. See [JSON requests](#json-requests-over-standard-input) for a complete example.
 
 Enter Mounted game and mount the shared superbundles, level and requested bundles.
 

@@ -10,8 +10,8 @@ namespace RimeLib.Cmd.Contexts
         private readonly Dictionary<int, IEngineMounter> m_Mounters = new Dictionary<int, IEngineMounter>();
         private readonly Dictionary<IEngineMounter, GamePartitions> m_Partitions = new(ReferenceEqualityComparer.Instance);
 
-        /// <summary>The target select_target mounted last, as its key and the id of the game mounted for it.</summary>
-        internal (string Key, int Id)? Target { get; set; }
+        /// <summary>The targets that select_target keeps mounted, the last selected at the end: the key of each and the id of its mounted game.</summary>
+        internal List<(string Key, int Id)> Targets { get; } = new();
 
         public BaseContext()
         {
