@@ -38,6 +38,7 @@ public class ConversionRules : IConversionRules
             ["DefaultEvaluatorData"] = "SphereEvaluatorData",
         },
         Added = SoundRules.ConfiguredPatches,
+        Replaced = Glides.Replace,
         Primary = new Dictionary<string, string> { ["ScalableEmitterDocument"] = "TemplateDataHigh" },
         Fields = new Dictionary<(string, string), FieldSource>(SoundRules.Fields)
         {

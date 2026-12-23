@@ -383,4 +383,81 @@ public class ConversionRulesTest
 
         Assert.Equal("gameconfigurations/game", s_Converted.GameConfigurationName);
     }
+
+    /// <summary>A number stepped down and reset, followed by an interpolator that builds the transform of a post.</summary>
+    [Fact]
+    public void GlidesByASequence()
+    {
+        static int Hash(string p_Name) => (int)RimeLib.Frostbite.Utils.HashQuick(p_Name);
+        var s_Id = new GUID(Guid.Parse("22222222-2222-3333-4444-555555555555"));
+        var s_Number = new fb.Entity.FloatEntityData { Realm = fb.Core.Realm.Realm_ClientAndServer, IncDecValue = -0.95f };
+        var s_Interpolator = new fb.Venice.FloatInterpolatorEntityData
+        {
+            Duration = 2, InterpolationType = fb.Venice.PropertyInterpolationType.PropertyInterpolationType_Sine,
+        };
+        var s_Vector = new fb.Entity.VecBuilderEntityData { X = 3 };
+        var s_Builder = new fb.Entity.TransformBuilderEntityData();
+        var s_Switch = new fb.Entity.CompareBoolEntityData();
+        var s_Post = new fb.Entity.ReferenceObjectData();
+        var s_Prefab = new fb.Entity.SpatialPrefabBlueprint { InstanceId = new DataContainerId.Guid(s_Id), Name = "post" };
+        var s_Source = new RimeLib.Serialization.Frostbite2013_2.Ebx.DatabasePartition { Name = "post", PartitionGuid = s_Id, PrimaryInstanceGuid = s_Id };
+        s_Source.InstanceMap.Add(s_Prefab.InstanceId, s_Prefab);
+        var s_Index = 1;
+        foreach (var s_Object in new fb.Core.DataContainer[] { s_Number, s_Interpolator, s_Vector, s_Builder, s_Switch, s_Post })
+        {
+            s_Object.InstanceId = new DataContainerId.Index(s_Index++);
+            s_Source.InstanceMap.Add(s_Object.InstanceId, s_Object);
+            s_Prefab.Objects.AddRef(new CtrRefBase(s_Id, s_Object.InstanceId));
+        }
+
+        CtrRef<fb.Core.DataContainer> To(fb.Core.DataContainer p_Object)
+        {
+            var s_Ref = new CtrRef<fb.Core.DataContainer>();
+            s_Ref.SetValue(s_Id, p_Object.InstanceId);
+            return s_Ref;
+        }
+
+        void Sets(fb.Core.DataContainer p_From, string p_Out, fb.Core.DataContainer p_To, string p_In) => s_Prefab.PropertyConnections.Add(new fb.Core.PropertyConnection
+        {
+            Source = To(p_From), Target = To(p_To), SourceFieldId = Hash(p_Out), TargetFieldId = Hash(p_In),
+        });
+        void Fires(string p_Event, string p_Does) => s_Prefab.EventConnections.Add(new fb.Entity.EventConnection
+        {
+            Source = To(s_Switch), Target = To(s_Number), SourceEvent = new() { Id = Hash(p_Event) }, TargetEvent = new() { Id = Hash(p_Does) },
+            TargetType = fb.Entity.EventConnectionTargetType.EventConnectionTargetType_ClientAndServer,
+        });
+        Sets(s_Number, "Value", s_Interpolator, "In");
+        Sets(s_Interpolator, "Out", s_Vector, "Y");
+        Sets(s_Vector, "Vec3", s_Builder, "Trans");
+        Sets(s_Builder, "Transform", s_Post, "Transform");
+        Fires("OnTrue", "Increment");
+        Fires("OnFalse", "Reset");
+
+        var s_Converted = (fb.SpatialPrefabBlueprint)Conversion().Convert(s_Source).PrimaryInstance;
+        var s_Partition = s_Converted.Partition!;
+        var s_Sequence = s_Partition.Instances.OfType<fb.SequenceEntityData>().Single();
+        var s_Track = s_Partition.Instances.OfType<fb.TransformPropertyTrackData>().Single();
+        Assert.Equal(s_Track.Times.Count, s_Track.Values.Count);
+        Assert.Equal(4500, s_Sequence.SequenceLength);
+        Assert.Equal(2000, s_Sequence.Events.Single().Time);
+        float Height(int p_Time) => s_Track.Values[s_Track.Times.IndexOf(p_Time)].trans.y;
+        Assert.Equal(0f, Height(0), 4);
+        Assert.Equal(-0.95f * (1 - MathF.Cos(MathF.PI / 4)), Height(1000), 4);
+        Assert.Equal(-0.95f, Height(2000), 4);
+        Assert.Equal(-0.95f, Height(2500), 4);
+        Assert.Equal(0f, Height(4500), 4);
+        Assert.Equal(3f, s_Track.Values[0].trans.x);
+
+        // What the builder placed the sequence places, and each event has a gate that only the other opens.
+        var s_Placed = Assert.Single(s_Converted.PropertyConnections);
+        Assert.Equal((s_Sequence.InstanceId, Hash("Transform")), (s_Placed.Source.InstanceId, s_Placed.TargetFieldId));
+        var s_Gates = s_Partition.Instances.OfType<fb.EventGateEntityData>().ToDictionary(p_G => p_G.Default);
+        Assert.Equal(s_Gates[true].InstanceId, s_Converted.EventConnections.Single(p_C => p_C.SourceEvent.Id == Hash("OnTrue")).Target.InstanceId);
+        Assert.Equal(s_Gates[false].InstanceId, s_Converted.EventConnections.Single(p_C => p_C.SourceEvent.Id == Hash("OnFalse")).Target.InstanceId);
+        Assert.Equal(2, s_Converted.EventConnections.Count(p_C => p_C.Target.InstanceId.Equals(s_Sequence.InstanceId) && p_C.TargetEvent.Id == Hash("Start")));
+        Assert.Contains(s_Converted.Objects, p_O => p_O.InstanceId.Equals(s_Sequence.InstanceId));
+        // Both realms' events reach them.
+        Assert.All(s_Gates.Values.Cast<fb.GameObjectData>().Append(s_Sequence), p_O => Assert.Equal(2, (int)p_O.IsEventConnectionTarget));
+        Assert.Equal(4, s_Prefab.PropertyConnections.Count);
+    }
 }

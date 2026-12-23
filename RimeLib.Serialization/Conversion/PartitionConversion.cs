@@ -125,6 +125,7 @@ public sealed class PartitionConversion
         if (ContainerType(p_Source.PrimaryInstance.GetType()) == null)
             throw new InvalidDataException($"the primary instance's type {p_Source.PrimaryInstance.GetType().Name} has no counterpart");
 
+        p_Source = m_Rules.Replaced?.Invoke(p_Source) ?? p_Source;
         var s_Added = m_Rules.Added?.Invoke(p_Source, p_Guid => SourcePartitions?.Invoke(p_Guid)).ToList() ?? [];
         var s_Sources = p_Source.Instances.Concat(s_Added).ToList();
         var s_Converted = new Dictionary<DataContainerBase, DataContainerBase>(ReferenceEqualityComparer.Instance);
