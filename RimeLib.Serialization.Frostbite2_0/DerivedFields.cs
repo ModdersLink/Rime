@@ -69,6 +69,105 @@ public class DerivedFields : IDerivedFields
         return s_Classes;
     });
 
+    /// <summary>How long before its first key a synced sequence begins, in milliseconds.</summary>
+    private const int c_LeadIn = 500;
+
+    /// <summary>
+    /// A client plays a synced sequence by its own clock against the server's start time. Where its clock is a few
+    /// milliseconds behind, the sequence is before its beginning, which BF3 takes for its end: it finishes on its first frame
+    /// and an elevator's doors stay as they were. Beginning earlier, it holds its first keys until the time is there.
+    /// One with an event at its very beginning is left, as the game fires none it begins before.
+    /// </summary>
+    private static void LeadIn(DatabasePartitionBase p_Partition)
+    {
+        foreach (var s_Sequence in p_Partition.Instances.OfType<SyncedSequenceEntityData>())
+            if (s_Sequence is { SequenceStartTime: 0, Looping: false, PlayInReverse: false } && s_Sequence.Events.All(p_E => p_E.Time > 0))
+                s_Sequence.SequenceStartTime = -c_LeadIn;
+    }
+
+    /// <summary>
+    /// What is connected to a placed object goes to its blueprint's interface where it has one, and BF3 drops what that does
+    /// not name. BF4 switches such an object on and off all the same, so the interface passes the switch on to the model.
+    /// </summary>
+    private static void TakeSwitch(DatabasePartitionBase p_Partition)
+    {
+        var s_Enabled = (int)Frostbite.Utils.HashQuick("Enabled");
+        foreach (var s_Blueprint in p_Partition.Instances.OfType<ObjectBlueprint>())
+        {
+            if (Find(p_Partition, s_Blueprint.Descriptor) is not InterfaceDescriptorData s_Interface || Find(p_Partition, s_Blueprint.Object) is not StaticModelEntityData { Enabled: true } s_Model
+                || s_Interface.Fields.Exists(p_F => p_F.Id == s_Enabled)
+                || s_Blueprint.PropertyConnections.Exists(p_C => p_C.TargetFieldId == s_Enabled && ReferenceEquals(Find(p_Partition, p_C.Target), s_Model)))
+                continue;
+
+            s_Interface.Fields.Add(new DataField { Id = s_Enabled, Value = "Boolean True", AccessType = FieldAccessType.FieldAccessType_Target });
+            s_Blueprint.PropertyConnections.Add(new PropertyConnection
+            {
+                Source = new CtrRef<DataContainer>(p_Partition.PartitionGuid, s_Interface.InstanceId), Target = new CtrRef<DataContainer>(p_Partition.PartitionGuid, s_Model.InstanceId),
+                SourceFieldId = s_Enabled, TargetFieldId = s_Enabled,
+            });
+            s_Model.IsPropertyConnectionTarget = (sbyte)Realm.Realm_ClientAndServer;
+        }
+    }
+
+    /// <summary>
+    /// BF3's objects know no event to go to their last health state, as BF4 has a lowered barrier post do, whose collision
+    /// goes with it. They know the one to the next state, which is the last of an object with two.
+    /// </summary>
+    private static void NameEvents(DatabasePartitionBase p_Partition)
+    {
+        var (s_Last, s_Next) = ((int)Frostbite.Utils.HashQuick("MoveToLastHealthState"), (int)Frostbite.Utils.HashQuick("MoveToNextHealthState"));
+        var s_Sent = p_Partition.Instances.OfType<EntityBusData>().SelectMany(p_B => p_B.EventConnections).SelectMany(p_C => new[] { p_C.SourceEvent, p_C.TargetEvent });
+        var s_Taken = p_Partition.Instances.OfType<InterfaceDescriptorData>().SelectMany(p_I => p_I.InputEvents.Concat(p_I.OutputEvents)).Select(p_E => (Id: p_E.Id, Set: (Action<int>)(p_V => p_E.Id = p_V)));
+        foreach (var s_Event in s_Sent.Where(p_E => p_E.Id == s_Last))
+            s_Event.Id = s_Next;
+        foreach (var (s_Id, s_Set) in s_Taken.ToList())
+            if (s_Id == s_Last)
+                s_Set(s_Next);
+    }
+
+    /// <summary>
+    /// A prefab that gives a property out just as it takes it in, as a sliding door does its switch for the frame around it: BF3
+    /// passes nothing from an interface to itself, so what takes it from the prefab takes it from where the prefab does.
+    /// </summary>
+    private static void PassThrough(IReadOnlyCollection<DatabasePartitionBase> p_Partitions, Func<CtrRefBase, DataContainerBase?> p_Find)
+    {
+        foreach (var s_World in p_Partitions.Select(p_P => p_P.PrimaryInstance).OfType<PrefabBlueprint>())
+        {
+            foreach (var s_Connection in s_World.PropertyConnections)
+            {
+                if (p_Find(s_Connection.Source) is not ReferenceObjectData s_Placed || p_Find(s_Placed.Blueprint) is not PrefabBlueprint s_Prefab || s_Prefab.Descriptor.IsNull())
+                    continue;
+
+                var s_Interface = p_Find(s_Prefab.Descriptor);
+                var s_Through = s_Prefab.PropertyConnections.Find(p_C => p_C.TargetFieldId == s_Connection.SourceFieldId && ReferenceEquals(p_Find(p_C.Target), s_Interface) && ReferenceEquals(p_Find(p_C.Source), s_Interface));
+                if (s_Through != null && s_World.PropertyConnections.Find(p_C => p_C.TargetFieldId == s_Through.SourceFieldId && ReferenceEquals(p_Find(p_C.Target), s_Placed)) is { } s_Fed)
+                    (s_Connection.Source, s_Connection.SourceFieldId) = (s_Fed.Source, s_Fed.SourceFieldId);
+            }
+        }
+    }
+
+    /// <summary>The rank from which on a placed environment is one logic shows, above all a level ranks itself.</summary>
+    private const int c_ShownByLogic = 10000000;
+
+    /// <summary>
+    /// An environment a level's synced sequence fades in is what the whole level looks like from then on, as the haze a fallen
+    /// tower leaves. It goes over the level's own look but under those of the areas in it, or an underground station filled with it.
+    /// </summary>
+    private static void RankEnvironments(IReadOnlyCollection<DatabasePartitionBase> p_Partitions, Func<CtrRefBase, DataContainerBase?> p_Find)
+    {
+        var s_Visibility = (int)RimeLib.Frostbite.Utils.HashQuick("Visibility");
+        var s_Shown = p_Partitions.Select(p_P => p_P.PrimaryInstance).OfType<PrefabBlueprint>().SelectMany(p_W => p_W.PropertyConnections)
+            .Where(p_C => p_C.TargetFieldId == s_Visibility)
+            .Select(p_C => (Environment: p_Find(p_C.Target) as VisualEnvironmentReferenceObjectData, ByLevel: p_Find(p_C.Source) is SyncedSequenceEntityData))
+            .Where(p_S => p_S.Environment != null).ToList();
+        var s_Areas = s_Shown.Where(p_S => !p_S.ByLevel && p_S.Environment!.Priority < c_ShownByLogic).Select(p_S => p_S.Environment!.Priority).ToList();
+        if (s_Areas.Count == 0)
+            return;
+
+        foreach (var (s_Environment, _) in s_Shown.Where(p_S => p_S.ByLevel && p_S.Environment!.Priority >= c_ShownByLogic))
+            s_Environment!.Priority = s_Areas.Min() - 1;
+    }
+
     /// <summary>
     /// The game reads the settings a SettingEntity names without checking it has them, so one it lacks goes and the
     /// entity gives that value as off.
@@ -98,6 +197,9 @@ public class DerivedFields : IDerivedFields
         HoldParts(p_Partition, p_Report);
         PlaySoundsFirst(p_Partition);
         LeaveOutSettings(p_Partition, p_Report);
+        LeadIn(p_Partition);
+        NameEvents(p_Partition);
+        TakeSwitch(p_Partition);
         foreach (var s_Level in p_Partition.Instances.OfType<LevelData>())
             s_Level.MaxEntityBusNetworkCount = c_NetworkedBuses;
 
@@ -365,6 +467,9 @@ public class DerivedFields : IDerivedFields
     public void DeriveAcross(IReadOnlyCollection<DatabasePartitionBase> p_Partitions, Func<GUID, DatabasePartitionBase?> p_Earlier,
         Func<string, IReadOnlyDictionary<int, float>?> p_PartScales, ConversionReport p_Report)
     {
+        var s_Find = Finder(p_Partitions, p_Earlier);
+        PassThrough(p_Partitions, s_Find);
+        RankEnvironments(p_Partitions, s_Find);
         MemberMeshes(p_Partitions, p_Earlier, p_Report);
         MemberNetworkIds(p_Partitions, p_Earlier);
         MemberScales(p_Partitions, p_PartScales, p_Report);
@@ -544,6 +649,7 @@ public class DerivedFields : IDerivedFields
     {
         var s_Find = Finder(p_Partitions, p_Earlier);
         var s_Taken = new Dictionary<string, IReadOnlyList<PartSpan>>(StringComparer.OrdinalIgnoreCase);
+        var s_Enabled = (int)Frostbite.Utils.HashQuick("Enabled");
         var s_Variations = p_Partitions.SelectMany(p_P => p_P.Instances.OfType<ObjectVariation>().Select(p_V => (p_V.NameHash, p_P.PartitionGuid, p_V.InstanceId)))
             .GroupBy(p_V => p_V.NameHash).ToDictionary(p_G => p_G.Key, p_G => p_G.First());
 
@@ -560,7 +666,9 @@ public class DerivedFields : IDerivedFields
                     p_Log($"{s_Partition.Name}: {s_Onto} event(s) from outside into a group's members, which take none");
 
                 var s_From = s_World.EventConnections.Where(p_C => OfGroup(p_C.Source)).ToList();
-                if (s_From.Count == 0)
+                var s_Switches = s_World.PropertyConnections.Where(p_C => OfGroup(p_C.Target) && !OfGroup(p_C.Source))
+                    .Select(p_C => (Connection: p_C, Target: p_Members(p_C.TargetFieldId))).Where(p_S => p_S.Target?.Field == s_Enabled).ToLookup(p_S => p_S.Target!.Member);
+                if (s_From.Count == 0 && s_Switches.Count == 0)
                     continue;
 
                 var s_Within = s_From.Count(p_C => OfGroup(p_C.Target));
@@ -570,17 +678,31 @@ public class DerivedFields : IDerivedFields
                 var s_Physics = s_Find(s_Group.PhysicsData) is PhysicsEntityData s_Body ? s_Find(s_Body.Asset) as HavokAsset : null;
                 var s_Placements = s_Physics != null ? p_Placements(s_Physics.Name) : null;
                 var s_Placed = new SortedDictionary<int, List<ReferenceObjectData>>();
-                foreach (var s_Out in s_From.Where(p_C => !OfGroup(p_C.Target)).GroupBy(p_C => p_Members(p_C.SourceEvent.Id)?.Member).OrderBy(p_G => p_G.Key).ToList())
+                var s_OutBy = s_From.Where(p_C => !OfGroup(p_C.Target)).ToLookup(p_C => p_Members(p_C.SourceEvent.Id)?.Member);
+                foreach (var s_Key in s_OutBy.Select(p_G => p_G.Key).Concat(s_Switches.Select(p_G => (int?)p_G.Key)).Distinct().Order().ToList())
                 {
                     string? s_Problem;
-                    if (s_Out.Key is not { } s_Index || s_Index >= s_Group.MemberDatas.Count)
+                    if (s_Key is not { } s_Index || s_Index >= s_Group.MemberDatas.Count)
                         s_Problem = "an id of no member";
-                    else if ((s_Problem = Place(s_Index, s_Out.ToList())) == null)
+                    else if ((s_Problem = Place(s_Index, s_OutBy[s_Key].ToList())) == null)
                         continue;
-                    p_Log($"{s_Partition.Name}: {s_Out.Count()} event(s) of member {s_Out.Key} of a group left, which fires none: {s_Problem}");
+                    if (s_OutBy[s_Key].Any())
+                        p_Log($"{s_Partition.Name}: {s_OutBy[s_Key].Count()} event(s) of member {s_Key} of a group left, which fires none: {s_Problem}");
+                    if (s_Key is { } s_Kept && s_Switches[s_Kept].Any())
+                        p_Log($"{s_Partition.Name}: {s_Switches[s_Kept].Count()} switch(es) of member {s_Key} of a group left, which stays on: {s_Problem}");
                 }
 
-                if (s_Placed.Count > 0)
+                if (s_Placed.Count == s_Group.MemberDatas.Count && s_Placed.Count > 0)
+                {
+                    s_World.Objects.RemoveAll(OfGroup);
+                    s_World.EventConnections.RemoveAll(p_C => OfGroup(p_C.Source) || OfGroup(p_C.Target));
+                    s_World.PropertyConnections.RemoveAll(p_C => OfGroup(p_C.Source) || OfGroup(p_C.Target));
+                    s_World.LinkConnections.RemoveAll(p_C => OfGroup(p_C.Source) || OfGroup(p_C.Target));
+                    foreach (var s_Id in s_Partition.InstanceMap.Where(p_I => ReferenceEquals(p_I.Value, s_Group)).Select(p_I => p_I.Key).ToList())
+                        s_Partition.InstanceMap.Remove(s_Id);
+                    p_Log($"{s_Partition.Name}: a group gone, as all its members are placed singly");
+                }
+                else if (s_Placed.Count > 0)
                     s_Taken[s_Physics!.Name] = Take(s_Group, s_Placed.Keys);
 
                 string? Place(int p_Index, List<EventConnection> p_Out)
@@ -588,7 +710,8 @@ public class DerivedFields : IDerivedFields
                     var s_Member = s_Group.MemberDatas[p_Index];
                     if (s_Placements == null || s_Member.PhysicsPartCountPerInstance == 0 || s_Member.InstanceTransforms.Count > 0)
                         return "its physics does not place it";
-                    if (s_Group.MemberDatas.Where((p_M, p_I) => p_I != p_Index && !s_Placed.ContainsKey(p_I)).All(p_M => p_M.PhysicsPartCountPerInstance == 0))
+                    var s_Rest = s_Group.MemberDatas.Where((p_M, p_I) => p_I != p_Index && !s_Placed.ContainsKey(p_I)).ToList();
+                    if (s_Rest.Count > 0 && s_Rest.All(p_M => p_M.PhysicsPartCountPerInstance == 0))
                         return "the group would have no physics left";
                     if (s_Find(s_Member.MemberType) is not StaticModelEntityData s_Entity
                         || (p_Partitions.FirstOrDefault(p_P => p_P.PartitionGuid == s_Member.MemberType.PartitionGuid) ?? p_Earlier(s_Member.MemberType.PartitionGuid)) is not { } s_Own
@@ -623,7 +746,11 @@ public class DerivedFields : IDerivedFields
 
                     var s_Leads = p_Out.Select(p_C => (Connection: p_C, Source: p_Members(p_C.SourceEvent.Id)!)).Select(p_C => (p_C.Connection, p_C.Source, Events: Given(p_C.Source))).ToList();
                     if (s_Leads.FirstOrDefault(p_L => p_L.Events.Count == 0 || p_L.Source.Instance >= s_Member.InstanceCount) is { Connection: { } s_Lost })
-                        return $"its blueprint does not give out event {s_Lost.SourceEvent.Id}";
+                    {
+                        if (!s_Switches[p_Index].Any())
+                            return $"its blueprint does not give out event {s_Lost.SourceEvent.Id}";
+                        s_Leads.RemoveAll(p_L => p_L.Events.Count == 0 || p_L.Source.Instance >= s_Member.InstanceCount);
+                    }
 
                     var s_Objects = s_At.Select((p_A, p_I) =>
                     {
@@ -661,11 +788,26 @@ public class DerivedFields : IDerivedFields
                             });
                     }
 
+                    var s_Switched = 0;
+                    foreach (var (s_Connection, s_Target) in s_Switches[p_Index].Where(p_S => p_S.Target!.Instance < s_Objects.Count))
+                    {
+                        s_World.PropertyConnections.Remove(s_Connection);
+                        s_World.PropertyConnections.Add(new PropertyConnection
+                        {
+                            Source = s_Connection.Source,
+                            Target = new CtrRef<DataContainer>(s_Partition.PartitionGuid, s_Objects[s_Target!.Instance].InstanceId),
+                            SourceFieldId = s_Connection.SourceFieldId,
+                            TargetFieldId = s_Enabled,
+                        });
+                        s_Objects[s_Target.Instance].IsPropertyConnectionTarget = (sbyte)Realm.Realm_ClientAndServer;
+                        ++s_Switched;
+                    }
+
                     bool Into(CtrRefBase p_Target, int p_Id) => OfGroup(p_Target) && p_Members(p_Id)?.Member == p_Index;
                     var s_Into = s_World.EventConnections.RemoveAll(p_C => Into(p_C.Source, p_C.SourceEvent.Id) || Into(p_C.Target, p_C.TargetEvent.Id))
                         + s_World.PropertyConnections.RemoveAll(p_C => Into(p_C.Source, p_C.SourceFieldId) || Into(p_C.Target, p_C.TargetFieldId));
                     s_Placed[p_Index] = s_Objects;
-                    p_Log($"{s_Partition.Name}: {s_Objects.Count} {s_Blueprint.Name} placed singly from member {p_Index} of a group, {s_Leads.Select(p_L => p_L.Source.Instance).Distinct().Count()} of them with {s_Led.Count} event connection(s)"
+                    p_Log($"{s_Partition.Name}: {s_Objects.Count} {s_Blueprint.Name} placed singly from member {p_Index} of a group, {s_Leads.Select(p_L => p_L.Source.Instance).Distinct().Count()} of them with {s_Led.Count} event connection(s), {s_Switched} switched on and off"
                         + (s_Into > 0 ? $"; {s_Into} connection(s) into the member let go" : ""));
                     return null;
                 }
@@ -776,6 +918,15 @@ public class DerivedFields : IDerivedFields
         if (s_Assets[false].FirstOrDefault(s_InLists.Contains) is { } s_Shared)
             throw new System.IO.InvalidDataException($"{s_Shared} is the physics of a debris cluster and of another object.");
         return s_InLists;
+    }
+
+    /// <remarks>CharacterPhysicsEntity::snapToLadder; the game's own ladders have one box, a few centimetres deep.</remarks>
+    public IReadOnlySet<string> LadderAssets(IReadOnlyCollection<DatabasePartitionBase> p_Partitions, Func<GUID, DatabasePartitionBase?> p_Earlier)
+    {
+        var Find = Finder(p_Partitions, p_Earlier);
+        return p_Partitions.SelectMany(p_P => p_P.Instances).OfType<GamePhysicsEntityData>().Where(p_E => p_E.Components.Any(p_C => Find(p_C) is LadderComponentData))
+            .Select(p_E => Find(p_E.PhysicsData)).OfType<PhysicsEntityData>().SelectMany(p_P => p_P.ScaledAssets.Select(p_A => Find(p_A))).OfType<HavokAsset>()
+            .Select(p_A => p_A.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
 
     private static Vector3 ToVector(Vec3 p_Value) => new(p_Value.x, p_Value.y, p_Value.z);

@@ -21,7 +21,41 @@ public partial class LevelComposer : ILevelComposer
 {
     public EngineType[] GetSupportedEngines() => new[] { EngineType.Frostbite2_0 };
 
-    public DatabasePartitionBase AddSubWorld(DatabasePartitionBase p_Level, DatabasePartitionBase p_Template, string p_TemplateBundle, string p_Bundle, out string p_Summary)
+    private static int EventOf(object p_Connection, string p_End) => (int)Field(Field(p_Connection, p_End)!, "Id")!;
+
+    public IReadOnlyList<LevelEvent> EventsInto(IEngineMounter p_Game, DatabasePartitionBase p_Level, string p_Bundle)
+    {
+        var s_Events = new List<LevelEvent>();
+        // The sub-world an event connection leads to, and the event it gets there.
+        (string Bundle, int Event)? Into(DatabasePartitionBase p_Partition, object p_Connection) => Find(p_Game, p_Partition, (CtrRefBase)Field(p_Connection, "Target")!) is { } s_Target
+            && s_Target.GetType().Name == nameof(SubWorldReferenceObjectData) ? ((string)Field(s_Target, "BundleName")!, EventOf(p_Connection, "TargetEvent")) : null;
+
+        void Through(LevelEvent p_From, string p_World, int p_Depth)
+        {
+            if (p_World.Equals(p_Bundle, StringComparison.OrdinalIgnoreCase))
+                s_Events.Add(p_From);
+            else if (p_Depth < 8 && Parse(p_Game, p_World.ToLowerInvariant()) is { } s_World && InterfaceRef(s_World.PrimaryInstance) is { } s_Interface)
+            {
+                foreach (var s_Connection in Items(s_World.PrimaryInstance, "EventConnections").Where(p_C => EventOf(p_C, "SourceEvent") == p_From.Into && SameRef((CtrRefBase)Field(p_C, "Source")!, s_Interface)))
+                {
+                    if (Into(s_World, s_Connection) is { } s_Next)
+                        Through(p_From with { Into = s_Next.Event }, s_Next.Bundle, p_Depth + 1);
+                }
+            }
+        }
+
+        foreach (var s_Connection in Items(p_Level.PrimaryInstance, "EventConnections"))
+        {
+            if (Into(p_Level, s_Connection) is { } s_First)
+            {
+                var s_Source = (CtrRefBase)Field(s_Connection, "Source")!;
+                Through(new LevelEvent(PartitionConversion.InstanceGuid(s_Source.PartitionGuid, s_Source.InstanceId), EventOf(s_Connection, "SourceEvent"), s_First.Event), s_First.Bundle, 0);
+            }
+        }
+        return s_Events.Distinct().ToList();
+    }
+
+    public DatabasePartitionBase AddSubWorld(DatabasePartitionBase p_Level, DatabasePartitionBase p_Template, string p_TemplateBundle, string p_Bundle, IReadOnlyList<LevelEvent> p_Events, out string p_Summary)
     {
         if (p_Level.PrimaryInstance is not PrefabBlueprint s_World)
             throw new InvalidDataException($"'{p_Level.Name}' is not a level.");
@@ -48,12 +82,21 @@ public partial class LevelComposer : ILevelComposer
         s_Reference.InclusionSettings = Local<SubWorldInclusionSettings>(s_Inclusion);
         s_Reference.IndexInBlueprint = (ushort)s_World.Objects.Count;
         s_World.Objects.Add(Local<GameObjectData>(s_Reference));
+        var s_Senders = p_Level.Instances.ToLookup(p_I => PartitionConversion.InstanceGuid(p_Level.PartitionGuid, p_I.InstanceId));
+        var s_Sent = p_Events.SelectMany(p_E => s_Senders[p_E.Source].Take(1).Select(p_S => new EventConnection
+        {
+            Source = Local<DataContainer>(p_S), Target = Local<DataContainer>(s_Reference), SourceEvent = new EventSpec { Id = p_E.Event }, TargetEvent = new EventSpec { Id = p_E.Into },
+            TargetType = EventConnectionTargetType.EventConnectionTargetType_Server,
+        })).ToList();
+        s_World.EventConnections.AddRange(s_Sent);
+        if (s_Sent.Count > 0 && s_Reference.IsEventConnectionTarget == (sbyte)Realm.Realm_None)
+            s_Reference.IsEventConnectionTarget = (sbyte)Realm.Realm_Server;
 
         var s_Built = new EbxTypeLibrary().CreatePartition(p_Level.Name, p_Level.PartitionGuid,
             PartitionConversion.InstanceGuid(p_Level.PartitionGuid, s_World.InstanceId),
             p_Level.Instances.Append(s_Reference).Append(s_Inclusion).Concat(s_Settings).ToList());
 
-        p_Summary = string.Join("; ", s_Settings.Select(p_S => string.Join(",", p_S.EnabledOptions)));
+        p_Summary = string.Join("; ", s_Settings.Select(p_S => string.Join(",", p_S.EnabledOptions))) + (p_Events.Count == 0 ? "" : $"; sent {s_Sent.Count} of the {p_Events.Count} event(s) the source's gets");
         return s_Built;
     }
 

@@ -11,7 +11,8 @@ namespace RimeLib.Serialization.Conversion;
 /// <param name="Instance">Which of the member's instances.</param>
 /// <param name="Component">The component of the member's type, or none for the object itself.</param>
 /// <param name="Event">The event a connection from it is of, as the id a connection of the object on its own has.</param>
-public sealed record GroupMember(int Member, int Instance, int? Component, int Event);
+/// <param name="Field">The field a property connection to it is of, by the same id, or none for one that is not known.</param>
+public sealed record GroupMember(int Member, int Instance, int? Component, int Event, int? Field = null);
 
 /// <summary>Reads the ids by which a source engine's static model groups connect their members.</summary>
 public interface IGroupMembers : IEngineInterface

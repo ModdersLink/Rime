@@ -49,12 +49,15 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
         [CommandArgument(Description = "Comma-separated template=source field pairs, by name or id, where the source names a link or interface field differently, e.g. 698556373=FriendZones.", Optional = true)]
         public string? Fields { get; set; }
 
+        [CommandArgument(Description = "Comma-separated flags to raise by metres, for a mode given by its blueprint, e.g. A=1.5.", Optional = true)]
+        public string? Raise { get; set; }
+
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
         {
             if (string.IsNullOrWhiteSpace(Name) || string.IsNullOrWhiteSpace(Template) || string.IsNullOrWhiteSpace(Source)
                 || string.IsNullOrWhiteSpace(Mode) || string.IsNullOrWhiteSpace(Parts))
             {
-                p_Writer.WriteLine("usage: build_game_mode <name> <template_id> <template> <source_id> <source> <mode> <parts> [fields]");
+                p_Writer.WriteLine("usage: build_game_mode <name> <template_id> <template> <source_id> <source> <mode> <parts> [fields] [raise]");
                 return false;
             }
 
@@ -71,6 +74,12 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             if (!TryParseFields(Fields, out var s_Fields))
             {
                 p_Writer.WriteLine($"Could not read the field pairs '{Fields}'.");
+                return false;
+            }
+
+            if (!TryParseRaise(Raise, out var s_Raise))
+            {
+                p_Writer.WriteLine($"Could not read the flags to raise '{Raise}'.");
                 return false;
             }
 
@@ -104,12 +113,14 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             }
 
             DatabasePartitionBase s_Built;
+            bool s_Composed;
             try
             {
                 var s_Levels = EngineInterfaceRegistry.Create<ILevelReader>(s_TemplateGame.GetEngineType());
-                s_Built = s_Levels.ContentOf(s_TemplatePartition) == LevelContent.Prefab
+                s_Composed = s_Levels.ContentOf(s_TemplatePartition) == LevelContent.Prefab;
+                s_Built = s_Composed
                     ? s_Composer.ComposeGameMode(Name!, s_TemplateGame, Template!.ToLowerInvariant(), ModeWorlds(s_TemplateGame, s_Base.PartitionsOf(s_TemplateGame).Reader, s_Levels, Name![(Name!.LastIndexOf('/') + 1)..]),
-                        s_SourceGame, s_SourcePartition, Mode!, s_Parts, p_N => Lowest(s_TemplateGame, p_N), p_Writer)
+                        s_SourceGame, s_SourcePartition, Mode!, s_Parts, p_N => Lowest(s_TemplateGame, p_N), s_Raise, p_Writer)
                     : s_Composer.BuildGameMode(Name!, s_TemplateGame, s_TemplatePartition, s_SourceGame, s_SourcePartition, Mode!, s_Parts, s_Fields, p_Writer);
             }
             catch (InvalidDataException s_Ex)
@@ -158,6 +169,19 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 if (s_Sides.Length != 2 || s_Sides.Any(string.IsNullOrEmpty))
                     return false;
                 p_Map[FieldId(s_Sides[0])] = FieldId(s_Sides[1]);
+            }
+            return true;
+        }
+
+        private static bool TryParseRaise(string? p_Raise, out Dictionary<string, float> p_By)
+        {
+            p_By = new Dictionary<string, float>();
+            foreach (var s_Pair in (p_Raise ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (s_Pair.Split('=', StringSplitOptions.TrimEntries) is not [{ Length: > 0 } s_Flag, var s_Metres]
+                    || !float.TryParse(s_Metres, NumberStyles.Float, CultureInfo.InvariantCulture, out var s_By))
+                    return false;
+                p_By[s_Flag] = s_By;
             }
             return true;
         }

@@ -25,7 +25,7 @@ internal static class Glides
     private const int c_Steps = 12;
 
     /// <summary>The flags of an object that events reach on client and server; without them the engine sends it none.</summary>
-    private const uint c_TakesEvents = 3u << 25;
+    internal const uint TakesEvents = 3u << 25;
 
     private const EventConnectionTargetType c_Both = EventConnectionTargetType.EventConnectionTargetType_ClientAndServer;
 
@@ -39,20 +39,26 @@ internal static class Glides
         if (s_Glides.Count == 0)
             return p_Partition;
 
-        // The source is read by others, so the prefab changes in a copy.
-        var s_Changed = Copy(s_Prefab);
-        s_Changed.PropertyConnections = s_Prefab.PropertyConnections.ToList();
-        s_Changed.EventConnections = s_Prefab.EventConnections.ToList();
+        var (s_Result, s_Changed) = Open(p_Partition, s_Prefab);
+        foreach (var s_Glide in s_Glides)
+            Play(s_Result, s_Changed, s_Glide);
+        return s_Result;
+    }
+
+    /// <summary>The partition with a prefab whose objects and connections may change: the source is read by others.</summary>
+    public static (DatabasePartition Partition, PrefabBlueprint Prefab) Open(DatabasePartitionBase p_Partition, PrefabBlueprint p_Prefab)
+    {
+        var s_Changed = Copy(p_Prefab);
+        s_Changed.PropertyConnections = p_Prefab.PropertyConnections.ToList();
+        s_Changed.EventConnections = p_Prefab.EventConnections.ToList();
         s_Changed.Objects = new RefArray<GameObjectData>();
-        foreach (var s_Object in s_Prefab.Objects)
+        foreach (var s_Object in p_Prefab.Objects)
             s_Changed.Objects.AddRef(new CtrRefBase(s_Object.PartitionGuid, s_Object.InstanceId));
 
         var s_Result = new DatabasePartition { Name = p_Partition.Name, PartitionGuid = p_Partition.PartitionGuid, PrimaryInstanceGuid = ((DatabasePartition)p_Partition).PrimaryInstanceGuid };
         foreach (var s_Instance in p_Partition.Instances)
-            s_Result.InstanceMap.Add(s_Instance.InstanceId, ReferenceEquals(s_Instance, s_Prefab) ? s_Changed : (DataContainer)s_Instance);
-        foreach (var s_Glide in s_Glides)
-            Play(s_Result, s_Changed, s_Glide);
-        return s_Result;
+            s_Result.InstanceMap.Add(s_Instance.InstanceId, ReferenceEquals(s_Instance, p_Prefab) ? s_Changed : (DataContainer)s_Instance);
+        return (s_Result, s_Changed);
     }
 
     /// <param name="Number">The number followed.</param>
@@ -111,11 +117,11 @@ internal static class Glides
 
         var s_Arrived = Hash("Arrived");
         var s_Realm = p_Glide.Number.Realm;
-        var s_Sequence = new SequenceEntityData { Flags = c_TakesEvents, Realm = s_Realm, SequenceLength = 2 * s_Duration + c_Rest, AutoPlayFirstFrame = true };
+        var s_Sequence = new SequenceEntityData { Flags = TakesEvents, Realm = s_Realm, SequenceLength = 2 * s_Duration + c_Rest, AutoPlayFirstFrame = true };
         s_Sequence.Events.Add(new SequenceEventData { Event = new EventSpec { Id = s_Arrived }, Time = s_Duration });
         // The number says which way is next, so events that would not change it do not move anything.
-        var s_Away = new EventGateEntityData { Flags = c_TakesEvents, Realm = s_Realm, Default = true };
-        var s_Back = new EventGateEntityData { Flags = c_TakesEvents, Realm = s_Realm, Default = false };
+        var s_Away = new EventGateEntityData { Flags = TakesEvents, Realm = s_Realm, Default = true };
+        var s_Back = new EventGateEntityData { Flags = TakesEvents, Realm = s_Realm, Default = false };
 
         var s_Id = p_Glide.Interpolator.InstanceId;
         CtrRefBase Add(DataContainer p_Instance, string p_What)
@@ -188,7 +194,7 @@ internal static class Glides
         return s_Ref;
     }
 
-    private static T Copy<T>(T p_Object) where T : DataContainer
+    internal static T Copy<T>(T p_Object) where T : DataContainer
     {
         var s_Copy = (T)Activator.CreateInstance(p_Object.GetType())!;
         foreach (var s_Field in p_Object.GetType().GetProperties().Where(p_P => p_P.CanWrite && p_P.CanRead && p_P.GetIndexParameters().Length == 0))

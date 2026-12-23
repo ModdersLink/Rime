@@ -384,6 +384,34 @@ public class ConversionRulesTest
         Assert.Equal("gameconfigurations/game", s_Converted.GameConfigurationName);
     }
 
+    /// <summary>A switch that speaks as the level starts is asked once by the server, one of the client's or that only speaks when it changes is not.</summary>
+    [Fact]
+    public void AsksASwitchAtTheStart()
+    {
+        var s_Id = new GUID(Guid.Parse("22222222-2222-3333-4444-666666666666"));
+        var s_Prefab = new fb.Entity.SpatialPrefabBlueprint { InstanceId = new DataContainerId.Guid(s_Id), Name = "post" };
+        var s_Source = new RimeLib.Serialization.Frostbite2013_2.Ebx.DatabasePartition { Name = "post", PartitionGuid = s_Id, PrimaryInstanceGuid = s_Id };
+        s_Source.InstanceMap.Add(s_Prefab.InstanceId, s_Prefab);
+        var s_Index = 1;
+        foreach (var (s_Realm, s_Start) in new[] { (fb.Core.Realm.Realm_ClientAndServer, true), (fb.Core.Realm.Realm_Client, true), (fb.Core.Realm.Realm_Server, false) })
+        {
+            var s_Switch = new fb.Entity.CompareBoolEntityData { InstanceId = new DataContainerId.Index(s_Index++), Realm = s_Realm, TriggerOnStart = s_Start };
+            s_Source.InstanceMap.Add(s_Switch.InstanceId, s_Switch);
+            s_Prefab.Objects.AddRef(new CtrRefBase(s_Id, s_Switch.InstanceId));
+        }
+
+        var s_Converted = (fb.SpatialPrefabBlueprint)Conversion().Convert(s_Source).PrimaryInstance;
+
+        var s_Delay = Assert.Single(s_Converted.Partition!.Instances.OfType<fb.DelayEntityData>());
+        Assert.True(s_Delay is { AutoStart: true, RunOnce: true, Realm: fb.Realm.Realm_Server });
+        var s_Asked = Assert.Single(s_Converted.EventConnections);
+        Assert.Equal(s_Delay.InstanceId, s_Asked.Source.InstanceId);
+        var s_Both = s_Converted.Partition.Instances.OfType<fb.CompareBoolEntityData>().Single(p_S => p_S.Realm == fb.Realm.Realm_ClientAndServer);
+        Assert.Equal(s_Both.InstanceId, s_Asked.Target.InstanceId);
+        Assert.Equal(2, (int)s_Both.IsEventConnectionTarget);
+        Assert.Contains(s_Converted.Objects, p_O => p_O.InstanceId.Equals(s_Delay.InstanceId));
+    }
+
     /// <summary>A number stepped down and reset, followed by an interpolator that builds the transform of a post.</summary>
     [Fact]
     public void GlidesByASequence()

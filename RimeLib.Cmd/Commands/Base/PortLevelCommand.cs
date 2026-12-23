@@ -34,11 +34,14 @@ namespace RimeLib.Cmd.Commands.Base
         [CommandArgument(Description = "The target game's prefab the mode is set up by, or sub-world it is built from, for when the one found is not it (see the log).", Optional = true)]
         public string? Setup { get; set; }
 
+        [CommandArgument(Description = "Comma-separated flags to raise by metres, where the target's pole would stand under a roof the source's comes out of, e.g. A=1.5.", Optional = true)]
+        public string? Raise { get; set; }
+
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
         {
             if (string.IsNullOrWhiteSpace(Source) || string.IsNullOrWhiteSpace(Template) || string.IsNullOrWhiteSpace(Output))
             {
-                p_Writer.WriteLine("usage: port_level <level> <template level> <output folder> [list] [mode] [setup]");
+                p_Writer.WriteLine("usage: port_level <level> <template level> <output folder> [list] [mode] [setup] [raise]");
                 return false;
             }
 
@@ -59,7 +62,7 @@ namespace RimeLib.Cmd.Commands.Base
             var s_Watch = Stopwatch.StartNew();
             try
             {
-                s_Port = new LevelPortReader(s_Source, s_Base.PartitionsOf(s_Source).Reader, s_Target, s_Base.PartitionsOf(s_Target).Reader).Read(Source, Template, Mode, Setup, p_Writer);
+                s_Port = new LevelPortReader(s_Source, s_Base.PartitionsOf(s_Source).Reader, s_Target, s_Base.PartitionsOf(s_Target).Reader).Read(Source, Template, Mode, string.IsNullOrWhiteSpace(Setup) ? null : Setup, p_Writer);
             }
             catch (InvalidDataException s_Ex)
             {
@@ -68,7 +71,7 @@ namespace RimeLib.Cmd.Commands.Base
             }
 
             p_Writer.WriteLine($"  took {s_Watch.Elapsed.TotalSeconds:0.0} s");
-            (s_Port.SourceGame, s_Port.TargetGame) = (s_SourceId, s_TargetId);
+            (s_Port.SourceGame, s_Port.TargetGame, s_Port.Raise) = (s_SourceId, s_TargetId, Raise);
             var s_Context = p_Context;
             foreach (var s_Command in s_Port.Steps(Output))
             {

@@ -135,6 +135,7 @@ namespace RimeLib.Cmd.Contexts
             {
                 RegisterCommand<ReferenceExistingPartitionCommand>();
                 RegisterCommand<ReferenceBundlePartitionsCommand>();
+                RegisterCommand<ReferenceInterfaceMoviesCommand>();
             }
 
             RegisterCommand<RemovePartitionCommand>();

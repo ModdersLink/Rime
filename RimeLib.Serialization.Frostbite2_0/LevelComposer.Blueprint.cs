@@ -1,3 +1,4 @@
+using RimeLib.Serialization.Frostbite2_0.Ebx;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -22,11 +23,11 @@ public partial class LevelComposer
             : null;
 
     public DatabasePartitionBase ComposeGameMode(string p_Name, IEngineMounter p_Game, string p_Blueprint, IReadOnlyList<ModeWorld> p_Worlds, IEngineMounter p_SourceGame, DatabasePartitionBase p_Source,
-        string p_Mode, IReadOnlyList<DatabasePartitionBase> p_Parts, Func<string, float?> p_Lowest, TextWriter p_Log)
+        string p_Mode, IReadOnlyList<DatabasePartitionBase> p_Parts, Func<string, float?> p_Lowest, IReadOnlyDictionary<string, float> p_Raise, TextWriter p_Log)
     {
         var s_Composition = new Composition(p_Game, p_SourceGame, p_Log);
         return s_Composition.Build(p_Name, s_Composition.Plan(p_Worlds, p_Source, p_Mode, p_Blueprint)
-            ?? throw new InvalidDataException($"No level of the game shows how '{p_Blueprint}' is wired to as many flags and bases as '{p_Mode}' has."), p_Parts, p_Lowest);
+            ?? throw new InvalidDataException($"No level of the game shows how '{p_Blueprint}' is wired to as many flags and bases as '{p_Mode}' has."), p_Parts, p_Lowest, p_Raise);
     }
 
     /// <summary>What a setup is in its mode: its blueprint and which of the alike it is, a flag by its letter's texts, a base by its team.</summary>
@@ -35,8 +36,8 @@ public partial class LevelComposer
     /// <summary>A game's sub-world with what its layers hold.</summary>
     private sealed record World(ModeWorld From, SubWorldData Data, Dictionary<string, (GUID Partition, DataContainerBase Object)> Objects, Dictionary<string, (Role Role, ReferenceObjectData Object)> Setups, Dictionary<int, string> Values);
 
-    /// <summary>A vehicle the game's levels spawn: its last name, its kind by the icon it has on the map and how often each team has it.</summary>
-    internal sealed record Vehicle(string Partition, string Name, string Kind)
+    /// <summary>A vehicle the game's levels spawn: its last name, its kind by the icon it has on the map, what players read as its name and how often each team has it.</summary>
+    internal sealed record Vehicle(string Partition, string Name, string Kind, string Text = "")
     {
         public Dictionary<TeamId, int> Teams { get; } = new();
 
@@ -273,7 +274,7 @@ public partial class LevelComposer
                     return;
                 if (!s_Vehicles.TryGetValue(p_Spawn.Blueprint.PartitionGuid, out var s_Vehicle))
                     s_Vehicles[p_Spawn.Blueprint.PartitionGuid] = s_Vehicle = Open(p_Game, p_Spawn.Blueprint.PartitionGuid) is { } s_Partition && KindOf(s_Partition) is { } s_Kind
-                        ? new Vehicle(s_Partition.Name.ToLowerInvariant(), Last(s_Partition.Name), s_Kind) : null;
+                        ? new Vehicle(s_Partition.Name.ToLowerInvariant(), Last(s_Partition.Name), s_Kind, TextOf(s_Partition) ?? Last(s_Partition.Name).Replace('_', ' ').ToUpperInvariant()) : null;
                 if (s_Vehicle == null)
                     return;
                 if (s_Vehicle.Teams.Count == 0 || p_Placed && !s_Vehicle.Spawn.Placed)
@@ -294,6 +295,97 @@ public partial class LevelComposer
                     Add(s_Spawn, s_Prefab.PartitionGuid, false, s_World.From);
             }
             return s_Vehicles.Values.OfType<Vehicle>().ToList();
+        }
+
+        private Dictionary<uint, string>? m_Texts;
+
+        /// <summary>What the game's menus call a vehicle, by the id it has there; null for one they do not know.</summary>
+        private string? TextOf(DatabasePartitionBase p_Vehicle)
+        {
+            // The descriptions are beside the menus' other settings, not in a folder with their pictures.
+            m_Texts ??= p_Game.GetPartitions().Keys.Where(p_N => p_N.StartsWith("ui/", StringComparison.OrdinalIgnoreCase) && p_N.IndexOf('/', 3) < 0).Order(StringComparer.Ordinal)
+                .SelectMany(p_N => Parse(p_Game, p_N)?.Instances.OfType<UIVehicleDescription>() ?? []).SelectMany(p_D => p_D.ItemIds.Select(p_I => (Id: p_I, p_D.Name)))
+                .Where(p_D => p_D.Name.Length > 0).DistinctBy(p_D => p_D.Id).ToDictionary(p_D => p_D.Id, p_D => p_D.Name);
+            return p_Vehicle.Instances.OfType<VehicleEntityData>().Select(p_V => m_Texts.GetValueOrDefault(p_V.HudData.VehicleItemHash)).FirstOrDefault(p_T => p_T != null);
+        }
+
+        /// <summary>
+        /// The point a player deploys into a vehicle by, as the game's own spawners have it: the team's as long as the vehicle
+        /// is by its spawn with a free seat. The vehicle itself has no team, so anyone may take it.
+        /// </summary>
+        private static (AndEntityData Free, CharacterSpawnReferenceObjectData Point) Deploy(VehiclePlace p_Place, string p_Camera, LinearTransform p_At, Func<string, GUID> p_NewGuid) =>
+        (
+            new AndEntityData
+            {
+                InstanceId = new DataContainerId.Guid(p_NewGuid($"free/{p_Place.Key}")), Realm = Realm.Realm_Server,
+                IsEventConnectionTarget = (sbyte)Realm.Realm_None, IsPropertyConnectionTarget = (sbyte)Realm.Realm_ClientAndServer,
+            },
+            new CharacterSpawnReferenceObjectData
+            {
+                InstanceId = new DataContainerId.Guid(p_NewGuid($"deploy/{p_Place.Key}")), BlueprintTransform = p_At, AirdropTransform = Identity(), ControllableInput = Identity(), ControllableTransform = Identity(),
+                IsEventConnectionTarget = (sbyte)Realm.Realm_None, IsPropertyConnectionTarget = (sbyte)Realm.Realm_ClientAndServer, StreamRealm = StreamRealm.StreamRealm_None, CastSunShadowEnable = true,
+                LocationNameSid = p_Camera, LocationTextSid = p_Place.Vehicle.Text, Team = p_Place.Team, SpawnProtectionFriendlyKilledCount = 3, SpawnProtectionFriendlyKilledTime = 30, ClearBangersOnSpawn = true, TryToSpawnOutOfSight = true,
+                ReturnControlOnIdle = true, OnlySendEventForHumanPlayers = true, Enabled = false, PlayerType = PlayerSpawnType.PlayerSpawnType_HumanPlayer, HumanTargetPreference = -1,
+                MinimapIcon = UIHudIcon.UIHudIcon_Blank, AllowFallbackOnNextAvailabeVehicleEntry = true, AffectMinimapPosition = true, IsTarget = true, IsDynamicSpawn = true,
+            }
+        );
+
+        /// <summary>The view of a vehicle from behind and above, as wide off as the game's own spawners have it.</summary>
+        internal static LinearTransform Behind(LinearTransform p_At)
+        {
+            Vec3 Turned(Vec3 p_V) => new()
+            {
+                x = p_At.right.x * p_V.x + p_At.up.x * p_V.y + p_At.forward.x * p_V.z,
+                y = p_At.right.y * p_V.x + p_At.up.y * p_V.y + p_At.forward.y * p_V.z,
+                z = p_At.right.z * p_V.x + p_At.up.z * p_V.y + p_At.forward.z * p_V.z,
+            };
+            // A camera looks along its back: from there down at the vehicle.
+            var (s_Sin, s_Cos) = MathF.SinCos(c_CameraPitch);
+            var s_Off = Turned(new Vec3 { y = c_CameraAway * s_Sin, z = -c_CameraAway * s_Cos });
+            return new LinearTransform
+            {
+                right = Turned(new Vec3 { x = -1 }), up = Turned(new Vec3 { y = s_Cos, z = s_Sin }), forward = Turned(new Vec3 { y = s_Sin, z = -s_Cos }),
+                trans = new Vec3 { x = p_At.trans.x + s_Off.x, y = p_At.trans.y + s_Off.y, z = p_At.trans.z + s_Off.z },
+            };
+        }
+
+        /// <summary>How far a vehicle's camera is from it, in metres, and how steeply it looks down, in radians.</summary>
+        private const float c_CameraAway = 14.5f, c_CameraPitch = 0.38f;
+
+        /// <summary>
+        /// The cameras the menu shows the vehicles by. It finds one by the name its point has, and the screen, dark until
+        /// then, comes up as a camera takes over, as it does for the game's own.
+        /// </summary>
+        private static List<GameObjectData> Cameras(IEnumerable<(string Name, LinearTransform At)> p_Vehicles, SubWorldData p_World, Func<string, GUID> p_NewGuid, Func<DataContainerBase, CtrRef<DataContainer>> p_Local)
+        {
+            T Made<T>(T p_Object, string p_What, Realm p_Events) where T : GameObjectData
+            {
+                p_Object.InstanceId = new DataContainerId.Guid(p_NewGuid($"camera/{p_What}"));
+                (p_Object.IsEventConnectionTarget, p_Object.IsPropertyConnectionTarget) = ((sbyte)p_Events, (sbyte)Realm.Realm_None);
+                return p_Object;
+            }
+            void Connect(GameObjectData p_From, string p_Event, GameObjectData p_To, string p_Does) => p_World.EventConnections.Add(new EventConnection
+            {
+                Source = p_Local(p_From), Target = p_Local(p_To), SourceEvent = new EventSpec { Id = Name(p_Event) }, TargetEvent = new EventSpec { Id = Name(p_Does) },
+                TargetType = EventConnectionTargetType.EventConnectionTargetType_Client,
+            });
+
+            var s_Cut = Made(new FadeEntityData { FadeScreen = true }, "cut", Realm.Realm_Client);
+            var s_Show = Made(new FadeEntityData { FadeScreen = true, FadeTime = 0.25f }, "show", Realm.Realm_Client);
+            var s_Menu = Made(new FadeEntityData { FadeUI = true, FadeRumble = true, FadeAudio = true, FadeMovie = true, FadeTime = 0.5f }, "menu", Realm.Realm_Client);
+            var s_Once = Made(new EventGateEntityData { Realm = Realm.Realm_Client, Default = true }, "once", Realm.Realm_Client);
+            Connect(s_Cut, "OnDone", s_Show, "FadeIn");
+            Connect(s_Once, "Out", s_Menu, "FadeIn");
+            Connect(s_Menu, "OnDone", s_Once, "Close");
+            var s_Made = new List<GameObjectData> { s_Cut, s_Show, s_Menu, s_Once };
+            foreach (var (s_Name, s_At) in p_Vehicles)
+            {
+                var s_Camera = Made(new CameraEntityData { NameId = s_Name, Transform = Behind(s_At), Priority = 1, Enabled = true }, s_Name, Realm.Realm_None);
+                Connect(s_Camera, "OnTakeControl", s_Cut, "FadeOut");
+                Connect(s_Camera, "OnTakeControl", s_Once, "In");
+                s_Made.Add(s_Camera);
+            }
+            return s_Made;
         }
 
         private readonly Dictionary<GUID, List<(string Name, string Kind)>> m_Theirs = new();
@@ -341,12 +433,133 @@ public partial class LevelComposer
 
         private static string Last(string p_Name) => p_Name[(p_Name.LastIndexOf('/') + 1)..].ToLowerInvariant();
 
+        /// <summary>Where a source's sequence takes a setup: its last place, after how many seconds, and the event of the mode's interface that starts it.</summary>
+        private sealed record Move(Vec3 To, float Seconds, int Event);
+
+        private static int Name(string p_Name) => unchecked((int)RimeLib.Frostbite.Utils.HashQuick(p_Name));
+
+        /// <summary>The sequence that moves a setup of the source, which feeds its place, maybe over the network; null for a setup that stays.</summary>
+        private Move? MoveOf(DatabasePartitionBase p_Mode, Placed p_Setup)
+        {
+            var s_World = p_Mode.PrimaryInstance;
+            var s_Interface = InterfaceRef(s_World);
+            // What feeds a field of an object, and the field it comes from.
+            (CtrRefBase Ref, DataContainerBase Object, int Field)? Feeder(CtrRefBase p_Target, string p_Field) => Items(s_World, "PropertyConnections")
+                .Where(p_C => (int)Field(p_C, "TargetFieldId")! == Name(p_Field) && SameRef((CtrRefBase)Field(p_C, "Target")!, p_Target))
+                .Select(p_C => (Ref: (CtrRefBase)Field(p_C, "Source")!, Field: (int)Field(p_C, "SourceFieldId")!)).Where(p_F => s_Interface == null || !SameRef(p_F.Ref, s_Interface))
+                .Select(p_F => ((CtrRefBase, DataContainerBase, int)?)(LevelComposer.Find(p_SourceGame, p_Mode, p_F.Ref) is { } s_Object ? (p_F.Ref, s_Object, p_F.Field) : null)).FirstOrDefault(p_F => p_F != null);
+
+            var s_From = Feeder(RefTo(p_SourceGame, p_Mode, p_Setup.Setup), "BlueprintTransform");
+            if (s_From?.Object.GetType().Name is nameof(SyncedTransformEntityData) or nameof(TransformEntityData))
+                s_From = Feeder(s_From.Value.Ref, "In");
+            if (s_From is not { } s_Sequence || s_Sequence.Object.GetType().Name != nameof(SequenceEntityData) || Open(p_SourceGame, s_Sequence.Ref.PartitionGuid) is not { } s_Partition)
+                return null;
+
+            var s_Tracks = Items(s_Sequence.Object, "PropertyTracks").Select(p_T => LevelComposer.Find(p_SourceGame, s_Partition, (CtrRefBase)p_T)).OfType<DataContainerBase>()
+                .Where(p_T => Field(p_T, "TransformPart") != null && (int)Field(p_T, "Id")! == s_Sequence.Field).ToList();
+            float? Last(string p_Part) => s_Tracks.Find(p_T => Field(p_T, "TransformPart")!.ToString() == "TransformPart_" + p_Part) is { } s_Track ? LastKey(s_Track) : null;
+            if (Last("TranslationX") is not { } s_X || Last("TranslationY") is not { } s_Y || Last("TranslationZ") is not { } s_Z || Trigger(p_Mode, s_Sequence.Ref, Name("Start"), 0) is not { } s_Event)
+                return null;
+
+            return new Move(new Vec3 { x = s_X, y = s_Y, z = s_Z }, Convert.ToSingle(Field(s_Sequence.Object, "SequenceLength")) / 1000, s_Event);
+        }
+
+        /// <summary>The value a track ends with: its keys are a run of its resource's, each a time, a value and the tangents.</summary>
+        private float? LastKey(DataContainerBase p_Track)
+        {
+            const int c_KeySize = 24;
+            var s_Last = (Convert.ToInt32(Field(p_Track, "KeyStartIndex")) + Convert.ToInt32(Field(p_Track, "KeyCount")) - 1) * c_KeySize;
+            if (Field(p_Track, "Resource") is not ResourceRef s_Ref || !p_SourceGame.TryGetResource(s_Ref, out var s_Resource))
+                return null;
+            var s_Data = s_Resource.FirstVariant.ReadAll();
+            return s_Last >= 0 && s_Last + c_KeySize <= s_Data.Length ? BitConverter.ToSingle(s_Data, s_Last + 4) : null;
+        }
+
+        /// <summary>The event of the mode's interface that sends an object an event, by itself or by turning a switch.</summary>
+        private int? Trigger(DatabasePartitionBase p_Mode, CtrRefBase p_Target, int p_Event, int p_Depth)
+        {
+            if (p_Depth > 4)
+                return null;
+
+            var s_Interface = InterfaceRef(p_Mode.PrimaryInstance);
+            foreach (var s_Connection in Items(p_Mode.PrimaryInstance, "EventConnections").Where(p_C => EventOf(p_C, "TargetEvent") == p_Event && SameRef((CtrRefBase)Field(p_C, "Target")!, p_Target)))
+            {
+                var (s_Source, s_Event) = ((CtrRefBase)Field(s_Connection, "Source")!, EventOf(s_Connection, "SourceEvent"));
+                if (s_Interface != null && SameRef(s_Source, s_Interface))
+                    return s_Event;
+                if (LevelComposer.Find(p_SourceGame, p_Mode, s_Source)?.GetType().Name is nameof(SyncedBoolEntityData) or nameof(BoolEntityData)
+                    && (s_Event == Name("OnTrue") ? "SetTrue" : s_Event == Name("OnFalse") ? "SetFalse" : null) is { } s_Turn && Trigger(p_Mode, s_Source, Name(s_Turn), p_Depth + 1) is { } s_First)
+                    return s_First;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Gives a flag the source moves a second one where it ends up: this engine's flags stay where they are created, but
+        /// come and go as they are enabled. The first goes when the move starts, the second comes, no one's, when it is over.
+        /// </summary>
+        private List<GameObjectData> Follow(ModePlan p_Plan, SubWorldData p_World, InterfaceDescriptorData p_Interface, Dictionary<Role, ReferenceObjectData> p_Setups,
+            Func<CtrRefBase, DataContainerBase?> p_Linked, Func<string, GUID> p_NewGuid, Func<DataContainerBase, CtrRef<DataContainer>> p_Local)
+        {
+            var s_Added = new List<GameObjectData>();
+            foreach (var (s_Role, s_Source) in p_Plan.Setups)
+            {
+                if (s_Source == null || IsBase(s_Role) || MoveOf(p_Plan.SourceMode, s_Source) is not { } s_Move)
+                    continue;
+
+                var s_Key = $"{s_Role.Blueprint}/{s_Role.Which}";
+                var s_First = p_Setups[s_Role];
+                var s_At = s_First.BlueprintTransform;
+                var s_Second = new ReferenceObjectData
+                {
+                    InstanceId = new DataContainerId.Guid(p_NewGuid($"moved/{s_Key}")), Blueprint = s_First.Blueprint, ObjectVariation = s_First.ObjectVariation, StreamRealm = s_First.StreamRealm,
+                    CastSunShadowEnable = s_First.CastSunShadowEnable, IsEventConnectionTarget = s_First.IsEventConnectionTarget, IsPropertyConnectionTarget = s_First.IsPropertyConnectionTarget,
+                    BlueprintTransform = new LinearTransform { right = s_At.right, up = s_At.up, forward = s_At.forward, trans = s_Move.To },
+                };
+
+                var s_Ours = p_Local(s_First);
+                CtrRef<DataContainer> Moved(CtrRef<DataContainer> p_Ref) => SameRef(p_Ref, s_Ours) ? p_Local(s_Second) : p_Ref;
+                bool Joins(CtrRefBase p_From, CtrRefBase p_To) => SameRef(p_From, s_Ours) || SameRef(p_To, s_Ours);
+                static float Far(Vec3 p_A, Vec3 p_B) => (p_A.x - p_B.x) * (p_A.x - p_B.x) + (p_A.y - p_B.y) * (p_A.y - p_B.y) + (p_A.z - p_B.z) * (p_A.z - p_B.z);
+                // Where players spawn at the first place may be gone with it.
+                bool Reaches(LinkConnection p_Link) => p_Linked(p_Link.Target) is not AlternateSpawnEntityData s_Spawn || Far(s_Spawn.Transform.trans, s_Move.To) < Far(s_Spawn.Transform.trans, s_At.trans);
+                p_World.PropertyConnections.AddRange(p_World.PropertyConnections.Where(p_C => Joins(p_C.Source, p_C.Target)).Select(p_C => new PropertyConnection
+                    { Source = Moved(p_C.Source), Target = Moved(p_C.Target), SourceFieldId = p_C.SourceFieldId, TargetFieldId = p_C.TargetFieldId }).ToList());
+                p_World.EventConnections.AddRange(p_World.EventConnections.Where(p_C => Joins(p_C.Source, p_C.Target)).Select(p_C => new EventConnection
+                    { Source = Moved(p_C.Source), Target = Moved(p_C.Target), SourceEvent = p_C.SourceEvent, TargetEvent = p_C.TargetEvent, TargetType = p_C.TargetType }).ToList());
+                p_World.LinkConnections.AddRange(p_World.LinkConnections.Where(p_L => Joins(p_L.Source, p_L.Target) && Reaches(p_L)).Select(p_L => new LinkConnection
+                    { Source = Moved(p_L.Source), Target = Moved(p_L.Target), SourceFieldId = p_L.SourceFieldId, TargetFieldId = p_L.TargetFieldId }).ToList());
+
+                SyncedBoolEntityData Switch(string p_Name, ReferenceObjectData p_Of, bool p_On)
+                {
+                    var s_Switch = new SyncedBoolEntityData { InstanceId = new DataContainerId.Guid(p_NewGuid($"{p_Name}/{s_Key}")), In = p_On, IsEventConnectionTarget = (sbyte)Realm.Realm_Server, IsPropertyConnectionTarget = (sbyte)Realm.Realm_None };
+                    p_World.PropertyConnections.Add(new PropertyConnection { Source = p_Local(s_Switch), Target = p_Local(p_Of), SourceFieldId = Name("Out"), TargetFieldId = Name("Enabled") });
+                    return s_Switch;
+                }
+                void Send(DataContainerBase p_From, int p_Event, DataContainerBase p_To, string p_As) => p_World.EventConnections.Add(new EventConnection
+                    { Source = p_Local(p_From), Target = p_Local(p_To), SourceEvent = new EventSpec { Id = p_Event }, TargetEvent = new EventSpec { Id = Name(p_As) }, TargetType = EventConnectionTargetType.EventConnectionTargetType_Server });
+
+                var (s_Before, s_After) = (Switch("before", s_First, true), Switch("after", s_Second, false));
+                var s_Delay = new DelayEntityData { InstanceId = new DataContainerId.Guid(p_NewGuid($"delay/{s_Key}")), Delay = s_Move.Seconds, Realm = Realm.Realm_Server, RunOnce = true, IsEventConnectionTarget = (sbyte)Realm.Realm_Server, IsPropertyConnectionTarget = (sbyte)Realm.Realm_None };
+                Send(p_Interface, s_Move.Event, s_Before, "SetFalse");
+                Send(p_Interface, s_Move.Event, s_Delay, "In");
+                Send(s_Delay, Name("Out"), s_After, "SetTrue");
+                // Without this the engine does not pass the level's events on to the interface.
+                p_World.InterfaceHasConnections = true;
+                if (p_Interface.InputEvents.TrueForAll(p_E => p_E.Id != s_Move.Event))
+                    p_Interface.InputEvents.Add(new DynamicEvent { Id = s_Move.Event });
+                s_Added.AddRange([s_Second, s_Before, s_After, s_Delay]);
+                p_Log.WriteLine($"MOVED {s_Key} to ({s_Move.To.x:0}, {s_Move.To.y:0}, {s_Move.To.z:0}) {s_Move.Seconds:0.#} s after event {s_Move.Event}");
+            }
+            return s_Added;
+        }
+
         /// <summary>How far a vehicle reaches below its origin. The source has its places on the ground, and a helicopter's origin is in its middle: put there, it would spawn in the ground and break.</summary>
         private float Below(Vehicle p_Vehicle, Func<string, float?> p_Lowest) =>
             Parse(p_Game, p_Vehicle.Partition)?.Instances.OfType<VehicleEntityData>().FirstOrDefault() is { } s_Data && !s_Data.Mesh.IsNull() && Open(p_Game, s_Data.Mesh.PartitionGuid) is { } s_Mesh
                 ? System.Math.Max(0, -(p_Lowest(s_Mesh.Name.ToLowerInvariant()) ?? 0)) : 0;
 
-        public DatabasePartitionBase Build(string p_Name, ModePlan p_Plan, IReadOnlyList<DatabasePartitionBase> p_Parts, Func<string, float?> p_Lowest)
+        public DatabasePartitionBase Build(string p_Name, ModePlan p_Plan, IReadOnlyList<DatabasePartitionBase> p_Parts, Func<string, float?> p_Lowest, IReadOnlyDictionary<string, float> p_Raise)
         {
             var s_PartitionGuid = PartitionConversion.Derived(Prefab(p_Plan.Mode.Blueprint).PartitionGuid, p_Name);
             GUID NewGuid(string p_Key) => PartitionConversion.Derived(s_PartitionGuid, p_Key);
@@ -417,12 +630,21 @@ public partial class LevelComposer
             // Only now, as the areas go by where the levels have them.
             foreach (var (s_Role, s_Source) in p_Plan.Setups)
                 s_Setups[s_Role].BlueprintTransform = s_Source?.Frame ?? Identity();
+            foreach (var (s_Flag, s_By) in p_Raise)
+            {
+                // A flag is told by its letter's texts.
+                var s_Raised = s_Setups.Where(p_S => p_S.Key.Which.Split('|').All(p_T => p_T.EndsWith($"_{s_Flag}\"", StringComparison.OrdinalIgnoreCase))).Select(p_S => p_S.Value).ToList();
+                if (s_Raised.Count != 1)
+                    throw new InvalidDataException($"The mode has no flag '{s_Flag}' to raise.");
+                s_Raised[0].BlueprintTransform.trans.y += s_By;
+                p_Log.WriteLine($"RAISED flag {s_Flag} by {s_By:0.00}");
+            }
             Feed(p_Plan, s_World, s_Interface, s_Setups, s_Wired.Select(p_W => (p_W.World, p_W.Roles)).ToList(), Local<DataContainer>);
 
-            var s_Vehicles = new List<ReferenceObjectData>();
+            var (s_Vehicles, s_Deploys, s_Views) = (new List<ReferenceObjectData>(), new List<GameObjectData>(), new List<(string Name, LinearTransform At)>());
             foreach (var s_Place in p_Plan.Vehicles)
             {
-                var (s_Ref, s_ByLevel) = s_Place.Vehicle.Spawn;
+                var s_Ref = s_Place.Vehicle.Spawn.Ref;
                 var s_Spawn = (VehicleSpawnReferenceObjectData)LevelComposer.Find(p_Game, Prefab(p_Plan.Mode.Blueprint), s_Ref)!;
                 s_Spawn.InstanceId = new DataContainerId.Guid(NewGuid($"vehicle/{s_Place.Key}"));
                 (s_Spawn.BlueprintTransform, s_Spawn.Team, s_Spawn.ObjectVariation, s_Spawn.Excluded) = (s_Place.At, s_Place.Team, new CtrRef<ObjectVariation>(), false);
@@ -431,12 +653,30 @@ public partial class LevelComposer
                 s_Spawn.BlueprintTransform.trans.y += s_Below;
                 // The spawns for both teams are at the same place of a flag: each is only its own team's.
                 s_Spawn.LockedTeam = s_Place.Links.Count > 0;
-                // A prefab has a point of its own to spawn in the vehicle by.
-                s_Spawn.UseAsSpawnPoint |= !s_ByLevel;
+                // A team's own the other could not take.
+                s_Spawn.SetTeamOnSpawn = false;
+                s_Spawn.UseAsSpawnPoint = s_Place.Team == TeamId.TeamNeutral;
                 s_Vehicles.Add(s_Spawn);
+                if (s_Place.Team != TeamId.TeamNeutral)
+                {
+                    var s_Camera = $"_{s_Place.Vehicle.Name}{s_Views.Count}";
+                    s_Views.Add((s_Camera, s_Spawn.BlueprintTransform));
+                    var (s_Free, s_Point) = Deploy(s_Place, s_Camera, s_Spawn.BlueprintTransform, NewGuid);
+                    s_Deploys.AddRange([s_Free, s_Point]);
+                    s_World.LinkConnections.Add(new LinkConnection { Source = Local<DataContainer>(s_Point), Target = Local<DataContainer>(s_Spawn), SourceFieldId = Name("Vehicle") });
+                    void Set(DataContainerBase p_From, string p_Out, DataContainerBase p_To, string p_In) => s_World.PropertyConnections.Add(new PropertyConnection
+                        { Source = Local<DataContainer>(p_From), Target = Local<DataContainer>(p_To), SourceFieldId = Name(p_Out), TargetFieldId = Name(p_In) });
+                    Set(s_Spawn, "VehicleIsNear", s_Free, "In1");
+                    Set(s_Spawn, "HaveAvailableSeat", s_Free, "In2");
+                    Set(s_Free, "Out", s_Point, "Enabled");
+                    p_Log.WriteLine($"DEPLOY into {s_Place.Vehicle.Name} of {s_Place.Team}: '{s_Point.LocationTextSid}'");
+                }
                 s_World.LinkConnections.AddRange(s_Place.Links.Select(p_L => new LinkConnection { Source = Local<DataContainer>(s_Setups[p_L.Role]), Target = Local<DataContainer>(s_Spawn), SourceFieldId = p_L.Field }));
                 p_Log.WriteLine($"VEHICLE {s_Place.Vehicle.Partition} for {s_Place.Team} at ({s_Place.At.trans.x:0}, {s_Place.At.trans.y:0}, {s_Place.At.trans.z:0}) raised by {s_Below:0.00}, linked from {(s_Place.Links.Count == 0 ? "nothing" : string.Join(", ", s_Place.Links.Select(p_L => $"{Last(p_L.Role.Blueprint)} {p_L.Role.Which}")))}");
             }
+
+            if (s_Views.Count > 0)
+                s_Deploys.AddRange(Cameras(s_Views, s_World, NewGuid, Local<DataContainer>));
 
             // Each is copied from a level that may connect it to less: what is marked as no target is not found by what targets it.
             var s_Reached = s_World.LinkConnections.Select(p_L => (CtrRefBase)p_L.Target).Concat(s_World.EventConnections.Select(p_C => (CtrRefBase)p_C.Target)).Select(Key).ToHashSet();
@@ -450,18 +690,24 @@ public partial class LevelComposer
                     s_Object.IsPropertyConnectionTarget = (sbyte)Realm.Realm_ClientAndServer;
             }
 
+            var s_Moved = Follow(p_Plan, s_World, s_Interface, s_Setups, p_R => s_PartObjects.GetValueOrDefault(Key(Normalized(p_R))), NewGuid, Local<DataContainer>);
+
             // A world part reference per partition of linked objects, so the sub-world creates them.
-            var s_Objects = s_Linked.Select(p_O => Part(p_Parts, p_O)).Distinct().Select(p_P => (ReferenceObjectData)new WorldPartReferenceObjectData
+            var s_Objects = s_Linked.Select(p_O => Part(p_Parts, p_O)).Distinct().Select(p_P => (GameObjectData)new WorldPartReferenceObjectData
             {
                 InstanceId = new DataContainerId.Guid(NewGuid($"part/{p_P.Name}")), Blueprint = new CtrRef<Blueprint>(p_P.PartitionGuid, p_P.PrimaryInstance.InstanceId), BlueprintTransform = Identity(),
                 CastSunShadowEnable = true, IsEventConnectionTarget = 3, IsPropertyConnectionTarget = 3,
-            }).Concat(s_Setups.Values).Concat(s_Vehicles).ToList();
+            }).Concat(s_Setups.Values).Concat(s_Vehicles).Concat(s_Deploys).Concat(s_Moved).ToList();
             for (var i = 0; i < s_Objects.Count; ++i)
                 s_Objects[i].IndexInBlueprint = (ushort)i;
             s_World.Objects.AddRange(s_Objects.Select(Local<GameObjectData>));
 
             return new EbxTypeLibrary().CreatePartition(p_Name.ToLowerInvariant(), s_PartitionGuid, NewGuid("world"), [s_World, s_Interface, .. s_Objects]);
         }
+
+        /// <summary>The text an object of the source's logic holds, as an interface would give it; null for any other object.</summary>
+        private string? TextOf(CtrRefBase p_Ref) => Open(p_SourceGame, p_Ref.PartitionGuid) is { } s_Partition && LevelComposer.Find(p_SourceGame, s_Partition, p_Ref) is { } s_Text
+            && s_Text.GetType().Name == "StringEntityData" && Field(s_Text, "DefaultString") is string { Length: > 0 } s_Value ? $"CString \"{s_Value}\"" : null;
 
         /// <summary>What the sub-world's interface gives the setups: the source's value for the same field, a camera's place, or what most levels give.</summary>
         private void Feed(ModePlan p_Plan, SubWorldData p_World, InterfaceDescriptorData p_Interface, Dictionary<Role, ReferenceObjectData> p_Setups, List<(World World, Dictionary<string, Role> Roles)> p_Wired,
@@ -473,9 +719,11 @@ public partial class LevelComposer
             {
                 var s_Prefab = Prefab(s_Role.Blueprint);
                 var s_Given = s_Source == null || s_ModeInterface == null ? new Dictionary<int, string>() : Items(p_Plan.SourceMode.PrimaryInstance, "PropertyConnections")
-                    .Where(p_C => SameRef((CtrRefBase)Field(p_C, "Source")!, s_ModeInterface) && Key(Normalized((CtrRefBase)Field(p_C, "Target")!)) == Key(Normalized(RefTo(p_SourceGame, p_Plan.SourceMode, s_Source.Setup))))
-                    .Select(p_C => (Field: (int)Field(p_C, "TargetFieldId")!, Value: s_ModeValues.GetValueOrDefault((int)Field(p_C, "SourceFieldId")!))).Where(p_C => p_C.Value != null)
-                    .DistinctBy(p_C => p_C.Field).ToDictionary(p_C => p_C.Field, p_C => p_C.Value!);
+                    .Where(p_C => Key(Normalized((CtrRefBase)Field(p_C, "Target")!)) == Key(Normalized(RefTo(p_SourceGame, p_Plan.SourceMode, s_Source.Setup))))
+                    .Select(p_C => (Field: (int)Field(p_C, "TargetFieldId")!, Own: !SameRef((CtrRefBase)Field(p_C, "Source")!, s_ModeInterface), Connection: p_C))
+                    .Select(p_C => (p_C.Field, p_C.Own, Value: p_C.Own ? TextOf((CtrRefBase)Field(p_C.Connection, "Source")!) : s_ModeValues.GetValueOrDefault((int)Field(p_C.Connection, "SourceFieldId")!))).Where(p_C => p_C.Value != null)
+                    // A flag may be named by its interface and by a text of the mode's logic, which is the one players see.
+                    .OrderByDescending(p_C => p_C.Own).DistinctBy(p_C => p_C.Field).ToDictionary(p_C => p_C.Field, p_C => p_C.Value!);
                 var s_Levels = p_Wired.Where(p_W => p_W.Roles.ContainsValue(s_Role)).ToList();
                 var s_Usual = s_Levels.SelectMany(p_W => p_W.World.Data.PropertyConnections.Where(p_C => SameRef(p_C.Source, p_W.World.Data.Descriptor) && p_W.Roles.TryGetValue(Key(p_C.Target), out var s_To) && s_To == s_Role)
                         .Select(p_C => (p_C.TargetFieldId, Value: p_W.World.Values.GetValueOrDefault(p_C.SourceFieldId) ?? "")).DistinctBy(p_C => p_C.TargetFieldId))

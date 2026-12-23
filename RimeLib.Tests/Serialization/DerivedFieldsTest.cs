@@ -318,6 +318,31 @@ public class DerivedFieldsTest
         Assert.Empty(s_Members[1].InstanceScale);
     }
 
+    /// <summary>What a level's sequence fades in goes under the looks of the level's areas; what an area shows by logic, such as water, stays above.</summary>
+    [Fact]
+    public void RanksTheLookOfAWholeLevelUnderThoseOfItsAreas()
+    {
+        var s_World = new fb.SubWorldData { InstanceId = new DataContainerId.Guid(s_Primary) };
+        var s_Sequence = new fb.SyncedSequenceEntityData { InstanceId = new DataContainerId.Guid(new GUID(Guid.NewGuid())) };
+        var s_Area = new fb.AreaProximityEntityData { InstanceId = new DataContainerId.Guid(new GUID(Guid.NewGuid())) };
+        var s_Haze = new fb.VisualEnvironmentReferenceObjectData { InstanceId = new DataContainerId.Guid(new GUID(Guid.NewGuid())), Priority = 10000005 };
+        var s_Water = new fb.VisualEnvironmentReferenceObjectData { InstanceId = new DataContainerId.Guid(new GUID(Guid.NewGuid())), Priority = 10000000 };
+        var s_Metro = new fb.VisualEnvironmentReferenceObjectData { InstanceId = new DataContainerId.Guid(new GUID(Guid.NewGuid())), Priority = 5000 };
+        var s_Dust = new fb.VisualEnvironmentReferenceObjectData { InstanceId = new DataContainerId.Guid(new GUID(Guid.NewGuid())), Priority = 1000 };
+        var s_Level = Own("level", s_Partition, s_World, s_Sequence, s_Area, s_Haze, s_Water, s_Metro, s_Dust);
+        foreach (var (s_From, s_To) in new (DataContainerBase, DataContainerBase)[] { (s_Sequence, s_Haze), (s_Area, s_Water), (s_Area, s_Metro), (s_Sequence, s_Dust) })
+        {
+            var s_Connection = new fb.PropertyConnection { TargetFieldId = (int)RimeLib.Frostbite.Utils.HashQuick("Visibility") };
+            s_Connection.Source.SetValue(new CtrRefBase(s_Partition, s_From.InstanceId));
+            s_Connection.Target.SetValue(new CtrRefBase(s_Partition, s_To.InstanceId));
+            s_World.PropertyConnections.Add(s_Connection);
+        }
+
+        new DerivedFields().DeriveAcross([s_Level], _ => null, _ => null, new ConversionReport());
+
+        Assert.Equal([4999, 10000000, 5000, 1000], new[] { s_Haze, s_Water, s_Metro, s_Dust }.Select(p_E => p_E.Priority));
+    }
+
     /// <summary>A board on a wall has one state in BF4; BF3's client only hears of it going with a second and a network id.</summary>
     [Fact]
     public void LetsAnObjectGoWithWhatBreaksNearIt()
@@ -654,7 +679,7 @@ public class DerivedFieldsTest
     [InlineData(9406, 302, 1, 0, "OnHealthState2")]
     [InlineData(-16768992, 7, 1, null, "OnDestroyed")]
     public void ReadsWhatAnIdOnAGroupIsOf(int p_Id, int p_Member, int p_Instance, int? p_Component, string p_Event) =>
-        Assert.Equal(new GroupMember(p_Member, p_Instance, p_Component, (int)Frostbite.Utils.HashQuick(p_Event)), new RimeLib.Serialization.Frostbite2013_2.GroupMembers().Of(p_Id));
+        Assert.Equal(new GroupMember(p_Member, p_Instance, p_Component, (int)Frostbite.Utils.HashQuick(p_Event), p_Component == null ? (int)Frostbite.Utils.HashQuick("Enabled") : null), new RimeLib.Serialization.Frostbite2013_2.GroupMembers().Of(p_Id));
 
     /// <summary>
     /// BF3's groups fire no events: a lamp of two that switches a light off leaves the group with its neighbour, whose
@@ -722,7 +747,10 @@ public class DerivedFieldsTest
         // What the second lamp's two events were to each input is one; the connection within the group is as it was.
         Assert.Equal([(s_Group.InstanceId, Of(0, 0, 0), Of(2, 0, 0, 0xFF)), (s_Placed[1].InstanceId, c_Broken, 1000), (s_Placed[1].InstanceId, c_Broken, 1001)],
             s_World.EventConnections.Select(p_C => (p_C.Source.InstanceId, p_C.SourceEvent.Id, p_C.TargetEvent.Id)));
-        Assert.Empty(s_World.PropertyConnections);
+        // The lamp that is switched stays switched.
+        var s_Switch = Assert.Single(s_World.PropertyConnections);
+        Assert.Equal((s_Light.InstanceId, 1000, s_Placed[1].InstanceId, (int)Frostbite.Utils.HashQuick("Enabled")), (s_Switch.Source.InstanceId, s_Switch.SourceFieldId, s_Switch.Target.InstanceId, s_Switch.TargetFieldId));
+        Assert.Equal([3, 2], s_Placed.Select(p_P => (int)p_P.IsPropertyConnectionTarget));
         Assert.Equal(2, s_Log.Count);
 
         // A group whose lamps do not give the event out, or have no place known, is left as it is.
@@ -738,6 +766,16 @@ public class DerivedFieldsTest
         new DerivedFields().PlaceMembers([s_LampPartition, s_Partition3], _ => null, new RimeLib.Serialization.Frostbite2013_2.GroupMembers().Of, _ => null, s_Log.Add);
         Assert.Contains(s_Log, p_L => p_L.Contains("1 event(s) from outside"));
         Assert.Contains(s_World.EventConnections, p_C => p_C.Source.InstanceId.Equals(s_Light.InstanceId));
+
+        // A group whose every member is switched goes.
+        s_Group.MemberDatas.RemoveAt(0);
+        s_World.EventConnections.Clear();
+        s_World.PropertyConnections.Add(new() { Source = To(s_Level, s_Light), Target = To(s_Level, s_Group), SourceFieldId = 1000, TargetFieldId = Of(0, 1, 0, 0xFF) });
+        Assert.Empty(new DerivedFields().PlaceMembers([s_LampPartition, s_Partition3], _ => null, new RimeLib.Serialization.Frostbite2013_2.GroupMembers().Of,
+            _ => new[] { 4, 5 }.ToDictionary(p_P => p_P, p_P => s_Places[4]), s_Log.Add));
+        Assert.DoesNotContain(s_World.Objects, p_O => p_O.InstanceId.Equals(s_Group.InstanceId));
+        Assert.Equal(2, s_World.PropertyConnections.Count);
+        Assert.Equal(5, s_World.Objects.Count);
     }
 
     /// <summary>
@@ -867,6 +905,80 @@ public class DerivedFieldsTest
 
         s_Physics[1].ScaledAssets[0].SetValue(s_Physics[0].ScaledAssets[0].PartitionGuid, s_Physics[0].ScaledAssets[0].InstanceId);
         Assert.Throws<System.IO.InvalidDataException>(() => s_Conversion.PartListAssets(s_Converted));
+    }
+
+    /// <summary>What Frostbite 2 lacks of a level's logic: a sequence that waits for its start, the event to the last health state.</summary>
+    [Fact]
+    public void MakesUpForTheLogicTheGameLacks()
+    {
+        static int Hash(string p_Name) => (int)RimeLib.Frostbite.Utils.HashQuick(p_Name);
+        var (s_Prefab, s_Post) = (new fb.LogicPrefabBlueprint(), new fb.ReferenceObjectData());
+        var (s_Doors, s_AtOnce) = (new fb.SyncedSequenceEntityData { SequenceLength = 2000 }, new fb.SyncedSequenceEntityData { SequenceLength = 2000 });
+        s_AtOnce.Events.Add(new fb.SequenceEventData { Time = 0 });
+        var s_Partition = Own("levels/logic", Id(90), [s_Prefab, s_Doors, s_AtOnce, s_Post]);
+        CtrRef<fb.DataContainer> To(fb.DataContainer p_Instance) => new(Id(90), p_Instance.InstanceId);
+        s_Prefab.EventConnections.Add(new fb.EventConnection { Source = To(s_Doors), Target = To(s_Post), SourceEvent = new fb.EventSpec { Id = Hash("OnStarted") }, TargetEvent = new fb.EventSpec { Id = Hash("MoveToLastHealthState") } });
+
+        new DerivedFields().Derive(s_Partition, new ConversionReport());
+
+        Assert.Equal((-500, 0), (s_Doors.SequenceStartTime, s_AtOnce.SequenceStartTime));
+        Assert.Single(s_Prefab.EventConnections, p_E => p_E.TargetEvent.Id == Hash("MoveToNextHealthState"));
+        Assert.DoesNotContain(s_Prefab.EventConnections, p_E => p_E.TargetEvent.Id == Hash("MoveToLastHealthState"));
+    }
+
+    /// <summary>What a prefab gives out just as it takes it in is taken from where the prefab takes it.</summary>
+    [Fact]
+    public void TakesWhatPassesThroughAPrefabFromItsSource()
+    {
+        var (s_Door, s_Interface) = (new fb.PrefabBlueprint(), new fb.InterfaceDescriptorData());
+        var s_Inner = Own("props/door", Id(92), [s_Door, s_Interface]);
+        s_Door.Descriptor.SetValue(Id(92), s_Interface.InstanceId);
+        s_Door.PropertyConnections.Add(new fb.PropertyConnection { Source = new(Id(92), s_Interface.InstanceId), Target = new(Id(92), s_Interface.InstanceId), SourceFieldId = 5, TargetFieldId = 1001 });
+
+        var (s_World, s_Switch, s_Placed, s_Frame) = (new fb.PrefabBlueprint(), new fb.BoolEntityData(), new fb.ReferenceObjectData(), new fb.ReferenceObjectData());
+        var s_Outer = Own("levels/floor", Id(93), [s_World, s_Switch, s_Placed, s_Frame]);
+        s_Placed.Blueprint.SetValue(Id(92), s_Door.InstanceId);
+        CtrRef<fb.DataContainer> To(fb.DataContainer p_Instance) => new(Id(93), p_Instance.InstanceId);
+        s_World.PropertyConnections.Add(new fb.PropertyConnection { Source = To(s_Switch), Target = To(s_Placed), SourceFieldId = 7, TargetFieldId = 5 });
+        s_World.PropertyConnections.Add(new fb.PropertyConnection { Source = To(s_Placed), Target = To(s_Frame), SourceFieldId = 1001, TargetFieldId = 5 });
+
+        new DerivedFields().DeriveAcross([s_Inner, s_Outer], _ => null, _ => null, new ConversionReport());
+
+        Assert.Equal((s_Switch.InstanceId, 7), (s_World.PropertyConnections[1].Source.InstanceId, s_World.PropertyConnections[1].SourceFieldId));
+    }
+
+    /// <summary>An object with an interface is switched through it, on by default.</summary>
+    [Fact]
+    public void PassesTheSwitchThroughAnInterface()
+    {
+        var (s_Blueprint, s_Model, s_Interface) = (new fb.ObjectBlueprint(), new fb.StaticModelEntityData { Enabled = true }, new fb.InterfaceDescriptorData());
+        var s_Partition = Own("frame", Id(91), s_Blueprint, s_Model, s_Interface);
+        s_Blueprint.Object.SetValue(Id(91), s_Model.InstanceId);
+        s_Blueprint.Descriptor.SetValue(Id(91), s_Interface.InstanceId);
+
+        new DerivedFields().Derive(s_Partition, new ConversionReport());
+
+        var s_Enabled = (int)RimeLib.Frostbite.Utils.HashQuick("Enabled");
+        Assert.Equal((s_Enabled, "Boolean True"), Assert.Single(s_Interface.Fields) is var s_Field ? (s_Field.Id, s_Field.Value) : default);
+        var s_Passed = Assert.Single(s_Blueprint.PropertyConnections);
+        Assert.Equal((s_Interface.InstanceId, s_Enabled, s_Model.InstanceId, s_Enabled), (s_Passed.Source.InstanceId, s_Passed.SourceFieldId, s_Passed.Target.InstanceId, s_Passed.TargetFieldId));
+    }
+
+    /// <summary>A ladder is told from other models by its component.</summary>
+    [Fact]
+    public void FindsThePhysicsOfLadders()
+    {
+        DatabasePartitionBase Model(int p_Id, fb.DataContainer p_Component)
+        {
+            var (s_Entity, s_Physics, s_Asset) = (new fb.StaticModelEntityData(), new fb.PhysicsEntityData(), new fb.HavokAsset { Name = $"Props/Asset_{p_Id}" });
+            var s_Partition = Own($"props/object_{p_Id}", Id(p_Id), s_Entity, s_Physics, s_Asset, p_Component);
+            s_Entity.PhysicsData.SetValue(Id(p_Id), s_Physics.InstanceId);
+            s_Entity.Components.AddRef(new CtrRefBase(Id(p_Id), p_Component.InstanceId));
+            s_Physics.ScaledAssets.AddRef(new CtrRefBase(Id(p_Id), s_Asset.InstanceId));
+            return s_Partition;
+        }
+
+        Assert.Equal(["Props/Asset_70"], new DerivedFields().LadderAssets([Model(70, new fb.LadderComponentData()), Model(80, new fb.PartComponentData())], _ => null));
     }
 
     /// <summary>A static model placed at a scale takes a physics asset made at it; one inside a scaled prefab, one at both scales.</summary>
