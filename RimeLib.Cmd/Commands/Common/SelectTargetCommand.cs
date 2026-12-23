@@ -12,14 +12,11 @@ using RimeLib.Utils;
 
 namespace RimeLib.Cmd.Commands.Common
 {
-    [CommandDescription("Mounts a level of a game with its bundles and enters the game, from any context. The two targets last selected " +
+    [CommandDescription("Mounts a level of a game with its bundles and enters the game, from any context. The targets last selected " +
                         "stay mounted, and any other is mounted in a new mount of the game. Target: {game, engine, level, superbundles?, bundles, " +
                         "folders?, selection?}. The folders hold superbundles that are not of the game, at Win32/NAME.sb. The selection names what a later command mounts by itself, such as inspect_animation's bundles.")]
     public class SelectTargetCommand : Command
     {
-        /// <summary>Inspections with a selection and builds without one take turns.</summary>
-        private const int c_KeptTargets = 2;
-
         [CommandArgument(Description = "The target as JSON text.")]
         public string? Target { get; set; }
 
@@ -53,29 +50,15 @@ namespace RimeLib.Cmd.Commands.Common
             var s_Key = string.Join("\n", s_Game, s_Engine, s_Level, string.Join("|", s_Superbundles), string.Join("|", s_Bundles),
                 string.Join("|", s_Files.Values.Select(p_File => $"{p_File} {File.GetLastWriteTimeUtc(p_File):O}")), s_Target.Selection ?? "");
 
-            s_Base.Targets.RemoveAll(p_Target => !s_Base.TryGetMounterById(p_Target.Id, out _));
+            // No game is selected when the new target fails.
+            p_Context = s_Base;
 
-            if (s_Base.Targets.FindIndex(p_Target => p_Target.Key == s_Key) is >= 0 and var s_Index)
+            if (!AssemblyUtils.LoadEngine(s_Engine))
+                return Fail(p_Writer, new BuildError(BuildError.Unsupported, $"The engine {s_Engine} is not supported.", Field: "engine"));
+
+            try
             {
-                var s_Selected = s_Base.Targets[s_Index];
-                s_Base.Targets.RemoveAt(s_Index);
-                s_Base.Targets.Add(s_Selected);
-            }
-            else
-            {
-                if (s_Base.Targets.Count == c_KeptTargets)
-                {
-                    s_Base.DeregisterMounter(s_Base.Targets[0].Id);
-                    s_Base.Targets.RemoveAt(0);
-                }
-
-                // No game is selected when the new target fails.
-                p_Context = s_Base;
-
-                if (!AssemblyUtils.LoadEngine(s_Engine))
-                    return Fail(p_Writer, new BuildError(BuildError.Unsupported, $"The engine {s_Engine} is not supported.", Field: "engine"));
-
-                try
+                var (s_Selected, s_Id) = s_Base.Kept(s_Key, () =>
                 {
                     var s_Mounter = EngineInterfaceRegistry.Create<IEngineMounter>(s_Engine);
                     s_Mounter.Mount(s_Game, false, s_Engine).GetAwaiter().GetResult();
@@ -91,19 +74,16 @@ namespace RimeLib.Cmd.Commands.Common
                     foreach (var s_Bundle in s_Bundles.Prepend(s_Level))
                         s_Mounter.MountBundle(s_Bundle).GetAwaiter().GetResult();
 
-                    s_Base.Targets.Add((s_Key, s_Base.RegisterMounter(s_Mounter)));
-                }
-                catch (Exception s_Error)
-                {
-                    p_Writer.WriteLine($"Could not mount {s_Level} of {s_Game}: {s_Error.Message}");
-                    return false;
-                }
+                    return s_Mounter;
+                });
+                p_Context = new GameContext(s_Base, s_Id, s_Selected);
+                return true;
             }
-
-            var s_Id = s_Base.Targets[^1].Id;
-            s_Base.TryGetMounterById(s_Id, out var s_Current);
-            p_Context = new GameContext(s_Base, s_Id, s_Current!);
-            return true;
+            catch (Exception s_Error)
+            {
+                p_Writer.WriteLine($"Could not mount {s_Level} of {s_Game}: {s_Error.Message}");
+                return false;
+            }
         }
 
         private bool Fail(TextWriter p_Writer, BuildError p_Error)

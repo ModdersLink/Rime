@@ -45,27 +45,27 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
         protected ConcurrentDictionary<string, BundleManifest> m_Bundles = new();
         protected ConcurrentDictionary<string, CasBundleEntry> m_CasBundles = new();
 
-        private readonly ConcurrentDictionary<string, IMountedObject<IResourceVariant>> m_MountedResources = new();
-        private readonly ConcurrentDictionary<uint, string> m_MountedResourceLowerNameHashes = new();
+        private LayeredDictionary<string, IMountedObject<IResourceVariant>> m_MountedResources = new();
+        private ConcurrentDictionary<uint, string> m_MountedResourceLowerNameHashes = new();
         
-        private readonly ConcurrentDictionary<string, IMountedObject> m_MountedPartitions = new();
+        private LayeredDictionary<string, IMountedObject> m_MountedPartitions = new();
 
         // A cas bundle's dbx entries, the editor's text form of its EBX: kept so a rebuilt bundle can
         // list them as the game's does.
-        private readonly ConcurrentDictionary<string, IMountedObject> m_MountedDbx = new();
-        private readonly ConcurrentDictionary<uint, string> m_MountedPartitionsLowerNameHashes = new();
-        private readonly ConcurrentDictionary<GUID, string> m_MountedPartitionsGuids = new();
+        private LayeredDictionary<string, IMountedObject> m_MountedDbx = new();
+        private ConcurrentDictionary<uint, string> m_MountedPartitionsLowerNameHashes = new();
+        private ConcurrentDictionary<GUID, string> m_MountedPartitionsGuids = new();
 
         // Partitions mounted since the GUID index was last brought up to date. Reading a partition's
         // GUID means opening and decompressing its ebx, so it happens the first time something looks a
         // partition up by GUID, not while mounting.
         private List<(IObjectVariant Variant, string Name, Sha1 Hash)> m_PendingPartitionGuids = new();
-        private readonly object m_PartitionGuidsLock = new();
+        private object m_PartitionGuidsLock = new();
 
-        private readonly ConcurrentDictionary<GUID, IMountedObject<IChunkVariant>> m_MountedChunks = new();
+        private LayeredDictionary<GUID, IMountedObject<IChunkVariant>> m_MountedChunks = new();
 
-        private readonly HashSet<string> m_MountedSuperbundles = new HashSet<string>();
-        private readonly HashSet<string> m_MountedBundles = new HashSet<string>();
+        private HashSet<string> m_MountedSuperbundles = new HashSet<string>();
+        private HashSet<string> m_MountedBundles = new HashSet<string>();
 
         public async Task Mount(string p_GamePath, bool p_AutoMount, EngineType p_Type)
         {
@@ -84,6 +84,30 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
             // Do this only when in "automount" mode.
             if (p_AutoMount)
                 ParseSuperbundles();
+        }
+
+        /// <inheritdoc />
+        public IEngineMounter Copy()
+        {
+            IndexPendingPartitionGuids();
+
+            var s_Copy = (EngineMounter)MemberwiseClone();
+            s_Copy.Mounted = null;
+            s_Copy.m_Superbundles = new(m_Superbundles);
+            s_Copy.m_Bundles = new(m_Bundles);
+            s_Copy.m_CasBundles = new(m_CasBundles);
+            s_Copy.m_MountedResources = new(m_MountedResources, p_Object => p_Object.Own().Copy());
+            s_Copy.m_MountedResourceLowerNameHashes = new(m_MountedResourceLowerNameHashes);
+            s_Copy.m_MountedPartitions = new(m_MountedPartitions, p_Object => p_Object.Own().Copy());
+            s_Copy.m_MountedDbx = new(m_MountedDbx, p_Object => p_Object.Own().Copy());
+            s_Copy.m_MountedPartitionsLowerNameHashes = new(m_MountedPartitionsLowerNameHashes);
+            s_Copy.m_MountedPartitionsGuids = new(m_MountedPartitionsGuids);
+            s_Copy.m_PendingPartitionGuids = new();
+            s_Copy.m_PartitionGuidsLock = new();
+            s_Copy.m_MountedChunks = new(m_MountedChunks, p_Object => p_Object.Own().Copy());
+            s_Copy.m_MountedSuperbundles = new(m_MountedSuperbundles);
+            s_Copy.m_MountedBundles = new(m_MountedBundles);
+            return s_Copy;
         }
 
         public string GetGamePath()

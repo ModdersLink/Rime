@@ -331,5 +331,11 @@ namespace RimeLib.Content.Mounting
         /// <param name="p_AutoMount">Whether to automatically mount the contained bundles.</param>
         /// <returns></returns>
         Task MountStandaloneSuperbundle(string p_Name, string p_Path, bool p_AutoMount);
+
+        /// <summary>
+        /// A mounter with the same content, which goes its own way from here: what is mounted in one of the two later is not
+        /// in the other.
+        /// </summary>
+        IEngineMounter Copy() => throw new System.NotSupportedException($"The mounter of {GetEngineType()} cannot be copied.");
     }
 }
