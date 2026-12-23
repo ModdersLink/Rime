@@ -3,6 +3,7 @@ using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.IO;
 using RimeLib.IO.Conversion;
+using RimeLib.Serialization.Ebx;
 using RimeLib.Serialization.Generation;
 using System;
 using System.Collections.Generic;
