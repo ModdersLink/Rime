@@ -316,6 +316,7 @@ namespace RimeLib.Cmd
                 m_Context.AddGeneratedResource(s_Name, s_Data, ResourceType.HavokPhysicsData, s_Meta);
             AddTargetPartitions(s_StandInShaders.Concat(s_TargetOwn.Keys).ToList(), p_Log);
             s_Sounds.AddChunks(s_Converted.Select(p_C => p_C.Partition), m_Context, p_Log);
+            s_Sounds.AddMovies(s_Converted.Select(p_C => p_C.Partition), m_Context, p_Log);
             // The game waits for a chunk it cannot find rather than failing, so each one left is listed by what names it.
             var s_ChunksLeft = s_Chunks.Where(p_C => !m_Context.GetChunks().ContainsKey(p_C.Key) && !m_Sb.GetChunks().ContainsKey(p_C.Key)).ToList();
             foreach (var s_Group in s_ChunksLeft.GroupBy(p_C => string.Join('/', p_C.Value.Split('/').Take(2))).OrderByDescending(p_G => p_G.Count()))
