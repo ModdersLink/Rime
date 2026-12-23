@@ -45,7 +45,7 @@ namespace RimeLib.Cmd.Commands.Game
             }
 
             var s_Builder = EngineInterfaceRegistry.Create<IShaderDatabaseBuilder>(s_Mounter.GetEngineType());
-            var s_Paths = s_Builder.ReadShaders(s_Resource.FirstVariant.ReadAll(), s_Mounter);
+            var s_Paths = s_Builder.ReadShaders(s_Resource.FirstVariant, s_Mounter);
             var s_Needle = Shader!.ToLowerInvariant();
             var s_Matched = 0;
 

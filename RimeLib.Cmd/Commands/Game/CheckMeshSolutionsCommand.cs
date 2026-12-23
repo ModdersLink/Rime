@@ -46,7 +46,7 @@ namespace RimeLib.Cmd.Commands.Game
             if (Name == "*")
                 s_Declarations = ShaderDatabaseIndex.Get(s_Mounter).Declarations;
             else if (s_Mounter.TryGetResource(Name.ToLowerInvariant(), out var s_Database))
-                s_Declarations = s_Builder.GetDeclarations(s_Database.FirstVariant.ReadAll());
+                s_Declarations = s_Builder.GetDeclarations(s_Database.FirstVariant);
             else
             {
                 p_Writer.WriteLine($"No shader database {Name} is mounted.");

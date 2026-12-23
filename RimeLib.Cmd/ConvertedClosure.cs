@@ -1421,7 +1421,7 @@ namespace RimeLib.Cmd
             foreach (var s_Group in s_Wanted.Where(p_S => !m_Sb.CarriedStates.ContainsKey(p_S.Name))
                          .GroupBy(p_S => s_Databases.FindIndex(p_D => p_D.Keys.Contains(s_Index.Builder.GetShaderKey(p_S.SourceName)))).Where(p_G => p_G.Key >= 0))
             {
-                var s_Data = s_Databases[s_Group.Key].Load();
+                var s_Data = s_Databases[s_Group.Key].Data;
                 var s_Shaders = s_Group.Where(p_S =>
                 {
                     var s_Pixels = s_Index.Builder.GetPixelShaders(s_Data, s_Index.Builder.GetShaderKey(p_S.SourceName)).Where(p_P => p_P.RenderPath == c_RenderPath).ToList();

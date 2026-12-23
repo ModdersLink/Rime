@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
+using RimeLib.Content.Building;
 using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
@@ -132,13 +133,12 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             var s_Paths = new HashSet<string>();
             var s_Read = s_Sources.Where(p_S =>
             {
-                var s_NewPath = p_S.RenderPaths == null || p_S.RenderPaths.Any(p_P => !s_Paths.Contains(p_P));
-                if (p_S.RenderPaths != null)
-                    s_Paths.UnionWith(p_S.RenderPaths);
+                var s_NewPath = p_S.RenderPaths.Any(p_P => !s_Paths.Contains(p_P));
+                s_Paths.UnionWith(p_S.RenderPaths);
                 return s_NewPath || p_S.Keys.Overlaps(s_WantedKeys);
             }).ToList();
             p_Writer.WriteLine($"{s_Read.Count} of {s_Sources.Count} mounted database(s) hold a shader it needs or start a render path.");
-            var s_Data = KeptShaderDatabases.Build(s_Builder, s_Read.Select(p_S => KeptShaderDatabases.Source.Of(s_Index, p_S.Name, p_S.Load)).ToList(), s_Shaders, AllSolutions, p_Writer,
+            var s_Data = KeptShaderDatabases.Build(s_Builder, s_Read.Select(p_S => KeptShaderDatabases.Source.Of(s_Index, p_S.Name, p_S.Data)).ToList(), s_Shaders, AllSolutions, p_Writer,
                 out var s_Missing);
             foreach (var s_Shader in s_Missing)
                 p_Writer.WriteLine($"  NO SOURCE {s_Shader}");
@@ -186,7 +186,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             if (s_Sources[0].Name == s_Name)
             {
                 p_Writer.WriteLine($"Against the game's '{s_Name}':");
-                s_Builder.Compare(s_Data, s_Sources[0].Load(), s_Index.Names, p_Writer);
+                s_Builder.Compare(new MemoryObject(s_Data), s_Sources[0].Data, s_Index.Names, p_Writer);
             }
 
             return true;
@@ -227,7 +227,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
         }
 
         /// <summary>The keys nearly all of the databases hold (one in twenty may lack them).</summary>
-        private static HashSet<uint> Common(List<ISet<uint>> p_Databases, IEnumerable<uint> p_Keys) =>
+        private static HashSet<uint> Common(List<IReadOnlySet<uint>> p_Databases, IEnumerable<uint> p_Keys) =>
             p_Keys.Where(p_K => p_Databases.Count(p_D => p_D.Contains(p_K)) * 20 >= p_Databases.Count * 19).ToHashSet();
 
         /// <summary>Whether a name extends a partition's name, as generated shaders' names do.</summary>

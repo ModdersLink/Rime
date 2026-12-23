@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
+using RimeLib.Content.Building;
 using RimeLib.Content.Frostbite;
 using RimeLib.Frostbite;
 using RimeLib.Shader;
@@ -41,13 +42,13 @@ namespace RimeLib.Cmd.Commands.Game
             var s_Databases = s_Index.Databases.Where(p_D => !OthersOnly || p_D.Name != Name.ToLowerInvariant())
                 .OrderBy(p_D => p_D.Name == Name.ToLowerInvariant() ? 0 : 1).ThenBy(p_D => p_D.Name, StringComparer.Ordinal).ToList();
 
-            var s_Built = s_Builder.Build(s_Databases.Select(p_D => p_D.Load), s_Shaders, AllSolutions, p_Writer, out var s_Missing);
+            var s_Built = s_Builder.Build(s_Databases.Select(p_D => p_D.Data), s_Shaders, AllSolutions, p_Writer, out var s_Missing);
             p_Writer.WriteLine($"{s_Shaders.Count} shader(s), {s_Missing.Count} in no source database; {s_Built.Length} bytes.");
             foreach (var s_Name in s_Missing)
                 p_Writer.WriteLine($"  NO SOURCE {s_Name}");
 
             var s_Names = s_Shaders.GroupBy(s_Builder.GetShaderKey).ToDictionary(p_G => p_G.Key, p_G => p_G.First());
-            s_Builder.Compare(s_Built, s_Reference.FirstVariant.ReadAll(), s_Names, p_Writer);
+            s_Builder.Compare(new MemoryObject(s_Built), s_Reference.FirstVariant, s_Names, p_Writer);
             return true;
         }
     }

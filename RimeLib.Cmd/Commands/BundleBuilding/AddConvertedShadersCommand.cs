@@ -136,12 +136,12 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
             var s_Converter = EngineInterfaceRegistry.Create<IShaderDatabaseConverter>(s_Engine);
             var s_Converted = s_ByDatabase.Select(p_G => KeptShaderDatabases.Convert(s_Converter,
-                KeptShaderDatabases.Source.Of(ShaderDatabaseIndex.Get(s_Game), Source, s_SourceResource.FirstVariant.ReadAll), p_G.ToDictionary(p_S => p_S.Key, p_S => p_S.Value),
-                KeptShaderDatabases.Source.Of(s_Index, s_Index.Databases[p_G.Key].Name, s_Index.Databases[p_G.Key].Load), s_SbContext.EngineType, s_Move, Moved, p_Writer)).ToList();
+                KeptShaderDatabases.Source.Of(ShaderDatabaseIndex.Get(s_Game), Source, s_SourceResource.FirstVariant), p_G.ToDictionary(p_S => p_S.Key, p_S => p_S.Value),
+                KeptShaderDatabases.Source.Of(s_Index, s_Index.Databases[p_G.Key].Name, s_Index.Databases[p_G.Key].Data), s_SbContext.EngineType, s_Move, Moved, p_Writer)).ToList();
 
             // The converted shaders, then the built database's: a shader both games have under one name draws as converted.
             var s_Data = s_Built.ReadAll();
-            var s_Keys = s_Builder.GetShaderKeys(s_Data);
+            var s_Keys = s_Builder.GetShaderKeys(s_Built);
             var s_Names = s_Keys.Where(s_Index.Names.ContainsKey).Select(p_K => s_Index.Names[p_K]).Concat(s_Shaders.Values.Select(p_S => p_S.Name)).ToList();
             var s_Merged = KeptShaderDatabases.Build(s_Builder, s_Converted.Append(s_Data).Select(KeptShaderDatabases.Source.Of).ToList(), s_Names, false, p_Writer, out var s_Missing);
             if (s_Keys.Count(s_Index.Names.ContainsKey) != s_Keys.Count)

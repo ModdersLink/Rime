@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using RimeLib.Content.Mounting;
+using RimeLib.Frostbite;
 
 namespace RimeLib.Shader
 {
@@ -10,10 +11,10 @@ namespace RimeLib.Shader
     public interface IShaderDatabaseBuilder : IEngineInterface
     {
         /// <summary>Reads a database and writes it back unchanged, to check the writer.</summary>
-        byte[] RoundTrip(byte[] p_Data);
+        byte[] RoundTrip(IReadableObject p_Data);
 
         /// <summary>One line per render path: its shader, solution and permutation counts.</summary>
-        string Describe(byte[] p_Data);
+        string Describe(IReadableObject p_Data);
 
         /// <summary>
         /// A database holding the given shaders, taken from the sources in order: each shader comes
@@ -21,20 +22,21 @@ namespace RimeLib.Shader
         /// the solutions only later sources have. Returns the shaders no source has in <paramref name="p_Missing"/>.
         /// Every pixel program is regenerated from its recovered graph; throws BuildException when one does not regenerate.
         /// </summary>
-        byte[] Build(IEnumerable<Func<byte[]>> p_Sources, IReadOnlyCollection<string> p_Shaders, bool p_AllSolutions,
+        byte[] Build(IEnumerable<IReadableObject> p_Sources, IReadOnlyCollection<string> p_Shaders, bool p_AllSolutions,
             TextWriter p_Log, out List<string> p_Missing);
 
         /// <summary>
         /// Compares two databases by content, whatever the record order: which shaders each has, and
         /// per shader which solutions, with what they use.
         /// </summary>
-        void Compare(byte[] p_Built, byte[] p_Reference, IReadOnlyDictionary<uint, string> p_Names, TextWriter p_Writer);
+        void Compare(IReadableObject p_Built, IReadableObject p_Reference, IReadOnlyDictionary<uint, string> p_Names, TextWriter p_Writer);
 
         /// <summary>The keys of the shaders a database holds, across its render paths.</summary>
-        ISet<uint> GetShaderKeys(byte[] p_Data);
+        ISet<uint> GetShaderKeys(IReadableObject p_Data);
 
-        /// <summary>The keys of the shaders a database holds, and its render paths (null when not known).</summary>
-        (ISet<uint> Keys, IReadOnlyCollection<string>? RenderPaths) GetShaderKeysAndRenderPaths(byte[] p_Data) => (GetShaderKeys(p_Data), null);
+        /// <summary>What a database holds, read in one go: most of the time goes to reading it.</summary>
+        /// <param name="p_Parameter">The parameter of <see cref="ShaderDatabaseContents.Reading"/>.</param>
+        ShaderDatabaseContents GetContents(IReadableObject p_Data, string p_Parameter);
 
         /// <summary>The key a database stores a shader under.</summary>
         uint GetShaderKey(string p_Name);
@@ -46,20 +48,23 @@ namespace RimeLib.Shader
         bool ShipsEveryShader => false;
 
         /// <summary>The vertex declarations a database's solutions are for.</summary>
-        ShaderDeclarations GetDeclarations(byte[] p_Data);
+        ShaderDeclarations GetDeclarations(IReadableObject p_Data);
 
         /// <summary>The solutions of a shader with a pixel shader, in every render path of a database; none where it has no such shader.</summary>
-        IReadOnlyList<ShaderSolutionPixel> GetPixelShaders(byte[] p_Data, uint p_Key);
+        IReadOnlyList<ShaderSolutionPixel> GetPixelShaders(IReadableObject p_Data, uint p_Key);
 
         /// <summary>Lets go of the databases <see cref="GetPixelShaders"/> keeps parsed for the next call.</summary>
         void Release();
 
-        /// <summary>The shaders of a database with a pixel shader that reads the texture the engine or a material sets by this parameter, by key.</summary>
-        IReadOnlySet<uint> GetShadersReading(byte[] p_Data, string p_Parameter);
-
         /// <summary>Every render path of a database with its shaders, each named by its asset in the mounted game.</summary>
-        IReadOnlyList<ShaderRenderPathEntry> ReadShaders(byte[] p_Data, IEngineMounter p_Names);
+        IReadOnlyList<ShaderRenderPathEntry> ReadShaders(IReadableObject p_Data, IEngineMounter p_Names);
     }
+
+    /// <summary>What a shader database holds.</summary>
+    /// <param name="Keys">The keys of its shaders, across its render paths.</param>
+    /// <param name="Reading">The shaders with a pixel shader that reads the texture the engine or a material sets by one parameter, by key.</param>
+    public sealed record ShaderDatabaseContents(IReadOnlySet<uint> Keys, IReadOnlyCollection<string> RenderPaths, ShaderDeclarations Declarations,
+        IReadOnlySet<uint> Reading);
 
     /// <summary>A render path of a shader database and its shaders in table order.</summary>
     public sealed record ShaderRenderPathEntry(string Name, IReadOnlyList<ShaderEntry> Shaders);

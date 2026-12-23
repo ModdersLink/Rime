@@ -27,8 +27,8 @@ namespace RimeLib.Cmd.Commands.Game
                 var s_Data = s_Resource.FirstVariant.ReadAll();
                 try
                 {
-                    p_Writer.WriteLine($"{s_Name} ({s_Data.Length} bytes)\n  {s_Builder.Describe(s_Data).Replace("\n", "\n  ")}");
-                    var s_Written = s_Builder.RoundTrip(s_Data);
+                    p_Writer.WriteLine($"{s_Name} ({s_Data.Length} bytes)\n  {s_Builder.Describe(s_Resource.FirstVariant).Replace("\n", "\n  ")}");
+                    var s_Written = s_Builder.RoundTrip(s_Resource.FirstVariant);
                     if (s_Written.AsSpan().SequenceEqual(s_Data))
                     {
                         s_Same++;

@@ -8,6 +8,7 @@ using RimeLib.Shader.Frostbite2_0;
 using RimeLib.Shader.Frostbite2013_2.Frostbite;
 using BaseContainer = RimeLib.Shader.Frostbite2_0.Frostbite.ShaderDatabaseContainer;
 using BaseDatabase = RimeLib.Shader.Frostbite2_0.Frostbite.ShaderDatabase;
+using BaseMerger = RimeLib.Shader.Frostbite2_0.Frostbite.ShaderDatabaseMerger;
 using BaseInfo = RimeLib.Shader.Frostbite2_0.Frostbite.SurfaceShaderInfo;
 using BaseSolution = RimeLib.Shader.Frostbite2_0.Frostbite.Solutions.ShaderSolution;
 using BaseState = RimeLib.Shader.Frostbite2_0.Frostbite.Solutions.ShaderSolutionState;
@@ -62,7 +63,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
 
     public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2013_2];
 
-    public byte[] Convert(byte[] p_Source, IReadOnlyDictionary<uint, ConvertedShader> p_Shaders, byte[] p_Template, EngineType p_Target,
+    public byte[] Convert(IReadableObject p_Source, IReadOnlyDictionary<uint, ConvertedShader> p_Shaders, IReadableObject p_Template, EngineType p_Target,
         Func<string, string> p_MoveName, TextWriter p_Log)
     {
         if (p_Target != EngineType.Frostbite2_0)
@@ -109,8 +110,8 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
         return s_Result.Serialize(out var s_Data) ? s_Data : [];
     }
 
-    public byte[] ConvertTranslated(byte[] p_Source, IReadOnlyList<TranslatedShader> p_Shaders, byte[] p_Template, EngineType p_Target,
-        Func<string, string> p_MoveName, TextWriter p_Log, IEnumerable<byte[]>? p_MoreTemplates = null, Func<uint, bool>? p_Used = null)
+    public byte[] ConvertTranslated(IReadableObject p_Source, IReadOnlyList<TranslatedShader> p_Shaders, IReadableObject p_Template, EngineType p_Target,
+        Func<string, string> p_MoveName, TextWriter p_Log, IEnumerable<IReadableObject>? p_MoreTemplates = null, Func<uint, bool>? p_Used = null)
     {
         if (p_Target != EngineType.Frostbite2_0)
             throw new NotSupportedException($"shaders are converted to Frostbite 2 only, not {p_Target}");
@@ -131,7 +132,9 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
             return s_Container;
         }).ToList();
 
-        var s_Result = new BaseContainer();
+        // The writer gives each solution records of its own, and most of them are alike: written out they are ten times
+        // the database.
+        var s_Merger = new BaseMerger(p_Shaders.Select(p_S => RimeLib.Frostbite.Utils.HashQuickLowerCase(p_S.Name)), true);
         foreach (var (s_Path, s_Templates) in s_Template.Databases)
         {
             // Every render path of the template gets the shader: its own pixel shaders where none was translated.
@@ -188,12 +191,12 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
             }
 
             s_Into.ShaderInfos = s_Into.ShaderInfos.OrderBy(p_I => p_I.Key).ToList();
-            s_Into.Resolve();
-            s_Result.Databases.Add(s_Path, s_Into);
+            s_Merger.Add(new BaseContainer { Databases = { [s_Path] = s_Into } });
             p_Log.WriteLine($"render path {s_Path}: {s_Into.ShaderInfos.Count} translated shader(s), {s_Into.Solutions.Count} solution(s), " +
                 $"{s_Writer.Translated} with a translated pixel shader.");
         }
 
+        var s_Result = s_Merger.Result(new BaseContainer());
         PixelRegeneration.Run(s_Result);
         return s_Result.Serialize(out var s_Data) ? s_Data : [];
     }
@@ -203,7 +206,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
     public TranslatedPixelShader? Translate(ShaderSolutionPixel p_Source, ShaderSolutionPixel p_Target, out string? p_Failure) =>
         KeptTranslations.Translate(p_Source, p_Target, out p_Failure);
 
-    public CarriedShaders ConvertWhole(byte[] p_Source, IReadOnlyList<CarriedShader> p_Shaders, SceneReflection? p_Reflection, EngineType p_Target,
+    public CarriedShaders ConvertWhole(IReadableObject p_Source, IReadOnlyList<CarriedShader> p_Shaders, SceneReflection? p_Reflection, EngineType p_Target,
         Func<string, string> p_MoveName, TextWriter p_Log)
     {
         if (p_Target != EngineType.Frostbite2_0)

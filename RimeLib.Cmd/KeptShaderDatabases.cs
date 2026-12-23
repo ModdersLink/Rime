@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Security.Cryptography;
+using RimeLib.Content.Building;
 using RimeLib.Frostbite;
 using RimeLib.Shader;
 
@@ -19,12 +21,16 @@ namespace RimeLib.Cmd
         /// <summary>In place of a result's length: it would have had more solutions than a database numbers.</summary>
         private const int c_TooMany = -1;
 
-        /// <summary>A database to read: its bytes, and what they are found by, its name in a game as installed or the bytes themselves.</summary>
-        public sealed record Source(Func<byte[]> Load, Action<BinaryWriter> Identity)
+        /// <summary>A database to read, and what it is found by: its name in a game as installed, or its bytes.</summary>
+        public sealed record Source(IReadableObject Data, Action<BinaryWriter> Identity)
         {
-            public static Source Of(byte[] p_Data) => new(() => p_Data, p_Writer => Bytes(p_Writer, p_Data));
+            public static Source Of(byte[] p_Data)
+            {
+                var s_Hash = SHA1.HashData(p_Data);
+                return new(new MemoryObject(p_Data), p_Writer => p_Writer.Write(s_Hash));
+            }
 
-            public static Source Of(ShaderDatabaseIndex p_Index, string p_Name, Func<byte[]> p_Load) => new(p_Load, p_Writer =>
+            public static Source Of(ShaderDatabaseIndex p_Index, string p_Name, IReadableObject p_Data) => new(p_Data, p_Writer =>
             {
                 p_Writer.Write(p_Index.Identity(p_Name));
                 p_Writer.Write(p_Name.ToLowerInvariant());
@@ -41,7 +47,7 @@ namespace RimeLib.Cmd
                 Sources(p_Writer, p_Sources);
                 Strings(p_Writer, p_Shaders);
                 p_Writer.Write(p_AllSolutions);
-            }, p_To => (p_Builder.Build(p_Sources.Select(p_S => p_S.Load), p_Shaders, p_AllSolutions, p_To, out var s_Missing), s_Missing), p_Log);
+            }, p_To => (p_Builder.Build(p_Sources.Select(p_S => p_S.Data), p_Shaders, p_AllSolutions, p_To, out var s_Missing), s_Missing), p_Log);
             p_Missing = s_Result.Missing;
             return s_Result.Data;
         }
@@ -61,7 +67,7 @@ namespace RimeLib.Cmd
                     p_Writer.Write(s_Shader.Name);
                     p_Writer.Write(s_Shader.TemplateKey);
                 }
-            }, p_To => (p_Converter.Convert(p_Source.Load(), p_Shaders, p_Template.Load(), p_Target, p_MoveName, p_To), []), p_Log).Data;
+            }, p_To => (p_Converter.Convert(p_Source.Data, p_Shaders, p_Template.Data, p_Target, p_MoveName, p_To), []), p_Log).Data;
 
         /// <summary><see cref="IShaderDatabaseConverter.ConvertTranslated"/>, with names moved from one prefix to another.</summary>
         public static byte[] ConvertTranslated(IShaderDatabaseConverter p_Converter, Source p_Source, IReadOnlyList<TranslatedShader> p_Shaders, Source p_Template,
@@ -78,8 +84,8 @@ namespace RimeLib.Cmd
                 p_Writer.Write(p_Shaders.Count);
                 foreach (var s_Shader in p_Shaders)
                     Write(p_Writer, s_Shader);
-            }, p_To => (p_Converter.ConvertTranslated(p_Source.Load(), p_Shaders, p_Template.Load(), p_Target, p_MoveName, p_To,
-                p_MoreTemplates.Select(p_S => p_S.Load()), p_Used.Contains), []), p_Log).Data;
+            }, p_To => (p_Converter.ConvertTranslated(p_Source.Data, p_Shaders, p_Template.Data, p_Target, p_MoveName, p_To,
+                p_MoreTemplates.Select(p_S => p_S.Data), p_Used.Contains), []), p_Log).Data;
 
         private static void Write(BinaryWriter p_Writer, TranslatedShader p_Shader)
         {
