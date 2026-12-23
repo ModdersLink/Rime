@@ -564,6 +564,11 @@ namespace RimeLib.Cmd
                     m_Log.WriteLine($"SLICE {p_Id} <- {p_Origin}: no copy of it is whole, and no superbundle every level loads has the rest");
             }
 
+            // A cas bundle counts the range from the start of the chunk. A non-cas one ships only the range.
+            if (m_Context.Cas() && !s_Variant.Cas && s_Variant.GetRangeStart() != 0
+                && s_Chunk.Variants.Where(p_V => p_V.GetRangeStart() == 0).OrderByDescending(p_V => p_V.Cas).FirstOrDefault() is { } s_Whole)
+                s_Variant = s_Variant.WithPayload(s_Whole);
+
             m_Context.AddChunk(p_Id, s_Variant);
             m_AddedChunks++;
             m_Log.WriteLine($"CHNK {p_Id} <- {p_Origin}");
