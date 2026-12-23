@@ -326,11 +326,30 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
             else if (m_Bundles.TryGetValue(p_Bundle.ToLowerInvariant(), out var s_Bundle))
             {
                 foreach (var s_Chunk in s_Bundle.Chunks)
-                { 
-                    if (s_Chunk.Meta != null)
-                        yield return (s_Chunk.Id, s_Chunk.Meta.AssetNameHash);
-                }
+                    yield return (s_Chunk.Id, s_Chunk.Meta?.AssetNameHash ?? 0);
             }
+        }
+
+        public IEnumerable<DbObject> GetUnpairedChunkMeta(string p_Bundle)
+        {
+            if (m_CasBundles.ContainsKey(p_Bundle.ToLowerInvariant()) || !m_Bundles.TryGetValue(p_Bundle.ToLowerInvariant(), out var s_Bundle))
+                return [];
+
+            var s_Paired = s_Bundle.Chunks.Where(p_C => p_C.Meta != null).Select(p_C => p_C.Meta!).ToHashSet(ReferenceEqualityComparer.Instance);
+            return s_Bundle.ChunkMeta.Where(p_M => !s_Paired.Contains(p_M)).Select(p_M => DbObjectConverter.ToDbObject(p_M));
+        }
+
+        public bool TryGetChunkMeta(string p_Bundle, int p_AssetNameHash, [NotNullWhen(true)] out DbObject? p_Meta)
+        {
+            IEnumerable<ChunkEntry.ChunkMetaEntry>? s_Table = null;
+            if (m_CasBundles.TryGetValue(p_Bundle.ToLowerInvariant(), out var s_CasBundle))
+                s_Table = s_CasBundle.Bundle.ChunkMeta;
+            else if (m_Bundles.TryGetValue(p_Bundle.ToLowerInvariant(), out var s_Bundle))
+                s_Table = s_Bundle.ChunkMeta;
+
+            var s_Entry = s_Table?.FirstOrDefault(p_E => p_E.AssetNameHash == p_AssetNameHash);
+            p_Meta = s_Entry == null ? null : DbObjectConverter.ToDbObject(s_Entry);
+            return p_Meta != null;
         }
 
         public IEnumerable<string> GetPartitionsInBundle(string p_Bundle)
@@ -1339,6 +1358,7 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
             }
 
             // Mount all chunks.
+            Building.TextureChunks.PairMeta(p_Bundle);
             foreach (var s_Chunk in p_Bundle.Chunks)
             {
                 // Create variant.
