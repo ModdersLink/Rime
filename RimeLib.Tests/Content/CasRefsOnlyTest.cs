@@ -1,9 +1,14 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using RimeLib.Content.Building;
 using RimeLib.Content.Frostbite2_0.Building;
 using RimeLib.Content.Frostbite2_0.Frostbite.Bundles;
+using RimeLib.Content.Frostbite2_0.Frostbite.Sb;
 using RimeLib.Content.Frostbite2_0.Mounting;
 using RimeLib.Frostbite.Core;
 using RimeLib.Frostbite.Db;
@@ -109,6 +114,65 @@ namespace RimeLib.Tests.Content
             var s_Rejected = Assert.Single(s_Report.Rejected);
             Assert.Equal("chunk", s_Rejected.Kind);
             Assert.Equal("converted from Frostbite2013_2 chunk", s_Rejected.Source);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void SliceOfANoncasChunkKeepsAPositiveRange(bool p_Compressed)
+        {
+            // An expansion level stores only the small mips of a texture: the last part of the chunk.
+            const uint c_RangeStart = 1000;
+            var s_Data = Bytes(5);
+            var s_Stored = p_Compressed ? CompressedBlock(s_Data) : s_Data;
+            var s_Path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+            File.WriteAllBytes(s_Path + ".sb", s_Stored);
+            try
+            {
+                var s_Id = new GUID(Guid.NewGuid());
+                s_Id.SetCompressionFlag(p_Compressed);
+                var s_Superbundle = new SuperbundleEntry("win32/levels/x/x", s_Path,
+                    new TableOfContents<SuperbundleLayout>(new SuperbundleLayout()));
+                var s_Bundle = (BundleManifest)RuntimeHelpers.GetUninitializedObject(typeof(BundleManifest));
+                s_Bundle.ContainedBundle = new BundleInfo();
+                var s_Slice = new BundleChunkEntry(Sha1.FromData(s_Stored),
+                    new BundleManifest.ChunkEntry(s_Id)
+                    {
+                        RangeStart = c_RangeStart,
+                        RangeEnd = c_RangeStart + (uint)s_Stored.Length,
+                        LogicalOffset = 65536
+                    }, 0, s_Superbundle, s_Bundle, null);
+
+                var (s_Manifest, _) = Build(GameContentMode.Embed, new HashSet<Sha1>(), p_B => p_B.WithChunk(s_Id,
+                    new ChunkVariant(s_Slice, s_Slice.RangeStart, s_Slice.RangeEnd, s_Slice.LogicalOffset, null, "x", "x")));
+
+                // The engine cuts [rangeStart, rangeEnd) out of the stored blob, whose size caps rangeEnd.
+                var s_Chunk = Assert.Single(s_Manifest.ChunkEntries!);
+                var s_Start = s_Chunk.RangeStart!.Value;
+                var s_End = System.Math.Min(s_Chunk.RangeEnd!.Value, s_Chunk.InlineData!.Length);
+                Assert.True(s_Start < s_End);
+                Assert.Equal(s_Stored, s_Chunk.InlineData[s_Start..s_End]);
+                Assert.Equal(65536, s_Chunk.LogicalOffset);
+                Assert.Equal(p_Compressed ? 0 : (int)c_RangeStart, s_Start);
+                Assert.Equal(s_Chunk.InlineData.Length, s_Chunk.Size);
+                Assert.Equal(Sha1.FromData(s_Chunk.InlineData), s_Chunk.Hash);
+            }
+            finally
+            {
+                File.Delete(s_Path + ".sb");
+            }
+        }
+
+        private static byte[] CompressedBlock(byte[] p_Data)
+        {
+            using var s_Zlib = new MemoryStream();
+            using (var s_Stream = new ZLibStream(s_Zlib, CompressionLevel.Optimal, true))
+                s_Stream.Write(p_Data);
+            var s_Block = new byte[8 + s_Zlib.Length];
+            BinaryPrimitives.WriteInt32BigEndian(s_Block, p_Data.Length);
+            BinaryPrimitives.WriteInt32BigEndian(s_Block.AsSpan(4), (int)s_Zlib.Length);
+            s_Zlib.ToArray().CopyTo(s_Block, 8);
+            return s_Block;
         }
 
         [Fact]
