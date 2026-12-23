@@ -280,18 +280,18 @@ public static class LevelTerrain
 
     static string Label(TerrainStrokeRequest p_Stroke) => $"Terrain stroke {p_Stroke.Id ?? "(no id)"}";
 
-    /// <summary>"x,z,r,amount;..." as dabs.</summary>
+    /// <summary>"x,z,r,amount;..." as dabs. A dab of a flatten stroke has the height that it moves toward as a fifth number.</summary>
     static List<TerrainDab> ParseDabs(TerrainStrokeRequest p_Stroke)
     {
         var s_Dabs = new List<TerrainDab>();
         foreach (var s_Dab in (p_Stroke.Dabs ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             var s_Parts = s_Dab.Split(',');
-            var s_Values = new float[4];
-            if (s_Parts.Length != 4 || !s_Parts.Select((p_P, i) => float.TryParse(p_P, NumberStyles.Float, CultureInfo.InvariantCulture, out s_Values[i])).All(p_Ok => p_Ok))
+            var s_Values = new float[s_Parts.Length];
+            if (s_Parts.Length is not (4 or 5) || !s_Parts.Select((p_P, i) => float.TryParse(p_P, NumberStyles.Float, CultureInfo.InvariantCulture, out s_Values[i])).All(p_Ok => p_Ok))
                 throw new BuildException(BuildError.InvalidInput, $"{Label(p_Stroke)} has the malformed dab '{s_Dab}'.", Field: "edits");
 
-            s_Dabs.Add(new TerrainDab(s_Values[0], s_Values[1], s_Values[2], s_Values[3]));
+            s_Dabs.Add(new TerrainDab(s_Values[0], s_Values[1], s_Values[2], s_Values[3], s_Parts.Length == 5 ? s_Values[4] : null));
         }
 
         return s_Dabs;
