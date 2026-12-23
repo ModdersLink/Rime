@@ -36,20 +36,17 @@ public class RiffFile
 			}
 		}
 
-
-		public uint TotalSize => (uint)Data.Length + 4;
-
 		public void Deserialize(RimeReader p_Reader)
 		{
 			Tag = p_Reader.ReadUInt32();
 			
-			var s_Size = p_Reader.ReadUInt32();
-			
-			var s_Align = ((uint)s_Size & 1);
-			if (s_Align != 0)
-				s_Size += s_Align;
+			// A program that wrote to a pipe leaves the size of the last chunk open.
+			var s_Size = System.Math.Min(p_Reader.ReadUInt32(), p_Reader.Length - p_Reader.Position);
 			
 			Data = p_Reader.ReadBytes((int) s_Size);
+			
+			if ((s_Size & 1) != 0 && p_Reader.Position < p_Reader.Length)
+				p_Reader.ReadByte();
 		}
 
 		public void Serialize(RimeWriter p_Writer)
@@ -117,15 +114,13 @@ public class RiffFile
 		var s_Size = p_Reader.ReadUInt32();
 		Type = p_Reader.ReadUInt32();
 
-		uint s_Offset = 0;
-		while (s_Offset < s_Size)
+		var s_End = System.Math.Min(p_Reader.Length, 8L + s_Size);
+		while (p_Reader.Position + 8 <= s_End)
 		{
 			var s_Chunk = new Chunk();
 			s_Chunk.Deserialize(p_Reader);
 
 			Chunks.Add(s_Chunk);
-			
-			s_Offset += s_Chunk.TotalSize;
 		}
 	}
 	
