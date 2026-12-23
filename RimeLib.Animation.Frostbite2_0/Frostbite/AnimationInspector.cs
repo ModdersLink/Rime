@@ -4,11 +4,12 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
 using RimeLib;
 using RimeLib.Animation;
 using RimeLib.Animation.EA.Types;
-using RimeLib.Animation.Frostbite2_0.EA.Compression.Curve;
-using RimeLib.Animation.Frostbite2_0.EA.Compression.DCT;
+using RimeLib.Animation.Frostbite2_0.EA.Compression.Vbr;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
@@ -26,7 +27,7 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
     /// storage whatever bank they came from, the first registration wins. Other keys go to bundle storage, the last
     /// registration wins.
     /// </summary>
-    public class AnimationInspector : IAnimationInspector
+    public partial class AnimationInspector : IAnimationInspector
     {
         public EngineType[] GetSupportedEngines() => new[] { EngineType.Frostbite2_0 };
 
@@ -58,7 +59,10 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
             public uint Key => Object.InstanceId.ReferenceIndex;
             public string Id => $"{Bank.ProjectId}:{Bank.Slot}:{Index}";
 
-            /// <summary>Every non-null key reference the record holds, found once when its bank loads.</summary>
+            /// <summary>The record as the bank stores it.</summary>
+            public RimeLib.Animation.EA.GenericData.Instance Stored => Bank.Assets!.Archive.Objects[Index];
+
+            /// <summary>Every non-null key reference the record holds.</summary>
             public List<Import> Imports { get; init; } = null!;
         }
 
@@ -79,13 +83,42 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
             public int? EnumerationValue { get; init; }
             public string? Package { get; init; }
 
-            /// <summary>Whether to list the package's records. Packages that only share the subject's bundle are loaded for key lookups.</summary>
+            /// <summary>Whether to list the package's records. Packages that only load with a bundle of the level are loaded for key lookups.</summary>
             public bool List { get; init; }
 
             public List<AnimationOwner> Owners { get; init; } = new();
         }
 
-        private sealed class Inspection
+        /// <summary>A parsed bank and every non-null key reference of each of its objects.</summary>
+        private sealed record LoadedBank(AssetBank Assets, List<List<Import>> Imports);
+
+        /// <summary>
+        /// The banks that earlier requests loaded, by the hash of their bytes. The static bank takes seconds to parse. The
+        /// banks go when the mounted game does.
+        /// </summary>
+        private static readonly ConditionalWeakTable<IEngineMounter, Dictionary<string, LoadedBank>> c_LoadedBanks = new();
+
+        /// <summary>
+        /// A record on the way to the clips of a weapon. The rest of the step only names where a clip was found: the chooser
+        /// of the weapon's branch, the layer of the outermost layers controller, the sequence and the inner layers controller
+        /// that adds the clip. Master is the sequence that gives a blend array its time, and whether this is the first clip of
+        /// that array. Class is the chooser of the weapon class's branch, in first person.
+        /// </summary>
+        private record struct Step(Record Record, Record? Chooser = null, (Record Layers, int Index)? Layer = null, (Record Record, bool Master)? Sequence = null,
+            Record? AddedIn = null, (Record Record, bool IsFirst)? Master = null, Record? Class = null);
+
+        /// <summary>Where a weapon plays a clip controller. A clip can have several views, layers and sequences.</summary>
+        private sealed class ClipUse(Record p_Chooser)
+        {
+            public Record Chooser { get; } = p_Chooser;
+            public List<string> Views { get; } = new();
+            public List<AnimationClipLayer> Layers { get; } = new();
+            public List<(Record Record, bool Master)> Sequences { get; } = new();
+            public HashSet<(Record Record, bool IsFirst)> Masters { get; } = new();
+            public Record? AddedIn { get; set; }
+        }
+
+        private sealed partial class Inspection
         {
             private const uint c_StaticKeyBit = 0x80000;
             private const int c_NullAssetId = -1;
@@ -94,6 +127,10 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
 
             // Animatable::getControllerTiming converts controller ticks to seconds at this rate.
             private const float c_TicksPerSecond = 60.0f;
+            private const uint c_AdditiveBlend = 1;
+
+            /// <summary>Holds the third-person motions of a weapon that fires single shots.</summary>
+            private const string c_SingleShots = "MP_SingleFire_ContextDatabase";
 
             private static readonly int c_OnAnimatableCreated = unchecked((int)Utils.HashQuick("OnAnimatableCreated"));
 
@@ -112,7 +149,7 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
             private readonly Dictionary<int, fb.AntProjectAsset> m_ActiveProjects = new();
             private readonly Dictionary<(int, int), fb.AntPackageAsset?> m_Slots = new();
             private readonly Dictionary<(int, int), Bank> m_Banks = new();
-            private readonly Dictionary<string, (AntBankFile.Location Location, AssetBank? Assets, string? Error)> m_Blobs =
+            private readonly Dictionary<string, (AntBankFile.Location Location, LoadedBank? Bank, string? Error)> m_Blobs =
                 new(StringComparer.OrdinalIgnoreCase);
 
             private readonly Dictionary<uint, List<Record>> m_ByKey = new();
@@ -121,6 +158,12 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
             private readonly Dictionary<Type, PropertyInfo[]> m_Properties = new();
             private readonly Dictionary<Record, (int Down, int Up)> m_Expanded = new();
             private readonly List<string> m_Notes = new();
+
+            /// <summary>The clip controllers that the subject's weapons can reach, those of the weapon and those it shares with others.</summary>
+            private readonly HashSet<Record> m_Reached = new();
+
+            /// <summary>The names of the signals that the subject never sets.</summary>
+            private readonly HashSet<string> m_NeverSet = new();
 
             public Inspection(IEngineMounter p_Mounter, AnimationInspectionRequest p_Request)
             {
@@ -146,6 +189,12 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
                     p_Error = $"Subject partition '{m_Request.Subject}' is not mounted.";
                     return null;
                 }
+
+                if (!Sets(s_Subject, fb.AnimatedFireEnum.AnimatedFireHoldAndRelease, fb.AnimatedFireEnum.AnimatedFireDelayedSingleShot))
+                    m_NeverSet.Add("Game.Weapon.FireHoldAndRelease");
+
+                if (!Sets(s_Subject, fb.AnimatedFireEnum.AnimatedFireSingle))
+                    m_NeverSet.Add("Game.Weapon.FireSingle");
 
                 var s_MountsBundles = !string.IsNullOrWhiteSpace(m_Request.Configuration);
 
@@ -242,7 +291,7 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
                     .ToList();
 
                 return new AnimationInspection(m_Request, m_Projects, s_Packages, s_Rows, s_Nodes, s_Actors.Select(p_Actor => p_Actor.Actor).ToList(),
-                    s_Weapons, m_Notes);
+                    s_Weapons, s_Weapons.Count > 0 ? WeaponActions.English : null, m_Notes);
             }
 
             /// <summary>
@@ -296,9 +345,14 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
             /// weapon's enumerators to the specific weapon and weapon class game states, and an IndexChooserController
             /// plays ChoiceAssetList[value] of the game state it reads. So from each view's root controller this follows
             /// every reference, except that a chooser on one of the two game states continues only with the weapon's
-            /// branch, and state flow conditions on the two game states are evaluated with the weapon's values. A weapon
-            /// clip is a clip controller reached through the branch of a specific weapon chooser. Conditions on other game
-            /// states, which gameplay sets at runtime, are not evaluated.
+            /// branch, a context database only with the entries for the weapon's values, and a state flow only from its
+            /// start node along the transitions that the weapon can take. A weapon clip is a clip controller
+            /// reached through the branch of a specific weapon chooser, or through the context database of the single shots
+            /// in third person, which has a clip for each weapon class and stance. Conditions on other game states, which
+            /// gameplay sets at runtime, are not evaluated, except that a weapon without the fire type of a signal never sets
+            /// that signal.
+            /// The soldier's own movement in first person, such as a crawl or a vault, is chosen by the weapon class alone and
+            /// added to the pose of the weapon. Those clips are listed too (<see cref="IsMovement"/>).
             /// </summary>
             private AnimationWeapon Weapon(Record p_Weapon, int? p_AssetId, List<(AnimationActor Actor, Record? Root)> p_Actors)
             {
@@ -321,28 +375,24 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
                     return new AnimationWeapon(p_Weapon.Id, p_AssetId, s_Weapon.Value, s_Class?.Value, s_Clips);
                 }
 
-                var s_Choices = new Dictionary<uint, int> { [s_Weapon.GameState] = s_Weapon.Value };
-
-                if (s_Class is { } s_WeaponClass)
-                    s_Choices[s_WeaponClass.GameState] = s_WeaponClass.Value;
-
-                var s_Found = new Dictionary<Record, (Record Chooser, List<string> Views, List<AnimationClipLayer> Layers)>();
-                var s_Order = new List<Record>();
+                var s_Choices = Choices(s_Asset);
+                var s_Found = new OrderedDictionary<Record, ClipUse>();
+                var s_Nodes = new HashSet<Record>();
 
                 foreach (var (s_Actor, s_Root) in p_Actors.Where(p_Actor => p_Actor.Root != null))
                 {
                     // Each record is visited once outside and once inside a weapon branch, in each layer of the
-                    // outermost layers controller on the path. The chooser and the layer travel along only to name where
-                    // a clip was found.
-                    var s_Seen = new HashSet<(Record, bool, (Record, int)?)>();
-                    var s_Stack = new Stack<(Record Record, Record? Chooser, (Record Layers, int Index)? Layer)>();
-                    s_Stack.Push((s_Root!, null, null));
+                    // outermost layers controller on the path, under each sequence, in each inner layers controller
+                    // that adds it and under each master.
+                    var s_Seen = new HashSet<(Record, bool, (Record, int)?, (Record, bool)?, Record?, (Record, bool)?, bool)>();
+                    var s_Stack = new Stack<Step>();
+                    s_Stack.Push(new Step(s_Root!));
 
-                    while (s_Stack.TryPop(out var s_Item))
+                    while (s_Stack.TryPop(out var s_Step))
                     {
-                        var (s_Record, s_Chooser, s_Layer) = s_Item;
+                        var s_Record = s_Step.Record;
 
-                        if (!s_Seen.Add((s_Record, s_Chooser != null, s_Layer)))
+                        if (!s_Seen.Add((s_Record, s_Step.Chooser != null, s_Step.Layer, s_Step.Sequence, s_Step.AddedIn, s_Step.Master, s_Step.Class != null)))
                             continue;
 
                         if (!Enterable(s_Record.Object, s_Choices))
@@ -350,73 +400,213 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
 
                         if (s_Record.Object is ant.ClipControllerAsset)
                         {
-                            if (s_Chooser == null)
+                            m_Reached.Add(s_Record);
+
+                            if ((s_Step.Chooser ?? (IsMovement(s_Record, s_Step.Class) ? s_Step.Class : null)) is not { } s_ClipChooser)
                                 continue;
 
                             if (!s_Found.TryGetValue(s_Record, out var s_Use))
-                            {
-                                s_Found[s_Record] = s_Use = (s_Chooser, new List<string>(), new List<AnimationClipLayer>());
-                                s_Order.Add(s_Record);
-                            }
+                                s_Found[s_Record] = s_Use = new ClipUse(s_ClipChooser);
+
+                            s_Use.AddedIn ??= s_Step.AddedIn;
 
                             if (!s_Use.Views.Contains(s_Actor.View))
                                 s_Use.Views.Add(s_Actor.View);
 
-                            if (s_Layer is var (s_Layers, s_LayerIndex) && Single(((ant.LayersControllerAsset)s_Layers.Object).ControllerAssets[s_LayerIndex]) is { } s_LayerEntry
+                            if (s_Step.Layer is var (s_Layers, s_LayerIndex) && Single(((ant.LayersControllerAsset)s_Layers.Object).ControllerAssets[s_LayerIndex]) is { } s_LayerEntry
                                 && !s_Use.Layers.Any(p_Layer => p_Layer.View == s_Actor.View && p_Layer.Layers == s_Layers.Id && p_Layer.Index == s_LayerIndex))
                                 s_Use.Layers.Add(new AnimationClipLayer(s_Actor.View, s_Layers.Id, AssetIdOf(s_Layers), s_LayerIndex, s_LayerEntry.Id));
+
+                            if (s_Step.Sequence is { } s_Timing && !s_Use.Sequences.Contains(s_Timing))
+                                s_Use.Sequences.Add(s_Timing);
+
+                            if (s_Step.Master is { } s_ArrayMaster)
+                                s_Use.Masters.Add(s_ArrayMaster);
 
                             continue;
                         }
 
-                        if (s_Layer == null && s_Record.Object is ant.LayersControllerAsset s_Outer)
+                        if (s_Step.Layer == null && s_Record.Object is ant.LayersControllerAsset s_Outer)
                         {
                             for (var i = 0; i < s_Outer.ControllerAssets.Count; ++i)
                             {
                                 if (Single(s_Outer.ControllerAssets[i]) is { } s_OuterEntry)
-                                    s_Stack.Push((s_OuterEntry, s_Chooser, (s_Record, i)));
+                                    s_Stack.Push(s_Step with { Record = s_OuterEntry, Layer = (s_Record, i), AddedIn = null });
                             }
-                        
+
                             continue;
                         }
 
-                        if (s_Record.Object is ant.IndexChooserControllerAsset s_Index && !s_Index.IndexAsset.IsNullRef
-                            && s_Choices.TryGetValue(s_Index.IndexAsset.ReferenceId.ReferenceIndex, out var s_Value))
+                        if (s_Record.Object is ant.IndexChooserControllerAsset s_Index && TryChoose(s_Index, s_Choices, out var s_Branch))
                         {
-                            var s_Inner = s_Index.IndexAsset.ReferenceId.ReferenceIndex == s_Weapon.GameState ? s_Record : s_Chooser;
+                            var s_Chooser = s_Index.IndexAsset.ReferenceId.ReferenceIndex == s_Weapon.GameState ? s_Record : s_Step.Chooser;
 
-                            if (s_Value >= 0 && s_Value < s_Index.ChoiceAssetList.Count && Single(s_Index.ChoiceAssetList[s_Value]) is { } s_Branch)
-                                s_Stack.Push((s_Branch, s_Inner, s_Layer));
+                            if (s_Branch != null)
+                            {
+                                var s_IsClass = s_Actor.View == "firstPerson" && s_Index.IndexAsset.ReferenceId.ReferenceIndex == s_Class?.GameState;
+                                s_Stack.Push(s_Step with { Record = s_Branch, Chooser = s_Chooser, Class = s_IsClass ? s_Record : s_Step.Class });
+                            }
 
                             continue;
                         }
+
+                        if (s_Record.Object is ant.ContextDatabaseAsset s_Database)
+                        {
+                            foreach (var s_Entry in s_Database.EntryAssets.OfType<ant.EntryAsset>().Where(p_Entry => Selectable(s_Database, p_Entry, s_Choices)))
+                            {
+                                if (Single(s_Entry.Asset) is { } s_Selected)
+                                    s_Stack.Push(s_Step with { Record = s_Selected, Chooser = s_Database.ObjectName == c_SingleShots ? s_Record : s_Step.Chooser, AddedIn = null });
+                            }
+
+                            continue;
+                        }
+
+                        if (s_Record.Object is ant.ActorControllerAsset)
+                        {
+                            s_Step.Sequence = (s_Record, false);
+                        }
+                        else if (s_Record.Object is ant.SignalBlendArrayControllerAsset s_BlendArray && Single(s_BlendArray.MasterController) is { } s_Master)
+                        {
+                            s_Step.Sequence = (s_Master, true);
+                            s_Step.Master ??= (s_Master, true);
+                        }
+                        else if (s_Record.Object is ant.StateFlowNodeControllerAsset)
+                        {
+                            s_Nodes.Add(s_Record);
+                        }
+
+                        // Below these the clip depends on the weapon alone, so the layers controller always adds this clip.
+                        if (s_Record.Object is not (ant.SequenceContainerAsset or ant.ActorControllerAsset))
+                            s_Step.AddedIn = null;
+
+                        if (s_Record.Object is ant.StateFlowControllerAsset s_Flow)
+                        {
+                            if (Single(s_Flow.StartNode) is { } s_Start)
+                                s_Stack.Push(s_Step with { Record = s_Start });
+
+                            continue;
+                        }
+
+                        var s_NeverTaken = s_Record.Object is ant.StateFlowNodeControllerAsset s_Node ? NeverTaken(s_Node, s_Choices) : [];
 
                         foreach (var s_Import in s_Record.Imports)
                         {
-                            if (Targets(s_Import) is [var s_Target] && s_Target.Object is not ant.AnimationAsset)
-                                s_Stack.Push((s_Target, s_Chooser, s_Layer));
+                            if (Targets(s_Import) is not [var s_Target] || s_Target.Object is ant.AnimationAsset || s_NeverTaken.Contains(s_Target))
+                                continue;
+
+                            var s_IsLater = s_Record.Object is ant.BlendArrayAsset { Items: [{ } s_First, ..] } && Single(s_First.Clip) != s_Target;
+
+                            s_Stack.Push(s_Step with
+                            {
+                                Record = s_Target,
+                                AddedIn = Adds(s_Record, s_Target) ? s_Record : s_Step.AddedIn,
+                                Master = s_IsLater && s_Step.Master is { } s_Outermost ? (s_Outermost.Record, false) : s_Step.Master
+                            });
                         }
                     }
                 }
 
-                foreach (var s_Controller in s_Order)
+                var s_NodeSequences = s_Nodes.ToDictionary(p_Node => p_Node, p_Node => PlayedSequences(p_Node, s_Choices));
+                var s_Returns = Returns(s_NodeSequences, s_Choices);
+                var s_Masters = s_Found.Values.SelectMany(p_Use => p_Use.Sequences).Where(p_Timing => p_Timing.Master).Select(p_Timing => p_Timing.Record).ToHashSet();
+
+                foreach (var (s_Controller, s_Use) in s_Found)
                 {
-                    var (s_Chooser, s_Views, s_ClipLayers) = s_Found[s_Controller];
+                    var s_FirstPerson = s_Use.Views.Contains("firstPerson");
+                    var s_Sequences = s_Use.Sequences.Select(p_Timing => SequenceOf(p_Timing.Record, p_Timing.Master, s_FirstPerson, s_Controller, s_Returns))
+                        .OfType<AnimationSequence>().ToList();
+                    Keep(m_Played, s_Controller, s_Sequences.Where(p_Sequence => !s_Masters.Contains(RecordOf(p_Sequence.Id))));
+                    Keep(m_Masters, s_Controller, s_Use.Masters.Where(p_Master => p_Master.IsFirst || m_Played[s_Controller].Count == 0)
+                        .Select(p_Master => MasterTimes(p_Master.Record, s_FirstPerson, s_Returns)).OfType<AnimationSequence>());
 
                     Expand(s_Controller, 1, 0);
-                    Expand(s_Chooser, 0, 0);
+                    Expand(s_Use.Chooser, 0, 0);
 
-                    foreach (var s_ClipLayer in s_ClipLayers)
+                    foreach (var s_ClipLayer in s_Use.Layers)
                     {
                         Expand(RecordOf(s_ClipLayer.Layers), 0, 0);
                         Expand(RecordOf(s_ClipLayer.Node), 0, 0);
                     }
 
-                    var s_Seconds = ((ant.ClipControllerAsset)s_Controller.Object).NumTicks / c_TicksPerSecond;
-                    s_Clips.Add(new AnimationWeaponClip(s_Controller.Id, AssetIdOf(s_Controller), s_Chooser.Id, s_Seconds, s_Views, s_ClipLayers));
+                    var s_Clip = (ant.ClipControllerAsset)s_Controller.Object;
+                    var s_Seconds = s_Clip.NumTicks / c_TicksPerSecond;
+                    var s_Additive = Single(s_Clip.Anim)?.Object is ant.AnimationAsset { Additive: true };
+                    var (s_Action, s_Attachment, s_Stance) = IsMovement(s_Controller, s_Use.Chooser)
+                        ? (WeaponActions.Movement(s_Use.Chooser.Object.ObjectName, s_Controller.Object.ObjectName), null, null)
+                        : WeaponActions.Of(s_Use.Chooser.Object.ObjectName, s_Controller.Object.ObjectName);
+                    // An additive clip without its layers shows a broken soldier. The crawls need a soldier who lies, layers or not.
+                    var s_Alone = s_Additive && (WeaponActions.IsCrawl(s_Action)
+                        || (s_Use.AddedIn == null && !s_Use.Layers.Any(p_Layer => Adds(RecordOf(p_Layer.Layers), RecordOf(p_Layer.Node)))));
+                    s_Clips.Add(new AnimationWeaponClip(s_Controller.Id, s_Alone ? null : AssetIdOf(s_Controller), s_Use.Chooser.Id, s_Seconds, s_Use.Views, s_Use.Layers,
+                        s_Action, s_Attachment, s_Stance, s_Sequences, s_Additive && s_Use.AddedIn != null ? AssetIdOf(s_Use.AddedIn) : null));
                 }
 
+                m_CycleBlend ??= BlendInto(s_NodeSequences, s_Choices, s_Clips.Where(p_Clip => p_Clip.Action == "cycle" && p_Clip.Views.Contains("thirdPerson")));
+
+                // Between the start and the release of a throw, the first-person fire clip plays while the trigger is held.
+                if (s_Clips.Any(p_Clip => p_Clip.Action == "throwStart" && p_Clip.Views.Contains("firstPerson")))
+                    s_Clips = s_Clips.Select(p_Clip => p_Clip.Action == "fire" ? p_Clip with { Action = "throwHold" } : p_Clip).ToList();
+
                 return new AnimationWeapon(p_Weapon.Id, p_AssetId, s_Weapon.Value, s_Class?.Value, s_Clips);
+            }
+
+            /// <summary>
+            /// Whether a clip controller is a motion of the soldier that the chooser of a weapon class adds to the pose of the
+            /// weapon. A single pose is none, except the one that lowers the weapon. Only the static bank stays loaded, so a weapon
+            /// can replace only its controllers.
+            /// </summary>
+            private bool IsMovement(Record p_Controller, Record? p_Class) =>
+                p_Class?.Object is ant.IndexChooserControllerAsset { IndexAsset.IsNullRef: false } && p_Controller.Object is ant.ClipControllerAsset s_Clip
+                && s_Clip.InstanceId.IsStaticReference && (s_Clip.NumTicks * s_Clip.FPSScale > 1 || WeaponActions.IsMovementPose(s_Clip.ObjectName))
+                && Single(s_Clip.Anim)?.Object is ant.AnimationAsset { Additive: true }
+                && WeaponActions.Movement(p_Class.Object.ObjectName, s_Clip.ObjectName) != null;
+
+            private Dictionary<uint, int> Choices(AnimationWeapon p_Weapon) => Choices((ant.WeaponAsset)RecordOf(p_Weapon.Node).Object);
+
+            /// <summary>The value of each game state that the weapon sets.</summary>
+            private Dictionary<uint, int> Choices(ant.WeaponAsset p_Weapon)
+            {
+                var s_Choices = new Dictionary<uint, int>();
+
+                foreach (var s_Value in new[] { EnumeratorValue(p_Weapon.WeaponEnum), EnumeratorValue(p_Weapon.WeaponClassEnum) })
+                {
+                    if (s_Value is { } s_Enumerator)
+                        s_Choices[s_Enumerator.GameState] = s_Enumerator.Value;
+                }
+
+                return s_Choices;
+            }
+
+            /// <summary>
+            /// Whether the weapon's game state values decide what a chooser plays. The branch is null when the chooser has none
+            /// for the value.
+            /// </summary>
+            private bool TryChoose(ant.IndexChooserControllerAsset p_Chooser, Dictionary<uint, int> p_Choices, out Record? p_Branch)
+            {
+                p_Branch = null;
+
+                if (p_Chooser.IndexAsset.IsNullRef || !p_Choices.TryGetValue(p_Chooser.IndexAsset.ReferenceId.ReferenceIndex, out var s_Value))
+                    return false;
+
+                if (s_Value >= 0 && s_Value < p_Chooser.ChoiceAssetList.Count)
+                    p_Branch = Single(p_Chooser.ChoiceAssetList[s_Value]);
+
+                return true;
+            }
+
+            /// <summary>Whether a record is a layers controller that adds the controller to the layers below it.</summary>
+            private bool Adds(Record p_Layers, Record p_Controller)
+            {
+                if (p_Layers.Object is not ant.LayersControllerAsset s_Layers)
+                    return false;
+
+                for (var i = 0; i < s_Layers.ControllerAssets.Count && i < s_Layers.BlendModes.Count; ++i)
+                {
+                    if (s_Layers.BlendModes[i] == c_AdditiveBlend && Single(s_Layers.ControllerAssets[i]) == p_Controller)
+                        return true;
+                }
+
+                return false;
             }
 
             /// <summary>
@@ -433,19 +623,93 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
                 _ => true,
             };
 
-            private bool Passes(IdRefArray<ant.BoolAsset> p_Conditions, bool p_Required, Dictionary<uint, int> p_Choices)
+            /// <summary>
+            /// The transitions of a state flow node that an earlier transition always comes before. The engine takes the first
+            /// open one (StateFlowNodeController::GetTicksRemainingToBranch), so a transition never runs when an earlier one
+            /// without a branch window needs only conditions that it needs as well. The defibrillator has such a transition
+            /// before the one of the throw motions.
+            /// </summary>
+            private HashSet<Record> NeverTaken(ant.StateFlowNodeControllerAsset p_Node, Dictionary<uint, int> p_Choices)
             {
-                foreach (var s_Condition in p_Conditions)
+                var s_NeverTaken = new HashSet<Record>();
+                var s_Earlier = new List<HashSet<(Record?, bool)>>();
+
+                foreach (var s_Reference in p_Node.Transitions)
                 {
-                    if (Single(s_Condition)?.Object is not ant.EnumerationEnumeratorPair s_Pair || EnumeratorValue(s_Pair) is not { } s_Enumerator
-                        || !p_Choices.TryGetValue(s_Enumerator.GameState, out var s_Value))
+                    if (Single(s_Reference) is not { Object: ant.StateFlowTransitionAsset s_Transition } s_Record || !Enterable(s_Transition, p_Choices)
+                        || Single(s_Transition.To)?.Object is not ant.StateFlowNodeControllerAsset s_To || !Enterable(s_To, p_Choices))
                         continue;
 
-                    if ((s_Value == s_Enumerator.Value) != p_Required)
+                    var s_Conditions = Undecided(s_Transition.ConditionsRequiredTrue, true, p_Choices)
+                        .Concat(Undecided(s_Transition.ConditionsRequiredFalse, false, p_Choices))
+                        .Concat(Undecided(s_To.EntryConditionsRequiredTrue, true, p_Choices))
+                        .Concat(Undecided(s_To.EntryConditionsRequiredFalse, false, p_Choices)).ToHashSet();
+
+                    if (s_Earlier.Any(p_Conditions => p_Conditions.IsSubsetOf(s_Conditions)))
+                        s_NeverTaken.Add(s_Record);
+                    else if (s_Transition.BranchWindowTypeAsset.IsNullRef && !s_To.IsConduit && Single(s_To.SubjectController)?.Object is not ant.StateFlowControllerAsset)
+                        s_Earlier.Add(s_Conditions);
+                }
+
+                return s_NeverTaken;
+            }
+
+            /// <summary>
+            /// Whether a context database can select an entry with the weapon's game state values. A field of the bitmap
+            /// type holds one bit for each value of its game state. Other fields are not evaluated.
+            /// </summary>
+            private static bool Selectable(ant.ContextDatabaseAsset p_Database, ant.EntryAsset p_Entry, Dictionary<uint, int> p_Choices)
+            {
+                const int c_Bitmap = 2;
+
+                foreach (var (s_Field, s_Cell) in p_Database.FieldDescriptionAssets.Zip(p_Entry.Cells))
+                {
+                    if (s_Field is ant.FieldDescriptionAsset { FieldType: c_Bitmap, IsMetadata: false, AutoShiftEnumsForBitmap: true } s_Description
+                        && !s_Description.GameStateDriverAsset0.IsNullRef
+                        && p_Choices.TryGetValue(s_Description.GameStateDriverAsset0.ReferenceId.ReferenceIndex, out var s_Value)
+                        && s_Cell is ant.CellAsset s_Bits && (s_Bits.Int0 >> s_Value & 1) == 0)
                         return false;
                 }
 
                 return true;
+            }
+
+            private bool Passes(IdRefArray<ant.BoolAsset> p_Conditions, bool p_Required, Dictionary<uint, int> p_Choices)
+            {
+                foreach (var s_Condition in p_Conditions)
+                {
+                    if (Read(Single(s_Condition), p_Choices) is { } s_Value && s_Value != p_Required)
+                        return false;
+                }
+
+                return true;
+            }
+
+            /// <summary>The conditions, each with the value it needs, that the weapon's game state values do not decide.</summary>
+            private IEnumerable<(Record? Condition, bool Required)> Undecided(IdRefArray<ant.BoolAsset> p_Conditions, bool p_Required, Dictionary<uint, int> p_Choices) =>
+                p_Conditions.Select(p_Condition => Single(p_Condition)).Where(p_Condition => Read(p_Condition, p_Choices) == null).Select(p_Condition => (p_Condition, p_Required));
+
+            /// <summary>What a condition reads with the weapon's values, or null when they do not decide it.</summary>
+            private bool? Read(Record? p_Condition, Dictionary<uint, int> p_Choices)
+            {
+                if (p_Condition != null && m_NeverSet.Contains(p_Condition.Object.ObjectName))
+                    return false;
+
+                return p_Condition?.Object is ant.EnumerationEnumeratorPair s_Pair && EnumeratorValue(s_Pair) is { } s_Enumerator
+                    && p_Choices.TryGetValue(s_Enumerator.GameState, out var s_Value) ? s_Value == s_Enumerator.Value : null;
+            }
+
+            /// <summary>
+            /// Whether the weapon of a partition can have one of the fire types, which decide the signal that it sets when it
+            /// fires (AnimatedSoldierWeapon). True for a partition without a weapon.
+            /// </summary>
+            private static bool Sets(DatabasePartitionBase p_Partition, params fb.AnimatedFireEnum[] p_Types)
+            {
+                var s_Types = p_Partition.Instances.OfType<fb.SoldierWeaponData>().SelectMany(p_Data => p_Data.WeaponStates).Select(p_State => p_State.AnimatedFireType)
+                    .Concat(p_Partition.Instances.OfType<fb.WeaponAnimatedFireTypeModifier>().Select(p_Modifier => p_Modifier.AnimatedFireType))
+                    .Concat(p_Partition.Instances.OfType<fb.WeaponAnimationConfigurationModifier>().Select(p_Modifier => p_Modifier.AnimatedFireType)).ToList();
+
+                return s_Types.Count == 0 || s_Types.Any(p_Types.Contains);
             }
 
             /// <summary>The key of an enumerator pair's game state and the value of its enumerator.</summary>
@@ -650,14 +914,17 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
                     });
                 }
 
-                // Bundle packages load with the bundle that carries them, with no reference from the subject.
+                // Bundle packages load with the bundle that carries them, with no reference from the subject. The weapons can be
+                // in the bundle of the level and the soldier's own motions in the bundle of the game mode.
                 var s_Prefix = new AnimationBankCodec().PackagePrefix;
+                var s_LevelFolder = BundleNames.Engine(m_Request.Level[..(m_Request.Level.LastIndexOf('/') + 1)]);
 
                 foreach (var s_Bundle in m_Mounter.GetMountedBundles())
                 {
                     var s_Partitions = m_Mounter.GetPartitionsInBundle(s_Bundle).ToList();
 
-                    if (!s_Partitions.Contains(m_Request.Subject, StringComparer.OrdinalIgnoreCase))
+                    if (!s_Bundle.StartsWith(s_LevelFolder, StringComparison.OrdinalIgnoreCase)
+                        && !s_Partitions.Contains(m_Request.Subject, StringComparer.OrdinalIgnoreCase))
                         continue;
 
                     foreach (var s_Name in s_Partitions.Where(p_Name => p_Name.StartsWith(s_Prefix, StringComparison.OrdinalIgnoreCase)))
@@ -681,7 +948,7 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
 
                 if (p_Reference.Package != null)
                 {
-                    var s_Reason = p_Reference.List ? null : $"Shares bundle {p_Reference.Instance} with the subject. Loaded for key lookups, not listed.";
+                    var s_Reason = p_Reference.List ? null : $"In bundle {p_Reference.Instance}. Loaded for key lookups, not listed.";
 
                     s_Resolution = p_Slot is { } s_PackageSlot
                         ? GetBank(p_ProjectId!.Value, s_PackageSlot) is { Assets: not null }
@@ -847,14 +1114,14 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
                 if (!m_Blobs.TryGetValue(s_Package.Name, out var s_Blob))
                 {
                     var s_Location = AntBankFile.Locate(m_Mounter, s_Package.Name.ToLowerInvariant());
-                    AssetBank? s_Assets = null;
+                    LoadedBank? s_Loaded = null;
                     var s_Error = s_Location.Error;
 
                     if (s_Location.Data != null)
                     {
                         try
                         {
-                            s_Assets = AntBankFile.Load(s_Location.Data);
+                            s_Loaded = LoadBank(s_Location.Data);
                         }
                         catch (Exception s_Ex)
                         {
@@ -862,25 +1129,39 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
                         }
                     }
 
-                    s_Blob = (s_Location, s_Assets, s_Error);
+                    s_Blob = (s_Location, s_Loaded, s_Error);
                     m_Blobs[s_Package.Name] = s_Blob;
                 }
 
                 var s_Static = s_Blob.Location.Data != null && PackageKind(s_Blob.Location.Data) == fb.AntPackagingType.AntPackagingType_Static;
-                var s_Objects = s_Blob.Assets?.Objects ?? new List<AntObject>();
+                var s_Objects = s_Blob.Bank?.Assets.Objects ?? new List<AntObject>();
                 var s_StaticKeyed = s_Objects.FindIndex(p_Object => (p_Object.InstanceId.ReferenceIndex & c_StaticKeyBit) != 0);
 
                 s_Bank = new Bank
                 {
-                    ProjectId = p_ProjectId, Slot = p_Slot, Package = s_Package, Location = s_Blob.Location, Assets = s_Blob.Assets,
+                    ProjectId = p_ProjectId, Slot = p_Slot, Package = s_Package, Location = s_Blob.Location, Assets = s_Blob.Bank?.Assets,
                     Error = s_Blob.Error, Static = s_Static, OrdinalLimit = s_StaticKeyed < 0 ? s_Objects.Count : s_StaticKeyed,
                 };
 
                 for (var i = 0; i < s_Objects.Count; ++i)
-                    s_Bank.Records.Add(new Record { Bank = s_Bank, Index = i, Object = s_Objects[i], Imports = Imports(s_Objects[i], "").ToList() });
+                    s_Bank.Records.Add(new Record { Bank = s_Bank, Index = i, Object = s_Objects[i], Imports = s_Blob.Bank!.Imports[i] });
 
                 m_Banks[(p_ProjectId, p_Slot)] = s_Bank;
                 IndexBank(s_Bank);
+
+                return s_Bank;
+            }
+
+            private LoadedBank LoadBank(byte[] p_Data)
+            {
+                var s_Loaded = c_LoadedBanks.GetOrCreateValue(m_Mounter);
+                var s_Hash = Convert.ToHexString(SHA256.HashData(p_Data));
+
+                if (!s_Loaded.TryGetValue(s_Hash, out var s_Bank))
+                {
+                    var s_Assets = AntBankFile.Load(p_Data);
+                    s_Loaded[s_Hash] = s_Bank = new LoadedBank(s_Assets, s_Assets.Objects.Select(p_Object => Imports(p_Object, "").ToList()).ToList());
+                }
 
                 return s_Bank;
             }
@@ -978,47 +1259,17 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
                     return null;
 
                 var s_Codec = System.Text.Encoding.ASCII.GetString(BitConverter.GetBytes(BinaryPrimitives.ReverseEndianness(s_Animation.CodecType))).TrimEnd();
-                var s_Cycle = p_Object.GetType().GetProperty("Cycle")?.GetValue(p_Object) as bool?;
+                var s_Cycle = p_Object is ant.VbrAnimationAsset s_VbrClip
+                    ? ((VbrFlags)s_VbrClip.Flags).HasFlag(VbrFlags.Cycle)
+                    : p_Object.GetType().GetProperty("Cycle")?.GetValue(p_Object) as bool?;
                 string s_Payload;
                 string? s_Detail = null;
                 int? s_Frames = null;
 
                 try
                 {
-                    switch (p_Object)
-                    {
-                        case ant.DctAnimationAsset s_Dct:
-                            s_Frames = new Decompressor().Decode(s_Dct).Length;
-                            s_Payload = "decoded";
-                            break;
-
-                        case ant.CurveAnimationAsset s_Curve:
-                            var s_Decoded = CurveCodec.Decode(s_Curve);
-                            s_Payload = "decoded";
-                            if (!s_Decoded.KeyTimesAccounted)
-                                s_Detail = "The Keys array does not account for every group's key count.";
-                            break;
-
-                        case ant.RawAnimationAsset s_Raw:
-                            s_Payload = Samples(s_Raw.Data.Count, s_Raw.QuatCount, s_Raw.Vec3Count, s_Raw.FloatCount, s_Raw.NumKeys, out s_Detail);
-                            s_Frames = (int)s_Raw.NumKeys;
-                            break;
-
-                        case ant.FrameAnimationAsset s_Frame:
-                            s_Payload = Samples(s_Frame.Data.Count, s_Frame.QuatCount, s_Frame.Vec3Count, s_Frame.FloatCount, 1, out s_Detail);
-                            s_Frames = 1;
-                            break;
-
-                        case ant.VbrAnimationAsset:
-                            s_Payload = "notDecoded";
-                            s_Detail = "Rime reads the constants of a Vbr clip but not its key stream.";
-                            break;
-
-                        default:
-                            s_Payload = "notDecoded";
-                            s_Detail = $"Rime has no decoder for {p_Object.GetType().Name}.";
-                            break;
-                    }
+                    s_Frames = ClipSampler.Keys(s_Animation).KeyTimes.Length;
+                    s_Payload = "decoded";
                 }
                 catch (Exception s_Ex)
                 {
@@ -1028,14 +1279,6 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
 
                 return new AnimationClip(s_Codec, s_Animation.AnimId, s_Animation.EndFrame, s_Animation.TrimOffset, s_Animation.Additive, s_Cycle,
                     s_Payload, s_Detail, s_Frames);
-            }
-
-            /// <summary>Uncompressed clips store every vector channel padded to four floats, as the DCT codec unpacks them.</summary>
-            private static string Samples(int p_Count, uint p_Quats, uint p_Vectors, uint p_Floats, uint p_Keys, out string? p_Detail)
-            {
-                var s_Expected = (long)(p_Quats * 4 + p_Vectors * 4 + p_Floats) * p_Keys;
-                p_Detail = p_Count == s_Expected ? null : $"{p_Count} floats for {p_Keys} key(s), expected {s_Expected}.";
-                return p_Count == s_Expected ? "decoded" : "sizeMismatch";
             }
 
             private AnimationPackage Package(Bank p_Bank)
