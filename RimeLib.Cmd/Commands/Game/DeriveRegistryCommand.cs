@@ -26,6 +26,7 @@ namespace RimeLib.Cmd.Commands.Game
         public string? RegistryPartition { get; set; }
 
         private RegistryDeriver m_Deriver = null!;
+        private Dictionary<string, HashSet<string>> m_ReferencedBy = null!;
 
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
         {
@@ -45,6 +46,7 @@ namespace RimeLib.Cmd.Commands.Game
 
             m_Deriver = new RegistryDeriver(s_Mounter, ((GameContext)p_Context).Partitions.Reader);
             var s_Result = m_Deriver.Derive(s_Root, RegistryPartition, p_Writer);
+            m_ReferencedBy = m_Deriver.ReferencedBy();
             var s_Closure = s_Result.Closure;
             if (s_Closure.Registries.Count == 0)
             {
@@ -139,7 +141,7 @@ namespace RimeLib.Cmd.Commands.Game
                 p_Entry.Partition,
                 p_Entry.Key,
                 Flags = s_Flags == null ? null : string.Join(" ", s_Flags),
-                ReferencedBy = m_Deriver.ReferencedBy.GetValueOrDefault(p_Entry.Key)?.Take(10).ToList(),
+                ReferencedBy = m_ReferencedBy.GetValueOrDefault(p_Entry.Key)?.Take(10).ToList(),
                 ReachedFrom = Chain(p_Entry.Partition),
             };
         }
