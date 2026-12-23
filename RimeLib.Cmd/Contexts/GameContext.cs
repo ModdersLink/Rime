@@ -113,11 +113,16 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<DumpEnlightenCommand>();
             RegisterCommand<DumpLevelEnlightenCommand>();
             RegisterCommand<InspectAnimationCommand>();
+            RegisterCommand<ExportWeaponReferenceCommand>();
             RegisterCommand<BuildShadersCommand>();
             RegisterCommand<BuildLevelBundleCommand>();
             RegisterCommand<BuildAssetCommand>();
+            RegisterCommand<BuildWeaponModelCommand>();
+            RegisterCommand<BuildWeaponMotionsCommand>();
             RegisterCommand<InspectAssetCommand>();
             RegisterCommand<CatalogAssetsCommand>();
+            RegisterCommand<InspectSoundCommand>();
+            RegisterCommand<BuildSoundCommand>();
 
             var s_EngineType = m_Mounter.GetEngineType();
 

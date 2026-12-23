@@ -8,6 +8,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Tasks;
 using System.Text.Json;
+using RimeLib.Animation.Authoring;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Serialization;
@@ -142,7 +143,7 @@ namespace RimeLib.Cmd
                 s_Snapshot.LastQuery = s_Result;
 
             return new CatalogPage(s_Result.Matches.Count, s_Result.Matches.Skip(p_Offset).Take(p_Limit).ToList(), s_Indexing, s_Error,
-                s_Result.Categories, s_Result.Types, s_Snapshot?.CategoryTypes ?? CategoryTypes([]));
+                s_Result.Categories, s_Result.Types, s_Snapshot?.CategoryTypes ?? CategoryTypes([]), IWeaponMotionBuilder.Version);
         }
 
         private static QueryResult Match(List<CatalogItem> p_Items, string p_Search, string p_Category, string p_Type)
@@ -507,6 +508,7 @@ namespace RimeLib.Cmd
     /// <summary>A browser category and the EBX types in it.</summary>
     internal sealed record CatalogCategory(string Name, List<string> Types);
 
+    /// <summary>MotionBuilder is <see cref="IWeaponMotionBuilder.Version"/>. The editor compares it with the motions that a project keeps.</summary>
     internal sealed record CatalogPage(int Total, List<CatalogItem> Items, bool Indexing, string? Error, List<CatalogFacet> Categories,
-        List<CatalogFacet> Types, List<CatalogCategory> CategoryTypes);
+        List<CatalogFacet> Types, List<CatalogCategory> CategoryTypes, int MotionBuilder);
 }

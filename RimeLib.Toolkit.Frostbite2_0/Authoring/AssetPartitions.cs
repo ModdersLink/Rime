@@ -1,4 +1,6 @@
 using System.Numerics;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using fb;
 using RimeLib.Animation.Authoring;
@@ -16,6 +18,7 @@ using RimeLib.IO.Conversion;
 using RimeLib.Mesh.Frostbite2_0;
 using RimeLib.Mesh.Sets;
 using RimeLib.Serialization;
+using RimeLib.Serialization.Frostbite2_0;
 using RimeLib.Serialization.Frostbite2_0.Ebx;
 using RimeLib.Shader.Authoring;
 using RimeLib.Texture.Frostbite2_0;
@@ -28,6 +31,17 @@ public class AssetPartitions : IAssetPartitions
 {
     // BF3 profile: an ordinary prop uses the world level of detail group.
     const string c_PropLodGroup = "lodgroups/world";
+
+    // BF3 profile: the held weapons' level of detail group, and the skeleton of every held weapon.
+    const string c_WeaponLodGroup = "lodgroups/weapon_main";
+    const string c_WeaponSkeleton = "animations/skeletons/weapon/weaponske01";
+    const string c_WeaponRoot = "Wep_Root";
+
+    // The game reads these joints itself, for the aim and for the hands. No part of a weapon follows them.
+    static readonly string[] s_ControlJoints = ["Wep_Aim", "IK_Joint_LeftHand", "IK_Joint_RightHand"];
+
+    // The interface's pictures of a weapon: in the deployment screen, in lists and at the end of the round.
+    static readonly (string Suffix, int Width, int Height)[] s_MenuPictures = [("", 256, 64), ("_small", 64, 16), ("_unlock", 256, 256)];
 
     // The link a model animation entity drives its skinned model through, by the schema's field name.
     static readonly int s_SkinnedModelField = unchecked((int)RimeLib.Frostbite.Utils.HashQuick("SkinnedModel"));
@@ -42,13 +56,88 @@ public class AssetPartitions : IAssetPartitions
         return p_Target.Bundles.Where(p_Bundle => !s_Mounted.Contains(p_Bundle)).ToList();
     }
 
-    public ReportDependency LodGroup(IEngineMounter p_Mounter, AssetTarget p_Target)
+    public ReportDependency LodGroup(IEngineMounter p_Mounter, AssetTarget p_Target) =>
+        LodGroup(p_Mounter, p_Target, c_PropLodGroup, "BF3 profile: ordinary prop");
+
+    public ReportDependency WeaponLodGroup(IEngineMounter p_Mounter, AssetTarget p_Target) =>
+        LodGroup(p_Mounter, p_Target, c_WeaponLodGroup, "BF3 profile: held weapon");
+
+    static ReportDependency LodGroup(IEngineMounter p_Mounter, AssetTarget p_Target, string p_Default, string p_Reason)
     {
         var s_Requested = p_Target.Override("lodGroup");
         return s_Requested != null
             ? Resolve(p_Mounter, p_Target, "lodGroup", s_Requested, s_Requested, "named override", BuildError.OverrideInvalid, "target.overrides.lodGroup", null)
-            : Resolve(p_Mounter, p_Target, "lodGroup", c_PropLodGroup, null, "BF3 profile: ordinary prop", BuildError.DependencyMissing, null, null);
+            : Resolve(p_Mounter, p_Target, "lodGroup", p_Default, null, p_Reason, BuildError.DependencyMissing, null, null);
     }
+
+    public WeaponSkeleton WeaponSkeleton(IEngineMounter p_Mounter)
+    {
+        if (!p_Mounter.TryGetPartition(c_WeaponSkeleton, out var s_Object))
+            throw new BuildException(BuildError.DependencyMissing, $"The weapon skeleton {c_WeaponSkeleton} is not in the mounted game.");
+
+        using var s_Reader = new EbxReader();
+        var s_Joints = Joints((SkeletonAsset)s_Reader.ParsePartition(s_Object.OriginalName, s_Object.FirstVariant).PrimaryInstanceCtr);
+        return new WeaponSkeleton(s_Joints, s_Joints.FindIndex(p_J => p_J.Name == c_WeaponRoot));
+    }
+
+    public IReadOnlySet<string> UnusedWeaponJoints(IEngineMounter p_Mounter, string p_Weapon)
+    {
+        if (!p_Mounter.TryGetPartition(p_Weapon, out var s_Object))
+            return new HashSet<string>();
+
+        using var s_Reader = new EbxReader();
+        var s_Instances = s_Reader.ParsePartition(s_Object.OriginalName, s_Object.FirstVariant).Instances;
+        if (s_Instances.OfType<SoldierWeaponData>().FirstOrDefault() is not { } s_Weapon)
+            return new HashSet<string>();
+
+        var s_Joints = WeaponSkeleton(p_Mounter).Joints.ToList();
+        var s_Used = s_Instances.OfType<SocketData>().Select(p_Socket => p_Socket.BoneName).Concat(s_ControlJoints)
+            .Select(p_Name => s_Joints.FindIndex(p_Joint => p_Joint.Name == p_Name)).ToHashSet();
+
+        foreach (var s_Mesh in s_Weapon.WeaponStates.SelectMany(p_State => new[] { p_State.Mesh1p, p_State.MeshZoom1p, p_State.Mesh3p }).Where(p_Mesh => !p_Mesh.IsNull()))
+        {
+            // Without the model nobody knows which joints it uses.
+            if (MeshJoints(p_Mounter, s_Mesh.PartitionGuid) is not { } s_MeshJoints)
+                return new HashSet<string>();
+
+            s_Used.UnionWith(s_MeshJoints);
+        }
+
+        // An attachment such as a bipod is a model of its own on the same joints. The level does not have every attachment.
+        foreach (var s_Mesh in s_Instances.OfType<WeaponSkinnedSocketObjectData>().SelectMany(p_Object => new[] { p_Object.Asset1p, p_Object.Asset1pzoom, p_Object.Asset3p })
+                     .Where(p_Mesh => !p_Mesh.IsNull()))
+            s_Used.UnionWith(MeshJoints(p_Mounter, s_Mesh.PartitionGuid) ?? []);
+
+        // A part follows its joint and every joint above it.
+        for (var i = s_Joints.Count - 1; i > 0; i--)
+        {
+            if (s_Used.Contains(i))
+                s_Used.Add(s_Joints[i].Parent);
+        }
+
+        return s_Joints.Where((_, i) => i > 0 && !s_Used.Contains(i)).Select(p_Joint => p_Joint.Name).ToHashSet();
+    }
+
+    /// <summary>The joints that the vertices of a mesh follow, in every LOD. Null when the mounted game does not have the mesh.</summary>
+    static IEnumerable<int>? MeshJoints(IEngineMounter p_Mounter, GUID p_Mesh)
+    {
+        if (!p_Mounter.TryGetPartitionByGuid(p_Mesh, out var s_Name, out _) || !p_Mounter.TryGetResource(s_Name, out var s_Resource) || s_Resource.FirstVariant is not { } s_Variant)
+            return null;
+
+        return new MeshSetCodec().Decode(MeshSetPayload.Read(s_Variant)).Lods.SelectMany(p_Lod => p_Lod.Subsets
+            .SelectMany(p_Subset => p_Subset.BoneIndices?.Select(p_Bone => (int)p_Bone) ?? p_Lod.Bones.Select(p_Bone => (int)p_Bone)));
+    }
+
+    internal static List<Joint> Joints(SkeletonAsset p_Skeleton) =>
+        p_Skeleton.BoneNames.Select((p_Name, i) => new Joint(p_Name, p_Skeleton.Hierarchy[i], Matrix(p_Skeleton.ModelPose[i]))).ToList();
+
+    static float[] Matrix(LinearTransform p_Transform) =>
+    [
+        p_Transform.right.x, p_Transform.right.y, p_Transform.right.z, 0,
+        p_Transform.up.x, p_Transform.up.y, p_Transform.up.z, 0,
+        p_Transform.forward.x, p_Transform.forward.y, p_Transform.forward.z, 0,
+        p_Transform.trans.x, p_Transform.trans.y, p_Transform.trans.z, 1
+    ];
 
     public ReportDependency Surface(IEngineMounter p_Mounter, AssetTarget p_Target, string p_Slot, string p_Name) =>
         Resolve(p_Mounter, p_Target, "surface/" + p_Slot, p_Name, p_Name, "named override", BuildError.OverrideInvalid,
@@ -88,56 +177,166 @@ public class AssetPartitions : IAssetPartitions
 
     static GUID Id(AssetDocument p_Asset, string p_Key) => AssetIds.For(p_Asset.Id, p_Key);
 
-    // GUID(Guid) clears the lowest bit of the last byte, which an existing game object's identifier can have set.
-    static GUID Reference(Guid p_Guid) => new(p_Guid.ToString("D"));
+    internal static PartitionData Encode(DatabasePartition p_Partition) =>
+        new(p_Partition.Name, new Guid(p_Partition.PartitionGuid.Id), new PartitionGenerator().ToBytes(p_Partition));
 
-    static PartitionData Encode(DatabasePartition p_Partition)
+    public TextureData Texture(AssetDocument p_Asset, byte[] p_Png)
     {
-        using var s_Stream = new MemoryStream();
-        using (var s_Writer = new RimeWriter(s_Stream))
-            new EbxWriter().Serialize(s_Writer, p_Partition);
-        return new PartitionData(p_Partition.Name, new Guid(p_Partition.PartitionGuid.Id), s_Stream.ToArray());
-    }
-
-    public TextureData Texture(AssetDocument p_Asset, MaterialBinding p_Binding, byte[] p_Png)
-    {
-        var s_Name = p_Binding.Surface.Selected + "_d";
-        var s_Chunk = Id(p_Asset, "chunk/" + p_Binding.Slot);
-
         // A color texture that is read through the sRGB view and is stored whole in the asset's bundle.
         var s_Image = ImageImport.Decode(p_Png);
         s_Image.Options = TextureOptions.SrgbGamma | TextureOptions.NoSkipMip;
-        s_Image.ChunkId = s_Chunk;
         ImageImport.GenerateMips(s_Image);
+        if (ImageImport.CanCompress(s_Image))
+            ImageImport.Compress(s_Image);
 
+        return Texture(p_Asset.Id, p_Asset.Name, s_Image);
+    }
+
+    /// <summary>A texture whose name and identifiers come from its content and from the asset or superbundle that owns it.</summary>
+    static TextureData Texture(string p_OwnerId, string p_OwnerName, TextureImage p_Image)
+    {
+        var s_Content = ContentKey(p_Image);
+        var s_Name = $"{p_OwnerName}/textures/{s_Content}_d".ToLowerInvariant();
+        p_Image.ChunkId = AssetIds.For(p_OwnerId, "chunk/" + s_Content);
+
+        var (s_Resource, s_Chunk, s_Decoded) = Encode(p_Image, s_Name, null);
+        var s_Partition = Partition(p_OwnerId, "texture/" + s_Content, new TextureAsset { Name = s_Name });
+
+        var s_Summary = new TextureSummary(s_Name, Codec.DiffuseParameter, new Guid(s_Partition.PartitionGuid.Id), new Guid(s_Partition.PrimaryInstanceGuid.Id),
+            s_Chunk.Id, s_Decoded.Width, s_Decoded.Height, s_Decoded.MipCount, s_Decoded.Format.ToString(), s_Decoded.Options.ToString());
+        return new TextureData(s_Summary, Encode(s_Partition), s_Resource, s_Chunk);
+    }
+
+    /// <summary>Equal for textures with the same texels that the engine loads in the same way.</summary>
+    static string ContentKey(TextureImage p_Image)
+    {
+        using var s_Hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        s_Hash.AppendData(Encoding.UTF8.GetBytes(
+            $"{p_Image.Kind}/{p_Image.Format}/{p_Image.Options}/{p_Image.Group}/{p_Image.Width}x{p_Image.Height}x{p_Image.Depth}/{p_Image.MipCount}/{p_Image.MipBaseIndex}/"));
+        s_Hash.AppendData(p_Image.Data);
+        return Convert.ToHexStringLower(s_Hash.GetHashAndReset().AsSpan(0, 16));
+    }
+
+    public void ShareTextures(BundleBuilder p_Bundle, string p_Superbundle)
+    {
         var s_Codec = new TextureCodec();
-        var s_Resource = s_Codec.Encode(s_Image, s_Name);
-        var s_Decoded = s_Codec.Decode(s_Name, s_Resource.Header, s_Resource.Chunk);
-        if (!s_Decoded.Data.AsSpan().SequenceEqual(s_Image.Data) || !s_Decoded.ChunkId.Equals(s_Chunk))
-            throw new BuildException(BuildError.ReadbackFailed, $"The texture {s_Name} of material {p_Binding.Name} reads back differently.", p_Binding.Slot);
+        var s_Shared = new Dictionary<string, TextureSummary>();
+        var s_Moved = new Dictionary<GUID, TextureSummary>();
 
-        var s_Partition = new DatabasePartition
+        foreach (var (s_Name, s_Partition) in p_Bundle.GetPartitions().ToList())
         {
-            Name = s_Name,
-            PartitionGuid = Id(p_Asset, "texture/" + p_Binding.Slot),
-            PrimaryInstanceGuid = Id(p_Asset, "texture/" + p_Binding.Slot + "/root")
-        };
-        s_Partition.InstanceMap.Add(s_Partition.PrimaryInstanceGuid, new TextureAsset { Name = s_Name });
+            var (s_Id, s_Type) = EbxReader.ReadIdentity(new MemoryPartition(s_Partition.ReadAll()));
+            if (s_Type != nameof(TextureAsset) || !p_Bundle.GetResources().TryGetValue(s_Name, out var s_Resource) ||
+                s_Resource.GetResourceType() != Content.Frostbite.ResourceType.DxTexture)
+                continue;
 
-        var s_Summary = new TextureSummary(s_Name, Codec.DiffuseParameter, new Guid(s_Partition.PartitionGuid.Id), new Guid(s_Chunk.Id),
-            s_Decoded.Width, s_Decoded.Height, s_Decoded.MipCount, s_Decoded.Format.ToString(), s_Decoded.Options.ToString());
-        return new TextureData(s_Summary, Encode(s_Partition), new ResourceData(s_Name, Content.Frostbite.ResourceType.DxTexture,
-                s_Resource.Header, s_Resource.Meta ?? new byte[16]),
-            new ChunkData(new Guid(s_Chunk.Id), s_Resource.Chunk, unchecked((int)RimeLib.Frostbite.Utils.HashQuickLowerCase(s_Name))));
+            var s_Header = s_Resource.ReadAll();
+            var s_ChunkId = s_Codec.Decode(s_Name, s_Header, []).ChunkId;
+            if (!p_Bundle.GetChunks().TryGetValue(s_ChunkId, out var s_Chunk))
+                continue;
+
+            var s_Image = s_Codec.Decode(s_Name, s_Header, s_Chunk.ReadAll());
+            var s_Stored = ContentKey(s_Image);
+            if (!s_Shared.TryGetValue(s_Stored, out var s_Texture))
+            {
+                // Models that were stored before textures were compressed have them as raw texels.
+                if (s_Image is { Kind: TextureKind.Texture2D, Format: TexturePixelFormat.Argb8888 } && ImageImport.CanCompress(s_Image))
+                    ImageImport.Compress(s_Image);
+
+                var s_Data = Texture(p_Superbundle, p_Superbundle, s_Image);
+                p_Bundle.WithPartition(s_Data.Partition).WithResource(s_Data.Resource).WithChunk(s_Data.Chunk);
+                s_Shared[s_Stored] = s_Texture = s_Data.Summary;
+            }
+
+            p_Bundle.RemovePartition(s_Name);
+            p_Bundle.RemoveResource(s_Name);
+            p_Bundle.RemoveChunk(s_ChunkId);
+            s_Moved[s_Id] = s_Texture;
+        }
+
+        if (s_Moved.Count > 0)
+            MoveTextureReferences(p_Bundle, s_Moved);
+    }
+
+    /// <summary>Points the materials of a bundle to other textures. The keys are the partitions of the textures they use now.</summary>
+    static void MoveTextureReferences(BundleBuilder p_Bundle, IReadOnlyDictionary<GUID, TextureSummary> p_Moved)
+    {
+        foreach (var (s_Name, s_Object) in p_Bundle.GetPartitions().ToList())
+        {
+            var s_Variant = new MemoryPartition(s_Object.ReadAll());
+            var s_Left = EbxReader.ReadPartitionImports(s_Variant).Imports.Where(p_Moved.ContainsKey).ToHashSet();
+            if (s_Left.Count == 0)
+                continue;
+
+            using var s_Reader = new EbxReader();
+            var s_Partition = s_Reader.ParsePartition(s_Name, s_Variant);
+            foreach (var s_Instance in s_Partition.InstanceMap.Values)
+            {
+                IEnumerable<TextureShaderParameter> s_Parameters = s_Instance switch
+                {
+                    MeshMaterial s_Material => s_Material.Shader.TextureParameters,
+                    MeshVariationDatabaseEntry s_Entry => s_Entry.Materials.SelectMany(p_M => p_M.TextureParameters),
+                    _ => []
+                };
+
+                foreach (var s_Parameter in s_Parameters)
+                {
+                    if (s_Parameter.Value.PartitionGuid is not { } s_Old || !p_Moved.TryGetValue(s_Old, out var s_Texture))
+                        continue;
+
+                    s_Parameter.Value = new(s_Texture.Partition, s_Texture.Instance);
+                    s_Left.Remove(s_Old);
+                }
+            }
+
+            if (s_Left.Count > 0)
+                throw new BuildException(BuildError.Unsupported, $"{s_Name} uses the texture {s_Left.First()} in a way that the build cannot change.");
+
+            p_Bundle.WithPartition(Encode(s_Partition));
+        }
+    }
+
+    public IReadOnlyList<(ResourceData Resource, ChunkData Chunk)> MenuPictures(string p_Name, byte[] p_Png)
+    {
+        var s_Picture = ImageImport.Decode(p_Png);
+        return s_MenuPictures.Select(p_P => InterfaceTexture(p_Name + p_P.Suffix, s_Picture, p_P.Width, p_P.Height)).ToList();
+    }
+
+    /// <summary>A texture of the game's interface from a picture, which is scaled to the given size.</summary>
+    static (ResourceData Resource, ChunkData Chunk) InterfaceTexture(string p_Name, TextureImage p_Picture, int p_Width, int p_Height)
+    {
+        // The interface loads its pictures on demand and refuses a texture without that flag.
+        var s_Image = ImageImport.Fit(p_Picture, p_Width, p_Height);
+        s_Image.Data = Bc3.Encode(p_Width, p_Height, s_Image.Data);
+        s_Image.Format = TexturePixelFormat.Dxt5;
+        s_Image.Options = TextureOptions.Streaming | TextureOptions.OnDemandLoaded;
+        s_Image.Group = "UI";
+        s_Image.ChunkId = AssetIds.For(p_Name, "chunk");
+
+        var (s_Resource, s_Chunk, _) = Encode(s_Image, p_Name, null);
+        return (s_Resource, s_Chunk);
+    }
+
+    static (ResourceData Resource, ChunkData Chunk, TextureImage Decoded) Encode(TextureImage p_Image, string p_Name, string? p_Slot)
+    {
+        var s_Codec = new TextureCodec();
+        var s_Encoded = s_Codec.Encode(p_Image, p_Name);
+        var s_Decoded = s_Codec.Decode(p_Name, s_Encoded.Header, s_Encoded.Chunk);
+        if (!s_Decoded.Data.AsSpan().SequenceEqual(p_Image.Data) || !s_Decoded.ChunkId.Equals(p_Image.ChunkId))
+            throw new BuildException(BuildError.ReadbackFailed, $"The texture {p_Name} reads back differently.", p_Slot);
+
+        return (new ResourceData(p_Name, Content.Frostbite.ResourceType.DxTexture, s_Encoded.Header, s_Encoded.Meta ?? new byte[16]),
+            new ChunkData(new Guid(p_Image.ChunkId.Id), s_Encoded.Chunk, unchecked((int)RimeLib.Frostbite.Utils.HashQuickLowerCase(p_Name))),
+            s_Decoded);
     }
 
     public ResourceData ShaderDatabase(AssetDocument p_Asset, byte[] p_Data) =>
         new(AssetIds.Bundle(p_Asset.Id) + "/shaderdb", Content.Frostbite.ResourceType.IShaderDatabase, p_Data, new byte[16]);
 
-    static TextureShaderParameter TextureParameter(AssetDocument p_Asset, MaterialBinding p_Binding) => new()
+    static TextureShaderParameter TextureParameter(MaterialBinding p_Binding) => new()
     {
         ParameterName = p_Binding.Texture!.Parameter,
-        Value = new(Id(p_Asset, "texture/" + p_Binding.Slot), Id(p_Asset, "texture/" + p_Binding.Slot + "/root"))
+        Value = new(p_Binding.Texture.Partition, p_Binding.Texture.Instance)
     };
 
     static LinearTransform Transform(Matrix4x4 p_Matrix) => new()
@@ -172,26 +371,39 @@ public class AssetPartitions : IAssetPartitions
             LoopingClipAssetIndices = [..s_Selectors.Looping]
         };
 
-        DatabasePartition Partition(string p_Key, fb.Asset p_Root)
-        {
-            var s_Partition = new DatabasePartition
-            {
-                Name = p_Root.Name.ToLowerInvariant(),
-                PartitionGuid = Id(p_Asset, p_Key),
-                PrimaryInstanceGuid = Id(p_Asset, p_Key + "/root")
-            };
-            s_Partition.InstanceMap.Add(s_Partition.PrimaryInstanceGuid, p_Root);
-            return s_Partition;
-        }
-
-        var s_Skeleton = Partition("Skeleton", s_SkeletonAsset);
+        var s_Skeleton = Partition(p_Asset.Id, "Skeleton", s_SkeletonAsset);
         s_SetAsset.SkeletonAsset = new(s_Skeleton.PartitionGuid, s_Skeleton.PrimaryInstanceGuid);
-        var s_Set = Partition("Anim", s_SetAsset);
+        var s_Set = Partition(p_Asset.Id, "Anim", s_SetAsset);
 
         var s_Summary = new AnimationSummary(ReferenceOf(s_Skeleton), ReferenceOf(s_Set), s_Set.Name, p_Build.Joints, s_Selectors);
         return new AnimationData(s_Summary, Encode(s_Skeleton), Encode(s_Set),
             new ResourceData(s_Set.Name, Content.Frostbite.ResourceType.AssetBank, p_Build.Bank, new byte[16]),
             new RuntimeAnimation(p_Build.Slots.Graph, p_Build.Slots.Clips, p_Build.Conditions));
+    }
+
+    public (PartitionData Partition, AssetReference Reference, ResourceData Bank) AnimationPackage(string p_Id, string p_Name, byte[] p_Bank)
+    {
+        // The engine finds the bank by the name of the package asset.
+        var s_Partition = Partition(p_Id, "Package", new AntPackageAsset
+        {
+            Name = p_Name.ToLowerInvariant(),
+            PackagingType = AntPackagingType.AntPackagingType_AnimationSet
+        });
+        return (Encode(s_Partition), ReferenceOf(s_Partition),
+            new ResourceData(s_Partition.Name, Content.Frostbite.ResourceType.AssetBank, p_Bank, new byte[16]));
+    }
+
+    /// <summary>A partition of one asset, which has the partition's name.</summary>
+    static DatabasePartition Partition(string p_Id, string p_Key, fb.Asset p_Root)
+    {
+        var s_Partition = new DatabasePartition
+        {
+            Name = p_Root.Name.ToLowerInvariant(),
+            PartitionGuid = AssetIds.For(p_Id, p_Key),
+            PrimaryInstanceGuid = AssetIds.For(p_Id, p_Key + "/root")
+        };
+        s_Partition.InstanceMap.Add(s_Partition.PrimaryInstanceGuid, p_Root);
+        return s_Partition;
     }
 
     static AssetReference ReferenceOf(DatabasePartition p_Partition) =>
@@ -316,7 +528,7 @@ public class AssetPartitions : IAssetPartitions
                 Material = new(Id(p_Asset, "mesh"), Id(p_Asset, "material/" + s_Material.Slot))
             };
             if (s_Material.Texture != null)
-                s_Row.TextureParameters.Add(TextureParameter(p_Asset, s_Material));
+                s_Row.TextureParameters.Add(TextureParameter(s_Material));
             s_Entry.Materials.Add(s_Row);
         }
 
@@ -339,6 +551,13 @@ public class AssetPartitions : IAssetPartitions
         return [Encode(Blueprint(p_Asset, p_Physics, p_Animation)), Encode(MeshPartition(p_Asset, p_Mesh, p_Materials, p_LodGroup))];
     }
 
+    public (PartitionData Partition, AssetReference Reference) Mesh(AssetDocument p_Asset, MeshSummary p_Mesh, IReadOnlyList<MaterialBinding> p_Materials,
+        ReportDependency p_LodGroup)
+    {
+        var s_Partition = MeshPartition(p_Asset, p_Mesh, p_Materials, p_LodGroup);
+        return (Encode(s_Partition), ReferenceOf(s_Partition));
+    }
+
     static DatabasePartition MeshPartition(AssetDocument p_Asset, MeshSummary p_Mesh, IReadOnlyList<MaterialBinding> p_Materials,
         ReportDependency p_LodGroup)
     {
@@ -356,7 +575,7 @@ public class AssetPartitions : IAssetPartitions
         };
         s_Mesh.Name = p_Mesh.Name;
         s_Mesh.NameHash = RimeLib.Frostbite.Utils.HashQuickLowerCase(p_Mesh.Name);
-        s_Mesh.LodGroup = new(Reference(p_LodGroup.Partition), Reference(p_LodGroup.Instance));
+        s_Mesh.LodGroup = new(AssetIds.Reference(p_LodGroup.Partition), AssetIds.Reference(p_LodGroup.Instance));
         s_Mesh.LodScale = 1;
         s_Mesh.CullScale = 1;
         s_Partition.InstanceMap.Add(s_Partition.PrimaryInstanceGuid, s_Mesh);
@@ -365,7 +584,7 @@ public class AssetPartitions : IAssetPartitions
         {
             var s_Id = Id(p_Asset, "material/" + s_Binding.Slot);
             var s_Material = new MeshMaterial();
-            s_Material.Shader.Shader = new(Reference(s_Binding.Surface.Partition), Reference(s_Binding.Surface.Instance));
+            s_Material.Shader.Shader = new(AssetIds.Reference(s_Binding.Surface.Partition), AssetIds.Reference(s_Binding.Surface.Instance));
             s_Material.Shader.VectorParameters.Add(new VectorShaderParameter
             {
                 ParameterName = Codec.ColorParameter,
@@ -373,7 +592,7 @@ public class AssetPartitions : IAssetPartitions
                 Value = new Vec4 { x = s_Binding.Color[0], y = s_Binding.Color[1], z = s_Binding.Color[2], w = s_Binding.Color[3] }
             });
             if (s_Binding.Texture != null)
-                s_Material.Shader.TextureParameters.Add(TextureParameter(p_Asset, s_Binding));
+                s_Material.Shader.TextureParameters.Add(TextureParameter(s_Binding));
             s_Partition.InstanceMap.Add(s_Id, s_Material);
             s_Mesh.Materials.Add(new CtrRef<MeshMaterial>(s_Partition.PartitionGuid, s_Id));
         }
@@ -547,7 +766,7 @@ public class AssetPartitions : IAssetPartitions
         {
             IndexInBlueprint = 1,
             IsPropertyConnectionTarget = 3,
-            AnimationSet = new(Reference(p_Animation.Set.Partition), Reference(p_Animation.Set.Instance)),
+            AnimationSet = new(AssetIds.Reference(p_Animation.Set.Partition), AssetIds.Reference(p_Animation.Set.Instance)),
             Realm = Realm.Realm_Client,
             AnimationEntitySpace = Identity(),
             TrajectoryBoneName = s_Joints.Names[s_Joints.Trajectory],
@@ -693,8 +912,7 @@ public class AssetPartitions : IAssetPartitions
         }
     }
 
-    public void Verify(string p_Path, BundleBuilder p_Expected, PhysicsSummary? p_Physics, RigPhysicsSummary? p_Rig,
-        AnimationSummary? p_Animation, IReadOnlyList<TextureSummary> p_Textures, IReadOnlyList<ReportDependency> p_References)
+    static (BundleManifest Bundle, string Name, ChunkInfo[] Chunks) ReadBundle(string p_Path)
     {
         using var s_TocReader = new RimeReader(File.OpenRead(p_Path + ".toc"));
         var s_Toc = new TableOfContents<SuperbundleLayout>(s_TocReader);
@@ -702,8 +920,60 @@ public class AssetPartitions : IAssetPartitions
         var s_Entry = new SuperbundleEntry(s_Info.Id, p_Path, s_Toc);
         using var s_Reader = new RimeReader(File.OpenRead(p_Path + ".sb"), Endianness.BigEndian);
         s_Reader.Seek(s_Info.Offset, SeekOrigin.Begin);
-        var s_Bundle = new BundleManifest(s_Reader, s_Entry, s_Info, false);
+        return (new BundleManifest(s_Reader, s_Entry, s_Info, false), s_Info.Id, s_Toc.Layout.Chunks);
+    }
 
+    public void CopyBundle(string p_Path, BundleBuilder p_Target, SuperbundleBuilder p_Superbundle)
+    {
+        var (s_Bundle, s_Name, s_Chunks) = ReadBundle(p_Path);
+
+        // Two bundles can hold the same content, such as one recording that two sounds play.
+        void Add(IReadableObject? p_Existing, byte[] p_Data, string p_What, Action p_Add)
+        {
+            if (p_Existing == null)
+                p_Add();
+            else if (!p_Existing.ReadAll().AsSpan().SequenceEqual(p_Data))
+                throw new BuildException(BuildError.IncompatibleReports, $"The {p_What} of {s_Name} is already in the bundle with other content.");
+        }
+
+        foreach (var s_Partition in s_Bundle.Ebx)
+        {
+            var s_Data = s_Partition.ReadAll();
+            Add(p_Target.GetPartitions().GetValueOrDefault(s_Partition.Name), s_Data, $"partition {s_Partition.Name}",
+                () => p_Target.WithPartition(s_Partition.Name, new MemoryObject(s_Data)));
+        }
+
+        foreach (var s_Resource in s_Bundle.Resources)
+        {
+            var s_Data = s_Resource.ReadAll();
+            Add(p_Target.GetResources().GetValueOrDefault(s_Resource.Name), s_Data, $"resource {s_Resource.Name}",
+                () => p_Target.WithResource(s_Resource.Name, new MemoryResource(s_Resource.Name, s_Data,
+                    (Content.Frostbite.ResourceType)s_Resource.ResourceType, s_Resource.ResourceMeta)));
+        }
+
+        // The bundle was written by BundleManifestBuilder, which stores the meta in the order of the chunks. A bundle of
+        // the game does not, so the reader leaves Chunk.Meta empty.
+        foreach (var (s_Chunk, s_Meta) in s_Bundle.Chunks.Zip(s_Bundle.ChunkMeta))
+        {
+            var s_Data = s_Chunk.ReadAll();
+            Add(p_Target.GetChunks().GetValueOrDefault(s_Chunk.Id), s_Data, $"chunk {s_Chunk.Id}",
+                () => p_Target.WithChunk(s_Chunk.Id, new MemoryChunk(s_Data, null, s_Meta.AssetNameHash)));
+        }
+
+        using var s_Reader = new RimeReader(File.OpenRead(p_Path + ".sb"));
+        foreach (var s_Chunk in s_Chunks)
+        {
+            s_Reader.Seek(s_Chunk.Offset!.Value, SeekOrigin.Begin);
+            var s_Data = s_Reader.ReadBytes((int)s_Chunk.Size!.Value);
+            Add(p_Superbundle.GetChunks().GetValueOrDefault(s_Chunk.Id), s_Data, $"chunk {s_Chunk.Id}",
+                () => p_Superbundle.WithChunk(s_Chunk.Id, new MemoryChunk(s_Data, null, null)));
+        }
+    }
+
+    public void Verify(string p_Path, BundleBuilder p_Expected, PhysicsSummary? p_Physics, RigPhysicsSummary? p_Rig,
+        AnimationSummary? p_Animation, IReadOnlyList<TextureSummary> p_Textures, IReadOnlyList<ReportDependency> p_References)
+    {
+        var (s_Bundle, s_BundleName, _) = ReadBundle(p_Path);
         if (s_Bundle.Ebx.Count != p_Expected.GetPartitions().Count || s_Bundle.Resources.Count != p_Expected.GetResources().Count ||
             s_Bundle.Chunks.Count != p_Expected.GetChunks().Count)
             throw new BuildException(BuildError.ReadbackFailed, "The written bundle does not hold every output.");
@@ -716,7 +986,7 @@ public class AssetPartitions : IAssetPartitions
             if (!p_Expected.GetPartitions().TryGetValue(s_Partition.Name, out var s_Source) || !s_Data.AsSpan().SequenceEqual(s_Source.ReadAll()))
                 throw new BuildException(BuildError.ReadbackFailed, $"Partition {s_Partition.Name} reads back differently.");
 
-            var s_Variant = new MemoryPartition(s_Data, s_Info.Id);
+            var s_Variant = new MemoryPartition(s_Data, s_BundleName);
             using var s_Ebx = new EbxReader();
             var s_Decoded = s_Ebx.ParsePartition(s_Partition.Name, s_Variant);
             if (!s_Decoded.InstanceMap.ContainsKey(s_Decoded.PrimaryInstanceGuid))
@@ -764,7 +1034,7 @@ public class AssetPartitions : IAssetPartitions
         {
             if (s_Bundle.Resources.All(p_R => p_R.Name != s_Texture.Name.ToLowerInvariant()))
                 throw new BuildException(BuildError.ReadbackFailed, $"Texture {s_Texture.Name} is not in the bundle.");
-            if (s_Bundle.Chunks.All(p_C => p_C.Id != new GUID(s_Texture.Chunk.ToString("D"))))
+            if (s_Bundle.Chunks.All(p_C => p_C.Id != AssetIds.Reference(s_Texture.Chunk)))
                 throw new BuildException(BuildError.ReadbackFailed, $"The chunk of texture {s_Texture.Name} is not in the bundle.");
         }
     }

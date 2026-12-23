@@ -23,7 +23,7 @@ public sealed record ReportDependency(string Role, string? Requested, string Sel
     Guid Partition, Guid Instance, string Reason, bool Copied = false);
 
 /// <summary>A texture of the asset as its native header reads back.</summary>
-public sealed record TextureSummary(string Name, string Parameter, Guid Partition, Guid Chunk, int Width, int Height, int MipCount,
+public sealed record TextureSummary(string Name, string Parameter, Guid Partition, Guid Instance, Guid Chunk, int Width, int Height, int MipCount,
     string Format, string Options);
 
 /// <summary>
@@ -218,6 +218,11 @@ public sealed record RuntimeSummary(string Bundle, AssetReference Blueprint, Run
     AssetReference? Ragdoll);
 
 /// <summary>
+/// The bundle of a weapon model, the mesh asset a weapon or projectile refers to, and the joints that move its geometry.
+/// </summary>
+public sealed record WeaponModelSummary(string Bundle, AssetReference Mesh, string[] Joints);
+
+/// <summary>
 /// The result of a build step. Kept in memory between the steps of a whole build and written as build.json only by
 /// the command that ran the step, after its outputs were read back.
 /// </summary>
@@ -240,6 +245,7 @@ public sealed record BuildReport(string Step, string Asset, string Name, AssetTa
     public RigPhysicsSummary? RigPhysics { get; set; }
     public AnimationSummary? Animation { get; set; }
     public RuntimeSummary? Runtime { get; set; }
+    public WeaponModelSummary? WeaponModel { get; set; }
     public List<string> Warnings { get; init; } = [];
     public List<string> Files { get; init; } = [];
 

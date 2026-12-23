@@ -7,7 +7,13 @@ namespace RimeLib.Animation.Authoring;
 /// One joint as the Blender export contract writes it (the asset document's "bones"). Bind is the model-space bind
 /// matrix, 16 floats in Blender's order. Parent is an earlier joint, or -1 for a root.
 /// </summary>
-public sealed record Joint(string Name, int Parent, float[] Bind);
+public sealed record Joint(string Name, int Parent, float[] Bind)
+{
+    /// <summary>Bind for row vectors. Blender stores columns, so its order is that of the transposed matrix.</summary>
+    public Matrix4x4 BindMatrix() => new(
+        Bind[0], Bind[1], Bind[2], Bind[3], Bind[4], Bind[5], Bind[6], Bind[7],
+        Bind[8], Bind[9], Bind[10], Bind[11], Bind[12], Bind[13], Bind[14], Bind[15]);
+}
 
 /// <summary>
 /// One sampled action. Samples hold Frames times bones times 8 floats per bone: rotation quaternion xyzw,
