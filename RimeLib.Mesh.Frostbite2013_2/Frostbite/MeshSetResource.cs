@@ -7,7 +7,7 @@ using System.Text;
 using fb.Render;
 using RimeLib.Frostbite;
 using RimeLib.IO;
-using RimeLib.Mesh.Frostbite2_0.Frostbite;
+using RimeLib.Mesh.Sets;
 
 namespace RimeLib.Mesh.Frostbite2013_2.Frostbite;
 

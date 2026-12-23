@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Numerics;
 using RimeLib.Havok;
+using RimeLib.Havok.Frostbite2_0.Frostbite;
 using RimeLib.Havok.Frostbite2_0.Mopp;
 using RimeLib.Havok.Frostbite2_0.Packfile;
 using Xunit;
@@ -126,6 +128,34 @@ public class HkPhysicsBuilderTest
         }
     }
 
+    private static hkpCollisionShape TwoPartMesh() => new()
+    {
+        Kind = "mesh",
+        Vertices = [Vector3.Zero, Vector3.UnitX, Vector3.UnitZ, new Vector3(5, 0, 0), new Vector3(6, 0, 0), new Vector3(5, 0, 1)],
+        Indices = [0, 1, 2, 3, 4, 5],
+        Triangles = [(3, 1), (7, 2)],
+    };
+
+    [Fact]
+    public void KeepsThePartAndMaterialOfEachTriangle()
+    {
+        var s_Mesh = Assert.IsType<HkpCompressedMeshShape>(Assert.IsType<HkpMoppBvTreeShape>(Only([TwoPartMesh()])).Child);
+
+        Assert.Equal([(3ul, 1u), (7ul, 2u)], s_Mesh.BigTriangles.Select(p_T => (p_T.UserData, p_T.Material)));
+        Assert.Equal(3ul, s_Mesh.UserData);
+    }
+
+    [Fact]
+    public void SplitsAMeshByPartBesideConvexShapes()
+    {
+        var s_List = Assert.IsType<HkpListShape>(Only([TwoPartMesh(), Box(hkpPlacement.Identity)]));
+        var s_Parts = s_List.Children.Select(p_C => p_C.Shape).OfType<HkpMoppBvTreeShape>().ToList();
+
+        Assert.Equal([3ul, 7ul], s_Parts.Select(p_P => p_P.UserData));
+        Assert.Equal([3ul, 7ul], s_Parts.Select(p_P => Assert.Single(Assert.IsType<HkpCompressedMeshShape>(p_P.Child).BigTriangles).UserData));
+        Assert.Equal([3ul, 7ul], s_Parts.Select(p_P => p_P.Child!.UserData));
+    }
+
     [Fact]
     public void NestsMoreChildrenThanAListHolds()
     {
@@ -154,6 +184,67 @@ public class HkPhysicsBuilderTest
             var s_Read = HkPackfile.Read(HkPackfile.Write(s_Root, s_PointerSize));
             Assert.Equal(2, ((HavokPhysicsContainer)s_Read.NamedVariants[0].Variant!).Shapes.Count);
         }
+    }
+
+    [Fact]
+    public void TakesInstancesOutOfAGroupsPhysics()
+    {
+        // Instances of two parts each; the middle two of four go, and the last one's parts with their materials move up.
+        var s_Leaves = Enumerable.Range(0, 4).Select(p_I => new hkpShapeInstance { Index = p_I, FirstPart = p_I * 2, PartCount = 2, Placement = hkpPlacement.FromTranslation(new Vector3(p_I * 20, 0, 0)) })
+            .SelectMany(p_M => new[] { 0u, 1u }.Select(p_Part => new hkpCollisionShape { Kind = "box", HalfExtents = Vector3.One, Offset = 64 + p_Part, UserData = p_Part, Instance = p_M })).ToList();
+        (int, int)[] s_Out = [(2, 4)];
+        var s_Resource = Resource(HkPhysicsBuilder.Build(s_Leaves), [.. Enumerable.Range(0, 24).Select(p_I => (byte)(p_I + 10))], [7, 8, 9]);
+        var s_Model = new HavokObjectModel();
+
+        var s_Left = hkpShapeInstance.Without(s_Leaves, s_Out);
+        Assert.Equal([(0, 0f), (2, 60f)], s_Left.Select(p_L => (p_L.Instance!.FirstPart, p_L.Instance.Placement.Translation.X)).Distinct());
+        Assert.Equal(4, s_Left.Count);
+
+        var s_Physics = new HavokPhysicsData(new RimeLib.IO.RimeReader(new MemoryStream(s_Model.Rewrite(s_Model.WithoutParts(s_Resource, s_Out), s_Left))));
+        Assert.Equal(20u, s_Physics.PartCount);
+        Assert.Equal([10, 11, 16, 17, 18], s_Physics.MaterialIndices.Take(5).Select(p_M => (int)p_M));
+        Assert.Equal(20, s_Physics.MaterialIndices.Count);
+        Assert.Equal([7u, 8u, 9u], s_Physics.MaterialFlagsAndIndices);
+        var s_Shape = ((HavokPhysicsContainer)HkPackfile.Read(s_Physics.HavokInstance32).NamedVariants[0].Variant!).Shapes[0];
+        Assert.Equal([0ul, 2ul], ((HkpExtendedMeshShape)((HkpMoppBvTreeShape)s_Shape).Child!).ShapesSubparts.Select(p_S => p_S.UserData));
+
+        Assert.Equal(s_Resource, s_Model.WithoutParts(s_Resource, []));
+        Assert.Throws<InvalidDataException>(() => hkpShapeInstance.Without(s_Left, [(1, 2)]));
+        Assert.Throws<InvalidDataException>(() => s_Model.WithoutParts(s_Resource, [(20, 8)]));
+    }
+
+    /// <summary>A static model group's physics resource: a material for each part and no other array of the parts.</summary>
+    private static byte[] Resource(HkRootLevelContainer p_Root, byte[] p_Indices, uint[] p_Materials)
+    {
+        var s_Stream = new MemoryStream();
+        var s_Writer = new RimeLib.IO.RimeWriter(s_Stream);
+        var s_AfterIndices = 0x40L + (p_Indices.Length + 15 & ~15);
+        s_Writer.Write((uint)p_Indices.Length);
+        foreach (var (s_Count, s_Offset) in new[] { (0, 0x40L), (0, 0x40L), (p_Indices.Length, 0x40L), (p_Materials.Length, s_AfterIndices) })
+        {
+            s_Writer.Write(s_Count);
+            s_Writer.Write(s_Offset);
+        }
+        s_Writer.Align(16);
+        s_Writer.Write(p_Indices);
+        s_Writer.Align(16);
+        foreach (var s_Material in p_Materials)
+            s_Writer.Write(s_Material);
+        s_Writer.Align(16);
+        var s_Packfiles = new byte[] { 4, 8 }.Select(p_Size => HkPackfile.Write(p_Root, p_Size)).ToList();
+        foreach (var s_Packfile in s_Packfiles)
+        {
+            Assert.True(s_Packfile.Serialize(out var s_Data));
+            s_Writer.Write(s_Data);
+            s_Writer.Align(16);
+        }
+        foreach (var s_Packfile in s_Packfiles)
+            s_Writer.Write(s_Packfile.FixupData.Length);
+        foreach (var s_Packfile in s_Packfiles)
+            s_Writer.Write(s_Packfile.FixupData);
+        foreach (var s_Relocation in new[] { 8, 0x14, 0x20, 0x2C })
+            s_Writer.Write(s_Relocation);
+        return s_Stream.ToArray();
     }
 
     [Fact]
@@ -191,5 +282,93 @@ public class HkPhysicsBuilderTest
         var s_Read = HkPackfile.Read(HkPackfile.Write(HkPhysicsBuilder.Build(s_Leaves), 8));
         var s_ReadMesh = (HkpExtendedMeshShape)((HkpMoppBvTreeShape)((HavokPhysicsContainer)s_Read.NamedVariants[0].Variant!).Shapes[0]).Child!;
         Assert.Same(s_ReadMesh.ShapesSubparts[0].ChildShapes[0], s_ReadMesh.ShapesSubparts[1].ChildShapes[0]);
+    }
+
+    /// <summary>The axis leads the frame, right-handed, and both bodies have the same one, as in BF3's own hung objects.</summary>
+    [Theory]
+    [InlineData(4)]
+    [InlineData(8)]
+    public void HangsABodyOnTheWorld(byte p_PointerSize)
+    {
+        HkpConstraintInstance Written(hkpHinge p_Hinge)
+        {
+            var s_Read = HkPackfile.Read(HkPackfile.Write(HkPhysicsBuilder.Build([Box(hkpPlacement.Identity)], p_Hinge), p_PointerSize));
+            return Assert.IsType<HkpConstraintInstance>(Assert.Single(((HavokPhysicsContainer)s_Read.NamedVariants[0].Variant!).Constraints));
+        }
+
+        var s_Limited = Written(new hkpHinge(new Vector3(0, 1.28f, 0), Vector3.UnitX, Vector3.UnitY, (-0.5f, 0.25f), 0.75f));
+        Assert.IsType<HkpBoxShape>(s_Limited.EntityA!.Shape);
+        Assert.Null(s_Limited.EntityB);
+        var s_Data = Assert.IsType<HkpLimitedHingeConstraintData>(s_Limited.Data);
+        Assert.Equal([Vector4.UnitX, Vector4.UnitY, Vector4.UnitZ, new Vector4(0, 1.28f, 0, 0)], s_Data.Transforms.TransformA);
+        Assert.Equal(s_Data.Transforms.TransformA, s_Data.Transforms.TransformB);
+        Assert.Equal((-0.5f, 0.25f, 0.75f), (s_Data.MinAngle, s_Data.MaxAngle, s_Data.MaxFrictionTorque));
+
+        Assert.IsType<HkpHingeConstraintData>(Written(new hkpHinge(Vector3.Zero, Vector3.UnitY, Vector3.UnitZ, null, 0)).Data);
+        Assert.Empty(((HavokPhysicsContainer)HkPhysicsBuilder.Build([Box(hkpPlacement.Identity)]).NamedVariants[0].Variant!).Constraints);
+    }
+
+    /// <summary>The game takes part i of a debris cluster out of child i of the list, however many parts there are and shapes a part has.</summary>
+    [Fact]
+    public void ListsADebrisClustersPartsAtTheirIndices()
+    {
+        hkpCollisionShape Piece(int p_Part)
+        {
+            var s_Box = Box(hkpPlacement.FromTranslation(new Vector3(p_Part * 10, 0, 0)));
+            s_Box.UserData = (uint)p_Part;
+            return s_Box;
+        }
+
+        HkpListShape List(int p_PartCount, params int[] p_Parts) => Assert.IsType<HkpListShape>(Assert.Single(
+            ((HavokPhysicsContainer)HkPhysicsBuilder.BuildPartList(p_Parts.Select(Piece).ToList(), p_PartCount).NamedVariants[0].Variant!).Shapes));
+
+        Assert.IsType<HkpBoxShape>(Assert.Single(List(1, 0).Children).Shape);
+
+        // Out of order, with two shapes for part 1 and more parts than another object's list has without a MOPP.
+        var s_Children = List(7, 6, 1, 0, 2, 3, 1, 4, 5).Children.Select(p_C => p_C.Shape!).ToList();
+        Assert.Equal(Enumerable.Range(0, 7).Select(p_I => (ulong)p_I), s_Children.Select(p_C => p_C.UserData));
+        Assert.Equal(2, Assert.IsType<HkpListShape>(s_Children[1]).Children.Count);
+        Assert.Equal(new Vector4(60, 0, 0, 0), Assert.IsType<HkpConvexTranslateShape>(s_Children[6]).Translation);
+
+        Assert.Throws<InvalidDataException>(() => List(3, 0, 2));
+        Assert.Throws<InvalidDataException>(() => List(2, 0, 1, 2));
+    }
+
+    /// <summary>A breakable cluster's body and container share the list of parts, and each part is its breakable child's shape.</summary>
+    [Fact]
+    public void SharesABreakableClustersPartsBetweenItsLists()
+    {
+        IReadOnlyList<(IReadOnlyList<hkpCollisionShape>, hkpPlacement)> Children(hkpPlacement p_Placement) =>
+            [([Box(hkpPlacement.Identity)], hkpPlacement.Identity), ([Box(hkpPlacement.Identity), Box(hkpPlacement.Identity)], p_Placement)];
+
+        var (s_Whole, s_Compound) = HkPhysicsBuilder.BuildBreakableParts(Children(hkpPlacement.Identity), 2);
+        Assert.Equal((0xFFFFFFFFul, 0ul), (s_Whole.UserData, s_Compound.UserData));
+        Assert.Equal([0ul, 1ul], s_Whole.Children.Select(p_C => p_C.Shape!.UserData));
+        Assert.Same(s_Whole.Children[1].Shape, s_Compound.Children[1].Shape);
+
+        Assert.Throws<InvalidDataException>(() => HkPhysicsBuilder.BuildBreakableParts(Children(hkpPlacement.Identity), 3));
+        Assert.Throws<NotSupportedException>(() => HkPhysicsBuilder.BuildBreakableParts(Children(s_Turned), 2));
+    }
+
+    /// <summary>What an object placed at a scale runs into: each shape and where it is, about the object's origin, alone or in an instance.</summary>
+    [Fact]
+    public void ScalesAnObjectsShapesAboutItsOrigin()
+    {
+        var s_Box = Box(hkpPlacement.FromTranslation(new Vector3(4, 5, 6)));
+        var s_Scaled = hkpCollisionShape.Scaled([s_Box], 0.5f);
+
+        var s_Placed = Assert.IsType<HkpConvexTranslateShape>(Only(s_Scaled));
+        Assert.Equal(new Vector4(2, 2.5f, 3, 0), s_Placed.Translation);
+        Assert.Equal(new Vector4(0.5f, 1, 1.5f, 0.5f), Assert.IsType<HkpBoxShape>(s_Placed.Child).HalfExtents);
+        Assert.Equal(new Vector3(4, 5, 6), s_Box.Placement.Translation);
+
+        var s_Instance = new hkpShapeInstance { FirstPart = 3, PartCount = 1, Placement = hkpPlacement.FromTranslation(new Vector3(8, 0, 0)) };
+        var s_Two = hkpCollisionShape.Scaled(Enumerable.Range(0, 2).Select(_ => new hkpCollisionShape
+        {
+            Kind = "box", HalfExtents = Vector3.One, Instance = s_Instance, Placement = s_Instance.Placement,
+        }), 0.5f);
+        Assert.Same(s_Two[0].Instance, s_Two[1].Instance);
+        Assert.Equal((3, new Vector3(4, 0, 0), new Vector3(0.5f)), (s_Two[0].Instance!.FirstPart, s_Two[0].Instance!.Placement.Translation, s_Two[0].Instance!.Placement.Scale));
+        Assert.Equal(new Vector3(8, 0, 0), s_Instance.Placement.Translation);
     }
 }

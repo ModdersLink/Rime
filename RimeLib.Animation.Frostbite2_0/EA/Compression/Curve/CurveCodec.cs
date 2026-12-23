@@ -1,42 +1,21 @@
 using ant;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace RimeLib.Animation.Frostbite2_0.EA.Compression.Curve
 {
     /// <summary>
-    /// The Ant CURV codec, read and write. BF3 ships 775 of these clips and nothing could read one:
-    /// <c>dump_animation_bank</c> reported a <c>CurveAnimationAsset</c>'s array COUNTS and called
-    /// that "decoded", which is how 775 clips could look handled and be untouchable.
+    /// The Ant Curve codec. The payload is plain floats, so an edit keeps every array at its size:
     ///
-    /// Unlike DCT there is no bitstream here at all -- a CURV clip's payload IS float32 keys, and
-    /// the work was never a bit packer, it was the LAYOUT. That layout is now measured over every
-    /// clip BF3 ships:
-    ///
-    ///   channel slots      NumRotations*3 + NumVectors*3 + NumFloats
-    ///                      A rotation occupies THREE slots, not four. Measured: over all 775
-    ///                      clips, len(ChannelOffsets) + len(ConstOffsets) equals that sum on 770
-    ///                      of them and equals nothing else -- at four slots per rotation it
-    ///                      matches none.
-    ///   ChannelGroups      one {NumKeys, NumChannels} per group; the groups CONCATENATE, taking
-    ///                      NumChannels entries from ChannelOffsets and NumKeys entries from Keys
-    ///                      in order. 682 clips have one group, 46 have two, 30 have four.
-    ///   Values             per group, NumKeys x NumChannels floats, KEY-MAJOR. Measured rather
-    ///                      than assumed: read key-major a channel's samples are a smooth series
-    ///                      on 672 clips against 5 the other way round, and
-    ///                      sum(NumKeys*NumChannels) accounts for Values exactly on 775 of 775.
-    ///   Consts/ConstOffsets  the slots that never move, value and slot index, same length on
-    ///                      775 of 775.
-    ///
-    /// The write is the same trick the DCT encoder uses and for the same reason: the element
-    /// COUNTS are fixed by the header, so re-encoding produces exactly the shipped byte count and
-    /// the arrays are overwritten where they already lie. No Ant GenericData archive writer is
-    /// needed and nothing else in the bank moves.
-    ///
-    /// Being plain about what "byte-identical" means here: a CURV round trip is exact because the
-    /// codec stores raw float32 and nothing is quantised. That is a statement about the LAYOUT
-    /// being right -- decode picks the values apart into groups, keys and channels and encode puts
-    /// them back in the same order -- not about a bit packer having been reproduced.
+    ///   channel slots      four per rotation (three Euler angles, the last one unused), four per vector (xyz, the last one
+    ///                      unused), then one per float
+    ///   ChannelGroups      one {NumKeys, NumChannels} per group. The groups take NumChannels entries of ChannelOffsets and
+    ///                      NumKeys * NumChannels entries of Values in turn.
+    ///   KeysBlocks         the key times of NumChannelGroups groups, one after the other. The key times of a block start at
+    ///                      a multiple of 8 in Keys.
+    ///   Values             per group, NumKeys x NumChannels floats, all channels of a key together
+    ///   Consts/ConstOffsets  the slots that never move, value and slot index
     /// </summary>
     public class CurveCodec
     {
@@ -61,19 +40,8 @@ namespace RimeLib.Animation.Frostbite2_0.EA.Compression.Curve
             public int[] ConstSlots { get; set; } = Array.Empty<int>();
             public float[] Consts { get; set; } = Array.Empty<float>();
 
-            /// <summary>Total channel slots, NumRotations*3 + NumVectors*3 + NumFloats.</summary>
+            /// <summary>Total channel slots, NumRotations*4 + NumVectors*4 + NumFloats.</summary>
             public int SlotCount { get; set; }
-
-            /// <summary>Slots below this index belong to rotations, three per rotation.</summary>
-            public int RotationSlots { get; set; }
-
-            /// <summary>Slots below this index belong to rotations or vectors.</summary>
-            public int VectorSlotEnd { get; set; }
-
-            /// <summary>Whether the Keys array accounts for every group's key count. FALSE on 23
-            /// of BF3's 775 clips, which is reported rather than papered over -- see
-            /// <see cref="Decode"/>.</summary>
-            public bool KeyTimesAccounted { get; set; }
         }
 
 
@@ -86,24 +54,20 @@ namespace RimeLib.Animation.Frostbite2_0.EA.Compression.Curve
         /// </summary>
         public static Clip Decode(CurveAnimationAsset p_Clip)
         {
-            var s_Rot = p_Clip.NumRotations * 3;
-            var s_Vec = p_Clip.NumVectors * 3;
+            var s_Rot = p_Clip.NumRotations * 4;
+            var s_Vec = p_Clip.NumVectors * 4;
 
             var s_Out = new Clip
             {
                 SlotCount = s_Rot + s_Vec + p_Clip.NumFloats,
-                RotationSlots = s_Rot,
-                VectorSlotEnd = s_Rot + s_Vec,
             };
 
             var s_Channels = 0;
-            var s_Keys = 0;
             var s_Values = 0;
 
             foreach (var s_Group in p_Clip.ChannelGroups)
             {
                 s_Channels += s_Group.NumChannels;
-                s_Keys += s_Group.NumKeys;
                 s_Values += s_Group.NumKeys * s_Group.NumChannels;
             }
 
@@ -127,14 +91,8 @@ namespace RimeLib.Animation.Frostbite2_0.EA.Compression.Curve
                     + " offset(s).");
             }
 
-            // 23 of 775 clips carry a Keys array that does not add up to the groups' key counts
-            // (15 of them have no groups at all). The values still account for themselves, so the
-            // clip is decodable and WRITABLE -- what is missing is the frame number of each key,
-            // and saying so is better than handing back invented times.
-            s_Out.KeyTimesAccounted = s_Keys == p_Clip.Keys.Count;
-
+            var s_KeyStarts = KeyStarts(p_Clip);
             var s_ChannelAt = 0;
-            var s_KeyAt = 0;
             var s_ValueAt = 0;
 
             foreach (var s_Group in p_Clip.ChannelGroups)
@@ -144,13 +102,7 @@ namespace RimeLib.Animation.Frostbite2_0.EA.Compression.Curve
                 for (var i = 0; i < s_Group.NumChannels; i++)
                     s_Slots[i] = p_Clip.ChannelOffsets[s_ChannelAt + i];
 
-                var s_Times = new ushort[s_Group.NumKeys];
-
-                if (s_Out.KeyTimesAccounted)
-                {
-                    for (var i = 0; i < s_Group.NumKeys; i++)
-                        s_Times[i] = p_Clip.Keys[s_KeyAt + i];
-                }
+                var s_Times = p_Clip.Keys.GetRange(s_KeyStarts[s_Out.Groups.Count], s_Group.NumKeys).ToArray();
 
                 var s_Rows = new float[s_Group.NumKeys][];
 
@@ -172,7 +124,6 @@ namespace RimeLib.Animation.Frostbite2_0.EA.Compression.Curve
                 });
 
                 s_ChannelAt += s_Group.NumChannels;
-                s_KeyAt += s_Group.NumKeys;
                 s_ValueAt += s_Group.NumKeys * s_Group.NumChannels;
             }
 
@@ -186,6 +137,42 @@ namespace RimeLib.Animation.Frostbite2_0.EA.Compression.Curve
             }
 
             return s_Out;
+        }
+
+
+        /// <summary>Where the key times of each group start in Keys.</summary>
+        private static List<int> KeyStarts(CurveAnimationAsset p_Clip)
+        {
+            var s_Starts = new List<int>();
+            var s_BlockStart = 0;
+
+            foreach (var s_Block in p_Clip.KeysBlocks)
+            {
+                var s_At = s_BlockStart;
+
+                foreach (var s_Group in p_Clip.ChannelGroups.Skip(s_Starts.Count).Take(s_Block.NumChannelGroups).ToList())
+                {
+                    s_Starts.Add(s_At);
+                    s_At += s_Group.NumKeys;
+                }
+
+                if (s_At != s_BlockStart + s_Block.KeysCount || s_At > p_Clip.Keys.Count)
+                {
+                    throw new InvalidOperationException(
+                        $"The groups of a keys block claim {s_At - s_BlockStart} key(s), the block claims "
+                        + $"{s_Block.KeysCount} and Keys holds {p_Clip.Keys.Count}.");
+                }
+
+                s_BlockStart = (s_At + 7) & ~7;
+            }
+
+            if (s_Starts.Count != p_Clip.ChannelGroups.Count)
+            {
+                throw new InvalidOperationException(
+                    $"KeysBlocks claim {s_Starts.Count} group(s), the clip has {p_Clip.ChannelGroups.Count}.");
+            }
+
+            return s_Starts;
         }
 
 
@@ -254,24 +241,5 @@ namespace RimeLib.Animation.Frostbite2_0.EA.Compression.Curve
 
             return (float[])p_Decoded.Consts.Clone();
         }
-
-
-        /// <summary>
-        /// What each slot is for. A rotation takes three consecutive slots, then vectors take
-        /// three each, then the scalars take one each -- so slot 5 of a clip with two rotations is
-        /// the second component of the first VECTOR, not a rotation's w.
-        /// </summary>
-        public enum SlotKind
-        {
-            Rotation,
-            Vector,
-            Float,
-        }
-
-        /// <inheritdoc cref="SlotKind"/>
-        public static SlotKind KindOf(Clip p_Clip, int p_Slot)
-            => p_Slot < p_Clip.RotationSlots ? SlotKind.Rotation
-             : p_Slot < p_Clip.VectorSlotEnd ? SlotKind.Vector
-             : SlotKind.Float;
     }
 }

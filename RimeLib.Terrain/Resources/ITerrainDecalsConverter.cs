@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using RimeLib.IO;
 
 namespace RimeLib.Terrain.Resources
@@ -11,5 +12,11 @@ namespace RimeLib.Terrain.Resources
     {
         TerrainDecalsResource Read(RimeReader p_Reader);
         void Write(RimeWriter p_Writer, TerrainDecalsResource p_Decals);
+
+        /// <summary>
+        /// A 2d or 3d block's vertices and its triangle indices into them, or null for a block whose vertices this
+        /// engine lays out otherwise: water, or tangent space.
+        /// </summary>
+        (List<DecalVertex> Vertices, List<uint> Indices)? BlockGeometry(DecalGeometry p_Geometry, DecalBlock p_Block, DecalGeometryKind p_Kind);
     }
 }

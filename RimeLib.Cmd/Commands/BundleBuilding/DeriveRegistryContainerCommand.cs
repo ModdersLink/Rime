@@ -7,8 +7,8 @@ using RimeLib.Cmd.Contexts;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
-using RimeLib.IO;
 using RimeLib.Serialization;
+using RimeLib.Serialization.Conversion;
 
 namespace RimeLib.Cmd.Commands.BundleBuilding
 {
@@ -49,7 +49,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
             var s_Partitions = BundlePartitionVariant.All(s_BundleContext);
 
-            var s_Deriver = new RegistryDeriver(s_Mounter, p_N => s_Partitions.GetValueOrDefault(p_N), s_Partitions.Keys);
+            var s_Deriver = new RegistryDeriver(s_Mounter, s_BaseContext.PartitionsOf(s_Mounter).Reader, p_N => s_Partitions.GetValueOrDefault(p_N), s_Partitions.Keys);
             if (s_Deriver.GetVariant(s_Root) == null)
             {
                 p_Writer.WriteLine($"No partition named '{s_Root}' in the bundle or the mounted game.");
@@ -87,20 +87,16 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                         return false;
                     }
                     s_Template = s_Found;
-                    s_Template.PartitionGuid = new GUID(Guid.NewGuid());
+                    s_Template.PartitionGuid = PartitionConversion.Derived(s_Template.PartitionGuid, s_RegistryName);
                 }
 
                 s_Template.Name = s_RegistryName;
                 s_Deriver.Rules.SetRegistry(s_Template, s_Entries);
 
-                var s_Generator = EngineInterfaceRegistry.Create<IPartitionGenerator>(s_SbContext.EngineType);
-                var s_Stream = new MemoryStream();
-                using (var s_Writer = new RimeWriter(s_Stream))
-                    s_Generator.Generate(s_Template, s_Writer);
-                var s_Bytes = s_Stream.ToArray();
+                var s_Generator = s_BaseContext.PartitionsOf(s_Mounter).Writer;
+                var s_Bytes = s_Generator.ToBytes(s_Template);
 
-                s_BundleContext.RemovePartition(s_RegistryName);
-                s_BundleContext.AddRawPartitionBytes(s_RegistryName, s_Bytes);
+                s_BundleContext.ReplacePartition(s_RegistryName, s_Bytes);
                 p_Writer.WriteLine($"Wrote '{s_RegistryName}' ({s_Bytes.Length} bytes).");
             }
 

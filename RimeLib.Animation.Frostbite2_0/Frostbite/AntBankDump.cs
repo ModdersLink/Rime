@@ -5,6 +5,7 @@ using Newtonsoft.Json;
 using RimeLib.Animation.EA.Types;
 using RimeLib.Animation;
 using RimeLib.Content.Mounting;
+using RimeLib.Frostbite;
 using RimeLib.IO;
 using RimeLib.Serialization;
 
@@ -32,12 +33,12 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
             var s_Mounter = p_Mounter;
 
             var s_Location = AntBankFile.Locate(s_Mounter, p_Partition);
-            if (s_Location.Data == null)
+            if (s_Location.Blob == null)
                 return new AnimationBankReport { Message = s_Location.Error ?? $"No bank for {p_Partition}." };
 
             var s_Partition = s_Location.Partition!;
             var s_Guid = s_Location.StreamingGuid;
-            var s_Data = s_Location.Data;
+            var s_Data = s_Location.Blob.ReadAll();
             var s_Source = s_Location.Source;
 
             var s_Bank = new AssetBank();
@@ -101,23 +102,18 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
                             s_Collection.Count;
                 }
 
-                // Actually DECODE the clip, rather than only reporting its header. A bank that
-                // parses is not a bank that yields animation: the DCT codec is a bit-packed
-                // cosine transform and whether Rime's decompressor survives shipped data is a
-                // separate question from whether the object model reads.
-                if (s_Object is ant.DctAnimationAsset s_Dct)
+                if (s_Object is ant.AnimationAsset s_Clip)
                 {
                     try
                     {
-                        var s_Frames = new RimeLib.Animation.Frostbite2_0.EA.Compression.DCT
-                            .Decompressor().Decode(s_Dct);
+                        var (_, s_Frames, s_Quats, _) = ClipSampler.Keys(s_Clip);
                         s_Row["decoded"] = true;
                         s_Row["frames"] = s_Frames.Length;
-                        s_Row["dofs"] = s_Frames.Length > 0 ? s_Frames[0].Length : 0;
+                        s_Row["dofs"] = s_Frames[0].Length;
                         s_Decoded += 1;
 
                         if (p_Samples > 0)
-                            s_Row["sample"] = Sample(s_Frames, s_Dct.NumQuats, p_Samples);
+                            s_Row["sample"] = Sample(s_Frames, s_Quats, p_Samples);
                     }
                     catch (Exception s_Ex)
                     {
@@ -126,38 +122,12 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
                         s_Failed += 1;
                     }
                 }
-                else if (s_Object is ant.FrameAnimationAsset s_Frame)
-                {
-                    // Uncompressed, one frame. Nothing to decode, so the check that matters is
-                    // whether the declared channel counts account for the data the bank handed
-                    // back -- and they do only at FOUR floats per Vec3, not three. MEASURED on
-                    // weapons/{ak74m,sv98,xp1_l96}: 96 quats + 39 vec3 is 540 floats, and
-                    // 96*4 + 39*4 == 540 exactly while 96*4 + 39*3 == 501. Same at 75 quats +
-                    // 18 vec3 -> 372. The Vec3 slot is padded to a vec4, as it is in the DCT
-                    // codec, which unpacks every DOF as a Vector4 whatever its kind.
-                    var s_Expect = (int)(s_Frame.QuatCount * 4 + s_Frame.Vec3Count * 4
-                                         + s_Frame.FloatCount);
-                    s_Row["decoded"] = s_Frame.Data.Count == s_Expect;
-                    s_Row["expectedFloats"] = s_Expect;
 
-                    if (s_Frame.Data.Count == s_Expect)
-                        s_Decoded += 1;
-                    else
-                        s_Failed += 1;
-
-                    if (p_Samples > 0 && s_Frame.Data.Count >= 4)
-                        s_Row["sample"] = s_Frame.Data.GetRange(0, System.Math.Min(16, s_Frame.Data.Count));
-                }
-                else if (s_Object is ant.CurveAnimationAsset s_Curve)
+                if (s_Object is ant.CurveAnimationAsset s_Curve)
                 {
-                    var s_Expect = (int)s_Curve.NumRotations * 4 + s_Curve.NumVectors * 3
-                                   + s_Curve.NumFloats;
-                    s_Row["decoded"] = true;
-                    s_Row["channelsPerKey"] = s_Expect;
                     s_Row["keysBlocks"] = s_Curve.KeysBlocks.Count;
                     s_Row["channelGroups"] = s_Curve.ChannelGroups.Count;
                     s_Row["constsCount"] = s_Curve.Consts.Count;
-                    s_Decoded += 1;
                 }
 
                 Describe(s_Object, s_Row);

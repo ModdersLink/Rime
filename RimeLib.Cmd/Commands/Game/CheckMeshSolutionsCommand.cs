@@ -5,8 +5,8 @@ using System.Linq;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
 using RimeLib.Content.Frostbite;
+using RimeLib.Frostbite;
 using RimeLib.Mesh.Sets;
-using RimeLib.Serialization;
 using RimeLib.Serialization.Conversion;
 using RimeLib.Shader;
 
@@ -41,12 +41,12 @@ namespace RimeLib.Cmd.Commands.Game
             var s_Builder = EngineInterfaceRegistry.Create<IShaderDatabaseBuilder>(s_Engine);
             var s_Codec = EngineInterfaceRegistry.Create<IMeshSetCodec>(s_Engine);
             var s_Bindings = EngineInterfaceRegistry.Create<IShaderBindings>(s_Engine);
-            var s_Reader = EngineInterfaceRegistry.Create<IPartitionConverter>(s_Engine);
+            var s_Reader = ((GameContext)p_Context).Partitions.Reader;
             ShaderDeclarations s_Declarations;
             if (Name == "*")
                 s_Declarations = ShaderDatabaseIndex.Get(s_Mounter).Declarations;
             else if (s_Mounter.TryGetResource(Name.ToLowerInvariant(), out var s_Database))
-                s_Declarations = s_Builder.GetDeclarations(MountedTextures.Read(s_Database.FirstVariant));
+                s_Declarations = s_Builder.GetDeclarations(s_Database.FirstVariant.ReadAll());
             else
             {
                 p_Writer.WriteLine($"No shader database {Name} is mounted.");
@@ -76,7 +76,7 @@ namespace RimeLib.Cmd.Commands.Game
                     continue;
 
                 var s_Shaders = s_Bindings.MeshShaders(s_Reader.FromPartitionObject(s_Name, s_Partition.FirstVariant));
-                var s_Model = s_Codec.Decode(new MeshSetPayload(MountedTextures.Read(s_Resource.FirstVariant), s_Meta));
+                var s_Model = s_Codec.Decode(new MeshSetPayload(s_Resource.FirstVariant.ReadAll(), s_Meta));
                 var s_Detail = Detail.Split(',', StringSplitOptions.RemoveEmptyEntries).Any(p_D => s_Name.Contains(p_D, StringComparison.OrdinalIgnoreCase));
                 if (s_Detail)
                     p_Writer.WriteLine($"{s_Name}: {s_Model.Lods.Count} LOD(s), {s_Shaders.Count} material(s)");

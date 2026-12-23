@@ -28,36 +28,44 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
         protected string m_GamePath = "";
         
         protected PackageManifest? m_AuthoritativePackage;
+
+        // The authoritative package whose layout.toc and catalog form the patch level, which the
+        // engine reads before the base Data level.
+        protected PackageManifest? m_PatchPackage;
+
         protected List<PackageManifest> m_Packages = new List<PackageManifest>();
-        
+        protected List<(PackageManifest Package, string Reason)> m_SkippedPackages = new List<(PackageManifest, string)>();
+
+        // Superbundles in the content manifest that only a skipped package holds.
+        protected Dictionary<string, (PackageManifest Package, string Reason)> m_SkippedSuperbundles = new(StringComparer.OrdinalIgnoreCase);
+
         protected List<SuperbundleEntry> m_Superbundles = new List<SuperbundleEntry>();
         protected Catalog? m_Catalog;
 
-        protected ConcurrentDictionary<GUID, ChunkEntry> m_Chunks = new();
         protected ConcurrentDictionary<string, BundleManifest> m_Bundles = new();
         protected ConcurrentDictionary<string, CasBundleEntry> m_CasBundles = new();
 
-        private readonly ConcurrentDictionary<string, IMountedObject<IResourceVariant>> m_MountedResources = new();
-        private readonly ConcurrentDictionary<uint, string> m_MountedResourceLowerNameHashes = new();
+        private LayeredDictionary<string, IMountedObject<IResourceVariant>> m_MountedResources = new();
+        private ConcurrentDictionary<uint, string> m_MountedResourceLowerNameHashes = new();
         
-        private readonly ConcurrentDictionary<string, IMountedObject> m_MountedPartitions = new();
+        private LayeredDictionary<string, IMountedObject> m_MountedPartitions = new();
 
         // A cas bundle's dbx entries, the editor's text form of its EBX: kept so a rebuilt bundle can
         // list them as the game's does.
-        private readonly ConcurrentDictionary<string, IMountedObject> m_MountedDbx = new();
-        private readonly ConcurrentDictionary<uint, string> m_MountedPartitionsLowerNameHashes = new();
-        private readonly ConcurrentDictionary<GUID, string> m_MountedPartitionsGuids = new();
+        private LayeredDictionary<string, IMountedObject> m_MountedDbx = new();
+        private ConcurrentDictionary<uint, string> m_MountedPartitionsLowerNameHashes = new();
+        private ConcurrentDictionary<GUID, string> m_MountedPartitionsGuids = new();
 
         // Partitions mounted since the GUID index was last brought up to date. Reading a partition's
         // GUID means opening and decompressing its ebx, so it happens the first time something looks a
         // partition up by GUID, not while mounting.
-        private readonly ConcurrentQueue<(IObjectVariant Variant, string Name)> m_PendingPartitionGuids = new();
-        private readonly object m_PartitionGuidsLock = new();
+        private List<(IObjectVariant Variant, string Name, Sha1 Hash)> m_PendingPartitionGuids = new();
+        private object m_PartitionGuidsLock = new();
 
-        private readonly ConcurrentDictionary<GUID, IMountedObject<IChunkVariant>> m_MountedChunks = new();
+        private LayeredDictionary<GUID, IMountedObject<IChunkVariant>> m_MountedChunks = new();
 
-        private readonly HashSet<string> m_MountedSuperbundles = new HashSet<string>();
-        private readonly HashSet<string> m_MountedBundles = new HashSet<string>();
+        private HashSet<string> m_MountedSuperbundles = new HashSet<string>();
+        private HashSet<string> m_MountedBundles = new HashSet<string>();
 
         public async Task Mount(string p_GamePath, bool p_AutoMount, EngineType p_Type)
         {
@@ -78,6 +86,30 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
                 ParseSuperbundles();
         }
 
+        /// <inheritdoc />
+        public IEngineMounter Copy()
+        {
+            IndexPendingPartitionGuids();
+
+            var s_Copy = (EngineMounter)MemberwiseClone();
+            s_Copy.Mounted = null;
+            s_Copy.m_Superbundles = new(m_Superbundles);
+            s_Copy.m_Bundles = new(m_Bundles);
+            s_Copy.m_CasBundles = new(m_CasBundles);
+            s_Copy.m_MountedResources = new(m_MountedResources, p_Object => p_Object.Own().Copy());
+            s_Copy.m_MountedResourceLowerNameHashes = new(m_MountedResourceLowerNameHashes);
+            s_Copy.m_MountedPartitions = new(m_MountedPartitions, p_Object => p_Object.Own().Copy());
+            s_Copy.m_MountedDbx = new(m_MountedDbx, p_Object => p_Object.Own().Copy());
+            s_Copy.m_MountedPartitionsLowerNameHashes = new(m_MountedPartitionsLowerNameHashes);
+            s_Copy.m_MountedPartitionsGuids = new(m_MountedPartitionsGuids);
+            s_Copy.m_PendingPartitionGuids = new();
+            s_Copy.m_PartitionGuidsLock = new();
+            s_Copy.m_MountedChunks = new(m_MountedChunks, p_Object => p_Object.Own().Copy());
+            s_Copy.m_MountedSuperbundles = new(m_MountedSuperbundles);
+            s_Copy.m_MountedBundles = new(m_MountedBundles);
+            return s_Copy;
+        }
+
         public string GetGamePath()
         {
             return m_GamePath;
@@ -87,6 +119,9 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
         {
             return EngineType.Frostbite2_0;
         }
+
+        // Multiplayer levels load with these. Single player levels are not covered.
+        public IEnumerable<string> GetSharedSuperbundles() => ["win32/globals", "win32/mpchunks"];
 
         public IEnumerable<string> GetAvailableSuperbundles()
         {
@@ -107,7 +142,12 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
             await Task.Delay(0);
 
             if (!TryFindSuperbundle(p_Superbundle, out var s_Superbundle))
+            {
+                if (m_SkippedSuperbundles.TryGetValue(p_Superbundle, out var s_Skipped))
+                    throw new ArgumentException($"Superbundle '{p_Superbundle}' is in package '{s_Skipped.Package.Name}', which was not mounted: {s_Skipped.Reason}.", nameof(p_Superbundle));
+
                 throw new ArgumentException($"Could not find a superbundle to mount with the provided name '{p_Superbundle}'.", nameof(p_Superbundle));
+            }
 
             // Now that we know that we do, let's mount it.
             ParseSuperbundle(s_Superbundle, p_AutoMount);
@@ -121,41 +161,71 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
                 return m_MountedSuperbundles.ToArray();
         }
 
-        // The bundle ids and toc-level chunk refs of a superbundle, patch layered first. A complete
-        // clone of a level superbundle has to reproduce both, since the terrain streaming chunks live
-        // at toc level and the game hangs loading terrain without them.
+        // The bundle ids and toc-level chunk refs of a superbundle, as mounting resolves them. A
+        // complete clone of a level superbundle has to reproduce both, since the terrain streaming
+        // chunks live at toc level and the game hangs loading terrain without them.
         public IEnumerable<string> GetSuperbundleBundleIds(string p_Superbundle)
         {
             if (!TryFindSuperbundle(p_Superbundle, out var s_Superbundle))
-                yield break;
+                return [];
 
-            var s_Seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var s_Toc in new[] { s_Superbundle.PatchToc, s_Superbundle.Toc })
-            {
-                if (s_Toc?.Layout?.Bundles == null)
-                    continue;
-
-                foreach (var s_Bundle in s_Toc.Layout.Bundles)
-                    if (!string.IsNullOrEmpty(s_Bundle.Id) && s_Seen.Add(s_Bundle.Id))
-                        yield return s_Bundle.Id;
-            }
+            return GetEffectiveBundleIds(s_Superbundle);
         }
 
         public IEnumerable<(GUID Id, Sha1? Sha1)> GetSuperbundleTocChunks(string p_Superbundle)
         {
             if (!TryFindSuperbundle(p_Superbundle, out var s_Superbundle))
-                yield break;
+                return [];
 
-            var s_Seen = new HashSet<GUID>();
-            foreach (var s_Toc in new[] { s_Superbundle.PatchToc, s_Superbundle.Toc })
+            return GetEffectiveTocChunks(s_Superbundle).Select(p_Entry => (p_Entry.Chunk.Id, p_Entry.Chunk.Sha1));
+        }
+
+        /// <summary>
+        /// The bundle ids fb::FileSuperBundleManager::mount keeps for a superbundle: those of each
+        /// level that are not marked base, patch level first.
+        /// </summary>
+        private static IEnumerable<string> GetEffectiveBundleIds(SuperbundleEntry p_Superbundle)
+        {
+            var s_Seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var s_Toc in new[] { p_Superbundle.PatchToc, p_Superbundle.Toc })
             {
-                if (s_Toc?.Layout?.Chunks == null)
-                    continue;
-
-                foreach (var s_Chunk in s_Toc.Layout.Chunks)
-                    if (s_Seen.Add(s_Chunk.Id))
-                        yield return (s_Chunk.Id, s_Chunk.Sha1);
+                foreach (var s_Bundle in s_Toc?.Layout.Bundles ?? [])
+                {
+                    if (s_Bundle.Base != true && s_Seen.Add(s_Bundle.Id))
+                        yield return s_Bundle.Id;
+                }
             }
+        }
+
+        /// <summary>
+        /// The toc-level chunks of a superbundle as fb::FileSuperBundleManager::mount resolves them,
+        /// in the order each id first appears, patch level first. For a repeated id the first sb range
+        /// is kept, but each cas hash overwrites the one before it, so the base level's hash wins over
+        /// the patch's. A range beats a hash, since findChunk looks ranges up first.
+        /// </summary>
+        private static IEnumerable<(ChunkInfo Chunk, bool Patch)> GetEffectiveTocChunks(SuperbundleEntry p_Superbundle)
+        {
+            var s_Order = new List<GUID>();
+            var s_Ranges = new Dictionary<GUID, (ChunkInfo Chunk, bool Patch)>();
+            var s_Hashes = new Dictionary<GUID, (ChunkInfo Chunk, bool Patch)>();
+
+            foreach (var (s_Toc, s_Patch) in new[] { (p_Superbundle.PatchToc, true), (p_Superbundle.Toc, false) })
+            {
+                foreach (var s_Chunk in s_Toc?.Layout.Chunks ?? [])
+                {
+                    if (!s_Ranges.ContainsKey(s_Chunk.Id) && !s_Hashes.ContainsKey(s_Chunk.Id))
+                        s_Order.Add(s_Chunk.Id);
+
+                    if (s_Chunk.Sha1 != null)
+                        s_Hashes[s_Chunk.Id] = (s_Chunk, s_Patch);
+                    else
+                        s_Ranges.TryAdd(s_Chunk.Id, (s_Chunk, s_Patch));
+                }
+            }
+
+            foreach (var s_Id in s_Order)
+                yield return s_Ranges.TryGetValue(s_Id, out var s_Range) ? s_Range : s_Hashes[s_Id];
         }
 
         public IEnumerable<string> GetAvailableBundles()
@@ -240,22 +310,10 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
 
         public IEnumerable<GUID> GetChunksInSuperbundle(string p_Superbundle)
         {
-            foreach (var s_Superbundle in m_Superbundles)
-            {
-                if (s_Superbundle.Name == p_Superbundle.ToLowerInvariant())
-                {
-                    if (s_Superbundle.PatchToc != null)
-                    {
-                        foreach (var s_ChunkInfo in s_Superbundle.PatchToc.Layout.Chunks)
-                            yield return s_ChunkInfo.Id;
-                    }
-                    if (s_Superbundle.Toc != null)
-                    {
-                        foreach (var s_ChunkInfo in s_Superbundle.Toc.Layout.Chunks)
-                            yield return s_ChunkInfo.Id;
-                    }
-                }
-            }
+            if (!TryFindSuperbundle(p_Superbundle, out var s_Superbundle))
+                return [];
+
+            return GetEffectiveTocChunks(s_Superbundle).Select(p_Entry => p_Entry.Chunk.Id);
         }
 
         public IEnumerable<GUID> GetChunksInBundle(string p_Bundle)
@@ -291,11 +349,30 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
             else if (m_Bundles.TryGetValue(p_Bundle.ToLowerInvariant(), out var s_Bundle))
             {
                 foreach (var s_Chunk in s_Bundle.Chunks)
-                { 
-                    if (s_Chunk.Meta != null)
-                        yield return (s_Chunk.Id, s_Chunk.Meta.AssetNameHash);
-                }
+                    yield return (s_Chunk.Id, s_Chunk.Meta?.AssetNameHash ?? 0);
             }
+        }
+
+        public IEnumerable<DbObject> GetUnpairedChunkMeta(string p_Bundle)
+        {
+            if (m_CasBundles.ContainsKey(p_Bundle.ToLowerInvariant()) || !m_Bundles.TryGetValue(p_Bundle.ToLowerInvariant(), out var s_Bundle))
+                return [];
+
+            var s_Paired = s_Bundle.Chunks.Where(p_C => p_C.Meta != null).Select(p_C => p_C.Meta!).ToHashSet(ReferenceEqualityComparer.Instance);
+            return s_Bundle.ChunkMeta.Where(p_M => !s_Paired.Contains(p_M)).Select(p_M => DbObjectConverter.ToDbObject(p_M));
+        }
+
+        public bool TryGetChunkMeta(string p_Bundle, int p_AssetNameHash, [NotNullWhen(true)] out DbObject? p_Meta)
+        {
+            IEnumerable<ChunkEntry.ChunkMetaEntry>? s_Table = null;
+            if (m_CasBundles.TryGetValue(p_Bundle.ToLowerInvariant(), out var s_CasBundle))
+                s_Table = s_CasBundle.Bundle.ChunkMeta;
+            else if (m_Bundles.TryGetValue(p_Bundle.ToLowerInvariant(), out var s_Bundle))
+                s_Table = s_Bundle.ChunkMeta;
+
+            var s_Entry = s_Table?.FirstOrDefault(p_E => p_E.AssetNameHash == p_AssetNameHash);
+            p_Meta = s_Entry == null ? null : DbObjectConverter.ToDbObject(s_Entry);
+            return p_Meta != null;
         }
 
         public IEnumerable<string> GetPartitionsInBundle(string p_Bundle)
@@ -309,6 +386,35 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
             {
                 foreach (var s_Partition in s_Bundle.Ebx)
                     yield return s_Partition.Name;
+            }
+        }
+
+        public IEnumerable<(string Name, IObjectVariant Variant)> GetPartitionVariantsInBundle(string p_Bundle)
+        {
+            if (m_CasBundles.TryGetValue(p_Bundle.ToLowerInvariant(), out var s_CasBundle))
+            {
+                foreach (var s_Partition in s_CasBundle.Bundle.EbxEntries)
+                    yield return (s_Partition.Name, CreatePartitionVariant(s_CasBundle, s_Partition));
+            }
+            else if (m_Bundles.TryGetValue(p_Bundle.ToLowerInvariant(), out var s_Bundle))
+            {
+                foreach (var s_Partition in s_Bundle.Ebx)
+                    yield return (s_Partition.Name, CreatePartitionVariant(s_Bundle, s_Partition));
+            }
+        }
+
+        public IEnumerable<string> GetSuperbundleFiles(string p_Superbundle)
+        {
+            if (!TryFindSuperbundle(p_Superbundle, out var s_Superbundle))
+                yield break;
+
+            foreach (var s_Path in new[] { s_Superbundle.Path, s_Superbundle.PatchPath })
+            {
+                if (s_Path == null)
+                    continue;
+
+                yield return s_Path + ".toc";
+                yield return s_Path + ".sb";
             }
         }
 
@@ -388,23 +494,30 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
         /// </summary>
         private void IndexPendingPartitionGuids()
         {
-            if (m_PendingPartitionGuids.IsEmpty)
+            if (m_PendingPartitionGuids.Count == 0)
                 return;
 
             lock (m_PartitionGuidsLock)
             {
-                var s_Pending = new List<(IObjectVariant Variant, string Name)>();
-                while (m_PendingPartitionGuids.TryDequeue(out var s_Entry))
-                    s_Pending.Add(s_Entry);
+                var s_Pending = m_PendingPartitionGuids;
 
                 // Read in parallel, then apply in mount order, so a GUID shared by two partitions
-                // resolves to the one mounted last.
+                // resolves to the one mounted last. Most partitions are in many bundles: each is read once.
+                var s_Read = new ConcurrentDictionary<(string, Sha1), GUID>();
                 var s_Guids = new GUID[s_Pending.Count];
-                Parallel.For(0, s_Pending.Count, i => s_Guids[i] = EbxReader.GetPartitionGuid(s_Pending[i].Variant));
+                Parallel.For(0, s_Pending.Count, i => s_Guids[i] = s_Read.GetOrAdd((s_Pending[i].Name, s_Pending[i].Hash), _ => EbxReader.GetPartitionGuid(s_Pending[i].Variant)));
 
                 for (var i = 0; i < s_Pending.Count; i++)
                     m_MountedPartitionsGuids[s_Guids[i]] = s_Pending[i].Name;
+
+                m_PendingPartitionGuids = new();
             }
+        }
+
+        private void AddPendingPartitionGuid(IObjectVariant p_Variant, string p_Name, Sha1 p_Hash)
+        {
+            lock (m_PartitionGuidsLock)
+                m_PendingPartitionGuids.Add((p_Variant, p_Name, p_Hash));
         }
 
         public IReadOnlyDictionary<string, IMountedObject<IResourceVariant>> GetResources()
@@ -442,18 +555,7 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
             if (!TryFindSuperbundle(p_Superbundle, out var s_Superbundle))
                 throw new ArgumentException($"Could not find a superbundle with the provided name '{p_Superbundle}'.", nameof(p_Superbundle));
 
-            var s_Bundles = new HashSet<string>();
-
-            foreach (var s_Bundle in s_Superbundle.Toc.Layout.Bundles)
-                s_Bundles.Add(s_Bundle.Id.ToLowerInvariant());
-
-            if (s_Superbundle.PatchToc != null)
-            {
-                foreach (var s_Bundle in s_Superbundle.PatchToc.Layout.Bundles)
-                    s_Bundles.Add(s_Bundle.Id.ToLowerInvariant());
-            }
-
-            return s_Bundles;
+            return GetEffectiveBundleIds(s_Superbundle).Select(p_Id => p_Id.ToLowerInvariant());
         }
 
         public string GetSuperbundleOriginalName(string p_Superbundle) =>
@@ -520,6 +622,13 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
             return Path.Join(Path.GetDirectoryName(p_Manifest.Path), "Data");
         }
 
+        /// <summary>
+        /// Selects packages the way fb::PatchFramework::endContentRegistration and
+        /// mountContentFilesystems do. The authoritative package with the highest version masks the
+        /// others. A package without the license or authoritative version it requires is skipped, and
+        /// a failed authoritative package masks every package. The rest are ordered by descending
+        /// mount order, which is the order the engine searches them for a superbundle.
+        /// </summary>
         protected void DiscoverPackages()
         {
             var s_UpdateDir = Path.Join(m_GamePath, "Update");
@@ -528,46 +637,122 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
             if (!Directory.Exists(s_UpdateDir))
                 return;
 
-            foreach (var s_Directory in Directory.EnumerateDirectories(s_UpdateDir))
+            // The engine registers packages in directory listing order, which only decides ties. Sort
+            // by name so they resolve the same way on every host.
+            var s_Manifests = new List<PackageManifest>();
+
+            // Every manifest declares its licenses while it is preparsed, even one without content.
+            var s_Licenses = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var s_Directory in Directory.EnumerateDirectories(s_UpdateDir).Order(StringComparer.OrdinalIgnoreCase))
             {
-                // Look for a package manifest in this directory.
                 var s_ManifestPath = Path.Join(s_Directory, "package.mft");
 
                 if (!File.Exists(s_ManifestPath))
                     continue;
 
-                // Parse the manifest!
                 var s_Manifest = new PackageManifest(s_ManifestPath);
+                s_Licenses.UnionWith(s_Manifest.Licenses);
 
-                // Store the authoritative package separately.
-                if (s_Manifest.Authoritative)
+                if (s_Manifest.Authoritative || s_Manifest.HasMountOrder)
+                    s_Manifests.Add(s_Manifest);
+            }
+
+            foreach (var s_Manifest in s_Manifests.Where(p_Manifest => p_Manifest.Authoritative))
+            {
+                if (m_AuthoritativePackage == null)
                 {
-                    if (m_AuthoritativePackage != null)
-                        throw new Exception("Found more than one authoritative packages for game. This is unsupported.");
-
                     m_AuthoritativePackage = s_Manifest;
+                }
+                else if (s_Manifest.Version > m_AuthoritativePackage.Version)
+                {
+                    SkipPackage(m_AuthoritativePackage, $"authoritative version {m_AuthoritativePackage.Version} is masked by '{s_Manifest.Name}' version {s_Manifest.Version}");
+                    m_AuthoritativePackage = s_Manifest;
+                }
+                else
+                {
+                    SkipPackage(s_Manifest, $"authoritative version {s_Manifest.Version} is masked by '{m_AuthoritativePackage.Name}' version {m_AuthoritativePackage.Version}");
+                }
+            }
+
+            if (m_AuthoritativePackage != null && !HasRequiredLicenses(m_AuthoritativePackage, s_Licenses, out var s_MissingLicenses))
+            {
+                SkipPackage(m_AuthoritativePackage, $"requires one of the licenses '{s_MissingLicenses}', which no package declares");
+
+                foreach (var s_Manifest in s_Manifests.Where(p_Manifest => !p_Manifest.Authoritative))
+                    SkipPackage(s_Manifest, $"authoritative package '{m_AuthoritativePackage.Name}' was masked");
+
+                m_AuthoritativePackage = null;
+                return;
+            }
+
+            // The engine's insertion sort places a package before earlier ones with the same mount order.
+            var s_Ordered = s_Manifests
+                .Where(p_Manifest => !p_Manifest.Authoritative)
+                .Reverse()
+                .OrderByDescending(p_Manifest => p_Manifest.MountOrder);
+
+            // A package takes the name of a mounted file system, so a repeated name or '-' is not mounted.
+            var s_MountedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "-" };
+
+            // An authoritative package that is not mounted still sets the version other packages require.
+            if (m_AuthoritativePackage != null)
+            {
+                if (m_AuthoritativePackage.RequireVersion > 0 && m_AuthoritativePackage.Version < m_AuthoritativePackage.RequireVersion)
+                {
+                    SkipPackage(m_AuthoritativePackage, $"requires authoritative version {m_AuthoritativePackage.RequireVersion}, found version {m_AuthoritativePackage.Version}");
+                }
+                else if (!s_MountedNames.Add(m_AuthoritativePackage.Name))
+                {
+                    SkipPackage(m_AuthoritativePackage, $"name '{m_AuthoritativePackage.Name}' is already mounted");
+                }
+                else if (File.Exists(Path.Join(GetPackagePath(m_AuthoritativePackage), "layout.toc")))
+                {
+                    m_PatchPackage = m_AuthoritativePackage;
+                }
+                else
+                {
+                    // fb::FileSuperBundleManager::addManifest adds no level for a missing layout.
+                    Console.Error.WriteLine($"Authoritative package '{m_AuthoritativePackage.Name}' has no layout.toc, so it adds no superbundles or catalog.");
+                }
+            }
+
+            foreach (var s_Manifest in s_Ordered)
+            {
+                if (!HasRequiredLicenses(s_Manifest, s_Licenses, out s_MissingLicenses))
+                {
+                    SkipPackage(s_Manifest, $"requires one of the licenses '{s_MissingLicenses}', which no package declares");
                     continue;
                 }
 
-                // Add the package to the list.
+                if (s_Manifest.RequireVersion > 0 && (m_AuthoritativePackage == null || m_AuthoritativePackage.Version < s_Manifest.RequireVersion))
+                {
+                    var s_Found = m_AuthoritativePackage == null ? "no authoritative package" : $"version {m_AuthoritativePackage.Version}";
+                    SkipPackage(s_Manifest, $"requires authoritative version {s_Manifest.RequireVersion}, found {s_Found}");
+                    continue;
+                }
+
+                if (!s_MountedNames.Add(s_Manifest.Name))
+                {
+                    SkipPackage(s_Manifest, $"name '{s_Manifest.Name}' is already mounted");
+                    continue;
+                }
+
                 m_Packages.Add(s_Manifest);
             }
+        }
 
-            // Sort the manifests based on mount order.
-            m_Packages.Sort((p_Left, p_Right) => p_Left.MountOrder.CompareTo(p_Right.MountOrder));
-            
-            // Make sure version requirements are satisfied.
-            foreach (var s_Manifest in m_Packages)
-            {
-                if (s_Manifest.RequireVersion <= 0) 
-                    continue;
+        private static bool HasRequiredLicenses(PackageManifest p_Manifest, HashSet<string> p_Licenses, out string p_Missing)
+        {
+            var s_Missing = p_Manifest.RequiredLicenses.FirstOrDefault(p_Choices => !p_Choices.Any(p_Licenses.Contains));
+            p_Missing = s_Missing == null ? "" : string.Join('|', s_Missing);
+            return s_Missing == null;
+        }
 
-                if (m_AuthoritativePackage == null)
-                    throw new Exception($"Package '{s_Manifest.Name}' requires an authoritative package, but one is not found.");
-
-                if (m_AuthoritativePackage.Version < s_Manifest.RequireVersion)
-                    throw new Exception($"Package '{s_Manifest.Name}' requires authoritative package with version {s_Manifest.RequireVersion} but we have version {m_AuthoritativePackage.Version}.");
-            }
+        private void SkipPackage(PackageManifest p_Manifest, string p_Reason)
+        {
+            m_SkippedPackages.Add((p_Manifest, p_Reason));
+            Console.Error.WriteLine($"Skipped package '{p_Manifest.Name}': {p_Reason}.");
         }
 
         // Build-time membership probe set by mount_external_cat. It stays out of the read chain,
@@ -617,17 +802,9 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
 
             var s_Entry = new CasChunkEntry(p_Id, s_Hash, m_Catalog);
 
-            DbObject? s_Meta = null;
-            if (p_H32.HasValue)
-            {
-                s_Meta = new DbObject();
-                s_Meta.AddElement(new DbObjectElement("h32", p_H32.Value));
-
-                var s_Inner = new DbObject();
-                if (p_FirstMip.HasValue)
-                    s_Inner.AddElement(new DbObjectElement("firstMip", p_FirstMip.Value));
-                s_Meta.AddElement(new DbObjectElement("meta", s_Inner, false));
-            }
+            var s_Meta = p_H32.HasValue
+                ? new ChunkEntry.ChunkMetaEntry { AssetNameHash = p_H32.Value, Payload = new() { FirstMip = p_FirstMip } }
+                : null;
 
             p_Variant = new ChunkVariant(s_Entry, p_RangeStart ?? 0, p_RangeEnd,
                 p_LogicalOffset ?? 0, s_Meta, "manifest", null);
@@ -740,11 +917,11 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
 
             m_Catalog = new Catalog(s_MainCatalogPath);
 
-            // If we have an authoritative package then parse that too.
-            if (m_AuthoritativePackage == null) 
+            // If we have a patch level then parse its catalog too.
+            if (m_PatchPackage == null)
                 return;
 
-            var s_PatchCatalogPath = Path.Join(GetPackagePath(m_AuthoritativePackage), "cas.cat");
+            var s_PatchCatalogPath = Path.Join(GetPackagePath(m_PatchPackage), "cas.cat");
 
             if (File.Exists(s_PatchCatalogPath))
                 m_Catalog.AuthoritativeCatalog = new Catalog(s_PatchCatalogPath);
@@ -752,75 +929,81 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
 
         protected void DiscoverSuperbundles()
         {
-            // Parse the content manifest.
-            var s_ContentManifestPath = m_AuthoritativePackage != null
-                ? Path.Join(GetPackagePath(m_AuthoritativePackage), "layout.toc")
-                : Path.Join(GetMainPackagePath(), "layout.toc");
+            var s_BaseLayoutPath = Path.Join(GetMainPackagePath(), "layout.toc");
+            var s_BaseLayout = File.Exists(s_BaseLayoutPath) ? ReadToc<ContentManifest>(s_BaseLayoutPath).Layout : null;
 
-            if (!File.Exists(s_ContentManifestPath))
-                throw new Exception("Could not find content manifest (layout.toc).");
+            var s_PatchLayout = m_PatchPackage != null
+                ? ReadToc<ContentManifest>(Path.Join(GetPackagePath(m_PatchPackage), "layout.toc")).Layout
+                : null;
 
-            using var s_ContentManifestReader = new RimeReader(File.Open(s_ContentManifestPath, FileMode.Open, FileAccess.Read, FileShare.Read));
-            var s_ManifestToc = new TableOfContents<ContentManifest>(s_ContentManifestReader);
-            var s_ContentManifest = s_ManifestToc.Layout;
+            // fb::SuperBundleManager::parseManifest takes the superbundle names from the first level alone.
+            var s_FirstLayout = s_PatchLayout ?? s_BaseLayout ?? throw new Exception("Could not find content manifest (layout.toc).");
 
-            foreach (var s_Sb in s_ContentManifest.Superbundles)
+            foreach (var s_Sb in s_FirstLayout.Superbundles)
             {
-                var s_SbPath = "";
-                PackageManifest? s_ContainedPackage = null;
+                // A superbundle marked same is not read from that level. One marked delta is also read
+                // from the level below, as the lower layout marks it there. One marked complete is not.
+                var s_InPatch = s_PatchLayout != null && !s_Sb.Same;
+                var s_InBase = !s_Sb.Same;
 
-                // First check if this exists in the main package.
-                if (File.Exists(Path.Join(GetMainPackagePath(), s_Sb.Name + ".toc")))
+                if (s_PatchLayout != null)
                 {
+                    var s_BaseSb = s_BaseLayout?.Superbundles.FirstOrDefault(p_BaseSb =>
+                        p_BaseSb.Name.Equals(s_Sb.Name, StringComparison.OrdinalIgnoreCase));
+
+                    s_InBase = (s_Sb.Same || s_Sb.Delta) && s_BaseSb != null && !s_BaseSb.Same;
+                }
+
+                // FileSuperBundleManager::addSuperbundlePath reads the base level from a package that
+                // holds the superbundle whatever the layouts say, and searches packages before Data.
+                var s_ContainedPackage = m_Packages.FirstOrDefault(p_Package =>
+                    File.Exists(Path.Join(GetPackagePath(p_Package), s_Sb.Name + ".toc")));
+
+                string? s_SbPath = null;
+
+                if (s_ContainedPackage != null)
+                    s_SbPath = Path.Join(GetPackagePath(s_ContainedPackage), s_Sb.Name);
+                else if (s_InBase && File.Exists(Path.Join(GetMainPackagePath(), s_Sb.Name + ".toc")))
                     s_SbPath = Path.Join(GetMainPackagePath(), s_Sb.Name);
-                }
-                else
-                {
-                    // Check all the packages if it doesn't.
-                    foreach (var s_Package in m_Packages)
-                    {
-                        if (!File.Exists(Path.Join(GetPackagePath(s_Package), s_Sb.Name + ".toc")))
-                            continue;
 
-                        // Found it!
-                        s_SbPath = Path.Join(GetPackagePath(s_Package), s_Sb.Name);
-                        s_ContainedPackage = s_Package;
-                        break;
-                    }
-                }
+                string? s_PatchPath = null;
+
+                if (s_InPatch && File.Exists(Path.Join(GetPackagePath(m_PatchPackage!), s_Sb.Name + ".toc")))
+                    s_PatchPath = Path.Join(GetPackagePath(m_PatchPackage!), s_Sb.Name);
 
                 // Skip if we didn't find this superbundle.
-                if (string.IsNullOrWhiteSpace(s_SbPath))
+                if (s_SbPath == null && s_PatchPath == null)
                 {
+                    var s_Skipped = m_SkippedPackages.FirstOrDefault(p_Skipped =>
+                        File.Exists(Path.Join(GetPackagePath(p_Skipped.Package), s_Sb.Name + ".toc")));
+
+                    if (s_Skipped.Package != null)
+                        m_SkippedSuperbundles[s_Sb.Name] = s_Skipped;
+
                     Debug.WriteLine($"Superbundle '{s_Sb.Name}' was listed in content manifest but could not be found.");
                     continue;
                 }
 
-                TableOfContents<SuperbundleLayout> s_Toc;
-                
-                // Parse the superbundle layout.
-                using (var s_Reader = new RimeReader(File.Open(s_SbPath + ".toc", FileMode.Open, FileAccess.Read, FileShare.Read)))
-                    s_Toc = new TableOfContents<SuperbundleLayout>(s_Reader);
+                // A superbundle that only the patch level holds is read from there as a base one.
+                var s_SbEntry = s_SbPath != null
+                    ? new SuperbundleEntry(s_Sb.Name.ToLowerInvariant(), s_SbPath, ReadToc<SuperbundleLayout>(s_SbPath + ".toc")) { ContainedPackage = s_ContainedPackage }
+                    : new SuperbundleEntry(s_Sb.Name.ToLowerInvariant(), s_PatchPath!, ReadToc<SuperbundleLayout>(s_PatchPath + ".toc")) { ContainedPackage = m_PatchPackage };
 
-                // Create a superbundle entry for this superbundle.
-                var s_SbEntry = new SuperbundleEntry(s_Sb.Name.ToLowerInvariant(), s_SbPath, s_Toc)
+                if (s_SbPath != null && s_PatchPath != null)
                 {
-                    ContainedPackage = s_ContainedPackage,
-                };
-
-                // If we have an authoritative package then check if there's a patched sb.
-                if (m_AuthoritativePackage != null && File.Exists(Path.Join(GetPackagePath(m_AuthoritativePackage), s_Sb.Name + ".toc")))
-                {
-                    s_SbEntry.PatchPath = Path.Join(GetPackagePath(m_AuthoritativePackage), s_Sb.Name);
-
-                    // Parse the patched superbundle layout.
-                    using var s_Reader = new RimeReader(File.Open(s_SbEntry.PatchPath + ".toc", FileMode.Open, FileAccess.Read, FileShare.Read));
-                    s_SbEntry.PatchToc = new TableOfContents<SuperbundleLayout>(s_Reader);
+                    s_SbEntry.PatchPath = s_PatchPath;
+                    s_SbEntry.PatchToc = ReadToc<SuperbundleLayout>(s_PatchPath + ".toc");
                 }
 
                 // Add to the list of discovered superbundles.
                 m_Superbundles.Add(s_SbEntry);
             }
+        }
+
+        private static TableOfContents<T> ReadToc<T>(string p_Path) where T : DbObjectSerializable, new()
+        {
+            using var s_Reader = new RimeReader(File.Open(p_Path, FileMode.Open, FileAccess.Read, FileShare.Read));
+            return new TableOfContents<T>(s_Reader);
         }
 
         protected void ProcessChunk(ChunkInfo p_Chunk, SuperbundleEntry p_SbEntry, bool p_Patch)
@@ -841,15 +1024,10 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
                 s_ChunkEntry = new SbChunkEntry(p_Chunk.Id, p_Chunk.Offset!.Value, p_Chunk.Size!.Value, p_SbEntry, p_Patch);
             }
 
-            // Add to list of chunks.
-            // TODO: Remove this.
-            m_Chunks.AddOrUpdate(s_ChunkEntry.Id, s_ChunkEntry, (p_Key, p_Old) => s_ChunkEntry);
-
             // Mount.
             var s_Variant = new ChunkVariant(s_ChunkEntry, 0, null, 0, null, p_SbEntry.Name, null);
-            var s_MountedObject = new MountedObject<IChunkVariant>(s_Variant, s_ChunkEntry.Id.ToString());
 
-            m_MountedChunks.AddOrUpdate(s_ChunkEntry.Id, s_MountedObject, (p_GUID, p_MountedObject) =>
+            m_MountedChunks.AddOrUpdate(s_ChunkEntry.Id, p_GUID => new MountedObject<IChunkVariant>(s_Variant, p_GUID.ToString()), (p_GUID, p_MountedObject) =>
             {
                 p_MountedObject.Own().AddOrUpdateVariant(v => v.GetContainedSuperbundle() == p_SbEntry.Name && v.GetContainedBundle() == null, s_Variant);
                 return p_MountedObject;
@@ -858,12 +1036,32 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
 
         protected void ParseSuperbundles()
         {
-            Parallel.ForEach(m_Superbundles, p_Superbundle =>
-            {
-                ParseSuperbundle(p_Superbundle, true);
+            Parallel.ForEach(m_Superbundles, p_Superbundle => ParseSuperbundle(p_Superbundle, true));
 
-                MarkSuperbundleMounted(p_Superbundle.Name);
-            });
+            // In their order, so that what is kept for a game as mounted is found again.
+            foreach (var s_Superbundle in m_Superbundles)
+                MarkSuperbundleMounted(s_Superbundle.Name);
+
+            // Superbundles finish in any order, and content in several of them gets its variants in the
+            // order they finished. Put everything in superbundle order, as parsing them one after
+            // another would, so the first variant is the same on every mount.
+            foreach (var s_Object in m_MountedPartitions.Values.Concat(m_MountedDbx.Values))
+                s_Object.Own().SortVariants(SuperbundleIndex);
+            foreach (var s_Object in m_MountedResources.Values)
+                s_Object.Own().SortVariants(SuperbundleIndex);
+            foreach (var s_Object in m_MountedChunks.Values)
+                s_Object.Own().SortVariants(SuperbundleIndex);
+        }
+
+        private Dictionary<string, int>? m_SuperbundleIndices;
+
+        /// <summary>The position of a variant's superbundle in the game's superbundle list.</summary>
+        private int SuperbundleIndex(IObjectVariant p_Variant)
+        {
+            m_SuperbundleIndices ??= m_Superbundles.Select((p_S, i) => (p_S.Name, i))
+                .GroupBy(p_P => p_P.Name, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(p_G => p_G.Key, p_G => p_G.First().i, StringComparer.OrdinalIgnoreCase);
+            return m_SuperbundleIndices.TryGetValue(p_Variant.GetContainedSuperbundle() ?? "", out var s_Index) ? s_Index : int.MaxValue;
         }
 
         protected void ParseSuperbundle(SuperbundleEntry p_Superbundle, bool p_AutoMount)
@@ -871,13 +1069,8 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
             Debug.WriteLine($"Parsing superbundle {p_Superbundle.Name}");
 
             // Parse any chunks first.
-            foreach (var s_Chunk in p_Superbundle.Toc.Layout.Chunks)
-                ProcessChunk(s_Chunk, p_Superbundle, false);
-                
-            // If we have a patch toc process the chunks for that too.
-            if (p_Superbundle.PatchToc != null)
-                foreach (var s_Chunk in p_Superbundle.PatchToc.Layout.Chunks)
-                    ProcessChunk(s_Chunk, p_Superbundle, true);
+            foreach (var (s_Chunk, s_Patch) in GetEffectiveTocChunks(p_Superbundle))
+                ProcessChunk(s_Chunk, p_Superbundle, s_Patch);
 
             // Now it's time to parse bundles, oh boy!
             ParseBundles(p_Superbundle, p_Superbundle.Toc.Layout, p_Superbundle.PatchToc?.Layout, p_AutoMount);
@@ -980,6 +1173,13 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
                 // parse straight away!
                 if (p_PatchToc == null || !p_PatchToc.TryGetBundle(s_Bundle.Id, out var s_PatchBundle) || (s_PatchBundle!.Base.HasValue && s_PatchBundle.Base.Value))
                 {
+                    // The engine reads a bundle marked base from the level below, which this one lacks.
+                    if (s_Bundle.Base.HasValue && s_Bundle.Base.Value)
+                        continue;
+
+                    if (s_Bundle.Delta.HasValue && s_Bundle.Delta.Value)
+                        throw new Exception($"Found a delta bundle ({s_Bundle.Id}) without a base bundle entry. This probably means you're missing some content.");
+
                     if (s_Cas)
                     {
                         ParseCasBundle(s_Reader, s_Bundle, p_Superbundle, p_AutoMount);
@@ -1017,6 +1217,10 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
                     if (s_ParsedBundles.Contains(s_Bundle.Id.ToLowerInvariant()))
                         continue;
 
+                    // A bundle marked base has no lower entry to read, so the engine never mounts it.
+                    if (s_Bundle.Base.HasValue && s_Bundle.Base.Value)
+                        continue;
+
                     // If this is a delta entry for a bundle we've never seen before
                     // there's something wrong (usually missing content).
                     // TODO: We might not want to throw an error here.
@@ -1051,20 +1255,16 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
                     p_Bundle.ContainedSuperbundle.Name, p_Bundle.Bundle.Path);
 
                 // Mount.
-                var s_MountedObject = new MountedObject<IResourceVariant>(s_Variant, s_Resource.Name);
+                var s_Name = Shared.Name(s_Resource.Name.ToLowerInvariant());
 
-                m_MountedResources.AddOrUpdate(s_Resource.Name.ToLowerInvariant(), s_MountedObject, (p_GUID, p_MountedObject) =>
+                m_MountedResources.AddOrUpdate(s_Name, _ => new MountedObject<IResourceVariant>(s_Variant, s_Resource.Name), (p_GUID, p_MountedObject) =>
                 {
                     // If this was already mounted, just add the variant.
                     p_MountedObject.Own().AddVariant(s_Variant);
                     return p_MountedObject;
                 });
 
-                m_MountedResourceLowerNameHashes.AddOrUpdate(
-                    RimeLib.Frostbite.Utils.HashQuickLowerCase(s_Resource.Name),
-                    s_Resource.Name.ToLowerInvariant(),
-                    (_, _) => s_Resource.Name.ToLowerInvariant()
-                );
+                m_MountedResourceLowerNameHashes[RimeLib.Frostbite.Utils.HashQuickLowerCase(s_Resource.Name)] = s_Name;
             }
 
             // Mount all chunks.
@@ -1072,11 +1272,11 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
                 for (var i = 0; i < p_Bundle.Bundle.ChunkEntries.Length; i++)
                 {
                     var s_Chunk = p_Bundle.Bundle.ChunkEntries[i];
-                    DbObject? s_Meta = null;
+                    ChunkEntry.ChunkMetaEntry? s_Meta = null;
 
                     // If we have any meta, set it.
                     if (p_Bundle.Bundle.ChunkMeta is not null && p_Bundle.Bundle.ChunkMeta.Length > i)
-                        s_Meta = DbObjectConverter.ToDbObject(p_Bundle.Bundle.ChunkMeta[i]);
+                        s_Meta = p_Bundle.Bundle.ChunkMeta[i];
 
                     // Create variant. Prefer catalog instead of inline. ContainsEntry seems expensive
                     IReadableObjectWithHash? s_Readable = null;
@@ -1092,9 +1292,7 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
                         p_Bundle.Bundle.Path);
 
                     // Mount.
-                    var s_MountedObject = new MountedObject<IChunkVariant>(s_Variant, s_Chunk.Id.ToString());
-
-                    m_MountedChunks.AddOrUpdate(s_Chunk.Id, s_MountedObject, (p_GUID, p_MountedObject) =>
+                    m_MountedChunks.AddOrUpdate(s_Chunk.Id, p_GUID => new MountedObject<IChunkVariant>(s_Variant, p_GUID.ToString()), (p_GUID, p_MountedObject) =>
                     {
                         // If this was already mounted, just add the variant.
                         p_MountedObject.Own().AddVariant(s_Variant);
@@ -1107,8 +1305,7 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
             {
                 var s_DbxReadable = new DbxReadable(s_Dbx, m_Catalog);
                 var s_DbxVariant = new ObjectVariant(s_DbxReadable, p_Bundle.ContainedSuperbundle.Name, p_Bundle.Bundle.Path);
-                var s_DbxObject = new MountedObject(s_DbxVariant, s_Dbx.Name);
-                m_MountedDbx.AddOrUpdate(s_Dbx.Name.ToLowerInvariant(), s_DbxObject, (_, p_Existing) =>
+                m_MountedDbx.AddOrUpdate(Shared.Name(s_Dbx.Name.ToLowerInvariant()), _ => new MountedObject(s_DbxVariant, s_Dbx.Name), (_, p_Existing) =>
                 {
                     p_Existing.Own().AddVariant(s_DbxVariant);
                     return p_Existing;
@@ -1118,32 +1315,21 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
             // Mount all partitions.
             foreach (var s_Partition in p_Bundle.Bundle.EbxEntries)
             {
-                // Create variant. Prefer catalog instead of inline. ContainsEntry seems expensive
-                IReadableObjectWithHash? s_Readable = null;
-                if (s_Partition.InlineData != null)
-                    s_Readable = new InlineReadable(s_Partition.InlineData, s_Partition.Hash, s_Partition.OriginalSize != s_Partition.Size);
-                else 
-                    s_Readable = new CatalogReadable(m_Catalog!, s_Partition.Hash, s_Partition.OriginalSize != s_Partition.Size);
-                
-                var s_Variant = new ObjectVariant(s_Readable, p_Bundle.ContainedSuperbundle.Name, p_Bundle.Bundle.Path);
+                var s_Variant = CreatePartitionVariant(p_Bundle, s_Partition);
 
                 // Mount.
-                var s_MountedObject = new MountedObject(s_Variant, s_Partition.Name);
+                var s_Name = Shared.Name(s_Partition.Name.ToLowerInvariant());
 
-                m_MountedPartitions.AddOrUpdate(s_Partition.Name.ToLowerInvariant(), s_MountedObject, (p_GUID, p_MountedObject) =>
+                m_MountedPartitions.AddOrUpdate(s_Name, _ => new MountedObject(s_Variant, s_Partition.Name), (p_GUID, p_MountedObject) =>
                 {
                     // If this was already mounted, just add the variant.
                     p_MountedObject.Own().AddVariant(s_Variant);
                     return p_MountedObject;
                 });
 
-                m_MountedPartitionsLowerNameHashes.AddOrUpdate(
-                    RimeLib.Frostbite.Utils.HashQuickLowerCase(s_Partition.Name),
-                    s_Partition.Name.ToLowerInvariant(),
-                    (_, _) => s_Partition.Name.ToLowerInvariant()
-                );
+                m_MountedPartitionsLowerNameHashes[RimeLib.Frostbite.Utils.HashQuickLowerCase(s_Partition.Name)] = s_Name;
 
-                m_PendingPartitionGuids.Enqueue((s_Variant, s_Partition.Name.ToLowerInvariant()));
+                AddPendingPartitionGuid(s_Variant, s_Name, s_Partition.Hash);
             }
 
             
@@ -1160,33 +1346,28 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
                     p_Bundle.ContainedSuperbundle.Name, p_Bundle.ContainedBundle.Id);
 
                 // Mount.
-                var s_MountedObject = new MountedObject<IResourceVariant>(s_Variant, s_Resource.Name);
+                var s_Name = Shared.Name(s_Resource.Name.ToLowerInvariant());
 
-                m_MountedResources.AddOrUpdate(s_Resource.Name.ToLowerInvariant(), s_MountedObject, (p_GUID, p_MountedObject) =>
+                m_MountedResources.AddOrUpdate(s_Name, _ => new MountedObject<IResourceVariant>(s_Variant, s_Resource.Name), (p_GUID, p_MountedObject) =>
                 {
                     // If this was already mounted, just add the variant.
                     p_MountedObject.Own().AddVariant(s_Variant);
                     return p_MountedObject;
                 });
 
-                m_MountedResourceLowerNameHashes.AddOrUpdate(
-                    RimeLib.Frostbite.Utils.HashQuickLowerCase(s_Resource.Name),
-                    s_Resource.Name.ToLowerInvariant(),
-                    (_, _) => s_Resource.Name.ToLowerInvariant()
-                );
+                m_MountedResourceLowerNameHashes[RimeLib.Frostbite.Utils.HashQuickLowerCase(s_Resource.Name)] = s_Name;
             }
 
             // Mount all chunks.
+            Building.TextureChunks.PairMeta(p_Bundle);
             foreach (var s_Chunk in p_Bundle.Chunks)
             {
                 // Create variant.
-                var s_Variant = new ChunkVariant(s_Chunk, s_Chunk.RangeStart, s_Chunk.RangeEnd, s_Chunk.LogicalOffset, s_Chunk.Meta != null ? DbObjectConverter.ToDbObject(s_Chunk.Meta) : null,
+                var s_Variant = new ChunkVariant(s_Chunk, s_Chunk.RangeStart, s_Chunk.RangeEnd, s_Chunk.LogicalOffset, s_Chunk.Meta,
                     p_Bundle.ContainedSuperbundle.Name, p_Bundle.ContainedBundle.Id);
 
                 // Mount.
-                var s_MountedObject = new MountedObject<IChunkVariant>(s_Variant, s_Chunk.Id.ToString());
-
-                m_MountedChunks.AddOrUpdate(s_Chunk.Id, s_MountedObject, (p_GUID, p_MountedObject) =>
+                m_MountedChunks.AddOrUpdate(s_Chunk.Id, p_GUID => new MountedObject<IChunkVariant>(s_Variant, p_GUID.ToString()), (p_GUID, p_MountedObject) =>
                 {
                     // If this was already mounted, just add the variant.
                     p_MountedObject.Own().AddVariant(s_Variant);
@@ -1197,30 +1378,38 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
             // Mount all partitions.
             foreach (var s_Partition in p_Bundle.Ebx)
             {
-                // Create variant.
-                var s_Variant = new ObjectVariant(s_Partition, p_Bundle.ContainedSuperbundle.Name, p_Bundle.ContainedBundle.Id);
+                var s_Variant = CreatePartitionVariant(p_Bundle, s_Partition);
 
                 // Mount.
-                var s_MountedObject = new MountedObject(s_Variant, s_Partition.Name);
+                var s_Name = Shared.Name(s_Partition.Name.ToLowerInvariant());
 
-                m_MountedPartitions.AddOrUpdate(s_Partition.Name.ToLowerInvariant(), s_MountedObject, (p_GUID, p_MountedObject) =>
+                m_MountedPartitions.AddOrUpdate(s_Name, _ => new MountedObject(s_Variant, s_Partition.Name), (p_GUID, p_MountedObject) =>
                 {
                     // If this was already mounted, just add the variant.
                     p_MountedObject.Own().AddVariant(s_Variant);
                     return p_MountedObject;
                 });
 
-                m_MountedPartitionsLowerNameHashes.AddOrUpdate(
-                    RimeLib.Frostbite.Utils.HashQuickLowerCase(s_Partition.Name),
-                    s_Partition.Name.ToLowerInvariant(),
-                    (_, _) => s_Partition.Name.ToLowerInvariant()
-                );
+                m_MountedPartitionsLowerNameHashes[RimeLib.Frostbite.Utils.HashQuickLowerCase(s_Partition.Name)] = s_Name;
 
-                m_PendingPartitionGuids.Enqueue((s_Variant, s_Partition.Name.ToLowerInvariant()));
+                AddPendingPartitionGuid(s_Variant, s_Name, s_Partition.Hash);
             }
 
             return true;
         }
+
+        private ObjectVariant CreatePartitionVariant(CasBundleEntry p_Bundle, CasBundle.Ebx p_Partition)
+        {
+            // Prefer catalog instead of inline. ContainsEntry seems expensive
+            IReadableObjectWithHash s_Readable = p_Partition.InlineData != null
+                ? new InlineReadable(p_Partition.InlineData, p_Partition.Hash, p_Partition.OriginalSize != p_Partition.Size)
+                : new CatalogReadable(m_Catalog!, p_Partition.Hash, p_Partition.OriginalSize != p_Partition.Size);
+
+            return new ObjectVariant(s_Readable, p_Bundle.ContainedSuperbundle.Name, p_Bundle.Bundle.Path);
+        }
+
+        private static ObjectVariant CreatePartitionVariant(BundleManifest p_Bundle, EbxEntry p_Partition) =>
+            new(p_Partition, p_Bundle.ContainedSuperbundle.Name, p_Bundle.ContainedBundle.Id);
 
         public EngineType[] GetSupportedEngines()
         {

@@ -44,8 +44,7 @@ public class ShaderResolver : IShaderResolver
             return;
 
         byte[] s_Data;
-        using (var s_Reader = resource.GetReader())
-            s_Data = s_Reader.ReadBytes((int)s_Reader.Length);
+        s_Data = resource.ReadAll();
 
         var s_Container = new ShaderDatabaseContainer();
         s_Container.Deserialize(s_Data);

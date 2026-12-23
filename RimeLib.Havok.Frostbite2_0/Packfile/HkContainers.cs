@@ -32,7 +32,7 @@ public sealed class HavokPhysicsContainer : HkObject
 
     public List<HkpShape> Shapes { get; set; } = [];
 
-    /// <summary>The constraints between parts: none, but for the one breakable vent BF3 ships.</summary>
+    /// <summary>What holds the body on the world: none, but for the five hung objects BF3 ships.</summary>
     public List<HkObject> Constraints { get; set; } = [];
 
     protected internal override void Write(HkWriter p_Writer)

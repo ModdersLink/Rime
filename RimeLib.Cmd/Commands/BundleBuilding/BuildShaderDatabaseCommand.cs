@@ -5,6 +5,8 @@ using System.Linq;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
 using RimeLib.Content.Frostbite;
+using RimeLib.Content.Mounting;
+using RimeLib.Frostbite;
 using RimeLib.Shader;
 
 namespace RimeLib.Cmd.Commands.BundleBuilding
@@ -49,6 +51,36 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             }
 
             var s_Name = Name.ToLowerInvariant();
+
+            // A cached build for the same inputs: this bundle's partitions, the meshes the mesh variation databases cover
+            // (what is drawn through them changes with those, not with the partitions' names) and what the others draw.
+            // "drawn-v2": a shaderless material counts the default mesh shader (DrawnShaders); "v3": pixel programs are regenerated
+            var s_CacheKey = BuildCache.Key("shaderdb", new[] { "drawn-v3", s_Name, AllSolutions.ToString(), Always ?? "" }
+                .Concat(s_BundleContext.GetPartitions().Keys.Select(p_N => p_N.ToLowerInvariant()).OrderBy(p_N => p_N, StringComparer.Ordinal))
+                .Append("--")
+                .Concat(s_SbContext.DerivedMeshes.SelectMany(p_D => p_D.Value.Select(p_M => p_D.Key.ToLowerInvariant() + "|" + p_M)).OrderBy(p_N => p_N, StringComparer.Ordinal))
+                .Append("--")
+                .Concat(s_SbContext.DrawnShaders.OrderBy(p_N => p_N, StringComparer.Ordinal)));
+            if (BuildCache.Has(s_CacheKey, "toadd", "meta", "data", "textures"))
+            {
+                var s_CachedData = BuildCache.ReadBytes(s_CacheKey!, "data");
+                var s_CachedMeta = BuildCache.ReadBytes(s_CacheKey!, "meta");
+                s_BundleContext.RemoveResource(s_Name);
+                s_BundleContext.AddGeneratedResource(s_Name, s_CachedData, ResourceType.IShaderDatabase, s_CachedMeta.Length > 0 ? s_CachedMeta : null);
+                var s_CachedToAdd = BuildCache.ReadLines(s_CacheKey!, "toadd").ToList();
+                if (PartitionClosure.Create((BundleBuildingContext)p_Context, Id, [], TextWriter.Null) is not { } s_CachedAdder)
+                {
+                    p_Writer.WriteLine($"No game {Id} of this bundle's engine is mounted to add their closure from.");
+                    return false;
+                }
+                s_CachedAdder.AddAll(s_CachedToAdd, p_Writer);
+                p_Writer.WriteLine($"'{s_Name}' from the build cache ({s_CachedData.Length} bytes); added {s_CachedToAdd.Count} shader partition(s) it names, with their closure.");
+                var s_CachedTextures = BuildCache.ReadLines(s_CacheKey!, "textures").ToList();
+                s_CachedAdder.AddAll(s_CachedTextures, p_Writer);
+                p_Writer.WriteLine($"{s_CachedTextures.Count} texture(s) its solutions bind for the shaders this bundle ships, with their closure.");
+                return true;
+            }
+
             var s_Index = ShaderDatabaseIndex.Get(s_Mounter);
             var s_Builder = s_Index.Builder;
             if (s_Index.Databases.Count == 0)
@@ -62,7 +94,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             var s_KeySets = s_Sources.Select(p_S => p_S.Keys).ToList();
 
             var s_Partitions = s_BundleContext.GetPartitions().Keys.Select(p_N => p_N.ToLowerInvariant()).ToHashSet();
-            var s_Used = DrawnShaders.Of(s_BundleContext, s_Mounter, s_Index.IsShader);
+            var s_Used = DrawnShaders.Of(s_BundleContext, s_Mounter, s_BaseContext.PartitionsOf(s_Mounter).Reader, s_Index.IsShader);
             var s_Others = s_SbContext.DrawnShaders.Where(p_N => !s_Used.Contains(p_N)).ToHashSet();
             s_Used.UnionWith(s_Others);
 
@@ -93,7 +125,21 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             p_Writer.WriteLine($"{s_Shaders.Count} shader(s): {s_Used.Count - s_Others.Count} the bundle's content draws with, {s_Others.Count} other bundles' content draws with, " +
                 $"{s_DefaultNames.Count} the engine's, {s_Generated.Count} named after a bundle partition.");
 
-            var s_Data = s_Builder.Build(s_Sources.Select(p_S => p_S.Load), s_Shaders, AllSolutions, p_Writer, out var s_Missing);
+            // The merge reads only what it is given: the sources in order, the shaders, the options. A database holding
+            // none of the shaders adds nothing, except the empty database of a render path it is the first to have
+            // (the merge starts each render path's output from the first source with it), so only those are read.
+            var s_WantedKeys = s_Shaders.Select(s_Builder.GetShaderKey).ToHashSet();
+            var s_Paths = new HashSet<string>();
+            var s_Read = s_Sources.Where(p_S =>
+            {
+                var s_NewPath = p_S.RenderPaths == null || p_S.RenderPaths.Any(p_P => !s_Paths.Contains(p_P));
+                if (p_S.RenderPaths != null)
+                    s_Paths.UnionWith(p_S.RenderPaths);
+                return s_NewPath || p_S.Keys.Overlaps(s_WantedKeys);
+            }).ToList();
+            p_Writer.WriteLine($"{s_Read.Count} of {s_Sources.Count} mounted database(s) hold a shader it needs or start a render path.");
+            var s_Data = KeptShaderDatabases.Build(s_Builder, s_Read.Select(p_S => KeptShaderDatabases.Source.Of(s_Index, p_S.Name, p_S.Load)).ToList(), s_Shaders, AllSolutions, p_Writer,
+                out var s_Missing);
             foreach (var s_Shader in s_Missing)
                 p_Writer.WriteLine($"  NO SOURCE {s_Shader}");
 
@@ -120,7 +166,22 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
             s_Adder.AddAll(s_ToAdd, p_Writer);
 
-            p_Writer.WriteLine($"Built '{s_Name}' ({s_Data.Length} bytes); added {s_ToAdd.Count} shader partition(s) it names, with their closure.");
+            // The textures the solutions bind, for the shaders this bundle ships. A solution names its
+            // textures by resource name (a material's default textures, e.g. a door's fence-net
+            // material binding T_Fence_Net_01_D), not from any EBX or MVDB entry, so no closure finds
+            // them; drawn without one the renderer binds a null texture and crashes.
+            var s_Shipped = s_Shaders.Except(s_Missing).Except(s_Builder.ShipsEveryShader ? Enumerable.Empty<string>() : s_Others)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var s_Textures = BoundTextures(s_BundleContext, s_SbContext.EngineType, s_Name, s_Mounter, s_Shipped, p_Writer);
+            s_Adder.AddAll(s_Textures, p_Writer);
+
+            BuildCache.Write(s_CacheKey, "toadd", s_ToAdd);
+            BuildCache.Write(s_CacheKey, "textures", s_Textures);
+            BuildCache.Write(s_CacheKey, "meta", s_Meta ?? Array.Empty<byte>());
+            BuildCache.Write(s_CacheKey, "data", s_Data);
+
+            p_Writer.WriteLine($"Built '{s_Name}' ({s_Data.Length} bytes); added {s_ToAdd.Count} shader partition(s) it names, with their closure; " +
+                $"{s_Textures.Count} texture(s) their solutions bind, with their closure.");
 
             if (s_Sources[0].Name == s_Name)
             {
@@ -129,6 +190,40 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             }
 
             return true;
+        }
+
+        /// <summary>
+        /// The texture partitions the built database's solutions bind for the given shaders, by the
+        /// resource name they carry. Ones the game has no partition for are left out (reported).
+        /// </summary>
+        private static List<string> BoundTextures(BundleBuildingContext p_Context, EngineType p_Engine, string p_Name, IEngineMounter p_Mounter,
+            ISet<string> p_Shaders, TextWriter p_Writer)
+        {
+            var s_Result = new List<string>();
+            if (!p_Context.GetResources().TryGetValue(p_Name, out var s_Database))
+                return s_Result;
+
+            var s_Resolver = EngineInterfaceRegistry.Create<IShaderResolver>(p_Engine);
+            s_Resolver.Initialize(s_Database, p_Mounter);
+
+            var s_Names = new SortedSet<string>(StringComparer.Ordinal);
+            foreach (var (s_Shader, s_Textures) in s_Resolver.GetTexturesByShader())
+            {
+                if (!p_Shaders.Contains(s_Shader))
+                    continue;
+
+                foreach (var s_Texture in s_Textures)
+                {
+                    var s_Lower = s_Texture.ToLowerInvariant();
+                    if (p_Mounter.TryGetPartition(s_Lower, out _))
+                        s_Names.Add(s_Lower);
+                    else
+                        p_Writer.WriteLine($"  NO PARTITION for texture {s_Texture} bound by {s_Shader}");
+                }
+            }
+
+            s_Result.AddRange(s_Names);
+            return s_Result;
         }
 
         /// <summary>The keys nearly all of the databases hold (one in twenty may lack them).</summary>

@@ -6,6 +6,7 @@ using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
 using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
+using RimeLib.Frostbite;
 
 namespace RimeLib.Cmd.Commands.Game
 {
@@ -44,8 +45,7 @@ namespace RimeLib.Cmd.Commands.Game
                     try
                     {
                         byte[] s_Data;
-                        using (var s_Reader = s_Variant.GetReader())
-                            s_Data = s_Reader.ReadBytes((int)s_Reader.Length);
+                        s_Data = s_Variant.ReadAll();
                         s_Variant.TryGetMeta(out var s_Meta);
 
                         byte[]? s_Written = null;

@@ -12,7 +12,7 @@ public readonly record struct HavokAabb(Vector4 Min, Vector4 Max);
 public class HavokPhysicsData : IFbSerializable
 {
     public uint PartCount { get; private set; }
-    public float Scale { get; private set; }
+    public float Scale { get; internal set; }
     public byte MaterialCountUsed { get; private set; }
     public byte HighestMaterialIndex { get; private set; }
     /// <summary>Each a Vec3: four floats with its padding.</summary>
@@ -71,6 +71,56 @@ public class HavokPhysicsData : IFbSerializable
 
     public HavokPhysicsData()
     {
+    }
+
+    public static HavokPhysicsData CreateSinglePart(Packfile.HkRootLevelContainer p_Root, HavokAabb p_Bounds, uint p_Material)
+        => Create(p_Root, [p_Bounds], 1, p_Material);
+
+    public static HavokPhysicsData CreateBreakable(Packfile.HkRootLevelContainer p_Root, List<HavokAabb> p_Bounds)
+        // Breakable models have a final empty box without a material entry.
+        => Create(p_Root, [.. p_Bounds, default], p_Bounds.Count, 0);
+
+    /// <summary>Physics of a terrain's water: of no part, with one material, and with the fifth array only a terrain's has, empty.</summary>
+    public static HavokPhysicsData CreateWater(Packfile.HkRootLevelContainer p_Root, uint p_Material)
+    {
+        var s_Arrays = HeaderSizeFor(5);
+        return new HavokPhysicsData
+        {
+            ArraySlotCount = 5,
+            Scale = 1,
+            MaterialCountUsed = 1,
+            MaterialIndices = [0],
+            MaterialFlagsAndIndices = [p_Material, p_Material & 0xFF000000],
+            PartTranslationsOffset = s_Arrays,
+            LocalAabbsOffset = s_Arrays,
+            MaterialIndicesOffset = s_Arrays,
+            MaterialFlagsAndIndicesOffset = s_Arrays + 16,
+            ExtraArrayOffset = s_Arrays + 32,
+            Relocations = [8, 20, 32, 44, 56],
+            HavokInstance32 = Packfile.HkPackfile.Write(p_Root, 4),
+            HavokInstance64 = Packfile.HkPackfile.Write(p_Root, 8),
+        };
+    }
+
+    private static HavokPhysicsData Create(Packfile.HkRootLevelContainer p_Root, List<HavokAabb> p_Bounds, int p_Count, uint p_Material)
+    {
+        var s_Materials = HeaderSizeFor(4) + p_Bounds.Count * 32;
+        return new HavokPhysicsData
+        {
+            PartCount = (uint)p_Bounds.Count,
+            Scale = 1,
+            MaterialCountUsed = 1,
+            LocalAabbs = p_Bounds,
+            MaterialIndices = [.. new byte[p_Count]],
+            MaterialFlagsAndIndices = [p_Material, p_Material & 0xFF000000],
+            PartTranslationsOffset = HeaderSizeFor(4),
+            LocalAabbsOffset = HeaderSizeFor(4),
+            MaterialIndicesOffset = s_Materials,
+            MaterialFlagsAndIndicesOffset = s_Materials + RoundUp(p_Count, 16),
+            Relocations = [8, 20, 32, 44],
+            HavokInstance32 = Packfile.HkPackfile.Write(p_Root, 4),
+            HavokInstance64 = Packfile.HkPackfile.Write(p_Root, 8),
+        };
     }
 
     public HavokPhysicsData(RimeReader p_Reader)
@@ -478,6 +528,30 @@ public class HavokPhysicsData : IFbSerializable
         {
             p_Reader.Seek((int)(s_ExpectedEndPos - p_Reader.Position), SeekOrigin.Current);
         }
+    }
+
+    /// <summary>
+    /// Takes parts out of the arrays that have one entry a part, which a static model group's resource has of its
+    /// materials only; the arrays after a shorter one move up with it.
+    /// </summary>
+    public void RemoveParts(IReadOnlyList<(int First, int Count)> p_Parts)
+    {
+        bool Taken(int p_Part) => p_Parts.Any(p_P => p_Part >= p_P.First && p_Part < p_P.First + p_P.Count);
+        List<T> Left<T>(List<T> p_Array) => p_Array.Count == 0 ? p_Array
+            : p_Array.Count == PartCount ? p_Array.Where((_, p_I) => !Taken(p_I)).ToList()
+            : throw new InvalidDataException($"An array of {p_Array.Count} entries in physics of {PartCount} parts.");
+
+        if (p_Parts.Any(p_P => p_P.First < 0 || p_P.Count < 0 || p_P.First + p_P.Count > PartCount))
+            throw new InvalidDataException($"Parts to take out that physics of {PartCount} parts does not have.");
+        PartTranslations = Left(PartTranslations);
+        LocalAabbs = Left(LocalAabbs);
+        MaterialIndices = Left(MaterialIndices);
+        PartCount = (uint)Enumerable.Range(0, (int)PartCount).Count(p_I => !Taken(p_I));
+
+        LocalAabbsOffset = PartTranslationsOffset + RoundUp(PartTranslations.Count * 16, 16);
+        MaterialIndicesOffset = LocalAabbsOffset + RoundUp(LocalAabbs.Count * 32, 16);
+        MaterialFlagsAndIndicesOffset = MaterialIndicesOffset + RoundUp(MaterialIndices.Count, 16);
+        ExtraArrayOffset = ArraySlotCount > 4 ? MaterialFlagsAndIndicesOffset + RoundUp(MaterialFlagsAndIndices.Count * 4, 16) : 0;
     }
 
     public List<hkpTransform> GetTransforms()

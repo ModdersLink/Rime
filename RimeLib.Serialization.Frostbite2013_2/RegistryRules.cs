@@ -95,8 +95,25 @@ public class RegistryRules : IRegistryRules
 
     private static bool NeedsNetworkId(fb.Entity.Blueprint p_Blueprint) => (p_Blueprint.Flags & c_NeedNetworkId) != 0;
 
+    // The types every one of the game's 1,254 registries lists whenever they occur (learned from the shipped data:
+    // every registry that holds one of them), by name - several are their own classes, not the base types below
+    // (BFObjectiveEntityData is no ObjectiveEntityData).
+    private static readonly HashSet<string> s_AlwaysNetworked = new()
+    {
+        "BFObjectiveEntityData", "BangerEntityData", "CapturePointEntityData", "ChainlinkManagerEntityData", "CombatAreaTriggerEntityData",
+        "CommanderEntityData", "DynamicFireEntityData", "DynamicWeaponPickupEntityData", "EliminationPreRoundEntityData", "ExplosionPackEntityData",
+        "FlagCounterEntityData", "GameInteractionEntityData", "GetPlayerNameEntityData", "GrenadeEntityData", "GunMasterKillCounterEntityData",
+        "KillCounterEntityData", "KitPickupEntityData", "LifeCounterEntityData", "MapMarkerEntityData", "MissileEntityData", "ObjectiveEntityData",
+        "PickupEntityData", "PlayAnimationData", "PreRoundEntityData", "RailRideHeliData", "RoundOverEntityData", "SoldierEntityData",
+        "SupplySphereEntityData", "SyncedBoolEntityData", "SyncedFloatEntityData", "SyncedIntEntityData", "SyncedSequenceEntityData",
+        "SyncedStringEntityData", "SyncedTransformEntityData", "TicketCounterEntityData", "TrackPlayerEntityData", "TripwireEntityData",
+        "VegetationTreeEntityData", "VehicleEntityData", "VehicleProjectileEntityData", "WeaponUnlockPickupEntityData",
+    };
+
     private static bool IsNetworkedEntity(DataContainerBase p_Instance)
     {
+        if (s_AlwaysNetworked.Contains(p_Instance.GetType().Name))
+            return true;
         return p_Instance switch
         {
             fb.Debris.DebrisClusterData s_Debris => !s_Debris.ClientSideOnly,

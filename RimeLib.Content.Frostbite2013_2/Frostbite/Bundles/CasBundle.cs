@@ -1,6 +1,8 @@
+using RimeLib.Content.Frostbite;
 using RimeLib.Content.Frostbite.Bundles;
 using RimeLib.Content.Frostbite2013_2.Frostbite.Chunks;
 using RimeLib.Content.Frostbite2013_2.Frostbite.Sb;
+using RimeLib.Content.Mounting;
 using RimeLib.Frostbite.Core;
 using RimeLib.Frostbite.Db;
 
@@ -202,7 +204,7 @@ public class CasBundle : DbObjectSerializable
     public long? DbxTotalSize { get; set; }
 }
 
-public class CasBundleEntry
+public class CasBundleEntry : IBundleContents
 {
     public CasBundle Bundle { get; }
     
@@ -228,4 +230,26 @@ public class CasBundleEntry
         DeltaBundle = p_Delta;
         ContainedSuperbundle = p_Sb;
     }
+
+    IEnumerable<(string Name, ResourceType ResourceType)> IBundleContents.ResourceNames =>
+        Current.ResourceEntries.Select(p_Resource => (p_Resource.Name, (ResourceType)p_Resource.ResourceType));
+
+    IEnumerable<GUID> IBundleContents.ChunkIds =>
+        Current.ChunkEntries?.Select(p_Chunk => p_Chunk.Id) ?? Enumerable.Empty<GUID>();
+
+    IEnumerable<(GUID Guid, int AssetNameHash)> IBundleContents.ChunkNameHashes
+    {
+        get
+        {
+            var s_Chunks = Current.ChunkEntries;
+            var s_Meta = Current.ChunkMeta;
+
+            if (s_Chunks == null || s_Meta == null)
+                return Enumerable.Empty<(GUID, int)>();
+
+            return s_Chunks.Select((p_Chunk, i) => (p_Chunk.Id, s_Meta[i].AssetNameHash));
+        }
+    }
+
+    IEnumerable<string> IBundleContents.PartitionNames => Current.EbxEntries.Select(p_Partition => p_Partition.Name);
 }

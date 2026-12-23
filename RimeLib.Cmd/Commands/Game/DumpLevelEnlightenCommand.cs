@@ -6,6 +6,7 @@ using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
 using RimeLib.Content.Frostbite;
 using RimeLib.Enlighten;
+using RimeLib.Frostbite;
 
 namespace RimeLib.Cmd.Commands.Game
 {
@@ -92,8 +93,7 @@ namespace RimeLib.Cmd.Commands.Game
 
                 byte[] s_Data;
 
-                using (var s_Source = s_Variant.GetReader())
-                    s_Data = s_Source.ReadBytes((int)s_Source.Length);
+                s_Data = s_Variant.ReadAll();
 
                 // The codec returns null for the types it does not decode; the payload still goes out.
                 var s_Parsed = s_Codec.Dump(s_Type, s_Data);

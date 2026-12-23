@@ -43,6 +43,7 @@ namespace RimeLib.Cmd
         {
             { "help", typeof(HelpCommand) },
             { "exit", typeof(ExitCommand) },
+            { "select_target", typeof(SelectTargetCommand) },
         };
 
         /// <summary>
@@ -142,8 +143,32 @@ namespace RimeLib.Cmd
 
             var s_Arguments = CommandUtils.ParseArguments(p_Input).ToArray();
 
-            var s_CommandName = s_Arguments[0].ToLowerInvariant();
-            
+            return ExecuteCommand(s_Arguments, p_Writer, out p_Context, out _);
+        }
+
+        /// <summary>
+        /// Checks whether a command with the given name is registered in this context
+        /// </summary>
+        public bool HasCommand(string p_Name)
+        {
+            return m_RegisteredCommands.ContainsKey(p_Name.ToLowerInvariant());
+        }
+
+        /// <summary>
+        /// Execute an already tokenized command
+        /// </summary>
+        /// <param name="p_Arguments">The command name followed by its arguments</param>
+        /// <param name="p_Writer">Text output of this command</param>
+        /// <param name="p_Context">Output execution context</param>
+        /// <param name="p_Command">The executed command, or null if the command was not found or its arguments were invalid</param>
+        /// <returns>True on success, false otherwise</returns>
+        public bool ExecuteCommand(string[] p_Arguments, TextWriter p_Writer, out ExecutionContext? p_Context, out Command? p_Command)
+        {
+            p_Context = this;
+            p_Command = null;
+
+            var s_CommandName = p_Arguments[0].ToLowerInvariant();
+
             if (!m_RegisteredCommands.TryGetValue(s_CommandName, out var s_CommandType))
             {
                 p_Writer.WriteLine("Command not found. Use the 'help' command to see all available commands.");
@@ -156,7 +181,7 @@ namespace RimeLib.Cmd
             // Populate its arguments.
             try
             {
-                CommandUtils.PopulateCommandArguments(s_Command, s_Arguments);
+                CommandUtils.PopulateCommandArguments(s_Command, p_Arguments);
             }
             catch (Exception s_Exception)
             {
@@ -168,6 +193,7 @@ namespace RimeLib.Cmd
             }
 
             // Execute the command!
+            p_Command = s_Command;
             return s_Command.Execute(ref p_Context, p_Writer);
         }
 

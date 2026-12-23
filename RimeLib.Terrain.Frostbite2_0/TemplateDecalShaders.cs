@@ -11,7 +11,8 @@ namespace RimeLib.Terrain.Frostbite2_0
     /// terrain decal shaders per level and looks them up by name, so decals from elsewhere can only draw
     /// with shaders a level of its own has. A decal takes the shader whose name says most alike what it
     /// draws (road, dirt, tracks, ...); a 3d shader's 2d counterpart is the 2d shader of the block that
-    /// covers the same decal cell at the same position in the template.
+    /// covers the same decal cell at the same position in the template. A decal whose own shader the level
+    /// holds, converted, keeps it when chosen so by hand.
     /// </summary>
     public sealed class TemplateDecalShaders
     {
@@ -31,13 +32,17 @@ namespace RimeLib.Terrain.Frostbite2_0
 
         private static readonly HashSet<string> s_Ignored = ["ss", "decal", "decals", "decal2d", "decal3d", "2d", "3d", "shader", "shaders", "levels", "terrain"];
 
+        /// <summary>Chosen by hand: the decal's own shader.</summary>
+        public const string Own = "*";
+
         private readonly Dictionary<DecalGeometryKind, List<Shader>> m_Shaders = new();
         private readonly Dictionary<string, Shader> m_Counterparts2d = new(StringComparer.OrdinalIgnoreCase);
         private readonly IReadOnlyList<(string Pattern, string Shader)> m_Overrides;
 
         /// <param name="p_Overrides">
         /// Shaders chosen by hand: a decal whose shader name contains a pattern takes its shader, first
-        /// match first; an empty shader leaves the decal out.
+        /// match first, an empty pattern matching every decal; an empty shader leaves the decal out,
+        /// <see cref="Own"/> draws it with its own.
         /// </param>
         public TemplateDecalShaders(TerrainDecalsResource p_Template, IReadOnlyList<(string Pattern, string Shader)>? p_Overrides = null)
         {
@@ -71,14 +76,22 @@ namespace RimeLib.Terrain.Frostbite2_0
         /// <summary>All shaders of a kind of geometry, by name.</summary>
         public IEnumerable<string> Names(DecalGeometryKind p_Kind) => m_Shaders[p_Kind].Select(p_Shader => p_Shader.Name);
 
+        /// <summary>Whether a decal drawn with <paramref name="p_Shader"/> is chosen to keep it.</summary>
+        public bool KeepsOwn(string p_Shader) =>
+            m_Overrides.FirstOrDefault(p_O => p_Shader.Contains(p_O.Pattern, StringComparison.OrdinalIgnoreCase)).Shader == Own;
+
         /// <summary>
         /// The shader, and its z-only shader, a decal drawn with <paramref name="p_Shader"/> in a
         /// geometry of <paramref name="p_Kind"/> draws with; none when no shader is alike.
         /// </summary>
-        public (string Shader, string ZOnlyShader)? Match(DecalGeometryKind p_Kind, string p_Shader)
+        /// <param name="p_ZOnlyShader">The z-only shader the decal has.</param>
+        public (string Shader, string ZOnlyShader)? Match(DecalGeometryKind p_Kind, string p_Shader, string p_ZOnlyShader = "")
         {
             if (!m_Shaders.TryGetValue(p_Kind, out var s_Shaders))
                 return null;
+
+            if (KeepsOwn(p_Shader))
+                return (p_Shader, p_ZOnlyShader);
 
             foreach (var (s_Pattern, s_Override) in m_Overrides)
             {

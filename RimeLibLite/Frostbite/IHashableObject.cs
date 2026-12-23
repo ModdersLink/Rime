@@ -12,5 +12,8 @@ namespace RimeLib.Frostbite
         /// </summary>
         /// <returns>The hash of the object if it exists, null otherwise.</returns>
         Sha1? GetSha1();
+
+        /// <summary>The hash of the object as it is stored, compressed or not, or null when it is not known without reading the object.</summary>
+        Sha1? GetCompressedHash() => null;
     }
 }

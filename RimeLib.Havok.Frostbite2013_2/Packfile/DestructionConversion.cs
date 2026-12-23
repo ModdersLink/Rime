@@ -33,19 +33,21 @@ public sealed class DestructionConversion
     private const int c_RigidBodyMotionTypeOffset = 232;
 
     private readonly HavokPhysicsData m_Source;
+    private readonly bool m_PartList;
     private readonly ShapeReader2012 m_Shapes = new();
     private readonly Dictionary<HkObject, HkObject> m_Converted = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<HkdCompoundBreakableShape2012, (HkpMoppBvTreeShape Whole, List<List<uint>> Keys)> m_Physics =
+    private readonly Dictionary<HkdCompoundBreakableShape2012, (HkpShape Whole, List<List<uint>>? Keys)> m_Physics =
         new(ReferenceEqualityComparer.Instance);
 
     public SortedDictionary<string, int> Dropped { get; } = new(StringComparer.Ordinal);
 
-    private DestructionConversion(HavokPhysicsData p_Source) => m_Source = p_Source;
+    private DestructionConversion(HavokPhysicsData p_Source, bool p_PartList) => (m_Source, m_PartList) = (p_Source, p_PartList);
 
     /// <summary>The resource's 32-bit packfile as Havok 2010 objects in BF3's layout.</summary>
-    public static HkRootLevelContainer Convert(HavokPhysicsData p_Source, out SortedDictionary<string, int> p_Dropped)
+    /// <param name="p_PartList">Whether it is a debris cluster's, whose physics is a list of its parts.</param>
+    public static HkRootLevelContainer Convert(HavokPhysicsData p_Source, out SortedDictionary<string, int> p_Dropped, bool p_PartList = false)
     {
-        var s_Conversion = new DestructionConversion(p_Source);
+        var s_Conversion = new DestructionConversion(p_Source, p_PartList);
         var s_Root = s_Conversion.Root(HkPackfile.Read(p_Source.HavokInstance32, HkClasses2012.Create));
         p_Dropped = s_Conversion.Dropped;
         return s_Root;
@@ -166,8 +168,12 @@ public sealed class DestructionConversion
         var s_Bounds = HkShapeBounds.Of(s_Whole)!.Value;
         s_Body.PhysicsBody = HkpRigidBody.ForBreakableBody(s_Whole, ((s_Bounds.Max - s_Bounds.Min) / 2).Length(), MotionType(p_Source.PhysicsBody));
 
-        // BF3 maps each of the MOPP's keys to the child it is a piece of, where BF4 needs no map.
+        // BF3 maps each of the MOPP's keys to the child it is a piece of, where BF4 needs no map; a
+        // debris cluster has no MOPP and no map.
         s_Body.ObjectProperties = Properties(p_Source.ObjectProperties);
+        if (s_Keys == null)
+            return s_Body;
+
         s_Body.ObjectProperties.Insert(System.Math.Min(1, s_Body.ObjectProperties.Count), new HkdProperty(c_ShapeKeyToChildMapKey, new HkdBreakableBodyShapeKeyToChildMap
         {
             ShapeKeyToChildren = s_Shape.Children.Select((p_C, p_I) => new HkdBreakableBodyShapeKeyToChildMap.ShapeKeyToChild(s_Keys[p_I], p_C.Shape)).ToList(),
@@ -235,6 +241,16 @@ public sealed class DestructionConversion
             var s_Rotation = new Quaternion(s_Child.Rotation.X, s_Child.Rotation.Y, s_Child.Rotation.Z, s_Child.Rotation.W);
             var s_Translation = new Vector3(s_Child.Translation.X, s_Child.Translation.Y, s_Child.Translation.Z);
             s_Leaves.Add((m_Source.GetShapesUnder(m_Shapes, s_Offset), hkpPlacement.FromQsTransform(s_Translation, s_Rotation, Vector3.One)));
+        }
+
+        if (m_PartList)
+        {
+            var s_Parts = HkPhysicsBuilder.BuildBreakableParts(s_Leaves, (int)m_Source.PartCount);
+            p_Target.PhysicsShape = s_Parts.Compound;
+            for (var i = 0; i < s_Parts.Whole.Children.Count; ++i)
+                p_Target.Children[i].Shape!.PhysicsShape = s_Parts.Whole.Children[i].Shape;
+            m_Physics[p_Source] = (s_Parts.Whole, null);
+            return;
         }
 
         var (s_Whole, s_Children, s_Keys) = HkPhysicsBuilder.BuildBreakable(s_Leaves);

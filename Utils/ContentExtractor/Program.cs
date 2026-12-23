@@ -135,7 +135,7 @@ namespace Rime.Utils.ContentLister
 
                 Parallel.ForEach(s_Mounter.GetChunks(), p_Pair =>
                 {
-                    Dump(p_Options, "chunk", "_chunks/" + p_Pair.Key.ToString("D"), p_Pair.Value.Variants.First(p_Variant => p_Variant.GetLogicalOffset() == 0));
+                    Dump(p_Options, "chunk", "_chunks/" + p_Pair.Key.ToString("D"), p_Pair.Value.Whole());
                 });
 
                 Parallel.ForEach(s_Mounter.GetResources(), p_Pair =>

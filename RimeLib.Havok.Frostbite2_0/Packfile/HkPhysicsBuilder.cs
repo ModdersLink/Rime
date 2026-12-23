@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Numerics;
 using RimeLib.Havok.Frostbite2_0.Mopp;
@@ -28,17 +29,80 @@ public static class HkPhysicsBuilder
     /// <summary>What BF3's compressed meshes give for the error of quantising chunk vertices.</summary>
     private const float c_QuantisationError = 0.001f;
 
-    public static HkRootLevelContainer Build(IReadOnlyList<hkpCollisionShape> p_Shapes)
+    public static HkRootLevelContainer Build(IReadOnlyList<hkpCollisionShape> p_Shapes, hkpHinge? p_Hinge = null)
     {
         var s_Container = new HavokPhysicsContainer();
         var s_RootCount = p_Shapes.Select(p_S => p_S.Root + 1).DefaultIfEmpty(0).Max();
         for (var s_Root = 0; s_Root < s_RootCount; ++s_Root)
             s_Container.Shapes.Add(Root(p_Shapes.Where(p_S => p_S.Root == s_Root).ToList()));
+        if (p_Hinge != null)
+            s_Container.Constraints.Add(Hinge(p_Hinge, s_Container.Shapes.FirstOrDefault()));
 
         return new HkRootLevelContainer
         {
             NamedVariants = [new HkRootLevelContainer.NamedVariant("PhysicsContainer", s_Container.ClassName, s_Container)],
         };
+    }
+
+    /// <summary>
+    /// A hinge as BF3's hung objects have it: the axis first in a frame that is the same for both
+    /// bodies, as the game sets the world's from where it puts the object.
+    /// </summary>
+    private static HkpConstraintInstance Hinge(hkpHinge p_Hinge, HkpShape? p_Shape)
+    {
+        var s_Across = Vector3.Normalize(Vector3.Cross(p_Hinge.Axis, p_Hinge.Up));
+        Vector4[] Frame() => [Point(p_Hinge.Axis), Point(Vector3.Cross(s_Across, p_Hinge.Axis)), Point(s_Across), Point(p_Hinge.Pivot)];
+        var s_Transforms = new HkpSetLocalTransformsAtom { TransformA = Frame(), TransformB = Frame() };
+
+        return new HkpConstraintInstance
+        {
+            Data = p_Hinge.Limits is var (s_Min, s_Max)
+                ? new HkpLimitedHingeConstraintData { Transforms = s_Transforms, MinAngle = s_Min, MaxAngle = s_Max, MaxFrictionTorque = p_Hinge.Friction }
+                : new HkpHingeConstraintData { Transforms = s_Transforms },
+            EntityA = p_Shape != null ? HkpRigidBody.ForConstraint(p_Shape) : null,
+        };
+    }
+
+    /// <summary>
+    /// The objects of a debris cluster's physics resource as each of BF3's has them: one list with a child
+    /// per part at the part's index, which the game takes a flying part's shape out of without a check.
+    /// </summary>
+    public static HkRootLevelContainer BuildPartList(IReadOnlyList<hkpCollisionShape> p_Shapes, int p_PartCount)
+    {
+        if (p_Shapes.Any(p_S => p_S.Root != 0))
+            throw new NotSupportedException("A debris cluster with more than one container shape.");
+
+        var s_Parts = p_Shapes.ToLookup(p_S => p_S.UserData);
+        if (s_Parts.Count != p_PartCount || s_Parts.Any(p_P => p_P.Key >= p_PartCount))
+            throw new InvalidDataException($"A debris cluster of {p_PartCount} parts with shapes of parts {string.Join(", ", s_Parts.Select(p_P => p_P.Key).Order())}.");
+
+        return new HkRootLevelContainer
+        {
+            NamedVariants = [PhysicsContainer(PartList(Enumerable.Range(0, p_PartCount).Select(p_I => Part([.. s_Parts[(uint)p_I]], p_I)).ToList()))],
+        };
+    }
+
+    /// <summary>The list of a debris cluster's parts, with no MOPP over it however many they are.</summary>
+    public static HkpListShape PartList(List<HkpShape> p_Parts) => p_Parts.Count <= c_ListCapacity
+        ? PlainList(p_Parts, out _)
+        : throw new NotSupportedException($"A debris cluster of {p_Parts.Count} parts, more than a list holds.");
+
+    /// <summary>A part's leaves as one shape: the leaf alone, or a list of them, with the part as their user data.</summary>
+    private static HkpShape Part(IReadOnlyList<hkpCollisionShape> p_Leaves, int p_Part)
+    {
+        if (p_Leaves.Any(p_L => p_L.Kind == "mesh"))
+            throw new NotSupportedException("A debris cluster part whose physics is a mesh, which a body cannot move with.");
+        if (p_Leaves.Count > c_ListCapacity)
+            throw new NotSupportedException($"A debris cluster part of {p_Leaves.Count} pieces, more than a list holds.");
+
+        var s_Pieces = p_Leaves.Select(p_L => WithUserData(Convex(p_L, p_L.Placement), (ulong)p_Part)).ToList<HkpShape>();
+        return s_Pieces.Count == 1 ? s_Pieces[0] : WithUserData(PlainList(s_Pieces, out _), (ulong)p_Part);
+    }
+
+    private static HkRootLevelContainer.NamedVariant PhysicsContainer(HkpShape p_Shape)
+    {
+        var s_Container = new HavokPhysicsContainer { Shapes = [p_Shape] };
+        return new HkRootLevelContainer.NamedVariant("PhysicsContainer", s_Container.ClassName, s_Container);
     }
 
     /// <summary>One container shape from its leaves, as <see cref="Build"/> makes each.</summary>
@@ -58,7 +122,7 @@ public static class HkPhysicsBuilder
         if (s_Meshes.Count > 0 && s_Convex.Count == 0)
             s_Convex.Add(Mesh(s_Meshes));
         else if (s_Meshes.Count > 0)
-            s_Convex.InsertRange(0, s_Meshes.GroupBy(p_M => p_M.UserData).OrderBy(p_G => p_G.Key)
+            s_Convex.InsertRange(0, s_Meshes.SelectMany(ByPart).GroupBy(p_M => p_M.UserData).OrderBy(p_G => p_G.Key)
                 .Select(p_Part => WithUserData(Mesh([.. p_Part]), p_Part.Key)));
 
         return s_Convex.Count switch
@@ -67,6 +131,28 @@ public static class HkPhysicsBuilder
             1 => s_Convex[0],
             _ => List(s_Convex),
         };
+    }
+
+    /// <summary>A mesh as one per part its triangles are in, each with its part as its user data.</summary>
+    private static IEnumerable<hkpCollisionShape> ByPart(hkpCollisionShape p_Mesh)
+    {
+        if (p_Mesh.Triangles.Count == 0)
+            return [p_Mesh];
+
+        return Enumerable.Range(0, p_Mesh.Triangles.Count).GroupBy(p_I => p_Mesh.Triangles[p_I].Part).Select(p_Part =>
+        {
+            var s_Corners = p_Part.SelectMany(p_I => p_Mesh.Indices.GetRange(p_I * 3, 3)).ToList();
+            var s_Used = s_Corners.Distinct().ToList();
+            var s_IndexOf = s_Used.Select((p_V, p_I) => (p_V, p_I)).ToDictionary(p_P => p_P.p_V, p_P => p_P.p_I);
+            return new hkpCollisionShape
+            {
+                Kind = p_Mesh.Kind, Offset = p_Mesh.Offset, Root = p_Mesh.Root, Radius = p_Mesh.Radius,
+                Centre = p_Mesh.Centre, Placement = p_Mesh.Placement, UserData = p_Part.Key,
+                Vertices = s_Used.Select(p_V => p_Mesh.Vertices[p_V]).ToList(),
+                Indices = s_Corners.Select(p_V => s_IndexOf[p_V]).ToList(),
+                Triangles = p_Part.Select(p_I => p_Mesh.Triangles[p_I]).ToList(),
+            };
+        });
     }
 
     private static Vector4 Point(Vector3 p_Value) => new(p_Value, 0f);
@@ -340,11 +426,14 @@ public static class HkPhysicsBuilder
         if (s_Pieces.Count == 0)
             throw new ArgumentException("A breakable shape with no physics.");
 
+        var s_Bits = (int)System.Math.Ceiling(System.Math.Log2(s_Pieces.Count)) + 1;
+        if (s_Pieces.Count - 1 > (uint.MaxValue >> s_Bits))
+            throw new NotSupportedException("Too many collision pieces for one extended mesh subpart.");
+
         var s_Mesh = new HkpExtendedMeshShape
         {
             CollectionType = 1,
-            // Enough bits below the top one for the subpart that the pieces' indices fit beside them.
-            NumBitsForSubpartIndex = (int)System.Math.Ceiling(System.Math.Log2(System.Math.Max(2, s_Pieces.Count))) + 1,
+            NumBitsForSubpartIndex = s_Bits,
             WeldingType = 6,
             TriangleRadius = 0.05f,
             EmbeddedTrianglesSubpart = new HkpExtendedMeshShape.TrianglesSubpart
@@ -378,6 +467,22 @@ public static class HkPhysicsBuilder
         return (s_Whole, s_Children, s_Keys);
     }
 
+    /// <summary>
+    /// The physics of a breakable debris cluster as BF3's one has it: the list of its parts, which the
+    /// rigid body and the physics container share, and a list of the same parts that is the compound's.
+    /// </summary>
+    public static (HkpListShape Whole, HkpListShape Compound) BuildBreakableParts(
+        IReadOnlyList<(IReadOnlyList<hkpCollisionShape> Leaves, hkpPlacement Placement)> p_Children, int p_PartCount)
+    {
+        if (p_Children.Count != p_PartCount)
+            throw new InvalidDataException($"A breakable debris cluster of {p_PartCount} parts with {p_Children.Count} breakable children.");
+        if (p_Children.Any(p_C => !IsIdentity(p_C.Placement)))
+            throw new NotSupportedException("A breakable debris cluster whose parts are placed, where BF3's are in the cluster's space.");
+
+        var s_Parts = p_Children.Select((p_C, p_I) => Part(p_C.Leaves, p_I)).ToList();
+        return (PartList(s_Parts), WithUserData(PartList(s_Parts), 0));
+    }
+
     private static bool IsIdentity(hkpPlacement p_Placement) =>
         p_Placement.Column0 == Vector3.UnitX && p_Placement.Column1 == Vector3.UnitY && p_Placement.Column2 == Vector3.UnitZ && p_Placement.Translation == Vector3.Zero;
 
@@ -390,7 +495,10 @@ public static class HkPhysicsBuilder
         return p_Shape;
     }
 
-    /// <summary>The triangles of the meshes, placed, as a compressed mesh of big triangles behind a MOPP.</summary>
+    /// <summary>
+    /// The triangles of the meshes, placed, as a compressed mesh of big triangles behind a MOPP, each
+    /// with its part and material, which a ray that hits it reads, as in BF3's own.
+    /// </summary>
     private static HkpShape Mesh(List<hkpCollisionShape> p_Meshes)
     {
         var s_Vertices = new List<Vector4>();
@@ -398,19 +506,25 @@ public static class HkPhysicsBuilder
         foreach (var s_Leaf in p_Meshes)
         {
             var s_Base = s_Vertices.Count;
+            if (s_Base + s_Leaf.Vertices.Count > ushort.MaxValue || s_Triangles.Count + s_Leaf.Indices.Count / 3 > (1 << 17))
+                throw new NotSupportedException("Split triangle collision into smaller meshes (65535 vertices, 131072 triangles).");
+            if (s_Leaf.Indices.Count % 3 != 0 || s_Leaf.Indices.Any(i => i < 0 || i >= s_Leaf.Vertices.Count))
+                throw new ArgumentException("Invalid collision triangle indices.");
+
             s_Vertices.AddRange(s_Leaf.Vertices.Select(p_V => Point(s_Leaf.Placement.Apply(p_V))));
             for (var i = 0; i + 2 < s_Leaf.Indices.Count; i += 3)
+            {
+                var (s_Part, s_Material) = s_Leaf.Triangles.Count > 0 ? s_Leaf.Triangles[i / 3] : (s_Leaf.UserData, s_Leaf.Material);
                 s_Triangles.Add(new HkpCompressedMeshShape.BigTriangle(
                     (ushort)(s_Base + s_Leaf.Indices[i]), (ushort)(s_Base + s_Leaf.Indices[i + 1]), (ushort)(s_Base + s_Leaf.Indices[i + 2]),
-                    s_Leaf.UserData, 0, 0xFFFF));
+                    s_Part, s_Material, 0, 0xFFFF));
+            }
         }
-
-        if (s_Vertices.Count > ushort.MaxValue)
-            throw new NotSupportedException($"A mesh of {s_Vertices.Count} vertices, more than a big triangle can index.");
 
         var s_Mesh = new HkpCompressedMeshShape
         {
-            UserData = c_ContainerUserData,
+            // A soldier on a triangle looks its part up by this without a check, so it has to be one of the object's.
+            UserData = s_Triangles.Min(p_T => p_T.UserData),
             CollectionType = 6,
             BitsPerIndex = 17,
             BitsPerWIndex = 18,

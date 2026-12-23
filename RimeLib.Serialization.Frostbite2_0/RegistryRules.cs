@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
+using RimeLib.Serialization.Conversion;
 
 namespace RimeLib.Serialization.Frostbite2_0;
 
@@ -165,7 +166,7 @@ public class RegistryRules : IRegistryRules
         var s_Registry = (fb.RegistryContainer)CreateRegistry(p_Entries);
         var s_Guid = s_Level.RegistryContainer.InstanceId is DataContainerId.Guid s_Existing && s_Partition.InstanceMap.ContainsKey(s_Existing.Id)
             ? s_Existing.Id
-            : new GUID(Guid.NewGuid());
+            : PartitionConversion.Derived(s_Partition.PartitionGuid, "registry");
 
         s_Registry.InstanceId = new DataContainerId.Guid(s_Guid);
         s_Registry.Partition = s_Partition;
@@ -196,6 +197,7 @@ public class RegistryRules : IRegistryRules
                 or fb.CoopLobbyEntityData
                 or fb.ObjectiveEntityData or fb.CapturePointEntityData or fb.MapMarkerEntityData or fb.CombatAreaTriggerEntityData
                 or fb.GameInteractionEntityData or fb.LifeCounterEntityData or fb.TicketCounterEntityData or fb.KillCounterEntityData
+                or fb.GunMasterKillCounterEntityData or fb.FlagCounterEntityData or fb.TrackPlayerEntityData or fb.AmmoCrateEntityData
                 or fb.PreRoundEntityData or fb.RoundOverEntityData => true,
             _ => false,
         };

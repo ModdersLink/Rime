@@ -20,4 +20,10 @@ public interface IPartitionConverter : IEngineInterface
         FromJsonStream(p_JsonReader);
     public DatabasePartitionBase FromJsonString(string p_JsonString);
     public DatabasePartitionBase FromJsonStream(TextReader p_JsonReader);
+
+    /// <summary>
+    /// A converter whose reads without a resolver use one game's resolver. Engines whose reads don't
+    /// depend on the game return themselves.
+    /// </summary>
+    public IPartitionConverter ForGame(IContainerTypeResolver p_Types) => this;
 }

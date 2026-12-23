@@ -6,6 +6,7 @@ using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
 using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
+using RimeLib.Frostbite;
 using RimeLib.IO;
 using RimeLib.Terrain.Resources;
 
@@ -88,8 +89,7 @@ namespace RimeLib.Cmd.Commands.Game
         private static (byte[]? Original, byte[]? Rebuilt) RoundTripDecals(ITerrainDecalsConverter p_Converter, IResourceVariant p_Variant)
         {
             byte[] s_Original;
-            using (var s_Reader = p_Variant.GetReader())
-                s_Original = s_Reader.ReadBytes((int)s_Reader.Length);
+            s_Original = p_Variant.ReadAll();
 
             TerrainDecalsResource s_Decals;
             using (var s_Reader = new RimeReader(new MemoryStream(s_Original, false)))

@@ -22,6 +22,8 @@ public sealed class MaterialMapping
     private readonly IMaterialGridRules m_Target;
     private readonly Func<string, DatabasePartitionBase?> m_TargetParse;
     private readonly IReadOnlyList<(string Keyword, string Material)> m_Keywords;
+    private readonly PropertyRules m_Properties;
+    private readonly DatabasePartitionBase m_SourceGrid;
     private readonly Dictionary<uint, List<string>> m_RowAssets;
     private readonly Dictionary<string, uint> m_TargetByName = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<uint, uint> m_Materials = new();
@@ -37,8 +39,9 @@ public sealed class MaterialMapping
 
     public MaterialMapping(IMaterialGridRules p_Source, Func<string, DatabasePartitionBase?> p_SourceParse, DatabasePartitionBase p_SourceGrid,
         Func<GUID, string?> p_SourceName, IMaterialGridRules p_Target, Func<string, DatabasePartitionBase?> p_TargetParse,
-        IReadOnlyList<(string Keyword, string Material)> p_Keywords)
+        IReadOnlyList<(string Keyword, string Material)> p_Keywords, PropertyRules? p_Properties = null)
     {
+        (m_Properties, m_SourceGrid) = (p_Properties ?? new PropertyRules(), p_SourceGrid);
         (m_Source, m_SourceParse, m_Target, m_TargetParse, m_Keywords) = (p_Source, p_SourceParse, p_Target, p_TargetParse, p_Keywords);
         m_RowAssets = RowAssets(p_SourceGrid, p_SourceName);
 
@@ -68,7 +71,9 @@ public sealed class MaterialMapping
 
     /// <summary>
     /// A source packed material value as the target's: its material and property each mapped, as
-    /// the pair the target has, or the material with itself where it has not that pair.
+    /// the pair the target has, or the material with itself where it has not that pair. A property
+    /// that says what damages it (its row relates damage only, which names no asset) becomes the one
+    /// the rules give for it, and the material's own where they give none.
     /// </summary>
     public bool TryMap(uint p_Packed, out uint p_TargetPacked, out object p_TargetValue)
     {
@@ -76,9 +81,58 @@ public sealed class MaterialMapping
         if (!m_Source.TryUnpack(p_Packed, m_SourceParse, out var s_Material, out var s_Property))
             return false;
 
-        var (s_TargetMaterial, s_TargetProperty) = (Material(s_Material), Material(s_Property));
+        var s_TargetMaterial = Material(s_Material);
+        if (m_Properties.Carried.TryGetValue(s_Property, out var s_Carried))
+        {
+            // Its own index holds what it takes; without the pair it would take what the surface does.
+            return m_Target.TryPack(s_TargetMaterial, s_Carried.Target, m_TargetParse, out p_TargetPacked, out p_TargetValue)
+                ? true : throw new InvalidOperationException($"The target has no pair of material {s_TargetMaterial} and property {s_Carried.Target}.");
+        }
+
+        if (!m_Properties.Same.TryGetValue(s_Property, out var s_TargetProperty))
+        {
+            s_TargetProperty = Material(s_Property);
+            if (Unnamed.Contains(s_Property))
+                s_TargetProperty = s_TargetMaterial;
+        }
+
         return m_Target.TryPack(s_TargetMaterial, s_TargetProperty, m_TargetParse, out p_TargetPacked, out p_TargetValue)
             || m_Target.TryPack(s_TargetMaterial, s_TargetMaterial, m_TargetParse, out p_TargetPacked, out p_TargetValue);
+    }
+
+    /// <summary>The materials of the target a grid needs rows for before <see cref="CarryProperties"/>, beside those mapped to.</summary>
+    public IEnumerable<uint> PropertyMaterials =>
+        m_Properties.Same.Values.Concat(m_Properties.Carried.Values.Select(p_C => p_C.Like)).Concat(m_Properties.Weapons.Keys);
+
+    /// <summary>
+    /// Gives a grid of the target rows for the properties the target has none of, with what the source's
+    /// grid relates them: to the weapons both have, to the properties both have and to each other.
+    /// Returns how many relations the source's grid gave.
+    /// </summary>
+    public int CarryProperties(DatabasePartitionBase p_TargetGrid)
+    {
+        foreach (var (s_Target, s_Like) in m_Properties.Carried.Values)
+            m_Target.AddMaterial(p_TargetGrid, s_Target, s_Like);
+
+        var s_Rows = m_Target.GetMaterials(p_TargetGrid).ToHashSet();
+        var s_SourceRows = m_Source.GetMaterials(m_SourceGrid).ToHashSet();
+        var s_Others = m_Properties.Weapons.Select(p_W => (Target: p_W.Key, Source: p_W.Value))
+            .Concat(m_Properties.Same.Select(p_S => (Target: p_S.Value, Source: p_S.Key)))
+            .Concat(m_Properties.Carried.Select(p_C => (p_C.Value.Target, Source: p_C.Key)))
+            .Where(p_O => s_Rows.Contains(p_O.Target) && s_SourceRows.Contains(p_O.Source)).ToList();
+
+        var s_Related = 0;
+        foreach (var (s_Source, (s_Target, _)) in m_Properties.Carried.Where(p_C => s_SourceRows.Contains(p_C.Key)))
+        {
+            foreach (var s_Other in s_Others)
+            {
+                m_Target.SetRelation(p_TargetGrid, s_Other.Target, s_Target, m_Source.GetRelation(m_SourceGrid, s_Other.Source, s_Source));
+                m_Target.SetRelation(p_TargetGrid, s_Target, s_Other.Target, m_Source.GetRelation(m_SourceGrid, s_Source, s_Other.Source));
+                s_Related += 2;
+            }
+        }
+
+        return s_Related;
     }
 
     /// <summary>The target material named by the keyword the material's row assets name most, earlier keywords first among equals.</summary>

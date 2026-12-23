@@ -13,7 +13,6 @@
 
 	<ItemGroup>
 		<ProjectReference Include="..\RimeLib.Animation\RimeLib.Animation.csproj" />
-		<ProjectReference Include="..\RimeLib.Animation.Frostbite2_0\RimeLib.Animation.Frostbite2_0.csproj" />
 	</ItemGroup>
 
 </Project>

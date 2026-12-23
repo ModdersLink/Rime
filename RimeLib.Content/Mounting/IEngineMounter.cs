@@ -45,7 +45,9 @@ namespace RimeLib.Content.Mounting
 
     public interface IChunkVariant : IChunkObject, IObjectVariant 
     {
-        
+        /// <summary>This variant with other chunk meta: the same stored bytes and range, shipped with the meta given
+        /// (the owner's entry of a bundle's chunk meta table, which is keyed by name hash).</summary>
+        IChunkVariant WithMeta(DbObject p_Meta) => this;
     }
 
     /// <summary>
@@ -110,6 +112,9 @@ namespace RimeLib.Content.Mounting
         /// <returns>A list of superbundle names.</returns>
         IEnumerable<string> GetAvailableSuperbundles();
 
+        /// <summary>The superbundles the game loads before any level, which a level's content is read with.</summary>
+        IEnumerable<string> GetSharedSuperbundles() => System.Array.Empty<string>();
+
         /// <summary>
         /// Mount a specific superbundle by its name.
         /// </summary>
@@ -170,12 +175,25 @@ namespace RimeLib.Content.Mounting
         /// <returns>A list of chunk ids.</returns>
         IEnumerable<(GUID Guid, int AssetNameHash)> GetChunksWithHashInBundle(string p_Bundle);
 
+        /// <summary>The rows of a bundle's chunk meta table (see <see cref="TryGetChunkMeta"/>) whose chunk is not known.</summary>
+        IEnumerable<DbObject> GetUnpairedChunkMeta(string p_Bundle) => [];
+
         /// <summary>
         /// List all the partitions contained in a specific mounted bundle.
         /// </summary>
         /// <param name="p_Bundle">The name of the bundle.</param>
         /// <returns>A list of partition names.</returns>
         IEnumerable<string> GetPartitionsInBundle(string p_Bundle);
+
+        /// <summary>
+        /// The partitions of a bundle whose superbundle is mounted, as readable variants, without mounting the bundle.
+        /// None where the engine does not support it.
+        /// </summary>
+        IEnumerable<(string Name, IObjectVariant Variant)> GetPartitionVariantsInBundle(string p_Bundle) =>
+            System.Array.Empty<(string, IObjectVariant)>();
+
+        /// <summary>The installed files a superbundle is read from, base and patch level; none where unknown.</summary>
+        IEnumerable<string> GetSuperbundleFiles(string p_Superbundle) => System.Array.Empty<string>();
 
         /// <summary>
         /// Try to get a mounted resource. The resource will be provided in an output parameter.
@@ -208,6 +226,15 @@ namespace RimeLib.Content.Mounting
         /// <param name="p_Chunk">The output chunk object.</param>
         /// <returns>When the return value is `true` then the output will **not** be `null`. When it's `false` it **will** be `null`.</returns>
         bool TryGetChunk(GUID p_GUID, [NotNullWhen(true)] out IMountedObject<IChunkVariant>? p_Chunk);
+
+        /// <summary>A bundle's chunk meta entry for an asset name hash. The chunk meta is a table the engine keys by the
+        /// owner's name hash ({h32, meta}: the game builds its chunk meta records from it and
+        /// the texture manager finds a texture's firstMip by its name hash), not one entry per chunk.</summary>
+        bool TryGetChunkMeta(string p_Bundle, int p_AssetNameHash, [NotNullWhen(true)] out DbObject? p_Meta)
+        {
+            p_Meta = null;
+            return false;
+        }
 
         /// <summary>
         /// Try to get a mounted partition. The partition will be provided in an output parameter.
@@ -304,5 +331,11 @@ namespace RimeLib.Content.Mounting
         /// <param name="p_AutoMount">Whether to automatically mount the contained bundles.</param>
         /// <returns></returns>
         Task MountStandaloneSuperbundle(string p_Name, string p_Path, bool p_AutoMount);
+
+        /// <summary>
+        /// A mounter with the same content, which goes its own way from here: what is mounted in one of the two later is not
+        /// in the other.
+        /// </summary>
+        IEngineMounter Copy() => throw new System.NotSupportedException($"The mounter of {GetEngineType()} cannot be copied.");
     }
 }

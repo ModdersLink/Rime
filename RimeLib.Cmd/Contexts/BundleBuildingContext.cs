@@ -1,9 +1,8 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
-using System.Text;
 using RimeLib.Cmd.Commands.BundleBuilding;
 using RimeLib.Content.Building;
 using RimeLib.Content.Frostbite;
@@ -12,12 +11,11 @@ using RimeLib.Extensions;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Frostbite.Db;
-using RimeLib.IO;
 using RimeLib.Serialization;
 using RimeLib.Serialization.Conversion;
 using RimeLib.Shader;
 using RimeLib.Terrain.Resources;
-using RimeLib.Texture.Generation;
+using RimeLib.Texture.Images;
 using RimeLib.Utils;
 
 namespace RimeLib.Cmd.Contexts
@@ -63,80 +61,6 @@ namespace RimeLib.Cmd.Contexts
         /// <summary>
         /// TODO: Move this
         /// </summary>
-        internal class ResourceMemoryReader : SbBuildingContext.MemoryReader, IResourceObject
-        {
-            private readonly ResourceType m_ResourceType;
-            private readonly ResourceRef m_ResourceId;
-            private readonly byte[]? m_Meta;
-
-            public ResourceMemoryReader(byte[] p_Data, ResourceType p_ResourceType, string p_Name, byte[]? p_Meta = null) : base(p_Data)
-            {
-                m_ResourceType = p_ResourceType;
-                m_ResourceId = new ResourceRef(p_Name, this);
-                m_Meta = p_Meta;
-            }
-
-            public ResourceType GetResourceType()
-            {
-                return m_ResourceType;
-            }
-
-            public bool TryGetMeta([NotNullWhen(true)] out byte[]? p_Meta)
-            {
-                p_Meta = m_Meta;
-                return m_Meta != null;
-            }
-            
-            public ResourceRef GetId(string? p_Name = null)
-            {
-                return m_ResourceId;
-            }
-        }
-
-        /// <summary>
-        /// TODO: Move this
-        /// </summary>
-        internal class ChunkMemoryReader : SbBuildingContext.MemoryReader, IChunkObject
-        {
-            private readonly string m_AssetName;
-
-            public ChunkMemoryReader(byte[] p_Data, string p_AssetName) : base(p_Data)
-            {
-                m_AssetName = p_AssetName;
-            }
-
-            public bool TryGetMeta([NotNullWhen(true)] out DbObject? p_Meta)
-            {
-                p_Meta = null;
-                return false;
-            }
-
-            public uint GetRangeStart()
-            {
-                return 0;
-            }
-
-            public uint GetRangeEnd()
-            {
-                return (uint)GetSize();
-            }
-
-            public uint GetLogicalOffset()
-            {
-                return 0;
-            }
-
-            public uint GetLogicalSize()
-            {
-                return (uint)GetSize();
-            }
-
-            public int? GetAssetNameHash()
-            {
-                return (int)Frostbite.Utils.HashQuick(m_AssetName);
-            }
-        }
-
         protected readonly string m_BundleName;
 
         protected BundleBuilder m_Builder;
@@ -196,6 +120,7 @@ namespace RimeLib.Cmd.Contexts
                 EngineInterfaceRegistry.IsSupported<IPartitionGenerator>(s_EngineType))
             {
                 RegisterCommand<AddJsonPartitionCommand>();
+                RegisterCommand<ConvertSoundConfigurationCommand>();
             }
 
             if (EngineInterfaceRegistry.IsSupported<IEbxTypeLibrary>(s_EngineType) &&
@@ -209,12 +134,13 @@ namespace RimeLib.Cmd.Contexts
             if (EngineInterfaceRegistry.IsSupported<IPartitionConverter>(s_EngineType))
             {
                 RegisterCommand<ReferenceExistingPartitionCommand>();
+                RegisterCommand<ReferenceBundlePartitionsCommand>();
             }
 
             RegisterCommand<RemovePartitionCommand>();
             RegisterCommand<ListPartitionsCommand>();
 
-            if (EngineInterfaceRegistry.IsSupported<ITextureGenerator>(s_EngineType))
+            if (EngineInterfaceRegistry.IsSupported<ITextureCodec>(s_EngineType))
             {
                 RegisterCommand<AddDdsTextureCommand>();
             }
@@ -222,6 +148,7 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<BuildCommand>();
             RegisterCommand<CloneBundleCommand>();
             RegisterCommand<AddDependencyBundleCommand>();
+            RegisterCommand<AddLoadedContentCommand>();
             RegisterCommand<AddDependencySuperbundleCommand>();
             RegisterCommand<AddScenarioBundleCommand>();
 
@@ -338,36 +265,40 @@ namespace RimeLib.Cmd.Contexts
             m_Builder.WithDbx(p_Name, p_Dbx);
         }
 
-        internal void AddJsonPartition(string p_Name, FileInfo p_File)
+        internal void AddJsonPartition(TextReader p_Reader, string? p_Name = null)
         {
-            var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(((SbBuildingContext)Parent!).EngineType);
-            var s_Generator = EngineInterfaceRegistry.Create<IPartitionGenerator>(((SbBuildingContext)Parent!).EngineType);
+            var s_Partitions = ((SbBuildingContext)Parent!).Partitions;
+            var s_Converter = s_Partitions.Reader;
+            var s_Generator = s_Partitions.Writer;
 
-            using var s_JsonReader = p_File.OpenText();
-            var s_Partition = s_Converter.FromJsonStream(s_JsonReader);
+            var s_Partition = s_Converter.FromJsonStream(p_Reader);
+            p_Name ??= s_Partition.Name.ToLowerInvariant();
 
-            var s_Stream = new MemoryStream();
-            using var s_Writer = new RimeWriter(s_Stream);
-            s_Generator.Generate(s_Partition, s_Writer);
-
-            m_Builder.WithPartition(p_Name, new SbBuildingContext.MemoryReader(s_Stream.ToArray()));
+            m_Builder.WithPartition(p_Name, new MemoryObject(s_Generator.ToBytes(s_Partition)));
         }
 
         // Injects a raw EBX partition binary byte for byte, bypassing the JSON converter, so the exact
         // structure the game built is preserved and the partition still realizes.
         internal void AddRawPartition(string p_Name, FileInfo p_File)
         {
-            m_Builder.WithPartition(p_Name, new SbBuildingContext.MemoryReader(File.ReadAllBytes(p_File.FullName)));
+            m_Builder.WithPartition(p_Name, new MemoryObject(File.ReadAllBytes(p_File.FullName)));
         }
 
         internal void AddRawPartitionBytes(string p_Name, byte[] p_Data)
         {
-            m_Builder.WithPartition(p_Name, new SbBuildingContext.MemoryReader(p_Data));
+            m_Builder.WithPartition(p_Name, new MemoryObject(p_Data));
         }
 
         internal void RemovePartition(string p_Name)
         {
             m_Builder.RemovePartition(p_Name);
+        }
+
+        /// <summary>Puts the bytes in place of the partition of that name, or adds them when there is none.</summary>
+        internal void ReplacePartition(string p_Name, byte[] p_Data)
+        {
+            RemovePartition(p_Name);
+            AddRawPartitionBytes(p_Name, p_Data);
         }
 
         internal void SetGeneratedRegistry(DataContainerBase p_Registry)
@@ -406,7 +337,7 @@ namespace RimeLib.Cmd.Contexts
         /// <summary>
         /// TODO: Move this
         ///
-        /// A mini MVDB goes in through AddRawPartitionBytes, and a MemoryReader is not an IObjectVariant,
+        /// A mini MVDB goes in through AddRawPartitionBytes, and a MemoryObject is not an IObjectVariant,
         /// so generate_registry_container cannot parse it and never collects it. mvdb_add_all leaves the
         /// sliced MVDB's partition and primary instance guids here instead, for emit_subworld_registry to
         /// put in the SubWorld's AssetRegistry.
@@ -435,6 +366,22 @@ namespace RimeLib.Cmd.Contexts
                 m_WalkedDependencyBundles.Add(p_BundleName);
             Coverage = null;
         }
+
+        /// <summary>
+        /// Content already loaded where the bundle will be loaded that no mounted or built bundle names: a live
+        /// patch bundle's target (a running game, its level built elsewhere). Left out like a dependency bundle's.
+        /// </summary>
+        internal void AddLoadedContent(IEnumerable<string> p_Partitions, IEnumerable<string> p_Resources)
+        {
+            m_LoadedPartitions.UnionWith(p_Partitions);
+            m_LoadedResources.UnionWith(p_Resources);
+            Coverage = null;
+        }
+
+        internal IReadOnlySet<string> GetLoadedPartitions() => m_LoadedPartitions;
+        internal IReadOnlySet<string> GetLoadedResources() => m_LoadedResources;
+        private readonly HashSet<string> m_LoadedPartitions = new(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> m_LoadedResources = new(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>What the dependency and scenario bundles carry; cleared when one is added.</summary>
         internal DependencyCoverage? Coverage { get; set; }
@@ -480,62 +427,40 @@ namespace RimeLib.Cmd.Contexts
             return m_Builder.Build().DependencySuperbundles;
         }
 
-        // TODO: This should probably be moved somewhere else
-        internal void AddDDSTexture(FileInfo p_File, TextureAttributes p_Attributes)
+        /// <summary>
+        /// Adds the image as a texture of the bundle's engine. A texture without a group takes the group
+        /// of the target game's texture of the same name, or Default where the game has none: the
+        /// engine's texture pools gate on the group, and the mesh texture bind path never uploads a
+        /// texture whose group it cannot pool.
+        /// </summary>
+        internal void AddTexture(string p_Name, TextureImage p_Image, string? p_Group)
         {
-            var s_TextureGenerator = EngineInterfaceRegistry.Create<ITextureGenerator>(((SbBuildingContext)Parent!).EngineType);
+            var s_SbContext = (SbBuildingContext)Parent!;
+            var s_Codec = EngineInterfaceRegistry.Create<ITextureCodec>(s_SbContext.EngineType);
 
-            // A regenerated texture has to keep the original's TextureGroup, held as a char[16] at
-            // offset 112 of the 128-byte header. "Default" is not a group the game knows, and the
-            // mesh texture bind path never uploads a texture whose group it cannot pool.
-            try
+            p_Image.Group = p_Group ?? "Default";
+            if (p_Group == null && s_SbContext.Target?.Game is { } s_Game && s_Game.TryGetResource(p_Name, out var s_Original))
             {
-                var s_BaseContext = (BaseContext)((SbBuildingContext)Parent!).Parent!;
-                var s_Mounter = s_BaseContext.GetMounters().Values.FirstOrDefault();
-                if (s_Mounter != null && s_Mounter.TryGetResource(p_Attributes.Name, out var s_Original))
+                try
                 {
-                    using var s_OriginalReader = s_Original.FirstVariant.GetReader();
-                    if (s_OriginalReader.Length >= 128)
-                    {
-                        var s_Header = s_OriginalReader.ReadBytes(128);
-                        var s_GroupEnd = Array.IndexOf(s_Header, (byte)0, 112, 16);
-                        if (s_GroupEnd < 0) s_GroupEnd = 128;
-
-                        var s_Group = Encoding.ASCII.GetString(s_Header, 112, s_GroupEnd - 112);
-                        if (!string.IsNullOrWhiteSpace(s_Group))
-                            p_Attributes.TextureGroup = s_Group;
-                    }
+                    p_Image.Group = s_Codec.Decode(p_Name, s_Original.FirstVariant.ReadAll(), Array.Empty<byte>()).Group;
+                }
+                catch (InvalidDataException s_Error)
+                {
+                    throw new InvalidDataException($"The target game's texture {p_Name} has a header that gives no group: {s_Error.Message}", s_Error);
                 }
             }
-            catch { }
 
-            var s_ResourceMemoryStream = new MemoryStream();
-            using var s_ResourceWriter = new RimeWriter(s_ResourceMemoryStream);
+            var s_Resource = s_Codec.Encode(p_Image, p_Name);
 
-            using var s_DDSReader = new RimeReader(File.OpenRead(p_File.FullName));
-            s_TextureGenerator.GenerateFromDDS(
-                s_DDSReader,
-                p_Attributes,
-                s_ResourceWriter,
-                out var s_Chunks
-            );
-
-            m_Builder.WithResource(
-                p_Attributes.Name,
-                // Every original DxTexture entry carries 16 zero bytes of meta rather than none.
-                new ResourceMemoryReader(s_ResourceMemoryStream.ToArray(), s_TextureGenerator.GetTargetResourceType(), p_Attributes.Name, new byte[16])
-            );
-
-            foreach (var (s_Id, s_ChunkStream) in s_Chunks)
-            {
-                m_Builder.WithChunk(s_Id, new ChunkMemoryReader(s_ChunkStream.ToArray(), p_Attributes.Name));
-                s_ChunkStream.Dispose();
-            }
+            // Every original DxTexture entry carries 16 zero bytes of meta rather than none.
+            m_Builder.WithResource(p_Name, new MemoryResource(p_Name, s_Resource.Header, ResourceType.DxTexture, s_Resource.Meta ?? new byte[16]));
+            m_Builder.WithChunk(p_Image.ChunkId, new MemoryChunk(s_Resource.Chunk, null, unchecked((int)Frostbite.Utils.HashQuickLowerCase(p_Name))));
         }
 
         internal void AddGeneratedResource(string p_Name, byte[] p_Data, ResourceType p_Type, byte[]? p_Meta)
         {
-            m_Builder.WithResource(p_Name, new ResourceMemoryReader(p_Data, p_Type, p_Name, p_Meta));
+            m_Builder.WithResource(p_Name, new MemoryResource(p_Name, p_Data, p_Type, p_Meta));
         }
 
         internal BundleDescriptor Build()

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using RimeLib.Terrain.Resources;
 
 namespace RimeLib.Terrain.Frostbite2_0
@@ -91,16 +92,57 @@ namespace RimeLib.Terrain.Frostbite2_0
             Add(DecalGeometryKind.Decal2d, s_Block, p_Shader, p_ZOnlyShader, s_Vertices, p_Indices);
         }
 
-        public TerrainDecalsResource Build() => m_Decals;
+        /// <summary>The sides of a block of water: a level's own are smaller where a shore needs the ground's height below in more detail.</summary>
+        private const float c_WaterCell = 128;
 
-        /// <summary>A block's vertices of a Frostbite 2 geometry and its indices into them.</summary>
-        public static (List<DecalVertex> Vertices, List<uint> Indices) BlockGeometry(DecalGeometry p_Geometry, DecalBlock p_Block)
+        /// <summary>
+        /// Adds a level stretch of water between two corners at the height of its surface, a block for each cell of the
+        /// decals' grid it reaches.
+        /// </summary>
+        public void AddWater(string p_Shader, Vector3 p_Min, Vector3 p_Max)
         {
-            var s_Vertices = p_Geometry.Vertices!.GetRange((int)p_Block.VertexBegin, (int)(p_Block.VertexEnd - p_Block.VertexBegin));
-            var s_Indices = p_Geometry.Indices.GetRange((int)p_Block.StartIndex, (int)p_Block.PrimitiveCount * 3)
-                .Select(p_Index => p_Index - p_Block.VertexBegin).ToList();
-            return (s_Vertices, s_Indices);
+            static ushort Half(float p_Value) => BitConverter.HalfToUInt16Bits((Half)p_Value);
+
+            var s_Geometry = m_Decals.GeometryWater;
+            for (var s_CellX = MathF.Floor(p_Min.X / c_WaterCell) * c_WaterCell; s_CellX < p_Max.X; s_CellX += c_WaterCell)
+            {
+                for (var s_CellZ = MathF.Floor(p_Min.Z / c_WaterCell) * c_WaterCell; s_CellZ < p_Max.Z; s_CellZ += c_WaterCell)
+                {
+                    var (s_MinX, s_MinZ) = (MathF.Max(p_Min.X, s_CellX), MathF.Max(p_Min.Z, s_CellZ));
+                    var (s_MaxX, s_MaxZ) = (MathF.Min(p_Max.X, s_CellX + c_WaterCell), MathF.Min(p_Max.Z, s_CellZ + c_WaterCell));
+                    var s_Begin = (uint)s_Geometry.WaterVertices!.Count;
+                    s_Geometry.Blocks.Add(new DecalBlock
+                    {
+                        SurfaceShaderName = p_Shader,
+                        StartIndex = (uint)s_Geometry.Indices.Count,
+                        PrimitiveCount = 2,
+                        BoundingBox = [s_MinX, p_Min.Y, s_MinZ, s_MaxX, p_Min.Y, s_MaxZ],
+                        BoundingBox2 = [s_CellX, p_Min.Y, s_CellZ, s_CellX + c_WaterCell, p_Min.Y, s_CellZ + c_WaterCell],
+                        DrawDistance = c_WaterDrawDistance,
+                        VertexBegin = s_Begin,
+                        VertexEnd = s_Begin + 4,
+                    });
+                    ++s_Geometry.BlockCount;
+                    foreach (var (s_X, s_Z) in new[] { (s_MinX, s_MinZ), (s_MinX, s_MaxZ), (s_MaxX, s_MaxZ), (s_MaxX, s_MinZ) })
+                    {
+                        s_Geometry.WaterVertices.Add(new DecalWaterVertex
+                        {
+                            Position = [Half(s_X), Half(p_Min.Y), Half(s_Z), Half(1)],
+                            Normal = [0, Half(1), 0, 0],
+                            Tangent = [Half(1), 0, 0, 0],
+                            TexCoord = [Half(s_X / c_WaterTexture), Half(s_Z / c_WaterTexture)],
+                            UserMasks = [Half(1), Half(1), Half(1), Half(1)],
+                        });
+                    }
+                    s_Geometry.Indices.AddRange(new uint[] { 0, 1, 2, 0, 2, 3 }.Select(p_Index => s_Begin + p_Index));
+                }
+            }
         }
+
+        /// <summary>What the game's own water blocks all have, and how many metres of them their texture coordinates go once around in.</summary>
+        private const float c_WaterDrawDistance = 1f / 101, c_WaterTexture = 512;
+
+        public TerrainDecalsResource Build() => m_Decals;
 
         private DecalGeometry Geometry(DecalGeometryKind p_Kind) =>
             p_Kind == DecalGeometryKind.Decal2d ? m_Decals.Geometry2d : m_Decals.Geometry3d;

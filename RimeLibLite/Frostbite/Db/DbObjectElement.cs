@@ -1,10 +1,12 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Text;
 using Newtonsoft.Json;
 using RimeLib.Frostbite.Core;
 using RimeLib.IO;
+using RimeLib.IO.Conversion;
 
 namespace RimeLib.Frostbite.Db
 {
@@ -600,9 +602,76 @@ namespace RimeLib.Frostbite.Db
             return true;
         }
 
+        // the sizes of the objects being serialized (one top-level serialization; per thread)
+        [ThreadStatic] private static Dictionary<DbObject, long>? t_Sizes;
+
+        private static int VarIntSize(uint p_Value)
+        {
+            var s_Size = 1;
+            while ((p_Value >>= 7) != 0) ++s_Size;
+            return s_Size;
+        }
+
+        /// <summary>The bytes <see cref="Serialize(RimeWriter)"/> writes for this element (to a little-endian
+        /// <see cref="RimeWriter"/>, as nested objects are written).</summary>
+        internal long SerializedSize(Dictionary<DbObject, long> p_Sizes)
+        {
+            if (Type == DbObjectType.Eoo)
+                return 0;
+
+            var s_HasName = !string.IsNullOrWhiteSpace(FieldName);
+            long s_Head = 1 + (s_HasName ? Encoding.UTF8.GetByteCount(FieldName) + 1 : 0);
+            switch (Type)
+            {
+                case DbObjectType.Array:
+                case DbObjectType.Object:
+                case DbObjectType.Object | DbObjectType.Anonymous:
+                case DbObjectType.HomoArray:
+                    var s_Child = ((DbObject) m_ObjectValue!).SerializedSize(p_Sizes);
+                    return s_Head + VarIntSize((uint) s_Child + 1) + s_Child + 1;
+                case DbObjectType.Blob:
+                    var s_Length = ((byte[]) m_ObjectValue!).Length;
+                    return s_Head + VarIntSize((uint) s_Length) + s_Length;
+                default:
+                    // a small leaf: measured by writing it
+                    using (var s_Scratch = new RimeWriter(new MemoryStream()))
+                    {
+                        Serialize(s_Scratch);
+                        s_Scratch.Flush();
+                        return s_Scratch.BaseStream.Length;
+                    }
+            }
+        }
+
         private bool SerializeObject(RimeWriter p_Writer)
         {
             var s_Value = (DbObject) m_ObjectValue!;
+
+            // Into a plain little-endian writer (what the nested objects were always written with), straight: the size
+            // first, then the elements. Serializing each nested object into its own buffer copied a bundle's inline
+            // payloads once per nesting level, the buffers regrowing all the way.
+            if (p_Writer.GetType() == typeof(RimeWriter) && p_Writer.Endianness == Endianness.LittleEndian)
+            {
+                var s_Outer = t_Sizes == null;
+                if (s_Outer)
+                    t_Sizes = new Dictionary<DbObject, long>(ReferenceEqualityComparer.Instance);
+                try
+                {
+                    var s_Size = s_Value.SerializedSize(t_Sizes!);
+                    p_Writer.Encode7Bit((uint) s_Size + 1);
+                    var s_Start = p_Writer.BaseStream.CanSeek ? p_Writer.BaseStream.Position : -1;
+                    s_Value.Serialize(p_Writer);
+                    if (s_Start >= 0 && p_Writer.BaseStream.Position - s_Start != s_Size)
+                        throw new InvalidOperationException($"DbObject wrote {p_Writer.BaseStream.Position - s_Start} bytes, sized {s_Size}.");
+                    p_Writer.Write((byte) 0x00);
+                    return true;
+                }
+                finally
+                {
+                    if (s_Outer)
+                        t_Sizes = null;
+                }
+            }
 
             var s_SerializedObject = s_Value.Serialize();
 
