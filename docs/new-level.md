@@ -20,6 +20,8 @@ A member that the command does not know is refused. The report `create_level.jso
 
 The level's settings and ground materials come from Operation Firestorm (`levels/mp_012`), the light, sky and exposure from the day of Kharg Island as one set (`levels/mp_018/lighting/ve_mp018_night`). The template's ground, objects and minimap picture are not used. Everything that the level refers to is copied into its bundles, except what `win32/globals` and `win32/weapons` have.
 
+The light in the shade is `SkyColor` (surfaces that look up) and `GroundColor` (surfaces that look down) of the outdoor light. The stock maps get it from Enlighten, which needs data calculated for all objects of a map. So it is the same everywhere on a new map: inside a building as bright as beside its wall. Objects also have no reflections of their surroundings, because the engine draws them only with Enlighten.
+
 ## Ground
 
 The ground is a square with a side of 1024 m to 65536 m, the smallest power of 2 with 64 m around the playable area. It is flat at y = 64 m and goes up to 1024 m. Samples are 1 m apart on a square up to 8192 m, else 2 m.
