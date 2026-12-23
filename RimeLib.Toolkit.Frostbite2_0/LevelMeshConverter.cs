@@ -4,6 +4,7 @@ using RimeLib.Content.Mounting;
 using RimeLib.Havok;
 using RimeLib.Math;
 using RimeLib.Mesh;
+using RimeLib.Mesh.Sets;
 using RimeLib.Serialization;
 using SharpGLTF.Scenes;
 using SharpGLTF.Transforms;
@@ -611,10 +612,8 @@ public class LevelMeshConverter
                 continue;
             }
 
-            // Create a new mesh converter
-            var s_Converter = EngineInterfaceRegistry.Create<IMeshConverter>(m_Mounter.GetEngineType());
-
-            var s_MeshBuilders = s_Converter.ConvertToMeshBuilders(s_Resource.FirstVariant, m_Mounter);
+            var s_Codec = EngineInterfaceRegistry.Create<IMeshSetCodec>(m_Mounter.GetEngineType());
+            var s_MeshBuilders = MeshExporter.Meshes(s_Codec.Decode(MeshSetPayload.Read(s_Resource.FirstVariant)), m_Mounter);
             if (s_MeshBuilders.Count == 0)
             {
                 m_Writer.WriteLine($"Skipping {s_MeshPair.Key} NO MESHES WERE BUILT");

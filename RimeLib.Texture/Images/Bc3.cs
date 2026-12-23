@@ -127,7 +127,8 @@ public static class Bc3
         }
     }
 
-    private static void EncodeAlpha(ReadOnlySpan<byte> p_Texels, Span<byte> p_Block, Span<byte> p_Palette)
+    /// <summary>The alpha half of a block, of 16 RGBA texels. The palette is work space for 8 values.</summary>
+    internal static void EncodeAlpha(ReadOnlySpan<byte> p_Texels, Span<byte> p_Block, Span<byte> p_Palette)
     {
         byte s_Min = 255, s_Max = 0;
         for (var i = 0; i < 16; ++i)

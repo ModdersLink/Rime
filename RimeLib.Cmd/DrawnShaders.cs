@@ -13,7 +13,8 @@ namespace RimeLib.Cmd
     /// The shaders a bundle's content draws with. A mesh draws with what its mesh variation database
     /// entries bind (a material variation's shader replaces the material's), so the shaders mesh
     /// partitions reference count only through those entries, or where a mesh is drawn without them
-    /// (mesh particles).
+    /// (mesh particles). A drawn material that names no shader draws with the engine's default mesh shader
+    /// (Systems/Mesh/DefaultShader), so that one counts for it.
     /// </summary>
     internal sealed class DrawnShaders
     {
@@ -23,24 +24,25 @@ namespace RimeLib.Cmd
         private readonly IMeshVariationRules m_Rules;
         private readonly Dictionary<GUID, DatabasePartitionBase?> m_Partitions = new();
         private readonly HashSet<string> m_Shaders = new(StringComparer.OrdinalIgnoreCase);
+        private const string c_DefaultMeshShader = "systems/mesh/defaultshader";
 
-        private DrawnShaders(IEngineMounter p_Mounter, Func<string, bool> p_IsShader)
+        private DrawnShaders(IEngineMounter p_Mounter, IPartitionConverter p_Reader, Func<string, bool> p_IsShader)
         {
             m_Mounter = p_Mounter;
             m_IsShader = p_IsShader;
-            m_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(p_Mounter.GetEngineType());
+            m_Converter = p_Reader;
             m_Rules = EngineInterfaceRegistry.Create<IMeshVariationRules>(p_Mounter.GetEngineType());
         }
 
-        public static HashSet<string> Of(BundleBuildingContext p_Bundle, IEngineMounter p_Mounter, Func<string, bool> p_IsShader)
+        public static HashSet<string> Of(BundleBuildingContext p_Bundle, IEngineMounter p_Mounter, IPartitionConverter p_Reader, Func<string, bool> p_IsShader)
         {
-            var s_Walk = new DrawnShaders(p_Mounter, p_IsShader);
+            var s_Walk = new DrawnShaders(p_Mounter, p_Reader, p_IsShader);
             var s_Own = new List<DatabasePartitionBase>();
             foreach (var (s_Name, s_Variant) in BundlePartitionVariant.All(p_Bundle))
             {
                 try
                 {
-                    var s_Partition = s_Walk.m_Converter.FromPartitionObject(s_Name, s_Variant);
+                    var s_Partition = PartitionCache.Parse(s_Walk.m_Converter, s_Name, s_Variant);
                     s_Walk.m_Partitions[s_Partition.PartitionGuid] = s_Partition;
                     s_Own.Add(s_Partition);
                 }
@@ -81,18 +83,25 @@ namespace RimeLib.Cmd
             foreach (var (_, _, s_Entry) in m_Rules.ReadEntries(p_Partition))
             foreach (var s_Material in m_Rules.GetDrawnMaterials(s_Entry))
             {
-                if (Get(s_Material.PartitionGuid)?.Instances.FirstOrDefault(p_I => p_I != null && p_I.InstanceId == s_Material.InstanceId) is { } s_Instance)
-                    AddShaders(s_Instance);
+                if (Get(s_Material.PartitionGuid)?.Instances.FirstOrDefault(p_I => p_I != null && p_I.InstanceId == s_Material.InstanceId) is { } s_Instance
+                    && !AddShaders(s_Instance) && m_IsShader(c_DefaultMeshShader))
+                    m_Shaders.Add(c_DefaultMeshShader);
             }
         }
 
-        private void AddShaders(DataContainerBase p_Instance)
+        // the shaders the instance references; false when it references none
+        private bool AddShaders(DataContainerBase p_Instance)
         {
+            var s_Any = false;
             foreach (var (_, s_Ref) in AnalyzeRegistryCommand.References(p_Instance, p_Instance.GetType().Name, 0))
             {
                 if (m_Mounter.TryGetPartitionByGuid(s_Ref.PartitionGuid, out var s_Target, out _) && m_IsShader(s_Target.ToLowerInvariant()))
+                {
                     m_Shaders.Add(s_Target.ToLowerInvariant());
+                    s_Any = true;
+                }
             }
+            return s_Any;
         }
 
         /// <summary>A partition of the bundle, or else the mounted one.</summary>

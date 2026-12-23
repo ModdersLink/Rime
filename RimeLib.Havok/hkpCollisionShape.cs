@@ -43,6 +43,12 @@ public class hkpCollisionShape
     public List<int> Indices { get; set; } = new();
 
     /// <summary>
+    /// Each triangle's part, and its index into the resource's MaterialFlagsAndIndices, where the
+    /// mesh keeps them per triangle; empty where it does not.
+    /// </summary>
+    public List<(uint Part, uint Material)> Triangles { get; set; } = new();
+
+    /// <summary>
     /// Convex only: the hull's face planes as n.p + w = 0.
     ///
     /// Carried because the game HAS them and reconstructing a hull from bare vertices needs a
@@ -98,4 +104,39 @@ public class hkpCollisionShape
 
     /// <summary>The leaf's hkpShape user data, as the game stores it.</summary>
     public uint UserData { get; set; }
+
+    public uint Material { get; set; }
+
+    /// <summary>The collision filter word of the nearest list child the leaf is under, zero when it is under none.</summary>
+    public uint CollisionFilterInfo { get; set; }
+
+    /// <summary>The shapes of an object that is placed at a scale: each placement, and that of the instance it is under, scaled about the object's origin.</summary>
+    public static List<hkpCollisionShape> Scaled(IEnumerable<hkpCollisionShape> p_Shapes, float p_Scale)
+    {
+        var s_Scale = hkpPlacement.FromQsTransform(Vector3.Zero, Quaternion.Identity, new Vector3(p_Scale));
+        var s_Instances = new Dictionary<hkpShapeInstance, hkpShapeInstance>(ReferenceEqualityComparer.Instance);
+        return p_Shapes.Select(p_Shape =>
+        {
+            if (p_Shape.Placement.Rotation == null)
+                throw new System.NotSupportedException("A shape placed by a matrix cannot be scaled.");
+
+            var s_Scaled = (hkpCollisionShape)p_Shape.MemberwiseClone();
+            s_Scaled.Placement = s_Scale.Compose(p_Shape.Placement);
+            s_Scaled.Centre = p_Shape.Centre * p_Scale;
+            if (p_Shape.Instance is not { } s_Instance)
+            {
+                s_Scaled.LocalPlacement = s_Scaled.Placement;
+                return s_Scaled;
+            }
+
+            if (!s_Instances.TryGetValue(s_Instance, out var s_Placed))
+                s_Instances[s_Instance] = s_Placed = new hkpShapeInstance
+                {
+                    Index = s_Instance.Index, FirstPart = s_Instance.FirstPart, PartCount = s_Instance.PartCount,
+                    Placement = s_Scale.Compose(s_Instance.Placement),
+                };
+            s_Scaled.Instance = s_Placed;
+            return s_Scaled;
+        }).ToList();
+    }
 }

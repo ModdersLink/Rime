@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Runtime.Serialization;
 using RimeLib.Frostbite.Core;
 using RimeLib.IO;
-using RimeLib.Serialization.Frostbite2013_2.Extensions;
+using RimeLib.Serialization.Extensions;
 using RimeLib.Utils;
 
 namespace RimeLib.Serialization.Frostbite2013_2.Ebx;

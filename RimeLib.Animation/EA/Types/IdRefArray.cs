@@ -7,7 +7,12 @@ using System.Threading.Tasks;
 
 namespace RimeLib.Animation.EA.Types
 {
-    public class IdRefArray<T> : List<IdRef<T>>
+    public interface IIdRefArray
+    {
+        void AddRef(AntGuid p_Ref, IAssetResolver? p_Resolver);
+    }
+
+    public class IdRefArray<T> : List<IdRef<T>>, IIdRefArray
         where T : AntObject
     {
         public void AddRef(AntGuid p_Ref, IAssetResolver? p_Resolver)

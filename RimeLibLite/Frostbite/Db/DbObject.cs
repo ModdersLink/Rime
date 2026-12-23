@@ -185,6 +185,17 @@ namespace RimeLib.Frostbite.Db
         /// </summary>
         /// <param name="p_Writer">Writer opened to the position of a dbobject</param>
         /// <returns>True on success, false otherwise</returns>
+        /// <summary>The bytes <see cref="Serialize(RimeWriter)"/> writes (memoized in <paramref name="p_Sizes"/>).</summary>
+        internal long SerializedSize(Dictionary<DbObject, long> p_Sizes)
+        {
+            if (p_Sizes.TryGetValue(this, out var s_Size))
+                return s_Size;
+            s_Size = 0;
+            foreach (var s_Element in m_Elements)
+                s_Size += s_Element.SerializedSize(p_Sizes);
+            return p_Sizes[this] = s_Size;
+        }
+
         public bool Serialize(RimeWriter p_Writer)
         {
             foreach (var s_Element in m_Elements)

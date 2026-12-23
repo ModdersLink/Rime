@@ -5,8 +5,9 @@ using System.Linq;
 using System.Reflection;
 using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
+using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
-using RimeLib.Mesh;
+using RimeLib.Mesh.Sets;
 using RimeLib.Serialization;
 using RimeLib.Serialization.Attributes;
 using RimeLib.Texture;
@@ -81,16 +82,16 @@ namespace RimeLib.Cmd
         private readonly IEngineMounter m_Mounter;
         private readonly IPartitionConverter m_PartitionConverter;
         private readonly ITextureConverter? m_TextureConverter;
-        private readonly IMeshConverter? m_MeshConverter;
+        private readonly IMeshSetCodec? m_MeshCodec;
         private readonly IResourcePayloadReader? m_PayloadReader;
 
         public AssetReferenceScanner(IEngineMounter p_Mounter, IPartitionConverter p_PartitionConverter,
-            ITextureConverter? p_TextureConverter, IMeshConverter? p_MeshConverter)
+            ITextureConverter? p_TextureConverter, IMeshSetCodec? p_MeshCodec)
         {
             m_Mounter = p_Mounter;
             m_PartitionConverter = p_PartitionConverter;
             m_TextureConverter = p_TextureConverter;
-            m_MeshConverter = p_MeshConverter;
+            m_MeshCodec = p_MeshCodec;
 
             var s_Engine = p_Mounter.GetEngineType();
             if (EngineInterfaceRegistry.IsSupported<IResourcePayloadReader>(s_Engine))
@@ -176,8 +177,7 @@ namespace RimeLib.Cmd
             byte[] s_Data;
             try
             {
-                using var s_Source = p_Variant.GetReader();
-                s_Data = s_Source.ReadBytes((int)s_Source.Length);
+                s_Data = p_Variant.ReadAll();
             }
             catch (Exception s_Ex)
             {
@@ -228,11 +228,17 @@ namespace RimeLib.Cmd
                 }
                 else if (p_Type == ResourceType.MeshSet)
                 {
-                    if (m_MeshConverter == null)
+                    if (m_MeshCodec == null)
                         return;
 
-                    foreach (var (s_Lod, s_ChunkId) in m_MeshConverter.GetLodChunkIds(p_Variant))
-                        p_References.Chunks.Add((s_ChunkId, p_Name, $"{p_Name} lod{s_Lod}"));
+                    // Every LOD with a chunk, not just the base one: the streaming manager reads a LOD's chunk when it
+                    // streams that LOD in, so a missing one fails then instead of at level load.
+                    var s_Lods = m_MeshCodec.Decode(MeshSetPayload.Read(p_Variant)).Lods;
+                    for (var i = 0; i < s_Lods.Count; ++i)
+                    {
+                        if (s_Lods[i].ChunkId != GUID.Empty)
+                            p_References.Chunks.Add((s_Lods[i].ChunkId, p_Name, $"{p_Name} lod{i}"));
+                    }
                 }
             }
             catch (Exception s_Ex)

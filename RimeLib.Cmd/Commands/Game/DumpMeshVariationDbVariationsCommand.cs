@@ -31,7 +31,7 @@ namespace RimeLib.Cmd.Commands.Game
             if (s_Rules == null)
                 return false;
 
-            var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(s_Mounter.GetEngineType());
+            var s_Converter = ((GameContext)p_Context).Partitions.Reader;
 
             if (!s_Mounter.TryGetPartition(Name!, out var s_SrcMounted))
             {

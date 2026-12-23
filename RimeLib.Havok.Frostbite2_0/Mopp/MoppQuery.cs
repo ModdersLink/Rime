@@ -13,10 +13,11 @@ public readonly record struct MoppBox(int MinX, int MinY, int MinZ, int MaxX, in
 /// <summary>
 /// Runs a MOPP over a query box and gives the terminals it reaches, as Havok's box query does.
 /// The tree works in cells of 256 per axis: a box's coordinate in the current cell is its 24-bit
-/// coordinate shifted down to the cell's size, less the cell's offset. A split's first plane
-/// bounds what its first child holds from above and its second plane what its second child holds
-/// from below; diagonal splits compare sums of coordinates, against the plane times the number of
-/// axes less 255 per negated one. A cut bounds what follows it, a rescale moves into a sub-cell
+/// coordinate shifted down to the cell's size, less the cell's offset, and its upper end one past
+/// that. A split's first plane bounds what its first child holds from above, as the first cell
+/// past it, and its second plane what its second child holds from below; diagonal splits compare
+/// sums of coordinates, against the plane times the number of axes less 255 per negated one. A cut
+/// bounds what follows it, likewise up to the first cell past it, a rescale moves into a sub-cell
 /// of the current one, at twice the resolution per step.
 /// </summary>
 public sealed class MoppQuery
@@ -106,8 +107,10 @@ public sealed class MoppQuery
                     };
                     var (s_Low, s_High, s_Axes, s_Negated) = Project(s_Directions[s_Direction], p_Box, s_Offset, s_Shift);
                     var s_State = new State(s_Offset, s_Shift, s_TermOffset);
-                    var s_GoLeft = s_Low <= s_Axes * (int)s_First - 255 * s_Negated;
-                    var s_GoRight = s_High >= s_Axes * (int)s_Second - 255 * s_Negated;
+                    // A single split's one plane is in both its children.
+                    var s_Single = s_Op is >= (byte)MoppOpcode.SingleSplitX and <= (byte)MoppOpcode.SingleSplitZ;
+                    var s_GoLeft = s_Low < s_Axes * (int)s_First - 255 * s_Negated + (s_Single ? 1 : 0);
+                    var s_GoRight = s_High > s_Axes * (int)s_Second - 255 * s_Negated;
                     if (s_GoLeft && s_GoRight)
                         Walk(p_Code, p_Starts, s_Left, s_State, p_Box, p_Hits);
                     if (!s_GoLeft && !s_GoRight)
@@ -119,7 +122,7 @@ public sealed class MoppQuery
                 case >= (byte)MoppOpcode.DoubleCutX and <= (byte)MoppOpcode.DoubleCutZ:
                 {
                     var s_Axis = s_Op - (byte)MoppOpcode.DoubleCutX;
-                    if (Cell(p_Box.Max(s_Axis), s_Axis, s_Offset, s_Shift) < s_Args[0] || Cell(p_Box.Min(s_Axis), s_Axis, s_Offset, s_Shift) > s_Args[1])
+                    if (Cell(p_Box.Max(s_Axis), s_Axis, s_Offset, s_Shift) + 1 < s_Args[0] || Cell(p_Box.Min(s_Axis), s_Axis, s_Offset, s_Shift) >= s_Args[1])
                         return;
                     p_Byte = s_Next;
                     break;
@@ -162,7 +165,7 @@ public sealed class MoppQuery
                 continue;
 
             var s_Min = Cell(p_Box.Min(s_Axis), s_Axis, p_Offset, p_Shift);
-            var s_Max = Cell(p_Box.Max(s_Axis), s_Axis, p_Offset, p_Shift);
+            var s_Max = Cell(p_Box.Max(s_Axis), s_Axis, p_Offset, p_Shift) + 1;
             ++s_Axes;
             if (s_Signs[s_Axis] > 0)
             {

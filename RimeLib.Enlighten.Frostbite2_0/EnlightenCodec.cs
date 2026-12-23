@@ -36,9 +36,8 @@ public class EnlightenCodec : IEnlightenCodec
     /// The structured read for one Enlighten resource, or null if this is not a type that is
     /// parsed.
     ///
-    /// Null is not a failure everywhere it is seen: <see cref="ResourceType.EnlightenSystem"/>
-    /// is Enlighten's own radiosity data and nothing here decodes it. A caller carrying the
-    /// bytes verbatim can still carry one; a caller wanting fields cannot.
+    /// Null is not a failure everywhere it is seen: a caller carrying the bytes verbatim can
+    /// still carry one; a caller wanting fields cannot.
     /// </summary>
     public EnlightenResourceDump? Dump(ResourceType p_Type, byte[] p_Data)
     {
@@ -55,6 +54,9 @@ public class EnlightenCodec : IEnlightenCodec
 
             case ResourceType.StaticEnlightenDatabase:
                 return DumpStaticDatabase(p_Data);
+
+            case ResourceType.EnlightenSystem:
+                return DumpSystem(p_Data);
 
             default:
                 return null;
@@ -168,6 +170,31 @@ public class EnlightenCodec : IEnlightenCodec
                 shaderId = p_Material.ShaderId,
                 emissive = p_Material.Emissive
             }),
+            reencodesExactly = s_ReEncodes
+        }, s_ReEncodes);
+    }
+
+    private static EnlightenResourceDump DumpSystem(byte[] p_Data)
+    {
+        var s_System = new EnlightenSystem();
+        s_System.Deserialize(p_Data);
+
+        var s_ReEncodes = ReEncodes(s_System, p_Data);
+
+        return new EnlightenResourceDump(new
+        {
+            type = "EnlightenSystem",
+            min = s_System.BoundingBox.min,
+            max = s_System.BoundingBox.max,
+            atlasX = s_System.AtlasX,
+            atlasY = s_System.AtlasY,
+            inputSystems = s_System.InputSystems,
+            shaders = s_System.Shaders,
+            terrain = s_System.Terrain,
+            radiosityBytes = s_System.Radiosity.Length,
+            inputWorkspaceBytes = s_System.InputWorkspace.Length,
+            visibilityBytes = s_System.Visibility.Length,
+            materialBytes = s_System.Materials.Length,
             reencodesExactly = s_ReEncodes
         }, s_ReEncodes);
     }

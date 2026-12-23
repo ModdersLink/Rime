@@ -1,5 +1,6 @@
 ﻿using System;
 using System.IO;
+using System.Linq;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
 
@@ -17,7 +18,12 @@ namespace RimeLib.Cmd.Commands.SbBuilding
             {
                 p_Writer.WriteLine("Building superbundle. Please wait...");
 
-                ((SbBuildingContext)p_Context).Build(p_Writer, NoCasRefs);
+                var s_Context = (SbBuildingContext)p_Context;
+                var s_Built = s_Context.GetBundles().Keys.Select(p_B => p_B[(p_B.IndexOf('/') + 1)..]).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                s_Context.Build(p_Writer, NoCasRefs);
+
+                foreach (var s_Missing in s_Context.LoadedSubWorlds.Where(p_B => !s_Built.Contains(p_B)).Order(StringComparer.Ordinal))
+                    p_Writer.WriteLine($"WARNING: the level loads the bundle '{s_Missing}', which this superbundle does not have; unless another has it, the level never finishes loading.");
 
                 p_Writer.WriteLine("Superbundle successfully built!");
 

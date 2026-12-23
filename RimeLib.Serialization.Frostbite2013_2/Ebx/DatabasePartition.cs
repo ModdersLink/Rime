@@ -21,6 +21,8 @@ public class DatabasePartition : DatabasePartitionBase
     [JsonIgnore]
     public override DataContainerBase PrimaryInstance => InstanceMap[new DataContainerId.Guid(PrimaryInstanceGuid)];
 
+    public override DataContainerBase? FindInstance(DataContainerId p_Id) => InstanceMap.GetValueOrDefault(p_Id);
+
     public override bool AddInstance(DataContainerBase p_Instance) => InstanceMap.TryAdd(p_Instance.InstanceId, p_Instance);
 
     public override bool RemoveInstance(DataContainerId p_Id) => InstanceMap.Remove(p_Id);

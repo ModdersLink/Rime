@@ -20,11 +20,17 @@ public sealed record ShaderParameters(IReadOnlySet<string> Textures, IReadOnlySe
     /// </summary>
     public double Similarity(ShaderParameters p_Other)
     {
-        var s_Shared = TextureWeight * Textures.Intersect(p_Other.Textures).Count()
-            + Vectors.Intersect(p_Other.Vectors).Count() + Bools.Intersect(p_Other.Bools).Count();
-        var s_All = TextureWeight * Textures.Union(p_Other.Textures).Count()
-            + Vectors.Union(p_Other.Vectors).Count() + Bools.Union(p_Other.Bools).Count();
+        var s_Shared = TextureWeight * Shared(Textures, p_Other.Textures) + Shared(Vectors, p_Other.Vectors) + Shared(Bools, p_Other.Bools);
+        var s_All = TextureWeight * (Textures.Count + p_Other.Textures.Count) + Vectors.Count + p_Other.Vectors.Count + Bools.Count + p_Other.Bools.Count - s_Shared;
         return s_All == 0 ? 0 : (double)s_Shared / s_All;
+    }
+
+    private static int Shared(IReadOnlySet<string> p_A, IReadOnlySet<string> p_B)
+    {
+        var s_Shared = 0;
+        foreach (var s_Name in p_A)
+            s_Shared += p_B.Contains(s_Name) ? 1 : 0;
+        return s_Shared;
     }
 
     public const int TextureWeight = 3;
@@ -90,6 +96,23 @@ public sealed class ShaderStandIns
 
     public int Count => m_Shaders.Count;
 
+    /// <summary>How alike each shader is to the parameters asked for last: one shader's are asked for many times in a row.</summary>
+    private (ShaderParameters Parameters, IReadOnlyList<(InstanceRef Shader, ShaderParameters Parameters, int Materials, double Similarity)> Shaders)? m_Compared;
+
+    private IReadOnlyList<(InstanceRef Shader, ShaderParameters Parameters, int Materials, double Similarity)> Compared(ShaderParameters p_Parameters)
+    {
+        if (m_Compared is not var (s_Parameters, s_Shaders) || !ReferenceEquals(s_Parameters, p_Parameters))
+        {
+            s_Shaders = m_Shaders.Select(p_S => (p_S.Key, p_S.Value.Parameters, p_S.Value.Materials, p_Parameters.Similarity(p_S.Value.Parameters))).ToList();
+            m_Compared = (p_Parameters, s_Shaders);
+        }
+
+        return s_Shaders;
+    }
+
+    /// <summary>These shaders, only those that <paramref name="p_Take"/> takes.</summary>
+    public ShaderStandIns Where(Func<InstanceRef, bool> p_Take) => new(m_Shaders.Where(p_S => p_Take(p_S.Key)).ToDictionary(p_S => p_S.Key, p_S => p_S.Value));
+
     /// <summary>
     /// The shader whose parameters are most like <paramref name="p_Parameters"/>, the more used one
     /// of equally alike ones; none when no shader shares a parameter name.
@@ -113,8 +136,7 @@ public sealed class ShaderStandIns
     /// </summary>
     public ShaderStandIn? Choose(ShaderParameters p_Parameters, Func<InstanceRef, long> p_Draws)
     {
-        var s_Alike = m_Shaders
-            .Select(p_S => (Shader: p_S.Key, p_S.Value.Parameters, p_S.Value.Materials, Similarity: p_Parameters.Similarity(p_S.Value.Parameters)))
+        var s_Alike = Compared(p_Parameters)
             .Where(p_S => p_S.Similarity > 0)
             .ToList();
         if (s_Alike.Count == 0)
@@ -142,8 +164,7 @@ public sealed class ShaderStandIns
         if (m_Shaders.Count == 0)
             return null;
 
-        var s_Best = m_Shaders
-            .Select(p_S => (Shader: p_S.Key, p_S.Value.Parameters, p_S.Value.Materials, Similarity: p_Parameters.Similarity(p_S.Value.Parameters)))
+        var s_Best = Compared(p_Parameters)
             .Select(p_S => (p_S.Shader, p_S.Parameters, p_S.Materials, p_S.Similarity, Draws: p_Draws(p_S.Shader)))
             .OrderByDescending(p_S => p_S.Draws)
             .ThenByDescending(p_S => p_S.Similarity)

@@ -2,6 +2,7 @@ using System.Collections.Frozen;
 using System.Reflection;
 using RimeLib.Frostbite;
 using RimeLib.Serialization.Attributes;
+using RimeLib.Serialization.Frostbite2013_2.Ebx;
 
 namespace RimeLib.Serialization.Frostbite2013_2;
 
@@ -34,6 +35,9 @@ public sealed class DataContainerTypeRegistry : IContainerTypeResolver
     {
         m_Types = new Lazy<FrozenDictionary<string, Type>>(() => Build(p_Bindings));
     }
+
+    /// <summary>The type layouts learned from the partitions read through this registry, for writing.</summary>
+    public EbxLayoutLibrary Layouts { get; } = new();
 
     public Type? FindType(string p_Name) => m_Types.Value.GetValueOrDefault(p_Name);
 

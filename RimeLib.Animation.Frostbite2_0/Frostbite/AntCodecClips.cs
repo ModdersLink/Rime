@@ -9,8 +9,8 @@ using RimeLib.Content.Mounting;
 namespace Rimelib.Animation.Frostbite2_0.Frostbite
 {
     /// <summary>
-    /// Dumps every VBR and CURV clip the game ships, header fields and raw payload alike, so the
-    /// two codecs that have no decoder can be reverse-engineered OFFLINE.
+    /// Dumps every VBR and CURV clip the game ships, header fields and raw payload alike, so that the
+    /// two codecs can be studied OFFLINE.
     ///
     /// It sweeps a list of partitions rather than taking one name, because a full BF3
     /// mount is expensive enough that the codec work cannot afford to pay for it once per bank --

@@ -14,8 +14,18 @@ namespace RimeLib.Animation.EA.GenericData
     public class Reflection : IFbSerializable
     {
 
-        public LayoutHeader[] Layouts { get; set; } = new LayoutHeader[0];
+        private LayoutHeader[] m_Layouts = new LayoutHeader[0];
+        private Dictionary<uint, LayoutHeader>? m_ByHash;
 
+        public LayoutHeader[] Layouts
+        {
+            get => m_Layouts;
+            set
+            {
+                m_Layouts = value;
+                m_ByHash = null;
+            }
+        }
 
         public Reflection()
         {
@@ -27,7 +37,11 @@ namespace RimeLib.Animation.EA.GenericData
         }
 
         /// <summary>The layout of a hash; null where the reflection has none.</summary>
-        public LayoutHeader? ByHash(uint p_Hash) => Layouts.FirstOrDefault(p_Layout => p_Layout.Hash == p_Hash);
+        public LayoutHeader? ByHash(uint p_Hash)
+        {
+            m_ByHash ??= Layouts.DistinctBy(p_Layout => p_Layout.Hash).ToDictionary(p_Layout => p_Layout.Hash);
+            return m_ByHash.GetValueOrDefault(p_Hash);
+        }
 
         /// <summary>
         /// The payload of a reflection blob and the offsets of its pointers: the layout count, a

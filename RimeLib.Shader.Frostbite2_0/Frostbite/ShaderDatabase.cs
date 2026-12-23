@@ -194,6 +194,17 @@ public class ShaderDatabase : IFbSerializable
         }
     }
 
+    /// <summary>
+    /// Leaves out every shader but these, for a database that is only read: what the shaders draw with stays with them,
+    /// and the declarations stay. It can't be written or resolved after.
+    /// </summary>
+    public void KeepOnly(IReadOnlySet<uint> p_Keys)
+    {
+        ShaderInfos = ShaderInfos.FindAll(p_I => p_Keys.Contains(p_I.Key));
+        (Constants, ConstantFunctions, TextureFunctions, Solutions) = ([], [], [], []);
+        (VertexPermutations, PixelPermutations, GeometryPermutations) = ([], [], []);
+    }
+
     protected void ResolvePermutation(ShaderPermutation p_Permutation)
     {
         p_Permutation.Constant = Constants[p_Permutation.ConstantIndex];
@@ -218,7 +229,7 @@ public class ShaderDatabase : IFbSerializable
             if (ShaderAssetName(s_Partition.PrimaryInstance) is not { } s_Name)
                 throw new InvalidDataException($"Primary instance of shader asset partition '{s_Partition.Name}' is not a SurfaceShaderBaseAsset.");
 
-            s_Info.NameHash = RimeLib.Frostbite.Utils.HashQuick(s_Name);
+            s_Info.NameHash = RimeLib.Frostbite.Utils.HashQuickLowerCase(s_Name);
             Shaders.Add(s_Name, s_Info);
         }
     }

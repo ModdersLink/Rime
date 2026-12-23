@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
@@ -33,26 +33,6 @@ namespace RimeLib.Cmd.Contexts
             public long GetSize()
             {
                 return new FileInfo(m_Path).Length;
-            }
-        }
-
-        internal class MemoryReader : IReadableObject
-        {
-            private readonly byte[] m_Data;
-
-            public MemoryReader(byte[] p_Data)
-            {
-                m_Data = p_Data;
-            }
-
-            public RimeReader GetReader()
-            {
-                return new RimeReader(new MemoryStream(m_Data));
-            }
-
-            public long GetSize()
-            {
-                return m_Data.Length;
             }
         }
 
@@ -135,6 +115,19 @@ namespace RimeLib.Cmd.Contexts
 
         public EngineType EngineType;
 
+        /// <summary>The mounted game this superbundle is built for, whose content converted content uses; none where no game of its engine is mounted.</summary>
+        internal (int Id, IEngineMounter Game)? Target { get; }
+
+        /// <summary>The partition reader and writer of <see cref="Target"/>, or the engine's own without one.</summary>
+        internal GamePartitions Partitions { get; }
+
+        /// <summary>The partition reader and writer of mounted game <paramref name="p_Id"/> when it has this engine, otherwise <see cref="Partitions"/>.</summary>
+        internal GamePartitions PartitionsOf(int p_Id)
+        {
+            var s_Base = (BaseContext)Parent!;
+            return s_Base.GetMounters().TryGetValue(p_Id, out var s_Game) && s_Game.GetEngineType() == EngineType ? s_Base.PartitionsOf(s_Game) : Partitions;
+        }
+
         /// <summary>Per level partition built so far, the meshes its mesh variation database's keys cover.</summary>
         internal Dictionary<string, IReadOnlyCollection<string>> DerivedMeshes { get; } = new(StringComparer.OrdinalIgnoreCase);
 
@@ -156,6 +149,12 @@ namespace RimeLib.Cmd.Contexts
         internal string? SharedConversionBundle { get; set; }
 
         /// <summary>
+        /// The subsets of the MeshSets the shared bundle converted, by source name, in the layouts they are written in:
+        /// a later bundle does not write the mesh again, so its material variations draw these subsets as they are.
+        /// </summary>
+        internal Dictionary<string, IReadOnlyList<RimeLib.Toolkit.Conversion.ConvertedSubset>> ConvertedMeshSubsets { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
         /// How the converted partitions' materials map to this engine's, once a converted closure
         /// has made it: the bundles share it, so the grid can be built for every material they use.
         /// </summary>
@@ -169,10 +168,47 @@ namespace RimeLib.Cmd.Contexts
         internal IReadOnlyDictionary<string, RimeLib.Serialization.Conversion.ShaderStandIns>? ShaderStandIns { get; set; }
 
         /// <summary>
-        /// The shader translator (RimeShaderEditor) that translates converted shaders' g-buffer pixel shaders onto
-        /// their stand-ins' (set_shader_translator); null to only stand in.
+        /// Whether converted shaders' g-buffer pixel shaders are translated onto their stand-ins'
+        /// (translate_shaders) rather than only stood in for.
         /// </summary>
-        internal string? ShaderTranslator { get; set; }
+        internal bool TranslateShaders { get; set; }
+
+        /// <summary>The light at each of the source level's light probes (set_light_probes); null to leave its lighting assets out unless its radiosity is live.</summary>
+        internal byte[]? LightProbes { get; set; }
+
+        /// <summary>The source partitions whose objects go with what breaks near them (let_go), in lower case.</summary>
+        internal HashSet<string> LetGo { get; } = new();
+
+        /// <summary>The source's meshes its terrain scatters (scatter_meshes), in lower case, with the target's instancing methods they are drawn with.</summary>
+        internal Dictionary<string, HashSet<int>> ScatteredMeshes { get; } = new();
+
+        /// <summary>Name prefixes of the source's partitions no converted closure takes (leave_out).</summary>
+        internal HashSet<string> LeftOut { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>The bundles the converted sub-worlds have the game load on Windows, which waits for one that is not there forever.</summary>
+        internal HashSet<string> LoadedSubWorlds { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>The source's meshes its effects throw (throw_meshes).</summary>
+        internal HashSet<string> ThrownMeshes { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Those of <see cref="ScatteredMeshes"/> a converted closure carried the shaders over for, as the target names them, in lower case.</summary>
+        internal HashSet<string> DrawnScatteredMeshes { get; } = new();
+
+        /// <summary>The meshes lit by baked lightmaps (set_lightmaps); null for none, all lit by the probes.</summary>
+        internal byte[]? Lightmaps { get; set; }
+
+        /// <summary>Where the levels converted place the meshes a lightmap can light, and those of the meshes, by partition, whose shaders take one.</summary>
+        internal List<RimeLib.Serialization.Conversion.MeshPlacement> LitPlacements { get; } = new();
+        internal HashSet<GUID> LightmappedMeshes { get; } = new();
+
+        /// <summary>The converted meshes a subset or variation of which has no lightmapped solution: given a lightmap, it would not be drawn.</summary>
+        internal HashSet<GUID> UnlightmappedMeshes { get; } = new();
+
+        /// <summary>The target's shaders, by key, that converted ones are drawn as and that have lightmapped solutions.</summary>
+        internal HashSet<uint> LightmappedTemplates { get; } = new();
+
+        /// <summary>Whether converted levels keep the radiosity their own game solves as it runs (set_live_radiosity) in place of baked light.</summary>
+        internal bool LiveRadiosity { get; set; }
 
         /// <summary>
         /// The converted shaders whose pixel shaders were translated, with the source shader database each is in,
@@ -180,8 +216,26 @@ namespace RimeLib.Cmd.Contexts
         /// </summary>
         internal List<(string SourceDatabase, RimeLib.Content.Mounting.IEngineMounter Source, string SourceName, (string From, string To)? Move, RimeLib.Shader.TranslatedShader Shader)> TranslatedShaders { get; } = new();
 
+        /// <summary>Shaders of one source database carried over whole, for add_translated_shaders to add to the level's.</summary>
+        internal sealed record CarriedPart(string SourceDatabase, RimeLib.Content.Mounting.IEngineMounter Source, (string From, string To)? Move,
+            IReadOnlyList<(string SourceName, string Name)> Shaders, byte[] Database);
+
+        internal List<CarriedPart> CarriedShaders { get; } = new();
+
+        /// <summary>The states each shader carried over draws in, by its name in the target.</summary>
+        internal Dictionary<string, IReadOnlySet<RimeLib.Shader.CarriedState>> CarriedStates { get; } = new();
+
+        /// <summary>The vertex declarations of those states, by hash.</summary>
+        internal Dictionary<uint, byte[]> CarriedDeclarations { get; } = new();
+
+        /// <summary>The reflection of the source level, with its texture's name there; null where none was found, looked for once.</summary>
+        internal Lazy<(RimeLib.Shader.SceneReflection Reflection, string SourceTexture)?>? Reflection { get; set; }
+
         /// <summary>The vertex declarations the converted meshes' subsets are drawn with, as written.</summary>
         internal HashSet<uint> UsedDeclarations { get; } = new();
+
+        /// <summary>Those of them each converted shader's subsets are drawn with, by its name in the target.</summary>
+        internal Dictionary<string, HashSet<uint>> DeclarationsByShader { get; } = new();
 
         /// <summary>
         /// The source resources the converted closures met of a type not converted, by their name in
@@ -195,10 +249,14 @@ namespace RimeLib.Cmd.Contexts
 
         protected SuperbundleBuilder m_Builder;
 
-        public SbBuildingContext(BaseContext p_Parent, EngineType p_EngineType, string p_OutPath, string p_SbName, bool p_Cas = false)
+        /// <param name="p_Target">The mounted game of the engine the superbundle is built for, when there is one.</param>
+        public SbBuildingContext(BaseContext p_Parent, EngineType p_EngineType, string p_OutPath, string p_SbName, bool p_Cas,
+            (int Id, IEngineMounter Game)? p_Target)
         {
             Parent = p_Parent;
             EngineType = p_EngineType;
+            Target = p_Target;
+            Partitions = p_Target is var (_, s_Game) ? p_Parent.PartitionsOf(s_Game) : GamePartitions.Unbound(p_EngineType);
             m_OutPath = p_OutPath;
             m_SbName = p_SbName;
 
@@ -213,10 +271,19 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<RemoveBundleCommand>();
             RegisterCommand<ListBundlesCommand>();
             RegisterCommand<BuildCommand>();
-            RegisterCommand<SetShaderTranslatorCommand>();
+            RegisterCommand<TranslateShadersCommand>();
+            RegisterCommand<SetLightProbesCommand>();
+            RegisterCommand<SetLightmapsCommand>();
+            RegisterCommand<SetLiveRadiosityCommand>();
+            RegisterCommand<ThrowMeshesCommand>();
+            RegisterCommand<LeaveOutCommand>();
+            RegisterCommand<LetGoCommand>();
+            RegisterCommand<ScatterMeshesCommand>();
+            RegisterCommand<CloneBundlesCommand>();
+            RegisterCommand<ConvertBundleCommand>();
         }
 
-        internal void AddCasTocChunk(GUID p_Id, Sha1 p_Sha1)
+        public void AddCasTocChunk(GUID p_Id, Sha1 p_Sha1)
         {
             m_Builder.WithCasTocChunk(p_Id, p_Sha1);
         }
@@ -306,9 +373,7 @@ namespace RimeLib.Cmd.Contexts
             }
             // A cas build gets a catalog membership probe, so a noncas source can ship as a bare sha1 ref whenever
             // the player's own catalog already holds the identical stored frame.
-            var s_Catalog = !p_NoCasRefs && Parent is BaseContext s_BaseContext
-                ? RimeLib.Toolkit.Building.SuperbundleOutput.CatalogOf(s_BaseContext.GetMounters().Values, EngineType)
-                : null;
+            var s_Catalog = p_NoCasRefs ? null : Target?.Game;
             foreach (var s_Warning in RimeLib.Toolkit.Building.SuperbundleOutput.Write(m_Builder, m_OutPath, m_SbName, s_Catalog))
                 p_Writer.WriteLine($"Warning: {s_Warning}");
         }

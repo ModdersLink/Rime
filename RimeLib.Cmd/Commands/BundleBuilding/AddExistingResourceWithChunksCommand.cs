@@ -3,7 +3,7 @@ using RimeLib.Cmd.Contexts;
 using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite.Core;
-using RimeLib.Mesh;
+using RimeLib.Mesh.Sets;
 using RimeLib.Texture;
 using RimeLib.Toolkit;
 using System;
@@ -14,19 +14,8 @@ using System.Linq;
 namespace RimeLib.Cmd.Commands.BundleBuilding
 {
     /// <summary>
-    /// Adds an existing resource and the chunks its payload streams from.
-    ///
-    /// add_existing_resource adds the resource header only. A MeshSet's or a texture's payload --
-    /// vertex/index data, mips -- lives in a chunk named by guid from inside that header, and in
-    /// vanilla the engine finds it in the level superbundle the resource shipped in. A mod bundle
-    /// referencing a DIFFERENT level's resources has no such superbundle, so the chunk has to be
-    /// carried along or the bundle is not self-contained.
-    ///
-    /// The failure that causes is brutal to diagnose: a dedicated server never fetches render
-    /// payloads and loads happily, while the client hangs forever. BF3's chunk lookup
-    /// (vu.com+0xC1CAC) is an open-addressed GUID probe whose miss path reads the 0xFFFF "empty"
-    /// bucket sentinel and indexes the entry array with it instead of terminating, so a chunk that
-    /// is not resident is an infinite loop rather than an error, and the player sees a black screen.
+    /// Includes the chunks that hold mesh vertices, indices and texture mips. A client can hang
+    /// if the original level is absent and the bundle contains only the resource header.
     /// </summary>
     [CommandDescription("Adds an existing resource and the chunks its payload references to this bundle.")]
     internal class AddExistingResourceWithChunksCommand : Command
@@ -219,9 +208,9 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             switch (s_Type)
             {
                 case ResourceType.MeshSet:
-                    if (!EngineInterfaceRegistry.IsSupported<IMeshConverter>(s_Engine))
+                    if (!EngineInterfaceRegistry.IsSupported<IMeshSetCodec>(s_Engine))
                     {
-                        p_Writer.WriteLine($"No mesh converter for engine '{s_Engine}'; chunks not carried.");
+                        p_Writer.WriteLine($"No mesh codec for engine '{s_Engine}'; chunks not carried.");
                         return Array.Empty<GUID>();
                     }
 
@@ -229,8 +218,8 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                     // levels and hangs on the others, which looks like a distance bug. Materialised
                     // here because a lazy sequence would throw at enumeration time, outside the
                     // caller's guard.
-                    return EngineInterfaceRegistry.Create<IMeshConverter>(s_Engine)
-                        .GetChunkGuids(p_Variant).Values.ToList();
+                    return EngineInterfaceRegistry.Create<IMeshSetCodec>(s_Engine).Decode(MeshSetPayload.Read(p_Variant)).Lods
+                        .Select(p_Lod => p_Lod.ChunkId).Where(p_Id => p_Id != GUID.Empty).ToList();
 
                 case ResourceType.DxTexture:
                 case ResourceType.Ps3Texture:
@@ -311,6 +300,14 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 p_Writer.WriteLine($"Could not find a valid variant of chunk ({p_Guid})."
                     + (p_ChunkDir == null ? "" : $" No {p_Guid}.chunk in {p_ChunkDir.FullName} either."));
                 return false;
+            }
+
+            // A bundle that is not CAS holds the hashes in a table that does not say which chunk each belongs to.
+            if (s_Variant.GetAssetNameHash() == null)
+            {
+                var s_Engine = p_Mounter.GetEngineType();
+                var s_Writer = EngineInterfaceRegistry.IsSupported<IChunkMetaWriter>(s_Engine) ? EngineInterfaceRegistry.Create<IChunkMetaWriter>(s_Engine) : null;
+                s_Variant = PartitionClosure.WithOwner(p_Mounter, s_Writer, s_Variant, s_Variant.GetContainedBundle(), s_NameHash) ?? s_Variant;
             }
 
             p_BundleContext.AddChunk(p_Guid, s_Variant);

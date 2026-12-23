@@ -59,6 +59,11 @@ namespace RimeLib.Terrain.Frostbite2013_2
             p_Writer.Write(p_Block.TangentSpaceEnable);
         }
 
+        public override (List<DecalVertex> Vertices, List<uint> Indices)? BlockGeometry(DecalGeometry p_Geometry, DecalBlock p_Block, DecalGeometryKind p_Kind) =>
+            BlockVertices(p_Geometry, p_Block, p_Kind) is { } s_Vertices
+                ? (s_Vertices, p_Geometry.Indices.GetRange((int)p_Block.StartIndex, (int)p_Block.PrimitiveCount * 3))
+                : null;
+
         /// <summary>
         /// A 2d or 3d block's vertices, which have Frostbite 2's layout; none for a block with tangent
         /// space. The block's indices index these.

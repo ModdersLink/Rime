@@ -13,6 +13,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+	  <ProjectReference Include="..\RimeLib.Animation\RimeLib.Animation.csproj" />
 	  <ProjectReference Include="..\RimeLib.Content\RimeLib.Content.csproj" />
 	  <ProjectReference Include="..\RimeLibLite\RimeLibLite.csproj" />
   </ItemGroup>

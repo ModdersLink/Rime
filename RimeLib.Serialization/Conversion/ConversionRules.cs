@@ -24,6 +24,18 @@ public sealed class ConversionRules
     public IReadOnlyDictionary<string, string> Primary { get; init; } = new Dictionary<string, string>();
 
     /// <summary>
+    /// Instances a partition needs in the target beside its own, given the partition and the source's
+    /// others by GUID: what the source refers to with changes the target can only hold in a copy.
+    /// </summary>
+    public Func<DatabasePartitionBase, Func<GUID, DatabasePartitionBase?>, IEnumerable<DataContainerBase>>? Added { get; init; }
+
+    /// <summary>
+    /// A partition as the source would have it with objects the target has: what stands in for some only the source has,
+    /// with its connections. It returns the partition itself where it has nothing to replace, and never changes it.
+    /// </summary>
+    public Func<DatabasePartitionBase, DatabasePartitionBase>? Replaced { get; init; }
+
+    /// <summary>
     /// Partitions the target has no counterpart of, as it holds what they say in what references
     /// them: by the type of their primary instance. A closure leaves them out.
     /// </summary>
@@ -64,6 +76,17 @@ public sealed class ConversionRules
     public IReadOnlyList<(string Keyword, string Material)> MaterialKeywords { get; init; } = [];
 
     /// <summary>
+    /// What becomes of the source's physics properties, whose rows relate damage only and so name no asset.
+    /// </summary>
+    public PropertyRules MaterialProperties { get; init; } = new();
+
+    /// <summary>
+    /// Objects the target has none of that put a value out from the start, by type: the value. A field a property
+    /// connection sets from one takes it, as what the field itself says is never used in the source.
+    /// </summary>
+    public IReadOnlyDictionary<string, Func<object, object>> Outputs { get; init; } = new Dictionary<string, Func<object, object>>();
+
+    /// <summary>
     /// What a source sub-world's network registry is named after the sub-world, for a source that
     /// keeps its registries apart from its sub-worlds; none for one that keeps them inside.
     /// </summary>
@@ -71,9 +94,27 @@ public sealed class ConversionRules
 }
 
 /// <summary>
+/// The source's physics properties in the target, by global material index.
+/// </summary>
+public sealed class PropertyRules
+{
+    /// <summary>Properties the target has too, taking the same damage from the same weapons: the target's index.</summary>
+    public IReadOnlyDictionary<uint, uint> Same { get; init; } = new Dictionary<uint, uint>();
+
+    /// <summary>
+    /// Properties the target has none of: the index no grid of the target uses that each gets, with the
+    /// source's own relations, and the target's property it is like, for what the source does not have.
+    /// </summary>
+    public IReadOnlyDictionary<uint, (uint Target, uint Like)> Carried { get; init; } = new Dictionary<uint, (uint, uint)>();
+
+    /// <summary>The properties of the target's weapons, and the source's property of the same weapon.</summary>
+    public IReadOnlyDictionary<uint, uint> Weapons { get; init; } = new Dictionary<uint, uint>();
+}
+
+/// <summary>
 /// Where a target field's value comes from: a path of source fields separated by dots (empty for the
-/// source instance itself), a reference on the way followed to its instance in the partition, and
-/// what the value at its end becomes.
+/// source instance itself) and places in lists, a reference on the way followed to its instance in the
+/// partition, and what the value at its end becomes.
 /// </summary>
 public sealed record FieldSource(string Path, Func<object, object>? Map = null)
 {

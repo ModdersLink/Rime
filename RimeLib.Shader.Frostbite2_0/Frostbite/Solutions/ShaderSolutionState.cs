@@ -102,7 +102,7 @@ public class ShaderSolutionState : IFbSerializable
 
         //p_VertexShaderFragment.NameHash;
         if (p_VertexShaderFragmentName != null)
-            VertexShaderFragmentNameHash = RimeLib.Frostbite.Utils.HashQuick(p_VertexShaderFragmentName);
+            VertexShaderFragmentNameHash = RimeLib.Frostbite.Utils.HashQuickLowerCase(p_VertexShaderFragmentName);
 
 
         if (p_ShaderState != null && 

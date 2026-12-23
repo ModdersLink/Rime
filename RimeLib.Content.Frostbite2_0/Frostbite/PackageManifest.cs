@@ -38,6 +38,14 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite
             set { m_RequireVersion = value; m_HasRequireVersion = true; } 
         }
 
+        // The engine only mounts content from a package that is authoritative or has a mount order.
+        public bool HasMountOrder => m_HasMountOrder;
+
+        public List<string> Licenses { get; } = new List<string>();
+
+        // Each entry is one RequireLicense line. Every line needs one of its licenses.
+        public List<string[]> RequiredLicenses { get; } = new List<string[]>();
+
         private string? m_Name;
         private bool m_HasName;
 
@@ -74,16 +82,11 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite
                     .Select(p_Line => p_Line.Replace("\r", "").Trim())
                     .Where(p_Line => !string.IsNullOrWhiteSpace(p_Line));
 
-            var s_Entries = new Dictionary<string, string>();
-
+            // Read like fb::Manifest: the command ends at the first space, '#' starts a comment and
+            // commands such as License can repeat.
             foreach (var s_Line in s_Lines)
             {
-                // Changed to accomodate Battlefield 4, and DAI (thx dawnless sky)
-                var s_Index = s_Line.LastIndexOf(" ", StringComparison.Ordinal);
-
-                if (s_Index == -1)
-                {
-                    s_Entries.Add(s_Line, "");
+                if (s_Line.StartsWith('#'))
                     continue;
                 }
 
@@ -97,12 +100,9 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite
                 s_Entries.Add(s_Key, s_Value);
             }
 
-            var s_Keys = new string[s_Entries.Keys.Count];
-            s_Entries.Keys.CopyTo(s_Keys, 0);
-
-            foreach (var s_Key in s_Keys)
-            {
-                var s_Value = s_Entries[s_Key];
+                var s_Index = s_Line.IndexOf(' ');
+                var s_Key = s_Index == -1 ? s_Line : s_Line.Substring(0, s_Index);
+                var s_Value = s_Index == -1 ? "" : s_Line.Substring(s_Index).Trim();
 
                 switch (s_Key)
                 {
@@ -129,12 +129,26 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite
                     case "RequireVersion":
                         RequireVersion = int.Parse(s_Value);
                         break;
-                    
+
+                    case "License":
+                        Licenses.Add(s_Value);
+                        break;
+
+                    case "RequireLicense":
+                        RequiredLicenses.Add(s_Value.Split('|'));
+                        break;
+
+                    case "Signature":
+                    case "RequireBits":
+                    case "Executable":
+                    case "Location":
+                    case "Flag":
+                    case "KeyValue":
+                        break;
+
                     default:
                         throw new Exception($"Tried to load a package with unknown attribute '{s_Key}'.");
                 }
-
-                s_Entries.Remove(s_Key);
             }
         }
 

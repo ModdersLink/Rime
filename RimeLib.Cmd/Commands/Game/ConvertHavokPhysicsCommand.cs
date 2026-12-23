@@ -46,8 +46,7 @@ namespace RimeLib.Cmd.Commands.Game
 
                 ++s_Total;
                 byte[] s_Data;
-                using (var s_Reader = s_Resource.FirstVariant.GetReader())
-                    s_Data = s_Reader.ReadBytes((int)s_Reader.Length);
+                s_Data = s_Resource.FirstVariant.ReadAll();
 
                 try
                 {
@@ -60,7 +59,7 @@ namespace RimeLib.Cmd.Commands.Game
                     }
                     else
                     {
-                        var s_Shapes = s_Source.GetShapes(s_Resource.FirstVariant, s_Mounter).ToList();
+                        var s_Shapes = s_Source.ReadCollision(s_Data).Shapes;
                         if (s_Shapes.Count == 0)
                         {
                             s_Unsupported["no shapes read"] = s_Unsupported.GetValueOrDefault("no shapes read") + 1;

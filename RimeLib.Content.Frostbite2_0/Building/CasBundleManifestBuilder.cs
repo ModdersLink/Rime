@@ -26,8 +26,11 @@ namespace RimeLib.Content.Frostbite2_0.Building
         // as a bare sha1 ref. Everything else ships its frame verbatim as inline data.
         private readonly Func<Sha1, bool>? m_CatalogProbe;
 
+        private readonly IReadOnlyDictionary<GUID, DbObject> m_TextureMeta;
+
         public CasBundleManifestBuilder(BundleDescriptor p_Descriptor, Func<Sha1, bool>? p_CatalogProbe = null)
         {
+            m_TextureMeta = TextureChunks.MissingMeta(p_Descriptor);
             m_Descriptor = p_Descriptor;
             m_CatalogProbe = p_CatalogProbe;
             m_Header = new CasBundle
@@ -113,18 +116,13 @@ namespace RimeLib.Content.Frostbite2_0.Building
         {
             return GetCached(m_CompressedCache, p_Object, p_Source =>
             {
-                using var s_Reader = p_Source.GetReader();
-                return CompressBlocks(s_Reader.ReadBytes((int)s_Reader.Length));
+                return CompressBlocks(p_Source.ReadAll());
             });
         }
 
         private (byte[] Data, Sha1 Hash) GetFileBackedRaw(IReadableObject p_Object)
         {
-            return GetCached(m_RawCache, p_Object, p_Source =>
-            {
-                using var s_Reader = p_Source.GetReader();
-                return s_Reader.ReadBytes((int)s_Reader.Length);
-            });
+            return GetCached(m_RawCache, p_Object, p_Source => p_Source.ReadAll());
         }
 
         // Compresses raw bytes into the zlib block payload format: a run of segments, each one a
@@ -208,7 +206,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
         IReadableObject ResolveReadable(IReadableObject p_Object)
         {
             if (p_Object is ObjectVariant s_Variant) return s_Variant.GetReadable();
-            return p_Object; // FileReader, ChunkFileReader, ResourceFileReader, MemoryReader, etc.
+            return p_Object; // FileReader, ChunkFileReader, ResourceFileReader, MemoryObject, etc.
         }
 
         public DbObject GetDbObject()
@@ -221,7 +219,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
                 var s_ResourceObject = s_ResourcePair.Value;
 
                 // Resolve the underlying readable - supports both mounted ObjectVariant/ResourceVariant
-                // and file/memory-backed objects (ResourceFileReader, ResourceMemoryReader, etc.)
+                // and file/memory-backed objects (ResourceFileReader, MemoryResource, etc.)
                 var s_Readable = ResolveReadable(s_ResourceObject);
 
                 // Get the metadata (if it exists)
@@ -314,7 +312,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
                 }
 
                 // Copy the chunk meta if it exists
-                if (s_ChunkObject.TryGetMeta(out DbObject? s_MetaData))
+                if (m_TextureMeta.TryGetValue(s_ChunkId, out var s_MetaData) || s_ChunkObject.TryGetMeta(out s_MetaData))
                 {
                     var s_DbObject = DbObjectConverter.FromDbObject<ChunkEntry.ChunkMetaEntry>(s_MetaData);
                     m_Header.ChunkMeta![s_ChunkIndex] = s_DbObject;
@@ -322,8 +320,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
                 else
                 {
                     // With no stored meta, fall back to the chunk's asset name hash the way the noncas
-                    // builder does. A texture chunk left with h32=0 loses its association with the
-                    // texture and never renders; other chunk kinds tolerate it.
+                    // builder does.
                     var s_Entry = new ChunkEntry.ChunkMetaEntry();
                     var s_NameHash = s_ChunkObject.GetAssetNameHash();
                     if (s_NameHash.HasValue)

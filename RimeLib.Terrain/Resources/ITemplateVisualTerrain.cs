@@ -28,6 +28,9 @@ public sealed class TemplateVisualTerrainRequest
     /// <summary>The engine of the terrain's own decals and visual terrain.</summary>
     public EngineType OwnEngine { get; init; }
 
+    /// <summary>The game the terrain's own visual terrain is in, when it is given.</summary>
+    public IEngineMounter? OwnGame { get; init; }
+
     /// <summary>The terrain's own decals, or null for decals with no geometry.</summary>
     public IResourceObject? OwnDecals { get; init; }
 
@@ -35,16 +38,37 @@ public sealed class TemplateVisualTerrainRequest
     public IResourceObject? OwnVisual { get; init; }
     public IResourceObject? OwnLayerCombinations { get; init; }
 
-    /// <summary>Decal shaders chosen by hand, as pattern=shader pairs separated by ';'.</summary>
+    /// <summary>Decal shaders chosen by hand, as pattern=shader pairs separated by ';', the shader '*' for the decal's own.</summary>
     public string? DecalShaders { get; init; }
 
     /// <summary>Names to move in the terrain's own shaders' names, as 'from=to'.</summary>
     public string? MoveNames { get; init; }
+
+    /// <summary>The terrain's water: level stretches, each between two corners at the height of its surface. It is drawn with the template's water shader.</summary>
+    public IReadOnlyList<(System.Numerics.Vector3 Min, System.Numerics.Vector3 Max)> Water { get; init; } = [];
+
+    /// <summary>Whether the terrain's own layers keep their 3d draw methods, whose shaders the level then has to hold too.</summary>
+    public bool Keep3d { get; init; }
+
+    /// <summary>Whether the terrain's own layers keep the meshes scattered on them, which the level then has to hold with the mask scale shaders.</summary>
+    public bool Scattering { get; init; }
+
+    /// <summary>The meshes the level has shaders for that draw them scattered, as this engine names them; others are not scattered.</summary>
+    public IReadOnlyCollection<string> ScatteredMeshes { get; init; } = [];
 }
+
+/// <summary>A mesh a terrain scatters, as its own engine names it, and the instancing method it is drawn with (fb::ShaderInstancingMethod).</summary>
+public readonly record struct ScatteredMesh(string Name, int Instancing);
 
 /// <summary>Gives a terrain the visuals of one of this engine's own terrains.</summary>
 public interface ITemplateVisualTerrain : IEngineInterface
 {
+    /// <summary>
+    /// The meshes another engine's visual terrain scatters in this engine's, each with every method it is drawn with.
+    /// <paramref name="p_Source"/> needs its <see cref="VisualTerrainInfo.Conversion"/>.
+    /// </summary>
+    IReadOnlyList<ScatteredMesh> ScatteredMeshes(VisualTerrainInfo p_Source);
+
     /// <summary>
     /// The visual terrain, decals and, where the bundle holds it, the streaming tree to add, or null
     /// when that cannot be done; what it did and why not are written to <paramref name="p_Log"/>.

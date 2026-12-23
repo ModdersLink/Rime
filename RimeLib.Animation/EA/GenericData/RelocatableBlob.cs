@@ -34,7 +34,10 @@ namespace RimeLib.Animation.EA.GenericData
             using var s_Writer = new RimeWriter(s_Stream, BigEndian ? IO.Conversion.Endianness.BigEndian : IO.Conversion.Endianness.LittleEndian);
 
             s_Writer.Write(p_Payload);
-            s_Writer.Align(4);
+            // where the relocation table starts, as the game's banks have it: a data blob's 16-aligned (with the 16-byte
+            // header, so is the payload's end; MP_Siege GAMEPLAY's first data blob: table at 0x7F0, payload ending at
+            // 0x7EC), the reflection's 4-aligned (0x1484 there)
+            s_Writer.Align(p_Type == GenericDataBlobType.Data ? 16 : 4);
 
             RelocationTableOffset = (uint)s_Writer.Position + c_HeaderSize;
 

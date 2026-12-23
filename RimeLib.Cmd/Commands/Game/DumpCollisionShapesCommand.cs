@@ -4,6 +4,7 @@ using Newtonsoft.Json;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
 using RimeLib;
+using RimeLib.Frostbite;
 using RimeLib.Havok;
 
 namespace RimeLib.Cmd.Commands.Game
@@ -39,9 +40,11 @@ namespace RimeLib.Cmd.Commands.Game
                 return false;
             }
 
+            byte[] s_Data;
+            s_Data = s_Resource.FirstVariant.ReadAll();
+
             var s_Converter = EngineInterfaceRegistry.Create<IHavokConverter>(s_Mounter.GetEngineType());
-            var s_Shapes = s_Converter.GetShapes(s_Resource.FirstVariant, s_Mounter).ToList();
-            var s_Wrapper = s_Converter.GetWrapper(s_Resource.FirstVariant, s_Mounter);
+            var (s_Shapes, s_Wrapper) = s_Converter.ReadCollision(s_Data);
 
             File.WriteAllText(Destination.FullName, JsonConvert.SerializeObject(new
             {
@@ -65,6 +68,15 @@ namespace RimeLib.Cmd.Commands.Game
                     s.Radius,
                     s.CylinderRadius,
                     s.HasConnectivity,
+                    s.UserData,
+                    // What a static model group's member is: the parts it numbers and where it is.
+                    Instance = s.Instance == null ? null : new
+                    {
+                        s.Instance.FirstPart,
+                        s.Instance.PartCount,
+                        Translation = new[] { s.Instance.Placement.Translation.X, s.Instance.Placement.Translation.Y, s.Instance.Placement.Translation.Z },
+                        Scale = s.Instance.Placement.Scale.X
+                    },
                     Centre = new[] { s.Centre.X, s.Centre.Y, s.Centre.Z },
                     // Three COLUMNS, the way Havok stores a rotation. Identity for an unrotated
                     // placement, which is what 46,941 of BF3's 68,436 placements are.

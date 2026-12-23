@@ -4,7 +4,7 @@ using System.IO;
 using System.Linq;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
-using RimeLib.IO;
+using RimeLib.Content.Building;
 using RimeLib.Serialization;
 using RimeLib.Serialization.Conversion;
 
@@ -32,9 +32,13 @@ namespace RimeLib.Cmd.Commands.Game
                 return false;
             }
 
-            var s_Reader = EngineInterfaceRegistry.Create<IPartitionConverter>(s_Source.GetEngineType());
-            var s_TargetReader = EngineInterfaceRegistry.Create<IPartitionConverter>(s_Target.GetEngineType());
-            var s_TargetWriter = EngineInterfaceRegistry.Create<IPartitionGenerator>(s_Target.GetEngineType());
+            if (Require<IEbxTypeLibrary>(s_Target.GetEngineType(), p_Writer) == null)
+                return false;
+
+            var s_TargetPartitions = ((BaseContext)s_Game.Parent!).PartitionsOf(s_Target);
+            var s_Reader = s_Game.Partitions.Reader;
+            var s_TargetReader = s_TargetPartitions.Reader;
+            var s_TargetWriter = s_TargetPartitions.Writer;
             var s_Conversion = PartitionConversion.Between(s_Source.GetEngineType(), s_Target.GetEngineType());
             var s_SameEngine = s_Source.GetEngineType() == s_Target.GetEngineType();
             s_Conversion.SourcePartitions = p_Guid => s_Source.TryGetPartitionByGuid(p_Guid, out var s_Name, out var s_Mounted)
@@ -78,12 +82,12 @@ namespace RimeLib.Cmd.Commands.Game
             {
                 try
                 {
-                    var s_Written = Write(s_TargetWriter, s_Result);
+                    var s_Written = s_TargetWriter.ToBytes(s_Result);
                     var s_Read = s_TargetReader.FromPartitionObject(s_Partition,
-                        new BundlePartitionVariant(new SbBuildingContext.MemoryReader(s_Written), Name));
-                    if (!Write(s_TargetWriter, s_Read).AsSpan().SequenceEqual(s_Written))
+                        new BundlePartitionVariant(new MemoryObject(s_Written), Name));
+                    if (!s_TargetWriter.ToBytes(s_Read).AsSpan().SequenceEqual(s_Written))
                         throw new InvalidDataException("written differently after reading it back");
-                    if (s_SameEngine && !Write(s_TargetWriter, s_Original).AsSpan().SequenceEqual(s_Written))
+                    if (s_SameEngine && !s_TargetWriter.ToBytes(s_Original).AsSpan().SequenceEqual(s_Written))
                         throw new InvalidDataException("converted to its own engine, written differently than the source");
                     s_Converted++;
                 }
@@ -107,13 +111,5 @@ namespace RimeLib.Cmd.Commands.Game
 
         private static bool IsConversionFailure(Exception p_Ex) =>
             p_Ex is InvalidDataException or NotSupportedException or ArgumentException or InvalidCastException;
-
-        private static byte[] Write(IPartitionGenerator p_Writer, DatabasePartitionBase p_Partition)
-        {
-            var s_Stream = new MemoryStream();
-            using (var s_Writer = new RimeWriter(s_Stream))
-                p_Writer.Generate(p_Partition, s_Writer);
-            return s_Stream.ToArray();
-        }
     }
 }

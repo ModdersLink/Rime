@@ -26,7 +26,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             }
 
             var s_Index = ShaderDatabaseIndex.Get(s_Mounter);
-            var s_Shaders = DrawnShaders.Of(s_BundleContext, s_Mounter, s_Index.IsShader);
+            var s_Shaders = DrawnShaders.Of(s_BundleContext, s_Mounter, s_BaseContext.PartitionsOf(s_Mounter).Reader, s_Index.IsShader);
             var s_Before = s_SbContext.DrawnShaders.Count;
             s_SbContext.DrawnShaders.UnionWith(s_Shaders);
             p_Writer.WriteLine($"{s_Shaders.Count} shader(s) drawn by this bundle, {s_SbContext.DrawnShaders.Count - s_Before} not noted before.");

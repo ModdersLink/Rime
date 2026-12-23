@@ -6,7 +6,6 @@ using System.Linq;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Commands.Game;
 using RimeLib.Cmd.Contexts;
-using RimeLib.IO;
 using RimeLib.Frostbite.Core;
 using RimeLib.Serialization;
 using RimeLib.Serialization.Conversion;
@@ -48,7 +47,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
             var s_Bundle = (BundleBuildingContext)p_Context;
             var s_Sb = (SbBuildingContext)s_Bundle.Parent!;
-            var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(s_Sb.EngineType);
+            var s_Converter = s_Sb.PartitionsOf(Id).Reader;
             var s_Variants = BundlePartitionVariant.All(s_Bundle);
             var s_Name = Partition!.ToLowerInvariant();
             if (!s_Variants.TryGetValue(s_Name, out var s_Variant))
@@ -118,11 +117,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                     s_Partition.Instances.Where(p_I => !Equals(p_I.InstanceId, s_Copy.InstanceId)).Append(s_Copy).ToList());
             }
 
-            var s_Stream = new MemoryStream();
-            using (var s_Writer = new RimeWriter(s_Stream))
-                EngineInterfaceRegistry.Create<IPartitionGenerator>(s_Sb.EngineType).Generate(s_Partition, s_Writer);
-            s_Bundle.RemovePartition(s_Name);
-            s_Bundle.AddRawPartitionBytes(s_Name, s_Stream.ToArray());
+            s_Bundle.ReplacePartition(s_Name, s_Sb.PartitionsOf(Id).Writer.ToBytes(s_Partition));
             // What the bundle now refers to in the mounted game ships with it: the target, or what the copy references.
             var s_Mounter = ((BaseContext)s_Sb.Parent!).GetMounters()[Id];
             var s_Referenced = s_Copy == null

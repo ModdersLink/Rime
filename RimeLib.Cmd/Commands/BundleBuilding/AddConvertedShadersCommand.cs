@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
 using RimeLib.Content.Frostbite;
+using RimeLib.Frostbite;
 using RimeLib.Shader;
 
 namespace RimeLib.Cmd.Commands.BundleBuilding
@@ -123,28 +124,26 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 return false;
             }
 
-            // One mounted database holding every template.
-            var s_TemplateDatabase = s_Index.Databases.FirstOrDefault(p_D => s_TemplateKeys.All(p_D.Keys.Contains));
-            if (s_TemplateDatabase.Load == null)
+            // One mounted database holding every template, or else the first for each.
+            var s_Whole = s_Index.Databases.FindIndex(p_D => s_TemplateKeys.All(p_D.Keys.Contains));
+            var s_ByDatabase = s_Shaders.GroupBy(p_S => s_Whole >= 0 ? s_Whole : s_Index.Databases.FindIndex(p_D => p_D.Keys.Contains(p_S.Value.TemplateKey)))
+                .OrderBy(p_G => p_G.Key).ToList();
+            if (s_ByDatabase[0].Key < 0)
             {
-                p_Writer.WriteLine($"No shader database of game {TemplateId} holds every template of '{Templates}'.");
+                p_Writer.WriteLine($"No shader database of game {TemplateId} holds the template of {s_ByDatabase[0].First().Value.Name}.");
                 return false;
             }
 
-            byte[] Read(Content.Mounting.IResourceObject p_Resource)
-            {
-                using var s_Reader = p_Resource.GetReader();
-                return s_Reader.ReadBytes((int)s_Reader.Length);
-            }
-
             var s_Converter = EngineInterfaceRegistry.Create<IShaderDatabaseConverter>(s_Engine);
-            var s_Converted = s_Converter.Convert(Read(s_SourceResource.FirstVariant), s_Shaders, s_TemplateDatabase.Load(), s_SbContext.EngineType, Moved, p_Writer);
+            var s_Converted = s_ByDatabase.Select(p_G => KeptShaderDatabases.Convert(s_Converter,
+                KeptShaderDatabases.Source.Of(ShaderDatabaseIndex.Get(s_Game), Source, s_SourceResource.FirstVariant.ReadAll), p_G.ToDictionary(p_S => p_S.Key, p_S => p_S.Value),
+                KeptShaderDatabases.Source.Of(s_Index, s_Index.Databases[p_G.Key].Name, s_Index.Databases[p_G.Key].Load), s_SbContext.EngineType, s_Move, Moved, p_Writer)).ToList();
 
-            // The built database's shaders, then the converted ones.
-            var s_Data = Read(s_Built);
+            // The converted shaders, then the built database's: a shader both games have under one name draws as converted.
+            var s_Data = s_Built.ReadAll();
             var s_Keys = s_Builder.GetShaderKeys(s_Data);
             var s_Names = s_Keys.Where(s_Index.Names.ContainsKey).Select(p_K => s_Index.Names[p_K]).Concat(s_Shaders.Values.Select(p_S => p_S.Name)).ToList();
-            var s_Merged = s_Builder.Build([() => s_Data, () => s_Converted], s_Names, false, p_Writer, out var s_Missing);
+            var s_Merged = KeptShaderDatabases.Build(s_Builder, s_Converted.Append(s_Data).Select(KeptShaderDatabases.Source.Of).ToList(), s_Names, false, p_Writer, out var s_Missing);
             if (s_Keys.Count(s_Index.Names.ContainsKey) != s_Keys.Count)
                 p_Writer.WriteLine($"{s_Keys.Count - s_Keys.Count(s_Index.Names.ContainsKey)} shader(s) of '{s_Name}' are named by no partition of game {TemplateId}; left out.");
             foreach (var s_Shader in s_Missing)
@@ -154,7 +153,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             s_BundleContext.RemoveResource(s_Name);
             s_BundleContext.AddGeneratedResource(s_Name, s_Merged, ResourceType.IShaderDatabase, s_Meta);
 
-            // The converted shaders' partitions and the textures they bind.
+            // The converted shaders' partitions, but for those the target game has itself, and the textures they bind.
             var s_Done = s_Partitions.Where(p_P => !s_Missing.Contains(Moved(p_P).ToLowerInvariant())).ToList();
             var s_ByShader = s_Resolver.GetTexturesByShader();
             var s_Textures = s_Done.SelectMany(p_S => s_ByShader.TryGetValue(p_S, out var s_T) ? s_T : Enumerable.Empty<string>())
@@ -162,7 +161,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             if (ConvertedClosure.Create(s_BundleContext, Id, [], s_Move, p_Writer) is not { } s_Closure)
                 return false;
 
-            var s_Result = s_Closure.Add(s_Done.Concat(s_Textures), p_Writer);
+            var s_Result = s_Closure.Add(s_Done.Where(p_P => !s_TargetGame.TryGetPartition(Moved(p_P).ToLowerInvariant(), out _)).Concat(s_Textures), p_Writer);
             foreach (var s_Line in s_Result.Unresolved)
                 p_Writer.WriteLine($"  {s_Line}");
 

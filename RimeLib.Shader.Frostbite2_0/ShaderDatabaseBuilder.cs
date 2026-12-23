@@ -3,11 +3,14 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
+using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
+using RimeLib.Shader.Compilation;
 using RimeLib.IO;
 using RimeLib.Shader.Frostbite2_0.Frostbite;
 using RimeLib.Shader.Frostbite2_0.Frostbite.Shaders;
 using RimeLib.Shader.Frostbite2_0.Frostbite.Solutions;
+using fb;
 
 namespace RimeLib.Shader.Frostbite2_0;
 
@@ -29,6 +32,47 @@ public class ShaderDatabaseBuilder : IShaderDatabaseBuilder
         return s_Container;
     }
 
+    private const int c_KeptContainers = 4;
+
+    private readonly LinkedList<(byte[] Data, Lazy<ShaderDatabaseContainer> Container)> m_Kept = new();
+
+    /// <summary>
+    /// The container of a database looked into again and again, for reading only: the last few stay parsed, by the array
+    /// they were read from. A conversion looks up hundreds of shaders one by one, and parsing a database takes far longer.
+    /// </summary>
+    private ShaderDatabaseContainer ReadKept(byte[] p_Data)
+    {
+        Lazy<ShaderDatabaseContainer> s_Container;
+        lock (m_Kept)
+        {
+            var s_Node = m_Kept.First;
+            while (s_Node != null && !ReferenceEquals(s_Node.Value.Data, p_Data))
+                s_Node = s_Node.Next;
+
+            if (s_Node == null)
+            {
+                s_Node = new((p_Data, new Lazy<ShaderDatabaseContainer>(() => Read(p_Data))));
+                if (m_Kept.Count == c_KeptContainers)
+                    m_Kept.RemoveLast();
+            }
+            else
+            {
+                m_Kept.Remove(s_Node);
+            }
+
+            m_Kept.AddFirst(s_Node);
+            s_Container = s_Node.Value.Container;
+        }
+
+        return s_Container.Value;
+    }
+
+    public void Release()
+    {
+        lock (m_Kept)
+            m_Kept.Clear();
+    }
+
     private static byte[] Write(ShaderDatabaseContainer p_Container) => p_Container.Serialize(out var s_Data) ? s_Data : [];
 
     public byte[] RoundTrip(byte[] p_Data) => Write(Read(p_Data));
@@ -40,14 +84,21 @@ public class ShaderDatabaseBuilder : IShaderDatabaseBuilder
 
     public ISet<uint> GetShaderKeys(byte[] p_Data) => Read(p_Data).Databases.Values.SelectMany(p_D => p_D.ShaderInfos).Select(p_S => p_S.Key).ToHashSet();
 
+    public (ISet<uint> Keys, IReadOnlyCollection<string>? RenderPaths) GetShaderKeysAndRenderPaths(byte[] p_Data)
+    {
+        var s_Container = Read(p_Data);
+        return (s_Container.Databases.Values.SelectMany(p_D => p_D.ShaderInfos).Select(p_S => p_S.Key).ToHashSet(),
+            s_Container.Databases.Values.Select(p_D => p_D.RenderPath.ToString()).ToList());
+    }
+
     public uint GetShaderKey(string p_Name) => RimeLib.Frostbite.Utils.HashQuickLowerCase(p_Name);
 
     public ShaderDeclarations GetDeclarations(byte[] p_Data)
     {
         var s_ByShader = new Dictionary<uint, HashSet<uint>>();
+        var s_Methods = new Dictionary<(uint, uint), HashSet<ShaderSolutionMethods>>();
         var s_Declarations = new Dictionary<uint, byte[]>();
-        var s_BySkinning = new Dictionary<uint, HashSet<ulong>>();
-        var s_ByInstancing = new Dictionary<uint, HashSet<ulong>>();
+        var s_Lightmapped = new HashSet<(uint, uint, int?)>();
         var s_Mismatches = 0;
         foreach (var s_Database in Read(p_Data).Databases.Values)
         {
@@ -55,15 +106,17 @@ public class ShaderDatabaseBuilder : IShaderDatabaseBuilder
             {
                 if (!s_ByShader.TryGetValue(s_Shader.Key, out var s_Hashes))
                     s_ByShader[s_Shader.Key] = s_Hashes = new HashSet<uint>();
-                if (!s_BySkinning.TryGetValue(s_Shader.Key, out var s_Pairs))
-                    s_BySkinning[s_Shader.Key] = s_Pairs = new HashSet<ulong>();
-                if (!s_ByInstancing.TryGetValue(s_Shader.Key, out var s_Instanced))
-                    s_ByInstancing[s_Shader.Key] = s_Instanced = new HashSet<ulong>();
-                foreach (var s_Solution in s_Shader.Solutions)
+                // A shadow draws a mesh's positions alone, in a layout its surface has no solution for.
+                var s_Surfaces = s_Shader.Solutions.Where(p_S => p_S.State.Mode != ShaderRenderMode.ShaderRenderMode_ZOnly).ToList();
+                foreach (var s_Solution in s_Surfaces.Count > 0 ? s_Surfaces : s_Shader.Solutions.AsEnumerable())
                 {
-                    s_Hashes.Add(s_Solution.State.GeometryDeclarationHash);
-                    s_Pairs.Add(ShaderDeclarations.Skinned(s_Solution.State.GeometryDeclarationHash, (int)s_Solution.State.SkinningMethod));
-                    s_Instanced.Add(ShaderDeclarations.Skinned(s_Solution.State.GeometryDeclarationHash, (int)s_Solution.State.InstancingMethod));
+                    var s_Declaration = s_Solution.State.GeometryDeclarationHash;
+                    s_Hashes.Add(s_Declaration);
+                    if (!s_Methods.TryGetValue((s_Shader.Key, s_Declaration), out var s_Observed))
+                        s_Methods[(s_Shader.Key, s_Declaration)] = s_Observed = new HashSet<ShaderSolutionMethods>();
+                    s_Observed.Add(Methods(s_Solution.State));
+                    if (s_Solution.State.ObjectLighting == ShaderObjectLighting.ShaderObjectLighting_LightMap)
+                        s_Lightmapped.Add((s_Shader.Key, s_Declaration, Methods(s_Solution.State).Skinning));
                     if (s_Solution.State.Hash != s_Solution.StateHash)
                         ++s_Mismatches;
                 }
@@ -76,12 +129,86 @@ public class ShaderDatabaseBuilder : IShaderDatabaseBuilder
             }
         }
 
-        return new ShaderDeclarations(s_ByShader.ToDictionary(p_P => p_P.Key, p_P => (IReadOnlySet<uint>)p_P.Value), s_Declarations, s_Mismatches)
-        {
-            BySkinning = s_BySkinning.ToDictionary(p_P => p_P.Key, p_P => (IReadOnlySet<ulong>)p_P.Value),
-            ByInstancing = s_ByInstancing.ToDictionary(p_P => p_P.Key, p_P => (IReadOnlySet<ulong>)p_P.Value),
-        };
+        return ShaderDeclarations.Of(s_ByShader, s_Methods, s_Declarations, s_Lightmapped, s_Mismatches);
     }
+
+    /// <summary>The skinning and instancing methods a solution state holds.</summary>
+    protected virtual ShaderSolutionMethods Methods(ShaderSolutionState p_State) => new((int)p_State.SkinningMethod, (int)p_State.InstancingMethod);
+
+    public IReadOnlyList<ShaderSolutionPixel> GetPixelShaders(byte[] p_Data, uint p_Key)
+    {
+        var s_Result = new List<ShaderSolutionPixel>();
+        foreach (var (s_Path, s_Database) in ReadKept(p_Data).Databases)
+        {
+            var s_Info = s_Database.ShaderInfos.FirstOrDefault(p_I => p_I.Key == p_Key);
+            if (s_Info == null)
+                continue;
+
+            for (var i = 0; i < s_Info.Solutions.Length; i++)
+            {
+                if (s_Info.Solutions[i].PixelPermutation?.ShaderBytecode is { Length: > 0 } s_Bytecode)
+                    s_Result.Add(new ShaderSolutionPixel(s_Path.ToString(), i, s_Bytecode, s_Info.Solutions[i].VertexPermutation?.ShaderBytecode is { Length: > 0 } s_Vertex ? s_Vertex : null,
+                        VertexInputs(s_Info.Solutions[i])));
+            }
+        }
+
+        return s_Result;
+    }
+
+    /// <summary>What the inputs of a solution's vertex shader hold, by their semantic index.</summary>
+    protected virtual IReadOnlyDictionary<int, VertexValue?[]> VertexInputs(ShaderSolution p_Solution) => VertexShaderInputs.Read(p_Solution);
+
+    public IReadOnlySet<uint> GetShadersReading(byte[] p_Data, string p_Parameter) =>
+        Read(p_Data).Databases.SelectMany(p_D => p_D.Value.ShaderInfos)
+            .Where(p_I => p_I.Solutions.Any(p_S => p_S.PixelConstants?.ExternalTextures.Any(p_T => p_T.Name == p_Parameter) == true))
+            .Select(p_I => p_I.Key).ToHashSet();
+
+    public IReadOnlyList<ShaderRenderPathEntry> ReadShaders(byte[] p_Data, IEngineMounter p_Names)
+    {
+        var s_Result = new List<ShaderRenderPathEntry>();
+        foreach (var (s_Path, s_Database) in Read(p_Data).Databases)
+        {
+            s_Database.ResolveNames(p_Names);
+            s_Result.Add(new ShaderRenderPathEntry(s_Path.ToString(), s_Database.Shaders.Select(p_S => new ShaderEntry(p_S.Value.Key, p_S.Key,
+                p_S.Value.StreamableTextures.Select(p_T => p_T.Name).ToList(),
+                p_S.Value.StreamableExternalTextures.Select(p_T => p_T.ParameterName).ToList(),
+                p_S.Value.Solutions.Select((p_Solution, i) => new ShaderSolutionEntry(i, p_S.Value.SolutionIndices[i], p_Solution.StateHash, State(p_Solution.State),
+                    Stage(p_Solution.VertexPermutation), Stage(p_Solution.PixelPermutation),
+                    Constants(p_Solution.VertexConstants), Constants(p_Solution.PixelConstants))).ToList())).ToList()));
+        }
+
+        return s_Result;
+    }
+
+    /// <summary>A solution state as the read projection reports it.</summary>
+    protected virtual ShaderStateEntry State(ShaderSolutionState p_State) => new(
+        p_State.GeometryDeclarationHash,
+        p_State.VertexShaderFragmentNameHash,
+        p_State.BoolPermutation,
+        p_State.Mode.ToString(),
+        p_State.ObjectLighting.ToString(),
+        p_State.GeometrySpace.ToString(),
+        p_State.SkinningMethod.ToString(),
+        p_State.InstancingMethod.ToString(),
+        p_State.Technique,
+        p_State.ColorScale,
+        p_State.OutdoorLightEnable,
+        p_State.OutdoorLightShadowmapMethod.ToString(),
+        p_State.OutdoorLightShadowmapQuality.ToString(),
+        p_State.OutdoorLightTransparencyShadowmapEnable,
+        p_State.OutdoorLightMultisampleCount,
+        null);
+
+    static ShaderStageEntry? Stage(ShaderPermutation? p_Permutation) =>
+        p_Permutation == null ? null : new ShaderStageEntry(p_Permutation.ShaderBytecode, p_Permutation.InstructionCount);
+
+    static ShaderConstantsEntry? Constants(ShaderConstant? p_Constants) => p_Constants == null ? null : new ShaderConstantsEntry(
+        p_Constants.Textures.Select(p_T => new ShaderTextureEntry(p_T.Name, p_T.Index)).ToList(),
+        p_Constants.ExternalTextures.Select(p_T => new ShaderExternalTexture(p_T.Name, p_T.Handle, p_T.Index, p_T.Required)).ToList(),
+        p_Constants.ExternalValues.Select(p_V => new ShaderExternalValue(p_V.Name, p_V.Handle, p_V.Index, p_V.ArraySize, p_V.Size, p_V.Required, p_V.Reserved,
+            [p_V.DefaultValue.x, p_V.DefaultValue.y, p_V.DefaultValue.z, p_V.DefaultValue.w])).ToList(),
+        p_Constants.ValueConstantsStart,
+        p_Constants.ValueConstants.Select(p_V => new[] { p_V.x, p_V.y, p_V.z, p_V.w }).ToList());
 
     public byte[] Build(IEnumerable<Func<byte[]>> p_Sources, IReadOnlyCollection<string> p_Shaders, bool p_AllSolutions,
         TextWriter p_Log, out List<string> p_Missing)
@@ -104,6 +231,7 @@ public class ShaderDatabaseBuilder : IShaderDatabaseBuilder
 
         var s_Result = s_Merger.Result(CreateContainer());
         p_Log.WriteLine(string.Join("\n", s_Result.Databases.Values.Select(p_D => $"render path {p_D.RenderPath}: {p_D.ShaderInfos.Count} shaders, {p_D.Solutions.Count} solutions.")));
+        PixelRegeneration.Run(s_Result);
         return Write(s_Result);
     }
 

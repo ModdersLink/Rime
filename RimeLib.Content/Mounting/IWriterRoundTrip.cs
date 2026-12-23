@@ -1,5 +1,4 @@
 using System.IO;
-using RimeLib.Frostbite;
 
 namespace RimeLib.Content.Mounting
 {
@@ -17,16 +16,6 @@ namespace RimeLib.Content.Mounting
     /// <summary>Helpers for comparing written bytes with the shipped ones.</summary>
     public static class WriterRoundTrip
     {
-        public static byte[] ReadAll(IReadableObject p_Object)
-        {
-            using var s_Reader = p_Object.GetReader();
-            using var s_Stream = new MemoryStream();
-
-            s_Reader.CopyTo(s_Stream);
-
-            return s_Stream.ToArray();
-        }
-
         /// <summary>Index of the first differing byte, or -1 when the spans match.</summary>
         public static int FirstDiff(byte[] p_Left, int p_Offset, byte[] p_Right)
         {
