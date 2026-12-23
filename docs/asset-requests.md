@@ -19,9 +19,10 @@ The example shows the JSON fields. Replace the sample path, revision and empty o
 
 When you supply an editor, `AssetEditor.Apply` merges it into the document.
 
-- For a slot with an unset, empty or `material` scope, `AssetEditor.Effective` selects its `library` entry. A null entry means the slot is unedited.
+- For a slot with an unset, empty or `material` scope, `AssetEditor.Effective` selects the `library` entry of its Blender material (`material`, or `id` in a document without it). A null entry means the slot is unedited.
 - A typed graph supplies the slot expression. An untyped graph builds like an unedited slot.
 - The editor's `fixed` value overrides the part's `fixed` value.
+- When a slot has edits that need the Blender image and the document has none, the slot uses `lastTexture`, the last image that arrived for it.
 - Only the editor's connections survive. Rime removes positions from the animation graph and ignores other editor members.
 
 If you pass an effective document to `build_asset` without an editor, the document keeps its own `connections`.
@@ -31,6 +32,17 @@ If you pass an effective document to `build_asset` without an editor, the docume
 On import, set `"import": true` and supply the editor. Use an empty object for the first import. Rime merges Blender's fixed flags and connection changes.
 
 On refresh, omit `import` to preserve later edits. Check `asset.json` in the output directory. `inspect_asset` writes the summary, the saved `editor` and the `effective` editor, including shared materials from `library`.
+
+### Keep material edits on a refresh
+
+Set `import` to true and add `previous`, the `materials` of the last document. `AssetEditor.MergeMaterials` then brings the edits into the new document. The edits of a slot (`scopes`, `graphs`, `colors`) stay with its `id`, so a renamed material and another slot order change nothing. A slot without edits shows what Blender sent.
+
+- `editor.slots[id]` is `{material, name}`, the Blender material that the edits were made on. When the slot now has another material, the edits stay in effect and MapEditor offers **Use Blender**. An edit for every use becomes an edit of this slot, because the shared entry belongs to the earlier material.
+- `lastTexture` of a material is the last image of the slot. Rime adds it when the new document has none and the edits read the image, when another material is in the slot, or when `textureError` says that the add-on could not read the image.
+- The edits of a slot that is gone stay in the editor. They return when a slot with this `id` returns.
+- Documents from before `material` have one slot for each material, with the material as `id`. Rime gives its edits to every slot that shows this material.
+
+`materials` in `asset.json` is the list with `lastTexture`. Store it in place of the document's own.
 
 ## MapEditor request and report types
 
