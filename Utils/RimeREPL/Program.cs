@@ -50,6 +50,8 @@ namespace Rime.Utils.RimeREPL
                 }
             }
 
+            GarbageLimit.Start();
+
             Parser.Default.ParseArguments<Options>(p_Args).WithParsed(p_Options =>
             {
                 Quiet = p_Options.Quiet;
