@@ -32,6 +32,9 @@ namespace RimeLib.Cmd
         public int SourceGame { get; set; } = 1;
         public int TargetGame { get; set; } = 2;
 
+        /// <summary>The flags to raise by metres (build_game_mode).</summary>
+        public string? Raise { get; set; }
+
         /// <summary>What of the source's the target game has its own of, left out of every conversion (leave_out).</summary>
         public List<string> Skip { get; set; } = new();
 
@@ -115,6 +118,9 @@ namespace RimeLib.Cmd
             /// <summary>The target game's shader variation databases of the vehicles it has.</summary>
             public List<string> Variations { get; set; } = new();
 
+            /// <summary>The target game's bundles that hold how a soldier sits in the vehicles it has: without them the soldier is not drawn in one.</summary>
+            public List<string> VehicleAnimations { get; set; } = new();
+
             /// <summary>The source's sub-world that links the mode's objects, and the layers that hold them, by name in the source's folder.</summary>
             public string Source { get; set; } = "";
             public List<string> Layers { get; set; } = new();
@@ -182,7 +188,11 @@ namespace RimeLib.Cmd
             yield return new BuildMaterialGridCommand { Partition = Target + "/MaterialGrid_Win32/Grid", Materials = "all", Id = TargetGame, Level = s_Level, Carry = true };
             foreach (var (s_Name, s_Mode) in Modes.Select(p_M => (p_M.Name, p_M)).Concat(Bundles.Where(p_B => p_B.Mode != null).Select(p_B => (p_B.Name, p_B.Mode!))))
                 yield return new AddSubWorldCommand
-                    { Level = s_Level, Bundle = s_TargetFolder + s_Name, TemplateId = TargetGame, TemplateLevel = s_Mode.TemplateLevel, TemplateBundle = s_Mode.Template };
+                {
+                    Level = s_Level, Bundle = s_TargetFolder + s_Name, TemplateId = TargetGame, TemplateLevel = s_Mode.TemplateLevel, TemplateBundle = s_Mode.Template,
+                    // Only a mode made from its blueprint takes the source's events.
+                    SourceId = s_Mode.Blueprint == null ? 0 : SourceGame, SourceLevel = s_Mode.Blueprint == null ? null : Source, SourceBundle = s_Mode.Blueprint == null ? null : s_SourceFolder + s_Mode.Mode,
+                };
             if (Terrain != null)
                 yield return new AddTemplateVisualTerrainCommand
                 {
@@ -229,10 +239,12 @@ namespace RimeLib.Cmd
                 foreach (var s_Setup in s_Mode.Setups)
                     yield return Own(s_Setup);
                 yield return Own(s_Like + "/meshvariationdb_win32");
+                foreach (var s_From in s_Mode.VehicleAnimations)
+                    yield return new ReferenceBundlePartitionsCommand { Bundle = s_From, Prefixes = Animations + "/", Id = TargetGame };
                 yield return new BuildGameModeCommand
                 {
                     Name = s_Name, TemplateId = TargetGame, Template = s_Mode.Blueprint ?? s_Like, SourceId = SourceGame, Source = s_SourceFolder + s_Mode.Source, Mode = s_SourceFolder + s_Mode.Mode,
-                    Parts = List(s_Mode.Layers.Select(p_L => s_TargetFolder.ToLowerInvariant() + p_L)),
+                    Parts = List(s_Mode.Layers.Select(p_L => s_TargetFolder.ToLowerInvariant() + p_L)), Raise = s_Mode.Blueprint == null ? null : Raise,
                 };
                 yield return new AddVariationEntriesCommand { Partition = s_Like + "/meshvariationdb_win32", Source = s_Mode.TemplateLevel + "/meshvariationdb_win32", Id = TargetGame };
                 foreach (var s_Database in s_Mode.Variations)
@@ -242,8 +254,16 @@ namespace RimeLib.Cmd
                 yield return new BuildBundleContent();
             }
 
-            if (Clone.Count > 0)
-                yield return new CloneBundlesCommand { From = $"win32/{Template}_", To = s_Main + "_", Names = List(Clone), Id = TargetGame };
+            var s_Same = Clone.Where(p_B => p_B != c_Playing).ToList();
+            if (s_Same.Count > 0)
+                yield return new CloneBundlesCommand { From = $"win32/{Template}_", To = s_Main + "_", Names = List(s_Same), Id = TargetGame };
+            if (s_Same.Count < Clone.Count)
+            {
+                yield return new BuildBundleCommand { Bundle = $"{s_Main}_{c_Playing}" };
+                yield return new CloneBundleCommand { Bundle = $"win32/{Template}_{c_Playing}", Id = TargetGame };
+                yield return new ReferenceInterfaceMoviesCommand { Id = TargetGame };
+                yield return new BuildBundleContent();
+            }
             foreach (var s_Loading in new[] { LoadingMusic, LoadingPicture }.OfType<LoadingPort>())
             {
                 yield return new BuildBundleCommand { Bundle = $"{s_Main}_{s_Loading.Bundle}" };
@@ -279,6 +299,9 @@ namespace RimeLib.Cmd
             yield return new BuildBundleContent();
             yield return new BuildSuperbundle();
         }
+
+        /// <summary>The bundle a level has for the interface while it is played.</summary>
+        private const string c_Playing = "uiplaying";
 
         private static string List(IEnumerable<string> p_Names) => string.Join(",", p_Names);
 

@@ -38,7 +38,7 @@ public class ConversionRules : IConversionRules
             ["DefaultEvaluatorData"] = "SphereEvaluatorData",
         },
         Added = SoundRules.ConfiguredPatches,
-        Replaced = Glides.Replace,
+        Replaced = p_Partition => Movies.Loop(Starts.Ask(Glides.Replace(p_Partition))),
         Primary = new Dictionary<string, string> { ["ScalableEmitterDocument"] = "TemplateDataHigh" },
         Fields = new Dictionary<(string, string), FieldSource>(SoundRules.Fields)
         {

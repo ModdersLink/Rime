@@ -139,7 +139,7 @@ namespace RimeLib.Cmd
 
                 var s_Port = new LevelPort.ModePort { Name = p_Mode, Source = s_Name[s_Folder.Length..], Layers = s_Layers.Select(p_L => p_L[s_Folder.Length..]).ToList(), Mode = Last(s_Found) };
                 var s_Needs = s_Own == null ? null : m_Source.Levels.Setups(s_Own, m_Source.Open);
-                if (p_Setup != null || s_Needs?.Fields.Values.Any(p_C => p_C > 1) != true || !Compose(s_Port, s_World, s_Found, p_Log))
+                if (p_Setup != null || s_Needs?.Fields.Values.Any(p_C => p_C > 1) != true || !Compose(p_Port, s_Port, s_World, s_Found, p_Log))
                     FindTemplate(p_Port, s_Port, s_Needs, p_Setup);
                 // The target game's setups take the place of those the source places among a mode's own objects.
                 if (s_Layers.Count > 1)
@@ -165,7 +165,7 @@ namespace RimeLib.Cmd
         }
 
         /// <summary>Whether a mode is one of flags and bases, which is made from the target game's own blueprint of it.</summary>
-        private bool Compose(LevelPort.ModePort p_Mode, DatabasePartitionBase p_World, string p_Bundle, TextWriter p_Log)
+        private bool Compose(LevelPort p_Port, LevelPort.ModePort p_Mode, DatabasePartitionBase p_World, string p_Bundle, TextWriter p_Log)
         {
             if (!EngineInterfaceRegistry.IsSupported<ILevelComposer>(m_Target.Mounter.GetEngineType()))
                 return false;
@@ -177,6 +177,9 @@ namespace RimeLib.Cmd
             (p_Mode.Blueprint, p_Mode.Template, p_Mode.TemplateLevel, p_Mode.Setups) = (s_Plan.Blueprint, m_Target.Levels.NameOf(s_Plan.Like.World), s_Plan.Like.Level, s_Plan.Content.ToList());
             p_Mode.Variations = s_Plan.VehicleWorlds.SelectMany(p_W => new[] { p_W.World.Name, p_W.Level }).Select(p_N => p_N.ToLowerInvariant() + "/meshvariationdb_win32").Distinct()
                 .Where(p_N => p_N != s_Plan.Like.Level + "/meshvariationdb_win32" && m_Target.Has(p_N)).ToList();
+            if (p_Port.Animations != null)
+                p_Mode.VehicleAnimations = s_Plan.VehicleWorlds.Prepend(s_Plan.Like).Select(p_W => "win32/" + p_W.World.Name.ToLowerInvariant()).Distinct()
+                    .Where(p_B => m_Target.Held(p_B).Any(p_N => p_N.StartsWith(p_Port.Animations + "/", StringComparison.OrdinalIgnoreCase))).ToList();
             return true;
         }
 

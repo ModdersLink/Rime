@@ -58,9 +58,9 @@ public interface IDerivedFields : IEngineInterface
         Func<string, bool> p_CanScale, ConversionReport p_Report);
 
     /// <summary>
-    /// Places the members of the converted static model groups that switch something outside their group as objects of
-    /// their own, with their connections, for an engine whose groups connect nothing. They leave the group whole, so the
-    /// parts of the ones after them move up.
+    /// Places the members of the converted static model groups that switch something outside their group, or are switched
+    /// on and off one by one, as objects of their own, with their connections, for an engine whose groups connect nothing.
+    /// They leave the group whole, so the parts of the ones after them move up; a group that loses all of them goes.
     /// </summary>
     /// <param name="p_Members">What an id of a connection to a source's group is of.</param>
     /// <param name="p_Placements">Where the source's physics resource of a converted asset's name places instances, by their first part; null where there is none.</param>
@@ -96,6 +96,12 @@ public interface IDerivedFields : IEngineInterface
     /// cluster's: their resources need a list with each part at its index.
     /// </summary>
     IReadOnlySet<string> PartListAssets(IReadOnlyCollection<DatabasePartitionBase> p_Partitions, Func<GUID, DatabasePartitionBase?> p_Earlier);
+
+    /// <summary>
+    /// The names of the physics assets of what a soldier climbs. The target's engine holds a soldier off a ladder by how
+    /// deep all of its collision is, so theirs is only the plain shape they climb, without a detail mesh and its brackets.
+    /// </summary>
+    IReadOnlySet<string> LadderAssets(IReadOnlyCollection<DatabasePartitionBase> p_Partitions, Func<GUID, DatabasePartitionBase?> p_Earlier);
 }
 
 /// <summary>A physics asset that is another at a scale.</summary>

@@ -217,6 +217,10 @@ public sealed class PartitionConversion
     public IReadOnlySet<string> PartListAssets(IReadOnlyCollection<DatabasePartitionBase> p_Converted, Func<GUID, DatabasePartitionBase?>? p_Earlier = null) =>
         m_Derived?.PartListAssets(p_Converted, p_Earlier ?? (_ => null)) ?? new HashSet<string>();
 
+    /// <summary>The names of the converted physics assets of ladders, whose collision has to be without a detail mesh.</summary>
+    public IReadOnlySet<string> LadderAssets(IReadOnlyCollection<DatabasePartitionBase> p_Converted, Func<GUID, DatabasePartitionBase?>? p_Earlier = null) =>
+        m_Derived?.LadderAssets(p_Converted, p_Earlier ?? (_ => null)) ?? new HashSet<string>();
+
     /// <summary>
     /// The partition being converted, the instances the rules add to it, how many instances both have,
     /// the ids of those that convert and the instances made of structs.

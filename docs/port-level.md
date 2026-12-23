@@ -23,7 +23,8 @@ The arguments of `port_level` are:
 | Output | The folder to write to; the superbundle goes to `Win32/Levels/<level>/<level>` in it. Choose one outside the games |
 | List | Optional. `true` only lists the commands |
 | Mode | Optional. The game mode, such as `ConquestLarge`; `TeamDeathmatch` by default. The source needs to have it, and the template or another BF3 level |
-| Setup | Optional. The BF3 prefab to set the mode up by, or the sub-world to build it from (`levels/mp_011/conquest_large`), if the one found is not it |
+| Setup | Optional. The BF3 prefab to set the mode up by, or the sub-world to build it from (`levels/mp_011/conquest_large`), if the one found is not it. `""` for none, to give the next one |
+| Raise | Optional. Flags to raise by metres (`A=1.5`), where BF3's pole, which stands on a base, would hang under a roof that BF4's bare pole comes out of |
 
 To see or change a single step, list the commands, copy them into a file after the two `mount_game` lines and run that.
 
@@ -46,6 +47,7 @@ It walks the content once before anything is converted: the main bundle comes fi
 | UI and settings bundles | The template's bundles named `<template>_*` |
 | Loading music and picture | What the source's `UILevelDescriptionComponent` and `LevelLoadData` name; the template's if there is none |
 | Minimap | The `Minimap2DEntityData` that is not a patch |
+| Vehicles of a mode of flags | BF3's own that are most like the source's, with how a soldier sits in them from the levels that have them. A player can deploy straight into those of a team while they stand at their spawn; they have no team until someone is in them |
 | Left out | Asset types BF3 has its own of, such as weapons, soldiers and vehicles, and the lighting of other levels. The `leave_out` line of the list shows them |
 
 Conversion itself finds more in the content: collision boxes, lights of effects, where light falls on meshes, and objects that hang on a wall that breaks and have to go with it.

@@ -32,11 +32,20 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
         [CommandArgument(Description = "The template level's sub-world bundle to include it like, e.g. Levels/MP_Subway/TeamDeathmatch.")]
         public string? TemplateBundle { get; set; }
 
+        [CommandArgument(Description = "Id returned by mount_game, of the game the level was converted from, to send the sub-world the events its source gets.", Optional = true)]
+        public int SourceId { get; set; }
+
+        [CommandArgument(Description = "The level it was converted from, e.g. levels/mp/mp_prison/mp_prison.", Optional = true)]
+        public string? SourceLevel { get; set; }
+
+        [CommandArgument(Description = "The bundle of the source's sub-world, e.g. Levels/MP/MP_Prison/ConquestLarge0.", Optional = true)]
+        public string? SourceBundle { get; set; }
+
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
         {
             if (string.IsNullOrWhiteSpace(Level) || string.IsNullOrWhiteSpace(Bundle) || string.IsNullOrWhiteSpace(TemplateLevel) || string.IsNullOrWhiteSpace(TemplateBundle))
             {
-                p_Writer.WriteLine("usage: add_sub_world <level> <bundle> <template_id> <template_level> <template_bundle>");
+                p_Writer.WriteLine("usage: add_sub_world <level> <bundle> <template_id> <template_level> <template_bundle> [source_id] [source_level] [source_bundle]");
                 return false;
             }
 
@@ -61,12 +70,24 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 return false;
             }
 
+            IReadOnlyList<LevelEvent> s_Events = [];
+            if (!string.IsNullOrWhiteSpace(SourceLevel) && !string.IsNullOrWhiteSpace(SourceBundle))
+            {
+                if (!((BaseContext)s_Sb.Parent!).GetMounters().TryGetValue(SourceId, out var s_SourceGame)
+                    || !s_SourceGame.TryGetPartition(SourceLevel, out var s_SourceMounted) || s_SourceMounted.FirstVariant is not { } s_SourceVariant)
+                {
+                    p_Writer.WriteLine($"No mounted level '{SourceLevel}' in game {SourceId}.");
+                    return false;
+                }
+                s_Events = s_Composer.EventsInto(s_SourceGame, ((BaseContext)s_Sb.Parent!).PartitionsOf(s_SourceGame).Reader.FromPartitionObject(SourceLevel, s_SourceVariant), SourceBundle);
+            }
+
             DatabasePartitionBase s_Built;
             string s_Summary;
             try
             {
                 s_Built = s_Composer.AddSubWorld(s_Converter.FromPartitionObject(s_LevelName, s_LevelVariant),
-                    s_Converter.FromPartitionObject(TemplateLevel!, s_TemplateVariant), TemplateBundle!, Bundle!, out s_Summary);
+                    s_Converter.FromPartitionObject(TemplateLevel!, s_TemplateVariant), TemplateBundle!, Bundle!, s_Events, out s_Summary);
             }
             catch (InvalidDataException s_Ex)
             {

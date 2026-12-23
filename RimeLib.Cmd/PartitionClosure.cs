@@ -141,6 +141,21 @@ namespace RimeLib.Cmd
             return AddOne(p_Name);
         }
 
+        /// <summary>Adds resources with what they need, but no partition: for a bundle whose partitions another one holds.</summary>
+        public Result AddResources(IEnumerable<string> p_Names)
+        {
+            CollectPresent();
+            Begin();
+            m_ResourcesOnly = true;
+            foreach (var s_Name in p_Names)
+                m_ResourceQueue.Enqueue(s_Name.ToLowerInvariant());
+            Drain();
+            m_ResourcesOnly = false;
+            return Summary();
+        }
+
+        private bool m_ResourcesOnly;
+
         private void CollectPresent()
         {
             m_SeenPartitions.Clear();
@@ -151,7 +166,7 @@ namespace RimeLib.Cmd
             m_SeenChunks.UnionWith(m_Context.GetChunks().Keys);
         }
 
-        private Result AddOne(string p_Name)
+        private void Begin()
         {
             m_PartitionQueue.Clear();
             m_ResourceQueue.Clear();
@@ -160,11 +175,22 @@ namespace RimeLib.Cmd
             m_Unresolved.Clear();
             m_ResourceBundles.Clear();
             m_AddedPartitions = m_AddedResources = m_AddedChunks = m_AddedMeshes = m_Skipped = m_Walked = 0;
+        }
 
+        private Result Summary() => new(m_AddedPartitions, m_AddedResources, m_AddedChunks, m_AddedMeshes, m_Skipped, m_Walked, m_Unresolved.ToList());
+
+        private Result AddOne(string p_Name)
+        {
+            Begin();
             var s_Root = p_Name.ToLowerInvariant();
             m_SeenPartitions.Remove(s_Root);
             m_PartitionQueue.Enqueue(s_Root);
+            Drain();
+            return Summary();
+        }
 
+        private void Drain()
+        {
             while (m_PartitionQueue.Count > 0 || m_ResourceQueue.Count > 0 || m_ChunkQueue.Count > 0)
             {
                 while (m_PartitionQueue.Count > 0)
@@ -179,8 +205,6 @@ namespace RimeLib.Cmd
                     ProcessChunk(s_Id, s_AssetName, s_Origin);
                 }
             }
-
-            return new Result(m_AddedPartitions, m_AddedResources, m_AddedChunks, m_AddedMeshes, m_Skipped, m_Walked, m_Unresolved.ToList());
         }
 
         /// <summary>
@@ -420,7 +444,24 @@ namespace RimeLib.Cmd
             m_AddedPartitions++;
             m_Log.WriteLine(m_ReferencedFrom.TryGetValue(p_Name, out var s_From) ? $"PART {p_Name} <- {s_From}" : $"PART {p_Name}");
 
-            Enqueue(Timed("scan partition", () => m_Scanner.ScanPartition(p_Name, s_Variant)), p_Name);
+            var s_References = Timed("scan partition", () => m_Scanner.ScanPartition(p_Name, s_Variant));
+            Enqueue(s_References, p_Name);
+            if (s_References.TypeName == c_Screen)
+                EnqueueNamed($"ui/assets/{p_Name[(p_Name.LastIndexOf('/') + 1)..]}", p_Name);
+        }
+
+        /// <summary>A screen of the interface: the game draws it with the movie of its name, which nothing refers to.</summary>
+        private const string c_Screen = "UIScreenAsset";
+
+        /// <summary>Queues what the game finds by name: the partition, if there is one, and the resource.</summary>
+        private void EnqueueNamed(string p_Name, string p_From)
+        {
+            m_ResourceQueue.Enqueue(p_Name);
+            if (m_ResourcesOnly || !m_Mounter.TryGetPartition(p_Name, out _) || m_SeenPartitions.Contains(p_Name))
+                return;
+
+            m_ReferencedFrom.TryAdd(p_Name, p_From);
+            m_PartitionQueue.Enqueue(p_Name);
         }
 
         private void ProcessResource(string p_Name)
@@ -456,6 +497,13 @@ namespace RimeLib.Cmd
 
             if (s_Type == ResourceType.MeshSet)
                 m_AddedMeshes++;
+
+            // A movie's pictures are named under it, and lie in its bundle.
+            if (s_Type == ResourceType.SwfMovie && s_Variant.GetContainedBundle() is { } s_MovieBundle)
+            {
+                foreach (var (s_Picture, _) in m_Mounter.GetResourcesInBundle(s_MovieBundle).Where(p_R => p_R.Name.StartsWith(p_Name + "/", StringComparison.OrdinalIgnoreCase)))
+                    EnqueueNamed(s_Picture.ToLowerInvariant(), p_Name);
+            }
 
             var s_References = Timed("scan resource", () => m_Scanner.ScanResource(p_Name, s_Variant));
 

@@ -60,6 +60,9 @@ namespace RimeLib.Cmd
         /// <summary>The physics resources whose shape is a list with each part at its index, a debris cluster's, by name.</summary>
         private IReadOnlySet<string> m_PartLists = new HashSet<string>();
 
+        /// <summary>The physics resources of ladders, by name.</summary>
+        private IReadOnlySet<string> m_Ladders = new HashSet<string>();
+
         /// <summary>The physics assets that are others at a scale, by the moved name of the one they are of, in lower case.</summary>
         private ILookup<string, ScaledPhysics> m_Scaled = Array.Empty<ScaledPhysics>().ToLookup(p_S => p_S.Asset);
 
@@ -281,6 +284,9 @@ namespace RimeLib.Cmd
                 .ToLookup(p_S => p_S.Asset.ToLowerInvariant());
             s_Conversion.DeriveAcross(s_Converted.Select(p_C => p_C.Partition).ToList(), p_Guid => s_EarlierByGuid.GetValueOrDefault(p_Guid));
             m_PartLists = s_Conversion.PartListAssets(s_Converted.Select(p_C => p_C.Partition).ToList(), p_Guid => s_EarlierByGuid.GetValueOrDefault(p_Guid));
+            m_Ladders = s_Conversion.LadderAssets(s_Converted.Select(p_C => p_C.Partition).ToList(), p_Guid => s_EarlierByGuid.GetValueOrDefault(p_Guid));
+            foreach (var s_Ladder in m_Ladders.Order(StringComparer.Ordinal))
+                p_Log.WriteLine($"LADDER {s_Ladder}: climbed by its plain shape, without a detail mesh");
             AddRegistries(s_Conversion, s_Converted, p_Log);
             ExcludeSkippedSubWorlds(s_Converted, p_Log);
             DropEmptyReferences(s_Converted, p_Log);
@@ -793,6 +799,8 @@ namespace RimeLib.Cmd
                 if (m_Closure.m_PartsTaken.TryGetValue(p_Target, out var s_Taken))
                     s_Data = Model.WithoutParts(s_Data, s_Taken);
                 var s_Shapes = m_Closure.Shapes(Havok, s_Data, p_Target);
+                if (m_Closure.m_Ladders.Contains(p_Target) && s_Shapes.Exists(p_S => p_S.Kind != "mesh"))
+                    s_Shapes.RemoveAll(p_S => p_S.Kind == "mesh");
                 var s_Hinge = Hinge(p_Target);
                 if (p_Scale is { } s_Scale)
                     (s_Shapes, s_Hinge) = (hkpCollisionShape.Scaled(s_Shapes, s_Scale), s_Hinge == null ? null : s_Hinge with { Pivot = s_Hinge.Pivot * s_Scale });
