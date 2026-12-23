@@ -296,32 +296,11 @@ namespace RimeLib.Cmd
         /// <summary>The entries the rules give for the content a closure's root reaches, in closure order.</summary>
         private Dictionary<string, List<string>> DeriveFromClosure(LevelClosure p_Closure)
         {
-            return Collect(Rules.GetEntries(Reached(p_Closure), Resolve));
-        }
-
-        /// <summary>
-        /// The content a level partition reaches (see <see cref="Reached"/>), with the closure it was
-        /// found in.
-        /// </summary>
-        /// <param name="p_WholePartitions">Whether a partition whose primary instance is reached counts whole.</param>
-        /// <param name="p_DontFollow">Instances whose references are not followed.</param>
-        /// <param name="p_NotAsSibling">Instances not reached just for being in a partition that counts whole.</param>
-        public (LevelClosure Closure, List<DataContainerBase> Content) ReachedContent(string p_Root, bool p_WholePartitions = true,
-            Func<DataContainerBase, bool>? p_DontFollow = null, Func<string, bool>? p_NotAsSibling = null)
-        {
-            var s_Closure = BuildClosure(p_Root);
-            return (s_Closure, Reached(s_Closure, p_WholePartitions, p_DontFollow, p_NotAsSibling));
-        }
-
-        /// <summary>The content reached from a closure already read, with other options.</summary>
-        public List<DataContainerBase> ReachedContent(LevelClosure p_Closure, bool p_WholePartitions, Func<DataContainerBase, bool>? p_DontFollow, Func<string, bool>? p_NotAsSibling)
-        {
-            return Reached(p_Closure, p_WholePartitions, p_DontFollow, p_NotAsSibling);
+            return Collect(Rules.GetEntries(ReachedContent(p_Closure), Resolve));
         }
 
         /// <summary>The instances a closure's root reaches, in closure order, without the registries.</summary>
-        private List<DataContainerBase> Reached(LevelClosure p_Closure, bool p_WholePartitions = true, Func<DataContainerBase, bool>? p_DontFollow = null,
-            Func<string, bool>? p_NotAsSibling = null)
+        public List<DataContainerBase> ReachedContent(LevelClosure p_Closure)
         {
             // Only what the level reaches: a partition can be in the closure for one instance (a
             // flattened copy of a prefab borrowing its tracks) while the rest of it is unused. A
@@ -339,13 +318,8 @@ namespace RimeLib.Cmd
                     return;
 
                 s_Queue.Enqueue(p_Key);
-                if (!p_WholePartitions)
-                    return;
                 foreach (var s_Sibling in s_ByPartition.GetValueOrDefault(p_Key) ?? [])
-                {
-                    if (p_NotAsSibling == null || !p_NotAsSibling(s_Sibling.Key))
-                        Reach(s_Sibling.Key);
-                }
+                    Reach(s_Sibling.Key);
             }
 
             if (p_Closure.Partitions.TryGetValue(p_Closure.Root, out var s_RootPartition) && s_RootPartition.PrimaryInstance != null)
@@ -353,10 +327,7 @@ namespace RimeLib.Cmd
 
             while (s_Queue.Count > 0)
             {
-                var s_At = s_Queue.Dequeue();
-                if (p_DontFollow != null && Instances.TryGetValue(s_At, out var s_Instance) && p_DontFollow(s_Instance.Instance))
-                    continue;
-                foreach (var s_Next in m_ReferencesOf.GetValueOrDefault(s_At) ?? new List<string>())
+                foreach (var s_Next in ReferencesOf(s_Queue.Dequeue()))
                     Reach(s_Next);
             }
 

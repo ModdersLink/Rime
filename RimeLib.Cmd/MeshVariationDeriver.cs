@@ -73,7 +73,7 @@ namespace RimeLib.Cmd
 
             // What the level reaches takes long to work out, and the partition of a game mode has no sub-worlds.
             var s_HasSubWorlds = s_Closure.Instances.SelectMany(m_Deriver.Rules.GetSubWorldBundles).Any();
-            var s_All = s_HasSubWorlds ? m_Deriver.ReachedContent(s_Closure, true, null, null) : [];
+            var s_All = s_HasSubWorlds ? m_Deriver.ReachedContent(s_Closure) : [];
 
             var s_Covered = new HashSet<string>();
             foreach (var s_SubWorld in s_All.SelectMany(m_Deriver.Rules.GetSubWorldBundles).Select(p_B => p_B.ToLowerInvariant()).Where(p_B => p_B != s_Root).Distinct())
