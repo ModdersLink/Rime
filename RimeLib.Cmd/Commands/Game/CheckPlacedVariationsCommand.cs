@@ -85,6 +85,8 @@ namespace RimeLib.Cmd.Commands.Game
 
                 if (s_Keys.Count == 0)
                 {
+                    if (s_Hash == 0 && s_MeshDeriver.UniqueDefaultReplacement(s_Root) is { } s_Replacement)
+                        p_Writer.WriteLine($"UNIQUE {s_Pair}: {s_Root}@{s_Replacement}");
                     ++s_Unbound;
                     p_Writer.WriteLine($"UNBOUND {s_Root}@{s_Hash}: no database in the game binds its meshes with it");
                     continue;

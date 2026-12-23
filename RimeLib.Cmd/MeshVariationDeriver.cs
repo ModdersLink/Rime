@@ -213,6 +213,22 @@ namespace RimeLib.Cmd
             return s_Keys;
         }
 
+        /// <summary>Return an unambiguous authored replacement for a missing base appearance.
+        /// All meshes reached with the default hash must share a real database entry.
+        /// A redirect to an absent base entry cannot supply that appearance.</summary>
+        public uint? UniqueDefaultReplacement(string p_Root)
+        {
+            var (s_Closure, _) = m_Deriver.ReachedContent(p_Root.ToLowerInvariant());
+            DeriveKeys(s_Closure, out var s_Plain, out _, 0, out _);
+            if (s_Plain.Count == 0 || s_Plain.Any(p_M => Pool.ContainsKey((p_M, 0u)) || Redirects.ContainsKey((p_M, 0u))))
+                return null;
+
+            var s_Common = Pool.Keys.Where(p_K => s_Plain.Contains(p_K.Mesh))
+                .GroupBy(p_K => p_K.Hash).Where(p_G => p_G.Count() == s_Plain.Count)
+                .Select(p_G => p_G.Key).Take(2).ToList();
+            return s_Common.Count == 1 ? s_Common[0] : null;
+        }
+
         private HashSet<(string Mesh, uint Hash)> DeriveKeys(LevelClosure p_Closure, out HashSet<string> p_PlainMeshes, out HashSet<uint> p_Variations)
             => DeriveKeys(p_Closure, out p_PlainMeshes, out p_Variations, 0, out _);
 
