@@ -51,7 +51,7 @@ public sealed class WeaponReferenceExporter : IWeaponReferenceExporter
         var s_Model = p_Request.Clips == null ? Model(p_Mounter, s_View, s_Pose, MeshName(p_Mounter, s_View.WeaponMesh(s_State)), s_Notes) : null;
 
         return new WeaponReference(p_Request.Subject, p_Request.View,
-            new WeaponReferenceCamera(c_CameraJoint, s_Weapon.RenderFov, s_Weapon.ZoomRenderFov), s_Pose.ClipJoints,
+            new WeaponReferenceCamera(c_CameraJoint, s_Weapon.RenderFov, s_Weapon.ZoomRenderFov, s_Pose.AimedCamera?.ToSample()), s_Pose.ClipJoints,
             Clips(s_Inspection!, p_Request.View, s_Pose), s_Inspection!.WeaponWords!, s_Notes, s_Model, Stances(s_Pose));
     }
 
