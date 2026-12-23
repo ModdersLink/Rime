@@ -46,7 +46,7 @@ namespace RimeLib.Cmd.Commands.Game
             var s_Bindings = s_MeshDeriver.MountedDatabases()
                 .SelectMany(p_D => s_Rules.ReadEntries(p_D.Database).Select(p_E => (Key: (s_Deriver.Key(p_E.Mesh.PartitionGuid, p_E.Mesh.InstanceId), p_E.VariationHash), p_D.Name, Fingerprint: s_Rules.Fingerprint(p_E.Entry))))
                 .ToLookup(p_B => p_B.Key, p_B => (Database: p_B.Name, p_B.Fingerprint));
-            p_Writer.WriteLine($"Pool: {s_MeshDeriver.PoolDatabases} databases, {s_Pool.Count} keys, {s_Bindings.Count(p_B => p_B.Select(p_E => p_E.Fingerprint).Distinct().Count() > 1)} bound differently in different databases.");
+            p_Writer.WriteLine($"Pool: {s_Bindings.SelectMany(p_B => p_B.Select(p_E => p_E.Database)).Distinct().Count()} databases, {s_Pool.Count} keys, {s_Bindings.Count(p_B => p_B.Select(p_E => p_E.Fingerprint).Distinct().Count() > 1)} bound differently in different databases.");
 
             if (s_Deriver.Parse(s_DatabaseName) is not { } s_Shipped)
             {
@@ -81,16 +81,18 @@ namespace RimeLib.Cmd.Commands.Game
 
             if (Destination != null)
             {
+                var s_ReferencedBy = s_Deriver.ReferencedBy();
+                var s_Referrers = s_Deriver.Referrers();
                 object Describe((string Mesh, uint Hash) p_Key) => new
                 {
                     Mesh = s_Deriver.PartitionName(p_Key.Mesh),
                     p_Key.Hash,
                     MeshReached = s_Meshes.Contains(p_Key.Mesh),
                     VariationReached = s_Variations.Contains(p_Key.Hash),
-                    MeshReferencedBy = s_Deriver.ReferencedBy.GetValueOrDefault(p_Key.Mesh)?.Take(5),
+                    MeshReferencedBy = s_ReferencedBy.GetValueOrDefault(p_Key.Mesh)?.Take(5),
                     Pool = s_Bindings[p_Key].Select(p_E => p_E.Database).Distinct().Take(5),
                     Bundles = s_Deriver.PartitionName(p_Key.Mesh) is { } s_Name && s_Mounter.TryGetPartition(s_Name, out var s_P) ? s_P.Variants.Select(p_V => p_V.GetContainedBundle()).ToList() : null,
-                    Referrers = s_Deriver.ReferrersOf(p_Key.Mesh).Take(4).Select(p_R => s_ByKey.TryGetValue(p_R, out var s_R) ? s_R.GetType().Name : "(not reached)"),
+                    Referrers = s_Referrers[p_Key.Mesh].Take(4).Select(p_R => s_ByKey.TryGetValue(p_R, out var s_R) ? s_R.GetType().Name : "(not reached)"),
                 };
 
                 File.WriteAllText(Destination.FullName, JsonConvert.SerializeObject(new

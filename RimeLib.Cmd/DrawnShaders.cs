@@ -42,7 +42,7 @@ namespace RimeLib.Cmd
             {
                 try
                 {
-                    var s_Partition = s_Walk.m_Converter.FromPartitionObject(s_Name, s_Variant);
+                    var s_Partition = PartitionCache.Parse(s_Walk.m_Converter, s_Name, s_Variant);
                     s_Walk.m_Partitions[s_Partition.PartitionGuid] = s_Partition;
                     s_Own.Add(s_Partition);
                 }

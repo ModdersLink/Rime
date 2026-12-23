@@ -31,45 +31,11 @@ namespace RimeLib.Cmd
 
         public IMeshVariationRules Rules => m_Rules;
 
-        public int PoolDatabases { get; private set; }
-
         /// <summary>The first mesh variation database in the mounted game that has an entry for a key, by key.</summary>
-        public Dictionary<(string Mesh, uint Hash), string> Pool
-        {
-            get
-            {
-                if (m_Pool != null)
-                    return m_Pool;
+        public IReadOnlyDictionary<(string Mesh, uint Hash), string> Pool =>
+            m_Pool ??= MeshVariationDbIndex.Of(m_Deriver.Mounter, m_Deriver.Reader, TextWriter.Null).Databases;
 
-                // The mounted databases don't change, so they are read once per mounted game; each
-                // deriver still registers the keys it hands out.
-                var s_Mounted = s_MountedPools.GetValue(m_Deriver.Mounter, _ => ReadMountedPool());
-                m_Pool = new();
-                foreach (var ((s_Partition, s_Instance, s_Hash), s_Database) in s_Mounted.Entries)
-                    m_Pool.Add((m_Deriver.Key(s_Partition, s_Instance), s_Hash), s_Database);
-                PoolDatabases = s_Mounted.Databases;
-
-                return m_Pool;
-            }
-        }
-
-        private sealed record MountedPool(int Databases, Dictionary<(GUID MeshPartition, DataContainerId MeshInstance, uint Hash), string> Entries);
-
-        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IEngineMounter, MountedPool> s_MountedPools = new();
-
-        private MountedPool ReadMountedPool()
-        {
-            var s_Databases = 0;
-            var s_Entries = new Dictionary<(GUID, DataContainerId, uint), string>();
-            foreach (var (s_Name, s_Parsed) in MountedDatabases())
-            {
-                ++s_Databases;
-                foreach (var (s_Mesh, s_Hash, _) in m_Rules.ReadEntries(s_Parsed))
-                    s_Entries.TryAdd((s_Mesh.PartitionGuid, s_Mesh.InstanceId, s_Hash), s_Name);
-            }
-
-            return new MountedPool(s_Databases, s_Entries);
-        }
+        private bool HasEntry((string Mesh, uint Hash) p_Key) => Pool.ContainsKey(p_Key) || m_Made.ContainsKey(p_Key);
 
         /// <summary>Every mesh variation database in the mounted game, parsed.</summary>
         public IEnumerable<(string Name, DatabasePartitionBase Database)> MountedDatabases()
@@ -132,7 +98,7 @@ namespace RimeLib.Cmd
                     continue;
 
                 var s_Mesh = m_Deriver.Key(s_Parsed.PartitionGuid, s_Primary.InstanceId);
-                if (!s_Covered.Contains(s_Mesh) && Pool.ContainsKey((s_Mesh, 0u)))
+                if (!s_Covered.Contains(s_Mesh) && HasEntry((s_Mesh, 0u)))
                     s_Keys.Add((s_Mesh, 0u));
             }
 
@@ -201,7 +167,7 @@ namespace RimeLib.Cmd
                 }
 
                 if (s_Partition.PrimaryInstance != null)
-                    s_Siblings[m_Deriver.Key(s_Partition.PartitionGuid, s_Partition.PrimaryInstance.InstanceId)] = s_Instances.Select(p_I => m_Deriver.Key(s_Partition.PartitionGuid, p_I.InstanceId)).ToList();
+                    s_Siblings[m_Deriver.Key(s_Partition.PartitionGuid, s_Partition.PrimaryInstance.InstanceId)] = m_Deriver.KeysOf(s_Partition).ToList();
             }
 
             var s_Seen = new HashSet<(string, uint)>();
@@ -256,14 +222,11 @@ namespace RimeLib.Cmd
                     Reach(s_Next, s_Hash);
             }
 
-            var s_ByMesh = Pool.Keys.GroupBy(p_K => p_K.Mesh).ToDictionary(p_G => p_G.Key, p_G => p_G.Select(p_K => p_K.Hash).ToList());
             foreach (var s_Mesh in p_PlainMeshes)
+            foreach (var s_Hash in p_Variations)
             {
-                foreach (var s_Hash in s_ByMesh.GetValueOrDefault(s_Mesh) ?? new List<uint>())
-                {
-                    if (p_Variations.Contains(s_Hash))
-                        s_Keys.Add((s_Mesh, s_Hash));
-                }
+                if (Pool.ContainsKey((s_Mesh, s_Hash)))
+                    s_Keys.Add((s_Mesh, s_Hash));
             }
 
             if (m_Rules.PlainEntryWithVariations)
@@ -275,15 +238,12 @@ namespace RimeLib.Cmd
             // a mesh used plainly that no database in the game has a plain entry for: the engine's pipeline makes one
             foreach (var s_Mesh in p_PlainMeshes)
             {
-                if (!Pool.ContainsKey((s_Mesh, 0u)) && m_Deriver.Instances.TryGetValue(s_Mesh, out var s_Found)
+                if (!HasEntry((s_Mesh, 0u)) && m_Deriver.Instances.TryGetValue(s_Mesh, out var s_Found)
                     && m_Rules.CreatePlainEntry(s_Found.Instance) is { } s_Made)
-                {
-                    Pool[(s_Mesh, 0u)] = "(made: no database has it)";
                     m_Made[(s_Mesh, 0u)] = s_Made;
-                }
             }
 
-            s_Keys.IntersectWith(Pool.Keys);
+            s_Keys.RemoveWhere(p_K => !HasEntry(p_K));
             return s_Keys;
         }
 
