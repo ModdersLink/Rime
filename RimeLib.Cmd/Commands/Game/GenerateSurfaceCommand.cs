@@ -8,8 +8,8 @@ using System.Text.Json;
 
 namespace RimeLib.Cmd.Commands.Game
 {
-    [CommandDescription("Makes graph edits of one pixel program in every pixel program of the surface that renders in its mode, and compiles them. " +
-                        "The request: program, edits, additions, surface or surfaceKey, and optionally database and seeds. Writes generation.json and the programs.")]
+    [CommandDescription("Makes graph edits of pixel programs in every pixel program of the surface that renders in the same mode, and compiles them. " +
+                        "The request: programs (each with program, edits, additions), surface or surfaceKey, and optionally database and seeds. Writes generation.json and the programs.")]
     public class GenerateSurfaceCommand : JsonCommand<SurfaceGenerationRequest>
     {
         protected override string GetReportPath(string p_Output) => Path.Join(p_Output, "generation.json");

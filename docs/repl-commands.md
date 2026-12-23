@@ -843,7 +843,7 @@ Inspect solutions, bindings and programs for `surface` or `surfaceKey`. Optional
 
 Execution needs the FB2 `ISurfaceCodec`.
 
-Apply program edits to matching surface variants and compile them. Supply program, edits and `surface` or `surfaceKey`. Optional additions, database, seeds (4) and name. Rime writes `generation.json` and programs.
+Apply edits of one or more pixel programs to matching surface variants and compile them. Supply programs, each with program, edits and optional additions, and `surface` or `surfaceKey`. Optional database, seeds (4) and name. Rime writes `generation.json` and programs.
 
 - `input` (file). JSON request.
 - `output` (directory). Destination for results.
