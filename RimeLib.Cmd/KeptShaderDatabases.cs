@@ -26,7 +26,7 @@ namespace RimeLib.Cmd
 
             public static Source Of(ShaderDatabaseIndex p_Index, string p_Name, Func<byte[]> p_Load) => new(p_Load, p_Writer =>
             {
-                p_Writer.Write(p_Index.Install);
+                p_Writer.Write(p_Index.Identity(p_Name));
                 p_Writer.Write(p_Name.ToLowerInvariant());
             });
         }

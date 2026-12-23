@@ -28,7 +28,8 @@ namespace RimeLib.Cmd
         // themselves would pin every parsed database in memory for no gain.
         private static readonly Dictionary<GUID, HashSet<GUID>> m_Textures = new();
 
-        private static IEngineMounter? m_BuiltFor;
+        // Weak, so that a mounted game goes away with its last user.
+        private static readonly WeakReference<IEngineMounter?> m_BuiltFor = new(null);
 
         /// <summary>
         /// Parses every mounted MeshVariationDatabase once. Cheap to call again, because it rebuilds
@@ -45,7 +46,7 @@ namespace RimeLib.Cmd
 
         public static void Build(IEngineMounter p_Mounter, IPartitionConverter p_Reader, TextWriter p_Writer)
         {
-            if (ReferenceEquals(m_BuiltFor, p_Mounter))
+            if (m_BuiltFor.TryGetTarget(out var s_Last) && ReferenceEquals(s_Last, p_Mounter))
                 return;
 
             m_Textures.Clear();
@@ -65,7 +66,7 @@ namespace RimeLib.Cmd
                             s_Set.Add(new GUID(s_T));
                         m_Textures[new GUID(s_Line[..s_Tab])] = s_Set;
                     }
-                    m_BuiltFor = p_Mounter;
+                    m_BuiltFor.SetTarget(p_Mounter);
                     p_Writer.WriteLine($"MVDB index: textures for {m_Textures.Count} mesh partition(s), from {CachePath}");
                     return;
                 }
@@ -124,7 +125,7 @@ namespace RimeLib.Cmd
                 s_Set.Add(s_Texture);
             }
 
-            m_BuiltFor = p_Mounter;
+            m_BuiltFor.SetTarget(p_Mounter);
 
             p_Writer.WriteLine($"MVDB index: {s_Entries} entr(ies) from {s_Databases} database(s), binding textures for {m_Textures.Count} mesh partition(s).");
 
