@@ -1,9 +1,22 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 
 namespace RimeLib.Serialization.Conversion;
+
+/// <summary>A sub-world one of the game's levels loads.</summary>
+/// <param name="Level">The level's partition.</param>
+/// <param name="Same">Whether it is loaded in the mode to compose, not only one like it.</param>
+public sealed record ModeWorld(string Level, DatabasePartitionBase World, bool Same);
+
+/// <summary>What a mode is composed of.</summary>
+/// <param name="Blueprint">The mode's own blueprint.</param>
+/// <param name="Like">A world of the mode, to be loaded like.</param>
+/// <param name="Content">The game's partitions it places: its setups and vehicles.</param>
+/// <param name="VehicleWorlds">The worlds that have the vehicles, whose levels hold what draws them.</param>
+public sealed record ComposedMode(string Blueprint, ModeWorld Like, IReadOnlyList<string> Content, IReadOnlyList<ModeWorld> VehicleWorlds);
 
 /// <summary>
 /// Puts a converted level's parts together the way a level of this engine has them: its
@@ -31,4 +44,20 @@ public interface ILevelComposer : IEngineInterface
     DatabasePartitionBase BuildGameMode(string p_Name, IEngineMounter p_TemplateGame, DatabasePartitionBase p_Template,
         IEngineMounter p_SourceGame, DatabasePartitionBase p_Source, string p_Mode, IReadOnlyList<DatabasePartitionBase> p_Parts,
         IReadOnlyDictionary<int, int> p_Fields, TextWriter p_Log);
+
+    /// <summary>
+    /// What <see cref="ComposeGameMode"/> would make a mode of flags and bases of; null when the source's is none, or no
+    /// world of the game has as many.
+    /// </summary>
+    /// <param name="p_Worlds">The sub-worlds of the game's levels, which show how the mode is wired and which vehicles there are.</param>
+    ComposedMode? PlanGameMode(IEngineMounter p_Game, IReadOnlyList<ModeWorld> p_Worlds, IEngineMounter p_SourceGame, DatabasePartitionBase p_Source, string p_Mode, TextWriter p_Log);
+
+    /// <summary>
+    /// A game mode's sub-world made from the mode's own blueprint instead of a level's: wired to flags, bases and the rest as
+    /// most of the game's levels do, on the source's places, with the game's vehicles for the source's.
+    /// Throws <see cref="InvalidDataException"/> when there is no plan for it.
+    /// </summary>
+    /// <param name="p_Lowest">The height of a mesh's lowest point, from its origin, by the mesh's name.</param>
+    DatabasePartitionBase ComposeGameMode(string p_Name, IEngineMounter p_Game, string p_Blueprint, IReadOnlyList<ModeWorld> p_Worlds, IEngineMounter p_SourceGame, DatabasePartitionBase p_Source,
+        string p_Mode, IReadOnlyList<DatabasePartitionBase> p_Parts, Func<string, float?> p_Lowest, TextWriter p_Log);
 }

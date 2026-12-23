@@ -109,6 +109,12 @@ namespace RimeLib.Cmd
             public string Template { get; set; } = "";
             public string TemplateLevel { get; set; } = "";
 
+            /// <summary>The target game's blueprint of the mode, when it is made from that and the template only shows how it is loaded.</summary>
+            public string? Blueprint { get; set; }
+
+            /// <summary>The target game's shader variation databases of the vehicles it has.</summary>
+            public List<string> Variations { get; set; } = new();
+
             /// <summary>The source's sub-world that links the mode's objects, and the layers that hold them, by name in the source's folder.</summary>
             public string Source { get; set; } = "";
             public List<string> Layers { get; set; } = new();
@@ -225,10 +231,12 @@ namespace RimeLib.Cmd
                 yield return Own(s_Like + "/meshvariationdb_win32");
                 yield return new BuildGameModeCommand
                 {
-                    Name = s_Name, TemplateId = TargetGame, Template = s_Like, SourceId = SourceGame, Source = s_SourceFolder + s_Mode.Source, Mode = s_SourceFolder + s_Mode.Mode,
+                    Name = s_Name, TemplateId = TargetGame, Template = s_Mode.Blueprint ?? s_Like, SourceId = SourceGame, Source = s_SourceFolder + s_Mode.Source, Mode = s_SourceFolder + s_Mode.Mode,
                     Parts = List(s_Mode.Layers.Select(p_L => s_TargetFolder.ToLowerInvariant() + p_L)),
                 };
                 yield return new AddVariationEntriesCommand { Partition = s_Like + "/meshvariationdb_win32", Source = s_Mode.TemplateLevel + "/meshvariationdb_win32", Id = TargetGame };
+                foreach (var s_Database in s_Mode.Variations)
+                    yield return new AddVariationEntriesCommand { Partition = s_Like + "/meshvariationdb_win32", Source = s_Database, Id = TargetGame };
                 yield return new DeriveRegistryContainerCommand { Partition = s_Name.ToLowerInvariant(), Id = TargetGame };
                 yield return new CollectDrawnShadersCommand { Id = TargetGame };
                 yield return new BuildBundleContent();

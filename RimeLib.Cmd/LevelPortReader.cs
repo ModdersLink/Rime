@@ -71,7 +71,7 @@ namespace RimeLib.Cmd
 
             var s_Worlds = m_Source.Levels.SubWorlds(s_Level);
             s_Port.Bundles.AddRange(s_Worlds.Select(p_W => new LevelPort.BundlePort { Name = Last(p_W.Bundle) }));
-            ReadMode(s_Port, s_Worlds, p_Mode, p_Setup?.ToLowerInvariant());
+            ReadMode(s_Port, s_Worlds, p_Mode, p_Setup?.ToLowerInvariant(), p_Log);
             // What a bundle's sub-world loads in turn is not converted, or a bundle of the level's own as the modes' is: the
             // game would wait for one that is not there.
             foreach (var s_Bundle in s_Port.Bundles.Where(p_B => m_Source.Has(s_Folder + p_B.Name.ToLowerInvariant())))
@@ -83,7 +83,7 @@ namespace RimeLib.Cmd
             ReadContent(s_Port, s_Folder);
 
             p_Log.WriteLine($"{s_Port.Target}: {string.Join(", ", s_Port.Bundles.Select(p_B => p_B.Name))}; "
-                + $"{string.Join(", ", s_Port.Modes.Select(p_M => $"{p_M.Name} from {p_M.Template} set up by {string.Join(", ", p_M.Setups)}"))}; "
+                + $"{string.Join(", ", s_Port.Modes.Select(p_M => $"{p_M.Name} from {p_M.Blueprint ?? p_M.Template} set up by {string.Join(", ", p_M.Setups)}"))}; "
                 + $"terrain {s_Port.Terrain?.Name ?? "none"}; {s_Port.Roots.Count} mesh(es) its effects throw; "
                 + $"loading music {s_Port.LoadingMusic?.Convert ?? "of the template"}, picture {s_Port.LoadingPicture?.Convert ?? "of the template"}.");
             return s_Port;
@@ -112,7 +112,7 @@ namespace RimeLib.Cmd
         /// The mode: the source's sub-world that holds the sub-worlds of the modes played on the same ground, this one among
         /// them, links it the objects of one of its layers. A mode of flags and bases has layers of its own as well.
         /// </summary>
-        private void ReadMode(LevelPort p_Port, IEnumerable<LevelWorld> p_Worlds, string p_Mode, string? p_Setup)
+        private void ReadMode(LevelPort p_Port, IEnumerable<LevelWorld> p_Worlds, string p_Mode, string? p_Setup, TextWriter p_Log)
         {
             if (p_Setup != null && !m_Target.Has(p_Setup))
                 throw new InvalidDataException($"There is no '{p_Setup}' to set {p_Mode} up by.");
@@ -138,7 +138,9 @@ namespace RimeLib.Cmd
                     throw new InvalidDataException($"'{s_Name}' links nothing to '{s_Found}'.");
 
                 var s_Port = new LevelPort.ModePort { Name = p_Mode, Source = s_Name[s_Folder.Length..], Layers = s_Layers.Select(p_L => p_L[s_Folder.Length..]).ToList(), Mode = Last(s_Found) };
-                FindTemplate(p_Port, s_Port, s_Own == null ? null : m_Source.Levels.Setups(s_Own, m_Source.Open), p_Setup);
+                var s_Needs = s_Own == null ? null : m_Source.Levels.Setups(s_Own, m_Source.Open);
+                if (p_Setup != null || s_Needs?.Fields.Values.Any(p_C => p_C > 1) != true || !Compose(s_Port, s_World, s_Found, p_Log))
+                    FindTemplate(p_Port, s_Port, s_Needs, p_Setup);
                 // The target game's setups take the place of those the source places among a mode's own objects.
                 if (s_Layers.Count > 1)
                     s_Port.Skip = s_Layers.SelectMany(m_Source.Named).Distinct().Where(p_N => m_Source.ContentOf(p_N) == LevelContent.Prefab).Order(StringComparer.Ordinal).ToList();
@@ -160,6 +162,22 @@ namespace RimeLib.Cmd
             }
 
             throw new InvalidDataException($"'{p_Port.Source}' has no {p_Mode}.");
+        }
+
+        /// <summary>Whether a mode is one of flags and bases, which is made from the target game's own blueprint of it.</summary>
+        private bool Compose(LevelPort.ModePort p_Mode, DatabasePartitionBase p_World, string p_Bundle, TextWriter p_Log)
+        {
+            if (!EngineInterfaceRegistry.IsSupported<ILevelComposer>(m_Target.Mounter.GetEngineType()))
+                return false;
+
+            var s_Worlds = BuildGameModeCommand.ModeWorlds(m_Target.Mounter, m_Target.Reader, m_Target.Levels, p_Mode.Name);
+            if (EngineInterfaceRegistry.Create<ILevelComposer>(m_Target.Mounter.GetEngineType()).PlanGameMode(m_Target.Mounter, s_Worlds, m_Source.Mounter, p_World, p_Bundle, p_Log) is not { } s_Plan)
+                return false;
+
+            (p_Mode.Blueprint, p_Mode.Template, p_Mode.TemplateLevel, p_Mode.Setups) = (s_Plan.Blueprint, m_Target.Levels.NameOf(s_Plan.Like.World), s_Plan.Like.Level, s_Plan.Content.ToList());
+            p_Mode.Variations = s_Plan.VehicleWorlds.SelectMany(p_W => new[] { p_W.World.Name, p_W.Level }).Select(p_N => p_N.ToLowerInvariant() + "/meshvariationdb_win32").Distinct()
+                .Where(p_N => p_N != s_Plan.Like.Level + "/meshvariationdb_win32" && m_Target.Has(p_N)).ToList();
+            return true;
         }
 
         /// <summary>

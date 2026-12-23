@@ -17,7 +17,7 @@ using RimeLib.Serialization.Conversion;
 namespace RimeLib.Cmd
 {
     /// <summary>
-    /// The sounds of a converted closure: which of them are whole, and the chunks with their waves' audio,
+    /// The sounds and movies of a converted closure: which of them are whole, and the chunks with their waves' audio,
     /// which both games store in the same codecs and segment layout, and so as they are.
     /// </summary>
     internal sealed class SoundClosure
@@ -108,6 +108,28 @@ namespace RimeLib.Cmd
 
             if (s_Waves > 0)
                 p_Log.WriteLine($"SOUND {s_Waves} wave(s) with {s_Streamed} chunk(s) of {s_Size >> 20} MB in the superbundle, {s_Kept} of them in the bundle too");
+        }
+
+        /// <summary>Adds the chunks of the converted partitions' movies, which both games play in the same codec, to the superbundle, where the game reads one by its id.</summary>
+        public void AddMovies(IEnumerable<DatabasePartitionBase> p_Converted, BundleBuildingContext p_Context, TextWriter p_Log)
+        {
+            var s_SbContext = (SbBuildingContext)p_Context.Parent!;
+            var s_Meta = EngineInterfaceRegistry.Create<IChunkMetaWriter>(s_SbContext.EngineType);
+            foreach (var s_Partition in p_Converted.Where(p_P => Type(p_P) == "MovieTextureAsset"))
+            {
+                T Of<T>(string p_Field) => (T)s_Partition.PrimaryInstance.GetType().GetProperty(p_Field)!.GetValue(s_Partition.PrimaryInstance)!;
+                var s_Hash = (int)RimeLib.Frostbite.Utils.HashQuickLowerCase(s_Partition.Name);
+                foreach (var (s_Id, s_Size) in new[] { (Of<GUID>("ChunkGuid"), Of<uint>("ChunkSize")), (Of<GUID>("SubtitleChunkGuid"), Of<uint>("SubtitleChunkSize")) }.Where(p_C => p_C.Item1 != GUID.Empty))
+                {
+                    if (Problem(s_Id, s_Size) is { } s_Problem)
+                    {
+                        p_Log.WriteLine($"MOVIE {s_Partition.Name} will not play: {s_Problem}");
+                        continue;
+                    }
+                    s_SbContext.AddChunk(s_Id, new MemoryChunk(m_Data[s_Id], s_Meta.Create(s_Hash, null), s_Hash));
+                    p_Log.WriteLine($"MOVIE {s_Partition.Name} with its chunk of {s_Size >> 20} MB in the superbundle");
+                }
+            }
         }
 
         private static string Type(DatabasePartitionBase p_Partition) => p_Partition.PrimaryInstance.GetType().Name;
