@@ -142,6 +142,7 @@ public class HkPhysicsBuilderTest
         var s_Mesh = Assert.IsType<HkpCompressedMeshShape>(Assert.IsType<HkpMoppBvTreeShape>(Only([TwoPartMesh()])).Child);
 
         Assert.Equal([(3ul, 1u), (7ul, 2u)], s_Mesh.BigTriangles.Select(p_T => (p_T.UserData, p_T.Material)));
+        Assert.Equal(3ul, s_Mesh.UserData);
     }
 
     [Fact]
@@ -152,6 +153,7 @@ public class HkPhysicsBuilderTest
 
         Assert.Equal([3ul, 7ul], s_Parts.Select(p_P => p_P.UserData));
         Assert.Equal([3ul, 7ul], s_Parts.Select(p_P => Assert.Single(Assert.IsType<HkpCompressedMeshShape>(p_P.Child).BigTriangles).UserData));
+        Assert.Equal([3ul, 7ul], s_Parts.Select(p_P => p_P.Child!.UserData));
     }
 
     [Fact]
