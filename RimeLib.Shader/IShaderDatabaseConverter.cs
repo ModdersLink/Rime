@@ -22,11 +22,24 @@ namespace RimeLib.Shader
     /// </param>
     public sealed record TranslatedShader(string Name, uint SourceKey, int SourceSolution, uint TemplateKey,
         string RenderPath, IReadOnlyDictionary<int, TranslatedPixelShader> Pixels,
-        IReadOnlyList<(byte[] Target, TranslatedPixelShader Pixel)>? Lightmapped = null);
+        IReadOnlyList<(byte[] Target, TranslatedPixelShader Pixel)>? Lightmapped = null)
+    {
+        /// <summary>The vertex declarations to give it solutions for; null for all its template has.</summary>
+        public IReadOnlySet<uint>? Draws { get; init; }
+    }
+
+    /// <summary>A render path got more solutions than a shader database numbers.</summary>
+    public sealed class TooManySolutionsException() : InvalidOperationException("More solutions than a shader database can index.");
 
     /// <summary>Converts shaders of this engine's shader databases to another engine's.</summary>
     public interface IShaderDatabaseConverter : IEngineInterface
     {
+        /// <summary>
+        /// Whether a pixel shader of this engine writes the g-buffer: all its targets, or the first ones with the packed
+        /// normal, as plants and rubble do that leave their lighting to the engine's defaults. A transparent one writes light.
+        /// </summary>
+        bool WritesGBuffer(ShaderSolutionPixel p_Pixel);
+
         /// <summary>
         /// A shader database of the target's engine holding the given shaders of this engine's
         /// database, each under its name in the target. Each takes the type and solution states of
@@ -52,10 +65,10 @@ namespace RimeLib.Shader
         /// <param name="p_MoreTemplates">
         /// The target's other shaderdb resources holding the templates: their solutions for states the first has none
         /// for are added too, each with the translation of the first's solution whose pixel shader is the same, or its
-        /// own lightmapped one's.
+        /// own lightmapped one's. Read one at a time.
         /// </param>
         byte[] ConvertTranslated(byte[] p_Source, IReadOnlyList<TranslatedShader> p_Shaders, byte[] p_Template, EngineType p_Target,
-            Func<string, string> p_MoveName, TextWriter p_Log, IReadOnlyList<byte[]>? p_MoreTemplates = null, Func<uint, bool>? p_Used = null);
+            Func<string, string> p_MoveName, TextWriter p_Log, IEnumerable<byte[]>? p_MoreTemplates = null, Func<uint, bool>? p_Used = null);
 
         /// <summary>
         /// A shader database of the target's engine holding each see-through shader under its name with its own

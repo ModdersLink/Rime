@@ -51,7 +51,6 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             }
 
             var s_Name = Name.ToLowerInvariant();
-            var s_Sw = System.Diagnostics.Stopwatch.StartNew();
 
             // A cached build for the same inputs: this bundle's partitions, the meshes the mesh variation databases cover
             // (what is drawn through them changes with those, not with the partitions' names) and what the others draw.
@@ -83,7 +82,6 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             }
 
             var s_Index = ShaderDatabaseIndex.Get(s_Mounter);
-            p_Writer.WriteLine($"[t] index {s_Sw.Elapsed.TotalSeconds:0.0} s");
             var s_Builder = s_Index.Builder;
             if (s_Index.Databases.Count == 0)
             {
@@ -97,7 +95,6 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
             var s_Partitions = s_BundleContext.GetPartitions().Keys.Select(p_N => p_N.ToLowerInvariant()).ToHashSet();
             var s_Used = DrawnShaders.Of(s_BundleContext, s_Mounter, s_BaseContext.PartitionsOf(s_Mounter).Reader, s_Index.IsShader);
-            p_Writer.WriteLine($"[t] drawn {s_Sw.Elapsed.TotalSeconds:0.0} s");
             var s_Others = s_SbContext.DrawnShaders.Where(p_N => !s_Used.Contains(p_N)).ToHashSet();
             s_Used.UnionWith(s_Others);
 
@@ -128,7 +125,6 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             p_Writer.WriteLine($"{s_Shaders.Count} shader(s): {s_Used.Count - s_Others.Count} the bundle's content draws with, {s_Others.Count} other bundles' content draws with, " +
                 $"{s_DefaultNames.Count} the engine's, {s_Generated.Count} named after a bundle partition.");
 
-            p_Writer.WriteLine($"[t] defaults {s_Sw.Elapsed.TotalSeconds:0.0} s");
             // The merge reads only what it is given: the sources in order, the shaders, the options. A database holding
             // none of the shaders adds nothing, except the empty database of a render path it is the first to have
             // (the merge starts each render path's output from the first source with it), so only those are read.
@@ -141,25 +137,9 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                     s_Paths.UnionWith(p_S.RenderPaths);
                 return s_NewPath || p_S.Keys.Overlaps(s_WantedKeys);
             }).ToList();
-            p_Writer.WriteLine($"[t] sources: {s_Read.Count} of {s_Sources.Count} hold a shader it needs or start a render path");
-            // and a merge already made from the same: kept by those inputs ("v2": pixel programs are regenerated)
-            var s_BuildKey = BuildCache.Key("shaderdb-merge", new[] { "v2", AllSolutions.ToString() }
-                .Concat(s_Read.Select(p_S => p_S.Name)).Append("--").Concat(s_Shaders));
-            byte[] s_Data;
-            List<string> s_Missing;
-            if (BuildCache.Has(s_BuildKey, "data", "missing"))
-            {
-                s_Data = BuildCache.ReadBytes(s_BuildKey!, "data");
-                s_Missing = BuildCache.ReadLines(s_BuildKey!, "missing").ToList();
-                p_Writer.WriteLine("merge from the build cache");
-            }
-            else
-            {
-                s_Data = s_Builder.Build(s_Read.Select(p_S => p_S.Load), s_Shaders, AllSolutions, p_Writer, out s_Missing);
-                BuildCache.Write(s_BuildKey, "data", s_Data);
-                BuildCache.Write(s_BuildKey, "missing", s_Missing);
-            }
-            p_Writer.WriteLine($"[t] build {s_Sw.Elapsed.TotalSeconds:0.0} s");
+            p_Writer.WriteLine($"{s_Read.Count} of {s_Sources.Count} mounted database(s) hold a shader it needs or start a render path.");
+            var s_Data = KeptShaderDatabases.Build(s_Builder, s_Read.Select(p_S => KeptShaderDatabases.Source.Of(s_Index, p_S.Name, p_S.Load)).ToList(), s_Shaders, AllSolutions, p_Writer,
+                out var s_Missing);
             foreach (var s_Shader in s_Missing)
                 p_Writer.WriteLine($"  NO SOURCE {s_Shader}");
 

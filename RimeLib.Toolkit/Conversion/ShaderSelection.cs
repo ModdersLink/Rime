@@ -35,6 +35,7 @@ public sealed class SolutionLayouts(Func<ShaderDeclarations> p_Declarations, Fun
     private readonly Dictionary<GUID, uint?> m_Keys = new();
     private readonly Dictionary<uint, VertexLayout?> m_Layouts = new();
     private readonly Dictionary<uint, VertexLayout?> m_InstancedLayouts = new();
+    private readonly Dictionary<(uint Shader, int? Skinning, int? Instancing), IReadOnlyList<VertexLayout>> m_ByShader = new();
 
     /// <summary>Whether the shader has a solution for the declaration with the skinning method (any where null).</summary>
     public bool Draws(InstanceRef p_Shader, uint p_Declaration, int? p_Skinning, int? p_Instancing = null) =>
@@ -109,19 +110,82 @@ public sealed class SolutionLayouts(Func<ShaderDeclarations> p_Declarations, Fun
     /// The one-stream layouts of the declarations the shader has solutions for with the skinning method (any
     /// where null), in hash order.
     /// </summary>
-    private IEnumerable<VertexLayout> Layouts(InstanceRef p_Shader, int? p_Skinning, int? p_Instancing)
+    private IReadOnlyList<VertexLayout> Layouts(InstanceRef p_Shader, int? p_Skinning, int? p_Instancing)
     {
         if (Key(p_Shader) is not { } s_Key || !Declarations.ByShader.TryGetValue(s_Key, out var s_Hashes))
-            yield break;
+            return [];
 
-        foreach (var s_Hash in s_Hashes.Order())
+        if (!m_ByShader.TryGetValue((s_Key, p_Skinning, p_Instancing), out var s_Layouts))
         {
-            if (!Declarations.Draws(s_Key, s_Hash, p_Skinning, p_Instancing))
-                continue;
-
-            if (Layout(s_Hash, p_Instancing != null) is { } s_Layout)
-                yield return s_Layout;
+            m_ByShader[(s_Key, p_Skinning, p_Instancing)] = s_Layouts = s_Hashes.Order().Where(p_H => Declarations.Draws(s_Key, p_H, p_Skinning, p_Instancing))
+                .Select(p_H => Layout(p_H, p_Instancing != null)).OfType<VertexLayout>().ToList();
         }
+
+        return s_Layouts;
+    }
+}
+
+/// <summary>
+/// How many of a shader's subsets a target shader draws. Every target shader is asked, some many times, and most subsets
+/// are alike in all that decides it: each kind of them is looked at once per target shader.
+/// </summary>
+internal sealed class SubsetsDrawn
+{
+    private readonly SolutionLayouts m_Declarations;
+    private readonly List<(ConvertedSubset Subset, int Count)> m_Kinds;
+    private readonly Dictionary<InstanceRef, int> m_AsTheyAre = new();
+    private readonly Dictionary<InstanceRef, (int Fitting, int Reached)> m_Repacked = new();
+
+    public SubsetsDrawn(SolutionLayouts p_Declarations, IEnumerable<ConvertedSubset> p_Subsets)
+    {
+        m_Declarations = p_Declarations;
+        m_Kinds = p_Subsets.GroupBy(p_S => (p_S.Declaration, p_S.Skinning, p_S.Instancing, p_S.Repackable, VertexLayout.OneStream(p_S.Subset)))
+            .Select(p_G => (p_G.First(), p_G.Count())).ToList();
+        Count = m_Kinds.Sum(p_K => p_K.Count);
+    }
+
+    public int Count { get; }
+
+    /// <summary>Those it draws as they are.</summary>
+    public int AsTheyAre(InstanceRef p_StandIn)
+    {
+        if (!m_AsTheyAre.TryGetValue(p_StandIn, out var s_Drawn))
+            m_AsTheyAre[p_StandIn] = s_Drawn = m_Kinds.Where(p_K => m_Declarations.Draws(p_StandIn, p_K.Subset)).Sum(p_K => p_K.Count);
+        return s_Drawn;
+    }
+
+    /// <summary>Those it draws as they are or with the same elements in another stride.</summary>
+    public int Fitting(InstanceRef p_StandIn) => Repacked(p_StandIn).Fitting;
+
+    /// <summary>Those it draws as they are or repacked to any layout it has a solution for.</summary>
+    public int Reached(InstanceRef p_StandIn) => Repacked(p_StandIn).Reached;
+
+    /// <summary>
+    /// A stand-in draws a subset it reaches at all before one it draws as it is: one with no solution for a
+    /// subset's skinning method cannot be repacked to one either.
+    /// </summary>
+    public long Score(InstanceRef p_StandIn) => (long)Reached(p_StandIn) * 100000 + Fitting(p_StandIn);
+
+    private (int Fitting, int Reached) Repacked(InstanceRef p_StandIn)
+    {
+        if (m_Repacked.TryGetValue(p_StandIn, out var s_Known))
+            return s_Known;
+
+        var (s_Fitting, s_Reached) = (0, 0);
+        foreach (var (s_Subset, s_Count) in m_Kinds)
+        {
+            if (m_Declarations.Draws(p_StandIn, s_Subset) || s_Subset.Repackable && m_Declarations.Fits(p_StandIn, s_Subset) != null)
+            {
+                s_Fitting += s_Count;
+                s_Reached += s_Count;
+            }
+            else if (s_Subset.Repackable && m_Declarations.Closest(p_StandIn, s_Subset) != null)
+            {
+                s_Reached += s_Count;
+            }
+        }
+
+        return m_Repacked[p_StandIn] = (s_Fitting, s_Reached);
     }
 }
 
@@ -264,7 +328,7 @@ public static class ShaderSelection
             if (p_In.Carried.Contains(s_Shader))
                 continue;
 
-            var s_Subsets = p_Subsets[s_Shader].ToList();
+            var s_Subsets = new SubsetsDrawn(p_In.Declarations, p_Subsets[s_Shader]);
             if (p_In.IsTargetOwn(s_Shader))
                 PickOverOwn(p_In, p_Choices, s_Shader, s_Parameters, s_Subsets);
             else
@@ -272,20 +336,22 @@ public static class ShaderSelection
         }
 
         foreach (var (s_Shader, s_Pick) in p_Choices.Picks)
-            p_Choices.FirstPicks.Add((s_Shader, s_Pick, Draws(p_In.Declarations, s_Pick.Shader, p_Subsets[s_Shader]), p_Subsets[s_Shader].Count()));
+        {
+            var s_Subsets = new SubsetsDrawn(p_In.Declarations, p_Subsets[s_Shader]);
+            p_Choices.FirstPicks.Add((s_Shader, s_Pick, s_Subsets.Fitting(s_Pick.Shader), s_Subsets.Count));
+        }
     }
 
     /// <summary>The target's own shader stays unless a stand-in draws more of its subsets.</summary>
     private static void PickOverOwn(ShaderCandidates p_In, ShaderChoices p_Choices, InstanceRef p_Shader, ShaderParameters p_Parameters,
-        IReadOnlyList<ConvertedSubset> p_Subsets)
+        SubsetsDrawn p_Subsets)
     {
-        var s_Declarations = p_In.Declarations;
-        var s_Own = Reached(s_Declarations, p_Shader, p_Subsets);
+        var s_Own = p_Subsets.Reached(p_Shader);
         if (s_Own == p_Subsets.Count)
             return;
 
-        var s_Better = Pool(p_In, p_Shader, p_Parameters).Choose(p_Parameters, p_S => Reached(s_Declarations, p_S, p_Subsets));
-        if (s_Better == null || Reached(s_Declarations, s_Better.Shader, p_Subsets) <= s_Own)
+        var s_Better = Pool(p_In, p_Shader, p_Parameters).Choose(p_Parameters, p_S => p_Subsets.Reached(p_S));
+        if (s_Better == null || p_Subsets.Reached(s_Better.Shader) <= s_Own)
             return;
 
         p_Choices.Picks[p_Shader] = s_Better;
@@ -294,16 +360,15 @@ public static class ShaderSelection
     }
 
     private static void PickStandIn(ShaderCandidates p_In, ShaderChoices p_Choices, InstanceRef p_Shader, ShaderParameters p_Parameters,
-        IReadOnlyList<ConvertedSubset> p_Subsets)
+        SubsetsDrawn p_Subsets)
     {
-        var s_Declarations = p_In.Declarations;
         var s_From = Pool(p_In, p_Shader, p_Parameters);
         if (p_In.IsVolume(p_Shader) && PickVolume(p_In, p_Choices, p_Shader, p_Parameters, p_Subsets))
             return;
 
         var s_Chosen = MostReaching(p_In, p_Shader, p_Parameters, p_Subsets, s_From);
-        var s_ChosenScore = s_Chosen == null ? 0 : Score(s_Declarations, s_Chosen.Shader, p_Subsets);
-        if (p_In.EarlierTranslation(p_Shader, p_Parameters) is { } s_Earlier && Score(s_Declarations, s_Earlier.Shader, p_Subsets) >= s_ChosenScore)
+        var s_ChosenScore = s_Chosen == null ? 0 : p_Subsets.Score(s_Chosen.Shader);
+        if (p_In.EarlierTranslation(p_Shader, p_Parameters) is { } s_Earlier && p_Subsets.Score(s_Earlier.Shader) >= s_ChosenScore)
         {
             // An earlier bundle translated the shader onto this stand-in: the database holds that entry under
             // the shader's name, so this bundle's meshes are fitted to the same stand-in and draw with it.
@@ -325,7 +390,7 @@ public static class ShaderSelection
         if (p_Choices.Picks.TryGetValue(p_Shader, out var s_Picked))
         {
             p_Choices.Picks[p_Shader] = Translatable(p_In, p_Choices, p_Shader, p_Parameters, s_Picked,
-                p_S => Score(s_Declarations, p_S, p_Subsets), p_S => Reached(s_Declarations, p_S, p_Subsets));
+                p_Subsets.Score, p_Subsets.Reached);
         }
     }
 
@@ -334,13 +399,12 @@ public static class ShaderSelection
     /// that reaches all of them.
     /// </summary>
     private static bool PickVolume(ShaderCandidates p_In, ShaderChoices p_Choices, InstanceRef p_Shader, ShaderParameters p_Parameters,
-        IReadOnlyList<ConvertedSubset> p_Subsets)
+        SubsetsDrawn p_Subsets)
     {
-        var s_Declarations = p_In.Declarations;
-        if (p_In.Volumes.ChooseDrawing(p_Parameters, p_S => Score(s_Declarations, p_S, p_Subsets)) is not { } s_OfVolume)
+        if (p_In.Volumes.ChooseDrawing(p_Parameters, p_Subsets.Score) is not { } s_OfVolume)
             return false;
 
-        var s_Reached = Reached(s_Declarations, s_OfVolume.Shader, p_Subsets);
+        var s_Reached = p_Subsets.Reached(s_OfVolume.Shader);
         p_Choices.Volumes.Add((p_Shader, s_OfVolume, s_Reached, p_Subsets.Count));
         if (s_Reached != p_Subsets.Count)
             return false;
@@ -355,20 +419,19 @@ public static class ShaderSelection
     /// mesh's skinning, say), any shader of the kind that reaches more, the most alike of those.
     /// </summary>
     private static ShaderStandIn? MostReaching(ShaderCandidates p_In, InstanceRef p_Shader, ShaderParameters p_Parameters,
-        IReadOnlyList<ConvertedSubset> p_Subsets, ShaderStandIns p_From)
+        SubsetsDrawn p_Subsets, ShaderStandIns p_From)
     {
-        var s_Declarations = p_In.Declarations;
-        var s_Chosen = p_From.Choose(p_Parameters, p_S => Score(s_Declarations, p_S, p_Subsets));
-        var s_ChosenReached = s_Chosen == null ? 0 : Reached(s_Declarations, s_Chosen.Shader, p_Subsets);
+        var s_Chosen = p_From.Choose(p_Parameters, p_Subsets.Score);
+        var s_ChosenReached = s_Chosen == null ? 0 : p_Subsets.Reached(s_Chosen.Shader);
         if (s_Chosen != null && s_ChosenReached == p_Subsets.Count)
             return s_Chosen;
 
-        var s_OfKind = p_In.OfKind(p_Shader).ChooseDrawing(p_Parameters, p_S => Score(s_Declarations, p_S, p_Subsets));
-        var s_Reaching = s_OfKind != null && Reached(s_Declarations, s_OfKind.Shader, p_Subsets) == p_Subsets.Count
+        var s_OfKind = p_In.OfKind(p_Shader).ChooseDrawing(p_Parameters, p_Subsets.Score);
+        var s_Reaching = s_OfKind != null && p_Subsets.Reached(s_OfKind.Shader) == p_Subsets.Count
             ? s_OfKind
-            : p_In.AnyMesh.ChooseDrawing(p_Parameters, p_S => Score(s_Declarations, p_S, p_Subsets));
+            : p_In.AnyMesh.ChooseDrawing(p_Parameters, p_Subsets.Score);
 
-        return s_Reaching != null && Reached(s_Declarations, s_Reaching.Shader, p_Subsets) > s_ChosenReached ? s_Reaching : s_Chosen;
+        return s_Reaching != null && p_Subsets.Reached(s_Reaching.Shader) > s_ChosenReached ? s_Reaching : s_Chosen;
     }
 
     /// <summary>
@@ -433,7 +496,7 @@ public static class ShaderSelection
                 continue;
 
             if (!p_In.IsTargetOwn(s_Shader) && p_In.Used.TryGetValue(s_Shader, out var s_Bound))
-                Repick(p_In, p_Choices, s_Shader, s_Bound.Parameters, s_Group.ToList());
+                Repick(p_In, p_Choices, s_Shader, s_Bound.Parameters, new SubsetsDrawn(s_Declarations, s_Group));
 
             var s_DrawnWith = DrawnWith(p_Choices, s_Shader);
             foreach (var s_Subset in s_Group.Where(p_S => p_S.Variation))
@@ -451,28 +514,25 @@ public static class ShaderSelection
     }
 
     private static void Repick(ShaderCandidates p_In, ShaderChoices p_Choices, InstanceRef p_Shader, ShaderParameters p_Parameters,
-        IReadOnlyList<ConvertedSubset> p_Subsets)
+        SubsetsDrawn p_Subsets)
     {
-        var s_Declarations = p_In.Declarations;
-        int DrawnBy(InstanceRef p_StandIn) => p_Subsets.Count(p_S => s_Declarations.Draws(p_StandIn, p_S));
-
-        var s_Current = p_Choices.Picks.TryGetValue(p_Shader, out var s_Was) ? DrawnBy(s_Was.Shader) : -1;
+        var s_Current = p_Choices.Picks.TryGetValue(p_Shader, out var s_Was) ? p_Subsets.AsTheyAre(s_Was.Shader) : -1;
         if (s_Current >= p_Subsets.Count)
             return;
 
         var s_From = Pool(p_In, p_Shader, p_Parameters);
-        var s_Best = s_From.Choose(p_Parameters, p_S => DrawnBy(p_S));
-        var s_BestDrawn = s_Best == null ? 0 : DrawnBy(s_Best.Shader);
+        var s_Best = s_From.Choose(p_Parameters, p_S => p_Subsets.AsTheyAre(p_S));
+        var s_BestDrawn = s_Best == null ? 0 : p_Subsets.AsTheyAre(s_Best.Shader);
         if ((s_Best == null || s_BestDrawn < p_Subsets.Count) &&
-            p_In.AnyMesh.ChooseDrawing(p_Parameters, p_S => DrawnBy(p_S)) is { } s_Any && DrawnBy(s_Any.Shader) > s_BestDrawn)
+            p_In.AnyMesh.ChooseDrawing(p_Parameters, p_S => p_Subsets.AsTheyAre(p_S)) is { } s_Any && p_Subsets.AsTheyAre(s_Any.Shader) > s_BestDrawn)
             s_Best = s_Any;
 
-        if (s_Best == null || DrawnBy(s_Best.Shader) <= s_Current)
+        if (s_Best == null || p_Subsets.AsTheyAre(s_Best.Shader) <= s_Current)
             return;
 
-        s_Best = Translatable(p_In, p_Choices, p_Shader, p_Parameters, s_Best, p_S => DrawnBy(p_S), DrawnBy);
+        s_Best = Translatable(p_In, p_Choices, p_Shader, p_Parameters, s_Best, p_S => p_Subsets.AsTheyAre(p_S), p_Subsets.AsTheyAre);
         if (s_Was != null)
-            p_Choices.Repicks.Add((p_Shader, s_Was.Shader, s_Current, s_Best.Shader, DrawnBy(s_Best.Shader), p_Subsets.Count));
+            p_Choices.Repicks.Add((p_Shader, s_Was.Shader, s_Current, s_Best.Shader, p_Subsets.AsTheyAre(s_Best.Shader), p_Subsets.Count));
 
         p_Choices.Picks[p_Shader] = s_Best;
         p_Choices.Alike[p_Shader] = s_From.Choose(p_Parameters)?.Shader ?? s_Best.Shader;
@@ -510,25 +570,6 @@ public static class ShaderSelection
 
     private static ShaderStandIns Pool(ShaderCandidates p_In, InstanceRef p_Shader, ShaderParameters p_Parameters) =>
         p_In.OfKind(p_Shader).Choose(p_Parameters) != null ? p_In.OfKind(p_Shader) : p_In.AnyMesh;
-
-    // Of the alike stand-ins the one with a declaration of most subsets' elements is taken.
-    private static bool Fits(SolutionLayouts p_Declarations, InstanceRef p_StandIn, ConvertedSubset p_Subset) =>
-        p_Declarations.Draws(p_StandIn, p_Subset) || p_Subset.Repackable && p_Declarations.Fits(p_StandIn, p_Subset) != null;
-
-    private static int Draws(SolutionLayouts p_Declarations, InstanceRef p_StandIn, IEnumerable<ConvertedSubset> p_Subsets) =>
-        p_Subsets.Count(p_S => Fits(p_Declarations, p_StandIn, p_S));
-
-    // Whether a subset draws with a shader as it is or repacked to any layout the shader has a solution for.
-    private static bool Reaches(SolutionLayouts p_Declarations, InstanceRef p_StandIn, ConvertedSubset p_Subset) =>
-        Fits(p_Declarations, p_StandIn, p_Subset) || p_Subset.Repackable && p_Declarations.Closest(p_StandIn, p_Subset) != null;
-
-    private static int Reached(SolutionLayouts p_Declarations, InstanceRef p_StandIn, IEnumerable<ConvertedSubset> p_Subsets) =>
-        p_Subsets.Count(p_S => Reaches(p_Declarations, p_StandIn, p_S));
-
-    // A stand-in draws a subset it reaches at all before one it draws as it is: one with no solution for a
-    // subset's skinning method cannot be repacked to one either.
-    private static long Score(SolutionLayouts p_Declarations, InstanceRef p_StandIn, IEnumerable<ConvertedSubset> p_Subsets) =>
-        (long)Reached(p_Declarations, p_StandIn, p_Subsets) * 100000 + Draws(p_Declarations, p_StandIn, p_Subsets);
 
     // A stand-in the shader does not translate onto would draw as it is, a weapon's shader on a flight of
     // stairs: the next best that draws as many of the subsets and takes the translation, where there is one.

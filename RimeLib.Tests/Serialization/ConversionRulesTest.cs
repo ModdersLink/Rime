@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Linq;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
@@ -138,14 +138,42 @@ public class ConversionRulesTest
     }
 
     [Theory]
-    [InlineData(true, true, true)]
-    [InlineData(true, false, false)]
-    [InlineData(false, true, false)]
-    public void HidesALightThatOnlyBounces(bool p_Visible, bool p_Direct, bool p_Shown)
+    [InlineData(true, true, true, true)]
+    [InlineData(true, false, true, true)]
+    [InlineData(true, false, false, false)]
+    [InlineData(false, true, true, false)]
+    public void ShowsALightThatBouncesOrShines(bool p_Visible, bool p_Direct, bool p_Bounces, bool p_Shown)
     {
-        var s_Light = new fb.WorldRender.PointLightEntityData { InstanceId = new DataContainerId.Guid(s_Primary), Visible = p_Visible, DirectLightEnable = p_Direct };
+        var s_Light = new fb.WorldRender.PointLightEntityData { InstanceId = new DataContainerId.Guid(s_Primary), Visible = p_Visible, DirectLightEnable = p_Direct, EnlightenEnable = p_Bounces };
 
         Assert.Equal(p_Shown, Assert.IsType<fb.PointLightEntityData>(Conversion().Convert(Partition(s_Light)).PrimaryInstance).Visible);
+    }
+
+    [Fact]
+    public void KeepsTheExposureLimits()
+    {
+        var s_Tonemap = new fb.Render.TonemapComponentData { InstanceId = new DataContainerId.Guid(s_Primary), MaxExposure = 3, MinExposure = 1 };
+
+        var s_Converted = Assert.IsType<fb.TonemapComponentData>(Conversion().Convert(Partition(s_Tonemap)).PrimaryInstance);
+
+        Assert.Equal((3f, 1f), (s_Converted.MaxExposure, s_Converted.MinExposure));
+    }
+
+    [Fact]
+    public void GivesALightThatOnlyBouncesItsBounceAndAlmostNoDirectLight()
+    {
+        var s_Light = new fb.WorldRender.PointLightEntityData
+        {
+            InstanceId = new DataContainerId.Guid(s_Primary), DirectLightEnable = false, EnlightenEnable = true, Intensity = 10, Radius = 5,
+            Color = new fb.Core.Vec3 { x = 0.36f, y = 0.24f, z = 0.07f }, EnlightenColorScale = new fb.Core.Vec3 { x = 1, y = 1, z = 1 },
+        };
+
+        var s_Converted = Assert.IsType<fb.PointLightEntityData>(Conversion().Convert(Partition(s_Light)).PrimaryInstance);
+
+        Assert.Equal(fb.EnlightenColorMode.EnlightenColorMode_Override, s_Converted.EnlightenColorMode);
+        Assert.Equal((3.6f, 2.4f, 0.7f), (MathF.Round(s_Converted.EnlightenColorScale.x, 3), MathF.Round(s_Converted.EnlightenColorScale.y, 3), MathF.Round(s_Converted.EnlightenColorScale.z, 3)));
+        var s_Direct = s_Converted.Intensity * s_Converted.Radius * MathF.Sqrt(0.36f * 0.36f + 0.24f * 0.24f + 0.07f * 0.07f);
+        Assert.Equal(0.01f, s_Direct, 4);
     }
 
     [Fact]

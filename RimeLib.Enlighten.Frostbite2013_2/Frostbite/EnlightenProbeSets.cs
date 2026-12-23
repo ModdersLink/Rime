@@ -41,7 +41,7 @@ public class EnlightenProbeSets
         {
             s_Reader.Seek(s_Offset + (long)i * c_SetSize + c_SetFields, SeekOrigin.Begin);
             var s_Set = Read(s_Reader);
-            if (s_Set.GlobalOffset != s_Probes || s_Set.Indirection!.Exists(p_I => p_I >= s_Set.ProbeCount))
+            if (s_Set.GlobalOffset != s_Probes || s_Set.StaticProbeSet == 0 && s_Set.Indirection!.Exists(p_I => p_I >= s_Set.ProbeCount))
                 throw new InvalidDataException($"probe set {i} does not follow the one before it");
 
             s_Probes += s_Set.ProbeCount;

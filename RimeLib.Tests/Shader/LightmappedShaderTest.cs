@@ -128,8 +128,8 @@ public class LightmappedShaderTest
         Assert.Equal(new Dictionary<int, int> { [1] = 3, [2] = 4, [3] = 5, [4] = 6 }, s_Translated!.Textures.OrderBy(p_T => p_T.Key).ToDictionary());
         Assert.Equal(new Dictionary<int, int> { [0] = 1 }, s_Translated.Samplers.ToDictionary());
         Assert.Empty(s_Translated.Passed);
-        // Read where the target reads it, with the smoothness and the specular on the target's scale.
+        // Read where the target reads it, with the smoothness on the target's scale.
         PixelPrograms.AssertComputesAs(PixelPrograms.Compile(Target(p_Inputs, p_Transform, p_Translation, p_Uv, 3, 1, 1, 0,
-            "static const float smoothness = 0.5, specular = asfloat(0x3eb15cacu);")), s_Translated.Bytecode);
+            "static const float smoothness = asfloat(0x3f99999au), specular = 1;")), s_Translated.Bytecode);
     }
 }

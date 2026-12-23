@@ -23,7 +23,7 @@ internal static class PatchedBundleCache
 {
     private const long c_Budget = 1L << 30;
     private const long c_MaxBundle = 256L << 20;
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<byte[]?>> s_Bundles = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<SpooledBytes?>> s_Bundles = new();
     private static long s_Size;
 
     public static RimeReader? Open(SuperbundleEntry p_Sb, BundleManifest p_Bundle, Endianness p_FileEndianness, Endianness p_PatchEndianness, long p_Seek, long p_Length)
@@ -32,12 +32,12 @@ internal static class PatchedBundleCache
             return null;
 
         var s_Key = $"{p_Sb.Path}|{p_Bundle.ContainedBundle.Offset}|{p_Bundle.PatchBundle.Offset}|{p_PatchEndianness}";
-        var s_Lazy = s_Bundles.GetOrAdd(s_Key, _ => new Lazy<byte[]?>(() => RebuildKept(p_Sb, p_Bundle, p_FileEndianness, p_PatchEndianness)));
+        var s_Lazy = s_Bundles.GetOrAdd(s_Key, _ => new Lazy<SpooledBytes?>(() => RebuildKept(p_Sb, p_Bundle, p_FileEndianness, p_PatchEndianness)));
         var s_Data = s_Lazy.Value;
         if (s_Data == null || p_Seek + p_Length > s_Data.Length)
             return null;
 
-        return new RimeReader(new MemoryStream(s_Data, (int)p_Seek, (int)p_Length, false), p_PatchEndianness);
+        return new RimeReader(s_Data.Open(p_Seek, p_Length), p_PatchEndianness);
     }
 
     // entries of the patched bundles the whole-bundle cache doesn't hold (too big, or not rebuilt): each read replays the
@@ -45,7 +45,7 @@ internal static class PatchedBundleCache
     // build) is kept, by where it is, once read. Bounded like the bundles: dropped whole past the budget
     private const long c_EntryBudget = 512L << 20;
     private const long c_MaxEntry = 8L << 20;
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte[]> s_Entries = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SpooledBytes> s_Entries = new();
     private static long s_EntrySize;
 
     /// <summary>A patched entry read through <paramref name="p_Open"/> (a reader over just the entry, which it disposes),
@@ -58,9 +58,13 @@ internal static class PatchedBundleCache
         var s_Key = $"{p_Sb.Path}|{p_Bundle.ContainedBundle.Offset}|{p_Bundle.PatchBundle!.Offset}|{p_Seek}|{p_Length}|{p_Endianness}";
         if (!s_Entries.TryGetValue(s_Key, out var s_Data))
         {
-            using (var s_Reader = p_Open()) s_Data = s_Reader.ReadBytes((int)p_Length);
-            if (s_Data.Length != p_Length)
-                return null;
+            using (var s_Reader = p_Open())
+            {
+                var s_Read = s_Reader.ReadBytes((int)p_Length);
+                if (s_Read.Length != p_Length)
+                    return null;
+                s_Data = new SpooledBytes(s_Read);
+            }
             if (System.Threading.Interlocked.Add(ref s_EntrySize, s_Data.Length) > c_EntryBudget)
             {
                 s_Entries.Clear();
@@ -69,12 +73,16 @@ internal static class PatchedBundleCache
             s_Entries[s_Key] = s_Data;
         }
 
-        return new RimeReader(new MemoryStream(s_Data, false), p_Endianness);
+        return new RimeReader(s_Data.Open(), p_Endianness);
     }
 
     /// <summary>The patched bundle rebuilt whole, not kept (null if it can't be): for reading every entry of a bundle
     /// once, whatever its size.</summary>
-    internal static byte[]? Rebuild(SuperbundleEntry p_Sb, BundleManifest p_Bundle, Endianness p_FileEndianness, Endianness p_PatchEndianness)
+    internal static byte[]? Rebuild(SuperbundleEntry p_Sb, BundleManifest p_Bundle, Endianness p_FileEndianness, Endianness p_PatchEndianness) =>
+        Rebuild(p_Sb, p_Bundle, p_FileEndianness, p_PatchEndianness, p_R => p_R.ReadBytes((int)p_R.Length));
+
+    private static T? Rebuild<T>(SuperbundleEntry p_Sb, BundleManifest p_Bundle, Endianness p_FileEndianness, Endianness p_PatchEndianness,
+        Func<RimeReader, T> p_Read) where T : class
     {
         try
         {
@@ -85,7 +93,7 @@ internal static class PatchedBundleCache
             s_Patch.Seek(p_Bundle.PatchBundle!.Offset, SeekOrigin.Begin);
             s_Patch = new LimitedRimeReader(s_Patch, p_Bundle.PatchBundle.Size);
             using var s_Reader = new RimePatchReader(s_Base, s_Patch, p_PatchEndianness);
-            return s_Reader.ReadBytes((int)s_Reader.Length);
+            return p_Read(s_Reader);
         }
         catch
         {
@@ -93,9 +101,9 @@ internal static class PatchedBundleCache
         }
     }
 
-    private static byte[]? RebuildKept(SuperbundleEntry p_Sb, BundleManifest p_Bundle, Endianness p_FileEndianness, Endianness p_PatchEndianness)
+    private static SpooledBytes? RebuildKept(SuperbundleEntry p_Sb, BundleManifest p_Bundle, Endianness p_FileEndianness, Endianness p_PatchEndianness)
     {
-        var s_Data = Rebuild(p_Sb, p_Bundle, p_FileEndianness, p_PatchEndianness);
+        var s_Data = Rebuild(p_Sb, p_Bundle, p_FileEndianness, p_PatchEndianness, p_R => new SpooledBytes(p_R, p_R.Length));
         if (s_Data == null) return null;
         if (System.Threading.Interlocked.Add(ref s_Size, s_Data.Length) > c_Budget)
         {

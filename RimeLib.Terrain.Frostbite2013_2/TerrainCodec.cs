@@ -49,6 +49,9 @@ public class TerrainCodec : Frostbite2_0.TerrainCodec
         };
 
         var s_Layers = new TerrainLayers { Settings = DecodeSettings(s_Tree, s_Heights) };
+        // Frostbite 2013's heightfield has no crop width (it holds PhysicsAdditionalLevelCount there): its physics covers
+        // the whole root. Left at 0, Frostbite 2's HeightfieldGrid divides by a crop factor of 0 and the level fails to load.
+        s_Layers.Settings.PhysicsCropWidth = -1;
         var s_HasHoles = false;
         foreach (var s_Node in Walk<HeightfieldTreeNode>(s_Root))
         {

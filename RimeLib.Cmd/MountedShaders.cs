@@ -31,10 +31,11 @@ namespace RimeLib.Cmd
         {
             var s_Primary = EngineInterfaceRegistry.Create<IPartitionImportReader>(p_Game.GetEngineType());
             var s_Pools = new[] { "", c_Skinned, c_Composite, c_Rigid }.ToDictionary(p_K => p_K, _ => new MaterialShaders());
-            foreach (var (s_Name, s_Partition) in p_Game.GetPartitions().OrderBy(p_P => p_P.Key, StringComparer.Ordinal))
+
+            // Read a few at a time, and added in the order of their names.
+            string[] Into(IObjectVariant p_Variant)
             {
-                var s_Variant = s_Partition.FirstVariant;
-                string[] s_Into = s_Primary.ReadPrimaryTypeName(s_Variant) switch
+                return s_Primary.ReadPrimaryTypeName(p_Variant) switch
                 {
                     "MeshVariationDatabase" => [.. s_Pools.Keys],
                     c_Skinned => ["", c_Skinned],
@@ -43,10 +44,15 @@ namespace RimeLib.Cmd
                     { } s_Type when s_Type.EndsWith("MeshAsset", StringComparison.Ordinal) => [""],
                     _ => [],
                 };
-                if (s_Into.Length == 0)
-                    continue;
+            }
 
-                var s_Parsed = p_Reader.FromPartitionObject(s_Name, s_Variant);
+            var s_Meshes = p_Game.GetPartitions().OrderBy(p_P => p_P.Key, StringComparer.Ordinal).ToList()
+                .AsParallel().AsOrdered().WithDegreeOfParallelism(System.Math.Min(8, Environment.ProcessorCount))
+                .Select(p_P => (Name: p_P.Key, Variant: p_P.Value.FirstVariant, Into: Into(p_P.Value.FirstVariant)))
+                .Where(p_P => p_P.Into.Length > 0)
+                .Select(p_P => (p_P.Into, Parsed: p_Reader.FromPartitionObject(p_P.Name, p_P.Variant)));
+            foreach (var (s_Into, s_Parsed) in s_Meshes)
+            {
                 foreach (var s_Pool in s_Into)
                     s_Pools[s_Pool].Add(p_Bindings, s_Parsed);
             }

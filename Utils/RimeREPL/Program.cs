@@ -115,8 +115,17 @@ namespace Rime.Utils.RimeREPL
             var s_Missing = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
             for (var i = 0; i < s_Lines.Length; i++)
             {
-                if (IsCommand(s_Lines[i].Trim()))
-                    s_Lines[i] = Fill(s_Lines[i], s_Values, s_Missing);
+                if (!IsCommand(s_Lines[i].Trim()))
+                    continue;
+
+                s_Lines[i] = Fill(s_Lines[i], s_Values, s_Missing);
+
+                // "let NAME value" names a value for the lines below it; one given on the command line wins.
+                if (Regex.Match(s_Lines[i].Trim(), "^let ([A-Za-z_][A-Za-z0-9_]*) (.+)$") is { Success: true } s_Let)
+                {
+                    s_Values.TryAdd(s_Let.Groups[1].Value, s_Let.Groups[2].Value);
+                    s_Lines[i] = "";
+                }
             }
 
             if (s_Missing.Count > 0)

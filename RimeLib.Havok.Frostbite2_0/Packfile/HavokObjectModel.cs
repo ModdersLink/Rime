@@ -29,37 +29,18 @@ public class HavokObjectModel : IHavokObjectModel
             ? HkPhysicsBuilder.BuildPartList(p_Shapes, (int)new HavokPhysicsData(new RimeReader(new MemoryStream(p_Resource))).PartCount)
             : HkPhysicsBuilder.Build(p_Shapes, p_Hinge));
 
-    public byte[] WithShapes(byte[] p_Resource, IReadOnlyList<hkpCollisionShape> p_Boxes)
+    public byte[] WithoutParts(byte[] p_Resource, IReadOnlyList<(int First, int Count)> p_Parts)
     {
         var s_Physics = new HavokPhysicsData(new RimeReader(new MemoryStream(p_Resource)));
-        if (s_Physics.PartCount != 1 || s_Physics.LocalAabbs.Count != 1)
-            throw new InvalidDataException($"A physics resource of {s_Physics.PartCount} parts, not one.");
-
-        var (s_Min, s_Max) = (new Vector3(float.MaxValue), new Vector3(float.MinValue));
-        foreach (var s_Box in p_Boxes)
-        {
-            if (s_Box.Kind != "box" || s_Box.UserData != 0)
-                throw new System.NotSupportedException($"A {s_Box.Kind} of part {s_Box.UserData} among the boxes of one part.");
-
-            var s_Half = s_Box.HalfExtents + new Vector3(s_Box.Radius);
-            var s_Reach = Vector3.Abs(s_Box.Placement.Column0) * s_Half.X + Vector3.Abs(s_Box.Placement.Column1) * s_Half.Y + Vector3.Abs(s_Box.Placement.Column2) * s_Half.Z;
-            s_Min = Vector3.Min(s_Min, s_Box.Placement.Translation - s_Reach);
-            s_Max = Vector3.Max(s_Max, s_Box.Placement.Translation + s_Reach);
-        }
-
-        s_Physics.LocalAabbs[0] = new HavokAabb(new Vector4(s_Min, s_Physics.LocalAabbs[0].Min.W), new Vector4(s_Max, s_Physics.LocalAabbs[0].Max.W));
-        var s_Root = HkPhysicsBuilder.Build(p_Boxes);
-        s_Physics.HavokInstance32 = HkPackfile.Write(s_Root, 4);
-        s_Physics.HavokInstance64 = HkPackfile.Write(s_Root, 8);
+        s_Physics.RemoveParts(p_Parts);
         if (!s_Physics.Serialize(out var s_Data))
             throw new InvalidDataException("The physics resource could not be written.");
         return s_Data;
     }
 
-    public byte[] WithoutParts(byte[] p_Resource, IReadOnlyList<(int First, int Count)> p_Parts)
+    public byte[] WithScale(byte[] p_Resource, float p_Scale)
     {
-        var s_Physics = new HavokPhysicsData(new RimeReader(new MemoryStream(p_Resource)));
-        s_Physics.RemoveParts(p_Parts);
+        var s_Physics = new HavokPhysicsData(new RimeReader(new MemoryStream(p_Resource))) { Scale = p_Scale };
         if (!s_Physics.Serialize(out var s_Data))
             throw new InvalidDataException("The physics resource could not be written.");
         return s_Data;
