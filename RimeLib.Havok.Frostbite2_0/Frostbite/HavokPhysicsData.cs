@@ -80,6 +80,28 @@ public class HavokPhysicsData : IFbSerializable
         // Breakable models have a final empty box without a material entry.
         => Create(p_Root, [.. p_Bounds, default], p_Bounds.Count, 0);
 
+    /// <summary>Physics of a terrain's water: of no part, with one material, and with the fifth array only a terrain's has, empty.</summary>
+    public static HavokPhysicsData CreateWater(Packfile.HkRootLevelContainer p_Root, uint p_Material)
+    {
+        var s_Arrays = HeaderSizeFor(5);
+        return new HavokPhysicsData
+        {
+            ArraySlotCount = 5,
+            Scale = 1,
+            MaterialCountUsed = 1,
+            MaterialIndices = [0],
+            MaterialFlagsAndIndices = [p_Material, p_Material & 0xFF000000],
+            PartTranslationsOffset = s_Arrays,
+            LocalAabbsOffset = s_Arrays,
+            MaterialIndicesOffset = s_Arrays,
+            MaterialFlagsAndIndicesOffset = s_Arrays + 16,
+            ExtraArrayOffset = s_Arrays + 32,
+            Relocations = [8, 20, 32, 44, 56],
+            HavokInstance32 = Packfile.HkPackfile.Write(p_Root, 4),
+            HavokInstance64 = Packfile.HkPackfile.Write(p_Root, 8),
+        };
+    }
+
     private static HavokPhysicsData Create(Packfile.HkRootLevelContainer p_Root, List<HavokAabb> p_Bounds, int p_Count, uint p_Material)
     {
         var s_Materials = HeaderSizeFor(4) + p_Bounds.Count * 32;

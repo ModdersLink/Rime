@@ -249,6 +249,7 @@ namespace RimeLib.Cmd
 
             LightEffects(s_Conversion, s_Converted, s_Parsed, p_Log);
             var s_Collision = PlaceCollisionBoxes(s_Conversion, s_Converted, s_Parsed, s_Earlier.Values, p_Log);
+            s_Collision.AddRange(PlaceWater(s_Conversion, s_Converted, s_Parsed, p_Log));
             var s_ResourcesByTarget = s_Resources.GroupBy(p_R => Moved(p_R).ToLowerInvariant()).ToDictionary(p_G => p_G.Key, p_G => p_G.First());
             s_Conversion.PartScales = p_Asset => s_ResourcesByTarget.TryGetValue(p_Asset.ToLowerInvariant(), out var s_Physics) ? PartScales(s_Physics, p_Asset.ToLowerInvariant(), p_Log) : null;
             var s_EarlierByGuid = s_Earlier.Values.ToDictionary(p_P => p_P.PartitionGuid);
@@ -372,6 +373,37 @@ namespace RimeLib.Cmd
                 s_Resources.Add((s_Physics.ToLowerInvariant(), s_Data, s_Model.Meta(s_Data)));
                 p_Converted.Add((s_New, s_Object));
                 p_Log.WriteLine($"COLLISION {s_Name}: {s_Boxes.Count} box(es) in {s_New}");
+            }
+
+            return s_Resources;
+        }
+
+        /// <summary>Gives each converted world part or other prefab whose source has water the target's, which is only its physics. The physics resources of it.</summary>
+        private List<(string Name, byte[] Data, byte[]? Meta)> PlaceWater(PartitionConversion p_Conversion, List<(string Name, DatabasePartitionBase Partition)> p_Converted,
+            IReadOnlyDictionary<string, DatabasePartitionBase> p_Sources, TextWriter p_Log)
+        {
+            var s_Resources = new List<(string, byte[], byte[]?)>();
+            if (!EngineInterfaceRegistry.IsSupported<IWaterSurfaces>(m_Mounter.GetEngineType()) || !EngineInterfaceRegistry.IsSupported<IHavokObjectModel>(m_Sb.EngineType))
+                return s_Resources;
+
+            var s_Reader = EngineInterfaceRegistry.Create<IWaterSurfaces>(m_Mounter.GetEngineType());
+            foreach (var (s_Name, s_Part) in p_Converted)
+            {
+                foreach (var (i, s_Water) in (p_Sources.TryGetValue(s_Name, out var s_Source) ? s_Reader.Of(s_Source) : []).Index())
+                {
+                    var s_Physics = $"{s_Part.Name}_water_{i}".ToLowerInvariant();
+                    if (m_Sb.ConvertedMaterials is not { } s_Mapping || !p_Conversion.PlaceWater(s_Part, s_Physics))
+                    {
+                        p_Log.WriteLine($"WATER {s_Name} without physics: {(m_Sb.ConvertedMaterials == null ? "no material grid is built" : "it holds no objects")}");
+                        continue;
+                    }
+
+                    var s_Material = s_Mapping.TryMap(s_Water.Material, out var s_Mapped, out _) ? s_Mapped : s_Mapping.DefaultPacked;
+                    var s_Model = EngineInterfaceRegistry.Create<IHavokObjectModel>(m_Sb.EngineType);
+                    var s_Data = s_Model.WriteWater(s_Water.Min, s_Water.Max, s_Material);
+                    s_Resources.Add((s_Physics, s_Data, s_Model.Meta(s_Data)));
+                    p_Log.WriteLine($"WATER {s_Physics} from {s_Water.Min} to {s_Water.Max}, material 0x{s_Water.Material:X8} -> 0x{s_Material:X8}");
+                }
             }
 
             return s_Resources;

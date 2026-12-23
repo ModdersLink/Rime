@@ -54,6 +54,27 @@ public class HavokObjectModel : IHavokObjectModel
         return s_Data;
     }
 
+    /// <summary>How far the bounds of BF3's own water reach above and below its surface.</summary>
+    private const float c_WaterReach = 0.05f;
+
+    public byte[] WriteWater(Vector3 p_Min, Vector3 p_Max, uint p_Material)
+    {
+        var s_Surface = new hkpCollisionShape
+        {
+            Kind = "mesh",
+            Vertices = [p_Min, p_Min with { Z = p_Max.Z }, p_Max with { Z = p_Min.Z }, p_Max],
+            Indices = [0, 1, 2, 2, 1, 3],
+        };
+        var s_Root = HkPhysicsBuilder.Build([s_Surface]);
+        // The engine finds how high the water is with a ray from the top of its bounds to their bottom: flat ones have none.
+        var s_Reach = new Vector4(0, c_WaterReach, 0, 0);
+        var s_Mesh = (HkpCompressedMeshShape)((HkpMoppBvTreeShape)((HavokPhysicsContainer)s_Root.NamedVariants[0].Variant!).Shapes[0]!).Child!;
+        (s_Mesh.BoundsMin, s_Mesh.BoundsMax) = (s_Mesh.BoundsMin - s_Reach, s_Mesh.BoundsMax + s_Reach);
+        if (!HavokPhysicsData.CreateWater(s_Root, p_Material).Serialize(out var s_Data))
+            throw new InvalidDataException("The physics resource could not be written.");
+        return s_Data;
+    }
+
     public IReadOnlyList<hkpCollisionShape> Leaves(byte[] p_Resource)
     {
         var s_Physics = new HavokPhysicsData(new RimeReader(new MemoryStream(p_Resource)));
