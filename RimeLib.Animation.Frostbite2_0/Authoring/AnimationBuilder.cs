@@ -46,7 +46,8 @@ public class AnimationBuilder : IAnimationBuilder
             s_Names.Add(s_Name);
         }
 
-        return new JointMap(s_Names, s_Native, ReferenceJoint, TrajectoryJoint);
+        // The engine places the reference joint apart from the others, so unweighted parts follow the first bone, a root.
+        return new JointMap(s_Names, s_Native, s_Native[0], TrajectoryJoint);
     }
 
     public AnimationBuild Build(AnimationInput p_Input, JointMap p_Joints)
@@ -122,10 +123,8 @@ public class AnimationBuilder : IAnimationBuilder
             var s_Name = p_Joints.Names[p_Joints.Native[i]];
             var s_Parent = p_Input.Bones[i].Parent < 0 ? TrajectoryJoint : p_Joints.Native[p_Input.Bones[i].Parent];
 
-            // Blender stores columns. System.Numerics uses row vectors, so multiply in reverse order.
-            var b = p_Input.Bones[i].Bind;
-            var s_ModelBind = new Matrix4x4(b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7],
-                b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]);
+            // System.Numerics uses row vectors, so multiply in reverse order.
+            var s_ModelBind = p_Input.Bones[i].BindMatrix();
             if (!Matrix4x4.Invert(s_ModelBind, out var s_InverseBind))
                 throw new InvalidDataException($"Singular bind matrix for {s_Name}.");
 

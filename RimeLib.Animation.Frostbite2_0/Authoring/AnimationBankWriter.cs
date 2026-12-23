@@ -5,7 +5,6 @@ using System.Linq;
 using System.Numerics;
 using RimeLib.Animation.Authoring;
 using RimeLib.Animation.EA.GenericData;
-using RimeLib.Animation.EA.Reflection;
 using RimeLib.Animation.Frostbite;
 
 namespace RimeLib.Animation.Frostbite2_0.Authoring;
@@ -14,11 +13,8 @@ namespace RimeLib.Animation.Frostbite2_0.Authoring;
 /// Writes the AnimationSet bank of an authored skeleton: the rig, its actor and scene, one raw clip with a looping
 /// controller per clip, and the optional state machine. Objects refer to each other by local keys.
 /// </summary>
-internal sealed class AnimationBankWriter
+internal sealed class AnimationBankWriter : AnimationSetWriter
 {
-    /// <summary>The engine's AntPackagingType for an AnimationSet bank.</summary>
-    internal const uint PackagingType = 3;
-
     /// <summary>The codec tag of an uncompressed clip, "RAW ".</summary>
     internal const uint RawCodec = 0x52415720;
 
@@ -32,38 +28,17 @@ internal sealed class AnimationBankWriter
 
     internal const float TicksPerSecond = 60;
 
-    readonly Dictionary<string, LayoutHeader> m_Layouts = AntLayouts.Create();
-    readonly HashSet<LayoutHeader> m_Used = [];
-    readonly List<Instance> m_Objects = [];
-
     internal List<AnimationCondition> Conditions { get; } = [];
 
-    Instance Record(string p_Type)
+    protected override Instance Record(string p_Type)
     {
-        var s_Layout = m_Layouts[p_Type];
-        m_Used.Add(s_Layout);
-        var s_Record = Instance.Create(s_Layout, s_Layout.MinSlot < 0);
+        var s_Record = base.Record(p_Type);
         if (s_Record.Has("__name"))
             s_Record["__name"] = "";
         return s_Record;
     }
 
-    Instance Add(string p_Type, string p_Name = "", string? p_Base = null)
-    {
-        var s_Asset = Record(p_Type);
-        m_Objects.Add(s_Asset);
-
-        // Local keys start at one. EBX selectors use the zero-based object position.
-        s_Asset["__guid"] = new Guid(m_Objects.Count, 0, 0, new byte[8]);
-        s_Asset["__name"] = p_Name;
-        if (p_Base != null)
-            s_Asset["__base"] = Record(p_Base);
-        return s_Asset;
-    }
-
-    static Guid Key(Instance p_Asset) => (Guid)p_Asset["__guid"]!;
     static List<object?> Keys(params Instance[] p_Assets) => p_Assets.Select(a => (object?)Key(a)).ToList();
-    static List<object?> Items(Instance p_Asset, string p_Field) => (List<object?>)p_Asset[p_Field]!;
 
     /// <summary>Writes the bank of a skeleton with these joint names and gives the bank positions the animation set selects.</summary>
     internal byte[] Write(AnimationInput p_Input, NativeSkeleton p_Skeleton, IReadOnlyList<string> p_Names, out AnimationSelectors p_Selectors)
@@ -95,15 +70,7 @@ internal sealed class AnimationBankWriter
         }
 
         p_Selectors = new AnimationSelectors(s_Actor, s_Scene, s_ClipIndices, s_LoopingIndices);
-
-        var s_Bank = new AnimationSetBank
-        {
-            PackagingType = PackagingType,
-            Archive = new Archive { Objects = m_Objects, Reflection = Reflection.Gather(m_Used) }
-        };
-        if (!s_Bank.Serialize(out var s_Data))
-            throw new InvalidDataException("Animation bank serialization failed.");
-        return s_Data;
+        return Serialize();
     }
 
     /// <summary>The clips the bank holds: the input clips, or one clip of the bind pose for a rig without clips.</summary>
@@ -245,20 +212,8 @@ internal sealed class AnimationBankWriter
         // Raw streams hold quaternions, then scales, then translations. The target orders its slots scales,
         // trajectory, quaternions, translations.
         var s_Map = Add("ChannelToDofAsset");
-        var s_Indices = Items(s_Map, "IndexData");
-        var s_Wide = 3 * p_Count + DeltaTrajectorySlots > 256;
-        s_Map["StorageType"] = s_Wide ? 2 : 1;
-        foreach (var s_First in new[] { p_Count + DeltaTrajectorySlots, 0, 2 * p_Count + DeltaTrajectorySlots })
-        {
-            for (var i = 0; i < p_Count; i++)
-            {
-                var s_Index = s_First + i;
-                if (s_Wide)
-                    s_Indices.Add((byte)(s_Index >> 8));
-                s_Indices.Add((byte)s_Index);
-            }
-        }
-
+        var s_Starts = new[] { p_Count + DeltaTrajectorySlots, 0, 2 * p_Count + DeltaTrajectorySlots };
+        SetSlots(s_Map, s_Starts.SelectMany(p_Start => Enumerable.Range(p_Start, p_Count)), 3 * p_Count + DeltaTrajectorySlots);
         return s_Map;
     }
 
