@@ -62,12 +62,13 @@ public partial class WeaponMotionBuilder : AnimationSetWriter, IWeaponMotionBuil
                 Truncate(Items(s_Replacements, "Replacements"), s_Pairs);
                 Truncate(m_Warnings, s_Warnings);
                 Truncate(m_LostJoints, s_LostJoints);
-                s_Refused.AddRange(s_Group.Select(p_M => new RefusedMotion(p_M.Id, p_M.Controller, $"{p_M.Name} cannot be used. {s_Problem.Message}")));
+                var s_Reason = $"{Names(s_Group.Select(p_M => p_M.Name).ToList(), "motions")} cannot be used. {s_Problem.Message}";
+                s_Refused.AddRange(s_Group.Select(p_M => new RefusedMotion(p_M.Id, p_M.Controller, s_Reason)));
             }
         }
 
         if (s_Summaries.Count == 0)
-            throw new InvalidDataException(string.Join('\n', s_Refused.Select(p_M => p_M.Reason)));
+            throw new InvalidDataException(string.Join('\n', s_Refused.Select(p_M => p_M.Reason).Distinct()));
 
         foreach (var s_Clip in s_Additive.Where(MovesUnusedJoints))
             CopyStill(s_Clip, s_Replacements);
