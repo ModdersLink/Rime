@@ -15,7 +15,7 @@ public sealed class MeshLodData
     public required string Name { get; init; }
     public required string ShortName { get; init; }
 
-    /// <summary>A skinned LOD's bone ids, one per bone; <see cref="MeshSubsetData.BoneIndices"/> index into it.</summary>
+    /// <summary>A skinned LOD's bones: the joints of the mesh's skeleton that its subsets use.</summary>
     public uint[] Bones { get; init; } = [];
 
     /// <summary>The hashes of the bones' short names, one per bone.</summary>
@@ -62,7 +62,7 @@ public sealed class MeshSubsetData
     public Vector2[]? TexCoords(int p_Set) =>
         p_Set is < 0 or > 7 ? null : Attributes.GetValueOrDefault(VertexUsage.TexCoord0 + p_Set)?.Select(p_V => new Vector2(p_V.X, p_V.Y)).ToArray();
 
-    /// <summary>Per vertex, four indices into the LOD's <see cref="MeshLodData.Bones"/>; none for a rigid mesh.</summary>
+    /// <summary>Per vertex, four joints of the mesh's skeleton; none for a rigid mesh.</summary>
     public int[]? BoneIndices { get; init; }
 
     /// <summary>Per vertex, the weights of <see cref="BoneIndices"/>.</summary>
@@ -310,7 +310,7 @@ public static class MeshGeometry
         return MeshBuffers.ReadIndices(p_Data, s_Start, s_Count, p_Lod.IndexSize);
     }
 
-    /// <summary>Four LOD bone indices per vertex: the subset's own bone numbers, mapped through its bone list where it has one.</summary>
+    /// <summary>Four skeleton joints per vertex: the subset's own bone numbers, mapped through its bone list where it has one.</summary>
     private static int[]? BoneIndices(MeshSubsetModel p_Subset, Dictionary<VertexUsage, Vector4[]> p_Attributes)
     {
         if (!p_Attributes.TryGetValue(VertexUsage.BoneIndices, out var s_Raw))
