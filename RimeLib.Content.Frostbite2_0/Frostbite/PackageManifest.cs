@@ -88,6 +88,17 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite
             {
                 if (s_Line.StartsWith('#'))
                     continue;
+                }
+
+                var s_Key = s_Line.Substring(0, s_Index).Trim();
+                var s_Value = s_Line.Substring(s_Index).Trim();
+
+                // Hack for MOHW, we don't care about licenses
+                if (s_Key == "License")
+                    continue;
+
+                s_Entries.Add(s_Key, s_Value);
+            }
 
                 var s_Index = s_Line.IndexOf(' ');
                 var s_Key = s_Index == -1 ? s_Line : s_Line.Substring(0, s_Index);
