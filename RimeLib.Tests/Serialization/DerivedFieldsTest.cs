@@ -947,6 +947,47 @@ public class DerivedFieldsTest
         Assert.Equal((s_Switch.InstanceId, 7), (s_World.PropertyConnections[1].Source.InstanceId, s_World.PropertyConnections[1].SourceFieldId));
     }
 
+    /// <summary>The server says where a door is that synced sequences move, and a number counts who is in the trigger that opens it.</summary>
+    [Fact]
+    public void OpensAnAutomaticDoorForEveryone()
+    {
+        static int Hash(string p_Name) => (int)RimeLib.Frostbite.Utils.HashQuick(p_Name);
+        var (s_Prefab, s_Open, s_Selector, s_Door, s_Sound) = (new fb.PrefabBlueprint(), new fb.SyncedSequenceEntityData(), new fb.TransformSelectorEntityData(), new fb.ReferenceObjectData(), new fb.SoundEntityData());
+        var (s_Trigger, s_Players, s_Still) = (new fb.GeometryTriggerEntityData(), new fb.SyncedIntEntityData(), new fb.TransformSelectorEntityData());
+        var s_Partition = Own("props/door", Id(94), [s_Prefab, s_Open, s_Selector, s_Door, s_Sound, s_Trigger, s_Players, s_Still]);
+        CtrRef<fb.DataContainer> To(fb.DataContainer p_Instance) => new(Id(94), p_Instance.InstanceId);
+        void Connect(fb.DataContainer p_Source, string p_From, fb.DataContainer p_Target, string p_To) =>
+            s_Prefab.PropertyConnections.Add(new fb.PropertyConnection { Source = To(p_Source), Target = To(p_Target), SourceFieldId = Hash(p_From), TargetFieldId = Hash(p_To) });
+        Connect(s_Open, "Open", s_Selector, "In1");
+        Connect(s_Selector, "Out", s_Door, "BlueprintTransform");
+        Connect(s_Selector, "Out", s_Sound, "Transform");
+        Connect(s_Trigger, "NumPlayersInside", s_Players, "In");
+        Connect(s_Still, "Out", s_Door, "Transform");
+
+        new DerivedFields().Derive(s_Partition, new ConversionReport());
+
+        var (s_Synced, s_Count) = (Assert.Single(s_Partition.Instances.OfType<fb.SyncedTransformEntityData>()), Assert.Single(s_Partition.Instances.OfType<fb.IntEntityData>()));
+        Assert.True(s_Synced.Interpolate);
+        Assert.Equal(1, s_Count.IncDecValue);
+        Assert.Equal(new[]
+        {
+            (s_Open.InstanceId, Hash("Open"), s_Selector.InstanceId, Hash("In1")),
+            (s_Synced.InstanceId, Hash("Out"), s_Door.InstanceId, Hash("BlueprintTransform")),
+            (s_Selector.InstanceId, Hash("Out"), s_Sound.InstanceId, Hash("Transform")),
+            (s_Count.InstanceId, Hash("Value"), s_Players.InstanceId, Hash("In")),
+            (s_Still.InstanceId, Hash("Out"), s_Door.InstanceId, Hash("Transform")),
+            (s_Selector.InstanceId, Hash("Out"), s_Synced.InstanceId, Hash("In")),
+        }, s_Prefab.PropertyConnections.Select(p_C => (p_C.Source.InstanceId, p_C.SourceFieldId, p_C.Target.InstanceId, p_C.TargetFieldId)));
+        Assert.Equal(new[] { (Hash("OnEnter"), Hash("Increment")), (Hash("OnLeave"), Hash("Decrement")) }, s_Prefab.EventConnections.Select(p_E => (p_E.SourceEvent.Id, p_E.TargetEvent.Id)));
+        Assert.All(s_Prefab.EventConnections, p_E => Assert.Equal((s_Trigger.InstanceId, s_Count.InstanceId), (p_E.Source.InstanceId, p_E.Target.InstanceId)));
+        // A client creates what the server sends it of the objects its registry names, and crashes at any other.
+        var s_Registry = new fb.RegistryContainer();
+        new RegistryContainerBuilder().Add(s_Registry, s_Partition);
+        Assert.Equal(new[] { s_Open.InstanceId, s_Players.InstanceId, s_Synced.InstanceId }.ToHashSet(), s_Registry.EntityRegistry.Select(p_R => p_R.InstanceId).ToHashSet());
+        Assert.Single(new RegistryRules().GetEntries(s_Partition.Instances.ToList(), _ => null), p_E => p_E.Kind == "RegistryContainer.EntityRegistry" && p_E.Entry.InstanceId.Equals(s_Synced.InstanceId));
+        Assert.All(new fb.GameObjectData[] { s_Synced, s_Count }, p_O => Assert.NotEqual(ushort.MaxValue, p_O.IndexInBlueprint));
+    }
+
     /// <summary>An object with an interface is switched through it, on by default.</summary>
     [Fact]
     public void PassesTheSwitchThroughAnInterface()
