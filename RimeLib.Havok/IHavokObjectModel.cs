@@ -40,6 +40,10 @@ namespace RimeLib.Havok
         /// <exception cref="System.IO.InvalidDataException">A shape cannot be written.</exception>
         byte[] Write(System.Collections.Generic.IReadOnlyList<hkpCollisionShape> p_Shapes, System.Numerics.Vector3 p_Min, System.Numerics.Vector3 p_Max);
 
+        /// <summary>The physics resource of a level stretch of water between two corners at the height of its surface.</summary>
+        /// <param name="p_Material">Its material, as this engine packs one.</param>
+        byte[] WriteWater(System.Numerics.Vector3 p_Min, System.Numerics.Vector3 p_Max, uint p_Material);
+
         /// <summary>The collision leaves of a resource <see cref="Write"/> made, read from both packfiles, which must agree.</summary>
         /// <exception cref="System.NotSupportedException">A packfile holds a shape the leaf reader does not cover.</exception>
         /// <exception cref="System.IO.InvalidDataException">The two packfiles read back differently.</exception>

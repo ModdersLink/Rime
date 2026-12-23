@@ -249,6 +249,7 @@ namespace RimeLib.Cmd
 
             LightEffects(s_Conversion, s_Converted, s_Parsed, p_Log);
             var s_Collision = PlaceCollisionBoxes(s_Conversion, s_Converted, s_Parsed, s_Earlier.Values, p_Log);
+            s_Collision.AddRange(PlaceWater(s_Conversion, s_Converted, s_Parsed, p_Log));
             var s_ResourcesByTarget = s_Resources.GroupBy(p_R => Moved(p_R).ToLowerInvariant()).ToDictionary(p_G => p_G.Key, p_G => p_G.First());
             s_Conversion.PartScales = p_Asset => s_ResourcesByTarget.TryGetValue(p_Asset.ToLowerInvariant(), out var s_Physics) ? PartScales(s_Physics, p_Asset.ToLowerInvariant(), p_Log) : null;
             var s_EarlierByGuid = s_Earlier.Values.ToDictionary(p_P => p_P.PartitionGuid);
@@ -372,6 +373,37 @@ namespace RimeLib.Cmd
                 s_Resources.Add((s_Physics.ToLowerInvariant(), s_Data, s_Model.Meta(s_Data)));
                 p_Converted.Add((s_New, s_Object));
                 p_Log.WriteLine($"COLLISION {s_Name}: {s_Boxes.Count} box(es) in {s_New}");
+            }
+
+            return s_Resources;
+        }
+
+        /// <summary>Gives each converted world part or other prefab whose source has water the target's, which is only its physics. The physics resources of it.</summary>
+        private List<(string Name, byte[] Data, byte[]? Meta)> PlaceWater(PartitionConversion p_Conversion, List<(string Name, DatabasePartitionBase Partition)> p_Converted,
+            IReadOnlyDictionary<string, DatabasePartitionBase> p_Sources, TextWriter p_Log)
+        {
+            var s_Resources = new List<(string, byte[], byte[]?)>();
+            if (!EngineInterfaceRegistry.IsSupported<IWaterSurfaces>(m_Mounter.GetEngineType()) || !EngineInterfaceRegistry.IsSupported<IHavokObjectModel>(m_Sb.EngineType))
+                return s_Resources;
+
+            var s_Reader = EngineInterfaceRegistry.Create<IWaterSurfaces>(m_Mounter.GetEngineType());
+            foreach (var (s_Name, s_Part) in p_Converted)
+            {
+                foreach (var (i, s_Water) in (p_Sources.TryGetValue(s_Name, out var s_Source) ? s_Reader.Of(s_Source) : []).Index())
+                {
+                    var s_Physics = $"{s_Part.Name}_water_{i}".ToLowerInvariant();
+                    if (m_Sb.ConvertedMaterials is not { } s_Mapping || !p_Conversion.PlaceWater(s_Part, s_Physics))
+                    {
+                        p_Log.WriteLine($"WATER {s_Name} without physics: {(m_Sb.ConvertedMaterials == null ? "no material grid is built" : "it holds no objects")}");
+                        continue;
+                    }
+
+                    var s_Material = s_Mapping.TryMap(s_Water.Material, out var s_Mapped, out _) ? s_Mapped : s_Mapping.DefaultPacked;
+                    var s_Model = EngineInterfaceRegistry.Create<IHavokObjectModel>(m_Sb.EngineType);
+                    var s_Data = s_Model.WriteWater(s_Water.Min, s_Water.Max, s_Material);
+                    s_Resources.Add((s_Physics, s_Data, s_Model.Meta(s_Data)));
+                    p_Log.WriteLine($"WATER {s_Physics} from {s_Water.Min} to {s_Water.Max}, material 0x{s_Water.Material:X8} -> 0x{s_Material:X8}");
+                }
             }
 
             return s_Resources;
@@ -1275,13 +1307,13 @@ namespace RimeLib.Cmd
                 ? TranslateShaders(s_Choices.Picks, s_Choices.Alike, s_Game, s_GBuffers, p_Log)
                 : ([], []);
             // A mesh with a lightmap is drawn by lightmapped solutions only, so what each of its subsets is drawn as, in
-            // each variation, has to have one for its layout. A mesh an earlier bundle converted loses its lightmap when
+            // each variation, has to have one for its layout, but for those only shadows and depth are drawn with. A mesh an earlier bundle converted loses its lightmap when
             // a variation of this one has none.
             bool Lightmapped(ConvertedSubset p_Subset) => s_GBuffers != null && s_Choices.Picks.TryGetValue(p_Subset.Shader, out var s_Pick)
                 && s_GBuffers.TargetKey(Name(s_Game, s_Pick.Shader)) is var s_Key && m_Sb.LightmappedTemplates.Contains(s_Key)
                 && s_GameIndex.Declarations.DrawsLightmapped(s_Key, p_Subset.Declaration, p_Subset.Skinning);
             var s_Guids = p_Converted.ToDictionary(p_C => p_C.Name, p_C => p_C.Partition.PartitionGuid);
-            foreach (var s_Mesh in s_Choices.Written.GroupBy(p_S => p_S.Mesh))
+            foreach (var s_Mesh in s_Choices.Written.Where(p_S => !p_S.DepthOnly).GroupBy(p_S => p_S.Mesh))
             {
                 if (!s_Guids.TryGetValue(s_Mesh.Key, out var s_Guid) && m_Sb.ConvertedPartitions.TryGetValue(s_Mesh.Key, out var s_Earlier))
                     s_Guid = s_Earlier.PartitionGuid;
@@ -1681,7 +1713,7 @@ namespace RimeLib.Cmd
                             : m_Sb.ThrownMeshes.Contains(s_Name) ? c_InstancingWorldTransform : null;
                         if (s_Subset.MaterialIndex < s_Shaders.Count && s_Shaders[(int)s_Subset.MaterialIndex] is { } s_Shader)
                             yield return new ConvertedSubset(s_Name, l, i, s_Shader, s_Subset, p_To.DeclarationHash(s_Subset), s_Repackable, s_Skinning,
-                                Instancing: s_Instancing);
+                                Instancing: s_Instancing, DepthOnly: MeshGeometry.IsDepthOnly(s_Lod, i));
 
                         if (s_Varied == null || s_Subset.MaterialIndex >= s_MeshMaterials.Count)
                             continue;
@@ -1690,7 +1722,7 @@ namespace RimeLib.Cmd
                         {
                             if (s_Material.Equals(s_MeshMaterials[(int)s_Subset.MaterialIndex]))
                                 // Its layout is the one its own material's shader draws it with.
-                                yield return new ConvertedSubset(s_Name, l, i, s_VariationShader, s_Subset, p_To.DeclarationHash(s_Subset), false, s_Skinning, true, s_Instancing);
+                                yield return new ConvertedSubset(s_Name, l, i, s_VariationShader, s_Subset, p_To.DeclarationHash(s_Subset), false, s_Skinning, true, s_Instancing, MeshGeometry.IsDepthOnly(s_Lod, i));
                         }
                     }
                 }

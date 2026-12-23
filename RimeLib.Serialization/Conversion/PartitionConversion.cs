@@ -125,6 +125,7 @@ public sealed class PartitionConversion
         if (ContainerType(p_Source.PrimaryInstance.GetType()) == null)
             throw new InvalidDataException($"the primary instance's type {p_Source.PrimaryInstance.GetType().Name} has no counterpart");
 
+        p_Source = m_Rules.Replaced?.Invoke(p_Source) ?? p_Source;
         var s_Added = m_Rules.Added?.Invoke(p_Source, p_Guid => SourcePartitions?.Invoke(p_Guid)).ToList() ?? [];
         var s_Sources = p_Source.Instances.Concat(s_Added).ToList();
         var s_Converted = new Dictionary<DataContainerBase, DataContainerBase>(ReferenceEqualityComparer.Instance);
@@ -205,6 +206,9 @@ public sealed class PartitionConversion
     /// <summary>Places an object that is only its physics in a converted world part or other prefab; null for a target without a way to, without a mesh for it, or for another partition.</summary>
     public (DatabasePartitionBase Object, string Physics)? PlaceCollision(DatabasePartitionBase p_Prefab, IEnumerable<DatabasePartitionBase> p_Partitions, string p_Name, GUID p_Guid) =>
         m_Derived?.PlaceCollision(p_Prefab, p_Partitions, p_Name, p_Guid);
+
+    /// <summary>Places water that is only its physics in a converted world part or other prefab; false for a target without a way to, or for another partition.</summary>
+    public bool PlaceWater(DatabasePartitionBase p_Prefab, string p_Physics) => m_Derived?.PlaceWater(p_Prefab, p_Physics) ?? false;
 
     /// <summary>Has an emitter entity of a converted effect be a light.</summary>
     public void Light(DatabasePartitionBase p_Effect, EffectLight p_Light) => m_Derived?.Light(p_Effect, p_Light);

@@ -18,8 +18,9 @@ namespace RimeLib.Toolkit.Conversion;
 /// broken edges with a lightmap offset each (fb::ShaderInstancingMethod_ObjectTransform4x3InstanceData4x1Half),
 /// one the terrain scatters as its type has it (scatter_meshes).
 /// </param>
+/// <param name="DepthOnly">Whether only shadows and depth are drawn with it, which no light falls on.</param>
 public sealed record ConvertedSubset(string Mesh, int Lod, int Index, InstanceRef Shader, MeshSubsetModel Subset, uint Declaration, bool Repackable,
-    int? Skinning, bool Variation = false, int? Instancing = null)
+    int? Skinning, bool Variation = false, int? Instancing = null, bool DepthOnly = false)
 {
     /// <summary>The subset's vertices in one stream of the layout.</summary>
     public MeshSubsetModel In(VertexLayout p_Layout) =>

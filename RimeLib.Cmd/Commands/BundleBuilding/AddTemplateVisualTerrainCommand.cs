@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Numerics;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
 using RimeLib.Content.Mounting;
@@ -60,11 +62,26 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
         [CommandArgument(Description = "Whether its own layers keep the meshes scattered on them (stones, grass). The level then has to hold those meshes and their mask scale shaders (add_converted_shaders): a scattered mesh that is missing crashes the game.", Optional = true)]
         public bool Scattering { get; set; }
 
+        [CommandArgument(Description = "Water to draw with the template's water shader: level stretches as 'min x,min z,max x,max z,height', separated by ';'.", Optional = true)]
+        public string? Water { get; set; }
+
+        /// <summary>Water as the argument has it.</summary>
+        public static string WaterText(IEnumerable<(Vector3 Min, Vector3 Max)> p_Water) =>
+            string.Join(";", p_Water.Select(p_W => string.Join(",", new[] { p_W.Min.X, p_W.Min.Z, p_W.Max.X, p_W.Max.Z, p_W.Min.Y }.Select(p_V => p_V.ToString("R", CultureInfo.InvariantCulture)))));
+
+        /// <exception cref="FormatException">It is not written so.</exception>
+        public static List<(Vector3 Min, Vector3 Max)> ReadWater(string? p_Water) => (p_Water ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries).Select(p_W =>
+        {
+            var s_Values = p_W.Split(',').Select(p_V => float.Parse(p_V, CultureInfo.InvariantCulture)).ToArray();
+            return s_Values.Length == 5 ? (new Vector3(s_Values[0], s_Values[4], s_Values[1]), new Vector3(s_Values[2], s_Values[4], s_Values[3]))
+                : throw new FormatException($"'{p_W}' is not water as 'min x,min z,max x,max z,height'.");
+        }).ToList();
+
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
         {
             if (string.IsNullOrWhiteSpace(Terrain) || string.IsNullOrWhiteSpace(Template))
             {
-                p_Writer.WriteLine("usage: add_template_visual_terrain <terrain> <template> <id> [decals] [decals id] [decal shaders] [visual] [layer combinations] [move] [keep 3d] [scattering]");
+                p_Writer.WriteLine("usage: add_template_visual_terrain <terrain> <template> <id> [decals] [decals id] [decal shaders] [visual] [layer combinations] [move] [keep 3d] [scattering] [water]");
                 return false;
             }
 
@@ -117,6 +134,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 MoveNames = MoveNames,
                 Keep3d = Keep3d,
                 Scattering = Scattering,
+                Water = ReadWater(Water),
             }, p_Writer);
 
             if (s_Resources == null)

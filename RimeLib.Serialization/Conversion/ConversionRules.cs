@@ -30,6 +30,12 @@ public sealed class ConversionRules
     public Func<DatabasePartitionBase, Func<GUID, DatabasePartitionBase?>, IEnumerable<DataContainerBase>>? Added { get; init; }
 
     /// <summary>
+    /// A partition as the source would have it with objects the target has: what stands in for some only the source has,
+    /// with its connections. It returns the partition itself where it has nothing to replace, and never changes it.
+    /// </summary>
+    public Func<DatabasePartitionBase, DatabasePartitionBase>? Replaced { get; init; }
+
+    /// <summary>
     /// Partitions the target has no counterpart of, as it holds what they say in what references
     /// them: by the type of their primary instance. A closure leaves them out.
     /// </summary>
