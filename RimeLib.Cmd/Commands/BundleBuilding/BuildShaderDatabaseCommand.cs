@@ -34,6 +34,9 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
         [CommandArgument(Description = "Comma-separated shader name prefixes to hold however the content draws, for shaders the engine asks for by name, e.g. systems/emitter/.", Optional = true)]
         public string? Always { get; set; }
 
+        [CommandArgument(Description = "Leave out the engine's own shaders, for a bundle that a level with a database of its own loads.", Optional = true)]
+        public bool DrawnOnly { get; set; }
+
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
         {
             var s_BundleContext = (BundleBuildingContext)p_Context;
@@ -47,7 +50,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
             if (string.IsNullOrWhiteSpace(Name))
             {
-                p_Writer.WriteLine("usage: build_shader_database <name> [all_solutions] [id] [always]");
+                p_Writer.WriteLine("usage: build_shader_database <name> [all_solutions] [id] [always] [drawn_only]");
                 return false;
             }
 
@@ -56,7 +59,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             // A cached build for the same inputs: this bundle's partitions, the meshes the mesh variation databases cover
             // (what is drawn through them changes with those, not with the partitions' names) and what the others draw.
             // "drawn-v2": a shaderless material counts the default mesh shader (DrawnShaders); "v3": pixel programs are regenerated
-            var s_CacheKey = BuildCache.Key("shaderdb", new[] { "drawn-v3", s_Name, AllSolutions.ToString(), Always ?? "" }
+            var s_CacheKey = BuildCache.Key("shaderdb", new[] { "drawn-v3", s_Name, AllSolutions.ToString(), Always ?? "", DrawnOnly.ToString() }
                 .Concat(s_BundleContext.GetPartitions().Keys.Select(p_N => p_N.ToLowerInvariant()).OrderBy(p_N => p_N, StringComparer.Ordinal))
                 .Append("--")
                 .Concat(s_SbContext.DerivedMeshes.SelectMany(p_D => p_D.Value.Select(p_M => p_D.Key.ToLowerInvariant() + "|" + p_M)).OrderBy(p_N => p_N, StringComparer.Ordinal))
@@ -104,8 +107,8 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
             // The engine's own shaders: what nearly every database holds (for a level with terrain,
             // nearly every database with terrain shaders) and no partition imports.
-            var s_Defaults = Names(Common(s_KeySets, s_Index.AllKeys)).Where(p_N => !s_Index.Imported.Contains(p_N)).ToHashSet();
-            if (s_Generated.Any(p_N => p_N.Contains("__")))
+            var s_Defaults = DrawnOnly ? new HashSet<string>() : Names(Common(s_KeySets, s_Index.AllKeys)).Where(p_N => !s_Index.Imported.Contains(p_N)).ToHashSet();
+            if (!DrawnOnly && s_Generated.Any(p_N => p_N.Contains("__")))
             {
                 // The terrain system's own: what no database without terrain shaders holds. Terrain decals
                 // import some of them, so here an import doesn't make a shader content's.

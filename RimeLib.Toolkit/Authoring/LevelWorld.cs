@@ -48,4 +48,7 @@ public interface ILevelWorld : IEngineInterface
     /// with its identifiers. <paramref name="p_Variation"/> finds an object variation by the hash of its name.
     /// </summary>
     (DatabasePartitionBase Partition, LevelWorldReport Report) Build(string p_Bundle, IReadOnlyList<LevelPlacement> p_Placements, Func<uint, DatabasePartitionBase> p_Variation);
+
+    /// <summary>A partition that places the blueprints, as the root of a bundle that has them. The bundle's registry goes into it.</summary>
+    DatabasePartitionBase ObjectRoot(string p_Name, IReadOnlyList<DatabasePartitionBase> p_Blueprints);
 }

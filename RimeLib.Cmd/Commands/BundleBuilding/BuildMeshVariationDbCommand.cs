@@ -24,6 +24,9 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
         [CommandArgument(Description = "The id of the mounted game to resolve everything outside the bundle with.", Optional = true)]
         public int Id { get; set; } = 1;
 
+        [CommandArgument(Description = "Also take the varied entries of a mesh that no database of the game has a plain entry for.", Optional = true)]
+        public bool VariedOnly { get; set; }
+
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
         {
             var s_BundleContext = (BundleBuildingContext)p_Context;
@@ -49,7 +52,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
             // A cached build for the same inputs: this bundle's partitions and the meshes other bundles' databases took.
             // "plain-v2": a plainly used mesh no game database has gets the engine's plain entry (MeshVariationDeriver)
-            var s_CacheKey = BuildCache.Key("mvdb", new[] { "plain-v2", s_Root }
+            var s_CacheKey = BuildCache.Key("mvdb", new[] { "plain-v2", s_Root, VariedOnly.ToString() }
                 .Concat(s_BundleContext.GetPartitions().Keys.Select(p_N => p_N.ToLowerInvariant()).Where(p_N => p_N != s_Name).OrderBy(p_N => p_N, StringComparer.Ordinal))
                 .Append("--")
                 .Concat(s_SbContext.DerivedMeshes.Where(p_D => !string.Equals(p_D.Key, s_Root, StringComparison.OrdinalIgnoreCase))
@@ -89,6 +92,8 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
             var s_MeshDeriver = new MeshVariationDeriver(s_Deriver);
             var s_Result = s_MeshDeriver.Derive(s_Root, s_Partitions.Keys.Where(p_N => p_N != s_Name), p_Writer, s_SbContext.DerivedMeshes.GetValueOrDefault);
+            if (VariedOnly)
+                s_Result.Keys.UnionWith(s_MeshDeriver.Pool.Keys.Where(p_K => s_Result.PlainMeshes.Contains(p_K.Mesh) && !s_Result.Keys.Contains((p_K.Mesh, 0u))).ToList());
             s_SbContext.DerivedMeshes[s_Root] = s_Result.Keys.Select(p_K => p_K.Mesh).ToHashSet();
             var s_Entries = s_MeshDeriver.EntriesFor(s_Result.Keys);
             if (s_Entries.Count == 0 && s_MeshDeriver.Rules.OmitsEmptyDatabase)

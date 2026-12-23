@@ -62,6 +62,27 @@ public class LevelWorld : ILevelWorld
         return (s_Partition, new LevelWorldReport(new Guid(s_PartitionGuid.Id), s_Parts, s_Objects));
     }
 
+    public DatabasePartitionBase ObjectRoot(string p_Name, IReadOnlyList<DatabasePartitionBase> p_Blueprints)
+    {
+        var s_Partition = new DatabasePartition { Name = p_Name, PartitionGuid = Derive(p_Name), PrimaryInstanceGuid = Derive(p_Name + "/root") };
+        var s_Root = new SubWorldData { InstanceId = new DataContainerId.Guid(s_Partition.PrimaryInstanceGuid), Name = p_Name };
+        s_Partition.AddInstance(s_Root);
+
+        foreach (var s_Blueprint in p_Blueprints)
+        {
+            var s_Object = new ReferenceObjectData
+            {
+                InstanceId = new DataContainerId.Guid(Derive(p_Name + "/" + s_Blueprint.Name)),
+                Blueprint = new CtrRef<fb.Blueprint>(s_Blueprint.PartitionGuid, s_Blueprint.PrimaryInstance.InstanceId),
+                BlueprintTransform = LevelComposer.Identity()
+            };
+            s_Root.Objects.Add(new CtrRef<GameObjectData>(s_Partition.PartitionGuid, s_Object.InstanceId));
+            s_Partition.AddInstance(s_Object);
+        }
+
+        return s_Partition;
+    }
+
     static ReferenceObjectData Placement(LevelPlacement p_Placement, string p_Field)
     {
         var s_Blueprint = p_Placement.Blueprint;

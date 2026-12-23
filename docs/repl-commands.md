@@ -592,6 +592,15 @@ Make a level from nothing, with flat ground, light and game modes, in superbundl
 - `input` (file). JSON request.
 - `output` (directory). The `sb` folder of a mod.
 
+#### [`build_object <input> <output>`](../RimeLib.Cmd/Commands/Game/BuildObjectCommand.cs)
+
+Execution needs the FB2 `ILevelWorld`.
+
+Copy objects of the game with all that they need into a superbundle with one bundle, `name`, which a level loads while it runs. Each of `objects` has `blueprint`, the partition of the object, and `source`, a superbundle that has it. What several objects need is in the bundle once. Identifiers stay the same, so content that the level holds already is used from there. The mesh variation database takes the plain look of each mesh, or all looks when the game has no plain one. The shader database leaves out the engine's own shaders. Objects from the superbundles of the expansions can be large, because those hold the data itself. The network registry is in the partition `name`. Rime writes `build.json` with the `files`, their size in `bytes` and the `blueprints` that a level can place once it has the bundle.
+
+- `input` (file). JSON request.
+- `output` (directory). Destination for results.
+
 #### [`inspect_sound <input> <output>`](../RimeLib.Cmd/Commands/Game/InspectSoundCommand.cs)
 
 Execution needs the FB2 `ISoundPatches`.
@@ -1567,12 +1576,13 @@ Move water geometry along the Y axis in `HavokPhysicsData`. Shift the vertices, 
 
 ### Build mesh variation databases
 
-#### [`build_mesh_variation_db [partition] [id=1]`](../RimeLib.Cmd/Commands/BundleBuilding/BuildMeshVariationDbCommand.cs)
+#### [`build_mesh_variation_db [partition] [id=1] [varied_only=false]`](../RimeLib.Cmd/Commands/BundleBuilding/BuildMeshVariationDbCommand.cs)
 
 Build the bundle's mesh variation database from its level partition's content and the mounted game's databases.
 
 - `partition` (text). The level partition (LevelData or SubWorldData). Default: the bundle name without its platform prefix.
 - `id` (integer). The ID of the mounted game to resolve everything outside the bundle with.
+- `varied_only` (boolean). Also take the varied entries of a mesh that no database of the game has a plain entry for.
 
 #### [`add_variation_entries <partition> <source> [id=1]`](../RimeLib.Cmd/Commands/BundleBuilding/AddVariationEntriesCommand.cs)
 
@@ -1610,7 +1620,7 @@ Record the shaders this bundle draws with for a shader database built later in t
 
 - `id` (integer). Mount ID.
 
-#### [`build_shader_database <name> [all_solutions=false] [id=1] [always]`](../RimeLib.Cmd/Commands/BundleBuilding/BuildShaderDatabaseCommand.cs)
+#### [`build_shader_database <name> [all_solutions=false] [id=1] [always] [drawn_only=false]`](../RimeLib.Cmd/Commands/BundleBuilding/BuildShaderDatabaseCommand.cs)
 
 Build a shader database from mounted databases. Include shaders used by the bundle, engine and terrain.
 
@@ -1618,6 +1628,7 @@ Build a shader database from mounted databases. Include shaders used by the bund
 - `all_solutions` (boolean). Give each shader the solutions of every database that has it, not just the first. Covers more vertex layouts.
 - `id` (integer). Mount ID.
 - `always` (text). Comma-separated shader name prefixes to hold however the content draws, for shaders the engine asks for by name, e.g. systems/emitter/.
+- `drawn_only` (boolean). Leave out the engine's own shaders, for a bundle that a level with a database of its own loads.
 
 #### [`add_converted_shaders <name> <source> <id> <templates> <template_id> [move_names]`](../RimeLib.Cmd/Commands/BundleBuilding/AddConvertedShadersCommand.cs)
 
