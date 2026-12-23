@@ -50,6 +50,11 @@ public sealed record AssetDocument(string Id, string Name, MeshPart[] Parts, Ass
     [JsonIgnore]
     public bool Breakable => Connections.Count > 0;
 
+    static readonly JsonSerializerOptions s_NumberOptions = new(JsonSerializerOptions.Web)
+    {
+        Converters = { new NumberArrayJsonConverter<float>(), new NumberArrayJsonConverter<int>() }
+    };
+
     static readonly string[] s_PartFields = ["id", "name", "fixed", "positions", "normals", "uv", "indices", "slots", "joints", "weights"];
     static readonly string[] s_MaterialFields = ["id", "name", "color", "texture", "expression", "material", "textureError", "lastTexture"];
     static readonly string[] s_ExpressionFields = ["nodes", "links", "output"];
@@ -219,8 +224,7 @@ public sealed record AssetDocument(string Id, string Name, MeshPart[] Parts, Ass
     {
         static bool Blank(JsonNode? p_Value) => p_Value is not JsonValue s_Value || s_Value.GetValueKind() != JsonValueKind.String ||
                                                 string.IsNullOrWhiteSpace(s_Value.GetValue<string>());
-        static bool IsIndex(JsonNode? p_Value, long p_Count) =>
-            p_Value is JsonValue s_Value && s_Value.TryGetValue<long>(out var s_Index) && s_Index >= 0 && s_Index < p_Count;
+        static bool AreIndices(int[] p_Values, int p_Count) => p_Values.All(p_Index => p_Index >= 0 && p_Index < p_Count);
 
         if (Blank(p_Root["id"]) || Blank(p_Root["name"]) || p_Root["parts"] is not JsonArray { Count: > 0 } s_Parts ||
             p_Root["materials"] is not JsonArray { Count: > 0 } s_Materials)
@@ -237,16 +241,27 @@ public sealed record AssetDocument(string Id, string Name, MeshPart[] Parts, Ass
 
             var s_Name = Blank(s_Part!["name"]) ? s_Id : s_Part["name"]!.GetValue<string>();
 
-            if (s_Part["positions"] is not JsonArray { Count: > 0 } s_Positions || s_Positions.Count % 3 != 0 ||
-                !s_Positions.All(p_V => p_V is JsonValue s_V && s_V.GetValueKind() == JsonValueKind.Number && double.IsFinite(s_V.GetValue<double>())))
+            if (Numbers<float>(s_Part["positions"]) is not { Length: > 0 } s_Positions || s_Positions.Length % 3 != 0 || !s_Positions.All(float.IsFinite))
                 throw new BuildException(BuildError.InvalidInput, "Invalid positions on " + s_Name);
 
-            if (s_Part["indices"] is not JsonArray { Count: > 0 } s_Indices || s_Indices.Count % 3 != 0 ||
-                !s_Indices.All(p_V => IsIndex(p_V, s_Positions.Count / 3)))
+            if (Numbers<int>(s_Part["indices"]) is not { Length: > 0 } s_Indices || s_Indices.Length % 3 != 0 || !AreIndices(s_Indices, s_Positions.Length / 3))
                 throw new BuildException(BuildError.InvalidInput, "Invalid triangles on " + s_Name);
 
-            if (s_Part["slots"] is not JsonArray s_Slots || s_Slots.Count != s_Indices.Count / 3 || !s_Slots.All(p_V => IsIndex(p_V, s_Materials.Count)))
+            if (Numbers<int>(s_Part["slots"]) is not { } s_Slots || s_Slots.Length != s_Indices.Length / 3 || !AreIndices(s_Slots, s_Materials.Count))
                 throw new BuildException(BuildError.InvalidInput, "Check material slots on " + s_Name);
+        }
+    }
+
+    /// <summary>The numbers of a part, as <see cref="NumberArrayJsonConverter{T}"/> reads them. Null when they are not valid.</summary>
+    public static T[]? Numbers<T>(JsonNode? p_Value) where T : unmanaged
+    {
+        try
+        {
+            return p_Value?.Deserialize<T[]>(s_NumberOptions);
+        }
+        catch (JsonException)
+        {
+            return null;
         }
     }
 

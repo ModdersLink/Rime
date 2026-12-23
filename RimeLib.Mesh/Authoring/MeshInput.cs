@@ -1,5 +1,7 @@
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 using RimeLib.Animation.Authoring;
+using RimeLib.Json;
 using RimeLib.Mesh.Sets;
 
 namespace RimeLib.Mesh.Authoring;
@@ -8,8 +10,14 @@ namespace RimeLib.Mesh.Authoring;
 /// One part as the Blender export contract writes it. Slots index <see cref="MeshInput.SlotNames"/>, one per triangle.
 /// Joints and Weights hold four source joints and weights per vertex. A skinned part without both follows the reference joint.
 /// </summary>
-public sealed record MeshPart(string Id, float[] Positions, float[] Normals, float[] Uv, int[] Indices, int[] Slots,
-    int[]? Joints = null, float[]? Weights = null)
+public sealed record MeshPart(string Id,
+    [property: JsonConverter(typeof(NumberArrayJsonConverter<float>))] float[] Positions,
+    [property: JsonConverter(typeof(NumberArrayJsonConverter<float>))] float[] Normals,
+    [property: JsonConverter(typeof(NumberArrayJsonConverter<float>))] float[] Uv,
+    [property: JsonConverter(typeof(NumberArrayJsonConverter<int>))] int[] Indices,
+    [property: JsonConverter(typeof(NumberArrayJsonConverter<int>))] int[] Slots,
+    [property: JsonConverter(typeof(NumberArrayJsonConverter<int>))] int[]? Joints = null,
+    [property: JsonConverter(typeof(NumberArrayJsonConverter<float>))] float[]? Weights = null)
 {
     public string? Name { get; init; }
 
