@@ -5,8 +5,10 @@ using System.IO;
 using System.Linq;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
+using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
+using RimeLib.Mesh.Sets;
 using RimeLib.Serialization;
 using RimeLib.Serialization.Conversion;
 
@@ -17,7 +19,8 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
     /// setups (the references its sub-world links and feeds, a full_teamdeathmatch say) linked to
     /// the objects a source map's mode is linked to (spawns, combat area, zones), which converted
     /// partitions of this bundle hold, and fed the source mode's interface values. The template's
-    /// own map content is left out.
+    /// own map content is left out. Given the mode's own blueprint instead of a sub-world, the mode is wired as the
+    /// game's levels that place it do, with the game's vehicles where the source has its own.
     /// </summary>
     [CommandDescription("Builds a game mode's sub-world from a template sub-world's setups, linked to the objects a source map's mode is linked to.")]
     public class BuildGameModeCommand : Command
@@ -28,7 +31,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
         [CommandArgument(Description = "Id returned by mount_game, of the game the template comes from (this bundle's engine).")]
         public int TemplateId { get; set; }
 
-        [CommandArgument(Description = "The template sub-world, e.g. levels/mp_subway/teamdeathmatch.")]
+        [CommandArgument(Description = "The template sub-world, e.g. levels/mp_subway/teamdeathmatch, or the blueprint of a mode of flags, e.g. gameplay/gamemodes/conquest.")]
         public string? Template { get; set; }
 
         [CommandArgument(Description = "Id returned by mount_game, of the game the map comes from.")]
@@ -103,7 +106,11 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             DatabasePartitionBase s_Built;
             try
             {
-                s_Built = s_Composer.BuildGameMode(Name!, s_TemplateGame, s_TemplatePartition, s_SourceGame, s_SourcePartition, Mode!, s_Parts, s_Fields, p_Writer);
+                var s_Levels = EngineInterfaceRegistry.Create<ILevelReader>(s_TemplateGame.GetEngineType());
+                s_Built = s_Levels.ContentOf(s_TemplatePartition) == LevelContent.Prefab
+                    ? s_Composer.ComposeGameMode(Name!, s_TemplateGame, Template!.ToLowerInvariant(), ModeWorlds(s_TemplateGame, s_Base.PartitionsOf(s_TemplateGame).Reader, s_Levels, Name![(Name!.LastIndexOf('/') + 1)..]),
+                        s_SourceGame, s_SourcePartition, Mode!, s_Parts, p_N => Lowest(s_TemplateGame, p_N), p_Writer)
+                    : s_Composer.BuildGameMode(Name!, s_TemplateGame, s_TemplatePartition, s_SourceGame, s_SourcePartition, Mode!, s_Parts, s_Fields, p_Writer);
             }
             catch (InvalidDataException s_Ex)
             {
@@ -114,6 +121,32 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             s_Bundle.ReplacePartition(s_Built.Name, s_Sb.PartitionsOf(TemplateId).Writer.ToBytes(s_Built));
             p_Writer.WriteLine($"Built '{s_Built.Name}' from '{Template}'.");
             return true;
+        }
+
+        /// <summary>The height of a mesh's lowest point, from its origin; null when the game has no such mesh.</summary>
+        private static float? Lowest(IEngineMounter p_Game, string p_Mesh) =>
+            p_Game.TryGetResource(p_Mesh, out var s_Resource) && s_Resource.FirstVariant is var s_Variant && s_Variant.GetResourceType() == ResourceType.MeshSet
+                ? EngineInterfaceRegistry.Create<IMeshSetCodec>(p_Game.GetEngineType()).Decode(MeshSetPayload.Read(s_Variant)).BoundsMin.Y : null;
+
+        /// <summary>The sub-worlds a game's levels load, those of a mode marked.</summary>
+        internal static List<ModeWorld> ModeWorlds(IEngineMounter p_Game, IPartitionConverter p_Reader, ILevelReader p_Levels, string p_Mode)
+        {
+            var s_Worlds = new Dictionary<string, ModeWorld>();
+            // A level is named as the folder it is in.
+            foreach (var s_Level in p_Game.GetPartitions().Keys.Select(p_N => p_N.ToLowerInvariant()).Where(p_N => p_N.Split('/') is ["levels", var s_In, var s_As] && s_In == s_As).Distinct().Order(StringComparer.Ordinal))
+            {
+                if (Parse(p_Game, p_Reader, s_Level) is not { } s_Partition || p_Levels.Outline(s_Partition) == null)
+                    continue;
+
+                // What is loaded in every mode has none of its own.
+                foreach (var s_World in p_Levels.SubWorlds(s_Partition).Where(p_W => p_W.Modes.Count > 0))
+                {
+                    var s_Name = s_World.Bundle.ToLowerInvariant();
+                    if (!s_Worlds.ContainsKey(s_Name) && Parse(p_Game, p_Reader, s_Name) is { } s_Own)
+                        s_Worlds[s_Name] = new ModeWorld(s_Level, s_Own, s_World.IsFor(p_Mode));
+                }
+            }
+            return s_Worlds.Values.ToList();
         }
 
         private static bool TryParseFields(string? p_Fields, out Dictionary<int, int> p_Map)
