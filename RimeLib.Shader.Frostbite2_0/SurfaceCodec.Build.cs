@@ -36,6 +36,9 @@ public partial class SurfaceCodec
     const string c_SkinnedTemplate = "shaders/root/characterroot";
     const string c_CompositeTemplate = "objects/shaders/proppreset_metal";
 
+    /// <summary>The one texture of the skinned template that is no material parameter.</summary>
+    const string c_ClothDetail = "Characters/Shared/Detail/ClothDetails_01_D";
+
     /// <summary>The template surface for subsets of a skinning, and why.</summary>
     static (string Name, string Reason) Template(SubsetSkinning p_Skinning) => p_Skinning switch
     {
@@ -45,13 +48,17 @@ public partial class SurfaceCodec
     };
 
     /// <summary>
-    /// The texel a template color program reads for a material texture the asset does not bind: a flat normal for the
-    /// normal map, none for the specular map, and the white the engine binds for any other.
+    /// The texel a template color program reads for a texture the asset does not have: a flat normal for the normal map,
+    /// none for the specular map, and white for any other. The templates read the X of a normal as red times alpha. The
+    /// skinned template multiplies the color by twice the camouflage, and by the product of the cloth detail's channels
+    /// plus a half. Its texels leave the color as it is.
     /// </summary>
     static float[] FixedTexel(string p_Parameter) => p_Parameter switch
     {
-        "Normal" => [0.5f, 0.5f, 1, 0.5f],
+        "Normal" => [0.5f, 0.5f, 1, 1],
         "Specular" => [0, 0, 0, 0],
+        "CamoTile" => [0.5f, 0.5f, 0.5f, 1],
+        c_ClothDetail => [0.5f, 1, 1, 1],
         _ => [1, 1, 1, 1]
     };
 
@@ -147,12 +154,16 @@ public partial class SurfaceCodec
         var s_Values = p_Stage.Bindings.Where(p_B => p_B is { Kind: "externalValue", Block: "solution" }).ToList();
         var s_Buffer = s_Values.Select(p_B => p_B.Register).OfType<string>().Select(p_R => int.Parse(p_R[2..p_R.IndexOf('[')], CultureInfo.InvariantCulture))
             .DefaultIfEmpty(1).First();
-        var s_Element = System.Math.Max(s_Graph.Declarations.ConstantBuffers.FirstOrDefault(p_B => p_B.Slot == s_Buffer)?.Size ?? 0,
-            s_Values.Select(p_B => p_B.Slot + 1).DefaultIfEmpty(0).Max());
+        // The engine writes the values one after another, whatever their index.
+        var s_Element = s_Values.Sum(p_B => int.Parse(p_B.Fields!["arraySize"], CultureInfo.InvariantCulture));
+        var s_Index = s_Values.Select(p_B => p_B.Slot + 1).DefaultIfEmpty(0).Max();
         var s_Color = new[] { "x", "y", "z" }.Select(p_L => $"cb{s_Buffer}[{s_Element}]:{p_L}").ToList();
 
         var s_Lowering = MaterialExpressionLowering.Lower(s_Graph, p_Surface.Expression,
             new LoweringTarget(s_Diffuse[0].Id, c_DiffuseParameter, s_Textures, s_Color), p_Surface.Name);
+
+        if (p_Stage.Bindings.FirstOrDefault(p_B => p_B is { Kind: "texture", Block: "solution", Name: c_ClothDetail }) is { } s_Cloth)
+            s_Textures.Add(c_ClothDetail, $"t{s_Cloth.Slot}");
 
         var s_Replacements = new Dictionary<string, string>(s_Lowering.Replacements);
         foreach (var (s_Parameter, s_Register) in s_Textures)
@@ -177,7 +188,7 @@ public partial class SurfaceCodec
             throw new BuildException(BuildError.ShaderGeneration, $"The {s_State} color program of {p_Surface.Name} does not compile back: {s_Result.Problem}.",
                 Surface: p_Surface.Name, Profile: s_Graph.Declarations.Profile, State: s_State);
 
-        var s_Binding = new ShaderBinding("externalValue", "solution", -1, s_Values.Count, s_Element, c_ColorParameter,
+        var s_Binding = new ShaderBinding("externalValue", "solution", -1, s_Values.Count, s_Index, c_ColorParameter,
             new Dictionary<string, string> { ["arraySize"] = "1", ["size"] = "4", ["required"] = "False" },
             [0x3f800000, 0x3f800000, 0x3f800000, 0x3f800000], [1, 1, 1, 1], $"cb{s_Buffer}[{s_Element}]", "added");
         var s_Lowered = p_Stage with { Program = PixelRegeneration.Id(s_Result.Bytecode!), Bindings = [..p_Stage.Bindings, s_Binding], Bytecode = s_Result.Bytecode! };
