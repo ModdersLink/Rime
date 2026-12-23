@@ -197,6 +197,7 @@ public class RegistryRules : IRegistryRules
                 or fb.CoopLobbyEntityData
                 or fb.ObjectiveEntityData or fb.CapturePointEntityData or fb.MapMarkerEntityData or fb.CombatAreaTriggerEntityData
                 or fb.GameInteractionEntityData or fb.LifeCounterEntityData or fb.TicketCounterEntityData or fb.KillCounterEntityData
+                or fb.GunMasterKillCounterEntityData or fb.FlagCounterEntityData or fb.TrackPlayerEntityData or fb.AmmoCrateEntityData
                 or fb.PreRoundEntityData or fb.RoundOverEntityData => true,
             _ => false,
         };
