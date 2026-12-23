@@ -41,5 +41,6 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Chunks
         public abstract RimeReader GetReader();
         public abstract long GetSize();
         public abstract Sha1? GetSha1();
+        public virtual Sha1? GetCompressedHash() => null;
     }
 }

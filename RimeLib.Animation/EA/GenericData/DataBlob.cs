@@ -6,6 +6,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
+using System.Linq;
 using System.Text;
 
 namespace RimeLib.Animation.EA.GenericData
@@ -23,6 +24,9 @@ namespace RimeLib.Animation.EA.GenericData
     /// </summary>
     public sealed class DataBlob : IFbSerializable
     {
+        // Much of a bank is arrays of bytes, and a box for each byte would take 24 times its size.
+        private static readonly object[] c_Bytes = Enumerable.Range(0, 256).Select(p_Byte => (object)(byte)p_Byte).ToArray();
+
         public Reflection Reflection { get; set; }
 
         public Instance? Root { get; set; }
@@ -133,7 +137,7 @@ namespace RimeLib.Animation.EA.GenericData
             switch ((LayoutType)p_Field.LayoutHash)
             {
                 case LayoutType.Bool:
-                case LayoutType.UInt8: return p_Reader.ReadUByte();
+                case LayoutType.UInt8: return c_Bytes[p_Reader.ReadUByte()];
                 case LayoutType.Int8: return p_Reader.ReadSByte();
                 case LayoutType.Int16: return p_Reader.ReadInt16();
                 case LayoutType.UInt16: return p_Reader.ReadUInt16();
