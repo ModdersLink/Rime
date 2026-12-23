@@ -572,7 +572,7 @@ Rime reads full layers from FB2 and 2013.2 and writes them only to FB2. A 2013.2
 
 **Native data**. `Resampled` records interpolation, subsampling and uncovered samples.
 
-**Conversion limits**. Mask layers export as `TerrainImage`, but [`TerrainMaskEdit.Apply`](../RimeLib.Terrain/Resources/TerrainMaskEdit.cs) clips raised samples outside existing subtile coverage. It cannot add subtiles. The material palette holds at most 16 entries ([TerrainStrokes](../RimeLib.Terrain/Resources/TerrainStrokes.cs)).
+**Conversion limits**. Mask layers export as `TerrainImage`. [`TerrainMaskPainter`](../RimeLib.Terrain/Resources/TerrainMaskPainter.cs) writes paint strokes into the mask tree with the rule of the editor. A layer stays hidden where the terrain has no combination of it and the other layers. The material palette holds at most 16 entries ([TerrainStrokes](../RimeLib.Terrain/Resources/TerrainStrokes.cs)).
 
 ### Surface tiles and layer masks
 
@@ -885,7 +885,7 @@ The Blender JSON document contains `Id`, `Name`, `Parts`, `Materials`, `Target`,
 
 **Native data**. The stock terrain tree is decoded, strokes apply, and the whole tree is encoded again in `<superbundle>_terrain`. Placement identifiers come back in `LevelWorldReport`.
 
-**Conversion limits**. Mask samples that need a missing layer combination keep their value (`ClippedMaskSamples`). The `LevelPlacement.Transform` comment says "left", but the FB2 writer fills `right`.
+**Conversion limits**. A painted layer stays hidden where the terrain has no layer combination of it and the other layers. `Warnings` gives the area. The `LevelPlacement.Transform` comment says "left", but the FB2 writer fills `right`.
 
 ### Project changes and partition files
 

@@ -244,7 +244,9 @@ public static partial class NewLevel
         if (p_Request.Terrain != null)
         {
             LevelTerrain.ApplyHeightStrokes(s_Layers.Height, p_Request.Terrain);
-            LevelTerrain.PaintGround(p_Mounter, s_Layers, s_Visual.FirstVariant, p_Request.Terrain.Edits);
+            foreach (var s_Warning in LevelTerrain.PaintMasks(p_Mounter, s_Layers, s_Template + ".visual", p_Request.Terrain.Edits))
+                p_Log.WriteLine(s_Warning);
+
             LevelTerrain.ApplyMaterialStrokes(s_Layers.Material!, p_Request.Terrain.Edits);
         }
 

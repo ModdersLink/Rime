@@ -54,8 +54,6 @@ public sealed record LevelBundleReport
     public double Spacing { get; init; }
     public int Chunks { get; init; }
     public long Bytes { get; init; }
-    public int ChangedMaskSamples { get; init; }
-    public int ClippedMaskSamples { get; init; }
     public LevelWorldReport? World { get; init; }
     public string[] Warnings { get; init; } = [];
 }
@@ -192,24 +190,11 @@ public static class LevelBundle
         var s_State = LevelTerrain.Load(p_Mounter, p_Request);
         var s_Layers = LevelTerrain.Decode(p_Mounter, s_State);
         var s_Warnings = new List<string>();
-        var s_ChangedMask = 0;
-        var s_Clipped = 0;
 
         // Heights, masks and materials do not depend on each other, so each takes its strokes in project order on its
-        // own. Masks are clipped once per layer, layers in ascending order.
+        // own.
         LevelTerrain.ApplyHeightStrokes(s_Layers.Height, p_Request);
-
-        foreach (var s_Layer in LevelTerrain.PaintedLayers(p_Request.Edits))
-        {
-            if (s_Layers.Masks is null)
-                throw new BuildException(BuildError.Unsupported, $"{s_State.Name} has no layer masks.", Field: "edits");
-
-            s_ChangedMask += LevelTerrain.ApplyPaintStrokes(s_Layers.Masks, s_Layer, p_Request.Edits, out var s_LayerClipped);
-            s_Clipped += s_LayerClipped;
-        }
-
-        if (s_Clipped > 0)
-            s_Warnings.Add($"{s_Clipped} mask samples kept their value: painting there would add or remove a layer where the terrain has no combination for it.");
+        s_Warnings.AddRange(LevelTerrain.PaintMasks(p_Mounter, s_Layers, s_State.Visual, p_Request.Edits));
 
         if (p_Request.Edits!.Strokes!.Any(p_S => p_S.Op == "material"))
         {
@@ -241,8 +226,6 @@ public static class LevelBundle
             Spacing = s_Layers.Height.Spacing,
             Chunks = s_Chunks.Count,
             Bytes = s_Tree.Length + s_Chunks.Sum(p_C => p_C.Data.Length),
-            ChangedMaskSamples = s_ChangedMask,
-            ClippedMaskSamples = s_Clipped,
             Warnings = s_Warnings.ToArray(),
         };
     }

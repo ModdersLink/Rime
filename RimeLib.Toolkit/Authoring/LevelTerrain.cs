@@ -215,43 +215,28 @@ public static class LevelTerrain
         return TerrainStrokes.ApplyHeights(p_Map, s_Strokes);
     }
 
-    /// <summary>The visual layers the request's paint strokes change, in ascending order.</summary>
-    public static IEnumerable<int> PaintedLayers(TerrainEditsRequest? p_Edits) =>
-        Strokes(p_Edits).Where(p_S => p_S.Op == "paint").Select(p_S => p_S.Layer!.Value).Distinct().Order();
-
     /// <summary>
-    /// Applies the request's paint strokes of one visual layer to its masks, as <see cref="TerrainMaskEdit.Paint"/>
-    /// writes them. Returns the subtile samples that changed, and in <paramref name="p_Clipped"/> those it kept.
+    /// Paints the request's visual layers on the masks. Returns a warning for each layer that the terrain cannot show at
+    /// some places.
     /// </summary>
-    public static int ApplyPaintStrokes(TerrainMaskLayers p_Masks, int p_Layer, TerrainEditsRequest? p_Edits, out int p_Clipped)
+    public static IEnumerable<string> PaintMasks(IEngineMounter p_Mounter, TerrainLayers p_Layers, string? p_Visual, TerrainEditsRequest? p_Edits)
     {
-        var s_Painted = TerrainMaskEdit.Grid(p_Masks, p_Layer);
-        TerrainStrokes.PaintMask(s_Painted, Strokes(p_Edits).Where(p_S => p_S.Op == "paint" && p_S.Layer == p_Layer).SelectMany(ParseDabs));
-        return TerrainMaskEdit.Paint(p_Masks, p_Layer, s_Painted, out p_Clipped);
-    }
-
-    /// <summary>Paints the request's visual layers on ground that the terrain's lowest layer covers.</summary>
-    public static void PaintGround(IEngineMounter p_Mounter, TerrainLayers p_Layers, IResourceObject p_Visual, TerrainEditsRequest? p_Edits)
-    {
-        var s_Paint = PaintedLayers(p_Edits)
-            .ToDictionary(p_Layer => p_Layer, p_Layer => Strokes(p_Edits).Where(p_S => p_S.Op == "paint" && p_S.Layer == p_Layer).SelectMany(ParseDabs).ToList());
+        var s_Paint = Strokes(p_Edits).Where(p_S => p_S.Op == "paint")
+            .GroupBy(p_S => p_S.Layer!.Value)
+            .ToDictionary(p_G => p_G.Key, p_G => p_G.SelectMany(ParseDabs).ToList());
         if (s_Paint.Count == 0)
-            return;
+            return [];
 
-        if (!EngineInterfaceRegistry.Create<IVisualTerrain>(p_Mounter.GetEngineType()).ReadVisualTerrain(p_Visual, p_Mounter, out var s_Visual))
-            throw new BuildException(BuildError.Unsupported, "The layers of the ground cannot be read.");
+        VisualTerrainInfo? s_Visual = null;
+        if (p_Layers.Masks is null || p_Visual is null || !p_Mounter.TryGetResource(p_Visual, out var s_Resource) || s_Resource.FirstVariant is null ||
+            !EngineInterfaceRegistry.Create<IVisualTerrain>(p_Mounter.GetEngineType()).ReadVisualTerrain(s_Resource.FirstVariant, p_Mounter, out s_Visual))
+            throw new BuildException(BuildError.Unsupported, "The layers of the ground cannot be read.", Field: "edits");
 
         if (s_Paint.Keys.FirstOrDefault(p_Layer => p_Layer < 0 || p_Layer >= s_Visual!.LayerCount, -1) is >= 0 and var s_Unknown)
             throw new BuildException(BuildError.InvalidInput, $"The ground has no layer {s_Unknown}.", Field: "edits");
 
-        // A combination without a 3d draw has no detail near the camera.
-        var s_Combinations = s_Visual!.Combinations
-            .Select((p_C, i) => (p_C.Layers, Kinds: s_Visual.Draws.Where(p_D => p_D.Combination == i).Select(p_D => p_D.Kind).ToHashSet()))
-            .Where(p_C => p_C.Kinds.Contains("2d"))
-            .OrderByDescending(p_C => p_C.Kinds.Contains("3d"))
-            .ThenBy(p_C => p_C.Layers.Count)
-            .Select(p_C => p_C.Layers);
-        p_Layers.Masks = Writer(p_Mounter).PaintGround(p_Layers.Masks!, s_Paint, s_Combinations, p_Layers.Height.Spacing);
+        var s_Hidden = TerrainMaskPainter.Paint(p_Layers.Masks, s_Paint, s_Visual!.Combinations.Select(p_C => p_C.Layers), p_Layers.Height.Spacing);
+        return s_Hidden.Select(p_H => $"Layer {p_H.Key} stays hidden on {p_H.Value:0} square metres: the terrain has no shader for it together with the other layers there.");
     }
 
     /// <summary>Applies the request's material strokes to the material image in order.</summary>
