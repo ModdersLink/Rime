@@ -11,7 +11,6 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
-using System.Linq;
 using System.Reflection;
 using System.Text;
 using System.Threading.Tasks;
@@ -75,6 +74,9 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
         /// read out of it.</summary>
         private long m_BlobBase = 0;
 
+        /// <summary>The class of each layout, by the layout's name.</summary>
+        private readonly Dictionary<string, Type> m_Types = new();
+
         public IAssetResolver Resolver => (LocalResolver != null) ? LocalResolver : AssetResolver.Instance;
 
         public AssetBank()
@@ -116,10 +118,15 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
 
         protected AntObject CreateObject(LayoutHeader p_Layout)
         {
-            var s_ContainerType = Type.GetType($"ant.{p_Layout.Name.Replace(":", "_")}");
+            if (!m_Types.TryGetValue(p_Layout.Name, out var s_ContainerType))
+            {
+                s_ContainerType = Type.GetType($"ant.{p_Layout.Name.Replace(":", "_")}");
 
-            if (s_ContainerType == null)
-                throw new Exception($"Couldnt not find class for type [{p_Layout.Name}]. Is this not dumped? try manually creating the class");
+                if (s_ContainerType == null)
+                    throw new Exception($"Couldnt not find class for type [{p_Layout.Name}]. Is this not dumped? try manually creating the class");
+
+                m_Types[p_Layout.Name] = s_ContainerType;
+            }
 
             return (AntObject)Activator.CreateInstance(s_ContainerType)!;
         }
@@ -127,7 +134,7 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
 
         public  AntObject ParseClass(RimeReader p_Reader, RimeLib.Animation.EA.GenericData.Data p_Data, long p_Offset = 0)
         {
-            var s_Layout = Archive.Reflection?.Layouts.Where(x => x.Hash == p_Data.LayoutHash).FirstOrDefault();
+            var s_Layout = Archive.Reflection?.ByHash(p_Data.LayoutHash);
 
             if (s_Layout == null)
                 throw new InvalidDataException($"Couldnt not find layout for type hash {p_Data.LayoutHash:X08}.");
@@ -184,7 +191,7 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
                     if (!p_Instance.ContainsHash(s_Data.LayoutHash))
                         throw new Exception("Base class invalid!");
 
-                    var s_BaseLayout = Archive.Reflection?.Layouts.Where(x => x.Hash == s_Data.LayoutHash).FirstOrDefault();
+                    var s_BaseLayout = Archive.Reflection?.ByHash(s_Data.LayoutHash);
 
                     if (s_BaseLayout == null)
                         throw new InvalidDataException($"Couldnt not find layout for base class type hash {s_Data.LayoutHash:X08}.");

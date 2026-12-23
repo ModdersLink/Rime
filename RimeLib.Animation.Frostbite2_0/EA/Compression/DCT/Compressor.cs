@@ -4,29 +4,21 @@ using RimeLib.IO;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Numerics;
 
 namespace RimeLib.Animation.Frostbite2_0.EA.Compression.DCT
 {
     /// <summary>
-    /// The write half of the Ant DCT codec. <see cref="Decompressor"/> could read a clip and
-    /// nothing could put one back, so animation was the one asset class in BF3 that exported and
-    /// did not return.
-    ///
-    /// This encodes against the clip's OWN header -- the bit widths, delta bases and quantisation
-    /// multipliers the shipped clip already carries -- rather than choosing new ones. That is a
-    /// deliberate limit and it is what makes the write safe: every field of the
-    /// <see cref="DctAnimationAsset"/> except <c>Data</c> is untouched, <c>Data</c> keeps its exact
-    /// byte length, and the edited clip can therefore be patched into the Ant bank's blob in
-    /// place, with no Ant GenericData writer (which does not exist) and no relocation of anything
-    /// else in the bank.
-    ///
-    /// The cost is that a clip cannot be given MORE precision or more frames than it shipped with.
-    /// A clip needing that should be written as a <c>RawAnimationAsset</c> instead -- BF3 ships
-    /// 1,534 of those, so uncompressed float keys are a codec the engine already accepts.
+    /// Writes the keys of an Ant DCT clip. <see cref="Write"/> chooses new bit counts, so it takes any number of keys and
+    /// channels. <see cref="Encode"/> keeps the bit counts and the size of <c>Data</c>, so that the clip can be patched into its
+    /// bank in place, and clamps what does not fit.
     /// </summary>
     public class Compressor
     {
+        private const ushort c_DefaultMult = 4096;
+        private const int c_HeaderSize = 12;
+
         /// <summary>
         /// Column energy of <see cref="Decompressor.c_DctCoeffs"/>, i.e. sum over the 8 frames of
         /// coeff[f,i]^2. MEASURED from the table rather than assumed: the basis is orthogonal but
@@ -297,6 +289,93 @@ namespace RimeLib.Animation.Frostbite2_0.EA.Compression.DCT
             }
 
             return s_Clone;
+        }
+
+
+        /// <summary>
+        /// Replaces the keys of a clip. The values are [key][channel] as <see cref="Decompressor.Decode"/> gives them, and the
+        /// clip's channel counts have to match them already. The quantization multiplier stays unless the values are too large
+        /// for it.
+        /// </summary>
+        public void Write(DctAnimationAsset p_Dct, Vector4[][] p_Values)
+        {
+            if (p_Values.Any(p_Key => p_Key.Any(p_Value => !float.IsFinite(p_Value.X + p_Value.Y + p_Value.Z + p_Value.W))))
+                throw new InvalidDataException("The clip has a value that is not a finite number.");
+
+            if (p_Dct.QuantizeMultBlock == 0)
+                p_Dct.QuantizeMultBlock = c_DefaultMult;
+
+            var s_Channels = p_Values[0].Length;
+            var s_BlockCount = (p_Values.Length + 7) / 8;
+
+            p_Dct.NumKeys = (ushort)p_Values.Length;
+            p_Dct.DofTableDescBytes = Enumerable.Repeat((byte)0, s_Channels).ToList();
+            p_Dct.DeltaBaseX = Enumerable.Repeat((short)0, s_Channels).ToList();
+            p_Dct.DeltaBaseY = p_Dct.DeltaBaseX.ToList();
+            p_Dct.DeltaBaseZ = p_Dct.DeltaBaseX.ToList();
+            p_Dct.DeltaBaseW = p_Dct.DeltaBaseX.ToList();
+            p_Dct.BitsPerSubblock = new List<ushort>();
+            p_Dct.Data = new List<byte>();
+
+            var s_Blocks = Quantize(p_Dct, p_Values, out var s_DeltaBase);
+
+            while (s_Blocks.Any(p_Block => p_Block.Any(p_Value => p_Value is short.MinValue or short.MaxValue)))
+            {
+                p_Dct.QuantizeMultBlock = (ushort)(p_Dct.QuantizeMultBlock * 0.9f);
+
+                if (p_Dct.QuantizeMultBlock == 0)
+                    throw new InvalidDataException("The clip has a value that is too large for a DCT clip.");
+
+                s_Blocks = Quantize(p_Dct, p_Values, out s_DeltaBase);
+            }
+
+            var s_BitCounts = Enumerable.Range(0, s_Channels)
+                .Select(p_Channel => BitCounts(s_Blocks, s_DeltaBase[p_Channel], p_Channel, s_Channels, s_BlockCount)).ToArray();
+
+            // The game takes a second block that starts at bit 0 for the first one, so the first block must not be empty.
+            if (s_BlockCount > 1 && s_BitCounts.All(p_Counts => p_Counts.Length < 2))
+                s_BitCounts[0] = [s_BitCounts[0].FirstOrDefault() ?? new int[4], [1, 0, 0, 0]];
+
+            p_Dct.CatchAllBitCount = (byte)s_BitCounts.SelectMany(p_Counts => p_Counts).SelectMany(p_Count => p_Count).DefaultIfEmpty().Max();
+
+            for (var i = 0; i < s_Channels; i++)
+            {
+                p_Dct.DofTableDescBytes[i] = (byte)(s_BitCounts[i].Length << 4);
+                p_Dct.DeltaBaseX[i] = s_DeltaBase[i][0];
+                p_Dct.DeltaBaseY[i] = s_DeltaBase[i][1];
+                p_Dct.DeltaBaseZ[i] = s_DeltaBase[i][2];
+                p_Dct.DeltaBaseW[i] = s_DeltaBase[i][3];
+                p_Dct.BitsPerSubblock.AddRange(s_BitCounts[i].Select(p_Count => (ushort)p_Count.Aggregate(0, (p_Packed, p_Bits) => p_Packed << 4 | System.Math.Min(p_Bits, 15))));
+            }
+
+            var s_Data = EncodeBlocks(p_Dct, s_Blocks, out _);
+
+            // The game's bit reader reads ahead of the last value.
+            Array.Resize(ref s_Data, ((s_Data.Length + 15) & ~15) + 16);
+            p_Dct.Data = s_Data.ToList();
+            p_Dct.DataSize = (uint)(c_HeaderSize + ((s_Channels + 1) & ~1) + 8 * s_Channels + 2 * p_Dct.BitsPerSubblock.Count + s_Data.Length);
+        }
+
+
+        /// <summary>The bits that each component of each sub-block needs, without the empty sub-blocks at the end.</summary>
+        private static int[][] BitCounts(List<List<short>> p_Blocks, short[] p_DeltaBase, int p_Channel, int p_Channels, int p_BlockCount)
+        {
+            var s_Counts = Enumerable.Range(0, 8).Select(_ => new int[4]).ToArray();
+
+            for (var s_Block = 0; s_Block < p_BlockCount; s_Block++)
+            {
+                var s_Values = p_Blocks[s_Block * p_Channels + p_Channel];
+
+                for (var i = s_Block == 0 ? 4 : 0; i < s_Values.Count; i++)
+                {
+                    // The game adds the delta base in 16 bits, so a difference that overflows gives the right value.
+                    var s_Value = i < 4 ? unchecked((short)(s_Values[i] - p_DeltaBase[i])) : s_Values[i];
+                    var s_Bits = s_Value == 0 ? 0 : System.Math.Min(16, 33 - BitOperations.LeadingZeroCount((uint)System.Math.Abs((int)s_Value)));
+                    s_Counts[i / 4][i % 4] = System.Math.Max(s_Counts[i / 4][i % 4], s_Bits);
+                }
+            }
+
+            return s_Counts[..(Array.FindLastIndex(s_Counts, p_Count => p_Count.Any(p_Bits => p_Bits > 0)) + 1)];
         }
 
 
