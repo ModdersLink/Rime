@@ -35,6 +35,14 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
             OriginalName = p_OriginalName;
         }
 
+        internal IMountedObject<T> Copy()
+        {
+            var s_Copy = (MountedObject<T>)MemberwiseClone();
+            lock (m_SyncRoot)
+                s_Copy.m_Variants = new(m_Variants);
+            return s_Copy;
+        }
+
         internal void AddVariant(T p_Variant)
         {
             lock (m_SyncRoot)
@@ -96,6 +104,14 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
         {
             m_Variants.Add(p_Variant);
             OriginalName = p_OriginalName;
+        }
+
+        internal IMountedObject Copy()
+        {
+            var s_Copy = (MountedObject)MemberwiseClone();
+            lock (m_SyncRoot)
+                s_Copy.m_Variants = new(m_Variants);
+            return s_Copy;
         }
 
         internal void AddVariant(IObjectVariant p_Variant)

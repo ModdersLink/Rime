@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using RimeLib.Cmd.Commands.Base;
 using RimeLib.Content.Mounting;
 
@@ -10,8 +11,11 @@ namespace RimeLib.Cmd.Contexts
         private readonly Dictionary<int, IEngineMounter> m_Mounters = new Dictionary<int, IEngineMounter>();
         private readonly Dictionary<IEngineMounter, GamePartitions> m_Partitions = new(ReferenceEqualityComparer.Instance);
 
-        /// <summary>The targets that select_target keeps mounted, the last selected at the end: the key of each and the id of its mounted game.</summary>
-        internal List<(string Key, int Id)> Targets { get; } = new();
+        /// <summary>Inspections with a selection, builds without one and new levels, which need the whole game, take turns.</summary>
+        private const int c_KeptGames = 3;
+
+        /// <summary>The games kept mounted, the last used at the end: the key of each and the id of its mounter.</summary>
+        private readonly List<(string Key, int Id)> m_Kept = new();
 
         public BaseContext()
         {
@@ -48,6 +52,32 @@ namespace RimeLib.Cmd.Contexts
             m_Mounters[s_Id] = p_Mounter;
             m_Partitions[p_Mounter] = GamePartitions.ForGame(p_Mounter.GetEngineType());
             return s_Id;
+        }
+
+        /// <summary>The mounted game of this key and its id. It is mounted if it is not one of those last used.</summary>
+        internal (IEngineMounter Mounter, int Id) Kept(string p_Key, Func<IEngineMounter> p_Mount)
+        {
+            m_Kept.RemoveAll(p_Game => !m_Mounters.ContainsKey(p_Game.Id));
+
+            int s_Id;
+            if (m_Kept.FindIndex(p_Game => p_Game.Key == p_Key) is >= 0 and var s_Index)
+            {
+                s_Id = m_Kept[s_Index].Id;
+                m_Kept.RemoveAt(s_Index);
+            }
+            else
+            {
+                if (m_Kept.Count == c_KeptGames)
+                {
+                    DeregisterMounter(m_Kept[0].Id);
+                    m_Kept.RemoveAt(0);
+                }
+
+                s_Id = RegisterMounter(p_Mount());
+            }
+
+            m_Kept.Add((p_Key, s_Id));
+            return (m_Mounters[s_Id], s_Id);
         }
 
         internal void DeregisterMounter(int p_Id)
