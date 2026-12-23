@@ -17,7 +17,7 @@ namespace RimeLib.Serialization.Frostbite2_0;
 /// Frostbite 2 levels: a level is a PrefabBlueprint whose SubWorldReferenceObjectData include its
 /// sub-worlds, and a game mode is a SubWorldData whose setups are linked to the map's objects.
 /// </summary>
-public class LevelComposer : ILevelComposer
+public partial class LevelComposer : ILevelComposer
 {
     public EngineType[] GetSupportedEngines() => new[] { EngineType.Frostbite2_0 };
 

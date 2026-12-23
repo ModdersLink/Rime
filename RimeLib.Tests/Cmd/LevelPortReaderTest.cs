@@ -7,6 +7,7 @@ using System.Reflection;
 using RimeLib.Cmd;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
+using RimeLib.Content.Building;
 using RimeLib.Frostbite.Core;
 using RimeLib.Serialization;
 using Xunit;
@@ -324,7 +325,9 @@ public class LevelPortReaderTest
                     ((Bf4)s_Partition).InstanceMap.Add(p_Instances[i].InstanceId, p_Instances[i]);
             }
 
-            var s_Variant = Stub.Of<IObjectVariant>((_, _) => null);
+            // Written when it is read, as tests go on filling partitions in.
+            var s_Variant = Stub.Of<IObjectVariant>((p_Method, p_Args) => p_Method.Invoke(
+                new BundlePartitionVariant(new MemoryObject(EngineInterfaceRegistry.Create<IPartitionGenerator>(p_Engine).ToBytes(s_Partition)), ""), p_Args));
             m_Partitions.Add(p_Name, (Stub.Of<IMountedObject>((p_Method, _) => p_Method.Name == "get_FirstVariant" ? s_Variant : null), s_Partition));
             return s_Partition;
         }
