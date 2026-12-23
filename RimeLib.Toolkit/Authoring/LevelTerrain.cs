@@ -154,12 +154,12 @@ public static class LevelTerrain
         return EngineInterfaceRegistry.Create<ITerrainWriter>(s_Engine);
     }
 
-    /// <summary>Every layer of the tree, read through the mounted chunks.</summary>
-    public static TerrainLayers Decode(IEngineMounter p_Mounter, TerrainState p_State)
+    /// <summary>Every layer of the tree, read through the mounted chunks. The heights can be left out.</summary>
+    public static TerrainLayers Decode(IEngineMounter p_Mounter, TerrainState p_State, bool p_WithHeights = true)
     {
         try
         {
-            return Codec(p_Mounter).Decode(p_State.Tree, ChunkReader(p_Mounter));
+            return Codec(p_Mounter).Decode(p_State.Tree, ChunkReader(p_Mounter), p_WithHeights);
         }
         catch (InvalidDataException s_Error)
         {
@@ -193,7 +193,7 @@ public static class LevelTerrain
     /// <summary>Applies the request's height strokes (raise, lower, flatten, smooth and heightmap) to the map in order.</summary>
     public static int ApplyHeightStrokes(TerrainHeightmap p_Map, TerrainRequest p_Request)
     {
-        var s_Strokes = new List<(IReadOnlyList<TerrainDab>? Dabs, TerrainHeightmap? Source)>();
+        var s_Strokes = new List<(IReadOnlyList<TerrainDab>? Dabs, TerrainHeightmapFile? Source)>();
 
         foreach (var s_Stroke in Strokes(p_Request.Edits))
         {
@@ -207,7 +207,7 @@ public static class LevelTerrain
                     if (string.IsNullOrWhiteSpace(s_Stroke.Source))
                         throw new BuildException(BuildError.InvalidInput, $"{Label(s_Stroke)} names no heightmap.", Field: "edits");
 
-                    s_Strokes.Add((null, TerrainHeightmap.Read(TerrainPath(p_Request, s_Stroke.Source))));
+                    s_Strokes.Add((null, TerrainHeightmap.Open(TerrainPath(p_Request, s_Stroke.Source))));
                     break;
             }
         }
@@ -228,6 +228,30 @@ public static class LevelTerrain
         var s_Painted = TerrainMaskEdit.Grid(p_Masks, p_Layer);
         TerrainStrokes.PaintMask(s_Painted, Strokes(p_Edits).Where(p_S => p_S.Op == "paint" && p_S.Layer == p_Layer).SelectMany(ParseDabs));
         return TerrainMaskEdit.Paint(p_Masks, p_Layer, s_Painted, out p_Clipped);
+    }
+
+    /// <summary>Paints the request's visual layers on ground that the terrain's lowest layer covers.</summary>
+    public static void PaintGround(IEngineMounter p_Mounter, TerrainLayers p_Layers, IResourceObject p_Visual, TerrainEditsRequest? p_Edits)
+    {
+        var s_Paint = PaintedLayers(p_Edits)
+            .ToDictionary(p_Layer => p_Layer, p_Layer => Strokes(p_Edits).Where(p_S => p_S.Op == "paint" && p_S.Layer == p_Layer).SelectMany(ParseDabs).ToList());
+        if (s_Paint.Count == 0)
+            return;
+
+        if (!EngineInterfaceRegistry.Create<IVisualTerrain>(p_Mounter.GetEngineType()).ReadVisualTerrain(p_Visual, p_Mounter, out var s_Visual))
+            throw new BuildException(BuildError.Unsupported, "The layers of the ground cannot be read.");
+
+        if (s_Paint.Keys.FirstOrDefault(p_Layer => p_Layer < 0 || p_Layer >= s_Visual!.LayerCount, -1) is >= 0 and var s_Unknown)
+            throw new BuildException(BuildError.InvalidInput, $"The ground has no layer {s_Unknown}.", Field: "edits");
+
+        // A combination without a 3d draw has no detail near the camera.
+        var s_Combinations = s_Visual!.Combinations
+            .Select((p_C, i) => (p_C.Layers, Kinds: s_Visual.Draws.Where(p_D => p_D.Combination == i).Select(p_D => p_D.Kind).ToHashSet()))
+            .Where(p_C => p_C.Kinds.Contains("2d"))
+            .OrderByDescending(p_C => p_C.Kinds.Contains("3d"))
+            .ThenBy(p_C => p_C.Layers.Count)
+            .Select(p_C => p_C.Layers);
+        p_Layers.Masks = Writer(p_Mounter).PaintGround(p_Layers.Masks!, s_Paint, s_Combinations, p_Layers.Height.Spacing);
     }
 
     /// <summary>Applies the request's material strokes to the material image in order.</summary>

@@ -98,13 +98,13 @@ Leave this context without building. In Base, end the session.
 
 ### [`select_target <target>`](../RimeLib.Cmd/Commands/Common/SelectTargetCommand.cs)
 
-**The three games last used stay mounted.** Selecting another target drops the oldest of them before Rime attempts the new mount. Every `select_target` leaves any unfinished build. See [JSON requests](#json-requests-over-standard-input) for a complete example.
+**The three games last used stay mounted.** They are the targets last selected and the whole game that `create_level` reads. Selecting another target drops the oldest of them before Rime attempts the new mount. Every `select_target` leaves any unfinished build. See [JSON requests](#json-requests-over-standard-input) for a complete example.
 
 Enter Mounted game and mount the shared superbundles, level and requested bundles.
 
 - `target` (text). Inline JSON object.
 
-Supply the installation directory (`game`), `engine`, `level` and a `bundles` array, which can be empty. Optional `superbundles` adds containers. Optional `selection` distinguishes later content choices.
+Supply the installation directory (`game`), `engine`, `level` and a `bundles` array, which can be empty. Optional `superbundles` adds containers. Optional `folders` lists folders with superbundles that are not of the game, at `Win32/<name>.sb`. The level can be in one of them. Optional `selection` distinguishes later content choices.
 
 Rime resolves `game` from the working directory. It lowercases level and bundle paths, normalizes slashes and add `win32/` when absent. Rime mounts the level as both a superbundle and a bundle. Reuse requires the same resolved game path, engine, normalized level and bundle lists, and `selection`.
 
@@ -583,6 +583,15 @@ Build `superbundle` from an optional `partitions` file and `world.placements`. A
 - `input` (file). JSON request.
 - `output` (directory). Destination for results.
 
+#### [`create_level <input> <output>`](../RimeLib.Cmd/Commands/Game/CreateLevelCommand.cs)
+
+Execution needs the FB2 `INewLevel`.
+
+Make a level from nothing, with flat ground, light and game modes, in superbundles of its own. Writes `create_level.json` beside the request. See [New levels](new-level.md).
+
+- `input` (file). JSON request.
+- `output` (directory). The `sb` folder of a mod.
+
 #### [`inspect_sound <input> <output>`](../RimeLib.Cmd/Commands/Game/InspectSoundCommand.cs)
 
 Execution needs the FB2 `ISoundPatches`.
@@ -992,7 +1001,7 @@ Trace animation projects, packages and references for level and subject. Optiona
 
 Execution needs the FB2 `IWeaponReferenceExporter`.
 
-Export the soldier who holds a weapon, for Blender. The request has the `level`, the `subject` (the `SoldierWeaponBlueprint` partition) and the `view` (`firstPerson` or `thirdPerson`). Optional `configuration` and `character`. Rime writes `reference.json` with a base64 glb of one skeleton in the pose of a soldier who stands still, the soldier's meshes and the weapon's mesh. It also lists the weapon's motions with a `label` for the author, their `action`, `attachment` and `sequences` (as `inspect_animation` has them), the words of these labels in `weaponWords`, and the camera. In first person `aimed` of the camera is its place over `Wep_Root` while the player aims with the iron sights. In third person, `stances` has the pose of the soldier who stands, crouches, lies and crawls (`stand`, `crouch`, `prone`, `crawl`), each with the arms corrected for the weapon (`ready`) and without that (`below`). A motion has the `stance` for which the game plays it, and `addsToStance` when the game adds it to the pose of that stance. With `clips`, a list of clip controllers, the report has the frames of those motions in place of the glb. The command mounts the chunk superbundles that hold the mesh data.
+Export the soldier who holds a weapon, for Blender. The request has the `level`, the `subject` (the `SoldierWeaponBlueprint` partition) and the `view` (`firstPerson` or `thirdPerson`). Optional `configuration` and `character`. Rime writes `reference.json` with the `version` that the Blender add-on compares with its own, and a base64 glb of one skeleton in the pose of a soldier who stands still, the soldier's meshes and the weapon's mesh. It also lists the weapon's motions with a `label` for the author, their `action`, `attachment` and `sequences` (as `inspect_animation` has them), the words of these labels in `weaponWords`, and the camera. In first person `aimed` of the camera is its place over `Wep_Root` while the player aims with the iron sights. In third person, `stances` has the pose of the soldier who stands, crouches, lies and crawls (`stand`, `crouch`, `prone`, `crawl`), each with the arms corrected for the weapon (`ready`) and without that (`below`). A motion has the `stance` for which the game plays it, and `addsToStance` when the game adds it to the pose of that stance. With `clips`, a list of clip controllers, the report has the frames of those motions in place of the glb. The command mounts the chunk superbundles that hold the mesh data.
 
 - `input` (file). JSON request.
 - `output` (directory). Destination for results.

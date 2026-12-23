@@ -1,6 +1,8 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
 using RimeLib.Content.Building;
 using RimeLib.Content.Frostbite2_0.Frostbite.Sb;
 using RimeLib.Content.Mounting;
@@ -56,8 +58,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
 
             // TODO: Validate that this code produces in the toc not sb for cas bundles?
             // Serialize chunks.
-            foreach (var s_Pair in p_Descriptor.Chunks)
-                SerializeChunk(s_Pair.Key, s_Pair.Value, s_SbWriter);
+            BundleManifestBuilder.CompressChunks(p_Descriptor.Chunks, (p_Chunk, p_Segments) => SerializeChunk(p_Chunk.Key, p_Chunk.Value, p_Segments, s_SbWriter));
 
             // Toc chunks are bare id and sha1 refs with no payload written; the engine fetches them
             // from the catalog by hash.
@@ -73,29 +74,25 @@ namespace RimeLib.Content.Frostbite2_0.Building
             m_Toc.Serialize(s_TocWriter);
         }
 
-        private void SerializeChunk(GUID p_Id, IChunkObject p_Chunk, RimeWriter p_SbWriter)
+        private void SerializeChunk(GUID p_Id, IChunkObject p_Chunk, IReadOnlyList<SegmentCompressor.Segment>? p_Segments, RimeWriter p_SbWriter)
         {
-            //if (p_Id.HasCompressionFlag())
-            //    throw new Exception("Packing compressed chunks is not currently supported.");
+            var s_Offset = p_SbWriter.Position;
 
-            var s_ChunkInfo = new ChunkInfo
+            if (p_Segments != null)
             {
-                Id = p_Id,
-                Offset = p_SbWriter.Position,
-                Size = p_Chunk.GetSize(),
-            };
-
-            // Write chunk data to sb.
-            using var s_ChunkReader = p_Chunk.GetReader();
-
-            // TODO: Eventually replace this with a more "proper" workaround
-            if (p_Id.HasCompressionFlag())
-                ((s_ChunkReader.BaseStream as RimeReader)?.BaseStream as RimeReader)?.CopyTo(p_SbWriter);
+                BundleManifestBuilder.WriteCompressed(p_SbWriter, p_Segments);
+            }
             else
-                s_ChunkReader.CopyTo(p_SbWriter);
+            {
+                using var s_ChunkReader = p_Chunk.GetReader();
+                if (s_ChunkReader.BaseStream is ZlibRimeReader s_Compressed)
+                    p_SbWriter.Write(s_Compressed.GetRawBytes());
+                else
+                    s_ChunkReader.CopyTo(p_SbWriter);
+            }
 
             // Add chunk info to layout.
-            m_Chunks.Add(s_ChunkInfo);
+            m_Chunks.Add(new ChunkInfo { Id = p_Id, Offset = s_Offset, Size = p_SbWriter.Position - s_Offset });
         }
 
         private void SerializeBundle(string p_Path, BundleDescriptor p_Descriptor, RimeWriter p_SbWriter)
@@ -124,17 +121,13 @@ namespace RimeLib.Content.Frostbite2_0.Building
         {
             // Bundles
             var s_BundlesListObject = new DbObject();
-
-            // The toc references each bundle manifest by its byte offset within the .sb, and that
-            // offset is not a constant: the preamble before the first manifest is sized by DbObject
-            // varints that grow with the total size, taking 2 bytes in a small mod superbundle and 4
-            // in a full game one. So serialize the whole thing first and find each manifest's real
-            // offset by its serialized bytes, which are unique because they carry its path.
-            var s_BundleData = new List<(string Id, byte[] Data)>();
+            var s_StoredFrames = new Dictionary<IReadableObject, CasBundleManifestBuilder.StoredFrame>();
+            using var s_Manifest = new MemoryStream();
+            using var s_ManifestWriter = new RimeWriter(s_Manifest);
 
             foreach (var s_Pair in p_Descriptor.Bundles)
             {
-                var s_Builder = new CasBundleManifestBuilder(s_Pair.Value, p_Descriptor.CatalogProbe);
+                var s_Builder = new CasBundleManifestBuilder(s_Pair.Value, p_Descriptor.CatalogProbe, s_StoredFrames);
                 var s_Object = s_Builder.GetDbObject();
 
                 // Has the Object | Anon
@@ -146,13 +139,22 @@ namespace RimeLib.Content.Frostbite2_0.Building
                 // the bundles list.
                 var s_FullObject = new DbObject();
                 s_FullObject.AddElement(s_AnonDbObjectElement);
+                s_Manifest.SetLength(0);
+                s_FullObject.Serialize(s_ManifestWriter);
+                s_ManifestWriter.Flush();
+                s_Manifest.Position = 0;
 
                 // Keep the caller's casing. Two WORKING cas mod superbundles on this machine --
                 // watershaderportfft and terrain_tools_baked -- list their bundles as
                 // "Win32/watershaderportfft/mp_017b" and "Win32/watertools/mp_007b", i.e. original
                 // case, while the noncas path lowercases. Lowercasing here to match noncas is a
                 // regression against the only known-good reference.
-                s_BundleData.Add((p_Descriptor.TocIds.GetValueOrDefault(s_Pair.Key) ?? s_Pair.Value.BundleName, s_FullObject.Serialize()));
+                m_Bundles.Add(new BundleInfo
+                {
+                    Id = p_Descriptor.TocIds.GetValueOrDefault(s_Pair.Key) ?? s_Pair.Value.BundleName,
+                    Size = s_Manifest.Length,
+                    Checksum = new Sha1(SHA1.HashData(s_Manifest))
+                });
             }
 
             s_BundlesListObject.AddElement(new DbObjectElement());
@@ -168,48 +170,19 @@ namespace RimeLib.Content.Frostbite2_0.Building
             var s_CasDbObject = new DbObject();
             s_CasDbObject.AddElement(s_Anon);
 
-            var s_AllBytes = s_CasDbObject.Serialize();
+            // Straight into the file: the payloads of a level's bundles are too large for a copy in memory.
+            using var s_Writer = new RimeWriter(p_SbWriter.BaseStream, Endianness.LittleEndian, false);
+            s_CasDbObject.Serialize(s_Writer);
+            s_Writer.Flush();
 
-            var s_SearchStart = 0;
-            foreach (var (s_Id, s_Data) in s_BundleData)
+            // The toc references each bundle manifest by its offset. The manifests end where the list and the object around
+            // it do, with a zero byte each. What is before the first one has no fixed size.
+            var s_Offset = p_SbWriter.Position - 2 - m_Bundles.Sum(p_Bundle => p_Bundle.Size);
+            foreach (var s_Bundle in m_Bundles)
             {
-                var s_Offset = IndexOf(s_AllBytes, s_Data, s_SearchStart);
-                if (s_Offset < 0)
-                    throw new Exception($"Failed to locate cas bundle '{s_Id}' within the serialized superbundle.");
-
-                m_Bundles.Add(new BundleInfo
-                {
-                    Id = s_Id,
-                    Offset = s_Offset,
-                    Size = s_Data.Length,
-                    Checksum = Sha1.FromData(s_Data)
-                });
-
-                s_SearchStart = s_Offset + s_Data.Length;
+                s_Bundle.Offset = s_Offset;
+                s_Offset += s_Bundle.Size;
             }
-
-            p_SbWriter.Write(s_AllBytes);
-        }
-
-        private static int IndexOf(byte[] p_Haystack, byte[] p_Needle, int p_Start)
-        {
-            for (var s_I = p_Start; s_I <= p_Haystack.Length - p_Needle.Length; ++s_I)
-            {
-                var s_Match = true;
-                for (var s_J = 0; s_J < p_Needle.Length; ++s_J)
-                {
-                    if (p_Haystack[s_I + s_J] != p_Needle[s_J])
-                    {
-                        s_Match = false;
-                        break;
-                    }
-                }
-
-                if (s_Match)
-                    return s_I;
-            }
-
-            return -1;
         }
 
         public EngineType[] GetSupportedEngines()

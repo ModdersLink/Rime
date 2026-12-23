@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using RimeLib.Serialization;
 
 namespace RimeLib.Toolkit.Authoring;
@@ -9,6 +10,7 @@ public sealed class LevelWorldRequest
 }
 
 /// <summary>An object the project places, resolved by MapEditor.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed class LevelPlacement
 {
     /// <summary>The saved object's identifier. The placement's own identifier is derived from it.</summary>
@@ -20,6 +22,9 @@ public sealed class LevelPlacement
     public double[]? Transform { get; set; }
 
     public bool Excluded { get; set; }
+
+    /// <summary>The hash of the object variation's name, 0 for none.</summary>
+    public uint Variation { get; set; }
 }
 
 public sealed class LevelBlueprint
@@ -40,7 +45,7 @@ public interface ILevelWorld : IEngineInterface
 {
     /// <summary>
     /// The world partition of the bundle <paramref name="p_Bundle"/>, the name of the superbundle without its platform,
-    /// with its identifiers.
+    /// with its identifiers. <paramref name="p_Variation"/> finds an object variation by the hash of its name.
     /// </summary>
-    (DatabasePartitionBase Partition, LevelWorldReport Report) Build(string p_Bundle, IReadOnlyList<LevelPlacement> p_Placements);
+    (DatabasePartitionBase Partition, LevelWorldReport Report) Build(string p_Bundle, IReadOnlyList<LevelPlacement> p_Placements, Func<uint, DatabasePartitionBase> p_Variation);
 }

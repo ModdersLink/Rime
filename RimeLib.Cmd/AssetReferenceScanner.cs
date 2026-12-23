@@ -36,6 +36,9 @@ namespace RimeLib.Cmd
             /// <summary>Partition names. A guid that does not resolve is kept as the guid text.</summary>
             public List<string> Partitions { get; } = new();
 
+            /// <summary>The partitions that fields refer to, which <see cref="Partitions"/> has the names of.</summary>
+            public List<GUID> PartitionGuids { get; } = new();
+
             /// <summary>
             /// Resource names. Names derived from an instance's Name are speculative (every bind the
             /// engine performs off Asset.Name is tried), so most of them do not exist; check before use.
@@ -112,16 +115,8 @@ namespace RimeLib.Cmd
                 s_References.TypeName = s_Parsed.PrimaryInstance?.GetType().Name;
                 s_References.Parsed = s_Parsed;
 
-                foreach (var s_Instance in s_Parsed.Instances)
-                {
-                    if (s_Instance != null && p_SkipInstance != null && p_SkipInstance(s_Instance))
-                        continue;
-
-                    WalkInstance(s_Instance, $"{p_Name}#{s_Instance?.GetType().Name}", s_References);
-                }
-
-                if (BindMeshVariationTextures)
-                    CollectMeshVariationTextures(p_Name, s_Parsed.PartitionGuid, s_References);
+                WalkInstances(p_Name, s_Parsed, p_SkipInstance, s_References);
+                CollectPartitionNames(p_Name, s_Parsed.PartitionGuid, s_References.PartitionGuids, s_References);
             }
             catch (Exception s_Ex)
             {
@@ -129,6 +124,41 @@ namespace RimeLib.Cmd
             }
 
             return s_References;
+        }
+
+        /// <summary>The partitions that the instances of a parsed partition refer to, each once.</summary>
+        /// <param name="p_SkipInstance">Instances to leave out.</param>
+        public List<GUID> ScanPartitionGuids(DatabasePartitionBase p_Partition, Func<DataContainerBase, bool> p_SkipInstance)
+        {
+            var s_References = new References();
+            WalkInstances(p_Partition.Name, p_Partition, p_SkipInstance, s_References);
+            return s_References.PartitionGuids.Distinct().ToList();
+        }
+
+        /// <summary>The names of the partitions that <see cref="ScanPartitionGuids"/> gave for a partition, and the textures its meshes bind.</summary>
+        public List<string> PartitionNames(DatabasePartitionBase p_Partition, List<GUID> p_Guids)
+        {
+            var s_References = new References();
+            CollectPartitionNames(p_Partition.Name, p_Partition.PartitionGuid, p_Guids, s_References);
+            return s_References.Partitions;
+        }
+
+        private void WalkInstances(string p_Name, DatabasePartitionBase p_Partition, Func<DataContainerBase, bool>? p_SkipInstance, References p_References)
+        {
+            foreach (var s_Instance in p_Partition.Instances)
+            {
+                if (s_Instance != null && p_SkipInstance != null && p_SkipInstance(s_Instance))
+                    continue;
+
+                WalkInstance(s_Instance, $"{p_Name}#{s_Instance?.GetType().Name}", p_References);
+            }
+        }
+
+        private void CollectPartitionNames(string p_Name, GUID p_PartitionGuid, List<GUID> p_Referenced, References p_References)
+        {
+            p_References.Partitions.AddRange(p_Referenced.Select(ResolvePartitionName));
+            if (BindMeshVariationTextures)
+                CollectMeshVariationTextures(p_Name, p_PartitionGuid, p_References);
         }
 
         /// <summary>Layers 2 and 3 for a resource.</summary>
@@ -307,7 +337,7 @@ namespace RimeLib.Cmd
 
                 case CtrRefBase s_Ref:
                     if (!s_Ref.IsNull())
-                        p_References.Partitions.Add(ResolvePartitionName(s_Ref.PartitionGuid));
+                        p_References.PartitionGuids.Add(s_Ref.PartitionGuid);
                     return;
 
                 case ResourceRef s_ResourceRef:
