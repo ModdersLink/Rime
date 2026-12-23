@@ -41,7 +41,10 @@ public class RegistryContainerBuilder : IRegistryContainerBuilder
                 (s_DataContainer is ProjectileEntityData && s_DataContainer is not BulletEntityData) ||
                 s_DataContainer is RoundOverEntityData ||
                 s_DataContainer is SyncedBoolEntityData ||
+                s_DataContainer is SyncedFloatEntityData ||
+                s_DataContainer is SyncedIntEntityData ||
                 s_DataContainer is SyncedSequenceEntityData ||
+                s_DataContainer is SyncedTransformEntityData ||
                 s_DataContainer is TicketCounterEntityData ||
                 s_DataContainer is VegetationBaseEntityData ||
                 s_DataContainer is VehicleProjectileEntityData ||
