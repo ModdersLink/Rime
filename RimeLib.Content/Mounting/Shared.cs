@@ -1,10 +1,10 @@
 using System.Collections.Concurrent;
 using RimeLib.Frostbite.Core;
 
-namespace RimeLib.Content.Frostbite2_0.Frostbite.Bundles
+namespace RimeLib.Content.Mounting
 {
     /// <summary>The bundles of a game list the same content again and again: one object for each name and hash.</summary>
-    internal static class Shared
+    public static class Shared
     {
         private static readonly ConcurrentDictionary<string, string> s_Names = new();
         private static readonly ConcurrentDictionary<Sha1, Sha1> s_Hashes = new();

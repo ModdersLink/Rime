@@ -7,14 +7,14 @@ namespace RimeLib.Content.Frostbite2013_2.Mounting;
 
 internal class ChunkVariant : ObjectVariant, IChunkVariant
 {
-	protected DbObject? m_Meta;
+	protected ChunkEntry.ChunkMetaEntry? m_Meta;
 	protected uint m_LogicalOffset;
 	// Null until asked for when the caller did not know it: working it out means decompressing the
 	// whole chunk.
 	protected uint? m_LogicalSize;
 
 
-	public ChunkVariant(IReadableObjectWithHash p_Readable, uint p_LogicalOffset, uint? p_LogicalSize, DbObject? p_Meta, string p_ContainedSuperbundle, string? p_ContainedBundle) 
+	public ChunkVariant(IReadableObjectWithHash p_Readable, uint p_LogicalOffset, uint? p_LogicalSize, ChunkEntry.ChunkMetaEntry? p_Meta, string p_ContainedSuperbundle, string? p_ContainedBundle)
 		: base(p_Readable, p_ContainedSuperbundle, p_ContainedBundle)
 	{
 		m_Meta = p_Meta;
@@ -24,13 +24,14 @@ internal class ChunkVariant : ObjectVariant, IChunkVariant
 
 	public IChunkVariant WithMeta(DbObject p_Meta)
 	{
-		return new ChunkVariant(m_Readable, m_LogicalOffset, m_LogicalSize, p_Meta, m_ContainedSuperbundle, m_ContainedBundle);
+		return new ChunkVariant(m_Readable, m_LogicalOffset, m_LogicalSize, DbObjectConverter.FromDbObject<ChunkEntry.ChunkMetaEntry>(p_Meta),
+			m_ContainedSuperbundle, m_ContainedBundle);
 	}
 
 	public bool TryGetMeta([NotNullWhen(true)] out DbObject? p_Meta)
 	{
-		p_Meta = m_Meta;
-		return m_Meta != null;
+		p_Meta = m_Meta == null ? null : DbObjectConverter.ToDbObject(m_Meta);
+		return p_Meta != null;
 	}
 
 	public uint GetRangeStart()
@@ -57,17 +58,6 @@ internal class ChunkVariant : ObjectVariant, IChunkVariant
 
 	public int? GetAssetNameHash()
 	{
-		if (m_Meta == null)
-			return null;
-            
-		try
-		{
-			var s_Meta = DbObjectConverter.FromDbObject<ChunkEntry.ChunkMetaEntry>(m_Meta);
-			return s_Meta.AssetNameHash;
-		}
-		catch (Exception)
-		{
-			return null;
-		}
+		return m_Meta?.AssetNameHash;
 	}
 }

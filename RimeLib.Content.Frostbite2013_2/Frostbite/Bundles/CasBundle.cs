@@ -13,10 +13,10 @@ public class CasBundle : DbObjectSerializable
     public class Resource : DbObjectSerializable, IPatchableEntry
     {
         [DbObjectField("name")]
-        public string Name { get; set; } = "";
+        public string Name { get; set => field = Shared.Name(value); } = "";
         
         [DbObjectField("sha1")]
-        public Sha1 Hash { get; set; } = new();
+        public Sha1 Hash { get; set => field = Shared.Hash(value); } = new();
         
         [DbObjectField("size")]
         public long Size { get; set; }
@@ -58,10 +58,10 @@ public class CasBundle : DbObjectSerializable
     public class Dbx : DbObjectSerializable, IPatchableEntry
     {
         [DbObjectField("name")]
-        public string Name { get; set; } = "";
+        public string Name { get; set => field = Shared.Name(value); } = "";
         
         [DbObjectField("sha1")]
-        public Sha1 Hash { get; set; } = new();
+        public Sha1 Hash { get; set => field = Shared.Hash(value); } = new();
         
         [DbObjectField("idata")]
         public byte[]? InlineData { get; set; } = null;
@@ -89,10 +89,10 @@ public class CasBundle : DbObjectSerializable
     public class Ebx : DbObjectSerializable, IPatchableEntry
     {
         [DbObjectField("name")]
-        public string Name { get; set; } = "";
+        public string Name { get; set => field = Shared.Name(value); } = "";
         
         [DbObjectField("sha1")]
-        public Sha1 Hash { get; set; } = new();
+        public Sha1 Hash { get; set => field = Shared.Hash(value); } = new();
         
         [DbObjectField("size")]
         public long Size { get; set; }
@@ -134,7 +134,7 @@ public class CasBundle : DbObjectSerializable
         public GUID Id { get; set; } = GUID.Empty;
         
         [DbObjectField("sha1")]
-        public Sha1 Hash { get; set; } = new();
+        public Sha1 Hash { get; set => field = Shared.Hash(value); } = new();
         
         [DbObjectField("size")]
         public long Size { get; set; }
