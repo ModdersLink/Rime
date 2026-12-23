@@ -207,6 +207,9 @@ public sealed class PartitionConversion
     public (DatabasePartitionBase Object, string Physics)? PlaceCollision(DatabasePartitionBase p_Prefab, IEnumerable<DatabasePartitionBase> p_Partitions, string p_Name, GUID p_Guid) =>
         m_Derived?.PlaceCollision(p_Prefab, p_Partitions, p_Name, p_Guid);
 
+    /// <summary>Places water that is only its physics in a converted world part or other prefab; false for a target without a way to, or for another partition.</summary>
+    public bool PlaceWater(DatabasePartitionBase p_Prefab, string p_Physics) => m_Derived?.PlaceWater(p_Prefab, p_Physics) ?? false;
+
     /// <summary>Has an emitter entity of a converted effect be a light.</summary>
     public void Light(DatabasePartitionBase p_Effect, EffectLight p_Light) => m_Derived?.Light(p_Effect, p_Light);
 

@@ -563,6 +563,14 @@ public class TemplateVisualTerrain : ITemplateVisualTerrain
                 s_Builder.Add(s_Kind, s_Block, s_Target.Shader, s_Target.ZOnlyShader, s_Vertices, s_Indices);
         }
 
+        var s_WaterShader = p_Template.GeometryWater.Blocks.GroupBy(p_B => p_B.SurfaceShaderName).MaxBy(p_G => p_G.Count())?.Key;
+        foreach (var (s_Min, s_Max) in p_Request.Water)
+        {
+            if (s_WaterShader != null)
+                s_Builder.AddWater(s_WaterShader, s_Min, s_Max);
+            p_Writer.WriteLine($"Water from {s_Min} to {s_Max} " + (s_WaterShader != null ? $"drawn with '{s_WaterShader}'." : "not drawn: the template has none."));
+        }
+
         foreach (var (s_From, s_To) in s_Matches)
             p_Writer.WriteLine($"  {s_From} -> {s_To}");
 
