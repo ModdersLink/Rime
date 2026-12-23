@@ -1307,13 +1307,13 @@ namespace RimeLib.Cmd
                 ? TranslateShaders(s_Choices.Picks, s_Choices.Alike, s_Game, s_GBuffers, p_Log)
                 : ([], []);
             // A mesh with a lightmap is drawn by lightmapped solutions only, so what each of its subsets is drawn as, in
-            // each variation, has to have one for its layout. A mesh an earlier bundle converted loses its lightmap when
+            // each variation, has to have one for its layout, but for those only shadows and depth are drawn with. A mesh an earlier bundle converted loses its lightmap when
             // a variation of this one has none.
             bool Lightmapped(ConvertedSubset p_Subset) => s_GBuffers != null && s_Choices.Picks.TryGetValue(p_Subset.Shader, out var s_Pick)
                 && s_GBuffers.TargetKey(Name(s_Game, s_Pick.Shader)) is var s_Key && m_Sb.LightmappedTemplates.Contains(s_Key)
                 && s_GameIndex.Declarations.DrawsLightmapped(s_Key, p_Subset.Declaration, p_Subset.Skinning);
             var s_Guids = p_Converted.ToDictionary(p_C => p_C.Name, p_C => p_C.Partition.PartitionGuid);
-            foreach (var s_Mesh in s_Choices.Written.GroupBy(p_S => p_S.Mesh))
+            foreach (var s_Mesh in s_Choices.Written.Where(p_S => !p_S.DepthOnly).GroupBy(p_S => p_S.Mesh))
             {
                 if (!s_Guids.TryGetValue(s_Mesh.Key, out var s_Guid) && m_Sb.ConvertedPartitions.TryGetValue(s_Mesh.Key, out var s_Earlier))
                     s_Guid = s_Earlier.PartitionGuid;
@@ -1713,7 +1713,7 @@ namespace RimeLib.Cmd
                             : m_Sb.ThrownMeshes.Contains(s_Name) ? c_InstancingWorldTransform : null;
                         if (s_Subset.MaterialIndex < s_Shaders.Count && s_Shaders[(int)s_Subset.MaterialIndex] is { } s_Shader)
                             yield return new ConvertedSubset(s_Name, l, i, s_Shader, s_Subset, p_To.DeclarationHash(s_Subset), s_Repackable, s_Skinning,
-                                Instancing: s_Instancing);
+                                Instancing: s_Instancing, DepthOnly: MeshGeometry.IsDepthOnly(s_Lod, i));
 
                         if (s_Varied == null || s_Subset.MaterialIndex >= s_MeshMaterials.Count)
                             continue;
@@ -1722,7 +1722,7 @@ namespace RimeLib.Cmd
                         {
                             if (s_Material.Equals(s_MeshMaterials[(int)s_Subset.MaterialIndex]))
                                 // Its layout is the one its own material's shader draws it with.
-                                yield return new ConvertedSubset(s_Name, l, i, s_VariationShader, s_Subset, p_To.DeclarationHash(s_Subset), false, s_Skinning, true, s_Instancing);
+                                yield return new ConvertedSubset(s_Name, l, i, s_VariationShader, s_Subset, p_To.DeclarationHash(s_Subset), false, s_Skinning, true, s_Instancing, MeshGeometry.IsDepthOnly(s_Lod, i));
                         }
                     }
                 }
