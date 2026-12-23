@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using RimeLib.Content.Building;
 using RimeLib.Content.Frostbite;
 using RimeLib.Content.Frostbite2_0.Frostbite.Bundles;
@@ -229,13 +230,8 @@ namespace RimeLib.Content.Frostbite2_0.Building
             {
                 p_Writer.Align(16);
 
-                using var s_HashWriter = new HashingRimeWriter(Stream.Null);
-                {
-                    using var s_HashReader = p_Resource.Value.GetReader();
-                    s_HashReader.CopyTo(s_HashWriter);
-                }
-
-                var s_Hash = s_HashWriter.GetHash();
+                using var s_Reader = p_Resource.Value.GetReader();
+                var s_Hash = new Sha1(SHA1.HashData(s_Reader));
                 s_Hashes.Add(s_Hash);
 
                 s_Hash.Serialize(s_ChecksumWriter);
