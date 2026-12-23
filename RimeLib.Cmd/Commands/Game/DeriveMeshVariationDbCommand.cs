@@ -62,7 +62,7 @@ namespace RimeLib.Cmd.Commands.Game
             var s_Closure = s_Result.Closure;
             var s_Meshes = s_Result.PlainMeshes;
             var s_Variations = s_Result.Variations;
-            var s_ByKey = s_Deriver.ReachedContent(s_Closure, true, null, null).GroupBy(p_I => s_Deriver.Key(p_I.Partition!.PartitionGuid, p_I.InstanceId)).ToDictionary(p_G => p_G.Key, p_G => p_G.First());
+            var s_ByKey = s_Deriver.ReachedContent(s_Closure).GroupBy(p_I => s_Deriver.Key(p_I.Partition!.PartitionGuid, p_I.InstanceId)).ToDictionary(p_G => p_G.Key, p_G => p_G.First());
 
             var s_ShippedKeys = s_ShippedEntries.Select(p_E => p_E.Key).ToHashSet();
             var s_Missing = s_ShippedKeys.Where(p_K => !s_Derived.Contains(p_K)).ToList();

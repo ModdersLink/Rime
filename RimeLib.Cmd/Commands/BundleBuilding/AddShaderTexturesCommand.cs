@@ -71,7 +71,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             else if (Partition != null)
             {
                 var s_Deriver = new RegistryDeriver(s_Mounter, s_BaseContext.PartitionsOf(s_Mounter).Reader, p_N => s_Partitions.GetValueOrDefault(p_N), s_Partitions.Keys);
-                s_Content = s_Deriver.ReachedContent(Partition.ToLowerInvariant()).Content;
+                s_Content = s_Deriver.ReachedContent(s_Deriver.BuildClosure(Partition));
             }
             else
             {

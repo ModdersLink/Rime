@@ -75,8 +75,7 @@ namespace RimeLib.Cmd
                 }
 
                 s_Result.Roots.Add(s_Root);
-                var (_, s_Reached) = m_Deriver.ReachedContent(s_Root);
-                foreach (var s_Instance in s_Reached)
+                foreach (var s_Instance in m_Deriver.ReachedContent(m_Deriver.BuildClosure(s_Root)))
                 {
                     if (!s_Content.Add(s_Instance))
                         continue;
