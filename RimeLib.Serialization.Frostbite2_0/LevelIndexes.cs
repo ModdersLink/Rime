@@ -23,12 +23,15 @@ public class LevelIndexes : ILevelIndexes
     public IEnumerable<(string Kind, IEnumerable<CtrRefBase> Entries)> GetEmbeddedIndexes(DataContainerBase p_Instance)
     {
         if (p_Instance is not fb.RegistryContainer s_Registry)
-            yield break;
+            return [];
 
-        yield return ("RegistryContainer.EntityRegistry", s_Registry.EntityRegistry);
-        yield return ("RegistryContainer.AssetRegistry", s_Registry.AssetRegistry);
-        yield return ("RegistryContainer.BlueprintRegistry", s_Registry.BlueprintRegistry);
-        yield return ("RegistryContainer.ReferenceObjectRegistry", s_Registry.ReferenceObjectRegistry);
+        return
+        [
+            ("RegistryContainer.EntityRegistry", s_Registry.EntityRegistry),
+            ("RegistryContainer.AssetRegistry", s_Registry.AssetRegistry),
+            ("RegistryContainer.BlueprintRegistry", s_Registry.BlueprintRegistry),
+            ("RegistryContainer.ReferenceObjectRegistry", s_Registry.ReferenceObjectRegistry),
+        ];
     }
 
     public IEnumerable<CtrRefBase> GetIndexEntries(DatabasePartitionBase p_Partition)
