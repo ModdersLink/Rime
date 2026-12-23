@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using RimeLib.Cmd.Commands.BundleBuilding;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
@@ -346,6 +347,14 @@ namespace RimeLib.Cmd
             p_Port.Roots = s_ByEmitters.Where(p_N => !s_Main.ContainsKey(p_N)).ToList();
             p_Port.Thrown = s_ByEmitters.Concat(s_Others).Where(p_N => !s_Left.Contains(p_N)).Order(StringComparer.Ordinal).ToList();
             p_Port.Minimap = s_Reached.Select(p_R => m_Source.Name(m_Source.Levels.Minimap(p_R.Parsed!))).FirstOrDefault(p_N => p_N != null);
+
+            if (p_Port.Terrain != null && EngineInterfaceRegistry.IsSupported<IWaterSurfaces>(m_Source.Mounter.GetEngineType()))
+            {
+                var s_Reader = EngineInterfaceRegistry.Create<IWaterSurfaces>(m_Source.Mounter.GetEngineType());
+                var s_Water = s_Reached.DistinctBy(p_R => p_R.Parsed!.PartitionGuid).SelectMany(p_R => s_Reader.Of(p_R.Parsed!)).Select(p_W => (p_W.Min, p_W.Max)).Distinct().ToList();
+                if (s_Water.Count > 0)
+                    p_Port.Terrain.Water = AddTemplateVisualTerrainCommand.WaterText(s_Water);
+            }
 
             // What the template level holds of the game's by the same name, what is converted refers to.
             p_Port.Skip = s_Left.ToList();

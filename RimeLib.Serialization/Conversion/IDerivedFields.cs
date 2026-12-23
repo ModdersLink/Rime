@@ -78,6 +78,14 @@ public interface IDerivedFields : IEngineInterface
     (DatabasePartitionBase Object, string Physics)? PlaceCollision(DatabasePartitionBase p_Prefab, IEnumerable<DatabasePartitionBase> p_Partitions, string p_Name, GUID p_Guid);
 
     /// <summary>
+    /// Places water in the world part or other prefab that is only its physics: what soldiers swim and boats float in.
+    /// It is drawn with the terrain.
+    /// </summary>
+    /// <param name="p_Physics">The name the water's physics resource has.</param>
+    /// <returns>Whether it is placed; not in a partition that is no prefab.</returns>
+    bool PlaceWater(DatabasePartitionBase p_Prefab, string p_Physics);
+
+    /// <summary>
     /// Has an emitter entity of a converted effect be a light: gives it an emitter that is only a
     /// light, with this one's color, radius and course.
     /// </summary>

@@ -263,7 +263,7 @@ public static class MeshGeometry
     private const int c_ZOnlyCategory = 3;
 
     /// <summary>Whether the LOD lists the subset as z-only and in no drawn category.</summary>
-    private static bool IsDepthOnly(MeshLodModel p_Lod, int p_Index)
+    public static bool IsDepthOnly(MeshLodModel p_Lod, int p_Index)
     {
         var s_Categories = p_Lod.CategorySubsetIndices;
         if (s_Categories.Count <= c_ZOnlyCategory || Array.IndexOf(s_Categories[c_ZOnlyCategory], (byte)p_Index) < 0)

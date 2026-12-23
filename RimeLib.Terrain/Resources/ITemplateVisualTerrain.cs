@@ -44,6 +44,9 @@ public sealed class TemplateVisualTerrainRequest
     /// <summary>Names to move in the terrain's own shaders' names, as 'from=to'.</summary>
     public string? MoveNames { get; init; }
 
+    /// <summary>The terrain's water: level stretches, each between two corners at the height of its surface. It is drawn with the template's water shader.</summary>
+    public IReadOnlyList<(System.Numerics.Vector3 Min, System.Numerics.Vector3 Max)> Water { get; init; } = [];
+
     /// <summary>Whether the terrain's own layers keep their 3d draw methods, whose shaders the level then has to hold too.</summary>
     public bool Keep3d { get; init; }
 

@@ -60,6 +60,15 @@ public class VertexRepackingTest
         return (s_Lod, s_Stream.ToArray());
     }
 
+    /// <summary>A subset only shadows and depth are drawn with is in the last category alone; one that is drawn as well is not.</summary>
+    [Fact]
+    public void KnowsASubsetOnlyDepthIsDrawnWith()
+    {
+        var s_Lod = HalfLod().Item1 with { CategorySubsetIndices = [[0], [], [], [0, 1]] };
+        Assert.False(MeshGeometry.IsDepthOnly(s_Lod, 0));
+        Assert.True(MeshGeometry.IsDepthOnly(s_Lod, 1));
+    }
+
     [Fact]
     public void RepacksToItsOwnLayoutAsItIs()
     {

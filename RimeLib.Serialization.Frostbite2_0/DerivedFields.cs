@@ -732,6 +732,30 @@ public class DerivedFields : IDerivedFields
         return (s_Object, s_Physics);
     }
 
+    public bool PlaceWater(DatabasePartitionBase p_Prefab, string p_Physics)
+    {
+        if (p_Prefab is not DatabasePartition { PrimaryInstance: PrefabBlueprint s_Part } s_World)
+            return false;
+
+        // The engine finds the resource by the asset's name.
+        var (s_Asset, s_Water) = (PartitionConversion.Derived(s_World.PartitionGuid, $"{nameof(WaterAsset)}/{p_Physics}"), PartitionConversion.Derived(s_World.PartitionGuid, $"{nameof(PlaceWater)}/{p_Physics}"));
+        s_World.InstanceMap[s_Asset] = new WaterAsset { InstanceId = new DataContainerId.Guid(s_Asset), Name = p_Physics };
+        s_World.InstanceMap[s_Water] = new WaterEntityData
+        {
+            InstanceId = new DataContainerId.Guid(s_Water),
+            Transform = new LinearTransform { right = new Vec3 { x = 1 }, up = new Vec3 { y = 1 }, forward = new Vec3 { z = 1 } },
+            Enabled = true,
+            Asset = new CtrRef<WaterAsset>(s_World.PartitionGuid, s_Asset),
+            IndexInBlueprint = c_NoIndex,
+            IsEventConnectionTarget = 3,
+            IsPropertyConnectionTarget = 3,
+        };
+        s_Part.Objects.Add(new CtrRef<GameObjectData>(s_World.PartitionGuid, s_Water));
+        if (s_Part is not WorldPartData)
+            NumberObjects(s_World, 0);
+        return true;
+    }
+
     public void Light(DatabasePartitionBase p_Effect, EffectLight p_Light)
     {
         var s_Effect = (DatabasePartition)p_Effect;

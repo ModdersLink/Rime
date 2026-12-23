@@ -83,6 +83,9 @@ namespace RimeLib.Cmd
 
             /// <summary>Its shaders and the target game's to draw them like (add_converted_shaders).</summary>
             public Dictionary<string, string> Shaders { get; set; } = new();
+
+            /// <summary>The level's water, which this game draws with the terrain (add_template_visual_terrain); null for none.</summary>
+            public string? Water { get; set; }
         }
 
         /// <summary>A bundle of converted content, named alike in both levels.</summary>
@@ -178,7 +181,7 @@ namespace RimeLib.Cmd
                 yield return new AddTemplateVisualTerrainCommand
                 {
                     Terrain = s_TargetFolder + Terrain.Name, Template = Terrain.Template + ".visual", Id = TargetGame, Decals = s_Terrain + ".decals", DecalsId = SourceGame, DecalShaders = "=*",
-                    Visual = s_Terrain, LayerCombinations = s_Terrain + ".layercombinations_win32", MoveNames = s_Move, Keep3d = true, Scattering = Terrain.Scatter != null,
+                    Visual = s_Terrain, LayerCombinations = s_Terrain + ".layercombinations_win32", MoveNames = s_Move, Keep3d = true, Scattering = Terrain.Scatter != null, Water = Terrain.Water,
                 };
             if (SoundStates != null)
                 yield return Refers("SoundStates", SoundStates);
