@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Numerics;
+using System.Threading.Tasks;
 using RimeLib.IO;
 using RimeLib.Texture.DDS;
 using DxgiFormat = SharpDX.DXGI.Format;
@@ -207,6 +208,61 @@ public static class ImageImport
     }
 
     /// <summary>
+    /// A one-level copy at the given size: the whole image scaled into the middle, with transparent
+    /// texels around it when the proportions differ. Each texel averages the box of texels it covers,
+    /// weighted by alpha.
+    /// </summary>
+    public static TextureImage Fit(TextureImage p_Image, int p_Width, int p_Height)
+    {
+        if (p_Image.Kind != TextureKind.Texture2D || p_Image.Format != TexturePixelFormat.Argb8888 || p_Image.Layers != 1)
+            throw new ArgumentException($"Only one 2D {TexturePixelFormat.Argb8888} image can be fitted, not a {p_Image.Format} {p_Image.Kind} of {p_Image.Layers} layers.", nameof(p_Image));
+
+        var s_Scale = System.Math.Min((double)p_Width / p_Image.Width, (double)p_Height / p_Image.Height);
+        var s_W = System.Math.Max(1, (int)System.Math.Round(p_Image.Width * s_Scale));
+        var s_H = System.Math.Max(1, (int)System.Math.Round(p_Image.Height * s_Scale));
+        var s_Data = new byte[p_Width * p_Height * 4];
+
+        for (var y = 0; y < s_H; ++y)
+        for (var x = 0; x < s_W; ++x)
+        {
+            var s_Top = y * p_Image.Height / s_H;
+            var s_Left = x * p_Image.Width / s_W;
+            var s_Bottom = System.Math.Max(s_Top + 1, (y + 1) * p_Image.Height / s_H);
+            var s_Right = System.Math.Max(s_Left + 1, (x + 1) * p_Image.Width / s_W);
+
+            var s_Color = Vector3.Zero;
+            var s_Alpha = 0f;
+            for (var v = s_Top; v < s_Bottom; ++v)
+            for (var u = s_Left; u < s_Right; ++u)
+            {
+                var i = (v * p_Image.Width + u) * 4;
+                var s_Weight = (float)p_Image.Data[i + 3];
+                s_Color += new Vector3(p_Image.Data[i], p_Image.Data[i + 1], p_Image.Data[i + 2]) * s_Weight;
+                s_Alpha += s_Weight;
+            }
+
+            if (s_Alpha == 0)
+                continue;
+
+            s_Color /= s_Alpha;
+            var s_Write = ((y + (p_Height - s_H) / 2) * p_Width + x + (p_Width - s_W) / 2) * 4;
+            s_Data[s_Write] = Round(s_Color.X);
+            s_Data[s_Write + 1] = Round(s_Color.Y);
+            s_Data[s_Write + 2] = Round(s_Color.Z);
+            s_Data[s_Write + 3] = Round(s_Alpha / ((s_Bottom - s_Top) * (s_Right - s_Left)));
+        }
+
+        return new TextureImage
+        {
+            Kind = TextureKind.Texture2D,
+            Format = TexturePixelFormat.Argb8888,
+            Width = p_Width,
+            Height = p_Height,
+            Data = s_Data,
+        };
+    }
+
+    /// <summary>
     /// Replaces every level after the first with a full chain down to 1x1. Each texel averages the
     /// box of texels above it, and the boxes of an odd size take in its last row and column. Colour
     /// is averaged in linear light when the image is <see cref="TextureOptions.SrgbGamma"/>, alpha
@@ -261,6 +317,75 @@ public static class ImageImport
         }
 
         p_Image.Data = s_Data;
+    }
+
+    /// <summary>
+    /// Whether the image can be compressed. The graphics card takes blocks of 4x4 texels only for a texture whose sides are
+    /// multiples of 4.
+    /// </summary>
+    public static bool CanCompress(TextureImage p_Image) => p_Image.Width % 4 == 0 && p_Image.Height % 4 == 0;
+
+    /// <summary>
+    /// Compresses every mip level as the game stores its own colour textures: DXT1, or DXT5 when a texel of the first level
+    /// is not opaque. A block past the edge of a small level repeats the last texels.
+    /// </summary>
+    public static void Compress(TextureImage p_Image)
+    {
+        if (p_Image.Kind != TextureKind.Texture2D || p_Image.Format != TexturePixelFormat.Argb8888 || p_Image.Layers != 1 || !CanCompress(p_Image))
+            throw new ArgumentException($"A {p_Image.Width}x{p_Image.Height} {p_Image.Format} {p_Image.Kind} of {p_Image.Layers} layers cannot be compressed.", nameof(p_Image));
+
+        var s_Rgba = p_Image.Data;
+        var s_Alpha = false;
+        for (var i = 3; i < p_Image.MipSize(0) && !s_Alpha; i += 4)
+            s_Alpha = s_Rgba[i] != 255;
+
+        var s_Sizes = Enumerable.Range(0, p_Image.MipCount).Select(p_Mip => (int)p_Image.MipSize(p_Mip)).ToArray();
+
+        p_Image.Format = s_Alpha ? TexturePixelFormat.Dxt5 : TexturePixelFormat.Dxt1;
+        p_Image.Data = new byte[p_Image.DataSize()];
+
+        var s_Read = 0;
+        var s_Write = 0;
+        for (var s_Mip = 0; s_Mip < s_Sizes.Length; ++s_Mip)
+        {
+            var s_Width = TextureImage.Level(p_Image.Width, s_Mip);
+            var s_Height = TextureImage.Level(p_Image.Height, s_Mip);
+            var s_Row = (int)p_Image.Format.RowSize(s_Width);
+            var (s_Start, s_Out) = (s_Read, s_Write);
+
+            Parallel.For(0, p_Image.Format.RowCount(s_Height), p_Y =>
+                CompressRow(s_Rgba.AsSpan(s_Start), s_Width, s_Height, p_Y * 4, s_Alpha, p_Image.Data.AsSpan(s_Out + p_Y * s_Row, s_Row)));
+            s_Read += s_Sizes[s_Mip];
+            s_Write += (int)p_Image.MipSize(s_Mip);
+        }
+    }
+
+    private static void CompressRow(ReadOnlySpan<byte> p_Rgba, int p_Width, int p_Height, int p_Top, bool p_Alpha, Span<byte> p_Blocks)
+    {
+        Span<byte> s_Texels = stackalloc byte[64];
+        Span<byte> s_Colors = stackalloc byte[48];
+        Span<byte> s_Palette = stackalloc byte[8];
+
+        for (var s_Left = 0; s_Left < p_Width; s_Left += 4)
+        {
+            for (var i = 0; i < 16; ++i)
+            {
+                var s_X = System.Math.Min(s_Left + (i & 3), p_Width - 1);
+                var s_Y = System.Math.Min(p_Top + (i >> 2), p_Height - 1);
+                var s_Texel = p_Rgba.Slice((s_Y * p_Width + s_X) * 4, 4);
+                s_Texel.CopyTo(s_Texels[(i * 4)..]);
+                s_Texel[..3].CopyTo(s_Colors[(i * 3)..]);
+            }
+
+            if (p_Alpha)
+            {
+                Bc3.EncodeAlpha(s_Texels, p_Blocks[..8], s_Palette);
+                p_Blocks = p_Blocks[8..];
+            }
+
+            BlockCompressor.CompressBlock(s_Colors, p_Blocks[..8], p_Alpha);
+            p_Blocks = p_Blocks[8..];
+        }
     }
 
     private static float Linear(float p_Srgb) => p_Srgb <= 0.04045f
