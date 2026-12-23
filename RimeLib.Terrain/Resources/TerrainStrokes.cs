@@ -7,10 +7,13 @@ using System.Threading.Tasks;
 
 namespace RimeLib.Terrain.Resources;
 
-/// <summary>One dab of a brush stroke, in world metres. <see cref="Amount"/> is the change at its centre.</summary>
-public readonly record struct TerrainDab(float X, float Z, float Radius, float Amount)
+/// <summary>
+/// One dab of a brush stroke, in world metres. <see cref="Amount"/> is the change at its centre. A dab with a
+/// <see cref="Height"/> moves the ground toward that height by at most the amount.
+/// </summary>
+public readonly record struct TerrainDab(float X, float Z, float Radius, float Amount, float? Height = null)
 {
-    public bool IsUsable => Radius > 0 && float.IsFinite(Radius) && float.IsFinite(X) && float.IsFinite(Z) && float.IsFinite(Amount);
+    public bool IsUsable => Radius > 0 && float.IsFinite(Radius) && float.IsFinite(X) && float.IsFinite(Z) && float.IsFinite(Amount) && float.IsFinite(Height ?? 0);
 
     /// <summary>
     /// The dab's weight at a distance from its centre: 1 - smoothstep(d / r), the falloff of the live height brush
@@ -27,6 +30,20 @@ public readonly record struct TerrainDab(float X, float Z, float Radius, float A
         var t = 1.0 - s_Distance / Radius;
         return t * t * (3.0 - 2.0 * t);
     }
+
+    /// <summary>
+    /// A height sample after the dab, as HeightfieldTree::applyHeightEditsToTile makes it. The scale is the metres of
+    /// one unit of the sample.
+    /// </summary>
+    public double Apply(double p_X, double p_Z, double p_Sample, double p_Scale)
+    {
+        var s_Change = Falloff(p_X, p_Z) * Amount / p_Scale;
+        if (Height is not { } s_Height)
+            return p_Sample + s_Change;
+
+        var s_Limit = System.Math.Abs(s_Change);
+        return p_Sample + System.Math.Clamp(s_Height / p_Scale - p_Sample, -s_Limit, s_Limit);
+    }
 }
 
 /// <summary>
@@ -36,9 +53,8 @@ public readonly record struct TerrainDab(float X, float Z, float Radius, float A
 public static class TerrainStrokes
 {
     /// <summary>
-    /// Adds height dabs to the map, <see cref="TerrainDab.Amount"/> metres at the centre, or replaces the samples a
-    /// heightmap covers. Strokes apply in order and each sample is quantized once at the end. Returns the number of
-    /// samples that changed.
+    /// Applies height dabs to the map, or replaces the samples a heightmap covers. Strokes apply in order and each
+    /// sample is quantized once at the end. Returns the number of samples that changed.
     /// </summary>
     public static int ApplyHeights(TerrainHeightmap p_Map, IEnumerable<(IReadOnlyList<TerrainDab>? Dabs, TerrainHeightmapFile? Source)> p_Strokes)
     {
@@ -61,7 +77,7 @@ public static class TerrainStrokes
             {
                 if (s_Dab.IsUsable && s_Dab.Amount != 0)
                     s_Changes.Add(new Change(Box(p_Map.MinX, p_Map.MinZ, p_Map.Spacing, p_Map.Width, p_Map.Height, s_Dab),
-                        p_Z => (p_X, p_Value) => p_Value + s_Dab.Falloff(p_X, p_Z) * s_Dab.Amount / p_Map.HeightScale));
+                        p_Z => (p_X, p_Value) => s_Dab.Apply(p_X, p_Z, p_Value, p_Map.HeightScale)));
             }
         }
 
