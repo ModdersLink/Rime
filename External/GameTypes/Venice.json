@@ -1,0 +1,4633 @@
+{
+  "Name": "Venice",
+  "EngineType": 2,
+  "Classes": [
+    {
+      "Name": "DataContainer",
+      "Base": "",
+      "Alignment": 4,
+      "Size": 8,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": []
+    },
+    {
+      "Name": "Asset",
+      "Base": "DataContainer",
+      "Alignment": 4,
+      "Size": 12,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "Name",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 8,
+          "Flags": [
+            "LayoutImmutable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "SurfaceShaderBaseAsset",
+      "Base": "Asset",
+      "Alignment": 4,
+      "Size": 12,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": []
+    },
+    {
+      "Name": "ShaderGraph",
+      "Base": "SurfaceShaderBaseAsset",
+      "Alignment": 4,
+      "Size": 20,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "MaxSubMaterialCount",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 12,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "GammaCorrectionEnable",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 16,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "MeshVariationDatabase",
+      "Base": "Asset",
+      "Alignment": 4,
+      "Size": 20,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "Entries",
+          "Type": "DataContainer",
+          "Array": true,
+          "Offset": 12,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "RedirectEntries",
+          "Type": "DataContainer",
+          "Array": true,
+          "Offset": 16,
+          "Flags": [],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "MeshVariationDatabaseEntry",
+      "Base": "DataContainer",
+      "Alignment": 4,
+      "Size": 20,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "Mesh",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 8,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "VariationAssetNameHash",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 12,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Materials",
+          "Type": "MeshVariationDatabaseMaterial",
+          "Array": true,
+          "Offset": 16,
+          "Flags": [],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "MeshVariationDatabaseMaterial",
+      "Base": "",
+      "Alignment": 4,
+      "Size": 12,
+      "Flags": [
+        "ValueType"
+      ],
+      "Fields": [
+        {
+          "Name": "Material",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 0,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "MaterialVariation",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 4,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "TextureParameters",
+          "Type": "TextureShaderParameter",
+          "Array": true,
+          "Offset": 8,
+          "Flags": [],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "TextureShaderParameter",
+      "Base": "",
+      "Alignment": 4,
+      "Size": 8,
+      "Flags": [
+        "ValueType"
+      ],
+      "Fields": [
+        {
+          "Name": "ParameterName",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 0,
+          "Flags": [
+            "LayoutImmutable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Value",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 4,
+          "Flags": [],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "MeshAsset",
+      "Base": "Asset",
+      "Alignment": 4,
+      "Size": 40,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "LodGroup",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 12,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "LodScale",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 16,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "CullScale",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 20,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "StreamingEnable",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 24,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "OccluderMeshEnable",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 25,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "OccluderHighPriority",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 26,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "DestructionMaterialEnable",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 27,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "EnlightenType",
+          "Type": "EnlightenType",
+          "Array": false,
+          "Offset": 28,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Materials",
+          "Type": "DataContainer",
+          "Array": true,
+          "Offset": 32,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "NameHash",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 36,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "CompositeMeshAsset",
+      "Base": "MeshAsset",
+      "Alignment": 4,
+      "Size": 40,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": []
+    },
+    {
+      "Name": "MeshMaterial",
+      "Base": "DataContainer",
+      "Alignment": 4,
+      "Size": 32,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "ShaderInstance",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 8,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Shader",
+          "Type": "SurfaceShaderInstanceDataStruct",
+          "Array": false,
+          "Offset": 12,
+          "Flags": [],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "SurfaceShaderInstanceDataStruct",
+      "Base": "",
+      "Alignment": 4,
+      "Size": 20,
+      "Flags": [
+        "ValueType"
+      ],
+      "Fields": [
+        {
+          "Name": "Shader",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 0,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "BoolParameters",
+          "Type": "BoolShaderParameter",
+          "Array": true,
+          "Offset": 4,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "VectorParameters",
+          "Type": "VectorShaderParameter",
+          "Array": true,
+          "Offset": 8,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "VectorArrayParameters",
+          "Type": "VectorArrayShaderParameter",
+          "Array": true,
+          "Offset": 12,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "TextureParameters",
+          "Type": "TextureShaderParameter",
+          "Array": true,
+          "Offset": 16,
+          "Flags": [],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "BoolShaderParameter",
+      "Base": "",
+      "Alignment": 4,
+      "Size": 8,
+      "Flags": [
+        "ValueType"
+      ],
+      "Fields": [
+        {
+          "Name": "ParameterName",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 0,
+          "Flags": [
+            "LayoutImmutable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Value",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 4,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "VectorShaderParameter",
+      "Base": "",
+      "Alignment": 16,
+      "Size": 32,
+      "Flags": [
+        "ValueType"
+      ],
+      "Fields": [
+        {
+          "Name": "ParameterName",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 0,
+          "Flags": [
+            "LayoutImmutable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "ParameterType",
+          "Type": "ShaderParameterType",
+          "Array": false,
+          "Offset": 4,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Value",
+          "Type": "Vec4",
+          "Array": false,
+          "Offset": 16,
+          "Flags": [
+            "Homogeneous",
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "Vec4",
+      "Base": "",
+      "Alignment": 16,
+      "Size": 16,
+      "Flags": [
+        "ValueType",
+        "Homogeneous",
+        "LayoutImmutable",
+        "Blittable"
+      ],
+      "Fields": [
+        {
+          "Name": "x",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 0,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "y",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 4,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "z",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 8,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "w",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 12,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "VectorArrayShaderParameter",
+      "Base": "",
+      "Alignment": 4,
+      "Size": 12,
+      "Flags": [
+        "ValueType"
+      ],
+      "Fields": [
+        {
+          "Name": "ParameterName",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 0,
+          "Flags": [
+            "LayoutImmutable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "ParameterType",
+          "Type": "ShaderParameterType",
+          "Array": false,
+          "Offset": 4,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Values",
+          "Type": "Vec4",
+          "Array": true,
+          "Offset": 8,
+          "Flags": [],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "MeshMaterialVariation",
+      "Base": "DataContainer",
+      "Alignment": 4,
+      "Size": 28,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "Shader",
+          "Type": "SurfaceShaderInstanceDataStruct",
+          "Array": false,
+          "Offset": 8,
+          "Flags": [],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "ObjectVariation",
+      "Base": "Asset",
+      "Alignment": 4,
+      "Size": 16,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "NameHash",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 12,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "RigidMeshAsset",
+      "Base": "MeshAsset",
+      "Alignment": 4,
+      "Size": 40,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": []
+    },
+    {
+      "Name": "GameDataContainer",
+      "Base": "DataContainer",
+      "Alignment": 4,
+      "Size": 8,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": []
+    },
+    {
+      "Name": "GameObjectData",
+      "Base": "GameDataContainer",
+      "Alignment": 4,
+      "Size": 12,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "IsEventConnectionTarget",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 8,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "IsPropertyConnectionTarget",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 9,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "IndexInBlueprint",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 10,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "EntityData",
+      "Base": "GameObjectData",
+      "Alignment": 4,
+      "Size": 12,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": []
+    },
+    {
+      "Name": "SpatialEntityData",
+      "Base": "EntityData",
+      "Alignment": 16,
+      "Size": 80,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "Transform",
+          "Type": "LinearTransform",
+          "Array": false,
+          "Offset": 16,
+          "Flags": [
+            "Homogeneous",
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "LinearTransform",
+      "Base": "",
+      "Alignment": 16,
+      "Size": 64,
+      "Flags": [
+        "ValueType",
+        "Homogeneous",
+        "LayoutImmutable",
+        "Blittable"
+      ],
+      "Fields": [
+        {
+          "Name": "right",
+          "Type": "Vec3",
+          "Array": false,
+          "Offset": 0,
+          "Flags": [
+            "Homogeneous",
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "up",
+          "Type": "Vec3",
+          "Array": false,
+          "Offset": 16,
+          "Flags": [
+            "Homogeneous",
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "forward",
+          "Type": "Vec3",
+          "Array": false,
+          "Offset": 32,
+          "Flags": [
+            "Homogeneous",
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "trans",
+          "Type": "Vec3",
+          "Array": false,
+          "Offset": 48,
+          "Flags": [
+            "Homogeneous",
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "Vec3",
+      "Base": "",
+      "Alignment": 16,
+      "Size": 16,
+      "Flags": [
+        "ValueType",
+        "Homogeneous",
+        "LayoutImmutable",
+        "Blittable"
+      ],
+      "Fields": [
+        {
+          "Name": "x",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 0,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "y",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 4,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "z",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 8,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "CompositeMeshEntityData",
+      "Base": "SpatialEntityData",
+      "Alignment": 16,
+      "Size": 96,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "Mesh",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 80,
+          "Flags": [],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "HavokAsset",
+      "Base": "Asset",
+      "Alignment": 4,
+      "Size": 20,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "Scale",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 12,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "ExternalAssets",
+          "Type": "DataContainer",
+          "Array": true,
+          "Offset": 16,
+          "Flags": [],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "GroupHavokAsset",
+      "Base": "HavokAsset",
+      "Alignment": 4,
+      "Size": 28,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "Aabb",
+          "Type": "AssetAabbs",
+          "Array": true,
+          "Offset": 20,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "ExternalAssetScaleIndex",
+          "Type": "DataContainer",
+          "Array": true,
+          "Offset": 24,
+          "Flags": [],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "AssetAabbs",
+      "Base": "",
+      "Alignment": 4,
+      "Size": 4,
+      "Flags": [
+        "ValueType"
+      ],
+      "Fields": [
+        {
+          "Name": "PartAabb",
+          "Type": "AxisAlignedBox",
+          "Array": true,
+          "Offset": 0,
+          "Flags": [],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "AxisAlignedBox",
+      "Base": "",
+      "Alignment": 16,
+      "Size": 32,
+      "Flags": [
+        "ValueType",
+        "Homogeneous",
+        "LayoutImmutable",
+        "Blittable"
+      ],
+      "Fields": [
+        {
+          "Name": "min",
+          "Type": "Vec3",
+          "Array": false,
+          "Offset": 0,
+          "Flags": [
+            "Homogeneous",
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "max",
+          "Type": "Vec3",
+          "Array": false,
+          "Offset": 16,
+          "Flags": [
+            "Homogeneous",
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "DynamicDataContainer",
+      "Base": "DataContainer",
+      "Alignment": 4,
+      "Size": 12,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "Fields",
+          "Type": "DataField",
+          "Array": true,
+          "Offset": 8,
+          "Flags": [],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "DataField",
+      "Base": "",
+      "Alignment": 4,
+      "Size": 16,
+      "Flags": [
+        "ValueType"
+      ],
+      "Fields": [
+        {
+          "Name": "Value",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 0,
+          "Flags": [
+            "LayoutImmutable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "ValueRef",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 4,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Id",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 8,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "AccessType",
+          "Type": "FieldAccessType",
+          "Array": false,
+          "Offset": 12,
+          "Flags": [],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "InterfaceDescriptorData",
+      "Base": "DynamicDataContainer",
+      "Alignment": 4,
+      "Size": 28,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "InputEvents",
+          "Type": "DynamicEvent",
+          "Array": true,
+          "Offset": 12,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "OutputEvents",
+          "Type": "DynamicEvent",
+          "Array": true,
+          "Offset": 16,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "InputLinks",
+          "Type": "DynamicLink",
+          "Array": true,
+          "Offset": 20,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "OutputLinks",
+          "Type": "DynamicLink",
+          "Array": true,
+          "Offset": 24,
+          "Flags": [],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "DynamicEvent",
+      "Base": "",
+      "Alignment": 4,
+      "Size": 4,
+      "Flags": [
+        "ValueType"
+      ],
+      "Fields": [
+        {
+          "Name": "Id",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 0,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "DynamicLink",
+      "Base": "",
+      "Alignment": 4,
+      "Size": 4,
+      "Flags": [
+        "ValueType"
+      ],
+      "Fields": [
+        {
+          "Name": "Id",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 0,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "PhysicsEntityData",
+      "Base": "EntityData",
+      "Alignment": 16,
+      "Size": 96,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "Asset",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 12,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "ScaledAssets",
+          "Type": "DataContainer",
+          "Array": true,
+          "Offset": 16,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "RigidBodies",
+          "Type": "DataContainer",
+          "Array": true,
+          "Offset": 20,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "EncapsulatePartsInLists",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 24,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "FloatPhysics",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 28,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Mass",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 32,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "InertiaModifier",
+          "Type": "Vec3",
+          "Array": false,
+          "Offset": 48,
+          "Flags": [
+            "Homogeneous",
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Friction",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 64,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Restitution",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 68,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "AngularVelocityDamping",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 72,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "LinearVelocityDamping",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 76,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Proximity",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 80,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Constraints",
+          "Type": "DataContainer",
+          "Array": true,
+          "Offset": 84,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "MovableParts",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 88,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "RegistryContainer",
+      "Base": "DataContainer",
+      "Alignment": 4,
+      "Size": 24,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "EntityRegistry",
+          "Type": "DataContainer",
+          "Array": true,
+          "Offset": 8,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "AssetRegistry",
+          "Type": "DataContainer",
+          "Array": true,
+          "Offset": 12,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "BlueprintRegistry",
+          "Type": "DataContainer",
+          "Array": true,
+          "Offset": 16,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "ReferenceObjectRegistry",
+          "Type": "DataContainer",
+          "Array": true,
+          "Offset": 20,
+          "Flags": [],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "RigidBodyData",
+      "Base": "DataContainer",
+      "Alignment": 16,
+      "Size": 80,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "RigidBodyType",
+          "Type": "RigidBodyType",
+          "Array": false,
+          "Offset": 8,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Mass",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 12,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Friction",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 16,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Restitution",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 20,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "InertiaModifier",
+          "Type": "Vec3",
+          "Array": false,
+          "Offset": 32,
+          "Flags": [
+            "Homogeneous",
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "AngularVelocityDamping",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 48,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "LinearVelocityDamping",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 52,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "InteractionToolkitCollisionVolumeId",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 56,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "MotionType",
+          "Type": "RigidBodyMotionType",
+          "Array": false,
+          "Offset": 60,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "QualityType",
+          "Type": "RigidBodyQualityType",
+          "Array": false,
+          "Offset": 64,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "CollisionLayer",
+          "Type": "RigidBodyCollisionLayer",
+          "Array": false,
+          "Offset": 68,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "FloatPhysics",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 72,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Constraints",
+          "Type": "DataContainer",
+          "Array": true,
+          "Offset": 76,
+          "Flags": [],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "GameEntityData",
+      "Base": "SpatialEntityData",
+      "Alignment": 16,
+      "Size": 96,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "Enabled",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 80,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Components",
+          "Type": "DataContainer",
+          "Array": true,
+          "Offset": 84,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "RuntimeComponentCount",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 88,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "GamePhysicsEntityData",
+      "Base": "GameEntityData",
+      "Alignment": 16,
+      "Size": 112,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "PhysicsData",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 96,
+          "Flags": [],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "StaticModelGroupEntityData",
+      "Base": "GamePhysicsEntityData",
+      "Alignment": 16,
+      "Size": 144,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "MemberDatas",
+          "Type": "StaticModelGroupMemberData",
+          "Array": true,
+          "Offset": 112,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "NetworkIdCount",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 116,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "HackToSolveRealTimeTweakingIssue",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 120,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "StaticModelGroupMemberData",
+      "Base": "",
+      "Alignment": 4,
+      "Size": 60,
+      "Flags": [
+        "ValueType"
+      ],
+      "Fields": [
+        {
+          "Name": "InstanceTransforms",
+          "Type": "LinearTransform",
+          "Array": true,
+          "Offset": 0,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "InstanceScale",
+          "Type": "DataContainer",
+          "Array": true,
+          "Offset": 4,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "InstanceObjectVariation",
+          "Type": "DataContainer",
+          "Array": true,
+          "Offset": 8,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "InstanceCastSunShadow",
+          "Type": "DataContainer",
+          "Array": true,
+          "Offset": 12,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "InstanceEnabled",
+          "Type": "DataContainer",
+          "Array": true,
+          "Offset": 16,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "MemberType",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 20,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "MeshEntityType",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 24,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "InstanceCount",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 28,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "HealthStateEntityManagerId",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 32,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "PhysicsPartRange",
+          "Type": "IndexRange",
+          "Array": false,
+          "Offset": 36,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "PhysicsPartCountPerInstance",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 44,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "NetworkIdRange",
+          "Type": "IndexRange",
+          "Array": false,
+          "Offset": 48,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "NetworkIdCountPerInstance",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 56,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "IndexRange",
+      "Base": "",
+      "Alignment": 4,
+      "Size": 8,
+      "Flags": [
+        "ValueType"
+      ],
+      "Fields": [
+        {
+          "Name": "First",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 0,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Last",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 4,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "DataBusData",
+      "Base": "Asset",
+      "Alignment": 4,
+      "Size": 20,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "PropertyConnections",
+          "Type": "PropertyConnection",
+          "Array": true,
+          "Offset": 12,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "LinkConnections",
+          "Type": "LinkConnection",
+          "Array": true,
+          "Offset": 16,
+          "Flags": [],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "PropertyConnection",
+      "Base": "",
+      "Alignment": 4,
+      "Size": 16,
+      "Flags": [
+        "ValueType"
+      ],
+      "Fields": [
+        {
+          "Name": "Source",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 0,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Target",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 4,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "SourceFieldId",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 8,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "TargetFieldId",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 12,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "LinkConnection",
+      "Base": "",
+      "Alignment": 4,
+      "Size": 16,
+      "Flags": [
+        "ValueType"
+      ],
+      "Fields": [
+        {
+          "Name": "Source",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 0,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Target",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 4,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "SourceFieldId",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 8,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "TargetFieldId",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 12,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "EntityBusData",
+      "Base": "DataBusData",
+      "Alignment": 4,
+      "Size": 32,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "EventConnections",
+          "Type": "EventConnection",
+          "Array": true,
+          "Offset": 20,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Descriptor",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 24,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "NeedNetworkId",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 28,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "InterfaceHasConnections",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 29,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "AlwaysCreateEntityBusClient",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 30,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "AlwaysCreateEntityBusServer",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 31,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "EventConnection",
+      "Base": "",
+      "Alignment": 4,
+      "Size": 20,
+      "Flags": [
+        "ValueType"
+      ],
+      "Fields": [
+        {
+          "Name": "Source",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 0,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Target",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 4,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "SourceEvent",
+          "Type": "EventSpec",
+          "Array": false,
+          "Offset": 8,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "TargetEvent",
+          "Type": "EventSpec",
+          "Array": false,
+          "Offset": 12,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "TargetType",
+          "Type": "EventConnectionTargetType",
+          "Array": false,
+          "Offset": 16,
+          "Flags": [],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "EventSpec",
+      "Base": "",
+      "Alignment": 4,
+      "Size": 4,
+      "Flags": [
+        "ValueType"
+      ],
+      "Fields": [
+        {
+          "Name": "Id",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 0,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "Blueprint",
+      "Base": "EntityBusData",
+      "Alignment": 4,
+      "Size": 32,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": []
+    },
+    {
+      "Name": "PrefabBlueprint",
+      "Base": "Blueprint",
+      "Alignment": 4,
+      "Size": 36,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "Objects",
+          "Type": "DataContainer",
+          "Array": true,
+          "Offset": 32,
+          "Flags": [],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "SpatialPrefabBlueprint",
+      "Base": "PrefabBlueprint",
+      "Alignment": 4,
+      "Size": 36,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": []
+    },
+    {
+      "Name": "SubWorldData",
+      "Base": "SpatialPrefabBlueprint",
+      "Alignment": 4,
+      "Size": 44,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "RegistryContainer",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 36,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "IsWin32SubLevel",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 40,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "IsXenonSubLevel",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 41,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "IsPs3SubLevel",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 42,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "RememberStateOnStreamOut",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 43,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "ReferenceObjectData",
+      "Base": "GameObjectData",
+      "Alignment": 16,
+      "Size": 96,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "BlueprintTransform",
+          "Type": "LinearTransform",
+          "Array": false,
+          "Offset": 16,
+          "Flags": [
+            "Homogeneous",
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Blueprint",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 80,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "ObjectVariation",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 84,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "StreamRealm",
+          "Type": "StreamRealm",
+          "Array": false,
+          "Offset": 88,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "CastSunShadowEnable",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 92,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Excluded",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 93,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "WorldPartReferenceObjectData",
+      "Base": "ReferenceObjectData",
+      "Alignment": 16,
+      "Size": 96,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": []
+    },
+    {
+      "Name": "UnlockAssetBase",
+      "Base": "Asset",
+      "Alignment": 4,
+      "Size": 44,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "UnlockUserData",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 12,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "DebugUnlockId",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 16,
+          "Flags": [
+            "LayoutImmutable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Identifier",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 20,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "UnlockScore",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 24,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "AutoAvailable",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 28,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "NextLevelUnlockAsset",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 32,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "HiddenInProgression",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 36,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "AvailableForPlayer",
+          "Type": "UnlockAvailability",
+          "Array": false,
+          "Offset": 40,
+          "Flags": [],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "DogTagData",
+      "Base": "UnlockAssetBase",
+      "Alignment": 4,
+      "Size": 72,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "NameSID",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 44,
+          "Flags": [
+            "LayoutImmutable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "DescriptionSID",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 48,
+          "Flags": [
+            "LayoutImmutable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "ImageName",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 52,
+          "Flags": [
+            "LayoutImmutable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "SmallImageName",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 56,
+          "Flags": [
+            "LayoutImmutable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Category",
+          "Type": "DogTagCategory",
+          "Array": false,
+          "Offset": 60,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "InvertText",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 64,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "IsAlwaysAvailable",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 65,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "ExcludedOnXenon",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 66,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "ExcludedOnPs3",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 67,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "ExcludedOnWin32",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 68,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "BasicDogTagData",
+      "Base": "DogTagData",
+      "Alignment": 4,
+      "Size": 72,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": []
+    },
+    {
+      "Name": "DynamicGamePhysicsEntityData",
+      "Base": "GamePhysicsEntityData",
+      "Alignment": 16,
+      "Size": 112,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": []
+    },
+    {
+      "Name": "DynamicModelEntityData",
+      "Base": "DynamicGamePhysicsEntityData",
+      "Alignment": 16,
+      "Size": 128,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "Part",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 112,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Mesh",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 116,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "NoCollision",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 120,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "HealthStateData",
+      "Base": "DataContainer",
+      "Alignment": 4,
+      "Size": 44,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "Objects",
+          "Type": "DataContainer",
+          "Array": true,
+          "Offset": 8,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "LoosePartPhysics",
+          "Type": "DataContainer",
+          "Array": true,
+          "Offset": 12,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "SpawnedBangerBlueprint",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 16,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "CopyDamageToBanger",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 20,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "SpawnedBangerImpulseParams",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 24,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "PhysicsEnabled",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 28,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Health",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 32,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "PartIndex",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 36,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "CanSupportOtherParts",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 40,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "ObjectBlueprint",
+      "Base": "Blueprint",
+      "Alignment": 4,
+      "Size": 36,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "Object",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 32,
+          "Flags": [],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "ComponentData",
+      "Base": "GameObjectData",
+      "Alignment": 16,
+      "Size": 96,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "Transform",
+          "Type": "LinearTransform",
+          "Array": false,
+          "Offset": 16,
+          "Flags": [
+            "Homogeneous",
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Components",
+          "Type": "DataContainer",
+          "Array": true,
+          "Offset": 80,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Excluded",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 84,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "PartComponentData",
+      "Base": "ComponentData",
+      "Alignment": 16,
+      "Size": 112,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "HealthStates",
+          "Type": "DataContainer",
+          "Array": true,
+          "Offset": 96,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "PartLinks",
+          "Type": "DataContainer",
+          "Array": true,
+          "Offset": 100,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "IsSupported",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 104,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "IsFragile",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 105,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "IsNetworkable",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 106,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "IsWindow",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 107,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "AnimatePhysics",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 108,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "SoundDataAsset",
+      "Base": "Asset",
+      "Alignment": 4,
+      "Size": 20,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "NameHash",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 12,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Chunks",
+          "Type": "SoundDataChunk",
+          "Array": true,
+          "Offset": 16,
+          "Flags": [],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "SoundDataChunk",
+      "Base": "",
+      "Alignment": 4,
+      "Size": 20,
+      "Flags": [
+        "ValueType"
+      ],
+      "Fields": [
+        {
+          "Name": "ChunkId",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 0,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "ChunkSize",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 16,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "SoundWaveAsset",
+      "Base": "SoundDataAsset",
+      "Alignment": 4,
+      "Size": 48,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "Variations",
+          "Type": "DataContainer",
+          "Array": true,
+          "Offset": 20,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Localization",
+          "Type": "SoundWaveLocalizationInfo",
+          "Array": true,
+          "Offset": 24,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "SubtitleStringIds",
+          "Type": "DataContainer",
+          "Array": true,
+          "Offset": 28,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Selection",
+          "Type": "SoundWaveVariationSelection",
+          "Array": false,
+          "Offset": 32,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Seekable",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 36,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "PersistentVariationCount",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 37,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "PreferAvailableVariations",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 38,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "StreamPool",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 40,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "ChannelCount",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 44,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "VoicePriority",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 45,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "PrimePriority",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 46,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "RequestPriority",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 47,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "SoundWaveLocalizationInfo",
+      "Base": "",
+      "Alignment": 4,
+      "Size": 8,
+      "Flags": [
+        "ValueType"
+      ],
+      "Fields": [
+        {
+          "Name": "Language",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 0,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "FirstVariationIndex",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 4,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "VariationCount",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 6,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "SoundWaveVariation",
+      "Base": "DataContainer",
+      "Alignment": 4,
+      "Size": 28,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "Subtitles",
+          "Type": "SoundWaveSubtitle",
+          "Array": true,
+          "Offset": 8,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "ChunkIndex",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 12,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "SeekTablesSize",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 16,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Segments",
+          "Type": "SoundWaveVariationSegment",
+          "Array": true,
+          "Offset": 20,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "FirstLoopSegmentIndex",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 24,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "LastLoopSegmentIndex",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 25,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "SoundWaveSubtitle",
+      "Base": "",
+      "Alignment": 4,
+      "Size": 8,
+      "Flags": [
+        "ValueType"
+      ],
+      "Fields": [
+        {
+          "Name": "StringIndex",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 0,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Time",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 4,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "SoundWaveVariationSegment",
+      "Base": "",
+      "Alignment": 4,
+      "Size": 12,
+      "Flags": [
+        "ValueType"
+      ],
+      "Fields": [
+        {
+          "Name": "SamplesOffset",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 0,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "SeekTableOffset",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 4,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "SegmentLength",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 8,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "UIAsset",
+      "Base": "Asset",
+      "Alignment": 4,
+      "Size": 12,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": []
+    },
+    {
+      "Name": "UIWidgetAsset",
+      "Base": "UIAsset",
+      "Alignment": 4,
+      "Size": 16,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "WidgetEvents",
+          "Type": "WidgetEventQueryPair",
+          "Array": true,
+          "Offset": 12,
+          "Flags": [],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "WidgetEventQueryPair",
+      "Base": "",
+      "Alignment": 4,
+      "Size": 16,
+      "Flags": [
+        "ValueType"
+      ],
+      "Fields": [
+        {
+          "Name": "Name",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 0,
+          "Flags": [
+            "LayoutImmutable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Query",
+          "Type": "UIWidgetEventID",
+          "Array": false,
+          "Offset": 4,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "InstanceName",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 8,
+          "Flags": [
+            "LayoutImmutable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "IsOutput",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 12,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "StaticModelEntityData",
+      "Base": "GamePhysicsEntityData",
+      "Alignment": 16,
+      "Size": 160,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "PartLinks",
+          "Type": "DataContainer",
+          "Array": true,
+          "Offset": 112,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Mesh",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 116,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "BoneCount",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 120,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "BasePoseTransforms",
+          "Type": "LinearTransform",
+          "Array": true,
+          "Offset": 124,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "ExcludeFromNearbyObjectDestruction",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 128,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "PhysicsPartInfos",
+          "Type": "PhysicsPartInfo",
+          "Array": true,
+          "Offset": 132,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "NetworkInfo",
+          "Type": "StaticModelNetworkInfo",
+          "Array": false,
+          "Offset": 136,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "AnimatePhysics",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 152,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Visible",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 153,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "PhysicsPartInfo",
+      "Base": "",
+      "Alignment": 4,
+      "Size": 8,
+      "Flags": [
+        "ValueType"
+      ],
+      "Fields": [
+        {
+          "Name": "PartComponentIndex",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 0,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "HealthStateIndex",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 4,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "StaticModelNetworkInfo",
+      "Base": "",
+      "Alignment": 4,
+      "Size": 16,
+      "Flags": [
+        "ValueType"
+      ],
+      "Fields": [
+        {
+          "Name": "PartNetworkIdRanges",
+          "Type": "IndexRange",
+          "Array": true,
+          "Offset": 0,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "NetworkIdCount",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 4,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "ChildNetworkInfos",
+          "Type": "ChildStaticModelNetworkInfo",
+          "Array": true,
+          "Offset": 8,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "ChildNetworkIdCount",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 12,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "ChildStaticModelNetworkInfo",
+      "Base": "",
+      "Alignment": 4,
+      "Size": 20,
+      "Flags": [
+        "ValueType"
+      ],
+      "Fields": [
+        {
+          "Name": "NetworkRange",
+          "Type": "IndexRange",
+          "Array": false,
+          "Offset": 0,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "ParentPartComponentIndex",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 8,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "ParentHealthStateIndex",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 12,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "InstanceIndex",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 16,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "EffectBlueprint",
+      "Base": "ObjectBlueprint",
+      "Alignment": 4,
+      "Size": 36,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": []
+    },
+    {
+      "Name": "EffectEntityData",
+      "Base": "SpatialEntityData",
+      "Alignment": 16,
+      "Size": 112,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "Components",
+          "Type": "DataContainer",
+          "Array": true,
+          "Offset": 80,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "MaxInstanceCount",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 84,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "CullDistance",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 88,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "StartDelay",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 92,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "ResetInstanceWhenStarted",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 96,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "HighEndPc",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 97,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "MediumPc",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 98,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "LowEndPc",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 99,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "EmitterEntityData",
+      "Base": "EffectEntityData",
+      "Alignment": 16,
+      "Size": 128,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "Emitter",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 112,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "SpawnProbability",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 116,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "TextureBaseAsset",
+      "Base": "Asset",
+      "Alignment": 4,
+      "Size": 12,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": []
+    },
+    {
+      "Name": "TextureAsset",
+      "Base": "TextureBaseAsset",
+      "Alignment": 4,
+      "Size": 12,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": []
+    },
+    {
+      "Name": "SoundAsset",
+      "Base": "Asset",
+      "Alignment": 4,
+      "Size": 16,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "Scope",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 12,
+          "Flags": [],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "SoundPatchConfigurationAsset",
+      "Base": "SoundAsset",
+      "Alignment": 4,
+      "Size": 28,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "Sound",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 16,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Entries",
+          "Type": "DataContainer",
+          "Array": true,
+          "Offset": 20,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Loudness",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 24,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "SoundPatchConfigurationEntry",
+      "Base": "DataContainer",
+      "Alignment": 4,
+      "Size": 8,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": []
+    },
+    {
+      "Name": "SoundPatchConfigurationAssetEntry",
+      "Base": "SoundPatchConfigurationEntry",
+      "Alignment": 4,
+      "Size": 16,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "NameHash",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 8,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Value",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 12,
+          "Flags": [],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "SoundPatchConfigurationParameterEntry",
+      "Base": "SoundPatchConfigurationEntry",
+      "Alignment": 4,
+      "Size": 16,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "NameHash",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 8,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Value",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 12,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "RigidMeshEntityData",
+      "Base": "SpatialEntityData",
+      "Alignment": 16,
+      "Size": 96,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "Mesh",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 80,
+          "Flags": [],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "EmitterComponentData",
+      "Base": "DataContainer",
+      "Alignment": 4,
+      "Size": 8,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": []
+    },
+    {
+      "Name": "ProcessorData",
+      "Base": "EmitterComponentData",
+      "Alignment": 16,
+      "Size": 48,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "Pre",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 8,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "NextProcessor",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 12,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Enable",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 16,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "EvaluatorInput",
+          "Type": "EmittableField",
+          "Array": false,
+          "Offset": 20,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "DefaultValues",
+          "Type": "Vec4",
+          "Array": false,
+          "Offset": 32,
+          "Flags": [
+            "Homogeneous",
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "AirResistanceData",
+      "Base": "ProcessorData",
+      "Alignment": 16,
+      "Size": 64,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "DragFactor",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 48,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "EvaluatorData",
+      "Base": "EmitterComponentData",
+      "Alignment": 4,
+      "Size": 12,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "EmitterParameter",
+          "Type": "EmitterParameter",
+          "Array": false,
+          "Offset": 8,
+          "Flags": [],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "BoxEvaluatorData",
+      "Base": "EvaluatorData",
+      "Alignment": 16,
+      "Size": 48,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "Dimensions",
+          "Type": "Vec3",
+          "Array": false,
+          "Offset": 16,
+          "Flags": [
+            "Homogeneous",
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Pivot",
+          "Type": "Vec3",
+          "Array": false,
+          "Offset": 32,
+          "Flags": [
+            "Homogeneous",
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "EmitterAsset",
+      "Base": "Asset",
+      "Alignment": 4,
+      "Size": 12,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": []
+    },
+    {
+      "Name": "EmitterDocument",
+      "Base": "EmitterAsset",
+      "Alignment": 4,
+      "Size": 20,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "RootProcessor",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 12,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "TemplateData",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 16,
+          "Flags": [],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "EmitterTemplateData",
+      "Base": "DataContainer",
+      "Alignment": 16,
+      "Size": 224,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "RootProcessor",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 8,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "MaxCount",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 12,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Name",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 16,
+          "Flags": [
+            "LayoutImmutable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Lifetime",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 20,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "TimeScale",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 24,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "RepeatParticleSpawning",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 28,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "LifetimeFrameCount",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 32,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "FollowSpawnSource",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 36,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "KillParticlesWithEmitter",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 37,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "VisibleAfterDistance",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 40,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "ExclusionVolumeCullEnable",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 44,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "EmittableType",
+          "Type": "EmittableType",
+          "Array": false,
+          "Offset": 48,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Mesh",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 52,
+          "Flags": [],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Emissive",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 56,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Opaque",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 57,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "VertexPixelLightingBlendFactor",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 60,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "GlobalLocalNormalBlendFactor",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 64,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "SoftParticlesFadeDistanceMultiplier",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 68,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "LightWrapAroundFactor",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 72,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "LightMultiplier",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 76,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "ForceNiceSorting",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 80,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "LocalSpace",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 81,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "TransparencySunShadowEnable",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 82,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "ForceFullRes",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 83,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "ActAsPointLight",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 84,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "PointLightColor",
+          "Type": "Vec3",
+          "Array": false,
+          "Offset": 96,
+          "Flags": [
+            "Homogeneous",
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "PointLightRadius",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 112,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "PointLightPivot",
+          "Type": "Vec3",
+          "Array": false,
+          "Offset": 128,
+          "Flags": [
+            "Homogeneous",
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "PointLightRandomIntensityMin",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 144,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "PointLightRandomIntensityMax",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 148,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "PointLightIntensity",
+          "Type": "Vec4",
+          "Array": false,
+          "Offset": 160,
+          "Flags": [
+            "Homogeneous",
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "PointLightMinClamp",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 176,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "PointLightMaxClamp",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 180,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "ParticleCullingFactor",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 184,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "MaxSpawnDistance",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 188,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "MinScreenArea",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 192,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "MeshCullingDistance",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 196,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "DistanceScaleLength",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 200,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "DistanceScaleNearValue",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 204,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "DistanceScaleFarValue",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 208,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "ZOcclusionLookup",
+          "Type": "DataContainer",
+          "Array": true,
+          "Offset": 212,
+          "Flags": [],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "LocalForceData",
+      "Base": "ProcessorData",
+      "Alignment": 16,
+      "Size": 64,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "LocalForce",
+          "Type": "Vec3",
+          "Array": false,
+          "Offset": 48,
+          "Flags": [
+            "Homogeneous",
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "PolynomialColorInterpData",
+      "Base": "EvaluatorData",
+      "Alignment": 16,
+      "Size": 64,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "Color0",
+          "Type": "Vec3",
+          "Array": false,
+          "Offset": 16,
+          "Flags": [
+            "Homogeneous",
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Color1",
+          "Type": "Vec3",
+          "Array": false,
+          "Offset": 32,
+          "Flags": [
+            "Homogeneous",
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Coefficients",
+          "Type": "Vec4",
+          "Array": false,
+          "Offset": 48,
+          "Flags": [
+            "Homogeneous",
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "PolynomialData",
+      "Base": "EvaluatorData",
+      "Alignment": 16,
+      "Size": 48,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "Coefficients",
+          "Type": "Vec4",
+          "Array": false,
+          "Offset": 16,
+          "Flags": [
+            "Homogeneous",
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "ScaleValue",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 32,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "MinClamp",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 36,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "MaxClamp",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 40,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "RandomEvaluatorData",
+      "Base": "EvaluatorData",
+      "Alignment": 4,
+      "Size": 20,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "Max",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 12,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "Min",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 16,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "RandomXYZEvaluatorData",
+      "Base": "EvaluatorData",
+      "Alignment": 4,
+      "Size": 36,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "MaxX",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 12,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "MinX",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 16,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "MaxY",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 20,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "MinY",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 24,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "MaxZ",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 28,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "MinZ",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 32,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "SpawnAnimationData",
+      "Base": "ProcessorData",
+      "Alignment": 16,
+      "Size": 64,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "AnimationSpeed",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 48,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "SpawnAnimationFrameData",
+      "Base": "ProcessorData",
+      "Alignment": 16,
+      "Size": 64,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "AnimationFrame",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 48,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "SpawnDirectionData",
+      "Base": "ProcessorData",
+      "Alignment": 16,
+      "Size": 64,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "InheritSpeedAndDirectionFromEmitter",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 48,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "DirectionFromEmitterOrigin",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 52,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
+      "Name": "SpawnPositionData",
+      "Base": "ProcessorData",
+      "Alignment": 16,
+      "Size": 48,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": []
+    },
+    {
+      "Name": "SpawnRateData",
+      "Base": "ProcessorData",
+      "Alignment": 16,
+      "Size": 64,
+      "Flags": [
+        "Class"
+      ],
+      "Fields": [
+        {
+          "Name": "SpawnRate",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 48,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "TrailSegmentLength",
+          "Type": "DataContainer",
+          "Array": false,
+          "Offset": 52,
+          "Flags": [
+            "LayoutImmutable",
+            "Blittable"
+          ],
+          "DefaultValue": ""
+        },
+        {
+          "Name": "DistributeOverTime",
+          "Type": "DataContaine
