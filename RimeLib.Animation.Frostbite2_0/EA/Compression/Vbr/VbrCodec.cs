@@ -4,61 +4,59 @@ using System.Collections.Generic;
 
 namespace RimeLib.Animation.Frostbite2_0.EA.Compression.Vbr
 {
+    [Flags]
+    public enum VbrFlags : ushort
+    {
+        Cycle = 1,
+        NoKeyTimes = 2,
+
+        /// <summary>No component needs more than 128 bits in a block.</summary>
+        FastBitDecoder = 4,
+
+        /// <summary>The clip has no constant channels.</summary>
+        NoChannelMap = 8,
+        ConstantTrajectory = 128,
+        FlatDeltaTrajectory = 256,
+    }
+
     /// <summary>
-    /// What the Ant VBR container is made of, and the half of it that can be read and written.
+    /// The sections of an Ant Vbr clip, its constant channels and the quantization that <see cref="VbrDecoder"/> and
+    /// <see cref="VbrEncoder"/> share. The header gives the size of each section of <c>Data</c>:
     ///
-    /// BF3 ships 2,225 VBR clips and nothing could read one -- <c>dump_animation_bank</c> did not
-    /// even have a branch for the type. The header names its sections by SIZE, which is what made
-    /// the layout checkable without the game running:
+    ///   KeyTimes[KeyTimeSize]
+    ///   ConstIndices[ConstQuaternionCount*4 + ConstVector3Count*3 + ConstFloatCount]
+    ///   ConstChanMap[ConstChanMapSize]
+    ///   BitCounts[(QuaternionCount*4 + Vector3Count*3 + FloatCount) * 4]
+    ///   VectorOffsets[VectorOffsetSize], FloatOffsets[FloatOffsetSize]
+    ///   FrameBlocks[sum(FrameBlockSizes)]
     ///
-    ///   Data = KeyTimes[KeyTimeSize]
-    ///        + ConstIndices[ConstQuaternionCount*4 + ConstVector3Count*3 + ConstFloatCount]
-    ///        + ConstChanMap[ConstChanMapSize]
-    ///        + VectorOffsets[VectorOffsetSize] + FloatOffsets[FloatOffsetSize]
-    ///        + Descriptors[(QuaternionCount*4 + Vector3Count*3 + FloatCount) * 4]
-    ///        + FrameBlocks[sum(FrameBlockSizes)]
-    ///
-    /// MEASURED: that sum equals <c>Data.Count</c> on 2,225 of 2,225 clips, and on no clip is it
-    /// off by a byte. The four bytes per ANIMATED component are what pinned the last unknown --
-    /// a constant channel costs one byte per component and an animated one costs four plus its
-    /// share of the blocks.
-    ///
-    /// A constant channel is a palette reference: one byte per component indexing
-    /// <c>ConstantPalette</c>, whose entries are NORMALISED into the clip's own range, so the
-    /// value is <c>min + palette[i] * (max - min)</c> with min/max taken per channel kind.
-    /// Confirmed by an oracle the format cannot fake: read that way, 14,102 of 14,891 constant
-    /// quaternions across the whole game come out UNIT to within 6e-3, and no index is out of
-    /// range. Read any other way -- palette entries as raw values, or the sections in any other
-    /// order -- the figure collapses to 63-72%.
-    ///
-    /// Also measured, and the reason a nearest-entry encode is exact rather than approximate: NO
-    /// clip's palette contains a duplicate finite entry, so a decoded constant has exactly one
-    /// index that could have produced it.
-    ///
-    /// WHAT THIS DOES NOT DO: the per-frame blocks are NOT decoded. Their size is data-dependent
-    /// -- across 2,225 clips no function of the per-component descriptors predicts a block's
-    /// length, and only 42 clips have all their blocks the same size -- so the animated channels
-    /// carry a per-block adaptive coding that has not been recovered. 133,985 of the 307,530 VBR
-    /// channel components (43.6%) are animated and stay read-only; the 173,545 constant ones
-    /// (56.4%) read and write.
+    /// A constant component is a byte that indexes <c>ConstantPalette</c>. The palette holds normalized values, so the value
+    /// is <c>min + palette[i] * (max - min)</c> with the window of the channel's kind.
     /// </summary>
     public class VbrCodec
     {
+        public const int BlockKeys = 8;
+        public const int BlockHeaderSize = 3;
+
+        private static readonly float[,] c_Cosines = Cosines();
+
         /// <summary>Byte offsets of each section within <c>Data</c>.</summary>
         public sealed class Sections
         {
             public int KeyTimes { get; set; }
             public int ConstIndices { get; set; }
             public int ConstChanMap { get; set; }
+
+            /// <summary>Four bytes for each animated component: the bit counts of its 8 coefficients.</summary>
+            public int BitCounts { get; set; }
             public int VectorOffsets { get; set; }
             public int FloatOffsets { get; set; }
-            public int Descriptors { get; set; }
             public int Blocks { get; set; }
 
             /// <summary>Palette-index bytes: one per constant channel COMPONENT.</summary>
             public int ConstIndexCount { get; set; }
 
-            /// <summary>Animated channel components; each owns four descriptor bytes.</summary>
+            /// <summary>Animated channel components; each owns four bytes of bit counts.</summary>
             public int AnimatedComponents { get; set; }
 
             /// <summary>The length the sections account for. Equal to Data.Count on every clip BF3
@@ -85,10 +83,10 @@ namespace RimeLib.Animation.Frostbite2_0.EA.Compression.Vbr
             };
 
             s_Out.ConstChanMap = s_Out.ConstIndices + s_ConstIndices;
-            s_Out.VectorOffsets = s_Out.ConstChanMap + p_Clip.ConstChanMapSize;
+            s_Out.BitCounts = s_Out.ConstChanMap + p_Clip.ConstChanMapSize;
+            s_Out.VectorOffsets = s_Out.BitCounts + s_Animated * 4;
             s_Out.FloatOffsets = s_Out.VectorOffsets + p_Clip.VectorOffsetSize;
-            s_Out.Descriptors = s_Out.FloatOffsets + p_Clip.FloatOffsetSize;
-            s_Out.Blocks = s_Out.Descriptors + s_Animated * 4;
+            s_Out.Blocks = s_Out.FloatOffsets + p_Clip.FloatOffsetSize;
 
             var s_BlockBytes = 0;
 
@@ -154,6 +152,80 @@ namespace RimeLib.Animation.Frostbite2_0.EA.Compression.Vbr
                     p_Max = p_Clip.FloatMax;
                     break;
             }
+        }
+
+
+        /// <summary>The window of an animated channel. Only the first vector uses the trajectory's window.</summary>
+        public static (float Min, float Max) RangeOf(VbrAnimationAsset p_Clip, int p_Channel)
+        {
+            if (p_Channel < p_Clip.QuaternionCount)
+                return (p_Clip.QuatMin, p_Clip.QuatMax);
+
+            if (p_Channel >= p_Clip.QuaternionCount + p_Clip.Vector3Count)
+                return (p_Clip.FloatMin, p_Clip.FloatMax);
+
+            return p_Channel == p_Clip.QuaternionCount
+                ? (p_Clip.TrajMin, p_Clip.TrajMax)
+                : (p_Clip.Vec3Min, p_Clip.Vec3Max);
+        }
+
+
+        /// <summary>The floats of a key: four for each rotation and vector, then the floats, padded to four.</summary>
+        public static int KeySize(VbrAnimationAsset p_Clip)
+            => 4 * (p_Clip.QuaternionCount + p_Clip.Vector3Count) + ((p_Clip.FloatCount + 3) & ~3);
+
+
+        /// <summary>Where an animated component sits in a key.</summary>
+        public static int KeySlot(VbrAnimationAsset p_Clip, int p_Component)
+        {
+            var s_Vectors = 4 * p_Clip.QuaternionCount;
+
+            if (p_Component < s_Vectors)
+                return p_Component;
+
+            return p_Component < s_Vectors + 3 * p_Clip.Vector3Count
+                ? p_Component + (p_Component - s_Vectors) / 3
+                : p_Component + p_Clip.Vector3Count;
+        }
+
+
+        /// <summary>
+        /// Which byte of the block header scales a slot of the key: rotations, the trajectory, or everything else. The
+        /// trajectory's byte also scales the slot behind the first vector.
+        /// </summary>
+        public static int ScaleIndex(VbrAnimationAsset p_Clip, int p_KeySlot)
+        {
+            var s_Slot = p_KeySlot - 4 * p_Clip.QuaternionCount;
+            return s_Slot < 0 ? 0 : s_Slot <= 4 ? 1 : 2;
+        }
+
+
+        /// <summary>The value of one quantization step.</summary>
+        public static float Step(float p_Dct, byte p_Scale, int p_Coefficient)
+            => (MathF.Log(p_Coefficient + 2) * (p_Scale + 1) * 0.2f * p_Dct + 1) * p_Dct / 32768;
+
+
+        /// <summary>The weight of a coefficient in a key of its block. p_Lane is the component's place in its group of four floats.</summary>
+        public static float Cosine(int p_Key, int p_Coefficient, int p_Lane)
+        {
+            // The format has the wrong sign here for the last three of four components.
+            return p_Key == 4 && p_Coefficient == 6 && p_Lane > 0
+                ? -c_Cosines[p_Key, p_Coefficient]
+                : c_Cosines[p_Key, p_Coefficient];
+        }
+
+
+        private static float[,] Cosines()
+        {
+            var s_Cosines = new float[BlockKeys, BlockKeys];
+
+            for (var s_Key = 0; s_Key < BlockKeys; s_Key++)
+            {
+                for (var i = 0; i < BlockKeys; i++)
+                    s_Cosines[s_Key, i] = i == 0 ? 0.125f : 0.25f * MathF.Cos((2 * s_Key + 1) * i * MathF.PI / 16);
+            }
+
+            return s_Cosines;
         }
 
 

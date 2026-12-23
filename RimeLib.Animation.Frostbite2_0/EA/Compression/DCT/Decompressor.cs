@@ -84,10 +84,17 @@ namespace RimeLib.Animation.Frostbite2_0.EA.Compression.DCT
 
             var s_Decoded = DecodeBlocks(p_Dct, out var s_DofCount);
 
+            // The game takes a block that starts at bit 0 for the first one, which has no sub-block 0. That happens to the
+            // second block if nothing else is stored, so its values are the delta bases.
+            var s_IsSecondBlockIgnored = p_Dct.DofTableDescBytes.All(p_Descriptor => p_Descriptor >> 4 < 2);
+
             for (var s_Frame = 0; s_Frame < p_Dct.NumKeys; ++s_Frame)
             {
                 var s_Row = new Vector4[s_DofTotal];
                 var s_BlockIdx = s_Frame / 8;
+
+                if (s_BlockIdx == 1 && s_IsSecondBlockIgnored)
+                    s_BlockIdx = 0;
 
                 for (var s_DofIdx = 0; s_DofIdx < s_DofCount; ++s_DofIdx)
                 {
