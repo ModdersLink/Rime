@@ -9,7 +9,13 @@ namespace RimeLib.Mesh.Authoring;
 /// Joints and Weights hold four source joints and weights per vertex. A skinned part without both follows the reference joint.
 /// </summary>
 public sealed record MeshPart(string Id, float[] Positions, float[] Normals, float[] Uv, int[] Indices, int[] Slots,
-    int[]? Joints = null, float[]? Weights = null);
+    int[]? Joints = null, float[]? Weights = null)
+{
+    public string? Name { get; init; }
+
+    /// <summary>What the author calls the part.</summary>
+    public string Label => string.IsNullOrWhiteSpace(Name) ? Id : Name;
+}
 
 /// <summary>
 /// Name is the MeshSet name (the caller passes "&lt;asset name&gt;_Mesh"). Kind selects the mesh type. A skinned mesh needs

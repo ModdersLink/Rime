@@ -11,6 +11,7 @@
     
     <ItemGroup>
       <ProjectReference Include="..\RimeLib.Animation.Frostbite2_0\RimeLib.Animation.Frostbite2_0.csproj" />
+      <ProjectReference Include="..\RimeLib.Audio\RimeLib.Audio.csproj" />
       <ProjectReference Include="..\RimeLib.Content.Frostbite2_0\RimeLib.Content.Frostbite2_0.csproj" />
       <ProjectReference Include="..\RimeLib.Havok\RimeLib.Havok.csproj" />
       <ProjectReference Include="..\RimeLib.Havok.Frostbite2_0\RimeLib.Havok.Frostbite2_0.csproj" />

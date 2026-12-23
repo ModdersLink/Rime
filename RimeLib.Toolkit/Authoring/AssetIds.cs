@@ -17,6 +17,12 @@ public static class AssetIds
         return new Guid(new GUID(new Guid(s_Hash.AsSpan(0, 16))).Id);
     }
 
+    /// <summary>
+    /// The identifier of an existing game object, which can have the lowest bit of its last byte set. The conversion from
+    /// <see cref="Guid"/> to <see cref="GUID"/> clears that bit.
+    /// </summary>
+    public static GUID Reference(Guid p_Id) => new(p_Id.ToString("D"));
+
     /// <summary>The bundle every output of the asset is linked into.</summary>
     public static string Bundle(string p_AssetId) => "win32/rime_" + For(p_AssetId, "model").ToString("N");
 }

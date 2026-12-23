@@ -17,11 +17,26 @@ public sealed class LevelRequest
     /// <summary>A file of complete JSON partitions to put in the bundle.</summary>
     public string? Partitions { get; set; }
 
+    /// <summary>
+    /// The .sb files of finished superbundles with one bundle each, such as weapon models, whose contents go into the
+    /// bundle. Each has its .toc beside it. Equal textures of the models are stored once.
+    /// </summary>
+    public string[]? Bundles { get; set; }
+
+    /// <summary>Pictures of new weapons for the deployment screen, in the bundle <c>&lt;superbundle&gt;_menu</c>.</summary>
+    public MenuImage[]? Images { get; set; }
+
     public LevelWorldRequest? World { get; set; }
 
     /// <summary>The level's terrain and the project's strokes on it.</summary>
     public TerrainRequest? Terrain { get; set; }
 }
+
+/// <summary>
+/// A PNG file that becomes three interface textures, in the sizes of the game's own weapon pictures: <c>Name</c>,
+/// <c>Name_small</c> for lists and <c>Name_unlock</c> for the end of the round.
+/// </summary>
+public sealed record MenuImage(string Name, string File, string? Label = null);
 
 public sealed record LevelBundleReport
 {
@@ -29,6 +44,8 @@ public sealed record LevelBundleReport
     public string? TerrainBundle { get; init; }
     public string? StreamingTree { get; init; }
     public int Partitions { get; init; }
+    public int Bundles { get; init; }
+    public int Images { get; init; }
     public int HeightTiles { get; init; }
     public double Spacing { get; init; }
     public int Chunks { get; init; }
@@ -40,8 +57,8 @@ public sealed record LevelBundleReport
 }
 
 /// <summary>
-/// Builds a level's non-CAS superbundle: JSON partitions and the world of placed objects in the bundle named as the
-/// superbundle, and optionally the terrain. The stock tree is decoded once, the project's strokes change its heights, masks and materials, and the
+/// Builds a level's non-CAS superbundle: JSON partitions, finished bundles and the world of placed objects in the bundle named as the
+/// superbundle, the menu pictures in their own bundle, and optionally the terrain. The stock tree is decoded once, the project's strokes change its heights, masks and materials, and the
 /// whole tree is encoded again with new chunks, which the engine fetches by id as it does the stock ones.
 /// </summary>
 /// <remarks>
@@ -65,6 +82,16 @@ public static class LevelBundle
         if (!string.IsNullOrWhiteSpace(p_Request.Partitions))
             s_Report = s_Report with { Partitions = AddJsonPartitions(s_Bundle, p_Request.Partitions, p_Reader, p_Writer) };
 
+        if (p_Request.Bundles is { Length: > 0 })
+        {
+            var s_Partitions = EngineInterfaceRegistry.Create<IAssetPartitions>(p_Mounter.GetEngineType());
+            foreach (var s_Path in p_Request.Bundles)
+                s_Partitions.CopyBundle(Path.ChangeExtension(s_Path, null), s_Bundle, s_Sb);
+
+            s_Partitions.ShareTextures(s_Bundle, p_Request.Superbundle);
+            s_Report = s_Report with { Bundles = p_Request.Bundles.Length };
+        }
+
         if (s_Placements.Count > 0)
         {
             if (!EngineInterfaceRegistry.IsSupported<ILevelWorld>(p_Mounter.GetEngineType()))
@@ -77,13 +104,45 @@ public static class LevelBundle
         }
         s_Sb.WithBundle(s_Bundle.Build());
 
-        if (s_Terrain == null && s_Report.Partitions == 0)
+        if (p_Request.Images is { Length: > 0 })
+        {
+            AddMenuBundle(s_Sb, EngineInterfaceRegistry.Create<IAssetPartitions>(p_Mounter.GetEngineType()), p_Request);
+            s_Report = s_Report with { Images = p_Request.Images.Length };
+        }
+
+        if (s_Terrain == null && s_Report.Partitions == 0 && s_Report.Bundles == 0 && s_Report.Images == 0)
             throw new BuildException(BuildError.InvalidInput, "There are no terrain edits, placed objects or partitions to build.", Field: "terrain");
 
         if (s_Terrain != null)
             s_Report = BuildTerrain(s_Sb, p_Mounter, p_Request.Superbundle, s_Terrain, s_Report);
 
         return s_Report with { Warnings = [..s_Report.Warnings, ..SuperbundleOutput.Write(s_Sb, p_Output, p_Request.Superbundle)] };
+    }
+
+    static void AddMenuBundle(SuperbundleBuilder p_Sb, IAssetPartitions p_Partitions, LevelRequest p_Request)
+    {
+        var s_Bundle = BundleBuilder.Create(p_Request.Superbundle + "_menu");
+
+        foreach (var s_Image in p_Request.Images!)
+        {
+            var s_Png = File.ReadAllBytes(s_Image.File);
+
+            try
+            {
+                foreach (var (s_Resource, s_Chunk) in p_Partitions.MenuPictures(s_Image.Name.ToLowerInvariant(), s_Png))
+                {
+                    s_Bundle.WithResource(s_Resource);
+                    // A texture that is loaded on demand reads its chunk from the superbundle.
+                    p_Sb.WithChunk(s_Chunk);
+                }
+            }
+            catch (InvalidDataException s_Error)
+            {
+                throw new BuildException(BuildError.InvalidInput, $"{s_Image.Label ?? s_Image.File} cannot be used: {s_Error.Message}", Field: "images");
+            }
+        }
+
+        p_Sb.WithBundle(s_Bundle.Build());
     }
 
     /// <summary>Each partition of a JSON array of named partitions, under its name in lower case.</summary>

@@ -7,7 +7,7 @@ namespace RimeLib.Cmd.Commands.Game
 {
     [CommandDescription("Builds a level's superbundle: JSON partitions and the world of placed objects in the bundle <superbundle>, and " +
                         "optionally the terrain with the project's strokes, its encoded streaming tree and chunks in the bundle <superbundle>_terrain. " +
-                        "Request: {superbundle, partitions?, world?: {placements: [{id, blueprint: {partition, instance, type}, transform, excluded}]}, " +
+                        "Request: {superbundle, partitions?, bundles?: [the .sb files of finished superbundles], images?: [{name, file}] (PNG files, the menu pictures in the bundle <superbundle>_menu), world?: {placements: [{id, blueprint: {partition, instance, type}, transform, excluded}]}, " +
                         "terrain?: {level | streamingTree, folder, edits: {strokes}}}. The report is written beside the request.")]
     public class BuildLevelBundleCommand : JsonCommand<LevelRequest>
     {

@@ -154,6 +154,7 @@ public static class MeshBuilder
         var s_Bones = s_Skinned
             ? s_Subsets.SelectMany(p_Subset => p_Subset.BoneIndices!).Distinct().Order().Select(i => (uint)i).ToArray()
             : [];
+        var s_Drawn = Enumerable.Range(0, s_Subsets.Count).Select(i => checked((byte)i)).ToArray();
         var s_Name = p_Input.Name;
         var s_LodName = s_Name + "_lod0";
         var (s_Lod, s_Data) = MeshGeometry.Encode(new MeshLodModel
@@ -171,7 +172,8 @@ public static class MeshBuilder
             Flags = MeshFlags.IsBaseLod,
             IndexSize = s_Geometry.Max(p_Subset => p_Subset.VertexCount) <= 65536 ? 2 : 4,
             Subsets = s_Subsets,
-            CategorySubsetIndices = [Enumerable.Range(0, s_Subsets.Count).Select(i => checked((byte)i)).ToArray(), [], [], []]
+            // Opaque and z-only. Shadow maps draw only the z-only category.
+            CategorySubsetIndices = [s_Drawn, [], [], s_Drawn]
         }, s_Geometry);
         return new MeshSetModel
         {
@@ -212,7 +214,7 @@ public static class MeshBuilder
             foreach (var s_Value in s_Values)
             {
                 if (!float.IsFinite(s_Value))
-                    throw new InvalidDataException($"A vertex on {p_Part.Id} has a zero normal or a value that is not finite.");
+                    throw new InvalidDataException($"A vertex on {p_Part.Label} has a zero normal or a value that is not finite.");
             }
 
             var (s_Joints, s_Weights) = p_Kind == MeshKind.Skinned ? Skin(p_Part, p_Index, p_Palette, p_Joints!) : default;
@@ -282,7 +284,7 @@ public static class MeshBuilder
             p_Part.Slots is null || p_Part.Positions.Length != 3 * s_Count || p_Part.Normals.Length != s_Count * 3 ||
             p_Part.Uv.Length != s_Count * 2 || p_Part.Indices.Length != 3 * p_Part.Slots.Length ||
             p_Part.Indices.Any(i => i < 0 || i >= s_Count) || p_Part.Slots.Any(i => i < 0 || i >= p_SlotCount))
-            throw new InvalidDataException($"Invalid vertex, UV, triangle or material array on {p_Part.Id}.");
+            throw new InvalidDataException($"Invalid vertex, UV, triangle or material array on {p_Part.Label}.");
     }
 
     private static void ValidateJoints(JointMap? p_Joints)
@@ -303,12 +305,12 @@ public static class MeshBuilder
 
         if (p_Input.Kind != MeshKind.Skinned)
             throw new InvalidDataException(
-                $"A {p_Input.Kind.ToString().ToLowerInvariant()} mesh cannot keep the skin weights on {p_Part.Id}.");
+                $"A {p_Input.Kind.ToString().ToLowerInvariant()} mesh cannot keep the skin weights on {p_Part.Label}.");
 
         var s_Count = p_Part.Positions.Length / 3;
         if (p_Part.Joints?.Length != s_Count * 4 || p_Part.Weights?.Length != s_Count * 4 ||
             p_Part.Joints.Any(j => j < 0 || j >= p_Input.Joints!.Native.Count) || p_Part.Weights.Any(w => w < 0))
-            throw new InvalidDataException($"Invalid skin data on {p_Part.Id}.");
+            throw new InvalidDataException($"Invalid skin data on {p_Part.Label}.");
     }
 
     /// <summary>The native joint of a vertex influence. A part without skin data follows the reference joint.</summary>
@@ -375,7 +377,7 @@ public static class MeshBuilder
         ReadOnlySpan<float> s_Values = p_Part.Weights is null ? [1f, 0f, 0f, 0f] : p_Part.Weights.AsSpan(4 * p_Index, 4);
         var s_Total = s_Values[0] + s_Values[1] + s_Values[2] + s_Values[3];
         if (s_Total <= 0 || !float.IsFinite(s_Total))
-            throw new InvalidDataException($"Missing weights on {p_Part.Id} vertex {p_Index}.");
+            throw new InvalidDataException($"Missing weights on {p_Part.Label} vertex {p_Index}.");
 
         for (var i = 0; i < 4; i++)
         {

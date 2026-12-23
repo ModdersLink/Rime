@@ -24,6 +24,9 @@ public sealed record AnimationData(AnimationSummary Summary, PartitionData Skele
 /// <summary>The bone collision and ragdoll partitions of a rig physics build, and the ragdoll resource.</summary>
 public sealed record RigPhysicsData(RigPhysicsSummary Summary, IReadOnlyList<PartitionData> Partitions, ResourceData? Ragdoll);
 
+/// <summary>The joints of the skeleton of every held weapon, in the engine's order. Geometry without weights follows the joint Root.</summary>
+public sealed record WeaponSkeleton(IReadOnlyList<Joint> Joints, int Root);
+
 /// <summary>
 /// The engine's objects for an authored asset: the references it resolves in the target, the partitions that connect
 /// the domain outputs, and the readback of the written bundle.
@@ -36,14 +39,39 @@ public interface IAssetPartitions : IEngineInterface
     /// <summary>The level of detail group of an ordinary prop: the "lodGroup" override, else the engine's named choice.</summary>
     ReportDependency LodGroup(IEngineMounter p_Mounter, AssetTarget p_Target);
 
+    /// <summary>The level of detail group of a weapon in a soldier's hands: the "lodGroup" override, else the engine's named choice.</summary>
+    ReportDependency WeaponLodGroup(IEngineMounter p_Mounter, AssetTarget p_Target);
+
+    /// <summary>The skeleton that moves every weapon in a soldier's hands.</summary>
+    WeaponSkeleton WeaponSkeleton(IEngineMounter p_Mounter);
+
+    /// <summary>
+    /// The joints for parts of a weapon that neither the models nor the attachments of the soldier weapon in this partition
+    /// follow. None when the partition holds no soldier weapon.
+    /// </summary>
+    IReadOnlySet<string> UnusedWeaponJoints(IEngineMounter p_Mounter, string p_Weapon);
+
     /// <summary>The surface shader asset an override names for a slot.</summary>
     ReportDependency Surface(IEngineMounter p_Mounter, AssetTarget p_Target, string p_Slot, string p_Name);
 
     /// <summary>
-    /// The color texture of a private surface slot from a PNG, read back from its native header and chunk. Throws
-    /// InvalidDataException for an image the engine cannot take.
+    /// The color texture of private surface slots from a PNG, read back from its native header and chunk. It is compressed
+    /// when its sides are multiples of 4. The same image gives the same texture of the asset. Throws InvalidDataException
+    /// for an image the engine cannot take.
     /// </summary>
-    TextureData Texture(AssetDocument p_Asset, MaterialBinding p_Binding, byte[] p_Png);
+    TextureData Texture(AssetDocument p_Asset, byte[] p_Png);
+
+    /// <summary>
+    /// Compresses the raw color textures of a bundle and keeps one copy of equal ones, which every material of the bundle
+    /// then uses. The textures get names of the superbundle, so they are not the textures of another bundle.
+    /// </summary>
+    void ShareTextures(BundleBuilder p_Bundle, string p_Superbundle);
+
+    /// <summary>
+    /// The interface textures of a weapon's picture from a PNG, in the sizes the interface shows. The interface finds each
+    /// by the name of its resource. Throws InvalidDataException for an image the engine cannot take.
+    /// </summary>
+    IReadOnlyList<(ResourceData Resource, ChunkData Chunk)> MenuPictures(string p_Name, byte[] p_Png);
 
     /// <summary>The shader database resource of the asset's private surfaces.</summary>
     ResourceData ShaderDatabase(AssetDocument p_Asset, byte[] p_Data);
@@ -67,6 +95,12 @@ public interface IAssetPartitions : IEngineInterface
     IReadOnlyList<PartitionData> Model(AssetDocument p_Asset, MeshSummary p_Mesh, PhysicsSummary? p_Physics, AnimationSummary? p_Animation,
         IReadOnlyList<MaterialBinding> p_Materials, ReportDependency p_LodGroup);
 
+    /// <summary>The mesh asset with its materials alone, for a record that refers to the mesh.</summary>
+    (PartitionData Partition, AssetReference Reference) Mesh(AssetDocument p_Asset, MeshSummary p_Mesh, IReadOnlyList<MaterialBinding> p_Materials, ReportDependency p_LodGroup);
+
+    /// <summary>The animation package asset that names a bank of a bundle, and the bank itself. Id names the partition.</summary>
+    (PartitionData Partition, AssetReference Reference, ResourceData Bank) AnimationPackage(string p_Id, string p_Name, byte[] p_Bank);
+
     /// <summary>
     /// Reads the written superbundle (path without extension) back and compares every entry with the bundle it was
     /// built from, and checks the cross-references: the mesh references exactly the resolved objects, the blueprint the
@@ -76,4 +110,10 @@ public interface IAssetPartitions : IEngineInterface
     /// </summary>
     void Verify(string p_Path, BundleBuilder p_Expected, PhysicsSummary? p_Physics, RigPhysicsSummary? p_Rig,
         AnimationSummary? p_Animation, IReadOnlyList<TextureSummary> p_Textures, IReadOnlyList<ReportDependency> p_References);
+
+    /// <summary>
+    /// Adds everything in the one bundle of a written superbundle (path without extension) to another bundle, and the
+    /// superbundle's own chunks to another superbundle. Throws when that bundle already has an entry with the same name.
+    /// </summary>
+    void CopyBundle(string p_Path, BundleBuilder p_Target, SuperbundleBuilder p_Superbundle);
 }

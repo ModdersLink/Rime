@@ -6,7 +6,7 @@ namespace RimeLib.Cmd.Commands.Game
 {
     [CommandDescription("Searches every EBX partition the installed game ships, from an index kept in a cache folder and refreshed in the background. " +
                         "The request: {cache, search, category, type, offset, limit}, cache being an absolute folder; an empty category lists the high-level categories. " +
-                        "Writes catalog.json: {total, items, indexing, error, categories, types, categoryTypes}, categoryTypes being every category in browser order with its indexed types.")]
+                        "Writes catalog.json: {total, items, indexing, error, categories, types, categoryTypes, motionBuilder}, categoryTypes being every category in browser order with its indexed types, and motionBuilder, the number of the builder of weapon motions.")]
     public class CatalogAssetsCommand : JsonCommand<CatalogRequest>
     {
         private const int c_MaxLimit = 500;

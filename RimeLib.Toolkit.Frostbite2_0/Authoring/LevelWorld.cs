@@ -73,7 +73,7 @@ public class LevelWorld : ILevelWorld
             forward = Vec(s_Transform, 6),
             trans = Vec(s_Transform, 9)
         };
-        s_Object.Blueprint = new CtrRef<fb.Blueprint>(Reference(s_BlueprintPartition), Reference(s_BlueprintInstance));
+        s_Object.Blueprint = new CtrRef<fb.Blueprint>(AssetIds.Reference(s_BlueprintPartition), AssetIds.Reference(s_BlueprintInstance));
         s_Object.CastSunShadowEnable = true;
         s_Object.Excluded = p_Placement.Excluded;
         return s_Object;
@@ -81,9 +81,6 @@ public class LevelWorld : ILevelWorld
 
     static Vec3 Vec(double[] p_Values, int p_Start) =>
         new() { x = (float)p_Values[p_Start], y = (float)p_Values[p_Start + 1], z = (float)p_Values[p_Start + 2] };
-
-    // GUID(Guid) clears the lowest bit of the last byte, which an existing game object's identifier can have set.
-    static GUID Reference(Guid p_Guid) => new(p_Guid.ToString("D"));
 
     /// <summary>MapEditor's EbxEdits.DeriveGuid: four hashes of the seed, formatted as a name-based guid.</summary>
     static GUID Derive(string p_Seed)

@@ -3,7 +3,6 @@ using RimeLib.Content.Building;
 using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
-using RimeLib.Frostbite.Core;
 using RimeLib.Havok;
 using RimeLib.Havok.Authoring;
 using RimeLib.Mesh.Authoring;
@@ -185,9 +184,13 @@ public static partial class AssetBuild
     {
         var s_Codec = EngineInterfaceRegistry.Create<ISurfaceCodec>(p_Mounter.GetEngineType());
 
+        // An image takes most of the time of its material, so the images are read side by side, each once.
+        var s_TextureTasks = p_Asset.Materials.Where(p_M => p_M.Texture != null && p_Target.Override("surface/" + p_M.Id) == null)
+            .DistinctBy(p_M => p_M.Texture).ToDictionary(p_M => p_M.Texture!, p_M => Task.Run(() => Texture(p_Asset, p_Partitions, p_M)));
+
         var s_Bindings = new List<MaterialBinding>();
         var s_Private = new List<AssetMaterial>();
-        var s_Textures = new List<TextureData>();
+        var s_Textures = new Dictionary<Guid, TextureData>();
         foreach (var s_Material in p_Asset.Materials)
         {
             var s_Key = "surface/" + s_Material.Id;
@@ -198,8 +201,8 @@ public static partial class AssetBuild
                 var s_Binding = PrivateBinding(p_Asset, s_Material);
                 if (s_Material.Texture != null)
                 {
-                    var s_Texture = Texture(p_Asset, p_Partitions, s_Material, s_Binding);
-                    s_Textures.Add(s_Texture);
+                    var s_Texture = s_TextureTasks[s_Material.Texture].GetAwaiter().GetResult();
+                    s_Textures[s_Texture.Summary.Partition] = s_Texture;
                     s_Binding = s_Binding with { Texture = s_Texture.Summary };
                 }
 
@@ -229,7 +232,7 @@ public static partial class AssetBuild
             s_Bindings.Add(new MaterialBinding(s_Material.Id, s_Material.Name, Color(s_Material), s_Surface, s_Check.Databases));
         }
 
-        var s_Resources = s_Textures.Select(p_T => p_T.Resource).ToList();
+        var s_Resources = s_Textures.Values.Select(p_T => p_T.Resource).ToList();
         var s_Templates = new List<SurfaceTemplate>();
         if (s_Private.Count > 0)
         {
@@ -238,8 +241,8 @@ public static partial class AssetBuild
             s_Templates.AddRange(s_Surfaces.Templates);
         }
 
-        List<PartitionData> s_MaterialPartitions = [..p_Partitions.Materials(p_Asset, s_Bindings), ..s_Textures.Select(p_T => p_T.Partition)];
-        return new MaterialsResult(s_Bindings, s_MaterialPartitions, s_Resources, s_Textures.Select(p_T => p_T.Chunk).ToList(), s_Templates);
+        List<PartitionData> s_MaterialPartitions = [..p_Partitions.Materials(p_Asset, s_Bindings), ..s_Textures.Values.Select(p_T => p_T.Partition)];
+        return new MaterialsResult(s_Bindings, s_MaterialPartitions, s_Resources, s_Textures.Values.Select(p_T => p_T.Chunk).ToList(), s_Templates);
     }
 
     /// <summary>The effective color of a slot with four values.</summary>
@@ -264,7 +267,7 @@ public static partial class AssetBuild
         return new MaterialBinding(p_Material.Id, p_Material.Name, s_Color, s_Surface, [s_Bundle + "/shaderdb"], Private: true);
     }
 
-    static TextureData Texture(AssetDocument p_Asset, IAssetPartitions p_Partitions, AssetMaterial p_Material, MaterialBinding p_Binding)
+    static TextureData Texture(AssetDocument p_Asset, IAssetPartitions p_Partitions, AssetMaterial p_Material)
     {
         const string c_Prefix = "data:image/png;base64,";
         if (!p_Material.Texture!.StartsWith(c_Prefix, StringComparison.Ordinal))
@@ -273,7 +276,7 @@ public static partial class AssetBuild
 
         try
         {
-            return p_Partitions.Texture(p_Asset, p_Binding, Convert.FromBase64String(p_Material.Texture[c_Prefix.Length..]));
+            return p_Partitions.Texture(p_Asset, Convert.FromBase64String(p_Material.Texture[c_Prefix.Length..]));
         }
         catch (Exception s_Error) when (s_Error is FormatException or InvalidDataException)
         {
@@ -433,10 +436,6 @@ public static partial class AssetBuild
         PhysicsResult? p_Physics, RigPhysicsData? p_Rig, AnimationData? p_Animation, MaterialsResult p_Materials, string p_Output)
     {
         var s_LodGroup = p_Partitions.LodGroup(p_Mounter, p_Target);
-        var s_BundleName = AssetIds.Bundle(p_Asset.Id);
-        var s_Bundle = BundleBuilder.Create(s_BundleName);
-        var s_Payload = p_Mesh.Payload;
-        s_Bundle.WithResource(p_Mesh.Summary.Name, new MemoryResource(p_Mesh.Summary.Name, s_Payload.Data, ResourceType.MeshSet, s_Payload.Meta));
 
         if (p_Physics != null && !p_Physics.Summary.PartMap.Keys.Order().SequenceEqual(p_Asset.Parts.Select(p_P => p_P.Id).Order()))
             throw new BuildException(BuildError.IncompatibleReports, "The physics part mapping does not match the asset's parts.");
@@ -458,49 +457,107 @@ public static partial class AssetBuild
             s_Resources.Add(p_Animation.Bank);
         if (p_Rig?.Ragdoll != null)
             s_Resources.Add(p_Rig.Ragdoll);
-        s_Resources.AddRange(p_Materials.Resources);
-        foreach (var s_Resource in s_Resources)
-        {
-            if (s_Bundle.GetResources().ContainsKey(s_Resource.Name))
-                throw new BuildException(BuildError.IncompatibleReports, $"Two outputs are named {s_Resource.Name}.");
-
-            s_Bundle.WithResource(s_Resource.Name, new MemoryResource(s_Resource.Name, s_Resource.Data, s_Resource.Type, s_Resource.Meta));
-        }
-
-        foreach (var s_Chunk in p_Materials.Chunks)
-        {
-            var s_Id = new GUID(s_Chunk.Id.ToString("D"));
-            if (s_Bundle.GetChunks().ContainsKey(s_Id))
-                throw new BuildException(BuildError.IncompatibleReports, $"Two chunks have the id {s_Chunk.Id}.");
-
-            s_Bundle.WithChunk(s_Id, new MemoryChunk(s_Chunk.Data, null, s_Chunk.NameHash));
-        }
 
         List<PartitionData> s_Outputs = [..p_Partitions.Model(p_Asset, p_Mesh.Summary, p_Physics?.Summary, p_Animation?.Summary, p_Materials.Bindings, s_LodGroup)];
         if (p_Animation != null)
             s_Outputs.AddRange([p_Animation.Skeleton, p_Animation.Set]);
         if (p_Rig != null)
             s_Outputs.AddRange(p_Rig.Partitions);
-        s_Outputs.AddRange(p_Materials.Partitions);
 
-        foreach (var s_Partition in s_Outputs)
+        var s_Report = new BuildReport("build_asset", p_Asset.Id, p_Asset.Name, p_Target)
+        {
+            Physics = p_Physics?.Summary,
+            RigPhysics = p_Rig?.Summary,
+            Animation = p_Animation?.Summary
+        };
+        Write(s_Report, p_Asset, p_Mounter, p_Partitions, p_Mesh, p_Materials, s_LodGroup, s_Resources, s_Outputs, p_Output);
+
+        var s_Blueprint = new AssetReference(p_Asset.Name.ToLowerInvariant(), AssetIds.For(p_Asset.Id, "model"), AssetIds.For(p_Asset.Id, "blueprint"));
+        s_Report.Runtime = new RuntimeSummary(AssetIds.Bundle(p_Asset.Id), s_Blueprint, p_Animation?.Runtime, p_Rig?.Summary.BoneCollision?.Asset,
+            p_Rig?.Summary.Ragdoll?.Asset);
+        s_Report.Warnings.AddRange(RigWarnings(p_Rig?.Summary));
+        return s_Report;
+    }
+
+    /// <summary>
+    /// Writes the asset's bundle with its mesh, its materials and the given resources and partitions, reads it back and
+    /// adds its contents to the report. The report already holds the physics and animation the partitions refer to.
+    /// </summary>
+    static void Write(BuildReport p_Report, AssetDocument p_Asset, IEngineMounter p_Mounter, IAssetPartitions p_Partitions, MeshResult p_Mesh,
+        MaterialsResult p_Materials, ReportDependency p_LodGroup, IReadOnlyList<ResourceData> p_Resources, IReadOnlyList<PartitionData> p_Outputs,
+        string p_Output)
+    {
+        var s_BundleName = AssetIds.Bundle(p_Asset.Id);
+        var s_Bundle = BundleBuilder.Create(s_BundleName);
+        var s_Payload = p_Mesh.Payload;
+        s_Bundle.WithResource(p_Mesh.Summary.Name, new MemoryResource(p_Mesh.Summary.Name, s_Payload.Data, ResourceType.MeshSet, s_Payload.Meta));
+
+        foreach (var s_Resource in p_Resources.Concat(p_Materials.Resources))
+        {
+            if (s_Bundle.GetResources().ContainsKey(s_Resource.Name))
+                throw new BuildException(BuildError.IncompatibleReports, $"Two outputs are named {s_Resource.Name}.");
+
+            s_Bundle.WithResource(s_Resource);
+        }
+
+        foreach (var s_Chunk in p_Materials.Chunks)
+        {
+            if (s_Bundle.GetChunks().ContainsKey(AssetIds.Reference(s_Chunk.Id)))
+                throw new BuildException(BuildError.IncompatibleReports, $"Two chunks have the id {s_Chunk.Id}.");
+
+            s_Bundle.WithChunk(s_Chunk);
+        }
+
+        foreach (var s_Partition in p_Outputs.Concat(p_Materials.Partitions))
         {
             if (s_Bundle.GetPartitions().ContainsKey(s_Partition.Name))
                 throw new BuildException(BuildError.IncompatibleReports, $"Two outputs are named {s_Partition.Name}.");
 
-            s_Bundle.WithPartition(s_Partition.Name, new MemoryObject(s_Partition.Data));
+            s_Bundle.WithPartition(s_Partition);
         }
 
-        List<ReportDependency> s_Dependencies = [s_LodGroup, ..p_Materials.Bindings.Where(p_B => !p_B.Private).Select(p_B => p_B.Surface)];
-        var s_File = "sb/Win32/" + s_BundleName["win32/".Length..];
-        var s_Builder = SuperbundleBuilder.Create(p_Mounter.GetEngineType(), s_BundleName).WithBundle(s_Bundle.Build());
+        p_Report.Mesh = p_Mesh.Summary;
+        p_Report.Materials.AddRange(p_Materials.Bindings);
+        p_Report.Templates.AddRange(p_Materials.Templates);
+        p_Report.Dependencies.AddRange([p_LodGroup, ..p_Materials.Bindings.Where(p_B => !p_B.Private).Select(p_B => p_B.Surface)]);
+
+        var (s_File, s_Warnings) = WriteVerified(p_Mounter, s_Bundle, s_BundleName, p_Output, p_Path =>
+            p_Partitions.Verify(p_Path, s_Bundle, p_Report.Physics, p_Report.RigPhysics, p_Report.Animation,
+                p_Materials.Bindings.Where(p_B => p_B.Texture != null).Select(p_B => p_B.Texture!).ToList(),
+                [p_LodGroup, ..p_Materials.Bindings.Select(p_B => p_B.Surface)]));
+        p_Report.Warnings.AddRange(s_Warnings);
+        p_Report.Warnings.AddRange(LargeTextures(p_Materials.Bindings));
+        p_Report.Files.AddRange([s_File + ".sb", s_File + ".toc"]);
+
+        foreach (var (s_Name, s_Resource) in s_Bundle.GetResources())
+            p_Report.Entries.Add(new ReportEntry("resource", s_Name, s_Resource.GetResourceType().ToString(), s_File + ".sb", null));
+        foreach (var s_Name in s_Bundle.GetPartitions().Keys)
+            p_Report.Entries.Add(new ReportEntry("partition", s_Name, null, s_File + ".sb", null));
+        foreach (var (s_Id, s_Chunk) in s_Bundle.GetChunks())
+            p_Report.Entries.Add(new ReportEntry("chunk", s_Id.ToString(), null, s_File + ".sb", null, NameHash: s_Chunk.GetAssetNameHash()));
+    }
+
+    /// <summary>A warning for each large image that could not be compressed.</summary>
+    static IEnumerable<string> LargeTextures(IReadOnlyList<MaterialBinding> p_Bindings) =>
+        from s_Binding in p_Bindings
+        where s_Binding.Texture is { Width: var s_Width, Height: var s_Height } && (s_Width % 4 != 0 || s_Height % 4 != 0) && s_Width * s_Height >= 256 * 256
+        select $"The image of material {s_Binding.Name} is {s_Binding.Texture!.Width}x{s_Binding.Texture.Height}. It takes 4 to 8 times more space than needed, " +
+            "because the game compresses only images whose width and height are multiples of 4.";
+
+    /// <summary>
+    /// Writes a bundle into a superbundle of its name under the output directory and checks the files with p_Verify, which
+    /// takes their path without extension. Files that fail are deleted. Returns that path relative to the output directory.
+    /// </summary>
+    static (string File, IReadOnlyList<string> Warnings) WriteVerified(IEngineMounter p_Mounter, BundleBuilder p_Bundle, string p_Name, string p_Output,
+        Action<string> p_Verify)
+    {
+        var s_File = "sb/Win32/" + p_Name["win32/".Length..];
+        var s_Builder = SuperbundleBuilder.Create(p_Mounter.GetEngineType(), p_Name).WithBundle(p_Bundle.Build());
         var s_Warnings = SuperbundleOutput.Write(s_Builder, p_Output, s_File);
         var s_Path = Path.Join(p_Output, s_File);
         try
         {
-            p_Partitions.Verify(s_Path, s_Bundle, p_Physics?.Summary, p_Rig?.Summary, p_Animation?.Summary,
-                p_Materials.Bindings.Where(p_B => p_B.Texture != null).Select(p_B => p_B.Texture!).ToList(),
-                [s_LodGroup, ..p_Materials.Bindings.Select(p_B => p_B.Surface)]);
+            p_Verify(s_Path);
         }
         catch (Exception s_Error)
         {
@@ -509,29 +566,7 @@ public static partial class AssetBuild
             throw s_Error as BuildException ?? new BuildException(BuildError.ReadbackFailed, s_Error.Message);
         }
 
-        var s_Blueprint = new AssetReference(p_Asset.Name.ToLowerInvariant(), AssetIds.For(p_Asset.Id, "model"), AssetIds.For(p_Asset.Id, "blueprint"));
-        var s_Report = new BuildReport("build_asset", p_Asset.Id, p_Asset.Name, p_Target)
-        {
-            Runtime = new RuntimeSummary(s_BundleName, s_Blueprint, p_Animation?.Runtime, p_Rig?.Summary.BoneCollision?.Asset, p_Rig?.Summary.Ragdoll?.Asset),
-            Mesh = p_Mesh.Summary,
-            Physics = p_Physics?.Summary,
-            RigPhysics = p_Rig?.Summary,
-            Animation = p_Animation?.Summary,
-            Materials = p_Materials.Bindings.ToList(),
-            Templates = p_Materials.Templates.ToList(),
-            Dependencies = s_Dependencies,
-            Warnings = [..s_Warnings, ..RigWarnings(p_Rig?.Summary)],
-            Files = [s_File + ".sb", s_File + ".toc"]
-        };
-
-        foreach (var (s_Name, s_Resource) in s_Bundle.GetResources())
-            s_Report.Entries.Add(new ReportEntry("resource", s_Name, s_Resource.GetResourceType().ToString(), s_File + ".sb", null));
-        foreach (var s_Name in s_Bundle.GetPartitions().Keys)
-            s_Report.Entries.Add(new ReportEntry("partition", s_Name, null, s_File + ".sb", null));
-        foreach (var (s_Id, s_Chunk) in s_Bundle.GetChunks())
-            s_Report.Entries.Add(new ReportEntry("chunk", s_Id.ToString(), null, s_File + ".sb", null, NameHash: s_Chunk.GetAssetNameHash()));
-
-        return s_Report;
+        return (s_File, s_Warnings);
     }
 
     /// <summary>
@@ -556,6 +591,13 @@ public static partial class AssetBuild
         var s_Drawn = Enumerable.Range(0, p_Asset.Parts.Length).Where(i => p_Asset.Parts[i].Indices.Length > 0);
         if (!p_Mesh.SubsetParts!.SelectMany(p_S => p_S).Distinct().Order().SequenceEqual(s_Drawn))
             throw new BuildException(BuildError.IncompatibleReports, "The composite mesh's part masks do not draw exactly the parts with triangles.");
+    }
+
+    /// <summary>Checks the name that a request gives its build. It becomes part of game paths.</summary>
+    static void RequireBuildId(string? p_Id, string p_What, string p_Field)
+    {
+        if (string.IsNullOrWhiteSpace(p_Id) || p_Id.Any(p_C => !char.IsAsciiLetterOrDigit(p_C) && p_C != '-'))
+            throw new BuildException(BuildError.InvalidInput, $"Name the {p_What} build with letters, digits and dashes.", Field: p_Field);
     }
 
     /// <summary>The mounted engine, when it has an asset writer. Its builders and codecs then cover every build step.</summary>
