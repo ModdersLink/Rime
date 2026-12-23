@@ -302,6 +302,14 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 return false;
             }
 
+            // A bundle that is not CAS holds the hashes in a table that does not say which chunk each belongs to.
+            if (s_Variant.GetAssetNameHash() == null)
+            {
+                var s_Engine = p_Mounter.GetEngineType();
+                var s_Writer = EngineInterfaceRegistry.IsSupported<IChunkMetaWriter>(s_Engine) ? EngineInterfaceRegistry.Create<IChunkMetaWriter>(s_Engine) : null;
+                s_Variant = PartitionClosure.WithOwner(p_Mounter, s_Writer, s_Variant, s_Variant.GetContainedBundle(), s_NameHash) ?? s_Variant;
+            }
+
             p_BundleContext.AddChunk(p_Guid, s_Variant);
 
             return true;

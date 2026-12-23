@@ -41,8 +41,12 @@ namespace RimeLib.Content.Frostbite2_0.Building
 
         private Dictionary<string, uint> m_StringTable = new Dictionary<string, uint>();
 
+        private readonly IReadOnlyDictionary<GUID, DbObject> m_TextureMeta;
+
         public BundleManifestBuilder(BundleDescriptor p_Descriptor)
         {
+            m_TextureMeta = TextureChunks.MissingMeta(p_Descriptor);
+
             Checksum = new Sha1();
 
             // Populate the header.
@@ -145,16 +149,15 @@ namespace RimeLib.Content.Frostbite2_0.Building
                     // Set metadata data.
                     var s_MetaObject = new DbObject();
 
-                    if (s_ChunkObject.TryGetMeta(out var s_ChunkMetaEntry))
+                    if (m_TextureMeta.TryGetValue(s_GUID, out var s_ChunkMetaEntry) || s_ChunkObject.TryGetMeta(out s_ChunkMetaEntry))
                         s_MetaObject = s_ChunkMetaEntry;
                     else
                     {
                         var s_AssetNameHash = s_ChunkObject.GetAssetNameHash();
 
-                        // A chunk pulled from a bundle that stored no meta for it has no asset name hash.
-                        // Ship it with h32=0 rather than aborting the whole build: the chunk data and its
-                        // guid still resolve, only the name to chunk reverse map is missing, and the
-                        // chunks this happens to do not rely on it.
+                        // A chunk pulled from a bundle that stored no meta for it has no asset name hash. Its
+                        // data and guid still resolve, which is enough for sounds and terrain. A mesh misses
+                        // the LODs of such a chunk.
                         if (s_AssetNameHash == null)
                             m_Warnings.Add($"Chunk '{s_GUID}' has no asset name hash, writing h32=0.");
 

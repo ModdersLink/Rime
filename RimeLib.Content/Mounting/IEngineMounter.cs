@@ -175,6 +175,9 @@ namespace RimeLib.Content.Mounting
         /// <returns>A list of chunk ids.</returns>
         IEnumerable<(GUID Guid, int AssetNameHash)> GetChunksWithHashInBundle(string p_Bundle);
 
+        /// <summary>The rows of a bundle's chunk meta table (see <see cref="TryGetChunkMeta"/>) whose chunk is not known.</summary>
+        IEnumerable<DbObject> GetUnpairedChunkMeta(string p_Bundle) => [];
+
         /// <summary>
         /// List all the partitions contained in a specific mounted bundle.
         /// </summary>

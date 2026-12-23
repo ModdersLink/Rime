@@ -26,8 +26,11 @@ namespace RimeLib.Content.Frostbite2_0.Building
         // as a bare sha1 ref. Everything else ships its frame verbatim as inline data.
         private readonly Func<Sha1, bool>? m_CatalogProbe;
 
+        private readonly IReadOnlyDictionary<GUID, DbObject> m_TextureMeta;
+
         public CasBundleManifestBuilder(BundleDescriptor p_Descriptor, Func<Sha1, bool>? p_CatalogProbe = null)
         {
+            m_TextureMeta = TextureChunks.MissingMeta(p_Descriptor);
             m_Descriptor = p_Descriptor;
             m_CatalogProbe = p_CatalogProbe;
             m_Header = new CasBundle
@@ -309,7 +312,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
                 }
 
                 // Copy the chunk meta if it exists
-                if (s_ChunkObject.TryGetMeta(out DbObject? s_MetaData))
+                if (m_TextureMeta.TryGetValue(s_ChunkId, out var s_MetaData) || s_ChunkObject.TryGetMeta(out s_MetaData))
                 {
                     var s_DbObject = DbObjectConverter.FromDbObject<ChunkEntry.ChunkMetaEntry>(s_MetaData);
                     m_Header.ChunkMeta![s_ChunkIndex] = s_DbObject;
@@ -317,8 +320,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
                 else
                 {
                     // With no stored meta, fall back to the chunk's asset name hash the way the noncas
-                    // builder does. A texture chunk left with h32=0 loses its association with the
-                    // texture and never renders; other chunk kinds tolerate it.
+                    // builder does.
                     var s_Entry = new ChunkEntry.ChunkMetaEntry();
                     var s_NameHash = s_ChunkObject.GetAssetNameHash();
                     if (s_NameHash.HasValue)

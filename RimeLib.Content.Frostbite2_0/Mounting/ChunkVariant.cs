@@ -24,6 +24,11 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
             m_LogicalOffset = p_LogicalOffset;
         }
 
+        public IChunkVariant WithMeta(DbObject p_Meta)
+        {
+            return new ChunkVariant(m_Readable, m_RangeStart, m_RangeEnd, m_LogicalOffset, p_Meta, m_ContainedSuperbundle, m_ContainedBundle);
+        }
+
         public bool TryGetMeta([NotNullWhen(true)] out DbObject? p_Meta)
         {
             p_Meta = m_Meta;

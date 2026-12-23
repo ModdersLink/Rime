@@ -469,6 +469,15 @@ namespace RimeLib.Cmd
             return m_ChunkMetaWriter;
         }
 
+        /// <summary>
+        /// A chunk with the meta that names its owner: the bundle's entry for the owner's name hash, or a new one that has
+        /// only the hash. None when the bundle has no entry and the engine no writer.
+        /// </summary>
+        internal static IChunkVariant? WithOwner(IEngineMounter p_Mounter, IChunkMetaWriter? p_Writer, IChunkVariant p_Chunk, string? p_Bundle, int p_NameHash) =>
+            p_Bundle != null && p_Mounter.TryGetChunkMeta(p_Bundle, p_NameHash, out var s_Meta) ? p_Chunk.WithMeta(s_Meta)
+            : p_Writer != null ? p_Chunk.WithMeta(p_Writer.Create(p_NameHash, null))
+            : null;
+
         /// <summary>The asset a chunk was reached from: "name#Type" or "res name" -> name.</summary>
         private static string OwnerOf(string p_Origin)
         {
@@ -529,10 +538,8 @@ namespace RimeLib.Cmd
                 var s_OwnerHash = (int)RimeLib.Frostbite.Utils.HashQuick(s_Owner);
                 // No entry for the owner there: the texture ships without a firstMip, so its chunk carries just its name hash
                 s_Variant = s_Same.GetAssetNameHash() == s_OwnerHash ? s_Same
-                    : m_Mounter.TryGetChunkMeta(s_OwnerBundle, s_OwnerHash, out var s_OwnerMeta) ? s_Same.WithMeta(s_OwnerMeta)
-                    : ChunkMetaWriter() is { } s_Writer ? s_Same.WithMeta(s_Writer.Create(s_OwnerHash, null))
-                    : null;
-                // An engine whose chunks keep the meta they came with (Frostbite 2) leaves another asset's on it: the copy
+                    : WithOwner(m_Mounter, ChunkMetaWriter(), s_Same, s_OwnerBundle, s_OwnerHash);
+                // An engine whose chunks keep the meta they came with (Frostbite 2014.4) leaves another asset's on it: the copy
                 // naming the owner is looked for instead.
                 if (s_Variant?.GetAssetNameHash() != s_OwnerHash || !Streams(s_Chunk, s_Variant))
                     s_Variant = null;
