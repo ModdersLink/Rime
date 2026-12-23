@@ -54,6 +54,7 @@ namespace RimeLib.Cmd.Commands.Game
                     s_Mounter.MountStandaloneSuperbundle(s_Superbundle, Path.Combine(s_Root, s_Superbundle + ".sb"), true).GetAwaiter().GetResult();
                 }
 
+                using var s_Cache = PartitionCache.Begin();
                 RunSteps(s_Base, Steps(s_Report, s_Prefabs, s_Assets, s_Id, s_Engine, p_Output), p_Writer);
                 return s_Report with { Seconds = System.Math.Round(s_Watch.Elapsed.TotalSeconds, 1) };
             }
@@ -64,10 +65,10 @@ namespace RimeLib.Cmd.Commands.Game
             }
         }
 
-        private static void RunSteps(BaseContext p_Base, IEnumerable<Command> p_Steps, TextWriter p_Writer)
+        /// <returns>The context after the last step.</returns>
+        internal static ExecutionContext RunSteps(ExecutionContext p_Context, IEnumerable<Command> p_Steps, TextWriter p_Writer)
         {
-            using var s_Cache = PartitionCache.Begin();
-            ExecutionContext s_Context = p_Base;
+            var s_Context = p_Context;
 
             foreach (var s_Step in p_Steps)
             {
@@ -77,6 +78,8 @@ namespace RimeLib.Cmd.Commands.Game
                     throw new BuildException(BuildError.Unsupported, $"{CommandUtils.GetCommandName(s_Step.GetType())} failed, see the log.");
                 p_Writer.WriteLine($"  took {s_Watch.Elapsed.TotalSeconds:0.0} s");
             }
+
+            return s_Context;
         }
 
         private static IEnumerable<Command> Steps(NewLevelReport p_Level, IReadOnlyDictionary<string, IReadOnlyList<string>> p_Prefabs, IReadOnlyList<string> p_Assets, int p_Id, EngineType p_Engine, string p_Output)
