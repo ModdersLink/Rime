@@ -39,6 +39,7 @@ namespace RimeLib.Cmd
         private readonly AssetReferenceScanner m_Scanner;
         private readonly Func<string, IObjectVariant?>? m_Override;
         private readonly IEnumerable<string>? m_OwnBundlePartitions;
+        private HashSet<string>? m_Own;
         private readonly Dictionary<string, CtrRefBase> m_KeyReferences = new();
         private readonly Dictionary<string, DatabasePartitionBase> m_Indexed = new();
         private readonly Dictionary<string, List<string>> m_ReferencesOf = new();
@@ -135,7 +136,7 @@ namespace RimeLib.Cmd
                     if (!s_Derived.TryGetValue(s_Kind, out var s_Into))
                         s_Derived[s_Kind] = s_Into = new List<string>();
                     var s_Have = s_Into.ToHashSet();
-                    s_Into.AddRange(s_Entries.Where(p_E => s_Have.Add(p_E) && ShipsIn(p_E, s_LevelBundles)));
+                    s_Into.AddRange(s_Entries.Where(p_E => s_Have.Add(p_E) && (IsOwn(p_E) || ShipsIn(p_E, s_LevelBundles))));
                 }
             }
 
@@ -199,6 +200,9 @@ namespace RimeLib.Cmd
                 return null;
             }
         }
+
+        /// <summary>Whether the bundle that is being built has the entry. The mounted game does not say so for a new level.</summary>
+        private bool IsOwn(string p_Key) => m_OwnBundlePartitions != null && PartitionName(p_Key) is { } s_Name && (m_Own ??= m_OwnBundlePartitions.ToHashSet(StringComparer.OrdinalIgnoreCase)).Contains(s_Name);
 
         private bool ShipsIn(string p_Key, HashSet<string> p_Bundles)
         {

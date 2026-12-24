@@ -49,7 +49,8 @@ public class LevelModes : ILevelModes
         if (p_Setup == null && p_Width > p_Length)
             s_Setup.Turn();
 
-        var s_Map = new Map(p_Map, p_World, p_Mode, p_Ground, p_Open);
+        // An imported level plays on the unchanged game, and no editor opens it.
+        var s_Map = new Map(p_Map, p_World, p_Mode, p_Ground, p_Open) { IsPlain = p_Setup != null };
         s_Mode.Build(s_Map, s_Setup);
 
         return s_Map.Finish();
@@ -84,11 +85,11 @@ public class LevelModes : ILevelModes
 
         for (var i = 0; i < s_Bases.Length; i++)
         {
-            p_Map.Group(i == 0 ? "base us" : "base ru", s_Bases[i].At, p_Group =>
+            p_Map.Part(i == 0 ? "base us" : "base ru", s_Bases[i].At, (p_Group, p_Name) =>
             {
-                var s_Base = p_Group.Prefab("base", c_Components + (i == 0 ? "capturepointprefab_hq_us_xp" : "capturepointprefab_hq_ru_xp"));
+                var s_Base = p_Group.Prefab(p_Name + "base", c_Components + (i == 0 ? "capturepointprefab_hq_us_xp" : "capturepointprefab_hq_ru_xp"), s_Bases[i].At);
                 p_Group.Set(s_Base, -1904173158, Map.Overview());
-                p_Group.Spawns("spawn", s_Bases[i].Spawns, (s_Base, s_BaseSpawns));
+                p_Group.Spawns(p_Name + "spawn", s_Bases[i].Spawns, (s_Base, s_BaseSpawns));
             });
         }
 
@@ -97,9 +98,9 @@ public class LevelModes : ILevelModes
         for (var i = 0; i < s_Flags.Length; i++)
         {
             var s_Letter = (char)('A' + i);
-            p_Map.Group($"flag {s_Letter}", s_Flags[i].At, p_Group =>
+            p_Map.Part($"flag {s_Letter}", s_Flags[i].At, (p_Group, p_Name) =>
             {
-                var s_Flag = p_Group.Prefab("flag", c_Components + "capturepointprefab_" + char.ToLowerInvariant(s_Letter));
+                var s_Flag = p_Group.Prefab(p_Name + "flag", c_Components + "capturepointprefab_" + char.ToLowerInvariant(s_Letter), s_Flags[i].At);
                 p_Group.Set(s_Flag, Id("AreaValue"), s_Value);
                 p_Group.Set(s_Flag, Id("CaptureRadius"), (float)s_Flags[i].Radius);
                 p_Group.Set(s_Flag, Id("LocationTextSid"), s_Letter.ToString());
@@ -107,7 +108,7 @@ public class LevelModes : ILevelModes
                 p_Group.Set(s_Flag, c_FlagNameTeam2, $"ID_H_RU_{s_Letter}");
                 foreach (var s_Camera in s_Cameras[i])
                     p_Group.Set(s_Flag, s_Camera, Map.Overview());
-                p_Group.Spawns("spawn", s_Flags[i].Spawns, (s_Flag, 1751730141), (s_Flag, 1879290430));
+                p_Group.Spawns(p_Name + "spawn", s_Flags[i].Spawns, (s_Flag, 1751730141), (s_Flag, 1879290430));
             });
         }
     }
@@ -228,6 +229,12 @@ public class LevelModes : ILevelModes
             m_Partition = m_Objects = Key("partition");
         }
 
+        /// <summary>
+        /// Whether all objects are in the world part itself, as in the game's own levels. A server of the unchanged game finds
+        /// spawns only there, and stops when a player deploys at one in a prefab.
+        /// </summary>
+        public bool IsPlain { get; init; }
+
         GUID Key(string p_Name) => AssetIds.For(m_Map, $"{m_Mode}/{m_Path}{p_Name}");
 
         T Named<T>(string p_Name, T p_Instance) where T : DataContainerBase
@@ -248,6 +255,16 @@ public class LevelModes : ILevelModes
             m_Own.Add(s_Partition);
 
             return Reference(p_Name, s_Partition, At(p_At));
+        }
+
+        /// <summary>Adds objects that belong together, in a prefab when the map is not plain.</summary>
+        /// <param name="p_Fill">Takes where to add them and what their names begin with.</param>
+        public void Part(string p_Name, double[] p_At, Action<Map, string> p_Fill)
+        {
+            if (IsPlain)
+                p_Fill(this, p_Name + " ");
+            else
+                Group(p_Name, p_At, p_Group => p_Fill(p_Group, ""));
         }
 
         public CtrRef<DataContainer> Add(string p_Name, GameObjectData p_Object)
@@ -301,6 +318,14 @@ public class LevelModes : ILevelModes
         {
             for (var i = 0; i < p_Spawns.Length; i++)
             {
+                if (IsPlain)
+                {
+                    var s_Plain = Add($"{p_Name} {i + 1}", new AlternateSpawnEntityData { Transform = At(p_Spawns[i]), Priority = 1, Enabled = true });
+                    foreach (var (s_From, s_Field) in p_Links)
+                        Link(s_From, s_Field, s_Plain);
+                    continue;
+                }
+
                 var s_Spawn = Group($"{p_Name} {i + 1}", p_Spawns[i], p_Group =>
                 {
                     var s_Entity = p_Group.Add("entity", new AlternateSpawnEntityData { Transform = Place([0, 0, 0], 0), Priority = 1, Enabled = true });
