@@ -3,7 +3,6 @@
   "engine": "Frostbite2_0",
   "superbundle": "win32/levels/mp_subway/mp_subway",
   "output": "out/mp_subway",
-  "cas": false,
   "sharedSuperbundles": [
     "win32/globals",
     "win32/weapons"

@@ -19,8 +19,8 @@ namespace RimeLib.Content.Frostbite2_0.Building
 
         protected BundleDescriptor m_Descriptor;
 
-        // When set, a noncas source whose stored frame the player's catalog already holds is emitted
-        // as a bare sha1 ref. Everything else ships its frame verbatim as inline data.
+        // When set, a payload from a noncas source, a file or memory that the player's catalog already
+        // holds is emitted as a bare sha1 ref. Everything else ships its frame verbatim as inline data.
         private readonly Func<Sha1, bool>? m_CatalogProbe;
 
         private readonly IReadOnlyDictionary<GUID, DbObject> m_TextureMeta;
@@ -106,10 +106,10 @@ namespace RimeLib.Content.Frostbite2_0.Building
 
             var s_Data = ReadStoredFrame(p_Object);
             var s_Hash = Sha1.FromData(s_Data);
-            var s_InCatalog = m_CatalogProbe != null && m_CatalogProbe(s_Hash);
-
-            return m_StoredFrameCache[p_Object] = new StoredFrame(s_Data.Length, s_Hash, s_InCatalog ? null : s_Data);
+            return m_StoredFrameCache[p_Object] = new StoredFrame(s_Data.Length, s_Hash, InlineUnlessInCatalog(s_Data, s_Hash));
         }
+
+        private byte[]? InlineUnlessInCatalog(byte[] p_Data, Sha1 p_Hash) => m_CatalogProbe?.Invoke(p_Hash) == true ? null : p_Data;
 
         private static byte[] ReadStoredFrame(IReadableObject p_Object)
         {
@@ -178,7 +178,10 @@ namespace RimeLib.Content.Frostbite2_0.Building
             // File-backed and memory-backed objects inline the compressed block payload, so the game
             // and Rime's own reader decompress it instead of misparsing it as raw.
             if (IsFileBacked(p_Object))
-                return GetFileBackedCompressed(p_Object).Data;
+            {
+                var (s_Data, s_Hash) = GetFileBackedCompressed(p_Object);
+                return InlineUnlessInCatalog(s_Data, s_Hash);
+            }
             return null;
         }
 
@@ -204,7 +207,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
                 var s_Readable = ResolveReadable(s_ResourceObject);
 
                 // Get the metadata (if it exists)
-                var s_ResourceMetadata = new byte[0];
+                var s_ResourceMetadata = new byte[16];
                 if (s_ResourceObject.TryGetMeta(out var s_MetaData))
                 {
                     // This file has meta
@@ -276,7 +279,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
                     var (s_Raw, s_RawHash) = GetFileBackedRaw(s_Readable);
                     s_ReadableSize = s_Raw.Length;
                     s_ChunkHash = s_RawHash;
-                    s_ChunkInline = s_Raw;
+                    s_ChunkInline = InlineUnlessInCatalog(s_Raw, s_RawHash);
                 }
                 else
                 {
@@ -360,7 +363,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
                     // New or modified EBX is stored raw with size == originalSize, since the game
                     // never zlib-compresses EBX.
                     var (s_Raw, s_RawHash) = GetFileBackedRaw(s_Readable);
-                    s_PartitionInline = s_Raw;
+                    s_PartitionInline = InlineUnlessInCatalog(s_Raw, s_RawHash);
                     s_PartitionSize = s_Raw.Length;
                     s_PartitionOriginalSize = s_Raw.Length;
                     s_PartitionHash = s_RawHash;

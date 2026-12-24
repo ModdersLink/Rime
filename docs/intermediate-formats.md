@@ -961,7 +961,7 @@ Use [`AnimationInspection`](../RimeLib.Animation/AnimationInspection.cs) to trac
 
 [`LevelRecipe`](../RimeLib.Cmd/Commands/Base/BuildLevelCommand.cs) combines `BundleRecipe`, `TemplateRecipe`, `HoistRecipe` and `MaterialGridRecipe` to describe a build.
 
-**Engine support**. `build_level` reads from mounted `Game` (default 1). Use a single matching mount because the recipe passes no explicit target ID. The recipe’s `Engine`, `Output` and `Cas` go to `build_sb`. Each `BundleRecipe` drives a `build_bundle` sequence.
+**Engine support**. `build_level` reads from mounted `Game` (default 1). Use a single matching mount because the recipe passes no explicit target ID. The recipe’s `Engine`, `Output` and `Cas` (true when absent) go to `build_sb`. Each `BundleRecipe` drives a `build_bundle` sequence.
 
 **Native data**. Names and selections refer to mounted content. Native bytes remain in that content.
 
