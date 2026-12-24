@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using RimeLib.Frostbite;
+using RimeLib.IO;
 using RimeLib.Shader.Frostbite2_0.Frostbite.Shaders;
 using RimeLib.Shader.Frostbite2_0.Frostbite.Solutions;
 
@@ -22,7 +24,14 @@ public class ShaderDatabaseMerger
 
         public Bytes(params IFbSerializable[] p_Records)
         {
-            m_Data = p_Records.SelectMany(p_R => p_R.Serialize(out var s_Data) ? s_Data : []).ToArray();
+            var s_Stream = new MemoryStream();
+            using (var s_Writer = new RimeWriter(s_Stream))
+            {
+                foreach (var s_Record in p_Records)
+                    s_Record.Serialize(s_Writer);
+            }
+
+            m_Data = s_Stream.ToArray();
             var s_Hash = new HashCode();
             s_Hash.AddBytes(m_Data);
             m_Hash = s_Hash.ToHashCode();
@@ -60,7 +69,7 @@ public class ShaderDatabaseMerger
         }
 
         /// <summary>The index in <paramref name="p_Into"/> of a copy of the record at <paramref name="p_Index"/>, -1 for none.</summary>
-        public long Copy<T>(List<T> p_From, List<T> p_Into, long p_Index, Action<T>? p_Remap = null) where T : IFbSerializable
+        public long Copy<T>(List<T> p_From, List<T> p_Into, long p_Index, Func<T, T>? p_Remapped = null) where T : IFbSerializable
         {
             if (p_Index == -1)
                 return -1;
@@ -68,9 +77,10 @@ public class ShaderDatabaseMerger
             if (m_Copied.TryGetValue((p_From, p_Index), out var s_New))
                 return s_New;
 
-            var s_Record = ShaderDatabase.Clone(p_From[(int)p_Index]);
-            p_Remap?.Invoke(s_Record);
-            s_New = Store(p_Into, new Bytes(s_Record), () => p_Into.Add(s_Record));
+            var s_Record = p_From[(int)p_Index];
+            if (p_Remapped != null)
+                s_Record = p_Remapped(s_Record);
+            s_New = Store(p_Into, new Bytes(s_Record), () => p_Into.Add(ShaderDatabase.Clone(s_Record)));
             m_Copied[(p_From, p_Index)] = s_New;
             return s_New;
         }
@@ -79,9 +89,11 @@ public class ShaderDatabaseMerger
         public long CopyPermutation<T>(List<T> p_From, List<T> p_Into, long p_Index) where T : ShaderPermutation =>
             Copy(p_From, p_Into, p_Index, p_Permutation =>
             {
-                p_Permutation.ConstantIndex = (int)Copy(Source.Constants, Output.Database.Constants, p_Permutation.ConstantIndex);
-                p_Permutation.ConstantFunctionIndex = (int)Copy(Source.ConstantFunctions, Output.Database.ConstantFunctions, p_Permutation.ConstantFunctionIndex);
-                p_Permutation.TextureFunctionIndex = (int)Copy(Source.TextureFunctions, Output.Database.TextureFunctions, p_Permutation.TextureFunctionIndex);
+                var s_Copy = (T)p_Permutation.Copy();
+                s_Copy.ConstantIndex = (int)Copy(Source.Constants, Output.Database.Constants, p_Permutation.ConstantIndex);
+                s_Copy.ConstantFunctionIndex = (int)Copy(Source.ConstantFunctions, Output.Database.ConstantFunctions, p_Permutation.ConstantFunctionIndex);
+                s_Copy.TextureFunctionIndex = (int)Copy(Source.TextureFunctions, Output.Database.TextureFunctions, p_Permutation.TextureFunctionIndex);
+                return s_Copy;
             });
 
         /// <summary>The index of a stored record with the same content, or of this one, added.</summary>

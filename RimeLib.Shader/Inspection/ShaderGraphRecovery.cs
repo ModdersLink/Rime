@@ -95,7 +95,8 @@ public sealed record GraphDeclarations(
 /// <summary>
 /// The value graph of one program: every value an output, discard or other side effect can depend on, one node per
 /// instruction, with exact per-lane references to the values each read saw, and the declarations it needs to be
-/// written back as a program.
+/// written back as a program. Its groups are only for showing it: a recovered graph has none until they are looked for
+/// (<see cref="ShaderGroups.Find"/>), which takes longer than the recovery.
 /// </summary>
 public sealed record ShaderGraph(
     IReadOnlyList<GraphNode> Nodes,
@@ -770,7 +771,7 @@ public static class ShaderGraphRecovery
                 m_Diagnostics.Add(new InspectionDiagnostic("coverage_gap",
                     $"Exact {m_Exact}, read-only {m_ReadOnly}, declarations {m_Declarations} and return {m_Return} bytes do not add up to {s_Total}."));
 
-            return new ShaderGraph(m_Nodes, s_Outputs, m_SideEffects, ShaderGroups.Find(m_Nodes, s_Outputs), s_Coverage, m_Diagnostics,
+            return new ShaderGraph(m_Nodes, s_Outputs, m_SideEffects, [], s_Coverage, m_Diagnostics,
                 Declarations());
         }
 

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -19,8 +20,8 @@ namespace RimeLib.Cmd
 
         private readonly ShaderDatabaseIndex m_Source, m_Target;
         private readonly string? m_SourceLevel;
-        private readonly Dictionary<(bool Source, uint Key), (string Database, List<ShaderSolutionPixel> Pixels)?> m_Read = new();
-        private readonly Dictionary<(uint Source, uint Template), bool> m_Translates = new();
+        private readonly ConcurrentDictionary<(bool Source, uint Key), Lazy<(string Database, List<ShaderSolutionPixel> Pixels)?>> m_Read = new();
+        private readonly ConcurrentDictionary<(uint Source, uint Template), bool> m_Translates = new();
         private readonly KeptResults m_KeptTranslates, m_KeptPixels;
         // Part of what a kept answer is found by: raise it with a change to how Translate or Pick decide.
         private const int c_TranslatesVersion = 3;
@@ -57,7 +58,7 @@ namespace RimeLib.Cmd
         /// <summary>The lightmapped g-buffer solutions each of the target shaders has in any database, one per pixel shader, as a level's database holds them only for what it lights so.</summary>
         public IReadOnlyDictionary<uint, List<ShaderSolutionPixel>> Lightmapped(IReadOnlySet<uint> p_Keys)
         {
-            var s_Found = m_Target.Databases.AsParallel().AsOrdered().WithDegreeOfParallelism(4).SelectMany(p_D =>
+            var s_Found = ShaderDatabaseIndex.Each(m_Target.Databases, p_D =>
             {
                 var s_Keys = p_D.Keys.Where(p_Keys.Contains).ToList();
                 if (s_Keys.Count == 0)
@@ -67,11 +68,11 @@ namespace RimeLib.Cmd
                         .Where(p_P => p_P.RenderPath == RenderPath).DistinctBy(p_P => Convert.ToBase64String(p_P.Bytecode))
                         .Where(p_P => p_P.Outputs == 4 && ShaderTranslation.ReadsLightmap(p_P.Bytecode))).Select(p_P => (Key: p_K, Pixel: p_P)))
                     .ToList();
-            }).ToList();
+            }).SelectMany(p_F => p_F);
             return s_Found.GroupBy(p_F => p_F.Key).ToDictionary(p_G => p_G.Key, p_G => p_G.Select(p_F => p_F.Pixel).DistinctBy(p_P => Convert.ToBase64String(p_P.Bytecode)).ToList());
         }
 
-        private readonly Dictionary<(uint, uint), ShaderSolutionPixel> m_Picked = new();
+        private readonly ConcurrentDictionary<(uint, uint), ShaderSolutionPixel> m_Picked = new();
 
         /// <summary>
         /// The solution of a source shader to translate onto a target's: where most of the target's do not take the usual
@@ -150,15 +151,16 @@ namespace RimeLib.Cmd
             return 2 * Taking(Pick(p_Source, p_Target), s_Templates) > s_Templates.Count;
         }
 
-        private (string Database, List<ShaderSolutionPixel> Pixels)? Read(bool p_Source, uint p_Key)
+        private (string Database, List<ShaderSolutionPixel> Pixels)? Read(bool p_Source, uint p_Key) =>
+            m_Read.GetOrAdd((p_Source, p_Key), _ => new Lazy<(string, List<ShaderSolutionPixel>)?>(() => ReadPixels(p_Source, p_Key))).Value;
+
+        private (string Database, List<ShaderSolutionPixel> Pixels)? ReadPixels(bool p_Source, uint p_Key)
         {
-            if (m_Read.TryGetValue((p_Source, p_Key), out var s_Known))
-                return s_Known;
             if (DatabaseOf(p_Source, p_Key) is not var (s_Name, s_Data))
-                return m_Read[(p_Source, p_Key)] = null;
+                return null;
 
             var s_Index = p_Source ? m_Source : m_Target;
-            return m_Read[(p_Source, p_Key)] = (s_Name, Kept(s_Index, s_Name, p_Key, p_Source ? "g-buffer, first targets" : "g-buffer", () => s_Index.Builder.GetPixelShaders(s_Data, p_Key)
+            return (s_Name, Kept(s_Index, s_Name, p_Key, p_Source ? "g-buffer, first targets" : "g-buffer", () => s_Index.Builder.GetPixelShaders(s_Data, p_Key)
                 .Where(p_P => p_P.RenderPath == RenderPath && (p_Source ? Converter.WritesGBuffer(p_P) : p_P.Outputs == 4))));
         }
 

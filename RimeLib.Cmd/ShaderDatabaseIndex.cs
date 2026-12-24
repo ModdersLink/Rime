@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -16,7 +17,7 @@ namespace RimeLib.Cmd
     internal sealed class ShaderDatabaseIndex
     {
         // One per mounter: converting reads the source game's and the target game's in turn.
-        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IEngineMounter, ShaderDatabaseIndex> m_Indices = new();
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IEngineMounter, Lazy<ShaderDatabaseIndex>> m_Indices = new();
 
         public IEngineMounter Mounter { get; }
         public IShaderDatabaseBuilder Builder { get; }
@@ -126,9 +127,12 @@ namespace RimeLib.Cmd
         private static IEnumerable<FileInfo> MountedFiles(IEngineMounter p_Mounter) =>
             p_Mounter.GetMountedSuperbundles().SelectMany(p_Mounter.GetSuperbundleFiles).Select(p_P => new FileInfo(p_P)).Where(p_F => p_F.Exists);
 
-        // Parsed, a database takes hundreds of megabytes: two at a time.
-        private static List<TResult> Each<T, TResult>(IEnumerable<T> p_Databases, Func<T, TResult> p_Read) =>
-            p_Databases.AsParallel().AsOrdered().WithDegreeOfParallelism(2).Select(p_Read).ToList();
+        /// <summary>
+        /// What is read of each database, in their order. Parsed, one takes hundreds of megabytes: a few at a time. Their sizes
+        /// differ much, so each thread takes the next one when it is done.
+        /// </summary>
+        public static List<TResult> Each<T, TResult>(IEnumerable<T> p_Databases, Func<T, TResult> p_Read) =>
+            Partitioner.Create(p_Databases, EnumerablePartitionerOptions.NoBuffering).AsParallel().AsOrdered().WithDegreeOfParallelism(8).Select(p_Read).ToList();
 
         private byte[] Kept(KeptResults p_Results, string p_Name, string p_What, Func<byte[]> p_Read) => p_Results.Get(KeptResults.Inputs(p_Writer =>
         {
@@ -166,11 +170,8 @@ namespace RimeLib.Cmd
 
         private static HashSet<uint> ReadKeys(BinaryReader p_Reader) => Enumerable.Range(0, p_Reader.ReadInt32()).Select(_ => p_Reader.ReadUInt32()).ToHashSet();
 
-        public static ShaderDatabaseIndex Get(IEngineMounter p_Mounter)
-        {
-            lock (m_Indices)
-                return m_Indices.GetValue(p_Mounter, p_M => new ShaderDatabaseIndex(p_M));
-        }
+        public static ShaderDatabaseIndex Get(IEngineMounter p_Mounter) =>
+            m_Indices.GetValue(p_Mounter, p_M => new Lazy<ShaderDatabaseIndex>(() => new ShaderDatabaseIndex(p_M))).Value;
 
         private ShaderDeclarations? m_Declarations;
 

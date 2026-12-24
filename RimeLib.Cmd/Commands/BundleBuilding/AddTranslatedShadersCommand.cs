@@ -64,6 +64,8 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
             // One conversion per source database and the template database holding the stand-ins of its shaders.
             var s_Mounters = ((BaseContext)s_SbContext.Parent!).GetMounters();
+            var s_Databases = new SharedDatabases(s_SbContext.TranslatedShaders.SelectMany(p_T => new[] { p_T.Shader.SourceKey, p_T.Shader.TemplateKey }).ToHashSet());
+            var s_TexturesOf = new Dictionary<Content.Mounting.IResourceVariant, IReadOnlyDictionary<string, ISet<string>>>();
             var s_TexturesAdded = 0;
             var s_Log = p_Writer;
             foreach (var s_Group in s_SbContext.TranslatedShaders
@@ -91,7 +93,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 var s_More = s_Index.Databases.Where((p_D, i) => i != s_Template && p_D.Keys.Overlaps(s_TemplateKeys))
                     .Select(p_D => KeptShaderDatabases.Source.Of(s_Index, p_D.Name, p_D.Data)).ToList();
                 var s_Converter = EngineInterfaceRegistry.Create<IShaderDatabaseConverter>(s_Source.GetEngineType());
-                s_Parts.Add(p_Solutions => KeptShaderDatabases.ConvertTranslated(s_Converter,
+                s_Parts.Add(p_Solutions => KeptShaderDatabases.ConvertTranslated(s_Converter, s_Databases,
                     KeptShaderDatabases.Source.Of(ShaderDatabaseIndex.Get(s_Source), s_SourceDatabase, s_SourceResource.FirstVariant), s_Shaders.Select(p_S => p_S with { Draws = Draws(p_S.Name, p_Solutions) }).ToList(),
                     KeptShaderDatabases.Source.Of(s_Index, s_Index.Databases[s_Template].Name, s_Index.Databases[s_Template].Data),
                     s_SbContext.EngineType, s_Move, Moved, p_Writer, s_More, s_SbContext.UsedDeclarations));
@@ -118,14 +120,23 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 _ => s_SbContext.UsedDeclarations,
             };
 
+            // The textures the constants of each shader of a database bind, by the shader's name.
+            IReadOnlyDictionary<string, ISet<string>> TexturesByShader(Content.Mounting.IEngineMounter p_Game, Content.Mounting.IResourceVariant p_Database)
+            {
+                if (s_TexturesOf.TryGetValue(p_Database, out var s_Known))
+                    return s_Known;
+
+                var s_Resolver = EngineInterfaceRegistry.Create<IShaderResolver>(p_Game.GetEngineType());
+                s_Resolver.Initialize(p_Database, p_Game);
+                return s_TexturesOf[p_Database] = s_Resolver.GetTexturesByShader();
+            }
+
             void AddTextures(Content.Mounting.IEngineMounter p_Source, Content.Mounting.IMountedObject<Content.Mounting.IResourceVariant> p_Database, (string From, string To)? p_Move,
                 IEnumerable<string> p_Shaders, IEnumerable<string> p_More)
             {
                 // The textures their constants bind by name, which the engine resolves when it draws them - a
                 // missing one is a null texture in the draw, not a blank surface.
-                var s_Resolver = EngineInterfaceRegistry.Create<IShaderResolver>(p_Source.GetEngineType());
-                s_Resolver.Initialize(p_Database.FirstVariant, p_Source);
-                var s_ByShader = s_Resolver.GetTexturesByShader();
+                var s_ByShader = TexturesByShader(p_Source, p_Database.FirstVariant);
                 var s_Textures = p_Shaders.Select(p_S => p_S.ToLowerInvariant())
                     .SelectMany(p_S => s_ByShader.TryGetValue(p_S, out var s_T) ? s_T : Enumerable.Empty<string>())
                     .Concat(p_More).Select(p_T => p_T.ToLowerInvariant()).Distinct().Order(StringComparer.Ordinal).ToList();
@@ -148,9 +159,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 if (s_Group.Key < 0 || !s_TargetGame.TryGetResource(s_Index.Databases[s_Group.Key].Name.ToLowerInvariant(), out var s_TemplateResource))
                     continue;
 
-                var s_TemplateResolver = EngineInterfaceRegistry.Create<IShaderResolver>(s_SbContext.EngineType);
-                s_TemplateResolver.Initialize(s_TemplateResource.FirstVariant, s_TargetGame);
-                var s_ByTemplate = s_TemplateResolver.GetTexturesByShader();
+                var s_ByTemplate = TexturesByShader(s_TargetGame, s_TemplateResource.FirstVariant);
                 foreach (var s_Key in s_Group.Select(p_T => p_T.Shader.TemplateKey).Distinct())
                 {
                     if (s_Index.Names.TryGetValue(s_Key, out var s_TemplateName) && s_ByTemplate.TryGetValue(s_TemplateName.ToLowerInvariant(), out var s_Bound))
