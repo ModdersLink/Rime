@@ -19,6 +19,9 @@ public sealed class PhysicsFile
     /// <summary>The body the world, with its bullets and soldiers, collides with.</summary>
     public const string Hull = "h";
 
+    /// <summary>The bodies of a model group with the exact shapes of its members: one of each member, in the member's own space.</summary>
+    public const string Detail = "detail";
+
     private const int c_MaxDepth = 64;
 
     private readonly Packfile m_Packfile;

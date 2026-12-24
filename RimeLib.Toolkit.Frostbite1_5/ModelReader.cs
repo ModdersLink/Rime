@@ -10,6 +10,11 @@ using RimeLib.Toolkit.Authoring;
 
 namespace RimeLib.Toolkit.Frostbite1_5;
 
+/// <summary>The collision of a member of a model group, which is with the group's.</summary>
+/// <param name="FirstPart">The number of the first part of the first instance of the member.</param>
+/// <param name="PartCount">The parts of an instance. A body may have shapes of more, e.g. of the leaves of a tree, which nothing collides with.</param>
+public sealed record GroupBody(PhysicsFile File, PhysicsBody Body, int FirstPart, int PartCount);
+
 /// <summary>
 /// The models the blueprints of a Frostbite 1.5 level place, as they stand before anything is destroyed: the parts that only a
 /// damaged model shows are left out.
@@ -26,7 +31,7 @@ public sealed partial class ModelReader(GameContent p_Content, ShaderDatabase p_
     /// <param name="p_Mesh">The mesh's partition, which has the name of its mesh set.</param>
     /// <param name="p_ShaderSet">The shaders to draw the mesh with instead of its own, by the id of their asset.</param>
     /// <returns>None when the mesh is not in the game or nothing of it is seen.</returns>
-    public ImportedModel? Read(string p_Name, DbxInstance? p_Blueprint, string p_Mesh, string? p_ShaderSet, DbxInstance? p_Physics)
+    public ImportedModel? Read(string p_Name, DbxInstance? p_Blueprint, string p_Mesh, string? p_ShaderSet, DbxInstance? p_Physics, GroupBody? p_Group)
     {
         if (p_Content.Resource(p_Mesh) is not var (s_Data, s_Type) || Kind(s_Type) is not { } s_Kind)
             return null;
@@ -46,7 +51,7 @@ public sealed partial class ModelReader(GameContent p_Content, ShaderDatabase p_
             s_Lods.Add(s_Subsets);
         }
 
-        return s_Lods.Count == 0 ? null : new ImportedModel(p_Name, s_Materials, s_Lods, Collision(p_Physics, s_Hidden));
+        return s_Lods.Count == 0 ? null : new ImportedModel(p_Name, s_Materials, s_Lods, p_Group == null ? Collision(p_Physics, s_Hidden) : Collision(p_Group, s_Hidden));
     }
 
     private static MeshSetKind? Kind(ResourceType p_Type) => p_Type switch
@@ -202,6 +207,13 @@ public sealed partial class ModelReader(GameContent p_Content, ShaderDatabase p_
         var s_Hashes = p_Hidden.Select(p_Name => RimeLib.Frostbite.Utils.HashQuick(p_Name)).ToHashSet();
         return s_File.Bodies.Where(p_Body => p_Body.Name == PhysicsFile.Hull).SelectMany(p_Body => p_Body.Shapes)
             .Where(p_Shape => p_Shape.Part >= s_File.PartHashes.Count || !s_Hashes.Contains(s_File.PartHashes[p_Shape.Part]))
+            .Select(p_Shape => p_Shape.Shape).ToList();
+    }
+
+    private static List<hkpCollisionShape> Collision(GroupBody p_Group, HashSet<string> p_Hidden)
+    {
+        var s_Hashes = p_Hidden.Select(p_Name => RimeLib.Frostbite.Utils.HashQuick(p_Name)).ToHashSet();
+        return p_Group.Body.Shapes.Where(p_Shape => p_Shape.Part < p_Group.PartCount && !s_Hashes.Contains(p_Group.File.PartHashes[p_Group.FirstPart + p_Shape.Part]))
             .Select(p_Shape => p_Shape.Shape).ToList();
     }
 

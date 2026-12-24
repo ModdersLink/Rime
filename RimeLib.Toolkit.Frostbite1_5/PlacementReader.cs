@@ -1,4 +1,6 @@
 using System.Numerics;
+using RimeLib.Content.Frostbite;
+using RimeLib.Havok.Frostbite1_5;
 using RimeLib.Serialization.Frostbite1_5;
 using RimeLib.Toolkit.Authoring;
 
@@ -10,7 +12,8 @@ namespace RimeLib.Toolkit.Frostbite1_5;
 /// </summary>
 public sealed class PlacementReader(GameContent p_Content, ModelReader p_Models)
 {
-    private static readonly string[] s_Groups = ["StaticModelGroupEntityData", "RigidModelGroupEntityData", "MiddlegrowthModelGroupEntityData", "ForestEntityData"];
+    private const string c_Middlegrowth = "MiddlegrowthModelGroupEntityData";
+    private static readonly string[] s_Groups = ["StaticModelGroupEntityData", "RigidModelGroupEntityData", c_Middlegrowth, "ForestEntityData"];
 
     private readonly Dictionary<(string Blueprint, string? ShaderSet), int> m_Known = [];
     private readonly Dictionary<string, int> m_Skipped = [];
@@ -41,7 +44,7 @@ public sealed class PlacementReader(GameContent p_Content, ModelReader p_Models)
         else if (p_Content.Follow(p_Reference, "ReferencedObject") is not { } s_Blueprint)
             Skip("a blueprint that is not in the game");
         else
-            Add(s_Blueprint, p_Content.Follow(s_Blueprint, "Object"), null, p_Content.Follow(p_Reference, "MeshShaderSet"), p_Reference.Transform(), p_Reference.Id);
+            Add(s_Blueprint, p_Content.Follow(s_Blueprint, "Object"), null, p_Content.Follow(p_Reference, "MeshShaderSet"), p_Reference.Transform(), p_Reference.Id, null);
     }
 
     private void AddGroup(DbxInstance p_Group)
@@ -54,9 +57,17 @@ public sealed class PlacementReader(GameContent p_Content, ModelReader p_Models)
         if (s_Values.Length != 16 * s_Numbers.Length)
             throw new InvalidDataException($"The group {p_Group.Text("Name")} has {s_Values.Length / 16} places for {s_Numbers.Length} objects.");
 
+        // Soldiers walk through the middlegrowth, though its bushes have bodies.
+        var s_Physics = p_Group.Type != c_Middlegrowth && p_Content.Resource(s_Asset?.Text("Name") ?? "") is (var s_Data, ResourceType.HavokPhysicsData) ? new PhysicsFile(s_Data) : null;
+        var s_Bodies = s_Physics?.Bodies.Where(p_Body => p_Body.Name == PhysicsFile.Detail).ToList();
+        var s_Members = p_Content.FollowAll(p_Group, "MemberDatas").ToList();
+        if (s_Bodies != null && s_Bodies.Count != s_Members.Count)
+            throw new InvalidDataException($"The group {p_Group.Text("Name")} has {s_Bodies.Count} bodies for {s_Members.Count} members.");
+
         var s_Next = 0;
-        foreach (var s_Member in p_Content.FollowAll(p_Group, "MemberDatas"))
+        foreach (var (s_Index, s_Member) in s_Members.Index())
         {
+            var s_Body = s_Physics == null ? null : new GroupBody(s_Physics, s_Bodies![s_Index], Number(s_Member, "FirstPhysicsPart"), Number(s_Member, "PhysicsPartCountPerInstance"));
             var s_Blueprint = p_Content.Follow(s_Member, "MemberType");
             var s_Mesh = p_Content.Follow(s_Member, "MeshEntityType");
             foreach (var s_Spawn in s_Member.Items("SpawnDatas").Select(DbxInstance.Named))
@@ -72,7 +83,7 @@ public sealed class PlacementReader(GameContent p_Content, ModelReader p_Models)
                     s_Values[16 * s_Next + 12], s_Values[16 * s_Next + 13], s_Values[16 * s_Next + 14], 1);
                 s_Next++;
                 Add(s_Blueprint, p_Content.Follow(s_Blueprint, "Object"), s_Mesh, p_Content.Follow(s_Member.Partition, s_Spawn.GetValueOrDefault("MeshShaderSet")?.Reference),
-                    s_Transform, $"{p_Group.Id}/{s_Number}");
+                    s_Transform, $"{p_Group.Id}/{s_Number}", s_Body);
             }
         }
 
@@ -80,8 +91,10 @@ public sealed class PlacementReader(GameContent p_Content, ModelReader p_Models)
             throw new InvalidDataException($"The members of the group {p_Group.Text("Name")} have {s_Next} of its {s_Numbers.Length} objects.");
     }
 
+    private static int Number(DbxInstance p_Instance, string p_Field) => p_Instance.Field(p_Field)?.Integers() is [var s_Number, ..] ? s_Number : 0;
+
     /// <param name="p_MeshEntity">The entity with the mesh, when that is not the blueprint's object.</param>
-    private void Add(DbxInstance? p_Blueprint, DbxInstance? p_Entity, DbxInstance? p_MeshEntity, DbxInstance? p_ShaderSet, Matrix4x4 p_Transform, string p_Id)
+    private void Add(DbxInstance? p_Blueprint, DbxInstance? p_Entity, DbxInstance? p_MeshEntity, DbxInstance? p_ShaderSet, Matrix4x4 p_Transform, string p_Id, GroupBody? p_Group)
     {
         var s_Mesh = (p_MeshEntity ?? p_Entity)?.Reference("Mesh");
         if (s_Mesh == null || DbxPartition.Split(s_Mesh).Partition is not { } s_MeshName)
@@ -97,7 +110,7 @@ public sealed class PlacementReader(GameContent p_Content, ModelReader p_Models)
         {
             s_Model = -1;
             var s_Variant = m_Known.Keys.Count(p_K => p_K.Blueprint == s_Key.Item1);
-            if (p_Models.Read(s_Variant == 0 ? s_Key.Item1 : $"{s_Key.Item1}_v{s_Variant}", p_Blueprint, s_MeshName, s_ShaderSet, p_Content.Follow(p_Entity, "PhysicsData")) is { } s_Read)
+            if (p_Models.Read(s_Variant == 0 ? s_Key.Item1 : $"{s_Key.Item1}_v{s_Variant}", p_Blueprint, s_MeshName, s_ShaderSet, p_Content.Follow(p_Entity, "PhysicsData"), p_Group) is { } s_Read)
             {
                 s_Model = Models.Count;
                 Models.Add(s_Read);

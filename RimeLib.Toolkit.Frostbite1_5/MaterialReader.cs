@@ -25,6 +25,7 @@ public sealed class MaterialReader(GameContent p_Content)
     private const int c_Float4 = 3;
     private const int c_HalfFormat = 15;
     private const float c_Holes = 1000;
+    private const float c_Solid = 0.9f;
     private const float c_Overlay = 1e-3f;
 
     /// <summary>A texture of masks has no colour of its own. Its place on the vertices still serves a material of one colour.</summary>
@@ -88,6 +89,9 @@ public sealed class MaterialReader(GameContent p_Content)
             return null;
 
         var s_Map = s_Run.Map(s_Best.Register)!.Value;
+        // The alpha may be cut off by the shader itself, in steps that the two runs do not show.
+        if (s_Pass.IsAlphaTested && !s_Best.HasHoles && Load(s_Pass.Textures[s_Best.Register]).Mean.W < c_Solid)
+            s_Best.HasHoles = true;
         var s_Normal = s_Pass.Textures.Where(p_T => Load(p_T.Value).Image is { } s_Image && IsNormal(s_Image) && s_Run.Map(p_T.Key) is { } s_Other && IsSame(s_Other, s_Map))
             .Select(p_T => p_T.Value.ToLowerInvariant()).FirstOrDefault();
         var s_Diffuse = s_Pass.Textures[s_Best.Register];
