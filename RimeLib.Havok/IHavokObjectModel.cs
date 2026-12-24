@@ -40,6 +40,16 @@ namespace RimeLib.Havok
         /// <exception cref="System.IO.InvalidDataException">A shape cannot be written.</exception>
         byte[] Write(System.Collections.Generic.IReadOnlyList<hkpCollisionShape> p_Shapes, System.Numerics.Vector3 p_Min, System.Numerics.Vector3 p_Max);
 
+        /// <summary>
+        /// The same of a model whose parts can go one by one. The user data of a shape is the number of its part, and its material
+        /// the index of one of the given materials.
+        /// </summary>
+        /// <param name="p_Parts">The box around each part, and the index of its material.</param>
+        /// <param name="p_Materials">The materials, as this engine packs them.</param>
+        /// <exception cref="System.IO.InvalidDataException">A shape cannot be written.</exception>
+        byte[] Write(System.Collections.Generic.IReadOnlyList<hkpCollisionShape> p_Shapes,
+            System.Collections.Generic.IReadOnlyList<(System.Numerics.Vector3 Min, System.Numerics.Vector3 Max, byte Material)> p_Parts, System.Collections.Generic.IReadOnlyList<uint> p_Materials);
+
         /// <summary>The physics resource of a level stretch of water between two corners at the height of its surface.</summary>
         /// <param name="p_Material">Its material, as this engine packs one.</param>
         byte[] WriteWater(System.Numerics.Vector3 p_Min, System.Numerics.Vector3 p_Max, uint p_Material);

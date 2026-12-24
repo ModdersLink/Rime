@@ -80,6 +80,34 @@ public class HavokPhysicsData : IFbSerializable
         // Breakable models have a final empty box without a material entry.
         => Create(p_Root, [.. p_Bounds, default], p_Bounds.Count, 0);
 
+    /// <summary>Physics of a model whose parts can go one by one. A shape has the number of its part as its user data.</summary>
+    /// <param name="p_Materials">The materials of the resource, which triangles name by their index.</param>
+    /// <param name="p_Parts">The box around each part and the index of the material of what is not a triangle in it.</param>
+    public static HavokPhysicsData CreateParts(Packfile.HkRootLevelContainer p_Root, IReadOnlyList<(HavokAabb Bounds, byte Material)> p_Parts, IReadOnlyList<uint> p_Materials)
+    {
+        var s_Translations = p_Parts.Count == 1 ? 0 : p_Parts.Count;
+        var s_Bounds = HeaderSizeFor(4) + s_Translations * 16;
+        var s_Materials = s_Bounds + p_Parts.Count * 32;
+        return new HavokPhysicsData
+        {
+            PartCount = (uint)p_Parts.Count,
+            Scale = 1,
+            MaterialCountUsed = checked((byte)p_Parts.Select(p_P => p_P.Material).Distinct().Count()),
+            HighestMaterialIndex = p_Parts.Max(p_P => p_P.Material),
+            PartTranslations = [.. new Vector4[s_Translations]],
+            LocalAabbs = [.. p_Parts.Select(p_P => p_P.Bounds)],
+            MaterialIndices = [.. p_Parts.Select(p_P => p_P.Material)],
+            MaterialFlagsAndIndices = [.. p_Materials, p_Materials.Aggregate(0u, (p_Flags, p_Word) => p_Flags | p_Word & 0xFF000000)],
+            PartTranslationsOffset = HeaderSizeFor(4),
+            LocalAabbsOffset = s_Bounds,
+            MaterialIndicesOffset = s_Materials,
+            MaterialFlagsAndIndicesOffset = s_Materials + RoundUp(p_Parts.Count, 16),
+            Relocations = [8, 20, 32, 44],
+            HavokInstance32 = Packfile.HkPackfile.Write(p_Root, 4),
+            HavokInstance64 = Packfile.HkPackfile.Write(p_Root, 8),
+        };
+    }
+
     /// <summary>Physics of a terrain's water: of no part, with one material, and with the fifth array only a terrain's has, empty.</summary>
     public static HavokPhysicsData CreateWater(Packfile.HkRootLevelContainer p_Root, uint p_Material)
     {

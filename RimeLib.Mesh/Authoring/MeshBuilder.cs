@@ -71,6 +71,9 @@ public static class MeshBuilder
                     s_Upper = Vector3.Max(s_Upper, s_Point);
                 }
 
+                // A LOD can lack a part that others have.
+                if (s_Part.Positions.Length == 0)
+                    (s_Lower, s_Upper) = (Vector3.Zero, Vector3.Zero);
                 s_PartBounds.Add(new Vector4(s_Lower, 0));
                 s_PartBounds.Add(new Vector4(s_Upper, 0));
             }
@@ -155,6 +158,8 @@ public static class MeshBuilder
             ? s_Subsets.SelectMany(p_Subset => p_Subset.BoneIndices!).Distinct().Order().Select(i => (uint)i).ToArray()
             : [];
         var s_Drawn = Enumerable.Range(0, s_Subsets.Count).Select(i => checked((byte)i)).ToArray();
+        byte[] s_Clear = p_Input.IsReticle ? s_Drawn : s_Drawn.Where(i => p_Input.TransparentSlots?.Contains((int)s_Subsets[i].MaterialIndex) == true).ToArray();
+        var s_Solid = s_Drawn.Except(s_Clear).ToArray();
         var s_Name = p_Input.Name;
         var s_LodName = s_Name + "_lod0";
         var (s_Lod, s_Data) = MeshGeometry.Encode(new MeshLodModel
@@ -173,7 +178,7 @@ public static class MeshBuilder
             IndexSize = s_Geometry.Max(p_Subset => p_Subset.VertexCount) <= 65536 ? 2 : 4,
             Subsets = s_Subsets,
             // Opaque and z-only, or transparent. Shadow maps draw only the z-only category.
-            CategorySubsetIndices = p_Input.IsReticle ? [[], s_Drawn, [], []] : [s_Drawn, [], [], s_Drawn]
+            CategorySubsetIndices = [s_Solid, s_Clear, [], s_Solid]
         }, s_Geometry);
         return new MeshSetModel
         {

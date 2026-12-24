@@ -33,6 +33,9 @@ public sealed class MaterialReader(GameContent p_Content)
 
     private const string c_Decals = "textures/_atlas/decal_";
 
+    /// <summary>Words of the names of the shaders that draw glass, with that of lamps.</summary>
+    private static readonly string[] s_Glass = ["glass", "window", "light"];
+
     /// <summary>Tiled textures of wear, which lie over the material itself.</summary>
     private static readonly string[] s_Overlays = ["textures/_general/dt_dirt", "textures/_general/dt_rust", "textures/_general/dt_concreteedgecracks"];
 
@@ -71,7 +74,7 @@ public sealed class MaterialReader(GameContent p_Content)
         return s_Full;
     }
 
-    /// <returns>None for a material that is not drawn as a solid surface: glass, decals, smoke, and volumes nobody sees.</returns>
+    /// <returns>None for a material that is neither glass nor drawn as a solid surface: decals, smoke, and volumes nobody sees.</returns>
     public MappedMaterial? Read(string p_Shader, IReadOnlyList<MaterialPass> p_Passes)
     {
         var s_Result = Find(p_Shader, p_Passes);
@@ -85,7 +88,12 @@ public sealed class MaterialReader(GameContent p_Content)
         var s_Pass = p_Passes.Where(p_P => p_P.Textures.Count > 0 && p_P.PixelShader.Constants.Any(p_C => p_C.Name.StartsWith("outdoorLight", StringComparison.Ordinal)))
             .OrderByDescending(p_P => p_P.Textures.Count).ThenBy(p_P => p_P.PixelShader.Constants.Count).FirstOrDefault();
         if (s_Pass == null || s_Pass.IsBlended)
-            return null;
+        {
+            var s_Last = p_Shader[(p_Shader.LastIndexOf('/') + 1)..];
+            return p_Passes.Any(p_P => p_P.IsBlended) && s_Glass.Any(p_Word => s_Last.Contains(p_Word, StringComparison.OrdinalIgnoreCase))
+                ? new MappedMaterial(new ImportedMaterial(p_Shader, null, null, Vector3.One, false, true, true), new TexCoordMap(0, Matrix3x2.Identity))
+                : null;
+        }
 
         // A tree throws its shadow with a few cards that are not seen.
         if (p_Shader.Contains("_shadow", StringComparison.OrdinalIgnoreCase))

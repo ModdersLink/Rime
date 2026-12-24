@@ -107,6 +107,9 @@ public class hkpCollisionShape
 
     public uint Material { get; set; }
 
+    /// <summary>A shape of its own with the same vertices and indices.</summary>
+    public hkpCollisionShape Copy() => (hkpCollisionShape)MemberwiseClone();
+
     /// <summary>The collision filter word of the nearest list child the leaf is under, zero when it is under none.</summary>
     public uint CollisionFilterInfo { get; set; }
 

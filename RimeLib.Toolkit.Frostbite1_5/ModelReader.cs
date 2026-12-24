@@ -16,8 +16,7 @@ namespace RimeLib.Toolkit.Frostbite1_5;
 public sealed record GroupBody(PhysicsFile File, PhysicsBody Body, int FirstPart, int PartCount);
 
 /// <summary>
-/// The models the blueprints of a Frostbite 1.5 level place, as they stand before anything is destroyed: the parts that only a
-/// damaged model shows are left out.
+/// The models the blueprints of a Frostbite 1.5 level place, with the pieces that only a damaged one shows.
 /// </summary>
 public sealed partial class ModelReader(GameContent p_Content, ShaderDatabase p_Shaders, MaterialReader p_MaterialReader)
 {
@@ -36,7 +35,8 @@ public sealed partial class ModelReader(GameContent p_Content, ShaderDatabase p_
         if (p_Content.Resource(p_Mesh) is not var (s_Data, s_Type) || Kind(s_Type) is not { } s_Kind)
             return null;
 
-        var s_Hidden = HiddenParts(p_Blueprint);
+        var s_Asset = p_Content.Follow(p_Physics, "Asset");
+        var s_Pieces = new ModelPieces(p_Content, p_Blueprint, s_Asset);
         var s_Set = new MeshSetFile(s_Data, s_Kind);
         var s_Materials = new List<ImportedMaterial>();
         var s_Lods = new List<IReadOnlyList<ImportedSubset>>();
@@ -45,13 +45,16 @@ public sealed partial class ModelReader(GameContent p_Content, ShaderDatabase p_
             if (p_Content.Resource(MeshSetFile.DataName(p_Mesh, i)) is not var (s_LodData, _))
                 break;
 
-            var s_Subsets = ReadLod(p_Mesh, s_Set.Lods[i], new MeshDataFile(s_LodData), p_ShaderSet, s_Hidden, s_Materials);
+            var s_Subsets = ReadLod(p_Mesh, s_Set.Lods[i], new MeshDataFile(s_LodData), p_ShaderSet, s_Pieces, s_Materials);
             if (s_Subsets.Count == 0)
                 break;
             s_Lods.Add(s_Subsets);
         }
 
-        return s_Lods.Count == 0 ? null : new ImportedModel(p_Name, s_Materials, s_Lods, p_Group == null ? Collision(p_Physics, s_Hidden) : Collision(p_Group, s_Hidden));
+        if (s_Lods.Count == 0)
+            return null;
+        var s_Collision = p_Group == null ? Collision(s_Asset, s_Pieces) : Collision(p_Group, s_Pieces);
+        return new ImportedModel(p_Name, s_Materials, s_Lods, s_Collision, s_Pieces.Pieces, s_Pieces.Destruction);
     }
 
     private static MeshSetKind? Kind(ResourceType p_Type) => p_Type switch
@@ -63,11 +66,10 @@ public sealed partial class ModelReader(GameContent p_Content, ShaderDatabase p_
         _ => null,
     };
 
-    private List<ImportedSubset> ReadLod(string p_Mesh, MeshSetLod p_Lod, MeshDataFile p_Data, string? p_ShaderSet, HashSet<string> p_Hidden, List<ImportedMaterial> p_Materials)
+    private List<ImportedSubset> ReadLod(string p_Mesh, MeshSetLod p_Lod, MeshDataFile p_Data, string? p_ShaderSet, ModelPieces p_Pieces, List<ImportedMaterial> p_Materials)
     {
         var s_Variation = p_Lod.Variations.FirstOrDefault(p_V => p_ShaderSet != null && p_V.Id.EndsWith("/" + p_ShaderSet, StringComparison.OrdinalIgnoreCase)) ??
                           p_Lod.Variations.FirstOrDefault();
-        var s_IsHidden = p_Lod.Parts.Select(p_Part => p_Hidden.Contains(PartName(p_Part.Name))).ToArray();
         var s_Result = new List<ImportedSubset>();
 
         for (var i = 0; i < p_Data.Subsets.Count; i++)
@@ -93,8 +95,7 @@ public sealed partial class ModelReader(GameContent p_Content, ShaderDatabase p_
                 p_Materials.Add(s_Material);
             }
 
-            if (Place(s_Geometry, p_Lod.Parts, s_IsHidden, s_Index, System.Math.Max(0, TexCoordSet(s_Layout, s_TexCoords.Offset)), s_TexCoords.Transform) is { } s_Placed)
-                s_Result.Add(s_Placed);
+            s_Result.AddRange(Place(s_Geometry, p_Lod.Parts, p_Pieces, s_Index, System.Math.Max(0, TexCoordSet(s_Layout, s_TexCoords.Offset)), s_TexCoords.Transform));
         }
 
         return s_Result;
@@ -121,18 +122,25 @@ public sealed partial class ModelReader(GameContent p_Content, ShaderDatabase p_
     /// <summary>Which set of texture coordinates is at the offset. An element may hold two of them.</summary>
     private static int TexCoordSet(GeometryLayout? p_Layout, int p_Offset) => p_Layout == null ? 0 : TexCoordSets(p_Layout).FindIndex(p_Set => p_Set.Offset == p_Offset);
 
-    /// <summary>The triangles that are not of a hidden part, each vertex put where its part has it.</summary>
-    private static ImportedSubset? Place(MeshSubsetGeometry p_Geometry, IReadOnlyList<MeshSetPart> p_Parts, bool[] p_IsHidden, int p_Material, int p_Set, Matrix3x2 p_TexCoords)
-    {
-        int Part(int p_Vertex) => p_Geometry.Parts is { } s_Parts && s_Parts[p_Vertex] < p_Parts.Count ? s_Parts[p_Vertex] : -1;
+    private static int Part(MeshSubsetGeometry p_Geometry, IReadOnlyList<MeshSetPart> p_Parts, int p_Vertex) =>
+        p_Geometry.Parts is { } s_Parts && s_Parts[p_Vertex] < p_Parts.Count ? s_Parts[p_Vertex] : -1;
 
+    /// <summary>The triangles of each piece, each vertex put where its part has it.</summary>
+    private static IEnumerable<ImportedSubset> Place(MeshSubsetGeometry p_Geometry, IReadOnlyList<MeshSetPart> p_Parts, ModelPieces p_Pieces, int p_Material, int p_Set, Matrix3x2 p_TexCoords)
+    {
+        var s_Pieces = p_Parts.Select(p_Part => p_Pieces.Of(PartName(p_Part.Name))).ToArray();
+        return Enumerable.Range(0, p_Geometry.Indices.Length / 3)
+            .GroupBy(p_I => Part(p_Geometry, p_Parts, p_Geometry.Indices[3 * p_I]) is >= 0 and var s_Part ? s_Pieces[s_Part] : p_Pieces.Of((string?)null))
+            .Select(p_Piece => Place(p_Geometry, p_Parts, p_Piece.ToList(), p_Material, p_Set, p_TexCoords) is { } s_Subset ? s_Subset with { Piece = p_Piece.Key } : null).OfType<ImportedSubset>();
+    }
+
+    private static ImportedSubset? Place(MeshSubsetGeometry p_Geometry, IReadOnlyList<MeshSetPart> p_Parts, List<int> p_Triangles, int p_Material, int p_Set, Matrix3x2 p_TexCoords)
+    {
         var s_Vertices = new Dictionary<int, int>();
         var s_Indices = new List<int>();
-        for (var i = 0; i < p_Geometry.Indices.Length; i += 3)
+        foreach (var i in p_Triangles)
         {
-            var s_Corners = p_Geometry.Indices.AsSpan(i, 3);
-            if (Part(s_Corners[0]) is >= 0 and var s_First && p_IsHidden[s_First])
-                continue;
+            var s_Corners = p_Geometry.Indices.AsSpan(3 * i, 3);
             var (a, b, c) = (p_Geometry.Positions[s_Corners[0]], p_Geometry.Positions[s_Corners[1]], p_Geometry.Positions[s_Corners[2]]);
             if (Vector3.Cross(b - a, c - a).LengthSquared() == 0)
                 continue;
@@ -152,7 +160,7 @@ public sealed partial class ModelReader(GameContent p_Content, ShaderDatabase p_
         var s_Normals = new Vector3[s_Vertices.Count];
         foreach (var (s_From, s_To) in s_Vertices)
         {
-            var s_Transform = Part(s_From) is >= 0 and var s_Part ? p_Parts[s_Part].Transform : Matrix4x4.Identity;
+            var s_Transform = Part(p_Geometry, p_Parts, s_From) is >= 0 and var s_Part ? p_Parts[s_Part].Transform : Matrix4x4.Identity;
             s_Positions[s_To] = Vector3.Transform(p_Geometry.Positions[s_From], s_Transform);
             if (p_Geometry.Normals is { } s_Source)
                 s_Normals[s_To] = Vector3.TransformNormal(s_Source[s_From], s_Transform);
@@ -197,40 +205,24 @@ public sealed partial class ModelReader(GameContent p_Content, ShaderDatabase p_
     }
 
     /// <summary>The shapes of the body that the world collides with.</summary>
-    private List<hkpCollisionShape> Collision(DbxInstance? p_Physics, HashSet<string> p_Hidden)
+    private List<hkpCollisionShape> Collision(DbxInstance? p_Asset, ModelPieces p_Pieces)
     {
-        var s_Asset = p_Content.Follow(p_Physics, "Asset");
-        if (s_Asset == null || p_Content.Resource(s_Asset.Text("Name")) is not (var s_Data, ResourceType.HavokPhysicsData))
+        if (p_Asset == null || p_Content.Resource(p_Asset.Text("Name")) is not (var s_Data, ResourceType.HavokPhysicsData))
             return [];
 
         var s_File = new PhysicsFile(s_Data);
-        var s_Hashes = p_Hidden.Select(p_Name => RimeLib.Frostbite.Utils.HashQuick(p_Name)).ToHashSet();
         return s_File.Bodies.Where(p_Body => p_Body.Name == PhysicsFile.Hull).SelectMany(p_Body => p_Body.Shapes)
-            .Where(p_Shape => p_Shape.Part >= s_File.PartHashes.Count || !s_Hashes.Contains(s_File.PartHashes[p_Shape.Part]))
-            .Select(p_Shape => p_Shape.Shape).ToList();
+            .Select(p_Shape => Shape(s_File, p_Shape, p_Shape.Part < s_File.PartHashes.Count ? s_File.PartHashes[p_Shape.Part] : null, p_Pieces)).ToList();
     }
 
-    private static List<hkpCollisionShape> Collision(GroupBody p_Group, HashSet<string> p_Hidden)
-    {
-        var s_Hashes = p_Hidden.Select(p_Name => RimeLib.Frostbite.Utils.HashQuick(p_Name)).ToHashSet();
-        return p_Group.Body.Shapes.Where(p_Shape => p_Shape.Part < p_Group.PartCount && !s_Hashes.Contains(p_Group.File.PartHashes[p_Group.FirstPart + p_Shape.Part]))
-            .Select(p_Shape => p_Shape.Shape).ToList();
-    }
+    private static List<hkpCollisionShape> Collision(GroupBody p_Group, ModelPieces p_Pieces) => p_Group.Body.Shapes.Where(p_Shape => p_Shape.Part < p_Group.PartCount)
+        .Select(p_Shape => Shape(p_Group.File, p_Shape, p_Group.File.PartHashes[p_Group.FirstPart + p_Shape.Part], p_Pieces)).ToList();
 
-    /// <summary>The names of the part meshes that the blueprint shows only when a part has less than its full health.</summary>
-    private HashSet<string> HiddenParts(DbxInstance? p_Blueprint)
+    private static hkpCollisionShape Shape(PhysicsFile p_File, PhysicsShape p_Shape, uint? p_Part, ModelPieces p_Pieces)
     {
-        var (s_Intact, s_Damaged) = (new HashSet<string>(StringComparer.OrdinalIgnoreCase), new HashSet<string>(StringComparer.OrdinalIgnoreCase));
-        foreach (var s_Part in p_Blueprint?.Partition.Instances.Where(p_I => p_I.Type == "PartComponentData") ?? [])
-        {
-            var s_States = p_Content.FollowAll(s_Part, "HealthStates").OrderByDescending(p_State => p_State.Float("Health")).Select(p_State => p_State.Text("MeshName").ToLowerInvariant()).ToList();
-            s_Intact.UnionWith(s_States.Take(1));
-            s_Damaged.UnionWith(s_States.Skip(1));
-        }
-
-        s_Damaged.ExceptWith(s_Intact);
-        s_Damaged.Remove("");
-        return s_Damaged;
+        p_Shape.Shape.UserData = (uint)p_Pieces.Of(p_Part);
+        p_Shape.Shape.Material = (uint)(p_Shape.Material >= 0 && p_Shape.Material < p_File.Materials.Count ? Surfaces.Of(p_File.Materials[p_Shape.Material]) ?? SurfaceKind.Unknown : SurfaceKind.Unknown);
+        return p_Shape.Shape;
     }
 
     private static string PartName(string p_Name) => PartPath.Replace(p_Name, "").ToLowerInvariant();
