@@ -3,9 +3,11 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using RimeLib.Cmd.Attributes;
+using RimeLib.Cmd.Commands.Game;
 using RimeLib.Cmd.Contexts;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
+using RimeLib.Toolkit.Authoring;
 
 namespace RimeLib.Cmd.Commands.Base
 {
@@ -13,13 +15,13 @@ namespace RimeLib.Cmd.Commands.Base
     /// Builds a level of another engine's game for this one: works out from the two mounted games what the level needs
     /// (<see cref="LevelPortReader"/>) and runs the commands that takes.
     /// </summary>
-    [CommandDescription("Builds another engine's level for this one, such as a Battlefield 4 level for Battlefield 3. Mount both games with automount first.")]
+    [CommandDescription("Builds another engine's level for this one: a Battlefield 4 or Battlefield: Bad Company 2 level for Battlefield 3. Mount both games with automount first.")]
     public class PortLevelCommand : Command
     {
         [CommandArgument(Description = "The level to convert, e.g. levels/mp/mp_prison/mp_prison.")]
         public string? Source { get; set; }
 
-        [CommandArgument(Description = "The level of the target game to take what the source has no counterpart of from, such as its game mode, UI and weapons, e.g. levels/mp_subway/mp_subway.")]
+        [CommandArgument(Description = "The level of the target game to take what the source has no counterpart of from, such as its game mode, UI and weapons, e.g. levels/mp_subway/mp_subway. A Bad Company 2 level gets the parts of a new level instead.")]
         public string? Template { get; set; }
 
         [CommandArgument(Description = "The folder to write the superbundle under.")]
@@ -28,8 +30,8 @@ namespace RimeLib.Cmd.Commands.Base
         [CommandArgument(Description = "Only list the commands it runs.", Optional = true)]
         public bool List { get; set; }
 
-        [CommandArgument(Description = "The game mode to build, as the template names it.", Optional = true)]
-        public string Mode { get; set; } = "TeamDeathmatch";
+        [CommandArgument(Description = "The game mode to build, as the template names it, TeamDeathmatch by default. For a Bad Company 2 level as the map list names it, ConquestSmall0 by default.", Optional = true)]
+        public string? Mode { get; set; }
 
         [CommandArgument(Description = "The target game's prefab the mode is set up by, or sub-world it is built from, for when the one found is not it (see the log).", Optional = true)]
         public string? Setup { get; set; }
@@ -47,8 +49,12 @@ namespace RimeLib.Cmd.Commands.Base
                 .Where(p_M => p_M.Value.GetEngineType() == p_Engine && p_M.Value.TryGetPartition(p_Level.ToLowerInvariant(), out _))
                 .Select(p_M => (p_M.Key, p_M.Value)).FirstOrDefault();
 
-            var (s_SourceId, s_Source) = Holding(Source, EngineType.Frostbite2013_2);
             var (s_TargetId, s_Target) = Holding(Template, EngineType.Frostbite2_0);
+            var (s_SourceId, s_Source) = Holding(Source, EngineType.Frostbite2013_2);
+            // The levels of Bad Company 2 are mounted one at a time.
+            if (s_Source == null && s_Target != null && s_Base.GetMounters().Values.FirstOrDefault(p_M => p_M.GetEngineType() == EngineType.Frostbite1_5) is { } s_Older)
+                return Import(s_Base, s_Older, s_Target, p_Writer);
+
             if (s_Source == null || s_Target == null)
             {
                 p_Writer.WriteLine($"No mounted game has '{(s_Source == null ? Source : Template)}'.");
@@ -59,7 +65,7 @@ namespace RimeLib.Cmd.Commands.Base
             var s_Watch = Stopwatch.StartNew();
             try
             {
-                s_Port = new LevelPortReader(s_Source, s_Base.PartitionsOf(s_Source).Reader, s_Target, s_Base.PartitionsOf(s_Target).Reader).Read(Source, Template, Mode, Setup, p_Writer);
+                s_Port = new LevelPortReader(s_Source, s_Base.PartitionsOf(s_Source).Reader, s_Target, s_Base.PartitionsOf(s_Target).Reader).Read(Source, Template, Mode ?? "TeamDeathmatch", Setup, p_Writer);
             }
             catch (InvalidDataException s_Ex)
             {
@@ -92,6 +98,45 @@ namespace RimeLib.Cmd.Commands.Base
             }
 
             return true;
+        }
+
+        /// <summary>Makes a new level with the ground, models and places of a level whose engine shares no formats with this one.</summary>
+        private bool Import(BaseContext p_Base, IEngineMounter p_Source, IEngineMounter p_Target, TextWriter p_Writer)
+        {
+            // The game loads the terrain with room behind the playable area.
+            const int c_Edge = 128;
+            try
+            {
+                var s_Reader = EngineInterfaceRegistry.Create<ILevelSource>(p_Source.GetEngineType());
+                foreach (var s_Superbundle in s_Reader.Superbundles(Source!.ToLowerInvariant()))
+                    p_Source.MountSuperbundle(s_Superbundle, true).GetAwaiter().GetResult();
+
+                var s_Level = s_Reader.Read(p_Source, Source.ToLowerInvariant(), p_Writer);
+                p_Writer.WriteLine($"{s_Level.Name}: {s_Level.Models.Count} models, {s_Level.Placements.Count} placed, {s_Level.Setup.Flags.Length} flags, {s_Level.Ground.Size} m of ground.");
+                foreach (var s_Note in s_Level.Notes)
+                    p_Writer.WriteLine($"Not converted: {s_Note}.");
+                if (List)
+                    return true;
+
+                var s_Report = CreateLevelCommand.Create(p_Base, p_Target, new NewLevelRequest
+                {
+                    Id = AssetIds.For("port_level", s_Level.Name),
+                    Level = s_Level.Name,
+                    Width = s_Level.Ground.Size - c_Edge,
+                    Length = s_Level.Ground.Size - c_Edge,
+                    Modes = [Mode ?? "ConquestSmall0"],
+                    Import = s_Level,
+                }, Output!, p_Writer);
+                foreach (var s_Warning in s_Report.Warnings)
+                    p_Writer.WriteLine($"Warning: {s_Warning}");
+                p_Writer.WriteLine($"Built {s_Report.Level} in {s_Report.Seconds} s: {string.Join(", ", s_Report.Files)}");
+                return true;
+            }
+            catch (Exception s_Ex) when (s_Ex is BuildException or InvalidDataException or ArgumentException)
+            {
+                p_Writer.WriteLine(s_Ex.Message);
+                return false;
+            }
         }
     }
 }

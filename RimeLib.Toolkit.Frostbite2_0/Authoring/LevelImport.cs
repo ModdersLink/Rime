@@ -5,6 +5,7 @@ using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Havok;
+using RimeLib.Havok.Authoring;
 using RimeLib.Havok.Frostbite2_0.Packfile;
 using RimeLib.Mesh.Authoring;
 using RimeLib.Mesh.Frostbite2_0;
@@ -237,16 +238,36 @@ public class LevelImport : ILevelImport
             if (p_Model.Collision.Count == 0)
                 return null;
 
-            var (s_Min, s_Max) = Bounds(p_Model.Collision);
-            var s_Data = m_Havok.Write(p_Model.Collision, s_Min, s_Max);
-            if (m_Havok.Leaves(s_Data).Count != p_Model.Collision.Count)
-                throw new BuildException(BuildError.ReadbackFailed, $"The collision of {p_Asset.Name} reads back with another number of shapes.");
+            var s_Collision = p_Model.Collision.Select(Solid).Where(p_S => p_S.Kind != "mesh" || p_S.Indices.Count > 0).ToList();
+            var (s_Min, s_Max) = Bounds(s_Collision);
+            var s_Data = m_Havok.Write(s_Collision, s_Min, s_Max);
+            var (s_Shapes, s_Leaves) = (Count(s_Collision), Count(m_Havok.Leaves(s_Data)));
+            if (s_Shapes != s_Leaves)
+                throw new BuildException(BuildError.ReadbackFailed, $"The collision of {p_Asset.Name} has {s_Shapes} but reads back with {s_Leaves}.");
 
             var s_Name = m_Havok.ResourceName(p_Asset.Name);
             p_Bundle.WithResource(new ResourceData(s_Name.ToLowerInvariant(), ResourceType.HavokPhysicsData, s_Data, m_Havok.Meta(s_Data)));
             Collisions++;
             CollisionBytes += s_Data.Length;
             return new PhysicsSummary(s_Name, nameof(ResourceType.HavokPhysicsData), 1, 1, [], null);
+        }
+
+        static (int Solids, int Triangles) Count(IReadOnlyList<hkpCollisionShape> p_Shapes) =>
+            (p_Shapes.Count(p_S => p_S.Kind != "mesh"), p_Shapes.Where(p_S => p_S.Kind == "mesh").Sum(p_S => p_S.Indices.Count / 3));
+
+        /// <summary>The shape without the triangles that have no area. The engine does not number them.</summary>
+        static hkpCollisionShape Solid(hkpCollisionShape p_Shape)
+        {
+            if (p_Shape.Kind != "mesh")
+                return p_Shape;
+
+            Vector3 Point(int p_Index) => p_Shape.Placement.Apply(p_Shape.Vertices[p_Index]);
+            var s_Kept = p_Shape.Indices.Chunk(3).Where(p_T => !Collider.IsDegenerate(Point(p_T[0]), Point(p_T[1]), Point(p_T[2]))).ToList();
+            return new hkpCollisionShape
+            {
+                Kind = p_Shape.Kind, Centre = p_Shape.Centre, Placement = p_Shape.Placement, Radius = p_Shape.Radius, Vertices = p_Shape.Vertices,
+                Indices = s_Kept.SelectMany(p_T => p_T).ToList(),
+            };
         }
 
         static (Vector3 Min, Vector3 Max) Bounds(IReadOnlyList<hkpCollisionShape> p_Shapes)
