@@ -275,12 +275,11 @@ namespace RimeLib.Frostbite.Db
         {
             var s_ObjectSize = (int) p_Reader.Decode7Bit(out _);
 
-            var s_Stream = new MemoryStream(p_Reader.ReadBytes(s_ObjectSize));
-            using var s_Reader = new RimeReader(s_Stream);
-
-            var s_Object = new DbObject(s_Reader);
-            
-            m_ObjectValue = s_Object;
+            // The outermost object is read whole, those in it from its data.
+            var s_Reader = p_Reader.BaseStream is MemoryStream ? p_Reader : new RimeReader(new MemoryStream(p_Reader.ReadBytes(s_ObjectSize)));
+            var s_End = s_Reader.Position + s_ObjectSize;
+            m_ObjectValue = new DbObject(s_Reader, s_ObjectSize);
+            s_Reader.Seek(s_End, SeekOrigin.Begin);
         }
 
         private void ParseHomoArray(RimeReader p_Reader)
