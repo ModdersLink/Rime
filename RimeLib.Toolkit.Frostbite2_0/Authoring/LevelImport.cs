@@ -82,6 +82,9 @@ public class LevelImport : ILevelImport
         return s_Placements;
     }
 
+    public LevelGround Ground(IEngineMounter p_Mounter, ImportedLevel p_Level, string p_Folder, BundleBuilder p_Bundle, TextWriter p_Log) =>
+        new GroundImport(p_Mounter, p_Level, p_Folder, p_Bundle, p_Log).Write();
+
     public void Light(ImportedEnvironment p_Source, DatabasePartitionBase p_Environment, string p_Folder, BundleBuilder p_Bundle, TextWriter p_Log) =>
         LevelLight.Apply(p_Source, p_Environment, p_Folder, p_Bundle, p_Log);
 

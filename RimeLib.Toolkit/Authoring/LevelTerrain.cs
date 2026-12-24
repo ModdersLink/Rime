@@ -241,12 +241,12 @@ public static class LevelTerrain
         return TerrainMaskEdit.Paint(p_Masks, p_Layer, s_Painted, out p_Clipped);
     }
 
-    /// <summary>Paints the request's visual layers on ground that the terrain's lowest layer covers.</summary>
-    public static void PaintGround(IEngineMounter p_Mounter, TerrainLayers p_Layers, IResourceObject p_Visual, TerrainEditsRequest? p_Edits)
+    /// <summary>Puts visual layers on ground that the terrain's lowest layer covers, first those of the cover and then what the request paints.</summary>
+    public static void PaintGround(IEngineMounter p_Mounter, TerrainLayers p_Layers, IResourceObject p_Visual, IReadOnlyDictionary<int, TerrainImage> p_Cover, TerrainEditsRequest? p_Edits)
     {
         var s_Paint = PaintedLayers(p_Edits)
             .ToDictionary(p_Layer => p_Layer, p_Layer => Strokes(p_Edits).Where(p_S => p_S.Op == "paint" && p_S.Layer == p_Layer).SelectMany(ParseDabs).ToList());
-        if (s_Paint.Count == 0)
+        if (s_Paint.Count == 0 && p_Cover.Count == 0)
             return;
 
         if (!EngineInterfaceRegistry.Create<IVisualTerrain>(p_Mounter.GetEngineType()).ReadVisualTerrain(p_Visual, p_Mounter, out var s_Visual))
@@ -262,7 +262,7 @@ public static class LevelTerrain
             .OrderByDescending(p_C => p_C.Kinds.Contains("3d"))
             .ThenBy(p_C => p_C.Layers.Count)
             .Select(p_C => p_C.Layers);
-        p_Layers.Masks = Writer(p_Mounter).PaintGround(p_Layers.Masks!, s_Paint, s_Combinations, p_Layers.Height.Spacing);
+        p_Layers.Masks = Writer(p_Mounter).PaintGround(p_Layers.Masks!, p_Cover, s_Paint, s_Combinations, p_Layers.Height.Spacing);
     }
 
     /// <summary>Applies the request's material strokes to the material image in order.</summary>

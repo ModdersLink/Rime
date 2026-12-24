@@ -4,7 +4,6 @@ using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Serialization.Frostbite1_5;
 using RimeLib.Shader.Frostbite1_5;
-using RimeLib.Terrain.Frostbite1_5;
 using RimeLib.Toolkit.Authoring;
 
 namespace RimeLib.Toolkit.Frostbite1_5;
@@ -30,28 +29,21 @@ public sealed class LevelSource : ILevelSource
         if (s_Shaders.Count != 1)
             throw new BuildException(BuildError.Unsupported, $"The mounted level has {s_Shaders.Count} shader databases, not one.");
 
+        var s_Database = new ShaderDatabase(s_Shaders[0]);
         var s_Materials = new MaterialReader(s_Content);
-        var s_Placements = new PlacementReader(s_Content, new ModelReader(s_Content, new ShaderDatabase(s_Shaders[0]), s_Materials));
+        var s_Placements = new PlacementReader(s_Content, new ModelReader(s_Content, s_Database, s_Materials));
         s_Placements.Read(s_Level);
         foreach (var (s_Reason, s_Count) in s_Placements.Skipped)
             p_Log.WriteLine($"Left out {s_Count}: {s_Reason}");
         foreach (var s_Material in s_Materials.Skipped.Order())
             p_Log.WriteLine($"Left out the material {s_Material}");
 
-        // The tile in the middle has all of the playable area. The ones around it are the coarse land to the horizon.
-        var s_Tiles = Resources(p_Mounter, ResourceType.TerrainHeightfield).Select(p_Data => new Heightfield(p_Data)).ToList();
-        var s_Tile = s_Tiles.Where(p_Tile => p_Tile.Covers(0, 0)).MinBy(p_Tile => p_Tile.Spacing) ??
-                     throw new BuildException(BuildError.Unsupported, "The level has no terrain at its middle.");
-        if (s_Tile.MinX != -s_Tile.MaxX || s_Tile.MinZ != -s_Tile.MaxZ || s_Tile.MaxX != s_Tile.MaxZ)
-            throw new BuildException(BuildError.Unsupported, "The terrain's tile is not a square around the middle of the level.");
-
         return new ImportedLevel(p_Level[(p_Level.LastIndexOf('/') + 1)..].ToUpperInvariant(), WeatherReader.Read(s_Content, s_Level, s_Materials.Texture),
-            new ImportedGround((int)(s_Tile.MaxX - s_Tile.MinX), s_Tile.MinY, s_Tile.MaxY, s_Tile.HeightAt),
+            GroundReader.Read(p_Mounter, s_Content, s_Database, p_Log),
             s_Placements.Models, s_Placements.Placements, Conquest(s_Content, s_Level), Vehicles(s_Content, s_Level).ToList(),
             p_Name => s_Materials.Texture(p_Name) ?? throw new BuildException(BuildError.Unsupported, $"The game has no texture '{p_Name}'."),
             [
-                $"{s_Tiles.Count - 1} outer tiles of the terrain, the terrain's own materials, decals and roads",
-                "water, sounds and effects", "destruction: buildings and props are static, in their whole state",
+                "the ground's own physics materials, painted marks, grass and stones", "the waves at the shore, sounds and effects", "destruction: buildings and props are static, in their whole state",
                 "glass, graffiti and other see-through materials", "invisible walls",
             ]);
     }

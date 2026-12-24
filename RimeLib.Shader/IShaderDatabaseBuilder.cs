@@ -12,6 +12,9 @@ namespace RimeLib.Shader
         /// <summary>Reads a database and writes it back unchanged, to check the writer.</summary>
         byte[] RoundTrip(byte[] p_Data);
 
+        /// <summary>The database with other names for the textures that its shaders are drawn with, none where a texture stays.</summary>
+        byte[] RenameTextures(byte[] p_Data, Func<string, string?> p_NewName);
+
         /// <summary>One line per render path: its shader, solution and permutation counts.</summary>
         string Describe(byte[] p_Data);
 

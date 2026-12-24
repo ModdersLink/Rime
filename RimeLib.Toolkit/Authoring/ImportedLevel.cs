@@ -3,6 +3,7 @@ using RimeLib.Content.Building;
 using RimeLib.Content.Mounting;
 using RimeLib.Havok;
 using RimeLib.Serialization;
+using RimeLib.Terrain.Resources;
 using RimeLib.Texture.Images;
 
 namespace RimeLib.Toolkit.Authoring;
@@ -51,8 +52,44 @@ public sealed record ImportedEnvironment
 }
 
 /// <param name="Size">Metres of a side of the ground that is worth keeping. Its middle is the origin.</param>
+/// <param name="Reach">Metres of a side of all the ground, with the land behind it to the horizon.</param>
 /// <param name="Height">The height at a place by its x and z.</param>
-public sealed record ImportedGround(int Size, float MinHeight, float MaxHeight, Func<double, double, double> Height);
+/// <param name="Cover">None for a ground that is only known by its heights.</param>
+/// <param name="Water">None for a level without water.</param>
+public sealed record ImportedGround(int Size, int Reach, float MinHeight, float MaxHeight, Func<double, double, double> Height, ImportedCover? Cover, IReadOnlyList<ImportedDecal> Decals, ImportedWater? Water);
+
+/// <summary>What a layer of the ground is, for an engine that draws it with layers of its own.</summary>
+public enum GroundKind
+{
+    Base,
+    Grass,
+    Rock,
+    Loose,
+    Paved,
+}
+
+/// <param name="Texture">The texture with its colour.</param>
+public sealed record ImportedLayer(string Name, GroundKind Kind, string Texture);
+
+/// <summary>What covers the ground.</summary>
+/// <param name="Spacing">Metres between two places that can have other layers.</param>
+/// <param name="Shares">Gives by an x and a z how much is seen of each layer there. The shares add up to 1.</param>
+public sealed record ImportedCover(IReadOnlyList<ImportedLayer> Layers, double Spacing, Action<double, double, float[]> Shares);
+
+public enum DecalKind
+{
+    PavedRoad,
+    DirtRoad,
+}
+
+/// <param name="TexCoord">Across the road from 0 to 1, and along it in repeats of the texture.</param>
+public readonly record struct ImportedDecalVertex(Vector3 Position, Vector2 TexCoord, float Opacity);
+
+/// <summary>Triangles that lie on the ground or, for a road over a bridge, above it.</summary>
+public sealed record ImportedDecal(DecalKind Kind, string Texture, ImportedDecalVertex[] Vertices, int[] Indices);
+
+/// <summary>Triangles of level water.</summary>
+public sealed record ImportedWater(float Height, Vector2[] Vertices, int[] Indices);
 
 /// <param name="Lods">From the finest. The materials of all of them are indices into <paramref name="Materials"/>.</param>
 /// <param name="Collision">What the world collides with, in the space of the model. None for a model that is only seen.</param>
@@ -85,7 +122,20 @@ public interface ILevelSource : IEngineInterface
     ImportedLevel Read(IEngineMounter p_Mounter, string p_Level, TextWriter p_Log);
 }
 
-/// <summary>Writes the models and the light of an imported level as assets of this engine.</summary>
+/// <summary>The ground of an imported level for the layers and the shaders of this engine.</summary>
+/// <param name="Masks">Where the layers above the lowest one are, over the square of the ground that has a cover.</param>
+/// <param name="Color">The tint of the ground by an x and a z, from 0 to 1. A half leaves it as it is.</param>
+/// <param name="ColorSpacing">Metres between two samples of the tint.</param>
+/// <param name="Area">Min x, min z, max x and max z of the ground with that tint. It goes on around it with less detail.</param>
+/// <param name="Textures">The folder with the textures that take the place of those of the same last name in the shaders of the game.</param>
+/// <param name="Shaders">The names of shaders that the level needs for its decals and water, besides those of the terrain it is made from.</param>
+public sealed record LevelGround(IReadOnlyDictionary<int, TerrainImage> Masks, Func<double, double, Vector3>? Color, double ColorSpacing, float[] Area,
+    IReadOnlyList<GroundDecals> Decals, GroundWater? Water, string? Textures, IReadOnlyList<string> Shaders)
+{
+    public static LevelGround None { get; } = new(new Dictionary<int, TerrainImage>(), null, 0, [], [], null, null, []);
+}
+
+/// <summary>Writes the models, the ground and the light of an imported level as assets of this engine.</summary>
 public interface ILevelImport : IEngineInterface
 {
     /// <summary>
@@ -94,6 +144,9 @@ public interface ILevelImport : IEngineInterface
     /// <param name="p_Mounter">The game, which has the shaders that the materials use.</param>
     /// <returns>The models and vehicles where the level has them.</returns>
     IReadOnlyList<LevelPlacement> Write(IEngineMounter p_Mounter, ImportedLevel p_Level, string p_Folder, BundleBuilder p_Bundle, TextWriter p_Log);
+
+    /// <summary>What the ground is drawn with, for a level of the engine whose terrain a new level's is made from.</summary>
+    LevelGround Ground(IEngineMounter p_Mounter, ImportedLevel p_Level, string p_Folder, BundleBuilder p_Bundle, TextWriter p_Log);
 
     /// <summary>Gives a partition of the game with light and sky those of the level. Their textures go into the bundle, under the folder.</summary>
     void Light(ImportedEnvironment p_Source, DatabasePartitionBase p_Environment, string p_Folder, BundleBuilder p_Bundle, TextWriter p_Log);

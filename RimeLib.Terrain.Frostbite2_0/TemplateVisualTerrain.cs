@@ -86,7 +86,11 @@ public class TemplateVisualTerrain : ITemplateVisualTerrain
         using (var s_Reader = s_DecalsResource.FirstVariant.GetReader())
             s_TemplateDecalsData = s_Converter.Read(s_Reader);
 
-        var s_Decals = new TerrainDecalsBuilder(s_TemplateDecalsData).Build();
+        var s_Builder = new TerrainDecalsBuilder(s_TemplateDecalsData);
+        s_Builder.AddDecals(p_Request.Decals, p_Request.Height);
+        if (p_Request.OpenWater is { } s_Water)
+            s_Builder.AddWater(s_Water);
+        var s_Decals = s_Builder.Build();
         if (p_Request.OwnDecals != null)
         {
             if (OwnDecals(p_Request, s_TemplateDecalsData, p_Writer) is not { } s_Own)

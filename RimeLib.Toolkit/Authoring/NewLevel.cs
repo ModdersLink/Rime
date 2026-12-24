@@ -128,7 +128,7 @@ public static partial class NewLevel
     /// terrain, and a bundle of each game mode. The game's content they need is not in it. The terrain's streamed chunks and
     /// the bundle <c>Win32/Chunks/NAME_menu</c> with the pictures go into <c>Win32/Chunks/NAME</c> under the output folder.
     /// </summary>
-    public static (NewLevelReport Report, IReadOnlyDictionary<string, IReadOnlyList<string>> Prefabs) WriteParts(IEngineMounter p_Mounter, NewLevelRequest p_Request,
+    public static (NewLevelReport Report, IReadOnlyDictionary<string, IReadOnlyList<string>> Prefabs, LevelGround Ground) WriteParts(IEngineMounter p_Mounter, NewLevelRequest p_Request,
         IPartitionConverter p_Reader, IPartitionGenerator p_Writer, string p_Folder, string p_Output, TextWriter p_Log)
     {
         var s_Engine = p_Mounter.GetEngineType();
@@ -150,7 +150,7 @@ public static partial class NewLevel
             : throw new BuildException(BuildError.Unsupported, $"The game has no partition '{p_Name}'.");
 
         var s_Id = p_Request.Id.ToString();
-        var s_TerrainSize = TerrainSize(p_Request.Width, p_Request.Length);
+        var s_TerrainSize = System.Math.Max(TerrainSize(p_Request.Width, p_Request.Length), p_Request.Import?.Ground.Reach ?? 0);
         var s_Spacing = s_TerrainSize > 8192 ? 2 : 1;
         var s_Modes = (p_Request.Modes ?? []).Select(p_Mode =>
         {
@@ -188,7 +188,8 @@ public static partial class NewLevel
             LevelBundle.AddBundles(s_Sb, s_Main, p_Mounter, p_Request.Bundles, s_Superbundle);
         var s_ChunkSuperbundle = $"Win32/Chunks/{s_Short}";
         var s_ChunkSb = SuperbundleBuilder.Create(s_Engine, s_ChunkSuperbundle);
-        AddTerrain(s_Main, s_ChunkSb, p_Mounter, s_New, s_Parts, s_Spacing, p_Request, p_Log);
+        var s_Ground = s_Import?.Ground(p_Mounter, p_Request.Import!, s_Parts.Folder + "/Terrain", s_Main, p_Log) ?? LevelGround.None;
+        AddTerrain(s_Main, s_ChunkSb, p_Mounter, s_New, s_Parts, s_Spacing, p_Request, s_Ground, p_Log);
         if (p_Request.Images is { Length: > 0 })
             LevelBundle.AddMenuBundle(s_ChunkSb, p_Mounter, p_Request.Images, s_ChunkSuperbundle);
         s_Warnings.AddRange(SuperbundleOutput.Write(s_ChunkSb, p_Output, s_ChunkSuperbundle));
@@ -222,7 +223,7 @@ public static partial class NewLevel
             Environment = s_Parts.Environment.ToLowerInvariant(),
             World = s_Objects,
             Warnings = s_Warnings.ToArray(),
-        }, s_Prefabs);
+        }, s_Prefabs, s_Ground);
 
         void Add(BundleBuilder p_Bundle, DatabasePartitionBase p_Partition) =>
             p_Bundle.WithPartition(p_Partition.Name.ToLowerInvariant(), new MemoryObject(p_Writer.ToBytes(p_Partition)));
@@ -251,7 +252,7 @@ public static partial class NewLevel
     /// bundles. The list of a CAS superbundle can only name chunks of the game, so these need a superbundle that is not CAS.
     /// </remarks>
     static void AddTerrain(BundleBuilder p_Bundle, SuperbundleBuilder p_Chunks, IEngineMounter p_Mounter, INewLevel p_New, NewLevelParts p_Parts, int p_Spacing, NewLevelRequest p_Request,
-        TextWriter p_Log)
+        LevelGround p_Ground, TextWriter p_Log)
     {
         var s_Template = p_New.Template.Terrain;
         var s_TemplateLayers = LevelTerrain.Decode(p_Mounter, LevelTerrain.Load(p_Mounter, new TerrainRequest { StreamingTree = s_Template + ".streamingtree" }), p_WithHeights: false);
@@ -262,6 +263,8 @@ public static partial class NewLevel
 
         if (p_Request.Import is { } s_Import)
             LevelTerrain.SetHeights(s_Layers.Height, s_Import.Ground.Height);
+        if (p_Ground.Color != null && s_TemplateLayers.Color is { } s_Color)
+            s_Layers.Color = LevelTerrain.Writer(p_Mounter).PaintColor(s_Color, s_Layers.Masks!.Coverage, p_Ground.Area, p_Ground.ColorSpacing, p_Ground.Color);
 
         if (!p_Mounter.TryGetResource(s_Template + ".visual", out var s_Visual))
             throw new BuildException(BuildError.Unsupported, $"The game has no terrain '{s_Template}'.");
@@ -270,9 +273,10 @@ public static partial class NewLevel
         if (p_Request.Terrain != null)
         {
             LevelTerrain.ApplyHeightStrokes(s_Layers.Height, p_Request.Terrain);
-            LevelTerrain.PaintGround(p_Mounter, s_Layers, s_Visual.FirstVariant, p_Request.Terrain.Edits);
             LevelTerrain.ApplyMaterialStrokes(s_Layers.Material!, p_Request.Terrain.Edits);
         }
+
+        LevelTerrain.PaintGround(p_Mounter, s_Layers, s_Visual.FirstVariant, p_Ground.Masks, p_Request.Terrain?.Edits);
 
         var (s_Tree, s_Chunks) = LevelTerrain.Writer(p_Mounter).Encode(s_Layers, s_TreeName);
         var s_TreeResource = new MemoryResource(s_TreeName, s_Tree, ResourceType.TerrainStreamingTree, null);
@@ -286,6 +290,9 @@ public static partial class NewLevel
             Template = s_Visual.FirstVariant,
             TemplateName = s_Template,
             LevelOffset = (int)System.Math.Round(System.Math.Log2(p_Parts.TerrainSize / s_TemplateSize)),
+            Decals = p_Ground.Decals,
+            Height = p_Request.Import?.Ground.Height,
+            OpenWater = p_Ground.Water,
         }, p_Log) ?? throw new BuildException(BuildError.Unsupported, $"The visuals of the terrain '{s_Template}' cannot be used.");
 
         p_Bundle.WithResource(s_TreeName, s_TreeResource);
