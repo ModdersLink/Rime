@@ -187,6 +187,14 @@ namespace RimeLib.Cmd
                     continue;
                 }
 
+                if (s_Type == "ShaderGraph" && RenamedInTarget(s_Name, s_References.Parsed.PartitionGuid) is { } s_Renamed)
+                {
+                    s_Skipped++;
+                    s_TargetOwn[s_Renamed] = s_References.Parsed.PartitionGuid;
+                    p_Log.WriteLine($"SKIP {s_Name}: the target has this shader as {s_Renamed}");
+                    continue;
+                }
+
                 s_Parsed[s_Name] = s_References.Parsed;
                 s_Resources.UnionWith(s_References.Resources.Where(p_R => m_Mounter.TryGetResource(p_R, out _)));
                 foreach (var s_Chunk in s_References.Chunks)
@@ -1766,6 +1774,14 @@ namespace RimeLib.Cmd
             var s_TargetGuid = m_Sb.Partitions.Reader.FromPartitionObject(p_Name, s_Target.FirstVariant).PartitionGuid;
             return s_SourceGuid == s_TargetGuid ? s_SourceGuid : null;
         }
+
+        /// <summary>
+        /// The name the target game has a source partition under, where that is another: what is found by its name, as a
+        /// shader's solutions are, would not be found under the source's.
+        /// </summary>
+        private string? RenamedInTarget(string p_Name, GUID p_Guid) =>
+            m_Target is { } s_Game && s_Game.TryGetPartitionByGuid(p_Guid, out var s_Known, out _) && !string.Equals(s_Known, p_Name, StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(s_Known, Moved(p_Name), StringComparison.OrdinalIgnoreCase) ? s_Known.ToLowerInvariant() : null;
 
         /// <summary>Adds partitions of the target game, with their closure, that the converted content refers to.</summary>
         private void AddTargetPartitions(IReadOnlyList<string> p_Names, TextWriter p_Log)
