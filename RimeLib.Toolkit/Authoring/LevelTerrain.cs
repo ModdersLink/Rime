@@ -72,6 +72,17 @@ public sealed class TerrainState
 /// <summary>A level's terrain in the mounted game, and the request's terrain files and strokes.</summary>
 public static class LevelTerrain
 {
+    /// <summary>Gives each sample of the heights the height at its place, in metres by its x and z.</summary>
+    public static void SetHeights(TerrainHeightmap p_Map, Func<double, double, double> p_Height)
+    {
+        for (var z = 0; z < p_Map.Height; z++)
+        for (var x = 0; x < p_Map.Width; x++)
+        {
+            var s_Height = p_Height(p_Map.MinX + x * p_Map.Spacing, p_Map.MinZ + z * p_Map.Spacing);
+            p_Map.Samples[z * p_Map.Width + x] = (ushort)System.Math.Clamp(System.Math.Round(s_Height / p_Map.HeightScale), 0, ushort.MaxValue);
+        }
+    }
+
     /// <summary>The requested streaming tree as mounted.</summary>
     public static TerrainState Load(IEngineMounter p_Mounter, TerrainRequest p_Request)
     {

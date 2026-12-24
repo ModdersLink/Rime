@@ -4,8 +4,8 @@ using RimeLib.Serialization;
 namespace RimeLib.Toolkit.Authoring;
 
 /// <summary>
-/// Where the objects of a game mode stand on a new map, on its flat ground. A place is [x, z, yaw in degrees], where yaw 0
-/// faces along z, and a corner is [x, z]. A mode has the members it needs.
+/// Where the objects of a game mode stand on a new map. A place is [x, z, yaw in degrees], where yaw 0 faces along z, on the
+/// flat ground of the map, or [x, z, yaw, height]. A corner is [x, z]. A mode has the members it needs.
 /// </summary>
 public sealed class LevelModeSetup
 {
@@ -109,7 +109,7 @@ public sealed class LevelModeSetup
         foreach (var s_Place in s_Groups.SelectMany(p_Group => p_Group))
         {
             (s_Place[0], s_Place[1]) = (s_Place[1], -s_Place[0]);
-            if (s_Place.Length == 3)
+            if (s_Place.Length >= 3)
                 s_Place[2] += 90;
         }
     }
@@ -189,5 +189,6 @@ public interface ILevelModes : IEngineInterface
     /// <param name="p_Length">Metres of the map along z.</param>
     /// <param name="p_Ground">The height of the ground.</param>
     /// <param name="p_Open">Reads a partition of the game.</param>
-    LevelMode Build(string p_Map, string p_World, string p_Mode, double p_Width, double p_Length, double p_Ground, Func<string, DatabasePartitionBase> p_Open);
+    /// <param name="p_Setup">Where the objects of the mode are, chosen by the size of the map when absent.</param>
+    LevelMode Build(string p_Map, string p_World, string p_Mode, double p_Width, double p_Length, double p_Ground, Func<string, DatabasePartitionBase> p_Open, LevelModeSetup? p_Setup = null);
 }

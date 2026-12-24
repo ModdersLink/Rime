@@ -1,0 +1,345 @@
+using System.Numerics;
+using fb;
+using RimeLib.Content.Building;
+using RimeLib.Content.Mounting;
+using RimeLib.Frostbite;
+using RimeLib.Frostbite.Core;
+using RimeLib.Havok;
+using RimeLib.Havok.Frostbite2_0.Packfile;
+using RimeLib.Mesh.Authoring;
+using RimeLib.Mesh.Frostbite2_0;
+using RimeLib.Mesh.Sets;
+using RimeLib.Serialization;
+using RimeLib.Serialization.Frostbite2_0;
+using RimeLib.Serialization.Frostbite2_0.Ebx;
+using RimeLib.Texture.Images;
+using RimeLib.Toolkit.Authoring;
+using ResourceType = RimeLib.Content.Frostbite.ResourceType;
+
+namespace RimeLib.Toolkit.Frostbite2_0.Authoring;
+
+/// <summary>
+/// The models of another engine's level as static models of Battlefield 3, drawn with surfaces that the game has. They have
+/// compiled shaders for the vertices that <see cref="MeshBuilder"/> writes.
+/// </summary>
+public class LevelImport : ILevelImport
+{
+    /// <summary>Its colour is twice the product of two textures at the same place.</summary>
+    const string c_Opaque = "architecture/shaders/facadepreset1uv";
+
+    /// <summary>Cuts out what has an alpha of less than a half.</summary>
+    const string c_AlphaTested = "objects/shaders/proppreset_alphatest";
+
+    /// <summary>The same seen from both sides.</summary>
+    const string c_TwoSided = "objects/vegetation/shaders/vegetationalphapreset";
+
+    /// <summary>A light vehicle for each team, which has the base next to it.</summary>
+    static readonly string[] s_LightVehicles = ["vehicles/growleritv/growleritv", "vehicles/vdv_buggy/vdv_buggy"];
+
+    static readonly HashSet<string> s_LightKinds = ["quadbike"];
+
+    public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2_0];
+
+    public IReadOnlyList<LevelPlacement> Write(IEngineMounter p_Mounter, ImportedLevel p_Level, string p_Folder, BundleBuilder p_Bundle, TextWriter p_Log)
+    {
+        var s_Writer = new Models(p_Mounter, p_Level, p_Folder + "/Models", p_Bundle);
+        var s_Blueprints = p_Level.Models.Select(s_Writer.Add).ToList();
+        s_Writer.Finish(p_Folder);
+
+        var s_Placements = p_Level.Placements.Select(p_Placement => new LevelPlacement
+        {
+            Id = p_Placement.Id,
+            Blueprint = s_Blueprints[p_Placement.Model],
+            Transform = Rows(p_Placement.Transform),
+        }).ToList();
+        p_Log.WriteLine($"Wrote {s_Blueprints.Count} models with {s_Writer.Lods} LODs, {s_Writer.MeshBytes / 1e6:0.0} MB of vertices and indices, " +
+                        $"{s_Writer.Textures} textures, {s_Writer.TextureBytes / 1e6:0.0} MB, and {s_Writer.Collisions} collisions, {s_Writer.CollisionBytes / 1e6:0.0} MB. " +
+                        $"{s_Placements.Count} are placed.");
+
+        foreach (var s_Vehicle in p_Level.Vehicles)
+        {
+            var s_At = s_Vehicle.Transform.Translation;
+            if (!s_LightKinds.Contains(s_Vehicle.Kind) || !Inside(p_Level.Setup.Area, s_At.X, s_At.Z))
+            {
+                p_Log.WriteLine($"Left out the vehicle {s_Vehicle.Kind} at {s_At:0}");
+                continue;
+            }
+
+            var s_Bases = p_Level.Setup.Bases;
+            var s_Team = Enumerable.Range(0, s_Bases.Length).MinBy(i => Vector2.Distance(new Vector2((float)s_Bases[i].At[0], (float)s_Bases[i].At[1]), new Vector2(s_At.X, s_At.Z)));
+            var s_Name = s_LightVehicles[s_Team];
+            var (s_Partition, s_Instance) = s_Writer.Reference(s_Name);
+            p_Log.WriteLine($"{s_Name} takes the place of {s_Vehicle.Kind} at {s_At:0}");
+            s_Placements.Add(new LevelPlacement
+            {
+                Id = s_Vehicle.Id,
+                Blueprint = new LevelBlueprint { Partition = s_Partition.ToString(), Instance = s_Instance.ToString(), Type = nameof(VehicleBlueprint) },
+                Transform = Rows(s_Vehicle.Transform),
+            });
+        }
+
+        return s_Placements;
+    }
+
+    static double[] Rows(Matrix4x4 p_M) => [p_M.M11, p_M.M12, p_M.M13, p_M.M21, p_M.M22, p_M.M23, p_M.M31, p_M.M32, p_M.M33, p_M.M41, p_M.M42, p_M.M43];
+
+    static bool Inside(double[][] p_Area, double p_X, double p_Z)
+    {
+        var s_Inside = false;
+        for (var i = 0; i < p_Area.Length; i++)
+        {
+            var (a, b) = (p_Area[i], p_Area[(i + 1) % p_Area.Length]);
+            if (a[1] > p_Z != b[1] > p_Z && p_X < (b[0] - a[0]) * (p_Z - a[1]) / (b[1] - a[1]) + a[0])
+                s_Inside = !s_Inside;
+        }
+
+        return s_Inside;
+    }
+
+    /// <summary>Writes models into a bundle. They share their textures.</summary>
+    sealed class Models(IEngineMounter p_Mounter, ImportedLevel p_Level, string p_Folder, BundleBuilder p_Bundle)
+    {
+        readonly MeshSetCodec m_MeshCodec = new();
+        readonly HavokObjectModel m_Havok = new();
+        readonly Dictionary<string, (GUID, GUID)> m_References = new();
+        readonly Dictionary<string, CtrRef<TextureBaseAsset>> m_Textures = new();
+        readonly MeshVariationDatabase m_Variations = new();
+        readonly List<(GUID Id, MeshVariationDatabaseEntry Entry)> m_Entries = [];
+
+        public int Lods { get; private set; }
+        public int Textures { get; private set; }
+        public int Collisions { get; private set; }
+        public long MeshBytes { get; private set; }
+        public long TextureBytes { get; private set; }
+        public long CollisionBytes { get; private set; }
+
+        /// <summary>A partition of the game and its first instance.</summary>
+        public (GUID Partition, GUID Instance) Reference(string p_Name)
+        {
+            if (m_References.TryGetValue(p_Name, out var s_Known))
+                return s_Known;
+
+            if (!p_Mounter.TryGetPartition(p_Name, out var s_Object))
+                throw new BuildException(BuildError.DependencyMissing, $"The game has no partition '{p_Name}'.");
+
+            using var s_Reader = new EbxReader();
+            var s_Partition = s_Reader.ParsePartition(p_Name, s_Object.FirstVariant);
+            return m_References[p_Name] = (s_Partition.PartitionGuid, s_Partition.PrimaryInstanceGuid);
+        }
+
+        public LevelBlueprint Add(ImportedModel p_Model)
+        {
+            var s_Name = $"{p_Folder}/{p_Model.Name}";
+            var s_Asset = new AssetDocument(s_Name.ToLowerInvariant(), s_Name, [], [], null, [], [], [], null);
+            Mesh(s_Asset, p_Model);
+
+            var s_Blueprint = AssetPartitions.Blueprint(s_Asset, Physics(s_Asset, p_Model), null);
+            p_Bundle.WithPartition(AssetPartitions.Encode(s_Blueprint));
+            return new LevelBlueprint
+            {
+                Partition = s_Blueprint.PartitionGuid.ToString(), Instance = s_Blueprint.PrimaryInstanceGuid.ToString(), Type = nameof(ObjectBlueprint)
+            };
+        }
+
+        /// <summary>Writes the database that binds the textures to the materials of the meshes.</summary>
+        public void Finish(string p_Owner)
+        {
+            m_Variations.Name = p_Folder.ToLowerInvariant() + "/meshvariationdb_win32";
+            var s_Partition = AssetPartitions.Partition(p_Owner, "models/variations", m_Variations);
+            foreach (var (s_Id, s_Entry) in m_Entries)
+            {
+                s_Partition.InstanceMap.Add(s_Id, s_Entry);
+                m_Variations.Entries.Add(new CtrRef<MeshVariationDatabaseEntry>(s_Partition.PartitionGuid, s_Id));
+            }
+
+            p_Bundle.WithPartition(AssetPartitions.Encode(s_Partition));
+        }
+
+        void Mesh(AssetDocument p_Asset, ImportedModel p_Model)
+        {
+            var s_Set = Lodded(p_Asset.MeshName, p_Model);
+            var s_Payload = m_MeshCodec.Encode(s_Set);
+            var s_Name = p_Asset.MeshName.ToLowerInvariant();
+            p_Bundle.WithResource(new ResourceData(s_Name, ResourceType.MeshSet, s_Payload.Data, s_Payload.Meta));
+            Lods += s_Set.Lods.Count;
+            MeshBytes += s_Set.EmbeddedData.Length;
+
+            var s_Partition = new DatabasePartition { Name = s_Name, PartitionGuid = AssetIds.For(p_Asset.Id, "mesh"), PrimaryInstanceGuid = AssetIds.For(p_Asset.Id, "rigid") };
+            var (s_LodGroup, s_LodGroupRoot) = Reference(AssetPartitions.c_PropLodGroup);
+            var s_Mesh = new RigidMeshAsset
+            {
+                Name = p_Asset.MeshName, NameHash = RimeLib.Frostbite.Utils.HashQuickLowerCase(p_Asset.MeshName), LodGroup = new(s_LodGroup, s_LodGroupRoot), LodScale = 1, CullScale = 1
+            };
+            s_Partition.InstanceMap.Add(s_Partition.PrimaryInstanceGuid, s_Mesh);
+
+            var s_Entry = new MeshVariationDatabaseEntry { Mesh = new(s_Partition.PartitionGuid, s_Partition.PrimaryInstanceGuid) };
+            for (var i = 0; i < p_Model.Materials.Count; i++)
+            {
+                var s_Id = (GUID)AssetIds.For(p_Asset.Id, $"material/{i}");
+                var s_Material = new MeshMaterial();
+                var (s_Surface, s_Values, s_Textures) = Surface(p_Model.Materials[i]);
+                var (s_SurfacePartition, s_SurfaceRoot) = Reference(s_Surface);
+                s_Material.Shader.Shader = new(s_SurfacePartition, s_SurfaceRoot);
+                s_Material.Shader.VectorParameters.AddRange(s_Values);
+                s_Material.Shader.TextureParameters.AddRange(Parameters(s_Textures));
+                s_Partition.InstanceMap.Add(s_Id, s_Material);
+                s_Mesh.Materials.Add(new CtrRef<MeshMaterial>(s_Partition.PartitionGuid, s_Id));
+
+                var s_Row = new MeshVariationDatabaseMaterial { Material = new(s_Partition.PartitionGuid, s_Id) };
+                s_Row.TextureParameters.AddRange(Parameters(s_Textures));
+                s_Entry.Materials.Add(s_Row);
+            }
+
+            m_Entries.Add((AssetIds.For(p_Asset.Id, "variations/entry"), s_Entry));
+            p_Bundle.WithPartition(AssetPartitions.Encode(s_Partition));
+        }
+
+        static IEnumerable<TextureShaderParameter> Parameters((string Name, CtrRef<TextureBaseAsset> Texture)[] p_Textures) =>
+            p_Textures.Select(p_T => new TextureShaderParameter { ParameterName = p_T.Name, Value = p_T.Texture });
+
+        /// <summary>The mesh with all its LODs, whose data is one after another in the resource.</summary>
+        MeshSetModel Lodded(string p_Name, ImportedModel p_Model)
+        {
+            const int c_Alignment = 16;
+            var s_Slots = p_Model.Materials.Select(p_M => p_M.Name).ToArray();
+            var s_Lods = new List<MeshLodModel>();
+            var s_Data = new MemoryStream();
+            MeshSetModel? s_First = null;
+            foreach (var s_Subsets in p_Model.Lods.Take(m_MeshCodec.MaxLodCount))
+            {
+                var s_Parts = s_Subsets.Select((p_S, i) => new MeshPart($"{i}", Floats(p_S.Positions), Floats(p_S.Normals.Select(Facing).ToArray()), Floats(p_S.TexCoords),
+                    p_S.Indices, Enumerable.Repeat(p_S.Material, p_S.Indices.Length / 3).ToArray())).ToList();
+                var s_Built = MeshBuilder.Build(new MeshInput(p_Name, s_Parts, s_Slots), m_MeshCodec);
+                s_First ??= s_Built;
+                var s_LodName = $"{p_Name}_lod{s_Lods.Count}";
+                s_Lods.Add(s_Built.Lods[0] with
+                {
+                    Name = s_LodName,
+                    ShortName = s_LodName[(s_LodName.LastIndexOf('/') + 1)..],
+                    NameHash = RimeLib.Frostbite.Utils.HashQuickLowerCase(s_LodName),
+                    ShaderDebugName = "Mesh:" + s_LodName,
+                    AuxVertexIndexDataOffset = (uint)s_Data.Length,
+                });
+                s_Data.Write(s_Built.EmbeddedData);
+                s_Data.Write(new byte[(c_Alignment - s_Data.Length % c_Alignment) % c_Alignment]);
+            }
+
+            return s_First! with { Lods = s_Lods, EmbeddedData = s_Data.ToArray() };
+        }
+
+        /// <summary>A few vertices of thin triangles have no normal.</summary>
+        static Vector3 Facing(Vector3 p_Normal) => p_Normal.LengthSquared() > 1e-8f ? p_Normal : Vector3.UnitY;
+
+        static float[] Floats<T>(T[] p_Vectors) where T : unmanaged => System.Runtime.InteropServices.MemoryMarshal.Cast<T, float>(p_Vectors).ToArray();
+
+        PhysicsSummary? Physics(AssetDocument p_Asset, ImportedModel p_Model)
+        {
+            if (p_Model.Collision.Count == 0)
+                return null;
+
+            var (s_Min, s_Max) = Bounds(p_Model.Collision);
+            var s_Data = m_Havok.Write(p_Model.Collision, s_Min, s_Max);
+            if (m_Havok.Leaves(s_Data).Count != p_Model.Collision.Count)
+                throw new BuildException(BuildError.ReadbackFailed, $"The collision of {p_Asset.Name} reads back with another number of shapes.");
+
+            var s_Name = m_Havok.ResourceName(p_Asset.Name);
+            p_Bundle.WithResource(new ResourceData(s_Name.ToLowerInvariant(), ResourceType.HavokPhysicsData, s_Data, m_Havok.Meta(s_Data)));
+            Collisions++;
+            CollisionBytes += s_Data.Length;
+            return new PhysicsSummary(s_Name, nameof(ResourceType.HavokPhysicsData), 1, 1, [], null);
+        }
+
+        static (Vector3 Min, Vector3 Max) Bounds(IReadOnlyList<hkpCollisionShape> p_Shapes)
+        {
+            var (s_Min, s_Max) = (new Vector3(float.MaxValue), new Vector3(float.MinValue));
+            foreach (var s_Shape in p_Shapes)
+            {
+                IEnumerable<Vector3> s_Points = s_Shape.Kind switch
+                {
+                    "box" => from x in new[] { -1, 1 } from y in new[] { -1, 1 } from z in new[] { -1, 1 } select s_Shape.HalfExtents * new Vector3(x, y, z),
+                    "cylinder" or "capsule" => [s_Shape.VertexA, s_Shape.VertexB],
+                    "sphere" => [Vector3.Zero],
+                    _ => s_Shape.Vertices,
+                };
+                var s_Radius = new Vector3(System.Math.Max(s_Shape.Radius, s_Shape.CylinderRadius));
+                foreach (var s_Point in s_Points.Select(s_Shape.Placement.Apply))
+                    (s_Min, s_Max) = (Vector3.Min(s_Min, s_Point - s_Radius), Vector3.Max(s_Max, s_Point + s_Radius));
+            }
+
+            return (s_Min, s_Max);
+        }
+
+        (string Surface, VectorShaderParameter[] Values, (string, CtrRef<TextureBaseAsset>)[] Textures) Surface(ImportedMaterial p_Material)
+        {
+            VectorShaderParameter Value(string p_Name, float p_Value) => new()
+            {
+                ParameterName = p_Name, ParameterType = ShaderParameterType.ShaderParameterType_Scalar, Value = new Vec4 { x = p_Value }
+            };
+
+            if (p_Material is { IsAlphaTested: true, IsTwoSided: true })
+                return (c_TwoSided, [Value("SpecularMultiplier", 0.05f)], [("Diffuse", Imported(p_Material.Diffuse!, true))]);
+
+            var s_Normal = p_Material.Normal is { } s_Name ? Imported(s_Name, false) : Solid(new Vector3(0.5f, 0.5f, 1), false);
+            if (p_Material.IsAlphaTested)
+                return (c_AlphaTested, [], [("Diffuse", Imported(p_Material.Diffuse!, true)), ("Specular", Solid(new Vector3(0.1f), true)), ("Normal", s_Normal)]);
+
+            return (c_Opaque,
+                [
+                    new VectorShaderParameter { ParameterName = "TileValue", ParameterType = ShaderParameterType.ShaderParameterType_Vec2, Value = new Vec4 { x = 1, y = 1 } },
+                    Value("SpecularMultiplier", 0.1f)
+                ],
+                [
+                    ("MainDiffuse", Solid(Vector3.Clamp(p_Material.Tint / 2, Vector3.Zero, Vector3.One), true)),
+                    ("TileDiffuse", p_Material.Diffuse is { } s_Diffuse ? Imported(s_Diffuse, true) : Solid(Vector3.One, true)), ("TileNormal", s_Normal)
+                ]);
+        }
+
+        CtrRef<TextureBaseAsset> Imported(string p_Name, bool p_IsColor)
+        {
+            var s_Key = $"{p_Name.ToLowerInvariant()}/{p_IsColor}";
+            if (m_Textures.TryGetValue(s_Key, out var s_Known))
+                return s_Known;
+
+            var s_Image = p_Level.Texture(p_Name).Copy();
+            s_Image.Options = TextureOptions.NoSkipMip | (p_IsColor ? TextureOptions.SrgbGamma : TextureOptions.None);
+            return m_Textures[s_Key] = Add(s_Image);
+        }
+
+        /// <summary>A small texture of one colour, which is linear when it is read as a colour.</summary>
+        CtrRef<TextureBaseAsset> Solid(Vector3 p_Color, bool p_IsColor)
+        {
+            byte Channel(float p_Value) => (byte)System.Math.Round(255 * (!p_IsColor ? p_Value : p_Value <= 0.0031308f ? p_Value * 12.92f : 1.055f * MathF.Pow(p_Value, 1 / 2.4f) - 0.055f));
+            var (r, g, b) = (Channel(p_Color.X), Channel(p_Color.Y), Channel(p_Color.Z));
+            var s_Key = $"{r},{g},{b}/{p_IsColor}";
+            if (m_Textures.TryGetValue(s_Key, out var s_Known))
+                return s_Known;
+
+            const int c_Size = 4;
+            var s_Image = new TextureImage
+            {
+                Kind = TextureKind.Texture2D,
+                Format = TexturePixelFormat.Argb8888,
+                Options = TextureOptions.NoSkipMip | (p_IsColor ? TextureOptions.SrgbGamma : TextureOptions.None),
+                Width = c_Size,
+                Height = c_Size,
+                Data = Enumerable.Repeat(new byte[] { r, g, b, 255 }, c_Size * c_Size).SelectMany(p_T => p_T).ToArray(),
+            };
+            ImageImport.GenerateMips(s_Image);
+            return m_Textures[s_Key] = Add(s_Image);
+        }
+
+        CtrRef<TextureBaseAsset> Add(TextureImage p_Image)
+        {
+            var s_Texture = AssetPartitions.Texture(p_Folder.ToLowerInvariant(), p_Folder.ToLowerInvariant(), p_Image);
+            // Two textures of the source can have the same texels.
+            if (!p_Bundle.GetPartitions().ContainsKey(s_Texture.Partition.Name))
+            {
+                p_Bundle.WithPartition(s_Texture.Partition).WithResource(s_Texture.Resource).WithChunk(s_Texture.Chunk);
+                Textures++;
+                TextureBytes += s_Texture.Chunk.Data.Length;
+            }
+
+            return new(s_Texture.Summary.Partition, s_Texture.Summary.Instance);
+        }
+    }
+}
