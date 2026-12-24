@@ -18,7 +18,7 @@ namespace RimeLib.Cmd
     {
         private readonly RegistryDeriver m_Deriver;
         private readonly IMeshVariationRules m_Rules;
-        private Dictionary<(string Mesh, uint Hash), string>? m_Pool;
+        private MeshVariationDbIndex? m_Index;
 
         /// <summary>The entries made here, for meshes that no database has a plain entry for.</summary>
         private readonly Dictionary<(string Mesh, uint Hash), object> m_Made = new();
@@ -32,10 +32,13 @@ namespace RimeLib.Cmd
         public IMeshVariationRules Rules => m_Rules;
 
         /// <summary>The first mesh variation database in the mounted game that has an entry for a key, by key.</summary>
-        public IReadOnlyDictionary<(string Mesh, uint Hash), string> Pool =>
-            m_Pool ??= MeshVariationDbIndex.Of(m_Deriver.Mounter, m_Deriver.Reader, TextWriter.Null).Databases;
+        public IReadOnlyDictionary<(string Mesh, uint Hash), string> Pool => Index.Databases;
+
+        private MeshVariationDbIndex Index => m_Index ??= MeshVariationDbIndex.Of(m_Deriver.Mounter, m_Deriver.Reader, TextWriter.Null);
 
         private bool HasEntry((string Mesh, uint Hash) p_Key) => Pool.ContainsKey(p_Key) || m_Made.ContainsKey(p_Key);
+
+        private bool IsRedirect((string Mesh, uint Hash) p_Key) => !HasEntry(p_Key) && Index.Redirects.ContainsKey(p_Key);
 
         /// <summary>Every mesh variation database in the mounted game, parsed.</summary>
         public IEnumerable<(string Name, DatabasePartitionBase Database)> MountedDatabases()
@@ -110,24 +113,27 @@ namespace RimeLib.Cmd
             return new Result { Keys = s_Keys, Closure = s_Closure, PlainMeshes = s_Plain, Variations = s_Variations };
         }
 
-        /// <summary>The pool entry for each key, in a stable order.</summary>
-        public List<object> EntriesFor(IEnumerable<(string Mesh, uint Hash)> p_Keys)
+        /// <summary>The pool entry for each key, and the redirect for each key without one, both in a stable order.</summary>
+        public (List<object> Entries, List<object> Redirects) EntriesFor(IEnumerable<(string Mesh, uint Hash)> p_Keys)
         {
             var s_Keys = p_Keys.OrderBy(p_K => p_K.Mesh, StringComparer.Ordinal).ThenBy(p_K => p_K.Hash).ToList();
 
             // The databases of a game take gigabytes, and a level needs a few of them.
             var s_Entries = new Dictionary<(string, uint), object>(m_Made);
-            foreach (var s_Database in s_Keys.Where(p_K => !m_Made.ContainsKey(p_K)).Select(p_K => Pool[p_K]).Distinct())
+            foreach (var s_Database in s_Keys.Where(p_K => !m_Made.ContainsKey(p_K)).Select(DatabaseOf).Distinct())
             {
-                foreach (var (s_Mesh, s_Hash, s_Entry) in m_Rules.ReadEntries(ReadDatabase(s_Database)!))
+                var s_Parsed = ReadDatabase(s_Database)!;
+                foreach (var (s_Mesh, s_Hash, s_Entry) in m_Rules.ReadEntries(s_Parsed).Concat(m_Rules.ReadRedirectEntries(s_Parsed)))
                 {
                     var s_Key = (m_Deriver.Key(s_Mesh.PartitionGuid, s_Mesh.InstanceId), s_Hash);
-                    if (Pool[s_Key] == s_Database)
+                    if (DatabaseOf(s_Key) == s_Database)
                         s_Entries.TryAdd(s_Key, s_Entry);
                 }
             }
 
-            return s_Keys.ConvertAll(p_K => s_Entries[p_K]);
+            return (s_Keys.Where(HasEntry).Select(p_K => s_Entries[p_K]).ToList(), s_Keys.Where(IsRedirect).Select(p_K => s_Entries[p_K]).ToList());
+
+            string DatabaseOf((string, uint) p_Key) => Pool.GetValueOrDefault(p_Key) ?? Index.Redirects[p_Key];
         }
 
         private DatabasePartitionBase? Parse(string p_Name, IObjectVariant p_Variant)
@@ -229,7 +235,7 @@ namespace RimeLib.Cmd
             foreach (var s_Mesh in p_PlainMeshes)
             foreach (var s_Hash in p_Variations)
             {
-                if (Pool.ContainsKey((s_Mesh, s_Hash)))
+                if (Pool.ContainsKey((s_Mesh, s_Hash)) || IsRedirect((s_Mesh, s_Hash)))
                     s_Keys.Add((s_Mesh, s_Hash));
             }
 
@@ -239,6 +245,10 @@ namespace RimeLib.Cmd
                     s_Keys.Add((s_Mesh, 0u));
             }
 
+            // The game draws a redirect with the plain entry of the same database.
+            foreach (var (s_Mesh, _) in s_Keys.Where(IsRedirect).ToList())
+                s_Keys.Add((s_Mesh, 0u));
+
             // a mesh used plainly that no database in the game has a plain entry for: the engine's pipeline makes one
             foreach (var s_Mesh in p_PlainMeshes)
             {
@@ -247,7 +257,7 @@ namespace RimeLib.Cmd
                     m_Made[(s_Mesh, 0u)] = s_Made;
             }
 
-            s_Keys.RemoveWhere(p_K => !HasEntry(p_K));
+            s_Keys.RemoveWhere(p_K => !HasEntry(p_K) && !IsRedirect(p_K));
             return s_Keys;
         }
 

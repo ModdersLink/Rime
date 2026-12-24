@@ -45,6 +45,9 @@ namespace RimeLib.Cmd
         /// <summary>The first database that has an entry for a key, by key. The mesh is as RegistryDeriver names it.</summary>
         public Dictionary<(string Mesh, uint Hash), string> Databases { get; } = new();
 
+        /// <summary>The first database that draws a mesh with a variation like the plain mesh, by key.</summary>
+        public Dictionary<(string Mesh, uint Hash), string> Redirects { get; } = new();
+
         // Mesh partition guid -> the texture partition guids its entries bind. Keeping the entries
         // themselves would pin every parsed database in memory for no gain.
         private readonly Dictionary<GUID, HashSet<GUID>> m_Textures = new();
@@ -89,21 +92,22 @@ namespace RimeLib.Cmd
         /// </summary>
         private void Read(EngineType p_Engine, IPartitionConverter p_Reader, List<KeyValuePair<string, IMountedObject>> p_Databases, TextWriter p_Writer)
         {
-            var s_Read = new (List<(string Mesh, uint Hash)> Keys, List<(GUID Mesh, GUID Texture)> Textures)[p_Databases.Count];
+            var s_Read = new (List<(string Mesh, uint Hash)> Keys, List<(string Mesh, uint Hash)> Redirects, List<(GUID Mesh, GUID Texture)> Textures)[p_Databases.Count];
             var s_Warnings = new ConcurrentBag<string>();
             Parallel.For(0, p_Databases.Count, p_Index =>
             {
                 var (s_Name, s_Mounted) = p_Databases[p_Index];
                 // Rules may keep state between calls, so each database gets its own.
                 var s_Rules = EngineInterfaceRegistry.Create<IMeshVariationRules>(p_Engine);
-                var (s_Keys, s_Textures) = s_Read[p_Index] = (new(), new());
+                var (s_Keys, s_Redirects, s_Textures) = s_Read[p_Index] = (new(), new(), new());
                 try
                 {
                     var s_First = s_Mounted.FirstVariant;
                     var s_Shipped = s_Mounted.Variants.FirstOrDefault(p_V => p_V.GetContainedBundle() != null && p_V.Cas)
                                     ?? s_Mounted.Variants.FirstOrDefault(p_V => p_V.GetContainedBundle() != null)
                                     ?? s_First;
-                    var s_Entries = s_Rules.ReadEntries(p_Reader.FromPartitionObject(s_Name, s_Shipped)).ToList();
+                    var s_Database = p_Reader.FromPartitionObject(s_Name, s_Shipped);
+                    var s_Entries = s_Rules.ReadEntries(s_Database).ToList();
                     foreach (var (s_Mesh, _, s_Entry) in s_Entries.Where(p_E => !p_E.Mesh.IsNull()))
                         s_Textures.AddRange(s_Rules.GetTextures(s_Entry).Select(p_T => (s_Mesh.PartitionGuid, p_T.PartitionGuid)));
 
@@ -111,8 +115,13 @@ namespace RimeLib.Cmd
                         return;
 
                     if (!ReferenceEquals(s_First, s_Shipped))
-                        s_Entries = s_Rules.ReadEntries(p_Reader.FromPartitionObject(s_Name, s_First)).ToList();
+                    {
+                        s_Database = p_Reader.FromPartitionObject(s_Name, s_First);
+                        s_Entries = s_Rules.ReadEntries(s_Database).ToList();
+                    }
+
                     s_Keys.AddRange(s_Entries.Select(p_E => (RegistryDeriver.KeyText(p_E.Mesh.PartitionGuid, p_E.Mesh.InstanceId), p_E.VariationHash)));
+                    s_Redirects.AddRange(s_Rules.ReadRedirects(s_Database).Select(p_E => (RegistryDeriver.KeyText(p_E.Mesh.PartitionGuid, p_E.Mesh.InstanceId), p_E.VariationHash)));
                 }
                 catch (Exception s_Error)
                 {
@@ -125,10 +134,13 @@ namespace RimeLib.Cmd
 
             for (var i = 0; i < s_Read.Length; i++)
             {
-                var (s_Keys, s_Textures) = s_Read[i];
+                var (s_Keys, s_Redirects, s_Textures) = s_Read[i];
                 var s_Database = p_Databases[i].Key.ToLowerInvariant();
                 foreach (var s_Key in s_Keys)
                     Databases.TryAdd(s_Key, s_Database);
+
+                foreach (var s_Key in s_Redirects)
+                    Redirects.TryAdd(s_Key, s_Database);
 
                 foreach (var (s_Mesh, s_Texture) in s_Textures)
                 {
