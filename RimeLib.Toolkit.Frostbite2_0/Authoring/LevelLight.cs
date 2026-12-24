@@ -51,6 +51,9 @@ static class LevelLight
         s_Color.ColorGradingEnable = false;
         s_Color.ColorGradingTexture = new CtrRef<TextureAsset>();
 
+        // The source has no dark corners. Off is not enough, as those of an environment below this one would then show.
+        Component<VignetteComponentData>().Opacity = 0;
+
         // One picture has all of the sky from the zenith to the horizon. The other one, which goes on to the nadir, is the colour of the fog.
         var (s_Panorama, s_SkyMax) = Paint(2048, 512, 90, p_Source.Sky);
         var (s_Haze, s_HazeMax) = Paint(256, 128, 180, p_Source.Haze);
