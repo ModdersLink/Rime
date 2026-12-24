@@ -26,6 +26,12 @@ public class NewLevel : INewLevel
     /// <summary>Degrees the sky and its sun are turned, so that the sun stands beside the line between the two bases.</summary>
     const float c_SkyTurn = 90;
 
+    /// <summary>
+    /// How much brighter the shade is than the sky box of the template, which is meant for light that is baked with its bounces.
+    /// Estimated, not measured: upwards the shade then has about a tenth of the sun's light, somewhat less than on a clear day.
+    /// </summary>
+    const float c_ShadeScale = 3;
+
     public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2_0];
 
     public NewLevelTemplate Template { get; } = new("levels/mp_012/mp_012", "levels/mp_012/terrain/mp_012",
@@ -46,7 +52,13 @@ public class NewLevel : INewLevel
         var s_Environment = Moved(p_Parts, "environment", p_Parts.Environment, p_Parts.Open(p_Parts.HasLight ? c_Daylight : c_Environment));
         if (!p_Parts.HasLight)
         {
-            s_Environment.Instances.OfType<OutdoorLightComponentData>().Single().SunRotationX += c_SkyTurn;
+            var s_Light = s_Environment.Instances.OfType<OutdoorLightComponentData>().Single();
+            s_Light.SunRotationX += c_SkyTurn;
+            // Without baked light the shade is lit by these two colours alone, and the template leaves them black.
+            var s_Baked = s_Environment.Instances.OfType<EnlightenComponentData>().Single();
+            s_Light.SkyColor = Scaled(s_Baked.SkyBoxSkyColor);
+            s_Light.GroundColor = Scaled(s_Baked.SkyBoxGroundColor);
+            s_Baked.Enable = false;
             s_Environment.Instances.OfType<SkyComponentData>().Single().PanoramicRotation += c_SkyTurn / 360;
         }
 
@@ -62,6 +74,8 @@ public class NewLevel : INewLevel
     }
 
     /// <summary>The template level with the ground, the light and the game modes as its only objects.</summary>
+    static Vec3 Scaled(Vec3 p_Color) => new() { x = p_Color.x * c_ShadeScale, y = p_Color.y * c_ShadeScale, z = p_Color.z * c_ShadeScale };
+
     DatabasePartitionBase Level(NewLevelParts p_Parts, DatabasePartitionBase p_Ground, DatabasePartitionBase p_Environment)
     {
         var s_Partition = Moved(p_Parts, "level", p_Parts.Name, p_Parts.Open(Template.Level));
