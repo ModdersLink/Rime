@@ -14,7 +14,7 @@ namespace RimeLib.Toolkit.Frostbite1_5;
 /// The models the blueprints of a Frostbite 1.5 level place, as they stand before anything is destroyed: the parts that only a
 /// damaged model shows are left out.
 /// </summary>
-public sealed partial class ModelReader(GameContent p_Content, ShaderDatabase p_Shaders)
+public sealed partial class ModelReader(GameContent p_Content, ShaderDatabase p_Shaders, MaterialReader p_MaterialReader)
 {
     /// <summary>Subsets that only fill the depth buffer. The target derives its own from the ones that are seen.</summary>
     private const string c_DepthOnly = "zonly";
@@ -73,7 +73,7 @@ public sealed partial class ModelReader(GameContent p_Content, ShaderDatabase p_
 
             var s_Shader = s_Variation != null && i < s_Variation.Shaders.Count ? s_Variation.Shaders[i] : s_Subset.Name;
             var s_Passes = p_Shaders.Passes($"{p_Mesh}/{s_Shader}").ToList();
-            if (MaterialReader.IsUnseen(s_Shader, s_Passes))
+            if (p_MaterialReader.Read(s_Shader, s_Passes) is not var (s_Material, s_TexCoords))
                 continue;
 
             var s_Layout = s_Passes.Select(p_Pass => p_Pass.Layout).FirstOrDefault(p_L => p_L?.Stride == s_Subset.Stride);
@@ -81,7 +81,6 @@ public sealed partial class ModelReader(GameContent p_Content, ShaderDatabase p_
             if (s_Geometry.TexCoordSets.Count == 0)
                 continue;
 
-            var (s_Material, s_Set, s_DetailSet) = MaterialReader.Read(s_Shader, s_Passes);
             var s_Index = p_Materials.FindIndex(p_M => p_M == s_Material);
             if (s_Index < 0)
             {
@@ -89,7 +88,7 @@ public sealed partial class ModelReader(GameContent p_Content, ShaderDatabase p_
                 p_Materials.Add(s_Material);
             }
 
-            if (Place(s_Geometry, p_Lod.Parts, s_IsHidden, s_Index, s_Set, s_DetailSet) is { } s_Placed)
+            if (Place(s_Geometry, p_Lod.Parts, s_IsHidden, s_Index, System.Math.Max(0, TexCoordSet(s_Layout, s_TexCoords.Offset)), s_TexCoords.Transform) is { } s_Placed)
                 s_Result.Add(s_Placed);
         }
 
@@ -98,18 +97,27 @@ public sealed partial class ModelReader(GameContent p_Content, ShaderDatabase p_
 
     private static MeshVertexLayout Layout(GeometryLayout p_Layout)
     {
-        const byte c_Half4 = 8, c_Half3 = 7, c_Half2 = 6, c_Float2 = 2, c_Bytes = 12, c_BoneIndices = 2;
+        const byte c_Half4 = 8, c_Half3 = 7, c_Bytes = 12, c_BoneIndices = 2;
         int Offset(Func<GeometryElement, bool> p_Test) => p_Layout.Elements.Where(p_Test).Select(p_E => (int)p_E.Offset).DefaultIfEmpty(-1).First();
 
         return new MeshVertexLayout(
             p_Layout.Elements.Any(p_E => p_E is { Usage: GeometryElement.Position, Format: c_Half3 or c_Half4 }),
             Offset(p_E => p_E is { Usage: GeometryElement.Normal, Format: c_Half3 or c_Half4 }),
             Offset(p_E => p_E is { Usage: c_BoneIndices, Format: c_Bytes }),
-            p_Layout.Elements.Where(p_E => p_E is { Usage: GeometryElement.Generic, Format: c_Half2 or c_Float2 }).Select(p_E => ((int)p_E.Offset, p_E.Format == c_Half2)).ToArray());
+            TexCoordSets(p_Layout));
     }
 
+    private static List<(int Offset, bool IsHalf)> TexCoordSets(GeometryLayout p_Layout)
+    {
+        const byte c_Half2 = 6, c_Float2 = 2;
+        return p_Layout.Elements.Where(p_E => p_E is { Usage: GeometryElement.Generic, Format: c_Half2 or c_Float2 }).Select(p_E => ((int)p_E.Offset, p_E.Format == c_Half2)).ToList();
+    }
+
+    /// <summary>Which set of texture coordinates is at the offset. An element may hold two of them.</summary>
+    private static int TexCoordSet(GeometryLayout? p_Layout, int p_Offset) => p_Layout == null ? 0 : TexCoordSets(p_Layout).FindIndex(p_Set => p_Set.Offset == p_Offset);
+
     /// <summary>The triangles that are not of a hidden part, each vertex put where its part has it.</summary>
-    private static ImportedSubset? Place(MeshSubsetGeometry p_Geometry, IReadOnlyList<MeshSetPart> p_Parts, bool[] p_IsHidden, int p_Material, int p_Set, int p_DetailSet)
+    private static ImportedSubset? Place(MeshSubsetGeometry p_Geometry, IReadOnlyList<MeshSetPart> p_Parts, bool[] p_IsHidden, int p_Material, int p_Set, Matrix3x2 p_TexCoords)
     {
         int Part(int p_Vertex) => p_Geometry.Parts is { } s_Parts && s_Parts[p_Vertex] < p_Parts.Count ? s_Parts[p_Vertex] : -1;
 
@@ -146,16 +154,16 @@ public sealed partial class ModelReader(GameContent p_Content, ShaderDatabase p_
         }
 
         Repair(s_Positions, s_Normals, s_Indices);
-        Vector2[] TexCoords(int p_Index)
-        {
-            var s_Values = p_Geometry.TexCoordSets[System.Math.Min(p_Index, p_Geometry.TexCoordSets.Count - 1)];
-            var s_Result = new Vector2[s_Vertices.Count];
-            foreach (var (s_From, s_To) in s_Vertices)
-                s_Result[s_To] = float.IsFinite(s_Values[s_From].X + s_Values[s_From].Y) ? s_Values[s_From] : Vector2.Zero;
-            return s_Result;
-        }
+        const float c_Far = 1000;
+        var s_Values = p_Geometry.TexCoordSets[System.Math.Min(p_Set, p_Geometry.TexCoordSets.Count - 1)];
+        // Some meshes were exported without the set that their shader reads.
+        if (p_Geometry.TexCoords is { } s_Spread && s_Values.Any(p_V => MathF.Abs(p_V.X) + MathF.Abs(p_V.Y) is not < c_Far))
+            s_Values = s_Spread;
+        var s_TexCoords = new Vector2[s_Vertices.Count];
+        foreach (var (s_From, s_To) in s_Vertices)
+            s_TexCoords[s_To] = float.IsFinite(s_Values[s_From].X + s_Values[s_From].Y) ? Vector2.Transform(s_Values[s_From], p_TexCoords) : Vector2.Zero;
 
-        return new ImportedSubset(p_Material, s_Positions, s_Normals, TexCoords(p_Set), TexCoords(p_DetailSet), s_Indices.ToArray());
+        return new ImportedSubset(p_Material, s_Positions, s_Normals, s_TexCoords, s_Indices.ToArray());
     }
 
     /// <summary>Gives every vertex a unit normal, those without one that of their triangles.</summary>
