@@ -275,7 +275,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
                     {
                         using var s_ChunkReader = p_Chunk.Value.GetReader();
                         var s_ByteBuffer = Ranged(((ZlibRimeReader)s_ChunkReader.BaseStream).GetRawBytes(), p_Chunk.Value);
-                        p_Writer.Write(s_ByteBuffer);
+                        s_HashWriter.Write(s_ByteBuffer);
                         s_CompressedSize = (uint)s_ByteBuffer.Length;
                     }
                     else
