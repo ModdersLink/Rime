@@ -26,13 +26,21 @@ namespace RimeLib.Terrain.Frostbite2_0;
 /// Encode builds the heightfield and the material tree with the engine's own pipelines
 /// (<see cref="TerrainHeightfieldBuilder"/>, <see cref="TerrainMaterialTreeBuilder"/>) and writes the mask, colour and
 /// destruction trees as decoded. The streaming tree is the union of the heightfield, mask and colour trees. Every
-/// streaming node has a lod0 chunk, shared by the nodes with the same data, and no lod1 chunk.
+/// streaming node has a lod0 chunk, shared by the nodes with the same data, and no lod1 chunk. The nodes of the game that an
+/// edit does not change keep both of their chunks (<see cref="GameTerrain"/>).
 /// </remarks>
 public class TerrainWriter : ITerrainWriter
 {
     public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2_0];
 
-    public (byte[] Tree, IReadOnlyList<(GUID Id, SpooledBytes Data)> Chunks) Encode(TerrainLayers p_Layers, string p_TreeName)
+    public (byte[] Tree, IReadOnlyList<(GUID Id, SpooledBytes Data)> Chunks) Encode(TerrainLayers p_Layers, string p_TreeName) =>
+        Encode(p_Layers, p_TreeName, null);
+
+    public (byte[] Tree, IReadOnlyList<(GUID Id, SpooledBytes Data)> Chunks) EncodeEdited(TerrainLayers p_Layers, string p_TreeName,
+        byte[] p_Tree, TerrainHeightmap p_Height, Func<GUID, byte[]?> p_ReadChunk) =>
+        Encode(p_Layers, p_TreeName, new GameTerrain(p_Tree, p_Height, p_ReadChunk));
+
+    private static (byte[] Tree, IReadOnlyList<(GUID Id, SpooledBytes Data)> Chunks) Encode(TerrainLayers p_Layers, string p_TreeName, GameTerrain? p_Game)
     {
         // Frostbite 2 has no holes. A hole's samples go to zero and the occluder grids flat, so the terrain sinks
         // there and hides nothing behind it.
@@ -46,7 +54,7 @@ public class TerrainWriter : ITerrainWriter
         }
 
         var s_Settings = p_Layers.Settings;
-        var s_Heights = EncodeHeights(p_Layers, out var s_Heightfield);
+        var s_Heights = EncodeHeights(p_Layers, p_Game, out var s_Heightfield);
 
         var s_Tree = new TerrainStreamingTree
         {
@@ -74,10 +82,21 @@ public class TerrainWriter : ITerrainWriter
                 s_Tree.RasterTreeOrder.Add((s_Type, null));
         }
 
+        byte[] StreamedData(RasterTreeNode p_Node) => p_Node switch
+        {
+            HeightfieldTreeNode => s_Heights(p_Node.ID),
+            TerrainMaskTree.Node s_Mask => s_Mask.Subtiles.Where(p_S => !p_S.IsFull).SelectMany(p_S => p_S.Samples).ToArray(),
+            TerrainColorTree.Node => p_Layers.Color!.Nodes.First(p_N => p_N.Level == p_Node.ID.Level && p_N.IndexX == p_Node.ID.IndexX && p_N.IndexY == p_Node.ID.IndexY).Bc1!,
+            _ => [],
+        };
+
+        p_Game?.Compare(s_Tree, StreamedData);
+
         var s_Chunks = new Dictionary<GUID, SpooledBytes>();
-        var s_Count = 0u;
-        s_Tree.RootNode = StreamingNode(s_Tree, new QuadtreeNodeId(), s_Heights, p_Layers, p_TreeName, s_Chunks, ref s_Count);
-        s_Tree.NodeCount = s_Count;
+        s_Tree.RootNode = StreamingNode(s_Tree, new QuadtreeNodeId(), StreamedData, p_TreeName, s_Chunks, p_Game, p_Game?.Tree.RootNode);
+        s_Tree.NodeCount = (uint)StreamingNodes(s_Tree.RootNode).Count();
+        if (p_Game is not null)
+            SetServerNodes(s_Heightfield, ServerHeightNodes(s_Tree));
 
         if (!s_Tree.Serialize(out var s_Bytes))
             throw new InvalidDataException("The streaming tree could not be written.");
@@ -85,11 +104,14 @@ public class TerrainWriter : ITerrainWriter
         return (s_Bytes, s_Chunks.Select(p_C => (p_C.Key, p_C.Value)).ToList());
     }
 
-    /// <summary>The heightfield tree, and the nodes whose heights are in the chunks.</summary>
-    private static Dictionary<QuadtreeNodeId, HeightfieldBuiltNode> EncodeHeights(TerrainLayers p_Layers, out HeightfieldTree p_Tree)
+    /// <summary>
+    /// The heightfield tree, and what gives the data of its streamed nodes. Without the game's terrain it gives a node's
+    /// data once and drops it, because the heights of a whole map in both forms take much memory.
+    /// </summary>
+    private static Func<QuadtreeNodeId, byte[]> EncodeHeights(TerrainLayers p_Layers, GameTerrain? p_Game, out HeightfieldTree p_Tree)
     {
         var s_Settings = p_Layers.Settings;
-        var s_Built = BuildHeights(p_Layers);
+        var s_Built = BuildHeights(p_Layers, p_Layers.Height, p_Game);
 
         p_Tree = new HeightfieldTree
         {
@@ -104,13 +126,30 @@ public class TerrainWriter : ITerrainWriter
         };
         s_Built.WriteTo(p_Tree);
 
+        if (p_Game is not null)
+        {
+            var s_Heights = p_Game.KeepHeights(BuildHeights(p_Layers, p_Game.Height, p_Game), s_Built, p_Tree);
+            return p_Id => s_Heights[p_Id];
+        }
+
         var s_Spare = p_Layers.DetailArea is null ? 0 : SpareNodes(s_Built);
         p_Tree.NodeCount += s_Spare;
+        p_Tree.PersistentNodeCount += s_Spare;
 
         // The dedicated server loads every streamed node with heights, so its atlas holds them all.
-        var s_Streamed = (uint)s_Built.StreamedNodes.Count;
-        p_Tree.PersistentDedicatedServerNodeCount = s_Streamed;
-        p_Tree.PersistentNodeCount = s_Built.PersistentNodeCount + s_Streamed + s_Spare;
+        SetServerNodes(p_Tree, (uint)s_Built.StreamedNodes.Count);
+
+        var s_Streamed = s_Built.StreamedNodes;
+        return p_Id => s_Streamed.Remove(p_Id, out var s_Node) ? s_Node.NodeData : throw new InvalidDataException($"The heights of node {p_Id.Level} ({p_Id.IndexX}, {p_Id.IndexY}) are read twice.");
+    }
+
+    /// <summary>
+    /// Counts the streamed height nodes that the dedicated server loads and keeps, and makes the atlas large enough for them.
+    /// </summary>
+    private static void SetServerNodes(HeightfieldTree p_Tree, uint p_Count)
+    {
+        p_Tree.PersistentNodeCount += p_Count - p_Tree.PersistentDedicatedServerNodeCount;
+        p_Tree.PersistentDedicatedServerNodeCount = p_Count;
 
         var s_StockAtlasSide = System.Math.Max(p_Tree.ResourceAtlasSampleCountX, p_Tree.ResourceAtlasSampleCountY);
         var s_AtlasSide = ServerAtlasSide(s_StockAtlasSide, p_Tree.NodeSamplesPerSide, p_Tree.PersistentNodeCount);
@@ -119,9 +158,29 @@ public class TerrainWriter : ITerrainWriter
             p_Tree.ResourceAtlasSampleCountX = s_AtlasSide;
             p_Tree.ResourceAtlasSampleCountY = s_AtlasSide;
         }
-
-        return s_Built.StreamedNodes;
     }
+
+    /// <summary>How many height nodes are in the chunks that the dedicated server loads.</summary>
+    private static uint ServerHeightNodes(TerrainStreamingTree p_Tree)
+    {
+        var s_Count = 0;
+        foreach (var s_Node in StreamingNodes(p_Tree.RootNode).Where(p_N => p_N.PersistentDedicatedServer))
+        {
+            foreach (var (s_IsLod1, s_Size) in new[] { (false, s_Node.Lod0ChunkSize), (true, s_Node.Lod1ChunkSize) })
+            {
+                if (s_Size == 0)
+                    continue;
+
+                var s_Layout = TerrainChunkLayout.Create(p_Tree, s_Node, s_IsLod1, (int)s_Size, out var s_Error) ?? throw new InvalidDataException(s_Error);
+                s_Count += s_Layout.Entries.Count(p_E => p_E.Type == RasterTree.RasterTreeTypes.HeightfieldTreeType);
+            }
+        }
+
+        return (uint)s_Count;
+    }
+
+    private static IEnumerable<HeightfieldNode> StreamingNodes(HeightfieldNode p_Node) =>
+        p_Node.Children.SelectMany(StreamingNodes).Prepend(p_Node);
 
     private const uint c_SpareNodesMax = 4096;
     private const uint c_NodesMax = ushort.MaxValue;
@@ -161,17 +220,17 @@ public class TerrainWriter : ITerrainWriter
     /// <summary>
     /// The heightfield through the engine's pipeline: one source tile per node, down to the grid's spacing or, with a
     /// detail area, to a node whose samples are enough. The first node of each level always has children, because the
-    /// engine takes the spacing of the ground from the deepest node.
+    /// engine takes the spacing of the ground from the deepest node. An edited terrain of the game keeps the game's
+    /// leaves where the heights are the game's.
     /// </summary>
-    private static HeightfieldBuildResult BuildHeights(TerrainLayers p_Layers)
+    private static HeightfieldBuildResult BuildHeights(TerrainLayers p_Layers, TerrainHeightmap p_Map, GameTerrain? p_Game)
     {
-        var s_Map = p_Layers.Height;
         var s_Settings = p_Layers.Settings;
         var s_Intervals = (int)(s_Settings.NodeSamplesPerSide - 2 * s_Settings.NodeBorderWidth - 1);
 
-        var s_Leaves = (s_Map.Width - 1) / s_Intervals;
-        if (s_Map.Width != s_Map.Height || s_Leaves * s_Intervals != s_Map.Width - 1 || !BitOperations.IsPow2(s_Leaves))
-            throw new InvalidDataException($"A {s_Map.Width}x{s_Map.Height} heightmap is not {s_Intervals} * 2^L + 1 samples on each side.");
+        var s_Leaves = (p_Map.Width - 1) / s_Intervals;
+        if (p_Map.Width != p_Map.Height || s_Leaves * s_Intervals != p_Map.Width - 1 || !BitOperations.IsPow2(s_Leaves))
+            throw new InvalidDataException($"A {p_Map.Width}x{p_Map.Height} heightmap is not {s_Intervals} * 2^L + 1 samples on each side.");
 
         var s_SourceLevel = p_Layers.Disabled.Count == 0 ? 0 : p_Layers.Disabled.Max(p_D => p_D.Level);
         if (1 << s_SourceLevel > s_Leaves)
@@ -179,10 +238,10 @@ public class TerrainWriter : ITerrainWriter
 
         HeightfieldSourceNode Source(int p_Level, int p_X, int p_Y)
         {
-            var s_NodeIntervals = (s_Map.Width - 1) >> p_Level;
+            var s_NodeIntervals = (p_Map.Width - 1) >> p_Level;
             var s_Step = s_NodeIntervals / s_Intervals;
-            var s_First = p_Y * s_NodeIntervals * s_Map.Width + p_X * s_NodeIntervals;
-            var s_IsLeaf = s_Step == 1 || (p_Level >= s_SourceLevel && (p_X | p_Y) != 0 && IsEnough(s_Map, s_First, s_Intervals, s_Step, p_Layers.DetailArea));
+            var s_First = p_Y * s_NodeIntervals * p_Map.Width + p_X * s_NodeIntervals;
+            var s_IsLeaf = s_Step == 1 || p_Game?.IsLeaf(p_Map, p_Level, p_X, p_Y) == true || (p_Level >= s_SourceLevel && (p_X | p_Y) != 0 && IsEnough(p_Map, s_First, s_Intervals, s_Step, p_Layers.DetailArea));
             if (!s_IsLeaf)
             {
                 return new HeightfieldSourceNode
@@ -201,14 +260,14 @@ public class TerrainWriter : ITerrainWriter
                 var s_Tile = new ushort[(s_Intervals + 1) * (s_Intervals + 1)];
                 for (var z = 0; z <= s_Intervals; ++z)
                 for (var x = 0; x <= s_Intervals; ++x)
-                    s_Tile[z * (s_Intervals + 1) + x] = s_Map.Samples[s_First + (z * s_Map.Width + x) * s_Step];
+                    s_Tile[z * (s_Intervals + 1) + x] = p_Map.Samples[s_First + (z * p_Map.Width + x) * s_Step];
 
                 return s_Tile;
             }
         }
 
         var s_Root = Source(0, 0, 0);
-        s_Root.WorldCoverage = [(float)s_Map.MinX, (float)s_Map.MinZ, (float)s_Map.MaxX, (float)s_Map.MaxZ];
+        s_Root.WorldCoverage = [(float)p_Map.MinX, (float)p_Map.MinZ, (float)p_Map.MaxX, (float)p_Map.MaxZ];
 
         var s_Raster = new HeightfieldSourceRaster
         {
@@ -497,13 +556,15 @@ public class TerrainWriter : ITerrainWriter
 
     /// <summary>
     /// The streaming node with <paramref name="p_Id"/> and its children: a node wherever a streamed tree has one. Its
-    /// lod0 chunk holds each streamed tree's data of the node, in type order. A node's heights are dropped once they are in
-    /// its chunk.
+    /// lod0 chunk holds each streamed tree's data of the node, in type order.
     /// </summary>
-    private static HeightfieldNode StreamingNode(TerrainStreamingTree p_Tree, QuadtreeNodeId p_Id, Dictionary<QuadtreeNodeId, HeightfieldBuiltNode> p_Heights,
-        TerrainLayers p_Layers, string p_TreeName, Dictionary<GUID, SpooledBytes> p_Chunks, ref uint p_Count)
+    /// <param name="p_GameNode">The game's node with the id, or the game's node whose lod1 chunk holds its data.</param>
+    private static HeightfieldNode StreamingNode(TerrainStreamingTree p_Tree, QuadtreeNodeId p_Id, Func<RasterTreeNode, byte[]> p_Data,
+        string p_TreeName, Dictionary<GUID, SpooledBytes> p_Chunks, GameTerrain? p_Game, HeightfieldNode? p_GameNode)
     {
-        ++p_Count;
+        if (p_Game?.IsChanged(p_Id) == false && p_GameNode!.ID == p_Id)
+            return p_GameNode;
+
         var s_Node = new HeightfieldNode { ID = p_Id };
         if (p_Tree.HeightfieldTree!.TryFindNode(p_Id) is { } s_Height)
             s_Node.TreeNode = s_Height;
@@ -516,23 +577,8 @@ public class TerrainWriter : ITerrainWriter
                 continue;
 
             s_HasChildren |= s_RasterNode.Children.Length > 0;
-            if (!TerrainChunkLayout.IsStreamable(s_Raster, s_RasterNode))
-                continue;
-
-            switch (s_RasterNode)
-            {
-                case HeightfieldTreeNode:
-                    p_Heights.Remove(p_Id, out var s_Built);
-                    s_Chunk.Write(s_Built!.NodeData);
-                    break;
-                case TerrainMaskTree.Node s_Mask:
-                    foreach (var s_Subtile in s_Mask.Subtiles.Where(p_S => !p_S.IsFull))
-                        s_Chunk.Write(s_Subtile.Samples);
-                    break;
-                case TerrainColorTree.Node:
-                    s_Chunk.Write(p_Layers.Color!.Nodes.First(p_N => p_N.Level == p_Id.Level && p_N.IndexX == p_Id.IndexX && p_N.IndexY == p_Id.IndexY).Bc1);
-                    break;
-            }
+            if (TerrainChunkLayout.IsStreamable(s_Raster, s_RasterNode))
+                s_Chunk.Write(p_Data(s_RasterNode));
         }
 
         if (s_Chunk.Length > 0)
@@ -546,13 +592,17 @@ public class TerrainWriter : ITerrainWriter
             p_Chunks[s_Node.Lod0ChunkID] = new SpooledBytes(s_Bytes);
         }
 
-        s_Node.PersistentDedicatedServer = s_Node.TreeNode is { HasData: true, Disabled: false };
+        s_Node.PersistentDedicatedServer = s_Node.TreeNode is { HasData: true, Disabled: false } &&
+                                           (p_Game is null || p_GameNode!.PersistentDedicatedServer || p_Game.HasChangedHeights(p_Id));
 
         if (s_HasChildren)
         {
             s_Node.Children = new HeightfieldNode[4];
             for (var i = 0; i < 4; ++i)
-                s_Node.Children[i] = StreamingNode(p_Tree, p_Id.Child(i), p_Heights, p_Layers, p_TreeName, p_Chunks, ref p_Count);
+            {
+                s_Node.Children[i] = StreamingNode(p_Tree, p_Id.Child(i), p_Data, p_TreeName, p_Chunks, p_Game,
+                    p_GameNode is { Children.Length: 4 } ? p_GameNode.Children[i] : p_GameNode);
+            }
         }
 
         return s_Node;

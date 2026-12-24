@@ -70,6 +70,9 @@ public sealed class TerrainState
     public required string Name { get; init; }
     public string? Visual { get; init; }
     public required byte[] Tree { get; init; }
+
+    /// <summary>Whether the tree is in the game's catalog, and so are its chunks.</summary>
+    public bool IsInCatalog { get; init; }
 }
 
 /// <summary>A level's terrain in the mounted game, and the request's terrain files and strokes.</summary>
@@ -94,7 +97,7 @@ public static class LevelTerrain
 
         var s_Tree = s_Resource.FirstVariant.ReadAll();
 
-        return new TerrainState { Name = s_Name, Visual = s_Visual, Tree = s_Tree };
+        return new TerrainState { Name = s_Name, Visual = s_Visual, Tree = s_Tree, IsInCatalog = s_Resource.FirstVariant.Cas };
     }
 
     /// <summary>
@@ -136,7 +139,7 @@ public static class LevelTerrain
         return (s_Tree, s_Visual);
     }
 
-    static Func<GUID, byte[]?> ChunkReader(IEngineMounter p_Mounter) => p_Id => p_Mounter.ReadChunk(p_Id);
+    internal static Func<GUID, byte[]?> ChunkReader(IEngineMounter p_Mounter) => p_Id => p_Mounter.ReadChunk(p_Id);
 
     static ITerrainCodec Codec(IEngineMounter p_Mounter)
     {

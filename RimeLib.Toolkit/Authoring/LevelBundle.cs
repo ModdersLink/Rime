@@ -61,7 +61,8 @@ public sealed record LevelBundleReport
 /// <summary>
 /// Builds a level's non-CAS superbundle: JSON partitions, finished bundles and the world of placed objects in the bundle named as the
 /// superbundle, the menu pictures in their own bundle, and optionally the terrain. The stock tree is decoded once, the project's strokes change its heights, masks and materials, and the
-/// whole tree is encoded again with new chunks, which the engine fetches by id as it does the stock ones.
+/// tree is encoded again with new chunks, which the engine fetches by id as it does the stock ones. A tree in the game's
+/// catalog keeps the stock chunks of the ground that no stroke changes.
 /// </summary>
 /// <remarks>
 /// The tree goes in its own bundle, <c>&lt;superbundle&gt;_terrain</c>, under the stock name. The engine keeps the
@@ -189,6 +190,7 @@ public static class LevelBundle
         var s_Writer = LevelTerrain.Writer(p_Mounter);
         var s_State = LevelTerrain.Load(p_Mounter, p_Request);
         var s_Layers = LevelTerrain.Decode(p_Mounter, s_State);
+        var s_GameHeight = s_State.IsInCatalog ? s_Layers.Height.Copy() : null;
         var s_Warnings = new List<string>();
 
         // Heights, masks, colours and materials do not depend on each other, so each takes its strokes in project order
@@ -205,11 +207,14 @@ public static class LevelBundle
             LevelTerrain.ApplyMaterialStrokes(s_Layers.Material, p_Request.Edits);
         }
 
-        var (s_Tree, s_Chunks) = s_Writer.Encode(s_Layers, s_State.Name);
+        var s_GameChunks = LevelTerrain.ChunkReader(p_Mounter);
+        var (s_Tree, s_Chunks) = s_GameHeight != null
+            ? s_Writer.EncodeEdited(s_Layers, s_State.Name, s_State.Tree, s_GameHeight, s_GameChunks)
+            : s_Writer.Encode(s_Layers, s_State.Name);
 
         // Read back through the chunks just made: a tree or chunk that does not parse fails here.
         var s_Made = s_Chunks.ToDictionary(p_C => p_C.Id, p_C => p_C.Data);
-        var s_Surface = LevelTerrain.ReadSurface(p_Mounter, new TerrainState { Name = s_State.Name, Tree = s_Tree }, p_Id => s_Made.GetValueOrDefault(p_Id)?.ToArray());
+        var s_Surface = LevelTerrain.ReadSurface(p_Mounter, new TerrainState { Name = s_State.Name, Tree = s_Tree }, p_Id => s_Made.GetValueOrDefault(p_Id)?.ToArray() ?? s_GameChunks(p_Id));
         s_Warnings.AddRange(s_Surface.Warnings);
 
         var s_TerrainBundle = p_Superbundle + "_terrain";

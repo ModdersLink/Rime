@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
@@ -17,4 +18,12 @@ public interface ITerrainWriter : IEngineInterface
     /// dedicated server.
     /// </summary>
     (byte[] Tree, IReadOnlyList<(GUID Id, SpooledBytes Data)> Chunks) Encode(TerrainLayers p_Layers, string p_TreeName);
+
+    /// <summary>
+    /// The streaming tree <paramref name="p_Tree"/> with the edited <paramref name="p_Layers"/>, and the chunks that are
+    /// new. A node that the edits do not change keeps its place in the tree and its chunks, which
+    /// <paramref name="p_ReadChunk"/> gives. <paramref name="p_Height"/> is the height of the tree without the edits.
+    /// </summary>
+    (byte[] Tree, IReadOnlyList<(GUID Id, SpooledBytes Data)> Chunks) EncodeEdited(TerrainLayers p_Layers, string p_TreeName, byte[] p_Tree,
+        TerrainHeightmap p_Height, Func<GUID, byte[]?> p_ReadChunk);
 }
