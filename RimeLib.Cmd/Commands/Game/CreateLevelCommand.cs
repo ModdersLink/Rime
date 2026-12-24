@@ -51,7 +51,7 @@ namespace RimeLib.Cmd.Commands.Game
                 var s_Assets = (p_Request.Assets ?? []).Select(p_Asset => s_Mounter.TryGetPartitionByGuid(AssetIds.Reference(p_Asset), out var s_Name, out _)
                     ? s_Name
                     : throw new BuildException(BuildError.InvalidInput, $"The game has no partition {p_Asset}.", Field: "assets")).ToList();
-                var (s_Report, s_Prefabs) = NewLevel.WriteParts(s_Mounter, p_Request, s_Partitions.Reader, s_Partitions.Writer, s_Folder.FullName, p_Output, p_Writer);
+                var (s_Report, s_Prefabs, s_Ground) = NewLevel.WriteParts(s_Mounter, p_Request, s_Partitions.Reader, s_Partitions.Writer, s_Folder.FullName, p_Output, p_Writer);
                 foreach (var s_Superbundle in s_Report.Superbundles)
                 {
                     var s_Root = s_Superbundle == s_Report.Superbundle ? s_Folder.FullName : p_Output;
@@ -59,7 +59,7 @@ namespace RimeLib.Cmd.Commands.Game
                 }
 
                 using var s_Cache = PartitionCache.Begin();
-                RunSteps(p_Base, Steps(s_Report, s_Prefabs, s_Assets, s_Id, s_Engine, p_Output, p_Request.AllAnimations), p_Writer);
+                RunSteps(p_Base, Steps(s_Report, s_Prefabs, s_Ground, s_Assets, s_Id, s_Engine, p_Output, p_Request.AllAnimations), p_Writer);
                 return s_Report with { Seconds = System.Math.Round(s_Watch.Elapsed.TotalSeconds, 1) };
             }
             finally
@@ -86,7 +86,7 @@ namespace RimeLib.Cmd.Commands.Game
             return s_Context;
         }
 
-        private static IEnumerable<Command> Steps(NewLevelReport p_Level, IReadOnlyDictionary<string, IReadOnlyList<string>> p_Prefabs, IReadOnlyList<string> p_Assets, int p_Id, EngineType p_Engine, string p_Output, bool p_AllAnimations)
+        private static IEnumerable<Command> Steps(NewLevelReport p_Level, IReadOnlyDictionary<string, IReadOnlyList<string>> p_Prefabs, LevelGround p_Ground, IReadOnlyList<string> p_Assets, int p_Id, EngineType p_Engine, string p_Output, bool p_AllAnimations)
         {
             var s_Template = EngineInterfaceRegistry.Create<INewLevel>(p_Engine).Template;
             var s_Main = p_Level.Superbundle!;
@@ -129,7 +129,10 @@ namespace RimeLib.Cmd.Commands.Game
             // The main bundle again, for what depends on all the others.
             yield return new BuildBundleCommand { Bundle = s_Main };
             yield return new BuildShaderDatabaseCommand
-                { Name = s_Shaders, AllSolutions = true, Id = p_Id, Always = $"systems/,{s_Template.Terrain[..(s_Template.Terrain.LastIndexOf('/') + 1)]}" };
+            {
+                Name = s_Shaders, AllSolutions = true, Id = p_Id, Textures = p_Ground.Textures,
+                Always = string.Join(",", p_Ground.Shaders.Prepend(s_Template.Terrain[..(s_Template.Terrain.LastIndexOf('/') + 1)]).Prepend("systems/")),
+            };
             yield return new AddShaderTexturesCommand { Name = s_Shaders, Partition = "*", Id = p_Id };
             yield return new DeriveRegistryContainerCommand { Partition = s_Level, Id = p_Id };
             yield return new BuildBundleContent();

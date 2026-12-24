@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using RimeLib.Content.Frostbite;
@@ -39,6 +40,13 @@ public sealed class TemplateVisualTerrainRequest
 
     /// <summary>The terrain's own decals, or null for decals with no geometry.</summary>
     public IResourceObject? OwnDecals { get; init; }
+
+    /// <summary>What lies on the terrain when it has no decals of its own, in the order it is drawn, and the height of the terrain by an x and a z.</summary>
+    public IReadOnlyList<GroundDecals> Decals { get; init; } = [];
+    public Func<double, double, double>? Height { get; init; }
+
+    /// <summary>The water of a terrain that has no decals of its own.</summary>
+    public GroundWater? OpenWater { get; init; }
 
     /// <summary>The terrain's own visual terrain and layer combinations, or null to draw with the template's layers.</summary>
     public IResourceObject? OwnVisual { get; init; }

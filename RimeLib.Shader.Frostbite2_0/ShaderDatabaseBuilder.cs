@@ -77,6 +77,20 @@ public class ShaderDatabaseBuilder : IShaderDatabaseBuilder
 
     public byte[] RoundTrip(IReadableObject p_Data) => Write(Read(p_Data));
 
+    public byte[] RenameTextures(IReadableObject p_Data, Func<string, string?> p_NewName)
+    {
+        var s_Container = Read(p_Data);
+        foreach (var s_Database in s_Container.Databases.Values)
+        {
+            foreach (var s_Texture in s_Database.Constants.SelectMany(p_C => p_C.Textures))
+                s_Texture.Name = p_NewName(s_Texture.Name) ?? s_Texture.Name;
+            foreach (var s_Texture in s_Database.ShaderInfos.SelectMany(p_S => p_S.StreamableTextures))
+                s_Texture.Name = p_NewName(s_Texture.Name) ?? s_Texture.Name;
+        }
+
+        return Write(s_Container);
+    }
+
     public string Describe(IReadableObject p_Data) => string.Join("\n", Read(p_Data).Databases.Values.Select(p_D =>
         $"render path {p_D.RenderPath}: {p_D.ShaderInfos.Count} shaders, " +
         string.Join(", ", p_D.PoolCounts().Select(p_P => $"{p_P.Count} {p_P.Name}")) +

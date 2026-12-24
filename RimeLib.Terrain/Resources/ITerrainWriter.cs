@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Numerics;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.IO;
@@ -19,6 +20,20 @@ public interface ITerrainWriter : IEngineInterface
     /// </summary>
     (byte[] Tree, IReadOnlyList<(GUID Id, SpooledBytes Data)> Chunks) Encode(TerrainLayers p_Layers, string p_TreeName);
 
+    /// <summary>The masks of ground whose lowest layer covers all of it, with other layers on it.</summary>
+    /// <param name="p_Ground">The masks of that ground.</param>
+    /// <param name="p_Cover">How much of each other layer there is.</param>
+    /// <param name="p_Combinations">The layers that can be drawn together, the lowest layer among them. The first that holds the layers of a place is taken.</param>
+    TerrainMaskLayers PaintGround(TerrainMaskLayers p_Ground, IReadOnlyDictionary<int, TerrainImage> p_Cover, IEnumerable<IReadOnlyList<int>> p_Combinations);
+
+
+    /// <summary>A tint of the ground.</summary>
+    /// <param name="p_Template">The tint of another terrain, whose format it has.</param>
+    /// <param name="p_Coverage">Min x, min z, max x and max z of the terrain.</param>
+    /// <param name="p_Area">The same of the part that has the tint in detail. The ground around it has a coarser one.</param>
+    /// <param name="p_Spacing">Metres between two samples in that area.</param>
+    /// <param name="p_Color">The colour at an x and a z, from 0 to 1.</param>
+    TerrainColorLayer PaintColor(TerrainColorLayer p_Template, float[] p_Coverage, float[] p_Area, double p_Spacing, Func<double, double, Vector3> p_Color);
     /// <summary>
     /// The streaming tree <paramref name="p_Tree"/> with the edited <paramref name="p_Layers"/>, and the chunks that are
     /// new. A node that the edits do not change keeps its place in the tree and its chunks, which

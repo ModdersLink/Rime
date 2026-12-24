@@ -234,13 +234,21 @@ public class AssetPartitions : IAssetPartitions
     internal static TextureData Texture(string p_OwnerId, string p_OwnerName, TextureImage p_Image)
     {
         var s_Content = ContentKey(p_Image);
-        var s_Name = $"{p_OwnerName}/textures/{s_Content}_d".ToLowerInvariant();
-        p_Image.ChunkId = AssetIds.For(p_OwnerId, "chunk/" + s_Content);
+        return Texture(p_OwnerId, s_Content, $"{p_OwnerName}/textures/{s_Content}_d".ToLowerInvariant(), p_Image);
+    }
 
-        var (s_Resource, s_Chunk, s_Decoded) = Encode(p_Image, s_Name, null);
-        var s_Partition = Partition(p_OwnerId, "texture/" + s_Content, new TextureAsset { Name = s_Name });
+    /// <summary>A texture with a name of its own. Its texels have identifiers by their content.</summary>
+    internal static TextureData NamedTexture(string p_OwnerId, string p_Name, TextureImage p_Image) =>
+        Texture(p_OwnerId, p_Name.ToLowerInvariant() + "/" + ContentKey(p_Image), p_Name.ToLowerInvariant(), p_Image);
 
-        var s_Summary = new TextureSummary(s_Name, Codec.DiffuseParameter, new Guid(s_Partition.PartitionGuid.Id), new Guid(s_Partition.PrimaryInstanceGuid.Id),
+    static TextureData Texture(string p_OwnerId, string p_Key, string p_Name, TextureImage p_Image)
+    {
+        p_Image.ChunkId = AssetIds.For(p_OwnerId, "chunk/" + p_Key);
+
+        var (s_Resource, s_Chunk, s_Decoded) = Encode(p_Image, p_Name, null);
+        var s_Partition = Partition(p_OwnerId, "texture/" + p_Key, new TextureAsset { Name = p_Name });
+
+        var s_Summary = new TextureSummary(p_Name, Codec.DiffuseParameter, new Guid(s_Partition.PartitionGuid.Id), new Guid(s_Partition.PrimaryInstanceGuid.Id),
             s_Chunk.Id, s_Decoded.Width, s_Decoded.Height, s_Decoded.MipCount, s_Decoded.Format.ToString(), s_Decoded.Options.ToString());
         return new TextureData(s_Summary, Encode(s_Partition), s_Resource, s_Chunk);
     }

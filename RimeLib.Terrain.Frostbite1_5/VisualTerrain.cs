@@ -9,9 +9,9 @@ using System.Text;
 
 namespace RimeLib.Terrain.Frostbite1_5;
 
-/// <summary>A corner of a decal on the ground.</summary>
-[StructLayout(LayoutKind.Sequential)]
-public readonly record struct GroundDecalVertex(Vector3 Position, Vector2 TexCoord, float Opacity, uint Other);
+/// <summary>A corner of a decal on the ground. Three more values follow its opacity, which are the same or not set.</summary>
+[StructLayout(LayoutKind.Sequential, Size = 28)]
+public readonly record struct GroundDecalVertex(Vector3 Position, Vector2 TexCoord, Half Opacity);
 
 /// <summary>Triangles that lie on the ground and are drawn with one shader: a piece of a road, or marks.</summary>
 public sealed record GroundDecal(string Shader, GroundDecalVertex[] Vertices, int[] Indices);
@@ -29,6 +29,28 @@ public sealed record GroundCombination(string Shader, int LayerCount, int MaskCo
 /// <param name="CellsPerMask">For each of these how many cells a side of that tile covers.</param>
 /// <param name="Atlas">The resource with the masks.</param>
 public sealed record GroundTile(Vector3 Min, Vector3 Max, int Pitch, int Border, int Columns, int Side, byte[] Combinations, ushort[] Masks, byte[] CellsPerMask, string Heightfield, string Atlas);
+
+/// <summary>The masks of the layers, a byte a texel, in tiles that have a border.</summary>
+public sealed class GroundAtlas
+{
+    private const int c_HeaderSize = 92;
+
+    private readonly byte[] m_Data;
+    private readonly int m_Width;
+
+    public GroundAtlas(byte[] p_Data)
+    {
+        m_Data = p_Data;
+        m_Width = BinaryPrimitives.ReadInt32LittleEndian(p_Data.AsSpan(16));
+        var s_Height = BinaryPrimitives.ReadInt32LittleEndian(p_Data.AsSpan(20));
+        if (m_Width <= 0 || s_Height <= 0 || p_Data.Length < c_HeaderSize + (long)m_Width * s_Height)
+            throw new InvalidDataException($"An atlas of {m_Width} x {s_Height} masks in {p_Data.Length} bytes.");
+    }
+
+    /// <summary>A texel of a tile without its border, which is that of its neighbours.</summary>
+    public byte At(GroundTile p_Ground, int p_Tile, int p_X, int p_Z) =>
+        m_Data[c_HeaderSize + (p_Tile / p_Ground.Columns * p_Ground.Pitch + p_Ground.Border + p_Z) * m_Width + p_Tile % p_Ground.Columns * p_Ground.Pitch + p_Ground.Border + p_X];
+}
 
 /// <summary>How the ground of a level looks: its layers, where they are, and its decals.</summary>
 public sealed class VisualTerrain

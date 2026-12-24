@@ -265,6 +265,26 @@ public static class LevelTerrain
         return s_Hidden.Select(p_H => $"Layer {p_H.Key} stays hidden on {p_H.Value:0} square metres: the terrain has no shader for it together with the other layers there.");
     }
 
+    /// <summary>Puts visual layers on ground that the terrain's lowest layer covers.</summary>
+    /// <param name="p_Cover">How much of each layer there is.</param>
+    public static void CoverGround(IEngineMounter p_Mounter, TerrainLayers p_Layers, string p_Visual, IReadOnlyDictionary<int, TerrainImage> p_Cover)
+    {
+        if (p_Cover.Count == 0)
+            return;
+
+        if (ReadVisual(p_Mounter, p_Visual) is not { } s_Visual)
+            throw new BuildException(BuildError.Unsupported, "The layers of the ground cannot be read.");
+
+        // A combination without a 3d draw has no detail near the camera.
+        var s_Combinations = s_Visual.Combinations
+            .Select((p_C, i) => (p_C.Layers, Kinds: s_Visual.Draws.Where(p_D => p_D.Combination == i).Select(p_D => p_D.Kind).ToHashSet()))
+            .Where(p_C => p_C.Kinds.Contains("2d"))
+            .OrderByDescending(p_C => p_C.Kinds.Contains("3d"))
+            .ThenBy(p_C => p_C.Layers.Count)
+            .Select(p_C => p_C.Layers);
+        p_Layers.Masks = Writer(p_Mounter).PaintGround(p_Layers.Masks!, p_Cover, s_Combinations);
+    }
+
     /// <summary>Paints the request's colour strokes on the colour map in order.</summary>
     public static void PaintColors(TerrainLayers p_Layers, TerrainEditsRequest? p_Edits)
     {

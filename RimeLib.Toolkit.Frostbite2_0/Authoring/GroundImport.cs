@@ -1,0 +1,295 @@
+using System.Numerics;
+using RimeLib.Content.Building;
+using RimeLib.Content.Mounting;
+using RimeLib.Frostbite;
+using RimeLib.Terrain.Resources;
+using RimeLib.Texture.Frostbite2_0;
+using RimeLib.Texture.Images;
+using RimeLib.Toolkit.Authoring;
+
+namespace RimeLib.Toolkit.Frostbite2_0.Authoring;
+
+/// <summary>
+/// Draws the ground of another engine's level with the layers of the level that new levels have their terrain from,
+/// Operation Firestorm. The layers get textures of the source, and a tint gives the ground the colours of the source where
+/// one layer stands for several.
+/// </summary>
+sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel p_Level, string p_Folder, BundleBuilder p_Bundle, TextWriter p_Log)
+{
+    const string c_Textures = "Levels/MP_012/Terrain/Textures/";
+    const string c_Shaders = "Levels/MP_012/Terrain/Shaders/";
+    const string c_Sand = c_Textures + "T_Sand_02_D", c_Shrub = c_Textures + "T_Shrub_01_D", c_Rock = c_Textures + "T_Rock_01_D";
+    const string c_LooseSand = c_Textures + "T_Sand_03_D", c_Distance = c_Textures + "T_Sand_Distance_01_D", c_Asphalt = "Levels/MP_007/Textures/MP_007_Asphalt01_D";
+    const string c_PavedRoad = c_Textures + "T_AsphaltRoad_01_D", c_DirtRoad = c_Textures + "T_DirtRoad_01_D";
+
+    /// <summary>The sea of Kharg Island. Its shader takes how solid it is and its foam from a texture that lies over that level once.</summary>
+    const string c_Water = "Levels/MP_018/Terrain/Shaders/Water", c_WaterMask = "Levels/MP_018/Terrain/Textures/MaskCircle";
+    const byte c_WaterFoam = 200;
+
+    /// <summary>How often the shader of a paved road repeats its texture for each metre of the coordinate along it.</summary>
+    const float c_PavedRepeat = 1.8f;
+
+    /// <summary>What the shaders multiply the layers by that take only the brightness of their texture, and the grass.</summary>
+    static readonly Vector3 s_BaseTint = new(0.789f, 0.707f, 0.617f), s_LooseTint = new(1.218f, 0.981f, 0.738f), s_PavedTint = new(0.75f, 0.718f, 0.836f);
+    const float c_GrassTint = 0.666f;
+
+    /// <summary>The masks that mix the colours of the lowest layer: one tiled, the other once over the level.</summary>
+    const string c_TiledMask = c_Textures + "T_RGBM", c_LevelMask = c_Textures + "T_RGBMask";
+    const float c_LevelMaskScale = 1.2207e-4f;
+
+    /// <summary>Rock is only drawn where the up part of the normal is less than the first, and all of it a little below.</summary>
+    const float c_RockSlope = 0.9187f, c_RockSharpness = 18;
+
+    /// <summary>A mask that is nearly nothing or nearly all of a place is made that, for a layer costs memory wherever it has any.</summary>
+    const float c_Faint = 0.03f;
+
+    const float c_TintMin = 0.03f;
+
+    /// <summary>The layer of the template for each kind. One with a higher number lies over the others.</summary>
+    static readonly (GroundKind Kind, int Layer)[] s_Layers = [(GroundKind.Rock, 1), (GroundKind.Loose, 2), (GroundKind.Grass, 3), (GroundKind.Paved, 5)];
+
+    public LevelGround Write()
+    {
+        var s_Ground = p_Level.Ground;
+        var s_Water = s_Ground.Water is { } w ? new GroundWater(c_Water, w.Height, w.Vertices, w.Indices) : null;
+        if (s_Water != null)
+            Add(c_WaterMask, Solid(byte.MaxValue, c_WaterFoam, 0));
+
+        var s_Decals = Decals();
+        var s_Result = LevelGround.None with { Decals = s_Decals, Water = s_Water, Textures = p_Folder + "/Textures", Shaders = s_Water == null ? [] : [c_Water.ToLowerInvariant()] };
+        return s_Ground.Cover is { } s_Cover ? Covered(s_Cover, s_Result) : s_Result;
+    }
+
+    LevelGround Covered(ImportedCover p_Cover, LevelGround p_Ground)
+    {
+        var s_Side = (int)System.Math.Round(p_Level.Ground.Size / p_Cover.Spacing);
+        var s_First = (p_Cover.Spacing - p_Level.Ground.Size) / 2;
+        var s_Masks = s_Layers.ToDictionary(p_L => p_L.Layer, _ => new TerrainImage
+        {
+            Width = s_Side, Height = s_Side, MinX = s_First, MinZ = s_First, Spacing = p_Cover.Spacing, Samples = new byte[s_Side * s_Side]
+        });
+
+        var s_Totals = new double[p_Cover.Layers.Count];
+        Parallel.For(0, s_Side, z =>
+        {
+            var s_Shares = new float[p_Cover.Layers.Count];
+            var s_Row = new double[s_Shares.Length];
+            for (var x = 0; x < s_Side; x++)
+            {
+                p_Cover.Shares(s_First + x * p_Cover.Spacing, s_First + z * p_Cover.Spacing, s_Shares);
+                var s_Left = 1f;
+                foreach (var (s_Kind, s_Layer) in s_Layers.Reverse())
+                {
+                    // What a higher layer covers does not matter for the ones below it.
+                    var s_Mask = s_Left < c_Faint ? 0 : Share(p_Cover, s_Shares, s_Kind) / s_Left;
+                    s_Mask = s_Mask < c_Faint ? 0 : s_Mask > 1 - c_Faint ? 1 : s_Mask;
+                    s_Masks[s_Layer].Samples[z * s_Side + x] = (byte)MathF.Round(s_Mask * byte.MaxValue);
+                    s_Left *= 1 - s_Mask;
+                }
+
+                for (var i = 0; i < s_Row.Length; i++)
+                    s_Row[i] += s_Shares[i];
+            }
+
+            lock (s_Totals)
+            {
+                for (var i = 0; i < s_Row.Length; i++)
+                    s_Totals[i] += s_Row[i];
+            }
+        });
+
+        var s_Colors = p_Cover.Layers.Select(p_L => Mean(p_Level.Texture(p_L.Texture))).ToArray();
+        p_Log.WriteLine("Ground: " + string.Join(", ", p_Cover.Layers.Select((p_L, i) => $"{p_L.Name} {s_Totals[i] / s_Side / s_Side:0.0%} as {p_L.Kind} of {p_L.Texture[(p_L.Texture.LastIndexOf('/') + 1)..]}")));
+
+        // The most used layer of a kind gives it its texture.
+        int Main(GroundKind p_Kind) => Enumerable.Range(0, s_Totals.Length).Where(i => p_Cover.Layers[i].Kind == p_Kind).OrderByDescending(i => s_Totals[i]).FirstOrDefault(-1);
+        Vector3 Replaced(GroundKind p_Kind, string p_Stock)
+        {
+            if (Main(p_Kind) is not (>= 0 and var i))
+                return Mean(Stock(p_Stock));
+
+            Add(p_Stock, Colored(p_Level.Texture(p_Cover.Layers[i].Texture)));
+            return s_Colors[i];
+        }
+
+        var s_Base = Replaced(GroundKind.Base, c_Sand);
+        Replaced(GroundKind.Grass, c_Shrub);
+        var s_Rock = Replaced(GroundKind.Rock, c_Rock);
+        var s_Paved = Replaced(GroundKind.Paved, c_Asphalt).Y * s_PavedTint;
+        var s_Distance = Stock(c_Distance);
+        Add(c_Distance, Tinted(s_Distance, s_Base / Mean(s_Distance)));
+
+        // The loose sand is also in the lowest layer, which is made as bright as the source has it.
+        var s_LooseTexture = Main(GroundKind.Loose) is >= 0 and var s_LooseLayer ? p_Level.Texture(p_Cover.Layers[s_LooseLayer].Texture) : Stock(c_LooseSand);
+        var s_LooseBrightness = Vector3.Dot(s_Base / s_BaseTint, Vector3.One) / 3;
+        Add(c_LooseSand, Tinted(s_LooseTexture, new Vector3(s_LooseBrightness / Mean(s_LooseTexture).Y)));
+        var (s_BaseSand, s_Loose) = (s_LooseBrightness * s_BaseTint, s_LooseBrightness * s_LooseTint);
+        var s_TiledMask = Raw(new TextureSampler(Stock(c_TiledMask))).X;
+        var s_LevelMask = new TextureSampler(Stock(c_LevelMask));
+
+        var s_Half = p_Level.Ground.Size / 2f;
+
+        Vector3 Tint(double p_X, double p_Z)
+        {
+            var s_Shares = new float[p_Cover.Layers.Count];
+            p_Cover.Shares(p_X, p_Z, s_Shares);
+            var s_Target = Vector3.Zero;
+            for (var i = 0; i < s_Shares.Length; i++)
+                s_Target += s_Shares[i] * s_Colors[i];
+
+            // The ground around the area has the lowest layer alone.
+            var s_IsInside = System.Math.Max(System.Math.Abs(p_X), System.Math.Abs(p_Z)) < s_Half;
+            float Of(GroundKind p_Kind) => s_IsInside ? Share(p_Cover, s_Shares, p_Kind) : 0;
+            var s_RockShare = Of(GroundKind.Rock);
+            if (s_RockShare > 0)
+                s_RockShare *= System.Math.Clamp((c_RockSlope - Up(p_X, p_Z)) * c_RockSharpness, 0, 1);
+            var (s_LooseShare, s_Grass, s_PavedShare) = (Of(GroundKind.Loose), Of(GroundKind.Grass), Of(GroundKind.Paved));
+            var s_BaseColor = Vector3.Lerp(Vector3.Lerp(s_Base, s_BaseSand, s_TiledMask), s_BaseSand,
+                s_LevelMask.Raw((float)p_X * c_LevelMaskScale + 0.5f, (float)p_Z * c_LevelMaskScale + 0.5f).X);
+
+            // The tint is squared in the lowest layer and the grass.
+            var a = 4 * ((1 - s_RockShare - s_LooseShare - s_Grass - s_PavedShare) * s_BaseColor + s_Grass * c_GrassTint * s_Base);
+            var b = 2 * (s_RockShare * s_Rock + s_LooseShare * s_Loose + s_PavedShare * s_Paved);
+            float Solve(float p_A, float p_B, float p_Target) =>
+                System.Math.Clamp(p_A < 1e-4f ? p_Target / p_B : (MathF.Sqrt(p_B * p_B + 4 * p_A * p_Target) - p_B) / (2 * p_A), c_TintMin, 1);
+            return new Vector3(Solve(a.X, b.X, s_Target.X), Solve(a.Y, b.Y, s_Target.Y), Solve(a.Z, b.Z, s_Target.Z));
+        }
+
+        return p_Ground with
+        {
+            Masks = s_Masks.Where(p_M => p_M.Value.Samples.AsSpan().ContainsAnyExcept((byte)0)).ToDictionary(),
+            Color = Tint, ColorSpacing = p_Cover.Spacing, Area = [-s_Half, -s_Half, s_Half, s_Half],
+        };
+    }
+
+    static float Share(ImportedCover p_Cover, float[] p_Shares, GroundKind p_Kind)
+    {
+        var s_Sum = 0f;
+        for (var i = 0; i < p_Shares.Length; i++)
+            s_Sum += p_Cover.Layers[i].Kind == p_Kind ? p_Shares[i] : 0;
+        return s_Sum;
+    }
+
+    /// <summary>The up part of the normal of the ground.</summary>
+    float Up(double p_X, double p_Z)
+    {
+        const double c_Step = 2;
+        double Slope(double p_StepX, double p_StepZ) =>
+            (p_Level.Ground.Height(p_X + p_StepX, p_Z + p_StepZ) - p_Level.Ground.Height(p_X - p_StepX, p_Z - p_StepZ)) / (2 * c_Step);
+        var (x, z) = (Slope(c_Step, 0), Slope(0, c_Step));
+        return (float)(1 / System.Math.Sqrt(1 + x * x + z * z));
+    }
+
+    List<GroundDecals> Decals()
+    {
+        foreach (var s_Same in p_Level.Ground.Decals.GroupBy(p_D => p_D.Kind))
+        {
+            // One shader draws all roads of a kind, so they have the texture that most of them have.
+            var s_Texture = p_Level.Texture(s_Same.GroupBy(p_D => p_D.Texture).MaxBy(p_G => p_G.Sum(p_D => p_D.Indices.Length))!.Key);
+            Add(s_Same.Key == DecalKind.PavedRoad ? c_PavedRoad : c_DirtRoad, s_Same.Key == DecalKind.PavedRoad ? Colored(s_Texture) : Edged(s_Texture, Stock(c_DirtRoad)));
+        }
+
+        // The paved roads have no lines and no cracks over them.
+        return p_Level.Ground.Decals.OrderBy(p_D => p_D.Kind == DecalKind.PavedRoad).Select(p_D =>
+        {
+            var s_IsPaved = p_D.Kind == DecalKind.PavedRoad;
+            var s_Shader = c_Shaders + (s_IsPaved ? "Road_Tarmac_" : "Road_Dirt_");
+            return new GroundDecals(s_Shader + "2d", s_Shader + "3d", p_D.Vertices.Select(p_V => new GroundDecalVertex(p_V.Position,
+                s_IsPaved ? p_V.TexCoord with { Y = p_V.TexCoord.Y / c_PavedRepeat } : p_V.TexCoord,
+                s_IsPaved ? new Vector4(0, 1, 0, p_V.Opacity) : new Vector4(p_V.Opacity))).ToArray(), p_D.Indices);
+        }).ToList();
+    }
+
+    TextureImage Stock(string p_Name)
+    {
+        var s_Codec = new TextureCodec();
+        if (!p_Mounter.TryGetResource(p_Name.ToLowerInvariant(), out var s_Resource))
+            throw new BuildException(BuildError.DependencyMissing, $"The game has no texture '{p_Name}'.");
+
+        var s_Header = s_Resource.FirstVariant.ReadAll();
+        return s_Codec.Decode(p_Name, s_Header, p_Mounter.ReadChunk(s_Codec.Decode(p_Name, s_Header, []).ChunkId)
+                                                ?? throw new BuildException(BuildError.DependencyMissing, $"The game has no texels of '{p_Name}'."));
+    }
+
+    /// <summary>Puts a texture into the level that takes the place of one of the game.</summary>
+    void Add(string p_Stock, TextureImage p_Image)
+    {
+        var s_Texture = AssetPartitions.NamedTexture(p_Folder.ToLowerInvariant(), $"{p_Folder}/Textures/{p_Stock[(p_Stock.LastIndexOf('/') + 1)..]}", p_Image);
+        p_Bundle.WithPartition(s_Texture.Partition).WithResource(s_Texture.Resource).WithChunk(s_Texture.Chunk);
+    }
+
+    /// <summary>The mean of the linear colours.</summary>
+    static Vector3 Mean(TextureImage p_Image)
+    {
+        var s_Color = Average(new TextureSampler(p_Image), (p_S, u, v) => p_S.Linear(u, v));
+        return new Vector3(s_Color.X, s_Color.Y, s_Color.Z);
+    }
+
+    static Vector4 Raw(TextureSampler p_Sampler) => Average(p_Sampler, (p_S, u, v) => p_S.Raw(u, v));
+
+    static Vector4 Average(TextureSampler p_Sampler, Func<TextureSampler, float, float, Vector4> p_Read)
+    {
+        var s_Sum = Vector4.Zero;
+        for (var y = 0; y < p_Sampler.Height; y++)
+        for (var x = 0; x < p_Sampler.Width; x++)
+            s_Sum += p_Read(p_Sampler, (x + 0.5f) / p_Sampler.Width, (y + 0.5f) / p_Sampler.Height);
+        return s_Sum / (p_Sampler.Width * p_Sampler.Height);
+    }
+
+    static TextureImage Colored(TextureImage p_Image)
+    {
+        var s_Image = p_Image.Copy();
+        s_Image.Options = TextureOptions.NoSkipMip | TextureOptions.SrgbGamma;
+        return s_Image;
+    }
+
+    static TextureImage Tinted(TextureImage p_Image, Vector3 p_Factor)
+    {
+        var s_Sampler = new TextureSampler(p_Image);
+        return Painted(s_Sampler.Width, s_Sampler.Height, (u, v) =>
+        {
+            var s_Texel = s_Sampler.Linear(u, v);
+            return new Vector4(new Vector3(s_Texel.X, s_Texel.Y, s_Texel.Z) * p_Factor, s_Texel.W);
+        });
+    }
+
+    /// <summary>The colour of one texture with the alpha of another, which fades a road out at its sides.</summary>
+    static TextureImage Edged(TextureImage p_Color, TextureImage p_Alpha)
+    {
+        var (s_Color, s_Alpha) = (new TextureSampler(p_Color), new TextureSampler(p_Alpha));
+        return Painted(s_Color.Width, s_Color.Height, (u, v) => s_Color.Linear(u, v) with { W = s_Alpha.Raw(u, v).W });
+    }
+
+    static TextureImage Solid(byte p_Red, byte p_Green, byte p_Blue)
+    {
+        const int c_Size = 4;
+        return new TextureImage
+        {
+            Kind = TextureKind.Texture2D, Format = TexturePixelFormat.Argb8888, Options = TextureOptions.NoSkipMip, Width = c_Size, Height = c_Size,
+            Data = Enumerable.Repeat(new[] { p_Red, p_Green, p_Blue, byte.MaxValue }, c_Size * c_Size).SelectMany(p_T => p_T).ToArray(),
+        };
+    }
+
+    /// <summary>A compressed texture of linear colours.</summary>
+    static TextureImage Painted(int p_Width, int p_Height, Func<float, float, Vector4> p_Color)
+    {
+        var s_Data = new byte[4 * p_Width * p_Height];
+        Parallel.For(0, p_Height, y =>
+        {
+            for (var x = 0; x < p_Width; x++)
+            {
+                var s_Texel = p_Color((x + 0.5f) / p_Width, (y + 0.5f) / p_Height);
+                var i = 4 * (y * p_Width + x);
+                (s_Data[i], s_Data[i + 1], s_Data[i + 2]) = (ImageImport.Srgb(s_Texel.X), ImageImport.Srgb(s_Texel.Y), ImageImport.Srgb(s_Texel.Z));
+                s_Data[i + 3] = (byte)MathF.Round(System.Math.Clamp(s_Texel.W, 0, 1) * byte.MaxValue);
+            }
+        });
+        var s_Image = new TextureImage
+        {
+            Kind = TextureKind.Texture2D, Format = TexturePixelFormat.Argb8888, Options = TextureOptions.NoSkipMip | TextureOptions.SrgbGamma, Width = p_Width, Height = p_Height, Data = s_Data
+        };
+        ImageImport.GenerateMips(s_Image);
+        ImageImport.Compress(s_Image);
+        return s_Image;
+    }
+}
