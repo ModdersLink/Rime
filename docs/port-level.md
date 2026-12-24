@@ -116,4 +116,4 @@ BC2's formats are too far from BF3's to convert one by one. [`ILevelSource`](../
 | Animations | Without those of the campaign, co-op, faces and voices, which take 320 MB, unless the last argument of the command, `All animations`, is `true` |
 | Left out | The collapse of whole houses, painted marks, grass and stones on the ground, the ground's physics materials, waves at the shore, graffiti and invisible walls. The log lists them |
 
-The layers of the ground are told apart by the names of their shaders, which [`GroundLayers`](../RimeLib.Toolkit.Frostbite1_5/GroundLayers.cs) splits with the counts that the terrain has. [`RoadShader`](../RimeLib.Toolkit.Frostbite1_5/RoadShader.cs) finds how a road repeats its texture.
+The layers of the ground are told apart by the names of their shaders, which [`GroundLayers`](../RimeLib.Toolkit.Frostbite1_5/GroundLayers.cs) splits with the counts that the terrain has. [`RoadShader`](../RimeLib.Toolkit.Frostbite1_5/RoadShader.cs) finds the texture that repeats along a road and how often. When that one is only a mask, as in Panama Canal, the road gets the texture that the shader lays on the ground there.
