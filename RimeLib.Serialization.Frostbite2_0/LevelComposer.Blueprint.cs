@@ -170,7 +170,7 @@ public partial class LevelComposer
         public ModePlan? Plan(IReadOnlyList<ModeWorld> p_Worlds, DatabasePartitionBase p_Source, string p_Mode, string? p_Blueprint)
         {
             var s_All = Read(p_Worlds, ref p_Blueprint);
-            if (s_All.Count == 0 || Parse(p_SourceGame, p_Mode.ToLowerInvariant()) is not { } s_SourceMode || SourceLinks(p_Source, p_Mode) is not { } s_Outer)
+            if (s_All.Count == 0 || SourceMode(p_SourceGame, p_Source, p_Mode) is not var (s_SourceMode, s_Outer))
                 return null;
 
             var s_Placed = PlacedSetups(p_SourceGame, s_SourceMode, s_Outer);
@@ -179,7 +179,7 @@ public partial class LevelComposer
             var s_Flags = s_Alike.Where(p_P => p_P.Team.Length == 0).Select(p_P => p_P.Setup).OrderBy(p_P => p_P.Blueprint, StringComparer.Ordinal).ToList();
             var s_Bases = s_Alike.Where(p_P => p_P.Team.Length > 0).OrderBy(p_P => p_P.Team, StringComparer.Ordinal).Select(p_P => p_P.Setup).ToList();
             if (s_Flags.Count == 0 || s_Bases.Count == 0)
-                return null;
+                return Without($"has {s_Flags.Count} flags and {s_Bases.Count} bases");
 
             var s_Same = s_All.Where(p_W => p_W.From.Same).ToList();
             List<Role> Find(List<World> p_In, List<Placed> p_For, Func<Role, bool> p_Is)
@@ -195,11 +195,11 @@ public partial class LevelComposer
             bool Has(World p_World, Role p_Role) => p_World.Setups.Values.Any(p_S => p_S.Role.Blueprint == p_Role.Blueprint);
             var s_FlagRoles = Find(s_Same, s_Flags, p_R => !IsBase(p_R));
             if (s_FlagRoles.Count == 0)
-                return null;
+                return Without($"has {s_Flags.Count} flags, more than any level of the game or linked otherwise");
             s_Same = s_Same.Where(p_W => Has(p_W, s_FlagRoles[0])).ToList();
             var s_BaseRoles = Find(s_Same, s_Bases, IsBase);
             if (s_BaseRoles.Count == 0)
-                return null;
+                return Without($"has {s_Bases.Count} bases, more than any level of the game or linked otherwise");
             s_Same = s_Same.Where(p_W => Has(p_W, s_BaseRoles[0])).ToList();
 
             // What else most of them have, such as the teams and voices; a vehicle's belongs to the map.
@@ -215,6 +215,12 @@ public partial class LevelComposer
             var s_Used = s_Vehicles.Select(p_V => p_V.Vehicle).Distinct().ToList();
             return new ModePlan(s_Mode, s_Setups, s_Same, s_Vehicles, s_Spawners, Cover(s_Used, s_Same[0].From),
                 s_Setups.Select(p_S => p_S.Item1.Blueprint).Concat(s_Used.Select(p_V => p_V.Partition)).Distinct().Order(StringComparer.Ordinal).ToList(), s_SourceMode, s_Outer, s_Placed);
+        }
+
+        private ModePlan? Without(string p_Why)
+        {
+            p_Log.WriteLine($"No blueprint of the mode is used: the source {p_Why}.");
+            return null;
         }
 
         /// <summary>The game's vehicle for each the source spawns: the same one, or the one of its kind the team has the most.</summary>

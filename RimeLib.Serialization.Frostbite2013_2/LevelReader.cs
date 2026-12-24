@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using fb.Ant;
 using fb.Audio;
+using fb.Core;
 using fb.Emitter;
 using fb.Entity;
 using fb.GameShared;
@@ -18,6 +19,8 @@ namespace RimeLib.Serialization.Frostbite2013_2;
 public class LevelReader : ILevelSource
 {
     public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2013_2];
+
+    public string Prefix => "BF4_";
 
     public LevelOutline? Outline(DatabasePartitionBase p_Level)
     {
@@ -74,8 +77,11 @@ public class LevelReader : ILevelSource
         _ => LevelContent.Other,
     };
 
-    /// <summary>The world links the reference to the mode's sub-world to the mode's objects, nearly all of one layer.</summary>
-    public LevelMode? Mode(DatabasePartitionBase p_World, string p_Bundle, DatabasePartitionBase? p_Mode)
+    /// <summary>
+    /// The world links the reference to the mode's sub-world to the mode's objects, nearly all of one layer. In some levels the
+    /// flags and bases are in the world instead, for all of its modes, and the mode's sub-world only has what it adds.
+    /// </summary>
+    public LevelMode? Mode(DatabasePartitionBase p_World, string p_Bundle, DatabasePartitionBase? p_Mode, DatabasePartitionBase? p_Around)
     {
         if (p_World.PrimaryInstance is not SubWorldData s_World
             || p_World.Instances.OfType<SubWorldReferenceObjectData>().FirstOrDefault(p_R => p_R.BundleName == p_Bundle) is not { } s_Mode)
@@ -84,10 +90,17 @@ public class LevelReader : ILevelSource
         var s_Layer = s_World.LinkConnections.Where(p_L => p_L.Source.InstanceId.Equals(s_Mode.InstanceId) && !p_L.Target.IsNull())
             .GroupBy(p_L => p_L.Target.PartitionGuid).MaxBy(p_G => p_G.Count());
         // A mode of flags and bases has some of their objects itself.
-        var s_Own = ((p_Mode?.PrimaryInstance as SubWorldData)?.LinkConnections ?? []).Select(p_L => p_L.Target.PartitionGuid)
+        var s_Own = ((p_Mode?.PrimaryInstance as SubWorldData)?.LinkConnections ?? []).Where(p_L => !p_L.Target.IsNull()).Select(p_L => p_L.Target.PartitionGuid)
             .Where(p_G => p_G != p_Mode!.PartitionGuid && p_G != GUID.Empty && p_G != s_Layer?.Key).Distinct();
-        return s_Layer == null ? null : new LevelMode(s_Own.Prepend(s_Layer.Key).ToList(),
-            p_World.Instances.OfType<WorldPartReferenceObjectData>().Where(p_R => !p_R.Blueprint.IsNull()).Select(p_R => p_R.Blueprint.PartitionGuid).ToList());
+        var s_Parts = p_World.Instances.OfType<WorldPartReferenceObjectData>().Where(p_R => !p_R.Blueprint.IsNull()).Select(p_R => p_R.Blueprint.PartitionGuid).ToList();
+        if (s_Layer != null)
+            return new LevelMode(s_Own.Prepend(s_Layer.Key).ToList(), s_Parts);
+
+        IEnumerable<GUID> Targets(DatabasePartitionBase? p_Of, Func<LinkConnection, bool> p_Is) => ((p_Of?.PrimaryInstance as SubWorldData)?.LinkConnections ?? [])
+            .Where(p_L => !p_L.Source.IsNull() && !p_L.Target.IsNull() && p_L.Target.PartitionGuid != p_Of!.PartitionGuid && p_Is(p_L)).GroupBy(p_L => p_L.Target.PartitionGuid).OrderByDescending(p_G => p_G.Count()).Select(p_G => p_G.Key);
+        var s_Shared = Targets(p_World, _ => true).ToList();
+        var s_Reference = p_Around?.Instances.OfType<SubWorldReferenceObjectData>().FirstOrDefault(p_R => p_R.BundleName.Equals(s_World.Name, StringComparison.OrdinalIgnoreCase));
+        return s_Shared.Count == 0 ? null : new LevelMode(s_Shared.Concat(s_Own).Concat(Targets(p_Around, p_L => s_Reference != null && p_L.Source.InstanceId.Equals(s_Reference.InstanceId))).Distinct().ToList(), s_Parts);
     }
 
     public CtrRefBase? Minimap(DatabasePartitionBase p_Partition) =>

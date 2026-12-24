@@ -65,9 +65,11 @@ namespace RimeLib.Cmd
             var s_Ours = m_Source.Levels.Outline(s_Level) ?? throw new InvalidDataException($"'{s_Port.Source}' is no level.");
             var s_Theirs = m_Target.Levels.Outline(m_Target.Open(s_Port.Template)) ?? throw new InvalidDataException($"'{s_Port.Template}' is no level.");
 
-            // The source keeps its levels in a folder per kind (Levels/MP/), the target does not.
-            var s_Path = s_Ours.Name.Split('/');
-            s_Port.Target = string.Join("/", s_Path.Length > 3 ? s_Path.Where((_, i) => i != 1) : s_Path);
+            // The source keeps its levels in folders by kind (Levels/MP/) and expansion (XP1/Levels/), the target only looks in one named after the level.
+            var s_Name = Last(s_Ours.Name);
+            if (m_Target.Has($"levels/{s_Name}/{s_Name}".ToLowerInvariant()))
+                s_Name = m_Source.Levels.Prefix + s_Name;
+            s_Port.Target = $"Levels/{s_Name}/{s_Name}";
             ReadTemplate(s_Port, s_Theirs);
 
             var s_Worlds = m_Source.Levels.SubWorlds(s_Level);
@@ -120,6 +122,7 @@ namespace RimeLib.Cmd
 
             var s_Folder = Folder(p_Port.Source);
             var s_Worlds = p_Worlds.ToList();
+            var s_Around = new Dictionary<string, DatabasePartitionBase>();
             for (var i = 0; i < s_Worlds.Count; ++i)
             {
                 var s_Name = s_Worlds[i].Bundle.ToLowerInvariant();
@@ -128,19 +131,25 @@ namespace RimeLib.Cmd
 
                 var s_World = m_Source.Open(s_Name);
                 var s_Modes = m_Source.Levels.SubWorlds(s_World);
-                if (s_Modes.FirstOrDefault(p_M => Last(p_M.Bundle).TrimEnd('0').Equals(p_Mode, StringComparison.OrdinalIgnoreCase))?.Bundle is not { } s_Found)
+                // Some are named a little differently (ConquestLarge2), but are for that mode alone.
+                if ((s_Modes.FirstOrDefault(p_M => Last(p_M.Bundle).TrimEnd('0').Equals(p_Mode, StringComparison.OrdinalIgnoreCase)) ?? s_Modes.FirstOrDefault(p_M => p_M.Modes.Count == 1 && p_M.IsFor(p_Mode)))?.Bundle is not { } s_Found)
                 {
+                    foreach (var s_Inner in s_Modes)
+                        s_Around.TryAdd(s_Inner.Bundle.ToLowerInvariant(), s_World);
                     s_Worlds.AddRange(s_Modes.Where(p_M => !s_Worlds.Exists(p_W => p_W.Bundle.Equals(p_M.Bundle, StringComparison.OrdinalIgnoreCase))));
                     continue;
                 }
 
                 var s_Own = m_Source.Has(s_Found.ToLowerInvariant()) ? m_Source.Open(s_Found.ToLowerInvariant()) : null;
-                if (m_Source.Levels.Mode(s_World, s_Found, s_Own) is not { } s_Mode || s_Mode.Objects.Select(m_Source.Name).OfType<string>().ToList() is not { Count: > 0 } s_Layers)
+                if (m_Source.Levels.Mode(s_World, s_Found, s_Own, s_Around.GetValueOrDefault(s_Name)) is not { } s_Mode || s_Mode.Objects.Select(m_Source.Name).OfType<string>().ToList() is not { Count: > 0 } s_Layers)
                     throw new InvalidDataException($"'{s_Name}' links nothing to '{s_Found}'.");
 
                 var s_Port = new LevelPort.ModePort { Name = p_Mode, Source = s_Name[s_Folder.Length..], Layers = s_Layers.Select(p_L => p_L[s_Folder.Length..]).ToList(), Mode = Last(s_Found) };
+                static bool HasMany(ModeSetups? p_Setups) => p_Setups?.Fields.Values.Any(p_C => p_C > 1) == true;
                 var s_Needs = s_Own == null ? null : m_Source.Levels.Setups(s_Own, m_Source.Open);
-                if (p_Setup != null || s_Needs?.Fields.Values.Any(p_C => p_C > 1) != true || !Compose(p_Port, s_Port, s_World, s_Found, p_Log))
+                if (!HasMany(s_Needs) && m_Source.Levels.Setups(s_World, m_Source.Open) is var s_Shared && HasMany(s_Shared))
+                    s_Needs = s_Shared;
+                if (p_Setup != null || !HasMany(s_Needs) || !Compose(p_Port, s_Port, s_World, s_Found, p_Log))
                     FindTemplate(p_Port, s_Port, s_Needs, p_Setup);
                 // The target game's setups take the place of those the source places among a mode's own objects.
                 if (s_Layers.Count > 1)
@@ -149,7 +158,7 @@ namespace RimeLib.Cmd
 
                 // The modes' logic is not converted; the layers go into the mode's bundle.
                 var s_Logic = s_Mode.WorldParts.Select(m_Source.Name).OfType<string>().Where(p_N => p_N.EndsWith("_schematic", StringComparison.Ordinal));
-                var s_Skip = s_Logic.Prepend(s_Layers[0]).ToList();
+                var s_Skip = s_Layers.Concat(s_Logic).ToList();
                 // The level may load it itself, then it is one of its bundles already.
                 if (p_Port.Bundles.Find(p_B => p_B.Name.Equals(Last(s_Name), StringComparison.OrdinalIgnoreCase)) is { } s_Loaded)
                     s_Loaded.Skip.AddRange(s_Skip);

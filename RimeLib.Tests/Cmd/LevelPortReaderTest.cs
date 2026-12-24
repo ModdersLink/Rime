@@ -125,6 +125,14 @@ public class LevelPortReaderTest
         Assert.Equal("ui/yard_map", s_Port.Minimap);
     }
 
+    /// <summary>The target game would have two levels of one name.</summary>
+    [Fact]
+    public void GivesALevelTheTargetHasTooAPrefix()
+    {
+        m_Target.Add("levels/mp_yard/mp_yard", new fb.LevelData { Name = "Levels/MP_Yard/MP_Yard" });
+        Assert.Equal("Levels/BF4_MP_Yard/BF4_MP_Yard", Read().Target);
+    }
+
     /// <summary>The prefab that holds the most of the others, of the game's: the level's own holds more.</summary>
     [Fact]
     public void SetsTheModeUpByTheGamesLargestPrefab() => Assert.Equal("gameplay/tdm_setup", Read().Modes[0].Setups.Single());
