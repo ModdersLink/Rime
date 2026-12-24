@@ -41,6 +41,9 @@ public sealed class NewLevelRequest : LevelContent
     /// </summary>
     public Dictionary<string, LevelModeSetup>? Setups { get; set; }
 
+    /// <summary>A sea, lake or river that is drawn over the ground.</summary>
+    public NewLevelWater? Water { get; set; }
+
     /// <summary>The partitions of the game that the scripts of the level need, with all that they refer to.</summary>
     public List<Guid>? Assets { get; set; }
 
@@ -48,6 +51,11 @@ public sealed class NewLevelRequest : LevelContent
     [JsonIgnore]
     public ImportedLevel? Import { get; set; }
 }
+
+/// <summary>Level water.</summary>
+/// <param name="Height">The height of its surface. The ground of a new level is at 64 m.</param>
+/// <param name="Area">The least x and z and the greatest. Ground above the surface hides it.</param>
+public sealed record NewLevelWater(float Height, float[] Area);
 
 public sealed record NewLevelMode(string Mode, string Bundle, string Partition);
 
@@ -148,6 +156,8 @@ public static partial class NewLevel
             throw new BuildException(BuildError.InvalidInput, "A level's name has 3 to 32 letters, digits and '_', and starts with a letter.", Field: "level");
         CheckSize(p_Request.Width, "width");
         CheckSize(p_Request.Length, "length");
+        if (p_Request.Water is { } s_Asked && (s_Asked.Area is not { Length: 4 } a || !(a[0] < a[2] && a[1] < a[3])))
+            throw new BuildException(BuildError.InvalidInput, "The area of the water is the least x and z and the greatest.", Field: "water");
 
         var s_Name = $"Levels/{s_Short}/{s_Short}";
         if (p_Mounter.TryGetPartition(s_Name.ToLowerInvariant(), out _))
@@ -200,7 +210,9 @@ public static partial class NewLevel
             LevelBundle.AddBundles(s_Sb, s_Main, p_Mounter, p_Request.Bundles, s_Superbundle);
         var s_ChunkSuperbundle = $"Win32/Chunks/{s_Short}";
         var s_ChunkSb = SuperbundleBuilder.Create(s_Engine, s_ChunkSuperbundle);
-        var s_Ground = s_Import?.Ground(p_Mounter, p_Request.Import!, s_Parts.Folder + "/Terrain", s_Main, p_Log) ?? LevelGround.None;
+        var s_Ground = s_Import?.Ground(p_Mounter, p_Request.Import!, s_Parts.Folder + "/Terrain", s_Main, p_Log) ?? (p_Request.Water is { } s_Water
+            ? EngineInterfaceRegistry.Create<ILevelImport>(s_Engine).Water(p_Mounter, Surface(s_Water), s_Parts.Folder + "/Terrain", s_Main, p_Log)
+            : LevelGround.None);
         AddTerrain(s_Main, s_ChunkSb, p_Mounter, s_New, s_Parts, s_Spacing, p_Request, s_Ground, p_Log);
         if (p_Request.Images is { Length: > 0 })
             LevelBundle.AddMenuBundle(s_ChunkSb, p_Mounter, p_Request.Images, s_ChunkSuperbundle);
@@ -242,6 +254,12 @@ public static partial class NewLevel
 
         void Add(BundleBuilder p_Bundle, DatabasePartitionBase p_Partition) =>
             p_Bundle.WithPartition(p_Partition.Name.ToLowerInvariant(), new MemoryObject(p_Writer.ToBytes(p_Partition)));
+    }
+
+    static ImportedWater Surface(NewLevelWater p_Water)
+    {
+        var a = p_Water.Area;
+        return new ImportedWater(p_Water.Height, [new(a[0], a[1]), new(a[0], a[3]), new(a[2], a[3]), new(a[2], a[1])], [0, 1, 2, 0, 2, 3]);
     }
 
     /// <summary>The mean height of what a mode places, for the corners of its area.</summary>

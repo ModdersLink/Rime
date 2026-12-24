@@ -208,6 +208,9 @@ public interface ILevelImport : IEngineInterface
     /// <summary>What the ground is drawn with, for a level of the engine whose terrain a new level's is made from.</summary>
     LevelGround Ground(IEngineMounter p_Mounter, ImportedLevel p_Level, string p_Folder, BundleBuilder p_Bundle, TextWriter p_Log);
 
+    /// <summary>What the water of a level is drawn with whose ground is the template's.</summary>
+    LevelGround Water(IEngineMounter p_Mounter, ImportedWater p_Water, string p_Folder, BundleBuilder p_Bundle, TextWriter p_Log);
+
     /// <summary>Gives a partition of the game with light and sky those of the level. Their textures go into the bundle, under the folder.</summary>
     void Light(ImportedEnvironment p_Source, DatabasePartitionBase p_Environment, string p_Folder, BundleBuilder p_Bundle, TextWriter p_Log);
 

@@ -14,8 +14,10 @@ namespace RimeLib.Toolkit.Frostbite2_0.Authoring;
 /// Operation Firestorm. The layers get textures of the source, and a tint gives the ground the colours of the source where
 /// one layer stands for several.
 /// </summary>
-sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel p_Level, string p_Folder, BundleBuilder p_Bundle, TextWriter p_Log)
+sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, string p_Folder, BundleBuilder p_Bundle, TextWriter p_Log)
 {
+    ImportedLevel p_Level => p_Source ?? throw new InvalidOperationException("Only water can be made without a level.");
+
     const string c_Textures = "Levels/MP_012/Terrain/Textures/";
     const string c_Shaders = "Levels/MP_012/Terrain/Shaders/";
     const string c_Sand = c_Textures + "T_Sand_02_D", c_Shrub = c_Textures + "T_Shrub_01_D", c_Rock = c_Textures + "T_Rock_01_D";
@@ -51,13 +53,18 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel p_Level, strin
     public LevelGround Write()
     {
         var s_Ground = p_Level.Ground;
-        var s_Water = s_Ground.Water is { } w ? new GroundWater(c_Water, w.Height, w.Vertices, w.Indices) : null;
-        if (s_Water != null)
-            Add(c_WaterMask, Solid(byte.MaxValue, c_WaterFoam, 0));
-
-        var s_Decals = Decals();
-        var s_Result = LevelGround.None with { Decals = s_Decals, Water = s_Water, Textures = p_Folder + "/Textures", Shaders = s_Water == null ? [] : [c_Water.ToLowerInvariant()] };
+        var s_Result = (s_Ground.Water is { } s_Water ? Watered(s_Water) : LevelGround.None with { Textures = p_Folder + "/Textures" }) with { Decals = Decals() };
         return s_Ground.Cover is { } s_Cover ? Covered(s_Cover, s_Result) : s_Result;
+    }
+
+    /// <summary>Ground that has nothing but water of its own.</summary>
+    public LevelGround Watered(ImportedWater p_Water)
+    {
+        Add(c_WaterMask, Solid(byte.MaxValue, c_WaterFoam, 0));
+        return LevelGround.None with
+        {
+            Water = new GroundWater(c_Water, p_Water.Height, p_Water.Vertices, p_Water.Indices), Textures = p_Folder + "/Textures", Shaders = [c_Water.ToLowerInvariant()],
+        };
     }
 
     LevelGround Covered(ImportedCover p_Cover, LevelGround p_Ground)

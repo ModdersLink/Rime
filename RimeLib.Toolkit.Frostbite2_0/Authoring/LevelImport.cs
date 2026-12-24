@@ -118,6 +118,9 @@ public class LevelImport : ILevelImport
     public LevelGround Ground(IEngineMounter p_Mounter, ImportedLevel p_Level, string p_Folder, BundleBuilder p_Bundle, TextWriter p_Log) =>
         new GroundImport(p_Mounter, p_Level, p_Folder, p_Bundle, p_Log).Write();
 
+    public LevelGround Water(IEngineMounter p_Mounter, ImportedWater p_Water, string p_Folder, BundleBuilder p_Bundle, TextWriter p_Log) =>
+        new GroundImport(p_Mounter, null, p_Folder, p_Bundle, p_Log).Watered(p_Water);
+
     public void Light(ImportedEnvironment p_Source, DatabasePartitionBase p_Environment, string p_Folder, BundleBuilder p_Bundle, TextWriter p_Log) =>
         LevelLight.Apply(p_Source, p_Environment, p_Folder, p_Bundle, p_Log);
 
