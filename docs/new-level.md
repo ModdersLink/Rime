@@ -19,7 +19,7 @@ A member that the command does not know is refused. The report `create_level.jso
 
 ## Where the content comes from
 
-The level's settings and ground materials come from Operation Firestorm (`levels/mp_012`), the light, sky and exposure from the day of Kharg Island as one set (`levels/mp_018/lighting/ve_mp018_night`). The template's ground, objects and minimap picture are not used. Everything that the level refers to is copied into its bundles, except what `win32/globals` and `win32/weapons` have.
+The level's settings and ground materials come from Operation Firestorm (`levels/mp_012`), the light, sky and exposure from the day of Kharg Island as one set (`levels/mp_018/lighting/ve_mp018_night`). That environment expects baked indirect light, which a new level does not have, so its shade is lit by the colours of its sky box, three times as bright. The template's ground, objects and minimap picture are not used. Everything that the level refers to is copied into its bundles, except what `win32/globals` and `win32/weapons` have.
 
 ## Animations
 

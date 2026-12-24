@@ -72,15 +72,21 @@ mount_game "D:/Games/Battlefield 3" Frostbite2_0 true
 port_level levels/mp_006cq levels/mp_subway/mp_subway "D:/out"
 ```
 
-It has been used on one level so far: Arica Harbor (`mp_006cq`). The result has been read back, but not loaded in the game.
+It has been used on one level so far: Arica Harbor (`mp_006cq`). An earlier build of it loaded on a Venice Unleashed server, where a player could spawn and move about; the light, ground, water and map described here have been read back, but not seen in the game yet.
 
 BC2's formats are too far from BF3's to convert one by one. [`ILevelSource`](../RimeLib.Toolkit/Authoring/ImportedLevel.cs) reads the level into an `ImportedLevel`, which has no engine's terms, and the steps of [`create_level`](new-level.md) make a level with it. The template only says which mounted game to build for. The mode is `ConquestSmall0` unless another one is given, by the name of the map list.
 
 | What | How it is converted |
 | --- | --- |
-| Terrain | The heights of the tile in the middle, with a sample each metre. The ground looks like that of any new level |
+| Terrain | The heights of all tiles to the horizon, 4 km for Arica Harbor, with a sample each metre |
+| Ground | Each layer of the source goes to one of the layers of Operation Firestorm's terrain: base, grass, rock, loose or paved. They get textures of the source, and a tint gives each place the source's colour. The log shows the shares |
+| Roads | Decals on the ground, or above it for a bridge, with a paved and a dirt road shader and the texture that most roads of the kind have |
+| Water | The level surface of the source, drawn with the sea of Kharg Island |
+| Light, sky and fog | Those of the weather state that the level starts with, in a copy of Operation Firestorm's visual environment. The sky with its clouds is baked into a panorama. There is no baked indirect light: shade is lit by the sky and ground colours alone, so interiors are as light as shade outdoors |
+| Map | A picture from above with the ground, water, roads and buildings, for the minimap and the deploy screen |
 | Models | Static models with all their LODs and their collision. The parts that only a damaged model shows are left out |
 | Materials | BF3's `facadepreset1uv`, or `proppreset_alphatest` and `vegetationalphapreset` for what has holes, with the diffuse and normal texture of the source. [`MaterialReader`](../RimeLib.Toolkit.Frostbite1_5/MaterialReader.cs) runs the source's pixel shaders to find the texture that colours a material and its tint |
 | Conquest | The flags, bases, spawns, tickets and combat area of the source |
 | Vehicles | A growler or a VDV buggy for a quad bike in the combat area |
-| Left out | Destruction, water, light, effects, sounds, decals, roads, the land around the terrain, glass, graffiti and invisible walls. The log lists them |
+| Animations | Without those of the campaign, co-op, faces and voices, which take 320 MB, unless the last argument of the command, `All animations`, is `true` |
+| Left out | Destruction, effects, sounds, painted marks, grass and stones on the ground, the ground's physics materials, waves at the shore, glass, graffiti and invisible walls. The log lists them |
