@@ -60,6 +60,8 @@ public sealed record NewLevelReport
     /// <summary>The written files, relative to the output directory.</summary>
     public string[] Files { get; init; } = [];
 
+    public static string[] FilesOf(IEnumerable<string> p_Superbundles) => p_Superbundles.SelectMany(p_S => new[] { p_S + ".toc", p_S + ".sb" }).ToArray();
+
     public int Width { get; init; }
     public int Length { get; init; }
     public NewLevelMode[] Modes { get; init; } = [];
@@ -194,7 +196,8 @@ public static partial class NewLevel
         AddTerrain(s_Main, s_ChunkSb, p_Mounter, s_New, s_Parts, s_Spacing, p_Request, s_Ground, p_Log);
         if (p_Request.Images is { Length: > 0 })
             LevelBundle.AddMenuBundle(s_ChunkSb, p_Mounter, p_Request.Images, s_ChunkSuperbundle);
-        s_Warnings.AddRange(SuperbundleOutput.Write(s_ChunkSb, p_Output, s_ChunkSuperbundle));
+        var s_Chunks = SplitOutput.WriteTogether(s_ChunkSb, p_Output, s_ChunkSuperbundle);
+        s_Warnings.AddRange(s_Chunks.Warnings);
         s_Sb.WithBundle(s_Main.Build());
 
         var s_Prefabs = new Dictionary<string, IReadOnlyList<string>>();
@@ -216,8 +219,8 @@ public static partial class NewLevel
         {
             Level = s_Name,
             Superbundle = s_Superbundle,
-            Superbundles = [s_Superbundle, s_ChunkSuperbundle],
-            Files = [s_Superbundle + ".toc", s_Superbundle + ".sb", s_ChunkSuperbundle + ".toc", s_ChunkSuperbundle + ".sb"],
+            Superbundles = [s_Superbundle, ..s_Chunks.Superbundles],
+            Files = NewLevelReport.FilesOf([s_Superbundle, ..s_Chunks.Superbundles]),
             Width = p_Request.Width,
             Length = p_Request.Length,
             Modes = s_Modes,

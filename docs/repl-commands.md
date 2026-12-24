@@ -1119,6 +1119,12 @@ Make the listed objects disappear when nearby supporting geometry breaks.
 
 - `partitions` (text). The source partitions of the objects, separated by commas, e.g. objects/props/messageboard_01/messageboard_01.
 
+#### [`limit_textures <size>`](../RimeLib.Cmd/Commands/SbBuilding/LimitTexturesCommand.cs)
+
+Leave out the mips of converted textures that are larger than this.
+
+- `size` (integer). The most texels a side of a texture may have; 0 for no limit.
+
 #### [`translate_shaders [enabled=true]`](../RimeLib.Cmd/Commands/SbBuilding/TranslateShadersCommand.cs)
 
 Translate source G-buffer pixel shaders onto target substitutes. Finish with `add_translated_shaders`.
@@ -1203,11 +1209,13 @@ Remove the bundle from the superbundle.
 
 - `bundle` (text). The name of the bundle to remove.
 
-#### [`build [no_cas_refs=false]`](../RimeLib.Cmd/Commands/SbBuilding/BuildCommand.cs)
+#### [`build [no_cas_refs=false] [chunks] [limit=0]`](../RimeLib.Cmd/Commands/SbBuilding/BuildCommand.cs)
 
 Write the superbundle files and return to Base.
 
 - `no_cas_refs` (boolean). For a CAS build, embed all payloads instead of referring to the target catalog. Use for diagnostics.
+- `chunks` (text). Write the chunks into superbundles of this name of their own, such as `Win32/Chunks/MyLevel`, with the large mips of new textures, and split them and the bundles over as many as the limit takes. Without it, everything goes into one superbundle.
+- `limit` (integer). The most megabytes a file may have then. The default is 200, which a stock Venice Unleashed client can download. The build fails when a file is larger all the same.
 
 ## Bundle
 

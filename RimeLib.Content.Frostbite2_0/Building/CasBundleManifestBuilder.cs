@@ -265,10 +265,6 @@ namespace RimeLib.Content.Frostbite2_0.Building
                 if (IsNoncasMounted(s_Readable))
                 {
                     (s_ReadableSize, s_ChunkHash, s_ChunkInline) = GetStoredFrame(s_Readable);
-                    // The engine counts the range from the start of the stored chunk, inline or not. A non-cas
-                    // bundle holds only the range.
-                    if (s_RangeStart >= s_ReadableSize)
-                        throw new InvalidDataException($"The chunk {s_ChunkId} of bundle {m_Descriptor.BundleName} is only the end of one. A cas bundle needs the whole chunk.");
                 }
                 else if (IsFileBacked(s_Readable) && !s_ChunkId.HasCompressionFlag())
                 {
@@ -291,6 +287,28 @@ namespace RimeLib.Content.Frostbite2_0.Building
                 // The range counts stored bytes. A file or a memory chunk only knows its size before compression.
                 if (IsFileBacked(s_Readable))
                     s_RangeEnd = (int)s_ReadableSize;
+                // A non-cas bundle holds only the range of a chunk, which is counted from the start of the whole one. Here the
+                // engine counts it from the start of the stored bytes, and waits forever for a range that they do not
+                // reach. It places a compressed slice by the logical offset, and any other by the range's start, so the
+                // latter keeps its place behind zeroes.
+                if (s_RangeStart > 0 && s_RangeEnd > s_ReadableSize)
+                {
+                    var s_Slice = s_ChunkInline ?? ReadStoredFrame(s_Readable);
+                    if (s_ChunkId.HasCompressionFlag())
+                    {
+                        s_RangeStart = 0;
+                    }
+                    else
+                    {
+                        var s_Placed = new byte[s_RangeStart + s_Slice.Length];
+                        s_Slice.CopyTo(s_Placed, s_RangeStart);
+                        s_Slice = s_Placed;
+                    }
+
+                    (s_ReadableSize, s_ChunkHash, s_ChunkInline) = (s_Slice.Length, Sha1.FromData(s_Slice), s_Slice);
+                }
+
+                s_RangeEnd = (int)System.Math.Min(s_RangeEnd, s_ReadableSize);
 
                 // Copy the chunk meta if it exists
                 if (m_TextureMeta.TryGetValue(s_ChunkId, out var s_MetaData) || s_ChunkObject.TryGetMeta(out s_MetaData))
@@ -310,8 +328,8 @@ namespace RimeLib.Content.Frostbite2_0.Building
                 }
 
                 // The game lists a chunk's range exactly when it is a texture's, i.e. its meta names a
-                // first mip (all 6684 chunks of BF3's mp_subway).
-                var s_ShouldWriteEntry = m_Header.ChunkMeta![s_ChunkIndex].Payload.FirstMip != null;
+                // first mip (all 6684 chunks of BF3's mp_subway). A slice needs it whatever its meta says.
+                var s_ShouldWriteEntry = m_Header.ChunkMeta![s_ChunkIndex].Payload.FirstMip != null || s_RangeStart != 0 || s_LogicalOffset != 0;
 
                 m_Header.ChunkEntries![s_ChunkIndex] = new CasBundle.Chunk
                 {

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -9,6 +10,8 @@ using RimeLib.Cmd.Contexts;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Toolkit.Authoring;
+using RimeLib.Toolkit.Building;
+using BuildSuperbundle = RimeLib.Cmd.Commands.SbBuilding.BuildCommand;
 
 namespace RimeLib.Cmd.Commands.Base
 {
@@ -40,6 +43,15 @@ namespace RimeLib.Cmd.Commands.Base
         [CommandArgument(Description = "For a Bad Company 2 level: also bring the animations of the campaign, co-op, faces and voices, 320 MB, for when one is missing.", Optional = true)]
         public bool AllAnimations { get; set; }
 
+        [CommandArgument(Description = "Make a Venice Unleashed mod of this name in the output folder, which lists and mounts the superbundles; they go into its folder sb.", Optional = true)]
+        public string? Mod { get; set; }
+
+        [CommandArgument(Description = "What the mod calls the level in the game; its name by default.", Optional = true)]
+        public string? Title { get; set; }
+
+        [CommandArgument(Description = "The most texels a side of a converted Battlefield 4 texture may have, 2048 by default; -1 for no limit.", Optional = true)]
+        public int LargestTexture { get; set; }
+
         [CommandArgument(Description = "Comma-separated flags to raise by metres, where the target's pole would stand under a roof the source's comes out of, e.g. A=1.5.", Optional = true)]
         public string? Raise { get; set; }
 
@@ -47,9 +59,12 @@ namespace RimeLib.Cmd.Commands.Base
         {
             if (string.IsNullOrWhiteSpace(Source) || string.IsNullOrWhiteSpace(Template) || string.IsNullOrWhiteSpace(Output))
             {
-                p_Writer.WriteLine("usage: port_level <level> <template level> <output folder> [list] [mode] [setup] [all animations] [raise]");
+                p_Writer.WriteLine("usage: port_level <level> <template level> <output folder> [list] [mode] [setup] [all animations] [mod] [title] [largest texture] [raise]");
                 return false;
             }
+
+            if (!string.IsNullOrEmpty(Mod))
+                LevelMod.CheckName(Mod);
 
             var s_Base = (BaseContext)p_Context;
             (int Id, IEngineMounter Game) Holding(string p_Level, EngineType p_Engine) => s_Base.GetMounters()
@@ -75,7 +90,7 @@ namespace RimeLib.Cmd.Commands.Base
             var s_Watch = Stopwatch.StartNew();
             try
             {
-                s_Port = new LevelPortReader(s_Source, s_Base.PartitionsOf(s_Source).Reader, s_Target, s_Base.PartitionsOf(s_Target).Reader).Read(Source, Template, Mode ?? "TeamDeathmatch", string.IsNullOrWhiteSpace(Setup) ? null : Setup, p_Writer);
+                s_Port = new LevelPortReader(s_Source, s_Base.PartitionsOf(s_Source).Reader, s_Target, s_Base.PartitionsOf(s_Target).Reader).Read(Source, Template, Given(Mode) ?? "TeamDeathmatch", Given(Setup), p_Writer);
             }
             catch (InvalidDataException s_Ex)
             {
@@ -84,9 +99,11 @@ namespace RimeLib.Cmd.Commands.Base
             }
 
             p_Writer.WriteLine($"  took {s_Watch.Elapsed.TotalSeconds:0.0} s");
-            (s_Port.SourceGame, s_Port.TargetGame, s_Port.Raise) = (s_SourceId, s_TargetId, Raise);
+            (s_Port.SourceGame, s_Port.TargetGame, s_Port.Raise) = (s_SourceId, s_TargetId, Given(Raise));
+            if (LargestTexture != 0)
+                s_Port.LargestTexture = System.Math.Max(0, LargestTexture);
             var s_Context = p_Context;
-            foreach (var s_Command in s_Port.Steps(Output))
+            foreach (var s_Command in s_Port.Steps(Superbundles))
             {
                 var s_Line = CommandUtils.Format(s_Command);
                 p_Writer.WriteLine($"> {s_Line}");
@@ -102,12 +119,30 @@ namespace RimeLib.Cmd.Commands.Base
                     return false;
                 }
 
+                if (s_Command is BuildSuperbundle s_Build)
+                    WriteMod(s_Port.Target, (Given(Mode) ?? "TeamDeathmatch").TrimEnd('0') + "0", s_Build.Written, p_Writer);
+
                 // What a long step leaves behind is given back before the next one, which may need as much.
                 if (s_Watch.Elapsed.TotalSeconds > 5)
                     GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, true, true);
             }
 
             return true;
+        }
+
+        private static string? Given(string? p_Argument) => string.IsNullOrWhiteSpace(p_Argument) ? null : p_Argument;
+
+        /// <summary>The folder of the superbundles.</summary>
+        private string Superbundles => string.IsNullOrEmpty(Mod) ? Output! : Path.Join(Output, "sb");
+
+        private void WriteMod(string p_Level, string p_Mode, IReadOnlyList<string> p_Superbundles, TextWriter p_Writer)
+        {
+            if (string.IsNullOrEmpty(Mod))
+                return;
+
+            var s_Name = p_Level[(p_Level.LastIndexOf('/') + 1)..];
+            new LevelMod(Mod, p_Level, Given(Title) ?? s_Name, [p_Mode], p_Superbundles).Write(Output!);
+            p_Writer.WriteLine($"Mod {Mod}: ModList.txt '{Mod}', MapList.txt '{s_Name} {p_Mode} 1'.");
         }
 
         /// <summary>Makes a new level with the ground, models and places of a level whose engine shares no formats with this one.</summary>
@@ -128,18 +163,20 @@ namespace RimeLib.Cmd.Commands.Base
                 if (List)
                     return true;
 
+                var s_Mode = Given(Mode) ?? "ConquestSmall0";
                 var s_Report = CreateLevelCommand.Create(p_Base, p_Target, new NewLevelRequest
                 {
                     Id = AssetIds.For("port_level", s_Level.Name),
                     Level = s_Level.Name,
                     Width = s_Level.Ground.Size - c_Edge,
                     Length = s_Level.Ground.Size - c_Edge,
-                    Modes = [Mode ?? "ConquestSmall0"],
+                    Modes = [s_Mode],
                     AllAnimations = AllAnimations,
                     Import = s_Level,
-                }, Output!, p_Writer);
+                }, Superbundles, p_Writer);
                 foreach (var s_Warning in s_Report.Warnings)
                     p_Writer.WriteLine($"Warning: {s_Warning}");
+                WriteMod(s_Report.Level!, s_Mode, s_Report.Superbundles, p_Writer);
                 p_Writer.WriteLine($"Built {s_Report.Level} in {s_Report.Seconds} s: {string.Join(", ", s_Report.Files)}");
                 return true;
             }

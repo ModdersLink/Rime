@@ -337,11 +337,12 @@ public static class HkPhysicsBuilder
             },
         };
 
+        var s_Scales = new List<Vector3> { Vector3.One };
         foreach (var s_Group in p_Leaves.GroupBy(p_L => p_L.Instance!).OrderBy(p_G => p_G.Key.Index))
         {
             var s_Instance = s_Group.Key;
             var s_Rotation = s_Instance.Placement.Rotation ?? Quaternion.CreateFromRotationMatrix(RotationMatrix(s_Instance.Placement));
-            var s_Scale = hkpPlacement.FromQsTransform(Vector3.Zero, Quaternion.Identity, Snapped(s_Instance.Placement.Scale));
+            var s_Scale = hkpPlacement.FromQsTransform(Vector3.Zero, Quaternion.Identity, Snapped(s_Instance.Placement.Scale, s_Scales));
 
             var s_Children = new List<HkpConvexShape>();
             foreach (var s_Leaf in s_Group)
@@ -376,12 +377,26 @@ public static class HkPhysicsBuilder
         return Mopp(s_Mesh, s_Primitives);
     }
 
-    /// <summary>How far from one a scale is still rounding, which would otherwise keep instances from sharing children.</summary>
+    /// <summary>
+    /// How far apart, relative to their size, two scales are still the same one with other rounding, which would otherwise
+    /// keep instances from sharing children: 293 rocks of 294 hulls in about 80 sizes would be 76,000 shapes.
+    /// </summary>
     private const float c_ScaleTolerance = 1e-4f;
 
-    private static Vector3 Snapped(Vector3 p_Scale) => new(Snapped(p_Scale.X), Snapped(p_Scale.Y), Snapped(p_Scale.Z));
+    /// <summary>The scale that an earlier instance has with other rounding, or the scale itself, which is added.</summary>
+    private static Vector3 Snapped(Vector3 p_Scale, List<Vector3> p_Known)
+    {
+        foreach (var s_Known in p_Known)
+        {
+            var s_Difference = Vector3.Abs(p_Scale - s_Known);
+            var s_Allowed = Vector3.Abs(s_Known) * c_ScaleTolerance;
+            if (s_Difference.X <= s_Allowed.X && s_Difference.Y <= s_Allowed.Y && s_Difference.Z <= s_Allowed.Z)
+                return s_Known;
+        }
 
-    private static float Snapped(float p_Scale) => MathF.Abs(p_Scale - 1) < c_ScaleTolerance ? 1 : p_Scale;
+        p_Known.Add(p_Scale);
+        return p_Scale;
+    }
 
     /// <summary>The rotation of a placement given by its columns, for one that carries no quaternion.</summary>
     private static Matrix4x4 RotationMatrix(hkpPlacement p_Placement)

@@ -24,6 +24,8 @@ namespace RimeLib.Content.Frostbite2_0.Building
 
         public IReadOnlyList<string> Warnings => m_Warnings;
 
+        public IReadOnlyList<long> BundleSizes => m_Bundles.Select(p_B => (long)p_B.Size).ToList();
+
         public void Serialize(SuperbundleDescriptor p_Descriptor, Stream p_OutputSbStream, Stream p_OutputTocStream)
         {
             // Re-initialize everything.

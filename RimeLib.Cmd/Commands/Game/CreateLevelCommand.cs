@@ -59,8 +59,10 @@ namespace RimeLib.Cmd.Commands.Game
                 }
 
                 using var s_Cache = PartitionCache.Begin();
-                RunSteps(p_Base, Steps(s_Report, s_Prefabs, s_Ground, s_Assets, s_Id, s_Engine, p_Output, p_Request.AllAnimations), p_Writer);
-                return s_Report with { Seconds = System.Math.Round(s_Watch.Elapsed.TotalSeconds, 1) };
+                var s_Steps = Steps(s_Report, s_Prefabs, s_Ground, s_Assets, s_Id, s_Engine, p_Output, p_Request.AllAnimations).ToArray();
+                RunSteps(p_Base, s_Steps, p_Writer);
+                var s_Superbundles = s_Steps.OfType<BuildSuperbundle>().SelectMany(p_Step => p_Step.Written).Concat(s_Report.Superbundles.Skip(1)).ToArray();
+                return s_Report with { Superbundles = s_Superbundles, Files = NewLevelReport.FilesOf(s_Superbundles), Seconds = System.Math.Round(s_Watch.Elapsed.TotalSeconds, 1) };
             }
             finally
             {
@@ -136,7 +138,7 @@ namespace RimeLib.Cmd.Commands.Game
             yield return new AddShaderTexturesCommand { Name = s_Shaders, Partition = "*", Id = p_Id };
             yield return new DeriveRegistryContainerCommand { Partition = s_Level, Id = p_Id };
             yield return new BuildBundleContent();
-            yield return new BuildSuperbundle();
+            yield return new BuildSuperbundle { Chunks = $"Win32/Chunks/{p_Level.Level[(p_Level.Level.LastIndexOf('/') + 1)..]}_Mips" };
         }
     }
 }

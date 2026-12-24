@@ -945,12 +945,23 @@ namespace RimeLib.Cmd
             {
                 // Streaming groups are the target game's, so a texture of a group it lacks gets the nearest it has.
                 var (_, s_Fitted) = MountedTextures.Fit(m_Closure.m_Mounter, p_Name, p_Variant.ReadAll(), TextureFrom, TextureTo,
-                    m_Closure.m_Sb.TextureGroups.Value);
-                var s_Written = TextureTo.Encode(s_Fitted, p_Target);
+                    m_Closure.m_Sb.TextureGroups.Value, m_Closure.m_Sb.LargestTexture);
                 if (s_Fitted.ChunkId == GUID.Empty)
-                    return (s_Written.Header, s_Written.Meta, []);
+                {
+                    var s_Whole = TextureTo.Encode(s_Fitted, p_Target);
+                    return (s_Whole.Header, s_Whole.Meta, []);
+                }
 
-                return (s_Written.Header, s_Written.Meta, [(s_Fitted.ChunkId, Chunk(s_Fitted.ChunkId, s_Written.Chunk.Length > 0 ? s_Written.Chunk : null, p_Target))]);
+                // The engine takes a chunk for compressed by its id alone. The source leaves some large ones uncompressed.
+                var s_Source = s_Fitted.ChunkId;
+                if (!s_Source.HasCompressionFlag())
+                {
+                    s_Fitted.ChunkId = new GUID(s_Source.ToString());
+                    s_Fitted.ChunkId.SetCompressionFlag(true);
+                }
+
+                var s_Written = TextureTo.Encode(s_Fitted, p_Target);
+                return (s_Written.Header, s_Written.Meta, [(s_Fitted.ChunkId, Chunk(s_Source, s_Written.Chunk.Length > 0 ? s_Written.Chunk : null, p_Target))]);
             }
 
             /// <summary>
@@ -1841,9 +1852,12 @@ namespace RimeLib.Cmd
         /// <summary>Whether the bundle is the superbundle's shared conversion bundle, whose converted content the later ones reference.</summary>
         private bool SharesConversions => string.Equals(m_Sb.SharedConversionBundle, m_Context.BundleName, StringComparison.OrdinalIgnoreCase);
 
-        /// <summary>The string with a leading name to move put under its new name.</summary>
-        private string Moved(string p_String) =>
-            MoreMoves.Prepend(m_Move ?? ("", "")).FirstOrDefault(p_M => p_M.From.Length > 0 && p_String.StartsWith(p_M.From, StringComparison.OrdinalIgnoreCase))
-                is { From: not null } s_Move ? s_Move.To + p_String[s_Move.From.Length..] : p_String;
+        /// <summary>The string with a leading name to move put under its new name. A name without a slash at its end is a whole one: what only begins like it stays.</summary>
+        private string Moved(string p_String) => Moved(p_String, MoreMoves.Prepend(m_Move ?? ("", "")));
+
+        internal static string Moved(string p_String, IEnumerable<(string From, string To)> p_Moves) =>
+            p_Moves.Where(p_M => p_M.From.Length > 0 && p_String.StartsWith(p_M.From, StringComparison.OrdinalIgnoreCase)
+                    && (p_M.From[^1] == '/' || p_String.Length == p_M.From.Length || p_String[p_M.From.Length] == '/'))
+                .OrderByDescending(p_M => p_M.From.Length).FirstOrDefault() is { From: not null } s_Move ? s_Move.To + p_String[s_Move.From.Length..] : p_String;
     }
 }
