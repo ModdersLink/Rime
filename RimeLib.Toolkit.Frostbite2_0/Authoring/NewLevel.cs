@@ -29,6 +29,8 @@ public class NewLevel : INewLevel
         Named: ["systems/terrain/grey50percentrgb", "systems/terrain/grey50percentdxt1", "systems/terrain/noisetexture2d", "systems/decalvolume/projectionidlookup"],
         Superbundles: ["win32/globals", "win32/weapons"],
         Weapons: ["animations/antanimations/", "weapon_shaderstateassets/"],
+        // The scenes, faces and voices of the campaign and of co-op take 320 MB, and the game's own multiplayer levels lack them.
+        Unused: ["animations/antanimations/b_sp", "animations/antanimations/b_coop", "animations/antanimations/b_faceposer_sp", "animations/antanimations/b_vo_"],
         Bundles: ["Settings_Win32", "GameConfigLight_Win32", "UiPlaying", "UiEndOfRound", "UiPreEndOfRound", "UiLoadingMp", "UiLoadingSp", "Loading_Music"]);
 
     public GeneratedResource Terrain(string p_Terrain) =>

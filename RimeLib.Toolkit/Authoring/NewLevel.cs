@@ -73,8 +73,9 @@ public sealed record NewLevelReport
 /// <param name="Named">The partitions the engine asks a level for by their names, so nothing in it refers to them.</param>
 /// <param name="Superbundles">The superbundles that the game loads with every level.</param>
 /// <param name="Weapons">The prefixes of the weapon partitions that the game leaves to the bundle of each level.</param>
+/// <param name="Unused">The prefixes of what no level of several players needs. The list of all animations names it.</param>
 /// <param name="Bundles">The ends of the names of its bundles that every level has: settings, screens and music.</param>
-public sealed record NewLevelTemplate(string Level, string Terrain, IReadOnlyList<string> Named, IReadOnlyList<string> Superbundles, IReadOnlyList<string> Weapons, IReadOnlyList<string> Bundles);
+public sealed record NewLevelTemplate(string Level, string Terrain, IReadOnlyList<string> Named, IReadOnlyList<string> Superbundles, IReadOnlyList<string> Weapons, IReadOnlyList<string> Unused, IReadOnlyList<string> Bundles);
 
 /// <summary>What the partitions of a new level are made from.</summary>
 /// <param name="Name">The level, e.g. Levels/MyMap/MyMap.</param>

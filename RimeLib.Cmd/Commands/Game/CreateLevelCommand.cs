@@ -92,15 +92,16 @@ namespace RimeLib.Cmd.Commands.Game
             var s_Main = p_Level.Superbundle!;
             var s_Level = p_Level.Level!.ToLowerInvariant();
             var s_Shaders = s_Level + "/shaderdb";
+            var s_Unused = string.Join(",", s_Template.Unused);
 
             yield return new BuildSbCommand { Name = s_Main, Engine = p_Engine, Cas = true, OutputPath = new DirectoryInfo(p_Output), Target = p_Id };
 
             yield return new BuildBundleCommand { Bundle = s_Main };
             foreach (var s_Superbundle in s_Template.Superbundles)
                 yield return new AddDependencySuperbundleCommand { Name = s_Superbundle };
-            yield return new ReferenceExistingPartitionCommand { Name = s_Level, Id = p_Id };
+            yield return new ReferenceExistingPartitionCommand { Name = s_Level, Id = p_Id, SkipPrefixes = s_Unused };
             foreach (var s_Name in s_Template.Named.Concat(p_Assets))
-                yield return new ReferenceExistingPartitionCommand { Name = s_Name, Id = p_Id };
+                yield return new ReferenceExistingPartitionCommand { Name = s_Name, Id = p_Id, SkipPrefixes = s_Unused };
             yield return new BuildMaterialGridCommand { Partition = p_Level.Level + "/MaterialGrid_Win32/Grid", Materials = "all", Id = p_Id, Level = s_Level };
             yield return new ReferenceBundlePartitionsCommand { Bundle = "win32/" + s_Template.Level, Prefixes = string.Join(",", s_Template.Weapons), Id = p_Id };
             foreach (var s_Mode in p_Level.Modes)
@@ -114,9 +115,9 @@ namespace RimeLib.Cmd.Commands.Game
                 yield return new AddDependencyBundleCommand { Name = s_Main };
                 foreach (var s_Superbundle in s_Template.Superbundles)
                     yield return new AddDependencySuperbundleCommand { Name = s_Superbundle };
-                yield return new ReferenceExistingPartitionCommand { Name = s_Mode.Partition, Id = p_Id };
+                yield return new ReferenceExistingPartitionCommand { Name = s_Mode.Partition, Id = p_Id, SkipPrefixes = s_Unused };
                 foreach (var s_Prefab in p_Prefabs[s_Mode.Bundle])
-                    yield return new ReferenceExistingPartitionCommand { Name = s_Prefab, Id = p_Id };
+                    yield return new ReferenceExistingPartitionCommand { Name = s_Prefab, Id = p_Id, SkipPrefixes = s_Unused };
                 yield return new BuildMeshVariationDbCommand { Partition = s_Mode.Partition, Id = p_Id };
                 yield return new CollectDrawnShadersCommand { Id = p_Id };
                 yield return new DeriveRegistryContainerCommand { Partition = s_Mode.Partition, Id = p_Id };
