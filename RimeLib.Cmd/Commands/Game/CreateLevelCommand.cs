@@ -24,26 +24,30 @@ namespace RimeLib.Cmd.Commands.Game
         protected override string GetReportPath(string p_Output) =>
             Path.Combine(Path.GetDirectoryName(Path.GetFullPath(Input!))!, "create_level.json");
 
-        protected override object Run(GameContext p_Game, NewLevelRequest p_Request, string p_Output, TextWriter p_Writer)
+        protected override object Run(GameContext p_Game, NewLevelRequest p_Request, string p_Output, TextWriter p_Writer) =>
+            Create((BaseContext)p_Game.Parent!, p_Game.GetMounter(), p_Request, p_Output, p_Writer);
+
+        /// <summary>Makes the level from the game that the mounter has, and writes its superbundles under the folder.</summary>
+        /// <exception cref="BuildException">The request or the game does not have what the level needs.</exception>
+        internal static NewLevelReport Create(BaseContext p_Base, IEngineMounter p_Game, NewLevelRequest p_Request, string p_Output, TextWriter p_Writer)
         {
             var s_Watch = Stopwatch.StartNew();
-            var s_Base = (BaseContext)p_Game.Parent!;
-            var s_Engine = p_Game.GetMounter().GetEngineType();
+            var s_Engine = p_Game.GetEngineType();
 
             // The content of a level comes from everywhere in the game, which stays mounted without the level.
-            var s_Path = p_Game.GetMounter().GetGamePath();
-            var s_Mounter = s_Base.Kept($"{s_Path}\n{s_Engine}", () =>
+            var s_Path = p_Game.GetGamePath();
+            var s_Mounter = p_Base.Kept($"{s_Path}\n{s_Engine}", () =>
             {
                 var s_Whole = EngineInterfaceRegistry.Create<IEngineMounter>(s_Engine);
                 s_Whole.Mount(s_Path, true, s_Engine).GetAwaiter().GetResult();
                 return s_Whole;
             }).Mounter.Copy();
-            var s_Id = s_Base.RegisterMounter(s_Mounter);
+            var s_Id = p_Base.RegisterMounter(s_Mounter);
             var s_Folder = Directory.CreateTempSubdirectory("rime_level_");
 
             try
             {
-                var s_Partitions = s_Base.PartitionsOf(s_Mounter);
+                var s_Partitions = p_Base.PartitionsOf(s_Mounter);
                 var s_Assets = (p_Request.Assets ?? []).Select(p_Asset => s_Mounter.TryGetPartitionByGuid(AssetIds.Reference(p_Asset), out var s_Name, out _)
                     ? s_Name
                     : throw new BuildException(BuildError.InvalidInput, $"The game has no partition {p_Asset}.", Field: "assets")).ToList();
@@ -55,12 +59,12 @@ namespace RimeLib.Cmd.Commands.Game
                 }
 
                 using var s_Cache = PartitionCache.Begin();
-                RunSteps(s_Base, Steps(s_Report, s_Prefabs, s_Assets, s_Id, s_Engine, p_Output), p_Writer);
+                RunSteps(p_Base, Steps(s_Report, s_Prefabs, s_Assets, s_Id, s_Engine, p_Output), p_Writer);
                 return s_Report with { Seconds = System.Math.Round(s_Watch.Elapsed.TotalSeconds, 1) };
             }
             finally
             {
-                s_Base.DeregisterMounter(s_Id);
+                p_Base.DeregisterMounter(s_Id);
                 s_Folder.Delete(true);
             }
         }
