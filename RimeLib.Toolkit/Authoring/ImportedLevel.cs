@@ -93,18 +93,66 @@ public sealed record ImportedDecal(DecalKind Kind, string Texture, ImportedDecal
 public sealed record ImportedWater(float Height, Vector2[] Vertices, int[] Indices);
 
 /// <param name="Lods">From the finest. The materials of all of them are indices into <paramref name="Materials"/>.</param>
-/// <param name="Collision">What the world collides with, in the space of the model. None for a model that is only seen.</param>
+/// <param name="Collision">What the world collides with, in the space of the model. None for a model that is only seen.
+/// The user data of a shape is the number of its piece, and its material a <see cref="SurfaceKind"/> or 0 for that of the piece.</param>
+/// <param name="Pieces">One for a model that is always whole.</param>
+/// <param name="Destruction">None for a model that does not break.</param>
 public sealed record ImportedModel(string Name, IReadOnlyList<ImportedMaterial> Materials, IReadOnlyList<IReadOnlyList<ImportedSubset>> Lods,
-    IReadOnlyList<hkpCollisionShape> Collision);
+    IReadOnlyList<hkpCollisionShape> Collision, IReadOnlyList<ImportedPiece> Pieces, ImportedDestruction? Destruction = null)
+{
+    /// <summary>The subsets of a LOD that are seen before anything is destroyed.</summary>
+    public IEnumerable<ImportedSubset> Whole(int p_Lod)
+    {
+        if (Destruction == null)
+            return Lods[p_Lod];
+
+        var s_Shown = Destruction.Parts.Select(p_Part => p_Part.States[0].Piece).ToHashSet();
+        return Lods[p_Lod].Where(p_Subset => s_Shown.Contains(p_Subset.Piece));
+    }
+}
+
+/// <summary>What something is made of, for how it sounds, what bullets do to it and what flies around when it breaks.</summary>
+public enum SurfaceKind
+{
+    Unknown,
+    Concrete,
+    Brick,
+    Stone,
+    Wood,
+    Metal,
+    Wire,
+    Glass,
+    Soil,
+    Dust,
+}
+
+/// <summary>A piece of a model that is shown and collided with, or not, as a whole.</summary>
+/// <param name="Surface">What it breaks like. A wall of metal sheets may take as much as one of bricks, so its shapes can be of something else.</param>
+public sealed record ImportedPiece(string Name, SurfaceKind Surface);
+
+/// <summary>How a model breaks: its parts, and which of them hold each other.</summary>
+public sealed record ImportedDestruction(IReadOnlyList<ImportedPart> Parts, IReadOnlyList<(int First, int Second)> Links);
+
+/// <param name="States">From the intact one to the one with no health left. Only one for a part that does not break.</param>
+/// <param name="IsSupported">Whether it stands on its own. The other parts of a model with links fall with what they are linked to.</param>
+/// <param name="IsFragile">Whether nothing can stand on it.</param>
+public sealed record ImportedPart(string Name, IReadOnlyList<ImportedPartState> States, bool IsSupported, bool IsFragile);
+
+/// <param name="Health">The health in percent at which the part comes into the state.</param>
+/// <param name="Piece">What is left of the part, if anything is.</param>
+/// <param name="Debris">What flies around when the part comes into the state.</param>
+public sealed record ImportedPartState(float Health, int? Piece, IReadOnlyList<SurfaceKind> Debris);
 
 /// <summary>The triangles of a LOD that are drawn with one material.</summary>
 /// <param name="TexCoords">Where the vertices are on the material's textures.</param>
-public sealed record ImportedSubset(int Material, Vector3[] Positions, Vector3[] Normals, Vector2[] TexCoords, int[] Indices);
+/// <param name="Piece">The piece of the model that they are of.</param>
+public sealed record ImportedSubset(int Material, Vector3[] Positions, Vector3[] Normals, Vector2[] TexCoords, int[] Indices, int Piece = 0);
 
 /// <param name="Diffuse">The texture with the colour, and with the alpha of an alpha tested material. None for one of a single colour.</param>
 /// <param name="Normal">The texture with the normals: the x is the red times the alpha, the y is the green.</param>
 /// <param name="Tint">What the linear colour of the texture is multiplied by.</param>
-public sealed record ImportedMaterial(string Name, string? Diffuse, string? Normal, Vector3 Tint, bool IsAlphaTested, bool IsTwoSided);
+/// <param name="IsGlass">Whether it is seen through. The engine draws it as glass of its own.</param>
+public sealed record ImportedMaterial(string Name, string? Diffuse, string? Normal, Vector3 Tint, bool IsAlphaTested, bool IsTwoSided, bool IsGlass = false);
 
 /// <param name="Model">An index into the level's models.</param>
 public sealed record ImportedPlacement(string Id, int Model, Matrix4x4 Transform);

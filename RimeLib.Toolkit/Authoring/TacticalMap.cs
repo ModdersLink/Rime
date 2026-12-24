@@ -85,7 +85,7 @@ public static class TacticalMap
         {
             var s_Model = p_Level.Models[s_Placement.Model];
             var s_Brightness = s_Areas[s_Placement.Model] < c_BuildingArea ? c_Prop : c_Roof;
-            foreach (var s_Subset in s_Model.Lods.Count == 0 ? [] : s_Model.Lods[^1])
+            foreach (var s_Subset in s_Model.Lods.Count == 0 ? [] : s_Model.Whole(s_Model.Lods.Count - 1))
             {
                 // Leaves, fences and wires would only clutter the map.
                 if (s_Model.Materials[s_Subset.Material].IsAlphaTested)
@@ -118,7 +118,7 @@ public static class TacticalMap
     /// <summary>The square metres of the box around a model, seen from above.</summary>
     private static float Area(ImportedModel p_Model)
     {
-        var s_Points = (p_Model.Lods.Count == 0 ? [] : p_Model.Lods[^1]).SelectMany(p_S => p_S.Positions).ToList();
+        var s_Points = (p_Model.Lods.Count == 0 ? [] : p_Model.Whole(p_Model.Lods.Count - 1)).SelectMany(p_S => p_S.Positions).ToList();
         return s_Points.Count == 0 ? 0 : (s_Points.Max(p_P => p_P.X) - s_Points.Min(p_P => p_P.X)) * (s_Points.Max(p_P => p_P.Z) - s_Points.Min(p_P => p_P.Z));
     }
 

@@ -30,6 +30,7 @@ public sealed record MeshPart(string Id,
 /// Joints, the animation build's joint map: unweighted parts follow its reference joint. A composite mesh draws each part under the part index of its position in Parts.
 /// A reticle is a rigid mesh that is drawn only as a transparent one.
 /// </summary>
+/// <param name="TransparentSlots">The material slots of glass, which is drawn over what is solid and throws no shadow.</param>
 public sealed record MeshInput(string Name, IReadOnlyList<MeshPart> Parts, IReadOnlyList<string> SlotNames,
-    MeshKind Kind = MeshKind.Rigid, JointMap? Joints = null, bool IsReticle = false);
+    MeshKind Kind = MeshKind.Rigid, JointMap? Joints = null, bool IsReticle = false, IReadOnlySet<int>? TransparentSlots = null);
 

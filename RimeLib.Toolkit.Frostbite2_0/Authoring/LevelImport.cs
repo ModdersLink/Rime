@@ -34,6 +34,9 @@ public class LevelImport : ILevelImport
     /// <summary>The same seen from both sides.</summary>
     const string c_TwoSided = "objects/vegetation/shaders/vegetationalphapreset";
 
+    /// <summary>Glass that takes nothing from the material.</summary>
+    const string c_Glass = "objects/shaders/proppreset_glass";
+
     /// <summary>Metres and pixels of a side of the picture for the map, as most levels of the game have it.</summary>
     const int c_MapSize = 2048;
 
@@ -58,6 +61,7 @@ public class LevelImport : ILevelImport
         }).ToList();
         p_Log.WriteLine($"Wrote {s_Blueprints.Count} models with {s_Writer.Lods} LODs, {s_Writer.MeshBytes / 1e6:0.0} MB of vertices and indices, " +
                         $"{s_Writer.Textures} textures, {s_Writer.TextureBytes / 1e6:0.0} MB, and {s_Writer.Collisions} collisions, {s_Writer.CollisionBytes / 1e6:0.0} MB. " +
+                        $"{s_Writer.Breakable} of them break, in {s_Writer.BreakableParts} parts. " +
                         $"{s_Placements.Count} are placed.");
 
         foreach (var s_Vehicle in p_Level.Vehicles)
@@ -131,6 +135,7 @@ public class LevelImport : ILevelImport
     {
         readonly MeshSetCodec m_MeshCodec = new();
         readonly HavokObjectModel m_Havok = new();
+        readonly Surfaces m_Surfaces = new(p_Mounter);
         readonly Dictionary<string, (GUID, GUID)> m_References = new();
         readonly Dictionary<string, CtrRef<TextureBaseAsset>> m_Textures = new();
         readonly MeshVariationDatabase m_Variations = new();
@@ -139,6 +144,8 @@ public class LevelImport : ILevelImport
         public int Lods { get; private set; }
         public int Textures { get; private set; }
         public int Collisions { get; private set; }
+        public int Breakable { get; private set; }
+        public int BreakableParts { get; private set; }
         public long MeshBytes { get; private set; }
         public long TextureBytes { get; private set; }
         public long CollisionBytes { get; private set; }
@@ -164,6 +171,13 @@ public class LevelImport : ILevelImport
             Mesh(s_Asset, p_Model);
 
             var s_Blueprint = AssetPartitions.Blueprint(s_Asset, Physics(s_Asset, p_Model), null);
+            if (p_Model.Destruction != null)
+            {
+                Authoring.BreakableParts.Apply(s_Blueprint, s_Asset, p_Model, Bounds(p_Model), Reference);
+                Breakable++;
+                BreakableParts += p_Model.Destruction.Parts.Count(p_P => p_P.States.Count > 1);
+            }
+
             p_Bundle.WithPartition(AssetPartitions.Encode(s_Blueprint));
             return new LevelBlueprint
             {
@@ -196,10 +210,12 @@ public class LevelImport : ILevelImport
 
             var s_Partition = new DatabasePartition { Name = s_Name, PartitionGuid = AssetIds.For(p_Asset.Id, "mesh"), PrimaryInstanceGuid = AssetIds.For(p_Asset.Id, "rigid") };
             var (s_LodGroup, s_LodGroupRoot) = Reference(AssetPartitions.c_PropLodGroup);
-            var s_Mesh = new RigidMeshAsset
-            {
-                Name = p_Asset.MeshName, NameHash = RimeLib.Frostbite.Utils.HashQuickLowerCase(p_Asset.MeshName), LodGroup = new(s_LodGroup, s_LodGroupRoot), LodScale = 1, CullScale = 1
-            };
+            MeshAsset s_Mesh = p_Model.Destruction == null ? new RigidMeshAsset() : new CompositeMeshAsset();
+            s_Mesh.Name = p_Asset.MeshName;
+            s_Mesh.NameHash = RimeLib.Frostbite.Utils.HashQuickLowerCase(p_Asset.MeshName);
+            s_Mesh.LodGroup = new(s_LodGroup, s_LodGroupRoot);
+            s_Mesh.LodScale = 1;
+            s_Mesh.CullScale = 1;
             s_Partition.InstanceMap.Add(s_Partition.PrimaryInstanceGuid, s_Mesh);
 
             var s_Entry = new MeshVariationDatabaseEntry { Mesh = new(s_Partition.PartitionGuid, s_Partition.PrimaryInstanceGuid) };
@@ -232,14 +248,17 @@ public class LevelImport : ILevelImport
         {
             const int c_Alignment = 16;
             var s_Slots = p_Model.Materials.Select(p_M => p_M.Name).ToArray();
+            var s_Glass = p_Model.Materials.Index().Where(p_M => p_M.Item.IsGlass).Select(p_M => p_M.Index).ToHashSet();
             var s_Lods = new List<MeshLodModel>();
             var s_Data = new MemoryStream();
             MeshSetModel? s_First = null;
             foreach (var s_Subsets in p_Model.Lods.Take(m_MeshCodec.MaxLodCount))
             {
-                var s_Parts = s_Subsets.Select((p_S, i) => new MeshPart($"{i}", Floats(p_S.Positions), Floats(p_S.Normals.Select(Facing).ToArray()), Floats(p_S.TexCoords),
-                    p_S.Indices, Enumerable.Repeat(p_S.Material, p_S.Indices.Length / 3).ToArray())).ToList();
-                var s_Built = MeshBuilder.Build(new MeshInput(p_Name, s_Parts, s_Slots), m_MeshCodec);
+                // A composite mesh numbers its parts, so there is one for each piece.
+                var s_Parts = p_Model.Destruction == null
+                    ? s_Subsets.Select((p_S, i) => Part($"{i}", [p_S])).ToList()
+                    : p_Model.Pieces.Select((p_Piece, i) => Part(p_Piece.Name, s_Subsets.Where(p_S => p_S.Piece == i).ToList())).ToList();
+                var s_Built = MeshBuilder.Build(new MeshInput(p_Name, s_Parts, s_Slots, p_Model.Destruction == null ? MeshKind.Rigid : MeshKind.Composite, TransparentSlots: s_Glass), m_MeshCodec);
                 s_First ??= s_Built;
                 var s_LodName = $"{p_Name}_lod{s_Lods.Count}";
                 s_Lods.Add(s_Built.Lods[0] with
@@ -257,6 +276,32 @@ public class LevelImport : ILevelImport
             return s_First! with { Lods = s_Lods, EmbeddedData = s_Data.ToArray() };
         }
 
+        static MeshPart Part(string p_Name, IReadOnlyList<ImportedSubset> p_Subsets)
+        {
+            var s_Indices = new List<int>();
+            var s_First = 0;
+            foreach (var s_Subset in p_Subsets)
+            {
+                s_Indices.AddRange(s_Subset.Indices.Select(p_I => p_I + s_First));
+                s_First += s_Subset.Positions.Length;
+            }
+
+            return new MeshPart(p_Name, Floats(p_Subsets.SelectMany(p_S => p_S.Positions).ToArray()), Floats(p_Subsets.SelectMany(p_S => p_S.Normals.Select(Facing)).ToArray()),
+                Floats(p_Subsets.SelectMany(p_S => p_S.TexCoords).ToArray()), s_Indices.ToArray(), p_Subsets.SelectMany(p_S => Enumerable.Repeat(p_S.Material, p_S.Indices.Length / 3)).ToArray());
+        }
+
+        /// <summary>The box around each piece as it is seen, or as it is collided with if that is all it is.</summary>
+        static List<(Vector3 Min, Vector3 Max)> Bounds(ImportedModel p_Model)
+        {
+            var s_Seen = p_Model.Lods[0].ToLookup(p_S => p_S.Piece);
+            var s_Solid = p_Model.Collision.ToLookup(p_S => (int)p_S.UserData);
+            return p_Model.Pieces.Select((_, i) =>
+            {
+                var s_Points = s_Seen[i].SelectMany(p_S => p_S.Positions).ToList();
+                return s_Points.Count > 0 ? (s_Points.Aggregate(Vector3.Min), s_Points.Aggregate(Vector3.Max)) : s_Solid[i].Any() ? Bounds(s_Solid[i].ToList()) : default;
+            }).ToList();
+        }
+
         /// <summary>A few vertices of thin triangles have no normal.</summary>
         static Vector3 Facing(Vector3 p_Normal) => p_Normal.LengthSquared() > 1e-8f ? p_Normal : Vector3.UnitY;
 
@@ -268,35 +313,56 @@ public class LevelImport : ILevelImport
                 return null;
 
             var s_Collision = p_Model.Collision.Select(Solid).Where(p_S => p_S.Kind != "mesh" || p_S.Indices.Count > 0).ToList();
-            var (s_Min, s_Max) = Bounds(s_Collision);
-            var s_Data = m_Havok.Write(s_Collision, s_Min, s_Max);
-            var (s_Shapes, s_Leaves) = (Count(s_Collision), Count(m_Havok.Leaves(s_Data)));
-            if (s_Shapes != s_Leaves)
-                throw new BuildException(BuildError.ReadbackFailed, $"The collision of {p_Asset.Name} has {s_Shapes} but reads back with {s_Leaves}.");
+            if (s_Collision.Count == 0)
+                return null;
+
+            // How a part breaks is a matter of the piece, how it sounds one of the shape.
+            var s_Breaks = (p_Model.Destruction?.Parts.Where(p_P => p_P.States.Count > 1).SelectMany(p_P => p_P.States.Select(p_S => p_S.Piece)).OfType<int>() ?? []).ToHashSet();
+            var s_Words = new List<uint>();
+            byte Material(SurfaceKind p_Surface, int p_Piece)
+            {
+                var s_Own = p_Model.Pieces[p_Piece].Surface;
+                var s_Word = m_Surfaces.Material(p_Surface == SurfaceKind.Unknown ? s_Own : p_Surface, s_Breaks.Contains(p_Piece) ? s_Own : null);
+                if (!s_Words.Contains(s_Word))
+                    s_Words.Add(s_Word);
+                return checked((byte)s_Words.IndexOf(s_Word));
+            }
+
+            foreach (var s_Shape in s_Collision)
+                s_Shape.Material = Material((SurfaceKind)s_Shape.Material, (int)s_Shape.UserData);
+            var s_Shapes = s_Collision.ToLookup(p_S => (int)p_S.UserData);
+            var s_Parts = p_Model.Pieces.Select((p_Piece, i) =>
+            {
+                var (s_Min, s_Max) = s_Shapes[i].Any() ? Bounds(s_Shapes[i].ToList()) : default;
+                // The part has the material of most of its solids, as only triangles have their own.
+                var s_Own = s_Shapes[i].GroupBy(p_S => p_S.Material).OrderByDescending(p_G => p_G.Count()).Select(p_G => (byte?)p_G.Key).FirstOrDefault();
+                return (s_Min, s_Max, s_Own ?? Material(p_Piece.Surface, i));
+            }).ToList();
+            var s_Data = m_Havok.Write(s_Collision, s_Parts, s_Words);
+            var (s_Count, s_Leaves) = (Count(s_Collision), Count(m_Havok.Leaves(s_Data)));
+            if (s_Count != s_Leaves)
+                throw new BuildException(BuildError.ReadbackFailed, $"The collision of {p_Asset.Name} has {s_Count} but reads back with {s_Leaves}.");
 
             var s_Name = m_Havok.ResourceName(p_Asset.Name);
             p_Bundle.WithResource(new ResourceData(s_Name.ToLowerInvariant(), ResourceType.HavokPhysicsData, s_Data, m_Havok.Meta(s_Data)));
             Collisions++;
             CollisionBytes += s_Data.Length;
-            return new PhysicsSummary(s_Name, nameof(ResourceType.HavokPhysicsData), 1, 1, [], null);
+            return new PhysicsSummary(s_Name, nameof(ResourceType.HavokPhysicsData), p_Model.Pieces.Count, 1, [], null);
         }
 
         static (int Solids, int Triangles) Count(IReadOnlyList<hkpCollisionShape> p_Shapes) =>
             (p_Shapes.Count(p_S => p_S.Kind != "mesh"), p_Shapes.Where(p_S => p_S.Kind == "mesh").Sum(p_S => p_S.Indices.Count / 3));
 
-        /// <summary>The shape without the triangles that have no area. The engine does not number them.</summary>
+        /// <summary>A copy of the shape without the triangles that have no area. The engine does not number them.</summary>
         static hkpCollisionShape Solid(hkpCollisionShape p_Shape)
         {
+            var s_Copy = p_Shape.Copy();
             if (p_Shape.Kind != "mesh")
-                return p_Shape;
+                return s_Copy;
 
             Vector3 Point(int p_Index) => p_Shape.Placement.Apply(p_Shape.Vertices[p_Index]);
-            var s_Kept = p_Shape.Indices.Chunk(3).Where(p_T => !Collider.IsDegenerate(Point(p_T[0]), Point(p_T[1]), Point(p_T[2]))).ToList();
-            return new hkpCollisionShape
-            {
-                Kind = p_Shape.Kind, Centre = p_Shape.Centre, Placement = p_Shape.Placement, Radius = p_Shape.Radius, Vertices = p_Shape.Vertices,
-                Indices = s_Kept.SelectMany(p_T => p_T).ToList(),
-            };
+            s_Copy.Indices = p_Shape.Indices.Chunk(3).Where(p_T => !Collider.IsDegenerate(Point(p_T[0]), Point(p_T[1]), Point(p_T[2]))).SelectMany(p_T => p_T).ToList();
+            return s_Copy;
         }
 
         static (Vector3 Min, Vector3 Max) Bounds(IReadOnlyList<hkpCollisionShape> p_Shapes)
@@ -326,6 +392,8 @@ public class LevelImport : ILevelImport
                 ParameterName = p_Name, ParameterType = ShaderParameterType.ShaderParameterType_Scalar, Value = new Vec4 { x = p_Value }
             };
 
+            if (p_Material.IsGlass)
+                return (c_Glass, [], []);
             if (p_Material is { IsAlphaTested: true, IsTwoSided: true })
                 return (c_TwoSided, [Value("SpecularMultiplier", 0.05f)], [("Diffuse", Imported(p_Material.Diffuse!, true))]);
 

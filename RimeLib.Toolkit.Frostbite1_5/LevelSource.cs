@@ -43,8 +43,8 @@ public sealed class LevelSource : ILevelSource
             s_Placements.Models, s_Placements.Placements, Conquest(s_Content, s_Level), Vehicles(s_Content, s_Level).ToList(),
             p_Name => s_Materials.Texture(p_Name) ?? throw new BuildException(BuildError.Unsupported, $"The game has no texture '{p_Name}'."),
             [
-                "the ground's own physics materials, painted marks, grass and stones", "the waves at the shore, sounds and effects", "destruction: buildings and props are static, in their whole state",
-                "glass, graffiti and other see-through materials", "invisible walls",
+                "the ground's own physics materials, painted marks, grass and stones", "the waves at the shore, sounds and effects", "the collapse of a whole house, and debris that lies around",
+                "graffiti and other see-through materials that are not glass", "invisible walls",
             ]);
     }
 

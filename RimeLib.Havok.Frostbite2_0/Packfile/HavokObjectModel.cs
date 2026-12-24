@@ -54,6 +54,17 @@ public class HavokObjectModel : IHavokObjectModel
         return s_Data;
     }
 
+    public byte[] Write(IReadOnlyList<hkpCollisionShape> p_Shapes, IReadOnlyList<(Vector3 Min, Vector3 Max, byte Material)> p_Parts, IReadOnlyList<uint> p_Materials)
+    {
+        if (p_Shapes.FirstOrDefault(p_S => p_S.UserData >= p_Parts.Count || p_S.Material >= p_Materials.Count) is { } s_Wrong)
+            throw new InvalidDataException($"A shape of part {s_Wrong.UserData} with material {s_Wrong.Material}, of {p_Parts.Count} parts and {p_Materials.Count} materials.");
+
+        var s_Parts = p_Parts.Select(p_P => (new HavokAabb(new Vector4(p_P.Min, 0), new Vector4(p_P.Max, 0)), p_P.Material)).ToList();
+        if (!HavokPhysicsData.CreateParts(HkPhysicsBuilder.Build(p_Shapes), s_Parts, p_Materials).Serialize(out var s_Data))
+            throw new InvalidDataException("The physics resource could not be written.");
+        return s_Data;
+    }
+
     /// <summary>How far the bounds of BF3's own water reach above and below its surface.</summary>
     private const float c_WaterReach = 0.05f;
 
