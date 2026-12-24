@@ -366,9 +366,9 @@ Each `MeshLodModel` holds subsets, category subset indices, index size, data siz
 
 `MeshInput` and `MeshPart` supply positions, normals, texture coordinates (UVs), indices, per-triangle slots and optional joints and weights. See [MeshInput.cs](../RimeLib.Mesh/Authoring/MeshInput.cs).
 
-**Engine support**. `MeshBuilder.Build` writes one LOD of triangle lists. FB2 uses a 32-byte vertex layout or 48 bytes for skinned meshes, with a 60-bone palette. See [MeshBuilder.cs](../RimeLib.Mesh/Authoring/MeshBuilder.cs). `AssetBuild` reads back and compares the result. See [AssetBuild.cs](../RimeLib.Toolkit/Authoring/AssetBuild.cs).
+**Engine support**. `MeshBuilder.Build` writes one LOD of triangle lists. FB2 uses a 32-byte vertex layout or 48 bytes for skinned meshes, with a 60-bone palette. Composite meshes with a material in `CoverSlots` use 36 bytes. The materials in `DepthSlots` share one subset with positions alone for depth and shadows. See [MeshBuilder.cs](../RimeLib.Mesh/Authoring/MeshBuilder.cs). `AssetBuild` reads back and compares the result. See [AssetBuild.cs](../RimeLib.Toolkit/Authoring/AssetBuild.cs).
 
-**Native data**. Rime calculates tangents and binormal sign. Skinned meshes get `Color0` set to one. Rigid and skinned meshes copy UV0 into `TexCoord1`. Composite meshes store part indices in `BoneIndices`.
+**Native data**. Rime calculates tangents and binormal sign. Skinned meshes get `Color0` set to one. Rigid and skinned meshes copy UV0 into `TexCoord1`. `MeshPart.CoverUv`, which only code can set, replaces it. Composite meshes store part indices in `BoneIndices`.
 
 **Conversion limits**. The input cannot supply vertex colors, a second UV set or custom tangents. Composite meshes support at most 192 parts in a 24-byte mask. In 2013.2, `AuthoredFormat` returns null and the build throws `NotSupportedException`.
 
