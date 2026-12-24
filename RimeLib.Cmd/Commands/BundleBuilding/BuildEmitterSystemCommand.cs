@@ -175,6 +175,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             var s_Lower = s_Name.ToLowerInvariant();
             var s_Guid = PartitionConversion.Derived(s_AssetPartition.PartitionGuid, s_Lower);
             s_Image.ChunkId = PartitionConversion.Derived(s_Guid, "chunk");
+            s_Image.ChunkId.SetCompressionFlag(true);
 
             var s_Written = p_Codec.Encode(s_Image, s_Lower, s_TemplateHeader);
             p_Bundle.AddGeneratedResource(s_Lower, s_Written.Header, ResourceType.DxTexture, s_Written.Meta);

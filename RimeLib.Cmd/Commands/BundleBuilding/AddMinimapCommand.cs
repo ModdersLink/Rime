@@ -101,6 +101,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             var s_TextureGuid = PartitionConversion.Derived(s_Level.PartitionGuid, "Minimap");
             var s_Grey = s_Layout.Copy();
             s_Grey.ChunkId = PartitionConversion.Derived(s_TextureGuid, "Chunk");
+            s_Grey.ChunkId.SetCompressionFlag(true);
             s_Grey.Data = Grey(Bgra(s_Image), s_Image.Width, s_Image.Height, s_Frame, s_Rules.Signs, s_Layout);
             var s_Written = s_TargetCodec.Encode(s_Grey, s_TextureName);
             s_Bundle.AddGeneratedResource(s_TextureName, s_Written.Header, ResourceType.DxTexture, s_Written.Meta);
