@@ -29,6 +29,9 @@ public class ArchiveTest
             Assert.Equal([true, true, false], s_Archive.Entries.Select(p_E => p_E.IsLive));
             Assert.Equal("second", Encoding.ASCII.GetString(s_Archive.Read(s_Archive.Entries[1])));
             Assert.Equal("first", Encoding.ASCII.GetString(s_Archive.Read(s_Archive.Entries[0])));
+            // A process that is killed leaves nothing behind.
+            if (!OperatingSystem.IsWindows())
+                Assert.Equal([s_Path], Directory.GetFiles(s_Folder.FullName));
         }
         finally
         {

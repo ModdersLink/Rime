@@ -97,10 +97,14 @@ public sealed class Archive : IDisposable
         {
             s_File.Position = m_Payload;
             Directory.CreateDirectory(p_ScratchFolder);
-            var s_Unpacked = new FileStream(System.IO.Path.Combine(p_ScratchFolder, System.IO.Path.GetRandomFileName()), new FileStreamOptions
+            var s_Scratch = System.IO.Path.Combine(p_ScratchFolder, System.IO.Path.GetRandomFileName());
+            var s_Unpacked = new FileStream(s_Scratch, new FileStreamOptions
             {
                 Mode = FileMode.CreateNew, Access = FileAccess.ReadWrite, Share = FileShare.None, Options = FileOptions.DeleteOnClose, BufferSize = 1 << 20,
             });
+            // Elsewhere .NET deletes the file itself, which it does not when the process ends first. An open file works without its name.
+            if (!OperatingSystem.IsWindows())
+                File.Delete(s_Scratch);
             using var s_Gzip = new GZipStream(s_File, CompressionMode.Decompress);
             s_Gzip.CopyTo(s_Unpacked, 1 << 20);
             s_Unpacked.Flush();
