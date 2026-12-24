@@ -41,6 +41,12 @@ public sealed class MaterialReader(GameContent p_Content)
 
     private readonly Dictionary<string, (TextureImage? Image, Vector4 Mean)> m_Textures = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Whether a shader takes its colour from a texture. A wreck's burns away most of the colour of its "_c".</summary>
+    private static bool IsColor(PassRun p_Run, int p_Register, string p_Name)
+    {
+        return p_Name.EndsWith("_c", StringComparison.OrdinalIgnoreCase) || p_Run.IsColor(p_Register);
+    }
+
     /// <summary>The materials that were not read.</summary>
     public HashSet<string> Skipped { get; } = new(StringComparer.OrdinalIgnoreCase);
 
@@ -98,7 +104,7 @@ public sealed class MaterialReader(GameContent p_Content)
                 s_Weight += c_Holes;
             else if (IsOneOf(s_Name, s_Overlays))
                 s_Weight *= c_Overlay;
-            else if (!HasColor(s_Name, s_Image))
+            else if (!HasColor(s_Name, s_Image) || !IsColor(s_Run, s_Register, s_Name))
                 s_Weight *= c_Mask;
             if (s_Weight > s_Best.Weight)
                 s_Best = (s_Register, s_Weight, s_Pass.IsAlphaTested && s_Alpha > 0);
@@ -114,7 +120,7 @@ public sealed class MaterialReader(GameContent p_Content)
         var s_Normal = s_Pass.Textures.Where(p_T => Load(p_T.Value).Image is { } s_Image && IsNormal(s_Image) && s_Run.Map(p_T.Key) is { } s_Other && IsSame(s_Other, s_Map))
             .Select(p_T => p_T.Value.ToLowerInvariant()).FirstOrDefault();
         var s_Diffuse = s_Pass.Textures[s_Best.Register];
-        var s_IsColor = s_Best.HasHoles || HasColor(s_Diffuse, Load(s_Diffuse).Image!);
+        var s_IsColor = s_Best.HasHoles || HasColor(s_Diffuse, Load(s_Diffuse).Image!) && IsColor(s_Run, s_Best.Register, s_Diffuse);
         var (s_Color, s_Texture) = (s_Run.Color(), s_IsColor ? Load(s_Diffuse).Mean : Vector4.One);
         var s_Tint = new Vector3(s_Color.X / s_Texture.X, s_Color.Y / s_Texture.Y, s_Color.Z / s_Texture.Z);
         if (!float.IsFinite(s_Tint.X + s_Tint.Y + s_Tint.Z))
@@ -228,17 +234,39 @@ public sealed class MaterialReader(GameContent p_Content)
         /// <summary>Where the texture is read, none when that does not follow from one pair of texture coordinates.</summary>
         public TexCoordMap? Map(int p_Register) => m_Maps.GetValueOrDefault(p_Register);
 
+        /// <summary>The colour with one texture at the given texel, and the others at their means.</summary>
+        private Vector4 Shade(int p_Register, Vector4 p_Texel)
+        {
+            RunVertex(new float[c_VertexSize / 2]);
+            m_Pass.PixelShader.Run(m_Pixel, (p_Sampler, _) => p_Sampler == p_Register ? p_Texel : m_Mean(p_Sampler));
+            return m_Pixel.Outputs[0];
+        }
+
+        /// <summary>
+        /// Whether the channels of the texture are those of the colour. Others keep a mask in each channel, of which each
+        /// changes the whole colour.
+        /// </summary>
+        public bool IsColor(int p_Register)
+        {
+            const float c_Share = 0.6f;
+            var s_Black = Shade(p_Register, Vector4.UnitW);
+            var (s_Own, s_All) = (0f, 0f);
+            for (var i = 0; i < 3; i++)
+            {
+                var s_Texel = Vector4.UnitW;
+                s_Texel[i] = 1;
+                var s_Change = Vector4.Abs(Shade(p_Register, s_Texel) - s_Black);
+                s_Own += s_Change[i];
+                s_All += s_Change.X + s_Change.Y + s_Change.Z;
+            }
+
+            return s_Own >= c_Share * s_All;
+        }
+
         /// <summary>How much the colour and the alpha change from the texture black to the texture white.</summary>
         public (float Color, float Alpha) Influence(int p_Register)
         {
-            Vector4 Shade(Vector4 p_Texel)
-            {
-                RunVertex(new float[c_VertexSize / 2]);
-                m_Pass.PixelShader.Run(m_Pixel, (p_Sampler, _) => p_Sampler == p_Register ? p_Texel : m_Mean(p_Sampler));
-                return m_Pixel.Outputs[0];
-            }
-
-            var s_Change = Vector4.Abs(Shade(Vector4.One) - Shade(Vector4.Zero));
+            var s_Change = Vector4.Abs(Shade(p_Register, Vector4.One) - Shade(p_Register, Vector4.Zero));
             var s_Color = s_Change.X + s_Change.Y + s_Change.Z;
             return float.IsFinite(s_Color + s_Change.W) ? (s_Color, s_Change.W) : default;
         }
