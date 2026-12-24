@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using RimeLib.Frostbite.Core;
 
 namespace RimeLib.Serialization.Conversion;
@@ -97,14 +98,14 @@ public sealed class ShaderStandIns
     public int Count => m_Shaders.Count;
 
     /// <summary>How alike each shader is to the parameters asked for last: one shader's are asked for many times in a row.</summary>
-    private (ShaderParameters Parameters, IReadOnlyList<(InstanceRef Shader, ShaderParameters Parameters, int Materials, double Similarity)> Shaders)? m_Compared;
+    private readonly ThreadLocal<(ShaderParameters Parameters, IReadOnlyList<(InstanceRef Shader, ShaderParameters Parameters, int Materials, double Similarity)> Shaders)?> m_Compared = new();
 
     private IReadOnlyList<(InstanceRef Shader, ShaderParameters Parameters, int Materials, double Similarity)> Compared(ShaderParameters p_Parameters)
     {
-        if (m_Compared is not var (s_Parameters, s_Shaders) || !ReferenceEquals(s_Parameters, p_Parameters))
+        if (m_Compared.Value is not var (s_Parameters, s_Shaders) || !ReferenceEquals(s_Parameters, p_Parameters))
         {
             s_Shaders = m_Shaders.Select(p_S => (p_S.Key, p_S.Value.Parameters, p_S.Value.Materials, p_Parameters.Similarity(p_S.Value.Parameters))).ToList();
-            m_Compared = (p_Parameters, s_Shaders);
+            m_Compared.Value = (p_Parameters, s_Shaders);
         }
 
         return s_Shaders;
