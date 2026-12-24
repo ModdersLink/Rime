@@ -91,7 +91,7 @@ public class LevelReader : ILevelSource
             .GroupBy(p_L => p_L.Target.PartitionGuid).MaxBy(p_G => p_G.Count());
         // A mode of flags and bases has some of their objects itself.
         var s_Own = ((p_Mode?.PrimaryInstance as SubWorldData)?.LinkConnections ?? []).Where(p_L => !p_L.Target.IsNull()).Select(p_L => p_L.Target.PartitionGuid)
-            .Where(p_G => p_G != p_Mode!.PartitionGuid && p_G != GUID.Empty && p_G != s_Layer?.Key).Distinct();
+            .Where(p_G => p_G != p_Mode!.PartitionGuid && p_G != GUID.Empty && (s_Layer == null || p_G != s_Layer.Key)).Distinct();
         var s_Parts = p_World.Instances.OfType<WorldPartReferenceObjectData>().Where(p_R => !p_R.Blueprint.IsNull()).Select(p_R => p_R.Blueprint.PartitionGuid).ToList();
         if (s_Layer != null)
             return new LevelMode(s_Own.Prepend(s_Layer.Key).ToList(), s_Parts);
