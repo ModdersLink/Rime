@@ -26,6 +26,8 @@ The arguments of `port_level` are:
 | Setup | Optional. The BF3 prefab to set the mode up by, or the sub-world to build it from (`levels/mp_011/conquest_large`), if the one found is not it. `""` for none, to give the next one |
 | Raise | Optional. Flags to raise by metres (`A=1.5`), where BF3's pole, which stands on a base, would hang under a roof that BF4's bare pole comes out of |
 
+The level is a normal superbundle, not a CAS one. The engine holds a whole CAS bundle in memory while it loads it, which is up to 828 MB for mp_prison, and the superbundle would only be 12 % smaller.
+
 To see or change a single step, list the commands, copy them into a file after the two `mount_game` lines and run that.
 
 Operation Locker takes about 50 seconds the first time and 25 seconds later, mounting the games included (Linux, 32 processors). Later builds take the translated shaders from the cache. In a session that has the games mounted and built a level before, it takes about 17 seconds. All need 4 GB of memory. A build also keeps about 4 GB in files in the `Rime` folder of the temporary folder, which it deletes at the end.
