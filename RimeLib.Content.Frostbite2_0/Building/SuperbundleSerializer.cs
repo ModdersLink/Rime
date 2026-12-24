@@ -42,8 +42,6 @@ namespace RimeLib.Content.Frostbite2_0.Building
             m_Toc.Layout.AlwaysEmitSuperbundle = !p_Descriptor.Cas;
             if (p_Descriptor.Cas)
                 m_Toc.Layout.Cas = p_Descriptor.Cas;
-            else
-                m_Toc.Layout.Tag = p_Descriptor.Tag ?? Guid.NewGuid();
 
             if (p_Descriptor.Cas)
             {
@@ -60,12 +58,24 @@ namespace RimeLib.Content.Frostbite2_0.Building
 
             // TODO: Validate that this code produces in the toc not sb for cas bundles?
             // Serialize chunks.
-            BundleManifestBuilder.CompressChunks(p_Descriptor.Chunks, (p_Chunk, p_Segments) => SerializeChunk(p_Chunk.Key, p_Chunk.Value, p_Segments, s_SbWriter));
+            BundleManifestBuilder.CompressChunks(p_Descriptor.Chunks, (p_Chunk, p_Segments) =>
+            {
+                if (p_Descriptor.PayloadStore == null)
+                    SerializeChunk(p_Chunk.Key, p_Chunk.Value, p_Segments, s_SbWriter);
+                else
+                    StoreChunk(p_Chunk.Key, p_Chunk.Value, p_Segments, p_Descriptor);
+            });
 
             // Toc chunks are bare id and sha1 refs with no payload written; the engine fetches them
             // from the catalog by hash.
             foreach (var s_Pair in p_Descriptor.CasTocChunks)
                 m_Chunks.Add(new ChunkInfo { Id = s_Pair.Key, Sha1 = s_Pair.Value });
+
+            if (!p_Descriptor.Cas)
+            {
+                s_SbWriter.Flush();
+                m_Toc.Layout.Tag = p_Descriptor.Tag ?? TagOf(p_OutputSbStream);
+            }
 
             // Assign final chunk and bundle info.
             m_Toc.Layout.Chunks = m_Chunks.ToArray();
@@ -76,10 +86,45 @@ namespace RimeLib.Content.Frostbite2_0.Building
             m_Toc.Serialize(s_TocWriter);
         }
 
+        /// <summary>A tag that is the same for the same superbundle, whoever builds it.</summary>
+        private static Guid TagOf(Stream p_Superbundle)
+        {
+            if (!p_Superbundle.CanSeek || !p_Superbundle.CanRead)
+                return Guid.NewGuid();
+
+            var s_End = p_Superbundle.Position;
+            p_Superbundle.Position = 0;
+            var s_Hash = SHA1.HashData(p_Superbundle);
+            p_Superbundle.Position = s_End;
+            return new Guid(s_Hash.AsSpan(0, 16));
+        }
+
         private void SerializeChunk(GUID p_Id, IChunkObject p_Chunk, IReadOnlyList<SegmentCompressor.Segment>? p_Segments, RimeWriter p_SbWriter)
         {
             var s_Offset = p_SbWriter.Position;
+            WriteChunk(p_Chunk, p_Segments, p_SbWriter);
 
+            // Add chunk info to layout.
+            m_Chunks.Add(new ChunkInfo { Id = p_Id, Offset = s_Offset, Size = p_SbWriter.Position - s_Offset });
+        }
+
+        /// <summary>Adds a chunk as the game's own cas superbundles have theirs: its bytes are in a catalog, and the toc has their sha1.</summary>
+        private void StoreChunk(GUID p_Id, IChunkObject p_Chunk, IReadOnlyList<SegmentCompressor.Segment>? p_Segments, SuperbundleDescriptor p_Descriptor)
+        {
+            using var s_Stream = new MemoryStream();
+            using var s_Writer = new RimeWriter(s_Stream, Endianness.BigEndian, false);
+            WriteChunk(p_Chunk, p_Segments, s_Writer);
+            s_Writer.Flush();
+
+            var s_Data = s_Stream.ToArray();
+            var s_Hash = Sha1.FromData(s_Data);
+            if (p_Descriptor.CatalogProbe?.Invoke(s_Hash) != true)
+                p_Descriptor.PayloadStore!.Add(s_Hash, s_Data);
+            m_Chunks.Add(new ChunkInfo { Id = p_Id, Sha1 = s_Hash });
+        }
+
+        private static void WriteChunk(IChunkObject p_Chunk, IReadOnlyList<SegmentCompressor.Segment>? p_Segments, RimeWriter p_SbWriter)
+        {
             if (p_Segments != null)
             {
                 BundleManifestBuilder.WriteCompressed(p_SbWriter, p_Segments);
@@ -92,9 +137,6 @@ namespace RimeLib.Content.Frostbite2_0.Building
                 else
                     s_ChunkReader.CopyTo(p_SbWriter);
             }
-
-            // Add chunk info to layout.
-            m_Chunks.Add(new ChunkInfo { Id = p_Id, Offset = s_Offset, Size = p_SbWriter.Position - s_Offset });
         }
 
         private void SerializeBundle(string p_Path, BundleDescriptor p_Descriptor, RimeWriter p_SbWriter)

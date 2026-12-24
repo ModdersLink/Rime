@@ -78,6 +78,14 @@ The first line requests help. The second selects a target and leaves the current
 
 Read one reply per request from standard output. Match the echoed `id` and check `ok`. On failure, read `error.code` and `error.message`. A `report` path can appear even on failure. Command text such as help goes to standard error. Use `-q` or `--quiet` to suppress diagnostics.
 
+Add `"progress": true` to a request to follow a long command, such as `port_level`. Lines with the `id` and `progress` then come before the reply, which is the first line with `ok`. `percent` goes from 0 to 100 and never back, and `step` says what is being done.
+
+```text
+{"id":3,"command":"port_level","args":["levels/mp_006cq","levels/mp_subway/mp_subway","/maps"],"progress":true}
+{"id":3,"progress":{"percent":15,"step":"Converting model 1 of 235"}}
+{"id":3,"ok":true}
+```
+
 See [Program.cs](../Utils/RimeREPL/Program.cs) for the line protocol and command-file options.
 
 ## Common commands
@@ -178,6 +186,15 @@ Write a separate `.sb` and `.toc` for a level. Rime reads the installed game fil
 - `output` (directory). The folder for `.sb` and `.toc` files under the superbundle’s own path. Choose a directory outside the game.
 - `cas` (boolean). Write a CAS superbundle (refers to the game's CAS data) rather than non-CAS (everything inline).
 - `patches` (text). List `.rimepatch` files in load order, separated by `;`. Omit this argument for the shipped level.
+
+### Merge a catalog
+
+#### [`merge_catalog <catalog> [limit=0]`](../RimeLib.Cmd/Commands/Base/MergeCatalogCommand.cs)
+
+Copy the small `.cas` files of a catalog together, one that `port_level` or `build` made (see [Share a catalog](port-level.md#share-a-catalog)). Files of more than half the limit stay as they are. No game has to be mounted.
+
+- `catalog` (text). The path of the `.cat` file.
+- `limit` (integer). The most megabytes of a new file. The default is 1000.
 
 ### Export editor definitions
 
@@ -1209,13 +1226,14 @@ Remove the bundle from the superbundle.
 
 - `bundle` (text). The name of the bundle to remove.
 
-#### [`build [no_cas_refs=false] [chunks] [limit=0]`](../RimeLib.Cmd/Commands/SbBuilding/BuildCommand.cs)
+#### [`build [no_cas_refs=false] [chunks] [limit=0] [catalog]`](../RimeLib.Cmd/Commands/SbBuilding/BuildCommand.cs)
 
 Write the superbundle files and return to Base.
 
 - `no_cas_refs` (boolean). For a CAS build, embed all payloads instead of referring to the target catalog. Use for diagnostics.
 - `chunks` (text). Write the chunks into superbundles of this name of their own, such as `Win32/Chunks/MyLevel`, with the large mips of new textures, and split them and the bundles over as many as the limit takes. Without it, everything goes into one superbundle.
 - `limit` (integer). The most megabytes a file may have then. The default is 200, which a stock Venice Unleashed client can download. The build fails when a file is larger all the same.
+- `catalog` (text). For a CAS build, the path of a `.cat` file that takes the payloads and chunks the game does not have (see [Share a catalog](port-level.md#share-a-catalog)).
 
 ## Bundle
 

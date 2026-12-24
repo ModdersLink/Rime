@@ -7,11 +7,13 @@ using RimeLib.Content.Building;
 using RimeLib.Content.Frostbite;
 using RimeLib.Content.Frostbite2_0.Building;
 using RimeLib.Content.Frostbite2_0.Frostbite.Cas;
+using RimeLib.Content.Frostbite2_0.Frostbite.Sb;
 using RimeLib.Content.Frostbite2_0.Mounting;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.IO;
+using RimeLib.IO.Conversion;
 using RimeLib.Toolkit.Building;
 using Xunit;
 
@@ -150,32 +152,58 @@ public sealed class SplitOutputTest : IDisposable
     public void LevelsShareWhatIsInTheirCatalog()
     {
         const long c_FileLimit = 250_000;
+        var s_Path = Path.Join(m_Folder, "shared", "yard.cat");
         var s_Sizes = new List<long>();
         foreach (var s_Level in new[] { "One", "Two" })
         {
             // The second build finds what the first one saved.
-            var s_Store = new CasStore(m_Folder, c_FileLimit);
-            var s_Builder = SuperbundleBuilder.Create(EngineType.Frostbite2_0, "Win32/" + s_Level, true).WithPayloadStore(s_Store)
-                .WithBundle(BundleBuilder.Create("Win32/" + s_Level)
+            using var s_Store = new CasStore(s_Path, c_FileLimit);
+            var s_Name = "Win32/" + s_Level;
+            var s_Builder = SuperbundleBuilder.Create(EngineType.Frostbite2_0, s_Name, true).WithPayloadStore(s_Store)
+                .WithBundle(BundleBuilder.Create(s_Name)
                     .WithPartition("yard/" + s_Level, new MemoryObject(Noise(90_000, s_Level.Length + s_Level[0])))
                     .WithPartition("yard/shared", new MemoryObject(Noise(100_000, 1)))
                     .WithResource("yard/lights", new MemoryResource("yard/lights", Noise(50_000, 2), ResourceType.EnlightenDatabase, new byte[16]))
-                    .WithChunk(Id(3, false), new MemoryChunk(Noise(40_000, 3), null, c_NameHash)).Build());
-            Assert.Equal(["Win32/" + s_Level], SplitOutput.Write(s_Builder, m_Folder, "Win32/" + s_Level, c_Chunks, null, 50_000).Superbundles);
+                    .WithChunk(Id(3, false), new MemoryChunk(Noise(40_000, 3), null, c_NameHash)).Build())
+                .WithChunk(Id(4, false), new MemoryChunk(Noise(60_000, 4), null, null))
+                .WithChunk(Id(5, true), new MemoryChunk(new byte[80_000], null, null));
+            Assert.Equal([s_Name, c_Chunks], SplitOutput.Write(s_Builder, m_Folder, s_Name, c_Chunks, null, 50_000).Superbundles);
             s_Store.Save();
-            Assert.InRange(new FileInfo(Path.Join(m_Folder, "Win32", s_Level + ".sb")).Length, 1, 5_000);
-            s_Sizes.Add(Directory.GetFiles(m_Folder, "cas_*.cas").Sum(p_F => new FileInfo(p_F).Length));
+            Assert.InRange(new FileInfo(Path.Join(m_Folder, s_Name + ".sb")).Length, 1, 5_000);
+            s_Sizes.Add(Directory.GetFiles(m_Folder, "yard_*.cas", SearchOption.AllDirectories).Sum(p_F => new FileInfo(p_F).Length));
         }
 
         Assert.Equal(90_000, s_Sizes[1] - s_Sizes[0]);
-        Assert.Equal(2, Directory.GetFiles(m_Folder, "cas_*.cas").Length);
-        var s_Catalog = new Catalog(Path.Join(m_Folder, "cas.cat"));
-        Assert.Equal(5, s_Catalog.Entries.Count);
+        var s_Catalog = new Catalog(s_Path);
+        Assert.Equal(7, s_Catalog.Entries.Count);
         foreach (var s_Hash in s_Catalog.Entries.Keys)
         {
             using var s_Reader = s_Catalog.ReadEntry(s_Hash);
             Assert.Equal(s_Hash, Sha1.FromData(s_Reader.ReadBytes((int)s_Reader.Length)));
         }
+
+        // The chunks are as in the game's own cas superbundles: an empty list of bundles, and the chunks by their hashes in the toc.
+        Assert.Equal(Convert.FromHexString("820c0162756e646c657300010000"), File.ReadAllBytes(Path.Join(m_Folder, c_Chunks + ".sb")));
+        using var s_TocReader = new RimeReader(File.OpenRead(Path.Join(m_Folder, c_Chunks + ".toc")), Endianness.LittleEndian);
+        var s_Toc = new TableOfContents<SuperbundleLayout>(s_TocReader).Layout;
+        Assert.True(s_Toc.Cas);
+        Assert.Equal([Id(4, false), Id(5, true)], s_Toc.Chunks.Select(p_C => p_C.Id));
+        Assert.All(s_Toc.Chunks, p_C => Assert.True(s_Catalog.ContainsEntry(p_C.Sha1!)));
+        Assert.Equal(Sha1.FromData(Noise(60_000, 4)), s_Toc.Chunks[0].Sha1);
+    }
+
+    [Fact]
+    public void ASuperbundleIsTheSameEachTime()
+    {
+        byte[] Written(string p_Folder, string p_Kind)
+        {
+            var s_Builder = SuperbundleBuilder.Create(EngineType.Frostbite2_0, c_Chunks).WithChunk(Id(1, false), new MemoryChunk(Noise(1_000, 1), null, null));
+            SplitOutput.WriteTogether(s_Builder, Path.Join(m_Folder, p_Folder), c_Chunks);
+            return File.ReadAllBytes(Path.Join(m_Folder, p_Folder, c_Chunks + p_Kind));
+        }
+
+        Assert.Equal(Written("a", ".sb"), Written("b", ".sb"));
+        Assert.Equal(Written("a", ".toc"), Written("b", ".toc"));
     }
 
     [Theory]

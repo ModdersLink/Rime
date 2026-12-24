@@ -11,6 +11,7 @@ using RimeLib.Cmd.Contexts;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Toolkit.Authoring;
+using RimeLib.Toolkit.Building;
 using BuildBundleContent = RimeLib.Cmd.Commands.BundleBuilding.BuildCommand;
 using BuildSuperbundle = RimeLib.Cmd.Commands.SbBuilding.BuildCommand;
 
@@ -20,17 +21,20 @@ namespace RimeLib.Cmd.Commands.Game
                         "Request: {id, level, title?, width, length, modes: [the map list's names], allAnimations?: true for those of the campaign too}. The report is written beside the request.")]
     public class CreateLevelCommand : JsonCommand<NewLevelRequest>
     {
+        /// <summary>The share of the time that the level's own parts take, before the content of the game is added.</summary>
+        private const double c_Parts = 0.65;
+
         // The output directory is the mod's superbundle folder, so the report goes beside the request.
         protected override string GetReportPath(string p_Output) =>
             Path.Combine(Path.GetDirectoryName(Path.GetFullPath(Input!))!, "create_level.json");
 
         protected override object Run(GameContext p_Game, NewLevelRequest p_Request, string p_Output, TextWriter p_Writer) =>
-            Create((BaseContext)p_Game.Parent!, p_Game.GetMounter(), p_Request, p_Output, p_Writer);
+            Create((BaseContext)p_Game.Parent!, p_Game.GetMounter(), p_Request, p_Output, p_Writer, new WorkProgress(((BaseContext)p_Game.Parent!).Progress));
 
         /// <summary>Makes the level from the game that the mounter has, and writes its superbundles under the folder.</summary>
         /// <exception cref="BuildException">The request or the game does not have what the level needs.</exception>
-        /// <param name="p_Catalog">The folder of the catalog that takes the payloads (see <see cref="BuildSuperbundle.Catalog"/>); null to embed them.</param>
-        internal static NewLevelReport Create(BaseContext p_Base, IEngineMounter p_Game, NewLevelRequest p_Request, string p_Output, TextWriter p_Writer, string? p_Catalog = null)
+        /// <param name="p_Catalog">The path of the catalog that takes the payloads and the chunks (see <see cref="BuildSuperbundle.Catalog"/>); null to embed them.</param>
+        internal static NewLevelReport Create(BaseContext p_Base, IEngineMounter p_Game, NewLevelRequest p_Request, string p_Output, TextWriter p_Writer, WorkProgress p_Progress, string? p_Catalog = null)
         {
             var s_Watch = Stopwatch.StartNew();
             var s_Engine = p_Game.GetEngineType();
@@ -52,17 +56,25 @@ namespace RimeLib.Cmd.Commands.Game
                 var s_Assets = (p_Request.Assets ?? []).Select(p_Asset => s_Mounter.TryGetPartitionByGuid(AssetIds.Reference(p_Asset), out var s_Name, out _)
                     ? s_Name
                     : throw new BuildException(BuildError.InvalidInput, $"The game has no partition {p_Asset}.", Field: "assets")).ToList();
-                var (s_Report, s_Prefabs, s_Ground) = NewLevel.WriteParts(s_Mounter, p_Request, s_Partitions.Reader, s_Partitions.Writer, s_Folder.FullName, p_Output, p_Writer);
+                // With a catalog, the chunks are written with all the rest at the end, and only mounted until then.
+                var (s_Report, s_Prefabs, s_Ground, s_Chunks) = NewLevel.WriteParts(s_Mounter, p_Request, s_Partitions.Reader, s_Partitions.Writer, s_Folder.FullName,
+                    p_Catalog == null ? p_Output : null, p_Writer, p_Progress.Part(0, c_Parts));
                 foreach (var s_Superbundle in s_Report.Superbundles)
                 {
-                    var s_Root = s_Superbundle == s_Report.Superbundle ? s_Folder.FullName : p_Output;
+                    var s_Root = s_Superbundle == s_Report.Superbundle || p_Catalog != null ? s_Folder.FullName : p_Output;
                     s_Mounter.MountStandaloneSuperbundle(s_Superbundle, Path.Combine(s_Root, s_Superbundle + ".sb"), true).GetAwaiter().GetResult();
                 }
 
+                var s_Build = new BuildSuperbundle
+                {
+                    Chunks = $"Win32/Chunks/{s_Report.Level![(s_Report.Level.LastIndexOf('/') + 1)..]}_Mips", Catalog = p_Catalog,
+                    // As they are mounted, so that they are not compressed a second time.
+                    Beside = p_Catalog == null ? null : (s_Chunks.GetSbName(), s_Chunks.GetChunks().Keys.ToDictionary(p_C => p_C, p_C => (IChunkObject)MountedTextures.WholeChunk(s_Mounter, p_C))),
+                };
+                var s_Steps = Steps(s_Report, s_Prefabs, s_Ground, s_Assets, s_Id, s_Engine, p_Output, p_Request.AllAnimations).Append(s_Build).ToList();
                 using var s_Cache = PartitionCache.Begin();
-                var s_Steps = Steps(s_Report, s_Prefabs, s_Ground, s_Assets, s_Id, s_Engine, p_Output, p_Request.AllAnimations, p_Catalog).ToList();
-                RunSteps(p_Base, s_Steps, p_Writer);
-                var s_Superbundles = s_Steps.OfType<BuildSuperbundle>().SelectMany(p_Step => p_Step.Written).Concat(s_Report.Superbundles.Skip(1)).ToArray();
+                RunSteps(p_Base, s_Steps, p_Writer, p_Progress.Part(c_Parts, 1));
+                var s_Superbundles = (p_Catalog == null ? s_Build.Written.Concat(s_Report.Superbundles.Skip(1)) : s_Build.Written).ToArray();
                 return s_Report with { Superbundles = s_Superbundles, Files = NewLevelReport.FilesOf(s_Superbundles), Seconds = System.Math.Round(s_Watch.Elapsed.TotalSeconds, 1) };
             }
             finally
@@ -73,23 +85,24 @@ namespace RimeLib.Cmd.Commands.Game
         }
 
         /// <returns>The context after the last step.</returns>
-        internal static ExecutionContext RunSteps(ExecutionContext p_Context, IEnumerable<Command> p_Steps, TextWriter p_Writer)
+        internal static ExecutionContext RunSteps(ExecutionContext p_Context, IReadOnlyList<Command> p_Steps, TextWriter p_Writer, WorkProgress? p_Progress = null)
         {
             var s_Context = p_Context;
 
-            foreach (var s_Step in p_Steps)
+            foreach (var (i, s_Step) in p_Steps.Index())
             {
+                p_Progress?.Report((double)i / p_Steps.Count, $"Putting the level together, step {i + 1} of {p_Steps.Count}");
                 p_Writer.WriteLine($"> {CommandUtils.Format(s_Step)}");
                 var s_Watch = Stopwatch.StartNew();
                 if (!s_Step.Execute(ref s_Context, p_Writer))
-                    throw new BuildException(BuildError.Unsupported, $"{CommandUtils.GetCommandName(s_Step.GetType())} failed, see the log.");
+                    throw new BuildException(s_Step.Error ?? new BuildError(BuildError.Unsupported, $"The step {CommandUtils.GetCommandName(s_Step.GetType())} failed, see the log."));
                 p_Writer.WriteLine($"  took {s_Watch.Elapsed.TotalSeconds:0.0} s");
             }
 
             return s_Context;
         }
 
-        private static IEnumerable<Command> Steps(NewLevelReport p_Level, IReadOnlyDictionary<string, IReadOnlyList<string>> p_Prefabs, LevelGround p_Ground, IReadOnlyList<string> p_Assets, int p_Id, EngineType p_Engine, string p_Output, bool p_AllAnimations, string? p_Catalog)
+        private static IEnumerable<Command> Steps(NewLevelReport p_Level, IReadOnlyDictionary<string, IReadOnlyList<string>> p_Prefabs, LevelGround p_Ground, IReadOnlyList<string> p_Assets, int p_Id, EngineType p_Engine, string p_Output, bool p_AllAnimations)
         {
             var s_Template = EngineInterfaceRegistry.Create<INewLevel>(p_Engine).Template;
             var s_Main = p_Level.Superbundle!;
@@ -140,7 +153,6 @@ namespace RimeLib.Cmd.Commands.Game
             yield return new AddShaderTexturesCommand { Name = s_Shaders, Partition = "*", Id = p_Id };
             yield return new DeriveRegistryContainerCommand { Partition = s_Level, Id = p_Id };
             yield return new BuildBundleContent();
-            yield return new BuildSuperbundle { Chunks = $"Win32/Chunks/{p_Level.Level[(p_Level.Level.LastIndexOf('/') + 1)..]}_Mips", Catalog = p_Catalog };
         }
     }
 }

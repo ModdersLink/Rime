@@ -76,7 +76,7 @@ For CAS builds, both engines use zero for a missing hash. The 2013.2 CAS builder
 
 ### CAS catalogs
 
-Use [ICasCatalogWriter](../RimeLib.Content/Mounting/ICasCatalogWriter.cs) to write a catalog.
+Use [ICasCatalogWriter](../RimeLib.Content/Mounting/ICasCatalogWriter.cs) to write a catalog. Its `OpenStore` returns an [IPayloadStore](../RimeLib.Content/Building/IPayloadStore.cs) that several builds can add to, `NAME.cat` with `NAME_01.cas` and on.
 
 **Engine support**. All three engines read catalogs. Only FB2 writes them.
 

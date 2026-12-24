@@ -5,6 +5,7 @@ using RimeLib.Havok;
 using RimeLib.Serialization;
 using RimeLib.Terrain.Resources;
 using RimeLib.Texture.Images;
+using RimeLib.Toolkit.Building;
 
 namespace RimeLib.Toolkit.Authoring;
 
@@ -203,7 +204,7 @@ public interface ILevelImport : IEngineInterface
     /// </summary>
     /// <param name="p_Mounter">The game, which has the shaders that the materials use.</param>
     /// <returns>The models, vehicles, effects and sounds where the level has them.</returns>
-    IReadOnlyList<LevelPlacement> Write(IEngineMounter p_Mounter, ImportedLevel p_Level, string p_Folder, BundleBuilder p_Bundle, TextWriter p_Log);
+    IReadOnlyList<LevelPlacement> Write(IEngineMounter p_Mounter, ImportedLevel p_Level, string p_Folder, BundleBuilder p_Bundle, TextWriter p_Log, WorkProgress p_Progress);
 
     /// <summary>What the ground is drawn with, for a level of the engine whose terrain a new level's is made from.</summary>
     LevelGround Ground(IEngineMounter p_Mounter, ImportedLevel p_Level, string p_Folder, BundleBuilder p_Bundle, TextWriter p_Log);

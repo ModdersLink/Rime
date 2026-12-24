@@ -24,24 +24,23 @@ namespace RimeLib.Cmd.Commands.Base
         {
             if (!Path!.Exists)
             {
-                p_Writer.WriteLine("The specified game path does not exist.");
-                return false;
+                return Fail(BuildError.NotFound, $"There is no folder '{Path.FullName}'.");
             }
 
             // Load the required support assemblies.
             if (!AssemblyUtils.LoadEngine(Engine))
             {
-                p_Writer.WriteLine($"Failed to load supporting content assembly for engine '{Engine}'. This means that the engine is not supported or that you are missing required files.");
-                return false;
+                return Fail(BuildError.Unsupported, $"The engine {Engine} is not supported, or files of Rime are missing.");
             }
 
             // Create the mounter and mount the game.
             p_Writer.WriteLine("Mounting game. Please wait...");
+            ((BaseContext)p_Context).Progress?.Invoke(0, "Opening the game");
 
             try
             {
                 var s_Mounter = EngineInterfaceRegistry.Create<IEngineMounter>(Engine);
-                s_Mounter.Mount(Path.FullName, AutoMount, Engine).Wait();
+                s_Mounter.Mount(Path.FullName, AutoMount, Engine).GetAwaiter().GetResult();
 
                 // Register the mounter with the context.
                 var s_MounterId = ((BaseContext)p_Context).RegisterMounter(s_Mounter);
@@ -53,9 +52,13 @@ namespace RimeLib.Cmd.Commands.Base
             catch (Exception s_Exception)
             {
                 p_Writer.WriteLine();
-                p_Writer.WriteLine("Failed to mount the game with the following error:");
-                p_Writer.WriteLine(s_Exception.Message);
-                
+                return Fail(BuildError.Refused, $"The game in '{Path.FullName}' could not be mounted: {s_Exception.Message}");
+            }
+
+            bool Fail(string p_Code, string p_Message)
+            {
+                Error = new BuildError(p_Code, p_Message);
+                p_Writer.WriteLine(p_Message);
                 return false;
             }
         }

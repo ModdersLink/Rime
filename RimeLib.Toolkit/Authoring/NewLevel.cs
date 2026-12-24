@@ -143,10 +143,10 @@ public static partial class NewLevel
     /// <summary>
     /// Writes the superbundle <c>Win32/Levels/NAME/NAME</c> under the folder: the level's bundle with its own partitions and
     /// terrain, and a bundle of each game mode. The game's content they need is not in it. The terrain's streamed chunks and
-    /// the bundle <c>Win32/Chunks/NAME_menu</c> with the pictures go into <c>Win32/Chunks/NAME</c> under the output folder.
+    /// the bundle <c>Win32/Chunks/NAME_menu</c> with the pictures go into <c>Win32/Chunks/NAME</c> under the output folder, or under the same one without it.
     /// </summary>
-    public static (NewLevelReport Report, IReadOnlyDictionary<string, IReadOnlyList<string>> Prefabs, LevelGround Ground) WriteParts(IEngineMounter p_Mounter, NewLevelRequest p_Request,
-        IPartitionConverter p_Reader, IPartitionGenerator p_Writer, string p_Folder, string p_Output, TextWriter p_Log)
+    public static (NewLevelReport Report, IReadOnlyDictionary<string, IReadOnlyList<string>> Prefabs, LevelGround Ground, SuperbundleBuilder Chunks) WriteParts(IEngineMounter p_Mounter, NewLevelRequest p_Request,
+        IPartitionConverter p_Reader, IPartitionGenerator p_Writer, string p_Folder, string? p_Output, TextWriter p_Log, WorkProgress p_Progress)
     {
         var s_Engine = p_Mounter.GetEngineType();
         if (!EngineInterfaceRegistry.IsSupported<INewLevel>(s_Engine))
@@ -184,7 +184,7 @@ public static partial class NewLevel
         var s_Placements = p_Request.World?.Placements ?? [];
         var s_Import = p_Request.Import == null ? null : EngineInterfaceRegistry.Create<ILevelImport>(s_Engine);
         if (s_Import != null)
-            s_Placements = [..s_Import.Write(p_Mounter, p_Request.Import!, "Levels/" + s_Short, s_Main, p_Log), ..s_Placements];
+            s_Placements = [..s_Import.Write(p_Mounter, p_Request.Import!, "Levels/" + s_Short, s_Main, p_Log, p_Progress.Part(0, 0.7)), ..s_Placements];
 
         var (s_World, s_Objects) = s_Placements.Count > 0
             ? EngineInterfaceRegistry.Create<ILevelWorld>(s_Engine).Build("Levels/" + s_Short, s_Placements, p_Hash => LevelBundle.Variation(p_Mounter, p_Reader, p_Hash))
@@ -211,13 +211,15 @@ public static partial class NewLevel
             LevelBundle.AddBundles(s_Sb, s_Main, p_Mounter, p_Request.Bundles, s_Superbundle);
         var s_ChunkSuperbundle = $"Win32/Chunks/{s_Short}";
         var s_ChunkSb = SuperbundleBuilder.Create(s_Engine, s_ChunkSuperbundle);
+        p_Progress.Report(0.7, "Building the ground");
         var s_Ground = s_Import?.Ground(p_Mounter, p_Request.Import!, s_Parts.Folder + "/Terrain", s_Main, p_Log) ?? (p_Request.Water is { } s_Water
             ? EngineInterfaceRegistry.Create<ILevelImport>(s_Engine).Water(p_Mounter, Surface(s_Water), s_Parts.Folder + "/Terrain", s_Main, p_Log)
             : LevelGround.None);
+        p_Progress.Report(0.8, "Building the terrain");
         AddTerrain(s_Main, s_ChunkSb, p_Mounter, s_New, s_Parts, s_Spacing, p_Request, s_Ground, p_Log);
         if (p_Request.Images is { Length: > 0 })
             LevelBundle.AddMenuBundle(s_ChunkSb, p_Mounter, p_Request.Images, s_ChunkSuperbundle);
-        var s_Chunks = SplitOutput.WriteTogether(s_ChunkSb, p_Output, s_ChunkSuperbundle);
+        var s_Chunks = p_Output == null ? SplitOutput.WriteTogether(s_ChunkSb, p_Folder, s_ChunkSuperbundle, long.MaxValue) : SplitOutput.WriteTogether(s_ChunkSb, p_Output, s_ChunkSuperbundle);
         s_Warnings.AddRange(s_Chunks.Warnings);
         s_Sb.WithBundle(s_Main.Build());
 
@@ -251,7 +253,7 @@ public static partial class NewLevel
             Environment = s_Parts.Environment.ToLowerInvariant(),
             World = s_Objects,
             Warnings = s_Warnings.ToArray(),
-        }, s_Prefabs, s_Ground);
+        }, s_Prefabs, s_Ground, s_ChunkSb);
 
         void Add(BundleBuilder p_Bundle, DatabasePartitionBase p_Partition) =>
             p_Bundle.WithPartition(p_Partition.Name.ToLowerInvariant(), new MemoryObject(p_Writer.ToBytes(p_Partition)));

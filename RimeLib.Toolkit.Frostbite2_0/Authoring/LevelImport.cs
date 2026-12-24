@@ -7,6 +7,7 @@ using RimeLib.Frostbite.Core;
 using RimeLib.Havok;
 using RimeLib.Havok.Authoring;
 using RimeLib.Havok.Frostbite2_0.Packfile;
+using RimeLib.Math;
 using RimeLib.Mesh.Authoring;
 using RimeLib.Mesh.Frostbite2_0;
 using RimeLib.Mesh.Sets;
@@ -15,6 +16,7 @@ using RimeLib.Serialization.Frostbite2_0;
 using RimeLib.Serialization.Frostbite2_0.Ebx;
 using RimeLib.Texture.Images;
 using RimeLib.Toolkit.Authoring;
+using RimeLib.Toolkit.Building;
 using ResourceType = RimeLib.Content.Frostbite.ResourceType;
 
 namespace RimeLib.Toolkit.Frostbite2_0.Authoring;
@@ -71,10 +73,14 @@ public class LevelImport : ILevelImport
 
     public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2_0];
 
-    public IReadOnlyList<LevelPlacement> Write(IEngineMounter p_Mounter, ImportedLevel p_Level, string p_Folder, BundleBuilder p_Bundle, TextWriter p_Log)
+    public IReadOnlyList<LevelPlacement> Write(IEngineMounter p_Mounter, ImportedLevel p_Level, string p_Folder, BundleBuilder p_Bundle, TextWriter p_Log, WorkProgress p_Progress)
     {
         var s_Writer = new Models(p_Mounter, p_Level, p_Folder + "/Models", p_Bundle);
-        var s_Blueprints = p_Level.Models.Select(s_Writer.Add).ToList();
+        var s_Blueprints = p_Level.Models.Select((p_Model, i) =>
+        {
+            p_Progress.Report((double)i / p_Level.Models.Count, $"Converting model {i + 1} of {p_Level.Models.Count}");
+            return s_Writer.Add(p_Model);
+        }).ToList();
         s_Writer.Finish(p_Folder);
 
         var s_Placements = p_Level.Placements.Select(p_Placement => new LevelPlacement
@@ -470,7 +476,7 @@ public class LevelImport : ILevelImport
         /// <summary>A small texture of one colour, which is linear when it is read as a colour.</summary>
         CtrRef<TextureBaseAsset> Solid(Vector3 p_Color, bool p_IsColor)
         {
-            byte Channel(float p_Value) => (byte)System.Math.Round(255 * (!p_IsColor ? p_Value : p_Value <= 0.0031308f ? p_Value * 12.92f : 1.055f * MathF.Pow(p_Value, 1 / 2.4f) - 0.055f));
+            byte Channel(float p_Value) => (byte)System.Math.Round(255 * (!p_IsColor ? p_Value : p_Value <= 0.0031308f ? p_Value * 12.92f : 1.055f * (float)StableMath.Pow(p_Value, 1 / 2.4f) - 0.055f));
             var (r, g, b) = (Channel(p_Color.X), Channel(p_Color.Y), Channel(p_Color.Z));
             var s_Key = $"{r},{g},{b}/{p_IsColor}";
             if (m_Textures.TryGetValue(s_Key, out var s_Known))

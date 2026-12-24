@@ -53,10 +53,10 @@ namespace RimeLib.Content.Building
             return this;
         }
 
-        /// <summary>Where the payloads go instead of into the superbundle, if anywhere.</summary>
-        public IPayloadStore? PayloadStore => m_Descriptor.PayloadStore;
+        /// <summary>Whether the payloads go into a store.</summary>
+        public bool HasPayloadStore => m_Descriptor.PayloadStore != null;
 
-        /// <summary>The non-CAS toc's tag; without one, each build makes a new tag.</summary>
+        /// <summary>The non-CAS toc's tag; without one, it follows from the bytes of the superbundle.</summary>
         public SuperbundleBuilder WithTag(Guid p_Tag)
         {
             m_Descriptor.Tag = p_Tag;

@@ -63,7 +63,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
         }
 
         /// <summary>
-        /// Writes cas_NN.cas files and the obfuscated cas.cat into <paramref name="p_Directory"/>.
+        /// Writes the obfuscated catalog and its files, cas_NN.cas for cas.cat, into <paramref name="p_Directory"/>.
         /// </summary>
         public void Write(string p_Directory, string p_CatalogName = "cas.cat")
         {
@@ -72,7 +72,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
             // Write the data files.
             for (var s_I = 0; s_I < m_CasStreams.Count; ++s_I)
             {
-                var s_Path = Path.Combine(p_Directory, $"cas_{m_StartIndex + s_I:D2}.cas");
+                var s_Path = Path.Combine(p_Directory, Catalog.CasName(p_CatalogName, m_StartIndex + (uint)s_I));
                 SharedFileStream.Release(s_Path);
                 using var s_File = new FileStream(s_Path, FileMode.Create, FileAccess.Write);
                 m_CasStreams[s_I].WriteTo(s_File);
@@ -99,10 +99,14 @@ namespace RimeLib.Content.Frostbite2_0.Building
             }
 
             // The obfuscation header has the XOR disabled, so the body is stored as it is.
+            var s_Stored = new MemoryStream();
+            using (var s_CatWriter = new RimeWriter(s_Stored, Endianness.LittleEndian, false))
+                FileObfuscation.Serialize(s_CatWriter, s_Body);
+
             SharedFileStream.Release(p_Path);
             using var s_CatFile = new FileStream(p_Path, FileMode.Create, FileAccess.Write);
-            using var s_CatWriter = new RimeWriter(s_CatFile, Endianness.LittleEndian, false);
-            FileObfuscation.Serialize(s_CatWriter, s_Body);
+            s_CatFile.Write(s_Stored.ToArray());
+            s_CatFile.Flush(true);
         }
 
         private MemoryStream FindStreamWithSpace(long p_Length, out uint p_Index)

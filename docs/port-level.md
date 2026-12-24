@@ -28,7 +28,7 @@ The arguments of `port_level` are:
 | Mod | Optional. The name of a Venice Unleashed mod to make of the output folder: its description, and a script that adds the level to the game's list and mounts all its superbundles, which go into the folder `sb` |
 | Title | Optional. What that mod calls the level in the game |
 | Largest texture | Optional. The most texels a side of a converted BF4 texture may have: 2048 by default, `-1` for no limit |
-| Catalog | Optional. A folder with a catalog that several levels share, see [Share a catalog](#share-a-catalog) |
+| Catalog | Optional. The path of a `.cat` file that takes what the game does not have, see [Share a catalog](#share-a-catalog) |
 | Raise | Optional. Flags to raise by metres (`A=1.5`), where BF3's pole, which stands on a base, would hang under a roof that BF4's bare pole comes out of |
 
 To see or change a single step, list the commands, copy them into a file after the two `mount_game` lines and run that.
@@ -44,6 +44,16 @@ A stock Venice Unleashed client keeps each file of a mod in memory in one piece 
 - What one file has no room for goes into `Win32/Chunks/<level>_2` and on, and bundles into `Win32/Levels/<level>/<level>_2` and on. The bundles named after the level, such as its loading screen, stay in the first, as the game reads them before a mod can mount another. One bundle cannot be split.
 
 The log lists the superbundles with their sizes. A mod has to name all of them in its `mod.json` and mount all but the first when the level loads. The game waits forever for a chunk in one that is not mounted, and for a mounted superbundle that `mod.json` does not name. Give the `Mod` argument to have this written.
+
+## Share a catalog
+
+With the argument `Catalog`, such as `D:/maps/maps.cat`, the superbundles only refer to what the game does not have. The payloads and the chunks go into files beside the catalog, `maps_01.cas` and on, 200 MB each at most. For a Bad Company 2 level about 2 MB are left in the superbundles. Several levels can share a catalog and have what they have in common once. The game has to load the catalog.
+
+- Each run writes new `.cas` files and never into one that is there, then replaces the catalog. A run that is stopped leaves the catalog as it was. The next one deletes the files that it left.
+- A catalog has room for 255 files. `merge_catalog D:/maps/maps.cat` copies the small ones together, and a run does so by itself when there are more than 200. A game that is running keeps the files it has open, but may miss payloads that it has not read yet, so merge while none is. On Windows, files that are in use are deleted by a later run.
+- Two runs with one catalog are possible: the second waits with its writing until the first is done. The lock is `maps.cat.lock`, which stays.
+- The same level from the same game files gives the same superbundles and the same payloads, on every computer and whatever the catalog already has. Only the places of the payloads in the `.cas` files depend on that.
+- Superbundles that name a payload the catalog lacks do not load, so do not replace the catalog by an older one.
 
 ## Before you play it
 
@@ -100,7 +110,7 @@ A level whose name the target game has too gets `BC2_` in front, so Panama Canal
 
 The reader takes all Conquest levels of the game: `mp_001`, `mp_003`, `mp_005`, `mp_006cq`, `mp_007`, `mp_008cq`, `mp_009cq` and `mp_012cq`. All eight build, and no chunk range in them is wrong. A server has loaded Arica Harbor and Panama Canal (`mp_001`), the others have not been tried. `mp_002` and `mp_004` have no Conquest and are refused.
 
-BC2's formats are too far from BF3's to convert one by one. [`ILevelSource`](../RimeLib.Toolkit/Authoring/ImportedLevel.cs) reads the level into an `ImportedLevel`, which has no engine's terms, and the steps of [`create_level`](new-level.md) make a level with it. The template only says which mounted game to build for. The mode is `ConquestSmall0` unless another one is given, by the name of the map list.
+BC2's formats are too far from BF3's to convert one by one. [`ILevelSource`](../RimeLib.Toolkit/Authoring/ImportedLevel.cs) reads the level into an `ImportedLevel`, which has no engine's terms, and the steps of [`create_level`](new-level.md) make a level with it. The template only says which mounted game to build for. Several levels can be converted one after another without mounting the games again. The mode is `ConquestSmall0` unless another one is given, by the name of the map list.
 
 | What | How it is converted |
 | --- | --- |
@@ -116,7 +126,7 @@ BC2's formats are too far from BF3's to convert one by one. [`ILevelSource`](../
 | Conquest | The flags, bases, spawns, tickets and combat area of the source |
 | Vehicles | The BF3 vehicle of the same role and side, such as an Abrams for the `m1a2` and a growler or a VDV buggy for a quad bike. Only what stands in the combat area. Mounted machine guns, UAV stations and what only flies by are left out |
 | Effects and sound | An effect that always plays gets a BF3 effect of the same kind and size: fire, smoke, dust, litter, leaves or mist. An area with its own background sound gets a BF3 one of the same kind. The kind comes from a word in the name, and the log lists what has none. Not played yet |
-| Animations | Without those of the campaign, co-op, faces and voices, which take 320 MB, unless the last argument of the command, `All animations`, is `true` |
+| Animations | Without those of the campaign, co-op, faces and voices, which take 320 MB, unless the argument `All animations` is `true` |
 | Left out | The collapse of whole houses, painted marks, grass and stones on the ground, the ground's physics materials, waves at the shore, graffiti and invisible walls. The log lists them |
 
 The layers of the ground are told apart by the names of their shaders, which [`GroundLayers`](../RimeLib.Toolkit.Frostbite1_5/GroundLayers.cs) splits with the counts that the terrain has. [`RoadShader`](../RimeLib.Toolkit.Frostbite1_5/RoadShader.cs) finds the texture that repeats along a road and how often. When that one is only a mask, as in Panama Canal, the road gets the texture that the shader lays on the ground there.

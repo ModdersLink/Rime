@@ -21,8 +21,11 @@ namespace RimeLib.Content.Mounting
         /// <summary>Chains an external cas.cat onto the mounted catalogs for builds only. Returns a summary line.</summary>
         string MountExternalCatalog(IEngineMounter p_Mounter, string p_CatPath);
 
-        /// <summary>The catalog cas.cat of the folder with its cas files, or a new one, for builds to add their payloads to.</summary>
-        IPayloadStore OpenStore(string p_Folder);
+        /// <summary>The catalog at the path, NAME.cat with its files NAME_01.cas and on, or a new one, for a build to add its payloads to. Waits while another build has it.</summary>
+        IPayloadStore OpenStore(string p_CatPath);
+
+        /// <summary>Copies the small files of such a catalog together into files of up to this many bytes, or a default for 0. Returns a summary line.</summary>
+        string MergeStore(string p_CatPath, long p_Size);
 
         /// <summary>The chunks a superbundle's toc lists, with their sha1 when they are cas-backed.</summary>
         IEnumerable<(GUID Id, Sha1? Sha1)> GetTocChunks(IEngineMounter p_Mounter, string p_Superbundle);
