@@ -15,15 +15,16 @@ public class MeshBuilderTest
     };
 
     [Theory]
-    [InlineData(MeshKind.Rigid, 32, 28)]
-    [InlineData(MeshKind.Composite, 36, 28)]
-    public void WritesSecondCoordinatesForACoveredMaterial(MeshKind p_Kind, int p_Stride, int p_Offset)
+    [InlineData(MeshKind.Rigid, 32, 0xC83353E0u)]
+    [InlineData(MeshKind.Composite, 48, 0xFC3E2403u)]
+    public void WritesSecondCoordinatesForACoveredMaterial(MeshKind p_Kind, int p_Stride, uint p_Declaration)
     {
         var s_Set = MeshBuilder.Build(new MeshInput("a/b", [Triangle("wall", 0)], ["brick"], p_Kind, CoverSlots: new HashSet<int> { 0 }), new MeshSetCodec());
 
         var s_Subset = s_Set.Lods[0].Subsets[0];
         Assert.Equal(p_Stride, s_Subset.VertexStride);
-        Assert.Equal(p_Offset, s_Subset.Elements.Single(p_E => p_E.Usage == VertexUsage.TexCoord1).Offset);
+        // Those of the game's own meshes with this shader. With another one the game finds no solution and does not draw the subset.
+        Assert.Equal(p_Declaration, new MeshSetCodec().DeclarationHash(s_Subset));
         var s_Data = MeshGeometry.Decode(s_Set, _ => s_Set.EmbeddedData).Lods[0].Subsets[0];
         Assert.Equal([0f, 4, 0], s_Data.Attributes[VertexUsage.TexCoord0].Select(p_V => p_V.X));
         Assert.Equal([0f, 1, 0], s_Data.Attributes[VertexUsage.TexCoord1].Select(p_V => p_V.X));
