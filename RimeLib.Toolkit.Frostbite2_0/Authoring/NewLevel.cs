@@ -20,6 +20,9 @@ public class NewLevel : INewLevel
     const string c_Inclusion = "levellayerinclusion";
     const string c_Environment = "levels/mp_018/lighting/ve_mp018_night";
 
+    /// <summary>The environment of a level that is given its light: that of a clear day, for its bloom, flares and wind.</summary>
+    const string c_Daylight = "levels/mp_012/lighting/ve_mp_012";
+
     /// <summary>Degrees the sky and its sun are turned, so that the sun stands beside the line between the two bases.</summary>
     const float c_SkyTurn = 90;
 
@@ -40,14 +43,17 @@ public class NewLevel : INewLevel
     {
         var s_Terrain = Partition(p_Parts, "terrain", new TerrainData { Name = p_Parts.Terrain });
         var s_Ground = Ground(p_Parts, s_Terrain);
-        var s_Environment = Moved(p_Parts, "environment", p_Parts.Environment, p_Parts.Open(c_Environment));
-        var s_Light = s_Environment.Instances.OfType<OutdoorLightComponentData>().Single();
-        s_Light.SunRotationX += c_SkyTurn;
-        // The only light in the shade without Enlighten, black on Kharg Island. A wall in the shade gets 5.5 % of the sun,
-        // stock day maps with Enlighten have 4 to 7 %.
-        s_Light.SkyColor = new Vec3 { x = 0.095f, y = 0.095f, z = 0.11f };
-        s_Light.GroundColor = new Vec3 { x = 0.105f, y = 0.08f, z = 0.06f };
-        s_Environment.Instances.OfType<SkyComponentData>().Single().PanoramicRotation += c_SkyTurn / 360;
+        var s_Environment = Moved(p_Parts, "environment", p_Parts.Environment, p_Parts.Open(p_Parts.HasLight ? c_Daylight : c_Environment));
+        if (!p_Parts.HasLight)
+        {
+            var s_Light = s_Environment.Instances.OfType<OutdoorLightComponentData>().Single();
+            s_Light.SunRotationX += c_SkyTurn;
+            // The only light in the shade without Enlighten, black on Kharg Island. A wall in the shade gets 5.5 % of the sun,
+            // stock day maps with Enlighten have 4 to 7 %.
+            s_Light.SkyColor = new Vec3 { x = 0.095f, y = 0.095f, z = 0.11f };
+            s_Light.GroundColor = new Vec3 { x = 0.105f, y = 0.08f, z = 0.06f };
+            s_Environment.Instances.OfType<SkyComponentData>().Single().PanoramicRotation += c_SkyTurn / 360;
+        }
 
         return
         [

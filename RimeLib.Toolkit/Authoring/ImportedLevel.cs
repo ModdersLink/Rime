@@ -2,6 +2,7 @@ using System.Numerics;
 using RimeLib.Content.Building;
 using RimeLib.Content.Mounting;
 using RimeLib.Havok;
+using RimeLib.Serialization;
 using RimeLib.Texture.Images;
 
 namespace RimeLib.Toolkit.Authoring;
@@ -11,10 +12,43 @@ namespace RimeLib.Toolkit.Authoring;
 /// game mode stand. All of it is in metres, in the coordinates of the level.
 /// </summary>
 /// <param name="Name">The name of the level, e.g. MP_006CQ.</param>
+/// <param name="Environment">None for a level that has no light of its own.</param>
 /// <param name="Texture">Reads one of the textures the materials name.</param>
 /// <param name="Notes">What of the level is left out, for the log.</param>
-public sealed record ImportedLevel(string Name, ImportedGround Ground, IReadOnlyList<ImportedModel> Models, IReadOnlyList<ImportedPlacement> Placements,
+public sealed record ImportedLevel(string Name, ImportedEnvironment? Environment, ImportedGround Ground, IReadOnlyList<ImportedModel> Models, IReadOnlyList<ImportedPlacement> Placements,
     LevelModeSetup Setup, IReadOnlyList<ImportedVehicle> Vehicles, Func<string, TextureImage> Texture, IReadOnlyList<string> Notes);
+
+/// <summary>The light, the sky and the fog. The colours are linear and can be above 1.</summary>
+public sealed record ImportedEnvironment
+{
+    /// <summary>The direction to where the sun's light comes from.</summary>
+    public required Vector3 ToSun { get; init; }
+    public required Vector3 SunColor { get; init; }
+
+    /// <summary>What lights surfaces that face up, and those that face down, in the shade too.</summary>
+    public required Vector3 SkyColor { get; init; }
+    public required Vector3 GroundColor { get; init; }
+
+    /// <summary>How wide the sun is seen, by 1 less the g of a Henyey-Greenstein lobe.</summary>
+    public required float SunDiscSize { get; init; }
+    public required Vector3 SunDiscColor { get; init; }
+
+    /// <summary>The colour of the sky in a direction, without the disc of the sun.</summary>
+    public required Func<Vector3, Vector3> Sky { get; init; }
+
+    /// <summary>The colour of the fog in a direction.</summary>
+    public required Func<Vector3, Vector3> Haze { get; init; }
+
+    /// <summary>How much of what is so many metres away is fog, from 0 to 1.</summary>
+    public required Func<double, double> Fog { get; init; }
+
+    /// <summary>From where to where see-through things vanish into the fog, and how much of them.</summary>
+    public required Vector3 TransparentFog { get; init; }
+
+    public required Vector3 Brightness { get; init; }
+    public required Vector3 Contrast { get; init; }
+    public required Vector3 Saturation { get; init; }
+}
 
 /// <param name="Size">Metres of a side of the ground that is worth keeping. Its middle is the origin.</param>
 /// <param name="Height">The height at a place by its x and z.</param>
@@ -51,7 +85,7 @@ public interface ILevelSource : IEngineInterface
     ImportedLevel Read(IEngineMounter p_Mounter, string p_Level, TextWriter p_Log);
 }
 
-/// <summary>Writes the models of an imported level as assets of this engine.</summary>
+/// <summary>Writes the models and the light of an imported level as assets of this engine.</summary>
 public interface ILevelImport : IEngineInterface
 {
     /// <summary>
@@ -60,4 +94,7 @@ public interface ILevelImport : IEngineInterface
     /// <param name="p_Mounter">The game, which has the shaders that the materials use.</param>
     /// <returns>The models and vehicles where the level has them.</returns>
     IReadOnlyList<LevelPlacement> Write(IEngineMounter p_Mounter, ImportedLevel p_Level, string p_Folder, BundleBuilder p_Bundle, TextWriter p_Log);
+
+    /// <summary>Gives a partition of the game with light and sky those of the level. Their textures go into the bundle, under the folder.</summary>
+    void Light(ImportedEnvironment p_Source, DatabasePartitionBase p_Environment, string p_Folder, BundleBuilder p_Bundle, TextWriter p_Log);
 }

@@ -45,13 +45,13 @@ public sealed class LevelSource : ILevelSource
         if (s_Tile.MinX != -s_Tile.MaxX || s_Tile.MinZ != -s_Tile.MaxZ || s_Tile.MaxX != s_Tile.MaxZ)
             throw new BuildException(BuildError.Unsupported, "The terrain's tile is not a square around the middle of the level.");
 
-        return new ImportedLevel(p_Level[(p_Level.LastIndexOf('/') + 1)..].ToUpperInvariant(),
+        return new ImportedLevel(p_Level[(p_Level.LastIndexOf('/') + 1)..].ToUpperInvariant(), WeatherReader.Read(s_Content, s_Level, s_Materials.Texture),
             new ImportedGround((int)(s_Tile.MaxX - s_Tile.MinX), s_Tile.MinY, s_Tile.MaxY, s_Tile.HeightAt),
             s_Placements.Models, s_Placements.Placements, Conquest(s_Content, s_Level), Vehicles(s_Content, s_Level).ToList(),
             p_Name => s_Materials.Texture(p_Name) ?? throw new BuildException(BuildError.Unsupported, $"The game has no texture '{p_Name}'."),
             [
                 $"{s_Tiles.Count - 1} outer tiles of the terrain, the terrain's own materials, decals and roads",
-                "water, sky, light, sounds and effects", "destruction: buildings and props are static, in their whole state",
+                "water, sounds and effects", "destruction: buildings and props are static, in their whole state",
                 "glass, graffiti and other see-through materials", "invisible walls",
             ]);
     }

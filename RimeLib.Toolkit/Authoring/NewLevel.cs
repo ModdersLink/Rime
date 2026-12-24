@@ -86,8 +86,9 @@ public sealed record NewLevelTemplate(string Level, string Terrain, IReadOnlyLis
 /// <param name="TerrainSize">Metres of a side of the ground.</param>
 /// <param name="World">The parts with the objects that the project places.</param>
 /// <param name="Open">Reads a partition of the game.</param>
+/// <param name="HasLight">Whether the level is given its light from elsewhere, so that what its environment is made from only fills in the rest.</param>
 public sealed record NewLevelParts(string Id, string Name, string Title, IReadOnlyList<NewLevelMode> Modes,
-    int TerrainSize, DatabasePartitionBase? World, Func<string, DatabasePartitionBase> Open)
+    int TerrainSize, DatabasePartitionBase? World, Func<string, DatabasePartitionBase> Open, bool HasLight)
 {
     public string Folder => Name[..Name.LastIndexOf('/')];
     public string Terrain => $"{Folder}/Terrain/{Name[(Name.LastIndexOf('/') + 1)..]}";
@@ -160,19 +161,25 @@ public static partial class NewLevel
         var s_New = EngineInterfaceRegistry.Create<INewLevel>(s_Engine);
         var s_Main = BundleBuilder.Create("Win32/" + s_Name);
         var s_Placements = p_Request.World?.Placements ?? [];
-        if (p_Request.Import != null)
-            s_Placements = [..EngineInterfaceRegistry.Create<ILevelImport>(s_Engine).Write(p_Mounter, p_Request.Import, "Levels/" + s_Short, s_Main, p_Log), ..s_Placements];
+        var s_Import = p_Request.Import == null ? null : EngineInterfaceRegistry.Create<ILevelImport>(s_Engine);
+        if (s_Import != null)
+            s_Placements = [..s_Import.Write(p_Mounter, p_Request.Import!, "Levels/" + s_Short, s_Main, p_Log), ..s_Placements];
 
         var (s_World, s_Objects) = s_Placements.Count > 0
             ? EngineInterfaceRegistry.Create<ILevelWorld>(s_Engine).Build("Levels/" + s_Short, s_Placements, p_Hash => LevelBundle.Variation(p_Mounter, p_Reader, p_Hash))
             : default;
-        var s_Parts = new NewLevelParts(s_Id, s_Name, p_Request.Title ?? s_Short, s_Modes, s_TerrainSize, s_World, Open);
+        var s_Parts = new NewLevelParts(s_Id, s_Name, p_Request.Title ?? s_Short, s_Modes, s_TerrainSize, s_World, Open, p_Request.Import?.Environment != null);
         var s_Warnings = new List<string>();
         var s_Superbundle = "Win32/" + s_Name;
         var s_Sb = SuperbundleBuilder.Create(s_Engine, s_Superbundle);
 
         foreach (var s_Partition in s_New.Partitions(s_Parts))
+        {
+            if (s_Parts.HasLight && s_Partition.Name.Equals(s_Parts.Environment, StringComparison.OrdinalIgnoreCase))
+                s_Import!.Light(p_Request.Import!.Environment!, s_Partition, "Levels/" + s_Short + "/Lighting", s_Main, p_Log);
             Add(s_Main, s_Partition);
+        }
+
         if (s_World != null)
             Add(s_Main, s_World);
         if (!string.IsNullOrWhiteSpace(p_Request.Partitions))
