@@ -18,6 +18,8 @@ public class AmbienceTest
     [InlineData("fx_amb_mp06_smokepillardense_xxl", EffectKind.SmokeColumn, 4, "fx/ambient/generic/firesmoke/smoke/smokepillars/background/fx_amb_generic_background_smokepillar_l_01")]
     [InlineData("fx_ambwar_mp06_heavyfire_l_01", EffectKind.Fire, 2, "fx/ambient/generic/firesmoke/fire/generic/fx_amb_generic_fire_l_01")]
     [InlineData("fx_amb_mp06_debris_flying_area_m", EffectKind.Litter, 1, "fx/ambient/generic/debris/flyingtrash/fx_amb_generic_flyingtrash_01_looping")]
+    [InlineData("fx_amb_mp07_snowstorm_xl", EffectKind.Mist, 3, "fx/ambient/generic/mist/fx_amb_mist_softmist_m")]
+    [InlineData("fx_amb_mp04_debirs_area_m", EffectKind.Litter, 1, "fx/ambient/generic/debris/flyingtrash/fx_amb_generic_flyingtrash_01_looping")]
     [InlineData("fx_ambwar_mp05_cruisebattery", null, 1, null)]
     public void ReadsTheKindAndTheSizeOfAnEffectFromItsName(string p_Name, EffectKind? p_Kind, int p_Size, string? p_Expected)
     {
@@ -32,6 +34,7 @@ public class AmbienceTest
     [InlineData("mp06_ambient_desert_beach_01", SoundscapeKind.Shore)]
     [InlineData("mp06_ambient_desert_field_01", SoundscapeKind.Field)]
     [InlineData("mp06_ambient_desert_village_01", SoundscapeKind.Town)]
+    [InlineData("mp01_ambient_area_base_01", SoundscapeKind.Industry)]
     [InlineData("something", null)]
     public void ReadsTheKindOfASoundFromItsName(string p_Name, SoundscapeKind? p_Kind) => Assert.Equal(p_Kind, AmbienceReader.Sound(p_Name));
 

@@ -69,6 +69,7 @@ public class LevelImport : ILevelImport
         ("pwc", "vehicles/rhib/rhib", "vehicles/rhib/rhib"),
         ("ru_at_kornet", "vehicles/kornet/kornet", "vehicles/kornet/kornet"),
         ("us_at_tow", "vehicles/tow2/tow2", "vehicles/tow2/tow2"),
+        ("tow2", "vehicles/tow2/tow2", "vehicles/tow2/tow2"),
     ];
 
     public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2_0];

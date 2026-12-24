@@ -17,7 +17,7 @@ public static class AmbienceReader
     /// <summary>The first word that is in the name counts.</summary>
     private static readonly (string Word, EffectKind Kind)[] s_Effects =
     [
-        ("smokepillar", EffectKind.SmokeColumn), ("sandmist", EffectKind.Dust), ("dust", EffectKind.Dust), ("ember", EffectKind.Embers), ("debris", EffectKind.Litter),
+        ("smokepillar", EffectKind.SmokeColumn), ("sandmist", EffectKind.Dust), ("dust", EffectKind.Dust), ("ember", EffectKind.Embers), ("debris", EffectKind.Litter), ("debirs", EffectKind.Litter), ("burningash", EffectKind.Embers), ("snowstorm", EffectKind.Mist),
         ("paper", EffectKind.Litter), ("trash", EffectKind.Litter), ("pieces_all", EffectKind.Litter), ("bags_all", EffectKind.Litter), ("leaves", EffectKind.Leaves), ("leaf", EffectKind.Leaves), ("fire", EffectKind.Fire),
         ("smoke", EffectKind.Smoke), ("sand", EffectKind.Dust), ("mist", EffectKind.Mist), ("fog", EffectKind.Mist),
     ];
@@ -26,7 +26,7 @@ public static class AmbienceReader
     [
         ("beach", SoundscapeKind.Shore), ("shore", SoundscapeKind.Shore), ("coast", SoundscapeKind.Shore), ("ocean", SoundscapeKind.Shore), ("dock", SoundscapeKind.Harbour),
         ("harbour", SoundscapeKind.Harbour), ("harbor", SoundscapeKind.Harbour), ("port", SoundscapeKind.Harbour), ("industry", SoundscapeKind.Industry), ("industrial", SoundscapeKind.Industry),
-        ("factory", SoundscapeKind.Industry), ("village", SoundscapeKind.Town), ("town", SoundscapeKind.Town), ("city", SoundscapeKind.Town), ("urban", SoundscapeKind.Town),
+        ("factory", SoundscapeKind.Industry), ("area_base", SoundscapeKind.Industry), ("village", SoundscapeKind.Town), ("town", SoundscapeKind.Town), ("city", SoundscapeKind.Town), ("urban", SoundscapeKind.Town),
         ("river", SoundscapeKind.River), ("water", SoundscapeKind.Shore), ("jungle", SoundscapeKind.Forest), ("forest", SoundscapeKind.Forest), ("woods", SoundscapeKind.Forest), ("mountain", SoundscapeKind.Mountain),
         ("snow", SoundscapeKind.Mountain), ("arctic", SoundscapeKind.Mountain), ("field", SoundscapeKind.Field), ("desert", SoundscapeKind.Field),
     ];
