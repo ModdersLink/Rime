@@ -38,7 +38,10 @@ public interface IMeshSetCodec : IEngineInterface
     /// are compiled for, and the most bones a skinned subset's palette holds. The surfaces of reticles are compiled for another
     /// layout. None where the engine has no such layout.
     /// </summary>
-    (VertexLayout Layout, int MaxPaletteBones)? AuthoredFormat(MeshKind p_Kind, bool p_IsReticle = false);
+    (VertexLayout Layout, int MaxPaletteBones)? AuthoredFormat(MeshKind p_Kind, bool p_IsReticle = false, bool p_HasCover = false);
+
+    /// <summary>The layout of a subset with positions alone, which draws the shadows of a mesh of the kind. None where the engine has no such layout.</summary>
+    VertexLayout? DepthFormat(MeshKind p_Kind);
 
     MeshSetModel Decode(MeshSetPayload p_Payload);
 
