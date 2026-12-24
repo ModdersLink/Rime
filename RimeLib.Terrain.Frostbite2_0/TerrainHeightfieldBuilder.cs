@@ -771,9 +771,10 @@ public static class TerrainHeightfieldBuilder
 
             ShapePipelineTree(m_Asset.Root, p_RootCoverage);
 
-            // Copy raster data from source tree into target tree, inverse breadth first (bottom up)
-            for (var q = s_Sources.Count - 1; q >= 0; --q)
-                GenerateLeafNodeData(s_Sources[q].Node, s_Sources[q].Coverage);
+            // Copy raster data from source tree into target tree. The engine starts with the finest tiles, which have a border
+            // there. A tile without one repeats its last row over the first rows of a finer neighbour, so the finest go last.
+            foreach (var (s_Source, s_Coverage) in s_Sources)
+                GenerateLeafNodeData(s_Source, s_Coverage);
 
             // Finalize: fill inner nodes bottom up
             BottomUp(GenerateInnerNodeData);
