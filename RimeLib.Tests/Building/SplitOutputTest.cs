@@ -127,6 +127,20 @@ public sealed class SplitOutputTest : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData(new byte[0])]
+    public void AResourceWithoutMetadataGetsZeros(byte[]? p_Meta)
+    {
+        var s_Builder = SuperbundleBuilder.Create(EngineType.Frostbite2_0, c_Level, true)
+            .WithBundle(BundleBuilder.Create(c_Level).WithResource("yard/lights", new MemoryResource("yard/lights", Noise(500, 1), ResourceType.EnlightenDatabase, p_Meta)).Build());
+        SplitOutput.WriteTogether(s_Builder, m_Folder, c_Level, 200_000);
+        var s_Mounter = new EngineMounter();
+        s_Mounter.MountStandaloneSuperbundle(c_Level, Path.Join(m_Folder, c_Level + ".sb"), true).GetAwaiter().GetResult();
+        Assert.True(s_Mounter.GetResources()["yard/lights"].FirstVariant.TryGetMeta(out var s_Meta));
+        Assert.Equal(new byte[16], s_Meta);
+    }
+
     [Fact]
     public void ABundleAboveTheLimitStopsTheBuild()
     {

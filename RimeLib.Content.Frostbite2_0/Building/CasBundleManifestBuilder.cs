@@ -7,6 +7,7 @@ using RimeLib.Frostbite.Core;
 using RimeLib.Frostbite.Db;
 using RimeLib.IO;
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -193,6 +194,29 @@ namespace RimeLib.Content.Frostbite2_0.Building
             return p_Object; // FileReader, ChunkFileReader, ResourceFileReader, MemoryObject, etc.
         }
 
+        /// <summary>
+        /// The game loads a bundle in one pass. It never gets past a chunk of which the range is empty or
+        /// ends in the middle of a compressed block, and reports nothing.
+        /// </summary>
+        private static void CheckRange(GUID p_Chunk, byte[]? p_Data, long p_Start, long p_End)
+        {
+            if (p_Data == null)
+                return;
+
+            if (p_Start >= p_End && p_Data.Length > 0)
+                throw new InvalidDataException($"The range of the chunk {p_Chunk} is from {p_Start} to {p_End} of {p_Data.Length} bytes.");
+
+            if (!p_Chunk.HasCompressionFlag())
+                return;
+
+            const int c_BlockHeader = 8;
+            var s_At = p_Start;
+            while (s_At + c_BlockHeader <= p_End)
+                s_At += c_BlockHeader + BinaryPrimitives.ReadUInt32BigEndian(p_Data.AsSpan((int)s_At + 4));
+            if (s_At != p_End)
+                throw new InvalidDataException($"The range of the chunk {p_Chunk} ends at {p_End} of {p_Data.Length} bytes, and its last compressed block at {s_At}.");
+        }
+
         public DbObject GetDbObject()
         {
             for (var s_ResourceIndex = 0; s_ResourceIndex < m_Descriptor.Resources.Count; s_ResourceIndex++)
@@ -206,13 +230,13 @@ namespace RimeLib.Content.Frostbite2_0.Building
                 // and file/memory-backed objects (ResourceFileReader, MemoryResource, etc.)
                 var s_Readable = ResolveReadable(s_ResourceObject);
 
-                // Get the metadata (if it exists)
+                // The game stores 16 zero bytes for a resource that has no metadata.
                 var s_ResourceMetadata = new byte[16];
-                if (s_ResourceObject.TryGetMeta(out var s_MetaData))
-                {
-                    // This file has meta
+                if (s_ResourceObject.TryGetMeta(out var s_MetaData) && s_MetaData is { Length: > 0 })
                     s_ResourceMetadata = s_MetaData;
-                }
+
+                if (s_ResourceMetadata.Length != 16)
+                    throw new InvalidDataException($"The metadata of resource '{s_ResourceName}' is {s_ResourceMetadata.Length} bytes, not 16.");
 
                 long s_CompressedSize;
                 Sha1 s_ResourceHash;
@@ -282,11 +306,12 @@ namespace RimeLib.Content.Frostbite2_0.Building
                     s_ReadableSize = GetCompressedSize(s_Readable);
                     s_ChunkHash = GetCompressedHash(s_Readable);
                     s_ChunkInline = GetInlineData(s_Readable);
+
+                    // The bytes were compressed here, and can be more than those of the source, whose range says nothing about them.
+                    if (IsFileBacked(s_Readable))
+                        (s_RangeStart, s_RangeEnd) = (0, (int)s_ReadableSize);
                 }
 
-                // The range counts stored bytes. A file or a memory chunk only knows its size before compression.
-                if (IsFileBacked(s_Readable))
-                    s_RangeEnd = (int)s_ReadableSize;
                 // A non-cas bundle holds only the range of a chunk, which is counted from the start of the whole one. Here the
                 // engine counts it from the start of the stored bytes, and waits forever for a range that they do not
                 // reach. It places a compressed slice by the logical offset, and any other by the range's start, so the
@@ -309,6 +334,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
                 }
 
                 s_RangeEnd = (int)System.Math.Min(s_RangeEnd, s_ReadableSize);
+                CheckRange(s_ChunkId, s_ChunkInline, s_RangeStart, s_RangeEnd);
 
                 // Copy the chunk meta if it exists
                 if (m_TextureMeta.TryGetValue(s_ChunkId, out var s_MetaData) || s_ChunkObject.TryGetMeta(out s_MetaData))
