@@ -39,7 +39,7 @@ public sealed class LevelSource : ILevelSource
             p_Log.WriteLine($"Left out the material {s_Material}");
 
         return new ImportedLevel(p_Level[(p_Level.LastIndexOf('/') + 1)..].ToUpperInvariant(), WeatherReader.Read(s_Content, s_Level, s_Materials.Texture),
-            GroundReader.Read(p_Mounter, s_Content, s_Database, p_Log),
+            GroundReader.Read(p_Mounter, s_Content, s_Database, s_Materials, p_Log),
             s_Placements.Models, s_Placements.Placements, Conquest(s_Content, s_Level), Vehicles(s_Content, s_Level).ToList(),
             p_Name => s_Materials.Texture(p_Name) ?? throw new BuildException(BuildError.Unsupported, $"The game has no texture '{p_Name}'."),
             [

@@ -74,7 +74,8 @@ public sealed record ImportedLayer(string Name, GroundKind Kind, string Texture)
 /// <summary>What covers the ground.</summary>
 /// <param name="Spacing">Metres between two places that can have other layers.</param>
 /// <param name="Shares">Gives by an x and a z how much is seen of each layer there. The shares add up to 1.</param>
-public sealed record ImportedCover(IReadOnlyList<ImportedLayer> Layers, double Spacing, Action<double, double, float[]> Shares);
+/// <param name="Color">Gives by an x and a z the linear colour of the ground there, without that of the light. None when it is that of the textures of its layers.</param>
+public sealed record ImportedCover(IReadOnlyList<ImportedLayer> Layers, double Spacing, Action<double, double, float[]> Shares, Func<double, double, Vector3>? Color = null);
 
 public enum DecalKind
 {
