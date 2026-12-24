@@ -53,6 +53,9 @@ namespace RimeLib.Content.Building
             return this;
         }
 
+        /// <summary>Where the payloads go instead of into the superbundle, if anywhere.</summary>
+        public IPayloadStore? PayloadStore => m_Descriptor.PayloadStore;
+
         /// <summary>The non-CAS toc's tag; without one, each build makes a new tag.</summary>
         public SuperbundleBuilder WithTag(Guid p_Tag)
         {
@@ -88,7 +91,7 @@ namespace RimeLib.Content.Building
         /// <summary>The bytes that each bundle takes since the last <see cref="Build"/>, in the order of <see cref="GetBundles"/>.</summary>
         public IReadOnlyList<long> BundleSizes => m_Serializer.BundleSizes;
 
-        /// <summary>Another superbundle of the same kind, which holds only these of the bundles.</summary>
+        /// <summary>Another superbundle of the same kind, which holds only these of the bundles and lists no chunks beside them.</summary>
         public SuperbundleBuilder With(string p_SbName, IEnumerable<string> p_Bundles)
         {
             var s_Part = Create(m_EngineType, p_SbName, Cas());

@@ -3,6 +3,7 @@ using RimeLib.Content.Building;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
+using RimeLib.IO;
 
 namespace RimeLib.Toolkit.Building;
 
@@ -25,17 +26,27 @@ public static class SplitOutput
 
     /// <summary>
     /// Writes the bundles as <paramref name="p_Name"/> and, where one file is not enough, <c>NAME_2</c> and on. The chunks,
-    /// with the large mips of the bundles' new textures, go into <paramref name="p_Chunks"/>, <c>CHUNKS_2</c> and on.
+    /// with the large mips of the bundles' new textures, go into <paramref name="p_Chunks"/>, <c>CHUNKS_2</c> and on, or into
+    /// the builder's payload store, and then the first superbundle lists them.
     /// </summary>
     /// <exception cref="BuildException">A file is above the limit all the same.</exception>
     public static Result Write(SuperbundleBuilder p_Builder, string p_Folder, string p_Name, string p_Chunks, IEngineMounter? p_Catalog = null, long p_Limit = c_Limit)
     {
         var s_Warnings = new List<string>();
         var s_Loose = new List<string>();
+        var s_Listed = new List<(GUID, Sha1)>();
         if (EngineInterfaceRegistry.IsSupported<IStreamedChunks>(p_Builder.GetEngineType()))
         {
             EngineInterfaceRegistry.Create<IStreamedChunks>(p_Builder.GetEngineType()).Separate(p_Builder);
-            var s_Parts = Parts(TakeChunks(p_Builder), p_Limit);
+            var s_Chunks = TakeChunks(p_Builder);
+            if (p_Builder.PayloadStore is { } s_Store)
+            {
+                s_Listed = s_Chunks.Select(p_C => (p_C.Item.Id, Keep(s_Store, p_C.Item.Chunk))).ToList();
+                WithListed(p_Builder, s_Listed);
+                s_Chunks = [];
+            }
+
+            var s_Parts = Parts(s_Chunks, p_Limit);
             for (var i = 0; i < s_Parts.Count; ++i)
                 Add(s_Loose, WithChunks(SuperbundleBuilder.Create(p_Builder.GetEngineType(), Numbered(p_Chunks, i)), s_Parts[i]));
             Leave(p_Folder, p_Chunks, s_Parts.Count);
@@ -48,7 +59,7 @@ public static class SplitOutput
         {
             s_Written.Clear();
             for (var i = 0; i < s_Bundles.Count; ++i)
-                Add(s_Written, p_Builder.With(Numbered(p_Name, i), s_Bundles[i]));
+                Add(s_Written, WithListed(p_Builder.With(Numbered(p_Name, i), s_Bundles[i]), i == 0 ? s_Listed : []));
         }
 
         Leave(p_Folder, p_Name, s_Written.Count);
@@ -98,6 +109,22 @@ public static class SplitOutput
         var s_Stored = EngineInterfaceRegistry.Create<IStreamedChunks>(p_Builder.GetEngineType()).Store(p_Builder.GetChunks()).Select(p_C => (p_C, p_C.Size)).ToList();
         p_Builder.GetChunks().Clear();
         return s_Stored;
+    }
+
+    private static SuperbundleBuilder WithListed(SuperbundleBuilder p_Builder, IEnumerable<(GUID Id, Sha1 Hash)> p_Chunks)
+    {
+        foreach (var (s_Id, s_Hash) in p_Chunks)
+            p_Builder.WithCasTocChunk(s_Id, s_Hash);
+        return p_Builder;
+    }
+
+    private static Sha1 Keep(IPayloadStore p_Store, IChunkObject p_Chunk)
+    {
+        using var s_Reader = p_Chunk.GetReader();
+        var s_Data = s_Reader.BaseStream is ZlibRimeReader s_Compressed ? s_Compressed.GetRawBytes() : s_Reader.ReadBytes((int)(s_Reader.Length - s_Reader.Position));
+        var s_Hash = Sha1.FromData(s_Data);
+        p_Store.Add(s_Hash, s_Data);
+        return s_Hash;
     }
 
     private static SuperbundleBuilder WithChunks(SuperbundleBuilder p_Builder, IEnumerable<StoredChunk> p_Chunks)
