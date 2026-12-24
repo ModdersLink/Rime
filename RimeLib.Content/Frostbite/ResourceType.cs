@@ -9,6 +9,36 @@
 
 
 
+        // Frostbite 1.5: hashes of the names its archives give the types
+        AimAnimation = 0x211686D6,
+        AnimTreeInfo = 0xA25B1A86,
+        BinkMemory = 0xAE32F28A,
+        CompositeMeshSet = 0x87653521,
+        DeltaAnimation = 0x1483B0EB,
+        Dx10PixelShader = 0xBA072C79,
+        Dx10ShaderDatabase = 0x966771B4,
+        Dx10VertexShader = 0x8B65A9F9,
+        Dx11PixelShader = 0x32906798,
+        Dx11ShaderDatabase = 0xFA73AD35,
+        Dx11VertexShader = 0x9278EAF8,
+        Dx9PixelShader = 0x6E05D681,
+        Dx9ShaderDatabase = 0x2DF6D38C,
+        Dx9VertexShader = 0xCA9FDDC1,
+        GrannyAnimation = 0xFBE2917E,
+        GrannyModel = 0x78908727,
+        IrradianceVolume = 0xE0450B81,
+        MeshData = 0x7FE24686,
+        RigidMeshSet = 0x9567FEE5,
+        SkinnedMeshSet = 0x0798CA44,
+        SootMesh = 0x53168DD1,
+        TerrainHeightfield = 0xBEF1778F,
+        TerrainMaterialMap = 0xE09ECE65,
+        TreeMeshSet = 0xEFEF1EF2,
+        VisualWater = 0x29D32084,
+        WaterMesh = 0x8D667243,
+        Wave = 0x7C775320,
+        WeatherSystem = 0x4AB67DB8,
+
         // Venice Resource Types
         AnimatedPointCloud = 0xC6DBEE07,
         AnimTrackData = 0xD070EED1,
