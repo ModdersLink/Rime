@@ -110,6 +110,86 @@ public class DerivedFields : IDerivedFields
     }
 
     /// <summary>
+    /// A door that rests where the last of two synced sequences left it. BF3 tells of a sequence only those who are there while
+    /// it plays, so who joins later has the door where that sequence begins. As BF3's own trains do, the server says where it is.
+    /// </summary>
+    private static void SyncDoors(DatabasePartitionBase p_Partition)
+    {
+        if (p_Partition is not DatabasePartition { PrimaryInstance: PrefabBlueprint s_Prefab } s_World)
+            return;
+
+        var (s_In, s_Out) = ((int)Frostbite.Utils.HashQuick("In"), (int)Frostbite.Utils.HashQuick("Out"));
+        int[] s_Transforms = [(int)Frostbite.Utils.HashQuick("Transform"), (int)Frostbite.Utils.HashQuick("BlueprintTransform")];
+        foreach (var s_Selector in p_Partition.Instances.OfType<TransformSelectorEntityData>().ToList())
+        {
+            if (!s_Prefab.PropertyConnections.Exists(p_C => ReferenceEquals(Find(p_Partition, p_C.Target), s_Selector) && Find(p_Partition, p_C.Source) is SyncedSequenceEntityData))
+                continue;
+
+            var s_Moved = s_Prefab.PropertyConnections.FindAll(p_C => p_C.SourceFieldId == s_Out && s_Transforms.Contains(p_C.TargetFieldId)
+                && ReferenceEquals(Find(p_Partition, p_C.Source), s_Selector) && Find(p_Partition, p_C.Target) is ReferenceObjectData);
+            if (s_Moved.Count == 0)
+                continue;
+
+            var s_Synced = Place(s_World, s_Prefab, $"{nameof(SyncDoors)}/{s_Selector.InstanceId}", new SyncedTransformEntityData
+            {
+                In = s_Selector.Selection ? s_Selector.In2 : s_Selector.In1,
+                Interpolate = true,
+                IsPropertyConnectionTarget = (sbyte)Realm.Realm_Server,
+            });
+            s_Prefab.PropertyConnections.Add(new PropertyConnection { Source = s_Moved[0].Source, Target = s_Synced, SourceFieldId = s_Out, TargetFieldId = s_In });
+            foreach (var s_Connection in s_Moved)
+                s_Connection.Source = s_Synced;
+        }
+    }
+
+    /// <summary>
+    /// BF4's trigger says how many players are in it, which an automatic door opens by. BF3's says only who comes and who
+    /// goes, so a number counts them.
+    /// </summary>
+    private static void CountPlayersInside(DatabasePartitionBase p_Partition)
+    {
+        if (p_Partition is not DatabasePartition { PrimaryInstance: PrefabBlueprint s_Prefab } s_World)
+            return;
+
+        var s_Inside = (int)Frostbite.Utils.HashQuick("NumPlayersInside");
+        foreach (var s_Trigger in p_Partition.Instances.OfType<AreaTriggerEntityData>().ToList())
+        {
+            var s_Told = s_Prefab.PropertyConnections.FindAll(p_C => p_C.SourceFieldId == s_Inside && ReferenceEquals(Find(p_Partition, p_C.Source), s_Trigger));
+            if (s_Told.Count == 0)
+                continue;
+
+            var s_Source = s_Told[0].Source;
+            var s_Count = Place(s_World, s_Prefab, $"{nameof(CountPlayersInside)}/{s_Trigger.InstanceId}", new IntEntityData
+            {
+                Realm = Realm.Realm_Server,
+                IncDecValue = 1,
+                IsEventConnectionTarget = (sbyte)Realm.Realm_Server,
+                IsPropertyConnectionTarget = (sbyte)Realm.Realm_None,
+            });
+            foreach (var (s_Event, s_Step) in new[] { ("OnEnter", "Increment"), ("OnLeave", "Decrement") })
+                s_Prefab.EventConnections.Add(new EventConnection
+                {
+                    Source = s_Source, Target = s_Count, TargetType = EventConnectionTargetType.EventConnectionTargetType_Server,
+                    SourceEvent = new EventSpec { Id = (int)Frostbite.Utils.HashQuick(s_Event) }, TargetEvent = new EventSpec { Id = (int)Frostbite.Utils.HashQuick(s_Step) },
+                });
+            s_Trigger.TriggerOnLeaveOnDeath = true;
+            foreach (var s_Connection in s_Told)
+                (s_Connection.Source, s_Connection.SourceFieldId) = (s_Count, (int)Frostbite.Utils.HashQuick("Value"));
+        }
+    }
+
+    /// <summary>Puts an object of the rules' own into a prefab, under an id that stays the same with every conversion.</summary>
+    private static CtrRef<DataContainer> Place(DatabasePartition p_World, PrefabBlueprint p_Prefab, string p_Key, GameObjectData p_Object)
+    {
+        var s_Id = PartitionConversion.Derived(p_World.PartitionGuid, p_Key);
+        p_Object.InstanceId = new DataContainerId.Guid(s_Id);
+        p_Object.Partition = p_World;
+        p_World.InstanceMap[s_Id] = p_Object;
+        p_Prefab.Objects.Add(new CtrRef<GameObjectData>(p_World.PartitionGuid, s_Id));
+        return new CtrRef<DataContainer>(p_World.PartitionGuid, p_Object.InstanceId);
+    }
+
+    /// <summary>
     /// BF3's objects know no event to go to their last health state, as BF4 has a lowered barrier post do, whose collision
     /// goes with it. They know the one to the next state, which is the last of an object with two.
     /// </summary>
@@ -200,6 +280,8 @@ public class DerivedFields : IDerivedFields
         LeadIn(p_Partition);
         NameEvents(p_Partition);
         TakeSwitch(p_Partition);
+        SyncDoors(p_Partition);
+        CountPlayersInside(p_Partition);
         foreach (var s_Level in p_Partition.Instances.OfType<LevelData>())
             s_Level.MaxEntityBusNetworkCount = c_NetworkedBuses;
 
