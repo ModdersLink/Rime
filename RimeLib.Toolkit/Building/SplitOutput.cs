@@ -44,7 +44,7 @@ public static class SplitOutput
         s_Warnings.AddRange(SuperbundleOutput.Write(p_Builder, p_Folder, p_Name, p_Catalog));
         var s_Written = new List<string> { p_Name };
         var s_Sizes = p_Builder.GetBundles().Keys.Zip(p_Builder.BundleSizes).ToList();
-        if (Size(p_Folder, p_Name) > p_Limit && Parts(s_Sizes, p_Limit) is { Count: > 1 } s_Bundles)
+        if (Size(p_Folder, p_Name) > p_Limit && Parts(EarlyFirst(s_Sizes, p_Name), p_Limit) is { Count: > 1 } s_Bundles)
         {
             s_Written.Clear();
             for (var i = 0; i < s_Bundles.Count; ++i)
@@ -84,6 +84,13 @@ public static class SplitOutput
         Leave(p_Folder, p_Name, s_Written.Count);
         return Finish(p_Folder, s_Written, p_Limit, s_Sizes, s_Warnings);
     }
+
+    /// <summary>
+    /// The bundles in the order to split them in. The game reads the ones named after the level, such as its loading screen
+    /// <c>NAME_UiLoadingMp</c>, before a mod can mount another superbundle than the level's own, and waits for them forever.
+    /// </summary>
+    private static IEnumerable<(string Name, long Size)> EarlyFirst(IEnumerable<(string Name, long Size)> p_Bundles, string p_Name) =>
+        p_Bundles.OrderBy(p_B => p_B.Name.StartsWith(p_Name + "_", StringComparison.OrdinalIgnoreCase) ? 0 : p_B.Name.Equals(p_Name, StringComparison.OrdinalIgnoreCase) ? 1 : 2);
 
     /// <summary>The superbundle's chunks as they are stored, so that they take the room they are said to; it is left without them.</summary>
     private static List<(StoredChunk Item, long Size)> TakeChunks(SuperbundleBuilder p_Builder)

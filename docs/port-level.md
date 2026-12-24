@@ -40,7 +40,7 @@ A stock Venice Unleashed client keeps each file of a mod in memory in one piece 
 
 - The game's own content is stored as references into its catalogs, not as copies.
 - Of a new texture's chunk, a bundle holds only the mips that the engine loads with it, from the one its header names on. The whole chunk is stored once, for all bundles, in `Win32/Chunks/<level>`. The game's own levels are made the same way. The large mips are then loaded only where they are seen, rather than with the level.
-- What one file has no room for goes into `Win32/Chunks/<level>_2` and on, and bundles into `Win32/Levels/<level>/<level>_2` and on. One bundle cannot be split.
+- What one file has no room for goes into `Win32/Chunks/<level>_2` and on, and bundles into `Win32/Levels/<level>/<level>_2` and on. The bundles named after the level, such as its loading screen, stay in the first, as the game reads them before a mod can mount another. One bundle cannot be split.
 
 The log lists the superbundles with their sizes. A mod has to name all of them in its `mod.json` and mount all but the first when the level loads. The game waits forever for a chunk in one that is not mounted, and for a mounted superbundle that `mod.json` does not name. Give the `Mod` argument to have this written.
 
