@@ -14,7 +14,7 @@
 - `terrain.edits`: strokes, as `build_level_bundle` takes them. On a new level a `paint` stroke can bring a layer to ground that does not have it.
 - `partitions`, `bundles`, `images`: as for `build_level_bundle`. The pictures are in the bundle `Win32/Chunks/<level>_menu`.
 - `allAnimations`: `true` also brings the animations of the campaign and co-op, and those of faces and voices. They take 320 MB. See [Animations](#animations).
-- `assets`: partition guids that the scripts of the level need. Their content comes into the level's bundle.
+- `assets`: partition guids that the scripts of the level need. Their content comes into the level's bundle. A shader among them is compiled into the level's shader database, for meshes that a mod brings itself.
 
 A member that the command does not know is refused. The report `create_level.json` is beside the request, as the output folder is the `sb` folder of a mod. It names the superbundles, and the mod mounts all of them: `Win32/Levels/<level>/<level>` and `Win32/Chunks/<level>` with the streamed ground. A level too large for [one file](port-level.md#size) has more. The engine looks for chunks that it streams in the lists of the superbundles, and the list of a CAS superbundle can only name chunks of the game.
 

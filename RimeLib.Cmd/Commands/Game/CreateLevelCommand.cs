@@ -130,10 +130,11 @@ namespace RimeLib.Cmd.Commands.Game
 
             // The main bundle again, for what depends on all the others.
             yield return new BuildBundleCommand { Bundle = s_Main };
+            // Scripts draw with the shaders among the assets, which nothing in the level does.
             yield return new BuildShaderDatabaseCommand
             {
                 Name = s_Shaders, AllSolutions = true, Id = p_Id, Textures = p_Ground.Textures,
-                Always = string.Join(",", p_Ground.Shaders.Prepend(s_Template.Terrain[..(s_Template.Terrain.LastIndexOf('/') + 1)]).Prepend("systems/")),
+                Always = string.Join(",", p_Ground.Shaders.Prepend(s_Template.Terrain[..(s_Template.Terrain.LastIndexOf('/') + 1)]).Prepend("systems/").Concat(p_Assets)),
             };
             yield return new AddShaderTexturesCommand { Name = s_Shaders, Partition = "*", Id = p_Id };
             yield return new DeriveRegistryContainerCommand { Partition = s_Level, Id = p_Id };
