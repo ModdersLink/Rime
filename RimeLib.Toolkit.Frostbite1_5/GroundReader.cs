@@ -19,6 +19,9 @@ public static class GroundReader
     /// <summary>How often nearly all roads repeat their texture for each step of the coordinate along them.</summary>
     private const float c_UsualRepeat = 0.25f;
 
+    /// <summary>A texture whose mean has a color below the one and another above the other is a mask.</summary>
+    private const float c_MaskLow = 0.1f, c_MaskHigh = 0.6f;
+
     private static readonly (string Word, GroundKind Kind)[] s_Kinds =
     [
         ("grass", GroundKind.Grass), ("cliff", GroundKind.Rock), ("mountain", GroundKind.Rock), ("rock", GroundKind.Rock), ("gravel", GroundKind.Loose), ("rubble", GroundKind.Loose), ("sand", GroundKind.Loose),
@@ -43,7 +46,7 @@ public static class GroundReader
 
         var s_Visual = Resources(ResourceType.VisualTerrain).Select(p_Data => new VisualTerrain(p_Data)).FirstOrDefault();
         return new ImportedGround((int)(s_Tile.MaxX - s_Tile.MinX), (int)(2 * s_Tiles.Max(p_Tile => p_Tile.MaxX)), s_Tile.MinY, s_Tile.MaxY, Height,
-            s_Visual == null ? null : Cover(p_Content, s_Visual, p_Shaders, p_Materials, s_Tile, Height), s_Visual == null ? [] : Decals(s_Visual, p_Shaders, p_Log).ToList(),
+            s_Visual == null ? null : Cover(p_Content, s_Visual, p_Shaders, p_Materials, s_Tile, Height), s_Visual == null ? [] : Decals(s_Visual, p_Shaders, p_Materials, p_Log).ToList(),
             Resources(ResourceType.VisualWater).Select(p_Data => Water(new WaterSurface(p_Data))).FirstOrDefault());
     }
 
@@ -158,17 +161,21 @@ public static class GroundReader
     private static IEnumerable<string> ShaderTextures(ShaderDatabase p_Shaders, string p_Shader) =>
         p_Shaders.Passes(p_Shader).Select(p_P => p_P.Textures.OrderBy(p_T => p_T.Key).Select(p_T => p_T.Value).ToList()).MaxBy(p_T => p_T.Count) ?? [];
 
-    private static IEnumerable<ImportedDecal> Decals(VisualTerrain p_Visual, ShaderDatabase p_Shaders, TextWriter p_Log)
+    private static IEnumerable<ImportedDecal> Decals(VisualTerrain p_Visual, ShaderDatabase p_Shaders, MaterialReader p_Materials, TextWriter p_Log)
     {
-        // The shader of some roads cannot be followed.
-        (string, float)? Usual(string p_Shader) => ShaderTextures(p_Shaders, p_Shader).FirstOrDefault(IsColor) is { } s_First ? (s_First, c_UsualRepeat) : null;
+        // Some roads have a texture along them that only says where to put which other one.
+        bool IsRoad(string p_Texture) => IsColor(p_Texture) && !p_Texture.Contains("decal", StringComparison.OrdinalIgnoreCase) && p_Materials.Load(p_Texture).Mean is var s_Mean &&
+                                         (MathF.Min(s_Mean.X, MathF.Min(s_Mean.Y, s_Mean.Z)) > c_MaskLow || MathF.Max(s_Mean.X, MathF.Max(s_Mean.Y, s_Mean.Z)) < c_MaskHigh);
+
+        // The shader of some roads cannot be followed, or draws them with a texture that lies on the ground.
+        (string, float)? Usual(string p_Shader) => ShaderTextures(p_Shaders, p_Shader).FirstOrDefault(IsRoad) is { } s_First ? (s_First, c_UsualRepeat) : null;
 
         foreach (var s_Same in p_Visual.Decals.GroupBy(p_D => p_D.Shader))
         {
             var s_Name = s_Same.Key[(s_Same.Key.LastIndexOf('/') + 1)..];
             bool Has(params string[] p_Words) => p_Words.Any(p_Word => s_Name.Contains(p_Word, StringComparison.OrdinalIgnoreCase));
             DecalKind? s_Kind = Has("Dirt", "Gravel", "Tracks", "Snow") ? DecalKind.DirtRoad : Has("Asphalt", "Tarmac", "Road") ? DecalKind.PavedRoad : null;
-            if (s_Kind is not { } s_Road || (RoadShader.Along(p_Shaders, s_Same.Key, IsColor) ?? Usual(s_Same.Key)) is not var (s_Texture, s_Repeat))
+            if (s_Kind is not { } s_Road || (RoadShader.Along(p_Shaders, s_Same.Key, IsRoad) ?? Usual(s_Same.Key)) is not var (s_Texture, s_Repeat))
             {
                 p_Log.WriteLine($"Left out {s_Same.Count()} ground marks: {s_Name}");
                 continue;
