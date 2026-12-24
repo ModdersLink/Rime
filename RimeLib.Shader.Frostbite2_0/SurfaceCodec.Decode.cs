@@ -32,6 +32,12 @@ public partial class SurfaceCodec
     public SurfaceModel? Decode(string p_Database, byte[] p_Data, uint p_Key, List<InspectionDiagnostic> p_Diagnostics) =>
         Decode(p_Database, Read(p_Data), p_Key, p_Diagnostics);
 
+    public IReadOnlyList<SurfaceModel?> Decode(string p_Database, byte[] p_Data, IEnumerable<uint> p_Keys, List<InspectionDiagnostic> p_Diagnostics)
+    {
+        var s_Container = Read(p_Data);
+        return p_Keys.Select(p_Key => Decode(p_Database, s_Container, p_Key, p_Diagnostics)).ToList();
+    }
+
     SurfaceModel? Decode(string p_Database, ShaderDatabaseContainer p_Container, uint p_Key, List<InspectionDiagnostic> p_Diagnostics)
     {
         var s_Container = p_Container;

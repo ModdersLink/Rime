@@ -11,20 +11,29 @@ public static class TerrainLayerTextures
     /// The layers a terrain shader draws, from its name: "…_Terrain__1MV_2MV__2d__0" draws layers 1 and 2. None
     /// when the name doesn't say.
     /// </summary>
-    public static IReadOnlyList<int>? ShaderLayers(string p_Shader)
+    public static IReadOnlyList<int>? ShaderLayers(string p_Shader) => Layers(p_Shader)?.Select(p_L => p_L.Layer).ToList();
+
+    /// <summary>
+    /// The layers of <see cref="ShaderLayers"/> whose textures the shader reads. Of a layer with an M alone it reads
+    /// the mask only.
+    /// </summary>
+    public static IReadOnlyList<int>? DrawnLayers(string p_Shader) =>
+        Layers(p_Shader)?.Where(p_L => p_L.Flags.Contains('D') || p_L.Flags.Contains('V')).Select(p_L => p_L.Layer).ToList();
+
+    private static List<(int Layer, string Flags)>? Layers(string p_Shader)
     {
         var s_Name = p_Shader[(p_Shader.LastIndexOf('/') + 1)..];
         var s_Parts = s_Name.Split("__");
         if (s_Parts.Length < 3)
             return null;
 
-        var s_Layers = new List<int>();
+        var s_Layers = new List<(int, string)>();
         foreach (var s_Token in s_Parts[1].Split('_'))
         {
             var s_Digits = s_Token.TakeWhile(char.IsAsciiDigit).Count();
             if (s_Digits == 0 || !int.TryParse(s_Token.AsSpan(0, s_Digits), out var s_Layer))
                 return null;
-            s_Layers.Add(s_Layer);
+            s_Layers.Add((s_Layer, s_Token[s_Digits..]));
         }
 
         return s_Layers;

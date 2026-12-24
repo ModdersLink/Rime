@@ -35,11 +35,8 @@ namespace RimeLib.Cmd.Commands.Game
                 .ToDictionary(p_G => p_G.Key, p_G => (Subtiles: p_G.Count(), Partial: p_G.Count(p_Mask => p_Mask.Samples != null)));
 
             // The visual resource sits beside the tree: VisualTerrainEntity appends .Visual to the terrain's name.
-            VisualTerrainInfo? s_Visual = null;
             var s_VisualName = s_State.Visual ?? s_State.Name[..^c_StreamingTreeSuffix.Length] + ".visual";
-            if (EngineInterfaceRegistry.IsSupported<IVisualTerrain>(s_Engine)
-                && s_Mounter.TryGetResource(s_VisualName, out var s_VisualResource) && s_VisualResource.FirstVariant != null)
-                EngineInterfaceRegistry.Create<IVisualTerrain>(s_Engine).ReadVisualTerrain(s_VisualResource.FirstVariant, s_Mounter, out s_Visual);
+            var s_Visual = ReadVisual(s_Mounter, s_VisualName);
 
             var s_LayerCount = System.Math.Max(s_Visual?.LayerCount ?? 0, s_Masks.Count == 0 ? 0 : s_Masks.Keys.Max() + 1);
             var s_Names = LayerNames(s_Mounter, p_Request.Level, s_Visual, s_LayerCount);

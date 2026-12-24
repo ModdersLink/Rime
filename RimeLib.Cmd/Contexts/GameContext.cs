@@ -168,6 +168,7 @@ namespace RimeLib.Cmd.Contexts
                 RegisterCommand<CheckVisualTerrainCommand>();
                 RegisterCommand<WriteVisualTerrainCommand>();
                 RegisterCommand<InspectTerrainLayersCommand>();
+                RegisterCommand<EditLayerTexturesCommand>();
                 RegisterCommand<DumpCollisionShapesCommand>();
             }
 
