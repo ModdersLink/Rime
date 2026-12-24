@@ -36,7 +36,7 @@ namespace RimeLib.Cmd.Commands.Game
 
                     // The file shows what a build makes of the strokes: they are written into the subtiles and read back.
                     s_Warnings = PaintMasks(s_Mounter, s_Layers, s_State.Visual, p_Request.Edits).ToArray();
-                    s_Image = TerrainMaskEdit.Grid(s_Layers.Masks, s_Index);
+                    s_Image = TerrainMaskImage.Create(s_Layers.Masks, s_Index);
                     break;
 
                 case "material":

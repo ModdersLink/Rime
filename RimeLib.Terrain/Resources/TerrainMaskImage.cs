@@ -5,7 +5,7 @@ namespace RimeLib.Terrain.Resources;
 /// <summary>
 /// One visual layer's mask as an image over the mask tree.
 /// </summary>
-public static class TerrainMaskEdit
+public static class TerrainMaskImage
 {
     private const int c_BorderWidth = 1;
 
@@ -13,7 +13,7 @@ public static class TerrainMaskEdit
     /// The layer's coverage over the mask tree at the finest subtile's sample spacing, cell centred. Each sample
     /// comes from the subtile that is the layer's leaf there, and is 0 where the layer has none.
     /// </summary>
-    public static TerrainImage Grid(TerrainMaskLayers p_Masks, int p_Layer)
+    public static TerrainImage Create(TerrainMaskLayers p_Masks, int p_Layer)
     {
         var s_Interior = p_Masks.TileSamplesPerSide - 2 * c_BorderWidth;
         var s_FinestNode = p_Masks.Nodes.Min(p_N => p_N.MaxX - p_N.MinX);
