@@ -5,8 +5,9 @@ namespace Rime.Utils.RimeREPL
 {
     /// <summary>
     /// The server garbage collector is made for speed: left alone it lets the garbage of a mount or a level build grow to
-    /// gigabytes, and keeps it when the work is done. This collects when the garbage can be as large as what is alive, and
-    /// gives the memory back when nothing runs any more. A collection takes longer the more is alive.
+    /// gigabytes, and keeps it when the work is done. This collects the young objects, which most garbage is, after each
+    /// half gigabyte. A full collection takes longer the more is alive, so it waits until what is left has grown by a quarter.
+    /// When nothing runs any more, the memory is given back.
     /// </summary>
     internal static class GarbageLimit
     {
@@ -34,8 +35,17 @@ namespace Rime.Utils.RimeREPL
 
                 var s_Since = s_Allocated - s_AtCollection;
                 var s_Return = s_Quiet >= c_QuietIntervals && (!s_Returned || s_Since > c_WorthReturning);
-                if (!s_Return && s_Since < Math.Max(c_LeastGarbage, s_Alive))
-                    continue;
+                if (!s_Return)
+                {
+                    if (s_Since < c_LeastGarbage)
+                        continue;
+
+                    GC.Collect(1, GCCollectionMode.Forced, true);
+                    s_Returned = false;
+                    s_AtCollection = GC.GetTotalAllocatedBytes();
+                    if (GC.GetTotalMemory(false) - s_Alive < Math.Max(c_LeastGarbage, s_Alive / 4))
+                        continue;
+                }
 
                 GC.Collect(GC.MaxGeneration, s_Return ? GCCollectionMode.Aggressive : GCCollectionMode.Forced, true, true);
                 s_Returned = s_Return;
