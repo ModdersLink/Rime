@@ -133,8 +133,8 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel p_Level, strin
         {
             var s_Shares = new float[p_Cover.Layers.Count];
             p_Cover.Shares(p_X, p_Z, s_Shares);
-            var s_Target = Vector3.Zero;
-            for (var i = 0; i < s_Shares.Length; i++)
+            var s_Target = p_Cover.Color?.Invoke(p_X, p_Z) ?? Vector3.Zero;
+            for (var i = 0; p_Cover.Color == null && i < s_Shares.Length; i++)
                 s_Target += s_Shares[i] * s_Colors[i];
 
             // The ground around the area has the lowest layer alone.

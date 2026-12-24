@@ -21,6 +21,9 @@ public static class TacticalMap
     /// <summary>Texels of a texture's side that its mean is taken from.</summary>
     private const int c_Samples = 64;
 
+    /// <summary>How bright each channel of a colour is.</summary>
+    private static readonly Vector3 s_Brightness = new(0.3f, 0.59f, 0.11f);
+
     /// <summary>To the light that shows the hills and roofs, from the upper left of the picture.</summary>
     private static readonly Vector3 s_ToLight = Vector3.Normalize(new Vector3(1, 1.6f, 1));
 
@@ -136,6 +139,13 @@ public static class TacticalMap
             var s_Shares = new float[s_Layers.Length];
             for (var x = 0; x < p_Side; x++)
             {
+                if (s_Cover.Color is { } s_Color)
+                {
+                    // The eye sees about the square root of the light.
+                    p_Picture[y * p_Side + x] = MathF.Sqrt(Vector3.Dot(s_Color(p_At(x), p_At(y)), s_Brightness));
+                    continue;
+                }
+
                 s_Cover.Shares(p_At(x), p_At(y), s_Shares);
                 for (var i = 0; i < s_Shares.Length; i++)
                     p_Picture[y * p_Side + x] += s_Shares[i] * s_Layers[i];
@@ -156,7 +166,7 @@ public static class TacticalMap
         for (var i = 0; i < c_Samples * c_Samples; i++)
         {
             var s_Color = s_Sampler.Raw((i % c_Samples + 0.5f) / c_Samples, (i / c_Samples + 0.5f) / c_Samples);
-            s_Sum += 0.3f * s_Color.X + 0.59f * s_Color.Y + 0.11f * s_Color.Z;
+            s_Sum += Vector3.Dot(new Vector3(s_Color.X, s_Color.Y, s_Color.Z), s_Brightness);
         }
 
         return s_Sum / (c_Samples * c_Samples);

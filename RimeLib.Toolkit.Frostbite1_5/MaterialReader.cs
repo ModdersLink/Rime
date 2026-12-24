@@ -143,7 +143,8 @@ public sealed class MaterialReader(GameContent p_Content)
         return p_A.Offset == p_B.Offset && System.Math.Abs(s_Difference.M11) + System.Math.Abs(s_Difference.M12) + System.Math.Abs(s_Difference.M21) + System.Math.Abs(s_Difference.M22) < c_Close;
     }
 
-    private (TextureImage? Image, Vector4 Mean) Load(string p_Name)
+    /// <summary>A texture, none when it cannot be read, and the mean of its linear colours.</summary>
+    internal (TextureImage? Image, Vector4 Mean) Load(string p_Name)
     {
         if (!m_Textures.TryGetValue(p_Name, out var s_Texture))
         {
@@ -174,6 +175,23 @@ public sealed class MaterialReader(GameContent p_Content)
 
     private static float Linear(float p_Value) => p_Value <= 0.04045f ? p_Value / 12.92f : MathF.Pow((p_Value + 0.055f) / 1.055f, 2.4f);
 
+    /// <summary>Plain white light from the whole sky, and none that a surface mirrors.</summary>
+    internal static void SetWhiteLight(ShaderProgram p_Program, ShaderProgram.State p_State)
+    {
+        foreach (var s_Constant in p_Program.Constants.Where(p_C => p_C.Set == ShaderConstant.Floats))
+        {
+            p_State.Constants[s_Constant.Register] = s_Constant.Name switch
+            {
+                "outdoorLightTopColor" or "outdoorLightBottomColor" => Vector4.One,
+                // The cheap shaders have only the sun.
+                "outdoorLightKeyColor" => p_Program.Constants.Any(p_C => p_C.Name == "outdoorLightTopColor") ? Vector4.Zero : Vector4.One,
+                "outdoorLightDir" or "outdoorLightHemisphereDir" => Vector4.UnitY,
+                "cameraPos" => new Vector4(0, 10, 0, 1),
+                _ => p_State.Constants[s_Constant.Register],
+            };
+        }
+    }
+
     /// <summary>A pass run for one pixel, in plain white light from everywhere.</summary>
     private sealed class PassRun
     {
@@ -201,26 +219,9 @@ public sealed class MaterialReader(GameContent p_Content)
 
             foreach (var (s_Register, s_Value) in p_Pass.Constants)
                 m_Pixel.Constants[s_Register] = s_Value;
-            Light(p_Pass.VertexShader, m_Vertex);
-            Light(p_Pass.PixelShader, m_Pixel);
+            SetWhiteLight(p_Pass.VertexShader, m_Vertex);
+            SetWhiteLight(p_Pass.PixelShader, m_Pixel);
             FindMaps();
-        }
-
-        /// <summary>Plain white light from the whole sky, and none that a surface mirrors.</summary>
-        private static void Light(ShaderProgram p_Program, ShaderProgram.State p_State)
-        {
-            foreach (var s_Constant in p_Program.Constants.Where(p_C => p_C.Set == ShaderConstant.Floats))
-            {
-                p_State.Constants[s_Constant.Register] = s_Constant.Name switch
-                {
-                    "outdoorLightTopColor" or "outdoorLightBottomColor" => Vector4.One,
-                    // The cheap shaders have only the sun.
-                    "outdoorLightKeyColor" => p_Program.Constants.Any(p_C => p_C.Name == "outdoorLightTopColor") ? Vector4.Zero : Vector4.One,
-                    "outdoorLightDir" or "outdoorLightHemisphereDir" => Vector4.UnitY,
-                    "cameraPos" => new Vector4(0, 10, 0, 1),
-                    _ => p_State.Constants[s_Constant.Register],
-                };
-            }
         }
 
         /// <summary>The colour with each texture at its mean.</summary>

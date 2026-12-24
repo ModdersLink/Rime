@@ -28,7 +28,7 @@ public static class GroundReader
         ("dirt", GroundKind.Loose), ("asphalt", GroundKind.Paved), ("concrete", GroundKind.Paved), ("tile", GroundKind.Paved), ("floor", GroundKind.Paved),
     ];
 
-    public static ImportedGround Read(IEngineMounter p_Mounter, GameContent p_Content, ShaderDatabase p_Shaders, TextWriter p_Log)
+    public static ImportedGround Read(IEngineMounter p_Mounter, GameContent p_Content, ShaderDatabase p_Shaders, MaterialReader p_Materials, TextWriter p_Log)
     {
         IEnumerable<byte[]> Resources(ResourceType p_Type) =>
             p_Mounter.GetResources().Where(p_R => p_R.Value.FirstVariant.GetResourceType() == p_Type).Select(p_R => p_R.Value.FirstVariant.ReadAll());
@@ -46,11 +46,12 @@ public static class GroundReader
 
         var s_Visual = Resources(ResourceType.VisualTerrain).Select(p_Data => new VisualTerrain(p_Data)).FirstOrDefault();
         return new ImportedGround((int)(s_Tile.MaxX - s_Tile.MinX), (int)(2 * s_Tiles.Max(p_Tile => p_Tile.MaxX)), s_Tile.MinY, s_Tile.MaxY, Height,
-            s_Visual == null ? null : Cover(p_Content, s_Visual, p_Shaders), s_Visual == null ? [] : Decals(s_Visual, p_Shaders, p_Log).ToList(),
+            s_Visual == null ? null : Cover(p_Content, s_Visual, p_Shaders, p_Materials, s_Tile, Height), s_Visual == null ? [] : Decals(s_Visual, p_Shaders, p_Log).ToList(),
             Resources(ResourceType.VisualWater).Select(p_Data => Water(new WaterSurface(p_Data))).FirstOrDefault());
     }
 
-    private static ImportedCover Cover(GameContent p_Content, VisualTerrain p_Visual, ShaderDatabase p_Shaders)
+    private static ImportedCover Cover(GameContent p_Content, VisualTerrain p_Visual, ShaderDatabase p_Shaders, MaterialReader p_Materials, Heightfield p_Heights,
+        Func<double, double, double> p_Height)
     {
         var s_Combinations = Layers(p_Visual.Combinations);
         var s_Unmasked = p_Visual.Combinations.SelectMany((p_C, i) => s_Combinations[i].SkipLast(p_C.MaskCount)).ToHashSet();
@@ -67,17 +68,36 @@ public static class GroundReader
         var s_Atlas = new GroundAtlas(p_Content.Resource(s_Tile.Atlas)?.Data ?? throw new BuildException(BuildError.Unsupported, $"The level has no '{s_Tile.Atlas}'."));
         var s_CellSize = (s_Tile.Max.X - (double)s_Tile.Min.X) / s_Tile.Side;
         var s_Finest = s_Tile.CellsPerMask.Where(p_S => p_S > 0).Select(p_S => (int)p_S).DefaultIfEmpty(c_MaskSide).Min();
-        return new ImportedCover(s_Layers, s_CellSize * s_Finest / c_MaskSide, Shares);
+        var s_Spacing = s_CellSize * s_Finest / c_MaskSide;
+        var s_Drawings = p_Visual.Combinations.Select((p_C, i) =>
+            !s_Tile.Combinations.Contains((byte)i) ? null : p_Shaders.Passes(p_C.Shader).Where(p_P => p_P.Textures.Count > 0 && p_P.PixelShader.Constants.Any(p_L => p_L.Name.StartsWith("outdoorLight", StringComparison.Ordinal)))
+                .MinBy(p_P => p_P.PixelShader.Constants.Count) is { } s_Pass
+                ? new GroundShader(s_Pass, p_Materials.Load, p_Height, p_Heights.MaxY, p_Heights.MaxX - (double)p_Heights.MinX, p_Heights.Spacing, s_Spacing)
+                : throw new BuildException(BuildError.Unsupported, $"The ground is not lit by its shader {p_C.Shader}.")).ToArray();
+        return new ImportedCover(s_Layers, s_Spacing, Shares, Color);
 
-        void Shares(double p_X, double p_Z, float[] p_Shares)
+        (int Cell, double X, double Z) Cell(double p_X, double p_Z)
         {
-            Array.Clear(p_Shares);
             // The land around the tile goes on as its edge is. The game has the lowest layer there, which shows as a square.
             const double c_Inside = 1e-3;
             var s_CellX = System.Math.Clamp((p_X - s_Tile.Min.X) / s_CellSize, 0, s_Tile.Side - c_Inside);
             var s_CellZ = System.Math.Clamp((p_Z - s_Tile.Min.Z) / s_CellSize, 0, s_Tile.Side - c_Inside);
-            var (x, z) = ((int)s_CellX, (int)s_CellZ);
-            var s_Cell = z * s_Tile.Side + x;
+            return ((int)s_CellZ * s_Tile.Side + (int)s_CellX, s_CellX, s_CellZ);
+        }
+
+        Vector3 Color(double p_X, double p_Z)
+        {
+            var (s_Cell, s_CellX, s_CellZ) = Cell(p_X, p_Z);
+            Span<float> s_Masks = stackalloc float[c_MasksPerCell];
+            for (var i = 0; i < p_Visual.Combinations[s_Tile.Combinations[s_Cell]].MaskCount; i++)
+                s_Masks[i] = Mask(c_MasksPerCell * s_Cell + i, s_CellX, s_CellZ);
+            return s_Drawings[s_Tile.Combinations[s_Cell]]!.Color(p_X, p_Z, s_Masks);
+        }
+
+        void Shares(double p_X, double p_Z, float[] p_Shares)
+        {
+            Array.Clear(p_Shares);
+            var (s_Cell, s_CellX, s_CellZ) = Cell(p_X, p_Z);
             var s_Drawn = s_Indices[s_Tile.Combinations[s_Cell]];
             var s_First = s_Drawn.Length - p_Visual.Combinations[s_Tile.Combinations[s_Cell]].MaskCount;
             var s_Left = 1f;
