@@ -206,6 +206,31 @@ public class DerivedFields : IDerivedFields
     }
 
     /// <summary>
+    /// A layer has no bus of its own in BF3: its objects are on that of the world that references it, which reads the world's
+    /// connections and never the layer's. So the world takes them, as the one that starts a looping movie again at its end.
+    /// </summary>
+    private static void RaiseConnections(IReadOnlyCollection<DatabasePartitionBase> p_Partitions)
+    {
+        var s_Layers = p_Partitions.Where(p_P => p_P.PrimaryInstance is WorldPartData).ToDictionary(p_P => p_P.PartitionGuid, p_P => (WorldPartData)p_P.PrimaryInstance!);
+        foreach (var s_World in p_Partitions.Where(p_P => p_P.PrimaryInstance is SubWorldData))
+        {
+            var s_Data = (SubWorldData)s_World.PrimaryInstance!;
+            foreach (var s_Reference in s_World.Instances.OfType<WorldPartReferenceObjectData>().OrderBy(p_R => p_R.IndexInBlueprint))
+            {
+                if (!s_Layers.Remove(s_Reference.Blueprint.PartitionGuid, out var s_Layer))
+                    continue;
+
+                s_Data.PropertyConnections.AddRange(s_Layer.PropertyConnections);
+                s_Data.EventConnections.AddRange(s_Layer.EventConnections);
+                s_Data.LinkConnections.AddRange(s_Layer.LinkConnections);
+                s_Layer.PropertyConnections.Clear();
+                s_Layer.EventConnections.Clear();
+                s_Layer.LinkConnections.Clear();
+            }
+        }
+    }
+
+    /// <summary>
     /// A prefab that gives a property out just as it takes it in, as a sliding door does its switch for the frame around it: BF3
     /// passes nothing from an interface to itself, so what takes it from the prefab takes it from where the prefab does.
     /// </summary>
@@ -550,6 +575,7 @@ public class DerivedFields : IDerivedFields
         Func<string, IReadOnlyDictionary<int, float>?> p_PartScales, ConversionReport p_Report)
     {
         var s_Find = Finder(p_Partitions, p_Earlier);
+        RaiseConnections(p_Partitions);
         PassThrough(p_Partitions, s_Find);
         RankEnvironments(p_Partitions, s_Find);
         MemberMeshes(p_Partitions, p_Earlier, p_Report);
