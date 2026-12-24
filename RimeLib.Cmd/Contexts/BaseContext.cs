@@ -17,6 +17,11 @@ namespace RimeLib.Cmd.Contexts
         /// <summary>The games kept mounted, the last used at the end: the key of each and the id of its mounter.</summary>
         private readonly List<(string Key, int Id)> m_Kept = new();
 
+        /// <summary>Objects that an editor shows together come from about six levels. Each one takes 50 to 80 MB.</summary>
+        private const int c_KeptObjectGames = 6;
+
+        private readonly List<(string Key, int Id)> m_KeptObjectGames = new();
+
         public BaseContext()
         {
             RegisterCommand<MountGameCommand>();
@@ -55,28 +60,34 @@ namespace RimeLib.Cmd.Contexts
         }
 
         /// <summary>The mounted game of this key and its id. It is mounted if it is not one of those last used.</summary>
-        internal (IEngineMounter Mounter, int Id) Kept(string p_Key, Func<IEngineMounter> p_Mount)
+        internal (IEngineMounter Mounter, int Id) Kept(string p_Key, Func<IEngineMounter> p_Mount) => Kept(m_Kept, c_KeptGames, p_Key, p_Mount);
+
+        /// <summary><see cref="Kept(string, Func{IEngineMounter})"/> for the games that <c>build_object</c> mounts. The two do not push each other out.</summary>
+        internal (IEngineMounter Mounter, int Id) KeptForObjects(string p_Key, Func<IEngineMounter> p_Mount) =>
+            Kept(m_KeptObjectGames, c_KeptObjectGames, p_Key, p_Mount);
+
+        private (IEngineMounter Mounter, int Id) Kept(List<(string Key, int Id)> p_Games, int p_Limit, string p_Key, Func<IEngineMounter> p_Mount)
         {
-            m_Kept.RemoveAll(p_Game => !m_Mounters.ContainsKey(p_Game.Id));
+            p_Games.RemoveAll(p_Game => !m_Mounters.ContainsKey(p_Game.Id));
 
             int s_Id;
-            if (m_Kept.FindIndex(p_Game => p_Game.Key == p_Key) is >= 0 and var s_Index)
+            if (p_Games.FindIndex(p_Game => p_Game.Key == p_Key) is >= 0 and var s_Index)
             {
-                s_Id = m_Kept[s_Index].Id;
-                m_Kept.RemoveAt(s_Index);
+                s_Id = p_Games[s_Index].Id;
+                p_Games.RemoveAt(s_Index);
             }
             else
             {
-                if (m_Kept.Count == c_KeptGames)
+                if (p_Games.Count == p_Limit)
                 {
-                    DeregisterMounter(m_Kept[0].Id);
-                    m_Kept.RemoveAt(0);
+                    DeregisterMounter(p_Games[0].Id);
+                    p_Games.RemoveAt(0);
                 }
 
                 s_Id = RegisterMounter(p_Mount());
             }
 
-            m_Kept.Add((p_Key, s_Id));
+            p_Games.Add((p_Key, s_Id));
             return (m_Mounters[s_Id], s_Id);
         }
 
