@@ -59,7 +59,8 @@ public sealed class PlacementReader(GameContent p_Content, ModelReader p_Models)
 
         // Soldiers walk through the middlegrowth, though its bushes have bodies.
         var s_Physics = p_Group.Type != c_Middlegrowth && p_Content.Resource(s_Asset?.Text("Name") ?? "") is (var s_Data, ResourceType.HavokPhysicsData) ? new PhysicsFile(s_Data) : null;
-        var s_Bodies = s_Physics?.Bodies.Where(p_Body => p_Body.Name == PhysicsFile.Detail).ToList();
+        // A member with a single shape can have the plain name.
+        var s_Bodies = s_Physics?.Bodies.Where(p_Body => p_Body.Name is PhysicsFile.Detail or PhysicsFile.Hull).ToList();
         var s_Members = p_Content.FollowAll(p_Group, "MemberDatas").ToList();
         if (s_Bodies != null && s_Bodies.Count != s_Members.Count)
             throw new InvalidDataException($"The group {p_Group.Text("Name")} has {s_Bodies.Count} bodies for {s_Members.Count} members.");
@@ -99,7 +100,9 @@ public sealed class PlacementReader(GameContent p_Content, ModelReader p_Models)
         var s_Mesh = (p_MeshEntity ?? p_Entity)?.Reference("Mesh");
         if (s_Mesh == null || DbxPartition.Split(s_Mesh).Partition is not { } s_MeshName)
         {
-            Skip($"a {p_Entity?.Type ?? p_Blueprint?.Type ?? "blueprint"} without a mesh");
+            // AmbienceReader reads the effects.
+            if (p_Entity?.Type != "EffectEntityData")
+                Skip($"a {p_Entity?.Type ?? p_Blueprint?.Type ?? "blueprint"} without a mesh");
             return;
         }
 

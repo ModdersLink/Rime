@@ -25,11 +25,13 @@ public sealed class LevelSource : ILevelSource
     {
         var s_Content = new GameContent(p_Mounter);
         var s_Level = s_Content.Partition(p_Level)?.Primary ?? throw new BuildException(BuildError.InvalidInput, $"The game has no level '{p_Level}'.");
-        var s_Shaders = Resources(p_Mounter, ResourceType.Dx9ShaderDatabase).ToList();
-        if (s_Shaders.Count != 1)
-            throw new BuildException(BuildError.Unsupported, $"The mounted level has {s_Shaders.Count} shader databases, not one.");
+        // A map of another mode's level can bring that one's too.
+        var s_Shaders = p_Mounter.GetResources().Where(p_R => p_R.Value.FirstVariant.GetResourceType() == ResourceType.Dx9ShaderDatabase).ToList();
+        var s_Own = s_Shaders.Where(p_R => s_Shaders.Count == 1 || p_R.Key.StartsWith(p_Level + "/", StringComparison.OrdinalIgnoreCase)).ToList();
+        if (s_Own.Count != 1)
+            throw new BuildException(BuildError.Unsupported, $"The mounted level has {s_Own.Count} shader databases of its own, not one.");
 
-        var s_Database = new ShaderDatabase(s_Shaders[0]);
+        var s_Database = new ShaderDatabase(s_Own[0].Value.FirstVariant.ReadAll());
         var s_Materials = new MaterialReader(s_Content);
         var s_Placements = new PlacementReader(s_Content, new ModelReader(s_Content, s_Database, s_Materials));
         s_Placements.Read(s_Level);
@@ -40,16 +42,13 @@ public sealed class LevelSource : ILevelSource
 
         return new ImportedLevel(p_Level[(p_Level.LastIndexOf('/') + 1)..].ToUpperInvariant(), WeatherReader.Read(s_Content, s_Level, s_Materials.Texture),
             GroundReader.Read(p_Mounter, s_Content, s_Database, s_Materials, p_Log),
-            s_Placements.Models, s_Placements.Placements, Conquest(s_Content, s_Level), Vehicles(s_Content, s_Level).ToList(),
+            s_Placements.Models, s_Placements.Placements, Conquest(s_Content, s_Level), Vehicles(s_Content, s_Level).ToList(), AmbienceReader.Read(s_Content, s_Level),
             p_Name => s_Materials.Texture(p_Name) ?? throw new BuildException(BuildError.Unsupported, $"The game has no texture '{p_Name}'."),
             [
-                "the ground's own physics materials, painted marks, grass and stones", "the waves at the shore, sounds and effects", "the collapse of a whole house, and debris that lies around",
+                "the ground's own physics materials, painted marks, grass and stones", "the waves at the shore", "the collapse of a whole house, and debris that lies around",
                 "graffiti and other see-through materials that are not glass", "invisible walls",
             ]);
     }
-
-    private static IEnumerable<byte[]> Resources(IEngineMounter p_Mounter, ResourceType p_Type) =>
-        p_Mounter.GetResources().Where(p_R => p_R.Value.FirstVariant.GetResourceType() == p_Type).Select(p_R => p_R.Value.FirstVariant.ReadAll());
 
     private static LevelModeSetup Conquest(GameContent p_Content, DbxInstance p_Level)
     {
@@ -92,16 +91,9 @@ public sealed class LevelSource : ILevelSource
         foreach (var s_Trigger in p_Level.Partition.Instances.Where(p_I => p_I.Type == "CombatAreaTriggerEntityData"))
         {
             var s_First = p_Content.FollowAll(s_Trigger, "Geometry").FirstOrDefault(p_G => !p_G.Text("Name").StartsWith(c_Player, StringComparison.Ordinal));
-            var s_Corners = new List<double[]>();
-            var s_Seen = new HashSet<string>();
-            for (var s_Corner = s_First; s_Corner != null && s_Seen.Add(s_Corner.Id); s_Corner = p_Content.Follow(s_Corner, "Next"))
-            {
-                var s_At = s_Corner.Transform().Translation;
-                s_Corners.Add([s_At.X, s_At.Z]);
-            }
-
-            if (s_Corners.Count >= 3)
-                return s_Corners.ToArray();
+            var s_Corners = AmbienceReader.Ring(p_Content, s_First).Select(p_At => new double[] { p_At.X, p_At.Z }).ToArray();
+            if (s_Corners.Length >= 3)
+                return s_Corners;
         }
 
         throw new BuildException(BuildError.Unsupported, "The level has no combat area.");
