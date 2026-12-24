@@ -170,6 +170,17 @@ public static class LevelTerrain
         }
     }
 
+    /// <summary>What the terrain is painted with, or null when the engine or the level has no such resource.</summary>
+    public static VisualTerrainInfo? ReadVisual(IEngineMounter p_Mounter, string? p_Visual)
+    {
+        var s_Engine = p_Mounter.GetEngineType();
+        return p_Visual is not null && EngineInterfaceRegistry.IsSupported<IVisualTerrain>(s_Engine)
+            && p_Mounter.TryGetResource(p_Visual, out var s_Resource) && s_Resource.FirstVariant is not null
+            && EngineInterfaceRegistry.Create<IVisualTerrain>(s_Engine).ReadVisualTerrain(s_Resource.FirstVariant, p_Mounter, out var s_Visual)
+            ? s_Visual
+            : null;
+    }
+
     /// <summary>The heights and masks of the tree, through the given chunks or the mounted ones.</summary>
     public static TerrainSurface ReadSurface(IEngineMounter p_Mounter, TerrainState p_State, Func<GUID, byte[]?>? p_ReadChunk = null)
     {
@@ -230,15 +241,13 @@ public static class LevelTerrain
         if (s_Paint.Count == 0)
             return [];
 
-        VisualTerrainInfo? s_Visual = null;
-        if (p_Layers.Masks is null || p_Visual is null || !p_Mounter.TryGetResource(p_Visual, out var s_Resource) || s_Resource.FirstVariant is null ||
-            !EngineInterfaceRegistry.Create<IVisualTerrain>(p_Mounter.GetEngineType()).ReadVisualTerrain(s_Resource.FirstVariant, p_Mounter, out s_Visual))
+        if (p_Layers.Masks is null || ReadVisual(p_Mounter, p_Visual) is not { } s_Visual)
             throw new BuildException(BuildError.Unsupported, "The layers of the ground cannot be read.", Field: "edits");
 
-        if (s_Paint.Keys.FirstOrDefault(p_Layer => p_Layer < 0 || p_Layer >= s_Visual!.LayerCount, -1) is >= 0 and var s_Unknown)
+        if (s_Paint.Keys.FirstOrDefault(p_Layer => p_Layer < 0 || p_Layer >= s_Visual.LayerCount, -1) is >= 0 and var s_Unknown)
             throw new BuildException(BuildError.InvalidInput, $"The ground has no layer {s_Unknown}.", Field: "edits");
 
-        var s_Hidden = TerrainMaskPainter.Paint(p_Layers.Masks, s_Paint, s_Visual!.Combinations.Select(p_C => p_C.Layers), p_Layers.Height.Spacing);
+        var s_Hidden = TerrainMaskPainter.Paint(p_Layers.Masks, s_Paint, s_Visual.Combinations.Select(p_C => p_C.Layers), p_Layers.Height.Spacing);
         return s_Hidden.Select(p_H => $"Layer {p_H.Key} stays hidden on {p_H.Value:0} square metres: the terrain has no shader for it together with the other layers there.");
     }
 

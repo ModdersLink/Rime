@@ -890,6 +890,15 @@ List visual layers and physical materials, including which can be painted and re
 - `input` (file). JSON request.
 - `output` (directory). Destination for results.
 
+#### [`edit_layer_textures <input> <output>`](../RimeLib.Cmd/Commands/Game/EditLayerTexturesCommand.cs)
+
+Requires `IVisualTerrain`. Execution needs the FB2 `ISurfaceCodec`.
+
+List the textures that the layers of the ground repeat, with the metres that one repeat covers. With `size`, give the textures of one entry (`textures` and `scale`) that size in every surface of the ground. Supply `level`, and in `surfaces` the edits that surfaces already have. Rime writes `textures.json`.
+
+- `input` (file). JSON request.
+- `output` (directory). Destination for results.
+
 #### [`export_terrain_heightmap <input> <output>`](../RimeLib.Cmd/Commands/Game/ExportTerrainHeightmapCommand.cs)
 
 Requires `ITerrainSurface`.

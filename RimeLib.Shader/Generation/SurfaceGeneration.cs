@@ -30,10 +30,10 @@ public sealed record SurfaceGenerationRequest(
     string? Name = null);
 
 /// <summary>
-/// One pixel program of the surface, regenerated from its recovered graph (Bytecode names the file of the new program).
-/// Status is generated (with the edits), kept (the edits do not all apply, Detail says why, so it is regenerated
-/// without them), other-mode (no edits are for its mode, and it is regenerated without them) or failed (Detail says
-/// why; the request is refused then). When only some entries of the request apply to a generated program, Detail says
+/// One pixel program of the surface. Status is generated (from its recovered graph with the edits, Bytecode names the file
+/// of the new program), kept (the edits do not all apply, Detail says why, so <see cref="ISurfaceCodec.Encode"/>
+/// regenerates it without them), other-mode (no edits are for its mode, regenerated in the same way) or failed (Detail
+/// says why; the request is refused then). When only some entries of the request apply to a generated program, Detail says
 /// why the others do not. MatchingOutputs counts the output lanes of a generated program that compute what the edited
 /// source program of its last entry computes there, and Detail names the others.
 /// </summary>
@@ -48,6 +48,9 @@ public sealed record GeneratedProgram(string Program, IReadOnlyList<string> Vari
 public sealed record SurfaceGeneration(SurfaceGenerationRequest Request, IReadOnlyList<GeneratedProgram> Programs, string? Database, string? SurfaceKey,
     string? Data, string? Refusal, IReadOnlyList<InspectionDiagnostic> Diagnostics);
 
+/// <summary>A pixel program of a surface, with the variants that run it and their render modes.</summary>
+public sealed record PixelProgram(AnchoredProgram Program, IReadOnlyList<string> Variants, IReadOnlyList<string> Modes);
+
 /// <summary>Makes graph edits of pixel programs of a mounted surface in every pixel program that renders in the same mode.</summary>
 public static class SurfaceGenerator
 {
@@ -57,13 +60,6 @@ public static class SurfaceGenerator
     /// </summary>
     public static SurfaceGeneration Generate(IEngineMounter p_Mounter, ISurfaceCodec p_Codec, SurfaceGenerationRequest p_Request, string p_Output)
     {
-        if (p_Request.Programs is not { Count: > 0 } || p_Request.Programs.Any(p_P => p_P.Program == null || p_P.Edits == null))
-            throw new BuildException(BuildError.InvalidInput, "The request needs programs, each with program and edits, and exactly one of surface and surfaceKey.");
-        if (p_Request.Seeds < 1)
-            throw new BuildException(BuildError.InvalidInput, "seeds must be positive.");
-        if (!HlslCompiler.IsAvailable(out var s_Problem))
-            throw new BuildException(BuildError.Unsupported, s_Problem);
-
         var s_Key = ShaderInspector.Key(p_Codec, p_Request.Surface, p_Request.SurfaceKey);
         var s_Diagnostics = new List<InspectionDiagnostic>();
         var s_Holding = ShaderInspector.Holding(p_Mounter, p_Codec, p_Request.Database, s_Key, s_Diagnostics);
@@ -72,28 +68,28 @@ public static class SurfaceGenerator
                 ? "No mounted shader database holds the surface."
                 : $"The surface is in {s_Holding.Count} databases ({string.Join(", ", s_Holding.Select(p_D => p_D.Database.Name))}): give database.");
 
-        var (s_Template, s_Model) = s_Holding[0];
-        SurfaceGeneration Refused(IReadOnlyList<GeneratedProgram> p_Programs, string p_Refusal) =>
-            new(p_Request, p_Programs, null, null, null, p_Refusal, s_Diagnostics);
+        return Generate(p_Codec, p_Request, s_Holding[0].Database, s_Holding[0].Surface, s_Diagnostics, p_Output);
+    }
 
-        var s_Programs = PixelPrograms(s_Model, s_Diagnostics);
-        if (s_Diagnostics.FirstOrDefault(p_D => p_D.Code == "undecodable_program") is { } s_Undecodable)
+    /// <summary>The same for a surface that was decoded from <paramref name="p_Template"/>.</summary>
+    public static SurfaceGeneration Generate(ISurfaceCodec p_Codec, SurfaceGenerationRequest p_Request, ShaderDatabaseSource p_Template, SurfaceModel p_Surface,
+        List<InspectionDiagnostic> p_Diagnostics, string p_Output)
+    {
+        if (p_Request.Programs is not { Count: > 0 } || p_Request.Programs.Any(p_P => p_P.Program == null || p_P.Edits == null))
+            throw new BuildException(BuildError.InvalidInput, "The request needs programs, each with program and edits, and exactly one of surface and surfaceKey.");
+        if (p_Request.Seeds < 1)
+            throw new BuildException(BuildError.InvalidInput, "seeds must be positive.");
+        if (!HlslCompiler.IsAvailable(out var s_Problem))
+            throw new BuildException(BuildError.Unsupported, s_Problem);
+
+        SurfaceGeneration Refused(IReadOnlyList<GeneratedProgram> p_Programs, string p_Refusal) =>
+            new(p_Request, p_Programs, null, null, null, p_Refusal, p_Diagnostics);
+
+        var s_Programs = PixelPrograms(p_Surface, p_Diagnostics);
+        if (p_Diagnostics.FirstOrDefault(p_D => p_D.Code == "undecodable_program") is { } s_Undecodable)
             return Refused([], $"Pixel program {s_Undecodable.Program} cannot be regenerated: it is undecodable: {s_Undecodable.Message}");
 
-        var s_Sources = new List<EditedSource>();
-        foreach (var s_Edits in p_Request.Programs)
-        {
-            var s_Source = s_Programs.FirstOrDefault(p_P => p_P.Program.Id == s_Edits.Program);
-            if (s_Source.Program == null)
-            {
-                s_Diagnostics.Add(new InspectionDiagnostic("missing_program",
-                    "Edits of a pixel program that the surface does not have are left out.", Program: s_Edits.Program));
-                continue;
-            }
-
-            s_Sources.Add(new EditedSource(s_Edits, s_Source.Program, ShaderGraphAnchors.Of(s_Source.Program), s_Source.Modes));
-        }
-
+        var s_Sources = Sources(s_Programs, p_Request.Programs, p_Diagnostics);
         var s_Changes = s_Programs.ToDictionary(p_P => p_P.Program.Id, p_P => Change(p_P.Program, p_P.Modes, s_Sources));
         foreach (var s_Source in s_Sources)
             if (!s_Changes[s_Source.Program.Id].Applied.Contains(s_Source))
@@ -108,8 +104,7 @@ public static class SurfaceGenerator
             var s_Change = s_Changes[s_Program.Id];
             if (s_Change.Applied.Count == 0)
             {
-                var s_Unchanged = s_Change.Problems.Count > 0 ? Result("kept", string.Join(" ", s_Change.Problems)) : Result("other-mode", null);
-                s_Results.Add(Regenerate(s_Program, p_Request.Seeds, p_Output, s_Unchanged));
+                s_Results.Add(s_Change.Problems.Count > 0 ? Result("kept", string.Join(" ", s_Change.Problems)) : Result("other-mode", null));
                 continue;
             }
 
@@ -122,15 +117,15 @@ public static class SurfaceGenerator
             return Refused(s_Results, "These pixel programs cannot be regenerated: " +
                 string.Join("; ", s_Failed.Select(p_R => $"{p_R.Program} ({string.Join(",", p_R.Modes)}): {p_R.Detail}")));
 
-        var s_NewKey = p_Request.Name == null ? s_Key : p_Codec.GetSurfaceKey(p_Request.Name);
-        var s_Bytecode = s_Results.ToDictionary(p_R => p_R.Program, p_R => File.ReadAllBytes(p_R.Bytecode!));
-        var s_Generated = new SurfaceEdit(s_NewKey, s_Model.Variants.Select(p_V => new VariantEdit(p_V.Source,
+        var s_NewKey = p_Request.Name == null ? ShaderInspector.Key(p_Codec, p_Request.Surface, p_Request.SurfaceKey) : p_Codec.GetSurfaceKey(p_Request.Name);
+        var s_Bytecode = s_Results.Where(p_R => p_R.Bytecode != null).ToDictionary(p_R => p_R.Program, p_R => File.ReadAllBytes(p_R.Bytecode!));
+        var s_Generated = new SurfaceEdit(s_NewKey, p_Surface.Variants.Select(p_V => new VariantEdit(p_V.Source,
             p_V.Stages.FirstOrDefault(p_S => p_S.Stage == "Pixel") is { } s_Pixel ? s_Bytecode.GetValueOrDefault(s_Pixel.Program) : null)).ToList());
 
         byte[] s_Data;
         try
         {
-            s_Data = p_Codec.Encode([s_Generated], s_Template.Data);
+            s_Data = p_Codec.Encode([s_Generated], p_Template.Data);
         }
         catch (BuildException s_Error)
         {
@@ -139,7 +134,30 @@ public static class SurfaceGenerator
 
         var s_Database = Path.Join(p_Output, "surface.shaderdb");
         File.WriteAllBytes(s_Database, s_Data);
-        return new SurfaceGeneration(p_Request, s_Results, s_Database, $"0x{s_NewKey:x8}", Convert.ToBase64String(s_Data), null, s_Diagnostics);
+        return new SurfaceGeneration(p_Request, s_Results, s_Database, $"0x{s_NewKey:x8}", Convert.ToBase64String(s_Data), null, p_Diagnostics);
+    }
+
+    /// <summary>The graph of a pixel program of a surface with the edits that apply to it.</summary>
+    public static ShaderGraph EditedGraph(PixelProgram p_Program, IReadOnlyList<PixelProgram> p_Programs, IReadOnlyList<ProgramEdits> p_Edits) =>
+        Change(p_Program.Program, p_Program.Modes, Sources(p_Programs, p_Edits, [])).Graph;
+
+    /// <summary>The entries whose program the surface has. Each other one adds a diagnostic.</summary>
+    static List<EditedSource> Sources(IReadOnlyList<PixelProgram> p_Programs, IReadOnlyList<ProgramEdits> p_Edits, List<InspectionDiagnostic> p_Diagnostics)
+    {
+        var s_Sources = new List<EditedSource>();
+        foreach (var s_Edits in p_Edits)
+        {
+            if (p_Programs.FirstOrDefault(p_P => p_P.Program.Id == s_Edits.Program) is not { } s_Source)
+            {
+                p_Diagnostics.Add(new InspectionDiagnostic("missing_program",
+                    "Edits of a pixel program that the surface does not have are left out.", Program: s_Edits.Program));
+                continue;
+            }
+
+            s_Sources.Add(new EditedSource(s_Edits, s_Source.Program, ShaderGraphAnchors.Of(s_Source.Program), s_Source.Modes));
+        }
+
+        return s_Sources;
     }
 
     /// <summary>One entry of the request with the program its edits were made on.</summary>
@@ -175,10 +193,9 @@ public static class SurfaceGenerator
     }
 
     /// <summary>Each distinct pixel program of the surface, recovered, with the variants that run it and their render modes.</summary>
-    static List<(AnchoredProgram Program, IReadOnlyList<string> Variants, IReadOnlyList<string> Modes)> PixelPrograms(SurfaceModel p_Surface,
-        List<InspectionDiagnostic> p_Diagnostics)
+    public static List<PixelProgram> PixelPrograms(SurfaceModel p_Surface, List<InspectionDiagnostic> p_Diagnostics)
     {
-        var s_Programs = new List<(AnchoredProgram, IReadOnlyList<string>, IReadOnlyList<string>)>();
+        var s_Programs = new List<PixelProgram>();
         var s_Stages = p_Surface.Variants
             .SelectMany(p_V => p_V.Stages.Where(p_Stage => p_Stage.Stage == "Pixel").Select(p_Stage => (Variant: p_V, Stage: p_Stage)));
         foreach (var s_Group in s_Stages.GroupBy(p_S => p_S.Stage.Program))
@@ -188,7 +205,7 @@ public static class SurfaceGenerator
             {
                 var s_Decoded = DxbcInstructions.Read(s_Stage.Bytecode);
                 var s_Program = new AnchoredProgram(s_Group.Key, ShaderProgram.Read(s_Stage.Bytecode), ShaderGraphRecovery.Recover(s_Decoded), s_Stage.Bindings);
-                s_Programs.Add((s_Program, s_Group.Select(p_S => p_S.Variant.Id).Distinct().ToList(),
+                s_Programs.Add(new PixelProgram(s_Program, s_Group.Select(p_S => p_S.Variant.Id).Distinct().ToList(),
                     s_Group.Select(p_S => p_S.Variant.State.GetValueOrDefault("mode", "")).Distinct().ToList()));
             }
             catch (Exception s_Error) when (s_Error is InvalidDataException or InvalidOperationException)
@@ -224,15 +241,6 @@ public static class SurfaceGenerator
             s_Details.Add($"outputs that differ from the edited program: {string.Join(" ", s_Differing)}");
         return p_Result("generated", s_Details.Count == 0 ? null : string.Join(" ", s_Details),
             s_Bytecode, s_Regenerated.Bytecode!.Length, $"{s_Graph.Outputs.Count - s_Differing.Count}/{s_Graph.Outputs.Count}");
-    }
-
-    /// <summary>Regenerates a program the edits do not change from its own graph, as <paramref name="p_Result"/> on success.</summary>
-    static GeneratedProgram Regenerate(AnchoredProgram p_Program, int p_Seeds, string p_Output, GeneratedProgram p_Result)
-    {
-        var s_Regenerated = GraphRegeneration.Regenerate(p_Program.Interface, p_Program.Graph, p_Seeds);
-        return Write(p_Program, s_Regenerated, p_Output) is { } s_Bytecode
-            ? p_Result with { Bytecode = s_Bytecode, Size = s_Regenerated.Bytecode!.Length }
-            : p_Result with { Status = "failed", Detail = s_Regenerated.Problem };
     }
 
     /// <summary>Writes the HLSL of a program and, when it regenerated, its bytecode, and returns the bytecode's file.</summary>

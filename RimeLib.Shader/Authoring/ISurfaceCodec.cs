@@ -95,6 +95,9 @@ public interface ISurfaceCodec : IEngineInterface
     /// </summary>
     SurfaceModel? Decode(string p_Database, byte[] p_Data, uint p_Key, List<InspectionDiagnostic> p_Diagnostics);
 
+    /// <summary>The surfaces with the keys, null for each that the database does not hold.</summary>
+    IReadOnlyList<SurfaceModel?> Decode(string p_Database, byte[] p_Data, IEnumerable<uint> p_Keys, List<InspectionDiagnostic> p_Diagnostics);
+
     /// <summary>
     /// A database holding exactly the surfaces, each under its key, each with the table entry of the source surface its
     /// variants name in each render path. <paramref name="p_Template"/> is the database the sources were decoded from.
