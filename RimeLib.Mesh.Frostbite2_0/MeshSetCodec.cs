@@ -66,7 +66,8 @@ public class MeshSetCodec : IMeshSetCodec
             s_Elements.Add(new(VertexUsage.TexCoord1, VertexFormat.Half2, (byte)(s_Normal + 20), 0));
         if (s_IsComposite)
             s_Elements.Add(new(VertexUsage.BoneIndices, VertexFormat.UByte4, p_HasCover ? (byte)32 : (byte)28, 0));
-        return (new VertexLayout(s_Elements, p_Kind == MeshKind.Skinned ? (byte)48 : s_IsComposite && p_HasCover ? (byte)36 : (byte)32), MaxPaletteBones);
+        // A stride is a multiple of 16, as in all meshes of the game. It is part of the hash that finds a shader's solution.
+        return (new VertexLayout(s_Elements, p_Kind == MeshKind.Skinned || (s_IsComposite && p_HasCover) ? (byte)48 : (byte)32), MaxPaletteBones);
     }
 
     public VertexLayout? DepthFormat(MeshKind p_Kind) => p_Kind switch
