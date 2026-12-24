@@ -61,7 +61,8 @@ namespace RimeLib.Cmd.Commands.Game
 
             CreateLevelCommand.RunSteps(s_Bundle,
             [
-                .. s_Objects.Select(p_O => new ReferenceExistingPartitionCommand { Name = p_O.Name, Id = s_Id }),
+                // Some material variations name a shader that their own level does not have. The game draws them with the material's.
+                .. s_Objects.Select(p_O => new ReferenceExistingPartitionCommand { Name = p_O.Name, Id = s_Id, Strict = false }),
                 new BuildMeshVariationDbCommand { Partition = s_Name, Id = s_Id, VariedOnly = true },
                 new BuildShaderDatabaseCommand { Name = s_Name + "/shaderdb", AllSolutions = true, Id = s_Id, DrawnOnly = true },
                 new DeriveRegistryContainerCommand { Partition = s_Name, Id = s_Id },
