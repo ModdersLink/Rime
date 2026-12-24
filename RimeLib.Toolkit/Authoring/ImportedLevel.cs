@@ -17,7 +17,7 @@ namespace RimeLib.Toolkit.Authoring;
 /// <param name="Texture">Reads one of the textures the materials name.</param>
 /// <param name="Notes">What of the level is left out, for the log.</param>
 public sealed record ImportedLevel(string Name, ImportedEnvironment? Environment, ImportedGround Ground, IReadOnlyList<ImportedModel> Models, IReadOnlyList<ImportedPlacement> Placements,
-    LevelModeSetup Setup, IReadOnlyList<ImportedVehicle> Vehicles, Func<string, TextureImage> Texture, IReadOnlyList<string> Notes);
+    LevelModeSetup Setup, IReadOnlyList<ImportedVehicle> Vehicles, ImportedAmbience Ambience, Func<string, TextureImage> Texture, IReadOnlyList<string> Notes);
 
 /// <summary>The light, the sky and the fog. The colours are linear and can be above 1.</summary>
 public sealed record ImportedEnvironment
@@ -191,7 +191,7 @@ public interface ILevelImport : IEngineInterface
     /// Puts the models with their textures and collision into the bundle, under the folder.
     /// </summary>
     /// <param name="p_Mounter">The game, which has the shaders that the materials use.</param>
-    /// <returns>The models and vehicles where the level has them.</returns>
+    /// <returns>The models, vehicles, effects and sounds where the level has them.</returns>
     IReadOnlyList<LevelPlacement> Write(IEngineMounter p_Mounter, ImportedLevel p_Level, string p_Folder, BundleBuilder p_Bundle, TextWriter p_Log);
 
     /// <summary>What the ground is drawn with, for a level of the engine whose terrain a new level's is made from.</summary>

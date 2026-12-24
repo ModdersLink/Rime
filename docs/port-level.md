@@ -44,6 +44,11 @@ A stock Venice Unleashed client keeps each file of a mod in memory in one piece 
 
 The log lists the superbundles with their sizes. A mod has to name all of them in its `mod.json` and mount all but the first when the level loads. The game waits forever for a chunk in one that is not mounted, and for a mounted superbundle that `mod.json` does not name. Give the `Mod` argument to have this written.
 
+## Before you play it
+
+- A built level needs the version of the game it was built from. The update of 16 December 2026 (build 1776553) moved much of the content that a level refers to. A level built from it lacks about 2,000 textures and meshes on an older installation, where it may never finish loading.
+- Start a server without a player first. The game reads a bundle in one pass and waits forever for a chunk whose range does not end with one of its compressed blocks, without a message. The build stops with an error for such a range.
+
 ## What it reads
 
 Each game's project reads its own levels ([BF4](../RimeLib.Serialization.Frostbite2013_2/LevelReader.cs), [BF3](../RimeLib.Serialization.Frostbite2_0/LevelReader.cs)). [`LevelPortReader`](../RimeLib.Cmd/LevelPortReader.cs) puts what they say together in a [`LevelPort`](../RimeLib.Cmd/LevelPort.cs), whose steps are the commands that build the level.
@@ -88,7 +93,9 @@ mount_game "D:/Games/Battlefield 3" Frostbite2_0 true
 port_level levels/mp_006cq levels/mp_subway/mp_subway "D:/out"
 ```
 
-It has been used on one level so far: Arica Harbor (`mp_006cq`). It loads on a stock Venice Unleashed server and client, where a player can spawn and move about in the light, ground, water and map described here.
+Arica Harbor (`mp_006cq`) has been played on a stock Venice Unleashed server and client: a player can spawn and move about in the light, ground, water and map described here. What it had no version of then is marked "not played yet".
+
+The reader takes all Conquest levels of the game: `mp_001`, `mp_003`, `mp_005`, `mp_006cq`, `mp_007`, `mp_008cq`, `mp_009cq` and `mp_012cq`. Only Arica Harbor and Panama Canal (`mp_001`) have been built. `mp_002` and `mp_004` have no Conquest and are refused.
 
 BC2's formats are too far from BF3's to convert one by one. [`ILevelSource`](../RimeLib.Toolkit/Authoring/ImportedLevel.cs) reads the level into an `ImportedLevel`, which has no engine's terms, and the steps of [`create_level`](new-level.md) make a level with it. The template only says which mounted game to build for. The mode is `ConquestSmall0` unless another one is given, by the name of the map list.
 
@@ -100,9 +107,13 @@ BC2's formats are too far from BF3's to convert one by one. [`ILevelSource`](../
 | Water | The level surface of the source, drawn with the sea of Kharg Island |
 | Light, sky and fog | Those of the weather state that the level starts with, in a copy of Operation Firestorm's visual environment. The sky with its clouds is baked into a panorama. There is no baked indirect light: shade is lit by the sky and ground colours alone, so interiors are as light as shade outdoors |
 | Map | A picture from above with the ground, water, roads and buildings, for the minimap and the deploy screen |
-| Models | Static models with all their LODs and their collision. The parts that only a damaged model shows are left out |
+| Models | Static models with all their LODs and their collision. A model that breaks in the source is a breakable model, see the next row |
+| Destruction | Each part of a model has the health, the states with their own mesh and collision, and the links to the parts it holds up that it has in the source. The surface of a part gives it the effects and the sound of a BF3 material when it breaks. Not played yet |
 | Materials | BF3's `facadepreset1uv`, or `proppreset_alphatest` and `vegetationalphapreset` for what has holes, with the diffuse and normal texture of the source. [`MaterialReader`](../RimeLib.Toolkit.Frostbite1_5/MaterialReader.cs) runs the source's pixel shaders to find the texture that colours a material and its tint |
 | Conquest | The flags, bases, spawns, tickets and combat area of the source |
-| Vehicles | A growler or a VDV buggy for a quad bike in the combat area |
+| Vehicles | The BF3 vehicle of the same role and side, such as an Abrams for the `m1a2` and a growler or a VDV buggy for a quad bike. Only what stands in the combat area. Mounted machine guns, UAV stations and what only flies by are left out |
+| Effects and sound | An effect that always plays gets a BF3 effect of the same kind and size: fire, smoke, dust, litter, leaves or mist. An area with its own background sound gets a BF3 one of the same kind. The kind comes from a word in the name, and the log lists what has none. Not played yet |
 | Animations | Without those of the campaign, co-op, faces and voices, which take 320 MB, unless the last argument of the command, `All animations`, is `true` |
-| Left out | Destruction, effects, sounds, painted marks, grass and stones on the ground, the ground's physics materials, waves at the shore, glass, graffiti and invisible walls. The log lists them |
+| Left out | The collapse of whole houses, painted marks, grass and stones on the ground, the ground's physics materials, waves at the shore, graffiti and invisible walls. The log lists them |
+
+The layers of the ground are told apart by the names of their shaders, which [`GroundLayers`](../RimeLib.Toolkit.Frostbite1_5/GroundLayers.cs) splits with the counts that the terrain has. [`RoadShader`](../RimeLib.Toolkit.Frostbite1_5/RoadShader.cs) finds how a road repeats its texture.

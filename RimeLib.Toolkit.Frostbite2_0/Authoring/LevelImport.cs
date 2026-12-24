@@ -40,10 +40,31 @@ public class LevelImport : ILevelImport
     /// <summary>Metres and pixels of a side of the picture for the map, as most levels of the game have it.</summary>
     const int c_MapSize = 2048;
 
-    /// <summary>A light vehicle for each team, which has the base next to it.</summary>
-    static readonly string[] s_LightVehicles = ["vehicles/growleritv/growleritv", "vehicles/vdv_buggy/vdv_buggy"];
-
-    static readonly HashSet<string> s_LightKinds = ["quadbike"];
+    /// <summary>The vehicle for each kind of the other game: that of the team whose base is next to it. The first kind that the name starts with counts.</summary>
+    static readonly (string Kind, string Team1, string Team2)[] s_Vehicles =
+    [
+        ("quadbike", "vehicles/growleritv/growleritv", "vehicles/vdv_buggy/vdv_buggy"),
+        ("cobra", "vehicles/humveearmored/humveearmored", "vehicles/gaz-3937_vodnik/gaz-3937_vodnik"),
+        ("humvee", "vehicles/humveearmored/humveearmored", "vehicles/humveearmored/humveearmored"),
+        ("vodnik", "vehicles/gaz-3937_vodnik/gaz-3937_vodnik", "vehicles/gaz-3937_vodnik/gaz-3937_vodnik"),
+        ("m1a2", "vehicles/m1a2/m1abrams", "vehicles/m1a2/m1abrams"),
+        ("t90", "vehicles/t90/t90", "vehicles/t90/t90"),
+        ("m3a3", "vehicles/lav25/lav25", "vehicles/lav25/lav25"),
+        ("bmdaa", "vehicles/9k22_tunguska_m/9k22_tunguska_m", "vehicles/9k22_tunguska_m/9k22_tunguska_m"),
+        ("bmd", "vehicles/bmp2/bmp2", "vehicles/bmp2/bmp2"),
+        ("bmp", "vehicles/bmp2/bmp2", "vehicles/bmp2/bmp2"),
+        ("ah60", "vehicles/venom/venom", "vehicles/venom/venom"),
+        ("uh60", "vehicles/venom/venom", "vehicles/venom/venom"),
+        ("ah64", "vehicles/ah1z/ah1z", "vehicles/ah1z/ah1z"),
+        ("mi28", "vehicles/mi28/mi28", "vehicles/mi28/mi28"),
+        ("mi24", "vehicles/mi28/mi28", "vehicles/mi28/mi28"),
+        ("hind", "vehicles/mi28/mi28", "vehicles/mi28/mi28"),
+        ("ka", "vehicles/ka-60_kasatka/ka-60_kasatka", "vehicles/ka-60_kasatka/ka-60_kasatka"),
+        ("pbl", "vehicles/rhib/rhib", "vehicles/rhib/rhib"),
+        ("pwc", "vehicles/rhib/rhib", "vehicles/rhib/rhib"),
+        ("ru_at_kornet", "vehicles/kornet/kornet", "vehicles/kornet/kornet"),
+        ("us_at_tow", "vehicles/tow2/tow2", "vehicles/tow2/tow2"),
+    ];
 
     public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2_0];
 
@@ -67,7 +88,8 @@ public class LevelImport : ILevelImport
         foreach (var s_Vehicle in p_Level.Vehicles)
         {
             var s_At = s_Vehicle.Transform.Translation;
-            if (!s_LightKinds.Contains(s_Vehicle.Kind) || !Inside(p_Level.Setup.Area, s_At.X, s_At.Z))
+            var s_Kind = s_Vehicles.FirstOrDefault(p_V => s_Vehicle.Kind.StartsWith(p_V.Kind, StringComparison.Ordinal));
+            if (s_Kind.Kind == null || !Inside(p_Level.Setup.Area, s_At.X, s_At.Z))
             {
                 p_Log.WriteLine($"Left out the vehicle {s_Vehicle.Kind} at {s_At:0}");
                 continue;
@@ -75,7 +97,7 @@ public class LevelImport : ILevelImport
 
             var s_Bases = p_Level.Setup.Bases;
             var s_Team = Enumerable.Range(0, s_Bases.Length).MinBy(i => Vector2.Distance(new Vector2((float)s_Bases[i].At[0], (float)s_Bases[i].At[1]), new Vector2(s_At.X, s_At.Z)));
-            var s_Name = s_LightVehicles[s_Team];
+            var s_Name = s_Team == 0 ? s_Kind.Team1 : s_Kind.Team2;
             var (s_Partition, s_Instance) = s_Writer.Reference(s_Name);
             p_Log.WriteLine($"{s_Name} takes the place of {s_Vehicle.Kind} at {s_At:0}");
             s_Placements.Add(new LevelPlacement
@@ -86,6 +108,7 @@ public class LevelImport : ILevelImport
             });
         }
 
+        s_Placements.AddRange(Ambience.Place(p_Level, p_Folder, p_Bundle, s_Writer.Reference, p_Log));
         return s_Placements;
     }
 
@@ -115,7 +138,7 @@ public class LevelImport : ILevelImport
         s_Map.WorldRotation = 0;
     }
 
-    static double[] Rows(Matrix4x4 p_M) => [p_M.M11, p_M.M12, p_M.M13, p_M.M21, p_M.M22, p_M.M23, p_M.M31, p_M.M32, p_M.M33, p_M.M41, p_M.M42, p_M.M43];
+    internal static double[] Rows(Matrix4x4 p_M) => [p_M.M11, p_M.M12, p_M.M13, p_M.M21, p_M.M22, p_M.M23, p_M.M31, p_M.M32, p_M.M33, p_M.M41, p_M.M42, p_M.M43];
 
     static bool Inside(double[][] p_Area, double p_X, double p_Z)
     {

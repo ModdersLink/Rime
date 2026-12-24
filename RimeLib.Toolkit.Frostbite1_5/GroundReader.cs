@@ -11,21 +11,18 @@ namespace RimeLib.Toolkit.Frostbite1_5;
 /// <summary>Reads the ground of a level: its heights, the layers that cover it, its roads and its water.</summary>
 public static class GroundReader
 {
-    /// <summary>The craters of explosions, which every name of a combination ends with. Its count of layers has them.</summary>
-    private const string c_Craters = "Destruction";
-
     private const int c_MasksPerCell = 4;
 
     /// <summary>Texels of a side of a tile of masks, without its border.</summary>
     private const int c_MaskSide = 64;
 
-    /// <summary>What the shaders of the roads multiply the coordinate along the road by.</summary>
-    private const float c_PavedRepeat = 0.25f, c_DirtRepeat = 0.2f;
+    /// <summary>How often nearly all roads repeat their texture for each step of the coordinate along them.</summary>
+    private const float c_UsualRepeat = 0.25f;
 
     private static readonly (string Word, GroundKind Kind)[] s_Kinds =
     [
-        ("grass", GroundKind.Grass), ("cliff", GroundKind.Rock), ("rock", GroundKind.Rock), ("gravel", GroundKind.Loose), ("rubble", GroundKind.Loose), ("sand", GroundKind.Loose),
-        ("dirt", GroundKind.Loose), ("asphalt", GroundKind.Paved), ("concrete", GroundKind.Paved), ("tile", GroundKind.Paved), ("floor", GroundKind.Paved),
+        ("grass", GroundKind.Grass), ("cliff", GroundKind.Rock), ("mountain", GroundKind.Rock), ("rock", GroundKind.Rock), ("gravel", GroundKind.Loose), ("rubble", GroundKind.Loose), ("sand", GroundKind.Loose),
+        ("dirt", GroundKind.Loose), ("asphalt", GroundKind.Paved), ("concrete", GroundKind.Paved), ("pavement", GroundKind.Paved), ("tile", GroundKind.Paved), ("floor", GroundKind.Paved),
     ];
 
     public static ImportedGround Read(IEngineMounter p_Mounter, GameContent p_Content, ShaderDatabase p_Shaders, MaterialReader p_Materials, TextWriter p_Log)
@@ -53,14 +50,15 @@ public static class GroundReader
     private static ImportedCover Cover(GameContent p_Content, VisualTerrain p_Visual, ShaderDatabase p_Shaders, MaterialReader p_Materials, Heightfield p_Heights,
         Func<double, double, double> p_Height)
     {
-        var s_Combinations = Layers(p_Visual.Combinations);
-        var s_Unmasked = p_Visual.Combinations.SelectMany((p_C, i) => s_Combinations[i].SkipLast(p_C.MaskCount)).ToHashSet();
+        var s_Layered = GroundLayers.Of(p_Visual.Combinations);
+        var s_Masked = s_Layered.SelectMany(p_C => p_C).Where(p_L => p_L.Mask >= 0).Select(p_L => p_L.Name).ToHashSet();
+        var s_Combinations = s_Layered.Select(p_C => p_C.Select(p_L => p_L.Name).ToArray()).ToList();
         var s_Names = s_Combinations.SelectMany(p_C => p_C).Distinct().ToList();
         var s_Layers = s_Names.Select(p_Name =>
         {
             var s_Texture = Texture(p_Visual, s_Combinations, p_Name, p_Shaders);
-            var s_Kind = s_Kinds.Where(p_K => s_Texture.Contains(p_K.Word, StringComparison.OrdinalIgnoreCase)).Select(p_K => p_K.Kind).FirstOrDefault(GroundKind.Loose);
-            return new ImportedLayer(p_Name, s_Unmasked.Contains(p_Name) ? GroundKind.Base : s_Kind, s_Texture);
+            var s_Kind = Kind(s_Texture[(s_Texture.LastIndexOf('/') + 1)..]) ?? Kind(p_Name) ?? GroundKind.Loose;
+            return new ImportedLayer(p_Name, s_Masked.Contains(p_Name) ? s_Kind : GroundKind.Base, s_Texture);
         }).ToList();
         var s_Indices = s_Combinations.Select(p_C => p_C.Select(p_Name => s_Names.IndexOf(p_Name)).ToArray()).ToArray();
 
@@ -99,11 +97,14 @@ public static class GroundReader
             Array.Clear(p_Shares);
             var (s_Cell, s_CellX, s_CellZ) = Cell(p_X, p_Z);
             var s_Drawn = s_Indices[s_Tile.Combinations[s_Cell]];
-            var s_First = s_Drawn.Length - p_Visual.Combinations[s_Tile.Combinations[s_Cell]].MaskCount;
+            var s_Of = s_Layered[s_Tile.Combinations[s_Cell]];
             var s_Left = 1f;
-            for (var i = s_Drawn.Length - 1; i > 0 && i >= s_First; i--)
+            for (var i = s_Drawn.Length - 1; i > 0; i--)
             {
-                var s_Mask = Mask(c_MasksPerCell * s_Cell + i - s_First, s_CellX, s_CellZ);
+                if (s_Of[i].Mask < 0)
+                    continue;
+
+                var s_Mask = Mask(c_MasksPerCell * s_Cell + s_Of[i].Mask, s_CellX, s_CellZ);
                 p_Shares[s_Drawn[i]] = s_Left * s_Mask;
                 s_Left *= 1 - s_Mask;
             }
@@ -125,44 +126,10 @@ public static class GroundReader
         }
     }
 
-    /// <summary>
-    /// The layers of each combination, from the lowest. Its name has theirs with a '_' between them, and they can have one
-    /// themselves. The words that belong together are found by the count of the layers.
-    /// </summary>
-    private static List<string[]> Layers(IReadOnlyList<GroundCombination> p_Combinations)
-    {
-        var s_Words = p_Combinations.Select(p_C => p_C.Shader[(p_C.Shader.LastIndexOf('/') + 1)..].Split('_').Where(p_Word => p_Word != c_Craters).ToArray()).ToList();
-        // A word that goes on with the one before always follows the same.
-        var s_Joined = s_Words.SelectMany(p_W => p_W.Select((p_Word, i) => (Word: p_Word, Before: i == 0 ? "" : p_W[i - 1]))).GroupBy(p_P => p_P.Word)
-            .Where(p_G => p_G.All(p_P => p_P.Before != "" && p_P.Before == p_G.First().Before)).Select(p_G => p_G.Key).ToList();
+    private static GroundKind? Kind(string p_Name) =>
+        s_Kinds.Where(p_K => p_Name.Contains(p_K.Word, StringComparison.OrdinalIgnoreCase)).Select(p_K => (GroundKind?)p_K.Kind).FirstOrDefault();
 
-        const int c_JoinedMax = 16;
-        List<string[]>? s_Best = null;
-        for (var s_Set = 0; s_Set < 1 << System.Math.Min(s_Joined.Count, c_JoinedMax); s_Set++)
-        {
-            var s_Later = s_Joined.Where((_, i) => (s_Set & 1 << i) != 0).ToHashSet();
-            if (!s_Words.Select((p_W, i) => p_W.Count(p_Word => !s_Later.Contains(p_Word)) == p_Combinations[i].LayerCount - 1).All(p_Fits => p_Fits))
-                continue;
-
-            var s_Split = s_Words.Select(p_W => p_W.Aggregate(new List<string>(), (p_Names, p_Word) =>
-            {
-                if (s_Later.Contains(p_Word))
-                    p_Names[^1] += "_" + p_Word;
-                else
-                    p_Names.Add(p_Word);
-                return p_Names;
-            }).ToArray()).ToList();
-            // Of several ways the one with the fewest layers is right.
-            if (s_Best == null || Count(s_Split) < Count(s_Best))
-                s_Best = s_Split;
-        }
-
-        return s_Best ?? throw new BuildException(BuildError.Unsupported, "The layers of the ground cannot be told from the names of its shaders.");
-
-        static int Count(List<string[]> p_Layers) => p_Layers.SelectMany(p_L => p_L).Distinct().Count();
-    }
-
-    /// <summary>The texture with the colour of a layer: the first of the shader that draws it alone, or else the first that one more layer brings.</summary>
+    /// <summary>The texture with the colour of a layer: the first of the shader that draws it alone, or else the first that it brings to other layers.</summary>
     private static string Texture(VisualTerrain p_Visual, List<string[]> p_Layers, string p_Layer, ShaderDatabase p_Shaders)
     {
         IEnumerable<string> Textures(int p_Combination) => ShaderTextures(p_Shaders, p_Visual.Combinations[p_Combination].Shader);
@@ -170,7 +137,7 @@ public static class GroundReader
         var s_With = Enumerable.Range(0, p_Layers.Count).Where(i => p_Layers[i].Contains(p_Layer)).OrderBy(i => p_Layers[i].Length).ToList();
         foreach (var i in s_With)
         {
-            if (p_Layers[i].Length == 1 && Textures(i).FirstOrDefault() is { } s_Alone)
+            if (p_Layers[i].Length == 1 && Textures(i).FirstOrDefault(IsColor) is { } s_Alone)
                 return s_Alone;
 
             var s_Rest = p_Layers.FindIndex(p_L => p_L.SequenceEqual(p_Layers[i].Where(p_Name => p_Name != p_Layer)));
@@ -178,11 +145,14 @@ public static class GroundReader
                 return s_Added;
         }
 
-        throw new BuildException(BuildError.Unsupported, $"The layer {p_Layer} of the ground has no texture.");
+        // One that brings no texture of its own is drawn with that of another. The rarest of those it always has is the most likely.
+        return s_With.Select(i => Textures(i).Where(IsColor)).Aggregate((p_A, p_B) => p_A.Intersect(p_B).ToList())
+                   .MinBy(p_T => Enumerable.Range(0, p_Layers.Count).Count(i => !p_Layers[i].Contains(p_Layer) && Textures(i).Contains(p_T))) ??
+               throw new BuildException(BuildError.Unsupported, $"The layer {p_Layer} of the ground has no texture.");
     }
 
     /// <summary>The textures end with what they are: a color, a normal or masks. Some have no such end.</summary>
-    private static bool IsColor(string p_Texture) => !new[] { "_N", "_RGBM", "_M", "_OCC" }.Any(p_End => p_Texture.EndsWith(p_End, StringComparison.OrdinalIgnoreCase));
+    private static bool IsColor(string p_Texture) => !p_Texture.Contains("occlusion", StringComparison.OrdinalIgnoreCase) && !p_Texture.Contains("mask", StringComparison.OrdinalIgnoreCase) && !new[] { "_N", "_RGBM", "_M", "_OCC" }.Any(p_End => p_Texture.EndsWith(p_End, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>The textures of the pass that has the most, in the order of their registers.</summary>
     private static IEnumerable<string> ShaderTextures(ShaderDatabase p_Shaders, string p_Shader) =>
@@ -190,18 +160,20 @@ public static class GroundReader
 
     private static IEnumerable<ImportedDecal> Decals(VisualTerrain p_Visual, ShaderDatabase p_Shaders, TextWriter p_Log)
     {
+        // The shader of some roads cannot be followed.
+        (string, float)? Usual(string p_Shader) => ShaderTextures(p_Shaders, p_Shader).FirstOrDefault(IsColor) is { } s_First ? (s_First, c_UsualRepeat) : null;
+
         foreach (var s_Same in p_Visual.Decals.GroupBy(p_D => p_D.Shader))
         {
             var s_Name = s_Same.Key[(s_Same.Key.LastIndexOf('/') + 1)..];
-            DecalKind? s_Kind = s_Name.Contains("Dirt", StringComparison.OrdinalIgnoreCase) ? DecalKind.DirtRoad
-                : s_Name.StartsWith("Asphalt", StringComparison.OrdinalIgnoreCase) || s_Name.Contains("Road", StringComparison.OrdinalIgnoreCase) ? DecalKind.PavedRoad : null;
-            if (s_Kind is not { } s_Road || ShaderTextures(p_Shaders, s_Same.Key).FirstOrDefault(IsColor) is not { } s_Texture)
+            bool Has(params string[] p_Words) => p_Words.Any(p_Word => s_Name.Contains(p_Word, StringComparison.OrdinalIgnoreCase));
+            DecalKind? s_Kind = Has("Dirt", "Gravel", "Tracks", "Snow") ? DecalKind.DirtRoad : Has("Asphalt", "Tarmac", "Road") ? DecalKind.PavedRoad : null;
+            if (s_Kind is not { } s_Road || (RoadShader.Along(p_Shaders, s_Same.Key, IsColor) ?? Usual(s_Same.Key)) is not var (s_Texture, s_Repeat))
             {
                 p_Log.WriteLine($"Left out {s_Same.Count()} ground marks: {s_Name}");
                 continue;
             }
 
-            var s_Repeat = s_Road == DecalKind.DirtRoad ? c_DirtRepeat : c_PavedRepeat;
             foreach (var s_Decal in s_Same)
             {
                 static bool IsSet(GroundDecalVertex p_Vertex) => float.IsFinite(p_Vertex.Position.LengthSquared() + p_Vertex.TexCoord.LengthSquared()) && Half.IsFinite(p_Vertex.Opacity);
