@@ -52,6 +52,9 @@ namespace RimeLib.Cmd.Commands.Base
         [CommandArgument(Description = "The most texels a side of a converted Battlefield 4 texture may have, 2048 by default; -1 for no limit.", Optional = true)]
         public int LargestTexture { get; set; }
 
+        [CommandArgument(Description = "Add what Battlefield 3 does not have to the catalog cas.cat in this folder, which several levels can share, and only refer to it. Without it the superbundle has it all.", Optional = true)]
+        public string? Catalog { get; set; }
+
         [CommandArgument(Description = "Comma-separated flags to raise by metres, where the target's pole would stand under a roof the source's comes out of, e.g. A=1.5.", Optional = true)]
         public string? Raise { get; set; }
 
@@ -59,7 +62,7 @@ namespace RimeLib.Cmd.Commands.Base
         {
             if (string.IsNullOrWhiteSpace(Source) || string.IsNullOrWhiteSpace(Template) || string.IsNullOrWhiteSpace(Output))
             {
-                p_Writer.WriteLine("usage: port_level <level> <template level> <output folder> [list] [mode] [setup] [all animations] [mod] [title] [largest texture] [raise]");
+                p_Writer.WriteLine("usage: port_level <level> <template level> <output folder> [list] [mode] [setup] [all animations] [mod] [title] [largest texture] [catalog] [raise]");
                 return false;
             }
 
@@ -99,7 +102,7 @@ namespace RimeLib.Cmd.Commands.Base
             }
 
             p_Writer.WriteLine($"  took {s_Watch.Elapsed.TotalSeconds:0.0} s");
-            (s_Port.SourceGame, s_Port.TargetGame, s_Port.Raise) = (s_SourceId, s_TargetId, Given(Raise));
+            (s_Port.SourceGame, s_Port.TargetGame, s_Port.Raise, s_Port.Catalog) = (s_SourceId, s_TargetId, Given(Raise), Given(Catalog));
             if (LargestTexture != 0)
                 s_Port.LargestTexture = System.Math.Max(0, LargestTexture);
             var s_Context = p_Context;
@@ -175,7 +178,7 @@ namespace RimeLib.Cmd.Commands.Base
                     Modes = [s_Mode],
                     AllAnimations = AllAnimations,
                     Import = s_Level,
-                }, Superbundles, p_Writer);
+                }, Superbundles, p_Writer, Given(Catalog));
                 foreach (var s_Warning in s_Report.Warnings)
                     p_Writer.WriteLine($"Warning: {s_Warning}");
                 WriteMod(s_Report.Level!, s_Mode, s_Report.Superbundles, p_Writer);

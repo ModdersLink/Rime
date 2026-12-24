@@ -46,6 +46,13 @@ namespace RimeLib.Content.Building
             return this;
         }
 
+        /// <summary>Puts the payloads into the store rather than into the superbundle, which only a cas one can do.</summary>
+        public SuperbundleBuilder WithPayloadStore(IPayloadStore p_Store)
+        {
+            m_Descriptor.PayloadStore = p_Store;
+            return this;
+        }
+
         /// <summary>The non-CAS toc's tag; without one, each build makes a new tag.</summary>
         public SuperbundleBuilder WithTag(Guid p_Tag)
         {
@@ -86,6 +93,7 @@ namespace RimeLib.Content.Building
         {
             var s_Part = Create(m_EngineType, p_SbName, Cas());
             s_Part.m_Descriptor.CatalogProbe = m_Descriptor.CatalogProbe;
+            s_Part.m_Descriptor.PayloadStore = m_Descriptor.PayloadStore;
             foreach (var s_Name in p_Bundles)
             {
                 s_Part.m_Descriptor.Bundles[s_Name] = m_Descriptor.Bundles[s_Name];

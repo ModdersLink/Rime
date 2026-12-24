@@ -76,6 +76,9 @@ namespace RimeLib.Cmd
         /// <summary>The most texels a side of a converted texture may have (limit_textures); 0 for no limit.</summary>
         public int LargestTexture { get; set; } = 2048;
 
+        /// <summary>The catalog that takes what the target game does not have (build); null to put it into the superbundles.</summary>
+        public string? Catalog { get; set; }
+
         public sealed class TerrainPort
         {
             /// <summary>The terrain, from the target's folder, e.g. MP_Prison_Terrain_8k/MP_Prison_Terrain_8k; the source's has the same name.</summary>
@@ -163,7 +166,7 @@ namespace RimeLib.Cmd
             var s_Level = Target.ToLowerInvariant();
             var s_Main = "Win32/" + Target;
             var s_Move = $"{s_SourceFolder}={s_TargetFolder}";
-            var s_Moves = $"{s_Move},sound/={s_TargetFolder}Sound/";
+            var s_Moves = $"{s_Move},{Source}={Target},sound/={s_TargetFolder}Sound/";
             var s_Terrain = Terrain == null ? null : s_SourceFolder + Terrain.Name.ToLowerInvariant();
             var (s_Variations, s_TemplateVariations) = (s_Level + "/meshvariationdb_win32", Template + "/meshvariationdb_win32");
             var s_Shaders = s_Level + "/shaderdb";
@@ -302,7 +305,7 @@ namespace RimeLib.Cmd
                 };
             yield return new AddTranslatedShadersCommand { Name = s_Shaders, TemplateId = TargetGame };
             yield return new BuildBundleContent();
-            yield return new BuildSuperbundle { Chunks = "Win32/Chunks/" + Target[(Target.LastIndexOf('/') + 1)..] };
+            yield return new BuildSuperbundle { Chunks = "Win32/Chunks/" + Target[(Target.LastIndexOf('/') + 1)..], Catalog = Catalog };
         }
 
         /// <summary>The bundle a level has for the interface while it is played.</summary>

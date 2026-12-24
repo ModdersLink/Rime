@@ -194,6 +194,23 @@ namespace RimeLib.Content.Frostbite2_0.Building
             return p_Object; // FileReader, ChunkFileReader, ResourceFileReader, MemoryObject, etc.
         }
 
+        private void MoveInto(IPayloadStore p_Store)
+        {
+            foreach (var s_Entry in m_Header.ResourceEntries)
+                s_Entry.InlineData = Move(s_Entry.Hash, s_Entry.InlineData);
+            foreach (var s_Entry in m_Header.EbxEntries)
+                s_Entry.InlineData = Move(s_Entry.Hash, s_Entry.InlineData);
+            foreach (var s_Entry in m_Header.ChunkEntries ?? [])
+                s_Entry.InlineData = Move(s_Entry.Hash, s_Entry.InlineData);
+
+            byte[]? Move(Sha1 p_Hash, byte[]? p_Data)
+            {
+                if (p_Data != null)
+                    p_Store.Add(p_Hash, p_Data);
+                return null;
+            }
+        }
+
         /// <summary>
         /// The game loads a bundle in one pass. It never gets past a chunk of which the range is empty or
         /// ends in the middle of a compressed block, and reports nothing.
@@ -217,7 +234,8 @@ namespace RimeLib.Content.Frostbite2_0.Building
                 throw new InvalidDataException($"The range of the chunk {p_Chunk} ends at {p_End} of {p_Data.Length} bytes, and its last compressed block at {s_At}.");
         }
 
-        public DbObject GetDbObject()
+        /// <param name="p_Store">Takes the payloads that the manifest would embed.</param>
+        public DbObject GetDbObject(IPayloadStore? p_Store = null)
         {
             for (var s_ResourceIndex = 0; s_ResourceIndex < m_Descriptor.Resources.Count; s_ResourceIndex++)
             {
@@ -448,6 +466,9 @@ namespace RimeLib.Content.Frostbite2_0.Building
                     : throw new InvalidDataException($"The dbx '{p_Pair.Key}' was not mounted from a cas bundle."))
                 .ToArray();
             m_Header.TotalSize += m_Header.DbxEntries.Sum(p_Dbx => p_Dbx.Size);
+
+            if (p_Store != null)
+                MoveInto(p_Store);
 
             return DbObjectConverter.ToDbObject(m_Header);
         }

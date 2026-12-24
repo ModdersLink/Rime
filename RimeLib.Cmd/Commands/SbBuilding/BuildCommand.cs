@@ -21,6 +21,10 @@ namespace RimeLib.Cmd.Commands.SbBuilding
         [CommandArgument(Description = "The most megabytes a file may have then; 200 by default, which a stock Venice Unleashed client can download.", Optional = true)]
         public int Limit { get; set; }
 
+        [CommandArgument(Description = "For a cas superbundle: add the payloads that the game does not have to the catalog cas.cat in this folder, which is made if it is not there, " +
+                                       "and only refer to them. Several levels can share it.", Optional = true)]
+        public string? Catalog { get; set; }
+
         /// <summary>The superbundles that the last run wrote.</summary>
         public IReadOnlyList<string> Written { get; private set; } = [];
 
@@ -32,7 +36,7 @@ namespace RimeLib.Cmd.Commands.SbBuilding
 
                 var s_Context = (SbBuildingContext)p_Context;
                 var s_Built = s_Context.GetBundles().Keys.Select(p_B => p_B[(p_B.IndexOf('/') + 1)..]).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                Written = s_Context.Build(p_Writer, NoCasRefs, Chunks, Limit == 0 ? SplitOutput.c_Limit : (long)Limit << 20);
+                Written = s_Context.Build(p_Writer, NoCasRefs, Chunks, Limit == 0 ? SplitOutput.c_Limit : (long)Limit << 20, Catalog);
 
                 foreach (var s_Missing in s_Context.LoadedSubWorlds.Where(p_B => !s_Built.Contains(p_B)).Order(StringComparer.Ordinal))
                     p_Writer.WriteLine($"WARNING: the level loads the bundle '{s_Missing}', which this superbundle does not have; unless another has it, the level never finishes loading.");

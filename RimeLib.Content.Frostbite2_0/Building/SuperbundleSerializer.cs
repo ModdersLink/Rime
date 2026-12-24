@@ -130,7 +130,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
             foreach (var s_Pair in p_Descriptor.Bundles)
             {
                 var s_Builder = new CasBundleManifestBuilder(s_Pair.Value, p_Descriptor.CatalogProbe, s_StoredFrames);
-                var s_Object = s_Builder.GetDbObject();
+                var s_Object = s_Builder.GetDbObject(p_Descriptor.PayloadStore);
 
                 // Has the Object | Anon
                 var s_AnonDbObjectElement = new DbObjectElement(s_Object, false);

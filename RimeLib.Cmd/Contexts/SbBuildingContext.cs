@@ -375,8 +375,23 @@ namespace RimeLib.Cmd.Contexts
         /// will not load.
         /// </param>
         /// <param name="p_Chunks">The name of the superbundles for the chunks, to split what is above <paramref name="p_Limit"/> (see <see cref="SplitOutput"/>); null to write one.</param>
+        /// <param name="p_Store">The folder of the catalog that takes the payloads; null to embed them.</param>
         /// <returns>The superbundles written.</returns>
-        internal IReadOnlyList<string> Build(TextWriter p_Writer, bool p_NoCasRefs = false, string? p_Chunks = null, long p_Limit = SplitOutput.c_Limit)
+        internal IReadOnlyList<string> Build(TextWriter p_Writer, bool p_NoCasRefs = false, string? p_Chunks = null, long p_Limit = SplitOutput.c_Limit, string? p_Store = null)
+        {
+            if (string.IsNullOrEmpty(p_Store))
+                return Write(p_Writer, p_NoCasRefs, p_Chunks, p_Limit);
+            if (!m_Builder.Cas())
+                throw new BuildException(BuildError.InvalidInput, "Only a cas superbundle can have its payloads in a catalog.", Field: "catalog");
+
+            var s_Store = EngineInterfaceRegistry.Create<ICasCatalogWriter>(m_Builder.GetEngineType()).OpenStore(p_Store);
+            m_Builder.WithPayloadStore(s_Store);
+            var s_Written = Write(p_Writer, p_NoCasRefs, p_Chunks, p_Limit);
+            s_Store.Save();
+            return s_Written;
+        }
+
+        private IReadOnlyList<string> Write(TextWriter p_Writer, bool p_NoCasRefs, string? p_Chunks, long p_Limit)
         {
             if (m_Builder.Cas() && p_NoCasRefs)
             {

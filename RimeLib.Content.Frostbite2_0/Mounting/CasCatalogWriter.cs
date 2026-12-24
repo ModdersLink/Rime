@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using RimeLib.Content.Building;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
@@ -16,6 +17,8 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
 
         public string MountExternalCatalog(IEngineMounter p_Mounter, string p_CatPath) =>
             ((EngineMounter)p_Mounter).MountExternalCatalog(p_CatPath);
+
+        public IPayloadStore OpenStore(string p_Folder) => new Building.CasStore(p_Folder);
 
         public IEnumerable<(GUID Id, Sha1? Sha1)> GetTocChunks(IEngineMounter p_Mounter, string p_Superbundle) =>
             ((EngineMounter)p_Mounter).GetSuperbundleTocChunks(p_Superbundle);

@@ -78,6 +78,11 @@ namespace RimeLib.Content.Frostbite2_0.Building
                 m_CasStreams[s_I].WriteTo(s_File);
             }
 
+            WriteCatalog(Path.Combine(p_Directory, p_CatalogName), m_Entries.Values);
+        }
+
+        public static void WriteCatalog(string p_Path, IEnumerable<CatalogEntry> p_Entries)
+        {
             // The catalogue body is the magic twice, then the entries.
             byte[] s_Body;
             using (var s_BodyStream = new MemoryStream())
@@ -86,7 +91,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
                 s_BodyWriter.Write(Catalog.c_Nyan);
                 s_BodyWriter.Write(Catalog.c_Nyan);
 
-                foreach (var s_Entry in m_Entries.Values)
+                foreach (var s_Entry in p_Entries)
                     s_Entry.Serialize(s_BodyWriter);
 
                 s_BodyWriter.Flush();
@@ -94,9 +99,8 @@ namespace RimeLib.Content.Frostbite2_0.Building
             }
 
             // The obfuscation header has the XOR disabled, so the body is stored as it is.
-            var s_CatalogPath = Path.Combine(p_Directory, p_CatalogName);
-            SharedFileStream.Release(s_CatalogPath);
-            using var s_CatFile = new FileStream(s_CatalogPath, FileMode.Create, FileAccess.Write);
+            SharedFileStream.Release(p_Path);
+            using var s_CatFile = new FileStream(p_Path, FileMode.Create, FileAccess.Write);
             using var s_CatWriter = new RimeWriter(s_CatFile, Endianness.LittleEndian, false);
             FileObfuscation.Serialize(s_CatWriter, s_Body);
         }

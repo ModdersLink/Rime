@@ -23,11 +23,12 @@ The arguments of `port_level` are:
 | Output | The folder to write to; the superbundles go to `Win32/Levels/<level>/<level>` and `Win32/Chunks/<level>` in it (see [Size](#size)). Choose one outside the games |
 | List | Optional. `true` only lists the commands |
 | Mode | Optional. The game mode, such as `ConquestLarge`; `TeamDeathmatch` by default. The source needs to have it, and the template or another BF3 level |
-| Setup | Optional. The BF3 prefab to set the mode up by, or the sub-world to build it from (`levels/mp_011/conquest_large`), if the one found is not it |
+| Setup | Optional. The BF3 prefab to set the mode up by, or the sub-world to build it from (`levels/mp_011/conquest_large`), if the one found is not it. |
 | All animations | Optional. Only for Bad Company 2, see below |
 | Mod | Optional. The name of a Venice Unleashed mod to make of the output folder: its description, and a script that adds the level to the game's list and mounts all its superbundles, which go into the folder `sb` |
 | Title | Optional. What that mod calls the level in the game |
 | Largest texture | Optional. The most texels a side of a converted BF4 texture may have: 2048 by default, `-1` for no limit |
+| Catalog | Optional. A folder with a catalog that several levels share, see [Share a catalog](#share-a-catalog) |
 | Raise | Optional. Flags to raise by metres (`A=1.5`), where BF3's pole, which stands on a base, would hang under a roof that BF4's bare pole comes out of |
 
 To see or change a single step, list the commands, copy them into a file after the two `mount_game` lines and run that.

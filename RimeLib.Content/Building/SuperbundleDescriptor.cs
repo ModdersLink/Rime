@@ -14,6 +14,9 @@ namespace RimeLib.Content.Building
         // instead of an inline copy. Left null, nothing is assumed to be catalog-backed.
         public Func<Sha1, bool>? CatalogProbe { get; set; }
 
+        // Cas builds only. Where the payloads go that the superbundle would otherwise embed; null to embed them.
+        public IPayloadStore? PayloadStore { get; set; }
+
         // Non-cas builds only: the toc's tag. Left null, a new one is made for each build, so two builds of
         // the same content differ; set it (for example from the build's inputs) for byte-identical output.
         public Guid? Tag { get; set; }

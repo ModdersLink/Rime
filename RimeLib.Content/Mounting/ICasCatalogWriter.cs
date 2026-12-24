@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using RimeLib.Content.Building;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 
@@ -19,6 +20,9 @@ namespace RimeLib.Content.Mounting
 
         /// <summary>Chains an external cas.cat onto the mounted catalogs for builds only. Returns a summary line.</summary>
         string MountExternalCatalog(IEngineMounter p_Mounter, string p_CatPath);
+
+        /// <summary>The catalog cas.cat of the folder with its cas files, or a new one, for builds to add their payloads to.</summary>
+        IPayloadStore OpenStore(string p_Folder);
 
         /// <summary>The chunks a superbundle's toc lists, with their sha1 when they are cas-backed.</summary>
         IEnumerable<(GUID Id, Sha1? Sha1)> GetTocChunks(IEngineMounter p_Mounter, string p_Superbundle);

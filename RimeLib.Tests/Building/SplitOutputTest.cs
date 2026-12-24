@@ -5,6 +5,8 @@ using System.Linq;
 using System.Text.Json;
 using RimeLib.Content.Building;
 using RimeLib.Content.Frostbite;
+using RimeLib.Content.Frostbite2_0.Building;
+using RimeLib.Content.Frostbite2_0.Frostbite.Cas;
 using RimeLib.Content.Frostbite2_0.Mounting;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
@@ -142,6 +144,38 @@ public sealed class SplitOutputTest : IDisposable
         Assert.Contains("yard/50000_loading_music", s_First.GetPartitions().Keys);
         Assert.Contains("yard/50000_uiloadingmp", s_First.GetPartitions().Keys);
         Assert.Contains("yard/90000", s_First.GetPartitions().Keys);
+    }
+
+    [Fact]
+    public void LevelsShareWhatIsInTheirCatalog()
+    {
+        const long c_FileLimit = 250_000;
+        var s_Sizes = new List<long>();
+        foreach (var s_Level in new[] { "One", "Two" })
+        {
+            // The second build finds what the first one saved.
+            var s_Store = new CasStore(m_Folder, c_FileLimit);
+            var s_Builder = SuperbundleBuilder.Create(EngineType.Frostbite2_0, "Win32/" + s_Level, true).WithPayloadStore(s_Store)
+                .WithBundle(BundleBuilder.Create("Win32/" + s_Level)
+                    .WithPartition("yard/" + s_Level, new MemoryObject(Noise(90_000, s_Level.Length + s_Level[0])))
+                    .WithPartition("yard/shared", new MemoryObject(Noise(100_000, 1)))
+                    .WithResource("yard/lights", new MemoryResource("yard/lights", Noise(50_000, 2), ResourceType.EnlightenDatabase, new byte[16]))
+                    .WithChunk(Id(3, false), new MemoryChunk(Noise(40_000, 3), null, c_NameHash)).Build());
+            Assert.Equal(["Win32/" + s_Level], SplitOutput.Write(s_Builder, m_Folder, "Win32/" + s_Level, c_Chunks, null, 50_000).Superbundles);
+            s_Store.Save();
+            Assert.InRange(new FileInfo(Path.Join(m_Folder, "Win32", s_Level + ".sb")).Length, 1, 5_000);
+            s_Sizes.Add(Directory.GetFiles(m_Folder, "cas_*.cas").Sum(p_F => new FileInfo(p_F).Length));
+        }
+
+        Assert.Equal(90_000, s_Sizes[1] - s_Sizes[0]);
+        Assert.Equal(2, Directory.GetFiles(m_Folder, "cas_*.cas").Length);
+        var s_Catalog = new Catalog(Path.Join(m_Folder, "cas.cat"));
+        Assert.Equal(5, s_Catalog.Entries.Count);
+        foreach (var s_Hash in s_Catalog.Entries.Keys)
+        {
+            using var s_Reader = s_Catalog.ReadEntry(s_Hash);
+            Assert.Equal(s_Hash, Sha1.FromData(s_Reader.ReadBytes((int)s_Reader.Length)));
+        }
     }
 
     [Theory]

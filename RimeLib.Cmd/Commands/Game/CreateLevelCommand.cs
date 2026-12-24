@@ -29,7 +29,8 @@ namespace RimeLib.Cmd.Commands.Game
 
         /// <summary>Makes the level from the game that the mounter has, and writes its superbundles under the folder.</summary>
         /// <exception cref="BuildException">The request or the game does not have what the level needs.</exception>
-        internal static NewLevelReport Create(BaseContext p_Base, IEngineMounter p_Game, NewLevelRequest p_Request, string p_Output, TextWriter p_Writer)
+        /// <param name="p_Catalog">The folder of the catalog that takes the payloads (see <see cref="BuildSuperbundle.Catalog"/>); null to embed them.</param>
+        internal static NewLevelReport Create(BaseContext p_Base, IEngineMounter p_Game, NewLevelRequest p_Request, string p_Output, TextWriter p_Writer, string? p_Catalog = null)
         {
             var s_Watch = Stopwatch.StartNew();
             var s_Engine = p_Game.GetEngineType();
@@ -59,7 +60,7 @@ namespace RimeLib.Cmd.Commands.Game
                 }
 
                 using var s_Cache = PartitionCache.Begin();
-                var s_Steps = Steps(s_Report, s_Prefabs, s_Ground, s_Assets, s_Id, s_Engine, p_Output, p_Request.AllAnimations).ToArray();
+                var s_Steps = Steps(s_Report, s_Prefabs, s_Ground, s_Assets, s_Id, s_Engine, p_Output, p_Request.AllAnimations, p_Catalog).ToList();
                 RunSteps(p_Base, s_Steps, p_Writer);
                 var s_Superbundles = s_Steps.OfType<BuildSuperbundle>().SelectMany(p_Step => p_Step.Written).Concat(s_Report.Superbundles.Skip(1)).ToArray();
                 return s_Report with { Superbundles = s_Superbundles, Files = NewLevelReport.FilesOf(s_Superbundles), Seconds = System.Math.Round(s_Watch.Elapsed.TotalSeconds, 1) };
@@ -88,7 +89,7 @@ namespace RimeLib.Cmd.Commands.Game
             return s_Context;
         }
 
-        private static IEnumerable<Command> Steps(NewLevelReport p_Level, IReadOnlyDictionary<string, IReadOnlyList<string>> p_Prefabs, LevelGround p_Ground, IReadOnlyList<string> p_Assets, int p_Id, EngineType p_Engine, string p_Output, bool p_AllAnimations)
+        private static IEnumerable<Command> Steps(NewLevelReport p_Level, IReadOnlyDictionary<string, IReadOnlyList<string>> p_Prefabs, LevelGround p_Ground, IReadOnlyList<string> p_Assets, int p_Id, EngineType p_Engine, string p_Output, bool p_AllAnimations, string? p_Catalog)
         {
             var s_Template = EngineInterfaceRegistry.Create<INewLevel>(p_Engine).Template;
             var s_Main = p_Level.Superbundle!;
@@ -139,7 +140,7 @@ namespace RimeLib.Cmd.Commands.Game
             yield return new AddShaderTexturesCommand { Name = s_Shaders, Partition = "*", Id = p_Id };
             yield return new DeriveRegistryContainerCommand { Partition = s_Level, Id = p_Id };
             yield return new BuildBundleContent();
-            yield return new BuildSuperbundle { Chunks = $"Win32/Chunks/{p_Level.Level[(p_Level.Level.LastIndexOf('/') + 1)..]}_Mips" };
+            yield return new BuildSuperbundle { Chunks = $"Win32/Chunks/{p_Level.Level[(p_Level.Level.LastIndexOf('/') + 1)..]}_Mips", Catalog = p_Catalog };
         }
     }
 }
