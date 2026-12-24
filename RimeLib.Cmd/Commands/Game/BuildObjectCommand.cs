@@ -26,68 +26,69 @@ namespace RimeLib.Cmd.Commands.Game
             var s_Base = (BaseContext)p_Game.Parent!;
             var s_Engine = p_Game.GetMounter().GetEngineType();
             var s_World = Require<ILevelWorld>(p_Game.GetMounter());
-            var s_Mounter = EngineInterfaceRegistry.Create<IEngineMounter>(s_Engine);
-            s_Mounter.Mount(p_Game.GetMounter().GetGamePath(), false, s_Engine).GetAwaiter().GetResult();
+            var s_Sources = p_Request.Objects.Select(p_O => p_O.Source).Distinct().Order(StringComparer.Ordinal).ToList();
+            var s_Path = p_Game.GetMounter().GetGamePath();
+            var (s_Mounter, s_Id) = s_Base.KeptForObjects(string.Join('\n', s_Sources.Prepend(s_Path)), () => Mount(s_Path, s_Engine, s_Sources));
+
+            var s_Partitions = s_Base.PartitionsOf(s_Mounter);
+            var s_Objects = new List<DatabasePartitionBase>();
+
+            foreach (var s_Object in p_Request.Objects)
+            {
+                if (!s_Mounter.TryGetPartitionByGuid(AssetIds.Reference(s_Object.Blueprint), out var s_Blueprint, out var s_Partition))
+                    throw new BuildException(BuildError.InvalidInput, $"{s_Object.Source} has no partition {s_Object.Blueprint}.", Field: "blueprint");
+
+                s_Objects.Add(s_Partitions.Reader.FromPartitionObject(s_Blueprint, s_Partition.FirstVariant));
+            }
+
+            var s_Name = p_Request.Name;
+            var s_Superbundle = "Win32/" + s_Name;
+
+            using var s_Cache = PartitionCache.Begin();
+            var s_Bundle = (BundleBuildingContext)CreateLevelCommand.RunSteps(s_Base,
+            [
+                new BuildSbCommand { Name = s_Superbundle, Engine = s_Engine, Cas = true, OutputPath = new DirectoryInfo(p_Output), Target = s_Id },
+                new BuildBundleCommand { Bundle = s_Superbundle }
+            ], p_Writer);
+
+            s_Bundle.AddRawPartitionBytes(s_Name, s_Partitions.Writer.ToBytes(s_World.ObjectRoot(s_Name, s_Objects)));
+
+            CreateLevelCommand.RunSteps(s_Bundle,
+            [
+                .. s_Objects.Select(p_O => new ReferenceExistingPartitionCommand { Name = p_O.Name, Id = s_Id }),
+                new BuildMeshVariationDbCommand { Partition = s_Name, Id = s_Id, VariedOnly = true },
+                new BuildShaderDatabaseCommand { Name = s_Name + "/shaderdb", AllSolutions = true, Id = s_Id, DrawnOnly = true },
+                new DeriveRegistryContainerCommand { Partition = s_Name, Id = s_Id },
+                new BuildBundleContent(),
+                new BuildSuperbundle()
+            ], p_Writer);
+
+            var s_Blueprints = BundlePartitionVariant.All(s_Bundle)
+                .Select(p_P => s_Partitions.Reader.FromPartitionObject(p_P.Key, p_P.Value))
+                .Where(p_P => p_P.PrimaryInstance.GetType().Name.EndsWith("Blueprint"))
+                .Select(p_P => new Guid(p_P.PartitionGuid.Id))
+                .ToArray();
+
+            string[] s_Files = [s_Superbundle + ".toc", s_Superbundle + ".sb"];
+            var s_Bytes = s_Files.Sum(p_File => new FileInfo(Path.Join(p_Output, p_File)).Length);
+
+            return new ObjectReport(s_Files, s_Bytes, s_Blueprints);
+        }
+
+        /// <summary>A game with these superbundles and all that every level can use.</summary>
+        private static IEngineMounter Mount(string p_Game, EngineType p_Engine, IEnumerable<string> p_Sources)
+        {
+            var s_Mounter = EngineInterfaceRegistry.Create<IEngineMounter>(p_Engine);
+            s_Mounter.Mount(p_Game, false, p_Engine).GetAwaiter().GetResult();
 
             var s_Needed = s_Mounter.GetAvailableSuperbundles().Where(p_S => p_S.Contains("chunks", StringComparison.OrdinalIgnoreCase))
                 .Concat(s_Mounter.GetSharedSuperbundles())
-                .Concat(p_Request.Objects.Select(p_O => p_O.Source))
+                .Concat(p_Sources)
                 .Distinct().ToList();
             foreach (var s_Source in s_Needed)
                 s_Mounter.MountSuperbundle(s_Source, true).GetAwaiter().GetResult();
 
-            var s_Id = s_Base.RegisterMounter(s_Mounter);
-
-            try
-            {
-                var s_Partitions = s_Base.PartitionsOf(s_Mounter);
-                var s_Objects = new List<DatabasePartitionBase>();
-
-                foreach (var s_Object in p_Request.Objects)
-                {
-                    if (!s_Mounter.TryGetPartitionByGuid(AssetIds.Reference(s_Object.Blueprint), out var s_Blueprint, out var s_Partition))
-                        throw new BuildException(BuildError.InvalidInput, $"{s_Object.Source} has no partition {s_Object.Blueprint}.", Field: "blueprint");
-
-                    s_Objects.Add(s_Partitions.Reader.FromPartitionObject(s_Blueprint, s_Partition.FirstVariant));
-                }
-
-                var s_Name = p_Request.Name;
-                var s_Superbundle = "Win32/" + s_Name;
-
-                using var s_Cache = PartitionCache.Begin();
-                var s_Bundle = (BundleBuildingContext)CreateLevelCommand.RunSteps(s_Base,
-                [
-                    new BuildSbCommand { Name = s_Superbundle, Engine = s_Engine, Cas = true, OutputPath = new DirectoryInfo(p_Output), Target = s_Id },
-                    new BuildBundleCommand { Bundle = s_Superbundle }
-                ], p_Writer);
-
-                s_Bundle.AddRawPartitionBytes(s_Name, s_Partitions.Writer.ToBytes(s_World.ObjectRoot(s_Name, s_Objects)));
-
-                CreateLevelCommand.RunSteps(s_Bundle,
-                [
-                    .. s_Objects.Select(p_O => new ReferenceExistingPartitionCommand { Name = p_O.Name, Id = s_Id }),
-                    new BuildMeshVariationDbCommand { Partition = s_Name, Id = s_Id, VariedOnly = true },
-                    new BuildShaderDatabaseCommand { Name = s_Name + "/shaderdb", AllSolutions = true, Id = s_Id, DrawnOnly = true },
-                    new DeriveRegistryContainerCommand { Partition = s_Name, Id = s_Id },
-                    new BuildBundleContent(),
-                    new BuildSuperbundle()
-                ], p_Writer);
-
-                var s_Blueprints = BundlePartitionVariant.All(s_Bundle)
-                    .Select(p_P => s_Partitions.Reader.FromPartitionObject(p_P.Key, p_P.Value))
-                    .Where(p_P => p_P.PrimaryInstance.GetType().Name.EndsWith("Blueprint"))
-                    .Select(p_P => new Guid(p_P.PartitionGuid.Id))
-                    .ToArray();
-
-                string[] s_Files = [s_Superbundle + ".toc", s_Superbundle + ".sb"];
-                var s_Bytes = s_Files.Sum(p_File => new FileInfo(Path.Join(p_Output, p_File)).Length);
-
-                return new ObjectReport(s_Files, s_Bytes, s_Blueprints);
-            }
-            finally
-            {
-                s_Base.DeregisterMounter(s_Id);
-            }
+            return s_Mounter;
         }
     }
 
