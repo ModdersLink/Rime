@@ -177,6 +177,8 @@ public static partial class NewLevel
         {
             if (s_Parts.HasLight && s_Partition.Name.Equals(s_Parts.Environment, StringComparison.OrdinalIgnoreCase))
                 s_Import!.Light(p_Request.Import!.Environment!, s_Partition, "Levels/" + s_Short + "/Lighting", s_Main, p_Log);
+            if (s_Partition.Name.Equals(s_Name, StringComparison.OrdinalIgnoreCase))
+                s_Import?.Map(p_Request.Import!, s_Partition, "Levels/" + s_Short + "/UI", s_Main);
             Add(s_Main, s_Partition);
         }
 

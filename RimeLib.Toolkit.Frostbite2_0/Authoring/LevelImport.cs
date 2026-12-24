@@ -34,6 +34,9 @@ public class LevelImport : ILevelImport
     /// <summary>The same seen from both sides.</summary>
     const string c_TwoSided = "objects/vegetation/shaders/vegetationalphapreset";
 
+    /// <summary>Metres and pixels of a side of the picture for the map, as most levels of the game have it.</summary>
+    const int c_MapSize = 2048;
+
     /// <summary>A light vehicle for each team, which has the base next to it.</summary>
     static readonly string[] s_LightVehicles = ["vehicles/growleritv/growleritv", "vehicles/vdv_buggy/vdv_buggy"];
 
@@ -87,6 +90,26 @@ public class LevelImport : ILevelImport
 
     public void Light(ImportedEnvironment p_Source, DatabasePartitionBase p_Environment, string p_Folder, BundleBuilder p_Bundle, TextWriter p_Log) =>
         LevelLight.Apply(p_Source, p_Environment, p_Folder, p_Bundle, p_Log);
+
+    public void Map(ImportedLevel p_Source, DatabasePartitionBase p_Level, string p_Folder, BundleBuilder p_Bundle)
+    {
+        var s_Texture = AssetPartitions.NamedTexture(p_Folder.ToLowerInvariant(), p_Folder + "/Minimap/Satellite", new TextureImage
+        {
+            Kind = TextureKind.Texture2D,
+            Format = TexturePixelFormat.L8,
+            Group = "UI",
+            Width = c_MapSize,
+            Height = c_MapSize,
+            Data = TacticalMap.Draw(p_Source, c_MapSize, c_MapSize),
+        });
+        p_Bundle.WithPartition(s_Texture.Partition).WithResource(s_Texture.Resource).WithChunk(s_Texture.Chunk);
+
+        var s_Map = p_Level.Instances.OfType<UILevelDescriptionComponent>().Single().MinimapData;
+        s_Map.DetailTexture = new CtrRef<TextureAsset>(s_Texture.Summary.Partition, s_Texture.Summary.Instance);
+        s_Map.WorldCenter = new Vec2();
+        s_Map.WorldSize = c_MapSize;
+        s_Map.WorldRotation = 0;
+    }
 
     static double[] Rows(Matrix4x4 p_M) => [p_M.M11, p_M.M12, p_M.M13, p_M.M21, p_M.M22, p_M.M23, p_M.M31, p_M.M32, p_M.M33, p_M.M41, p_M.M42, p_M.M43];
 

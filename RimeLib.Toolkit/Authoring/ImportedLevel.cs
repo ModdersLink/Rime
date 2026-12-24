@@ -150,4 +150,7 @@ public interface ILevelImport : IEngineInterface
 
     /// <summary>Gives a partition of the game with light and sky those of the level. Their textures go into the bundle, under the folder.</summary>
     void Light(ImportedEnvironment p_Source, DatabasePartitionBase p_Environment, string p_Folder, BundleBuilder p_Bundle, TextWriter p_Log);
+
+    /// <summary>Gives the partition of a new level a picture of it from above, for the map. Its texture goes into the bundle, under the folder.</summary>
+    void Map(ImportedLevel p_Source, DatabasePartitionBase p_Level, string p_Folder, BundleBuilder p_Bundle);
 }
