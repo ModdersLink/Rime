@@ -67,6 +67,10 @@ public class ShaderBindings : IShaderBindings
             .ToList();
     }
 
+    public string? ShaderName(DatabasePartitionBase p_Partition, InstanceRef p_Shader) =>
+        p_Partition.Instances.OfType<SurfaceShaderBaseAsset>()
+            .FirstOrDefault(p_S => PartitionConversion.InstanceGuid(p_Partition.PartitionGuid, p_S.InstanceId) == p_Shader.Instance)?.Name;
+
     public IReadOnlyList<string> Rebind(DatabasePartitionBase p_Partition, IReadOnlyDictionary<InstanceRef, ShaderStandIn> p_StandIns)
     {
         var s_Dropped = new List<string>();
