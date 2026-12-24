@@ -2,6 +2,7 @@ using System.Numerics;
 using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
+using RimeLib.Math;
 using RimeLib.Serialization.Frostbite1_5;
 using RimeLib.Shader.Frostbite1_5;
 using RimeLib.Toolkit.Authoring;
@@ -117,6 +118,6 @@ public sealed class LevelSource : ILevelSource
     private static double[] Place(Matrix4x4 p_Transform)
     {
         var s_At = p_Transform.Translation;
-        return [s_At.X, s_At.Z, System.Math.Atan2(p_Transform.M31, p_Transform.M33) * 180 / System.Math.PI, s_At.Y];
+        return [s_At.X, s_At.Z, StableMath.Atan2(p_Transform.M31, p_Transform.M33) * 180 / System.Math.PI, s_At.Y];
     }
 }

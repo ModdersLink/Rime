@@ -1,4 +1,5 @@
 using System.Numerics;
+using RimeLib.Math;
 using RimeLib.Serialization.Frostbite1_5;
 using RimeLib.Texture.Images;
 using RimeLib.Toolkit.Authoring;
@@ -29,7 +30,7 @@ public static class WeatherReader
         var (s_Sun, s_Light, s_Post) = (Part("Sun"), Part("OutdoorLight"), Part("PostProcess"));
 
         var (t, p) = (s_Sun.Float("Theta") * c_Radians, s_Sun.Float("Phi") * c_Radians);
-        var s_ToSun = -new Vector3(MathF.Sin(p) * MathF.Cos(t), MathF.Cos(p), MathF.Sin(p) * MathF.Sin(t));
+        var s_ToSun = -new Vector3((float)StableMath.Sin(p) * (float)StableMath.Cos(t), (float)StableMath.Cos(p), (float)StableMath.Sin(p) * (float)StableMath.Sin(t));
         // The light can come from higher than the sun is seen, for shorter shadows.
         var s_ToLight = Vector3.Normalize(s_ToSun with { Y = s_ToSun.Y / s_Light.Float("ShadowScale", 1) });
         var s_Sky = Sky(Part("Sky"), s_ToSun);
@@ -102,15 +103,15 @@ public static class WeatherReader
         return p_Direction =>
         {
             var s_At = (new Vector2(Vector3.Dot(p_Direction, s_Across), Vector3.Dot(p_Direction, s_Along)) - s_Middle) / s_Width;
-            var s_Amount = MathF.Exp(-s_At.LengthSquared() / 2) / (MathF.Tau * s_Width.X * s_Width.Y);
-            s_Amount = MathF.Pow(s_Amount, s_Power) * float.Lerp(s_Behind, 1, Smooth((Vector3.Dot(p_Direction, p_ToSun) + 1) / 2));
-            var s_Bleed = s_BleedGain > 0 ? MathF.Pow(s_Amount * s_BleedGain, s_BleedPower) : 0;
+            var s_Amount = (float)StableMath.Exp(-s_At.LengthSquared() / 2) / (MathF.Tau * s_Width.X * s_Width.Y);
+            s_Amount = (float)StableMath.Pow(s_Amount, s_Power) * StableMath.Lerp(s_Behind, 1, Smooth((Vector3.Dot(p_Direction, p_ToSun) + 1) / 2));
+            var s_Bleed = s_BleedGain > 0 ? (float)StableMath.Pow(s_Amount * s_BleedGain, s_BleedPower) : 0;
 
             var h = System.Math.Clamp(p_Direction.Y, 0, 1);
             var s_Terms = new Vector4(h * h * h, h * h, h, 1);
             var s_Clear = Vector3.Clamp(new Vector3(Vector4.Dot(s_Terms, s_Red), Vector4.Dot(s_Terms, s_Green), Vector4.Dot(s_Terms, s_Blue)), Vector3.Zero, Vector3.One) * s_Gain;
             var s_Hazy = System.Math.Max(1 - Smooth((p_Direction.Y - s_HazeMin) / (s_HazeMax - s_HazeMin)) - s_Bleed, 0);
-            return Vector3.Lerp(Vector3.Lerp(s_Clear, s_Glow, s_Amount * s_AlphaGain), s_Haze, s_Hazy);
+            return StableMath.Lerp(StableMath.Lerp(s_Clear, s_Glow, s_Amount * s_AlphaGain), s_Haze, s_Hazy);
         };
     }
 
@@ -136,8 +137,8 @@ public static class WeatherReader
 
         return (p_Direction, p_Sky) =>
         {
-            var u = (MathF.Atan2(p_Direction.Z, p_Direction.X) + s_Turn) / MathF.Tau + 0.5f;
-            var v = MathF.Acos(System.Math.Clamp(p_Direction.Y, -1, 1)) / s_End;
+            var u = ((float)StableMath.Atan2(p_Direction.Z, p_Direction.X) + s_Turn) / MathF.Tau + 0.5f;
+            var v = (float)StableMath.Acos(System.Math.Clamp(p_Direction.Y, -1, 1)) / s_End;
             if (v > 1)
                 return p_Sky;
 
@@ -146,7 +147,7 @@ public static class WeatherReader
             var s_Texel = s_Panorama.Linear(u, v);
             var s_Color = new Vector3(s_Texel.X, s_Texel.Y, s_Texel.Z) - s_Threshold;
             return s_IsMultiplied
-                ? Vector3.Lerp(p_Sky, Vector3.Max(s_Color, Vector3.Zero) * (Vector3.One + p_Sky), (s_Alpha?.Raw(u, v).X ?? s_Texel.W) * s_Amount)
+                ? StableMath.Lerp(p_Sky, Vector3.Max(s_Color, Vector3.Zero) * (Vector3.One + p_Sky), (s_Alpha?.Raw(u, v).X ?? s_Texel.W) * s_Amount)
                 : Vector3.Max(p_Sky + s_Color * s_Amount, Vector3.Zero);
         };
     }

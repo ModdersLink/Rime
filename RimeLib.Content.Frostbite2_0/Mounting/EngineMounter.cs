@@ -1051,6 +1051,13 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
                 s_Object.Own().SortVariants(SuperbundleIndex);
             foreach (var s_Object in m_MountedChunks.Values)
                 s_Object.Own().SortVariants(SuperbundleIndex);
+
+            // The same for what finds a partition, of which two can have the same identifier.
+            m_PendingPartitionGuids = m_PendingPartitionGuids.OrderBy(p_P => SuperbundleIndex(p_P.Variant)).ToList();
+            foreach (var s_Name in m_MountedPartitions.Keys.Order(StringComparer.Ordinal))
+                m_MountedPartitionsLowerNameHashes[RimeLib.Frostbite.Utils.HashQuickLowerCase(s_Name)] = s_Name;
+            foreach (var s_Name in m_MountedResources.Keys.Order(StringComparer.Ordinal))
+                m_MountedResourceLowerNameHashes[RimeLib.Frostbite.Utils.HashQuickLowerCase(s_Name)] = s_Name;
         }
 
         private Dictionary<string, int>? m_SuperbundleIndices;
@@ -1260,7 +1267,7 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
                 m_MountedResources.AddOrUpdate(s_Name, _ => new MountedObject<IResourceVariant>(s_Variant, s_Resource.Name), (p_GUID, p_MountedObject) =>
                 {
                     // If this was already mounted, just add the variant.
-                    p_MountedObject.Own().AddVariant(s_Variant);
+                    p_MountedObject.Own().AddVariant(s_Variant, s_Resource.Name);
                     return p_MountedObject;
                 });
 
@@ -1295,7 +1302,7 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
                     m_MountedChunks.AddOrUpdate(s_Chunk.Id, p_GUID => new MountedObject<IChunkVariant>(s_Variant, p_GUID.ToString()), (p_GUID, p_MountedObject) =>
                     {
                         // If this was already mounted, just add the variant.
-                        p_MountedObject.Own().AddVariant(s_Variant);
+                        p_MountedObject.Own().AddVariant(s_Variant, p_GUID.ToString());
                         return p_MountedObject;
                     });
                 }
@@ -1307,7 +1314,7 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
                 var s_DbxVariant = new ObjectVariant(s_DbxReadable, p_Bundle.ContainedSuperbundle.Name, p_Bundle.Bundle.Path);
                 m_MountedDbx.AddOrUpdate(Shared.Name(s_Dbx.Name.ToLowerInvariant()), _ => new MountedObject(s_DbxVariant, s_Dbx.Name), (_, p_Existing) =>
                 {
-                    p_Existing.Own().AddVariant(s_DbxVariant);
+                    p_Existing.Own().AddVariant(s_DbxVariant, s_Dbx.Name);
                     return p_Existing;
                 });
             }
@@ -1323,7 +1330,7 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
                 m_MountedPartitions.AddOrUpdate(s_Name, _ => new MountedObject(s_Variant, s_Partition.Name), (p_GUID, p_MountedObject) =>
                 {
                     // If this was already mounted, just add the variant.
-                    p_MountedObject.Own().AddVariant(s_Variant);
+                    p_MountedObject.Own().AddVariant(s_Variant, s_Partition.Name);
                     return p_MountedObject;
                 });
 
@@ -1351,7 +1358,7 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
                 m_MountedResources.AddOrUpdate(s_Name, _ => new MountedObject<IResourceVariant>(s_Variant, s_Resource.Name), (p_GUID, p_MountedObject) =>
                 {
                     // If this was already mounted, just add the variant.
-                    p_MountedObject.Own().AddVariant(s_Variant);
+                    p_MountedObject.Own().AddVariant(s_Variant, s_Resource.Name);
                     return p_MountedObject;
                 });
 
@@ -1370,7 +1377,7 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
                 m_MountedChunks.AddOrUpdate(s_Chunk.Id, p_GUID => new MountedObject<IChunkVariant>(s_Variant, p_GUID.ToString()), (p_GUID, p_MountedObject) =>
                 {
                     // If this was already mounted, just add the variant.
-                    p_MountedObject.Own().AddVariant(s_Variant);
+                    p_MountedObject.Own().AddVariant(s_Variant, p_GUID.ToString());
                     return p_MountedObject;
                 });
             }
@@ -1386,7 +1393,7 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
                 m_MountedPartitions.AddOrUpdate(s_Name, _ => new MountedObject(s_Variant, s_Partition.Name), (p_GUID, p_MountedObject) =>
                 {
                     // If this was already mounted, just add the variant.
-                    p_MountedObject.Own().AddVariant(s_Variant);
+                    p_MountedObject.Own().AddVariant(s_Variant, s_Partition.Name);
                     return p_MountedObject;
                 });
 

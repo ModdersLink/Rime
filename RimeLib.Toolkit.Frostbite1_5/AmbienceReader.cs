@@ -1,4 +1,5 @@
 using System.Numerics;
+using RimeLib.Math;
 using RimeLib.Serialization.Frostbite1_5;
 using RimeLib.Toolkit.Authoring;
 
@@ -62,7 +63,7 @@ public static class AmbienceReader
     public static ImportedEffect Effect(string p_Id, string p_Name, Matrix4x4 p_Transform)
     {
         var s_Size = p_Name.Split('_').Select(p_Part => Array.IndexOf(s_Sizes, p_Part)).Where(p_S => p_S >= 0).DefaultIfEmpty(1).Last();
-        return new ImportedEffect(p_Id, p_Name, Kind(s_Effects, p_Name), s_Size, p_Transform.Translation, (float)System.Math.Atan2(p_Transform.M31, p_Transform.M33));
+        return new ImportedEffect(p_Id, p_Name, Kind(s_Effects, p_Name), s_Size, p_Transform.Translation, (float)StableMath.Atan2(p_Transform.M31, p_Transform.M33));
     }
 
     public static SoundscapeKind? Sound(string p_Name) => Kind(s_Sounds, p_Name);

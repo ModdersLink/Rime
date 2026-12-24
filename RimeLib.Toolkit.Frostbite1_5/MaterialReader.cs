@@ -1,5 +1,6 @@
 using System.Numerics;
 using RimeLib.Content.Frostbite;
+using RimeLib.Math;
 using RimeLib.Shader.Frostbite1_5;
 using RimeLib.Texture.Frostbite1_5;
 using RimeLib.Texture.Images;
@@ -231,7 +232,7 @@ public sealed class MaterialReader(GameContent p_Content)
         return (p_Image.Options & TextureOptions.SrgbGamma) == 0 ? s_Sum : new Vector4(Linear(s_Sum.X), Linear(s_Sum.Y), Linear(s_Sum.Z), s_Sum.W);
     }
 
-    private static float Linear(float p_Value) => p_Value <= 0.04045f ? p_Value / 12.92f : MathF.Pow((p_Value + 0.055f) / 1.055f, 2.4f);
+    private static float Linear(float p_Value) => p_Value <= 0.04045f ? p_Value / 12.92f : (float)StableMath.Pow((p_Value + 0.055f) / 1.055f, 2.4f);
 
     /// <summary>Plain white light from the whole sky, and none that a surface mirrors.</summary>
     internal static void SetWhiteLight(ShaderProgram p_Program, ShaderProgram.State p_State)

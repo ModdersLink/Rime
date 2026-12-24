@@ -2,6 +2,7 @@ using System.Numerics;
 using fb;
 using RimeLib.Content.Building;
 using RimeLib.Frostbite.Core;
+using RimeLib.Math;
 using RimeLib.Serialization;
 using RimeLib.Serialization.Frostbite2_0;
 using RimeLib.Serialization.Frostbite2_0.Ebx;
@@ -87,7 +88,7 @@ public static class Ambience
                 Id = p_E.Id,
                 Blueprint = new LevelBlueprint { Partition = s_Partition.ToString(), Instance = s_Instance.ToString(), Type = nameof(EffectBlueprint) },
                 // The effects of the game stand upright, whatever the wind did to those of the other.
-                Transform = LevelImport.Rows(Matrix4x4.CreateRotationY(p_E.Turn) * Matrix4x4.CreateTranslation(p_E.At)),
+                Transform = LevelImport.Rows(StableMath.Placement(p_E.Turn, p_E.At)),
             }));
         }
 

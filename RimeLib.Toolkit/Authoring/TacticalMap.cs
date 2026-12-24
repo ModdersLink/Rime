@@ -1,4 +1,5 @@
 using System.Numerics;
+using RimeLib.Math;
 using RimeLib.Texture.Images;
 
 namespace RimeLib.Toolkit.Authoring;
@@ -73,7 +74,7 @@ public static class TacticalMap
                 var (a, b, c) = (s_Road.Vertices[s_Road.Indices[i]], s_Road.Vertices[s_Road.Indices[i + 1]], s_Road.Vertices[s_Road.Indices[i + 2]]);
                 var s_Opacity = (a.Opacity + b.Opacity + c.Opacity) / 3;
                 Fill(a.Position, b.Position, c.Position, p_Side, p_Metres, (p_Pixel, _) =>
-                    s_Picture[p_Pixel] = float.Lerp(s_Picture[p_Pixel], s_Road.Kind == DecalKind.PavedRoad ? c_PavedRoad : c_DirtRoad, s_Opacity));
+                    s_Picture[p_Pixel] = StableMath.Lerp(s_Picture[p_Pixel], s_Road.Kind == DecalKind.PavedRoad ? c_PavedRoad : c_DirtRoad, s_Opacity));
             }
 
         // The highest of the models counts, so the roofs are drawn first in a buffer of heights.
@@ -91,7 +92,7 @@ public static class TacticalMap
                 if (s_Model.Materials[s_Subset.Material].IsAlphaTested)
                     continue;
 
-                var s_Points = Array.ConvertAll(s_Subset.Positions, p_P => Vector3.Transform(p_P, s_Placement.Transform));
+                var s_Points = Array.ConvertAll(s_Subset.Positions, p_P => StableMath.Transform(p_P, s_Placement.Transform));
                 for (var i = 0; i + 2 < s_Subset.Indices.Length; i += 3)
                 {
                     var (a, b, c) = (s_Points[s_Subset.Indices[i]], s_Points[s_Subset.Indices[i + 1]], s_Points[s_Subset.Indices[i + 2]]);

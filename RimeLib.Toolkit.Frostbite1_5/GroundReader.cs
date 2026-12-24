@@ -31,7 +31,7 @@ public static class GroundReader
     public static ImportedGround Read(IEngineMounter p_Mounter, GameContent p_Content, ShaderDatabase p_Shaders, MaterialReader p_Materials, TextWriter p_Log)
     {
         IEnumerable<byte[]> Resources(ResourceType p_Type) =>
-            p_Mounter.GetResources().Where(p_R => p_R.Value.FirstVariant.GetResourceType() == p_Type).Select(p_R => p_R.Value.FirstVariant.ReadAll());
+            p_Mounter.GetResources().Where(p_R => p_R.Value.FirstVariant.GetResourceType() == p_Type).OrderBy(p_R => p_R.Key, StringComparer.Ordinal).Select(p_R => p_R.Value.FirstVariant.ReadAll());
 
         // The tile in the middle has all of the playable area. The ones around it are the coarse land to the horizon.
         var s_Tiles = Resources(ResourceType.TerrainHeightfield).Select(p_Data => new Heightfield(p_Data)).ToList();

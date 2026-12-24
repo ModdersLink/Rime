@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using RimeLib.Terrain.Resources;
+using StableMath = RimeLib.Math.StableMath;
 
 namespace RimeLib.Terrain.Frostbite2_0
 {
@@ -270,9 +271,9 @@ namespace RimeLib.Terrain.Frostbite2_0
                 if (s_FromDistance > 0 && s_ToDistance < 0 || s_FromDistance < 0 && s_ToDistance > 0)
                 {
                     var t = s_FromDistance / (s_FromDistance - s_ToDistance);
-                    var s_Position = Vector3.Lerp(s_From.Position, s_To.Position, t);
+                    var s_Position = StableMath.Lerp(s_From.Position, s_To.Position, t);
                     s_Position[p_Axis] = p_At;
-                    s_Kept.Add(new GroundDecalVertex(s_Position, Vector2.Lerp(s_From.TexCoord, s_To.TexCoord, t), Vector4.Lerp(s_From.Masks, s_To.Masks, t)));
+                    s_Kept.Add(new GroundDecalVertex(s_Position, StableMath.Lerp(s_From.TexCoord, s_To.TexCoord, t), StableMath.Lerp(s_From.Masks, s_To.Masks, t)));
                 }
             }
 

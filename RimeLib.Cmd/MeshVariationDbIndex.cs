@@ -71,7 +71,7 @@ namespace RimeLib.Cmd
         {
             // One database per bundle, always named `<bundlePath>/MeshVariationDb_<platform>`. Match
             // on the name, so only a few hundred partitions are parsed instead of the whole game.
-            var s_Databases = p_Mounter.GetPartitions().Where(p_P => p_P.Key.Contains("meshvariationdb", StringComparison.OrdinalIgnoreCase)).ToList();
+            var s_Databases = p_Mounter.GetPartitions().Where(p_P => p_P.Key.Contains("meshvariationdb", StringComparison.OrdinalIgnoreCase)).OrderBy(p_P => p_P.Key, StringComparer.Ordinal).ToList();
             var s_Variants = s_Databases.SelectMany(p_D => p_D.Value.Variants).ToList();
             if (s_Variants.Count > 0 && s_Kept.TryGetValue(s_Variants[0], out var s_Found) && s_Found.Variants.SequenceEqual(s_Variants))
                 return s_Found.Index;
@@ -84,7 +84,7 @@ namespace RimeLib.Cmd
         }
 
         /// <summary>
-        /// Parses in parallel, and merges after it in the mounter's order: a closure adds a mesh's textures in the
+        /// Parses in parallel, and merges after it in the order of the names: a closure adds a mesh's textures in the
         /// order found, and a build has to write the same file each time.
         /// </summary>
         private void Read(EngineType p_Engine, IPartitionConverter p_Reader, List<KeyValuePair<string, IMountedObject>> p_Databases, TextWriter p_Writer)

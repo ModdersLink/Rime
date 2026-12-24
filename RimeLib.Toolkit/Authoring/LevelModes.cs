@@ -1,4 +1,5 @@
 using RimeLib.Frostbite;
+using RimeLib.Math;
 using RimeLib.Serialization;
 
 namespace RimeLib.Toolkit.Authoring;
@@ -66,7 +67,7 @@ public sealed class LevelModeSetup
         var s_Zones = new[] { (-1, -1), (1, 1), (-1, 1), (1, -1) }.Select(p_Zone =>
         {
             var (s_X, s_Z) = (p_Zone.Item1 * s_Across, p_Zone.Item2 * s_Along);
-            var s_ToMiddle = System.Math.Atan2(-s_X, -s_Z) * 180 / System.Math.PI;
+            var s_ToMiddle = StableMath.Atan2(-s_X, -s_Z) * 180 / System.Math.PI;
 
             return new LevelModeZone
             {
@@ -126,7 +127,7 @@ public sealed class LevelModeSetup
 
     static double[][] Rows(double p_X, double p_Z, double p_Yaw)
     {
-        var (s_Sin, s_Cos) = System.Math.SinCos(p_Yaw * System.Math.PI / 180);
+        var (s_Sin, s_Cos) = StableMath.SinCos(p_Yaw * System.Math.PI / 180);
 
         return
         [
@@ -143,7 +144,7 @@ public sealed class LevelModeSetup
         ..Enumerable.Range(0, c_Spawns).Select(p_Index =>
         {
             var s_Yaw = 360.0 * p_Index / c_Spawns;
-            var (s_Sin, s_Cos) = System.Math.SinCos(s_Yaw * System.Math.PI / 180);
+            var (s_Sin, s_Cos) = StableMath.SinCos(s_Yaw * System.Math.PI / 180);
             return new[] { p_X + p_Radius * s_Sin, p_Z + p_Radius * s_Cos, s_Yaw };
         })
     ];

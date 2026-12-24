@@ -997,7 +997,7 @@ namespace RimeLib.Cmd
             var s_TargetMounter = m_Target;
             var s_Level = p_Roots.Select(p_R => p_R.Split('/')).Where(p_P => p_P.Length > 3).Select(p_P => string.Join('/', p_P.Take(3)) + '/').FirstOrDefault();
             var s_GridName = s_Level == null ? null : m_Mounter.GetPartitions().Keys
-                .FirstOrDefault(p_N => p_N.StartsWith(s_Level, StringComparison.OrdinalIgnoreCase) && p_N.Contains("materialgrid", StringComparison.OrdinalIgnoreCase));
+                .Where(p_N => p_N.StartsWith(s_Level, StringComparison.OrdinalIgnoreCase) && p_N.Contains("materialgrid", StringComparison.OrdinalIgnoreCase)).Min(StringComparer.Ordinal);
             if (s_TargetMounter == null || s_GridName == null || !m_Mounter.TryGetPartition(s_GridName, out var s_Grid))
             {
                 p_Log.WriteLine("Materials are not mapped: mount the target game beside the source, with the level's material grid.");

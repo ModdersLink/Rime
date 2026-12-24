@@ -1,4 +1,5 @@
 using System.Numerics;
+using RimeLib.Math;
 using RimeLib.Shader.Frostbite1_5;
 using RimeLib.Texture.Images;
 
@@ -80,7 +81,7 @@ sealed class GroundShader
             if (!(s_Step > 0) || s_Step * c_Tiled > 1)
                 return null;
 
-            var s_Level = (int)System.Math.Clamp(System.Math.Round(System.Math.Log2(System.Math.Max(s_Step * p_Detail * s_Image.Width, 1))), 0, s_Image.MipCount - 1);
+            var s_Level = (int)System.Math.Clamp(System.Math.Round(StableMath.Log2(System.Math.Max(s_Step * p_Detail * s_Image.Width, 1))), 0, s_Image.MipCount - 1);
             return new TextureSampler(s_Image, s_Level);
         }).ToArray();
     }

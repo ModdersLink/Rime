@@ -2,6 +2,7 @@ using System.Globalization;
 using fb;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
+using RimeLib.Math;
 using RimeLib.Serialization;
 using RimeLib.Serialization.Frostbite2_0;
 using RimeLib.Serialization.Frostbite2_0.Ebx;
@@ -406,7 +407,7 @@ public class LevelModes : ILevelModes
         /// <summary>The transform of a place on the ground of the map, relative to this prefab.</summary>
         public LinearTransform At(double[] p_Place)
         {
-            var (s_Sin, s_Cos) = System.Math.SinCos(m_Origin[2] * System.Math.PI / 180);
+            var (s_Sin, s_Cos) = StableMath.SinCos(m_Origin[2] * System.Math.PI / 180);
             var (s_X, s_Z) = (p_Place[0] - m_Origin[0], p_Place[1] - m_Origin[1]);
 
             return Place([s_X * s_Cos - s_Z * s_Sin, s_X * s_Sin + s_Z * s_Cos, p_Place[2] - m_Origin[2]], Height(p_Place) - m_Base);
@@ -420,7 +421,7 @@ public class LevelModes : ILevelModes
         /// <summary>A camera behind and above a place, which it looks at along its back.</summary>
         public static LinearTransform Overview()
         {
-            var (s_Sin, s_Cos) = MathF.SinCos(35 * MathF.PI / 180);
+            var (s_Sin, s_Cos) = ((float, float))StableMath.SinCos(35 * System.Math.PI / 180);
             return new LinearTransform
             {
                 right = new Vec3 { x = -1 },
@@ -432,7 +433,7 @@ public class LevelModes : ILevelModes
 
         public static LinearTransform Place(double[] p_Place, double p_Height)
         {
-            var (s_Sin, s_Cos) = System.Math.SinCos(p_Place[2] * System.Math.PI / 180);
+            var (s_Sin, s_Cos) = StableMath.SinCos(p_Place[2] * System.Math.PI / 180);
             return new LinearTransform
             {
                 right = new Vec3 { x = (float)s_Cos, z = (float)-s_Sin },

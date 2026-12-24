@@ -2,6 +2,7 @@ using System.Numerics;
 using fb;
 using RimeLib.Content.Building;
 using RimeLib.Frostbite.Core;
+using RimeLib.Math;
 using RimeLib.Serialization;
 using RimeLib.Serialization.Frostbite2_0.Ebx;
 using RimeLib.Texture.Images;
@@ -26,10 +27,10 @@ static class LevelLight
 
         var s_Light = Component<OutdoorLightComponentData>();
         var s_TemplateSun = Luminance(new Vector3(s_Light.SunColor.x, s_Light.SunColor.y, s_Light.SunColor.z));
-        s_Light.SunRotationX = MathF.Atan2(p_Source.ToSun.X, p_Source.ToSun.Z) * c_Degrees;
+        s_Light.SunRotationX = (float)StableMath.Atan2(p_Source.ToSun.X, p_Source.ToSun.Z) * c_Degrees;
         if (s_Light.SunRotationX < 0)
             s_Light.SunRotationX += 360;
-        s_Light.SunRotationY = MathF.Asin(p_Source.ToSun.Y) * c_Degrees;
+        s_Light.SunRotationY = (float)StableMath.Asin(p_Source.ToSun.Y) * c_Degrees;
         s_Light.SunColor = Vector(p_Source.SunColor);
         s_Light.SkyColor = Vector(p_Source.SkyColor);
         s_Light.GroundColor = Vector(p_Source.GroundColor);
@@ -97,10 +98,10 @@ static class LevelLight
         var s_Texels = new Vector3[p_Width * p_Height];
         Parallel.For(0, p_Height, y =>
         {
-            var (s_Sin, s_Cos) = MathF.SinCos((y + 0.5f) / p_Height * p_Degrees / c_Degrees);
+            var (s_Sin, s_Cos) = ((float, float))StableMath.SinCos((y + 0.5f) / p_Height * p_Degrees / c_Degrees);
             for (var x = 0; x < p_Width; x++)
             {
-                var (s_X, s_Z) = MathF.SinCos((x + 0.5f) / p_Width * MathF.Tau);
+                var (s_X, s_Z) = ((float, float))StableMath.SinCos((x + 0.5f) / p_Width * MathF.Tau);
                 s_Texels[y * p_Width + x] = p_Color(new Vector3(-s_X * s_Sin, s_Cos, s_Z * s_Sin));
             }
         });
@@ -133,14 +134,14 @@ static class LevelLight
     {
         const int c_Terms = 4, c_Samples = 400;
         // Near samples lie closer: most of what is seen is near.
-        var s_Samples = Enumerable.Range(0, c_Samples + 1).Select(i => System.Math.Pow((double)i / c_Samples, 2)).Select(t => (T: t, Fog: p_Fog(t * c_FogEnd))).ToList();
+        var s_Samples = Enumerable.Range(0, c_Samples + 1).Select(i => StableMath.Pow((double)i / c_Samples, 2)).Select(t => (T: t, Fog: p_Fog(t * c_FogEnd))).ToList();
         var s_Rows = new double[c_Terms, c_Terms + 1];
         foreach (var (t, s_Fog) in s_Samples)
         for (var i = 0; i < c_Terms; i++)
         {
             for (var j = 0; j < c_Terms; j++)
-                s_Rows[i, j] += System.Math.Pow(t, i + j);
-            s_Rows[i, c_Terms] += s_Fog * System.Math.Pow(t, i);
+                s_Rows[i, j] += StableMath.Pow(t, i + j);
+            s_Rows[i, c_Terms] += s_Fog * StableMath.Pow(t, i);
         }
 
         // Least squares by elimination. The matrix is positive definite, so no rows are swapped.

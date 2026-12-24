@@ -2,6 +2,7 @@ using System.Numerics;
 using RimeLib.Content.Building;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
+using RimeLib.Math;
 using RimeLib.Terrain.Resources;
 using RimeLib.Texture.Frostbite2_0;
 using RimeLib.Texture.Images;
@@ -79,7 +80,7 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
             Width = s_Side, Height = s_Side, MinX = s_First, MinZ = s_First, Spacing = p_Cover.Spacing, Samples = new byte[s_Side * s_Side]
         });
 
-        var s_Totals = new double[p_Cover.Layers.Count];
+        var s_Rows = new double[s_Side][];
         Parallel.For(0, s_Side, z =>
         {
             var s_Shares = new float[p_Cover.Layers.Count];
@@ -101,12 +102,11 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
                     s_Row[i] += s_Shares[i];
             }
 
-            lock (s_Totals)
-            {
-                for (var i = 0; i < s_Row.Length; i++)
-                    s_Totals[i] += s_Row[i];
-            }
+            s_Rows[z] = s_Row;
         });
+
+        // One row after another: a sum in the order that the rows are ready in differs from run to run.
+        var s_Totals = p_Cover.Layers.Select((_, i) => s_Rows.Sum(p_Row => p_Row[i])).ToArray();
 
         var s_Colors = p_Cover.Layers.Select(p_L => Mean(p_Level.Texture(p_L.Texture))).ToArray();
         p_Log.WriteLine("Ground: " + string.Join(", ", p_Cover.Layers.Select((p_L, i) => $"{p_L.Name} {s_Totals[i] / s_Side / s_Side:0.0%} as {p_L.Kind} of {p_L.Texture[(p_L.Texture.LastIndexOf('/') + 1)..]}")));
@@ -154,7 +154,7 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
             if (s_RockShare > 0)
                 s_RockShare *= System.Math.Clamp((c_RockSlope - Up(p_X, p_Z)) * c_RockSharpness, 0, 1);
             var (s_LooseShare, s_Grass, s_PavedShare) = (Of(GroundKind.Loose), Of(GroundKind.Grass), Of(GroundKind.Paved));
-            var s_BaseColor = Vector3.Lerp(Vector3.Lerp(s_Base, s_BaseSand, s_TiledMask), s_BaseSand,
+            var s_BaseColor = StableMath.Lerp(StableMath.Lerp(s_Base, s_BaseSand, s_TiledMask), s_BaseSand,
                 s_LevelMask.Raw((float)p_X * c_LevelMaskScale + 0.5f, (float)p_Z * c_LevelMaskScale + 0.5f).X);
 
             // The tint is squared in the lowest layer and the grass.
@@ -267,14 +267,14 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
     TextureImage Paved(TextureImage p_Color)
     {
         const float c_Shown = 0.384f, c_Wear = 0.724f;
-        return Tinted(p_Color, new Vector3(1 / (c_Shown * float.Lerp(1, Raw(new TextureSampler(Stock(c_PavedWear))).Z, c_Wear))));
+        return Tinted(p_Color, new Vector3(1 / (c_Shown * StableMath.Lerp(1, Raw(new TextureSampler(Stock(c_PavedWear))).Z, c_Wear))));
     }
 
     /// <summary>The same for a dirt road, with the alpha of the game's own, which fades a road out at its sides.</summary>
     TextureImage Dirt(TextureImage p_Color)
     {
         const float c_Contrast = 0.513f, c_Wear = 0.682f;
-        var s_Worn = float.Lerp(1, 2 * Raw(new TextureSampler(Stock(c_DirtWear))).Y, c_Wear);
+        var s_Worn = StableMath.Lerp(1, 2 * Raw(new TextureSampler(Stock(c_DirtWear))).Y, c_Wear);
         var (s_Color, s_Alpha) = (new TextureSampler(p_Color), new TextureSampler(Stock(c_DirtRoad)));
         return Painted(s_Color.Width, s_Color.Height, (u, v) =>
         {

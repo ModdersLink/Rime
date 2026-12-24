@@ -8,6 +8,7 @@ using System.Text;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.IO;
+using RimeLib.Math;
 using RimeLib.Terrain.Frostbite2_0.Frostbite;
 using RimeLib.Terrain.Frostbite2_0.Frostbite.Destruction;
 using RimeLib.Terrain.Frostbite2_0.Frostbite.Heightfield;
@@ -343,7 +344,7 @@ public class TerrainWriter : ITerrainWriter
                 s_Left = s_Right;
             }
 
-            float Corner(int p_X) => float.Lerp(Rounded(s_Above + p_X), Rounded(s_Below + p_X), s_Z);
+            float Corner(int p_X) => StableMath.Lerp(Rounded(s_Above + p_X), Rounded(s_Below + p_X), s_Z);
         }
 
         return true;

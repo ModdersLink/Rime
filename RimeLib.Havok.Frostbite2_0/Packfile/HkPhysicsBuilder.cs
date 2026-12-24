@@ -267,19 +267,16 @@ public static class HkPhysicsBuilder
         var (s_Min, s_Max) = (s_Vertices.Aggregate(Vector3.Min), s_Vertices.Aggregate(Vector3.Max));
 
         // A plane n.p + w = 0 under p' = A p + t has normal A^-T n.
-        var s_Linear = new Matrix4x4(
-            p_Placement.Column0.X, p_Placement.Column0.Y, p_Placement.Column0.Z, 0,
-            p_Placement.Column1.X, p_Placement.Column1.Y, p_Placement.Column1.Z, 0,
-            p_Placement.Column2.X, p_Placement.Column2.Y, p_Placement.Column2.Z, 0,
-            0, 0, 0, 1);
-        if (!Matrix4x4.Invert(s_Linear, out var s_Inverse))
+        var s_Determinant = p_Placement.Determinant();
+        if (s_Determinant == 0 || !float.IsFinite(s_Determinant))
             throw new ArgumentException("A hull whose placement cannot be inverted.");
 
         var s_Planes = p_Leaf.Planes.Select(p_Plane =>
         {
             var s_Normal = new Vector3(p_Plane.X, p_Plane.Y, p_Plane.Z);
             var s_OnPlane = p_Placement.Apply(-p_Plane.W * s_Normal / s_Normal.LengthSquared());
-            var s_Placed = Vector3.Normalize(Vector3.TransformNormal(s_Normal, Matrix4x4.Transpose(s_Inverse)));
+            var s_Placed = Vector3.Normalize((s_Normal.X * Vector3.Cross(p_Placement.Column1, p_Placement.Column2) + s_Normal.Y * Vector3.Cross(p_Placement.Column2, p_Placement.Column0) +
+                                                 s_Normal.Z * Vector3.Cross(p_Placement.Column0, p_Placement.Column1)) / s_Determinant);
             return new Vector4(s_Placed, -Vector3.Dot(s_Placed, s_OnPlane));
         }).ToList();
 
@@ -441,7 +438,7 @@ public static class HkPhysicsBuilder
         if (s_Pieces.Count == 0)
             throw new ArgumentException("A breakable shape with no physics.");
 
-        var s_Bits = (int)System.Math.Ceiling(System.Math.Log2(s_Pieces.Count)) + 1;
+        var s_Bits = BitOperations.Log2(BitOperations.RoundUpToPowerOf2((uint)s_Pieces.Count)) + 1;
         if (s_Pieces.Count - 1 > (uint.MaxValue >> s_Bits))
             throw new NotSupportedException("Too many collision pieces for one extended mesh subpart.");
 

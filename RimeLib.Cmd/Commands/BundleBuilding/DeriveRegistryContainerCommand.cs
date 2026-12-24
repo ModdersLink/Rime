@@ -80,7 +80,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
                 if (s_Template == null)
                 {
-                    var s_Any = s_Mounter.GetPartitions().Keys.FirstOrDefault(p_N => p_N.EndsWith("_networkregistry_win32", StringComparison.OrdinalIgnoreCase));
+                    var s_Any = s_Mounter.GetPartitions().Keys.Where(p_N => p_N.EndsWith("_networkregistry_win32", StringComparison.OrdinalIgnoreCase)).Min(StringComparer.Ordinal);
                     if (s_Any == null || s_Deriver.ParseCopy(s_Any.ToLowerInvariant()) is not { } s_Found)
                     {
                         p_Writer.WriteLine("No registry partition to start from in the mounted game.");

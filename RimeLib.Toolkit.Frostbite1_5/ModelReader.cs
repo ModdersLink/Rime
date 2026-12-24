@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using RimeLib.Content.Frostbite;
 using RimeLib.Havok;
 using RimeLib.Havok.Frostbite1_5;
+using RimeLib.Math;
 using RimeLib.Mesh.Frostbite1_5;
 using RimeLib.Serialization.Frostbite1_5;
 using RimeLib.Shader.Frostbite1_5;
@@ -127,7 +128,7 @@ public sealed partial class ModelReader(GameContent p_Content, ShaderDatabase p_
         // Some meshes were exported without the set that their shader reads.
         if (p_Geometry.TexCoords is { } s_Spread && s_Values.Any(p_V => MathF.Abs(p_V.X) + MathF.Abs(p_V.Y) is not < c_Far))
             s_Values = s_Spread;
-        return s_Values.Select(p_V => float.IsFinite(p_V.X + p_V.Y) ? Vector2.Transform(p_V, p_Map.Transform) : Vector2.Zero).ToArray();
+        return s_Values.Select(p_V => float.IsFinite(p_V.X + p_V.Y) ? StableMath.Transform(p_V, p_Map.Transform) : Vector2.Zero).ToArray();
     }
 
     /// <summary>Which set of texture coordinates is at the offset. An element may hold two of them.</summary>
@@ -172,9 +173,9 @@ public sealed partial class ModelReader(GameContent p_Content, ShaderDatabase p_
         foreach (var (s_From, s_To) in s_Vertices)
         {
             var s_Transform = Part(p_Geometry, p_Parts, s_From) is >= 0 and var s_Part ? p_Parts[s_Part].Transform : Matrix4x4.Identity;
-            s_Positions[s_To] = Vector3.Transform(p_Geometry.Positions[s_From], s_Transform);
+            s_Positions[s_To] = StableMath.Transform(p_Geometry.Positions[s_From], s_Transform);
             if (p_Geometry.Normals is { } s_Source)
-                s_Normals[s_To] = Vector3.TransformNormal(s_Source[s_From], s_Transform);
+                s_Normals[s_To] = StableMath.TransformNormal(s_Source[s_From], s_Transform);
         }
 
         Repair(s_Positions, s_Normals, s_Indices);
