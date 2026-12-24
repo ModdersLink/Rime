@@ -37,6 +37,15 @@ sealed class GroundShader
     /// <summary>For each read of the shader in turn the mip level to read at the place. None for a mean.</summary>
     private readonly TextureSampler?[] m_Reads;
 
+    /// <summary>Texels of a side of the pictures that are painted, and of those that are tried for them.</summary>
+    private const int c_Painted = 1024, c_Tried = 32;
+
+    /// <summary>What colours differ by within a picture that shows something.</summary>
+    private const float c_Seen = 0.004f;
+
+    /// <summary>The most light that the ground throws back. The game's snow goes beyond white, where no texture shows.</summary>
+    private const float c_Brightest = 0.9f;
+
     /// <param name="p_Textures">Gives a texture and the mean of its colours by its name.</param>
     /// <param name="p_Size">Metres of a side of the square around the origin that the heights are for.</param>
     /// <param name="p_Spacing">Metres between two heights.</param>
@@ -61,30 +70,88 @@ sealed class GroundShader
     public Vector3 Color(double p_X, double p_Z, ReadOnlySpan<float> p_Masks)
     {
         var s_Color = m_Run.Value!.Color(p_X, p_Z, p_Masks);
-        return Vector3.Clamp(new Vector3(s_Color.X, s_Color.Y, s_Color.Z), Vector3.Zero, Vector3.One);
+        return Vector3.Clamp(new Vector3(s_Color.X, s_Color.Y, s_Color.Z), Vector3.Zero, new Vector3(c_Brightest));
     }
 
-    /// <summary>Moves the place by a metre and sees how far each read goes in its texture.</summary>
-    private TextureSampler?[] FindReads(double p_Detail)
+    /// <summary>
+    /// A tile of the ground as it is drawn at a place: the shader's colour for each texel of the texture that changes it the most
+    /// there. The textures themselves do not have to look like it, as many hold masks and shades in their channels.
+    /// </summary>
+    /// <returns>The name of that texture, and the picture. Neither when the ground has one colour there.</returns>
+    public (string Texture, Func<TextureImage> Picture)? Tile(double p_X, double p_Z, float[] p_Masks)
     {
-        var s_Run = m_Run.Value!;
-        var (s_Masks, s_Start, s_X, s_Z) = (new float[4], new List<(int Sampler, Vector2 At)>(), new List<(int Sampler, Vector2 At)>(), new List<(int Sampler, Vector2 At)>());
-        s_Run.Trace(s_Start, 0, 0, s_Masks);
-        s_Run.Trace(s_X, 1, 0, s_Masks);
-        s_Run.Trace(s_Z, 0, 1, s_Masks);
-        return s_Start.Select((p_Read, i) =>
+        var s_Steps = Steps(p_X, p_Z, p_Masks);
+        var s_Best = (Reads: (HashSet<int>?)null, Sampler: -1, Contrast: c_Seen);
+        foreach (var s_Same in s_Steps.Index().Where(p_S => p_S.Item.Step * c_Tiled > 1 && m_Sources[p_S.Item.Sampler]?.Image is { Kind: TextureKind.Texture2D } s_Image && !MaterialReader.IsNormal(s_Image))
+                     .GroupBy(p_S => p_S.Item.Sampler))
         {
-            if (m_Sources[p_Read.Sampler]?.Image is not { Kind: TextureKind.Texture2D } s_Image)
-                return null;
+            // A texture can also be read at a larger scale, for how the ground differs from tile to tile.
+            var s_Finest = s_Same.Max(p_S => p_S.Item.Step);
+            var s_Reads = s_Same.Where(p_S => 2 * p_S.Item.Step >= s_Finest).Select(p_S => p_S.Index).ToHashSet();
+            var s_Colors = Paint(s_Reads, s_Same.Key, c_Tried, p_X, p_Z, p_Masks);
+            var s_Mean = Mean(s_Colors);
+            var s_Contrast = MathF.Sqrt(s_Colors.Average(p_Color => (p_Color - s_Mean).LengthSquared()));
+            if (s_Contrast > s_Best.Contrast)
+                s_Best = (s_Reads, s_Same.Key, s_Contrast);
+        }
 
-            var s_Step = System.Math.Max((s_X[i].At - p_Read.At).Length(), (s_Z[i].At - p_Read.At).Length());
-            if (!(s_Step > 0) || s_Step * c_Tiled > 1)
-                return null;
+        if (s_Best.Reads is not { } s_Found)
+            return null;
 
-            var s_Level = (int)System.Math.Clamp(System.Math.Round(StableMath.Log2(System.Math.Max(s_Step * p_Detail * s_Image.Width, 1))), 0, s_Image.MipCount - 1);
-            return new TextureSampler(s_Image, s_Level);
-        }).ToArray();
+        return (m_Pass.Textures[s_Best.Sampler], () =>
+        {
+            var s_Size = System.Math.Min(c_Painted, System.Math.Max(m_Sources[s_Best.Sampler]!.Image!.Width, m_Sources[s_Best.Sampler]!.Image!.Height));
+            return PaintedTexture.Create(s_Size, s_Size, Paint(s_Found, s_Best.Sampler, s_Size, p_X, p_Z, p_Masks).Select(p_Color => new Vector4(p_Color, 1)).ToArray());
+        });
     }
+
+    private static Vector3 Mean(Vector3[] p_Colors) => p_Colors.Aggregate(Vector3.Zero, (p_Sum, p_Color) => p_Sum + p_Color) / p_Colors.Length;
+
+    private Vector3[] Paint(HashSet<int> p_Reads, int p_Sampler, int p_Size, double p_X, double p_Z, float[] p_Masks)
+    {
+        var s_Image = m_Sources[p_Sampler]!.Image!;
+        // A small picture has single texels of the large one, as their means would hide what fine grass and gravel look like.
+        var s_Texture = new TextureSampler(s_Image, System.Math.Clamp((int)StableMath.Log2((double)s_Image.Width / c_Painted), 0, s_Image.MipCount - 1));
+        var s_IsColor = (s_Image.Options & TextureOptions.SrgbGamma) != 0;
+        var s_Colors = new Vector3[p_Size * p_Size];
+        Parallel.For(0, p_Size, y =>
+        {
+            for (var x = 0; x < p_Size; x++)
+            {
+                var (u, v) = ((x + 0.5f) / p_Size, (y + 0.5f) / p_Size);
+                var s_Color = m_Run.Value!.Color(p_X, p_Z, p_Masks, (p_Reads, s_IsColor ? s_Texture.Linear(u, v) : s_Texture.Raw(u, v)));
+                s_Colors[y * p_Size + x] = Vector3.Max(new Vector3(s_Color.X, s_Color.Y, s_Color.Z), Vector3.Zero);
+            }
+        });
+
+        var s_Mean = Mean(s_Colors);
+        var s_Scale = System.Math.Min(1, c_Brightest / System.Math.Max(System.Math.Max(s_Mean.X, s_Mean.Y), System.Math.Max(s_Mean.Z, 1e-3f)));
+        return s_Colors.Select(p_Color => Vector3.Min(p_Color * s_Scale, Vector3.One)).ToArray();
+    }
+
+    /// <summary>The sampler of each read at a place, and how far the read goes in its texture for a metre.</summary>
+    private List<(int Sampler, float Step)> Steps(double p_X, double p_Z, float[] p_Masks)
+    {
+        List<(int Sampler, Vector2 At)> Trace(double p_StepX, double p_StepZ)
+        {
+            var s_Trace = new List<(int, Vector2)>();
+            m_Run.Value!.Trace(s_Trace, p_X + p_StepX, p_Z + p_StepZ, p_Masks);
+            return s_Trace;
+        }
+
+        var (s_Start, s_X, s_Z) = (Trace(0, 0), Trace(1, 0), Trace(0, 1));
+        return s_Start.Select((p_Read, i) => (p_Read.Sampler, System.Math.Max((s_X[i].At - p_Read.At).Length(), (s_Z[i].At - p_Read.At).Length()))).ToList();
+    }
+
+    /// <summary>The reads that follow the place by a texture that is spread over more than <see cref="c_Tiled"/>.</summary>
+    private TextureSampler?[] FindReads(double p_Detail) => Steps(0, 0, new float[4]).Select(p_Read =>
+    {
+        if (m_Sources[p_Read.Sampler]?.Image is not { Kind: TextureKind.Texture2D } s_Image || !(p_Read.Step > 0) || p_Read.Step * c_Tiled > 1)
+            return null;
+
+        var s_Level = (int)System.Math.Clamp(System.Math.Round(StableMath.Log2(System.Math.Max(p_Read.Step * p_Detail * s_Image.Width, 1))), 0, s_Image.MipCount - 1);
+        return new TextureSampler(s_Image, s_Level);
+    }).ToArray();
 
     /// <summary>The registers of the shaders on one thread.</summary>
     private sealed class Run
@@ -95,6 +162,7 @@ sealed class GroundShader
         private readonly ShaderProgram.SampleTexture m_Sample;
         private readonly (int Pixel, int Vertex)[] m_Inputs;
         private List<(int Sampler, Vector2 At)>? m_Trace;
+        private (HashSet<int> Reads, Vector4 Value)? m_Texel;
         private int m_Read;
 
         public Run(GroundShader p_Shader, float p_Step, float p_Slope)
@@ -137,8 +205,10 @@ sealed class GroundShader
             m_Trace = null;
         }
 
-        public Vector4 Color(double p_X, double p_Z, ReadOnlySpan<float> p_Masks)
+        /// <param name="p_Texel">What some of the reads give instead of what is at the place.</param>
+        public Vector4 Color(double p_X, double p_Z, ReadOnlySpan<float> p_Masks, (HashSet<int> Reads, Vector4 Value)? p_Texel = null)
         {
+            m_Texel = p_Texel;
             p_Masks.CopyTo(m_Masks);
             m_Read = 0;
             foreach (var (s_Register, s_Semantic) in m_Shader.m_Pass.VertexShader.Inputs)
@@ -163,6 +233,8 @@ sealed class GroundShader
         {
             var s_Read = m_Read++;
             m_Trace?.Add((p_Sampler, new Vector2(p_TexCoord.X, p_TexCoord.Y)));
+            if (m_Texel is { } s_Texel && s_Texel.Reads.Contains(s_Read))
+                return s_Texel.Value;
             if (m_Shader.m_Sources[p_Sampler] is not { } s_Source)
                 return Vector4.One;
             if (s_Source.IsHeight)

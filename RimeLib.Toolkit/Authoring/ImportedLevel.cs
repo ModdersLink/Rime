@@ -82,12 +82,16 @@ public enum DecalKind
 {
     PavedRoad,
     DirtRoad,
+
+    /// <summary>Lines on a road, arrows and the like.</summary>
+    Mark,
 }
 
 /// <param name="TexCoord">Across the road from 0 to 1, and along it in repeats of the texture.</param>
 public readonly record struct ImportedDecalVertex(Vector3 Position, Vector2 TexCoord, float Opacity);
 
 /// <summary>Triangles that lie on the ground or, for a road over a bridge, above it.</summary>
+/// <param name="Texture">The colour, with how much it covers in its alpha.</param>
 public sealed record ImportedDecal(DecalKind Kind, string Texture, ImportedDecalVertex[] Vertices, int[] Indices);
 
 /// <summary>Triangles of level water.</summary>

@@ -65,6 +65,14 @@ public sealed class MaterialReader(GameContent p_Content)
     /// <summary>What the layered materials are made of and how far off one texture would be, for the log.</summary>
     internal IEnumerable<(ImportedMaterial Material, LayeredSurface Surface)> Layered => m_Layered.Values.OfType<(LayeredSurface Surface, MappedMaterial Material)>().Select(p_L => (p_L.Material.Material, p_L.Surface));
 
+    /// <summary>Adds a texture that is drawn when it is first asked for.</summary>
+    internal string Draw(string p_Name, Func<TextureImage> p_Picture)
+    {
+        var s_Picture = new Lazy<TextureImage>(p_Picture);
+        m_Drawn[p_Name] = () => s_Picture.Value;
+        return p_Name;
+    }
+
     /// <summary>A texture of the game, or one that a material got here. That can be drawn once all models are read.</summary>
     public TextureImage? Texture(string p_Name)
     {

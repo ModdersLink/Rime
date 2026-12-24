@@ -23,17 +23,13 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
     const string c_Shaders = "Levels/MP_012/Terrain/Shaders/";
     const string c_Sand = c_Textures + "T_Sand_02_D", c_Shrub = c_Textures + "T_Shrub_01_D", c_Rock = c_Textures + "T_Rock_01_D";
     const string c_LooseSand = c_Textures + "T_Sand_03_D", c_Distance = c_Textures + "T_Sand_Distance_01_D", c_Asphalt = "Levels/MP_007/Textures/MP_007_Asphalt01_D";
-    const string c_PavedRoad = c_Textures + "T_AsphaltRoad_01_D", c_DirtRoad = c_Textures + "T_DirtRoad_01_D";
+
+    /// <summary>What the shader of the dirt roads reads: the road, a mask of wear that darkens and lightens it, and the sand that blows over it.</summary>
+    const string c_Road = c_Textures + "T_DirtRoad_01_D", c_RoadWear = "Levels/MP_007/Textures/MP_007_Road_RGBM", c_RoadSand = c_Textures + "Sandblow_01_D";
 
     /// <summary>The sea of Kharg Island. Its shader takes how solid it is and its foam from a texture that lies over that level once.</summary>
     const string c_Water = "Levels/MP_018/Terrain/Shaders/Water", c_WaterMask = "Levels/MP_018/Terrain/Textures/MaskCircle";
     const byte c_WaterFoam = 200;
-
-    /// <summary>How often the shader of a paved road repeats its texture for each metre of the coordinate along it.</summary>
-    const float c_PavedRepeat = 1.8f;
-
-    /// <summary>The mask of wear in the shader of each road, over which it darkens the road.</summary>
-    const string c_PavedWear = c_Textures + "T_Road_RGBM", c_DirtWear = "Levels/MP_007/Textures/MP_007_Road_RGBM";
 
     /// <summary>What the shaders multiply the layers by that take only the brightness of their texture, and the grass.</summary>
     static readonly Vector3 s_BaseTint = new(0.789f, 0.707f, 0.617f), s_LooseTint = new(1.218f, 0.981f, 0.738f), s_PavedTint = new(0.75f, 0.718f, 0.836f);
@@ -45,6 +41,9 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
 
     /// <summary>Rock is only drawn where the up part of the normal is less than the first, and all of it a little below.</summary>
     const float c_RockSlope = 0.9187f, c_RockSharpness = 18;
+
+    /// <summary>How often the picture of the lowest layer from afar has its texture along a side. It covers 71 m.</summary>
+    const int c_FarRepeat = 8;
 
     /// <summary>A mask that is nearly nothing or nearly all of a place is made that, for a layer costs memory wherever it has any.</summary>
     const float c_Faint = 0.03f;
@@ -87,12 +86,13 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
             var s_Row = new double[s_Shares.Length];
             for (var x = 0; x < s_Side; x++)
             {
-                p_Cover.Shares(s_First + x * p_Cover.Spacing, s_First + z * p_Cover.Spacing, s_Shares);
+                var (s_X, s_Z) = (s_First + x * p_Cover.Spacing, s_First + z * p_Cover.Spacing);
+                p_Cover.Shares(s_X, s_Z, s_Shares);
                 var s_Left = 1f;
                 foreach (var (s_Kind, s_Layer) in s_Layers.Reverse())
                 {
                     // What a higher layer covers does not matter for the ones below it.
-                    var s_Mask = s_Left < c_Faint ? 0 : Share(p_Cover, s_Shares, s_Kind) / s_Left;
+                    var s_Mask = s_Left < c_Faint || s_Kind == GroundKind.Rock && Up(s_X, s_Z) > c_RockSlope ? 0 : Share(p_Cover, s_Shares, s_Kind) / s_Left;
                     s_Mask = s_Mask < c_Faint ? 0 : s_Mask > 1 - c_Faint ? 1 : s_Mask;
                     s_Masks[s_Layer].Samples[z * s_Side + x] = (byte)MathF.Round(s_Mask * byte.MaxValue);
                     s_Left *= 1 - s_Mask;
@@ -112,25 +112,28 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
         p_Log.WriteLine("Ground: " + string.Join(", ", p_Cover.Layers.Select((p_L, i) => $"{p_L.Name} {s_Totals[i] / s_Side / s_Side:0.0%} as {p_L.Kind} of {p_L.Texture[(p_L.Texture.LastIndexOf('/') + 1)..]}")));
 
         // The most used layer of a kind gives it its texture.
-        int Main(GroundKind p_Kind) => Enumerable.Range(0, s_Totals.Length).Where(i => p_Cover.Layers[i].Kind == p_Kind).OrderByDescending(i => s_Totals[i]).FirstOrDefault(-1);
-        Vector3 Replaced(GroundKind p_Kind, string p_Stock)
+        int Main(Func<GroundKind, bool> p_IsKind) => Enumerable.Range(0, s_Totals.Length).Where(i => p_IsKind(p_Cover.Layers[i].Kind)).OrderByDescending(i => s_Totals[i]).FirstOrDefault(-1);
+        Vector3 Replace(int p_Layer, string p_Stock)
         {
-            if (Main(p_Kind) is not (>= 0 and var i))
+            if (p_Layer < 0)
                 return Mean(Stock(p_Stock));
 
-            Add(p_Stock, Colored(p_Level.Texture(p_Cover.Layers[i].Texture)));
-            return s_Colors[i];
+            Add(p_Stock, Colored(p_Level.Texture(p_Cover.Layers[p_Layer].Texture)));
+            return s_Colors[p_Layer];
         }
 
-        var s_Base = Replaced(GroundKind.Base, c_Sand);
-        Replaced(GroundKind.Grass, c_Shrub);
-        var s_Rock = Replaced(GroundKind.Rock, c_Rock);
-        var s_Paved = Replaced(GroundKind.Paved, c_Asphalt).Y * s_PavedTint;
-        var s_Distance = Stock(c_Distance);
-        Add(c_Distance, Tinted(s_Distance, s_Base / Mean(s_Distance)));
+        // Rock without a mask is all of the ground in some places, and what is not steep there needs another layer.
+        var s_BaseLayer = Main(p_K => p_K == GroundKind.Base) is >= 0 and var s_Lowest ? s_Lowest : Main(p_K => p_K != GroundKind.Rock) is >= 0 and var s_Other ? s_Other : Main(_ => true);
+        var s_Base = Replace(s_BaseLayer, c_Sand);
+        // The grass is also in the lowest layer near the camera.
+        Replace(Main(p_K => p_K == GroundKind.Grass) is >= 0 and var s_GrassLayer ? s_GrassLayer : s_BaseLayer, c_Shrub);
+        var s_Rock = Replace(Main(p_K => p_K == GroundKind.Rock), c_Rock);
+        var s_Paved = Replace(Main(p_K => p_K == GroundKind.Paved), c_Asphalt).Y * s_PavedTint;
+        if (s_BaseLayer >= 0)
+            Add(c_Distance, Repeated(p_Level.Texture(p_Cover.Layers[s_BaseLayer].Texture), c_FarRepeat));
 
         // The loose sand is also in the lowest layer, which is made as bright as the source has it.
-        var s_LooseTexture = Main(GroundKind.Loose) is >= 0 and var s_LooseLayer ? p_Level.Texture(p_Cover.Layers[s_LooseLayer].Texture) : Stock(c_LooseSand);
+        var s_LooseTexture = Main(p_K => p_K == GroundKind.Loose) is >= 0 and var s_LooseLayer ? p_Level.Texture(p_Cover.Layers[s_LooseLayer].Texture) : Stock(c_LooseSand);
         var s_LooseBrightness = Vector3.Dot(s_Base / s_BaseTint, Vector3.One) / 3;
         Add(c_LooseSand, Tinted(s_LooseTexture, new Vector3(s_LooseBrightness / Mean(s_LooseTexture).Y)));
         var (s_BaseSand, s_Loose) = (s_LooseBrightness * s_BaseTint, s_LooseBrightness * s_LooseTint);
@@ -192,22 +195,44 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
 
     List<GroundDecals> Decals()
     {
-        foreach (var s_Same in p_Level.Ground.Decals.GroupBy(p_D => p_D.Kind))
-        {
-            // One shader draws all roads of a kind, so they have the texture that most of them have.
-            var s_Texture = p_Level.Texture(s_Same.GroupBy(p_D => p_D.Texture).MaxBy(p_G => p_G.Sum(p_D => p_D.Indices.Length))!.Key);
-            Add(s_Same.Key == DecalKind.PavedRoad ? c_PavedRoad : c_DirtRoad, s_Same.Key == DecalKind.PavedRoad ? Paved(s_Texture) : Dirt(s_Texture));
-        }
+        // One shader draws all roads. It has one texture, so theirs lie side by side in it: each keeps its own along the road.
+        const int c_MaxSide = 4096, c_Side = 1024;
+        const float c_Margin = 1 / 32f;
+        var s_Names = p_Level.Ground.Decals.Select(p_D => p_D.Texture).Distinct().ToList();
+        if (s_Names.Count == 0)
+            return [];
 
-        // The paved roads have no lines and no cracks over them.
-        return p_Level.Ground.Decals.OrderBy(p_D => p_D.Kind == DecalKind.PavedRoad).Select(p_D =>
+        var s_Count = (int)BitOperations.RoundUpToPowerOf2((uint)s_Names.Count);
+        var s_Width = System.Math.Min(c_Side, c_MaxSide / s_Count);
+        var s_Textures = s_Names.Select(p_Name => new TextureSampler(p_Level.Texture(p_Name))).ToList();
+        Add(c_Road, Painted(s_Width * s_Count, c_Side, (u, v) =>
         {
-            var s_IsPaved = p_D.Kind == DecalKind.PavedRoad;
-            var s_Shader = c_Shaders + (s_IsPaved ? "Road_Tarmac_" : "Road_Dirt_");
-            return new GroundDecals(s_Shader + "2d", s_Shader + "3d", p_D.Vertices.Select(p_V => new GroundDecalVertex(p_V.Position,
-                s_IsPaved ? p_V.TexCoord with { Y = p_V.TexCoord.Y / c_PavedRepeat } : p_V.TexCoord,
-                s_IsPaved ? new Vector4(0, 1, 0, p_V.Opacity) : new Vector4(p_V.Opacity))).ToArray(), p_D.Indices);
+            var i = (int)(u * s_Count);
+            if (i >= s_Textures.Count)
+                return Vector4.Zero;
+
+            // Both sides go on for a margin, as smaller mip levels mix what is next to each other.
+            var s_Half = 0.5f / s_Textures[i].Width;
+            var s_Texel = s_Textures[i].Linear(System.Math.Clamp((u * s_Count - i - c_Margin) / (1 - 2 * c_Margin), s_Half, 1 - s_Half), v);
+            return new Vector4(Before(s_Texel.X), Before(s_Texel.Y), Before(s_Texel.Z), s_Texel.W);
+        }));
+        Add(c_RoadWear, Solid(sbyte.MaxValue + 1, sbyte.MaxValue + 1, sbyte.MaxValue + 1));
+        Add(c_RoadSand, Solid(0, 0, 0));
+
+        // The paved roads lie over the others, and the lines over the roads.
+        return p_Level.Ground.Decals.OrderBy(p_D => p_D.Kind switch { DecalKind.DirtRoad => 0, DecalKind.PavedRoad => 1, _ => 2 }).Select(p_D =>
+        {
+            var i = s_Names.IndexOf(p_D.Texture);
+            return new GroundDecals(c_Shaders + "Road_Dirt_2d", c_Shaders + "Road_Dirt_3d", p_D.Vertices.Select(p_V => new GroundDecalVertex(p_V.Position,
+                p_V.TexCoord with { X = (i + c_Margin + System.Math.Clamp(p_V.TexCoord.X, 0, 1) * (1 - 2 * c_Margin)) / s_Count }, new Vector4(p_V.Opacity))).ToArray(), p_D.Indices);
         }).ToList();
+
+        // The shader moves a colour towards its square.
+        static float Before(float p_Shown)
+        {
+            const float c_Contrast = 0.513f;
+            return (c_Contrast - 1 + MathF.Sqrt((1 - c_Contrast) * (1 - c_Contrast) + 4 * c_Contrast * p_Shown)) / (2 * c_Contrast);
+        }
     }
 
     TextureImage Stock(string p_Name)
@@ -263,27 +288,12 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
         });
     }
 
-    /// <summary>The texture that the shader of a paved road shows with the colours of another one.</summary>
-    TextureImage Paved(TextureImage p_Color)
+    static TextureImage Repeated(TextureImage p_Image, int p_Times)
     {
-        const float c_Shown = 0.384f, c_Wear = 0.724f;
-        return Tinted(p_Color, new Vector3(1 / (c_Shown * StableMath.Lerp(1, Raw(new TextureSampler(Stock(c_PavedWear))).Z, c_Wear))));
-    }
-
-    /// <summary>The same for a dirt road, with the alpha of the game's own, which fades a road out at its sides.</summary>
-    TextureImage Dirt(TextureImage p_Color)
-    {
-        const float c_Contrast = 0.513f, c_Wear = 0.682f;
-        var s_Worn = StableMath.Lerp(1, 2 * Raw(new TextureSampler(Stock(c_DirtWear))).Y, c_Wear);
-        var (s_Color, s_Alpha) = (new TextureSampler(p_Color), new TextureSampler(Stock(c_DirtRoad)));
-        return Painted(s_Color.Width, s_Color.Height, (u, v) =>
-        {
-            var s_Texel = s_Color.Linear(u, v);
-            return new Vector4(Before(s_Texel.X), Before(s_Texel.Y), Before(s_Texel.Z), s_Alpha.Raw(u, v).W);
-        });
-
-        // The shader moves a colour towards its square before the wear.
-        float Before(float p_Shown) => (c_Contrast - 1 + MathF.Sqrt((1 - c_Contrast) * (1 - c_Contrast) + 4 * c_Contrast * MathF.Min(p_Shown / s_Worn, 1))) / (2 * c_Contrast);
+        const int c_Side = 1024;
+        // Each texel has the mean of what it covers.
+        var s_Sampler = new TextureSampler(p_Image, System.Math.Clamp((int)StableMath.Log2((double)p_Image.Width * p_Times / c_Side), 0, p_Image.MipCount - 1));
+        return Painted(c_Side, c_Side, (u, v) => s_Sampler.Linear(u * p_Times, v * p_Times));
     }
 
     static TextureImage Solid(byte p_Red, byte p_Green, byte p_Blue)

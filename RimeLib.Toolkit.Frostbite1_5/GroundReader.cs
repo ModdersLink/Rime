@@ -16,12 +16,6 @@ public static class GroundReader
     /// <summary>Texels of a side of a tile of masks, without its border.</summary>
     private const int c_MaskSide = 64;
 
-    /// <summary>How often nearly all roads repeat their texture for each step of the coordinate along them.</summary>
-    private const float c_UsualRepeat = 0.25f;
-
-    /// <summary>A texture whose mean has a color below the one and another above the other is a mask.</summary>
-    private const float c_MaskLow = 0.1f, c_MaskHigh = 0.6f;
-
     private static readonly (string Word, GroundKind Kind)[] s_Kinds =
     [
         ("grass", GroundKind.Grass), ("cliff", GroundKind.Rock), ("mountain", GroundKind.Rock), ("rock", GroundKind.Rock), ("gravel", GroundKind.Loose), ("rubble", GroundKind.Loose), ("sand", GroundKind.Loose),
@@ -61,7 +55,7 @@ public static class GroundReader
         {
             var s_Texture = Texture(p_Visual, s_Combinations, p_Name, p_Shaders);
             var s_Kind = Kind(s_Texture[(s_Texture.LastIndexOf('/') + 1)..]) ?? Kind(p_Name) ?? GroundKind.Loose;
-            return new ImportedLayer(p_Name, s_Masked.Contains(p_Name) ? s_Kind : GroundKind.Base, s_Texture);
+            return new ImportedLayer(p_Name, s_Masked.Contains(p_Name) ? s_Kind : Kind(p_Name) == GroundKind.Rock ? GroundKind.Rock : GroundKind.Base, s_Texture);
         }).ToList();
         var s_Indices = s_Combinations.Select(p_C => p_C.Select(p_Name => s_Names.IndexOf(p_Name)).ToArray()).ToArray();
 
@@ -75,7 +69,50 @@ public static class GroundReader
                 .MinBy(p_P => p_P.PixelShader.Constants.Count) is { } s_Pass
                 ? new GroundShader(s_Pass, p_Materials.Load, p_Height, p_Heights.MaxY, p_Heights.MaxX - (double)p_Heights.MinX, p_Heights.Spacing, s_Spacing)
                 : throw new BuildException(BuildError.Unsupported, $"The ground is not lit by its shader {p_C.Shader}.")).ToArray();
-        return new ImportedCover(s_Layers, s_Spacing, Shares, Color);
+        return new ImportedCover(Painted(), s_Spacing, Shares, Color);
+
+        // Each layer as the shaders of the source draw it at a place that has much of it.
+        List<ImportedLayer> Painted()
+        {
+            const int c_Places = 96, c_Steep = 10;
+            const float c_Much = 0.6f;
+            var s_Places = s_Layers.Select(_ => new List<(double X, double Z, float Share)>()).ToList();
+            var s_Shares = new float[s_Layers.Count];
+            var s_Size = s_Tile.Max.X - (double)s_Tile.Min.X;
+            for (var i = 0; i < c_Places * c_Places; i++)
+            {
+                var (x, z) = (s_Tile.Min.X + (i % c_Places + 0.5) * s_Size / c_Places, s_Tile.Min.Z + (i / c_Places + 0.5) * s_Size / c_Places);
+                Shares(x, z, s_Shares);
+                for (var s_Layer = 0; s_Layer < s_Shares.Length; s_Layer++)
+                {
+                    if (s_Shares[s_Layer] > 0)
+                        s_Places[s_Layer].Add((x, z, s_Shares[s_Layer]));
+                }
+            }
+
+            double Slope(double p_X, double p_Z) => new Vector2((float)(p_Height(p_X + 1, p_Z) - p_Height(p_X - 1, p_Z)), (float)(p_Height(p_X, p_Z + 1) - p_Height(p_X, p_Z - 1))).Length();
+
+            return s_Layers.Select((p_Layer, i) =>
+            {
+                if (s_Places[i].Count == 0)
+                    return p_Layer;
+
+                // Height and slope change the colour, so the place is one of the middle by its brightness. Rock is only looked for where it is steep.
+                var s_Much = s_Places[i].Max(p_P => p_P.Share) * c_Much;
+                var s_All = s_Places[i].Where(p_P => p_P.Share >= s_Much).ToList();
+                if (p_Layer.Kind == GroundKind.Rock)
+                    s_All = s_All.OrderByDescending(p_P => Slope(p_P.X, p_P.Z)).Take((s_All.Count + c_Steep - 1) / c_Steep).ToList();
+                var s_Usual = s_All.OrderBy(p_P => Vector3.Dot(Color(p_P.X, p_P.Z), Vector3.One)).ToList();
+                var (x, z, _) = s_Usual[s_Usual.Count / 2];
+                var (s_Cell, s_CellX, s_CellZ) = Cell(x, z);
+                var s_Masks = new float[c_MasksPerCell];
+                for (var j = 0; j < p_Visual.Combinations[s_Tile.Combinations[s_Cell]].MaskCount; j++)
+                    s_Masks[j] = Mask(c_MasksPerCell * s_Cell + j, s_CellX, s_CellZ);
+                var s_Color = Color(x, z);
+                var s_Painted = s_Drawings[s_Tile.Combinations[s_Cell]]!.Tile(x, z, s_Masks) ?? ("plain", () => PaintedTexture.Create(4, 4, Enumerable.Repeat(new Vector4(s_Color, 1), 16).ToArray()));
+                return p_Layer with { Texture = p_Materials.Draw($"{s_Painted.Item1}#{p_Layer.Name}", s_Painted.Item2) };
+            }).ToList();
+        }
 
         (int Cell, double X, double Z) Cell(double p_X, double p_Z)
         {
@@ -104,15 +141,26 @@ public static class GroundReader
             var s_Left = 1f;
             for (var i = s_Drawn.Length - 1; i > 0; i--)
             {
-                if (s_Of[i].Mask < 0)
+                // The shaders put rock that has no mask where the ground is steep.
+                var s_IsRock = s_Layers[s_Drawn[i]].Kind == GroundKind.Rock;
+                if (s_Of[i].Mask < 0 && !s_IsRock)
                     continue;
 
-                var s_Mask = Mask(c_MasksPerCell * s_Cell + s_Of[i].Mask, s_CellX, s_CellZ);
+                var s_Mask = s_Of[i].Mask >= 0 ? Mask(c_MasksPerCell * s_Cell + s_Of[i].Mask, s_CellX, s_CellZ) : Steepness(p_X, p_Z);
                 p_Shares[s_Drawn[i]] = s_Left * s_Mask;
                 s_Left *= 1 - s_Mask;
             }
 
             p_Shares[s_Drawn[0]] += s_Left;
+        }
+
+        // From nothing at 18 degrees to all of it at 28.
+        float Steepness(double p_X, double p_Z)
+        {
+            const double c_Step = 2;
+            const float c_From = 0.32f, c_To = 0.53f;
+            var s_Slope = new Vector2((float)(p_Height(p_X + c_Step, p_Z) - p_Height(p_X - c_Step, p_Z)), (float)(p_Height(p_X, p_Z + c_Step) - p_Height(p_X, p_Z - c_Step))).Length() / (2 * (float)c_Step);
+            return System.Math.Clamp((s_Slope - c_From) / (c_To - c_From), 0, 1);
         }
 
         float Mask(int p_Index, double p_CellX, double p_CellZ)
@@ -163,29 +211,23 @@ public static class GroundReader
 
     private static IEnumerable<ImportedDecal> Decals(VisualTerrain p_Visual, ShaderDatabase p_Shaders, MaterialReader p_Materials, TextWriter p_Log)
     {
-        // Some roads have a texture along them that only says where to put which other one.
-        bool IsRoad(string p_Texture) => IsColor(p_Texture) && !p_Texture.Contains("decal", StringComparison.OrdinalIgnoreCase) && p_Materials.Load(p_Texture).Mean is var s_Mean &&
-                                         (MathF.Min(s_Mean.X, MathF.Min(s_Mean.Y, s_Mean.Z)) > c_MaskLow || MathF.Max(s_Mean.X, MathF.Max(s_Mean.Y, s_Mean.Z)) < c_MaskHigh);
-
-        // The shader of some roads cannot be followed, or draws them with a texture that lies on the ground.
-        (string, float)? Usual(string p_Shader) => ShaderTextures(p_Shaders, p_Shader).FirstOrDefault(IsRoad) is { } s_First ? (s_First, c_UsualRepeat) : null;
-
         foreach (var s_Same in p_Visual.Decals.GroupBy(p_D => p_D.Shader))
         {
             var s_Name = s_Same.Key[(s_Same.Key.LastIndexOf('/') + 1)..];
             bool Has(params string[] p_Words) => p_Words.Any(p_Word => s_Name.Contains(p_Word, StringComparison.OrdinalIgnoreCase));
-            DecalKind? s_Kind = Has("Dirt", "Gravel", "Tracks", "Snow") ? DecalKind.DirtRoad : Has("Asphalt", "Tarmac", "Road") ? DecalKind.PavedRoad : null;
-            if (s_Kind is not { } s_Road || (RoadShader.Along(p_Shaders, s_Same.Key, IsRoad) ?? Usual(s_Same.Key)) is not var (s_Texture, s_Repeat))
+            var s_Kind = Has("Line", "QuadDecal") ? DecalKind.Mark : Has("Dirt", "Gravel", "Tracks", "Snow") ? DecalKind.DirtRoad : Has("Asphalt", "Tarmac", "Road") ? DecalKind.PavedRoad : DecalKind.Mark;
+            if (RoadShader.Of(p_Shaders, s_Same.Key, p_Materials.Load, s_Kind != DecalKind.Mark || Has("Line")) is not { } s_Shader)
             {
-                p_Log.WriteLine($"Left out {s_Same.Count()} ground marks: {s_Name}");
+                p_Log.WriteLine($"Left out {s_Same.Count()} ground marks that the game does not draw: {s_Name}");
                 continue;
             }
 
+            var s_Texture = p_Materials.Draw(s_Same.Key, s_Shader.Picture);
             foreach (var s_Decal in s_Same)
             {
                 static bool IsSet(GroundDecalVertex p_Vertex) => float.IsFinite(p_Vertex.Position.LengthSquared() + p_Vertex.TexCoord.LengthSquared()) && Half.IsFinite(p_Vertex.Opacity);
-                yield return new ImportedDecal(s_Road, s_Texture,
-                    s_Decal.Vertices.Select(p_V => new ImportedDecalVertex(p_V.Position, p_V.TexCoord with { Y = p_V.TexCoord.Y * s_Repeat }, System.Math.Clamp((float)p_V.Opacity, 0, 1))).ToArray(),
+                yield return new ImportedDecal(s_Kind, s_Texture,
+                    s_Decal.Vertices.Select(p_V => new ImportedDecalVertex(p_V.Position, p_V.TexCoord with { Y = p_V.TexCoord.Y * s_Shader.Repeat }, System.Math.Clamp((float)p_V.Opacity, 0, 1))).ToArray(),
                     s_Decal.Indices.Chunk(3).Where(p_T => p_T.All(i => IsSet(s_Decal.Vertices[i]))).SelectMany(p_T => p_T).ToArray());
             }
         }

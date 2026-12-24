@@ -68,7 +68,7 @@ public static class TacticalMap
                 });
         }
 
-        foreach (var s_Road in s_Ground.Decals.OrderBy(p_D => p_D.Kind == DecalKind.PavedRoad))
+        foreach (var s_Road in s_Ground.Decals.Where(p_D => p_D.Kind != DecalKind.Mark).OrderBy(p_D => p_D.Kind == DecalKind.PavedRoad))
             for (var i = 0; i + 2 < s_Road.Indices.Length; i += 3)
             {
                 var (a, b, c) = (s_Road.Vertices[s_Road.Indices[i]], s_Road.Vertices[s_Road.Indices[i + 1]], s_Road.Vertices[s_Road.Indices[i + 2]]);
