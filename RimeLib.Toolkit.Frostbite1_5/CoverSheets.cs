@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Numerics;
 using RimeLib.Texture.Images;
 
@@ -63,6 +64,9 @@ internal sealed class CoverSheets
         }
 
         var s_Colors = new Vector4[s_Size * s_Size];
+        var s_Decoded = new ConcurrentDictionary<(TextureImage, int), Lazy<TextureSampler>>();
+        var s_Shared = new LayeredSurface.Pixel[p_Surfaces.Count];
+        Parallel.For(0, s_Shared.Length, i => s_Shared[i] = p_Surfaces[i].CreatePixel(s_Size, s_Decoded));
         using var s_Pixels = new ThreadLocal<LayeredSurface.Pixel?[]>(() => new LayeredSurface.Pixel?[p_Surfaces.Count]);
         Parallel.For(0, s_Size, y =>
         {
@@ -70,7 +74,7 @@ internal sealed class CoverSheets
             for (var i = y * s_Size; i < (y + 1) * s_Size; i++)
             {
                 if (s_Texels[i] is ({ } s_Surface, { } s_Triangles))
-                    s_Colors[i] = new Vector4(p_Surfaces[s_Surface].Cover(s_Own[s_Surface] ??= p_Surfaces[s_Surface].CreatePixel(s_Size), s_Triangles), 1);
+                    s_Colors[i] = new Vector4(p_Surfaces[s_Surface].Cover(s_Own[s_Surface] ??= new LayeredSurface.Pixel(s_Shared[s_Surface]), s_Triangles), 1);
             }
         });
 

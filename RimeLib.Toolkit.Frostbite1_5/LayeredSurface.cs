@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.Numerics;
+using RimeLib.Math;
 using RimeLib.Shader.Frostbite1_5;
 using RimeLib.Texture.Images;
 
@@ -63,7 +65,7 @@ internal sealed class LayeredSurface
         .OrderBy(p_Folder => p_Folder.StartsWith(c_Shared, StringComparison.OrdinalIgnoreCase)).First()}#{m_Lod}".ToLowerInvariant();
 
     /// <summary>The texels on a side of the texture that covers the model.</summary>
-    public int Size => (int)System.Math.Clamp(MathF.Pow(2, MathF.Round(-MathF.Log2(c_TexelSize * (1 << m_Lod) * m_Density))), c_MinSize, c_MaxSize >> m_Lod);
+    public int Size => (int)System.Math.Clamp(StableMath.Exp2(System.Math.Round(-StableMath.Log2(c_TexelSize * (1 << m_Lod) * m_Density))), c_MinSize, c_MaxSize >> m_Lod);
 
     /// <summary>Whether a texture has much smaller texels than the one that covers the model. Only then is it any use as the fine one.</summary>
     private bool IsFine(int p_Register) =>
@@ -118,7 +120,7 @@ internal sealed class LayeredSurface
         var s_Values = p_Geometry.TexCoords.FirstOrDefault(p_Set => p_Set.Offset == p_Map.Offset).Values;
         if (s_Values == null || p_Geometry.Indices.Any(i => !(MathF.Abs(s_Values[i].X) + MathF.Abs(s_Values[i].Y) < c_Far)))
             return null;
-        return s_Values.Select(p_V => Vector2.Transform(p_V, p_Map.Transform)).ToArray();
+        return s_Values.Select(p_V => StableMath.Transform(p_V, p_Map.Transform)).ToArray();
     }
 
     private bool IsPicture(int p_Register) =>
@@ -248,7 +250,7 @@ internal sealed class LayeredSurface
             {
                 var s_Other = Shares();
                 var s_Distance = Vector3.Distance(Point(s_Middle), Point(s_Other));
-                var s_At = Vector3.Lerp(s_Middle, s_Other, System.Math.Min(1, c_PatchSize / System.Math.Max(s_Distance, 1e-6f)));
+                var s_At = StableMath.Lerp(s_Middle, s_Other, System.Math.Min(1, c_PatchSize / System.Math.Max(s_Distance, 1e-6f)));
                 var s_Color = s_Pixel.Shade(s_Corners, s_At);
                 var s_Alone = p_Single.Tint * (p_Single.Register < 0 ? s_One : s_Pixel.Texel(p_Single.Register));
                 s_Off += (s_Color - s_Alone).LengthSquared();
@@ -319,7 +321,8 @@ internal sealed class LayeredSurface
         Texels(p_T.A, p_T.B, p_T.C, p_Size).Select(p_Texel => (Wrap(p_Texel.Y, p_Size) * p_Size + Wrap(p_Texel.X, p_Size), i, p_Texel.Shares)));
 
     /// <summary>What gives the colours for the texture that covers the model, for one thread.</summary>
-    public Pixel CreatePixel(int p_Size) => new(this, 1 / (p_Size * m_Density));
+    /// <param name="p_Decoded">Takes the textures that it reads, for the other surfaces of the same texture.</param>
+    public Pixel CreatePixel(int p_Size, ConcurrentDictionary<(TextureImage, int), Lazy<TextureSampler>> p_Decoded) => new(this, 1 / (p_Size * m_Density), p_Decoded: p_Decoded);
 
     /// <summary>The colour of a texel of the texture that covers the model: what the shader's colour is of twice the fine texture there.</summary>
     /// <param name="p_Texel">The triangles that lie on it.</param>
@@ -374,13 +377,15 @@ internal sealed class LayeredSurface
         private readonly ShaderProgram.SampleTexture m_Sample;
         private readonly (TextureSampler? Sampler, bool IsColor, Vector4 Mean)[] m_Sources = new (TextureSampler?, bool, Vector4)[c_Registers];
         private readonly Vector4[] m_Texels = new Vector4[c_Registers];
-        private readonly bool[] m_IsRead = new bool[c_Registers];
 
-        private readonly bool[] m_IsHeld = new bool[c_Registers];
+        /// <summary>A bit for each register: whether its texel is known, and whether that one stays.</summary>
+        private uint m_Read;
+        private readonly uint m_Held;
 
         /// <param name="p_Step">Metres between two pixels.</param>
         /// <param name="p_Holds">Whether the coarse textures keep the texel that is read first.</param>
-        public Pixel(LayeredSurface p_Surface, float p_Step, bool p_Holds = false)
+        /// <param name="p_Decoded">The textures that other surfaces read already, by their mip level.</param>
+        public Pixel(LayeredSurface p_Surface, float p_Step, bool p_Holds = false, ConcurrentDictionary<(TextureImage, int), Lazy<TextureSampler>>? p_Decoded = null)
         {
             m_Surface = p_Surface;
             m_State = p_Surface.m_Run.CreatePixel();
@@ -393,11 +398,24 @@ internal sealed class LayeredSurface
                 if (!p_Surface.IsPicture(s_Register))
                     continue;
 
-                m_IsHeld[s_Register] = p_Holds && !p_Surface.IsFine(s_Register);
+                if (p_Holds && !p_Surface.IsFine(s_Register))
+                    m_Held |= 1u << s_Register;
                 var s_Density = p_Surface.m_Densities.GetValueOrDefault(s_Register, p_Surface.m_Density);
-                var s_Level = MathF.Log2(System.Math.Max(1, p_Step * s_Density * System.Math.Max(s_Image!.Width, s_Image.Height)));
-                m_Sources[s_Register] = (new TextureSampler(s_Image, (int)System.Math.Min(MathF.Round(s_Level), s_Image.MipCount - 1)), (s_Image.Options & TextureOptions.SrgbGamma) != 0, s_Mean);
+                var s_Level = StableMath.Log2(System.Math.Max(1, p_Step * s_Density * System.Math.Max(s_Image!.Width, s_Image.Height)));
+                var s_Mip = (int)System.Math.Min(System.Math.Round(s_Level), s_Image.MipCount - 1);
+                var s_Sampler = p_Decoded?.GetOrAdd((s_Image, s_Mip), _ => new Lazy<TextureSampler>(() => new TextureSampler(s_Image, s_Mip))).Value ?? new TextureSampler(s_Image, s_Mip);
+                m_Sources[s_Register] = (s_Sampler, (s_Image.Options & TextureOptions.SrgbGamma) != 0, s_Mean);
             }
+        }
+
+        /// <summary>The same for another thread, which shares the textures.</summary>
+        public Pixel(Pixel p_Other)
+        {
+            m_Surface = p_Other.m_Surface;
+            m_State = m_Surface.m_Run.CreatePixel();
+            m_Sample = Sample;
+            m_Sources = p_Other.m_Sources;
+            m_Held = p_Other.m_Held;
         }
 
         /// <summary>The colour at a place of a triangle.</summary>
@@ -407,15 +425,14 @@ internal sealed class LayeredSurface
             var s_Count = m_Surface.m_Inputs.Length;
             for (var i = 0; i < s_Count; i++)
                 m_State.Inputs[m_Surface.m_Inputs[i]] = p_Corners[i] * p_Shares.X + p_Corners[s_Count + i] * p_Shares.Y + p_Corners[2 * s_Count + i] * p_Shares.Z;
-            for (var i = 0; i < c_Registers; i++)
-                m_IsRead[i] &= m_IsHeld[i];
+            m_Read &= m_Held;
             m_Surface.m_Pass.PixelShader.Run(m_State, m_Sample);
             var s_Color = m_State.Outputs[0];
             return Vector3.Max(new Vector3(s_Color.X, s_Color.Y, s_Color.Z), Vector3.Zero);
         }
 
         /// <summary>Lets the coarse textures be read at the next place.</summary>
-        public void Release() => Array.Clear(m_IsRead);
+        public void Release() => m_Read = 0;
 
         /// <summary>The colour that the last run read from a texture.</summary>
         public Vector3 Texel(int p_Register) => new(m_Texels[p_Register].X, m_Texels[p_Register].Y, m_Texels[p_Register].Z);
@@ -424,13 +441,14 @@ internal sealed class LayeredSurface
 
         private Vector4 Sample(int p_Sampler, Vector4 p_TexCoord)
         {
-            if (m_IsRead[p_Sampler] && m_IsHeld[p_Sampler])
+            var s_Bit = 1u << p_Sampler;
+            if ((m_Read & m_Held & s_Bit) != 0)
                 return m_Texels[p_Sampler];
 
             var (s_Texture, s_IsColor, s_Mean) = m_Sources[p_Sampler];
             var s_Texel = s_Texture == null ? s_Mean : s_IsColor ? s_Texture.Linear(p_TexCoord.X, p_TexCoord.Y) : s_Texture.Raw(p_TexCoord.X, p_TexCoord.Y);
-            if (!m_IsRead[p_Sampler])
-                (m_Texels[p_Sampler], m_IsRead[p_Sampler]) = (s_Texel, true);
+            if ((m_Read & s_Bit) == 0)
+                (m_Texels[p_Sampler], m_Read) = (s_Texel, m_Read | s_Bit);
             return s_Texel;
         }
     }

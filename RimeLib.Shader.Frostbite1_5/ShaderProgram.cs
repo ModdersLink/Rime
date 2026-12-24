@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Numerics;
 using System.Runtime.Intrinsics;
 using System.Text;
+using RimeLib.Math;
 
 namespace RimeLib.Shader.Frostbite1_5;
 
@@ -44,11 +45,13 @@ public sealed class ShaderProgram
         Sampler = 10, ConstBool = 14, Misc = 17,
     }
 
-    private readonly record struct Source(Register Type, int Index, Vector128<int> Swizzle, int Modifier);
+    /// <param name="File">The registers that it is read from (see <see cref="State.Files"/>), at the place in them.</param>
+    /// <param name="Kept">The bits of a value that stay, and then those that change: how a sign is taken off or turned.</param>
+    private readonly record struct Source(int File, int At, int Index, Vector128<int> Swizzle, Vector128<int> Kept, Vector128<int> Turned);
 
-    private readonly record struct Instruction(Op Op, int Control, Register Type, int Index, Vector128<int> Mask, bool Saturate, Source A, Source B, Source C, int Jump);
+    private readonly record struct Instruction(Op Op, int Control, Register Type, int Index, Vector128<int> Mask, bool Saturate, Source A, Source B, Source C, int Sources, int Jump);
 
-    private readonly List<Instruction> m_Instructions = [];
+    private readonly Instruction[] m_Instructions;
     private readonly Dictionary<int, Vector4> m_Literals = [];
     private readonly Dictionary<int, ShaderSemantic> m_Inputs = [];
     private readonly Dictionary<int, ShaderSemantic> m_Outputs = [];
@@ -57,7 +60,7 @@ public sealed class ShaderProgram
     {
         IsPixelShader = p_Code[2] == 0xFF;
         Constants = ReadConstants(p_Code);
-        ReadInstructions(p_Code);
+        m_Instructions = ReadInstructions(p_Code);
     }
 
     public bool IsPixelShader { get; }
@@ -80,6 +83,11 @@ public sealed class ShaderProgram
         public readonly Vector4[] Constants = new Vector4[256];
         internal readonly Vector4[] Temps = new Vector4[c_RegisterCount];
 
+        /// <summary>What can be read, by the number that <see cref="FileOf"/> gives the kind of register. A pixel is seen from the front.</summary>
+        internal readonly Vector4[][] Files;
+
+        public State() => Files = [Temps, Inputs, Constants, [Vector4.One], [Vector4.Zero]];
+
         /// <summary>Whether the pixel shader gave the pixel up.</summary>
         public bool IsKilled { get; internal set; }
     }
@@ -96,12 +104,12 @@ public sealed class ShaderProgram
     public void Run(State p_State, SampleTexture p_Sample)
     {
         p_State.IsKilled = false;
-        for (var i = 0; i < m_Instructions.Count; i++)
+        for (var i = 0; i < m_Instructions.Length; i++)
         {
-            var s_Instruction = m_Instructions[i];
+            ref readonly var s_Instruction = ref m_Instructions[i];
             var a = Read(p_State, s_Instruction.A);
-            var b = Read(p_State, s_Instruction.B);
-            var c = Read(p_State, s_Instruction.C);
+            var b = s_Instruction.Sources > 1 ? Read(p_State, s_Instruction.B) : Vector4.Zero;
+            var c = s_Instruction.Sources > 2 ? Read(p_State, s_Instruction.C) : Vector4.Zero;
             Vector4 s_Value;
             switch (s_Instruction.Op)
             {
@@ -135,15 +143,18 @@ public sealed class ShaderProgram
                 case Op.Max: s_Value = Vector4.Max(a, b); break;
                 case Op.Slt: s_Value = Select(a, b, p_Less: true); break;
                 case Op.Sge: s_Value = Select(a, b, p_Less: false); break;
-                case Op.Exp: s_Value = new Vector4(MathF.Pow(2, a.X)); break;
-                case Op.Log: s_Value = new Vector4(a.X == 0 ? -float.MaxValue : MathF.Log2(MathF.Abs(a.X))); break;
+                case Op.Exp: s_Value = new Vector4((float)StableMath.Exp2(a.X)); break;
+                case Op.Log: s_Value = new Vector4(a.X == 0 ? -float.MaxValue : (float)StableMath.Log2(MathF.Abs(a.X))); break;
                 case Op.Lrp: s_Value = a * (b - c) + c; break;
                 case Op.Frc: s_Value = a - new Vector4(MathF.Floor(a.X), MathF.Floor(a.Y), MathF.Floor(a.Z), MathF.Floor(a.W)); break;
-                case Op.Pow: s_Value = new Vector4(MathF.Pow(MathF.Abs(a.X), b.X)); break;
+                case Op.Pow: s_Value = new Vector4((float)StableMath.Pow(MathF.Abs(a.X), b.X)); break;
                 case Op.Crs: s_Value = new Vector4(Vector3.Cross(new Vector3(a.X, a.Y, a.Z), new Vector3(b.X, b.Y, b.Z)), 0); break;
                 case Op.Abs: s_Value = Vector4.Abs(a); break;
                 case Op.Nrm: s_Value = Dot3(a, a) is > 0 and var s_Square ? a / MathF.Sqrt(s_Square) : a; break;
-                case Op.SinCos: s_Value = new Vector4(MathF.Cos(a.X), MathF.Sin(a.X), 0, 0); break;
+                case Op.SinCos:
+                    var (s_Sin, s_Cos) = StableMath.SinCos(a.X);
+                    s_Value = new Vector4((float)s_Cos, (float)s_Sin, 0, 0);
+                    break;
                 case Op.Cmp:
                     s_Value = new Vector4(a.X >= 0 ? b.X : c.X, a.Y >= 0 ? b.Y : c.Y, a.Z >= 0 ? b.Z : c.Z, a.W >= 0 ? b.W : c.W);
                     break;
@@ -189,33 +200,36 @@ public sealed class ShaderProgram
         _ => throw new NotSupportedException($"The shader has the comparison {p_Control}."),
     };
 
-    private static Vector4 Read(State p_State, Source p_Source)
+    private static Vector4 Read(State p_State, in Source p_Source)
     {
-        var s_Value = p_Source.Type switch
-        {
-            Register.Temp => p_State.Temps[p_Source.Index],
-            Register.Input => p_State.Inputs[p_Source.Index],
-            Register.Const => p_State.Constants[p_Source.Index],
-            // Seen from the front.
-            Register.Misc => Vector4.One,
-            _ => Vector4.Zero,
-        };
-
-        s_Value = Vector128.Shuffle(s_Value.AsVector128(), p_Source.Swizzle).AsVector4();
-        return p_Source.Modifier switch
-        {
-            0 => s_Value,
-            1 => -s_Value,
-            11 => Vector4.Abs(s_Value),
-            12 => -Vector4.Abs(s_Value),
-            _ => throw new NotSupportedException($"The shader has the source modifier {p_Source.Modifier}."),
-        };
+        var s_Value = Vector128.Shuffle(p_State.Files[p_Source.File][p_Source.At].AsVector128().AsInt32(), p_Source.Swizzle);
+        return (s_Value & p_Source.Kept ^ p_Source.Turned).AsSingle().AsVector4();
     }
+
+    private static int FileOf(Register p_Type) => p_Type switch
+    {
+        Register.Temp => 0,
+        Register.Input => 1,
+        Register.Const => 2,
+        Register.Misc => 3,
+        _ => 4,
+    };
+
+    /// <summary>What a modifier does to the bits of a value.</summary>
+    private static (int Kept, int Turned) SignOf(int p_Modifier) => p_Modifier switch
+    {
+        0 => (-1, 0),
+        1 => (-1, int.MinValue),
+        11 => (int.MaxValue, 0),
+        12 => (int.MaxValue, int.MinValue),
+        _ => throw new NotSupportedException($"The shader has the source modifier {p_Modifier}."),
+    };
 
     private static uint U32(ReadOnlySpan<byte> p_Data, int p_Offset) => BinaryPrimitives.ReadUInt32LittleEndian(p_Data[p_Offset..]);
 
-    private void ReadInstructions(ReadOnlySpan<byte> p_Code)
+    private Instruction[] ReadInstructions(ReadOnlySpan<byte> p_Code)
     {
+        var s_Instructions = new List<Instruction>();
         for (var s_At = 4; s_At < p_Code.Length;)
         {
             var s_Token = U32(p_Code, s_At);
@@ -232,13 +246,14 @@ public sealed class ShaderProgram
             s_At += s_Operands.Length;
             if ((s_Token & 1 << 28) != 0)
                 throw new NotSupportedException("The shader has a predicated instruction.");
-            ReadInstruction((Op)(s_Token & 0xFFFF), (int)(s_Token >> 16 & 0xFF), s_Operands);
+            ReadInstruction(s_Instructions, (Op)(s_Token & 0xFFFF), (int)(s_Token >> 16 & 0xFF), s_Operands);
         }
 
-        FindJumps();
+        FindJumps(s_Instructions);
+        return s_Instructions.ToArray();
     }
 
-    private void ReadInstruction(Op p_Op, int p_Control, ReadOnlySpan<byte> p_Operands)
+    private void ReadInstruction(List<Instruction> p_Instructions, Op p_Op, int p_Control, ReadOnlySpan<byte> p_Operands)
     {
         if (p_Op is Op.Nop or Op.DefB or Op.DefI)
             return;
@@ -278,34 +293,39 @@ public sealed class ShaderProgram
         }
 
         Span<Source> s_Sources = stackalloc Source[4];
-        for (var i = 0; s_At < p_Operands.Length && i < s_Sources.Length; i++)
+        s_Sources.Fill(new Source(FileOf(Register.Sampler), 0, 0, Vector128<int>.Zero, Vector128<int>.AllBitsSet, Vector128<int>.Zero));
+        var s_Count = 0;
+        for (; s_At < p_Operands.Length && s_Count < s_Sources.Length; s_Count++)
         {
             var s_Token = U32(p_Operands, s_At);
             var (s_Type, s_Index) = RegisterOf(s_Token);
             var s_Swizzle = (int)(s_Token >> 16 & 0xFF);
-            s_Sources[i] = new Source(s_Type, s_Index, Vector128.Create(s_Swizzle & 3, s_Swizzle >> 2 & 3, s_Swizzle >> 4 & 3, s_Swizzle >> 6 & 3), (int)(s_Token >> 24 & 0xF));
+            var s_File = FileOf(s_Type);
+            var (s_Kept, s_Turned) = SignOf((int)(s_Token >> 24 & 0xF));
+            s_Sources[s_Count] = new Source(s_File, s_File > FileOf(Register.Const) ? 0 : s_Index, s_Index,
+                Vector128.Create(s_Swizzle & 3, s_Swizzle >> 2 & 3, s_Swizzle >> 4 & 3, s_Swizzle >> 6 & 3), Vector128.Create(s_Kept), Vector128.Create(s_Turned));
             // A relative address has a token of its own.
             s_At += (s_Token & 1 << 13) != 0 ? 8 : 4;
         }
 
-        m_Instructions.Add(new Instruction(p_Op, p_Control, s_TargetType, s_TargetIndex, s_Mask, s_Saturate, s_Sources[0], s_Sources[1], s_Sources[2], 0));
+        p_Instructions.Add(new Instruction(p_Op, p_Control, s_TargetType, s_TargetIndex, s_Mask, s_Saturate, s_Sources[0], s_Sources[1], s_Sources[2], s_Count, 0));
     }
 
     private static (Register Type, int Index) RegisterOf(uint p_Token) => ((Register)(p_Token >> 28 & 7 | p_Token >> 8 & 0x18), (int)(p_Token & 0x7FF));
 
     /// <summary>Tells each branch where it goes on when it is not taken.</summary>
-    private void FindJumps()
+    private static void FindJumps(List<Instruction> p_Instructions)
     {
         var s_Open = new Stack<int>();
-        for (var i = 0; i < m_Instructions.Count; i++)
+        for (var i = 0; i < p_Instructions.Count; i++)
         {
-            if (m_Instructions[i].Op is Op.Else or Op.EndIf)
+            if (p_Instructions[i].Op is Op.Else or Op.EndIf)
             {
                 var s_From = s_Open.Pop();
-                m_Instructions[s_From] = m_Instructions[s_From] with { Jump = i };
+                p_Instructions[s_From] = p_Instructions[s_From] with { Jump = i };
             }
 
-            if (m_Instructions[i].Op is Op.If or Op.Ifc or Op.Else)
+            if (p_Instructions[i].Op is Op.If or Op.Ifc or Op.Else)
                 s_Open.Push(i);
         }
     }
