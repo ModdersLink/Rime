@@ -143,7 +143,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
         {
             using var s_Output = new MemoryStream();
             using var s_Writer = new RimeWriter(s_Output);
-            SegmentCompressor.Run([p_Raw], p_Data => p_Data, (_, p_Segments) => BundleManifestBuilder.WriteCompressed(s_Writer, p_Segments!));
+            SegmentCompressor.Run([p_Raw], p_Data => new MemoryStream(p_Data), (_, p_Segments) => BundleManifestBuilder.WriteCompressed(s_Writer, p_Segments!));
 
             return s_Output.ToArray();
         }

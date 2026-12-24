@@ -222,11 +222,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
 
             var s_ResourceIndex = 0;
 
-            SegmentCompressor.Run(m_Resources, p_Resource =>
-            {
-                using var s_Reader = p_Resource.Value.GetReader();
-                return s_Reader.BaseStream is ZlibRimeReader ? null : ReadAll(s_Reader);
-            }, (p_Resource, p_Segments) =>
+            SegmentCompressor.Run(m_Resources, p_Resource => Uncompressed(p_Resource.Value), (p_Resource, p_Segments) =>
             {
                 p_Writer.Align(16);
 
@@ -364,13 +360,15 @@ namespace RimeLib.Content.Frostbite2_0.Building
             s_EntryRecord.Serialize(p_ManifestWriter);
         }
 
-        private static byte[] ReadAll(Stream p_Stream)
+        /// <summary>The object's reader, null when it is over compressed data already.</summary>
+        private static RimeReader? Uncompressed(IReadableObject p_Object)
         {
-            var s_Data = new byte[p_Stream.Length];
-            var s_Read = p_Stream.ReadAtLeast(s_Data, s_Data.Length, false);
-            if (s_Read != s_Data.Length)
-                throw new Exception($"An error occurred while reading the data of a bundle entry. Tried reading {s_Data.Length} bytes but read {s_Read}.");
-            return s_Data;
+            var s_Reader = p_Object.GetReader();
+            if (s_Reader.BaseStream is not ZlibRimeReader)
+                return s_Reader;
+
+            s_Reader.Dispose();
+            return null;
         }
 
         /// <summary>
@@ -380,15 +378,8 @@ namespace RimeLib.Content.Frostbite2_0.Building
         internal static void CompressChunks(IEnumerable<KeyValuePair<GUID, IChunkObject>> p_Chunks,
             Action<KeyValuePair<GUID, IChunkObject>, IReadOnlyList<SegmentCompressor.Segment>?> p_Write)
         {
-            SegmentCompressor.Run(p_Chunks, p_Chunk =>
-            {
-                if (!p_Chunk.Key.HasCompressionFlag())
-                    return null;
-
-                // TODO: should we pass the size (range end - range start) instead of relying on the reader's length?
-                using var s_Reader = p_Chunk.Value.GetReader();
-                return s_Reader.BaseStream is ZlibRimeReader ? null : ReadAll(s_Reader);
-            }, p_Write);
+            // TODO: should we pass the size (range end - range start) instead of relying on the reader's length?
+            SegmentCompressor.Run(p_Chunks, p_Chunk => p_Chunk.Key.HasCompressionFlag() ? Uncompressed(p_Chunk.Value) : null, p_Write);
         }
 
         internal static uint WriteCompressed(RimeWriter p_Writer, IReadOnlyList<SegmentCompressor.Segment> p_Segments)
