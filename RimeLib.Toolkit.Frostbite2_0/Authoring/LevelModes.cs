@@ -40,13 +40,13 @@ public class LevelModes : ILevelModes
 
     public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2_0];
 
-    public LevelMode Build(string p_Map, string p_World, string p_Mode, double p_Width, double p_Length, double p_Ground, Func<string, DatabasePartitionBase> p_Open)
+    public LevelMode Build(string p_Map, string p_World, string p_Mode, double p_Width, double p_Length, double p_Ground, Func<string, DatabasePartitionBase> p_Open, LevelModeSetup? p_Setup = null)
     {
         if (!s_Modes.TryGetValue(p_Mode, out var s_Mode))
             throw new BuildException(BuildError.InvalidInput, $"There is no game mode '{p_Mode}' for a new map. There are {string.Join(", ", s_Modes.Keys)}.", Field: "modes");
 
-        var s_Setup = s_Mode.Start(System.Math.Min(p_Width, p_Length), System.Math.Max(p_Width, p_Length));
-        if (p_Width > p_Length)
+        var s_Setup = p_Setup ?? s_Mode.Start(System.Math.Min(p_Width, p_Length), System.Math.Max(p_Width, p_Length));
+        if (p_Setup == null && p_Width > p_Length)
             s_Setup.Turn();
 
         var s_Map = new Map(p_Map, p_World, p_Mode, p_Ground, p_Open);
@@ -193,7 +193,10 @@ public class LevelModes : ILevelModes
     {
         readonly string m_Map, m_World, m_Mode, m_Path;
         readonly double[] m_Origin;
-        readonly double m_Ground;
+
+        // The height of the map's ground, and of the origin of this prefab.
+        readonly double m_Ground, m_Base;
+
         readonly Func<string, DatabasePartitionBase> m_Open;
         readonly SortedSet<string> m_Prefabs;
         readonly List<DatabasePartitionBase> m_Own;
@@ -208,7 +211,7 @@ public class LevelModes : ILevelModes
 
         public Map(string p_Map, string p_World, string p_Mode, double p_Ground, Func<string, DatabasePartitionBase> p_Open)
         {
-            (m_Map, m_World, m_Mode, m_Path, m_Origin, m_Ground, m_Open) = (p_Map, p_World, p_Mode, "", [0, 0, 0], p_Ground, p_Open);
+            (m_Map, m_World, m_Mode, m_Path, m_Origin, m_Ground, m_Base, m_Open) = (p_Map, p_World, p_Mode, "", [0, 0, 0], p_Ground, 0, p_Open);
             (m_Prefabs, m_Own) = (new(StringComparer.Ordinal), []);
             m_Blueprint = Named("world", new SubWorldData { Name = p_World, NeedNetworkId = true, IsWin32SubLevel = true, IsXenonSubLevel = true, IsPs3SubLevel = true });
             m_Interface = Named("interface", new InterfaceDescriptorData());
@@ -217,7 +220,7 @@ public class LevelModes : ILevelModes
 
         Map(Map p_Parent, string p_Name, double[] p_Origin)
         {
-            (m_Map, m_World, m_Mode, m_Origin, m_Ground, m_Open) = (p_Parent.m_Map, p_Parent.m_World, p_Parent.m_Mode, p_Origin, 0, p_Parent.m_Open);
+            (m_Map, m_World, m_Mode, m_Origin, m_Ground, m_Base, m_Open) = (p_Parent.m_Map, p_Parent.m_World, p_Parent.m_Mode, p_Origin, p_Parent.m_Ground, p_Parent.Height(p_Origin), p_Parent.m_Open);
             (m_Prefabs, m_Own) = (p_Parent.m_Prefabs, p_Parent.m_Own);
             m_Path = p_Parent.m_Path + p_Name + "/";
             m_Blueprint = Named("prefab", new SpatialPrefabBlueprint { Name = $"{m_World}/{m_Path.TrimEnd('/').Replace(' ', '_').Replace('/', '_')}" });
@@ -285,7 +288,7 @@ public class LevelModes : ILevelModes
 
         public CtrRef<DataContainer> Shape(string p_Name, double[][] p_Corners) => Add(p_Name, new VolumeVectorShapeData
         {
-            Points = [..p_Corners.Select(p_Corner => new Vec3 { x = (float)p_Corner[0], y = (float)m_Ground, z = (float)p_Corner[1] })],
+            Points = [..p_Corners.Select(p_Corner => new Vec3 { x = (float)p_Corner[0], y = (float)(m_Ground - m_Base), z = (float)p_Corner[1] })],
             Normals = [..p_Corners.Select(_ => new Vec3 { y = 1 })],
             IsClosed = true,
         });
@@ -381,8 +384,10 @@ public class LevelModes : ILevelModes
             var (s_Sin, s_Cos) = System.Math.SinCos(m_Origin[2] * System.Math.PI / 180);
             var (s_X, s_Z) = (p_Place[0] - m_Origin[0], p_Place[1] - m_Origin[1]);
 
-            return Place([s_X * s_Cos - s_Z * s_Sin, s_X * s_Sin + s_Z * s_Cos, p_Place[2] - m_Origin[2]], m_Ground);
+            return Place([s_X * s_Cos - s_Z * s_Sin, s_X * s_Sin + s_Z * s_Cos, p_Place[2] - m_Origin[2]], Height(p_Place) - m_Base);
         }
+
+        double Height(double[] p_Place) => p_Place.Length > 3 ? p_Place[3] : m_Ground;
 
         /// <summary>A transform that is relative to a place on the ground, on the map.</summary>
         public LinearTransform At(double[] p_Place, LinearTransform p_Local) => LevelComposer.ToWorld(p_Local, At(p_Place));

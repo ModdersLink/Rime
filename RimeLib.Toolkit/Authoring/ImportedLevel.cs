@@ -1,4 +1,5 @@
 using System.Numerics;
+using RimeLib.Content.Building;
 using RimeLib.Content.Mounting;
 using RimeLib.Havok;
 using RimeLib.Texture.Images;
@@ -41,7 +42,21 @@ public sealed record ImportedVehicle(string Id, string Kind, Matrix4x4 Transform
 /// <summary>Reads a level of another engine's game for a level of this one.</summary>
 public interface ILevelSource : IEngineInterface
 {
+    /// <summary>The superbundles of the level that a mounted game does not have yet.</summary>
+    IReadOnlyList<string> Superbundles(string p_Level);
+
     /// <param name="p_Mounter">The game, with the level mounted.</param>
     /// <param name="p_Level">The partition of the level, e.g. levels/mp_006cq.</param>
     ImportedLevel Read(IEngineMounter p_Mounter, string p_Level, TextWriter p_Log);
+}
+
+/// <summary>Writes the models of an imported level as assets of this engine.</summary>
+public interface ILevelImport : IEngineInterface
+{
+    /// <summary>
+    /// Puts the models with their textures and collision into the bundle, under the folder.
+    /// </summary>
+    /// <param name="p_Mounter">The game, which has the shaders that the materials use.</param>
+    /// <returns>The models and vehicles where the level has them.</returns>
+    IReadOnlyList<LevelPlacement> Write(IEngineMounter p_Mounter, ImportedLevel p_Level, string p_Folder, BundleBuilder p_Bundle, TextWriter p_Log);
 }

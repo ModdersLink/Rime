@@ -30,7 +30,7 @@ namespace RimeLib.Toolkit.Frostbite2_0.Authoring;
 public class AssetPartitions : IAssetPartitions
 {
     // BF3 profile: an ordinary prop uses the world level of detail group.
-    const string c_PropLodGroup = "lodgroups/world";
+    internal const string c_PropLodGroup = "lodgroups/world";
 
     // BF3 profile: the held weapons' level of detail group, and the skeleton of every held weapon.
     const string c_WeaponLodGroup = "lodgroups/weapon_main";
@@ -231,7 +231,7 @@ public class AssetPartitions : IAssetPartitions
     }
 
     /// <summary>A texture whose name and identifiers come from its content and from the asset or superbundle that owns it.</summary>
-    static TextureData Texture(string p_OwnerId, string p_OwnerName, TextureImage p_Image)
+    internal static TextureData Texture(string p_OwnerId, string p_OwnerName, TextureImage p_Image)
     {
         var s_Content = ContentKey(p_Image);
         var s_Name = $"{p_OwnerName}/textures/{s_Content}_d".ToLowerInvariant();
@@ -432,7 +432,7 @@ public class AssetPartitions : IAssetPartitions
     }
 
     /// <summary>A partition of one asset, which has the partition's name.</summary>
-    static DatabasePartition Partition(string p_Id, string p_Key, fb.Asset p_Root)
+    internal static DatabasePartition Partition(string p_Id, string p_Key, fb.Asset p_Root)
     {
         var s_Partition = new DatabasePartition
         {
@@ -651,7 +651,7 @@ public class AssetPartitions : IAssetPartitions
     /// drives it, as the existing writer did. A connected breakable model is a breakable model entity with a part
     /// component for each physics child and a controller, as the existing writer wrote it.
     /// </summary>
-    static DatabasePartition Blueprint(AssetDocument p_Asset, PhysicsSummary? p_Physics, AnimationSummary? p_Animation)
+    internal static DatabasePartition Blueprint(AssetDocument p_Asset, PhysicsSummary? p_Physics, AnimationSummary? p_Animation)
     {
         var s_Object = new ObjectBlueprint { Name = p_Asset.Name };
         var s_Partition = new DatabasePartition

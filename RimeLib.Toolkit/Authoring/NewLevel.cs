@@ -34,6 +34,10 @@ public sealed class NewLevelRequest : LevelContent
 
     /// <summary>The partitions of the game that the scripts of the level need, with all that they refer to.</summary>
     public List<Guid>? Assets { get; set; }
+
+    /// <summary>The level of another game that this one is made from: its ground, models and the places of its game mode.</summary>
+    [JsonIgnore]
+    public ImportedLevel? Import { get; set; }
 }
 
 public sealed record NewLevelMode(string Mode, string Bundle, string Partition);
@@ -150,7 +154,12 @@ public static partial class NewLevel
         }).ToArray();
 
         var s_New = EngineInterfaceRegistry.Create<INewLevel>(s_Engine);
-        var (s_World, s_Objects) = p_Request.World?.Placements is { Count: > 0 } s_Placements
+        var s_Main = BundleBuilder.Create("Win32/" + s_Name);
+        var s_Placements = p_Request.World?.Placements ?? [];
+        if (p_Request.Import != null)
+            s_Placements = [..EngineInterfaceRegistry.Create<ILevelImport>(s_Engine).Write(p_Mounter, p_Request.Import, "Levels/" + s_Short, s_Main, p_Log), ..s_Placements];
+
+        var (s_World, s_Objects) = s_Placements.Count > 0
             ? EngineInterfaceRegistry.Create<ILevelWorld>(s_Engine).Build("Levels/" + s_Short, s_Placements, p_Hash => LevelBundle.Variation(p_Mounter, p_Reader, p_Hash))
             : default;
         var s_Parts = new NewLevelParts(s_Id, s_Name, p_Request.Title ?? s_Short, s_Modes, s_TerrainSize, s_World, Open);
@@ -158,7 +167,6 @@ public static partial class NewLevel
         var s_Superbundle = "Win32/" + s_Name;
         var s_Sb = SuperbundleBuilder.Create(s_Engine, s_Superbundle);
 
-        var s_Main = BundleBuilder.Create(s_Superbundle);
         foreach (var s_Partition in s_New.Partitions(s_Parts))
             Add(s_Main, s_Partition);
         if (s_World != null)
@@ -179,7 +187,7 @@ public static partial class NewLevel
         var s_LevelModes = EngineInterfaceRegistry.Create<ILevelModes>(s_Engine);
         foreach (var s_Mode in s_Modes)
         {
-            var s_Built = s_LevelModes.Build(s_Id, s_Mode.Bundle, s_Mode.Mode, p_Request.Width, p_Request.Length, c_Ground, Open);
+            var s_Built = s_LevelModes.Build(s_Id, s_Mode.Bundle, s_Mode.Mode, p_Request.Width, p_Request.Length, p_Request.Import == null ? c_Ground : Middle(p_Request.Import), Open, p_Request.Import?.Setup);
             var s_Bundle = BundleBuilder.Create("Win32/" + s_Mode.Bundle);
             foreach (var s_Partition in s_Built.Own.Concat([s_Built.World, s_Built.Objects]))
                 Add(s_Bundle, s_Partition);
@@ -209,6 +217,10 @@ public static partial class NewLevel
             p_Bundle.WithPartition(p_Partition.Name.ToLowerInvariant(), new MemoryObject(p_Writer.ToBytes(p_Partition)));
     }
 
+    /// <summary>The mean height of what a mode places, for the corners of its area.</summary>
+    static double Middle(ImportedLevel p_Level) =>
+        p_Level.Setup.Flags.Select(p_Flag => p_Level.Ground.Height(p_Flag.At[0], p_Flag.At[1])).DefaultIfEmpty(p_Level.Ground.Height(0, 0)).Average();
+
     static void CheckSize(int p_Size, string p_Field)
     {
         if (p_Size is < c_SizeMin or > c_SizeMax)
@@ -236,6 +248,9 @@ public static partial class NewLevel
         var s_PaintMaterials = p_Request.Terrain?.Edits?.Strokes?.Any(p_S => p_S.Op == "material") == true;
         var s_Layers = FlatTerrain.Create(s_TemplateLayers, p_Parts.TerrainSize, p_Spacing, c_Ground, c_HeightMax, s_PaintMaterials);
         s_Layers.DetailArea = [-p_Request.Width / 2.0, -p_Request.Length / 2.0, p_Request.Width / 2.0, p_Request.Length / 2.0];
+
+        if (p_Request.Import is { } s_Import)
+            LevelTerrain.SetHeights(s_Layers.Height, s_Import.Ground.Height);
 
         if (!p_Mounter.TryGetResource(s_Template + ".visual", out var s_Visual))
             throw new BuildException(BuildError.Unsupported, $"The game has no terrain '{s_Template}'.");
