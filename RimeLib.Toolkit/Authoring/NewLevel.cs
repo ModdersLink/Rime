@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using RimeLib.Content.Building;
@@ -54,8 +55,8 @@ public sealed class NewLevelRequest : LevelContent
 
 /// <summary>Level water.</summary>
 /// <param name="Height">The height of its surface. The ground of a new level is at 64 m.</param>
-/// <param name="Area">The least x and z and the greatest. Ground above the surface hides it.</param>
-public sealed record NewLevelWater(float Height, float[] Area);
+/// <param name="Areas">Rectangles, each by its least x and z and its greatest. Ground above the surface hides it.</param>
+public sealed record NewLevelWater(float Height, float[][] Areas);
 
 public sealed record NewLevelMode(string Mode, string Bundle, string Partition);
 
@@ -156,8 +157,8 @@ public static partial class NewLevel
             throw new BuildException(BuildError.InvalidInput, "A level's name has 3 to 32 letters, digits and '_', and starts with a letter.", Field: "level");
         CheckSize(p_Request.Width, "width");
         CheckSize(p_Request.Length, "length");
-        if (p_Request.Water is { } s_Asked && (s_Asked.Area is not { Length: 4 } a || !(a[0] < a[2] && a[1] < a[3])))
-            throw new BuildException(BuildError.InvalidInput, "The area of the water is the least x and z and the greatest.", Field: "water");
+        if (p_Request.Water is { } s_Asked && (s_Asked.Areas is not { Length: > 0 } || !s_Asked.Areas.All(p_A => p_A is { Length: 4 } && p_A[0] < p_A[2] && p_A[1] < p_A[3])))
+            throw new BuildException(BuildError.InvalidInput, "Each area of the water is the least x and z and the greatest.", Field: "water");
 
         var s_Name = $"Levels/{s_Short}/{s_Short}";
         if (p_Mounter.TryGetPartition(s_Name.ToLowerInvariant(), out _))
@@ -258,8 +259,9 @@ public static partial class NewLevel
 
     static ImportedWater Surface(NewLevelWater p_Water)
     {
-        var a = p_Water.Area;
-        return new ImportedWater(p_Water.Height, [new(a[0], a[1]), new(a[0], a[3]), new(a[2], a[3]), new(a[2], a[1])], [0, 1, 2, 0, 2, 3]);
+        int[] s_Square = [0, 1, 2, 0, 2, 3];
+        return new ImportedWater(p_Water.Height, p_Water.Areas.SelectMany(p_A => new Vector2[] { new(p_A[0], p_A[1]), new(p_A[0], p_A[3]), new(p_A[2], p_A[3]), new(p_A[2], p_A[1]) }).ToArray(),
+            p_Water.Areas.SelectMany((_, i) => s_Square.Select(p_Corner => 4 * i + p_Corner)).ToArray());
     }
 
     /// <summary>The mean height of what a mode places, for the corners of its area.</summary>
