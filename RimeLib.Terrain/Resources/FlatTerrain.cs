@@ -11,6 +11,9 @@ namespace RimeLib.Terrain.Resources;
 /// </summary>
 public static class FlatTerrain
 {
+    /// <summary>The level of the finest colour tiles, 8 on a side of the ground.</summary>
+    private const int c_ColorLevelMax = 3;
+
     /// <param name="p_Template">The terrain whose settings, lowest layer and materials the ground has.</param>
     /// <param name="p_Size">Metres of a side.</param>
     /// <param name="p_Spacing">Metres between two samples of the heights.</param>
@@ -21,6 +24,8 @@ public static class FlatTerrain
     {
         if (p_Template.Material is not { } s_Material || p_Template.Masks is not { } s_Masks)
             throw new InvalidDataException("The template terrain has no materials or no layer masks.");
+        if (p_Template.Color is not { AtlasTextureFormat: TerrainColorLayer.Dxt1Format } s_Color)
+            throw new InvalidDataException("The template terrain has no DXT1 colour map.");
         if (p_Template.Destruction is not { } s_Destruction)
             throw new InvalidDataException("The template terrain has no destruction depths.");
 
@@ -33,6 +38,7 @@ public static class FlatTerrain
             Height = Height(s_Settings, p_Size, p_Spacing, p_Ground),
             Material = Material(s_Material, p_Size, p_PaintMaterials ? p_Size / p_Spacing : s_Settings.MaterialNodeSamplesPerSide),
             Masks = Masks(s_Masks, p_Size),
+            Color = Color(s_Color, p_Size),
             Destruction = Destruction(s_Destruction, p_Size),
             Settings = s_Settings,
         };
@@ -121,6 +127,41 @@ public static class FlatTerrain
             SubtileCount = (uint)s_Node.Layers.Count,
             Nodes = [s_Node],
         };
+    }
+
+    /// <summary>A grey colour map, which leaves the colours of the layers as they are, for colour strokes to change.</summary>
+    private static TerrainColorLayer Color(TerrainColorLayer p_Template, int p_Size)
+    {
+        // Two thirds of the nearest greys above and one third of those below 50 % in 5, 6 and 5 bits.
+        byte[] s_GreyBlock = [0x10, 0x84, 0xEF, 0x7B, 0xAA, 0xAA, 0xAA, 0xAA];
+        var s_BlocksPerSide = (int)p_Template.NodeSamplesPerSide / 4;
+        var s_Tile = Enumerable.Repeat(s_GreyBlock, s_BlocksPerSide * s_BlocksPerSide).SelectMany(p_B => p_B).ToArray();
+        var s_Color = new TerrainColorLayer
+        {
+            NodeSamplesPerSide = p_Template.NodeSamplesPerSide,
+            TileBorderWidth = p_Template.TileBorderWidth,
+            ResourceAtlasSampleCountX = p_Template.ResourceAtlasSampleCountX,
+            ResourceAtlasSampleCountY = p_Template.ResourceAtlasSampleCountY,
+            BlurrinessFactorExponent = p_Template.BlurrinessFactorExponent,
+            Coverage = [-p_Size / 2, -p_Size / 2, p_Size / 2, p_Size / 2],
+            AtlasTextureFormat = p_Template.AtlasTextureFormat,
+            SourceTexturesChannelCount = p_Template.SourceTexturesChannelCount,
+        };
+
+        void Add(int p_Level, int p_X, int p_Y)
+        {
+            s_Color.Nodes.Add(new TerrainColorNode(p_Level, p_X, p_Y, false, p_Level == 0, s_Tile));
+            if (p_Level == c_ColorLevelMax)
+                return;
+
+            Add(p_Level + 1, p_X * 2, p_Y * 2);
+            Add(p_Level + 1, p_X * 2 + 1, p_Y * 2);
+            Add(p_Level + 1, p_X * 2 + 1, p_Y * 2 + 1);
+            Add(p_Level + 1, p_X * 2, p_Y * 2 + 1);
+        }
+
+        Add(0, 0, 0);
+        return s_Color;
     }
 
     /// <summary>One node without samples, where the engine makes every crater at its full depth.</summary>

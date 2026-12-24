@@ -57,6 +57,9 @@ public sealed class TerrainStrokeRequest
     /// <summary>A material stroke's material, packed as the terrain's material palette holds it.</summary>
     public uint? Material { get; set; }
 
+    /// <summary>A colour stroke's colour in the colour map, as "#rrggbb".</summary>
+    public string? Color { get; set; }
+
     /// <summary>A heightmap stroke's stored file.</summary>
     public string? Source { get; set; }
 }
@@ -239,6 +242,27 @@ public static class LevelTerrain
         return s_Hidden.Select(p_H => $"Layer {p_H.Key} stays hidden on {p_H.Value:0} square metres: the terrain has no shader for it together with the other layers there.");
     }
 
+    /// <summary>Paints the request's colour strokes on the colour map in order.</summary>
+    public static void PaintColors(TerrainLayers p_Layers, TerrainEditsRequest? p_Edits)
+    {
+        var s_Dabs = new List<TerrainColorDab>();
+        foreach (var s_Stroke in Strokes(p_Edits).Where(p_S => p_S.Op == "color"))
+        {
+            var s_Color = s_Stroke.Color!.TrimStart('#');
+            if (s_Color.Length != 6 || !uint.TryParse(s_Color, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var s_Rgb))
+                throw new BuildException(BuildError.InvalidInput, $"{Label(s_Stroke)} has the malformed colour '{s_Stroke.Color}'.", Field: "edits");
+
+            s_Dabs.AddRange(ParseDabs(s_Stroke).Select(p_D => new TerrainColorDab(p_D, (byte)(s_Rgb >> 16), (byte)(s_Rgb >> 8), (byte)s_Rgb)));
+        }
+
+        if (s_Dabs.Count == 0)
+            return;
+        if (p_Layers.Color is null)
+            throw new BuildException(BuildError.Unsupported, "The terrain has no colour map.", Field: "edits");
+
+        TerrainColorPainter.Paint(p_Layers.Color, s_Dabs);
+    }
+
     /// <summary>Applies the request's material strokes to the material image in order.</summary>
     public static int ApplyMaterialStrokes(TerrainImage p_Material, TerrainEditsRequest? p_Edits)
     {
@@ -268,6 +292,7 @@ public static class LevelTerrain
                 "raise" or "lower" or "flatten" or "smooth" or "heightmap" => null,
                 "paint" => s_Stroke.Layer is null ? "layer" : null,
                 "material" => s_Stroke.Material is null ? "material" : null,
+                "color" => s_Stroke.Color is null ? "colour" : null,
                 _ => throw new BuildException(BuildError.InvalidInput, $"{Label(s_Stroke)} has the unknown operation '{s_Stroke.Op}'.", Field: "edits"),
             };
 

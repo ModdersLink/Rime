@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using RimeLib.IO;
+using RimeLib.Terrain.Resources;
 
 namespace RimeLib.Terrain.Frostbite2_0.Frostbite.TerrainColor;
 
@@ -19,9 +20,6 @@ public class TerrainColorTree : RasterTree
         /// <summary>The DXT1 tile, for a persistent node with data.</summary>
         public byte[] Samples { get; set; } = [];
     }
-
-    /// <summary>The atlas texture format of DXT1 tiles, the only one the tree is read with.</summary>
-    public const uint Dxt1Format = 0;
 
     public uint NodeSamplesPerSide { get; set; }
     public uint TileBorderWidth { get; set; }
@@ -86,7 +84,7 @@ public class TerrainColorTree : RasterTree
         s_Node.HasPersistent = p_Reader.ReadBool();
         if (s_Node.HasData && s_Node.HasPersistent)
         {
-            if (AtlasTextureFormat != Dxt1Format)
+            if (AtlasTextureFormat != TerrainColorLayer.Dxt1Format)
                 throw new InvalidDataException($"The colour tree keeps tiles of format {AtlasTextureFormat}, whose size is unknown.");
             s_Node.Samples = p_Reader.ReadBytes(TileSize);
         }

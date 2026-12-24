@@ -94,6 +94,9 @@ public sealed class TerrainMaskLayers
 /// <summary>The colour tree: DXT1 tiles of a tint over the ground.</summary>
 public sealed class TerrainColorLayer
 {
+    /// <summary>The atlas texture format of DXT1 tiles.</summary>
+    public const uint Dxt1Format = 0;
+
     public uint NodeSamplesPerSide { get; set; }
     public uint TileBorderWidth { get; set; }
     public uint ResourceAtlasSampleCountX { get; set; }
