@@ -99,8 +99,28 @@ namespace RimeLib.Terrain.Frostbite2_0
         /// Adds a level stretch of water between two corners at the height of its surface, a block for each cell of the
         /// decals' grid it reaches.
         /// </summary>
-        public void AddWater(string p_Shader, Vector3 p_Min, Vector3 p_Max) =>
-            AddWater(new GroundWater(p_Shader, p_Min.Y, [new(p_Min.X, p_Min.Z), new(p_Min.X, p_Max.Z), new(p_Max.X, p_Max.Z), new(p_Max.X, p_Min.Z)], [0, 1, 2, 0, 2, 3]));
+        public void AddWater(string p_Shader, Vector3 p_Min, Vector3 p_Max)
+        {
+            static float[] Cuts(float p_From, float p_To)
+            {
+                var s_First = (int)MathF.Floor(p_From / c_WaterCell) + 1;
+                var s_Count = System.Math.Max((int)MathF.Ceiling(p_To / c_WaterCell) - s_First, 0);
+                return [p_From, ..Enumerable.Range(s_First, s_Count).Select(i => i * c_WaterCell), p_To];
+            }
+
+            // Cut along the grid first, so that no cell has the diagonal of the whole.
+            var (s_X, s_Z) = (Cuts(p_Min.X, p_Max.X), Cuts(p_Min.Z, p_Max.Z));
+            var (s_Vertices, s_Indices) = (new List<Vector2>(), new List<int>());
+            for (var x = 0; x + 1 < s_X.Length; x++)
+            for (var z = 0; z + 1 < s_Z.Length; z++)
+            {
+                var i = s_Vertices.Count;
+                s_Vertices.AddRange([new(s_X[x], s_Z[z]), new(s_X[x], s_Z[z + 1]), new(s_X[x + 1], s_Z[z + 1]), new(s_X[x + 1], s_Z[z])]);
+                s_Indices.AddRange([i, i + 1, i + 2, i, i + 2, i + 3]);
+            }
+
+            AddWater(new GroundWater(p_Shader, p_Min.Y, s_Vertices.ToArray(), s_Indices.ToArray()));
+        }
 
         /// <summary>Adds triangles of water, a block for each cell of the decals' grid they reach.</summary>
         public void AddWater(GroundWater p_Water)
