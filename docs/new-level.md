@@ -28,7 +28,7 @@ The ground is a square with a side of 1024 m to 65536 m, the smallest power of 2
 
 A node of the terrain has 133 x 133 samples. A tree with the finest nodes everywhere would have more nodes than the engine can count (65535) and more memory than a server should need. So `TerrainWriter` keeps a coarser node where the samples that it leaves out change the ground by less than 5 cm, and by about one pixel outside the playable area. Inside it a node is at most 8 times coarser. The tree counts 4096 nodes more than it has. The engine takes them for craters and live edits on coarse ground, which needs finer nodes there. This needs a newer VU.
 
-The visual layers are those of Operation Firestorm: layer 0 covers everything, 1 to 5 can be painted. The game has shaders for some combinations of layers only. Where layers 1, 3 and 4 overlap, the ground has no fine detail near the camera.
+The visual layers are those of Operation Firestorm: layer 0 covers everything, 1 to 5 can be painted. Near the camera, each set of layers on a tile needs a shader of its own. Rime joins the sets that the game does not have from the shaders of the game (`GroundShaders`).
 
 ## Game modes
 

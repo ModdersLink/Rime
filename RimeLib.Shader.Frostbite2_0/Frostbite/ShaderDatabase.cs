@@ -266,8 +266,9 @@ public class ShaderDatabase : IFbSerializable
         var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(p_Mounter.GetEngineType());
         foreach (var s_Info in ShaderInfos)
         {
+            // The engine finds a shader by its name alone, so one that Rime makes has no partition.
             if (!p_Mounter.TryGetPartitionByHashLower(s_Info.Key, out var s_PartitionObject))
-                throw new InvalidDataException($"Could not find partition for shader asset with hash '{s_Info.Key}'. Is the appropriate content mounted?");
+                continue;
 
             var s_Partition = s_Converter.FromPartitionObject(s_PartitionObject.OriginalName, s_PartitionObject.FirstVariant);
             if (ShaderAssetName(s_Partition.PrimaryInstance) is not { } s_Name)

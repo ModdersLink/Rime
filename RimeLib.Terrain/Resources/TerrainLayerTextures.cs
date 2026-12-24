@@ -20,6 +20,10 @@ public static class TerrainLayerTextures
     public static IReadOnlyList<int>? DrawnLayers(string p_Shader) =>
         Layers(p_Shader)?.Where(p_L => p_L.Flags.Contains('D') || p_L.Flags.Contains('V')).Select(p_L => p_L.Layer).ToList();
 
+    /// <summary>The name of the shader that draws these layers of a terrain near the camera.</summary>
+    /// <param name="p_Terrain">What the names of the terrain's shaders start with.</param>
+    public static string NearShader(string p_Terrain, IEnumerable<int> p_Layers) => $"{p_Terrain}__{string.Join('_', p_Layers.Select(p_L => $"{p_L}MD"))}__3d__0";
+
     private static List<(int Layer, string Flags)>? Layers(string p_Shader)
     {
         var s_Name = p_Shader[(p_Shader.LastIndexOf('/') + 1)..];

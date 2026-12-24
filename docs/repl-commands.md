@@ -1631,7 +1631,7 @@ Record the shaders this bundle draws with for a shader database built later in t
 
 - `id` (integer). Mount ID.
 
-#### [`build_shader_database <name> [all_solutions=false] [id=1] [always] [drawn_only=false]`](../RimeLib.Cmd/Commands/BundleBuilding/BuildShaderDatabaseCommand.cs)
+#### [`build_shader_database <name> [all_solutions=false] [id=1] [always] [drawn_only=false] [ground]`](../RimeLib.Cmd/Commands/BundleBuilding/BuildShaderDatabaseCommand.cs)
 
 Build a shader database from mounted databases. Include shaders used by the bundle, engine and terrain.
 
@@ -1640,6 +1640,7 @@ Build a shader database from mounted databases. Include shaders used by the bund
 - `id` (integer). Mount ID.
 - `always` (text). Comma-separated shader name prefixes to hold however the content draws, for shaders the engine asks for by name, e.g. systems/emitter/.
 - `drawn_only` (boolean). Leave out the engine's own shaders, for a bundle that a level with a database of its own loads.
+- `ground` (text). The level's visual terrain, e.g. levels/my_map/terrain/my_map.visual. Adds its shaders for the near ground that the game does not have, joined from the game's.
 
 #### [`add_converted_shaders <name> <source> <id> <templates> <template_id> [move_names]`](../RimeLib.Cmd/Commands/BundleBuilding/AddConvertedShadersCommand.cs)
 

@@ -124,7 +124,7 @@ namespace RimeLib.Cmd.Commands.Game
             // The main bundle again, for what depends on all the others.
             yield return new BuildBundleCommand { Bundle = s_Main };
             yield return new BuildShaderDatabaseCommand
-                { Name = s_Shaders, AllSolutions = true, Id = p_Id, Always = $"systems/,{s_Template.Terrain[..(s_Template.Terrain.LastIndexOf('/') + 1)]}" };
+                { Name = s_Shaders, AllSolutions = true, Id = p_Id, Always = $"systems/,{s_Template.Terrain[..(s_Template.Terrain.LastIndexOf('/') + 1)]}", Ground = p_Level.Terrain!.Visual };
             yield return new AddShaderTexturesCommand { Name = s_Shaders, Partition = "*", Id = p_Id };
             yield return new DeriveRegistryContainerCommand { Partition = s_Level, Id = p_Id };
             yield return new BuildBundleContent();

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Numerics;
 using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
@@ -56,6 +57,9 @@ public class TemplateVisualTerrain : ITemplateVisualTerrain
 
         foreach (var s_Method in s_Visual.TerrainLayerCombinationDraws.SelectMany(p_D => p_D.Surface3dDrawMethods))
             s_Method.Level = (byte)System.Math.Max(s_Method.Level + p_Request.LevelOffset, 0);
+
+        if (p_Request.EveryNearDraw)
+            AddNearDraws(s_Visual);
 
         if (!s_Visual.Serialize(out var s_VisualData))
         {
@@ -370,6 +374,56 @@ public class TemplateVisualTerrain : ITemplateVisualTerrain
         static string Key(IEnumerable<byte> p_Layers) => string.Join(',', p_Layers.Order());
         static bool MasksFirst(byte[] p_Masked, byte[] p_Subset) =>
             p_Masked.TakeWhile(p_Subset.Contains).Count() == p_Masked.Count(p_Subset.Contains);
+    }
+
+    /// <summary>
+    /// Gives each set of layers that is drawn without a shader for the near ground a combination of its own with one. Its
+    /// other methods are those of the combination that draws the set now.
+    /// </summary>
+    private static void AddNearDraws(VisualTerrain p_Visual)
+    {
+        var s_Draws = p_Visual.TerrainLayerCombinationDraws.ToList();
+        var s_Near = s_Draws.Where(p_D => p_D.Surface3dDrawMethods.Length > 0).ToList();
+        var s_Shader = s_Near[0].Surface3dDrawMethods[0].ShaderName;
+        var s_Terrain = s_Shader[..s_Shader.IndexOf("__", StringComparison.Ordinal)];
+
+        foreach (var s_Bits in Enumerable.Range(1, (1 << p_Visual.Layers.Length) - 1).OrderBy(p_B => BitOperations.PopCount((uint)p_B)))
+        {
+            var s_Layers = Enumerable.Range(0, p_Visual.Layers.Length).Where(i => (s_Bits >> i & 1) != 0).Select(i => (byte)i).ToArray();
+            var s_Index = s_Draws.FindIndex(p_D => s_Layers.All(p_D.TerrainLayerIndices.Contains));
+            if (s_Index < 0 || s_Draws[s_Index].Surface3dDrawMethods.Length > 0)
+                continue;
+
+            // The terrain's lowest layer lies under all others and has no mask.
+            var s_HasLowest = s_Layers[0] == 0;
+            var s_Like = s_Near.Where(p_D => p_D.TerrainLayerIndices.Contains((byte)0) == s_HasLowest).Select(p_D => p_D.Surface3dDrawMethods[0]).MinBy(p_M => p_M.Level)!;
+            var s_Method = new Surface3dDrawMethod
+            {
+                MaskedTerrainLayerIndices = s_HasLowest ? s_Layers[1..] : s_Layers,
+                ShaderName = TerrainLayerTextures.NearShader(s_Terrain, s_Layers.Select(p_L => (int)p_L)),
+                DestructionMaskEnable = s_Like.DestructionMaskEnable,
+                Level = s_Like.Level,
+                DrawDirectLayerCount = (byte)s_Layers.Length,
+            };
+
+            var s_Draw = s_Draws[s_Index];
+            if (s_Draw.TerrainLayerIndices.Length == s_Layers.Length)
+            {
+                s_Draw.Surface3dDrawMethods = [s_Method];
+                continue;
+            }
+
+            s_Draws.Insert(s_Index, new TerrainLayerCombinationDraw
+            {
+                TerrainLayerIndices = s_Layers,
+                MeshScatteringMaskScaleLevelEnd = s_Draw.MeshScatteringMaskScaleLevelEnd,
+                MeshScatteringMaskScaleDrawMethods = s_Draw.MeshScatteringMaskScaleDrawMethods,
+                Surface2dDrawMethods = s_Draw.Surface2dDrawMethods,
+                Surface3dDrawMethods = [s_Method],
+            });
+        }
+
+        p_Visual.TerrainLayerCombinationDraws = s_Draws.ToArray();
     }
 
     /// <summary>

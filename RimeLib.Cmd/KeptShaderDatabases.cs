@@ -7,6 +7,8 @@ using System.Security.Cryptography;
 using RimeLib.Content.Building;
 using RimeLib.Frostbite;
 using RimeLib.Shader;
+using RimeLib.Shader.Authoring;
+using RimeLib.Toolkit.Authoring;
 
 namespace RimeLib.Cmd
 {
@@ -51,6 +53,17 @@ namespace RimeLib.Cmd
             p_Missing = s_Result.Missing;
             return s_Result.Data;
         }
+
+        /// <summary><see cref="GroundShaders.Join"/>.</summary>
+        public static byte[] JoinGround(ISurfaceCodec p_Codec, Source p_Source, IReadOnlyCollection<string> p_Shaders, TextWriter p_Log) =>
+            Kept(p_Codec.GetType(), p_Writer =>
+            {
+                p_Writer.Write("ground");
+                // The file is named by the build of the codec, which does not use GroundShaders.
+                p_Writer.Write(typeof(GroundShaders).Assembly.ManifestModule.ModuleVersionId.ToByteArray());
+                Sources(p_Writer, [p_Source]);
+                Strings(p_Writer, p_Shaders);
+            }, _ => (GroundShaders.Join(p_Codec, p_Source.Data.ReadAll(), p_Shaders), []), p_Log).Data;
 
         /// <summary><see cref="IShaderDatabaseConverter.Convert"/>, with names moved from one prefix to another.</summary>
         public static byte[] Convert(IShaderDatabaseConverter p_Converter, Source p_Source, IReadOnlyDictionary<uint, ConvertedShader> p_Shaders, Source p_Template,

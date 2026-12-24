@@ -28,6 +28,12 @@ public sealed class TemplateVisualTerrainRequest
     /// </summary>
     public int LevelOffset { get; init; }
 
+    /// <summary>
+    /// Whether the near ground is drawn for every set of layers, for a terrain that an author paints. The level then has to
+    /// hold the shaders that the game does not have.
+    /// </summary>
+    public bool EveryNearDraw { get; init; }
+
     /// <summary>The bundle's resources, where the terrain's streaming tree may be.</summary>
     public IReadOnlyDictionary<string, IResourceObject> BundleResources { get; init; } = new Dictionary<string, IResourceObject>();
 

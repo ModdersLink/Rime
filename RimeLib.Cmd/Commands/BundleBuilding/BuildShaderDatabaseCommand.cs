@@ -9,6 +9,8 @@ using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Shader;
+using RimeLib.Shader.Authoring;
+using RimeLib.Toolkit.Authoring;
 
 namespace RimeLib.Cmd.Commands.BundleBuilding
 {
@@ -37,6 +39,9 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
         [CommandArgument(Description = "Leave out the engine's own shaders, for a bundle that a level with a database of its own loads.", Optional = true)]
         public bool DrawnOnly { get; set; }
 
+        [CommandArgument(Description = "The level's visual terrain, e.g. levels/my_map/terrain/my_map.visual. Adds its shaders for the near ground that the game does not have, joined from the game's.", Optional = true)]
+        public string? Ground { get; set; }
+
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
         {
             var s_BundleContext = (BundleBuildingContext)p_Context;
@@ -50,7 +55,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
             if (string.IsNullOrWhiteSpace(Name))
             {
-                p_Writer.WriteLine("usage: build_shader_database <name> [all_solutions] [id] [always] [drawn_only]");
+                p_Writer.WriteLine("usage: build_shader_database <name> [all_solutions] [id] [always] [drawn_only] [ground]");
                 return false;
             }
 
@@ -59,7 +64,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             // A cached build for the same inputs: this bundle's partitions, the meshes the mesh variation databases cover
             // (what is drawn through them changes with those, not with the partitions' names) and what the others draw.
             // "drawn-v2": a shaderless material counts the default mesh shader (DrawnShaders); "v3": pixel programs are regenerated
-            var s_CacheKey = BuildCache.Key("shaderdb", new[] { "drawn-v3", s_Name, AllSolutions.ToString(), Always ?? "", DrawnOnly.ToString() }
+            var s_CacheKey = BuildCache.Key("shaderdb", new[] { "drawn-v3", s_Name, AllSolutions.ToString(), Always ?? "", DrawnOnly.ToString(), Ground ?? "" }
                 .Concat(s_BundleContext.GetPartitions().Keys.Select(p_N => p_N.ToLowerInvariant()).OrderBy(p_N => p_N, StringComparer.Ordinal))
                 .Append("--")
                 .Concat(s_SbContext.DerivedMeshes.SelectMany(p_D => p_D.Value.Select(p_M => p_D.Key.ToLowerInvariant() + "|" + p_M)).OrderBy(p_N => p_N, StringComparer.Ordinal))
@@ -141,8 +146,20 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 return s_NewPath || p_S.Keys.Overlaps(s_WantedKeys);
             }).ToList();
             p_Writer.WriteLine($"{s_Read.Count} of {s_Sources.Count} mounted database(s) hold a shader it needs or start a render path.");
-            var s_Data = KeptShaderDatabases.Build(s_Builder, s_Read.Select(p_S => KeptShaderDatabases.Source.Of(s_Index, p_S.Name, p_S.Data)).ToList(), s_Shaders, AllSolutions, p_Writer,
-                out var s_Missing);
+            var s_Inputs = s_Read.Select(p_S => KeptShaderDatabases.Source.Of(s_Index, p_S.Name, p_S.Data)).ToList();
+            var s_Names = s_Shaders;
+            var s_Near = LevelTerrain.ReadVisual(s_Mounter, Ground)?.Draws.Where(p_D => p_D.Kind == "3d").Select(p_D => p_D.Shader).Distinct().ToLookup(p_S => s_Index.AllKeys.Contains(s_Builder.GetShaderKey(p_S)));
+            if (s_Near?[false].ToList() is { Count: > 0 } s_NotInGame)
+            {
+                var s_Key = s_Builder.GetShaderKey(s_Near[true].First());
+                var s_Database = s_Sources.First(p_S => p_S.Keys.Contains(s_Key));
+                s_Inputs.Add(KeptShaderDatabases.Source.Of(KeptShaderDatabases.JoinGround(EngineInterfaceRegistry.Create<ISurfaceCodec>(s_SbContext.EngineType),
+                    KeptShaderDatabases.Source.Of(s_Index, s_Database.Name, s_Database.Data), s_NotInGame, p_Writer)));
+                s_Names = [.. s_Shaders, .. s_NotInGame];
+                p_Writer.WriteLine($"{s_NotInGame.Count} shader(s) for the near ground joined from those of '{s_Database.Name}'.");
+            }
+
+            var s_Data = KeptShaderDatabases.Build(s_Builder, s_Inputs, s_Names, AllSolutions, p_Writer, out var s_Missing);
             foreach (var s_Shader in s_Missing)
                 p_Writer.WriteLine($"  NO SOURCE {s_Shader}");
 
