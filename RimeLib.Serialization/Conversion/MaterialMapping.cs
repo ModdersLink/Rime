@@ -27,6 +27,7 @@ public sealed class MaterialMapping
     private readonly Dictionary<uint, List<string>> m_RowAssets;
     private readonly Dictionary<string, uint> m_TargetByName = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<uint, uint> m_Materials = new();
+    private readonly object m_Lock = new();
 
     /// <summary>Each source material mapped so far, and the target material it became.</summary>
     public IReadOnlyDictionary<uint, uint> Materials => m_Materials;
@@ -73,9 +74,15 @@ public sealed class MaterialMapping
     /// A source packed material value as the target's: its material and property each mapped, as
     /// the pair the target has, or the material with itself where it has not that pair. A property
     /// that says what damages it (its row relates damage only, which names no asset) becomes the one
-    /// the rules give for it, and the material's own where they give none.
+    /// the rules give for it, and the material's own where they give none. Resources converted side by side share the mapping.
     /// </summary>
     public bool TryMap(uint p_Packed, out uint p_TargetPacked, out object p_TargetValue)
+    {
+        lock (m_Lock)
+            return Map(p_Packed, out p_TargetPacked, out p_TargetValue);
+    }
+
+    private bool Map(uint p_Packed, out uint p_TargetPacked, out object p_TargetValue)
     {
         (p_TargetPacked, p_TargetValue) = (0, null!);
         if (!m_Source.TryUnpack(p_Packed, m_SourceParse, out var s_Material, out var s_Property))

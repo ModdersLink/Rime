@@ -188,8 +188,8 @@ namespace RimeLib.IO
 
         public void WriteNullBytes(uint p_NumberOfBytes)
         {
-            var s_Bytes = new byte[p_NumberOfBytes];
-            Write(s_Bytes);
+            if (p_NumberOfBytes > 0)
+                Write(new byte[p_NumberOfBytes]);
         }
 
         public void Write(RimeWriter p_Writer)

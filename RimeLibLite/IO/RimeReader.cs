@@ -8,6 +8,8 @@ namespace RimeLib.IO
 {
     public class RimeReader : EndianBinaryReader
     {
+        private StringBuilder? m_String;
+
         // public bool Obfuscated { get; internal set; }
 
         //public byte[] XorTable { get; set; } = new byte[260];
@@ -49,7 +51,7 @@ namespace RimeLib.IO
         public string ReadNullTerminatedString()
         {
             char s_Char;
-            var s_String = new StringBuilder();
+            var s_String = (m_String ??= new StringBuilder()).Clear();
 
             while ((s_Char = (char)ReadUByte()) != '\0')
                 s_String.Append(s_Char);

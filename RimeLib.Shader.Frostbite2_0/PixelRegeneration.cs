@@ -27,6 +27,9 @@ public static class PixelRegeneration
     /// <summary>The same across runs; one that does not regenerate is kept as nothing, and tried again for its reason.</summary>
     static readonly KeptResults s_Kept = new("pixel-programs", typeof(PixelRegeneration));
 
+    /// <summary>Has a program Rime compiled written as it is, in this build and in later ones that take it over from the kept results.</summary>
+    public static void Keep(byte[] p_Bytecode) => s_Regenerated[Id(p_Bytecode)] = s_Kept.Get(p_Bytecode, () => p_Bytecode);
+
     public static string Id(byte[] p_Bytecode) => Convert.ToHexString(SHA256.HashData(p_Bytecode)).ToLowerInvariant();
 
     /// <summary>

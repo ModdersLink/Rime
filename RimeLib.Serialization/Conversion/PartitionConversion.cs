@@ -653,8 +653,7 @@ public sealed class PartitionConversion
     }
 
     private static IEnumerable<PropertyInfo> EbxFields(Type p_Type) =>
-        p_Type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-            .Where(p_P => p_P.CanRead && p_P.CanWrite && p_P.GetCustomAttribute<ContainerFieldAttribute>() != null);
+        ContainerFields.Of(p_Type).Where(p_P => p_P.CanRead && p_P.CanWrite);
 
     private object Default(Type p_Type)
     {

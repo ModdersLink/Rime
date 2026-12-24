@@ -21,20 +21,20 @@ namespace RimeLib.Cmd
         /// <summary>The streaming groups the game's textures are in.</summary>
         public static HashSet<string> Groups(IEngineMounter p_Mounter, ITextureCodec p_Codec)
         {
-            var s_Groups = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var (s_Name, s_Resource) in All(p_Mounter))
+            string? Group(string p_Name, IResourceVariant p_Header)
             {
                 try
                 {
-                    s_Groups.Add(p_Codec.Decode(s_Name, s_Resource.FirstVariant.ReadAll(), Array.Empty<byte>()).Group);
+                    return p_Codec.Decode(p_Name, p_Header.ReadAll(), Array.Empty<byte>()).Group;
                 }
                 catch (InvalidDataException)
                 {
                     // A header the codec refuses names no group to convert to.
+                    return null;
                 }
             }
 
-            return s_Groups;
+            return All(p_Mounter).ToList().AsParallel().Select(p_R => Group(p_R.Key, p_R.Value.FirstVariant)).OfType<string>().ToHashSet(StringComparer.Ordinal);
         }
 
         /// <summary>

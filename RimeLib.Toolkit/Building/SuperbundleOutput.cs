@@ -18,9 +18,17 @@ public static class SuperbundleOutput
 
         var s_Path = Path.Join(p_Folder, p_Name);
         Directory.CreateDirectory(Path.GetDirectoryName(s_Path)!);
-        using (var s_Toc = File.Open(s_Path + ".toc", FileMode.Create, FileAccess.ReadWrite))
-        using (var s_Sb = File.Open(s_Path + ".sb", FileMode.Create, FileAccess.ReadWrite))
+        using (var s_Toc = CreateNew(s_Path + ".toc"))
+        using (var s_Sb = CreateNew(s_Path + ".sb"))
             p_Builder.Build(s_Sb, s_Toc);
         return p_Builder.Warnings;
+    }
+
+    // FileMode.Create truncates the file, new or not, and ext4 writes a truncated file to the disk before it closes it:
+    // seconds for a level's.
+    private static FileStream CreateNew(string p_Path)
+    {
+        File.Delete(p_Path);
+        return File.Open(p_Path, FileMode.CreateNew, FileAccess.ReadWrite);
     }
 }

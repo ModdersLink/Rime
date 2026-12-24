@@ -27,7 +27,11 @@ internal static class PixelGraphEdit
     {
         var s_Regenerated = GraphRegeneration.Regenerate(p_Program.Interface, p_Program.Graph, PixelRegeneration.Seeds);
         p_Failure = s_Regenerated.Succeeded ? null : s_Regenerated.Problem;
-        return s_Regenerated.Succeeded ? s_Regenerated.Bytecode : null;
+        if (!s_Regenerated.Succeeded)
+            return null;
+
+        PixelRegeneration.Keep(s_Regenerated.Bytecode!);
+        return s_Regenerated.Bytecode;
     }
 
     public static byte[]? Apply(AnchoredProgram p_Program, IReadOnlyList<ShaderEdit> p_Edits, IReadOnlyList<ShaderNodeAddition> p_Additions,

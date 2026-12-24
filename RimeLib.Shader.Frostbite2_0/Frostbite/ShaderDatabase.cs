@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
+using System.Linq;
 using fb;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
@@ -203,6 +204,49 @@ public class ShaderDatabase : IFbSerializable
         ShaderInfos = ShaderInfos.FindAll(p_I => p_Keys.Contains(p_I.Key));
         (Constants, ConstantFunctions, TextureFunctions, Solutions) = ([], [], [], []);
         (VertexPermutations, PixelPermutations, GeometryPermutations) = ([], [], []);
+    }
+
+    /// <summary>
+    /// Adds another database's records after these, naming each other by their new indices, and the declarations this one
+    /// has not got. The other one's records are taken as they are, not copied.
+    /// </summary>
+    public void Append(ShaderDatabase p_Other)
+    {
+        static long Moved(long p_Index, int p_By) => p_Index == -1 ? -1 : p_Index + p_By;
+
+        if (Solutions.Count + p_Other.Solutions.Count > ushort.MaxValue + 1)
+            throw new TooManySolutionsException();
+
+        foreach (var s_Permutation in p_Other.VertexPermutations.Concat<ShaderPermutation>(p_Other.PixelPermutations))
+        {
+            s_Permutation.ConstantIndex = (int)Moved(s_Permutation.ConstantIndex, Constants.Count);
+            s_Permutation.ConstantFunctionIndex += ConstantFunctions.Count;
+            s_Permutation.TextureFunctionIndex += TextureFunctions.Count;
+        }
+
+        foreach (var s_Solution in p_Other.Solutions)
+        {
+            s_Solution.VertexPermutationIndex = Moved(s_Solution.VertexPermutationIndex, VertexPermutations.Count);
+            s_Solution.PixelPermutationIndex = Moved(s_Solution.PixelPermutationIndex, PixelPermutations.Count);
+            s_Solution.GeometryPermutationIndex = Moved(s_Solution.GeometryPermutationIndex, GeometryPermutations.Count);
+            s_Solution.VertexConstantsIndex = Moved(s_Solution.VertexConstantsIndex, Constants.Count);
+            s_Solution.PixelConstantsIndex = Moved(s_Solution.PixelConstantsIndex, Constants.Count);
+        }
+
+        foreach (var s_Info in p_Other.ShaderInfos)
+            s_Info.SolutionIndices = s_Info.SolutionIndices.ConvertAll(p_I => (ushort)(p_I + Solutions.Count));
+
+        Constants.AddRange(p_Other.Constants);
+        ConstantFunctions.AddRange(p_Other.ConstantFunctions);
+        TextureFunctions.AddRange(p_Other.TextureFunctions);
+        VertexPermutations.AddRange(p_Other.VertexPermutations);
+        PixelPermutations.AddRange(p_Other.PixelPermutations);
+        GeometryPermutations.AddRange(p_Other.GeometryPermutations);
+        Solutions.AddRange(p_Other.Solutions);
+        ShaderInfos.AddRange(p_Other.ShaderInfos);
+
+        var s_Known = Declarations.Select(p_D => p_D.Hash).ToHashSet();
+        Declarations.AddRange(p_Other.Declarations.Where(p_D => !s_Known.Contains(p_D.Hash)));
     }
 
     protected void ResolvePermutation(ShaderPermutation p_Permutation)

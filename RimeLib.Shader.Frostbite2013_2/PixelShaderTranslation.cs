@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using RimeLib.Shader.Compilation;
 using RimeLib.Shader.Frostbite2_0;
 using RimeLib.Shader.Generation;
@@ -33,10 +34,22 @@ internal static class PixelShaderTranslation
     // 2^(12s + 1) here, 2^(10s + 1) in Frostbite 2. The specular is taken as it is.
     private static readonly string s_Smoothness = Literal(12f / 10f);
 
+    // Each solution is translated with many others.
+    private static readonly ConditionalWeakTable<ShaderSolutionPixel, AnchoredProgram> s_Programs = new();
+    private static readonly ConditionalWeakTable<ShaderSolutionPixel, Tuple<VertexRun?, string?>> s_Vertices = new();
+
+    private static AnchoredProgram ProgramOf(ShaderSolutionPixel p_Pixel) => s_Programs.GetValue(p_Pixel, p_P => PixelGraphEdit.Recover(p_P.Bytecode));
+
+    private static VertexRun? VertexOf(ShaderSolutionPixel p_Pixel, out string? p_Failure)
+    {
+        (var s_Run, p_Failure) = s_Vertices.GetValue(p_Pixel, p_P => Tuple.Create(Run(p_P.Vertex!, p_P.VertexInputs, out var s_Failure), s_Failure));
+        return s_Run;
+    }
+
     /// <summary>Whether the pixel shader writes the g-buffer: its four targets, or two or three of them with the normal packed in the first,
     /// cut out by its texture. One that writes those without cutting out may be a decal, blended by its alpha.</summary>
     public static bool WritesGBuffer(ShaderSolutionPixel p_Pixel) =>
-        p_Pixel.Outputs == 4 || p_Pixel.Outputs is 2 or 3 && PixelGraphEdit.Recover(p_Pixel.Bytecode).Graph is var s_Graph
+        p_Pixel.Outputs == 4 || p_Pixel.Outputs is 2 or 3 && ProgramOf(p_Pixel).Graph is var s_Graph
             && s_Graph.Nodes.Any(p_N => p_N.Opcode is "discard_z" or "discard_nz") && Normal(s_Graph) != null;
 
     /// <summary>The source's g-buffer pixel shader for the target's solution, or null with the reason it does not translate.</summary>
@@ -48,13 +61,13 @@ internal static class PixelShaderTranslation
             return null;
         }
 
-        var s_SourceVertex = Run(p_Source.Vertex, p_Source.VertexInputs, out p_Failure);
-        var s_TargetVertex = s_SourceVertex == null ? null : Run(p_Target.Vertex, p_Target.VertexInputs, out p_Failure);
+        var s_SourceVertex = VertexOf(p_Source, out p_Failure);
+        var s_TargetVertex = s_SourceVertex == null ? null : VertexOf(p_Target, out p_Failure);
         if (s_SourceVertex == null || s_TargetVertex == null)
             return null;
 
-        var s_Program = OffWithoutMovie(PixelGraphEdit.Recover(p_Source.Bytecode));
-        var s_Target = PixelGraphEdit.Recover(p_Target.Bytecode);
+        var s_Program = OffWithoutMovie(ProgramOf(p_Source));
+        var s_Target = ProgramOf(p_Target);
         var s_Rebound = Rebind(s_Program, s_SourceVertex, s_Target.Interface, s_Target.Graph.Declarations, s_TargetVertex, out var s_Passed, out p_Failure);
         if (s_Rebound == null || Lighting(s_Rebound, s_Target, out var s_Textures, out var s_Samplers, out p_Failure) is not { } s_Lit)
             return null;

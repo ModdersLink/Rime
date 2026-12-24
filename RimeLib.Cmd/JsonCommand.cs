@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
@@ -76,17 +77,21 @@ namespace RimeLib.Cmd
                 p_Writer.WriteLine(ReportPath);
                 return true;
             }
-            catch (BuildException s_Error)
+            catch (Exception s_Error) when (Cause(s_Error) is BuildException s_Cause)
             {
-                Error = s_Error.Error;
+                Error = s_Cause.Error;
             }
-            catch (Exception s_Error) when (s_Error is IOException or UnauthorizedAccessException or InvalidDataException)
+            catch (Exception s_Error) when (Cause(s_Error) is IOException or UnauthorizedAccessException or InvalidDataException)
             {
-                Error = new BuildError(BuildError.InvalidInput, s_Error.Message);
+                Error = new BuildError(BuildError.InvalidInput, Cause(s_Error).Message);
             }
 
             p_Writer.WriteLine($"{s_Name}: {Error.Code}: {Error.Message}");
             return false;
         }
+
+        /// <summary>What went wrong in parallel work, where all that failed in it failed with the same type of exception.</summary>
+        private static Exception Cause(Exception p_Error) =>
+            p_Error is AggregateException s_Parallel && s_Parallel.Flatten().InnerExceptions.DistinctBy(p_E => p_E.GetType()).ToList() is [var s_Cause] ? s_Cause : p_Error;
     }
 }
