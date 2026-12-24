@@ -76,10 +76,13 @@ public partial class SurfaceCodec : ISurfaceCodec
                     if (!s_Source.SolutionIndices.Contains(checked((ushort)s_Variant.Source.Solution)))
                         throw new ArgumentException($"Surface 0x{s_Sources[0]:x8} has no solution {s_Variant.Source.Solution} in {s_Database.RenderPath}.", nameof(p_Surfaces));
 
-                    var s_Row = Row(s_Database, s_Variant, s_Surface.Key, s_Produced);
+                    var s_Row = Row(s_Database, s_Variant, s_Surface, s_Produced);
                     s_Info.SolutionIndices.Add(checked((ushort)s_Database.Solutions.Count));
                     s_Database.Solutions.Add(s_Row);
                 }
+
+                foreach (var s_Texture in s_Info.StreamableTextures)
+                    s_Texture.Name = s_Surface.TextureFor(s_Texture.Name);
 
                 s_Added.Add((s_Database, s_Info));
             }
@@ -97,13 +100,13 @@ public partial class SurfaceCodec : ISurfaceCodec
         return s_Result;
     }
 
-    /// <summary>A copy of the source solution a variant names, stored under p_Key, with the variant's pixel program and pixel solution block.</summary>
-    static ShaderSolution Row(ShaderDatabase p_Database, VariantEdit p_Variant, uint p_Key, HashSet<string> p_Produced)
+    /// <summary>A copy of the source solution a variant names, stored under the key of p_Surface, with the variant's pixel program and pixel solution block.</summary>
+    static ShaderSolution Row(ShaderDatabase p_Database, VariantEdit p_Variant, SurfaceEdit p_Surface, HashSet<string> p_Produced)
     {
         var s_Source = p_Database.Solutions[p_Variant.Source.Solution];
         var s_Row = ShaderDatabase.Clone(s_Source);
         s_Row.State = ShaderDatabase.Clone(s_Source.State);
-        s_Row.State.SurfaceShaderNameHash = p_Key;
+        s_Row.State.SurfaceShaderNameHash = p_Surface.Key;
         s_Row.StateHash = s_Row.State.Hash;
 
         if (s_Source.PixelPermutation is not { } s_Original)
@@ -120,7 +123,15 @@ public partial class SurfaceCodec : ISurfaceCodec
             p_Produced.Add(PixelRegeneration.Id(s_Bytecode));
         }
 
-        if (p_Variant.PixelBindings is { } s_Bindings && SolutionBlock(s_Source.PixelConstants, s_Bindings) is { } s_Block)
+        var s_Block = p_Variant.PixelBindings is { } s_Bindings ? SolutionBlock(s_Source.PixelConstants, s_Bindings) : null;
+        if (p_Surface.Textures != null && (s_Block ?? s_Source.PixelConstants) is { } s_Constants)
+        {
+            s_Block = ShaderDatabase.Clone(s_Constants);
+            foreach (var s_Texture in s_Block.Textures)
+                s_Texture.Name = p_Surface.TextureFor(s_Texture.Name);
+        }
+
+        if (s_Block != null)
         {
             s_Row.PixelConstantsIndex = p_Database.Constants.Count;
             p_Database.Constants.Add(s_Block);

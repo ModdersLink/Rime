@@ -894,7 +894,7 @@ List visual layers and physical materials, including which can be painted and re
 
 Requires `IVisualTerrain`. Execution needs the FB2 `ISurfaceCodec`.
 
-List the textures that the layers of the ground repeat, with the metres that one repeat covers. With `size`, give the textures of one entry (`textures` and `scale`) that size in every surface of the ground. Supply `level`, and in `surfaces` the edits that surfaces already have. Rime writes `textures.json`.
+List the textures that the layers of the ground repeat, with the metres that one repeat covers. With `size`, give the textures of one entry (`textures` and `scale`) that size in every surface of the ground. Supply `level`, and in `surfaces` the edits that surfaces already have. With `replacement` in place of `scale` and `size`, the ground shows that texture in place of the one in `textures`. Rime writes `textures.json`, which also names the textures that the level loads whole.
 
 - `input` (file). JSON request.
 - `output` (directory). Destination for results.

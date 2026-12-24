@@ -12,8 +12,8 @@ namespace RimeLib.Toolkit.Authoring;
 public sealed record EditedSurface(string SurfaceKey, IReadOnlyList<ProgramEdits> Programs);
 
 /// <summary>
-/// The surfaces that the editor changed, and the size to give to textures of the ground: Textures and Scale name an
-/// entry of the report. Without a size nothing changes.
+/// The surfaces that the editor changed, and the change to make. Textures and Scale name an entry of the report that gets
+/// a size, or Textures one texture that gets a replacement. Without both nothing changes.
 /// </summary>
 public sealed class LayerTextureEditsRequest
 {
@@ -24,24 +24,31 @@ public sealed class LayerTextureEditsRequest
 
     /// <summary>Metres that one repeat of the textures covers.</summary>
     public double? Size { get; set; }
+
+    /// <summary>The texture that the ground shows in place of another. A texture in place of itself is the level's own.</summary>
+    public string? Replacement { get; set; }
 }
 
 /// <summary>
 /// Textures that the ground repeats with one size, and the layers that show them. Scale is what the shaders of the level
-/// multiply a position with. Size is what one repeat covers now, in metres. Surface is one that shows few other layers.
+/// multiply a position with. Size is what one repeat covers now, in metres. Shown is what the ground shows now for each of
+/// Textures. Surface is one that shows few other layers.
 /// </summary>
-public sealed record LayerTextures(IReadOnlyList<string> Textures, IReadOnlyList<int> Layers, float Scale, double Size, string Surface);
+public sealed record LayerTextures(IReadOnlyList<string> Textures, IReadOnlyList<int> Layers, float Scale, double Size, IReadOnlyList<string> Shown, string Surface);
 
-/// <summary>A surface with a changed size: its edits, and its database in base64 when it still has any.</summary>
+/// <summary>A texture that the level loads whole. Color is false for one that holds other data, such as normals.</summary>
+public sealed record LoadedTexture(string Name, bool Color);
+
+/// <summary>A changed surface: its edits, and its database in base64 when it still has any.</summary>
 public sealed record ChangedSurface(string SurfaceKey, string Surface, IReadOnlyList<ProgramEdits> Programs, string? Data);
 
-public sealed record LayerTexturesReport(IReadOnlyList<LayerTextures> Textures, IReadOnlyList<ChangedSurface> Surfaces);
+public sealed record LayerTexturesReport(IReadOnlyList<LayerTextures> Textures, IReadOnlyList<LoadedTexture> Loaded, IReadOnlyList<ChangedSurface> Surfaces);
 
 /// <summary>
-/// The sizes of the textures of the terrain layers. The ground has one surface for each combination of layers, and each
+/// The textures of the terrain layers and their sizes. The ground has one surface for each combination of layers, and each
 /// reads a layer's textures at the position on the ground times a number. A new size is a new number for these reads in
 /// every combination, as an edit of the surface with a node of its own. Edits made in the shader editor add no nodes,
-/// so both can change one surface.
+/// so both can change one surface. Another texture is an entry of its own in each surface that reads the replaced one.
 /// </summary>
 public static class LayerTextureEdits
 {
@@ -53,7 +60,9 @@ public static class LayerTextureEdits
     private sealed record GroundSurface(string Name, string Kind, IReadOnlyList<int> Layers, SurfaceModel Model,
         IReadOnlyList<PixelProgram> Programs, IReadOnlyList<Read> Reads);
 
-    public static LayerTexturesReport Run(IEngineMounter p_Mounter, ISurfaceCodec p_Codec, LayerTextureEditsRequest p_Request, string p_Output)
+    /// <param name="p_Loaded">The textures that the level loads whole.</param>
+    public static LayerTexturesReport Run(IEngineMounter p_Mounter, ISurfaceCodec p_Codec, LayerTextureEditsRequest p_Request, IEnumerable<LoadedTexture> p_Loaded,
+        string p_Output)
     {
         var s_State = LevelTerrain.Load(p_Mounter, new TerrainRequest { Level = p_Request.Level });
         var s_Database = p_Codec.Databases(p_Mounter, [BundleNames.Engine(p_Request.Level!)]).FirstOrDefault();
@@ -67,19 +76,37 @@ public static class LayerTextureEdits
             .AsParallel().AsOrdered().Select(p_S => ReadSurface(p_S.First, p_S.Second!)).ToList();
         var s_Edits = p_Request.Surfaces.ToDictionary(p_S => p_S.SurfaceKey, p_S => p_S.Programs, StringComparer.OrdinalIgnoreCase);
 
+        IReadOnlyList<ProgramEdits> Edits(GroundSurface p_Surface) => s_Edits.GetValueOrDefault(p_Surface.Model.Key, []);
+
         List<ChangedSurface> s_Changed = [];
-        if (p_Request.Size is { } s_Size)
+        if (p_Request.Replacement is { } s_Replacement)
+        {
+            var s_Texture = p_Request.Textures.Single();
+            s_Changed = s_Surfaces.AsParallel().AsOrdered().Where(p_S => p_S.Programs.Any(p_P => p_P.Program.Bindings.Any(p_B => p_B.Name == s_Texture)))
+                .Select(p_S => Generate(p_Codec, s_Database, p_S, Replace(p_S, Edits(p_S), s_Texture, s_Replacement), p_Output)).ToList();
+        }
+        else if (p_Request.Size is { } s_Size)
         {
             if (s_Size is not (>= 0.01 and <= 100000))
                 throw new BuildException(BuildError.InvalidInput, "The size must be between 0.01 and 100000 metres.", Field: "size");
 
             s_Changed = s_Surfaces.AsParallel().AsOrdered().Where(p_S => p_S.Reads.Any(p_R => IsRequested(p_Request, p_R)))
-                .Select(p_S => Resize(p_Codec, s_Database, p_S, s_Edits.GetValueOrDefault(p_S.Model.Key, []), p_Request, s_Size, p_Output)).ToList();
-            foreach (var s_Surface in s_Changed)
-                s_Edits[s_Surface.SurfaceKey] = s_Surface.Programs;
+                .Select(p_S => Generate(p_Codec, s_Database, p_S, Resize(p_S, Edits(p_S), p_Request, s_Size), p_Output)).ToList();
         }
 
-        return new LayerTexturesReport(Textures(s_Surfaces, s_Edits), s_Changed);
+        foreach (var s_Surface in s_Changed)
+            s_Edits[s_Surface.SurfaceKey] = s_Surface.Programs;
+
+        return new LayerTexturesReport(Textures(s_Surfaces, s_Edits), GroundFirst(p_Loaded, s_Surfaces), s_Changed);
+    }
+
+    /// <summary>The textures by name, first the ones from the folders of the textures that the layers repeat.</summary>
+    private static List<LoadedTexture> GroundFirst(IEnumerable<LoadedTexture> p_Loaded, IReadOnlyList<GroundSurface> p_Surfaces)
+    {
+        static string Folder(string p_Texture) => p_Texture[..(p_Texture.LastIndexOf('/') + 1)];
+
+        var s_Folders = p_Surfaces.SelectMany(p_S => p_S.Reads).Select(p_R => Folder(p_R.Texture)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return p_Loaded.OrderByDescending(p_T => s_Folders.Contains(Folder(p_T.Name))).ThenBy(p_T => p_T.Name).ToList();
     }
 
     private static GroundSurface ReadSurface(VisualTerrainDraw p_Draw, SurfaceModel p_Model)
@@ -133,11 +160,26 @@ public static class LayerTextureEdits
     private static bool IsRequested(LayerTextureEditsRequest p_Request, Read p_Read) =>
         p_Read.Scale == p_Request.Scale && p_Request.Textures.Contains(p_Read.Texture);
 
-    private static ChangedSurface Resize(ISurfaceCodec p_Codec, ShaderDatabaseSource p_Database, GroundSurface p_Surface, IReadOnlyList<ProgramEdits> p_Edits,
-        LayerTextureEditsRequest p_Request, double p_Size, string p_Output)
+    /// <summary>The replacements in the one entry that holds them, by the lowercase name of the texture of the level.</summary>
+    private static IReadOnlyDictionary<string, string> ReplacedTextures(IReadOnlyList<ProgramEdits> p_Edits) =>
+        p_Edits.FirstOrDefault(p_E => p_E.Textures != null)?.Textures ?? new Dictionary<string, string>();
+
+    private static List<ProgramEdits> Replace(GroundSurface p_Surface, IReadOnlyList<ProgramEdits> p_Edits, string p_Texture, string p_Replacement)
+    {
+        var s_Textures = new Dictionary<string, string>(ReplacedTextures(p_Edits)) { [p_Texture.ToLowerInvariant()] = p_Replacement };
+        if (p_Replacement.Equals(p_Texture, StringComparison.OrdinalIgnoreCase))
+            s_Textures.Remove(p_Texture.ToLowerInvariant());
+
+        var s_Programs = p_Edits.Where(p_E => p_E.Textures == null).ToList();
+        if (s_Textures.Count > 0)
+            s_Programs.Add(new ProgramEdits(p_Surface.Programs[0].Program.Id, null, Textures: s_Textures));
+        return s_Programs;
+    }
+
+    private static List<ProgramEdits> Resize(GroundSurface p_Surface, IReadOnlyList<ProgramEdits> p_Edits, LayerTextureEditsRequest p_Request, double p_Size)
     {
         var s_Reads = p_Surface.Reads.Where(p_R => IsRequested(p_Request, p_R)).ToList();
-        var s_Programs = p_Edits.Select(p_E => WithoutSize(p_E, s_Reads)).Where(p_E => p_E.Edits.Count > 0).ToList();
+        var s_Programs = p_Edits.Select(p_E => WithoutSize(p_E, s_Reads)).Where(p_E => p_E.Edits is not { Count: 0 }).ToList();
 
         // The size that the level has needs no edit.
         if (System.Math.Abs(p_Size * p_Request.Scale - 1) > 1e-5)
@@ -151,17 +193,23 @@ public static class LayerTextureEdits
             }
         }
 
+        return s_Programs;
+    }
+
+    private static ChangedSurface Generate(ISurfaceCodec p_Codec, ShaderDatabaseSource p_Database, GroundSurface p_Surface, IReadOnlyList<ProgramEdits> p_Programs,
+        string p_Output)
+    {
         string? s_Data = null;
-        if (s_Programs.Count > 0)
+        if (p_Programs.Count > 0)
         {
             var s_Output = Directory.CreateDirectory(Path.Join(p_Output, p_Surface.Model.Key)).FullName;
-            var s_Generation = SurfaceGenerator.Generate(p_Codec, new SurfaceGenerationRequest(s_Programs, p_Surface.Name), p_Database, p_Surface.Model, [], s_Output);
+            var s_Generation = SurfaceGenerator.Generate(p_Codec, new SurfaceGenerationRequest(p_Programs, p_Surface.Name), p_Database, p_Surface.Model, [], s_Output);
             if (s_Generation.Refusal != null)
                 throw new BuildException(BuildError.Refused, $"{p_Surface.Name}: {s_Generation.Refusal}");
             s_Data = s_Generation.Data;
         }
 
-        return new ChangedSurface(p_Surface.Model.Key, p_Surface.Name, s_Programs, s_Data);
+        return new ChangedSurface(p_Surface.Model.Key, p_Surface.Name, p_Programs, s_Data);
     }
 
     private static ProgramEdits WithoutSize(ProgramEdits p_Edits, IReadOnlyList<Read> p_Reads)
@@ -169,7 +217,7 @@ public static class LayerTextureEdits
         var s_Added = p_Reads.Where(p_R => p_R.Program.Program.Id == p_Edits.Program).Select(p_R => p_R.AddedNode).ToHashSet();
         return p_Edits.Additions == null ? p_Edits : p_Edits with
         {
-            Edits = p_Edits.Edits.Where(p_E => p_E.Sources is not [var s_Source, ..] || !s_Added.Contains(GraphShaderSource.NodeOf(s_Source).TrimStart('+'))).ToList(),
+            Edits = p_Edits.Edits!.Where(p_E => p_E.Sources is not [var s_Source, ..] || !s_Added.Contains(GraphShaderSource.NodeOf(s_Source).TrimStart('+'))).ToList(),
             Additions = p_Edits.Additions.Where(p_A => !s_Added.Contains(p_A.Id)).ToList(),
         };
     }
@@ -187,7 +235,7 @@ public static class LayerTextureEdits
         var s_Entry = p_Programs[s_Index];
         p_Programs[s_Index] = s_Entry with
         {
-            Edits = [.. s_Entry.Edits, .. p_Reads.Select(p_R => new ShaderEdit(p_R.Sample.Id, "coordinate", Sources: [$"+{p_R.AddedNode}:x", $"+{p_R.AddedNode}:y"]))],
+            Edits = [.. s_Entry.Edits!, .. p_Reads.Select(p_R => new ShaderEdit(p_R.Sample.Id, "coordinate", Sources: [$"+{p_R.AddedNode}:x", $"+{p_R.AddedNode}:y"]))],
             Additions = [.. s_Entry.Additions!, .. p_Reads.Select(p_R => ScaledPosition(p_R, p_Scale))],
         };
     }
@@ -213,11 +261,16 @@ public static class LayerTextureEdits
 
     private static List<LayerTextures> Textures(IReadOnlyList<GroundSurface> p_Surfaces, IReadOnlyDictionary<string, IReadOnlyList<ProgramEdits>> p_Edits)
     {
+        IReadOnlyList<ProgramEdits> Edits(GroundSurface p_Surface) => p_Edits.GetValueOrDefault(p_Surface.Model.Key, []);
+
+        string Shown(GroundSurface p_Surface, string p_Texture) =>
+            ReplacedTextures(Edits(p_Surface)).GetValueOrDefault(p_Texture.ToLowerInvariant(), p_Texture);
+
         LayerTextures Entry(IReadOnlyList<(string Texture, IReadOnlyList<int> Layers, GroundSurface Surface, Read Read)> p_Textures)
         {
             var (_, s_Layers, s_Surface, s_Read) = p_Textures[0];
-            return new LayerTextures(p_Textures.Select(p_T => p_T.Texture).ToList(), s_Layers, s_Read.Scale,
-                1.0 / EditedScale(s_Surface, s_Read, p_Edits.GetValueOrDefault(s_Surface.Model.Key, [])), s_Surface.Name);
+            return new LayerTextures(p_Textures.Select(p_T => p_T.Texture).ToList(), s_Layers, s_Read.Scale, 1.0 / EditedScale(s_Surface, s_Read, Edits(s_Surface)),
+                p_Textures.Select(p_T => Shown(p_T.Surface, p_T.Texture)).ToList(), s_Surface.Name);
         }
 
         return p_Surfaces.SelectMany(p_S => p_S.Reads.Select(p_R => (Surface: p_S, Read: p_R)))
