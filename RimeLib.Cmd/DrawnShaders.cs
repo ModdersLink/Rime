@@ -11,7 +11,7 @@ namespace RimeLib.Cmd
 {
     /// <summary>
     /// The shaders a bundle's content draws with. A mesh draws with what its mesh variation database
-    /// entries bind (a material variation's shader replaces the material's), so the shaders mesh
+    /// entries bind (a material variation's shader, if it has one, replaces the material's), so the shaders mesh
     /// partitions reference count only through those entries, or where a mesh is drawn without them
     /// (mesh particles). A drawn material that names no shader draws with the engine's default mesh shader
     /// (Systems/Mesh/DefaultShader), so that one counts for it.
@@ -86,10 +86,10 @@ namespace RimeLib.Cmd
             }
 
             foreach (var (_, _, s_Entry) in m_Rules.ReadEntries(p_Partition))
-            foreach (var s_Material in m_Rules.GetDrawnMaterials(s_Entry))
+            foreach (var s_Material in m_Rules.GetMaterials(s_Entry))
             {
-                if (Get(s_Material.PartitionGuid)?.Instances.FirstOrDefault(p_I => p_I != null && p_I.InstanceId == s_Material.InstanceId) is { } s_Instance
-                    && !AddShaders(s_Instance) && m_IsShader(c_DefaultMeshShader))
+                var s_Drawn = new[] { s_Material.MaterialVariation, s_Material.Material }.Select(GetInstance).OfType<DataContainerBase>().ToList();
+                if (s_Drawn.Count > 0 && !s_Drawn.Any(AddShaders) && m_IsShader(c_DefaultMeshShader))
                     m_Shaders.Add(c_DefaultMeshShader);
             }
         }
@@ -108,6 +108,9 @@ namespace RimeLib.Cmd
             }
             return s_Any;
         }
+
+        private DataContainerBase? GetInstance(CtrRefBase p_Ref) =>
+            p_Ref.IsNull() ? null : Get(p_Ref.PartitionGuid)?.Instances.FirstOrDefault(p_I => p_I != null && p_I.InstanceId == p_Ref.InstanceId);
 
         /// <summary>A partition of the bundle, or else the mounted one.</summary>
         private DatabasePartitionBase? Get(GUID p_Guid)

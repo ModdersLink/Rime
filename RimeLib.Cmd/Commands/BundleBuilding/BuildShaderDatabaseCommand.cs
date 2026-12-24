@@ -63,8 +63,9 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
             // A cached build for the same inputs: this bundle's partitions, the meshes the mesh variation databases cover
             // (what is drawn through them changes with those, not with the partitions' names) and what the others draw.
-            // "drawn-v2": a shaderless material counts the default mesh shader (DrawnShaders); "v3": pixel programs are regenerated
-            var s_CacheKey = BuildCache.Key("shaderdb", new[] { "drawn-v3", s_Name, AllSolutions.ToString(), Always ?? "", DrawnOnly.ToString(), Ground ?? "" }
+            // "drawn-v2": a shaderless material counts the default mesh shader (DrawnShaders); "v3": pixel programs are regenerated;
+            // "v4": a variation without a shader counts its material's
+            var s_CacheKey = BuildCache.Key("shaderdb", new[] { "drawn-v4", s_Name, AllSolutions.ToString(), Always ?? "", DrawnOnly.ToString(), Ground ?? "" }
                 .Concat(s_BundleContext.GetPartitions().Keys.Select(p_N => p_N.ToLowerInvariant()).OrderBy(p_N => p_N, StringComparer.Ordinal))
                 .Append("--")
                 .Concat(s_SbContext.DerivedMeshes.SelectMany(p_D => p_D.Value.Select(p_M => p_D.Key.ToLowerInvariant() + "|" + p_M)).OrderBy(p_N => p_N, StringComparer.Ordinal))
