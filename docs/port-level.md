@@ -61,3 +61,26 @@ Nothing in the games marks these, so check them first when a new level looks wro
 - **Logic of the modes.** World parts beside the modes whose names end in `_schematic` are left out, as the template's mode brings its own.
 
 One name is fixed: the shaders under `systems/` always go into the shader database, because the BF3 engine asks for them by name.
+
+## Battlefield: Bad Company 2
+
+`port_level` also takes a Conquest level of Bad Company 2 (BC2), whose engine is Frostbite 1.5:
+
+```
+mount_game "D:/Games/Battlefield Bad Company 2" Frostbite1_5 true
+mount_game "D:/Games/Battlefield 3" Frostbite2_0 true
+port_level levels/mp_006cq levels/mp_subway/mp_subway "D:/out"
+```
+
+It has been used on one level so far: Arica Harbor (`mp_006cq`). The result has been read back, but not loaded in the game.
+
+BC2's formats are too far from BF3's to convert one by one. [`ILevelSource`](../RimeLib.Toolkit/Authoring/ImportedLevel.cs) reads the level into an `ImportedLevel`, which has no engine's terms, and the steps of [`create_level`](new-level.md) make a level with it. The template only says which mounted game to build for. The mode is `ConquestSmall0` unless another one is given, by the name of the map list.
+
+| What | How it is converted |
+| --- | --- |
+| Terrain | The heights of the tile in the middle, with a sample each metre. The ground looks like that of any new level |
+| Models | Static models with all their LODs and their collision. The parts that only a damaged model shows are left out |
+| Materials | BF3's `facadepreset1uv`, or `proppreset_alphatest` and `vegetationalphapreset` for what has holes, with the diffuse and normal texture of the source. [`MaterialReader`](../RimeLib.Toolkit.Frostbite1_5/MaterialReader.cs) runs the source's pixel shaders to find the texture that colours a material and its tint |
+| Conquest | The flags, bases, spawns, tickets and combat area of the source |
+| Vehicles | A growler or a VDV buggy for a quad bike in the combat area |
+| Left out | Destruction, water, light, effects, sounds, decals, roads, the land around the terrain, glass, graffiti and invisible walls. The log lists them |
