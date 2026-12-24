@@ -9,9 +9,12 @@ using System.Text;
 using System.Threading.Tasks;
 using System.Text.Json;
 using RimeLib.Animation.Authoring;
+using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Serialization;
+using RimeLib.Shader;
+using RimeLib.Toolkit.Authoring;
 
 namespace RimeLib.Cmd
 {
@@ -25,6 +28,7 @@ namespace RimeLib.Cmd
     {
         private const int c_Version = 2;
         private const string c_FileName = "catalog.json.gz";
+        private const string c_GroundTextures = "Ground textures";
 
         private static readonly ConcurrentDictionary<string, AssetCatalog> s_Catalogs = new(StringComparer.Ordinal);
 
@@ -48,7 +52,7 @@ namespace RimeLib.Cmd
         /// <summary>The browser categories in browser order.</summary>
         private static readonly string[] s_Categories =
         [
-            "Objects", "Prefab blueprints", "Vehicles", "Weapons", "Soldiers", "Effects", "Levels", "Materials", "Meshes", "Textures", "Sounds",
+            "Objects", "Prefab blueprints", "Vehicles", "Weapons", "Soldiers", "Effects", "Levels", "Materials", "Meshes", "Textures", c_GroundTextures, "Sounds",
             "Animations", "Other"
         ];
 
@@ -268,9 +272,7 @@ namespace RimeLib.Cmd
 
             foreach (var (s_Name, s_Fingerprint) in p_Sources)
             {
-                // A superbundle with content whose identity could not be read before is read again.
-                if (s_Previous.TryGetValue(s_Name, out var s_Unchanged) && s_Unchanged.Fingerprint == s_Fingerprint &&
-                    s_Unchanged.Partitions.All(p_Partition => s_Known.ContainsKey(p_Partition.Sha1)))
+                if (s_Previous.TryGetValue(s_Name, out var s_Unchanged) && s_Unchanged.Fingerprint == s_Fingerprint && s_Unchanged.IsComplete(s_Known))
                 {
                     s_Stored.Superbundles.Add(s_Unchanged);
                     continue;
@@ -287,7 +289,8 @@ namespace RimeLib.Cmd
                     s_Mounter.MountSuperbundle(s_Name, false).Wait();
                     s_Stored.Superbundles.Add(new StoredSuperbundle
                     {
-                        Name = s_Name, Fingerprint = s_Fingerprint, Partitions = ListPartitions(s_Mounter, s_Name, s_Known, s_Unread)
+                        Name = s_Name, Fingerprint = s_Fingerprint, Partitions = ListPartitions(s_Mounter, s_Name, s_Known, s_Unread),
+                        GroundTextures = ListGroundTextures(s_Mounter, s_Name, p_Failures)
                     });
                 }
                 catch (Exception s_Exception)
@@ -354,6 +357,37 @@ namespace RimeLib.Cmd
             return s_Partitions.Values.ToList();
         }
 
+        /// <summary>The textures that the ground of the levels in the superbundle shows. None when the ground cannot be read.</summary>
+        private static List<string> ListGroundTextures(IEngineMounter p_Mounter, string p_Superbundle, List<string> p_Failures)
+        {
+            var s_Textures = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            try
+            {
+                foreach (var s_Bundle in p_Mounter.GetBundlesInSuperbundle(p_Superbundle))
+                {
+                    foreach (var (s_Name, _) in p_Mounter.GetResourcesInBundle(s_Bundle).Where(p_R => p_R.ResourceType == ResourceType.VisualTerrain).ToList())
+                    {
+                        p_Mounter.MountBundle(s_Bundle).Wait();
+                        if (LevelTerrain.ReadVisual(p_Mounter, s_Name) is not { } s_Visual ||
+                            !p_Mounter.TryGetResource(s_Bundle["win32/".Length..] + "/shaderdb", out var s_Database) || s_Database.FirstVariant == null)
+                            continue;
+
+                        var s_Resolver = EngineInterfaceRegistry.Create<IShaderResolver>(p_Mounter.GetEngineType());
+                        s_Resolver.Initialize(s_Database.FirstVariant, p_Mounter);
+                        var s_ByShader = s_Resolver.GetTexturesByShader();
+                        s_Textures.UnionWith(s_Visual.Draws.Where(p_D => s_ByShader.ContainsKey(p_D.Shader)).SelectMany(p_D => s_ByShader[p_D.Shader]));
+                    }
+                }
+            }
+            catch (Exception s_Exception)
+            {
+                p_Failures.Add($"The ground textures of superbundle {p_Superbundle} could not be read: {s_Exception.GetBaseException().Message}");
+            }
+
+            return s_Textures.ToList();
+        }
+
         private static Header? ReadHeader(IPartitionImportReader p_Reader, IObjectVariant p_Variant)
         {
             try
@@ -388,9 +422,9 @@ namespace RimeLib.Cmd
                         .ToDictionary(p_Entry => p_Entry.Key, p_Entry => p_Entry.Value, StringComparer.Ordinal);
                 }
 
-                // A superbundle with content whose identity was not read does not match its files, so this content is read again.
+                // An incomplete superbundle does not match its files, so it is read again.
                 var s_Sources = s_Stored.Superbundles.Select(p_Superbundle => (p_Superbundle.Name,
-                    p_Superbundle.Partitions.All(p_Partition => s_Stored.Headers.ContainsKey(p_Partition.Sha1)) ? p_Superbundle.Fingerprint : ""));
+                    p_Superbundle.IsComplete(s_Stored.Headers) ? p_Superbundle.Fingerprint : ""));
 
                 return new Snapshot(s_Stored, SourcesKey(s_Stored.Game, s_Sources));
             }
@@ -429,6 +463,7 @@ namespace RimeLib.Cmd
                 Stored = p_Stored;
                 SourcesKey = p_SourcesKey;
 
+                var s_Ground = p_Stored.Superbundles.SelectMany(p_S => p_S.GroundTextures ?? []).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 var s_Items = new Dictionary<string, (CatalogItem Item, SortedSet<string> Hashes)>(StringComparer.OrdinalIgnoreCase);
                 foreach (var s_Superbundle in p_Stored.Superbundles)
                 {
@@ -439,7 +474,8 @@ namespace RimeLib.Cmd
 
                         if (!s_Items.TryGetValue(s_Partition.Name, out var s_Entry))
                         {
-                            s_Entry = (new CatalogItem(s_Partition.Name, s_Header.Type, CategoryOf(s_Header.Type), s_Header.Id, s_Superbundle.Name,
+                            var s_Category = s_Ground.Contains(s_Partition.Name) ? c_GroundTextures : CategoryOf(s_Header.Type);
+                            s_Entry = (new CatalogItem(s_Partition.Name, s_Header.Type, s_Category, s_Header.Id, s_Superbundle.Name,
                                     new List<string>(), ""),
                                 new SortedSet<string>(StringComparer.Ordinal));
                             s_Items.Add(s_Partition.Name, s_Entry);
@@ -483,6 +519,13 @@ namespace RimeLib.Cmd
             public string Name { get; set; } = "";
             public string Fingerprint { get; set; } = "";
             public List<StoredPartition> Partitions { get; set; } = new();
+
+            /// <summary>Null in an index from before the category for them.</summary>
+            public List<string>? GroundTextures { get; set; }
+
+            /// <summary>Whether the identities of all its contents and its ground textures were read.</summary>
+            public bool IsComplete(IReadOnlyDictionary<string, Header> p_Headers) =>
+                GroundTextures != null && Partitions.All(p_Partition => p_Headers.ContainsKey(p_Partition.Sha1));
         }
 
         private sealed class StoredPartition

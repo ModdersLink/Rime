@@ -36,13 +36,10 @@ public sealed class LayerTextureEditsRequest
 /// </summary>
 public sealed record LayerTextures(IReadOnlyList<string> Textures, IReadOnlyList<int> Layers, float Scale, double Size, IReadOnlyList<string> Shown, string Surface);
 
-/// <summary>A texture that the level loads whole. Color is false for one that holds other data, such as normals.</summary>
-public sealed record LoadedTexture(string Name, bool Color);
-
 /// <summary>A changed surface: its edits, and its database in base64 when it still has any.</summary>
 public sealed record ChangedSurface(string SurfaceKey, string Surface, IReadOnlyList<ProgramEdits> Programs, string? Data);
 
-public sealed record LayerTexturesReport(IReadOnlyList<LayerTextures> Textures, IReadOnlyList<LoadedTexture> Loaded, IReadOnlyList<ChangedSurface> Surfaces);
+public sealed record LayerTexturesReport(IReadOnlyList<LayerTextures> Textures, IReadOnlyList<string> Loaded, IReadOnlyList<ChangedSurface> Surfaces);
 
 /// <summary>
 /// The textures of the terrain layers and their sizes. The ground has one surface for each combination of layers, and each
@@ -61,7 +58,7 @@ public static class LayerTextureEdits
         IReadOnlyList<PixelProgram> Programs, IReadOnlyList<Read> Reads);
 
     /// <param name="p_Loaded">The textures that the level loads whole.</param>
-    public static LayerTexturesReport Run(IEngineMounter p_Mounter, ISurfaceCodec p_Codec, LayerTextureEditsRequest p_Request, IEnumerable<LoadedTexture> p_Loaded,
+    public static LayerTexturesReport Run(IEngineMounter p_Mounter, ISurfaceCodec p_Codec, LayerTextureEditsRequest p_Request, IEnumerable<string> p_Loaded,
         string p_Output)
     {
         var s_State = LevelTerrain.Load(p_Mounter, new TerrainRequest { Level = p_Request.Level });
@@ -101,12 +98,12 @@ public static class LayerTextureEdits
     }
 
     /// <summary>The textures by name, first the ones from the folders of the textures that the layers repeat.</summary>
-    private static List<LoadedTexture> GroundFirst(IEnumerable<LoadedTexture> p_Loaded, IReadOnlyList<GroundSurface> p_Surfaces)
+    private static List<string> GroundFirst(IEnumerable<string> p_Loaded, IReadOnlyList<GroundSurface> p_Surfaces)
     {
         static string Folder(string p_Texture) => p_Texture[..(p_Texture.LastIndexOf('/') + 1)];
 
         var s_Folders = p_Surfaces.SelectMany(p_S => p_S.Reads).Select(p_R => Folder(p_R.Texture)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return p_Loaded.OrderByDescending(p_T => s_Folders.Contains(Folder(p_T.Name))).ThenBy(p_T => p_T.Name).ToList();
+        return p_Loaded.OrderByDescending(p_T => s_Folders.Contains(Folder(p_T))).ThenBy(p_T => p_T).ToList();
     }
 
     private static GroundSurface ReadSurface(VisualTerrainDraw p_Draw, SurfaceModel p_Model)
