@@ -70,6 +70,9 @@ namespace RimeLib.Cmd
         /// <summary>How many entries to list per kind of loss.</summary>
         public int Top { get; set; } = 5;
 
+        /// <summary>The most texels a side of a converted texture may have (limit_textures); 0 for no limit.</summary>
+        public int LargestTexture { get; set; } = 2048;
+
         public sealed class TerrainPort
         {
             /// <summary>The terrain, from the target's folder, e.g. MP_Prison_Terrain_8k/MP_Prison_Terrain_8k; the source's has the same name.</summary>
@@ -158,9 +161,11 @@ namespace RimeLib.Cmd
             ReferenceExistingPartitionCommand Own(string p_Partition) => new() { Name = p_Partition, Id = TargetGame };
             SetReferenceCommand Refers(string p_Field, string p_To, string? p_Instance = null) => new() { Partition = s_Level, Field = p_Field, Target = p_To, Id = TargetGame, Instance = p_Instance };
 
-            yield return new BuildSbCommand { Name = s_Main, Engine = EngineType.Frostbite2_0, OutputPath = new DirectoryInfo(p_Output) };
+            yield return new BuildSbCommand { Name = s_Main, Engine = EngineType.Frostbite2_0, OutputPath = new DirectoryInfo(p_Output), Cas = true, Target = TargetGame };
             yield return new TranslateShadersCommand();
             yield return new SetLiveRadiosityCommand();
+            if (LargestTexture > 0)
+                yield return new LimitTexturesCommand { Size = LargestTexture };
             if (Skip.Count > 0)
                 yield return new LeaveOutCommand { Prefixes = List(Skip) };
             if (Thrown.Count > 0)
@@ -269,7 +274,7 @@ namespace RimeLib.Cmd
                 };
             yield return new AddTranslatedShadersCommand { Name = s_Shaders, TemplateId = TargetGame };
             yield return new BuildBundleContent();
-            yield return new BuildSuperbundle();
+            yield return new BuildSuperbundle { Chunks = "Win32/Chunks/" + Target[(Target.LastIndexOf('/') + 1)..] };
         }
 
         private static string List(IEnumerable<string> p_Names) => string.Join(",", p_Names);

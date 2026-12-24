@@ -15,7 +15,7 @@
 - `allAnimations`: `true` also brings the animations of the campaign and co-op, and those of faces and voices. They take 320 MB. See [Animations](#animations).
 - `assets`: partition guids that the scripts of the level need. Their content comes into the level's bundle.
 
-A member that the command does not know is refused. The report `create_level.json` is beside the request, as the output folder is the `sb` folder of a mod. It names two superbundles, and the mod mounts both: `Win32/Levels/<level>/<level>` and `Win32/Chunks/<level>` with the streamed ground. The engine looks for chunks that it streams in the lists of the superbundles, and the list of a CAS superbundle can only name chunks of the game.
+A member that the command does not know is refused. The report `create_level.json` is beside the request, as the output folder is the `sb` folder of a mod. It names the superbundles, and the mod mounts all of them: `Win32/Levels/<level>/<level>` and `Win32/Chunks/<level>` with the streamed ground. A level too large for [one file](port-level.md#size) has more. The engine looks for chunks that it streams in the lists of the superbundles, and the list of a CAS superbundle can only name chunks of the game.
 
 ## Where the content comes from
 

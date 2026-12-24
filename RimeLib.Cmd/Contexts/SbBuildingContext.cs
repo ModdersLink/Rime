@@ -9,6 +9,7 @@ using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Frostbite.Db;
 using RimeLib.IO;
+using RimeLib.Toolkit.Building;
 using RimeLib.Utils;
 
 namespace RimeLib.Cmd.Contexts
@@ -173,6 +174,9 @@ namespace RimeLib.Cmd.Contexts
         /// </summary>
         internal bool TranslateShaders { get; set; }
 
+        /// <summary>The most texels a side of a converted texture may have (limit_textures); 0 for no limit.</summary>
+        internal int LargestTexture { get; set; }
+
         /// <summary>The light at each of the source level's light probes (set_light_probes); null to leave its lighting assets out unless its radiosity is live.</summary>
         internal byte[]? LightProbes { get; set; }
 
@@ -276,6 +280,7 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<SetLightmapsCommand>();
             RegisterCommand<SetLiveRadiosityCommand>();
             RegisterCommand<ThrowMeshesCommand>();
+            RegisterCommand<LimitTexturesCommand>();
             RegisterCommand<LeaveOutCommand>();
             RegisterCommand<LetGoCommand>();
             RegisterCommand<ScatterMeshesCommand>();
@@ -365,7 +370,9 @@ namespace RimeLib.Cmd.Contexts
         /// "the cas manifest format is wrong" from "the sha1 refs do not resolve" when a cas build
         /// will not load.
         /// </param>
-        internal void Build(TextWriter p_Writer, bool p_NoCasRefs = false)
+        /// <param name="p_Chunks">The name of the superbundles for the chunks, to split what is above <paramref name="p_Limit"/> (see <see cref="SplitOutput"/>); null to write one.</param>
+        /// <returns>The superbundles written.</returns>
+        internal IReadOnlyList<string> Build(TextWriter p_Writer, bool p_NoCasRefs = false, string? p_Chunks = null, long p_Limit = SplitOutput.c_Limit)
         {
             if (m_Builder.Cas() && p_NoCasRefs)
             {
@@ -374,8 +381,24 @@ namespace RimeLib.Cmd.Contexts
             // A cas build gets a catalog membership probe, so a noncas source can ship as a bare sha1 ref whenever
             // the player's own catalog already holds the identical stored frame.
             var s_Catalog = p_NoCasRefs ? null : Target?.Game;
-            foreach (var s_Warning in RimeLib.Toolkit.Building.SuperbundleOutput.Write(m_Builder, m_OutPath, m_SbName, s_Catalog))
-                p_Writer.WriteLine($"Warning: {s_Warning}");
+            if (string.IsNullOrEmpty(p_Chunks))
+            {
+                Warn(SuperbundleOutput.Write(m_Builder, m_OutPath, m_SbName, s_Catalog));
+                return [m_SbName];
+            }
+
+            var s_Result = SplitOutput.Write(m_Builder, m_OutPath, m_SbName, p_Chunks, s_Catalog, p_Limit);
+            Warn(s_Result.Warnings);
+            foreach (var s_Name in s_Result.Superbundles)
+                p_Writer.WriteLine(FormattableString.Invariant($"SUPERBUNDLE {s_Name}: {new FileInfo(Path.Join(m_OutPath, s_Name + ".sb")).Length / 1e6:0.0} MB"));
+            p_Writer.WriteLine(FormattableString.Invariant($"{s_Result.Bytes / 1e6:0.0} MB in {s_Result.Superbundles.Count} superbundles, none with a file above {p_Limit / 1048576} MB."));
+            return s_Result.Superbundles;
+
+            void Warn(IEnumerable<string> p_Warnings)
+            {
+                foreach (var s_Warning in p_Warnings)
+                    p_Writer.WriteLine($"Warning: {s_Warning}");
+            }
         }
 
         internal bool Cas()

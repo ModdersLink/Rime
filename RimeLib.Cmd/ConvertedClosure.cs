@@ -891,12 +891,23 @@ namespace RimeLib.Cmd
             private (byte[], byte[]?, IReadOnlyList<(GUID, IChunkObject)>) Texture(string p_Name, string p_Target, IResourceVariant p_Variant)
             {
                 var (_, s_Fitted) = MountedTextures.Fit(m_Closure.m_Mounter, p_Name, p_Variant.ReadAll(), TextureFrom, TextureTo,
-                    TextureGroups);
-                var s_Written = TextureTo.Encode(s_Fitted, p_Target);
+                    TextureGroups, m_Closure.m_Sb.LargestTexture);
                 if (s_Fitted.ChunkId == GUID.Empty)
-                    return (s_Written.Header, s_Written.Meta, []);
+                {
+                    var s_Whole = TextureTo.Encode(s_Fitted, p_Target);
+                    return (s_Whole.Header, s_Whole.Meta, []);
+                }
 
-                return (s_Written.Header, s_Written.Meta, [(s_Fitted.ChunkId, Chunk(s_Fitted.ChunkId, s_Written.Chunk.Length > 0 ? s_Written.Chunk : null, p_Target))]);
+                // The engine takes a chunk for compressed by its id alone. The source leaves some large ones uncompressed.
+                var s_Source = s_Fitted.ChunkId;
+                if (!s_Source.HasCompressionFlag())
+                {
+                    s_Fitted.ChunkId = new GUID(s_Source.ToString());
+                    s_Fitted.ChunkId.SetCompressionFlag(true);
+                }
+
+                var s_Written = TextureTo.Encode(s_Fitted, p_Target);
+                return (s_Written.Header, s_Written.Meta, [(s_Fitted.ChunkId, Chunk(s_Source, s_Written.Chunk.Length > 0 ? s_Written.Chunk : null, p_Target))]);
             }
 
             /// <summary>

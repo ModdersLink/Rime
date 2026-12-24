@@ -58,8 +58,9 @@ namespace RimeLib.Cmd.Commands.Game
                     s_Mounter.MountStandaloneSuperbundle(s_Superbundle, Path.Combine(s_Root, s_Superbundle + ".sb"), true).GetAwaiter().GetResult();
                 }
 
-                RunSteps(p_Base, Steps(s_Report, s_Prefabs, s_Ground, s_Assets, s_Id, s_Engine, p_Output, p_Request.AllAnimations), p_Writer);
-                return s_Report with { Seconds = System.Math.Round(s_Watch.Elapsed.TotalSeconds, 1) };
+                var s_Written = RunSteps(p_Base, Steps(s_Report, s_Prefabs, s_Ground, s_Assets, s_Id, s_Engine, p_Output, p_Request.AllAnimations), p_Writer);
+                var s_Superbundles = s_Written.Concat(s_Report.Superbundles.Skip(1)).ToArray();
+                return s_Report with { Superbundles = s_Superbundles, Files = NewLevelReport.FilesOf(s_Superbundles), Seconds = System.Math.Round(s_Watch.Elapsed.TotalSeconds, 1) };
             }
             finally
             {
@@ -68,10 +69,12 @@ namespace RimeLib.Cmd.Commands.Game
             }
         }
 
-        private static void RunSteps(BaseContext p_Base, IEnumerable<Command> p_Steps, TextWriter p_Writer)
+        /// <summary>Runs them; the superbundles they wrote.</summary>
+        private static IReadOnlyList<string> RunSteps(BaseContext p_Base, IEnumerable<Command> p_Steps, TextWriter p_Writer)
         {
             using var s_Cache = PartitionCache.Begin();
             ExecutionContext s_Context = p_Base;
+            IReadOnlyList<string> s_Written = [];
 
             foreach (var s_Step in p_Steps)
             {
@@ -80,7 +83,11 @@ namespace RimeLib.Cmd.Commands.Game
                 if (!s_Step.Execute(ref s_Context, p_Writer))
                     throw new BuildException(BuildError.Unsupported, $"{CommandUtils.GetCommandName(s_Step.GetType())} failed, see the log.");
                 p_Writer.WriteLine($"  took {s_Watch.Elapsed.TotalSeconds:0.0} s");
+                if (s_Step is BuildSuperbundle s_Build)
+                    s_Written = s_Build.Written;
             }
+
+            return s_Written;
         }
 
         private static IEnumerable<Command> Steps(NewLevelReport p_Level, IReadOnlyDictionary<string, IReadOnlyList<string>> p_Prefabs, LevelGround p_Ground, IReadOnlyList<string> p_Assets, int p_Id, EngineType p_Engine, string p_Output, bool p_AllAnimations)
@@ -133,7 +140,7 @@ namespace RimeLib.Cmd.Commands.Game
             yield return new AddShaderTexturesCommand { Name = s_Shaders, Partition = "*", Id = p_Id };
             yield return new DeriveRegistryContainerCommand { Partition = s_Level, Id = p_Id };
             yield return new BuildBundleContent();
-            yield return new BuildSuperbundle();
+            yield return new BuildSuperbundle { Chunks = $"Win32/Chunks/{p_Level.Level[(p_Level.Level.LastIndexOf('/') + 1)..]}_Mips" };
         }
     }
 }

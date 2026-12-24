@@ -248,6 +248,21 @@ public class HkPhysicsBuilderTest
     }
 
     [Fact]
+    public void InstancesWhoseScalesDifferOnlyByRoundingShareTheirShapes()
+    {
+        var s_Leaves = new[] { 0.90466f, 0.90466005f, 0.9999998f, 1f, 0.91f }.Select((p_Scale, i) => new hkpCollisionShape
+        {
+            Kind = "box", HalfExtents = Vector3.One, Offset = 64,
+            Instance = new hkpShapeInstance { Index = i, FirstPart = i, PartCount = 1, Placement = hkpPlacement.FromQsTransform(new Vector3(i * 20, 0, 0), Quaternion.Identity, new Vector3(p_Scale)) },
+        }).ToList();
+
+        var s_Children = ((HkpExtendedMeshShape)((HkpMoppBvTreeShape)Only(s_Leaves)).Child!).ShapesSubparts.Select(p_S => p_S.ChildShapes[0]).ToList();
+        Assert.Same(s_Children[0], s_Children[1]);
+        Assert.Same(s_Children[2], s_Children[3]);
+        Assert.Equal(3, s_Children.Distinct().Count());
+    }
+
+    [Fact]
     public void SharesTheChildShapesOfInstancesInAnExtendedMesh()
     {
         var s_Members = Enumerable.Range(0, 3).Select(p_I => new hkpShapeInstance

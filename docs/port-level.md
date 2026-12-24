@@ -20,14 +20,28 @@ The arguments of `port_level` are:
 | --- | --- |
 | Source | The BF4 level to convert |
 | Template | The BF3 level to take what BF4 has no counterpart of from: the game mode, UI, settings and weapons |
-| Output | The folder to write to; the superbundle goes to `Win32/Levels/<level>/<level>` in it. Choose one outside the games |
+| Output | The folder to write to; the superbundles go to `Win32/Levels/<level>/<level>` and `Win32/Chunks/<level>` in it (see [Size](#size)). Choose one outside the games |
 | List | Optional. `true` only lists the commands |
 | Mode | Optional. The game mode, such as `ConquestLarge`; `TeamDeathmatch` by default. The source needs to have it, and the template or another BF3 level |
 | Setup | Optional. The BF3 prefab to set the mode up by, or the sub-world to build it from (`levels/mp_011/conquest_large`), if the one found is not it |
+| All animations | Optional. Only for Bad Company 2, see below |
+| Mod | Optional. The name of a Venice Unleashed mod to make of the output folder: its description, and a script that adds the level to the game's list and mounts all its superbundles, which go into the folder `sb` |
+| Title | Optional. What that mod calls the level in the game |
+| Largest texture | Optional. The most texels a side of a converted BF4 texture may have: 2048 by default, `-1` for no limit |
 
 To see or change a single step, list the commands, copy them into a file after the two `mount_game` lines and run that.
 
 Operation Locker takes about 4 minutes and 9 GB of memory the first time (Linux, 8 processors). Later builds take the translated shaders from the cache and need 1 to 2 minutes and 7 GB. A build also keeps about 4 GB in `rime-*.tmp` files in the temporary folder, which it deletes at the end.
+
+## Size
+
+A stock Venice Unleashed client keeps each file of a mod in memory in one piece while it downloads it. It is a 32-bit program whose menu leaves one free block of under 900 MB, so a level in one file of 2 GB sends it back to the menu without a message. `port_level` and `create_level` therefore write no file above 200 MB, and stop with an error if one is all the same:
+
+- The game's own content is stored as references into its catalogs, not as copies.
+- Of a new texture's chunk, a bundle holds only the mips that the engine loads with it, from the one its header names on. The whole chunk is stored once, for all bundles, in `Win32/Chunks/<level>`. The game's own levels are made the same way. The large mips are then loaded only where they are seen, rather than with the level.
+- What one file has no room for goes into `Win32/Chunks/<level>_2` and on, and bundles into `Win32/Levels/<level>/<level>_2` and on. One bundle cannot be split.
+
+The log lists the superbundles with their sizes. A mod has to name all of them in its `mod.json` and mount all but the first when the level loads. The game waits forever for a chunk in one that is not mounted, and for a mounted superbundle that `mod.json` does not name. Give the `Mod` argument to have this written.
 
 ## What it reads
 
@@ -72,14 +86,14 @@ mount_game "D:/Games/Battlefield 3" Frostbite2_0 true
 port_level levels/mp_006cq levels/mp_subway/mp_subway "D:/out"
 ```
 
-It has been used on one level so far: Arica Harbor (`mp_006cq`). An earlier build of it loaded on a Venice Unleashed server, where a player could spawn and move about; the light, ground, water and map described here have been read back, but not seen in the game yet.
+It has been used on one level so far: Arica Harbor (`mp_006cq`). It loads on a stock Venice Unleashed server and client, where a player can spawn and move about in the light, ground, water and map described here.
 
 BC2's formats are too far from BF3's to convert one by one. [`ILevelSource`](../RimeLib.Toolkit/Authoring/ImportedLevel.cs) reads the level into an `ImportedLevel`, which has no engine's terms, and the steps of [`create_level`](new-level.md) make a level with it. The template only says which mounted game to build for. The mode is `ConquestSmall0` unless another one is given, by the name of the map list.
 
 | What | How it is converted |
 | --- | --- |
 | Terrain | The heights of all tiles to the horizon, 4 km for Arica Harbor, with a sample each metre |
-| Ground | Each layer of the source goes to one of the layers of Operation Firestorm's terrain: base, grass, rock, loose or paved. They get textures of the source, and a tint gives each place the source's colour. The log shows the shares |
+| Ground | Each layer of the source goes to one of the layers of Operation Firestorm's terrain: base, grass, rock, loose or paved. They get textures of the source, and a tint gives each place the colour that the source's own terrain shader gives it, which [`GroundShader`](../RimeLib.Toolkit.Frostbite1_5/GroundShader.cs) runs. The log shows the shares |
 | Roads | Decals on the ground, or above it for a bridge, with a paved and a dirt road shader and the texture that most roads of the kind have |
 | Water | The level surface of the source, drawn with the sea of Kharg Island |
 | Light, sky and fog | Those of the weather state that the level starts with, in a copy of Operation Firestorm's visual environment. The sky with its clouds is baked into a panorama. There is no baked indirect light: shade is lit by the sky and ground colours alone, so interiors are as light as shade outdoors |

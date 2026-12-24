@@ -42,14 +42,16 @@ namespace RimeLib.Cmd
         /// Both have the source chunk's texels only where the fit needs them. Without them the source
         /// chunk ships as it is.
         /// </summary>
+        /// <param name="p_Largest">The most texels a side of the fitted one may have, whose larger mips it is without; 0 for no limit.</param>
         public static (TextureImage Source, TextureImage Fitted) Fit(IEngineMounter p_Mounter, string p_Name, byte[] p_Header,
-            ITextureCodec p_From, ITextureCodec p_To, IReadOnlyCollection<string> p_Groups)
+            ITextureCodec p_From, ITextureCodec p_To, IReadOnlyCollection<string> p_Groups, int p_Largest = 0)
         {
             var s_Source = p_From.Decode(p_Name, p_Header, Array.Empty<byte>());
-            if (TextureConversion.NeedsData(s_Source, p_From, p_To))
+            var s_Large = s_Source.LargeMips(p_Largest);
+            if (s_Large > 0 || TextureConversion.NeedsData(s_Source, p_From, p_To))
                 s_Source = p_From.Decode(p_Name, p_Header, WholeChunk(p_Mounter, s_Source.ChunkId).ReadAll());
 
-            var s_Fitted = TextureConversion.ToFormats(s_Source, p_To.Formats).Copy();
+            var s_Fitted = TextureConversion.ToFormats(s_Source, p_To.Formats).WithoutMips(s_Large);
             s_Fitted.Group = TextureConversion.ToGroups(s_Source.Group, p_Groups);
             // An on-demand texture streams from a pool the target creates only for its own such textures.
             s_Fitted.Options &= ~TextureOptions.OnDemandLoaded;
