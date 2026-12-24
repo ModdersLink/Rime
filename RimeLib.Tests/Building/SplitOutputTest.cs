@@ -129,6 +129,21 @@ public sealed class SplitOutputTest : IDisposable
         }
     }
 
+    [Fact]
+    public void WhatTheGameReadsBeforeAModCanMountStaysInTheFirst()
+    {
+        var s_Builder = SuperbundleBuilder.Create(EngineType.Frostbite2_0, c_Level, true);
+        foreach (var (s_Name, s_Size) in new[] { ("", 90_000), ("/../Content", 100_000), ("/../ConquestLarge", 90_000), ("_loading_music", 50_000), ("_uiloadingmp", 50_000) })
+            s_Builder.WithBundle(BundleBuilder.Create(c_Level + s_Name).WithPartition("yard/" + s_Size + s_Name.Trim('/', '.'), new MemoryObject(Noise(s_Size, s_Name.Length))).Build());
+
+        Assert.Equal([c_Level, c_Level + "_2"], SplitOutput.Write(s_Builder, m_Folder, c_Level, c_Chunks, null, 250_000).Superbundles);
+        var s_First = new EngineMounter();
+        s_First.MountStandaloneSuperbundle(c_Level, Path.Join(m_Folder, c_Level + ".sb"), true).GetAwaiter().GetResult();
+        Assert.Contains("yard/50000_loading_music", s_First.GetPartitions().Keys);
+        Assert.Contains("yard/50000_uiloadingmp", s_First.GetPartitions().Keys);
+        Assert.Contains("yard/90000", s_First.GetPartitions().Keys);
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData(new byte[0])]
