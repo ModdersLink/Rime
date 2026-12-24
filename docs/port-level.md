@@ -95,6 +95,8 @@ port_level levels/mp_006cq levels/mp_subway/mp_subway "D:/out"
 
 Arica Harbor (`mp_006cq`) has been played on a stock Venice Unleashed server and client: a player can spawn and move about in the light, ground, water and map described here. What it had no version of then is marked "not played yet".
 
+A level whose name the target game has too gets `BC2_` in front, so Panama Canal is `BC2_MP_001`.
+
 The reader takes all Conquest levels of the game: `mp_001`, `mp_003`, `mp_005`, `mp_006cq`, `mp_007`, `mp_008cq`, `mp_009cq` and `mp_012cq`. Only Arica Harbor and Panama Canal (`mp_001`) have been built. `mp_002` and `mp_004` have no Conquest and are refused.
 
 BC2's formats are too far from BF3's to convert one by one. [`ILevelSource`](../RimeLib.Toolkit/Authoring/ImportedLevel.cs) reads the level into an `ImportedLevel`, which has no engine's terms, and the steps of [`create_level`](new-level.md) make a level with it. The template only says which mounted game to build for. The mode is `ConquestSmall0` unless another one is given, by the name of the map list.
