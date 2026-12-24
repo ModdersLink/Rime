@@ -17,6 +17,9 @@ public interface IShaderBindings : IEngineInterface
     /// </summary>
     IReadOnlyList<InstanceRef?> MeshShaders(DatabasePartitionBase p_Partition);
 
+    /// <summary>The name a shader of the partition has, which the engine finds its solutions by. It need not be the partition's.</summary>
+    string? ShaderName(DatabasePartitionBase p_Partition, InstanceRef p_Shader);
+
     /// <summary>The materials of the partition's mesh asset, in the order its mesh's subsets index them.</summary>
     IReadOnlyList<InstanceRef> MeshMaterials(DatabasePartitionBase p_Partition);
 
