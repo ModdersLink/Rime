@@ -59,6 +59,14 @@ public static class TextureFile
         if (s_Texels.Length != s_Image.DataSize(c_RowAlignment))
             throw new InvalidDataException($"The texture {p_Name} has {s_Texels.Length} bytes of texels, not {s_Image.DataSize(c_RowAlignment)}.");
         s_Image.Data = s_Image.RealignRows(s_Texels, c_RowAlignment, 1);
+
+        // The engine keeps blue first.
+        if (s_Image.Format == TexturePixelFormat.Argb8888)
+        {
+            for (var i = 0; i < s_Image.Data.Length; i += 4)
+                (s_Image.Data[i], s_Image.Data[i + 2]) = (s_Image.Data[i + 2], s_Image.Data[i]);
+        }
+
         return s_Image;
     }
 }
