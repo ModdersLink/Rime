@@ -123,6 +123,8 @@ public sealed class SplitOutputTest : IDisposable
                 Assert.Equal(s_Data[131_072..], s_Slice.ReadAll());
                 if (!p_Compressed)
                     Assert.Equal((uint)s_Data.Length, s_Slice.GetRangeEnd());
+                else if (p_Cas)
+                    Assert.Equal((uint)Stored(s_Slice), s_Slice.GetRangeEnd());
             }
         }
     }
@@ -181,6 +183,13 @@ public sealed class SplitOutputTest : IDisposable
         Assert.Contains("'THE BOSS\\' YARD'", s_Script);
         Assert.DoesNotContain("@", s_Script);
         Assert.Throws<BuildException>(() => new LevelMod("../x", "Levels/Yard/Yard", "", [], []).Write(m_Folder));
+    }
+
+    /// <summary>How many bytes the blocks of a compressed chunk take. The engine waits for a range that ends anywhere else.</summary>
+    private static int Stored(IReadableObject p_Chunk)
+    {
+        using var s_Reader = p_Chunk.GetReader();
+        return ((s_Reader as ZlibRimeReader ?? s_Reader.BaseStream as ZlibRimeReader)!).GetRawBytes().Length;
     }
 
     private static byte[] Noise(int p_Size, int p_Seed)

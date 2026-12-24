@@ -150,6 +150,8 @@ namespace RimeLib.Cmd.Commands.Base
                     p_Source.MountSuperbundle(s_Superbundle, true).GetAwaiter().GetResult();
 
                 var s_Level = s_Reader.Read(p_Source, Source.ToLowerInvariant(), p_Writer);
+                if (p_Target.TryGetPartition($"levels/{s_Level.Name}/{s_Level.Name}".ToLowerInvariant(), out _))
+                    s_Level = s_Level with { Name = s_Reader.Prefix + s_Level.Name };
                 p_Writer.WriteLine($"{s_Level.Name}: {s_Level.Models.Count} models, {s_Level.Placements.Count} placed, {s_Level.Setup.Flags.Length} flags, {s_Level.Ground.Size} m of ground.");
                 foreach (var s_Note in s_Level.Notes)
                     p_Writer.WriteLine($"Not converted: {s_Note}.");
