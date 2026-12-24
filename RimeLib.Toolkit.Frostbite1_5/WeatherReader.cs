@@ -35,13 +35,17 @@ public static class WeatherReader
         var s_Sky = Sky(Part("Sky"), s_ToSun);
         var s_Clouds = Clouds(p_Content, s_System, s_Weather, Part("Clouds"), p_Texture);
 
+        // The sky that indirect light comes from lights the shade too.
+        var s_Top = Color(s_Light, "TopColor") * s_Light.Float("TopColorIntensity");
+        var s_Shade = s_Top + Color(s_Light, "EnlightenSkyColor") * s_Light.Float("EnlightenSkyColorIntensity");
+
         return new ImportedEnvironment
         {
             ToSun = s_ToLight,
             SunColor = Color(s_Light, "KeyColor") * s_Light.Float("KeyColorIntensity"),
-            // The sky that indirect light comes from lights the shade too.
-            SkyColor = Color(s_Light, "TopColor") * s_Light.Float("TopColorIntensity") + Color(s_Light, "EnlightenSkyColor") * s_Light.Float("EnlightenSkyColorIntensity"),
-            GroundColor = Color(s_Light, "BottomColor") * s_Light.Float("BottomColorIntensity"),
+            SkyColor = s_Shade,
+            // The ground throws back as much of the added light as of the rest, or ceilings and undersides stay dark.
+            GroundColor = Color(s_Light, "BottomColor") * s_Light.Float("BottomColorIntensity") * (s_Top.Length() > 0 ? s_Shade.Length() / s_Top.Length() : 1),
             SunDiscSize = s_Sun.Float("Size"),
             SunDiscColor = Color(s_Sun, "Color") * s_Sun.Float("Gain") * s_Sun.Float("Gain"),
             Haze = s_Sky,

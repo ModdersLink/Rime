@@ -73,7 +73,7 @@ static class LevelLight
         s_Fog.FogColorEnable = false;
         (s_Fog.TransparencyFadeStart, s_Fog.TransparencyFadeEnd, s_Fog.TransparencyFadeClamp) = (p_Source.TransparentFog.X, p_Source.TransparentFog.Y, p_Source.TransparentFog.Z);
 
-        p_Log.WriteLine($"Sun {s_Light.SunRotationY:0.0} degrees high at {s_Light.SunRotationX:0.0}, light {p_Source.SunColor:0.00}, shade {p_Source.SkyColor:0.00}, " +
+        p_Log.WriteLine($"Sun {s_Light.SunRotationY:0.0} degrees high at {s_Light.SunRotationX:0.0}, light {p_Source.SunColor:0.00}, shade {p_Source.SkyColor:0.00} from above and {p_Source.GroundColor:0.00} from below, " +
                         $"sky up to {s_Brightness:0.00}, exposure {s_Tonemap.MinExposure:0.00} to {s_Tonemap.MaxExposure:0.00}, fog at most {s_Error:0.000} off its curve.");
 
         CtrRef<TextureAsset> Texture(TextureImage p_Image)
