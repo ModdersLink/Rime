@@ -31,6 +31,9 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
     /// <summary>How often the shader of a paved road repeats its texture for each metre of the coordinate along it.</summary>
     const float c_PavedRepeat = 1.8f;
 
+    /// <summary>The mask of wear in the shader of each road, over which it darkens the road.</summary>
+    const string c_PavedWear = c_Textures + "T_Road_RGBM", c_DirtWear = "Levels/MP_007/Textures/MP_007_Road_RGBM";
+
     /// <summary>What the shaders multiply the layers by that take only the brightness of their texture, and the grass.</summary>
     static readonly Vector3 s_BaseTint = new(0.789f, 0.707f, 0.617f), s_LooseTint = new(1.218f, 0.981f, 0.738f), s_PavedTint = new(0.75f, 0.718f, 0.836f);
     const float c_GrassTint = 0.666f;
@@ -193,7 +196,7 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
         {
             // One shader draws all roads of a kind, so they have the texture that most of them have.
             var s_Texture = p_Level.Texture(s_Same.GroupBy(p_D => p_D.Texture).MaxBy(p_G => p_G.Sum(p_D => p_D.Indices.Length))!.Key);
-            Add(s_Same.Key == DecalKind.PavedRoad ? c_PavedRoad : c_DirtRoad, s_Same.Key == DecalKind.PavedRoad ? Colored(s_Texture) : Edged(s_Texture, Stock(c_DirtRoad)));
+            Add(s_Same.Key == DecalKind.PavedRoad ? c_PavedRoad : c_DirtRoad, s_Same.Key == DecalKind.PavedRoad ? Paved(s_Texture) : Dirt(s_Texture));
         }
 
         // The paved roads have no lines and no cracks over them.
@@ -260,11 +263,27 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
         });
     }
 
-    /// <summary>The colour of one texture with the alpha of another, which fades a road out at its sides.</summary>
-    static TextureImage Edged(TextureImage p_Color, TextureImage p_Alpha)
+    /// <summary>The texture that the shader of a paved road shows with the colours of another one.</summary>
+    TextureImage Paved(TextureImage p_Color)
     {
-        var (s_Color, s_Alpha) = (new TextureSampler(p_Color), new TextureSampler(p_Alpha));
-        return Painted(s_Color.Width, s_Color.Height, (u, v) => s_Color.Linear(u, v) with { W = s_Alpha.Raw(u, v).W });
+        const float c_Shown = 0.384f, c_Wear = 0.724f;
+        return Tinted(p_Color, new Vector3(1 / (c_Shown * float.Lerp(1, Raw(new TextureSampler(Stock(c_PavedWear))).Z, c_Wear))));
+    }
+
+    /// <summary>The same for a dirt road, with the alpha of the game's own, which fades a road out at its sides.</summary>
+    TextureImage Dirt(TextureImage p_Color)
+    {
+        const float c_Contrast = 0.513f, c_Wear = 0.682f;
+        var s_Worn = float.Lerp(1, 2 * Raw(new TextureSampler(Stock(c_DirtWear))).Y, c_Wear);
+        var (s_Color, s_Alpha) = (new TextureSampler(p_Color), new TextureSampler(Stock(c_DirtRoad)));
+        return Painted(s_Color.Width, s_Color.Height, (u, v) =>
+        {
+            var s_Texel = s_Color.Linear(u, v);
+            return new Vector4(Before(s_Texel.X), Before(s_Texel.Y), Before(s_Texel.Z), s_Alpha.Raw(u, v).W);
+        });
+
+        // The shader moves a colour towards its square before the wear.
+        float Before(float p_Shown) => (c_Contrast - 1 + MathF.Sqrt((1 - c_Contrast) * (1 - c_Contrast) + 4 * c_Contrast * MathF.Min(p_Shown / s_Worn, 1))) / (2 * c_Contrast);
     }
 
     static TextureImage Solid(byte p_Red, byte p_Green, byte p_Blue)
