@@ -13,11 +13,17 @@
     <Configurations>Release;Debug</Configurations>
     <!-- Each session runs its commands only a few times. Measuring the code for a later optimization then costs more than it gains. -->
     <TieredPGO>false</TieredPGO>
+    <!-- Collections beside the work keep hundreds of megabytes more. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
 
   <ItemGroup>
     <!-- Without this, code that runs often stays slow until no new code has started for 0.1 s, which is seconds in the first commands. -->
     <RuntimeHostConfigurationOption Include="System.Runtime.TieredCompilation.CallCountingDelayMs" Value="0" />
+    <!-- Larger objects are only freed by a full collection, and most buffers live shortly. -->
+    <RuntimeHostConfigurationOption Include="System.GC.LOHThreshold" Value="16777216" />
+    <!-- With more, the collector's threads mostly wait for each other. -->
+    <RuntimeHostConfigurationOption Include="System.GC.MaxHeapCount" Value="16" />
   </ItemGroup>
 
   <ItemGroup>
