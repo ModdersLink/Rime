@@ -679,6 +679,19 @@ public class DerivedFieldsTest
         Assert.Equal([(0f, 0f, 0f), (1f, 2f, 3f)], s_Tree.BasePoseTranslations.Select(p_T => (p_T.x, p_T.y, p_T.z)));
     }
 
+    /// <summary>The top of MP_Siege's ForestTree_L_03, whose crown BF3 threw 30 m away, and a tree as soft as BF3's own.</summary>
+    [Theory]
+    [InlineData(9.6f, 2.79f)]
+    [InlineData(2, 2)]
+    public void SoftensATreeThatWouldNotHoldStill(float p_Stiffness, float p_Expected)
+    {
+        var s_Tree = new fb.VegetationTreeEntityData { Hierarchy = { -1, 0, 1, 2 }, StemBoneCount = 3, StemStiffness = p_Stiffness, StemStiffnessSpread = 1, WindStem = p_Stiffness, BreakableJointThreshold = 0.25f };
+        foreach (var s_Length in new[] { 0, 0.1f, 2.35f, 6.32f })
+            s_Tree.BasePoseTransforms.Add(new fb.LinearTransform { trans = new fb.Vec3 { y = s_Length } });
+        new DerivedFields().Derive(Own("tree", Id(50), s_Tree), new ConversionReport());
+        Assert.Equal((p_Expected, p_Expected), (MathF.Round(s_Tree.StemStiffness, 2), MathF.Round(s_Tree.WindStem, 2)));
+    }
+
     /// <summary>MP_Siege has such boxes in prefabs, whose objects BF3 numbers without a gap; what holds no objects gets none.</summary>
     [Fact]
     public void PlacesCollisionInAPrefab()
