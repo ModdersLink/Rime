@@ -151,7 +151,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             var s_External = s_Reread.Instances.Where(p_I => p_I != null)
                 .SelectMany(p_I => AnalyzeRegistryCommand.References(p_I, p_I.GetType().Name, 0))
                 .Select(p_R => p_R.Ref.PartitionGuid).Where(p_G => p_G != s_Reread.PartitionGuid).Distinct()
-                .Select(p_G => s_Mounter.TryGetPartitionByGuid(p_G, out var s_N, out _) ? s_N.ToLowerInvariant() : p_G.ToString()).OrderBy(p_N => p_N).ToList();
+                .Select(p_G => s_Mounter.TryGetPartitionByGuid(p_G, out var s_N, out _) ? s_N.ToLowerInvariant() : p_G.ToString()).OrderBy(p_N => p_N, StringComparer.Ordinal).ToList();
             foreach (var s_Reference in s_External)
                 p_Writer.WriteLine($"GRID-REF: {s_Reference}");
 

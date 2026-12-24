@@ -38,17 +38,22 @@ namespace RimeLib.Cmd
         {
             var s_Walk = new DrawnShaders(p_Mounter, p_Reader, p_IsShader);
             var s_Own = new List<DatabasePartitionBase>();
-            foreach (var (s_Name, s_Variant) in BundlePartitionVariant.All(p_Bundle))
+            foreach (var s_Partition in BundlePartitionVariant.All(p_Bundle).ToList().AsParallel().AsOrdered().Select(p_P => Parsed(p_P.Key, p_P.Value)).OfType<DatabasePartitionBase>())
+            {
+                s_Walk.m_Partitions[s_Partition.PartitionGuid] = s_Partition;
+                s_Own.Add(s_Partition);
+            }
+
+            DatabasePartitionBase? Parsed(string p_Name, IObjectVariant p_Variant)
             {
                 try
                 {
-                    var s_Partition = PartitionCache.Parse(s_Walk.m_Converter, s_Name, s_Variant);
-                    s_Walk.m_Partitions[s_Partition.PartitionGuid] = s_Partition;
-                    s_Own.Add(s_Partition);
+                    return PartitionCache.Parse(p_Reader, p_Name, p_Variant);
                 }
                 catch (Exception)
                 {
                     // An unparsable partition draws nothing here.
+                    return null;
                 }
             }
 

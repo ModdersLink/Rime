@@ -1,8 +1,10 @@
 using System;
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using RimeLib.Animation.Frostbite;
 using RimeLib.Cmd.Contexts;
 using RimeLib.Content.Building;
@@ -13,6 +15,7 @@ using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Frostbite.Db;
 using RimeLib.Havok;
+using RimeLib.IO;
 using RimeLib.Mesh.Sets;
 using RimeLib.Shader;
 using RimeLib.Shader.Authoring;
@@ -134,7 +137,7 @@ namespace RimeLib.Cmd
             p_Roots = p_Roots.ToList();
             var s_Parsed = new Dictionary<string, DatabasePartitionBase>(StringComparer.OrdinalIgnoreCase);
             var s_Seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var s_Queue = new Queue<string>(p_Roots.Select(p_R => p_R.ToLowerInvariant()));
+            var s_Next = p_Roots.Select(p_R => p_R.ToLowerInvariant()).ToList();
             var s_Resources = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var s_Chunks = new Dictionary<GUID, string>();
             var s_Unresolved = new List<string>();
@@ -145,62 +148,62 @@ namespace RimeLib.Cmd
             m_Sb.SharedConversionBundle ??= m_Context.BundleName;
             var s_Shares = SharesConversions;
             var s_Conversion = PartitionConversion.Between(m_Mounter.GetEngineType(), m_Sb.EngineType);
-            while (s_Queue.TryDequeue(out var s_Name))
+            while (s_Next.Count > 0)
             {
-                if (!s_Seen.Add(s_Name) || s_Earlier.ContainsKey(s_Name))
-                    continue;
+                var s_Names = s_Next.Where(p_N => s_Seen.Add(p_N) && !s_Earlier.ContainsKey(p_N)).ToList();
+                s_Next.Clear();
 
-                if (m_SkipPrefixes.Any(p_P => s_Name.StartsWith(p_P, StringComparison.OrdinalIgnoreCase))
-                    && !m_KeepPrefixes.Any(p_P => s_Name.StartsWith(p_P, StringComparison.OrdinalIgnoreCase)))
+                foreach (var (s_Name, s_References) in s_Names.AsParallel().AsOrdered().Select(p_N => (p_N, Scan(p_N))))
                 {
-                    s_Skipped++;
-                    if (m_TargetOwnPrefixes.Any(p_P => s_Name.StartsWith(p_P, StringComparison.OrdinalIgnoreCase)) && TargetOwn(s_Name) is { } s_Own)
-                        s_TargetOwn[s_Name] = s_Own;
-                    continue;
-                }
+                    if (LeavesOut(s_Name))
+                    {
+                        s_Skipped++;
+                        if (m_TargetOwnPrefixes.Any(p_P => s_Name.StartsWith(p_P, StringComparison.OrdinalIgnoreCase)) && TargetOwn(s_Name) is { } s_Own)
+                            s_TargetOwn[s_Name] = s_Own;
+                        continue;
+                    }
 
-                if (!m_Mounter.TryGetPartition(s_Name, out var s_Partition))
-                {
-                    s_Unresolved.Add($"partition {s_Name}");
-                    continue;
-                }
+                    if (s_References == null)
+                    {
+                        s_Unresolved.Add($"partition {s_Name}");
+                        continue;
+                    }
 
-                var s_References = m_Scanner.ScanPartition(s_Name, s_Partition.FirstVariant);
-                if (s_References.Parsed == null)
-                {
-                    s_Unresolved.AddRange(s_References.Problems);
-                    continue;
-                }
+                    if (s_References.Parsed == null)
+                    {
+                        s_Unresolved.AddRange(s_References.Problems);
+                        continue;
+                    }
 
-                var s_Type = s_References.Parsed.PrimaryInstance.GetType().Name;
-                if (s_ResourceAssets.TryGetValue(s_Type, out var s_Converts) && !s_Converts(m_Mounter.GetEngineType(), m_Sb))
-                {
-                    s_Skipped++;
-                    p_Log.WriteLine($"SKIP {s_Name}: a {s_Type} keeps its data in a resource that is not converted");
-                    continue;
-                }
+                    var s_Type = s_References.Parsed.PrimaryInstance.GetType().Name;
+                    if (s_ResourceAssets.TryGetValue(s_Type, out var s_Converts) && !s_Converts(m_Mounter.GetEngineType(), m_Sb))
+                    {
+                        s_Skipped++;
+                        p_Log.WriteLine($"SKIP {s_Name}: a {s_Type} keeps its data in a resource that is not converted");
+                        continue;
+                    }
 
-                if (s_Conversion.Rules.HeldByReferrers.Contains(s_Type))
-                {
-                    s_Skipped++;
-                    p_Log.WriteLine($"SKIP {s_Name}: what references a {s_Type} holds what it says");
-                    continue;
-                }
+                    if (s_Conversion.Rules.HeldByReferrers.Contains(s_Type))
+                    {
+                        s_Skipped++;
+                        p_Log.WriteLine($"SKIP {s_Name}: what references a {s_Type} holds what it says");
+                        continue;
+                    }
 
-                if (s_Type == "ShaderGraph" && RenamedInTarget(s_Name, s_References.Parsed.PartitionGuid) is { } s_Renamed)
-                {
-                    s_Skipped++;
-                    s_TargetOwn[s_Renamed] = s_References.Parsed.PartitionGuid;
-                    p_Log.WriteLine($"SKIP {s_Name}: the target has this shader as {s_Renamed}");
-                    continue;
-                }
+                    if (s_Type == "ShaderGraph" && RenamedInTarget(s_Name, s_References.Parsed.PartitionGuid) is { } s_Renamed)
+                    {
+                        s_Skipped++;
+                        s_TargetOwn[s_Renamed] = s_References.Parsed.PartitionGuid;
+                        p_Log.WriteLine($"SKIP {s_Name}: the target has this shader as {s_Renamed}");
+                        continue;
+                    }
 
-                s_Parsed[s_Name] = s_References.Parsed;
-                s_Resources.UnionWith(s_References.Resources.Where(p_R => m_Mounter.TryGetResource(p_R, out _)));
-                foreach (var s_Chunk in s_References.Chunks)
-                    s_Chunks.TryAdd(s_Chunk.Id, s_Name);
-                foreach (var s_Next in s_References.Partitions)
-                    s_Queue.Enqueue(s_Next);
+                    s_Parsed[s_Name] = s_References.Parsed;
+                    s_Resources.UnionWith(s_References.Resources.Where(p_R => m_Mounter.TryGetResource(p_R, out _)));
+                    foreach (var s_Chunk in s_References.Chunks)
+                        s_Chunks.TryAdd(s_Chunk.Id, s_Name);
+                    s_Next.AddRange(s_References.Partitions);
+                }
             }
 
             var s_Sounds = new SoundClosure(m_Mounter, s_Conversion.Rules);
@@ -307,9 +310,9 @@ namespace RimeLib.Cmd
             DropDangling(s_Converted, s_Parsed, p_Log);
 
             var s_Writer = m_Sb.Partitions.Writer;
-            foreach (var (s_Name, s_Partition) in s_Converted)
+            var s_Written = s_Converted.AsParallel().AsOrdered().Select(p_C => (p_C.Name, p_C.Partition, s_Writer.ToBytes(p_C.Partition)));
+            foreach (var (s_Name, s_Partition, s_Bytes) in s_Written)
             {
-                var s_Bytes = s_Writer.ToBytes(s_Partition);
                 var s_Target = s_Partition.Name.ToLowerInvariant();
                 if (Dump != null)
                 {
@@ -337,6 +340,13 @@ namespace RimeLib.Cmd
                 p_Log.WriteLine($"CHUNKS LEFT {s_Group.Count()} named by {s_Group.Key}/..., e.g. {s_Group.First().Value}");
             return new Result(s_Converted.Count, s_Skipped, s_Resources.Count, s_ConvertedResources, s_ChunksLeft.Count, s_Unresolved);
         }
+
+        private bool LeavesOut(string p_Name) => m_SkipPrefixes.Any(p_P => p_Name.StartsWith(p_P, StringComparison.OrdinalIgnoreCase))
+            && !m_KeepPrefixes.Any(p_P => p_Name.StartsWith(p_P, StringComparison.OrdinalIgnoreCase));
+
+        /// <summary>What a partition refers to; null for one that is left out or not mounted.</summary>
+        private AssetReferenceScanner.References? Scan(string p_Name) =>
+            !LeavesOut(p_Name) && m_Mounter.TryGetPartition(p_Name, out var s_Partition) ? m_Scanner.ScanPartition(p_Name, s_Partition.FirstVariant) : null;
 
         /// <summary>Makes each light a converted effect's source has an emitter that is only a light.</summary>
         private void LightEffects(PartitionConversion p_Conversion, List<(string Name, DatabasePartitionBase Partition)> p_Converted,
@@ -574,68 +584,98 @@ namespace RimeLib.Cmd
             var s_Added = 0;
             var s_Left = new SortedDictionary<string, int>(StringComparer.Ordinal);
 
-            foreach (var s_Name in p_Resources.Order(StringComparer.OrdinalIgnoreCase))
-            {
-                if (!m_Mounter.TryGetResource(s_Name, out var s_Resource))
-                    continue;
+            var s_Names = p_Resources.Order(StringComparer.OrdinalIgnoreCase).ToList();
+            var s_Adds = new Action[s_Names.Count];
+            Parallel.For(0, s_Names.Count, i => s_Adds[i] = Converted(s_Names[i]));
 
-                var s_Variant = s_Resource.FirstVariant;
-                var s_Type = s_Variant.GetResourceType();
-                var s_Target = Moved(s_Name);
-                try
-                {
-                    if (m_Converters.Terrain(s_Variant, s_Target.ToLowerInvariant(), p_Log) is { } s_Terrain)
-                    {
-                        if (s_Terrain.Count == 0)
-                            s_Left[s_Type.ToString()] = s_Left.GetValueOrDefault(s_Type.ToString()) + 1;
-                        foreach (var s_Converted in s_Terrain)
-                        {
-                            m_Context.AddGeneratedResource(s_Converted.Name, s_Converted.Data, s_Converted.Type, null);
-                            foreach (var (s_Id, s_Chunk) in s_Converted.Chunks ?? [])
-                                m_Context.AddChunk(s_Id, new MemoryChunk(s_Chunk, null, (int)Frostbite.Utils.HashQuick(s_Converted.Name)));
-                            p_Log.WriteLine($"RES {s_Converted.Name} ({s_Converted.Type}) <- {s_Name}");
-                            ++s_Added;
-                        }
-                        continue;
-                    }
-
-                    if (m_Converters.Light(s_Type, s_Variant, s_Target.ToLowerInvariant()) is { } s_Light)
-                    {
-                        foreach (var s_Converted in s_Light)
-                            m_Context.AddGeneratedResource(s_Converted.Name, s_Converted.Data, s_Converted.Type, s_Converted.Meta);
-                        var s_Systems = s_Light.Count(p_L => p_L.Type == ResourceType.EnlightenSystem);
-                        p_Log.WriteLine($"RES {s_Target} with {s_Light.Count - 1 - s_Systems} probe set(s){(s_Systems == 0 ? "" : $" and {s_Systems} system(s) solved live")} <- {s_Name}");
-                        s_Added += s_Light.Count;
-                        continue;
-                    }
-
-                    if (m_Converters.Convert(s_Type, s_Name, s_Target.ToLowerInvariant(), s_Variant, p_Log) is not var (s_Data, s_Meta, s_Chunks))
-                    {
-                        s_Left[s_Type.ToString()] = s_Left.GetValueOrDefault(s_Type.ToString()) + 1;
-                        m_Sb.UnconvertedResources[s_Resource.OriginalName] = s_Type;
-                        continue;
-                    }
-
-                    m_Context.AddResource(s_Target, new ReplacedResource(s_Variant, s_Data, s_Target, s_Meta));
-                    foreach (var (s_Id, s_Chunk) in s_Chunks)
-                        m_Context.AddChunk(s_Id, s_Chunk);
-                    p_Log.WriteLine(s_Target == s_Name ? $"RES {s_Name}" : $"RES {s_Target} <- {s_Name}");
-                    foreach (var s_Scaled in m_Scaled[s_Target.ToLowerInvariant()])
-                    {
-                        var (s_ScaledData, s_ScaledMeta) = m_Converters.PhysicsAt(s_Scaled.Scale, s_Target.ToLowerInvariant(), s_Variant);
-                        m_Context.AddGeneratedResource(s_Scaled.Name.ToLowerInvariant(), s_ScaledData, s_Type, s_ScaledMeta);
-                        p_Log.WriteLine($"RES {s_Scaled.Name.ToLowerInvariant()} <- {s_Name} at a scale of {s_Scaled.Scale}");
-                    }
-                    ++s_Added;
-                }
-                catch (Exception s_Ex) when (s_Ex is NotSupportedException or InvalidDataException or ArgumentException or KeyNotFoundException)
-                {
-                    p_Unresolved.Add($"resource {s_Name} not converted: {s_Ex.Message}");
-                }
-            }
+            foreach (var s_Add in s_Adds)
+                s_Add();
 
             p_Log.WriteLine($"Resources not converted yet: {string.Join(", ", s_Left.Select(p_L => $"{p_L.Value} {p_L.Key}"))}");
             return s_Added;
+
+            // Converts a resource, and returns what adds it to the bundle: many are converted at a time, and added in the order of their names.
+            Action Converted(string p_Name)
+            {
+                if (!m_Mounter.TryGetResource(p_Name, out var s_Resource))
+                    return () => { };
+
+                var s_Variant = s_Resource.FirstVariant;
+                var s_Type = s_Variant.GetResourceType();
+                var s_Target = Moved(p_Name);
+                var s_Log = new StringWriter();
+                try
+                {
+                    if (m_Converters.Terrain(s_Variant, s_Target.ToLowerInvariant(), s_Log) is { } s_Terrain)
+                        return () => AddTerrain(p_Name, s_Type, s_Terrain, s_Log);
+
+                    if (m_Converters.Light(s_Type, s_Variant, s_Target.ToLowerInvariant()) is { } s_Light)
+                        return () => AddLight(p_Name, s_Target, s_Light);
+
+                    if (m_Converters.Convert(s_Type, p_Name, s_Target.ToLowerInvariant(), s_Variant, s_Log) is not var (s_Data, s_Meta, s_Chunks))
+                    {
+                        return () =>
+                        {
+                            s_Left[s_Type.ToString()] = s_Left.GetValueOrDefault(s_Type.ToString()) + 1;
+                            m_Sb.UnconvertedResources[s_Resource.OriginalName] = s_Type;
+                        };
+                    }
+
+                    var s_New = new ReplacedResource(s_Variant, s_Data, s_Target, s_Meta);
+                    var s_Scaled = m_Scaled[s_Target.ToLowerInvariant()]
+                        .Select(p_S => (p_S.Name, p_S.Scale, Physics: m_Converters.PhysicsAt(p_S.Scale, s_Target.ToLowerInvariant(), s_Variant))).ToList();
+                    return () =>
+                    {
+                        p_Log.Write(s_Log);
+                        m_Context.AddResource(s_Target, s_New);
+                        foreach (var (s_Id, s_Chunk) in s_Chunks)
+                            m_Context.AddChunk(s_Id, s_Chunk);
+                        p_Log.WriteLine(s_Target == p_Name ? $"RES {p_Name}" : $"RES {s_Target} <- {p_Name}");
+
+                        foreach (var (s_ScaledName, s_Scale, s_Physics) in s_Scaled)
+                        {
+                            m_Context.AddGeneratedResource(s_ScaledName.ToLowerInvariant(), s_Physics.Data, s_Type, s_Physics.Meta);
+                            p_Log.WriteLine($"RES {s_ScaledName.ToLowerInvariant()} <- {p_Name} at a scale of {s_Scale}");
+                        }
+
+                        ++s_Added;
+                    };
+                }
+                catch (Exception s_Ex) when (s_Ex is NotSupportedException or InvalidDataException or ArgumentException or KeyNotFoundException)
+                {
+                    return () =>
+                    {
+                        p_Log.Write(s_Log);
+                        p_Unresolved.Add($"resource {p_Name} not converted: {s_Ex.Message}");
+                    };
+                }
+            }
+
+            void AddTerrain(string p_Name, ResourceType p_Type, IReadOnlyList<ConvertedTerrainResource> p_Terrain, StringWriter p_TerrainLog)
+            {
+                p_Log.Write(p_TerrainLog);
+                if (p_Terrain.Count == 0)
+                    s_Left[p_Type.ToString()] = s_Left.GetValueOrDefault(p_Type.ToString()) + 1;
+
+                foreach (var s_Converted in p_Terrain)
+                {
+                    m_Context.AddGeneratedResource(s_Converted.Name, s_Converted.Data, s_Converted.Type, null);
+                    foreach (var (s_Id, s_Chunk) in s_Converted.Chunks ?? [])
+                        m_Context.AddChunk(s_Id, new MemoryChunk(s_Chunk, null, (int)Frostbite.Utils.HashQuick(s_Converted.Name)));
+                    p_Log.WriteLine($"RES {s_Converted.Name} ({s_Converted.Type}) <- {p_Name}");
+                    ++s_Added;
+                }
+            }
+
+            void AddLight(string p_Name, string p_Target, IReadOnlyList<ConvertedEnlightenResource> p_Light)
+            {
+                foreach (var s_Converted in p_Light)
+                    m_Context.AddGeneratedResource(s_Converted.Name, s_Converted.Data, s_Converted.Type, s_Converted.Meta);
+
+                var s_Systems = p_Light.Count(p_L => p_L.Type == ResourceType.EnlightenSystem);
+                p_Log.WriteLine($"RES {p_Target} with {p_Light.Count - 1 - s_Systems} probe set(s){(s_Systems == 0 ? "" : $" and {s_Systems} system(s) solved live")} <- {p_Name}");
+                s_Added += p_Light.Count;
+            }
         }
 
         /// <summary>
@@ -650,10 +690,10 @@ namespace RimeLib.Cmd
             private readonly ConvertedClosure m_Closure;
             private readonly EngineType m_Source;
             private readonly EngineType m_Target;
-            private readonly Dictionary<ResourceType, bool> m_Converts = new();
+            private readonly ConcurrentDictionary<ResourceType, bool> m_Converts = new();
 
             /// <summary>MeshSets fitted to the target for shader matching, by source name, each kept until it is written.</summary>
-            private readonly Dictionary<string, MeshSetModel> m_FittedMeshes = new(StringComparer.OrdinalIgnoreCase);
+            private readonly ConcurrentDictionary<string, MeshSetModel> m_FittedMeshes = new(StringComparer.OrdinalIgnoreCase);
 
             private IHavokConverter? m_Havok;
             private IHavokDestructionConverter? m_Destruction;
@@ -667,7 +707,6 @@ namespace RimeLib.Cmd
             private IAnimationBankImporter? m_AnimationFrom;
             private IImportedAnimationBankWriter? m_AnimationTo;
             private ITerrainConverter? m_Terrain;
-            private HashSet<string>? m_TextureGroups;
 
             public ResourceConverters(ConvertedClosure p_Closure, EngineType p_Source, EngineType p_Target)
             {
@@ -687,9 +726,6 @@ namespace RimeLib.Cmd
             private IChunkMetaWriter ChunkMeta => m_ChunkMeta ??= EngineInterfaceRegistry.Create<IChunkMetaWriter>(m_Target);
             private IAnimationBankImporter AnimationFrom => m_AnimationFrom ??= EngineInterfaceRegistry.Create<IAnimationBankImporter>(m_Source);
             private IImportedAnimationBankWriter AnimationTo => m_AnimationTo ??= EngineInterfaceRegistry.Create<IImportedAnimationBankWriter>(m_Target);
-
-            // Streaming groups are the target game's, so a texture of a group it lacks gets the nearest it has.
-            private HashSet<string> TextureGroups => m_TextureGroups ??= m_Closure.m_Target is { } s_TargetGame ? MountedTextures.Groups(s_TargetGame, TextureTo) : [];
 
             /// <summary>
             /// Whether a resource of the type ships in the target under its moved name, which <see cref="Convert"/> gives it:
@@ -859,7 +895,7 @@ namespace RimeLib.Cmd
             /// </summary>
             private (byte[], byte[]?, IReadOnlyList<(GUID, IChunkObject)>) Mesh(string p_Name, string p_Target, IResourceVariant p_Variant, TextWriter p_Log)
             {
-                if (!m_FittedMeshes.Remove(p_Name, out var s_Model))
+                if (!m_FittedMeshes.TryRemove(p_Name, out var s_Model))
                     s_Model = Fitted(p_Name, p_Variant, p_Log);
 
                 var s_Fitted = MeshSetConversion.Renamed(s_Model, m_Closure.Moved);
@@ -907,8 +943,9 @@ namespace RimeLib.Cmd
             /// </summary>
             private (byte[], byte[]?, IReadOnlyList<(GUID, IChunkObject)>) Texture(string p_Name, string p_Target, IResourceVariant p_Variant)
             {
+                // Streaming groups are the target game's, so a texture of a group it lacks gets the nearest it has.
                 var (_, s_Fitted) = MountedTextures.Fit(m_Closure.m_Mounter, p_Name, p_Variant.ReadAll(), TextureFrom, TextureTo,
-                    TextureGroups);
+                    m_Closure.m_Sb.TextureGroups.Value);
                 var s_Written = TextureTo.Encode(s_Fitted, p_Target);
                 if (s_Fitted.ChunkId == GUID.Empty)
                     return (s_Written.Header, s_Written.Meta, []);
@@ -926,7 +963,13 @@ namespace RimeLib.Cmd
                 int? s_FirstMip = s_Source.TryGetMeta(out var s_Meta) && s_Meta.TryGetByKey<DbObject>("meta", out var s_Inner)
                     && s_Inner!.Value.TryGetByKey<int>("firstMip", out var s_Mip) ? s_Mip!.Value : null;
                 var s_Hash = (int)Frostbite.Utils.HashQuick(p_Resource);
-                return new MemoryChunk(p_Data ?? s_Source.ReadAll(), ChunkMeta.Create(s_Hash, s_FirstMip), s_Hash);
+                return new MemoryChunk(p_Data != null ? new SpooledBytes(p_Data) : Spooled(s_Source), ChunkMeta.Create(s_Hash, s_FirstMip), s_Hash);
+            }
+
+            private static SpooledBytes Spooled(IReadableObject p_Object)
+            {
+                using var s_Reader = p_Object.GetReader();
+                return new SpooledBytes(s_Reader, s_Reader.Length);
             }
         }
 
@@ -1278,10 +1321,11 @@ namespace RimeLib.Cmd
             var s_GBuffers = m_Sb.TranslateShaders && GBufferShaders.Supports(m_Mounter, s_Game)
                 ? new GBufferShaders(m_Mounter, s_Game, m_Move is var (s_MoveFrom, _) ? s_MoveFrom : null) : null;
 
+            var s_SourceVolumes = s_SourceIndex.Volumes;
             var s_Candidates = new ShaderCandidates(s_Declarations, s_To, s_AllSubsets, s_Used.ByShader(), s_Pools[""], p_Shader => s_Pools[Kind(p_Shader)],
                 p_Shader => s_Game.TryGetPartitionByGuid(p_Shader.Partition, out _, out _),
                 s_Pools[""].Where(p_S => s_GameIndex.Volumes.Contains(s_GameIndex.Builder.GetShaderKey(Name(s_Game, p_S)))),
-                p_Shader => s_SourceIndex.Volumes.Contains(s_SourceIndex.Builder.GetShaderKey(Name(m_Mounter, p_Shader))),
+                p_Shader => s_SourceVolumes.Contains(s_SourceIndex.Builder.GetShaderKey(Name(m_Mounter, p_Shader))),
                 Translated, s_Carried,
                 s_GBuffers == null ? null : (InstanceRef p_Shader, InstanceRef p_StandIn) => s_GBuffers.Translates(Name(m_Mounter, p_Shader), Name(s_Game, p_StandIn)),
                 m_Layouts);
@@ -1414,6 +1458,8 @@ namespace RimeLib.Cmd
         private HashSet<InstanceRef> CarryShaders(IEnumerable<InstanceRef> p_Shaders, IReadOnlySet<InstanceRef> p_Meshless, IReadOnlyList<ConvertedSubset> p_Subsets, IMeshSetCodec p_To, IEngineMounter p_Game, TextWriter p_Log)
         {
             const string c_RenderPath = "ShaderRenderPath_Dx11";
+            // One takes hundreds of megabytes while it is read.
+            const int c_DatabasesAtOnce = 4;
             var s_Carried = new HashSet<InstanceRef>();
             if (!EngineInterfaceRegistry.IsSupported<IShaderDatabaseConverter>(m_Mounter.GetEngineType()))
                 return s_Carried;
@@ -1435,23 +1481,28 @@ namespace RimeLib.Cmd
                     p_Log.WriteLine($"NOT SCATTERED {Name(m_Mounter, s_Used.Key)}: it also draws {s_Used.First(p_S => !IsScattered(p_S)).Mesh}, which the terrain does not scatter");
             }
 
-            foreach (var s_Group in s_Wanted.Where(p_S => !m_Sb.CarriedStates.ContainsKey(p_S.Name))
-                         .GroupBy(p_S => s_Databases.FindIndex(p_D => p_D.Keys.Contains(s_Index.Builder.GetShaderKey(p_S.SourceName)))).Where(p_G => p_G.Key >= 0))
-            {
-                var s_Data = s_Databases[s_Group.Key].Data;
-                var s_Shaders = s_Group.Where(p_S =>
+            var s_Groups = s_Wanted.Where(p_S => !m_Sb.CarriedStates.ContainsKey(p_S.Name))
+                .GroupBy(p_S => s_Databases.FindIndex(p_D => p_D.Keys.Contains(s_Index.Builder.GetShaderKey(p_S.SourceName)))).Where(p_G => p_G.Key >= 0).ToList()
+                .AsParallel().AsOrdered().WithDegreeOfParallelism(c_DatabasesAtOnce)
+                .Select(p_G => (Database: s_Databases[p_G.Key], Shaders: p_G.Where(p_S =>
                 {
-                    var s_Pixels = s_Index.Builder.GetPixelShaders(s_Data, s_Index.Builder.GetShaderKey(p_S.SourceName)).Where(p_P => p_P.RenderPath == c_RenderPath).ToList();
+                    var s_Pixels = s_Index.Builder.GetPixelShaders(s_Databases[p_G.Key].Data, s_Index.Builder.GetShaderKey(p_S.SourceName)).Where(p_P => p_P.RenderPath == c_RenderPath).ToList();
                     return s_Pixels.Count > 0 && (s_Scattering.Contains(p_S.Shader) || p_Meshless.Contains(p_S.Shader) || !s_Pixels.Any(s_Converter.WritesGBuffer));
-                }).ToList();
-                if (s_Shaders.Count == 0)
-                    continue;
+                }).ToList())).Where(p_G => p_G.Shaders.Count > 0).ToList();
+            if (s_Groups.Count > 0)
+                m_Sb.Reflection ??= new(FindReflection(p_Log));
 
-                m_Sb.Reflection ??= new(() => FindReflection(p_Log));
-                var s_Result = EngineInterfaceRegistry.Create<IShaderDatabaseConverter>(m_Mounter.GetEngineType()).ConvertWhole(s_Data,
-                    s_Shaders.Select(p_S => new CarriedShader(p_S.Name, s_Index.Builder.GetShaderKey(p_S.SourceName), s_Scattering.Contains(p_S.Shader))).ToList(),
-                    m_Sb.Reflection.Value?.Reflection, m_Sb.EngineType, Moved, p_Log);
-
+            var s_Results = s_Groups.AsParallel().AsOrdered().WithDegreeOfParallelism(c_DatabasesAtOnce).Select(p_G =>
+            {
+                var s_Log = new StringWriter();
+                var s_Result = EngineInterfaceRegistry.Create<IShaderDatabaseConverter>(m_Mounter.GetEngineType()).ConvertWhole(p_G.Database.Data,
+                    p_G.Shaders.Select(p_S => new CarriedShader(p_S.Name, s_Index.Builder.GetShaderKey(p_S.SourceName), s_Scattering.Contains(p_S.Shader))).ToList(),
+                    m_Sb.Reflection!.Value?.Reflection, m_Sb.EngineType, Moved, s_Log);
+                return (p_G.Database, p_G.Shaders, s_Result, s_Log);
+            });
+            foreach (var (s_Database, s_Shaders, s_Result, s_Log) in s_Results)
+            {
+                p_Log.Write(s_Log);
                 var s_Drawing = new List<(string SourceName, string Name)>();
                 foreach (var s_Shader in s_Shaders)
                 {
@@ -1469,7 +1520,7 @@ namespace RimeLib.Cmd
                 foreach (var (s_Hash, s_Declaration) in s_Result.Declarations)
                     m_Sb.CarriedDeclarations.TryAdd(s_Hash, s_Declaration);
                 if (s_Drawing.Count > 0)
-                    m_Sb.CarriedShaders.Add(new(s_Databases[s_Group.Key].Name, m_Mounter, m_Move, s_Drawing, s_Result.Database));
+                    m_Sb.CarriedShaders.Add(new(s_Database.Name, m_Mounter, m_Move, s_Drawing, s_Result.Database));
             }
 
             foreach (var s_Shader in s_Wanted.Where(p_S => m_Sb.CarriedStates.ContainsKey(p_S.Name)))
@@ -1528,18 +1579,17 @@ namespace RimeLib.Cmd
             if (m_Move is not var (s_Level, _) || !EngineInterfaceRegistry.IsSupported<ITextureCodec>(m_Mounter.GetEngineType()))
                 return null;
 
+            var s_Skies = m_Mounter.GetPartitions().Where(p_P => p_P.Key.StartsWith(s_Level, StringComparison.OrdinalIgnoreCase)).OrderBy(p_P => p_P.Key, StringComparer.Ordinal).ToList()
+                .AsParallel().AsOrdered().SelectMany(p_P => PartitionCache.Parse(m_Reader, p_P.Key, p_P.Value.FirstVariant).Instances.Where(p_I => p_I.GetType().Name == "SkyComponentData"));
             var s_Found = new List<(string Texture, float Scale, float Ambient)>();
-            foreach (var (s_Name, s_Partition) in m_Mounter.GetPartitions().Where(p_P => p_P.Key.StartsWith(s_Level, StringComparison.OrdinalIgnoreCase)).OrderBy(p_P => p_P.Key, StringComparer.Ordinal))
+            foreach (var s_Instance in s_Skies)
             {
-                foreach (var s_Instance in m_Reader.FromPartitionObject(s_Name, s_Partition.FirstVariant).Instances.Where(p_I => p_I.GetType().Name == "SkyComponentData"))
-                {
-                    var s_Type = s_Instance.GetType();
-                    if (s_Type.GetProperty("CustomEnvmapTexture")?.GetValue(s_Instance) is CtrRefBase s_Texture &&
-                        m_Mounter.TryGetPartitionByGuid(s_Texture.PartitionGuid, out var s_TextureName, out _) &&
-                        s_Type.GetProperty("CustomEnvmapScale")?.GetValue(s_Instance) is float s_Scale &&
-                        s_Type.GetProperty("CustomEnvmapAmbient")?.GetValue(s_Instance) is float s_Ambient)
-                        s_Found.Add((s_TextureName, s_Scale, s_Ambient));
-                }
+                var s_Type = s_Instance.GetType();
+                if (s_Type.GetProperty("CustomEnvmapTexture")?.GetValue(s_Instance) is CtrRefBase s_Texture &&
+                    m_Mounter.TryGetPartitionByGuid(s_Texture.PartitionGuid, out var s_TextureName, out _) &&
+                    s_Type.GetProperty("CustomEnvmapScale")?.GetValue(s_Instance) is float s_Scale &&
+                    s_Type.GetProperty("CustomEnvmapAmbient")?.GetValue(s_Instance) is float s_Ambient)
+                    s_Found.Add((s_TextureName, s_Scale, s_Ambient));
             }
 
             if (s_Found.GroupBy(p_F => p_F).OrderByDescending(p_G => p_G.Count()).FirstOrDefault()?.Key is not { } s_Reflection ||

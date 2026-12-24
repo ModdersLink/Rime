@@ -584,7 +584,8 @@ public partial class LevelComposer
             List<T> Usual<T>(Func<World, Dictionary<string, Role>, IEnumerable<((Role From, int FromField, Role To, int ToField) Wire, T Connection)>> p_Of) => s_Wired
                 .SelectMany(p_W => p_Of(p_W.World, p_W.Roles).DistinctBy(p_C => p_C.Wire)).GroupBy(p_C => p_C.Wire)
                 .Where(p_G => p_G.Count() * 2 > s_Wired.Count(p_W => p_W.Roles.ContainsValue(p_G.Key.From) && p_W.Roles.ContainsValue(p_G.Key.To)))
-                .OrderBy(p_G => (p_G.Key.From.ToString(), p_G.Key.FromField, p_G.Key.To.ToString(), p_G.Key.ToField)).Select(p_G => p_G.First().Connection).ToList();
+                .OrderBy(p_G => p_G.Key.From.ToString(), StringComparer.Ordinal).ThenBy(p_G => p_G.Key.FromField)
+                .ThenBy(p_G => p_G.Key.To.ToString(), StringComparer.Ordinal).ThenBy(p_G => p_G.Key.ToField).Select(p_G => p_G.First().Connection).ToList();
             s_World.PropertyConnections = Usual((p_World, p_Roles) => p_World.Data.PropertyConnections.Where(p_C => p_Roles.ContainsKey(Key(p_C.Source)) && p_Roles.ContainsKey(Key(p_C.Target)))
                 .Select(p_C => ((p_Roles[Key(p_C.Source)], p_C.SourceFieldId, p_Roles[Key(p_C.Target)], p_C.TargetFieldId), new PropertyConnection
                 {

@@ -70,7 +70,7 @@ namespace RimeLib.Cmd
             }, p_To => (p_Converter.Convert(p_Source.Data, p_Shaders, p_Template.Data, p_Target, p_MoveName, p_To), []), p_Log).Data;
 
         /// <summary><see cref="IShaderDatabaseConverter.ConvertTranslated"/>, with names moved from one prefix to another.</summary>
-        public static byte[] ConvertTranslated(IShaderDatabaseConverter p_Converter, Source p_Source, IReadOnlyList<TranslatedShader> p_Shaders, Source p_Template,
+        public static byte[] ConvertTranslated(IShaderDatabaseConverter p_Converter, SharedDatabases p_Databases, Source p_Source, IReadOnlyList<TranslatedShader> p_Shaders, Source p_Template,
             EngineType p_Target, (string From, string To)? p_Move, Func<string, string> p_MoveName, TextWriter p_Log, IReadOnlyCollection<Source> p_MoreTemplates,
             IReadOnlySet<uint> p_Used) =>
             Kept(p_Converter.GetType(), p_Writer =>
@@ -84,7 +84,7 @@ namespace RimeLib.Cmd
                 p_Writer.Write(p_Shaders.Count);
                 foreach (var s_Shader in p_Shaders)
                     Write(p_Writer, s_Shader);
-            }, p_To => (p_Converter.ConvertTranslated(p_Source.Data, p_Shaders, p_Template.Data, p_Target, p_MoveName, p_To,
+            }, p_To => (p_Converter.ConvertTranslated(p_Databases, p_Source.Data, p_Shaders, p_Template.Data, p_Target, p_MoveName, p_To,
                 p_MoreTemplates.Select(p_S => p_S.Data), p_Used.Contains), []), p_Log).Data;
 
         private static void Write(BinaryWriter p_Writer, TranslatedShader p_Shader)

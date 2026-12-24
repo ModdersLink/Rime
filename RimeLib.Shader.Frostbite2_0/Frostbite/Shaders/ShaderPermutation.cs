@@ -28,6 +28,9 @@ public abstract class ShaderPermutation : IFbSerializable
     public ShaderConstantFunctionData ConstantFunction { get; set; } = default!;
     public ShaderTextureFunctionData TextureFunction { get; set; } = default!;
 
+    /// <summary>A copy that names other blocks by index. Its bytecode is the same array.</summary>
+    public ShaderPermutation Copy() => (ShaderPermutation)MemberwiseClone();
+
     public void Deserialize(RimeReader p_Reader)
     {
         Guid = new GUID(p_Reader);

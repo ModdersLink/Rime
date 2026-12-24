@@ -221,12 +221,14 @@ public class ShaderDatabaseBuilder : IShaderDatabaseBuilder
         var s_Keys = p_Shaders.GroupBy(GetShaderKey).ToDictionary(p_G => p_G.Key, p_G => p_G.First());
         var s_Merger = CreateMerger(s_Keys.Keys, p_AllSolutions);
 
-        foreach (var s_Source in p_Sources)
+        foreach (var s_Sources in p_Sources.Chunk(4))
         {
             // Without other solutions to collect, the sources stop mattering once every shader is found.
             if (!p_AllSolutions && s_Merger.Found.Count() == s_Keys.Count)
                 break;
-            s_Merger.Add(Read(s_Source));
+
+            foreach (var s_Source in s_Sources.AsParallel().AsOrdered().Select(Read).ToList())
+                s_Merger.Add(s_Source);
         }
 
         var s_Found = s_Merger.Found.ToHashSet();
