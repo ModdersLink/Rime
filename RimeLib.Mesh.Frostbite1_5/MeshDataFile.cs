@@ -12,8 +12,9 @@ public sealed record MeshDataSubset(string Name, int TriangleCount, int VertexCo
 public sealed record MeshVertexLayout(bool HalfPositions, int Normal, int Part, IReadOnlyList<(int Offset, bool IsHalf)> TexCoords);
 
 /// <summary>The geometry of a subset. The texture coordinates are of the first set that is not degenerate.</summary>
+/// <param name="TexCoordSets">All the sets of the layout, in its order.</param>
 /// <param name="Parts">Each vertex's part, none for a mesh without.</param>
-public sealed record MeshSubsetGeometry(Vector3[] Positions, Vector3[]? Normals, Vector2[]? TexCoords, byte[]? Parts, int[] Indices);
+public sealed record MeshSubsetGeometry(Vector3[] Positions, Vector3[]? Normals, Vector2[]? TexCoords, IReadOnlyList<Vector2[]> TexCoordSets, byte[]? Parts, int[] Indices);
 
 /// <summary>
 /// The vertices and triangles of one LOD of a Frostbite 1.5 mesh set. The vertex layout is not in the file: a shader database has
@@ -107,38 +108,38 @@ public sealed class MeshDataFile
                 s_Parts[i] = p_Subset.Palette.Count > 1 && s_Layout.Part >= 0 ? m_Data[s_Start + i * p_Subset.Stride + s_Layout.Part] : (byte)p_Subset.Palette[0];
         }
 
-        return new(s_Positions, s_Normals, ReadTexCoords(p_Subset, s_Layout, s_Start, s_Positions, s_Indices), s_Parts, s_Indices);
+        var s_Sets = s_Layout.TexCoords.Select(p_Set => ReadTexCoords(p_Subset, s_Start + p_Set.Offset, p_Set.IsHalf)).ToArray();
+        return new(s_Positions, s_Normals, s_Sets.FirstOrDefault(p_Set => Spreads(p_Set, s_Positions, s_Indices)), s_Sets, s_Parts, s_Indices);
     }
 
-    /// <summary>The first set of texture coordinates that spreads the triangles over a texture.</summary>
-    private Vector2[]? ReadTexCoords(MeshDataSubset p_Subset, MeshVertexLayout p_Layout, int p_Start, Vector3[] p_Positions, int[] p_Indices)
+    private Vector2[] ReadTexCoords(MeshDataSubset p_Subset, int p_First, bool p_IsHalf)
     {
-        foreach (var (s_Offset, s_IsHalf) in p_Layout.TexCoords)
+        var s_Values = new Vector2[p_Subset.VertexCount];
+        for (var i = 0; i < s_Values.Length; i++)
         {
-            var s_Values = new Vector2[p_Subset.VertexCount];
-            for (var i = 0; i < s_Values.Length; i++)
-            {
-                var s_At = p_Start + i * p_Subset.Stride + s_Offset;
-                s_Values[i] = s_IsHalf ? new(Half(s_At), Half(s_At + 2)) : new(Float(s_At), Float(s_At + 4));
-            }
-
-            var (s_Faces, s_Spread) = (0, 0);
-            for (var i = 0; i < p_Indices.Length; i += 3)
-            {
-                var (a, b, c) = (p_Indices[i], p_Indices[i + 1], p_Indices[i + 2]);
-                if (Vector3.Cross(p_Positions[b] - p_Positions[a], p_Positions[c] - p_Positions[a]).LengthSquared() < 1e-18f)
-                    continue;
-                s_Faces++;
-                var (s_U, s_V) = (s_Values[b] - s_Values[a], s_Values[c] - s_Values[a]);
-                if (MathF.Abs(s_U.X * s_V.Y - s_U.Y * s_V.X) >= 1e-9f)
-                    s_Spread++;
-            }
-
-            if (s_Spread > 0 && s_Spread * 100 >= s_Faces)
-                return s_Values;
+            var s_At = p_First + i * p_Subset.Stride;
+            s_Values[i] = p_IsHalf ? new(Half(s_At), Half(s_At + 2)) : new(Float(s_At), Float(s_At + 4));
         }
 
-        return null;
+        return s_Values;
+    }
+
+    /// <summary>Whether the texture coordinates spread the triangles over a texture.</summary>
+    private static bool Spreads(Vector2[] p_Values, Vector3[] p_Positions, int[] p_Indices)
+    {
+        var (s_Faces, s_Spread) = (0, 0);
+        for (var i = 0; i < p_Indices.Length; i += 3)
+        {
+            var (a, b, c) = (p_Indices[i], p_Indices[i + 1], p_Indices[i + 2]);
+            if (Vector3.Cross(p_Positions[b] - p_Positions[a], p_Positions[c] - p_Positions[a]).LengthSquared() < 1e-18f)
+                continue;
+            s_Faces++;
+            var (s_U, s_V) = (p_Values[b] - p_Values[a], p_Values[c] - p_Values[a]);
+            if (MathF.Abs(s_U.X * s_V.Y - s_U.Y * s_V.X) >= 1e-9f)
+                s_Spread++;
+        }
+
+        return s_Spread > 0 && s_Spread * 100 >= s_Faces;
     }
 
     private MeshVertexLayout FindLayout(MeshDataSubset p_Subset, int p_Start)
