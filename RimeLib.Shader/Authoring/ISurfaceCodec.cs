@@ -46,8 +46,15 @@ public sealed record PrivateSurface(string Name, MaterialExpression? Expression 
 public sealed record SurfaceDatabaseRequest(IReadOnlyList<PrivateSurface> Surfaces, IReadOnlyList<SubsetDeclaration> Declarations, IReadOnlyList<string> Bundles,
     string Level, bool IsReticle = false);
 
-/// <summary>A surface to write under a key, as copies of the source solutions its variants name.</summary>
-public sealed record SurfaceEdit(uint Key, IReadOnlyList<VariantEdit> Variants);
+/// <summary>
+/// A surface to write under a key, as copies of the source solutions its variants name. Textures names another texture for
+/// textures of its pixel programs, by their lowercase names.
+/// </summary>
+public sealed record SurfaceEdit(uint Key, IReadOnlyList<VariantEdit> Variants, IReadOnlyDictionary<string, string>? Textures = null)
+{
+    /// <summary>What the surface shows where its source shows the texture.</summary>
+    public string TextureFor(string p_Source) => Textures?.GetValueOrDefault(p_Source.ToLowerInvariant()) ?? p_Source;
+}
 
 /// <summary>
 /// A copy of one source solution. Pixel replaces its pixel program, and PixelBindings the external values and textures

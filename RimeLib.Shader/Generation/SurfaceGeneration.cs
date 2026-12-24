@@ -11,9 +11,11 @@ namespace RimeLib.Shader.Generation;
 
 /// <summary>
 /// Edits made on one pixel program of a surface (Program, the SHA-256 of its bytecode), to make in every pixel program of
-/// the surface that renders in the same mode.
+/// the surface that renders in the same mode. An entry of its own, with Textures in place of Edits, names the texture that
+/// the whole surface shows in place of another one, by the lowercase name of that one.
 /// </summary>
-public sealed record ProgramEdits(string Program, IReadOnlyList<ShaderEdit> Edits, IReadOnlyList<ShaderNodeAddition>? Additions = null);
+public sealed record ProgramEdits(string Program, IReadOnlyList<ShaderEdit>? Edits, IReadOnlyList<ShaderNodeAddition>? Additions = null,
+    IReadOnlyDictionary<string, string>? Textures = null);
 
 /// <summary>
 /// The edits of a surface. A program that several entries of Programs change gets them in the order of the list. The
@@ -75,8 +77,8 @@ public static class SurfaceGenerator
     public static SurfaceGeneration Generate(ISurfaceCodec p_Codec, SurfaceGenerationRequest p_Request, ShaderDatabaseSource p_Template, SurfaceModel p_Surface,
         List<InspectionDiagnostic> p_Diagnostics, string p_Output)
     {
-        if (p_Request.Programs is not { Count: > 0 } || p_Request.Programs.Any(p_P => p_P.Program == null || p_P.Edits == null))
-            throw new BuildException(BuildError.InvalidInput, "The request needs programs, each with program and edits, and exactly one of surface and surfaceKey.");
+        if (p_Request.Programs is not { Count: > 0 } || p_Request.Programs.Any(p_P => p_P.Program == null || (p_P.Edits == null && p_P.Textures == null)))
+            throw new BuildException(BuildError.InvalidInput, "The request needs programs, each with program and edits or textures, and exactly one of surface and surfaceKey.");
         if (p_Request.Seeds < 1)
             throw new BuildException(BuildError.InvalidInput, "seeds must be positive.");
         if (!HlslCompiler.IsAvailable(out var s_Problem))
@@ -120,7 +122,8 @@ public static class SurfaceGenerator
         var s_NewKey = p_Request.Name == null ? ShaderInspector.Key(p_Codec, p_Request.Surface, p_Request.SurfaceKey) : p_Codec.GetSurfaceKey(p_Request.Name);
         var s_Bytecode = s_Results.Where(p_R => p_R.Bytecode != null).ToDictionary(p_R => p_R.Program, p_R => File.ReadAllBytes(p_R.Bytecode!));
         var s_Generated = new SurfaceEdit(s_NewKey, p_Surface.Variants.Select(p_V => new VariantEdit(p_V.Source,
-            p_V.Stages.FirstOrDefault(p_S => p_S.Stage == "Pixel") is { } s_Pixel ? s_Bytecode.GetValueOrDefault(s_Pixel.Program) : null)).ToList());
+            p_V.Stages.FirstOrDefault(p_S => p_S.Stage == "Pixel") is { } s_Pixel ? s_Bytecode.GetValueOrDefault(s_Pixel.Program) : null)).ToList(),
+            p_Request.Programs.FirstOrDefault(p_P => p_P.Textures != null)?.Textures);
 
         byte[] s_Data;
         try
@@ -141,11 +144,11 @@ public static class SurfaceGenerator
     public static ShaderGraph EditedGraph(PixelProgram p_Program, IReadOnlyList<PixelProgram> p_Programs, IReadOnlyList<ProgramEdits> p_Edits) =>
         Change(p_Program.Program, p_Program.Modes, Sources(p_Programs, p_Edits, [])).Graph;
 
-    /// <summary>The entries whose program the surface has. Each other one adds a diagnostic.</summary>
+    /// <summary>The entries with edits whose program the surface has. One of another program adds a diagnostic.</summary>
     static List<EditedSource> Sources(IReadOnlyList<PixelProgram> p_Programs, IReadOnlyList<ProgramEdits> p_Edits, List<InspectionDiagnostic> p_Diagnostics)
     {
         var s_Sources = new List<EditedSource>();
-        foreach (var s_Edits in p_Edits)
+        foreach (var s_Edits in p_Edits.Where(p_E => p_E.Edits != null))
         {
             if (p_Programs.FirstOrDefault(p_P => p_P.Program.Id == s_Edits.Program) is not { } s_Source)
             {
@@ -178,7 +181,7 @@ public static class SurfaceGenerator
         foreach (var s_Source in p_Sources.Where(p_S => p_S.Modes.Intersect(p_Modes).Any()))
         {
             var s_Changed = ShaderGraphChanges.Apply(s_Source.Program, s_Source.Anchors, p_Program with { Graph = s_Graph },
-                ShaderGraphAnchors.Of(p_Program, s_Source.Program), s_Source.Edits.Edits, s_Source.Edits.Additions ?? []);
+                ShaderGraphAnchors.Of(p_Program, s_Source.Program), s_Source.Edits.Edits!, s_Source.Edits.Additions ?? []);
             if (s_Changed.Graph == null)
             {
                 s_Problems.AddRange(s_Changed.Problems);
