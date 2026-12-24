@@ -62,8 +62,15 @@ public interface IAssetPartitions : IEngineInterface
     TextureData Texture(AssetDocument p_Asset, byte[] p_Png);
 
     /// <summary>
+    /// A texture that the ground repeats, from a PNG or a compressed DDS with its mip levels. Its name ends in _n for a
+    /// normal map. Throws InvalidDataException for an image the engine cannot take.
+    /// </summary>
+    TextureData GroundTexture(Guid p_Id, string p_Name, byte[] p_File);
+
+    /// <summary>
     /// Compresses the raw color textures of a bundle and keeps one copy of equal ones, which every material of the bundle
-    /// then uses. The textures get names of the superbundle, so they are not the textures of another bundle.
+    /// then uses. The textures get names of the superbundle, so they are not the textures of another bundle. A texture that
+    /// no partition of the bundle uses stays as it is, because surfaces find it by its name.
     /// </summary>
     void ShareTextures(BundleBuilder p_Bundle, string p_Superbundle);
 

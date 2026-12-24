@@ -23,6 +23,12 @@ namespace RimeLib.Cmd.Commands.Game
 
         protected override object Run(GameContext p_Game, ObjectRequest p_Request, string p_Output, TextWriter p_Writer)
         {
+            if (p_Request.Picture is { } s_Picture)
+            {
+                GroundPicture.Build(p_Game.GetMounter(), "Win32/" + p_Request.Name, s_Picture, p_Request.Folder, p_Output);
+                return Report(p_Request.Name, p_Output, []);
+            }
+
             var s_Base = (BaseContext)p_Game.Parent!;
             var s_Engine = p_Game.GetMounter().GetEngineType();
             var s_World = Require<ILevelWorld>(p_Game.GetMounter());
@@ -69,10 +75,15 @@ namespace RimeLib.Cmd.Commands.Game
                 .Select(p_P => new Guid(p_P.PartitionGuid.Id))
                 .ToArray();
 
-            string[] s_Files = [s_Superbundle + ".toc", s_Superbundle + ".sb"];
+            return Report(s_Name, p_Output, s_Blueprints);
+        }
+
+        private static ObjectReport Report(string p_Name, string p_Output, Guid[] p_Blueprints)
+        {
+            string[] s_Files = [$"Win32/{p_Name}.toc", $"Win32/{p_Name}.sb"];
             var s_Bytes = s_Files.Sum(p_File => new FileInfo(Path.Join(p_Output, p_File)).Length);
 
-            return new ObjectReport(s_Files, s_Bytes, s_Blueprints);
+            return new ObjectReport(s_Files, s_Bytes, p_Blueprints);
         }
 
         /// <summary>A game with these superbundles and all that every level can use.</summary>
@@ -93,7 +104,9 @@ namespace RimeLib.Cmd.Commands.Game
     }
 
     /// <param name="Name">The name of the superbundle, of its bundle and of the bundle's root partition, which has the network registry.</param>
-    public sealed record ObjectRequest(string Name, ObjectSource[] Objects);
+    /// <param name="Picture">A picture of the author for the ground, in place of Objects.</param>
+    /// <param name="Folder">The folder with the picture's file.</param>
+    public sealed record ObjectRequest(string Name, ObjectSource[] Objects, GroundPictureRequest? Picture = null, string? Folder = null);
 
     /// <param name="Blueprint">The partition of the object's blueprint.</param>
     /// <param name="Source">A superbundle that has the object, with the bundles of a level.</param>

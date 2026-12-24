@@ -230,6 +230,39 @@ public class AssetPartitions : IAssetPartitions
         }
     }
 
+    public TextureData GroundTexture(Guid p_Id, string p_Name, byte[] p_File)
+    {
+        var s_Image = ImageImport.IsDds(p_File) ? GroundDds(p_File) : ImageImport.Decode(p_File);
+        s_Image.Options = TextureOptions.NoSkipMip;
+        if (!p_Name.EndsWith("_n", StringComparison.OrdinalIgnoreCase))
+            s_Image.Options |= TextureOptions.SrgbGamma;
+
+        if (s_Image.Format == TexturePixelFormat.Argb8888)
+        {
+            ImageImport.GenerateMips(s_Image);
+            if (ImageImport.CanCompress(s_Image))
+                ImageImport.Compress(s_Image);
+        }
+
+        var s_Key = p_Id.ToString();
+        s_Image.ChunkId = AssetIds.For(s_Key, "chunk");
+        var s_Partition = Partition(s_Key, "texture", new TextureAsset { Name = p_Name });
+        s_Partition.PartitionGuid = AssetIds.Reference(p_Id);
+
+        return Texture(s_Partition, s_Image);
+    }
+
+    /// <summary>A DDS whose blocks the game can use as they are.</summary>
+    static TextureImage GroundDds(byte[] p_File)
+    {
+        var s_Image = ImageImport.DecodeDds(p_File);
+        var s_IsCompressed = s_Image.Format is TexturePixelFormat.Dxt1 or TexturePixelFormat.Dxt3 or TexturePixelFormat.Dxt5 or TexturePixelFormat.Dxn;
+        if (s_Image.Kind != TextureKind.Texture2D || !s_IsCompressed || s_Image.MipCount == 1 || !ImageImport.CanCompress(s_Image))
+            throw new InvalidDataException("Save the DDS as one picture in BC1, BC2, BC3 or BC5 with mip levels. Its sides must be multiples of 4.");
+
+        return s_Image;
+    }
+
     /// <summary>A texture whose name and identifiers come from its content and from the asset or superbundle that owns it.</summary>
     static TextureData Texture(string p_OwnerId, string p_OwnerName, TextureImage p_Image)
     {
@@ -237,12 +270,16 @@ public class AssetPartitions : IAssetPartitions
         var s_Name = $"{p_OwnerName}/textures/{s_Content}_d".ToLowerInvariant();
         p_Image.ChunkId = AssetIds.For(p_OwnerId, "chunk/" + s_Content);
 
-        var (s_Resource, s_Chunk, s_Decoded) = Encode(p_Image, s_Name, null);
-        var s_Partition = Partition(p_OwnerId, "texture/" + s_Content, new TextureAsset { Name = s_Name });
+        return Texture(Partition(p_OwnerId, "texture/" + s_Content, new TextureAsset { Name = s_Name }), p_Image);
+    }
 
-        var s_Summary = new TextureSummary(s_Name, Codec.DiffuseParameter, new Guid(s_Partition.PartitionGuid.Id), new Guid(s_Partition.PrimaryInstanceGuid.Id),
+    /// <summary>The texture of a partition, whose name its resource has.</summary>
+    static TextureData Texture(DatabasePartition p_Partition, TextureImage p_Image)
+    {
+        var (s_Resource, s_Chunk, s_Decoded) = Encode(p_Image, p_Partition.Name, null);
+        var s_Summary = new TextureSummary(p_Partition.Name, Codec.DiffuseParameter, new Guid(p_Partition.PartitionGuid.Id), new Guid(p_Partition.PrimaryInstanceGuid.Id),
             s_Chunk.Id, s_Decoded.Width, s_Decoded.Height, s_Decoded.MipCount, s_Decoded.Format.ToString(), s_Decoded.Options.ToString());
-        return new TextureData(s_Summary, Encode(s_Partition), s_Resource, s_Chunk);
+        return new TextureData(s_Summary, Encode(p_Partition), s_Resource, s_Chunk);
     }
 
     /// <summary>Equal for textures with the same texels that the engine loads in the same way.</summary>
@@ -260,11 +297,12 @@ public class AssetPartitions : IAssetPartitions
         var s_Codec = new TextureCodec();
         var s_Shared = new Dictionary<string, TextureSummary>();
         var s_Moved = new Dictionary<GUID, TextureSummary>();
+        var s_Used = p_Bundle.GetPartitions().Values.SelectMany(p_P => EbxReader.ReadPartitionImports(new MemoryPartition(p_P.ReadAll())).Imports).ToHashSet();
 
         foreach (var (s_Name, s_Partition) in p_Bundle.GetPartitions().ToList())
         {
             var (s_Id, s_Type) = EbxReader.ReadIdentity(new MemoryPartition(s_Partition.ReadAll()));
-            if (s_Type != nameof(TextureAsset) || !p_Bundle.GetResources().TryGetValue(s_Name, out var s_Resource) ||
+            if (s_Type != nameof(TextureAsset) || !s_Used.Contains(s_Id) || !p_Bundle.GetResources().TryGetValue(s_Name, out var s_Resource) ||
                 s_Resource.GetResourceType() != Content.Frostbite.ResourceType.DxTexture)
                 continue;
 

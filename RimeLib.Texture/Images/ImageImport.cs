@@ -52,6 +52,8 @@ public static class ImageImport
         };
     }
 
+    public static bool IsDds(byte[] p_File) => p_File.Length >= 4 && BitConverter.ToUInt32(p_File) == DDSHeader.c_DDSMagic;
+
     /// <summary>
     /// A DDS as an image with the file's own mip levels, faces or slices, its texels as they are
     /// stored. A normal map takes the normal formats of its DXT1 or DXT5 blocks. The caller sets the
@@ -59,7 +61,7 @@ public static class ImageImport
     /// </summary>
     public static TextureImage DecodeDds(byte[] p_Dds, bool p_NormalMap = false)
     {
-        if (p_Dds.Length < 4 || BitConverter.ToUInt32(p_Dds) != DDSHeader.c_DDSMagic)
+        if (!IsDds(p_Dds))
             throw new InvalidDataException("The image is not a DDS.");
 
         using var s_Reader = new RimeReader(new MemoryStream(p_Dds, false));

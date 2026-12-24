@@ -598,6 +598,8 @@ Execution needs the FB2 `ILevelWorld`.
 
 Copy objects of the game with all that they need into a superbundle with one bundle, `name`, which a level loads while it runs. Each of `objects` has `blueprint`, the partition of the object, and `source`, a superbundle that has it. What several objects need is in the bundle once. Identifiers stay the same, so content that the level holds already is used from there. The mesh variation database takes the plain look of each mesh, or all looks when the game has no plain one. The shader database leaves out the engine's own shaders. Objects from the superbundles of the expansions can be large, because those hold the data itself. The network registry is in the partition `name`. Rime writes `build.json` with the `files`, their size in `bytes` and the `blueprints` that a level can place once it has the bundle.
 
+With `picture` in place of `objects`, the bundle holds one texture for the ground: `picture` has the `id` of its partition, its `name`, which ends in `_n` for a normal map, and `file`, a PNG or a compressed DDS with mip levels in `folder`.
+
 - `input` (file). JSON request.
 - `output` (directory). Destination for results.
 
