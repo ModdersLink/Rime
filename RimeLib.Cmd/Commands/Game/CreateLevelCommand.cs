@@ -47,7 +47,7 @@ namespace RimeLib.Cmd.Commands.Game
                 var s_Assets = (p_Request.Assets ?? []).Select(p_Asset => s_Mounter.TryGetPartitionByGuid(AssetIds.Reference(p_Asset), out var s_Name, out _)
                     ? s_Name
                     : throw new BuildException(BuildError.InvalidInput, $"The game has no partition {p_Asset}.", Field: "assets")).ToList();
-                var (s_Report, s_Prefabs) = NewLevel.WriteParts(s_Mounter, p_Request, s_Partitions.Reader, s_Partitions.Writer, s_Folder.FullName, p_Output, p_Writer);
+                var (s_Report, s_Prefabs, s_Added) = NewLevel.WriteParts(s_Mounter, p_Request, s_Partitions.Reader, s_Partitions.Writer, s_Folder.FullName, p_Output, p_Writer);
                 foreach (var s_Superbundle in s_Report.Superbundles)
                 {
                     var s_Root = s_Superbundle == s_Report.Superbundle ? s_Folder.FullName : p_Output;
@@ -55,7 +55,7 @@ namespace RimeLib.Cmd.Commands.Game
                 }
 
                 using var s_Cache = PartitionCache.Begin();
-                RunSteps(s_Base, Steps(s_Report, s_Prefabs, s_Assets, s_Id, s_Engine, p_Output), p_Writer);
+                RunSteps(s_Base, Steps(s_Report, s_Prefabs, [..s_Assets, ..s_Added], s_Id, s_Engine, p_Output), p_Writer);
                 return s_Report with { Seconds = System.Math.Round(s_Watch.Elapsed.TotalSeconds, 1) };
             }
             finally

@@ -119,7 +119,8 @@ public static partial class NewLevel
     /// terrain, and a bundle of each game mode. The game's content they need is not in it. The terrain's streamed chunks and
     /// the bundle <c>Win32/Chunks/NAME_menu</c> with the pictures go into <c>Win32/Chunks/NAME</c> under the output folder.
     /// </summary>
-    public static (NewLevelReport Report, IReadOnlyDictionary<string, IReadOnlyList<string>> Prefabs) WriteParts(IEngineMounter p_Mounter, NewLevelRequest p_Request,
+    /// <returns><c>Added</c> names the partitions of the project, which nothing in the level refers to.</returns>
+    public static (NewLevelReport Report, IReadOnlyDictionary<string, IReadOnlyList<string>> Prefabs, IReadOnlyList<string> Added) WriteParts(IEngineMounter p_Mounter, NewLevelRequest p_Request,
         IPartitionConverter p_Reader, IPartitionGenerator p_Writer, string p_Folder, string p_Output, TextWriter p_Log)
     {
         var s_Engine = p_Mounter.GetEngineType();
@@ -163,12 +164,16 @@ public static partial class NewLevel
             Add(s_Main, s_Partition);
         if (s_World != null)
             Add(s_Main, s_World);
+
+        var s_ChunkSuperbundle = $"Win32/Chunks/{s_Short}";
+        var s_ChunkSb = SuperbundleBuilder.Create(s_Engine, s_ChunkSuperbundle);
+        var s_Own = s_Main.GetPartitions().Keys.ToHashSet();
         if (!string.IsNullOrWhiteSpace(p_Request.Partitions))
             LevelBundle.AddJsonPartitions(s_Main, p_Request.Partitions, p_Reader, p_Writer);
         if (p_Request.Bundles is { Length: > 0 })
-            LevelBundle.AddBundles(s_Sb, s_Main, p_Mounter, p_Request.Bundles, s_Superbundle);
-        var s_ChunkSuperbundle = $"Win32/Chunks/{s_Short}";
-        var s_ChunkSb = SuperbundleBuilder.Create(s_Engine, s_ChunkSuperbundle);
+            LevelBundle.AddBundles(s_ChunkSb, s_Main, p_Mounter, p_Request.Bundles, s_Superbundle);
+        var s_Added = s_Main.GetPartitions().Keys.Except(s_Own).ToList();
+
         AddTerrain(s_Main, s_ChunkSb, p_Mounter, s_New, s_Parts, s_Spacing, p_Request, p_Log);
         if (p_Request.Images is { Length: > 0 })
             LevelBundle.AddMenuBundle(s_ChunkSb, p_Mounter, p_Request.Images, s_ChunkSuperbundle);
@@ -203,7 +208,7 @@ public static partial class NewLevel
             Environment = s_Parts.Environment.ToLowerInvariant(),
             World = s_Objects,
             Warnings = s_Warnings.ToArray(),
-        }, s_Prefabs);
+        }, s_Prefabs, s_Added);
 
         void Add(BundleBuilder p_Bundle, DatabasePartitionBase p_Partition) =>
             p_Bundle.WithPartition(p_Partition.Name.ToLowerInvariant(), new MemoryObject(p_Writer.ToBytes(p_Partition)));
