@@ -71,11 +71,13 @@ namespace RimeLib.Cmd.Commands.Game
                     : null,
                 paint = s_Paint,
                 material = s_Writable && s_Material != null,
+                color = s_Writable && s_Decoded.Color != null,
                 writable = s_Writable,
                 reasons = new
                 {
                     paint = !s_Writable ? s_NotWritten : s_Paint ? null : "This terrain has no layer masks.",
                     material = !s_Writable ? s_NotWritten : s_Material != null ? null : "This terrain has no physical material tree.",
+                    color = !s_Writable ? s_NotWritten : s_Decoded.Color != null ? null : "This terrain has no colour map.",
                     import = s_Writable ? null : s_NotWritten,
                 },
             };

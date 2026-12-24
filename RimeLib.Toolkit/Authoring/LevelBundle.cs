@@ -191,10 +191,11 @@ public static class LevelBundle
         var s_Layers = LevelTerrain.Decode(p_Mounter, s_State);
         var s_Warnings = new List<string>();
 
-        // Heights, masks and materials do not depend on each other, so each takes its strokes in project order on its
-        // own.
+        // Heights, masks, colours and materials do not depend on each other, so each takes its strokes in project order
+        // on its own.
         LevelTerrain.ApplyHeightStrokes(s_Layers.Height, p_Request);
         s_Warnings.AddRange(LevelTerrain.PaintMasks(p_Mounter, s_Layers, s_State.Visual, p_Request.Edits));
+        LevelTerrain.PaintColors(s_Layers, p_Request.Edits);
 
         if (p_Request.Edits!.Strokes!.Any(p_S => p_S.Op == "material"))
         {

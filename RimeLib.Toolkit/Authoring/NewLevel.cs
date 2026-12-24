@@ -247,6 +247,7 @@ public static partial class NewLevel
             foreach (var s_Warning in LevelTerrain.PaintMasks(p_Mounter, s_Layers, s_Template + ".visual", p_Request.Terrain.Edits))
                 p_Log.WriteLine(s_Warning);
 
+            LevelTerrain.PaintColors(s_Layers, p_Request.Terrain.Edits);
             LevelTerrain.ApplyMaterialStrokes(s_Layers.Material!, p_Request.Terrain.Edits);
         }
 

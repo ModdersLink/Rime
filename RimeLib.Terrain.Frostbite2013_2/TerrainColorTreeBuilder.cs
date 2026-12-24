@@ -6,6 +6,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Xml.Linq;
 using RimeLib.Terrain.Frostbite2_0.Frostbite;
+using RimeLib.Terrain.Resources;
 using RimeLib.Texture.Images;
 using BuildMode = RimeLib.Terrain.Frostbite2_0.BuildMode;
 using NodeUsage = RimeLib.Terrain.Frostbite2_0.NodeUsage;
@@ -187,7 +188,7 @@ public sealed class TerrainColorTreeSettings
     /// The header's texture format code for BC1 tiles: the value of the engine's RenderFormat_BC1_UNORM in the target
     /// runtime, which the source does not give for BF4; taken from a shipped tree (rime reads it as 0).
     /// </summary>
-    public uint Bc1FormatCode { get; set; } = ColorTree.Dxt1Format;
+    public uint Bc1FormatCode { get; set; } = TerrainColorLayer.Dxt1Format;
 
     /// <summary>
     /// The frame of a shipped tree: tile size, border, atlas, blurriness exponent, coverage, texture format and the skip
