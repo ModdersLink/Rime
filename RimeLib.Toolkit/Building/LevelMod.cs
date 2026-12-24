@@ -1,9 +1,16 @@
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using RimeLib.Toolkit.Authoring;
 
 namespace RimeLib.Toolkit.Building;
+
+/// <summary>What <c>port_level</c> was given to make a level, which makes it again from the same games.</summary>
+/// <param name="Game">The game the level is from: BC2 or BF4.</param>
+/// <param name="Name">The mod's name.</param>
+/// <param name="LargestTexture">Null for the default.</param>
+public sealed record PortRecipe(string Game, string Level, string Template, string Mode, string Setup, string Title, string Name, string? Raise = null, int? LargestTexture = null);
 
 /// <summary>A Venice Unleashed mod that adds a level to the game's list.</summary>
 /// <param name="Name">The mod's name and folder.</param>
@@ -11,7 +18,8 @@ namespace RimeLib.Toolkit.Building;
 /// <param name="Title">What the level is called in the game.</param>
 /// <param name="Modes">Its game modes, as the map list names them.</param>
 /// <param name="Superbundles">All its superbundles, which are in the mod's folder sb.</param>
-public sealed partial record LevelMod(string Name, string Level, string Title, IReadOnlyList<string> Modes, IReadOnlyList<string> Superbundles)
+/// <param name="Port">How a level of another game was made.</param>
+public sealed partial record LevelMod(string Name, string Level, string Title, IReadOnlyList<string> Modes, IReadOnlyList<string> Superbundles, PortRecipe? Port = null)
 {
     private const string c_Platform = "Win32/";
 
@@ -49,7 +57,8 @@ public sealed partial record LevelMod(string Name, string Level, string Title, I
         HasWebUI = false,
         Dependencies = new { veniceext = "^1.0.0" },
         Superbundles,
-    }, new JsonSerializerOptions { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+        Ports = Port == null ? null : new[] { Port },
+    }, new JsonSerializerOptions { WriteIndented = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
 
     /// <summary>The script. The game mounts the superbundle that has the level's name by itself.</summary>
     private string Script()

@@ -123,7 +123,7 @@ namespace RimeLib.Cmd.Commands.Base
                 }
 
                 if (s_Command is BuildSuperbundle s_Build)
-                    WriteMod(s_Port.Target, (Given(Mode) ?? "TeamDeathmatch").TrimEnd('0') + "0", s_Build.Written, p_Writer);
+                    WriteMod("BF4", s_Port.Target, (Given(Mode) ?? "TeamDeathmatch").TrimEnd('0') + "0", s_Build.Written, p_Writer);
 
                 // What a long step leaves behind is given back before the next one, which may need as much.
                 if (s_Watch.Elapsed.TotalSeconds > 5)
@@ -138,13 +138,14 @@ namespace RimeLib.Cmd.Commands.Base
         /// <summary>The folder of the superbundles.</summary>
         private string Superbundles => string.IsNullOrEmpty(Mod) ? Output! : Path.Join(Output, "sb");
 
-        private void WriteMod(string p_Level, string p_Mode, IReadOnlyList<string> p_Superbundles, TextWriter p_Writer)
+        private void WriteMod(string p_Game, string p_Level, string p_Mode, IReadOnlyList<string> p_Superbundles, TextWriter p_Writer)
         {
             if (string.IsNullOrEmpty(Mod))
                 return;
 
             var s_Name = p_Level[(p_Level.LastIndexOf('/') + 1)..];
-            new LevelMod(Mod, p_Level, Given(Title) ?? s_Name, [p_Mode], p_Superbundles).Write(Output!);
+            var s_Port = new PortRecipe(p_Game, Source!, Template!, Given(Mode) ?? "", Given(Setup) ?? "", Given(Title) ?? "", Mod, Given(Raise), LargestTexture == 0 ? null : LargestTexture);
+            new LevelMod(Mod, p_Level, Given(Title) ?? s_Name, [p_Mode], p_Superbundles, s_Port).Write(Output!);
             p_Writer.WriteLine($"Mod {Mod}: ModList.txt '{Mod}', MapList.txt '{s_Name} {p_Mode} 1'.");
         }
 
@@ -181,7 +182,7 @@ namespace RimeLib.Cmd.Commands.Base
                 }, Superbundles, p_Writer, Given(Catalog));
                 foreach (var s_Warning in s_Report.Warnings)
                     p_Writer.WriteLine($"Warning: {s_Warning}");
-                WriteMod(s_Report.Level!, s_Mode, s_Report.Superbundles, p_Writer);
+                WriteMod("BC2", s_Report.Level!, s_Mode, s_Report.Superbundles, p_Writer);
                 p_Writer.WriteLine($"Built {s_Report.Level} in {s_Report.Seconds} s: {string.Join(", ", s_Report.Files)}");
                 return true;
             }
