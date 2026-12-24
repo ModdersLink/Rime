@@ -15,6 +15,8 @@
     <TieredPGO>false</TieredPGO>
     <!-- Collections beside the work keep hundreds of megabytes more. -->
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <!-- The results must not depend on the language of the computer, and Wine can have an icu.dll that does not work. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
 
   <ItemGroup>
