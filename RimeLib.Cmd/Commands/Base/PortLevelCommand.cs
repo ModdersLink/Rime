@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
 using RimeLib.Content.Mounting;
@@ -58,6 +59,9 @@ namespace RimeLib.Cmd.Commands.Base
                 return false;
             }
 
+            // Reading the source's takes seconds, and the first steps do not need it yet.
+            Task.Run(() => ShaderDatabaseIndex.Get(s_Source));
+
             LevelPort s_Port;
             var s_Watch = Stopwatch.StartNew();
             try
@@ -90,7 +94,7 @@ namespace RimeLib.Cmd.Commands.Base
                 }
 
                 // What a long step leaves behind is given back before the next one, which may need as much.
-                if (s_Watch.Elapsed.TotalSeconds > 10)
+                if (s_Watch.Elapsed.TotalSeconds > 5)
                     GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, true, true);
             }
 

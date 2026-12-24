@@ -167,6 +167,9 @@ namespace RimeLib.Cmd.Contexts
         /// </summary>
         internal IReadOnlyDictionary<string, RimeLib.Serialization.Conversion.ShaderStandIns>? ShaderStandIns { get; set; }
 
+        /// <summary>The streaming groups of the textures of <see cref="Target"/>, which converted ones are put in.</summary>
+        internal Lazy<IReadOnlyCollection<string>> TextureGroups { get; }
+
         /// <summary>
         /// Whether converted shaders' g-buffer pixel shaders are translated onto their stand-ins'
         /// (translate_shaders) rather than only stood in for.
@@ -257,6 +260,7 @@ namespace RimeLib.Cmd.Contexts
             EngineType = p_EngineType;
             Target = p_Target;
             Partitions = p_Target is var (_, s_Game) ? p_Parent.PartitionsOf(s_Game) : GamePartitions.Unbound(p_EngineType);
+            TextureGroups = new(() => Target is var (_, s_Mounted) ? MountedTextures.Groups(s_Mounted, EngineInterfaceRegistry.Create<RimeLib.Texture.Images.ITextureCodec>(EngineType)) : []);
             m_OutPath = p_OutPath;
             m_SbName = p_SbName;
 

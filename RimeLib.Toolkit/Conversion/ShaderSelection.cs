@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using RimeLib.Frostbite.Core;
 using RimeLib.Mesh.Sets;
 using RimeLib.Serialization.Conversion;
@@ -32,11 +33,11 @@ public sealed record ConvertedSubset(string Mesh, int Lod, int Index, InstanceRe
 /// <param name="p_Key">The key the databases hold a shader under; none for a shader the target has not got.</param>
 public sealed class SolutionLayouts(Func<ShaderDeclarations> p_Declarations, Func<InstanceRef, uint?> p_Key, IMeshSetCodec p_Codec)
 {
-    private ShaderDeclarations? m_Declarations;
-    private readonly Dictionary<GUID, uint?> m_Keys = new();
-    private readonly Dictionary<uint, VertexLayout?> m_Layouts = new();
-    private readonly Dictionary<uint, VertexLayout?> m_InstancedLayouts = new();
-    private readonly Dictionary<(uint Shader, int? Skinning, int? Instancing), IReadOnlyList<VertexLayout>> m_ByShader = new();
+    private readonly Lazy<ShaderDeclarations> m_Declarations = new(p_Declarations);
+    private readonly ConcurrentDictionary<GUID, uint?> m_Keys = new();
+    private readonly ConcurrentDictionary<uint, VertexLayout?> m_Layouts = new();
+    private readonly ConcurrentDictionary<uint, VertexLayout?> m_InstancedLayouts = new();
+    private readonly ConcurrentDictionary<(uint Shader, int? Skinning, int? Instancing), IReadOnlyList<VertexLayout>> m_ByShader = new();
 
     /// <summary>Whether the shader has a solution for the declaration with the skinning method (any where null).</summary>
     public bool Draws(InstanceRef p_Shader, uint p_Declaration, int? p_Skinning, int? p_Instancing = null) =>
@@ -98,7 +99,7 @@ public sealed class SolutionLayouts(Func<ShaderDeclarations> p_Declarations, Fun
         return VertexLayout.OneStream(p_Subset.Subset) is { } s_Own ? VertexLayoutChoice.Closest(s_Own, s_Shared) : null;
     }
 
-    private ShaderDeclarations Declarations => m_Declarations ??= p_Declarations();
+    private ShaderDeclarations Declarations => m_Declarations.Value;
 
     private uint? Key(InstanceRef p_Shader)
     {
@@ -273,6 +274,21 @@ public sealed class ShaderChoices
         Layouts.GetValueOrDefault(p_Subset.Mesh)?.GetValueOrDefault((p_Subset.Lod, p_Subset.Index))
         ?? p_In.EarlierLayouts.GetValueOrDefault(p_Subset.Mesh)?.GetValueOrDefault((p_Subset.Lod, p_Subset.Index));
 
+    /// <summary>Adds the first picks made for another shader.</summary>
+    internal void AddPicks(ShaderChoices p_Other)
+    {
+        foreach (var (s_Shader, s_Pick) in p_Other.Picks)
+            Picks.Add(s_Shader, s_Pick);
+        foreach (var (s_Shader, s_Alike) in p_Other.Alike)
+            Alike.Add(s_Shader, s_Alike);
+
+        Volumes.AddRange(p_Other.Volumes);
+        Translatable.AddRange(p_Other.Translatable);
+        FirstPicks.AddRange(p_Other.FirstPicks);
+        Plainly += p_Other.Plainly;
+        Owned += p_Other.Owned;
+    }
+
     internal void SetLayout(ConvertedSubset p_Subset, VertexLayout p_Layout)
     {
         if (!Layouts.TryGetValue(p_Subset.Mesh, out var s_Mesh))
@@ -324,23 +340,24 @@ public static class ShaderSelection
 
     private static void PickStandIns(ShaderCandidates p_In, ILookup<InstanceRef, ConvertedSubset> p_Subsets, ShaderChoices p_Choices)
     {
-        foreach (var (s_Shader, (s_Parameters, _)) in p_In.Used)
+        var s_Each = p_In.Used.Where(p_U => !p_In.Carried.Contains(p_U.Key)).ToList().AsParallel().AsOrdered().Select(p_U =>
         {
-            if (p_In.Carried.Contains(s_Shader))
-                continue;
-
+            var (s_Shader, (s_Parameters, _)) = p_U;
+            var s_Choices = new ShaderChoices();
             var s_Subsets = new SubsetsDrawn(p_In.Declarations, p_Subsets[s_Shader]);
             if (p_In.IsTargetOwn(s_Shader))
-                PickOverOwn(p_In, p_Choices, s_Shader, s_Parameters, s_Subsets);
+                PickOverOwn(p_In, s_Choices, s_Shader, s_Parameters, s_Subsets);
             else
-                PickStandIn(p_In, p_Choices, s_Shader, s_Parameters, s_Subsets);
-        }
+                PickStandIn(p_In, s_Choices, s_Shader, s_Parameters, s_Subsets);
 
-        foreach (var (s_Shader, s_Pick) in p_Choices.Picks)
-        {
-            var s_Subsets = new SubsetsDrawn(p_In.Declarations, p_Subsets[s_Shader]);
-            p_Choices.FirstPicks.Add((s_Shader, s_Pick, s_Subsets.Fitting(s_Pick.Shader), s_Subsets.Count));
-        }
+            if (s_Choices.Picks.TryGetValue(s_Shader, out var s_Pick))
+                s_Choices.FirstPicks.Add((s_Shader, s_Pick, s_Subsets.Fitting(s_Pick.Shader), s_Subsets.Count));
+
+            return s_Choices;
+        });
+
+        foreach (var s_Choices in s_Each)
+            p_Choices.AddPicks(s_Choices);
     }
 
     /// <summary>The target's own shader stays unless a stand-in draws more of its subsets.</summary>

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -411,32 +412,35 @@ namespace RimeLib.Cmd
         {
             var s_Scanner = new AssetReferenceScanner(m_Source.Mounter, m_Source.Reader, null, null) { BindMeshVariationTextures = false };
             var s_Found = new Dictionary<string, AssetReferenceScanner.References>(StringComparer.OrdinalIgnoreCase);
-            var s_Queue = new Queue<string>(p_Roots);
-            while (s_Queue.TryDequeue(out var s_Name))
+            AssetReferenceScanner.References? Scan(string p_Name) => m_Source.Mounter.TryGetPartition(p_Name.ToLowerInvariant(), out var s_Partition)
+                ? m_Scans.GetOrAdd(p_Name, _ => s_Scanner.ScanPartition(p_Name, s_Partition.FirstVariant)) : null;
+
+            var s_Seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var s_Next = p_Roots.ToList();
+            while (s_Next.Count > 0)
             {
-                if (s_Found.ContainsKey(s_Name) || p_Skip.Exists(p_S => s_Name.StartsWith(p_S, StringComparison.OrdinalIgnoreCase))
-                    || !m_Source.Mounter.TryGetPartition(s_Name.ToLowerInvariant(), out var s_Partition))
-                    continue;
-
-                if (!m_Scans.TryGetValue(s_Name, out var s_References))
-                    m_Scans[s_Name] = s_References = s_Scanner.ScanPartition(s_Name, s_Partition.FirstVariant);
-                if (s_References.Parsed == null)
-                    continue;
-
-                if (m_Source.Levels.IsGames(s_References.Parsed, p_Folder))
+                var s_Names = s_Next.Where(p_N => s_Seen.Add(p_N) && !p_Skip.Exists(p_S => p_N.StartsWith(p_S, StringComparison.OrdinalIgnoreCase))).ToList();
+                s_Next.Clear();
+                foreach (var (s_Name, s_References) in s_Names.AsParallel().AsOrdered().Select(p_N => (p_N, Scan(p_N))))
                 {
-                    p_Left.Add(s_Name.ToLowerInvariant());
-                    continue;
-                }
+                    if (s_References?.Parsed == null)
+                        continue;
 
-                s_Found[s_Name] = s_References;
-                s_References.Partitions.ForEach(s_Queue.Enqueue);
+                    if (m_Source.Levels.IsGames(s_References.Parsed, p_Folder))
+                    {
+                        p_Left.Add(s_Name.ToLowerInvariant());
+                        continue;
+                    }
+
+                    s_Found[s_Name] = s_References;
+                    s_Next.AddRange(s_References.Partitions);
+                }
             }
 
             return s_Found;
         }
 
-        private readonly Dictionary<string, AssetReferenceScanner.References> m_Scans = new(StringComparer.OrdinalIgnoreCase);
+        private readonly ConcurrentDictionary<string, AssetReferenceScanner.References> m_Scans = new(StringComparer.OrdinalIgnoreCase);
 
         private static string Folder(string p_Name) => p_Name[..(p_Name.LastIndexOf('/') + 1)];
         private static string Last(string p_Name) => p_Name[(p_Name.LastIndexOf('/') + 1)..];
