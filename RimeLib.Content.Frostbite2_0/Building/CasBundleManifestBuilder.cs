@@ -285,6 +285,10 @@ namespace RimeLib.Content.Frostbite2_0.Building
                     s_ChunkInline = GetInlineData(s_Readable);
                 }
 
+                // The range counts stored bytes. A file or a memory chunk only knows its size before compression.
+                if (IsFileBacked(s_Readable))
+                    s_RangeEnd = (int)s_ReadableSize;
+
                 // Copy the chunk meta if it exists
                 if (m_TextureMeta.TryGetValue(s_ChunkId, out var s_MetaData) || s_ChunkObject.TryGetMeta(out s_MetaData))
                 {
