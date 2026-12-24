@@ -82,6 +82,9 @@ public class LevelImport : ILevelImport
         return s_Placements;
     }
 
+    public void Light(ImportedEnvironment p_Source, DatabasePartitionBase p_Environment, string p_Folder, BundleBuilder p_Bundle, TextWriter p_Log) =>
+        LevelLight.Apply(p_Source, p_Environment, p_Folder, p_Bundle, p_Log);
+
     static double[] Rows(Matrix4x4 p_M) => [p_M.M11, p_M.M12, p_M.M13, p_M.M21, p_M.M22, p_M.M23, p_M.M31, p_M.M32, p_M.M33, p_M.M41, p_M.M42, p_M.M43];
 
     static bool Inside(double[][] p_Area, double p_X, double p_Z)

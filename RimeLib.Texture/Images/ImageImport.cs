@@ -392,7 +392,8 @@ public static class ImageImport
         ? p_Srgb / 12.92f
         : MathF.Pow((p_Srgb + 0.055f) / 1.055f, 2.4f);
 
-    private static byte Srgb(float p_Linear) => Round(255 * (p_Linear <= 0.0031308f
+    /// <summary>A linear colour from 0 to 1 as an sRGB texture stores it.</summary>
+    public static byte Srgb(float p_Linear) => Round(255 * (p_Linear <= 0.0031308f
         ? 12.92f * p_Linear
         : 1.055f * MathF.Pow(p_Linear, 1 / 2.4f) - 0.055f));
 
