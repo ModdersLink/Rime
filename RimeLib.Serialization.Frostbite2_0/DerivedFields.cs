@@ -296,6 +296,52 @@ public class DerivedFields : IDerivedFields
         }
     }
 
+    /// <summary>
+    /// How far the game may move a bone to straighten a tree, for how much it is bent: the most a tree of its own has is
+    /// 13.9. From about 45 a bend grows with every step, and the crown is drawn as strands to a bone far away.
+    /// </summary>
+    private const float c_SteadyBend = 14;
+
+    /// <summary>
+    /// Softens a tree BF3 can't hold still. It straightens a bone by its length and stiffness and by those of the next, in
+    /// steps of 15 ms, so long bones that are stiff overshoot. What the wind does is less by as much, for the same sway.
+    /// </summary>
+    private static void Steady(VegetationTreeEntityData p_Tree)
+    {
+        var s_Parents = p_Tree.Hierarchy;
+        var s_Count = System.Math.Min(s_Parents.Count, p_Tree.BasePoseTranslations.Count);
+        var s_Children = Enumerable.Range(0, s_Count).ToLookup(p_I => s_Parents[p_I]);
+
+        // A bone is as long as the way to the only one after it.
+        float Length(int p_Bone)
+        {
+            var s_At = p_Tree.BasePoseTranslations[s_Children[p_Bone].Count() == 1 ? s_Children[p_Bone].First() : p_Bone];
+            return MathF.Sqrt(s_At.x * s_At.x + s_At.y * s_At.y + s_At.z * s_At.z);
+        }
+
+        float Stiffness(int p_Bone) =>
+            p_Bone <= p_Tree.StemBoneCount ? (1 - (1 - p_Tree.StemStiffnessSpread) * p_Bone / System.Math.Max(p_Tree.StemBoneCount, 1)) * p_Tree.StemStiffness
+            : s_Parents[p_Bone] <= p_Tree.StemBoneCount ? p_Tree.BranchStiffness
+            : p_Tree.BranchStiffnessL2;
+
+        // Bones after a fork or a joint that breaks are held by the one before, and don't bend by themselves.
+        var s_Bend = Enumerable.Range(1, System.Math.Max(s_Count - 1, 0))
+            .Where(p_I => s_Children[p_I].Count() == 1 && Length(p_I) >= p_Tree.BreakableJointThreshold)
+            .Select(p_I => (Bone: p_I, Next: s_Children[p_I].First()))
+            .Select(p_B => 0.015f * 200 * 0.015f * Length(p_B.Bone) * Stiffness(p_B.Bone) * Length(p_B.Next) * Stiffness(p_B.Next))
+            .DefaultIfEmpty().Max();
+        if (s_Bend <= c_SteadyBend)
+            return;
+
+        var s_Softer = MathF.Sqrt(c_SteadyBend / s_Bend);
+        p_Tree.StemStiffness *= s_Softer;
+        p_Tree.BranchStiffness *= s_Softer;
+        p_Tree.BranchStiffnessL2 *= s_Softer;
+        p_Tree.WindStem *= s_Softer;
+        p_Tree.WindBranch *= s_Softer;
+        p_Tree.WindBranchL2 *= s_Softer;
+    }
+
     public void Derive(DatabasePartitionBase p_Partition, ConversionReport p_Report)
     {
         ListLinkedObjects(p_Partition);
@@ -314,6 +360,7 @@ public class DerivedFields : IDerivedFields
         {
             s_Tree.BasePoseTranslations.Clear();
             s_Tree.BasePoseTranslations.AddRange(s_Tree.BasePoseTransforms.Select(p_T => new Vec3 { x = p_T.trans.x, y = p_T.trans.y, z = p_T.trans.z }));
+            Steady(s_Tree);
         }
 
         NumberObjects(p_Partition, 0);
