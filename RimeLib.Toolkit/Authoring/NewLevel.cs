@@ -35,6 +35,12 @@ public sealed class NewLevelRequest : LevelContent
     /// <summary>The game modes by the names the map list takes.</summary>
     public List<string>? Modes { get; set; }
 
+    /// <summary>
+    /// By mode, where its flags, bases and spawns are. Such a mode has all its objects in the world part itself, as the game's
+    /// own levels do, so it also plays on the unchanged game. Without one, the positions come from the size of the map.
+    /// </summary>
+    public Dictionary<string, LevelModeSetup>? Setups { get; set; }
+
     /// <summary>The partitions of the game that the scripts of the level need, with all that they refer to.</summary>
     public List<Guid>? Assets { get; set; }
 
@@ -159,6 +165,8 @@ public static partial class NewLevel
             var s_Bundle = $"Levels/{s_Short}/{p_Mode.TrimEnd('0')}";
             return new NewLevelMode(p_Mode, s_Bundle, s_Bundle.ToLowerInvariant());
         }).ToArray();
+        if (p_Request.Setups?.Keys.Except(s_Modes.Select(p_Mode => p_Mode.Mode)).FirstOrDefault() is { } s_Unused)
+            throw new BuildException(BuildError.InvalidInput, $"There is a setup for '{s_Unused}', which is not in the modes.", Field: "setups");
 
         var s_New = EngineInterfaceRegistry.Create<INewLevel>(s_Engine);
         var s_Main = BundleBuilder.Create("Win32/" + s_Name);
@@ -204,7 +212,9 @@ public static partial class NewLevel
         var s_LevelModes = EngineInterfaceRegistry.Create<ILevelModes>(s_Engine);
         foreach (var s_Mode in s_Modes)
         {
-            var s_Built = s_LevelModes.Build(s_Id, s_Mode.Bundle, s_Mode.Mode, p_Request.Width, p_Request.Length, p_Request.Import == null ? c_Ground : Middle(p_Request.Import), Open, p_Request.Import?.Setup);
+            var s_Setup = p_Request.Setups?.GetValueOrDefault(s_Mode.Mode);
+            var s_Middle = p_Request.Import != null ? Middle(p_Request.Import) : s_Setup == null ? c_Ground : Middle(s_Setup);
+            var s_Built = s_LevelModes.Build(s_Id, s_Mode.Bundle, s_Mode.Mode, p_Request.Width, p_Request.Length, s_Middle, Open, p_Request.Import?.Setup ?? s_Setup);
             var s_Bundle = BundleBuilder.Create("Win32/" + s_Mode.Bundle);
             foreach (var s_Partition in s_Built.Own.Concat([s_Built.World, s_Built.Objects]))
                 Add(s_Bundle, s_Partition);
@@ -237,6 +247,10 @@ public static partial class NewLevel
     /// <summary>The mean height of what a mode places, for the corners of its area.</summary>
     static double Middle(ImportedLevel p_Level) =>
         p_Level.Setup.Flags.Select(p_Flag => p_Level.Ground.Height(p_Flag.At[0], p_Flag.At[1])).DefaultIfEmpty(p_Level.Ground.Height(0, 0)).Average();
+
+    /// <summary>The mean height of the flags that have one.</summary>
+    static double Middle(LevelModeSetup p_Setup) =>
+        p_Setup.Flags.Where(p_Flag => p_Flag.At.Length > 3).Select(p_Flag => p_Flag.At[3]).DefaultIfEmpty(c_Ground).Average();
 
     static void CheckSize(int p_Size, string p_Field)
     {

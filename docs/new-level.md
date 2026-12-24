@@ -9,6 +9,7 @@
 - `id`: every identifier of the level's objects derives from it. A new name, size or list of modes keeps them.
 - `level`: 3 to 32 letters, digits and `_`. The name of a stock level is refused.
 - `width`, `length`: the playable area along x and z, 64 to 32768 m, with the origin in its middle.
+- `setups`: by mode, `area` (corners as `[x, z]`), `bases` and `flags` (`at`, `radius`, `spawns`) and `tickets`. A place is `[x, z, yaw, height]`, or `[x, z, yaw]` on the flat ground. Such a mode has its spawns in the world part itself, so it plays on the unchanged game.
 - `world.placements`: placed objects. `variation` is the hash of an object variation's name.
 - `terrain.edits`: strokes, as `build_level_bundle` takes them. On a new level a `paint` stroke can bring a layer to ground that does not have it.
 - `partitions`, `bundles`, `images`: as for `build_level_bundle`. The pictures are in the bundle `Win32/Chunks/<level>_menu`.
