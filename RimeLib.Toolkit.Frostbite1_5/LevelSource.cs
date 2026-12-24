@@ -42,6 +42,11 @@ public sealed class LevelSource : ILevelSource
         foreach (var s_Material in s_Materials.Skipped.Order())
             p_Log.WriteLine($"Left out the material {s_Material}");
 
+        var s_Layered = s_Materials.Layered.ToList();
+        p_Log.WriteLine($"{s_Layered.Count} of {s_Placements.Models.SelectMany(p_M => p_M.Materials).Distinct().Count()} materials blend textures at different places and get two");
+        foreach (var (s_Material, s_Surface) in s_Layered.OrderBy(p_L => p_L.Material.Name))
+            p_Log.WriteLine($"  {s_Material.Name}: {s_Material.Diffuse ?? "no fine texture"}, off by {s_Surface.Error.Single:P0} with one texture and {s_Surface.Error.Layered:P0} with two");
+
         return new ImportedLevel(p_Level[(p_Level.LastIndexOf('/') + 1)..].ToUpperInvariant(), WeatherReader.Read(s_Content, s_Level, s_Materials.Texture),
             GroundReader.Read(p_Mounter, s_Content, s_Database, s_Materials, p_Log),
             s_Placements.Models, s_Placements.Placements, Conquest(s_Content, s_Level), Vehicles(s_Content, s_Level).ToList(), AmbienceReader.Read(s_Content, s_Level),

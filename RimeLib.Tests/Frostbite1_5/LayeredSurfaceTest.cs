@@ -1,0 +1,104 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using RimeLib.Shader.Frostbite1_5;
+using RimeLib.Texture.Images;
+using RimeLib.Toolkit.Frostbite1_5;
+using Xunit;
+
+namespace RimeLib.Tests.Frostbite1_5;
+
+/// <summary>A wall as the game shades its houses: a mask for the whole wall says where the bricks of a texture come out of its plaster.</summary>
+public class LayeredSurfaceTest
+{
+    private const int c_Size = 256, c_Spots = 16;
+    private const float c_Wall = 10, c_Repeats = 8;
+    private static readonly Vector3 s_Brick = new(0.8f, 0.3f, 0.1f);
+
+    private enum File
+    {
+        Temp = 0, Input = 1, Output = 6, Color = 8, Sampler = 10
+    }
+
+    private static uint Register(File p_File, int p_Index) => 0x80000000 | ((uint)p_File & 7) << 28 | ((uint)p_File & 0x18) << 8 | (uint)p_Index;
+    private static uint To(File p_File, int p_Index) => Register(p_File, p_Index) | 0xF0000;
+    private static uint From(File p_File, int p_Index, uint p_Swizzle = 0xE4) => Register(p_File, p_Index) | p_Swizzle << 16;
+    private static uint[] Do(uint p_Op, params uint[] p_Operands) => [p_Op | (uint)p_Operands.Length << 24, .. p_Operands];
+    private static uint[] TexCoord(File p_File, int p_Index) => Do(31, 0x80000005 | (uint)p_Index << 16, To(p_File, p_Index));
+    private static ShaderProgram Program(uint p_Version, params uint[][] p_Code) => new([.. p_Code.Prepend([p_Version]).Append([0xFFFF]).SelectMany(p_C => p_C).SelectMany(BitConverter.GetBytes)]);
+
+    /// <param name="p_HasMask">Whether green of the first texture says where the colour of the second one is. Its alpha is elsewhere.</param>
+    private static MaterialPass Pass(bool p_HasMask)
+    {
+        const uint c_Mov = 1, c_Add = 2, c_Lrp = 18, c_TexLd = 66, c_Green = 0x55, c_Alpha = 0xFF;
+        var s_Vertex = Program(0xFFFE0300, TexCoord(File.Input, 0), TexCoord(File.Input, 1), TexCoord(File.Output, 0), TexCoord(File.Output, 1),
+            Do(c_Mov, To(File.Output, 0), From(File.Input, 0)), Do(c_Mov, To(File.Output, 1), From(File.Input, 1)));
+        var s_Pixel = Program(0xFFFF0300, TexCoord(File.Input, 0), TexCoord(File.Input, 1),
+            Do(c_TexLd, To(File.Temp, 0), From(File.Input, 0), From(File.Sampler, 0)),
+            Do(c_TexLd, To(File.Temp, 1), From(File.Input, 1), From(File.Sampler, 1)),
+            Do(c_Add, To(File.Temp, 2), From(File.Temp, 1, c_Alpha), From(File.Temp, 1, c_Alpha)),
+            p_HasMask ? Do(c_Lrp, To(File.Temp, 3), From(File.Temp, 0, c_Green), From(File.Temp, 1), From(File.Temp, 2)) : Do(c_Mov, To(File.Temp, 3), From(File.Temp, 1)),
+            Do(c_Mov, To(File.Color, 0), From(File.Temp, 3)));
+        return new MaterialPass("wall", new Dictionary<int, string> { [0] = "house/mask", [1] = "shared/plaster" }, 0, 0,
+            new GeometryLayout([new GeometryElement(2, 0, 0, 0), new GeometryElement(2, 0, 8, 0)], 16), s_Vertex,
+            [new DeclarationElement(0, 0, 1, new ShaderSemantic(5, 0)), new DeclarationElement(0, 8, 1, new ShaderSemantic(5, 1))], s_Pixel, new Dictionary<int, Vector4>());
+    }
+
+    private static (TextureImage Image, Vector4 Mean) Picture(bool p_IsColor, Func<int, int, Vector4> p_Texel)
+    {
+        var s_Texels = Enumerable.Range(0, c_Size * c_Size).Select(i => p_Texel(i % c_Size, i / c_Size)).ToArray();
+        byte Channel(float p_Value) => (byte)MathF.Round(255 * p_Value);
+        byte Color(float p_Value) => p_IsColor ? ImageImport.Srgb(p_Value) : Channel(p_Value);
+        var s_Image = new TextureImage
+        {
+            Kind = TextureKind.Texture2D, Format = TexturePixelFormat.Argb8888, Options = p_IsColor ? TextureOptions.SrgbGamma : TextureOptions.None, Width = c_Size, Height = c_Size,
+            Data = s_Texels.SelectMany(p_T => new[] { Color(p_T.X), Color(p_T.Y), Color(p_T.Z), Channel(p_T.W) }).ToArray()
+        };
+        ImageImport.GenerateMips(s_Image);
+        return (s_Image, s_Texels.Aggregate((a, b) => a + b) / s_Texels.Length);
+    }
+
+    private static (LayeredSurface? Surface, SurfaceGeometry Geometry) Create(bool p_HasMask)
+    {
+        var s_Random = new Random(3);
+        var s_Noise = Enumerable.Range(0, 2 * c_Spots * c_Spots).Select(_ => 0.2f + 0.6f * s_Random.NextSingle()).ToArray();
+        float Noise(int x, int y, int p_Kind) => s_Noise[(p_Kind * c_Spots + y * c_Spots / c_Size) * c_Spots + x * c_Spots / c_Size];
+        var s_Textures = new Dictionary<string, (TextureImage?, Vector4)>
+        {
+            // Bricks on the right quarter of the wall.
+            ["house/mask"] = Picture(false, (x, _) => new Vector4(0.5f, x < c_Size * 3 / 4 ? 0 : 1, 0.2f, 1)),
+            ["shared/plaster"] = Picture(true, (x, y) => new Vector4(s_Brick * Noise(x, y, 0), Noise(x, y, 1)))
+        };
+
+        var s_Pass = Pass(p_HasMask);
+        Vector2[] s_Corners = [Vector2.Zero, Vector2.UnitX, Vector2.One, Vector2.UnitY];
+        var s_Geometry = new SurfaceGeometry(s_Corners.Select(p_C => new Vector3(p_C * c_Wall, 0)).ToArray(), [(0, false, s_Corners), (8, false, s_Corners.Select(p_C => p_C * c_Repeats).ToArray())], [0, 1, 2, 0, 2, 3]);
+        return (LayeredSurface.Create(s_Pass, new PassRun(s_Pass, p_Register => s_Textures[s_Pass.Textures[p_Register]].Item2), p_Name => s_Textures[p_Name], s_Geometry, (1, Vector3.One)), s_Geometry);
+    }
+
+    [Fact]
+    public void ShowsBricksOnlyWhereTheMaskOfTheWallHasThem()
+    {
+        var (s_Surface, s_Geometry) = Create(p_HasMask: true);
+
+        Assert.NotNull(s_Surface);
+        Assert.Equal((0, "shared/plaster#a"), (s_Surface.MainMap.Offset, s_Surface.Detail?.Name));
+        Assert.True(s_Surface.Error.Single > 2 * s_Surface.Error.Layered);
+
+        s_Surface.Add(s_Geometry);
+        var s_Cover = TextureTexels.Decode(new CoverSheets([s_Surface])[s_Surface], 0)!;
+        var s_Side = s_Surface.Size;
+        Assert.Equal(c_Size, s_Side);
+        Vector3 Mean(int p_From, int p_To) => (from y in Enumerable.Range(0, s_Side) from x in Enumerable.Range(p_From, p_To - p_From) select 4 * (y * s_Side + x))
+            .Aggregate(Vector3.Zero, (p_Sum, i) => p_Sum + new Vector3(s_Cover[i], s_Cover[i + 1], s_Cover[i + 2])) / (255f * s_Side * (p_To - p_From));
+
+        // Whole plaster has no colour, whatever the colour of the texture is there.
+        var (s_Plaster, s_Bricks) = (Mean(0, s_Side * 3 / 4 - 8), Mean(s_Side * 3 / 4 + 8, s_Side));
+        Assert.InRange(s_Plaster.X / s_Plaster.Z, 0.97f, 1.03f);
+        Assert.True(s_Bricks.X > 2 * s_Bricks.Z);
+    }
+
+    [Fact]
+    public void LeavesAMaterialWithOneTextureAlone() => Assert.Null(Create(p_HasMask: false).Surface);
+}

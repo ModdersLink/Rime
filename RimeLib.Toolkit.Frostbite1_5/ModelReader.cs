@@ -45,7 +45,7 @@ public sealed partial class ModelReader(GameContent p_Content, ShaderDatabase p_
             if (p_Content.Resource(MeshSetFile.DataName(p_Mesh, i)) is not var (s_LodData, _))
                 break;
 
-            var s_Subsets = ReadLod(p_Mesh, s_Set.Lods[i], new MeshDataFile(s_LodData), p_ShaderSet, s_Pieces, s_Materials);
+            var s_Subsets = ReadLod(p_Mesh, i, s_Set.Lods[i], new MeshDataFile(s_LodData), p_ShaderSet, s_Pieces, s_Materials);
             if (s_Subsets.Count == 0)
                 break;
             s_Lods.Add(s_Subsets);
@@ -66,7 +66,7 @@ public sealed partial class ModelReader(GameContent p_Content, ShaderDatabase p_
         _ => null,
     };
 
-    private List<ImportedSubset> ReadLod(string p_Mesh, MeshSetLod p_Lod, MeshDataFile p_Data, string? p_ShaderSet, ModelPieces p_Pieces, List<ImportedMaterial> p_Materials)
+    private List<ImportedSubset> ReadLod(string p_Mesh, int p_Index, MeshSetLod p_Lod, MeshDataFile p_Data, string? p_ShaderSet, ModelPieces p_Pieces, List<ImportedMaterial> p_Materials)
     {
         var s_Variation = p_Lod.Variations.FirstOrDefault(p_V => p_ShaderSet != null && p_V.Id.EndsWith("/" + p_ShaderSet, StringComparison.OrdinalIgnoreCase)) ??
                           p_Lod.Variations.FirstOrDefault();
@@ -80,12 +80,11 @@ public sealed partial class ModelReader(GameContent p_Content, ShaderDatabase p_
 
             var s_Shader = s_Variation != null && i < s_Variation.Shaders.Count ? s_Variation.Shaders[i] : s_Subset.Name;
             var s_Passes = p_Shaders.Passes($"{p_Mesh}/{s_Shader}").ToList();
-            if (p_MaterialReader.Read(s_Shader, s_Passes) is not var (s_Material, s_TexCoords))
-                continue;
-
             var s_Layout = s_Passes.Select(p_Pass => p_Pass.Layout).FirstOrDefault(p_L => p_L?.Stride == s_Subset.Stride);
             var s_Geometry = p_Data.Read(s_Subset, s_Layout == null ? null : Layout(s_Layout));
-            if (s_Geometry.TexCoordSets.Count == 0)
+            var s_Surface = s_Layout == null ? null : new SurfaceGeometry(s_Geometry.Positions,
+                TexCoordSets(s_Layout).Zip(s_Geometry.TexCoordSets, (p_Set, p_Values) => (p_Set.Offset, p_Set.IsHalf, p_Values)).ToList(), s_Geometry.Indices, p_Index);
+            if (p_MaterialReader.Read(s_Shader, s_Passes, s_Surface) is not var (s_Material, s_TexCoords, s_Cover) || s_Geometry.TexCoordSets.Count == 0)
                 continue;
 
             var s_Index = p_Materials.FindIndex(p_M => p_M == s_Material);
@@ -95,7 +94,8 @@ public sealed partial class ModelReader(GameContent p_Content, ShaderDatabase p_
                 p_Materials.Add(s_Material);
             }
 
-            s_Result.AddRange(Place(s_Geometry, p_Lod.Parts, p_Pieces, s_Index, System.Math.Max(0, TexCoordSet(s_Layout, s_TexCoords.Offset)), s_TexCoords.Transform));
+            s_Result.AddRange(Place(s_Geometry, p_Lod.Parts, p_Pieces, s_Index, TexCoords(s_Geometry, s_Layout, s_TexCoords),
+                s_Cover is { } s_Map ? TexCoords(s_Geometry, s_Layout, s_Map) : null));
         }
 
         return s_Result;
@@ -119,6 +119,17 @@ public sealed partial class ModelReader(GameContent p_Content, ShaderDatabase p_
         return p_Layout.Elements.Where(p_E => p_E is { Usage: GeometryElement.Generic, Format: c_Half2 or c_Float2 }).Select(p_E => ((int)p_E.Offset, p_E.Format == c_Half2)).ToList();
     }
 
+    /// <summary>The texture coordinates of all vertices for a texture.</summary>
+    private static Vector2[] TexCoords(MeshSubsetGeometry p_Geometry, GeometryLayout? p_Layout, TexCoordMap p_Map)
+    {
+        const float c_Far = 1000;
+        var s_Values = p_Geometry.TexCoordSets[System.Math.Clamp(TexCoordSet(p_Layout, p_Map.Offset), 0, p_Geometry.TexCoordSets.Count - 1)];
+        // Some meshes were exported without the set that their shader reads.
+        if (p_Geometry.TexCoords is { } s_Spread && s_Values.Any(p_V => MathF.Abs(p_V.X) + MathF.Abs(p_V.Y) is not < c_Far))
+            s_Values = s_Spread;
+        return s_Values.Select(p_V => float.IsFinite(p_V.X + p_V.Y) ? Vector2.Transform(p_V, p_Map.Transform) : Vector2.Zero).ToArray();
+    }
+
     /// <summary>Which set of texture coordinates is at the offset. An element may hold two of them.</summary>
     private static int TexCoordSet(GeometryLayout? p_Layout, int p_Offset) => p_Layout == null ? 0 : TexCoordSets(p_Layout).FindIndex(p_Set => p_Set.Offset == p_Offset);
 
@@ -126,15 +137,15 @@ public sealed partial class ModelReader(GameContent p_Content, ShaderDatabase p_
         p_Geometry.Parts is { } s_Parts && s_Parts[p_Vertex] < p_Parts.Count ? s_Parts[p_Vertex] : -1;
 
     /// <summary>The triangles of each piece, each vertex put where its part has it.</summary>
-    private static IEnumerable<ImportedSubset> Place(MeshSubsetGeometry p_Geometry, IReadOnlyList<MeshSetPart> p_Parts, ModelPieces p_Pieces, int p_Material, int p_Set, Matrix3x2 p_TexCoords)
+    private static IEnumerable<ImportedSubset> Place(MeshSubsetGeometry p_Geometry, IReadOnlyList<MeshSetPart> p_Parts, ModelPieces p_Pieces, int p_Material, Vector2[] p_TexCoords, Vector2[]? p_Cover)
     {
         var s_Pieces = p_Parts.Select(p_Part => p_Pieces.Of(PartName(p_Part.Name))).ToArray();
         return Enumerable.Range(0, p_Geometry.Indices.Length / 3)
             .GroupBy(p_I => Part(p_Geometry, p_Parts, p_Geometry.Indices[3 * p_I]) is >= 0 and var s_Part ? s_Pieces[s_Part] : p_Pieces.Of((string?)null))
-            .Select(p_Piece => Place(p_Geometry, p_Parts, p_Piece.ToList(), p_Material, p_Set, p_TexCoords) is { } s_Subset ? s_Subset with { Piece = p_Piece.Key } : null).OfType<ImportedSubset>();
+            .Select(p_Piece => Place(p_Geometry, p_Parts, p_Piece.ToList(), p_Material, p_TexCoords, p_Cover) is { } s_Subset ? s_Subset with { Piece = p_Piece.Key } : null).OfType<ImportedSubset>();
     }
 
-    private static ImportedSubset? Place(MeshSubsetGeometry p_Geometry, IReadOnlyList<MeshSetPart> p_Parts, List<int> p_Triangles, int p_Material, int p_Set, Matrix3x2 p_TexCoords)
+    private static ImportedSubset? Place(MeshSubsetGeometry p_Geometry, IReadOnlyList<MeshSetPart> p_Parts, List<int> p_Triangles, int p_Material, Vector2[] p_TexCoords, Vector2[]? p_Cover)
     {
         var s_Vertices = new Dictionary<int, int>();
         var s_Indices = new List<int>();
@@ -167,16 +178,15 @@ public sealed partial class ModelReader(GameContent p_Content, ShaderDatabase p_
         }
 
         Repair(s_Positions, s_Normals, s_Indices);
-        const float c_Far = 1000;
-        var s_Values = p_Geometry.TexCoordSets[System.Math.Min(p_Set, p_Geometry.TexCoordSets.Count - 1)];
-        // Some meshes were exported without the set that their shader reads.
-        if (p_Geometry.TexCoords is { } s_Spread && s_Values.Any(p_V => MathF.Abs(p_V.X) + MathF.Abs(p_V.Y) is not < c_Far))
-            s_Values = s_Spread;
-        var s_TexCoords = new Vector2[s_Vertices.Count];
-        foreach (var (s_From, s_To) in s_Vertices)
-            s_TexCoords[s_To] = float.IsFinite(s_Values[s_From].X + s_Values[s_From].Y) ? Vector2.Transform(s_Values[s_From], p_TexCoords) : Vector2.Zero;
+        Vector2[] Taken(Vector2[] p_Values)
+        {
+            var s_Result = new Vector2[s_Vertices.Count];
+            foreach (var (s_From, s_To) in s_Vertices)
+                s_Result[s_To] = p_Values[s_From];
+            return s_Result;
+        }
 
-        return new ImportedSubset(p_Material, s_Positions, s_Normals, s_TexCoords, s_Indices.ToArray());
+        return new ImportedSubset(p_Material, s_Positions, s_Normals, Taken(p_TexCoords), s_Indices.ToArray(), Cover: p_Cover == null ? null : Taken(p_Cover));
     }
 
     /// <summary>Gives every vertex a unit normal, those without one that of their triangles.</summary>

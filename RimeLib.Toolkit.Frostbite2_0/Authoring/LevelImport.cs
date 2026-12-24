@@ -28,6 +28,9 @@ public class LevelImport : ILevelImport
     /// <summary>Its colour is twice the product of two textures at the same place.</summary>
     const string c_Opaque = "architecture/shaders/facadepreset1uv";
 
+    /// <summary>The same with the first texture at the second coordinates of the vertices.</summary>
+    const string c_Covered = "architecture/shaders/facadepreset2uvs";
+
     /// <summary>Cuts out what has an alpha of less than a half.</summary>
     const string c_AlphaTested = "objects/shaders/proppreset_alphatest";
 
@@ -272,6 +275,8 @@ public class LevelImport : ILevelImport
             const int c_Alignment = 16;
             var s_Slots = p_Model.Materials.Select(p_M => p_M.Name).ToArray();
             var s_Glass = p_Model.Materials.Index().Where(p_M => p_M.Item.IsGlass).Select(p_M => p_M.Index).ToHashSet();
+            var s_Covered = p_Model.Materials.Index().Where(p_M => p_M.Item.Cover != null).Select(p_M => p_M.Index).ToHashSet();
+            var s_Whole = p_Model.Materials.Index().Where(p_M => Surface(p_M.Item).Surface is c_Opaque or c_Covered).Select(p_M => p_M.Index).ToHashSet();
             var s_Lods = new List<MeshLodModel>();
             var s_Data = new MemoryStream();
             MeshSetModel? s_First = null;
@@ -281,7 +286,7 @@ public class LevelImport : ILevelImport
                 var s_Parts = p_Model.Destruction == null
                     ? s_Subsets.Select((p_S, i) => Part($"{i}", [p_S])).ToList()
                     : p_Model.Pieces.Select((p_Piece, i) => Part(p_Piece.Name, s_Subsets.Where(p_S => p_S.Piece == i).ToList())).ToList();
-                var s_Built = MeshBuilder.Build(new MeshInput(p_Name, s_Parts, s_Slots, p_Model.Destruction == null ? MeshKind.Rigid : MeshKind.Composite, TransparentSlots: s_Glass), m_MeshCodec);
+                var s_Built = MeshBuilder.Build(new MeshInput(p_Name, s_Parts, s_Slots, p_Model.Destruction == null ? MeshKind.Rigid : MeshKind.Composite, TransparentSlots: s_Glass, CoverSlots: s_Covered, DepthSlots: s_Whole), m_MeshCodec);
                 s_First ??= s_Built;
                 var s_LodName = $"{p_Name}_lod{s_Lods.Count}";
                 s_Lods.Add(s_Built.Lods[0] with
@@ -310,7 +315,10 @@ public class LevelImport : ILevelImport
             }
 
             return new MeshPart(p_Name, Floats(p_Subsets.SelectMany(p_S => p_S.Positions).ToArray()), Floats(p_Subsets.SelectMany(p_S => p_S.Normals.Select(Facing)).ToArray()),
-                Floats(p_Subsets.SelectMany(p_S => p_S.TexCoords).ToArray()), s_Indices.ToArray(), p_Subsets.SelectMany(p_S => Enumerable.Repeat(p_S.Material, p_S.Indices.Length / 3)).ToArray());
+                Floats(p_Subsets.SelectMany(p_S => p_S.TexCoords).ToArray()), s_Indices.ToArray(), p_Subsets.SelectMany(p_S => Enumerable.Repeat(p_S.Material, p_S.Indices.Length / 3)).ToArray())
+            {
+                CoverUv = p_Subsets.Any(p_S => p_S.Cover != null) ? Floats(p_Subsets.SelectMany(p_S => p_S.Cover ?? p_S.TexCoords).ToArray()) : null,
+            };
         }
 
         /// <summary>The box around each piece as it is seen, or as it is collided with if that is all it is.</summary>
@@ -423,6 +431,16 @@ public class LevelImport : ILevelImport
             var s_Normal = p_Material.Normal is { } s_Name ? Imported(s_Name, false) : Solid(new Vector3(0.5f, 0.5f, 1), false);
             if (p_Material.IsAlphaTested)
                 return (c_AlphaTested, [], [("Diffuse", Imported(p_Material.Diffuse!, true)), ("Specular", Solid(new Vector3(0.1f), true)), ("Normal", s_Normal)]);
+
+            if (p_Material.Cover is { } s_Cover)
+            {
+                // The numbers make it as shiny as the other one is.
+                return (c_Covered, [Value("TileValue", 1), Value("SpecularMultiplier", 0.1f), Value("SpecularPower", 1), Value("Smoothness2", 3.5f)],
+                    [
+                        ("MainDiffuse", Imported(s_Cover, true)), ("TileDiffuse", p_Material.Diffuse is { } s_Fine ? Imported(s_Fine, true) : Solid(new Vector3(0.5f), true)),
+                        ("TileNormal", s_Normal)
+                    ]);
+            }
 
             return (c_Opaque,
                 [

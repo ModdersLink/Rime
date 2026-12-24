@@ -98,6 +98,7 @@ public static class MeshBuilder
 
             var s_Vertices = new Vertices(s_Kind);
             var s_Mask = new byte[s_MaskSize];
+            var s_Format = p_Input.CoverSlots?.Contains(s_Draw.Slot) == true ? p_Codec.AuthoredFormat(s_Kind, p_Input.IsReticle, p_HasCover: true)!.Value.Layout : s_Layout;
             double s_Area = 0;
             double s_UvArea = 0;
             foreach (var (s_Part, s_PartIndex, s_First, _) in s_Draw.Faces)
@@ -143,23 +144,48 @@ public static class MeshBuilder
                 MaterialIndex = (uint)s_Draw.Slot,
                 MaterialName = p_Input.SlotNames[s_Draw.Slot],
                 PrimitiveCount = (uint)s_Draw.Faces.Count,
-                VertexStride = s_Layout.Stride,
+                VertexStride = s_Format.Stride,
                 BonesPerVertex = s_Skinned ? (byte)4 : (byte)0,
                 BoneCount = checked((byte)(s_Palette?.Length ?? 0)),
                 BoneIndices = s_Palette,
                 TexCoordRatios = [s_Ratio, s_Ratio, 1, 1, 1, 1],
-                Streams = [new(s_Layout.Stride, VertexClassification.PerVertex)],
-                Elements = s_Layout.Elements
+                Streams = [new(s_Format.Stride, VertexClassification.PerVertex)],
+                Elements = s_Format.Elements
             });
             s_Geometry.Add(s_Vertices.ToData(p_Input.SlotNames[s_Draw.Slot], (uint)s_Draw.Slot));
+        }
+
+        var s_Drawn = Enumerable.Range(0, s_Subsets.Count).Select(i => checked((byte)i)).ToArray();
+        byte[] s_Clear = p_Input.IsReticle ? s_Drawn : s_Drawn.Where(i => p_Input.TransparentSlots?.Contains((int)s_Subsets[i].MaterialIndex) == true).ToArray();
+        var s_Solid = s_Drawn.Except(s_Clear).ToArray();
+        var s_Shadow = s_Solid;
+        var s_Merged = s_Solid.Where(i => p_Input.DepthSlots?.Contains((int)s_Subsets[i].MaterialIndex) == true).ToArray();
+        if (s_Merged.Length > 0 && p_Codec.DepthFormat(s_Kind) is { } s_DepthLayout)
+        {
+            var s_First = s_Subsets[s_Merged[0]];
+            var s_Depth = Depth(s_Merged.Select(i => s_Geometry[i]).ToList());
+            if (s_Composite)
+            {
+                var s_Masks = s_Merged.Select(i => s_PartMasks.GetRange(i * s_MaskSize, s_MaskSize)).ToList();
+                s_PartMasks.AddRange(Enumerable.Range(0, s_MaskSize).Select(i => s_Masks.Aggregate((byte)0, (p_Bits, p_Mask) => (byte)(p_Bits | p_Mask[i]))));
+            }
+
+            s_Shadow = [.. s_Solid.Except(s_Merged), checked((byte)s_Subsets.Count)];
+            s_Subsets.Add(s_First with
+            {
+                MaterialName = "",
+                PrimitiveCount = (uint)s_Depth.Indices.Length / 3,
+                VertexStride = s_DepthLayout.Stride,
+                TexCoordRatios = [1, 1, 1, 1, 1, 1],
+                Streams = [new(s_DepthLayout.Stride, VertexClassification.PerVertex)],
+                Elements = s_DepthLayout.Elements
+            });
+            s_Geometry.Add(s_Depth);
         }
 
         var s_Bones = s_Skinned
             ? s_Subsets.SelectMany(p_Subset => p_Subset.BoneIndices!).Distinct().Order().Select(i => (uint)i).ToArray()
             : [];
-        var s_Drawn = Enumerable.Range(0, s_Subsets.Count).Select(i => checked((byte)i)).ToArray();
-        byte[] s_Clear = p_Input.IsReticle ? s_Drawn : s_Drawn.Where(i => p_Input.TransparentSlots?.Contains((int)s_Subsets[i].MaterialIndex) == true).ToArray();
-        var s_Solid = s_Drawn.Except(s_Clear).ToArray();
         var s_Name = p_Input.Name;
         var s_LodName = s_Name + "_lod0";
         var (s_Lod, s_Data) = MeshGeometry.Encode(new MeshLodModel
@@ -178,7 +204,7 @@ public static class MeshBuilder
             IndexSize = s_Geometry.Max(p_Subset => p_Subset.VertexCount) <= 65536 ? 2 : 4,
             Subsets = s_Subsets,
             // Opaque and z-only, or transparent. Shadow maps draw only the z-only category.
-            CategorySubsetIndices = [s_Solid, s_Clear, [], s_Solid]
+            CategorySubsetIndices = [s_Solid, s_Clear, [], s_Shadow]
         }, s_Geometry);
         return new MeshSetModel
         {
@@ -193,6 +219,39 @@ public static class MeshBuilder
         };
     }
 
+    /// <summary>The triangles of subsets as one, whose vertices differ only by their place and part.</summary>
+    private static MeshSubsetData Depth(IReadOnlyList<MeshSubsetData> p_Subsets)
+    {
+        var s_Welded = new Dictionary<(Vector4 Position, Vector4 Part), uint>();
+        var s_Indices = new List<uint>();
+        foreach (var s_Subset in p_Subsets)
+        {
+            var s_Parts = s_Subset.Attributes.GetValueOrDefault(VertexUsage.BoneIndices);
+            foreach (var i in s_Subset.Indices)
+            {
+                var s_Key = (s_Subset.Attributes[VertexUsage.Pos][i] with { W = 1 }, s_Parts?[i] ?? default);
+                if (!s_Welded.TryGetValue(s_Key, out var s_Vertex))
+                    s_Welded.Add(s_Key, s_Vertex = (uint)s_Welded.Count);
+                s_Indices.Add(s_Vertex);
+            }
+        }
+
+        return new MeshSubsetData
+        {
+            MaterialName = "",
+            MaterialIndex = p_Subsets[0].MaterialIndex,
+            IsDepthOnly = true,
+            Primitive = MeshPrimitive.TriangleList,
+            VertexCount = s_Welded.Count,
+            Attributes = new Dictionary<VertexUsage, Vector4[]>
+            {
+                [VertexUsage.Pos] = s_Welded.Keys.Select(p_K => p_K.Position).ToArray(),
+                [VertexUsage.BoneIndices] = s_Welded.Keys.Select(p_K => p_K.Part).ToArray()
+            },
+            Indices = s_Indices.ToArray()
+        };
+    }
+
     /// <summary>
     /// A subset's vertices as attributes, with the corners that hold the same values welded into one vertex. A welded
     /// vertex's tangent comes from the sum of its faces' tangents. Its binormal sign is part of what must match, so
@@ -201,7 +260,7 @@ public static class MeshBuilder
     /// </summary>
     private sealed class Vertices(MeshKind p_Kind)
     {
-        private readonly record struct Key(int Part, Vector3 Position, Vector3 Normal, Vector2 Uv, Vector4 Joints, Vector4 Weights, int Sign);
+        private readonly record struct Key(int Part, Vector3 Position, Vector3 Normal, Vector2 Uv, Vector2 Cover, Vector4 Joints, Vector4 Weights, int Sign);
 
         private readonly Dictionary<Key, uint> m_Welded = new();
         private readonly List<Key> m_Keys = [];
@@ -215,7 +274,8 @@ public static class MeshBuilder
             var s_Uv = Uv(p_Part, p_Index);
             var s_Sign = Vector3.Dot(Vector3.Cross(s_Normal, Tangent(s_Normal, p_Du)), p_Dv) < 0 ? -1 : 1;
 
-            ReadOnlySpan<float> s_Values = [p_Position.X, p_Position.Y, p_Position.Z, s_Normal.X, s_Normal.Y, s_Normal.Z, s_Uv.X, s_Uv.Y];
+            var s_Cover = p_Part.CoverUv is { } s_Second ? new Vector2(s_Second[p_Index * 2], s_Second[p_Index * 2 + 1]) : s_Uv;
+            ReadOnlySpan<float> s_Values = [p_Position.X, p_Position.Y, p_Position.Z, s_Normal.X, s_Normal.Y, s_Normal.Z, s_Uv.X, s_Uv.Y, s_Cover.X, s_Cover.Y];
             foreach (var s_Value in s_Values)
             {
                 if (!float.IsFinite(s_Value))
@@ -223,7 +283,7 @@ public static class MeshBuilder
             }
 
             var (s_Joints, s_Weights) = p_Kind == MeshKind.Skinned ? Skin(p_Part, p_Index, p_Palette, p_Joints!) : default;
-            var s_Key = new Key(p_PartIndex, p_Position, s_Normal, s_Uv, s_Joints, s_Weights, s_Sign);
+            var s_Key = new Key(p_PartIndex, p_Position, s_Normal, s_Uv, s_Cover, s_Joints, s_Weights, s_Sign);
             if (!m_Welded.TryGetValue(s_Key, out var s_Vertex))
             {
                 s_Vertex = (uint)m_Keys.Count;
@@ -246,10 +306,9 @@ public static class MeshBuilder
             Attribute(VertexUsage.Normal, p_K => new Vector4(p_K.Normal, 1));
             s_Attributes[VertexUsage.Tangent] = m_Keys.Select((p_K, i) => new Vector4(Tangent(p_K.Normal, m_Du[i]), 1)).ToArray();
             Attribute(VertexUsage.TexCoord0, p_K => new Vector4(p_K.Uv, 0, 0));
+            Attribute(VertexUsage.TexCoord1, p_K => new Vector4(p_K.Cover, 0, 0));
             if (p_Kind == MeshKind.Composite)
                 Attribute(VertexUsage.BoneIndices, p_K => new Vector4(p_K.Part));
-            else
-                Attribute(VertexUsage.TexCoord1, p_K => new Vector4(p_K.Uv, 0, 0));
 
             if (p_Kind == MeshKind.Skinned)
             {
@@ -287,7 +346,7 @@ public static class MeshBuilder
         var s_Count = p_Part.Positions?.Length / 3;
         if (p_Part.Positions is null || p_Part.Normals is null || p_Part.Uv is null || p_Part.Indices is null ||
             p_Part.Slots is null || p_Part.Positions.Length != 3 * s_Count || p_Part.Normals.Length != s_Count * 3 ||
-            p_Part.Uv.Length != s_Count * 2 || p_Part.Indices.Length != 3 * p_Part.Slots.Length ||
+            p_Part.Uv.Length != s_Count * 2 || p_Part.CoverUv is { } s_Cover && s_Cover.Length != s_Count * 2 || p_Part.Indices.Length != 3 * p_Part.Slots.Length ||
             p_Part.Indices.Any(i => i < 0 || i >= s_Count) || p_Part.Slots.Any(i => i < 0 || i >= p_SlotCount))
             throw new InvalidDataException($"Invalid vertex, UV, triangle or material array on {p_Part.Label}.");
     }

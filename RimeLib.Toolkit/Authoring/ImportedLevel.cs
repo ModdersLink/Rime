@@ -146,13 +146,21 @@ public sealed record ImportedPartState(float Health, int? Piece, IReadOnlyList<S
 /// <summary>The triangles of a LOD that are drawn with one material.</summary>
 /// <param name="TexCoords">Where the vertices are on the material's textures.</param>
 /// <param name="Piece">The piece of the model that they are of.</param>
-public sealed record ImportedSubset(int Material, Vector3[] Positions, Vector3[] Normals, Vector2[] TexCoords, int[] Indices, int Piece = 0);
+/// <param name="Cover">Where the vertices are on the <see cref="ImportedMaterial.Cover"/> of a material that has one.</param>
+public sealed record ImportedSubset(int Material, Vector3[] Positions, Vector3[] Normals, Vector2[] TexCoords, int[] Indices, int Piece = 0, Vector2[]? Cover = null);
 
 /// <param name="Diffuse">The texture with the colour, and with the alpha of an alpha tested material. None for one of a single colour.</param>
 /// <param name="Normal">The texture with the normals: the x is the red times the alpha, the y is the green.</param>
 /// <param name="Tint">What the linear colour of the texture is multiplied by.</param>
 /// <param name="IsGlass">Whether it is seen through. The engine draws it as glass of its own.</param>
-public sealed record ImportedMaterial(string Name, string? Diffuse, string? Normal, Vector3 Tint, bool IsAlphaTested, bool IsTwoSided, bool IsGlass = false);
+public sealed record ImportedMaterial(string Name, string? Diffuse, string? Normal, Vector3 Tint, bool IsAlphaTested, bool IsTwoSided, bool IsGlass = false)
+{
+    /// <summary>
+    /// A second texture with colours at texture coordinates of its own, which cover the model once. The colour is twice the
+    /// product of both, so half is neutral, also for a material without the first texture. None for a material of one texture.
+    /// </summary>
+    public string? Cover { get; init; }
+}
 
 /// <param name="Model">An index into the level's models.</param>
 public sealed record ImportedPlacement(string Id, int Model, Matrix4x4 Transform);

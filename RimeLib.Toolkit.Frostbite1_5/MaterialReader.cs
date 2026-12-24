@@ -12,18 +12,17 @@ namespace RimeLib.Toolkit.Frostbite1_5;
 public readonly record struct TexCoordMap(int Offset, Matrix3x2 Transform);
 
 /// <summary>A material with where its textures are on the vertices.</summary>
-public sealed record MappedMaterial(ImportedMaterial Material, TexCoordMap TexCoords);
+/// <param name="Cover">Where the texture that covers the model is, for a material that has one.</param>
+public sealed record MappedMaterial(ImportedMaterial Material, TexCoordMap TexCoords, TexCoordMap? Cover = null);
 
 /// <summary>
 /// Finds the texture that gives a material its colour, and the normal map that goes with it. The materials are shader graphs
 /// that blend several textures by masks, so the shader is asked: it is run with one texture black and then white, and the
-/// texture that changes the colour the most is the one.
+/// texture that changes the colour the most is the one. A material that one texture is not enough for gets two, see
+/// <see cref="LayeredSurface"/>.
 /// </summary>
 public sealed class MaterialReader(GameContent p_Content)
 {
-    private const int c_Float2 = 1;
-    private const int c_Float4 = 3;
-    private const int c_HalfFormat = 15;
     private const float c_Holes = 1000;
     private const float c_Solid = 0.9f;
     private const float c_Overlay = 1e-3f;
@@ -44,6 +43,12 @@ public sealed class MaterialReader(GameContent p_Content)
 
     private readonly Dictionary<string, (TextureImage? Image, Vector4 Mean)> m_Textures = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>The materials of more than one texture, by all that the way they are drawn depends on. None for one that does not need it.</summary>
+    private readonly Dictionary<string, (LayeredSurface Surface, MappedMaterial Material)?> m_Layered = [];
+
+    /// <summary>The pictures that are drawn for these materials, by their names.</summary>
+    private readonly Dictionary<string, Func<TextureImage>> m_Drawn = [];
+
     /// <summary>Whether a shader takes its colour from a texture. A wreck's burns away most of the colour of its "_c".</summary>
     private static bool IsColor(PassRun p_Run, int p_Register, string p_Name)
     {
@@ -53,8 +58,18 @@ public sealed class MaterialReader(GameContent p_Content)
     /// <summary>The materials that were not read.</summary>
     public HashSet<string> Skipped { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>The textures that cover the models, once all of them are read.</summary>
+    private CoverSheets? m_Sheets;
+
+    /// <summary>What the layered materials are made of and how far off one texture would be, for the log.</summary>
+    internal IEnumerable<(ImportedMaterial Material, LayeredSurface Surface)> Layered => m_Layered.Values.OfType<(LayeredSurface Surface, MappedMaterial Material)>().Select(p_L => (p_L.Material.Material, p_L.Surface));
+
+    /// <summary>A texture of the game, or one that a material got here. That can be drawn once all models are read.</summary>
     public TextureImage? Texture(string p_Name)
     {
+        if (m_Drawn.TryGetValue(p_Name, out var s_Draw))
+            return s_Draw();
+
         var s_Image = Load(p_Name).Image;
         if (s_Image?.Format != TexturePixelFormat.NormalDxt5)
             return s_Image;
@@ -75,15 +90,16 @@ public sealed class MaterialReader(GameContent p_Content)
     }
 
     /// <returns>None for a material that is neither glass nor drawn as a solid surface: decals, smoke, and volumes nobody sees.</returns>
-    public MappedMaterial? Read(string p_Shader, IReadOnlyList<MaterialPass> p_Passes)
+    /// <param name="p_Geometry">What is drawn with it. None for no more than the texture that colours it the most.</param>
+    internal MappedMaterial? Read(string p_Shader, IReadOnlyList<MaterialPass> p_Passes, SurfaceGeometry? p_Geometry = null)
     {
-        var s_Result = Find(p_Shader, p_Passes);
+        var s_Result = Find(p_Shader, p_Passes, p_Geometry);
         if (s_Result == null)
             Skipped.Add(p_Shader);
         return s_Result;
     }
 
-    private MappedMaterial? Find(string p_Shader, IReadOnlyList<MaterialPass> p_Passes)
+    private MappedMaterial? Find(string p_Shader, IReadOnlyList<MaterialPass> p_Passes, SurfaceGeometry? p_Geometry)
     {
         var s_Pass = p_Passes.Where(p_P => p_P.Textures.Count > 0 && p_P.PixelShader.Constants.Any(p_C => p_C.Name.StartsWith("outdoorLight", StringComparison.Ordinal)))
             .OrderByDescending(p_P => p_P.Textures.Count).ThenBy(p_P => p_P.PixelShader.Constants.Count).FirstOrDefault();
@@ -133,15 +149,49 @@ public sealed class MaterialReader(GameContent p_Content)
         var s_Tint = new Vector3(s_Color.X / s_Texture.X, s_Color.Y / s_Texture.Y, s_Color.Z / s_Texture.Z);
         if (!float.IsFinite(s_Tint.X + s_Tint.Y + s_Tint.Z))
             s_Tint = Vector3.One;
-        return new MappedMaterial(new ImportedMaterial(p_Shader, s_IsColor ? s_Diffuse.ToLowerInvariant() : null, s_Normal,
-            Vector3.Max(s_Tint, Vector3.Zero), s_Best.HasHoles, s_Pass.IsTwoSided), s_Map);
+        s_Tint = Vector3.Max(s_Tint, Vector3.Zero);
+        if (!s_Best.HasHoles && p_Geometry != null && Layer(p_Shader, s_Pass, s_Run, p_Geometry, (s_IsColor ? s_Best.Register : -1, s_Tint)) is { } s_Layered)
+            return s_Layered;
+        return new MappedMaterial(new ImportedMaterial(p_Shader, s_IsColor ? s_Diffuse.ToLowerInvariant() : null, s_Normal, s_Tint, s_Best.HasHoles, s_Pass.IsTwoSided), s_Map);
+    }
+
+    /// <summary>The material as a layered one, with the triangles added to those that are drawn into its texture.</summary>
+    /// <returns>None when one texture is enough for it.</returns>
+    private MappedMaterial? Layer(string p_Shader, MaterialPass p_Pass, PassRun p_Run, SurfaceGeometry p_Geometry, (int Register, Vector3 Tint) p_Single)
+    {
+        var s_Key = string.Join('|', p_Pass.Textures.OrderBy(p_T => p_T.Key).Select(p_T => $"{p_T.Key}:{p_T.Value}:{p_Run.Map(p_T.Key)}")
+            .Concat(p_Pass.Constants.OrderBy(p_C => p_C.Key).Select(p_C => $"{p_C.Key}:{p_C.Value}")).Prepend(p_Shader)).ToLowerInvariant();
+        if (!m_Layered.TryGetValue(s_Key, out var s_Known))
+        {
+            if (LayeredSurface.Create(p_Pass, p_Run, Load, p_Geometry, p_Single) is { } s_Surface)
+            {
+                var s_Name = $"{p_Shader.ToLowerInvariant()}#cover";
+                for (var i = 2; m_Drawn.ContainsKey(s_Name); i++)
+                    s_Name = $"{p_Shader.ToLowerInvariant()}#cover{i}";
+                m_Drawn[s_Name] = () => (m_Sheets ??= new CoverSheets(Layered.Select(p_L => p_L.Surface)))[s_Surface];
+                if (s_Surface.Detail is { Channel: not null } s_Grey)
+                    m_Drawn.TryAdd(s_Grey.Name, () => s_Surface.Grey(s_Grey));
+
+                // The fine texture and the normals share their place. Without the first, that of the normals is taken.
+                var s_Normals = p_Pass.Textures.OrderBy(p_T => p_T.Key).Where(p_T => Load(p_T.Value).Image is { } s_Image && IsNormal(s_Image) && p_Run.Map(p_T.Key) != null)
+                    .Select(p_T => (Name: p_T.Value.ToLowerInvariant(), Map: p_Run.Map(p_T.Key)!.Value)).ToList();
+                var s_Map = s_Surface.Detail is { } s_Detail ? p_Run.Map(s_Detail.Register)!.Value : s_Normals.Select(p_N => (TexCoordMap?)p_N.Map).FirstOrDefault() ?? s_Surface.MainMap;
+                s_Known = (s_Surface, new MappedMaterial(new ImportedMaterial(p_Shader, s_Surface.Detail?.Name, s_Normals.Where(p_N => IsSame(p_N.Map, s_Map)).Select(p_N => p_N.Name).FirstOrDefault(),
+                    Vector3.One, false, p_Pass.IsTwoSided) { Cover = s_Name }, s_Map, s_Surface.MainMap));
+            }
+
+            m_Layered[s_Key] = s_Known;
+        }
+
+        s_Known?.Surface.Add(p_Geometry);
+        return s_Known?.Material;
     }
 
     private static bool HasColor(string p_Name, TextureImage p_Image) => (p_Image.Options & TextureOptions.SrgbGamma) != 0 && !IsOneOf(p_Name, s_Colorless);
 
     private static bool IsOneOf(string p_Name, string[] p_Starts) => p_Starts.Any(p_Start => p_Name.StartsWith(p_Start, StringComparison.OrdinalIgnoreCase));
 
-    private static bool IsNormal(TextureImage p_Image) =>
+    internal static bool IsNormal(TextureImage p_Image) =>
         p_Image.Format is TexturePixelFormat.NormalDxt1 or TexturePixelFormat.NormalDxt5 or TexturePixelFormat.NormalDxt5Rga;
 
     private static bool IsSame(TexCoordMap p_A, TexCoordMap p_B)
@@ -197,159 +247,6 @@ public sealed class MaterialReader(GameContent p_Content)
                 "cameraPos" => new Vector4(0, 10, 0, 1),
                 _ => p_State.Constants[s_Constant.Register],
             };
-        }
-    }
-
-    /// <summary>A pass run for one pixel, in plain white light from everywhere.</summary>
-    private sealed class PassRun
-    {
-        private const int c_VertexSize = 256;
-        private readonly MaterialPass m_Pass;
-        private readonly Func<int, Vector4> m_Mean;
-        private readonly ShaderProgram.State m_Vertex;
-        private readonly ShaderProgram.State m_Pixel;
-        private readonly Dictionary<int, TexCoordMap?> m_Maps = [];
-
-        public PassRun(MaterialPass p_Pass, Func<int, Vector4> p_Mean)
-        {
-            m_Pass = p_Pass;
-            m_Mean = p_Mean;
-            m_Vertex = p_Pass.VertexShader.CreateState();
-            m_Pixel = p_Pass.PixelShader.CreateState();
-
-            foreach (var s_Constant in p_Pass.VertexShader.Constants.Where(p_C => p_C.Set == ShaderConstant.Floats))
-            {
-                // Whatever is not a matrix says how much of a thing there is, e.g. of each branch of a tree.
-                var s_IsMatrix = s_Constant.Name.Contains("matri", StringComparison.OrdinalIgnoreCase);
-                for (var i = 0; i < s_Constant.Count; i++)
-                    m_Vertex.Constants[s_Constant.Register + i] = !s_IsMatrix ? Vector4.One : new Vector4(i == 0 ? 1 : 0, i == 1 ? 1 : 0, i == 2 ? 1 : 0, i == 3 ? 1 : 0);
-            }
-
-            foreach (var (s_Register, s_Value) in p_Pass.Constants)
-                m_Pixel.Constants[s_Register] = s_Value;
-            SetWhiteLight(p_Pass.VertexShader, m_Vertex);
-            SetWhiteLight(p_Pass.PixelShader, m_Pixel);
-            FindMaps();
-        }
-
-        /// <summary>The colour with each texture at its mean.</summary>
-        public Vector4 Color()
-        {
-            RunVertex(new float[c_VertexSize / 2]);
-            m_Pass.PixelShader.Run(m_Pixel, (p_Sampler, _) => m_Mean(p_Sampler));
-            return m_Pixel.Outputs[0];
-        }
-
-        /// <summary>Where the texture is read, none when that does not follow from one pair of texture coordinates.</summary>
-        public TexCoordMap? Map(int p_Register) => m_Maps.GetValueOrDefault(p_Register);
-
-        /// <summary>The colour with one texture at the given texel, and the others at their means.</summary>
-        private Vector4 Shade(int p_Register, Vector4 p_Texel)
-        {
-            RunVertex(new float[c_VertexSize / 2]);
-            m_Pass.PixelShader.Run(m_Pixel, (p_Sampler, _) => p_Sampler == p_Register ? p_Texel : m_Mean(p_Sampler));
-            return m_Pixel.Outputs[0];
-        }
-
-        /// <summary>
-        /// Whether the channels of the texture are those of the colour. Others keep a mask in each channel, of which each
-        /// changes the whole colour.
-        /// </summary>
-        public bool IsColor(int p_Register)
-        {
-            const float c_Share = 0.6f;
-            var s_Black = Shade(p_Register, Vector4.UnitW);
-            var (s_Own, s_All) = (0f, 0f);
-            for (var i = 0; i < 3; i++)
-            {
-                var s_Texel = Vector4.UnitW;
-                s_Texel[i] = 1;
-                var s_Change = Vector4.Abs(Shade(p_Register, s_Texel) - s_Black);
-                s_Own += s_Change[i];
-                s_All += s_Change.X + s_Change.Y + s_Change.Z;
-            }
-
-            return s_Own >= c_Share * s_All;
-        }
-
-        /// <summary>How much the colour and the alpha change from the texture black to the texture white.</summary>
-        public (float Color, float Alpha) Influence(int p_Register)
-        {
-            var s_Change = Vector4.Abs(Shade(p_Register, Vector4.One) - Shade(p_Register, Vector4.Zero));
-            var s_Color = s_Change.X + s_Change.Y + s_Change.Z;
-            return float.IsFinite(s_Color + s_Change.W) ? (s_Color, s_Change.W) : default;
-        }
-
-        /// <summary>Moves each number of the vertex that may be a texture coordinate, and sees which texture is read elsewhere.</summary>
-        private void FindMaps()
-        {
-            var s_Start = ReadCoordinates(new float[c_VertexSize / 2]);
-            var s_Slopes = new Dictionary<int, List<(int Offset, Vector2 Slope)>>();
-            foreach (var s_Offset in TexCoordOffsets())
-            {
-                var s_Vertex = new float[c_VertexSize / 2];
-                s_Vertex[s_Offset / 2] = 1;
-                foreach (var (s_Sampler, s_Coordinate) in ReadCoordinates(s_Vertex))
-                {
-                    if (s_Coordinate - s_Start.GetValueOrDefault(s_Sampler) is var s_Slope && s_Slope.LengthSquared() > 0)
-                        (s_Slopes.TryGetValue(s_Sampler, out var s_List) ? s_List : s_Slopes[s_Sampler] = []).Add((s_Offset, s_Slope));
-                }
-            }
-
-            foreach (var (s_Sampler, s_List) in s_Slopes)
-            {
-                var (s_U, s_V) = (s_List[0], s_List.Count > 1 ? s_List[1] : default);
-                var s_Origin = s_Start[s_Sampler];
-                if (s_List.Count == 2 && float.IsFinite(s_Origin.X + s_Origin.Y + s_U.Slope.X + s_U.Slope.Y + s_V.Slope.X + s_V.Slope.Y))
-                    m_Maps[s_Sampler] = new TexCoordMap(s_U.Offset, new Matrix3x2(s_U.Slope.X, s_U.Slope.Y, s_V.Slope.X, s_V.Slope.Y, s_Origin.X, s_Origin.Y));
-            }
-        }
-
-        private Dictionary<int, Vector2> ReadCoordinates(float[] p_Vertex)
-        {
-            var s_Result = new Dictionary<int, Vector2>();
-            RunVertex(p_Vertex);
-            m_Pass.PixelShader.Run(m_Pixel, (p_Sampler, p_Coordinate) =>
-            {
-                s_Result.TryAdd(p_Sampler, new Vector2(p_Coordinate.X, p_Coordinate.Y));
-                return m_Mean(p_Sampler);
-            });
-            return s_Result;
-        }
-
-        private IEnumerable<int> TexCoordOffsets() => from s_Element in m_Pass.Declaration
-            where s_Element.Stream == 0 && Usage(s_Element) == GeometryElement.Generic && s_Element.Format is c_HalfFormat or c_HalfFormat + 1 or c_Float2
-            let s_Size = s_Element.Format >= c_HalfFormat ? 2 : 4
-            from i in Enumerable.Range(0, s_Element.Format is c_HalfFormat or c_Float2 ? 2 : 4)
-            select s_Element.Offset + i * s_Size;
-
-        private int Usage(DeclarationElement p_Element) =>
-            m_Pass.Layout?.Elements.Where(p_E => p_E.Stream == p_Element.Stream && p_E.Offset <= p_Element.Offset).OrderByDescending(p_E => p_E.Offset).Select(p_E => (int)p_E.Usage).FirstOrDefault(-1) ?? -1;
-
-        /// <param name="p_Vertex">The texture coordinates by half their offsets in the vertex.</param>
-        private void RunVertex(float[] p_Vertex)
-        {
-            foreach (var (s_Register, s_Semantic) in m_Pass.VertexShader.Inputs)
-            {
-                var s_Element = m_Pass.Declaration.FirstOrDefault(p_E => p_E.Semantic == s_Semantic);
-                var s_Step = s_Element.Format >= c_HalfFormat ? 1 : 2;
-                m_Vertex.Inputs[s_Register] = Usage(s_Element) switch
-                {
-                    GeometryElement.Position => Vector4.UnitW,
-                    GeometryElement.Normal => Vector4.UnitY,
-                    GeometryElement.Tangent => Vector4.UnitX,
-                    GeometryElement.Binormal => Vector4.UnitZ,
-                    // How dark and how far from the camera a leaf is.
-                    GeometryElement.Generic when s_Element.Format == c_Float4 => Vector4.One,
-                    GeometryElement.Generic when s_Element.Stream == 0 => new Vector4(p_Vertex[s_Element.Offset / 2], p_Vertex[s_Element.Offset / 2 + s_Step],
-                        p_Vertex[s_Element.Offset / 2 + 2 * s_Step], p_Vertex[s_Element.Offset / 2 + 3 * s_Step]),
-                    _ => Vector4.Zero,
-                };
-            }
-
-            m_Pass.VertexShader.Run(m_Vertex, (_, _) => Vector4.Zero);
-            foreach (var (s_Register, s_Semantic) in m_Pass.PixelShader.Inputs)
-                m_Pixel.Inputs[s_Register] = m_Pass.VertexShader.Outputs.Where(p_O => p_O.Value == s_Semantic).Select(p_O => m_Vertex.Outputs[p_O.Key]).FirstOrDefault();
         }
     }
 }
