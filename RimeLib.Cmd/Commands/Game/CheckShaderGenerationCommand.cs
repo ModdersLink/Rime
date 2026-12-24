@@ -129,8 +129,8 @@ namespace RimeLib.Cmd.Commands.Game
                 File.WriteAllText(s_Path, s_Result.Source);
                 File.WriteAllLines(Path.ChangeExtension(s_Path, ".original.asm"), s_Result.Original!.Instructions.Select(p_I => p_I.Text));
             }
-            if (s_Result.Regenerated != null)
-                File.WriteAllLines(Path.ChangeExtension(s_Path!, ".regenerated.asm"), s_Result.Regenerated.Instructions.Select(p_I => p_I.Text));
+            if (s_Result.Bytecode != null)
+                File.WriteAllLines(Path.ChangeExtension(s_Path!, ".regenerated.asm"), DxbcInstructions.Read(s_Result.Bytecode).Instructions.Select(p_I => p_I.Text));
 
             return new ProgramGenerationCheck(p_Stage.Program, s_Result.Original?.Profile ?? "unknown", s_Result.Status, s_Result.Detail, s_Result.SameInterface, s_Path);
         }

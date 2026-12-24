@@ -131,6 +131,7 @@ public static class ShaderInspector
             if (p_Recover && s_Decoded is { Stage: "ps" } && s_Interface != null)
             {
                 s_Graph = ShaderGraphRecovery.Recover(s_Decoded);
+                s_Graph = s_Graph with { Groups = ShaderGroups.Find(s_Graph.Nodes, s_Graph.Outputs) };
                 s_Editing = ShaderGraphEditing.Capabilities(s_Graph, GraphRegeneration.Regenerate(s_Interface, s_Graph, c_Seeds));
                 s_Local.AddRange(s_Graph.Diagnostics.Select(p_D => p_D with { Program = s_Group.Key }));
             }

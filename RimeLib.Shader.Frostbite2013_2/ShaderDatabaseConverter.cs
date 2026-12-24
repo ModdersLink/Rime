@@ -2,6 +2,8 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.ExceptionServices;
+using System.Threading.Tasks;
 using fb;
 using RimeLib.Frostbite;
 using RimeLib.Shader.Frostbite2_0;
@@ -83,22 +85,16 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
                 continue;
             }
 
-            var s_Into = new BaseDatabase { RenderPath = s_Path };
-            var s_Writer = new Writer((ShaderDatabase)s_From, s_Into, p_MoveName, p_Log);
-            foreach (var s_Info in s_From.ShaderInfos)
+            var (s_Into, _) = WriteEach(s_Path, s_From.ShaderInfos.Where(p_I => p_Shaders.ContainsKey(p_I.Key)), p_Log, (s_Info, s_Part, s_Log) =>
             {
-                if (!p_Shaders.TryGetValue(s_Info.Key, out var s_Shader))
-                    continue;
-
-                var s_TemplateInfo = s_Templates.ShaderInfos.FirstOrDefault(p_I => p_I.Key == s_Shader.TemplateKey);
-                if (s_TemplateInfo == null)
-                {
-                    p_Log.WriteLine($"  {s_Shader.Name} ({s_Path}): the template database has no shader 0x{s_Shader.TemplateKey:X8}; left out.");
-                    continue;
-                }
-
-                s_Writer.Add(s_Info, s_TemplateInfo, s_Shader.Name);
-            }
+                var s_Shader = p_Shaders[s_Info.Key];
+                var s_Writer = new Writer((ShaderDatabase)s_From, s_Part, p_MoveName, s_Log);
+                if (s_Templates.ShaderInfos.FirstOrDefault(p_I => p_I.Key == s_Shader.TemplateKey) is { } s_TemplateInfo)
+                    s_Writer.Add(s_Info, s_TemplateInfo, s_Shader.Name);
+                else
+                    s_Log.WriteLine($"  {s_Shader.Name} ({s_Path}): the template database has no shader 0x{s_Shader.TemplateKey:X8}; left out.");
+                return s_Writer.Translated;
+            });
 
             s_Into.ShaderInfos = s_Into.ShaderInfos.OrderBy(p_I => p_I.Key).ToList();
             s_Into.Resolve();
@@ -110,27 +106,57 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
         return s_Result.Serialize(out var s_Data) ? s_Data : [];
     }
 
-    public byte[] ConvertTranslated(IReadableObject p_Source, IReadOnlyList<TranslatedShader> p_Shaders, IReadableObject p_Template, EngineType p_Target,
-        Func<string, string> p_MoveName, TextWriter p_Log, IEnumerable<IReadableObject>? p_MoreTemplates = null, Func<uint, bool>? p_Used = null)
+    /// <summary>
+    /// The database of a render path that the items are written to, each into a part of its own at the same time as the
+    /// others, put together in the items' order; and the sum of what <paramref name="p_Write"/> returns.
+    /// </summary>
+    private static (BaseDatabase Database, int Sum) WriteEach<T>(ShaderRenderPath p_Path, IEnumerable<T> p_Items, TextWriter p_Log, Func<T, BaseDatabase, TextWriter, int> p_Write)
+    {
+        var s_Items = p_Items.ToList();
+        var s_Parts = new (BaseDatabase Database, StringWriter Log, int Count)[s_Items.Count];
+        try
+        {
+            Parallel.For(0, s_Items.Count, i =>
+            {
+                var (s_Part, s_Log) = (new BaseDatabase { RenderPath = p_Path }, new StringWriter());
+                s_Parts[i] = (s_Part, s_Log, p_Write(s_Items[i], s_Part, s_Log));
+            });
+        }
+        catch (AggregateException s_Error)
+        {
+            ExceptionDispatchInfo.Throw(s_Error.InnerExceptions[0]);
+        }
+
+        var s_Database = new BaseDatabase { RenderPath = p_Path };
+        foreach (var (s_Part, s_Log, _) in s_Parts)
+        {
+            s_Database.Append(s_Part);
+            p_Log.Write(s_Log);
+        }
+
+        return (s_Database, s_Parts.Sum(p_P => p_P.Count));
+    }
+
+    private static T ReadOnly<T>(IReadableObject p_Database, IReadOnlySet<uint> p_Keys) where T : BaseContainer, new()
+    {
+        var s_Container = new T();
+        s_Container.Deserialize(p_Database);
+        foreach (var s_Database in s_Container.Databases.Values)
+            s_Database.KeepOnly(p_Keys);
+        return s_Container;
+    }
+
+    public byte[] ConvertTranslated(SharedDatabases p_Databases, IReadableObject p_Source, IReadOnlyList<TranslatedShader> p_Shaders, IReadableObject p_Template,
+        EngineType p_Target, Func<string, string> p_MoveName, TextWriter p_Log, IEnumerable<IReadableObject>? p_MoreTemplates = null, Func<uint, bool>? p_Used = null)
     {
         if (p_Target != EngineType.Frostbite2_0)
             throw new NotSupportedException($"shaders are converted to Frostbite 2 only, not {p_Target}");
 
-        var s_Source = new ShaderDatabaseContainer();
-        s_Source.Deserialize(p_Source);
-        var s_Template = new BaseContainer();
-        s_Template.Deserialize(p_Template);
-        // A mesh draws with the solution for its declaration, which another of the target's databases may hold. Of those
-        // only the templates are kept: the databases are too big to hold them all.
-        var s_TemplateKeys = p_Shaders.Select(p_S => p_S.TemplateKey).ToHashSet();
-        var s_More = (p_MoreTemplates ?? []).Select(p_D =>
-        {
-            var s_Container = new BaseContainer();
-            s_Container.Deserialize(p_D);
-            foreach (var s_Database in s_Container.Databases.Values)
-                s_Database.KeepOnly(s_TemplateKeys);
-            return s_Container;
-        }).ToList();
+        // A mesh draws with the solution for its declaration, which another of the target's databases may hold.
+        var s_Read = (p_MoreTemplates ?? []).Prepend(p_Template).Select(p_D => (Func<BaseContainer>)(() => p_Databases.Get(p_D, ReadOnly<BaseContainer>)))
+            .Prepend(() => p_Databases.Get(p_Source, ReadOnly<ShaderDatabaseContainer>))
+            .AsParallel().AsOrdered().WithDegreeOfParallelism(4).Select(p_R => p_R()).ToList();
+        var (s_Source, s_Template, s_More) = (s_Read[0], s_Read[1], s_Read[2..]);
 
         // The writer gives each solution records of its own, and most of them are alike: written out they are ten times
         // the database.
@@ -139,61 +165,66 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
         {
             // Every render path of the template gets the shader: its own pixel shaders where none was translated.
             var s_From = s_Source.Databases.GetValueOrDefault(s_Path) as ShaderDatabase;
-            var s_Into = new BaseDatabase { RenderPath = s_Path };
-            var s_Writer = new Writer(s_From, s_Into, p_MoveName, p_Log, s_Templates);
-            foreach (var s_Shader in p_Shaders)
+            // One name may be translated onto several stand-ins, whose solutions go into one entry.
+            var (s_Into, s_Count) = WriteEach(s_Path, p_Shaders.GroupBy(p_S => p_S.Name), p_Log, (s_Named, s_Part, s_Log) =>
             {
-                var s_TemplateInfo = s_Templates.ShaderInfos.FirstOrDefault(p_I => p_I.Key == s_Shader.TemplateKey);
-                if (s_TemplateInfo == null)
+                var s_Writer = new Writer(s_From, s_Part, p_MoveName, s_Log, s_Templates);
+                foreach (var s_Shader in s_Named)
                 {
-                    p_Log.WriteLine($"  {s_Shader.Name} ({s_Path}): the template database has no shader 0x{s_Shader.TemplateKey:X8}; left out.");
-                    continue;
-                }
-
-                var s_Info = s_From?.ShaderInfos.FirstOrDefault(p_I => p_I.Key == s_Shader.SourceKey);
-                var s_Translated = s_Path.ToString() == s_Shader.RenderPath && s_Info != null && s_Shader.SourceSolution < s_Info.Solutions.Length
-                    ? (ShaderSolution)s_Info.Solutions[s_Shader.SourceSolution] : null;
-                var s_Pixels = s_Translated == null ? new Dictionary<int, TranslatedPixelShader>() : s_Shader.Pixels;
-                Func<uint, bool>? s_Draws = s_Shader.Draws is { } s_Drawn ? s_Drawn.Contains : null;
-                s_Writer.AddTranslated(s_Info, s_Translated, s_TemplateInfo, s_Shader.Name, s_Pixels, p_Used: s_Draws);
-
-                // The translations by the template pixel shader they replace, for the same pixel shader in another
-                // database's solutions.
-                var s_ByPixel = new Dictionary<string, TranslatedPixelShader>();
-                foreach (var (i, s_Translation) in s_Pixels)
-                {
-                    if (i < s_TemplateInfo.Solutions.Length && s_TemplateInfo.Solutions[i].PixelPermutation?.ShaderBytecode is { } s_Own)
-                        s_ByPixel.TryAdd(System.Convert.ToBase64String(System.Security.Cryptography.SHA1.HashData(s_Own)), s_Translation);
-                }
-
-                foreach (var (s_Own, s_Translation) in s_Shader.Lightmapped ?? [])
-                    s_ByPixel.TryAdd(System.Convert.ToBase64String(System.Security.Cryptography.SHA1.HashData(s_Own)), s_Translation);
-
-                foreach (var s_Other in s_More)
-                {
-                    if (s_Other.Databases.GetValueOrDefault(s_Path) is not { } s_OtherDatabase ||
-                        s_OtherDatabase.ShaderInfos.FirstOrDefault(p_I => p_I.Key == s_Shader.TemplateKey) is not { } s_OtherInfo)
-                        continue;
-
-                    var s_OtherPixels = new Dictionary<int, TranslatedPixelShader>();
-                    for (var j = 0; j < s_OtherInfo.Solutions.Length; j++)
+                    var s_TemplateInfo = s_Templates.ShaderInfos.FirstOrDefault(p_I => p_I.Key == s_Shader.TemplateKey);
+                    if (s_TemplateInfo == null)
                     {
-                        if (s_OtherInfo.Solutions[j].PixelPermutation?.ShaderBytecode is { } s_Own &&
-                            s_ByPixel.TryGetValue(System.Convert.ToBase64String(System.Security.Cryptography.SHA1.HashData(s_Own)), out var s_Translation))
-                            s_OtherPixels[j] = s_Translation;
+                        s_Log.WriteLine($"  {s_Shader.Name} ({s_Path}): the template database has no shader 0x{s_Shader.TemplateKey:X8}; left out.");
+                        continue;
                     }
 
-                    s_Writer.AddTranslated(s_Info, s_Translated, s_OtherInfo, s_Shader.Name, s_OtherPixels, s_OtherDatabase, true, s_Draws ?? p_Used, s_Shader.Lightmapped != null);
+                    var s_Info = s_From?.ShaderInfos.FirstOrDefault(p_I => p_I.Key == s_Shader.SourceKey);
+                    var s_Translated = s_Path.ToString() == s_Shader.RenderPath && s_Info != null && s_Shader.SourceSolution < s_Info.Solutions.Length
+                        ? (ShaderSolution)s_Info.Solutions[s_Shader.SourceSolution] : null;
+                    var s_Pixels = s_Translated == null ? new Dictionary<int, TranslatedPixelShader>() : s_Shader.Pixels;
+                    Func<uint, bool>? s_Draws = s_Shader.Draws is { } s_Drawn ? s_Drawn.Contains : null;
+                    s_Writer.AddTranslated(s_Info, s_Translated, s_TemplateInfo, s_Shader.Name, s_Pixels, p_Used: s_Draws);
+
+                    // The translations by the template pixel shader they replace, for the same pixel shader in another
+                    // database's solutions.
+                    var s_ByPixel = new Dictionary<string, TranslatedPixelShader>();
+                    foreach (var (i, s_Translation) in s_Pixels)
+                    {
+                        if (i < s_TemplateInfo.Solutions.Length && s_TemplateInfo.Solutions[i].PixelPermutation?.ShaderBytecode is { } s_Own)
+                            s_ByPixel.TryAdd(System.Convert.ToBase64String(System.Security.Cryptography.SHA1.HashData(s_Own)), s_Translation);
+                    }
+
+                    foreach (var (s_Own, s_Translation) in s_Shader.Lightmapped ?? [])
+                        s_ByPixel.TryAdd(System.Convert.ToBase64String(System.Security.Cryptography.SHA1.HashData(s_Own)), s_Translation);
+
+                    foreach (var s_Other in s_More)
+                    {
+                        if (s_Other.Databases.GetValueOrDefault(s_Path) is not { } s_OtherDatabase ||
+                            s_OtherDatabase.ShaderInfos.FirstOrDefault(p_I => p_I.Key == s_Shader.TemplateKey) is not { } s_OtherInfo)
+                            continue;
+
+                        var s_OtherPixels = new Dictionary<int, TranslatedPixelShader>();
+                        for (var j = 0; j < s_OtherInfo.Solutions.Length; j++)
+                        {
+                            if (s_OtherInfo.Solutions[j].PixelPermutation?.ShaderBytecode is { } s_Own &&
+                                s_ByPixel.TryGetValue(System.Convert.ToBase64String(System.Security.Cryptography.SHA1.HashData(s_Own)), out var s_Translation))
+                                s_OtherPixels[j] = s_Translation;
+                        }
+
+                        s_Writer.AddTranslated(s_Info, s_Translated, s_OtherInfo, s_Shader.Name, s_OtherPixels, s_OtherDatabase, true, s_Draws ?? p_Used, s_Shader.Lightmapped != null);
+                    }
+
+                    if (s_Translated != null && s_Writer.AddGlow(s_Info!, s_Shader.Name) is > 0 and var s_Glowing)
+                        s_Log.WriteLine($"  {s_Shader.Name}: {s_Glowing} solution(s) of its own to glow with.");
                 }
 
-                if (s_Translated != null && s_Writer.AddGlow(s_Info!, s_Shader.Name) is > 0 and var s_Glowing)
-                    p_Log.WriteLine($"  {s_Shader.Name}: {s_Glowing} solution(s) of its own to glow with.");
-            }
+                return s_Writer.Translated;
+            });
 
             s_Into.ShaderInfos = s_Into.ShaderInfos.OrderBy(p_I => p_I.Key).ToList();
             s_Merger.Add(new BaseContainer { Databases = { [s_Path] = s_Into } });
             p_Log.WriteLine($"render path {s_Path}: {s_Into.ShaderInfos.Count} translated shader(s), {s_Into.Solutions.Count} solution(s), " +
-                $"{s_Writer.Translated} with a translated pixel shader.");
+                $"{s_Count} with a translated pixel shader.");
         }
 
         var s_Result = s_Merger.Result(new BaseContainer());
