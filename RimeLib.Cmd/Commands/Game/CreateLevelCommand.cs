@@ -17,7 +17,7 @@ using BuildSuperbundle = RimeLib.Cmd.Commands.SbBuilding.BuildCommand;
 namespace RimeLib.Cmd.Commands.Game
 {
     [CommandDescription("Makes a new level with flat ground, light and game modes in a superbundle of its own. " +
-                        "Request: {id, level, title?, width, length, modes: [the map list's names]}. The report is written beside the request.")]
+                        "Request: {id, level, title?, width, length, modes: [the map list's names], allAnimations?: true for those of the campaign too}. The report is written beside the request.")]
     public class CreateLevelCommand : JsonCommand<NewLevelRequest>
     {
         // The output directory is the mod's superbundle folder, so the report goes beside the request.
@@ -59,7 +59,7 @@ namespace RimeLib.Cmd.Commands.Game
                 }
 
                 using var s_Cache = PartitionCache.Begin();
-                RunSteps(p_Base, Steps(s_Report, s_Prefabs, s_Assets, s_Id, s_Engine, p_Output), p_Writer);
+                RunSteps(p_Base, Steps(s_Report, s_Prefabs, s_Assets, s_Id, s_Engine, p_Output, p_Request.AllAnimations), p_Writer);
                 return s_Report with { Seconds = System.Math.Round(s_Watch.Elapsed.TotalSeconds, 1) };
             }
             finally
@@ -86,13 +86,13 @@ namespace RimeLib.Cmd.Commands.Game
             return s_Context;
         }
 
-        private static IEnumerable<Command> Steps(NewLevelReport p_Level, IReadOnlyDictionary<string, IReadOnlyList<string>> p_Prefabs, IReadOnlyList<string> p_Assets, int p_Id, EngineType p_Engine, string p_Output)
+        private static IEnumerable<Command> Steps(NewLevelReport p_Level, IReadOnlyDictionary<string, IReadOnlyList<string>> p_Prefabs, IReadOnlyList<string> p_Assets, int p_Id, EngineType p_Engine, string p_Output, bool p_AllAnimations)
         {
             var s_Template = EngineInterfaceRegistry.Create<INewLevel>(p_Engine).Template;
             var s_Main = p_Level.Superbundle!;
             var s_Level = p_Level.Level!.ToLowerInvariant();
             var s_Shaders = s_Level + "/shaderdb";
-            var s_Unused = string.Join(",", s_Template.Unused);
+            var s_Unused = p_AllAnimations ? null : string.Join(",", s_Template.Unused);
 
             yield return new BuildSbCommand { Name = s_Main, Engine = p_Engine, Cas = true, OutputPath = new DirectoryInfo(p_Output), Target = p_Id };
 

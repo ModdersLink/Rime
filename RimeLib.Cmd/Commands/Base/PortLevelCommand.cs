@@ -37,6 +37,9 @@ namespace RimeLib.Cmd.Commands.Base
         [CommandArgument(Description = "The target game's prefab the mode is set up by, or sub-world it is built from, for when the one found is not it (see the log).", Optional = true)]
         public string? Setup { get; set; }
 
+        [CommandArgument(Description = "For a Bad Company 2 level: also bring the animations of the campaign, co-op, faces and voices, 320 MB, for when one is missing.", Optional = true)]
+        public bool AllAnimations { get; set; }
+
         [CommandArgument(Description = "Comma-separated flags to raise by metres, where the target's pole would stand under a roof the source's comes out of, e.g. A=1.5.", Optional = true)]
         public string? Raise { get; set; }
 
@@ -44,7 +47,7 @@ namespace RimeLib.Cmd.Commands.Base
         {
             if (string.IsNullOrWhiteSpace(Source) || string.IsNullOrWhiteSpace(Template) || string.IsNullOrWhiteSpace(Output))
             {
-                p_Writer.WriteLine("usage: port_level <level> <template level> <output folder> [list] [mode] [setup] [raise]");
+                p_Writer.WriteLine("usage: port_level <level> <template level> <output folder> [list] [mode] [setup] [all animations] [raise]");
                 return false;
             }
 
@@ -132,6 +135,7 @@ namespace RimeLib.Cmd.Commands.Base
                     Width = s_Level.Ground.Size - c_Edge,
                     Length = s_Level.Ground.Size - c_Edge,
                     Modes = [Mode ?? "ConquestSmall0"],
+                    AllAnimations = AllAnimations,
                     Import = s_Level,
                 }, Output!, p_Writer);
                 foreach (var s_Warning in s_Report.Warnings)

@@ -29,6 +29,9 @@ public sealed class NewLevelRequest : LevelContent
     /// <summary>Metres of the playable area along z.</summary>
     public int Length { get; set; }
 
+    /// <summary>Whether the level also has the animations of the campaign, co-op, faces and voices, which take 320 MB.</summary>
+    public bool AllAnimations { get; set; }
+
     /// <summary>The game modes by the names the map list takes.</summary>
     public List<string>? Modes { get; set; }
 

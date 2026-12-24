@@ -12,6 +12,7 @@
 - `world.placements`: placed objects. `variation` is the hash of an object variation's name.
 - `terrain.edits`: strokes, as `build_level_bundle` takes them. On a new level a `paint` stroke can bring a layer to ground that does not have it.
 - `partitions`, `bundles`, `images`: as for `build_level_bundle`. The pictures are in the bundle `Win32/Chunks/<level>_menu`.
+- `allAnimations`: `true` also brings the animations of the campaign and co-op, and those of faces and voices. They take 320 MB. See [Animations](#animations).
 - `assets`: partition guids that the scripts of the level need. Their content comes into the level's bundle.
 
 A member that the command does not know is refused. The report `create_level.json` is beside the request, as the output folder is the `sb` folder of a mod. It names two superbundles, and the mod mounts both: `Win32/Levels/<level>/<level>` and `Win32/Chunks/<level>` with the streamed ground. The engine looks for chunks that it streams in the lists of the superbundles, and the list of a CAS superbundle can only name chunks of the game.
@@ -19,6 +20,10 @@ A member that the command does not know is refused. The report `create_level.jso
 ## Where the content comes from
 
 The level's settings and ground materials come from Operation Firestorm (`levels/mp_012`), the light, sky and exposure from the day of Kharg Island as one set (`levels/mp_018/lighting/ve_mp018_night`). The template's ground, objects and minimap picture are not used. Everything that the level refers to is copied into its bundles, except what `win32/globals` and `win32/weapons` have.
+
+## Animations
+
+The game has one list of all its animation banks, and it names each of the 236. `create_level` leaves out the banks of the campaign, co-op, faces and voices (`NewLevelTemplate.Unused`), as the game's own multiplayer levels do. A level then has 38 banks with 52 MB in its main bundle, not 234 with 372 MB. If a soldier, weapon or vehicle does not move as it should, build the level again with `"allAnimations": true` first. `port_level` has the same option for a level of Bad Company 2.
 
 The light in the shade is `SkyColor` (surfaces that look up) and `GroundColor` (surfaces that look down) of the outdoor light. The stock maps get it from Enlighten, which needs data calculated for all objects of a map. So it is the same everywhere on a new map: inside a building as bright as beside its wall. Objects also have no reflections of their surroundings, because the engine draws them only with Enlighten.
 
@@ -64,6 +69,8 @@ Each mode has its own bundle, which the level loads when the server starts the m
 - `levels/<name>/<mode>/flag_a`, `base_us` and so on are prefabs with a flag or base, its fixed values and its spawns, so that they move together.
 - `levels/<name>/<mode>/flag_a_spawn_1` and so on are prefabs with one `AlternateSpawnEntityData`. The interface takes the link `Spawn`. An editor shows objects that place a prefab, so a spawn is one. The spawns of the other modes are the same, placed in the world part.
 - `levels/<name>/<mode>/stage_1_station_a` and so on are prefabs without objects that show the places of the Rush stations. The game makes the station from a value in the interface of the sub-world. The id of that field is `HashQuick` of the GUID of the object that places the prefab. An editor that moves the object writes the value: the place relative to the Rush prefab, which is 50 m below the ground.
+
+A server of the unchanged game stops when a player deploys at a spawn that is in a prefab. A level that `port_level` makes from another engine's therefore has its flags, bases and spawns in the world part itself (`IsPlain`).
 
 The prefab of a spawn has `AlwaysCreateEntityBusServer` and `InterfaceHasConnections` set. Without them the server finds no entity bus for the spawn and crashes at the deploy.
 
