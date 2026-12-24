@@ -44,7 +44,26 @@ public sealed class MaterialReader(GameContent p_Content)
     /// <summary>The materials that were not read.</summary>
     public HashSet<string> Skipped { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-    public TextureImage? Texture(string p_Name) => Load(p_Name).Image;
+    public TextureImage? Texture(string p_Name)
+    {
+        var s_Image = Load(p_Name).Image;
+        if (s_Image?.Format != TexturePixelFormat.NormalDxt5)
+            return s_Image;
+
+        // The x of the normal is only in the alpha, and the red has a copy of the y. As an imported normal takes their
+        // product, both red end points of each block become 1. DXT5 always has four colours, so their order is free.
+        const int c_BlockSize = 16, c_EndPoints = 8;
+        const byte c_Red = 0xF8;
+        var s_Full = s_Image.Copy();
+        s_Full.Data = s_Image.Data.ToArray();
+        for (var i = c_EndPoints; i < s_Full.Data.Length; i += c_BlockSize)
+        {
+            s_Full.Data[i + 1] |= c_Red;
+            s_Full.Data[i + 3] |= c_Red;
+        }
+
+        return s_Full;
+    }
 
     /// <returns>None for a material that is not drawn as a solid surface: glass, decals, smoke, and volumes nobody sees.</returns>
     public MappedMaterial? Read(string p_Shader, IReadOnlyList<MaterialPass> p_Passes)

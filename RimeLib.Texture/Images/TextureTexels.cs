@@ -22,11 +22,10 @@ public static class TextureTexels
                 return Bc3.Decode(s_Width, s_Height, s_Data);
             case TexturePixelFormat.Dxt1 or TexturePixelFormat.NormalDxt1:
                 return DecodeDxt1(s_Width, s_Height, s_Data);
+            case TexturePixelFormat.Dxt3:
+                return DecodeDxt3(s_Width, s_Height, s_Data);
             case TexturePixelFormat.Argb8888:
-                var s_Texels = s_Data.ToArray();
-                for (var i = 0; i < s_Texels.Length; i += 4)
-                    (s_Texels[i], s_Texels[i + 2]) = (s_Texels[i + 2], s_Texels[i]);
-                return s_Texels;
+                return s_Data.ToArray();
             case TexturePixelFormat.L8:
                 var s_Greys = new byte[4 * s_Data.Length];
                 for (var i = 0; i < s_Data.Length; i++)
@@ -62,6 +61,21 @@ public static class TextureTexels
                 s_Texel.Clear();
             else if (s_Index == 2)
                 (s_Texel[0], s_Texel[1], s_Texel[2]) = (Middle(s_Block, 11, 5), Middle(s_Block, 5, 6), Middle(s_Block, 0, 5));
+        }
+
+        return s_Texels;
+    }
+
+    /// <summary>The colours are as in DXT5, and each texel has four bits of alpha of its own.</summary>
+    private static byte[] DecodeDxt3(int p_Width, int p_Height, ReadOnlySpan<byte> p_Blocks)
+    {
+        const int c_BlockSize = 16;
+        var s_Texels = Bc3.Decode(p_Width, p_Height, p_Blocks.ToArray());
+        for (var y = 0; y < p_Height; y++)
+        for (var x = 0; x < p_Width; x++)
+        {
+            var s_Pair = p_Blocks[(y / 4 * ((p_Width + 3) / 4) + x / 4) * c_BlockSize + 2 * (y % 4) + x % 4 / 2];
+            s_Texels[4 * (y * p_Width + x) + 3] = (byte)((x % 2 == 0 ? s_Pair & 0xF : s_Pair >> 4) * 17);
         }
 
         return s_Texels;

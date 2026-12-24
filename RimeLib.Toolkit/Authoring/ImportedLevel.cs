@@ -30,6 +30,7 @@ public sealed record ImportedModel(string Name, IReadOnlyList<ImportedMaterial> 
 public sealed record ImportedSubset(int Material, Vector3[] Positions, Vector3[] Normals, Vector2[] TexCoords, int[] Indices);
 
 /// <param name="Diffuse">The texture with the colour, and with the alpha of an alpha tested material. None for one of a single colour.</param>
+/// <param name="Normal">The texture with the normals: the x is the red times the alpha, the y is the green.</param>
 /// <param name="Tint">What the linear colour of the texture is multiplied by.</param>
 public sealed record ImportedMaterial(string Name, string? Diffuse, string? Normal, Vector3 Tint, bool IsAlphaTested, bool IsTwoSided);
 
