@@ -275,6 +275,29 @@ public class DerivedFieldsTest
         Assert.Empty(s_Conversion.Report.Underived);
     }
 
+    /// <summary>BF3 reads no connection of a layer, only those of the world it is in, so a looping movie of a layer is started again by the world.</summary>
+    [Fact]
+    public void GivesALayersConnectionsToItsWorld()
+    {
+        var s_World = new GUID(Guid.Parse("00000000-0000-0000-0000-000000006000"));
+        var s_Layer = new GUID(Guid.Parse("00000000-0000-0000-0000-000000007000"));
+        var s_ToLayer = new fb.Entity.WorldPartReferenceObjectData();
+        s_ToLayer.Blueprint.SetValue(s_Layer, new DataContainerId.Guid(s_Layer));
+        var s_Conversion = new PartitionConversion(new EbxTypeLibrary(), new RimeLib.Serialization.Frostbite2013_2.ConversionRules().For(EngineType.Frostbite2_0), new DerivedFields());
+        var s_Partitions = new[]
+        {
+            s_Conversion.Convert(Prefab(s_World, new fb.Entity.SubWorldData(), s_ToLayer)),
+            s_Conversion.Convert(Prefab(s_Layer, new fb.Entity.WorldPartData(), new fb.GameShared.MovieEntityData { IsLooping = true })),
+        };
+        s_Conversion.DeriveAcross(s_Partitions);
+
+        var s_Movie = s_Partitions[1].Instances.OfType<fb.MovieEntityData>().Single();
+        var s_Again = Assert.Single(((fb.SubWorldData)s_Partitions[0].PrimaryInstance).EventConnections);
+        Assert.Equal((s_Layer, s_Movie.InstanceId, s_Movie.InstanceId), (s_Again.Source.PartitionGuid, s_Again.Source.InstanceId, s_Again.Target.InstanceId));
+        Assert.Equal(((int)Frostbite.Utils.HashQuick("Stop"), (int)Frostbite.Utils.HashQuick("Start")), (s_Again.SourceEvent.Id, s_Again.TargetEvent.Id));
+        Assert.Empty(((fb.WorldPartData)s_Partitions[1].PrimaryInstance).EventConnections);
+    }
+
     [Fact]
     public void CountsALayerNoLevelReferences()
     {
