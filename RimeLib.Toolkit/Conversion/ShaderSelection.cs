@@ -9,7 +9,7 @@ namespace RimeLib.Toolkit.Conversion;
 /// <param name="Repackable">Whether its vertices are in one stream, which can be repacked.</param>
 /// <param name="Skinning">
 /// The skinning method the target draws it with (fb::ShaderSkinningMethod): none for a rigid mesh, for a composite one
-/// null, or one bone where the mesh moves its parts (MeshRenderer); unknown (null) for a skinned one, by its bones.
+/// null, or one bone where the mesh moves its parts (MeshRenderer); for a skinned one by the bones of its vertices.
 /// </param>
 /// <param name="Variation">Whether its shader is a material variation's, not its own material's.</param>
 /// <param name="Instancing">

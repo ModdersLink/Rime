@@ -1719,12 +1719,7 @@ namespace RimeLib.Cmd
                     for (var i = 0; i < s_Lod.Subsets.Count; ++i)
                     {
                         var s_Subset = s_Lod.Subsets[i];
-                        int? s_Skinning = s_Model.Kind switch
-                        {
-                            MeshKind.Rigid => s_Surfaces.SkinningMethod(SubsetSkinning.None),
-                            MeshKind.Composite => s_Surfaces.SkinningMethod(s_Model.Flags.HasFlag(MeshFlags.MovablePartsEnable) ? SubsetSkinning.Bones1 : SubsetSkinning.StaticParts),
-                            _ => null,
-                        };
+                        var s_Skinning = s_Surfaces.SkinningMethod(s_Model, s_Subset);
                         var s_Repackable = s_Lod.Subsets.All(p_S => VertexLayout.OneStream(p_S) != null);
                         int? s_Instancing = s_Scattered.TryGetValue(s_Name.ToLowerInvariant(), out var s_Methods) ? s_Methods.Min() : s_EdgeModels.Contains(s_Partition.PartitionGuid) ? c_InstancingEdgeModel
                             : m_Sb.ThrownMeshes.Contains(s_Name) ? c_InstancingWorldTransform : null;

@@ -9,6 +9,8 @@ using RimeLib.Frostbite;
 using RimeLib.Mesh.Sets;
 using RimeLib.Serialization.Conversion;
 using RimeLib.Shader;
+using RimeLib.Toolkit.Conversion;
+using RimeLib.Shader.Authoring;
 
 namespace RimeLib.Cmd.Commands.Game
 {
@@ -64,6 +66,7 @@ namespace RimeLib.Cmd.Commands.Game
             p_Writer.WriteLine($"{s_Rehashed} of the declarations hash as stored when read back.");
 
             int s_Meshes = 0, s_AllDrawn = 0, s_NoneDrawn = 0, s_Subsets = 0, s_Drawn = 0, s_NoShader = 0, s_Unknown = 0;
+            var s_Surfaces = EngineInterfaceRegistry.Create<ISurfaceCodec>(s_Mounter.GetEngineType());
             var s_Undrawn = new Dictionary<(string Shader, string Layout), (int Count, string Mesh)>();
             var s_Unshaded = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
             var s_Checked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -88,10 +91,11 @@ namespace RimeLib.Cmd.Commands.Game
                     var s_Shader = s_Subset.MaterialIndex < s_Shaders.Count ? s_Shaders[(int)s_Subset.MaterialIndex] : null;
                     var s_ShaderName = s_Shader != null && s_Mounter.TryGetPartitionByGuid(s_Shader.Partition, out var s_N, out _) ? s_N : null;
                     var s_Hash = s_Codec.DeclarationHash(s_Subset);
+                    var s_Skinning = s_Surfaces.SkinningMethod(s_Model, s_Subset);
                     if (s_Detail)
                         p_Writer.WriteLine($"  LOD {l} ({s_Lod.Kind}, chunk {s_Lod.ChunkId}) subset {i} {s_Subset.MaterialName}: material {s_Subset.MaterialIndex}, " +
-                            $"{s_ShaderName ?? s_Shader?.ToString() ?? "no shader"}, {s_Hash:X8} in {s_Subset.Streams.Count} stream(s), " +
-                            $"{(s_ShaderName != null && s_Declarations.Draws(s_Builder.GetShaderKey(s_ShaderName), s_Hash) ? "drawn" : "undrawn")}");
+                            $"{s_ShaderName ?? s_Shader?.ToString() ?? "no shader"}, {s_Hash:X8} in {s_Subset.Streams.Count} stream(s), skinning {s_Skinning?.ToString() ?? "any"}, " +
+                            $"{(s_ShaderName != null && s_Declarations.Draws(s_Builder.GetShaderKey(s_ShaderName), s_Hash, s_Skinning) ? "drawn" : "undrawn")}");
                     if (s_ShaderName == null)
                     {
                         ++s_NoShader;
@@ -100,7 +104,7 @@ namespace RimeLib.Cmd.Commands.Game
                     }
 
                     var s_Key = s_Builder.GetShaderKey(s_ShaderName);
-                    if (s_Declarations.Draws(s_Key, s_Hash))
+                    if (s_Declarations.Draws(s_Key, s_Hash, s_Skinning))
                     {
                         ++s_HereDrawn;
                         continue;
@@ -108,7 +112,7 @@ namespace RimeLib.Cmd.Commands.Game
 
                     if (!s_Declarations.Declarations.ContainsKey(s_Hash))
                         ++s_Unknown;
-                    var s_Layout = $"{s_Hash:X8} " + string.Join(" ", s_Subset.Elements.Select(p_E => $"{p_E.Usage}:{p_E.Format}@{p_E.Offset}")) + $" /{s_Subset.VertexStride}";
+                    var s_Layout = $"{s_Hash:X8} skinning {s_Skinning?.ToString() ?? "any"} " + string.Join(" ", s_Subset.Elements.Select(p_E => $"{p_E.Usage}:{p_E.Format}@{p_E.Offset}")) + $" /{s_Subset.VertexStride}";
                     s_Undrawn[(s_ShaderName, s_Layout)] = (s_Undrawn.GetValueOrDefault((s_ShaderName, s_Layout)).Count + 1, s_Undrawn.GetValueOrDefault((s_ShaderName, s_Layout)).Mesh ?? s_Name);
                 }
 
