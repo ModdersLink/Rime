@@ -47,6 +47,13 @@ public sealed class TerrainHeightmap
     public double MaxX => MinX + (Width - 1) * Spacing;
     public double MaxZ => MinZ + (Height - 1) * Spacing;
 
+    public TerrainHeightmap Copy()
+    {
+        var s_Copy = (TerrainHeightmap)MemberwiseClone();
+        s_Copy.Samples = (ushort[])Samples.Clone();
+        return s_Copy;
+    }
+
     /// <summary>
     /// The sample at world (<paramref name="p_X"/>, <paramref name="p_Z"/>) in this heightmap's units: exact on a
     /// sample, bilinear between them. False outside the grid.
