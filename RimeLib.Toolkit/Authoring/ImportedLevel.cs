@@ -26,12 +26,11 @@ public sealed record ImportedModel(string Name, IReadOnlyList<ImportedMaterial> 
 
 /// <summary>The triangles of a LOD that are drawn with one material.</summary>
 /// <param name="TexCoords">Where the vertices are on the material's textures.</param>
-/// <param name="DetailTexCoords">Where they are on its detail texture and its normal map.</param>
-public sealed record ImportedSubset(int Material, Vector3[] Positions, Vector3[] Normals, Vector2[] TexCoords, Vector2[] DetailTexCoords, int[] Indices);
+public sealed record ImportedSubset(int Material, Vector3[] Positions, Vector3[] Normals, Vector2[] TexCoords, int[] Indices);
 
-/// <param name="Diffuse">The texture with the colour.</param>
-/// <param name="Detail">A tiled texture whose colour multiplies the other, none when the first has all of it.</param>
-public sealed record ImportedMaterial(string Name, string? Diffuse, string? Detail, string? Normal, bool IsAlphaTested, bool IsTwoSided);
+/// <param name="Diffuse">The texture with the colour, and with the alpha of an alpha tested material. None for one of a single colour.</param>
+/// <param name="Tint">What the linear colour of the texture is multiplied by.</param>
+public sealed record ImportedMaterial(string Name, string? Diffuse, string? Normal, Vector3 Tint, bool IsAlphaTested, bool IsTwoSided);
 
 /// <param name="Model">An index into the level's models.</param>
 public sealed record ImportedPlacement(string Id, int Model, Matrix4x4 Transform);

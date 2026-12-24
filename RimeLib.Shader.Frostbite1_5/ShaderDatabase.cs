@@ -1,4 +1,6 @@
 using System.Buffers.Binary;
+using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace RimeLib.Shader.Frostbite1_5;
@@ -17,9 +19,16 @@ public readonly record struct GeometryElement(byte Format, byte Usage, byte Offs
 /// <summary>The vertex layout a mesh subset is drawn with.</summary>
 public sealed record GeometryLayout(IReadOnlyList<GeometryElement> Elements, int Stride);
 
-/// <summary>One way a material is drawn: a pass with its textures by the names of the samplers that read them.</summary>
+/// <param name="Offset">Where the element is in a vertex of its stream.</param>
+/// <param name="Format">The Direct3D 9 declaration type: 0 to 3 that many floats and one more, 15 and 16 two and four halves.</param>
+public readonly record struct DeclarationElement(int Stream, int Offset, int Format, ShaderSemantic Semantic);
+
+/// <summary>One way a material is drawn: a pass with its shaders and the textures by the sampler registers that read them.</summary>
 /// <param name="Fragment">The name of the shader fragment, which tells the passes apart.</param>
-public sealed record MaterialPass(string Fragment, IReadOnlyDictionary<string, string> Textures, uint State, int AlphaReference, GeometryLayout? Layout)
+/// <param name="Declaration">Where the inputs of the vertex shader are in a vertex.</param>
+/// <param name="Constants">The values that the material gives to constants of its pixel shader, by their registers.</param>
+public sealed record MaterialPass(string Fragment, IReadOnlyDictionary<int, string> Textures, uint State, int AlphaReference, GeometryLayout? Layout,
+    ShaderProgram VertexShader, IReadOnlyList<DeclarationElement> Declaration, ShaderProgram PixelShader, IReadOnlyDictionary<int, Vector4> Constants)
 {
     public bool IsAlphaTested => (State & 0x10) != 0;
     public bool IsTwoSided => (State & 0x40) != 0;
@@ -36,15 +45,13 @@ public sealed class ShaderDatabase
     private const int c_ConstantSize = 56;
     private const int c_DynamicSize = 40;
     private const uint c_Version = 0x78;
-    private const uint c_CommentToken = 0xFFFE;
-    private const uint c_ConstantTable = 0x42415443; // CTAB
-    private const int c_SamplerSet = 3;
 
     private readonly byte[] m_Data;
-    private readonly List<(int Register, string Path)[]> m_States = [];
-    private readonly List<Dictionary<int, string>> m_Samplers = [];
+    private readonly List<(Dictionary<int, string> Textures, Dictionary<int, Vector4> Constants)> m_States = [];
+    private readonly List<(Lazy<ShaderProgram> Program, DeclarationElement[] Declaration)> m_VertexShaders = [];
+    private readonly List<Lazy<ShaderProgram>> m_PixelShaders = [];
     private readonly Dictionary<Guid, List<int>> m_Rows = [];
-    private readonly List<(int PixelShader, int PixelState, uint Flags, int Reference, Guid Fragment, Guid Geometry)> m_Solutions = [];
+    private readonly List<(int VertexShader, int PixelShader, int PixelState, uint Flags, int Reference, Guid Fragment, Guid Geometry)> m_Solutions = [];
     private readonly Dictionary<Guid, GeometryLayout> m_Layouts = [];
     private readonly Dictionary<string, Guid> m_Materials = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<Guid, string> m_Fragments = [];
@@ -62,7 +69,7 @@ public sealed class ShaderDatabase
         for (var i = Count(); i > 0; i--)
             Skip(4 * Count());
 
-        SkipVertexShaders();
+        ReadVertexShaders();
         ReadPixelShaders();
         ReadSolutions();
         for (var i = Count(); i > 0; i--)
@@ -98,11 +105,10 @@ public sealed class ShaderDatabase
         foreach (var s_Row in s_Rows)
         {
             var s_Solution = m_Solutions[s_Row];
-            var s_Textures = new Dictionary<string, string>();
-            foreach (var (s_Register, s_Path) in m_States[s_Solution.PixelState])
-                s_Textures.TryAdd(m_Samplers[s_Solution.PixelShader].GetValueOrDefault(s_Register, $"register_{s_Register}"), s_Path);
+            var (s_Textures, s_Constants) = m_States[s_Solution.PixelState];
+            var (s_VertexShader, s_Declaration) = m_VertexShaders[s_Solution.VertexShader];
             yield return new MaterialPass(m_Fragments.GetValueOrDefault(s_Solution.Fragment, ""), s_Textures, s_Solution.Flags, s_Solution.Reference,
-                m_Layouts.GetValueOrDefault(s_Solution.Geometry));
+                m_Layouts.GetValueOrDefault(s_Solution.Geometry), s_VertexShader.Value, s_Declaration, m_PixelShaders[s_Solution.PixelShader].Value, s_Constants);
         }
     }
 
@@ -145,35 +151,48 @@ public sealed class ShaderDatabase
                 BinaryPrimitives.ReadInt32LittleEndian(s_Record[20..]) != s_Dynamic + c_DynamicSize * s_DynamicCount)
                 throw new InvalidDataException($"The state at {m_Position} of the shader database has another layout.");
 
-            var s_Textures = new (int, string)[s_TextureCount];
+            var s_Textures = new Dictionary<int, string>();
             for (var j = 0; j < s_TextureCount; j++)
             {
                 var s_Texture = s_Record.Slice(s_First + c_TextureSize * j, c_TextureSize);
-                s_Textures[j] = (s_Texture[0], Text(s_Texture[4..]));
+                s_Textures.TryAdd(s_Texture[0], Text(s_Texture[4..]));
             }
 
-            m_States.Add(s_Textures);
+            var s_Values = new Dictionary<int, Vector4>();
+            for (var j = 0; j < s_ConstantCount; j++)
+            {
+                var s_Constant = s_Record.Slice(s_Constants + c_ConstantSize * j, c_ConstantSize);
+                s_Values[s_Constant[36]] = new Vector4(MemoryMarshal.Cast<byte, float>(s_Constant[40..]));
+            }
+
+            m_States.Add((s_Textures, s_Values));
             m_Position += s_Size;
         }
     }
 
-    private ReadOnlySpan<byte> ReadShader(byte p_Stage)
+    private Lazy<ShaderProgram> ReadShader(byte p_Stage)
     {
         m_Position += 16;
-        var s_Code = m_Data.AsSpan(m_Position + 5, Count() - 1);
-        if (s_Code[2] != p_Stage || s_Code[3] != 0xFF)
+        var s_Code = m_Data.AsMemory(m_Position + 5, Count() - 1);
+        if (s_Code.Span[2] != p_Stage || s_Code.Span[3] != 0xFF)
             throw new InvalidDataException("The shader database is not one for Direct3D 9.");
         m_Position += 1 + s_Code.Length;
-        return s_Code;
+        return new Lazy<ShaderProgram>(() => new ShaderProgram(s_Code.Span));
     }
 
-    private void SkipVertexShaders()
+    private void ReadVertexShaders()
     {
+        const int c_End = 0xFF;
         for (var i = Count(); i > 0; i--)
         {
-            ReadShader(0xFE);
+            var s_Program = ReadShader(0xFE);
             m_Position += 12;
-            Skip(8 * Count());
+            var s_Elements = m_Data.AsMemory(m_Position + 4, 8 * Count());
+            m_Position += s_Elements.Length;
+            var s_Declaration = new List<DeclarationElement>();
+            for (var s_Element = s_Elements.Span; s_Element.Length > 0 && s_Element[0] != c_End; s_Element = s_Element[8..])
+                s_Declaration.Add(new DeclarationElement(s_Element[0], BinaryPrimitives.ReadUInt16LittleEndian(s_Element[2..]), s_Element[4], new ShaderSemantic(s_Element[6], s_Element[7])));
+            m_VertexShaders.Add((s_Program, s_Declaration.ToArray()));
         }
     }
 
@@ -181,37 +200,9 @@ public sealed class ShaderDatabase
     {
         for (var i = Count(); i > 0; i--)
         {
-            m_Samplers.Add(ReadSamplers(ReadShader(0xFF)));
+            m_PixelShaders.Add(ReadShader(0xFF));
             m_Position += 12;
         }
-    }
-
-    /// <summary>The names of the shader's samplers by their registers, from the constant table the compiler left in it.</summary>
-    private static Dictionary<int, string> ReadSamplers(ReadOnlySpan<byte> p_Code)
-    {
-        var s_Samplers = new Dictionary<int, string>();
-        for (var s_At = 4; s_At + 8 <= p_Code.Length;)
-        {
-            var s_Token = BinaryPrimitives.ReadUInt32LittleEndian(p_Code[s_At..]);
-            if ((s_Token & 0xFFFF) != c_CommentToken)
-                break;
-            var s_Comment = p_Code.Slice(s_At + 4, 4 * (int)(s_Token >> 16));
-            s_At += 4 + s_Comment.Length;
-            if (BinaryPrimitives.ReadUInt32LittleEndian(s_Comment) != c_ConstantTable)
-                continue;
-
-            var s_Table = s_Comment[4..];
-            var s_Count = BinaryPrimitives.ReadInt32LittleEndian(s_Table[12..]);
-            var s_Constants = s_Table[BinaryPrimitives.ReadInt32LittleEndian(s_Table[16..])..];
-            for (var i = 0; i < s_Count; i++)
-            {
-                var s_Constant = s_Constants.Slice(20 * i, 20);
-                if (BinaryPrimitives.ReadUInt16LittleEndian(s_Constant[4..]) == c_SamplerSet)
-                    s_Samplers[BinaryPrimitives.ReadUInt16LittleEndian(s_Constant[6..])] = Text(s_Table[BinaryPrimitives.ReadInt32LittleEndian(s_Constant)..]);
-            }
-        }
-
-        return s_Samplers;
     }
 
     private void ReadSolutions()
@@ -229,7 +220,7 @@ public sealed class ShaderDatabase
             var s_Fragment = Hash();
             var s_Geometry = Hash();
             m_Position += 40;
-            m_Solutions.Add((BinaryPrimitives.ReadInt32LittleEndian(s_Solution[36..]), BinaryPrimitives.ReadInt32LittleEndian(s_Solution[44..]),
+            m_Solutions.Add((BinaryPrimitives.ReadInt32LittleEndian(s_Solution[32..]), BinaryPrimitives.ReadInt32LittleEndian(s_Solution[36..]), BinaryPrimitives.ReadInt32LittleEndian(s_Solution[44..]),
                 BinaryPrimitives.ReadUInt32LittleEndian(s_Solution[16..]), BinaryPrimitives.ReadInt32LittleEndian(s_Solution[20..]), s_Fragment, s_Geometry));
             if (!m_Rows.TryGetValue(s_Material, out var s_Rows))
                 m_Rows[s_Material] = s_Rows = [];
