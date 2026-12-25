@@ -74,11 +74,19 @@ public class HavokPhysicsData : IFbSerializable
     }
 
     public static HavokPhysicsData CreateSinglePart(Packfile.HkRootLevelContainer p_Root, HavokAabb p_Bounds, uint p_Material)
-        => Create(p_Root, [p_Bounds], 1, p_Material);
+        => Create(p_Root, [], [p_Bounds], [0], 1, 0, [p_Material, p_Material & 0xFF000000]);
 
     public static HavokPhysicsData CreateBreakable(Packfile.HkRootLevelContainer p_Root, List<HavokAabb> p_Bounds)
         // Breakable models have a final empty box without a material entry.
-        => Create(p_Root, [.. p_Bounds, default], p_Bounds.Count, 0);
+        => Create(p_Root, [], [.. p_Bounds, default], [.. new byte[p_Bounds.Count]], 1, 0, [0, 0]);
+
+    /// <summary>
+    /// Physics of a vehicle: for each part its place, its box in its own space, and the part of the base whose material it has.
+    /// </summary>
+    public static HavokPhysicsData CreateParts(Packfile.HkRootLevelContainer p_Root, List<Vector4> p_Places, List<HavokAabb> p_Bounds,
+        IEnumerable<int> p_Materials, HavokPhysicsData p_Base)
+        => Create(p_Root, p_Places, p_Bounds, [.. p_Materials.Select(p_Part => p_Base.MaterialIndices[p_Part])],
+            p_Base.MaterialCountUsed, p_Base.HighestMaterialIndex, p_Base.MaterialFlagsAndIndices);
 
     /// <summary>Physics of a terrain's water: of no part, with one material, and with the fifth array only a terrain's has, empty.</summary>
     public static HavokPhysicsData CreateWater(Packfile.HkRootLevelContainer p_Root, uint p_Material)
@@ -102,21 +110,25 @@ public class HavokPhysicsData : IFbSerializable
         };
     }
 
-    private static HavokPhysicsData Create(Packfile.HkRootLevelContainer p_Root, List<HavokAabb> p_Bounds, int p_Count, uint p_Material)
+    private static HavokPhysicsData Create(Packfile.HkRootLevelContainer p_Root, List<Vector4> p_Places, List<HavokAabb> p_Bounds,
+        List<byte> p_MaterialIndices, byte p_MaterialCount, byte p_HighestMaterial, List<uint> p_Materials)
     {
-        var s_Materials = HeaderSizeFor(4) + p_Bounds.Count * 32;
+        var s_Bounds = HeaderSizeFor(4) + p_Places.Count * 16;
+        var s_Indices = s_Bounds + p_Bounds.Count * 32;
         return new HavokPhysicsData
         {
             PartCount = (uint)p_Bounds.Count,
             Scale = 1,
-            MaterialCountUsed = 1,
+            MaterialCountUsed = p_MaterialCount,
+            HighestMaterialIndex = p_HighestMaterial,
+            PartTranslations = p_Places,
             LocalAabbs = p_Bounds,
-            MaterialIndices = [.. new byte[p_Count]],
-            MaterialFlagsAndIndices = [p_Material, p_Material & 0xFF000000],
+            MaterialIndices = p_MaterialIndices,
+            MaterialFlagsAndIndices = p_Materials,
             PartTranslationsOffset = HeaderSizeFor(4),
-            LocalAabbsOffset = HeaderSizeFor(4),
-            MaterialIndicesOffset = s_Materials,
-            MaterialFlagsAndIndicesOffset = s_Materials + RoundUp(p_Count, 16),
+            LocalAabbsOffset = s_Bounds,
+            MaterialIndicesOffset = s_Indices,
+            MaterialFlagsAndIndicesOffset = s_Indices + RoundUp(p_MaterialIndices.Count, 16),
             Relocations = [8, 20, 32, 44],
             HavokInstance32 = Packfile.HkPackfile.Write(p_Root, 4),
             HavokInstance64 = Packfile.HkPackfile.Write(p_Root, 8),

@@ -82,6 +82,15 @@ public static class HkPhysicsBuilder
         };
     }
 
+    /// <summary>
+    /// The objects of a vehicle: what it drives and collides with, in the space of the vehicle, and a list with the
+    /// shape of each part at its index for bullets, in the space of the part.
+    /// </summary>
+    public static HkRootLevelContainer BuildVehicle(IReadOnlyList<hkpCollisionShape> p_Body, IReadOnlyList<hkpCollisionShape> p_Parts) => new()
+    {
+        NamedVariants = [PhysicsContainer(BuildRoot(p_Body), PartList(p_Parts.Select((p_Shape, i) => WithUserData(BuildRoot([p_Shape]), (ulong)i)).ToList()))],
+    };
+
     /// <summary>The list of a debris cluster's parts, with no MOPP over it however many they are.</summary>
     public static HkpListShape PartList(List<HkpShape> p_Parts) => p_Parts.Count <= c_ListCapacity
         ? PlainList(p_Parts, out _)
@@ -99,9 +108,9 @@ public static class HkPhysicsBuilder
         return s_Pieces.Count == 1 ? s_Pieces[0] : WithUserData(PlainList(s_Pieces, out _), (ulong)p_Part);
     }
 
-    private static HkRootLevelContainer.NamedVariant PhysicsContainer(HkpShape p_Shape)
+    private static HkRootLevelContainer.NamedVariant PhysicsContainer(params HkpShape[] p_Shapes)
     {
-        var s_Container = new HavokPhysicsContainer { Shapes = [p_Shape] };
+        var s_Container = new HavokPhysicsContainer { Shapes = [.. p_Shapes] };
         return new HkRootLevelContainer.NamedVariant("PhysicsContainer", s_Container.ClassName, s_Container);
     }
 

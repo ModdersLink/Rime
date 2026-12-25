@@ -54,6 +54,25 @@ public class HavokObjectModel : IHavokObjectModel
         return s_Data;
     }
 
+    public byte[] WriteVehicle(byte[] p_Base, IReadOnlyList<hkpCollisionShape> p_Body, IReadOnlyList<hkpVehiclePart> p_Parts)
+    {
+        var s_Physics = HavokPhysicsData.CreateParts(HkPhysicsBuilder.BuildVehicle(p_Body, p_Parts.Select(p_P => p_P.Shape).ToList()),
+            p_Parts.Select(p_P => new Vector4(p_P.Place, 0)).ToList(), p_Parts.Select(p_P => new HavokAabb(new Vector4(p_P.Min, 0), new Vector4(p_P.Max, 0))).ToList(),
+            p_Parts.Select(p_P => p_P.Material), new HavokPhysicsData(new RimeReader(new MemoryStream(p_Base))));
+        if (!s_Physics.Serialize(out var s_Data))
+            throw new InvalidDataException("The physics resource could not be written.");
+        return s_Data;
+    }
+
+    public IReadOnlyList<Vector3> PartPlaces(byte[] p_Resource)
+    {
+        var s_Physics = new HavokPhysicsData(new RimeReader(new MemoryStream(p_Resource)));
+
+        // A resource of one part can leave the array of places empty.
+        return Enumerable.Range(0, (int)s_Physics.PartCount).Select(i => s_Physics.PartTranslations.ElementAtOrDefault(i))
+            .Select(p_T => new Vector3(p_T.X, p_T.Y, p_T.Z)).ToList();
+    }
+
     /// <summary>How far the bounds of BF3's own water reach above and below its surface.</summary>
     private const float c_WaterReach = 0.05f;
 
