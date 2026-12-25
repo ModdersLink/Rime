@@ -87,8 +87,8 @@ public class AssetPartitions : IAssetPartitions
     }
 
     // The numbers of pairs in Materials/MaterialContainer, which are the same for all levels, with their flags. The second
-    // half of a pair decides the damage. Weapons do none to Indestructible. The properties of the parts that break are those
-    // on BF3's own parts. Only Stone with DamageClass_4 is on none of them.
+    // half of a pair decides the damage. Weapons do none to Indestructible. No part has DamageClass_2,
+    // because its flag 0x02000000 lets the client break a part at the first hit, before the server does.
     public uint PhysicalMaterial(MadeOf p_MadeOf, bool p_Breaks) => p_MadeOf switch
     {
         MadeOf.Concrete => p_Breaks ? 0x1448u : 0x48Cu, // DamageClass_4, which no round harms
@@ -96,9 +96,9 @@ public class AssetPartitions : IAssetPartitions
         MadeOf.Metal => p_Breaks ? 0x1443u : 0x487u,
         MadeOf.Wood => p_Breaks ? 0x200014DEu : 0x491u, // DamageClass_3
         MadeOf.Glass => p_Breaks ? 0x0900302Bu : 0x0800048Eu, // AllProjectiles, which rounds pass through
-        MadeOf.Plastic => p_Breaks ? 0x0200156Du : 0x48Du, // DamageClass_2
-        MadeOf.Cloth => p_Breaks ? 0x02001573u : 0x493u,
-        MadeOf.Cardboard => p_Breaks ? 0x02002270u : 0x2248u,
+        MadeOf.Plastic => p_Breaks ? 0x01003109u : 0x48Du, // BulletsOnly, which rounds pass through
+        MadeOf.Cloth => p_Breaks ? 0x0100310Fu : 0x493u,
+        MadeOf.Cardboard => p_Breaks ? 0x0100315Du : 0x2248u,
         _ => throw new ArgumentOutOfRangeException(nameof(p_MadeOf)),
     };
 
