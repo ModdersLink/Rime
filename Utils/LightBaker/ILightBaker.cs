@@ -10,7 +10,20 @@ public sealed record BakeSettings(int Rays, int Bounces);
 /// <param name="Point">Its number.</param>
 /// <param name="First">Or <see cref="PlacementWalls.All"/>.</param>
 /// <param name="Second">Or <see cref="PlacementWalls.None"/>.</param>
-public readonly record struct WallState(int Point, int First, int Second = PlacementWalls.None);
+public readonly record struct WallState(int Point, int First, int Second = PlacementWalls.None)
+{
+    /// <summary>The number of the first state of each point, and at the end the count of all.</summary>
+    /// <param name="p_States">In the order of the points.</param>
+    public static int[] FindFirst(WallState[] p_States, int p_PointCount)
+    {
+        var s_First = new int[p_PointCount + 1];
+        foreach (var s_State in p_States)
+            ++s_First[s_State.Point + 1];
+        for (var i = 0; i < p_PointCount; ++i)
+            s_First[i + 1] += s_First[i];
+        return s_First;
+    }
+}
 
 /// <summary>Follows light through a <see cref="Scene"/>.</summary>
 public interface ILightBaker : IDisposable
@@ -19,6 +32,15 @@ public interface ILightBaker : IDisposable
     /// <param name="p_Points">Positions, or pairs of a position and a normal for surfaces.</param>
     /// <param name="p_AreSurfaces">Finds the light that surfaces get. The results are in W of each part.</param>
     IEnumerable<IReadOnlyList<ProbeParts>> Bake(Vector3[] p_Points, bool p_AreSurfaces);
+
+    /// <summary>
+    /// Bakes points with all walls standing, and finds what they gain when walls are gone. Only the paths that meet something of these walls
+    /// are followed again.
+    /// </summary>
+    /// <param name="p_States">In the order of the points.</param>
+    /// <returns>In batches the light of the points, then the numbers of the states that change it and what each one adds. The next batch
+    /// overwrites both.</returns>
+    IEnumerable<(IReadOnlyList<ProbeParts> Light, IEnumerable<(int[] States, IReadOnlyList<ProbeParts> Changes)> Changes)> BakeWalls(Vector3[] p_Points, WallState[] p_States, int p_Rays);
 
     /// <summary>For the next bake, in place of the lamps of the scene.</summary>
     void SetLamps(Lamp[] p_Lamps);

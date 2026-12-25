@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.Numerics;
+using System.Runtime.InteropServices;
 
 namespace LightBaker;
 
@@ -48,81 +50,196 @@ public sealed class EmbreeBaker(Scene p_Scene, Vector3[] p_SunDirections, BakeSe
         {
             var s_End = Math.Min(s_Start + c_PointsPerBatch, s_Count);
             Array.Clear(s_Numbers);
-            Parallel.For(s_Start, s_End, m_Parallel, i =>
+            Parallel.For(s_Start, s_End, m_Parallel, () => new PathLight(p_SunDirections.Length), (i, _, p_Light) =>
             {
-                if (p_AreSurfaces)
-                    Bake(s_Parts[i - s_Start], p_Points[i * 2], p_Points[i * 2 + 1]);
-                else
-                    Bake(s_Parts[i - s_Start], p_Points[i], null);
-            });
+                var s_Path = p_AreSurfaces ? new PathStart(p_Points[i * 2], p_Points[i * 2 + 1], p_Settings.Rays) : new PathStart(p_Points[i], null, p_Settings.Rays);
+                for (var s_Ray = 0; s_Ray < p_Settings.Rays; ++s_Ray)
+                {
+                    FollowPath(s_Path, s_Ray, RayWalls.Standing, p_Light);
+                    p_Light.AddTo(s_Parts[i - s_Start], 1.0f / p_Settings.Rays);
+                }
+
+                return p_Light;
+            }, _ => { });
             yield return new ArraySegment<ProbeParts>(s_Parts, 0, s_End - s_Start);
+        }
+    }
+
+    public IEnumerable<(IReadOnlyList<ProbeParts> Light, IEnumerable<(int[] States, IReadOnlyList<ProbeParts> Changes)> Changes)> BakeWalls(Vector3[] p_Points, WallState[] p_States, int p_Rays)
+    {
+        const int c_StatesPerBatch = 4096;
+        const int c_PointsPerBatch = 1024;
+        var s_NumberCount = ProbeParts.CountNumbers(p_SunDirections.Length);
+        var s_StateParts = Array.Empty<ProbeParts>();
+        var s_StateNumbers = Array.Empty<float>();
+        var s_LightNumbers = new float[Math.Min(p_Points.Length, c_PointsPerBatch) * s_NumberCount];
+        var s_Light = ProbeParts.Split(s_LightNumbers, p_SunDirections.Length);
+        var s_FirstStates = WallState.FindFirst(p_States, p_Points.Length);
+        // Of the threads, for the next batch
+        var s_FreeWork = new ConcurrentBag<(PathLight Light, PathLight Changed, MetWalls Met)>();
+
+        for (var (s_Start, s_End) = (0, 0); s_Start < p_Points.Length; s_Start = s_End)
+        {
+            var s_FirstState = s_FirstStates[s_Start];
+            do
+                ++s_End;
+            while (s_End < p_Points.Length && s_End - s_Start < c_PointsPerBatch && s_FirstStates[s_End + 1] - s_FirstState <= c_StatesPerBatch);
+
+            var s_StateCount = s_FirstStates[s_End] - s_FirstState;
+            if (s_StateParts.Length < s_StateCount)
+            {
+                s_StateNumbers = new float[s_StateCount * s_NumberCount];
+                s_StateParts = ProbeParts.Split(s_StateNumbers, p_SunDirections.Length);
+            }
+
+            Array.Clear(s_LightNumbers);
+            Array.Clear(s_StateNumbers);
+            var s_IsChanged = new bool[s_StateCount];
+            Parallel.For(s_Start, s_End, m_Parallel, () => s_FreeWork.TryTake(out var s_Work) ? s_Work : (Light: new PathLight(p_SunDirections.Length), Changed: new PathLight(p_SunDirections.Length), Met: new MetWalls(p_Scene)), (i, _, p_Work) =>
+            {
+                var s_Path = new PathStart(p_Points[i], null, p_Rays);
+                for (var s_Ray = 0; s_Ray < p_Rays; ++s_Ray)
+                {
+                    FollowPath(s_Path, s_Ray, p_Work.Met.StartPath(), p_Work.Light);
+                    p_Work.Light.AddTo(s_Light[i - s_Start], 1.0f / p_Rays);
+
+                    for (var s_State = s_FirstStates[i]; s_State < s_FirstStates[i + 1]; ++s_State)
+                    {
+                        var (_, s_First, s_Second) = p_States[s_State];
+                        if (!p_Work.Met.Contains(s_First) && !p_Work.Met.Contains(s_Second))
+                            continue;
+
+                        FollowPath(s_Path, s_Ray, new RayWalls(s_First, s_Second), p_Work.Changed);
+                        p_Work.Changed.AddTo(s_StateParts[s_State - s_FirstState], 1.0f / p_Rays);
+                        p_Work.Light.AddTo(s_StateParts[s_State - s_FirstState], -1.0f / p_Rays);
+                        s_IsChanged[s_State - s_FirstState] = true;
+                    }
+                }
+
+                return p_Work;
+            }, s_FreeWork.Add);
+
+            var s_Changed = Enumerable.Range(0, s_StateCount).Where(i => s_IsChanged[i]).ToArray();
+            yield return (new ArraySegment<ProbeParts>(s_Light, 0, s_End - s_Start), [(Array.ConvertAll(s_Changed, i => s_FirstState + i), Array.ConvertAll(s_Changed, i => s_StateParts[i]))]);
         }
     }
 
     public void Dispose() => m_Triangles.Dispose();
 
-    /// <param name="p_Normal">Null for a probe.</param>
-    private void Bake(ProbeParts p_Parts, Vector3 p_Position, Vector3? p_Normal)
+    /// <summary>Where the paths of a point start.</summary>
+    /// <param name="Normal">Null for a probe.</param>
+    private readonly record struct PathStart(Vector3 Position, Vector3? Normal, int Count)
     {
-        var s_Origin = p_Position + (p_Normal ?? Vector3.Zero) * LightPath.SurfaceOffset;
-        var s_Turn = p_Normal == null ? LightPath.Turn(p_Position) : default;
-        var s_Scale = LightPath.Scale(p_Normal != null);
+        private readonly Vector2 m_Turn = LightPath.Turn(Position);
+        private readonly Vector4 m_Scale = LightPath.Scale(Normal != null);
 
-        for (var i = 0; i < p_Settings.Rays; ++i)
-        {
-            var s_Random = new PathRandom(p_Position, i);
-            var s_Direction = p_Normal is { } s_Normal ? LightPath.CosineDirection(s_Normal, ref s_Random) : LightPath.ProbeDirection(s_Turn, i, p_Settings.Rays);
-            var s_Basis = new Vector4(s_Direction, 1.0f) * s_Scale;
+        public Vector3 Origin { get; } = Position + (Normal ?? Vector3.Zero) * LightPath.SurfaceOffset;
 
-            if (!m_Triangles.Trace(s_Origin, s_Direction, out var s_Hit, s_Random.State))
-            {
-                p_Parts.SkyDirect[SkyIndex(s_Direction)] += s_Basis;
-                continue;
-            }
+        public Vector3 GetDirection(int p_Path, ref PathRandom p_Random) =>
+            Normal is { } s_Normal ? LightPath.CosineDirection(s_Normal, ref p_Random) : LightPath.ProbeDirection(m_Turn, p_Path, Count);
 
-            if (s_Hit.IsBackFace)
-                p_Parts.BackFaces += 1.0f;
-
-            FollowPath(p_Parts, s_Basis, s_Hit, ref s_Random);
-        }
-
-        foreach (ref var s_Number in p_Parts.Numbers)
-            s_Number /= p_Settings.Rays;
+        /// <summary>The factors of the light of a path in the light of the point.</summary>
+        public Vector4 GetBasis(Vector3 p_Direction) => new Vector4(p_Direction, 1.0f) * m_Scale;
     }
 
-    private void FollowPath(ProbeParts p_Parts, Vector4 p_Basis, SurfaceHit p_Hit, ref PathRandom p_Random)
+    /// <summary>What a path found, as in the buffer of paths of the graphics card.</summary>
+    private sealed class PathLight(int p_SunSteps)
     {
+        public Vector4 Basis;
+        /// <summary>The number of the sky direction in which it left, or -1.</summary>
+        public int Sky;
+        /// <summary>If it left without a bounce.</summary>
+        public bool SeesSky;
+        public bool IsBackFace;
+        public Vector3 SkyLight;
+        public Vector3 LampLight;
+        public readonly Vector3[] SunLight = new Vector3[p_SunSteps];
+
+        public void Start(Vector4 p_Basis)
+        {
+            (Basis, Sky, SeesSky, IsBackFace, SkyLight, LampLight) = (p_Basis, -1, false, false, Vector3.Zero, Vector3.Zero);
+            Array.Clear(SunLight);
+        }
+
+        public void AddTo(ProbeParts p_Parts, float p_Factor)
+        {
+            var s_Basis = Basis * p_Factor;
+            if (SeesSky)
+            {
+                p_Parts.SkyDirect[Sky] += s_Basis;
+                return;
+            }
+
+            if (Sky >= 0)
+                p_Parts.SkyBounced[Sky].Add(s_Basis, SkyLight);
+            if (IsBackFace)
+                p_Parts.BackFaces += p_Factor;
+
+            var s_Suns = p_Parts.Sun;
+            for (var i = 0; i < SunLight.Length; ++i)
+                s_Suns[i].Add(s_Basis, SunLight[i]);
+            p_Parts.Lamps.Add(s_Basis, LampLight);
+        }
+    }
+
+    /// <summary>The walls that a path meets.</summary>
+    private sealed class MetWalls(Scene p_Scene)
+    {
+        // The numbers in PlacementWalls start with those that are no walls
+        private const int c_First = -PlacementWalls.All;
+
+        /// <summary>For each wall the last path that met it.</summary>
+        private readonly int[] m_Paths = GC.AllocateArray<int>(c_First + p_Scene.Walls.Length, true);
+        private int m_Path;
+
+        public RayWalls StartPath() => RayWalls.Standing with { Met = Marshal.UnsafeAddrOfPinnedArrayElement(m_Paths, c_First), Path = ++m_Path };
+
+        public bool Contains(int p_Wall) => m_Paths[c_First + p_Wall] == m_Path;
+    }
+
+    private void FollowPath(in PathStart p_Start, int p_Path, in RayWalls p_Walls, PathLight p_Light)
+    {
+        var s_Random = new PathRandom(p_Start.Position, p_Path);
+        var s_Direction = p_Start.GetDirection(p_Path, ref s_Random);
+        p_Light.Start(p_Start.GetBasis(s_Direction));
+
+        if (!m_Triangles.Follow(p_Start.Origin, s_Direction, false, s_Random.State, p_Walls, out var s_Hit))
+        {
+            (p_Light.Sky, p_Light.SeesSky) = (SkyIndex(s_Direction), true);
+            return;
+        }
+
+        p_Light.IsBackFace = s_Hit.IsBackFace;
         var s_Weight = Vector3.One;
-        var s_Suns = p_Parts.Sun;
 
         for (var s_Bounce = 0; s_Bounce < p_Settings.Bounces; ++s_Bounce)
         {
-            var s_Origin = p_Hit.Position + p_Hit.Normal * LightPath.SurfaceOffset;
-            s_Weight *= p_Scene.Materials[p_Hit.Material].Albedo;
+            var s_Origin = s_Hit.Position + s_Hit.Normal * LightPath.SurfaceOffset;
+            s_Weight *= p_Scene.Materials[s_Hit.Material].Albedo;
             // All rays to the sun and the lamps take this number, so the path does not depend on how many there are
-            p_Random.Next();
+            s_Random.Next();
 
             for (var i = 0; i < p_SunDirections.Length; ++i)
             {
-                var s_Cosine = Vector3.Dot(p_Hit.Normal, p_SunDirections[i]);
-                if (s_Cosine > 0.0f && !m_Triangles.IsInShadow(s_Origin, p_SunDirections[i], p_Random.State))
-                    s_Suns[i].Add(p_Basis, s_Weight * s_Cosine);
+                var s_Cosine = Vector3.Dot(s_Hit.Normal, p_SunDirections[i]);
+                if (s_Cosine > 0.0f && !m_Triangles.IsInShadow(s_Origin, p_SunDirections[i], s_Random.State, p_Walls))
+                    p_Light.SunLight[i] += s_Weight * s_Cosine;
             }
 
             foreach (var s_Lamp in m_Lamps.FindNear(s_Origin))
-                p_Parts.Lamps.Add(p_Basis, s_Weight * LampLight(s_Lamp, s_Origin, p_Hit.Normal, p_Random.State));
+                p_Light.LampLight += s_Weight * LampLight(s_Lamp, s_Origin, s_Hit.Normal, s_Random.State, p_Walls);
 
-            var s_Direction = LightPath.CosineDirection(p_Hit.Normal, ref p_Random);
-            if (!m_Triangles.Trace(s_Origin, s_Direction, out p_Hit, p_Random.State))
+            s_Direction = LightPath.CosineDirection(s_Hit.Normal, ref s_Random);
+            if (!m_Triangles.Follow(s_Origin, s_Direction, false, s_Random.State, p_Walls, out s_Hit))
             {
-                p_Parts.SkyBounced[SkyIndex(s_Direction)].Add(p_Basis, s_Weight);
+                (p_Light.Sky, p_Light.SkyLight) = (SkyIndex(s_Direction), s_Weight);
                 return;
             }
         }
     }
 
     /// <summary>The light of a lamp of the game. It falls with the square of the distance beyond 1 m and ends at the radius, and the angles of a cone go from side to side, in degrees.</summary>
-    private Vector3 LampLight(Lamp p_Lamp, Vector3 p_Position, Vector3 p_Normal, uint p_Number)
+    private Vector3 LampLight(Lamp p_Lamp, Vector3 p_Position, Vector3 p_Normal, uint p_Number, in RayWalls p_Walls)
     {
         var s_Offset = p_Lamp.Position - p_Position;
         var s_DistanceSquared = s_Offset.LengthSquared();
@@ -146,7 +263,7 @@ public sealed class EmbreeBaker(Scene p_Scene, Vector3[] p_SunDirections, BakeSe
             s_Strength *= Math.Clamp((p_Lamp.OuterAngle - s_Angle) / s_Edge, 0.0f, 1.0f);
         }
 
-        if (s_Strength <= 0.0f || m_Triangles.IsBlocked(p_Position, s_Direction, s_Distance - 0.1f, p_Number))
+        if (s_Strength <= 0.0f || m_Triangles.IsBlocked(p_Position, s_Direction, s_Distance - 0.1f, p_Number, p_Walls))
             return Vector3.Zero;
 
         return p_Lamp.Colour * (p_Lamp.Radius * p_Lamp.Radius * LightPath.LampThreshold * s_Strength * s_Cosine);

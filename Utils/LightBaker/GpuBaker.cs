@@ -169,13 +169,6 @@ public sealed class GpuBaker : ILightBaker
         }
     }
 
-    /// <summary>
-    /// Bakes points with all walls standing, and finds what they gain when walls are gone. Only the paths that meet something of these walls
-    /// are followed again.
-    /// </summary>
-    /// <param name="p_States">In the order of the points.</param>
-    /// <returns>In batches the light of the points, then the numbers of the states that change it and what each one adds. The next batch
-    /// overwrites both.</returns>
     public IEnumerable<(IReadOnlyList<ProbeParts> Light, IEnumerable<(int[] States, IReadOnlyList<ProbeParts> Changes)> Changes)> BakeWalls(Vector3[] p_Points, WallState[] p_States, int p_Rays)
     {
         // Fewer than in other bakes, because there are two buffers of paths and the bits of all states
@@ -186,11 +179,7 @@ public sealed class GpuBaker : ILightBaker
 
         var s_BatchSize = Math.Min(p_Points.Length, c_Paths / p_Rays);
         var s_MetSize = (p_Rays + 31) / 32;
-        var s_FirstStates = new int[p_Points.Length + 1];
-        foreach (var s_State in p_States)
-            ++s_FirstStates[s_State.Point + 1];
-        for (var i = 0; i < p_Points.Length; ++i)
-            s_FirstStates[i + 1] += s_FirstStates[i];
+        var s_FirstStates = WallState.FindFirst(p_States, p_Points.Length);
         int GetEnd(int p_Start) => s_FirstStates[Math.Min(p_Points.Length, p_Start + s_BatchSize)];
         var s_MostStates = Enumerable.Range(0, (p_Points.Length + s_BatchSize - 1) / s_BatchSize).Max(i => GetEnd(i * s_BatchSize) - s_FirstStates[i * s_BatchSize]);
 

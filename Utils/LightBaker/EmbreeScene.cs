@@ -7,6 +7,13 @@ namespace LightBaker;
 /// <param name="IsBackFace">If the ray meets a side that the game does not draw.</param>
 public readonly record struct SurfaceHit(Vector3 Position, Vector3 Normal, int Material, float Distance, bool IsBackFace, int Placement);
 
+/// <summary>Two walls that are gone for a ray, see <see cref="PlacementWalls"/>, and where it notes which walls it meets.</summary>
+/// <param name="Met">Null, or the address of a number for wall 0. Each wall that the ray meets gets the number of the path.</param>
+public readonly record struct RayWalls(int First, int Second, nint Met = 0, int Path = 0)
+{
+    public static readonly RayWalls Standing = new(PlacementWalls.None, PlacementWalls.None);
+}
+
 /// <summary>The triangles of a <see cref="Scene"/> in Embree, with a tree for each mesh and one over the placements.</summary>
 public sealed unsafe class EmbreeScene : IDisposable
 {
@@ -26,6 +33,7 @@ public sealed unsafe class EmbreeScene : IDisposable
     // In memory that does not move, for the filter
     private readonly Placement[] m_Placements;
     private readonly FilterMaterial[] m_Materials;
+    private readonly int[] m_PlacementWalls;
 
     public EmbreeScene(Scene p_Scene, int p_Threads)
     {
@@ -45,12 +53,14 @@ public sealed unsafe class EmbreeScene : IDisposable
 
         m_Scene = Embree.rtcNewScene(m_Device);
 
+        var s_Walls = new PlacementWalls(p_Scene);
         var s_Placements = new List<Placement>();
         var s_FirstTriangle = 0u;
         foreach (var s_Mesh in p_Scene.Meshes)
-            AddMesh(s_Mesh, s_Placements, ref s_FirstTriangle);
+            AddMesh(s_Mesh, s_Placements, s_Walls, ref s_FirstTriangle);
 
         m_Placements = Pin(s_Placements);
+        m_PlacementWalls = Pin([.. s_Walls.Numbers]);
         m_Materials = Pin(p_Scene.Materials.ConvertAll(p_Material => new FilterMaterial(p_Material.OpenShare, p_Material.IsDoubleSided, p_Material.CastsShadow)));
         Embree.rtcCommitScene(m_Scene);
 
@@ -66,12 +76,14 @@ public sealed unsafe class EmbreeScene : IDisposable
         return s_Pinned;
     }
 
-    private void AddMesh(Mesh p_Mesh, List<Placement> p_Placements, ref uint p_FirstTriangle)
+    private void AddMesh(Mesh p_Mesh, List<Placement> p_Placements, PlacementWalls p_Walls, ref uint p_FirstTriangle)
     {
         var s_Geometry = Embree.rtcNewGeometry(m_Device, Embree.GeometryTriangle);
         SetBuffer(s_Geometry, Embree.BufferVertex, Embree.FormatFloat3, p_Mesh.Vertices, p_Mesh.Vertices.Length);
         SetBuffer(s_Geometry, Embree.BufferIndex, Embree.FormatUint3, p_Mesh.Indices, p_Mesh.Materials.Length);
-        Embree.rtcSetGeometryEnableFilterFunctionFromArguments(s_Geometry, p_Mesh.Materials.Distinct().Any(p_Material => !m_Level.Materials[p_Material].IsPlain));
+        var s_IsPlain = p_Mesh.Materials.Distinct().All(p_Material => m_Level.Materials[p_Material].IsPlain) &&
+                        Enumerable.Range(p_Placements.Count, p_Mesh.Placements.Length).All(i => !m_Level.Hidden.Contains(i) && !p_Walls.CanChange(i));
+        Embree.rtcSetGeometryEnableFilterFunctionFromArguments(s_Geometry, !s_IsPlain);
         Embree.rtcCommitGeometry(s_Geometry);
 
         var s_MeshScene = Embree.rtcNewScene(m_Device);
@@ -102,7 +114,7 @@ public sealed unsafe class EmbreeScene : IDisposable
 
     /// <param name="p_Number">Random, chooses if the ray passes a cut-out surface. Without it, a ray passes what is more than half open.</param>
     public bool Trace(Vector3 p_Origin, Vector3 p_Direction, out SurfaceHit p_Hit, uint? p_Number = null) =>
-        Follow(p_Origin, p_Direction, float.PositiveInfinity, false, p_Number, out p_Hit);
+        Follow(p_Origin, p_Direction, false, p_Number, RayWalls.Standing, out p_Hit);
 
     /// <summary>
     /// If a ray ends behind a surface, as in a wall. Some doors are two sheets that show their backs to the outside,
@@ -119,26 +131,28 @@ public sealed unsafe class EmbreeScene : IDisposable
         return !s_IsFront || s_Next.Distance * MathF.Abs(Vector3.Dot(s_Next.Normal, p_Direction)) > c_Gap;
     }
 
-    public bool IsBlocked(Vector3 p_Origin, Vector3 p_Direction, float p_Distance, uint p_Number) => MeetsAny(p_Origin, p_Direction, p_Distance, false, p_Number);
+    public bool IsBlocked(Vector3 p_Origin, Vector3 p_Direction, float p_Distance, uint p_Number, in RayWalls p_Walls) =>
+        MeetsAny(p_Origin, p_Direction, p_Distance, false, p_Number, p_Walls);
 
     /// <summary>If the sun of the game makes a shadow here. Its shadow map has only what looks to the sun.</summary>
-    public bool IsInShadow(Vector3 p_Origin, Vector3 p_ToSun, uint p_Number) => MeetsAny(p_Origin, p_ToSun, float.PositiveInfinity, true, p_Number);
+    public bool IsInShadow(Vector3 p_Origin, Vector3 p_ToSun, uint p_Number, in RayWalls p_Walls) =>
+        MeetsAny(p_Origin, p_ToSun, float.PositiveInfinity, true, p_Number, p_Walls);
 
-    private bool MeetsAny(Vector3 p_Origin, Vector3 p_Direction, float p_Distance, bool p_IsToSun, uint p_Number)
+    private bool MeetsAny(Vector3 p_Origin, Vector3 p_Direction, float p_Distance, bool p_IsToSun, uint p_Number, in RayWalls p_Walls)
     {
         var s_Memory = stackalloc byte[sizeof(Embree.RayHit) + 16];
         var s_Ray = Prepare(s_Memory, p_Origin, p_Direction, p_Distance);
-        var s_Context = CreateContext(p_IsToSun, p_Number);
+        var s_Context = CreateContext(p_IsToSun, p_Number, p_Walls);
         var s_Arguments = CreateArguments(&s_Context);
         Embree.rtcOccluded1(m_Scene, s_Ray, &s_Arguments);
         return float.IsNegativeInfinity(s_Ray->Far);
     }
 
-    public bool Follow(Vector3 p_Origin, Vector3 p_Direction, float p_Distance, bool p_IsToSun, uint? p_Number, out SurfaceHit p_Hit)
+    public bool Follow(Vector3 p_Origin, Vector3 p_Direction, bool p_IsToSun, uint? p_Number, in RayWalls p_Walls, out SurfaceHit p_Hit)
     {
         var s_Memory = stackalloc byte[sizeof(Embree.RayHit) + 16];
-        var s_Ray = Prepare(s_Memory, p_Origin, p_Direction, p_Distance);
-        var s_Context = CreateContext(p_IsToSun, p_Number);
+        var s_Ray = Prepare(s_Memory, p_Origin, p_Direction, float.PositiveInfinity);
+        var s_Context = CreateContext(p_IsToSun, p_Number, p_Walls);
         var s_Arguments = CreateArguments(&s_Context);
         Embree.rtcIntersect1(m_Scene, s_Ray, &s_Arguments);
 
@@ -157,7 +171,7 @@ public sealed unsafe class EmbreeScene : IDisposable
         return true;
     }
 
-    private Embree.QueryContext CreateContext(bool p_IsToSun, uint? p_Number) => new()
+    private Embree.QueryContext CreateContext(bool p_IsToSun, uint? p_Number, in RayWalls p_Walls) => new()
     {
         Instance = Embree.InvalidId,
         InstancePrimitive = Embree.InvalidId,
@@ -165,6 +179,8 @@ public sealed unsafe class EmbreeScene : IDisposable
         Materials = (FilterMaterial*)Marshal.UnsafeAddrOfPinnedArrayElement(m_Materials, 0),
         Number = p_Number,
         IsToSun = p_IsToSun,
+        PlacementWalls = (int*)Marshal.UnsafeAddrOfPinnedArrayElement(m_PlacementWalls, 0),
+        Walls = p_Walls,
     };
 
     private static Embree.IntersectArguments CreateArguments(Embree.QueryContext* p_Context) => new()
@@ -175,7 +191,7 @@ public sealed unsafe class EmbreeScene : IDisposable
         Filter = &Filter,
     };
 
-    /// <summary>Lets rays pass holes, and rays to the sun what is not in the shadow map.</summary>
+    /// <summary>Lets rays pass holes and what does not stand, and rays to the sun what is not in the shadow map.</summary>
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static void Filter(Embree.FilterArguments* p_Arguments)
     {
@@ -185,8 +201,27 @@ public sealed unsafe class EmbreeScene : IDisposable
         var s_Material = s_Context->Materials[((int*)s_Placement->Materials)[s_Hit->Triangle]];
 
         var s_IsNotDrawn = s_Context->IsToSun && (!s_Material.CastsShadow || (!s_Material.IsDoubleSided && Vector3.Dot(s_Hit->Normal, p_Arguments->Ray->Direction) <= 0.0f));
-        if (s_IsNotDrawn || s_Material.OpenShare > GetHoleNumber(s_Context, s_Placement->FirstTriangle + s_Hit->Triangle))
+        if (s_IsNotDrawn || IsHidden(s_Context) || s_Material.OpenShare > GetHoleNumber(s_Context, s_Placement->FirstTriangle + s_Hit->Triangle))
             *p_Arguments->Valid = 0;
+    }
+
+    /// <summary>If the placement is not there with these walls gone. Notes the walls that change it.</summary>
+    private static bool IsHidden(Embree.QueryContext* p_Context)
+    {
+        ref readonly var s_Walls = ref p_Context->Walls;
+        var s_Start = p_Context->PlacementWalls[p_Context->Instance];
+        var s_End = p_Context->PlacementWalls[p_Context->Instance + 1] >> 1;
+        var s_IsChanged = false;
+
+        for (var i = s_Start >> 1; i < s_End; ++i)
+        {
+            var s_Wall = p_Context->PlacementWalls[i];
+            s_IsChanged |= s_Wall == s_Walls.First || s_Wall == s_Walls.Second;
+            if (s_Walls.Met != 0)
+                ((int*)s_Walls.Met)[s_Wall] = s_Walls.Path;
+        }
+
+        return (s_Start & 1) != 0 != s_IsChanged;
     }
 
     private static float GetHoleNumber(Embree.QueryContext* p_Context, uint p_Triangle) =>

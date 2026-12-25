@@ -63,7 +63,7 @@ The light baker calculates how the sun, the sky and the lamps of a Battlefield 3
    LightBaker ./scene/mp_001.scene ./light
    ```
 
-   It takes the first such card. If there is none, it takes a card without ray tracing that has its own memory, which takes longer. `device=TEXT` chooses the card with TEXT in its name, also one that shares the memory of the processor. Without a card the processor does the work. That takes many times longer, and the light of the walls that break is left out.
+   It takes the first such card. If there is none, it takes a card without ray tracing that has its own memory, which takes longer. `device=TEXT` chooses the card with TEXT in its name, also one that shares the memory of the processor. Without a card the processor does the work. That takes many times longer.
 
 3. Pack the result into a mod, back in Rime:
 

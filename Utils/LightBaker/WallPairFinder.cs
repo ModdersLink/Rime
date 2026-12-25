@@ -147,7 +147,7 @@ public sealed class WallPairFinder(Scene p_Scene, HashSet<int> p_Hidden, Wall[] 
     {
         const float c_Step = 0.002f;
 
-        while (p_Rays.Follow(p_Origin, p_Direction, float.PositiveInfinity, p_IsToSun, p_Number, out p_Hit))
+        while (p_Rays.Follow(p_Origin, p_Direction, p_IsToSun, p_Number, RayWalls.Standing, out p_Hit))
         {
             if (!p_Hidden.Contains(p_Hit.Placement))
             {

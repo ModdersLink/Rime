@@ -134,6 +134,9 @@ internal static unsafe partial class Embree
         /// <summary>Random. Without it, a ray passes what is more than half open.</summary>
         public uint? Number;
         public bool IsToSun;
+        /// <summary>The numbers of <see cref="PlacementWalls"/>.</summary>
+        public int* PlacementWalls;
+        public RayWalls Walls;
     }
 
     /// <summary>RTCIntersectArguments</summary>

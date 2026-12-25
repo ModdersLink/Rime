@@ -11,7 +11,6 @@ using LightBaker;
 // required=true: the player cannot turn the grid off.
 // device=cpu uses the processor, device=TEXT the graphics card with TEXT in its name. Without it the first card with ray tracing or own memory is used, or the processor.
 // raytracing=false: no card uses its ray tracing. All work as cards without it, which is slower.
-// The light of walls that break needs a graphics card.
 //
 // The other modes make a file OUT with floats, to look at a scene. points= is a file of three floats each.
 // mode=probes: for each point the numbers of ProbeParts in order.
@@ -147,20 +146,25 @@ Gpu? FindGpu(string p_Name)
 
 WallFile BakeChanges(LevelBaker p_LevelBaker, ProbeGrid[] p_Grids, LampPart[] p_LampParts)
 {
-    if (s_Gpu == null || s_Full.Walls.Length == 0)
+    if (s_Full.Walls.Length == 0)
     {
-        if (s_Full.Walls.Length > 0)
-            Console.WriteLine($"The light of {s_Full.Walls.Length} walls that break is left out, it needs a graphics card.");
-
         var s_Lamps = new WallFile([]);
         p_LevelBaker.BakeBreakableLamps(p_Grids, p_LampParts, s_Lamps);
         return s_Lamps;
     }
 
     s_Full.Lamps.RemoveAll(p_Lamp => p_LampParts.Any(p_Part => p_Part.Lamps.Contains(p_Lamp)));
-    using var s_Baker = new GpuBaker(s_Gpu, s_Full, s_SunSteps, s_Settings);
-    var s_WallBaker = new WallBaker(p_Grids, s_Baker, s_Full, s_Threads);
-    var s_File = s_WallBaker.Bake();
-    s_WallBaker.BakeLamps(s_File, p_LevelBaker.BakeBreakableLamps(p_Grids, p_LampParts, s_File));
+    var s_WallBaker = new WallBaker(p_Grids, s_Full, s_Threads);
+    WallFile s_File;
+    using (var s_Baker = CreateBaker(s_Full, s_Settings, s_SunSteps))
+        s_File = s_WallBaker.Bake(s_Baker);
+
+    var s_BreakableLamps = p_LevelBaker.BakeBreakableLamps(p_Grids, p_LampParts, s_File);
+    if (s_BreakableLamps.Length == 0)
+        return s_File;
+
+    using (var s_Baker = CreateBaker(s_Full, s_Settings, []))
+        s_WallBaker.BakeLamps(s_Baker, s_File, s_BreakableLamps);
+
     return s_File;
 }
