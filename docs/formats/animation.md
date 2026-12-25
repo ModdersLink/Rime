@@ -28,6 +28,8 @@ It binds a rigid part in the same asset to `Reference`. The skeleton partition p
 
 Each sample stores quaternion x, y, z, w followed by translation x, y, z and uniform scale. The writer adds identity helper tracks and emits full raw keys. A single frame is repeated once. An asset with no clips gets a stationary rest clip.
 
+The game turns the pose of an animated model by a quarter turn around its up axis. The writer turns the joints without a parent the other way, in the clips and in the bind pose of the rig, so that the model stands as in Blender. The skeleton partition and the mesh keep the matrices of Blender.
+
 Root motion stays in the pose. The current writer does not move the entity through extracted trajectory data.
 
 ### Place the animated prefab
