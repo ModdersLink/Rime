@@ -36,6 +36,9 @@ public partial class SurfaceCodec
     const string c_SkinnedTemplate = "shaders/root/characterroot";
     const string c_CompositeTemplate = "objects/shaders/proppreset_metal";
 
+    // Every multiplayer level has this one with the programs of moving parts.
+    const string c_MovablePartsTemplate = "objects/shaders/proppreset";
+
     /// <summary>The one texture of the skinned template that is no material parameter.</summary>
     const string c_ClothDetail = "Characters/Shared/Detail/ClothDetails_01_D";
 
@@ -44,6 +47,7 @@ public partial class SurfaceCodec
     {
         SubsetSkinning.None => (c_RigidTemplate, "BF3 profile: rigid mesh, verified normal and texture coordinate vertex outputs"),
         SubsetSkinning.StaticParts => (c_CompositeTemplate, "BF3 profile: composite mesh with parts that do not move, verified Null skinning vertex outputs"),
+        SubsetSkinning.MovableParts => (c_MovablePartsTemplate, "BF3 profile: composite mesh with parts that move, verified Linear1Bone vertex outputs"),
         _ => (c_SkinnedTemplate, "BF3 profile: skinned mesh, verified Linear1Bone and Linear4Bone vertex outputs")
     };
 
@@ -229,7 +233,7 @@ public partial class SurfaceCodec
                 .Select(p_R => p_R.VertexPermutation!.ConstantFunction.Constants
                     .FirstOrDefault(p_C => p_C.Function == ShaderConstantFunction.ShaderConstantFunction_BoneVectors)?.ArraySize ?? 0)
                 .Distinct().Order().ToList();
-            var s_What = s_Declaration.Skinning == SubsetSkinning.StaticParts ? "parts" : "bones";
+            var s_What = s_Declaration.Skinning is SubsetSkinning.StaticParts or SubsetSkinning.MovableParts ? "parts" : "bones";
             yield return $"Single draws of declaration 0x{s_Declaration.Hash:x8} with {s_Declaration.Skinning} take {string.Join(" or ", s_Arrays)} {s_What} per subset.";
         }
     }

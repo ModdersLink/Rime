@@ -7,7 +7,8 @@ namespace RimeLib.Shader.Authoring;
 
 /// <summary>
 /// How the engine moves the vertices of a mesh subset: not at all (a rigid mesh), by blending 1, 2 or 4 bones per
-/// vertex (a skinned mesh), or by hiding the destroyed parts of a composite mesh whose parts do not move.
+/// vertex (a skinned mesh), by hiding the destroyed parts of a composite mesh whose parts do not move,
+/// or by moving each part of a composite mesh.
 /// </summary>
 public enum SubsetSkinning
 {
@@ -15,7 +16,8 @@ public enum SubsetSkinning
     Bones1,
     Bones2,
     Bones4,
-    StaticParts
+    StaticParts,
+    MovableParts
 }
 
 /// <summary>A geometry declaration a mesh draws subsets with, and how it skins them. One mesh can draw a declaration with several skinnings.</summary>

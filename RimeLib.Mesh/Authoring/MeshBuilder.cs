@@ -71,6 +71,8 @@ public static class MeshBuilder
                     s_Upper = Vector3.Max(s_Upper, s_Point);
                 }
 
+                if (s_Part.Positions.Length == 0)
+                    s_Lower = s_Upper = Vector3.Zero;
                 s_PartBounds.Add(new Vector4(s_Lower, 0));
                 s_PartBounds.Add(new Vector4(s_Upper, 0));
             }
@@ -124,8 +126,9 @@ public static class MeshBuilder
                 {
                     var s_Index = s_Part.Indices[i];
                     var s_Position = Point(s_Part.Positions, s_Index);
-                    s_Min = Vector3.Min(s_Min, s_Position);
-                    s_Max = Vector3.Max(s_Max, s_Position);
+                    var s_InModel = p_Input.Places is { } s_Places ? Vector3.Transform(s_Position, s_Places[s_PartIndex]) : s_Position;
+                    s_Min = Vector3.Min(s_Min, s_InModel);
+                    s_Max = Vector3.Max(s_Max, s_InModel);
                     s_Vertices.Add(s_Part, s_Index, s_Draw.Palette, s_Composite ? s_PartIndex : -1, p_Input.Joints, s_Position, s_Du, s_Dv);
                 }
             }
@@ -141,7 +144,7 @@ public static class MeshBuilder
                 MaterialName = p_Input.SlotNames[s_Draw.Slot],
                 PrimitiveCount = (uint)s_Draw.Faces.Count,
                 VertexStride = s_Layout.Stride,
-                BonesPerVertex = s_Skinned ? (byte)4 : (byte)0,
+                BonesPerVertex = s_Skinned ? (byte)4 : p_Input.Places != null ? (byte)1 : (byte)0,
                 BoneCount = checked((byte)(s_Palette?.Length ?? 0)),
                 BoneIndices = s_Palette,
                 TexCoordRatios = [s_Ratio, s_Ratio, 1, 1, 1, 1],
@@ -163,7 +166,7 @@ public static class MeshBuilder
             Bones = s_Bones,
             BoneShortNames = s_Bones.Select(i => RimeLib.Frostbite.Utils.HashQuickLowerCase(p_Input.Joints!.Names[(int)i])).ToArray(),
             PartBoundingBoxes = s_PartBounds.ToArray(),
-            PartTransforms = Enumerable.Repeat(Matrix4x4.Identity with { M44 = 0 }, s_PartBounds.Count / 2).ToArray(),
+            PartTransforms = (p_Input.Places ?? Enumerable.Repeat(Matrix4x4.Identity, s_PartBounds.Count / 2)).Select(p_Place => p_Place with { M44 = 0 }).ToArray(),
             SubsetPartIndices = s_PartMasks.ToArray(),
             Name = s_LodName,
             ShortName = s_LodName.Split('/')[^1],
@@ -178,6 +181,7 @@ public static class MeshBuilder
         return new MeshSetModel
         {
             Kind = s_Kind,
+            Flags = p_Input.Places != null ? MeshFlags.MovablePartsEnable : 0,
             Name = s_Name,
             ShortName = s_Name.Split('/')[^1],
             NameHash = RimeLib.Frostbite.Utils.HashQuickLowerCase(s_Name),
