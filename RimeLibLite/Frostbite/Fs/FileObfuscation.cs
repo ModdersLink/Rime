@@ -4,9 +4,11 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Numerics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Tasks;
+using RimeLib.Utils;
 
 namespace RimeLib.Frostbite.Fs
 {
@@ -15,6 +17,9 @@ namespace RimeLib.Frostbite.Fs
         static readonly byte[] c_CoreSeedPart = Encoding.ASCII.GetBytes(@"2e33ae4783feead2");
 
         static readonly byte[] c_HMacKey = Encoding.ASCII.GetBytes(@"Powered by Frostbite \o/ EA Digital Illusions CE AB");
+
+        // The DER header of a SHA-1 hash in a PKCS #1 signature
+        static readonly byte[] c_Sha1Prefix = [0x30, 0x21, 0x30, 0x09, 0x06, 0x05, 0x2B, 0x0E, 0x03, 0x02, 0x1A, 0x05, 0x00, 0x04, 0x14];
 
         private const int c_KeySize = 0x100;
         private const byte c_XorBaseKey = 0x7B;
@@ -38,32 +43,38 @@ namespace RimeLib.Frostbite.Fs
             if (p_Key == null)
                 return false;
 
-            var s_Mac = new HMACSHA1(c_HMacKey);
-
-            var s_Hash = s_Mac.ComputeHash(p_Data);
-
-            using var s_Rsa = new RSACryptoServiceProvider();
-            s_Rsa.ImportParameters((RSAParameters)p_Key);
-
-            var s_Formatter = new RSAPKCS1SignatureDeformatter(s_Rsa);
-            s_Formatter.SetHashAlgorithm("SHA1");
-
-            return s_Formatter.VerifySignature(s_Hash, Signature);
+            var s_Modulus = Number(p_Key.Value.Modulus!);
+            var s_Block = BigInteger.ModPow(Number(Signature), Number(p_Key.Value.Exponent!), s_Modulus);
+            return s_Block == SignatureBlock(p_Data, p_Key.Value.Modulus!.Length);
         }
 
         public void SignData(byte[] p_Data, RSAParameters p_Key)
         {
-            var s_Mac = new HMACSHA1(c_HMacKey);
+            if (p_Key.D is null)
+                throw new ArgumentException("Signing needs a private key.");
 
-            var s_Hash = s_Mac.ComputeHash(p_Data);
+            var s_Signature = BigInteger.ModPow(SignatureBlock(p_Data, p_Key.Modulus!.Length), Number(p_Key.D), Number(p_Key.Modulus));
+            Signature = CryptUtils.ToBytes(s_Signature, p_Key.Modulus.Length);
+        }
 
-            using var s_Rsa = new RSACryptoServiceProvider();
-            s_Rsa.ImportParameters(p_Key);
+        private static BigInteger Number(byte[] p_Bytes) => new(p_Bytes, true, true);
 
-            var s_Formatter = new RSAPKCS1SignatureFormatter(s_Rsa);
-            s_Formatter.SetHashAlgorithm("SHA1");
+        /// <summary>
+        /// The PKCS #1 v1.5 block that is signed: the padded SHA-1 HMAC of the data. It is made here because systems
+        /// that no longer allow SHA-1 signatures (Fedora, RHEL) refuse it in their crypto library.
+        /// </summary>
+        private static BigInteger SignatureBlock(byte[] p_Data, int p_Length)
+        {
+            var s_Hash = HMACSHA1.HashData(c_HMacKey, p_Data);
 
-            Signature = s_Formatter.CreateSignature(s_Hash);
+            var s_Block = new byte[p_Length];
+            Array.Fill(s_Block, (byte)0xFF);
+            s_Block[0] = 0;
+            s_Block[1] = 1;
+            s_Block[p_Length - s_Hash.Length - c_Sha1Prefix.Length - 1] = 0;
+            c_Sha1Prefix.CopyTo(s_Block, p_Length - s_Hash.Length - c_Sha1Prefix.Length);
+            s_Hash.CopyTo(s_Block, p_Length - s_Hash.Length);
+            return Number(s_Block);
         }
 
 
