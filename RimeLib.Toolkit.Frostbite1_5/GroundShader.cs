@@ -27,6 +27,12 @@ sealed class GroundShader
     /// <param name="Mean">Of a texture, for each read that does not follow the place.</param>
     private sealed record Source(TextureImage? Image, Vector4 Mean, bool IsHeight, bool IsMask);
 
+    /// <summary>What draws a picture of the ground from above, for what grows on it. Its constants have another order.</summary>
+    private const string c_Picture = "/Generate2d";
+
+    /// <summary>The constants for the craters, which come before the others there.</summary>
+    private const int c_CraterConstants = 3;
+
     private readonly MaterialPass m_Pass;
     private readonly Func<double, double, double> m_Height;
     private readonly Func<double, double, (double X, double Z)> m_Viewer;
@@ -72,9 +78,10 @@ sealed class GroundShader
 
     /// <summary>The linear colour at a place.</summary>
     /// <param name="p_Masks">How much of each layer with a mask is there.</param>
-    public Vector3 Color(double p_X, double p_Z, ReadOnlySpan<float> p_Masks)
+    /// <param name="p_IsNear">Whether it is seen from right above instead of from where players are.</param>
+    public Vector3 Color(double p_X, double p_Z, ReadOnlySpan<float> p_Masks, bool p_IsNear = false)
     {
-        var s_Color = m_Run.Value!.Color(p_X, p_Z, p_Masks);
+        var s_Color = m_Run.Value!.Color(p_X, p_Z, p_Masks, p_IsNear);
         return Vector3.Clamp(new Vector3(s_Color.X, s_Color.Y, s_Color.Z), Vector3.Zero, new Vector3(c_Brightest));
     }
 
@@ -120,21 +127,6 @@ sealed class GroundShader
         var s_Mean = Mean(p_Colors);
         var s_Grey = Grey(s_Mean);
         return s_Grey <= 0 ? p_Colors : p_Colors.Select(p_Color => StableMath.Lerp(Vector3.Min(s_Mean * (Grey(p_Color) / s_Grey), Vector3.One), p_Color, p_Hue)).ToArray();
-    }
-
-    /// <summary>How far the hues of colours are from that of another one: the mean of what the channel that differs the most does, with none of it for light and dark.</summary>
-    internal static float HueSpread(IReadOnlyList<Vector3> p_Colors, Vector3 p_Usual)
-    {
-        const float c_Black = 1e-3f;
-        var s_Sum = 0.0;
-        foreach (var s_Color in p_Colors)
-        {
-            var s_Ratio = Vector3.Max(s_Color, new Vector3(c_Black)) / Vector3.Max(p_Usual, new Vector3(c_Black));
-            var s_Change = Vector3.Abs(s_Ratio / ((s_Ratio.X + s_Ratio.Y + s_Ratio.Z) / 3) - Vector3.One);
-            s_Sum += System.Math.Max(s_Change.X, System.Math.Max(s_Change.Y, s_Change.Z));
-        }
-
-        return p_Colors.Count == 0 ? 0 : (float)(s_Sum / p_Colors.Count);
     }
 
     private static float Grey(Vector3 p_Color) => (p_Color.X + p_Color.Y + p_Color.Z) / 3;
@@ -196,6 +188,7 @@ sealed class GroundShader
         private readonly ShaderProgram.SampleTexture m_Sample;
         private readonly (int Pixel, int Vertex)[] m_Inputs;
         private readonly int m_Camera;
+        private readonly bool m_IsPicture;
         private List<(int Sampler, Vector2 At)>? m_Trace;
         private (HashSet<int> Reads, Vector4 Value)? m_Texel;
         private int m_Read;
@@ -210,12 +203,16 @@ sealed class GroundShader
 
             m_Camera = s_Pass.PixelShader.Constants.Where(p_C => p_C is { Set: ShaderConstant.Floats, Name: "cameraPos" }).Select(p_C => p_C.Register).FirstOrDefault(-1);
 
+            m_IsPicture = s_Pass.Fragment.EndsWith(c_Picture, StringComparison.Ordinal);
+            var s_MapAt = m_IsPicture && s_Pass.PixelShader.Constants.Any(p_C => p_C.Name.StartsWith(c_Craters, StringComparison.Ordinal)) ? c_CraterConstants : 0;
+
             // From metres to where a place is on the heights, and back.
             var s_Map = new Vector4((float)(1 / p_Shader.m_Size), (float)(1 / p_Shader.m_Size), 0.5f, 0.5f);
             if (Block(s_Pass.VertexShader) is { } s_Grid)
             {
-                m_Vertex.Constants[s_Grid.Register] = new Vector4(1, (float)p_Shader.m_MaxHeight, 1, 0);
-                m_Vertex.Constants[s_Grid.Register + 2] = s_Map;
+                m_Vertex.Constants[s_Grid.Register] = m_IsPicture ? s_Map : new Vector4(1, (float)p_Shader.m_MaxHeight, 1, 0);
+                if (!m_IsPicture)
+                    m_Vertex.Constants[s_Grid.Register + 2] = s_Map;
             }
 
             foreach (var (s_Register, s_Value) in s_Pass.Constants)
@@ -226,7 +223,7 @@ sealed class GroundShader
                 {
                     ref var s_Value = ref m_Pixel.Constants[s_Block.Register + i];
                     s_Value = s_Value == s_HeightConstant ? new Vector4((float)p_Shader.m_MaxHeight, 0, 0, 0) : s_Value == s_SlopeConstant ? new Vector4(p_Step, p_Slope, 0, 0)
-                        : i == 0 ? s_Map : s_Value;
+                        : i == s_MapAt ? s_Map : s_Value;
                 }
             }
 
@@ -254,7 +251,7 @@ sealed class GroundShader
             {
                 m_Vertex.Inputs[s_Register] = s_Semantic.Index switch
                 {
-                    0 => new Vector4((float)p_X, (float)p_Z, 0, 1),
+                    0 => m_IsPicture ? new Vector4((float)p_X, 0, (float)p_Z, 1) : new Vector4((float)p_X, (float)p_Z, 0, 1),
                     1 => new Vector4((float)(2 * m_Shader.m_Height(p_X, p_Z) / m_Shader.m_MaxHeight - 1), 0, 0, 1),
                     // The masks are told apart by where they are read.
                     var i => new Vector4(2 * i - 4, 0, 2 * i - 3, 0),

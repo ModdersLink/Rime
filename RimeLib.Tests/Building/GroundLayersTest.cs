@@ -35,6 +35,24 @@ public class GroundLayersTest
         Assert.Equal(BuildError.Unsupported, s_Error.Error.Code);
     }
 
+    [Fact]
+    public void PlantsGrowOnTheLayerThatIsWhereTheirListIs()
+    {
+        // The lists have no places for the layers without plants: by its place the only one of the last combination would be of the floor.
+        var (s_Leaves, s_Cans) = (Grown("leaves"), Grown("cans"));
+        string[][] s_Layers = [["Floor"], ["Floor", "Forest"], ["Floor", "Forest", "Trash"], ["Floor", "Rock", "Trash"]];
+        GroundGrowth[][][] s_Lists = [[], [s_Leaves], [Grown("leaves"), s_Cans], [s_Cans]];
+        var s_Growth = GroundLayers.Grown(s_Lists.Select(p_L => new GroundCombination("", 0, 0, p_L)).ToList(), s_Layers);
+        Assert.Equal(["Forest", "Trash"], s_Growth.Keys.Order());
+        Assert.Equal(s_Leaves, s_Growth["Forest"]);
+        Assert.Equal(s_Cans, s_Growth["Trash"]);
+
+        // On no layer that is known.
+        Assert.Throws<BuildException>(() => GroundLayers.Grown([new GroundCombination("", 0, 0, [s_Leaves])], [[]]));
+
+        static GroundGrowth[] Grown(string p_Mesh) => [new GroundGrowth(p_Mesh, 1, 0, 1, Vector2.One, Vector2.One, "")];
+    }
+
     [Theory]
     [InlineData(150, 20, 150, 20)]
     [InlineData(500, 20, 200, 20)]
@@ -56,8 +74,8 @@ public class GroundLayersTest
     public void ATileForGroundOfManyHuesIsLightAndDarkOnly()
     {
         var (s_Soil, s_Grass) = (new Vector3(0.2f, 0.12f, 0.08f), new Vector3(0.04f, 0.12f, 0.02f));
-        Assert.Equal(0, GroundShader.HueSpread([s_Soil, 2 * s_Soil], s_Soil), 1e-5f);
-        Assert.True(GroundShader.HueSpread([s_Grass], s_Soil) > 0.5f);
+        Assert.Equal(0, ColorHue.Spread([s_Soil, 2 * s_Soil], s_Soil), 1e-5f);
+        Assert.True(ColorHue.Spread([s_Grass], s_Soil) > 0.5f);
 
         Assert.Equal([s_Soil, s_Grass], GroundShader.Muted([s_Soil, s_Grass], 1));
         var s_Muted = GroundShader.Muted([s_Soil, s_Grass], 0);

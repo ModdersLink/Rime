@@ -33,6 +33,31 @@ public static partial class GroundLayers
         }).ToList();
     }
 
+    /// <summary>
+    /// What grows on each layer. A combination has lists only for those of its layers on which something grows, without saying
+    /// which these are: the layer of a list is in the combinations that have the list, and in no others.
+    /// </summary>
+    public static Dictionary<string, IReadOnlyList<GroundGrowth>> Grown(IReadOnlyList<GroundCombination> p_Combinations, IReadOnlyList<string[]> p_Layers)
+    {
+        var s_Grown = new Dictionary<string, IReadOnlyList<GroundGrowth>>();
+        var s_Names = p_Layers.SelectMany(p_L => p_L).Distinct().ToList();
+        var s_Lists = new List<IReadOnlyList<GroundGrowth>>();
+        foreach (var s_List in p_Combinations.SelectMany(p_C => p_C.Growth).Where(p_G => p_G.Count > 0 && !s_Lists.Any(p_G.SequenceEqual)))
+            s_Lists.Add(s_List);
+
+        foreach (var s_List in s_Lists)
+        {
+            var s_Has = p_Combinations.Select(p_C => p_C.Growth.Any(p_G => p_G.SequenceEqual(s_List))).ToList();
+            var s_Fitting = s_Names.Where(p_N => p_Layers.Zip(s_Has).All(p_P => p_P.First.Contains(p_N) == p_P.Second)).ToList();
+            if (s_Fitting.FirstOrDefault(p_N => !s_Grown.ContainsKey(p_N)) is not { } s_Layer)
+                throw new BuildException(BuildError.Unsupported, $"The layer of the ground on which {s_List[0].Mesh} grows cannot be told.");
+
+            s_Grown[s_Layer] = s_List;
+        }
+
+        return s_Grown;
+    }
+
     private static List<string[]> Split(IReadOnlyList<GroundCombination> p_Combinations)
     {
         // Two words that follow each other are always of the same layer, or never.

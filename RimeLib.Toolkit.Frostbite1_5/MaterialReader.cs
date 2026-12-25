@@ -336,18 +336,19 @@ public sealed class MaterialReader(GameContent p_Content)
             .Concat(p_Pass.Constants.OrderBy(p_C => p_C.Key).Select(p_C => $"{p_C.Key}:{p_C.Value}")).Prepend(p_Shader)).ToLowerInvariant();
 
     /// <summary>
-    /// The mean colour of grass or of another thing that is spread over ground of a colour. The shaders of the plants mix in the
+    /// The mean colour of grass or of another thing that is spread over the ground. The shaders of the plants mix in the
     /// colour of the ground below, which they read from a picture that the game keeps of the ground around the camera.
     /// </summary>
+    /// <param name="p_Ground">The colour of that picture.</param>
     /// <returns>The colour, and whether all of its hue is that of the ground. None when the game does not light it.</returns>
-    internal (Vector3 Color, bool IsGrounds)? GrowthColor(IEnumerable<MaterialPass> p_Passes, Vector3 p_Ground)
+    internal (Vector3 Color, bool IsGrounds)? GrowthColor(IEnumerable<MaterialPass> p_Passes, Vector3 p_Ground, ImportedModel p_Model)
     {
         var s_Pass = p_Passes.Where(p_P => p_P.PixelShader.Constants.Any(p_C => p_C.Name.StartsWith("outdoorLight", StringComparison.Ordinal))).MinBy(p_P => p_P.PixelShader.Constants.Count);
         if (s_Pass == null)
             return null;
 
         var s_Ground = s_Pass.PixelShader.Constants.Where(p_C => p_C.Set == ShaderConstant.Samplers && p_C.Name.Contains(c_GroundColor, StringComparison.OrdinalIgnoreCase)).Select(p_C => p_C.Register).ToHashSet();
-        var s_Solids = s_Pass.Textures.ToDictionary(p_T => p_T.Key, p_T => Solid(p_T.Value));
+        var s_Solids = s_Pass.Textures.ToDictionary(p_T => p_T.Key, p_T => Solid(p_T.Value, p_Model.Lods[0]));
         Vector3 On(Vector3 p_Below) => new PassRun(s_Pass, p_Register => s_Ground.Contains(p_Register) ? new Vector4(p_Below, 1) : s_Solids.GetValueOrDefault(p_Register, Vector4.One)).Color().AsVector3();
 
         var s_Color = On(p_Ground);
@@ -361,29 +362,44 @@ public sealed class MaterialReader(GameContent p_Content)
         return Largest(p_Color) is > 0 and var s_Most && MathF.Min(p_Color.X, MathF.Min(p_Color.Y, p_Color.Z)) > c_Grey * s_Most;
     }
 
-    /// <summary>The mean of the colours of a texture where it is not a hole.</summary>
-    private Vector4 Solid(string p_Name)
+    /// <summary>The mean of the colours of a texture where the surfaces draw it and it is not a hole. Several plants can share one texture.</summary>
+    private Vector4 Solid(string p_Name, IEnumerable<ImportedSubset> p_Surfaces)
     {
-        const float c_Cut = 0.5f;
         var (s_Image, s_Mean) = Load(p_Name);
         if (s_Image is not { Kind: TextureKind.Texture2D } || IsNormal(s_Image))
             return s_Mean;
 
-        var s_Texture = new TextureSampler(s_Image);
-        var s_IsColor = (s_Image.Options & TextureOptions.SrgbGamma) != 0;
-        var (s_Sum, s_Count) = (Vector4.Zero, 0);
-        for (var y = 0; y < s_Texture.Height; y++)
-        for (var x = 0; x < s_Texture.Width; x++)
-        {
-            var (u, v) = ((x + 0.5f) / s_Texture.Width, (y + 0.5f) / s_Texture.Height);
-            if ((s_IsColor ? s_Texture.Linear(u, v) : s_Texture.Raw(u, v)) is var s_Texel && s_Texel.W < c_Cut)
-                continue;
+        const int c_Side = 256;
+        var s_Texture = new TextureSampler(s_Image, System.Math.Clamp((int)StableMath.Log2((double)s_Image.Width / c_Side), 0, s_Image.MipCount - 1));
+        return Solid(s_Texture, (s_Image.Options & TextureOptions.SrgbGamma) != 0, p_Surfaces) ?? s_Mean;
+    }
 
-            s_Sum += s_Texel;
-            s_Count++;
+    /// <returns>None where the surfaces draw nothing but holes.</returns>
+    internal static Vector4? Solid(TextureSampler p_Texture, bool p_IsColor, IEnumerable<ImportedSubset> p_Surfaces)
+    {
+        const float c_Cut = 0.5f;
+        const int c_Steps = 24;
+        var (s_Sum, s_Weight) = (Vector4.Zero, 0f);
+        foreach (var s_Surface in p_Surfaces)
+        for (var i = 0; i + 2 < s_Surface.Indices.Length; i += 3)
+        {
+            var (a, b, c) = (s_Surface.Indices[i], s_Surface.Indices[i + 1], s_Surface.Indices[i + 2]);
+            var (s_From, s_Right, s_Down) = (s_Surface.TexCoords[a], s_Surface.TexCoords[b] - s_Surface.TexCoords[a], s_Surface.TexCoords[c] - s_Surface.TexCoords[a]);
+            var s_Area = Vector3.Cross(s_Surface.Positions[b] - s_Surface.Positions[a], s_Surface.Positions[c] - s_Surface.Positions[a]).Length();
+            for (var y = 0; y < c_Steps; y++)
+            for (var x = 0; x < c_Steps - y; x++)
+            {
+                var s_At = s_From + (x + 1 / 3f) / c_Steps * s_Right + (y + 1 / 3f) / c_Steps * s_Down;
+                var s_Texel = p_IsColor ? p_Texture.Linear(s_At.X, s_At.Y) : p_Texture.Raw(s_At.X, s_At.Y);
+                if (s_Texel.W < c_Cut)
+                    continue;
+
+                s_Sum += s_Area * s_Texel;
+                s_Weight += s_Area;
+            }
         }
 
-        return s_Count == 0 ? s_Mean : s_Sum / s_Count;
+        return s_Weight > 0 ? s_Sum / s_Weight : null;
     }
 
     /// <summary>The material as a layered one, with the triangles added to those that are drawn into its texture.</summary>

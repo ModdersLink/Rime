@@ -20,13 +20,14 @@ public sealed record GroundDecal(string Shader, GroundDecalVertex[] Vertices, in
 /// <param name="Shader">Its name ends with those of its layers.</param>
 /// <param name="LayerCount">How many layers it has.</param>
 /// <param name="MaskCount">How many of them are drawn by a mask.</param>
-/// <param name="Growth">What grows on each of its layers.</param>
+/// <param name="Growth">What grows on those of its layers on which something grows, without a list for the others.</param>
 public sealed record GroundCombination(string Shader, int LayerCount, int MaskCount, IReadOnlyList<IReadOnlyList<GroundGrowth>> Growth);
 
 /// <summary>A mesh that is spread over a layer.</summary>
 /// <param name="Density">How many there are on a square metre.</param>
 /// <param name="MinMask">The least of the layer's mask that it is on.</param>
-public sealed record GroundGrowth(string Mesh, float Density, float MinMask, float MaxMask, Vector2 MinScale, Vector2 MaxScale);
+/// <param name="ColorShader">What paints the picture that its own shader takes the colour of the ground from. Empty when it takes none.</param>
+public sealed record GroundGrowth(string Mesh, float Density, float MinMask, float MaxMask, Vector2 MinScale, Vector2 MaxScale, string ColorShader);
 
 /// <summary>The cells of a square of the ground.</summary>
 /// <param name="Side">Cells of a side. They go along x first, from the least z on.</param>
@@ -156,13 +157,13 @@ public sealed class VisualTerrain
 
     private GroundGrowth ReadGrowth()
     {
-        // The names of its variation and of the shader that keeps its colours follow that of the mesh.
+        // The name of its variation follows that of the mesh, and then that of the shader for its colours.
         var s_Mesh = Text();
         Text();
-        Text();
+        var s_Colors = Text();
         // The second value is how far it may be from its place, and after the scales come those of the mask, the wind and how far it is seen.
         var s_Values = MemoryMarshal.Cast<byte, float>(Bytes(c_ScatterSize)[..32]);
-        return new GroundGrowth(s_Mesh, s_Values[0], s_Values[2], s_Values[3], new Vector2(s_Values[4], s_Values[5]), new Vector2(s_Values[6], s_Values[7]));
+        return new GroundGrowth(s_Mesh, s_Values[0], s_Values[2], s_Values[3], new Vector2(s_Values[4], s_Values[5]), new Vector2(s_Values[6], s_Values[7]), s_Colors);
     }
 
     private GroundTile ReadTile()

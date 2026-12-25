@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using RimeLib.Shader.Frostbite1_5;
 using RimeLib.Texture.Images;
+using RimeLib.Toolkit.Authoring;
 using RimeLib.Toolkit.Frostbite1_5;
 using Xunit;
 
@@ -171,6 +172,19 @@ public class LayeredSurfaceTest
         Assert.True(s_Painted[1].W > 0.5f);
         Assert.Equal(0.5f * c_Alpha / 0.8f, s_Painted[2].W, 1e-4f);
         Assert.Equal(0, s_Run.Shine());
+    }
+
+    [Fact]
+    public void APlantHasTheColourOfItsPartOfATexture()
+    {
+        // Another plant is on the right, and between the leaves the texture has a colour that is not seen.
+        var s_Leaf = new Vector4(0.1f, 0.5f, 0.1f, 1);
+        var s_Texture = new TextureSampler(Picture(false, (x, y) => x >= c_Size / 2 ? new Vector4(s_Brick, 1) : y < c_Size / 2 ? s_Leaf : new Vector4(1, 1, 1, 0)).Image);
+        ImportedSubset Card(float p_Left) => new(0, [Vector3.Zero, Vector3.UnitX, Vector3.UnitY], [], [new(p_Left, 0), new(p_Left + 0.4f, 0), new(p_Left, 0.9f)], [0, 1, 2]);
+
+        Assert.True(Vector4.Distance(s_Leaf, MaterialReader.Solid(s_Texture, false, [Card(0.05f)])!.Value) < 0.05f);
+        Assert.True(Vector4.Distance(new Vector4(s_Brick, 1), MaterialReader.Solid(s_Texture, false, [Card(0.55f)])!.Value) < 0.05f);
+        Assert.Null(MaterialReader.Solid(new TextureSampler(Picture(false, (_, _) => Vector4.Zero).Image), false, [Card(0.05f)]));
     }
 
     [Fact]

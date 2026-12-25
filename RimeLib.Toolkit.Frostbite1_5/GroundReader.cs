@@ -62,13 +62,15 @@ public static class GroundReader
         var s_Masked = s_Layered.SelectMany(p_C => p_C).Where(p_L => p_L.Mask >= 0).Select(p_L => p_L.Name).ToHashSet();
         var s_Combinations = s_Layered.Select(p_C => p_C.Select(p_L => p_L.Name).ToArray()).ToList();
         var s_Names = s_Combinations.SelectMany(p_C => p_C).Distinct().ToList();
+        var s_Growth = GroundLayers.Grown(p_Visual.Combinations, s_Combinations);
+        var s_Grown = new Dictionary<(string Layer, string Mesh), (GroundGrowth Growth, ImportedModel Model)>();
         var s_Layers = s_Names.Select(p_Name =>
         {
             var s_Texture = Texture(p_Visual, s_Combinations, p_Name, p_Shaders);
             var s_Kind = (s_Texture == null ? null : Kind(s_Texture[(s_Texture.LastIndexOf('/') + 1)..])) ?? Kind(p_Name) ?? GroundKind.Loose;
             return new ImportedLayer(p_Name, s_Masked.Contains(p_Name) ? s_Kind : Kind(p_Name) == GroundKind.Rock ? GroundKind.Rock : GroundKind.Base, s_Texture ?? Plain(p_Name, new Vector3(c_Grey)))
             {
-                Growth = Growth(p_Visual, s_Combinations, p_Name, p_Models),
+                Growth = Growth(s_Growth.GetValueOrDefault(p_Name, []), p_Name, p_Models, s_Grown),
             };
         }).ToList();
         var s_Indices = s_Combinations.Select(p_C => p_C.Select(p_Name => s_Names.IndexOf(p_Name)).ToArray()).ToArray();
@@ -81,13 +83,16 @@ public static class GroundReader
         var s_Drawings = p_Visual.Combinations.Select((p_C, i) =>
             !s_Tile.Combinations.Contains((byte)i) ? null : p_Shaders.Passes(p_C.Shader).Where(p_P => p_P.PixelShader.Constants.Any(p_L => p_L.Name.StartsWith("outdoorLight", StringComparison.Ordinal)))
                 .MinBy(p_P => p_P.PixelShader.Constants.Count) is { } s_Pass
-                ? new GroundShader(s_Pass, p_Materials.Load, p_Height, (x, z) => Viewer(p_Area, x, z), p_Heights.MaxY, p_Heights.MaxX - (double)p_Heights.MinX, p_Heights.Spacing, s_Spacing)
+                ? Ground(s_Pass)
                 : null).ToArray();
         // The database of a level can lack the shader of a few cells. The one with the most of their layers draws them.
         var s_Drawn = s_Layered.Select((p_Layers, i) => s_Drawings[i] != null || !s_Tile.Combinations.Contains((byte)i) ? i
             : Enumerable.Range(0, s_Layered.Count).Where(j => s_Drawings[j] != null).OrderBy(j => s_Combinations[j].Except(s_Combinations[i]).Count() + s_Combinations[i].Except(s_Combinations[j]).Count())
                 .Select(j => (int?)j).FirstOrDefault() ?? throw new BuildException(BuildError.Unsupported, $"The ground is not lit by its shader {p_Visual.Combinations[i].Shader}.")).ToArray();
         return new ImportedCover(Painted(), s_Spacing, Shares, Color);
+
+        GroundShader Ground(MaterialPass p_Pass) =>
+            new(p_Pass, p_Materials.Load, p_Height, (x, z) => Viewer(p_Area, x, z), p_Heights.MaxY, p_Heights.MaxX - (double)p_Heights.MinX, p_Heights.Spacing, s_Spacing);
 
         // Each layer as the shaders of the source draw it at a place that has much of it.
         List<ImportedLayer> Painted()
@@ -122,7 +127,33 @@ public static class GroundReader
 
             var s_Spread = p_Shaders.Materials.Where(p_M => p_M.Contains("_mesh/", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal).ToList();
 
+            // The plants take the colour of the ground from a picture that a shader of its own paints, often with other textures.
+            var s_Pictures = new Dictionary<string, GroundShader?>(StringComparer.OrdinalIgnoreCase);
+            GroundShader? Picture(string p_Shader)
+            {
+                if (!s_Pictures.TryGetValue(p_Shader, out var s_Known))
+                    s_Pictures[p_Shader] = s_Known = p_Shader.Length > 0 && p_Shaders.Passes(p_Shader).FirstOrDefault() is { } s_Pass ? Ground(s_Pass) : null;
+                return s_Known;
+            }
+
+            Vector3 Below(string p_Layer, string p_Mesh, List<(double X, double Z, float Share)> p_Where, Vector3 p_Color)
+            {
+                if (Picture(s_Grown[(p_Layer, p_Mesh)].Growth.ColorShader) is not { } s_Picture)
+                    return p_Color;
+
+                var s_Colors = p_Where.Select(p_P => s_Picture.Color(p_P.X, p_P.Z, [], true)).ToList();
+                return s_Colors[ByUsual(s_Colors)[0]];
+            }
+
             double Slope(double p_X, double p_Z) => new Vector2((float)(p_Height(p_X + 1, p_Z) - p_Height(p_X - 1, p_Z)), (float)(p_Height(p_X, p_Z + 1) - p_Height(p_X, p_Z - 1))).Length();
+
+            ImportedGrowth Colored(ImportedGrowth p_Growth, string p_Layer, List<(double X, double Z, float Share)> p_Where, Vector3 p_Ground)
+            {
+                const float c_SameHue = 0.25f;
+                var s_Passes = s_Spread.Where(p_M => p_M.Contains($"/{p_Growth.Name}/", StringComparison.OrdinalIgnoreCase)).SelectMany(p_Shaders.Passes);
+                return p_Materials.GrowthColor(s_Passes, Below(p_Layer, p_Growth.Name, p_Where, p_Ground), s_Grown[(p_Layer, p_Growth.Name)].Model) is var (s_Color, s_IsGrounds)
+                    ? p_Growth with { Color = s_Color, IsGroundColored = s_IsGrounds && ColorHue.Spread([s_Color], p_Ground) < c_SameHue } : p_Growth;
+            }
 
             return s_Layers.Select((p_Layer, i) =>
             {
@@ -140,7 +171,7 @@ public static class GroundReader
                 var s_Usual = s_Order.Select(p_I => s_Rich[p_I]).ToList();
                 var s_Color = s_Seen[s_Order[0]];
                 // Each place gets its colour by a tint of the picture. That of another hue turns brown spots in grass pink.
-                var s_Hue = System.Math.Clamp(1 - GroundShader.HueSpread(s_Seen, s_Color) / c_OtherHue, 0, 1);
+                var s_Hue = System.Math.Clamp(1 - ColorHue.Spread(s_Seen, s_Color) / c_OtherHue, 0, 1);
                 var s_Painted = s_Usual.Where((_, p_I) => p_I % ((s_Usual.Count + c_Tries - 1) / c_Tries) == 0).Select(p_P =>
                 {
                     var s_Masks = new float[c_MasksPerCell];
@@ -148,8 +179,7 @@ public static class GroundReader
                 }).FirstOrDefault(p_Tile => p_Tile != null);
                 return p_Layer with
                 {
-                    Growth = p_Layer.Growth.Select(p_G => p_Materials.GrowthColor(s_Spread.Where(p_M => p_M.Contains($"/{p_G.Name}/", StringComparison.OrdinalIgnoreCase)).SelectMany(p_Shaders.Passes), s_Color) is var (s_Grown, s_IsGrounds)
-                        ? p_G with { Color = s_Grown, IsGroundColored = s_IsGrounds } : p_G).ToList(),
+                    Growth = p_Layer.Growth.Select(p_G => Colored(p_G, p_Layer.Name, s_Rich, s_Color)).ToList(),
                     Texture = s_Painted is { } s_Tiled ? p_Materials.Draw($"{s_Tiled.Texture}#{p_Layer.Name}", s_Tiled.Picture) : Plain(p_Layer.Name, s_Color)
                 };
             }).ToList();
@@ -257,19 +287,22 @@ public static class GroundReader
         return Enumerable.Range(0, s_Colors.Count).OrderBy(i => (s_Colors[i] - s_Usual).LengthSquared()).ToList();
     }
 
-    /// <summary>What the first combination with the layer spreads over it.</summary>
-    private static List<ImportedGrowth> Growth(VisualTerrain p_Visual, List<string[]> p_Layers, string p_Layer, ModelReader p_Models)
+    /// <summary>What is spread over a layer.</summary>
+    private static List<ImportedGrowth> Growth(IReadOnlyList<GroundGrowth> p_Growth, string p_Layer, ModelReader p_Models, Dictionary<(string Layer, string Mesh), (GroundGrowth Growth, ImportedModel Model)> p_Grown)
     {
-        var s_Growth = p_Visual.Combinations.Select((p_C, i) => p_C.Growth.ElementAtOrDefault(Array.IndexOf(p_Layers[i], p_Layer))).FirstOrDefault(p_G => p_G is { Count: > 0 }) ?? [];
-        return s_Growth.Where(p_G => p_G.Density > 0).Select(p_G =>
+        return p_Growth.Where(p_G => p_G.Density > 0).Select(p_G =>
         {
-            var s_Points = p_Models.Read(p_G.Mesh, null, p_G.Mesh.ToLowerInvariant(), null, null, null)?.Lods[0].SelectMany(p_S => p_S.Positions).ToList();
+            var s_Model = p_Models.Read(p_G.Mesh, null, p_G.Mesh.ToLowerInvariant(), null, null, null);
+            var s_Points = s_Model?.Lods[0].SelectMany(p_S => p_S.Positions).ToList();
             if (s_Points is not { Count: > 0 })
                 return null;
 
+            var s_Name = p_G.Mesh[(p_G.Mesh.LastIndexOf('/') + 1)..];
+            p_Grown.TryAdd((p_Layer, s_Name), (p_G, s_Model!));
+
             var s_Side = s_Points.Aggregate(Vector3.Max) - s_Points.Aggregate(Vector3.Min);
             var s_Size = System.Math.Max(s_Side.X, System.Math.Max(s_Side.Y, s_Side.Z));
-            return new ImportedGrowth(p_G.Mesh[(p_G.Mesh.LastIndexOf('/') + 1)..], p_G.Density, p_G.MinMask, p_G.MaxMask, s_Size * p_G.MinScale.X, s_Size * p_G.MaxScale.X) { Height = s_Side.Y / s_Size };
+            return new ImportedGrowth(s_Name, p_G.Density, p_G.MinMask, p_G.MaxMask, s_Size * p_G.MinScale.X, s_Size * p_G.MaxScale.X) { Height = s_Side.Y / s_Size };
         }).OfType<ImportedGrowth>().ToList();
     }
 
