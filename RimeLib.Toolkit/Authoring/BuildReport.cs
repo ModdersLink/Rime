@@ -41,21 +41,18 @@ public sealed record MeshSummary(string Name, string Kind, int Subsets, SubsetDe
 {
     /// <summary>
     /// The engine skins a rigid subset not at all, a skinned subset with its bones per vertex, and a composite subset by
-    /// hiding parts that do not move. Throws for skinning the shader library cannot build: other bone counts and
-    /// movable composites.
+    /// hiding or moving its parts. Throws for skinning the shader library cannot build: other bone counts.
     /// </summary>
     public static MeshSummary Of(MeshSetModel p_Model, IMeshSetCodec p_Codec)
     {
         var s_Subsets = p_Model.Lods[0].Subsets;
-        if (p_Model.Kind == MeshKind.Composite && (p_Model.Flags & MeshFlags.MovablePartsEnable) != 0)
-            throw new BuildException(BuildError.Unsupported, $"Mesh {p_Model.Name} has movable composite parts, which have no surface template yet.", Field: "parts");
-
         var s_Declarations = new SubsetDeclaration[s_Subsets.Count];
         for (var i = 0; i < s_Subsets.Count; i++)
         {
             var s_Skinning = p_Model.Kind switch
             {
                 MeshKind.Rigid => SubsetSkinning.None,
+                MeshKind.Composite when p_Model.Flags.HasFlag(MeshFlags.MovablePartsEnable) => SubsetSkinning.MovableParts,
                 MeshKind.Composite => SubsetSkinning.StaticParts,
                 _ => s_Subsets[i].BonesPerVertex switch
                 {
@@ -225,6 +222,12 @@ public sealed record RuntimeSummary(string Bundle, AssetReference Blueprint, Run
 public sealed record WeaponModelSummary(string Bundle, AssetReference Mesh, string[] Joints, float[]? Place);
 
 /// <summary>
+/// The bundle of a vehicle model, the mesh asset and the HavokAsset that the records of the vehicle refer to, and how many
+/// parts both have. A model for the inside has no physics and no parts.
+/// </summary>
+public sealed record VehicleModelSummary(string Bundle, AssetReference Mesh, AssetReference? Physics, int Parts);
+
+/// <summary>
 /// The result of a build step. Kept in memory between the steps of a whole build and written as build.json only by
 /// the command that ran the step, after its outputs were read back.
 /// </summary>
@@ -248,6 +251,7 @@ public sealed record BuildReport(string Step, string Asset, string Name, AssetTa
     public AnimationSummary? Animation { get; set; }
     public RuntimeSummary? Runtime { get; set; }
     public WeaponModelSummary? WeaponModel { get; set; }
+    public VehicleModelSummary? VehicleModel { get; set; }
     public List<string> Warnings { get; init; } = [];
     public List<string> Files { get; init; } = [];
 

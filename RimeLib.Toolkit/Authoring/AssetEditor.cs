@@ -10,11 +10,12 @@ namespace RimeLib.Toolkit.Authoring;
 /// is MapEditor's editor state of the asset and Library the slot edits shared by material id, see
 /// <see cref="AssetEditor"/>. Preview is the revision of a preview build. Target, when given, replaces the document's.
 /// Declarations are build_shaders' only: the mesh declarations of the loaded preview. Model is build_weapon_model's only.
+/// Vehicle is build_vehicle_model's only.
 /// Previous is inspect_asset's only: the materials of the document that an imported one replaces.
 /// </summary>
 public sealed record AssetRequest(string? Asset, JsonObject? Editor = null, JsonObject? Library = null, int? Preview = null,
     JsonObject? Target = null, SubsetDeclaration[]? Declarations = null, bool Import = false, WeaponModelRequest? Model = null,
-    JsonArray? Previous = null);
+    JsonArray? Previous = null, VehicleModelRequest? Vehicle = null);
 
 /// <summary>
 /// MapEditor's editor state applied to a Blender document. Rime reads these members of the editor and leaves the rest to

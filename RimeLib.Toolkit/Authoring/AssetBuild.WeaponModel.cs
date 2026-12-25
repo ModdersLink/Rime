@@ -69,7 +69,7 @@ public static partial class AssetBuild
         var s_Joints = s_Held ? new JointMap(s_Names, Enumerable.Range(0, s_Names.Length).ToArray(), s_Skeleton.Root, s_Skeleton.Root) : null;
 
         var s_Target = RequireMountedTarget(s_Asset, p_Mounter, s_Partitions);
-        var s_MeshTask = Task.Run(() => Mesh(s_Asset, s_Engine, s_Joints));
+        var s_MeshTask = Task.Run(() => Mesh(MeshInput(s_Asset, s_Joints), s_Engine));
         var s_Materials = Materials(s_Asset, p_Mounter, s_Target, s_Partitions, s_MeshTask);
         var s_Mesh = s_MeshTask.GetAwaiter().GetResult();
         var s_LodGroup = s_Model.Use != WeaponModelUse.Projectile ? s_Partitions.WeaponLodGroup(p_Mounter, s_Target) : s_Partitions.LodGroup(p_Mounter, s_Target);

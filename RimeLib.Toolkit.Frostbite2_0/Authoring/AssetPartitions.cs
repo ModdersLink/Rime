@@ -70,6 +70,30 @@ public class AssetPartitions : IAssetPartitions
             : Resolve(p_Mounter, p_Target, "lodGroup", p_Default, null, p_Reason, BuildError.DependencyMissing, null, null);
     }
 
+    public (string Physics, ReportDependency LodGroup) VehicleBase(IEngineMounter p_Mounter, AssetTarget p_Target, string p_Name)
+    {
+        BuildException Missing(string p_What) => new(BuildError.DependencyMissing, $"{p_Name} has no {p_What} in the mounted game.", Field: "vehicle.base");
+
+        using var s_Reader = new EbxReader();
+        (T Instance, string Partition) Get<T>(CtrRefBase? p_Reference, string p_What) where T : DataContainer =>
+            p_Reference != null && p_Mounter.TryGetPartitionByGuid(p_Reference.PartitionGuid, out var s_Found, out var s_Object) &&
+            s_Reader.ParsePartition(s_Found, s_Object.FirstVariant).FindInstance(p_Reference.InstanceId) is T s_Instance ? (s_Instance, s_Found) : throw Missing(p_What);
+
+        if (!p_Mounter.TryGetPartition(p_Name, out var s_Partition))
+            throw Missing("blueprint");
+
+        var s_Entity = s_Reader.ParsePartition(s_Partition.OriginalName, s_Partition.FirstVariant).Instances.OfType<GamePhysicsEntityData>()
+            .FirstOrDefault(p_I => p_I is VehicleEntityData or BangerEntityData) ?? throw Missing("vehicle or wreck");
+        var s_Physics = Get<PhysicsEntityData>(s_Entity.PhysicsData, "physics").Instance;
+        CtrRefBase s_Collision = s_Physics.ScaledAssets.Count > 0 ? s_Physics.ScaledAssets[0] : s_Physics.Asset;
+        var s_Mesh = Get<MeshAsset>(s_Entity is VehicleEntityData s_Vehicle ? s_Vehicle.Mesh : ((BangerEntityData)s_Entity).Mesh, "mesh").Instance;
+
+        // The model is only used where the stock vehicle is loaded, and that can be the bundle of a game mode.
+        var s_Target = p_Target with { Bundles = [..p_Target.Bundles, ..s_Partition.Variants.Select(p_V => p_V.GetContainedBundle()).OfType<string>()] };
+        return (Get<HavokAsset>(s_Collision, "collision").Instance.Name,
+            LodGroup(p_Mounter, s_Target, Get<MeshLodGroup>(s_Mesh.LodGroup, "level of detail").Partition, "level of detail of the stock vehicle"));
+    }
+
     public WeaponSkeleton WeaponSkeleton(IEngineMounter p_Mounter)
     {
         if (!p_Mounter.TryGetPartition(c_WeaponSkeleton, out var s_Object))
@@ -634,6 +658,12 @@ public class AssetPartitions : IAssetPartitions
         return (Encode(s_Partition), ReferenceOf(s_Partition));
     }
 
+    public (PartitionData Partition, AssetReference Reference) Physics(AssetDocument p_Asset, string p_Resource)
+    {
+        var s_Partition = Partition(p_Asset.Id, "havok", new HavokAsset { Name = p_Resource, Scale = 1 });
+        return (Encode(s_Partition), ReferenceOf(s_Partition));
+    }
+
     static DatabasePartition MeshPartition(AssetDocument p_Asset, MeshSummary p_Mesh, IReadOnlyList<MaterialBinding> p_Materials,
         ReportDependency p_LodGroup)
     {
@@ -659,13 +689,14 @@ public class AssetPartitions : IAssetPartitions
         foreach (var s_Binding in p_Materials)
         {
             var s_Id = Id(p_Asset, "material/" + s_Binding.Slot);
+            var s_Color = new Vector3(s_Binding.Color) * p_Asset.Brightness;
             var s_Material = new MeshMaterial();
             s_Material.Shader.Shader = new(AssetIds.Reference(s_Binding.Surface.Partition), AssetIds.Reference(s_Binding.Surface.Instance));
             s_Material.Shader.VectorParameters.Add(new VectorShaderParameter
             {
                 ParameterName = Codec.ColorParameter,
                 ParameterType = ShaderParameterType.ShaderParameterType_Color,
-                Value = new Vec4 { x = s_Binding.Color[0], y = s_Binding.Color[1], z = s_Binding.Color[2], w = s_Binding.Color[3] }
+                Value = new Vec4 { x = s_Color.X, y = s_Color.Y, z = s_Color.Z, w = s_Binding.Color[3] }
             });
             if (s_Binding.Texture != null)
                 s_Material.Shader.TextureParameters.Add(TextureParameter(s_Binding));

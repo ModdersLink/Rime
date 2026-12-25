@@ -120,6 +120,7 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<BuildObjectCommand>();
             RegisterCommand<BuildAssetCommand>();
             RegisterCommand<BuildWeaponModelCommand>();
+            RegisterCommand<BuildVehicleModelCommand>();
             RegisterCommand<BuildWeaponMotionsCommand>();
             RegisterCommand<InspectAssetCommand>();
             RegisterCommand<CatalogAssetsCommand>();

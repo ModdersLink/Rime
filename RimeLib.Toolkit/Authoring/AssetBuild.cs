@@ -54,18 +54,17 @@ public static partial class AssetBuild
         new(p_Asset.Name, p_Asset.Parts.Select((p_P, i) => new BreakablePart(p_P.Id, p_Asset.Fixed[i], p_P.Positions, p_P.Indices)).ToArray(),
             p_Asset.Colliders, p_Asset.Connections, p_Asset.Bones.Length);
 
-    static MeshResult Mesh(AssetDocument p_Asset, EngineType p_Engine, JointMap? p_Joints)
+    static MeshResult Mesh(MeshInput p_Input, EngineType p_Engine)
     {
-        var s_Input = MeshInput(p_Asset, p_Joints);
         var s_Codec = EngineInterfaceRegistry.Create<IMeshSetCodec>(p_Engine);
-        if (s_Codec.AuthoredFormat(s_Input.Kind, s_Input.IsReticle) is null)
+        if (s_Codec.AuthoredFormat(p_Input.Kind, p_Input.IsReticle) is null)
             throw new BuildException(BuildError.Unsupported, $"This engine has no mesh writer. Build for {EngineType.Frostbite2_0}.", Field: "parts");
 
         MeshSetModel s_Model;
         MeshSetPayload s_Payload;
         try
         {
-            s_Model = MeshBuilder.Build(s_Input, s_Codec);
+            s_Model = MeshBuilder.Build(p_Input, s_Codec);
             s_Payload = s_Codec.Encode(s_Model);
         }
         catch (InvalidDataException s_Error)
@@ -422,7 +421,7 @@ public static partial class AssetBuild
 
         // A connected breakable model with bones is refused by the mesh step before its joints are checked.
         var s_Joints = p_Asset.Bones.Length > 0 && !p_Asset.Breakable ? Joints(p_Asset, s_Engine) : null;
-        var s_Mesh = Mesh(p_Asset, s_Engine, s_Joints);
+        var s_Mesh = Mesh(MeshInput(p_Asset, s_Joints), s_Engine);
         var s_Physics = Physics(p_Asset, s_Engine);
         var s_Rig = RigPhysics(p_Asset, s_Engine, s_Joints);
         var s_Animation = Animation(p_Asset, s_Engine, s_Joints);

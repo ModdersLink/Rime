@@ -626,6 +626,25 @@ Build the mesh and materials of an asset for the records of an FB2 weapon or pro
 - `input` (file). JSON request.
 - `output` (directory). Destination for results.
 
+#### [`build_vehicle_model <input> <output>`](../RimeLib.Cmd/Commands/Game/BuildVehicleModelCommand.cs)
+
+Build the mesh with moving parts, the materials and the physics of an asset for the records of an FB2 vehicle or its wreck, without a blueprint. The request is that of `build_asset` with `vehicle`:
+
+| Member | Meaning |
+| --- | --- |
+| `id` | Letters, digits and dashes that name this build. A level keeps the builds it loaded, so give every build its own |
+| `base` | The partition of the stock vehicle, or of its wreck. The model keeps its part numbers, the physical materials of its parts and its level of detail group |
+| `use` | `Vehicle` (the default) for a vehicle or a wreck. `Inside` for a view that only the people inside see: a rigid mesh of one part without physics |
+| `isBurnt` | Makes every material darker, for a wreck from the same objects |
+| `parts` | The parts that are drawn. A part of the base that is not here is invisible |
+
+A part has a `number`, which the health states of the vehicle's components call `PartIndex`, and `objects`, the ids of the document's parts that it draws. `origin` is the point of the document that becomes the origin of the part. `place` is where its component stands in the vehicle as left, up, forward and trans, and is only needed when that is not `origin` without a turn. `isTurned` turns the objects by a half around the up axis, for a wheel that is used on both sides. A number above those of the base takes its physical material from the base part `materialOf`. The game draws the numbers 0 to 59.
+
+The document's colliders on the objects are what the vehicle drives and collides with. They must be solid, so shapes of triangles are left out. Bullets hit the triangles of the parts. Rime writes `build.json`, whose `vehicleModel` has the `bundle`, the `mesh` reference, the `physics` reference to a HavokAsset (null for `Inside`) and the number of `parts`.
+
+- `input` (file). JSON request.
+- `output` (directory). Destination for results.
+
 #### [`build_level_bundle <input> <output>`](../RimeLib.Cmd/Commands/Game/BuildLevelBundleCommand.cs)
 
 Build `superbundle` from an optional `partitions` file and `world.placements`. A `terrain` request with nonempty `edits.strokes` adds `<superbundle>_terrain`. `images` ({`name`, `file`, optional `label` for error messages} of PNG files) adds `<superbundle>_menu` with the interface textures `name`, `name_small` and `name_unlock`. `bundles` lists the `.sb` files of finished superbundles with one bundle each, such as weapon models. Their contents go into the bundle of `superbundle`. Each needs its `.toc` beside it. Imported textures with the same contents become one texture there, and textures that an older Rime wrote without compression are compressed. Writes `build_level_bundle.json` beside the request.

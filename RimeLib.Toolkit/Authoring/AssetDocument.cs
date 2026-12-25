@@ -50,6 +50,10 @@ public sealed record AssetDocument(string Id, string Name, MeshPart[] Parts, Ass
     [JsonIgnore]
     public bool IsReticle { get; init; }
 
+    /// <summary>A factor on the color of every material.</summary>
+    [JsonIgnore]
+    public float Brightness { get; init; } = 1;
+
     /// <summary>An asset with support connections is a connected breakable model.</summary>
     [JsonIgnore]
     public bool Breakable => Connections.Count > 0;
