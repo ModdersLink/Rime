@@ -26,9 +26,10 @@ namespace RimeLib.Cmd
     /// </summary>
     internal sealed class AssetCatalog
     {
-        private const int c_Version = 2;
+        private const int c_Version = 3;
         private const string c_FileName = "catalog.json.gz";
         private const string c_GroundTextures = "Ground textures";
+        private const string c_Vehicle = "VehicleBlueprint";
 
         private static readonly ConcurrentDictionary<string, AssetCatalog> s_Catalogs = new(StringComparer.Ordinal);
 
@@ -70,7 +71,7 @@ namespace RimeLib.Cmd
                 case "SpatialPrefabBlueprint":
                 case "LogicPrefabBlueprint":
                     return "Prefab blueprints";
-                case "VehicleBlueprint":
+                case c_Vehicle:
                     return "Vehicles";
                 case "SoldierBlueprint":
                     return "Soldiers";
@@ -393,7 +394,10 @@ namespace RimeLib.Cmd
             try
             {
                 var (s_Partition, s_Type) = p_Reader.ReadIdentity(p_Variant);
-                return new Header { Id = s_Partition.ToString(), Type = s_Type ?? "" };
+                return new Header
+                {
+                    Id = s_Partition.ToString(), Type = s_Type ?? "", Vehicle = s_Type == c_Vehicle ? p_Reader.ReadVehicleMenu(p_Variant) : null
+                };
             }
             catch (Exception)
             {
@@ -411,16 +415,8 @@ namespace RimeLib.Cmd
             {
                 using var s_File = new GZipStream(File.OpenRead(m_Path), CompressionMode.Decompress);
                 var s_Stored = JsonSerializer.Deserialize<Stored>(s_File);
-                if (s_Stored?.Version is not (1 or c_Version))
+                if (s_Stored?.Version != c_Version)
                     return null;
-
-                // Version 1 stored a failed read as an empty type, so those contents are read again.
-                if (s_Stored.Version == 1)
-                {
-                    s_Stored.Headers = s_Stored.Headers
-                        .Where(p_Entry => p_Entry.Value.Type.Length > 0)
-                        .ToDictionary(p_Entry => p_Entry.Key, p_Entry => p_Entry.Value, StringComparer.Ordinal);
-                }
 
                 // An incomplete superbundle does not match its files, so it is read again.
                 var s_Sources = s_Stored.Superbundles.Select(p_Superbundle => (p_Superbundle.Name,
@@ -476,7 +472,7 @@ namespace RimeLib.Cmd
                         {
                             var s_Category = s_Ground.Contains(s_Partition.Name) ? c_GroundTextures : CategoryOf(s_Header.Type);
                             s_Entry = (new CatalogItem(s_Partition.Name, s_Header.Type, s_Category, s_Header.Id, s_Superbundle.Name,
-                                    new List<string>(), ""),
+                                    new List<string>(), "", s_Header.Vehicle),
                                 new SortedSet<string>(StringComparer.Ordinal));
                             s_Items.Add(s_Partition.Name, s_Entry);
                         }
@@ -539,13 +535,15 @@ namespace RimeLib.Cmd
         {
             public string Id { get; set; } = "";
             public string Type { get; set; } = "";
+            public VehicleMenu? Vehicle { get; set; }
         }
 
         private sealed record QueryResult(string Search, string Category, string Type, List<CatalogItem> Matches, List<CatalogFacet> Categories,
             List<CatalogFacet> Types);
     }
 
-    internal sealed record CatalogItem(string Name, string Type, string Category, string Id, string Source, List<string> Bundles, string Revision);
+    internal sealed record CatalogItem(string Name, string Type, string Category, string Id, string Source, List<string> Bundles, string Revision,
+        VehicleMenu? Vehicle);
 
     internal sealed record CatalogFacet(string Name, int Count);
 

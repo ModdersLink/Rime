@@ -23,4 +23,13 @@ public interface IPartitionImportReader : IEngineInterface
     /// <summary>The partition's GUID and its primary instance's type name, read without parsing the partition.</summary>
     (GUID Partition, string? PrimaryType) ReadIdentity(IObjectVariant p_Variant) =>
         (ReadImports(p_Variant).Partition, ReadPrimaryTypeName(p_Variant));
+
+    /// <summary>
+    /// How the game shows the vehicle of a partition to players. Null when the game or the partition does not say it. Unlike
+    /// the others, this parses the partition.
+    /// </summary>
+    VehicleMenu? ReadVehicleMenu(IObjectVariant p_Variant) => null;
 }
+
+/// <summary>Icon is the name of the vehicle's icon on the map, such as Tank. Identifier finds its name in the texts of the menus.</summary>
+public sealed record VehicleMenu(string Icon, uint Identifier);

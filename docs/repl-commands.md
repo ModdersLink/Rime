@@ -607,7 +607,7 @@ Fit every mounted texture to the target formats and streaming groups. Write and 
 
 #### [`catalog_assets <input> <output>`](../RimeLib.Cmd/Commands/Game/CatalogAssetsCommand.cs)
 
-Search the installed partition index. Supply an absolute cache folder. Optional fields are `search`, `category`, `type`, `offset` (default 0) and `limit` (default 100). Both numbers must be nonnegative. Rime caps `limit` at 500. An empty category selects assets from the high-level categories. The textures that the ground of a level shows are in `Ground textures`, the other ones in `Textures`. Read `catalog.json` for results and indexing status. `motionBuilder` is the number of the builder of weapon motions, as `build_weapon_motions` writes it.
+Search the installed partition index. Supply an absolute cache folder. Optional fields are `search`, `category`, `type`, `offset` (default 0) and `limit` (default 100). Both numbers must be nonnegative. Rime caps `limit` at 500. An empty category selects assets from the high-level categories. The textures that the ground of a level shows are in `Ground textures`, the other ones in `Textures`. Read `catalog.json` for results and indexing status. A vehicle has `vehicle` with its `icon` on the map, which says what kind it is, and the `identifier` of its name in the menus. `motionBuilder` is the number of the builder of weapon motions, as `build_weapon_motions` writes it.
 
 - `input` (file). JSON request.
 - `output` (directory). Destination for results.
