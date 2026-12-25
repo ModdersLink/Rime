@@ -32,6 +32,12 @@ public sealed class VehicleReferenceExporter : IVehicleReferenceExporter
             return s_Partition.FindInstance(p_Reference.InstanceId) as T;
         }
 
+        // The guns of a tank are at the turret. Their flash is at the end of the barrel.
+        Matrix4x4 EndOfBarrel(WeaponComponentData p_Gun, Matrix4x4 p_Place) =>
+            Get<WeaponFiringData>(p_Gun.WeaponFiring) is { } s_Firing && Get<FiringFunctionData>(s_Firing.PrimaryFire) is { FireEffects3p: [var s_Flash, ..] }
+                ? Matrix4x4.CreateTranslation(0, 0, System.Math.Max(s_Flash.Offset.z, 0)) * p_Place
+                : p_Place;
+
         var s_Components = new List<VehicleReferenceComponent>();
         var s_Places = new Dictionary<int, Matrix4x4>();
         void Add(RefArray<GameObjectData> p_References, int p_Parent, Matrix4x4 p_Above)
@@ -49,10 +55,11 @@ public sealed class VehicleReferenceExporter : IVehicleReferenceExporter
                 if (s_Number != null)
                     s_Places.TryAdd(s_Number.Value, s_Place);
 
+                var s_Shown = s_Component is WeaponComponentData s_Gun ? EndOfBarrel(s_Gun, s_Place) : s_Place;
                 s_Components.Add(new VehicleReferenceComponent(s_Component.GetType().Name, p_Parent, s_Number,
                 [
-                    s_Place.M11, s_Place.M12, s_Place.M13, s_Place.M21, s_Place.M22, s_Place.M23,
-                    s_Place.M31, s_Place.M32, s_Place.M33, s_Place.M41, s_Place.M42, s_Place.M43
+                    s_Shown.M11, s_Shown.M12, s_Shown.M13, s_Shown.M21, s_Shown.M22, s_Shown.M23,
+                    s_Shown.M31, s_Shown.M32, s_Shown.M33, s_Shown.M41, s_Shown.M42, s_Shown.M43
                 ], (s_Component as EntryComponentData)?.EntryOrderNumber));
                 Add(s_Component.Components, s_Components.Count - 1, s_Place);
             }
