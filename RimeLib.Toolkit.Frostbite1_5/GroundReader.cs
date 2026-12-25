@@ -23,7 +23,7 @@ public static class GroundReader
         ("dirt", GroundKind.Loose), ("asphalt", GroundKind.Paved), ("concrete", GroundKind.Paved), ("pavement", GroundKind.Paved), ("tile", GroundKind.Paved), ("floor", GroundKind.Paved),
     ];
 
-    public static ImportedGround Read(IEngineMounter p_Mounter, GameContent p_Content, DbxInstance p_Level, ShaderDatabase p_Shaders, MaterialReader p_Materials, ModelReader p_Models, TextWriter p_Log)
+    public static ImportedGround Read(IEngineMounter p_Mounter, GameContent p_Content, DbxInstance p_Level, ShaderDatabase p_Shaders, MaterialReader p_Materials, TextWriter p_Log)
     {
         // The files of a level can bring the terrains of the others of the same expansion too.
         var s_Entity = p_Level.Partition.Instances.FirstOrDefault(p_I => p_I.Type == "TerrainEntityData" && p_I.Reference("TerrainAsset") != null);
@@ -44,11 +44,11 @@ public static class GroundReader
 
         var s_Visual = Resources(ResourceType.VisualTerrain).Select(p_Data => new VisualTerrain(p_Data)).FirstOrDefault();
         return new ImportedGround((int)(s_Tile.MaxX - s_Tile.MinX), (int)(2 * s_Tiles.Max(p_Tile => p_Tile.MaxX)), s_Tile.MinY, s_Tile.MaxY, Height,
-            s_Visual == null ? null : Cover(p_Content, s_Visual, p_Shaders, p_Materials, p_Models, s_Tile, Height), s_Visual == null ? [] : Decals(s_Visual, p_Shaders, p_Materials, p_Log).ToList(),
+            s_Visual == null ? null : Cover(p_Content, s_Visual, p_Shaders, p_Materials, s_Tile, Height), s_Visual == null ? [] : Decals(s_Visual, p_Shaders, p_Materials, p_Log).ToList(),
             Resources(ResourceType.VisualWater).Select(p_Data => Water(new WaterSurface(p_Data))).FirstOrDefault());
     }
 
-    private static ImportedCover Cover(GameContent p_Content, VisualTerrain p_Visual, ShaderDatabase p_Shaders, MaterialReader p_Materials, ModelReader p_Models, Heightfield p_Heights,
+    private static ImportedCover Cover(GameContent p_Content, VisualTerrain p_Visual, ShaderDatabase p_Shaders, MaterialReader p_Materials, Heightfield p_Heights,
         Func<double, double, double> p_Height)
     {
         const float c_Grey = 0.18f;
@@ -60,10 +60,7 @@ public static class GroundReader
         {
             var s_Texture = Texture(p_Visual, s_Combinations, p_Name, p_Shaders);
             var s_Kind = (s_Texture == null ? null : Kind(s_Texture[(s_Texture.LastIndexOf('/') + 1)..])) ?? Kind(p_Name) ?? GroundKind.Loose;
-            return new ImportedLayer(p_Name, s_Masked.Contains(p_Name) ? s_Kind : Kind(p_Name) == GroundKind.Rock ? GroundKind.Rock : GroundKind.Base, s_Texture ?? Plain(p_Name, new Vector3(c_Grey)))
-            {
-                Growth = Growth(p_Visual, s_Combinations, p_Name, p_Models),
-            };
+            return new ImportedLayer(p_Name, s_Masked.Contains(p_Name) ? s_Kind : Kind(p_Name) == GroundKind.Rock ? GroundKind.Rock : GroundKind.Base, s_Texture ?? Plain(p_Name, new Vector3(c_Grey)));
         }).ToList();
         var s_Indices = s_Combinations.Select(p_C => p_C.Select(p_Name => s_Names.IndexOf(p_Name)).ToArray()).ToArray();
 
@@ -209,22 +206,6 @@ public static class GroundReader
             var (tx, ty) = (u - s_Left, v - s_Top);
             return (float)(((At(0, 0) * (1 - tx) + At(1, 0) * tx) * (1 - ty) + (At(0, 1) * (1 - tx) + At(1, 1) * tx) * ty) / byte.MaxValue);
         }
-    }
-
-    /// <summary>What the first combination with the layer spreads over it.</summary>
-    private static List<ImportedGrowth> Growth(VisualTerrain p_Visual, List<string[]> p_Layers, string p_Layer, ModelReader p_Models)
-    {
-        var s_Growth = p_Visual.Combinations.Select((p_C, i) => p_C.Growth.ElementAtOrDefault(Array.IndexOf(p_Layers[i], p_Layer))).FirstOrDefault(p_G => p_G is { Count: > 0 }) ?? [];
-        return s_Growth.Where(p_G => p_G.Density > 0).Select(p_G =>
-        {
-            var s_Points = p_Models.Read(p_G.Mesh, null, p_G.Mesh.ToLowerInvariant(), null, null, null)?.Lods[0].SelectMany(p_S => p_S.Positions).ToList();
-            if (s_Points is not { Count: > 0 })
-                return null;
-
-            var s_Side = s_Points.Aggregate(Vector3.Max) - s_Points.Aggregate(Vector3.Min);
-            var s_Size = System.Math.Max(s_Side.X, System.Math.Max(s_Side.Y, s_Side.Z));
-            return new ImportedGrowth(p_G.Mesh[(p_G.Mesh.LastIndexOf('/') + 1)..], p_G.Density, p_G.MinMask, p_G.MaxMask, s_Size * p_G.MinScale.X, s_Size * p_G.MaxScale.X);
-        }).OfType<ImportedGrowth>().ToList();
     }
 
     private static GroundKind? Kind(string p_Name) =>

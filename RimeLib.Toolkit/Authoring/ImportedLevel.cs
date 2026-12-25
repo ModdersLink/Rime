@@ -74,17 +74,7 @@ public enum GroundKind
 }
 
 /// <param name="Texture">The texture with its colour.</param>
-public sealed record ImportedLayer(string Name, GroundKind Kind, string Texture)
-{
-    /// <summary>What is spread over it.</summary>
-    public IReadOnlyList<ImportedGrowth> Growth { get; init; } = [];
-}
-
-/// <summary>Grass, plants or stones that are spread over a layer of the ground.</summary>
-/// <param name="Density">How many there are on a square metre.</param>
-/// <param name="MinMask">The least of the layer that there has to be, from 0 to 1.</param>
-/// <param name="MinSize">The longest side of the smallest one, in metres.</param>
-public sealed record ImportedGrowth(string Name, float Density, float MinMask, float MaxMask, float MinSize, float MaxSize);
+public sealed record ImportedLayer(string Name, GroundKind Kind, string Texture);
 
 /// <summary>What covers the ground.</summary>
 /// <param name="Spacing">Metres between two places that can have other layers.</param>
@@ -213,9 +203,6 @@ public sealed record LevelGround(IReadOnlyDictionary<int, TerrainImage> Masks, F
     IReadOnlyList<GroundDecals> Decals, GroundWater? Water, string? Textures, IReadOnlyList<string> Shaders)
 {
     public static LevelGround None { get; } = new(new Dictionary<int, TerrainImage>(), null, 0, [], [], null, null, []);
-
-    /// <summary>What is spread over the ground, by the number of the layer in the terrain that the new one is made from.</summary>
-    public IReadOnlyDictionary<int, IReadOnlyList<TerrainGrowth>> Growth { get; init; } = new Dictionary<int, IReadOnlyList<TerrainGrowth>>();
 }
 
 /// <summary>Writes the models, the ground and the light of an imported level as assets of this engine.</summary>

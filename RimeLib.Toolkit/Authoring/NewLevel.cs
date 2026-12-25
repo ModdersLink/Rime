@@ -338,7 +338,6 @@ public static partial class NewLevel
             Decals = p_Ground.Decals,
             Height = p_Request.Import?.Ground.Height,
             OpenWater = p_Ground.Water,
-            Growth = p_Ground.Growth,
         }, p_Log) ?? throw new BuildException(BuildError.Unsupported, $"The visuals of the terrain '{s_Template}' cannot be used.");
 
         p_Bundle.WithResource(s_TreeName, s_TreeResource);
