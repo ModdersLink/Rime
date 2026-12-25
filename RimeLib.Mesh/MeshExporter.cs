@@ -35,15 +35,17 @@ public static class MeshExporter
         return s_Scene.ToGltf2();
     }
 
-    /// <summary>One mesh per opaque subset of the first LOD. None when the MeshSet has no LOD or that LOD's data is not mounted.</summary>
-    public static List<MeshBuilder<VertexPosition, VertexTexture1>> Meshes(MeshSetModel p_Model, IEngineMounter p_Mounter)
-    {
-        if (FirstLod(p_Model, p_Mounter) is not { } s_Data)
-            return [];
+    /// <summary>The meshes of the first LOD. None when the MeshSet has no LOD or that LOD's data is not mounted.</summary>
+    public static List<MeshBuilder<VertexPosition, VertexTexture1>> Meshes(MeshSetModel p_Model, IEngineMounter p_Mounter) =>
+        FirstLod(p_Model, p_Mounter) is { } s_Lod ? Meshes(s_Lod) : [];
 
-        var s_Lod = p_Model.Lods[0];
-        return s_Lod.CategorySubsetIndices[0].Select(i => Subset($"Opaque_{s_Lod.ShortName}_Lod0", s_Data.Subsets[i])).ToList();
-    }
+    /// <summary>
+    /// One mesh per subset that the game draws: opaque, transparent and decal ones. Depth-only subsets are left out,
+    /// they repeat geometry of the others.
+    /// </summary>
+    public static List<MeshBuilder<VertexPosition, VertexTexture1>> Meshes(MeshLodData p_Lod) =>
+        p_Lod.Subsets.Where(p_Subset => !p_Subset.IsDepthOnly)
+            .Select(p_Subset => Subset($"{p_Lod.ShortName}_Lod{p_Lod.Index}_{p_Subset.MaterialName}", p_Subset)).ToList();
 
     /// <summary>The geometry of the first LOD. None when the MeshSet has no LOD or that LOD's data is not mounted.</summary>
     public static MeshLodData? FirstLod(MeshSetModel p_Model, IEngineMounter p_Mounter)
