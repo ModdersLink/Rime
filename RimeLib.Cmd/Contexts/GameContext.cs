@@ -187,6 +187,7 @@ namespace RimeLib.Cmd.Contexts
                 {
                     RegisterCommand<DumpLevelMeshesCommand>();
                     RegisterCommand<DumpLevelPlacementsCommand>();
+                    RegisterCommand<ExportLightSceneCommand>();
                 }
             }
         }

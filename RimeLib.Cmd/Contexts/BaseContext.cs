@@ -31,6 +31,7 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<ListMaterialNodesCommand>();
             RegisterCommand<WriteTypescriptCommand>();
             RegisterCommand<BuildSbCommand>();
+            RegisterCommand<BuildLightGridCommand>();
             RegisterCommand<BuildLevelCommand>();
             RegisterCommand<PortLevelCommand>();
             RegisterCommand<GenerateLevelCommand>();

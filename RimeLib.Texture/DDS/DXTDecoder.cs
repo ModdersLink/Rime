@@ -498,7 +498,7 @@ namespace RimeLib.Texture.DDS
                     // BC4 block is 8 bytes
                     byte red0 = sourceData[destIdx];
                     byte red1 = sourceData[destIdx + 1];
-                    ulong indices = System.BitConverter.ToUInt64(sourceData, destIdx + 2);
+                    ulong indices = System.BitConverter.ToUInt64(sourceData, destIdx) >> 16;
 
                     // Decode the 4x4 block
                     for (int by = 0; by < 4; by++)

@@ -25,6 +25,9 @@ namespace RimeLib.Texture
 
         public RawTextureData? GetRawTextureData(IResourceObject p_Resource, IEngineMounter p_Mounter);
 
+        /// <summary>The largest level as the chunk has it, or null if the chunk or the level is missing.</summary>
+        public StoredTexture? GetStoredTexture(IResourceObject p_Resource, IEngineMounter p_Mounter);
+
         public GUID GetTextureChunkId(IResourceObject p_Resource);
     }
 }

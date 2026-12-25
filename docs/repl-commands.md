@@ -42,6 +42,47 @@ list_games
 
 **Before leaving a builder**, finish any work you want to keep. Neither `exit` nor `select_target` runs `build`.
 
+## Bake the indirect light of a level
+
+The light baker calculates how the sun, the sky and the lamps of a Battlefield 3 level light its surroundings, also where a wall or a lamp breaks. Three steps make a mod with this light. Each step reads only the files of the step before, so an exported level can be baked again without the game.
+
+1. Write the level into a folder of its own, with all of its game modes:
+
+   ```text
+   mount_game "/games/Battlefield 3" Frostbite2_0
+   select_game 1
+   mount_sb win32/levels/mp_001/mp_001 true
+   mount_sb win32/globals true
+   export_light_scene levels/mp_001/mp_001 ./scene
+   exit
+   ```
+
+2. Bake it with the program `LightBaker` from `Utils/LightBaker`. This takes one to four minutes for a large level, and needs a graphics card with ray tracing for the walls that break:
+
+   ```text
+   LightBaker ./scene/mp_001.scene ./light
+   ```
+
+3. Pack the result into a mod, back in Rime:
+
+   ```text
+   build_light_grid levels/mp_001/mp_001 ./light ./mods/light_mp_001 1.25
+   ```
+
+   The last number makes all of the light stronger. A map of your own needs none.
+
+Add the mod to the server beside the others. It loads the light with the level and changes nothing else. The [light grid](formats/light-grid.md) format describes the files.
+
+**A map of the editor** goes the same way. Build the map first, then mount its superbundle in place of that of the stock level. `MyMap` is the file name of the map:
+
+```text
+mount_standalone_sb win32/levels/mymap/mymap "./mods/MyMap/sb/Win32/Levels/MyMap/MyMap.sb" true
+mount_standalone_sb win32/chunks/mymap "./mods/MyMap/sb/Win32/Chunks/MyMap.sb" true
+export_light_scene levels/mymap/mymap ./scene
+```
+
+Bake again after each change of buildings, ground, lamps or sun.
+
 ## Reading the signatures
 
 A command signature links to its implementation. The [argument parser](../RimeLib.Cmd/CommandUtils.cs) reads values in order. For example, `mount_game <path> <engine> [auto_mount=false]` requires the path and engine. To mount all content, add `true` as the third value.
@@ -179,6 +220,15 @@ Write a separate `.sb` and `.toc` for a level. Rime reads the installed game fil
 - `cas` (boolean). Write a CAS superbundle (refers to the game's CAS data) rather than non-CAS (everything inline).
 - `patches` (text). List `.rimepatch` files in load order, separated by `;`. Omit this argument for the shipped level.
 
+#### [`build_light_grid <level_partition> <tables> <mod> [strength=1]`](../RimeLib.Cmd/Commands/Base/BuildLightGridCommand.cs)
+
+Pack the tables that the light baker made for a level into a mod, which loads them with the level. See [Bake the indirect light of a level](#bake-the-indirect-light-of-a-level).
+
+- `level_partition` (text). The path to the level partition.
+- `tables` (directory). The output folder of the light baker.
+- `mod` (directory). The folder of the mod.
+- `strength` (float). A factor for the light of the sky, the sun and the lamps. Take 1 for a map of your own. The stock maps need 1.13 for Donya Fortress, 1.25 for Grand Bazaar, 1.39 for Operation Firestorm, 1.43 for Caspian Border, 1.6 for Seine Crossing, 1.8 for Noshahr Canals.
+
 ### Export editor definitions
 
 #### [`list_material_nodes <output>`](../RimeLib.Cmd/Commands/Base/ListMaterialNodesCommand.cs)
@@ -197,7 +247,7 @@ Write TypeScript declarations for `inspect_shader`, `generate_surface`, `inspect
 
 Mount a superbundle before mounting its bundles. `list_bundles` shows available bundles. Only `list_mounted_bundles` confirms which ones you have mounted.
 
-Command availability depends on loaded engine assemblies. Compared with FB2, Frostbite 2013.2 (Battlefield 4, BF4) omits `dump_level_meshes`, `dump_level_placements`, `export_terrain_heightmap`, `export_terrain_layer` and `preview_terrain_heightmap`. Frostbite 2014.4 can list raw content but lacks the asset codecs. Even a registered command can fail if the required implementation or data is missing.
+Command availability depends on loaded engine assemblies. Compared with FB2, Frostbite 2013.2 (Battlefield 4, BF4) omits `dump_level_meshes`, `dump_level_placements`, `export_light_scene`, `export_terrain_heightmap`, `export_terrain_layer` and `preview_terrain_heightmap`. Frostbite 2014.4 can list raw content but lacks the asset codecs. Even a registered command can fail if the required implementation or data is missing.
 
 Commands with `<input> <output>` read a JSON request **file** and write to an output **directory**. See [asset requests](asset-requests.md) and the [JSON command implementation](../RimeLib.Cmd/JsonCommand.cs).
 
@@ -705,6 +755,16 @@ Export where every mesh in a level is placed, as JSON, without extracting geomet
 
 - `level_partition` (text). The path to the level partition.
 - `destination` (file). Output JSON file.
+
+#### [`export_light_scene <level_partition> <destination> [lod=1]`](../RimeLib.Cmd/Commands/Game/ExportLightSceneCommand.cs)
+
+Requires `IMeshSetCodec + IToolKit + IPartitionConverter`.
+
+Write what the light baker needs of a level: geometry, material colours, lamps, the area to bake, the brightness of the level, the direction to its sun, and the walls that break with their state before and after. The folder gets `LEVEL.scene`, and `LEVEL-MODE.scene` for each game mode that adds objects. A wall counts when the part that breaks has at least 1 square meter. The command mounts all superbundles with chunks, because the large levels of the textures are in them. See [Bake the indirect light of a level](#bake-the-indirect-light-of-a-level).
+
+- `level_partition` (text). The path to the level partition.
+- `destination` (directory). The output folder.
+- `lod` (integer). The level of detail, 0 is the finest.
 
 #### [`dump_level_meshes <format> <level_partition> <destination> [havok_transforms]`](../RimeLib.Cmd/Commands/Game/DumpLevelMeshesCommand.cs)
 
