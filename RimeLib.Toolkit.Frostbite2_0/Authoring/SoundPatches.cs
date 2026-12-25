@@ -64,7 +64,7 @@ public class SoundPatches : ISoundPatches
                 if (s_Wave.ChannelCount != s_Replaced.ChannelCount)
                     throw new BuildException(BuildError.InvalidInput, $"{s_Wave.Name} has {s_Wave.ChannelCount} channels and the replaced recording has {s_Replaced.ChannelCount}.", Field: "layers");
 
-                s_Graph.Play(s_Layer, new CtrRef<SoundWaveAsset>(s_Partition.PartitionGuid, s_Partition.PrimaryInstanceGuid), Loops(s_Wave, s_Partition));
+                s_Graph.Play(s_Layer, new CtrRef<SoundWaveAsset>(s_Partition.PartitionGuid, s_Partition.PrimaryInstanceGuid), Loops(s_Wave, s_Partition), false);
             }
             else if (s_Change.Recordings == null && s_Layer.Switcher == null)
             {
@@ -77,7 +77,7 @@ public class SoundPatches : ISoundPatches
                 var (s_Wave, s_Data, s_Chunk) = Wave(s_Recordings, s_Change.RecordingId ?? "silence", s_Replaced, KeepsLooping(s_Layer));
                 s_Partitions[s_Data.Name] = s_Data;
                 s_Chunks[s_Chunk.Id] = s_Chunk;
-                s_Graph.Play(s_Layer, s_Wave, s_Recordings[0].Loop != null);
+                s_Graph.Play(s_Layer, s_Wave, s_Recordings[0].Loop != null, true);
             }
         }
 
@@ -313,7 +313,7 @@ public class SoundPatches : ISoundPatches
         bool GoesOn(GraphLayer p_Layer) =>
             !p_Layer.Start.WhenStopped && Received(c_ShotFired) == null && p_Layer.Start.Events.All(p_E => p_E is "Start" or "Fire");
 
-        public void Play(GraphLayer p_Layer, CtrRef<SoundWaveAsset> p_Wave, bool p_Loops)
+        public void Play(GraphLayer p_Layer, CtrRef<SoundWaveAsset> p_Wave, bool p_Loops, bool p_IsOwn)
         {
             if (p_Layer.Switcher != null)
             {
@@ -330,13 +330,13 @@ public class SoundPatches : ISoundPatches
             s_Sampler.Step = Constant(0);
             s_Sampler.EnableStep = Constant(0);
             s_Sampler.ShuffleSegments = false;
-            if (p_Loops || s_Sampler.Loop == LoopType.LtNone)
+            if (s_Sampler.Loop == LoopType.LtNone)
                 return;
 
-            if (GoesOn(p_Layer))
+            if (p_Loops || GoesOn(p_Layer))
             {
-                // A sampler with LtRelease plays all queued repeats to their end, which takes seconds with a whole recording.
-                if (s_Sampler.Loop == LoopType.LtRelease)
+                // With LtRelease, a long loop goes on for seconds after the release. The game's own loops are short.
+                if (s_Sampler.Loop == LoopType.LtRelease && (p_IsOwn || !p_Loops))
                     s_Sampler.Loop = LoopType.LtInstantRelease;
                 return;
             }
