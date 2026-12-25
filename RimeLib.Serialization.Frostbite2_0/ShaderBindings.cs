@@ -71,6 +71,28 @@ public class ShaderBindings : IShaderBindings
         p_Partition.Instances.OfType<SurfaceShaderBaseAsset>()
             .FirstOrDefault(p_S => PartitionConversion.InstanceGuid(p_Partition.PartitionGuid, p_S.InstanceId) == p_Shader.Instance)?.Name;
 
+    public int DrawPlain(DatabasePartitionBase p_Partition, Func<InstanceRef, int, InstanceRef, bool> p_Plain)
+    {
+        var s_Changed = 0;
+        foreach (var s_Entries in p_Partition.Instances.OfType<MeshVariationDatabaseEntry>().Where(p_E => !p_E.Mesh.IsNull()).GroupBy(p_E => Ref(p_E.Mesh)))
+        {
+            if (s_Entries.FirstOrDefault(p_E => p_E.VariationAssetNameHash == 0) is not { } s_Mesh)
+                continue;
+
+            foreach (var s_Entry in s_Entries.Where(p_E => p_E != s_Mesh))
+            for (var i = 0; i < System.Math.Min(s_Entry.Materials.Count, s_Mesh.Materials.Count); ++i)
+            {
+                if (s_Entry.Materials[i].MaterialVariation.IsNull() || !p_Plain(s_Entries.Key, i, Ref(s_Entry.Materials[i].MaterialVariation)))
+                    continue;
+
+                s_Entry.Materials[i] = s_Mesh.Materials[i];
+                ++s_Changed;
+            }
+        }
+
+        return s_Changed;
+    }
+
     public IReadOnlyList<string> Rebind(DatabasePartitionBase p_Partition, IReadOnlyDictionary<InstanceRef, ShaderStandIn> p_StandIns)
     {
         var s_Dropped = new List<string>();

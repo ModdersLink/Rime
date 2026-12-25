@@ -1507,6 +1507,7 @@ namespace RimeLib.Cmd
                 }
             }
 
+            DrawPlain(p_Converted, s_Bindings, s_Choices, s_Carried, s_Undrawn, p_Log);
             var s_StandingIn = s_Choices.Picks.Where(p_P => !s_Translated.Contains(p_P.Key) && !s_Undrawn.Contains(p_P.Key)).ToDictionary(p_P => p_P.Key, p_P => p_P.Value);
 
             var s_Dropped = p_Converted.Sum(p_C => s_Bindings.Rebind(p_C.Partition, s_StandingIn).Count);
@@ -1517,6 +1518,39 @@ namespace RimeLib.Cmd
             s_SourceIndex.Builder.Release();
             return s_StandingIn.Values.Select(p_S => s_Game.TryGetPartitionByGuid(p_S.Shader.Partition, out var s_Name, out _) ? s_Name : null)
                 .OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        /// <summary>
+        /// Has what a material variation would not draw, but the mesh's own material does, drawn with that: a cable that
+        /// snow lies on in the source is drawn without the snow rather than not at all.
+        /// </summary>
+        private void DrawPlain(List<(string Name, DatabasePartitionBase Partition)> p_Converted, IShaderBindings p_Bindings, ShaderChoices p_Choices,
+            IReadOnlySet<InstanceRef> p_Carried, IReadOnlySet<InstanceRef> p_Undrawn, TextWriter p_Log)
+        {
+            var s_Skipped = p_Choices.Undrawn.Select(p_U => (p_U.Subset.Mesh, p_U.Subset.Lod, p_U.Subset.Index, p_U.Subset.Shader)).ToHashSet();
+            bool Draws(ConvertedSubset p_Subset) => !p_Undrawn.Contains(p_Subset.Shader) && !s_Skipped.Contains((p_Subset.Mesh, p_Subset.Lod, p_Subset.Index, p_Subset.Shader))
+                && (!p_Carried.Contains(p_Subset.Shader) || DrawsCarried(m_Sb.CarriedStates[Moved(Name(m_Mounter, p_Subset.Shader)).ToLowerInvariant()], p_Subset));
+
+            var s_Drawn = p_Choices.Written.Where(p_S => !p_S.DepthOnly).ToLookup(p_S => (p_S.Mesh, (int)p_S.Subset.MaterialIndex));
+            var s_Plain = new HashSet<(string Mesh, int Material, InstanceRef Shader)>();
+            foreach (var s_Material in s_Drawn.Where(p_M => p_M.Any(p_S => !p_S.Variation) && p_M.Where(p_S => !p_S.Variation).All(Draws)))
+                s_Plain.UnionWith(s_Material.Where(p_S => p_S.Variation).GroupBy(p_S => p_S.Shader).Where(p_V => !p_V.Any(Draws)).Select(p_V => (s_Material.Key.Mesh, s_Material.Key.Item2, p_V.Key)));
+            if (s_Plain.Count == 0)
+                return;
+
+            var s_ByGuid = p_Converted.Concat(m_Sb.ConvertedPartitions.Select(p_P => (p_P.Key, p_P.Value))).DistinctBy(p_P => p_P.Item2.PartitionGuid).ToDictionary(p_P => p_P.Item2.PartitionGuid);
+            foreach (var (_, s_Partition) in p_Converted)
+            {
+                p_Bindings.DrawPlain(s_Partition, (p_Mesh, p_Material, p_Variation) =>
+                {
+                    if (!s_ByGuid.TryGetValue(p_Mesh.Partition, out var s_Mesh) || !s_ByGuid.TryGetValue(p_Variation.Partition, out var s_Variation)
+                        || p_Bindings.VariationShader(s_Variation.Item2, p_Variation) is not { } s_Shader || !s_Plain.Contains((s_Mesh.Item1, p_Material, s_Shader)))
+                        return false;
+
+                    p_Log.WriteLine($"PLAIN {s_Mesh.Item1} material {p_Material}: drawn as without {Name(m_Mounter, s_Shader)}, which would not draw it");
+                    return true;
+                });
+            }
         }
 
         /// <summary>Writes what the shader selection chose and why subsets are left undrawn.</summary>
