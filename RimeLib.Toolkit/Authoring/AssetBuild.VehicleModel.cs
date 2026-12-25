@@ -14,7 +14,7 @@ public enum VehicleModelUse
     /// <summary>A vehicle or the wreck of one: a mesh with parts that move, and the physics.</summary>
     Vehicle,
 
-    /// <summary>A view of the vehicle that only the people inside see. It is one rigid part and has no physics.</summary>
+    /// <summary>What the people inside see in first person in place of the vehicle. It has the same parts and no physics.</summary>
     Inside
 }
 
@@ -23,9 +23,10 @@ public enum VehicleModelUse
 /// draws. Origin is the point of the document that becomes the origin of the part. Place is the left, up, forward and trans
 /// of the part in the vehicle, at Origin when null. IsTurned turns the part by a half around its up axis, for a wheel that
 /// is also used on the other side. MaterialOf is the part of the base whose physical material a number has that the base
-/// does not have.
+/// does not have. A kept part has no objects. It looks as the part MaterialOf of the base does, and needs a place.
 /// </summary>
-public sealed record VehiclePartRequest(int Number, string[] Objects, float[] Origin, float[]? Place = null, bool IsTurned = false, int MaterialOf = 0);
+public sealed record VehiclePartRequest(int Number, string[] Objects, float[] Origin, float[]? Place = null, bool IsTurned = false, int MaterialOf = 0,
+    bool IsKept = false);
 
 /// <summary>
 /// The model of a vehicle to build from a document. Id names this build, see <see cref="WeaponModelRequest"/>. Base is the
@@ -53,17 +54,16 @@ public static partial class AssetBuild
         RequireBuildId(p_Request.Vehicle?.Id, "vehicle", "vehicle.id");
 
         var s_Vehicle = p_Request.Vehicle!;
-        if (s_Vehicle.Parts is not { Length: > 0 } || s_Vehicle.Parts.Any(p_P => p_P.Number < 0 || p_P.Objects is not { Length: > 0 } ||
-                p_P.Origin is not { Length: 3 } || p_P.Place is not (null or { Length: 12 })) || s_Vehicle.Parts.DistinctBy(p_P => p_P.Number).Count() != s_Vehicle.Parts.Length)
+        if (s_Vehicle.Parts is not { Length: > 0 } || s_Vehicle.Parts.Any(p_P => p_P.Number < 0 || !p_P.IsKept && (p_P.Objects is not { Length: > 0 } ||
+                p_P.Origin is not { Length: 3 }) || p_P.Place is not { Length: 12 } && (p_P.IsKept || p_P.Place != null)) || s_Vehicle.Parts.DistinctBy(p_P => p_P.Number).Count() != s_Vehicle.Parts.Length)
             throw new BuildException(BuildError.InvalidInput, "Give each part a number of its own, its objects, an origin of 3 values and a place of 12 values.", Field: "vehicle.parts");
 
         if (s_Vehicle.Parts.FirstOrDefault(p_P => p_P.Number >= c_DrawnParts) is { } s_TooMany)
             throw new BuildException(BuildError.Unsupported, $"The game cannot draw part {s_TooMany.Number} of this vehicle. It draws the parts 0 to {c_DrawnParts - 1}. " +
                 "Remove parts that you do not need, or start from a vehicle with fewer parts.", Field: "vehicle.parts");
 
-        if (s_Vehicle.Use == VehicleModelUse.Inside && s_Vehicle.Parts.Length > 1)
-            throw new BuildException(BuildError.InvalidInput, "The inside view is one part. Give all its objects to that part.", Field: "vehicle.parts");
-
+        var s_KeptParts = s_Vehicle.Parts.Where(p_P => p_P.IsKept).ToList();
+        s_Vehicle = s_Vehicle with { Parts = s_Vehicle.Parts.Where(p_P => !p_P.IsKept).ToArray() };
         var s_Document = AssetDocument.Load(p_Request);
         s_Document.RejectUnsupported("", "build_vehicle_model");
         var s_Engine = RequireAuthoring(p_Mounter);
@@ -84,31 +84,37 @@ public static partial class AssetBuild
         var s_Base = s_Partitions.VehicleBase(p_Mounter, s_Target, s_Vehicle.Base);
         s_Asset = s_Asset with { Beside = s_Base.Bundles.Contains(s_Target.Bundles[0], StringComparer.OrdinalIgnoreCase) ? [] : s_Base.Bundles };
         var s_Slots = s_Asset.Materials.Select(p_M => p_M.Name).ToArray();
-        var s_Input = new MeshInput(s_Asset.MeshName, s_Asset.Parts, s_Slots);
-        VehiclePhysics? s_Physics = null;
-        if (s_Vehicle.Use == VehicleModelUse.Vehicle)
-        {
-            s_Physics = VehiclePhysicsOf(s_Document, s_Asset, s_Vehicle, p_Mounter, s_Base.Physics);
-            s_Input = s_Input with { Parts = s_Physics.Parts, Kind = MeshKind.Composite, Places = s_Physics.Places };
-        }
+        if (!p_Mounter.TryGetResource(s_Base.Physics, out var s_BaseResource))
+            throw new BuildException(BuildError.DependencyMissing, $"The physics {s_Base.Physics} is not in the mounted game.", Field: "vehicle.base");
+
+        var s_Havok = EngineInterfaceRegistry.Create<IHavokObjectModel>(s_Engine);
+        var s_BaseData = s_BaseResource.FirstVariant.ReadAll();
+        var s_BasePlaces = s_Havok.PartPlaces(s_BaseData);
+        var s_Parts = NumberedParts(s_Asset, s_Vehicle, s_KeptParts, s_BasePlaces);
+        var s_Kept = s_KeptParts.Count > 0
+            ? s_Partitions.Keep(p_Mounter, s_Vehicle.Base, s_KeptParts.Select(p_P => (p_P.MaterialOf, p_P.Number)).ToList(), s_Slots.Length)
+            : null;
+        var s_Physics = s_Vehicle.Use == VehicleModelUse.Vehicle
+            ? VehiclePhysicsOf(s_Document, s_Asset, s_Vehicle, s_Havok, s_BaseData,
+                s_Kept == null ? s_Parts : WithKept(s_Parts, s_KeptParts, s_Kept.Subsets))
+            : null;
+        var s_Input = new MeshInput(s_Asset.MeshName, s_Parts.Meshes, s_Slots) { Kind = MeshKind.Composite, Places = s_Parts.Places, Kept = s_Kept?.Subsets };
 
         var s_MeshTask = Task.Run(() => Mesh(s_Input, s_Engine));
-        var s_Materials = Materials(s_Asset, p_Mounter, s_Target, s_Partitions, s_MeshTask);
+        var s_Materials = Materials(s_Asset, p_Mounter, s_Target, s_Partitions, s_MeshTask, s_Kept);
         var s_Mesh = s_MeshTask.GetAwaiter().GetResult();
-        var (s_Partition, s_Reference) = s_Partitions.Mesh(s_Asset, s_Mesh.Summary, s_Materials.Bindings, s_Base.LodGroup);
+        var (s_Partition, s_Reference) = s_Partitions.Mesh(s_Asset, s_Mesh.Summary, s_Materials.Bindings, s_Base.LodGroup, s_Kept);
         List<PartitionData> s_Outputs = [s_Partition];
-        AssetReference? s_PhysicsReference = null;
-        if (s_Physics != null)
-        {
-            (var s_PhysicsPartition, s_PhysicsReference) = s_Partitions.Physics(s_Asset, s_Physics.Resource.Name);
-            s_Outputs.Add(s_PhysicsPartition);
-        }
+        var (s_OtherPartition, s_Other) = s_Physics != null
+            ? s_Partitions.Physics(s_Asset, s_Physics.Name)
+            : s_Partitions.InsideView(s_Asset);
+        s_Outputs.Add(s_OtherPartition);
 
         var s_Report = new BuildReport("build_vehicle_model", s_Asset.Id, s_Asset.Name, s_Target)
         {
-            VehicleModel = new VehicleModelSummary(AssetIds.Bundle(s_Asset), s_Reference, s_PhysicsReference, s_Mesh.Summary.Parts)
+            VehicleModel = new VehicleModelSummary(AssetIds.Bundle(s_Asset), s_Reference, s_Physics != null ? s_Other : null, s_Physics == null ? s_Other : null, s_Mesh.Summary.Parts)
         };
-        Write(s_Report, s_Asset, p_Mounter, s_Partitions, s_Mesh, s_Materials, s_Base.LodGroup, s_Physics != null ? [s_Physics.Resource] : [], s_Outputs, p_Output);
+        Write(s_Report, s_Asset, p_Mounter, s_Partitions, s_Mesh, s_Materials, s_Base.LodGroup, s_Physics != null ? [s_Physics] : [], s_Outputs, p_Output);
         return s_Report;
     }
 
@@ -167,33 +173,53 @@ public static partial class AssetBuild
         };
     }
 
-    sealed record VehiclePhysics(ResourceData Resource, IReadOnlyList<MeshPart> Parts, IReadOnlyList<Matrix4x4> Places);
+    /// <summary>What the parts draw, where they stand, and the part of the base whose physical material each has.</summary>
+    sealed record VehicleParts(IReadOnlyList<MeshPart> Meshes, IReadOnlyList<Matrix4x4> Places, IReadOnlyList<int> Materials);
 
-    /// <summary>The physics of a vehicle, and all its parts in the order of their numbers with their places, as the mesh needs them too.</summary>
-    static VehiclePhysics VehiclePhysicsOf(AssetDocument p_Document, AssetDocument p_Asset, VehicleModelRequest p_Vehicle, IEngineMounter p_Mounter, string p_Base)
+    /// <summary>All parts of the vehicle in the order of their numbers. A number without objects is an empty part.</summary>
+    static VehicleParts NumberedParts(AssetDocument p_Asset, VehicleModelRequest p_Vehicle, IReadOnlyList<VehiclePartRequest> p_Kept,
+        IReadOnlyList<Vector3> p_BasePlaces)
     {
-        if (!p_Mounter.TryGetResource(p_Base, out var s_BaseResource))
-            throw new BuildException(BuildError.DependencyMissing, $"The physics {p_Base} is not in the mounted game.", Field: "vehicle.base");
-
-        var s_Havok = EngineInterfaceRegistry.Create<IHavokObjectModel>(p_Mounter.GetEngineType());
-        var s_Base = s_BaseResource.FirstVariant.ReadAll();
-        var s_BasePlaces = s_Havok.PartPlaces(s_Base);
-        var s_Count = System.Math.Max(s_BasePlaces.Count, p_Vehicle.Parts.Max(p_P => p_P.Number) + 1);
-        var s_Places = Enumerable.Range(0, s_Count).Select(i => Matrix4x4.CreateTranslation(s_BasePlaces.ElementAtOrDefault(i))).ToArray();
-        var s_Parts = Enumerable.Range(0, s_Count).Select(i => new MeshPart("empty/" + i, [], [], [], [], [])).ToArray();
-        var s_Materials = Enumerable.Range(0, s_Count).Select(i => i < s_BasePlaces.Count ? i : 0).ToArray();
-        List<hkpCollisionShape> s_Body = [];
+        var s_Requests = p_Vehicle.Parts.Concat(p_Kept).ToList();
+        var s_Count = System.Math.Max(p_BasePlaces.Count, s_Requests.Max(p_P => p_P.Number) + 1);
+        var s_Places = Enumerable.Range(0, s_Count).Select(i => Matrix4x4.CreateTranslation(p_BasePlaces.ElementAtOrDefault(i))).ToArray();
+        var s_Meshes = Enumerable.Range(0, s_Count).Select(i => new MeshPart("empty/" + i, [], [], [], [], [])).ToArray();
+        var s_Materials = Enumerable.Range(0, s_Count).Select(i => i < p_BasePlaces.Count ? i : 0).ToArray();
         for (var i = 0; i < p_Vehicle.Parts.Length; i++)
+            s_Meshes[p_Vehicle.Parts[i].Number] = p_Asset.Parts[i];
+
+        foreach (var s_Part in s_Requests)
         {
-            var s_Part = p_Vehicle.Parts[i];
             s_Places[s_Part.Number] = PlaceOf(s_Part);
-            s_Parts[s_Part.Number] = p_Asset.Parts[i];
-            if (s_Part.Number >= s_BasePlaces.Count)
-                s_Materials[s_Part.Number] = s_Part.MaterialOf >= 0 && s_Part.MaterialOf < s_BasePlaces.Count
+            if (s_Part.Number >= p_BasePlaces.Count)
+                s_Materials[s_Part.Number] = s_Part.MaterialOf >= 0 && s_Part.MaterialOf < p_BasePlaces.Count
                     ? s_Part.MaterialOf
                     : throw new BuildException(BuildError.InvalidInput, $"Part {s_Part.Number} takes its physical material from part {s_Part.MaterialOf}, which {p_Vehicle.Base} does not have.", Field: "vehicle.parts");
+        }
 
-            var s_Move = IntoPart(s_Part) * s_Places[s_Part.Number];
+        return new VehicleParts(s_Meshes, s_Places, s_Materials);
+    }
+
+    /// <summary>The parts with the triangles of the kept ones, which bullets hit too.</summary>
+    static VehicleParts WithKept(VehicleParts p_Parts, IReadOnlyList<VehiclePartRequest> p_Requests, IReadOnlyList<KeptSubset> p_Kept)
+    {
+        var s_Meshes = p_Parts.Meshes.ToArray();
+        foreach (var s_Part in p_Requests)
+        {
+            var (s_Positions, s_Indices) = KeptSubset.Triangles(p_Kept, s_Part.Number);
+            s_Meshes[s_Part.Number] = new MeshPart("kept/" + s_Part.Number, s_Positions, [], [], s_Indices, []);
+        }
+
+        return p_Parts with { Meshes = s_Meshes };
+    }
+
+    static ResourceData VehiclePhysicsOf(AssetDocument p_Document, AssetDocument p_Asset, VehicleModelRequest p_Vehicle, IHavokObjectModel p_Havok,
+        byte[] p_Base, VehicleParts p_Parts)
+    {
+        List<hkpCollisionShape> s_Body = [];
+        foreach (var s_Part in p_Vehicle.Parts)
+        {
+            var s_Move = IntoPart(s_Part) * p_Parts.Places[s_Part.Number];
             var s_Placement = new hkpPlacement(new Vector3(s_Move.M11, s_Move.M12, s_Move.M13), new Vector3(s_Move.M21, s_Move.M22, s_Move.M23),
                 new Vector3(s_Move.M31, s_Move.M32, s_Move.M33), s_Move.Translation);
             foreach (var s_Collider in p_Document.Colliders.Where(p_C => p_C.Kind != "mesh" && s_Part.Objects.Contains(p_C.Part)))
@@ -208,19 +234,19 @@ public static partial class AssetBuild
         if (s_Body.Count == 0)
             throw new BuildException(BuildError.InvalidInput, "The vehicle has no collision that it can drive with. Add a box, a hull or another solid shape to its body.", Field: "colliders");
 
-        var s_Hit = s_Parts.Select((p_P, i) => VehicleHitPart(p_P, s_Places[i].Translation, i, s_Materials[i])).ToList();
+        var s_Hit = p_Parts.Meshes.Select((p_P, i) => VehicleHitPart(p_P, p_Parts.Places[i].Translation, i, p_Parts.Materials[i])).ToList();
         byte[] s_Data;
         try
         {
-            s_Data = s_Havok.WriteVehicle(s_Base, s_Body, s_Hit);
+            s_Data = p_Havok.WriteVehicle(p_Base, s_Body, s_Hit);
         }
         catch (InvalidDataException s_Error)
         {
             throw new BuildException(BuildError.InvalidInput, s_Error.Message, Field: "colliders");
         }
 
-        CheckCollision(s_Havok, s_Data, [..s_Body, ..s_Hit.Select(p_P => p_P.Shape)]);
-        return new VehiclePhysics(new ResourceData(s_Havok.ResourceName(p_Asset.Name), ResourceType.HavokPhysicsData, s_Data, s_Havok.Meta(s_Data)), s_Parts, s_Places);
+        CheckCollision(p_Havok, s_Data, [..s_Body, ..s_Hit.Select(p_P => p_P.Shape)]);
+        return new ResourceData(p_Havok.ResourceName(p_Asset.Name), ResourceType.HavokPhysicsData, s_Data, p_Havok.Meta(s_Data));
     }
 
     /// <summary>A part with its triangles as what bullets hit.</summary>

@@ -3,6 +3,7 @@ using RimeLib.Content.Building;
 using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
 using RimeLib.Havok.Authoring;
+using RimeLib.Mesh.Authoring;
 
 namespace RimeLib.Toolkit.Authoring;
 
@@ -20,6 +21,12 @@ public sealed record TextureData(TextureSummary Summary, PartitionData Partition
 
 /// <summary>The skeleton and animation set partitions of an animation build, the set's bank resource and how a runtime selects its animation.</summary>
 public sealed record AnimationData(AnimationSummary Summary, PartitionData Skeleton, PartitionData Set, ResourceData Bank, RuntimeAnimation Runtime);
+
+/// <summary>
+/// Parts of a vehicle of the game that an own model also draws. The materials stay in the mesh of the game, and
+/// Dependencies are the partitions that these need.
+/// </summary>
+public abstract record KeptParts(IReadOnlyList<KeptSubset> Subsets, IReadOnlyList<ReportDependency> Dependencies);
 
 /// <summary>The bone collision and ragdoll partitions of a rig physics build, and the ragdoll resource.</summary>
 public sealed record RigPhysicsData(RigPhysicsSummary Summary, IReadOnlyList<PartitionData> Partitions, ResourceData? Ragdoll);
@@ -84,7 +91,7 @@ public interface IAssetPartitions : IEngineInterface
     ResourceData ShaderDatabase(AssetDocument p_Asset, byte[] p_Data);
 
     /// <summary>The partitions of the materials step: the private surfaces and the mesh variation database.</summary>
-    IReadOnlyList<PartitionData> Materials(AssetDocument p_Asset, IReadOnlyList<MaterialBinding> p_Materials);
+    IReadOnlyList<PartitionData> Materials(AssetDocument p_Asset, IReadOnlyList<MaterialBinding> p_Materials, KeptParts? p_Kept = null);
 
     /// <summary>The skeleton and animation set partitions of an animation build, and its bank resource.</summary>
     AnimationData Animation(AssetDocument p_Asset, AnimationBuild p_Build);
@@ -108,11 +115,21 @@ public interface IAssetPartitions : IEngineInterface
     /// </summary>
     (string Physics, ReportDependency LodGroup, IReadOnlyList<string> Bundles) VehicleBase(IEngineMounter p_Mounter, AssetTarget p_Target, string p_Name);
 
+    /// <summary>
+    /// The parts of a vehicle under the numbers that they get in the own model. Their materials follow the first p_Slots ones
+    /// of the own model. Name is the partition of the blueprint.
+    /// </summary>
+    KeptParts Keep(IEngineMounter p_Mounter, string p_Name, IReadOnlyList<(int Part, int Number)> p_Parts, int p_Slots);
+
     /// <summary>The HavokAsset that names a physics resource, for a record that refers to it.</summary>
     (PartitionData Partition, AssetReference Reference) Physics(AssetDocument p_Asset, string p_Resource);
 
+    /// <summary>The blueprint with which a vehicle refers to the mesh of its inside view.</summary>
+    (PartitionData Partition, AssetReference Reference) InsideView(AssetDocument p_Asset);
+
     /// <summary>The mesh asset with its materials alone, for a record that refers to the mesh.</summary>
-    (PartitionData Partition, AssetReference Reference) Mesh(AssetDocument p_Asset, MeshSummary p_Mesh, IReadOnlyList<MaterialBinding> p_Materials, ReportDependency p_LodGroup);
+    (PartitionData Partition, AssetReference Reference) Mesh(AssetDocument p_Asset, MeshSummary p_Mesh, IReadOnlyList<MaterialBinding> p_Materials, ReportDependency p_LodGroup,
+        KeptParts? p_Kept = null);
 
     /// <summary>The animation package asset that names a bank of a bundle, and the bank itself. Id names the partition.</summary>
     (PartitionData Partition, AssetReference Reference, ResourceData Bank) AnimationPackage(string p_Id, string p_Name, byte[] p_Bank);

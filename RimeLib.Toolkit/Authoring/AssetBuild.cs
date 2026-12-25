@@ -21,7 +21,8 @@ public static partial class AssetBuild
     sealed record MeshResult(MeshSetPayload Payload, MeshSummary Summary);
 
     sealed record MaterialsResult(IReadOnlyList<MaterialBinding> Bindings, IReadOnlyList<PartitionData> Partitions,
-        IReadOnlyList<ResourceData> Resources, IReadOnlyList<ChunkData> Chunks, IReadOnlyList<SurfaceTemplate> Templates);
+        IReadOnlyList<ResourceData> Resources, IReadOnlyList<ChunkData> Chunks, IReadOnlyList<SurfaceTemplate> Templates,
+        IReadOnlyList<ReportDependency> Kept);
 
     sealed record PhysicsResult(ResourceData Resource, PhysicsSummary Summary);
 
@@ -179,7 +180,7 @@ public static partial class AssetBuild
 
     /// <summary>The binding of every material slot, in slot order, and the outputs of the private surfaces.</summary>
     static MaterialsResult Materials(AssetDocument p_Asset, IEngineMounter p_Mounter, AssetTarget p_Target, IAssetPartitions p_Partitions,
-        Task<MeshResult> p_Mesh)
+        Task<MeshResult> p_Mesh, KeptParts? p_Kept = null)
     {
         var s_Codec = EngineInterfaceRegistry.Create<ISurfaceCodec>(p_Mounter.GetEngineType());
         var s_Private = p_Asset.Materials.Where(p_M => p_Target.Override("surface/" + p_M.Id) == null).ToList();
@@ -187,7 +188,8 @@ public static partial class AssetBuild
         // The images, the mesh and the shader database take most of the time, so they are made side by side, each image once.
         var s_TextureTasks = s_Private.Where(p_M => p_M.Texture != null)
             .DistinctBy(p_M => p_M.Texture).ToDictionary(p_M => p_M.Texture!, p_M => Task.Run(() => Texture(p_Asset, p_Partitions, p_M)));
-        var s_Declarations = p_Mesh.GetAwaiter().GetResult().Summary.Declarations;
+        // The subsets of kept parts are the last ones, and the game has their surfaces.
+        var s_Declarations = p_Mesh.GetAwaiter().GetResult().Summary.Declarations[..^(p_Kept?.Subsets.Count ?? 0)];
         var s_SurfacesTask = s_Private.Count > 0 ? Task.Run(() => BuildPrivateSurfaces(p_Asset, p_Mounter, p_Target, s_Private, s_Declarations)) : null;
 
         var s_Bindings = new List<MaterialBinding>();
@@ -241,8 +243,8 @@ public static partial class AssetBuild
             s_Templates.AddRange(s_Surfaces.Templates);
         }
 
-        List<PartitionData> s_MaterialPartitions = [..p_Partitions.Materials(p_Asset, s_Bindings), ..s_Textures.Values.Select(p_T => p_T.Partition)];
-        return new MaterialsResult(s_Bindings, s_MaterialPartitions, s_Resources, s_Textures.Values.Select(p_T => p_T.Chunk).ToList(), s_Templates);
+        List<PartitionData> s_MaterialPartitions = [..p_Partitions.Materials(p_Asset, s_Bindings, p_Kept), ..s_Textures.Values.Select(p_T => p_T.Partition)];
+        return new MaterialsResult(s_Bindings, s_MaterialPartitions, s_Resources, s_Textures.Values.Select(p_T => p_T.Chunk).ToList(), s_Templates, p_Kept?.Dependencies ?? []);
     }
 
     /// <summary>The effective color of a slot with four values.</summary>
@@ -519,12 +521,12 @@ public static partial class AssetBuild
         p_Report.Mesh = p_Mesh.Summary;
         p_Report.Materials.AddRange(p_Materials.Bindings);
         p_Report.Templates.AddRange(p_Materials.Templates);
-        p_Report.Dependencies.AddRange([p_LodGroup, ..p_Materials.Bindings.Where(p_B => !p_B.Private).Select(p_B => p_B.Surface)]);
+        p_Report.Dependencies.AddRange([p_LodGroup, ..p_Materials.Bindings.Where(p_B => !p_B.Private).Select(p_B => p_B.Surface), ..p_Materials.Kept]);
 
         var (s_File, s_Warnings) = WriteVerified(p_Mounter, s_Bundle, s_BundleName, p_Output, p_Path =>
             p_Partitions.Verify(p_Path, s_Bundle, p_Report.Physics, p_Report.RigPhysics, p_Report.Animation,
                 p_Materials.Bindings.Where(p_B => p_B.Texture != null).Select(p_B => p_B.Texture!).ToList(),
-                [p_LodGroup, ..p_Materials.Bindings.Select(p_B => p_B.Surface)]));
+                [p_LodGroup, ..p_Materials.Bindings.Select(p_B => p_B.Surface), ..p_Materials.Kept]));
         p_Report.Warnings.AddRange(s_Warnings);
         p_Report.Warnings.AddRange(LargeTextures(p_Materials.Bindings));
         p_Report.Files.AddRange([s_File + ".sb", s_File + ".toc"]);

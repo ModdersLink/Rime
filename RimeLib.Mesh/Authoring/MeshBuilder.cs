@@ -54,6 +54,7 @@ public static class MeshBuilder
 
         var s_Faces = new List<Face>();
         var s_PartBounds = new List<Vector4>();
+        var s_KeptPoints = (p_Input.Kept ?? []).SelectMany(p_Kept => p_Kept.Points).ToLookup(p_Point => p_Point.Part, p_Point => p_Point.Point);
         for (var p = 0; p < p_Input.Parts.Count; p++)
         {
             var s_Part = p_Input.Parts[p];
@@ -64,14 +65,15 @@ public static class MeshBuilder
             {
                 var s_Lower = new Vector3(float.MaxValue);
                 var s_Upper = new Vector3(float.MinValue);
-                for (var i = 0; i < s_Part.Positions.Length / 3; i++)
+                var s_Points = Enumerable.Range(0, s_Part.Positions.Length / 3).Select(i => Point(s_Part.Positions, i))
+                    .Concat(s_KeptPoints[p]).ToList();
+                foreach (var s_Point in s_Points)
                 {
-                    var s_Point = Point(s_Part.Positions, i);
                     s_Lower = Vector3.Min(s_Lower, s_Point);
                     s_Upper = Vector3.Max(s_Upper, s_Point);
                 }
 
-                if (s_Part.Positions.Length == 0)
+                if (s_Points.Count == 0)
                     s_Lower = s_Upper = Vector3.Zero;
                 s_PartBounds.Add(new Vector4(s_Lower, 0));
                 s_PartBounds.Add(new Vector4(s_Upper, 0));
@@ -154,10 +156,37 @@ public static class MeshBuilder
             s_Geometry.Add(s_Vertices.ToData(p_Input.SlotNames[s_Draw.Slot], (uint)s_Draw.Slot));
         }
 
+        var s_Drawn = Enumerable.Range(0, s_Subsets.Count).Select(i => checked((byte)i)).ToArray();
+        // Opaque and z-only, or transparent. Shadow maps draw only the z-only category.
+        List<byte>[] s_Categories = p_Input.IsReticle ? [[], [..s_Drawn], [], []] : [[..s_Drawn], [], [], [..s_Drawn]];
+        foreach (var s_Kept in p_Input.Kept ?? [])
+        {
+            foreach (var s_Category in s_Kept.Categories)
+                s_Categories[s_Category].Add(checked((byte)s_Subsets.Count));
+
+            var s_Mask = new byte[s_MaskSize];
+            foreach (var (s_Part, s_Point) in s_Kept.Points)
+            {
+                var s_InModel = p_Input.Places is { } s_Places ? Vector3.Transform(s_Point, s_Places[s_Part]) : s_Point;
+                s_Mask[s_Part / 8] |= (byte)(1 << (s_Part % 8));
+                s_Min = Vector3.Min(s_Min, s_InModel);
+                s_Max = Vector3.Max(s_Max, s_InModel);
+            }
+
+            s_PartMasks.AddRange(s_Mask);
+            s_Subsets.Add(s_Kept.Layout with
+            {
+                MaterialIndex = (uint)s_Kept.Slot,
+                PrimitiveCount = (uint)s_Kept.Geometry.Indices.Length / 3,
+                BoneCount = checked((byte)s_Parts!.Length),
+                BoneIndices = s_Parts
+            });
+            s_Geometry.Add(s_Kept.Geometry);
+        }
+
         var s_Bones = s_Skinned
             ? s_Subsets.SelectMany(p_Subset => p_Subset.BoneIndices!).Distinct().Order().Select(i => (uint)i).ToArray()
             : [];
-        var s_Drawn = Enumerable.Range(0, s_Subsets.Count).Select(i => checked((byte)i)).ToArray();
         var s_Name = p_Input.Name;
         var s_LodName = s_Name + "_lod0";
         var (s_Lod, s_Data) = MeshGeometry.Encode(new MeshLodModel
@@ -175,8 +204,7 @@ public static class MeshBuilder
             Flags = MeshFlags.IsBaseLod,
             IndexSize = s_Geometry.Max(p_Subset => p_Subset.VertexCount) <= 65536 ? 2 : 4,
             Subsets = s_Subsets,
-            // Opaque and z-only, or transparent. Shadow maps draw only the z-only category.
-            CategorySubsetIndices = p_Input.IsReticle ? [[], s_Drawn, [], []] : [s_Drawn, [], [], s_Drawn]
+            CategorySubsetIndices = s_Categories.Select(p_Category => p_Category.ToArray()).ToArray()
         }, s_Geometry);
         return new MeshSetModel
         {

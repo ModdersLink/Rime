@@ -222,10 +222,10 @@ public sealed record RuntimeSummary(string Bundle, AssetReference Blueprint, Run
 public sealed record WeaponModelSummary(string Bundle, AssetReference Mesh, string[] Joints, float[]? Place);
 
 /// <summary>
-/// The bundle of a vehicle model, the mesh asset and the HavokAsset that the records of the vehicle refer to, and how many
-/// parts both have. A model for the inside has no physics and no parts.
+/// The bundle of a vehicle model, the mesh asset and the HavokAsset that the records of the vehicle refer to, the blueprint
+/// of the mesh of an inside view, which has no physics, and how many parts the model has.
 /// </summary>
-public sealed record VehicleModelSummary(string Bundle, AssetReference Mesh, AssetReference? Physics, int Parts);
+public sealed record VehicleModelSummary(string Bundle, AssetReference Mesh, AssetReference? Physics, AssetReference? Inside, int Parts);
 
 /// <summary>
 /// The result of a build step. Kept in memory between the steps of a whole build and written as build.json only by

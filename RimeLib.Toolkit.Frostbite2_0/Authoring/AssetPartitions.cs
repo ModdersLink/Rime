@@ -15,6 +15,8 @@ using RimeLib.Havok.Authoring;
 using RimeLib.Havok.Frostbite2_0;
 using RimeLib.IO;
 using RimeLib.IO.Conversion;
+using RimeLib.Mesh;
+using RimeLib.Mesh.Authoring;
 using RimeLib.Mesh.Frostbite2_0;
 using RimeLib.Mesh.Sets;
 using RimeLib.Serialization;
@@ -110,6 +112,50 @@ public class AssetPartitions : IAssetPartitions
 
     static CtrRefBase MeshOf(GamePhysicsEntityData p_Entity) =>
         p_Entity is VehicleEntityData s_Vehicle ? s_Vehicle.Mesh : ((BangerEntityData)p_Entity).Mesh;
+
+    /// <summary>Materials has for each kept slot the material of the game and what the level gives to it.</summary>
+    sealed record VehicleKeptParts(IReadOnlyList<KeptSubset> Subsets, IReadOnlyList<ReportDependency> Dependencies,
+        IReadOnlyList<(CtrRef<MeshMaterial> Material, MeshVariationDatabaseMaterial Row)> Materials) : KeptParts(Subsets, Dependencies);
+
+    public KeptParts Keep(IEngineMounter p_Mounter, string p_Name, IReadOnlyList<(int Part, int Number)> p_Parts, int p_Slots)
+    {
+        var (s_Partition, s_Entity, s_Mesh) = VehicleRecords(p_Mounter, p_Name);
+        var s_Reference = MeshOf(s_Entity);
+        WeaponReferenceExporter.MountChunks(p_Mounter);
+        if (!p_Mounter.TryGetResource(s_Mesh.Name, out var s_Resource))
+            throw MissingInVehicle(p_Name, "model");
+
+        var s_Model = EngineInterfaceRegistry.Create<IMeshSetCodec>(EngineType.Frostbite2_0).Decode(MeshSetPayload.Read(s_Resource.FirstVariant));
+        var s_Subsets = KeptSubset.Of(s_Model, MeshExporter.FirstLod(s_Model, p_Mounter) ?? throw MissingInVehicle(p_Name, "model"), p_Parts, p_Slots);
+
+        var s_Entry = VariationOf(p_Mounter, s_Partition, s_Reference) ?? throw MissingInVehicle(p_Name, "materials");
+        var s_Materials = s_Subsets.DistinctBy(p_K => p_K.Slot).OrderBy(p_K => p_K.Slot)
+            .Select(p_K => (s_Mesh.Materials[p_K.Material], s_Entry.Materials[p_K.Material])).ToList();
+        var s_Imports = s_Materials.SelectMany(p_M => p_M.Item2.TextureParameters.Select(p_T => p_T.Value.PartitionGuid)
+            .Append(p_M.Item2.MaterialVariation.PartitionGuid).Append(p_M.Item1.PartitionGuid)).OfType<GUID>().Distinct();
+        return new VehicleKeptParts(s_Subsets, s_Imports.Select(p_I => KeptDependency(p_Mounter, p_I)).OfType<ReportDependency>().ToList(), s_Materials);
+    }
+
+    /// <summary>
+    /// What the game gives to the materials of the plain mesh. Every bundle that has the mesh says the same, so the ones with
+    /// the vehicle are only the first to look at.
+    /// </summary>
+    static MeshVariationDatabaseEntry? VariationOf(IEngineMounter p_Mounter, IMountedObject p_Vehicle, CtrRefBase p_Mesh)
+    {
+        var s_Bundles = p_Vehicle.Variants.Select(p_V => p_V.GetContainedBundle()?.ToLowerInvariant()).ToHashSet();
+        using var s_Reader = new EbxReader();
+        return p_Mounter.GetPartitions().Where(p_P => p_P.Key.EndsWith("/meshvariationdb_win32", StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(p_P => p_P.Value.Variants.Any(p_V => s_Bundles.Contains(p_V.GetContainedBundle()?.ToLowerInvariant())))
+            .Where(p_P => EbxReader.ReadPartitionImports(p_P.Value.FirstVariant).Imports.Contains(p_Mesh.PartitionGuid))
+            .SelectMany(p_P => s_Reader.ParsePartition(p_P.Value.OriginalName, p_P.Value.FirstVariant).Instances.OfType<MeshVariationDatabaseEntry>())
+            .FirstOrDefault(p_E => p_E.VariationAssetNameHash == 0 && p_E.Mesh.PartitionGuid == p_Mesh.PartitionGuid && p_E.Mesh.InstanceId == p_Mesh.InstanceId);
+    }
+
+    static ReportDependency? KeptDependency(IEngineMounter p_Mounter, GUID p_Partition) =>
+        p_Mounter.TryGetPartitionByGuid(p_Partition, out var s_Name, out var s_Object)
+            ? new ReportDependency("kept", null, s_Object.OriginalName, s_Object.FirstVariant.GetContainedSuperbundle(), s_Object.FirstVariant.GetContainedBundle() ?? "",
+                new Guid(p_Partition.Id), Guid.Empty, "part of the stock vehicle")
+            : null;
 
     public WeaponSkeleton WeaponSkeleton(IEngineMounter p_Mounter)
     {
@@ -607,7 +653,7 @@ public class AssetPartitions : IAssetPartitions
                 [p_B.CapsuleOffset.x, p_B.CapsuleOffset.y, p_B.CapsuleOffset.z], p_B.CapsuleLength, p_B.CapsuleRadius)).ToArray());
     }
 
-    public IReadOnlyList<PartitionData> Materials(AssetDocument p_Asset, IReadOnlyList<MaterialBinding> p_Materials)
+    public IReadOnlyList<PartitionData> Materials(AssetDocument p_Asset, IReadOnlyList<MaterialBinding> p_Materials, KeptParts? p_Kept = null)
     {
         var s_Result = new List<PartitionData>();
         foreach (var s_Binding in p_Materials.Where(p_B => p_B.Private))
@@ -649,6 +695,7 @@ public class AssetPartitions : IAssetPartitions
             s_Entry.Materials.Add(s_Row);
         }
 
+        s_Entry.Materials.AddRange((p_Kept as VehicleKeptParts)?.Materials.Select(p_M => p_M.Row) ?? []);
         s_Result.Add(Encode(s_Partition));
         return s_Result;
     }
@@ -669,9 +716,9 @@ public class AssetPartitions : IAssetPartitions
     }
 
     public (PartitionData Partition, AssetReference Reference) Mesh(AssetDocument p_Asset, MeshSummary p_Mesh, IReadOnlyList<MaterialBinding> p_Materials,
-        ReportDependency p_LodGroup)
+        ReportDependency p_LodGroup, KeptParts? p_Kept = null)
     {
-        var s_Partition = MeshPartition(p_Asset, p_Mesh, p_Materials, p_LodGroup);
+        var s_Partition = MeshPartition(p_Asset, p_Mesh, p_Materials, p_LodGroup, p_Kept);
         return (Encode(s_Partition), ReferenceOf(s_Partition));
     }
 
@@ -681,8 +728,22 @@ public class AssetPartitions : IAssetPartitions
         return (Encode(s_Partition), ReferenceOf(s_Partition));
     }
 
+    public (PartitionData Partition, AssetReference Reference) InsideView(AssetDocument p_Asset)
+    {
+        var s_Partition = new DatabasePartition
+        {
+            Name = p_Asset.Name.ToLowerInvariant(),
+            PartitionGuid = Id(p_Asset, "model"),
+            PrimaryInstanceGuid = Id(p_Asset, "blueprint")
+        };
+        var s_Entity = Id(p_Asset, "entity");
+        s_Partition.InstanceMap.Add(s_Partition.PrimaryInstanceGuid, new ObjectBlueprint { Name = p_Asset.Name, Object = new(s_Partition.PartitionGuid, s_Entity) });
+        s_Partition.InstanceMap.Add(s_Entity, new MeshProxyEntityData { Mesh = new(Id(p_Asset, "mesh"), Id(p_Asset, "rigid")), Transform = Identity() });
+        return (Encode(s_Partition), ReferenceOf(s_Partition));
+    }
+
     static DatabasePartition MeshPartition(AssetDocument p_Asset, MeshSummary p_Mesh, IReadOnlyList<MaterialBinding> p_Materials,
-        ReportDependency p_LodGroup)
+        ReportDependency p_LodGroup, KeptParts? p_Kept = null)
     {
         var s_Partition = new DatabasePartition
         {
@@ -721,6 +782,7 @@ public class AssetPartitions : IAssetPartitions
             s_Mesh.Materials.Add(new CtrRef<MeshMaterial>(s_Partition.PartitionGuid, s_Id));
         }
 
+        s_Mesh.Materials.AddRange((p_Kept as VehicleKeptParts)?.Materials.Select(p_M => p_M.Material) ?? []);
         return s_Partition;
     }
 
@@ -921,7 +983,7 @@ public class AssetPartitions : IAssetPartitions
         if (!Matches(p_Mesh.LodGroup, "lodGroup"))
             throw new BuildException(BuildError.ReadbackFailed, $"Mesh {p_Mesh.Name} references another level of detail group than the resolved one.");
 
-        foreach (var s_Ref in p_Mesh.Materials)
+        foreach (var s_Ref in p_Mesh.Materials.Where(p_M => !p_Dependencies.Any(p_D => p_D.Role == "kept" && p_M.PartitionGuid.ToString() == p_D.Partition.ToString("D"))))
         {
             var s_Material = (MeshMaterial)p_Partition.InstanceMap[new GUID(s_Ref.InstanceId.ToString()!)];
             if (!p_Dependencies.Any(p_D => p_D.Role.StartsWith("surface/") && Matches(s_Material.Shader.Shader, p_D.Role)))
@@ -1136,7 +1198,8 @@ public class AssetPartitions : IAssetPartitions
             s_Imports.Add((s_Partition.Name, EbxReader.ReadPartitionImports(s_Variant).Imports.Select(p_G => new Guid(p_G.Id)).ToList()));
             if (s_Decoded.PrimaryInstanceCtr is MeshAsset s_MeshAsset)
                 CheckMeshReferences(s_MeshAsset, s_Decoded, p_References);
-            if (s_Decoded.PrimaryInstanceCtr is Blueprint s_Blueprint)
+            // The blueprint of an inside view only refers to the mesh.
+            if (s_Decoded.PrimaryInstanceCtr is Blueprint s_Blueprint && !s_Decoded.Instances.OfType<MeshProxyEntityData>().Any())
                 CheckBlueprint(s_Blueprint, s_Decoded, p_Physics, p_Animation);
             if (s_Decoded.PrimaryInstanceCtr is RagdollAsset s_Ragdoll && s_Ragdoll.Name != p_Rig?.Ragdoll?.Resource)
                 throw new BuildException(BuildError.ReadbackFailed, $"Ragdoll asset {s_Ragdoll.Name} names no ragdoll resource of the asset.");
