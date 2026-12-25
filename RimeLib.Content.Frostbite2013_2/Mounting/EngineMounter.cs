@@ -319,6 +319,7 @@ public class EngineMounter : IEngineMounter
             var s_Pending = new List<(IObjectVariant Variant, string Name)>();
             while (m_PendingPartitionGuids.TryDequeue(out var s_Entry))
                 s_Pending.Add(s_Entry);
+            s_Pending = s_Pending.OrderBy(p_P => SuperbundleIndex(p_P.Variant)).ToList();
 
             // One read per partition (a partition ships in many bundles, every copy with the same header): the cas
             // copy where there is one, read directly rather than replayed from a patched superbundle. Kept in mount

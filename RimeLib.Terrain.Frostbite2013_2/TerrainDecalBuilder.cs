@@ -578,7 +578,7 @@ namespace RimeLib.Terrain.Frostbite2013_2
                 double RefAngle(int p_Index)
                 {
                     var s_Dir = Normal(p_Points[p_Index].Pos - O.Pos);
-                    return System.Math.Atan2(s_Dir.Y, s_Dir.X) + System.Math.PI;
+                    return RimeLib.Math.StableMath.Atan2(s_Dir.Y, s_Dir.X) + System.Math.PI;
                 }
                 s_Peers.Sort((a, b) => RefAngle(b).CompareTo(RefAngle(a)));
 

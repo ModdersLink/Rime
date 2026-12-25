@@ -275,8 +275,8 @@ public static class GraphEvaluator
                 "round_pi" => R(MathF.Ceiling(Fa(0))),
                 "round_ne" => R(MathF.Round(Fa(0), MidpointRounding.ToEven)),
                 "round_z" => R(MathF.Truncate(Fa(0))),
-                "exp" => R(MathF.Pow(2f, Fa(0))),
-                "log" => R(MathF.Log2(Fa(0))),
+                "exp" => R((float)RimeLib.Math.StableMath.Exp2(Fa(0))),
+                "log" => R((float)RimeLib.Math.StableMath.Log2(Fa(0))),
                 "dp2" => R(Dot(2)),
                 "dp3" => R(Dot(3)),
                 "dp4" => R(Dot(4)),
@@ -317,7 +317,7 @@ public static class GraphEvaluator
                 "ftou" => ToUint(Fa(0)),
                 "itof" => R(Ia(0)),
                 "utof" => R(Ua(0)),
-                "sincos" => R(p_Node.Result == 0 ? MathF.Sin(Fa(0)) : MathF.Cos(Fa(0))),
+                "sincos" => R(p_Node.Result == 0 ? (float)RimeLib.Math.StableMath.Sin(Fa(0)) : (float)RimeLib.Math.StableMath.Cos(Fa(0))),
                 "f32tof16" => BitConverter.HalfToUInt16Bits((Half)Fa(0)),
                 "f16tof32" => R((float)BitConverter.UInt16BitsToHalf((ushort)Ua(0))),
                 "countbits" => (uint)BitOperations.PopCount(Ua(0)),
@@ -387,7 +387,7 @@ public static class GraphEvaluator
             {
                 var s_Coordinate = Pin(p_Node, "coordinate")!;
                 var s_Sum = s_Phase + Enumerable.Range(0, s_Coordinate.Sources.Count).Sum(k => (1.3f + 0.7f * k) * Float(s_Coordinate, k));
-                s_Texel = Enumerable.Range(0, 4).Select(c => 0.5f + 0.25f * MathF.Sin(s_Sum + 1.9f * c)).ToArray();
+                s_Texel = Enumerable.Range(0, 4).Select(c => 0.5f + 0.25f * (float)RimeLib.Math.StableMath.Sin(s_Sum + 1.9f * c)).ToArray();
                 if (p_Node.Opcode is "sample_c" or "sample_c_lz")
                     s_Texel = Enumerable.Repeat(s_Texel[0], 4).ToArray();
             }
