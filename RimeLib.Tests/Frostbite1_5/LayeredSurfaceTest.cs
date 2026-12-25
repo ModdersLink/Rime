@@ -126,6 +126,35 @@ public class LayeredSurfaceTest
     }
 
     [Fact]
+    public void ThePicturesNextToThatOfAModelDoNotTintIt()
+    {
+        // A narrow strip of a sheet of pictures, with bright blue ones on both sides, in a texel of the texture that covers the wall.
+        const int c_Strip = c_Size / 32, c_From = c_Size / 2;
+        const float c_Grey = 0.4f;
+        var s_Textures = new Dictionary<string, (TextureImage?, Vector4)>
+        {
+            ["house/mask"] = Picture(false, (x, _) => new Vector4(0.5f, x < c_Size * 3 / 4 ? 0 : 1, 0.2f, 1)),
+            ["shared/plaster"] = Picture(true, (x, _) => x is >= c_From and < c_From + c_Strip ? new Vector4(s_Brick, c_Grey / 2) : new Vector4(0, 0, 1, 0)),
+            [c_Relief] = (null, Vector4.Zero)
+        };
+        var s_Pass = Pass(p_HasMask: true);
+        Vector2[] s_Corners = [Vector2.Zero, Vector2.UnitX, Vector2.One, Vector2.UnitY];
+        var s_Geometry = new SurfaceGeometry(s_Corners.Select(p_C => new Vector3(p_C * c_Wall, 0)).ToArray(),
+            [(0, false, s_Corners), (8, false, s_Corners.Select(p_C => new Vector2(0.5f + p_C.X * c_Strip / c_Size, p_C.Y * 128)).ToArray())], [0, 1, 2, 0, 2, 3], 2);
+        var s_Surface = LayeredSurface.Create(s_Pass, new PassRun(s_Pass, p_Register => s_Textures[s_Pass.Textures[p_Register]].Item2), p_Name => s_Textures[p_Name], s_Geometry, (1, Vector3.One));
+        Assert.NotNull(s_Surface);
+        Assert.Null(s_Surface.Detail);
+
+        s_Surface.Add(s_Geometry);
+        var s_Cover = TextureTexels.Decode(new CoverSheets([s_Surface])[s_Surface], 0)!;
+        float Mean(int p_Channel) => Enumerable.Range(0, s_Cover.Length / 4).Average(i => MaterialReader.Linear(s_Cover[4 * i + p_Channel] / 255f));
+        var s_Seen = 0.75f * new Vector3(c_Grey) + 0.25f * s_Brick;
+        Assert.InRange(Mean(0) / s_Seen.X, 0.9f, 1.1f);
+        Assert.InRange(Mean(1) / s_Seen.Y, 0.9f, 1.1f);
+        Assert.InRange(Mean(2) / s_Seen.Z, 0.9f, 1.2f);
+    }
+
+    [Fact]
     public void AMaskIsPaintedWithTheColoursThatTheShaderMakesOfIt()
     {
         const float c_Alpha = 0.6f;

@@ -56,8 +56,14 @@ internal sealed class LayeredSurface
     /// <summary>The square root of how much of a texture a square metre takes, by the register of the texture.</summary>
     private readonly Dictionary<int, float> m_Densities = [];
 
+    /// <summary>The registers of the textures of which the model has only a part, as of a sheet of pictures. The mip levels of such a one mix them.</summary>
+    private readonly HashSet<int> m_Sheets = [];
+
     /// <summary>The part of the surface that has the relief of a texture of normals, by the register of the texture.</summary>
     private readonly Dictionary<int, float> m_Reliefs = [];
+
+    /// <summary>What the colours of the texture that covers the model are multiplied by for the mean of the surface as it is seen from close by.</summary>
+    private Vector3 m_Correction = s_One;
 
     private readonly List<(Vector4[] Inputs, Vector2 A, Vector2 B, Vector2 C)> m_Triangles = [];
     private float m_Density;
@@ -141,7 +147,7 @@ internal sealed class LayeredSurface
     /// </summary>
     private bool FindMain(SurfaceGeometry p_Geometry)
     {
-        const float c_Close = 1.6f;
+        const float c_Close = 1.6f, c_Sheet = 0.5f;
         var s_Area = Triangles(p_Geometry).Sum(p_T => Area(p_Geometry, p_T));
         if (!(s_Area > 0))
             return false;
@@ -156,8 +162,11 @@ internal sealed class LayeredSurface
 
             var s_Taken = Triangles(p_Geometry).Sum(p_T => MathF.Abs(Cross(s_Points[p_T.B] - s_Points[p_T.A], s_Points[p_T.C] - s_Points[p_T.A])) / 2);
             m_Densities[s_Register] = MathF.Sqrt(s_Taken / s_Area);
+            var (s_Overlap, s_Part) = Cover(Triangles(p_Geometry).Select(p_T => (s_Points[p_T.A], s_Points[p_T.B], s_Points[p_T.C])));
+            if (s_Part < c_Sheet)
+                m_Sheets.Add(s_Register);
             if (s_Taken > 0 && m_Run.Influence(s_Register).Color > c_Influence)
-                s_Maps.Add((s_Map, m_Densities[s_Register], Overlap(Triangles(p_Geometry).Select(p_T => (s_Points[p_T.A], s_Points[p_T.B], s_Points[p_T.C])))));
+                s_Maps.Add((s_Map, m_Densities[s_Register], s_Overlap));
         }
 
         if (s_Maps.Count == 0)
@@ -165,11 +174,12 @@ internal sealed class LayeredSurface
 
         var s_Least = s_Maps.Min(p_M => p_M.Overlap);
         (MainMap, m_Density, _) = s_Maps.Where(p_M => p_M.Overlap <= c_Close * s_Least).MinBy(p_M => p_M.Density);
+        m_Sheets.RemoveWhere(p_Register => m_Run.Map(p_Register) == MainMap);
         return true;
     }
 
-    /// <summary>How many triangles lie on a place of a texture that has any.</summary>
-    private static float Overlap(IEnumerable<(Vector2 A, Vector2 B, Vector2 C)> p_Triangles)
+    /// <summary>How many triangles lie on a place of a texture that has any, and the part of the texture that has.</summary>
+    private static (float Overlap, float Part) Cover(IEnumerable<(Vector2 A, Vector2 B, Vector2 C)> p_Triangles)
     {
         const int c_Size = 64;
         var (s_Hits, s_Covered) = (0L, new bool[c_Size * c_Size]);
@@ -182,7 +192,8 @@ internal sealed class LayeredSurface
             }
         }
 
-        return (float)s_Hits / System.Math.Max(1, s_Covered.Count(p_C => p_C));
+        var s_Count = s_Covered.Count(p_C => p_C);
+        return ((float)s_Hits / System.Math.Max(1, s_Count), (float)s_Count / s_Covered.Length);
     }
 
     private static int Wrap(int p_Value, int p_Size) => (p_Value % p_Size + p_Size) % p_Size;
@@ -241,6 +252,9 @@ internal sealed class LayeredSurface
             return u + v > 1 ? new Vector3(u + v - 1, 1 - u, 1 - v) : new Vector3(1 - u - v, u, v);
         }
 
+        var s_Inputs = new Dictionary<int, Vector4[]>();
+        Vector4[] Inputs(int p_V) => s_Inputs.TryGetValue(p_V, out var s_Known) ? s_Known : s_Inputs[p_V] = m_Run.Interpolants(Vertex(p_Geometry, p_V));
+
         // What the coarse textures do is for the other texture to have, so they stay as they are in the middle of the place.
         var (s_Pixel, s_Held) = (new Pixel(this, c_PointSize), new Pixel(this, c_PointSize, p_Holds: true));
         var s_Candidates = Candidates().ToList();
@@ -256,7 +270,7 @@ internal sealed class LayeredSurface
         {
             var s_Found = Array.BinarySearch(s_Areas, s_Random.NextSingle() * s_Sum);
             var (a, b, c) = s_Triangles[System.Math.Min(s_Found < 0 ? ~s_Found : s_Found, s_Triangles.Count - 1)];
-            var s_Corners = new[] { a, b, c }.SelectMany(p_V => m_Run.Interpolants(Vertex(p_Geometry, p_V))).ToArray();
+            var s_Corners = new[] { a, b, c }.SelectMany(Inputs).ToArray();
             var s_Turned = s_Placed == null ? [] : new[] { a, b, c }.SelectMany(p_V => s_Placed.Interpolants(Vertex(p_Geometry, p_V))).ToArray();
             Vector3 Point(Vector3 p_Shares) => p_Geometry.Positions[a] * p_Shares.X + p_Geometry.Positions[b] * p_Shares.Y + p_Geometry.Positions[c] * p_Shares.Z;
             var s_Middle = Shares();
@@ -303,8 +317,30 @@ internal sealed class LayeredSurface
         var s_Best = Enumerable.Range(0, s_Candidates.Count).OrderBy(k => s_Roots[k]).FirstOrDefault(-1);
         if (Lift == 0 && s_Best >= 0 && s_Roots[s_Best] <= c_Gain * s_Roots[^1])
             Detail = s_Candidates[s_Best];
+        if (Lift == 0)
+            m_Correction = Correction();
         Error = (s_Off / s_All, Detail == null ? s_Errors[^1] : s_Errors[s_Best]);
         return Error.Single > c_Tolerance;
+
+        // What a shader makes of coarse texels is not the mean of what it makes of the fine ones, as where letters are cut out of their own texture.
+        Vector3 Correction()
+        {
+            const int c_Count = 4096;
+            const float c_Most = 4, c_Black = 1e-4f;
+            var (s_Near, s_Far) = (new Pixel(this, 0), new Pixel(this, 1 / (Size * m_Density)));
+            var (s_Seen, s_Drawn) = (Vector3.Zero, Vector3.Zero);
+            for (var i = 0; i < c_Count; i++)
+            {
+                var s_Found = Array.BinarySearch(s_Areas, s_Random.NextSingle() * s_Sum);
+                var (a, b, c) = s_Triangles[System.Math.Min(s_Found < 0 ? ~s_Found : s_Found, s_Triangles.Count - 1)];
+                var s_Corners = new[] { a, b, c }.SelectMany(Inputs).ToArray();
+                var s_At = Shares();
+                s_Seen += s_Near.Shade(s_Corners, s_At);
+                s_Drawn += s_Far.Shade(s_Corners, s_At);
+            }
+
+            return Vector3.Clamp((s_Seen / c_Count + new Vector3(c_Black)) / (s_Drawn / c_Count + new Vector3(c_Black)), new Vector3(1 / c_Most), new Vector3(c_Most));
+        }
     }
 
     /// <summary>The colours of each texture with a place on the vertices, and each of its channels that is no part of a colour.</summary>
@@ -353,7 +389,7 @@ internal sealed class LayeredSurface
         var (s_Color, s_Detail) = (Vector3.Zero, Vector3.Zero);
         foreach (var (s_Triangle, s_Shares) in p_Texel)
         {
-            s_Color += p_Pixel.Shade(m_Triangles[s_Triangle].Inputs, s_Shares) + new Vector3(Lift);
+            s_Color += m_Correction * p_Pixel.Shade(m_Triangles[s_Triangle].Inputs, s_Shares) + new Vector3(Lift);
             s_Detail += Detail == null ? new Vector3(c_Neutral) : p_Pixel.Texel(Detail) * Scale(Detail);
         }
 
@@ -448,7 +484,7 @@ internal sealed class LayeredSurface
                     m_Held |= 1u << s_Register;
                 var s_Density = p_Surface.m_Densities.GetValueOrDefault(s_Register, p_Surface.m_Density);
                 var s_Level = StableMath.Log2(System.Math.Max(1, p_Step * s_Density * System.Math.Max(s_Image!.Width, s_Image.Height)));
-                var s_Mip = (int)System.Math.Min(System.Math.Round(s_Level), s_Image.MipCount - 1);
+                var s_Mip = p_Surface.m_Sheets.Contains(s_Register) ? 0 : (int)System.Math.Min(System.Math.Round(s_Level), s_Image.MipCount - 1);
                 var s_Sampler = p_Decoded?.GetOrAdd((s_Image, s_Mip), _ => new Lazy<TextureSampler>(() => new TextureSampler(s_Image, s_Mip))).Value ?? new TextureSampler(s_Image, s_Mip);
                 m_Sources[s_Register] = (s_Sampler, (s_Image.Options & TextureOptions.SrgbGamma) != 0, s_Mean);
             }
