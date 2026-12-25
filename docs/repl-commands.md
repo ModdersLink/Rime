@@ -51,11 +51,11 @@ The light baker calculates how the sun, the sky and the lamps of a Battlefield 3
    ```text
    mount_game "/games/Battlefield 3" Frostbite2_0
    select_game 1
-   mount_sb win32/levels/mp_001/mp_001 true
-   mount_sb win32/globals true
    export_light_scene levels/mp_001/mp_001 ./scene
    exit
    ```
+
+   The command mounts the superbundles that the level needs.
 
 2. Bake it with the program `LightBaker` from `Utils/LightBaker`. This takes one to four minutes for a large level on a graphics card with ray tracing by Vulkan:
 
@@ -783,7 +783,7 @@ Export where every mesh in a level is placed, as JSON, without extracting geomet
 
 Requires `IMeshSetCodec + IToolKit + IPartitionConverter`.
 
-Write what the light baker needs of a level: geometry, material colours, lamps, the area to bake, the brightness of the level, the direction to its sun, and the walls that break with their state before and after. The folder gets `LEVEL.scene`, and `LEVEL-MODE.scene` for each game mode that adds objects. A wall counts when the part that breaks has at least 1 square meter. The command mounts all superbundles with chunks, because the large levels of the textures are in them. See [Bake the indirect light of a level](#bake-the-indirect-light-of-a-level).
+Write what the light baker needs of a level: geometry, material colours, lamps, the area to bake, the brightness of the level, the direction to its sun, and the walls that break with their state before and after. The folder gets `LEVEL.scene`, and `LEVEL-MODE.scene` for each game mode that adds objects. A wall counts when the part that breaks has at least 1 square meter. The command mounts the superbundle of the level and those that every level can use, but leaves what is mounted as it is. See [Bake the indirect light of a level](#bake-the-indirect-light-of-a-level).
 
 - `level_partition` (text). The path to the level partition.
 - `destination` (directory). The output folder.

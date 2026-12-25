@@ -92,14 +92,7 @@ namespace RimeLib.Cmd.Commands.Game
         {
             var s_Mounter = EngineInterfaceRegistry.Create<IEngineMounter>(p_Engine);
             s_Mounter.Mount(p_Game, false, p_Engine).GetAwaiter().GetResult();
-
-            var s_Needed = s_Mounter.GetAvailableSuperbundles().Where(p_S => p_S.Contains("chunks", StringComparison.OrdinalIgnoreCase))
-                .Concat(s_Mounter.GetSharedSuperbundles())
-                .Concat(p_Sources)
-                .Distinct().ToList();
-            foreach (var s_Source in s_Needed)
-                s_Mounter.MountSuperbundle(s_Source, true).GetAwaiter().GetResult();
-
+            s_Mounter.MountLevels(p_Sources);
             return s_Mounter;
         }
     }
