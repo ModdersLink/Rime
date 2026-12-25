@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text.Json;
 using fb;
 using RimeLib.Audio;
@@ -88,6 +90,51 @@ public class SoundPatches : ISoundPatches
         return new SoundData(s_Sound, [AssetPartitions.Encode(s_Copy), ..s_Partitions.Values], [..s_Chunks.Values]);
     }
 
+    public WaveData CreateWave(IEngineMounter? p_Mounter, string p_Name, IReadOnlyList<Recording> p_Recordings)
+    {
+        if (p_Recordings.Count == 0)
+            throw new BuildException(BuildError.InvalidInput, "A wave needs a recording.");
+        if (p_Recordings.DistinctBy(p_R => p_R.Loop != null).Count() > 1)
+            throw new BuildException(BuildError.InvalidInput, "Either all recordings of a wave repeat a part or none.");
+
+        // References go by the partition, so it stays the same when the recordings change. The game keeps data by chunk, so
+        // the chunk follows from them.
+        var s_Partition = new DatabasePartition { PartitionGuid = AssetIds.For(p_Name.ToLowerInvariant(), "wave"), PrimaryInstanceGuid = AssetIds.For(p_Name.ToLowerInvariant(), "wave/root") };
+        var s_Settings = new SoundWaveAsset
+        {
+            Name = p_Name,
+            ChannelCount = (sbyte)p_Recordings.Max(p_R => p_R.Channels),
+            Selection = SoundWaveVariationSelection.SwvsRandom,
+            VoicePriority = 4
+        };
+        var s_Replaces = false;
+        if (p_Mounter != null && p_Mounter.TryGetPartition(p_Name.ToLowerInvariant(), out var s_Object))
+        {
+            s_Replaces = true;
+            using var s_Reader = new EbxReader();
+            var s_Shipped = s_Reader.ParsePartition(p_Name.ToLowerInvariant(), s_Object.FirstVariant);
+            s_Settings = s_Shipped.PrimaryInstanceCtr as SoundWaveAsset
+                ?? throw new BuildException(BuildError.InvalidInput, $"The game's {p_Name} is a {s_Shipped.PrimaryInstanceCtr.GetType().Name} and not a SoundWaveAsset.");
+            s_Partition.PartitionGuid = s_Shipped.PartitionGuid;
+            s_Partition.PrimaryInstanceGuid = s_Shipped.PrimaryInstanceGuid;
+            if (s_Settings.ChannelCount > 2)
+                throw new BuildException(BuildError.Unsupported, $"The game's {p_Name} has {s_Settings.ChannelCount} channels, and a recording is mono or stereo.");
+        }
+
+        using var s_Hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        foreach (var s_Recording in p_Recordings)
+        {
+            s_Hash.AppendData(JsonSerializer.SerializeToUtf8Bytes(new { s_Recording.Channels, s_Recording.SampleRate, s_Recording.Length, Start = s_Recording.Loop?.Start, End = s_Recording.Loop?.End }));
+            s_Hash.AppendData(MemoryMarshal.AsBytes<short>(s_Recording.Samples));
+        }
+
+        var s_Chunk = FillWave(s_Partition, s_Settings.Name, $"{Convert.ToHexStringLower(s_Hash.GetHashAndReset())}/{p_Name.ToLowerInvariant()}/{s_Settings.ChannelCount}", p_Recordings, s_Settings, false);
+        // A wave plays from the memory of its pool.
+        ((SoundWaveAsset)s_Partition.PrimaryInstanceCtr).StreamPool = s_Settings.StreamPool;
+        return new WaveData(new AssetReference(s_Settings.Name, new Guid(s_Partition.PartitionGuid.Id), new Guid(s_Partition.PrimaryInstanceGuid.Id)),
+            AssetPartitions.Encode(s_Partition), s_Chunk, s_Replaces);
+    }
+
     /// <summary>
     /// Whether the layer's sampler goes on looping until it is released. Its other choices need that, so a recording
     /// without a loop ends in a silent one.
@@ -96,39 +143,52 @@ public class SoundPatches : ISoundPatches
 
     static (CtrRef<SoundWaveAsset> Wave, PartitionData Partition, ChunkData Chunk) Wave(IReadOnlyList<Recording> p_Recordings, string p_Id, SoundWaveAsset p_Replaced, bool p_KeepsLooping)
     {
-        using var s_Data = new MemoryStream();
-        var s_Variations = p_Recordings.Select(p_R => Variation(p_R.WithChannels(p_Replaced.ChannelCount), p_KeepsLooping, s_Data)).ToList();
-        var s_Selection = s_Variations.Count > 1 ? SoundWaveVariationSelection.SwvsRandom : p_Replaced.Selection;
+        var s_Selection = Selection(p_Recordings, p_Replaced);
 
         // The engine keeps waves by the hash of their name and data by chunk, so both follow from the content.
         var s_Key = $"{p_Id}/{p_Replaced.ChannelCount}/{p_KeepsLooping}/{s_Selection}/{p_Replaced.VoicePriority}/{p_Replaced.PrimePriority}/{p_Replaced.RequestPriority}";
         var s_Partition = new DatabasePartition { PartitionGuid = AssetIds.For(s_Key, "wave"), PrimaryInstanceGuid = AssetIds.For(s_Key, "wave/root") };
         var s_Name = "Sound/Authored/" + new Guid(s_Partition.PartitionGuid.Id).ToString("N") + "_Wave";
-        var s_Chunk = new ChunkData(AssetIds.For(s_Key, "wave/chunk"), s_Data.ToArray(), unchecked((int)RimeLib.Frostbite.Utils.HashQuickLowerCase(s_Name)));
-        s_Partition.Name = s_Name.ToLowerInvariant();
+        var s_Chunk = FillWave(s_Partition, s_Name, s_Key, p_Recordings, p_Replaced, p_KeepsLooping);
+        return (new CtrRef<SoundWaveAsset>(s_Partition.PartitionGuid, s_Partition.PrimaryInstanceGuid), AssetPartitions.Encode(s_Partition), s_Chunk);
+    }
+
+    static SoundWaveVariationSelection Selection(IReadOnlyList<Recording> p_Recordings, SoundWaveAsset p_Replaced) =>
+        p_Recordings.Count > 1 ? SoundWaveVariationSelection.SwvsRandom : p_Replaced.Selection;
+
+    /// <summary>
+    /// Puts a wave of the recordings into the partition, with the settings of another. The other identifiers follow from
+    /// <paramref name="p_Key"/>. Returns the chunk with the sound.
+    /// </summary>
+    static ChunkData FillWave(DatabasePartition p_Partition, string p_Name, string p_Key, IReadOnlyList<Recording> p_Recordings, SoundWaveAsset p_Settings, bool p_KeepsLooping)
+    {
+        using var s_Data = new MemoryStream();
+        var s_Variations = p_Recordings.Select(p_R => Variation(p_R.WithChannels(p_Settings.ChannelCount), p_KeepsLooping, s_Data)).ToList();
+        var s_Chunk = new ChunkData(AssetIds.For(p_Key, "wave/chunk"), s_Data.ToArray(), unchecked((int)RimeLib.Frostbite.Utils.HashQuickLowerCase(p_Name)));
+        p_Partition.Name = p_Name.ToLowerInvariant();
 
         var s_Wave = new SoundWaveAsset
         {
-            Name = s_Name,
-            NameHash = RimeLib.Frostbite.Utils.HashQuick(s_Name),
+            Name = p_Name,
+            NameHash = RimeLib.Frostbite.Utils.HashQuick(p_Name),
             Chunks = [new SoundDataChunk { ChunkId = s_Chunk.Id, ChunkSize = (uint)s_Chunk.Data.Length }],
-            Selection = s_Selection,
+            Selection = Selection(p_Recordings, p_Settings),
             PreferAvailableVariations = true,
-            ChannelCount = p_Replaced.ChannelCount,
-            VoicePriority = p_Replaced.VoicePriority,
-            PrimePriority = p_Replaced.PrimePriority,
-            RequestPriority = p_Replaced.RequestPriority
+            ChannelCount = p_Settings.ChannelCount,
+            VoicePriority = p_Settings.VoicePriority,
+            PrimePriority = p_Settings.PrimePriority,
+            RequestPriority = p_Settings.RequestPriority
         };
 
         for (var i = 0; i < s_Variations.Count; i++)
         {
-            GUID s_VariationId = AssetIds.For(s_Key, i == 0 ? "wave/variation" : $"wave/variation/{i}");
-            s_Partition.InstanceMap.Add(s_VariationId, s_Variations[i]);
-            s_Wave.Variations.Add(new CtrRef<SoundWaveVariation>(s_Partition.PartitionGuid, s_VariationId));
+            GUID s_VariationId = AssetIds.For(p_Key, i == 0 ? "wave/variation" : $"wave/variation/{i}");
+            p_Partition.InstanceMap.Add(s_VariationId, s_Variations[i]);
+            s_Wave.Variations.Add(new CtrRef<SoundWaveVariation>(p_Partition.PartitionGuid, s_VariationId));
         }
 
-        s_Partition.InstanceMap.Add(s_Partition.PrimaryInstanceGuid, s_Wave);
-        return (new CtrRef<SoundWaveAsset>(s_Partition.PartitionGuid, s_Partition.PrimaryInstanceGuid), AssetPartitions.Encode(s_Partition), s_Chunk);
+        p_Partition.InstanceMap.Add(p_Partition.PrimaryInstanceGuid, s_Wave);
+        return s_Chunk;
     }
 
     /// <summary>Adds a recording to the data of a chunk, as the segments that the sampler plays and loops.</summary>
