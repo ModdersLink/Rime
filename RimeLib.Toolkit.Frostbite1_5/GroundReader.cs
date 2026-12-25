@@ -89,12 +89,12 @@ public static class GroundReader
         // Each layer as the shaders of the source draw it at a place that has much of it.
         List<ImportedLayer> Painted()
         {
-            const int c_Places = 96, c_Steep = 10;
-            const float c_Much = 0.6f;
+            const int c_Places = 96, c_Steep = 10, c_Tries = 16;
+            const float c_Much = 0.6f, c_OtherHue = 0.3f;
             var s_Played = Places(p_Area.Min(p_C => p_C[0]), p_Area.Min(p_C => p_C[1]), p_Area.Max(p_C => p_C[0]), p_Area.Max(p_C => p_C[1]), (x, z) => LevelModeSetup.IsInside(p_Area, x, z));
             var s_All = Places(s_Tile.Min.X, s_Tile.Min.Z, s_Tile.Max.X, s_Tile.Max.Z, (_, _) => true);
-            // The same layer can look otherwise far out, and be plain there.
-            var s_Places = s_Played.Zip(s_All, (p_In, p_Any) => p_In.Any(p_P => p_P.Share >= c_Much) ? p_In : p_Any).ToList();
+            // The same layer can look otherwise far out. Rock is steepest there, and next to none may be where players are.
+            var s_Places = s_Layers.Select((p_Layer, i) => p_Layer.Kind != GroundKind.Rock && s_Played[i].Any(p_P => p_P.Share >= c_Much) ? s_Played[i] : s_All[i]).ToList();
 
             List<(double X, double Z, float Share)>[] Places(double p_MinX, double p_MinZ, double p_MaxX, double p_MaxZ, Func<double, double, bool> p_IsIn)
             {
@@ -126,22 +126,27 @@ public static class GroundReader
                 if (s_Places[i].Count == 0)
                     return p_Layer;
 
-                // Height and slope change the colour, so the place is one of the middle by its brightness. Rock is only looked for where it is steep.
                 var s_Much = s_Places[i].Max(p_P => p_P.Share) * c_Much;
                 var s_Rich = s_Places[i].Where(p_P => p_P.Share >= s_Much).ToList();
                 if (p_Layer.Kind == GroundKind.Rock)
                     s_Rich = s_Rich.OrderByDescending(p_P => Slope(p_P.X, p_P.Z)).Take((s_Rich.Count + c_Steep - 1) / c_Steep).ToList();
-                var s_Usual = s_Rich.OrderBy(p_P => Vector3.Dot(Color(p_P.X, p_P.Z), Vector3.One)).ToList();
-                var (x, z, _) = s_Usual[s_Usual.Count / 2];
-                var s_Masks = new float[c_MasksPerCell];
-                var s_Drawing = Drawing(x, z, s_Masks);
-                var s_Color = Color(x, z);
+
+                // Height and slope change the colour, so the place is one that looks like the most others. Where that has no texture, others may.
+                var s_Seen = s_Rich.Select(p_P => Color(p_P.X, p_P.Z)).ToList();
+                var s_Order = ByUsual(s_Seen);
+                var s_Usual = s_Order.Select(p_I => s_Rich[p_I]).ToList();
+                var s_Color = s_Seen[s_Order[0]];
+                // Each place gets its colour by a tint of the picture. That of another hue turns brown spots in grass pink.
+                var s_Hue = System.Math.Clamp(1 - GroundShader.HueSpread(s_Seen, s_Color) / c_OtherHue, 0, 1);
+                var s_Painted = s_Usual.Where((_, p_I) => p_I % ((s_Usual.Count + c_Tries - 1) / c_Tries) == 0).Select(p_P =>
+                {
+                    var s_Masks = new float[c_MasksPerCell];
+                    return Drawing(p_P.X, p_P.Z, s_Masks).Tile(p_P.X, p_P.Z, s_Masks, s_Hue, p_Name => Kind(p_Name[(p_Name.LastIndexOf('/') + 1)..]) == p_Layer.Kind);
+                }).FirstOrDefault(p_Tile => p_Tile != null);
                 return p_Layer with
                 {
                     Growth = p_Layer.Growth.Select(p_G => p_G with { Color = p_Materials.GrowthColor(s_Spread.Where(p_M => p_M.Contains($"/{p_G.Name}/", StringComparison.OrdinalIgnoreCase)).SelectMany(p_Shaders.Passes), s_Color) }).ToList(),
-                    Texture = s_Drawing.Tile(x, z, s_Masks) is { } s_Painted
-                        ? p_Materials.Draw($"{s_Painted.Texture}#{p_Layer.Name}", s_Painted.Picture)
-                        : Plain(p_Layer.Name, s_Color)
+                    Texture = s_Painted is { } s_Tiled ? p_Materials.Draw($"{s_Tiled.Texture}#{p_Layer.Name}", s_Tiled.Picture) : Plain(p_Layer.Name, s_Color)
                 };
             }).ToList();
         }
@@ -232,6 +237,18 @@ public static class GroundReader
     /// <summary>Where the ground at a place is seen from: from there in the area that is played in, and from the edge of it further out.</summary>
     internal static (double X, double Z) Viewer(double[][] p_Area, double p_X, double p_Z) =>
         (System.Math.Clamp(p_X, p_Area.Min(p_C => p_C[0]), p_Area.Max(p_C => p_C[0])), System.Math.Clamp(p_Z, p_Area.Min(p_C => p_C[1]), p_Area.Max(p_C => p_C[1])));
+
+    /// <summary>The numbers of the colours, from the one that is the least different from all of them to the one that is the most different from it.</summary>
+    internal static List<int> ByUsual(IReadOnlyList<Vector3> p_Colors)
+    {
+        const int c_Compared = 1024;
+        // About as the eye sees them, as the brightest would count for the most otherwise.
+        var s_Colors = p_Colors.Select(p_Color => Vector3.SquareRoot(Vector3.Max(p_Color, Vector3.Zero))).ToList();
+        var s_Step = (s_Colors.Count + c_Compared - 1) / c_Compared;
+        var s_Some = s_Colors.Where((_, i) => i % s_Step == 0).ToList();
+        var s_Usual = s_Some.MinBy(p_Color => s_Some.Sum(p_Other => (double)(p_Other - p_Color).Length()));
+        return Enumerable.Range(0, s_Colors.Count).OrderBy(i => (s_Colors[i] - s_Usual).LengthSquared()).ToList();
+    }
 
     /// <summary>What the first combination with the layer spreads over it.</summary>
     private static List<ImportedGrowth> Growth(VisualTerrain p_Visual, List<string[]> p_Layers, string p_Layer, ModelReader p_Models)

@@ -59,6 +59,9 @@ public sealed class MaterialReader(GameContent p_Content)
     /// <summary>The materials of more than one texture, by all that the way they are drawn depends on. None for one that does not need it.</summary>
     private readonly Dictionary<string, (LayeredSurface Surface, MappedMaterial Material)?> m_Layered = [];
 
+    /// <summary>The names of the textures that are drawn for materials with holes, by the same.</summary>
+    private readonly Dictionary<string, string> m_Painted = [];
+
     /// <summary>The pictures that are drawn for these materials, by their names.</summary>
     private readonly Dictionary<string, Func<TextureImage>> m_Drawn = [];
 
@@ -227,17 +230,108 @@ public sealed class MaterialReader(GameContent p_Content)
             .Select(p_T => p_T.Value.ToLowerInvariant()).FirstOrDefault();
         var s_Diffuse = s_Pass.Textures[s_Best.Register];
         var s_IsColor = s_Best.HasHoles || HasColor(s_Diffuse, Load(s_Diffuse).Image!) && IsColor(s_Run, s_Best.Register, s_Diffuse);
-        var (s_Color, s_Texture) = (s_Run.Color(), s_IsColor ? Load(s_Diffuse).Mean : Vector4.One);
-        var s_Tint = new Vector3(s_Color.X / s_Texture.X, s_Color.Y / s_Texture.Y, s_Color.Z / s_Texture.Z);
-        if (!float.IsFinite(s_Tint.X + s_Tint.Y + s_Tint.Z))
-            s_Tint = Vector3.One;
-        s_Tint = Vector3.Max(s_Tint, Vector3.Zero);
+        var s_Texture = s_IsColor ? Load(s_Diffuse).Mean : Vector4.One;
+        var s_Color = s_Run.Color();
+        var s_Tint = Tint();
         if (!s_Best.HasHoles && p_Geometry != null && Layer(p_Shader, s_Pass, s_Run, p_Geometry, (s_IsColor ? s_Best.Register : -1, s_Tint)) is { } s_Layered)
             return s_Layered;
+        if (s_Best.HasHoles)
+        {
+            // It is drawn with nothing but its texture, so that one gets the colours that the shader makes of it. Of plants, which are
+            // lighter than their textures, it gets the hue alone. How light they are is how the shader lights them, and that is left to the other game.
+            var s_IsMask = !HasColor(s_Diffuse, Load(s_Diffuse).Image!) || !IsColor(s_Run, s_Best.Register, s_Diffuse);
+            var s_Bright = 1f;
+            if (!s_IsMask && Largest(s_Tint) > 1)
+            {
+                s_Run.UseSun();
+                s_Color = s_Run.Color();
+                s_Tint = Tint();
+                if (Largest(s_Tint) > 0)
+                    s_Bright = Largest(s_Tint);
+            }
+
+            var s_Drawn = s_IsMask || IsTinted(s_Tint / s_Bright) ? Painted(p_Shader, s_Pass, s_Run, s_Best.Register, 1 / s_Bright) : s_Diffuse.ToLowerInvariant();
+            return new MappedMaterial(new ImportedMaterial(p_Shader, s_Drawn, s_Normal, Vector3.One, true, s_Pass.IsTwoSided) { Shine = s_Run.Shine() }, s_Map);
+        }
+
         if (Lift(new Vector3(s_Color.X, s_Color.Y, s_Color.Z)) > 0 && Seen(p_Shader, s_Color) / new Vector3(s_Texture.X, s_Texture.Y, s_Texture.Z) is var s_Lifted && float.IsFinite(s_Lifted.X + s_Lifted.Y + s_Lifted.Z))
             s_Tint = s_Lifted;
-        return new MappedMaterial(new ImportedMaterial(p_Shader, s_IsColor ? s_Diffuse.ToLowerInvariant() : null, s_Normal, s_Tint, s_Best.HasHoles, s_Pass.IsTwoSided), s_Map);
+        return new MappedMaterial(new ImportedMaterial(p_Shader, s_IsColor ? s_Diffuse.ToLowerInvariant() : null, s_Normal, s_Tint, false, s_Pass.IsTwoSided), s_Map);
+
+        Vector3 Tint()
+        {
+            var s_Change = new Vector3(s_Color.X / s_Texture.X, s_Color.Y / s_Texture.Y, s_Color.Z / s_Texture.Z);
+            return float.IsFinite(s_Change.X + s_Change.Y + s_Change.Z) ? Vector3.Max(s_Change, Vector3.Zero) : Vector3.One;
+        }
     }
+
+    private static float Largest(Vector3 p_Color) => System.Math.Max(p_Color.X, System.Math.Max(p_Color.Y, p_Color.Z));
+
+    /// <summary>Whether a tint is one that can be seen.</summary>
+    private static bool IsTinted(Vector3 p_Tint)
+    {
+        const float c_Close = 0.1f;
+        return Largest(Vector3.Abs(p_Tint - Vector3.One)) > c_Close;
+    }
+
+    /// <summary>
+    /// The name of a texture as the shader of a material draws it. It keeps the holes that it has itself, as shaders dissolve what
+    /// is far away. Those of a texture of masks are where the shader makes them.
+    /// </summary>
+    private string Painted(string p_Shader, MaterialPass p_Pass, PassRun p_Run, int p_Register, float p_Scale)
+    {
+        const int c_Largest = 1024;
+        var s_Key = Key(p_Shader, p_Pass, p_Run);
+        if (m_Painted.TryGetValue(s_Key, out var s_Known))
+            return s_Known;
+
+        var s_Name = $"{p_Shader.ToLowerInvariant()}#painted";
+        for (var i = 2; m_Drawn.ContainsKey(s_Name); i++)
+            s_Name = $"{p_Shader.ToLowerInvariant()}#painted{i}";
+        return m_Painted[s_Key] = Draw(s_Name, () =>
+        {
+            var s_Image = Load(p_Pass.Textures[p_Register]).Image!;
+            var s_Level = 0;
+            while (System.Math.Max(s_Image.Width, s_Image.Height) >> s_Level > c_Largest && s_Level < s_Image.MipCount - 1)
+                s_Level++;
+            var s_Map = p_Run.Map(p_Register)!.Value;
+            var s_Textures = p_Pass.Textures.Where(p_T => p_T.Key == p_Register || p_Run.Map(p_T.Key) is { } s_Other && IsSame(s_Other, s_Map))
+                .Select(p_T => (p_T.Key, Load(p_T.Value).Image)).Where(p_T => p_T.Image is { Kind: TextureKind.Texture2D } s_Picture && !IsNormal(s_Picture))
+                .ToDictionary(p_T => p_T.Key, p_T => (new TextureSampler(p_T.Image!, p_T.Key == p_Register ? s_Level : 0), (p_T.Image!.Options & TextureOptions.SrgbGamma) != 0));
+            var (s_Width, s_Height) = (TextureImage.Level(s_Image.Width, s_Level), TextureImage.Level(s_Image.Height, s_Level));
+            var s_Colors = p_Run.Paint(s_Textures, s_Width, s_Height);
+            var s_Own = TextureTexels.Decode(s_Image, s_Level)!;
+            if (Enumerable.Range(0, s_Colors.Length).Any(i => s_Own[4 * i + 3] <= byte.MaxValue / 2))
+            {
+                for (var i = 0; i < s_Colors.Length; i++)
+                    s_Colors[i].W = s_Own[4 * i + 3] / (float)byte.MaxValue;
+            }
+
+            var s_Scale = new Vector4(p_Scale, p_Scale, p_Scale, 1);
+            return PaintedTexture.Create(s_Width, s_Height, Shown(s_Colors.Select(p_Color => p_Color * s_Scale).ToArray()));
+        });
+    }
+
+    /// <summary>Colours that are no lighter as a whole than those that a texture can show, and no darker than soot. The game's snow goes beyond white.</summary>
+    internal static Vector4[] Shown(Vector4[] p_Colors)
+    {
+        const float c_Brightest = 0.9f, c_Half = 0.5f;
+        const int c_Lightest = 20;
+        var s_Solid = p_Colors.Where(p_Color => p_Color.W >= c_Half).Select(p_Color => Vector3.Max(new Vector3(p_Color.X, p_Color.Y, p_Color.Z), Vector3.Zero)).ToList();
+        if (s_Solid.Count == 0)
+            return p_Colors;
+
+        // A few texels can be lighter.
+        var s_Light = s_Solid.Select(Largest).Order().ElementAt(s_Solid.Count - 1 - s_Solid.Count / c_Lightest);
+        var s_Scale = System.Math.Min(1, c_Brightest / System.Math.Max(s_Light, 1e-3f));
+        var s_Lift = Lift(s_Scale * s_Solid.Aggregate(Vector3.Zero, (p_Sum, p_Color) => p_Sum + p_Color) / s_Solid.Count);
+        return p_Colors.Select(p_Color => p_Color * new Vector4(s_Scale, s_Scale, s_Scale, 1) + new Vector4(s_Lift, s_Lift, s_Lift, 0)).ToArray();
+    }
+
+    /// <summary>All that the way a material is drawn depends on.</summary>
+    private static string Key(string p_Shader, MaterialPass p_Pass, PassRun p_Run) =>
+        string.Join('|', p_Pass.Textures.OrderBy(p_T => p_T.Key).Select(p_T => $"{p_T.Key}:{p_T.Value}:{p_Run.Map(p_T.Key)}")
+            .Concat(p_Pass.Constants.OrderBy(p_C => p_C.Key).Select(p_C => $"{p_C.Key}:{p_C.Value}")).Prepend(p_Shader)).ToLowerInvariant();
 
     /// <summary>
     /// The mean colour of grass or of another thing that is spread over ground of a colour. The shaders of the plants mix in the
@@ -284,8 +378,7 @@ public sealed class MaterialReader(GameContent p_Content)
     /// <returns>None when one texture is enough for it.</returns>
     private MappedMaterial? Layer(string p_Shader, MaterialPass p_Pass, PassRun p_Run, SurfaceGeometry p_Geometry, (int Register, Vector3 Tint) p_Single)
     {
-        var s_Key = string.Join('|', p_Pass.Textures.OrderBy(p_T => p_T.Key).Select(p_T => $"{p_T.Key}:{p_T.Value}:{p_Run.Map(p_T.Key)}")
-            .Concat(p_Pass.Constants.OrderBy(p_C => p_C.Key).Select(p_C => $"{p_C.Key}:{p_C.Value}")).Prepend(p_Shader)).ToLowerInvariant();
+        var s_Key = Key(p_Shader, p_Pass, p_Run);
         if (!m_Layered.TryGetValue(s_Key, out var s_Known))
         {
             if (LayeredSurface.Create(p_Pass, p_Run, Load, p_Geometry, p_Single) is { } s_Surface)
@@ -386,15 +479,17 @@ public sealed class MaterialReader(GameContent p_Content)
     internal static float Linear(float p_Value) => p_Value <= 0.04045f ? p_Value / 12.92f : (float)StableMath.Pow((p_Value + 0.055f) / 1.055f, 2.4f);
 
     /// <summary>Plain white light from the whole sky, and none that a surface mirrors.</summary>
-    internal static void SetWhiteLight(ShaderProgram p_Program, ShaderProgram.State p_State)
+    /// <param name="p_Other">The other shader of the pass, if it runs in this light too. One can have that of the sky for both.</param>
+    internal static void SetWhiteLight(ShaderProgram p_Program, ShaderProgram.State p_State, ShaderProgram? p_Other = null)
     {
+        const string c_Sky = "outdoorLightTopColor";
         foreach (var s_Constant in p_Program.Constants.Where(p_C => p_C.Set == ShaderConstant.Floats))
         {
             p_State.Constants[s_Constant.Register] = s_Constant.Name switch
             {
-                "outdoorLightTopColor" or "outdoorLightBottomColor" => Vector4.One,
+                c_Sky or "outdoorLightBottomColor" => Vector4.One,
                 // The cheap shaders have only the sun.
-                "outdoorLightKeyColor" => p_Program.Constants.Any(p_C => p_C.Name == "outdoorLightTopColor") ? Vector4.Zero : Vector4.One,
+                "outdoorLightKeyColor" => p_Program.Constants.Concat(p_Other?.Constants ?? []).Any(p_C => p_C.Name == c_Sky) ? Vector4.Zero : Vector4.One,
                 "outdoorLightDir" or "outdoorLightHemisphereDir" => Vector4.UnitY,
                 "cameraPos" => new Vector4(0, 10, 0, 1),
                 _ => p_State.Constants[s_Constant.Register],

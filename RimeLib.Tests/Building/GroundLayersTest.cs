@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using RimeLib.Terrain.Frostbite1_5;
 using RimeLib.Toolkit.Authoring;
 using RimeLib.Toolkit.Frostbite1_5;
@@ -41,6 +42,28 @@ public class GroundLayersTest
     public void TheGroundIsSeenFromTheAreaThatIsPlayedIn(double p_X, double p_Z, double p_ViewX, double p_ViewZ)
     {
         Assert.Equal((p_ViewX, p_ViewZ), GroundReader.Viewer([[100, 10], [200, 10], [200, 50], [100, 50]], p_X, p_Z));
+    }
+
+    [Fact]
+    public void AColourThatMostPlacesHaveComesFirst()
+    {
+        // Brown ground with some grass: a mean or a middle brightness would be of neither.
+        var (s_Brown, s_Green) = (new Vector3(0.1f, 0.08f, 0.05f), new Vector3(0.05f, 0.12f, 0.02f));
+        Assert.Equal([1, 2, 4, 0, 3], GroundReader.ByUsual([s_Green, s_Brown, s_Brown, s_Green, 1.1f * s_Brown]));
+    }
+
+    [Fact]
+    public void ATileForGroundOfManyHuesIsLightAndDarkOnly()
+    {
+        var (s_Soil, s_Grass) = (new Vector3(0.2f, 0.12f, 0.08f), new Vector3(0.04f, 0.12f, 0.02f));
+        Assert.Equal(0, GroundShader.HueSpread([s_Soil, 2 * s_Soil], s_Soil), 1e-5f);
+        Assert.True(GroundShader.HueSpread([s_Grass], s_Soil) > 0.5f);
+
+        Assert.Equal([s_Soil, s_Grass], GroundShader.Muted([s_Soil, s_Grass], 1));
+        var s_Muted = GroundShader.Muted([s_Soil, s_Grass], 0);
+        Assert.True(((s_Muted[0] + s_Muted[1]) / 2 - (s_Soil + s_Grass) / 2).Length() < 1e-5f);
+        Assert.True(s_Muted[0].X > s_Muted[1].X);
+        Assert.Equal(s_Muted[0].X / s_Muted[0].Y, s_Muted[1].X / s_Muted[1].Y, 1e-4f);
     }
 
     private static List<GroundCombination> Combinations(string p_Names) =>

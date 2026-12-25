@@ -44,6 +44,9 @@ sealed class GroundShader
     /// <summary>What colours differ by within a picture that shows something.</summary>
     private const float c_Seen = 0.004f;
 
+    /// <summary>How much more a texture counts that is of the same kind as the layer.</summary>
+    private const float c_Wanted = 3;
+
     /// <summary>The most light that the ground throws back. The game's snow goes beyond white, where no texture shows.</summary>
     private const float c_Brightest = 0.9f;
 
@@ -77,10 +80,12 @@ sealed class GroundShader
 
     /// <summary>
     /// A tile of the ground as it is drawn at a place: the shader's colour for each texel of the texture that changes it the most
-    /// there. The textures themselves do not have to look like it, as many hold masks and shades in their channels.
+    /// there, seen from there. The textures themselves do not have to look like it, as many hold masks and shades in their channels.
     /// </summary>
+    /// <param name="p_Hue">How much of the differences in hue the picture keeps. What is left is light and dark of its mean colour.</param>
+    /// <param name="p_IsWanted">Whether a texture goes before others that change the colour somewhat more, by its name.</param>
     /// <returns>The name of that texture, and the picture. Neither when the ground has one colour there.</returns>
-    public (string Texture, Func<TextureImage> Picture)? Tile(double p_X, double p_Z, float[] p_Masks)
+    public (string Texture, Func<TextureImage> Picture)? Tile(double p_X, double p_Z, float[] p_Masks, float p_Hue, Func<string, bool> p_IsWanted)
     {
         var s_Steps = Steps(p_X, p_Z, p_Masks);
         var s_Best = (Reads: (HashSet<int>?)null, Sampler: -1, Contrast: c_Seen);
@@ -93,6 +98,8 @@ sealed class GroundShader
             var s_Colors = Paint(s_Reads, s_Same.Key, c_Tried, p_X, p_Z, p_Masks);
             var s_Mean = Mean(s_Colors);
             var s_Contrast = MathF.Sqrt(s_Colors.Average(p_Color => (p_Color - s_Mean).LengthSquared()));
+            if (s_Contrast > c_Seen && p_IsWanted(m_Pass.Textures[s_Same.Key]))
+                s_Contrast *= c_Wanted;
             if (s_Contrast > s_Best.Contrast)
                 s_Best = (s_Reads, s_Same.Key, s_Contrast);
         }
@@ -103,9 +110,34 @@ sealed class GroundShader
         return (m_Pass.Textures[s_Best.Sampler], () =>
         {
             var s_Size = System.Math.Min(c_Painted, System.Math.Max(m_Sources[s_Best.Sampler]!.Image!.Width, m_Sources[s_Best.Sampler]!.Image!.Height));
-            return PaintedTexture.Create(s_Size, s_Size, Paint(s_Found, s_Best.Sampler, s_Size, p_X, p_Z, p_Masks).Select(p_Color => new Vector4(p_Color, 1)).ToArray());
+            return PaintedTexture.Create(s_Size, s_Size, Muted(Paint(s_Found, s_Best.Sampler, s_Size, p_X, p_Z, p_Masks), p_Hue).Select(p_Color => new Vector4(p_Color, 1)).ToArray());
         });
     }
+
+    /// <summary>The colours with less of their differences in hue. Their mean stays.</summary>
+    internal static Vector3[] Muted(Vector3[] p_Colors, float p_Hue)
+    {
+        var s_Mean = Mean(p_Colors);
+        var s_Grey = Grey(s_Mean);
+        return s_Grey <= 0 ? p_Colors : p_Colors.Select(p_Color => StableMath.Lerp(Vector3.Min(s_Mean * (Grey(p_Color) / s_Grey), Vector3.One), p_Color, p_Hue)).ToArray();
+    }
+
+    /// <summary>How far the hues of colours are from that of another one: the mean of what the channel that differs the most does, with none of it for light and dark.</summary>
+    internal static float HueSpread(IReadOnlyList<Vector3> p_Colors, Vector3 p_Usual)
+    {
+        const float c_Black = 1e-3f;
+        var s_Sum = 0.0;
+        foreach (var s_Color in p_Colors)
+        {
+            var s_Ratio = Vector3.Max(s_Color, new Vector3(c_Black)) / Vector3.Max(p_Usual, new Vector3(c_Black));
+            var s_Change = Vector3.Abs(s_Ratio / ((s_Ratio.X + s_Ratio.Y + s_Ratio.Z) / 3) - Vector3.One);
+            s_Sum += System.Math.Max(s_Change.X, System.Math.Max(s_Change.Y, s_Change.Z));
+        }
+
+        return p_Colors.Count == 0 ? 0 : (float)(s_Sum / p_Colors.Count);
+    }
+
+    private static float Grey(Vector3 p_Color) => (p_Color.X + p_Color.Y + p_Color.Z) / 3;
 
     private static Vector3 Mean(Vector3[] p_Colors) => p_Colors.Aggregate(Vector3.Zero, (p_Sum, p_Color) => p_Sum + p_Color) / p_Colors.Length;
 
@@ -121,7 +153,7 @@ sealed class GroundShader
             for (var x = 0; x < p_Size; x++)
             {
                 var (u, v) = ((x + 0.5f) / p_Size, (y + 0.5f) / p_Size);
-                var s_Color = m_Run.Value!.Color(p_X, p_Z, p_Masks, (p_Reads, s_IsColor ? s_Texture.Linear(u, v) : s_Texture.Raw(u, v)));
+                var s_Color = m_Run.Value!.Color(p_X, p_Z, p_Masks, true, (p_Reads, s_IsColor ? s_Texture.Linear(u, v) : s_Texture.Raw(u, v)));
                 s_Colors[y * p_Size + x] = Vector3.Max(new Vector3(s_Color.X, s_Color.Y, s_Color.Z), Vector3.Zero);
             }
         });
@@ -203,15 +235,17 @@ sealed class GroundShader
 
         private static ShaderConstant? Block(ShaderProgram p_Program) => p_Program.Constants.FirstOrDefault(p_C => p_C is { Set: ShaderConstant.Floats, Name: c_Constants });
 
+        /// <summary>Sees where each texture is read at a place, from close by.</summary>
         public void Trace(List<(int Sampler, Vector2 At)> p_Trace, double p_X, double p_Z, ReadOnlySpan<float> p_Masks)
         {
             m_Trace = p_Trace;
-            Color(p_X, p_Z, p_Masks);
+            Color(p_X, p_Z, p_Masks, true);
             m_Trace = null;
         }
 
+        /// <param name="p_IsNear">Whether it is seen from right above instead of from where players are.</param>
         /// <param name="p_Texel">What some of the reads give instead of what is at the place.</param>
-        public Vector4 Color(double p_X, double p_Z, ReadOnlySpan<float> p_Masks, (HashSet<int> Reads, Vector4 Value)? p_Texel = null)
+        public Vector4 Color(double p_X, double p_Z, ReadOnlySpan<float> p_Masks, bool p_IsNear = false, (HashSet<int> Reads, Vector4 Value)? p_Texel = null)
         {
             m_Texel = p_Texel;
             p_Masks.CopyTo(m_Masks);
@@ -230,7 +264,7 @@ sealed class GroundShader
             if (m_Camera >= 0)
             {
                 const double c_Above = 5;
-                var (s_X, s_Z) = m_Shader.m_Viewer(p_X, p_Z);
+                var (s_X, s_Z) = p_IsNear ? (p_X, p_Z) : m_Shader.m_Viewer(p_X, p_Z);
                 m_Pixel.Constants[m_Camera] = new Vector4((float)s_X, (float)(m_Shader.m_Height(s_X, s_Z) + c_Above), (float)s_Z, 1);
             }
 

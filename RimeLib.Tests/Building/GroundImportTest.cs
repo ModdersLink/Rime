@@ -66,4 +66,11 @@ public class GroundImportTest
             Assert.InRange(s_After[3], s_Before[3] - 1, s_Before[3] + 1);
         }
     }
+
+    [Theory]
+    [InlineData(0f, 0f)]
+    [InlineData(0.0061f, 0.2f)]
+    [InlineData(5f, 1f)]
+    [InlineData(null, 1f)]
+    public void WhatIsCutOutIsAsShinyAsInItsSource(float? p_Shine, float p_Scale) => Assert.Equal(p_Scale, LevelImport.SpecularScale(p_Shine), 1e-3f);
 }

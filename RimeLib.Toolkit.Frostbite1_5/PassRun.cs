@@ -1,5 +1,7 @@
 using System.Numerics;
+using RimeLib.Math;
 using RimeLib.Shader.Frostbite1_5;
+using RimeLib.Texture.Images;
 
 namespace RimeLib.Toolkit.Frostbite1_5;
 
@@ -35,10 +37,56 @@ internal sealed class PassRun
 
         foreach (var (s_Register, s_Value) in p_Pass.Constants)
             m_Pixel.Constants[s_Register] = s_Value;
-        MaterialReader.SetWhiteLight(p_Pass.VertexShader, m_Vertex);
-        MaterialReader.SetWhiteLight(p_Pass.PixelShader, m_Pixel);
+        MaterialReader.SetWhiteLight(p_Pass.VertexShader, m_Vertex, p_Pass.PixelShader);
+        MaterialReader.SetWhiteLight(p_Pass.PixelShader, m_Pixel, p_Pass.VertexShader);
         FindMaps();
     }
+
+    /// <summary>
+    /// Leaves the sky dark and has the sun straight above the front of the surface. The shaders of plants make the light of the sky
+    /// up to seven times brighter than the texture, with a hue of its own, and that of the sun is what most of a plant is seen in
+    /// by day. Does nothing for a pass without the sun.
+    /// </summary>
+    public void UseSun()
+    {
+        var s_Sky = Color();
+        var s_All = Registers("outdoorLightTopColor").Concat(Registers("outdoorLightBottomColor")).Concat(Registers("outdoorLightKeyColor")).Concat(Registers("outdoorLightDir"))
+            .Select(p_R => (p_R.State, p_R.Register, Value: p_R.State.Constants[p_R.Register])).ToList();
+        foreach (var (s_State, s_Register) in Registers("outdoorLightTopColor").Concat(Registers("outdoorLightBottomColor")))
+            s_State.Constants[s_Register] = Vector4.Zero;
+        foreach (var (s_State, s_Register) in Registers("outdoorLightKeyColor"))
+            s_State.Constants[s_Register] = Vector4.One;
+
+        // Some light comes through a leaf, so the side with the most is the front.
+        var s_Best = (Light: 0f, Direction: Vector4.Zero);
+        foreach (var s_Direction in new[] { -Vector4.UnitY, Vector4.UnitY })
+        {
+            Point(s_Direction);
+            var s_Color = Color();
+            var s_Light = s_Color.X + s_Color.Y + s_Color.Z;
+            if (float.IsFinite(s_Light) && s_Light > s_Best.Light)
+                s_Best = (s_Light, s_Direction);
+        }
+
+        const float c_Least = 0.05f;
+        if (s_Best.Light > c_Least * (s_Sky.X + s_Sky.Y + s_Sky.Z))
+            Point(s_Best.Direction);
+        else
+        {
+            foreach (var (s_State, s_Register, s_Value) in s_All)
+                s_State.Constants[s_Register] = s_Value;
+        }
+
+        void Point(Vector4 p_Direction)
+        {
+            foreach (var (s_State, s_Register) in Registers("outdoorLightDir"))
+                s_State.Constants[s_Register] = p_Direction;
+        }
+    }
+
+    /// <summary>Where the two shaders have a constant.</summary>
+    private IEnumerable<(ShaderProgram.State State, int Register)> Registers(string p_Name) => new[] { (State: m_Vertex, Program: m_Pass.VertexShader), (State: m_Pixel, Program: m_Pass.PixelShader) }
+        .SelectMany(p_P => p_P.Program.Constants.Where(p_C => p_C.Set == ShaderConstant.Floats && p_C.Name == p_Name).Select(p_C => (p_P.State, p_C.Register)));
 
     /// <summary>What the pixel shader gets for a vertex, for each of its inputs in turn.</summary>
     /// <param name="p_Vertex">The texture coordinates by half their offsets in the vertex.</param>
@@ -102,6 +150,68 @@ internal sealed class PassRun
         var s_Change = Vector4.Abs(Shade(p_Register, Vector4.One) - Shade(p_Register, Vector4.Zero));
         var s_Color = s_Change.X + s_Change.Y + s_Change.Z;
         return float.IsFinite(s_Color + s_Change.W) ? (s_Color, s_Change.W) : default;
+    }
+
+    /// <summary>
+    /// How much of the light of the sun the surface mirrors, as the mean over the angles that it can be seen at while the sun is
+    /// right above it. None for a shader that mirrors nothing.
+    /// </summary>
+    public float Shine()
+    {
+        const string c_Mirrored = "outdoorLightKeySpecularColor", c_Camera = "cameraPos";
+        const int c_Steps = 8;
+        const double c_Distance = 10;
+        var s_Constants = m_Pass.PixelShader.Constants.Where(p_C => p_C.Set == ShaderConstant.Floats).ToList();
+        if (s_Constants.Where(p_C => p_C.Name.StartsWith(c_Mirrored, StringComparison.Ordinal)).Select(p_C => (int?)p_C.Register).FirstOrDefault() is not { } s_Light)
+            return 0;
+
+        var s_Cameras = Registers(c_Camera).ToList();
+        var (s_Dark, s_Usual) = (m_Pixel.Constants[s_Light], s_Cameras.Select(p_C => p_C.State.Constants[p_C.Register]).ToList());
+        var s_Sum = 0f;
+        for (var i = 0; i < c_Steps; i++)
+        {
+            var (s_Sin, s_Cos) = StableMath.SinCos(System.Math.PI / 2 * (i + 0.5) / c_Steps);
+            foreach (var (s_State, s_Register) in s_Cameras)
+                s_State.Constants[s_Register] = new Vector4((float)(c_Distance * s_Sin), (float)(c_Distance * s_Cos), 0, 1);
+            m_Pixel.Constants[s_Light] = s_Dark with { X = 0, Y = 0, Z = 0 };
+            var s_Without = Color();
+            m_Pixel.Constants[s_Light] = s_Dark with { X = 1, Y = 1, Z = 1 };
+            var s_Change = Color() - s_Without;
+            s_Sum += System.Math.Max(0, (s_Change.X + s_Change.Y + s_Change.Z) / 3);
+        }
+
+        m_Pixel.Constants[s_Light] = s_Dark;
+        foreach (var ((s_State, s_Register), s_Camera) in s_Cameras.Zip(s_Usual))
+            s_State.Constants[s_Register] = s_Camera;
+        return float.IsFinite(s_Sum) ? s_Sum / c_Steps : 0;
+    }
+
+    /// <summary>
+    /// The colour and the alpha for each texel of a texture. The textures that lie at the same place are read there, and the others
+    /// have their means. An alpha of the reference of the pass or more comes out as a half or more.
+    /// </summary>
+    public Vector4[] Paint(IReadOnlyDictionary<int, (TextureSampler Texture, bool IsColor)> p_Textures, int p_Width, int p_Height)
+    {
+        const float c_Half = 0.5f;
+        RunVertex(m_Plain);
+        var s_Reference = m_Pass.IsAlphaTested ? System.Math.Clamp(m_Pass.AlphaReference / (float)byte.MaxValue, 1f / byte.MaxValue, 1 - 1f / byte.MaxValue) : c_Half;
+        var s_Colors = new Vector4[p_Width * p_Height];
+        Parallel.For(0, p_Height, CreatePixel, (y, _, p_State) =>
+        {
+            for (var x = 0; x < p_Width; x++)
+            {
+                var (u, v) = ((x + 0.5f) / p_Width, (y + 0.5f) / p_Height);
+                foreach (var s_Register in m_Pass.PixelShader.Inputs.Keys)
+                    p_State.Inputs[s_Register] = m_Pixel.Inputs[s_Register];
+                m_Pass.PixelShader.Run(p_State, (p_Sampler, _) => !p_Textures.TryGetValue(p_Sampler, out var s_Source) ? m_Mean(p_Sampler) : s_Source.IsColor ? s_Source.Texture.Linear(u, v) : s_Source.Texture.Raw(u, v));
+                var s_Color = p_State.Outputs[0];
+                s_Color.W = s_Color.W < s_Reference ? c_Half * s_Color.W / s_Reference : c_Half + c_Half * (s_Color.W - s_Reference) / (1 - s_Reference);
+                s_Colors[y * p_Width + x] = s_Color;
+            }
+
+            return p_State;
+        }, _ => { });
+        return s_Colors;
     }
 
     /// <summary>Moves each number of the vertex that may be a texture coordinate, and sees which texture is read elsewhere.</summary>

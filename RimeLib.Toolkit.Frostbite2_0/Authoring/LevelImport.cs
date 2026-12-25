@@ -39,6 +39,9 @@ public class LevelImport : ILevelImport
     /// <summary>The same seen from both sides.</summary>
     const string c_TwoSided = "objects/vegetation/shaders/vegetationalphapreset";
 
+    /// <summary>The specular texel of what is cut out.</summary>
+    const float c_Specular = 0.1f;
+
     /// <summary>Glass that takes nothing from the material.</summary>
     const string c_Glass = "objects/shaders/proppreset_glass";
 
@@ -83,6 +86,17 @@ public class LevelImport : ILevelImport
     ];
 
     public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2_0];
+
+    /// <summary>
+    /// How much of its specular texel a cut out surface needs to be as shiny as in its source. The shader of the game mirrors a
+    /// fifth of that texel seen from right above and all of it seen from the side, or where a normal faces away from the camera
+    /// as those of leaves do: 0.305 of it over all angles. All of it makes dark leaves white with a low sun behind them.
+    /// </summary>
+    internal static float SpecularScale(float? p_Shine)
+    {
+        const float c_Mean = 0.305f;
+        return p_Shine is { } s_Shine ? System.Math.Clamp(s_Shine / (c_Mean * c_Specular), 0, 1) : 1;
+    }
 
     public IReadOnlyList<LevelPlacement> Write(IEngineMounter p_Mounter, ImportedLevel p_Level, string p_Folder, BundleBuilder p_Bundle, TextWriter p_Log, WorkProgress p_Progress)
     {
@@ -438,7 +452,7 @@ public class LevelImport : ILevelImport
 
             var s_Normal = p_Material.Normal is { } s_Name ? Imported(s_Name, false) : Solid(new Vector3(0.5f, 0.5f, 1), false);
             if (p_Material.IsAlphaTested)
-                return (c_AlphaTested, [], [("Diffuse", Imported(p_Material.Diffuse!, true)), ("Specular", Solid(new Vector3(0.1f), true)), ("Normal", s_Normal)]);
+                return (c_AlphaTested, [Value("SpecularScale", SpecularScale(p_Material.Shine))], [("Diffuse", Imported(p_Material.Diffuse!, true)), ("Specular", Solid(new Vector3(c_Specular), true)), ("Normal", s_Normal)]);
 
             if (p_Material.Cover is { } s_Cover)
             {

@@ -109,6 +109,38 @@ public class LayeredSurfaceTest
     }
 
     [Fact]
+    public void AMaskIsPaintedWithTheColoursThatTheShaderMakesOfIt()
+    {
+        const float c_Alpha = 0.6f;
+        const int c_Mean = 1;
+        var s_Pass = Pass(p_HasMask: true) with { State = 0x10, AlphaReference = 204 };
+        var s_Mask = new TextureSampler(Picture(false, (x, _) => new Vector4(0.5f, x < c_Size / 2 ? 0 : 1, 0.2f, 1)).Image);
+        var s_Run = new PassRun(s_Pass, p_Register => p_Register == c_Mean ? new Vector4(s_Brick, c_Alpha) : Vector4.Zero);
+        var s_Painted = s_Run.Paint(new Dictionary<int, (TextureSampler, bool)> { [0] = (s_Mask, false) }, 4, 1);
+
+        // Grey plaster of twice the alpha on the left, and bricks on the right.
+        Assert.Equal(new Vector3(2 * c_Alpha), new Vector3(s_Painted[1].X, s_Painted[1].Y, s_Painted[1].Z));
+        Assert.Equal(0, Vector3.Distance(s_Brick, new Vector3(s_Painted[2].X, s_Painted[2].Y, s_Painted[2].Z)), 1e-5f);
+        // What the source cuts is below a half, and nothing else is.
+        Assert.True(s_Painted[1].W > 0.5f);
+        Assert.Equal(0.5f * c_Alpha / 0.8f, s_Painted[2].W, 1e-4f);
+        Assert.Equal(0, s_Run.Shine());
+    }
+
+    [Fact]
+    public void SnowBeyondWhiteKeepsItsShades()
+    {
+        Vector4[] s_Snow = [new(3, 3, 3, 1), new(1.5f, 1.5f, 1.8f, 1), new(9, 9, 9, 0)];
+        var s_Shown = MaterialReader.Shown(s_Snow);
+        Assert.Equal(new Vector4(0.9f, 0.9f, 0.9f, 1), s_Shown[0]);
+        Assert.Equal(0.45f, s_Shown[1].X, 1e-5f);
+        Assert.Equal(0.54f, s_Shown[1].Z, 1e-5f);
+
+        Assert.Equal([new Vector4(0.2f, 0.3f, 0.1f, 1)], MaterialReader.Shown([new Vector4(0.2f, 0.3f, 0.1f, 1)]));
+        Assert.Equal(MaterialReader.c_Darkest, MaterialReader.Shown([new Vector4(0.001f, 0.002f, 0.001f, 1)])[0].Y, 1e-5f);
+    }
+
+    [Fact]
     public void ABurntWallIsNoDarkerThanSoot()
     {
         var (s_Surface, s_Geometry) = Create(p_HasMask: true, p_Light: 0.002f);

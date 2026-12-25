@@ -183,6 +183,12 @@ public sealed record ImportedMaterial(string Name, string? Diffuse, string? Norm
     /// product of both, so half is neutral, also for a material without the first texture. None for a material of one texture.
     /// </summary>
     public string? Cover { get; init; }
+
+    /// <summary>
+    /// How much of the light of the sun it mirrors, as the mean over the angles that it can be seen at: 0 for one that is dull.
+    /// None when that is not known.
+    /// </summary>
+    public float? Shine { get; init; }
 }
 
 /// <param name="Model">An index into the level's models.</param>
