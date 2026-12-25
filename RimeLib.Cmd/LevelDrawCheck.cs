@@ -79,13 +79,24 @@ namespace RimeLib.Cmd
                 yield return $"EXPOSURE {string.Join(", ", s_Has)} is not that of the source, {p_Exposure}: it would be too bright or too dark";
             }
 
-            foreach (var s_Texture in s_Components["ColorCorrectionComponentData"].Select(p_C => p_C!.GetType().GetProperty("ColorGradingTexture")?.GetValue(p_C)).OfType<CtrRefBase>().Where(p_R => !p_R.IsNull())
-                         .Select(p_R => s_Own.Find(p_P => p_P.PartitionGuid.Equals(p_R.PartitionGuid))?.Name.ToLowerInvariant()).OfType<string>().Distinct().Order(StringComparer.Ordinal))
+            // A look is one the level places. The others are what is seen through a sight, by heat or at night.
+            var s_Looks = s_Components["VisualEnvironmentReferenceObjectData"].Select(p_R => p_R!.GetType().GetProperty("Blueprint")?.GetValue(p_R)).OfType<CtrRefBase>().Select(p_R => p_R.PartitionGuid).ToHashSet();
+            var s_Tables = s_Own.SelectMany(p_P => p_P.Instances.Where(p_I => p_I?.GetType().Name == "ColorCorrectionComponentData").Select(p_C => (Look: s_Looks.Contains(p_P.PartitionGuid), Table: p_C.GetType().GetProperty("ColorGradingTexture")?.GetValue(p_C) as CtrRefBase)))
+                .Where(p_T => p_T.Table?.IsNull() == false)
+                .Select(p_T => (p_T.Look, Name: s_Own.Find(p_P => p_P.PartitionGuid.Equals(p_T.Table!.PartitionGuid))?.Name.ToLowerInvariant())).Where(p_T => p_T.Name != null)
+                .GroupBy(p_T => p_T.Name!, p_T => p_T.Look).OrderBy(p_G => p_G.Key, StringComparer.Ordinal);
+            foreach (var s_Table in s_Tables)
             {
-                if (!s_Resources.TryGetValue(s_Texture, out var s_Read))
-                    yield return $"COLOUR {s_Texture}: no bundle has its data";
-                else if (!RunsDarkToBright(s_Codec, s_Texture, s_Read().Data, p_Chunk))
-                    yield return $"COLOUR {s_Texture} does not run from dark to bright along its sides: the picture would have false colours";
+                if (!s_Resources.TryGetValue(s_Table.Key, out var s_Read))
+                {
+                    yield return $"COLOUR {s_Table.Key}: no bundle has its data";
+                    continue;
+                }
+
+                if (Table(s_Codec, s_Table.Key, s_Read().Data, p_Chunk) is not { } s_Colours || !RunsDarkToBright(s_Colours))
+                    yield return $"COLOUR {s_Table.Key} does not run from dark to bright along its sides: the picture would have false colours";
+                else if (s_Table.Any(p_L => p_L) && Fall(s_Colours) is var s_Fall and > MostFall)
+                    yield return $"COLOUR {s_Table.Key} falls by {s_Fall} where a colour gets brighter, more than {MostFall}: the picture would have false colours";
             }
         }
 
@@ -105,12 +116,41 @@ namespace RimeLib.Cmd
             .SelectMany(p_G => p_G.Blocks).Sum(p_B => p_B.ZOnlySurfaceShaderName.Length > 0 ? 2 : 1);
 
         /// <summary>
-        /// Whether a table that gives each colour the one it is drawn as is one: a volume, whose corner of no colour is its
-        /// darkest and the one across its brightest. Along each side its own colour gets brighter.
+        /// The most a colour of a look may fall by while its own side of the table gets brighter. In the games' looks it is 30,
+        /// and 65 in one under water; from 122 on the tables show heat, and a byte that ran over falls by more than 200.
         /// </summary>
-        private static bool RunsDarkToBright(ITextureCodec p_Codec, string p_Name, byte[] p_Header, Func<GUID, IChunkObject?> p_Chunk) =>
-            p_Chunk(p_Codec.Decode(p_Name, p_Header, []).ChunkId) is { } s_Chunk && RunsDarkToBright(p_Codec.Decode(p_Name, p_Header, s_Chunk.ReadAll()));
+        internal const int MostFall = 96;
 
+        private static TextureImage? Table(ITextureCodec p_Codec, string p_Name, byte[] p_Header, Func<GUID, IChunkObject?> p_Chunk) =>
+            p_Chunk(p_Codec.Decode(p_Name, p_Header, []).ChunkId) is { } s_Chunk ? p_Codec.Decode(p_Name, p_Header, s_Chunk.ReadAll()) : null;
+
+        /// <summary>How far one of the three colours falls below what it was, at most, along any line of the table that it gets brighter on.</summary>
+        internal static int Fall(TextureImage p_Table)
+        {
+            int[] s_Sizes = [p_Table.Width, p_Table.Height, p_Table.Depth], s_Steps = [4, 4 * p_Table.Width, 4 * p_Table.Width * p_Table.Height];
+            var s_Fall = 0;
+            for (var c = 0; c < 3; ++c)
+            {
+                var (s_One, s_Other) = ((c + 1) % 3, (c + 2) % 3);
+                for (var i = 0; i < s_Sizes[s_One] * s_Sizes[s_Other]; ++i)
+                {
+                    var s_At = i % s_Sizes[s_One] * s_Steps[s_One] + i / s_Sizes[s_One] * s_Steps[s_Other] + c;
+                    var s_Highest = 0;
+                    for (var j = 0; j < s_Sizes[c]; ++j, s_At += s_Steps[c])
+                    {
+                        s_Highest = System.Math.Max(s_Highest, p_Table.Data[s_At]);
+                        s_Fall = System.Math.Max(s_Fall, s_Highest - p_Table.Data[s_At]);
+                    }
+                }
+            }
+
+            return s_Fall;
+        }
+
+        /// <summary>
+        /// Whether a table that gives each colour the one it is drawn as is one: a volume, whose corner of no colour is its
+        /// darkest and the one across its brightest. At the end of each side its own colour is brighter.
+        /// </summary>
         internal static bool RunsDarkToBright(TextureImage p_Table)
         {
             var s_Size = (int)p_Table.Format.RowSize(1);

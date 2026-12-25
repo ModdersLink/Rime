@@ -69,6 +69,24 @@ public class LevelDrawCheckTest
     [InlineData(false, 0, 1, 2)]
     public void EachColourRunsFromDarkToBright(bool p_Runs, params int[] p_Reversed) => Assert.Equal(p_Runs, LevelDrawCheck.RunsDarkToBright(Table(p_Reversed)));
 
+    /// <summary>Each of the three by itself, on one line in the middle that the corners say nothing about.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void EachColourRisesAllTheWay(int p_Colour)
+    {
+        var s_Table = Table();
+        Assert.Equal(0, LevelDrawCheck.Fall(s_Table));
+
+        int[] s_Steps = [4, 4 * c_Size, 4 * c_Size * c_Size];
+        var s_Line = s_Steps[(p_Colour + 1) % 3] + 2 * s_Steps[(p_Colour + 2) % 3] + p_Colour;
+        (s_Table.Data[s_Line + s_Steps[p_Colour]], s_Table.Data[s_Line + 2 * s_Steps[p_Colour]]) = (250, 6);
+        Assert.True(LevelDrawCheck.RunsDarkToBright(s_Table));
+        Assert.Equal(244, LevelDrawCheck.Fall(s_Table));
+        Assert.True(LevelDrawCheck.Fall(s_Table) > LevelDrawCheck.MostFall);
+    }
+
     /// <summary>The engine mixes up the slices of a volume whose chunk does not name its first mip.</summary>
     [Theory]
     [InlineData(0)]
