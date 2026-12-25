@@ -34,6 +34,15 @@ public class GroundLayersTest
         Assert.Equal(BuildError.Unsupported, s_Error.Error.Code);
     }
 
+    [Theory]
+    [InlineData(150, 20, 150, 20)]
+    [InlineData(500, 20, 200, 20)]
+    [InlineData(-900, -900, 100, 10)]
+    public void TheGroundIsSeenFromTheAreaThatIsPlayedIn(double p_X, double p_Z, double p_ViewX, double p_ViewZ)
+    {
+        Assert.Equal((p_ViewX, p_ViewZ), GroundReader.Viewer([[100, 10], [200, 10], [200, 50], [100, 50]], p_X, p_Z));
+    }
+
     private static List<GroundCombination> Combinations(string p_Names) =>
         p_Names.Split(", ").Select(p_N => p_N.Split(' ')).Select(p_N => new GroundCombination("Terrains/Yard/PatchMaskShaders/" + p_N[0], int.Parse(p_N[1]), int.Parse(p_N[2]), [])).ToList();
 }

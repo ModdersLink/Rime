@@ -37,6 +37,16 @@ public class GroundImportTest
     }
 
     [Fact]
+    public void TheLayerOfThePlayedAreaComesBeforeTheOneOfTheHorizon()
+    {
+        (double, double)[] s_Totals = [(0, 740), (40, 100), (10, 20), (0, 30)];
+
+        Assert.Equal(1, GroundImport.MostUsed(s_Totals, _ => true));
+        Assert.Equal(0, GroundImport.MostUsed(s_Totals, i => i is 0 or 3));
+        Assert.Equal(-1, GroundImport.MostUsed(s_Totals, _ => false));
+    }
+
+    [Fact]
     public void AScaledTextureKeepsItsHolesInEachLevel()
     {
         var s_Image = new TextureImage { Kind = TextureKind.Texture2D, Format = TexturePixelFormat.Argb8888, Width = 8, Height = 8, Data = new byte[8 * 8 * 4] };

@@ -107,11 +107,11 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
             Width = s_Side, Height = s_Side, MinX = s_First, MinZ = s_First, Spacing = p_Cover.Spacing, Samples = new byte[s_Side * s_Side]
         });
 
-        var s_Rows = new double[s_Side][];
+        var s_Rows = new (double InArea, double All)[s_Side][];
         Parallel.For(0, s_Side, z =>
         {
             var s_Shares = new float[p_Cover.Layers.Count];
-            var s_Row = new double[s_Shares.Length];
+            var s_Row = new (double InArea, double All)[s_Shares.Length];
             for (var x = 0; x < s_Side; x++)
             {
                 var (s_X, s_Z) = (s_First + x * p_Cover.Spacing, s_First + z * p_Cover.Spacing);
@@ -126,21 +126,23 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
                     s_Left *= 1 - s_Mask;
                 }
 
+                var s_IsPlayed = LevelModeSetup.IsInside(p_Level.Setup.Area, s_X, s_Z);
                 for (var i = 0; i < s_Row.Length; i++)
-                    s_Row[i] += s_Shares[i];
+                    s_Row[i] = (s_Row[i].InArea + (s_IsPlayed ? s_Shares[i] : 0), s_Row[i].All + s_Shares[i]);
             }
 
             s_Rows[z] = s_Row;
         });
 
         // One row after another: a sum in the order that the rows are ready in differs from run to run.
-        var s_Totals = p_Cover.Layers.Select((_, i) => s_Rows.Sum(p_Row => p_Row[i])).ToArray();
+        var s_Totals = p_Cover.Layers.Select((_, i) => (InArea: s_Rows.Sum(p_Row => p_Row[i].InArea), All: s_Rows.Sum(p_Row => p_Row[i].All))).ToArray();
+        var s_Played = System.Math.Max(s_Totals.Sum(p_T => p_T.InArea), 1);
+        string Part(int p_Layer) => $"{s_Totals[p_Layer].InArea / s_Played:0.0%} ({s_Totals[p_Layer].All / s_Side / s_Side:0.0%} with the land around)";
 
         var s_Colors = p_Cover.Layers.Select(p_L => Mean(p_Level.Texture(p_L.Texture))).ToArray();
-        p_Log.WriteLine("Ground: " + string.Join(", ", p_Cover.Layers.Select((p_L, i) => $"{p_L.Name} {s_Totals[i] / s_Side / s_Side:0.0%} as {p_L.Kind} of {p_L.Texture[(p_L.Texture.LastIndexOf('/') + 1)..]}")));
+        p_Log.WriteLine("Ground: " + string.Join(", ", p_Cover.Layers.Select((p_L, i) => $"{p_L.Name} {Part(i)} as {p_L.Kind} of {p_L.Texture[(p_L.Texture.LastIndexOf('/') + 1)..]}")));
 
-        // The most used layer of a kind gives it its texture.
-        int Main(Func<GroundKind, bool> p_IsKind) => Enumerable.Range(0, s_Totals.Length).Where(i => p_IsKind(p_Cover.Layers[i].Kind)).OrderByDescending(i => s_Totals[i]).FirstOrDefault(-1);
+        int Main(Func<GroundKind, bool> p_IsKind) => MostUsed(s_Totals, i => p_IsKind(p_Cover.Layers[i].Kind));
         Vector3 Replace(int p_Layer, string p_Stock)
         {
             if (p_Layer < 0)
@@ -162,10 +164,10 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
         {
             // The layers that become one have one mask, so what grows on the most used is on all of them.
             var s_Same = s_Mains.Where(p_M => p_Cover.Layers[p_M.Main].Kind == s_Layer.Kind).Select(p_M => p_Cover.Layers[p_M.Main].Name).FirstOrDefault();
-            p_Log.WriteLine($"Left out what grows on {s_Layer.Name}, {s_Totals[i] / s_Side / s_Side:0.0%} of the ground, {(s_Same == null ? "where nothing can grow" : $"which gets that of {s_Same}")}: {string.Join(", ", s_Layer.Growth.Select(p_G => p_G.Name))}");
+            p_Log.WriteLine($"Left out what grows on {s_Layer.Name}, {Part(i)} of the ground, {(s_Same == null ? "where nothing can grow" : $"which gets that of {s_Same}")}: {string.Join(", ", s_Layer.Growth.Select(p_G => p_G.Name))}");
         }
 
-        PaintGrowth(s_Mains.OrderByDescending(p_M => s_Totals[p_M.Main]).Select(p_M => (p_Cover.Layers[p_M.Main], s_Colors[p_M.Main])).ToList());
+        PaintGrowth(s_Mains.OrderByDescending(p_M => s_Totals[p_M.Main].InArea).ThenByDescending(p_M => s_Totals[p_M.Main].All).Select(p_M => (p_Cover.Layers[p_M.Main], s_Colors[p_M.Main])).ToList());
         var s_Paved = Replace(Main(p_K => p_K == GroundKind.Paved), c_Asphalt).Y * s_PavedTint;
         if (s_BaseLayer >= 0)
             Add(c_Distance, Repeated(p_Level.Texture(p_Cover.Layers[s_BaseLayer].Texture), c_FarRepeat));
@@ -288,6 +290,13 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
         ImageImport.Compress(s_Result);
         return s_Result;
     }
+
+    /// <summary>
+    /// The layer that gives those like it its texture and what grows on it: the one with the most of the area that is played in.
+    /// The land to the horizon is larger, and often has a layer of one plain colour.
+    /// </summary>
+    internal static int MostUsed(IReadOnlyList<(double InArea, double All)> p_Totals, Func<int, bool> p_IsLike) =>
+        Enumerable.Range(0, p_Totals.Count).Where(p_IsLike).OrderByDescending(i => p_Totals[i].InArea).ThenByDescending(i => p_Totals[i].All).FirstOrDefault(-1);
 
     static float Share(ImportedCover p_Cover, float[] p_Shares, GroundKind p_Kind)
     {

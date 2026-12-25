@@ -29,6 +29,7 @@ sealed class GroundShader
 
     private readonly MaterialPass m_Pass;
     private readonly Func<double, double, double> m_Height;
+    private readonly Func<double, double, (double X, double Z)> m_Viewer;
     private readonly double m_MaxHeight;
     private readonly double m_Size;
     private readonly Source?[] m_Sources = new Source?[16];
@@ -47,13 +48,14 @@ sealed class GroundShader
     private const float c_Brightest = 0.9f;
 
     /// <param name="p_Textures">Gives a texture and the mean of its colours by its name.</param>
+    /// <param name="p_Viewer">Where a place is seen from. The shaders draw what is far from the camera without its fine textures.</param>
     /// <param name="p_Size">Metres of a side of the square around the origin that the heights are for.</param>
     /// <param name="p_Spacing">Metres between two heights.</param>
     /// <param name="p_Detail">Metres between two places whose colours are asked for.</param>
-    public GroundShader(MaterialPass p_Pass, Func<string, (TextureImage? Image, Vector4 Mean)> p_Textures, Func<double, double, double> p_Height, double p_MaxHeight, double p_Size,
+    public GroundShader(MaterialPass p_Pass, Func<string, (TextureImage? Image, Vector4 Mean)> p_Textures, Func<double, double, double> p_Height, Func<double, double, (double X, double Z)> p_Viewer, double p_MaxHeight, double p_Size,
         double p_Spacing, double p_Detail)
     {
-        (m_Pass, m_Height, m_MaxHeight, m_Size) = (p_Pass, p_Height, p_MaxHeight, p_Size);
+        (m_Pass, m_Height, m_Viewer, m_MaxHeight, m_Size) = (p_Pass, p_Height, p_Viewer, p_MaxHeight, p_Size);
         foreach (var s_Sampler in p_Pass.PixelShader.Constants.Where(p_C => p_C.Set == ShaderConstant.Samplers))
         {
             var (s_Image, s_Mean) = p_Pass.Textures.TryGetValue(s_Sampler.Register, out var s_Name) ? p_Textures(s_Name)
@@ -161,6 +163,7 @@ sealed class GroundShader
         private readonly float[] m_Masks = new float[4];
         private readonly ShaderProgram.SampleTexture m_Sample;
         private readonly (int Pixel, int Vertex)[] m_Inputs;
+        private readonly int m_Camera;
         private List<(int Sampler, Vector2 At)>? m_Trace;
         private (HashSet<int> Reads, Vector4 Value)? m_Texel;
         private int m_Read;
@@ -172,6 +175,8 @@ sealed class GroundShader
             var s_Pass = p_Shader.m_Pass;
             (m_Vertex, m_Pixel) = (s_Pass.VertexShader.CreateState(), s_Pass.PixelShader.CreateState());
             m_Inputs = s_Pass.PixelShader.Inputs.Select(p_I => (p_I.Key, s_Pass.VertexShader.Outputs.Where(p_O => p_O.Value == p_I.Value).Select(p_O => p_O.Key).DefaultIfEmpty(-1).First())).ToArray();
+
+            m_Camera = s_Pass.PixelShader.Constants.Where(p_C => p_C is { Set: ShaderConstant.Floats, Name: "cameraPos" }).Select(p_C => p_C.Register).FirstOrDefault(-1);
 
             // From metres to where a place is on the heights, and back.
             var s_Map = new Vector4((float)(1 / p_Shader.m_Size), (float)(1 / p_Shader.m_Size), 0.5f, 0.5f);
@@ -220,6 +225,13 @@ sealed class GroundShader
                     // The masks are told apart by where they are read.
                     var i => new Vector4(2 * i - 4, 0, 2 * i - 3, 0),
                 };
+            }
+
+            if (m_Camera >= 0)
+            {
+                const double c_Above = 5;
+                var (s_X, s_Z) = m_Shader.m_Viewer(p_X, p_Z);
+                m_Pixel.Constants[m_Camera] = new Vector4((float)s_X, (float)(m_Shader.m_Height(s_X, s_Z) + c_Above), (float)s_Z, 1);
             }
 
             m_Shader.m_Pass.VertexShader.Run(m_Vertex, m_Sample);

@@ -23,7 +23,8 @@ public static class GroundReader
         ("dirt", GroundKind.Loose), ("asphalt", GroundKind.Paved), ("concrete", GroundKind.Paved), ("pavement", GroundKind.Paved), ("tile", GroundKind.Paved), ("floor", GroundKind.Paved),
     ];
 
-    public static ImportedGround Read(IEngineMounter p_Mounter, GameContent p_Content, DbxInstance p_Level, ShaderDatabase p_Shaders, MaterialReader p_Materials, ModelReader p_Models, TextWriter p_Log)
+    /// <param name="p_Area">The corners of the area that is played in. The textures are those of the ground there.</param>
+    public static ImportedGround Read(IEngineMounter p_Mounter, GameContent p_Content, DbxInstance p_Level, ShaderDatabase p_Shaders, MaterialReader p_Materials, ModelReader p_Models, double[][] p_Area, TextWriter p_Log)
     {
         // The files of a level can bring the terrains of the others of the same expansion too.
         var s_Entity = p_Level.Partition.Instances.FirstOrDefault(p_I => p_I.Type == "TerrainEntityData" && p_I.Reference("TerrainAsset") != null);
@@ -46,12 +47,12 @@ public static class GroundReader
         if (s_Visual == null)
             p_Log.WriteLine($"Warning: the game has no layers for the ground '{s_Asset.TrimEnd('.')}'. It is drawn as that of the template.");
         return new ImportedGround((int)(s_Tile.MaxX - s_Tile.MinX), (int)(2 * s_Tiles.Max(p_Tile => p_Tile.MaxX)), s_Tile.MinY, s_Tile.MaxY, Height,
-            s_Visual == null ? null : Cover(p_Content, s_Visual, p_Shaders, p_Materials, p_Models, s_Tile, Height), s_Visual == null ? [] : Decals(s_Visual, p_Shaders, p_Materials, p_Log).ToList(),
+            s_Visual == null ? null : Cover(p_Content, s_Visual, p_Shaders, p_Materials, p_Models, s_Tile, Height, p_Area), s_Visual == null ? [] : Decals(s_Visual, p_Shaders, p_Materials, p_Log).ToList(),
             Resources(ResourceType.VisualWater).Select(p_Data => Water(new WaterSurface(p_Data))).FirstOrDefault());
     }
 
     private static ImportedCover Cover(GameContent p_Content, VisualTerrain p_Visual, ShaderDatabase p_Shaders, MaterialReader p_Materials, ModelReader p_Models, Heightfield p_Heights,
-        Func<double, double, double> p_Height)
+        Func<double, double, double> p_Height, double[][] p_Area)
     {
         const float c_Grey = 0.18f;
         var s_Layered = GroundLayers.Of(p_Visual.Combinations);
@@ -77,7 +78,7 @@ public static class GroundReader
         var s_Drawings = p_Visual.Combinations.Select((p_C, i) =>
             !s_Tile.Combinations.Contains((byte)i) ? null : p_Shaders.Passes(p_C.Shader).Where(p_P => p_P.PixelShader.Constants.Any(p_L => p_L.Name.StartsWith("outdoorLight", StringComparison.Ordinal)))
                 .MinBy(p_P => p_P.PixelShader.Constants.Count) is { } s_Pass
-                ? new GroundShader(s_Pass, p_Materials.Load, p_Height, p_Heights.MaxY, p_Heights.MaxX - (double)p_Heights.MinX, p_Heights.Spacing, s_Spacing)
+                ? new GroundShader(s_Pass, p_Materials.Load, p_Height, (x, z) => Viewer(p_Area, x, z), p_Heights.MaxY, p_Heights.MaxX - (double)p_Heights.MinX, p_Heights.Spacing, s_Spacing)
                 : null).ToArray();
         // The database of a level can lack the shader of a few cells. The one with the most of their layers draws them.
         var s_Drawn = s_Layered.Select((p_Layers, i) => s_Drawings[i] != null || !s_Tile.Combinations.Contains((byte)i) ? i
@@ -90,18 +91,30 @@ public static class GroundReader
         {
             const int c_Places = 96, c_Steep = 10;
             const float c_Much = 0.6f;
-            var s_Places = s_Layers.Select(_ => new List<(double X, double Z, float Share)>()).ToList();
-            var s_Shares = new float[s_Layers.Count];
-            var s_Size = s_Tile.Max.X - (double)s_Tile.Min.X;
-            for (var i = 0; i < c_Places * c_Places; i++)
+            var s_Played = Places(p_Area.Min(p_C => p_C[0]), p_Area.Min(p_C => p_C[1]), p_Area.Max(p_C => p_C[0]), p_Area.Max(p_C => p_C[1]), (x, z) => LevelModeSetup.IsInside(p_Area, x, z));
+            var s_All = Places(s_Tile.Min.X, s_Tile.Min.Z, s_Tile.Max.X, s_Tile.Max.Z, (_, _) => true);
+            // The same layer can look otherwise far out, and be plain there.
+            var s_Places = s_Played.Zip(s_All, (p_In, p_Any) => p_In.Any(p_P => p_P.Share >= c_Much) ? p_In : p_Any).ToList();
+
+            List<(double X, double Z, float Share)>[] Places(double p_MinX, double p_MinZ, double p_MaxX, double p_MaxZ, Func<double, double, bool> p_IsIn)
             {
-                var (x, z) = (s_Tile.Min.X + (i % c_Places + 0.5) * s_Size / c_Places, s_Tile.Min.Z + (i / c_Places + 0.5) * s_Size / c_Places);
-                Shares(x, z, s_Shares);
-                for (var s_Layer = 0; s_Layer < s_Shares.Length; s_Layer++)
+                var s_Found = s_Layers.Select(_ => new List<(double X, double Z, float Share)>()).ToArray();
+                var s_Shares = new float[s_Layers.Count];
+                for (var i = 0; i < c_Places * c_Places; i++)
                 {
-                    if (s_Shares[s_Layer] > 0)
-                        s_Places[s_Layer].Add((x, z, s_Shares[s_Layer]));
+                    var (x, z) = (p_MinX + (i % c_Places + 0.5) * (p_MaxX - p_MinX) / c_Places, p_MinZ + (i / c_Places + 0.5) * (p_MaxZ - p_MinZ) / c_Places);
+                    if (!p_IsIn(x, z))
+                        continue;
+
+                    Shares(x, z, s_Shares);
+                    for (var s_Layer = 0; s_Layer < s_Shares.Length; s_Layer++)
+                    {
+                        if (s_Shares[s_Layer] > 0)
+                            s_Found[s_Layer].Add((x, z, s_Shares[s_Layer]));
+                    }
                 }
+
+                return s_Found;
             }
 
             var s_Spread = p_Shaders.Materials.Where(p_M => p_M.Contains("_mesh/", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal).ToList();
@@ -115,10 +128,10 @@ public static class GroundReader
 
                 // Height and slope change the colour, so the place is one of the middle by its brightness. Rock is only looked for where it is steep.
                 var s_Much = s_Places[i].Max(p_P => p_P.Share) * c_Much;
-                var s_All = s_Places[i].Where(p_P => p_P.Share >= s_Much).ToList();
+                var s_Rich = s_Places[i].Where(p_P => p_P.Share >= s_Much).ToList();
                 if (p_Layer.Kind == GroundKind.Rock)
-                    s_All = s_All.OrderByDescending(p_P => Slope(p_P.X, p_P.Z)).Take((s_All.Count + c_Steep - 1) / c_Steep).ToList();
-                var s_Usual = s_All.OrderBy(p_P => Vector3.Dot(Color(p_P.X, p_P.Z), Vector3.One)).ToList();
+                    s_Rich = s_Rich.OrderByDescending(p_P => Slope(p_P.X, p_P.Z)).Take((s_Rich.Count + c_Steep - 1) / c_Steep).ToList();
+                var s_Usual = s_Rich.OrderBy(p_P => Vector3.Dot(Color(p_P.X, p_P.Z), Vector3.One)).ToList();
                 var (x, z, _) = s_Usual[s_Usual.Count / 2];
                 var s_Masks = new float[c_MasksPerCell];
                 var s_Drawing = Drawing(x, z, s_Masks);
@@ -215,6 +228,10 @@ public static class GroundReader
             return (float)(((At(0, 0) * (1 - tx) + At(1, 0) * tx) * (1 - ty) + (At(0, 1) * (1 - tx) + At(1, 1) * tx) * ty) / byte.MaxValue);
         }
     }
+
+    /// <summary>Where the ground at a place is seen from: from there in the area that is played in, and from the edge of it further out.</summary>
+    internal static (double X, double Z) Viewer(double[][] p_Area, double p_X, double p_Z) =>
+        (System.Math.Clamp(p_X, p_Area.Min(p_C => p_C[0]), p_Area.Max(p_C => p_C[0])), System.Math.Clamp(p_Z, p_Area.Min(p_C => p_C[1]), p_Area.Max(p_C => p_C[1])));
 
     /// <summary>What the first combination with the layer spreads over it.</summary>
     private static List<ImportedGrowth> Growth(VisualTerrain p_Visual, List<string[]> p_Layers, string p_Layer, ModelReader p_Models)
