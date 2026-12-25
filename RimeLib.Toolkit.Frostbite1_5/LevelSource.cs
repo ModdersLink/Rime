@@ -54,14 +54,17 @@ public sealed class LevelSource : ILevelSource
             p_Log.WriteLine(s_Note);
 
         var s_Ground = GroundReader.Read(p_Mounter, s_Content, s_Level, s_Database, s_Materials, s_Models, s_Mode.Setup.Area, p_Log);
-        // The point of a flag hangs in the air, about as high as a soldier's head. Its pole stands on what is below, as a station does.
-        var s_Surfaces = new LevelSurfaces(s_Placements.Models, s_Placements.Placements, s_Ground.Height);
-        foreach (var s_At in s_Mode.Setup.Flags.Select(p_F => p_F.At).Concat(s_Mode.Setup.Stages.SelectMany(p_S => p_S.Stations)))
-            s_At[3] = s_Surfaces.Below(s_At[0], s_At[3], s_At[1]);
+        Texture.Images.TextureImage Texture(string p_Name) => s_Materials.Texture(p_Name) ?? throw new BuildException(BuildError.Unsupported, $"The game has no texture '{p_Name}'.");
+        // The point of a flag hangs in the air, about as high as a soldier's head. Its pole stands on what is below.
+        var s_Surfaces = new LevelSurfaces(s_Placements.Models, s_Placements.Placements, s_Ground.Height, Texture);
+        foreach (var s_Flag in s_Mode.Setup.Flags)
+            s_Flag.At[3] = s_Surfaces.Below(s_Flag.At[0], s_Flag.At[3], s_Flag.At[1]);
+        foreach (var s_Station in s_Mode.Setup.Stages.SelectMany(p_S => p_S.Stations))
+            s_Station[3] = s_Surfaces.Floor(s_Station[0], s_Station[3], s_Station[1], LevelSurfaces.Station);
 
         return new ImportedLevel(p_Level[(p_Level.LastIndexOf('/') + 1)..].ToUpperInvariant(), WeatherReader.Read(s_Content, s_Level, s_Materials.Texture), s_Ground,
             s_Placements.Models, s_Placements.Placements, s_Mode.Setup, s_Mode.Vehicles, AmbienceReader.Read(s_Content, s_Level),
-            p_Name => s_Materials.Texture(p_Name) ?? throw new BuildException(BuildError.Unsupported, $"The game has no texture '{p_Name}'."),
+            Texture,
             [
                 "the ground's own physics materials, and litter on it", "the waves at the shore", "the collapse of a whole house, and debris that lies around",
                 "graffiti and other see-through materials that are not glass", "invisible walls",

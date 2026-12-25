@@ -25,13 +25,13 @@ namespace RimeLib.Cmd
         /// <summary>What is wrong with the stations of a level, a line for each fault.</summary>
         public static IEnumerable<string> Faults(ImportedLevel p_Level)
         {
-            var s_Surfaces = new LevelSurfaces(p_Level.Models, p_Level.Placements, p_Level.Ground.Height);
+            var s_Surfaces = new LevelSurfaces(p_Level.Models, p_Level.Placements, p_Level.Ground.Height, p_Level.Texture);
             foreach (var (s_Stage, s_Place) in p_Level.Setup.Stages.Index().SelectMany(p_S => p_S.Item.Stations.Select(p_At => (p_S.Index + 1, p_At))))
             {
                 var s_Name = $"STATION of stage {s_Stage} at {s_Place[0]:0.0} {s_Place[1]:0.0}";
                 var s_Ground = p_Level.Ground.Height(s_Place[0], s_Place[1]);
                 var s_Height = s_Place.Length > 3 ? s_Place[3] : s_Ground;
-                var s_Floor = s_Surfaces.Below(s_Place[0], s_Height, s_Place[1]);
+                var s_Floor = s_Surfaces.Floor(s_Place[0], s_Height, s_Place[1], LevelSurfaces.Station);
                 if (System.Math.Abs(s_Height - s_Floor) > c_Off)
                     yield return $"{s_Name} is {s_Height - s_Floor:0.0} m above the floor";
 
