@@ -330,8 +330,16 @@ public class SoundPatches : ISoundPatches
             s_Sampler.Step = Constant(0);
             s_Sampler.EnableStep = Constant(0);
             s_Sampler.ShuffleSegments = false;
-            if (p_Loops || s_Sampler.Loop == LoopType.LtNone || GoesOn(p_Layer))
+            if (p_Loops || s_Sampler.Loop == LoopType.LtNone)
                 return;
+
+            if (GoesOn(p_Layer))
+            {
+                // A sampler with LtRelease plays all queued repeats to their end, which takes seconds with a whole recording.
+                if (s_Sampler.Loop == LoopType.LtRelease)
+                    s_Sampler.Loop = LoopType.LtInstantRelease;
+                return;
+            }
 
             // An automatic weapon starts a loop with the trigger. A single recording has to start with every shot.
             s_Sampler.Loop = LoopType.LtNone;
