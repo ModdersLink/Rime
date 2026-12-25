@@ -10,7 +10,7 @@ namespace RimeLib.Content.Frostbite2013_2.IO;
 
 public class RimePatchManifestReader : RimeReader
 {
-    private class PatchOp<T>
+    internal class PatchOp<T>
     {
 
         public T Patch { get; set; }
@@ -36,7 +36,7 @@ public class RimePatchManifestReader : RimeReader
     
     private readonly bool m_InternalDispose;
 
-    private List<PatchOp<PatchManifestOperation>> m_ManifestPatches = new();
+    private readonly List<PatchOp<PatchManifestOperation>> m_ManifestPatches = new();
     private uint m_CurrentPatchIndex = 0;
 
     public RimePatchManifestReader(RimePatchReader p_PatchReader, bool p_ShouldDispose = true)
@@ -49,6 +49,19 @@ public class RimePatchManifestReader : RimeReader
     {
     }
         
+    /// <summary>What the patch does, for another reader of the same bundle.</summary>
+    internal (List<PatchOp<PatchManifestOperation>> Patches, long Length) Operations => (m_ManifestPatches, m_Length);
+
+    /// <summary>A reader that is told what the patch does.</summary>
+    internal RimePatchManifestReader(RimeReader p_BaseReader, RimeReader p_PatchReader, (List<PatchOp<PatchManifestOperation>> Patches, long Length) p_Operations)
+        : base(new MemoryStream(), p_BaseReader.Endianness)
+    {
+        m_InternalDispose = true;
+        BaseReader = p_BaseReader;
+        PatchReader = p_PatchReader;
+        (m_ManifestPatches, m_Length) = p_Operations;
+    }
+
     public RimePatchManifestReader(RimeReader p_BaseReader, RimeReader p_PatchReader, bool p_ShouldDispose = true)
         : base(new MemoryStream(), p_BaseReader.Endianness)
     {

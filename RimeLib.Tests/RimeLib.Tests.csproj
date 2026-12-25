@@ -25,6 +25,7 @@
     <ProjectReference Include="..\RimeLib.Enlighten.Frostbite2013_2\RimeLib.Enlighten.Frostbite2013_2.csproj" />
     <ProjectReference Include="..\RimeLib.Content.Frostbite1_5\RimeLib.Content.Frostbite1_5.csproj" />
     <ProjectReference Include="..\RimeLib.Content.Frostbite2_0\RimeLib.Content.Frostbite2_0.csproj" />
+    <ProjectReference Include="..\RimeLib.Content.Frostbite2013_2\RimeLib.Content.Frostbite2013_2.csproj" />
     <ProjectReference Include="..\RimeLib.Toolkit.Frostbite1_5\RimeLib.Toolkit.Frostbite1_5.csproj" />
     <ProjectReference Include="..\RimeLib.Toolkit.Frostbite2_0\RimeLib.Toolkit.Frostbite2_0.csproj" />
     <ProjectReference Include="..\RimeLib.Serialization.Frostbite1_5\RimeLib.Serialization.Frostbite1_5.csproj" />
