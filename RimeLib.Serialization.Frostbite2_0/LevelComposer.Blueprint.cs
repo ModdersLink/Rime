@@ -194,6 +194,15 @@ public partial class LevelComposer
 
             bool Has(World p_World, Role p_Role) => p_World.Setups.Values.Any(p_S => p_S.Role.Blueprint == p_Role.Blueprint);
             var s_FlagRoles = Find(s_Same, s_Flags, p_R => !IsBase(p_R));
+            // Battlefield 3 names seven flags at most, and a level can have more. One without a name cannot be taken, so it is left out.
+            for (var s_Count = s_Flags.Count - 1; s_FlagRoles.Count == 0 && s_Count > 1; s_Count--)
+            {
+                s_FlagRoles = Find(s_Same, s_Flags.Take(s_Count).ToList(), p_R => !IsBase(p_R));
+                if (s_FlagRoles.Count == 0)
+                    continue;
+                p_Log.WriteLine($"FLAGS {s_Flags.Count - s_Count} of {s_Flags.Count} left out: no level of the game has as many");
+                s_Flags = s_Flags.Take(s_Count).ToList();
+            }
             if (s_FlagRoles.Count == 0)
                 return Without($"has {s_Flags.Count} flags, more than any level of the game or linked otherwise");
             s_Same = s_Same.Where(p_W => Has(p_W, s_FlagRoles[0])).ToList();
