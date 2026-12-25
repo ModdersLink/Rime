@@ -120,6 +120,7 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
             Width = s_Side, Height = s_Side, MinX = s_First, MinZ = s_First, Spacing = p_Cover.Spacing, Samples = new byte[s_Side * s_Side]
         });
 
+        p_Cover = p_Cover with { Layers = p_Cover.Layers.Zip(Kinds(p_Cover, s_Side, s_First), (p_L, p_K) => p_L with { Kind = p_K }).ToList() };
         var s_Rows = new (double InArea, double All)[s_Side][];
         Parallel.For(0, s_Side, z =>
         {
@@ -171,9 +172,9 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
         Replace(Main(p_K => p_K == GroundKind.Grass) is >= 0 and var s_GrassLayer ? s_GrassLayer : s_BaseLayer, c_Shrub);
         var s_Rock = Replace(Main(p_K => p_K == GroundKind.Rock), c_Rock);
         var s_Mains = s_Layers.Select(p_L => (p_L.Layer, Main: Main(p_K => p_K == p_L.Kind))).Prepend((Layer: 0, Main: s_BaseLayer)).Where(p_L => p_L.Main >= 0 && s_Fertile.Contains(p_L.Layer)).ToList();
-        var s_Growing = s_Mains.Select(p_L => (p_L.Layer, Growth: Growth(p_Cover.Layers[p_L.Main]))).Where(p_L => p_L.Growth.Count > 0)
+        var s_Growing = s_Mains.Select(p_L => (p_L.Layer, Growth: Growth(p_Cover.Layers[p_L.Main], s_Colors[p_L.Main]))).Where(p_L => p_L.Growth.Count > 0)
             .ToDictionary(p_L => p_L.Layer, p_L => (IReadOnlyList<TerrainGrowth>)p_L.Growth);
-        foreach (var (i, s_Layer) in p_Cover.Layers.Index().Where(p_L => s_Mains.All(p_M => p_M.Main != p_L.Index) && p_L.Item.Growth.Any(p_G => For(p_G) != null)))
+        foreach (var (i, s_Layer) in p_Cover.Layers.Index().Where(p_L => s_Mains.All(p_M => p_M.Main != p_L.Index) && p_L.Item.Growth.Any(p_G => For(p_G, s_Colors[p_L.Index]) != null)))
         {
             // The layers that become one have one mask, so what grows on the most used is on all of them.
             var s_Same = s_Mains.Where(p_M => p_Cover.Layers[p_M.Main].Kind == s_Layer.Kind).Select(p_M => p_Cover.Layers[p_M.Main].Name).FirstOrDefault();
@@ -227,13 +228,72 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
         };
     }
 
+    /// <summary>
+    /// The kinds of the layers. Those of one kind become one layer, which has the plants of the most used of them. Where the
+    /// source has no layer of a kind on which something can grow, that is for one with plants that would be lost or be on others too.
+    /// </summary>
+    GroundKind[] Kinds(ImportedCover p_Cover, int p_Side, double p_First)
+    {
+        // Every few places are enough for how much there is of each.
+        const int c_Step = 4;
+        var s_Rows = new double[(p_Side + c_Step - 1) / c_Step][];
+        Parallel.For(0, s_Rows.Length, z =>
+        {
+            var (s_Shares, s_Row) = (new float[p_Cover.Layers.Count], new double[p_Cover.Layers.Count]);
+            for (var x = 0; x < p_Side; x += c_Step)
+            {
+                var (s_X, s_Z) = (p_First + x * p_Cover.Spacing, p_First + c_Step * z * p_Cover.Spacing);
+                if (!LevelModeSetup.IsInside(p_Level.Setup.Area, s_X, s_Z))
+                    continue;
+
+                p_Cover.Shares(s_X, s_Z, s_Shares);
+                for (var i = 0; i < s_Row.Length; i++)
+                    s_Row[i] += s_Shares[i];
+            }
+
+            s_Rows[z] = s_Row;
+        });
+
+        var s_Grown = p_Cover.Layers.Select(p_L =>
+        {
+            var s_Ground = Mean(p_Level.Texture(p_L.Texture));
+            return s_StandIns.Select(p_S => System.Math.Min(p_L.Growth.Where(p_G => For(p_G, s_Ground) == p_S).Sum(p_G => p_G.Density), p_S.Density)).ToArray();
+        }).ToArray();
+        return Kinds(p_Cover.Layers.Select(p_L => p_L.Kind).ToArray(), p_Cover.Layers.Select((_, i) => s_Rows.Sum(p_Row => p_Row[i])).ToArray(), s_Grown);
+    }
+
+    /// <param name="p_Areas">How much of the area that is played in has each layer.</param>
+    /// <param name="p_Grown">How much of each mesh is on each layer.</param>
+    internal static GroundKind[] Kinds(IReadOnlyList<GroundKind> p_Kinds, IReadOnlyList<double> p_Areas, IReadOnlyList<float[]> p_Grown)
+    {
+        // A layer keeps its kind unless that puts right what grows on a part of the area.
+        const double c_Least = 0.001;
+        GroundKind[] s_Fertile = [GroundKind.Base, GroundKind.Loose, GroundKind.Grass];
+        var s_Kinds = p_Kinds.ToArray();
+        foreach (var s_Free in s_Fertile.Where(p_K => p_K != GroundKind.Base && !p_Kinds.Contains(p_K)))
+        {
+            // The others with the same plants follow the first.
+            while (Enumerable.Range(0, s_Kinds.Length).Where(i => p_Grown[i].Any(p_G => p_G > 0) && s_Fertile.Contains(s_Kinds[i]) && s_Kinds[i] != s_Free && s_Kinds.Count(p_K => p_K == s_Kinds[i]) > 1)
+                       .Select(i => (Layer: i, Wrong: Wrong(With(i, s_Free)))).OrderBy(p_M => p_M.Wrong).Select(p_M => ((int Layer, double Wrong)?)p_M).FirstOrDefault() is var (s_Layer, s_Wrong)
+                   && s_Wrong < Wrong(s_Kinds) - c_Least * p_Areas.Sum())
+                s_Kinds = With(s_Layer, s_Free);
+        }
+
+        return s_Kinds;
+
+        GroundKind[] With(int p_Layer, GroundKind p_Kind) => s_Kinds.Select((p_K, i) => i == p_Layer ? p_Kind : p_K).ToArray();
+
+        double Wrong(GroundKind[] p_To) => Enumerable.Range(0, p_To.Length).Where(i => s_Fertile.Contains(p_To[i]))
+            .Sum(i => p_Areas[i] * p_Grown[i].Zip(p_Grown[MostUsed(p_Areas.Select(p_A => (p_A, 0d)).ToArray(), j => p_To[j] == p_To[i])], (p_Own, p_Gets) => System.Math.Abs((double)p_Own - p_Gets)).Sum());
+    }
+
     /// <summary>Each kind of what grows on a layer as one mesh, as large as the most frequent one.</summary>
-    List<TerrainGrowth> Growth(ImportedLayer p_Layer)
+    List<TerrainGrowth> Growth(ImportedLayer p_Layer, Vector3 p_Ground)
     {
         var s_Result = new List<TerrainGrowth>();
         foreach (var s_StandIn in s_StandIns)
         {
-            var s_Kind = p_Layer.Growth.Where(p_G => For(p_G) == s_StandIn).OrderByDescending(p_G => p_G.Density).ToList();
+            var s_Kind = p_Layer.Growth.Where(p_G => For(p_G, p_Ground) == s_StandIn).OrderByDescending(p_G => p_G.Density).ToList();
             if (s_Kind.Count == 0)
                 continue;
 
@@ -251,14 +311,22 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
         return s_Result;
     }
 
-    /// <summary>The mesh for one of the source, by its name, its colour and its height.</summary>
-    internal static StandIn? For(ImportedGrowth p_Growth)
+    /// <summary>
+    /// The mesh for one of the source, by its name, its colour and its height. The hue of both kinds of grass is fixed: it is
+    /// that of the template, or that of the ground.
+    /// </summary>
+    internal static StandIn? For(ImportedGrowth p_Growth, Vector3 p_Ground)
     {
         // Between the heights of the two meshes of blades, for their sides.
         const float c_Low = 0.43f;
         bool Is(string[] p_Words) => p_Words.Any(p_W => p_Growth.Name.Contains(p_W, StringComparison.OrdinalIgnoreCase));
         var s_Grown = Is(s_GrassWords) ? s_Grass : Is(s_PlantWords) ? s_Bush : null;
-        return s_Grown == null ? Is(s_StoneWords) ? s_Stone : null : !p_Growth.IsGroundColored ? s_Grown : p_Growth.Height < c_Low ? s_LowBlades : s_HighBlades;
+        if (s_Grown == null)
+            return Is(s_StoneWords) ? s_Stone : null;
+
+        var s_IsGrounds = s_Grown == s_Grass && p_Growth.Color is { } s_Color
+            ? ColorHue.Spread([s_Color], p_Ground) < ColorHue.Spread([s_Color], s_Grass.Color(Vector3.One, p_Ground)) : p_Growth.IsGroundColored;
+        return !s_IsGrounds ? s_Grown : p_Growth.Height < c_Low ? s_LowBlades : s_HighBlades;
     }
 
     /// <summary>Gives the textures of what is spread the brightness that it has in the source, and the bush and the stones its colour too.</summary>
@@ -267,7 +335,7 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
     {
         foreach (var s_StandIn in s_StandIns.DistinctBy(p_S => p_S.Texture))
         {
-            var (s_Grown, s_Ground) = p_Layers.Select(p_L => (Growth: p_L.Layer.Growth.Where(p_G => For(p_G)?.Texture == s_StandIn.Texture).MaxBy(p_G => p_G.Density), p_L.Color)).FirstOrDefault(p_L => p_L.Growth != null);
+            var (s_Grown, s_Ground) = p_Layers.Select(p_L => (Growth: p_L.Layer.Growth.Where(p_G => For(p_G, p_L.Color)?.Texture == s_StandIn.Texture).MaxBy(p_G => p_G.Density), p_L.Color)).FirstOrDefault(p_L => p_L.Growth != null);
             if (s_Grown?.Color is not { } s_Target)
                 continue;
 

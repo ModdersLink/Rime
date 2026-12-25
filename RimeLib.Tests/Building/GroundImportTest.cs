@@ -45,7 +45,30 @@ public class GroundImportTest
     [InlineData("Brick_Pile", true, 0.1f, "mp_012_desertrock_03_mesh")]
     [InlineData("Paper", true, 0.1f, null)]
     public void WhatIsGreyInTheSourceTakesTheColourOfTheGround(string p_Name, bool p_IsGroundColored, float p_Height, string? p_Mesh) =>
-        Assert.Equal(p_Mesh, GroundImport.For(new ImportedGrowth(p_Name, 1, 0, 1, 1, 1) { IsGroundColored = p_IsGroundColored, Height = p_Height })?.Mesh.Split('/')[^1]);
+        Assert.Equal(p_Mesh, GroundImport.For(new ImportedGrowth(p_Name, 1, 0, 1, 1, 1) { IsGroundColored = p_IsGroundColored, Height = p_Height }, Vector3.One)?.Mesh.Split('/')[^1]);
+
+    [Theory]
+    // Green grass on green and on red ground, and dry grass.
+    [InlineData(0.04f, 0.06f, 0.02f, 0.05f, 0.08f, 0.03f, "mp_subway_grass_01_mesh")]
+    [InlineData(0.04f, 0.06f, 0.02f, 0.2f, 0.05f, 0.03f, "mp_012_desertgrass_01_mesh")]
+    [InlineData(0.25f, 0.21f, 0.13f, 0.05f, 0.08f, 0.03f, "mp_012_desertgrass_01_mesh")]
+    public void GrassIsOfTheKindWithTheNearerHue(float p_Red, float p_Green, float p_Blue, float p_GroundRed, float p_GroundGreen, float p_GroundBlue, string p_Mesh) =>
+        Assert.EndsWith(p_Mesh, GroundImport.For(new ImportedGrowth("Wild_Grass", 1, 0, 1, 1, 1) { Color = new Vector3(p_Red, p_Green, p_Blue) }, new Vector3(p_GroundRed, p_GroundGreen, p_GroundBlue))!.Mesh);
+
+    [Fact]
+    public void ALayerWithPlantsOfItsOwnGetsAKindThatIsFree()
+    {
+        const GroundKind c_Base = GroundKind.Base, c_Loose = GroundKind.Loose, c_Grass = GroundKind.Grass, c_Rock = GroundKind.Rock;
+        float[] s_Grass = [1, 0], s_Leaves = [0, 1], s_None = [0, 0];
+
+        // Dirt without plants, the forest whose leaves would be nowhere, and a smaller part of the forest.
+        Assert.Equal([c_Base, c_Loose, c_Grass, c_Grass, c_Rock], GroundImport.Kinds([c_Base, c_Loose, c_Loose, c_Loose, c_Rock], [60, 20, 5, 1, 14], [s_Grass, s_None, s_Leaves, s_Leaves, s_None]));
+        // The plants of the most used layer would be on the others too.
+        Assert.Equal([c_Base, c_Grass, c_Loose], GroundImport.Kinds([c_Base, c_Loose, c_Loose], [60, 20, 10], [s_None, s_Leaves, s_None]));
+        // Nothing is wrong, and no kind is free.
+        Assert.Equal([c_Base, c_Loose, c_Loose], GroundImport.Kinds([c_Base, c_Loose, c_Loose], [60, 20, 10], [s_Grass, s_None, s_None]));
+        Assert.Equal([c_Base, c_Loose, c_Loose, c_Grass], GroundImport.Kinds([c_Base, c_Loose, c_Loose, c_Grass], [60, 20, 10, 1], [s_None, s_None, s_Leaves, s_Grass]));
+    }
 
     [Fact]
     public void TheLayerOfThePlayedAreaComesBeforeTheOneOfTheHorizon()
