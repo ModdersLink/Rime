@@ -14,6 +14,9 @@ public static class GroundReader
 {
     private const int c_MasksPerCell = 4;
 
+    /// <summary>Metres that a player usually sees the ground from.</summary>
+    internal const double c_Steps = 15;
+
     /// <summary>Texels of a side of a tile of masks, without its border.</summary>
     private const int c_MaskSide = 64;
 
@@ -145,7 +148,8 @@ public static class GroundReader
                 }).FirstOrDefault(p_Tile => p_Tile != null);
                 return p_Layer with
                 {
-                    Growth = p_Layer.Growth.Select(p_G => p_G with { Color = p_Materials.GrowthColor(s_Spread.Where(p_M => p_M.Contains($"/{p_G.Name}/", StringComparison.OrdinalIgnoreCase)).SelectMany(p_Shaders.Passes), s_Color) }).ToList(),
+                    Growth = p_Layer.Growth.Select(p_G => p_Materials.GrowthColor(s_Spread.Where(p_M => p_M.Contains($"/{p_G.Name}/", StringComparison.OrdinalIgnoreCase)).SelectMany(p_Shaders.Passes), s_Color) is var (s_Grown, s_IsGrounds)
+                        ? p_G with { Color = s_Grown, IsGroundColored = s_IsGrounds } : p_G).ToList(),
                     Texture = s_Painted is { } s_Tiled ? p_Materials.Draw($"{s_Tiled.Texture}#{p_Layer.Name}", s_Tiled.Picture) : Plain(p_Layer.Name, s_Color)
                 };
             }).ToList();
@@ -234,9 +238,12 @@ public static class GroundReader
         }
     }
 
-    /// <summary>Where the ground at a place is seen from: from there in the area that is played in, and from the edge of it further out.</summary>
+    /// <summary>
+    /// Where the ground at a place is seen from: from a few steps away in the area that is played in, and from the edge of it further
+    /// out. Some layers have another colour right at the feet than from those few steps on, and others a darker one from far away.
+    /// </summary>
     internal static (double X, double Z) Viewer(double[][] p_Area, double p_X, double p_Z) =>
-        (System.Math.Clamp(p_X, p_Area.Min(p_C => p_C[0]), p_Area.Max(p_C => p_C[0])), System.Math.Clamp(p_Z, p_Area.Min(p_C => p_C[1]), p_Area.Max(p_C => p_C[1])));
+        (System.Math.Clamp(p_X, p_Area.Min(p_C => p_C[0]), p_Area.Max(p_C => p_C[0])) + c_Steps, System.Math.Clamp(p_Z, p_Area.Min(p_C => p_C[1]), p_Area.Max(p_C => p_C[1])));
 
     /// <summary>The numbers of the colours, from the one that is the least different from all of them to the one that is the most different from it.</summary>
     internal static List<int> ByUsual(IReadOnlyList<Vector3> p_Colors)
@@ -262,7 +269,7 @@ public static class GroundReader
 
             var s_Side = s_Points.Aggregate(Vector3.Max) - s_Points.Aggregate(Vector3.Min);
             var s_Size = System.Math.Max(s_Side.X, System.Math.Max(s_Side.Y, s_Side.Z));
-            return new ImportedGrowth(p_G.Mesh[(p_G.Mesh.LastIndexOf('/') + 1)..], p_G.Density, p_G.MinMask, p_G.MaxMask, s_Size * p_G.MinScale.X, s_Size * p_G.MaxScale.X);
+            return new ImportedGrowth(p_G.Mesh[(p_G.Mesh.LastIndexOf('/') + 1)..], p_G.Density, p_G.MinMask, p_G.MaxMask, s_Size * p_G.MinScale.X, s_Size * p_G.MaxScale.X) { Height = s_Side.Y / s_Size };
         }).OfType<ImportedGrowth>().ToList();
     }
 

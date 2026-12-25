@@ -88,6 +88,12 @@ public sealed record ImportedGrowth(string Name, float Density, float MinMask, f
 {
     /// <summary>Its mean linear colour on this layer. None when that is not known.</summary>
     public Vector3? Color { get; init; }
+
+    /// <summary>Whether its own colour is grey, and that of the ground below gives it one.</summary>
+    public bool IsGroundColored { get; init; }
+
+    /// <summary>How high it is, as a part of its longest side.</summary>
+    public float Height { get; init; } = 1;
 }
 
 /// <summary>What covers the ground.</summary>

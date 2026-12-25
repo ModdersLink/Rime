@@ -77,7 +77,11 @@ public sealed class TemplateVisualTerrainRequest
 /// <summary>A mesh that is spread over a layer of the ground.</summary>
 /// <param name="Density">How many there are on a square metre.</param>
 /// <param name="MinMask">The least of the layer's mask that it is on.</param>
-public sealed record TerrainGrowth(string Mesh, float Density, float MinMask, float MaxMask, float MinScale, float MaxScale);
+public sealed record TerrainGrowth(string Mesh, float Density, float MinMask, float MaxMask, float MinScale, float MaxScale)
+{
+    /// <summary>The mesh that the template spreads which this one is drawn like, for one that the template does not.</summary>
+    public string? Like { get; init; }
+}
 
 /// <summary>A mesh a terrain scatters, as its own engine names it, and the instancing method it is drawn with (fb::ShaderInstancingMethod).</summary>
 public readonly record struct ScatteredMesh(string Name, int Instancing);

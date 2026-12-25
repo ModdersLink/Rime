@@ -41,12 +41,20 @@ public sealed partial class ModelReader(GameContent p_Content, ShaderDatabase p_
         var s_Set = new MeshSetFile(s_Data, s_Kind);
         var s_Materials = new List<ImportedMaterial>();
         var s_Lods = new List<IReadOnlyList<ImportedSubset>>();
+        var s_HasShadow = false;
         for (var i = 0; i < s_Set.Lods.Count; i++)
         {
             if (p_Content.Resource(MeshSetFile.DataName(p_Mesh, i)) is not var (s_LodData, _))
                 break;
 
-            var s_Subsets = ReadLod(p_Mesh, i, s_Set.Lods[i], new MeshDataFile(s_LodData), p_ShaderSet, s_Pieces, s_Materials);
+            // Palms have a last LOD of a bare trunk with a few cards, which only throws the shadow. The one before is seen at any distance.
+            var s_File = new MeshDataFile(s_LodData);
+            if (i == 0)
+                s_HasShadow = HasShadow(s_Set.Lods[i], s_File, p_ShaderSet);
+            else if (!s_HasShadow && HasShadow(s_Set.Lods[i], s_File, p_ShaderSet))
+                break;
+
+            var s_Subsets = ReadLod(p_Mesh, i, s_Set.Lods[i], s_File, p_ShaderSet, s_Pieces, s_Materials);
             if (s_Subsets.Count == 0)
                 break;
             s_Lods.Add(s_Subsets);
@@ -67,19 +75,31 @@ public sealed partial class ModelReader(GameContent p_Content, ShaderDatabase p_
         _ => null,
     };
 
+    private static MeshVariation? Variation(MeshSetLod p_Lod, string? p_ShaderSet) =>
+        p_Lod.Variations.FirstOrDefault(p_V => p_ShaderSet != null && p_V.Id.EndsWith("/" + p_ShaderSet, StringComparison.OrdinalIgnoreCase)) ?? p_Lod.Variations.FirstOrDefault();
+
+    private static string Shader(MeshVariation? p_Variation, MeshDataSubset p_Subset, int p_Index) =>
+        p_Variation != null && p_Index < p_Variation.Shaders.Count ? p_Variation.Shaders[p_Index] : p_Subset.Name;
+
+    private static bool IsDrawn(MeshDataSubset p_Subset) =>
+        p_Subset.TriangleCount > 0 && p_Subset.VertexCount > 0 && !p_Subset.Name.Contains(c_DepthOnly, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Whether a LOD has cards that throw the shadow in place of what is seen.</summary>
+    private static bool HasShadow(MeshSetLod p_Lod, MeshDataFile p_Data, string? p_ShaderSet) =>
+        p_Data.Subsets.Index().Any(p_S => IsDrawn(p_S.Item) && MaterialReader.IsShadow(Shader(Variation(p_Lod, p_ShaderSet), p_S.Item, p_S.Index)));
+
     private List<ImportedSubset> ReadLod(string p_Mesh, int p_Index, MeshSetLod p_Lod, MeshDataFile p_Data, string? p_ShaderSet, ModelPieces p_Pieces, List<ImportedMaterial> p_Materials)
     {
-        var s_Variation = p_Lod.Variations.FirstOrDefault(p_V => p_ShaderSet != null && p_V.Id.EndsWith("/" + p_ShaderSet, StringComparison.OrdinalIgnoreCase)) ??
-                          p_Lod.Variations.FirstOrDefault();
+        var s_Variation = Variation(p_Lod, p_ShaderSet);
         var s_Result = new List<ImportedSubset>();
 
         for (var i = 0; i < p_Data.Subsets.Count; i++)
         {
             var s_Subset = p_Data.Subsets[i];
-            if (s_Subset.TriangleCount == 0 || s_Subset.VertexCount == 0 || s_Subset.Name.Contains(c_DepthOnly, StringComparison.OrdinalIgnoreCase))
+            if (!IsDrawn(s_Subset))
                 continue;
 
-            var s_Shader = s_Variation != null && i < s_Variation.Shaders.Count ? s_Variation.Shaders[i] : s_Subset.Name;
+            var s_Shader = Shader(s_Variation, s_Subset, i);
             var s_Passes = p_Shaders.Passes($"{p_Mesh}/{s_Shader}").ToList();
             var s_Layout = s_Passes.Select(p_Pass => p_Pass.Layout).FirstOrDefault(p_L => p_L?.Stride == s_Subset.Stride);
             var s_Geometry = p_Data.Read(s_Subset, s_Layout == null ? null : Layout(s_Layout));

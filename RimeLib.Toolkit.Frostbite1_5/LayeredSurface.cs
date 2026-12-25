@@ -27,7 +27,7 @@ internal sealed class LayeredSurface
     private const float c_Tolerance = 0.02f;
 
     /// <summary>How much of the error with no fine texture one has to leave at most.</summary>
-    private const float c_Gain = 0.85f;
+    private const float c_Gain = 0.92f;
 
     /// <summary>The change of the colour, from a texture black to it white, that makes it count.</summary>
     private const float c_Influence = 0.01f;
@@ -38,7 +38,7 @@ internal sealed class LayeredSurface
 
     /// <summary>Metres across which a fine texture has to follow the shader, and between two points that are compared.</summary>
     private const float c_PatchSize = 0.5f, c_PointSize = 0.02f;
-    private const int c_Patches = 64, c_Points = 24;
+    private const int c_Patches = 64, c_Points = 24, c_ReliefPoints = 4;
 
     /// <summary>The textures that all models use.</summary>
     private const string c_Shared = "textures/";
@@ -55,6 +55,9 @@ internal sealed class LayeredSurface
 
     /// <summary>The square root of how much of a texture a square metre takes, by the register of the texture.</summary>
     private readonly Dictionary<int, float> m_Densities = [];
+
+    /// <summary>The part of the surface that has the relief of a texture of normals, by the register of the texture.</summary>
+    private readonly Dictionary<int, float> m_Reliefs = [];
 
     private readonly List<(Vector4[] Inputs, Vector2 A, Vector2 B, Vector2 C)> m_Triangles = [];
     private float m_Density;
@@ -125,6 +128,9 @@ internal sealed class LayeredSurface
             return null;
         return s_Values.Select(p_V => StableMath.Transform(p_V, p_Map.Transform)).ToArray();
     }
+
+    /// <summary>Whether most of the surface has the relief of a texture of normals. The bricks of a wall may be in it where the plaster is off, and masked where it is not.</summary>
+    public bool HasRelief(int p_Register) => m_Reliefs.GetValueOrDefault(p_Register) > 0.5f;
 
     private bool IsPicture(int p_Register) =>
         m_Pass.Textures.TryGetValue(p_Register, out var s_Name) && m_Textures(s_Name).Image is { Kind: TextureKind.Texture2D } s_Image && !MaterialReader.IsNormal(s_Image);
@@ -239,13 +245,19 @@ internal sealed class LayeredSurface
         var (s_Pixel, s_Held) = (new Pixel(this, c_PointSize), new Pixel(this, c_PointSize, p_Holds: true));
         var s_Candidates = Candidates().ToList();
         var (s_Off, s_All, s_Mean) = (0f, 0f, Vector3.Zero);
-        var s_Errors = new float[s_Candidates.Count + 1];
+        // Square roots, so that what is on all of the surface counts for more than an edge that is far off in a few places.
+        var (s_Errors, s_Roots) = (new float[s_Candidates.Count + 1], new float[s_Candidates.Count + 1]);
+        var s_Reliefs = m_Pass.Textures.Keys.Order().Where(p_R => m_Textures(m_Pass.Textures[p_R]).Image is { } s_Image && MaterialReader.IsNormal(s_Image)).Select(p_R => (Register: p_R, Test: new ReliefTest(this, p_R))).ToList();
+        foreach (var (s_Register, _) in s_Reliefs)
+            m_Reliefs[s_Register] = 0;
+        var s_Placed = s_Reliefs.Count > 0 ? m_Run.Placed() : null;
         var (s_Colors, s_Texels) = (new Vector3[c_Points], new Vector3[c_Points, s_Candidates.Count + 1]);
         for (var s_Patch = 0; s_Patch < c_Patches; s_Patch++)
         {
             var s_Found = Array.BinarySearch(s_Areas, s_Random.NextSingle() * s_Sum);
             var (a, b, c) = s_Triangles[System.Math.Min(s_Found < 0 ? ~s_Found : s_Found, s_Triangles.Count - 1)];
             var s_Corners = new[] { a, b, c }.SelectMany(p_V => m_Run.Interpolants(Vertex(p_Geometry, p_V))).ToArray();
+            var s_Turned = s_Placed == null ? [] : new[] { a, b, c }.SelectMany(p_V => s_Placed.Interpolants(Vertex(p_Geometry, p_V))).ToArray();
             Vector3 Point(Vector3 p_Shares) => p_Geometry.Positions[a] * p_Shares.X + p_Geometry.Positions[b] * p_Shares.Y + p_Geometry.Positions[c] * p_Shares.Z;
             var s_Middle = Shares();
             s_Held.Release();
@@ -255,6 +267,8 @@ internal sealed class LayeredSurface
                 var s_Distance = Vector3.Distance(Point(s_Middle), Point(s_Other));
                 var s_At = StableMath.Lerp(s_Middle, s_Other, System.Math.Min(1, c_PatchSize / System.Math.Max(s_Distance, 1e-6f)));
                 var s_Color = s_Pixel.Shade(s_Corners, s_At);
+                foreach (var (s_Register, s_Test) in s_Reliefs.Where(_ => i < c_ReliefPoints))
+                    m_Reliefs[s_Register] += s_Test.IsSeen(s_Turned, s_At, s_Color) ? 1f / (c_Patches * c_ReliefPoints) : 0;
                 var s_Alone = p_Single.Tint * (p_Single.Register < 0 ? s_One : s_Pixel.Texel(p_Single.Register));
                 s_Off += (s_Color - s_Alone).LengthSquared();
                 s_All += s_Color.LengthSquared();
@@ -274,8 +288,11 @@ internal sealed class LayeredSurface
                     (s_Both, s_Own) = (s_Both + s_Colors[i] * s_Texels[i, k], s_Own + s_Texels[i, k] * s_Texels[i, k]);
                 // The other texture has no colour above 1.
                 var s_Factor = Vector3.Min(s_Both / Vector3.Max(s_Own, new Vector3(1e-9f)), k < s_Candidates.Count && s_Candidates[k].Channel == null ? new Vector3(1 / c_Neutral) : new Vector3(float.MaxValue));
+                var s_Error = 0f;
                 for (var i = 0; i < c_Points; i++)
-                    s_Errors[k] += (s_Colors[i] - s_Factor * s_Texels[i, k]).LengthSquared() / (s_Square * c_Patches);
+                    s_Error += (s_Colors[i] - s_Factor * s_Texels[i, k]).LengthSquared() / s_Square;
+                s_Errors[k] += s_Error / c_Patches;
+                s_Roots[k] += MathF.Sqrt(s_Error) / c_Patches;
             }
         }
 
@@ -283,8 +300,8 @@ internal sealed class LayeredSurface
             return false;
         Lift = MaterialReader.Lift(s_Mean);
 
-        var s_Best = Enumerable.Range(0, s_Candidates.Count).OrderBy(k => s_Errors[k]).FirstOrDefault(-1);
-        if (Lift == 0 && s_Best >= 0 && s_Errors[s_Best] <= c_Gain * s_Errors[^1])
+        var s_Best = Enumerable.Range(0, s_Candidates.Count).OrderBy(k => s_Roots[k]).FirstOrDefault(-1);
+        if (Lift == 0 && s_Best >= 0 && s_Roots[s_Best] <= c_Gain * s_Roots[^1])
             Detail = s_Candidates[s_Best];
         Error = (s_Off / s_All, Detail == null ? s_Errors[^1] : s_Errors[s_Best]);
         return Error.Single > c_Tolerance;
@@ -375,6 +392,28 @@ internal sealed class LayeredSurface
         return s_Image;
     }
 
+    /// <summary>Compares a surface that is even with one that is not, to see where the shader uses a texture of normals.</summary>
+    private sealed class ReliefTest
+    {
+        // Most textures of normals have X in alpha.
+        private static readonly Vector4 s_Even = new(0.5f, 0.5f, 1, 0.5f), s_Slanted = new(1, 0.5f, 0.5f, 1);
+        private readonly Pixel m_Even;
+        private readonly Pixel m_Slanted;
+
+        public ReliefTest(LayeredSurface p_Surface, int p_Register)
+        {
+            (m_Even, m_Slanted) = (new Pixel(p_Surface, c_PointSize), new Pixel(p_Surface, c_PointSize));
+            m_Even.Slant(p_Register, s_Even);
+            m_Slanted.Slant(p_Register, s_Slanted);
+        }
+
+        public bool IsSeen(Vector4[] p_Corners, Vector3 p_Shares, Vector3 p_Color)
+        {
+            const float c_Least = 0.1f;
+            return (m_Even.Shade(p_Corners, p_Shares) - m_Slanted.Shade(p_Corners, p_Shares)).Length() > c_Least * p_Color.Length();
+        }
+    }
+
     /// <summary>The pixel shader on one thread, with its textures at the mip levels for one distance between two pixels.</summary>
     public sealed class Pixel
     {
@@ -413,6 +452,18 @@ internal sealed class LayeredSurface
                 var s_Sampler = p_Decoded?.GetOrAdd((s_Image, s_Mip), _ => new Lazy<TextureSampler>(() => new TextureSampler(s_Image, s_Mip))).Value ?? new TextureSampler(s_Image, s_Mip);
                 m_Sources[s_Register] = (s_Sampler, (s_Image.Options & TextureOptions.SrgbGamma) != 0, s_Mean);
             }
+        }
+
+        /// <summary>Has light from the front only, so that the normals make a difference, and gives a texture the same texel everywhere.</summary>
+        public void Slant(int p_Register, Vector4 p_Texel)
+        {
+            foreach (var s_Constant in m_Surface.m_Pass.PixelShader.Constants.Where(p_C => p_C.Set == ShaderConstant.Floats))
+            {
+                if (s_Constant.Name is "outdoorLightBottomColor" or "outdoorLightKeyColor")
+                    m_State.Constants[s_Constant.Register] = s_Constant.Name == "outdoorLightKeyColor" ? Vector4.One : Vector4.Zero;
+            }
+
+            m_Sources[p_Register] = (null, false, p_Texel);
         }
 
         /// <summary>The same for another thread, which shares the textures.</summary>

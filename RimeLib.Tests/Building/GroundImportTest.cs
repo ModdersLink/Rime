@@ -36,6 +36,17 @@ public class GroundImportTest
         Assert.InRange(s_Grey.Y, 0.25f, 0.5f);
     }
 
+    [Theory]
+    [InlineData("Desert_Plant", true, 0.1f, "mp_subway_grass_02_mesh")]
+    [InlineData("Desert_Plant", true, 0.8f, "mp_subway_grass_01_mesh")]
+    [InlineData("Snow_Grass", true, 0.8f, "mp_subway_grass_01_mesh")]
+    [InlineData("Wild_Grass", false, 0.8f, "mp_012_desertgrass_01_mesh")]
+    [InlineData("Fern", false, 0.8f, "mp_012_desertbush_01_mesh")]
+    [InlineData("Brick_Pile", true, 0.1f, "mp_012_desertrock_03_mesh")]
+    [InlineData("Paper", true, 0.1f, null)]
+    public void WhatIsGreyInTheSourceTakesTheColourOfTheGround(string p_Name, bool p_IsGroundColored, float p_Height, string? p_Mesh) =>
+        Assert.Equal(p_Mesh, GroundImport.For(new ImportedGrowth(p_Name, 1, 0, 1, 1, 1) { IsGroundColored = p_IsGroundColored, Height = p_Height })?.Mesh.Split('/')[^1]);
+
     [Fact]
     public void TheLayerOfThePlayedAreaComesBeforeTheOneOfTheHorizon()
     {

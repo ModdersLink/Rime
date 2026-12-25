@@ -11,6 +11,7 @@ internal sealed class PassRun
     private const int c_Float2 = 1;
     private const int c_Float4 = 3;
     private const int c_HalfFormat = 15;
+    private const int c_RowSize = 16;
     public const int c_VertexSize = 256;
     private readonly MaterialPass m_Pass;
     private readonly Func<int, Vector4> m_Mean;
@@ -19,6 +20,7 @@ internal sealed class PassRun
     private readonly Dictionary<int, TexCoordMap?> m_Maps = [];
     // The vertex that the pass is seen on when no other is asked for.
     private readonly float[] m_Plain = new float[c_VertexSize / 2];
+    private bool m_IsPlaced;
 
     public PassRun(MaterialPass p_Pass, Func<int, Vector4> p_Mean)
     {
@@ -87,6 +89,9 @@ internal sealed class PassRun
     /// <summary>Where the two shaders have a constant.</summary>
     private IEnumerable<(ShaderProgram.State State, int Register)> Registers(string p_Name) => new[] { (State: m_Vertex, Program: m_Pass.VertexShader), (State: m_Pixel, Program: m_Pass.PixelShader) }
         .SelectMany(p_P => p_P.Program.Constants.Where(p_C => p_C.Set == ShaderConstant.Floats && p_C.Name == p_Name).Select(p_C => (p_P.State, p_C.Register)));
+
+    /// <summary>The same pass with a place in the level for a mesh that is drawn many times at once. Such a mesh has no normals without one.</summary>
+    public PassRun Placed() => new(m_Pass, m_Mean) { m_IsPlaced = true };
 
     /// <summary>What the pixel shader gets for a vertex, for each of its inputs in turn.</summary>
     /// <param name="p_Vertex">The texture coordinates by half their offsets in the vertex.</param>
@@ -288,6 +293,8 @@ internal sealed class PassRun
                 GeometryElement.Generic when s_Element.Format == c_Float4 => Vector4.One,
                 GeometryElement.Generic when s_Element.Stream == 0 => new Vector4(p_Vertex[s_Element.Offset / 2], p_Vertex[s_Element.Offset / 2 + s_Step],
                     p_Vertex[s_Element.Offset / 2 + 2 * s_Step], p_Vertex[s_Element.Offset / 2 + 3 * s_Step]),
+                // The rows of its own matrix, for a mesh that is drawn many times at once.
+                _ when m_IsPlaced && s_Element is { Format: c_Float4, Stream: > 0, Offset: < 3 * c_RowSize } => new Vector4(s_Element.Offset == 0 ? 1 : 0, s_Element.Offset == c_RowSize ? 1 : 0, s_Element.Offset == 2 * c_RowSize ? 1 : 0, 0),
                 _ => Vector4.Zero,
             };
         }

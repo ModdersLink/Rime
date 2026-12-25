@@ -41,7 +41,7 @@ public class GroundLayersTest
     [InlineData(-900, -900, 100, 10)]
     public void TheGroundIsSeenFromTheAreaThatIsPlayedIn(double p_X, double p_Z, double p_ViewX, double p_ViewZ)
     {
-        Assert.Equal((p_ViewX, p_ViewZ), GroundReader.Viewer([[100, 10], [200, 10], [200, 50], [100, 50]], p_X, p_Z));
+        Assert.Equal((p_ViewX + GroundReader.c_Steps, p_ViewZ), GroundReader.Viewer([[100, 10], [200, 10], [200, 50], [100, 50]], p_X, p_Z));
     }
 
     [Fact]

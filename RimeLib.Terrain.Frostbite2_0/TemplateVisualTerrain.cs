@@ -125,12 +125,15 @@ public class TemplateVisualTerrain : ITemplateVisualTerrain
             var s_Own = s_Layer.ScatteringTypes;
             s_Layer.ScatteringTypes = s_Own.Length == 0 ? [] : p_Growth.GetValueOrDefault(i, []).Select(p_G =>
             {
-                bool Is(MeshScatteringType p_Type) => p_Type.MeshName.Equals(p_G.Mesh, StringComparison.OrdinalIgnoreCase);
+                bool Is(MeshScatteringType p_Type) => p_Type.MeshName.Equals(p_G.Like ?? p_G.Mesh, StringComparison.OrdinalIgnoreCase);
                 var s_Same = Array.Find(s_Own, Is);
                 var s_Levels = s_Same ?? s_Own[0];
-                (s_Same ?? s_All.Find(Is) ?? throw new InvalidDataException($"The template does not spread '{p_G.Mesh}'.")).Serialize(out var s_Data);
+                (s_Same ?? s_All.Find(Is) ?? throw new InvalidDataException($"The template does not spread '{p_G.Like ?? p_G.Mesh}'.")).Serialize(out var s_Data);
                 var s_Type = new MeshScatteringType();
                 s_Type.Deserialize(s_Data!);
+                if (p_G.Like != null)
+                    s_Type.MeshName = p_G.Mesh;
+
                 (s_Type.Density, s_Type.MinMask, s_Type.MaxMask) = (p_G.Density, p_G.MinMask, p_G.MaxMask);
                 (s_Type.MinScaleX, s_Type.MinScaleY, s_Type.MaxScaleX, s_Type.MaxScaleY) = (p_G.MinScale, p_G.MinScale, p_G.MaxScale, p_G.MaxScale);
                 s_Type.FirstSpawnLevel = (sbyte)System.Math.Max(s_Levels.FirstSpawnLevel + p_LevelOffset, 0);

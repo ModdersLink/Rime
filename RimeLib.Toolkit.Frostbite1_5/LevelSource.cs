@@ -53,8 +53,13 @@ public sealed class LevelSource : ILevelSource
         foreach (var s_Note in s_Mode.Setup.TakeAwaySpawnsOutside())
             p_Log.WriteLine(s_Note);
 
-        return new ImportedLevel(p_Level[(p_Level.LastIndexOf('/') + 1)..].ToUpperInvariant(), WeatherReader.Read(s_Content, s_Level, s_Materials.Texture),
-            GroundReader.Read(p_Mounter, s_Content, s_Level, s_Database, s_Materials, s_Models, s_Mode.Setup.Area, p_Log),
+        var s_Ground = GroundReader.Read(p_Mounter, s_Content, s_Level, s_Database, s_Materials, s_Models, s_Mode.Setup.Area, p_Log);
+        // The point of a flag hangs in the air, about as high as a soldier's head. Its pole stands on what is below.
+        var s_Below = new SurfaceBelow(s_Placements.Models, s_Placements.Placements, s_Ground.Height);
+        foreach (var s_Flag in s_Mode.Setup.Flags)
+            s_Flag.At[3] = s_Below.Find(s_Flag.At[0], s_Flag.At[3], s_Flag.At[1]);
+
+        return new ImportedLevel(p_Level[(p_Level.LastIndexOf('/') + 1)..].ToUpperInvariant(), WeatherReader.Read(s_Content, s_Level, s_Materials.Texture), s_Ground,
             s_Placements.Models, s_Placements.Placements, s_Mode.Setup, s_Mode.Vehicles, AmbienceReader.Read(s_Content, s_Level),
             p_Name => s_Materials.Texture(p_Name) ?? throw new BuildException(BuildError.Unsupported, $"The game has no texture '{p_Name}'."),
             [

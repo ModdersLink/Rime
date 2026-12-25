@@ -1,0 +1,68 @@
+using System.Numerics;
+using RimeLib.Toolkit.Authoring;
+
+namespace RimeLib.Toolkit.Frostbite1_5;
+
+/// <summary>Finds what is below a place in the air: the top of an object, or the ground.</summary>
+internal sealed class SurfaceBelow(IReadOnlyList<ImportedModel> p_Models, IReadOnlyList<ImportedPlacement> p_Placements, Func<double, double, double> p_Ground)
+{
+    /// <summary>Metres above the place where the search starts, so that a place on a thin floor is not taken for one above the next floor down.</summary>
+    private const float c_Above = 0.5f;
+
+    private readonly Dictionary<int, (Vector3 Middle, float Radius)> m_Bounds = [];
+
+    /// <summary>The height of the first surface below a place. Leaves and nets do not count.</summary>
+    public double Find(double p_X, double p_Y, double p_Z)
+    {
+        var s_From = new Vector3((float)p_X, (float)p_Y + c_Above, (float)p_Z);
+        var s_Best = p_Ground(p_X, p_Z);
+        foreach (var s_Placement in p_Placements)
+        {
+            var s_Model = p_Models[s_Placement.Model];
+            var (s_Middle, s_Radius) = Bounds(s_Placement.Model);
+            var s_Scale = new[] { Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ }.Max(p_Axis => Vector3.TransformNormal(p_Axis, s_Placement.Transform).Length());
+            var s_Away = Vector3.Transform(s_Middle, s_Placement.Transform) - s_From;
+            if (new Vector2(s_Away.X, s_Away.Z).Length() > s_Radius * s_Scale || !Matrix4x4.Invert(s_Placement.Transform, out var s_Inverse))
+                continue;
+
+            var (s_Origin, s_Down) = (Vector3.Transform(s_From, s_Inverse), Vector3.TransformNormal(-Vector3.UnitY, s_Inverse));
+            foreach (var s_Subset in s_Model.Whole(0).Where(p_S => !s_Model.Materials[p_S.Material].IsAlphaTested))
+            {
+                for (var i = 0; i + 2 < s_Subset.Indices.Length; i += 3)
+                {
+                    if (Distance(s_Origin, s_Down, s_Subset.Positions[s_Subset.Indices[i]], s_Subset.Positions[s_Subset.Indices[i + 1]], s_Subset.Positions[s_Subset.Indices[i + 2]]) is { } s_Distance)
+                        s_Best = System.Math.Max(s_Best, s_From.Y - s_Distance);
+                }
+            }
+        }
+
+        return s_Best;
+    }
+
+    private (Vector3 Middle, float Radius) Bounds(int p_Model)
+    {
+        if (m_Bounds.TryGetValue(p_Model, out var s_Known))
+            return s_Known;
+
+        var s_Points = p_Models[p_Model].Whole(0).SelectMany(p_S => p_S.Positions).DefaultIfEmpty().ToList();
+        var s_Middle = (s_Points.Aggregate(Vector3.Min) + s_Points.Aggregate(Vector3.Max)) / 2;
+        return m_Bounds[p_Model] = (s_Middle, s_Points.Max(p_P => Vector3.Distance(p_P, s_Middle)));
+    }
+
+    /// <summary>How many times its direction a line goes to a triangle. None when it misses it.</summary>
+    private static float? Distance(Vector3 p_Origin, Vector3 p_Direction, Vector3 p_A, Vector3 p_B, Vector3 p_C)
+    {
+        var (s_Ab, s_Ac) = (p_B - p_A, p_C - p_A);
+        var s_Cross = Vector3.Cross(p_Direction, s_Ac);
+        var s_Determinant = Vector3.Dot(s_Ab, s_Cross);
+        if (s_Determinant == 0)
+            return null;
+
+        var s_To = p_Origin - p_A;
+        var u = Vector3.Dot(s_To, s_Cross) / s_Determinant;
+        var s_Other = Vector3.Cross(s_To, s_Ab);
+        var v = Vector3.Dot(p_Direction, s_Other) / s_Determinant;
+        var t = Vector3.Dot(s_Ac, s_Other) / s_Determinant;
+        return u >= 0 && v >= 0 && u + v <= 1 && t >= 0 ? t : null;
+    }
+}

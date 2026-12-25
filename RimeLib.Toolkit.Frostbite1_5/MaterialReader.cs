@@ -168,6 +168,8 @@ public sealed class MaterialReader(GameContent p_Content)
         return s_Result;
     }
 
+    internal static bool IsShadow(string p_Shader) => p_Shader.Contains("_shadow", StringComparison.OrdinalIgnoreCase);
+
     private MappedMaterial? Find(string p_Shader, IReadOnlyList<MaterialPass> p_Passes, SurfaceGeometry? p_Geometry)
     {
         var s_Pass = p_Passes.Where(p_P => p_P.PixelShader.Constants.Any(p_C => p_C.Name.StartsWith("outdoorLight", StringComparison.Ordinal)))
@@ -186,7 +188,7 @@ public sealed class MaterialReader(GameContent p_Content)
         }
 
         // A tree throws its shadow with a few cards that are not seen.
-        if (p_Shader.Contains("_shadow", StringComparison.OrdinalIgnoreCase))
+        if (IsShadow(p_Shader))
             return null;
 
         // Cranes and cables can have a colour and no texture.
@@ -337,16 +339,26 @@ public sealed class MaterialReader(GameContent p_Content)
     /// The mean colour of grass or of another thing that is spread over ground of a colour. The shaders of the plants mix in the
     /// colour of the ground below, which they read from a picture that the game keeps of the ground around the camera.
     /// </summary>
-    /// <returns>None when the game does not light it.</returns>
-    internal Vector3? GrowthColor(IEnumerable<MaterialPass> p_Passes, Vector3 p_Ground)
+    /// <returns>The colour, and whether all of its hue is that of the ground. None when the game does not light it.</returns>
+    internal (Vector3 Color, bool IsGrounds)? GrowthColor(IEnumerable<MaterialPass> p_Passes, Vector3 p_Ground)
     {
         var s_Pass = p_Passes.Where(p_P => p_P.PixelShader.Constants.Any(p_C => p_C.Name.StartsWith("outdoorLight", StringComparison.Ordinal))).MinBy(p_P => p_P.PixelShader.Constants.Count);
         if (s_Pass == null)
             return null;
 
         var s_Ground = s_Pass.PixelShader.Constants.Where(p_C => p_C.Set == ShaderConstant.Samplers && p_C.Name.Contains(c_GroundColor, StringComparison.OrdinalIgnoreCase)).Select(p_C => p_C.Register).ToHashSet();
-        var s_Color = new PassRun(s_Pass, p_Register => s_Ground.Contains(p_Register) ? new Vector4(p_Ground, 1) : s_Pass.Textures.TryGetValue(p_Register, out var s_Name) ? Solid(s_Name) : Vector4.One).Color();
-        return float.IsFinite(s_Color.X + s_Color.Y + s_Color.Z) ? Vector3.Clamp(new Vector3(s_Color.X, s_Color.Y, s_Color.Z), Vector3.Zero, Vector3.One) : null;
+        var s_Solids = s_Pass.Textures.ToDictionary(p_T => p_T.Key, p_T => Solid(p_T.Value));
+        Vector3 On(Vector3 p_Below) => new PassRun(s_Pass, p_Register => s_Ground.Contains(p_Register) ? new Vector4(p_Below, 1) : s_Solids.GetValueOrDefault(p_Register, Vector4.One)).Color().AsVector3();
+
+        var s_Color = On(p_Ground);
+        return float.IsFinite(s_Color.X + s_Color.Y + s_Color.Z) ? (Vector3.Clamp(s_Color, Vector3.Zero, Vector3.One), s_Ground.Count > 0 && IsGrey(On(Vector3.One)) && Largest(On(Vector3.Zero)) < c_Darkest) : null;
+    }
+
+    /// <summary>Whether a colour has nearly no hue.</summary>
+    private static bool IsGrey(Vector3 p_Color)
+    {
+        const float c_Grey = 0.8f;
+        return Largest(p_Color) is > 0 and var s_Most && MathF.Min(p_Color.X, MathF.Min(p_Color.Y, p_Color.Z)) > c_Grey * s_Most;
     }
 
     /// <summary>The mean of the colours of a texture where it is not a hole.</summary>
@@ -393,7 +405,7 @@ public sealed class MaterialReader(GameContent p_Content)
                     m_Drawn.TryAdd(s_Grey.Name, () => s_Surface.Grey(s_Grey));
 
                 // The fine texture and the normals share their place. Without the first, that of the normals is taken.
-                var s_Normals = p_Pass.Textures.OrderBy(p_T => p_T.Key).Where(p_T => Load(p_T.Value).Image is { } s_Image && IsNormal(s_Image) && p_Run.Map(p_T.Key) != null)
+                var s_Normals = p_Pass.Textures.OrderBy(p_T => p_T.Key).Where(p_T => Load(p_T.Value).Image is { } s_Image && IsNormal(s_Image) && p_Run.Map(p_T.Key) != null && s_Surface.HasRelief(p_T.Key))
                     .Select(p_T => (Name: p_T.Value.ToLowerInvariant(), Map: p_Run.Map(p_T.Key)!.Value)).ToList();
                 var s_Map = s_Surface.Detail is { } s_Detail ? p_Run.Map(s_Detail.Register)!.Value : s_Normals.Select(p_N => (TexCoordMap?)p_N.Map).FirstOrDefault() ?? s_Surface.MainMap;
                 s_Known = (s_Surface, new MappedMaterial(new ImportedMaterial(p_Shader, s_Surface.Detail?.Name, s_Normals.Where(p_N => IsSame(p_N.Map, s_Map)).Select(p_N => p_N.Name).FirstOrDefault(),

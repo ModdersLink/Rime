@@ -54,6 +54,17 @@ public class TerrainGrowthTest
     }
 
     [Fact]
+    public void DrawsAMeshOfAnotherLevelLikeOneOfTheTemplate()
+    {
+        var s_Visual = Template();
+
+        TemplateVisualTerrain.Grow(s_Visual, new Dictionary<int, IReadOnlyList<TerrainGrowth>> { [0] = [new TerrainGrowth("blade_mesh", 1, 0.5f, 1, 2, 3) { Like = "grass_mesh" }] }, 0);
+
+        var s_Type = Assert.Single(s_Visual.Layers[0].ScatteringTypes);
+        Assert.Equal(("blade_mesh", 0.5f), (s_Type.MeshName, s_Type.WindScale));
+    }
+
+    [Fact]
     public void RefusesAMeshThatTheTemplateDoesNotSpread() =>
         Assert.Throws<InvalidDataException>(() => TemplateVisualTerrain.Grow(Template(), Grass(0, "fern_mesh"), 0));
 }

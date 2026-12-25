@@ -16,9 +16,17 @@ public class LayeredSurfaceTest
     private const float c_Wall = 10, c_Repeats = 8;
     private static readonly Vector3 s_Brick = new(0.8f, 0.3f, 0.1f);
 
+    private const string c_Relief = "shared/relief";
+    private const int c_ReliefRegister = 2;
+
+    private enum Rough
+    {
+        Nothing, Bricks, All
+    }
+
     private enum File
     {
-        Temp = 0, Input = 1, Output = 6, Color = 8, Sampler = 10
+        Temp = 0, Input = 1, Constant = 2, Output = 6, Color = 8, Sampler = 10
     }
 
     private static uint Register(File p_File, int p_Index) => 0x80000000 | ((uint)p_File & 7) << 28 | ((uint)p_File & 0x18) << 8 | (uint)p_Index;
@@ -29,9 +37,10 @@ public class LayeredSurfaceTest
     private static ShaderProgram Program(uint p_Version, params uint[][] p_Code) => new([.. p_Code.Prepend([p_Version]).Append([0xFFFF]).SelectMany(p_C => p_C).SelectMany(BitConverter.GetBytes)]);
 
     /// <param name="p_HasMask">Whether green of the first texture says where the colour of the second one is. Its alpha is elsewhere.</param>
-    private static MaterialPass Pass(bool p_HasMask)
+    /// <param name="p_Rough">What a third texture, of normals, lights: nothing, the bricks or all of the wall.</param>
+    private static MaterialPass Pass(bool p_HasMask, Rough p_Rough = Rough.Nothing)
     {
-        const uint c_Mov = 1, c_Add = 2, c_Lrp = 18, c_TexLd = 66, c_Green = 0x55, c_Alpha = 0xFF;
+        const uint c_Mov = 1, c_Add = 2, c_Mul = 5, c_Lrp = 18, c_TexLd = 66, c_Green = 0x55, c_Alpha = 0xFF;
         var s_Vertex = Program(0xFFFE0300, TexCoord(File.Input, 0), TexCoord(File.Input, 1), TexCoord(File.Output, 0), TexCoord(File.Output, 1),
             Do(c_Mov, To(File.Output, 0), From(File.Input, 0)), Do(c_Mov, To(File.Output, 1), From(File.Input, 1)));
         var s_Pixel = Program(0xFFFF0300, TexCoord(File.Input, 0), TexCoord(File.Input, 1),
@@ -39,8 +48,15 @@ public class LayeredSurfaceTest
             Do(c_TexLd, To(File.Temp, 1), From(File.Input, 1), From(File.Sampler, 1)),
             Do(c_Add, To(File.Temp, 2), From(File.Temp, 1, c_Alpha), From(File.Temp, 1, c_Alpha)),
             p_HasMask ? Do(c_Lrp, To(File.Temp, 3), From(File.Temp, 0, c_Green), From(File.Temp, 1), From(File.Temp, 2)) : Do(c_Mov, To(File.Temp, 3), From(File.Temp, 1)),
-            Do(c_Mov, To(File.Color, 0), From(File.Temp, 3)));
-        return new MaterialPass("wall", new Dictionary<int, string> { [0] = "house/mask", [1] = "shared/plaster" }, 0, 0,
+            Do(c_TexLd, To(File.Temp, 4), From(File.Input, 1), From(File.Sampler, 2)),
+            p_Rough == Rough.Nothing ? [] : Do(c_Mul, To(File.Temp, 4), From(File.Temp, 4, c_Alpha), From(File.Temp, 3)),
+            p_Rough switch
+            {
+                Rough.Nothing => Do(c_Mov, To(File.Color, 0), From(File.Temp, 3)),
+                Rough.Bricks => Do(c_Lrp, To(File.Color, 0), From(File.Temp, 0, c_Green), From(File.Temp, 4), From(File.Temp, 3)),
+                _ => Do(c_Mov, To(File.Color, 0), From(File.Temp, 4))
+            });
+        return new MaterialPass("wall", new Dictionary<int, string> { [0] = "house/mask", [1] = "shared/plaster", [2] = c_Relief }, 0, 0,
             new GeometryLayout([new GeometryElement(2, 0, 0, 0), new GeometryElement(2, 0, 8, 0)], 16), s_Vertex,
             [new DeclarationElement(0, 0, 1, new ShaderSemantic(5, 0)), new DeclarationElement(0, 8, 1, new ShaderSemantic(5, 1))], s_Pixel, new Dictionary<int, Vector4>());
     }
@@ -59,7 +75,7 @@ public class LayeredSurfaceTest
         return (s_Image, s_Texels.Aggregate((a, b) => a + b) / s_Texels.Length);
     }
 
-    private static (LayeredSurface? Surface, SurfaceGeometry Geometry) Create(bool p_HasMask, float p_Light = 1)
+    private static (LayeredSurface? Surface, SurfaceGeometry Geometry) Create(bool p_HasMask, float p_Light = 1, Rough p_Rough = Rough.Nothing)
     {
         var s_Random = new Random(3);
         var s_Noise = Enumerable.Range(0, 2 * c_Spots * c_Spots).Select(_ => 0.2f + 0.6f * s_Random.NextSingle()).ToArray();
@@ -68,10 +84,11 @@ public class LayeredSurfaceTest
         {
             // Bricks on the right quarter of the wall.
             ["house/mask"] = Picture(false, (x, _) => new Vector4(0.5f, x < c_Size * 3 / 4 ? 0 : 1, 0.2f, 1)),
-            ["shared/plaster"] = Picture(true, (x, y) => new Vector4(p_Light * s_Brick * Noise(x, y, 0), p_Light * Noise(x, y, 1)))
+            ["shared/plaster"] = Picture(true, (x, y) => new Vector4(p_Light * s_Brick * Noise(x, y, 0), p_Light * Noise(x, y, 1))),
+            [c_Relief] = (new TextureImage { Kind = TextureKind.Texture2D, Format = TexturePixelFormat.NormalDxt5, Width = 4, Height = 4, Data = new byte[16] }, new Vector4(0.5f, 0.5f, 1, 0.5f))
         };
 
-        var s_Pass = Pass(p_HasMask);
+        var s_Pass = Pass(p_HasMask, p_Rough);
         Vector2[] s_Corners = [Vector2.Zero, Vector2.UnitX, Vector2.One, Vector2.UnitY];
         var s_Geometry = new SurfaceGeometry(s_Corners.Select(p_C => new Vector3(p_C * c_Wall, 0)).ToArray(), [(0, false, s_Corners), (8, false, s_Corners.Select(p_C => p_C * c_Repeats).ToArray())], [0, 1, 2, 0, 2, 3]);
         return (LayeredSurface.Create(s_Pass, new PassRun(s_Pass, p_Register => s_Textures[s_Pass.Textures[p_Register]].Item2), p_Name => s_Textures[p_Name], s_Geometry, (1, Vector3.One)), s_Geometry);
@@ -160,6 +177,24 @@ public class LayeredSurfaceTest
         const byte c_Half2 = 6, c_Half4 = 8;
         var s_Layout = new GeometryLayout([new GeometryElement(c_Half4, GeometryElement.Position, 0, 0), new GeometryElement(c_Half4, GeometryElement.Generic, 8, 0), new GeometryElement(c_Half2, GeometryElement.Generic, 16, 0)], 20);
         Assert.Equal([(16, true), (8, true), (12, true)], ModelReader.TexCoordSets(s_Layout));
+    }
+
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(2, true)]
+    public void HasReliefWhereMostOfItIsLitByTheNormals(int p_Rough, bool p_HasRelief) =>
+        Assert.Equal(p_HasRelief, Create(p_HasMask: true, p_Rough: (Rough)p_Rough).Surface!.HasRelief(c_ReliefRegister));
+
+    [Fact]
+    public void ANumberInAShaderGoesBeforeAConstantOfTheSamePlace()
+    {
+        const uint c_Mov = 1, c_Def = 81;
+        uint[] s_Number = [.. new[] { 1f, 2, 3, 4 }.Select(BitConverter.SingleToUInt32Bits)];
+        var s_Program = Program(0xFFFF0300, Do(c_Def, [To(File.Constant, 6), .. s_Number]), Do(c_Mov, To(File.Color, 0), From(File.Constant, 6)));
+        var s_State = s_Program.CreateState();
+        s_State.Constants[6] = Vector4.One;
+        s_Program.Run(s_State, (_, _) => Vector4.Zero);
+        Assert.Equal(new Vector4(1, 2, 3, 4), s_State.Outputs[0]);
     }
 
     [Fact]

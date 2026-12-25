@@ -61,19 +61,32 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
     /// <summary>The layer of the template for each kind. One with a higher number lies over the others.</summary>
     static readonly (GroundKind Kind, int Layer)[] s_Layers = [(GroundKind.Rock, 1), (GroundKind.Loose, 2), (GroundKind.Grass, 3), (GroundKind.Paved, 5)];
 
-    /// <summary>
-    /// What the template spreads over its ground. The side is the longest one of the mesh, and the density the most that a
-    /// layer may have. Only the bush takes some of its colour from the ground below, so the textures are made as bright as
-    /// what the source spreads. The color is what the shader makes of the mean of the texture and of the ground.
-    /// </summary>
-    static readonly (string[] Words, string Mesh, float Side, float Density, string Texture, Func<Vector3, Vector3, Vector3> Color)[] s_Growth =
-    [
-        (["grass", "weed"], c_Scattered + "meshes/mp_012_desertgrass_01_mesh", 1.17f, 1, c_Scattered + "textures/mp_012_desertgrass_01",
-            (p_Texture, _) => Squared(p_Texture.Y * new Vector3(1.579f, 1.439f, 1.129f))),
-        (["fern", "leaf", "plant", "bush", "flower", "shrub", "mix"], c_Scattered + "meshes/mp_012_desertbush_01_mesh", 0.64f, 0.3f, c_Scattered + "textures/mp_012_desertbush_01",
-            (p_Texture, p_Ground) => Squared(p_Texture * (new Vector3(0.515f) + 0.97f * Vector3.SquareRoot(p_Ground)))),
-        (["concrete", "brick", "rock", "stone", "rubble"], c_Scattered + "meshes/mp_012_desertrock_03_mesh", 1.12f, 0.2f, c_Scattered + "textures/mp_012_desertrock_01", (p_Texture, _) => p_Texture),
-    ];
+    /// <summary>A mesh of the game that is spread for one of the source.</summary>
+    /// <param name="Size">How high it is, and the longest side for a stone.</param>
+    /// <param name="Density">The most of them that a layer may have.</param>
+    /// <param name="Color">What the shader makes of the mean of the texture and of the ground.</param>
+    /// <param name="IsLinear">Whether the shader takes the texture as it is. The others square it.</param>
+    internal sealed record StandIn(string Mesh, float Size, float Density, string Texture, Func<Vector3, Vector3, Vector3> Color, bool IsGrey = false, bool IsLinear = false)
+    {
+        public bool IsStone => this == s_Stone;
+    }
+
+    /// <summary>The grass that the template spreads. Its shader takes only the brightness from the texture and makes it yellow.</summary>
+    static readonly StandIn s_Grass = new(c_Scattered + "meshes/mp_012_desertgrass_01_mesh", 0.39f, 1, c_Scattered + "textures/mp_012_desertgrass_01", (p_Texture, _) => Squared(p_Texture.Y * new Vector3(1.579f, 1.439f, 1.129f)), true);
+
+    /// <summary>The bush that the template spreads, which takes some of its colour from the ground below.</summary>
+    static readonly StandIn s_Bush = new(c_Scattered + "meshes/mp_012_desertbush_01_mesh", 0.48f, 0.3f, c_Scattered + "textures/mp_012_desertbush_01",
+        (p_Texture, p_Ground) => Squared(p_Texture * (new Vector3(0.515f) + 0.97f * Vector3.SquareRoot(p_Ground))));
+
+    static readonly StandIn s_Stone = new(c_Scattered + "meshes/mp_012_desertrock_03_mesh", 1.12f, 0.2f, c_Scattered + "textures/mp_012_desertrock_01", (p_Texture, _) => p_Texture);
+
+    /// <summary>The grass of the subway level, high and low. It has the colour of the ground below, as most of what the source spreads.</summary>
+    static readonly StandIn s_HighBlades = new(c_Blades + "meshes/mp_subway_grass_01_mesh", 0.41f, 1.25f, c_Blades + "textures/grass_01_d", (p_Texture, p_Ground) => 2 * p_Texture.Y * p_Ground, true, true),
+        s_LowBlades = s_HighBlades with { Mesh = c_Blades + "meshes/mp_subway_grass_02_mesh", Size = 0.29f, Density = 2 };
+
+    static readonly StandIn[] s_StandIns = [s_Grass, s_Bush, s_Stone, s_HighBlades, s_LowBlades];
+    static readonly string[] s_GrassWords = ["grass", "weed"], s_PlantWords = ["fern", "leaf", "plant", "bush", "flower", "shrub", "mix"], s_StoneWords = ["concrete", "brick", "rock", "stone", "rubble"];
+    const string c_Blades = "levels/mp_subway/messscattering/";
     const string c_Scattered = "levels/mp_012/scattermeshes/";
 
     /// <summary>The layers of the template that something grows on. The others cannot get anything.</summary>
@@ -160,7 +173,7 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
         var s_Mains = s_Layers.Select(p_L => (p_L.Layer, Main: Main(p_K => p_K == p_L.Kind))).Prepend((Layer: 0, Main: s_BaseLayer)).Where(p_L => p_L.Main >= 0 && s_Fertile.Contains(p_L.Layer)).ToList();
         var s_Growing = s_Mains.Select(p_L => (p_L.Layer, Growth: Growth(p_Cover.Layers[p_L.Main]))).Where(p_L => p_L.Growth.Count > 0)
             .ToDictionary(p_L => p_L.Layer, p_L => (IReadOnlyList<TerrainGrowth>)p_L.Growth);
-        foreach (var (i, s_Layer) in p_Cover.Layers.Index().Where(p_L => s_Mains.All(p_M => p_M.Main != p_L.Index) && p_L.Item.Growth.Any(p_G => MeshOf(p_G.Name) != null)))
+        foreach (var (i, s_Layer) in p_Cover.Layers.Index().Where(p_L => s_Mains.All(p_M => p_M.Main != p_L.Index) && p_L.Item.Growth.Any(p_G => For(p_G) != null)))
         {
             // The layers that become one have one mask, so what grows on the most used is on all of them.
             var s_Same = s_Mains.Where(p_M => p_Cover.Layers[p_M.Main].Kind == s_Layer.Kind).Select(p_M => p_Cover.Layers[p_M.Main].Name).FirstOrDefault();
@@ -218,14 +231,19 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
     List<TerrainGrowth> Growth(ImportedLayer p_Layer)
     {
         var s_Result = new List<TerrainGrowth>();
-        foreach (var (_, s_Mesh, s_Side, s_Most, _, _) in s_Growth)
+        foreach (var s_StandIn in s_StandIns)
         {
-            var s_Kind = p_Layer.Growth.Where(p_G => MeshOf(p_G.Name) == s_Mesh).OrderByDescending(p_G => p_G.Density).ToList();
+            var s_Kind = p_Layer.Growth.Where(p_G => For(p_G) == s_StandIn).OrderByDescending(p_G => p_G.Density).ToList();
             if (s_Kind.Count == 0)
                 continue;
 
+            // Plants are as high as in the source. By the longest side, one that lies flat on the ground would become a tall bush.
             var s_Main = s_Kind[0];
-            s_Result.Add(new TerrainGrowth(s_Mesh, System.Math.Min(s_Kind.Sum(p_G => p_G.Density), s_Most), s_Main.MinMask, s_Main.MaxMask, s_Main.MinSize / s_Side, s_Main.MaxSize / s_Side));
+            var s_Scale = (s_StandIn.IsStone ? 1 : s_Main.Height) / s_StandIn.Size;
+            s_Result.Add(new TerrainGrowth(s_StandIn.Mesh, System.Math.Min(s_Kind.Sum(p_G => p_G.Density), s_StandIn.Density), s_Main.MinMask, s_Main.MaxMask, s_Main.MinSize * s_Scale, s_Main.MaxSize * s_Scale)
+            {
+                Like = s_StandIn.Mesh.StartsWith(c_Blades, StringComparison.Ordinal) ? s_Grass.Mesh : null,
+            });
         }
 
         if (s_Result.Count > 0)
@@ -233,23 +251,31 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
         return s_Result;
     }
 
-    static string? MeshOf(string p_Name) => s_Growth.FirstOrDefault(p_K => p_K.Words.Any(p_W => p_Name.Contains(p_W, StringComparison.OrdinalIgnoreCase))).Mesh;
+    /// <summary>The mesh for one of the source, by its name, its colour and its height.</summary>
+    internal static StandIn? For(ImportedGrowth p_Growth)
+    {
+        // Between the heights of the two meshes of blades, for their sides.
+        const float c_Low = 0.43f;
+        bool Is(string[] p_Words) => p_Words.Any(p_W => p_Growth.Name.Contains(p_W, StringComparison.OrdinalIgnoreCase));
+        var s_Grown = Is(s_GrassWords) ? s_Grass : Is(s_PlantWords) ? s_Bush : null;
+        return s_Grown == null ? Is(s_StoneWords) ? s_Stone : null : !p_Growth.IsGroundColored ? s_Grown : p_Growth.Height < c_Low ? s_LowBlades : s_HighBlades;
+    }
 
     /// <summary>Gives the textures of what is spread the brightness that it has in the source, and the bush and the stones its colour too.</summary>
     /// <param name="p_Layers">The layers with their colours, the most used first. It is the one that counts, as there is one texture for all.</param>
     void PaintGrowth(IReadOnlyList<(ImportedLayer Layer, Vector3 Color)> p_Layers)
     {
-        foreach (var (_, s_Mesh, _, _, s_Name, s_Shader) in s_Growth)
+        foreach (var s_StandIn in s_StandIns.DistinctBy(p_S => p_S.Texture))
         {
-            var (s_Grown, s_Ground) = p_Layers.Select(p_L => (Growth: p_L.Layer.Growth.Where(p_G => MeshOf(p_G.Name) == s_Mesh).MaxBy(p_G => p_G.Density), p_L.Color)).FirstOrDefault(p_L => p_L.Growth != null);
+            var (s_Grown, s_Ground) = p_Layers.Select(p_L => (Growth: p_L.Layer.Growth.Where(p_G => For(p_G)?.Texture == s_StandIn.Texture).MaxBy(p_G => p_G.Density), p_L.Color)).FirstOrDefault(p_L => p_L.Growth != null);
             if (s_Grown?.Color is not { } s_Target)
                 continue;
 
-            var s_Stock = Stock(s_Name);
-            var s_Drawn = s_Shader(SolidMean(s_Stock), s_Ground);
-            var s_Factor = GrowthFactor(s_Drawn, s_Target, s_Name.Contains("grass"));
+            var s_Stock = Stock(s_StandIn.Texture);
+            var s_Drawn = s_StandIn.Color(SolidMean(s_Stock), s_Ground);
+            var s_Factor = GrowthFactor(s_Drawn, s_Target, s_StandIn.IsGrey);
             p_Log.WriteLine($"{s_Grown.Name} is {s_Target.X:0.000} {s_Target.Y:0.000} {s_Target.Z:0.000} on ground of {s_Ground.X:0.000} {s_Ground.Y:0.000} {s_Ground.Z:0.000}, and its mesh of the game {s_Drawn.X:0.000} {s_Drawn.Y:0.000} {s_Drawn.Z:0.000}.");
-            Add(s_Name, Scaled(s_Stock, (s_Stock.Options & TextureOptions.SrgbGamma) != 0 ? s_Factor : Vector3.SquareRoot(s_Factor)));
+            Add(s_StandIn.Texture, Scaled(s_Stock, s_StandIn.IsLinear || (s_Stock.Options & TextureOptions.SrgbGamma) != 0 ? s_Factor : Vector3.SquareRoot(s_Factor)));
         }
     }
 

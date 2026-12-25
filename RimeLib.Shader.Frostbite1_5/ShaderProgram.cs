@@ -104,6 +104,9 @@ public sealed class ShaderProgram
     public void Run(State p_State, SampleTexture p_Sample)
     {
         p_State.IsKilled = false;
+        // A shader's own numbers go before what is set at the same place, which the compiler uses again for constants that nothing reads.
+        foreach (var (s_Register, s_Literal) in m_Literals)
+            p_State.Constants[s_Register] = s_Literal;
         for (var i = 0; i < m_Instructions.Length; i++)
         {
             ref readonly var s_Instruction = ref m_Instructions[i];
