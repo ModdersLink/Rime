@@ -28,7 +28,7 @@ namespace RimeLib.Cmd
         /// <summary>What is wrong with the stations of a level, a line for each fault.</summary>
         public static IEnumerable<string> Faults(ImportedLevel p_Level)
         {
-            var s_Surfaces = new LevelSurfaces(p_Level.Models, p_Level.Placements, p_Level.Ground.Height, p_Level.Texture);
+            var s_Surfaces = new LevelSurfaces(p_Level.Models, p_Level.Placements, p_Level.Ground.Height);
             foreach (var (s_Stage, s_Place) in p_Level.Setup.Stages.Index().SelectMany(p_S => p_S.Item.Stations.Select(p_At => (p_S.Index + 1, p_At))))
             {
                 var s_Name = $"STATION of stage {s_Stage} at {s_Place[0]:0.0} {s_Place[1]:0.0}";

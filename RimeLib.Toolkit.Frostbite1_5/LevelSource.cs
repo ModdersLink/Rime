@@ -54,9 +54,8 @@ public sealed class LevelSource : ILevelSource
             p_Log.WriteLine(s_Note);
 
         var s_Ground = GroundReader.Read(p_Mounter, s_Content, s_Level, s_Database, s_Materials, s_Models, s_Mode.Setup.Area, p_Log);
-        Texture.Images.TextureImage Texture(string p_Name) => s_Materials.Texture(p_Name) ?? throw new BuildException(BuildError.Unsupported, $"The game has no texture '{p_Name}'.");
         // The point of a flag hangs in the air, about as high as a soldier's head. Its pole stands on what is below.
-        var s_Surfaces = new LevelSurfaces(s_Placements.Models, s_Placements.Placements, s_Ground.Height, Texture);
+        var s_Surfaces = new LevelSurfaces(s_Placements.Models, s_Placements.Placements, s_Ground.Height);
         foreach (var s_Flag in s_Mode.Setup.Flags)
             s_Flag.At[3] = s_Surfaces.Below(s_Flag.At[0], s_Flag.At[3], s_Flag.At[1]);
         foreach (var s_Station in s_Mode.Setup.Stages.SelectMany(p_S => p_S.Stations))
@@ -64,7 +63,7 @@ public sealed class LevelSource : ILevelSource
 
         return new ImportedLevel(p_Level[(p_Level.LastIndexOf('/') + 1)..].ToUpperInvariant(), WeatherReader.Read(s_Content, s_Level, s_Materials.Texture), s_Ground,
             s_Placements.Models, s_Placements.Placements, s_Mode.Setup, s_Mode.Vehicles, AmbienceReader.Read(s_Content, s_Level),
-            Texture,
+            p_Name => s_Materials.Texture(p_Name) ?? throw new BuildException(BuildError.Unsupported, $"The game has no texture '{p_Name}'."),
             [
                 "the ground's own physics materials, and litter on it", "the waves at the shore", "the collapse of a whole house, and debris that lies around",
                 "graffiti and other see-through materials that are not glass", "invisible walls",
