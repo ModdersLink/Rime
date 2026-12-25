@@ -1395,6 +1395,12 @@ namespace RimeLib.Cmd
                     s_Kind.Add(s_Bindings, s_Partition);
             }
 
+            // A variation an earlier bundle has is drawn on this one's meshes too.
+            var s_Here = p_Converted.Select(p_C => p_C.Partition.PartitionGuid).ToHashSet();
+            var s_Varying = p_Converted.SelectMany(p_C => s_Bindings.MaterialVariations(p_C.Partition)).Select(p_V => p_V.Variation.Partition).Where(p_G => !s_Here.Contains(p_G)).ToHashSet();
+            foreach (var s_Partition in m_Sb.ConvertedPartitions.Values.Where(p_P => s_Varying.Contains(p_P.PartitionGuid)))
+                s_Used.Add(s_Bindings, s_Partition);
+
             // A shader stands in by one the target draws the same kind of mesh with, as only those
             // have the skinned or composite permutations; by any mesh's where none is alike.
             var s_Skinned = s_UsedBy[MountedShaders.c_Skinned].ByShader();
