@@ -109,6 +109,7 @@ public sealed class CasStoreTest : IDisposable
         for (byte i = 1; i <= 6; i++)
             Build(i);
         Assert.Equal((6, 2), Merge(CatPath, 450));
+        Assert.All(new Catalog(CatPath).Entries.Values, p_E => Assert.Contains($"maps_{p_E.FileNumber:D2}.cas", Files()));
         Assert.Equal(["maps.cat", "maps.cat.lock", "maps_07.cas", "maps_08.cas"], Files());
         AssertHas(1, 2, 3, 4, 5, 6);
 
@@ -117,6 +118,27 @@ public sealed class CasStoreTest : IDisposable
         Build(7);
         Assert.Contains("maps_09.cas", Files());
         AssertHas(1, 2, 3, 4, 5, 6, 7);
+    }
+
+    [Fact]
+    public void AMergeThatHasNoRoomChangesNothing()
+    {
+        // The files are sparse, and the entries lie on each other, so they need more room than there is but take none.
+        const uint c_Size = 1u << 30;
+        for (var i = 1; i <= 2; i++)
+        {
+            using var s_File = File.Create(Path.Join(m_Folder, $"maps_{i:D2}.cas"));
+            s_File.SetLength(c_Size);
+        }
+
+        var s_Count = (int)(new DriveInfo(m_Folder).AvailableFreeSpace / c_Size) + 2;
+        CasCatalogWriter.WriteCatalog(CatPath, Enumerable.Range(0, 2 * s_Count).Select(p_I =>
+            new CatalogEntry(null!) { Hash = Sha1.FromData(BitConverter.GetBytes(p_I)), FileSize = c_Size, FileNumber = (uint)(p_I % 2 + 1) }));
+        var s_Before = File.ReadAllBytes(CatPath);
+        var s_Error = Assert.Throws<BuildException>(() => Merge(CatPath, long.MaxValue));
+        Assert.Contains("not enough free space", s_Error.Message);
+        Assert.Equal(["maps.cat", "maps.cat.lock", "maps_01.cas", "maps_02.cas"], Files());
+        Assert.Equal(s_Before, File.ReadAllBytes(CatPath));
     }
 
     [Fact]

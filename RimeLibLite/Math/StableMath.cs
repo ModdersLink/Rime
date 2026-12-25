@@ -136,6 +136,38 @@ namespace RimeLib.Math
             new Vector3(p_Matrix.M11, p_Matrix.M12, p_Matrix.M13) * p_Normal.X + new Vector3(p_Matrix.M21, p_Matrix.M22, p_Matrix.M23) * p_Normal.Y +
             new Vector3(p_Matrix.M31, p_Matrix.M32, p_Matrix.M33) * p_Normal.Z;
 
+        /// <summary>The left placement, within the right one.</summary>
+        public static Matrix4x4 Multiply(Matrix4x4 p_Left, Matrix4x4 p_Right)
+        {
+            Vector4 Row(float p_X, float p_Y, float p_Z, float p_W) =>
+                new Vector4(p_Right.M11, p_Right.M12, p_Right.M13, p_Right.M14) * p_X + new Vector4(p_Right.M21, p_Right.M22, p_Right.M23, p_Right.M24) * p_Y +
+                new Vector4(p_Right.M31, p_Right.M32, p_Right.M33, p_Right.M34) * p_Z + new Vector4(p_Right.M41, p_Right.M42, p_Right.M43, p_Right.M44) * p_W;
+
+            var a = Row(p_Left.M11, p_Left.M12, p_Left.M13, p_Left.M14);
+            var b = Row(p_Left.M21, p_Left.M22, p_Left.M23, p_Left.M24);
+            var c = Row(p_Left.M31, p_Left.M32, p_Left.M33, p_Left.M34);
+            var d = Row(p_Left.M41, p_Left.M42, p_Left.M43, p_Left.M44);
+            return new Matrix4x4(a.X, a.Y, a.Z, a.W, b.X, b.Y, b.Z, b.W, c.X, c.Y, c.Z, c.W, d.X, d.Y, d.Z, d.W);
+        }
+
+        /// <summary>The inverse of a placement, a matrix whose last column is 0, 0, 0, 1; false for one that flattens.</summary>
+        public static bool InvertPlacement(Matrix4x4 m, out Matrix4x4 p_Inverse)
+        {
+            double a = m.M11, b = m.M12, c = m.M13, d = m.M21, e = m.M22, f = m.M23, g = m.M31, h = m.M32, i = m.M33, x = m.M41, y = m.M42, z = m.M43;
+            double s_A = e * i - f * h, s_B = c * h - b * i, s_C = b * f - c * e;
+            var s_Determinant = a * s_A + d * s_B + g * s_C;
+            p_Inverse = default;
+            if (s_Determinant == 0 || !double.IsFinite(s_Determinant))
+                return false;
+
+            (s_A, s_B, s_C) = (s_A / s_Determinant, s_B / s_Determinant, s_C / s_Determinant);
+            double s_D = (f * g - d * i) / s_Determinant, s_E = (a * i - c * g) / s_Determinant, s_F = (c * d - a * f) / s_Determinant;
+            double s_G = (d * h - e * g) / s_Determinant, s_H = (b * g - a * h) / s_Determinant, s_I = (a * e - b * d) / s_Determinant;
+            p_Inverse = new Matrix4x4((float)s_A, (float)s_B, (float)s_C, 0, (float)s_D, (float)s_E, (float)s_F, 0, (float)s_G, (float)s_H, (float)s_I, 0,
+                (float)-(x * s_A + y * s_D + z * s_G), (float)-(x * s_B + y * s_E + z * s_H), (float)-(x * s_C + y * s_F + z * s_I), 1);
+            return true;
+        }
+
         /// <summary>A turn around the up axis, and then a move.</summary>
         public static Matrix4x4 Placement(float p_Turn, Vector3 p_At)
         {

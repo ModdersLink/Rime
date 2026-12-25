@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using fb;
 using RimeLib.Frostbite.Core;
+using RimeLib.Math;
 using RimeLib.Serialization.Conversion;
 using static RimeLib.Serialization.Frostbite2_0.LevelTransform;
 
@@ -46,7 +47,7 @@ internal static class HangingObjects
         {
             if (p_Transform is not { } s_Transform)
                 s_Elsewhere.Add(p_Object);
-            else if (s_Volumes.TryGetValue(p_Object, out var s_Volume) && Matrix4x4.Invert(s_Transform, out var s_Inverse))
+            else if (s_Volumes.TryGetValue(p_Object, out var s_Volume) && StableMath.InvertPlacement(s_Transform, out var s_Inverse))
                 s_Walls.Add(new Wall(s_Inverse, s_Volume));
             else if (s_Whole.Contains(p_Object))
             {
@@ -82,7 +83,7 @@ internal static class HangingObjects
         {
             var s_Partition = s_ByGuid[s_Object];
             if (p_Find(s_Partition.Instances.OfType<StaticModelEntityData>().Single().Mesh) is MeshAsset s_Mesh && p_Bounds(s_Mesh.Name) is var (s_Min, s_Max)
-                && s_Copies.TrueForAll(p_C => s_Walls.Exists(p_W => Hangs(Box(s_Min, s_Max, p_C * p_W.ToLocal), p_W.Volume))))
+                && s_Copies.TrueForAll(p_C => s_Walls.Exists(p_W => Hangs(Box(s_Min, s_Max, StableMath.Multiply(p_C, p_W.ToLocal)), p_W.Volume))))
                 s_Found.Add(s_Partition);
         }
 
@@ -114,7 +115,7 @@ internal static class HangingObjects
         var (s_Min, s_Max) = (new Vector3(float.MaxValue), new Vector3(float.MinValue));
         for (var i = 0; i < 8; ++i)
         {
-            var s_Corner = Vector3.Transform(new Vector3((i & 1) == 0 ? p_Min.X : p_Max.X, (i & 2) == 0 ? p_Min.Y : p_Max.Y, (i & 4) == 0 ? p_Min.Z : p_Max.Z), p_Transform);
+            var s_Corner = StableMath.Transform(new Vector3((i & 1) == 0 ? p_Min.X : p_Max.X, (i & 2) == 0 ? p_Min.Y : p_Max.Y, (i & 4) == 0 ? p_Min.Z : p_Max.Z), p_Transform);
             (s_Min, s_Max) = (Vector3.Min(s_Min, s_Corner), Vector3.Max(s_Max, s_Corner));
         }
         return (s_Min, s_Max);

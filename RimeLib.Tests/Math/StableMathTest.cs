@@ -66,7 +66,32 @@ public class StableMathTest
             s_Writer.Write(s_Point.Z);
         }
 
-        Assert.Equal("ACB7DBE5D8727B4E1EFF55C43F14DFDD371FF37A", Convert.ToHexString(SHA1.HashData(s_Bits.ToArray())));
+        // Both are needed to place what is in another object.
+        for (var i = 1; i <= 100; i++)
+        {
+            Assert.True(StableMath.InvertPlacement(StableMath.Multiply(s_Matrix, StableMath.Placement(i / 7f, new Vector3(i, 0.1f, 9.7f))), out s_Matrix));
+            for (var j = 0; j < 16; j++)
+                s_Writer.Write(s_Matrix[j / 4, j % 4]);
+        }
+
+        Assert.Equal("14E8126C132CDC592B1561BEDD13E429E5A33B2F", Convert.ToHexString(SHA1.HashData(s_Bits.ToArray())));
+    }
+
+    [Fact]
+    public void InvertsAPlacement()
+    {
+        var s_Matrix = Matrix4x4.CreateScale(2, 0.5f, 3) * Matrix4x4.CreateFromYawPitchRoll(0.4f, 1.1f, -0.7f) * Matrix4x4.CreateTranslation(100, -20, 35);
+        Assert.True(StableMath.InvertPlacement(s_Matrix, out var s_Inverse));
+        Assert.True(Matrix4x4.Invert(s_Matrix, out var s_Expected));
+        var (s_Product, s_Whole) = (StableMath.Multiply(s_Matrix, s_Expected), StableMath.Multiply(s_Matrix, s_Matrix));
+        for (var i = 0; i < 16; i++)
+        {
+            Assert.Equal(s_Expected[i / 4, i % 4], s_Inverse[i / 4, i % 4], 1e-4f);
+            Assert.Equal(i % 5 == 0 ? 1 : 0, s_Product[i / 4, i % 4], 1e-4f);
+            Assert.Equal((s_Matrix * s_Matrix)[i / 4, i % 4], s_Whole[i / 4, i % 4], 1e-3f);
+        }
+
+        Assert.False(StableMath.InvertPlacement(Matrix4x4.CreateScale(1, 0, 1), out _));
     }
 
     [Fact]
