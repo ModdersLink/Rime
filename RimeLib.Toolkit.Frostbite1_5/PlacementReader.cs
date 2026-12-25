@@ -24,11 +24,14 @@ public sealed class PlacementReader(GameContent p_Content, ModelReader p_Models)
     /// <summary>Why how many objects of the level have no placement.</summary>
     public IReadOnlyDictionary<string, int> Skipped => m_Skipped;
 
-    public void Read(DbxInstance p_Level)
+    /// <param name="p_Replaced">The objects that the mode has its own of.</param>
+    public void Read(DbxInstance p_Level, IReadOnlySet<string> p_Replaced)
     {
         foreach (var s_Object in p_Content.FollowAll(p_Level, "Objects"))
         {
-            if (s_Object.Type == "ReferenceObjectData")
+            if (p_Replaced.Contains(s_Object.Id))
+                Skip("a crate of a rush, where the mode puts a station");
+            else if (s_Object.Type == "ReferenceObjectData")
                 AddReference(s_Object);
             else if (s_Groups.Contains(s_Object.Type))
                 AddGroup(s_Object);

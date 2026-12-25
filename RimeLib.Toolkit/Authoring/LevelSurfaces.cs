@@ -1,42 +1,49 @@
 using System.Numerics;
-using RimeLib.Toolkit.Authoring;
 
-namespace RimeLib.Toolkit.Frostbite1_5;
+namespace RimeLib.Toolkit.Authoring;
 
-/// <summary>Finds what is below a place in the air: the top of an object, or the ground.</summary>
-internal sealed class SurfaceBelow(IReadOnlyList<ImportedModel> p_Models, IReadOnlyList<ImportedPlacement> p_Placements, Func<double, double, double> p_Ground)
+/// <summary>Finds the objects of a level and its ground at a place. Leaves and nets do not count.</summary>
+public sealed class LevelSurfaces(IReadOnlyList<ImportedModel> p_Models, IReadOnlyList<ImportedPlacement> p_Placements, Func<double, double, double> p_Ground)
 {
     /// <summary>Metres above the place where the search starts, so that a place on a thin floor is not taken for one above the next floor down.</summary>
     private const float c_Above = 0.5f;
 
     private readonly Dictionary<int, (Vector3 Middle, float Radius)> m_Bounds = [];
 
-    /// <summary>The height of the first surface below a place. Leaves and nets do not count.</summary>
-    public double Find(double p_X, double p_Y, double p_Z)
+    /// <summary>The height of the first surface below a place in the air: the top of an object, or the ground.</summary>
+    public double Below(double p_X, double p_Y, double p_Z)
     {
         var s_From = new Vector3((float)p_X, (float)p_Y + c_Above, (float)p_Z);
-        var s_Best = p_Ground(p_X, p_Z);
+        return System.Math.Max(p_Ground(p_X, p_Z), s_From.Y - (Hits(s_From, -Vector3.UnitY, float.PositiveInfinity).Select(p_H => (float?)p_H.Distance).Min() ?? float.PositiveInfinity));
+    }
+
+    /// <summary>The model of the first object that is between two places. None when one can be seen from the other.</summary>
+    public ImportedModel? Between(Vector3 p_From, Vector3 p_To) =>
+        Hits(p_From, p_To - p_From, 1).Select(p_H => ((float Distance, int Model)?)p_H).MinBy(p_H => p_H!.Value.Distance) is var (_, s_Model) ? p_Models[s_Model] : null;
+
+    /// <summary>What a line crosses, and after how many times its direction.</summary>
+    private IEnumerable<(float Distance, int Model)> Hits(Vector3 p_From, Vector3 p_Along, float p_Times)
+    {
         foreach (var s_Placement in p_Placements)
         {
             var s_Model = p_Models[s_Placement.Model];
             var (s_Middle, s_Radius) = Bounds(s_Placement.Model);
             var s_Scale = new[] { Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ }.Max(p_Axis => Vector3.TransformNormal(p_Axis, s_Placement.Transform).Length());
-            var s_Away = Vector3.Transform(s_Middle, s_Placement.Transform) - s_From;
-            if (new Vector2(s_Away.X, s_Away.Z).Length() > s_Radius * s_Scale || !Matrix4x4.Invert(s_Placement.Transform, out var s_Inverse))
+            var s_To = Vector3.Transform(s_Middle, s_Placement.Transform) - p_From;
+            var s_Nearest = System.Math.Clamp(Vector3.Dot(s_To, p_Along) / p_Along.LengthSquared(), 0, p_Times);
+            if (Vector3.Distance(s_To, s_Nearest * p_Along) > s_Radius * s_Scale || !Matrix4x4.Invert(s_Placement.Transform, out var s_Inverse))
                 continue;
 
-            var (s_Origin, s_Down) = (Vector3.Transform(s_From, s_Inverse), Vector3.TransformNormal(-Vector3.UnitY, s_Inverse));
+            var (s_Origin, s_Direction) = (Vector3.Transform(p_From, s_Inverse), Vector3.TransformNormal(p_Along, s_Inverse));
             foreach (var s_Subset in s_Model.Whole(0).Where(p_S => !s_Model.Materials[p_S.Material].IsAlphaTested))
             {
                 for (var i = 0; i + 2 < s_Subset.Indices.Length; i += 3)
                 {
-                    if (Distance(s_Origin, s_Down, s_Subset.Positions[s_Subset.Indices[i]], s_Subset.Positions[s_Subset.Indices[i + 1]], s_Subset.Positions[s_Subset.Indices[i + 2]]) is { } s_Distance)
-                        s_Best = System.Math.Max(s_Best, s_From.Y - s_Distance);
+                    if (Distance(s_Origin, s_Direction, s_Subset.Positions[s_Subset.Indices[i]], s_Subset.Positions[s_Subset.Indices[i + 1]], s_Subset.Positions[s_Subset.Indices[i + 2]]) is { } s_Distance && s_Distance <= p_Times)
+                        yield return (s_Distance, s_Placement.Model);
                 }
             }
         }
-
-        return s_Best;
     }
 
     private (Vector3 Middle, float Radius) Bounds(int p_Model)

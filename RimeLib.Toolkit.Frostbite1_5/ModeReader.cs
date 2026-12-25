@@ -51,6 +51,7 @@ public sealed class ModeReader
         m_In = s_Events.ToLookup(p_E => p_E.To, StringComparer.OrdinalIgnoreCase);
 
         var s_Stages = Stages();
+        Crates = s_Stages.SelectMany(p_S => p_S.Crates).Select(p_C => p_C.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (s_Stages.Count > 0)
             (Mode, Setup, Vehicles) = Rush(s_Stages);
         else if (m_Points.Any(p_P => p_P.Text("InitialOwnerTeam") == "Team4"))
@@ -67,6 +68,9 @@ public sealed class ModeReader
 
     /// <summary>The vehicles of a rush that come with a later base.</summary>
     public int LaterVehicles { get; private set; }
+
+    /// <summary>The crates of a rush. The station that a later game puts at the place of one is as big and would be in it.</summary>
+    public IReadOnlySet<string> Crates { get; }
 
     private LevelModeSetup Conquest()
     {
@@ -177,7 +181,7 @@ public sealed class ModeReader
             Area = Around(s_AttackerAreas.Concat(s_DefenderAreas).SelectMany(p_A => p_A)),
             Stages = p_Stages.Select((p_Stage, i) => new LevelModeStage
             {
-                Stations = p_Stage.Crates.Take(2).Select(p_Crate => Place(p_Crate.Transform())).ToArray(),
+                Stations = p_Stage.Crates.Take(2).Select(Station).ToArray(),
                 Attackers = Point(p_Stage.Attackers).Spawns,
                 Defenders = Point(p_Stage.Defenders).Spawns,
                 AttackerAreas = Area(s_AttackerAreas, i),
@@ -191,6 +195,15 @@ public sealed class ModeReader
         var s_Vehicles = Placed(p_Spawn => IsOn(p_Spawn) || IsEmplacement(p_Spawn))
             .Select(p_V => p_V with { Team = m_Owners[p_V.Id].FirstOrDefault() is { } s_Owner ? s_Owner.Text("InitialOwnerTeam") == s_Attacking ? 0 : 1 : null }).ToList();
         return (s_Setup.Stages.All(p_S => p_S.Stations.Length == 1) ? "SquadRush0" : "RushLarge0", s_Setup, s_Vehicles);
+    }
+
+    /// <summary>The place of a station for that of a crate. The front of a crate is the way it faces, and that of a station is its back.</summary>
+    private static double[] Station(DbxInstance p_Crate)
+    {
+        const double c_Turn = 180;
+        var s_Place = Place(p_Crate.Transform());
+        s_Place[2] += s_Place[2] > 0 ? -c_Turn : c_Turn;
+        return s_Place;
     }
 
     private static bool IsOn(DbxInstance p_Spawn) => p_Spawn.Bool("Enabled");

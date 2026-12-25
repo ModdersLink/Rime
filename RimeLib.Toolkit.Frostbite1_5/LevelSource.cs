@@ -32,7 +32,8 @@ public sealed class LevelSource : ILevelSource
         var s_Materials = new MaterialReader(s_Content);
         var s_Models = new ModelReader(s_Content, s_Database, s_Materials);
         var s_Placements = new PlacementReader(s_Content, s_Models);
-        s_Placements.Read(s_Level);
+        var s_Mode = new ModeReader(s_Content, s_Level);
+        s_Placements.Read(s_Level, s_Mode.Crates);
         foreach (var (s_Reason, s_Count) in s_Placements.Skipped)
             p_Log.WriteLine($"Left out {s_Count}: {s_Reason}");
         foreach (var s_Material in s_Materials.Skipped.Order())
@@ -46,7 +47,6 @@ public sealed class LevelSource : ILevelSource
         foreach (var (s_Material, s_Surface) in s_Layered.OrderBy(p_L => p_L.Material.Name))
             p_Log.WriteLine($"  {s_Material.Name}: {s_Material.Diffuse ?? "no fine texture"}, off by {s_Surface.Error.Single:P0} with one texture and {s_Surface.Error.Layered:P0} with two");
 
-        var s_Mode = new ModeReader(s_Content, s_Level);
         if (s_Mode.LaterVehicles > 0)
             p_Log.WriteLine($"Left out {s_Mode.LaterVehicles} vehicles of the later bases.");
 
@@ -54,10 +54,10 @@ public sealed class LevelSource : ILevelSource
             p_Log.WriteLine(s_Note);
 
         var s_Ground = GroundReader.Read(p_Mounter, s_Content, s_Level, s_Database, s_Materials, s_Models, s_Mode.Setup.Area, p_Log);
-        // The point of a flag hangs in the air, about as high as a soldier's head. Its pole stands on what is below.
-        var s_Below = new SurfaceBelow(s_Placements.Models, s_Placements.Placements, s_Ground.Height);
-        foreach (var s_Flag in s_Mode.Setup.Flags)
-            s_Flag.At[3] = s_Below.Find(s_Flag.At[0], s_Flag.At[3], s_Flag.At[1]);
+        // The point of a flag hangs in the air, about as high as a soldier's head. Its pole stands on what is below, as a station does.
+        var s_Surfaces = new LevelSurfaces(s_Placements.Models, s_Placements.Placements, s_Ground.Height);
+        foreach (var s_At in s_Mode.Setup.Flags.Select(p_F => p_F.At).Concat(s_Mode.Setup.Stages.SelectMany(p_S => p_S.Stations)))
+            s_At[3] = s_Surfaces.Below(s_At[0], s_At[3], s_At[1]);
 
         return new ImportedLevel(p_Level[(p_Level.LastIndexOf('/') + 1)..].ToUpperInvariant(), WeatherReader.Read(s_Content, s_Level, s_Materials.Texture), s_Ground,
             s_Placements.Models, s_Placements.Placements, s_Mode.Setup, s_Mode.Vehicles, AmbienceReader.Read(s_Content, s_Level),

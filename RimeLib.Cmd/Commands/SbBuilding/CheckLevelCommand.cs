@@ -25,8 +25,8 @@ namespace RimeLib.Cmd.Commands.SbBuilding
         [CommandArgument(Description = "The id of the game without the level, when the superbundle's game has parts of the level mounted too: what that one has would count as the game's own.", Optional = true)]
         public int GameId { get; set; }
 
-        /// <summary>The exposure of the source, for a level that is made from another engine's.</summary>
-        internal ImportedExposure? Exposure { get; init; }
+        /// <summary>The source, for a level that is made from another engine's.</summary>
+        internal ImportedLevel? Import { get; init; }
 
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
         {
@@ -61,7 +61,8 @@ namespace RimeLib.Cmd.Commands.SbBuilding
             var s_Main = Read(s_Level);
             var s_Chunks = s_Bundles.Values.SelectMany(p_B => p_B.Chunks).DistinctBy(p_C => p_C.Key).ToDictionary();
             byte[]? Chunk(GUID p_Id) => s_Chunks.TryGetValue(p_Id, out var s_Chunk) ? s_Chunk.ReadAll() : s_Game.TryGetChunk(p_Id, out var s_Mounted) ? s_Mounted.Whole().ReadAll() : null;
-            var s_Faults = new LevelCheck(s_Plain, s_Sb.Partitions.Reader).Faults(s_Main, s_Worlds).Concat(new LevelDrawCheck(s_Plain).Faults([s_Main, .. s_Worlds], Chunk, Exposure)).ToList();
+            var s_Faults = new LevelCheck(s_Plain, s_Sb.Partitions.Reader).Faults(s_Main, s_Worlds).Concat(new LevelDrawCheck(s_Plain).Faults([s_Main, .. s_Worlds], Chunk, Import?.Environment?.Exposure))
+                .Concat(Import == null ? [] : LevelStationCheck.Faults(Import)).ToList();
             foreach (var s_Fault in s_Faults)
                 p_Writer.WriteLine($"  FAULT {s_Fault}");
             p_Writer.WriteLine(s_Faults.Count == 0 ? $"'{Level}' has what the game takes from it unchecked, and is drawn as it can." : $"'{Level}' has {s_Faults.Count} fault(s) the game would crash with or draw it wrong for.");

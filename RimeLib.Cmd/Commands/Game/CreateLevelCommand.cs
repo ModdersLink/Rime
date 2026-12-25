@@ -74,7 +74,7 @@ namespace RimeLib.Cmd.Commands.Game
                     Beside = p_Catalog == null ? null : (s_Chunks.GetSbName(), s_Chunks.GetChunks().Keys.ToDictionary(p_C => p_C, p_C => (IChunkObject)MountedTextures.WholeChunk(s_Mounter, p_C))),
                 };
                 var s_Steps = Steps(s_Report, s_Prefabs, s_Ground, s_Assets, s_Id, s_Engine, p_Output, p_Request.AllAnimations)
-                    .Concat(p_Checked ? [new CheckLevelCommand { Level = s_Report.Level, GameId = s_GameId, Exposure = p_Request.Import?.Environment?.Exposure }] : Array.Empty<Command>()).Append(s_Build).ToList();
+                    .Concat(p_Checked ? [new CheckLevelCommand { Level = s_Report.Level, GameId = s_GameId, Import = p_Request.Import }] : Array.Empty<Command>()).Append(s_Build).ToList();
                 using var s_Cache = PartitionCache.Begin();
                 RunSteps(p_Base, s_Steps, p_Writer, p_Progress.Part(c_Parts, 1));
                 var s_Superbundles = (p_Catalog == null ? s_Build.Written.Concat(s_Report.Superbundles.Skip(1)) : s_Build.Written).ToArray();
