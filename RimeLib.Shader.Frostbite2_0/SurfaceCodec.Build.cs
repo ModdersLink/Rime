@@ -45,6 +45,9 @@ public partial class SurfaceCodec
     // Its last lane is above zero in a thermal view.
     const string c_ThermalParameter = "FLIRData";
 
+    // How far a track has run, from 0 to 1 and again from 0. All of its lanes are the same.
+    const string c_TrackParameter = "trackOffset";
+
     /// <summary>The template surface for subsets of a skinning, and why.</summary>
     static (string Name, string Reason) Template(SubsetSkinning p_Skinning) => p_Skinning switch
     {
@@ -135,8 +138,8 @@ public partial class SurfaceCodec
     /// A template color pixel stage with a surface's expression: the expression times the color parameter replaces the
     /// color channels of the program's diffuse sample, and every other material texture sample reads its fixed texel.
     /// The color parameter is a new element after the last of the constant buffer that holds the stage's other
-    /// parameters, and that of the thermal view comes after it. Stages of the same template program, expression and heat
-    /// are lowered once.
+    /// parameters, and those of the thermal view and of a track come after it. Stages of the same template program and the
+    /// same surface are lowered once.
     /// </summary>
     static StageModel Lower(ShaderRenderPath p_Path, ShaderSolution p_Row, StageModel p_Stage, PrivateSurface p_Surface, Dictionary<(string, string), StageModel> p_Lowered)
     {
@@ -191,8 +194,9 @@ public partial class SurfaceCodec
             s_Layer = new ColorLayer([s_Hot, Channel(0.2f, 0), s_Hot], Add(c_ThermalParameter, 0)[3], 100);
         }
 
+        var s_Shift = p_Surface.RunningAxis is { } s_Axis ? new TextureShift(s_Axis, Add(c_TrackParameter, 0)[0]) : null;
         var s_Lowering = MaterialExpressionLowering.Lower(s_Graph, p_Surface.Expression,
-            new LoweringTarget(s_Diffuse[0].Id, c_DiffuseParameter, s_Textures, s_Color, s_Layer), p_Surface.Name);
+            new LoweringTarget(s_Diffuse[0].Id, c_DiffuseParameter, s_Textures, s_Color, s_Layer, s_Shift), p_Surface.Name);
 
         if (p_Stage.Bindings.FirstOrDefault(p_B => p_B is { Kind: "texture", Block: "solution", Name: c_ClothDetail }) is { } s_Cloth)
             s_Textures.Add(c_ClothDetail, $"t{s_Cloth.Slot}");

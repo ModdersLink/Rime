@@ -36,9 +36,13 @@ public sealed record SurfaceCheck(IReadOnlyList<string> Databases, IReadOnlyList
 /// A new surface the asset owns: the surface asset's name (the shader key is its lowercase hash) and the expression that
 /// gives its diffuse color, which the codec's color parameter multiplies. Without an expression the color parameter
 /// alone is the color. Heat is how bright the surface of a vehicle is in a thermal view, from 0 to 1. A surface without it
-/// looks as in the normal view.
+/// looks as in the normal view. RunningAxis is the axis of the texture along the track of a vehicle: the picture then runs
+/// with the track, one time for each turn that the game counts.
 /// </summary>
-public sealed record PrivateSurface(string Name, MaterialExpression? Expression = null, float? Heat = null);
+public sealed record PrivateSurface(string Name, MaterialExpression? Expression = null, float? Heat = null, TextureAxis? RunningAxis = null);
+
+/// <summary>An axis of a picture: across it, or down.</summary>
+public enum TextureAxis { U, V }
 
 /// <summary>
 /// The surfaces to build, the declaration of every mesh subset that draws with them, the target bundles to take the

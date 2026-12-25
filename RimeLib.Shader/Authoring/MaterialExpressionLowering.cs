@@ -12,10 +12,13 @@ namespace RimeLib.Shader.Authoring;
 /// Where an expression goes in a color pixel program: the program's sample of its diffuse texture (node Diffuse, which
 /// gives an expression its uv0, and whose texture and sampler an expression Sample of DiffuseParameter reads), the
 /// registers of the other texture parameters the program binds, and the lanes of the color parameter that multiply the
-/// result (null for none). Layer covers that (null for none).
+/// result (null for none). Layer covers that (null for none). Shift is added to the uv0 of the expression (null for none).
 /// </summary>
 public sealed record LoweringTarget(string Diffuse, string DiffuseParameter, IReadOnlyDictionary<string, string> Textures, IReadOnlyList<string>? Color,
-    ColorLayer? Layer = null);
+    ColorLayer? Layer = null, TextureShift? Shift = null);
+
+/// <summary>A move of a texture along one axis by a program value.</summary>
+public sealed record TextureShift(TextureAxis Axis, string Value);
 
 /// <summary>A color of three program values that covers another one by the program value Amount, times Strength.</summary>
 public sealed record ColorLayer(IReadOnlyList<string> Color, string Amount, float Strength);
@@ -82,13 +85,23 @@ public static class MaterialExpressionLowering
         readonly HashSet<string> m_Visiting = new();
         readonly List<ShaderNodeAddition> m_Additions = new();
         readonly GraphNode m_Diffuse = p_Graph.Nodes.Single(p_N => p_N.Id == p_Target.Diffuse);
+        Value? m_Coordinate;
         bool m_MaterialColor;
         int m_Next;
 
         BuildException Invalid(string p_Message, string? p_Node = null, string? p_Pin = null) =>
             new(BuildError.InvalidExpression, p_Message, Surface: p_Surface, Node: p_Node, Pin: p_Pin);
 
-        Value Coordinate => new(Pin(m_Diffuse, "coordinate").Sources.Take(2).ToList());
+        Value Coordinate => m_Coordinate ??= Shifted(new Value(Pin(m_Diffuse, "coordinate").Sources.Take(2).ToList()));
+
+        Value Shifted(Value p_Coordinate)
+        {
+            if (p_Target.Shift is not { } s_Shift)
+                return p_Coordinate;
+
+            var s_Along = Emit("add", 1, new Operand(new Value([p_Coordinate.Lanes[(int)s_Shift.Axis]])), new Operand(new Value([s_Shift.Value])));
+            return new Value(p_Coordinate.Lanes.Select((p_Lane, i) => i == (int)s_Shift.Axis ? s_Along.Lanes[0] : p_Lane).ToList());
+        }
 
         static GraphArgument Pin(GraphNode p_Node, string p_Pin) => p_Node.Arguments.Single(p_A => p_A.Pin == p_Pin);
 
