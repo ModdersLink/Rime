@@ -154,10 +154,18 @@ public class ShaderDatabaseBuilder : IShaderDatabaseBuilder
     /// <summary>The skinning and instancing methods a solution state holds.</summary>
     protected virtual ShaderSolutionMethods Methods(ShaderSolutionState p_State) => new((int)p_State.SkinningMethod, (int)p_State.InstancingMethod);
 
-    public IReadOnlyList<ShaderSolutionPixel> GetPixelShaders(IReadableObject p_Data, uint p_Key)
+    public IReadOnlyList<ShaderSolutionPixel> GetPixelShaders(IReadableObject p_Data, uint p_Key) => PixelShaders(ReadKept(p_Data), p_Key);
+
+    public IReadOnlyDictionary<uint, IReadOnlyList<ShaderSolutionPixel>> GetPixelShaders(IReadableObject p_Data, IEnumerable<uint> p_Keys)
+    {
+        var s_Container = ReadKept(p_Data);
+        return p_Keys.Distinct().ToDictionary(p_K => p_K, p_K => PixelShaders(s_Container, p_K));
+    }
+
+    private IReadOnlyList<ShaderSolutionPixel> PixelShaders(ShaderDatabaseContainer p_Container, uint p_Key)
     {
         var s_Result = new List<ShaderSolutionPixel>();
-        foreach (var (s_Path, s_Database) in ReadKept(p_Data).Databases)
+        foreach (var (s_Path, s_Database) in p_Container.Databases)
         {
             var s_Info = s_Database.ShaderInfos.FirstOrDefault(p_I => p_I.Key == p_Key);
             if (s_Info == null)
