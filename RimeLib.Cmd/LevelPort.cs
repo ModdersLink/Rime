@@ -64,6 +64,16 @@ namespace RimeLib.Cmd
         private string Moved(LoadingPort p_Loading) => p_Loading.Move && p_Loading.Convert.StartsWith(Folder(Source), StringComparison.OrdinalIgnoreCase)
             ? Folder(Target) + p_Loading.Convert[Folder(Source).Length..] : p_Loading.Convert;
 
+        /// <summary>
+        /// Where a name in the source's folder goes in the target's: some levels have their sub-worlds in a folder in it named
+        /// as the level is, which is named as the target there.
+        /// </summary>
+        private string Moved(string p_Within)
+        {
+            var s_Inner = Source[Folder(Source).Length..] + "/";
+            return p_Within.StartsWith(s_Inner, StringComparison.OrdinalIgnoreCase) ? $"{Target}/{p_Within[s_Inner.Length..]}" : Folder(Target) + p_Within;
+        }
+
         /// <summary>The template's bundles to take as they are, by how their names end.</summary>
         public List<string> Clone { get; set; } = new();
 
@@ -208,14 +218,14 @@ namespace RimeLib.Cmd
             foreach (var (s_Name, s_Mode) in Modes.Select(p_M => (p_M.Name, p_M)).Concat(Bundles.Where(p_B => p_B.Mode != null).Select(p_B => (p_B.Name, p_B.Mode!))))
                 yield return new AddSubWorldCommand
                 {
-                    Level = s_Level, Bundle = s_TargetFolder + s_Name, TemplateId = TargetGame, TemplateLevel = s_Mode.TemplateLevel, TemplateBundle = s_Mode.Template,
+                    Level = s_Level, Bundle = Moved(s_Name), TemplateId = TargetGame, TemplateLevel = s_Mode.TemplateLevel, TemplateBundle = s_Mode.Template,
                     // Only a mode made from its blueprint takes the source's events.
                     SourceId = s_Mode.Blueprint == null ? 0 : SourceGame, SourceLevel = s_Mode.Blueprint == null ? null : Source, SourceBundle = s_Mode.Blueprint == null ? null : s_SourceFolder + s_Mode.Mode,
                 };
             if (Terrain != null)
                 yield return new AddTemplateVisualTerrainCommand
                 {
-                    Terrain = s_TargetFolder + Terrain.Name, Template = Terrain.Template + ".visual", Id = TargetGame, Decals = s_Terrain + ".decals", DecalsId = SourceGame, DecalShaders = "=*",
+                    Terrain = Moved(Terrain.Name), Template = Terrain.Template + ".visual", Id = TargetGame, Decals = s_Terrain + ".decals", DecalsId = SourceGame, DecalShaders = "=*",
                     Visual = s_Terrain, LayerCombinations = s_Terrain + ".layercombinations_win32", MoveNames = s_Move, Keep3d = true, Scattering = Terrain.Scatter != null, Water = Terrain.Water,
                 };
             if (SoundStates != null)
@@ -244,14 +254,14 @@ namespace RimeLib.Cmd
                 var s_From = s_SourceFolder + s_Bundle.Name.ToLowerInvariant();
                 yield return new ConvertBundleCommand
                 {
-                    Bundle = $"Win32/{s_TargetFolder}{s_Bundle.Name}", After = s_Main, Partitions = $"{s_From},{s_From}/meshvariationdb_win32", Id = SourceGame,
+                    Bundle = "Win32/" + Moved(s_Bundle.Name), After = s_Main, Partitions = $"{s_From},{s_From}/meshvariationdb_win32", Id = SourceGame,
                     SkipPrefixes = List(s_Bundle.Skip.Prepend(s_Radiosity)), MoveNames = s_Moves, Top = Top,
                 };
             }
 
             foreach (var s_Mode in Modes)
             {
-                var (s_Name, s_Like) = (s_TargetFolder + s_Mode.Name, s_Mode.Template.ToLowerInvariant());
+                var (s_Name, s_Like) = (Moved(s_Mode.Name), s_Mode.Template.ToLowerInvariant());
                 yield return new BuildBundleCommand { Bundle = "Win32/" + s_Name };
                 yield return new AddDependencyBundleCommand { Name = s_Main };
                 yield return new ReferenceConvertedPartitionCommand { Name = List(s_Mode.Layers.Select(p_L => s_SourceFolder + p_L)), Id = SourceGame, SkipPrefixes = List(s_Mode.Skip.Prepend(s_Radiosity)), MoveNames = s_Moves, Top = Top };
@@ -263,7 +273,7 @@ namespace RimeLib.Cmd
                 yield return new BuildGameModeCommand
                 {
                     Name = s_Name, TemplateId = TargetGame, Template = s_Mode.Blueprint ?? s_Like, SourceId = SourceGame, Source = s_SourceFolder + s_Mode.Source, Mode = s_SourceFolder + s_Mode.Mode,
-                    Parts = List(s_Mode.Layers.Select(p_L => s_TargetFolder.ToLowerInvariant() + p_L)), Raise = s_Mode.Blueprint == null ? null : Raise,
+                    Parts = List(s_Mode.Layers.Select(p_L => Moved(p_L).ToLowerInvariant())), Raise = s_Mode.Blueprint == null ? null : Raise,
                 };
                 yield return new AddVariationEntriesCommand { Partition = s_Like + "/meshvariationdb_win32", Source = s_Mode.TemplateLevel + "/meshvariationdb_win32", Id = TargetGame };
                 foreach (var s_Database in s_Mode.Variations)
@@ -303,7 +313,7 @@ namespace RimeLib.Cmd
             // The main bundle again, for what depends on all the others.
             yield return new BuildBundleCommand { Bundle = s_Main };
             if (Terrain != null)
-                yield return new MakeRoomUnderGroundCommand { Terrain = s_TargetFolder + Terrain.Name };
+                yield return new MakeRoomUnderGroundCommand { Terrain = Moved(Terrain.Name) };
             yield return new AddVariationEntriesCommand { Partition = s_Variations, Source = "*", Id = TargetGame };
             yield return new BuildEmitterSystemCommand { Name = Target + "/EmitterSystem_Win32", Template = Template + "/emittersystem_win32", TemplateId = TargetGame, SourceId = SourceGame };
             yield return Refers("EmitterSystemAsset", s_Level + "/emittersystem_win32");
@@ -318,6 +328,7 @@ namespace RimeLib.Cmd
                 };
             yield return new AddTranslatedShadersCommand { Name = s_Shaders, TemplateId = TargetGame };
             yield return new BuildBundleContent();
+            yield return new CheckLevelCommand { Level = Target };
             yield return new BuildSuperbundle { Chunks = "Win32/Chunks/" + Target[(Target.LastIndexOf('/') + 1)..], Catalog = Catalog };
         }
 

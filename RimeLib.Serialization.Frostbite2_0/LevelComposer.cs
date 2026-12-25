@@ -82,6 +82,8 @@ public partial class LevelComposer : ILevelComposer
         s_Reference.InclusionSettings = Local<SubWorldInclusionSettings>(s_Inclusion);
         s_Reference.IndexInBlueprint = (ushort)s_World.Objects.Count;
         s_World.Objects.Add(Local<GameObjectData>(s_Reference));
+        // A level's registry lists each of its sub-worlds.
+        p_Level.Instances.OfType<RegistryContainer>().FirstOrDefault()?.ReferenceObjectRegistry.Add(Local<DataContainer>(s_Reference));
         var s_Senders = p_Level.Instances.ToLookup(p_I => PartitionConversion.InstanceGuid(p_Level.PartitionGuid, p_I.InstanceId));
         var s_Sent = p_Events.SelectMany(p_E => s_Senders[p_E.Source].Take(1).Select(p_S => new EventConnection
         {

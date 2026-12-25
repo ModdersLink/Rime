@@ -65,6 +65,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 p_Writer.WriteLine($"No entries; '{s_OwnPartition}' is left out, as the engine ships no empty registry.");
                 return true;
             }
+            AddConverted(s_SbContext, s_Mounter, s_Partitions, s_Deriver, s_Entries, p_Writer);
             s_BundleContext.SetDerivedRegistry(s_Deriver.Rules.CreateRegistry(s_Entries));
 
             // The partition that holds the registry gets rewritten with it: the level partition
@@ -105,6 +106,35 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 p_Writer.WriteLine($"- {s_Kind}: {s_List.Count}");
 
             return true;
+        }
+
+        /// <summary>
+        /// Adds what the rules list of the bundle's partitions that the mounted game does not have: the deriver finds a
+        /// partition by its id in that game only, so it follows no reference to a converted one, of this bundle or of the level's.
+        /// </summary>
+        private static void AddConverted(SbBuildingContext p_Sb, IEngineMounter p_Game, Dictionary<string, IObjectVariant> p_Partitions, RegistryDeriver p_Deriver,
+            Dictionary<string, List<CtrRefBase>> p_Entries, TextWriter p_Writer)
+        {
+            if (p_Sb.ConvertedPartitions.Count == 0 || p_Deriver.Rules.CoversBundle)
+                return;
+
+            var s_New = p_Partitions.Keys.Where(p_N => !p_Game.TryGetPartition(p_N, out _)).Select(p_Deriver.Parse).OfType<DatabasePartitionBase>().ToList();
+            var s_Added = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            var s_Listed = p_Entries.ToDictionary(p_E => p_E.Key, p_E => p_E.Value.Select(NetworkedObjects.Key).ToHashSet());
+            foreach (var (s_Name, s_Entry) in NetworkedObjects.Of(p_Deriver.Rules, s_New, p_Sb.ConvertedPartitions.Values, NetworkedObjects.Loaded(p_Sb, s_New)))
+            {
+                var s_Kind = $"{NetworkedObjects.ContainerType}.{s_Name}";
+                if (!s_Listed.TryGetValue(s_Kind, out var s_Keys))
+                    (p_Entries[s_Kind], s_Listed[s_Kind]) = ([], s_Keys = []);
+                if (!s_Keys.Add(NetworkedObjects.Key(s_Entry)))
+                    continue;
+
+                p_Entries[s_Kind].Add(s_Entry);
+                s_Added[s_Name] = s_Added.GetValueOrDefault(s_Name) + 1;
+            }
+
+            if (s_Added.Count > 0)
+                p_Writer.WriteLine($"Of what is converted, added: {string.Join(", ", s_Added.Select(p_A => $"{p_A.Value} {p_A.Key}"))}.");
         }
     }
 }

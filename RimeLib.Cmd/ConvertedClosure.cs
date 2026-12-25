@@ -1095,45 +1095,17 @@ namespace RimeLib.Cmd
 
         /// <summary>
         /// Lists in the sub-world's registry what the target's rules list over the converted
-        /// partitions that the source's registry does not name: a server gives an unlisted object
-        /// network id 0, which no client resolves. What it added, by list.
+        /// partitions that the source's registry does not name. What it added, by list.
         /// </summary>
         private string AddNetworkedEntities(DatabasePartitionBase p_SubWorld, List<(string Name, DatabasePartitionBase Partition)> p_Converted)
         {
             var s_Engine = m_Sb.EngineType;
             if (!EngineInterfaceRegistry.IsSupported<IRegistryRules>(s_Engine)
-                || p_SubWorld.Instances.FirstOrDefault(p_I => p_I.GetType().Name == "RegistryContainer") is not { } s_Container)
+                || p_SubWorld.Instances.FirstOrDefault(p_I => p_I.GetType().Name == NetworkedObjects.ContainerType) is not { } s_Container)
                 return "none";
 
-            var s_Instances = p_Converted.SelectMany(p_C => p_C.Partition.Instances).Where(p_I => p_I.Partition != null).ToList();
-            var s_ById = p_Converted.SelectMany(p_C => p_C.Partition.Instances.Select(p_I => (p_C.Partition.PartitionGuid, p_I)))
-                .GroupBy(p_P => $"{p_P.PartitionGuid}/{p_P.p_I.InstanceId}").ToDictionary(p_G => p_G.Key, p_G => p_G.First().p_I);
-            DataContainerBase? Resolve(CtrRefBase p_Ref) => s_ById.GetValueOrDefault($"{p_Ref.PartitionGuid}/{p_Ref.InstanceId}");
-
-            var s_Added = new SortedDictionary<string, int>(StringComparer.Ordinal);
-            var s_Listed = new Dictionary<string, HashSet<string>>();
-            // What breaking objects spawn: a server ghosts these with their entity network id.
-            var s_Spawned = p_Converted.Where(p_C => p_C.Partition.PrimaryInstance.GetType().Name == "ObjectBlueprint")
-                .SelectMany(p_C => p_C.Partition.Instances.Where(p_I => p_I.GetType().Name == "ReferenceObjectData")
-                    .Select(p_I => ("RegistryContainer.EntityRegistry", new CtrRefBase(p_C.Partition.PartitionGuid, p_I.InstanceId))));
-            foreach (var (s_Kind, s_Entry) in EngineInterfaceRegistry.Create<IRegistryRules>(s_Engine).GetEntries(s_Instances, Resolve).Concat(s_Spawned))
-            {
-                var s_Field = s_Kind[(s_Kind.LastIndexOf('.') + 1)..];
-                if (s_Container.GetType().GetProperty(s_Field)?.GetValue(s_Container) is not IList s_List)
-                    continue;
-
-                if (!s_Listed.TryGetValue(s_Field, out var s_Keys))
-                    s_Listed[s_Field] = s_Keys = s_List.OfType<CtrRefBase>().Select(p_R => $"{p_R.PartitionGuid}/{p_R.InstanceId}").ToHashSet();
-                if (!s_Keys.Add($"{s_Entry.PartitionGuid}/{s_Entry.InstanceId}"))
-                    continue;
-
-                var s_Element = s_List.GetType().GetInterfaces().First(p_I => p_I.IsGenericType && p_I.GetGenericTypeDefinition() == typeof(IList<>)).GetGenericArguments()[0];
-                var s_Ref = (CtrRefBase)Activator.CreateInstance(s_Element)!;
-                s_Ref.SetValue(s_Entry.PartitionGuid, s_Entry.InstanceId);
-                s_List.Add(s_Ref);
-                s_Added[s_Field] = s_Added.GetValueOrDefault(s_Field) + 1;
-            }
-
+            var s_Added = NetworkedObjects.Add(s_Container, NetworkedObjects.Of(EngineInterfaceRegistry.Create<IRegistryRules>(s_Engine),
+                p_Converted.Select(p_C => p_C.Partition).ToList(), m_Sb.ConvertedPartitions.Values, NetworkedObjects.Loaded(m_Sb, p_Converted.Select(p_C => p_C.Partition))));
             return s_Added.Count == 0 ? "none" : string.Join(", ", s_Added.Select(p_A => $"{p_A.Value} {p_A.Key}"));
         }
 

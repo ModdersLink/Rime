@@ -300,6 +300,7 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<ScatterMeshesCommand>();
             RegisterCommand<CloneBundlesCommand>();
             RegisterCommand<ConvertBundleCommand>();
+            RegisterCommand<CheckLevelCommand>();
         }
 
         public void AddCasTocChunk(GUID p_Id, Sha1 p_Sha1)
