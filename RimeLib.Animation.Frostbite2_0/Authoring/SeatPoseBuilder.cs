@@ -17,7 +17,7 @@ public sealed class SeatPoseBuilder : ISeatPoseBuilder
 {
     const string c_StaticBank = "animations/antanimations/s_basicassets";
 
-    const string c_VehicleBanks = "animations/antanimations/b_vehicle";
+    static readonly string[] s_VehicleBanks = ["animations/antanimations/b_vehicle", "animations/antanimations/b_vanmodified"];
 
     // This bank is on every multiplayer level. It has the driver of the Humvee, and otherwise only soldiers on foot.
     const string c_SoldierBank = "animations/antanimations/b_basicassetsmp";
@@ -58,7 +58,7 @@ public sealed class SeatPoseBuilder : ISeatPoseBuilder
     {
         var (s_Static, s_ById) = StaticBank(p_Mounter);
         var s_Clips = new Dictionary<uint, ant.AnimationAsset>();
-        foreach (var s_Name in p_Mounter.GetPartitions().Keys.Where(p_Name => p_Name.StartsWith(c_VehicleBanks, StringComparison.OrdinalIgnoreCase)).Append(c_SoldierBank))
+        foreach (var s_Name in p_Mounter.GetPartitions().Keys.Where(p_Name => s_VehicleBanks.Any(p_Bank => p_Name.StartsWith(p_Bank, StringComparison.OrdinalIgnoreCase))).Append(c_SoldierBank))
             if (AntBankFile.Read(p_Mounter, s_Name, out _, out _) is { } s_Bank)
                 foreach (var s_Clip in AntBankFile.Load(s_Bank).Objects.OfType<ant.AnimationAsset>().Where(p_Clip => s_Name != c_SoldierBank || p_Clip.ObjectName.StartsWith(c_HumveeDriver)))
                     s_Clips.TryAdd(s_Clip.InstanceId.ReferenceIndex, s_Clip);
@@ -66,7 +66,7 @@ public sealed class SeatPoseBuilder : ISeatPoseBuilder
         return s_Static.OfType<ant.ClipControllerAsset>()
             .Where(p_C => !p_C.ObjectName.Contains("Death") && !p_C.Target.IsNullRef && s_ById.TryGetValue(p_C.Target.ReferenceId.ReferenceIndex, out var s_Target) && s_Views.ContainsKey(s_Target.ObjectName))
             .Select(p_C => !p_C.Anim.IsNullRef && s_Clips.TryGetValue(p_C.Anim.ReferenceId.ReferenceIndex, out var s_Clip) ? Pose(p_C, s_Clip, s_ById) : null)
-            .OfType<StockSeatPose>().DistinctBy(p_Pose => p_Pose.Name).OrderBy(p_Pose => p_Pose.Name).ToList();
+            .OfType<StockSeatPose>().DistinctBy(p_Pose => (p_Pose.Name, p_Pose.View)).OrderBy(p_Pose => p_Pose.Name).ToList();
     }
 
     static StockSeatPose? Pose(ant.ClipControllerAsset p_Controller, ant.AnimationAsset p_Clip, Dictionary<uint, AntObject> p_ById)
@@ -81,25 +81,26 @@ public sealed class SeatPoseBuilder : ISeatPoseBuilder
         float[]? Of(string p_Joint, ClipChannelKind p_Kind, int p_Numbers) =>
             s_Values[p_Joint].Where(p_Pair => p_Pair.First.Kind == p_Kind).Select(p_Pair => new[] { p_Pair.Second.X, p_Pair.Second.Y, p_Pair.Second.Z, p_Pair.Second.W }[..p_Numbers]).FirstOrDefault();
 
-        // The other clips of the same target do not place a soldier in a vehicle.
-        if (Of("AITrajectory", ClipChannelKind.Translation, 3) is not { } s_Place || !s_Values.Contains("Connect"))
+        // The other clips of the same target do not place a soldier in a vehicle. Connect leads from the soldier to what carries
+        // him: the vehicle, the gun mount that turns him, or the seat when he holds his own weapon.
+        if (Of("Connect", ClipChannelKind.Rotation, 4) is not { } s_Connect || Of("Connect", ClipChannelKind.Translation, 3) is not { } s_Way)
             return null;
+
+        var s_Back = Quaternion.Conjugate(new Vector4(s_Connect).AsQuaternion());
+        var s_Place = new float[3];
+        Vector3.Transform(-new Vector3(s_Way), s_Turn * s_Back).CopyTo(s_Place);
 
         var s_Joints = s_Values.Select(p_G => p_G.Key).Except(["AITrajectory", "Connect", "ConnectEnd"])
             .Select(p_Joint => (Name: p_Joint, Joint: new StockSeatJoint(Of(p_Joint, ClipChannelKind.Rotation, 4), Of(p_Joint, ClipChannelKind.Translation, 3))))
             .Where(p_J => p_J.Joint.Turn != null || p_J.Joint.Place != null).ToDictionary(p_J => p_J.Name, p_J => p_J.Joint);
 
-        // Some clips have another turn there. A pose for Blender has the one that most have.
-        if (Of("AITrajectory", ClipChannelKind.Rotation, 4) is { } s_Own)
+        // Most clips have no turn in Connect, and a pose for Blender has none.
+        foreach (var (_, s_Joint) in s_Joints.Where(p_J => s_Upper.Contains(p_J.Key)))
         {
-            var s_Correction = Quaternion.Conjugate(s_Turn) * new Vector4(s_Own).AsQuaternion();
-            foreach (var (_, s_Joint) in s_Joints.Where(p_J => s_Upper.Contains(p_J.Key)))
-            {
-                if (s_Joint.Turn != null)
-                    (s_Correction * new Vector4(s_Joint.Turn).AsQuaternion()).AsVector4().CopyTo(s_Joint.Turn);
-                if (s_Joint.Place != null)
-                    Vector3.Transform(new Vector3(s_Joint.Place), s_Correction).CopyTo(s_Joint.Place);
-            }
+            if (s_Joint.Turn != null)
+                (s_Back * new Vector4(s_Joint.Turn).AsQuaternion()).AsVector4().CopyTo(s_Joint.Turn);
+            if (s_Joint.Place != null)
+                Vector3.Transform(new Vector3(s_Joint.Place), s_Back).CopyTo(s_Joint.Place);
         }
 
         return new StockSeatPose(p_Controller.ObjectName, s_Views[p_ById[p_Controller.Target.ReferenceId.ReferenceIndex].ObjectName], s_Place, s_Joints);
@@ -208,7 +209,7 @@ sealed class SeatPoseWriter(List<AntObject> p_Static, Dictionary<uint, AntObject
         s_Clip["Data"] = ClipWriter.Uncompressed(s_Frames, s_Channels.Count(p_C => p_C.Kind != ClipChannelKind.Float)).Cast<object?>().ToList();
     }
 
-    /// <summary>What <see cref="s_PlaceJoints"/> have. Connect leads back to the origin of the vehicle.</summary>
+    /// <summary>What <see cref="s_PlaceJoints"/> have. Connect leads back to what carries the soldier.</summary>
     static Dictionary<string, (Quaternion Rotation, Vector3 Translation)> Place(SeatPose p_Pose, bool p_IsFirstPerson)
     {
         var s_Place = p_Pose.Place;

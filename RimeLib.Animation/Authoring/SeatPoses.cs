@@ -8,16 +8,17 @@ namespace RimeLib.Animation.Authoring;
 
 /// <summary>
 /// A new motion of a soldier who sits in a vehicle. <see cref="WeaponMotion.Controller"/> of the motion is the name of a clip
-/// controller that a pose number of the game plays, such as LittleBird_Pilot. <see cref="Place"/> is the place of the seat in
-/// the vehicle or, for a motion of the first person, the place of the camera of the seat. A seat in which the soldier holds his
-/// own weapon has it in its own record, and here it is zero.
+/// controller that a pose number of the game plays, such as LittleBird_Pilot. <see cref="Place"/> is the place of the seat,
+/// from the same origin as in <see cref="StockSeatPose"/>, or for a motion of the first person the place of the camera of the
+/// seat. A seat in which the soldier holds his own weapon has it in its own record, and here it is zero.
 /// </summary>
 public sealed record SeatPose(WeaponMotion Motion, Vector3 Place);
 
 /// <summary>
 /// A pose that the game has for a soldier in a seat, by the name of its clip controller. <see cref="View"/> is firstPerson,
 /// thirdPerson or ownWeapon, for the lower body of a soldier who holds his own weapon there. <see cref="Place"/> is the place
-/// of the soldier in the vehicle.
+/// of the soldier from what carries him: the vehicle, the gun mount that turns him, or the seat when he
+/// holds his own weapon.
 /// </summary>
 public sealed record StockSeatPose(string Name, string View, float[] Place, Dictionary<string, StockSeatJoint> Joints);
 
