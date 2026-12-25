@@ -23,7 +23,7 @@ public sealed class CasStoreTest : IDisposable
 
     private void Build(params byte[] p_Values)
     {
-        using var s_Store = new CasStore(CatPath, 250);
+        using var s_Store = new CasStore(CatPath, 300);
         foreach (var s_Value in p_Values)
             s_Store.Add(Sha1.FromData(Data(s_Value)), Data(s_Value));
         s_Store.Save();
@@ -42,6 +42,51 @@ public sealed class CasStoreTest : IDisposable
         }
     }
 
+    private void AssertHasHeaders(string p_Name = "maps.cat")
+    {
+        foreach (var s_Entry in new Catalog(Path.Join(m_Folder, p_Name)).Entries.Values)
+        {
+            Assert.NotEqual(0u, s_Entry.FileOffset);
+            var s_File = File.ReadAllBytes(Path.Join(m_Folder, Catalog.CasName(p_Name, s_Entry.FileNumber)));
+            Assert.Equal([0xFA, 0xCE, 0x0F, 0xF0, .. s_Entry.Hash.Hash, .. BitConverter.GetBytes(s_Entry.FileSize), 0, 0, 0, 0], s_File[((int)s_Entry.FileOffset - 32)..(int)s_Entry.FileOffset]);
+        }
+    }
+
+    [Fact]
+    public void PayloadsHaveHeadersAsInTheGame()
+    {
+        Build(1, 2, 3);
+        AssertHasHeaders();
+        Merge(CatPath, 1000);
+        AssertHasHeaders();
+        AssertHas(1, 2, 3);
+
+        var s_Writer = new CasCatalogWriter();
+        s_Writer.Add(Data(1));
+        s_Writer.Add(Data(2));
+        s_Writer.Write(m_Folder);
+        AssertHasHeaders("cas.cat");
+    }
+
+    /// <summary>The game takes a range that begins at 0 for one in memory.</summary>
+    [Fact]
+    public void WhatIsAtTheStartOfAFileIsAddedAgain()
+    {
+        File.WriteAllBytes(Path.Join(m_Folder, "maps_01.cas"), [.. Data(1), .. Data(2)]);
+        File.WriteAllBytes(Path.Join(m_Folder, "maps_02.cas"), Data(3));
+        CasCatalogWriter.WriteCatalog(CatPath, new[] { (1, 1u, 0u), (2, 1u, 100u), (3, 2u, 0u) }.Select(p_E =>
+            new CatalogEntry(null!) { Hash = Sha1.FromData(Data((byte)p_E.Item1)), FileNumber = p_E.Item2, FileOffset = p_E.Item3, FileSize = 100 }));
+
+        // Until the catalog is replaced, the files that it names stay.
+        new CasStore(CatPath).Dispose();
+        AssertHas(1, 2, 3);
+        Build(1, 2, 3);
+        Assert.All(new Catalog(CatPath).Entries.Values, p_E => Assert.NotEqual(0u, p_E.FileOffset));
+        AssertHas(1, 2, 3);
+        Build(3);
+        Assert.Equal(["maps.cat", "maps.cat.lock", "maps_01.cas", "maps_03.cas"], Files());
+    }
+
     [Fact]
     public void EachBuildWritesItsOwnFiles()
     {
@@ -51,7 +96,7 @@ public sealed class CasStoreTest : IDisposable
 
         Build(3, 4);
         Assert.Equal(["maps.cat", "maps.cat.lock", "maps_01.cas", "maps_02.cas", "maps_03.cas"], Files());
-        Assert.Equal(100, new FileInfo(Path.Join(m_Folder, "maps_02.cas")).Length);
+        Assert.Equal(132, new FileInfo(Path.Join(m_Folder, "maps_02.cas")).Length);
         Assert.Equal(s_First, File.GetLastWriteTimeUtc(Path.Join(m_Folder, "maps_02.cas")));
         AssertHas(1, 2, 3, 4);
 
@@ -133,7 +178,7 @@ public sealed class CasStoreTest : IDisposable
 
         var s_Count = (int)(new DriveInfo(m_Folder).AvailableFreeSpace / c_Size) + 2;
         CasCatalogWriter.WriteCatalog(CatPath, Enumerable.Range(0, 2 * s_Count).Select(p_I =>
-            new CatalogEntry(null!) { Hash = Sha1.FromData(BitConverter.GetBytes(p_I)), FileSize = c_Size, FileNumber = (uint)(p_I % 2 + 1) }));
+            new CatalogEntry(null!) { Hash = Sha1.FromData(BitConverter.GetBytes(p_I)), FileOffset = 32, FileSize = c_Size - 32, FileNumber = (uint)(p_I % 2 + 1) }));
         var s_Before = File.ReadAllBytes(CatPath);
         var s_Error = Assert.Throws<BuildException>(() => Merge(CatPath, long.MaxValue));
         Assert.Contains("not enough free space", s_Error.Message);
@@ -147,7 +192,7 @@ public sealed class CasStoreTest : IDisposable
         for (byte i = 1; i <= 3; i++)
             Build(i);
         var s_Old = File.ReadAllBytes(CatPath);
-        var s_Files = Enumerable.Range(1, 3).ToDictionary(p_N => Path.Join(m_Folder, $"maps_{p_N:D2}.cas"), p_N => Data((byte)p_N));
+        var s_Files = Enumerable.Range(1, 3).ToDictionary(p_N => Path.Join(m_Folder, $"maps_{p_N:D2}.cas"), p_N => File.ReadAllBytes(Path.Join(m_Folder, $"maps_{p_N:D2}.cas")));
         Merge(CatPath, 1000);
         var s_New = File.ReadAllBytes(CatPath);
 
@@ -176,8 +221,12 @@ public sealed class CasStoreTest : IDisposable
         byte[] s_Values = [.. Enumerable.Range(1, 201).Select(p_V => (byte)p_V)];
         var s_Catalog = new Catalog { Path = CatPath };
         foreach (var s_Value in s_Values)
-            File.WriteAllBytes(Path.Join(m_Folder, $"maps_{s_Value:D2}.cas"), Data(s_Value));
-        CasCatalogWriter.WriteCatalog(CatPath, s_Values.Select(p_V => new CatalogEntry(s_Catalog) { Hash = Sha1.FromData(Data(p_V)), FileNumber = p_V, FileSize = 100 }));
+        {
+            using var s_File = File.Create(Path.Join(m_Folder, $"maps_{s_Value:D2}.cas"));
+            CasCatalogWriter.WritePayload(s_File, Sha1.FromData(Data(s_Value)), Data(s_Value));
+        }
+
+        CasCatalogWriter.WriteCatalog(CatPath, s_Values.Select(p_V => new CatalogEntry(s_Catalog) { Hash = Sha1.FromData(Data(p_V)), FileNumber = p_V, FileOffset = 32, FileSize = 100 }));
 
         Build(202);
         Assert.Equal(["maps.cat", "maps.cat.lock", "maps_202.cas", "maps_203.cas"], Files());
@@ -217,7 +266,7 @@ public sealed class CasStoreTest : IDisposable
         s_Store.Dispose();
         await s_Other;
         // The second one read the catalog of the first.
-        Assert.Equal(100, new FileInfo(Path.Join(m_Folder, "maps_02.cas")).Length);
+        Assert.Equal(132, new FileInfo(Path.Join(m_Folder, "maps_02.cas")).Length);
         AssertHas(1, 2);
     }
 

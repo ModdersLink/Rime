@@ -22,6 +22,9 @@ namespace RimeLib.Content.Frostbite2_0.Building
         // Frostbite caps a single cas file at 1 GiB.
         private const long c_MaxCasSize = 1073741824;
 
+        /// <summary>The size of what is before each payload in a .cas file.</summary>
+        public const int c_HeaderSize = 32;
+
         private readonly uint m_StartIndex;
         private readonly List<MemoryStream> m_CasStreams = new();
         private readonly Dictionary<Sha1, CatalogEntry> m_Entries = new();
@@ -47,19 +50,35 @@ namespace RimeLib.Content.Frostbite2_0.Building
             if (m_Entries.ContainsKey(s_Hash))
                 return s_Hash;
 
-            var s_Stream = FindStreamWithSpace(p_Data.Length, out var s_Index);
+            var s_Stream = FindStreamWithSpace(c_HeaderSize + p_Data.Length, out var s_Index);
 
             m_Entries[s_Hash] = new CatalogEntry(m_Catalog)
             {
                 Hash = s_Hash,
                 FileNumber = m_StartIndex + s_Index,
-                FileOffset = (uint)s_Stream.Position,
+                FileOffset = WritePayload(s_Stream, s_Hash, p_Data),
                 FileSize = (uint)p_Data.Length,
             };
 
-            s_Stream.Write(p_Data, 0, p_Data.Length);
-
             return s_Hash;
+        }
+
+        /// <summary>
+        /// Writes a payload behind a header, as in the game's own files. None is so at the start of a file, which the game needs:
+        /// it takes a range that begins at 0 for one in memory.
+        /// </summary>
+        /// <returns>Where the payload is, for the catalogue.</returns>
+        public static uint WritePayload(Stream p_File, Sha1 p_Hash, byte[] p_Data)
+        {
+            var s_Writer = new RimeWriter(p_File, Endianness.LittleEndian, false);
+            s_Writer.Write([0xFA, 0xCE, 0x0F, 0xF0]);
+            p_Hash.Serialize(s_Writer);
+            s_Writer.Write(p_Data.Length);
+            s_Writer.Write(0);
+            s_Writer.Flush();
+            var s_Offset = (uint)p_File.Position;
+            p_File.Write(p_Data);
+            return s_Offset;
         }
 
         /// <summary>

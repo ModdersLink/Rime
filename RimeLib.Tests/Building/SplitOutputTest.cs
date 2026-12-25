@@ -173,7 +173,7 @@ public sealed class SplitOutputTest : IDisposable
             s_Sizes.Add(Directory.GetFiles(m_Folder, "yard_*.cas", SearchOption.AllDirectories).Sum(p_F => new FileInfo(p_F).Length));
         }
 
-        Assert.Equal(90_000, s_Sizes[1] - s_Sizes[0]);
+        Assert.Equal(90_032, s_Sizes[1] - s_Sizes[0]);
         var s_Catalog = new Catalog(s_Path);
         Assert.Equal(7, s_Catalog.Entries.Count);
         foreach (var s_Hash in s_Catalog.Entries.Keys)

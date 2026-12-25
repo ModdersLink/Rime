@@ -69,7 +69,6 @@ namespace RimeLib.Content.Frostbite2_0.Building
                 m_Catalog = Read();
                 foreach (var (s_Left, _) in Files(c_New))
                     File.Delete(s_Left);
-                m_Numbers.UnionWith(m_Catalog.Entries.Values.Select(p_E => (int)p_E.FileNumber));
                 // Left by a build that was stopped, or by a merge while a game had it open. Without a catalog it is not known whose they are.
                 foreach (var (s_Left, s_Number) in Files("").Where(p_F => !m_Numbers.Contains(p_F.Number)))
                 {
@@ -148,12 +147,13 @@ namespace RimeLib.Content.Frostbite2_0.Building
                 throw new BuildException(BuildError.InvalidInput, $"The catalog '{m_Path}' cannot be read, so nothing is added to it: {s_Ex.Message}", Field: "catalog");
             }
 
-            // What is lost can be added again.
+            m_Numbers.UnionWith(s_Catalog.Entries.Values.Select(p_E => (int)p_E.FileNumber));
+            // What is lost can be added again, and so is what the game cannot read, as older builds put it at the start of a file.
             foreach (var s_File in s_Catalog.Entries.Values.GroupBy(p_E => p_E.FileNumber))
             {
                 var s_Info = new FileInfo(CasPath((int)s_File.Key));
                 var s_Length = s_Info.Exists ? s_Info.Length : 0;
-                foreach (var s_Entry in s_File.Where(p_E => (long)p_E.FileOffset + p_E.FileSize > s_Length))
+                foreach (var s_Entry in s_File.Where(p_E => p_E.FileOffset == 0 || (long)p_E.FileOffset + p_E.FileSize > s_Length))
                     m_Changed |= s_Catalog.Entries.TryRemove(s_Entry.Hash, out _);
             }
 
@@ -197,7 +197,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
             if (m_Catalog.ContainsEntry(p_Hash))
                 return;
 
-            if (m_File == null || m_File.Position > 0 && m_File.Position + p_Data.Length > m_Limit)
+            if (m_File == null || m_File.Position > 0 && m_File.Position + CasCatalogWriter.c_HeaderSize + p_Data.Length > m_Limit)
             {
                 Complete();
                 Begin();
@@ -221,8 +221,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
 
         private void Write(Sha1 p_Hash, byte[] p_Data)
         {
-            m_Catalog.Entries[p_Hash] = new CatalogEntry(m_Catalog) { Hash = p_Hash, FileNumber = (uint)m_Number, FileOffset = (uint)m_File!.Position, FileSize = (uint)p_Data.Length };
-            m_File.Write(p_Data);
+            m_Catalog.Entries[p_Hash] = new CatalogEntry(m_Catalog) { Hash = p_Hash, FileNumber = (uint)m_Number, FileOffset = CasCatalogWriter.WritePayload(m_File!, p_Hash, p_Data), FileSize = (uint)p_Data.Length };
             m_Changed = true;
         }
 
@@ -238,7 +237,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
             {
                 var s_Total = 0L;
                 var s_Group = m_Catalog.Entries.Values.GroupBy(p_E => (int)p_E.FileNumber)
-                    .Select(p_F => (Number: p_F.Key, Size: p_F.Sum(p_E => (long)p_E.FileSize), Entries: p_F.OrderBy(p_E => p_E.FileOffset).ToList()))
+                    .Select(p_F => (Number: p_F.Key, Size: p_F.Sum(p_E => CasCatalogWriter.c_HeaderSize + (long)p_E.FileSize), Entries: p_F.OrderBy(p_E => p_E.FileOffset).ToList()))
                     .Where(p_F => p_F.Size <= p_Size / 2)
                     .OrderBy(p_F => p_F.Size).ThenBy(p_F => p_F.Number)
                     .TakeWhile(p_F => (s_Total += p_F.Size) <= p_Size)
