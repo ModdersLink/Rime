@@ -97,68 +97,86 @@ namespace RimeLib.Terrain.Frostbite2_0
         private const float c_WaterCell = 128;
 
         /// <summary>
-        /// Adds a level stretch of water between two corners at the height of its surface, a block for each cell of the
-        /// decals' grid it reaches.
+        /// How far from its middle a level's own ground goes, which is also the side of a block of water farther out, and
+        /// how many blocks of a stretch may be on that ground. The game draws each with a command of its own into a list
+        /// of 4096 for the whole terrain, and writes past its end; none of its levels has more than some hundreds, of up
+        /// to 1861 metres.
+        /// </summary>
+        private const float c_WaterGround = 4096;
+        private const int c_WaterBlocks = 256;
+
+        /// <summary>
+        /// Adds a level stretch of water between two corners at the height of its surface, in blocks of a grid. A sea that
+        /// goes on around the level has larger ones the farther out they are.
         /// </summary>
         public void AddWater(string p_Shader, Vector3 p_Min, Vector3 p_Max)
         {
-            static float[] Cuts(float p_From, float p_To)
-            {
-                var s_First = (int)MathF.Floor(p_From / c_WaterCell) + 1;
-                var s_Count = System.Math.Max((int)MathF.Ceiling(p_To / c_WaterCell) - s_First, 0);
-                return [p_From, ..Enumerable.Range(s_First, s_Count).Select(i => i * c_WaterCell), p_To];
-            }
+            // On the level's own ground.
+            static int Count(float p_From, float p_To, float p_Side) =>
+                System.Math.Max((int)MathF.Ceiling(MathF.Min(p_To, c_WaterGround) / p_Side) - (int)MathF.Floor(MathF.Max(p_From, -c_WaterGround) / p_Side), 0);
 
-            // Cut along the grid first, so that no cell has the diagonal of the whole.
-            var (s_X, s_Z) = (Cuts(p_Min.X, p_Max.X), Cuts(p_Min.Z, p_Max.Z));
-            var (s_Vertices, s_Indices) = (new List<Vector2>(), new List<int>());
-            for (var x = 0; x + 1 < s_X.Length; x++)
-            for (var z = 0; z + 1 < s_Z.Length; z++)
-            {
-                var i = s_Vertices.Count;
-                s_Vertices.AddRange([new(s_X[x], s_Z[z]), new(s_X[x], s_Z[z + 1]), new(s_X[x + 1], s_Z[z + 1]), new(s_X[x + 1], s_Z[z])]);
-                s_Indices.AddRange([i, i + 1, i + 2, i, i + 2, i + 3]);
-            }
+            var s_Near = c_WaterCell;
+            while (s_Near < c_WaterGround && Count(p_Min.X, p_Max.X, s_Near) * Count(p_Min.Z, p_Max.Z, s_Near) > c_WaterBlocks)
+                s_Near *= 2;
 
-            AddWater(new GroundWater(p_Shader, p_Min.Y, s_Vertices.ToArray(), s_Indices.ToArray()));
+            for (var x = (int)MathF.Floor(p_Min.X / c_WaterGround); x * c_WaterGround < p_Max.X; x++)
+            for (var z = (int)MathF.Floor(p_Min.Z / c_WaterGround); z * c_WaterGround < p_Max.Z; z++)
+            {
+                var s_IsNear = x is -1 or 0 && z is -1 or 0;
+                var s_Side = s_IsNear ? s_Near : c_WaterGround;
+                for (var s_X = x * c_WaterGround; s_X < (x + 1) * c_WaterGround; s_X += s_Side)
+                for (var s_Z = z * c_WaterGround; s_Z < (z + 1) * c_WaterGround; s_Z += s_Side)
+                {
+                    var (s_From, s_To) = (Vector2.Max(new(s_X, s_Z), new(p_Min.X, p_Min.Z)), Vector2.Min(new(s_X + s_Side, s_Z + s_Side), new(p_Max.X, p_Max.Z)));
+                    if (s_From.X >= s_To.X || s_From.Y >= s_To.Y)
+                        continue;
+
+                    var s_Corners = new[] { s_From, new(s_From.X, s_To.Y), s_To, new(s_To.X, s_From.Y) }
+                        .Select(p_C => new GroundDecalVertex(new Vector3(p_C.X, p_Min.Y, p_C.Y), default, default)).ToList();
+                    AddWaterBlock(p_Shader, p_Min.Y, new(s_X, s_Z), s_Side, s_Corners, [0, 1, 2, 0, 2, 3]);
+                }
+            }
         }
 
         /// <summary>Adds triangles of water, a block for each cell of the decals' grid they reach.</summary>
         public void AddWater(GroundWater p_Water)
         {
-            static ushort Half(float p_Value) => BitConverter.HalfToUInt16Bits((Half)p_Value);
-
             var s_Triangles = p_Water.Indices.Select(i => new GroundDecalVertex(new Vector3(p_Water.Vertices[i].X, p_Water.Height, p_Water.Vertices[i].Y), default, default)).Chunk(3);
-            var s_Geometry = m_Decals.GeometryWater;
             foreach (var (s_Cell, s_Polygons) in Cells(s_Triangles, c_WaterCell))
             {
                 var (s_Vertices, s_Indices) = Triangulate(s_Polygons);
-                if (s_Indices.Count == 0)
-                    continue;
-
-                var s_Begin = (uint)s_Geometry.WaterVertices!.Count;
-                s_Geometry.Blocks.Add(new DecalBlock
-                {
-                    SurfaceShaderName = p_Water.Shader,
-                    StartIndex = (uint)s_Geometry.Indices.Count,
-                    PrimitiveCount = (uint)(s_Indices.Count / 3),
-                    BoundingBox = Bounds(s_Vertices),
-                    BoundingBox2 = [s_Cell.X * c_WaterCell, p_Water.Height, s_Cell.Z * c_WaterCell, (s_Cell.X + 1) * c_WaterCell, p_Water.Height, (s_Cell.Z + 1) * c_WaterCell],
-                    DrawDistance = c_DrawDistance,
-                    VertexBegin = s_Begin,
-                    VertexEnd = s_Begin + (uint)s_Vertices.Count,
-                });
-                ++s_Geometry.BlockCount;
-                s_Geometry.WaterVertices.AddRange(s_Vertices.Select(p_V => new DecalWaterVertex
-                {
-                    Position = [Half(p_V.Position.X), Half(p_V.Position.Y), Half(p_V.Position.Z), Half(1)],
-                    Normal = [0, Half(1), 0, 0],
-                    Tangent = [Half(1), 0, 0, 0],
-                    TexCoord = [Half(p_V.Position.X / c_WaterTexture), Half(p_V.Position.Z / c_WaterTexture)],
-                    UserMasks = [Half(1), Half(1), Half(1), Half(1)],
-                }));
-                s_Geometry.Indices.AddRange(s_Indices.Select(p_Index => s_Begin + p_Index));
+                if (s_Indices.Count > 0)
+                    AddWaterBlock(p_Water.Shader, p_Water.Height, new(s_Cell.X * c_WaterCell, s_Cell.Z * c_WaterCell), c_WaterCell, s_Vertices, s_Indices);
             }
+        }
+
+        private void AddWaterBlock(string p_Shader, float p_Height, Vector2 p_Cell, float p_Side, List<GroundDecalVertex> p_Vertices, List<uint> p_Indices)
+        {
+            static ushort Half(float p_Value) => BitConverter.HalfToUInt16Bits((Half)p_Value);
+
+            var s_Geometry = m_Decals.GeometryWater;
+            var s_Begin = (uint)s_Geometry.WaterVertices!.Count;
+            s_Geometry.Blocks.Add(new DecalBlock
+            {
+                SurfaceShaderName = p_Shader,
+                StartIndex = (uint)s_Geometry.Indices.Count,
+                PrimitiveCount = (uint)(p_Indices.Count / 3),
+                BoundingBox = Bounds(p_Vertices),
+                BoundingBox2 = [p_Cell.X, p_Height, p_Cell.Y, p_Cell.X + p_Side, p_Height, p_Cell.Y + p_Side],
+                DrawDistance = c_DrawDistance,
+                VertexBegin = s_Begin,
+                VertexEnd = s_Begin + (uint)p_Vertices.Count,
+            });
+            ++s_Geometry.BlockCount;
+            s_Geometry.WaterVertices.AddRange(p_Vertices.Select(p_V => new DecalWaterVertex
+            {
+                Position = [Half(p_V.Position.X), Half(p_V.Position.Y), Half(p_V.Position.Z), Half(1)],
+                Normal = [0, Half(1), 0, 0],
+                Tangent = [Half(1), 0, 0, 0],
+                TexCoord = [Half(p_V.Position.X / c_WaterTexture), Half(p_V.Position.Z / c_WaterTexture)],
+                UserMasks = [Half(1), Half(1), Half(1), Half(1)],
+            }));
+            s_Geometry.Indices.AddRange(p_Indices.Select(p_Index => s_Begin + p_Index));
         }
 
         /// <summary>The sides of a decal block, and of the squares whose corners put the triangles near the camera on the ground.</summary>
