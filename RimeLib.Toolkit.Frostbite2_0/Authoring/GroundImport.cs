@@ -257,33 +257,37 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
             s_Rows[z] = s_Row;
         });
 
-        var s_Grown = p_Cover.Layers.Select(p_L => s_StandIns.Select(p_S => System.Math.Min(p_L.Growth.Where(p_G => For(p_G) == p_S).Sum(p_G => p_G.Density), p_S.Density)).ToArray()).ToArray();
+        // Any grass is better than none.
+        float Of(ImportedLayer p_Layer, params StandIn[] p_Meshes) => p_Meshes.Sum(p_S => System.Math.Min(p_Layer.Growth.Where(p_G => For(p_G) == p_S).Sum(p_G => p_G.Density), p_S.Density));
+        var s_Grown = p_Cover.Layers.Select(p_L => new[] { Of(p_L, s_Grass, s_HighBlades, s_LowBlades), Of(p_L, s_Bush), Of(p_L, s_Stone) }).ToArray();
         return Kinds(p_Cover.Layers.Select(p_L => p_L.Kind).ToArray(), p_Cover.Layers.Select((_, i) => s_Rows.Sum(p_Row => p_Row[i])).ToArray(), s_Grown);
     }
 
     /// <param name="p_Areas">How much of the area that is played in has each layer.</param>
-    /// <param name="p_Grown">How much of each mesh is on each layer.</param>
+    /// <param name="p_Grown">How much grass, how many bushes and how many stones are on each layer.</param>
     internal static GroundKind[] Kinds(IReadOnlyList<GroundKind> p_Kinds, IReadOnlyList<double> p_Areas, IReadOnlyList<float[]> p_Grown)
     {
         // A layer keeps its kind unless that puts right what grows on a part of the area.
         const double c_Least = 0.001;
         GroundKind[] s_Fertile = [GroundKind.Base, GroundKind.Loose, GroundKind.Grass];
         var s_Kinds = p_Kinds.ToArray();
-        foreach (var s_Free in s_Fertile.Where(p_K => p_K != GroundKind.Base && !p_Kinds.Contains(p_K)))
+        // The others with the same plants follow the first that goes to a kind that is free. Then those that others give their texture go where their plants are.
+        foreach (var (s_To, s_IsFree) in s_Fertile.Where(p_K => p_K != GroundKind.Base && !p_Kinds.Contains(p_K)).Select(p_K => (p_K, true)).Concat(s_Fertile.Select(p_K => (p_K, false))))
         {
-            // The others with the same plants follow the first.
-            while (Enumerable.Range(0, s_Kinds.Length).Where(i => p_Grown[i].Any(p_G => p_G > 0) && s_Fertile.Contains(s_Kinds[i]) && s_Kinds[i] != s_Free && s_Kinds.Count(p_K => p_K == s_Kinds[i]) > 1)
-                       .Select(i => (Layer: i, Wrong: Wrong(With(i, s_Free)))).OrderBy(p_M => p_M.Wrong).Select(p_M => ((int Layer, double Wrong)?)p_M).FirstOrDefault() is var (s_Layer, s_Wrong)
+            while (Enumerable.Range(0, s_Kinds.Length).Where(i => p_Grown[i].Any(p_G => p_G > 0) && s_Fertile.Contains(s_Kinds[i]) && s_Kinds[i] != s_To && (s_IsFree ? s_Kinds.Count(p_K => p_K == s_Kinds[i]) > 1 : Main(s_Kinds, i) != i))
+                       .Select(i => (Layer: i, Wrong: Wrong(With(i, s_To)))).OrderBy(p_M => p_M.Wrong).Select(p_M => ((int Layer, double Wrong)?)p_M).FirstOrDefault() is var (s_Layer, s_Wrong)
                    && s_Wrong < Wrong(s_Kinds) - c_Least * p_Areas.Sum())
-                s_Kinds = With(s_Layer, s_Free);
+                s_Kinds = With(s_Layer, s_To);
         }
 
         return s_Kinds;
 
         GroundKind[] With(int p_Layer, GroundKind p_Kind) => s_Kinds.Select((p_K, i) => i == p_Layer ? p_Kind : p_K).ToArray();
 
+        int Main(GroundKind[] p_To, int p_Layer) => MostUsed(p_Areas.Select(p_A => (p_A, 0d)).ToArray(), i => p_To[i] == p_To[p_Layer]);
+
         double Wrong(GroundKind[] p_To) => Enumerable.Range(0, p_To.Length).Where(i => s_Fertile.Contains(p_To[i]))
-            .Sum(i => p_Areas[i] * p_Grown[i].Zip(p_Grown[MostUsed(p_Areas.Select(p_A => (p_A, 0d)).ToArray(), j => p_To[j] == p_To[i])], (p_Own, p_Gets) => System.Math.Abs((double)p_Own - p_Gets)).Sum());
+            .Sum(i => p_Areas[i] * p_Grown[i].Zip(p_Grown[Main(p_To, i)], (p_Own, p_Gets) => System.Math.Abs((double)p_Own - p_Gets)).Sum());
     }
 
     /// <summary>Each kind of what grows on a layer as one mesh, as large as the most frequent one.</summary>

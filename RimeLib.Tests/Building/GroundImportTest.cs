@@ -57,9 +57,11 @@ public class GroundImportTest
         Assert.Equal([c_Base, c_Loose, c_Grass, c_Grass, c_Rock], GroundImport.Kinds([c_Base, c_Loose, c_Loose, c_Loose, c_Rock], [60, 20, 5, 1, 14], [s_Grass, s_None, s_Leaves, s_Leaves, s_None]));
         // The plants of the most used layer would be on the others too.
         Assert.Equal([c_Base, c_Grass, c_Loose], GroundImport.Kinds([c_Base, c_Loose, c_Loose], [60, 20, 10], [s_None, s_Leaves, s_None]));
+        // No kind is free, but another one has nearly the same.
+        Assert.Equal([c_Base, c_Loose, c_Grass, c_Grass], GroundImport.Kinds([c_Base, c_Loose, c_Loose, c_Grass], [60, 20, 10, 15], [s_None, s_None, [0.8f, 0], s_Grass]));
         // Nothing is wrong, and no kind is free.
         Assert.Equal([c_Base, c_Loose, c_Loose], GroundImport.Kinds([c_Base, c_Loose, c_Loose], [60, 20, 10], [s_Grass, s_None, s_None]));
-        Assert.Equal([c_Base, c_Loose, c_Loose, c_Grass], GroundImport.Kinds([c_Base, c_Loose, c_Loose, c_Grass], [60, 20, 10, 1], [s_None, s_None, s_Leaves, s_Grass]));
+        Assert.Equal([c_Base, c_Loose, c_Loose, c_Grass], GroundImport.Kinds([c_Base, c_Loose, c_Loose, c_Grass], [60, 20, 10, 15], [s_None, s_None, s_Leaves, s_Grass]));
     }
 
     [Fact]
