@@ -223,9 +223,10 @@ public sealed record WeaponModelSummary(string Bundle, AssetReference Mesh, stri
 
 /// <summary>
 /// The bundle of a vehicle model, the mesh asset and the HavokAsset that the records of the vehicle refer to, the blueprint
-/// of the mesh of an inside view, which has no physics, and how many parts the model has.
+/// of the mesh of an inside view, which has no physics, and how many parts the model has. Turns is for a track: how many
+/// times the picture of its material passes for each metre that the vehicle drives forward.
 /// </summary>
-public sealed record VehicleModelSummary(string Bundle, AssetReference Mesh, AssetReference? Physics, AssetReference? Inside, int Parts);
+public sealed record VehicleModelSummary(string Bundle, AssetReference Mesh, AssetReference? Physics, AssetReference? Inside, int Parts, float? Turns = null);
 
 /// <summary>
 /// The result of a build step. Kept in memory between the steps of a whole build and written as build.json only by

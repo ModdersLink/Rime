@@ -15,7 +15,10 @@ public enum VehicleModelUse
     Vehicle,
 
     /// <summary>What the people inside see in first person in place of the vehicle. It has the same parts and no physics.</summary>
-    Inside
+    Inside,
+
+    /// <summary>One track that runs, for a track component of the vehicle.</summary>
+    Track
 }
 
 /// <summary>
@@ -31,9 +34,11 @@ public sealed record VehiclePartRequest(int Number, string[] Objects, float[] Or
 /// <summary>
 /// The model of a vehicle to build from a document. Id names this build, see <see cref="WeaponModelRequest"/>. Base is the
 /// partition of the stock vehicle, or of its wreck, that the records come from. The model keeps its part numbers, and does
-/// not draw a part that the request does not name. A burnt model has darker materials.
+/// not draw a part that the request does not name. A burnt model has darker materials. HitOnly has the objects that a model
+/// of their own draws, so that bullets still hit them. Track is only for the use Track.
 /// </summary>
-public sealed record VehicleModelRequest(string Id, string Base, VehiclePartRequest[] Parts, VehicleModelUse Use = VehicleModelUse.Vehicle, bool IsBurnt = false);
+public sealed record VehicleModelRequest(string Id, string Base, VehiclePartRequest[] Parts, VehicleModelUse Use = VehicleModelUse.Vehicle, bool IsBurnt = false,
+    string[]? HitOnly = null, VehicleTrack? Track = null);
 
 public static partial class AssetBuild
 {
@@ -65,28 +70,26 @@ public static partial class AssetBuild
             throw new BuildException(BuildError.Unsupported, $"The game cannot draw part {s_TooMany.Number} of this vehicle. It draws the parts 0 to {c_DrawnParts - 1}. " +
                 "Remove parts that you do not need, or start from a vehicle with fewer parts.", Field: "vehicle.parts");
 
-        var s_KeptParts = s_Vehicle.Parts.Where(p_P => p_P.IsKept).ToList();
-        s_Vehicle = s_Vehicle with { Parts = s_Vehicle.Parts.Where(p_P => !p_P.IsKept).ToArray() };
         var s_Document = AssetDocument.Load(p_Request);
         s_Document.RejectUnsupported("", "build_vehicle_model");
         var s_Engine = RequireAuthoring(p_Mounter);
         var s_Partitions = EngineInterfaceRegistry.Create<IAssetPartitions>(s_Engine);
-        var s_Asset = UsedMaterials(s_Document with
+        if (s_Vehicle.Use == VehicleModelUse.Track)
+            return TrackModel(s_Document, s_Vehicle, p_Mounter, s_Partitions, p_Output);
+
+        var s_KeptParts = s_Vehicle.Parts.Where(p_P => p_P.IsKept).ToList();
+        s_Vehicle = s_Vehicle with { Parts = s_Vehicle.Parts.Where(p_P => !p_P.IsKept).ToArray() };
+        var s_HitOnly = s_Vehicle.HitOnly ?? [];
+        var s_Asset = VehicleAsset(s_Document with
         {
-            Id = "vehicle/" + s_Vehicle.Id,
-            Name = $"vehiclemodels/{s_Vehicle.Id}/{s_Document.Name.Split('/')[^1]}",
-            Parts = s_Vehicle.Parts.Select(p_P => VehiclePart(s_Document, p_P)).ToArray(),
-            Materials = s_Document.Materials.Select(p_M => p_M with { Heat = p_M.Heat ?? c_Heat }).ToArray(),
-            Bones = [],
-            Clips = [],
-            Animation = null,
-            Connections = [],
-            Brightness = s_Vehicle.IsBurnt ? c_BurntBrightness : 1
-        });
+            Parts = s_Document.Parts.Select(p_P => s_HitOnly.Contains(p_P.Id) ? new MeshPart(p_P.Id, [], [], [], [], []) { Name = p_P.Name } : p_P).ToArray()
+        }, s_Vehicle);
+        if (s_KeptParts.Count == 0 && s_Asset.Parts.All(p_P => p_P.Indices.Length == 0))
+            throw new BuildException(BuildError.InvalidInput, "The vehicle draws nothing. Leave an object out of hitOnly.", Field: "vehicle.hitOnly");
 
         var s_Target = RequireMountedTarget(s_Asset, p_Mounter, s_Partitions);
         var s_Base = s_Partitions.VehicleBase(p_Mounter, s_Target, s_Vehicle.Base);
-        s_Asset = s_Asset with { Beside = s_Base.Bundles.Contains(s_Target.Bundles[0], StringComparer.OrdinalIgnoreCase) ? [] : s_Base.Bundles };
+        s_Asset = s_Asset with { Beside = Beside(s_Base.Bundles, s_Target) };
         var s_Slots = s_Asset.Materials.Select(p_M => p_M.Name).ToArray();
         if (!p_Mounter.TryGetResource(s_Base.Physics, out var s_BaseResource))
             throw new BuildException(BuildError.DependencyMissing, $"The physics {s_Base.Physics} is not in the mounted game.", Field: "vehicle.base");
@@ -95,12 +98,13 @@ public static partial class AssetBuild
         var s_BaseData = s_BaseResource.FirstVariant.ReadAll();
         var s_BasePlaces = s_Havok.PartPlaces(s_BaseData);
         var s_Parts = NumberedParts(s_Asset, s_Vehicle, s_KeptParts, s_BasePlaces);
+        var s_HitParts = s_HitOnly.Length == 0 ? s_Parts : NumberedParts(VehicleAsset(s_Document, s_Vehicle), s_Vehicle, s_KeptParts, s_BasePlaces);
         var s_Kept = s_KeptParts.Count > 0
             ? s_Partitions.Keep(p_Mounter, s_Vehicle.Base, s_KeptParts.Select(p_P => (p_P.MaterialOf, p_P.Number)).ToList(), s_Slots.Length)
             : null;
         var s_Physics = s_Vehicle.Use == VehicleModelUse.Vehicle
             ? VehiclePhysicsOf(s_Document, s_Asset, s_Vehicle, s_Havok, s_BaseData,
-                s_Kept == null ? s_Parts : WithKept(s_Parts, s_KeptParts, s_Kept.Subsets))
+                s_Kept == null ? s_HitParts : WithKept(s_HitParts, s_KeptParts, s_Kept.Subsets))
             : null;
         var s_Input = new MeshInput(s_Asset.MeshName, s_Parts.Meshes, s_Slots) { Kind = MeshKind.Composite, Places = s_Parts.Places, Kept = s_Kept?.Subsets };
 
@@ -121,6 +125,24 @@ public static partial class AssetBuild
         Write(s_Report, s_Asset, p_Mounter, s_Partitions, s_Mesh, s_Materials, s_Base.LodGroup, s_Physics != null ? [s_Physics] : [], s_Outputs, p_Output);
         return s_Report;
     }
+
+    /// <summary>The document with the parts of the request, for a mesh without a blueprint.</summary>
+    static AssetDocument VehicleAsset(AssetDocument p_Document, VehicleModelRequest p_Vehicle) => UsedMaterials(p_Document with
+    {
+        Id = "vehicle/" + p_Vehicle.Id,
+        Name = $"vehiclemodels/{p_Vehicle.Id}/{p_Document.Name.Split('/')[^1]}",
+        Parts = p_Vehicle.Parts.Select(p_P => VehiclePart(p_Document, p_P)).ToArray(),
+        Materials = p_Document.Materials.Select(p_M => p_M with { Heat = p_M.Heat ?? c_Heat }).ToArray(),
+        Bones = [],
+        Clips = [],
+        Animation = null,
+        Connections = [],
+        Brightness = p_Vehicle.IsBurnt ? c_BurntBrightness : 1
+    });
+
+    /// <summary>The bundles of a level that have the stock vehicle, when only game modes have it.</summary>
+    static IReadOnlyList<string> Beside(IReadOnlyList<string> p_Bundles, AssetTarget p_Target) =>
+        p_Bundles.Contains(p_Target.Bundles[0], StringComparer.OrdinalIgnoreCase) ? [] : p_Bundles;
 
     /// <summary>The objects of a part as one part in its space.</summary>
     static MeshPart VehiclePart(AssetDocument p_Document, VehiclePartRequest p_Part)
