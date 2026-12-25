@@ -40,11 +40,14 @@ namespace RimeLib.Havok
         byte[] WithScale(byte[] p_Resource, float p_Scale);
 
         /// <summary>
-        /// A physics resource of one part with the shapes as its collision, the default material and the given bounds:
-        /// what an authored model's ordinary collision is made into.
+        /// A physics resource with the shapes as its collision: what an authored model's ordinary collision is made into.
+        /// Each part has its bounds and a material of its own, as this engine packs one. A shape's user data and material
+        /// are the number of its part.
         /// </summary>
         /// <exception cref="System.IO.InvalidDataException">A shape cannot be written.</exception>
-        byte[] Write(System.Collections.Generic.IReadOnlyList<hkpCollisionShape> p_Shapes, System.Numerics.Vector3 p_Min, System.Numerics.Vector3 p_Max);
+        byte[] Write(System.Collections.Generic.IReadOnlyList<hkpCollisionShape> p_Shapes,
+            System.Collections.Generic.IReadOnlyList<(System.Numerics.Vector3 Min, System.Numerics.Vector3 Max)> p_Bounds,
+            System.Collections.Generic.IReadOnlyList<uint> p_Materials);
 
         /// <summary>
         /// The physics resource of a vehicle: what it drives and collides with, and its parts in the order of their numbers.

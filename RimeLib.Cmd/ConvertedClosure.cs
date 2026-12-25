@@ -393,8 +393,7 @@ namespace RimeLib.Cmd
                 }
 
                 var s_Model = EngineInterfaceRegistry.Create<IHavokObjectModel>(m_Sb.EngineType);
-                var (s_Min, s_Max) = Bounds(s_Boxes);
-                var s_Data = s_Model.Write(s_Boxes.Select(Shape).ToList(), s_Min, s_Max);
+                var s_Data = s_Model.Write(s_Boxes.Select(Shape).ToList(), [Bounds(s_Boxes)], [0]);
                 s_Resources.Add((s_Physics.ToLowerInvariant(), s_Data, s_Model.Meta(s_Data)));
                 p_Converted.Add((s_New, s_Object));
                 p_Log.WriteLine($"COLLISION {s_Name}: {s_Boxes.Count} box(es) in {s_New}");

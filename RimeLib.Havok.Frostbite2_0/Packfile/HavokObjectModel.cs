@@ -46,9 +46,10 @@ public class HavokObjectModel : IHavokObjectModel
         return s_Data;
     }
 
-    public byte[] Write(IReadOnlyList<hkpCollisionShape> p_Shapes, Vector3 p_Min, Vector3 p_Max)
+    public byte[] Write(IReadOnlyList<hkpCollisionShape> p_Shapes, IReadOnlyList<(Vector3 Min, Vector3 Max)> p_Bounds, IReadOnlyList<uint> p_Materials)
     {
-        var s_Physics = HavokPhysicsData.CreateSinglePart(HkPhysicsBuilder.Build(p_Shapes), new HavokAabb(new Vector4(p_Min, 0), new Vector4(p_Max, 0)), 0);
+        var s_Physics = HavokPhysicsData.CreateStatic(HkPhysicsBuilder.Build(p_Shapes),
+            p_Bounds.Select(p_B => new HavokAabb(new Vector4(p_B.Min, 0), new Vector4(p_B.Max, 0))).ToList(), p_Materials);
         if (!s_Physics.Serialize(out var s_Data))
             throw new InvalidDataException("The physics resource could not be written.");
         return s_Data;

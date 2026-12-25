@@ -86,6 +86,22 @@ public class AssetPartitions : IAssetPartitions
             s_Bundles);
     }
 
+    // The numbers of pairs in Materials/MaterialContainer, which are the same for all levels, with their flags. The second
+    // half of a pair decides the damage. Weapons do none to Indestructible. The properties of the parts that break are those
+    // on BF3's own parts. Only Stone with DamageClass_4 is on none of them.
+    public uint PhysicalMaterial(MadeOf p_MadeOf, bool p_Breaks) => p_MadeOf switch
+    {
+        MadeOf.Concrete => p_Breaks ? 0x1448u : 0x48Cu, // DamageClass_4, which no round harms
+        MadeOf.Stone => p_Breaks ? 0x144Eu : 0x492u,
+        MadeOf.Metal => p_Breaks ? 0x1443u : 0x487u,
+        MadeOf.Wood => p_Breaks ? 0x200014DEu : 0x491u, // DamageClass_3
+        MadeOf.Glass => p_Breaks ? 0x0900302Bu : 0x0800048Eu, // AllProjectiles, which rounds pass through
+        MadeOf.Plastic => p_Breaks ? 0x0200156Du : 0x48Du, // DamageClass_2
+        MadeOf.Cloth => p_Breaks ? 0x02001573u : 0x493u,
+        MadeOf.Cardboard => p_Breaks ? 0x02002270u : 0x2248u,
+        _ => throw new ArgumentOutOfRangeException(nameof(p_MadeOf)),
+    };
+
     static BuildException MissingInVehicle(string p_Name, string p_What) =>
         new(BuildError.DependencyMissing, $"{p_Name} has no {p_What} in the mounted game.", Field: "vehicle.base");
 
@@ -702,7 +718,7 @@ public class AssetPartitions : IAssetPartitions
     public IReadOnlyList<PartitionData> Model(AssetDocument p_Asset, MeshSummary p_Mesh, PhysicsSummary? p_Physics, AnimationSummary? p_Animation,
         IReadOnlyList<MaterialBinding> p_Materials, ReportDependency p_LodGroup)
     {
-        var s_Kind = p_Animation != null ? MeshKind.Skinned : p_Physics?.Breakable != null ? MeshKind.Composite : MeshKind.Rigid;
+        var s_Kind = p_Animation != null ? MeshKind.Skinned : p_Physics?.PartCount > 1 ? MeshKind.Composite : MeshKind.Rigid;
         if (p_Mesh.Kind != s_Kind.ToString())
             throw new BuildException(BuildError.Unsupported, $"A {p_Mesh.Kind} mesh is not written into a model that needs a {s_Kind} mesh.");
 
@@ -793,10 +809,10 @@ public class AssetPartitions : IAssetPartitions
     };
 
     /// <summary>
-    /// A static model with one intact part, and fixed collision when the asset has a physics resource. An animated model
-    /// gets a pose for each native joint and is placed by a prefab together with the client animation entity that
-    /// drives it, as the existing writer did. A connected breakable model is a breakable model entity with a part
-    /// component for each physics child and a controller, as the existing writer wrote it.
+    /// A static model with an intact part for each physics part, and fixed collision when the asset has a physics
+    /// resource. An animated model gets a pose for each native joint and is placed by a prefab together with the client
+    /// animation entity that drives it, as the existing writer did. A connected breakable model is a breakable model
+    /// entity with a part component for each physics child and a controller, as the existing writer wrote it.
     /// </summary>
     static DatabasePartition Blueprint(AssetDocument p_Asset, PhysicsSummary? p_Physics, AnimationSummary? p_Animation)
     {
@@ -862,6 +878,7 @@ public class AssetPartitions : IAssetPartitions
         }
         else
         {
+            var s_Count = p_Physics?.PartCount ?? 1;
             var s_Static = new StaticModelEntityData
             {
                 Mesh = new(Id(p_Asset, "mesh"), Id(p_Asset, "rigid")),
@@ -870,28 +887,30 @@ public class AssetPartitions : IAssetPartitions
                 Visible = true,
                 IsEventConnectionTarget = 2,
                 IsPropertyConnectionTarget = 2,
-                RuntimeComponentCount = 1
+                RuntimeComponentCount = checked((sbyte)s_Count)
             };
-            for (var i = 0; i < (p_Physics?.PartCount ?? 1); i++)
-                s_Static.PhysicsPartInfos.Add(new PhysicsPartInfo());
-
-            s_Static.NetworkInfo.PartNetworkIdRanges.Add(new IndexRange { First = uint.MaxValue, Last = uint.MaxValue });
-
-            var s_Part = new PartComponentData
+            for (var i = 0; i < s_Count; i++)
             {
-                Transform = Identity(),
-                IndexInBlueprint = 1,
-                IsEventConnectionTarget = 3,
-                IsPropertyConnectionTarget = 3,
-                IsNetworkable = true
-            };
-            s_Static.Components.Add(Add<GameObjectData>("component", s_Part));
-            s_Part.HealthStates.Add(Add<HealthStateData>("health", new HealthStateData
-            {
-                Health = 100,
-                PhysicsEnabled = true,
-                CanSupportOtherParts = true
-            }));
+                s_Static.PhysicsPartInfos.Add(new PhysicsPartInfo { PartComponentIndex = (uint)i });
+                s_Static.NetworkInfo.PartNetworkIdRanges.Add(new IndexRange { First = uint.MaxValue, Last = uint.MaxValue });
+                var s_Part = new PartComponentData
+                {
+                    Transform = Identity(),
+                    IndexInBlueprint = (ushort)(i + 1),
+                    IsEventConnectionTarget = 3,
+                    IsPropertyConnectionTarget = 3,
+                    IsNetworkable = true
+                };
+                s_Static.Components.Add(Add<GameObjectData>($"component/{i}", s_Part));
+                s_Part.HealthStates.Add(Add<HealthStateData>($"health/{i}", new HealthStateData
+                {
+                    Health = 100,
+                    PartIndex = (uint)i,
+                    PhysicsEnabled = true,
+                    CanSupportOtherParts = true
+                }));
+            }
+
             s_Entity = s_Static;
         }
 
@@ -1038,8 +1057,9 @@ public class AssetPartitions : IAssetPartitions
                 throw new BuildException(BuildError.ReadbackFailed, $"The model of {p_Blueprint.Name} has {s_Static.BoneCount} bones, the skeleton {s_Joints.Names.Count}.");
         }
 
-        if (s_Model is StaticModelEntityData { PhysicsPartInfos.Count: var s_Infos } && s_Infos != (p_Physics?.PartCount ?? 1))
-            throw new BuildException(BuildError.ReadbackFailed, $"Blueprint {p_Blueprint.Name} has {s_Infos} physics parts.");
+        if (s_Model is StaticModelEntityData { PhysicsPartInfos.Count: var s_Infos, Components.Count: var s_Components } &&
+            (s_Infos != (p_Physics?.PartCount ?? 1) || s_Components != s_Infos))
+            throw new BuildException(BuildError.ReadbackFailed, $"Blueprint {p_Blueprint.Name} has {s_Infos} physics parts and {s_Components} components.");
 
         if (p_Physics == null)
         {

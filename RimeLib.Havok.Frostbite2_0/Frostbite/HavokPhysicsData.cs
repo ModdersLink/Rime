@@ -73,12 +73,18 @@ public class HavokPhysicsData : IFbSerializable
     {
     }
 
-    public static HavokPhysicsData CreateSinglePart(Packfile.HkRootLevelContainer p_Root, HavokAabb p_Bounds, uint p_Material)
-        => Create(p_Root, [], [p_Bounds], [0], 1, 0, [p_Material, p_Material & 0xFF000000]);
+    /// <summary>Physics whose part i has the box i and the material i.</summary>
+    public static HavokPhysicsData CreateStatic(Packfile.HkRootLevelContainer p_Root, List<HavokAabb> p_Bounds, IReadOnlyList<uint> p_Materials)
+    {
+        var s_Materials = p_Materials.Distinct().ToList();
+        // The last value has the flags of all materials and is the material of no part.
+        return Create(p_Root, [], p_Bounds, [.. p_Materials.Select(p_M => (byte)s_Materials.IndexOf(p_M))], (byte)s_Materials.Count,
+            (byte)(s_Materials.Count - 1), [.. s_Materials, s_Materials.Aggregate((p_A, p_B) => p_A | p_B) & 0xFF000000]);
+    }
 
-    public static HavokPhysicsData CreateBreakable(Packfile.HkRootLevelContainer p_Root, List<HavokAabb> p_Bounds)
+    public static HavokPhysicsData CreateBreakable(Packfile.HkRootLevelContainer p_Root, List<HavokAabb> p_Bounds, IReadOnlyList<uint> p_Materials)
         // Breakable models have a final empty box without a material entry.
-        => Create(p_Root, [], [.. p_Bounds, default], [.. new byte[p_Bounds.Count]], 1, 0, [0, 0]);
+        => CreateStatic(p_Root, [.. p_Bounds, default], p_Materials);
 
     /// <summary>
     /// Physics of a vehicle: for each part its place, its box in its own space, and the part of the base whose material it has.

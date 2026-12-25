@@ -96,6 +96,9 @@ public interface IAssetPartitions : IEngineInterface
     /// <summary>The skeleton and animation set partitions of an animation build, and its bank resource.</summary>
     AnimationData Animation(AssetDocument p_Asset, AnimationBuild p_Build);
 
+    /// <summary>The physical material of a part as a physics resource stores it. Breaks is whether weapons can break the part.</summary>
+    uint PhysicalMaterial(MadeOf p_MadeOf, bool p_Breaks);
+
     /// <summary>
     /// The bone collision and ragdoll asset partitions of a rig physics build, with the ragdoll resource. The capsules
     /// reference the skeleton the animation step writes for the same asset.

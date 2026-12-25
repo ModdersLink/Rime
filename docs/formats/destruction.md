@@ -27,6 +27,8 @@ Only changed fixed flags enter `editor.fixed`. These override each part's initia
 `BreakableBuilder` in Rime's `RimeLib.Havok.Frostbite2_0` accepts up to 126 visible pieces. It adds a fitted box to each piece without an explicit proxy.
 
 - For inertia, it treats each piece's axis-aligned bounds as a solid box at 1000 kg/m³. The compound uses their enclosing box.
+- The physical material of a part follows from `madeOf` of the part in the request: `concrete` (also without a value), `stone`, `metal`, `wood`, `glass`, `plastic`, `cloth` or `cardboard`. A fixed part has the property `Indestructible`, a part that breaks one of the damage classes that BF3 has on its own parts.
+- Every part has 100 health, as BF3's own concrete, brick and metal parts. One direct hit of an RPG-7 breaks a part of concrete, stone or metal, and rounds never do. One M67 grenade within 1.5 m breaks wood. By the damage values of the game, four near rounds of an M16A4 break glass, plastic, cloth and cardboard.
 - Each connection has area 1 m², a pivot halfway between the box centres and a normal from the second centre towards the first.
 - The writer emits a shared Main body, one graphics display per piece, a building controller and one part component per piece.
 

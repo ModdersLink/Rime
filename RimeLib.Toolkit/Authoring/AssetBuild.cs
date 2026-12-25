@@ -1,3 +1,4 @@
+using System.Numerics;
 using RimeLib.Animation.Authoring;
 using RimeLib.Content.Building;
 using RimeLib.Content.Frostbite;
@@ -27,8 +28,8 @@ public static partial class AssetBuild
     sealed record PhysicsResult(ResourceData Resource, PhysicsSummary Summary);
 
     /// <summary>
-    /// A rigid mesh, a composite mesh of the parts of a connected breakable model, or a skinned mesh on the native joints
-    /// of the asset's bones.
+    /// A rigid mesh, a composite mesh when the physics has the parts of the asset, or a skinned mesh on the native joints of the
+    /// asset's bones.
     /// </summary>
     static MeshInput MeshInput(AssetDocument p_Asset, JointMap? p_Joints)
     {
@@ -38,11 +39,9 @@ public static partial class AssetBuild
                 "The asset has bones and support connections. A connected breakable model cannot be skinned yet. Remove the connections or the bones.",
                 Field: "connections");
 
-        if (p_Asset.Breakable)
-            return new MeshInput(p_Asset.MeshName, p_Asset.Parts, s_Slots, MeshKind.Composite);
-
         if (p_Asset.Bones.Length == 0)
-            return new MeshInput(p_Asset.MeshName, p_Asset.Parts, s_Slots, IsReticle: p_Asset.IsReticle);
+            return new MeshInput(p_Asset.MeshName, p_Asset.Parts, s_Slots,
+                p_Asset.Breakable || p_Asset.HasMixedCollision ? MeshKind.Composite : MeshKind.Rigid, IsReticle: p_Asset.IsReticle);
 
         return new MeshInput(p_Asset.MeshName, p_Asset.Parts, s_Slots, MeshKind.Skinned, p_Joints);
     }
@@ -51,8 +50,8 @@ public static partial class AssetBuild
     /// The connected breakable model of the asset: its parts in document order with their effective support flags, all
     /// its colliders and its support connections. The bone count lets Prepare refuse a skinned one.
     /// </summary>
-    static BreakableInput BreakableInput(AssetDocument p_Asset) =>
-        new(p_Asset.Name, p_Asset.Parts.Select((p_P, i) => new BreakablePart(p_P.Id, p_Asset.Fixed[i], p_P.Positions, p_P.Indices)).ToArray(),
+    static BreakableInput BreakableInput(AssetDocument p_Asset, uint[] p_Materials) =>
+        new(p_Asset.Name, p_Asset.Parts.Select((p_P, i) => new BreakablePart(p_P.Id, p_Asset.Fixed[i], p_P.Positions, p_P.Indices, p_Materials[i])).ToArray(),
             p_Asset.Colliders, p_Asset.Connections, p_Asset.Bones.Length);
 
     static MeshResult Mesh(MeshInput p_Input, EngineType p_Engine)
@@ -95,10 +94,13 @@ public static partial class AssetBuild
                     Field: $"colliders/{i}/bone");
         }
 
+        var s_Partitions = EngineInterfaceRegistry.Create<IAssetPartitions>(p_Engine);
+        var s_PartMaterials = p_Asset.MadeOf.Select((p_M, i) => s_Partitions.PhysicalMaterial(p_M, p_Asset.Breakable && !p_Asset.Fixed[i])).ToArray();
         if (p_Asset.Breakable)
-            return BreakablePhysics(p_Asset, p_Engine);
+            return BreakablePhysics(p_Asset, s_PartMaterials, p_Engine);
 
-        // Ordinary collision is every collider without a bone under one root, one part and the default material.
+        // Ordinary collision is every collider without a bone under one root. It is one part, or the parts of the asset when they
+        // are of several materials.
         var s_Colliders = p_Asset.Colliders.Where(p_C => p_C.Bone == null).ToList();
         if (s_Colliders.Count == 0)
             return null;
@@ -107,15 +109,29 @@ public static partial class AssetBuild
         if (s_Missing != null)
             throw new BuildException(BuildError.InvalidInput, $"A collision shape refers to missing part {s_Missing.Part}.", Field: "colliders");
 
+        const int c_MaxParts = 126;
+        if (p_Asset.HasMixedCollision && p_Asset.Parts.Length > c_MaxParts)
+            throw new BuildException(BuildError.InvalidInput, $"An asset of several materials can have {c_MaxParts} parts.", Field: "parts");
+
+        var s_PartMap = p_Asset.Parts.Select((p_P, i) => (p_P.Id, Part: p_Asset.HasMixedCollision ? i : 0)).ToDictionary(p_P => p_P.Id, p_P => p_P.Part);
+        var s_Materials = p_Asset.HasMixedCollision ? s_PartMaterials : [s_PartMaterials[Array.FindIndex(p_Asset.Parts, p_P => p_P.Id == s_Colliders[0].Part)]];
+
         var s_Model = EngineInterfaceRegistry.Create<IHavokObjectModel>(p_Engine);
         List<hkpCollisionShape> s_Shapes;
-        Collider.Bounds s_Bounds;
+        List<(Vector3 Min, Vector3 Max)> s_Bounds;
         byte[] s_Data;
         try
         {
-            s_Shapes = s_Colliders.Select(Collider.Shape).ToList();
-            s_Bounds = s_Colliders.Select(Collider.Box).Aggregate((p_A, p_B) => p_A.Union(p_B));
-            s_Data = s_Model.Write(s_Shapes, s_Bounds.Min, s_Bounds.Max);
+            s_Shapes = s_Colliders.Select(p_C =>
+            {
+                var s_Shape = Collider.Shape(p_C);
+                s_Shape.UserData = s_Shape.Material = (uint)s_PartMap[p_C.Part];
+                return s_Shape;
+            }).ToList();
+            // A part without a collider has an empty box.
+            s_Bounds = s_Materials.Select((_, i) => s_Colliders.Where(p_C => s_PartMap[p_C.Part] == i).Select(Collider.Box)
+                .Aggregate((Collider.Bounds?)null, (p_A, p_B) => p_A?.Union(p_B) ?? p_B) is { } s_Box ? (s_Box.Min, s_Box.Max) : default).ToList();
+            s_Data = s_Model.Write(s_Shapes, s_Bounds, s_Materials);
         }
         catch (InvalidDataException s_Error)
         {
@@ -124,9 +140,8 @@ public static partial class AssetBuild
 
         var s_Leaves = CheckCollision(s_Model, s_Data, s_Shapes);
         var s_Name = s_Model.ResourceName(p_Asset.Name);
-        var s_Summary = new PhysicsSummary(s_Name, nameof(ResourceType.HavokPhysicsData), 1, 1, p_Asset.Parts.ToDictionary(p_P => p_P.Id, _ => 0),
-            new CollisionSummary([[..CollisionLeafSummary.Values(s_Bounds.Min), ..CollisionLeafSummary.Values(s_Bounds.Max)]],
-                s_Leaves.Select(CollisionLeafSummary.Of).ToArray()));
+        var s_Summary = new PhysicsSummary(s_Name, nameof(ResourceType.HavokPhysicsData), s_Materials.Length, 1, s_PartMap,
+            new CollisionSummary(CollisionSummary.Bounds(s_Bounds), s_Leaves.Select(CollisionLeafSummary.Of).ToArray()));
         return new PhysicsResult(new ResourceData(s_Name, ResourceType.HavokPhysicsData, s_Data, s_Model.Meta(s_Data)), s_Summary);
     }
 
@@ -152,13 +167,13 @@ public static partial class AssetBuild
     }
 
     /// <summary>One main body with a child per part, in document order, and the asset's support connections.</summary>
-    static PhysicsResult BreakablePhysics(AssetDocument p_Asset, EngineType p_Engine)
+    static PhysicsResult BreakablePhysics(AssetDocument p_Asset, uint[] p_Materials, EngineType p_Engine)
     {
         // The writer's messages name the part, collider or connection.
         BreakableBuild s_Build;
         try
         {
-            s_Build = EngineInterfaceRegistry.Create<IBreakableBuilder>(p_Engine).Build(BreakableInput(p_Asset).Prepare());
+            s_Build = EngineInterfaceRegistry.Create<IBreakableBuilder>(p_Engine).Build(BreakableInput(p_Asset, p_Materials).Prepare());
         }
         catch (InvalidDataException s_Error)
         {
@@ -442,7 +457,7 @@ public static partial class AssetBuild
         if (p_Physics != null && !p_Physics.Summary.PartMap.Keys.Order().SequenceEqual(p_Asset.Parts.Select(p_P => p_P.Id).Order()))
             throw new BuildException(BuildError.IncompatibleReports, "The physics part mapping does not match the asset's parts.");
 
-        CheckBreakableParts(p_Asset, p_Mesh.Summary, p_Physics?.Summary);
+        CheckParts(p_Asset, p_Mesh.Summary, p_Physics?.Summary);
 
         if ((p_Animation != null) != (p_Mesh.Summary.Kind == nameof(MeshKind.Skinned)))
             throw new BuildException(BuildError.IncompatibleReports, $"A {p_Mesh.Summary.Kind} mesh cannot be linked {(p_Animation == null ? "without" : "with")} an animation.");
@@ -574,23 +589,26 @@ public static partial class AssetBuild
     }
 
     /// <summary>
-    /// A connected breakable model numbers its parts once: asset part i is physics child i, which the breakable writer
-    /// checks, and composite mesh part i. The mesh has a part for each asset part, and its subsets draw exactly the parts
-    /// that have triangles. Any other model has no composite mesh.
+    /// Physics with several parts has those of the asset: asset part i is physics part i and, without a skin, composite mesh
+    /// part i. The subsets of that mesh draw exactly the parts that have triangles. Any other model has no composite mesh.
     /// </summary>
-    static void CheckBreakableParts(AssetDocument p_Asset, MeshSummary p_Mesh, PhysicsSummary? p_Physics)
+    static void CheckParts(AssetDocument p_Asset, MeshSummary p_Mesh, PhysicsSummary? p_Physics)
     {
-        var s_Breakable = p_Physics?.Breakable;
-        if ((s_Breakable != null) != (p_Mesh.Kind == nameof(MeshKind.Composite)))
-            throw new BuildException(BuildError.IncompatibleReports,
-                $"A {p_Mesh.Kind} mesh cannot be linked {(s_Breakable == null ? "without" : "with")} breakable physics.");
+        var s_HasParts = p_Physics?.PartCount > 1;
+        if (s_HasParts && !p_Asset.Parts.Select((p_P, i) => p_Physics!.PartMap[p_P.Id] == i).All(p_Same => p_Same))
+            throw new BuildException(BuildError.IncompatibleReports, "The parts of the physics are not those of the asset in order.");
 
-        if (s_Breakable == null)
+        if (p_Mesh.Kind == nameof(MeshKind.Skinned))
             return;
 
-        if (!s_Breakable.Parts.SequenceEqual(p_Asset.Parts.Select(p_P => p_P.Id)) || p_Mesh.Parts != s_Breakable.Parts.Length)
-            throw new BuildException(BuildError.IncompatibleReports,
-                $"The composite mesh has {p_Mesh.Parts} parts and the breakable physics {s_Breakable.Parts.Length}, which must be the asset's parts in order.");
+        if (s_HasParts != (p_Mesh.Kind == nameof(MeshKind.Composite)))
+            throw new BuildException(BuildError.IncompatibleReports, $"A {p_Mesh.Kind} mesh cannot be linked with {p_Physics?.PartCount ?? 0} physics parts.");
+
+        if (!s_HasParts)
+            return;
+
+        if (p_Mesh.Parts != p_Asset.Parts.Length)
+            throw new BuildException(BuildError.IncompatibleReports, $"The composite mesh has {p_Mesh.Parts} parts and the asset {p_Asset.Parts.Length}.");
 
         var s_Drawn = Enumerable.Range(0, p_Asset.Parts.Length).Where(i => p_Asset.Parts[i].Indices.Length > 0);
         if (!p_Mesh.SubsetParts!.SelectMany(p_S => p_S).Distinct().Order().SequenceEqual(s_Drawn))
