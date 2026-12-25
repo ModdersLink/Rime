@@ -43,7 +43,11 @@ namespace RimeLib.Cmd.Commands.Base
                 return false;
             }
 
-            // TODO: Make sure that the Sb name is valid.
+            if (!PlatformNames.HasPlatform(Name))
+            {
+                p_Writer.WriteLine(PlatformNames.Problem("superbundle", Name));
+                return false;
+            }
 
             // Load the required support assemblies.
             if (!AssemblyUtils.LoadSupportAssembly(AssemblyType.Content, Engine))

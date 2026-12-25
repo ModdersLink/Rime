@@ -49,7 +49,7 @@ namespace RimeLib.Tests
             File.WriteAllText(p_Path + ".json", s_Json);
         }
 
-        [Fact]
+        [Fact(Skip = "Needs a Battlefield 2042 Technical Playtest install under C:/Program Files (x86)/Origin Games: a local check, not a portable test.")]
         public void Test2()
         {
             var s_Path =
@@ -77,7 +77,7 @@ namespace RimeLib.Tests
             File.WriteAllBytes(s_Path + ".dec", s_DecryptedData);
         }
 
-        [Fact]
+        [Fact(Skip = "Needs a BF3 install at B:/Games/Battlefield 3 (layout.toc, VuTest.toc): a local check, not a portable test.")]
         public void Test1()
         {
             Test(@"B:\Games\Battlefield 3\Data\layout.toc");

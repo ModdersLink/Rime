@@ -265,6 +265,8 @@ namespace RimeLib.Cmd.Contexts
             m_SbName = p_SbName;
 
             m_Builder = SuperbundleBuilder.Create(p_EngineType, p_SbName, p_Cas);
+            // the same input builds the same files: the toc's tag comes from the name, not Guid.NewGuid()
+            m_Builder.WithTag(TocTag.ForName(p_SbName));
 
             RegisterCommand<AddChunkCommand>();
             RegisterCommand<AddExistingChunkCommand>();

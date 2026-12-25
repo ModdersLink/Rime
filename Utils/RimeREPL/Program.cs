@@ -24,6 +24,9 @@ namespace Rime.Utils.RimeREPL
             [Option("json", Required = false, Default = false, HelpText = "Read one JSON request per line from standard input and write one JSON reply per line to standard output.")]
             public bool Json { get; set; } = false;
 
+            [Option("keep-going", Required = false, Default = false, HelpText = "Commands file: run every line even after one fails (the exit status still says it failed).")]
+            public bool KeepGoing { get; set; } = false;
+
             [Value(0, MetaName = "commands file", Required = false, HelpText = "A text file containing commands to be executed, one in each line.")]
             public string? CommandsFile { get; set; }
 
@@ -70,7 +73,7 @@ namespace Rime.Utils.RimeREPL
 
                 if (p_Options.CommandsFile != null)
                 {
-                    Environment.ExitCode = ProcessCommandsFromFile(p_Options.CommandsFile, p_Options.Values) ? 0 : 1;
+                    Environment.ExitCode = ProcessCommandsFromFile(p_Options.CommandsFile, p_Options.Values, p_Options.KeepGoing) ? 0 : 1;
                     return;
                 }
 
@@ -78,7 +81,7 @@ namespace Rime.Utils.RimeREPL
                 // REPL needs a real console for ReadKey, so read plain lines instead.
                 if (Console.IsInputRedirected)
                 {
-                    ProcessCommands(ReadStdinLines(), false);
+                    ProcessCommands(ReadStdinLines(), false, true);
                     return;
                 }
 
@@ -89,9 +92,10 @@ namespace Rime.Utils.RimeREPL
 
         /// <summary>
         /// Runs a commands file: a build someone starts and walks away from, so the first command that fails
-        /// stops it. Going on would write a level that is missing what the command was to add.
+        /// stops it. Going on would write a level that is missing what the command was to add. p_KeepGoing runs
+        /// the rest anyway, and still returns false.
         /// </summary>
-        private static bool ProcessCommandsFromFile(string p_CommandsFile, IEnumerable<string> p_Values)
+        private static bool ProcessCommandsFromFile(string p_CommandsFile, IEnumerable<string> p_Values, bool p_KeepGoing)
         {
             if (!File.Exists(p_CommandsFile))
             {
@@ -136,7 +140,7 @@ namespace Rime.Utils.RimeREPL
                 return false;
             }
 
-            return ProcessCommands(s_Lines, true);
+            return ProcessCommands(s_Lines, true, p_KeepGoing);
         }
 
         /// <summary>A line with each %NAME% replaced by its value; the names without one are added to the missing.</summary>
@@ -162,14 +166,15 @@ namespace Rime.Utils.RimeREPL
 
         /// <summary>
         /// Runs commands one after another, with what a reader of the output needs to tell them apart. False
-        /// when one failed and p_StopOnFailure ended the run there.
+        /// when one failed; without p_KeepGoing the run ends there. Only a commands file can DROP to the REPL.
         /// </summary>
-        private static bool ProcessCommands(IEnumerable<string> p_Lines, bool p_StopOnFailure)
+        private static bool ProcessCommands(IEnumerable<string> p_Lines, bool p_FromFile, bool p_KeepGoing)
         {
             var s_Output = Quiet ? TextWriter.Null : Console.Out;
             var s_StartingContext = new BaseContext();
             ExecutionContext? s_Context = s_StartingContext;
             var s_DropToRepl = false;
+            var s_Failed = false;
 
             foreach (var s_RawLine in p_Lines)
             {
@@ -178,7 +183,7 @@ namespace Rime.Utils.RimeREPL
                 if (!IsCommand(s_Line))
                     continue;
 
-                if (p_StopOnFailure && s_Line == "DROP")
+                if (p_FromFile && s_Line == "DROP")
                 {
                     s_DropToRepl = true;
                     continue;
@@ -205,7 +210,9 @@ namespace Rime.Utils.RimeREPL
                 s_Output.WriteLine("<<< done");
                 s_Output.Flush();
 
-                if (!s_Done && p_StopOnFailure)
+                s_Failed |= !s_Done;
+
+                if (!s_Done && !p_KeepGoing)
                 {
                     Console.Error.WriteLine($"Stopped: this command failed, see above: {s_Line}");
                     return false;
@@ -213,13 +220,13 @@ namespace Rime.Utils.RimeREPL
 
                 // A null context means the base context was asked to exit.
                 if (s_Context == null)
-                    return true;
+                    return !s_Failed;
             }
 
             if (s_DropToRepl)
                 new REPL(s_StartingContext).Process();
 
-            return true;
+            return !s_Failed;
         }
 
         // The replies never end up in HTML, so keep quotes, '<' and non-ASCII paths readable.

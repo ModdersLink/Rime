@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite.Core;
@@ -15,7 +15,7 @@ namespace RimeLib.Content.Building
         public Func<Sha1, bool>? CatalogProbe { get; set; }
 
         // Non-cas builds only: the toc's tag. Left null, a new one is made for each build, so two builds of
-        // the same content differ; set it (for example from the build's inputs) for byte-identical output.
+        // the same content differ; set it (TocTag.ForName, as build_sb does) for byte-identical output.
         public Guid? Tag { get; set; }
 
         // How the toc names a bundle, by the bundle's key in Bundles, where it isn't the serializer's default (the
