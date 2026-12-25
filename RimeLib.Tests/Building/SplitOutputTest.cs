@@ -252,12 +252,12 @@ public sealed class SplitOutputTest : IDisposable
     public void AModListsAndMountsEverySuperbundle()
     {
         new LevelMod("Yard-1", "Levels/Yard/Yard", "THE BOSS' YARD", ["ConquestLarge0"], [c_Level, c_Level + "_2", c_Chunks, c_Chunks + "_2"],
-            new PortRecipe("BF4", "levels/mp/mp_yard/mp_yard", "levels/mp_dock/mp_dock", "ConquestLarge", "", "THE BOSS' YARD", "Yard-1", "A=1.5")).Write(m_Folder);
+            new PortRecipe("BF4", "levels/mp/mp_yard/mp_yard", "levels/mp_dock/mp_dock", "ConquestLarge", "", "THE BOSS' YARD", "Yard-1", "Yard", "A=1.5")).Write(m_Folder);
 
         using var s_Mod = JsonDocument.Parse(File.ReadAllText(Path.Join(m_Folder, "mod.json")));
         Assert.Equal([c_Level, c_Level + "_2", c_Chunks, c_Chunks + "_2"], s_Mod.RootElement.GetProperty("Superbundles").EnumerateArray().Select(p_S => p_S.GetString()));
         var s_Port = Assert.Single(s_Mod.RootElement.GetProperty("Ports").EnumerateArray());
-        Assert.Equal(["BF4", "levels/mp/mp_yard/mp_yard", "levels/mp_dock/mp_dock", "ConquestLarge", "", "THE BOSS' YARD", "Yard-1", "A=1.5"], s_Port.EnumerateObject().Select(p_P => p_P.Value.GetString()));
+        Assert.Equal(["BF4", "levels/mp/mp_yard/mp_yard", "levels/mp_dock/mp_dock", "ConquestLarge", "", "THE BOSS' YARD", "Yard-1", "Yard", "A=1.5"], s_Port.EnumerateObject().Select(p_P => p_P.Value.GetString()));
         var s_Script = File.ReadAllText(Path.Join(m_Folder, "ext/Shared/__init__.lua"));
         Assert.Contains("'Chunks2', 'Levels/Yard/Yard_2', 'Chunks/Yard', 'Chunks/Yard_2' }", s_Script);
         Assert.Contains("'THE BOSS\\' YARD'", s_Script);

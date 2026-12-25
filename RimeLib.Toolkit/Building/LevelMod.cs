@@ -9,8 +9,9 @@ namespace RimeLib.Toolkit.Building;
 /// <summary>What <c>port_level</c> was given to make a level, which makes it again from the same games.</summary>
 /// <param name="Game">The game the level is from: BC2 or BF4.</param>
 /// <param name="Name">The mod's name.</param>
+/// <param name="Target">The name of the level that is made, which those of its superbundles are, or begin with and go on with a '_'.</param>
 /// <param name="LargestTexture">Null for the default.</param>
-public sealed record PortRecipe(string Game, string Level, string Template, string Mode, string Setup, string Title, string Name, string? Raise = null, int? LargestTexture = null);
+public sealed record PortRecipe(string Game, string Level, string Template, string Mode, string Setup, string Title, string Name, string Target, string? Raise = null, int? LargestTexture = null);
 
 /// <summary>A Venice Unleashed mod that adds a level to the game's list.</summary>
 /// <param name="Name">The mod's name and folder.</param>

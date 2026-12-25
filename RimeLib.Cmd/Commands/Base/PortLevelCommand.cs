@@ -25,6 +25,9 @@ namespace RimeLib.Cmd.Commands.Base
         /// <summary>The share of the time that reading the source level takes.</summary>
         private const double c_Read = 0.15;
 
+        /// <summary>The mode of the levels that are read from Bad Company 2.</summary>
+        private const string c_SmallConquest = "ConquestSmall0";
+
         [CommandArgument(Description = "The level to convert, e.g. levels/mp/mp_prison/mp_prison.")]
         public string? Source { get; set; }
 
@@ -162,7 +165,7 @@ namespace RimeLib.Cmd.Commands.Base
                 return;
 
             var s_Name = p_Level[(p_Level.LastIndexOf('/') + 1)..];
-            var s_Port = new PortRecipe(p_Game, Source!, Template!, Given(Mode) ?? "", Given(Setup) ?? "", Given(Title) ?? "", Mod, Given(Raise), LargestTexture == 0 ? null : LargestTexture);
+            var s_Port = new PortRecipe(p_Game, Source!, Template!, Given(Mode) ?? "", Given(Setup) ?? "", Given(Title) ?? "", Mod, s_Name, Given(Raise), LargestTexture == 0 ? null : LargestTexture);
             new LevelMod(Mod, p_Level, Given(Title) ?? s_Name, [p_Mode], p_Superbundles, s_Port).Write(Output!);
             p_Writer.WriteLine($"Mod {Mod}: ModList.txt '{Mod}', MapList.txt '{s_Name} {p_Mode} 1'.");
         }
@@ -189,15 +192,14 @@ namespace RimeLib.Cmd.Commands.Base
             }
 
             var s_Level = s_Reader.Read(s_Game, Source.ToLowerInvariant(), p_Writer);
-            if (p_Target.TryGetPartition($"levels/{s_Level.Name}/{s_Level.Name}".ToLowerInvariant(), out _))
-                s_Level = s_Level with { Name = s_Reader.Prefix + s_Level.Name };
+            var s_Mode = Given(Mode) ?? c_SmallConquest;
+            s_Level = s_Level with { Name = PortedLevelName.For(s_Reader.Game, s_Level.Name, s_Mode, c_SmallConquest) };
             p_Writer.WriteLine($"{s_Level.Name}: {s_Level.Models.Count} models, {s_Level.Placements.Count} placed, {s_Level.Setup.Flags.Length} flags, {s_Level.Ground.Size} m of ground.");
             foreach (var s_Note in s_Level.Notes)
                 p_Writer.WriteLine($"Not converted: {s_Note}.");
             if (List)
                 return true;
 
-            var s_Mode = Given(Mode) ?? "ConquestSmall0";
             var s_Report = CreateLevelCommand.Create(p_Base, p_Target, new NewLevelRequest
             {
                 Id = AssetIds.For("port_level", s_Level.Name),
@@ -210,7 +212,7 @@ namespace RimeLib.Cmd.Commands.Base
             }, Superbundles, p_Writer, p_Progress.Part(c_Read, 1), Given(Catalog));
             foreach (var s_Warning in s_Report.Warnings)
                 p_Writer.WriteLine($"Warning: {s_Warning}");
-            WriteMod("BC2", s_Report.Level!, s_Mode, s_Report.Superbundles, p_Writer);
+            WriteMod(s_Reader.Game, s_Report.Level!, s_Mode, s_Report.Superbundles, p_Writer);
             p_Writer.WriteLine($"Built {s_Report.Level} in {s_Report.Seconds} s: {string.Join(", ", s_Report.Files)}");
             return true;
         }

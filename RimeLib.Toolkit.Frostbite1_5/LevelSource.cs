@@ -18,7 +18,7 @@ public sealed class LevelSource : ILevelSource
     /// <summary>In the names of the vehicles that only the scene at the end of a round shows.</summary>
     private const string c_Victory = "Victory";
 
-    public string Prefix => "BC2_";
+    public string Game => "BC2";
 
     public EngineType[] GetSupportedEngines() => [EngineType.Frostbite1_5];
 

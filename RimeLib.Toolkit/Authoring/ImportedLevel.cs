@@ -173,7 +173,7 @@ public sealed record ImportedVehicle(string Id, string Kind, Matrix4x4 Transform
 public interface ILevelSource : IEngineInterface
 {
     /// <summary>What a level's name begins with when this game has one of the same name.</summary>
-    string Prefix { get; }
+    string Game { get; }
 
     /// <summary>The superbundles of the level that a mounted game does not have yet.</summary>
     IReadOnlyList<string> Superbundles(string p_Level);
