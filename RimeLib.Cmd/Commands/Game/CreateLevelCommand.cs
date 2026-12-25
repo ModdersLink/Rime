@@ -34,19 +34,21 @@ namespace RimeLib.Cmd.Commands.Game
         /// <summary>Makes the level from the game that the mounter has, and writes its superbundles under the folder.</summary>
         /// <exception cref="BuildException">The request or the game does not have what the level needs.</exception>
         /// <param name="p_Catalog">The path of the catalog that takes the payloads and the chunks (see <see cref="BuildSuperbundle.Catalog"/>); null to embed them.</param>
-        internal static NewLevelReport Create(BaseContext p_Base, IEngineMounter p_Game, NewLevelRequest p_Request, string p_Output, TextWriter p_Writer, WorkProgress p_Progress, string? p_Catalog = null)
+        /// <param name="p_Checked">Whether to stop before a level that the game would crash with is written (see <see cref="CheckLevelCommand"/>).</param>
+        internal static NewLevelReport Create(BaseContext p_Base, IEngineMounter p_Game, NewLevelRequest p_Request, string p_Output, TextWriter p_Writer, WorkProgress p_Progress, string? p_Catalog = null, bool p_Checked = false)
         {
             var s_Watch = Stopwatch.StartNew();
             var s_Engine = p_Game.GetEngineType();
 
             // The content of a level comes from everywhere in the game, which stays mounted without the level.
             var s_Path = p_Game.GetGamePath();
-            var s_Mounter = p_Base.Kept($"{s_Path}\n{s_Engine}", () =>
+            var (s_Game, s_GameId) = p_Base.Kept($"{s_Path}\n{s_Engine}", () =>
             {
                 var s_Whole = EngineInterfaceRegistry.Create<IEngineMounter>(s_Engine);
                 s_Whole.Mount(s_Path, true, s_Engine).GetAwaiter().GetResult();
                 return s_Whole;
-            }).Mounter.Copy();
+            });
+            var s_Mounter = s_Game.Copy();
             var s_Id = p_Base.RegisterMounter(s_Mounter);
             var s_Folder = Directory.CreateTempSubdirectory("rime_level_");
 
@@ -71,7 +73,8 @@ namespace RimeLib.Cmd.Commands.Game
                     // As they are mounted, so that they are not compressed a second time.
                     Beside = p_Catalog == null ? null : (s_Chunks.GetSbName(), s_Chunks.GetChunks().Keys.ToDictionary(p_C => p_C, p_C => (IChunkObject)MountedTextures.WholeChunk(s_Mounter, p_C))),
                 };
-                var s_Steps = Steps(s_Report, s_Prefabs, s_Ground, s_Assets, s_Id, s_Engine, p_Output, p_Request.AllAnimations).Append(s_Build).ToList();
+                var s_Steps = Steps(s_Report, s_Prefabs, s_Ground, s_Assets, s_Id, s_Engine, p_Output, p_Request.AllAnimations)
+                    .Concat(p_Checked ? [new CheckLevelCommand { Level = s_Report.Level, GameId = s_GameId }] : Array.Empty<Command>()).Append(s_Build).ToList();
                 using var s_Cache = PartitionCache.Begin();
                 RunSteps(p_Base, s_Steps, p_Writer, p_Progress.Part(c_Parts, 1));
                 var s_Superbundles = (p_Catalog == null ? s_Build.Written.Concat(s_Report.Superbundles.Skip(1)) : s_Build.Written).ToArray();

@@ -21,6 +21,9 @@ namespace RimeLib.Cmd.Commands.SbBuilding
         [CommandArgument(Description = "The level, e.g. Levels/MP_Example/MP_Example: its bundle is loaded with each of its sub-worlds'.")]
         public string? Level { get; set; }
 
+        [CommandArgument(Description = "The id of the game without the level, when the superbundle's game has parts of the level mounted too: what that one has would count as the game's own.", Optional = true)]
+        public int GameId { get; set; }
+
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
         {
             var s_Sb = (SbBuildingContext)p_Context;
@@ -29,6 +32,14 @@ namespace RimeLib.Cmd.Commands.SbBuilding
                 p_Writer.WriteLine("No game of the superbundle's engine is mounted.");
                 return false;
             }
+
+            IEngineMounter? s_Plain = null;
+            if (GameId != 0 && !((BaseContext)s_Sb.Parent!).TryGetMounterById(GameId, out s_Plain))
+            {
+                p_Writer.WriteLine($"No game with id '{GameId}' is mounted.");
+                return false;
+            }
+            s_Plain ??= s_Game;
 
             var s_Bundles = s_Sb.GetBundles().Values.ToDictionary(p_B => p_B.BundleName[(p_B.BundleName.IndexOf('/') + 1)..], StringComparer.OrdinalIgnoreCase);
             if (string.IsNullOrWhiteSpace(Level) || !s_Bundles.TryGetValue(Level, out var s_Level))
@@ -46,7 +57,7 @@ namespace RimeLib.Cmd.Commands.SbBuilding
             var s_Main = Read(s_Level);
             var s_Chunks = s_Bundles.Values.SelectMany(p_B => p_B.Chunks).DistinctBy(p_C => p_C.Key).ToDictionary();
             byte[]? Chunk(GUID p_Id) => s_Chunks.TryGetValue(p_Id, out var s_Chunk) ? s_Chunk.ReadAll() : s_Game.TryGetChunk(p_Id, out var s_Mounted) ? s_Mounted.Whole().ReadAll() : null;
-            var s_Faults = new LevelCheck(s_Game, s_Sb.Partitions.Reader).Faults(s_Main, s_Worlds).Concat(new LevelDrawCheck(s_Game).Faults([s_Main, .. s_Worlds], Chunk)).ToList();
+            var s_Faults = new LevelCheck(s_Plain, s_Sb.Partitions.Reader).Faults(s_Main, s_Worlds).Concat(new LevelDrawCheck(s_Plain).Faults([s_Main, .. s_Worlds], Chunk)).ToList();
             foreach (var s_Fault in s_Faults)
                 p_Writer.WriteLine($"  FAULT {s_Fault}");
             p_Writer.WriteLine(s_Faults.Count == 0 ? $"'{Level}' has what the game takes from it unchecked, and is drawn as it can." : $"'{Level}' has {s_Faults.Count} fault(s) the game would crash with or draw it wrong for.");

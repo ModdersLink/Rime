@@ -133,10 +133,14 @@ namespace RimeLib.Cmd
 
             foreach (var (s_List, s_Entry) in NetworkedObjects.Of(m_Registry, p_Bundle.Partitions, p_Level?.Partitions ?? [], p_Resolve, p_P => InGame(p_P.PartitionGuid) == null))
             {
-                if (p_Placed.Contains(NetworkedObjects.Key(s_Entry)) && s_Listed.Add($"{s_List} {NetworkedObjects.Key(s_Entry)}"))
+                if (p_Placed.Contains(NetworkedObjects.Key(s_Entry)) && !SpawnsEffect(p_Resolve(s_Entry), p_Resolve) && s_Listed.Add($"{s_List} {NetworkedObjects.Key(s_Entry)}"))
                     p_Faults.Add($"NETWORK {p_Name(s_Entry)} is in no {s_List}: the server would send it without an id");
             }
         }
+
+        /// <summary>Whether an object is the place of an effect, which each client plays by itself: the game's own breakable objects have thousands, and no registry lists one.</summary>
+        private static bool SpawnsEffect(DataContainerBase? p_Object, Func<CtrRefBase, DataContainerBase?> p_Resolve) =>
+            p_Object?.GetType().GetProperty("Blueprint")?.GetValue(p_Object) is CtrRefBase s_Blueprint && p_Resolve(s_Blueprint)?.GetType().Name == "EffectBlueprint";
 
         private void CheckResources(Bundle p_Bundle, Bundle? p_Level, List<string> p_Faults)
         {

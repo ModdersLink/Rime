@@ -69,6 +69,34 @@ public class LevelCheckTest
         Assert.Contains("EntityRegistry[0]", Assert.Single(Faults(s_Main, s_Sub)));
     }
 
+    /// <summary>A lamp that breaks into another object and sparks: the server sends the object, and each client plays the sparks.</summary>
+    [Fact]
+    public void AnEffectThatABreakingObjectSpawnsIsInNoRegistry()
+    {
+        var s_Bulb = Partition("objects/bulb", new ObjectBlueprint { Name = "objects/bulb" });
+        var s_Sparks = Partition("fx/sparks", new EffectBlueprint { Name = "fx/sparks" });
+        var (s_Object, s_Effect) = (new ReferenceObjectData { Blueprint = To<Blueprint>(s_Bulb) }, new ReferenceObjectData { Blueprint = To<Blueprint>(s_Sparks) });
+        var s_State = new HealthStateData();
+        var s_Lamp = Partition("objects/lamp", new ObjectBlueprint { Name = "objects/lamp" }, s_State, s_Object, s_Effect);
+        s_State.Objects.AddRange([To<GameObjectData>(s_Lamp, s_Object), To<GameObjectData>(s_Lamp, s_Effect)]);
+        var s_Part = new PartComponentData();
+        s_Part.HealthStates.Add(To<HealthStateData>(s_Lamp, s_State));
+        var s_Model = new StaticModelEntityData();
+        foreach (var s_Instance in new DataContainer[] { s_Part, s_Model })
+            (s_Instance.InstanceId, s_Instance.Partition) = (new DataContainerId.Guid(new GUID(Guid.NewGuid())), s_Lamp);
+        ((RimeLib.Serialization.Frostbite2_0.Ebx.DatabasePartition)s_Lamp).InstanceMap.Add(((DataContainerId.Guid)s_Part.InstanceId).Id, s_Part);
+        ((RimeLib.Serialization.Frostbite2_0.Ebx.DatabasePartition)s_Lamp).InstanceMap.Add(((DataContainerId.Guid)s_Model.InstanceId).Id, s_Model);
+        s_Model.Components.Add(To<GameObjectData>(s_Lamp, s_Part));
+        ((ObjectBlueprint)s_Lamp.PrimaryInstance).Object = To<GameObjectData>(s_Lamp, s_Model);
+
+        var s_World = new LevelData { Name = "levels/yard/yard" };
+        var s_Placed = new ReferenceObjectData { Blueprint = To<Blueprint>(s_Lamp) };
+        var s_Level = Partition("levels/yard/yard", s_World, s_Placed, new RegistryContainer());
+        s_World.Objects.Add(To<GameObjectData>(s_Level, s_Placed));
+
+        Assert.Contains($"{s_Object.InstanceId} is in no EntityRegistry", Assert.Single(Faults(Bundle("yard", [s_Level, s_Lamp, s_Bulb, s_Sparks]))));
+    }
+
     /// <summary>Collision that no bundle loaded with it has: what stands on it would start without.</summary>
     [Fact]
     public void FindsAnAssetWithoutItsResource()

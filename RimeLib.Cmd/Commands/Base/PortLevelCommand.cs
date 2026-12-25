@@ -206,7 +206,7 @@ namespace RimeLib.Cmd.Commands.Base
                 Modes = [s_Mode],
                 AllAnimations = AllAnimations,
                 Import = s_Level,
-            }, Superbundles, p_Writer, p_Progress.Part(c_Read, 1), Given(Catalog));
+            }, Superbundles, p_Writer, p_Progress.Part(c_Read, 1), Given(Catalog), p_Checked: true);
             foreach (var s_Warning in s_Report.Warnings)
                 p_Writer.WriteLine($"Warning: {s_Warning}");
             WriteMod(s_Reader.Game, s_Report.Level!, s_Mode, s_Report.Superbundles, p_Writer);
