@@ -3,7 +3,6 @@
 #extension GL_EXT_buffer_reference_uvec2 : require
 #extension GL_EXT_scalar_block_layout : require
 
-layout(buffer_reference, scalar) readonly buffer Pairs { vec2 at[]; };
 layout(buffer_reference, scalar) readonly buffer Vectors { vec3 at[]; };
 layout(buffer_reference, scalar) buffer Integers { uint at[]; };
 layout(buffer_reference, scalar) buffer Floats { float at[]; };
@@ -44,7 +43,6 @@ layout(buffer_reference, scalar) readonly buffer Data
     Vectors suns;
     Vectors skyDirections;
     Vectors points;
-    Pairs turns;      // two random numbers for each probe
     Integers paths;   // what each path of a batch found, see probe.glsl
     Floats results;
     Integers met;     // a bit for each placement that the paths of a probe meet
@@ -86,12 +84,31 @@ uint Hash(uint value)
     return (word >> 22u) ^ word;
 }
 
+// From 0 to 1
+float ToNumber(uint hash)
+{
+    return float(hash >> 8) / 16777216.0;
+}
+
+// The start of the random numbers for a place, see LightPath.cs
+uint Seed(vec3 place)
+{
+    uvec3 bits = floatBitsToUint(place);
+    return Hash(Hash(Hash(bits.x) ^ bits.y) ^ bits.z);
+}
+
 uint g_Random;
 
 float Random()
 {
     g_Random = Hash(g_Random);
-    return float(g_Random >> 8) / 16777216.0;
+    return ToNumber(g_Random);
+}
+
+// HoleNumber of LightPath.cs, for the ray of the last random number
+float HoleNumber(uint triangle, uint placement)
+{
+    return ToNumber(Hash(Hash(g_Random ^ triangle) ^ placement));
 }
 
 // The placements that GpuScene.cs shows and hides.
@@ -123,6 +140,7 @@ void NoteHidden(vec3 origin, vec3 direction, float distance)
 // The shadow map of the sun has only what looks to the sun, so a ray to the sun ends only at backs.
 bool Follow(vec3 origin, vec3 direction, float distance, uint flags, bool isToSun)
 {
+    g_Random = Hash(g_Random);
     rayQueryInitializeEXT(g_Query, accelerationStructureEXT(data.tree), flags, c_Shown, origin, 0.0, direction, distance);
 
     while (rayQueryProceedEXT(g_Query))
@@ -132,7 +150,7 @@ bool Follow(vec3 origin, vec3 direction, float distance, uint flags, bool isToSu
         bool isFront = rayQueryGetIntersectionFrontFaceEXT(g_Query, false);
         bool isNotDrawn = isToSun && (material.castsShadow == 0 || (isFront && material.isDoubleSided == 0));
 
-        if (!isNotDrawn && Random() >= material.openShare)
+        if (!isNotDrawn && HoleNumber(triangle, rayQueryGetIntersectionInstanceIdEXT(g_Query, false)) >= material.openShare)
             rayQueryConfirmIntersectionEXT(g_Query);
 
 #ifdef NOTES_PLACEMENTS

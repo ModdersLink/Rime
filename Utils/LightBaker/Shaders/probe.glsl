@@ -23,7 +23,8 @@ vec3 SphereDirection(float height, float turn)
 // The first direction of a path of a probe.
 vec3 ProbeDirection(uint probe, uint ray)
 {
-    vec2 turn = data.turns.at[probe];
+    uint seed = Seed(data.points.at[probe]);
+    vec2 turn = vec2(ToNumber(Hash(seed + 1)), ToNumber(Hash(seed + 2)));
     return SphereDirection((float(ray) + turn.y) / float(data.rays), fract(float(ray) * 0.61803399) + turn.x);
 }
 

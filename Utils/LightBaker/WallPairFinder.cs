@@ -53,7 +53,7 @@ public sealed class WallPairFinder(Scene p_Scene, HashSet<int> p_Hidden, Wall[] 
 
         Parallel.For(0, p_Probes.Length, new ParallelOptions { MaxDegreeOfParallelism = p_Threads }, i =>
         {
-            var s_Light = FollowPaths(s_Rays, p_Probes[i].Position, new Random(i));
+            var s_Light = FollowPaths(s_Rays, p_Probes[i].Position);
             foreach (var ((a, b), s_OfPair) in s_Light)
             {
                 if (b < 0)
@@ -88,10 +88,11 @@ public sealed class WallPairFinder(Scene p_Scene, HashSet<int> p_Hidden, Wall[] 
     }
 
     /// <summary>The brightness at each time that comes to a probe through one or two walls, by <see cref="PassedWalls.Key"/>.</summary>
-    private Dictionary<(int, int), float[]> FollowPaths(EmbreeScene p_Rays, Vector3 p_Probe, Random p_Random)
+    private Dictionary<(int, int), float[]> FollowPaths(EmbreeScene p_Rays, Vector3 p_Probe)
     {
+        var s_Random = new Random((int)LightPath.Seed(p_Probe));
         var s_Result = new Dictionary<(int, int), float[]>();
-        var s_Turn = LightPath.Turn(p_Random);
+        var s_Turn = LightPath.Turn(p_Probe);
         var s_Factor = LightPath.Scale(false).W / c_Rays;
 
         for (var i = 0; i < c_Rays; ++i)
@@ -99,7 +100,7 @@ public sealed class WallPairFinder(Scene p_Scene, HashSet<int> p_Hidden, Wall[] 
             var s_Passed = new PassedWalls();
             var s_Weight = Vector3.One;
             var s_Direction = LightPath.SphereDirection((i + s_Turn.Y) / c_Rays, i * 0.61803399f + s_Turn.X);
-            var s_IsHit = Trace(p_Rays, p_Probe, s_Direction, false, p_Random, ref s_Passed, out var s_Hit);
+            var s_IsHit = Trace(p_Rays, p_Probe, s_Direction, false, s_Random, ref s_Passed, out var s_Hit);
 
             for (var s_Bounce = 0; s_IsHit && s_Bounce < c_Bounces; ++s_Bounce)
             {
@@ -110,12 +111,12 @@ public sealed class WallPairFinder(Scene p_Scene, HashSet<int> p_Hidden, Wall[] 
                 {
                     var s_Cosine = Vector3.Dot(s_Hit.Normal, m_Times[t].ToSun);
                     var s_PassedToSun = s_Passed;
-                    if (s_Cosine > 0.0f && !Trace(p_Rays, s_Origin, m_Times[t].ToSun, true, p_Random, ref s_PassedToSun, out _))
+                    if (s_Cosine > 0.0f && !Trace(p_Rays, s_Origin, m_Times[t].ToSun, true, s_Random, ref s_PassedToSun, out _))
                         Add(s_PassedToSun, t, s_Weight * s_Cosine * m_Times[t].Sun);
                 }
 
-                s_Direction = LightPath.CosineDirection(s_Hit.Normal, p_Random);
-                s_IsHit = Trace(p_Rays, s_Origin, s_Direction, false, p_Random, ref s_Passed, out s_Hit);
+                s_Direction = LightPath.CosineDirection(s_Hit.Normal, s_Random);
+                s_IsHit = Trace(p_Rays, s_Origin, s_Direction, false, s_Random, ref s_Passed, out s_Hit);
                 if (s_Passed.AreTooMany)
                     break;
             }

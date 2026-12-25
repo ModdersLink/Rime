@@ -70,8 +70,7 @@ void main()
 
     uint probe = start + i / data.rays;
     uint ray = i % data.rays;
-    uint seed = data.isSurface != 0 ? probe : floatBitsToUint(data.turns.at[probe].x);
-    g_Random = Hash(Hash(seed) + ray);
+    g_Random = Hash(Seed(data.points.at[data.isSurface != 0 ? probe * 2 : probe]) + ray);
 
 #ifdef NOTES_PLACEMENTS
     g_ProbeInBatch = i / data.rays;

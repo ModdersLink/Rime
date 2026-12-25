@@ -30,10 +30,12 @@ public sealed class PlaceSampler(Scene p_Scene, EmbreeScene p_Rays, int p_Thread
 
         Parallel.For(0, PieceCount, new ParallelOptions { MaxDegreeOfParallelism = p_Threads }, i =>
         {
-            var s_Random = new Random(i);
-            s_Found[i] = FindInPiece(i, c_PlacesPerSquareMetre, (_, _) => true, s_Random).Where(p_Place =>
-                (p_Rooms.Cells.Contains(p_Rooms.GetCellOfSurface(p_Place.Position, p_Place.Normal)) || s_Random.NextSingle() < c_ShareUnderSky || IsUnderRoof(p_Place.Position, p_Place.Normal, s_Random)) &&
-                IsVisible(p_Place.Position, p_Place.Normal, c_MostBacks, c_SmallestSpace, s_Random)).ToArray();
+            s_Found[i] = FindInPiece(i, c_PlacesPerSquareMetre, (_, _) => true, new Random(i)).Where(p_Place =>
+            {
+                var s_Random = new Random((int)LightPath.Seed(p_Place.Position));
+                return (p_Rooms.Cells.Contains(p_Rooms.GetCellOfSurface(p_Place.Position, p_Place.Normal)) || s_Random.NextSingle() < c_ShareUnderSky || IsUnderRoof(p_Place.Position, p_Place.Normal, s_Random)) &&
+                       IsVisible(p_Place.Position, p_Place.Normal, c_MostBacks, c_SmallestSpace, s_Random);
+            }).ToArray();
         });
 
         // Without the pool that a collection expression leaves behind
@@ -51,9 +53,9 @@ public sealed class PlaceSampler(Scene p_Scene, EmbreeScene p_Rays, int p_Thread
         const int c_RaysPerPlace = 64;
         const float c_SmallestDistance = 0.3f;
 
-        return p_Rooms.Cells.Order().AsParallel().AsOrdered().WithDegreeOfParallelism(p_Threads).SelectMany((p_Cell, i) =>
+        return p_Rooms.Cells.Order().AsParallel().AsOrdered().WithDegreeOfParallelism(p_Threads).SelectMany(p_Cell =>
         {
-            var s_Random = new Random(i);
+            var s_Random = new Random((int)LightPath.Seed(p_Cell.ToVector()));
             return Enumerable.Range(0, c_PlacesPerCell)
                 .Select(_ => (Position: (p_Cell.ToVector() + new Vector3(s_Random.NextSingle(), s_Random.NextSingle(), s_Random.NextSingle())) * p_Rooms.CellSize, Normal: FindDirection(s_Random)))
                 .Where(p_Place => Enumerable.Range(0, c_RaysPerPlace).All(_ =>
@@ -192,7 +194,7 @@ public sealed class PlaceSampler(Scene p_Scene, EmbreeScene p_Rays, int p_Thread
     public static Vector3 FindDirection(Random p_Random)
     {
         var s_Height = p_Random.NextSingle() * 2.0f - 1.0f;
-        var (s_Sin, s_Cos) = MathF.SinCos(p_Random.NextSingle() * MathF.Tau);
+        var (s_Sin, s_Cos) = LightPath.SinCos(p_Random.NextSingle());
         var s_Radius = MathF.Sqrt(1.0f - s_Height * s_Height);
         return new Vector3(s_Cos * s_Radius, s_Height, s_Sin * s_Radius);
     }

@@ -157,7 +157,7 @@ public sealed class WallBaker
     private T[] BakeProbes<T>(int[] p_Probes, IReadOnlySet<int> p_Hidden, Func<GridLight, T> p_Select)
     {
         m_Baker.SetHidden(p_Hidden);
-        return [.. m_Baker.Bake(Array.ConvertAll(p_Probes, i => m_Probes[i].Position), false, p_Probes)
+        return [.. m_Baker.Bake(Array.ConvertAll(p_Probes, i => m_Probes[i].Position), false)
             .SelectMany(p_Batch => p_Batch.AsParallel().AsOrdered().WithDegreeOfParallelism(m_Threads).Select(p_Parts => p_Select(new GridLight(p_Parts))).ToArray())];
     }
 
@@ -209,7 +209,7 @@ public sealed class WallBaker
             .Where(i => p_CanChange(i) && FindNear(m_Probes[i].Position).Length > 0).ToArray();
         m_Baker.SetHidden(m_Scene.Hidden);
 
-        foreach (var s_Batch in m_Baker.FindPlacements(Array.ConvertAll(s_Probes, i => m_Probes[i].Position), s_Probes))
+        foreach (var s_Batch in m_Baker.FindPlacements(Array.ConvertAll(s_Probes, i => m_Probes[i].Position)))
         {
             var s_Found = s_Batch.AsParallel().WithDegreeOfParallelism(m_Threads).SelectMany(p_Point => FindNear(m_Probes[s_Probes[p_Point.Number]].Position)
                 .Where(p_Wall => s_Changing[p_Wall.Group].Any(i => (p_Point.Met[i / 32] >> i % 32 & 1) != 0))

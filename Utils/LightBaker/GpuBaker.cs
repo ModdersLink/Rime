@@ -20,7 +20,6 @@ public sealed class GpuBaker : ILightBaker
         public ulong Suns;
         public ulong SkyDirections;
         public ulong Points;
-        public ulong Turns;
         public ulong Paths;
         public ulong Results;
         public ulong Met;
@@ -55,8 +54,6 @@ public sealed class GpuBaker : ILightBaker
     /// <summary>The numbers of one batch.</summary>
     private float[] m_Numbers;
     private ProbeParts[] m_Parts;
-    /// <summary>For each seed what <see cref="LightPath.Turn"/> gives. The walls need the same ones millions of times.</summary>
-    private Vector2[] m_Turns = [];
 
     public GpuBaker(Gpu p_Gpu, Scene p_Scene, Vector3[] p_SunDirections, BakeSettings p_Settings)
     {
@@ -134,11 +131,8 @@ public sealed class GpuBaker : ILightBaker
         return s_Hits;
     }
 
-    public IEnumerable<IReadOnlyList<ProbeParts>> Bake(Vector3[] p_Points, bool p_AreSurfaces) => Bake(p_Points, p_AreSurfaces, null);
-
     /// <summary>Bakes while the results are read, so that only one batch of them is in memory.</summary>
-    /// <param name="p_Seeds">A number for each point. The same number gives the same paths.</param>
-    public IEnumerable<IReadOnlyList<ProbeParts>> Bake(Vector3[] p_Points, bool p_AreSurfaces, int[]? p_Seeds)
+    public IEnumerable<IReadOnlyList<ProbeParts>> Bake(Vector3[] p_Points, bool p_AreSurfaces)
     {
         var s_Count = p_AreSurfaces ? p_Points.Length / 2 : p_Points.Length;
         var s_BatchSize = Math.Min(s_Count, m_Parts.Length);
@@ -147,14 +141,11 @@ public sealed class GpuBaker : ILightBaker
         var s_Runs = 1 + ProbeParts.SkyDirections.Length + m_Data.SunCount + 1;
 
         var s_PointBuffer = m_Gpu.Upload<Vector3>(p_Points);
-        // collect.comp reads a turn for surfaces too, but it does not count
-        var s_TurnBuffer = m_Gpu.Upload<Vector2>(p_AreSurfaces ? new Vector2[s_Count] : FindTurns(p_Seeds ?? [.. Enumerable.Range(0, s_Count)]));
         var s_PathBuffer = CreatePathBuffer(s_BatchSize);
         var s_ResultBuffer = m_Gpu.CreateBuffer((ulong)m_Numbers.Length * sizeof(float));
         var s_DataBuffer = m_Gpu.Upload<Data>([m_Data with
         {
             Points = s_PointBuffer.Address,
-            Turns = s_TurnBuffer.Address,
             Paths = s_PathBuffer.Address,
             Results = s_ResultBuffer.Address,
             Scale = LightPath.Scale(p_AreSurfaces),
@@ -174,7 +165,7 @@ public sealed class GpuBaker : ILightBaker
         }
         finally
         {
-            foreach (var s_Buffer in new[] { s_PointBuffer, s_TurnBuffer, s_PathBuffer, s_ResultBuffer, s_DataBuffer })
+            foreach (var s_Buffer in new[] { s_PointBuffer, s_PathBuffer, s_ResultBuffer, s_DataBuffer })
                 m_Gpu.Destroy(s_Buffer);
         }
     }
@@ -183,21 +174,18 @@ public sealed class GpuBaker : ILightBaker
     /// Follows the paths of a bake and finds which placements they meet, also hidden ones. The light of a point changes only if one
     /// of them goes or comes.
     /// </summary>
-    /// <param name="p_Seeds">As for the bake.</param>
     /// <returns>In batches the number of each point and a bit for each placement. The next batch overwrites the bits.</returns>
-    public IEnumerable<IEnumerable<(int Number, ArraySegment<uint> Met)>> FindPlacements(Vector3[] p_Points, int[] p_Seeds)
+    public IEnumerable<IEnumerable<(int Number, ArraySegment<uint> Met)>> FindPlacements(Vector3[] p_Points)
     {
         var s_Size = (m_Triangles.PlacementCount + 31) / 32;
         var s_BatchSize = Math.Min(p_Points.Length, m_Parts.Length);
         var s_Met = new uint[s_BatchSize * s_Size];
         var s_PointBuffer = m_Gpu.Upload<Vector3>(p_Points);
-        var s_TurnBuffer = m_Gpu.Upload<Vector2>(FindTurns(p_Seeds));
         var s_PathBuffer = CreatePathBuffer(s_BatchSize);
         var s_MetBuffer = m_Gpu.CreateBuffer((ulong)s_Met.Length * sizeof(uint));
         var s_DataBuffer = m_Gpu.Upload<Data>([m_Data with
         {
             Points = s_PointBuffer.Address,
-            Turns = s_TurnBuffer.Address,
             Paths = s_PathBuffer.Address,
             Scale = LightPath.Scale(false),
             Met = s_MetBuffer.Address,
@@ -217,22 +205,12 @@ public sealed class GpuBaker : ILightBaker
         }
         finally
         {
-            foreach (var s_Buffer in new[] { s_PointBuffer, s_TurnBuffer, s_PathBuffer, s_MetBuffer, s_DataBuffer })
+            foreach (var s_Buffer in new[] { s_PointBuffer, s_PathBuffer, s_MetBuffer, s_DataBuffer })
                 m_Gpu.Destroy(s_Buffer);
         }
     }
 
     private GpuBuffer CreatePathBuffer(int p_Points) => m_Gpu.CreateBuffer((ulong)p_Points * (ulong)m_Data.Rays * (ulong)(m_Data.SunCount + 3) * sizeof(uint));
-
-    private Vector2[] FindTurns(int[] p_Seeds)
-    {
-        var s_Known = m_Turns.Length;
-        Array.Resize(ref m_Turns, Math.Max(s_Known, p_Seeds.DefaultIfEmpty(-1).Max() + 1));
-        for (var i = s_Known; i < m_Turns.Length; ++i)
-            m_Turns[i] = LightPath.Turn(new Random(i));
-
-        return Array.ConvertAll(p_Seeds, i => m_Turns[i]);
-    }
 
     public void Dispose()
     {

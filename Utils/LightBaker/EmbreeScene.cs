@@ -17,7 +17,7 @@ public sealed unsafe class EmbreeScene : IDisposable
 
     // The query of this thread, for the filter that Embree calls
     [ThreadStatic] private static EmbreeScene? t_Scene;
-    [ThreadStatic] private static Random? t_Random;
+    [ThreadStatic] private static uint? t_Ray;
     [ThreadStatic] private static Vector3 t_Direction;
     [ThreadStatic] private static bool t_IsToSun;
 
@@ -111,7 +111,7 @@ public sealed unsafe class EmbreeScene : IDisposable
 
     public bool Follow(Vector3 p_Origin, Vector3 p_Direction, float p_Distance, bool p_IsToSun, Random? p_Random, out SurfaceHit p_Hit)
     {
-        (t_Scene, t_Random, t_Direction, t_IsToSun) = (this, p_Random, p_Direction, p_IsToSun);
+        (t_Scene, t_Ray, t_Direction, t_IsToSun) = (this, (uint?)p_Random?.Next(), p_Direction, p_IsToSun);
 
         var s_Memory = stackalloc byte[sizeof(Embree.RayHit) + 16];
         var s_Ray = Prepare(s_Memory, p_Origin, p_Direction, p_Distance);
@@ -148,7 +148,8 @@ public sealed unsafe class EmbreeScene : IDisposable
         var s_Material = s_Scene.m_Materials[s_Index];
 
         var s_IsNotDrawn = t_IsToSun && (!s_Material.CastsShadow || (!s_Material.IsDoubleSided && Vector3.Dot(s_Normal, t_Direction) <= 0.0f));
-        if (s_IsNotDrawn || s_Material.OpenShare > (t_Random?.NextSingle() ?? 0.5f))
+        var s_Number = t_Ray is { } s_Ray ? LightPath.HoleNumber(s_Ray, s_Hit->Triangle, p_Arguments->Context->Instance) : 0.5f;
+        if (s_IsNotDrawn || s_Material.OpenShare > s_Number)
             *p_Arguments->Valid = 0;
     }
 

@@ -51,9 +51,9 @@ public sealed class EmbreeBaker(Scene p_Scene, Vector3[] p_SunDirections, BakeSe
             Parallel.For(s_Start, s_End, m_Parallel, i =>
             {
                 if (p_AreSurfaces)
-                    Bake(s_Parts[i - s_Start], p_Points[i * 2], p_Points[i * 2 + 1], new Random(i));
+                    Bake(s_Parts[i - s_Start], p_Points[i * 2], p_Points[i * 2 + 1]);
                 else
-                    Bake(s_Parts[i - s_Start], p_Points[i], null, new Random(i));
+                    Bake(s_Parts[i - s_Start], p_Points[i], null);
             });
             yield return new ArraySegment<ProbeParts>(s_Parts, 0, s_End - s_Start);
         }
@@ -62,20 +62,21 @@ public sealed class EmbreeBaker(Scene p_Scene, Vector3[] p_SunDirections, BakeSe
     public void Dispose() => m_Triangles.Dispose();
 
     /// <param name="p_Normal">Null for a probe.</param>
-    private void Bake(ProbeParts p_Parts, Vector3 p_Position, Vector3? p_Normal, Random p_Random)
+    private void Bake(ProbeParts p_Parts, Vector3 p_Position, Vector3? p_Normal)
     {
+        var s_Random = new Random((int)LightPath.Seed(p_Position));
         var s_Origin = p_Position + (p_Normal ?? Vector3.Zero) * LightPath.SurfaceOffset;
-        var s_Turn = p_Normal == null ? LightPath.Turn(p_Random) : default;
+        var s_Turn = p_Normal == null ? LightPath.Turn(p_Position) : default;
         var s_Scale = LightPath.Scale(p_Normal != null);
 
         for (var i = 0; i < p_Settings.Rays; ++i)
         {
             var s_Direction = p_Normal is { } s_Normal
-                ? LightPath.CosineDirection(s_Normal, p_Random)
+                ? LightPath.CosineDirection(s_Normal, s_Random)
                 : LightPath.SphereDirection((i + s_Turn.Y) / p_Settings.Rays, i * 0.61803399f + s_Turn.X);
             var s_Basis = new Vector4(s_Direction, 1.0f) * s_Scale;
 
-            if (!m_Triangles.Trace(s_Origin, s_Direction, out var s_Hit, p_Random))
+            if (!m_Triangles.Trace(s_Origin, s_Direction, out var s_Hit, s_Random))
             {
                 p_Parts.SkyDirect[SkyIndex(s_Direction)] += s_Basis;
                 continue;
@@ -84,7 +85,7 @@ public sealed class EmbreeBaker(Scene p_Scene, Vector3[] p_SunDirections, BakeSe
             if (s_Hit.IsBackFace)
                 p_Parts.BackFaces += 1.0f;
 
-            FollowPath(p_Parts, s_Basis, s_Hit, p_Random);
+            FollowPath(p_Parts, s_Basis, s_Hit, s_Random);
         }
 
         foreach (ref var s_Number in p_Parts.Numbers)
