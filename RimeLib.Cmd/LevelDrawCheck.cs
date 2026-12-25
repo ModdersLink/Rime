@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Numerics;
 using RimeLib.Content.Building;
 using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
@@ -11,6 +12,7 @@ using RimeLib.IO;
 using RimeLib.Serialization;
 using RimeLib.Terrain.Resources;
 using RimeLib.Texture.Images;
+using RimeLib.Toolkit.Authoring;
 
 namespace RimeLib.Cmd
 {
@@ -33,7 +35,8 @@ namespace RimeLib.Cmd
         /// <summary>What is wrong with a level, a line for each fault.</summary>
         /// <param name="p_Bundles">The level's bundle and its sub-worlds'.</param>
         /// <param name="p_Chunk">The data of a chunk.</param>
-        public IEnumerable<string> Faults(IReadOnlyList<LevelCheck.Bundle> p_Bundles, Func<GUID, byte[]?> p_Chunk)
+        /// <param name="p_Exposure">That of the source, for a level that is made from another engine's.</param>
+        public IEnumerable<string> Faults(IReadOnlyList<LevelCheck.Bundle> p_Bundles, Func<GUID, byte[]?> p_Chunk, ImportedExposure? p_Exposure = null)
         {
             var s_Engine = p_Game.GetEngineType();
             var s_Resources = new Dictionary<string, Func<(byte[] Data, byte[]? Meta)>>();
@@ -61,6 +64,12 @@ namespace RimeLib.Cmd
             if (!s_Components.Contains("OutdoorLightComponentData"))
                 yield return "LIGHT no environment of the level has a sun: it would be drawn in the light the game starts with";
 
+            if (p_Exposure != null && !s_Components["TonemapComponentData"].Any(p_C => p_Exposure.Equals(Exposure(p_C!))))
+            {
+                var s_Has = s_Components["TonemapComponentData"].Select(p_C => Exposure(p_C!)?.ToString()).DefaultIfEmpty("none");
+                yield return $"EXPOSURE {string.Join(", ", s_Has)} is not that of the source, {p_Exposure}: it would be too bright or too dark";
+            }
+
             foreach (var s_Texture in s_Components["ColorCorrectionComponentData"].Select(p_C => p_C!.GetType().GetProperty("ColorGradingTexture")?.GetValue(p_C)).OfType<CtrRefBase>().Where(p_R => !p_R.IsNull())
                          .Select(p_R => s_Own.Find(p_P => p_P.PartitionGuid.Equals(p_R.PartitionGuid))?.Name.ToLowerInvariant()).OfType<string>().Distinct().Order(StringComparer.Ordinal))
             {
@@ -69,6 +78,17 @@ namespace RimeLib.Cmd
                 else if (!RunsDarkToBright(s_Texture, s_Read().Data, p_Chunk))
                     yield return $"COLOUR {s_Texture} does not run from dark to bright along its sides: the picture would have false colours";
             }
+        }
+
+        /// <summary>The exposure and the bloom that an environment gives the picture.</summary>
+        internal static ImportedExposure? Exposure(DataContainerBase p_Tonemap)
+        {
+            object? Value(object p_From, string p_Name) => p_From.GetType().GetProperty(p_Name)?.GetValue(p_From);
+            float Number(object p_From, string p_Name) => Value(p_From, p_Name) as float? ?? float.NaN;
+            return Value(p_Tonemap, "BloomScale") is { } s_Bloom
+                ? new ImportedExposure(Number(p_Tonemap, "MiddleGray"), Number(p_Tonemap, "MinExposure"), Number(p_Tonemap, "MaxExposure"), Number(p_Tonemap, "ExposureAdjustTime"),
+                    new Vector3(Number(s_Bloom, "x"), Number(s_Bloom, "y"), Number(s_Bloom, "z")))
+                : null;
         }
 
         /// <summary>The commands a view needs that has all of a terrain's decals and water in it.</summary>
