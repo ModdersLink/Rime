@@ -4,12 +4,13 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using LightBaker;
 
-// LightBaker SCENE OUT [mode=grid] [rays=2048] [bounces=6] [threads=8] [device=TEXT]
+// LightBaker SCENE OUT [mode=grid] [rays=2048] [bounces=6] [threads=8] [device=TEXT] [raytracing=true]
 // SCENE is the file LEVEL.scene of the command export_light_scene. OUT is a folder. It gets the light grid of the level for the game:
 // the table lightgrid.bin, and in the folder chunks its tiles, each with the bytes of its id as name. For each LEVEL-MODE.scene beside SCENE
 // it gets lightgrid-MODE.bin too. Tiles that the objects of the game mode do not change are the same as in the level.
 // required=true: the player cannot turn the grid off.
-// device=cpu uses the processor, device=TEXT the graphics card with TEXT in its name. Without it the first card with ray tracing is used, or the processor.
+// device=cpu uses the processor, device=TEXT the graphics card with TEXT in its name. Without it the first card with ray tracing or own memory is used, or the processor.
+// raytracing=false: no card uses its ray tracing. All work as cards without it, which is slower.
 // The light of walls that break needs a graphics card.
 //
 // The other modes make a file OUT with floats, to look at a scene. points= is a file of three floats each.
@@ -29,7 +30,7 @@ AppDomain.CurrentDomain.UnhandledException += (_, p_Event) =>
 };
 
 var s_Options = args.Skip(2).Select(p_Argument => p_Argument.Split('=', 2)).ToDictionary(p_Pair => p_Pair[0], p_Pair => p_Pair[1]);
-string[] s_Known = ["mode", "rays", "bounces", "threads", "device", "required", "points"];
+string[] s_Known = ["mode", "rays", "bounces", "threads", "device", "raytracing", "required", "points"];
 if (s_Options.Keys.Except(s_Known).FirstOrDefault() is { } s_Unknown)
     throw new ArgumentException($"Unknown option {s_Unknown}");
 
@@ -79,7 +80,7 @@ if (s_Mode == "grid")
 if (s_Mode == "compare")
 {
     if (s_Gpu == null)
-        throw new ArgumentException("mode=compare needs a graphics card with ray tracing");
+        throw new ArgumentException("mode=compare needs a graphics card");
 
     using var s_Rays = new EmbreeScene(s_Scene, s_Threads);
     var s_Grid = new Placer(s_Scene, s_Rays, s_Threads).Place(4.0f, false);
@@ -134,7 +135,7 @@ Gpu? FindGpu(string p_Name)
     if (p_Name == "cpu")
         return null;
 
-    var s_Found = Gpu.Find(p_Name, out var s_Reason);
+    var s_Found = Gpu.Find(p_Name, bool.Parse(Option("raytracing", "true")), out var s_Reason);
     if (s_Found == null && p_Name.Length > 0)
         throw new ArgumentException(s_Reason);
 
@@ -149,7 +150,7 @@ WallFile BakeChanges(LevelBaker p_LevelBaker, ProbeGrid[] p_Grids, LampPart[] p_
     if (s_Gpu == null || s_Full.Walls.Length == 0)
     {
         if (s_Full.Walls.Length > 0)
-            Console.WriteLine($"The light of {s_Full.Walls.Length} walls that break is left out, it needs a graphics card with ray tracing.");
+            Console.WriteLine($"The light of {s_Full.Walls.Length} walls that break is left out, it needs a graphics card.");
 
         var s_Lamps = new WallFile([]);
         p_LevelBaker.BakeBreakableLamps(p_Grids, p_LampParts, s_Lamps);

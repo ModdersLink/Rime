@@ -18,7 +18,7 @@ public sealed class GpuShader(Pipeline p_Pipeline, PipelineLayout p_Layout)
     public int Items { get; set; } = Gpu.FewestItems;
 }
 
-/// <summary>A graphics card with ray tracing, for the compute shaders of this program.</summary>
+/// <summary>A graphics card, for the compute shaders of this program.</summary>
 public sealed unsafe class Gpu : IDisposable
 {
     /// <summary>Constants of scene.glsl.</summary>
@@ -48,15 +48,18 @@ public sealed unsafe class Gpu : IDisposable
 
     public Vk Api { get; }
     public Device Device { get; }
-    public KhrAccelerationStructure Acceleration { get; }
+    public bool HasRayTracing { get; }
+    /// <summary>Only with ray tracing.</summary>
+    public KhrAccelerationStructure Acceleration { get; } = null!;
     public string Name { get; }
     public uint ScratchAlignment { get; }
     public ulong MostAllocated { get; private set; }
     /// <summary>The longest time that the card was busy with one step. Windows resets the driver after 2 s.</summary>
     public TimeSpan LongestSubmit { get; private set; }
 
-    private Gpu(Vk p_Api, Instance p_Instance, PhysicalDevice p_PhysicalDevice, uint p_QueueFamily)
+    private Gpu(Vk p_Api, Instance p_Instance, PhysicalDevice p_PhysicalDevice, uint p_QueueFamily, bool p_HasRayTracing)
     {
+        HasRayTracing = p_HasRayTracing;
         Api = p_Api;
         m_Instance = p_Instance;
         m_PhysicalDevice = p_PhysicalDevice;
@@ -69,8 +72,8 @@ public sealed unsafe class Gpu : IDisposable
 
         Device = CreateDevice(p_QueueFamily);
         Api.GetDeviceQueue(Device, p_QueueFamily, 0, out m_Queue);
-        Api.TryGetDeviceExtension(m_Instance, Device, out KhrAccelerationStructure s_AccelerationApi);
-        Acceleration = s_AccelerationApi;
+        if (HasRayTracing && Api.TryGetDeviceExtension(m_Instance, Device, out KhrAccelerationStructure s_AccelerationApi))
+            Acceleration = s_AccelerationApi;
 
         var s_PoolInfo = new CommandPoolCreateInfo
         {
@@ -100,10 +103,14 @@ public sealed unsafe class Gpu : IDisposable
         m_TransferMemory = s_Memory;
     }
 
-    /// <summary>The first card with ray queries. Null if there is none.</summary>
-    /// <param name="p_Name">A part of the wanted card's name. A driver that computes on the processor is only taken by its name.</param>
+    /// <summary>
+    /// The first card with ray tracing or with own memory. Others are only taken by their name, because the processor beside them can be faster.
+    /// Null if there is none.
+    /// </summary>
+    /// <param name="p_Name">A part of the wanted card's name.</param>
+    /// <param name="p_UseRayTracing">False to use no card's ray tracing.</param>
     /// <param name="p_Reason">Why there is none.</param>
-    public static Gpu? Find(string p_Name, out string p_Reason)
+    public static Gpu? Find(string p_Name, bool p_UseRayTracing, out string p_Reason)
     {
         Vk s_Api;
         Instance s_Instance;
@@ -123,24 +130,38 @@ public sealed unsafe class Gpu : IDisposable
             return null;
         }
 
+        bool HasRayTracing(PhysicalDevice p_Device) => p_UseRayTracing && s_Extensions.All(p_Extension => s_Api.IsDeviceExtensionPresent(p_Device, p_Extension));
+
         var s_Unusable = new List<string>();
-        foreach (var s_Device in s_Api.GetPhysicalDevices(s_Instance).OrderBy(p_Device => s_Api.GetPhysicalDeviceProperties(p_Device).DeviceType != PhysicalDeviceType.DiscreteGpu))
+        foreach (var s_Device in s_Api.GetPhysicalDevices(s_Instance).OrderByDescending(HasRayTracing).ThenBy(p_Device => s_Api.GetPhysicalDeviceProperties(p_Device).DeviceType != PhysicalDeviceType.DiscreteGpu))
         {
             var s_Properties = s_Api.GetPhysicalDeviceProperties(s_Device);
             var s_DeviceName = SilkMarshal.PtrToString((nint)s_Properties.DeviceName) ?? "";
+            var s_HasRayTracing = HasRayTracing(s_Device);
 
             if (s_DeviceName.Contains(p_Name, StringComparison.OrdinalIgnoreCase)
-                && (p_Name.Length > 0 || s_Properties.DeviceType != PhysicalDeviceType.Cpu)
-                && s_Extensions.All(p_Extension => s_Api.IsDeviceExtensionPresent(s_Device, p_Extension))
+                && (p_Name.Length > 0 || s_Properties.DeviceType == PhysicalDeviceType.DiscreteGpu || (s_HasRayTracing && s_Properties.DeviceType != PhysicalDeviceType.Cpu))
+                && HasFeatures(s_Api, s_Device)
                 && FindComputeQueue(s_Api, s_Device) is { } s_QueueFamily)
-                return new Gpu(s_Api, s_Instance, s_Device, s_QueueFamily);
+                return new Gpu(s_Api, s_Instance, s_Device, s_QueueFamily, s_HasRayTracing);
 
             s_Unusable.Add(s_DeviceName);
         }
 
         s_Api.DestroyInstance(s_Instance, null);
-        p_Reason = $"No graphics card with {(p_Name.Length > 0 ? $"\"{p_Name}\" in its name and " : "")}ray tracing by Vulkan. Found: {string.Join(", ", s_Unusable.Distinct().DefaultIfEmpty("none"))}.";
+        p_Reason = $"No graphics card {(p_Name.Length > 0 ? $"with \"{p_Name}\" in its name " : "")}can do the work by Vulkan 1.2. Found: {string.Join(", ", s_Unusable.Distinct().DefaultIfEmpty("none"))}.";
         return null;
+    }
+
+    private static bool HasFeatures(Vk p_Api, PhysicalDevice p_Device)
+    {
+        if (p_Api.GetPhysicalDeviceProperties(p_Device).ApiVersion < Vk.Version12)
+            return false;
+
+        var s_Vulkan12 = new PhysicalDeviceVulkan12Features { SType = StructureType.PhysicalDeviceVulkan12Features };
+        var s_Features = new PhysicalDeviceFeatures2 { SType = StructureType.PhysicalDeviceFeatures2, PNext = &s_Vulkan12 };
+        p_Api.GetPhysicalDeviceFeatures2(p_Device, &s_Features);
+        return s_Vulkan12.BufferDeviceAddress && s_Vulkan12.ScalarBlockLayout;
     }
 
     private static uint? FindComputeQueue(Vk p_Api, PhysicalDevice p_Device)
@@ -171,7 +192,7 @@ public sealed unsafe class Gpu : IDisposable
         var s_Features = new PhysicalDeviceVulkan12Features
         {
             SType = StructureType.PhysicalDeviceVulkan12Features,
-            PNext = &s_Acceleration,
+            PNext = HasRayTracing ? &s_Acceleration : null,
             BufferDeviceAddress = true,
             ScalarBlockLayout = true,
         };
@@ -192,7 +213,7 @@ public sealed unsafe class Gpu : IDisposable
             PNext = &s_Features,
             QueueCreateInfoCount = 1,
             PQueueCreateInfos = &s_QueueInfo,
-            EnabledExtensionCount = (uint)s_Extensions.Length,
+            EnabledExtensionCount = HasRayTracing ? (uint)s_Extensions.Length : 0,
             PpEnabledExtensionNames = s_ExtensionNames,
         };
 
@@ -365,7 +386,8 @@ public sealed unsafe class Gpu : IDisposable
 
     /// <summary>A compute shader from the SPIR-V files in this program.</summary>
     /// <param name="p_Mode">c_Mode of scene.glsl.</param>
-    public GpuShader LoadShader(string p_Name, uint p_Mode = 0)
+    /// <param name="p_StackSize">c_StackSize of walk.glsl.</param>
+    public GpuShader LoadShader(string p_Name, uint p_Mode = 0, uint p_StackSize = 1)
     {
         using var s_Stream = typeof(Gpu).Assembly.GetManifestResourceStream(p_Name) ?? throw new FileNotFoundException(p_Name);
         var s_Code = new byte[s_Stream.Length];
@@ -392,8 +414,9 @@ public sealed unsafe class Gpu : IDisposable
         };
         Api.CreatePipelineLayout(Device, in s_LayoutInfo, null, out var s_Layout).ThrowOnError();
 
-        var s_Constant = new SpecializationMapEntry(0, 0, sizeof(uint));
-        var s_Specialization = new SpecializationInfo(1, &s_Constant, sizeof(uint), &p_Mode);
+        var s_Values = stackalloc uint[] { p_Mode, p_StackSize };
+        var s_Entries = stackalloc SpecializationMapEntry[] { new(0, 0, sizeof(uint)), new(1, sizeof(uint), sizeof(uint)) };
+        var s_Specialization = new SpecializationInfo(2, s_Entries, 2 * sizeof(uint), s_Values);
         var s_EntryPoint = (byte*)SilkMarshal.StringToPtr("main");
         var s_PipelineInfo = new ComputePipelineCreateInfo
         {

@@ -72,6 +72,58 @@ internal static unsafe partial class Embree
     [LibraryImport("embree4")]
     public static partial void rtcOccluded1(nint p_Scene, RayHit* p_Ray, IntersectArguments* p_Arguments);
 
+    public const int BuildQualityMedium = 1;
+
+    [LibraryImport("embree4")]
+    public static partial nint rtcNewBVH(nint p_Device);
+
+    [LibraryImport("embree4")]
+    public static partial void rtcReleaseBVH(nint p_Bvh);
+
+    [LibraryImport("embree4")]
+    public static partial nint rtcBuildBVH(BuildArguments* p_Arguments);
+
+    /// <summary>For the callbacks of <see cref="BuildArguments"/>. The memory lives until the next build.</summary>
+    [LibraryImport("embree4")]
+    public static partial void* rtcThreadLocalAlloc(nint p_Allocator, nuint p_Size, nuint p_Alignment);
+
+    /// <summary>RTCBuildPrimitive. Embree needs it at an address that is a multiple of 32.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct BuildPrimitive
+    {
+        public Vector3 Low;
+        public uint Geometry;
+        public Vector3 High;
+        public uint Number;
+    }
+
+    /// <summary>RTCBuildArguments</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct BuildArguments
+    {
+        public nuint Size;
+        public int Quality;
+        public int Flags;
+        public uint MostChildren;
+        public uint MostDepth;
+        public uint BlockSize;
+        public uint FewestInLeaf;
+        public uint MostInLeaf;
+        public float NodeCost;
+        public float LeafCost;
+        public nint Bvh;
+        public BuildPrimitive* Primitives;
+        public nuint Count;
+        public nuint Capacity;
+        public delegate* unmanaged[Cdecl]<nint, uint, nint, nint> CreateNode;
+        public delegate* unmanaged[Cdecl]<nint, nint*, uint, nint, void> SetChildren;
+        public delegate* unmanaged[Cdecl]<nint, Vector4**, uint, nint, void> SetBounds;
+        public delegate* unmanaged[Cdecl]<nint, BuildPrimitive*, nuint, nint, nint> CreateLeaf;
+        public nint SplitPrimitive;
+        public nint Progress;
+        public nint User;
+    }
+
     /// <summary>RTCRayQueryContext, and behind it what the filter needs</summary>
     public struct QueryContext
     {

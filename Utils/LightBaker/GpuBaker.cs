@@ -53,7 +53,7 @@ public sealed class GpuBaker : ILightBaker
     private const int c_MostSuns = 32;
 
     private readonly Gpu m_Gpu;
-    private readonly GpuScene m_Triangles;
+    private readonly IGpuScene m_Triangles;
     private readonly GpuBuffer m_Materials;
     private GpuBuffer m_Lamps;
     private readonly GpuBuffer m_Suns;
@@ -74,15 +74,15 @@ public sealed class GpuBaker : ILightBaker
             throw new ArgumentException($"The card takes at most {c_MostSuns} sun steps");
 
         m_Gpu = p_Gpu;
-        m_Triangles = new GpuScene(p_Gpu, p_Scene);
+        m_Triangles = p_Gpu.HasRayTracing ? new GpuScene(p_Gpu, p_Scene) : new GpuTreeScene(p_Gpu, p_Scene);
         m_Materials = p_Gpu.Upload<CardMaterial>(p_Scene.Materials.Select(p_Material =>
             new CardMaterial(p_Material.Albedo, p_Material.OpenShare, p_Material.IsDoubleSided ? 1 : 0, p_Material.CastsShadow ? 1 : 0)).ToArray());
         m_Lamps = p_Gpu.Upload<Lamp>(CollectionsMarshal.AsSpan(p_Scene.Lamps));
         m_Suns = p_Gpu.Upload<Vector3>(p_SunDirections);
         m_SkyDirections = p_Gpu.Upload<Vector3>(ProbeParts.SkyDirections);
-        m_Paths = p_Gpu.LoadShader("paths.spv");
-        m_NotingPaths = p_Gpu.LoadShader("paths.spv", c_Notes);
-        m_ChangedPaths = p_Gpu.LoadShader("paths.spv", c_Changes);
+        m_Paths = m_Triangles.LoadShader("paths");
+        m_NotingPaths = m_Triangles.LoadShader("paths", c_Notes);
+        m_ChangedPaths = m_Triangles.LoadShader("paths", c_Changes);
         m_Collect = p_Gpu.LoadShader("collect.spv");
         m_CollectChanges = p_Gpu.LoadShader("collect.spv", c_Changes);
         m_Data = new Data
@@ -121,7 +121,7 @@ public sealed class GpuBaker : ILightBaker
         var s_RayBuffer = m_Gpu.Upload<Vector3>(p_Rays);
         var s_HitBuffer = m_Gpu.CreateBuffer((ulong)s_Hits.Length * sizeof(float));
         var s_DataBuffer = m_Gpu.Upload<Data>([m_Data with { Points = s_RayBuffer.Address, Results = s_HitBuffer.Address }]);
-        var s_Shader = m_Gpu.LoadShader("trace.spv");
+        var s_Shader = m_Triangles.LoadShader("trace");
 
         m_Gpu.Run(s_Shader, s_DataBuffer, 0, p_Rays.Length / 2);
         m_Gpu.Download<float>(s_HitBuffer, s_Hits);

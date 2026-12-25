@@ -4,8 +4,25 @@ using Silk.NET.Vulkan;
 
 namespace LightBaker;
 
-/// <summary>The triangles of a <see cref="Scene"/> on the card, with a tree for each mesh and one over the placements.</summary>
-public sealed unsafe class GpuScene : IDisposable
+/// <summary>What the shaders need of the triangles of a <see cref="Scene"/>.</summary>
+public interface IGpuScene : IDisposable
+{
+    /// <summary>None without ray tracing, as the indices.</summary>
+    GpuBuffer Vertices { get; }
+    /// <summary>Three vertex numbers for each triangle of all meshes. A placement knows the number of its first triangle.</summary>
+    GpuBuffer Indices { get; }
+    GpuBuffer TriangleMaterials { get; }
+    /// <summary>For each placement where its walls start in this buffer, see <see cref="PlacementWalls"/>.</summary>
+    GpuBuffer Walls { get; }
+    /// <summary>The address of the tree over the placements.</summary>
+    ulong Tree { get; }
+
+    /// <summary>Loads a shader that follows rays through this scene.</summary>
+    GpuShader LoadShader(string p_Name, uint p_Mode = 0);
+}
+
+/// <summary>For cards with ray tracing: the triangles, with a tree for each mesh and one over the placements.</summary>
+public sealed unsafe class GpuScene : IGpuScene
 {
     private const ulong c_StructureAlignment = 256;
 
@@ -14,12 +31,9 @@ public sealed unsafe class GpuScene : IDisposable
     private readonly List<GpuBuffer> m_TreeBuffers = [];
 
     public GpuBuffer Vertices { get; }
-    /// <summary>Three vertex numbers for each triangle of all meshes. A placement knows the number of its first triangle.</summary>
     public GpuBuffer Indices { get; }
     public GpuBuffer TriangleMaterials { get; }
-    /// <summary>For each placement where its walls start in this buffer, see <see cref="PlacementWalls"/>.</summary>
     public GpuBuffer Walls { get; }
-    /// <summary>The address of the tree over the placements.</summary>
     public ulong Tree { get; }
 
     public GpuScene(Gpu p_Gpu, Scene p_Scene)
@@ -121,6 +135,8 @@ public sealed unsafe class GpuScene : IDisposable
         Tree = Build(AccelerationStructureTypeKHR.TopLevelKhr, [s_InstanceGeometry], [s_Instances.Count])[0];
         p_Gpu.Destroy(s_InstanceBuffer);
     }
+
+    public GpuShader LoadShader(string p_Name, uint p_Mode) => m_Gpu.LoadShader($"{p_Name}.spv", p_Mode);
 
     public void Dispose()
     {
