@@ -80,6 +80,47 @@ public sealed record Recording(int Channels, int SampleRate, short[] Samples)
 		return s_Start < s_End && s_End <= p_Length ? ((int)s_Start, (int)s_End) : null;
 	}
 
+	/// <summary>Writes a WAV file with 16-bit samples, which <see cref="FromWave"/> reads back with its loop.</summary>
+	public void ToWave(Stream p_Stream)
+	{
+		var s_File = new RiffFile { TypeStr = "WAVE" };
+		s_File.Add("fmt ", Bytes(p_Writer =>
+		{
+			p_Writer.Write((ushort)WaveFile.AudioFormat.AudioFormatType.Ms_PCM);
+			p_Writer.Write((ushort)Channels);
+			p_Writer.Write(SampleRate);
+			p_Writer.Write(SampleRate * Channels * sizeof(short));
+			p_Writer.Write((ushort)(Channels * sizeof(short)));
+			p_Writer.Write((ushort)16);
+		}));
+		s_File.Add("data", Bytes(p_Writer =>
+		{
+			foreach (var s_Sample in Samples)
+				p_Writer.Write(s_Sample);
+		}));
+		if (Loop is var (s_Start, s_End))
+			s_File.Add("smpl", Bytes(p_Writer =>
+			{
+				// The duration of a sample in nanoseconds, middle C as the note and one loop.
+				foreach (var s_Value in new[] { 0, 0, 1_000_000_000 / SampleRate, 60, 0, 0, 0, 1, 0 })
+					p_Writer.Write(s_Value);
+				// A forward loop up to its last sample, without a fraction or an end.
+				foreach (var s_Value in new[] { 0, 0, s_Start, s_End - 1, 0, 0 })
+					p_Writer.Write(s_Value);
+			}));
+
+		s_File.Serialize(new RimeWriter(p_Stream));
+	}
+
+	static byte[] Bytes(Action<RimeWriter> p_Write)
+	{
+		using var s_Stream = new MemoryStream();
+		using var s_Writer = new RimeWriter(s_Stream);
+		p_Write(s_Writer);
+		s_Writer.Flush();
+		return s_Stream.ToArray();
+	}
+
 	/// <summary>The recording as mono or stereo.</summary>
 	public Recording WithChannels(int p_Channels)
 	{
@@ -99,5 +140,5 @@ public sealed record Recording(int Channels, int SampleRate, short[] Samples)
 
 	public Recording Part(int p_Start, int p_End) => new(Channels, SampleRate, Samples[(p_Start * Channels)..(p_End * Channels)]);
 
-	static short ToShort(float p_Sample) => (short)System.Math.Clamp(MathF.Round(p_Sample * 32768f), short.MinValue, short.MaxValue);
+	internal static short ToShort(float p_Sample) => (short)System.Math.Clamp(MathF.Round(p_Sample * 32768f), short.MinValue, short.MaxValue);
 }

@@ -610,6 +610,15 @@ List what the weapon sound with the partition `sound` plays. Rime writes `sound.
 - `input` (file). JSON request.
 - `output` (directory). Destination for results.
 
+#### [`dump_sound_wave <name> <destination>`](../RimeLib.Cmd/Commands/Game/DumpSoundWaveCommand.cs)
+
+Execution needs the FB2 `ISoundPatches`.
+
+Write the recordings of a `SoundWaveAsset` as 16-bit WAV files, one for each variation, named after the partition with the number of the variation at the end. The part that the engine repeats is marked as the loop of the file, which `build_sound` reads again. The chunk with the samples has to be mounted. Rime decodes XAS and 16-bit PCM. For a wave with another codec (EALayer3, XMA or Speex), the command fails with the name of the codec.
+
+- `name` (text). The partition of the wave.
+- `destination` (directory). The folder for the WAV files.
+
 #### [`build_sound <input> <output>`](../RimeLib.Cmd/Commands/Game/BuildSoundCommand.cs)
 
 Execution needs the FB2 `ISoundPatches`.

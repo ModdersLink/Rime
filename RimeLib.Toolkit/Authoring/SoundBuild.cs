@@ -73,10 +73,16 @@ public sealed record SoundBundleReport(string Superbundle, IReadOnlyList<AssetRe
 /// <summary>The partitions and chunks of a changed copy of a sound.</summary>
 public sealed record SoundData(AssetReference Sound, IReadOnlyList<PartitionData> Partitions, IReadOnlyList<ChunkData> Chunks);
 
-/// <summary>Reads and copies the engine's weapon sounds.</summary>
+/// <summary>Reads the engine's recordings, and reads and copies its weapon sounds.</summary>
 public interface ISoundPatches : IEngineInterface
 {
     SoundReport Inspect(IEngineMounter p_Mounter, Guid p_Sound);
+
+    /// <summary>
+    /// The variations of a wave, by the name of its partition. The segments of each are in a row, with the ones that
+    /// the engine repeats as the loop.
+    /// </summary>
+    IReadOnlyList<Recording> Recordings(IEngineMounter p_Mounter, string p_Wave);
 
     /// <summary>
     /// Copies a sound with its layers changed. The player who holds the weapon does not hear the layers of p_HeardByOthers.
@@ -89,6 +95,9 @@ public static class SoundBuild
 {
     public static SoundReport Inspect(IEngineMounter p_Mounter, SoundInspection p_Request) =>
         Patches(p_Mounter).Inspect(p_Mounter, Id(p_Request.Sound, "sound"));
+
+    /// <summary>Reads the variations of a wave.</summary>
+    public static IReadOnlyList<Recording> Recordings(IEngineMounter p_Mounter, string p_Wave) => Patches(p_Mounter).Recordings(p_Mounter, p_Wave);
 
     /// <summary>Builds the copies into the bundle of one superbundle, which has the superbundle's name.</summary>
     public static SoundBundleReport Build(IEngineMounter p_Mounter, SoundRequest p_Request, string p_Output)
@@ -175,5 +184,5 @@ public static class SoundBuild
 
     static ISoundPatches Patches(IEngineMounter p_Mounter) => EngineInterfaceRegistry.IsSupported<ISoundPatches>(p_Mounter.GetEngineType())
         ? EngineInterfaceRegistry.Create<ISoundPatches>(p_Mounter.GetEngineType())
-        : throw new BuildException(BuildError.Unsupported, $"Weapon sounds are not supported on {p_Mounter.GetEngineType()}.");
+        : throw new BuildException(BuildError.Unsupported, $"Sounds are not supported on {p_Mounter.GetEngineType()}.");
 }

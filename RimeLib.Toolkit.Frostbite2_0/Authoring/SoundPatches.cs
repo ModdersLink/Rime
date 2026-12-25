@@ -1,6 +1,7 @@
 using System.Text.Json;
 using fb;
 using RimeLib.Audio;
+using RimeLib.Audio.EA.Audio;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
@@ -24,6 +25,42 @@ public class SoundPatches : ISoundPatches
         var s_Graph = new SoundGraph(s_Partition);
         return new SoundReport(Patch(s_Partition).Name, p_Sound, new Guid(s_Partition.PrimaryInstanceGuid.Id),
             s_Graph.Layers().Select(p_L => Describe(p_Mounter, p_L)).ToList());
+    }
+
+    public IReadOnlyList<Recording> Recordings(IEngineMounter p_Mounter, string p_Wave)
+    {
+        if (!p_Mounter.TryGetPartition(p_Wave.ToLowerInvariant(), out var s_Object))
+            throw new BuildException(BuildError.NotFound, $"The wave {p_Wave} is not in the mounted game.");
+
+        using var s_Reader = new EbxReader();
+        var s_Partition = s_Reader.ParsePartition(p_Wave.ToLowerInvariant(), s_Object.FirstVariant);
+        if (s_Partition.PrimaryInstanceCtr is not SoundWaveAsset s_Wave)
+            throw new BuildException(BuildError.InvalidInput, $"{p_Wave} is a {s_Partition.PrimaryInstanceCtr.GetType().Name} and not a SoundWaveAsset.");
+
+        var s_Chunks = new Dictionary<int, byte[]>();
+        return s_Wave.Variations.Select(p_V => Recording((SoundWaveVariation)s_Partition.FindInstance(p_V.InstanceId)!, p_Index =>
+        {
+            if (s_Chunks.TryGetValue(p_Index, out var s_Known))
+                return s_Known;
+            if (!p_Mounter.TryGetChunk(s_Wave.Chunks[p_Index].ChunkId, out var s_Chunk))
+                throw new BuildException(BuildError.NotFound, $"The chunk {s_Wave.Chunks[p_Index].ChunkId} with the sound of {p_Wave} is not mounted. Mount the superbundle that has it.");
+            return s_Chunks[p_Index] = s_Chunk.Whole().ReadAll();
+        })).ToList();
+    }
+
+    static Recording Recording(SoundWaveVariation p_Variation, Func<int, byte[]> p_Chunk)
+    {
+        var s_Data = p_Chunk(p_Variation.ChunkIndex);
+        var s_Parts = p_Variation.Segments.Select(p_S => SoundSegment.Decode(s_Data[(int)p_S.SamplesOffset..])).ToList();
+        if (s_Parts.Count == 0 || s_Parts.DistinctBy(p_P => (p_P.Channels, p_P.SampleRate)).Count() > 1)
+            throw new InvalidDataException("The segments of a sound have no common format.");
+
+        var s_Whole = new Recording(s_Parts[0].Channels, s_Parts[0].SampleRate, s_Parts.SelectMany(p_P => p_P.Samples).ToArray());
+        int s_First = p_Variation.FirstLoopSegmentIndex, s_Last = p_Variation.LastLoopSegmentIndex;
+        if (!Loops(p_Variation) || s_First < 0 || s_Last < s_First || s_Last >= s_Parts.Count)
+            return s_Whole;
+
+        return s_Whole with { Loop = (s_Parts.Take(s_First).Sum(p_P => p_P.Length), s_Parts.Take(s_Last + 1).Sum(p_P => p_P.Length)) };
     }
 
     public SoundData Copy(IEngineMounter p_Mounter, Guid p_Sound, IReadOnlyList<SoundLayerChange> p_Changes, IReadOnlyList<string> p_HeardByOthers)
@@ -181,7 +218,9 @@ public class SoundPatches : ISoundPatches
     static double Seconds(SoundWaveAsset p_Wave, DatabasePartition p_Partition) => Variation(p_Wave, p_Partition).Segments.Sum(p_S => p_S.SegmentLength);
 
     // A recording that plays once has loop indices too, but only one segment.
-    static bool Loops(SoundWaveAsset p_Wave, DatabasePartition p_Partition) => Variation(p_Wave, p_Partition).Segments.Count > 1;
+    static bool Loops(SoundWaveVariation p_Variation) => p_Variation.Segments.Count > 1;
+
+    static bool Loops(SoundWaveAsset p_Wave, DatabasePartition p_Partition) => Loops(Variation(p_Wave, p_Partition));
 
     static (SoundWaveAsset Wave, DatabasePartition Partition) LoadWave(IEngineMounter p_Mounter, CtrRefBase p_Wave) => LoadWave(p_Mounter, p_Wave.PartitionGuid);
 
