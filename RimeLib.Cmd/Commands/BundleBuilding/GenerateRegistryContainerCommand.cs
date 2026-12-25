@@ -38,7 +38,13 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
                 try
                 {
-                    s_Builder.Add(s_Registry, s_Converter.FromPartitionObject(s_Name, (IObjectVariant)s_Object));
+                    // A partition added as bytes (add_json_partition, raw adds) is a MemoryReader, not an
+                    // IObjectVariant: read it the way build_mesh_variation_db re-reads one, or it is never registered.
+                    var s_Variant = s_Object as IObjectVariant
+                        ?? (s_Object is SbBuildingContext.MemoryReader s_Raw ? new BundlePartitionVariant(s_Raw, s_BundleContext.BundleName) : null);
+                    if (s_Variant == null)
+                        throw new InvalidCastException($"a {s_Object.GetType().Name} is neither an object variant nor raw partition bytes");
+                    s_Builder.Add(s_Registry, s_Converter.FromPartitionObject(s_Name, s_Variant));
                 }
                 catch (Exception s_Exception)
                 {

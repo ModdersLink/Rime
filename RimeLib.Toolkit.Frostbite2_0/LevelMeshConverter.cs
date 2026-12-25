@@ -364,11 +364,53 @@ public class LevelMeshConverter
         // Debug logging
         p_Writer.WriteLine($"Parsing SubWorld ({p_Data.BundleName}).");
 
-        // I have not come across where this was actually used (yet)
-        if (p_Data.Blueprint is null)
+        // A null blueprint is NOT an unused case: it is how every SP campaign level is built. The
+        // reference carries a BUNDLE NAME and no blueprint, and the engine resolves the SubWorldData
+        // out of that bundle BY NAME. Returning here walked only the level root, so SP levels
+        // exported almost nothing -- sp_finale and sp_new_york yielded 0 placements while their
+        // MeshVariationDatabases listed 76 and 53 meshes, and the whole SP campaign retained 44% of
+        // its placements. MP levels hid it by hanging their content off the root directly.
+        var s_SubWorldData = p_Data.Blueprint?.Get() as SubWorldData;
+
+        if (s_SubWorldData is null && !string.IsNullOrWhiteSpace(p_Data.BundleName))
         {
-            // p_Writer.WriteLine($"{p_Data.BundleName} blueprint is null.");
+            var s_Partition = PartitionRegistry.Partitions.FirstOrDefault(p_Partition =>
+                p_Partition.Name.Equals(p_Data.BundleName, StringComparison.InvariantCultureIgnoreCase));
+
+            s_SubWorldData = s_Partition?.PrimaryInstance as SubWorldData;
+        }
+
+        if (s_SubWorldData is null)
+        {
+            p_Writer.WriteLine($"SubWorld ({p_Data.BundleName}) resolved to no SubWorldData.");
             return;
+        }
+
+        // Guard against a sub-world chain that loops back on itself.
+        if (!m_VisitedSubWorlds.Add(p_Data.BundleName ?? s_SubWorldData.Name ?? string.Empty))
+            return;
+
+        p_Writer.WriteLine($"Parsing SubWorld contents ({s_SubWorldData.Name})...");
+
+        foreach (var s_ObjectRef in s_SubWorldData.Objects)
+        {
+            var s_Object = s_ObjectRef.Get();
+
+            if (s_Object is null)
+                continue;
+
+            switch (s_Object)
+            {
+                case WorldPartReferenceObjectData s_WorldPartReference:
+                    HandleWorldPart(s_WorldPartReference, p_Writer);
+                    break;
+                case SubWorldReferenceObjectData s_Nested:
+                    HandleSubWorld(s_Nested, p_Writer);
+                    break;
+                case StaticModelGroupEntityData s_StaticModelGroup:
+                    HandleStaticModelGroupEntity(s_StaticModelGroup, p_Writer);
+                    break;
+            }
         }
     }
 
@@ -475,8 +517,12 @@ public class LevelMeshConverter
     /// Walks a level's objects and fills m_MeshLocations / m_Lights. Shared by the mesh export and
     /// the placement export, which differ only in what they do afterwards.
     /// </summary>
+    private readonly HashSet<string> m_VisitedSubWorlds = new();
+
     private bool WalkLevel(string p_LevelPartitionName)
     {
+        m_VisitedSubWorlds.Clear();
+
         if (!PartitionRegistry.Partitions.Any())
             PartitionRegistry.ParseAndRegisterAllPartitions(m_Mounter!);
 

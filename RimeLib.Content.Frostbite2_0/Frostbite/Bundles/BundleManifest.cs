@@ -45,7 +45,7 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Bundles
         public RimeReader GetReader()
         {
             // Figure out which endianness our readers should have.
-            var s_Endianness = (ContainedSuperbundle.Toc.Layout.Cas.HasValue && ContainedSuperbundle.Toc.Layout.Cas.Value) ? Endianness.LittleEndian : Endianness.BigEndian;
+            var s_Endianness = ContainedSuperbundle.PayloadEndianness;
 
             var s_SbPath = ContainedSuperbundle.Path + ".sb";
 
@@ -134,7 +134,7 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Bundles
         public RimeReader GetReader()
         {
             // Figure out which endianness our readers should have.
-            var s_Endianness = (ContainedSuperbundle.Toc.Layout.Cas.HasValue && ContainedSuperbundle.Toc.Layout.Cas.Value) ? Endianness.LittleEndian : Endianness.BigEndian;
+            var s_Endianness = ContainedSuperbundle.PayloadEndianness;
 
             var s_SbPath = ContainedSuperbundle.Path + ".sb";
 
@@ -229,7 +229,7 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Bundles
         public override RimeReader GetReader()
         {
             // Figure out which endianness our readers should have.
-            var s_Endianness = (ContainedSuperbundle.Toc.Layout.Cas.HasValue && ContainedSuperbundle.Toc.Layout.Cas.Value) ? Endianness.LittleEndian : Endianness.BigEndian;
+            var s_Endianness = ContainedSuperbundle.PayloadEndianness;
 
             var s_SbPath = ContainedSuperbundle.Path + ".sb";
 
@@ -479,7 +479,15 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Bundles
                 m_ChunkMeta = s_ChunkMeta.ChunkMeta;
             }
 
-            // Read the text block (can be used later to associate EntryRecords).
+            // Read the text block (can be used later to associate EntryRecords). It starts at the
+            // header's StringBlockOffset (relative to the header, i.e. after the size field). The
+            // game's own bundles put it directly after the chunk meta, but a builder may pad the
+            // chunk meta (rm-levelloader's custom level bundles do: meta ends at 0x4D, block at
+            // 0x50), and reading from the current position then gives every entry an empty name.
+            var s_TextStart = m_StartPosition + 4 + m_Header.StringBlockOffset;
+            if (m_Header.StringBlockOffset > 0 && s_TextStart > p_Reader.Position)
+                p_Reader.Seek(s_TextStart - p_Reader.Position, SeekOrigin.Current);
+
             m_TextBlock = p_Reader.ReadBytes((int)(m_ManifestSize - p_Reader.Position + (m_StartPosition + 4)));
 
             // Prepare entries for reading.
