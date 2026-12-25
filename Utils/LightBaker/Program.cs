@@ -47,14 +47,14 @@ var s_SunSteps = Daylight.GetSunSteps(s_Scene.ToSun);
 
 using var s_Gpu = FindGpu(Option("device", ""));
 
-ILightBaker CreateBaker(Scene p_Scene, BakeSettings p_Settings) => s_Gpu == null ? new EmbreeBaker(p_Scene, s_SunSteps, p_Settings, s_Threads) : new GpuBaker(s_Gpu, p_Scene, s_SunSteps, p_Settings);
+ILightBaker CreateBaker(Scene p_Scene, BakeSettings p_Settings, Vector3[] p_SunSteps) => s_Gpu == null ? new EmbreeBaker(p_Scene, p_SunSteps, p_Settings, s_Threads) : new GpuBaker(s_Gpu, p_Scene, p_SunSteps, p_Settings);
 Console.WriteLine($"scene: {s_Clock.Elapsed.TotalSeconds:F2} s, {s_Scene.Meshes.Sum(p_Mesh => p_Mesh.Placements.Length)} placements, " +
                   $"{s_Scene.Lamps.Count} lamps, on {s_Gpu?.Name ?? "the processor"}");
 
 s_Clock.Restart();
 if (s_Mode == "grid")
 {
-    var s_LevelBaker = new LevelBaker(s_Scene, (p_Scene, p_Rays) => CreateBaker(p_Scene, s_Settings with { Rays = p_Rays }), s_Settings.Rays, s_Threads);
+    var s_LevelBaker = new LevelBaker(s_Scene, (p_Scene, p_Rays, p_HasSun) => CreateBaker(p_Scene, s_Settings with { Rays = p_Rays }, p_HasSun ? s_SunSteps : []), s_Settings.Rays, s_Threads);
     var (s_Grids, s_AirLight, s_LampParts) = s_LevelBaker.Bake();
     var s_Changes = BakeChanges(s_LevelBaker, s_Grids, s_LampParts);
     var s_Checksum = BitConverter.ToUInt32(SHA1.HashData(File.ReadAllBytes(s_File)));
@@ -99,7 +99,7 @@ if (s_Mode == "compare")
 }
 
 var s_Points = MemoryMarshal.Cast<byte, Vector3>(File.ReadAllBytes(s_Options["points"])).ToArray();
-using (var s_Baker = CreateBaker(s_Scene, s_Settings))
+using (var s_Baker = CreateBaker(s_Scene, s_Settings, s_SunSteps))
 using (var s_Data = new BufferedStream(File.Create(s_Out), 1 << 20))
 {
     if (s_Mode == "trace")

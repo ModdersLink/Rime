@@ -4,8 +4,8 @@ using System.Numerics;
 namespace LightBaker;
 
 /// <summary>Makes the light grids of a level: 2 m in rooms, 4 m at objects, 16 m everywhere.</summary>
-/// <param name="p_CreateBaker">Makes a baker of a scene with this number of rays.</param>
-public sealed class LevelBaker(Scene p_Scene, Func<Scene, int, ILightBaker> p_CreateBaker, int p_Rays, int p_Threads)
+/// <param name="p_CreateBaker">Makes a baker of a scene with this number of rays, with the light of the sun or without it.</param>
+public sealed class LevelBaker(Scene p_Scene, Func<Scene, int, bool, ILightBaker> p_CreateBaker, int p_Rays, int p_Threads)
 {
     /// <summary>Rays for a place on a surface. There are many places for each probe.</summary>
     private const int c_RaysOfPlace = 128;
@@ -42,7 +42,7 @@ public sealed class LevelBaker(Scene p_Scene, Func<Scene, int, ILightBaker> p_Cr
         var s_InAir = s_Sampler.FindInAir(s_Rooms);
         Report($"found {s_OnSurfaces.Count} places on surfaces", s_Grids);
 
-        var s_Baker = p_CreateBaker(p_Scene, c_RaysOfPlace);
+        var s_Baker = p_CreateBaker(p_Scene, c_RaysOfPlace, true);
         AddWrongCells(s_Placer, s_Grids, s_Baker, s_OnSurfaces);
         Report("with cells that were wrong", s_Grids);
 
@@ -64,7 +64,7 @@ public sealed class LevelBaker(Scene p_Scene, Func<Scene, int, ILightBaker> p_Cr
         s_Baker.Dispose();
         var s_LampParts = Array.ConvertAll(s_LampGroups, p_Lamps =>
         {
-            using var s_LampBaker = p_CreateBaker(new Scene { Materials = p_Scene.Materials, Meshes = p_Scene.Meshes, Lamps = [.. p_Lamps] }, p_Rays);
+            using var s_LampBaker = p_CreateBaker(new Scene { Materials = p_Scene.Materials, Meshes = p_Scene.Meshes, Lamps = [.. p_Lamps] }, p_Rays, false);
             return LampPart.Bake(p_Lamps, s_LampBaker, s_Grids);
         });
         Report($"baked {s_UnderSky.Length} lamps under the sky and {s_LampParts.Length - (s_UnderSky.Length > 0 ? 1 : 0)} that go on and off", s_Grids);
@@ -78,7 +78,7 @@ public sealed class LevelBaker(Scene p_Scene, Func<Scene, int, ILightBaker> p_Cr
         if (p_Scene.BreakableLamps.Count == 0)
             return [];
 
-        using var s_Baker = p_CreateBaker(p_Scene, p_Rays);
+        using var s_Baker = p_CreateBaker(p_Scene, p_Rays, false);
         return new BreakableLampBaker(p_Scene, p_Grids, p_LampParts, s_Baker, p_Threads).Bake(p_File);
     }
 
@@ -172,7 +172,7 @@ public sealed class LevelBaker(Scene p_Scene, Func<Scene, int, ILightBaker> p_Cr
 
         GridLight[] Bake(Scene p_Baked)
         {
-            using var s_Baker = p_CreateBaker(p_Baked, p_Rays);
+            using var s_Baker = p_CreateBaker(p_Baked, p_Rays, true);
             return [.. s_Baker.Bake(s_Positions, false).SelectMany(p_Batch => p_Batch).Select(p_Parts => new GridLight(p_Parts))];
         }
 
@@ -236,7 +236,7 @@ public sealed class LevelBaker(Scene p_Scene, Func<Scene, int, ILightBaker> p_Cr
             .ToLookup(p_User => p_User.Grid.GetPosition(p_User.Corner));
         var s_Positions = s_Users.Select(p_Group => p_Group.Key).OrderBy(p => (p.X, p.Y, p.Z)).ToArray();
 
-        using var s_Baker = p_CreateBaker(p_Scene, p_Rays);
+        using var s_Baker = p_CreateBaker(p_Scene, p_Rays, true);
         foreach (var (s_Position, s_Parts) in s_Positions.Zip(s_Baker.Bake(s_Positions, false).SelectMany(p_Batch => p_Batch)))
         {
             var s_Light = new GridLight(s_Parts);

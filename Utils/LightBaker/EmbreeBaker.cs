@@ -7,9 +7,9 @@ public sealed class EmbreeBaker(Scene p_Scene, Vector3[] p_SunDirections, BakeSe
 {
     private readonly EmbreeScene m_Triangles = new(p_Scene, p_Threads);
     private readonly ParallelOptions m_Parallel = new() { MaxDegreeOfParallelism = p_Threads };
-    private Lamp[] m_Lamps = [.. p_Scene.Lamps];
+    private LampCells m_Lamps = new(p_Scene.Lamps);
 
-    public void SetLamps(Lamp[] p_Lamps) => m_Lamps = p_Lamps;
+    public void SetLamps(Lamp[] p_Lamps) => m_Lamps = new LampCells(p_Lamps);
 
     public float[] Trace(Vector3[] p_Rays)
     {
@@ -109,7 +109,7 @@ public sealed class EmbreeBaker(Scene p_Scene, Vector3[] p_SunDirections, BakeSe
                     s_Suns[i].Add(p_Basis, s_Weight * s_Cosine);
             }
 
-            foreach (var s_Lamp in m_Lamps)
+            foreach (var s_Lamp in m_Lamps.FindNear(s_Origin))
                 p_Parts.Lamps.Add(p_Basis, s_Weight * LampLight(s_Lamp, s_Origin, p_Hit.Normal, p_Random.State));
 
             var s_Direction = LightPath.CosineDirection(p_Hit.Normal, ref p_Random);

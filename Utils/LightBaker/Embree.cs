@@ -8,7 +8,6 @@ internal static unsafe partial class Embree
 {
     public const int GeometryTriangle = 0;
     public const int GeometryInstance = 121;
-    public const int SceneCompact = 1 << 1;
     public const int BufferIndex = 0;
     public const int BufferVertex = 1;
     public const int FormatUint3 = 0x5003;
@@ -40,9 +39,6 @@ internal static unsafe partial class Embree
     public static partial void rtcReleaseScene(nint p_Scene);
 
     [LibraryImport("embree4")]
-    public static partial void rtcSetSceneFlags(nint p_Scene, int p_Flags);
-
-    [LibraryImport("embree4")]
     public static partial void rtcCommitScene(nint p_Scene);
 
     [LibraryImport("embree4")]
@@ -72,11 +68,20 @@ internal static unsafe partial class Embree
     [LibraryImport("embree4")]
     public static partial void rtcIntersect1(nint p_Scene, RayHit* p_Ray, IntersectArguments* p_Arguments);
 
-    /// <summary>RTCRayQueryContext</summary>
+    /// <summary>Looks for any hit. The far end of the ray is negative infinity if there is one.</summary>
+    [LibraryImport("embree4")]
+    public static partial void rtcOccluded1(nint p_Scene, RayHit* p_Ray, IntersectArguments* p_Arguments);
+
+    /// <summary>RTCRayQueryContext, and behind it what the filter needs</summary>
     public struct QueryContext
     {
         public uint Instance;
         public uint InstancePrimitive;
+        public EmbreeScene.Placement* Placements;
+        public EmbreeScene.FilterMaterial* Materials;
+        /// <summary>Random. Without it, a ray passes what is more than half open.</summary>
+        public uint? Number;
+        public bool IsToSun;
     }
 
     /// <summary>RTCIntersectArguments</summary>
@@ -92,13 +97,13 @@ internal static unsafe partial class Embree
         public nint Intersect;
     }
 
-    /// <summary>RTCFilterFunctionNArguments, for one ray</summary>
+    /// <summary>RTCFilterFunctionNArguments, for one ray. The ray and the hit are in the space of the mesh.</summary>
     public struct FilterArguments
     {
         public int* Valid;
         public nint UserData;
         public QueryContext* Context;
-        public nint Ray;
+        public RayHit* Ray;
         public Hit* Hit;
         public uint Count;
     }

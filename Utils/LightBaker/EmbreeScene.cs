@@ -10,21 +10,26 @@ public readonly record struct SurfaceHit(Vector3 Position, Vector3 Normal, int M
 /// <summary>The triangles of a <see cref="Scene"/> in Embree, with a tree for each mesh and one over the placements.</summary>
 public sealed unsafe class EmbreeScene : IDisposable
 {
-    private readonly List<(Mesh Mesh, int FirstTriangle, Matrix4x4 Normals)> m_Placements = [];
-    private readonly List<Material> m_Materials;
+    /// <param name="Materials">The address of the material numbers of its triangles.</param>
+    /// <param name="FirstTriangle">The number of its first triangle among those of all meshes.</param>
+    /// <param name="Normals">Turns the normals of the mesh.</param>
+    public readonly record struct Placement(nint Materials, uint FirstTriangle, Matrix4x4 Normals);
+
+    /// <summary>What the filter needs of a <see cref="Material"/>.</summary>
+    public readonly record struct FilterMaterial(float OpenShare, bool IsDoubleSided, bool CastsShadow);
+
+    /// <summary>Embree reads the arrays of its meshes.</summary>
+    private readonly Scene m_Level;
     private readonly nint m_Device;
     private readonly nint m_Scene;
-    private int m_TriangleCount;
 
-    // The query of this thread, for the filter that Embree calls
-    [ThreadStatic] private static EmbreeScene? t_Scene;
-    [ThreadStatic] private static uint? t_Ray;
-    [ThreadStatic] private static Vector3 t_Direction;
-    [ThreadStatic] private static bool t_IsToSun;
+    // In memory that does not move, for the filter
+    private readonly Placement[] m_Placements;
+    private readonly FilterMaterial[] m_Materials;
 
     public EmbreeScene(Scene p_Scene, int p_Threads)
     {
-        m_Materials = p_Scene.Materials;
+        m_Level = p_Scene;
 
         try
         {
@@ -40,9 +45,13 @@ public sealed unsafe class EmbreeScene : IDisposable
 
         m_Scene = Embree.rtcNewScene(m_Device);
 
+        var s_Placements = new List<Placement>();
+        var s_FirstTriangle = 0u;
         foreach (var s_Mesh in p_Scene.Meshes)
-            AddMesh(s_Mesh);
+            AddMesh(s_Mesh, s_Placements, ref s_FirstTriangle);
 
+        m_Placements = Pin(s_Placements);
+        m_Materials = Pin(p_Scene.Materials.ConvertAll(p_Material => new FilterMaterial(p_Material.OpenShare, p_Material.IsDoubleSided, p_Material.CastsShadow)));
         Embree.rtcCommitScene(m_Scene);
 
         var s_Error = Embree.rtcGetDeviceError(m_Device);
@@ -50,16 +59,22 @@ public sealed unsafe class EmbreeScene : IDisposable
             throw new InvalidOperationException($"Embree error {s_Error}");
     }
 
-    private void AddMesh(Mesh p_Mesh)
+    private static T[] Pin<T>(List<T> p_Values)
+    {
+        var s_Pinned = GC.AllocateUninitializedArray<T>(p_Values.Count, true);
+        p_Values.CopyTo(s_Pinned);
+        return s_Pinned;
+    }
+
+    private void AddMesh(Mesh p_Mesh, List<Placement> p_Placements, ref uint p_FirstTriangle)
     {
         var s_Geometry = Embree.rtcNewGeometry(m_Device, Embree.GeometryTriangle);
         SetBuffer(s_Geometry, Embree.BufferVertex, Embree.FormatFloat3, p_Mesh.Vertices, p_Mesh.Vertices.Length);
         SetBuffer(s_Geometry, Embree.BufferIndex, Embree.FormatUint3, p_Mesh.Indices, p_Mesh.Materials.Length);
-        Embree.rtcSetGeometryEnableFilterFunctionFromArguments(s_Geometry, p_Mesh.Materials.Distinct().Any(p_Material => !m_Materials[p_Material].IsPlain));
+        Embree.rtcSetGeometryEnableFilterFunctionFromArguments(s_Geometry, p_Mesh.Materials.Distinct().Any(p_Material => !m_Level.Materials[p_Material].IsPlain));
         Embree.rtcCommitGeometry(s_Geometry);
 
         var s_MeshScene = Embree.rtcNewScene(m_Device);
-        Embree.rtcSetSceneFlags(s_MeshScene, Embree.SceneCompact);
         Embree.rtcAttachGeometry(s_MeshScene, s_Geometry);
         Embree.rtcReleaseGeometry(s_Geometry);
         Embree.rtcCommitScene(s_MeshScene);
@@ -74,15 +89,14 @@ public sealed unsafe class EmbreeScene : IDisposable
             Embree.rtcReleaseGeometry(s_Instance);
 
             Matrix4x4.Invert(s_Placement with { Translation = Vector3.Zero }, out var s_Inverse);
-            m_Placements.Add((p_Mesh, m_TriangleCount, Matrix4x4.Transpose(s_Inverse)));
+            p_Placements.Add(new Placement(Marshal.UnsafeAddrOfPinnedArrayElement(p_Mesh.Materials, 0), p_FirstTriangle, Matrix4x4.Transpose(s_Inverse)));
         }
 
-        m_TriangleCount += p_Mesh.Materials.Length;
+        p_FirstTriangle += (uint)p_Mesh.Materials.Length;
         // The placements keep it.
         Embree.rtcReleaseScene(s_MeshScene);
     }
 
-    /// <summary>Embree reads the arrays of the mesh, see <see cref="Mesh"/>.</summary>
     private static void SetBuffer<T>(nint p_Geometry, int p_Type, int p_Format, T[] p_Data, int p_Count) where T : unmanaged =>
         Embree.rtcSetSharedGeometryBuffer(p_Geometry, p_Type, 0, p_Format, (void*)Marshal.UnsafeAddrOfPinnedArrayElement(p_Data, 0), 0, 12, (nuint)p_Count);
 
@@ -105,26 +119,27 @@ public sealed unsafe class EmbreeScene : IDisposable
         return !s_IsFront || s_Next.Distance * MathF.Abs(Vector3.Dot(s_Next.Normal, p_Direction)) > c_Gap;
     }
 
-    public bool IsBlocked(Vector3 p_Origin, Vector3 p_Direction, float p_Distance, uint p_Number) =>
-        Follow(p_Origin, p_Direction, p_Distance, false, p_Number, out _);
+    public bool IsBlocked(Vector3 p_Origin, Vector3 p_Direction, float p_Distance, uint p_Number) => MeetsAny(p_Origin, p_Direction, p_Distance, false, p_Number);
 
     /// <summary>If the sun of the game makes a shadow here. Its shadow map has only what looks to the sun.</summary>
-    public bool IsInShadow(Vector3 p_Origin, Vector3 p_ToSun, uint p_Number) => Follow(p_Origin, p_ToSun, float.PositiveInfinity, true, p_Number, out _);
+    public bool IsInShadow(Vector3 p_Origin, Vector3 p_ToSun, uint p_Number) => MeetsAny(p_Origin, p_ToSun, float.PositiveInfinity, true, p_Number);
+
+    private bool MeetsAny(Vector3 p_Origin, Vector3 p_Direction, float p_Distance, bool p_IsToSun, uint p_Number)
+    {
+        var s_Memory = stackalloc byte[sizeof(Embree.RayHit) + 16];
+        var s_Ray = Prepare(s_Memory, p_Origin, p_Direction, p_Distance);
+        var s_Context = CreateContext(p_IsToSun, p_Number);
+        var s_Arguments = CreateArguments(&s_Context);
+        Embree.rtcOccluded1(m_Scene, s_Ray, &s_Arguments);
+        return float.IsNegativeInfinity(s_Ray->Far);
+    }
 
     public bool Follow(Vector3 p_Origin, Vector3 p_Direction, float p_Distance, bool p_IsToSun, uint? p_Number, out SurfaceHit p_Hit)
     {
-        (t_Scene, t_Ray, t_Direction, t_IsToSun) = (this, p_Number, p_Direction, p_IsToSun);
-
         var s_Memory = stackalloc byte[sizeof(Embree.RayHit) + 16];
         var s_Ray = Prepare(s_Memory, p_Origin, p_Direction, p_Distance);
-        var s_Context = new Embree.QueryContext { Instance = Embree.InvalidId, InstancePrimitive = Embree.InvalidId };
-        var s_Arguments = new Embree.IntersectArguments
-        {
-            Flags = p_IsToSun ? Embree.IntersectArguments.InvokeFilterForAll : 0,
-            Features = Embree.IntersectArguments.AllFeatures,
-            Context = &s_Context,
-            Filter = &Filter,
-        };
+        var s_Context = CreateContext(p_IsToSun, p_Number);
+        var s_Arguments = CreateArguments(&s_Context);
         Embree.rtcIntersect1(m_Scene, s_Ray, &s_Arguments);
 
         if (s_Ray->Geometry == Embree.InvalidId)
@@ -133,33 +148,49 @@ public sealed unsafe class EmbreeScene : IDisposable
             return false;
         }
 
-        var (s_Material, s_Normal) = Find(s_Ray->Instance, s_Ray->Triangle, s_Ray->Normal);
+        ref var s_Placement = ref m_Placements[s_Ray->Instance];
+        var s_Material = ((int*)s_Placement.Materials)[s_Ray->Triangle];
+        var s_Normal = Vector3.Normalize(Vector3.TransformNormal(s_Ray->Normal, s_Placement.Normals));
         var s_IsBack = Vector3.Dot(s_Normal, p_Direction) > 0.0f;
         p_Hit = new SurfaceHit(p_Origin + p_Direction * s_Ray->Far, s_IsBack ? -s_Normal : s_Normal,
             s_Material, s_Ray->Far, s_IsBack && !m_Materials[s_Material].IsDoubleSided, (int)s_Ray->Instance);
         return true;
     }
 
+    private Embree.QueryContext CreateContext(bool p_IsToSun, uint? p_Number) => new()
+    {
+        Instance = Embree.InvalidId,
+        InstancePrimitive = Embree.InvalidId,
+        Placements = (Placement*)Marshal.UnsafeAddrOfPinnedArrayElement(m_Placements, 0),
+        Materials = (FilterMaterial*)Marshal.UnsafeAddrOfPinnedArrayElement(m_Materials, 0),
+        Number = p_Number,
+        IsToSun = p_IsToSun,
+    };
+
+    private static Embree.IntersectArguments CreateArguments(Embree.QueryContext* p_Context) => new()
+    {
+        Flags = p_Context->IsToSun ? Embree.IntersectArguments.InvokeFilterForAll : 0,
+        Features = Embree.IntersectArguments.AllFeatures,
+        Context = p_Context,
+        Filter = &Filter,
+    };
+
     /// <summary>Lets rays pass holes, and rays to the sun what is not in the shadow map.</summary>
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static void Filter(Embree.FilterArguments* p_Arguments)
     {
-        var s_Scene = t_Scene!;
+        var s_Context = p_Arguments->Context;
         var s_Hit = p_Arguments->Hit;
-        var (s_Index, s_Normal) = s_Scene.Find(p_Arguments->Context->Instance, s_Hit->Triangle, s_Hit->Normal);
-        var s_Material = s_Scene.m_Materials[s_Index];
+        var s_Placement = s_Context->Placements + s_Context->Instance;
+        var s_Material = s_Context->Materials[((int*)s_Placement->Materials)[s_Hit->Triangle]];
 
-        var s_IsNotDrawn = t_IsToSun && (!s_Material.CastsShadow || (!s_Material.IsDoubleSided && Vector3.Dot(s_Normal, t_Direction) <= 0.0f));
-        var s_Number = t_Ray is { } s_Ray ? LightPath.HoleNumber(s_Ray, (uint)s_Scene.m_Placements[(int)p_Arguments->Context->Instance].FirstTriangle + s_Hit->Triangle, p_Arguments->Context->Instance) : 0.5f;
-        if (s_IsNotDrawn || s_Material.OpenShare > s_Number)
+        var s_IsNotDrawn = s_Context->IsToSun && (!s_Material.CastsShadow || (!s_Material.IsDoubleSided && Vector3.Dot(s_Hit->Normal, p_Arguments->Ray->Direction) <= 0.0f));
+        if (s_IsNotDrawn || s_Material.OpenShare > GetHoleNumber(s_Context, s_Placement->FirstTriangle + s_Hit->Triangle))
             *p_Arguments->Valid = 0;
     }
 
-    private (int Material, Vector3 Normal) Find(uint p_Placement, uint p_Triangle, Vector3 p_Normal)
-    {
-        var (s_Mesh, _, s_Normals) = m_Placements[(int)p_Placement];
-        return (s_Mesh.Materials[p_Triangle], Vector3.Normalize(Vector3.TransformNormal(p_Normal, s_Normals)));
-    }
+    private static float GetHoleNumber(Embree.QueryContext* p_Context, uint p_Triangle) =>
+        p_Context->Number is { } s_Number ? LightPath.HoleNumber(s_Number, p_Triangle, p_Context->Instance) : 0.5f;
 
     public void Dispose()
     {
