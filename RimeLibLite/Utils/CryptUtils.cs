@@ -166,13 +166,14 @@ public class CryptUtils
 			//Console.WriteLine($"qinv: {s_QInv.ToString()}\n");
 
 			
-			s_RsaParams.P = s_P.ToByteArray(true, true);
-			s_RsaParams.Q = s_Q.ToByteArray(true, true);
-			
-			s_RsaParams.D = s_D.ToByteArray(true, true);
-			s_RsaParams.DP = s_Dp.ToByteArray(true, true);
-			s_RsaParams.DQ = s_Dq.ToByteArray(true, true);
-			s_RsaParams.InverseQ = s_QInv.ToByteArray(true, true);
+			// Every value has a fixed length, so one with leading zeros has to keep them
+			var s_Half = (p_Blob.Modulus.Length + 1) / 2;
+			s_RsaParams.P = ToBytes(s_P, s_Half);
+			s_RsaParams.Q = ToBytes(s_Q, s_Half);
+			s_RsaParams.D = ToBytes(s_D, p_Blob.Modulus.Length);
+			s_RsaParams.DP = ToBytes(s_Dp, s_Half);
+			s_RsaParams.DQ = ToBytes(s_Dq, s_Half);
+			s_RsaParams.InverseQ = ToBytes(s_QInv, s_Half);
 		}
 
 
@@ -187,9 +188,18 @@ public class CryptUtils
 		{
 			PublicExponent = p_Parameters.Exponent,
 			Modulus = p_Parameters.Modulus,
-			Prime1 = p_Parameters.P,
-			Prime2 = p_Parameters.Q
+			Prime1 = p_Parameters.P ?? [],
+			Prime2 = p_Parameters.Q ?? []
 		};
+	}
+
+	/// <summary>The value in big endian, with leading zeros up to the length.</summary>
+	internal static byte[] ToBytes(BigInteger p_Value, int p_Length)
+	{
+		var s_Value = p_Value.ToByteArray(true, true);
+		var s_Bytes = new byte[p_Length];
+		s_Value.CopyTo(s_Bytes, p_Length - s_Value.Length);
+		return s_Bytes;
 	}
 	
 	
