@@ -614,45 +614,33 @@ namespace RimeLib.Cmd.Contexts
         /// <exception cref="NotImplementedException">If the format isn't supported</exception>
         internal void DumpMesh(MeshConverterType p_Type, string p_Name, FileInfo p_Destination)
         {
-            // Get all resources
-            var s_Resources = m_Mounter.GetResources();
+            if (!m_Mounter.TryGetResource(p_Name, out var s_Resource))
+                throw new Exception($"Could not find resource with name '{p_Name}'.");
 
-            // Filter out by name
-            var s_MeshResources = s_Resources.Where(p_Resource => p_Resource.Key == p_Name);
+            var s_Variant = s_Resource.FirstVariant;
+            if (s_Variant.GetResourceType() != ResourceType.MeshSet)
+                throw new Exception($"Resource '{p_Name}' is a {s_Variant.GetResourceType()}, not a MeshSet.");
 
-            // Iterate over all results
-            foreach (var s_MeshResource in s_MeshResources)
+            var s_Codec = EngineInterfaceRegistry.Create<IMeshSetCodec>(m_Mounter.GetEngineType());
+            var s_Meshes = MeshExporter.Meshes(s_Codec.Decode(MeshSetPayload.Read(s_Variant)), m_Mounter);
+            if (s_Meshes.All(p_Mesh => p_Mesh.IsEmpty))
+                throw new Exception($"Mesh '{p_Name}' has no geometry to export in its first LOD, or that LOD's chunk is not mounted.");
+
+            var s_Model = MeshExporter.ToModel(s_Meshes);
+
+            switch (p_Type)
             {
-                // Get the name of the mesh
-                var s_Name = s_MeshResource.Key;
-
-                // Get the resource
-                var s_Resource = s_MeshResource.Value;
-
-                // Get the variant
-                var s_Variant = s_Resource.FirstVariant;
-
-                // Sanity check
-                if (s_Variant.GetResourceType() != ResourceType.MeshSet)
-                    continue;
-
-                var s_Codec = EngineInterfaceRegistry.Create<IMeshSetCodec>(m_Mounter.GetEngineType());
-                var s_Model = MeshExporter.ToModel(MeshExporter.Meshes(s_Codec.Decode(MeshSetPayload.Read(s_Variant)), m_Mounter));
-
-                switch (p_Type)
-                {
-                    case MeshConverterType.Gltf:
-                        s_Model.SaveGLTF(p_Destination.FullName, new WriteSettings { JsonIndented = true });
-                        break;
-                    case MeshConverterType.Glb:
-                        s_Model.SaveGLB(p_Destination.FullName, new WriteSettings { JsonIndented = true });
-                        break;
-                    case MeshConverterType.Obj:
-                        s_Model.SaveAsWavefront(p_Destination.FullName);
-                        break;
-                    default:
-                        throw new NotImplementedException($"Unknown mesh converter type '{p_Type}'.");
-                }
+                case MeshConverterType.Gltf:
+                    s_Model.SaveGLTF(p_Destination.FullName, new WriteSettings { JsonIndented = true });
+                    break;
+                case MeshConverterType.Glb:
+                    s_Model.SaveGLB(p_Destination.FullName, new WriteSettings { JsonIndented = true });
+                    break;
+                case MeshConverterType.Obj:
+                    s_Model.SaveAsWavefront(p_Destination.FullName);
+                    break;
+                default:
+                    throw new NotImplementedException($"Unknown mesh converter type '{p_Type}'.");
             }
         }
 

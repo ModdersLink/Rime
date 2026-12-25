@@ -739,7 +739,7 @@ Export an Enlighten database, probe set or shader database as JSON.
 
 Requires `IMeshSetCodec`.
 
-Export the mesh to a file.
+Export the mesh's first LOD to a file, with one mesh per subset that the game draws: opaque, transparent and decal. Depth-only subsets are left out. Fails when there is nothing to export.
 
 - `export_type` (MeshConverterType). Mesh export format.
 - `path` (text). The path of the mesh.
