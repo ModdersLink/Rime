@@ -91,7 +91,7 @@ namespace RimeLib.Cmd.Commands.Game
 
             yield return new BuildSbCommand { Name = s_Main, Engine = p_Engine, Cas = true, OutputPath = new DirectoryInfo(p_Output), Target = p_Id };
 
-            yield return new BuildBundleCommand { Bundle = s_Main };
+            yield return new BuildBundleCommand { Bundle = s_Main, OwnVariations = true };
             foreach (var s_Superbundle in s_Template.Superbundles)
                 yield return new AddDependencySuperbundleCommand { Name = s_Superbundle };
             yield return new ReferenceExistingPartitionCommand { Name = s_Level, Id = p_Id };
@@ -106,7 +106,7 @@ namespace RimeLib.Cmd.Commands.Game
 
             foreach (var s_Mode in p_Level.Modes)
             {
-                yield return new BuildBundleCommand { Bundle = "Win32/" + s_Mode.Bundle };
+                yield return new BuildBundleCommand { Bundle = "Win32/" + s_Mode.Bundle, OwnVariations = true };
                 yield return new AddDependencyBundleCommand { Name = s_Main };
                 foreach (var s_Superbundle in s_Template.Superbundles)
                     yield return new AddDependencySuperbundleCommand { Name = s_Superbundle };
@@ -122,7 +122,7 @@ namespace RimeLib.Cmd.Commands.Game
             yield return new CloneBundlesCommand { From = $"win32/{s_Template.Level}_", To = s_Main + "_", Names = string.Join(",", s_Template.Bundles), Id = p_Id };
 
             // The main bundle again, for what depends on all the others.
-            yield return new BuildBundleCommand { Bundle = s_Main };
+            yield return new BuildBundleCommand { Bundle = s_Main, OwnVariations = true };
             yield return new BuildShaderDatabaseCommand
                 { Name = s_Shaders, AllSolutions = true, Id = p_Id, Always = $"systems/,{s_Template.Terrain[..(s_Template.Terrain.LastIndexOf('/') + 1)]}", Ground = p_Level.Terrain!.Visual };
             yield return new AddShaderTexturesCommand { Name = s_Shaders, Partition = "*", Id = p_Id };
