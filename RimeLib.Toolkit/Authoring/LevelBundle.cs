@@ -61,9 +61,10 @@ public sealed record LevelBundleReport
 
 /// <summary>
 /// Builds a level's non-CAS superbundle: JSON partitions, finished bundles and the world of placed objects in the bundle named as the
-/// superbundle, the menu pictures in their own bundle, and optionally the terrain. The stock tree is decoded once, the project's strokes change its heights, masks and materials, and the
-/// tree is encoded again with new chunks, which the engine fetches by id as it does the stock ones. A tree in the game's
-/// catalog keeps the stock chunks of the ground that no stroke changes.
+/// superbundle, what needs a game mode in <c>&lt;superbundle&gt;_mode</c>, the menu pictures in their own bundle, and optionally the
+/// terrain. The stock tree is decoded once, the project's strokes change its heights, masks and materials, and the tree is encoded
+/// again with new chunks, which the engine fetches by id as it does the stock ones. A tree in the game's catalog keeps the stock
+/// chunks of the ground that no stroke changes.
 /// </summary>
 /// <remarks>
 /// The tree goes in its own bundle, <c>&lt;superbundle&gt;_terrain</c>, under the stock name. The engine keeps the
@@ -79,30 +80,48 @@ public static class LevelBundle
 
         var s_Sb = SuperbundleBuilder.Create(p_Mounter.GetEngineType(), p_Request.Superbundle);
         var s_Terrain = p_Request.Terrain is { Edits.Strokes.Count: > 0 } ? p_Request.Terrain : null;
-        var s_Placements = p_Request.World?.Placements ?? [];
         var s_Report = new LevelBundleReport { Superbundle = p_Request.Superbundle };
 
         var s_Bundle = BundleBuilder.Create(p_Request.Superbundle);
         if (!string.IsNullOrWhiteSpace(p_Request.Partitions))
             s_Report = s_Report with { Partitions = AddJsonPartitions(s_Bundle, p_Request.Partitions, p_Reader, p_Writer) };
 
-        if (p_Request.Bundles is { Length: > 0 })
+        var s_Files = p_Request.Bundles ?? [];
+        var s_Mode = p_Request.World?.Mode;
+        if (s_Mode?.Bundles?.Any(p_Index => p_Index < 0 || p_Index >= s_Files.Length) == true)
+            throw new BuildException(BuildError.InvalidInput, "The game mode names a finished bundle that is not in the list.", Field: "world.mode.bundles");
+
+        var s_ModeFiles = (s_Mode?.Bundles ?? []).Select(p_Index => s_Files[p_Index]).ToHashSet();
+        AddBundles(s_Sb, s_Bundle, p_Mounter, s_Files.Except(s_ModeFiles).ToArray(), p_Request.Superbundle);
+        s_Report = s_Report with { Bundles = s_Files.Length };
+
+        var s_World = AddWorld(s_Bundle, p_Mounter, p_Request.World?.Placements, p_Request.Superbundle, p_Reader, p_Writer);
+        if (s_Mode != null)
         {
-            AddBundles(s_Sb, s_Bundle, p_Mounter, p_Request.Bundles, p_Request.Superbundle);
-            s_Report = s_Report with { Bundles = p_Request.Bundles.Length };
+            var s_Name = p_Request.Superbundle + "_mode";
+            var s_ModeBundle = BundleBuilder.Create(s_Name);
+            foreach (var s_Partition in s_Mode.Partitions ?? [])
+            {
+                var s_Key = s_Partition.ToLowerInvariant();
+                if (!s_Bundle.GetPartitions().TryGetValue(s_Key, out var s_Data))
+                    throw new BuildException(BuildError.InvalidInput, $"There is no partition {s_Partition}.", Field: "world.mode.partitions");
+
+                s_ModeBundle.WithPartition(s_Key, s_Data);
+                s_Bundle.RemovePartition(s_Key);
+            }
+
+            AddBundles(s_Sb, s_ModeBundle, p_Mounter, s_ModeFiles, s_Name);
+            if (AddWorld(s_ModeBundle, p_Mounter, s_Mode.Placements, s_Name, p_Reader, p_Writer) is { } s_ModeWorld)
+            {
+                s_World = (s_World ?? new LevelWorldReport(Guid.Empty, [], new Dictionary<string, Guid>())) with { Mode = s_ModeWorld };
+                s_Report = s_Report with { Partitions = s_Report.Partitions + 1 };
+            }
+
+            s_Sb.WithBundle(s_ModeBundle.Build());
         }
 
-        if (s_Placements.Count > 0)
-        {
-            if (!EngineInterfaceRegistry.IsSupported<ILevelWorld>(p_Mounter.GetEngineType()))
-                throw new BuildException(BuildError.Unsupported, $"Placing objects is not supported on {p_Mounter.GetEngineType()}.", Field: "world");
-
-            var s_Name = p_Request.Superbundle[(p_Request.Superbundle.LastIndexOf('/') + 1)..];
-            var (s_World, s_Ids) = EngineInterfaceRegistry.Create<ILevelWorld>(p_Mounter.GetEngineType()).Build(s_Name, s_Placements, p_Hash => Variation(p_Mounter, p_Reader, p_Hash));
-            s_Bundle.WithPartition(s_World.Name.ToLowerInvariant(), new MemoryObject(p_Writer.ToBytes(s_World)));
-            s_Report = s_Report with { Partitions = s_Report.Partitions + 1, World = s_Ids };
-        }
         s_Sb.WithBundle(s_Bundle.Build());
+        s_Report = s_Report with { World = s_World, Partitions = s_Report.Partitions + (s_World?.Parts.Count > 0 ? 1 : 0) };
 
         if (p_Request.Images is { Length: > 0 })
         {
@@ -119,9 +138,29 @@ public static class LevelBundle
         return s_Report with { Warnings = [..s_Report.Warnings, ..SuperbundleOutput.Write(s_Sb, p_Output, p_Request.Superbundle)] };
     }
 
-    /// <summary>The contents of finished superbundles, by their .sb files.</summary>
-    internal static void AddBundles(SuperbundleBuilder p_Sb, BundleBuilder p_Bundle, IEngineMounter p_Mounter, string[] p_Files, string p_Superbundle)
+    /// <summary>The partition of the placed objects of one bundle.</summary>
+    static LevelWorldReport? AddWorld(BundleBuilder p_Bundle, IEngineMounter p_Mounter, List<LevelPlacement>? p_Placements, string p_Name,
+        IPartitionConverter p_Reader, IPartitionGenerator p_Writer)
     {
+        if (p_Placements is not { Count: > 0 })
+            return null;
+
+        if (!EngineInterfaceRegistry.IsSupported<ILevelWorld>(p_Mounter.GetEngineType()))
+            throw new BuildException(BuildError.Unsupported, $"Placing objects is not supported on {p_Mounter.GetEngineType()}.", Field: "world");
+
+        var (s_World, s_Report) = EngineInterfaceRegistry.Create<ILevelWorld>(p_Mounter.GetEngineType())
+            .Build(p_Name[(p_Name.LastIndexOf('/') + 1)..], p_Placements, p_Hash => Variation(p_Mounter, p_Reader, p_Hash));
+        p_Bundle.WithPartition(s_World.Name.ToLowerInvariant(), new MemoryObject(p_Writer.ToBytes(s_World)));
+
+        return s_Report;
+    }
+
+    /// <summary>The contents of finished superbundles, by their .sb files.</summary>
+    internal static void AddBundles(SuperbundleBuilder p_Sb, BundleBuilder p_Bundle, IEngineMounter p_Mounter, IReadOnlyCollection<string> p_Files, string p_Superbundle)
+    {
+        if (p_Files.Count == 0)
+            return;
+
         var s_Partitions = EngineInterfaceRegistry.Create<IAssetPartitions>(p_Mounter.GetEngineType());
         foreach (var s_Path in p_Files)
             s_Partitions.CopyBundles(Path.ChangeExtension(s_Path, null), p_Bundle, p_Sb);

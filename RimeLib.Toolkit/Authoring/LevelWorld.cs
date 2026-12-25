@@ -7,6 +7,25 @@ public sealed class LevelWorldRequest
 {
     /// <summary>The objects the project places, in its order.</summary>
     public List<LevelPlacement>? Placements { get; set; }
+
+    /// <summary>Only for a level of the game.</summary>
+    public LevelModeRequest? Mode { get; set; }
+}
+
+/// <summary>
+/// What refers to content that only a game mode of the level has. It goes into the bundle <c>&lt;superbundle&gt;_mode</c>,
+/// because a bundle finds what it refers to only in its own compartment and in that of the level.
+/// </summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed class LevelModeRequest
+{
+    public List<LevelPlacement>? Placements { get; set; }
+
+    /// <summary>The names of those in the file of partitions.</summary>
+    public string[]? Partitions { get; set; }
+
+    /// <summary>The indices of those in the list of finished superbundles, from 0.</summary>
+    public int[]? Bundles { get; set; }
 }
 
 /// <summary>An object the project places, resolved by MapEditor.</summary>
@@ -38,7 +57,12 @@ public sealed class LevelBlueprint
 
 /// <summary>The identifiers of the built world that the level's runtime looks up.</summary>
 /// <param name="Objects">Each placement's object, by the placement's identifier.</param>
-public sealed record LevelWorldReport(Guid Partition, IReadOnlyList<Guid> Parts, IReadOnlyDictionary<string, Guid> Objects);
+public sealed record LevelWorldReport(Guid Partition, IReadOnlyList<Guid> Parts, IReadOnlyDictionary<string, Guid> Objects)
+{
+    /// <summary>The world in the bundle of the game mode. Left out without one, because Lua does not read null as nil.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public LevelWorldReport? Mode { get; init; }
+}
 
 /// <summary>The engine's world partition for the objects a project places.</summary>
 public interface ILevelWorld : IEngineInterface
