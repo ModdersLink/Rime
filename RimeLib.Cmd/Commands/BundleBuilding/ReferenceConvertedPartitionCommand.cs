@@ -52,7 +52,18 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
             s_Closure.MoreMoves = s_Moves.Skip(1).ToList();
             s_Closure.Dump = Dump;
-            var s_Result = s_Closure.Add(Name!.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), p_Writer);
+            ConvertedClosure.Result s_Result;
+            try
+            {
+                s_Result = s_Closure.Add(Name!.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), p_Writer);
+            }
+            catch (BuildException s_Ex)
+            {
+                Error = s_Ex.Error;
+                p_Writer.WriteLine(s_Ex.Message);
+                return false;
+            }
+
             s_Closure.Report.WriteTo(p_Writer, Top);
 
             p_Writer.WriteLine($"Converted closure of '{Name}': {s_Result.Partitions} partition(s), {s_Result.Skipped} skipped by prefix, {s_Result.ConvertedResources} of {s_Result.Resources} resource(s) converted, {s_Result.Chunks} chunk(s) the partitions name not converted yet.");

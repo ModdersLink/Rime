@@ -1018,7 +1018,7 @@ public class EngineMounter : IEngineMounter
             var s_Variant = new ResourceVariant(s_Resource, (ResourceType) s_Resource.ResourceType, s_Resource.ResourceMeta, s_Resource.ResourceId,
                 s_Superbundle, s_Bundle);
 
-            m_Mounted.AddResource(s_Resource.Name, s_Variant, null);
+            m_Mounted.AddResource(s_Resource.Name, s_Variant, s_Resource.ResourceId.Id != 0 ? s_Resource.ResourceId : null);
         }
 
         foreach (var s_Chunk in p_Bundle.Chunks)

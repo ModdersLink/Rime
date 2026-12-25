@@ -72,6 +72,9 @@ namespace RimeLib.Cmd
         /// <summary>The parts taken out of a static model group's physics resource, as the source numbers them, by its moved name in lower case.</summary>
         private readonly Dictionary<string, IReadOnlyList<(int First, int Count)>> m_PartsTaken = new();
 
+        /// <summary>The source's terrain resources that a height tree of the target was made from.</summary>
+        private readonly HashSet<string> m_HeightTrees = new(StringComparer.OrdinalIgnoreCase);
+
         /// <summary>
         /// Per source MeshSet, the vertex layouts subsets are repacked to, by LOD and subset index,
         /// for their shader to have a solution for them.
@@ -139,6 +142,8 @@ namespace RimeLib.Cmd
             var s_Seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var s_Next = p_Roots.Select(p_R => p_R.ToLowerInvariant()).ToList();
             var s_Resources = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var s_MissingResources = new Dictionary<ResourceRef, string>();
+            var s_LeftOut = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var s_Chunks = new Dictionary<GUID, string>();
             var s_Unresolved = new List<string>();
             var s_Skipped = 0;
@@ -158,6 +163,7 @@ namespace RimeLib.Cmd
                     if (LeavesOut(s_Name))
                     {
                         s_Skipped++;
+                        s_LeftOut.Add(s_Name);
                         if (m_TargetOwnPrefixes.Any(p_P => s_Name.StartsWith(p_P, StringComparison.OrdinalIgnoreCase)) && TargetOwn(s_Name) is { } s_Own)
                             s_TargetOwn[s_Name] = s_Own;
                         continue;
@@ -200,11 +206,22 @@ namespace RimeLib.Cmd
 
                     s_Parsed[s_Name] = s_References.Parsed;
                     s_Resources.UnionWith(s_References.Resources.Where(p_R => m_Mounter.TryGetResource(p_R, out _)));
+                    foreach (var (s_Id, s_Origin) in s_References.MissingResources)
+                        s_MissingResources.TryAdd(s_Id, s_Origin);
                     foreach (var s_Chunk in s_References.Chunks)
                         s_Chunks.TryAdd(s_Chunk.Id, s_Name);
                     s_Next.AddRange(s_References.Partitions);
                 }
             }
+
+            foreach (var s_Group in s_MissingResources.GroupBy(p_M => p_M.Value[(p_M.Value.LastIndexOf('#') + 1)..]).OrderBy(p_G => p_G.Key, StringComparer.Ordinal))
+                p_Log.WriteLine($"RESOURCES LEFT {s_Group.Count()} not mounted, named by id by a {s_Group.Key}, e.g. {s_Group.First().Key.Id:x16} by {s_Group.First().Value}");
+
+            var s_Ground = s_Parsed.Values.ToList();
+            var s_Read = s_Ground.Concat(s_Earlier.Values).Select(p_P => p_P.PartitionGuid).ToHashSet();
+            if (TerrainNeeds.Missing(s_Ground, p_G => s_Read.Contains(p_G) || m_Mounter.TryGetPartitionByGuid(p_G, out var s_Named, out _) && s_LeftOut.Contains(s_Named),
+                    p_R => m_Mounter.TryGetResource(p_R, out _)) is { } s_Lacks)
+                throw new BuildException(BuildError.DependencyMissing, $"The level would have no ground: {s_Lacks}.");
 
             var s_Sounds = new SoundClosure(m_Mounter, s_Conversion.Rules);
             foreach (var (s_Name, s_Reason) in s_Sounds.TakeIncomplete(s_Parsed, s_Earlier.Values))
@@ -331,6 +348,13 @@ namespace RimeLib.Cmd
 
             Report = s_Conversion.Report;
             var s_ConvertedResources = AddResources(s_Resources, s_Unresolved, p_Log);
+            foreach (var (s_Terrain, s_Tree) in TerrainNeeds.HeightTrees(s_Ground))
+            {
+                var s_Heights = m_Mounter.TryGetResource(s_Tree, out var s_Found) ? s_Found.OriginalName : "";
+                if (!m_HeightTrees.Contains(s_Heights) || s_Failed.Values.Contains(s_Terrain, StringComparer.OrdinalIgnoreCase))
+                    throw new BuildException(BuildError.Unsupported, $"The level would have no ground: the terrain {s_Terrain} is not converted. "
+                        + s_Unresolved.Find(p_U => p_U.StartsWith($"resource {s_Heights} ", StringComparison.OrdinalIgnoreCase) || p_U.StartsWith($"partition {s_Terrain} ", StringComparison.OrdinalIgnoreCase)));
+            }
             foreach (var (s_Name, s_Data, s_Meta) in s_Collision)
                 m_Context.AddGeneratedResource(s_Name, s_Data, ResourceType.HavokPhysicsData, s_Meta);
             AddTargetPartitions(s_StandInShaders.Concat(s_TargetOwn.Keys).ToList(), p_Log);
@@ -661,6 +685,8 @@ namespace RimeLib.Cmd
 
                 foreach (var s_Converted in p_Terrain)
                 {
+                    if (s_Converted.Type == ResourceType.TerrainStreamingTree)
+                        m_HeightTrees.Add(p_Name);
                     m_Context.AddGeneratedResource(s_Converted.Name, s_Converted.Data, s_Converted.Type, null);
                     foreach (var (s_Id, s_Chunk) in s_Converted.Chunks ?? [])
                         m_Context.AddChunk(s_Id, new MemoryChunk(s_Chunk, null, (int)Frostbite.Utils.HashQuick(s_Converted.Name)));

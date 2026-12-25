@@ -72,7 +72,7 @@ It walks the content once before anything is converted: the main bundle comes fi
 | Content bundles | The sub-worlds the source level refers to, without those only consoles load |
 | Game mode | The sub-world that holds the mode's own, the layer it links to that mode, and the layers the mode has itself. Sub-worlds only loaded in this mode come along |
 | Flags and bases | A BF3 flag for each of the source's, by letter, and a base by team. Position, spawns, capture area, radius, cameras and name are the source's; tickets, teams and voices are BF3's. BF3 names seven flags at most, so the eighth of Dragon Valley is left out, and the log says so |
-| Terrain | The source's `TerrainData` with decals, drawn like the template's terrain |
+| Terrain | The source's `TerrainData` with decals, drawn like the template's terrain. A level whose terrain cannot be found or converted is an error |
 | Sounds, voices, animations, skeletons | What the template's `LevelData` names |
 | Weapon shaders | The variation databases in the template's main bundle that are not the level's |
 | UI and settings bundles | The template's bundles named `<template>_*` |
