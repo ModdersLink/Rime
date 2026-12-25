@@ -42,6 +42,9 @@ public partial class SurfaceCodec
     /// <summary>The one texture of the skinned template that is no material parameter.</summary>
     const string c_ClothDetail = "Characters/Shared/Detail/ClothDetails_01_D";
 
+    // Its last lane is above zero in a thermal view.
+    const string c_ThermalParameter = "FLIRData";
+
     /// <summary>The template surface for subsets of a skinning, and why.</summary>
     static (string Name, string Reason) Template(SubsetSkinning p_Skinning) => p_Skinning switch
     {
@@ -132,11 +135,12 @@ public partial class SurfaceCodec
     /// A template color pixel stage with a surface's expression: the expression times the color parameter replaces the
     /// color channels of the program's diffuse sample, and every other material texture sample reads its fixed texel.
     /// The color parameter is a new element after the last of the constant buffer that holds the stage's other
-    /// parameters. Stages of the same template program and expression are lowered once.
+    /// parameters, and that of the thermal view comes after it. Stages of the same template program, expression and heat
+    /// are lowered once.
     /// </summary>
     static StageModel Lower(ShaderRenderPath p_Path, ShaderSolution p_Row, StageModel p_Stage, PrivateSurface p_Surface, Dictionary<(string, string), StageModel> p_Lowered)
     {
-        var s_Key = (p_Stage.Program, JsonSerializer.Serialize(p_Surface.Expression));
+        var s_Key = (p_Stage.Program, JsonSerializer.Serialize(p_Surface with { Name = "" }));
         if (p_Lowered.TryGetValue(s_Key, out var s_Done))
             return s_Done;
 
@@ -164,10 +168,31 @@ public partial class SurfaceCodec
         // The engine writes the values one after another, whatever their index.
         var s_Element = s_Values.Sum(p_B => int.Parse(p_B.Fields!["arraySize"], CultureInfo.InvariantCulture));
         var s_Index = s_Values.Select(p_B => p_B.Slot + 1).DefaultIfEmpty(0).Max();
-        var s_Color = new[] { "x", "y", "z" }.Select(p_L => $"cb{s_Buffer}[{s_Element}]:{p_L}").ToList();
+        var s_Added = new List<ShaderBinding>();
+
+        // Adds a parameter of one element and returns its four lanes.
+        List<string> Add(string p_Name, float p_Default)
+        {
+            var s_Register = $"cb{s_Buffer}[{s_Element + s_Added.Count}]";
+            var s_Value = BitConverter.SingleToUInt32Bits(p_Default);
+            s_Added.Add(new ShaderBinding("externalValue", "solution", -1, s_Values.Count + s_Added.Count, s_Index + s_Added.Count, p_Name,
+                new Dictionary<string, string> { ["arraySize"] = "1", ["size"] = "4", ["required"] = "False" },
+                [s_Value, s_Value, s_Value, s_Value], [p_Default, p_Default, p_Default, p_Default], s_Register, "added"));
+            return "xyzw".Select(p_L => $"{s_Register}:{p_L}").ToList();
+        }
+
+        var s_Color = Add(c_ColorParameter, 1);
+        ColorLayer? s_Layer = null;
+        if (p_Surface.Heat is { } s_Heat)
+        {
+            // The thermal view shows a gray surface like the ground, and red with blue as hot. More than 0.9 of both looks the same.
+            string Channel(float p_Cold, float p_Hot) => $"#{BitConverter.SingleToUInt32Bits(float.Lerp(p_Cold, p_Hot, s_Heat)):x8}";
+            var s_Hot = Channel(0.2f, 0.9f);
+            s_Layer = new ColorLayer([s_Hot, Channel(0.2f, 0), s_Hot], Add(c_ThermalParameter, 0)[3], 100);
+        }
 
         var s_Lowering = MaterialExpressionLowering.Lower(s_Graph, p_Surface.Expression,
-            new LoweringTarget(s_Diffuse[0].Id, c_DiffuseParameter, s_Textures, s_Color), p_Surface.Name);
+            new LoweringTarget(s_Diffuse[0].Id, c_DiffuseParameter, s_Textures, s_Color, s_Layer), p_Surface.Name);
 
         if (p_Stage.Bindings.FirstOrDefault(p_B => p_B is { Kind: "texture", Block: "solution", Name: c_ClothDetail }) is { } s_Cloth)
             s_Textures.Add(c_ClothDetail, $"t{s_Cloth.Slot}");
@@ -185,7 +210,7 @@ public partial class SurfaceCodec
         var s_Program = new AnchoredProgram(p_Stage.Program, s_Interface, s_Graph, p_Stage.Bindings);
         var s_Anchors = ShaderGraphAnchors.Of(s_Program);
         var s_Changed = ShaderGraphChanges.Apply(s_Program, s_Anchors, s_Program, s_Anchors, ShaderGraphChanges.Relink(s_Graph, s_Replacements), s_Lowering.Additions,
-            new ShaderDeclarationChange(ConstantBuffers: [new ConstantBufferDeclaration(s_Buffer, s_Element + 1)]));
+            new ShaderDeclarationChange(ConstantBuffers: [new ConstantBufferDeclaration(s_Buffer, s_Element + s_Added.Count)]));
         if (s_Changed.Graph == null)
             throw new BuildException(BuildError.ShaderGeneration, $"The expression of {p_Surface.Name} does not apply to the template's {s_State} color program: " +
                 string.Join(" ", s_Changed.Problems), Surface: p_Surface.Name, Profile: s_Graph.Declarations.Profile, State: s_State);
@@ -195,10 +220,7 @@ public partial class SurfaceCodec
             throw new BuildException(BuildError.ShaderGeneration, $"The {s_State} color program of {p_Surface.Name} does not compile back: {s_Result.Problem}.",
                 Surface: p_Surface.Name, Profile: s_Graph.Declarations.Profile, State: s_State);
 
-        var s_Binding = new ShaderBinding("externalValue", "solution", -1, s_Values.Count, s_Index, c_ColorParameter,
-            new Dictionary<string, string> { ["arraySize"] = "1", ["size"] = "4", ["required"] = "False" },
-            [0x3f800000, 0x3f800000, 0x3f800000, 0x3f800000], [1, 1, 1, 1], $"cb{s_Buffer}[{s_Element}]", "added");
-        var s_Lowered = p_Stage with { Program = PixelRegeneration.Id(s_Result.Bytecode!), Bindings = [..p_Stage.Bindings, s_Binding], Bytecode = s_Result.Bytecode! };
+        var s_Lowered = p_Stage with { Program = PixelRegeneration.Id(s_Result.Bytecode!), Bindings = [..p_Stage.Bindings, ..s_Added], Bytecode = s_Result.Bytecode! };
         p_Lowered.Add(s_Key, s_Lowered);
         return s_Lowered;
     }

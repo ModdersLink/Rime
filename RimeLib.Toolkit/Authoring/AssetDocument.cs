@@ -13,9 +13,10 @@ namespace RimeLib.Toolkit.Authoring;
 /// Texture is the slot's image as Blender sends it, an embedded PNG data URI. Expression is the slot's typed material
 /// graph. Without one, the slot's color multiplies its texture, or is the color alone. A document can also have the
 /// slot's material (the key of the Blender material, when Id is the slot's own), textureError in place of an image that
-/// Blender could not export, and lastTexture. <see cref="AssetEditor"/> reads those.
+/// Blender could not export, and lastTexture. <see cref="AssetEditor"/> reads those. Heat is for build_vehicle_model.
 /// </summary>
-public sealed record AssetMaterial(string Id, string Name, float[] Color, string? Texture = null, MaterialExpression? Expression = null);
+public sealed record AssetMaterial(string Id, string Name, float[] Color, string? Texture = null, MaterialExpression? Expression = null,
+    float? Heat = null);
 
 /// <summary>
 /// The level, mode and bundles of the mounted game the asset is built for. Overrides are named choices:
@@ -71,7 +72,7 @@ public sealed record AssetDocument(string Id, string Name, MeshPart[] Parts, Ass
     };
 
     static readonly string[] s_PartFields = ["id", "name", "fixed", "positions", "normals", "uv", "indices", "slots", "joints", "weights"];
-    static readonly string[] s_MaterialFields = ["id", "name", "color", "texture", "expression", "material", "textureError", "lastTexture"];
+    static readonly string[] s_MaterialFields = ["id", "name", "color", "texture", "expression", "material", "textureError", "lastTexture", "heat"];
     static readonly string[] s_ExpressionFields = ["nodes", "links", "output"];
     static readonly string[] s_ExpressionNodeFields = ["id", "op", "value", "texture", "code", "components"];
     static readonly string[] s_ExpressionLinkFields = ["id", "from", "output", "to", "input"];

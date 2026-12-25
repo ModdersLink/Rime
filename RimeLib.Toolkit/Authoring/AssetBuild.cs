@@ -330,12 +330,12 @@ public static partial class AssetBuild
         if (s_Expression == null)
         {
             if (p_Material.Texture == null)
-                return new PrivateSurface(s_Name);
+                return new PrivateSurface(s_Name, Heat: p_Material.Heat);
 
             s_Expression = new MaterialExpression(
                 [new ExpressionNode("texture", "Sample", Texture: p_Diffuse), new ExpressionNode("surface", "Surface")],
                 [new ExpressionLink("texture", "rgba", "surface", "diffuse")], "surface");
-            return new PrivateSurface(s_Name, s_Expression);
+            return new PrivateSurface(s_Name, s_Expression, p_Material.Heat);
         }
 
         var s_Other = SampleNodes(p_Material).FirstOrDefault(p_N => !string.Equals(p_N.Texture, p_Diffuse, StringComparison.OrdinalIgnoreCase));
@@ -344,7 +344,7 @@ public static partial class AssetBuild
                 $"Sample node {s_Other.Id} of material {p_Material.Name} reads {s_Other.Texture}. A material has one texture, {p_Diffuse}.",
                 Slot: p_Material.Id, Field: "expression", Node: s_Other.Id);
 
-        return new PrivateSurface(s_Name, s_Expression);
+        return new PrivateSurface(s_Name, s_Expression, p_Material.Heat);
     }
 
     static IEnumerable<ExpressionNode> SampleNodes(AssetMaterial p_Material) =>

@@ -43,6 +43,9 @@ public static partial class AssetBuild
     /// <summary>How many parts the shaders of the game move. The largest stock vehicles have as many.</summary>
     const int c_DrawnParts = 60;
 
+    /// <summary>How hot a material is that does not say it.</summary>
+    const float c_Heat = 0.5f;
+
     const float c_BurntBrightness = 0.12f;
 
     /// <summary>
@@ -73,6 +76,7 @@ public static partial class AssetBuild
             Id = "vehicle/" + s_Vehicle.Id,
             Name = $"vehiclemodels/{s_Vehicle.Id}/{s_Document.Name.Split('/')[^1]}",
             Parts = s_Vehicle.Parts.Select(p_P => VehiclePart(s_Document, p_P)).ToArray(),
+            Materials = s_Document.Materials.Select(p_M => p_M with { Heat = p_M.Heat ?? c_Heat }).ToArray(),
             Bones = [],
             Clips = [],
             Animation = null,

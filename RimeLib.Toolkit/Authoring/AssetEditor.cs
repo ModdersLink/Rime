@@ -19,9 +19,9 @@ public sealed record AssetRequest(string? Asset, JsonObject? Editor = null, Json
 
 /// <summary>
 /// MapEditor's editor state applied to a Blender document. Rime reads these members of the editor and leaves the rest to
-/// MapEditor: colors, graphs and scopes (by slot id), fixed (by part id), connections (part id pairs) and animation. A
-/// graph with an output is the slot's typed expression, and its layout and the nodes the output does not depend on stay
-/// in the editor. <see cref="Effective"/> applies the library.
+/// MapEditor: colors, graphs, scopes and heat (by slot id), fixed (by part id), connections (part id pairs) and
+/// animation. The heat of a slot needs no scope. A graph with an output is the slot's typed expression, and its layout
+/// and the nodes the output does not depend on stay in the editor. <see cref="Effective"/> applies the library.
 ///
 /// A slot is one entry of the document's materials. Its id stays the same when Blender puts another material in it, and
 /// its material member then names the new one. A slot without that member is named after its material. The editor's slots
@@ -52,6 +52,7 @@ public static class AssetEditor
         {
             var s_Id = Text(s_Material["id"])!;
             s_Material["color"] = (s_Colors?[s_Id] ?? s_Material["color"])?.DeepClone();
+            s_Material["heat"] = (s_Editor["heat"] as JsonObject)?[s_Id]?.DeepClone();
             if (s_Material["lastTexture"] is { } s_Last && (s_Material["textureError"] != null || IsEdited(s_Editor, s_Id)))
                 s_Material["texture"] = s_Last.DeepClone();
             if (s_Graphs?[s_Id] is JsonObject s_Typed && s_Typed["output"] != null)

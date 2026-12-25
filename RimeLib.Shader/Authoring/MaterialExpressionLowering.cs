@@ -12,9 +12,13 @@ namespace RimeLib.Shader.Authoring;
 /// Where an expression goes in a color pixel program: the program's sample of its diffuse texture (node Diffuse, which
 /// gives an expression its uv0, and whose texture and sampler an expression Sample of DiffuseParameter reads), the
 /// registers of the other texture parameters the program binds, and the lanes of the color parameter that multiply the
-/// result (null for none).
+/// result (null for none). Layer covers that (null for none).
 /// </summary>
-public sealed record LoweringTarget(string Diffuse, string DiffuseParameter, IReadOnlyDictionary<string, string> Textures, IReadOnlyList<string>? Color);
+public sealed record LoweringTarget(string Diffuse, string DiffuseParameter, IReadOnlyDictionary<string, string> Textures, IReadOnlyList<string>? Color,
+    ColorLayer? Layer = null);
+
+/// <summary>A color of three program values that covers another one by the program value Amount, times Strength.</summary>
+public sealed record ColorLayer(IReadOnlyList<string> Color, string Amount, float Strength);
 
 /// <summary>
 /// An expression as nodes of a program: the nodes to add, and the values of the diffuse sample that now read the
@@ -98,6 +102,12 @@ public static class MaterialExpressionLowering
             {
                 var s_Tint = new Value(p_Target.Color.Take(3).ToList());
                 s_Color = s_Diffuse == null ? s_Tint : Emit("mul", 3, new Operand(s_Diffuse), new Operand(s_Tint));
+            }
+
+            if (p_Target.Layer is { } s_Layer)
+            {
+                var s_Amount = Emit("mul", 1, true, null, new Operand(new Value([s_Layer.Amount])), new Operand(Constant(s_Layer.Strength, 1)));
+                s_Color = Lerp(s_Color, new Value(s_Layer.Color), Broadcast(s_Amount, 3));
             }
 
             // Each written lane of the sample gives a texel channel. The expression replaces the color channels; alpha stays.
@@ -298,6 +308,10 @@ public static class MaterialExpressionLowering
             return new Value(s_Lanes.Select(p_L => $"+{s_Id}:{p_L}").ToList());
         }
 
+        Value Minus(Value p_A, Value p_B) => Emit("add", p_A.Width, new Operand(p_A), new Operand(p_B, true));
+
+        Value Lerp(Value p_A, Value p_B, Value p_Alpha) => Emit("mad", p_A.Width, new Operand(p_Alpha), new Operand(Minus(p_B, p_A)), new Operand(p_A));
+
         Value Dot(Value p_A, Value p_B) => p_A.Width == 1
             ? Emit("mul", 1, new Operand(p_A), new Operand(p_B))
             : Emit($"dp{p_A.Width}", 1, new Operand(p_A), new Operand(p_B));
@@ -307,7 +321,6 @@ public static class MaterialExpressionLowering
             Value Unary(string p_Opcode, bool p_Negate = false, bool p_Absolute = false, bool p_Saturate = false) =>
                 Emit(p_Opcode, p_N, p_Saturate, null, new Operand(p_In[0], p_Negate, p_Absolute));
             Value Binary(string p_Opcode) => Emit(p_Opcode, p_N, new Operand(p_In[0]), new Operand(p_In[1]));
-            Value Minus(Value p_A, Value p_B) => Emit("add", p_A.Width, new Operand(p_A), new Operand(p_B, true));
 
             Value s_Value;
             switch (p_Node.Op)
@@ -351,7 +364,7 @@ public static class MaterialExpressionLowering
                     s_Value = Emit("min", p_N, new Operand(Emit("max", p_N, new Operand(p_In[0]), new Operand(p_In[1]))), new Operand(p_In[2]));
                     break;
                 case "Lerp":
-                    s_Value = Emit("mad", p_N, new Operand(p_In[2]), new Operand(Minus(p_In[1], p_In[0])), new Operand(p_In[0]));
+                    s_Value = Lerp(p_In[0], p_In[1], p_In[2]);
                     break;
                 case "Step":
                     s_Value = Emit("and", p_N, new Operand(Emit("ge", p_N, new Operand(p_In[1]), new Operand(p_In[0]))), new Operand(Constant(1, p_N)));
