@@ -383,7 +383,27 @@ namespace RimeLib.Content.Frostbite2_0.Building
                     var s_CanRef = !s_Sliced && m_CatalogProbe != null && m_CatalogProbe(s_StoredHash);
                     s_ChunkInline = s_CanRef ? null : s_Stored;
                     if (s_Sliced)
+                    {
                         s_CannotRef = "slice of a noncas chunk; a ref would address the whole blob";
+                        // The engine takes the range as offsets into the stored blob, which holds only the
+                        // slice. With the game's rangeStart the entry got a negative length, and the loader
+                        // waited for its data forever. A compressed chunk is placed by its logicalOffset, so
+                        // its range is the whole blob. An uncompressed one is placed by rangeStart itself,
+                        // so the blob keeps its place in the chunk.
+                        if (!s_ChunkId.HasCompressionFlag())
+                        {
+                            s_ChunkInline = new byte[s_RangeStart + s_Stored.Length];
+                            s_Stored.CopyTo(s_ChunkInline, s_RangeStart);
+                            s_ChunkHash = Sha1.FromData(s_ChunkInline);
+                            s_ReadableSize = s_ChunkInline.Length;
+                        }
+                        else
+                        {
+                            s_RangeStart = 0;
+                        }
+
+                        s_RangeEnd = (int)s_ReadableSize;
+                    }
                 }
                 else if (IsFileBacked(s_Readable) && !s_ChunkId.HasCompressionFlag())
                 {
@@ -431,8 +451,9 @@ namespace RimeLib.Content.Frostbite2_0.Building
                 }
 
                 // The game lists a chunk's range exactly when it is a texture's, i.e. its meta names a
-                // first mip (all 6684 chunks of BF3's mp_subway).
-                var s_ShouldWriteEntry = s_ChunkMeta.Payload.FirstMip != null;
+                // first mip (all 6684 chunks of BF3's mp_subway). A slice always needs its range: in a clone of
+                // a noncas bundle the record beside a chunk is not the chunk's own.
+                var s_ShouldWriteEntry = s_ChunkMeta.Payload.FirstMip != null || s_RangeStart != 0 || s_LogicalOffset != 0;
 
                 s_ChunkMetas.Add(s_ChunkMeta);
                 s_ChunkEntries.Add(new CasBundle.Chunk
