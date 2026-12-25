@@ -97,7 +97,7 @@ namespace RimeLib.Cmd.Commands.Game
             yield return new ReferenceExistingPartitionCommand { Name = s_Level, Id = p_Id };
             foreach (var s_Name in s_Template.Named.Concat(p_Assets).Concat(p_Added))
                 yield return new ReferenceExistingPartitionCommand { Name = s_Name, Id = p_Id };
-            yield return new BuildMaterialGridCommand { Partition = p_Level.Level + "/MaterialGrid_Win32/Grid", Materials = "all", Id = p_Id, Level = s_Level };
+            yield return new BuildMaterialGridCommand { Partition = p_Level.Level + "/MaterialGrid_Win32/Grid", Materials = "all", Id = p_Id, Level = s_Level, Carry = true };
             yield return new ReferenceBundlePartitionsCommand { Bundle = "win32/" + s_Template.Level, Prefixes = string.Join(",", s_Template.Weapons), Id = p_Id };
             foreach (var s_Mode in p_Level.Modes)
                 yield return new HoistContentCommand { Partition = s_Mode.Partition, Types = "SoldierWeaponBlueprint,EffectBlueprint,UI*,VeniceUI*,ShaderGraph", Id = p_Id };
