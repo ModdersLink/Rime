@@ -1,0 +1,78 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "probe.glsl"
+
+// Adds up the paths of each probe. The results of a probe are the numbers of ProbeParts in order. The first run of a probe takes the
+// sky that it sees, each other run one bounced light: of a sky direction, of a sun step, or of the lamps.
+layout(local_size_x = 64) in;
+
+// The factors of a path's light in the light of the point
+vec4 Basis(uint probe, uint ray)
+{
+    return vec4(ProbeDirection(probe, ray), 1.0) * data.scale;
+}
+
+void Write(uint at, vec4 value)
+{
+    for (uint k = 0; k < 4; ++k)
+        data.results.at[at + k] = value[k] / float(data.rays);
+}
+
+void main()
+{
+    uint runs = 1 + c_SkyDirections + data.sunCount + 1;
+    uint i = first + gl_GlobalInvocationID.x;
+    if (i >= count)
+        return;
+
+    uint probe = i / runs;
+    uint run = i % runs;
+    uint firstPath = probe * data.rays * PathSize();
+    uint firstResult = probe * (c_SkyDirections * 16 + (data.sunCount + 1) * 12 + 1);
+
+    if (run == 0)
+    {
+        vec4 seen[c_SkyDirections];
+        float backFaces = 0.0;
+        for (uint k = 0; k < c_SkyDirections; ++k)
+            seen[k] = vec4(0.0);
+
+        for (uint ray = 0; ray < data.rays; ++ray)
+        {
+            uint flags = data.paths.at[firstPath + ray * PathSize()];
+            if ((flags & c_SeesSky) != 0)
+                seen[flags & c_SkyMask] += Basis(start + probe, ray);
+            if ((flags & c_BackFace) != 0)
+                backFaces += 1.0;
+        }
+
+        for (uint k = 0; k < c_SkyDirections; ++k)
+            Write(firstResult + k * 4, seen[k]);
+        data.results.at[firstResult + c_SkyDirections * 16 + (data.sunCount + 1) * 12] = backFaces / float(data.rays);
+        return;
+    }
+
+    uint light = run - 1;
+    vec4 red = vec4(0.0);
+    vec4 green = vec4(0.0);
+    vec4 blue = vec4(0.0);
+
+    for (uint ray = 0; ray < data.rays; ++ray)
+    {
+        uint path = firstPath + ray * PathSize();
+        uint flags = data.paths.at[path];
+        if ((flags & c_SeesSky) != 0 || (light < c_SkyDirections && (flags & c_SkyMask) != light))
+            continue;
+
+        vec4 basis = Basis(start + probe, ray);
+        vec3 colour = UnpackLight(data.paths.at[path + (light < c_SkyDirections ? 1 : 2 + light - c_SkyDirections)]);
+        red += basis * colour.x;
+        green += basis * colour.y;
+        blue += basis * colour.z;
+    }
+
+    uint firstNumber = firstResult + c_SkyDirections * 4 + light * 12;
+    Write(firstNumber, red);
+    Write(firstNumber + 4, green);
+    Write(firstNumber + 8, blue);
+}

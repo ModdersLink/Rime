@@ -1,0 +1,144 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "probe.glsl"
+
+// Follows each path and writes what it found. EmbreeBaker.cs does the same on the processor: change both.
+layout(local_size_x = 64) in;
+
+uint SkyIndex(vec3 direction)
+{
+    uint best = 0;
+    float bestDot = -2.0;
+
+    for (uint i = 0; i < c_SkyDirections; ++i)
+    {
+        float d = dot(direction, data.skyDirections.at[i]);
+        if (d > bestDot)
+        {
+            best = i;
+            bestDot = d;
+        }
+    }
+
+    return best;
+}
+
+// A direction around the normal, with the chance of its cosine.
+vec3 CosineDirection(vec3 normal)
+{
+    float height = Random();
+    vec3 sum = normal + SphereDirection(height, Random());
+    float size = length(sum);
+    return size < 1e-4 ? normal : sum / size;
+}
+
+// The light of a lamp of the game. It falls with the square of the distance beyond 1 m and ends at the radius, and the angles of a cone go from side to side, in degrees.
+vec3 LampLight(Lamp lamp, vec3 position, vec3 normal)
+{
+    vec3 offset = lamp.position - position;
+    float distanceSquared = dot(offset, offset);
+    if (distanceSquared >= lamp.radius * lamp.radius)
+        return vec3(0.0);
+
+    float distance = sqrt(distanceSquared);
+    vec3 direction = offset / distance;
+    float cosine = dot(normal, direction);
+    if (cosine <= 0.0)
+        return vec3(0.0);
+
+    float beyond = max(0.0, distance - 1.0);
+    float share = beyond / (lamp.radius - 1.0);
+    float strength = (1.0 - share * share) / (beyond * beyond + 1.0);
+
+    if (lamp.outerAngle > 0.0)
+    {
+        float angle = degrees(acos(clamp(dot(lamp.forward, direction), -1.0, 1.0))) * 2.0;
+        strength *= clamp((lamp.outerAngle - angle) / max(1.0, lamp.outerAngle - lamp.innerAngle), 0.0, 1.0);
+    }
+
+    if (strength <= 0.0 || IsBlocked(position, direction, distance - 0.1))
+        return vec3(0.0);
+
+    return lamp.colour * (lamp.radius * lamp.radius * data.lampThreshold * strength * cosine);
+}
+
+void main()
+{
+    uint i = first + gl_GlobalInvocationID.x;
+    if (i >= count)
+        return;
+
+    uint probe = start + i / data.rays;
+    uint ray = i % data.rays;
+    uint seed = data.isSurface != 0 ? probe : floatBitsToUint(data.turns.at[probe].x);
+    g_Random = Hash(Hash(seed) + ray);
+
+#ifdef NOTES_PLACEMENTS
+    g_ProbeInBatch = i / data.rays;
+#endif
+
+    vec3 origin;
+    vec3 direction;
+
+    if (data.isSurface != 0)
+    {
+        vec3 normal = data.points.at[probe * 2 + 1];
+        origin = data.points.at[probe * 2] + normal * data.surfaceOffset;
+        direction = CosineDirection(normal);
+    }
+    else
+    {
+        origin = data.points.at[probe];
+        direction = ProbeDirection(probe, ray);
+    }
+
+    uint firstValue = i * PathSize();
+    uint sky = c_NoSky;
+    vec3 skyLight = vec3(0.0);
+    vec3 lampLight = vec3(0.0);
+    vec3 sunLight[32];
+    for (uint k = 0; k < data.sunCount; ++k)
+        sunLight[k] = vec3(0.0);
+
+    Hit hit;
+    if (Trace(origin, direction, hit))
+    {
+        uint flags = hit.isBackFace ? c_BackFace : 0;
+        vec3 weight = vec3(1.0);
+
+        for (uint bounce = 0; bounce < data.bounces; ++bounce)
+        {
+            origin = hit.position + hit.normal * data.surfaceOffset;
+            weight *= data.materials.at[hit.material].albedo;
+
+            for (uint k = 0; k < data.sunCount; ++k)
+            {
+                float cosine = dot(hit.normal, data.suns.at[k]);
+                if (cosine > 0.0 && !IsInShadow(origin, data.suns.at[k]))
+                    sunLight[k] += weight * cosine;
+            }
+
+            for (uint k = 0; k < data.lampCount; ++k)
+                lampLight += weight * LampLight(data.lamps.at[k], origin, hit.normal);
+
+            direction = CosineDirection(hit.normal);
+            if (!Trace(origin, direction, hit))
+            {
+                sky = SkyIndex(direction);
+                skyLight = weight;
+                break;
+            }
+        }
+
+        data.paths.at[firstValue] = sky | flags;
+    }
+    else
+    {
+        data.paths.at[firstValue] = SkyIndex(direction) | c_SeesSky;
+    }
+
+    data.paths.at[firstValue + 1] = PackLight(skyLight);
+    for (uint k = 0; k < data.sunCount; ++k)
+        data.paths.at[firstValue + 2 + k] = PackLight(sunLight[k]);
+    data.paths.at[firstValue + 2 + data.sunCount] = PackLight(lampLight);
+}

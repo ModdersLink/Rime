@@ -1,0 +1,117 @@
+using System.Diagnostics;
+using System.Numerics;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using LightBaker;
+
+// LightBaker SCENE OUT [mode=grid] [rays=2048] [bounces=6] [threads=8] [device=TEXT]
+// SCENE is the file LEVEL.scene of the command export_light_scene. OUT is a folder. It gets the light grid of the level for the game:
+// the table lightgrid.bin, and in the folder chunks its tiles, each with the bytes of its id as name. For each LEVEL-MODE.scene beside SCENE
+// it gets lightgrid-MODE.bin too. Tiles that the objects of the game mode do not change are the same as in the level.
+// required=true: the player cannot turn the grid off.
+// device=cpu uses Embree, device=TEXT the graphics card with TEXT in its name. Without it the first card with ray tracing is used, or Embree.
+// The light of walls that break needs a graphics card.
+//
+// The other modes make a file OUT with floats, to look at a scene. points= is a file of three floats each.
+// mode=probes: for each point the numbers of ProbeParts in order.
+// mode=surface: points= holds pairs of position and normal, OUT gets for each red, green, blue of the sky's 4 inputs, the sun steps and the lamps.
+// mode=trace: points= holds pairs of origin and direction, OUT gets position, normal, placement and distance of each hit, and OUT.txt the placements.
+
+var s_Options = args.Skip(2).Select(p_Argument => p_Argument.Split('=', 2)).ToDictionary(p_Pair => p_Pair[0], p_Pair => p_Pair[1]);
+string[] s_Known = ["mode", "rays", "bounces", "threads", "device", "required", "points"];
+if (s_Options.Keys.Except(s_Known).FirstOrDefault() is { } s_Unknown)
+    throw new ArgumentException($"Unknown option {s_Unknown}");
+
+string Option(string p_Name, string p_Default) => s_Options.GetValueOrDefault(p_Name, p_Default);
+
+var (s_File, s_Out) = (args[0], args[1]);
+var s_Mode = Option("mode", "grid");
+var s_Threads = int.Parse(Option("threads", "8"));
+var s_Settings = new BakeSettings(int.Parse(Option("rays", "2048")), int.Parse(Option("bounces", "6")));
+
+var s_Clock = Stopwatch.StartNew();
+var s_Full = Scene.Load(s_File);
+var s_Scene = s_Full.WithoutHidden();
+var s_SunSteps = Daylight.GetSunSteps(s_Scene.ToSun);
+
+using var s_Gpu = Option("device", "") == "cpu" ? null : Gpu.Find(Option("device", ""));
+
+ILightBaker CreateBaker(Scene p_Scene, BakeSettings p_Settings) => s_Gpu == null ? new EmbreeBaker(p_Scene, s_SunSteps, p_Settings, s_Threads) : new GpuBaker(s_Gpu, p_Scene, s_SunSteps, p_Settings);
+Console.WriteLine($"scene: {s_Clock.Elapsed.TotalSeconds:F2} s, {s_Scene.Meshes.Sum(p_Mesh => p_Mesh.Placements.Length)} placements, " +
+                  $"{s_Scene.Lamps.Count} lamps, on {s_Gpu?.Name ?? "the processor"}");
+
+s_Clock.Restart();
+if (s_Mode == "grid")
+{
+    var s_LevelBaker = new LevelBaker(s_Scene, (p_Scene, p_Rays) => CreateBaker(p_Scene, s_Settings with { Rays = p_Rays }), s_Settings.Rays, s_Threads);
+    var (s_Grids, s_AirLight, s_LampParts) = s_LevelBaker.Bake();
+    var s_Changes = BakeChanges(s_LevelBaker, s_Grids, s_LampParts);
+    var s_Checksum = BitConverter.ToUInt32(SHA1.HashData(File.ReadAllBytes(s_File)));
+    var s_Table = new GridFile(s_Out, s_Scene, s_Checksum, s_AirLight, s_LampParts, s_Changes.IsEmpty ? null : s_Changes, bool.Parse(Option("required", "false")));
+    s_Table.Write("lightgrid", s_Grids);
+    Console.WriteLine($"grid: {s_Clock.Elapsed.TotalSeconds:F2} s, {Process.GetCurrentProcess().PeakWorkingSet64 >> 20} MB at most" +
+                      (s_Gpu == null ? "" : $", {s_Gpu.MostAllocated >> 20} MB on the card"));
+
+    var s_Level = Path.GetFileNameWithoutExtension(s_File);
+    foreach (var s_ModeFile in Directory.GetFiles(Path.GetDirectoryName(Path.GetFullPath(s_File))!, $"{s_Level}-*.scene").Order(StringComparer.Ordinal))
+    {
+        s_Clock.Restart();
+        var s_GameMode = Path.GetFileNameWithoutExtension(s_ModeFile)[(s_Level.Length + 1)..].ToLowerInvariant();
+        s_Table.Write($"lightgrid-{s_GameMode}", s_LevelBaker.BakeGameMode(Scene.Load(s_ModeFile).WithoutHidden(), s_Grids));
+        Console.WriteLine($"{s_GameMode}: {s_Clock.Elapsed.TotalSeconds:F2} s");
+    }
+
+    s_Table.DeleteOldFiles();
+    return;
+}
+
+var s_Points = MemoryMarshal.Cast<byte, Vector3>(File.ReadAllBytes(s_Options["points"])).ToArray();
+using (var s_Baker = CreateBaker(s_Scene, s_Settings))
+using (var s_Data = new BufferedStream(File.Create(s_Out), 1 << 20))
+{
+    if (s_Mode == "trace")
+    {
+        s_Data.Write(MemoryMarshal.AsBytes(s_Baker.Trace(s_Points).AsSpan()));
+        File.WriteAllLines(s_Out + ".txt", s_Scene.DescribePlacements());
+    }
+    else
+    {
+        var s_Light = new Vector3[GridLight.PartCount];
+        foreach (var s_Parts in s_Baker.Bake(s_Points, s_Mode == "surface").SelectMany(p_Batch => p_Batch))
+        {
+            if (s_Mode == "surface")
+            {
+                s_Parts.GetSurfaceLight(s_Light);
+                s_Data.Write(MemoryMarshal.AsBytes(s_Light.AsSpan()));
+            }
+            else
+            {
+                s_Data.Write(MemoryMarshal.AsBytes(s_Parts.Numbers));
+            }
+        }
+    }
+}
+
+Console.WriteLine($"{s_Mode}: {s_Clock.Elapsed.TotalSeconds:F2} s for {s_Points.Length / (s_Mode == "probes" ? 1 : 2)} points, {s_Settings}, " +
+                  $"{Process.GetCurrentProcess().PeakWorkingSet64 >> 20} MB at most" +
+                  (s_Gpu == null ? "" : $", {s_Gpu.MostAllocated >> 20} MB on the card, longest step {s_Gpu.LongestSubmit.TotalMilliseconds:F0} ms"));
+
+WallFile BakeChanges(LevelBaker p_LevelBaker, ProbeGrid[] p_Grids, LampPart[] p_LampParts)
+{
+    if (s_Gpu == null || s_Full.Walls.Length == 0)
+    {
+        if (s_Full.Walls.Length > 0)
+            Console.WriteLine($"The light of {s_Full.Walls.Length} walls that break is left out, it needs a graphics card with ray tracing.");
+
+        var s_Lamps = new WallFile([]);
+        p_LevelBaker.BakeBreakableLamps(p_Grids, p_LampParts, s_Lamps);
+        return s_Lamps;
+    }
+
+    s_Full.Lamps.RemoveAll(p_Lamp => p_LampParts.Any(p_Part => p_Part.Lamps.Contains(p_Lamp)));
+    using var s_Baker = new GpuBaker(s_Gpu, s_Full, s_SunSteps, s_Settings);
+    var s_WallBaker = new WallBaker(p_Grids, s_Baker, s_Full, s_Threads);
+    var s_File = s_WallBaker.Bake();
+    s_WallBaker.BakeLamps(s_File, p_LevelBaker.BakeBreakableLamps(p_Grids, p_LampParts, s_File));
+    return s_File;
+}

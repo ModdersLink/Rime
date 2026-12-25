@@ -1,0 +1,127 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+
+namespace LightBaker;
+
+/// <summary>The part of Embree 4's C interface that the baker needs.</summary>
+internal static unsafe partial class Embree
+{
+    public const int GeometryTriangle = 0;
+    public const int GeometryInstance = 121;
+    public const int SceneCompact = 1 << 1;
+    public const int BufferIndex = 0;
+    public const int BufferVertex = 1;
+    public const int FormatUint3 = 0x5003;
+    public const int FormatFloat3 = 0x9003;
+    /// <summary>The rows of a Matrix4x4 are the columns of an Embree matrix.</summary>
+    public const int FormatFloat4x4ColumnMajor = 0x9244;
+    public const uint InvalidId = uint.MaxValue;
+
+    [LibraryImport("embree4", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial nint rtcNewDevice(string? p_Config);
+
+    [LibraryImport("embree4")]
+    public static partial void rtcReleaseDevice(nint p_Device);
+
+    [LibraryImport("embree4")]
+    public static partial int rtcGetDeviceError(nint p_Device);
+
+    [LibraryImport("embree4")]
+    public static partial nint rtcNewScene(nint p_Device);
+
+    [LibraryImport("embree4")]
+    public static partial void rtcReleaseScene(nint p_Scene);
+
+    [LibraryImport("embree4")]
+    public static partial void rtcSetSceneFlags(nint p_Scene, int p_Flags);
+
+    [LibraryImport("embree4")]
+    public static partial void rtcCommitScene(nint p_Scene);
+
+    [LibraryImport("embree4")]
+    public static partial nint rtcNewGeometry(nint p_Device, int p_Type);
+
+    [LibraryImport("embree4")]
+    public static partial void rtcSetSharedGeometryBuffer(nint p_Geometry, int p_Type, uint p_Slot, int p_Format, void* p_Data, nuint p_Offset, nuint p_Stride, nuint p_Count);
+
+    [LibraryImport("embree4")]
+    public static partial void rtcSetGeometryInstancedScene(nint p_Geometry, nint p_Scene);
+
+    [LibraryImport("embree4")]
+    public static partial void rtcSetGeometryTransform(nint p_Geometry, uint p_TimeStep, int p_Format, void* p_Transform);
+
+    [LibraryImport("embree4")]
+    public static partial void rtcCommitGeometry(nint p_Geometry);
+
+    [LibraryImport("embree4")]
+    public static partial uint rtcAttachGeometry(nint p_Scene, nint p_Geometry);
+
+    [LibraryImport("embree4")]
+    public static partial void rtcReleaseGeometry(nint p_Geometry);
+
+    [LibraryImport("embree4")]
+    public static partial void rtcSetGeometryEnableFilterFunctionFromArguments(nint p_Geometry, [MarshalAs(UnmanagedType.U1)] bool p_Enable);
+
+    [LibraryImport("embree4")]
+    public static partial void rtcIntersect1(nint p_Scene, RayHit* p_Ray, IntersectArguments* p_Arguments);
+
+    /// <summary>RTCRayQueryContext</summary>
+    public struct QueryContext
+    {
+        public uint Instance;
+        public uint InstancePrimitive;
+    }
+
+    /// <summary>RTCIntersectArguments</summary>
+    public struct IntersectArguments
+    {
+        public const int InvokeFilterForAll = 1 << 1;
+        public const int AllFeatures = -1;
+
+        public int Flags;
+        public int Features;
+        public QueryContext* Context;
+        public delegate* unmanaged[Cdecl]<FilterArguments*, void> Filter;
+        public nint Intersect;
+    }
+
+    /// <summary>RTCFilterFunctionNArguments, for one ray</summary>
+    public struct FilterArguments
+    {
+        public int* Valid;
+        public nint UserData;
+        public QueryContext* Context;
+        public nint Ray;
+        public Hit* Hit;
+        public uint Count;
+    }
+
+    /// <summary>RTCHit</summary>
+    public struct Hit
+    {
+        public Vector3 Normal;
+        public float U;
+        public float V;
+        public uint Triangle;
+    }
+
+    /// <summary>RTCRayHit. Embree needs it at an address that is a multiple of 16.</summary>
+    [StructLayout(LayoutKind.Sequential, Size = 96)]
+    public struct RayHit
+    {
+        public Vector3 Origin;
+        public float Near;
+        public Vector3 Direction;
+        public float Time;
+        public float Far;
+        public uint Mask;
+        public uint Id;
+        public uint Flags;
+        public Vector3 Normal;
+        public float U;
+        public float V;
+        public uint Triangle;
+        public uint Geometry;
+        public uint Instance;
+    }
+}
