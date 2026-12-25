@@ -16,6 +16,7 @@ using RimeLib.Serialization.Conversion;
 using RimeLib.Shader;
 using RimeLib.Terrain.Resources;
 using RimeLib.Texture.Images;
+using RimeLib.Toolkit.Authoring;
 using RimeLib.Utils;
 
 namespace RimeLib.Cmd.Contexts
@@ -144,6 +145,11 @@ namespace RimeLib.Cmd.Contexts
             if (EngineInterfaceRegistry.IsSupported<ITextureCodec>(s_EngineType))
             {
                 RegisterCommand<AddDdsTextureCommand>();
+            }
+
+            if (EngineInterfaceRegistry.IsSupported<ISoundPatches>(s_EngineType))
+            {
+                RegisterCommand<AddSoundWaveCommand>();
             }
 
             RegisterCommand<BuildCommand>();

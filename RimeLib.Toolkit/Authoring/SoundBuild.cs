@@ -3,6 +3,7 @@ using RimeLib.Audio;
 using RimeLib.Audio.EA.Audio;
 using RimeLib.Content.Building;
 using RimeLib.Content.Mounting;
+using RimeLib.Frostbite;
 using RimeLib.Toolkit.Building;
 
 namespace RimeLib.Toolkit.Authoring;
@@ -73,7 +74,10 @@ public sealed record SoundBundleReport(string Superbundle, IReadOnlyList<AssetRe
 /// <summary>The partitions and chunks of a changed copy of a sound.</summary>
 public sealed record SoundData(AssetReference Sound, IReadOnlyList<PartitionData> Partitions, IReadOnlyList<ChunkData> Chunks);
 
-/// <summary>Reads and copies the engine's weapon sounds.</summary>
+/// <summary>A new wave of the author, for the bundle, and its chunk, for the superbundle.</summary>
+public sealed record WaveData(AssetReference Wave, PartitionData Partition, ChunkData Chunk);
+
+/// <summary>Reads and copies the engine's weapon sounds, and makes waves.</summary>
 public interface ISoundPatches : IEngineInterface
 {
     SoundReport Inspect(IEngineMounter p_Mounter, Guid p_Sound);
@@ -83,12 +87,40 @@ public interface ISoundPatches : IEngineInterface
     /// The copy's identifiers come from the source and the changes, so the same request gives the same copy.
     /// </summary>
     SoundData Copy(IEngineMounter p_Mounter, Guid p_Sound, IReadOnlyList<SoundLayerChange> p_Changes, IReadOnlyList<string> p_HeardByOthers);
+
+    /// <summary>
+    /// A wave that plays one of the recordings each time. When the game, which can be missing, has a wave of that name, the
+    /// new one takes its place, with its identifiers and settings.
+    /// </summary>
+    WaveData CreateWave(IEngineMounter? p_Mounter, string p_Name, IReadOnlyList<Recording> p_Recordings);
 }
 
 public static class SoundBuild
 {
     public static SoundReport Inspect(IEngineMounter p_Mounter, SoundInspection p_Request) =>
         Patches(p_Mounter).Inspect(p_Mounter, Id(p_Request.Sound, "sound"));
+
+    /// <summary>
+    /// Makes a wave of WAV files, of which the game picks another one each time. The mounter of the target game can be missing.
+    /// </summary>
+    public static WaveData CreateWave(EngineType p_Engine, IEngineMounter? p_Mounter, string p_Name, IEnumerable<FileInfo> p_Files)
+    {
+        var s_Recordings = new List<Recording>();
+        foreach (var s_File in p_Files)
+        {
+            using var s_Stream = s_File.OpenRead();
+            try
+            {
+                s_Recordings.Add(Recording.FromWave(s_Stream));
+            }
+            catch (Exception s_Error) when (s_Error is InvalidDataException or EndOfStreamException)
+            {
+                throw new BuildException(BuildError.InvalidInput, $"{s_File.Name}: {s_Error.Message}");
+            }
+        }
+
+        return Patches(p_Engine).CreateWave(p_Mounter, p_Name, s_Recordings);
+    }
 
     /// <summary>Builds the copies into the bundle of one superbundle, which has the superbundle's name.</summary>
     public static SoundBundleReport Build(IEngineMounter p_Mounter, SoundRequest p_Request, string p_Output)
@@ -173,7 +205,9 @@ public static class SoundBuild
         ? s_Id
         : throw new BuildException(BuildError.InvalidInput, "The request names no sound.", Field: p_Field);
 
-    static ISoundPatches Patches(IEngineMounter p_Mounter) => EngineInterfaceRegistry.IsSupported<ISoundPatches>(p_Mounter.GetEngineType())
-        ? EngineInterfaceRegistry.Create<ISoundPatches>(p_Mounter.GetEngineType())
-        : throw new BuildException(BuildError.Unsupported, $"Weapon sounds are not supported on {p_Mounter.GetEngineType()}.");
+    static ISoundPatches Patches(IEngineMounter p_Mounter) => Patches(p_Mounter.GetEngineType());
+
+    static ISoundPatches Patches(EngineType p_Engine) => EngineInterfaceRegistry.IsSupported<ISoundPatches>(p_Engine)
+        ? EngineInterfaceRegistry.Create<ISoundPatches>(p_Engine)
+        : throw new BuildException(BuildError.Unsupported, $"Sounds are not supported on {p_Engine}.");
 }
