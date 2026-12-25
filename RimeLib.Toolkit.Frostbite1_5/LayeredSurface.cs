@@ -293,7 +293,7 @@ internal sealed class LayeredSurface
         {
             var s_Name = m_Pass.Textures[s_Register].ToLowerInvariant();
             var (s_Image, s_Mean) = m_Textures(s_Name);
-            var s_IsColor = (s_Image!.Options & TextureOptions.SrgbGamma) != 0;
+            var s_IsColor = (s_Image!.Options & TextureOptions.SrgbGamma) != 0 && (m_Run.IsColor(s_Register) || !MaterialReader.IsOfMasks(s_Image));
             if (s_IsColor)
                 yield return new DetailTexture(s_Register, s_Name, null);
             for (var i = s_IsColor ? 3 : 0; i < 4; i++)
@@ -347,8 +347,10 @@ internal sealed class LayeredSurface
     {
         var s_Image = m_Textures(p_Detail.Texture).Image!;
         var s_Texels = TextureTexels.Decode(s_Image, 0)!;
-        var s_Scale = Scale(p_Detail) / 255;
-        return Picture(Enumerable.Range(0, s_Texels.Length / 4).Select(i => new Vector3(System.Math.Min(1, s_Texels[4 * i + p_Detail.Channel!.Value] * s_Scale))), s_Image.Width, s_Image.Height);
+        var (s_Channel, s_Scale) = (p_Detail.Channel!.Value, Scale(p_Detail));
+        var s_IsLinear = s_Channel == 3 || (s_Image.Options & TextureOptions.SrgbGamma) == 0;
+        var s_Values = Enumerable.Range(0, 256).Select(i => new Vector3(System.Math.Min(1, (s_IsLinear ? i / 255f : MaterialReader.Linear(i / 255f)) * s_Scale))).ToArray();
+        return Picture(Enumerable.Range(0, s_Texels.Length / 4).Select(i => s_Values[s_Texels[4 * i + s_Channel]]), s_Image.Width, s_Image.Height);
     }
 
     public static TextureImage Picture(IEnumerable<Vector3> p_Colors, int p_Width, int p_Height)

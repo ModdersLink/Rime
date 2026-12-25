@@ -78,6 +78,15 @@ public class LayeredSurfaceTest
     }
 
     [Fact]
+    public void ATextureOfMasksIsNoPicture()
+    {
+        var s_Picture = Picture(true, (x, y) => new Vector4(s_Brick * ((x / 8 + y / 8) % 5 + 1) / 5, 1)).Image;
+        var s_Masks = Picture(true, (x, y) => new Vector4(x / (float)c_Size, y / (float)c_Size, 0.5f, 1)).Image;
+        Assert.False(MaterialReader.IsOfMasks(s_Picture));
+        Assert.True(MaterialReader.IsOfMasks(s_Masks));
+    }
+
+    [Fact]
     public void ShowsBricksOnlyWhereTheMaskOfTheWallHasThem()
     {
         var (s_Surface, s_Geometry) = Create(p_HasMask: true);

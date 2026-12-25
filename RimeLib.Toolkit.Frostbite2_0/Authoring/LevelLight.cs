@@ -132,10 +132,13 @@ static class LevelLight
         return s_Image;
     }
 
-    /// <summary>The cubic, from its constant on, that is nearest to the amount of fog, by the share of the way to the end of it.</summary>
-    static (double[] Terms, double Error) Cubic(Func<double, double> p_Fog)
+    /// <summary>
+    /// The cubic, from its constant on, that is nearest to the amount of fog, by the share of the way to the end of it. The constant
+    /// is 0: the fog has the colour of the sky, so that even a little of it right in front of the camera makes rooms pale.
+    /// </summary>
+    internal static (double[] Terms, double Error) Cubic(Func<double, double> p_Fog)
     {
-        const int c_Terms = 4, c_Samples = 400;
+        const int c_Terms = 3, c_Samples = 400;
         // Near samples lie closer: most of what is seen is near.
         var s_Samples = Enumerable.Range(0, c_Samples + 1).Select(i => StableMath.Pow((double)i / c_Samples, 2)).Select(t => (T: t, Fog: p_Fog(t * c_FogEnd))).ToList();
         var s_Rows = new double[c_Terms, c_Terms + 1];
@@ -143,8 +146,8 @@ static class LevelLight
         for (var i = 0; i < c_Terms; i++)
         {
             for (var j = 0; j < c_Terms; j++)
-                s_Rows[i, j] += StableMath.Pow(t, i + j);
-            s_Rows[i, c_Terms] += s_Fog * StableMath.Pow(t, i);
+                s_Rows[i, j] += StableMath.Pow(t, i + j + 2);
+            s_Rows[i, c_Terms] += s_Fog * StableMath.Pow(t, i + 1);
         }
 
         // Least squares by elimination. The matrix is positive definite, so no rows are swapped.
@@ -159,7 +162,7 @@ static class LevelLight
                 s_Rows[k, j] -= s_Factor * s_Rows[i, j];
         }
 
-        var s_Terms = Enumerable.Range(0, c_Terms).Select(i => s_Rows[i, c_Terms] / s_Rows[i, i]).ToArray();
+        double[] s_Terms = [0, .. Enumerable.Range(0, c_Terms).Select(i => s_Rows[i, c_Terms] / s_Rows[i, i])];
         double At(double t) => System.Math.Clamp(s_Terms[0] + t * (s_Terms[1] + t * (s_Terms[2] + t * s_Terms[3])), 0, 1);
         return (s_Terms, s_Samples.Max(p_S => System.Math.Abs(At(p_S.T) - p_S.Fog)));
     }

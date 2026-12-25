@@ -53,10 +53,40 @@ public sealed class MaterialReader(GameContent p_Content)
     /// <summary>The pictures that are drawn for these materials, by their names.</summary>
     private readonly Dictionary<string, Func<TextureImage>> m_Drawn = [];
 
-    /// <summary>Whether a shader takes its colour from a texture. A wreck's burns away most of the colour of its "_c".</summary>
-    private static bool IsColor(PassRun p_Run, int p_Register, string p_Name)
+    /// <summary>
+    /// Whether a shader takes its colour from a texture. A wreck's burns away most of the colour of its "_c", but some of that
+    /// name have a mask in each channel.
+    /// </summary>
+    private bool IsColor(PassRun p_Run, int p_Register, string p_Name)
     {
-        return p_Name.EndsWith("_c", StringComparison.OrdinalIgnoreCase) || p_Run.IsColor(p_Register);
+        return p_Run.IsColor(p_Register) || p_Name.EndsWith("_c", StringComparison.OrdinalIgnoreCase) && Load(p_Name).Image is { } s_Image && !IsOfMasks(s_Image);
+    }
+
+    /// <summary>Whether the channels of a texture have nothing to do with each other. Those of a picture get light and dark together.</summary>
+    internal static bool IsOfMasks(TextureImage p_Image)
+    {
+        const int c_Side = 64;
+        const double c_Alike = 0.6;
+        var s_Level = System.Math.Clamp((int)StableMath.Log2((double)System.Math.Max(p_Image.Width, p_Image.Height) / c_Side), 0, p_Image.MipCount - 1);
+        if (TextureTexels.Decode(p_Image, s_Level) is not { } s_Texels)
+            return false;
+
+        return Alike(0, 1) < c_Alike || Alike(1, 2) < c_Alike;
+
+        // The correlation, 0 for a channel that is the same everywhere while the other one is not.
+        double Alike(int p_A, int p_B)
+        {
+            var (s_A, s_B, s_AA, s_BB, s_AB) = (0L, 0L, 0L, 0L, 0L);
+            for (var i = 0; i < s_Texels.Length; i += 4)
+            {
+                var (a, b) = (s_Texels[i + p_A], s_Texels[i + p_B]);
+                (s_A, s_B, s_AA, s_BB, s_AB) = (s_A + a, s_B + b, s_AA + a * a, s_BB + b * b, s_AB + a * b);
+            }
+
+            var s_Count = s_Texels.Length / 4;
+            double s_VarA = s_Count * s_AA - s_A * s_A, s_VarB = s_Count * s_BB - s_B * s_B;
+            return s_VarA == 0 && s_VarB == 0 ? 1 : s_VarA == 0 || s_VarB == 0 ? 0 : (s_Count * s_AB - s_A * s_B) / System.Math.Sqrt(s_VarA * s_VarB);
+        }
     }
 
     /// <summary>The materials that were not read.</summary>
@@ -284,7 +314,7 @@ public sealed class MaterialReader(GameContent p_Content)
         return (p_Image.Options & TextureOptions.SrgbGamma) == 0 ? s_Sum : new Vector4(Linear(s_Sum.X), Linear(s_Sum.Y), Linear(s_Sum.Z), s_Sum.W);
     }
 
-    private static float Linear(float p_Value) => p_Value <= 0.04045f ? p_Value / 12.92f : (float)StableMath.Pow((p_Value + 0.055f) / 1.055f, 2.4f);
+    internal static float Linear(float p_Value) => p_Value <= 0.04045f ? p_Value / 12.92f : (float)StableMath.Pow((p_Value + 0.055f) / 1.055f, 2.4f);
 
     /// <summary>Plain white light from the whole sky, and none that a surface mirrors.</summary>
     internal static void SetWhiteLight(ShaderProgram p_Program, ShaderProgram.State p_State)
