@@ -2,7 +2,7 @@
 
 `port_level` converts a Battlefield 4 (BF4) level and builds it as a Battlefield 3 (BF3) superbundle. It reads what the level needs from the two installed games, then runs the REPL commands that build it. There is no recipe to write.
 
-It has been used on one level so far: Operation Locker (`mp_prison`) with Operation Métro (`mp_subway`) as the template. Expect to look into the [rules that guess](#rules-that-guess) for another one.
+Operation Locker (`mp_prison`), Siege of Shanghai (`mp_siege`) and Zavod 311 (`mp_abandoned`) have been built in `ConquestLarge` with Operation Métro (`mp_subway`) as the template. The mode of the other multiplayer levels is found as well, but they have not all been built; the Test Range has no Conquest. Expect to look into the [rules that guess](#rules-that-guess) for another level.
 
 ## Run it
 
@@ -70,14 +70,14 @@ It walks the content once before anything is converted: the main bundle comes fi
 | --- | --- |
 | Content bundles | The sub-worlds the source level refers to, without those only consoles load |
 | Game mode | The sub-world that holds the mode's own, the layer it links to that mode, and the layers the mode has itself. Sub-worlds only loaded in this mode come along |
-| Flags and bases | A BF3 flag for each of the source's, by letter, and a base by team. Position, spawns, capture area, radius, cameras and name are the source's; tickets, teams and voices are BF3's |
+| Flags and bases | A BF3 flag for each of the source's, by letter, and a base by team. Position, spawns, capture area, radius, cameras and name are the source's; tickets, teams and voices are BF3's. BF3 names seven flags at most, so the eighth of Dragon Valley is left out, and the log says so |
 | Terrain | The source's `TerrainData` with decals, drawn like the template's terrain |
 | Sounds, voices, animations, skeletons | What the template's `LevelData` names |
 | Weapon shaders | The variation databases in the template's main bundle that are not the level's |
 | UI and settings bundles | The template's bundles named `<template>_*` |
 | Loading music and picture | What the source's `UILevelDescriptionComponent` and `LevelLoadData` name; the template's if there is none |
 | Minimap | The `Minimap2DEntityData` that is not a patch |
-| Vehicles of a mode of flags | BF3's own that are most like the source's, with how a soldier sits in them from the levels that have them. A player can deploy straight into those of a team while they stand at their spawn; they have no team until someone is in them |
+| Vehicles of a mode of flags | BF3's own that are most like the source's, with how a soldier sits in them from the levels that have them. A player can deploy straight into those of a team while they stand at their spawn; they have no team until someone is in them. One that BF3 has no like of, such as a jet bomber or a rocket artillery truck, is left out; the lines `VEHICLE no` of the log name them |
 | Left out | Asset types BF3 has its own of, such as weapons, soldiers and vehicles, and the lighting of other levels. The `leave_out` line of the list shows them |
 
 Conversion itself finds more in the content: collision boxes, lights of effects, where light falls on meshes, and objects that hang on a wall that breaks and have to go with it.
