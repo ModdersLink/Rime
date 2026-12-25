@@ -89,6 +89,11 @@ namespace RimeLib.Utils
             if (File.Exists(s_DllName))
                 return Path.GetFullPath(s_DllName);
 
+            // The engine assemblies are built next to the program, which can be started from another directory.
+            var s_ProgramPath = Path.Combine(AppContext.BaseDirectory, s_DllName);
+            if (File.Exists(s_ProgramPath))
+                return s_ProgramPath;
+
             // Otherwise, look in all system PATH folders.
             var s_Path = Environment.GetEnvironmentVariable("PATH");
 
