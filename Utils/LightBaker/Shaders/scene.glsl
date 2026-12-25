@@ -1,10 +1,19 @@
 // The scene of GpuScene.cs. Buffers are reached by address, so a shader needs no bindings.
-#extension GL_EXT_ray_query : require
 #extension GL_EXT_buffer_reference_uvec2 : require
 #extension GL_EXT_scalar_block_layout : require
 
 layout(buffer_reference, scalar) readonly buffer Vectors { vec3 at[]; };
 layout(buffer_reference, scalar) buffer Integers { uint at[]; };
+layout(buffer_reference, scalar) readonly buffer Pairs { uvec2 at[]; };
+
+// WallState of ILightBaker.cs
+struct State
+{
+    uint point;
+    uvec2 walls;
+};
+
+layout(buffer_reference, scalar) readonly buffer States { State at[]; };
 layout(buffer_reference, scalar) buffer Floats { float at[]; };
 
 // Lamp of Scene.cs
@@ -45,7 +54,13 @@ layout(buffer_reference, scalar) readonly buffer Data
     Vectors points;
     Integers paths;   // what each path of a batch found, see probe.glsl
     Floats results;
-    Integers met;     // a bit for each placement that the paths of a probe meet
+    Integers met;     // for each state a bit for each path that meets a placement of its walls
+    Integers walls;   // for each placement where its walls start in this buffer, twice, and 1 if it is hidden while they stand
+    States states;
+    Integers firstStates; // of each point
+    Pairs changed;    // a state and the number of a path that meets its walls
+    Integers firstChanged; // of each state
+    Integers standing; // the paths of the batch while all walls stand
     vec4 scale;       // of the direction of a path and of the constant in the light of a point
     float surfaceOffset;
     float lampThreshold;
@@ -54,7 +69,7 @@ layout(buffer_reference, scalar) readonly buffer Data
     uint rays;
     uint bounces;
     uint isSurface;   // points are pairs of a point and its normal
-    uint metSize;     // the integers in met for each probe
+    uint metSize;     // the integers in met for each state
 };
 
 // Constants of Gpu.cs
@@ -111,92 +126,58 @@ float HoleNumber(uint triangle, uint placement)
     return ToNumber(Hash(Hash(g_Random ^ triangle) ^ placement));
 }
 
-// The placements that GpuScene.cs shows and hides.
-const uint c_Shown = 1;
-const uint c_Hidden = 2;
+// A mode of GpuBaker.cs. Each one is a pipeline of its own, so a bake without walls does not pay for them.
+layout(constant_id = 0) const uint c_Mode = 0;
+const uint c_Notes = 1;
+const uint c_Changes = 2;
 
-rayQueryEXT g_Query;
+uvec2 g_Gone = uvec2(0xffffffff);
+uint g_Point;
+uint g_Path;
 
-#ifdef NOTES_PLACEMENTS
-rayQueryEXT g_HiddenQuery;
-uint g_ProbeInBatch;
-
-void Note(uint placement)
+// If a placement is not there while the walls of g_Gone are gone.
+bool IsHidden(uint placement)
 {
-    uint at = g_ProbeInBatch * data.metSize + placement / 32;
-    uint bit = 1u << placement % 32;
-    if ((data.met.at[at] & bit) == 0)
-        atomicOr(data.met.at[at], bit);
-}
+    uint start = data.walls.at[placement];
+    uint end = data.walls.at[placement + 1] >> 1;
+    bool isHidden = (start & 1) != 0;
 
-void NoteHidden(vec3 origin, vec3 direction, float distance)
-{
-    rayQueryInitializeEXT(g_HiddenQuery, accelerationStructureEXT(data.tree), gl_RayFlagsNoOpaqueEXT, c_Hidden, origin, 0.0, direction, distance);
-    while (rayQueryProceedEXT(g_HiddenQuery))
-        Note(rayQueryGetIntersectionInstanceIdEXT(g_HiddenQuery, false));
-}
-#endif
-
-// The shadow map of the sun has only what looks to the sun, so a ray to the sun ends only at backs.
-bool Follow(vec3 origin, vec3 direction, float distance, uint flags, bool isToSun)
-{
-    rayQueryInitializeEXT(g_Query, accelerationStructureEXT(data.tree), flags, c_Shown, origin, 0.0, direction, distance);
-
-    while (rayQueryProceedEXT(g_Query))
+    for (uint i = start >> 1; i < end; ++i)
     {
-        uint triangle = rayQueryGetIntersectionInstanceCustomIndexEXT(g_Query, false) + rayQueryGetIntersectionPrimitiveIndexEXT(g_Query, false);
-        Material material = data.materials.at[data.triangleMaterials.at[triangle]];
-        bool isFront = rayQueryGetIntersectionFrontFaceEXT(g_Query, false);
-        bool isNotDrawn = isToSun && (material.castsShadow == 0 || (isFront && material.isDoubleSided == 0));
-
-        if (!isNotDrawn && HoleNumber(triangle, rayQueryGetIntersectionInstanceIdEXT(g_Query, false)) >= material.openShare)
-            rayQueryConfirmIntersectionEXT(g_Query);
-
-#ifdef NOTES_PLACEMENTS
-        Note(rayQueryGetIntersectionInstanceIdEXT(g_Query, false));
-#endif
+        if (any(equal(g_Gone, uvec2(data.walls.at[i]))))
+            return !isHidden;
     }
 
-    bool isHit = rayQueryGetIntersectionTypeEXT(g_Query, true) != gl_RayQueryCommittedIntersectionNoneEXT;
-
-#ifdef NOTES_PLACEMENTS
-    if (isHit)
-        Note(rayQueryGetIntersectionInstanceIdEXT(g_Query, true));
-    NoteHidden(origin, direction, isHit ? rayQueryGetIntersectionTEXT(g_Query, true) : distance);
-#endif
-
-    return isHit;
+    return isHidden;
 }
 
-bool Trace(vec3 origin, vec3 direction, out Hit hit)
+// Notes the path for each state that changes the placement.
+void Note(uint placement)
 {
-    if (!Follow(origin, direction, 1e9, gl_RayFlagsNoneEXT, false))
+    uint end = data.walls.at[placement + 1] >> 1;
+    for (uint i = data.walls.at[placement] >> 1; i < end; ++i)
+    {
+        uvec2 wall = uvec2(data.walls.at[i]);
+        for (uint state = data.firstStates.at[g_Point]; state < data.firstStates.at[g_Point + 1]; ++state)
+        {
+            uint at = (state - data.firstStates.at[start]) * data.metSize + g_Path / 32;
+            uint bit = 1u << g_Path % 32;
+            if (any(equal(data.states.at[state].walls, wall)) && (data.met.at[at] & bit) == 0)
+                atomicOr(data.met.at[at], bit);
+        }
+    }
+}
+
+// If a ray ends at a triangle that it meets.
+// The shadow map of the sun has only what looks to the sun, so a ray to the sun ends only at backs.
+bool Stops(uint placement, uint triangle, bool isFront, bool isToSun)
+{
+    if (c_Mode == c_Notes)
+        Note(placement);
+    if (c_Mode != 0 && IsHidden(placement))
         return false;
 
-    uint triangle = rayQueryGetIntersectionInstanceCustomIndexEXT(g_Query, true) + rayQueryGetIntersectionPrimitiveIndexEXT(g_Query, true);
-    vec3 a = data.vertices.at[data.indices.at[triangle * 3]];
-    vec3 b = data.vertices.at[data.indices.at[triangle * 3 + 1]];
-    vec3 c = data.vertices.at[data.indices.at[triangle * 3 + 2]];
-
-    // A normal turns with the inverse transposed matrix.
-    vec3 normal = normalize(cross(b - a, c - a) * mat3(rayQueryGetIntersectionWorldToObjectEXT(g_Query, true)));
-    bool isBack = dot(normal, direction) > 0.0;
-
-    hit.distance = rayQueryGetIntersectionTEXT(g_Query, true);
-    hit.position = origin + direction * hit.distance;
-    hit.normal = isBack ? -normal : normal;
-    hit.material = data.triangleMaterials.at[triangle];
-    hit.isBackFace = isBack && data.materials.at[hit.material].isDoubleSided == 0;
-    hit.placement = rayQueryGetIntersectionInstanceIdEXT(g_Query, true);
-    return true;
-}
-
-bool IsBlocked(vec3 origin, vec3 direction, float distance)
-{
-    return Follow(origin, direction, distance, gl_RayFlagsTerminateOnFirstHitEXT, false);
-}
-
-bool IsInShadow(vec3 origin, vec3 toSun)
-{
-    return Follow(origin, toSun, 1e9, gl_RayFlagsTerminateOnFirstHitEXT | gl_RayFlagsCullFrontFacingTrianglesEXT, true);
+    Material material = data.materials.at[data.triangleMaterials.at[triangle]];
+    bool isNotDrawn = isToSun && (material.castsShadow == 0 || (isFront && material.isDoubleSided == 0));
+    return !isNotDrawn && HoleNumber(triangle, placement) >= material.openShare;
 }

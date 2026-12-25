@@ -8,22 +8,19 @@ namespace LightBaker;
 public sealed unsafe class GpuScene : IDisposable
 {
     private const ulong c_StructureAlignment = 256;
-    /// <summary>The same numbers are in scene.glsl.</summary>
-    private const uint c_Shown = 1;
-    private const uint c_Hidden = 2;
 
     private readonly Gpu m_Gpu;
     private readonly List<AccelerationStructureKHR> m_Trees = [];
     private readonly List<GpuBuffer> m_TreeBuffers = [];
-    private readonly List<AccelerationStructureInstanceKHR> m_Instances = [];
 
     public GpuBuffer Vertices { get; }
     /// <summary>Three vertex numbers for each triangle of all meshes. A placement knows the number of its first triangle.</summary>
     public GpuBuffer Indices { get; }
     public GpuBuffer TriangleMaterials { get; }
-    public int PlacementCount => m_Instances.Count;
+    /// <summary>For each placement where its walls start in this buffer, see <see cref="PlacementWalls"/>.</summary>
+    public GpuBuffer Walls { get; }
     /// <summary>The address of the tree over the placements.</summary>
-    public ulong Tree { get; private set; }
+    public ulong Tree { get; }
 
     public GpuScene(Gpu p_Gpu, Scene p_Scene)
     {
@@ -80,15 +77,20 @@ public sealed unsafe class GpuScene : IDisposable
 
         var s_MeshTrees = Build(AccelerationStructureTypeKHR.BottomLevelKhr, s_Geometries, p_Scene.Meshes.Select(p_Mesh => p_Mesh.Materials.Length).ToArray());
 
+        var s_Walls = new PlacementWalls(p_Scene);
+        Walls = p_Gpu.Upload<int>(s_Walls.Numbers);
+        var s_Instances = new List<AccelerationStructureInstanceKHR>();
+
         for (var i = 0; i < p_Scene.Meshes.Count; ++i)
         {
             foreach (var s_Placement in p_Scene.Meshes[i].Placements)
             {
+                var s_CanChange = s_Walls.CanChange(s_Instances.Count);
                 var s_Instance = new AccelerationStructureInstanceKHR
                 {
                     InstanceCustomIndex = (uint)s_FirstTriangles[i],
-                    Mask = c_Shown,
-                    Flags = s_IsPlain[i] ? 0 : GeometryInstanceFlagsKHR.TriangleFacingCullDisableBitKhr,
+                    Mask = s_CanChange || !p_Scene.Hidden.Contains(s_Instances.Count) ? 0xffu : 0u,
+                    Flags = (s_IsPlain[i] ? 0 : GeometryInstanceFlagsKHR.TriangleFacingCullDisableBitKhr) | (s_CanChange ? GeometryInstanceFlagsKHR.ForceNoOpaqueBitKhr : 0),
                     AccelerationStructureReference = s_MeshTrees[i],
                 };
 
@@ -98,29 +100,11 @@ public sealed unsafe class GpuScene : IDisposable
                         s_Instance.Transform.Matrix[s_Row * 4 + s_Column] = s_Placement[s_Column, s_Row];
                 }
 
-                m_Instances.Add(s_Instance);
+                s_Instances.Add(s_Instance);
             }
         }
 
-        BuildTopTree();
-    }
-
-    /// <summary>Hides these placements and shows all others.</summary>
-    public void SetHidden(IReadOnlySet<int> p_Hidden)
-    {
-        for (var i = 0; i < m_Instances.Count; ++i)
-            m_Instances[i] = m_Instances[i] with { Mask = p_Hidden.Contains(i) ? c_Hidden : c_Shown };
-
-        m_Gpu.Destroy(m_Trees[^1]);
-        m_Gpu.Destroy(m_TreeBuffers[^1]);
-        m_Trees.RemoveAt(m_Trees.Count - 1);
-        m_TreeBuffers.RemoveAt(m_TreeBuffers.Count - 1);
-        BuildTopTree();
-    }
-
-    private void BuildTopTree()
-    {
-        var s_InstanceBuffer = m_Gpu.Upload<AccelerationStructureInstanceKHR>(CollectionsMarshal.AsSpan(m_Instances), BufferUsageFlags.AccelerationStructureBuildInputReadOnlyBitKhr);
+        var s_InstanceBuffer = p_Gpu.Upload<AccelerationStructureInstanceKHR>(CollectionsMarshal.AsSpan(s_Instances), BufferUsageFlags.AccelerationStructureBuildInputReadOnlyBitKhr);
         var s_InstanceGeometry = new AccelerationStructureGeometryKHR
         {
             SType = StructureType.AccelerationStructureGeometryKhr,
@@ -134,8 +118,8 @@ public sealed unsafe class GpuScene : IDisposable
                 },
             },
         };
-        Tree = Build(AccelerationStructureTypeKHR.TopLevelKhr, [s_InstanceGeometry], [m_Instances.Count])[0];
-        m_Gpu.Destroy(s_InstanceBuffer);
+        Tree = Build(AccelerationStructureTypeKHR.TopLevelKhr, [s_InstanceGeometry], [s_Instances.Count])[0];
+        p_Gpu.Destroy(s_InstanceBuffer);
     }
 
     public void Dispose()
@@ -143,7 +127,7 @@ public sealed unsafe class GpuScene : IDisposable
         foreach (var s_Tree in m_Trees)
             m_Gpu.Destroy(s_Tree);
 
-        foreach (var s_Buffer in m_TreeBuffers.Append(Vertices).Append(Indices).Append(TriangleMaterials))
+        foreach (var s_Buffer in m_TreeBuffers.Append(Vertices).Append(Indices).Append(TriangleMaterials).Append(Walls))
             m_Gpu.Destroy(s_Buffer);
     }
 

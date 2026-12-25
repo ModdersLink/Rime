@@ -1,6 +1,7 @@
 #version 460
 #extension GL_GOOGLE_include_directive : require
 #include "probe.glsl"
+#include "rays.glsl"
 
 // Follows each path and writes what it found. EmbreeBaker.cs does the same on the processor: change both, then run mode=compare.
 layout(local_size_x = 64) in;
@@ -70,11 +71,18 @@ void main()
 
     uint probe = start + i / data.rays;
     uint ray = i % data.rays;
-    g_Random = Hash(Seed(data.points.at[data.isSurface != 0 ? probe * 2 : probe]) + ray);
 
-#ifdef NOTES_PLACEMENTS
-    g_ProbeInBatch = i / data.rays;
-#endif
+    if (c_Mode == c_Changes)
+    {
+        uvec2 changed = data.changed.at[i];
+        probe = data.states.at[changed.x].point;
+        ray = changed.y;
+        g_Gone = data.states.at[changed.x].walls;
+    }
+
+    g_Point = probe;
+    g_Path = ray;
+    g_Random = Hash(Seed(data.points.at[data.isSurface != 0 ? probe * 2 : probe]) + ray);
 
     vec3 origin;
     vec3 direction;

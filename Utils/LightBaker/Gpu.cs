@@ -364,7 +364,8 @@ public sealed unsafe class Gpu : IDisposable
     }
 
     /// <summary>A compute shader from the SPIR-V files in this program.</summary>
-    public GpuShader LoadShader(string p_Name)
+    /// <param name="p_Mode">c_Mode of scene.glsl.</param>
+    public GpuShader LoadShader(string p_Name, uint p_Mode = 0)
     {
         using var s_Stream = typeof(Gpu).Assembly.GetManifestResourceStream(p_Name) ?? throw new FileNotFoundException(p_Name);
         var s_Code = new byte[s_Stream.Length];
@@ -391,6 +392,8 @@ public sealed unsafe class Gpu : IDisposable
         };
         Api.CreatePipelineLayout(Device, in s_LayoutInfo, null, out var s_Layout).ThrowOnError();
 
+        var s_Constant = new SpecializationMapEntry(0, 0, sizeof(uint));
+        var s_Specialization = new SpecializationInfo(1, &s_Constant, sizeof(uint), &p_Mode);
         var s_EntryPoint = (byte*)SilkMarshal.StringToPtr("main");
         var s_PipelineInfo = new ComputePipelineCreateInfo
         {
@@ -402,6 +405,7 @@ public sealed unsafe class Gpu : IDisposable
                 Stage = ShaderStageFlags.ComputeBit,
                 Module = s_Module,
                 PName = s_EntryPoint,
+                PSpecializationInfo = &s_Specialization,
             },
         };
         Api.CreateComputePipelines(Device, default, 1, in s_PipelineInfo, null, out var s_Pipeline).ThrowOnError();

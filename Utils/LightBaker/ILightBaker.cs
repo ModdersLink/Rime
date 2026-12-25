@@ -6,10 +6,16 @@ namespace LightBaker;
 /// <param name="Rays">Paths for each probe.</param>
 public sealed record BakeSettings(int Rays, int Bounces);
 
+/// <summary>A point while one or two walls are gone. The shaders read this as State of scene.glsl.</summary>
+/// <param name="Point">Its number.</param>
+/// <param name="First">Or <see cref="PlacementWalls.All"/>.</param>
+/// <param name="Second">Or <see cref="PlacementWalls.None"/>.</param>
+public readonly record struct WallState(int Point, int First, int Second = PlacementWalls.None);
+
 /// <summary>Follows light through a <see cref="Scene"/>.</summary>
 public interface ILightBaker : IDisposable
 {
-    /// <summary>The light at each point in order, in batches. The next batch overwrites the numbers.</summary>
+    /// <summary>The light at each point in order, in batches. The next batch overwrites the numbers. Only for a scene without hidden placements.</summary>
     /// <param name="p_Points">Positions, or pairs of a position and a normal for surfaces.</param>
     /// <param name="p_AreSurfaces">Finds the light that surfaces get. The results are in W of each part.</param>
     IEnumerable<IReadOnlyList<ProbeParts>> Bake(Vector3[] p_Points, bool p_AreSurfaces);
