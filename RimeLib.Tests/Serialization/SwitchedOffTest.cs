@@ -113,6 +113,62 @@ public class SwitchedOffTest
         Assert.Equal([s_Ruin.InstanceId], Off());
     }
 
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    public void TakesTheInputThatAHubPassesOn(int p_Selected, bool p_IsOff)
+    {
+        var s_Hub = Place(m_Level, new BoolHubEntityData());
+        var s_Synced = Place(m_Level, new SyncedIntEntityData());
+        Connect(m_Level, Place(m_Level, new IntEntityData { DefaultValue = p_Selected }), "Value", s_Synced, "In");
+        Connect(m_Level, s_Synced, "Out", s_Hub, "InputSelect");
+        Connect(m_Level, Place(m_Level, new SyncedBoolEntityData()), "Out", s_Hub, "In0");
+        Connect(m_Level, Place(m_Level, new SyncedBoolEntityData { In = true }), "Out", s_Hub, "In1");
+        Connect(m_Level, s_Hub, "Out", Refer(m_Level, "objects/tower"), "Enabled");
+
+        Assert.Equal(p_IsOff ? 1 : 0, Off().Count);
+    }
+
+    [Fact]
+    public void LooksAtAllInputsOfAHubThatNothingTellsWhichToTake()
+    {
+        var (s_Same, s_Differs) = (Place(m_Level, new BoolHubEntityData()), Place(m_Level, new BoolHubEntityData()));
+        var s_Unknown = Place(m_Level, new CompareBoolEntityData());
+        var (s_Off, s_On) = (Place(m_Level, new SyncedBoolEntityData()), Place(m_Level, new SyncedBoolEntityData { In = true }));
+        foreach (var (s_Hub, s_Second) in new[] { (s_Same, s_Off), (s_Differs, s_On) })
+        {
+            Connect(m_Level, s_Unknown, "Out", s_Hub, "InputSelect");
+            Connect(m_Level, s_Off, "Out", s_Hub, "In0");
+            Connect(m_Level, s_Second, "Out", s_Hub, "In1");
+        }
+
+        var (s_Ruin, s_Tower) = (Refer(m_Level, "objects/tower"), Refer(m_Level, "objects/tower"));
+        Connect(m_Level, s_Same, "Out", s_Ruin, "Enabled");
+        Connect(m_Level, s_Differs, "Out", s_Tower, "Enabled");
+
+        Assert.Equal([s_Ruin.InstanceId], Off());
+    }
+
+    [Fact]
+    public void GoesIntoThePrefabThatGivesTheValue()
+    {
+        var s_Interface = new InterfaceDescriptorData();
+        var s_Prefab = Add("prefabs/collapse", new PrefabBlueprint(), s_Interface);
+        Connect(s_Prefab, Place(s_Prefab, new SyncedBoolEntityData()), "Out", s_Interface, 7);
+        // What comes in under a number goes out under another.
+        var s_Not = Place(s_Prefab, new NotEntityData());
+        Connect(s_Prefab, s_Interface, 8, s_Not, "In");
+        Connect(s_Prefab, s_Not, "Out", s_Interface, 9);
+
+        var s_Collapse = Refer(m_Level, "prefabs/collapse");
+        Connect(m_Level, Place(m_Level, new SyncedBoolEntityData()), "Out", s_Collapse, 8);
+        var (s_Ruin, s_Tower) = (Refer(m_Level, "objects/tower"), Refer(m_Level, "objects/tower"));
+        Connect(m_Level, s_Collapse, 7, s_Ruin, "Enabled");
+        Connect(m_Level, s_Collapse, 9, s_Tower, "Enabled");
+
+        Assert.Equal([s_Ruin.InstanceId], Off());
+    }
+
     [Fact]
     public void KeepsWhatIsOnInOneOfThePlacesOfAPrefab()
     {

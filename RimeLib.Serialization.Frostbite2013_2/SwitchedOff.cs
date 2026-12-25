@@ -14,7 +14,7 @@ namespace RimeLib.Serialization.Frostbite2013_2;
 /// <summary>
 /// Follows the Enabled of each reference with a model back to what sets it as a Frostbite 2013.2 level starts: a switch, a
 /// sequence that shows its first frame, or logic between them and it, through the interfaces of the prefabs and worlds on
-/// the way. What cannot be told, or differs between the places a prefab is used in, counts as on.
+/// the way, into them and out of them. What cannot be told, or differs between the places a prefab is used in, counts as on.
 /// </summary>
 public class SwitchedOff : ISwitchedOff
 {
@@ -31,6 +31,9 @@ public class SwitchedOff : ISwitchedOff
         private static readonly int s_Visible = Id("Visible");
         private static readonly int s_In = Id("In");
         private static readonly int s_Out = Id("Out");
+        private static readonly int s_Value = Id("Value");
+        private static readonly int s_InputSelect = Id("InputSelect");
+        private static readonly int[] s_HubInputs = Enumerable.Range(0, 32).Select(p_I => Id($"In{p_I}")).ToArray();
 
         private readonly Dictionary<GUID, DatabasePartitionBase> m_Partitions = new();
 
@@ -39,6 +42,9 @@ public class SwitchedOff : ISwitchedOff
 
         /// <summary>The references to a blueprint, by its partition.</summary>
         private readonly Dictionary<GUID, List<(GUID Partition, ReferenceObjectData Reference)>> m_Users = new();
+
+        /// <summary>The partition of the blueprint that a reference places.</summary>
+        private readonly Dictionary<(GUID, DataContainerId), GUID> m_Placed = new();
         private readonly Dictionary<GUID, bool> m_HasModel = new();
         private readonly Func<GUID, DatabasePartitionBase?> m_Open;
         private readonly Dictionary<GUID, bool> m_WorldsOff = new();
@@ -74,6 +80,7 @@ public class SwitchedOff : ISwitchedOff
                     if (!m_Users.TryGetValue(s_Placed.PartitionGuid, out var s_Users))
                         m_Users[s_Placed.PartitionGuid] = s_Users = [];
                     s_Users.Add((s_Partition.PartitionGuid, s_Reference));
+                    m_Placed[(s_Partition.PartitionGuid, s_Reference.InstanceId)] = s_Placed.PartitionGuid;
                     s_Next.Enqueue(s_Placed);
                 }
             }
@@ -153,7 +160,43 @@ public class SwitchedOff : ISwitchedOff
             return p_Seen.Add(p_Field) ? Same(s_Sources.Select(p_S => Output(p_S, [.. p_Seen]))) : null;
         }
 
-        private static bool? Same(IEnumerable<bool?> p_Values)
+        /// <summary>The same for a whole number: what a constant or a synced number gives, through interfaces.</summary>
+        private int? Number(Pin p_Field, int? p_Own, HashSet<Pin> p_Seen)
+        {
+            if (!m_Sources.TryGetValue(p_Field, out var s_Sources))
+                return p_Own;
+            return p_Seen.Add(p_Field) ? Same(s_Sources.Select(p_S => NumberOut(p_S, [.. p_Seen]))) : null;
+        }
+
+        private int? NumberOut(Pin p_Source, HashSet<Pin> p_Seen)
+        {
+            var s_Object = m_Partitions.GetValueOrDefault(p_Source.Partition)?.FindInstance(p_Source.Instance);
+            return s_Object switch
+            {
+                IntEntityData s_Int when p_Source.Field == s_Value => s_Int.DefaultValue,
+                SyncedIntEntityData s_Int when p_Source.Field == s_Out => Number(p_Source with { Field = s_In }, s_Int.In, p_Seen),
+                InterfaceDescriptorData s_Interface => FromUsers(p_Source, p_U => Number(p_U, int.TryParse(Own(s_Interface, p_Source.Field), out var s_Own) ? s_Own : null, [.. p_Seen])),
+                ReferenceObjectData => Inside(p_Source) is { } s_Inside ? Number(s_Inside, null, p_Seen) : null,
+                _ => null,
+            };
+        }
+
+        /// <summary>The value an interface gives a field that no user of it sets.</summary>
+        private static string? Own(InterfaceDescriptorData p_Interface, int p_Field) => p_Interface.Fields.FirstOrDefault(p_F => p_F.Id == p_Field)?.Value.Split(' ').Last();
+
+        /// <summary>What the users of a blueprint give a field of its interface, where they agree.</summary>
+        private T? FromUsers<T>(Pin p_Field, Func<Pin, T?> p_Value) where T : struct =>
+            m_Users.TryGetValue(p_Field.Partition, out var s_Users) ? Same(s_Users.Select(p_U => p_Value(new Pin(p_U.Partition, p_U.Reference.InstanceId, p_Field.Field)))) : null;
+
+        /// <summary>The field of its blueprint's interface that a reference passes out.</summary>
+        private Pin? Inside(Pin p_Field) =>
+            m_Placed.TryGetValue((p_Field.Partition, p_Field.Instance), out var s_Blueprint)
+            && m_Partitions.TryGetValue(s_Blueprint, out var s_Placed)
+            && s_Placed.Instances.OfType<InterfaceDescriptorData>().FirstOrDefault() is { } s_Interface
+                ? new Pin(s_Blueprint, s_Interface.InstanceId, p_Field.Field)
+                : null;
+
+        private static T? Same<T>(IEnumerable<T?> p_Values) where T : struct
         {
             var s_Values = p_Values.Distinct().ToList();
             return s_Values.Count == 1 ? s_Values[0] : null;
@@ -188,15 +231,19 @@ public class SwitchedOff : ISwitchedOff
                     var s_Inputs = Inputs(s_Or.InputCount).ToList();
                     return s_Inputs.Contains(true) ? true : s_Inputs.Contains(null) ? null : false;
                 }
+                case BoolHubEntityData s_Hub when p_Source.Field == s_Out:
+                {
+                    if (Number(p_Source with { Field = s_InputSelect }, s_Hub.InputSelect, [.. p_Seen]) is { } s_Selected)
+                        return s_Selected >= 0 && s_Selected < s_HubInputs.Length ? Input(p_Source with { Field = s_HubInputs[s_Selected] }, null, p_Seen) : null;
+                    // Whichever it passes on.
+                    return Same(s_HubInputs.Select(p_I => p_Source with { Field = p_I }).Where(m_Sources.ContainsKey).Select(p_I => Input(p_I, null, [.. p_Seen])));
+                }
+                case ReferenceObjectData:
+                    return Inside(p_Source) is { } s_Inside ? Input(s_Inside, null, p_Seen) : null;
                 case SequenceEntityData s_Sequence:
                     return FirstFrame(s_Partition, s_Sequence, p_Source.Field);
                 case InterfaceDescriptorData s_Interface:
-                {
-                    bool? s_Own = bool.TryParse(s_Interface.Fields.FirstOrDefault(p_F => p_F.Id == p_Source.Field)?.Value.Split(' ').Last(), out var s_Value) ? s_Value : null;
-                    return m_Users.TryGetValue(p_Source.Partition, out var s_Users)
-                        ? Same(s_Users.Select(p_U => Input(new Pin(p_U.Partition, p_U.Reference.InstanceId, p_Source.Field), s_Own, [.. p_Seen])))
-                        : null;
-                }
+                    return FromUsers(p_Source, p_U => Input(p_U, bool.TryParse(Own(s_Interface, p_Source.Field), out var s_Own) ? s_Own : null, [.. p_Seen]));
                 default:
                     return null;
             }
