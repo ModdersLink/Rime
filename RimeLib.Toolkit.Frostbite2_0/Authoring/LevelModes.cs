@@ -159,11 +159,16 @@ public class LevelModes : ILevelModes
         for (var i = 0; i < s_Stages.Length; i++)
         {
             var (s_Stage, s_Step, s_Name) = (s_Stages[i], s_Steps[i], $"stage {i + 1}");
-            foreach (var (s_Letter, s_Field, s_Place) in new[] { ("A", s_Step.StationA, s_Stage.Stations[0]), ("B", s_Step.StationB, s_Stage.Stations[1]) })
-                p_Map.Set(s_Logic, s_Field, Map.Place(s_Place, c_Below), p_Map.Group($"{s_Name} station {s_Letter}", s_Place, _ => { }));
+            foreach (var ((s_Letter, s_Field), s_Place) in new[] { ("A", s_Step.StationA), ("B", s_Step.StationB) }.Zip(s_Stage.Stations))
+                p_Map.Set(s_Logic, s_Field, Map.Place(s_Place, c_Below + p_Map.Above(s_Place)), p_Map.Group($"{s_Name} station {s_Letter}", s_Place, _ => { }));
 
-            p_Map.Link(s_Logic, s_Step.AttackerArea, s_Area);
-            p_Map.Link(s_Logic, s_Step.DefenderArea, s_Area);
+            foreach (var (s_Team, s_Field, s_Parts) in new[] { ("attackers", s_Step.AttackerArea, s_Stage.AttackerAreas), ("defenders", s_Step.DefenderArea, s_Stage.DefenderAreas) })
+            {
+                if (s_Parts.Length == 0)
+                    p_Map.Link(s_Logic, s_Field, s_Area);
+                foreach (var (j, s_Corners) in s_Parts.Index())
+                    p_Map.Link(s_Logic, s_Field, p_Map.Shape($"{s_Name} {s_Team} area {j + 1}", s_Corners));
+            }
 
             RushSpawner(p_Map, s_Logic, s_Name + " attackers", s_Stage.Attackers, s_Step.AttackersActive, -1672568064, -477309074);
             RushSpawner(p_Map, s_Logic, s_Name + " defenders", s_Stage.Defenders, s_Step.DefendersActive, -1923891201, 667688558);
@@ -412,6 +417,9 @@ public class LevelModes : ILevelModes
 
             return Place([s_X * s_Cos - s_Z * s_Sin, s_X * s_Sin + s_Z * s_Cos, p_Place[2] - m_Origin[2]], Height(p_Place) - m_Base);
         }
+
+        /// <summary>How far a place is above the height of the ground that the map has at the places without one.</summary>
+        public double Above(double[] p_Place) => Height(p_Place) - m_Ground;
 
         double Height(double[] p_Place) => p_Place.Length > 3 ? p_Place[3] : m_Ground;
 

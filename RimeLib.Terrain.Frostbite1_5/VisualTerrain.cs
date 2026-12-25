@@ -71,6 +71,8 @@ public sealed class VisualTerrain
     {
         m_Data = p_Data;
         m_Position = 4;
+        // A terrain can have no decals at all.
+        SkipEmpty();
         while (IsDecals())
             ReadDecals();
 
@@ -119,6 +121,11 @@ public sealed class VisualTerrain
             Decals.Add(new GroundDecal(s_Shader, Pick(s_Vertices, s_Kept), s_Used.Select(p_I => Array.BinarySearch(s_Kept, p_I)).ToArray()));
         }
 
+        SkipEmpty();
+    }
+
+    private void SkipEmpty()
+    {
         while (BinaryPrimitives.ReadInt32LittleEndian(m_Data.AsSpan(m_Position)) == 0)
             m_Position += 4;
     }

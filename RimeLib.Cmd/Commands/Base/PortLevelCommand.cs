@@ -25,9 +25,6 @@ namespace RimeLib.Cmd.Commands.Base
         /// <summary>The share of the time that reading the source level takes.</summary>
         private const double c_Read = 0.15;
 
-        /// <summary>The mode of the levels that are read from Bad Company 2.</summary>
-        private const string c_SmallConquest = "ConquestSmall0";
-
         [CommandArgument(Description = "The level to convert, e.g. levels/mp/mp_prison/mp_prison.")]
         public string? Source { get; set; }
 
@@ -40,7 +37,7 @@ namespace RimeLib.Cmd.Commands.Base
         [CommandArgument(Description = "Only list the commands it runs.", Optional = true)]
         public bool List { get; set; }
 
-        [CommandArgument(Description = "The game mode to build, as the template names it, TeamDeathmatch by default. For a Bad Company 2 level as the map list names it, ConquestSmall0 by default.", Optional = true)]
+        [CommandArgument(Description = "The game mode to build, as the template names it, TeamDeathmatch by default. For a Bad Company 2 level as the map list names it, the mode of the level by default.", Optional = true)]
         public string? Mode { get; set; }
 
         [CommandArgument(Description = "The target game's prefab the mode is set up by, or sub-world it is built from, for when the one found is not it (see the log).", Optional = true)]
@@ -192,9 +189,9 @@ namespace RimeLib.Cmd.Commands.Base
             }
 
             var s_Level = s_Reader.Read(s_Game, Source.ToLowerInvariant(), p_Writer);
-            var s_Mode = Given(Mode) ?? c_SmallConquest;
-            s_Level = s_Level with { Name = PortedLevelName.For(s_Reader.Game, s_Level.Name, s_Mode, c_SmallConquest) };
-            p_Writer.WriteLine($"{s_Level.Name}: {s_Level.Models.Count} models, {s_Level.Placements.Count} placed, {s_Level.Setup.Flags.Length} flags, {s_Level.Ground.Size} m of ground.");
+            var s_Mode = Given(Mode) ?? s_Level.Mode;
+            s_Level = s_Level with { Name = PortedLevelName.For(s_Reader.Game, s_Level.Name, s_Mode, s_Level.Mode) };
+            p_Writer.WriteLine($"{s_Level.Name}: {s_Level.Models.Count} models, {s_Level.Placements.Count} placed, {s_Level.Mode} with {s_Level.Setup.Flags.Length} flags and {s_Level.Setup.Stages.Length} bases to attack, {s_Level.Ground.Size} m of ground.");
             foreach (var s_Note in s_Level.Notes)
                 p_Writer.WriteLine($"Not converted: {s_Note}.");
             if (List)

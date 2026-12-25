@@ -55,6 +55,7 @@ public class LevelImport : ILevelImport
         ("m1a2", "vehicles/m1a2/m1abrams", "vehicles/m1a2/m1abrams"),
         ("t90", "vehicles/t90/t90", "vehicles/t90/t90"),
         ("m3a3", "vehicles/lav25/lav25", "vehicles/lav25/lav25"),
+        ("aa-bmd", "vehicles/9k22_tunguska_m/9k22_tunguska_m", "vehicles/9k22_tunguska_m/9k22_tunguska_m"),
         ("bmdaa", "vehicles/9k22_tunguska_m/9k22_tunguska_m", "vehicles/9k22_tunguska_m/9k22_tunguska_m"),
         ("bmd", "vehicles/bmp2/bmp2", "vehicles/bmp2/bmp2"),
         ("bmp", "vehicles/bmp2/bmp2", "vehicles/bmp2/bmp2"),
@@ -70,6 +71,15 @@ public class LevelImport : ILevelImport
         ("ru_at_kornet", "vehicles/kornet/kornet", "vehicles/kornet/kornet"),
         ("us_at_tow", "vehicles/tow2/tow2", "vehicles/tow2/tow2"),
         ("tow2", "vehicles/tow2/tow2", "vehicles/tow2/tow2"),
+        ("vads", "vehicles/centurion_c-ram/centurion_c-ram", "vehicles/centurion_c-ram/centurion_c-ram"),
+        ("zu23", "vehicles/pantsir/pantsir-s1", "vehicles/pantsir/pantsir-s1"),
+        ("huey", "vehicles/venom/venom", "vehicles/venom/venom"),
+        ("pbr", "vehicles/rhib/rhib", "vehicles/rhib/rhib"),
+        ("m48", "vehicles/m1a2/m1abrams", "vehicles/t90/t90"),
+        ("t-54", "vehicles/t90/t90", "vehicles/t90/t90"),
+        ("gaz69", "vehicles/gaz-3937_vodnik/gaz-3937_vodnik", "vehicles/gaz-3937_vodnik/gaz-3937_vodnik"),
+        ("minitruck", "vehicles/growleritv/growleritv", "vehicles/vdv_buggy/vdv_buggy"),
+        ("m151", "vehicles/growleritv/growleritv", "vehicles/vdv_buggy/vdv_buggy"),
     ];
 
     public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2_0];
@@ -106,7 +116,8 @@ public class LevelImport : ILevelImport
             }
 
             var s_Bases = p_Level.Setup.Bases;
-            var s_Team = Enumerable.Range(0, s_Bases.Length).MinBy(i => Vector2.Distance(new Vector2((float)s_Bases[i].At[0], (float)s_Bases[i].At[1]), new Vector2(s_At.X, s_At.Z)));
+            var s_Team = s_Vehicle.Team ?? (s_Bases.Length == 0 ? 0 : Enumerable.Range(0, s_Bases.Length)
+                .MinBy(i => Vector2.Distance(new Vector2((float)s_Bases[i].At[0], (float)s_Bases[i].At[1]), new Vector2(s_At.X, s_At.Z))));
             var s_Name = s_Team == 0 ? s_Kind.Team1 : s_Kind.Team2;
             var (s_Partition, s_Instance) = s_Writer.Reference(s_Name);
             p_Log.WriteLine($"{s_Name} takes the place of {s_Vehicle.Kind} at {s_At:0}");

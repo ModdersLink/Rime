@@ -2,6 +2,7 @@ using System.Numerics;
 using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
+using RimeLib.Serialization.Frostbite1_5;
 using RimeLib.Shader.Frostbite1_5;
 using RimeLib.Terrain.Frostbite1_5;
 using RimeLib.Toolkit.Authoring;
@@ -22,10 +23,13 @@ public static class GroundReader
         ("dirt", GroundKind.Loose), ("asphalt", GroundKind.Paved), ("concrete", GroundKind.Paved), ("pavement", GroundKind.Paved), ("tile", GroundKind.Paved), ("floor", GroundKind.Paved),
     ];
 
-    public static ImportedGround Read(IEngineMounter p_Mounter, GameContent p_Content, ShaderDatabase p_Shaders, MaterialReader p_Materials, TextWriter p_Log)
+    public static ImportedGround Read(IEngineMounter p_Mounter, GameContent p_Content, DbxInstance p_Level, ShaderDatabase p_Shaders, MaterialReader p_Materials, TextWriter p_Log)
     {
+        // The files of a level can bring the terrains of the others of the same expansion too.
+        var s_Entity = p_Level.Partition.Instances.FirstOrDefault(p_I => p_I.Type == "TerrainEntityData" && p_I.Reference("TerrainAsset") != null);
+        var s_Asset = s_Entity == null ? "" : DbxPartition.Split(s_Entity.Reference("TerrainAsset")!).Partition + ".";
         IEnumerable<byte[]> Resources(ResourceType p_Type) =>
-            p_Mounter.GetResources().Where(p_R => p_R.Value.FirstVariant.GetResourceType() == p_Type).OrderBy(p_R => p_R.Key, StringComparer.Ordinal).Select(p_R => p_R.Value.FirstVariant.ReadAll());
+            p_Mounter.GetResources().Where(p_R => p_R.Value.FirstVariant.GetResourceType() == p_Type && p_R.Key.StartsWith(s_Asset, StringComparison.OrdinalIgnoreCase)).OrderBy(p_R => p_R.Key, StringComparer.Ordinal).Select(p_R => p_R.Value.FirstVariant.ReadAll());
 
         // The tile in the middle has all of the playable area. The ones around it are the coarse land to the horizon.
         var s_Tiles = Resources(ResourceType.TerrainHeightfield).Select(p_Data => new Heightfield(p_Data)).ToList();
@@ -47,6 +51,7 @@ public static class GroundReader
     private static ImportedCover Cover(GameContent p_Content, VisualTerrain p_Visual, ShaderDatabase p_Shaders, MaterialReader p_Materials, Heightfield p_Heights,
         Func<double, double, double> p_Height)
     {
+        const float c_Grey = 0.18f;
         var s_Layered = GroundLayers.Of(p_Visual.Combinations);
         var s_Masked = s_Layered.SelectMany(p_C => p_C).Where(p_L => p_L.Mask >= 0).Select(p_L => p_L.Name).ToHashSet();
         var s_Combinations = s_Layered.Select(p_C => p_C.Select(p_L => p_L.Name).ToArray()).ToList();
@@ -54,8 +59,8 @@ public static class GroundReader
         var s_Layers = s_Names.Select(p_Name =>
         {
             var s_Texture = Texture(p_Visual, s_Combinations, p_Name, p_Shaders);
-            var s_Kind = Kind(s_Texture[(s_Texture.LastIndexOf('/') + 1)..]) ?? Kind(p_Name) ?? GroundKind.Loose;
-            return new ImportedLayer(p_Name, s_Masked.Contains(p_Name) ? s_Kind : Kind(p_Name) == GroundKind.Rock ? GroundKind.Rock : GroundKind.Base, s_Texture);
+            var s_Kind = (s_Texture == null ? null : Kind(s_Texture[(s_Texture.LastIndexOf('/') + 1)..])) ?? Kind(p_Name) ?? GroundKind.Loose;
+            return new ImportedLayer(p_Name, s_Masked.Contains(p_Name) ? s_Kind : Kind(p_Name) == GroundKind.Rock ? GroundKind.Rock : GroundKind.Base, s_Texture ?? Plain(p_Name, new Vector3(c_Grey)));
         }).ToList();
         var s_Indices = s_Combinations.Select(p_C => p_C.Select(p_Name => s_Names.IndexOf(p_Name)).ToArray()).ToArray();
 
@@ -65,10 +70,14 @@ public static class GroundReader
         var s_Finest = s_Tile.CellsPerMask.Where(p_S => p_S > 0).Select(p_S => (int)p_S).DefaultIfEmpty(c_MaskSide).Min();
         var s_Spacing = s_CellSize * s_Finest / c_MaskSide;
         var s_Drawings = p_Visual.Combinations.Select((p_C, i) =>
-            !s_Tile.Combinations.Contains((byte)i) ? null : p_Shaders.Passes(p_C.Shader).Where(p_P => p_P.Textures.Count > 0 && p_P.PixelShader.Constants.Any(p_L => p_L.Name.StartsWith("outdoorLight", StringComparison.Ordinal)))
+            !s_Tile.Combinations.Contains((byte)i) ? null : p_Shaders.Passes(p_C.Shader).Where(p_P => p_P.PixelShader.Constants.Any(p_L => p_L.Name.StartsWith("outdoorLight", StringComparison.Ordinal)))
                 .MinBy(p_P => p_P.PixelShader.Constants.Count) is { } s_Pass
                 ? new GroundShader(s_Pass, p_Materials.Load, p_Height, p_Heights.MaxY, p_Heights.MaxX - (double)p_Heights.MinX, p_Heights.Spacing, s_Spacing)
-                : throw new BuildException(BuildError.Unsupported, $"The ground is not lit by its shader {p_C.Shader}.")).ToArray();
+                : null).ToArray();
+        // The database of a level can lack the shader of a few cells. The one with the most of their layers draws them.
+        var s_Drawn = s_Layered.Select((p_Layers, i) => s_Drawings[i] != null || !s_Tile.Combinations.Contains((byte)i) ? i
+            : Enumerable.Range(0, s_Layered.Count).Where(j => s_Drawings[j] != null).OrderBy(j => s_Combinations[j].Except(s_Combinations[i]).Count() + s_Combinations[i].Except(s_Combinations[j]).Count())
+                .Select(j => (int?)j).FirstOrDefault() ?? throw new BuildException(BuildError.Unsupported, $"The ground is not lit by its shader {p_Visual.Combinations[i].Shader}.")).ToArray();
         return new ImportedCover(Painted(), s_Spacing, Shares, Color);
 
         // Each layer as the shaders of the source draw it at a place that has much of it.
@@ -104,15 +113,19 @@ public static class GroundReader
                     s_All = s_All.OrderByDescending(p_P => Slope(p_P.X, p_P.Z)).Take((s_All.Count + c_Steep - 1) / c_Steep).ToList();
                 var s_Usual = s_All.OrderBy(p_P => Vector3.Dot(Color(p_P.X, p_P.Z), Vector3.One)).ToList();
                 var (x, z, _) = s_Usual[s_Usual.Count / 2];
-                var (s_Cell, s_CellX, s_CellZ) = Cell(x, z);
                 var s_Masks = new float[c_MasksPerCell];
-                for (var j = 0; j < p_Visual.Combinations[s_Tile.Combinations[s_Cell]].MaskCount; j++)
-                    s_Masks[j] = Mask(c_MasksPerCell * s_Cell + j, s_CellX, s_CellZ);
+                var s_Drawing = Drawing(x, z, s_Masks);
                 var s_Color = Color(x, z);
-                var s_Painted = s_Drawings[s_Tile.Combinations[s_Cell]]!.Tile(x, z, s_Masks) ?? ("plain", () => PaintedTexture.Create(4, 4, Enumerable.Repeat(new Vector4(s_Color, 1), 16).ToArray()));
-                return p_Layer with { Texture = p_Materials.Draw($"{s_Painted.Item1}#{p_Layer.Name}", s_Painted.Item2) };
+                return p_Layer with
+                {
+                    Texture = s_Drawing.Tile(x, z, s_Masks) is { } s_Painted
+                        ? p_Materials.Draw($"{s_Painted.Texture}#{p_Layer.Name}", s_Painted.Picture)
+                        : Plain(p_Layer.Name, s_Color)
+                };
             }).ToList();
         }
+
+        string Plain(string p_Layer, Vector3 p_Color) => p_Materials.Draw($"plain#{p_Layer}", () => PaintedTexture.Create(4, 4, Enumerable.Repeat(new Vector4(p_Color, 1), 16).ToArray()));
 
         (int Cell, double X, double Z) Cell(double p_X, double p_Z)
         {
@@ -125,33 +138,51 @@ public static class GroundReader
 
         Vector3 Color(double p_X, double p_Z)
         {
-            var (s_Cell, s_CellX, s_CellZ) = Cell(p_X, p_Z);
             Span<float> s_Masks = stackalloc float[c_MasksPerCell];
-            for (var i = 0; i < p_Visual.Combinations[s_Tile.Combinations[s_Cell]].MaskCount; i++)
-                s_Masks[i] = Mask(c_MasksPerCell * s_Cell + i, s_CellX, s_CellZ);
-            return s_Drawings[s_Tile.Combinations[s_Cell]]!.Color(p_X, p_Z, s_Masks);
+            return Drawing(p_X, p_Z, s_Masks).Color(p_X, p_Z, s_Masks);
+        }
+
+        // The shader of a place, and the masks that it takes.
+        GroundShader Drawing(double p_X, double p_Z, Span<float> p_Masks)
+        {
+            var (s_Cell, s_CellX, s_CellZ) = Cell(p_X, p_Z);
+            int s_Own = s_Tile.Combinations[s_Cell];
+            if (s_Drawn[s_Own] == s_Own)
+            {
+                for (var i = 0; i < p_Visual.Combinations[s_Own].MaskCount; i++)
+                    p_Masks[i] = Mask(c_MasksPerCell * s_Cell + i, s_CellX, s_CellZ);
+                return s_Drawings[s_Own]!;
+            }
+
+            foreach (var s_Layer in s_Layered[s_Drawn[s_Own]])
+            {
+                if (s_Layer.Mask >= 0)
+                    p_Masks[s_Layer.Mask] = s_Layered[s_Own].FirstOrDefault(p_L => p_L.Name == s_Layer.Name) is { Name: not null, Mask: >= 0 } s_Same ? Mask(c_MasksPerCell * s_Cell + s_Same.Mask, s_CellX, s_CellZ) : 0;
+            }
+
+            return s_Drawings[s_Drawn[s_Own]]!;
         }
 
         void Shares(double p_X, double p_Z, float[] p_Shares)
         {
             Array.Clear(p_Shares);
             var (s_Cell, s_CellX, s_CellZ) = Cell(p_X, p_Z);
-            var s_Drawn = s_Indices[s_Tile.Combinations[s_Cell]];
+            var s_Present = s_Indices[s_Tile.Combinations[s_Cell]];
             var s_Of = s_Layered[s_Tile.Combinations[s_Cell]];
             var s_Left = 1f;
-            for (var i = s_Drawn.Length - 1; i > 0; i--)
+            for (var i = s_Present.Length - 1; i > 0; i--)
             {
                 // The shaders put rock that has no mask where the ground is steep.
-                var s_IsRock = s_Layers[s_Drawn[i]].Kind == GroundKind.Rock;
+                var s_IsRock = s_Layers[s_Present[i]].Kind == GroundKind.Rock;
                 if (s_Of[i].Mask < 0 && !s_IsRock)
                     continue;
 
                 var s_Mask = s_Of[i].Mask >= 0 ? Mask(c_MasksPerCell * s_Cell + s_Of[i].Mask, s_CellX, s_CellZ) : Steepness(p_X, p_Z);
-                p_Shares[s_Drawn[i]] = s_Left * s_Mask;
+                p_Shares[s_Present[i]] = s_Left * s_Mask;
                 s_Left *= 1 - s_Mask;
             }
 
-            p_Shares[s_Drawn[0]] += s_Left;
+            p_Shares[s_Present[0]] += s_Left;
         }
 
         // From nothing at 18 degrees to all of it at 28.
@@ -181,7 +212,8 @@ public static class GroundReader
         s_Kinds.Where(p_K => p_Name.Contains(p_K.Word, StringComparison.OrdinalIgnoreCase)).Select(p_K => (GroundKind?)p_K.Kind).FirstOrDefault();
 
     /// <summary>The texture with the colour of a layer: the first of the shader that draws it alone, or else the first that it brings to other layers.</summary>
-    private static string Texture(VisualTerrain p_Visual, List<string[]> p_Layers, string p_Layer, ShaderDatabase p_Shaders)
+    /// <returns>None for a layer that only has textures of others, or masks.</returns>
+    private static string? Texture(VisualTerrain p_Visual, List<string[]> p_Layers, string p_Layer, ShaderDatabase p_Shaders)
     {
         IEnumerable<string> Textures(int p_Combination) => ShaderTextures(p_Shaders, p_Visual.Combinations[p_Combination].Shader);
 
@@ -198,8 +230,7 @@ public static class GroundReader
 
         // One that brings no texture of its own is drawn with that of another. The rarest of those it always has is the most likely.
         return s_With.Select(i => Textures(i).Where(IsColor)).Aggregate((p_A, p_B) => p_A.Intersect(p_B).ToList())
-                   .MinBy(p_T => Enumerable.Range(0, p_Layers.Count).Count(i => !p_Layers[i].Contains(p_Layer) && Textures(i).Contains(p_T))) ??
-               throw new BuildException(BuildError.Unsupported, $"The layer {p_Layer} of the ground has no texture.");
+                   .MinBy(p_T => Enumerable.Range(0, p_Layers.Count).Count(i => !p_Layers[i].Contains(p_Layer) && Textures(i).Contains(p_T)));
     }
 
     /// <summary>The textures end with what they are: a color, a normal or masks. Some have no such end.</summary>

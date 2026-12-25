@@ -98,7 +98,7 @@ One name is fixed: the shaders under `systems/` always go into the shader databa
 
 ## Battlefield: Bad Company 2
 
-`port_level` also takes a Conquest level of Bad Company 2 (BC2), whose engine is Frostbite 1.5:
+`port_level` also takes a multiplayer level of Bad Company 2 (BC2), whose engine is Frostbite 1.5:
 
 ```
 mount_game "D:/Games/Battlefield Bad Company 2" Frostbite1_5 true
@@ -110,9 +110,9 @@ Arica Harbor (`mp_006cq`) has been played on a stock Venice Unleashed server and
 
 A map list takes the first level that has the given text anywhere in its name, in no fixed order. So the name of a converted level is never a part of another one, and has none of the game's own names in it: the game it is from, the level without `MP` and `_`, and two letters for the mode. `mp_005` is `BC2_005_CQ`, `mp_005gr` is `BC2_005_RU` and `nam_mp_005cq` is `BC2_NAM005_CQ`. `MP_Prison` of Battlefield 4 with ConquestLarge is `BF4_Prison_CL`. See [`PortedLevelName`](../RimeLib.Toolkit/Building/PortedLevelName.cs).
 
-The reader takes all Conquest levels of the game: `mp_001`, `mp_003`, `mp_005`, `mp_006cq`, `mp_007`, `mp_008cq`, `mp_009cq` and `mp_012cq`. All eight build, and no chunk range in them is wrong. A server has loaded Arica Harbor and Panama Canal (`mp_001`), the others have not been tried. `mp_002` and `mp_004` have no Conquest and are refused.
+The reader takes the multiplayer levels of the game, those of the Vietnam expansion too. The name of the level says the mode: `cq` is Conquest, `gr` and `r` are Rush, `sr` is Squad Rush and `sdm` is Squad Deathmatch. Without a suffix, `mp_001`, `mp_003`, `mp_005` and `mp_007` are Conquest, and `mp_002`, `mp_004`, `mp_006` and `mp_008` are Rush.
 
-BC2's formats are too far from BF3's to convert one by one. [`ILevelSource`](../RimeLib.Toolkit/Authoring/ImportedLevel.cs) reads the level into an `ImportedLevel`, which has no engine's terms, and the steps of [`create_level`](new-level.md) make a level with it. The template only says which mounted game to build for. Several levels can be converted one after another without mounting the games again. The mode is `ConquestSmall0` unless another one is given, by the name of the map list.
+BC2's formats are too far from BF3's to convert one by one. [`ILevelSource`](../RimeLib.Toolkit/Authoring/ImportedLevel.cs) reads the level into an `ImportedLevel`, which has no engine's terms, and the steps of [`create_level`](new-level.md) make a level with it. The template only says which mounted game to build for. Several levels can be converted one after another without mounting the games again. The mode is the one of the source, `ConquestSmall0`, `RushLarge0`, `SquadRush0` or `SquadDeathMatch0`, unless another one is given by the name of the map list.
 
 | What | How it is converted |
 | --- | --- |
@@ -124,11 +124,13 @@ BC2's formats are too far from BF3's to convert one by one. [`ILevelSource`](../
 | Map | A picture from above with the ground, water, roads and buildings, for the minimap and the deploy screen |
 | Models | Static models with all their LODs and their collision. A model that breaks in the source is a breakable model, see the next row |
 | Destruction | Each part of a model has the health, the states with their own mesh and collision, and the links to the parts it holds up that it has in the source. The surface of a part gives it the effects and the sound of a BF3 material when it breaks. Walls of houses have been seen to break in the game |
-| Materials | BF3's `facadepreset1uv`, or `proppreset_alphatest` and `vegetationalphapreset` for what has holes, with the diffuse and normal texture of the source. [`MaterialReader`](../RimeLib.Toolkit.Frostbite1_5/MaterialReader.cs) runs the source's pixel shaders to find the texture that colours a material and its tint. A material that blends textures by masks at other texture coordinates, as plaster that is worn down to the bricks, gets `facadepreset2uvs` with two: [`LayeredSurface`](../RimeLib.Toolkit.Frostbite1_5/LayeredSurface.cs) runs its shader for each texel of one that covers the model, and picks the finest of its own textures for the other. The log lists them with their errors. Masks in what has holes or two sides, and gloss, are not ported |
+| Materials | BF3's `facadepreset1uv`, or `proppreset_alphatest` and `vegetationalphapreset` for what has holes, with the diffuse and normal texture of the source. [`MaterialReader`](../RimeLib.Toolkit.Frostbite1_5/MaterialReader.cs) runs the source's pixel shaders to find the texture that colours a material and its tint. A material that blends textures by masks at other texture coordinates, as plaster that is worn down to the bricks, gets `facadepreset2uvs` with two: [`LayeredSurface`](../RimeLib.Toolkit.Frostbite1_5/LayeredSurface.cs) runs its shader for each texel of one that covers the model, and picks the finest of its own textures for the other. The log lists them with their errors. What is blended with what is behind it is drawn with holes when hardly any of it is half seen, such as nets and signs. A material without a texture is a plain colour. Masks in what has holes or two sides, and gloss, are not ported |
 | Conquest | The flags, bases, spawns, tickets and combat area of the source |
-| Vehicles | The BF3 vehicle of the same role and side, such as an Abrams for the `m1a2` and a growler or a VDV buggy for a quad bike. Only what stands in the combat area. UAV stations, what BF3 has no counterpart of and what only flies by are left out |
+| Rush | The bases in the order in which the source opens them, each with its crates, the spawns of both teams and their combat areas. BF3's Squad Rush has one crate in each base, as the source |
+| Squad Deathmatch | The spawn zones of the source and its combat area |
+| Vehicles | The BF3 vehicle of the same role and side, such as an Abrams for the `m1a2` and a growler or a VDV buggy for a quad bike. Only what stands in the combat area. In Rush, only what is there from the start: the vehicles that a later base brings are left out, and the log says how many. UAV stations, what BF3 has no counterpart of and what only flies by are left out |
 | Effects and sound | An effect that always plays gets a BF3 effect of the same kind and size: fire, smoke, dust, litter, leaves or mist. An area with its own background sound gets a BF3 one of the same kind. The kind comes from a word in the name, and the log lists what has none. Not played yet |
 | Animations | Without those of the campaign, co-op, faces and voices, which take 320 MB, unless the argument `All animations` is `true` |
-| Left out | The collapse of whole houses, grass and stones on the ground, the ground's physics materials, waves at the shore, graffiti and invisible walls. The log lists them |
+| Left out | The collapse of whole houses, grass and stones on the ground, the ground's physics materials, waves at the shore, graffiti, waterfalls and invisible walls. The log lists them |
 
 The layers of the ground are told apart by the names of their shaders, which [`GroundLayers`](../RimeLib.Toolkit.Frostbite1_5/GroundLayers.cs) splits with the counts that the terrain has.

@@ -105,7 +105,7 @@ public sealed class LevelModeSetup
         var s_Groups = new[] { Area }
             .Concat(Bases.Concat(Flags).SelectMany(p_Base => new[] { [p_Base.At], p_Base.Spawns }))
             .Concat(Zones.SelectMany(p_Zone => new[] { p_Zone.Corners, p_Zone.Spawns }))
-            .Concat(Stages.SelectMany(p_Stage => new[] { p_Stage.Stations, p_Stage.Attackers, p_Stage.Defenders }));
+            .Concat(Stages.SelectMany(p_Stage => new[] { p_Stage.Stations, p_Stage.Attackers, p_Stage.Defenders }.Concat(p_Stage.AttackerAreas).Concat(p_Stage.DefenderAreas)));
 
         foreach (var s_Place in s_Groups.SelectMany(p_Group => p_Group))
         {
@@ -167,11 +167,16 @@ public sealed class LevelModeZone
 
 public sealed class LevelModeStage
 {
-    /// <summary>The two M-COM stations.</summary>
+    /// <summary>The two M-COM stations, or one for a squad rush.</summary>
     public double[][] Stations { get; set; } = [];
 
     public double[][] Attackers { get; set; } = [];
     public double[][] Defenders { get; set; } = [];
+
+    /// <summary>The corners of each part of the area that a team may not leave in this step. None for the combat area of the mode.</summary>
+    public double[][][] AttackerAreas { get; set; } = [];
+
+    public double[][][] DefenderAreas { get; set; } = [];
 }
 
 /// <summary>A game mode of a new map.</summary>

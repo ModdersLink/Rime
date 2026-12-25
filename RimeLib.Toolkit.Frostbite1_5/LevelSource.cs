@@ -9,15 +9,9 @@ using RimeLib.Toolkit.Authoring;
 
 namespace RimeLib.Toolkit.Frostbite1_5;
 
-/// <summary>Reads a conquest level of a Frostbite 1.5 game, Battlefield: Bad Company 2.</summary>
+/// <summary>Reads a multiplayer level of a Frostbite 1.5 game, Battlefield: Bad Company 2.</summary>
 public sealed class LevelSource : ILevelSource
 {
-    private const string c_Team1 = "Team1";
-    private const string c_Team2 = "Team2";
-
-    /// <summary>In the names of the vehicles that only the scene at the end of a round shows.</summary>
-    private const string c_Victory = "Victory";
-
     public string Game => "BC2";
 
     public EngineType[] GetSupportedEngines() => [EngineType.Frostbite1_5];
@@ -48,76 +42,17 @@ public sealed class LevelSource : ILevelSource
         foreach (var (s_Material, s_Surface) in s_Layered.OrderBy(p_L => p_L.Material.Name))
             p_Log.WriteLine($"  {s_Material.Name}: {s_Material.Diffuse ?? "no fine texture"}, off by {s_Surface.Error.Single:P0} with one texture and {s_Surface.Error.Layered:P0} with two");
 
+        var s_Mode = new ModeReader(s_Content, s_Level);
+        if (s_Mode.LaterVehicles > 0)
+            p_Log.WriteLine($"Left out {s_Mode.LaterVehicles} vehicles of the later bases.");
+
         return new ImportedLevel(p_Level[(p_Level.LastIndexOf('/') + 1)..].ToUpperInvariant(), WeatherReader.Read(s_Content, s_Level, s_Materials.Texture),
-            GroundReader.Read(p_Mounter, s_Content, s_Database, s_Materials, p_Log),
-            s_Placements.Models, s_Placements.Placements, Conquest(s_Content, s_Level), Vehicles(s_Content, s_Level).ToList(), AmbienceReader.Read(s_Content, s_Level),
+            GroundReader.Read(p_Mounter, s_Content, s_Level, s_Database, s_Materials, p_Log),
+            s_Placements.Models, s_Placements.Placements, s_Mode.Setup, s_Mode.Vehicles, AmbienceReader.Read(s_Content, s_Level),
             p_Name => s_Materials.Texture(p_Name) ?? throw new BuildException(BuildError.Unsupported, $"The game has no texture '{p_Name}'."),
             [
                 "the ground's own physics materials, grass and stones", "the waves at the shore", "the collapse of a whole house, and debris that lies around",
                 "graffiti and other see-through materials that are not glass", "invisible walls",
-            ]);
-    }
-
-    private static LevelModeSetup Conquest(GameContent p_Content, DbxInstance p_Level)
-    {
-        var s_Objects = p_Level.Partition.Instances;
-        var s_Points = s_Objects.Where(p_I => p_I.Type == "CapturePointEntityData").ToList();
-        LevelModeBase Point(DbxInstance p_Point) => new()
-        {
-            At = Place(p_Point.Transform()),
-            Spawns = p_Content.FollowAll(p_Point, "Spawners").SelectMany(p_Spawner => p_Content.FollowAll(p_Spawner, "AlternativeSpawnPoints"))
-                .Select(p_Spawn => Place(p_Spawn.Transform())).ToArray(),
-            // Some points are taken in a box, and have a radius of next to nothing.
-            Radius = System.Math.Max(p_Point.Float("CaptureRadius"), 10),
-        };
-
-        LevelModeBase Base(string p_Team) => s_Points.Where(p_P => p_P.Bool("UnableToChangeTeam") && p_P.Text("InitialOwnerTeam") == p_Team).Select(Point).Select(Lower).FirstOrDefault() ??
-                                            throw new BuildException(BuildError.Unsupported, $"The level has no base of {p_Team}.");
-
-        // The point of a base hangs in the air, where its icon is.
-        LevelModeBase Lower(LevelModeBase p_Base)
-        {
-            if (p_Base.Spawns.Length > 0)
-                p_Base.At[3] = p_Base.Spawns.Average(p_Spawn => p_Spawn[3]);
-            return p_Base;
-        }
-
-        var s_Tickets = s_Objects.Where(p_I => p_I.Type == "TicketCounterEntityData").Select(p_I => p_I.Field("InitialTicketCount")?.Integers() is [var s_Count, ..] ? s_Count : 0).ToList();
-        return new LevelModeSetup
-        {
-            Area = Area(p_Content, p_Level),
-            Bases = [Base(c_Team1), Base(c_Team2)],
-            Flags = s_Points.Where(p_P => !p_P.Bool("UnableToChangeTeam")).OrderBy(p_P => p_P.Integer("Index")).Select(Point).ToArray(),
-            Tickets = s_Tickets.DefaultIfEmpty(0).Max(),
-        };
-    }
-
-    /// <summary>The corners of the area that soldiers may not leave: a ring of objects of which each names the next.</summary>
-    private static double[][] Area(GameContent p_Content, DbxInstance p_Level)
-    {
-        const string c_Player = "UAV";
-        foreach (var s_Trigger in p_Level.Partition.Instances.Where(p_I => p_I.Type == "CombatAreaTriggerEntityData"))
-        {
-            var s_First = p_Content.FollowAll(s_Trigger, "Geometry").FirstOrDefault(p_G => !p_G.Text("Name").StartsWith(c_Player, StringComparison.Ordinal));
-            var s_Corners = AmbienceReader.Ring(p_Content, s_First).Select(p_At => new double[] { p_At.X, p_At.Z }).ToArray();
-            if (s_Corners.Length >= 3)
-                return s_Corners;
-        }
-
-        throw new BuildException(BuildError.Unsupported, "The level has no combat area.");
-    }
-
-    private static IEnumerable<ImportedVehicle> Vehicles(GameContent p_Content, DbxInstance p_Level) =>
-        from s_Spawn in p_Level.Partition.Instances
-        where s_Spawn.Type == "VehicleSpawnEntityData" && s_Spawn.Bool("Enabled") && !s_Spawn.Text("Name").Contains(c_Victory, StringComparison.OrdinalIgnoreCase)
-        let s_Vehicle = s_Spawn.Reference("Vehicle") is { } s_Reference ? DbxPartition.Split(s_Reference).Partition : null
-        where s_Vehicle != null
-        select new ImportedVehicle(s_Spawn.Id, s_Vehicle[(s_Vehicle.LastIndexOf('/') + 1)..].ToLowerInvariant(), s_Spawn.Transform());
-
-    /// <summary>A place of a game mode: x, z, the turn around the up axis and the height.</summary>
-    private static double[] Place(Matrix4x4 p_Transform)
-    {
-        var s_At = p_Transform.Translation;
-        return [s_At.X, s_At.Z, StableMath.Atan2(p_Transform.M31, p_Transform.M33) * 180 / System.Math.PI, s_At.Y];
+            ]) { Mode = s_Mode.Mode };
     }
 }

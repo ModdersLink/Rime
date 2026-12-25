@@ -18,7 +18,11 @@ namespace RimeLib.Toolkit.Authoring;
 /// <param name="Texture">Reads one of the textures the materials name.</param>
 /// <param name="Notes">What of the level is left out, for the log.</param>
 public sealed record ImportedLevel(string Name, ImportedEnvironment? Environment, ImportedGround Ground, IReadOnlyList<ImportedModel> Models, IReadOnlyList<ImportedPlacement> Placements,
-    LevelModeSetup Setup, IReadOnlyList<ImportedVehicle> Vehicles, ImportedAmbience Ambience, Func<string, TextureImage> Texture, IReadOnlyList<string> Notes);
+    LevelModeSetup Setup, IReadOnlyList<ImportedVehicle> Vehicles, ImportedAmbience Ambience, Func<string, TextureImage> Texture, IReadOnlyList<string> Notes)
+{
+    /// <summary>The game mode that the setup is for, as the map list names it.</summary>
+    public string Mode { get; init; } = "ConquestSmall0";
+}
 
 /// <summary>The light, the sky and the fog. The colours are linear and can be above 1.</summary>
 public sealed record ImportedEnvironment
@@ -171,7 +175,8 @@ public sealed record ImportedMaterial(string Name, string? Diffuse, string? Norm
 public sealed record ImportedPlacement(string Id, int Model, Matrix4x4 Transform);
 
 /// <param name="Kind">What the source calls it, e.g. m1a2.</param>
-public sealed record ImportedVehicle(string Id, string Kind, Matrix4x4 Transform);
+/// <param name="Team">0 for the first team and 1 for the second. When it is not known, the team of the nearest base.</param>
+public sealed record ImportedVehicle(string Id, string Kind, Matrix4x4 Transform, int? Team = null);
 
 /// <summary>Reads a level of another engine's game for a level of this one.</summary>
 public interface ILevelSource : IEngineInterface

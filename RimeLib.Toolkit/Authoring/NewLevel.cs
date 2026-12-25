@@ -268,7 +268,8 @@ public static partial class NewLevel
 
     /// <summary>The mean height of what a mode places, for the corners of its area.</summary>
     static double Middle(ImportedLevel p_Level) =>
-        p_Level.Setup.Flags.Select(p_Flag => p_Level.Ground.Height(p_Flag.At[0], p_Flag.At[1])).DefaultIfEmpty(p_Level.Ground.Height(0, 0)).Average();
+        p_Level.Setup.Flags.Select(p_Flag => p_Flag.At).Concat(p_Level.Setup.Zones.SelectMany(p_Zone => p_Zone.Spawns)).Concat(p_Level.Setup.Stages.SelectMany(p_Stage => p_Stage.Stations))
+            .Select(p_At => p_Level.Ground.Height(p_At[0], p_At[1])).DefaultIfEmpty(p_Level.Ground.Height(0, 0)).Average();
 
     /// <summary>The mean height of the flags that have one.</summary>
     static double Middle(LevelModeSetup p_Setup) =>
