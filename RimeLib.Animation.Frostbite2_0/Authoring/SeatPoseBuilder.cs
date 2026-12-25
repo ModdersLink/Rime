@@ -29,6 +29,12 @@ public sealed class SeatPoseBuilder : ISeatPoseBuilder
         ["Anim"] = "firstPerson", ["FullBodyWeaponRoot"] = "thirdPerson", ["LowerBodyFullTrajectory"] = "ownWeapon"
     };
 
+    // The clips of the game have the soldier turned like this under the joints that place him in the vehicle.
+    internal static readonly Quaternion s_Turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, -MathF.PI / 2);
+
+    // The joints right under the ones that place the soldier.
+    static readonly string[] s_Upper = ["Hips", "LeftAnkleEffectorAux", "RightAnkleEffectorAux"];
+
     public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2_0];
 
     public IReadOnlyList<byte[]> Build(IEngineMounter p_Mounter, IReadOnlyList<IReadOnlyList<SeatPose>> p_Banks)
@@ -79,10 +85,24 @@ public sealed class SeatPoseBuilder : ISeatPoseBuilder
         if (Of("AITrajectory", ClipChannelKind.Translation, 3) is not { } s_Place || !s_Values.Contains("Connect"))
             return null;
 
-        return new StockSeatPose(p_Controller.ObjectName, s_Views[p_ById[p_Controller.Target.ReferenceId.ReferenceIndex].ObjectName], s_Place,
-            s_Values.Select(p_G => p_G.Key).Except(["AITrajectory", "Connect", "ConnectEnd"])
-                .Select(p_Joint => (Name: p_Joint, Joint: new StockSeatJoint(Of(p_Joint, ClipChannelKind.Rotation, 4), Of(p_Joint, ClipChannelKind.Translation, 3))))
-                .Where(p_J => p_J.Joint.Turn != null || p_J.Joint.Place != null).ToDictionary(p_J => p_J.Name, p_J => p_J.Joint));
+        var s_Joints = s_Values.Select(p_G => p_G.Key).Except(["AITrajectory", "Connect", "ConnectEnd"])
+            .Select(p_Joint => (Name: p_Joint, Joint: new StockSeatJoint(Of(p_Joint, ClipChannelKind.Rotation, 4), Of(p_Joint, ClipChannelKind.Translation, 3))))
+            .Where(p_J => p_J.Joint.Turn != null || p_J.Joint.Place != null).ToDictionary(p_J => p_J.Name, p_J => p_J.Joint);
+
+        // Some clips have another turn there. A pose for Blender has the one that most have.
+        if (Of("AITrajectory", ClipChannelKind.Rotation, 4) is { } s_Own)
+        {
+            var s_Correction = Quaternion.Conjugate(s_Turn) * new Vector4(s_Own).AsQuaternion();
+            foreach (var (_, s_Joint) in s_Joints.Where(p_J => s_Upper.Contains(p_J.Key)))
+            {
+                if (s_Joint.Turn != null)
+                    (s_Correction * new Vector4(s_Joint.Turn).AsQuaternion()).AsVector4().CopyTo(s_Joint.Turn);
+                if (s_Joint.Place != null)
+                    Vector3.Transform(new Vector3(s_Joint.Place), s_Correction).CopyTo(s_Joint.Place);
+            }
+        }
+
+        return new StockSeatPose(p_Controller.ObjectName, s_Views[p_ById[p_Controller.Target.ReferenceId.ReferenceIndex].ObjectName], s_Place, s_Joints);
     }
 }
 
@@ -92,9 +112,6 @@ public sealed class SeatPoseBuilder : ISeatPoseBuilder
 /// </summary>
 sealed class SeatPoseWriter(List<AntObject> p_Static, Dictionary<uint, AntObject> p_ById) : AnimationSetWriter
 {
-    // The clips of the game have the soldier turned like this under the joints that place him in the vehicle.
-    static readonly Quaternion s_Turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, -MathF.PI / 2);
-
     /// <summary>The joints that place the soldier in the vehicle.</summary>
     static readonly string[] s_PlaceJoints = ["AITrajectory", "Connect", "ConnectEnd"];
 
@@ -201,12 +218,12 @@ sealed class SeatPoseWriter(List<AntObject> p_Static, Dictionary<uint, AntObject
                 JointTransform.FromSample(p_Pose.Motion.Samples.AsSpan(p_Pose.Motion.SampleAt(Array.IndexOf(p_Pose.Motion.Joints, p_Joint), 0)));
 
             var s_Base = First("CameraBase");
-            s_Place -= Vector3.Transform(s_Base.Translation + Vector3.Transform(First("CameraJoint").Translation, s_Base.Rotation), s_Turn);
+            s_Place -= Vector3.Transform(s_Base.Translation + Vector3.Transform(First("CameraJoint").Translation, s_Base.Rotation), SeatPoseBuilder.s_Turn);
         }
 
         return new Dictionary<string, (Quaternion, Vector3)>
         {
-            ["AITrajectory"] = (s_Turn, s_Place),
+            ["AITrajectory"] = (SeatPoseBuilder.s_Turn, s_Place),
             ["Connect"] = (Quaternion.Identity, new Vector3(-s_Place.Z, -s_Place.Y, s_Place.X)),
             ["ConnectEnd"] = (Quaternion.Identity, Vector3.Zero)
         };
