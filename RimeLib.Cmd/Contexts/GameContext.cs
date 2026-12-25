@@ -114,6 +114,7 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<DumpLevelEnlightenCommand>();
             RegisterCommand<InspectAnimationCommand>();
             RegisterCommand<ExportWeaponReferenceCommand>();
+            RegisterCommand<ExportVehicleReferenceCommand>();
             RegisterCommand<BuildShadersCommand>();
             RegisterCommand<BuildLevelBundleCommand>();
             RegisterCommand<CreateLevelCommand>();

@@ -1105,6 +1105,15 @@ Export the soldier who holds a weapon, for Blender. The request has the `level`,
 - `input` (file). JSON request.
 - `output` (directory). Destination for results.
 
+#### [`export_vehicle_reference <input> <output>`](../RimeLib.Cmd/Commands/Game/ExportVehicleReferenceCommand.cs)
+
+Execution needs the FB2 `IVehicleReferenceExporter`.
+
+Export a stock vehicle of the mounted game, for Blender. The request has the `subject`, the `VehicleBlueprint` partition. Rime writes `reference.json` with the `version` that the Blender add-on compares with its own, a base64 glb and the `components`. The glb has a node for each part that the vehicle draws, named `part_` and its number, in the place where the part rests. A component has the `type` of its record, its `parent` as an index in the list (or -1), the `number` of the part that it moves, and its `place` in the vehicle as left, up, forward and trans. For a rotor this is the part that it draws while it is slow. The command mounts the chunk superbundles that hold the mesh data.
+
+- `input` (file). JSON request.
+- `output` (directory). Destination for results.
+
 #### [`build_weapon_motions <input> <output>`](../RimeLib.Cmd/Commands/Game/BuildWeaponMotionsCommand.cs)
 
 Build new motions for one weapon into a superbundle. The request has a new `id` for the build, the `weapon` (an `inspect_animation` request), the `folder` of the Actions and the `motions`: `controller`, the clip controller to replace, and `action`, the file name of a Blender Action. The bundle holds one animation bank with the new clips and the list of the controllers that they replace, and one partition with the package that a weapon's `AnimationData` names. A first-person clip of another length also gets its own copy of the sequence that plays it, with all times scaled. The markers `Starts here with rounds left`, `Repeat from here` and `Repeat to here` of an Action move one of these times. In a motion of other players they do this too, but the reloads for standing, crouching and prone share the times of the first motion in the request. There the aim and everything else that the game turns down for the reload stays down from `Repeat from here` to `Repeat to here`, and the marker `Aim from here` sets from when it comes back, as fast as in the game. A rest that is too short for that gives a warning, and a marker before `Repeat to here` refuses the motion. `aimFrom` of a sequence is this time in seconds, in this report, in `inspect_animation` and in the clips of `export_weapon_reference`, or null.

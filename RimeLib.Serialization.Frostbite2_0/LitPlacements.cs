@@ -102,7 +102,7 @@ internal static class LitPlacements
 }
 
 /// <summary>Placements as matrices of row vectors.</summary>
-internal static class LevelTransform
+public static class LevelTransform
 {
     public static Vector3 Vector(Vec3 p_V) => new(p_V.x, p_V.y, p_V.z);
     public static Matrix4x4 Matrix(LinearTransform p_T) => Matrix(Vector(p_T.right), Vector(p_T.up), Vector(p_T.forward), Vector(p_T.trans));

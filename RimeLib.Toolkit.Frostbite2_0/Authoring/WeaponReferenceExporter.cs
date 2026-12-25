@@ -89,7 +89,7 @@ public sealed class WeaponReferenceExporter : IWeaponReferenceExporter
     /// Mounts the superbundles that hold only chunks (win32/chunks0, win32/xp1chunks). The first LODs of the
     /// soldier and of third-person weapons are in them, and a level target does not mount them.
     /// </summary>
-    static void MountChunks(IEngineMounter p_Mounter)
+    internal static void MountChunks(IEngineMounter p_Mounter)
     {
         var s_Chunks = p_Mounter.GetAvailableSuperbundles()
             .Where(p_Name => p_Name.Split('/')[^1].Contains("chunks", StringComparison.OrdinalIgnoreCase))
@@ -100,7 +100,7 @@ public sealed class WeaponReferenceExporter : IWeaponReferenceExporter
             p_Mounter.MountSuperbundle(s_Name, false).Wait();
     }
 
-    static DatabasePartitionBase Partition(IEngineMounter p_Mounter, string p_Name)
+    internal static DatabasePartitionBase Partition(IEngineMounter p_Mounter, string p_Name)
     {
         if (!p_Mounter.TryGetPartition(p_Name, out var s_Object))
             throw new BuildException(BuildError.DependencyMissing, $"{p_Name} is not in the mounted game.");
@@ -148,16 +148,19 @@ public sealed class WeaponReferenceExporter : IWeaponReferenceExporter
     /// <summary>The first LOD of a mesh. None when the mounted game does not have the mesh or its data.</summary>
     static SkinnedMesh? Mesh(IEngineMounter p_Mounter, string p_Name, IReadOnlyList<Joint> p_Bones, Dictionary<string, int> p_Joints)
     {
-        if (!p_Mounter.TryGetResource(p_Name, out var s_Resource) || s_Resource.FirstVariant is not { } s_Variant)
-            return null;
-
-        var s_Model = EngineInterfaceRegistry.Create<IMeshSetCodec>(EngineType.Frostbite2_0).Decode(MeshSetPayload.Read(s_Variant));
-
-        if (MeshExporter.FirstLod(s_Model, p_Mounter) is not { } s_Lod)
+        if (FirstLod(p_Mounter, p_Name) is not { } s_Lod)
             return null;
 
         // The first joint of the weapon skeleton has another name in the rig, where joint 0 is the root.
         return new SkinnedMesh(p_Name, s_Lod, p_Bones.Select(p_Bone => p_Joints.GetValueOrDefault(p_Bone.Name, 0)).ToList());
+    }
+
+    internal static MeshLodData? FirstLod(IEngineMounter p_Mounter, string p_Name)
+    {
+        if (!p_Mounter.TryGetResource(p_Name, out var s_Resource) || s_Resource.FirstVariant is not { } s_Variant)
+            return null;
+
+        return MeshExporter.FirstLod(EngineInterfaceRegistry.Create<IMeshSetCodec>(EngineType.Frostbite2_0).Decode(MeshSetPayload.Read(s_Variant)), p_Mounter);
     }
 
     static List<WeaponReferenceClip> Clips(AnimationInspection p_Inspection, string p_View, WeaponPose p_Pose)

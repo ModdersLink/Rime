@@ -118,6 +118,50 @@ public static class MeshExporter
     }
 
     /// <summary>
+    /// A composite mesh with a node for each of its parts that <paramref name="p_Places"/> has a place for, named part_ and the
+    /// number of the part. The vertices of a part are in its own space.
+    /// </summary>
+    public static ModelRoot ToPartsModel(MeshLodData p_Lod, IReadOnlyDictionary<int, Matrix4x4> p_Places)
+    {
+        var s_Parts = new SortedDictionary<int, MeshBuilder<VertexPositionNormal, VertexTexture1>>();
+
+        foreach (var s_Subset in p_Lod.Subsets.Where(p_Subset => !p_Subset.IsDepthOnly))
+        {
+            if (s_Subset.Primitive != MeshPrimitive.TriangleList)
+                throw new NotSupportedException($"exporting {s_Subset.Primitive} subsets");
+
+            // The vertices of a composite mesh hold the number itself, not an index in the subset's list.
+            if (!s_Subset.Attributes.TryGetValue(VertexUsage.BoneIndices, out var s_Numbers))
+                throw new InvalidDataException($"a subset without part numbers: {s_Subset.MaterialName}");
+
+            var s_Material = new MaterialBuilder(s_Subset.MaterialName).WithMetallicRoughnessShader();
+            var s_Positions = s_Subset.Positions;
+            var s_Normals = s_Subset.Normals;
+            var s_TexCoords = s_Subset.TexCoords(0);
+
+            VertexBuilder<VertexPositionNormal, VertexTexture1, VertexEmpty> Vertex(uint i) =>
+                new(new VertexPositionNormal(s_Positions[i], s_Normals?[i] ?? Vector3.UnitY), new VertexTexture1(s_TexCoords?[i] ?? Vector2.Zero));
+
+            for (var i = 0; i + 2 < s_Subset.Indices.Length; i += 3)
+            {
+                var s_Number = (int)s_Numbers[s_Subset.Indices[i]].X;
+                if (!p_Places.ContainsKey(s_Number))
+                    continue;
+
+                if (!s_Parts.TryGetValue(s_Number, out var s_Part))
+                    s_Parts[s_Number] = s_Part = new MeshBuilder<VertexPositionNormal, VertexTexture1>($"part_{s_Number}");
+                s_Part.UsePrimitive(s_Material).AddTriangle(Vertex(s_Subset.Indices[i]), Vertex(s_Subset.Indices[i + 1]), Vertex(s_Subset.Indices[i + 2]));
+            }
+        }
+
+        var s_Scene = new SceneBuilder();
+        foreach (var (s_Number, s_Part) in s_Parts)
+            s_Scene.AddRigidMesh(s_Part, new NodeBuilder(s_Part.Name) { LocalTransform = p_Places[s_Number] });
+
+        return s_Scene.ToGltf2();
+    }
+
+    /// <summary>
     /// The subset's triangles in index order, with positions and the first texture coordinates where
     /// it has them. A subset without positions has no triangles.
     /// </summary>
