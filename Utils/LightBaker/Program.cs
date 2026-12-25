@@ -16,6 +16,8 @@ using LightBaker;
 // mode=probes: for each point the numbers of ProbeParts in order.
 // mode=surface: points= holds pairs of position and normal, OUT gets for each red, green, blue of the sky's 4 inputs, the sun steps and the lamps.
 // mode=trace: points= holds pairs of origin and direction, OUT gets position, normal, placement and distance of each hit, and OUT.txt the placements.
+// mode=compare: bakes some probes on the processor and on the card and says how much they differ, OUT stays empty. Both follow the same
+// paths, so a large difference means that EmbreeBaker.cs and the shaders do not agree.
 
 // Standard error gets only the reason of a failure
 AppDomain.CurrentDomain.UnhandledException += (_, p_Event) =>
@@ -71,6 +73,28 @@ if (s_Mode == "grid")
     }
 
     s_Table.DeleteOldFiles();
+    return;
+}
+
+if (s_Mode == "compare")
+{
+    if (s_Gpu == null)
+        throw new ArgumentException("mode=compare needs a graphics card with ray tracing");
+
+    using var s_Rays = new EmbreeScene(s_Scene, s_Threads);
+    var s_Grid = new Placer(s_Scene, s_Rays, s_Threads).Place(4.0f, false);
+    Vector3[] s_Probes = [.. s_Grid.Probes.Keys.Order().Where((_, i) => i % 16 == 0).Select(s_Grid.GetPosition)];
+
+    float[][] BakeOn(ILightBaker p_Baker)
+    {
+        using (p_Baker)
+            return [.. p_Baker.Bake(s_Probes, false).SelectMany(p_Batch => p_Batch.Select(p_Parts => new GridLight(p_Parts).SampleBrightness().ToArray()))];
+    }
+
+    const float c_SmallestLight = 0.001f;
+    float[] s_Stops = [.. BakeOn(new EmbreeBaker(s_Scene, s_SunSteps, s_Settings, s_Threads)).Zip(BakeOn(new GpuBaker(s_Gpu, s_Scene, s_SunSteps, s_Settings)), (p_First, p_Second) =>
+        p_First.Zip(p_Second).Max(p_Side => MathF.Abs(MathF.Log2((p_Side.Second + c_SmallestLight) / (p_Side.First + c_SmallestLight))))).Order()];
+    Console.WriteLine($"{s_Stops.Length} probes: half of them differ by less than {s_Stops[s_Stops.Length / 2]:F4} stops, 99 % by less than {s_Stops[s_Stops.Length * 99 / 100]:F4}, the largest by {s_Stops[^1]:F4}");
     return;
 }
 

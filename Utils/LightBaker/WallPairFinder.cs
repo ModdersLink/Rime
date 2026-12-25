@@ -90,33 +90,34 @@ public sealed class WallPairFinder(Scene p_Scene, HashSet<int> p_Hidden, Wall[] 
     /// <summary>The brightness at each time that comes to a probe through one or two walls, by <see cref="PassedWalls.Key"/>.</summary>
     private Dictionary<(int, int), float[]> FollowPaths(EmbreeScene p_Rays, Vector3 p_Probe)
     {
-        var s_Random = new Random((int)LightPath.Seed(p_Probe));
         var s_Result = new Dictionary<(int, int), float[]>();
         var s_Turn = LightPath.Turn(p_Probe);
         var s_Factor = LightPath.Scale(false).W / c_Rays;
 
         for (var i = 0; i < c_Rays; ++i)
         {
+            var s_Random = new PathRandom(p_Probe, i);
             var s_Passed = new PassedWalls();
             var s_Weight = Vector3.One;
-            var s_Direction = LightPath.SphereDirection((i + s_Turn.Y) / c_Rays, i * 0.61803399f + s_Turn.X);
-            var s_IsHit = Trace(p_Rays, p_Probe, s_Direction, false, s_Random, ref s_Passed, out var s_Hit);
+            var s_Direction = LightPath.ProbeDirection(s_Turn, i, c_Rays);
+            var s_IsHit = Trace(p_Rays, p_Probe, s_Direction, false, s_Random.State, ref s_Passed, out var s_Hit);
 
             for (var s_Bounce = 0; s_IsHit && s_Bounce < c_Bounces; ++s_Bounce)
             {
                 var s_Origin = s_Hit.Position + s_Hit.Normal * LightPath.SurfaceOffset;
                 s_Weight *= p_Scene.Materials[s_Hit.Material].Albedo;
+                s_Random.Next();
 
                 for (var t = 0; t < m_Times.Length; ++t)
                 {
                     var s_Cosine = Vector3.Dot(s_Hit.Normal, m_Times[t].ToSun);
                     var s_PassedToSun = s_Passed;
-                    if (s_Cosine > 0.0f && !Trace(p_Rays, s_Origin, m_Times[t].ToSun, true, s_Random, ref s_PassedToSun, out _))
+                    if (s_Cosine > 0.0f && !Trace(p_Rays, s_Origin, m_Times[t].ToSun, true, s_Random.State, ref s_PassedToSun, out _))
                         Add(s_PassedToSun, t, s_Weight * s_Cosine * m_Times[t].Sun);
                 }
 
-                s_Direction = LightPath.CosineDirection(s_Hit.Normal, s_Random);
-                s_IsHit = Trace(p_Rays, s_Origin, s_Direction, false, s_Random, ref s_Passed, out s_Hit);
+                s_Direction = LightPath.CosineDirection(s_Hit.Normal, ref s_Random);
+                s_IsHit = Trace(p_Rays, s_Origin, s_Direction, false, s_Random.State, ref s_Passed, out s_Hit);
                 if (s_Passed.AreTooMany)
                     break;
             }
@@ -142,11 +143,11 @@ public sealed class WallPairFinder(Scene p_Scene, HashSet<int> p_Hidden, Wall[] 
     }
 
     /// <summary>Follows a ray through all walls to the first other surface.</summary>
-    private bool Trace(EmbreeScene p_Rays, Vector3 p_Origin, Vector3 p_Direction, bool p_IsToSun, Random p_Random, ref PassedWalls p_Passed, out SurfaceHit p_Hit)
+    private bool Trace(EmbreeScene p_Rays, Vector3 p_Origin, Vector3 p_Direction, bool p_IsToSun, uint p_Number, ref PassedWalls p_Passed, out SurfaceHit p_Hit)
     {
         const float c_Step = 0.002f;
 
-        while (p_Rays.Follow(p_Origin, p_Direction, float.PositiveInfinity, p_IsToSun, p_Random, out p_Hit))
+        while (p_Rays.Follow(p_Origin, p_Direction, float.PositiveInfinity, p_IsToSun, p_Number, out p_Hit))
         {
             if (!p_Hidden.Contains(p_Hit.Placement))
             {

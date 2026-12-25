@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace LightBaker;
 
-/// <summary>Follows the paths on the processor. paths.comp does the same on the graphics card: change both.</summary>
+/// <summary>Follows the paths on the processor. paths.comp does the same on the graphics card: change both, then run mode=compare.</summary>
 public sealed class EmbreeBaker(Scene p_Scene, Vector3[] p_SunDirections, BakeSettings p_Settings, int p_Threads) : ILightBaker
 {
     private readonly EmbreeScene m_Triangles = new(p_Scene, p_Threads);
@@ -18,12 +18,12 @@ public sealed class EmbreeBaker(Scene p_Scene, Vector3[] p_SunDirections, BakeSe
         {
             var s_Origin = p_Rays[i * 2];
             var s_Direction = p_Rays[i * 2 + 1];
-            var s_Random = new Random(i);
+            var s_Number = LightPath.Hash((uint)i);
             SurfaceHit s_Hit;
             bool s_Found;
 
             // The game does not draw the backs of surfaces.
-            while ((s_Found = m_Triangles.Trace(s_Origin, s_Direction, out s_Hit, s_Random)) && s_Hit.IsBackFace)
+            while ((s_Found = m_Triangles.Trace(s_Origin, s_Direction, out s_Hit, s_Number)) && s_Hit.IsBackFace)
                 s_Origin = s_Hit.Position + s_Direction * 0.002f;
 
             if (!s_Found)
@@ -64,19 +64,17 @@ public sealed class EmbreeBaker(Scene p_Scene, Vector3[] p_SunDirections, BakeSe
     /// <param name="p_Normal">Null for a probe.</param>
     private void Bake(ProbeParts p_Parts, Vector3 p_Position, Vector3? p_Normal)
     {
-        var s_Random = new Random((int)LightPath.Seed(p_Position));
         var s_Origin = p_Position + (p_Normal ?? Vector3.Zero) * LightPath.SurfaceOffset;
         var s_Turn = p_Normal == null ? LightPath.Turn(p_Position) : default;
         var s_Scale = LightPath.Scale(p_Normal != null);
 
         for (var i = 0; i < p_Settings.Rays; ++i)
         {
-            var s_Direction = p_Normal is { } s_Normal
-                ? LightPath.CosineDirection(s_Normal, s_Random)
-                : LightPath.SphereDirection((i + s_Turn.Y) / p_Settings.Rays, i * 0.61803399f + s_Turn.X);
+            var s_Random = new PathRandom(p_Position, i);
+            var s_Direction = p_Normal is { } s_Normal ? LightPath.CosineDirection(s_Normal, ref s_Random) : LightPath.ProbeDirection(s_Turn, i, p_Settings.Rays);
             var s_Basis = new Vector4(s_Direction, 1.0f) * s_Scale;
 
-            if (!m_Triangles.Trace(s_Origin, s_Direction, out var s_Hit, s_Random))
+            if (!m_Triangles.Trace(s_Origin, s_Direction, out var s_Hit, s_Random.State))
             {
                 p_Parts.SkyDirect[SkyIndex(s_Direction)] += s_Basis;
                 continue;
@@ -85,14 +83,14 @@ public sealed class EmbreeBaker(Scene p_Scene, Vector3[] p_SunDirections, BakeSe
             if (s_Hit.IsBackFace)
                 p_Parts.BackFaces += 1.0f;
 
-            FollowPath(p_Parts, s_Basis, s_Hit, s_Random);
+            FollowPath(p_Parts, s_Basis, s_Hit, ref s_Random);
         }
 
         foreach (ref var s_Number in p_Parts.Numbers)
             s_Number /= p_Settings.Rays;
     }
 
-    private void FollowPath(ProbeParts p_Parts, Vector4 p_Basis, SurfaceHit p_Hit, Random p_Random)
+    private void FollowPath(ProbeParts p_Parts, Vector4 p_Basis, SurfaceHit p_Hit, ref PathRandom p_Random)
     {
         var s_Weight = Vector3.One;
         var s_Suns = p_Parts.Sun;
@@ -101,19 +99,21 @@ public sealed class EmbreeBaker(Scene p_Scene, Vector3[] p_SunDirections, BakeSe
         {
             var s_Origin = p_Hit.Position + p_Hit.Normal * LightPath.SurfaceOffset;
             s_Weight *= p_Scene.Materials[p_Hit.Material].Albedo;
+            // All rays to the sun and the lamps take this number, so the path does not depend on how many there are
+            p_Random.Next();
 
             for (var i = 0; i < p_SunDirections.Length; ++i)
             {
                 var s_Cosine = Vector3.Dot(p_Hit.Normal, p_SunDirections[i]);
-                if (s_Cosine > 0.0f && !m_Triangles.IsInShadow(s_Origin, p_SunDirections[i], p_Random))
+                if (s_Cosine > 0.0f && !m_Triangles.IsInShadow(s_Origin, p_SunDirections[i], p_Random.State))
                     s_Suns[i].Add(p_Basis, s_Weight * s_Cosine);
             }
 
             foreach (var s_Lamp in m_Lamps)
-                p_Parts.Lamps.Add(p_Basis, s_Weight * LampLight(s_Lamp, s_Origin, p_Hit.Normal, p_Random));
+                p_Parts.Lamps.Add(p_Basis, s_Weight * LampLight(s_Lamp, s_Origin, p_Hit.Normal, p_Random.State));
 
-            var s_Direction = LightPath.CosineDirection(p_Hit.Normal, p_Random);
-            if (!m_Triangles.Trace(s_Origin, s_Direction, out p_Hit, p_Random))
+            var s_Direction = LightPath.CosineDirection(p_Hit.Normal, ref p_Random);
+            if (!m_Triangles.Trace(s_Origin, s_Direction, out p_Hit, p_Random.State))
             {
                 p_Parts.SkyBounced[SkyIndex(s_Direction)].Add(p_Basis, s_Weight);
                 return;
@@ -122,7 +122,7 @@ public sealed class EmbreeBaker(Scene p_Scene, Vector3[] p_SunDirections, BakeSe
     }
 
     /// <summary>The light of a lamp of the game. It falls with the square of the distance beyond 1 m and ends at the radius, and the angles of a cone go from side to side, in degrees.</summary>
-    private Vector3 LampLight(Lamp p_Lamp, Vector3 p_Position, Vector3 p_Normal, Random p_Random)
+    private Vector3 LampLight(Lamp p_Lamp, Vector3 p_Position, Vector3 p_Normal, uint p_Number)
     {
         var s_Offset = p_Lamp.Position - p_Position;
         var s_DistanceSquared = s_Offset.LengthSquared();
@@ -146,7 +146,7 @@ public sealed class EmbreeBaker(Scene p_Scene, Vector3[] p_SunDirections, BakeSe
             s_Strength *= Math.Clamp((p_Lamp.OuterAngle - s_Angle) / s_Edge, 0.0f, 1.0f);
         }
 
-        if (s_Strength <= 0.0f || m_Triangles.IsBlocked(p_Position, s_Direction, s_Distance - 0.1f, p_Random))
+        if (s_Strength <= 0.0f || m_Triangles.IsBlocked(p_Position, s_Direction, s_Distance - 0.1f, p_Number))
             return Vector3.Zero;
 
         return p_Lamp.Colour * (p_Lamp.Radius * p_Lamp.Radius * LightPath.LampThreshold * s_Strength * s_Cosine);

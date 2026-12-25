@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 
 namespace LightBaker;
 
-/// <summary>Follows the paths on the graphics card. <see cref="EmbreeBaker"/> does the same on the processor: change both.</summary>
+/// <summary>Follows the paths on the graphics card. <see cref="EmbreeBaker"/> does the same on the processor: change both, then run mode=compare.</summary>
 public sealed class GpuBaker : ILightBaker
 {
     /// <summary>Data of scene.glsl.</summary>

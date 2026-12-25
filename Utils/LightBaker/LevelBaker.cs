@@ -87,7 +87,7 @@ public sealed class LevelBaker(Scene p_Scene, Func<Scene, int, ILightBaker> p_Cr
     {
         const float c_Start = 0.7f;
         const float c_End = 80.0f;
-        return !p_Rays.IsBlocked(p_Lamp.Position + Vector3.UnitY * c_Start, Vector3.UnitY, c_End - c_Start, new Random(1));
+        return !p_Rays.IsBlocked(p_Lamp.Position + Vector3.UnitY * c_Start, Vector3.UnitY, c_End - c_Start, 1);
     }
 
     /// <summary>Changes the grids of the level for the objects that a game mode adds. Tiles without a visible change stay the same.</summary>

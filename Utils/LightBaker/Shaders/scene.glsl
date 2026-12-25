@@ -105,7 +105,7 @@ float Random()
     return ToNumber(g_Random);
 }
 
-// HoleNumber of LightPath.cs, for the ray of the last random number
+// HoleNumber of LightPath.cs, for the rays after the last random number
 float HoleNumber(uint triangle, uint placement)
 {
     return ToNumber(Hash(Hash(g_Random ^ triangle) ^ placement));
@@ -140,7 +140,6 @@ void NoteHidden(vec3 origin, vec3 direction, float distance)
 // The shadow map of the sun has only what looks to the sun, so a ray to the sun ends only at backs.
 bool Follow(vec3 origin, vec3 direction, float distance, uint flags, bool isToSun)
 {
-    g_Random = Hash(g_Random);
     rayQueryInitializeEXT(g_Query, accelerationStructureEXT(data.tree), flags, c_Shown, origin, 0.0, direction, distance);
 
     while (rayQueryProceedEXT(g_Query))

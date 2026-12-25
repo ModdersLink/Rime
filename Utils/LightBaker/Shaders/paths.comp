@@ -2,7 +2,7 @@
 #extension GL_GOOGLE_include_directive : require
 #include "probe.glsl"
 
-// Follows each path and writes what it found. EmbreeBaker.cs does the same on the processor: change both.
+// Follows each path and writes what it found. EmbreeBaker.cs does the same on the processor: change both, then run mode=compare.
 layout(local_size_x = 64) in;
 
 uint SkyIndex(vec3 direction)
@@ -109,6 +109,8 @@ void main()
         {
             origin = hit.position + hit.normal * data.surfaceOffset;
             weight *= data.materials.at[hit.material].albedo;
+            // All rays to the sun and the lamps take this number, so the path does not depend on how many there are
+            Random();
 
             for (uint k = 0; k < data.sunCount; ++k)
             {

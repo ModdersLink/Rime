@@ -10,10 +10,11 @@ public readonly record struct SurfaceHit(Vector3 Position, Vector3 Normal, int M
 /// <summary>The triangles of a <see cref="Scene"/> in Embree, with a tree for each mesh and one over the placements.</summary>
 public sealed unsafe class EmbreeScene : IDisposable
 {
-    private readonly List<(Mesh Mesh, Matrix4x4 Normals)> m_Placements = [];
+    private readonly List<(Mesh Mesh, int FirstTriangle, Matrix4x4 Normals)> m_Placements = [];
     private readonly List<Material> m_Materials;
     private readonly nint m_Device;
     private readonly nint m_Scene;
+    private int m_TriangleCount;
 
     // The query of this thread, for the filter that Embree calls
     [ThreadStatic] private static EmbreeScene? t_Scene;
@@ -73,9 +74,10 @@ public sealed unsafe class EmbreeScene : IDisposable
             Embree.rtcReleaseGeometry(s_Instance);
 
             Matrix4x4.Invert(s_Placement with { Translation = Vector3.Zero }, out var s_Inverse);
-            m_Placements.Add((p_Mesh, Matrix4x4.Transpose(s_Inverse)));
+            m_Placements.Add((p_Mesh, m_TriangleCount, Matrix4x4.Transpose(s_Inverse)));
         }
 
+        m_TriangleCount += p_Mesh.Materials.Length;
         // The placements keep it.
         Embree.rtcReleaseScene(s_MeshScene);
     }
@@ -84,9 +86,9 @@ public sealed unsafe class EmbreeScene : IDisposable
     private static void SetBuffer<T>(nint p_Geometry, int p_Type, int p_Format, T[] p_Data, int p_Count) where T : unmanaged =>
         Embree.rtcSetSharedGeometryBuffer(p_Geometry, p_Type, 0, p_Format, (void*)Marshal.UnsafeAddrOfPinnedArrayElement(p_Data, 0), 0, 12, (nuint)p_Count);
 
-    /// <param name="p_Random">Chooses if the ray passes a cut-out surface. Without it, a ray passes what is more than half open.</param>
-    public bool Trace(Vector3 p_Origin, Vector3 p_Direction, out SurfaceHit p_Hit, Random? p_Random = null) =>
-        Follow(p_Origin, p_Direction, float.PositiveInfinity, false, p_Random, out p_Hit);
+    /// <param name="p_Number">Random, chooses if the ray passes a cut-out surface. Without it, a ray passes what is more than half open.</param>
+    public bool Trace(Vector3 p_Origin, Vector3 p_Direction, out SurfaceHit p_Hit, uint? p_Number = null) =>
+        Follow(p_Origin, p_Direction, float.PositiveInfinity, false, p_Number, out p_Hit);
 
     /// <summary>
     /// If a ray ends behind a surface, as in a wall. Some doors are two sheets that show their backs to the outside,
@@ -103,15 +105,15 @@ public sealed unsafe class EmbreeScene : IDisposable
         return !s_IsFront || s_Next.Distance * MathF.Abs(Vector3.Dot(s_Next.Normal, p_Direction)) > c_Gap;
     }
 
-    public bool IsBlocked(Vector3 p_Origin, Vector3 p_Direction, float p_Distance, Random p_Random) =>
-        Follow(p_Origin, p_Direction, p_Distance, false, p_Random, out _);
+    public bool IsBlocked(Vector3 p_Origin, Vector3 p_Direction, float p_Distance, uint p_Number) =>
+        Follow(p_Origin, p_Direction, p_Distance, false, p_Number, out _);
 
     /// <summary>If the sun of the game makes a shadow here. Its shadow map has only what looks to the sun.</summary>
-    public bool IsInShadow(Vector3 p_Origin, Vector3 p_ToSun, Random p_Random) => Follow(p_Origin, p_ToSun, float.PositiveInfinity, true, p_Random, out _);
+    public bool IsInShadow(Vector3 p_Origin, Vector3 p_ToSun, uint p_Number) => Follow(p_Origin, p_ToSun, float.PositiveInfinity, true, p_Number, out _);
 
-    public bool Follow(Vector3 p_Origin, Vector3 p_Direction, float p_Distance, bool p_IsToSun, Random? p_Random, out SurfaceHit p_Hit)
+    public bool Follow(Vector3 p_Origin, Vector3 p_Direction, float p_Distance, bool p_IsToSun, uint? p_Number, out SurfaceHit p_Hit)
     {
-        (t_Scene, t_Ray, t_Direction, t_IsToSun) = (this, (uint?)p_Random?.Next(), p_Direction, p_IsToSun);
+        (t_Scene, t_Ray, t_Direction, t_IsToSun) = (this, p_Number, p_Direction, p_IsToSun);
 
         var s_Memory = stackalloc byte[sizeof(Embree.RayHit) + 16];
         var s_Ray = Prepare(s_Memory, p_Origin, p_Direction, p_Distance);
@@ -148,14 +150,14 @@ public sealed unsafe class EmbreeScene : IDisposable
         var s_Material = s_Scene.m_Materials[s_Index];
 
         var s_IsNotDrawn = t_IsToSun && (!s_Material.CastsShadow || (!s_Material.IsDoubleSided && Vector3.Dot(s_Normal, t_Direction) <= 0.0f));
-        var s_Number = t_Ray is { } s_Ray ? LightPath.HoleNumber(s_Ray, s_Hit->Triangle, p_Arguments->Context->Instance) : 0.5f;
+        var s_Number = t_Ray is { } s_Ray ? LightPath.HoleNumber(s_Ray, (uint)s_Scene.m_Placements[(int)p_Arguments->Context->Instance].FirstTriangle + s_Hit->Triangle, p_Arguments->Context->Instance) : 0.5f;
         if (s_IsNotDrawn || s_Material.OpenShare > s_Number)
             *p_Arguments->Valid = 0;
     }
 
     private (int Material, Vector3 Normal) Find(uint p_Placement, uint p_Triangle, Vector3 p_Normal)
     {
-        var (s_Mesh, s_Normals) = m_Placements[(int)p_Placement];
+        var (s_Mesh, _, s_Normals) = m_Placements[(int)p_Placement];
         return (s_Mesh.Materials[p_Triangle], Vector3.Normalize(Vector3.TransformNormal(p_Normal, s_Normals)));
     }
 
