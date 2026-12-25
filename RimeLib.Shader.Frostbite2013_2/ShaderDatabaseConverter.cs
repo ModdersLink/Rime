@@ -1111,6 +1111,20 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
             var s_Path = m_From!.RenderPath;
             var s_Untessellated = p_Info.Solutions.Cast<ShaderSolution>()
                 .Where(p_S => p_S.HullPermutation == null && p_S.DomainPermutation == null).ToList();
+            if (p_Template.Solutions.Length == 1)
+            {
+                // A terrain decal also draws lit, with the sun, where Frostbite 2 only draws it into the g-buffer, and with a
+                // tangent space in its vertices, which Frostbite 2's have none of.
+                foreach (var s_Alike in new Func<ShaderSolution, bool>[]
+                         {
+                             p_S => p_S.State is ShaderSolutionState s_Own && TargetMode(s_Own.RenderMode) == p_Template.Solutions[0].State.Mode,
+                             p_S => p_S.State.GeometryDeclarationHash == p_Template.Solutions[0].State.GeometryDeclarationHash,
+                         })
+                {
+                    if (s_Untessellated.Count > 1)
+                        s_Untessellated = s_Untessellated.Where(s_Alike).ToList();
+                }
+            }
             // Where this engine has one for each quality, the target, which has none, takes the one its scattering is taken at.
             if (s_Untessellated.Count > 1 && s_Untessellated.Select(p_S => ((ShaderSolutionState)p_S.State).Quality).Distinct().Count() == s_Untessellated.Count)
                 s_Untessellated = s_Untessellated.Where(p_S => ((ShaderSolutionState)p_S.State).Quality == c_ScatteringQuality).ToList();
@@ -1121,10 +1135,6 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
                 Add3dTerrain(p_Info, p_Template, p_Name);
                 return;
             }
-
-            // A terrain decal also draws lit, with the sun, where Frostbite 2 only draws it into the g-buffer.
-            if (p_Template.Solutions.Length == 1 && s_Untessellated.Count > 1)
-                s_Untessellated = s_Untessellated.Where(p_S => p_S.State is ShaderSolutionState s_Own && TargetMode(s_Own.RenderMode) == p_Template.Solutions[0].State.Mode).ToList();
 
             // A role is known only where each side has one solution: a 2d terrain shader's or a decal's.
             if (s_Untessellated.Count != 1 || p_Template.Solutions.Length != 1)

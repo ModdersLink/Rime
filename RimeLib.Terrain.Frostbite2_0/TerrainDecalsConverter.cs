@@ -214,10 +214,11 @@ namespace RimeLib.Terrain.Frostbite2_0
                 p_Writer.Write(s_Index);
         }
 
-        protected static DecalVertex ReadVertex(RimeReader p_Reader, int p_PosCount)
+        protected static DecalVertex ReadVertex(RimeReader p_Reader, int p_PosCount, int p_Skip = 0)
         {
             var s_Vertex = new DecalVertex { Position = new float[p_PosCount] };
             for (var i = 0; i < p_PosCount; ++i) s_Vertex.Position[i] = p_Reader.ReadSingle();
+            p_Reader.Seek(p_Skip, SeekOrigin.Current);
             s_Vertex.TexCoord[0] = p_Reader.ReadSingle();
             s_Vertex.TexCoord[1] = p_Reader.ReadSingle();
             for (var i = 0; i < 4; ++i) s_Vertex.UserMasks[i] = p_Reader.ReadUInt16();
