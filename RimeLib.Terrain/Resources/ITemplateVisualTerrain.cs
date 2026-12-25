@@ -48,6 +48,9 @@ public sealed class TemplateVisualTerrainRequest
     /// <summary>The water of a terrain that has no decals of its own.</summary>
     public GroundWater? OpenWater { get; init; }
 
+    /// <summary>What is spread over the template's layers, by their number. Only meshes that the template spreads have the shaders for it.</summary>
+    public IReadOnlyDictionary<int, IReadOnlyList<TerrainGrowth>> Growth { get; init; } = new Dictionary<int, IReadOnlyList<TerrainGrowth>>();
+
     /// <summary>The terrain's own visual terrain and layer combinations, or null to draw with the template's layers.</summary>
     public IResourceObject? OwnVisual { get; init; }
     public IResourceObject? OwnLayerCombinations { get; init; }
@@ -70,6 +73,11 @@ public sealed class TemplateVisualTerrainRequest
     /// <summary>The meshes the level has shaders for that draw them scattered, as this engine names them; others are not scattered.</summary>
     public IReadOnlyCollection<string> ScatteredMeshes { get; init; } = [];
 }
+
+/// <summary>A mesh that is spread over a layer of the ground.</summary>
+/// <param name="Density">How many there are on a square metre.</param>
+/// <param name="MinMask">The least of the layer's mask that it is on.</param>
+public sealed record TerrainGrowth(string Mesh, float Density, float MinMask, float MaxMask, float MinScale, float MaxScale);
 
 /// <summary>A mesh a terrain scatters, as its own engine names it, and the instancing method it is drawn with (fb::ShaderInstancingMethod).</summary>
 public readonly record struct ScatteredMesh(string Name, int Instancing);

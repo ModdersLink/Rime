@@ -116,7 +116,8 @@ namespace RimeLib.Cmd.Commands.Game
             foreach (var s_Superbundle in s_Template.Superbundles)
                 yield return new AddDependencySuperbundleCommand { Name = s_Superbundle };
             yield return new ReferenceExistingPartitionCommand { Name = s_Level, Id = p_Id, SkipPrefixes = s_Unused };
-            foreach (var s_Name in s_Template.Named.Concat(p_Assets))
+            var s_Growth = p_Ground.Growth.Values.SelectMany(p_G => p_G).Select(p_G => p_G.Mesh.ToLowerInvariant()).Distinct().Order(StringComparer.Ordinal);
+            foreach (var s_Name in s_Template.Named.Concat(s_Growth).Concat(p_Assets))
                 yield return new ReferenceExistingPartitionCommand { Name = s_Name, Id = p_Id, SkipPrefixes = s_Unused };
             yield return new BuildMaterialGridCommand { Partition = p_Level.Level + "/MaterialGrid_Win32/Grid", Materials = "all", Id = p_Id, Level = s_Level };
             yield return new ReferenceBundlePartitionsCommand { Bundle = "win32/" + s_Template.Level, Prefixes = string.Join(",", s_Template.Weapons), Id = p_Id };

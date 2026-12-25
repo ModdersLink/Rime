@@ -53,6 +53,17 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
     /// <summary>The layer of the template for each kind. One with a higher number lies over the others.</summary>
     static readonly (GroundKind Kind, int Layer)[] s_Layers = [(GroundKind.Rock, 1), (GroundKind.Loose, 2), (GroundKind.Grass, 3), (GroundKind.Paved, 5)];
 
+    /// <summary>
+    /// What the template spreads over its ground. All of it takes its colour from the ground below, so it suits any
+    /// level. The side is the longest one of the mesh, and the density the most that a layer may have.
+    /// </summary>
+    static readonly (string[] Words, string Mesh, float Side, float Density)[] s_Growth =
+    [
+        (["grass", "weed"], "levels/mp_012/scattermeshes/meshes/mp_012_desertgrass_01_mesh", 1.17f, 1),
+        (["fern", "leaf", "plant", "bush", "flower", "shrub", "mix"], "levels/mp_012/scattermeshes/meshes/mp_012_desertbush_01_mesh", 0.64f, 0.3f),
+        (["concrete", "brick", "rock", "stone", "rubble"], "levels/mp_012/scattermeshes/meshes/mp_012_desertrock_03_mesh", 1.12f, 0.2f),
+    ];
+
     public LevelGround Write()
     {
         var s_Ground = p_Level.Ground;
@@ -128,6 +139,8 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
         // The grass is also in the lowest layer near the camera.
         Replace(Main(p_K => p_K == GroundKind.Grass) is >= 0 and var s_GrassLayer ? s_GrassLayer : s_BaseLayer, c_Shrub);
         var s_Rock = Replace(Main(p_K => p_K == GroundKind.Rock), c_Rock);
+        var s_Growing = s_Layers.Select(p_L => (p_L.Layer, Main: Main(p_K => p_K == p_L.Kind))).Prepend((Layer: 0, Main: s_BaseLayer)).Where(p_L => p_L.Main >= 0)
+            .Select(p_L => (p_L.Layer, Growth: Growth(p_Cover.Layers[p_L.Main]))).Where(p_L => p_L.Growth.Count > 0).ToDictionary(p_L => p_L.Layer, p_L => (IReadOnlyList<TerrainGrowth>)p_L.Growth);
         var s_Paved = Replace(Main(p_K => p_K == GroundKind.Paved), c_Asphalt).Y * s_PavedTint;
         if (s_BaseLayer >= 0)
             Add(c_Distance, Repeated(p_Level.Texture(p_Cover.Layers[s_BaseLayer].Texture), c_FarRepeat));
@@ -171,8 +184,29 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
         return p_Ground with
         {
             Masks = s_Masks.Where(p_M => p_M.Value.Samples.AsSpan().ContainsAnyExcept((byte)0)).ToDictionary(),
-            Color = Tint, ColorSpacing = p_Cover.Spacing, Area = [-s_Half, -s_Half, s_Half, s_Half],
+            Growth = s_Growing, Color = Tint, ColorSpacing = p_Cover.Spacing, Area = [-s_Half, -s_Half, s_Half, s_Half],
         };
+    }
+
+    /// <summary>Each kind of what grows on a layer as one mesh, as large as the most frequent one.</summary>
+    List<TerrainGrowth> Growth(ImportedLayer p_Layer)
+    {
+        var s_Result = new List<TerrainGrowth>();
+        foreach (var (_, s_Mesh, s_Side, s_Most) in s_Growth)
+        {
+            var s_Kind = p_Layer.Growth.Where(p_G => MeshOf(p_G.Name) == s_Mesh).OrderByDescending(p_G => p_G.Density).ToList();
+            if (s_Kind.Count == 0)
+                continue;
+
+            var s_Main = s_Kind[0];
+            s_Result.Add(new TerrainGrowth(s_Mesh, System.Math.Min(s_Kind.Sum(p_G => p_G.Density), s_Most), s_Main.MinMask, s_Main.MaxMask, s_Main.MinSize / s_Side, s_Main.MaxSize / s_Side));
+        }
+
+        if (s_Result.Count > 0)
+            p_Log.WriteLine($"On {p_Layer.Name}: " + string.Join(", ", s_Result.Select(p_G => $"{p_G.Density:0.##} per square metre of {p_G.Mesh[(p_G.Mesh.LastIndexOf('/') + 1)..]} at {p_G.MinScale:0.##} to {p_G.MaxScale:0.##}, where it is {p_G.MinMask:0.##} to {p_G.MaxMask:0.##}")));
+        return s_Result;
+
+        static string? MeshOf(string p_Name) => s_Growth.FirstOrDefault(p_K => p_K.Words.Any(p_W => p_Name.Contains(p_W, StringComparison.OrdinalIgnoreCase))).Mesh;
     }
 
     static float Share(ImportedCover p_Cover, float[] p_Shares, GroundKind p_Kind)
