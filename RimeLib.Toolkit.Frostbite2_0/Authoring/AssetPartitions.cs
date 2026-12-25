@@ -70,29 +70,46 @@ public class AssetPartitions : IAssetPartitions
             : Resolve(p_Mounter, p_Target, "lodGroup", p_Default, null, p_Reason, BuildError.DependencyMissing, null, null);
     }
 
-    public (string Physics, ReportDependency LodGroup) VehicleBase(IEngineMounter p_Mounter, AssetTarget p_Target, string p_Name)
+    public (string Physics, ReportDependency LodGroup, IReadOnlyList<string> Bundles) VehicleBase(IEngineMounter p_Mounter, AssetTarget p_Target, string p_Name)
     {
-        BuildException Missing(string p_What) => new(BuildError.DependencyMissing, $"{p_Name} has no {p_What} in the mounted game.", Field: "vehicle.base");
+        var (s_Partition, s_Entity, s_Mesh) = VehicleRecords(p_Mounter, p_Name);
+        var s_Physics = Get<PhysicsEntityData>(p_Mounter, s_Entity.PhysicsData, p_Name, "physics").Instance;
+        CtrRefBase s_Collision = s_Physics.ScaledAssets.Count > 0 ? s_Physics.ScaledAssets[0] : s_Physics.Asset;
+
+        var s_Levels = s_Partition.Variants.Where(p_V => p_Target.Bundles.Any(p_V.IsInBundle)).Select(p_V => p_V.GetContainedSuperbundle()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (s_Levels.Count == 0)
+            throw new BuildException(BuildError.DependencyMissing, $"{p_Name} is not in the target bundles {string.Join(", ", p_Target.Bundles)}.", Field: "vehicle.base");
+        return (Get<HavokAsset>(p_Mounter, s_Collision, p_Name, "collision").Instance.Name,
+            LodGroup(p_Mounter, p_Target, Get<MeshLodGroup>(p_Mounter, s_Mesh.LodGroup, p_Name, "level of detail").Partition, "level of detail of the stock vehicle"),
+            s_Partition.Variants.Where(p_V => s_Levels.Contains(p_V.GetContainedSuperbundle())).Select(p_V => p_V.GetContainedBundle()).OfType<string>()
+                .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal).ToList());
+    }
+
+    static BuildException MissingInVehicle(string p_Name, string p_What) =>
+        new(BuildError.DependencyMissing, $"{p_Name} has no {p_What} in the mounted game.", Field: "vehicle.base");
+
+    static (T Instance, string Partition) Get<T>(IEngineMounter p_Mounter, CtrRefBase? p_Reference, string p_Name, string p_What) where T : DataContainer
+    {
+        using var s_Reader = new EbxReader();
+        return p_Reference != null && p_Mounter.TryGetPartitionByGuid(p_Reference.PartitionGuid, out var s_Found, out var s_Object) &&
+            s_Reader.ParsePartition(s_Found, s_Object.FirstVariant).FindInstance(p_Reference.InstanceId) is T s_Instance
+            ? (s_Instance, s_Found) : throw MissingInVehicle(p_Name, p_What);
+    }
+
+    /// <summary>The partition of a vehicle or of the wreck of one, its entity and its mesh.</summary>
+    static (IMountedObject Partition, GamePhysicsEntityData Entity, MeshAsset Mesh) VehicleRecords(IEngineMounter p_Mounter, string p_Name)
+    {
+        if (!p_Mounter.TryGetPartition(p_Name, out var s_Partition))
+            throw MissingInVehicle(p_Name, "blueprint");
 
         using var s_Reader = new EbxReader();
-        (T Instance, string Partition) Get<T>(CtrRefBase? p_Reference, string p_What) where T : DataContainer =>
-            p_Reference != null && p_Mounter.TryGetPartitionByGuid(p_Reference.PartitionGuid, out var s_Found, out var s_Object) &&
-            s_Reader.ParsePartition(s_Found, s_Object.FirstVariant).FindInstance(p_Reference.InstanceId) is T s_Instance ? (s_Instance, s_Found) : throw Missing(p_What);
-
-        if (!p_Mounter.TryGetPartition(p_Name, out var s_Partition))
-            throw Missing("blueprint");
-
         var s_Entity = s_Reader.ParsePartition(s_Partition.OriginalName, s_Partition.FirstVariant).Instances.OfType<GamePhysicsEntityData>()
-            .FirstOrDefault(p_I => p_I is VehicleEntityData or BangerEntityData) ?? throw Missing("vehicle or wreck");
-        var s_Physics = Get<PhysicsEntityData>(s_Entity.PhysicsData, "physics").Instance;
-        CtrRefBase s_Collision = s_Physics.ScaledAssets.Count > 0 ? s_Physics.ScaledAssets[0] : s_Physics.Asset;
-        var s_Mesh = Get<MeshAsset>(s_Entity is VehicleEntityData s_Vehicle ? s_Vehicle.Mesh : ((BangerEntityData)s_Entity).Mesh, "mesh").Instance;
-
-        // The model is only used where the stock vehicle is loaded, and that can be the bundle of a game mode.
-        var s_Target = p_Target with { Bundles = [..p_Target.Bundles, ..s_Partition.Variants.Select(p_V => p_V.GetContainedBundle()).OfType<string>()] };
-        return (Get<HavokAsset>(s_Collision, "collision").Instance.Name,
-            LodGroup(p_Mounter, s_Target, Get<MeshLodGroup>(s_Mesh.LodGroup, "level of detail").Partition, "level of detail of the stock vehicle"));
+            .FirstOrDefault(p_I => p_I is VehicleEntityData or BangerEntityData) ?? throw MissingInVehicle(p_Name, "vehicle or wreck");
+        return (s_Partition, s_Entity, Get<MeshAsset>(p_Mounter, MeshOf(s_Entity), p_Name, "mesh").Instance);
     }
+
+    static CtrRefBase MeshOf(GamePhysicsEntityData p_Entity) =>
+        p_Entity is VehicleEntityData s_Vehicle ? s_Vehicle.Mesh : ((BangerEntityData)p_Entity).Mesh;
 
     public WeaponSkeleton WeaponSkeleton(IEngineMounter p_Mounter)
     {
@@ -431,7 +448,7 @@ public class AssetPartitions : IAssetPartitions
     }
 
     public ResourceData ShaderDatabase(AssetDocument p_Asset, byte[] p_Data) =>
-        new(AssetIds.Bundle(p_Asset.Id) + "/shaderdb", Content.Frostbite.ResourceType.IShaderDatabase, p_Data, new byte[16]);
+        new(AssetIds.Bundle(p_Asset) + "/shaderdb", Content.Frostbite.ResourceType.IShaderDatabase, p_Data, new byte[16]);
 
     static TextureShaderParameter TextureParameter(MaterialBinding p_Binding) => new()
     {
@@ -606,7 +623,7 @@ public class AssetPartitions : IAssetPartitions
             s_Result.Add(Encode(s_Surface));
         }
 
-        var s_Bundle = AssetIds.Bundle(p_Asset.Id);
+        var s_Bundle = AssetIds.Bundle(p_Asset);
         var s_Variations = new MeshVariationDatabase { Name = s_Bundle + "/meshvariationdb_win32" };
         var s_Partition = new DatabasePartition
         {

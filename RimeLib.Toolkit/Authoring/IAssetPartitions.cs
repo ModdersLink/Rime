@@ -102,8 +102,11 @@ public interface IAssetPartitions : IEngineInterface
     IReadOnlyList<PartitionData> Model(AssetDocument p_Asset, MeshSummary p_Mesh, PhysicsSummary? p_Physics, AnimationSummary? p_Animation,
         IReadOnlyList<MaterialBinding> p_Materials, ReportDependency p_LodGroup);
 
-    /// <summary>The physics resource of a vehicle or a wreck, and the LOD group of its mesh. Name is the partition of its blueprint.</summary>
-    (string Physics, ReportDependency LodGroup) VehicleBase(IEngineMounter p_Mounter, AssetTarget p_Target, string p_Name);
+    /// <summary>
+    /// The physics resource of a vehicle or a wreck, the LOD group of its mesh, and the bundles of the target's level that
+    /// have it. Name is the partition of its blueprint.
+    /// </summary>
+    (string Physics, ReportDependency LodGroup, IReadOnlyList<string> Bundles) VehicleBase(IEngineMounter p_Mounter, AssetTarget p_Target, string p_Name);
 
     /// <summary>The HavokAsset that names a physics resource, for a record that refers to it.</summary>
     (PartitionData Partition, AssetReference Reference) Physics(AssetDocument p_Asset, string p_Resource);

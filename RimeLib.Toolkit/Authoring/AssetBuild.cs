@@ -258,7 +258,7 @@ public static partial class AssetBuild
     /// <summary>A slot drawn by a surface generated into the asset's own bundle.</summary>
     static MaterialBinding PrivateBinding(AssetDocument p_Asset, AssetMaterial p_Material)
     {
-        var s_Bundle = AssetIds.Bundle(p_Asset.Id);
+        var s_Bundle = AssetIds.Bundle(p_Asset);
         var s_Surface = new ReportDependency("surface/" + p_Material.Id, null, PrivateSurfaceName(p_Asset, p_Material), s_Bundle, s_Bundle,
             AssetIds.For(p_Asset.Id, "shader/" + p_Material.Id), AssetIds.For(p_Asset.Id, "shader/" + p_Material.Id + "/root"),
             "private surface", Copied: true);
@@ -473,7 +473,7 @@ public static partial class AssetBuild
         Write(s_Report, p_Asset, p_Mounter, p_Partitions, p_Mesh, p_Materials, s_LodGroup, s_Resources, s_Outputs, p_Output);
 
         var s_Blueprint = new AssetReference(p_Asset.Name.ToLowerInvariant(), AssetIds.For(p_Asset.Id, "model"), AssetIds.For(p_Asset.Id, "blueprint"));
-        s_Report.Runtime = new RuntimeSummary(AssetIds.Bundle(p_Asset.Id), s_Blueprint, p_Animation?.Runtime, p_Rig?.Summary.BoneCollision?.Asset,
+        s_Report.Runtime = new RuntimeSummary(AssetIds.Bundle(p_Asset), s_Blueprint, p_Animation?.Runtime, p_Rig?.Summary.BoneCollision?.Asset,
             p_Rig?.Summary.Ragdoll?.Asset);
         s_Report.Warnings.AddRange(RigWarnings(p_Rig?.Summary));
         return s_Report;
@@ -487,7 +487,7 @@ public static partial class AssetBuild
         MaterialsResult p_Materials, ReportDependency p_LodGroup, IReadOnlyList<ResourceData> p_Resources, IReadOnlyList<PartitionData> p_Outputs,
         string p_Output)
     {
-        var s_BundleName = AssetIds.Bundle(p_Asset.Id);
+        var s_BundleName = AssetIds.Bundle(p_Asset);
         var s_Bundle = BundleBuilder.Create(s_BundleName);
         var s_Payload = p_Mesh.Payload;
         s_Bundle.WithResource(p_Mesh.Summary.Name, new MemoryResource(p_Mesh.Summary.Name, s_Payload.Data, ResourceType.MeshSet, s_Payload.Meta));

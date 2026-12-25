@@ -82,6 +82,7 @@ public static partial class AssetBuild
 
         var s_Target = RequireMountedTarget(s_Asset, p_Mounter, s_Partitions);
         var s_Base = s_Partitions.VehicleBase(p_Mounter, s_Target, s_Vehicle.Base);
+        s_Asset = s_Asset with { Beside = s_Base.Bundles.Contains(s_Target.Bundles[0], StringComparer.OrdinalIgnoreCase) ? [] : s_Base.Bundles };
         var s_Slots = s_Asset.Materials.Select(p_M => p_M.Name).ToArray();
         var s_Input = new MeshInput(s_Asset.MeshName, s_Asset.Parts, s_Slots);
         VehiclePhysics? s_Physics = null;
@@ -105,7 +106,7 @@ public static partial class AssetBuild
 
         var s_Report = new BuildReport("build_vehicle_model", s_Asset.Id, s_Asset.Name, s_Target)
         {
-            VehicleModel = new VehicleModelSummary(AssetIds.Bundle(s_Asset.Id), s_Reference, s_PhysicsReference, s_Mesh.Summary.Parts)
+            VehicleModel = new VehicleModelSummary(AssetIds.Bundle(s_Asset), s_Reference, s_PhysicsReference, s_Mesh.Summary.Parts)
         };
         Write(s_Report, s_Asset, p_Mounter, s_Partitions, s_Mesh, s_Materials, s_Base.LodGroup, s_Physics != null ? [s_Physics.Resource] : [], s_Outputs, p_Output);
         return s_Report;

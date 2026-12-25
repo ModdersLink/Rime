@@ -54,6 +54,13 @@ public sealed record AssetDocument(string Id, string Name, MeshPart[] Parts, Ass
     [JsonIgnore]
     public float Brightness { get; init; } = 1;
 
+    /// <summary>
+    /// The game's bundles that each have what the asset refers to, when the level's own does not. The bundle of a game mode
+    /// loads into a compartment of its own, and only what loads into the same one finds its partitions.
+    /// </summary>
+    [JsonIgnore]
+    public IReadOnlyList<string> Beside { get; init; } = [];
+
     /// <summary>An asset with support connections is a connected breakable model.</summary>
     [JsonIgnore]
     public bool Breakable => Connections.Count > 0;

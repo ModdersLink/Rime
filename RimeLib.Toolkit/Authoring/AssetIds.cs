@@ -25,4 +25,12 @@ public static class AssetIds
 
     /// <summary>The bundle every output of the asset is linked into.</summary>
     public static string Bundle(string p_AssetId) => "win32/rime_" + For(p_AssetId, "model").ToString("N");
+
+    /// <summary>
+    /// The bundle of an asset. The name of one that has to load beside a bundle of the game has the hash of the lowercase name
+    /// without the platform of each bundle that will do, so that whoever loads it knows the place without another file.
+    /// </summary>
+    public static string Bundle(AssetDocument p_Asset) => p_Asset.Beside.Count == 0
+        ? Bundle(p_Asset.Id)
+        : $"win32/beside_{string.Join('_', p_Asset.Beside.Select(p_B => RimeLib.Frostbite.Utils.HashQuickLowerCase(p_B.Split('/', 2)[1]).ToString("x8")))}_{For(p_Asset.Id, "model"):N}";
 }
