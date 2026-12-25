@@ -27,6 +27,7 @@ public class ShaderSelectionTest
         new([s_Position, s_Normal], 24),
         new([s_Position, s_Normal], 16),
         new([s_Position, s_Normal with { Offset = 12 }], 20),
+        new([s_Position], 8),
     ];
 
     [Fact]
@@ -43,6 +44,35 @@ public class ShaderSelectionTest
         Assert.Contains(s_Choices.Written.Single(p_S => p_S.Mesh == "log").Declaration, new[] { 1u, 2u });
     }
 
+    /// <summary>
+    /// Where a shader that draws the trunk as it is would leave more undrawn, it is written without its normals, which both its
+    /// shaders can do without.
+    /// </summary>
+    [Fact]
+    public void LeavesOutWhatTheShadersDoNotShare()
+    {
+        var s_Choices = ShaderSelection.Choose(Candidates([(s_Bark, 3u), (s_Snow, 3u)], false, 2));
+
+        Assert.Equal(s_Snow, s_Choices.Picks[s_Varied].Shader);
+        Assert.Empty(s_Choices.Undrawn);
+        Assert.All(s_Choices.Written.Where(p_S => p_S.Mesh == "tree"), p_S => Assert.Equal(3u, p_S.Declaration));
+        Assert.All(s_Choices.Written.Where(p_S => p_S.Mesh != "tree"), p_S => Assert.Equal(p_S.Shader == s_Trunk ? 1u : 2u, p_S.Declaration));
+    }
+
+    /// <summary>A trunk fitted before to shaders carried over, which are not among the target's, stays in that layout.</summary>
+    [Fact]
+    public void KeepsTheLayoutOfShadersCarriedOver()
+    {
+        var s_Choices = ShaderSelection.Choose(Candidates([]) with
+        {
+            Carried = new HashSet<InstanceRef> { s_Trunk, s_Varied },
+            EarlierLayouts = new Dictionary<string, Dictionary<(int, int), VertexLayout>> { ["tree"] = new() { [(0, 0)] = s_Layouts[1] } },
+        });
+
+        Assert.All(s_Choices.Written.Where(p_S => p_S.Mesh == "tree"), p_S => Assert.Equal(1u, p_S.Declaration));
+        Assert.Empty(s_Choices.Layouts);
+    }
+
     /// <summary>With the shader most alike to it, a variation that shares the trunk's layout stays as it is.</summary>
     [Fact]
     public void KeepsAStandInThatDrawsAll()
@@ -56,27 +86,29 @@ public class ShaderSelectionTest
 
     private static InstanceRef Shader(int p_Number) => new(new GUID(new Guid(p_Number, 0, 0, new byte[8])), new GUID(new Guid(p_Number, 1, 0, new byte[8])));
 
-    private static ShaderCandidates Candidates((InstanceRef Shader, uint Declaration)[] p_Further)
+    /// <param name="p_Fixed">How many meshes each shader also draws that can be written in one layout only: 1 for the trunk's own, 2 for the variation's.</param>
+    private static ShaderCandidates Candidates((InstanceRef Shader, uint Declaration)[] p_Further, bool p_Wood = true, int p_Fixed = 0)
     {
         var s_Codec = new Codec();
-        (InstanceRef Shader, uint Declaration)[] s_Solutions = [(s_Bark, 1), (s_Snow, 2), (s_Wood, 1), (s_Wood, 2), .. p_Further];
+        (InstanceRef Shader, uint Declaration)[] s_Solutions = [(s_Bark, 1), (s_Snow, 2), .. p_Further, .. p_Wood ? new[] { (s_Wood, 1u), (s_Wood, 2u) } : []];
         var s_Keys = new[] { s_Bark, s_Snow, s_Wood }.ToDictionary(p_S => p_S.Partition, p_S => (uint)Array.IndexOf([s_Bark, s_Snow, s_Wood], p_S));
         var s_Declarations = ShaderDeclarations.Of(
             s_Solutions.GroupBy(p_S => s_Keys[p_S.Shader.Partition]).ToDictionary(p_G => p_G.Key, p_G => p_G.Select(p_S => p_S.Declaration).ToHashSet()),
             s_Solutions.ToDictionary(p_S => (s_Keys[p_S.Shader.Partition], p_S.Declaration), _ => new HashSet<ShaderSolutionMethods> { new(0, 0) }),
-            new Dictionary<uint, byte[]> { [1] = [1], [2] = [2] }, [], 0);
+            new Dictionary<uint, byte[]> { [1] = [1], [2] = [2], [3] = [3] }, [], 0);
 
-        ConvertedSubset Subset(string p_Mesh, InstanceRef p_Shader, bool p_Variation) => new(p_Mesh, 0, 0, p_Shader, new MeshSubsetModel
+        ConvertedSubset Subset(string p_Mesh, InstanceRef p_Shader, bool p_Variation, int p_Layout = 0) => new(p_Mesh, 0, 0, p_Shader, new MeshSubsetModel
         {
-            MaterialName = "Stem", Elements = s_Layouts[0].Elements, VertexStride = s_Layouts[0].Stride, Streams = [new VertexStream(s_Layouts[0].Stride, VertexClassification.PerVertex)],
-            TexCoordRatios = [],
-        }, 0, !p_Variation, 0, p_Variation);
+            MaterialName = "Stem", Elements = s_Layouts[p_Layout].Elements, VertexStride = s_Layouts[p_Layout].Stride,
+            Streams = [new VertexStream(s_Layouts[p_Layout].Stride, VertexClassification.PerVertex)], TexCoordRatios = [],
+        }, (uint)p_Layout, !p_Variation && p_Layout == 0, 0, p_Variation);
 
         static ShaderParameters Takes(params string[] p_Textures) => ShaderParameters.Of(p_Textures, [], []);
         var s_All = new ShaderStandIns(new Dictionary<InstanceRef, (ShaderParameters, int)>
             { [s_Bark] = (Takes("Diffuse", "Bark"), 1), [s_Snow] = (Takes("Diffuse", "Snow"), 1), [s_Wood] = (Takes("Diffuse", "Wood", "Moss"), 1) });
         return new ShaderCandidates(new SolutionLayouts(() => s_Declarations, p_S => s_Keys.TryGetValue(p_S.Partition, out var s_Key) ? s_Key : null, s_Codec), s_Codec,
-            [Subset("tree", s_Trunk, false), Subset("tree", s_Varied, true), Subset("log", s_Varied, false)],
+            [Subset("tree", s_Trunk, false), Subset("tree", s_Varied, true), Subset("log", s_Varied, false),
+                .. Enumerable.Range(0, p_Fixed).SelectMany(i => new[] { Subset($"bark{i}", s_Trunk, false, 1), Subset($"snow{i}", s_Varied, false, 2) })],
             new Dictionary<InstanceRef, (ShaderParameters, int)> { [s_Trunk] = (Takes("Diffuse", "Bark"), 1), [s_Varied] = (Takes("Diffuse", "Snow"), 1) },
             s_All, _ => s_All, _ => false, s_All.Where(_ => false), _ => false, (_, _) => null, new HashSet<InstanceRef>(), null,
             new Dictionary<string, Dictionary<(int, int), VertexLayout>>());

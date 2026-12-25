@@ -87,15 +87,15 @@ public sealed class SolutionLayouts(Func<ShaderDeclarations> p_Declarations, Fun
 
     /// <summary>
     /// The layout of the current one's elements, in any order, that every one of the shaders has a solution for;
-    /// where there is none, one without the vertex colour alone.
+    /// where there is none, one without the vertex colour alone. Of any elements with <paramref name="p_Any"/>.
     /// </summary>
-    public VertexLayout? Shared(IEnumerable<InstanceRef> p_Shaders, ConvertedSubset p_Subset, VertexLayout p_Current)
+    public VertexLayout? Shared(IEnumerable<InstanceRef> p_Shaders, ConvertedSubset p_Subset, VertexLayout p_Current, bool p_Any = false)
     {
         var s_Usages = p_Current.Elements.Select(p_E => p_E.Usage).ToHashSet();
         var s_Uncoloured = s_Usages.Where(p_U => p_U != VertexUsage.Color0).ToHashSet();
         var s_Shared = p_Shaders.Select(p_S => Layouts(p_S, p_Subset.Skinning, p_Subset.Instancing).ToList())
             .Aggregate((p_All, p_One) => p_All.Where(p_One.Contains).ToList())
-            .Where(p_L => s_Uncoloured.SetEquals(p_L.Elements.Select(p_E => p_E.Usage).Where(p_U => p_U != VertexUsage.Color0 || !s_Usages.Contains(p_U))));
+            .Where(p_L => p_Any || s_Uncoloured.SetEquals(p_L.Elements.Select(p_E => p_E.Usage).Where(p_U => p_U != VertexUsage.Color0 || !s_Usages.Contains(p_U))));
         return VertexLayout.OneStream(p_Subset.Subset) is { } s_Own ? VertexLayoutChoice.Closest(s_Own, s_Shared) : null;
     }
 
@@ -595,32 +595,49 @@ public static class ShaderSelection
     /// Stand-ins are chosen for each shader's own subsets, so those a subset and its variations are drawn with may have
     /// no layout in common, and the variation would not be drawn: a tree's crown without its trunk. One of the
     /// shaders then stands in by another that draws more of all it is used for, each subset in a layout every shader
-    /// drawing it has. A shader carried over has solutions for the subset's own layout only.
+    /// drawing it has. What a shader carried over draws stays in the layout it was fitted to before. What is still not drawn is
+    /// written without the elements the shaders do not share: better a plainer wall than none.
     /// </summary>
     /// <returns>Whether any stand-in was chosen again.</returns>
     private static bool RepickForVariations(ShaderCandidates p_In, ShaderChoices p_Choices)
     {
-        var s_All = p_In.Subsets.GroupBy(p_S => (p_S.Mesh, p_S.Lod, p_S.Index)).Where(p_G => p_G.Any(p_S => p_S.Variation))
-            .Select(p_G => p_G.ToList()).ToList();
-        var s_Undrawn = s_All.Where(p_D => !Together(p_In, p_Choices, p_D, null, null).Drawn).ToList();
+        var s_All = p_In.Subsets.GroupBy(p_S => (p_S.Mesh, p_S.Lod, p_S.Index)).Select(p_G => p_G.ToList()).ToList();
+        bool IsDrawn(IReadOnlyList<ConvertedSubset> p_Drawings) => Together(p_In, p_Choices, p_Drawings, null, null, false) is (true, null);
+        var s_Undrawn = s_All.Where(p_D => p_D.Exists(p_S => p_S.Variation) && !IsDrawn(p_D)).ToList();
         if (s_Undrawn.Count == 0)
             return false;
 
-        var s_ByShader = p_In.Subsets.GroupBy(p_S => (p_S.Mesh, p_S.Lod, p_S.Index)).SelectMany(p_G => p_G.Select(p_S => p_S.Shader).Distinct().Select(p_S => (Shader: p_S, Drawings: p_G.ToList())))
-            .ToLookup(p_D => p_D.Shader, p_D => p_D.Drawings);
+        var s_ByShader = s_All.SelectMany(p_D => p_D.Select(p_S => p_S.Shader).Distinct().Select(p_S => (Shader: p_S, Drawings: p_D))).ToLookup(p_D => p_D.Shader, p_D => p_D.Drawings);
+        var s_Changed = RepickForVariations(p_In, p_Choices, s_Undrawn, s_ByShader, false);
+        foreach (var s_Drawings in s_Undrawn)
+        {
+            if (Together(p_In, p_Choices, s_Drawings, null, null, true).Layout is { } s_Layout)
+            {
+                p_Choices.SetLayout(s_Drawings[0], s_Layout);
+                s_Changed = true;
+            }
+        }
+
+        return RepickForVariations(p_In, p_Choices, s_Undrawn, s_ByShader, true) || s_Changed;
+    }
+
+    /// <param name="p_Any">Whether a layout may leave out elements of the subset the shaders do not share.</param>
+    private static bool RepickForVariations(ShaderCandidates p_In, ShaderChoices p_Choices, IReadOnlyList<IReadOnlyList<ConvertedSubset>> p_Undrawn,
+        ILookup<InstanceRef, List<ConvertedSubset>> p_ByShader, bool p_Any)
+    {
         var s_Repicked = false;
         var s_Tried = new HashSet<InstanceRef>();
-        foreach (var s_Drawings in s_Undrawn)
+        foreach (var s_Drawings in p_Undrawn)
         foreach (var s_Shader in s_Drawings.OrderByDescending(p_S => p_S.Variation).Select(p_S => p_S.Shader).Distinct())
         {
-            if (Together(p_In, p_Choices, s_Drawings, null, null).Drawn)
+            if (Together(p_In, p_Choices, s_Drawings, null, null, p_Any).Drawn)
                 break;
 
             if (p_In.Carried.Contains(s_Shader) || p_In.IsTargetOwn(s_Shader) || !p_In.Used.TryGetValue(s_Shader, out var s_Bound) || !s_Tried.Add(s_Shader))
                 continue;
 
             // Most are alike in all that decides it, as in SubsetsDrawn.
-            var s_Kinds = s_ByShader[s_Shader].GroupBy(p_D => (Own(p_D) is { } s_Own ? (s_Own.Shader == s_Shader, s_Own.Repackable) : (false, false), p_D[0].Declaration, p_D[0].Skinning,
+            var s_Kinds = p_ByShader[s_Shader].GroupBy(p_D => (Own(p_D) is { } s_Own ? (s_Own.Shader == s_Shader, s_Own.Repackable) : (false, false), p_D[0].Declaration, p_D[0].Skinning,
                     p_D[0].Instancing, VertexLayout.OneStream(p_D[0].Subset), p_Choices.LayoutOf(p_In, p_D[0]),
                     string.Join(",", p_D.Select(p_S => p_S.Shader).Where(p_S => p_S != s_Shader).Distinct().Select(p_S => $"{p_In.Carried.Contains(p_S)} {DrawnWith(p_Choices, p_S)}").Order(StringComparer.Ordinal))))
                 .Select(p_G => (Drawings: p_G.First(), Count: p_G.Count())).ToList();
@@ -628,7 +645,7 @@ public static class ShaderSelection
             int Score(InstanceRef p_StandIn)
             {
                 if (!s_Scores.TryGetValue(p_StandIn, out var s_Score))
-                    s_Scores[p_StandIn] = s_Score = s_Kinds.Where(p_K => Together(p_In, p_Choices, p_K.Drawings, s_Shader, p_StandIn).Drawn).Sum(p_K => p_K.Count);
+                    s_Scores[p_StandIn] = s_Score = s_Kinds.Where(p_K => Together(p_In, p_Choices, p_K.Drawings, s_Shader, p_StandIn, p_Any).Drawn).Sum(p_K => p_K.Count);
                 return s_Score;
             }
 
@@ -641,9 +658,9 @@ public static class ShaderSelection
             ++p_Choices.Repicked;
             p_Choices.Picks[s_Shader] = s_Best;
             p_Choices.Alike[s_Shader] = Pool(p_In, s_Shader, s_Bound.Parameters).Choose(s_Bound.Parameters)?.Shader ?? s_Best.Shader;
-            foreach (var s_Drawn in s_ByShader[s_Shader])
+            foreach (var s_Drawn in p_ByShader[s_Shader])
             {
-                if (Together(p_In, p_Choices, s_Drawn, null, null).Layout is { } s_Layout)
+                if (Together(p_In, p_Choices, s_Drawn, null, null, p_Any).Layout is { } s_Layout)
                     p_Choices.SetLayout(s_Drawn[0], s_Layout);
             }
 
@@ -658,10 +675,11 @@ public static class ShaderSelection
 
     /// <summary>
     /// Whether every shader drawing a subset has a solution for one layout of it, and that layout where it is not the
-    /// one the subset is in. With <paramref name="p_StandIn"/> as the stand-in of <paramref name="p_Shader"/>.
+    /// one the subset is in. With <paramref name="p_StandIn"/> as the stand-in of <paramref name="p_Shader"/>;
+    /// <paramref name="p_Any"/> as for <see cref="SolutionLayouts.Shared"/>, where no layout has all elements.
     /// </summary>
     private static (bool Drawn, VertexLayout? Layout) Together(ShaderCandidates p_In, ShaderChoices p_Choices, IReadOnlyList<ConvertedSubset> p_Drawings,
-        InstanceRef? p_Shader, InstanceRef? p_StandIn)
+        InstanceRef? p_Shader, InstanceRef? p_StandIn, bool p_Any)
     {
         var s_First = p_Drawings[0];
         var s_Carried = p_Drawings.Any(p_S => p_In.Carried.Contains(p_S.Shader));
@@ -676,17 +694,19 @@ public static class ShaderSelection
 
         var s_Original = VertexLayout.OneStream(s_First.Subset);
         var s_Current = p_Choices.LayoutOf(p_In, s_First);
-        if ((!s_Carried || s_Current == null || s_Current.Equals(s_Original)) && Draws(s_Current))
+        // The layout a shader carried over draws it in.
+        var s_Fitted = p_In.EarlierLayouts.GetValueOrDefault(s_First.Mesh)?.GetValueOrDefault((s_First.Lod, s_First.Index)) ?? s_Original;
+        if ((!s_Carried || s_Current == null || s_Current.Equals(s_Fitted)) && Draws(s_Current))
             return (true, null);
 
         if (Own(p_Drawings) is not { Repackable: true, Instancing: null } s_Own || s_Original == null)
             return (false, null);
 
         if (s_Carried)
-            return Draws(s_Original) ? (true, s_Original) : (false, null);
+            return Draws(s_Fitted) ? (true, s_Fitted) : (false, null);
 
         var s_Layout = s_With.Count == 1 ? p_In.Declarations.Fits(s_With[0], s_Own) ?? p_In.Declarations.Closest(s_With[0], s_Own)
-            : p_In.Declarations.Shared(s_With, s_Own, s_Current ?? s_Original);
+            : p_In.Declarations.Shared(s_With, s_Own, s_Current ?? s_Original) ?? (p_Any ? p_In.Declarations.Shared(s_With, s_Own, s_Original, true) : null);
         return (s_Layout != null, s_Layout);
     }
 
