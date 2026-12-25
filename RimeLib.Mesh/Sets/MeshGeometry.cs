@@ -62,7 +62,7 @@ public sealed class MeshSubsetData
     public Vector2[]? TexCoords(int p_Set) =>
         p_Set is < 0 or > 7 ? null : Attributes.GetValueOrDefault(VertexUsage.TexCoord0 + p_Set)?.Select(p_V => new Vector2(p_V.X, p_V.Y)).ToArray();
 
-    /// <summary>Per vertex, four joints of the mesh's skeleton; none for a rigid mesh.</summary>
+    /// <summary>Per vertex, four joints of the mesh's skeleton, or for a composite mesh first the number of its part; none for a rigid mesh.</summary>
     public int[]? BoneIndices { get; init; }
 
     /// <summary>Per vertex, the weights of <see cref="BoneIndices"/>.</summary>
@@ -108,7 +108,7 @@ public static class MeshGeometry
                 Bones = s_Lod.Bones,
                 BoneShortNames = s_Lod.BoneShortNames,
                 IsMissing = s_Data is null,
-                Subsets = s_Lod.Subsets.Select((p_S, p_I) => DecodeSubset(i, p_I, s_Lod, p_S, s_Data, s_Warnings)).ToList(),
+                Subsets = s_Lod.Subsets.Select((p_S, p_I) => DecodeSubset(i, p_I, s_Lod, p_S, s_Data, p_Model.Kind == MeshKind.Composite, s_Warnings)).ToList(),
             });
         }
 
@@ -225,7 +225,7 @@ public static class MeshGeometry
         return new Vector4(s_Rounded) / s_Steps;
     }
 
-    private static MeshSubsetData DecodeSubset(int p_LodIndex, int p_Index, MeshLodModel p_Lod, MeshSubsetModel p_Subset, byte[]? p_Data, List<string> p_Warnings)
+    private static MeshSubsetData DecodeSubset(int p_LodIndex, int p_Index, MeshLodModel p_Lod, MeshSubsetModel p_Subset, byte[]? p_Data, bool p_IsComposite, List<string> p_Warnings)
     {
         var s_Where = $"LOD {p_LodIndex} subset {p_Index} ({p_Subset.MaterialName})";
         var s_Attributes = new Dictionary<VertexUsage, Vector4[]>();
@@ -243,7 +243,7 @@ public static class MeshGeometry
                 ReadVertices(p_Subset, s_Layout, p_Data, s_Attributes, s_Where, p_Warnings);
 
             s_Indices = ReadIndices(p_Lod, p_Subset, p_Data, s_Where, p_Warnings);
-            s_BoneIndices = BoneIndices(p_Subset, s_Attributes);
+            s_BoneIndices = BoneIndices(s_Attributes, p_IsComposite ? null : p_Subset.BoneIndices);
         }
 
         return new MeshSubsetData
@@ -310,13 +310,15 @@ public static class MeshGeometry
         return MeshBuffers.ReadIndices(p_Data, s_Start, s_Count, p_Lod.IndexSize);
     }
 
-    /// <summary>Four skeleton joints per vertex: the subset's own bone numbers, mapped through its bone list where it has one.</summary>
-    private static int[]? BoneIndices(MeshSubsetModel p_Subset, Dictionary<VertexUsage, Vector4[]> p_Attributes)
+    /// <summary>
+    /// Four skeleton joints per vertex: the subset's own bone numbers, mapped through its bone list where it has one. The
+    /// vertices of a composite mesh hold the number of the part itself, and its list only names the parts of the subset.
+    /// </summary>
+    private static int[]? BoneIndices(Dictionary<VertexUsage, Vector4[]> p_Attributes, ushort[]? p_Map)
     {
         if (!p_Attributes.TryGetValue(VertexUsage.BoneIndices, out var s_Raw))
             return null;
 
-        var s_Map = p_Subset.BoneIndices;
         var s_Indices = new int[s_Raw.Length * 4];
         for (var v = 0; v < s_Raw.Length; ++v)
         {
@@ -324,7 +326,7 @@ public static class MeshGeometry
             for (var c = 0; c < 4; ++c)
             {
                 var s_Local = (int)s_Values[c];
-                s_Indices[v * 4 + c] = s_Map is not null && s_Local < s_Map.Length ? s_Map[s_Local] : s_Local;
+                s_Indices[v * 4 + c] = p_Map is not null && s_Local < p_Map.Length ? p_Map[s_Local] : s_Local;
             }
         }
 
