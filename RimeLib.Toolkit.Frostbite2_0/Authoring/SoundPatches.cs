@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using fb;
 using RimeLib.Audio;
@@ -100,11 +101,13 @@ public class SoundPatches : ISoundPatches
         var s_Variations = p_Recordings.Select(p_R => Variation(p_R.WithChannels(p_Replaced.ChannelCount), p_KeepsLooping, s_Data)).ToList();
         var s_Selection = s_Variations.Count > 1 ? SoundWaveVariationSelection.SwvsRandom : p_Replaced.Selection;
 
-        // The engine keeps waves by the hash of their name and data by chunk, so both follow from the content.
+        // The engine keeps waves by the hash of their name and data by chunk, so both follow from the content. Layers with other
+        // priorities need waves of their own, and these share the data.
         var s_Key = $"{p_Id}/{p_Replaced.ChannelCount}/{p_KeepsLooping}/{s_Selection}/{p_Replaced.VoicePriority}/{p_Replaced.PrimePriority}/{p_Replaced.RequestPriority}";
         var s_Partition = new DatabasePartition { PartitionGuid = AssetIds.For(s_Key, "wave"), PrimaryInstanceGuid = AssetIds.For(s_Key, "wave/root") };
         var s_Name = "Sound/Authored/" + new Guid(s_Partition.PartitionGuid.Id).ToString("N") + "_Wave";
-        var s_Chunk = new ChunkData(AssetIds.For(s_Key, "wave/chunk"), s_Data.ToArray(), unchecked((int)RimeLib.Frostbite.Utils.HashQuickLowerCase(s_Name)));
+        var s_Bytes = s_Data.ToArray();
+        var s_Chunk = new ChunkData(AssetIds.For(Convert.ToHexStringLower(SHA256.HashData(s_Bytes)), "wave/chunk"), s_Bytes, null);
         s_Partition.Name = s_Name.ToLowerInvariant();
 
         var s_Wave = new SoundWaveAsset
