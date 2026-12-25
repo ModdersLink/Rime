@@ -15,7 +15,7 @@ namespace RimeLib.Terrain.Frostbite2_0;
 
 /// <summary>
 /// Gives a Frostbite 2 terrain the visuals of one of the engine's own: its visual terrain, renamed to draw
-/// the terrain's streaming tree, without mesh scattering, and decals. Frostbite 2 draws terrain and
+/// the terrain's streaming tree, with the meshes scattered that are asked for, and decals. Frostbite 2 draws terrain and
 /// its decals with shaders generated per level, looked up by name, so the terrain draws with the
 /// template's layers once the template's shaders are in the level's shader database
 /// (build_shader_database with the template's terrain as an always-held prefix). The decals are the
@@ -51,8 +51,7 @@ public class TemplateVisualTerrain : ITemplateVisualTerrain
         var s_TemplateDecals = s_Visual.DecalsResourceName;
         s_Visual.StreamingTreeResourceName = p_Request.Terrain + c_StreamingTree;
         s_Visual.DecalsResourceName = p_Request.Terrain + c_Decals;
-        foreach (var s_Layer in s_Visual.Layers)
-            s_Layer.ScatteringTypes = [];
+        Grow(s_Visual, p_Request.Growth, p_Request.LevelOffset);
 
         foreach (var s_Method in s_Visual.TerrainLayerCombinationDraws.SelectMany(p_D => p_D.Surface3dDrawMethods))
             s_Method.Level = (byte)System.Math.Max(s_Method.Level + p_Request.LevelOffset, 0);
@@ -112,6 +111,43 @@ public class TemplateVisualTerrain : ITemplateVisualTerrain
               $"hold its shaders under '{s_Folder}' in the shader database."
             : $"'{s_Name}' draws with its own layers and '{p_Request.TemplateName}''s default surface shader; hold that under '{s_Folder}' in the shader database.");
         return s_Out;
+    }
+
+    /// <summary>
+    /// Spreads what is given over the layers instead of what the template has there. How each mesh is drawn is taken
+    /// from the template, and so are the quadtree levels, for its shaders only write the masks of some layers in each.
+    /// </summary>
+    public static void Grow(VisualTerrain p_Visual, IReadOnlyDictionary<int, IReadOnlyList<TerrainGrowth>> p_Growth, int p_LevelOffset)
+    {
+        var s_All = p_Visual.Layers.SelectMany(p_L => p_L.ScatteringTypes).ToList();
+        foreach (var (i, s_Layer) in p_Visual.Layers.Index())
+        {
+            var s_Own = s_Layer.ScatteringTypes;
+            s_Layer.ScatteringTypes = s_Own.Length == 0 ? [] : p_Growth.GetValueOrDefault(i, []).Select(p_G =>
+            {
+                bool Is(MeshScatteringType p_Type) => p_Type.MeshName.Equals(p_G.Mesh, StringComparison.OrdinalIgnoreCase);
+                var s_Same = Array.Find(s_Own, Is);
+                var s_Levels = s_Same ?? s_Own[0];
+                (s_Same ?? s_All.Find(Is) ?? throw new InvalidDataException($"The template does not spread '{p_G.Mesh}'.")).Serialize(out var s_Data);
+                var s_Type = new MeshScatteringType();
+                s_Type.Deserialize(s_Data!);
+                (s_Type.Density, s_Type.MinMask, s_Type.MaxMask) = (p_G.Density, p_G.MinMask, p_G.MaxMask);
+                (s_Type.MinScaleX, s_Type.MinScaleY, s_Type.MaxScaleX, s_Type.MaxScaleY) = (p_G.MinScale, p_G.MinScale, p_G.MaxScale, p_G.MaxScale);
+                s_Type.FirstSpawnLevel = (sbyte)System.Math.Max(s_Levels.FirstSpawnLevel + p_LevelOffset, 0);
+                s_Type.SpawnLevelCount = s_Levels.SpawnLevelCount;
+                return s_Type;
+            }).ToArray();
+        }
+
+        if (p_Growth.Count == 0)
+            return;
+
+        foreach (var s_Draw in p_Visual.TerrainLayerCombinationDraws)
+        {
+            s_Draw.MeshScatteringMaskScaleLevelEnd = (byte)System.Math.Max(s_Draw.MeshScatteringMaskScaleLevelEnd + p_LevelOffset, 0);
+            foreach (var s_Method in s_Draw.MeshScatteringMaskScaleDrawMethods)
+                s_Method.Level = (byte)System.Math.Max(s_Method.Level + p_LevelOffset, 0);
+        }
     }
 
     /// <summary>Takes the scattered meshes that are not among those the bundle can draw off the layers, for the engine takes each to be loaded; their names.</summary>

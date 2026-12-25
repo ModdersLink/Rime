@@ -35,5 +35,5 @@ public class GroundLayersTest
     }
 
     private static List<GroundCombination> Combinations(string p_Names) =>
-        p_Names.Split(", ").Select(p_N => p_N.Split(' ')).Select(p_N => new GroundCombination("Terrains/Yard/PatchMaskShaders/" + p_N[0], int.Parse(p_N[1]), int.Parse(p_N[2]))).ToList();
+        p_Names.Split(", ").Select(p_N => p_N.Split(' ')).Select(p_N => new GroundCombination("Terrains/Yard/PatchMaskShaders/" + p_N[0], int.Parse(p_N[1]), int.Parse(p_N[2]), [])).ToList();
 }
