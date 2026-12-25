@@ -430,9 +430,7 @@ public static class HkPhysicsBuilder
 
             s_Keys.Add(Enumerable.Range(s_Pieces.Count, s_Placed.Count).Select(p_I => 0x80000000u | (uint)p_I).ToList());
             s_Pieces.AddRange(s_Placed);
-            if (s_Own.Count > c_ListCapacity)
-                throw new NotSupportedException($"A breakable shape of {s_Own.Count} pieces, more than a list holds.");
-            s_Children.Add(s_Own.Count == 1 ? s_Own[0] : WithUserData(PlainList([.. s_Own], out _), (ulong)s_Child));
+            s_Children.Add(Pieces([.. s_Own], (ulong)s_Child));
         }
 
         if (s_Pieces.Count == 0)
@@ -494,6 +492,18 @@ public static class HkPhysicsBuilder
         var s_Parts = p_Children.Select((p_C, p_I) => Part(p_C.Leaves, p_I)).ToList();
         return (PartList(s_Parts), WithUserData(PartList(s_Parts), 0));
     }
+
+    /// <summary>
+    /// A breakable child's pieces as one shape: the piece alone, a list of them, or of lists of them
+    /// where they are more than a list holds. Each level has the child's index, so that a hit is the
+    /// child's whichever of the levels its key is read at.
+    /// </summary>
+    private static HkpShape Pieces(List<HkpShape> p_Pieces, ulong p_Child) => p_Pieces.Count switch
+    {
+        1 => p_Pieces[0],
+        <= c_ListCapacity => WithUserData(PlainList(p_Pieces, out _), p_Child),
+        _ => Pieces(p_Pieces.Chunk(c_ListCapacity).Select(p_Chunk => Pieces([.. p_Chunk], p_Child)).ToList(), p_Child),
+    };
 
     private static bool IsIdentity(hkpPlacement p_Placement) =>
         p_Placement.Column0 == Vector3.UnitX && p_Placement.Column1 == Vector3.UnitY && p_Placement.Column2 == Vector3.UnitZ && p_Placement.Translation == Vector3.Zero;

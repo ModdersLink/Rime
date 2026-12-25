@@ -365,6 +365,23 @@ public class HkPhysicsBuilderTest
         Assert.Throws<NotSupportedException>(() => HkPhysicsBuilder.BuildBreakableParts(Children(s_Turned), 2));
     }
 
+    /// <summary>A breakable child of more pieces than a list holds has them in lists of a list, each with the child's index.</summary>
+    [Fact]
+    public void ListsABreakableChildsManyPiecesInLists()
+    {
+        var s_Many = Enumerable.Range(0, 290).Select(p_I => Box(hkpPlacement.FromTranslation(new Vector3(p_I * 3, 0, 0)))).ToList();
+        var (s_Whole, s_Children, s_Keys) = HkPhysicsBuilder.BuildBreakable(
+            [([Box(hkpPlacement.Identity)], hkpPlacement.Identity), (s_Many, hkpPlacement.Identity)]);
+
+        Assert.Equal(291, Assert.Single(Assert.IsType<HkpExtendedMeshShape>(s_Whole.Child).ShapesSubparts).ChildShapes.Count);
+        Assert.Equal([1, 290], s_Keys.Select(p_K => p_K.Count));
+
+        var s_Outer = Assert.IsType<HkpListShape>(s_Children[1]);
+        var s_Lists = s_Outer.Children.Select(p_C => Assert.IsType<HkpListShape>(p_C.Shape)).ToList();
+        Assert.Equal([256, 34], s_Lists.Select(p_L => p_L.Children.Count));
+        Assert.All(s_Lists.SelectMany(p_L => p_L.Children.Select(p_C => p_C.Shape!)).Append(s_Outer).Concat(s_Lists), p_S => Assert.Equal(1ul, p_S.UserData));
+    }
+
     /// <summary>What an object placed at a scale runs into: each shape and where it is, about the object's origin, alone or in an instance.</summary>
     [Fact]
     public void ScalesAnObjectsShapesAboutItsOrigin()
