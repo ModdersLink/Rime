@@ -1428,7 +1428,7 @@ Generate a new texture resource and chunks from a DDS texture and add it to this
 
 Requires `ISoundPatches`.
 
-Generate a `SoundWaveAsset` from WAV files. The wave goes into this bundle and its sound into the superbundle, where the engine looks for it. The superbundle cannot be a CAS one. The files hold uncompressed mono or stereo sound. A loop that is marked in a file repeats. The command prints the partition and the instance, which stay the same when the files change. When the target game has a wave of that name, the new one takes over its identifiers and settings, so everything that plays the wave plays the new one. Subtitles and languages are not taken over.
+Generate a `SoundWaveAsset` from WAV files. The wave goes into this bundle and its sound into the superbundle, where the engine looks for it. The superbundle cannot be a CAS one. The files hold uncompressed mono or stereo sound. A loop that is marked in a file repeats. The command prints the partition and the instance, which stay the same when the files change. When a mounted superbundle of the target game has a wave of that name, the new one takes over its identifiers and settings, so everything that plays the wave plays the new one. Subtitles and languages are not taken over.
 
 - `asset_name` (text). The name of the wave, for example `Sound/MyMod/Horn_Wave`.
 - `file_paths` (text). Comma-separated paths of the WAV files. Of several, the game picks another one each time.

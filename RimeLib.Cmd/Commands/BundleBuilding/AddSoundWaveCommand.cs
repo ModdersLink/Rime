@@ -41,7 +41,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 // The engine fetches a recording by its chunk's id from the superbundle.
                 s_Bundle.AddRawPartitionBytes(s_Wave.Partition.Name, s_Wave.Partition.Data);
                 s_Superbundle.AddChunk(AssetIds.Reference(s_Wave.Chunk.Id), new MemoryChunk(s_Wave.Chunk.Data, null, s_Wave.Chunk.NameHash));
-                p_Writer.WriteLine($"Added {s_Wave.Wave.Name}: partition {s_Wave.Wave.Partition}, instance {s_Wave.Wave.Instance}, chunk {s_Wave.Chunk.Id} ({s_Wave.Chunk.Data.Length} bytes).");
+                p_Writer.WriteLine($"{(s_Wave.Replaces ? "Replaced the game's" : "Added the new")} {s_Wave.Wave.Name}: partition {s_Wave.Wave.Partition}, instance {s_Wave.Wave.Instance}, chunk {s_Wave.Chunk.Id} ({s_Wave.Chunk.Data.Length} bytes).");
                 return true;
             }
             catch (BuildException s_Error)

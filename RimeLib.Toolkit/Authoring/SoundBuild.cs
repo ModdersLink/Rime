@@ -75,7 +75,8 @@ public sealed record SoundBundleReport(string Superbundle, IReadOnlyList<AssetRe
 public sealed record SoundData(AssetReference Sound, IReadOnlyList<PartitionData> Partitions, IReadOnlyList<ChunkData> Chunks);
 
 /// <summary>A new wave of the author, for the bundle, and its chunk, for the superbundle.</summary>
-public sealed record WaveData(AssetReference Wave, PartitionData Partition, ChunkData Chunk);
+/// <param name="Replaces">Whether it takes the place of a wave of the game.</param>
+public sealed record WaveData(AssetReference Wave, PartitionData Partition, ChunkData Chunk, bool Replaces);
 
 /// <summary>Reads and copies the engine's weapon sounds, and makes waves.</summary>
 public interface ISoundPatches : IEngineInterface

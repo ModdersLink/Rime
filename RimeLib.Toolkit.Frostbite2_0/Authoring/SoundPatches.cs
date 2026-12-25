@@ -107,8 +107,10 @@ public class SoundPatches : ISoundPatches
             Selection = SoundWaveVariationSelection.SwvsRandom,
             VoicePriority = 4
         };
+        var s_Replaces = false;
         if (p_Mounter != null && p_Mounter.TryGetPartition(p_Name.ToLowerInvariant(), out var s_Object))
         {
+            s_Replaces = true;
             using var s_Reader = new EbxReader();
             var s_Shipped = s_Reader.ParsePartition(p_Name.ToLowerInvariant(), s_Object.FirstVariant);
             s_Settings = s_Shipped.PrimaryInstanceCtr as SoundWaveAsset
@@ -130,7 +132,7 @@ public class SoundPatches : ISoundPatches
         // A wave plays from the memory of its pool.
         ((SoundWaveAsset)s_Partition.PrimaryInstanceCtr).StreamPool = s_Settings.StreamPool;
         return new WaveData(new AssetReference(s_Settings.Name, new Guid(s_Partition.PartitionGuid.Id), new Guid(s_Partition.PrimaryInstanceGuid.Id)),
-            AssetPartitions.Encode(s_Partition), s_Chunk);
+            AssetPartitions.Encode(s_Partition), s_Chunk, s_Replaces);
     }
 
     /// <summary>
