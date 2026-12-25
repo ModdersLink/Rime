@@ -158,8 +158,13 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
         var s_Mains = s_Layers.Select(p_L => (p_L.Layer, Main: Main(p_K => p_K == p_L.Kind))).Prepend((Layer: 0, Main: s_BaseLayer)).Where(p_L => p_L.Main >= 0 && s_Fertile.Contains(p_L.Layer)).ToList();
         var s_Growing = s_Mains.Select(p_L => (p_L.Layer, Growth: Growth(p_Cover.Layers[p_L.Main]))).Where(p_L => p_L.Growth.Count > 0)
             .ToDictionary(p_L => p_L.Layer, p_L => (IReadOnlyList<TerrainGrowth>)p_L.Growth);
-        foreach (var (s_Layer, i) in p_Cover.Layers.Select((p_L, i) => (p_L, i)).Where(p_L => s_Mains.All(p_M => p_M.Main != p_L.i) && p_L.p_L.Growth.Any(p_G => MeshOf(p_G.Name) != null)))
-            p_Log.WriteLine($"Left out what grows on {s_Layer.Name}, {s_Totals[i] / s_Side / s_Side:0.0%} of the ground, as another layer stands for it or nothing can grow there: {string.Join(", ", s_Layer.Growth.Select(p_G => p_G.Name))}");
+        foreach (var (i, s_Layer) in p_Cover.Layers.Index().Where(p_L => s_Mains.All(p_M => p_M.Main != p_L.Index) && p_L.Item.Growth.Any(p_G => MeshOf(p_G.Name) != null)))
+        {
+            // The layers that become one have one mask, so what grows on the most used is on all of them.
+            var s_Same = s_Mains.Where(p_M => p_Cover.Layers[p_M.Main].Kind == s_Layer.Kind).Select(p_M => p_Cover.Layers[p_M.Main].Name).FirstOrDefault();
+            p_Log.WriteLine($"Left out what grows on {s_Layer.Name}, {s_Totals[i] / s_Side / s_Side:0.0%} of the ground, {(s_Same == null ? "where nothing can grow" : $"which gets that of {s_Same}")}: {string.Join(", ", s_Layer.Growth.Select(p_G => p_G.Name))}");
+        }
+
         PaintGrowth(s_Mains.OrderByDescending(p_M => s_Totals[p_M.Main]).Select(p_M => (p_Cover.Layers[p_M.Main], s_Colors[p_M.Main])).ToList());
         var s_Paved = Replace(Main(p_K => p_K == GroundKind.Paved), c_Asphalt).Y * s_PavedTint;
         if (s_BaseLayer >= 0)

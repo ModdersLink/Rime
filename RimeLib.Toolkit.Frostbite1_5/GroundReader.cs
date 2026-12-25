@@ -43,6 +43,8 @@ public static class GroundReader
             (s_Tile.Covers(p_X, p_Z) ? s_Tile : s_Outer.Find(p_Tile => p_Tile.Covers(p_X, p_Z)) ?? s_Tile).HeightAt(p_X, p_Z);
 
         var s_Visual = Resources(ResourceType.VisualTerrain).Select(p_Data => new VisualTerrain(p_Data)).FirstOrDefault();
+        if (s_Visual == null)
+            p_Log.WriteLine($"Warning: the game has no layers for the ground '{s_Asset.TrimEnd('.')}'. It is drawn as that of the template.");
         return new ImportedGround((int)(s_Tile.MaxX - s_Tile.MinX), (int)(2 * s_Tiles.Max(p_Tile => p_Tile.MaxX)), s_Tile.MinY, s_Tile.MaxY, Height,
             s_Visual == null ? null : Cover(p_Content, s_Visual, p_Shaders, p_Materials, p_Models, s_Tile, Height), s_Visual == null ? [] : Decals(s_Visual, p_Shaders, p_Materials, p_Log).ToList(),
             Resources(ResourceType.VisualWater).Select(p_Data => Water(new WaterSurface(p_Data))).FirstOrDefault());
