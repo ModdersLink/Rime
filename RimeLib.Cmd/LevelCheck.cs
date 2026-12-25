@@ -106,6 +106,7 @@ namespace RimeLib.Cmd
             var s_Placed = Placed(p_Bundle, Resolve, out var s_Drawn);
             CheckRegistries(p_Bundle, p_Level, s_Placed, Resolve, Name, s_Faults);
             CheckResources(p_Bundle, p_Level, s_Faults);
+            CheckLods(p_Bundle, s_Loaded, s_Faults);
             CheckMeshes(p_Bundle, p_Level, s_Drawn, Resolve, s_Faults);
             return s_Faults.ConvertAll(p_F => $"{p_Bundle.Name}: {p_F}");
         }
@@ -198,6 +199,16 @@ namespace RimeLib.Cmd
 
                 if (!p_Bundle.Resources.ContainsKey(s_Name) && p_Level?.Resources.ContainsKey(s_Name) != true)
                     p_Faults.Add($"RESOURCE {s_Asset.GetType().Name} {s_Name}: neither this bundle nor the level's has its data{(m_Game.TryGetResource(s_Name, out var s_Found) ? $", the game does ({s_Found.FirstVariant.GetContainedBundle()})" : "")}");
+            }
+        }
+
+        /// <summary>The game copies the LOD group of every mesh it loads: one that is null, or in no bundle loaded with the mesh, crashes it.</summary>
+        private static void CheckLods(Bundle p_Bundle, IReadOnlyDictionary<GUID, DatabasePartitionBase> p_Loaded, List<string> p_Faults)
+        {
+            foreach (var s_Mesh in p_Bundle.Partitions.SelectMany(p_P => p_P.Instances).OfType<DataContainerBase>().Where(p_I => Derives(p_I.GetType(), "MeshAsset")))
+            {
+                if (Value(s_Mesh, "LodGroup") is CtrRefBase s_Group && (s_Group.IsNull() || p_Loaded.GetValueOrDefault(s_Group.PartitionGuid)?.FindInstance(s_Group.InstanceId) == null))
+                    p_Faults.Add($"MESH {NameOf(s_Mesh)} without its LodGroup{(s_Group.IsNull() ? "" : $": no bundle loaded with it has {s_Group.PartitionGuid}")}");
             }
         }
 

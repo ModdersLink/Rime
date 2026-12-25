@@ -546,9 +546,9 @@ namespace RimeLib.Cmd
                 foreach (var (s_Name, s_Object) in s_Bundle.Partitions)
                     s_Held[s_Name] = s_Object as IObjectVariant ?? new BundlePartitionVariant(s_Object, s_Shared);
             var s_Own = p_Converted.ToDictionary(p_C => p_C.Partition.PartitionGuid, p_C => p_C.Partition.Name);
-            var s_Others = new Dictionary<GUID, (string Name, DatabasePartitionBase Loaded, DataContainerId? Primary)?>();
+            var s_Others = new Dictionary<GUID, LoadedNames.Stand?>();
 
-            (string Name, DatabasePartitionBase Loaded, DataContainerId? Primary)? Other(GUID p_Guid)
+            LoadedNames.Stand? Other(GUID p_Guid)
             {
                 if (s_Others.TryGetValue(p_Guid, out var s_Known))
                     return s_Known;
@@ -564,27 +564,19 @@ namespace RimeLib.Cmd
 
                 var s_Loaded = s_TargetReader.FromPartitionObject(s_Name, s_Object);
                 return s_Others[p_Guid] = s_Loaded.PartitionGuid == p_Guid ? null
-                    : (s_Name, s_Loaded, s_Referenced?.PartitionGuid == p_Guid ? s_Referenced.PrimaryInstance.InstanceId : null);
+                    : new(s_Name, s_Loaded, s_Referenced?.PartitionGuid == p_Guid ? s_Referenced.PrimaryInstance.InstanceId : null);
             }
 
             var s_Counts = new SortedDictionary<string, (int Pointed, int Left)>(StringComparer.Ordinal);
             foreach (var (_, s_Partition) in p_Converted)
-            foreach (var s_Ref in PartitionReferences.Of(s_Partition).Where(p_R => p_R.PartitionGuid != s_Partition.PartitionGuid))
+            foreach (var (s_Name, (s_Pointed, s_Left)) in LoadedNames.Point(s_Partition, Other))
             {
-                if (Other(s_Ref.PartitionGuid) is not var (s_Name, s_Loaded, s_Primary))
-                    continue;
-
-                var s_Id = s_Loaded.Instances.Any(p_I => Equals(p_I.InstanceId, s_Ref.InstanceId)) ? s_Ref.InstanceId
-                    : s_Primary == null || Equals(s_Primary, s_Ref.InstanceId) ? s_Loaded.PrimaryInstance.InstanceId
-                    : null;
-                var (s_Pointed, s_Left) = s_Counts.GetValueOrDefault(s_Name);
-                s_Counts[s_Name] = s_Id == null ? (s_Pointed, s_Left + 1) : (s_Pointed + 1, s_Left);
-                if (s_Id != null)
-                    s_Ref.SetValue(s_Loaded.PartitionGuid, s_Id);
+                var s_Count = s_Counts.GetValueOrDefault(s_Name);
+                s_Counts[s_Name] = (s_Count.Pointed + s_Pointed, s_Count.Left + s_Left);
             }
 
-            foreach (var (s_Name, (s_Pointed, s_Left)) in s_Counts)
-                p_Log.WriteLine($"POINTED {s_Pointed} reference(s) to {s_Name} at the one loaded under its name" + (s_Left > 0 ? $"; {s_Left} to an instance it has not got" : ""));
+            foreach (var s_Line in LoadedNames.Lines(s_Counts))
+                p_Log.WriteLine(s_Line);
         }
 
         /// <summary>The scale a physics resource of the source places each of its instances in, by the instance's first part.</summary>

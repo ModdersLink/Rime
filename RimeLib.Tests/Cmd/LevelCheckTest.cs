@@ -16,6 +16,8 @@ namespace RimeLib.Tests.Cmd;
 /// <summary>What <see cref="LevelCheck"/> finds wrong with small levels, and what a registry lists of them.</summary>
 public class LevelCheckTest
 {
+    static LevelCheckTest() => RimeLib.Utils.AssemblyUtils.LoadEngine(EngineType.Frostbite2_0);
+
     private static DatabasePartitionBase Partition(string p_Name, params DataContainer[] p_Instances)
     {
         foreach (var s_Instance in p_Instances)
@@ -106,6 +108,22 @@ public class LevelCheckTest
         var s_Main = Bundle("yard", [s_Level], "objects/house_physics");
         Assert.Empty(Faults(s_Main, Bundle("content", [s_House])));
         Assert.Contains("objects/house_physics", Assert.Single(Faults(s_Main with { Resources = Bundle("", []).Resources }, Bundle("content", [s_House]))));
+    }
+
+    /// <summary>The game copies the LOD group of each mesh it loads, so without it the level crashes.</summary>
+    [Fact]
+    public void FindsAMeshWithoutItsLodGroup()
+    {
+        var s_Level = Partition("levels/yard/yard", new LevelData { Name = "levels/yard/yard" }, new RegistryContainer());
+        var s_Lods = Partition("lodgroups/small", new MeshLodGroup { Name = "LodGroups/Small" });
+        var s_Asset = new RigidMeshAsset { Name = "objects/crate_mesh", LodGroup = To<MeshLodGroup>(s_Lods) };
+        var s_Mesh = Partition("objects/crate_mesh", s_Asset);
+        List<string> Lods(params DatabasePartitionBase[] p_InLevel) => Faults(Bundle("yard", [s_Level, .. p_InLevel]), Bundle("mode", [s_Mesh], "objects/crate_mesh")).FindAll(p_F => p_F.Contains("MESH"));
+
+        Assert.Empty(Lods(s_Lods));
+        Assert.Contains(s_Lods.PartitionGuid.ToString(), Assert.Single(Lods()));
+        s_Asset.LodGroup = new CtrRef<MeshLodGroup>();
+        Assert.Contains("MESH objects/crate_mesh without its LodGroup", Assert.Single(Lods(s_Lods)));
     }
 
     /// <summary>A sub-world with the level's sky and sun, which the level's content loads: without that nothing does, and the level has no light.</summary>
