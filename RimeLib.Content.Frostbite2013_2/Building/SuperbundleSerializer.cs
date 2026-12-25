@@ -73,27 +73,21 @@ namespace RimeLib.Content.Frostbite2013_2.Building
 
         private void SerializeChunk(GUID p_Id, IChunkObject p_Chunk, RimeWriter p_SbWriter)
         {
-            //if (p_Id.HasCompressionFlag())
-            //    throw new Exception("Packing compressed chunks is not currently supported.");
-
-            var s_ChunkInfo = new ChunkInfo
-            {
-                Id = p_Id,
-                Offset = p_SbWriter.Position,
-                Size = p_Chunk.GetSize(),
-            };
-
-            // Write chunk data to sb.
+            var s_Offset = p_SbWriter.Position;
             using var s_ChunkReader = p_Chunk.GetReader();
 
-            // TODO: Eventually replace this with a more "proper" workaround
+            // Always codec blocks; the guid's compression flag says whether they are packed.
             if (p_Id.HasCompressionFlag())
-                ((s_ChunkReader.BaseStream as RimeReader)?.BaseStream as RimeReader)?.CopyTo(p_SbWriter);
+                BundleManifestBuilder.WriteLZ4Compressed(p_SbWriter, s_ChunkReader);
             else
-                s_ChunkReader.CopyTo(p_SbWriter);
+                BundleManifestBuilder.WriteUncompressed(p_SbWriter, s_ChunkReader);
 
-            // Add chunk info to layout.
-            m_Chunks.Add(s_ChunkInfo);
+            m_Chunks.Add(new ChunkInfo
+            {
+                Id = p_Id,
+                Offset = s_Offset,
+                Size = p_SbWriter.Position - s_Offset,
+            });
         }
 
         private void SerializeBundle(string p_Path, BundleDescriptor p_Descriptor, RimeWriter p_SbWriter)
