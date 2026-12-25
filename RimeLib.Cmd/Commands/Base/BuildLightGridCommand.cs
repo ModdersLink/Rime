@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
@@ -10,6 +12,17 @@ namespace RimeLib.Cmd.Commands.Base;
 [CommandDescription("Packs the tables that the light baker made for a level into a mod, which loads them with the level.")]
 public class BuildLightGridCommand : Command
 {
+    /// <summary>The strength that makes the baked light of a stock map as bright as the light that it was made with.</summary>
+    private static readonly Dictionary<string, float> s_StockStrengths = new()
+    {
+        ["mp_001"] = 1.25f,
+        ["mp_007"] = 1.43f,
+        ["mp_011"] = 1.6f,
+        ["mp_012"] = 1.39f,
+        ["mp_017"] = 1.8f,
+        ["xp2_palace"] = 1.13f,
+    };
+
     [CommandArgument(Description = "The path to the level partition")]
     public string LevelPartition { get; set; } = string.Empty;
 
@@ -19,8 +32,8 @@ public class BuildLightGridCommand : Command
     [CommandArgument(Description = "The folder of the mod")]
     public DirectoryInfo? Mod { get; set; }
 
-    [CommandArgument(Description = "A factor for the light of the sky, the sun and the lamps", Optional = true)]
-    public float Strength { get; set; } = 1.0f;
+    [CommandArgument(Description = "A factor for the light of the sky, the sun and the lamps. NaN takes the known one of a stock map, or 1", Optional = true)]
+    public float Strength { get; set; } = float.NaN;
 
     public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
     {
@@ -81,16 +94,17 @@ public class BuildLightGridCommand : Command
             end)
 
             """);
+        var s_Strength = float.IsNaN(Strength) ? s_StockStrengths.GetValueOrDefault(s_Level, 1.0f) : Strength;
         // The game takes the strength back at the end of each level
         File.WriteAllText(Path.Combine(Mod.CreateSubdirectory("ext/Client").FullName, "__init__.lua"), FormattableString.Invariant($$"""
             Events:Subscribe('Level:Loaded', function(name)
               if name:lower() == '{{s_Partition}}' then
-                LightGrid:SetStrength({{Strength}}, {{Strength}}, {{Strength}})
+                LightGrid:SetStrength({{s_Strength}}, {{s_Strength}}, {{s_Strength}})
               end
             end)
 
             """));
-        p_Writer.WriteLine($"Packed {s_Tables.Length} tables and {s_Chunks.Length} tiles into {Mod.FullName}.");
+        p_Writer.WriteLine($"Packed {s_Tables.Length} tables and {s_Chunks.Length} tiles into {Mod.FullName}, with a strength of {s_Strength.ToString(CultureInfo.InvariantCulture)}.");
         return true;
     }
 }

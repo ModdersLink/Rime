@@ -446,7 +446,7 @@ internal static class Ebx
         if (p_Template is null || Transform(p_Template) is null)
             throw new InvalidOperationException("The field isn't a LinearTransform.");
 
-        var s_Copy = Edits.ValueCloner.Clone(p_Template)!;
+        var s_Copy = ValueCloner.Clone(p_Template)!;
         SetVector(Field(s_Copy, "right")!, new Vector3(p_Matrix.M11, p_Matrix.M12, p_Matrix.M13));
         SetVector(Field(s_Copy, "up")!, new Vector3(p_Matrix.M21, p_Matrix.M22, p_Matrix.M23));
         SetVector(Field(s_Copy, "forward")!, new Vector3(p_Matrix.M31, p_Matrix.M32, p_Matrix.M33));

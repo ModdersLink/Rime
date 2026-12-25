@@ -8,6 +8,7 @@ using RimeLib.Editor.Sessions;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Modding;
+using RimeLib.Serialization;
 using RimeLib.Tests.Modding;
 using Xunit;
 

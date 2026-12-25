@@ -150,7 +150,7 @@ public class LevelWorld : ILevelWorld
         new() { x = (float)p_Values[p_Start], y = (float)p_Values[p_Start + 1], z = (float)p_Values[p_Start + 2] };
 
     /// <summary>MapEditor's EbxEdits.DeriveGuid: four hashes of the seed, formatted as a name-based guid.</summary>
-    static GUID Derive(string p_Seed)
+    internal static GUID Derive(string p_Seed)
     {
         var s_A = Hash(p_Seed, 5381);
         var s_B = Hash(p_Seed + "|b", 2166136261);

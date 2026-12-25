@@ -68,22 +68,22 @@ The light baker calculates how the sun, the sky and the lamps of a Battlefield 3
 3. Pack the result into a mod, back in Rime:
 
    ```text
-   build_light_grid levels/mp_001/mp_001 ./light ./mods/light_mp_001 1.25
+   build_light_grid levels/mp_001/mp_001 ./light ./mods/light_mp_001
    ```
 
-   The last number makes all of the light stronger. A map of your own needs none.
+   The command knows how strong the light of some stock maps must be. For another strength, add a number at the end.
 
 To build the baker for a computer without .NET, run `dotnet publish Utils/LightBaker -c Release -r win-x64 --self-contained true -o ./LightBaker`, or with `linux-x64`. The folder holds all that it needs but the driver of the graphics card. Windows also needs the Microsoft Visual C++ Redistributable (x64).
 
 Add the mod to the server beside the others. It loads the light with the level and changes nothing else. The [light grid](formats/light-grid.md) format describes the files.
 
-**A map of the editor** goes the same way. Build the map first, then mount its superbundle in place of that of the stock level. `MyMap` is the file name of the map:
+**A map of the editor** and a stock level that a project of the editor changes go the same way. Build the project first, then give the folder of the built mod. The second value is the level of detail, 1 is the usual one:
 
 ```text
-mount_standalone_sb win32/levels/mymap/mymap "./mods/MyMap/sb/Win32/Levels/MyMap/MyMap.sb" true
-mount_standalone_sb win32/chunks/mymap "./mods/MyMap/sb/Win32/Chunks/MyMap.sb" true
-export_light_scene levels/mymap/mymap ./scene
+export_light_scene levels/mymap/mymap ./scene 1 ./mods/MyMap
 ```
+
+The scenes have the ground, the placed objects and the changed objects and values of the project. Of a stock level, only the game mode of the project gets a scene. The command says which changes it leaves out. A surface whose material the project changes keeps its old colour in the scene. The files of the mod stay mounted, so start Rime again before you export another project or the stock level.
 
 Bake again after each change of buildings, ground, lamps or sun.
 
@@ -224,14 +224,14 @@ Write a separate `.sb` and `.toc` for a level. Rime reads the installed game fil
 - `cas` (boolean). Write a CAS superbundle (refers to the game's CAS data) rather than non-CAS (everything inline).
 - `patches` (text). List `.rimepatch` files in load order, separated by `;`. Omit this argument for the shipped level.
 
-#### [`build_light_grid <level_partition> <tables> <mod> [strength=1]`](../RimeLib.Cmd/Commands/Base/BuildLightGridCommand.cs)
+#### [`build_light_grid <level_partition> <tables> <mod> [strength=NaN]`](../RimeLib.Cmd/Commands/Base/BuildLightGridCommand.cs)
 
 Pack the tables that the light baker made for a level into a mod, which loads them with the level. See [Bake the indirect light of a level](#bake-the-indirect-light-of-a-level).
 
 - `level_partition` (text). The path to the level partition.
 - `tables` (directory). The output folder of the light baker.
 - `mod` (directory). The folder of the mod.
-- `strength` (float). A factor for the light of the sky, the sun and the lamps. Take 1 for a map of your own. The stock maps need 1.13 for Donya Fortress, 1.25 for Grand Bazaar, 1.39 for Operation Firestorm, 1.43 for Caspian Border, 1.6 for Seine Crossing, 1.8 for Noshahr Canals.
+- `strength` (float). A factor for the light of the sky, the sun and the lamps. Without a value it is 1.13 for Donya Fortress, 1.25 for Grand Bazaar, 1.39 for Operation Firestorm, 1.43 for Caspian Border, 1.6 for Seine Crossing, 1.8 for Noshahr Canals and 1 for all other maps.
 
 ### Export editor definitions
 
@@ -779,7 +779,7 @@ Export where every mesh in a level is placed, as JSON, without extracting geomet
 - `level_partition` (text). The path to the level partition.
 - `destination` (file). Output JSON file.
 
-#### [`export_light_scene <level_partition> <destination> [lod=1]`](../RimeLib.Cmd/Commands/Game/ExportLightSceneCommand.cs)
+#### [`export_light_scene <level_partition> <destination> [lod=1] [mod]`](../RimeLib.Cmd/Commands/Game/ExportLightSceneCommand.cs)
 
 Requires `IMeshSetCodec + IToolKit + IPartitionConverter`.
 
@@ -788,6 +788,7 @@ Write what the light baker needs of a level: geometry, material colours, lamps, 
 - `level_partition` (text). The path to the level partition.
 - `destination` (directory). The output folder.
 - `lod` (integer). The level of detail, 0 is the finest.
+- `mod` (directory). The folder of a playable mod that MapEditor built for this level. The scenes get its changes.
 
 #### [`dump_level_meshes <format> <level_partition> <destination> [havok_transforms]`](../RimeLib.Cmd/Commands/Game/DumpLevelMeshesCommand.cs)
 

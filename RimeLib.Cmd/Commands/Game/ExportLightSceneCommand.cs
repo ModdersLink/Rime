@@ -19,15 +19,27 @@ public class ExportLightSceneCommand : Command
     [CommandArgument(Description = "The level of detail, 0 is the finest", Optional = true)]
     public int Lod { get; set; } = 1;
 
+    [CommandArgument(Description = "The folder of a playable mod of MapEditor, whose changes the scenes get", Optional = true)]
+    public DirectoryInfo? Mod { get; set; }
+
     public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
     {
         var s_Mounter = ((GameContext)p_Context).GetMounter();
+        BuiltMod? s_Mod = null;
 
         try
         {
-            s_Mounter.MountLevels(["Win32/" + LevelPartition]);
+            // The game takes the ground of the mod before that of the level
+            if (Mod is not null)
+            {
+                s_Mod = new BuiltMod(Mod.FullName, LevelPartition);
+                foreach (var (s_Name, s_File) in s_Mod.Superbundles)
+                    s_Mounter.MountStandaloneSuperbundle(s_Name, s_File, true).GetAwaiter().GetResult();
+            }
+
+            s_Mounter.MountLevels([.. s_Mod?.OtherLevels ?? [], "Win32/" + LevelPartition]);
         }
-        catch (ArgumentException s_Error)
+        catch (Exception s_Error) when (s_Error is ArgumentException or IOException or InvalidDataException)
         {
             p_Writer.WriteLine(s_Error.Message);
             return false;
@@ -36,6 +48,6 @@ public class ExportLightSceneCommand : Command
         Destination!.Create();
         var s_Toolkit = EngineInterfaceRegistry.Create<IToolKit>(s_Mounter.GetEngineType());
 
-        return s_Toolkit.Initialize(s_Mounter, p_Writer) && s_Toolkit.ExportLightScene(LevelPartition, Destination.FullName, Lod);
+        return s_Toolkit.Initialize(s_Mounter, p_Writer) && s_Toolkit.ExportLightScene(LevelPartition, Destination.FullName, Lod, s_Mod);
     }
 }

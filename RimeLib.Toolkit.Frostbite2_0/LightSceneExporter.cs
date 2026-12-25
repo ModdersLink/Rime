@@ -56,7 +56,27 @@ public class LightSceneExporter(IEngineMounter p_Mounter, TextWriter p_Writer)
     private sealed record Wall(Vector3 Position, int[] Gone, int[] Shown, string Mesh, Vector3 Place, int Part);
 
     /// <summary>Writes LEVEL.scene and, for each game mode that adds objects, LEVEL-MODE.scene.</summary>
-    public bool Export(string p_Level, string p_Folder, int p_Lod)
+    /// <param name="p_Mod">A project whose changes the scenes have. Only its own game mode gets a scene.</param>
+    public bool Export(string p_Level, string p_Folder, int p_Lod, BuiltMod? p_Mod)
+    {
+        if (p_Mod is null)
+            return Export(p_Level, p_Folder, p_Lod, p_Mode => true);
+
+        // Without the changes of an earlier project, and without these for the commands that come later
+        PartitionRegistry.ClearRegisteredPartitions();
+        try
+        {
+            PartitionRegistry.ParseAndRegisterAllPartitions(p_Mounter);
+            new ProjectChanges(p_Mod, p_Writer).Apply(FindLevel(p_Level));
+            return Export(p_Level, p_Folder, p_Lod, p_Mode => p_Mod.GameMode is null || p_Mode.Equals(p_Mod.GameMode, StringComparison.OrdinalIgnoreCase));
+        }
+        finally
+        {
+            PartitionRegistry.ClearRegisteredPartitions();
+        }
+    }
+
+    private bool Export(string p_Level, string p_Folder, int p_Lod, Func<string, bool> p_IsWanted)
     {
         if (!PartitionRegistry.Partitions.Any(p_Partition => p_Partition.Name.Equals(p_Level, StringComparison.OrdinalIgnoreCase)))
             PartitionRegistry.ParseAndRegisterAllPartitions(p_Mounter);
@@ -76,7 +96,7 @@ public class LightSceneExporter(IEngineMounter p_Mounter, TextWriter p_Writer)
 
         var s_Modes = FindLevel(p_Level).Instances.OfType<SubWorldReferenceObjectData>().Where(p_SubWorld => p_SubWorld.AutoLoad)
             .SelectMany(p_SubWorld => p_SubWorld.InclusionSettings.Get()?.Settings ?? []).SelectMany(p_Setting => p_Setting.Get()?.EnabledOptions ?? []);
-        return s_Modes.Distinct(StringComparer.OrdinalIgnoreCase).ToList().TrueForAll(p_Mode => Export(p_Level, $"{s_File}-{p_Mode}.scene", p_Lod, p_Mode));
+        return s_Modes.Distinct(StringComparer.OrdinalIgnoreCase).Where(p_IsWanted).ToList().TrueForAll(p_Mode => Export(p_Level, $"{s_File}-{p_Mode}.scene", p_Lod, p_Mode));
     }
 
     private static DatabasePartitionBase FindLevel(string p_Level) => PartitionRegistry.Partitions.First(p_Partition => p_Partition.Name.Equals(p_Level, StringComparison.OrdinalIgnoreCase));

@@ -26,5 +26,6 @@ public interface IToolKit : IEngineInterface
         out Dictionary<string, List<float[]>>? p_Placements);
 
     /// <summary>Writes the geometry, material colours and lamps of a level for the light baker, as LEVEL.scene and as LEVEL-MODE.scene for the objects that a game mode adds.</summary>
-    public bool ExportLightScene(string p_LevelPartition, string p_Folder, int p_Lod);
+    /// <param name="p_Mod">A project whose changes the scene has. Its superbundles are mounted.</param>
+    public bool ExportLightScene(string p_LevelPartition, string p_Folder, int p_Lod, BuiltMod? p_Mod = null);
 }

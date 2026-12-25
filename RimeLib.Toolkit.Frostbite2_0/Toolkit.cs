@@ -83,6 +83,6 @@ public class Toolkit : IToolKit
         return false;
     }
 
-    public bool ExportLightScene(string p_LevelPartition, string p_Folder, int p_Lod) =>
-        m_Initialized && new LightSceneExporter(Mounter!, Writer!).Export(p_LevelPartition, p_Folder, p_Lod);
+    public bool ExportLightScene(string p_LevelPartition, string p_Folder, int p_Lod, BuiltMod? p_Mod = null) =>
+        m_Initialized && new LightSceneExporter(Mounter!, Writer!).Export(p_LevelPartition, p_Folder, p_Lod, p_Mod);
 }
