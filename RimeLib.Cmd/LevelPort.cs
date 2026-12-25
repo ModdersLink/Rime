@@ -302,6 +302,8 @@ namespace RimeLib.Cmd
 
             // The main bundle again, for what depends on all the others.
             yield return new BuildBundleCommand { Bundle = s_Main };
+            if (Terrain != null)
+                yield return new MakeRoomUnderGroundCommand { Terrain = s_TargetFolder + Terrain.Name };
             yield return new AddVariationEntriesCommand { Partition = s_Variations, Source = "*", Id = TargetGame };
             yield return new BuildEmitterSystemCommand { Name = Target + "/EmitterSystem_Win32", Template = Template + "/emittersystem_win32", TemplateId = TargetGame, SourceId = SourceGame };
             yield return Refers("EmitterSystemAsset", s_Level + "/emittersystem_win32");

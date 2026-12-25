@@ -577,6 +577,12 @@ public class DerivedFields : IDerivedFields
         return Frostbite2_0.LitPlacements.Find(p_Partitions, p_Earlier, p_R => s_Find(p_R), p_Placements);
     }
 
+    public LevelCollision Collision(IReadOnlyCollection<DatabasePartitionBase> p_Partitions, Func<GUID, DatabasePartitionBase?> p_Earlier)
+    {
+        var s_Find = Finder(p_Partitions, p_Earlier);
+        return PlacedCollision.Find(p_Partitions, p_R => s_Find(p_R));
+    }
+
     /// <summary>A health no weapon takes, but the engine's own destruction (FLT_MAX) does.</summary>
     private const float c_Unbreakable = 1e9f;
 

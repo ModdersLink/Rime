@@ -308,6 +308,15 @@ namespace RimeLib.Cmd
                     s_Unresolved.Add($"{s_Hinge.Asset} hangs on a hinge, but is not converted with what places it");
                 p_Log.WriteLine($"HINGE {s_Hinge.Asset} about {s_Hinge.Axis} at {s_Hinge.Pivot}{(s_Hinge.Limits is var (s_Min, s_Max) ? $", {s_Min} to {s_Max} degrees" : "")}");
             }
+            // After what is switched off is left out, and before an object at a scale gets physics of its own.
+            var s_Solid = s_Conversion.Collision(s_Converted.Select(p_C => p_C.Partition).ToList(), p_Guid => s_EarlierByGuid.GetValueOrDefault(p_Guid));
+            m_Sb.Collision.AddRange(s_Solid.Placed);
+            m_Sb.Spawns.AddRange(s_Solid.Spawns);
+            foreach (var (s_Target, s_Resource) in s_ResourcesByTarget)
+            {
+                if (m_Mounter.TryGetResource(s_Resource, out var s_Physics) && s_Physics.FirstVariant.GetResourceType() == ResourceType.HavokPhysicsData)
+                    m_Sb.SourceShapes[s_Target] = SourceShapes(m_Mounter, s_Physics.FirstVariant, m_PartsTaken.GetValueOrDefault(s_Target));
+            }
             m_Scaled = s_Conversion.ScaleAssets(s_Converted.Select(p_C => p_C.Partition).ToList(), p_Guid => s_EarlierByGuid.GetValueOrDefault(p_Guid),
                     p_Asset => s_ResourcesByTarget.TryGetValue(p_Asset.ToLowerInvariant(), out var s_Physics) && m_Mounter.TryGetResource(s_Physics, out var s_Resource)
                         && s_Resource.FirstVariant.GetResourceType() == ResourceType.HavokPhysicsData)
@@ -574,6 +583,13 @@ namespace RimeLib.Cmd
             var s_Shapes = p_Havok.ReadCollision(p_Resource).Shapes;
             return m_PartsTaken.TryGetValue(p_Target, out var s_Taken) ? hkpShapeInstance.Without(s_Shapes, s_Taken) : s_Shapes;
         }
+
+        /// <summary>Has what reads the shapes keep the resource and not the closure.</summary>
+        private static Func<List<hkpCollisionShape>> SourceShapes(IEngineMounter p_Mounter, IResourceObject p_Resource, IReadOnlyList<(int First, int Count)>? p_Taken) => () =>
+        {
+            var s_Shapes = EngineInterfaceRegistry.Create<IHavokConverter>(p_Mounter.GetEngineType()).ReadCollision(p_Resource.ReadAll()).Shapes;
+            return p_Taken == null ? s_Shapes : hkpShapeInstance.Without(s_Shapes, p_Taken);
+        };
 
         /// <summary>The bounds of a mesh of the source.</summary>
         private (System.Numerics.Vector3 Min, System.Numerics.Vector3 Max)? MeshBounds(string p_Resource)

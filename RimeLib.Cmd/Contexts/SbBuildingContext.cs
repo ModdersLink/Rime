@@ -211,6 +211,13 @@ namespace RimeLib.Cmd.Contexts
         internal List<RimeLib.Serialization.Conversion.MeshPlacement> LitPlacements { get; } = new();
         internal HashSet<GUID> LightmappedMeshes { get; } = new();
 
+        /// <summary>The physics assets the levels converted place, with where, and where soldiers spawn in them.</summary>
+        internal List<(string Asset, System.Numerics.Matrix4x4 World)> Collision { get; } = new();
+        internal List<System.Numerics.Vector3> Spawns { get; } = new();
+
+        /// <summary>Reads the shapes of the source's physics resource that a converted one, by its lowercase name, is made of.</summary>
+        internal Dictionary<string, Func<List<Havok.hkpCollisionShape>>> SourceShapes { get; } = new();
+
         /// <summary>The converted meshes a subset or variation of which has no lightmapped solution: given a lightmap, it would not be drawn.</summary>
         internal HashSet<GUID> UnlightmappedMeshes { get; } = new();
 
@@ -355,6 +362,8 @@ namespace RimeLib.Cmd.Contexts
                     return s_Bundle;
             return null;
         }
+
+        internal IEnumerable<BundleDescriptor> GetBuiltBundles() => m_Builder.GetBundles().Values;
 
         internal void AddBundle(BundleDescriptor p_BundleDescriptor)
         {

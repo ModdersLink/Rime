@@ -81,7 +81,7 @@ It walks the content once before anything is converted: the main bundle comes fi
 | Vehicles of a mode of flags | BF3's own that are most like the source's, with how a soldier sits in them from the levels that have them. A player can deploy straight into those of a team while they stand at their spawn; they have no team until someone is in them. One that BF3 has no like of, such as a jet bomber or a rocket artillery truck, is left out; the lines `VEHICLE no` of the log name them |
 | Left out | Asset types BF3 has its own of, such as weapons, soldiers and vehicles, and the lighting of other levels. The `leave_out` line of the list shows them |
 
-Conversion itself finds more in the content: collision boxes, lights of effects, where light falls on meshes, and objects that hang on a wall that breaks and have to go with it.
+Conversion itself finds more in the content: collision boxes, lights of effects, where light falls on meshes, objects that hang on a wall that breaks and have to go with it, and rooms and tunnels [below the ground](formats/terrain.md#rooms-below-the-ground), which BF3 would throw a soldier out of (`ROOMS` in the log).
 
 ## Rules that guess
 

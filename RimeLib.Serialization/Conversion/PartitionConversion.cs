@@ -187,6 +187,10 @@ public sealed class PartitionConversion
     public IReadOnlyList<MeshPlacement> LitPlacements(IReadOnlyCollection<DatabasePartitionBase> p_Converted, Func<GUID, DatabasePartitionBase?>? p_Earlier,
         Func<string, IReadOnlyDictionary<int, PartPlacement>?> p_Placements) => m_Derived?.LitPlacements(p_Converted, p_Earlier ?? (_ => null), p_Placements) ?? [];
 
+    /// <summary>What the converted worlds and layers have to collide with, and where soldiers spawn in them.</summary>
+    public LevelCollision Collision(IReadOnlyCollection<DatabasePartitionBase> p_Converted, Func<GUID, DatabasePartitionBase?>? p_Earlier = null) =>
+        m_Derived?.Collision(p_Converted, p_Earlier ?? (_ => null)) ?? new LevelCollision([], []);
+
     /// <summary>The hinges between an object and the world that the target keeps in the object's physics resource, taken out of the converted partitions.</summary>
     public IReadOnlyList<WorldHinge> TakeHinges(IReadOnlyCollection<DatabasePartitionBase> p_Converted, Func<GUID, DatabasePartitionBase?>? p_Earlier = null) =>
         m_Derived?.TakeHinges(p_Converted, p_Earlier ?? (_ => null), Report) ?? [];
