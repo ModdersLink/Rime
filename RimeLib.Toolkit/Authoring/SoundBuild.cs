@@ -77,7 +77,8 @@ public sealed record SoundLayerChange(string Layer, string? RecordingId, IReadOn
 public sealed record SoundBundleReport(string Superbundle, IReadOnlyList<AssetReference> Sounds, long Bytes, IReadOnlyList<string> Files, IReadOnlyList<string> Warnings);
 
 /// <summary>The partitions and chunks of a changed copy of a sound.</summary>
-public sealed record SoundData(AssetReference Sound, IReadOnlyList<PartitionData> Partitions, IReadOnlyList<ChunkData> Chunks);
+/// <param name="LoadedChunks">The chunks that the game loads with the level. It takes the others when they play.</param>
+public sealed record SoundData(AssetReference Sound, IReadOnlyList<PartitionData> Partitions, IReadOnlyList<ChunkData> Chunks, IReadOnlySet<Guid> LoadedChunks);
 
 /// <summary>Reads and copies the engine's weapon sounds.</summary>
 public interface ISoundPatches : IEngineInterface
@@ -121,9 +122,12 @@ public static class SoundBuild
                 s_Bundle.WithPartition(s_Partition);
             foreach (var s_Chunk in s_Copy.Chunks)
                 s_Chunks[s_Chunk.Id] = s_Chunk;
+            foreach (var s_Chunk in s_Copy.Chunks.Where(p_C => s_Copy.LoadedChunks.Contains(p_C.Id)))
+                s_Bundle.WithChunk(s_Chunk);
         }
 
-        // The engine fetches a recording by its chunk's id from the superbundle.
+        // A recording that loads with the level comes from the bundle. One that plays without that is fetched by its chunk's id
+        // from the superbundle, also when another layer has it loaded.
         var s_Builder = SuperbundleBuilder.Create(p_Mounter.GetEngineType(), s_Superbundle).WithBundle(s_Bundle.Build());
         foreach (var s_Chunk in s_Chunks.Values)
             s_Builder.WithChunk(s_Chunk);
