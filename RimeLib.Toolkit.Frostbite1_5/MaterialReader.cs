@@ -31,6 +31,12 @@ public sealed class MaterialReader(GameContent p_Content)
     /// <summary>A texture of masks has no colour of its own. Its place on the vertices still serves a material of one colour.</summary>
     private const float c_Mask = 1e-6f;
 
+    /// <summary>
+    /// The least colour of a material, about that of soot. The game has burnt metal that is all but black and only shows by
+    /// what it mirrors, which an imported material does not: it would be a hole in the picture.
+    /// </summary>
+    internal const float c_Darkest = 0.015f;
+
     private const string c_Decals = "textures/_atlas/decal_";
 
     /// <summary>Words of the names of the shaders that draw glass, with that of lamps.</summary>
@@ -91,6 +97,21 @@ public sealed class MaterialReader(GameContent p_Content)
 
     /// <summary>The materials that were not read.</summary>
     public HashSet<string> Skipped { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The materials that were darker than <see cref="c_Darkest"/>, with their largest channel, for the log. One that is not burnt was read wrong.</summary>
+    internal SortedDictionary<string, float> Dark { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>What a colour that is too dark needs more in each channel.</summary>
+    internal static float Lift(Vector3 p_Color) => System.Math.Max(0, c_Darkest - System.Math.Max(p_Color.X, System.Math.Max(p_Color.Y, p_Color.Z)));
+
+    /// <summary>The colour of a material, made no darker than the darkest there is.</summary>
+    private Vector3 Seen(string p_Shader, Vector4 p_Color)
+    {
+        var s_Color = Vector3.Max(new Vector3(p_Color.X, p_Color.Y, p_Color.Z), Vector3.Zero);
+        if (Lift(s_Color) is var s_Lift && s_Lift > 0)
+            Dark[p_Shader] = c_Darkest - s_Lift;
+        return s_Color + new Vector3(s_Lift);
+    }
 
     /// <summary>The textures that cover the models, once all of them are read.</summary>
     private CoverSheets? m_Sheets;
@@ -168,7 +189,7 @@ public sealed class MaterialReader(GameContent p_Content)
             var s_Plain = new PassRun(s_Pass, _ => Vector4.One).Color();
             return IsHidden(p_Shader) || !float.IsFinite(s_Plain.X + s_Plain.Y + s_Plain.Z)
                 ? null
-                : new MappedMaterial(new ImportedMaterial(p_Shader, null, null, Vector3.Clamp(new Vector3(s_Plain.X, s_Plain.Y, s_Plain.Z), Vector3.Zero, Vector3.One), false, s_Pass.IsTwoSided || s_IsBlended),
+                : new MappedMaterial(new ImportedMaterial(p_Shader, null, null, Vector3.Min(Seen(p_Shader, s_Plain), Vector3.One), false, s_Pass.IsTwoSided || s_IsBlended),
                     new TexCoordMap(0, Matrix3x2.Identity));
         }
 
@@ -210,6 +231,8 @@ public sealed class MaterialReader(GameContent p_Content)
         s_Tint = Vector3.Max(s_Tint, Vector3.Zero);
         if (!s_Best.HasHoles && p_Geometry != null && Layer(p_Shader, s_Pass, s_Run, p_Geometry, (s_IsColor ? s_Best.Register : -1, s_Tint)) is { } s_Layered)
             return s_Layered;
+        if (Lift(new Vector3(s_Color.X, s_Color.Y, s_Color.Z)) > 0 && Seen(p_Shader, s_Color) / new Vector3(s_Texture.X, s_Texture.Y, s_Texture.Z) is var s_Lifted && float.IsFinite(s_Lifted.X + s_Lifted.Y + s_Lifted.Z))
+            s_Tint = s_Lifted;
         return new MappedMaterial(new ImportedMaterial(p_Shader, s_IsColor ? s_Diffuse.ToLowerInvariant() : null, s_Normal, s_Tint, s_Best.HasHoles, s_Pass.IsTwoSided), s_Map);
     }
 
@@ -226,6 +249,8 @@ public sealed class MaterialReader(GameContent p_Content)
                 var s_Name = $"{p_Shader.ToLowerInvariant()}#cover";
                 for (var i = 2; m_Drawn.ContainsKey(s_Name); i++)
                     s_Name = $"{p_Shader.ToLowerInvariant()}#cover{i}";
+                if (s_Surface.Lift > 0)
+                    Dark[p_Shader] = c_Darkest - s_Surface.Lift;
                 m_Drawn[s_Name] = () => (m_Sheets ??= new CoverSheets(Layered.Select(p_L => p_L.Surface)))[s_Surface];
                 if (s_Surface.Detail is { Channel: not null } s_Grey)
                     m_Drawn.TryAdd(s_Grey.Name, () => s_Surface.Grey(s_Grey));

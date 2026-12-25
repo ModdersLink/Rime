@@ -114,10 +114,14 @@ public sealed partial class ModelReader(GameContent p_Content, ShaderDatabase p_
             TexCoordSets(p_Layout));
     }
 
-    private static List<(int Offset, bool IsHalf)> TexCoordSets(GeometryLayout p_Layout)
+    /// <summary>Each pair of numbers for the shaders. Those of four, which mostly say how light the vertex is, come last as two pairs.</summary>
+    internal static List<(int Offset, bool IsHalf)> TexCoordSets(GeometryLayout p_Layout)
     {
-        const byte c_Half2 = 6, c_Float2 = 2;
-        return p_Layout.Elements.Where(p_E => p_E is { Usage: GeometryElement.Generic, Format: c_Half2 or c_Float2 }).Select(p_E => ((int)p_E.Offset, p_E.Format == c_Half2)).ToList();
+        const byte c_Half2 = 6, c_Half4 = 8, c_Float2 = 2;
+        const int c_PairSize = 4;
+        IEnumerable<GeometryElement> Generic(params byte[] p_Formats) => p_Layout.Elements.Where(p_E => p_E.Usage == GeometryElement.Generic && p_Formats.Contains(p_E.Format));
+        return Generic(c_Half2, c_Float2).Select(p_E => ((int)p_E.Offset, p_E.Format == c_Half2))
+            .Concat(Generic(c_Half4).SelectMany(p_E => new[] { ((int)p_E.Offset, true), (p_E.Offset + c_PairSize, true) })).ToList();
     }
 
     /// <summary>The texture coordinates of all vertices for a texture.</summary>

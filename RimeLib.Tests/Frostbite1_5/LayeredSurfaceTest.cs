@@ -59,7 +59,7 @@ public class LayeredSurfaceTest
         return (s_Image, s_Texels.Aggregate((a, b) => a + b) / s_Texels.Length);
     }
 
-    private static (LayeredSurface? Surface, SurfaceGeometry Geometry) Create(bool p_HasMask)
+    private static (LayeredSurface? Surface, SurfaceGeometry Geometry) Create(bool p_HasMask, float p_Light = 1)
     {
         var s_Random = new Random(3);
         var s_Noise = Enumerable.Range(0, 2 * c_Spots * c_Spots).Select(_ => 0.2f + 0.6f * s_Random.NextSingle()).ToArray();
@@ -68,7 +68,7 @@ public class LayeredSurfaceTest
         {
             // Bricks on the right quarter of the wall.
             ["house/mask"] = Picture(false, (x, _) => new Vector4(0.5f, x < c_Size * 3 / 4 ? 0 : 1, 0.2f, 1)),
-            ["shared/plaster"] = Picture(true, (x, y) => new Vector4(s_Brick * Noise(x, y, 0), Noise(x, y, 1)))
+            ["shared/plaster"] = Picture(true, (x, y) => new Vector4(p_Light * s_Brick * Noise(x, y, 0), p_Light * Noise(x, y, 1)))
         };
 
         var s_Pass = Pass(p_HasMask);
@@ -106,6 +106,28 @@ public class LayeredSurfaceTest
         var (s_Plaster, s_Bricks) = (Mean(0, s_Side * 3 / 4 - 8), Mean(s_Side * 3 / 4 + 8, s_Side));
         Assert.InRange(s_Plaster.X / s_Plaster.Z, 0.97f, 1.03f);
         Assert.True(s_Bricks.X > 2 * s_Bricks.Z);
+    }
+
+    [Fact]
+    public void ABurntWallIsNoDarkerThanSoot()
+    {
+        var (s_Surface, s_Geometry) = Create(p_HasMask: true, p_Light: 0.002f);
+        Assert.NotNull(s_Surface);
+        Assert.Null(s_Surface.Detail);
+
+        s_Surface.Add(s_Geometry);
+        var s_Texels = TextureTexels.Decode(new CoverSheets([s_Surface])[s_Surface], 0)!;
+        var s_Mean = Enumerable.Range(0, s_Texels.Length / 4).Average(i => MaterialReader.Linear(s_Texels[4 * i] / 255f));
+        Assert.InRange(s_Mean, 0.9f * MaterialReader.c_Darkest, 1.1f * MaterialReader.c_Darkest);
+        Assert.Equal(0, Create(p_HasMask: true).Surface!.Lift);
+    }
+
+    [Fact]
+    public void ReadsHowLightAVertexIsAfterItsTextureCoordinates()
+    {
+        const byte c_Half2 = 6, c_Half4 = 8;
+        var s_Layout = new GeometryLayout([new GeometryElement(c_Half4, GeometryElement.Position, 0, 0), new GeometryElement(c_Half4, GeometryElement.Generic, 8, 0), new GeometryElement(c_Half2, GeometryElement.Generic, 16, 0)], 20);
+        Assert.Equal([(16, true), (8, true), (12, true)], ModelReader.TexCoordSets(s_Layout));
     }
 
     [Fact]

@@ -80,6 +80,9 @@ internal sealed class LayeredSurface
     /// <summary>The colours that are off with one texture and a tint, and with the two textures at a small place, as shares of the squared colour.</summary>
     public (float Single, float Layered) Error { get; private set; }
 
+    /// <summary>What the colour gets more in each channel, for a material that is all but black. Such a one has no fine texture, as that would be as dark.</summary>
+    public float Lift { get; private set; }
+
     /// <summary>A texture of the shader, or one channel of it as a grey.</summary>
     public sealed record DetailTexture(int Register, string Texture, int? Channel)
     {
@@ -235,7 +238,7 @@ internal sealed class LayeredSurface
         // What the coarse textures do is for the other texture to have, so they stay as they are in the middle of the place.
         var (s_Pixel, s_Held) = (new Pixel(this, c_PointSize), new Pixel(this, c_PointSize, p_Holds: true));
         var s_Candidates = Candidates().ToList();
-        var (s_Off, s_All) = (0f, 0f);
+        var (s_Off, s_All, s_Mean) = (0f, 0f, Vector3.Zero);
         var s_Errors = new float[s_Candidates.Count + 1];
         var (s_Colors, s_Texels) = (new Vector3[c_Points], new Vector3[c_Points, s_Candidates.Count + 1]);
         for (var s_Patch = 0; s_Patch < c_Patches; s_Patch++)
@@ -255,6 +258,7 @@ internal sealed class LayeredSurface
                 var s_Alone = p_Single.Tint * (p_Single.Register < 0 ? s_One : s_Pixel.Texel(p_Single.Register));
                 s_Off += (s_Color - s_Alone).LengthSquared();
                 s_All += s_Color.LengthSquared();
+                s_Mean += s_Color / (c_Patches * c_Points);
 
                 s_Colors[i] = s_Held.Shade(s_Corners, s_At);
                 for (var k = 0; k < s_Candidates.Count; k++)
@@ -277,9 +281,10 @@ internal sealed class LayeredSurface
 
         if (!(s_All > 0) || !float.IsFinite(s_Off / s_All))
             return false;
+        Lift = MaterialReader.Lift(s_Mean);
 
         var s_Best = Enumerable.Range(0, s_Candidates.Count).OrderBy(k => s_Errors[k]).FirstOrDefault(-1);
-        if (s_Best >= 0 && s_Errors[s_Best] <= c_Gain * s_Errors[^1])
+        if (Lift == 0 && s_Best >= 0 && s_Errors[s_Best] <= c_Gain * s_Errors[^1])
             Detail = s_Candidates[s_Best];
         Error = (s_Off / s_All, Detail == null ? s_Errors[^1] : s_Errors[s_Best]);
         return Error.Single > c_Tolerance;
@@ -331,7 +336,7 @@ internal sealed class LayeredSurface
         var (s_Color, s_Detail) = (Vector3.Zero, Vector3.Zero);
         foreach (var (s_Triangle, s_Shares) in p_Texel)
         {
-            s_Color += p_Pixel.Shade(m_Triangles[s_Triangle].Inputs, s_Shares);
+            s_Color += p_Pixel.Shade(m_Triangles[s_Triangle].Inputs, s_Shares) + new Vector3(Lift);
             s_Detail += Detail == null ? new Vector3(c_Neutral) : p_Pixel.Texel(Detail) * Scale(Detail);
         }
 

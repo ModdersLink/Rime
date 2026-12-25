@@ -37,6 +37,9 @@ public sealed class LevelSource : ILevelSource
         foreach (var s_Material in s_Materials.Skipped.Order())
             p_Log.WriteLine($"Left out the material {s_Material}");
 
+        foreach (var (s_Name, s_Color) in s_Materials.Dark)
+            p_Log.WriteLine($"Lifted a material that is all but black, {s_Color:0.0000}: {s_Name}");
+
         var s_Layered = s_Materials.Layered.ToList();
         p_Log.WriteLine($"{s_Layered.Count} of {s_Placements.Models.SelectMany(p_M => p_M.Materials).Distinct().Count()} materials blend textures at different places and get two");
         foreach (var (s_Material, s_Surface) in s_Layered.OrderBy(p_L => p_L.Material.Name))
