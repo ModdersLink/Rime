@@ -1803,12 +1803,13 @@ Resolve shader texture dependencies and add them to the bundle.
 
 ### Build and compare registries
 
-#### [`derive_registry_container [partition] [id=1]`](../RimeLib.Cmd/Commands/BundleBuilding/DeriveRegistryContainerCommand.cs)
+#### [`derive_registry_container [partition] [id=1] [also]`](../RimeLib.Cmd/Commands/BundleBuilding/DeriveRegistryContainerCommand.cs)
 
 Derive the bundle's registry from its level partition with the engine's measured registry rules.
 
 - `partition` (text). The level partition (LevelData or SubWorldData). Default: the bundle name without its platform prefix.
 - `id` (integer). The ID of the mounted game to resolve everything outside the bundle with.
+- `also` (text). Comma-separated names of more partitions in the bundle whose content gets entries, such as a vehicle that only a mod places.
 
 #### [`generate_registry_container`](../RimeLib.Cmd/Commands/BundleBuilding/GenerateRegistryContainerCommand.cs)
 

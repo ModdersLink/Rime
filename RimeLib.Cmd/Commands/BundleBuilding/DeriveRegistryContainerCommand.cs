@@ -26,6 +26,9 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
         [CommandArgument(Description = "The id of the mounted game to resolve everything outside the bundle with.", Optional = true)]
         public int Id { get; set; } = 1;
 
+        [CommandArgument(Description = "Comma-separated names of more partitions in the bundle whose content gets entries, such as a vehicle that only a mod places.", Optional = true)]
+        public string? Also { get; set; }
+
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
         {
             var s_BundleContext = (BundleBuildingContext)p_Context;
@@ -46,18 +49,19 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
             var s_BundleName = s_BundleContext.BundleName.ToLowerInvariant();
             var s_Root = (Partition ?? (s_BundleName.StartsWith("win32/") ? s_BundleName["win32/".Length..] : s_BundleName)).ToLowerInvariant();
+            string[] s_Roots = [s_Root, ..(Also ?? "").ToLowerInvariant().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
 
             var s_Partitions = BundlePartitionVariant.All(s_BundleContext);
 
             var s_Deriver = new RegistryDeriver(s_Mounter, s_BaseContext.PartitionsOf(s_Mounter).Reader, p_N => s_Partitions.GetValueOrDefault(p_N), s_Partitions.Keys);
-            if (s_Deriver.GetVariant(s_Root) == null)
+            if (s_Roots.FirstOrDefault(p_Name => s_Deriver.GetVariant(p_Name) == null) is { } s_Missing)
             {
-                p_Writer.WriteLine($"No partition named '{s_Root}' in the bundle or the mounted game.");
+                p_Writer.WriteLine($"No partition named '{s_Missing}' in the bundle or the mounted game.");
                 return false;
             }
 
-            var s_Result = s_Deriver.Derive(s_Root, null, p_Writer);
-            var s_Entries = s_Result.Entries.ToDictionary(p_P => p_P.Key, p_P => p_P.Value.Select(s_Deriver.ToReference).ToList());
+            var s_Entries = s_Roots.SelectMany(p_Name => s_Deriver.Derive(p_Name, null, p_Writer).Entries).GroupBy(p_P => p_P.Key)
+                .ToDictionary(p_G => p_G.Key, p_G => p_G.SelectMany(p_P => p_P.Value).Distinct().Select(s_Deriver.ToReference).ToList());
             var s_OwnPartition = s_Deriver.Rules.GetRegistryPartitionName(s_Root).ToLowerInvariant();
             if (s_Entries.Values.All(p_E => p_E.Count == 0) && s_Deriver.Rules.OmitsEmptyRegistry && s_OwnPartition != s_Root)
             {

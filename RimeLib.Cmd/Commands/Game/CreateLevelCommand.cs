@@ -55,7 +55,7 @@ namespace RimeLib.Cmd.Commands.Game
                 }
 
                 using var s_Cache = PartitionCache.Begin();
-                RunSteps(s_Base, Steps(s_Report, s_Prefabs, [..s_Assets, ..s_Added], s_Id, s_Engine, p_Output), p_Writer);
+                RunSteps(s_Base, Steps(s_Report, s_Prefabs, s_Assets, s_Added, s_Id, s_Engine, p_Output), p_Writer);
                 return s_Report with { Seconds = System.Math.Round(s_Watch.Elapsed.TotalSeconds, 1) };
             }
             finally
@@ -82,7 +82,7 @@ namespace RimeLib.Cmd.Commands.Game
             return s_Context;
         }
 
-        private static IEnumerable<Command> Steps(NewLevelReport p_Level, IReadOnlyDictionary<string, IReadOnlyList<string>> p_Prefabs, IReadOnlyList<string> p_Assets, int p_Id, EngineType p_Engine, string p_Output)
+        private static IEnumerable<Command> Steps(NewLevelReport p_Level, IReadOnlyDictionary<string, IReadOnlyList<string>> p_Prefabs, IReadOnlyList<string> p_Assets, IReadOnlyList<string> p_Added, int p_Id, EngineType p_Engine, string p_Output)
         {
             var s_Template = EngineInterfaceRegistry.Create<INewLevel>(p_Engine).Template;
             var s_Main = p_Level.Superbundle!;
@@ -95,7 +95,7 @@ namespace RimeLib.Cmd.Commands.Game
             foreach (var s_Superbundle in s_Template.Superbundles)
                 yield return new AddDependencySuperbundleCommand { Name = s_Superbundle };
             yield return new ReferenceExistingPartitionCommand { Name = s_Level, Id = p_Id };
-            foreach (var s_Name in s_Template.Named.Concat(p_Assets))
+            foreach (var s_Name in s_Template.Named.Concat(p_Assets).Concat(p_Added))
                 yield return new ReferenceExistingPartitionCommand { Name = s_Name, Id = p_Id };
             yield return new BuildMaterialGridCommand { Partition = p_Level.Level + "/MaterialGrid_Win32/Grid", Materials = "all", Id = p_Id, Level = s_Level };
             yield return new ReferenceBundlePartitionsCommand { Bundle = "win32/" + s_Template.Level, Prefixes = string.Join(",", s_Template.Weapons), Id = p_Id };
@@ -126,7 +126,7 @@ namespace RimeLib.Cmd.Commands.Game
             yield return new BuildShaderDatabaseCommand
                 { Name = s_Shaders, AllSolutions = true, Id = p_Id, Always = $"systems/,{s_Template.Terrain[..(s_Template.Terrain.LastIndexOf('/') + 1)]}", Ground = p_Level.Terrain!.Visual };
             yield return new AddShaderTexturesCommand { Name = s_Shaders, Partition = "*", Id = p_Id };
-            yield return new DeriveRegistryContainerCommand { Partition = s_Level, Id = p_Id };
+            yield return new DeriveRegistryContainerCommand { Partition = s_Level, Id = p_Id, Also = string.Join(',', p_Assets) };
             yield return new BuildBundleContent();
             yield return new BuildSuperbundle();
         }
