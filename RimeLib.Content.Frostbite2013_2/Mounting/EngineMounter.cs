@@ -970,7 +970,8 @@ public class EngineMounter : IEngineMounter
             if (p_Bundle.Current.ChunkMeta?.Length > i)
                 s_Meta = p_Bundle.Current.ChunkMeta[i];
 
-            var s_Readable = Readable(s_Chunk.InlineData, s_Chunk.Hash, s_Chunk.Id.HasCompressionFlag(), s_Chunk);
+            // Always codec blocks, uncompressed ones when the guid doesn't carry the compression flag.
+            var s_Readable = Readable(s_Chunk.InlineData, s_Chunk.Hash, true, s_Chunk);
             m_Mounted.AddChunk(s_Chunk.Id, new ChunkVariant(s_Readable, s_Chunk.LogicalOffset, s_Chunk.LogicalSize, s_Meta, s_Superbundle, s_Bundle));
         }
 

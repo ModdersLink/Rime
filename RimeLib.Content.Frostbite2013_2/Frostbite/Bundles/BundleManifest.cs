@@ -442,21 +442,9 @@ public class BundleChunkEntry : ChunkEntry
         // Seek to this entry.
         s_Reader.Seek(m_SeekOffset, SeekOrigin.Current);
 
-        // Wrap into a zlib reader if this is compressed.
-        if (Compressed)
-        {
-            s_Reader = new CodecRimeReader(s_Reader, p_OriginalSize: m_Size);
-
-            // Wrap inside a limited reader.
-            s_Reader = new LimitedRimeReader(s_Reader, s_Reader.Length);
-        }
-        else
-        {
-            // Wrap inside a limited reader.
-            s_Reader = new LimitedRimeReader(s_Reader, m_Size);
-        }
-
-        return s_Reader;
+        // Always codec blocks, uncompressed ones when the guid doesn't carry the compression flag.
+        s_Reader = new CodecRimeReader(s_Reader, p_OriginalSize: m_Size);
+        return new LimitedRimeReader(s_Reader, s_Reader.Length);
     }
 
     public override long GetSize()

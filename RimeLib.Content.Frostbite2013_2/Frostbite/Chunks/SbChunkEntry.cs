@@ -45,16 +45,9 @@ class SbChunkEntry : ChunkEntry
         // Wrap in a limited reader.
         s_Reader = new LimitedRimeReader(s_Reader, Size);
 
-        // If we're compressed, wrap in a Zlib reader.
-        if (Compressed)
-        {
-            s_Reader = new CodecRimeReader(s_Reader);
-
-            // Wrap this inside a limited reader as well.
-            s_Reader = new LimitedRimeReader(s_Reader, s_Reader.Length);;
-        }
-
-        return s_Reader;
+        // Always codec blocks, uncompressed ones when the guid doesn't carry the compression flag.
+        s_Reader = new CodecRimeReader(s_Reader);
+        return new LimitedRimeReader(s_Reader, s_Reader.Length);
     }
 
     public override RimeReader GetStoredReader()
@@ -66,9 +59,6 @@ class SbChunkEntry : ChunkEntry
 
     public override long GetSize()
     {
-        if (!Compressed)
-            return Size;
-
         using var s_Reader = GetReader();
         return s_Reader.Length;
     }

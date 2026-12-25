@@ -199,7 +199,11 @@ namespace RimeLib.Content.Frostbite2013_2.Building
                 using var s_ChunkReader = s_Chunk.Value.GetReader();
                 using var s_HashWriter = new HashingRimeWriter(p_Writer, false);
 
-                var s_CompressedSize = WriteLZ4Compressed(s_HashWriter, s_ChunkReader);
+                // An uncompressed chunk is in blocks as well: the game finds a block by its number.
+                if (s_Chunk.Key.HasCompressionFlag())
+                    WriteLZ4Compressed(s_HashWriter, s_ChunkReader);
+                else
+                    WriteUncompressed(s_HashWriter, s_ChunkReader);
 
                 var s_Hash = s_HashWriter.GetHash();
                 s_Hashes.Add(s_Hash);
@@ -221,7 +225,14 @@ namespace RimeLib.Content.Frostbite2013_2.Building
             p_Writer.Seek(s_FinalOffset, SeekOrigin.Begin);
         }
 
-        private uint WriteLZ4Compressed(RimeWriter p_Writer, Stream p_InputStream)
+        /// <summary>Writes the data in codec blocks without packing them.</summary>
+        internal static void WriteUncompressed(RimeWriter p_Writer, Stream p_InputStream)
+        {
+            using var s_Blocks = new CodecRimeWriter(p_Writer, CodecSettings.Zlib with { Method = CodecMethod.None }, p_ShouldDispose: false);
+            p_InputStream.CopyTo(s_Blocks);
+        }
+
+        internal static uint WriteLZ4Compressed(RimeWriter p_Writer, Stream p_InputStream)
         {
             var s_LeftBytes = p_InputStream.Length;
             uint s_TotalSize = 0;
@@ -230,7 +241,7 @@ namespace RimeLib.Content.Frostbite2013_2.Building
             {
                 var s_BytesToCompress = (int)System.Math.Min(0x10000, s_LeftBytes);
                 var s_Buffer = new byte[s_BytesToCompress];
-                p_InputStream.Read(s_Buffer, 0, s_BytesToCompress);
+                p_InputStream.ReadExactly(s_Buffer, 0, s_BytesToCompress);
 
                 var s_CompressedBuffer = LZ4Codec.Encode(s_Buffer, 0, s_BytesToCompress);
 
