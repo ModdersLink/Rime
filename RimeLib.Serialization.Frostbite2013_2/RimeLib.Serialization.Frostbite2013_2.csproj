@@ -12,6 +12,10 @@
     </PropertyGroup>
 
     <ItemGroup>
+      <EmbeddedResource Include="PlaceNames.txt" LogicalName="PlaceNames.txt" />
+    </ItemGroup>
+
+    <ItemGroup>
       <ProjectReference Include="..\RimeLib.Serialization\RimeLib.Serialization.csproj" />
     </ItemGroup>
 

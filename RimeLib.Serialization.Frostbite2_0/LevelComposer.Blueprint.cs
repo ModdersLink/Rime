@@ -23,9 +23,9 @@ public partial class LevelComposer
             : null;
 
     public DatabasePartitionBase ComposeGameMode(string p_Name, IEngineMounter p_Game, string p_Blueprint, IReadOnlyList<ModeWorld> p_Worlds, IEngineMounter p_SourceGame, DatabasePartitionBase p_Source,
-        string p_Mode, IReadOnlyList<DatabasePartitionBase> p_Parts, Func<string, float?> p_Lowest, IReadOnlyDictionary<string, float> p_Raise, TextWriter p_Log)
+        string p_Mode, IReadOnlyList<DatabasePartitionBase> p_Parts, Func<string, float?> p_Lowest, IReadOnlyDictionary<string, float> p_Raise, Func<string, string?> p_Text, TextWriter p_Log)
     {
-        var s_Composition = new Composition(p_Game, p_SourceGame, p_Log);
+        var s_Composition = new Composition(p_Game, p_SourceGame, p_Log) { Text = p_Text };
         return s_Composition.Build(p_Name, s_Composition.Plan(p_Worlds, p_Source, p_Mode, p_Blueprint)
             ?? throw new InvalidDataException($"No level of the game shows how '{p_Blueprint}' is wired to as many flags and bases as '{p_Mode}' has."), p_Parts, p_Lowest, p_Raise);
     }
@@ -84,6 +84,9 @@ public partial class LevelComposer
     {
         private readonly Dictionary<(bool, GUID), DatabasePartitionBase?> m_Open = new();
         private readonly Dictionary<(string, int), string> m_Constants = new();
+
+        /// <summary>The source game's texts by their ids.</summary>
+        public Func<string, string?> Text { get; init; } = _ => null;
 
         private DatabasePartitionBase? Open(IEngineMounter p_From, GUID p_Partition)
         {
@@ -751,7 +754,7 @@ public partial class LevelComposer
                 var s_Takes = Interfaces(s_Prefab).SelectMany(p_I => p_I.Fields).Select(p_F => p_F.Id).ToHashSet();
                 foreach (var s_Field in s_Usual.Keys.Union(s_Given.Keys.Where(s_Takes.Contains)).Order())
                 {
-                    var s_Value = s_Given.GetValueOrDefault(s_Field) is { } s_Own ? Spelled(s_Own) : s_Usual.GetValueOrDefault(s_Field) ?? "";
+                    var s_Value = s_Given.GetValueOrDefault(s_Field) is { } s_Own ? Spelled(s_Own, Text) : s_Usual.GetValueOrDefault(s_Field) ?? "";
                     if (s_Usual.GetValueOrDefault(s_Field)?.StartsWith("LinearTransform", StringComparison.Ordinal) == true)
                         s_Value = Format(s_Cameras.IndexOf(s_Field) is >= 0 and var s_At && s_Views.Count > 0 ? ToLocal(s_Views[s_At % s_Views.Count], s_Source!.Frame) : Identity());
                     if (s_Value.Length == 0)

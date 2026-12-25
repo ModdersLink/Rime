@@ -49,12 +49,13 @@ public interface ILevelComposer : IEngineInterface
     /// linked to the objects <paramref name="p_Parts"/> hold that the source sub-world links its
     /// reference to the mode's bundle <paramref name="p_Mode"/> to, and its interface fed the
     /// source mode's values. <paramref name="p_Fields"/> maps a template field id to the source's
-    /// where they differ. Throws <see cref="InvalidDataException"/> when the template is not a
+    /// where they differ. <paramref name="p_Text"/> has the source game's texts by their ids, which this
+    /// game does not have; an id without one is spelled out. Throws <see cref="InvalidDataException"/> when the template is not a
     /// sub-world or the source references no such mode.
     /// </summary>
     DatabasePartitionBase BuildGameMode(string p_Name, IEngineMounter p_TemplateGame, DatabasePartitionBase p_Template,
         IEngineMounter p_SourceGame, DatabasePartitionBase p_Source, string p_Mode, IReadOnlyList<DatabasePartitionBase> p_Parts,
-        IReadOnlyDictionary<int, int> p_Fields, TextWriter p_Log);
+        IReadOnlyDictionary<int, int> p_Fields, Func<string, string?> p_Text, TextWriter p_Log);
 
     /// <summary>
     /// What <see cref="ComposeGameMode"/> would make a mode of flags and bases of; null when the source's is none, or no
@@ -70,6 +71,7 @@ public interface ILevelComposer : IEngineInterface
     /// </summary>
     /// <param name="p_Lowest">The height of a mesh's lowest point, from its origin, by the mesh's name.</param>
     /// <param name="p_Raise">How far to raise a flag, by its letter: the source's bare pole may start under a roof, this engine's stands on a base.</param>
+    /// <param name="p_Text">The source game's texts by their ids, which this game does not have; an id without one is spelled out.</param>
     DatabasePartitionBase ComposeGameMode(string p_Name, IEngineMounter p_Game, string p_Blueprint, IReadOnlyList<ModeWorld> p_Worlds, IEngineMounter p_SourceGame, DatabasePartitionBase p_Source,
-        string p_Mode, IReadOnlyList<DatabasePartitionBase> p_Parts, Func<string, float?> p_Lowest, IReadOnlyDictionary<string, float> p_Raise, TextWriter p_Log);
+        string p_Mode, IReadOnlyList<DatabasePartitionBase> p_Parts, Func<string, float?> p_Lowest, IReadOnlyDictionary<string, float> p_Raise, Func<string, string?> p_Text, TextWriter p_Log);
 }
