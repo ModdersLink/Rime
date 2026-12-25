@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Text.Json;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
 using RimeLib.Content.Frostbite;
@@ -35,6 +36,9 @@ public class BuildLightGridCommand : Command
     [CommandArgument(Description = "A factor for the light of the sky, the sun and the lamps. NaN takes the known one of a stock map, or 1", Optional = true)]
     public float Strength { get; set; } = float.NaN;
 
+    [CommandArgument(Description = "The name of the superbundle, lightgrid_LEVEL without one", Optional = true)]
+    public string? Superbundle { get; set; }
+
     public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
     {
         var s_Tables = Tables!.Exists ? Tables.GetFiles("lightgrid*.bin") : [];
@@ -46,7 +50,7 @@ public class BuildLightGridCommand : Command
 
         var s_Partition = LevelPartition.ToLowerInvariant();
         var s_Level = s_Partition[(s_Partition.LastIndexOf('/') + 1)..];
-        var s_Superbundle = $"lightgrid_{s_Level}";
+        var s_Superbundle = Superbundle ?? $"lightgrid_{s_Level}";
         var s_Folder = Path.Combine(Mod!.FullName, "sb", "Win32");
         if (!p_Context.ProcessCommand($"build_sb {s_Superbundle} Frostbite2_0 \"{s_Folder}\"", p_Writer, out var s_Context))
             return false;
@@ -104,6 +108,9 @@ public class BuildLightGridCommand : Command
             end)
 
             """));
+        // For a program that puts the light into another mod
+        ReportPath = Path.Combine(Mod.FullName, "light.json");
+        File.WriteAllText(ReportPath, JsonSerializer.Serialize(new { level = s_Partition, superbundle = s_Superbundle, bundle = s_Superbundle + "/bundle", strength = s_Strength }));
         p_Writer.WriteLine($"Packed {s_Tables.Length} tables and {s_Chunks.Length} tiles into {Mod.FullName}, with a strength of {s_Strength.ToString(CultureInfo.InvariantCulture)}.");
         return true;
     }

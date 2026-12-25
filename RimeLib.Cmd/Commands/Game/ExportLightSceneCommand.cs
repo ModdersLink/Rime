@@ -48,6 +48,9 @@ public class ExportLightSceneCommand : Command
         Destination!.Create();
         var s_Toolkit = EngineInterfaceRegistry.Create<IToolKit>(s_Mounter.GetEngineType());
 
+        if (s_Mod is not null)
+            ReportPath = Path.Combine(Destination.FullName, "notes.txt");
+
         return s_Toolkit.Initialize(s_Mounter, p_Writer) && s_Toolkit.ExportLightScene(LevelPartition, Destination.FullName, Lod, s_Mod);
     }
 }

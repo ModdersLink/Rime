@@ -56,7 +56,7 @@ public class LightSceneExporter(IEngineMounter p_Mounter, TextWriter p_Writer)
     private sealed record Wall(Vector3 Position, int[] Gone, int[] Shown, string Mesh, Vector3 Place, int Part);
 
     /// <summary>Writes LEVEL.scene and, for each game mode that adds objects, LEVEL-MODE.scene.</summary>
-    /// <param name="p_Mod">A project whose changes the scenes have. Only its own game mode gets a scene.</param>
+    /// <param name="p_Mod">A project whose changes the scenes have. Only its own game mode gets a scene, and notes.txt says what the scenes do not have of it.</param>
     public bool Export(string p_Level, string p_Folder, int p_Lod, BuiltMod? p_Mod)
     {
         if (p_Mod is null)
@@ -67,7 +67,9 @@ public class LightSceneExporter(IEngineMounter p_Mounter, TextWriter p_Writer)
         try
         {
             PartitionRegistry.ParseAndRegisterAllPartitions(p_Mounter);
-            new ProjectChanges(p_Mod, p_Writer).Apply(FindLevel(p_Level));
+            var s_Notes = new ProjectChanges(p_Mod, p_Writer).Apply(FindLevel(p_Level));
+            s_Notes.ForEach(p_Writer.WriteLine);
+            File.WriteAllLines(Path.Combine(p_Folder, "notes.txt"), s_Notes);
             return Export(p_Level, p_Folder, p_Lod, p_Mode => p_Mod.GameMode is null || p_Mode.Equals(p_Mod.GameMode, StringComparison.OrdinalIgnoreCase));
         }
         finally

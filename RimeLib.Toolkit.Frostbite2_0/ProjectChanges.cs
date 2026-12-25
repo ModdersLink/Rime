@@ -24,7 +24,8 @@ public class ProjectChanges(BuiltMod p_Mod, TextWriter p_Writer)
     /// <summary>The copies of a container and of what its changed fields lead to, by their own ids and those of the originals.</summary>
     private sealed record Copies(GUID Root, Dictionary<GUID, DataContainerBase> ById);
 
-    public void Apply(DatabasePartitionBase p_Level)
+    /// <returns>A sentence for each kind of change that the scene does not have.</returns>
+    public List<string> Apply(DatabasePartitionBase p_Level)
     {
         // The copies of assets come first, because other changes name them
         foreach (var s_Record in BuiltMod.Items(p_Mod.Data, "edits").OrderBy(p_Record => Kind(p_Record) != "duplicate"))
@@ -33,13 +34,15 @@ public class ProjectChanges(BuiltMod p_Mod, TextWriter p_Writer)
         PlaceObjects(p_Level);
         ChangeLevelObjects();
 
+        List<string> s_Notes = [];
         if (m_LeftOut > 0)
-            p_Writer.WriteLine($"{m_LeftOut} changes of the project are not in the scene.");
+            s_Notes.Add($"{m_LeftOut} changes of the project are not in the scene.");
 
         var s_Colours = BuiltMod.Items(p_Mod.Data, "shaders").Count() + BuiltMod.Items(p_Mod.Data, "objects").Concat(BuiltMod.Items(p_Mod.Data, "vanilla"))
             .Count(p_Object => p_Object.TryGetProperty("materials", out var s_HasColours) && s_HasColours.ValueKind == JsonValueKind.True);
         if (s_Colours > 0)
-            p_Writer.WriteLine($"{s_Colours} surfaces with changed materials keep their old colour in the scene.");
+            s_Notes.Add($"{s_Colours} surfaces with changed materials keep their old colour in the scene.");
+        return s_Notes;
     }
 
     /// <summary>The parts of the project's world join the level, and their objects get their looks and values.</summary>

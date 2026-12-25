@@ -83,7 +83,7 @@ Add the mod to the server beside the others. It loads the light with the level a
 export_light_scene levels/mymap/mymap ./scene 1 ./mods/MyMap
 ```
 
-The scenes have the ground, the placed objects and the changed objects and values of the project. Of a stock level, only the game mode of the project gets a scene. The command says which changes it leaves out. A surface whose material the project changes keeps its old colour in the scene. The files of the mod stay mounted, so start Rime again before you export another project or the stock level.
+The scenes have the ground, the placed objects and the changed objects and values of the project. Of a stock level, only the game mode of the project gets a scene. The command says which changes it leaves out, and writes how many they are into `notes.txt` beside the scenes. A surface whose material the project changes keeps its old colour in the scene. The files of the mod stay mounted, so start Rime again before you export another project or the stock level.
 
 Bake again after each change of buildings, ground, lamps or sun.
 
@@ -224,7 +224,7 @@ Write a separate `.sb` and `.toc` for a level. Rime reads the installed game fil
 - `cas` (boolean). Write a CAS superbundle (refers to the game's CAS data) rather than non-CAS (everything inline).
 - `patches` (text). List `.rimepatch` files in load order, separated by `;`. Omit this argument for the shipped level.
 
-#### [`build_light_grid <level_partition> <tables> <mod> [strength=NaN]`](../RimeLib.Cmd/Commands/Base/BuildLightGridCommand.cs)
+#### [`build_light_grid <level_partition> <tables> <mod> [strength=NaN] [superbundle]`](../RimeLib.Cmd/Commands/Base/BuildLightGridCommand.cs)
 
 Pack the tables that the light baker made for a level into a mod, which loads them with the level. See [Bake the indirect light of a level](#bake-the-indirect-light-of-a-level).
 
@@ -232,6 +232,9 @@ Pack the tables that the light baker made for a level into a mod, which loads th
 - `tables` (directory). The output folder of the light baker.
 - `mod` (directory). The folder of the mod.
 - `strength` (float). A factor for the light of the sky, the sun and the lamps. Without a value it is 1.13 for Donya Fortress, 1.25 for Grand Bazaar, 1.39 for Operation Firestorm, 1.43 for Caspian Border, 1.6 for Seine Crossing, 1.8 for Noshahr Canals and 1 for all other maps.
+- `superbundle` (text). The name of the superbundle. Without one it is `lightgrid_LEVEL`. Two mods for one map need different names.
+
+The file `light.json` in the folder of the mod has the level, the names of the superbundle and its bundle, and the strength.
 
 ### Export editor definitions
 

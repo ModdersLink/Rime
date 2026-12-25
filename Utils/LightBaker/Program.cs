@@ -17,6 +17,15 @@ using LightBaker;
 // mode=surface: points= holds pairs of position and normal, OUT gets for each red, green, blue of the sky's 4 inputs, the sun steps and the lamps.
 // mode=trace: points= holds pairs of origin and direction, OUT gets position, normal, placement and distance of each hit, and OUT.txt the placements.
 
+// Standard error gets only the reason of a failure
+AppDomain.CurrentDomain.UnhandledException += (_, p_Event) =>
+{
+    var s_Error = (Exception)p_Event.ExceptionObject;
+    Console.WriteLine(s_Error);
+    Console.Error.WriteLine((s_Error is AggregateException s_Errors ? s_Errors.Flatten().InnerExceptions[0] : s_Error).Message);
+    Environment.Exit(1);
+};
+
 var s_Options = args.Skip(2).Select(p_Argument => p_Argument.Split('=', 2)).ToDictionary(p_Pair => p_Pair[0], p_Pair => p_Pair[1]);
 string[] s_Known = ["mode", "rays", "bounces", "threads", "device", "required", "points"];
 if (s_Options.Keys.Except(s_Known).FirstOrDefault() is { } s_Unknown)
