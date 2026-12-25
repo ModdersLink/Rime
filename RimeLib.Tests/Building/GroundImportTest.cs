@@ -40,20 +40,12 @@ public class GroundImportTest
     [InlineData("Desert_Plant", true, 0.1f, "mp_subway_grass_02_mesh")]
     [InlineData("Desert_Plant", true, 0.8f, "mp_subway_grass_01_mesh")]
     [InlineData("Snow_Grass", true, 0.8f, "mp_subway_grass_01_mesh")]
-    [InlineData("Wild_Grass", false, 0.8f, "mp_012_desertgrass_01_mesh")]
+    [InlineData("Wild_Grass", false, 0.8f, "mp_012_deadgrass_01_mesh")]
     [InlineData("Fern", false, 0.8f, "mp_012_desertbush_01_mesh")]
     [InlineData("Brick_Pile", true, 0.1f, "mp_012_desertrock_03_mesh")]
     [InlineData("Paper", true, 0.1f, null)]
     public void WhatIsGreyInTheSourceTakesTheColourOfTheGround(string p_Name, bool p_IsGroundColored, float p_Height, string? p_Mesh) =>
-        Assert.Equal(p_Mesh, GroundImport.For(new ImportedGrowth(p_Name, 1, 0, 1, 1, 1) { IsGroundColored = p_IsGroundColored, Height = p_Height }, Vector3.One)?.Mesh.Split('/')[^1]);
-
-    [Theory]
-    // Green grass on green and on red ground, and dry grass.
-    [InlineData(0.04f, 0.06f, 0.02f, 0.05f, 0.08f, 0.03f, "mp_subway_grass_01_mesh")]
-    [InlineData(0.04f, 0.06f, 0.02f, 0.2f, 0.05f, 0.03f, "mp_012_desertgrass_01_mesh")]
-    [InlineData(0.25f, 0.21f, 0.13f, 0.05f, 0.08f, 0.03f, "mp_012_desertgrass_01_mesh")]
-    public void GrassIsOfTheKindWithTheNearerHue(float p_Red, float p_Green, float p_Blue, float p_GroundRed, float p_GroundGreen, float p_GroundBlue, string p_Mesh) =>
-        Assert.EndsWith(p_Mesh, GroundImport.For(new ImportedGrowth("Wild_Grass", 1, 0, 1, 1, 1) { Color = new Vector3(p_Red, p_Green, p_Blue) }, new Vector3(p_GroundRed, p_GroundGreen, p_GroundBlue))!.Mesh);
+        Assert.Equal(p_Mesh, GroundImport.For(new ImportedGrowth(p_Name, 1, 0, 1, 1, 1) { IsGroundColored = p_IsGroundColored, Height = p_Height })?.Mesh.Split('/')[^1]);
 
     [Fact]
     public void ALayerWithPlantsOfItsOwnGetsAKindThatIsFree()

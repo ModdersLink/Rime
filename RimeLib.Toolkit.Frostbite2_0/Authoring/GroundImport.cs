@@ -71,8 +71,11 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
         public bool IsStone => this == s_Stone;
     }
 
-    /// <summary>The grass that the template spreads. Its shader takes only the brightness from the texture and makes it yellow.</summary>
-    static readonly StandIn s_Grass = new(c_Scattered + "meshes/mp_012_desertgrass_01_mesh", 0.39f, 1, c_Scattered + "textures/mp_012_desertgrass_01", (p_Texture, _) => Squared(p_Texture.Y * new Vector3(1.579f, 1.439f, 1.129f)), true);
+    /// <summary>The grass that the template spreads. It is not used itself, as its shader makes any texture yellow.</summary>
+    const string c_TemplateGrass = c_Scattered + "meshes/mp_012_desertgrass_01_mesh";
+
+    /// <summary>Another grass of the template, whose shader shows the texture as it is.</summary>
+    static readonly StandIn s_Grass = new(c_Scattered + "meshes/mp_012_deadgrass_01_mesh", 0.41f, 1.25f, c_Scattered + "textures/mp_012_deadgrass_01", (p_Texture, _) => Squared(p_Texture));
 
     /// <summary>The bush that the template spreads, which takes some of its colour from the ground below.</summary>
     static readonly StandIn s_Bush = new(c_Scattered + "meshes/mp_012_desertbush_01_mesh", 0.48f, 0.3f, c_Scattered + "textures/mp_012_desertbush_01",
@@ -172,9 +175,9 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
         Replace(Main(p_K => p_K == GroundKind.Grass) is >= 0 and var s_GrassLayer ? s_GrassLayer : s_BaseLayer, c_Shrub);
         var s_Rock = Replace(Main(p_K => p_K == GroundKind.Rock), c_Rock);
         var s_Mains = s_Layers.Select(p_L => (p_L.Layer, Main: Main(p_K => p_K == p_L.Kind))).Prepend((Layer: 0, Main: s_BaseLayer)).Where(p_L => p_L.Main >= 0 && s_Fertile.Contains(p_L.Layer)).ToList();
-        var s_Growing = s_Mains.Select(p_L => (p_L.Layer, Growth: Growth(p_Cover.Layers[p_L.Main], s_Colors[p_L.Main]))).Where(p_L => p_L.Growth.Count > 0)
+        var s_Growing = s_Mains.Select(p_L => (p_L.Layer, Growth: Growth(p_Cover.Layers[p_L.Main]))).Where(p_L => p_L.Growth.Count > 0)
             .ToDictionary(p_L => p_L.Layer, p_L => (IReadOnlyList<TerrainGrowth>)p_L.Growth);
-        foreach (var (i, s_Layer) in p_Cover.Layers.Index().Where(p_L => s_Mains.All(p_M => p_M.Main != p_L.Index) && p_L.Item.Growth.Any(p_G => For(p_G, s_Colors[p_L.Index]) != null)))
+        foreach (var (i, s_Layer) in p_Cover.Layers.Index().Where(p_L => s_Mains.All(p_M => p_M.Main != p_L.Index) && p_L.Item.Growth.Any(p_G => For(p_G) != null)))
         {
             // The layers that become one have one mask, so what grows on the most used is on all of them.
             var s_Same = s_Mains.Where(p_M => p_Cover.Layers[p_M.Main].Kind == s_Layer.Kind).Select(p_M => p_Cover.Layers[p_M.Main].Name).FirstOrDefault();
@@ -254,11 +257,7 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
             s_Rows[z] = s_Row;
         });
 
-        var s_Grown = p_Cover.Layers.Select(p_L =>
-        {
-            var s_Ground = Mean(p_Level.Texture(p_L.Texture));
-            return s_StandIns.Select(p_S => System.Math.Min(p_L.Growth.Where(p_G => For(p_G, s_Ground) == p_S).Sum(p_G => p_G.Density), p_S.Density)).ToArray();
-        }).ToArray();
+        var s_Grown = p_Cover.Layers.Select(p_L => s_StandIns.Select(p_S => System.Math.Min(p_L.Growth.Where(p_G => For(p_G) == p_S).Sum(p_G => p_G.Density), p_S.Density)).ToArray()).ToArray();
         return Kinds(p_Cover.Layers.Select(p_L => p_L.Kind).ToArray(), p_Cover.Layers.Select((_, i) => s_Rows.Sum(p_Row => p_Row[i])).ToArray(), s_Grown);
     }
 
@@ -288,12 +287,12 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
     }
 
     /// <summary>Each kind of what grows on a layer as one mesh, as large as the most frequent one.</summary>
-    List<TerrainGrowth> Growth(ImportedLayer p_Layer, Vector3 p_Ground)
+    List<TerrainGrowth> Growth(ImportedLayer p_Layer)
     {
         var s_Result = new List<TerrainGrowth>();
         foreach (var s_StandIn in s_StandIns)
         {
-            var s_Kind = p_Layer.Growth.Where(p_G => For(p_G, p_Ground) == s_StandIn).OrderByDescending(p_G => p_G.Density).ToList();
+            var s_Kind = p_Layer.Growth.Where(p_G => For(p_G) == s_StandIn).OrderByDescending(p_G => p_G.Density).ToList();
             if (s_Kind.Count == 0)
                 continue;
 
@@ -302,7 +301,7 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
             var s_Scale = (s_StandIn.IsStone ? 1 : s_Main.Height) / s_StandIn.Size;
             s_Result.Add(new TerrainGrowth(s_StandIn.Mesh, System.Math.Min(s_Kind.Sum(p_G => p_G.Density), s_StandIn.Density), s_Main.MinMask, s_Main.MaxMask, s_Main.MinSize * s_Scale, s_Main.MaxSize * s_Scale)
             {
-                Like = s_StandIn.Mesh.StartsWith(c_Blades, StringComparison.Ordinal) ? s_Grass.Mesh : null,
+                Like = s_StandIn == s_Grass || s_StandIn.Mesh.StartsWith(c_Blades, StringComparison.Ordinal) ? c_TemplateGrass : null,
             });
         }
 
@@ -311,22 +310,14 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
         return s_Result;
     }
 
-    /// <summary>
-    /// The mesh for one of the source, by its name, its colour and its height. The hue of both kinds of grass is fixed: it is
-    /// that of the template, or that of the ground.
-    /// </summary>
-    internal static StandIn? For(ImportedGrowth p_Growth, Vector3 p_Ground)
+    /// <summary>The mesh for one of the source, by its name, its colour and its height.</summary>
+    internal static StandIn? For(ImportedGrowth p_Growth)
     {
         // Between the heights of the two meshes of blades, for their sides.
         const float c_Low = 0.43f;
         bool Is(string[] p_Words) => p_Words.Any(p_W => p_Growth.Name.Contains(p_W, StringComparison.OrdinalIgnoreCase));
         var s_Grown = Is(s_GrassWords) ? s_Grass : Is(s_PlantWords) ? s_Bush : null;
-        if (s_Grown == null)
-            return Is(s_StoneWords) ? s_Stone : null;
-
-        var s_IsGrounds = s_Grown == s_Grass && p_Growth.Color is { } s_Color
-            ? ColorHue.Spread([s_Color], p_Ground) < ColorHue.Spread([s_Color], s_Grass.Color(Vector3.One, p_Ground)) : p_Growth.IsGroundColored;
-        return !s_IsGrounds ? s_Grown : p_Growth.Height < c_Low ? s_LowBlades : s_HighBlades;
+        return s_Grown == null ? Is(s_StoneWords) ? s_Stone : null : !p_Growth.IsGroundColored ? s_Grown : p_Growth.Height < c_Low ? s_LowBlades : s_HighBlades;
     }
 
     /// <summary>Gives the textures of what is spread the brightness that it has in the source, and the bush and the stones its colour too.</summary>
@@ -335,7 +326,7 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
     {
         foreach (var s_StandIn in s_StandIns.DistinctBy(p_S => p_S.Texture))
         {
-            var (s_Grown, s_Ground) = p_Layers.Select(p_L => (Growth: p_L.Layer.Growth.Where(p_G => For(p_G, p_L.Color)?.Texture == s_StandIn.Texture).MaxBy(p_G => p_G.Density), p_L.Color)).FirstOrDefault(p_L => p_L.Growth != null);
+            var (s_Grown, s_Ground) = p_Layers.Select(p_L => (Growth: p_L.Layer.Growth.Where(p_G => For(p_G)?.Texture == s_StandIn.Texture).MaxBy(p_G => p_G.Density), p_L.Color)).FirstOrDefault(p_L => p_L.Growth != null);
             if (s_Grown?.Color is not { } s_Target)
                 continue;
 
