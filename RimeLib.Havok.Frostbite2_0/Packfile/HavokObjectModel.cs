@@ -56,7 +56,9 @@ public class HavokObjectModel : IHavokObjectModel
 
     public byte[] WriteVehicle(byte[] p_Base, IReadOnlyList<hkpCollisionShape> p_Body, IReadOnlyList<hkpVehiclePart> p_Parts)
     {
-        var s_Physics = HavokPhysicsData.CreateParts(HkPhysicsBuilder.BuildVehicle(p_Body, p_Parts.Select(p_P => p_P.Shape).ToList()),
+        // The entity's rigid bodies take the two by their order, and BF3's vehicles have either first. Only the parts have triangles.
+        var s_PartsFirst = Leaves(p_Base).Any(p_L => p_L is { Root: 0, Kind: "mesh" });
+        var s_Physics = HavokPhysicsData.CreateParts(HkPhysicsBuilder.BuildVehicle(p_Body, p_Parts.Select(p_P => p_P.Shape).ToList(), s_PartsFirst),
             p_Parts.Select(p_P => new Vector4(p_P.Place, 0)).ToList(), p_Parts.Select(p_P => new HavokAabb(new Vector4(p_P.Min, 0), new Vector4(p_P.Max, 0))).ToList(),
             p_Parts.Select(p_P => p_P.Material), new HavokPhysicsData(new RimeReader(new MemoryStream(p_Base))));
         if (!s_Physics.Serialize(out var s_Data))

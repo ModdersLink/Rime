@@ -48,7 +48,7 @@ namespace RimeLib.Havok
 
         /// <summary>
         /// The physics resource of a vehicle: what it drives and collides with, and its parts in the order of their numbers.
-        /// The physical materials are those of the base.
+        /// The physical materials and the order of the two are those of the base.
         /// </summary>
         byte[] WriteVehicle(byte[] p_Base, System.Collections.Generic.IReadOnlyList<hkpCollisionShape> p_Body, System.Collections.Generic.IReadOnlyList<hkpVehiclePart> p_Parts);
 

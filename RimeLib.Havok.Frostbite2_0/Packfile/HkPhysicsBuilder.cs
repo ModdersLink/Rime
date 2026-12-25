@@ -86,10 +86,13 @@ public static class HkPhysicsBuilder
     /// The objects of a vehicle: what it drives and collides with, in the space of the vehicle, and a list with the
     /// shape of each part at its index for bullets, in the space of the part.
     /// </summary>
-    public static HkRootLevelContainer BuildVehicle(IReadOnlyList<hkpCollisionShape> p_Body, IReadOnlyList<hkpCollisionShape> p_Parts) => new()
+    /// <param name="p_PartsFirst">Whether the list is the first of the two.</param>
+    public static HkRootLevelContainer BuildVehicle(IReadOnlyList<hkpCollisionShape> p_Body, IReadOnlyList<hkpCollisionShape> p_Parts, bool p_PartsFirst)
     {
-        NamedVariants = [PhysicsContainer(BuildRoot(p_Body), PartList(p_Parts.Select((p_Shape, i) => WithUserData(BuildRoot([p_Shape]), (ulong)i)).ToList()))],
-    };
+        var s_Body = BuildRoot(p_Body);
+        var s_Parts = PartList(p_Parts.Select((p_Shape, i) => WithUserData(BuildRoot([p_Shape]), (ulong)i)).ToList());
+        return new HkRootLevelContainer { NamedVariants = [p_PartsFirst ? PhysicsContainer(s_Parts, s_Body) : PhysicsContainer(s_Body, s_Parts)] };
+    }
 
     /// <summary>The list of a debris cluster's parts, with no MOPP over it however many they are.</summary>
     public static HkpListShape PartList(List<HkpShape> p_Parts) => p_Parts.Count <= c_ListCapacity
