@@ -76,7 +76,7 @@ It walks the content once before anything is converted: the main bundle comes fi
 | Sounds, voices, animations, skeletons | What the template's `LevelData` names |
 | Weapon shaders | The variation databases in the template's main bundle that are not the level's |
 | UI and settings bundles | The template's bundles named `<template>_*` |
-| Loading music and picture | What the source's `UILevelDescriptionComponent` and `LevelLoadData` name; the template's if there is none |
+| Loading music and picture | What the source's `UILevelDescriptionComponent` and `LevelLoadData` name; the template's if there is none. The game takes the names from the list of levels, so the mod's script puts them there |
 | Minimap | The `Minimap2DEntityData` that is not a patch |
 | Vehicles of a mode of flags | BF3's own that are most like the source's, with how a soldier sits in them from the levels that have them. A player can deploy straight into those of a team while they stand at their spawn; they have no team until someone is in them. One that BF3 has no like of, such as a jet bomber or a rocket artillery truck, is left out; the lines `VEHICLE no` of the log name them |
 | Left out | Asset types BF3 has its own of, such as weapons, soldiers and vehicles, and the lighting of other levels. The `leave_out` line of the list shows them |

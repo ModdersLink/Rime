@@ -79,6 +79,7 @@ namespace RimeLib.Cmd
             foreach (var s_Bundle in s_Port.Bundles.Where(p_B => m_Source.Has(s_Folder + p_B.Name.ToLowerInvariant())))
                 s_Bundle.Skip = m_Source.Levels.SubWorlds(m_Source.Open(s_Folder + s_Bundle.Name.ToLowerInvariant())).Select(p_W => p_W.Bundle.ToLowerInvariant()).Union(s_Bundle.Skip).ToList();
             ReadTerrain(s_Port, s_Folder);
+            s_Port.TemplateLoading = new(s_Theirs.LoadingMusic, s_Theirs.LoadingPictures.Select(p_P => p_P.Picture).FirstOrDefault());
             ReadLoadingMusic(s_Port, s_Ours.LoadingMusic?.ToLowerInvariant(), s_Theirs.LoadingMusic?.ToLowerInvariant());
             ReadLoadingPicture(s_Port, s_Ours.LoadingPictures.OrderBy(p_P => p_Mode.Equals(p_P.Mode, StringComparison.OrdinalIgnoreCase) ? 0 : 1).Select(p_P => p_P.Picture.ToLowerInvariant()),
                 s_Theirs.LoadingPictures.Select(p_P => p_P.Picture.ToLowerInvariant()).FirstOrDefault());

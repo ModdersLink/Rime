@@ -157,6 +157,20 @@ public class LevelPortReaderTest
         }
     }
 
+    /// <summary>The names in the list are those the loading bundles have, which is the template's where nothing of the source's took its place.</summary>
+    [Fact]
+    public void NamesWhatTheLoadingBundlesHave()
+    {
+        var s_Port = Read();
+        s_Port.TemplateLoading = new("Sound/Dock", "UI/Dock");
+        (s_Port.LoadingMusic, s_Port.LoadingPicture) = (null, null);
+        Assert.Equal(new("Sound/Dock", "UI/Dock"), s_Port.Loading);
+
+        s_Port.LoadingMusic = new() { Bundle = "loading_music", Convert = "sound/yard_wave", Configuration = ("sound/yard", "sound/dock") };
+        s_Port.LoadingPicture = new() { Bundle = "uiloadingmp", Convert = "levels/mp/mp_yard/ui/yard", Move = true };
+        Assert.Equal(new("sound/yard", s_Port.Target[..(s_Port.Target.LastIndexOf('/') + 1)] + "ui/yard"), s_Port.Loading);
+    }
+
     [Fact]
     public void TakesFromTheTemplateWhatItNames()
     {

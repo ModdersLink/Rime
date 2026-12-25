@@ -39,7 +39,7 @@ local function List(p_Report)
 	for _, l_Mode in ipairs(MODES) do
 		s_Own.categories[1].mode:add(l_Mode)
 	end
-	pcall(function() s_Own.description.name = TITLE end)
+	pcall(function() s_Own.description.name = TITLE end)@LOADING@
 	p_Report:MakeWritable()
 	p_Report.builtLevels:add(s_Own)
 	Log('listed as level ' .. #p_Report.builtLevels)

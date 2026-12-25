@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -6,6 +7,7 @@ using RimeLib.Cmd.Commands.BundleBuilding;
 using RimeLib.Cmd.Commands.SbBuilding;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
+using RimeLib.Toolkit.Building;
 using BuildBundleContent = RimeLib.Cmd.Commands.BundleBuilding.BuildCommand;
 using BuildSuperbundle = RimeLib.Cmd.Commands.SbBuilding.BuildCommand;
 using RemoveBundleChunk = RimeLib.Cmd.Commands.BundleBuilding.RemoveChunkCommand;
@@ -52,6 +54,15 @@ namespace RimeLib.Cmd
         public List<ModePort> Modes { get; set; } = new();
         public LoadingPort? LoadingMusic { get; set; }
         public LoadingPort? LoadingPicture { get; set; }
+
+        /// <summary>The names of the music and picture that the template's description has, which its loading bundles hold.</summary>
+        public LoadingScreen TemplateLoading { get; set; } = new(null, null);
+
+        /// <summary>The names the level's own loading bundles have them by, for its entry in the game's list.</summary>
+        public LoadingScreen Loading => new(LoadingMusic?.Configuration?.Source ?? TemplateLoading.Music, LoadingPicture is { } s_Picture ? Moved(s_Picture) : TemplateLoading.Picture);
+
+        private string Moved(LoadingPort p_Loading) => p_Loading.Move && p_Loading.Convert.StartsWith(Folder(Source), StringComparison.OrdinalIgnoreCase)
+            ? Folder(Target) + p_Loading.Convert[Folder(Source).Length..] : p_Loading.Convert;
 
         /// <summary>The template's bundles to take as they are, by how their names end.</summary>
         public List<string> Clone { get; set; } = new();

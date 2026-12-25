@@ -248,6 +248,19 @@ public sealed class SplitOutputTest : IDisposable
             Assert.Equal(Noise(60_000, i), s_Mounter.ReadChunk(Id(i, true)));
     }
 
+    /// <summary>The game takes the names of the loading screen's music and picture from the list.</summary>
+    [Fact]
+    public void AModListsWhatItsLoadingScreenHas()
+    {
+        new LevelMod("Yard", "Levels/Yard/Yard", "YARD", ["ConquestLarge0"], [c_Level], Loading: new("sound/yard/music", "Levels/Yard/ui/loading")).Write(m_Folder);
+        var s_Script = File.ReadAllText(Path.Join(m_Folder, "ext/Shared/__init__.lua"));
+        Assert.Contains("\n\t\t\ts_Screen.loadingMusicPath = 'sound/yard/music'\n\t\t\ts_Screen.loadingImagePath = 'Levels/Yard/ui/loading'\n", s_Script);
+        Assert.Contains("TITLE end)\n\tfor l_Index", s_Script);
+
+        new LevelMod("Yard", "Levels/Yard/Yard", "YARD", ["ConquestLarge0"], [c_Level], Loading: new("sound/yard/music", null)).Write(m_Folder);
+        Assert.DoesNotContain("loadingImagePath", File.ReadAllText(Path.Join(m_Folder, "ext/Shared/__init__.lua")));
+    }
+
     [Fact]
     public void AModListsAndMountsEverySuperbundle()
     {
@@ -262,6 +275,7 @@ public sealed class SplitOutputTest : IDisposable
         Assert.Contains("'Chunks2', 'Levels/Yard/Yard_2', 'Chunks/Yard', 'Chunks/Yard_2' }", s_Script);
         Assert.Contains("'THE BOSS\\' YARD'", s_Script);
         Assert.DoesNotContain("@", s_Script);
+        Assert.DoesNotContain("loading", s_Script);
         Assert.Throws<BuildException>(() => new LevelMod("../x", "Levels/Yard/Yard", "", [], []).Write(m_Folder));
     }
 
