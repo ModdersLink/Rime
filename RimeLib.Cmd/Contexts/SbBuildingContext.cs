@@ -242,6 +242,9 @@ namespace RimeLib.Cmd.Contexts
         /// <summary>The states each shader carried over draws in, by its name in the target.</summary>
         internal Dictionary<string, IReadOnlySet<RimeLib.Shader.CarriedState>> CarriedStates { get; } = new();
 
+        /// <summary>Those carried over only to draw what the terrain scatters: other meshes are drawn with a translation beside it.</summary>
+        internal HashSet<string> ScatteringShaders { get; } = new();
+
         /// <summary>The vertex declarations of those states, by hash.</summary>
         internal Dictionary<uint, byte[]> CarriedDeclarations { get; } = new();
 

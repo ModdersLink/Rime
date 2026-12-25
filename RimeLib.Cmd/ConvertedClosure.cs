@@ -1630,6 +1630,8 @@ namespace RimeLib.Cmd
                     }
 
                     m_Sb.CarriedStates[s_Shader.Name] = s_States;
+                    if (s_Scattering.Contains(s_Shader.Shader))
+                        m_Sb.ScatteringShaders.Add(s_Shader.Name);
                     s_Drawing.Add((s_Shader.SourceName, s_Shader.Name));
                     p_Log.WriteLine($"CARRIED {s_Shader.SourceName}: its own shaders, in {s_States.Count} state(s)");
                 }
@@ -1640,8 +1642,8 @@ namespace RimeLib.Cmd
                     m_Sb.CarriedShaders.Add(new(s_Database.Name, m_Mounter, m_Move, s_Drawing, s_Result.Database));
             }
 
-            foreach (var s_Shader in s_Wanted.Where(p_S => m_Sb.CarriedStates.ContainsKey(p_S.Name)))
-                s_Carried.Add(s_Shader.Shader);
+            var s_Drawn = p_Subsets.Where(p_S => !IsScattered(p_S)).Select(p_S => p_S.Shader).ToHashSet();
+            s_Carried.UnionWith(DrawnCarried(s_Wanted.Select(p_S => (p_S.Shader, p_S.Name)), m_Sb.CarriedStates.Keys, m_Sb.ScatteringShaders, s_Drawn));
 
             // A subset in a layout its shader has no solution for is repacked to the closest it has one for.
             var s_Names = s_Wanted.ToDictionary(p_S => p_S.Shader, p_S => p_S.Name);
@@ -1686,6 +1688,17 @@ namespace RimeLib.Cmd
 
             return s_Carried;
         }
+
+        /// <summary>
+        /// The shaders of a bundle that are drawn as carried over. One carried over for what the terrain scatters has no
+        /// solutions for other meshes: a bundle that has such, as one after it can, is given a translation of it as well.
+        /// </summary>
+        /// <param name="p_Carried">The names of those carried over, by any bundle.</param>
+        /// <param name="p_Scattering">The names of those of them that are only for what the terrain scatters.</param>
+        /// <param name="p_Drawn">The shaders of the bundle's meshes that the terrain does not scatter.</param>
+        internal static IEnumerable<InstanceRef> DrawnCarried(IEnumerable<(InstanceRef Shader, string Name)> p_Shaders, IReadOnlyCollection<string> p_Carried,
+            IReadOnlySet<string> p_Scattering, IReadOnlySet<InstanceRef> p_Drawn) =>
+            p_Shaders.Where(p_S => p_Carried.Contains(p_S.Name) && !(p_Scattering.Contains(p_S.Name) && p_Drawn.Contains(p_S.Shader))).Select(p_S => p_S.Shader);
 
         /// <summary>
         /// The reflection the source level's skies give its shaders: the cube most of them name, with that sky's
