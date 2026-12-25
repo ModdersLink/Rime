@@ -264,7 +264,12 @@ namespace RimeLib.Cmd
                 var (s_Name, s_Like) = (Moved(s_Mode.Name), s_Mode.Template.ToLowerInvariant());
                 yield return new BuildBundleCommand { Bundle = "Win32/" + s_Name };
                 yield return new AddDependencyBundleCommand { Name = s_Main };
-                yield return new ReferenceConvertedPartitionCommand { Name = List(s_Mode.Layers.Select(p_L => s_SourceFolder + p_L)), Id = SourceGame, SkipPrefixes = List(s_Mode.Skip.Prepend(s_Radiosity)), MoveNames = s_Moves, Top = Top };
+                yield return new ReferenceConvertedPartitionCommand
+                {
+                    Name = List(s_Mode.Layers.Select(p_L => s_SourceFolder + p_L)), Id = SourceGame, SkipPrefixes = List(s_Mode.Skip.Prepend(s_Radiosity)), MoveNames = s_Moves, Top = Top,
+                    // How it draws what only it places.
+                    Variations = $"{s_SourceFolder}{s_Mode.Mode.ToLowerInvariant()}/meshvariationdb_win32",
+                };
                 foreach (var s_Setup in s_Mode.Setups)
                     yield return Own(s_Setup);
                 yield return Own(s_Like + "/meshvariationdb_win32");

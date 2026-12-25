@@ -88,6 +88,9 @@ namespace RimeLib.Cmd
         /// <summary>Further names to move beside the level's, which what converts the level's own shaders and terrain goes by.</summary>
         public IReadOnlyList<(string From, string To)> MoreMoves { get; set; } = [];
 
+        /// <summary>Mesh variation databases to take the entries of the meshes converted from; what else they list is not wanted by it.</summary>
+        public IReadOnlyList<string> Variations { get; set; } = [];
+
         /// <summary>Where to write each converted partition as JSON, if anywhere.</summary>
         public DirectoryInfo? Dump { get; set; }
 
@@ -153,8 +156,20 @@ namespace RimeLib.Cmd
             m_Sb.SharedConversionBundle ??= m_Context.BundleName;
             var s_Shares = SharesConversions;
             var s_Conversion = PartitionConversion.Between(m_Mounter.GetEngineType(), m_Sb.EngineType);
-            while (s_Next.Count > 0)
+            var s_Databases = new Queue<string>(Variations);
+            while (s_Next.Count > 0 || s_Databases.Count > 0)
             {
+                // Once all meshes are known.
+                if (s_Next.Count == 0)
+                {
+                    var s_Name = s_Databases.Dequeue().ToLowerInvariant();
+                    if (s_Seen.Add(s_Name) && VariationsOf(s_Name, s_Parsed.Values.Concat(s_Earlier.Values)) is { } s_Database)
+                    {
+                        s_Parsed[s_Name] = s_Database;
+                        s_Next.AddRange(m_Scanner.PartitionNames(s_Database, m_Scanner.ScanPartitionGuids(s_Database, _ => false)));
+                    }
+                }
+
                 var s_Names = s_Next.Where(p_N => s_Seen.Add(p_N) && !s_Earlier.ContainsKey(p_N)).ToList();
                 s_Next.Clear();
 
@@ -378,6 +393,20 @@ namespace RimeLib.Cmd
 
         private bool LeavesOut(string p_Name) => m_SkipPrefixes.Any(p_P => p_Name.StartsWith(p_P, StringComparison.OrdinalIgnoreCase))
             && !m_KeepPrefixes.Any(p_P => p_Name.StartsWith(p_P, StringComparison.OrdinalIgnoreCase));
+
+        /// <summary>A mesh variation database with only the entries of the given meshes; null when it has none.</summary>
+        private DatabasePartitionBase? VariationsOf(string p_Name, IEnumerable<DatabasePartitionBase> p_Meshes)
+        {
+            if (!m_Mounter.TryGetPartition(p_Name, out var s_Mounted) || !EngineInterfaceRegistry.IsSupported<IMeshVariationRules>(m_Mounter.GetEngineType()))
+                return null;
+
+            var s_Rules = EngineInterfaceRegistry.Create<IMeshVariationRules>(m_Mounter.GetEngineType());
+            var s_Held = p_Meshes.Select(p_P => p_P.PartitionGuid).ToHashSet();
+            var s_Database = m_Reader.FromPartitionObject(p_Name, s_Mounted.FirstVariant);
+            var s_Entries = s_Rules.ReadEntries(s_Database).Where(p_E => !p_E.Mesh.IsNull() && s_Held.Contains(p_E.Mesh.PartitionGuid)).Select(p_E => p_E.Entry).ToList();
+            s_Rules.SetEntries(s_Database, s_Entries);
+            return s_Entries.Count > 0 ? s_Database : null;
+        }
 
         /// <summary>What a partition refers to; null for one that is left out or not mounted.</summary>
         private AssetReferenceScanner.References? Scan(string p_Name) =>

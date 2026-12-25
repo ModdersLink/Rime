@@ -28,6 +28,9 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
         [CommandArgument(Description = "A directory to write each converted partition to as JSON, by its name.", Optional = true)]
         public DirectoryInfo? Dump { get; set; }
 
+        [CommandArgument(Description = "Comma-separated mesh variation databases to add with the entries of the meshes converted so far.", Optional = true)]
+        public string? Variations { get; set; }
+
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
         {
             var s_Prefixes = string.IsNullOrWhiteSpace(SkipPrefixes)
@@ -52,6 +55,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
             s_Closure.MoreMoves = s_Moves.Skip(1).ToList();
             s_Closure.Dump = Dump;
+            s_Closure.Variations = (Variations ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             ConvertedClosure.Result s_Result;
             try
             {
