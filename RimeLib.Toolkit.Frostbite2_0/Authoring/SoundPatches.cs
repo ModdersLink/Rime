@@ -220,6 +220,9 @@ public class SoundPatches : ISoundPatches
         public bool WhenStopped { get; init; }
         public bool? FirstPerson { get; init; }
 
+        /// <summary>The number that the value has in the middle, with every parameter at zero.</summary>
+        public float Middle { get; init; }
+
         public Source With(Source p_Other) => this with { Events = Events.Union(p_Other.Events).ToHashSet(), Values = Values.Union(p_Other.Values).ToHashSet() };
     }
 
@@ -296,6 +299,20 @@ public class SoundPatches : ISoundPatches
             }
         }
 
+        /// <summary>
+        /// Plays a recording at its own pitch. A gun can play all recordings faster or slower than they are, and an engine
+        /// does so with its revs, which stays.
+        /// </summary>
+        float OwnPitch(SamplerNodeData p_Sampler) =>
+            Received("Fire") != null && Of(p_Sampler.Pitch).Middle is > 0 and var s_Pitch ? 1 / s_Pitch : 1;
+
+        /// <summary>
+        /// Whether the layer goes on as long as an engine runs or a horn is pressed, so that a recording without a loop repeats
+        /// as a whole. In a sound that receives the shots, one recording is one shot.
+        /// </summary>
+        bool GoesOn(GraphLayer p_Layer) =>
+            !p_Layer.Start.WhenStopped && Received(c_ShotFired) == null && p_Layer.Start.Events.All(p_E => p_E is "Start" or "Fire");
+
         public void Play(GraphLayer p_Layer, CtrRef<SoundWaveAsset> p_Wave, bool p_Loops)
         {
             if (p_Layer.Switcher != null)
@@ -306,14 +323,14 @@ public class SoundPatches : ISoundPatches
 
             var s_Sampler = p_Layer.Sampler;
             s_Sampler.Wave = p_Wave;
-            s_Sampler.BasePitch = 1;
+            s_Sampler.BasePitch = OwnPitch(s_Sampler);
             s_Sampler.ExternalWave = Constant(0);
             s_Sampler.Variation = Constant(0);
             s_Sampler.Offset = Constant(0);
             s_Sampler.Step = Constant(0);
             s_Sampler.EnableStep = Constant(0);
             s_Sampler.ShuffleSegments = false;
-            if (p_Loops || s_Sampler.Loop == LoopType.LtNone)
+            if (p_Loops || s_Sampler.Loop == LoopType.LtNone || GoesOn(p_Layer))
                 return;
 
             // An automatic weapon starts a loop with the trigger. A single recording has to start with every shot.
@@ -390,7 +407,7 @@ public class SoundPatches : ISoundPatches
         Source Of(AudioGraphNodePort p_Port)
         {
             if (!p_Port.IsConnected)
-                return new Source();
+                return new Source { Middle = p_Port.UnconnectedValue };
             if (m_Sources.TryGetValue(p_Port.ValueIndex, out var s_Known))
                 return s_Known;
 
@@ -427,7 +444,11 @@ public class SoundPatches : ISoundPatches
                     break;
 
                 case NumberGeneratorNodeData s_Number:
-                    Add(s_Number.Y, () => Value(c_Random));
+                    Add(s_Number.Y, () => Value(c_Random) with { Middle = (s_Number.Min + s_Number.Max) / 2 });
+                    break;
+
+                case LfoNodeData s_Oscillator:
+                    Add(s_Oscillator.Out, () => new Source { Middle = (s_Oscillator.Min + s_Oscillator.Max) / 2 });
                     break;
 
                 case WaveSwitcherNodeData { Wave.IsConnected: true } s_Waves:
@@ -465,11 +486,16 @@ public class SoundPatches : ISoundPatches
                     break;
 
                 case SimpleTransformNodeData s_Transform:
-                    Add(s_Transform.Z, () => Any([s_Transform.X, s_Transform.Y]));
+                    Add(s_Transform.Z, () => Any([s_Transform.X, s_Transform.Y]) with { Middle = s_Transform.Operation switch
+                    {
+                        SimpleTransformOperation.SimpleTransformOperation_Add => Of(s_Transform.X).Middle + Of(s_Transform.Y).Middle,
+                        SimpleTransformOperation.SimpleTransformOperation_Multiply => Of(s_Transform.X).Middle * Of(s_Transform.Y).Middle,
+                        _ => 0
+                    } });
                     break;
 
                 case ScaleClampNodeData s_Scale:
-                    Add(s_Scale.Out, () => Of(s_Scale.In));
+                    Add(s_Scale.Out, () => Of(s_Scale.In) with { Middle = Scaled(s_Scale) });
                     break;
 
                 case ParameterFilterLinearNodeData s_Filter:
@@ -524,6 +550,13 @@ public class SoundPatches : ISoundPatches
         {
             var s_Source = Of(p_Trigger);
             return Of(p_Value).Values.Contains(c_FirstPerson) ? s_Source with { FirstPerson = p_Case != 0 } : s_Source;
+        }
+
+        float Scaled(ScaleClampNodeData p_Scale)
+        {
+            var s_From = Of(p_Scale.InMin).Middle;
+            var s_Part = float.Clamp((Of(p_Scale.In).Middle - s_From) / (Of(p_Scale.InMax).Middle - s_From), 0, 1);
+            return float.Lerp(Of(p_Scale.OutMin).Middle, Of(p_Scale.OutMax).Middle, s_Part);
         }
 
         Source Any(IEnumerable<AudioGraphNodePort> p_Ports) => p_Ports.Select(Of).Aggregate((p_A, p_B) => p_A.With(p_B));

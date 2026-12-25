@@ -78,13 +78,12 @@ public class AssetPartitions : IAssetPartitions
         var s_Physics = Get<PhysicsEntityData>(p_Mounter, s_Entity.PhysicsData, p_Name, "physics").Instance;
         CtrRefBase s_Collision = s_Physics.ScaledAssets.Count > 0 ? s_Physics.ScaledAssets[0] : s_Physics.Asset;
 
-        var s_Levels = s_Partition.Variants.Where(p_V => p_Target.Bundles.Any(p_V.IsInBundle)).Select(p_V => p_V.GetContainedSuperbundle()).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        if (s_Levels.Count == 0)
+        var s_Bundles = AssetIds.BundlesWith(s_Partition, p_Target.Bundles);
+        if (s_Bundles.Count == 0)
             throw new BuildException(BuildError.DependencyMissing, $"{p_Name} is not in the target bundles {string.Join(", ", p_Target.Bundles)}.", Field: "vehicle.base");
         return (Get<HavokAsset>(p_Mounter, s_Collision, p_Name, "collision").Instance.Name,
             LodGroup(p_Mounter, p_Target, Get<MeshLodGroup>(p_Mounter, s_Mesh.LodGroup, p_Name, "level of detail").Partition, "level of detail of the stock vehicle"),
-            s_Partition.Variants.Where(p_V => s_Levels.Contains(p_V.GetContainedSuperbundle())).Select(p_V => p_V.GetContainedBundle()).OfType<string>()
-                .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal).ToList());
+            s_Bundles);
     }
 
     static BuildException MissingInVehicle(string p_Name, string p_What) =>

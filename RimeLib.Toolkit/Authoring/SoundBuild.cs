@@ -32,8 +32,14 @@ public sealed record SoundWave(string Name, Guid Partition, double Seconds);
 
 public sealed class SoundRequest
 {
-    /// <summary>The superbundle to build, including the platform.</summary>
+    /// <summary>
+    /// The superbundle to build, including the platform. When only the bundles of game modes have a sound, the superbundle
+    /// gets another name, see <see cref="AssetIds.BundleBeside"/>.
+    /// </summary>
     public string? Superbundle { get; set; }
+
+    /// <summary>The loaded bundles of the level, first its own.</summary>
+    public string[]? Bundles { get; set; }
 
     /// <summary>The folder of stored files. The server sets it.</summary>
     public string? Folder { get; set; }
@@ -99,7 +105,8 @@ public static class SoundBuild
             throw new BuildException(BuildError.InvalidInput, "There are no sounds to build.", Field: "sounds");
 
         var s_Patches = Patches(p_Mounter);
-        var s_Bundle = BundleBuilder.Create(p_Request.Superbundle);
+        var s_Superbundle = Name(p_Mounter, p_Request, p_Request.Superbundle);
+        var s_Bundle = BundleBuilder.Create(s_Superbundle);
         var s_Chunks = new Dictionary<Guid, ChunkData>();
         var s_Sounds = new List<AssetReference>();
         var s_Recordings = new Dictionary<string, (string Id, Recording Recording)>();
@@ -117,13 +124,41 @@ public static class SoundBuild
         }
 
         // The engine fetches a recording by its chunk's id from the superbundle.
-        var s_Builder = SuperbundleBuilder.Create(p_Mounter.GetEngineType(), p_Request.Superbundle).WithBundle(s_Bundle.Build());
+        var s_Builder = SuperbundleBuilder.Create(p_Mounter.GetEngineType(), s_Superbundle).WithBundle(s_Bundle.Build());
         foreach (var s_Chunk in s_Chunks.Values)
             s_Builder.WithChunk(s_Chunk);
 
-        var s_Warnings = SuperbundleOutput.Write(s_Builder, p_Output, p_Request.Superbundle);
-        return new SoundBundleReport(p_Request.Superbundle, s_Sounds, s_Chunks.Values.Sum(p_C => (long)p_C.Data.Length),
-            [p_Request.Superbundle + ".sb", p_Request.Superbundle + ".toc"], s_Warnings);
+        var s_Warnings = SuperbundleOutput.Write(s_Builder, p_Output, s_Superbundle);
+        return new SoundBundleReport(s_Superbundle, s_Sounds, s_Chunks.Values.Sum(p_C => (long)p_C.Data.Length),
+            [s_Superbundle + ".sb", s_Superbundle + ".toc"], s_Warnings);
+    }
+
+    /// <summary>
+    /// The copies refer to recordings of the game. When only game modes have these, they are found in the compartment of
+    /// such a mode alone.
+    /// </summary>
+    static string Name(IEngineMounter p_Mounter, SoundRequest p_Request, string p_Superbundle)
+    {
+        if (p_Request.Bundles is not { Length: > 0 } s_Target)
+            return p_Superbundle;
+
+        var s_Used = p_Request.Sounds!.SelectMany(p_S => (p_S.Layers ?? []).Select(p_L => p_L.Wave).OfType<string>().Append(p_S.Sound!));
+        IReadOnlyList<string>? s_Common = null;
+        foreach (var s_Id in s_Used.Distinct())
+        {
+            if (!p_Mounter.TryGetPartitionByGuid(AssetIds.Reference(Id(s_Id, "sounds")), out _, out var s_Partition))
+                continue;
+
+            var s_With = AssetIds.BundlesWith(s_Partition, s_Target);
+            if (s_With.Count > 0 && !s_With.Contains(s_Target[0], StringComparer.OrdinalIgnoreCase))
+                s_Common = s_Common == null ? s_With : s_Common.Intersect(s_With, StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        if (s_Common == null)
+            return p_Superbundle;
+        if (s_Common.Count == 0)
+            throw new BuildException(BuildError.InvalidInput, "No game mode of this level has all of these sounds.", Field: "sounds");
+        return AssetIds.BundleBeside(s_Common, p_Superbundle.Split('/', '_')[^1]);
     }
 
     /// <summary>Reads what a layer plays instead. Several layers can use one recording, so p_Recordings keeps those read, by file name.</summary>
