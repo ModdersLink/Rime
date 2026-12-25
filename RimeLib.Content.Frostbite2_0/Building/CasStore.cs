@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -23,6 +24,9 @@ namespace RimeLib.Content.Frostbite2_0.Building
         private const long c_MaxFileSize = 200L << 20;
         private const int c_MaxFiles = byte.MaxValue;
         private const int c_RetryMs = 200;
+
+        /// <summary>How long a game gets to finish reading a catalog that is to be replaced.</summary>
+        private const int c_ReplaceMs = 30_000;
 
         /// <summary>With more files than this they are merged before a build adds some, which can be a dozen.</summary>
         private const int c_ManyFiles = 200;
@@ -74,7 +78,16 @@ namespace RimeLib.Content.Frostbite2_0.Building
                 }
 
                 if (m_Numbers.Count > c_ManyFiles)
-                    Merge(c_MergedSize);
+                {
+                    try
+                    {
+                        Merge(c_MergedSize);
+                    }
+                    catch (BuildException)
+                    {
+                        // The build may still do with the numbers and the space that are left.
+                    }
+                }
             }
             catch
             {
@@ -233,6 +246,10 @@ namespace RimeLib.Content.Frostbite2_0.Building
                 if (s_Group.Count < 2)
                     return (s_Old, s_New);
 
+                var s_Needed = s_Group.Sum(p_F => p_F.Size);
+                if (FreeSpace() is { } s_Free && s_Free < s_Needed)
+                    throw new BuildException(BuildError.Refused, $"There is not enough free space to merge the catalog '{m_Path}': the next file needs {(s_Needed >> 20) + 1} MB, and {s_Free >> 20} MB are free.", Field: "catalog");
+
                 Begin();
                 foreach (var s_File in s_Group)
                 {
@@ -252,6 +269,19 @@ namespace RimeLib.Content.Frostbite2_0.Building
                     m_Numbers.Remove(s_File.Number);
                 s_Old += s_Group.Count;
                 s_New++;
+            }
+        }
+
+        /// <summary>None where it is not known, such as on a network share.</summary>
+        private long? FreeSpace()
+        {
+            try
+            {
+                return new DriveInfo(OperatingSystem.IsWindows() ? Path.GetPathRoot(m_Folder)! : m_Folder).AvailableFreeSpace;
+            }
+            catch (Exception s_Ex) when (s_Ex is ArgumentException or IOException or UnauthorizedAccessException)
+            {
+                return null;
             }
         }
 
@@ -277,9 +307,29 @@ namespace RimeLib.Content.Frostbite2_0.Building
             }
 
             CasCatalogWriter.WriteCatalog(m_Path + c_New, m_Catalog.Entries.Values.OrderBy(p_E => p_E.FileNumber).ThenBy(p_E => p_E.FileOffset));
-            File.Move(m_Path + c_New, m_Path, true);
+            Replace();
             m_Written.Clear();
             m_Changed = false;
+        }
+
+        /// <summary>Puts the new catalog in the place of the old one. On Windows that has to wait while a game reads the old one.</summary>
+        private void Replace()
+        {
+            var s_Watch = Stopwatch.StartNew();
+            while (true)
+            {
+                try
+                {
+                    File.Move(m_Path + c_New, m_Path, true);
+                    return;
+                }
+                catch (Exception s_Ex) when (s_Ex is IOException or UnauthorizedAccessException)
+                {
+                    if (s_Watch.ElapsedMilliseconds > c_ReplaceMs)
+                        throw Refused(s_Ex);
+                    Thread.Sleep(c_RetryMs);
+                }
+            }
         }
 
         /// <summary>Lets the next build have the catalog. What was not saved is gone.</summary>

@@ -200,6 +200,24 @@ public sealed class CasStoreTest : IDisposable
     }
 
     [Fact]
+    public async Task ACatalogThatIsBeingReadIsWaitedFor()
+    {
+        Build(1);
+        // A folder stands for a file that cannot be replaced, which there is only on Windows.
+        var s_Store = new CasStore(CatPath);
+        s_Store.Add(Sha1.FromData(Data(2)), Data(2));
+        File.Move(CatPath, CatPath + ".old");
+        Directory.CreateDirectory(CatPath);
+        var s_Saved = Task.Run(s_Store.Save);
+        Thread.Sleep(500);
+        Assert.False(s_Saved.IsCompleted);
+        Directory.Delete(CatPath);
+        await s_Saved;
+        s_Store.Dispose();
+        AssertHas(1, 2);
+    }
+
+    [Fact]
     public void WhatIsNoCatalogIsRefused()
     {
         Assert.Contains("a .cat file", Assert.Throws<BuildException>(() => new CasStore(m_Folder)).Message);
