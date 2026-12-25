@@ -36,6 +36,9 @@ public sealed class MaterialReader(GameContent p_Content)
     /// <summary>Words of the names of the shaders that draw glass, with that of lamps.</summary>
     private static readonly string[] s_Glass = ["glass", "window", "light"];
 
+    /// <summary>Words of the names of what is only shade, light, or in the way of players.</summary>
+    private static readonly string[] s_Unseen = ["shadow", "smoke", "occluder", "inv_wall", "waterfall", "bird", "invisible", "_keep_"];
+
     /// <summary>Tiled textures of wear, which lie over the material itself.</summary>
     private static readonly string[] s_Overlays = ["textures/_general/dt_dirt", "textures/_general/dt_rust", "textures/_general/dt_concreteedgecracks"];
 
@@ -110,20 +113,36 @@ public sealed class MaterialReader(GameContent p_Content)
 
     private MappedMaterial? Find(string p_Shader, IReadOnlyList<MaterialPass> p_Passes, SurfaceGeometry? p_Geometry)
     {
-        var s_Pass = p_Passes.Where(p_P => p_P.Textures.Count > 0 && p_P.PixelShader.Constants.Any(p_C => p_C.Name.StartsWith("outdoorLight", StringComparison.Ordinal)))
+        var s_Pass = p_Passes.Where(p_P => p_P.PixelShader.Constants.Any(p_C => p_C.Name.StartsWith("outdoorLight", StringComparison.Ordinal)))
             .OrderByDescending(p_P => p_P.Textures.Count).ThenBy(p_P => p_P.PixelShader.Constants.Count).FirstOrDefault();
-        if (s_Pass == null || s_Pass.IsBlended)
+        var s_IsBlended = s_Pass == null || s_Pass.IsBlended;
+        if (s_IsBlended)
         {
             var s_Last = p_Shader[(p_Shader.LastIndexOf('/') + 1)..];
-            return p_Passes.Any(p_P => p_P.IsBlended) && s_Glass.Any(p_Word => s_Last.Contains(p_Word, StringComparison.OrdinalIgnoreCase))
-                ? new MappedMaterial(new ImportedMaterial(p_Shader, null, null, Vector3.One, false, true, true), new TexCoordMap(0, Matrix3x2.Identity))
-                : null;
+            if (p_Passes.Any(p_P => p_P.IsBlended) && s_Glass.Any(p_Word => s_Last.Contains(p_Word, StringComparison.OrdinalIgnoreCase)))
+                return new MappedMaterial(new ImportedMaterial(p_Shader, null, null, Vector3.One, false, true, true), new TexCoordMap(0, Matrix3x2.Identity));
+
+            // Signs, cables and nets are blended with what is behind them, but have next to nothing that is half seen.
+            s_Pass ??= p_Passes.Where(p_P => p_P.IsBlended && p_P.Textures.Count > 0).MaxBy(p_P => p_P.Textures.Count);
+            if (s_Pass == null || IsHidden(p_Shader))
+                return null;
         }
 
         // A tree throws its shadow with a few cards that are not seen.
         if (p_Shader.Contains("_shadow", StringComparison.OrdinalIgnoreCase))
             return null;
 
+        // Cranes and cables can have a colour and no texture.
+        if (s_Pass!.Textures.Count == 0)
+        {
+            var s_Plain = new PassRun(s_Pass, _ => Vector4.One).Color();
+            return IsHidden(p_Shader) || !float.IsFinite(s_Plain.X + s_Plain.Y + s_Plain.Z)
+                ? null
+                : new MappedMaterial(new ImportedMaterial(p_Shader, null, null, Vector3.Clamp(new Vector3(s_Plain.X, s_Plain.Y, s_Plain.Z), Vector3.Zero, Vector3.One), false, s_Pass.IsTwoSided || s_IsBlended),
+                    new TexCoordMap(0, Matrix3x2.Identity));
+        }
+
+        var s_CanHaveHoles = s_Pass.IsAlphaTested || s_IsBlended;
         var s_Run = new PassRun(s_Pass, p_Register => s_Pass.Textures.TryGetValue(p_Register, out var s_Name) ? Load(s_Name).Mean : Vector4.One);
         var s_Best = (Register: -1, Weight: 0f, HasHoles: false);
         foreach (var (s_Register, s_Name) in s_Pass.Textures)
@@ -133,17 +152,17 @@ public sealed class MaterialReader(GameContent p_Content)
 
             var (s_Weight, s_Alpha) = s_Run.Influence(s_Register);
             // The texture with the holes has to be the one.
-            if (s_Pass.IsAlphaTested && s_Alpha > 0)
+            if (s_CanHaveHoles && s_Alpha > 0)
                 s_Weight += c_Holes;
             else if (IsOneOf(s_Name, s_Overlays))
                 s_Weight *= c_Overlay;
             else if (!HasColor(s_Name, s_Image) || !IsColor(s_Run, s_Register, s_Name))
                 s_Weight *= c_Mask;
             if (s_Weight > s_Best.Weight)
-                s_Best = (s_Register, s_Weight, s_Pass.IsAlphaTested && s_Alpha > 0);
+                s_Best = (s_Register, s_Weight, s_CanHaveHoles && s_Alpha > 0);
         }
 
-        if (s_Best.Register < 0)
+        if (s_Best.Register < 0 || s_IsBlended && !(s_Best.HasHoles && IsCut(Load(s_Pass.Textures[s_Best.Register]).Image!)))
             return null;
 
         var s_Map = s_Run.Map(s_Best.Register)!.Value;
@@ -194,6 +213,31 @@ public sealed class MaterialReader(GameContent p_Content)
 
         s_Known?.Surface.Add(p_Geometry);
         return s_Known?.Material;
+    }
+
+    private static bool IsHidden(string p_Shader) => s_Unseen.Any(p_Word => p_Shader.Contains(p_Word, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Whether nearly all of a texture is either there or not, so that it can be drawn with holes.</summary>
+    private static bool IsCut(TextureImage p_Image)
+    {
+        const int c_Low = 48, c_High = 208, c_Side = 128;
+        const double c_Between = 0.3, c_Clear = 0.02;
+        var s_Level = System.Math.Clamp((int)StableMath.Log2((double)System.Math.Max(p_Image.Width, p_Image.Height) / c_Side), 0, p_Image.MipCount - 1);
+        if (TextureTexels.Decode(p_Image, s_Level) is not { } s_Texels)
+            return false;
+
+        var (s_Clear, s_Half) = (0, 0);
+        for (var i = 3; i < s_Texels.Length; i += 4)
+        {
+            if (s_Texels[i] < c_Low)
+                s_Clear++;
+            else if (s_Texels[i] < c_High)
+                s_Half++;
+        }
+
+        // What is half there is counted against what is there at all, as a cable takes little of its texture.
+        var s_Count = s_Texels.Length / 4;
+        return s_Clear > c_Clear * s_Count && s_Half < c_Between * (s_Count - s_Clear);
     }
 
     private static bool HasColor(string p_Name, TextureImage p_Image) => (p_Image.Options & TextureOptions.SrgbGamma) != 0 && !IsOneOf(p_Name, s_Colorless);

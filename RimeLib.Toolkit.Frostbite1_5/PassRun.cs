@@ -15,6 +15,8 @@ internal sealed class PassRun
     private readonly ShaderProgram.State m_Vertex;
     private readonly ShaderProgram.State m_Pixel;
     private readonly Dictionary<int, TexCoordMap?> m_Maps = [];
+    // The vertex that the pass is seen on when no other is asked for.
+    private readonly float[] m_Plain = new float[c_VertexSize / 2];
 
     public PassRun(MaterialPass p_Pass, Func<int, Vector4> p_Mean)
     {
@@ -57,7 +59,7 @@ internal sealed class PassRun
     /// <summary>The colour with each texture at its mean.</summary>
     public Vector4 Color()
     {
-        RunVertex(new float[c_VertexSize / 2]);
+        RunVertex(m_Plain);
         m_Pass.PixelShader.Run(m_Pixel, (p_Sampler, _) => m_Mean(p_Sampler));
         return m_Pixel.Outputs[0];
     }
@@ -68,7 +70,7 @@ internal sealed class PassRun
     /// <summary>The colour with one texture at the given texel, and the others at their means.</summary>
     private Vector4 Shade(int p_Register, Vector4 p_Texel)
     {
-        RunVertex(new float[c_VertexSize / 2]);
+        RunVertex(m_Plain);
         m_Pass.PixelShader.Run(m_Pixel, (p_Sampler, _) => p_Sampler == p_Register ? p_Texel : m_Mean(p_Sampler));
         return m_Pixel.Outputs[0];
     }
@@ -107,6 +109,7 @@ internal sealed class PassRun
     {
         var s_Start = ReadCoordinates(new float[c_VertexSize / 2]);
         var s_Slopes = new Dictionary<int, List<(int Offset, Vector2 Slope)>>();
+        var s_Moving = new HashSet<int>();
         foreach (var s_Offset in TexCoordOffsets())
         {
             var s_Vertex = new float[c_VertexSize / 2];
@@ -114,8 +117,18 @@ internal sealed class PassRun
             foreach (var (s_Sampler, s_Coordinate) in ReadCoordinates(s_Vertex))
             {
                 if (s_Coordinate - s_Start.GetValueOrDefault(s_Sampler) is var s_Slope && s_Slope.LengthSquared() > 0)
+                {
+                    s_Moving.Add(s_Offset);
                     (s_Slopes.TryGetValue(s_Sampler, out var s_List) ? s_List : s_Slopes[s_Sampler] = []).Add((s_Offset, s_Slope));
+                }
             }
+        }
+
+        // Four numbers that no texture is read by are how light the vertex is.
+        foreach (var s_Element in m_Pass.Declaration.Where(p_E => p_E.Stream == 0 && p_E.Format == c_HalfFormat + 1 && Usage(p_E) == GeometryElement.Generic))
+        {
+            if (!Enumerable.Range(0, 4).Any(p_I => s_Moving.Contains(s_Element.Offset + 2 * p_I)))
+                Array.Fill(m_Plain, 1, s_Element.Offset / 2, 4);
         }
 
         foreach (var (s_Sampler, s_List) in s_Slopes)
