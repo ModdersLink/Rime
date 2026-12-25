@@ -53,10 +53,18 @@ public static class WeatherReader
             Sky = p_Direction => s_Clouds(p_Direction, s_Sky(p_Direction)),
             Fog = Fog(s_State, Part("Fog")),
             TransparentFog = new Vector3(s_State.Float("FadeTransparentStart"), s_State.Float("FadeTransparentEnd"), s_State.Float("FadeTransparentClamp")),
+            Exposure = Exposure(s_Post),
             Brightness = Color(s_Post, "Brightness"),
             Contrast = Color(s_Post, "Contrast"),
             Saturation = Color(s_Post, "Saturation"),
         };
+    }
+
+    internal static ImportedExposure Exposure(DbxInstance p_Post)
+    {
+        var s_Exposure = new ImportedExposure(p_Post.Float("MiddleGray"), p_Post.Float("MinExposure"), p_Post.Float("MaxExposure"), p_Post.Float("TonemapAdjustTime"), Color(p_Post, "BloomScale"));
+        return s_Exposure is { MiddleGray: > 0, Max: > 0 } && s_Exposure.Min <= s_Exposure.Max ? s_Exposure
+            : throw new InvalidDataException($"{p_Post.Partition.Name} has the middle grey {s_Exposure.MiddleGray} and an exposure from {s_Exposure.Min} to {s_Exposure.Max}.");
     }
 
     /// <summary>The state the level's own objects set when it starts.</summary>

@@ -24,6 +24,11 @@ public sealed record ImportedLevel(string Name, ImportedEnvironment? Environment
     public string Mode { get; init; } = "ConquestSmall0";
 }
 
+/// <summary>How the brightness of the picture follows what is seen: the middle grey by the mean of it, between two limits.</summary>
+/// <param name="AdjustTime">The seconds it takes to follow.</param>
+/// <param name="Bloom">How much of the blurred picture is added.</param>
+public sealed record ImportedExposure(float MiddleGray, float Min, float Max, float AdjustTime, Vector3 Bloom);
+
 /// <summary>The light, the sky and the fog. The colours are linear and can be above 1.</summary>
 public sealed record ImportedEnvironment
 {
@@ -51,6 +56,7 @@ public sealed record ImportedEnvironment
     /// <summary>From where to where see-through things vanish into the fog, and how much of them.</summary>
     public required Vector3 TransparentFog { get; init; }
 
+    public required ImportedExposure Exposure { get; init; }
     public required Vector3 Brightness { get; init; }
     public required Vector3 Contrast { get; init; }
     public required Vector3 Saturation { get; init; }

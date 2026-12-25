@@ -26,7 +26,6 @@ static class LevelLight
         T Component<T>() where T : ComponentData => p_Environment.Instances.OfType<T>().Single();
 
         var s_Light = Component<OutdoorLightComponentData>();
-        var s_TemplateSun = Luminance(new Vector3(s_Light.SunColor.x, s_Light.SunColor.y, s_Light.SunColor.z));
         s_Light.SunRotationX = (float)StableMath.Atan2(p_Source.ToSun.X, p_Source.ToSun.Z) * c_Degrees;
         if (s_Light.SunRotationX < 0)
             s_Light.SunRotationX += 360;
@@ -38,11 +37,8 @@ static class LevelLight
         // The level has no baked light that the engine could work out the shade from. It then takes the colours above.
         Component<EnlightenComponentData>().Enable = false;
 
-        // The levels of the game are lit more brightly, and the exposure follows.
         var s_Tonemap = Component<TonemapComponentData>();
-        var s_Scale = s_TemplateSun / Luminance(p_Source.SunColor);
-        s_Tonemap.MinExposure *= s_Scale;
-        s_Tonemap.MaxExposure *= s_Scale;
+        Expose(p_Source.Exposure, s_Tonemap);
 
         var s_Color = Component<ColorCorrectionComponentData>();
         s_Color.Brightness = Vector(p_Source.Brightness);
@@ -78,7 +74,7 @@ static class LevelLight
         (s_Fog.TransparencyFadeStart, s_Fog.TransparencyFadeEnd, s_Fog.TransparencyFadeClamp) = (p_Source.TransparentFog.X, p_Source.TransparentFog.Y, p_Source.TransparentFog.Z);
 
         p_Log.WriteLine($"Sun {s_Light.SunRotationY:0.0} degrees high at {s_Light.SunRotationX:0.0}, light {p_Source.SunColor:0.00}, shade {p_Source.SkyColor:0.00} from above and {p_Source.GroundColor:0.00} from below, " +
-                        $"sky up to {s_Brightness:0.00}, exposure {s_Tonemap.MinExposure:0.00} to {s_Tonemap.MaxExposure:0.00}, fog at most {s_Error:0.000} off its curve.");
+                        $"sky up to {s_Brightness:0.00}, exposure {s_Tonemap.MinExposure:0.00} to {s_Tonemap.MaxExposure:0.00} for a middle grey of {s_Tonemap.MiddleGray:0.000}, fog at most {s_Error:0.000} off its curve.");
 
         CtrRef<TextureAsset> Texture(TextureImage p_Image)
         {
@@ -86,6 +82,14 @@ static class LevelLight
             p_Bundle.WithPartition(s_Texture.Partition).WithResource(s_Texture.Resource).WithChunk(s_Texture.Chunk);
             return new(s_Texture.Summary.Partition, s_Texture.Summary.Instance);
         }
+    }
+
+    /// <summary>Both engines work the exposure out in the same way, and the light is that of the source.</summary>
+    internal static void Expose(ImportedExposure p_Source, TonemapComponentData p_Tonemap)
+    {
+        (p_Tonemap.MiddleGray, p_Tonemap.MinExposure, p_Tonemap.MaxExposure) = (p_Source.MiddleGray, p_Source.Min, p_Source.Max);
+        p_Tonemap.ExposureAdjustTime = p_Source.AdjustTime;
+        p_Tonemap.BloomScale = Vector(p_Source.Bloom);
     }
 
     static float Luminance(Vector3 p_Color) => Vector3.Dot(p_Color, new Vector3(0.2126f, 0.7152f, 0.0722f));
