@@ -17,6 +17,13 @@ internal static unsafe partial class Embree
     public const int FormatFloat4x4ColumnMajor = 0x9244;
     public const uint InvalidId = uint.MaxValue;
 
+    static Embree()
+    {
+        // Embree asks for libtbb.so.12, but the package has only libtbb.so. Once that is loaded, the system knows it by both names.
+        if (OperatingSystem.IsLinux())
+            NativeLibrary.TryLoad("tbb", typeof(Embree).Assembly, null, out _);
+    }
+
     [LibraryImport("embree4", StringMarshalling = StringMarshalling.Utf8)]
     public static partial nint rtcNewDevice(string? p_Config);
 

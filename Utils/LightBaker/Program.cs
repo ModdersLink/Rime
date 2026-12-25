@@ -9,7 +9,7 @@ using LightBaker;
 // the table lightgrid.bin, and in the folder chunks its tiles, each with the bytes of its id as name. For each LEVEL-MODE.scene beside SCENE
 // it gets lightgrid-MODE.bin too. Tiles that the objects of the game mode do not change are the same as in the level.
 // required=true: the player cannot turn the grid off.
-// device=cpu uses Embree, device=TEXT the graphics card with TEXT in its name. Without it the first card with ray tracing is used, or Embree.
+// device=cpu uses the processor, device=TEXT the graphics card with TEXT in its name. Without it the first card with ray tracing is used, or the processor.
 // The light of walls that break needs a graphics card.
 //
 // The other modes make a file OUT with floats, to look at a scene. points= is a file of three floats each.
@@ -34,7 +34,7 @@ var s_Full = Scene.Load(s_File);
 var s_Scene = s_Full.WithoutHidden();
 var s_SunSteps = Daylight.GetSunSteps(s_Scene.ToSun);
 
-using var s_Gpu = Option("device", "") == "cpu" ? null : Gpu.Find(Option("device", ""));
+using var s_Gpu = FindGpu(Option("device", ""));
 
 ILightBaker CreateBaker(Scene p_Scene, BakeSettings p_Settings) => s_Gpu == null ? new EmbreeBaker(p_Scene, s_SunSteps, p_Settings, s_Threads) : new GpuBaker(s_Gpu, p_Scene, s_SunSteps, p_Settings);
 Console.WriteLine($"scene: {s_Clock.Elapsed.TotalSeconds:F2} s, {s_Scene.Meshes.Sum(p_Mesh => p_Mesh.Placements.Length)} placements, " +
@@ -50,7 +50,7 @@ if (s_Mode == "grid")
     var s_Table = new GridFile(s_Out, s_Scene, s_Checksum, s_AirLight, s_LampParts, s_Changes.IsEmpty ? null : s_Changes, bool.Parse(Option("required", "false")));
     s_Table.Write("lightgrid", s_Grids);
     Console.WriteLine($"grid: {s_Clock.Elapsed.TotalSeconds:F2} s, {Process.GetCurrentProcess().PeakWorkingSet64 >> 20} MB at most" +
-                      (s_Gpu == null ? "" : $", {s_Gpu.MostAllocated >> 20} MB on the card"));
+                      (s_Gpu == null ? "" : $", {s_Gpu.MostAllocated >> 20} MB on the card, longest step {s_Gpu.LongestSubmit.TotalMilliseconds:F0} ms"));
 
     var s_Level = Path.GetFileNameWithoutExtension(s_File);
     foreach (var s_ModeFile in Directory.GetFiles(Path.GetDirectoryName(Path.GetFullPath(s_File))!, $"{s_Level}-*.scene").Order(StringComparer.Ordinal))
@@ -95,6 +95,21 @@ using (var s_Data = new BufferedStream(File.Create(s_Out), 1 << 20))
 Console.WriteLine($"{s_Mode}: {s_Clock.Elapsed.TotalSeconds:F2} s for {s_Points.Length / (s_Mode == "probes" ? 1 : 2)} points, {s_Settings}, " +
                   $"{Process.GetCurrentProcess().PeakWorkingSet64 >> 20} MB at most" +
                   (s_Gpu == null ? "" : $", {s_Gpu.MostAllocated >> 20} MB on the card, longest step {s_Gpu.LongestSubmit.TotalMilliseconds:F0} ms"));
+
+Gpu? FindGpu(string p_Name)
+{
+    if (p_Name == "cpu")
+        return null;
+
+    var s_Found = Gpu.Find(p_Name, out var s_Reason);
+    if (s_Found == null && p_Name.Length > 0)
+        throw new ArgumentException(s_Reason);
+
+    if (s_Found == null)
+        Console.WriteLine($"{s_Reason} The processor does the work, which takes many times longer.");
+
+    return s_Found;
+}
 
 WallFile BakeChanges(LevelBaker p_LevelBaker, ProbeGrid[] p_Grids, LampPart[] p_LampParts)
 {

@@ -24,7 +24,16 @@ public sealed unsafe class EmbreeScene : IDisposable
     public EmbreeScene(Scene p_Scene, int p_Threads)
     {
         m_Materials = p_Scene.Materials;
-        m_Device = Embree.rtcNewDevice($"threads={p_Threads}");
+
+        try
+        {
+            m_Device = Embree.rtcNewDevice($"threads={p_Threads}");
+        }
+        catch (DllNotFoundException s_Exception) when (OperatingSystem.IsWindows())
+        {
+            throw new InvalidOperationException("embree4.dll did not load. It must be beside this program, and it needs the Microsoft Visual C++ Redistributable (x64).", s_Exception);
+        }
+
         if (m_Device == 0)
             throw new InvalidOperationException($"Embree did not start: error {Embree.rtcGetDeviceError(0)}");
 

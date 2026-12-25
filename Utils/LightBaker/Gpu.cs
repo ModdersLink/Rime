@@ -10,7 +10,13 @@ namespace LightBaker;
 /// <summary>Memory on the card. Shaders reach it by its address.</summary>
 public readonly record struct GpuBuffer(Buffer Buffer, DeviceMemory Memory, ulong Size, ulong Address);
 
-public readonly record struct GpuShader(Pipeline Pipeline, PipelineLayout Layout);
+public sealed class GpuShader(Pipeline p_Pipeline, PipelineLayout p_Layout)
+{
+    public Pipeline Pipeline { get; } = p_Pipeline;
+    public PipelineLayout Layout { get; } = p_Layout;
+    /// <summary>For one submit. Follows the speed of the card, because Windows resets the driver when a submit takes 2 s.</summary>
+    public int Items { get; set; } = Gpu.FewestItems;
+}
 
 /// <summary>A graphics card with ray tracing, for the compute shaders of this program.</summary>
 public sealed unsafe class Gpu : IDisposable
@@ -22,8 +28,8 @@ public sealed unsafe class Gpu : IDisposable
     private const ulong c_TransferSize = 16 << 20;
     /// <summary>local_size_x of the shaders.</summary>
     private const int c_GroupSize = 64;
-    /// <summary>Few enough that a slow card also stays far below the 2 s after which Windows resets the driver.</summary>
-    private const int c_ItemsPerSubmit = 1 << 18;
+    internal const int FewestItems = 1 << 12;
+    private const int c_MostItems = 1 << 18;
 
     private static readonly string[] s_Extensions = [KhrAccelerationStructure.ExtensionName, KhrDeferredHostOperations.ExtensionName, "VK_KHR_ray_query"];
 
@@ -96,10 +102,12 @@ public sealed unsafe class Gpu : IDisposable
 
     /// <summary>The first card with ray queries. Null if there is none.</summary>
     /// <param name="p_Name">A part of the wanted card's name. A driver that computes on the processor is only taken by its name.</param>
-    public static Gpu? Find(string p_Name = "")
+    /// <param name="p_Reason">Why there is none.</param>
+    public static Gpu? Find(string p_Name, out string p_Reason)
     {
         Vk s_Api;
         Instance s_Instance;
+        p_Reason = "There is no driver with Vulkan 1.2. It comes with the driver of the graphics card.";
 
         var s_AppInfo = new ApplicationInfo { SType = StructureType.ApplicationInfo, ApiVersion = Vk.Version12 };
         var s_InstanceInfo = new InstanceCreateInfo { SType = StructureType.InstanceCreateInfo, PApplicationInfo = &s_AppInfo };
@@ -115,6 +123,7 @@ public sealed unsafe class Gpu : IDisposable
             return null;
         }
 
+        var s_Unusable = new List<string>();
         foreach (var s_Device in s_Api.GetPhysicalDevices(s_Instance).OrderBy(p_Device => s_Api.GetPhysicalDeviceProperties(p_Device).DeviceType != PhysicalDeviceType.DiscreteGpu))
         {
             var s_Properties = s_Api.GetPhysicalDeviceProperties(s_Device);
@@ -125,9 +134,12 @@ public sealed unsafe class Gpu : IDisposable
                 && s_Extensions.All(p_Extension => s_Api.IsDeviceExtensionPresent(s_Device, p_Extension))
                 && FindComputeQueue(s_Api, s_Device) is { } s_QueueFamily)
                 return new Gpu(s_Api, s_Instance, s_Device, s_QueueFamily);
+
+            s_Unusable.Add(s_DeviceName);
         }
 
         s_Api.DestroyInstance(s_Instance, null);
+        p_Reason = $"No graphics card with {(p_Name.Length > 0 ? $"\"{p_Name}\" in its name and " : "")}ray tracing by Vulkan. Found: {string.Join(", ", s_Unusable.Distinct().DefaultIfEmpty("none"))}.";
         return null;
     }
 
@@ -319,7 +331,8 @@ public sealed unsafe class Gpu : IDisposable
     });
 
     /// <summary>Records commands, runs them and waits for their end.</summary>
-    public void Submit(Action<CommandBuffer> p_Record)
+    /// <returns>The time that the card took.</returns>
+    public TimeSpan Submit(Action<CommandBuffer> p_Record)
     {
         var s_BeginInfo = new CommandBufferBeginInfo { SType = StructureType.CommandBufferBeginInfo, Flags = CommandBufferUsageFlags.OneTimeSubmitBit };
         Api.BeginCommandBuffer(m_Commands, in s_BeginInfo).ThrowOnError();
@@ -342,10 +355,12 @@ public sealed unsafe class Gpu : IDisposable
         var s_Clock = Stopwatch.StartNew();
         Api.WaitForFences(Device, 1, in m_Fence, true, ulong.MaxValue).ThrowOnError();
 
-        if (s_Clock.Elapsed > LongestSubmit)
-            LongestSubmit = s_Clock.Elapsed;
+        var s_Time = s_Clock.Elapsed;
+        if (s_Time > LongestSubmit)
+            LongestSubmit = s_Time;
 
         Api.ResetFences(Device, 1, in m_Fence).ThrowOnError();
+        return s_Time;
     }
 
     /// <summary>A compute shader from the SPIR-V files in this program.</summary>
@@ -403,17 +418,23 @@ public sealed unsafe class Gpu : IDisposable
     /// <param name="p_Start">The first probe of the batch.</param>
     public void Run(GpuShader p_Shader, GpuBuffer p_Data, int p_Start, int p_Count)
     {
-        for (var s_First = 0; s_First < p_Count; s_First += c_ItemsPerSubmit)
+        for (var s_First = 0; s_First < p_Count;)
         {
             var s_Constants = new Constants(p_Data.Address, p_Start, p_Count, s_First);
-            var s_Items = Math.Min(c_ItemsPerSubmit, p_Count - s_First);
+            var s_Items = Math.Min(p_Shader.Items, p_Count - s_First);
 
-            Submit(p_Commands =>
+            var s_Time = Submit(p_Commands =>
             {
                 Api.CmdBindPipeline(p_Commands, PipelineBindPoint.Compute, p_Shader.Pipeline);
                 Api.CmdPushConstants(p_Commands, p_Shader.Layout, ShaderStageFlags.ComputeBit, 0, (uint)sizeof(Constants), ref s_Constants);
                 Api.CmdDispatch(p_Commands, (uint)((s_Items + c_GroupSize - 1) / c_GroupSize), 1, 1);
             });
+            s_First += s_Items;
+
+            if (s_Time.TotalMilliseconds > 200)
+                p_Shader.Items = Math.Max(p_Shader.Items / 2, FewestItems);
+            else if (s_Time.TotalMilliseconds < 50 && s_Items == p_Shader.Items)
+                p_Shader.Items = Math.Min(p_Shader.Items * 2, c_MostItems);
         }
     }
 
@@ -440,6 +461,13 @@ internal static class VulkanResultExtensions
     public static void ThrowOnError(this Result p_Result)
     {
         if (p_Result != Result.Success)
-            throw new InvalidOperationException($"Vulkan call failed: {p_Result}");
+        {
+            throw new InvalidOperationException(p_Result switch
+            {
+                Result.ErrorOutOfDeviceMemory => "The graphics card has too little free memory. Close other programs that use it, or use device=cpu.",
+                Result.ErrorDeviceLost => "The driver of the graphics card stopped the program. Try again, or use device=cpu.",
+                _ => $"Vulkan call failed: {p_Result}",
+            });
+        }
     }
 }

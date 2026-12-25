@@ -57,11 +57,13 @@ The light baker calculates how the sun, the sky and the lamps of a Battlefield 3
    exit
    ```
 
-2. Bake it with the program `LightBaker` from `Utils/LightBaker`. This takes one to four minutes for a large level, and needs a graphics card with ray tracing for the walls that break:
+2. Bake it with the program `LightBaker` from `Utils/LightBaker`. This takes one to four minutes for a large level on a graphics card with ray tracing by Vulkan:
 
    ```text
    LightBaker ./scene/mp_001.scene ./light
    ```
+
+   It takes the first such card. `device=TEXT` chooses the card with TEXT in its name. Without such a card the processor does the work. That takes many times longer, and the light of the walls that break is left out.
 
 3. Pack the result into a mod, back in Rime:
 
@@ -70,6 +72,8 @@ The light baker calculates how the sun, the sky and the lamps of a Battlefield 3
    ```
 
    The last number makes all of the light stronger. A map of your own needs none.
+
+To build the baker for a computer without .NET, run `dotnet publish Utils/LightBaker -c Release -r win-x64 --self-contained true -o ./LightBaker`, or with `linux-x64`. The folder holds all that it needs but the driver of the graphics card. Windows also needs the Microsoft Visual C++ Redistributable (x64).
 
 Add the mod to the server beside the others. It loads the light with the level and changes nothing else. The [light grid](formats/light-grid.md) format describes the files.
 

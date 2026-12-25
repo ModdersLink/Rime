@@ -29,6 +29,7 @@ $projects = @(
     "RimeLib.Mesh.Frostbite2_0\RimeLib.Mesh.Frostbite2_0.csproj"
     "RimeLib.Terrain.Frostbite2_0\RimeLib.Terrain.Frostbite2_0.csproj"
     "RimeLib.Toolkit.Frostbite2_0\RimeLib.Toolkit.Frostbite2_0.csproj"
+    "Utils\LightBaker\LightBaker.csproj"
 )
 
 foreach ($p in $projects) {

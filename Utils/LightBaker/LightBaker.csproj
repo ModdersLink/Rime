@@ -18,6 +18,11 @@
     <!-- In bytes. The garbage of 16 threads takes 1 GB otherwise. -->
     <RuntimeHostConfigurationOption Include="System.GC.Gen0Size" Value="16777216" />
     <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="8" />
+    <!-- The libraries of Embree's own release, for each system one package -->
+    <PackageReference Include="embree-linux-x64" Version="[4.4.1]" />
+    <PackageReference Include="embree-win-x64" Version="[4.4.1]" />
+    <!-- Their license, which the packages leave out -->
+    <None Include="LICENSE-Embree-oneTBB.txt" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="Silk.NET.Vulkan" Version="2.23.0" />
     <PackageReference Include="Silk.NET.Vulkan.Extensions.KHR" Version="2.23.0" />
     <!-- Precompiled SPIR-V. See Shaders/compile.sh to rebuild it from the GLSL sources. -->
