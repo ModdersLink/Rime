@@ -53,7 +53,7 @@ public sealed class VehicleReferenceExporter : IVehicleReferenceExporter
                 [
                     s_Place.M11, s_Place.M12, s_Place.M13, s_Place.M21, s_Place.M22, s_Place.M23,
                     s_Place.M31, s_Place.M32, s_Place.M33, s_Place.M41, s_Place.M42, s_Place.M43
-                ]));
+                ], (s_Component as EntryComponentData)?.EntryOrderNumber));
                 Add(s_Component.Components, s_Components.Count - 1, s_Place);
             }
         }

@@ -14,9 +14,9 @@ public sealed record VehicleReference(int Version, string Vehicle, List<VehicleR
 
 /// <summary>
 /// A component of the vehicle: the type of its record, the component above it as an index in the list or -1, the number of
-/// the part that it moves and its place in the vehicle as left, up, forward and trans.
+/// the part that it moves, its place in the vehicle as left, up, forward and trans, and the number of a seat, 0 for the driver.
 /// </summary>
-public sealed record VehicleReferenceComponent(string Type, int Parent, int? Number, float[] Place);
+public sealed record VehicleReferenceComponent(string Type, int Parent, int? Number, float[] Place, int? Seat);
 
 /// <summary>Exports a stock vehicle from the mounted game.</summary>
 public interface IVehicleReferenceExporter : IEngineInterface

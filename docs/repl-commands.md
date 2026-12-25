@@ -1113,7 +1113,7 @@ Export the soldier who holds a weapon, for Blender. The request has the `level`,
 
 Execution needs the FB2 `IVehicleReferenceExporter`.
 
-Export a stock vehicle of the mounted game, for Blender. The request has the `subject`, the `VehicleBlueprint` partition. Rime writes `reference.json` with the `version` that the Blender add-on compares with its own, a base64 glb and the `components`. The glb has a node for each part that the vehicle draws, named `part_` and its number, in the place where the part rests. A component has the `type` of its record, its `parent` as an index in the list (or -1), the `number` of the part that it moves, and its `place` in the vehicle as left, up, forward and trans. For a rotor this is the part that it draws while it is slow. The command mounts the chunk superbundles that hold the mesh data.
+Export a stock vehicle of the mounted game, for Blender. The request has the `subject`, the `VehicleBlueprint` partition. Rime writes `reference.json` with the `version` that the Blender add-on compares with its own, a base64 glb and the `components`. The glb has a node for each part that the vehicle draws, named `part_` and its number, in the place where the part rests. A component has the `type` of its record, its `parent` as an index in the list (or -1), the `number` of the part that it moves, its `place` in the vehicle as left, up, forward and trans, and for a seat its number `seat`, which is 0 for the driver. For a rotor this is the part that it draws while it is slow. The command mounts the chunk superbundles that hold the mesh data.
 
 - `input` (file). JSON request.
 - `output` (directory). Destination for results.
