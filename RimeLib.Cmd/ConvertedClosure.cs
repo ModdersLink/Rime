@@ -261,6 +261,7 @@ namespace RimeLib.Cmd
                 }
             }
 
+            LeaveOutSwitchedOff(s_Conversion, s_Converted, p_Roots, false, p_Log);
             LightEffects(s_Conversion, s_Converted, s_Parsed, p_Log);
             var s_Collision = PlaceCollisionBoxes(s_Conversion, s_Converted, s_Parsed, s_Earlier.Values, p_Log);
             s_Collision.AddRange(PlaceWater(s_Conversion, s_Converted, s_Parsed, p_Log));
@@ -280,6 +281,7 @@ namespace RimeLib.Cmd
                 foreach (var (s_Asset, s_Parts) in s_Conversion.PlaceMembers(s_Converted.Select(p_C => p_C.Partition).ToList(), p_Guid => s_EarlierByGuid.GetValueOrDefault(p_Guid), s_Members.Of,
                              p_Asset => s_ResourcesByTarget.TryGetValue(p_Asset.ToLowerInvariant(), out var s_Physics) ? PartPlacements(s_Physics) : null, p_Line => p_Log.WriteLine($"GROUP {p_Line}")))
                     m_PartsTaken[s_Asset.ToLowerInvariant()] = s_Parts.Select(p_P => (p_P.First, p_P.Count)).ToList();
+                LeaveOutSwitchedOff(s_Conversion, s_Converted, p_Roots, true, p_Log);
             }
             foreach (var s_Hinge in s_Conversion.TakeHinges(s_Converted.Select(p_C => p_C.Partition).ToList(), p_Guid => s_EarlierByGuid.GetValueOrDefault(p_Guid)))
             {
@@ -1156,6 +1158,61 @@ namespace RimeLib.Cmd
             Drop(p_Converted, p_Converted.SelectMany(p_C => p_C.Partition.Instances.Where(Empty)
                     .Select(p_I => (Key: UnlinkedObjects.Key(p_C.Partition.PartitionGuid, p_I.InstanceId), Type: p_I.GetType().Name)))
                 .ToDictionary(p_E => p_E.Key, p_E => p_E.Type), "its asset", p_Log);
+        }
+
+        /// <summary>
+        /// Leaves out what the level has switched off as it starts, as ruins are in the place of what stands until it falls,
+        /// and has that stand for good. The logic between them is not converted whole, and the target builds what it is not
+        /// told about.
+        /// </summary>
+        /// <param name="p_Members">Whether to go through what was placed out of the static model groups, or the rest.</param>
+        private void LeaveOutSwitchedOff(PartitionConversion p_Conversion, List<(string Name, DatabasePartitionBase Partition)> p_Converted, IEnumerable<string> p_Roots, bool p_Members, TextWriter p_Log)
+        {
+            if (!EngineInterfaceRegistry.IsSupported<ISwitchedOff>(m_Mounter.GetEngineType()) || !EngineInterfaceRegistry.IsSupported<ILevelReader>(m_Mounter.GetEngineType()))
+                return;
+
+            m_Sb.SwitchedOff ??= SwitchedOff(p_Conversion.SourcePartitions!, p_Roots);
+            if (m_Sb.SwitchedOff == null)
+                return;
+
+            // A group's members are objects only once they are placed singly.
+            static string Key(PlacedObject p_Object) => UnlinkedObjects.Key(p_Object.Partition, p_Object.Target);
+            var s_Placed = p_Converted.SelectMany(p_C => p_C.Partition.Instances.Select(p_I => UnlinkedObjects.Key(p_C.Partition.PartitionGuid, p_I.InstanceId))).ToHashSet();
+            var s_Off = m_Sb.SwitchedOff.Off.Where(p_O => p_O.Member != null == p_Members && s_Placed.Contains(Key(p_O))).ToList();
+            foreach (var s_Object in s_Off.GroupBy(p_O => p_O.What))
+                p_Log.WriteLine($"LEFT OUT {s_Object.Count()} {s_Object.Key}: switched off as the level starts");
+            Drop(p_Converted, s_Off.ToDictionary(Key, p_O => p_O.What), "being switched on", p_Log);
+
+            var s_Stays = m_Sb.SwitchedOff.Replaced.Where(p_O => p_O.Member != null == p_Members && s_Placed.Contains(Key(p_O))).ToList();
+            var s_Replaced = s_Stays.Select(Key).ToHashSet();
+            foreach (var s_Instance in p_Converted.SelectMany(p_C => p_C.Partition.Instances))
+            {
+                if (s_Instance.GetType().GetProperty("PropertyConnections")?.GetValue(s_Instance) is not IList s_Connections)
+                    continue;
+
+                for (var i = s_Connections.Count - 1; i >= 0; --i)
+                {
+                    var s_Type = s_Connections[i]!.GetType();
+                    if (s_Type.GetProperty("Target")!.GetValue(s_Connections[i]) is CtrRefBase s_Target && !s_Target.IsNull() && s_Replaced.Contains(UnlinkedObjects.Key(s_Target.PartitionGuid, s_Target.InstanceId))
+                        && s_Type.GetProperty("TargetFieldId")!.GetValue(s_Connections[i]) is int s_Field && m_Sb.SwitchedOff.Fields.Contains(s_Field))
+                        s_Connections.RemoveAt(i);
+                }
+            }
+
+            foreach (var s_Object in s_Stays.GroupBy(p_O => p_O.What))
+                p_Log.WriteLine($"STAYS {s_Object.Count()} {s_Object.Key}: what would take its place is left out");
+        }
+
+        /// <summary>What the level the closure is in has switched off; null where it is in no level's folder.</summary>
+        private SwitchedObjects? SwitchedOff(Func<GUID, DatabasePartitionBase?> p_Open, IEnumerable<string> p_Roots)
+        {
+            DatabasePartitionBase? Open(string p_Name) => m_Mounter.TryGetPartition(p_Name, out var s_Mounted) ? m_Reader.FromPartitionObject(p_Name, s_Mounted.FirstVariant) : null;
+
+            var s_Levels = EngineInterfaceRegistry.Create<ILevelReader>(m_Mounter.GetEngineType());
+            var s_Folders = p_Roots.Select(p_R => p_R[..(p_R.LastIndexOf('/') + 1)]).Distinct().ToList();
+            var s_Level = m_Mounter.GetPartitions().Keys.Where(p_N => s_Folders.Contains(p_N[..(p_N.LastIndexOf('/') + 1)], StringComparer.OrdinalIgnoreCase)).Order(StringComparer.Ordinal)
+                .Select(Open).FirstOrDefault(p_P => p_P != null && s_Levels.Outline(p_P) != null);
+            return s_Level == null ? null : EngineInterfaceRegistry.Create<ISwitchedOff>(m_Mounter.GetEngineType()).Of(s_Level, p_Open, Open);
         }
 
         /// <summary>Takes objects out of every list that names them.</summary>

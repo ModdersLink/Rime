@@ -672,6 +672,10 @@ public sealed class PartitionConversion
         _ => Equals(p_Value, p_Default),
     };
 
+    /// <summary>The GUID in the target of the object of its own that an instance of a static model group's member becomes.</summary>
+    public static GUID MemberGuid(GUID p_Partition, DataContainerId p_Group, int p_Member, int p_Instance) =>
+        Derived(p_Partition, $"PlaceMembers/{new DataContainerId.Guid(InstanceGuid(p_Partition, p_Group))}/{p_Member}/{p_Instance}");
+
     /// <summary>A GUID that stays the same for the same partition and key.</summary>
     public static GUID Derived(GUID p_Partition, string p_Key) =>
         new(new Guid(MD5.HashData(Encoding.UTF8.GetBytes($"{p_Partition}/{p_Key}"))));

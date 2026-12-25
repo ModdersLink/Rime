@@ -909,7 +909,7 @@ public class DerivedFields : IDerivedFields
 
                     var s_Objects = s_At.Select((p_A, p_I) =>
                     {
-                        var s_Id = PartitionConversion.Derived(s_Partition.PartitionGuid, $"{nameof(PlaceMembers)}/{s_Group.InstanceId}/{p_Index}/{p_I}");
+                        var s_Id = PartitionConversion.MemberGuid(s_Partition.PartitionGuid, s_Group.InstanceId, p_Index, p_I);
                         var s_Object = new ReferenceObjectData
                         {
                             InstanceId = new DataContainerId.Guid(s_Id),

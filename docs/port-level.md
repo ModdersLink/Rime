@@ -87,6 +87,7 @@ Conversion itself finds more in the content: collision boxes, lights of effects,
 
 Nothing in the games marks these, so check them first when a new level looks wrong:
 
+- **What falls down.** Battlefield 4 places the ruins of a building that can fall, and the copy of it that is seen falling, in the place of the building, and has its logic switch them on. The port works out what each switch says as the level starts and leaves out the objects that are off, with their collision (`LEFT OUT` in the log). What they would take the place of then stands for good (`STAYS`). An object whose switch cannot be told is kept.
 - **Thrown meshes.** Meshes an emitter names are debris. So are those that nothing but a shader variation database names, as effects of weapons and other levels throw most of them. For Operation Locker that also picks a gun shield the level does not have. The `throw_meshes` line of the list shows all of them.
 - **Setup of the game mode.** The prefab of the game that holds the most of the others the template's mode refers to. The log names it. To use another one, give it as `setup`.
 - **Level the mode is built from.** The template, if its mode has as many flags and bases as the source's. Otherwise the BF3 level that has enough, the fewest too many, and its mode in one piece. The log names it.

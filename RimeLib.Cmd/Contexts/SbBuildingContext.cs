@@ -186,6 +186,9 @@ namespace RimeLib.Cmd.Contexts
         /// <summary>The source partitions whose objects go with what breaks near them (let_go), in lower case.</summary>
         internal HashSet<string> LetGo { get; } = new();
 
+        /// <summary>What the source level the superbundle's conversions are of has switched off as it starts; null until one is.</summary>
+        internal Serialization.Conversion.SwitchedObjects? SwitchedOff { get; set; }
+
         /// <summary>The source's meshes its terrain scatters (scatter_meshes), in lower case, with the target's instancing methods they are drawn with.</summary>
         internal Dictionary<string, HashSet<int>> ScatteredMeshes { get; } = new();
 
