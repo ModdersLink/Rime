@@ -75,12 +75,13 @@ namespace RimeLib.Cmd
             s_Port.Bundles.AddRange(s_Worlds.Select(p_W => new LevelPort.BundlePort { Name = Within(s_Folder, p_W.Bundle) }));
             ReadMode(s_Port, s_Worlds, p_Mode, p_Setup?.ToLowerInvariant(), p_Log);
             // One loaded in the mode may always load another, as the content one that has the light and the plants for the platform.
-            foreach (var s_Within in s_Worlds.SelectMany(p_W => AlwaysWithin(p_W, p_Mode)).Select(p_W => Within(s_Folder, p_W.Bundle)).Where(p_N => !s_Port.Bundles.Exists(p_B => p_B.Name.Equals(p_N, StringComparison.OrdinalIgnoreCase))).ToList())
-                s_Port.Bundles.Add(new LevelPort.BundlePort { Name = s_Within });
+            var s_Always = s_Worlds.SelectMany(p_W => AlwaysWithin(p_W, p_Mode)).Select(p_W => Within(s_Folder, p_W.Bundle)).Where(p_N => !s_Port.Bundles.Exists(p_B => p_B.Name.Equals(p_N, StringComparison.OrdinalIgnoreCase))).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            s_Port.Bundles.AddRange(s_Always.Select(p_N => new LevelPort.BundlePort { Name = p_N }));
             // What a bundle's sub-world loads in turn is not converted, or a bundle of the level's own as the modes' is: the
-            // game would wait for one that is not there.
+            // game would wait for one that is not there. One that only its sub-world loads stays with it, or nothing would load it.
             foreach (var s_Bundle in s_Port.Bundles.Where(p_B => m_Source.Has(s_Folder + p_B.Name.ToLowerInvariant())))
-                s_Bundle.Skip = m_Source.Levels.SubWorlds(m_Source.Open(s_Folder + s_Bundle.Name.ToLowerInvariant())).Select(p_W => p_W.Bundle.ToLowerInvariant()).Union(s_Bundle.Skip).ToList();
+                s_Bundle.Skip = m_Source.Levels.SubWorlds(m_Source.Open(s_Folder + s_Bundle.Name.ToLowerInvariant())).Where(p_W => !s_Always.Contains(Within(s_Folder, p_W.Bundle), StringComparer.OrdinalIgnoreCase))
+                    .Select(p_W => p_W.Bundle.ToLowerInvariant()).Union(s_Bundle.Skip).ToList();
             ReadTerrain(s_Port, s_Folder);
             s_Port.TemplateLoading = new(s_Theirs.LoadingMusic, s_Theirs.LoadingPictures.Select(p_P => p_P.Picture).FirstOrDefault());
             ReadLoadingMusic(s_Port, s_Ours.LoadingMusic?.ToLowerInvariant(), s_Theirs.LoadingMusic?.ToLowerInvariant());

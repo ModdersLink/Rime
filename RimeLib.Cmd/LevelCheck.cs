@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -13,7 +14,8 @@ namespace RimeLib.Cmd
     /// <summary>
     /// Whether a level's bundles have what the game takes from them without a look at whether it is there: what is
     /// networked in the registries, the resource of every asset, and a material for every subset of every mesh.
-    /// The level's own bundle is loaded with each of its sub-worlds', which do not see each other's content.
+    /// The level's own bundle is loaded with each of its sub-worlds', which do not see each other's content. Also whether
+    /// each of them is loaded at all, and the level has a sky and a sun.
     /// </summary>
     internal sealed class LevelCheck
     {
@@ -49,6 +51,47 @@ namespace RimeLib.Cmd
         /// <summary>What is wrong with the bundles, a line for each fault.</summary>
         public IEnumerable<string> Faults(Bundle p_Level, IEnumerable<Bundle> p_SubWorlds) =>
             FaultsOf(p_Level, null).Concat(p_SubWorlds.SelectMany(p_B => FaultsOf(p_B, p_Level)));
+
+        /// <summary>The bundles no sub-world loads, and the level without a look of its own: one with sky and sun that is there from the start.</summary>
+        public static List<string> WorldFaults(Bundle p_Level, IReadOnlyList<Bundle> p_SubWorlds)
+        {
+            static string World(string p_Bundle) => p_Bundle[(p_Bundle.IndexOf('/') + 1)..];
+            static IEnumerable<DataContainerBase> References(Bundle p_Bundle, string p_Type) => p_Bundle.Partitions.SelectMany(p_P => p_P.Instances).OfType<DataContainerBase>()
+                .Where(p_I => p_I.GetType().Name == p_Type && Value(p_I, "Excluded") is not true);
+
+            // Those the level leads to by references, and only by such as load them on their own.
+            List<Bundle> Reached(bool p_AtStart)
+            {
+                var s_Reached = new List<Bundle> { p_Level };
+                for (var i = 0; i < s_Reached.Count; ++i)
+                {
+                    var s_Within = References(s_Reached[i], "SubWorldReferenceObjectData").Where(p_R => Value(p_R, "IsWin32SubLevel") is true && (!p_AtStart || Value(p_R, "AutoLoad") is true))
+                        .Select(p_R => Value(p_R, "BundleName") as string).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                    s_Reached.AddRange(p_SubWorlds.Where(p_B => s_Within.Contains(World(p_B.Name)) && !s_Reached.Contains(p_B)).ToList());
+                }
+
+                return s_Reached;
+            }
+
+            var s_Faults = p_SubWorlds.Except(Reached(false)).Select(p_B => $"{p_B.Name}: WORLD nothing loads it").ToList();
+            var s_Loaded = Reached(true);
+            var s_Partitions = s_Loaded.SelectMany(p_B => p_B.Partitions).DistinctBy(p_P => p_P.PartitionGuid).ToDictionary(p_P => p_P.PartitionGuid);
+            DataContainerBase? Resolve(CtrRefBase? p_Ref) => p_Ref?.IsNull() == false ? s_Partitions.GetValueOrDefault(p_Ref.PartitionGuid)?.FindInstance(p_Ref.InstanceId) : null;
+
+            // What logic fades in or switches on shows only then.
+            var s_Driven = new[] { "Visibility", "Enabled" }.Select(p_F => unchecked((int)RimeLib.Frostbite.Utils.HashQuick(p_F))).ToHashSet();
+            var s_ByLogic = s_Partitions.Values.SelectMany(p_P => p_P.Instances).SelectMany(p_I => Value(p_I, "PropertyConnections") is IEnumerable s_List ? s_List.Cast<object>() : [])
+                .Where(p_C => Value(p_C, "TargetFieldId") is int s_Field && s_Driven.Contains(s_Field)).Select(p_C => NetworkedObjects.Key((CtrRefBase)Value(p_C, "Target")!)).ToHashSet();
+            var s_Looks = s_Loaded.SelectMany(p_B => References(p_B, "VisualEnvironmentReferenceObjectData"))
+                .Where(p_R => !s_ByLogic.Contains(NetworkedObjects.Key(new CtrRefBase(p_R.Partition!.PartitionGuid, p_R.InstanceId))))
+                .Select(p_R => Resolve(Value(p_R, "Blueprint") as CtrRefBase)).Select(p_B => p_B == null ? null : Resolve(Value(p_B, "Object") as CtrRefBase)).OfType<DataContainerBase>()
+                .Select(p_E => (Value(p_E, "Components") as IEnumerable)?.Cast<CtrRefBase>().Select(p_C => Resolve(p_C)?.GetType().Name).ToHashSet() ?? []);
+            if (!s_Looks.Any(p_L => p_L.Contains("SkyComponentData") && p_L.Contains("OutdoorLightComponentData")))
+                s_Faults.Add($"{p_Level.Name}: LOOK no visual environment with a sky and a sun is there from the start");
+            return s_Faults;
+        }
+
+        private static object? Value(object p_Object, string p_Property) => p_Object.GetType().GetProperty(p_Property)?.GetValue(p_Object);
 
         private List<string> FaultsOf(Bundle p_Bundle, Bundle? p_Level)
         {

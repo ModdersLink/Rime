@@ -125,6 +125,23 @@ public class LevelPortReaderTest
         Assert.Equal("ui/yard_map", s_Port.Minimap);
     }
 
+    /// <summary>One only the content loads, as for the light on some platforms, is a bundle of its own that the content still loads.</summary>
+    [Fact]
+    public void LeavesAWorldWithTheOneThatLoadsIt()
+    {
+        var s_Content = (Bf4)m_Source.Reader.FromPartitionObject("levels/mp/mp_yard/content", null!);
+        foreach (var s_World in new fb.Entity.SubWorldReferenceObjectData[] { new() { BundleName = "Levels/MP/MP_Yard/Light", IsWin32SubLevel = true }, new() { BundleName = "Levels/MP/MP_Yard/LightOfConsoles", IsWin32SubLevel = false } })
+        {
+            s_World.InstanceId = new DataContainerId.Guid(new GUID(Guid.NewGuid()));
+            s_Content.InstanceMap.Add(s_World.InstanceId, s_World);
+        }
+        m_Source.Add("levels/mp/mp_yard/light", new fb.Entity.SubWorldData { Name = "Levels/MP/MP_Yard/Light" });
+
+        var s_Port = Read();
+        Assert.Equal(["Content", "Infantry", "Light"], s_Port.Bundles.Select(p_B => p_B.Name));
+        Assert.Equal(["levels/mp/mp_yard/infantry"], s_Port.Bundles[0].Skip);
+    }
+
     /// <summary>The prefab that holds the most of the others, of the game's: the level's own holds more.</summary>
     [Fact]
     public void SetsTheModeUpByTheGamesLargestPrefab() => Assert.Equal("gameplay/tdm_setup", Read().Modes[0].Setups.Single());

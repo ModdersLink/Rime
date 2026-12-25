@@ -63,7 +63,7 @@ namespace RimeLib.Cmd.Commands.SbBuilding
             var s_Main = Read(s_Level);
             var s_Chunks = s_Bundles.Values.SelectMany(p_B => p_B.Chunks).DistinctBy(p_C => p_C.Key).ToDictionary();
             IChunkObject? Chunk(GUID p_Id) => s_Chunks.TryGetValue(p_Id, out var s_Chunk) ? s_Chunk : s_Game.TryGetChunk(p_Id, out var s_Mounted) ? s_Mounted.Whole() : null;
-            var s_Faults = new LevelCheck(s_Plain, s_Sb.Partitions.Reader).Faults(s_Main, s_Worlds).Concat(new LevelDrawCheck(s_Plain).Faults([s_Main, .. s_Worlds], Chunk, Import?.Environment?.Exposure))
+            var s_Faults = new LevelCheck(s_Plain, s_Sb.Partitions.Reader).Faults(s_Main, s_Worlds).Concat(LevelCheck.WorldFaults(s_Main, s_Worlds)).Concat(new LevelDrawCheck(s_Plain).Faults([s_Main, .. s_Worlds], Chunk, Import?.Environment?.Exposure))
                 .Concat(Import == null ? [] : LevelStationCheck.Faults(Import)).ToList();
             foreach (var s_Fault in s_Faults)
                 p_Writer.WriteLine($"  FAULT {s_Fault}");

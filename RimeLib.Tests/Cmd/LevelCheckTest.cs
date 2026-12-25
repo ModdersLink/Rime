@@ -108,6 +108,38 @@ public class LevelCheckTest
         Assert.Contains("objects/house_physics", Assert.Single(Faults(s_Main with { Resources = Bundle("", []).Resources }, Bundle("content", [s_House]))));
     }
 
+    /// <summary>A sub-world with the level's sky and sun, which the level's content loads: without that nothing does, and the level has no light.</summary>
+    [Fact]
+    public void FindsASubWorldNothingLoadsAndALevelWithoutALook()
+    {
+        SubWorldReferenceObjectData Loads(string p_World) => new() { BundleName = p_World, IsWin32SubLevel = true, AutoLoad = true };
+        var (s_Sky, s_Sun, s_Entity) = (new SkyComponentData(), new OutdoorLightComponentData(), new VisualEnvironmentEntityData());
+        var s_Blueprint = new VisualEnvironmentBlueprint { Name = "levels/yard/look" };
+        var s_Look = Partition("levels/yard/look", s_Blueprint, s_Entity, s_Sky, s_Sun);
+        s_Blueprint.Object = To<GameObjectData>(s_Look, s_Entity);
+        s_Entity.Components.AddRange([To<GameObjectData>(s_Look, s_Sky), To<GameObjectData>(s_Look, s_Sun)]);
+        var s_Placed = new VisualEnvironmentReferenceObjectData { Blueprint = To<Blueprint>(s_Look) };
+        var s_World = new SubWorldData { Name = "levels/yard/light" };
+        var s_Lit = Partition("levels/yard/light", s_World, s_Placed);
+
+        var (s_ToContent, s_ToLight) = (Loads("Levels/Yard/Content"), Loads("Levels/Yard/Light"));
+        var s_Main = Bundle("Win32/Levels/Yard/Yard", [Partition("levels/yard/yard", new LevelData { Name = "levels/yard/yard" }, s_ToContent)]);
+        var s_Content = Bundle("Win32/Levels/Yard/Content", [Partition("levels/yard/content", new SubWorldData { Name = "levels/yard/content" }, s_ToLight)]);
+        var s_Light = Bundle("Win32/Levels/Yard/Light", [s_Lit, s_Look]);
+        List<string> Found() => LevelCheck.WorldFaults(s_Main, [s_Content, s_Light]).ConvertAll(p_F => p_F.Split(' ')[1]);
+
+        Assert.Empty(Found());
+        s_ToLight.Excluded = true;
+        Assert.Equal(["WORLD", "LOOK"], Found());
+        (s_ToLight.Excluded, s_ToLight.AutoLoad) = (false, false);
+        Assert.Equal(["LOOK"], Found());
+
+        // One that logic fades in is no look the level always has.
+        s_ToLight.AutoLoad = true;
+        s_World.PropertyConnections.Add(new PropertyConnection { Target = To<DataContainer>(s_Lit, s_Placed), TargetFieldId = unchecked((int)RimeLib.Frostbite.Utils.HashQuick("Visibility")) });
+        Assert.Equal(["LOOK"], Found());
+    }
+
     /// <summary>Some levels have their sub-worlds in a folder named as the level is, in the level's.</summary>
     [Theory]
     [InlineData("Content", "Win32/Levels/BF4_Yard_CL/Content", "xp4/levels/yard/content")]
