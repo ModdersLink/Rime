@@ -106,12 +106,12 @@ public class LevelReader : ILevelSource
     public CtrRefBase? Minimap(DatabasePartitionBase p_Partition) =>
         p_Partition.Instances.OfType<Minimap2DEntityData>().FirstOrDefault(p_M => !p_M.IsPatch && !p_M.Minimap2DTextureAsset.IsNull())?.Minimap2DTextureAsset;
 
-    public bool IsGames(DatabasePartitionBase p_Partition, string p_Folder) => p_Partition.PrimaryInstance switch
+    public bool IsGames(DatabasePartitionBase p_Partition) => p_Partition.PrimaryInstance switch
     {
         AudioSystemAsset or SoundMasterPatchAsset or MixerSystemAsset or MixerAsset or StreamPoolAsset or VoiceOverSystemAsset or VoiceOverLogicAsset or AntProjectAsset => true,
         SoldierBlueprint or SoldierWeaponBlueprint or SoldierWeaponUnlockAsset or VehicleBlueprint => true,
         WorldPartInclusion or MaterialGridData or Minimap2DTextureAsset => true,
-        VisualEnvironmentBlueprint => p_Partition.Name.StartsWith("levels/", StringComparison.OrdinalIgnoreCase) && !p_Partition.Name.StartsWith(p_Folder, StringComparison.OrdinalIgnoreCase),
+        VisualEnvironmentBlueprint => p_Partition.Name.StartsWith("levels/frontend/", StringComparison.OrdinalIgnoreCase),
         // Something to pick a weapon up from.
         _ => p_Partition.Instances.OfType<WeaponUnlockPickupEntityData>().Any(),
     };

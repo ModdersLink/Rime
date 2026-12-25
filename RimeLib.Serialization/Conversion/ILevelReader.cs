@@ -87,9 +87,8 @@ public interface ILevelSource : ILevelReader
 
     /// <summary>
     /// Whether a partition is the game's rather than the level's, so that another game has its own: what runs sound,
-    /// voices and animations, soldiers, weapons and vehicles, what is built anew for each game, and the light of another
-    /// level, as the menu's for the map is, which would light this one.
+    /// voices and animations, soldiers, weapons and vehicles, what is built anew for each game, and the light the menus
+    /// show the map in, which would light the level.
     /// </summary>
-    /// <param name="p_Folder">The level's folder, in lower case.</param>
-    bool IsGames(DatabasePartitionBase p_Partition, string p_Folder);
+    bool IsGames(DatabasePartitionBase p_Partition);
 }
