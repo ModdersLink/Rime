@@ -74,8 +74,8 @@ public sealed record LevelMode(IReadOnlyList<GUID> Objects, IReadOnlyList<GUID> 
 /// <summary>An engine's levels, as a source to port one from.</summary>
 public interface ILevelSource : ILevelReader
 {
-    /// <summary>What tells a level from one of the target game's with the same name.</summary>
-    string Prefix { get; }
+    /// <summary>The short name of the game, which the names of its converted levels begin with.</summary>
+    string Game { get; }
 
     /// <summary>The mode whose sub-world has the bundle; null when the world links it to nothing.</summary>
     /// <param name="p_Mode">The mode's own sub-world.</param>

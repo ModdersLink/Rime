@@ -115,7 +115,7 @@ public class LevelPortReaderTest
     public void ReadsTheLevelsBundlesAndMode()
     {
         var s_Port = Read();
-        Assert.Equal("Levels/MP_Yard/MP_Yard", s_Port.Target);
+        Assert.Equal("Levels/BF4_Yard_TD/BF4_Yard_TD", s_Port.Target);
         Assert.Equal(["Content", "Infantry"], s_Port.Bundles.Select(p_B => p_B.Name));
         var s_Mode = Assert.Single(s_Port.Modes);
         Assert.Equal(("TeamDeathmatch", "infantry", "layer_tdm", "TeamDeathmatch0"), (s_Mode.Name, s_Mode.Source, s_Mode.Layers.Single(), s_Mode.Mode));
@@ -123,14 +123,6 @@ public class LevelPortReaderTest
         // Its content loads the world of the modes, which is a bundle of the level's own here.
         Assert.Equal(["levels/mp/mp_yard/infantry"], s_Port.Bundles[0].Skip);
         Assert.Equal("ui/yard_map", s_Port.Minimap);
-    }
-
-    /// <summary>The target game would have two levels of one name.</summary>
-    [Fact]
-    public void GivesALevelTheTargetHasTooAPrefix()
-    {
-        m_Target.Add("levels/mp_yard/mp_yard", new fb.LevelData { Name = "Levels/MP_Yard/MP_Yard" });
-        Assert.Equal("Levels/BF4_MP_Yard/BF4_MP_Yard", Read().Target);
     }
 
     /// <summary>The prefab that holds the most of the others, of the game's: the level's own holds more.</summary>
@@ -194,7 +186,7 @@ public class LevelPortReaderTest
 
     [Fact]
     public void RefusesAModeTheLevelDoesNotHave() =>
-        Assert.Contains("has no Conquest", Assert.Throws<InvalidDataException>(() => Read("Conquest")).Message);
+        Assert.Contains("has no ConquestSmall", Assert.Throws<InvalidDataException>(() => Read("ConquestSmall")).Message);
 
     /// <summary>
     /// A mode of two flags: the template has one, one level three, another two but in parts, and the last just two. The flags are
@@ -208,8 +200,8 @@ public class LevelPortReaderTest
         foreach (var s_Placed in s_Flags)
             s_Placed.Blueprint.SetValue(s_Flag.PartitionGuid, s_Flag.PrimaryInstance.InstanceId);
         var s_Spawns = m_Source.Add("levels/mp/mp_yard/layer_spawns", new fb.Entity.WorldPartData { Name = "Levels/MP/MP_Yard/Layer_Spawns" });
-        var s_Layer = m_Source.Add("levels/mp/mp_yard/capture0/layer_flags", [new fb.Entity.WorldPartData { Name = "Levels/MP/MP_Yard/Capture0/Layer_Flags" }, .. s_Flags]);
-        var s_Capture = new fb.Entity.SubWorldData { Name = "Levels/MP/MP_Yard/Capture0" };
+        var s_Layer = m_Source.Add("levels/mp/mp_yard/scavenger0/layer_flags", [new fb.Entity.WorldPartData { Name = "Levels/MP/MP_Yard/Scavenger0/Layer_Flags" }, .. s_Flags]);
+        var s_Capture = new fb.Entity.SubWorldData { Name = "Levels/MP/MP_Yard/Scavenger0" };
         foreach (var s_Placed in s_Flags)
         {
             var s_Link = new fb.Core.LinkConnection { SourceFieldId = 7 };
@@ -217,9 +209,9 @@ public class LevelPortReaderTest
             s_Link.Target.SetValue(s_Layer.PartitionGuid, s_Layer.PrimaryInstance.InstanceId);
             s_Capture.LinkConnections.Add(s_Link);
         }
-        m_Source.Add("levels/mp/mp_yard/capture0", s_Capture);
+        m_Source.Add("levels/mp/mp_yard/scavenger0", s_Capture);
         var s_Ground = new fb.Entity.SubWorldData { Name = "Levels/MP/MP_Yard/Ground" };
-        var s_Played = new fb.Entity.SubWorldReferenceObjectData { BundleName = "Levels/MP/MP_Yard/Capture0", IsWin32SubLevel = true };
+        var s_Played = new fb.Entity.SubWorldReferenceObjectData { BundleName = "Levels/MP/MP_Yard/Scavenger0", IsWin32SubLevel = true };
         var s_World = m_Source.Add("levels/mp/mp_yard/ground", s_Ground, s_Played);
         var s_Common = new fb.Core.LinkConnection();
         s_Common.Source.SetValue(s_World.PartitionGuid, s_Played.InstanceId);
@@ -229,21 +221,21 @@ public class LevelPortReaderTest
 
         AddCapture("dock", 1);
         AddCapture("reef", 3);
-        AddCapture("cape", 2, "Levels/MP_Cape/Capture_Teams");
+        AddCapture("cape", 2, "Levels/MP_Cape/Scavenger_Teams");
         AddCapture("pier", 2);
 
-        var s_Port = Read("Capture");
+        var s_Port = Read("Scavenger");
         var s_Mode = Assert.Single(s_Port.Modes);
-        Assert.Equal(("levels/mp_pier/mp_pier", "Levels/MP_Pier/Capture"), (s_Mode.TemplateLevel, s_Mode.Template));
+        Assert.Equal(("levels/mp_pier/mp_pier", "Levels/MP_Pier/Scavenger"), (s_Mode.TemplateLevel, s_Mode.Template));
         Assert.Equal(["gameplay/flag"], s_Mode.Setups);
-        Assert.Equal(["layer_spawns", "capture0/layer_flags"], s_Mode.Layers);
+        Assert.Equal(["layer_spawns", "scavenger0/layer_flags"], s_Mode.Layers);
         Assert.Equal(["gameplay/bf4_flag"], s_Mode.Skip);
         // The level loads it, in every mode.
         var s_Bundle = s_Port.Bundles.Single(p_B => p_B.Name == "Ground");
         Assert.Null(s_Bundle.Mode);
         Assert.Contains("levels/mp/mp_yard/layer_spawns", s_Bundle.Skip);
 
-        Assert.Equal("levels/mp_reef/mp_reef", Read("Capture", "Levels/MP_Reef/Capture").Modes[0].TemplateLevel);
+        Assert.Equal("levels/mp_reef/mp_reef", Read("Scavenger", "Levels/MP_Reef/Scavenger").Modes[0].TemplateLevel);
     }
 
     /// <summary>Gives a level of the target game a mode of flags, and another sub-world loaded in it.</summary>
@@ -259,7 +251,7 @@ public class LevelPortReaderTest
         var s_Flags = Enumerable.Range(0, p_Flags).Select(_ => new fb.ReferenceObjectData()).ToArray();
         foreach (var s_Flag in s_Flags)
             s_Flag.Blueprint.SetValue(s_Prefab.PartitionGuid, s_Prefab.PrimaryInstance.InstanceId);
-        var s_Name = $"Levels/MP_{char.ToUpperInvariant(p_Level[0])}{p_Level[1..]}/Capture";
+        var s_Name = $"Levels/MP_{char.ToUpperInvariant(p_Level[0])}{p_Level[1..]}/Scavenger";
         var s_Layer = m_Target.Add(s_Name.ToLowerInvariant() + "/layer", [new fb.WorldPartData { Name = s_Name + "/Layer" }, .. s_Flags]);
         var s_World = new fb.SubWorldData { Name = s_Name };
         var s_Part = new fb.WorldPartReferenceObjectData();
@@ -276,7 +268,7 @@ public class LevelPortReaderTest
 
         foreach (var s_Bundle in new[] { s_Name, p_Other }.OfType<string>())
         {
-            var s_Setting = new fb.SubWorldInclusionSetting { EnabledOptions = ["Capture0"] };
+            var s_Setting = new fb.SubWorldInclusionSetting { EnabledOptions = ["Scavenger0"] };
             var s_Included = new fb.SubWorldInclusionSettings();
             var s_Reference = new fb.SubWorldReferenceObjectData { BundleName = s_Bundle, AutoLoad = true, IsWin32SubLevel = true };
             var s_Partition = m_Target.Extend(s_Level, s_Setting, s_Included, s_Reference);

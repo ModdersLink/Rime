@@ -20,7 +20,7 @@ public class LevelReader : ILevelSource
 {
     public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2013_2];
 
-    public string Prefix => "BF4_";
+    public string Game => "BF4";
 
     public LevelOutline? Outline(DatabasePartitionBase p_Level)
     {

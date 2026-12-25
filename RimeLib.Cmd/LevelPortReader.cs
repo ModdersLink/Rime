@@ -10,6 +10,7 @@ using RimeLib.Frostbite.Core;
 using RimeLib.Serialization;
 using RimeLib.Serialization.Conversion;
 using RimeLib.Terrain.Resources;
+using RimeLib.Toolkit.Building;
 
 namespace RimeLib.Cmd
 {
@@ -66,9 +67,7 @@ namespace RimeLib.Cmd
             var s_Theirs = m_Target.Levels.Outline(m_Target.Open(s_Port.Template)) ?? throw new InvalidDataException($"'{s_Port.Template}' is no level.");
 
             // The source keeps its levels in folders by kind (Levels/MP/) and expansion (XP1/Levels/), the target only looks in one named after the level.
-            var s_Name = Last(s_Ours.Name);
-            if (m_Target.Has($"levels/{s_Name}/{s_Name}".ToLowerInvariant()))
-                s_Name = m_Source.Levels.Prefix + s_Name;
+            var s_Name = PortedLevelName.For(m_Source.Levels.Game, Last(s_Ours.Name), p_Mode);
             s_Port.Target = $"Levels/{s_Name}/{s_Name}";
             ReadTemplate(s_Port, s_Theirs);
 
