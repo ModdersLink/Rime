@@ -18,7 +18,11 @@ namespace RimeLib.Cmd
     internal sealed class LevelCheck
     {
         /// <summary>A bundle of the level: its partitions, and its resources by name in lower case with their data and meta.</summary>
-        public sealed record Bundle(string Name, IReadOnlyList<DatabasePartitionBase> Partitions, IReadOnlyDictionary<string, Func<(byte[] Data, byte[]? Meta)>> Resources);
+        public sealed record Bundle(string Name, IReadOnlyList<DatabasePartitionBase> Partitions, IReadOnlyDictionary<string, Func<(byte[] Data, byte[]? Meta)>> Resources)
+        {
+            /// <summary>The names of those resources that are textures.</summary>
+            public IReadOnlySet<string> Textures { get; init; } = new HashSet<string>();
+        }
 
         /// <summary>
         /// The assets whose data is a resource of their name, by the type they derive from. An effect does without a

@@ -18,7 +18,7 @@ namespace RimeLib.Cmd
 {
     /// <summary>
     /// Whether a level can be drawn as its source is: a ground that fits what the engine draws in a view, light of its
-    /// own, and colours that run from dark to bright.
+    /// own, textures whose mips the engine finds, and colours that run from dark to bright.
     /// </summary>
     internal sealed class LevelDrawCheck(IEngineMounter p_Game)
     {
@@ -34,9 +34,9 @@ namespace RimeLib.Cmd
 
         /// <summary>What is wrong with a level, a line for each fault.</summary>
         /// <param name="p_Bundles">The level's bundle and its sub-worlds'.</param>
-        /// <param name="p_Chunk">The data of a chunk.</param>
+        /// <param name="p_Chunk">A chunk, from the bundles or the game.</param>
         /// <param name="p_Exposure">That of the source, for a level that is made from another engine's.</param>
-        public IEnumerable<string> Faults(IReadOnlyList<LevelCheck.Bundle> p_Bundles, Func<GUID, byte[]?> p_Chunk, ImportedExposure? p_Exposure = null)
+        public IEnumerable<string> Faults(IReadOnlyList<LevelCheck.Bundle> p_Bundles, Func<GUID, IChunkObject?> p_Chunk, ImportedExposure? p_Exposure = null)
         {
             var s_Engine = p_Game.GetEngineType();
             var s_Resources = new Dictionary<string, Func<(byte[] Data, byte[]? Meta)>>();
@@ -58,6 +58,15 @@ namespace RimeLib.Cmd
                     yield return $"TERRAIN {s_Name} has {s_Heights.Nodes.Count} tiles, more than {MostTiles}";
             }
 
+            var s_Codec = EngineInterfaceRegistry.Create<ITextureCodec>(s_Engine);
+            foreach (var s_Bundle in p_Bundles)
+            foreach (var (s_Name, s_Read) in s_Bundle.Resources.Where(p_R => s_Bundle.Textures.Contains(p_R.Key) && !p_Game.TryGetResource(p_R.Key, out _)))
+            {
+                var s_Image = s_Codec.Decode(s_Name, s_Read().Data, []);
+                if (p_Chunk(s_Image.ChunkId) is { } s_Chunk && MountedTextures.FirstMip(s_Chunk) is var s_FirstMip && s_FirstMip != s_Image.MipBaseIndex)
+                    yield return $"TEXTURE {s_Name}: its chunk names {s_FirstMip?.ToString() ?? "no mip"} as the first, not {s_Image.MipBaseIndex}: the engine would mix up its mips or slices";
+            }
+
             // What the game has is of its effects and of the level that the port is made like.
             var s_Own = p_Bundles.SelectMany(p_B => p_B.Partitions).DistinctBy(p_P => p_P.PartitionGuid).Where(p_P => !p_Game.TryGetPartitionByGuid(p_P.PartitionGuid, out _, out _)).ToList();
             var s_Components = s_Own.SelectMany(p_P => p_P.Instances).Where(p_I => p_I != null).ToLookup(p_I => p_I!.GetType().Name);
@@ -75,7 +84,7 @@ namespace RimeLib.Cmd
             {
                 if (!s_Resources.TryGetValue(s_Texture, out var s_Read))
                     yield return $"COLOUR {s_Texture}: no bundle has its data";
-                else if (!RunsDarkToBright(s_Texture, s_Read().Data, p_Chunk))
+                else if (!RunsDarkToBright(s_Codec, s_Texture, s_Read().Data, p_Chunk))
                     yield return $"COLOUR {s_Texture} does not run from dark to bright along its sides: the picture would have false colours";
             }
         }
@@ -97,25 +106,25 @@ namespace RimeLib.Cmd
 
         /// <summary>
         /// Whether a table that gives each colour the one it is drawn as is one: a volume, whose corner of no colour is its
-        /// darkest and the one across its brightest.
+        /// darkest and the one across its brightest. Along each side its own colour gets brighter.
         /// </summary>
-        private bool RunsDarkToBright(string p_Name, byte[] p_Header, Func<GUID, byte[]?> p_Chunk)
+        private static bool RunsDarkToBright(ITextureCodec p_Codec, string p_Name, byte[] p_Header, Func<GUID, IChunkObject?> p_Chunk) =>
+            p_Chunk(p_Codec.Decode(p_Name, p_Header, []).ChunkId) is { } s_Chunk && RunsDarkToBright(p_Codec.Decode(p_Name, p_Header, s_Chunk.ReadAll()));
+
+        internal static bool RunsDarkToBright(TextureImage p_Table)
         {
-            var s_Codec = EngineInterfaceRegistry.Create<ITextureCodec>(p_Game.GetEngineType());
-            var s_Table = s_Codec.Decode(p_Name, p_Header, []);
-            if (p_Chunk(s_Table.ChunkId) is not { } s_Data)
+            var s_Size = (int)p_Table.Format.RowSize(1);
+            if (p_Table is not { Width: > 1, Height: > 1, Depth: > 1 } || s_Size != 4)
                 return false;
 
-            s_Table = s_Codec.Decode(p_Name, p_Header, s_Data);
-            var s_Size = (int)s_Table.Format.RowSize(1);
-            if (s_Table is not { Width: > 1, Height: > 1, Depth: > 1 } || s_Size != 4)
-                return false;
-
-            // Without the fourth byte, which is not a colour.
-            int At(int p_X, int p_Y, int p_Z) => s_Table.Data.AsSpan(s_Size * (p_X + s_Table.Width * (p_Y + s_Table.Height * p_Z)), 3).ToArray().Sum(p_B => p_B);
-            var (s_X, s_Y, s_Z) = (s_Table.Width - 1, s_Table.Height - 1, s_Table.Depth - 1);
-            int[] s_Sides = [At(s_X, 0, 0), At(0, s_Y, 0), At(0, 0, s_Z)];
-            return At(0, 0, 0) <= s_Sides.Min() && At(s_X, s_Y, s_Z) >= s_Sides.Max() && At(0, 0, 0) < At(s_X, s_Y, s_Z);
+            // The fourth byte is not a colour.
+            byte[] At(int p_X, int p_Y, int p_Z) => p_Table.Data.AsSpan(s_Size * (p_X + p_Table.Width * (p_Y + p_Table.Height * p_Z)), 3).ToArray();
+            var (s_X, s_Y, s_Z) = (p_Table.Width - 1, p_Table.Height - 1, p_Table.Depth - 1);
+            var (s_Black, s_White) = (At(0, 0, 0), At(s_X, s_Y, s_Z));
+            byte[][] s_Sides = [At(s_X, 0, 0), At(0, s_Y, 0), At(0, 0, s_Z)], s_Across = [At(0, s_Y, s_Z), At(s_X, 0, s_Z), At(s_X, s_Y, 0)];
+            static int Light(byte[] p_Colour) => p_Colour.Sum(p_B => p_B);
+            return s_Sides.All(p_S => Light(s_Black) <= Light(p_S) && Light(p_S) <= Light(s_White))
+                && Enumerable.Range(0, 3).All(p_C => s_Black[p_C] < s_Sides[p_C][p_C] && s_Across[p_C][p_C] <= s_White[p_C]);
         }
     }
 }

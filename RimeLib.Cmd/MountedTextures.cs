@@ -2,10 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using RimeLib.Content.Building;
 using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
+using RimeLib.Frostbite.Db;
+using RimeLib.IO;
 using RimeLib.Texture.Images;
 using RimeLib.Toolkit.Authoring;
 
@@ -83,5 +86,20 @@ namespace RimeLib.Cmd
                 throw new InvalidDataException($"Chunk {p_Id} is not mounted.");
             return s_Chunk.Whole();
         }
+
+        /// <summary>
+        /// The chunk of a texture that is written to a bundle, with the meta the engine finds by the texture's name. That
+        /// names the first mip as the header does: the engine takes the size of each mip and slice from there, and mixes up
+        /// the slices of a volume without it. The meta a mounted chunk came with can be another texture's.
+        /// </summary>
+        public static MemoryChunk Chunk(EngineType p_Engine, TextureImage p_Image, SpooledBytes p_Data, string p_Name)
+        {
+            var s_Hash = (int)RimeLib.Frostbite.Utils.HashQuick(p_Name);
+            return new MemoryChunk(p_Data, EngineInterfaceRegistry.Create<IChunkMetaWriter>(p_Engine).Create(s_Hash, p_Image.MipBaseIndex), s_Hash);
+        }
+
+        /// <summary>The first mip that a chunk's meta names, if it does.</summary>
+        public static int? FirstMip(IChunkObject p_Chunk) => p_Chunk.TryGetMeta(out var s_Meta) && s_Meta.TryGetByKey<DbObject>("meta", out var s_Inner)
+            && s_Inner!.Value.TryGetByKey<int>("firstMip", out var s_Mip) ? s_Mip!.Value : null;
     }
 }

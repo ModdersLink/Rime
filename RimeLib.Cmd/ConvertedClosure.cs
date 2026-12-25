@@ -1034,20 +1034,17 @@ namespace RimeLib.Cmd
                 }
 
                 var s_Written = TextureTo.Encode(s_Fitted, p_Target);
-                return (s_Written.Header, s_Written.Meta, [(s_Fitted.ChunkId, Chunk(s_Source, s_Written.Chunk.Length > 0 ? s_Written.Chunk : null, p_Target))]);
+                return (s_Written.Header, s_Written.Meta, [(s_Fitted.ChunkId, MountedTextures.Chunk(m_Target, s_Fitted,
+                    s_Written.Chunk.Length > 0 ? new SpooledBytes(s_Written.Chunk) : Spooled(MountedTextures.WholeChunk(m_Closure.m_Mounter, s_Source)), p_Target))]);
             }
 
             /// <summary>
-            /// The chunk, from the source or as given, with the source's meta (a texture's first mip)
-            /// naming the resource it belongs to by its moved name.
+            /// The chunk of a mesh, from the source or as given, with meta naming the resource it belongs to by its moved name.
             /// </summary>
             private IChunkObject Chunk(GUID p_Id, byte[]? p_Data, string p_Resource)
             {
-                var s_Source = MountedTextures.WholeChunk(m_Closure.m_Mounter, p_Id);
-                int? s_FirstMip = s_Source.TryGetMeta(out var s_Meta) && s_Meta.TryGetByKey<DbObject>("meta", out var s_Inner)
-                    && s_Inner!.Value.TryGetByKey<int>("firstMip", out var s_Mip) ? s_Mip!.Value : null;
                 var s_Hash = (int)Frostbite.Utils.HashQuick(p_Resource);
-                return new MemoryChunk(p_Data != null ? new SpooledBytes(p_Data) : Spooled(s_Source), ChunkMeta.Create(s_Hash, s_FirstMip), s_Hash);
+                return new MemoryChunk(p_Data != null ? new SpooledBytes(p_Data) : Spooled(MountedTextures.WholeChunk(m_Closure.m_Mounter, p_Id)), ChunkMeta.Create(s_Hash, null), s_Hash);
             }
 
             private static SpooledBytes Spooled(IReadableObject p_Object)
