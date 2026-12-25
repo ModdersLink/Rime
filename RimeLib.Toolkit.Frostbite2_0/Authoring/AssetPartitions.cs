@@ -1019,20 +1019,24 @@ public class AssetPartitions : IAssetPartitions
         }
     }
 
-    static (BundleManifest Bundle, string Name, ChunkInfo[] Chunks) ReadBundle(string p_Path)
+    static TableOfContents<SuperbundleLayout> ReadToc(string p_Path)
     {
-        using var s_TocReader = new RimeReader(File.OpenRead(p_Path + ".toc"));
-        var s_Toc = new TableOfContents<SuperbundleLayout>(s_TocReader);
-        var s_Info = s_Toc.Layout.Bundles.Single();
-        var s_Entry = new SuperbundleEntry(s_Info.Id, p_Path, s_Toc);
-        using var s_Reader = new RimeReader(File.OpenRead(p_Path + ".sb"), Endianness.BigEndian);
-        s_Reader.Seek(s_Info.Offset, SeekOrigin.Begin);
-        return (new BundleManifest(s_Reader, s_Entry, s_Info, false), s_Info.Id, s_Toc.Layout.Chunks);
+        using var s_Reader = new RimeReader(File.OpenRead(p_Path + ".toc"));
+        return new TableOfContents<SuperbundleLayout>(s_Reader);
     }
 
-    public void CopyBundle(string p_Path, BundleBuilder p_Target, SuperbundleBuilder p_Superbundle)
+    static BundleManifest ReadBundle(string p_Path, TableOfContents<SuperbundleLayout> p_Toc, BundleInfo p_Info)
     {
-        var (s_Bundle, s_Name, s_Chunks) = ReadBundle(p_Path);
+        var s_Entry = new SuperbundleEntry(p_Info.Id, p_Path, p_Toc);
+        using var s_Reader = new RimeReader(File.OpenRead(p_Path + ".sb"), Endianness.BigEndian);
+        s_Reader.Seek(p_Info.Offset, SeekOrigin.Begin);
+        return new BundleManifest(s_Reader, s_Entry, p_Info, false);
+    }
+
+    public void CopyBundles(string p_Path, BundleBuilder p_Target, SuperbundleBuilder p_Superbundle)
+    {
+        var s_Toc = ReadToc(p_Path);
+        var s_Name = s_Toc.Layout.Name;
 
         // Two bundles can hold the same content, such as one recording that two sounds play.
         void Add(IReadableObject? p_Existing, byte[] p_Data, string p_What, Action p_Add)
@@ -1043,32 +1047,42 @@ public class AssetPartitions : IAssetPartitions
                 throw new BuildException(BuildError.IncompatibleReports, $"The {p_What} of {s_Name} is already in the bundle with other content.");
         }
 
-        foreach (var s_Partition in s_Bundle.Ebx)
+        foreach (var s_Info in s_Toc.Layout.Bundles)
         {
-            var s_Data = s_Partition.ReadAll();
-            Add(p_Target.GetPartitions().GetValueOrDefault(s_Partition.Name), s_Data, $"partition {s_Partition.Name}",
-                () => p_Target.WithPartition(s_Partition.Name, new MemoryObject(s_Data)));
-        }
+            var s_IsMain = s_Info.Id.Equals(s_Name, StringComparison.OrdinalIgnoreCase);
+            var s_Target = s_IsMain ? p_Target : BundleBuilder.Create(s_Info.Id);
+            var s_Bundle = ReadBundle(p_Path, s_Toc, s_Info);
 
-        foreach (var s_Resource in s_Bundle.Resources)
-        {
-            var s_Data = s_Resource.ReadAll();
-            Add(p_Target.GetResources().GetValueOrDefault(s_Resource.Name), s_Data, $"resource {s_Resource.Name}",
-                () => p_Target.WithResource(s_Resource.Name, new MemoryResource(s_Resource.Name, s_Data,
-                    (Content.Frostbite.ResourceType)s_Resource.ResourceType, s_Resource.ResourceMeta)));
-        }
+            foreach (var s_Partition in s_Bundle.Ebx)
+            {
+                var s_Data = s_Partition.ReadAll();
+                Add(s_Target.GetPartitions().GetValueOrDefault(s_Partition.Name), s_Data, $"partition {s_Partition.Name}",
+                    () => s_Target.WithPartition(s_Partition.Name, new MemoryObject(s_Data)));
+            }
 
-        // The bundle was written by BundleManifestBuilder, which stores the meta in the order of the chunks. A bundle of
-        // the game does not, so the reader leaves Chunk.Meta empty.
-        foreach (var (s_Chunk, s_Meta) in s_Bundle.Chunks.Zip(s_Bundle.ChunkMeta))
-        {
-            var s_Data = s_Chunk.ReadAll();
-            Add(p_Target.GetChunks().GetValueOrDefault(s_Chunk.Id), s_Data, $"chunk {s_Chunk.Id}",
-                () => p_Target.WithChunk(s_Chunk.Id, new MemoryChunk(s_Data, null, s_Meta.AssetNameHash)));
+            foreach (var s_Resource in s_Bundle.Resources)
+            {
+                var s_Data = s_Resource.ReadAll();
+                Add(s_Target.GetResources().GetValueOrDefault(s_Resource.Name), s_Data, $"resource {s_Resource.Name}",
+                    () => s_Target.WithResource(s_Resource.Name, new MemoryResource(s_Resource.Name, s_Data,
+                        (Content.Frostbite.ResourceType)s_Resource.ResourceType, s_Resource.ResourceMeta)));
+            }
+
+            // The bundle was written by BundleManifestBuilder, which stores the meta in the order of the chunks. A bundle of
+            // the game does not, so the reader leaves Chunk.Meta empty.
+            foreach (var (s_Chunk, s_Meta) in s_Bundle.Chunks.Zip(s_Bundle.ChunkMeta))
+            {
+                var s_Data = s_Chunk.ReadAll();
+                Add(s_Target.GetChunks().GetValueOrDefault(s_Chunk.Id), s_Data, $"chunk {s_Chunk.Id}",
+                    () => s_Target.WithChunk(s_Chunk.Id, new MemoryChunk(s_Data, null, s_Meta.AssetNameHash)));
+            }
+
+            if (!s_IsMain)
+                p_Superbundle.WithBundle(s_Target.Build());
         }
 
         using var s_Reader = new RimeReader(File.OpenRead(p_Path + ".sb"));
-        foreach (var s_Chunk in s_Chunks)
+        foreach (var s_Chunk in s_Toc.Layout.Chunks)
         {
             s_Reader.Seek(s_Chunk.Offset!.Value, SeekOrigin.Begin);
             var s_Data = s_Reader.ReadBytes((int)s_Chunk.Size!.Value);
@@ -1080,7 +1094,9 @@ public class AssetPartitions : IAssetPartitions
     public void Verify(string p_Path, BundleBuilder p_Expected, PhysicsSummary? p_Physics, RigPhysicsSummary? p_Rig,
         AnimationSummary? p_Animation, IReadOnlyList<TextureSummary> p_Textures, IReadOnlyList<ReportDependency> p_References)
     {
-        var (s_Bundle, s_BundleName, _) = ReadBundle(p_Path);
+        var s_BundleName = p_Expected.Build().BundleName;
+        var s_Toc = ReadToc(p_Path);
+        var s_Bundle = ReadBundle(p_Path, s_Toc, s_Toc.Layout.Bundles.Single(p_Bundle => p_Bundle.Id == s_BundleName));
         if (s_Bundle.Ebx.Count != p_Expected.GetPartitions().Count || s_Bundle.Resources.Count != p_Expected.GetResources().Count ||
             s_Bundle.Chunks.Count != p_Expected.GetChunks().Count)
             throw new BuildException(BuildError.ReadbackFailed, "The written bundle does not hold every output.");

@@ -651,7 +651,7 @@ The document's colliders on the objects are what the vehicle drives and collides
 
 #### [`build_level_bundle <input> <output>`](../RimeLib.Cmd/Commands/Game/BuildLevelBundleCommand.cs)
 
-Build `superbundle` from an optional `partitions` file and `world.placements`. A `terrain` request with nonempty `edits.strokes` adds `<superbundle>_terrain`. `images` ({`name`, `file`, optional `label` for error messages} of PNG files) adds `<superbundle>_menu` with the interface textures `name`, `name_small` and `name_unlock`. `bundles` lists the `.sb` files of finished superbundles with one bundle each, such as weapon models. Their contents go into the bundle of `superbundle`. Each needs its `.toc` beside it. Imported textures with the same contents become one texture there, and textures that an older Rime wrote without compression are compressed. Writes `build_level_bundle.json` beside the request.
+Build `superbundle` from an optional `partitions` file and `world.placements`. A `terrain` request with nonempty `edits.strokes` adds `<superbundle>_terrain`. `images` ({`name`, `file`, optional `label` for error messages} of PNG files) adds `<superbundle>_menu` with the interface textures `name`, `name_small` and `name_unlock`. `bundles` lists the `.sb` files of finished superbundles, such as weapon models. Each needs its `.toc` beside it. The bundle with the name of its superbundle goes into the bundle of `superbundle`, and others, such as the poses of a soldier in a seat, stay apart. Imported textures with the same contents become one texture there, and textures that an older Rime wrote without compression are compressed. Writes `build_level_bundle.json` beside the request.
 
 - `input` (file). JSON request.
 - `output` (directory). Destination for results.
@@ -1127,6 +1127,26 @@ The "Fire" of other players is a clip that adds to the pose of the soldier. Rime
 Several Actions for one controller are its versions. Each needs another number of loaded `rounds`, and the game plays the nearest one when the motion starts. A joint is hidden while its scale is below 0.5. This works only in first person, for the magazine, belt, grenade, extra and physics joints of the weapon. A marker `Sound: name` sends the event of an `AntEventData`. The motions of other players for standing, crouching and prone share one set of them, that of the first motion in the request that has any. The id of the event is made from the name and `unlock`, the instance of the weapon's unlock, which such a request needs. Rime refuses these for a pose, and for a clip that the game does more with than play it in a sequence.
 
 Rime leaves out joints that the replaced clip cannot move, with a warning when the Action moves them. A motion in place of a clip that the weapon cannot reach is built, with a warning. It refuses a motion that cannot play in place of its controller, and builds the others. Rime writes `motions.json`, with `motionBuilder`, the number of the builder, which rises when the same motions give a better bank, the new `sequences` and the `sounds` (`name`, `event` and `time`) of each motion, the `refused` motions (`controller` and `reason`) and `warnings`. When every motion is refused, the command fails with the reasons.
+
+- `input` (file). JSON request.
+- `output` (directory). Destination for results.
+
+#### [`build_seat_pose <input> <output>`](../RimeLib.Cmd/Commands/Game/BuildSeatPoseCommand.cs)
+
+Execution needs the FB2 `ISeatPoseBuilder`.
+
+Build the pose of a soldier in a vehicle seat into a superbundle. The game has a fixed list of poses with numbers, and a seat names a number in `AntEntryEnumeration`. A vehicle brings the clips of its own numbers, so a level has free numbers, whose clips are in no loaded bundle. The request has a new `id` for the build, the `folder` of the Actions, the `configuration` (the bundle of the game configuration, which has the animations of soldiers) and the `numbers`. Each has its `number` and its `motions`: `controller`, the clip controller to fill, `action`, the file name of a Blender Action, and `place`, the place of the soldier in the vehicle. For a controller of the first person, `place` is the place of the seat's camera, and the soldier goes where his eyes are at the camera. An Action needs all joints that the clips of the controller's view move. The game adds the place to `SoldierOffset` of the seat.
+
+The superbundle has one bundle for each number, `<superbundle>_<number>`, so a mod can choose a number that is free on the level and load only that one. When two bundles fill the same controller, the game uses the one that it loaded last. An Action with one frame is a still pose. A longer one plays as a loop, in the time of the controller. In first person the game shows only the first frame. The superbundle goes into a level through `bundles` of `build_level`. Rime writes `pose.json`.
+
+- `input` (file). JSON request.
+- `output` (directory). Destination for results.
+
+#### [`export_seat_poses <input> <output>`](../RimeLib.Cmd/Commands/Game/ExportSeatPosesCommand.cs)
+
+Execution needs the FB2 `ISeatPoseBuilder`.
+
+Write the poses that the vehicles of the mounted level have for soldiers in their seats, for Blender. The request has the `configuration`, as in `build_seat_pose`. Rime writes `reference.json` with the `version` that the Blender add-on compares with its own, and the `poses`: the `name` of the clip controller, the `view` (`firstPerson`, `thirdPerson`, or `ownWeapon` for the lower body of a soldier who holds his own weapon), the `place` of the soldier in the vehicle, and the `joints` with their `turn` and `place` relative to the joint above, or null for the rest pose. A motion has the pose in its middle, which for a driver is the one that steers straight ahead.
 
 - `input` (file). JSON request.
 - `output` (directory). Destination for results.

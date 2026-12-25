@@ -252,7 +252,7 @@ public partial class WeaponMotionBuilder : AnimationSetWriter, IWeaponMotionBuil
         return s_Controller;
     }
 
-    static void Check(WeaponMotion p_Motion, LoadedController p_Source)
+    internal static void CheckSamples(WeaponMotion p_Motion)
     {
         var s_Size = p_Motion.Joints.Length * JointTransform.SampleSize;
 
@@ -262,8 +262,13 @@ public partial class WeaponMotionBuilder : AnimationSetWriter, IWeaponMotionBuil
 
         if (p_Motion.Joints.Distinct().Count() != p_Motion.Joints.Length)
             throw new InvalidDataException("It names a joint twice. Send it from Blender again.");
+    }
 
-        if (p_Motion.Base is { } s_Base && (s_Base.Length != s_Size || s_Base.Any(p_V => !float.IsFinite(p_V))))
+    static void Check(WeaponMotion p_Motion, LoadedController p_Source)
+    {
+        CheckSamples(p_Motion);
+
+        if (p_Motion.Base is { } s_Base && (s_Base.Length != p_Motion.Joints.Length * JointTransform.SampleSize || s_Base.Any(p_V => !float.IsFinite(p_V))))
             throw new InvalidDataException("The pose it was made over is not valid. Send it from Blender again.");
 
         if (p_Source.Clip.Animation.Additive && p_Motion.Base == null && p_Source.Below == null)
@@ -301,7 +306,7 @@ public partial class WeaponMotionBuilder : AnimationSetWriter, IWeaponMotionBuil
         };
     }
 
-    static string Names(List<string> p_Names, string p_Kind = "joints")
+    internal static string Names(List<string> p_Names, string p_Kind = "joints")
     {
         const int c_Shown = 4;
 
@@ -416,7 +421,7 @@ public partial class WeaponMotionBuilder : AnimationSetWriter, IWeaponMotionBuil
             : s_Value - s_Base;
     }
 
-    static Vector4 Sample(float[] p_Samples, int p_At, ClipChannelKind p_Kind) => p_Kind switch
+    internal static Vector4 Sample(float[] p_Samples, int p_At, ClipChannelKind p_Kind) => p_Kind switch
     {
         ClipChannelKind.Rotation => Vector4.Normalize(new Vector4(p_Samples.AsSpan(p_At, 4))),
         ClipChannelKind.Translation => new Vector4(p_Samples[p_At + 4], p_Samples[p_At + 5], p_Samples[p_At + 6], 0),

@@ -15,8 +15,9 @@ public abstract class LevelContent
     public string? Partitions { get; set; }
 
     /// <summary>
-    /// The .sb files of finished superbundles with one bundle each, such as weapon models, whose contents go into the
-    /// bundle. Each has its .toc beside it. Equal textures of the models are stored once.
+    /// The .sb files of finished superbundles, such as weapon models. Each has its .toc beside it. The bundle with the name of
+    /// its superbundle goes into the bundle of the project. Equal textures of the models are stored once. Other bundles, such
+    /// as the poses of a soldier in a seat, stay apart, because the mod chooses which of them it loads.
     /// </summary>
     public string[]? Bundles { get; set; }
 
@@ -123,7 +124,7 @@ public static class LevelBundle
     {
         var s_Partitions = EngineInterfaceRegistry.Create<IAssetPartitions>(p_Mounter.GetEngineType());
         foreach (var s_Path in p_Files)
-            s_Partitions.CopyBundle(Path.ChangeExtension(s_Path, null), p_Bundle, p_Sb);
+            s_Partitions.CopyBundles(Path.ChangeExtension(s_Path, null), p_Bundle, p_Sb);
 
         s_Partitions.ShareTextures(p_Bundle, p_Superbundle);
     }

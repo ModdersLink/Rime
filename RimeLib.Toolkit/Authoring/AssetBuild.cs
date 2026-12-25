@@ -549,11 +549,13 @@ public static partial class AssetBuild
     /// takes their path without extension. Files that fail are deleted. Returns that path relative to the output directory.
     /// </summary>
     static (string File, IReadOnlyList<string> Warnings) WriteVerified(IEngineMounter p_Mounter, BundleBuilder p_Bundle, string p_Name, string p_Output,
-        Action<string> p_Verify)
+        Action<string> p_Verify) =>
+        WriteVerified(SuperbundleBuilder.Create(p_Mounter.GetEngineType(), p_Name).WithBundle(p_Bundle.Build()), p_Name, p_Output, p_Verify);
+
+    static (string File, IReadOnlyList<string> Warnings) WriteVerified(SuperbundleBuilder p_Superbundle, string p_Name, string p_Output, Action<string> p_Verify)
     {
         var s_File = "sb/Win32/" + p_Name["win32/".Length..];
-        var s_Builder = SuperbundleBuilder.Create(p_Mounter.GetEngineType(), p_Name).WithBundle(p_Bundle.Build());
-        var s_Warnings = SuperbundleOutput.Write(s_Builder, p_Output, s_File);
+        var s_Warnings = SuperbundleOutput.Write(p_Superbundle, p_Output, s_File);
         var s_Path = Path.Join(p_Output, s_File);
         try
         {

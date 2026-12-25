@@ -125,8 +125,9 @@ public interface IAssetPartitions : IEngineInterface
         AnimationSummary? p_Animation, IReadOnlyList<TextureSummary> p_Textures, IReadOnlyList<ReportDependency> p_References);
 
     /// <summary>
-    /// Adds everything in the one bundle of a written superbundle (path without extension) to another bundle, and the
-    /// superbundle's own chunks to another superbundle. Throws when that bundle already has an entry with the same name.
+    /// Adds a written superbundle (path without extension) to another superbundle. Everything in the bundle with the name of
+    /// the written superbundle goes into p_Target. Its other bundles stay bundles of their own. Throws when an entry with the
+    /// same name and other content is already there.
     /// </summary>
-    void CopyBundle(string p_Path, BundleBuilder p_Target, SuperbundleBuilder p_Superbundle);
+    void CopyBundles(string p_Path, BundleBuilder p_Target, SuperbundleBuilder p_Superbundle);
 }
