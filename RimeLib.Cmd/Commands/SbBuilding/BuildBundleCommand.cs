@@ -11,7 +11,7 @@ namespace RimeLib.Cmd.Commands.SbBuilding
         [CommandArgument(Description = "The name of the bundle to start building, or to add to.")]
         public string? Bundle { get; set; }
 
-        [CommandArgument(Description = "Whether the bundle gets a mesh variation database of its own (build_mesh_variation_db). That adds the textures of its looks, so a mesh does not bring those of every level.", Optional = true)]
+        [CommandArgument(Description = "Whether the bundle gets a mesh variation database of its own (build_mesh_variation_db or add_variation_entries). That adds the textures of its looks, so a mesh does not bring those of every level.", Optional = true)]
         public bool OwnVariations { get; set; }
 
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)

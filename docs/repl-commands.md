@@ -1314,7 +1314,7 @@ Remove the chunk from the superbundle.
 Open a bundle. Reopening a built bundle starts from its existing content.
 
 - `bundle` (text). The name of the bundle to start building, or to add to.
-- `own_variations` (boolean). Whether the bundle gets a mesh variation database of its own with `build_mesh_variation_db`. That adds the textures of its looks, so a mesh does not bring those of every level.
+- `own_variations` (boolean). Whether the bundle gets a mesh variation database of its own with `build_mesh_variation_db` or `add_variation_entries`. That adds the textures of its looks, so a mesh does not bring those of every level.
 
 #### [`list_bundles`](../RimeLib.Cmd/Commands/SbBuilding/ListBundlesCommand.cs)
 
