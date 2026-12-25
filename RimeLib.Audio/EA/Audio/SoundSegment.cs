@@ -12,6 +12,7 @@ public static class SoundSegment
 	// The number of samples in a data block of the game's own waves.
 	const int c_BlockSamples = 9728;
 	const int c_ChunkHeaderSize = 4;
+	const int c_XasBlockSamples = 128;
 
 	/// <summary>Writes the samples as 16-bit PCM, which the engine plays without a decoder of its own.</summary>
 	public static byte[] Encode(Recording p_Recording)
@@ -43,7 +44,7 @@ public static class SoundSegment
 		return s_Stream.ToArray();
 	}
 
-	/// <summary>Reads a segment of 16-bit PCM.</summary>
+	/// <summary>Reads a segment of 16-bit PCM or XAS, which are the codecs that Rime can decode.</summary>
 	public static Recording Decode(byte[] p_Segment)
 	{
 		using var s_Reader = new RimeReader(new MemoryStream(p_Segment), Endianness.BigEndian);
@@ -81,15 +82,34 @@ public static class SoundSegment
 	/// <summary>Decodes one data block to <paramref name="p_Samples"/> from sample <paramref name="p_At"/>. Returns its sample count.</summary>
 	static int DecodeBlock(SndPlayerAssetHeader p_Header, byte[] p_Data, short[] p_Samples, int p_At)
 	{
-		if (p_Header.Decoder != SndPlayerCodec.Pcm16Big)
-			throw new InvalidDataException($"Cannot decode {p_Header.Decoder} sound.");
-
 		var s_Channels = (int)p_Header.NumChannels;
 		using var s_Reader = new RimeReader(new MemoryStream(p_Data), Endianness.BigEndian);
 		var s_Count = (int)s_Reader.ReadUInt32();
 
-		for (var i = 0; i < s_Count * s_Channels; i++)
-			p_Samples[p_At * s_Channels + i] = s_Reader.ReadInt16();
+		if (s_Count > p_Samples.Length / s_Channels - p_At)
+			throw new InvalidDataException("A sound segment has more samples than its header says.");
+
+		switch (p_Header.Decoder)
+		{
+			case SndPlayerCodec.Pcm16Big:
+				for (var i = 0; i < s_Count * s_Channels; i++)
+					p_Samples[p_At * s_Channels + i] = s_Reader.ReadInt16();
+				break;
+
+			case SndPlayerCodec.XaSeekable1:
+				// Each channel has its own blocks in turn. The last ones are filled up to their full length.
+				for (var s_Start = 0; s_Start < s_Count; s_Start += c_XasBlockSamples)
+				for (var s_Channel = 0; s_Channel < s_Channels; s_Channel++)
+				{
+					var s_Block = Xas1.DecodeChannel(s_Reader);
+					for (var i = 0; i < System.Math.Min(c_XasBlockSamples, s_Count - s_Start); i++)
+						p_Samples[(p_At + s_Start + i) * s_Channels + s_Channel] = Recording.ToShort(s_Block[i]);
+				}
+				break;
+
+			default:
+				throw new InvalidDataException($"Cannot decode {p_Header.Decoder} sound.");
+		}
 
 		return s_Count;
 	}

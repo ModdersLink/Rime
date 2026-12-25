@@ -124,6 +124,7 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<InspectAssetCommand>();
             RegisterCommand<CatalogAssetsCommand>();
             RegisterCommand<InspectSoundCommand>();
+            RegisterCommand<DumpSoundWaveCommand>();
             RegisterCommand<BuildSoundCommand>();
 
             var s_EngineType = m_Mounter.GetEngineType();
@@ -144,7 +145,6 @@ namespace RimeLib.Cmd.Contexts
                 RegisterCommand<CheckAnimationCodecCommand>();
                 RegisterCommand<PatchAnimationBankCommand>();
                 RegisterCommand<DumpAnimCodecClipsCommand>();
-                // RegisterCommand<DumpSoundWaveCommand>(); // class not in repo
                 RegisterCommand<DumpNameSourcesCommand>();
                 RegisterCommand<DumpIntFieldsCommand>();
             }

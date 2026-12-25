@@ -134,7 +134,8 @@ public class RiffFile
 			
 		
 		p_Writer.Write(c_MagicLittle);
-		p_Writer.Write((uint)s_ChunksStream.Position);
+		// The size counts the type too.
+		p_Writer.Write(sizeof(uint) + (uint)s_ChunksStream.Position);
 		p_Writer.Write(Type);
 
 		s_ChunksStream.Seek(0, SeekOrigin.Begin);
