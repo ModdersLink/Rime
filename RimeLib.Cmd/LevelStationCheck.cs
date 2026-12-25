@@ -19,6 +19,9 @@ namespace RimeLib.Cmd
         /// <summary>The height of the eyes of a soldier who stands.</summary>
         private const float c_Eyes = 1.6f;
 
+        /// <summary>From where on its front a soldier looks at it: from the middle and from a step to each side.</summary>
+        private static readonly float[] s_Sides = [0, -MathF.PI / 6, MathF.PI / 6];
+
         /// <summary>How far a station may be above the floor or in it.</summary>
         private const double c_Off = 0.2;
 
@@ -38,12 +41,12 @@ namespace RimeLib.Cmd
                 var s_Turned = Matrix4x4.CreateRotationY((float)(s_Place[2] * System.Math.PI / 180)) * Matrix4x4.CreateTranslation((float)s_Place[0], (float)s_Height, (float)s_Place[1]);
                 Vector3 At(Vector3 p_Local) => Vector3.Transform(p_Local, s_Turned);
 
-                // From the middle and from a step to each side. Their distance along the ground is within reach at the height of the eyes.
+                // The distance along the ground that is within reach at the height of the eyes.
                 var s_Along = MathF.Sqrt(c_Reach * c_Reach - (c_Eyes - s_Point.Y) * (c_Eyes - s_Point.Y));
-                var s_Hiding = new[] { 0f, -MathF.PI / 6, MathF.PI / 6 }
+                var s_Hiding = s_Sides
                     .Select(p_Angle => s_Surfaces.Between(At(s_Point + new Vector3(s_Along * MathF.Sin(p_Angle), c_Eyes - s_Point.Y, -s_Along * MathF.Cos(p_Angle))), At(s_Point))).OfType<ImportedModel>().ToList();
-                if (s_Hiding.Count > 0)
-                    yield return $"{s_Name} has {s_Hiding[0].Name} in front of it: it may not be possible to arm it";
+                if (s_Hiding.Count == s_Sides.Length)
+                    yield return $"{s_Name} has {s_Hiding[0].Name} in front of it: it cannot be armed there";
             }
         }
     }

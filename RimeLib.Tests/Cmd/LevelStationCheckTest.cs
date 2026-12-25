@@ -35,6 +35,7 @@ public class LevelStationCheckTest
     {
         Assert.Empty(Faults(c_Floor));
         Assert.Empty(Faults(c_Floor, ("behind", new Vector3(98.5f, c_Floor + 0.5f, 50))));
+        Assert.Empty(Faults(c_Floor, ("beside", new Vector3(101.2f, c_Floor + 0.9f, 50.6f))));
         Assert.Contains("chest", Assert.Single(Faults(c_Floor, ("chest", new Vector3(100, c_Floor + 0.5f, 50)))));
         Assert.Contains("wall", Assert.Single(Faults(c_Floor, ("wall", new Vector3(101.2f, c_Floor + 0.9f, 50)))));
     }
