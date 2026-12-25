@@ -33,14 +33,14 @@ public class TerrainWriter : ITerrainWriter
 {
     public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2_0];
 
-    public (byte[] Tree, IReadOnlyList<(GUID Id, SpooledBytes Data)> Chunks) Encode(TerrainLayers p_Layers, string p_TreeName) =>
+    public (byte[] Tree, IReadOnlyList<TerrainChunk> Chunks) Encode(TerrainLayers p_Layers, string p_TreeName) =>
         Encode(p_Layers, p_TreeName, null);
 
-    public (byte[] Tree, IReadOnlyList<(GUID Id, SpooledBytes Data)> Chunks) EncodeEdited(TerrainLayers p_Layers, string p_TreeName,
+    public (byte[] Tree, IReadOnlyList<TerrainChunk> Chunks) EncodeEdited(TerrainLayers p_Layers, string p_TreeName,
         byte[] p_Tree, TerrainHeightmap p_Height, Func<GUID, byte[]?> p_ReadChunk) =>
         Encode(p_Layers, p_TreeName, new GameTerrain(p_Tree, p_Height, p_ReadChunk));
 
-    private static (byte[] Tree, IReadOnlyList<(GUID Id, SpooledBytes Data)> Chunks) Encode(TerrainLayers p_Layers, string p_TreeName, GameTerrain? p_Game)
+    private static (byte[] Tree, IReadOnlyList<TerrainChunk> Chunks) Encode(TerrainLayers p_Layers, string p_TreeName, GameTerrain? p_Game)
     {
         // Frostbite 2 has no holes. A hole's samples go to zero and the occluder grids flat, so the terrain sinks
         // there and hides nothing behind it.
@@ -92,7 +92,7 @@ public class TerrainWriter : ITerrainWriter
 
         p_Game?.Compare(s_Tree, StreamedData);
 
-        var s_Chunks = new Dictionary<GUID, SpooledBytes>();
+        var s_Chunks = new Dictionary<GUID, TerrainChunk>();
         s_Tree.RootNode = StreamingNode(s_Tree, new QuadtreeNodeId(), StreamedData, p_TreeName, s_Chunks, p_Game, p_Game?.Tree.RootNode);
         s_Tree.NodeCount = (uint)StreamingNodes(s_Tree.RootNode).Count();
         if (p_Game is not null)
@@ -101,7 +101,7 @@ public class TerrainWriter : ITerrainWriter
         if (!s_Tree.Serialize(out var s_Bytes))
             throw new InvalidDataException("The streaming tree could not be written.");
 
-        return (s_Bytes, s_Chunks.Select(p_C => (p_C.Key, p_C.Value)).ToList());
+        return (s_Bytes, s_Chunks.Values.ToList());
     }
 
     /// <summary>
@@ -560,7 +560,7 @@ public class TerrainWriter : ITerrainWriter
     /// </summary>
     /// <param name="p_GameNode">The game's node with the id, or the game's node whose lod1 chunk holds its data.</param>
     private static HeightfieldNode StreamingNode(TerrainStreamingTree p_Tree, QuadtreeNodeId p_Id, Func<RasterTreeNode, byte[]> p_Data,
-        string p_TreeName, Dictionary<GUID, SpooledBytes> p_Chunks, GameTerrain? p_Game, HeightfieldNode? p_GameNode)
+        string p_TreeName, Dictionary<GUID, TerrainChunk> p_Chunks, GameTerrain? p_Game, HeightfieldNode? p_GameNode)
     {
         if (p_Game?.IsChanged(p_Id) == false && p_GameNode!.ID == p_Id)
             return p_GameNode;
@@ -589,7 +589,15 @@ public class TerrainWriter : ITerrainWriter
 
             s_Node.Lod0ChunkSize = (uint)s_Bytes.Length;
             s_Node.Lod0ChunkID = ChunkId(p_TreeName, s_Bytes);
-            p_Chunks[s_Node.Lod0ChunkID] = new SpooledBytes(s_Bytes);
+
+            // Nodes with equal bytes share a chunk.
+            if (!p_Chunks.TryGetValue(s_Node.Lod0ChunkID, out var s_New))
+                p_Chunks[s_Node.Lod0ChunkID] = s_New = new TerrainChunk(s_Node.Lod0ChunkID, new SpooledBytes(s_Bytes), []);
+
+            if (p_GameNode is { Lod0ChunkSize: > 0 } && p_GameNode.ID == p_Id)
+                s_New.Replaced.Add(p_GameNode.Lod0ChunkID);
+            else if (p_GameNode is { Lod1ChunkSize: > 0 } && p_GameNode.ID != p_Id)
+                s_New.Replaced.Add(p_GameNode.Lod1ChunkID);
         }
 
         s_Node.PersistentDedicatedServer = s_Node.TreeNode is { HasData: true, Disabled: false } &&

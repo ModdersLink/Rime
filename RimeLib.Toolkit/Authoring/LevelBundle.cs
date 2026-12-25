@@ -260,9 +260,17 @@ public static class LevelBundle
         var s_TerrainBundle = p_Superbundle + "_terrain";
         var s_Bundle = BundleBuilder.Create(s_TerrainBundle);
         s_Bundle.WithResource(s_State.Name, new MemoryResource(s_State.Name, s_Tree, ResourceType.TerrainStreamingTree, null));
+        foreach (var s_Chunk in s_Chunks)
+        {
+            var s_Data = new MemoryChunk(s_Chunk.Data, null, (int)Frostbite.Utils.HashQuick(s_State.Name));
+            p_Sb.WithChunk(s_Chunk.Id, s_Data);
+
+            // A client keeps the tiles of a loaded bundle at any distance. It loads the others when the player is near.
+            if (s_Chunk.Replaced.Any(p_Id => p_Mounter.TryGetChunk(p_Id, out var s_Replaced) && s_Replaced.Variants.Any(p_V => p_V.GetContainedBundle() != null)))
+                s_Bundle.WithChunk(s_Chunk.Id, s_Data);
+        }
+
         p_Sb.WithBundle(s_Bundle.Build());
-        foreach (var (s_Id, s_Bytes) in s_Chunks)
-            p_Sb.WithChunk(s_Id, new MemoryChunk(s_Bytes, null, (int)Frostbite.Utils.HashQuick(s_State.Name)));
 
         return p_Report with
         {

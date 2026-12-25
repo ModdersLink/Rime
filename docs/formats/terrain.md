@@ -121,6 +121,7 @@ Rime decodes the stock streaming tree, applies strokes in memory and encodes the
 
 Check the following constraints before packaging a replacement.
 
+- **Tiles in a bundle.** The bundles of 12 stock maps hold 20 to 109 tiles, most of them coarse. `mpchunks` has them too. The client loads these with the bundle and keeps them at any distance, so its physics knows the ground far away. It loads the other tiles by distance. An edited tile that replaces one from a bundle therefore goes into `<superbundle>_terrain` and into the superbundle. A new map has no tiles in a bundle, like the other stock maps.
 - **Load order.** Compartment silently discards later resources with the same name. `ProjectLevel` loads the separate `<superbundle>_terrain` bundle first so its tree wins. The level bundle follows, then the project bundle.
 - **Server atlas.** The dedicated server retains every node marked `persistentDedicatedServer` in its heightfield atlas. HeightfieldTreeAtlasData holds 16 pages. HeightfieldTree::reinitialize writes beyond the array if the tree exceeds that limit. The encoder doubles the resource atlas side until the pages fit. Uniform Caspian needs a 4,096 side for 5,461 nodes (7 pages).
 - **Holes.** BF3 reads no terrain hole data. A converted Battlefield 4 (BF4) hole becomes ground at zero with flat occluder grids. No reader or writer handles a hole footer.

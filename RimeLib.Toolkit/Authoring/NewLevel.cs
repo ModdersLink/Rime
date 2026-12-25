@@ -258,8 +258,8 @@ public static partial class NewLevel
 
         var (s_Tree, s_Chunks) = LevelTerrain.Writer(p_Mounter).Encode(s_Layers, s_TreeName);
         var s_TreeResource = new MemoryResource(s_TreeName, s_Tree, ResourceType.TerrainStreamingTree, null);
-        foreach (var (s_Id, s_Data) in s_Chunks)
-            p_Chunks.WithChunk(s_Id, new MemoryChunk(s_Data, null, (int)Frostbite.Utils.HashQuick(s_TreeName)));
+        foreach (var s_Chunk in s_Chunks)
+            p_Chunks.WithChunk(s_Chunk.Id, new MemoryChunk(s_Chunk.Data, null, (int)Frostbite.Utils.HashQuick(s_TreeName)));
 
         var s_Made = EngineInterfaceRegistry.Create<ITemplateVisualTerrain>(p_Mounter.GetEngineType()).Build(new TemplateVisualTerrainRequest
         {
