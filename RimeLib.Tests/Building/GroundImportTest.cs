@@ -1,0 +1,59 @@
+using System.Numerics;
+using RimeLib.Frostbite;
+using RimeLib.Texture.Images;
+using RimeLib.Toolkit.Authoring;
+using RimeLib.Toolkit.Frostbite2_0.Authoring;
+using Xunit;
+
+namespace RimeLib.Tests.Building;
+
+public class GroundImportTest
+{
+    [Fact]
+    public void ARoadStaysInItsStripAndCoversAsMuchAsInTheSource()
+    {
+        ImportedDecalVertex Vertex(float p_Across, float p_Opacity) => new(Vector3.Zero, new Vector2(p_Across, 7), p_Opacity);
+
+        var s_Left = GroundImport.OnRoads(Vertex(0, 0.64f), 1, 4);
+        var s_Right = GroundImport.OnRoads(Vertex(1.2f, -0.1f), 1, 4);
+
+        Assert.InRange(s_Left.TexCoord.X, 0.25f, 0.27f);
+        Assert.InRange(s_Right.TexCoord.X, 0.48f, 0.5f);
+        Assert.Equal(7, s_Left.TexCoord.Y);
+        // The shader squares it.
+        Assert.Equal(0.8f, s_Left.Masks.X, 5);
+        Assert.Equal(0, s_Right.Masks.X);
+    }
+
+    [Fact]
+    public void GrassGetsNoMoreThanTheBrightnessOfTheSource()
+    {
+        var (s_Drawn, s_Target) = (new Vector3(0.2f, 0.2f, 0.1f), new Vector3(0.05f, 0.1f, 0.05f));
+
+        Assert.Equal(new Vector3(0.25f, 0.5f, 0.5f), GroundImport.GrowthFactor(s_Drawn, s_Target, false));
+        var s_Grey = GroundImport.GrowthFactor(s_Drawn, s_Target, true);
+        Assert.Equal(s_Grey.X, s_Grey.Z);
+        Assert.InRange(s_Grey.Y, 0.25f, 0.5f);
+    }
+
+    [Fact]
+    public void AScaledTextureKeepsItsHolesInEachLevel()
+    {
+        var s_Image = new TextureImage { Kind = TextureKind.Texture2D, Format = TexturePixelFormat.Argb8888, Width = 8, Height = 8, Data = new byte[8 * 8 * 4] };
+        for (var i = 0; i < 64; i++)
+            (s_Image.Data[4 * i], s_Image.Data[4 * i + 1], s_Image.Data[4 * i + 2], s_Image.Data[4 * i + 3]) = (200, 100, 40, (byte)(i % 8 < 4 ? 255 : 0));
+        ImageImport.GenerateMips(s_Image);
+
+        var s_Scaled = GroundImport.Scaled(s_Image, new Vector3(0.5f, 1, 2));
+
+        Assert.Equal(s_Image.MipCount, s_Scaled.MipCount);
+        for (var s_Level = 0; s_Level < s_Image.MipCount; s_Level++)
+        {
+            var (s_Before, s_After) = (TextureTexels.Decode(s_Image, s_Level)!, TextureTexels.Decode(s_Scaled, s_Level)!);
+            Assert.InRange(s_After[0], 92, 108);
+            Assert.InRange(s_After[1], 96, 104);
+            Assert.InRange(s_After[2], 72, 88);
+            Assert.InRange(s_After[3], s_Before[3] - 1, s_Before[3] + 1);
+        }
+    }
+}

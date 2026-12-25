@@ -50,6 +50,9 @@ public sealed class LevelSource : ILevelSource
         if (s_Mode.LaterVehicles > 0)
             p_Log.WriteLine($"Left out {s_Mode.LaterVehicles} vehicles of the later bases.");
 
+        foreach (var s_Note in s_Mode.Setup.TakeAwaySpawnsOutside())
+            p_Log.WriteLine(s_Note);
+
         return new ImportedLevel(p_Level[(p_Level.LastIndexOf('/') + 1)..].ToUpperInvariant(), WeatherReader.Read(s_Content, s_Level, s_Materials.Texture),
             GroundReader.Read(p_Mounter, s_Content, s_Level, s_Database, s_Materials, s_Models, p_Log),
             s_Placements.Models, s_Placements.Placements, s_Mode.Setup, s_Mode.Vehicles, AmbienceReader.Read(s_Content, s_Level),

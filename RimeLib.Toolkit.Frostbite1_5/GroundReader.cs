@@ -102,6 +102,8 @@ public static class GroundReader
                 }
             }
 
+            var s_Spread = p_Shaders.Materials.Where(p_M => p_M.Contains("_mesh/", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal).ToList();
+
             double Slope(double p_X, double p_Z) => new Vector2((float)(p_Height(p_X + 1, p_Z) - p_Height(p_X - 1, p_Z)), (float)(p_Height(p_X, p_Z + 1) - p_Height(p_X, p_Z - 1))).Length();
 
             return s_Layers.Select((p_Layer, i) =>
@@ -121,6 +123,7 @@ public static class GroundReader
                 var s_Color = Color(x, z);
                 return p_Layer with
                 {
+                    Growth = p_Layer.Growth.Select(p_G => p_G with { Color = p_Materials.GrowthColor(s_Spread.Where(p_M => p_M.Contains($"/{p_G.Name}/", StringComparison.OrdinalIgnoreCase)).SelectMany(p_Shaders.Passes), s_Color) }).ToList(),
                     Texture = s_Drawing.Tile(x, z, s_Masks) is { } s_Painted
                         ? p_Materials.Draw($"{s_Painted.Texture}#{p_Layer.Name}", s_Painted.Picture)
                         : Plain(p_Layer.Name, s_Color)

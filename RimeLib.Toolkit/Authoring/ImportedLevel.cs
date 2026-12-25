@@ -84,7 +84,11 @@ public sealed record ImportedLayer(string Name, GroundKind Kind, string Texture)
 /// <param name="Density">How many there are on a square metre.</param>
 /// <param name="MinMask">The least of the layer that there has to be, from 0 to 1.</param>
 /// <param name="MinSize">The longest side of the smallest one, in metres.</param>
-public sealed record ImportedGrowth(string Name, float Density, float MinMask, float MaxMask, float MinSize, float MaxSize);
+public sealed record ImportedGrowth(string Name, float Density, float MinMask, float MaxMask, float MinSize, float MaxSize)
+{
+    /// <summary>Its mean linear colour on this layer. None when that is not known.</summary>
+    public Vector3? Color { get; init; }
+}
 
 /// <summary>What covers the ground.</summary>
 /// <param name="Spacing">Metres between two places that can have other layers.</param>

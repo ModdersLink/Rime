@@ -104,6 +104,7 @@ public sealed class LevelModeSetup
     {
         var s_Groups = new[] { Area }
             .Concat(Bases.Concat(Flags).SelectMany(p_Base => new[] { [p_Base.At], p_Base.Spawns }))
+            .Concat(Bases.SelectMany(p_Base => p_Base.Areas))
             .Concat(Zones.SelectMany(p_Zone => new[] { p_Zone.Corners, p_Zone.Spawns }))
             .Concat(Stages.SelectMany(p_Stage => new[] { p_Stage.Stations, p_Stage.Attackers, p_Stage.Defenders }.Concat(p_Stage.AttackerAreas).Concat(p_Stage.DefenderAreas)));
 
@@ -113,6 +114,57 @@ public sealed class LevelModeSetup
             if (s_Place.Length >= 3)
                 s_Place[2] += 90;
         }
+    }
+
+    /// <summary>
+    /// Takes away the spawns outside the areas their team may be in, where it dies in a few seconds. When a team has no other
+    /// spawns they stay. Returns a line for each place with such spawns.
+    /// </summary>
+    public IEnumerable<string> TakeAwaySpawnsOutside()
+    {
+        // A flag can belong to either team.
+        double[][][][] s_Teams = Bases.Length == 0 ? [[Area]] : [..Bases.Select(p_Base => p_Base.Areas.Length == 0 ? [Area] : p_Base.Areas)];
+        var s_Notes = new List<string>();
+        double[][] Inside(string p_Name, double[][] p_Spawns, params double[][][][] p_Teams)
+        {
+            var s_Inside = p_Spawns.Where(p_S => p_Teams.All(p_Areas => p_Areas.Any(p_Area => IsInside(p_Area, p_S[0], p_S[1])))).ToArray();
+            if (s_Inside.Length == p_Spawns.Length)
+                return p_Spawns;
+
+            if (s_Inside.Length > 0)
+                s_Notes.Add($"Left out {p_Spawns.Length - s_Inside.Length} of {p_Spawns.Length} spawns of {p_Name}, which are outside the combat area.");
+            else
+                s_Notes.Add($"Warning: all {p_Spawns.Length} spawns of {p_Name} are outside the combat area.");
+            return s_Inside.Length > 0 ? s_Inside : p_Spawns;
+        }
+
+        foreach (var (i, s_Base) in Bases.Index())
+            s_Base.Spawns = Inside($"the base of team {i + 1}", s_Base.Spawns, s_Teams[i]);
+        foreach (var (i, s_Flag) in Flags.Index())
+            s_Flag.Spawns = Inside($"flag {i + 1}", s_Flag.Spawns, s_Teams);
+        foreach (var (i, s_Zone) in Zones.Index())
+            s_Zone.Spawns = Inside($"zone {i + 1}", s_Zone.Spawns, [Area]);
+        foreach (var (i, s_Stage) in Stages.Index())
+        {
+            s_Stage.Attackers = Inside($"the attackers at base {i + 1}", s_Stage.Attackers, s_Stage.AttackerAreas.Length == 0 ? [Area] : s_Stage.AttackerAreas);
+            s_Stage.Defenders = Inside($"the defenders at base {i + 1}", s_Stage.Defenders, s_Stage.DefenderAreas.Length == 0 ? [Area] : s_Stage.DefenderAreas);
+        }
+
+        return s_Notes;
+    }
+
+    /// <summary>Whether a place is in an area with these corners.</summary>
+    public static bool IsInside(double[][] p_Corners, double p_X, double p_Z)
+    {
+        var s_Inside = false;
+        for (var (i, j) = (0, p_Corners.Length - 1); i < p_Corners.Length; j = i++)
+        {
+            var (s_A, s_B) = (p_Corners[i], p_Corners[j]);
+            if (s_A[1] > p_Z != s_B[1] > p_Z && p_X < (s_B[0] - s_A[0]) * (p_Z - s_A[1]) / (s_B[1] - s_A[1]) + s_A[0])
+                s_Inside = !s_Inside;
+        }
+
+        return s_Inside;
     }
 
     static double Reach(double p_Side) => System.Math.Min(0.375 * p_Side, 250);
@@ -157,6 +209,9 @@ public sealed class LevelModeBase
 
     /// <summary>The metres from the flag in which a team takes it.</summary>
     public double Radius { get; set; } = 10;
+
+    /// <summary>The corners of the parts of the map that the team of a base may be in. The team may be in all of the combat area when there are none.</summary>
+    public double[][][] Areas { get; set; } = [];
 }
 
 public sealed class LevelModeZone

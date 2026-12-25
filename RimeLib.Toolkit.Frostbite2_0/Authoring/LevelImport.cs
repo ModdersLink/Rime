@@ -109,7 +109,7 @@ public class LevelImport : ILevelImport
         {
             var s_At = s_Vehicle.Transform.Translation;
             var s_Kind = s_Vehicles.FirstOrDefault(p_V => s_Vehicle.Kind.StartsWith(p_V.Kind, StringComparison.Ordinal));
-            if (s_Kind.Kind == null || !Inside(p_Level.Setup.Area, s_At.X, s_At.Z))
+            if (s_Kind.Kind == null || !LevelModeSetup.IsInside(p_Level.Setup.Area, s_At.X, s_At.Z))
             {
                 p_Log.WriteLine($"Left out the vehicle {s_Vehicle.Kind} at {s_At:0}");
                 continue;
@@ -163,19 +163,6 @@ public class LevelImport : ILevelImport
     }
 
     internal static double[] Rows(Matrix4x4 p_M) => [p_M.M11, p_M.M12, p_M.M13, p_M.M21, p_M.M22, p_M.M23, p_M.M31, p_M.M32, p_M.M33, p_M.M41, p_M.M42, p_M.M43];
-
-    static bool Inside(double[][] p_Area, double p_X, double p_Z)
-    {
-        var s_Inside = false;
-        for (var i = 0; i < p_Area.Length; i++)
-        {
-            var (a, b) = (p_Area[i], p_Area[(i + 1) % p_Area.Length]);
-            if (a[1] > p_Z != b[1] > p_Z && p_X < (b[0] - a[0]) * (p_Z - a[1]) / (b[1] - a[1]) + a[0])
-                s_Inside = !s_Inside;
-        }
-
-        return s_Inside;
-    }
 
     /// <summary>Writes models into a bundle. They share their textures.</summary>
     sealed class Models(IEngineMounter p_Mounter, ImportedLevel p_Level, string p_Folder, BundleBuilder p_Bundle)

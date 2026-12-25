@@ -73,11 +73,17 @@ public sealed class ModeReader
         LevelModeBase Base(string p_Team) => m_Points.Where(p_P => p_P.Bool("UnableToChangeTeam") && p_P.Text("InitialOwnerTeam") == p_Team).Select(Point).Select(Lower).FirstOrDefault() ??
                                             throw new BuildException(BuildError.Unsupported, $"The level has no base of {p_Team}.");
 
+        // On some levels each team has an area of its own, which has its base and not that of the other.
+        double[][][] Area(string p_Team) => Areas().Where(p_A => p_A.Text("Team") == p_Team).Take(1).SelectMany(Rings).ToArray();
+        var (s_Base1, s_Base2) = (Base("Team1"), Base("Team2"));
+        (s_Base1.Areas, s_Base2.Areas) = (Area("Team1"), Area("Team2"));
+        var s_Shared = Areas().Where(p_A => p_A.Text("Team") is not ("Team1" or "Team2")).Take(1).SelectMany(Rings);
+
         var s_Tickets = m_Objects.Where(p_I => p_I.Type == "TicketCounterEntityData").Select(p_I => p_I.Integer("InitialTicketCount"));
         return new LevelModeSetup
         {
-            Area = Around(Areas().Take(1).SelectMany(Rings)),
-            Bases = [Base("Team1"), Base("Team2")],
+            Area = Around([..s_Shared, ..s_Base1.Areas, ..s_Base2.Areas]),
+            Bases = [s_Base1, s_Base2],
             Flags = m_Points.Where(p_P => !p_P.Bool("UnableToChangeTeam")).OrderBy(p_P => p_P.Integer("Index")).Select(Point).ToArray(),
             Tickets = s_Tickets.DefaultIfEmpty(0).Max(),
         };

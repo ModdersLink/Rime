@@ -37,6 +37,9 @@ public sealed class MaterialReader(GameContent p_Content)
     /// </summary>
     internal const float c_Darkest = 0.015f;
 
+    /// <summary>The name of the picture with the colours of the ground around the camera.</summary>
+    private const string c_GroundColor = "ugCacheColormap";
+
     private const string c_Decals = "textures/_atlas/decal_";
 
     /// <summary>Words of the names of the shaders that draw glass, with that of lamps.</summary>
@@ -234,6 +237,47 @@ public sealed class MaterialReader(GameContent p_Content)
         if (Lift(new Vector3(s_Color.X, s_Color.Y, s_Color.Z)) > 0 && Seen(p_Shader, s_Color) / new Vector3(s_Texture.X, s_Texture.Y, s_Texture.Z) is var s_Lifted && float.IsFinite(s_Lifted.X + s_Lifted.Y + s_Lifted.Z))
             s_Tint = s_Lifted;
         return new MappedMaterial(new ImportedMaterial(p_Shader, s_IsColor ? s_Diffuse.ToLowerInvariant() : null, s_Normal, s_Tint, s_Best.HasHoles, s_Pass.IsTwoSided), s_Map);
+    }
+
+    /// <summary>
+    /// The mean colour of grass or of another thing that is spread over ground of a colour. The shaders of the plants mix in the
+    /// colour of the ground below, which they read from a picture that the game keeps of the ground around the camera.
+    /// </summary>
+    /// <returns>None when the game does not light it.</returns>
+    internal Vector3? GrowthColor(IEnumerable<MaterialPass> p_Passes, Vector3 p_Ground)
+    {
+        var s_Pass = p_Passes.Where(p_P => p_P.PixelShader.Constants.Any(p_C => p_C.Name.StartsWith("outdoorLight", StringComparison.Ordinal))).MinBy(p_P => p_P.PixelShader.Constants.Count);
+        if (s_Pass == null)
+            return null;
+
+        var s_Ground = s_Pass.PixelShader.Constants.Where(p_C => p_C.Set == ShaderConstant.Samplers && p_C.Name.Contains(c_GroundColor, StringComparison.OrdinalIgnoreCase)).Select(p_C => p_C.Register).ToHashSet();
+        var s_Color = new PassRun(s_Pass, p_Register => s_Ground.Contains(p_Register) ? new Vector4(p_Ground, 1) : s_Pass.Textures.TryGetValue(p_Register, out var s_Name) ? Solid(s_Name) : Vector4.One).Color();
+        return float.IsFinite(s_Color.X + s_Color.Y + s_Color.Z) ? Vector3.Clamp(new Vector3(s_Color.X, s_Color.Y, s_Color.Z), Vector3.Zero, Vector3.One) : null;
+    }
+
+    /// <summary>The mean of the colours of a texture where it is not a hole.</summary>
+    private Vector4 Solid(string p_Name)
+    {
+        const float c_Cut = 0.5f;
+        var (s_Image, s_Mean) = Load(p_Name);
+        if (s_Image is not { Kind: TextureKind.Texture2D } || IsNormal(s_Image))
+            return s_Mean;
+
+        var s_Texture = new TextureSampler(s_Image);
+        var s_IsColor = (s_Image.Options & TextureOptions.SrgbGamma) != 0;
+        var (s_Sum, s_Count) = (Vector4.Zero, 0);
+        for (var y = 0; y < s_Texture.Height; y++)
+        for (var x = 0; x < s_Texture.Width; x++)
+        {
+            var (u, v) = ((x + 0.5f) / s_Texture.Width, (y + 0.5f) / s_Texture.Height);
+            if ((s_IsColor ? s_Texture.Linear(u, v) : s_Texture.Raw(u, v)) is var s_Texel && s_Texel.W < c_Cut)
+                continue;
+
+            s_Sum += s_Texel;
+            s_Count++;
+        }
+
+        return s_Count == 0 ? s_Mean : s_Sum / s_Count;
     }
 
     /// <summary>The material as a layered one, with the triangles added to those that are drawn into its texture.</summary>

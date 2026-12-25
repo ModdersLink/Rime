@@ -20,12 +20,15 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
     ImportedLevel p_Level => p_Source ?? throw new InvalidOperationException("Only water can be made without a level.");
 
     const string c_Textures = "Levels/MP_012/Terrain/Textures/";
-    const string c_Shaders = "Levels/MP_012/Terrain/Shaders/";
     const string c_Sand = c_Textures + "T_Sand_02_D", c_Shrub = c_Textures + "T_Shrub_01_D", c_Rock = c_Textures + "T_Rock_01_D";
     const string c_LooseSand = c_Textures + "T_Sand_03_D", c_Distance = c_Textures + "T_Sand_Distance_01_D", c_Asphalt = "Levels/MP_007/Textures/MP_007_Asphalt01_D";
 
-    /// <summary>What the shader of the dirt roads reads: the road, a mask of wear that darkens and lightens it, and the sand that blows over it.</summary>
-    const string c_Road = c_Textures + "T_DirtRoad_01_D", c_RoadWear = "Levels/MP_007/Textures/MP_007_Road_RGBM", c_RoadSand = c_Textures + "Sandblow_01_D";
+    /// <summary>
+    /// The dirt road of Kharg Island. Its shader shows its texture as it is, with the light of the ground below. Those of the
+    /// template's roads have a normal that lies along the ground, so that their light comes from the side: roads are black
+    /// where the sun is on the other one.
+    /// </summary>
+    const string c_RoadShader = "Levels/MP_018/Terrain/Shaders/MP018_DirtRoad", c_Road = "Levels/MP_018/Terrain/Textures/MP018_DirtRoad_01_D";
 
     /// <summary>The sea of Kharg Island. Its shader takes how solid it is and its foam from a texture that lies over that level once.</summary>
     const string c_Water = "Levels/MP_018/Terrain/Shaders/Water", c_WaterMask = "Levels/MP_018/Terrain/Textures/MaskCircle";
@@ -35,9 +38,11 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
     static readonly Vector3 s_BaseTint = new(0.789f, 0.707f, 0.617f), s_LooseTint = new(1.218f, 0.981f, 0.738f), s_PavedTint = new(0.75f, 0.718f, 0.836f);
     const float c_GrassTint = 0.666f;
 
-    /// <summary>The masks that mix the colours of the lowest layer: one tiled, the other once over the level.</summary>
+    /// <summary>
+    /// The masks that thin out what grows and mix the colours of the lowest layer: one tiled, the other once over the level. They
+    /// follow the dunes of Operation Firestorm, so other levels get plain ones: plants wherever their layer is, and one colour.
+    /// </summary>
     const string c_TiledMask = c_Textures + "T_RGBM", c_LevelMask = c_Textures + "T_RGBMask";
-    const float c_LevelMaskScale = 1.2207e-4f;
 
     /// <summary>Rock is only drawn where the up part of the normal is less than the first, and all of it a little below.</summary>
     const float c_RockSlope = 0.9187f, c_RockSharpness = 18;
@@ -50,24 +55,36 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
 
     const float c_TintMin = 0.03f;
 
+    /// <summary>The part of a road's strip in the texture that goes on on each side.</summary>
+    const float c_RoadMargin = 1 / 32f;
+
     /// <summary>The layer of the template for each kind. One with a higher number lies over the others.</summary>
     static readonly (GroundKind Kind, int Layer)[] s_Layers = [(GroundKind.Rock, 1), (GroundKind.Loose, 2), (GroundKind.Grass, 3), (GroundKind.Paved, 5)];
 
     /// <summary>
-    /// What the template spreads over its ground. All of it takes its colour from the ground below, so it suits any
-    /// level. The side is the longest one of the mesh, and the density the most that a layer may have.
+    /// What the template spreads over its ground. The side is the longest one of the mesh, and the density the most that a
+    /// layer may have. Only the bush takes some of its colour from the ground below, so the textures are made as bright as
+    /// what the source spreads. The color is what the shader makes of the mean of the texture and of the ground.
     /// </summary>
-    static readonly (string[] Words, string Mesh, float Side, float Density)[] s_Growth =
+    static readonly (string[] Words, string Mesh, float Side, float Density, string Texture, Func<Vector3, Vector3, Vector3> Color)[] s_Growth =
     [
-        (["grass", "weed"], "levels/mp_012/scattermeshes/meshes/mp_012_desertgrass_01_mesh", 1.17f, 1),
-        (["fern", "leaf", "plant", "bush", "flower", "shrub", "mix"], "levels/mp_012/scattermeshes/meshes/mp_012_desertbush_01_mesh", 0.64f, 0.3f),
-        (["concrete", "brick", "rock", "stone", "rubble"], "levels/mp_012/scattermeshes/meshes/mp_012_desertrock_03_mesh", 1.12f, 0.2f),
+        (["grass", "weed"], c_Scattered + "meshes/mp_012_desertgrass_01_mesh", 1.17f, 1, c_Scattered + "textures/mp_012_desertgrass_01",
+            (p_Texture, _) => Squared(p_Texture.Y * new Vector3(1.579f, 1.439f, 1.129f))),
+        (["fern", "leaf", "plant", "bush", "flower", "shrub", "mix"], c_Scattered + "meshes/mp_012_desertbush_01_mesh", 0.64f, 0.3f, c_Scattered + "textures/mp_012_desertbush_01",
+            (p_Texture, p_Ground) => Squared(p_Texture * (new Vector3(0.515f) + 0.97f * Vector3.SquareRoot(p_Ground)))),
+        (["concrete", "brick", "rock", "stone", "rubble"], c_Scattered + "meshes/mp_012_desertrock_03_mesh", 1.12f, 0.2f, c_Scattered + "textures/mp_012_desertrock_01", (p_Texture, _) => p_Texture),
     ];
+    const string c_Scattered = "levels/mp_012/scattermeshes/";
+
+    /// <summary>The layers of the template that something grows on. The others cannot get anything.</summary>
+    static readonly int[] s_Fertile = [0, 2, 3];
 
     public LevelGround Write()
     {
         var s_Ground = p_Level.Ground;
         var s_Result = (s_Ground.Water is { } s_Water ? Watered(s_Water) : LevelGround.None with { Textures = p_Folder + "/Textures" }) with { Decals = Decals() };
+        if (s_Result.Decals.Count > 0)
+            s_Result = s_Result with { Shaders = [..s_Result.Shaders, c_RoadShader.ToLowerInvariant()] };
         return s_Ground.Cover is { } s_Cover ? Covered(s_Cover, s_Result) : s_Result;
     }
 
@@ -136,22 +153,26 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
         // Rock without a mask is all of the ground in some places, and what is not steep there needs another layer.
         var s_BaseLayer = Main(p_K => p_K == GroundKind.Base) is >= 0 and var s_Lowest ? s_Lowest : Main(p_K => p_K != GroundKind.Rock) is >= 0 and var s_Other ? s_Other : Main(_ => true);
         var s_Base = Replace(s_BaseLayer, c_Sand);
-        // The grass is also in the lowest layer near the camera.
         Replace(Main(p_K => p_K == GroundKind.Grass) is >= 0 and var s_GrassLayer ? s_GrassLayer : s_BaseLayer, c_Shrub);
         var s_Rock = Replace(Main(p_K => p_K == GroundKind.Rock), c_Rock);
-        var s_Growing = s_Layers.Select(p_L => (p_L.Layer, Main: Main(p_K => p_K == p_L.Kind))).Prepend((Layer: 0, Main: s_BaseLayer)).Where(p_L => p_L.Main >= 0)
-            .Select(p_L => (p_L.Layer, Growth: Growth(p_Cover.Layers[p_L.Main]))).Where(p_L => p_L.Growth.Count > 0).ToDictionary(p_L => p_L.Layer, p_L => (IReadOnlyList<TerrainGrowth>)p_L.Growth);
+        var s_Mains = s_Layers.Select(p_L => (p_L.Layer, Main: Main(p_K => p_K == p_L.Kind))).Prepend((Layer: 0, Main: s_BaseLayer)).Where(p_L => p_L.Main >= 0 && s_Fertile.Contains(p_L.Layer)).ToList();
+        var s_Growing = s_Mains.Select(p_L => (p_L.Layer, Growth: Growth(p_Cover.Layers[p_L.Main]))).Where(p_L => p_L.Growth.Count > 0)
+            .ToDictionary(p_L => p_L.Layer, p_L => (IReadOnlyList<TerrainGrowth>)p_L.Growth);
+        foreach (var (s_Layer, i) in p_Cover.Layers.Select((p_L, i) => (p_L, i)).Where(p_L => s_Mains.All(p_M => p_M.Main != p_L.i) && p_L.p_L.Growth.Any(p_G => MeshOf(p_G.Name) != null)))
+            p_Log.WriteLine($"Left out what grows on {s_Layer.Name}, {s_Totals[i] / s_Side / s_Side:0.0%} of the ground, as another layer stands for it or nothing can grow there: {string.Join(", ", s_Layer.Growth.Select(p_G => p_G.Name))}");
+        PaintGrowth(s_Mains.OrderByDescending(p_M => s_Totals[p_M.Main]).Select(p_M => (p_Cover.Layers[p_M.Main], s_Colors[p_M.Main])).ToList());
         var s_Paved = Replace(Main(p_K => p_K == GroundKind.Paved), c_Asphalt).Y * s_PavedTint;
         if (s_BaseLayer >= 0)
             Add(c_Distance, Repeated(p_Level.Texture(p_Cover.Layers[s_BaseLayer].Texture), c_FarRepeat));
 
-        // The loose sand is also in the lowest layer, which is made as bright as the source has it.
+        Add(c_LevelMask, Solid(byte.MaxValue, 0, 0));
+        Add(c_TiledMask, Solid(0, byte.MaxValue, 0));
+
+        // The shader makes the loose sand more red than its texture, so it gets the brightness of the lowest layer and the tint does the rest.
         var s_LooseTexture = Main(p_K => p_K == GroundKind.Loose) is >= 0 and var s_LooseLayer ? p_Level.Texture(p_Cover.Layers[s_LooseLayer].Texture) : Stock(c_LooseSand);
         var s_LooseBrightness = Vector3.Dot(s_Base / s_BaseTint, Vector3.One) / 3;
         Add(c_LooseSand, Tinted(s_LooseTexture, new Vector3(s_LooseBrightness / Mean(s_LooseTexture).Y)));
-        var (s_BaseSand, s_Loose) = (s_LooseBrightness * s_BaseTint, s_LooseBrightness * s_LooseTint);
-        var s_TiledMask = Raw(new TextureSampler(Stock(c_TiledMask))).X;
-        var s_LevelMask = new TextureSampler(Stock(c_LevelMask));
+        var s_Loose = s_LooseBrightness * s_LooseTint;
 
         var s_Half = p_Level.Ground.Size / 2f;
 
@@ -170,11 +191,9 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
             if (s_RockShare > 0)
                 s_RockShare *= System.Math.Clamp((c_RockSlope - Up(p_X, p_Z)) * c_RockSharpness, 0, 1);
             var (s_LooseShare, s_Grass, s_PavedShare) = (Of(GroundKind.Loose), Of(GroundKind.Grass), Of(GroundKind.Paved));
-            var s_BaseColor = StableMath.Lerp(StableMath.Lerp(s_Base, s_BaseSand, s_TiledMask), s_BaseSand,
-                s_LevelMask.Raw((float)p_X * c_LevelMaskScale + 0.5f, (float)p_Z * c_LevelMaskScale + 0.5f).X);
 
             // The tint is squared in the lowest layer and the grass.
-            var a = 4 * ((1 - s_RockShare - s_LooseShare - s_Grass - s_PavedShare) * s_BaseColor + s_Grass * c_GrassTint * s_Base);
+            var a = 4 * ((1 - s_RockShare - s_LooseShare - s_Grass - s_PavedShare) * s_Base + s_Grass * c_GrassTint * s_Base);
             var b = 2 * (s_RockShare * s_Rock + s_LooseShare * s_Loose + s_PavedShare * s_Paved);
             float Solve(float p_A, float p_B, float p_Target) =>
                 System.Math.Clamp(p_A < 1e-4f ? p_Target / p_B : (MathF.Sqrt(p_B * p_B + 4 * p_A * p_Target) - p_B) / (2 * p_A), c_TintMin, 1);
@@ -192,7 +211,7 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
     List<TerrainGrowth> Growth(ImportedLayer p_Layer)
     {
         var s_Result = new List<TerrainGrowth>();
-        foreach (var (_, s_Mesh, s_Side, s_Most) in s_Growth)
+        foreach (var (_, s_Mesh, s_Side, s_Most, _, _) in s_Growth)
         {
             var s_Kind = p_Layer.Growth.Where(p_G => MeshOf(p_G.Name) == s_Mesh).OrderByDescending(p_G => p_G.Density).ToList();
             if (s_Kind.Count == 0)
@@ -205,8 +224,64 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
         if (s_Result.Count > 0)
             p_Log.WriteLine($"On {p_Layer.Name}: " + string.Join(", ", s_Result.Select(p_G => $"{p_G.Density:0.##} per square metre of {p_G.Mesh[(p_G.Mesh.LastIndexOf('/') + 1)..]} at {p_G.MinScale:0.##} to {p_G.MaxScale:0.##}, where it is {p_G.MinMask:0.##} to {p_G.MaxMask:0.##}")));
         return s_Result;
+    }
 
-        static string? MeshOf(string p_Name) => s_Growth.FirstOrDefault(p_K => p_K.Words.Any(p_W => p_Name.Contains(p_W, StringComparison.OrdinalIgnoreCase))).Mesh;
+    static string? MeshOf(string p_Name) => s_Growth.FirstOrDefault(p_K => p_K.Words.Any(p_W => p_Name.Contains(p_W, StringComparison.OrdinalIgnoreCase))).Mesh;
+
+    /// <summary>Gives the textures of what is spread the brightness that it has in the source, and the bush and the stones its colour too.</summary>
+    /// <param name="p_Layers">The layers with their colours, the most used first. It is the one that counts, as there is one texture for all.</param>
+    void PaintGrowth(IReadOnlyList<(ImportedLayer Layer, Vector3 Color)> p_Layers)
+    {
+        foreach (var (_, s_Mesh, _, _, s_Name, s_Shader) in s_Growth)
+        {
+            var (s_Grown, s_Ground) = p_Layers.Select(p_L => (Growth: p_L.Layer.Growth.Where(p_G => MeshOf(p_G.Name) == s_Mesh).MaxBy(p_G => p_G.Density), p_L.Color)).FirstOrDefault(p_L => p_L.Growth != null);
+            if (s_Grown?.Color is not { } s_Target)
+                continue;
+
+            var s_Stock = Stock(s_Name);
+            var s_Drawn = s_Shader(SolidMean(s_Stock), s_Ground);
+            var s_Factor = GrowthFactor(s_Drawn, s_Target, s_Name.Contains("grass"));
+            p_Log.WriteLine($"{s_Grown.Name} is {s_Target.X:0.000} {s_Target.Y:0.000} {s_Target.Z:0.000} on ground of {s_Ground.X:0.000} {s_Ground.Y:0.000} {s_Ground.Z:0.000}, and its mesh of the game {s_Drawn.X:0.000} {s_Drawn.Y:0.000} {s_Drawn.Z:0.000}.");
+            Add(s_Name, Scaled(s_Stock, (s_Stock.Options & TextureOptions.SrgbGamma) != 0 ? s_Factor : Vector3.SquareRoot(s_Factor)));
+        }
+    }
+
+    /// <summary>What a colour has to be multiplied by for another one, or for no more than its brightness.</summary>
+    internal static Vector3 GrowthFactor(Vector3 p_Drawn, Vector3 p_Target, bool p_IsGrey)
+    {
+        const float c_Least = 1e-3f;
+        var s_Luminance = new Vector3(0.2126f, 0.7152f, 0.0722f);
+        return p_IsGrey ? new Vector3(Vector3.Dot(p_Target, s_Luminance) / MathF.Max(Vector3.Dot(p_Drawn, s_Luminance), c_Least)) : p_Target / Vector3.Max(p_Drawn, new Vector3(c_Least));
+    }
+
+    static Vector3 Squared(Vector3 p_Value) => p_Value * p_Value;
+
+    /// <summary>The mean of a texture where it is not a hole: linear for one of sRGB colours, as it is for another.</summary>
+    static Vector3 SolidMean(TextureImage p_Image)
+    {
+        const float c_Cut = 0.4f;
+        var s_IsColor = (p_Image.Options & TextureOptions.SrgbGamma) != 0;
+        var s_Sum = Average(new TextureSampler(p_Image), (p_S, u, v) => (s_IsColor ? p_S.Linear(u, v) : p_S.Raw(u, v)) is var s_Texel && s_Texel.W >= c_Cut ? s_Texel with { W = 1 } : Vector4.Zero);
+        return new Vector3(s_Sum.X, s_Sum.Y, s_Sum.Z) / s_Sum.W;
+    }
+
+    /// <summary>A texture with each of its mip levels multiplied by a colour, linear for one of sRGB colours. The levels keep what they have of the holes.</summary>
+    internal static TextureImage Scaled(TextureImage p_Image, Vector3 p_Factor)
+    {
+        var s_IsColor = (p_Image.Options & TextureOptions.SrgbGamma) != 0;
+        var s_Result = p_Image.Copy();
+        s_Result.Format = TexturePixelFormat.Argb8888;
+        var s_Values = Enumerable.Range(0, 3).Select(p_C => Enumerable.Range(0, 256).Select(i =>
+            s_IsColor ? ImageImport.Srgb(ImageImport.Linear(i / 255f) * p_Factor[p_C]) : (byte)MathF.Round(MathF.Min(i * p_Factor[p_C], byte.MaxValue))).ToArray()).ToArray();
+        s_Result.Data = Enumerable.Range(0, p_Image.MipCount).SelectMany(p_Mip =>
+        {
+            var s_Texels = TextureTexels.Decode(p_Image, p_Mip)!;
+            for (var i = 0; i < s_Texels.Length; i++)
+                s_Texels[i] = (i & 3) == 3 ? s_Texels[i] : s_Values[i & 3][s_Texels[i]];
+            return s_Texels;
+        }).ToArray();
+        ImageImport.Compress(s_Result);
+        return s_Result;
     }
 
     static float Share(ImportedCover p_Cover, float[] p_Shares, GroundKind p_Kind)
@@ -231,7 +306,6 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
     {
         // One shader draws all roads. It has one texture, so theirs lie side by side in it: each keeps its own along the road.
         const int c_MaxSide = 4096, c_Side = 1024;
-        const float c_Margin = 1 / 32f;
         var s_Names = p_Level.Ground.Decals.Select(p_D => p_D.Texture).Distinct().ToList();
         if (s_Names.Count == 0)
             return [];
@@ -247,27 +321,20 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
 
             // Both sides go on for a margin, as smaller mip levels mix what is next to each other.
             var s_Half = 0.5f / s_Textures[i].Width;
-            var s_Texel = s_Textures[i].Linear(System.Math.Clamp((u * s_Count - i - c_Margin) / (1 - 2 * c_Margin), s_Half, 1 - s_Half), v);
-            return new Vector4(Before(s_Texel.X), Before(s_Texel.Y), Before(s_Texel.Z), s_Texel.W);
+            return s_Textures[i].Linear(System.Math.Clamp((u * s_Count - i - c_RoadMargin) / (1 - 2 * c_RoadMargin), s_Half, 1 - s_Half), v);
         }));
-        Add(c_RoadWear, Solid(sbyte.MaxValue + 1, sbyte.MaxValue + 1, sbyte.MaxValue + 1));
-        Add(c_RoadSand, Solid(0, 0, 0));
 
         // The paved roads lie over the others, and the lines over the roads.
         return p_Level.Ground.Decals.OrderBy(p_D => p_D.Kind switch { DecalKind.DirtRoad => 0, DecalKind.PavedRoad => 1, _ => 2 }).Select(p_D =>
         {
             var i = s_Names.IndexOf(p_D.Texture);
-            return new GroundDecals(c_Shaders + "Road_Dirt_2d", c_Shaders + "Road_Dirt_3d", p_D.Vertices.Select(p_V => new GroundDecalVertex(p_V.Position,
-                p_V.TexCoord with { X = (i + c_Margin + System.Math.Clamp(p_V.TexCoord.X, 0, 1) * (1 - 2 * c_Margin)) / s_Count }, new Vector4(p_V.Opacity))).ToArray(), p_D.Indices);
+            return new GroundDecals(c_RoadShader + "_2D", c_RoadShader + "_3D", p_D.Vertices.Select(p_V => OnRoads(p_V, i, s_Count)).ToArray(), p_D.Indices);
         }).ToList();
-
-        // The shader moves a colour towards its square.
-        static float Before(float p_Shown)
-        {
-            const float c_Contrast = 0.513f;
-            return (c_Contrast - 1 + MathF.Sqrt((1 - c_Contrast) * (1 - c_Contrast) + 4 * c_Contrast * p_Shown)) / (2 * c_Contrast);
-        }
     }
+
+    /// <summary>A vertex of the road that has the strip with this number in the texture of all roads. The shader takes the square of how solid it is.</summary>
+    internal static GroundDecalVertex OnRoads(ImportedDecalVertex p_Vertex, int p_Strip, int p_Count) => new(p_Vertex.Position,
+        p_Vertex.TexCoord with { X = (p_Strip + c_RoadMargin + System.Math.Clamp(p_Vertex.TexCoord.X, 0, 1) * (1 - 2 * c_RoadMargin)) / p_Count }, new Vector4(MathF.Sqrt(MathF.Max(p_Vertex.Opacity, 0))));
 
     TextureImage Stock(string p_Name)
     {
@@ -293,8 +360,6 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
         var s_Color = Average(new TextureSampler(p_Image), (p_S, u, v) => p_S.Linear(u, v));
         return new Vector3(s_Color.X, s_Color.Y, s_Color.Z);
     }
-
-    static Vector4 Raw(TextureSampler p_Sampler) => Average(p_Sampler, (p_S, u, v) => p_S.Raw(u, v));
 
     static Vector4 Average(TextureSampler p_Sampler, Func<TextureSampler, float, float, Vector4> p_Read)
     {

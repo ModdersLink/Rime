@@ -39,4 +39,47 @@ public class ModeReaderTest
         Assert.Equal([2, -1], s_Setup.Stages[0].AttackerAreas[0][0]);
         Assert.Equal([4, -3], s_Setup.Stages[0].DefenderAreas[0][0]);
     }
+
+    [Fact]
+    public void TakesAwaySpawnsOutsideTheAreaOfTheirTeam()
+    {
+        double[][] s_Base = [[10, 0], [20, 0], [20, 10], [10, 10]];
+        double[] s_Middle = [5, 5, 0], s_AtBase = [15, 5, 0], s_Outside = [30, 5, 0];
+        var s_Setup = new LevelModeSetup
+        {
+            Area = [[0, 0], [20, 0], [20, 10], [0, 10]],
+            Bases =
+            [
+                new LevelModeBase { Spawns = [s_Middle, s_Outside], Areas = [s_Square] },
+                new LevelModeBase { Spawns = [s_Middle, s_AtBase], Areas = [s_Square, s_Base] },
+            ],
+            Flags = [new LevelModeBase { Spawns = [s_Middle, s_AtBase] }, new LevelModeBase { Spawns = [s_AtBase] }],
+        };
+
+        var s_Notes = s_Setup.TakeAwaySpawnsOutside().ToList();
+
+        Assert.Equal([s_Middle], s_Setup.Bases[0].Spawns);
+        Assert.Equal([s_Middle, s_AtBase], s_Setup.Bases[1].Spawns);
+        // The first team may not go to the base of the other.
+        Assert.Equal([s_Middle], s_Setup.Flags[0].Spawns);
+        // A flag without spawns would be of no use.
+        Assert.Equal([s_AtBase], s_Setup.Flags[1].Spawns);
+        Assert.Equal(3, s_Notes.Count);
+        Assert.StartsWith("Warning", s_Notes[2]);
+    }
+
+    [Fact]
+    public void ChecksEachStageAgainstItsOwnAreas()
+    {
+        double[] s_In = [5, 5, 0], s_Out = [15, 5, 0];
+        var s_Setup = new LevelModeSetup
+        {
+            Area = [[0, 0], [20, 0], [20, 10], [0, 10]],
+            Stages = [new LevelModeStage { Attackers = [s_In, s_Out], Defenders = [s_In, s_Out], AttackerAreas = [s_Square] }],
+        };
+
+        Assert.Single(s_Setup.TakeAwaySpawnsOutside());
+        Assert.Equal([s_In], s_Setup.Stages[0].Attackers);
+        Assert.Equal([s_In, s_Out], s_Setup.Stages[0].Defenders);
+    }
 }

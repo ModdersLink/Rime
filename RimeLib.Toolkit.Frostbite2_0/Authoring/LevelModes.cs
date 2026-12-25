@@ -76,11 +76,18 @@ public class LevelModes : ILevelModes
         ];
 
         var (s_Bases, s_Flags) = (p_Setup.Bases, p_Setup.Flags);
-        var s_Area = p_Map.Shape("area", p_Setup.Area);
+        CtrRef<DataContainer>? s_Area = s_Bases.All(p_Base => p_Base.Areas.Length > 0) ? null : p_Map.Shape("area", p_Setup.Area);
         var s_Logic = p_Map.Prefab("logic", "gameplay/gamemodes/conquest");
         p_Map.Prefab("teams", c_Components + p_Teams);
-        p_Map.Link(s_Logic, c_AreaTeam1, s_Area);
-        p_Map.Link(s_Logic, c_AreaTeam2, s_Area);
+        foreach (var (i, s_Base) in s_Bases.Index())
+        {
+            var s_Field = i == 0 ? c_AreaTeam1 : c_AreaTeam2;
+            if (s_Base.Areas.Length == 0)
+                p_Map.Link(s_Logic, s_Field, s_Area!);
+            foreach (var (j, s_Corners) in s_Base.Areas.Index())
+                p_Map.Link(s_Logic, s_Field, p_Map.Shape($"area {(i == 0 ? "us" : "ru")} {j + 1}", s_Corners));
+        }
+
         p_Map.Set(s_Logic, c_TicketsTeam1, p_Setup.Tickets);
         p_Map.Set(s_Logic, c_TicketsTeam2, p_Setup.Tickets);
 
