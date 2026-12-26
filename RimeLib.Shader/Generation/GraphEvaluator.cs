@@ -116,6 +116,7 @@ public static class GraphEvaluator
         readonly Dictionary<long, int> m_BufferSizes = p_Graph.Declarations.ConstantBuffers.ToDictionary(p_B => (long)p_B.Slot, p_B => p_B.Size);
         readonly IReadOnlyList<uint> m_Immediate = p_Graph.Declarations.ImmediateConstants;
         readonly ILookup<string?, GraphNode> m_Blocks = p_Graph.Nodes.ToLookup(p_N => p_N.Block);
+        readonly ILookup<string?, GraphNode> m_Merges = p_Graph.Nodes.Where(p_N => p_N.Kind == "merge").ToLookup(p_N => p_N.Branch);
         readonly Dictionary<string, string[]> m_LaneNames = p_Graph.Nodes.ToDictionary(p_N => p_N.Id, p_N => p_N.Lanes.Select(p_Lane => $"{p_N.Id}:{p_Lane}").ToArray());
         readonly Dictionary<string, Reference> m_References = new();
         (string Name, string Source)[]? m_Outputs;
@@ -195,7 +196,7 @@ public static class GraphEvaluator
                     {
                         var s_Then = (Read(s_Node.Arguments[0].Sources[0]) != 0) == (s_Node.Opcode == "if_nz");
                         Block($"{s_Node.Id}.{(s_Then ? "then" : "else")}");
-                        var s_Merge = p_Graph.Nodes.FirstOrDefault(p_N => p_N.Kind == "merge" && p_N.Branch == s_Node.Id);
+                        var s_Merge = m_Merges[s_Node.Id].FirstOrDefault();
                         if (s_Merge != null && !m_Discarded)
                             for (var k = 0; k < s_Merge.Lanes.Count; k++)
                                 m_Values[m_LaneNames[s_Merge.Id][k]] = Read(s_Merge.Arguments[s_Then ? 0 : 1].Sources[k]);

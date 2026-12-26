@@ -13,6 +13,7 @@ using RimeLib.Shader.Frostbite2_0.Frostbite.Solutions;
 using RimeLib.Shader.Generation;
 using RimeLib.Shader.Inspection;
 using RimeLib.Texture;
+using RimeLib.Texture.Images;
 using SharpDX.Direct3D11;
 using ShaderGraph = RimeLib.Shader.Inspection.ShaderGraph;
 using ShaderProgram = RimeLib.Shader.Compilation.ShaderProgram;
@@ -57,8 +58,7 @@ public class SurfaceColours(IEngineMounter p_Mounter)
                      .Where(p_Solution => p_Solution is { VertexPermutation: not null, PixelPermutation: not null })
                      .OrderBy(p_Solution => p_Solution.State.BoolPermutation != s_Mask).ThenBy(p_Solution => p_Solution.State.InstancingMethod).ThenBy(p_Solution => p_Solution.State.Mode))
         {
-            var s_Inputs = VertexShaderInputs.Read(s_Solution);
-            if (Run(s_Solution, s_Inputs, p_Material, p_Subset, p_Places) is { } s_Found)
+            if (Run(s_Solution, p_Material, p_Subset, p_Places) is { } s_Found)
                 return s_Found;
         }
 
@@ -72,25 +72,34 @@ public class SurfaceColours(IEngineMounter p_Mounter)
         return s_Program;
     }
 
-    private (Vector3[] Colours, float OpenShare)? Run(ShaderSolution p_Solution, IReadOnlyDictionary<int, VertexValue?[]> p_Inputs, MaterialValues p_Material, MeshSubsetData p_Subset, IReadOnlyList<Matrix4x4> p_Places)
+    private (Vector3[] Colours, float OpenShare)? Run(ShaderSolution p_Solution, MaterialValues p_Material, MeshSubsetData p_Subset, IReadOnlyList<Matrix4x4> p_Places)
     {
         var (s_VertexInterface, s_VertexGraph) = Program(p_Solution.VertexPermutation!.ShaderBytecode);
         var (s_PixelInterface, s_PixelGraph) = Program(p_Solution.PixelPermutation!.ShaderBytecode);
+
+        var s_Inputs = VertexShaderInputs.Read(p_Solution);
+        var s_Positions = p_Subset.Positions;
 
         var s_Colours = new Vector3?[p_Subset.Indices.Length / 3];
         var s_Sizes = new float[s_Colours.Length];
         var s_Solids = new float[s_Colours.Length];
         string? s_Problem = null;
-        Parallel.ForEach(Partitioner.Create(0, System.Math.Max(s_Colours.Length, 1)), (p_Range, p_Loop) =>
+
+        // Each thread keeps its own, because they remember what does not change from point to point
+        (Leaves Vertex, Leaves Pixel, GraphEvaluator.Evaluation VertexRun, GraphEvaluator.Evaluation PixelRun) Start()
         {
-            var s_Vertex = new Leaves(this, s_VertexInterface, p_Solution.VertexConstants, p_Solution.VertexPermutation.Constant, p_Material, p_Solution) { Inputs = p_Inputs };
+            var s_Vertex = new Leaves(this, s_VertexInterface, p_Solution.VertexConstants, p_Solution.VertexPermutation.Constant, p_Material, p_Solution) { Inputs = s_Inputs };
             var s_Pixel = new Leaves(this, s_PixelInterface, p_Solution.PixelConstants, p_Solution.PixelPermutation.Constant, p_Material, p_Solution);
-            var s_VertexRun = new GraphEvaluator.Evaluation(s_VertexInterface, s_VertexGraph, s_Vertex);
-            var s_PixelRun = new GraphEvaluator.Evaluation(s_PixelInterface, s_PixelGraph, s_Pixel);
+            return (s_Vertex, s_Pixel, new GraphEvaluator.Evaluation(s_VertexInterface, s_VertexGraph, s_Vertex), new GraphEvaluator.Evaluation(s_PixelInterface, s_PixelGraph, s_Pixel));
+        }
+
+        Parallel.ForEach(Partitioner.Create(0, System.Math.Max(s_Colours.Length, 1)), Start, (p_Range, p_Loop, _, p_Programs) =>
+        {
+            var (s_Vertex, s_Pixel, s_VertexRun, s_PixelRun) = p_Programs;
             for (var i = p_Range.Item1; i < System.Math.Min(p_Range.Item2, s_Colours.Length) && !p_Loop.IsStopped; ++i)
             {
                 var s_Corners = p_Subset.Indices.AsSpan(i * 3, 3).ToArray();
-                var (a, b, c) = (p_Subset.Positions[s_Corners[0]], p_Subset.Positions[s_Corners[1]], p_Subset.Positions[s_Corners[2]]);
+                var (a, b, c) = (s_Positions[s_Corners[0]], s_Positions[s_Corners[1]], s_Positions[s_Corners[2]]);
                 s_Sizes[i] = Vector3.Cross(b - a, c - a).Length() / 2.0f;
 
                 var s_Random = new Random(i);
@@ -119,7 +128,7 @@ public class SurfaceColours(IEngineMounter p_Mounter)
                     {
                         s_Problem = s_Pixel.Missing ?? s_Failure;
                         p_Loop.Stop();
-                        return;
+                        return p_Programs;
                     }
 
                     if (s_Result.Discarded)
@@ -139,7 +148,9 @@ public class SurfaceColours(IEngineMounter p_Mounter)
                 s_Solids[i] = s_Sizes[i] * s_Count / s_Points;
                 s_Colours[i] = s_Count == 0 ? null : s_Sum / s_Count;
             }
-        });
+
+            return p_Programs;
+        }, _ => { });
 
         Problem = s_Problem;
         if (s_Problem is not null)
@@ -260,8 +271,6 @@ public class SurfaceColours(IEngineMounter p_Mounter)
             return p_Mode == TextureAddressMode.Border && (s_At < 0.0f || s_At > 1.0f) ? null : System.Math.Clamp((int)(s_At * p_Size), 0, p_Size - 1);
         }
 
-        private static float Srgb(float p_Value) => p_Value <= 0.04045f ? p_Value / 12.92f : MathF.Pow((p_Value + 0.055f) / 1.055f, 2.4f);
-
         public float[]? Load(int p_Seed, GraphNode p_Read, IReadOnlyList<int> p_Address) => [1.0f, 1.0f, 1.0f, 1.0f];
 
         public float[]? Sample(int p_Seed, GraphNode p_Read, IReadOnlyList<float> p_Coordinate)
@@ -296,7 +305,7 @@ public class SurfaceColours(IEngineMounter p_Mounter)
             var s_SamplerSlot = p_Read.Arguments.First(p_Argument => p_Argument.Pin == "sampler").Register is { } s_Register ? int.Parse(s_Register[1..]) : -1;
             var s_Sampler = m_Blocks.SelectMany(p_Block => p_Block.Samplers).FirstOrDefault(p_Sampler => p_Sampler.Index == s_SamplerSlot)?.Desc ?? SamplerStateDescription.Default();
             var s_IsSrgb = s_Texture.IsSrgb && (p_Solution.Flags & 2) != 0;
-            float Channel(byte p_Value) => s_IsSrgb ? Srgb(p_Value / 255.0f) : p_Value / 255.0f;
+            float Channel(byte p_Value) => s_IsSrgb ? ImageImport.Linear(p_Value / 255.0f) : p_Value / 255.0f;
             return p_Coordinate =>
             {
                 if (Place(p_Coordinate[0], s_Texture.Width, s_Sampler.AddressU) is not { } s_X || Place(p_Coordinate[1], s_Texture.Height, s_Sampler.AddressV) is not { } s_Y)

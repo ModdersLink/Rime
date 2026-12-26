@@ -390,7 +390,7 @@ public static class ImageImport
         }
     }
 
-    private static float Linear(float p_Srgb) => p_Srgb <= 0.04045f
+    public static float Linear(float p_Srgb) => p_Srgb <= 0.04045f
         ? p_Srgb / 12.92f
         : MathF.Pow((p_Srgb + 0.055f) / 1.055f, 2.4f);
 
