@@ -45,7 +45,7 @@ public enum SoundscapeKind
 /// <param name="Kind">None for one that is not known.</param>
 /// <param name="Size">From 0 for small to 4 for extra extra large.</param>
 /// <param name="Turn">Radians around the up axis.</param>
-/// <param name="Reach">The largest size of a puff in metres times its seconds. None when the source does not tell.</param>
+/// <param name="Reach">The largest size of a puff in metres times its seconds, and for flames only the size, as they do not drift. None when the source does not tell.</param>
 public sealed record ImportedEffect(string Id, string Name, EffectKind? Kind, int Size, Vector3 At, float Turn, float? Reach = null);
 
 /// <summary>The part of a level that sounds like one kind of place.</summary>

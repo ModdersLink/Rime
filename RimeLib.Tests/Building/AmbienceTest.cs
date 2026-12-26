@@ -51,8 +51,9 @@ public class AmbienceTest
 
     [Theory]
     [InlineData(0.7f, "generic/fx_amb_generic_fire_s_01")]
-    [InlineData(3.6f, "generic/fx_amb_generic_fire_m_01")]
-    [InlineData(16f, "generic/fx_amb_generic_fire_l_01")]
+    [InlineData(1.5f, "generic/fx_amb_generic_fire_m_01")]
+    [InlineData(3f, "generic/fx_amb_generic_fire_l_01")]
+    [InlineData(8f, "generic/fx_amb_generic_fire_l_01")]
     public void AFireWithoutSmokeIsAsLargeAsItsFlames(float p_Reach, string p_Expected) =>
         Assert.Equal("fx/ambient/generic/firesmoke/fire/" + p_Expected, Ambience.Effect(new ImportedEffect("1", "groundfire", EffectKind.Flames, 1, default, 0, p_Reach)));
 
@@ -61,8 +62,8 @@ public class AmbienceTest
     {
         var s_Fire = AmbienceReader.Effect("1", "fx_amb_groundfire_area_l", Matrix4x4.Identity);
         var (s_Flames, s_Smoke) = (Emitter("levels/a/em_groundfire_fire"), Emitter("levels/a/em_groundfire_smoke"));
-        Assert.Equal((EffectKind.Flames, 24f), (AmbienceReader.Measured(s_Fire, [s_Flames]).Kind, AmbienceReader.Measured(s_Fire, [s_Flames]).Reach));
-        Assert.Equal(EffectKind.Fire, AmbienceReader.Measured(s_Fire, [s_Flames, s_Smoke]).Kind);
+        Assert.Equal((EffectKind.Flames, 4f), (AmbienceReader.Measured(s_Fire, [s_Flames]).Kind, AmbienceReader.Measured(s_Fire, [s_Flames]).Reach));
+        Assert.Equal((EffectKind.Fire, 24f), (AmbienceReader.Measured(s_Fire, [s_Flames, s_Smoke]).Kind, AmbienceReader.Measured(s_Fire, [s_Flames, s_Smoke]).Reach));
         Assert.Equal(s_Fire, AmbienceReader.Measured(s_Fire, []));
     }
 

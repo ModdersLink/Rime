@@ -74,11 +74,15 @@ public static class AmbienceReader
     }
 
     /// <summary>An effect with the reach of the emitter that reaches farthest. The size in its name says little: the same one is used for puffs of 7 and of 45 m.</summary>
-    public static ImportedEffect Measured(ImportedEffect p_Effect, IReadOnlyList<DbxPartition> p_Emitters) => p_Effect with
+    public static ImportedEffect Measured(ImportedEffect p_Effect, IReadOnlyList<DbxPartition> p_Emitters)
     {
-        Reach = p_Emitters.Select(Reach).DefaultIfEmpty().Max() is > 0 and var s_Farthest ? s_Farthest : null,
-        Kind = p_Effect.Kind == EffectKind.Fire && p_Emitters.Count > 0 && !p_Emitters.Any(p_E => p_E.Name.Contains("smoke", StringComparison.OrdinalIgnoreCase)) ? EffectKind.Flames : p_Effect.Kind,
-    };
+        var s_Flames = p_Effect.Kind == EffectKind.Fire && p_Emitters.Count > 0 && !p_Emitters.Any(p_E => p_E.Name.Contains("smoke", StringComparison.OrdinalIgnoreCase));
+        return p_Effect with
+        {
+            Kind = s_Flames ? EffectKind.Flames : p_Effect.Kind,
+            Reach = p_Emitters.Select(p_E => s_Flames ? Size(p_E) : Reach(p_E)).DefaultIfEmpty().Max() is > 0 and var s_Farthest ? s_Farthest : null,
+        };
+    }
 
     private static List<DbxPartition> Emitters(GameContent p_Content, string p_Level, string p_Effect)
     {
@@ -94,12 +98,15 @@ public static class AmbienceReader
     }
 
     /// <summary>The largest size of a puff of an emitter times its seconds.</summary>
-    public static float Reach(DbxPartition p_Emitter)
+    private static float Reach(DbxPartition p_Emitter) => Size(p_Emitter) * (Processor(p_Emitter, "UpdateAgeData")?.Float("Lifetime") ?? 0);
+
+    private static float Size(DbxPartition p_Emitter)
     {
-        DbxInstance? Processor(string p_Type) => p_Emitter.Instances.FirstOrDefault(p_I => p_I.Type == p_Type);
-        var s_Growth = Processor("UpdateSizeData")?.Reference("Pre") is { } s_Reference ? p_Emitter.Find(DbxPartition.Split(s_Reference).Id) : null;
-        return (Processor("SpawnSizeData")?.Float("Size") ?? 0) * Peak(s_Growth) * (Processor("UpdateAgeData")?.Float("Lifetime") ?? 0);
+        var s_Growth = Processor(p_Emitter, "UpdateSizeData")?.Reference("Pre") is { } s_Reference ? p_Emitter.Find(DbxPartition.Split(s_Reference).Id) : null;
+        return (Processor(p_Emitter, "SpawnSizeData")?.Float("Size") ?? 0) * Peak(s_Growth);
     }
+
+    private static DbxInstance? Processor(DbxPartition p_Emitter, string p_Type) => p_Emitter.Instances.FirstOrDefault(p_I => p_I.Type == p_Type);
 
     /// <summary>The highest value of a curve over the life of a puff, one without a curve.</summary>
     private static float Peak(DbxInstance? p_Curve)

@@ -67,12 +67,8 @@ public static class Ambience
             (3, c_Fire + "fx_amb_generic_fire_s_01"), (30, c_Fire + "fx_amb_generic_fire_m_01"), (96, c_Fire + "fx_amb_generic_fire_l_01"),
             (200, c_FarFire + "s_01"), (600, c_FarFire + "m_01"), (1600, c_FarFire + "l_01"),
         ],
-        // The smoke of the same effects reaches many times farther than their flames.
-        [EffectKind.Flames] =
-        [
-            (0.85f, c_Fire + "fx_amb_generic_fire_s_01"), (2.5f, c_Fire + "fx_amb_generic_fire_m_01"), (10, c_Fire + "fx_amb_generic_fire_l_01"),
-            (30, c_FarFire + "s_01"), (75, c_FarFire + "m_01"), (240, c_FarFire + "l_01"),
-        ],
+        // The height of the flames of the same effects. The far ones are left out, as they are mostly smoke.
+        [EffectKind.Flames] = [(1, c_Fire + "fx_amb_generic_fire_s_01"), (2, c_Fire + "fx_amb_generic_fire_m_01"), (4, c_Fire + "fx_amb_generic_fire_l_01")],
     };
 
     const string c_Coast = "sound/levels/mp18/ambients/mp18_ambients_irancoast_";
