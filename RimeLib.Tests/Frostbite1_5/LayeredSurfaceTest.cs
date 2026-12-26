@@ -95,13 +95,33 @@ public class LayeredSurfaceTest
         return (LayeredSurface.Create(s_Pass, new PassRun(s_Pass, p_Register => s_Textures[s_Pass.Textures[p_Register]].Item2), p_Name => s_Textures[p_Name], s_Geometry, (1, Vector3.One)), s_Geometry);
     }
 
+    /// <summary>A pass that blends in one way, of a shader that has the light of the sun in its table of constants or not.</summary>
+    private static MaterialPass Blended(uint p_Blend, bool p_IsLit)
+    {
+        const uint c_Comment = 0xFFFE, c_Table = 0x42415443, c_Header = 28, c_Constant = 20;
+        var s_Name = System.Text.Encoding.Latin1.GetBytes("outdoorLightKeyColor".PadRight(24, '\0')).Chunk(4).Select(p_C => BitConverter.ToUInt32(p_C)).ToArray();
+        uint[] s_Constants = [c_Table, 0, 0, 0, 1, c_Header, 0, 0, c_Header + c_Constant, 0, 1, 0, 0, .. s_Name];
+        var s_Shader = Program(0xFFFF0300, p_IsLit ? [c_Comment | (uint)s_Constants.Length << 16, .. s_Constants] : []);
+        return Pass(false) with { State = p_Blend << 10, PixelShader = s_Shader };
+    }
+
     [Theory]
-    [InlineData("objects/barn/shaders/glass", true)]
-    [InlineData("objects/lamp/shaders/lamp_light", true)]
-    [InlineData("objects/glass_house/shaders/wall", false)]
-    [InlineData("terrains/farm/props/farm_lightning/shaders/farm_lightning", false)]
-    [InlineData("objects/lamp/shaders/LightCone", false)]
-    public void LightInTheAirIsNoGlass(string p_Shader, bool p_IsGlass) => Assert.Equal(p_IsGlass, MaterialReader.IsGlass(p_Shader));
+    [InlineData("objects/barn/shaders/glass", 1, true, true)]
+    [InlineData("objects/tank/shaders/lights", 0x81, true, true)]
+    [InlineData("objects/glass_house/shaders/wall", 1, true, false)]
+    [InlineData("objects/barn/shaders/glass", 0, true, false)]
+    // Lightning, and cones of light at a lamp and on the horizon.
+    [InlineData("props/lightning/shaders/lightning", 2, false, false)]
+    [InlineData("objects/lamp/shaders/lightcone", 1, false, false)]
+    [InlineData("props/skyline/shaders/lightcone", 2, true, false)]
+    [InlineData("props/lightcone/lightcone_shader", 0x102, false, false)]
+    public void LightInTheAirIsNoGlass(string p_Shader, int p_Blend, bool p_IsLit, bool p_IsGlass)
+    {
+        var s_Pass = Blended((uint)p_Blend, p_IsLit);
+
+        Assert.Equal(p_IsLit, s_Pass.IsLit);
+        Assert.Equal(p_IsGlass, MaterialReader.IsGlass(p_Shader, [s_Pass]));
+    }
 
     [Fact]
     public void ATextureOfMasksIsNoPicture()

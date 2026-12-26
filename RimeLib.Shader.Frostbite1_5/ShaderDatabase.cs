@@ -33,6 +33,12 @@ public sealed record MaterialPass(string Fragment, IReadOnlyDictionary<int, stri
     public bool IsAlphaTested => (State & 0x10) != 0;
     public bool IsTwoSided => (State & 0x40) != 0;
     public bool IsBlended => (State & 0xFFFC00) != 0;
+
+    /// <summary>Whether it only adds light to what is behind it, as flames and cones of light do.</summary>
+    public bool IsAdditive => (State & 0xC00) == 0x800;
+
+    /// <summary>Whether the light of the sun and the sky falls on it.</summary>
+    public bool IsLit => PixelShader.Constants.Any(p_C => p_C.Name.StartsWith("outdoorLight", StringComparison.Ordinal));
 }
 
 /// <summary>

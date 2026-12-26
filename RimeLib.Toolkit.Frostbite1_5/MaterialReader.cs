@@ -45,11 +45,8 @@ public sealed class MaterialReader(GameContent p_Content)
     /// <summary>Words of the names of the shaders that draw glass, with that of lamps.</summary>
     private static readonly string[] s_Glass = ["glass", "window", "light"];
 
-    /// <summary>Light in the air, which adds to what is behind it.</summary>
-    private static readonly string[] s_Glows = ["lightning", "lightcone"];
-
     /// <summary>Words of the names of what is only shade, light, or in the way of players.</summary>
-    private static readonly string[] s_Unseen = ["shadow", "smoke", "occluder", "inv_wall", "waterfall", "bird", "invisible", "_keep_", ..s_Glows];
+    private static readonly string[] s_Unseen = ["shadow", "smoke", "occluder", "inv_wall", "waterfall", "bird", "invisible", "_keep_"];
 
     /// <summary>Tiled textures of wear, which lie over the material itself.</summary>
     private static readonly string[] s_Overlays = ["textures/_general/dt_dirt", "textures/_general/dt_rust", "textures/_general/dt_concreteedgecracks"];
@@ -176,18 +173,18 @@ public sealed class MaterialReader(GameContent p_Content)
 
     private MappedMaterial? Find(string p_Shader, IReadOnlyList<MaterialPass> p_Passes, SurfaceGeometry? p_Geometry)
     {
-        var s_Pass = p_Passes.Where(p_P => p_P.PixelShader.Constants.Any(p_C => p_C.Name.StartsWith("outdoorLight", StringComparison.Ordinal)))
+        var s_Pass = p_Passes.Where(p_P => p_P is { IsLit: true, IsAdditive: false })
             .OrderByDescending(p_P => p_P.Textures.Count).ThenBy(p_P => p_P.PixelShader.Constants.Count).FirstOrDefault();
         if (s_Pass == null && !IsHidden(p_Shader))
             s_Pass = Backdrop(p_Passes);
         var s_IsBlended = s_Pass == null || s_Pass.IsBlended;
         if (s_IsBlended)
         {
-            if (p_Passes.Any(p_P => p_P.IsBlended) && IsGlass(p_Shader))
+            if (IsGlass(p_Shader, p_Passes))
                 return new MappedMaterial(new ImportedMaterial(p_Shader, null, null, Vector3.One, false, true, true), new TexCoordMap(0, Matrix3x2.Identity));
 
             // Signs, cables and nets are blended with what is behind them, but have next to nothing that is half seen.
-            s_Pass ??= p_Passes.Where(p_P => p_P.IsBlended && p_P.Textures.Count > 0).MaxBy(p_P => p_P.Textures.Count);
+            s_Pass ??= p_Passes.Where(p_P => p_P is { IsBlended: true, IsAdditive: false, Textures.Count: > 0 }).MaxBy(p_P => p_P.Textures.Count);
             if (s_Pass == null || IsHidden(p_Shader))
                 return null;
         }
@@ -452,9 +449,13 @@ public sealed class MaterialReader(GameContent p_Content)
         return s_Known?.Material;
     }
 
-    /// <summary>Whether the last part of a shader's name is that of glass. Light in the air would be dark panes.</summary>
-    internal static bool IsGlass(string p_Shader) => !s_Glows.Any(p_Word => p_Shader.Contains(p_Word, StringComparison.OrdinalIgnoreCase)) &&
-                                                     s_Glass.Any(p_Word => p_Shader[(p_Shader.LastIndexOf('/') + 1)..].Contains(p_Word, StringComparison.OrdinalIgnoreCase));
+    /// <summary>
+    /// Whether the last part of a shader's name is that of glass, and it is lit and lets through what is behind it. What only adds
+    /// to that, or has a light of its own, is light in the air, which would be a dark pane.
+    /// </summary>
+    internal static bool IsGlass(string p_Shader, IEnumerable<MaterialPass> p_Passes) =>
+        p_Passes.Any(p_P => p_P is { IsLit: true, IsBlended: true, IsAdditive: false }) &&
+        s_Glass.Any(p_Word => p_Shader[(p_Shader.LastIndexOf('/') + 1)..].Contains(p_Word, StringComparison.OrdinalIgnoreCase));
 
     private static bool IsHidden(string p_Shader) => s_Unseen.Any(p_Word => p_Shader.Contains(p_Word, StringComparison.OrdinalIgnoreCase));
 
