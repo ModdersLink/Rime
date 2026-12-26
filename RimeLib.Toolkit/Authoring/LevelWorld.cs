@@ -25,6 +25,9 @@ public sealed class LevelPlacement
 
     /// <summary>The hash of the object variation's name, 0 for none.</summary>
     public uint Variation { get; set; }
+
+    /// <summary>The seconds until a lost vehicle is back. Without it, that of the game's levels.</summary>
+    public float? RespawnTime { get; set; }
 }
 
 public sealed class LevelBlueprint

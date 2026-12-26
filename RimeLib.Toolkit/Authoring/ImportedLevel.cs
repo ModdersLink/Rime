@@ -22,6 +22,9 @@ public sealed record ImportedLevel(string Name, ImportedEnvironment? Environment
 {
     /// <summary>The game mode that the setup is for, as the map list names it.</summary>
     public string Mode { get; init; } = "ConquestSmall0";
+
+    /// <summary>The height above which the engines of vehicles lose their power. None when that is not known.</summary>
+    public float? MaxVehicleHeight { get; init; }
 }
 
 /// <summary>How the brightness of the picture follows what is seen: the middle grey by the mean of it, between two limits.</summary>
@@ -217,7 +220,8 @@ public sealed record ImportedPlacement(string Id, int Model, Matrix4x4 Transform
 
 /// <param name="Kind">What the source calls it, e.g. m1a2.</param>
 /// <param name="Team">0 for the first team and 1 for the second. When it is not known, the team of the nearest base.</param>
-public sealed record ImportedVehicle(string Id, string Kind, Matrix4x4 Transform, int? Team = null);
+/// <param name="RespawnTime">The seconds until a lost one is back. None when that is not known.</param>
+public sealed record ImportedVehicle(string Id, string Kind, Matrix4x4 Transform, int? Team = null, float? RespawnTime = null);
 
 /// <summary>Reads a level of another engine's game for a level of this one.</summary>
 public interface ILevelSource : IEngineInterface

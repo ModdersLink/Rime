@@ -214,7 +214,8 @@ public sealed class ModeReader
         where s_Spawn.Type == "VehicleSpawnEntityData" && !s_Spawn.Text("Name").Contains(c_Victory, StringComparison.OrdinalIgnoreCase) && p_Takes(s_Spawn)
         let s_Vehicle = s_Spawn.Reference("Vehicle") is { } s_Reference ? DbxPartition.Split(s_Reference).Partition : null
         where s_Vehicle != null
-        select new ImportedVehicle(s_Spawn.Id, s_Vehicle[(s_Vehicle.LastIndexOf('/') + 1)..].ToLowerInvariant(), s_Spawn.Transform());
+        select new ImportedVehicle(s_Spawn.Id, s_Vehicle[(s_Vehicle.LastIndexOf('/') + 1)..].ToLowerInvariant(), s_Spawn.Transform(),
+            RespawnTime: s_Spawn.Float("SpawnDelay") is > 0 and var s_Delay ? s_Delay : null);
 
     private DbxInstance? Find(string p_Id) => m_Points.Count == 0 ? null : m_Points[0].Partition.Find(p_Id);
 

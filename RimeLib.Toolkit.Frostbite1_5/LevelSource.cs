@@ -69,6 +69,6 @@ public sealed class LevelSource : ILevelSource
             [
                 "the ground's own physics materials, and litter on it", "the waves at the shore", "the collapse of a whole house, and debris that lies around",
                 "graffiti and other see-through materials that are not glass", "invisible walls",
-            ]) { Mode = s_Mode.Mode };
+            ]) { Mode = s_Mode.Mode, MaxVehicleHeight = s_Level.Float("MaxVehicleHeight") is > 0 and var s_Highest ? s_Highest : null };
     }
 }

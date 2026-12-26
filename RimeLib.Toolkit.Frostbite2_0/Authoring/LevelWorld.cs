@@ -95,7 +95,7 @@ public class LevelWorld : ILevelWorld
         var s_Object = s_Blueprint.Type switch
         {
             "EffectBlueprint" => new EffectReferenceObjectData { AutoStart = true },
-            "VehicleBlueprint" => VehicleSpawn(),
+            "VehicleBlueprint" => VehicleSpawn(p_Placement.RespawnTime ?? 30),
             _ => new ReferenceObjectData(),
         };
         s_Object.IsEventConnectionTarget = (sbyte)Realm.Realm_None;
@@ -117,7 +117,7 @@ public class LevelWorld : ILevelWorld
     /// A vehicle that both teams can take, with the values of the stock levels' neutral vehicles. The client
     /// crashes on a vehicle that a plain ReferenceObjectData made.
     /// </summary>
-    static VehicleSpawnReferenceObjectData VehicleSpawn() => new()
+    static VehicleSpawnReferenceObjectData VehicleSpawn(float p_RespawnTime) => new()
     {
         AirdropTransform = LevelComposer.Identity(),
         AirDropCarrierTransform = LevelComposer.Identity(),
@@ -127,7 +127,7 @@ public class LevelWorld : ILevelWorld
         Enabled = true,
         AutoSpawn = true,
         InitialAutoSpawn = true,
-        SpawnDelay = 30,
+        SpawnDelay = p_RespawnTime,
         MaxCountSimultaneously = 1,
         SpawnAreaRadius = 2.5f,
         SpawnProtectionRadius = 20,

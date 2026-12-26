@@ -140,6 +140,7 @@ public class LevelImport : ILevelImport
                 Id = s_Vehicle.Id,
                 Blueprint = new LevelBlueprint { Partition = s_Partition.ToString(), Instance = s_Instance.ToString(), Type = nameof(VehicleBlueprint) },
                 Transform = Rows(s_Vehicle.Transform),
+                RespawnTime = s_Vehicle.RespawnTime,
             });
         }
 
@@ -174,6 +175,9 @@ public class LevelImport : ILevelImport
         s_Map.WorldCenter = new Vec2();
         s_Map.WorldSize = c_MapSize;
         s_Map.WorldRotation = 0;
+
+        if (p_Source.MaxVehicleHeight is { } s_Highest)
+            ((LevelData)p_Level.PrimaryInstance).MaxVehicleHeight = s_Highest;
     }
 
     internal static double[] Rows(Matrix4x4 p_M) => [p_M.M11, p_M.M12, p_M.M13, p_M.M21, p_M.M22, p_M.M23, p_M.M31, p_M.M32, p_M.M33, p_M.M41, p_M.M42, p_M.M43];
