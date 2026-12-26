@@ -4,10 +4,13 @@ using RimeLib.Content.Mounting;
 using RimeLib.Content.Frostbite;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
+using RimeLib.Havok.Frostbite2_0;
 using RimeLib.Havok.Frostbite2_0.Frostbite;
 using RimeLib.Havok.Frostbite2_0.Packfile;
+using RimeLib.Mesh;
 using RimeLib.Mesh.Sets;
 using RimeLib.Serialization;
+using RimeLib.Serialization.Frostbite2_0;
 using RimeLib.Shader.Frostbite2_0.Frostbite;
 using RimeLib.Terrain.Resources;
 using RimeLib.Texture;
@@ -155,14 +158,13 @@ public class LightSceneExporter(IEngineMounter p_Mounter, TextWriter p_Writer)
             var s_Model = s_Codec.Decode(MeshSetPayload.Read(s_Resource.FirstVariant));
             s_Assets.TryGetValue(s_Name, out var s_Asset);
 
-            var s_Damaged = s_Walk.DamagedParts.GetValueOrDefault(s_Name) ?? [];
-            var s_Breakable = s_Walk.BreakableParts.GetValueOrDefault(s_Name) ?? [];
-            var s_StandingPlaces = s_Standing.GetValueOrDefault(s_Name, []).DistinctBy(Matrix).ToDictionary(Matrix);
+            var (s_Damaged, s_Breakable) = s_Walk.Parts.TryGetValue(s_Name, out var s_MeshParts) ? (s_MeshParts.Damaged, s_MeshParts.Breakable) : ([], []);
+            var s_StandingPlaces = s_Standing.GetValueOrDefault(s_Name, []).DistinctBy(LevelTransform.Matrix).ToDictionary(LevelTransform.Matrix);
 
             // Copies of one mesh that look the same
             foreach (var s_Copies in s_Transforms.GroupBy(p_Transform => s_WalkOfAll.Variations.GetValueOrDefault((s_Name, p_Transform))))
             {
-                Matrix4x4[] s_Places = [.. s_Copies.Select(Matrix)];
+                Matrix4x4[] s_Places = [.. s_Copies.Select(LevelTransform.Matrix)];
                 var s_Parts = ReadParts(s_Name, s_Model, s_Asset, s_Copies.Key, s_Places, p_Lod, s_Breakable.Count > 0 || s_Damaged.Count > 0);
                 if (s_Parts.Count == 0)
                 {
@@ -173,8 +175,12 @@ public class LightSceneExporter(IEngineMounter p_Mounter, TextWriter p_Writer)
                 foreach (var s_Mesh in s_Parts.Values)
                 {
                     s_Mesh.Placements.AddRange(s_Copies.Select(Flat));
-                    foreach (var s_Group in s_Mesh.Materials.GroupBy(p_Material => string.Join(' ', m_Materials[p_Material].Name.Split(' ').Where(p_Part => p_Part.StartsWith('#')).Select(p_Part => p_Part.Split('=')[0]))))
-                        m_TrianglesByMarks[s_Group.Key] = m_TrianglesByMarks.GetValueOrDefault(s_Group.Key) + (long)s_Group.Count() * s_Mesh.Placements.Count;
+                    foreach (var (s_Material, s_Count) in s_Mesh.Materials.CountBy(p_Material => p_Material))
+                    {
+                        var s_Marks = string.Join(' ', m_Materials[s_Material].Name.Split(' ').Where(p_Part => p_Part.StartsWith('#')).Select(p_Part => p_Part.Split('=')[0]));
+                        m_TrianglesByMarks[s_Marks] = m_TrianglesByMarks.GetValueOrDefault(s_Marks) + (long)s_Count * s_Mesh.Placements.Count;
+                    }
+
                     Add(s_Meshes, s_Mesh);
                 }
 
@@ -294,8 +300,8 @@ public class LightSceneExporter(IEngineMounter p_Mounter, TextWriter p_Writer)
     {
         const int c_WholeModel = 0xffff;
         const float c_RuinDistance = 1.0f;
-        var s_Building = p_Building.Select(p_Placed => (p_Placed.Mesh, Matrix(p_Placed.Place))).ToHashSet();
-        var s_Place = Matrix(p_Model.Place);
+        var s_Building = p_Building.Select(p_Placed => (p_Placed.Mesh, LevelTransform.Matrix(p_Placed.Place))).ToHashSet();
+        var s_Place = LevelTransform.Matrix(p_Model.Place);
         int[] s_Gone = [.. p_Models.Where(p_Placed => s_Building.Contains((p_Placed.Name, p_Placed.Place))).SelectMany(p_Placed => p_Placed.Placements).Except(p_Hidden)];
         if (s_Gone.Length == 0)
             return null;
@@ -401,8 +407,8 @@ public class LightSceneExporter(IEngineMounter p_Mounter, TextWriter p_Writer)
 
     private static IEnumerable<Vector3> FindSpawns(IEnumerable<object?> p_Objects, Matrix4x4 p_Place) => p_Objects.SelectMany(p_Object => p_Object switch
     {
-        AlternateSpawnEntityData s_Spawn => [(Matrix(s_Spawn.Transform) * p_Place).Translation],
-        ReferenceObjectData s_Reference when s_Reference.Blueprint.Get() is PrefabBlueprint s_Prefab => FindSpawns(s_Prefab.Objects.Select(p_Child => p_Child.Get()), Matrix(s_Reference.BlueprintTransform) * p_Place),
+        AlternateSpawnEntityData s_Spawn => [(LevelTransform.Matrix(s_Spawn.Transform) * p_Place).Translation],
+        ReferenceObjectData s_Reference when s_Reference.Blueprint.Get() is PrefabBlueprint s_Prefab => FindSpawns(s_Prefab.Objects.Select(p_Child => p_Child.Get()), LevelTransform.Matrix(s_Reference.BlueprintTransform) * p_Place),
         _ => [],
     });
 
@@ -413,39 +419,56 @@ public class LightSceneExporter(IEngineMounter p_Mounter, TextWriter p_Writer)
         var s_Nearby = new List<(Vector3 Center, float Radius)>();
 
         // Buildings first, because their parts break the static objects near them
-        foreach (var (s_Name, s_Transforms) in p_Placements.OrderBy(p_Pair => p_Walk.BreakableParts.GetValueOrDefault(p_Pair.Key)?.Any(p_Part => p_Part.IsStatic)))
+        foreach (var (s_Name, s_Transforms) in p_Placements.OrderBy(p_Pair => p_Walk.Parts.GetValueOrDefault(p_Pair.Key)?.Breakable.Any(p_Part => p_Part.IsStatic)))
         {
-            if (!p_Walk.BreakableParts.TryGetValue(s_Name, out var s_Parts) || s_Parts.Count == 0 || !p_Walk.PhysicsNames.TryGetValue(s_Name, out var s_PhysicsName) || ReadPhysics(s_PhysicsName) is not { } s_Physics)
+            if (p_Walk.Parts.GetValueOrDefault(s_Name) is not { Breakable: { Count: > 0 } s_Parts, Physics: { } s_PhysicsName } s_MeshParts || ReadPhysics(s_PhysicsName) is not { } s_Physics)
                 continue;
+
+            (Vector3 Low, Vector3 High) Box(LevelMeshConverter.BreakablePart p_Part)
+            {
+                var s_Box = s_Physics.LocalAabbs[p_Part.Intact];
+                return (s_Box.Min.AsVector3(), s_Box.Max.AsVector3());
+            }
 
             var s_Connections = s_Parts.Any(p_Part => p_Part.IsFragile) ? ReadConnections(s_Physics) : [];
             foreach (var s_Transform in s_Transforms)
             {
-                var s_ToWorld = s_Parts.ToDictionary(p_Part => p_Part, p_Part => Matrix(p_Part.Place) * Matrix(s_Transform));
+                var s_ToWorld = s_Parts.ToDictionary(p_Part => p_Part, p_Part => LevelTransform.Matrix(p_Part.Place) * LevelTransform.Matrix(s_Transform));
 
                 // A part breaks if the sphere touches the box of its physics
-                var s_Hit = s_Parts.Where(p_Part => p_Walk.Predestructions.Any(p_Sphere =>
+                var s_Hit = s_Parts.Where(p_Part =>
                 {
                     if (!Matrix4x4.Invert(s_ToWorld[p_Part], out var s_ToPart))
                         return false;
 
-                    var s_Box = s_Physics.LocalAabbs[p_Part.Intact];
-                    var s_Nearest = Vector3.Clamp(Vector3.Transform(p_Sphere.Center, s_ToPart), Corner(s_Box.Min), Corner(s_Box.Max));
-                    return Vector3.Distance(Vector3.Transform(s_Nearest, s_ToWorld[p_Part]), p_Sphere.Center) <= p_Sphere.Radius;
-                })).ToArray();
+                    var (s_Low, s_High) = Box(p_Part);
+                    return p_Walk.Predestructions.Any(p_Sphere =>
+                    {
+                        var s_Nearest = Vector3.Clamp(Vector3.Transform(p_Sphere.Center, s_ToPart), s_Low, s_High);
+                        return Vector3.Distance(Vector3.Transform(s_Nearest, s_ToWorld[p_Part]), p_Sphere.Center) <= p_Sphere.Radius;
+                    });
+                }).ToArray();
 
                 // Fragile parts break with a connected part that is not fragile, and static objects with a part near them that breaks
-                Vector3 Middle(LevelMeshConverter.BreakablePart p_Part) => Vector3.Transform((Corner(s_Physics.LocalAabbs[p_Part.Intact].Min) + Corner(s_Physics.LocalAabbs[p_Part.Intact].Max)) / 2, s_ToWorld[p_Part]);
+                Vector3 Middle(LevelMeshConverter.BreakablePart p_Part)
+                {
+                    var (s_Low, s_High) = Box(p_Part);
+                    return Vector3.Transform((s_Low + s_High) / 2, s_ToWorld[p_Part]);
+                }
+
                 var s_Connected = s_Parts.Where(p_Part => p_Part.IsFragile && s_Hit.Any(p_Hit => !p_Hit.IsFragile && s_Connections.Contains((p_Hit.Intact, p_Part.Intact))));
                 var s_Near = s_Parts.Where(p_Part => p_Part.IsStatic && s_Nearby.Any(p_Sphere => Vector3.Distance(Middle(p_Part), p_Sphere.Center) <= p_Sphere.Radius));
                 var s_All = s_Hit.Union(s_Connected).Union(s_Near).ToArray();
 
                 foreach (var s_Part in s_All.Where(p_Part => p_Part.BreaksNearby))
-                    s_Nearby.Add((Middle(s_Part), Vector3.Distance(Corner(s_Physics.LocalAabbs[s_Part.Intact].Min), Corner(s_Physics.LocalAabbs[s_Part.Intact].Max)) / 2));
+                {
+                    var (s_Low, s_High) = Box(s_Part);
+                    s_Nearby.Add((Middle(s_Part), Vector3.Distance(s_Low, s_High) / 2));
+                }
 
                 var s_Numbers = s_All.Select(p_Part => p_Part.Intact).ToHashSet();
-                if (s_Numbers.Count > 0 && p_Walk.LinkedParts.TryGetValue(s_Name, out var s_Linked))
-                    BreakUnsupported(s_Linked, s_Numbers);
+                if (s_Numbers.Count > 0)
+                    BreakUnsupported(s_MeshParts.Linked, s_Numbers);
 
                 s_Broken[(s_Name, s_Transform)] = s_Numbers.Order().ToArray();
             }
@@ -453,8 +476,8 @@ public class LightSceneExporter(IEngineMounter p_Mounter, TextWriter p_Writer)
 
         foreach (var (s_Source, s_Target) in p_Walk.BrokenWith)
         {
-            if (s_Broken.TryGetValue((s_Source.Mesh, s_Source.Place), out var s_BrokenParts) && s_BrokenParts.Length == p_Walk.BreakableParts[s_Source.Mesh].Count && s_Broken.ContainsKey((s_Target.Mesh, s_Target.Place)))
-                s_Broken[(s_Target.Mesh, s_Target.Place)] = p_Walk.BreakableParts[s_Target.Mesh].Select(p_Part => p_Part.Intact).Order().ToArray();
+            if (s_Broken.TryGetValue((s_Source.Mesh, s_Source.Place), out var s_BrokenParts) && s_BrokenParts.Length == p_Walk.Parts[s_Source.Mesh].Breakable.Count && s_Broken.ContainsKey((s_Target.Mesh, s_Target.Place)))
+                s_Broken[(s_Target.Mesh, s_Target.Place)] = p_Walk.Parts[s_Target.Mesh].Breakable.Select(p_Part => p_Part.Intact).Order().ToArray();
         }
 
         return s_Broken;
@@ -506,14 +529,6 @@ public class LightSceneExporter(IEngineMounter p_Mounter, TextWriter p_Writer)
         }
     }
 
-    private static Matrix4x4 Matrix(fb.LinearTransform p_Transform)
-    {
-        var m = Flat(p_Transform);
-        return new Matrix4x4(m[0], m[1], m[2], 0.0f, m[3], m[4], m[5], 0.0f, m[6], m[7], m[8], 0.0f, m[9], m[10], m[11], 1.0f);
-    }
-
-    private static Vector3 Corner(System.Numerics.Vector4 p_Corner) => new(p_Corner.X, p_Corner.Y, p_Corner.Z);
-
     private HavokPhysicsData? ReadPhysics(string p_Name)
     {
         if (p_Mounter.TryGetResource(p_Name, out var s_Resource))
@@ -526,11 +541,10 @@ public class LightSceneExporter(IEngineMounter p_Mounter, TextWriter p_Writer)
     /// <summary>The pairs of connected parts, each in both directions.</summary>
     private static HashSet<(int, int)> ReadConnections(HavokPhysicsData p_Physics)
     {
-        const int c_ConnectionList = unchecked((int)0xF0001010);
         var s_Root = HkPackfile.Read(p_Physics.HavokInstance32);
         return s_Root.NamedVariants.Select(p_Variant => p_Variant.Variant).OfType<HkMemoryResourceContainer>()
             .SelectMany(p_Container => p_Container.ResourceHandles).Select(p_Handle => p_Handle.Variant).OfType<HkdBreakableBody>()
-            .SelectMany(p_Body => p_Body.BreakableShape?.ObjectProperties ?? []).Where(p_Property => p_Property.Key == c_ConnectionList)
+            .SelectMany(p_Body => p_Body.BreakableShape?.ObjectProperties ?? []).Where(p_Property => p_Property.Key == BreakableBuilder.ConnectionList)
             .SelectMany(p_Property => ((HkdBreakableShapeConnectionList)p_Property.Object!).Connections)
             .Select(p_Connection => ((int)p_Connection.A!.UserData, (int)p_Connection.B!.UserData))
             .SelectMany(p_Pair => new[] { p_Pair, (p_Pair.Item2, p_Pair.Item1) }).ToHashSet();
@@ -581,39 +595,36 @@ public class LightSceneExporter(IEngineMounter p_Mounter, TextWriter p_Writer)
     private SortedDictionary<int, SceneMesh> ReadParts(string p_Name, MeshSetModel p_Model, MeshAsset? p_Asset, uint p_Variation, Matrix4x4[] p_Places, int p_Lod, bool p_CanBreak)
     {
         var s_Parts = new SortedDictionary<int, SceneMesh>();
-        if (p_Model.Lods.Count == 0)
-            return s_Parts;
-
         var s_Index = System.Math.Min(p_Lod, p_Model.Lods.Count - 1);
-        var (s_Lods, _) = MeshGeometry.Decode(p_Model with { Lods = [p_Model.Lods[s_Index]] }, _ => MeshBuffers.LodData(p_Mounter, p_Model, s_Index));
-        if (s_Lods[0].IsMissing)
+        if (MeshExporter.Lod(p_Model, p_Mounter, s_Index) is not { } s_Lod)
             return s_Parts;
 
         var s_Numbers = new Dictionary<(int Part, int Subset, uint Vertex), int>();
-
         var s_Categories = p_Model.Lods[s_Index].CategorySubsetIndices;
 
         // The shadow pass draws its own copy of the triangles
-        var s_Shadows = s_Categories[3].SelectMany(p_Subset => Triangles(s_Lods[0].Subsets[p_Subset])).ToHashSet();
+        var s_Shadows = s_Categories[3].SelectMany(p_Subset => Triangles(s_Lod.Subsets[p_Subset])).ToHashSet();
 
         foreach (var s_SubsetIndex in s_Categories[0])
         {
-            var s_Subset = s_Lods[0].Subsets[s_SubsetIndex];
+            var s_Subset = s_Lod.Subsets[s_SubsetIndex];
             if (s_Subset.Primitive != MeshPrimitive.TriangleList)
                 continue;
 
+            var s_Positions = s_Subset.Positions;
             var s_Name = $"{p_Name} {s_Subset.MaterialName}";
             var s_Values = FindMaterial(p_Asset, p_Variation, s_Subset);
             var s_Shader = FindShader(s_Values);
             var s_Surface = s_Shader is null ? null : m_Colours.Find(s_Shader, s_Values!, s_Subset, p_Places);
             if (s_Surface is null)
             {
-                var s_Area = s_Subset.Positions.Length == 0 ? 0.0f : Triangles(s_Subset).Sum(p_T => Vector3.Cross(p_T.Item2 - p_T.Item1, p_T.Item3 - p_T.Item1).Length() / 2.0f) * p_Places.Length;
+                var s_Area = s_Positions.Length == 0 ? 0.0f : Triangles(s_Subset).Sum(p_T => Vector3.Cross(p_T.Item2 - p_T.Item1, p_T.Item3 - p_T.Item1).Length() / 2.0f) * p_Places.Length;
                 m_WithoutColour[s_Name] = (m_WithoutColour.GetValueOrDefault(s_Name).Area + s_Area, s_Shader is null ? $"no shader {s_Values?.Shader}" : m_Colours.Problem);
                 s_Name = $"default {s_Name}";
             }
 
-            var s_Marks = FindMarks(s_Shader, s_Surface?.OpenShare ?? 0.0f);
+            s_Name += FindMarks(s_Shader, s_Surface?.OpenShare ?? 0.0f);
+            var s_NameWithoutShadow = s_Name + " #noshadow";
             var s_Triangles = Triangles(s_Subset);
 
             for (var i = 0; i < s_Triangles.Length; ++i)
@@ -628,13 +639,13 @@ public class LightSceneExporter(IEngineMounter p_Mounter, TextWriter p_Writer)
                     if (!s_Numbers.TryGetValue((s_Part, s_SubsetIndex, s_Vertex), out var s_Number))
                     {
                         s_Numbers.Add((s_Part, s_SubsetIndex, s_Vertex), s_Number = s_Mesh.Vertices.Count);
-                        s_Mesh.Vertices.Add(s_Subset.Positions[s_Vertex]);
+                        s_Mesh.Vertices.Add(s_Positions[s_Vertex]);
                     }
 
                     s_Mesh.Indices.Add(s_Number);
                 }
 
-                s_Mesh.Materials.Add(MaterialIndex(s_Name + s_Marks + (s_Shadows.Contains(s_Triangles[i]) ? "" : " #noshadow"), s_Surface?.Colours[i] ?? new Vector3(c_DefaultAlbedo)));
+                s_Mesh.Materials.Add(MaterialIndex(s_Shadows.Contains(s_Triangles[i]) ? s_Name : s_NameWithoutShadow, s_Surface?.Colours[i] ?? new Vector3(c_DefaultAlbedo)));
             }
         }
 
@@ -694,7 +705,7 @@ public class LightSceneExporter(IEngineMounter p_Mounter, TextWriter p_Writer)
         }
 
         var s_Mesh = new SceneMesh("terrain", 2, [], [], [], [[1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]]);
-        var s_Material = MaterialIndex("terrain", new Vector3(p_Colour.x, p_Colour.y, p_Colour.z));
+        var s_Material = MaterialIndex("terrain", LevelTransform.Vector(p_Colour));
 
         // Flat ground needs few triangles. The gap at the side of a finer square is not higher than the error.
         const int c_LargestSquare = 64;
@@ -803,14 +814,14 @@ public class LightSceneExporter(IEngineMounter p_Mounter, TextWriter p_Writer)
         s_Out.Write(p_Lamps.Count);
         foreach (var (s_Data, s_Transform, s_Loop, s_Holder) in p_Lamps)
         {
-            var s_Colour = new Vector3(s_Data.Color.x, s_Data.Color.y, s_Data.Color.z) * (s_Loop?.Mean ?? s_Data.Intensity);
-            var s_Scale = new Vector3(s_Data.EnlightenColorScale.x, s_Data.EnlightenColorScale.y, s_Data.EnlightenColorScale.z);
+            var s_Colour = LevelTransform.Vector(s_Data.Color) * (s_Loop?.Mean ?? s_Data.Intensity);
+            var s_Scale = LevelTransform.Vector(s_Data.EnlightenColorScale);
             var s_Spot = s_Data as SpotLightEntityData;
 
             s_Out.Write((byte)(FindMarks(s_Data, s_Loop) | (s_Holder is null ? LampMarks.None : LampMarks.CanBreak)));
             Write(s_Out, s_Data.EnlightenColorMode == EnlightenColorMode.EnlightenColorMode_Multiply ? s_Scale * s_Colour : s_Scale);
-            Write(s_Out, new Vector3(s_Transform.trans.x, s_Transform.trans.y, s_Transform.trans.z));
-            Write(s_Out, new Vector3(s_Transform.forward.x, s_Transform.forward.y, s_Transform.forward.z));
+            Write(s_Out, LevelTransform.Vector(s_Transform.trans));
+            Write(s_Out, LevelTransform.Vector(s_Transform.forward));
             s_Out.Write(s_Data.Radius);
             s_Out.Write(s_Spot?.ConeInnerAngle ?? 0.0f);
             s_Out.Write(s_Spot?.ConeOuterAngle ?? 0.0f);
@@ -818,7 +829,7 @@ public class LightSceneExporter(IEngineMounter p_Mounter, TextWriter p_Writer)
             if (s_Holder is not null)
             {
                 s_Out.Write(s_Holder.Mesh);
-                Write(s_Out, new Vector3(s_Holder.Place.x, s_Holder.Place.y, s_Holder.Place.z));
+                Write(s_Out, LevelTransform.Vector(s_Holder.Place));
                 s_Out.Write(s_Holder.Part);
             }
         }
@@ -868,7 +879,7 @@ public class LightSceneExporter(IEngineMounter p_Mounter, TextWriter p_Writer)
         p_Out.Write(p_Value.Z);
     }
 
-    private static float[] Flat(LinearTransform p_Transform) =>
+    internal static float[] Flat(LinearTransform p_Transform) =>
     [
         p_Transform.right.x, p_Transform.right.y, p_Transform.right.z,
         p_Transform.up.x, p_Transform.up.y, p_Transform.up.z,

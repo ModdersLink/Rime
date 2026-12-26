@@ -46,12 +46,15 @@ public static class MeshExporter
     }
 
     /// <summary>The geometry of the first LOD. None when the MeshSet has no LOD or that LOD's data is not mounted.</summary>
-    public static MeshLodData? FirstLod(MeshSetModel p_Model, IEngineMounter p_Mounter)
+    public static MeshLodData? FirstLod(MeshSetModel p_Model, IEngineMounter p_Mounter) => Lod(p_Model, p_Mounter, 0);
+
+    /// <summary>The geometry of a LOD. None when the MeshSet has no LOD or that LOD's data is not mounted.</summary>
+    public static MeshLodData? Lod(MeshSetModel p_Model, IEngineMounter p_Mounter, int p_Index)
     {
         if (p_Model.Lods.Count == 0)
             return null;
 
-        var (s_Lods, _) = MeshGeometry.Decode(p_Model with { Lods = [p_Model.Lods[0]] }, _ => MeshBuffers.LodData(p_Mounter, p_Model, 0));
+        var (s_Lods, _) = MeshGeometry.Decode(p_Model with { Lods = [p_Model.Lods[p_Index]] }, _ => MeshBuffers.LodData(p_Mounter, p_Model, p_Index));
         return s_Lods[0].IsMissing ? null : s_Lods[0];
     }
 
@@ -130,8 +133,7 @@ public static class MeshExporter
             if (s_Subset.Primitive != MeshPrimitive.TriangleList)
                 throw new NotSupportedException($"exporting {s_Subset.Primitive} subsets");
 
-            // The vertices of a composite mesh hold the number itself, not an index in the subset's list.
-            if (!s_Subset.Attributes.TryGetValue(VertexUsage.BoneIndices, out var s_Numbers))
+            if (s_Subset.BoneIndices is not { } s_Numbers)
                 throw new InvalidDataException($"a subset without part numbers: {s_Subset.MaterialName}");
 
             var s_Material = new MaterialBuilder(s_Subset.MaterialName).WithMetallicRoughnessShader();
@@ -144,7 +146,7 @@ public static class MeshExporter
 
             for (var i = 0; i + 2 < s_Subset.Indices.Length; i += 3)
             {
-                var s_Number = (int)s_Numbers[s_Subset.Indices[i]].X;
+                var s_Number = s_Numbers[s_Subset.Indices[i] * 4];
                 if (!p_Places.ContainsKey(s_Number))
                     continue;
 

@@ -6,6 +6,7 @@ using RimeLib.Math;
 using RimeLib.Mesh;
 using RimeLib.Mesh.Sets;
 using RimeLib.Serialization;
+using RimeLib.Serialization.Frostbite2_0;
 using SharpGLTF.Scenes;
 using SharpGLTF.Transforms;
 
@@ -106,6 +107,9 @@ public class LevelMeshConverter
 
     private static readonly int s_Excluded = (int)Frostbite.Utils.HashQuick("Excluded");
 
+    private static bool IsExcluded(ReferenceObjectData p_Reference, Dictionary<int, bool>? p_Fields) =>
+        p_Fields?.TryGetValue(s_Excluded, out var s_Value) == true ? s_Value : p_Reference.Excluded;
+
     /// <summary>The fields of objects that the level or a sub-world sets, for example a door that a prefab leaves out at one place.</summary>
     private readonly Dictionary<object, Dictionary<int, bool>> m_Fields = new(ReferenceEqualityComparer.Instance);
 
@@ -161,9 +165,9 @@ public class LevelMeshConverter
                 continue;
 
             var s_ObjectFields = s_Fields.GetValueOrDefault(s_Object);
-            if (SkipsHidden && s_Object is ReferenceObjectData s_Reference && (s_ObjectFields?.TryGetValue(s_Excluded, out var s_IsExcluded) == true ? s_IsExcluded : s_Reference.Excluded))
+            if (SkipsHidden && s_Object is ReferenceObjectData s_Reference && IsExcluded(s_Reference, s_ObjectFields))
             {
-                m_LeftOut.Add((s_Reference.Blueprint.Get()?.Name ?? "", LinearTransform_Mul(p_TransformBase, s_Reference.BlueprintTransform)));
+                LeftOut.Add((s_Reference.Blueprint.Get()?.Name ?? "", LinearTransform_Mul(p_TransformBase, s_Reference.BlueprintTransform)));
                 continue;
             }
 
@@ -282,10 +286,8 @@ public class LevelMeshConverter
     private static readonly int s_Destroy = (int)Frostbite.Utils.HashQuick("Destroy");
     private static readonly int s_Collapse = (int)Frostbite.Utils.HashQuick("Collapse");
 
-    private readonly List<(string Name, LinearTransform Transform)> m_LeftOut = [];
-
     /// <summary>The objects that the data leaves out.</summary>
-    internal IReadOnlyList<(string Name, LinearTransform Transform)> LeftOut => m_LeftOut;
+    internal List<(string Name, LinearTransform Transform)> LeftOut { get; } = [];
 
     /// <summary>The spheres in which the server breaks everything that can break when the level starts.</summary>
     internal List<(Vector3 Center, float Radius)> Predestructions { get; } = [];
@@ -298,14 +300,18 @@ public class LevelMeshConverter
     /// <param name="Place">The place of the part in the object. The box of its physics starts there.</param>
     internal sealed record BreakablePart(int Intact, int? Damaged, int? Broken, bool IsFragile, bool BreaksNearby, bool IsStatic, LinearTransform Place);
 
-    internal Dictionary<string, List<BreakablePart>> BreakableParts { get; } = new(StringComparer.OrdinalIgnoreCase);
-
     /// <summary>A part of a static object whose parts hold each other.</summary>
     /// <param name="Supports">Whether the intact part holds others. A broken one can too.</param>
     /// <param name="Neighbours">The numbers of the parts that it is linked to.</param>
     internal sealed record LinkedPart(int Intact, bool CanBreak, bool IsFragile, bool IsSupported, bool Supports, bool SupportsWhenBroken, int[] Neighbours);
 
-    internal Dictionary<string, List<LinkedPart>> LinkedParts { get; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>What can happen to the parts of a mesh.</summary>
+    /// <param name="Damaged">The model parts that show only after damage.</param>
+    /// <param name="Physics">The name of the physics of its object, which has the boxes and the connections of the parts.</param>
+    internal sealed record MeshParts(HashSet<int> Damaged, List<BreakablePart> Breakable, List<LinkedPart> Linked, string? Physics);
+
+    /// <summary>For each mesh what the first object with it has.</summary>
+    internal Dictionary<string, MeshParts> Parts { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     internal sealed record PlacedModel(string Mesh, LinearTransform Place);
 
@@ -315,52 +321,45 @@ public class LevelMeshConverter
     /// <summary>The buildings that can fall as a whole, each with all models of its prefab.</summary>
     internal List<(PlacedModel Model, PlacedModel[] Building)> Falls { get; } = [];
 
-    /// <summary>For each mesh the name of the physics of its object, which has the boxes and the connections of the parts.</summary>
-    internal Dictionary<string, string> PhysicsNames { get; } = new(StringComparer.OrdinalIgnoreCase);
-
     private void AddPredestruction(PredestructionEntityData p_Data, LinearTransform p_Transform)
     {
-        Predestructions.Add((new Vector3(p_Transform.trans.x, p_Transform.trans.y, p_Transform.trans.z), p_Data.Radius));
+        Predestructions.Add((LevelTransform.Vector(p_Transform.trans), p_Data.Radius));
     }
 
-    /// <summary>For each mesh the parts that show only after damage.</summary>
-    internal Dictionary<string, HashSet<int>> DamagedParts { get; } = new(StringComparer.OrdinalIgnoreCase);
-
-    private void AddDamagedParts(string p_Mesh, DataContainerBase? p_Entity)
+    private void AddParts(string p_Mesh, DataContainerBase? p_Entity)
     {
-        if (p_Entity is not GameEntityData s_Entity || DamagedParts.ContainsKey(p_Mesh))
+        if (p_Entity is not GameEntityData s_Entity || Parts.ContainsKey(p_Mesh))
             return;
 
         var s_States = FindComponents(s_Entity.Components).OfType<PartComponentData>()
             .Select(p_Part => (Parts: p_Part.HealthStates.Select(p_State => p_State.Get()?.PartIndex ?? uint.MaxValue).ToList(), p_Part.Transform))
             .Where(p_State => p_State.Parts.Count > 0).ToList();
         var s_Damaged = s_States.SelectMany(p_State => p_State.Parts.Skip(1)).Where(p_Part => p_Part != uint.MaxValue)
-            .Except(s_States.Select(p_State => p_State.Parts[0]));
-
-        DamagedParts.Add(p_Mesh, s_Damaged.Select(p_Part => (int)p_Part).ToHashSet());
-
-        if ((p_Entity as GamePhysicsEntityData)?.PhysicsData.Get()?.ScaledAssets.FirstOrDefault()?.Get() is { } s_Physics)
-            PhysicsNames.Add(p_Mesh, s_Physics.Name);
+            .Except(s_States.Select(p_State => p_State.Parts[0]))
+            .Select(p_Part => (int)p_Part).ToHashSet();
 
         // A part with a single state cannot break
         var s_IsStatic = p_Entity is StaticModelEntityData { ExcludeFromNearbyObjectDestruction: false };
-        var s_Parts = s_States.Where(p_State => p_State.Parts.Count > 1 && p_State.Parts[0] != uint.MaxValue)
+        var s_Breakable = s_States.Where(p_State => p_State.Parts.Count > 1 && p_State.Parts[0] != uint.MaxValue)
             .Select(p_State => new BreakablePart((int)p_State.Parts[0], ModelPart(p_State.Parts[1]), ModelPart(p_State.Parts[^1]), false, false, s_IsStatic, p_State.Transform));
         var s_BuildingParts = FindComponents(s_Entity.Components).OfType<BreakablePartComponentData>().Where(p_Part => p_Part.HealthPercentage > 0 && !p_Part.Fixed)
             .Select(p_Part => new BreakablePart((int)p_Part.PartIndex, null, null, p_Part.Fragile, p_Part.DestroyNearbyStaticEntities, false, p_Part.Transform));
-        BreakableParts.Add(p_Mesh, s_Parts.Concat(s_BuildingParts).ToList());
 
+        List<LinkedPart> s_Linked = [];
         if (p_Entity is StaticModelEntityData { PartLinks.Count: > 0 })
         {
-            LinkedParts.Add(p_Mesh, FindComponents(s_Entity.Components).OfType<PartComponentData>().Where(p_Part => p_Part.HealthStates.Count > 0).Select((p_Part, i) =>
+            s_Linked = FindComponents(s_Entity.Components).OfType<PartComponentData>().Where(p_Part => p_Part.HealthStates.Count > 0).Select((p_Part, i) =>
             {
                 var (s_First, s_Last) = (p_Part.HealthStates[0].Get(), p_Part.HealthStates[^1].Get());
                 var s_Neighbours = p_Part.PartLinks.Select(p_Link => p_Link.Get()).OfType<PartLinkData>()
                     .Select(p_Link => (int)(p_Link.PartComponentIndex1 == i ? p_Link.PartComponentIndex2 : p_Link.PartComponentIndex1)).ToArray();
                 return new LinkedPart((int)(s_First?.PartIndex ?? uint.MaxValue), p_Part.HealthStates.Count > 1, p_Part.IsFragile, p_Part.IsSupported,
                     s_First?.CanSupportOtherParts == true, s_Last?.CanSupportOtherParts == true, s_Neighbours);
-            }).ToList());
+            }).ToList();
         }
+
+        var s_Physics = (p_Entity as GamePhysicsEntityData)?.PhysicsData.Get()?.ScaledAssets.FirstOrDefault()?.Get()?.Name;
+        Parts.Add(p_Mesh, new MeshParts(s_Damaged, s_Breakable.Concat(s_BuildingParts).ToList(), s_Linked, s_Physics));
     }
 
     private static int? ModelPart(uint p_Number) => p_Number == uint.MaxValue ? null : (int)p_Number;
@@ -422,7 +421,7 @@ public class LevelMeshConverter
         m_Writer.WriteLine(
             $"ObjectBlueprint {p_Blueprint.Name} located at ({p_Transform.trans}) OBJECT: {s_Object.TypeName}.");
 
-        AddDamagedParts(s_MeshName, s_Object);
+        AddParts(s_MeshName, s_Object);
         AddLamps(s_MeshName, s_Object, p_Transform);
         if (p_Variation is not null)
             Variations[(s_MeshName, p_Transform)] = p_Variation.NameHash;
@@ -446,10 +445,9 @@ public class LevelMeshConverter
     {
         // Exclusion check
         var s_Fields = GameMode is null ? null : m_Fields.GetValueOrDefault(p_ReferenceObjectData);
-        var s_IsExcluded = s_Fields?.TryGetValue(s_Excluded, out var s_Value) == true ? s_Value : p_ReferenceObjectData.Excluded;
-        if (s_IsExcluded && !p_IncludeExcluded)
+        if (IsExcluded(p_ReferenceObjectData, s_Fields) && !p_IncludeExcluded)
         {
-            m_LeftOut.Add((p_ReferenceObjectData.Blueprint.Get()?.Name ?? "", p_ReferenceObjectData.BlueprintTransform));
+            LeftOut.Add((p_ReferenceObjectData.Blueprint.Get()?.Name ?? "", p_ReferenceObjectData.BlueprintTransform));
             m_Writer.WriteLine($"Skipping reference object data ({p_ReferenceObjectData.InstanceId}).");
             return;
         }
@@ -762,7 +760,7 @@ public class LevelMeshConverter
                     break;
             }
             
-            AddDamagedParts(s_MeshName, s_MemberType);
+            AddParts(s_MeshName, s_MemberType);
 
             m_MeshLocations.TryGetValue(s_MeshName, out var s_Locations);
             if (s_Locations == null) {
@@ -892,65 +890,8 @@ public class LevelMeshConverter
         // Required
         p_OutSceneBuilder = null;
         
-        // If we do not have any partitions loaded, load them
-        if (!PartitionRegistry.Partitions.Any())
-            PartitionRegistry.ParseAndRegisterAllPartitions(m_Mounter!);
-
-        // Clear out any existing lights/meshes that may have been there before
-        m_Lights.Clear();
-        m_MeshLocations.Clear();
-
-        // Try and get the requested partition
-        var s_LevelPartition = PartitionRegistry.Partitions.FirstOrDefault(p_Partition =>
-            p_Partition.Name.Equals(p_LevelPartitionName, StringComparison.InvariantCultureIgnoreCase));
-
-        // Check that we got any partition
-        if (s_LevelPartition is null)
-        {
-            m_Writer.WriteLine($"Partition {p_LevelPartitionName} not found.");
+        if (!WalkLevel(p_LevelPartitionName))
             return false;
-        }
-
-        // Check that the primary instance is LevelData
-        if (s_LevelPartition.PrimaryInstance is not LevelData s_LevelData)
-        {
-            m_Writer.WriteLine($"Partition {p_LevelPartitionName} LevelData not found.");
-            return false;
-        }
-
-        // Get the level description
-        var s_LevelDescription = s_LevelData.LevelDescription;
-
-        // Write out some basic information
-        m_Writer.WriteLine($"Level {s_LevelDescription.Name} MP: {s_LevelDescription.IsMultiplayer}");
-
-        // Iterate all the LevelData.objects
-        foreach (var s_LevelObjects in s_LevelData.Objects)
-        {
-            // Get the level object
-            var s_LevelObject = s_LevelObjects.Get();
-
-            // Validate level object
-            if (s_LevelObject is null)
-                continue;
-
-            // Determine level object type
-            switch (s_LevelObject)
-            {
-                case WorldPartReferenceObjectData s_WorldPartReference:
-                    HandleWorldPart(s_WorldPartReference, m_Writer);
-                    break;
-                case SubWorldReferenceObjectData s_SubWorldReference:
-                    HandleSubWorld(s_SubWorldReference, m_Writer);
-                    break;
-                case StaticModelGroupEntityData s_StaticModelGroup:
-                    HandleStaticModelGroupEntity(s_StaticModelGroup, m_Writer);
-                    break;
-                default:
-                    m_Writer.WriteLine($"UNKNOWN LEVEL OBJECT: {s_LevelObject.TypeName}");
-                    break;
-            }
-        }
 
         // Create a new scene
         var s_SceneBuilder = new SceneBuilder(p_LevelPartitionName);

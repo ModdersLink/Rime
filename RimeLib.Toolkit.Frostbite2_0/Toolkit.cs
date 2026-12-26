@@ -56,25 +56,7 @@ public class Toolkit : IToolKit
 
         if (s_LevelMeshConverter.ExportLevelPlacements(p_LevelPartition, out var s_Transforms) && s_Transforms is not null)
         {
-            p_Placements = new Dictionary<string, List<float[]>>();
-
-            foreach (var s_Pair in s_Transforms)
-            {
-                var s_List = new List<float[]>();
-
-                foreach (var s_Transform in s_Pair.Value)
-                {
-                    s_List.Add([
-                        s_Transform.right.x, s_Transform.right.y, s_Transform.right.z,
-                        s_Transform.up.x, s_Transform.up.y, s_Transform.up.z,
-                        s_Transform.forward.x, s_Transform.forward.y, s_Transform.forward.z,
-                        s_Transform.trans.x, s_Transform.trans.y, s_Transform.trans.z
-                    ]);
-                }
-
-                p_Placements[s_Pair.Key] = s_List;
-            }
-
+            p_Placements = s_Transforms.ToDictionary(p_Pair => p_Pair.Key, p_Pair => p_Pair.Value.Select(LightSceneExporter.Flat).ToList());
             return true;
         }
 
