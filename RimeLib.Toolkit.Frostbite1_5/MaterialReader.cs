@@ -67,11 +67,12 @@ public sealed class MaterialReader(GameContent p_Content)
 
     /// <summary>
     /// Whether a shader takes its colour from a texture. A wreck's burns away most of the colour of its "_c", but some of that
-    /// name have a mask in each channel.
+    /// name have a mask in each channel. One that only says where the surface is does not colour it.
     /// </summary>
-    private bool IsColor(PassRun p_Run, int p_Register, string p_Name)
+    internal bool IsColor(PassRun p_Run, int p_Register, string p_Name)
     {
-        return p_Run.IsColor(p_Register) || p_Name.EndsWith("_c", StringComparison.OrdinalIgnoreCase) && Load(p_Name).Image is { } s_Image && !IsOfMasks(s_Image);
+        return p_Run.Influence(p_Register).Color > 0 &&
+            (p_Run.IsColor(p_Register) || p_Name.EndsWith("_c", StringComparison.OrdinalIgnoreCase) && Load(p_Name).Image is { } s_Image && !IsOfMasks(s_Image));
     }
 
     /// <summary>Whether the channels of a texture have nothing to do with each other. Those of a picture get light and dark together.</summary>

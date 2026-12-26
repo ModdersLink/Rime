@@ -229,6 +229,20 @@ public class LayeredSurfaceTest
         Assert.Equal(p_HasRelief, Create(p_HasMask: true, p_Rough: (Rough)p_Rough).Surface!.HasRelief(c_ReliefRegister));
 
     [Fact]
+    public void ATextureThatOnlyCutsAMaterialIsNotItsColor()
+    {
+        const uint c_Mov = 1, c_TexLd = 66, c_Green = 0x55, c_OnlyAlpha = 0x80000;
+        var s_Pixel = Program(0xFFFF0300, TexCoord(File.Input, 0), TexCoord(File.Input, 1),
+            Do(c_TexLd, To(File.Temp, 0), From(File.Input, 0), From(File.Sampler, 0)),
+            Do(c_TexLd, To(File.Color, 0), From(File.Input, 1), From(File.Sampler, 1)),
+            Do(c_Mov, Register(File.Color, 0) | c_OnlyAlpha, From(File.Temp, 0, c_Green)));
+        var s_Run = new PassRun(Pass(p_HasMask: false) with { PixelShader = s_Pixel }, _ => new Vector4(0.5f));
+        var s_Reader = new MaterialReader(new GameContent(null!));
+        Assert.False(s_Reader.IsColor(s_Run, 0, "hills/mask"));
+        Assert.True(s_Reader.IsColor(s_Run, 1, "hills/picture"));
+    }
+
+    [Fact]
     public void ANumberInAShaderGoesBeforeAConstantOfTheSamePlace()
     {
         const uint c_Mov = 1, c_Def = 81;
