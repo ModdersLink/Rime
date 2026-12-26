@@ -20,7 +20,7 @@ struct Placement
 {
     mat3x4 toObject;    // the rows of the matrix
     uint root;
-    uint isPlain;       // no triangle needs a call of Stops
+    uint needsCheck;    // see ScenePlacements.cs
     uint number;
 };
 
@@ -72,7 +72,7 @@ bool Follow(vec3 worldOrigin, vec3 worldDirection, float distance, bool isAnyEno
     vec3 inverse = Invert(direction);
     uint placement = c_None;    // where the ray is now, or none in the tree over the placements
     uint placementNumber;
-    bool isPlain;
+    bool needsCheck;
     uint node = tree.root;
     uint children = 15;         // a bit for each child of the node that is still to do
     int size = 0;
@@ -126,7 +126,7 @@ bool Follow(vec3 worldOrigin, vec3 worldDirection, float distance, bool isAnyEno
             placement = node & c_Number;
             Placement entered = tree.placements.at[placement];
             placementNumber = entered.number;
-            isPlain = entered.isPlain != 0;
+            needsCheck = entered.needsCheck != 0;
             sizeOutside = size;
             node = entered.root;
             origin = vec4(worldOrigin, 1.0) * entered.toObject;
@@ -146,7 +146,7 @@ bool Follow(vec3 worldOrigin, vec3 worldDirection, float distance, bool isAnyEno
                 if (!MeetsTriangle(triangle, origin, direction, found.distance, at, isFront))
                     continue;
 
-                if (isPlain ? isToSun && isFront : !Stops(placementNumber, triangle.number, isFront, isToSun))
+                if (needsCheck ? !Stops(placementNumber, triangle.number, isFront, isToSun) : isToSun && isFront)
                     continue;
 
                 if (isAnyEnough)

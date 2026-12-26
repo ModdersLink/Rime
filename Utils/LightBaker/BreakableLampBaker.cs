@@ -3,64 +3,66 @@ using System.Numerics;
 
 namespace LightBaker;
 
-/// <summary>Finds which light goes away at which probe when a lamp goes out because its object breaks.</summary>
-/// <param name="p_Baker">Of the scene with all walls standing.</param>
-public sealed class BreakableLampBaker(Scene p_Scene, ProbeGrid[] p_Grids, LampPart[] p_LampParts, ILightBaker p_Baker, int p_Threads)
+/// <summary>Finds which light goes away at which probe when a lamp goes out because its object breaks, also through the holes of walls.</summary>
+/// <param name="p_Scene">The level with its hidden placements.</param>
+/// <param name="p_Baker">Of the same scene. The sun is not needed.</param>
+public sealed class BreakableLampBaker(Scene p_Scene, ProbeGrid[] p_Grids, LampPart[] p_LampParts, ILightBaker p_Baker, int p_Rays, int p_Threads)
 {
-    public const float Reach = 20.0f;
-    /// <summary>Lamps that are farther from each other share a bake.</summary>
-    private const float c_Apart = 2.0f * Reach + 20.0f;
+    private readonly (int Grid, Cell Corner, Vector3 Position)[] m_Probes = ProbeGrid.ListProbes(p_Grids);
 
-    private readonly (int Grid, Cell Corner, Vector3 Position)[] m_Probes =
-        [.. p_Grids.SelectMany((p_Grid, i) => p_Grid.Probes.Keys.Order().Select(p_Corner => (i, p_Corner, p_Grid.GetPosition(p_Corner))))];
-
-    /// <returns>The lamps that are always on until they break, with their numbers in the file.</returns>
-    public (int Number, Lamp Lamp)[] Bake(WallFile p_File)
+    /// <param name="p_File">Has the changes of the walls and gets those of the lamps.</param>
+    public void Bake(WallFile p_File)
     {
         var s_Clock = Stopwatch.StartNew();
-        var (s_Steady, s_Stored) = Bake(p_File, p_Scene.SteadyLamps, null);
+        var s_ThroughHoles = BakePart(p_File, [.. p_Scene.SteadyLamps.Where(p_Lamp => !p_LampParts.Any(p_Part => p_Part.Lamps.Contains(p_Lamp)))], null);
+        var s_ByProbe = p_File.FindChanges();
+        WallChange[] s_Changes = [.. s_ThroughHoles.GroupBy(p_Light => (p_Light.Probe, p_Light.Wall)).AsParallel().AsOrdered().WithDegreeOfParallelism(p_Threads).SelectMany(p_Hole =>
+        {
+            var (s_Grid, s_Corner, _) = m_Probes[p_Hole.Key.Probe];
+            return p_File.EncodeLampsOfHole(p_Hole.Key.Wall, p_Grids[s_Grid].Probes[s_Corner].Light!, [.. p_Hole.Select(p_Light => (p_Light.Lamp, p_Light.Light))],
+                s_ByProbe[(s_Grid, s_Corner)].Where(p_Change => p_Change.First >= p_Scene.Walls.Length));
+        })];
+        p_File.Add(s_Changes);
+
         // The game turns off a part when all its lamps are out, so one with a single lamp needs no change
         for (var i = 0; i < p_LampParts.Length; ++i)
         {
             if (p_LampParts[i].Lamps.Length > 1)
-                s_Stored += Bake(p_File, p_LampParts[i].Lamps, i).Stored;
+                BakePart(p_File, p_LampParts[i].Lamps, i);
         }
 
-        Console.WriteLine($"lamps that break: {s_Clock.Elapsed.TotalSeconds:F2} s for {p_Scene.BreakableLamps.Count} lamps, {s_Stored} changes");
-        return s_Steady;
+        Console.WriteLine($"lamps that break: {s_Clock.Elapsed.TotalSeconds:F2} s for {p_Scene.BreakableLamps.Count} lamps, {s_Changes.Length} changes behind walls");
     }
 
     /// <param name="p_Lamps">All lamps of a part of the light.</param>
     /// <param name="p_Part">The number of the <see cref="LampPart"/>, or null for the lamps that are always on.</param>
-    /// <returns>The lamps that can break with their numbers in the file, and how many changes it found.</returns>
-    private ((int Number, Lamp Lamp)[] Lamps, int Stored) Bake(WallFile p_File, IReadOnlyCollection<Lamp> p_Lamps, int? p_Part)
+    /// <returns>What each lamp that can break gives to probes only through the hole of a wall.</returns>
+    private List<(int Probe, WallChange Wall, int Lamp, GridLight Light)> BakePart(WallFile p_File, Lamp[] p_Lamps, int? p_Part)
     {
-        var s_Groups = new List<List<(Lamp Lamp, Wall Holder)>>();
-        foreach (var s_Lamp in p_Scene.BreakableLamps.Where(p_Pair => p_Lamps.Contains(p_Pair.Lamp)))
-        {
-            if (s_Groups.Find(p_Group => p_Group.All(p_Other => Vector3.Distance(p_Other.Lamp.Position, s_Lamp.Lamp.Position) > c_Apart)) is { } s_Group)
-                s_Group.Add(s_Lamp);
-            else
-                s_Groups.Add([s_Lamp]);
-        }
+        const float c_Reach = 20.0f;
+        const uint c_LampBit = 1u << GridLight.PartCount - 1;
+        bool IsNear(int p_Probe, Lamp p_Lamp) => Vector3.Distance(m_Probes[p_Probe].Position, p_Lamp.Position) < c_Reach;
 
-        var s_Lamps = new List<(int Number, Lamp Lamp)>();
-        var s_Stored = 0;
-        foreach (var s_Group in s_Groups)
-        {
-            var s_Numbers = s_Group.ConvertAll(p_Lamp => (Number: p_File.Add(p_Lamp.Holder), p_Lamp.Lamp));
-            s_Lamps.AddRange(s_Numbers);
-            var s_Near = (from s_Lamp in s_Numbers
-                          from s_Probe in m_Probes
-                          where Vector3.Distance(s_Probe.Position, s_Lamp.Lamp.Position) < Reach
-                          select (s_Lamp.Number, Probe: s_Probe)).ToArray();
-            var s_Points = Array.ConvertAll(s_Near, p_Near => p_Near.Probe.Position);
-            var s_Before = BakeLamps([.. p_Lamps], s_Points);
-            var s_Lost = BakeLamps([.. s_Group.Select(p_Lamp => p_Lamp.Lamp)], s_Points);
+        var s_Holes = p_File.FindChanges();
+        var s_Breakable = p_Scene.BreakableLamps.Where(p_Pair => p_Lamps.Contains(p_Pair.Lamp)).ToArray();
+        int[] s_Probes = [.. Enumerable.Range(0, m_Probes.Length).Where(i => s_Breakable.Any(p_Pair => IsNear(i, p_Pair.Lamp)))];
+        var s_Baked = s_Probes.Zip(BakeLamps(p_Lamps, s_Probes, []).Light).ToDictionary();
+        var s_ThroughHoles = new List<(int, WallChange, int, GridLight)>();
 
-            var s_Changes = s_Near.AsParallel().AsOrdered().WithDegreeOfParallelism(p_Threads).Select((p_Near, i) =>
+        foreach (var (s_Lamp, s_Holder) in s_Breakable)
+        {
+            var s_Number = p_File.Add(s_Holder);
+            var s_Near = Array.FindAll(s_Probes, p_Probe => IsNear(p_Probe, s_Lamp));
+            // Every hole through which light of lamps comes to one of these probes
+            (WallState State, WallChange Wall)[] s_States = p_Part != null ? [] : [.. s_Near.SelectMany((p_Probe, i) => s_Holes[(m_Probes[p_Probe].Grid, m_Probes[p_Probe].Corner)]
+                .Where(p_Wall => p_Wall.Second < 0 && (p_Wall.Parts & c_LampBit) != 0).Select(p_Wall => (new WallState(i, p_Wall.First), p_Wall)))];
+            var (s_Lost, s_Changes) = BakeLamps([s_Lamp], s_Near, Array.ConvertAll(s_States, p_State => p_State.State));
+            s_ThroughHoles.AddRange(s_Changes.Select(p_Change => (s_Near[s_States[p_Change.State].State.Point], s_States[p_Change.State].Wall, s_Number, GridLight.OfLamps(p_Change.Light))));
+
+            // The bits of the other parts come behind that of the lamps that are always on
+            p_File.Add([.. s_Near.Zip(s_Lost).AsParallel().AsOrdered().WithDegreeOfParallelism(p_Threads).Select(p_Near =>
             {
-                var (s_Grid, s_Corner, _) = p_Near.Probe;
+                var (s_Grid, s_Corner, _) = m_Probes[p_Near.First];
                 var s_Light = p_Grids[s_Grid].Probes[s_Corner].Light!;
                 var s_Fitted = s_Light.Parts[^1];
                 if (p_Part is { } s_Part)
@@ -69,22 +71,28 @@ public sealed class BreakableLampBaker(Scene p_Scene, ProbeGrid[] p_Grids, LampP
                     s_Light = s_Light.With(new GridLight(), GridLight.OfLamps(s_Fitted));
                 }
 
-                return p_File.EncodeLamp(p_Near.Number, s_Grid, s_Corner, s_Light, GridLight.OfLamps(GetLoss(s_Fitted, s_Before[i], s_Lost[i])));
-            }).OfType<WallChange>();
-            // The bits of the other parts come behind that of the lamps that are always on
-            WallChange[] s_InPart = [.. s_Changes.Select(p_Change => p_Change with { Parts = p_Change.Parts << (p_Part + 1 ?? 0) })];
-            p_File.Add(s_InPart);
-            s_Stored += s_InPart.Length;
+                return p_File.EncodeLamp(s_Number, s_Grid, s_Corner, s_Light, GridLight.OfLamps(GetLoss(s_Fitted, s_Baked[p_Near.First], p_Near.Second)));
+            }).OfType<WallChange>().Select(p_Change => p_Change with { Parts = p_Change.Parts << (p_Part + 1 ?? 0) })]);
         }
 
-        return ([.. s_Lamps], s_Stored);
+        return s_ThroughHoles;
     }
 
-    /// <summary>The light of lamps with the same paths for each call with the same points.</summary>
-    private ProbeLight[] BakeLamps(Lamp[] p_Lamps, Vector3[] p_Points)
+    /// <summary>The light of lamps at probes, and what the states of walls add to it. The paths of a probe are the same in each call.</summary>
+    private (ProbeLight[] Light, (int State, ProbeLight Light)[] Changes) BakeLamps(Lamp[] p_Lamps, int[] p_Probes, WallState[] p_States)
     {
+        var s_Light = new List<ProbeLight>();
+        var s_Changes = new List<(int, ProbeLight)>();
         p_Baker.SetLamps(p_Lamps);
-        return [.. p_Baker.Bake(p_Points, false).SelectMany(p_Batch => p_Batch.Select(p_Parts => p_Parts.Lamps))];
+
+        foreach (var (s_Batch, s_Changed) in p_Baker.BakeWalls(Array.ConvertAll(p_Probes, i => m_Probes[i].Position), p_States, p_Rays))
+        {
+            s_Light.AddRange(s_Batch.Select(p_Parts => p_Parts.Lamps));
+            foreach (var (s_States, s_Parts) in s_Changed)
+                s_Changes.AddRange(s_States.Zip(s_Parts, (i, p_Part) => (i, p_Part.Lamps)));
+        }
+
+        return ([.. s_Light], [.. s_Changes]);
     }
 
     /// <summary>

@@ -7,11 +7,11 @@ namespace LightBaker;
 /// <param name="IsBackFace">If the ray meets a side that the game does not draw.</param>
 public readonly record struct SurfaceHit(Vector3 Position, Vector3 Normal, int Material, float Distance, bool IsBackFace, int Placement);
 
-/// <summary>Two walls that are gone for a ray, see <see cref="PlacementWalls"/>, and where it notes which walls it meets.</summary>
+/// <summary>Two walls that are gone for a ray, see <see cref="ScenePlacements"/>, and where it notes which walls it meets.</summary>
 /// <param name="Met">Null, or the address of a number for wall 0. Each wall that the ray meets gets the number of the path.</param>
 public readonly record struct RayWalls(int First, int Second, nint Met = 0, int Path = 0)
 {
-    public static readonly RayWalls Standing = new(PlacementWalls.None, PlacementWalls.None);
+    public static readonly RayWalls Standing = new(ScenePlacements.None, ScenePlacements.None);
 }
 
 /// <summary>The triangles of a <see cref="Scene"/> in Embree, with a tree for each mesh and one over the placements.</summary>
@@ -20,7 +20,7 @@ public sealed unsafe class EmbreeScene : IDisposable
     /// <param name="Materials">The address of the material numbers of its triangles.</param>
     /// <param name="FirstTriangle">The number of its first triangle among those of all meshes.</param>
     /// <param name="Normals">Turns the normals of the mesh.</param>
-    public readonly record struct Placement(nint Materials, uint FirstTriangle, Matrix4x4 Normals);
+    public readonly record struct FilterPlacement(nint Materials, uint FirstTriangle, Matrix4x4 Normals);
 
     /// <summary>What the filter needs of a <see cref="Material"/>.</summary>
     public readonly record struct FilterMaterial(float OpenShare, bool IsDoubleSided, bool CastsShadow);
@@ -31,9 +31,9 @@ public sealed unsafe class EmbreeScene : IDisposable
     private readonly nint m_Scene;
 
     // In memory that does not move, for the filter
-    private readonly Placement[] m_Placements;
+    private readonly FilterPlacement[] m_Placements;
     private readonly FilterMaterial[] m_Materials;
-    private readonly int[] m_PlacementWalls;
+    private readonly int[] m_Walls;
 
     public EmbreeScene(Scene p_Scene, int p_Threads)
     {
@@ -53,15 +53,17 @@ public sealed unsafe class EmbreeScene : IDisposable
 
         m_Scene = Embree.rtcNewScene(m_Device);
 
-        var s_Walls = new PlacementWalls(p_Scene);
-        var s_Placements = new List<Placement>();
-        var s_FirstTriangle = 0u;
-        foreach (var s_Mesh in p_Scene.Meshes)
-            AddMesh(s_Mesh, s_Placements, s_Walls, ref s_FirstTriangle);
+        var s_Placements = new ScenePlacements(p_Scene);
+        foreach (var s_OfMesh in s_Placements.List.GroupBy(p_Placement => p_Placement.Mesh))
+            AddMesh(p_Scene.Meshes[s_OfMesh.Key], [.. s_OfMesh]);
 
-        m_Placements = Pin(s_Placements);
-        m_PlacementWalls = Pin([.. s_Walls.Numbers]);
-        m_Materials = Pin(p_Scene.Materials.ConvertAll(p_Material => new FilterMaterial(p_Material.OpenShare, p_Material.IsDoubleSided, p_Material.CastsShadow)));
+        m_Placements = Pin(Array.ConvertAll(s_Placements.List, p_Placement =>
+        {
+            Matrix4x4.Invert(p_Placement.Matrix with { Translation = Vector3.Zero }, out var s_Inverse);
+            return new FilterPlacement(Marshal.UnsafeAddrOfPinnedArrayElement(p_Scene.Meshes[p_Placement.Mesh].Materials, 0), (uint)p_Placement.FirstTriangle, Matrix4x4.Transpose(s_Inverse));
+        }));
+        m_Walls = Pin(s_Placements.Walls);
+        m_Materials = Pin(p_Scene.Materials.Select(p_Material => new FilterMaterial(p_Material.OpenShare, p_Material.IsDoubleSided, p_Material.CastsShadow)).ToArray());
         Embree.rtcCommitScene(m_Scene);
 
         var s_Error = Embree.rtcGetDeviceError(m_Device);
@@ -69,21 +71,19 @@ public sealed unsafe class EmbreeScene : IDisposable
             throw new InvalidOperationException($"Embree error {s_Error}");
     }
 
-    private static T[] Pin<T>(List<T> p_Values)
+    private static T[] Pin<T>(T[] p_Values)
     {
-        var s_Pinned = GC.AllocateUninitializedArray<T>(p_Values.Count, true);
-        p_Values.CopyTo(s_Pinned);
+        var s_Pinned = GC.AllocateUninitializedArray<T>(p_Values.Length, true);
+        p_Values.CopyTo(s_Pinned, 0);
         return s_Pinned;
     }
 
-    private void AddMesh(Mesh p_Mesh, List<Placement> p_Placements, PlacementWalls p_Walls, ref uint p_FirstTriangle)
+    private void AddMesh(Mesh p_Mesh, Placement[] p_Placements)
     {
         var s_Geometry = Embree.rtcNewGeometry(m_Device, Embree.GeometryTriangle);
         SetBuffer(s_Geometry, Embree.BufferVertex, Embree.FormatFloat3, p_Mesh.Vertices, p_Mesh.Vertices.Length);
         SetBuffer(s_Geometry, Embree.BufferIndex, Embree.FormatUint3, p_Mesh.Indices, p_Mesh.Materials.Length);
-        var s_IsPlain = p_Mesh.Materials.Distinct().All(p_Material => m_Level.Materials[p_Material].IsPlain) &&
-                        Enumerable.Range(p_Placements.Count, p_Mesh.Placements.Length).All(i => !m_Level.Hidden.Contains(i) && !p_Walls.CanChange(i));
-        Embree.rtcSetGeometryEnableFilterFunctionFromArguments(s_Geometry, !s_IsPlain);
+        Embree.rtcSetGeometryEnableFilterFunctionFromArguments(s_Geometry, p_Placements.Any(p_Placement => p_Placement.NeedsCheck));
         Embree.rtcCommitGeometry(s_Geometry);
 
         var s_MeshScene = Embree.rtcNewScene(m_Device);
@@ -91,20 +91,17 @@ public sealed unsafe class EmbreeScene : IDisposable
         Embree.rtcReleaseGeometry(s_Geometry);
         Embree.rtcCommitScene(s_MeshScene);
 
-        foreach (var s_Placement in p_Mesh.Placements)
+        foreach (var s_Placement in p_Placements)
         {
+            var s_Matrix = s_Placement.Matrix;
             var s_Instance = Embree.rtcNewGeometry(m_Device, Embree.GeometryInstance);
             Embree.rtcSetGeometryInstancedScene(s_Instance, s_MeshScene);
-            Embree.rtcSetGeometryTransform(s_Instance, 0, Embree.FormatFloat4x4ColumnMajor, &s_Placement);
+            Embree.rtcSetGeometryTransform(s_Instance, 0, Embree.FormatFloat4x4ColumnMajor, &s_Matrix);
             Embree.rtcCommitGeometry(s_Instance);
             Embree.rtcAttachGeometry(m_Scene, s_Instance);
             Embree.rtcReleaseGeometry(s_Instance);
-
-            Matrix4x4.Invert(s_Placement with { Translation = Vector3.Zero }, out var s_Inverse);
-            p_Placements.Add(new Placement(Marshal.UnsafeAddrOfPinnedArrayElement(p_Mesh.Materials, 0), p_FirstTriangle, Matrix4x4.Transpose(s_Inverse)));
         }
 
-        p_FirstTriangle += (uint)p_Mesh.Materials.Length;
         // The placements keep it.
         Embree.rtcReleaseScene(s_MeshScene);
     }
@@ -175,11 +172,11 @@ public sealed unsafe class EmbreeScene : IDisposable
     {
         Instance = Embree.InvalidId,
         InstancePrimitive = Embree.InvalidId,
-        Placements = (Placement*)Marshal.UnsafeAddrOfPinnedArrayElement(m_Placements, 0),
+        Placements = (FilterPlacement*)Marshal.UnsafeAddrOfPinnedArrayElement(m_Placements, 0),
         Materials = (FilterMaterial*)Marshal.UnsafeAddrOfPinnedArrayElement(m_Materials, 0),
         Number = p_Number,
         IsToSun = p_IsToSun,
-        PlacementWalls = (int*)Marshal.UnsafeAddrOfPinnedArrayElement(m_PlacementWalls, 0),
+        PlacementWalls = (int*)Marshal.UnsafeAddrOfPinnedArrayElement(m_Walls, 0),
         Walls = p_Walls,
     };
 

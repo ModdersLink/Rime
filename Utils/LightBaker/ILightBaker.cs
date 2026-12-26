@@ -8,9 +8,9 @@ public sealed record BakeSettings(int Rays, int Bounces);
 
 /// <summary>A point while one or two walls are gone. The shaders read this as State of scene.glsl.</summary>
 /// <param name="Point">Its number.</param>
-/// <param name="First">Or <see cref="PlacementWalls.All"/>.</param>
-/// <param name="Second">Or <see cref="PlacementWalls.None"/>.</param>
-public readonly record struct WallState(int Point, int First, int Second = PlacementWalls.None)
+/// <param name="First">Or <see cref="ScenePlacements.All"/>.</param>
+/// <param name="Second">Or <see cref="ScenePlacements.None"/>.</param>
+public readonly record struct WallState(int Point, int First, int Second = ScenePlacements.None)
 {
     /// <summary>The number of the first state of each point, and at the end the count of all.</summary>
     /// <param name="p_States">In the order of the points.</param>
@@ -44,10 +44,6 @@ public interface ILightBaker : IDisposable
 
     /// <summary>For the next bake, in place of the lamps of the scene.</summary>
     void SetLamps(Lamp[] p_Lamps);
-
-    /// <summary>Position, normal, placement and distance of the first front face on each ray. The distance is -1 if there is none.</summary>
-    /// <param name="p_Rays">Pairs of origin and direction.</param>
-    float[] Trace(Vector3[] p_Rays);
 
     /// <summary>The light of surfaces in batches.</summary>
     /// <returns>For each batch the number of its first place, the number of places, and one colour for each part of <see cref="GridLight"/>

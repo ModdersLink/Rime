@@ -155,33 +155,6 @@ public sealed class Scene
             yield return (s_Lamp.Position - new Vector3(s_Lamp.Radius), s_Lamp.Position + new Vector3(s_Lamp.Radius));
     }
 
-    /// <summary>Name, type, middle of the box, origin and world box of each placement.</summary>
-    public IEnumerable<string> DescribePlacements()
-    {
-        foreach (var s_Mesh in Meshes)
-        {
-            var s_Min = s_Mesh.Vertices.Aggregate(Vector3.Min);
-            var s_Max = s_Mesh.Vertices.Aggregate(Vector3.Max);
-
-            foreach (var s_Placement in s_Mesh.Placements)
-            {
-                var s_Corners = Enumerable.Range(0, 8).Select(i => Vector3.Transform(new Vector3(
-                    (i & 1) == 0 ? s_Min.X : s_Max.X,
-                    (i & 2) == 0 ? s_Min.Y : s_Max.Y,
-                    (i & 4) == 0 ? s_Min.Z : s_Max.Z), s_Placement)).ToArray();
-
-                Vector3[] s_Values =
-                [
-                    Vector3.Transform((s_Min + s_Max) / 2, s_Placement),
-                    s_Placement.Translation,
-                    s_Corners.Aggregate(Vector3.Min),
-                    s_Corners.Aggregate(Vector3.Max),
-                ];
-                yield return $"{s_Mesh.Name}\t{s_Mesh.Type}\t" + string.Join('\t', s_Values.Select(v => FormattableString.Invariant($"{v.X}\t{v.Y}\t{v.Z}")));
-            }
-        }
-    }
-
     private static Mesh ReadMesh(BinaryReader p_In)
     {
         var s_Name = p_In.ReadString();

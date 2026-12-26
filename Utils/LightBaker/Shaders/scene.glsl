@@ -43,9 +43,7 @@ layout(buffer_reference, scalar) readonly buffer Materials { Material at[]; };
 // Data of GpuBaker.cs
 layout(buffer_reference, scalar) readonly buffer Data
 {
-    uvec2 tree;
-    Vectors vertices;
-    Integers indices;
+    uvec2 tree;       // of query.glsl or walk.glsl
     Integers triangleMaterials;
     Materials materials;
     Lamps lamps;

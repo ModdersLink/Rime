@@ -13,77 +13,32 @@ public sealed class EmbreeBaker(Scene p_Scene, Vector3[] p_SunDirections, BakeSe
 
     public void SetLamps(Lamp[] p_Lamps) => m_Lamps = new LampCells(p_Lamps);
 
-    public float[] Trace(Vector3[] p_Rays)
-    {
-        var s_Hits = new float[p_Rays.Length / 2 * 8];
-        Parallel.For(0, p_Rays.Length / 2, m_Parallel, i =>
-        {
-            var s_Origin = p_Rays[i * 2];
-            var s_Direction = p_Rays[i * 2 + 1];
-            var s_Number = LightPath.Hash((uint)i);
-            SurfaceHit s_Hit;
-            bool s_Found;
+    public IEnumerable<IReadOnlyList<ProbeParts>> Bake(Vector3[] p_Points, bool p_AreSurfaces) =>
+        (p_AreSurfaces ? Bake(p_Points.Length / 2, i => new PathStart(p_Points[i * 2], p_Points[i * 2 + 1], p_Settings.Rays), []) : BakeWalls(p_Points, [], p_Settings.Rays))
+        .Select(p_Batch => p_Batch.Light);
 
-            // The game does not draw the backs of surfaces.
-            while ((s_Found = m_Triangles.Trace(s_Origin, s_Direction, out s_Hit, s_Number)) && s_Hit.IsBackFace)
-                s_Origin = s_Hit.Position + s_Direction * 0.002f;
+    public IEnumerable<(IReadOnlyList<ProbeParts> Light, IEnumerable<(int[] States, IReadOnlyList<ProbeParts> Changes)> Changes)> BakeWalls(Vector3[] p_Points, WallState[] p_States, int p_Rays) =>
+        Bake(p_Points.Length, i => new PathStart(p_Points[i], null, p_Rays), p_States);
 
-            if (!s_Found)
-                s_Hit = new SurfaceHit(default, default, 0, -1.0f, false, -1);
-
-            var (p, n) = (s_Hit.Position, s_Hit.Normal);
-            float[] s_Values = [p.X, p.Y, p.Z, n.X, n.Y, n.Z, s_Hit.Placement, s_Hit.Distance];
-            s_Values.CopyTo(s_Hits, i * 8);
-        });
-        return s_Hits;
-    }
-
-    public IEnumerable<IReadOnlyList<ProbeParts>> Bake(Vector3[] p_Points, bool p_AreSurfaces)
-    {
-        const int c_PointsPerBatch = 4096;
-        var s_Count = p_AreSurfaces ? p_Points.Length / 2 : p_Points.Length;
-
-        var s_Numbers = new float[Math.Min(s_Count, c_PointsPerBatch) * ProbeParts.CountNumbers(p_SunDirections.Length)];
-        var s_Parts = ProbeParts.Split(s_Numbers, p_SunDirections.Length);
-
-        for (var s_Start = 0; s_Start < s_Count; s_Start += c_PointsPerBatch)
-        {
-            var s_End = Math.Min(s_Start + c_PointsPerBatch, s_Count);
-            Array.Clear(s_Numbers);
-            Parallel.For(s_Start, s_End, m_Parallel, () => new PathLight(p_SunDirections.Length), (i, _, p_Light) =>
-            {
-                var s_Path = p_AreSurfaces ? new PathStart(p_Points[i * 2], p_Points[i * 2 + 1], p_Settings.Rays) : new PathStart(p_Points[i], null, p_Settings.Rays);
-                for (var s_Ray = 0; s_Ray < p_Settings.Rays; ++s_Ray)
-                {
-                    FollowPath(s_Path, s_Ray, RayWalls.Standing, p_Light);
-                    p_Light.AddTo(s_Parts[i - s_Start], 1.0f / p_Settings.Rays);
-                }
-
-                return p_Light;
-            }, _ => { });
-            yield return new ArraySegment<ProbeParts>(s_Parts, 0, s_End - s_Start);
-        }
-    }
-
-    public IEnumerable<(IReadOnlyList<ProbeParts> Light, IEnumerable<(int[] States, IReadOnlyList<ProbeParts> Changes)> Changes)> BakeWalls(Vector3[] p_Points, WallState[] p_States, int p_Rays)
+    private IEnumerable<(IReadOnlyList<ProbeParts> Light, IEnumerable<(int[] States, IReadOnlyList<ProbeParts> Changes)> Changes)> Bake(int p_Count, Func<int, PathStart> p_GetStart, WallState[] p_States)
     {
         const int c_StatesPerBatch = 4096;
         const int c_PointsPerBatch = 1024;
         var s_NumberCount = ProbeParts.CountNumbers(p_SunDirections.Length);
         var s_StateParts = Array.Empty<ProbeParts>();
         var s_StateNumbers = Array.Empty<float>();
-        var s_LightNumbers = new float[Math.Min(p_Points.Length, c_PointsPerBatch) * s_NumberCount];
+        var s_LightNumbers = new float[Math.Min(p_Count, c_PointsPerBatch) * s_NumberCount];
         var s_Light = ProbeParts.Split(s_LightNumbers, p_SunDirections.Length);
-        var s_FirstStates = WallState.FindFirst(p_States, p_Points.Length);
+        var s_FirstStates = WallState.FindFirst(p_States, p_Count);
         // Of the threads, for the next batch
         var s_FreeWork = new ConcurrentBag<(PathLight Light, PathLight Changed, MetWalls Met)>();
 
-        for (var (s_Start, s_End) = (0, 0); s_Start < p_Points.Length; s_Start = s_End)
+        for (var (s_Start, s_End) = (0, 0); s_Start < p_Count; s_Start = s_End)
         {
             var s_FirstState = s_FirstStates[s_Start];
             do
                 ++s_End;
-            while (s_End < p_Points.Length && s_End - s_Start < c_PointsPerBatch && s_FirstStates[s_End + 1] - s_FirstState <= c_StatesPerBatch);
+            while (s_End < p_Count && s_End - s_Start < c_PointsPerBatch && s_FirstStates[s_End + 1] - s_FirstState <= c_StatesPerBatch);
 
             var s_StateCount = s_FirstStates[s_End] - s_FirstState;
             if (s_StateParts.Length < s_StateCount)
@@ -97,11 +52,11 @@ public sealed class EmbreeBaker(Scene p_Scene, Vector3[] p_SunDirections, BakeSe
             var s_IsChanged = new bool[s_StateCount];
             Parallel.For(s_Start, s_End, m_Parallel, () => s_FreeWork.TryTake(out var s_Work) ? s_Work : (Light: new PathLight(p_SunDirections.Length), Changed: new PathLight(p_SunDirections.Length), Met: new MetWalls(p_Scene)), (i, _, p_Work) =>
             {
-                var s_Path = new PathStart(p_Points[i], null, p_Rays);
-                for (var s_Ray = 0; s_Ray < p_Rays; ++s_Ray)
+                var s_Path = p_GetStart(i);
+                for (var s_Ray = 0; s_Ray < s_Path.Count; ++s_Ray)
                 {
                     FollowPath(s_Path, s_Ray, p_Work.Met.StartPath(), p_Work.Light);
-                    p_Work.Light.AddTo(s_Light[i - s_Start], 1.0f / p_Rays);
+                    p_Work.Light.AddTo(s_Light[i - s_Start], 1.0f / s_Path.Count);
 
                     for (var s_State = s_FirstStates[i]; s_State < s_FirstStates[i + 1]; ++s_State)
                     {
@@ -110,8 +65,8 @@ public sealed class EmbreeBaker(Scene p_Scene, Vector3[] p_SunDirections, BakeSe
                             continue;
 
                         FollowPath(s_Path, s_Ray, new RayWalls(s_First, s_Second), p_Work.Changed);
-                        p_Work.Changed.AddTo(s_StateParts[s_State - s_FirstState], 1.0f / p_Rays);
-                        p_Work.Light.AddTo(s_StateParts[s_State - s_FirstState], -1.0f / p_Rays);
+                        p_Work.Changed.AddTo(s_StateParts[s_State - s_FirstState], 1.0f / s_Path.Count);
+                        p_Work.Light.AddTo(s_StateParts[s_State - s_FirstState], -1.0f / s_Path.Count);
                         s_IsChanged[s_State - s_FirstState] = true;
                     }
                 }
@@ -185,8 +140,8 @@ public sealed class EmbreeBaker(Scene p_Scene, Vector3[] p_SunDirections, BakeSe
     /// <summary>The walls that a path meets.</summary>
     private sealed class MetWalls(Scene p_Scene)
     {
-        // The numbers in PlacementWalls start with those that are no walls
-        private const int c_First = -PlacementWalls.All;
+        // The numbers in ScenePlacements start with those that are no walls
+        private const int c_First = -ScenePlacements.All;
 
         /// <summary>For each wall the last path that met it.</summary>
         private readonly int[] m_Paths = GC.AllocateArray<int>(c_First + p_Scene.Walls.Length, true);

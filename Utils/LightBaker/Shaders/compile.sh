@@ -7,6 +7,4 @@ for shader in *.comp; do
 done
 
 # For cards without ray tracing
-for name in trace paths; do
-    glslang --target-env vulkan1.2 -DWALKS_TREE -o "$name-walk.spv" "$name.comp"
-done
+glslang --target-env vulkan1.2 -DWALKS_TREE -o paths-walk.spv paths.comp

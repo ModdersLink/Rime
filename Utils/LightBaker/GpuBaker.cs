@@ -11,8 +11,6 @@ public sealed class GpuBaker : ILightBaker
     private struct Data
     {
         public ulong Tree;
-        public ulong Vertices;
-        public ulong Indices;
         public ulong TriangleMaterials;
         public ulong Materials;
         public ulong Lamps;
@@ -54,7 +52,9 @@ public sealed class GpuBaker : ILightBaker
 
     private readonly Gpu m_Gpu;
     private readonly IGpuScene m_Triangles;
+    private readonly GpuBuffer m_TriangleMaterials;
     private readonly GpuBuffer m_Materials;
+    private readonly GpuBuffer m_Walls;
     private GpuBuffer m_Lamps;
     private readonly GpuBuffer m_Suns;
     private readonly GpuBuffer m_SkyDirections;
@@ -74,7 +74,11 @@ public sealed class GpuBaker : ILightBaker
             throw new ArgumentException($"The card takes at most {c_MostSuns} sun steps");
 
         m_Gpu = p_Gpu;
-        m_Triangles = p_Gpu.HasRayTracing ? new GpuScene(p_Gpu, p_Scene) : new GpuTreeScene(p_Gpu, p_Scene);
+
+        var s_Placements = new ScenePlacements(p_Scene);
+        m_Triangles = p_Gpu.HasRayTracing ? new GpuScene(p_Gpu, p_Scene, s_Placements.List) : new GpuTreeScene(p_Gpu, p_Scene, s_Placements.List);
+        m_Walls = p_Gpu.Upload<int>(s_Placements.Walls);
+        m_TriangleMaterials = p_Gpu.Upload<int>([.. p_Scene.Meshes.SelectMany(p_Mesh => p_Mesh.Materials)]);
         m_Materials = p_Gpu.Upload<CardMaterial>(p_Scene.Materials.Select(p_Material =>
             new CardMaterial(p_Material.Albedo, p_Material.OpenShare, p_Material.IsDoubleSided ? 1 : 0, p_Material.CastsShadow ? 1 : 0)).ToArray());
         m_Lamps = p_Gpu.Upload<Lamp>(CollectionsMarshal.AsSpan(p_Scene.Lamps));
@@ -88,11 +92,9 @@ public sealed class GpuBaker : ILightBaker
         m_Data = new Data
         {
             Tree = m_Triangles.Tree,
-            Vertices = m_Triangles.Vertices.Address,
-            Indices = m_Triangles.Indices.Address,
-            TriangleMaterials = m_Triangles.TriangleMaterials.Address,
+            TriangleMaterials = m_TriangleMaterials.Address,
             Materials = m_Materials.Address,
-            Walls = m_Triangles.Walls.Address,
+            Walls = m_Walls.Address,
             Lamps = m_Lamps.Address,
             Suns = m_Suns.Address,
             SkyDirections = m_SkyDirections.Address,
@@ -113,24 +115,6 @@ public sealed class GpuBaker : ILightBaker
         m_Lamps = m_Gpu.Upload<Lamp>(p_Lamps);
         m_Data.Lamps = m_Lamps.Address;
         m_Data.LampCount = p_Lamps.Length;
-    }
-
-    public float[] Trace(Vector3[] p_Rays)
-    {
-        var s_Hits = new float[p_Rays.Length / 2 * 8];
-        var s_RayBuffer = m_Gpu.Upload<Vector3>(p_Rays);
-        var s_HitBuffer = m_Gpu.CreateBuffer((ulong)s_Hits.Length * sizeof(float));
-        var s_DataBuffer = m_Gpu.Upload<Data>([m_Data with { Points = s_RayBuffer.Address, Results = s_HitBuffer.Address }]);
-        var s_Shader = m_Triangles.LoadShader("trace");
-
-        m_Gpu.Run(s_Shader, s_DataBuffer, 0, p_Rays.Length / 2);
-        m_Gpu.Download<float>(s_HitBuffer, s_Hits);
-
-        m_Gpu.Destroy(s_RayBuffer);
-        m_Gpu.Destroy(s_HitBuffer);
-        m_Gpu.Destroy(s_DataBuffer);
-        m_Gpu.Destroy(s_Shader);
-        return s_Hits;
     }
 
     /// <summary>Bakes while the results are read, so that only one batch of them is in memory.</summary>
@@ -292,7 +276,7 @@ public sealed class GpuBaker : ILightBaker
             m_Gpu.Destroy(s_Shader);
 
         m_Triangles.Dispose();
-        foreach (var s_Buffer in new[] { m_Materials, m_Lamps, m_Suns, m_SkyDirections })
+        foreach (var s_Buffer in new[] { m_TriangleMaterials, m_Materials, m_Walls, m_Lamps, m_Suns, m_SkyDirections })
             m_Gpu.Destroy(s_Buffer);
     }
 }

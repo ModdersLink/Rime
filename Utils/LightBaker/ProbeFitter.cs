@@ -68,13 +68,7 @@ public static class ProbeFitter
                 var s_Total = s_Found.Sum(p_Found => p_Found.Weight);
                 var s_Used = s_Found.Where(p_Found => p_Found.Weight > s_Total * c_SmallestWeight).ToArray();
 
-                var s_Now = new Vector3[GridLight.PartCount];
-                foreach (var (_, s_Probe, s_Weight) in s_Used)
-                {
-                    for (var k = 0; k < s_Now.Length; ++k)
-                        s_Now[k] += GridLight.GetColour(s_Probe.Light!.Parts[k], new Vector4(s_Normal, 1.0f)) * (s_Weight / s_Total);
-                }
-
+                var s_Now = ProbeGrid.GetColours(s_Used, s_Normal, s_Total);
                 var s_Light = s_Errors.AsSpan(i * GridLight.PartCount, GridLight.PartCount);
                 var s_Brightness = GetMeanBrightness(s_Now);
                 var s_Factor = 1.0f / (MathF.Sqrt(s_Brightness * MathF.Max(GetMeanBrightness(s_Light), s_Brightness)) + c_SmallestLight);

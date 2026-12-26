@@ -60,26 +60,12 @@ public sealed class LevelBaker(Scene p_Scene, Func<Scene, int, bool, ILightBaker
         var s_Count = new VisibilityChooser(s_NewRays, new PlaceSampler(p_Scene, s_NewRays, p_Threads), s_Rooms, p_Threads).Choose(s_Baker);
         Report($"chose what {s_Count} parts of cells see", s_Grids);
 
-        // The card needs the memory for the scenes of the lamps
+        // The card needs the memory for the next baker
         s_Baker.Dispose();
-        var s_LampParts = Array.ConvertAll(s_LampGroups, p_Lamps =>
-        {
-            using var s_LampBaker = p_CreateBaker(new Scene { Materials = p_Scene.Materials, Meshes = p_Scene.Meshes, Lamps = [.. p_Lamps] }, p_Rays, false);
-            return LampPart.Bake(p_Lamps, s_LampBaker, s_Grids);
-        });
+        using var s_LampBaker = s_LampGroups.Length > 0 ? p_CreateBaker(p_Scene, p_Rays, false) : null;
+        var s_LampParts = Array.ConvertAll(s_LampGroups, p_Lamps => LampPart.Bake(p_Lamps, s_LampBaker!, s_Grids));
         Report($"baked {s_UnderSky.Length} lamps under the sky and {s_LampParts.Length - (s_UnderSky.Length > 0 ? 1 : 0)} that go on and off", s_Grids);
         return (s_Grids, s_AirLight, s_LampParts);
-    }
-
-    /// <summary>Adds what the probes lose when a lamp goes out with its object.</summary>
-    /// <returns>The lamps that are always on until they break, with their numbers in the file.</returns>
-    public (int Number, Lamp Lamp)[] BakeBreakableLamps(ProbeGrid[] p_Grids, LampPart[] p_LampParts, WallFile p_File)
-    {
-        if (p_Scene.BreakableLamps.Count == 0)
-            return [];
-
-        using var s_Baker = p_CreateBaker(p_Scene, p_Rays, false);
-        return new BreakableLampBaker(p_Scene, p_Grids, p_LampParts, s_Baker, p_Threads).Bake(p_File);
     }
 
     /// <summary>If nothing is above the lamp. A mod for the time of day can turn such lamps off by day, and finds them with a ray like this one.</summary>
@@ -338,19 +324,8 @@ public sealed class LevelBaker(Scene p_Scene, Func<Scene, int, bool, ILightBaker
     {
         const float c_SmallestLight = 1e-5f;
         const float c_SmallestDifference = 0.002f;
-        var s_Normal = new Vector4(p_Place.Normal, 1.0f);
-        var s_Now = new Vector3[GridLight.PartCount];
-        var s_Total = 0.0f;
-
-        foreach (var (_, s_Probe, s_Weight) in p_Grid.FindProbesOfSurface(p_Place.Position, p_Place.Normal))
-        {
-            s_Total += s_Weight;
-            for (var k = 0; k < s_Now.Length; ++k)
-                s_Now[k] += GridLight.GetColour(s_Probe.Light!.Parts[k], s_Normal) * s_Weight;
-        }
-
-        for (var k = 0; k < s_Now.Length; ++k)
-            s_Now[k] /= MathF.Max(s_Total, 1e-9f);
+        var s_Probes = p_Grid.FindProbesOfSurface(p_Place.Position, p_Place.Normal);
+        var s_Now = ProbeGrid.GetColours(s_Probes, p_Place.Normal, s_Probes.Sum(p_Found => p_Found.Weight));
 
         var s_Stops = 0.0f;
         var s_Difference = 0.0f;

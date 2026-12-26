@@ -129,12 +129,12 @@ internal static unsafe partial class Embree
     {
         public uint Instance;
         public uint InstancePrimitive;
-        public EmbreeScene.Placement* Placements;
+        public EmbreeScene.FilterPlacement* Placements;
         public EmbreeScene.FilterMaterial* Materials;
         /// <summary>Random. Without it, a ray passes what is more than half open.</summary>
         public uint? Number;
         public bool IsToSun;
-        /// <summary>The numbers of <see cref="PlacementWalls"/>.</summary>
+        /// <summary>Those of <see cref="ScenePlacements"/>.</summary>
         public int* PlacementWalls;
         public RayWalls Walls;
     }

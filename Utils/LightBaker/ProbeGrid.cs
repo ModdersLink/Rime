@@ -53,6 +53,10 @@ public sealed class ProbeGrid(float p_CellSize)
     /// <summary>Where the light of a probe is baked.</summary>
     public Vector3 GetPosition(Cell p_Corner) => Probes[p_Corner].Position ?? p_Corner.ToVector() * p_CellSize;
 
+    /// <summary>The probes of several grids in order, with the places where their light is baked.</summary>
+    public static (int Grid, Cell Corner, Vector3 Position)[] ListProbes(ProbeGrid[] p_Grids) =>
+        [.. p_Grids.SelectMany((p_Grid, i) => p_Grid.Probes.Keys.Order().Select(p_Corner => (i, p_Corner, p_Grid.GetPosition(p_Corner))))];
+
     /// <summary>The probes around a place in the air, each with the weight that the game gives it.</summary>
     /// <param name="p_Place">In cells.</param>
     public IEnumerable<(Cell Corner, Probe Probe, float Weight)> FindProbes(Vector3 p_Place)
@@ -99,6 +103,20 @@ public sealed class ProbeGrid(float p_CellSize)
 
         var s_Second = Find(0.5f);
         return s_Second.Sum(p_Found => p_Found.Weight) > s_Total ? s_Second : s_Found;
+    }
+
+    /// <summary>The colours that probes give to a surface, one for each part of the light.</summary>
+    /// <param name="p_Total">The weight of all probes that light the surface.</param>
+    public static Vector3[] GetColours(IEnumerable<(Cell Corner, Probe Probe, float Weight)> p_Probes, Vector3 p_Normal, float p_Total)
+    {
+        var s_Colours = new Vector3[GridLight.PartCount];
+        foreach (var (_, s_Probe, s_Weight) in p_Probes)
+        {
+            for (var k = 0; k < s_Colours.Length; ++k)
+                s_Colours[k] += GridLight.GetColour(s_Probe.Light!.Parts[k], new Vector4(p_Normal, 1.0f)) * (s_Weight / p_Total);
+        }
+
+        return s_Colours;
     }
 
     /// <summary>If no probe before the surface sees it.</summary>

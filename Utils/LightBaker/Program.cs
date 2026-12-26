@@ -12,11 +12,7 @@ using LightBaker;
 // device=cpu uses the processor, device=TEXT the graphics card with TEXT in its name. Without it the first card with ray tracing or own memory is used, or the processor.
 // raytracing=false: no card uses its ray tracing. All work as cards without it, which is slower.
 //
-// The other modes make a file OUT with floats, to look at a scene. points= is a file of three floats each.
-// mode=probes: for each point the numbers of ProbeParts in order.
-// mode=surface: points= holds pairs of position and normal, OUT gets for each red, green, blue of the sky's 4 inputs, the sun steps and the lamps.
-// mode=trace: points= holds pairs of origin and direction, OUT gets position, normal, placement and distance of each hit, and OUT.txt the placements.
-// mode=compare: bakes some probes on the processor and on the card and says how much they differ, OUT stays empty. Both follow the same
+// mode=compare: bakes some probes on the processor and on the card and says how much they differ. Nothing gets into OUT. Both follow the same
 // paths, so a large difference means that EmbreeBaker.cs and the shaders do not agree.
 
 // Standard error gets only the reason of a failure
@@ -29,7 +25,7 @@ AppDomain.CurrentDomain.UnhandledException += (_, p_Event) =>
 };
 
 var s_Options = args.Skip(2).Select(p_Argument => p_Argument.Split('=', 2)).ToDictionary(p_Pair => p_Pair[0], p_Pair => p_Pair[1]);
-string[] s_Known = ["mode", "rays", "bounces", "threads", "device", "raytracing", "required", "points"];
+string[] s_Known = ["mode", "rays", "bounces", "threads", "device", "raytracing", "required"];
 if (s_Options.Keys.Except(s_Known).FirstOrDefault() is { } s_Unknown)
     throw new ArgumentException($"Unknown option {s_Unknown}");
 
@@ -56,7 +52,7 @@ if (s_Mode == "grid")
 {
     var s_LevelBaker = new LevelBaker(s_Scene, (p_Scene, p_Rays, p_HasSun) => CreateBaker(p_Scene, s_Settings with { Rays = p_Rays }, p_HasSun ? s_SunSteps : []), s_Settings.Rays, s_Threads);
     var (s_Grids, s_AirLight, s_LampParts) = s_LevelBaker.Bake();
-    var s_Changes = BakeChanges(s_LevelBaker, s_Grids, s_LampParts);
+    var s_Changes = BakeChanges(s_Grids, s_LampParts);
     var s_Checksum = BitConverter.ToUInt32(SHA1.HashData(File.ReadAllBytes(s_File)));
     var s_Table = new GridFile(s_Out, s_Scene, s_Checksum, s_AirLight, s_LampParts, s_Changes.IsEmpty ? null : s_Changes, bool.Parse(Option("required", "false")));
     s_Table.Write("lightgrid", s_Grids);
@@ -73,61 +69,15 @@ if (s_Mode == "grid")
     }
 
     s_Table.DeleteOldFiles();
-    return;
 }
-
-if (s_Mode == "compare")
+else if (s_Mode == "compare")
 {
-    if (s_Gpu == null)
-        throw new ArgumentException("mode=compare needs a graphics card");
-
-    using var s_Rays = new EmbreeScene(s_Scene, s_Threads);
-    var s_Grid = new Placer(s_Scene, s_Rays, s_Threads).Place(4.0f, false);
-    Vector3[] s_Probes = [.. s_Grid.Probes.Keys.Order().Where((_, i) => i % 16 == 0).Select(s_Grid.GetPosition)];
-
-    float[][] BakeOn(ILightBaker p_Baker)
-    {
-        using (p_Baker)
-            return [.. p_Baker.Bake(s_Probes, false).SelectMany(p_Batch => p_Batch.Select(p_Parts => new GridLight(p_Parts).SampleBrightness().ToArray()))];
-    }
-
-    const float c_SmallestLight = 0.001f;
-    float[] s_Stops = [.. BakeOn(new EmbreeBaker(s_Scene, s_SunSteps, s_Settings, s_Threads)).Zip(BakeOn(new GpuBaker(s_Gpu, s_Scene, s_SunSteps, s_Settings)), (p_First, p_Second) =>
-        p_First.Zip(p_Second).Max(p_Side => MathF.Abs(MathF.Log2((p_Side.Second + c_SmallestLight) / (p_Side.First + c_SmallestLight))))).Order()];
-    Console.WriteLine($"{s_Stops.Length} probes: half of them differ by less than {s_Stops[s_Stops.Length / 2]:F4} stops, 99 % by less than {s_Stops[s_Stops.Length * 99 / 100]:F4}, the largest by {s_Stops[^1]:F4}");
-    return;
+    Compare();
 }
-
-var s_Points = MemoryMarshal.Cast<byte, Vector3>(File.ReadAllBytes(s_Options["points"])).ToArray();
-using (var s_Baker = CreateBaker(s_Scene, s_Settings, s_SunSteps))
-using (var s_Data = new BufferedStream(File.Create(s_Out), 1 << 20))
+else
 {
-    if (s_Mode == "trace")
-    {
-        s_Data.Write(MemoryMarshal.AsBytes(s_Baker.Trace(s_Points).AsSpan()));
-        File.WriteAllLines(s_Out + ".txt", s_Scene.DescribePlacements());
-    }
-    else
-    {
-        var s_Light = new Vector3[GridLight.PartCount];
-        foreach (var s_Parts in s_Baker.Bake(s_Points, s_Mode == "surface").SelectMany(p_Batch => p_Batch))
-        {
-            if (s_Mode == "surface")
-            {
-                s_Parts.GetSurfaceLight(s_Light);
-                s_Data.Write(MemoryMarshal.AsBytes(s_Light.AsSpan()));
-            }
-            else
-            {
-                s_Data.Write(MemoryMarshal.AsBytes(s_Parts.Numbers));
-            }
-        }
-    }
+    throw new ArgumentException($"Unknown mode {s_Mode}");
 }
-
-Console.WriteLine($"{s_Mode}: {s_Clock.Elapsed.TotalSeconds:F2} s for {s_Points.Length / (s_Mode == "probes" ? 1 : 2)} points, {s_Settings}, " +
-                  $"{Process.GetCurrentProcess().PeakWorkingSet64 >> 20} MB at most" +
-                  (s_Gpu == null ? "" : $", {s_Gpu.MostAllocated >> 20} MB on the card, longest step {s_Gpu.LongestSubmit.TotalMilliseconds:F0} ms"));
 
 Gpu? FindGpu(string p_Name)
 {
@@ -144,27 +94,64 @@ Gpu? FindGpu(string p_Name)
     return s_Found;
 }
 
-WallFile BakeChanges(LevelBaker p_LevelBaker, ProbeGrid[] p_Grids, LampPart[] p_LampParts)
+WallFile BakeChanges(ProbeGrid[] p_Grids, LampPart[] p_LampParts)
 {
-    if (s_Full.Walls.Length == 0)
+    var s_File = new WallFile(s_Full.Walls);
+    s_Full.Lamps.RemoveAll(p_Lamp => p_LampParts.Any(p_Part => p_Part.Lamps.Contains(p_Lamp)));
+
+    if (s_Full.Walls.Length > 0)
     {
-        var s_Lamps = new WallFile([]);
-        p_LevelBaker.BakeBreakableLamps(p_Grids, p_LampParts, s_Lamps);
-        return s_Lamps;
+        using var s_Baker = CreateBaker(s_Full, s_Settings, s_SunSteps);
+        new WallBaker(s_Full, p_Grids, s_Baker, s_Threads).Bake(s_File);
     }
 
-    s_Full.Lamps.RemoveAll(p_Lamp => p_LampParts.Any(p_Part => p_Part.Lamps.Contains(p_Lamp)));
-    var s_WallBaker = new WallBaker(p_Grids, s_Full, s_Threads);
-    WallFile s_File;
-    using (var s_Baker = CreateBaker(s_Full, s_Settings, s_SunSteps))
-        s_File = s_WallBaker.Bake(s_Baker);
-
-    var s_BreakableLamps = p_LevelBaker.BakeBreakableLamps(p_Grids, p_LampParts, s_File);
-    if (s_BreakableLamps.Length == 0)
-        return s_File;
-
-    using (var s_Baker = CreateBaker(s_Full, s_Settings, []))
-        s_WallBaker.BakeLamps(s_Baker, s_File, s_BreakableLamps);
+    if (s_Full.BreakableLamps.Count > 0)
+    {
+        using var s_Baker = CreateBaker(s_Full, s_Settings, []);
+        new BreakableLampBaker(s_Full, p_Grids, p_LampParts, s_Baker, s_Settings.Rays, s_Threads).Bake(s_File);
+    }
 
     return s_File;
+}
+
+void Compare()
+{
+    if (s_Gpu == null)
+        throw new ArgumentException("mode=compare needs a graphics card");
+
+    using var s_Rays = new EmbreeScene(s_Scene, s_Threads);
+    var s_Grid = new Placer(s_Scene, s_Rays, s_Threads).Place(4.0f, false);
+    Vector3[] s_Probes = [.. s_Grid.Probes.Keys.Order().Where((_, i) => i % 16 == 0).Select(s_Grid.GetPosition)];
+
+    // Each probe with all walls standing, then without the nearest one
+    WallState[] s_States = s_Full.Walls.Length == 0 ? [] : Array.ConvertAll(s_Probes, p_Probe => s_Full.Walls.Index().MinBy(p_Wall => Vector3.Distance(p_Wall.Item.Position, p_Probe)).Index)
+        .Select((p_Wall, i) => new WallState(i, p_Wall)).ToArray();
+
+    float[][] BakeOn(ILightBaker p_Baker)
+    {
+        using var s_Baker = p_Baker;
+        var s_Standing = new List<GridLight>();
+        var s_Gone = new GridLight?[s_States.Length];
+        foreach (var (s_Light, s_Batches) in s_Baker.BakeWalls(s_Probes, s_States, s_Settings.Rays))
+        {
+            s_Standing.AddRange(s_Light.Select(p_Parts => new GridLight(p_Parts)));
+            foreach (var (s_Numbers, s_Changes) in s_Batches)
+            {
+                foreach (var (i, s_Change) in s_Numbers.Zip(s_Changes))
+                    s_Gone[i] = s_Standing[s_States[i].Point].With(new GridLight(), new GridLight(s_Change));
+            }
+        }
+
+        return [.. s_Standing.Concat(s_Gone.Select((p_Light, i) => p_Light ?? s_Standing[i])).Select(p_Light => p_Light.SampleBrightness().ToArray())];
+    }
+
+    const float c_SmallestLight = 0.001f;
+    var s_Stops = BakeOn(new EmbreeBaker(s_Full, s_SunSteps, s_Settings, s_Threads)).Zip(BakeOn(new GpuBaker(s_Gpu, s_Full, s_SunSteps, s_Settings)), (p_First, p_Second) =>
+        p_First.Zip(p_Second).Max(p_Side => MathF.Abs(MathF.Log2((p_Side.Second + c_SmallestLight) / (p_Side.First + c_SmallestLight))))).ToArray();
+    foreach (var (s_Name, s_Part) in new[] { ("all walls standing", s_Stops[..s_Probes.Length]), ("the nearest wall gone", s_Stops[s_Probes.Length..]) })
+    {
+        Array.Sort(s_Part);
+        if (s_Part.Length > 0)
+            Console.WriteLine($"{s_Part.Length} probes with {s_Name}: half of them differ by less than {s_Part[s_Part.Length / 2]:F4} stops, 99 % by less than {s_Part[s_Part.Length * 99 / 100]:F4}, the largest by {s_Part[^1]:F4}");
+    }
 }

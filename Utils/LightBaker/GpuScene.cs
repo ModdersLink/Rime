@@ -1,124 +1,97 @@
 using System.Numerics;
-using System.Runtime.InteropServices;
 using Silk.NET.Vulkan;
 
 namespace LightBaker;
 
-/// <summary>What the shaders need of the triangles of a <see cref="Scene"/>.</summary>
+/// <summary>The triangles of a <see cref="Scene"/>.</summary>
 public interface IGpuScene : IDisposable
 {
-    /// <summary>None without ray tracing, as the indices.</summary>
-    GpuBuffer Vertices { get; }
-    /// <summary>Three vertex numbers for each triangle of all meshes. A placement knows the number of its first triangle.</summary>
-    GpuBuffer Indices { get; }
-    GpuBuffer TriangleMaterials { get; }
-    /// <summary>For each placement where its walls start in this buffer, see <see cref="PlacementWalls"/>.</summary>
-    GpuBuffer Walls { get; }
-    /// <summary>The address of the tree over the placements.</summary>
+    /// <summary>The address of Tree in query.glsl or in walk.glsl.</summary>
     ulong Tree { get; }
 
     /// <summary>Loads a shader that follows rays through this scene.</summary>
     GpuShader LoadShader(string p_Name, uint p_Mode = 0);
 }
 
-/// <summary>For cards with ray tracing: the triangles, with a tree for each mesh and one over the placements.</summary>
+/// <summary>For cards with ray tracing: the triangles with a tree for each mesh and one over the placements.</summary>
 public sealed unsafe class GpuScene : IGpuScene
 {
     private const ulong c_StructureAlignment = 256;
 
     private readonly Gpu m_Gpu;
     private readonly List<AccelerationStructureKHR> m_Trees = [];
-    private readonly List<GpuBuffer> m_TreeBuffers = [];
+    private readonly List<GpuBuffer> m_Buffers = [];
 
-    public GpuBuffer Vertices { get; }
-    public GpuBuffer Indices { get; }
-    public GpuBuffer TriangleMaterials { get; }
-    public GpuBuffer Walls { get; }
     public ulong Tree { get; }
 
-    public GpuScene(Gpu p_Gpu, Scene p_Scene)
+    public GpuScene(Gpu p_Gpu, Scene p_Scene, Placement[] p_Placements)
     {
         m_Gpu = p_Gpu;
 
         const BufferUsageFlags c_Input = BufferUsageFlags.AccelerationStructureBuildInputReadOnlyBitKhr;
         var s_VertexCount = p_Scene.Meshes.Sum(p_Mesh => p_Mesh.Vertices.Length);
         var s_TriangleCount = p_Scene.Meshes.Sum(p_Mesh => p_Mesh.Materials.Length);
-        Vertices = p_Gpu.CreateBuffer((ulong)s_VertexCount * 12, c_Input);
-        Indices = p_Gpu.CreateBuffer((ulong)s_TriangleCount * 12, c_Input);
-        TriangleMaterials = p_Gpu.CreateBuffer((ulong)s_TriangleCount * sizeof(int));
+        var s_Vertices = p_Gpu.CreateBuffer((ulong)s_VertexCount * 12, c_Input);
+        var s_Indices = p_Gpu.CreateBuffer((ulong)s_TriangleCount * 12, c_Input);
+        m_Buffers.AddRange([s_Vertices, s_Indices]);
 
-        var s_FirstTriangles = new List<int>();
+        var s_Geometries = new List<AccelerationStructureGeometryKHR>();
         var s_FirstVertex = 0;
         var s_FirstTriangle = 0;
 
-        foreach (var s_Mesh in p_Scene.Meshes)
+        // The shaders look at the triangles of these meshes that a ray meets, the card alone decides about the others.
+        var s_Checked = p_Placements.Where(p_Placement => p_Placement.NeedsCheck).Select(p_Placement => p_Placement.Mesh).ToHashSet();
+
+        foreach (var (i, s_Mesh) in p_Scene.Meshes.Index())
         {
-            p_Gpu.Write<Vector3>(Vertices, s_FirstVertex, s_Mesh.Vertices);
-            p_Gpu.Write<int>(Indices, s_FirstTriangle * 3, Array.ConvertAll(s_Mesh.Indices, p_Index => p_Index + s_FirstVertex));
-            p_Gpu.Write<int>(TriangleMaterials, s_FirstTriangle, s_Mesh.Materials);
+            p_Gpu.Write<Vector3>(s_Vertices, s_FirstVertex, s_Mesh.Vertices);
+            p_Gpu.Write<int>(s_Indices, s_FirstTriangle * 3, Array.ConvertAll(s_Mesh.Indices, p_Index => p_Index + s_FirstVertex));
 
-            s_FirstTriangles.Add(s_FirstTriangle);
-            s_FirstVertex += s_Mesh.Vertices.Length;
-            s_FirstTriangle += s_Mesh.Materials.Length;
-        }
-
-        // The shaders look only at the triangles of the other meshes.
-        var s_IsPlain = p_Scene.Meshes.Select(p_Mesh => p_Mesh.Materials.Distinct().All(p_Material => p_Scene.Materials[p_Material].IsPlain)).ToArray();
-
-        var s_Geometries = new AccelerationStructureGeometryKHR[p_Scene.Meshes.Count];
-        for (var i = 0; i < s_Geometries.Length; ++i)
-        {
-            s_Geometries[i] = new AccelerationStructureGeometryKHR
+            s_Geometries.Add(new AccelerationStructureGeometryKHR
             {
                 SType = StructureType.AccelerationStructureGeometryKhr,
                 GeometryType = GeometryTypeKHR.TrianglesKhr,
-                Flags = s_IsPlain[i] ? GeometryFlagsKHR.OpaqueBitKhr : GeometryFlagsKHR.NoDuplicateAnyHitInvocationBitKhr,
+                Flags = s_Checked.Contains(i) ? GeometryFlagsKHR.NoDuplicateAnyHitInvocationBitKhr : GeometryFlagsKHR.OpaqueBitKhr,
                 Geometry = new AccelerationStructureGeometryDataKHR
                 {
                     Triangles = new AccelerationStructureGeometryTrianglesDataKHR
                     {
                         SType = StructureType.AccelerationStructureGeometryTrianglesDataKhr,
                         VertexFormat = Format.R32G32B32Sfloat,
-                        VertexData = new DeviceOrHostAddressConstKHR(Vertices.Address),
+                        VertexData = new DeviceOrHostAddressConstKHR(s_Vertices.Address),
                         VertexStride = 12,
                         MaxVertex = (uint)s_VertexCount - 1,
                         IndexType = IndexType.Uint32,
-                        IndexData = new DeviceOrHostAddressConstKHR(Indices.Address + (ulong)s_FirstTriangles[i] * 12),
+                        IndexData = new DeviceOrHostAddressConstKHR(s_Indices.Address + (ulong)s_FirstTriangle * 12),
                     },
                 },
-            };
+            });
+            s_FirstVertex += s_Mesh.Vertices.Length;
+            s_FirstTriangle += s_Mesh.Materials.Length;
         }
 
-        var s_MeshTrees = Build(AccelerationStructureTypeKHR.BottomLevelKhr, s_Geometries, p_Scene.Meshes.Select(p_Mesh => p_Mesh.Materials.Length).ToArray());
+        var s_MeshTrees = Build(AccelerationStructureTypeKHR.BottomLevelKhr, [.. s_Geometries], [.. p_Scene.Meshes.Select(p_Mesh => p_Mesh.Materials.Length)]);
 
-        var s_Walls = new PlacementWalls(p_Scene);
-        Walls = p_Gpu.Upload<int>(s_Walls.Numbers);
-        var s_Instances = new List<AccelerationStructureInstanceKHR>();
-
-        for (var i = 0; i < p_Scene.Meshes.Count; ++i)
+        var s_Instances = Array.ConvertAll(p_Placements, p_Placement =>
         {
-            foreach (var s_Placement in p_Scene.Meshes[i].Placements)
+            var s_Instance = new AccelerationStructureInstanceKHR
             {
-                var s_CanChange = s_Walls.CanChange(s_Instances.Count);
-                var s_Instance = new AccelerationStructureInstanceKHR
-                {
-                    InstanceCustomIndex = (uint)s_FirstTriangles[i],
-                    Mask = s_CanChange || !p_Scene.Hidden.Contains(s_Instances.Count) ? 0xffu : 0u,
-                    Flags = (s_IsPlain[i] ? 0 : GeometryInstanceFlagsKHR.TriangleFacingCullDisableBitKhr) | (s_CanChange ? GeometryInstanceFlagsKHR.ForceNoOpaqueBitKhr : 0),
-                    AccelerationStructureReference = s_MeshTrees[i],
-                };
+                InstanceCustomIndex = (uint)p_Placement.FirstTriangle,
+                Mask = p_Placement.IsAbsent ? 0 : 0xffu,
+                Flags = p_Placement.NeedsCheck ? GeometryInstanceFlagsKHR.TriangleFacingCullDisableBitKhr : GeometryInstanceFlagsKHR.ForceOpaqueBitKhr,
+                AccelerationStructureReference = s_MeshTrees[p_Placement.Mesh],
+            };
 
-                for (var s_Row = 0; s_Row < 3; ++s_Row)
-                {
-                    for (var s_Column = 0; s_Column < 4; ++s_Column)
-                        s_Instance.Transform.Matrix[s_Row * 4 + s_Column] = s_Placement[s_Column, s_Row];
-                }
-
-                s_Instances.Add(s_Instance);
+            for (var s_Row = 0; s_Row < 3; ++s_Row)
+            {
+                for (var s_Column = 0; s_Column < 4; ++s_Column)
+                    s_Instance.Transform.Matrix[s_Row * 4 + s_Column] = p_Placement.Matrix[s_Column, s_Row];
             }
-        }
 
-        var s_InstanceBuffer = p_Gpu.Upload<AccelerationStructureInstanceKHR>(CollectionsMarshal.AsSpan(s_Instances), BufferUsageFlags.AccelerationStructureBuildInputReadOnlyBitKhr);
+            return s_Instance;
+        });
+
+        var s_InstanceBuffer = p_Gpu.Upload<AccelerationStructureInstanceKHR>(s_Instances, BufferUsageFlags.AccelerationStructureBuildInputReadOnlyBitKhr);
         var s_InstanceGeometry = new AccelerationStructureGeometryKHR
         {
             SType = StructureType.AccelerationStructureGeometryKhr,
@@ -132,7 +105,10 @@ public sealed unsafe class GpuScene : IGpuScene
                 },
             },
         };
-        Tree = Build(AccelerationStructureTypeKHR.TopLevelKhr, [s_InstanceGeometry], [s_Instances.Count])[0];
+        var s_Tree = Build(AccelerationStructureTypeKHR.TopLevelKhr, [s_InstanceGeometry], [s_Instances.Length])[0];
+        var s_TreeBuffer = p_Gpu.Upload<ulong>([s_Tree, s_Vertices.Address, s_Indices.Address]);
+        m_Buffers.Add(s_TreeBuffer);
+        Tree = s_TreeBuffer.Address;
         p_Gpu.Destroy(s_InstanceBuffer);
     }
 
@@ -143,7 +119,7 @@ public sealed unsafe class GpuScene : IGpuScene
         foreach (var s_Tree in m_Trees)
             m_Gpu.Destroy(s_Tree);
 
-        foreach (var s_Buffer in m_TreeBuffers.Append(Vertices).Append(Indices).Append(TriangleMaterials).Append(Walls))
+        foreach (var s_Buffer in m_Buffers)
             m_Gpu.Destroy(s_Buffer);
     }
 
@@ -172,7 +148,7 @@ public sealed unsafe class GpuScene : IGpuScene
         }
 
         var s_Storage = m_Gpu.CreateBuffer(s_Total, BufferUsageFlags.AccelerationStructureStorageBitKhr);
-        m_TreeBuffers.Add(s_Storage);
+        m_Buffers.Add(s_Storage);
         var s_Scratch = m_Gpu.CreateBuffer(s_ScratchSize + m_Gpu.ScratchAlignment);
         var s_ScratchAddress = (s_Scratch.Address + m_Gpu.ScratchAlignment - 1) / m_Gpu.ScratchAlignment * m_Gpu.ScratchAlignment;
         var s_Addresses = new ulong[p_Geometries.Length];
