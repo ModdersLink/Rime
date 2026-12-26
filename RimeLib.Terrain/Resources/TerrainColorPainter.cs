@@ -27,7 +27,7 @@ public static class TerrainColorPainter
     public static void Paint(TerrainColorLayer p_Colors, IReadOnlyList<TerrainColorDab> p_Dabs)
     {
         if (p_Colors.AtlasTextureFormat != TerrainColorLayer.Dxt1Format)
-            throw new InvalidDataException($"The colour map has the format {p_Colors.AtlasTextureFormat}, which cannot be painted.");
+            throw new InvalidDataException($"The color map has the format {p_Colors.AtlasTextureFormat}, which cannot be painted.");
 
         var s_Dabs = p_Dabs.Where(p_D => p_D.Dab.IsUsable && p_D.Dab.Amount != 0).ToList();
         Parallel.For(0, p_Colors.Nodes.Count, i =>

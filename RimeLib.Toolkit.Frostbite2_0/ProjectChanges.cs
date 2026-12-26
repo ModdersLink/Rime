@@ -41,7 +41,7 @@ public class ProjectChanges(BuiltMod p_Mod, TextWriter p_Writer)
         var s_Colours = BuiltMod.Items(p_Mod.Data, "shaders").Count() + BuiltMod.Items(p_Mod.Data, "objects").Concat(BuiltMod.Items(p_Mod.Data, "vanilla"))
             .Count(p_Object => p_Object.TryGetProperty("materials", out var s_HasColours) && s_HasColours.ValueKind == JsonValueKind.True);
         if (s_Colours > 0)
-            s_Notes.Add($"{s_Colours} surfaces with changed materials keep their old colour in the scene.");
+            s_Notes.Add($"{s_Colours} surfaces with changed materials keep their old color in the scene.");
         return s_Notes;
     }
 

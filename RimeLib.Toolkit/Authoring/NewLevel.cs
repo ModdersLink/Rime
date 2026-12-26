@@ -217,7 +217,7 @@ public static partial class NewLevel
     static void CheckSize(int p_Size, string p_Field)
     {
         if (p_Size is < c_SizeMin or > c_SizeMax)
-            throw new BuildException(BuildError.InvalidInput, $"The {p_Field} is from {c_SizeMin} to {c_SizeMax} metres.", Field: p_Field);
+            throw new BuildException(BuildError.InvalidInput, $"The {p_Field} is from {c_SizeMin} to {c_SizeMax} meters.", Field: p_Field);
     }
 
     static int TerrainSize(int p_Width, int p_Length)

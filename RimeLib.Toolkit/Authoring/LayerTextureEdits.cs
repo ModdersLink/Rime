@@ -85,7 +85,7 @@ public static class LayerTextureEdits
         else if (p_Request.Size is { } s_Size)
         {
             if (s_Size is not (>= 0.01 and <= 100000))
-                throw new BuildException(BuildError.InvalidInput, "The size must be between 0.01 and 100000 metres.", Field: "size");
+                throw new BuildException(BuildError.InvalidInput, "The size must be between 0.01 and 100000 meters.", Field: "size");
 
             s_Changed = s_Surfaces.AsParallel().AsOrdered().Where(p_S => p_S.Reads.Any(p_R => IsRequested(p_Request, p_R)))
                 .Select(p_S => Generate(p_Codec, s_Database, p_S, Resize(p_S, Edits(p_S), p_Request, s_Size), p_Output)).ToList();
