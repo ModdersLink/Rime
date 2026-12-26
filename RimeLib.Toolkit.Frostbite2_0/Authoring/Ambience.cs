@@ -24,6 +24,7 @@ public static class Ambience
 
     const string c_Sand = "fx/ambient/generic/wind/sand/fx_generic_sandmist_01_";
     const string c_Fire = "fx/ambient/generic/firesmoke/fire/generic/";
+    const string c_FarFire = "fx/ambient/generic/firesmoke/fire/background/fx_amb_generic_fire_background_";
     const string c_Smoke = "fx/ambient/generic/firesmoke/smoke/smokepillars/";
     const string c_Litter = "fx/ambient/generic/debris/flyingtrash/";
     // Spread over 20 m with a tenth of the opacity. The game's soft mist is a dense white cloud of 4 m that glares on a dark level.
@@ -49,6 +50,24 @@ public static class Ambience
             c_Smoke + "background/fx_amb_generic_background_smokepillar_l_01"],
     };
 
+    static readonly (float Reach, string Effect)[] s_Smoke =
+    [
+        (10, c_Smoke + "generic/fx_dark_smoke_01_m"), (140, c_Smoke + "generic/fx_dark_smoke_01_l"), (180, c_Smoke + "background/fx_amb_generic_background_smokepillar_s_01"),
+        (600, c_Smoke + "background/fx_amb_generic_background_smokepillar_m_01"), (1600, c_Smoke + "background/fx_amb_generic_background_smokepillar_l_01"),
+    ];
+
+    /// <summary>The effects of the kinds of which the sizes are far apart, with the largest size of a puff in metres times its seconds.</summary>
+    static readonly Dictionary<EffectKind, (float Reach, string Effect)[]> s_ByReach = new()
+    {
+        [EffectKind.Smoke] = s_Smoke,
+        [EffectKind.SmokeColumn] = s_Smoke,
+        [EffectKind.Fire] =
+        [
+            (3, c_Fire + "fx_amb_generic_fire_s_01"), (30, c_Fire + "fx_amb_generic_fire_m_01"), (96, c_Fire + "fx_amb_generic_fire_l_01"),
+            (200, c_FarFire + "s_01"), (600, c_FarFire + "m_01"), (1600, c_FarFire + "l_01"),
+        ],
+    };
+
     const string c_Coast = "sound/levels/mp18/ambients/mp18_ambients_irancoast_";
     const string c_CoastFar = "sound/levels/mp18/ambients/mp18_bigworld_coastal_01";
     const string c_WarFar = "sound/levels/mp03/ambients/mp03_bigworld_distant_war_01";
@@ -67,8 +86,15 @@ public static class Ambience
     };
 
     /// <summary>The effect of the game for one of another game. None for a kind that is not known.</summary>
-    public static string? Effect(ImportedEffect p_Effect) =>
-        p_Effect.Kind is { } s_Kind ? s_Effects[s_Kind][System.Math.Min(p_Effect.Size, s_Effects[s_Kind].Length - 1)] : null;
+    public static string? Effect(ImportedEffect p_Effect)
+    {
+        if (p_Effect.Kind is not { } s_Kind)
+            return null;
+
+        return p_Effect.Reach is { } s_Reach && s_ByReach.TryGetValue(s_Kind, out var s_Choices)
+            ? s_Choices.MinBy(p_E => System.Math.Max(p_E.Reach / s_Reach, s_Reach / p_E.Reach)).Effect
+            : s_Effects[s_Kind][System.Math.Min(p_Effect.Size, s_Effects[s_Kind].Length - 1)];
+    }
 
     /// <param name="p_Reference">Finds the primary instance of a partition of the game.</param>
     public static IEnumerable<LevelPlacement> Place(ImportedLevel p_Level, string p_Folder, BundleBuilder p_Bundle, Func<string, (GUID Partition, GUID Instance)> p_Reference, TextWriter p_Log)

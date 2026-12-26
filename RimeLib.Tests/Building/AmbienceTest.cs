@@ -1,9 +1,12 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Numerics;
 using fb;
 using RimeLib.Frostbite.Core;
+using RimeLib.Serialization.Frostbite1_5;
+using RimeLib.Tests.Frostbite1_5;
 using RimeLib.Toolkit.Authoring;
 using RimeLib.Toolkit.Frostbite1_5;
 using RimeLib.Toolkit.Frostbite2_0.Authoring;
@@ -31,6 +34,48 @@ public class AmbienceTest
         Assert.Equal((p_Kind, p_Size, new Vector3(1, 2, 3)), (s_Effect.Kind, s_Effect.Size, s_Effect.At));
         Assert.Equal(0.5f, s_Effect.Turn, 5);
         Assert.Equal(p_Expected, Ambience.Effect(s_Effect));
+    }
+
+    [Theory]
+    // Puffs of 1.5 m that last 3 s, beside the first station of a level.
+    [InlineData("fx_amb_mp04_smokepillarsoft_s", 4.5f, "smoke/smokepillars/generic/fx_dark_smoke_01_m")]
+    // The same size in the name, but puffs of 7 and of 45 m.
+    [InlineData("fx_amb_mp12_smokepillarsoft_xl", 56f, "smoke/smokepillars/generic/fx_dark_smoke_01_l")]
+    [InlineData("fx_amb_mp2_citydistant_smokepillar_xl", 720f, "smoke/smokepillars/background/fx_amb_generic_background_smokepillar_m_01")]
+    [InlineData("fx_amb_mp09_fire_s", 15f, "fire/generic/fx_amb_generic_fire_m_01")]
+    [InlineData("fx_amb_mp01_fire_xxl_city", 1200f, "fire/background/fx_amb_generic_fire_background_l_01")]
+    // It has no flames.
+    [InlineData("fx_amb_mp01_fire_smokedrift_m", 40f, "smoke/smokepillars/generic/fx_dark_smoke_01_l")]
+    public void SmokeAndFireAreAsLargeAsTheirPuffs(string p_Name, float p_Reach, string p_Expected) =>
+        Assert.Equal("fx/ambient/generic/firesmoke/" + p_Expected, Ambience.Effect(AmbienceReader.Effect("1", p_Name, Matrix4x4.Identity) with { Reach = p_Reach }));
+
+    [Fact]
+    public void TheReachIsTheLargestPuffTimesItsSeconds()
+    {
+        var s_File = new DbxTest.Writer();
+        s_File.Open("partition", ("guid", "P"), ("primaryInstance", "A"));
+        void Instance(string p_Id, string p_Type, params (string Name, float[] Values)[] p_Fields)
+        {
+            s_File.Open("instance", ("guid", p_Id), ("type", p_Type));
+            foreach (var (s_Name, s_Values) in p_Fields)
+                s_File.Numbers("field", s_Values.SelectMany(p_V => BitConverter.GetBytes(BitConverter.SingleToInt32Bits(p_V)).Reverse()).ToArray(), 4, ("name", s_Name));
+            if (p_Type == "UpdateSizeData")
+            {
+                s_File.Open("field", ("name", "Pre"), ("ref", "C"));
+                s_File.Close();
+            }
+
+            s_File.Close();
+        }
+
+        Instance("A", "UpdateAgeData", ("Lifetime", [6]));
+        Instance("S", "SpawnSizeData", ("Size", [8]));
+        Instance("U", "UpdateSizeData");
+        // The puff grows to half its size.
+        Instance("C", "PolynomialData", ("Coefficients", [0, 0, 1, 0]), ("ScaleValue", [0.5f]), ("MaxClamp", [1]));
+        s_File.Close();
+
+        Assert.Equal(24, AmbienceReader.Reach(new DbxPartition("a", s_File.ToArray())), 3);
     }
 
     [Theory]

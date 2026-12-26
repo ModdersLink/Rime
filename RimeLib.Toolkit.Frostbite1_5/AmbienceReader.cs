@@ -18,7 +18,7 @@ public static class AmbienceReader
     private static readonly (string Word, EffectKind Kind)[] s_Effects =
     [
         ("smokepillar", EffectKind.SmokeColumn), ("sandmist", EffectKind.Dust), ("dust", EffectKind.Dust), ("ember", EffectKind.Embers), ("debris", EffectKind.Litter), ("debirs", EffectKind.Litter), ("burningash", EffectKind.Embers), ("snowstorm", EffectKind.Snow), ("frosty", EffectKind.Snow),
-        ("paper", EffectKind.Litter), ("trash", EffectKind.Litter), ("pieces_all", EffectKind.Litter), ("bags_all", EffectKind.Litter), ("leaves", EffectKind.Leaves), ("leaf", EffectKind.Leaves), ("fire", EffectKind.Fire),
+        ("paper", EffectKind.Litter), ("trash", EffectKind.Litter), ("pieces_all", EffectKind.Litter), ("bags_all", EffectKind.Litter), ("leaves", EffectKind.Leaves), ("leaf", EffectKind.Leaves), ("smokedrift", EffectKind.Smoke), ("fire", EffectKind.Fire),
         ("groundsmoke", EffectKind.GroundSmoke), ("smoke", EffectKind.Smoke), ("sand", EffectKind.Dust), ("mist", EffectKind.Mist), ("fog", EffectKind.Mist),
     ];
 
@@ -38,6 +38,9 @@ public static class AmbienceReader
         var s_Objects = p_Level.Partition.Instances;
         // A sequence plays the parts of an event one after another, and starts gusts of wind now and then.
         var s_Played = s_Objects.Where(p_O => p_O.Type == "SequenceData").SelectMany(p_O => p_O.References("Targets")).Select(p_R => DbxPartition.Split(p_R).Id).ToHashSet();
+        var s_Reaches = new Dictionary<string, float?>();
+        float? ReachOf(string p_Name) => s_Reaches.TryGetValue(p_Name, out var s_Reach) ? s_Reach : s_Reaches[p_Name] = Reach(p_Content, p_Level.Partition.Name, p_Name);
+
         var s_Effects =
             from s_Object in s_Objects
             let s_Reference = s_Object.Type switch
@@ -51,7 +54,7 @@ public static class AmbienceReader
             where s_Name?.StartsWith("fx/", StringComparison.Ordinal) == true && s_Name.Contains(c_Ambient)
             let s_Effect = Effect(s_Object.Id, s_Name[(s_Name.LastIndexOf('/') + 1)..], s_Object.Transform())
             where !s_Played.Contains(s_Object.Id) || !IsOfBlast(s_Effect.Kind)
-            select s_Effect;
+            select s_Effect with { Reach = ReachOf(s_Name) };
 
         var s_Sounds =
             from s_Area in s_Objects
@@ -68,6 +71,38 @@ public static class AmbienceReader
     {
         var s_Size = p_Name.Split('_').Select(p_Part => Array.IndexOf(s_Sizes, p_Part)).Where(p_S => p_S >= 0).DefaultIfEmpty(1).Last();
         return new ImportedEffect(p_Id, p_Name, Kind(s_Effects, p_Name), s_Size, p_Transform.Translation, (float)StableMath.Atan2(p_Transform.M31, p_Transform.M33));
+    }
+
+    /// <summary>The reach of the emitter of an effect that reaches farthest. The size in its name says little: the same one is used for puffs of 7 and of 45 m.</summary>
+    private static float? Reach(GameContent p_Content, string p_Level, string p_Effect)
+    {
+        var s_Reaches =
+            from s_Entity in p_Content.Partition(p_Effect)?.Instances ?? []
+            where s_Entity.Type == "EmitterEntityData" && s_Entity.Reference("Emitter") != null
+            // The emitters are in the game once for each level.
+            let s_Name = DbxPartition.Split(s_Entity.Reference("Emitter")!).Partition ?? p_Effect
+            let s_Emitter = p_Content.Partition($"{p_Level}/{s_Name}") ?? p_Content.Partition(s_Name)
+            where s_Emitter != null
+            select Reach(s_Emitter);
+        return s_Reaches.DefaultIfEmpty().Max() is > 0 and var s_Farthest ? s_Farthest : null;
+    }
+
+    /// <summary>The largest size of a puff of an emitter times its seconds.</summary>
+    public static float Reach(DbxPartition p_Emitter)
+    {
+        DbxInstance? Processor(string p_Type) => p_Emitter.Instances.FirstOrDefault(p_I => p_I.Type == p_Type);
+        var s_Growth = Processor("UpdateSizeData")?.Reference("Pre") is { } s_Reference ? p_Emitter.Find(DbxPartition.Split(s_Reference).Id) : null;
+        return (Processor("SpawnSizeData")?.Float("Size") ?? 0) * Peak(s_Growth) * (Processor("UpdateAgeData")?.Float("Lifetime") ?? 0);
+    }
+
+    /// <summary>The highest value of a curve over the life of a puff, one without a curve.</summary>
+    private static float Peak(DbxInstance? p_Curve)
+    {
+        if (p_Curve?.Type != "PolynomialData" || p_Curve.Field("Coefficients")?.Floats() is not { Length: >= 4 } c)
+            return 1;
+
+        var s_Peak = Enumerable.Range(0, 21).Select(p_I => p_I / 20f).Max(t => ((c[0] * t + c[1]) * t + c[2]) * t + c[3]) * p_Curve.Float("ScaleValue", 1);
+        return System.Math.Clamp(s_Peak, p_Curve.Float("MinClamp"), System.Math.Max(p_Curve.Float("MinClamp"), p_Curve.Float("MaxClamp", float.MaxValue)));
     }
 
     /// <summary>Whether an effect that a sequence starts is what a blast leaves for a moment, and must not play all the time.</summary>
