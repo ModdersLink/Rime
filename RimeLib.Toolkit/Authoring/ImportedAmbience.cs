@@ -5,7 +5,12 @@ namespace RimeLib.Toolkit.Authoring;
 public enum EffectKind
 {
     Dust,
+
+    /// <summary>Thin mist over a wide area.</summary>
     Mist,
+
+    /// <summary>White clouds of snow that the wind drives.</summary>
+    Snow,
     Litter,
     Leaves,
     Embers,
@@ -14,6 +19,9 @@ public enum EffectKind
 
     /// <summary>Smoke that rises high and is seen from afar.</summary>
     SmokeColumn,
+
+    /// <summary>Thin smoke that drifts over the ground in a wide area.</summary>
+    GroundSmoke,
 }
 
 /// <summary>What a place sounds like when nothing happens.</summary>

@@ -26,7 +26,10 @@ public static class Ambience
     const string c_Fire = "fx/ambient/generic/firesmoke/fire/generic/";
     const string c_Smoke = "fx/ambient/generic/firesmoke/smoke/smokepillars/";
     const string c_Litter = "fx/ambient/generic/debris/flyingtrash/";
-    const string c_Mist = "fx/ambient/generic/mist/fx_amb_mist_softmist_m";
+    // Spread over 20 m with a tenth of the opacity. The game's soft mist is a dense white cloud of 4 m that glares on a dark level.
+    const string c_Mist = "fx/ambient/levelspecific/mp_03/fx_amb_mp03_dustfog_m";
+    const string c_Snow = "fx/ambient/generic/mist/fx_amb_mist_softmist_m";
+    const string c_GroundSmoke = "fx/ambient/levelspecific/sp_03/fx_amb_sp03_dustfog_m";
     const string c_Leaves = "fx/ambient/generic/wind/vegitation/fx_tree_leafs_blowinginwind";
     const string c_BigSand = "fx/ambient/levelspecific/mp_12/fx_amb_mp12_sandmist_01_xl";
 
@@ -35,6 +38,8 @@ public static class Ambience
     {
         [EffectKind.Dust] = [c_Sand + "s", c_Sand + "m", c_Sand + "l", c_BigSand],
         [EffectKind.Mist] = [c_Mist],
+        [EffectKind.Snow] = [c_Snow],
+        [EffectKind.GroundSmoke] = [c_GroundSmoke],
         [EffectKind.Litter] = [c_Litter + "fx_amb_generic_flyingtrash_01_looping", c_Litter + "fx_amb_generic_flyingtrash_01_looping", c_Litter + "fx_amb_generic_flyingtrash_l_01_looping"],
         [EffectKind.Leaves] = [c_Leaves, c_Leaves, c_Leaves + "_l"],
         [EffectKind.Embers] = [c_Fire + "fx_amb_generic_embers_s_01", c_Fire + "fx_amb_generic_embers_m_01", c_Fire + "fx_amb_generic_embers_l_01"],

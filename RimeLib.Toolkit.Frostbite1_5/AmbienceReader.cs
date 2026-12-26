@@ -17,9 +17,9 @@ public static class AmbienceReader
     /// <summary>The first word that is in the name counts.</summary>
     private static readonly (string Word, EffectKind Kind)[] s_Effects =
     [
-        ("smokepillar", EffectKind.SmokeColumn), ("sandmist", EffectKind.Dust), ("dust", EffectKind.Dust), ("ember", EffectKind.Embers), ("debris", EffectKind.Litter), ("debirs", EffectKind.Litter), ("burningash", EffectKind.Embers), ("snowstorm", EffectKind.Mist),
+        ("smokepillar", EffectKind.SmokeColumn), ("sandmist", EffectKind.Dust), ("dust", EffectKind.Dust), ("ember", EffectKind.Embers), ("debris", EffectKind.Litter), ("debirs", EffectKind.Litter), ("burningash", EffectKind.Embers), ("snowstorm", EffectKind.Snow), ("frosty", EffectKind.Snow),
         ("paper", EffectKind.Litter), ("trash", EffectKind.Litter), ("pieces_all", EffectKind.Litter), ("bags_all", EffectKind.Litter), ("leaves", EffectKind.Leaves), ("leaf", EffectKind.Leaves), ("fire", EffectKind.Fire),
-        ("smoke", EffectKind.Smoke), ("sand", EffectKind.Dust), ("mist", EffectKind.Mist), ("fog", EffectKind.Mist),
+        ("groundsmoke", EffectKind.GroundSmoke), ("smoke", EffectKind.Smoke), ("sand", EffectKind.Dust), ("mist", EffectKind.Mist), ("fog", EffectKind.Mist),
     ];
 
     private static readonly (string Word, SoundscapeKind Kind)[] s_Sounds =
@@ -36,6 +36,8 @@ public static class AmbienceReader
     public static ImportedAmbience Read(GameContent p_Content, DbxInstance p_Level)
     {
         var s_Objects = p_Level.Partition.Instances;
+        // A sequence plays the parts of an event one after another, and starts gusts of wind now and then.
+        var s_Played = s_Objects.Where(p_O => p_O.Type == "SequenceData").SelectMany(p_O => p_O.References("Targets")).Select(p_R => DbxPartition.Split(p_R).Id).ToHashSet();
         var s_Effects =
             from s_Object in s_Objects
             let s_Reference = s_Object.Type switch
@@ -47,7 +49,9 @@ public static class AmbienceReader
             where s_Reference != null
             let s_Name = DbxPartition.Split(s_Reference).Partition?.ToLowerInvariant()
             where s_Name?.StartsWith("fx/", StringComparison.Ordinal) == true && s_Name.Contains(c_Ambient)
-            select Effect(s_Object.Id, s_Name[(s_Name.LastIndexOf('/') + 1)..], s_Object.Transform());
+            let s_Effect = Effect(s_Object.Id, s_Name[(s_Name.LastIndexOf('/') + 1)..], s_Object.Transform())
+            where !s_Played.Contains(s_Object.Id) || !IsOfBlast(s_Effect.Kind)
+            select s_Effect;
 
         var s_Sounds =
             from s_Area in s_Objects
@@ -65,6 +69,9 @@ public static class AmbienceReader
         var s_Size = p_Name.Split('_').Select(p_Part => Array.IndexOf(s_Sizes, p_Part)).Where(p_S => p_S >= 0).DefaultIfEmpty(1).Last();
         return new ImportedEffect(p_Id, p_Name, Kind(s_Effects, p_Name), s_Size, p_Transform.Translation, (float)StableMath.Atan2(p_Transform.M31, p_Transform.M33));
     }
+
+    /// <summary>Whether an effect that a sequence starts is what a blast leaves for a moment, and must not play all the time.</summary>
+    public static bool IsOfBlast(EffectKind? p_Kind) => p_Kind is EffectKind.Smoke or EffectKind.GroundSmoke;
 
     public static SoundscapeKind? Sound(string p_Name) => Kind(s_Sounds, p_Name);
 

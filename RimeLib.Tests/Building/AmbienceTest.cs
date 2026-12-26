@@ -18,7 +18,10 @@ public class AmbienceTest
     [InlineData("fx_amb_mp06_smokepillardense_xxl", EffectKind.SmokeColumn, 4, "fx/ambient/generic/firesmoke/smoke/smokepillars/background/fx_amb_generic_background_smokepillar_l_01")]
     [InlineData("fx_ambwar_mp06_heavyfire_l_01", EffectKind.Fire, 2, "fx/ambient/generic/firesmoke/fire/generic/fx_amb_generic_fire_l_01")]
     [InlineData("fx_amb_mp06_debris_flying_area_m", EffectKind.Litter, 1, "fx/ambient/generic/debris/flyingtrash/fx_amb_generic_flyingtrash_01_looping")]
-    [InlineData("fx_amb_mp07_snowstorm_xl", EffectKind.Mist, 3, "fx/ambient/generic/mist/fx_amb_mist_softmist_m")]
+    [InlineData("fx_amb_mp07_snowstorm_xl", EffectKind.Snow, 3, "fx/ambient/generic/mist/fx_amb_mist_softmist_m")]
+    [InlineData("fx_amb_mp12_frostymist_area_m", EffectKind.Snow, 1, "fx/ambient/generic/mist/fx_amb_mist_softmist_m")]
+    [InlineData("fx_amb_nam_mp03_groundmist_area_m", EffectKind.Mist, 1, "fx/ambient/levelspecific/mp_03/fx_amb_mp03_dustfog_m")]
+    [InlineData("fx_amb_sp5_groundsmoke_xl", EffectKind.GroundSmoke, 3, "fx/ambient/levelspecific/sp_03/fx_amb_sp03_dustfog_m")]
     [InlineData("fx_amb_mp04_debirs_area_m", EffectKind.Litter, 1, "fx/ambient/generic/debris/flyingtrash/fx_amb_generic_flyingtrash_01_looping")]
     [InlineData("fx_ambwar_mp05_cruisebattery", null, 1, null)]
     public void ReadsTheKindAndTheSizeOfAnEffectFromItsName(string p_Name, EffectKind? p_Kind, int p_Size, string? p_Expected)
@@ -29,6 +32,13 @@ public class AmbienceTest
         Assert.Equal(0.5f, s_Effect.Turn, 5);
         Assert.Equal(p_Expected, Ambience.Effect(s_Effect));
     }
+
+    [Theory]
+    [InlineData("fx_ambwar_mp05_cruisebattery_groundsmoke", true)]
+    [InlineData("fx_amb_mp12_snowstorm_l", false)]
+    [InlineData("fx_amb_mp04_heavyfire_l", false)]
+    public void SmokeThatASequenceStartsIsOfABlast(string p_Name, bool p_Expected) =>
+        Assert.Equal(p_Expected, AmbienceReader.IsOfBlast(AmbienceReader.Effect("1", p_Name, Matrix4x4.Identity).Kind));
 
     [Theory]
     [InlineData("mp06_ambient_desert_beach_01", SoundscapeKind.Shore)]
