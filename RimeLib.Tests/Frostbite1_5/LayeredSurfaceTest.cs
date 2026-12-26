@@ -95,6 +95,14 @@ public class LayeredSurfaceTest
         return (LayeredSurface.Create(s_Pass, new PassRun(s_Pass, p_Register => s_Textures[s_Pass.Textures[p_Register]].Item2), p_Name => s_Textures[p_Name], s_Geometry, (1, Vector3.One)), s_Geometry);
     }
 
+    [Theory]
+    [InlineData("objects/barn/shaders/glass", true)]
+    [InlineData("objects/lamp/shaders/lamp_light", true)]
+    [InlineData("objects/glass_house/shaders/wall", false)]
+    [InlineData("terrains/farm/props/farm_lightning/shaders/farm_lightning", false)]
+    [InlineData("objects/lamp/shaders/LightCone", false)]
+    public void LightInTheAirIsNoGlass(string p_Shader, bool p_IsGlass) => Assert.Equal(p_IsGlass, MaterialReader.IsGlass(p_Shader));
+
     [Fact]
     public void ATextureOfMasksIsNoPicture()
     {

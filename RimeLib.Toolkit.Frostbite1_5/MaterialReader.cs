@@ -45,8 +45,11 @@ public sealed class MaterialReader(GameContent p_Content)
     /// <summary>Words of the names of the shaders that draw glass, with that of lamps.</summary>
     private static readonly string[] s_Glass = ["glass", "window", "light"];
 
+    /// <summary>Light in the air, which adds to what is behind it.</summary>
+    private static readonly string[] s_Glows = ["lightning", "lightcone"];
+
     /// <summary>Words of the names of what is only shade, light, or in the way of players.</summary>
-    private static readonly string[] s_Unseen = ["shadow", "smoke", "occluder", "inv_wall", "waterfall", "bird", "invisible", "_keep_"];
+    private static readonly string[] s_Unseen = ["shadow", "smoke", "occluder", "inv_wall", "waterfall", "bird", "invisible", "_keep_", ..s_Glows];
 
     /// <summary>Tiled textures of wear, which lie over the material itself.</summary>
     private static readonly string[] s_Overlays = ["textures/_general/dt_dirt", "textures/_general/dt_rust", "textures/_general/dt_concreteedgecracks"];
@@ -180,8 +183,7 @@ public sealed class MaterialReader(GameContent p_Content)
         var s_IsBlended = s_Pass == null || s_Pass.IsBlended;
         if (s_IsBlended)
         {
-            var s_Last = p_Shader[(p_Shader.LastIndexOf('/') + 1)..];
-            if (p_Passes.Any(p_P => p_P.IsBlended) && s_Glass.Any(p_Word => s_Last.Contains(p_Word, StringComparison.OrdinalIgnoreCase)))
+            if (p_Passes.Any(p_P => p_P.IsBlended) && IsGlass(p_Shader))
                 return new MappedMaterial(new ImportedMaterial(p_Shader, null, null, Vector3.One, false, true, true), new TexCoordMap(0, Matrix3x2.Identity));
 
             // Signs, cables and nets are blended with what is behind them, but have next to nothing that is half seen.
@@ -449,6 +451,10 @@ public sealed class MaterialReader(GameContent p_Content)
         s_Known?.Surface.Add(p_Geometry);
         return s_Known?.Material;
     }
+
+    /// <summary>Whether the last part of a shader's name is that of glass. Light in the air would be dark panes.</summary>
+    internal static bool IsGlass(string p_Shader) => !s_Glows.Any(p_Word => p_Shader.Contains(p_Word, StringComparison.OrdinalIgnoreCase)) &&
+                                                     s_Glass.Any(p_Word => p_Shader[(p_Shader.LastIndexOf('/') + 1)..].Contains(p_Word, StringComparison.OrdinalIgnoreCase));
 
     private static bool IsHidden(string p_Shader) => s_Unseen.Any(p_Word => p_Shader.Contains(p_Word, StringComparison.OrdinalIgnoreCase));
 
