@@ -19,7 +19,7 @@ public sealed class WallFile(Wall[] p_Walls)
     /// <summary>Rooms have many lamps, so each one alone is a small part.</summary>
     private const double c_SmallestShareOfLamp = 0.03;
     /// <summary>In stops.</summary>
-    private const double c_LargestError = 1.0;
+    public const double LargestError = 1.0;
     /// <summary>The errors of several holes in a room add up.</summary>
     private const double c_LargestErrorOfLamps = 0.25;
     private const ushort c_NoWall = 0xffff;
@@ -107,11 +107,12 @@ public sealed class WallFile(Wall[] p_Walls)
     }
 
     /// <summary>What two walls change more than both alone. Null if the sum is about right at all times.</summary>
-    public WallChange? EncodePair(int p_First, int p_Second, int p_Grid, Cell p_Corner, GridLight p_Before, double[] p_Change, params WallChange?[] p_Alone)
+    /// <param name="p_LargestError">In stops.</param>
+    public WallChange? EncodePair(int p_First, int p_Second, int p_Grid, Cell p_Corner, GridLight p_Before, double[] p_Change, double p_LargestError, params WallChange?[] p_Alone)
     {
         var s_Before = Numbers(p_Before);
         var s_Sum = Decode(p_Alone.OfType<WallChange>());
-        return IsWrong(s_Before, s_Sum, p_Change, c_LargestError) ? Encode(p_First, p_Second, p_Grid, p_Corner, s_Before, [.. p_Change.Zip(s_Sum, (a, b) => a - b)], c_SmallestShare) : null;
+        return IsWrong(s_Before, s_Sum, p_Change, p_LargestError) ? Encode(p_First, p_Second, p_Grid, p_Corner, s_Before, [.. p_Change.Zip(s_Sum, (a, b) => a - b)], c_SmallestShare) : null;
     }
 
     /// <summary>The light of lamps through the hole of a wall, which goes away with the lamps. Nothing if the sum is about right at all times.</summary>

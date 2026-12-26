@@ -42,11 +42,15 @@ public sealed class WallBaker(Scene p_Scene, ProbeGrid[] p_Grids, ILightBaker p_
 
         // A pair counts from 1 stop. The rest is room for the noise of both bakes
         const float c_SmallestStops = 0.7f;
-        var s_Both = BakeWalls([.. s_Pairs.Select(p_Pair => (p_Pair.A, p_Pair.B, m_Probes[p_Pair.Probe].Position))], i => s_Stops[i] > c_SmallestStops, (p_Pair, p_Grid, p_Corner, p_Before, p_Change) =>
+        Encoder EncodeWith(double p_LargestError) => (p_Pair, p_Grid, p_Corner, p_Before, p_Change) =>
         {
             var (a, b, _) = s_Pairs[p_Pair];
-            return p_File.EncodePair(a, b, p_Grid, p_Corner, p_Before, p_Change, s_ByPlace.GetValueOrDefault((a, p_Grid, p_Corner)), s_ByPlace.GetValueOrDefault((b, p_Grid, p_Corner)));
-        });
+            return p_File.EncodePair(a, b, p_Grid, p_Corner, p_Before, p_Change, p_LargestError, s_ByPlace.GetValueOrDefault((a, p_Grid, p_Corner)), s_ByPlace.GetValueOrDefault((b, p_Grid, p_Corner)));
+        };
+
+        // Half the error, because few rays are not exact
+        var s_Both = BakeWalls([.. s_Pairs.Select(p_Pair => (p_Pair.A, p_Pair.B, m_Probes[p_Pair.Probe].Position))], i => s_Stops[i] > c_SmallestStops,
+            EncodeWith(WallFile.LargestError), EncodeWith(WallFile.LargestError / 2));
         p_File.Add(s_Both);
 
         Console.WriteLine($"stored: {s_Alone.Length} changes of walls, {s_Both.Length} of {s_Both.DistinctBy(p_Change => (p_Change.First, p_Change.Second)).Count()} pairs");
@@ -56,7 +60,8 @@ public sealed class WallBaker(Scene p_Scene, ProbeGrid[] p_Grids, ILightBaker p_
 
     /// <summary>Bakes the change of each wall or pair of walls at the probes near a place.</summary>
     /// <param name="p_CanChange">Leaves out probes.</param>
-    private WallChange[] BakeWalls((int First, int Second, Vector3 Position)[] p_Walls, Func<int, bool> p_CanChange, Encoder p_Encode)
+    /// <param name="p_EncodeFewRays">Leaves out changes for which it gives null.</param>
+    private WallChange[] BakeWalls((int First, int Second, Vector3 Position)[] p_Walls, Func<int, bool> p_CanChange, Encoder p_Encode, Encoder? p_EncodeFewRays = null)
     {
         const int c_ProbesPerBlock = 1024;
         const int c_FewRays = 256;
@@ -77,10 +82,13 @@ public sealed class WallBaker(Scene p_Scene, ProbeGrid[] p_Grids, ILightBaker p_
             (int Probe, int Wall)[] s_States = [.. s_Block.AsParallel().AsOrdered().WithDegreeOfParallelism(p_Threads).SelectMany(p_Probe => FindNear(m_Probes[p_Probe].Position).Select(i => (p_Probe, i)))];
             s_Near += s_States.Length;
 
+            WallChange? Encode(Encoder p_Encoder, (int Probe, int Wall) p_State, GridLight p_Before, GridLight p_Change) =>
+                p_Encoder(p_State.Wall, m_Probes[p_State.Probe].Grid, m_Probes[p_State.Probe].Corner, p_Before, WallFile.Numbers(p_Change));
+
             // Few rays leave out most of them
-            s_States = BakeChanges(p_Walls, s_States, c_FewRays, 0.05f, (p_State, _, _) => p_State);
-            var s_Changes = BakeChanges(p_Walls, s_States, c_ManyRays, 0.2f, (p_State, p_Before, p_Change) =>
-                p_Encode(p_State.Wall, m_Probes[p_State.Probe].Grid, m_Probes[p_State.Probe].Corner, p_Before, WallFile.Numbers(p_Change)));
+            s_States = [.. BakeChanges(p_Walls, s_States, c_FewRays, 0.05f, (p_State, p_Before, p_Change) =>
+                (State: p_State, IsNeeded: p_EncodeFewRays == null || Encode(p_EncodeFewRays, p_State, p_Before, p_Change) != null)).Where(p_Few => p_Few.IsNeeded).Select(p_Few => p_Few.State)];
+            var s_Changes = BakeChanges(p_Walls, s_States, c_ManyRays, 0.2f, (p_State, p_Before, p_Change) => Encode(p_Encode, p_State, p_Before, p_Change));
             s_Changed += s_States.Length;
             s_Result.AddRange(s_Changes.OfType<WallChange>());
         }
@@ -181,7 +189,7 @@ public sealed class WallBaker(Scene p_Scene, ProbeGrid[] p_Grids, ILightBaker p_
 
         // Only rooms need pairs
         var s_Used = Enumerable.Range(0, p_Grids[0].Probes.Count).Where(i => s_Stops[i] > c_SmallestStops).ToArray();
-        var s_Pairs = new WallPairFinder(p_Scene, p_Scene.Hidden, s_Walls, p_Threads).Find(Array.ConvertAll(s_Used, i => (m_Probes[i].Position, s_Today[i])));
+        var s_Pairs = new WallPairFinder(p_Scene, s_Walls, p_Threads).Find(Array.ConvertAll(s_Used, i => (m_Probes[i].Position, s_Today[i])));
 
         Console.WriteLine($"search: {s_BakeTime:F2} s for the light with all walls gone, then {s_Clock.Elapsed.TotalSeconds - s_BakeTime:F2} s for {s_Used.Length} of {p_Grids[0].Probes.Count} probes, {s_Pairs.Length} pairs");
         return (Array.ConvertAll(s_Pairs, p_Pair => p_Pair with { Probe = s_Used[p_Pair.Probe] }), s_Stops);

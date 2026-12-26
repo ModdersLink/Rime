@@ -8,8 +8,7 @@ namespace LightBaker;
 /// Follows paths that go through all walls and notes which ones, to find the light that needs two of them gone. It leaves out the
 /// light of lamps.
 /// </summary>
-/// <param name="p_Hidden">The placements that are hidden while all walls stand.</param>
-public sealed class WallPairFinder(Scene p_Scene, HashSet<int> p_Hidden, Wall[] p_Walls, int p_Threads)
+public sealed class WallPairFinder(Scene p_Scene, Wall[] p_Walls, int p_Threads)
 {
     private const int c_Rays = 1024;
     private const int c_Bounces = 4;
@@ -80,7 +79,7 @@ public sealed class WallPairFinder(Scene p_Scene, HashSet<int> p_Hidden, Wall[] 
         var s_Result = new Dictionary<int, int>();
         foreach (var (i, s_Wall) in p_Walls.Index())
         {
-            foreach (var s_Placement in s_Wall.Gone)
+            foreach (var s_Placement in s_Wall.Gone.Except(s_Wall.Shown))
                 s_Result[s_Placement] = i;
         }
 
@@ -149,14 +148,10 @@ public sealed class WallPairFinder(Scene p_Scene, HashSet<int> p_Hidden, Wall[] 
 
         while (p_Rays.Follow(p_Origin, p_Direction, p_IsToSun, p_Number, RayWalls.Standing, out p_Hit))
         {
-            if (!p_Hidden.Contains(p_Hit.Placement))
-            {
-                if (!m_WallOfPlacement.TryGetValue(p_Hit.Placement, out var s_Wall))
-                    return true;
+            if (!m_WallOfPlacement.TryGetValue(p_Hit.Placement, out var s_Wall))
+                return true;
 
-                p_Passed.Add(s_Wall);
-            }
-
+            p_Passed.Add(s_Wall);
             p_Origin = p_Hit.Position + p_Direction * c_Step;
         }
 
