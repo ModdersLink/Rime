@@ -49,8 +49,25 @@ public class AmbienceTest
     public void SmokeAndFireAreAsLargeAsTheirPuffs(string p_Name, float p_Reach, string p_Expected) =>
         Assert.Equal("fx/ambient/generic/firesmoke/" + p_Expected, Ambience.Effect(AmbienceReader.Effect("1", p_Name, Matrix4x4.Identity) with { Reach = p_Reach }));
 
+    [Theory]
+    [InlineData(0.7f, "generic/fx_amb_generic_fire_s_01")]
+    [InlineData(3.6f, "generic/fx_amb_generic_fire_m_01")]
+    [InlineData(16f, "generic/fx_amb_generic_fire_l_01")]
+    public void AFireWithoutSmokeIsAsLargeAsItsFlames(float p_Reach, string p_Expected) =>
+        Assert.Equal("fx/ambient/generic/firesmoke/fire/" + p_Expected, Ambience.Effect(new ImportedEffect("1", "groundfire", EffectKind.Flames, 1, default, 0, p_Reach)));
+
     [Fact]
-    public void TheReachIsTheLargestPuffTimesItsSeconds()
+    public void OnlyAFireWithoutASmokeEmitterIsFlames()
+    {
+        var s_Fire = AmbienceReader.Effect("1", "fx_amb_groundfire_area_l", Matrix4x4.Identity);
+        var (s_Flames, s_Smoke) = (Emitter("levels/a/em_groundfire_fire"), Emitter("levels/a/em_groundfire_smoke"));
+        Assert.Equal((EffectKind.Flames, 24f), (AmbienceReader.Measured(s_Fire, [s_Flames]).Kind, AmbienceReader.Measured(s_Fire, [s_Flames]).Reach));
+        Assert.Equal(EffectKind.Fire, AmbienceReader.Measured(s_Fire, [s_Flames, s_Smoke]).Kind);
+        Assert.Equal(s_Fire, AmbienceReader.Measured(s_Fire, []));
+    }
+
+    /// <summary>An emitter of puffs of 8 m that grow to half their size and last six seconds.</summary>
+    private static DbxPartition Emitter(string p_Name)
     {
         var s_File = new DbxTest.Writer();
         s_File.Open("partition", ("guid", "P"), ("primaryInstance", "A"));
@@ -71,11 +88,10 @@ public class AmbienceTest
         Instance("A", "UpdateAgeData", ("Lifetime", [6]));
         Instance("S", "SpawnSizeData", ("Size", [8]));
         Instance("U", "UpdateSizeData");
-        // The puff grows to half its size.
         Instance("C", "PolynomialData", ("Coefficients", [0, 0, 1, 0]), ("ScaleValue", [0.5f]), ("MaxClamp", [1]));
         s_File.Close();
 
-        Assert.Equal(24, AmbienceReader.Reach(new DbxPartition("a", s_File.ToArray())), 3);
+        return new DbxPartition(p_Name, s_File.ToArray());
     }
 
     [Theory]

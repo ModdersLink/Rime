@@ -38,8 +38,8 @@ public static class AmbienceReader
         var s_Objects = p_Level.Partition.Instances;
         // A sequence plays the parts of an event one after another, and starts gusts of wind now and then.
         var s_Played = s_Objects.Where(p_O => p_O.Type == "SequenceData").SelectMany(p_O => p_O.References("Targets")).Select(p_R => DbxPartition.Split(p_R).Id).ToHashSet();
-        var s_Reaches = new Dictionary<string, float?>();
-        float? ReachOf(string p_Name) => s_Reaches.TryGetValue(p_Name, out var s_Reach) ? s_Reach : s_Reaches[p_Name] = Reach(p_Content, p_Level.Partition.Name, p_Name);
+        var s_Emitters = new Dictionary<string, List<DbxPartition>>();
+        List<DbxPartition> EmittersOf(string p_Name) => s_Emitters.TryGetValue(p_Name, out var s_Of) ? s_Of : s_Emitters[p_Name] = Emitters(p_Content, p_Level.Partition.Name, p_Name);
 
         var s_Effects =
             from s_Object in s_Objects
@@ -54,7 +54,7 @@ public static class AmbienceReader
             where s_Name?.StartsWith("fx/", StringComparison.Ordinal) == true && s_Name.Contains(c_Ambient)
             let s_Effect = Effect(s_Object.Id, s_Name[(s_Name.LastIndexOf('/') + 1)..], s_Object.Transform())
             where !s_Played.Contains(s_Object.Id) || !IsOfBlast(s_Effect.Kind)
-            select s_Effect with { Reach = ReachOf(s_Name) };
+            select Measured(s_Effect, EmittersOf(s_Name));
 
         var s_Sounds =
             from s_Area in s_Objects
@@ -73,18 +73,24 @@ public static class AmbienceReader
         return new ImportedEffect(p_Id, p_Name, Kind(s_Effects, p_Name), s_Size, p_Transform.Translation, (float)StableMath.Atan2(p_Transform.M31, p_Transform.M33));
     }
 
-    /// <summary>The reach of the emitter of an effect that reaches farthest. The size in its name says little: the same one is used for puffs of 7 and of 45 m.</summary>
-    private static float? Reach(GameContent p_Content, string p_Level, string p_Effect)
+    /// <summary>An effect with the reach of the emitter that reaches farthest. The size in its name says little: the same one is used for puffs of 7 and of 45 m.</summary>
+    public static ImportedEffect Measured(ImportedEffect p_Effect, IReadOnlyList<DbxPartition> p_Emitters) => p_Effect with
     {
-        var s_Reaches =
+        Reach = p_Emitters.Select(Reach).DefaultIfEmpty().Max() is > 0 and var s_Farthest ? s_Farthest : null,
+        Kind = p_Effect.Kind == EffectKind.Fire && p_Emitters.Count > 0 && !p_Emitters.Any(p_E => p_E.Name.Contains("smoke", StringComparison.OrdinalIgnoreCase)) ? EffectKind.Flames : p_Effect.Kind,
+    };
+
+    private static List<DbxPartition> Emitters(GameContent p_Content, string p_Level, string p_Effect)
+    {
+        var s_Emitters =
             from s_Entity in p_Content.Partition(p_Effect)?.Instances ?? []
             where s_Entity.Type == "EmitterEntityData" && s_Entity.Reference("Emitter") != null
             // The emitters are in the game once for each level.
             let s_Name = DbxPartition.Split(s_Entity.Reference("Emitter")!).Partition ?? p_Effect
             let s_Emitter = p_Content.Partition($"{p_Level}/{s_Name}") ?? p_Content.Partition(s_Name)
             where s_Emitter != null
-            select Reach(s_Emitter);
-        return s_Reaches.DefaultIfEmpty().Max() is > 0 and var s_Farthest ? s_Farthest : null;
+            select s_Emitter;
+        return s_Emitters.ToList();
     }
 
     /// <summary>The largest size of a puff of an emitter times its seconds.</summary>

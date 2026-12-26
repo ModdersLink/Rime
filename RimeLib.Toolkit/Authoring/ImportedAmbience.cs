@@ -15,6 +15,9 @@ public enum EffectKind
     Leaves,
     Embers,
     Fire,
+
+    /// <summary>A fire without smoke.</summary>
+    Flames,
     Smoke,
 
     /// <summary>Smoke that rises high and is seen from afar.</summary>

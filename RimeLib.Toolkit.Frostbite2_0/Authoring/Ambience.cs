@@ -45,6 +45,7 @@ public static class Ambience
         [EffectKind.Leaves] = [c_Leaves, c_Leaves, c_Leaves + "_l"],
         [EffectKind.Embers] = [c_Fire + "fx_amb_generic_embers_s_01", c_Fire + "fx_amb_generic_embers_m_01", c_Fire + "fx_amb_generic_embers_l_01"],
         [EffectKind.Fire] = [c_Fire + "fx_amb_generic_fire_s_01", c_Fire + "fx_amb_generic_fire_m_01", c_Fire + "fx_amb_generic_fire_l_01"],
+        [EffectKind.Flames] = [c_Fire + "fx_amb_generic_fire_s_01", c_Fire + "fx_amb_generic_fire_m_01", c_Fire + "fx_amb_generic_fire_l_01"],
         [EffectKind.Smoke] = [c_Smoke + "generic/fx_dark_smoke_01_m", c_Smoke + "generic/fx_dark_smoke_01_m", c_Smoke + "generic/fx_dark_smoke_01_l"],
         [EffectKind.SmokeColumn] = [c_Smoke + "background/fx_amb_generic_background_smokepillar_s_01", c_Smoke + "background/fx_amb_generic_background_smokepillar_m_01",
             c_Smoke + "background/fx_amb_generic_background_smokepillar_l_01"],
@@ -65,6 +66,12 @@ public static class Ambience
         [
             (3, c_Fire + "fx_amb_generic_fire_s_01"), (30, c_Fire + "fx_amb_generic_fire_m_01"), (96, c_Fire + "fx_amb_generic_fire_l_01"),
             (200, c_FarFire + "s_01"), (600, c_FarFire + "m_01"), (1600, c_FarFire + "l_01"),
+        ],
+        // The smoke of the same effects reaches many times farther than their flames.
+        [EffectKind.Flames] =
+        [
+            (0.85f, c_Fire + "fx_amb_generic_fire_s_01"), (2.5f, c_Fire + "fx_amb_generic_fire_m_01"), (10, c_Fire + "fx_amb_generic_fire_l_01"),
+            (30, c_FarFire + "s_01"), (75, c_FarFire + "m_01"), (240, c_FarFire + "l_01"),
         ],
     };
 
