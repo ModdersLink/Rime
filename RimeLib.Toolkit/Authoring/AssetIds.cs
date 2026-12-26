@@ -39,6 +39,10 @@ public static class AssetIds
     public static string BundleBeside(IReadOnlyList<string> p_Bundles, string p_Id) =>
         $"win32/beside_{string.Join('_', p_Bundles.Select(p_B => RimeLib.Frostbite.Utils.HashQuickLowerCase(p_B.Split('/', 2)[1]).ToString("x8")))}_{p_Id}";
 
+    /// <summary>The bundles of a level that have something, when only game modes have it. p_Target starts with the level's own bundle.</summary>
+    public static IReadOnlyList<string> Beside(IReadOnlyList<string> p_Bundles, IReadOnlyList<string> p_Target) =>
+        p_Bundles.Contains(p_Target[0], StringComparer.OrdinalIgnoreCase) ? [] : p_Bundles;
+
     /// <summary>
     /// The bundles that have a partition, of the superbundles that p_Target, the loaded bundles of a level, has it from. Empty
     /// when none of p_Target has it.

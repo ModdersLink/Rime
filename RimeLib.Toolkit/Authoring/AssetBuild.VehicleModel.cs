@@ -62,8 +62,7 @@ public static partial class AssetBuild
         RequireBuildId(p_Request.Vehicle?.Id, "vehicle", "vehicle.id");
 
         var s_Vehicle = p_Request.Vehicle!;
-        if (s_Vehicle.Parts is not { Length: > 0 } || s_Vehicle.Parts.Any(p_P => p_P.Number < 0 || !p_P.IsKept && (p_P.Objects is not { Length: > 0 } ||
-                p_P.Origin is not { Length: 3 }) || p_P.Place is not { Length: 12 } && (p_P.IsKept || p_P.Place != null)) || s_Vehicle.Parts.DistinctBy(p_P => p_P.Number).Count() != s_Vehicle.Parts.Length)
+        if (s_Vehicle.Parts is not { Length: > 0 } || !s_Vehicle.Parts.All(IsComplete) || s_Vehicle.Parts.DistinctBy(p_P => p_P.Number).Count() != s_Vehicle.Parts.Length)
             throw new BuildException(BuildError.InvalidInput, "Give each part a number of its own, its objects, an origin of 3 values and a place of 12 values.", Field: "vehicle.parts");
 
         if (s_Vehicle.Parts.FirstOrDefault(p_P => p_P.Number >= c_DrawnParts) is { } s_TooMany)
@@ -89,7 +88,7 @@ public static partial class AssetBuild
 
         var s_Target = RequireMountedTarget(s_Asset, p_Mounter, s_Partitions);
         var s_Base = s_Partitions.VehicleBase(p_Mounter, s_Target, s_Vehicle.Base);
-        s_Asset = s_Asset with { Beside = Beside(s_Base.Bundles, s_Target) };
+        s_Asset = s_Asset with { Beside = s_Base.Beside };
         var s_Slots = s_Asset.Materials.Select(p_M => p_M.Name).ToArray();
         if (!p_Mounter.TryGetResource(s_Base.Physics, out var s_BaseResource))
             throw new BuildException(BuildError.DependencyMissing, $"The physics {s_Base.Physics} is not in the mounted game.", Field: "vehicle.base");
@@ -126,6 +125,15 @@ public static partial class AssetBuild
         return s_Report;
     }
 
+    static bool IsComplete(VehiclePartRequest p_Part)
+    {
+        if (p_Part.Number < 0)
+            return false;
+        if (p_Part.IsKept)
+            return p_Part.Place is { Length: 12 };
+        return p_Part.Objects is { Length: > 0 } && p_Part.Origin is { Length: 3 } && p_Part.Place is null or { Length: 12 };
+    }
+
     /// <summary>The document with the parts of the request, for a mesh without a blueprint.</summary>
     static AssetDocument VehicleAsset(AssetDocument p_Document, VehicleModelRequest p_Vehicle) => UsedMaterials(p_Document with
     {
@@ -139,10 +147,6 @@ public static partial class AssetBuild
         Connections = [],
         Brightness = p_Vehicle.IsBurnt ? c_BurntBrightness : 1
     });
-
-    /// <summary>The bundles of a level that have the stock vehicle, when only game modes have it.</summary>
-    static IReadOnlyList<string> Beside(IReadOnlyList<string> p_Bundles, AssetTarget p_Target) =>
-        p_Bundles.Contains(p_Target.Bundles[0], StringComparer.OrdinalIgnoreCase) ? [] : p_Bundles;
 
     /// <summary>The objects of a part as one part in its space.</summary>
     static MeshPart VehiclePart(AssetDocument p_Document, VehiclePartRequest p_Part)

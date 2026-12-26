@@ -110,11 +110,12 @@ public static partial class AssetBuild
             throw new BuildException(BuildError.InvalidInput, $"A collision shape refers to missing part {s_Missing.Part}.", Field: "colliders");
 
         const int c_MaxParts = 126;
-        if (p_Asset.HasMixedCollision && p_Asset.Parts.Length > c_MaxParts)
+        var s_IsMixed = p_Asset.HasMixedCollision;
+        if (s_IsMixed && p_Asset.Parts.Length > c_MaxParts)
             throw new BuildException(BuildError.InvalidInput, $"An asset of several materials can have {c_MaxParts} parts.", Field: "parts");
 
-        var s_PartMap = p_Asset.Parts.Select((p_P, i) => (p_P.Id, Part: p_Asset.HasMixedCollision ? i : 0)).ToDictionary(p_P => p_P.Id, p_P => p_P.Part);
-        var s_Materials = p_Asset.HasMixedCollision ? s_PartMaterials : [s_PartMaterials[Array.FindIndex(p_Asset.Parts, p_P => p_P.Id == s_Colliders[0].Part)]];
+        var s_PartMap = p_Asset.Parts.Index().ToDictionary(p_P => p_P.Item.Id, p_P => s_IsMixed ? p_P.Index : 0);
+        var s_Materials = s_IsMixed ? s_PartMaterials : [s_PartMaterials[Array.FindIndex(p_Asset.Parts, p_P => p_P.Id == s_Colliders[0].Part)]];
 
         var s_Model = EngineInterfaceRegistry.Create<IHavokObjectModel>(p_Engine);
         List<hkpCollisionShape> s_Shapes;
@@ -130,7 +131,7 @@ public static partial class AssetBuild
             }).ToList();
             // A part without a collider has an empty box.
             s_Bounds = s_Materials.Select((_, i) => s_Colliders.Where(p_C => s_PartMap[p_C.Part] == i).Select(Collider.Box)
-                .Aggregate((Collider.Bounds?)null, (p_A, p_B) => p_A?.Union(p_B) ?? p_B) is { } s_Box ? (s_Box.Min, s_Box.Max) : default).ToList();
+                .DefaultIfEmpty().Aggregate((p_A, p_B) => p_A.Union(p_B))).Select(p_Box => (p_Box.Min, p_Box.Max)).ToList();
             s_Data = s_Model.Write(s_Shapes, s_Bounds, s_Materials);
         }
         catch (InvalidDataException s_Error)

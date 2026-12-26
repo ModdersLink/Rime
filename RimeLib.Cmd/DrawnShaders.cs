@@ -110,7 +110,7 @@ namespace RimeLib.Cmd
         }
 
         private DataContainerBase? GetInstance(CtrRefBase p_Ref) =>
-            p_Ref.IsNull() ? null : Get(p_Ref.PartitionGuid)?.Instances.FirstOrDefault(p_I => p_I != null && p_I.InstanceId == p_Ref.InstanceId);
+            p_Ref.IsNull() ? null : Get(p_Ref.PartitionGuid)?.FindInstance(p_Ref.InstanceId);
 
         /// <summary>A partition of the bundle, or else the mounted one.</summary>
         private DatabasePartitionBase? Get(GUID p_Guid)

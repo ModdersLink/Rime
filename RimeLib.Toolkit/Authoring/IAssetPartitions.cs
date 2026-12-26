@@ -113,10 +113,10 @@ public interface IAssetPartitions : IEngineInterface
         IReadOnlyList<MaterialBinding> p_Materials, ReportDependency p_LodGroup);
 
     /// <summary>
-    /// The physics resource of a vehicle or a wreck, the LOD group of its mesh, and the bundles of the target's level that
-    /// have it. Name is the partition of its blueprint.
+    /// The physics resource of a vehicle or a wreck, the LOD group of its mesh, and the bundles for
+    /// <see cref="AssetDocument.Beside"/>. Name is the partition of its blueprint.
     /// </summary>
-    (string Physics, ReportDependency LodGroup, IReadOnlyList<string> Bundles) VehicleBase(IEngineMounter p_Mounter, AssetTarget p_Target, string p_Name);
+    (string Physics, ReportDependency LodGroup, IReadOnlyList<string> Beside) VehicleBase(IEngineMounter p_Mounter, AssetTarget p_Target, string p_Name);
 
     /// <summary>
     /// The parts of a vehicle under the numbers that they get in the own model. Their materials follow the first p_Slots ones

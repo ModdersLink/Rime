@@ -72,7 +72,7 @@ public class AssetPartitions : IAssetPartitions
             : Resolve(p_Mounter, p_Target, "lodGroup", p_Default, null, p_Reason, BuildError.DependencyMissing, null, null);
     }
 
-    public (string Physics, ReportDependency LodGroup, IReadOnlyList<string> Bundles) VehicleBase(IEngineMounter p_Mounter, AssetTarget p_Target, string p_Name)
+    public (string Physics, ReportDependency LodGroup, IReadOnlyList<string> Beside) VehicleBase(IEngineMounter p_Mounter, AssetTarget p_Target, string p_Name)
     {
         var (s_Partition, s_Entity, s_Mesh) = VehicleRecords(p_Mounter, p_Name);
         var s_Physics = Get<PhysicsEntityData>(p_Mounter, s_Entity.PhysicsData, p_Name, "physics").Instance;
@@ -83,7 +83,7 @@ public class AssetPartitions : IAssetPartitions
             throw new BuildException(BuildError.DependencyMissing, $"{p_Name} is not in the target bundles {string.Join(", ", p_Target.Bundles)}.", Field: "vehicle.base");
         return (Get<HavokAsset>(p_Mounter, s_Collision, p_Name, "collision").Instance.Name,
             LodGroup(p_Mounter, p_Target, Get<MeshLodGroup>(p_Mounter, s_Mesh.LodGroup, p_Name, "level of detail").Partition, "level of detail of the stock vehicle"),
-            s_Bundles);
+            AssetIds.Beside(s_Bundles, p_Target.Bundles));
     }
 
     // The numbers of pairs in Materials/MaterialContainer, which are the same for all levels, with their flags. The second
@@ -144,7 +144,7 @@ public class AssetPartitions : IAssetPartitions
         var s_Subsets = KeptSubset.Of(s_Model, MeshExporter.FirstLod(s_Model, p_Mounter) ?? throw MissingInVehicle(p_Name, "model"), p_Parts, p_Slots);
 
         var s_Entry = VariationOf(p_Mounter, s_Partition, s_Reference) ?? throw MissingInVehicle(p_Name, "materials");
-        var s_Materials = s_Subsets.DistinctBy(p_K => p_K.Slot).OrderBy(p_K => p_K.Slot)
+        var s_Materials = s_Subsets.DistinctBy(p_K => p_K.Material).OrderBy(p_K => p_K.Geometry.MaterialIndex)
             .Select(p_K => (s_Mesh.Materials[p_K.Material], s_Entry.Materials[p_K.Material])).ToList();
         var s_Imports = s_Materials.SelectMany(p_M => p_M.Item2.TextureParameters.Select(p_T => p_T.Value.PartitionGuid)
             .Append(p_M.Item2.MaterialVariation.PartitionGuid).Append(p_M.Item1.PartitionGuid)).OfType<GUID>().Distinct();

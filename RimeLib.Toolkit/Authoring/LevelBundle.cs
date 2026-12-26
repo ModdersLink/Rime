@@ -96,6 +96,9 @@ public static class LevelBundle
         s_Report = s_Report with { Bundles = s_Files.Length };
 
         var s_World = AddWorld(s_Bundle, p_Mounter, p_Request.World?.Placements, p_Request.Superbundle, p_Reader, p_Writer);
+        if (s_World != null)
+            s_Report = s_Report with { Partitions = s_Report.Partitions + 1 };
+
         if (s_Mode != null)
         {
             var s_Name = p_Request.Superbundle + "_mode";
@@ -121,7 +124,7 @@ public static class LevelBundle
         }
 
         s_Sb.WithBundle(s_Bundle.Build());
-        s_Report = s_Report with { World = s_World, Partitions = s_Report.Partitions + (s_World?.Parts.Count > 0 ? 1 : 0) };
+        s_Report = s_Report with { World = s_World };
 
         if (p_Request.Images is { Length: > 0 })
         {

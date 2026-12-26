@@ -8,10 +8,10 @@ namespace RimeLib.Mesh.Authoring;
 
 /// <summary>
 /// Geometry of a composite mesh of the game that an authored composite mesh also draws, in the vertex layout that its
-/// material has shaders for. Material is the index of the material in the mesh of the game, and Slot that in the authored
-/// mesh. Categories are the subset categories that draw it.
+/// material has shaders for. Material is the index of the material in the mesh of the game, and that of Geometry the one in
+/// the authored mesh. Categories are the subset categories that draw it.
 /// </summary>
-public sealed record KeptSubset(MeshSubsetModel Layout, MeshSubsetData Geometry, int Material, int Slot, IReadOnlyList<int> Categories)
+public sealed record KeptSubset(MeshSubsetModel Layout, MeshSubsetData Geometry, int Material, IReadOnlyList<int> Categories)
 {
     /// <summary>
     /// The parts of a mesh under the numbers that they get. One part can get several. The materials follow the first
@@ -60,16 +60,15 @@ public sealed record KeptSubset(MeshSubsetModel Layout, MeshSubsetData Geometry,
 
             var s_Attributes = s_Subset.Attributes.ToDictionary(p_A => p_A.Key, p_A => s_Vertices.Select(p_V => p_A.Value[p_V.Vertex]).ToArray());
             s_Attributes[VertexUsage.BoneIndices] = s_Vertices.Select(p_V => new Vector4(p_V.Number)).ToArray();
-            var s_Slot = p_FirstSlot + s_Materials.IndexOf(s_Material);
             s_Kept.Add(new KeptSubset(s_Layout, new MeshSubsetData
             {
                 MaterialName = s_Subset.MaterialName,
-                MaterialIndex = (uint)s_Slot,
+                MaterialIndex = (uint)(p_FirstSlot + s_Materials.IndexOf(s_Material)),
                 VertexCount = s_Vertices.Count,
                 Primitive = MeshPrimitive.TriangleList,
                 Attributes = s_Attributes,
                 Indices = s_Indices.ToArray()
-            }, s_Material, s_Slot, Enumerable.Range(0, p_Model.Lods[0].CategorySubsetIndices.Count)
+            }, s_Material, Enumerable.Range(0, p_Model.Lods[0].CategorySubsetIndices.Count)
                 .Where(p_Category => Array.IndexOf(p_Model.Lods[0].CategorySubsetIndices[p_Category], (byte)i) >= 0).ToList()));
         }
 

@@ -43,7 +43,7 @@ public static partial class AssetBuild
 
         var s_Target = RequireMountedTarget(s_Asset, p_Mounter, p_Partitions);
         var s_Base = p_Partitions.VehicleBase(p_Mounter, s_Target, p_Vehicle.Base);
-        s_Asset = s_Asset with { Beside = Beside(s_Base.Bundles, s_Target) };
+        s_Asset = s_Asset with { Beside = s_Base.Beside };
 
         var s_Joints = Enumerable.Range(0, s_Track.Joints).ToArray();
         var s_Input = new MeshInput(s_Asset.MeshName, s_Asset.Parts, s_Asset.Materials.Select(p_M => p_M.Name).ToArray(), MeshKind.Skinned,

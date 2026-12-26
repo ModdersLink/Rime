@@ -90,7 +90,7 @@ public sealed class SeatPoseBuilder : ISeatPoseBuilder
         var s_Place = new float[3];
         Vector3.Transform(-new Vector3(s_Way), s_Turn * s_Back).CopyTo(s_Place);
 
-        var s_Joints = s_Values.Select(p_G => p_G.Key).Except(["AITrajectory", "Connect", "ConnectEnd"])
+        var s_Joints = s_Values.Select(p_G => p_G.Key).Except(SeatPoseWriter.s_PlaceJoints)
             .Select(p_Joint => (Name: p_Joint, Joint: new StockSeatJoint(Of(p_Joint, ClipChannelKind.Rotation, 4), Of(p_Joint, ClipChannelKind.Translation, 3))))
             .Where(p_J => p_J.Joint.Turn != null || p_J.Joint.Place != null).ToDictionary(p_J => p_J.Name, p_J => p_J.Joint);
 
@@ -114,7 +114,7 @@ public sealed class SeatPoseBuilder : ISeatPoseBuilder
 sealed class SeatPoseWriter(List<AntObject> p_Static, Dictionary<uint, AntObject> p_ById) : AnimationSetWriter
 {
     /// <summary>The joints that place the soldier in the vehicle.</summary>
-    static readonly string[] s_PlaceJoints = ["AITrajectory", "Connect", "ConnectEnd"];
+    internal static readonly string[] s_PlaceJoints = ["AITrajectory", "Connect", "ConnectEnd"];
 
     public byte[] Write(IReadOnlyList<SeatPose> p_Poses)
     {
@@ -186,7 +186,7 @@ sealed class SeatPoseWriter(List<AntObject> p_Static, Dictionary<uint, AntObject
 
             // The game blends the four numbers of two keys, so both keys need the same sign.
             for (var i = 0; i < s_Values.Length && s_Frames.Count > 0; i++)
-                s_Values[i] = Near(s_Values[i], s_Frames[^1][i], s_Channels[i].Kind);
+                s_Values[i] = WeaponMotionBuilder.Near(s_Values[i], s_Frames[^1][i], s_Channels[i].Kind);
 
             s_Frames.Add(s_Values);
         }
@@ -238,12 +238,8 @@ sealed class SeatPoseWriter(List<AntObject> p_Static, Dictionary<uint, AntObject
         if (s_Whole == p_Frame)
             return s_Value;
 
-        var s_Next = Near(WeaponMotionBuilder.Sample(p_Motion.Samples, p_Motion.SampleAt(s_Joint, s_Whole + 1), p_Channel.Kind), s_Value, p_Channel.Kind);
+        var s_Next = WeaponMotionBuilder.Near(WeaponMotionBuilder.Sample(p_Motion.Samples, p_Motion.SampleAt(s_Joint, s_Whole + 1), p_Channel.Kind), s_Value, p_Channel.Kind);
         var s_Between = Vector4.Lerp(s_Value, s_Next, p_Frame - s_Whole);
         return p_Channel.Kind == ClipChannelKind.Rotation ? Vector4.Normalize(s_Between) : s_Between;
     }
-
-    /// <summary>The value, or for a rotation its negative when that is closer to the other one.</summary>
-    static Vector4 Near(Vector4 p_Value, Vector4 p_Other, ClipChannelKind p_Kind) =>
-        p_Kind == ClipChannelKind.Rotation && Vector4.Dot(p_Value, p_Other) < 0 ? -p_Value : p_Value;
 }

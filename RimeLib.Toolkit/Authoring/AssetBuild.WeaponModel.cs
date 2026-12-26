@@ -77,7 +77,7 @@ public static partial class AssetBuild
 
         var s_Report = new BuildReport("build_weapon_model", s_Asset.Id, s_Asset.Name, s_Target)
         {
-            WeaponModel = new WeaponModelSummary(AssetIds.Bundle(s_Asset.Id), s_Reference, s_Held ? UsedJoints(s_Asset.Parts, s_Names, s_Skeleton.Root) : [], s_Place)
+            WeaponModel = new WeaponModelSummary(AssetIds.Bundle(s_Asset), s_Reference, s_Held ? UsedJoints(s_Asset.Parts, s_Names, s_Skeleton.Root) : [], s_Place)
         };
         Write(s_Report, s_Asset, p_Mounter, s_Partitions, s_Mesh, s_Materials, s_LodGroup, [], [s_Partition], p_Output);
         return s_Report;

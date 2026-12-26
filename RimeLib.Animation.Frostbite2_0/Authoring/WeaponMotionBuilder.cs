@@ -411,16 +411,17 @@ public partial class WeaponMotionBuilder : AnimationSetWriter, IWeaponMotionBuil
 
             // The engine blends the four numbers of two keys, so both keys need the same sign.
             for (var i = 0; i < s_Values.Length && s_Key > 0; i++)
-            {
-                if (p_Channels[i].Channel.Kind == ClipChannelKind.Rotation && Vector4.Dot(s_Values[i], s_Frames[^1][i]) < 0)
-                    s_Values[i] = -s_Values[i];
-            }
+                s_Values[i] = Near(s_Values[i], s_Frames[^1][i], p_Channels[i].Channel.Kind);
 
             s_Frames.Add(s_Values);
         }
 
         return s_Frames;
     }
+
+    /// <summary>The value, or for a rotation its negative when that is closer to the other one.</summary>
+    internal static Vector4 Near(Vector4 p_Value, Vector4 p_Other, ClipChannelKind p_Kind) =>
+        p_Kind == ClipChannelKind.Rotation && Vector4.Dot(p_Value, p_Other) < 0 ? -p_Value : p_Value;
 
     /// <summary>The stored value of a joint. An additive clip rotates after the pose below it and adds to its vectors.</summary>
     static Vector4 Value(WeaponMotion p_Motion, MotionChannel p_Channel, int p_Frame, bool p_Additive)

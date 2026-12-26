@@ -63,20 +63,10 @@ public static class MeshBuilder
 
             if (s_Composite)
             {
-                var s_Lower = new Vector3(float.MaxValue);
-                var s_Upper = new Vector3(float.MinValue);
                 var s_Points = Enumerable.Range(0, s_Part.Positions.Length / 3).Select(i => Point(s_Part.Positions, i))
-                    .Concat(s_KeptPoints[p]).ToList();
-                foreach (var s_Point in s_Points)
-                {
-                    s_Lower = Vector3.Min(s_Lower, s_Point);
-                    s_Upper = Vector3.Max(s_Upper, s_Point);
-                }
-
-                if (s_Points.Count == 0)
-                    s_Lower = s_Upper = Vector3.Zero;
-                s_PartBounds.Add(new Vector4(s_Lower, 0));
-                s_PartBounds.Add(new Vector4(s_Upper, 0));
+                    .Concat(s_KeptPoints[p]).DefaultIfEmpty().ToList();
+                s_PartBounds.Add(new Vector4(s_Points.Aggregate(Vector3.Min), 0));
+                s_PartBounds.Add(new Vector4(s_Points.Aggregate(Vector3.Max), 0));
             }
 
             for (var i = 0; i < s_Part.Slots.Length; i++)
@@ -90,6 +80,13 @@ public static class MeshBuilder
         var s_PartMasks = new List<byte>();
         var s_Min = new Vector3(float.MaxValue);
         var s_Max = new Vector3(float.MinValue);
+        void Enclose(int p_Part, Vector3 p_Point)
+        {
+            var s_InModel = p_Input.Places is { } s_Places ? Vector3.Transform(p_Point, s_Places[p_Part]) : p_Point;
+            s_Min = Vector3.Min(s_Min, s_InModel);
+            s_Max = Vector3.Max(s_Max, s_InModel);
+        }
+
         var s_Subsets = new List<MeshSubsetModel>();
         var s_Geometry = new List<MeshSubsetData>();
         foreach (var s_Draw in Draws(s_Faces, p_Input, s_MaxPaletteBones))
@@ -128,9 +125,7 @@ public static class MeshBuilder
                 {
                     var s_Index = s_Part.Indices[i];
                     var s_Position = Point(s_Part.Positions, s_Index);
-                    var s_InModel = p_Input.Places is { } s_Places ? Vector3.Transform(s_Position, s_Places[s_PartIndex]) : s_Position;
-                    s_Min = Vector3.Min(s_Min, s_InModel);
-                    s_Max = Vector3.Max(s_Max, s_InModel);
+                    Enclose(s_PartIndex, s_Position);
                     s_Vertices.Add(s_Part, s_Index, s_Draw.Palette, s_Composite ? s_PartIndex : -1, p_Input.Joints, s_Position, s_Du, s_Dv);
                 }
             }
@@ -167,16 +162,14 @@ public static class MeshBuilder
             var s_Mask = new byte[s_MaskSize];
             foreach (var (s_Part, s_Point) in s_Kept.Points)
             {
-                var s_InModel = p_Input.Places is { } s_Places ? Vector3.Transform(s_Point, s_Places[s_Part]) : s_Point;
                 s_Mask[s_Part / 8] |= (byte)(1 << (s_Part % 8));
-                s_Min = Vector3.Min(s_Min, s_InModel);
-                s_Max = Vector3.Max(s_Max, s_InModel);
+                Enclose(s_Part, s_Point);
             }
 
             s_PartMasks.AddRange(s_Mask);
             s_Subsets.Add(s_Kept.Layout with
             {
-                MaterialIndex = (uint)s_Kept.Slot,
+                MaterialIndex = s_Kept.Geometry.MaterialIndex,
                 PrimitiveCount = (uint)s_Kept.Geometry.Indices.Length / 3,
                 BoneCount = checked((byte)s_Parts!.Length),
                 BoneIndices = s_Parts
