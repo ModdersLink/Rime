@@ -31,7 +31,7 @@ public sealed class ModeReader
     /// <summary>The points that a spawner belongs to. Its vehicles come when a team holds the point.</summary>
     private readonly ILookup<string, DbxInstance> m_Owners;
 
-    private readonly record struct Event(string From, string Name, string To, string Does);
+    internal readonly record struct Event(string From, string Name, string To, string Does);
 
     /// <summary>What a base of a rush is made of, by the event that ends it.</summary>
     private sealed record Stage(List<DbxInstance> Crates, DbxInstance Attackers, DbxInstance Defenders);
@@ -58,6 +58,8 @@ public sealed class ModeReader
             (Mode, Setup, Vehicles) = ("SquadDeathMatch0", Deathmatch(), Placed(IsOn).ToList());
         else
             (Mode, Setup, Vehicles) = ("ConquestSmall0", Conquest(), Placed(p_Spawn => IsOn(p_Spawn) || m_Owners.Contains(p_Spawn.Id)).ToList());
+
+        Setup.DeathAreas = DeathAreas().ToArray();
     }
 
     /// <summary>The name of the mode in the map list of the later games.</summary>
@@ -239,6 +241,36 @@ public sealed class ModeReader
     /// <summary>The areas that soldiers may not leave, in the order of the numbers in their names, which is the order they are used in.</summary>
     private IEnumerable<DbxInstance> Areas() => m_Objects.Where(p_I => p_I.Type == "CombatAreaTriggerEntityData" && Rings(p_I).Any())
         .OrderBy(p_I => int.TryParse(string.Concat(p_I.Text("Name").Where(char.IsAsciiDigit)), CultureInfo.InvariantCulture, out var s_Number) ? s_Number : int.MaxValue);
+
+    /// <summary>
+    /// Deep water has an area that kills those who stay. A minefield is a trigger that sets off damage in the same box, as is the
+    /// bottom of a gorge. The damage that a falling house does has no such trigger, and the area that keeps the attackers from the
+    /// next crates for a while asks for their team first.
+    /// </summary>
+    private IEnumerable<LevelModeDeathArea> DeathAreas()
+    {
+        var s_Triggers = m_Objects.Where(p_I => p_I.Type == "AreaTriggerEntityData" && p_I.Bool("Enabled")).Select(p_I => p_I.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return m_Objects.Where(p_I => p_I.Bool("Enabled")).SelectMany(p_I => p_I.Type switch
+        {
+            "DeathAreaTriggerEntityData" => m_Content.FollowAll(p_I, "Geometry").Select(p_G => Box(p_G, p_I.Float("TimeToReturn"), p_I.Float("Damage"))),
+            "DamageAreaTriggerEntityData" when p_I.Bool("DamageSoldiers") && m_In[p_I.Id].Any(p_E => HurtsAll(p_E, s_Triggers)) => [Box(m_Content.Follow(p_I, "Area"), 0, p_I.Float("DamagePerSecond"))],
+            _ => [],
+        }).OfType<LevelModeDeathArea>();
+    }
+
+    /// <summary>Whether an event hurts everyone who enters one of the triggers.</summary>
+    internal static bool HurtsAll(Event p_Event, IReadOnlySet<string> p_Triggers) => p_Event is { Name: "OnEnter", Does: "DamageArea" } && p_Triggers.Contains(p_Event.From);
+
+    /// <summary>The extents of a box are the lengths of its sides. None for another shape.</summary>
+    internal static LevelModeDeathArea? Box(DbxInstance? p_Box, double p_Seconds, double p_Damage)
+    {
+        if (p_Box?.Type != "AabbGeometryEntityData" || p_Box.Field("Extents")?.Floats() is not [var x, var y, var z, ..])
+            return null;
+
+        var s_Transform = p_Box.Transform();
+        double[] At(float p_X, float p_Z) => Vector3.Transform(new Vector3(p_X * x / 2, 0, p_Z * z / 2), s_Transform) is var s_At ? [s_At.X, s_At.Z] : [];
+        return new LevelModeDeathArea([At(-1, -1), At(1, -1), At(1, 1), At(-1, 1)], s_Transform.Translation.Y - y / 2, s_Transform.Translation.Y + y / 2, p_Seconds, p_Damage);
+    }
 
     /// <summary>The corners of each part of an area: a ring of objects of which each names the next.</summary>
     private IEnumerable<double[][]> Rings(DbxInstance p_Area)

@@ -24,6 +24,9 @@ public sealed class LevelModeSetup
     /// <summary>The steps of a rush, in the order they are played.</summary>
     public LevelModeStage[] Stages { get; init; } = [];
 
+    /// <summary>Where a soldier dies who stays, e.g. in deep water or in a minefield.</summary>
+    public LevelModeDeathArea[] DeathAreas { get; set; } = [];
+
     /// <summary>The tickets of each team, or the lives of the attackers of a rush.</summary>
     public int Tickets { get; init; }
 
@@ -105,6 +108,7 @@ public sealed class LevelModeSetup
         var s_Groups = new[] { Area }
             .Concat(Bases.Concat(Flags).SelectMany(p_Base => new[] { [p_Base.At], p_Base.Spawns }))
             .Concat(Bases.SelectMany(p_Base => p_Base.Areas))
+            .Concat(DeathAreas.Select(p_Area => p_Area.Corners))
             .Concat(Zones.SelectMany(p_Zone => new[] { p_Zone.Corners, p_Zone.Spawns }))
             .Concat(Stages.SelectMany(p_Stage => new[] { p_Stage.Stations, p_Stage.Attackers, p_Stage.Defenders }.Concat(p_Stage.AttackerAreas).Concat(p_Stage.DefenderAreas)));
 
@@ -246,6 +250,13 @@ public sealed class LevelModeZone
 {
     public double[][] Corners { get; set; } = [];
     public double[][] Spawns { get; set; } = [];
+}
+
+/// <param name="Corners">Its corners from above, by x and z.</param>
+/// <param name="Seconds">How long a soldier can be in it before he takes the damage. He takes it again after as long.</param>
+public sealed record LevelModeDeathArea(double[][] Corners, double Bottom, double Top, double Seconds, double Damage)
+{
+    public bool Has(double p_X, double p_Height, double p_Z) => p_Height > Bottom && p_Height <= Top && LevelModeSetup.IsInside(Corners, p_X, p_Z);
 }
 
 public sealed class LevelModeStage

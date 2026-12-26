@@ -53,8 +53,21 @@ public class LevelModes : ILevelModes
         // An imported level plays on the unchanged game, and no editor opens it.
         var s_Map = new Map(p_Map, p_World, p_Mode, p_Ground, p_Open) { IsPlain = p_Setup != null };
         s_Mode.Build(s_Map, s_Setup);
+        DeathAreas(s_Map, s_Setup);
 
         return s_Map.Finish();
+    }
+
+    static void DeathAreas(Map p_Map, LevelModeSetup p_Setup)
+    {
+        foreach (var (i, s_Area) in p_Setup.DeathAreas.Index())
+        {
+            var s_Trigger = p_Map.Add($"death area {i + 1}", new DeathAreaTriggerEntityData
+            {
+                Transform = LevelComposer.Identity(), Enabled = true, TimeToReturn = (float)s_Area.Seconds, Damage = (float)s_Area.Damage,
+            });
+            p_Map.Link(s_Trigger, Id("Geometry"), p_Map.Volume($"death area {i + 1} volume", s_Area.Corners, s_Area.Bottom, s_Area.Top));
+        }
     }
 
     static void Conquest(Map p_Map, LevelModeSetup p_Setup, string p_Teams)
@@ -321,6 +334,14 @@ public class LevelModes : ILevelModes
             Points = [..p_Corners.Select(p_Corner => new Vec3 { x = (float)p_Corner[0], y = (float)(m_Ground - m_Base), z = (float)p_Corner[1] })],
             Normals = [..p_Corners.Select(_ => new Vec3 { y = 1 })],
             IsClosed = true,
+        });
+
+        public CtrRef<DataContainer> Volume(string p_Name, double[][] p_Corners, double p_Bottom, double p_Top) => Add(p_Name, new VolumeVectorShapeData
+        {
+            Points = [..p_Corners.Select(p_Corner => new Vec3 { x = (float)p_Corner[0], y = (float)p_Bottom, z = (float)p_Corner[1] })],
+            Normals = [..p_Corners.Select(_ => new Vec3 { y = 1 })],
+            IsClosed = true,
+            Height = (float)(p_Top - p_Bottom),
         });
 
         /// <remarks>

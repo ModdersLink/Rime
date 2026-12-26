@@ -50,6 +50,9 @@ public sealed class LevelSource : ILevelSource
         if (s_Mode.LaterVehicles > 0)
             p_Log.WriteLine($"Left out {s_Mode.LaterVehicles} vehicles of the later bases.");
 
+        foreach (var s_Area in s_Mode.Setup.DeathAreas)
+            p_Log.WriteLine($"Death area of {s_Area.Damage:0} after {s_Area.Seconds:0} s from {s_Area.Bottom:0.0} to {s_Area.Top:0.0} m up around {s_Area.Corners.Average(p_C => p_C[0]):0} {s_Area.Corners.Average(p_C => p_C[1]):0}");
+
         foreach (var s_Note in s_Mode.Setup.TakeAwaySpawnsOutside())
             p_Log.WriteLine(s_Note);
 

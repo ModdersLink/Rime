@@ -1,4 +1,7 @@
+using System.Collections.Generic;
 using System.Linq;
+using RimeLib.Serialization.Frostbite1_5;
+using RimeLib.Tests.Frostbite1_5;
 using RimeLib.Toolkit;
 using RimeLib.Toolkit.Authoring;
 using RimeLib.Toolkit.Frostbite1_5;
@@ -66,6 +69,34 @@ public class ModeReaderTest
         Assert.Equal([s_AtBase], s_Setup.Flags[1].Spawns);
         Assert.Equal(3, s_Notes.Count);
         Assert.StartsWith("Warning", s_Notes[2]);
+    }
+
+    [Theory]
+    [InlineData("mines", "OnEnter", "DamageArea", true)]
+    // The attackers have to wait for the next crates: a filter of teams hurts them, and the trigger only ends that.
+    [InlineData("filter", "OnImpulse", "DamageArea", false)]
+    [InlineData("mines", "OnDisabled", "Disable", false)]
+    public void OnlyATriggerThatHurtsAllMakesADeathArea(string p_From, string p_Name, string p_Does, bool p_Hurts) =>
+        Assert.Equal(p_Hurts, ModeReader.HurtsAll(new ModeReader.Event(p_From, p_Name, "area", p_Does), new HashSet<string> { "mines" }));
+
+    [Fact]
+    public void ABoxIsAsLongAsItsExtents()
+    {
+        var s_File = new DbxTest.Writer();
+        s_File.Open("partition", ("guid", "P"), ("primaryInstance", "A"));
+        s_File.Open("instance", ("guid", "A"), ("type", "Entity.AabbGeometryEntityData"));
+        // 4, 2 and 8 metres.
+        s_File.Numbers("field", [0x40, 0x80, 0, 0, 0x40, 0, 0, 0, 0x41, 0, 0, 0], 4, ("name", "Extents"));
+        s_File.Close();
+        s_File.Close();
+
+        var s_Area = ModeReader.Box(new DbxPartition("levels/a", s_File.ToArray()).Primary, 10, 100)!;
+
+        Assert.Equal([(-2, -4), (2, -4), (2, 4), (-2, 4)], s_Area.Corners.Select(p_C => (p_C[0], p_C[1])));
+        Assert.Equal((-1, 1, 10, 100), (s_Area.Bottom, s_Area.Top, s_Area.Seconds, s_Area.Damage));
+        Assert.True(s_Area.Has(1.9, 0.9, 3.9));
+        Assert.False(s_Area.Has(1.9, 1.1, 3.9));
+        Assert.False(s_Area.Has(2.1, 0, 0));
     }
 
     [Fact]
