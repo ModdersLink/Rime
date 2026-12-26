@@ -1,4 +1,5 @@
 using System.Numerics;
+using RimeLib.Math;
 
 namespace RimeLib.Toolkit.Authoring;
 
@@ -25,6 +26,38 @@ public sealed class LevelSurfaces(IReadOnlyList<ImportedModel> p_Models, IReadOn
     /// <summary>The height that something of a size and near a height stands at. There can be a gap between two boards below its middle, and it can stand on a grate.</summary>
     public double Floor(double p_X, double p_Y, double p_Z, double p_Side) =>
         new[] { (0, 0), (-1, -1), (-1, 1), (1, -1), (1, 1) }.Select(p_At => Below(p_X + p_At.Item1 * p_Side / 2, p_Y, p_Z + p_At.Item2 * p_Side / 2, true)).MinBy(p_Height => System.Math.Abs(p_Height - p_Y));
+
+    /// <summary>
+    /// Where a soldier stands who appears in the air at a place, with the height last: below it, or as close to that as nothing is
+    /// steep, he is not next to a wall, and he may be. None for a place that is not in the air.
+    /// </summary>
+    public (double X, double Z, double Y)? Landing(double p_X, double p_Y, double p_Z, Func<double, double, bool> p_IsInside)
+    {
+        const double c_InTheAir = 2, c_Farthest = 24, c_Ring = 2, c_Steep = 0.8;
+        const int c_Directions = 16, c_Around = 8;
+        var s_Height = Below(p_X, p_Y, p_Z);
+        if (p_Y - s_Height < c_InTheAir)
+            return null;
+
+        for (var s_Distance = 0.0; s_Distance <= c_Farthest; s_Distance += c_Ring)
+        {
+            foreach (var (x, z) in Circle(p_X, p_Z, s_Distance, s_Distance > 0 ? c_Directions : 1))
+            {
+                // Not on a roof, where there may be no way down.
+                var y = Below(x, p_Y, z);
+                if (y < s_Height + c_InTheAir && p_IsInside(x, z) && Circle(x, z, 1, c_Around).All(p_At => System.Math.Abs(Below(p_At.X, y + c_InTheAir, p_At.Z) - y) < c_Steep))
+                    return (x, z, y);
+            }
+        }
+
+        return (p_X, p_Z, s_Height);
+
+        static IEnumerable<(double X, double Z)> Circle(double p_X, double p_Z, double p_Radius, int p_Count) => Enumerable.Range(0, p_Count).Select(i =>
+        {
+            var (s_Sin, s_Cos) = StableMath.SinCos(2 * System.Math.PI * i / p_Count);
+            return (p_X + p_Radius * s_Cos, p_Z + p_Radius * s_Sin);
+        });
+    }
 
     /// <summary>The model of the first object that is between two places. None when one can be seen from the other, if only through leaves.</summary>
     public ImportedModel? Between(Vector3 p_From, Vector3 p_To) =>

@@ -60,6 +60,8 @@ public sealed class LevelSource : ILevelSource
             s_Flag.At[3] = s_Surfaces.Below(s_Flag.At[0], s_Flag.At[3], s_Flag.At[1]);
         foreach (var s_Station in s_Mode.Setup.Stages.SelectMany(p_S => p_S.Stations))
             s_Station[3] = s_Surfaces.Floor(s_Station[0], s_Station[3], s_Station[1], LevelSurfaces.Station);
+        foreach (var s_Note in s_Mode.Setup.PutSpawnsDown(s_Surfaces))
+            p_Log.WriteLine(s_Note);
 
         return new ImportedLevel(p_Level[(p_Level.LastIndexOf('/') + 1)..].ToUpperInvariant(), WeatherReader.Read(s_Content, s_Level, s_Materials.Texture), s_Ground,
             s_Placements.Models, s_Placements.Placements, s_Mode.Setup, s_Mode.Vehicles, AmbienceReader.Read(s_Content, s_Level),

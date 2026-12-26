@@ -42,6 +42,24 @@ public class LevelSurfacesTest
     }
 
     [Fact]
+    public void ASpawnInTheAirIsPutOnTheGroundAwayFromSteepPlaces()
+    {
+        const double c_Sky = 90;
+        // On the roof, whose edge is steep. Far from it, over the ground. On the bridge, and just above the ground.
+        double[] s_AtEdge = [101.5, 50, 0, c_Sky], s_Free = [50, 50, 90, c_Sky], s_OnBridge = [100, 50, 0, c_Deck], s_Low = [50, 50, 0, c_Ground + 1];
+        var s_Setup = new LevelModeSetup { Area = [[0, 0], [200, 0], [200, 200], [0, 200]], Stages = [new LevelModeStage { Attackers = [s_AtEdge, s_Free], Defenders = [s_OnBridge, s_Low] }] };
+
+        Assert.Equal(["Put 2 of 2 spawns of the attackers at base 1 down, from up to 80 m in the air."], s_Setup.PutSpawnsDown(Create()));
+
+        Assert.Equal([50, 50, 90, c_Ground], s_Free);
+        Assert.Equal([100, 50, 0, c_Deck], s_OnBridge);
+        Assert.Equal(c_Ground + 1, s_Low[3]);
+        var s_FromEdge = double.Hypot(s_AtEdge[0] - 101.5, s_AtEdge[1] - 50);
+        Assert.InRange(s_FromEdge, 1, 4.1);
+        Assert.Contains(s_AtEdge[3], new double[] { c_Ground, c_Roof });
+    }
+
+    [Fact]
     public void ANetHidesNothingAndAFloorDoes()
     {
         Vector3 At(float p_Height) => new(101.5f, p_Height, 50);

@@ -153,6 +153,34 @@ public sealed class LevelModeSetup
         return s_Notes;
     }
 
+    /// <summary>
+    /// Puts the spawns that hang in the air on what is below them. A game that opens the parachutes itself has some for a jump out
+    /// of an aircraft, but here a soldier falls to his death who does not open his own in time. Returns a line for each team with such spawns.
+    /// </summary>
+    public IEnumerable<string> PutSpawnsDown(LevelSurfaces p_Surfaces)
+    {
+        var s_Groups = Bases.Select((p_B, i) => ($"the base of team {i + 1}", p_B.Spawns, p_B.Areas))
+            .Concat(Flags.Select((p_F, i) => ($"flag {i + 1}", p_F.Spawns, Array.Empty<double[][]>())))
+            .Concat(Zones.Select((p_Z, i) => ($"zone {i + 1}", p_Z.Spawns, Array.Empty<double[][]>())))
+            .Concat(Stages.SelectMany((p_S, i) => new[] { ($"the attackers at base {i + 1}", p_S.Attackers, p_S.AttackerAreas), ($"the defenders at base {i + 1}", p_S.Defenders, p_S.DefenderAreas) }));
+        foreach (var (s_Name, s_Spawns, s_Own) in s_Groups)
+        {
+            double[][][] s_Areas = s_Own.Length == 0 ? [Area] : s_Own;
+            var (s_Count, s_Highest) = (0, 0.0);
+            foreach (var s_Spawn in s_Spawns.Where(p_S => p_S.Length > 3))
+            {
+                if (p_Surfaces.Landing(s_Spawn[0], s_Spawn[3], s_Spawn[1], (x, z) => s_Areas.Any(p_Area => IsInside(p_Area, x, z))) is not { } s_Place)
+                    continue;
+
+                (s_Count, s_Highest) = (s_Count + 1, System.Math.Max(s_Highest, s_Spawn[3] - s_Place.Y));
+                (s_Spawn[0], s_Spawn[1], s_Spawn[3]) = s_Place;
+            }
+
+            if (s_Count > 0)
+                yield return FormattableString.Invariant($"Put {s_Count} of {s_Spawns.Length} spawns of {s_Name} down, from up to {s_Highest:0.#} m in the air.");
+        }
+    }
+
     /// <summary>Whether a place is in an area with these corners.</summary>
     public static bool IsInside(double[][] p_Corners, double p_X, double p_Z)
     {
