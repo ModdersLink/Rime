@@ -136,7 +136,7 @@ public class AssetPartitions : IAssetPartitions
     {
         var (s_Partition, s_Entity, s_Mesh) = VehicleRecords(p_Mounter, p_Name);
         var s_Reference = MeshOf(s_Entity);
-        WeaponReferenceExporter.MountChunks(p_Mounter);
+        p_Mounter.MountChunkSuperbundles();
         if (!p_Mounter.TryGetResource(s_Mesh.Name, out var s_Resource))
             throw MissingInVehicle(p_Name, "model");
 

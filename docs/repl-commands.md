@@ -156,7 +156,7 @@ Leave this context without building. In Base, end the session.
 
 **The three games last used stay mounted.** They are the targets last selected and the whole game that `create_level` reads. Selecting another target drops the oldest of them before Rime attempts the new mount. Every `select_target` leaves any unfinished build. See [JSON requests](#json-requests-over-standard-input) for a complete example.
 
-Enter Mounted game and mount the shared superbundles, level and requested bundles.
+Enter Mounted game and mount the shared superbundles, level, requested bundles and all superbundles with chunks.
 
 - `target` (text). Inline JSON object.
 

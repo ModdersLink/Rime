@@ -74,6 +74,8 @@ namespace RimeLib.Cmd.Commands.Common
                     foreach (var s_Bundle in s_Bundles.Prepend(s_Level))
                         s_Mounter.MountBundle(s_Bundle).GetAwaiter().GetResult();
 
+                    s_Mounter.MountChunkSuperbundles();
+
                     return s_Mounter;
                 });
                 p_Context = new GameContext(s_Base, s_Id, s_Selected);

@@ -63,7 +63,7 @@ public sealed class WeaponReferenceExporter : IWeaponReferenceExporter
 
     static byte[] Model(IEngineMounter p_Mounter, View p_View, WeaponPose p_Pose, string p_WeaponMesh, List<string> p_Notes)
     {
-        MountChunks(p_Mounter);
+        p_Mounter.MountChunkSuperbundles();
 
         var s_WeaponJoints = EngineInterfaceRegistry.Create<IAssetPartitions>(EngineType.Frostbite2_0).WeaponSkeleton(p_Mounter).Joints;
         var s_SoldierJoints = AssetPartitions.Joints(Partition(p_Mounter, p_View.Skeleton).Instances.OfType<SkeletonAsset>().First());
@@ -83,21 +83,6 @@ public sealed class WeaponReferenceExporter : IWeaponReferenceExporter
             throw new BuildException(BuildError.NotFound, "The level has no data for the soldier and the weapon.");
 
         return MeshExporter.ToSkinnedModel(s_Joints, s_Meshes).WriteGLB().ToArray();
-    }
-
-    /// <summary>
-    /// Mounts the superbundles that hold only chunks (win32/chunks0, win32/xp1chunks). The first LODs of the
-    /// soldier and of third-person weapons are in them, and a level target does not mount them.
-    /// </summary>
-    internal static void MountChunks(IEngineMounter p_Mounter)
-    {
-        var s_Chunks = p_Mounter.GetAvailableSuperbundles()
-            .Where(p_Name => p_Name.Split('/')[^1].Contains("chunks", StringComparison.OrdinalIgnoreCase))
-            .Except(p_Mounter.GetMountedSuperbundles(), StringComparer.OrdinalIgnoreCase)
-            .ToList();
-
-        foreach (var s_Name in s_Chunks)
-            p_Mounter.MountSuperbundle(s_Name, false).Wait();
     }
 
     internal static DatabasePartitionBase Partition(IEngineMounter p_Mounter, string p_Name)

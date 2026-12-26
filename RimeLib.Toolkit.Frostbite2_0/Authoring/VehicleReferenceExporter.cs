@@ -67,7 +67,7 @@ public sealed class VehicleReferenceExporter : IVehicleReferenceExporter
 
         Add(s_Vehicle.Components, -1, Matrix4x4.Identity);
 
-        WeaponReferenceExporter.MountChunks(p_Mounter);
+        p_Mounter.MountChunkSuperbundles();
         if (Get<MeshAsset>(s_Vehicle.Mesh)?.Name is not { } s_Mesh || WeaponReferenceExporter.FirstLod(p_Mounter, s_Mesh) is not { } s_Lod)
             throw new BuildException(BuildError.NotFound, "The level has no data for the model of the vehicle.");
 
