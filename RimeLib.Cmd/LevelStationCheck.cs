@@ -19,6 +19,9 @@ namespace RimeLib.Cmd
         /// <summary>The height of the eyes of a soldier who stands.</summary>
         private const float c_Eyes = 1.6f;
 
+        /// <summary>How near to the point a soldier can stand, and the room he needs behind his middle.</summary>
+        private const float c_Near = 0.7f, c_Room = 0.3f;
+
         /// <summary>From where on its front a soldier looks at it: from the middle and from a step to each side.</summary>
         private static readonly float[] s_Sides = [0, -MathF.PI / 6, MathF.PI / 6];
 
@@ -43,10 +46,15 @@ namespace RimeLib.Cmd
 
                 // The distance along the ground that is within reach at the height of the eyes.
                 var s_Along = MathF.Sqrt(c_Reach * c_Reach - (c_Eyes - s_Point.Y) * (c_Eyes - s_Point.Y));
-                var s_Hiding = s_Sides
-                    .Select(p_Angle => s_Surfaces.Between(At(s_Point + new Vector3(s_Along * MathF.Sin(p_Angle), c_Eyes - s_Point.Y, -s_Along * MathF.Cos(p_Angle))), At(s_Point))).OfType<ImportedModel>().ToList();
-                if (s_Hiding.Count == s_Sides.Length)
-                    yield return $"{s_Name} has {s_Hiding[0].Name} in front of it: it cannot be armed there";
+                ImportedModel? Hiding(float p_Angle, float p_Distance)
+                {
+                    Vector3 From(float p_Away, float p_Up) => At(s_Point + new Vector3(p_Away * MathF.Sin(p_Angle), p_Up, -p_Away * MathF.Cos(p_Angle)));
+                    return s_Surfaces.Between(From(p_Distance, c_Eyes - s_Point.Y), At(s_Point)) ?? s_Surfaces.Between(From(p_Distance + c_Room, 0), At(s_Point));
+                }
+
+                var s_Hiding = s_Sides.SelectMany(p_Angle => new[] { s_Along, c_Near }.Select(p_Distance => Hiding(p_Angle, p_Distance))).ToList();
+                if (s_Hiding.All(p_M => p_M != null))
+                    yield return $"{s_Name} has {s_Hiding[0]!.Name} in front of it: it cannot be armed there";
             }
         }
     }
