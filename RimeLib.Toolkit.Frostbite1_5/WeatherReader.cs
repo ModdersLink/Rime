@@ -18,13 +18,12 @@ public static class WeatherReader
     /// <returns>None for a level without weather.</returns>
     public static ImportedEnvironment? Read(GameContent p_Content, DbxInstance p_Level, Func<string, TextureImage?> p_Texture)
     {
-        var s_System = p_Content.FollowAll(p_Level, "Objects").Where(p_O => p_O.Type == "ReferenceObjectData")
-            .Select(p_O => p_Content.Follow(p_Content.Follow(p_O, "ReferencedObject"), "Object")).FirstOrDefault(p_O => p_O?.Type == "WeatherSystemEntityData");
+        var s_System = FindSystem(p_Content, p_Level);
         var s_Weather = p_Content.Follow(s_System, "WeatherSystem");
         if (s_System == null || s_Weather == null)
             return null;
 
-        var s_State = p_Content.Follow(s_Weather.Partition, s_Weather.References("States").ElementAtOrDefault(StartState(p_Level.Partition))) ??
+        var s_State = p_Content.Follow(s_Weather.Partition, s_Weather.References("States").ElementAtOrDefault(StartState(p_Level.Partition, p_Content.Follow(s_System, "Settings")))) ??
                       throw new InvalidDataException($"The weather {s_Weather.Partition.Name} does not have the state that the level starts with.");
         DbxInstance Part(string p_Name) => p_Content.Follow(s_State, p_Name) ?? throw new InvalidDataException($"The weather {s_State.Partition.Name} has no {p_Name}.");
         var (s_Sun, s_Light, s_Post) = (Part("Sun"), Part("OutdoorLight"), Part("PostProcess"));
@@ -67,12 +66,17 @@ public static class WeatherReader
             : throw new InvalidDataException($"{p_Post.Partition.Name} has the middle grey {s_Exposure.MiddleGray} and an exposure from {s_Exposure.Min} to {s_Exposure.Max}.");
     }
 
-    /// <summary>The state the level's own objects set when it starts.</summary>
-    private static int StartState(DbxPartition p_Level)
+    /// <summary>The weather is one of the level's objects, or in a prefab that the level has.</summary>
+    internal static DbxInstance? FindSystem(GameContent p_Content, DbxInstance p_Level) => p_Content.FollowAll(p_Level, "Objects")
+        .Select(p_O => p_O.Type == "ReferenceObjectData" ? p_Content.Follow(p_Content.Follow(p_O, "ReferencedObject"), "Object") : p_O)
+        .FirstOrDefault(p_O => p_O?.Type == "WeatherSystemEntityData");
+
+    /// <summary>The state the level's own objects set when it starts, or that of the settings when none does.</summary>
+    internal static int StartState(DbxPartition p_Level, DbxInstance? p_Settings)
     {
         var s_Setters = p_Level.Instances.Where(p_I => p_I.Type == "WeatherStateEntityData").ToList();
         return s_Setters.Where(p_I => p_I.Bool("StartTransitionOnSpawn")).Select(p_I => p_I.Integer("State"))
-            .Concat(s_Setters.Select(p_I => p_I.Integer("DefaultState"))).FirstOrDefault();
+            .Concat(s_Setters.Select(p_I => p_I.Integer("DefaultState"))).Append(p_Settings?.Integer("ActiveState") ?? 0).First();
     }
 
     private static Vector3 Color(DbxInstance p_Instance, string p_Field) =>

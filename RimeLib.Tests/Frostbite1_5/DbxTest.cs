@@ -40,7 +40,7 @@ public class DbxTest
     [Fact]
     public void RefusesAnotherFile() => Assert.Throws<InvalidDataException>(() => DbxReader.Read(new byte[64]));
 
-    private sealed class Writer
+    internal sealed class Writer
     {
         private readonly List<string> m_Strings = [""];
         private readonly MemoryStream m_Tree = new();
