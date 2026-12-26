@@ -21,6 +21,8 @@ namespace RimeLib.Content.Frostbite2013_2.Building
         // Bad bundles abort; what is reported is how much of a cas build is stored inline.
         public IReadOnlyList<string> Warnings => m_Warnings;
 
+        public IReadOnlyList<long> BundleSizes => m_Bundles.Select(p_B => (long)p_B.Size).ToList();
+
         public void Serialize(SuperbundleDescriptor p_Descriptor, Stream p_OutputSbStream, Stream p_OutputTocStream)
         {
             // Re-initialize everything.

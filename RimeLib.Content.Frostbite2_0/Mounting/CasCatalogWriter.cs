@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using RimeLib.Content.Building;
+using RimeLib.Content.Frostbite2_0.Building;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
@@ -16,6 +18,15 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
 
         public string MountExternalCatalog(IEngineMounter p_Mounter, string p_CatPath) =>
             ((EngineMounter)p_Mounter).MountExternalCatalog(p_CatPath);
+
+        public IPayloadStore OpenStore(string p_CatPath) => new CasStore(p_CatPath);
+
+        public string MergeStore(string p_CatPath, long p_Size)
+        {
+            using var s_Store = new CasStore(p_CatPath);
+            var (s_Old, s_New) = s_Store.Merge(p_Size == 0 ? CasStore.c_MergedSize : p_Size);
+            return s_Old == 0 ? "There are no small files to merge." : $"Merged {s_Old} files into {s_New}.";
+        }
 
         public IEnumerable<(GUID Id, Sha1? Sha1)> GetTocChunks(IEngineMounter p_Mounter, string p_Superbundle) =>
             ((EngineMounter)p_Mounter).GetSuperbundleTocChunks(p_Superbundle);

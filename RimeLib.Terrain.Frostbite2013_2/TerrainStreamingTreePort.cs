@@ -82,9 +82,22 @@ public static class TerrainStreamingTreePort
         if (s_Counts.Holes > 0)
             ClearOccluders((HeightfieldTreeNode)s_Target.RootNode);
 
+        while (s_Target.NodeSamplesPerSide - 2 * s_Target.NodeBorderWidth - 1 < HeightfieldTiles.Steps && s_Target.MinMaxStackDepth > 0 && s_Target.OccluderGridStackDepth > 0)
+        {
+            var s_Tiles = new HeightfieldTiles(s_Target.NodeSamplesPerSide, s_Target.NodeBorderWidth, s_Target.MinMaxStackDepth, s_Target.OccluderGridStackDepth);
+            s_Target.RootNode = s_Tiles.Merge((HeightfieldTreeNode)s_Target.RootNode);
+            (s_Target.NodeSamplesPerSide, s_Target.MinMaxStackDepth, s_Target.OccluderGridStackDepth) = ((uint)s_Tiles.Side, s_Target.MinMaxStackDepth + 1, s_Target.OccluderGridStackDepth + 1);
+            // The coarser a tile is drawn, the more of it: half as many of these are for the same ground.
+            s_Target.ResourceBlurrinessFactorExponent = System.Math.Max(1, s_Target.ResourceBlurrinessFactorExponent) - 1;
+            static IEnumerable<HeightfieldTreeNode> All(HeightfieldTreeNode p_Node) => p_Node.Children.Cast<HeightfieldTreeNode>().SelectMany(All).Prepend(p_Node);
+            var s_Nodes = All((HeightfieldTreeNode)s_Target.RootNode).ToList();
+            p_Log.WriteLine($"TERRAIN {p_Name}: {s_Nodes.Count} heightfield node(s) of {s_Tiles.Side} samples a side for {s_Target.NodeCount} smaller ones.");
+            (s_Target.NodeCount, s_Counts.Persistent) = ((uint)s_Nodes.Count, s_Nodes.Count(p_N => p_N.HasData));
+        }
+
         s_Target.PersistentNodeCount = (uint)s_Counts.Persistent;
         s_Target.ResourceAtlasSampleCountX = s_Target.ResourceAtlasSampleCountY =
-            OnePageAtlas(s_Heights.NodeSamplesPerSide, s_Target.PersistentNodeCount, System.Math.Max(s_Heights.ResourceAtlasSampleCountX, s_Heights.ResourceAtlasSampleCountY));
+            OnePageAtlas(s_Target.NodeSamplesPerSide, s_Target.PersistentNodeCount, System.Math.Max(s_Heights.ResourceAtlasSampleCountX, s_Heights.ResourceAtlasSampleCountY));
 
         // One streaming node without chunks: every node's samples are in the tree.
         var s_Tree = new Frostbite2StreamingTree

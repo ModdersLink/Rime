@@ -52,7 +52,22 @@ public class RimePatchReader : RimeReader
         : this(p_BaseReader, p_PatchReader, p_BaseReader.Endianness)
     {
     }
+    /// <summary>What a bundle's patch does and where: with it an entry is read without going through the bundle up to it.</summary>
+    public sealed class Index
+    {
+        internal (List<RimePatchManifestReader.PatchOp<PatchManifestOperation>> Patches, long Length) Manifest { get; init; }
+        internal (List<RimePatchEntryReader.PatchOp<PatchEntryOperation>> Patches, long Length) Entries { get; init; }
+    }
+
+    public Index GetIndex() => new() { Manifest = ManifestReader!.Operations, Entries = EntryReader!.Operations };
+
     public RimePatchReader(RimeReader p_BaseReader, RimeReader p_PatchReader, Endianness p_Endianness, bool p_ShouldDispose = true)
+        : this(p_BaseReader, p_PatchReader, p_Endianness, null, p_ShouldDispose)
+    {
+    }
+
+    /// <param name="p_Index">Of an earlier reader of the same bundle.</param>
+    public RimePatchReader(RimeReader p_BaseReader, RimeReader p_PatchReader, Endianness p_Endianness, Index? p_Index, bool p_ShouldDispose = true)
         : base(new MemoryStream(), p_Endianness)
     {
         m_InternalDispose = p_ShouldDispose;
@@ -63,7 +78,7 @@ public class RimePatchReader : RimeReader
 
         m_CurrentPosition = 0;
 
-        ReadManifest();
+        ReadManifest(p_Index);
     }
 
     public override void Dispose()
@@ -77,7 +92,7 @@ public class RimePatchReader : RimeReader
         PatchReader.Dispose();
     }
 
-    private void ReadManifest()
+    private void ReadManifest(Index? p_Index)
     {
         // Do we have enough data for reading the patch header?
         if (PatchReader.BaseStream.Position + 16 > PatchReader.BaseStream.Length)
@@ -97,11 +112,13 @@ public class RimePatchReader : RimeReader
         var s_BasePatchPosition = PatchReader.Position;
       
         // Section 1 - Manifest | reads manifest info
-        ManifestReader = new RimePatchManifestReader(BaseReader, new LimitedRimeReader(PatchReader, PatchHeader.ManifestPatchSize));
+        var s_ManifestPatch = new LimitedRimeReader(PatchReader, PatchHeader.ManifestPatchSize);
+        ManifestReader = p_Index == null ? new RimePatchManifestReader(BaseReader, s_ManifestPatch) : new RimePatchManifestReader(BaseReader, s_ManifestPatch, p_Index.Manifest);
 
         // Section 2 - Patch    | pached data
         PatchReader.Seek(s_BasePatchPosition + PatchHeader.ManifestPatchSize, SeekOrigin.Begin);
-        EntryReader = new RimePatchEntryReader(BaseReader, new LimitedRimeReader(PatchReader, PatchHeader.EntryPatchSize));
+        var s_EntryPatch = new LimitedRimeReader(PatchReader, PatchHeader.EntryPatchSize);
+        EntryReader = p_Index == null ? new RimePatchEntryReader(BaseReader, s_EntryPatch) : new RimePatchEntryReader(BaseReader, s_EntryPatch, p_Index.Entries);
     }
 
     public override long Seek(long p_Offset, SeekOrigin p_Origin)

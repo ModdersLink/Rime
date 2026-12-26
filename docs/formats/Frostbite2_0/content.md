@@ -53,6 +53,19 @@ Suppose the matching hash lies in record 3, numbering from zero. Measure from th
 
 Open `cas_01.cas` and take 96 bytes from `0x1200` up to but excluding `0x1260`. That offset belongs to the data file. Seeking to the same offset in the catalog would read unrelated records.
 
+### Before each payload
+
+In the game's data files, 32 bytes precede each payload. The catalog's offset points behind them, and its length leaves them out.
+
+| Byte | Width in bytes | Field |
+| --- | --- | --- |
+| 0 | 4 | `FA CE 0F F0` |
+| 4 | 20 | SHA-1 of the payload, as in the catalog |
+| 24 | 4 | Stored length, as in the catalog, little-endian |
+| 28 | 4 | Zero |
+
+A writer needs them, as no payload may be at offset 0: the game takes a range that begins there for one in memory, and stops.
+
 ## Decode a framed payload
 
 Retail zlib segments start with two big-endian 32-bit sizes, decoded first and stored second. In the example above, a single segment with a stored data size of 88 would occupy the whole range. Its data would start at `0x1208`. For a multi-segment payload, advance by the stored length after each header. Sum the original sizes to obtain the decoded length.

@@ -55,6 +55,21 @@ public class WaterTest
             (float)System.BitConverter.UInt16BitsToHalf(s_Water.WaterVertices[10].Position[1]), (float)System.BitConverter.UInt16BitsToHalf(s_Water.WaterVertices[10].Position[2])));
     }
 
+    /// <summary>The game writes past the end of its draw list where a terrain has thousands of blocks.</summary>
+    [Fact]
+    public void HasLargerBlocksWhereItGoesOnAroundTheLevel()
+    {
+        var s_Builder = new TerrainDecalsBuilder(new TerrainDecalsResource());
+        s_Builder.AddWater("Water", new(-23349, 68, -18395), new(24294, 68, 21097));
+        var s_Blocks = s_Builder.Build().GeometryWater.Blocks;
+
+        Assert.InRange(s_Blocks.Count, 1, 512);
+        double Side(DecalBlock p_Block) => p_Block.BoundingBox2[3] - p_Block.BoundingBox2[0];
+        Assert.All(s_Blocks, p_B => Assert.Equal(System.Math.Abs(p_B.BoundingBox2[0] + 1) < 4096 && System.Math.Abs(p_B.BoundingBox2[2] + 1) < 4096 ? 512 : 4096, Side(p_B)));
+        // All of it is there, once.
+        Assert.Equal((23349d + 24294) * (18395 + 21097), s_Blocks.Sum(p_B => (double)(p_B.BoundingBox[3] - p_B.BoundingBox[0]) * (p_B.BoundingBox[5] - p_B.BoundingBox[2])), 1d);
+    }
+
     [Fact]
     public void HasThePhysicsOfATerrainsWater()
     {

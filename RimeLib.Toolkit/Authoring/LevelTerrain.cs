@@ -78,6 +78,17 @@ public sealed class TerrainState
 /// <summary>A level's terrain in the mounted game, and the request's terrain files and strokes.</summary>
 public static class LevelTerrain
 {
+    /// <summary>Gives each sample of the heights the height at its place, in metres by its x and z.</summary>
+    public static void SetHeights(TerrainHeightmap p_Map, Func<double, double, double> p_Height)
+    {
+        for (var z = 0; z < p_Map.Height; z++)
+        for (var x = 0; x < p_Map.Width; x++)
+        {
+            var s_Height = p_Height(p_Map.MinX + x * p_Map.Spacing, p_Map.MinZ + z * p_Map.Spacing);
+            p_Map.Samples[z * p_Map.Width + x] = (ushort)System.Math.Clamp(System.Math.Round(s_Height / p_Map.HeightScale), 0, ushort.MaxValue);
+        }
+    }
+
     /// <summary>The requested streaming tree as mounted.</summary>
     public static TerrainState Load(IEngineMounter p_Mounter, TerrainRequest p_Request)
     {
@@ -252,6 +263,26 @@ public static class LevelTerrain
 
         var s_Hidden = TerrainMaskPainter.Paint(p_Layers.Masks, s_Paint, s_Visual.Combinations.Select(p_C => p_C.Layers), p_Layers.Height.Spacing);
         return s_Hidden.Select(p_H => $"Layer {p_H.Key} stays hidden on {p_H.Value:0} square metres: the terrain has no shader for it together with the other layers there.");
+    }
+
+    /// <summary>Puts visual layers on ground that the terrain's lowest layer covers.</summary>
+    /// <param name="p_Cover">How much of each layer there is.</param>
+    public static void CoverGround(IEngineMounter p_Mounter, TerrainLayers p_Layers, string p_Visual, IReadOnlyDictionary<int, TerrainImage> p_Cover)
+    {
+        if (p_Cover.Count == 0)
+            return;
+
+        if (ReadVisual(p_Mounter, p_Visual) is not { } s_Visual)
+            throw new BuildException(BuildError.Unsupported, "The layers of the ground cannot be read.");
+
+        // A combination without a 3d draw has no detail near the camera.
+        var s_Combinations = s_Visual.Combinations
+            .Select((p_C, i) => (p_C.Layers, Kinds: s_Visual.Draws.Where(p_D => p_D.Combination == i).Select(p_D => p_D.Kind).ToHashSet()))
+            .Where(p_C => p_C.Kinds.Contains("2d"))
+            .OrderByDescending(p_C => p_C.Kinds.Contains("3d"))
+            .ThenBy(p_C => p_C.Layers.Count)
+            .Select(p_C => p_C.Layers);
+        p_Layers.Masks = Writer(p_Mounter).PaintGround(p_Layers.Masks!, p_Cover, s_Combinations);
     }
 
     /// <summary>Paints the request's colour strokes on the colour map in order.</summary>

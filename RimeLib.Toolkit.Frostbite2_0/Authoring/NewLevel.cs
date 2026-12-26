@@ -20,8 +20,17 @@ public class NewLevel : INewLevel
     const string c_Inclusion = "levellayerinclusion";
     const string c_Environment = "levels/mp_018/lighting/ve_mp018_night";
 
+    /// <summary>The environment of a level that is given its light: that of a clear day, for its bloom, flares and wind.</summary>
+    const string c_Daylight = "levels/mp_012/lighting/ve_mp_012";
+
     /// <summary>Degrees the sky and its sun are turned, so that the sun stands beside the line between the two bases.</summary>
     const float c_SkyTurn = 90;
+
+    /// <summary>
+    /// How much brighter the shade is than the sky box of the template, which is meant for light that is baked with its bounces.
+    /// Estimated, not measured: upwards the shade then has about a tenth of the sun's light, somewhat less than on a clear day.
+    /// </summary>
+    const float c_ShadeScale = 3;
 
     public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2_0];
 
@@ -29,6 +38,8 @@ public class NewLevel : INewLevel
         Named: ["systems/terrain/grey50percentrgb", "systems/terrain/grey50percentdxt1", "systems/terrain/noisetexture2d", "systems/decalvolume/projectionidlookup"],
         Superbundles: ["win32/globals", "win32/weapons"],
         Weapons: ["animations/antanimations/", "weapon_shaderstateassets/"],
+        // The scenes, faces and voices of the campaign and of co-op take 320 MB, and the game's own multiplayer levels lack them.
+        Unused: ["animations/antanimations/b_sp", "animations/antanimations/b_coop", "animations/antanimations/b_faceposer_sp", "animations/antanimations/b_vo_"],
         Bundles: ["Settings_Win32", "GameConfigLight_Win32", "UiPlaying", "UiEndOfRound", "UiPreEndOfRound", "UiLoadingMp", "UiLoadingSp", "Loading_Music"]);
 
     public GeneratedResource Terrain(string p_Terrain) =>
@@ -38,14 +49,18 @@ public class NewLevel : INewLevel
     {
         var s_Terrain = Partition(p_Parts, "terrain", new TerrainData { Name = p_Parts.Terrain });
         var s_Ground = Ground(p_Parts, s_Terrain);
-        var s_Environment = Moved(p_Parts, "environment", p_Parts.Environment, p_Parts.Open(c_Environment));
-        var s_Light = s_Environment.Instances.OfType<OutdoorLightComponentData>().Single();
-        s_Light.SunRotationX += c_SkyTurn;
-        // The only light in the shade without Enlighten, black on Kharg Island. A wall in the shade gets 5.5 % of the sun,
-        // stock day maps with Enlighten have 4 to 7 %.
-        s_Light.SkyColor = new Vec3 { x = 0.095f, y = 0.095f, z = 0.11f };
-        s_Light.GroundColor = new Vec3 { x = 0.105f, y = 0.08f, z = 0.06f };
-        s_Environment.Instances.OfType<SkyComponentData>().Single().PanoramicRotation += c_SkyTurn / 360;
+        var s_Environment = Moved(p_Parts, "environment", p_Parts.Environment, p_Parts.Open(p_Parts.HasLight ? c_Daylight : c_Environment));
+        if (!p_Parts.HasLight)
+        {
+            var s_Light = s_Environment.Instances.OfType<OutdoorLightComponentData>().Single();
+            s_Light.SunRotationX += c_SkyTurn;
+            // Without baked light the shade is lit by these two colours alone, and the template leaves them black.
+            var s_Baked = s_Environment.Instances.OfType<EnlightenComponentData>().Single();
+            s_Light.SkyColor = Scaled(s_Baked.SkyBoxSkyColor);
+            s_Light.GroundColor = Scaled(s_Baked.SkyBoxGroundColor);
+            s_Baked.Enable = false;
+            s_Environment.Instances.OfType<SkyComponentData>().Single().PanoramicRotation += c_SkyTurn / 360;
+        }
 
         return
         [
@@ -59,6 +74,8 @@ public class NewLevel : INewLevel
     }
 
     /// <summary>The template level with the ground, the light and the game modes as its only objects.</summary>
+    static Vec3 Scaled(Vec3 p_Color) => new() { x = p_Color.x * c_ShadeScale, y = p_Color.y * c_ShadeScale, z = p_Color.z * c_ShadeScale };
+
     DatabasePartitionBase Level(NewLevelParts p_Parts, DatabasePartitionBase p_Ground, DatabasePartitionBase p_Environment)
     {
         var s_Partition = Moved(p_Parts, "level", p_Parts.Name, p_Parts.Open(Template.Level));

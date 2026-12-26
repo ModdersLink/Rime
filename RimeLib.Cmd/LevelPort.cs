@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -6,6 +7,7 @@ using RimeLib.Cmd.Commands.BundleBuilding;
 using RimeLib.Cmd.Commands.SbBuilding;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
+using RimeLib.Toolkit.Building;
 using BuildBundleContent = RimeLib.Cmd.Commands.BundleBuilding.BuildCommand;
 using BuildSuperbundle = RimeLib.Cmd.Commands.SbBuilding.BuildCommand;
 using RemoveBundleChunk = RimeLib.Cmd.Commands.BundleBuilding.RemoveChunkCommand;
@@ -53,6 +55,25 @@ namespace RimeLib.Cmd
         public LoadingPort? LoadingMusic { get; set; }
         public LoadingPort? LoadingPicture { get; set; }
 
+        /// <summary>The names of the music and picture that the template's description has, which its loading bundles hold.</summary>
+        public LoadingScreen TemplateLoading { get; set; } = new(null, null);
+
+        /// <summary>The names the level's own loading bundles have them by, for its entry in the game's list.</summary>
+        public LoadingScreen Loading => new(LoadingMusic?.Configuration?.Source ?? TemplateLoading.Music, LoadingPicture is { } s_Picture ? Moved(s_Picture) : TemplateLoading.Picture);
+
+        private string Moved(LoadingPort p_Loading) => p_Loading.Move && p_Loading.Convert.StartsWith(Folder(Source), StringComparison.OrdinalIgnoreCase)
+            ? Folder(Target) + p_Loading.Convert[Folder(Source).Length..] : p_Loading.Convert;
+
+        /// <summary>
+        /// Where a name in the source's folder goes in the target's: some levels have their sub-worlds in a folder in it named
+        /// as the level is, which is named as the target there.
+        /// </summary>
+        private string Moved(string p_Within)
+        {
+            var s_Inner = Source[Folder(Source).Length..] + "/";
+            return p_Within.StartsWith(s_Inner, StringComparison.OrdinalIgnoreCase) ? $"{Target}/{p_Within[s_Inner.Length..]}" : Folder(Target) + p_Within;
+        }
+
         /// <summary>The template's bundles to take as they are, by how their names end.</summary>
         public List<string> Clone { get; set; } = new();
 
@@ -72,6 +93,12 @@ namespace RimeLib.Cmd
 
         /// <summary>How many entries to list per kind of loss.</summary>
         public int Top { get; set; } = 5;
+
+        /// <summary>The most texels a side of a converted texture may have (limit_textures); 0 for no limit.</summary>
+        public int LargestTexture { get; set; } = 2048;
+
+        /// <summary>The catalog that takes what the target game does not have (build); null to put it into the superbundles.</summary>
+        public string? Catalog { get; set; }
 
         public sealed class TerrainPort
         {
@@ -160,7 +187,7 @@ namespace RimeLib.Cmd
             var s_Level = Target.ToLowerInvariant();
             var s_Main = "Win32/" + Target;
             var s_Move = $"{s_SourceFolder}={s_TargetFolder}";
-            var s_Moves = $"{s_Move},sound/={s_TargetFolder}Sound/";
+            var s_Moves = $"{s_Move},{Source}={Target},sound/={s_TargetFolder}Sound/";
             var s_Terrain = Terrain == null ? null : s_SourceFolder + Terrain.Name.ToLowerInvariant();
             var (s_Variations, s_TemplateVariations) = (s_Level + "/meshvariationdb_win32", Template + "/meshvariationdb_win32");
             var s_Shaders = s_Level + "/shaderdb";
@@ -170,9 +197,11 @@ namespace RimeLib.Cmd
             ReferenceExistingPartitionCommand Own(string p_Partition) => new() { Name = p_Partition, Id = TargetGame };
             SetReferenceCommand Refers(string p_Field, string p_To, string? p_Instance = null) => new() { Partition = s_Level, Field = p_Field, Target = p_To, Id = TargetGame, Instance = p_Instance };
 
-            yield return new BuildSbCommand { Name = s_Main, Engine = EngineType.Frostbite2_0, OutputPath = new DirectoryInfo(p_Output) };
+            yield return new BuildSbCommand { Name = s_Main, Engine = EngineType.Frostbite2_0, OutputPath = new DirectoryInfo(p_Output), Cas = true, Target = TargetGame };
             yield return new TranslateShadersCommand();
             yield return new SetLiveRadiosityCommand();
+            if (LargestTexture > 0)
+                yield return new LimitTexturesCommand { Size = LargestTexture };
             if (Skip.Count > 0)
                 yield return new LeaveOutCommand { Prefixes = List(Skip) };
             if (Thrown.Count > 0)
@@ -189,14 +218,14 @@ namespace RimeLib.Cmd
             foreach (var (s_Name, s_Mode) in Modes.Select(p_M => (p_M.Name, p_M)).Concat(Bundles.Where(p_B => p_B.Mode != null).Select(p_B => (p_B.Name, p_B.Mode!))))
                 yield return new AddSubWorldCommand
                 {
-                    Level = s_Level, Bundle = s_TargetFolder + s_Name, TemplateId = TargetGame, TemplateLevel = s_Mode.TemplateLevel, TemplateBundle = s_Mode.Template,
+                    Level = s_Level, Bundle = Moved(s_Name), TemplateId = TargetGame, TemplateLevel = s_Mode.TemplateLevel, TemplateBundle = s_Mode.Template,
                     // Only a mode made from its blueprint takes the source's events.
                     SourceId = s_Mode.Blueprint == null ? 0 : SourceGame, SourceLevel = s_Mode.Blueprint == null ? null : Source, SourceBundle = s_Mode.Blueprint == null ? null : s_SourceFolder + s_Mode.Mode,
                 };
             if (Terrain != null)
                 yield return new AddTemplateVisualTerrainCommand
                 {
-                    Terrain = s_TargetFolder + Terrain.Name, Template = Terrain.Template + ".visual", Id = TargetGame, Decals = s_Terrain + ".decals", DecalsId = SourceGame, DecalShaders = "=*",
+                    Terrain = Moved(Terrain.Name), Template = Terrain.Template + ".visual", Id = TargetGame, Decals = s_Terrain + ".decals", DecalsId = SourceGame, DecalShaders = "=*",
                     Visual = s_Terrain, LayerCombinations = s_Terrain + ".layercombinations_win32", MoveNames = s_Move, Keep3d = true, Scattering = Terrain.Scatter != null, Water = Terrain.Water,
                 };
             if (SoundStates != null)
@@ -225,17 +254,22 @@ namespace RimeLib.Cmd
                 var s_From = s_SourceFolder + s_Bundle.Name.ToLowerInvariant();
                 yield return new ConvertBundleCommand
                 {
-                    Bundle = $"Win32/{s_TargetFolder}{s_Bundle.Name}", After = s_Main, Partitions = $"{s_From},{s_From}/meshvariationdb_win32", Id = SourceGame,
+                    Bundle = "Win32/" + Moved(s_Bundle.Name), After = s_Main, Partitions = $"{s_From},{s_From}/meshvariationdb_win32", Id = SourceGame,
                     SkipPrefixes = List(s_Bundle.Skip.Prepend(s_Radiosity)), MoveNames = s_Moves, Top = Top,
                 };
             }
 
             foreach (var s_Mode in Modes)
             {
-                var (s_Name, s_Like) = (s_TargetFolder + s_Mode.Name, s_Mode.Template.ToLowerInvariant());
+                var (s_Name, s_Like) = (Moved(s_Mode.Name), s_Mode.Template.ToLowerInvariant());
                 yield return new BuildBundleCommand { Bundle = "Win32/" + s_Name };
                 yield return new AddDependencyBundleCommand { Name = s_Main };
-                yield return new ReferenceConvertedPartitionCommand { Name = List(s_Mode.Layers.Select(p_L => s_SourceFolder + p_L)), Id = SourceGame, SkipPrefixes = List(s_Mode.Skip.Prepend(s_Radiosity)), MoveNames = s_Moves, Top = Top };
+                yield return new ReferenceConvertedPartitionCommand
+                {
+                    Name = List(s_Mode.Layers.Select(p_L => s_SourceFolder + p_L)), Id = SourceGame, SkipPrefixes = List(s_Mode.Skip.Prepend(s_Radiosity)), MoveNames = s_Moves, Top = Top,
+                    // How it draws what only it places.
+                    Variations = $"{s_SourceFolder}{s_Mode.Mode.ToLowerInvariant()}/meshvariationdb_win32",
+                };
                 foreach (var s_Setup in s_Mode.Setups)
                     yield return Own(s_Setup);
                 yield return Own(s_Like + "/meshvariationdb_win32");
@@ -244,7 +278,7 @@ namespace RimeLib.Cmd
                 yield return new BuildGameModeCommand
                 {
                     Name = s_Name, TemplateId = TargetGame, Template = s_Mode.Blueprint ?? s_Like, SourceId = SourceGame, Source = s_SourceFolder + s_Mode.Source, Mode = s_SourceFolder + s_Mode.Mode,
-                    Parts = List(s_Mode.Layers.Select(p_L => s_TargetFolder.ToLowerInvariant() + p_L)), Raise = s_Mode.Blueprint == null ? null : Raise,
+                    Parts = List(s_Mode.Layers.Select(p_L => Moved(p_L).ToLowerInvariant())), Raise = s_Mode.Blueprint == null ? null : Raise,
                 };
                 yield return new AddVariationEntriesCommand { Partition = s_Like + "/meshvariationdb_win32", Source = s_Mode.TemplateLevel + "/meshvariationdb_win32", Id = TargetGame };
                 foreach (var s_Database in s_Mode.Variations)
@@ -283,6 +317,8 @@ namespace RimeLib.Cmd
 
             // The main bundle again, for what depends on all the others.
             yield return new BuildBundleCommand { Bundle = s_Main };
+            if (Terrain != null)
+                yield return new MakeRoomUnderGroundCommand { Terrain = Moved(Terrain.Name) };
             yield return new AddVariationEntriesCommand { Partition = s_Variations, Source = "*", Id = TargetGame };
             yield return new BuildEmitterSystemCommand { Name = Target + "/EmitterSystem_Win32", Template = Template + "/emittersystem_win32", TemplateId = TargetGame, SourceId = SourceGame };
             yield return Refers("EmitterSystemAsset", s_Level + "/emittersystem_win32");
@@ -297,7 +333,8 @@ namespace RimeLib.Cmd
                 };
             yield return new AddTranslatedShadersCommand { Name = s_Shaders, TemplateId = TargetGame };
             yield return new BuildBundleContent();
-            yield return new BuildSuperbundle();
+            yield return new CheckLevelCommand { Level = Target };
+            yield return new BuildSuperbundle { Chunks = "Win32/Chunks/" + Target[(Target.LastIndexOf('/') + 1)..], Catalog = Catalog };
         }
 
         /// <summary>The bundle a level has for the interface while it is played.</summary>

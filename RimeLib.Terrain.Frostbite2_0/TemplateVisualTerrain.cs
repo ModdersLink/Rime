@@ -15,7 +15,7 @@ namespace RimeLib.Terrain.Frostbite2_0;
 
 /// <summary>
 /// Gives a Frostbite 2 terrain the visuals of one of the engine's own: its visual terrain, renamed to draw
-/// the terrain's streaming tree, without mesh scattering, and decals. Frostbite 2 draws terrain and
+/// the terrain's streaming tree, with the meshes scattered that are asked for, and decals. Frostbite 2 draws terrain and
 /// its decals with shaders generated per level, looked up by name, so the terrain draws with the
 /// template's layers once the template's shaders are in the level's shader database
 /// (build_shader_database with the template's terrain as an always-held prefix). The decals are the
@@ -51,8 +51,7 @@ public class TemplateVisualTerrain : ITemplateVisualTerrain
         var s_TemplateDecals = s_Visual.DecalsResourceName;
         s_Visual.StreamingTreeResourceName = p_Request.Terrain + c_StreamingTree;
         s_Visual.DecalsResourceName = p_Request.Terrain + c_Decals;
-        foreach (var s_Layer in s_Visual.Layers)
-            s_Layer.ScatteringTypes = [];
+        Grow(s_Visual, p_Request.Growth, p_Request.LevelOffset);
 
         foreach (var s_Method in s_Visual.TerrainLayerCombinationDraws.SelectMany(p_D => p_D.Surface3dDrawMethods))
             s_Method.Level = (byte)System.Math.Max(s_Method.Level + p_Request.LevelOffset, 0);
@@ -86,7 +85,11 @@ public class TemplateVisualTerrain : ITemplateVisualTerrain
         using (var s_Reader = s_DecalsResource.FirstVariant.GetReader())
             s_TemplateDecalsData = s_Converter.Read(s_Reader);
 
-        var s_Decals = new TerrainDecalsBuilder(s_TemplateDecalsData).Build();
+        var s_Builder = new TerrainDecalsBuilder(s_TemplateDecalsData);
+        s_Builder.AddDecals(p_Request.Decals, p_Request.Height);
+        if (p_Request.OpenWater is { } s_Water)
+            s_Builder.AddWater(s_Water);
+        var s_Decals = s_Builder.Build();
         if (p_Request.OwnDecals != null)
         {
             if (OwnDecals(p_Request, s_TemplateDecalsData, p_Writer) is not { } s_Own)
@@ -108,6 +111,85 @@ public class TemplateVisualTerrain : ITemplateVisualTerrain
               $"hold its shaders under '{s_Folder}' in the shader database."
             : $"'{s_Name}' draws with its own layers and '{p_Request.TemplateName}''s default surface shader; hold that under '{s_Folder}' in the shader database.");
         return s_Out;
+    }
+
+    /// <summary>
+    /// Spreads what is given over the layers instead of what the template has there. How each mesh is drawn is taken
+    /// from the template, and so are the quadtree levels, for its shaders only write the masks of some layers in each.
+    /// </summary>
+    public static void Grow(VisualTerrain p_Visual, IReadOnlyDictionary<int, IReadOnlyList<TerrainGrowth>> p_Growth, int p_LevelOffset)
+    {
+        var s_All = p_Visual.Layers.SelectMany(p_L => p_L.ScatteringTypes).ToList();
+        foreach (var (i, s_Layer) in p_Visual.Layers.Index())
+        {
+            var s_Own = s_Layer.ScatteringTypes;
+            s_Layer.ScatteringTypes = s_Own.Length == 0 ? [] : p_Growth.GetValueOrDefault(i, []).Select(p_G =>
+            {
+                bool Is(MeshScatteringType p_Type) => p_Type.MeshName.Equals(p_G.Like ?? p_G.Mesh, StringComparison.OrdinalIgnoreCase);
+                var s_Same = Array.Find(s_Own, Is);
+                var s_Levels = s_Same ?? s_Own[0];
+                (s_Same ?? s_All.Find(Is) ?? throw new InvalidDataException($"The template does not spread '{p_G.Like ?? p_G.Mesh}'.")).Serialize(out var s_Data);
+                var s_Type = new MeshScatteringType();
+                s_Type.Deserialize(s_Data!);
+                if (p_G.Like != null)
+                    s_Type.MeshName = p_G.Mesh;
+
+                (s_Type.Density, s_Type.MinMask, s_Type.MaxMask) = (p_G.Density, p_G.MinMask, p_G.MaxMask);
+                (s_Type.MinScaleX, s_Type.MinScaleY, s_Type.MaxScaleX, s_Type.MaxScaleY) = (p_G.MinScale, p_G.MinScale, p_G.MaxScale, p_G.MaxScale);
+                s_Type.FirstSpawnLevel = (sbyte)System.Math.Max(s_Levels.FirstSpawnLevel + p_LevelOffset, 0);
+                s_Type.SpawnLevelCount = s_Levels.SpawnLevelCount;
+                return s_Type;
+            }).ToArray();
+        }
+
+        if (p_Growth.Count == 0)
+            return;
+
+        foreach (var s_Draw in p_Visual.TerrainLayerCombinationDraws)
+        {
+            s_Draw.MeshScatteringMaskScaleLevelEnd = (byte)System.Math.Max(s_Draw.MeshScatteringMaskScaleLevelEnd + p_LevelOffset, 0);
+            foreach (var s_Method in s_Draw.MeshScatteringMaskScaleDrawMethods)
+                s_Method.Level = (byte)System.Math.Max(s_Method.Level + p_LevelOffset, 0);
+        }
+
+        SkipLevelsWithoutMeshes(p_Visual);
+    }
+
+    /// <summary>
+    /// Has the draws write no mask in the quadtree levels where none of the layers they write it for spreads a mesh.
+    /// The engine never ends the build of a cell that has masks but no mesh, and with a few of them nothing at all grows.
+    /// </summary>
+    internal static void SkipLevelsWithoutMeshes(VisualTerrain p_Visual)
+    {
+        bool Spreads(byte p_Layer, int p_Level) =>
+            p_Visual.Layers[p_Layer].ScatteringTypes.Any(p_T => p_Level >= p_T.FirstSpawnLevel && p_Level < p_T.FirstSpawnLevel + p_T.SpawnLevelCount);
+
+        foreach (var s_Draw in p_Visual.TerrainLayerCombinationDraws)
+        {
+            // Each method holds until the level of the next one.
+            var s_Result = new List<MeshScatteringMaskScaleMethod>();
+            foreach (var (i, s_Method) in s_Draw.MeshScatteringMaskScaleDrawMethods.Index())
+            {
+                var s_End = i + 1 < s_Draw.MeshScatteringMaskScaleDrawMethods.Length ? s_Draw.MeshScatteringMaskScaleDrawMethods[i + 1].Level : s_Draw.MeshScatteringMaskScaleLevelEnd;
+                for (int s_Level = s_Method.Level, s_First = s_Level; s_Level < s_End; ++s_Level)
+                {
+                    var s_Order = s_Method.OutputLayerOrder.Any(p_L => Spreads(p_L, s_Level)) ? s_Method.OutputLayerOrder : [];
+                    if (s_Level > s_First && s_Order.Length == s_Result[^1].OutputLayerOrder.Length)
+                        continue;
+
+                    s_Result.Add(new MeshScatteringMaskScaleMethod
+                    {
+                        MaskedTerrainLayerIndices = s_Method.MaskedTerrainLayerIndices,
+                        OutputLayerOrder = s_Order,
+                        ShaderName = s_Method.ShaderName,
+                        DestructionMaskEnable = s_Method.DestructionMaskEnable,
+                        Level = (byte)s_Level,
+                    });
+                }
+            }
+
+            s_Draw.MeshScatteringMaskScaleDrawMethods = s_Result.ToArray();
+        }
     }
 
     /// <summary>Takes the scattered meshes that are not among those the bundle can draw off the layers, for the engine takes each to be loaded; their names.</summary>
@@ -149,6 +231,7 @@ public class TemplateVisualTerrain : ITemplateVisualTerrain
         p_Writer.WriteLine($"Own layers: hold their shaders under '{string.Join("', '", s_Folders)}' in the shader database (add_converted_shaders); the mask keeps its layers.");
         var s_Added = AddExactSubsets(s_Converted);
         p_Writer.WriteLine($"Own layers: {s_Added} combination(s) added for layer sets only a larger one held.");
+        SkipLevelsWithoutMeshes(s_Converted);
         return s_Converted.Serialize(out var s_Exact) ? s_Exact : null;
     }
 

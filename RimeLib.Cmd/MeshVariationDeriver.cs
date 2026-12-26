@@ -40,7 +40,7 @@ namespace RimeLib.Cmd
         /// <summary>Every mesh variation database in the mounted game, parsed.</summary>
         public IEnumerable<(string Name, DatabasePartitionBase Database)> MountedDatabases()
         {
-            foreach (var s_Name in m_Deriver.Mounter.GetPartitions().Keys.Where(p_N => p_N.EndsWith("meshvariationdb_win32", StringComparison.OrdinalIgnoreCase)))
+            foreach (var s_Name in m_Deriver.Mounter.GetPartitions().Keys.Where(p_N => p_N.EndsWith("meshvariationdb_win32", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal))
             {
                 var s_Lower = s_Name.ToLowerInvariant();
                 if (ReadDatabase(s_Lower) is { } s_Parsed)

@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using System.Threading.Tasks;
 using RimeLib.IO;
+using RimeLib.Math;
 using RimeLib.Texture.DDS;
 using DxgiFormat = SharpDX.DXGI.Format;
 using StbImageSharp;
@@ -388,13 +389,28 @@ public static class ImageImport
         }
     }
 
-    private static float Linear(float p_Srgb) => p_Srgb <= 0.04045f
+    public static float Linear(float p_Srgb) => p_Srgb <= 0.04045f
         ? p_Srgb / 12.92f
-        : MathF.Pow((p_Srgb + 0.055f) / 1.055f, 2.4f);
+        : (float)StableMath.Pow((p_Srgb + 0.055f) / 1.055f, 2.4f);
 
-    private static byte Srgb(float p_Linear) => Round(255 * (p_Linear <= 0.0031308f
-        ? 12.92f * p_Linear
-        : 1.055f * MathF.Pow(p_Linear, 1 / 2.4f) - 0.055f));
+    /// <summary>The least linear colour that is stored as each value or more, and those values for the colours in steps from 0 to 1.</summary>
+    private static readonly float[] s_FromLinear = Enumerable.Range(0, 256).Select(i => i == 0 ? 0 : Linear((i - 0.5f) / 255)).ToArray();
+    private const int c_LinearSteps = 4096;
+    private static readonly byte[] s_LinearSteps = Enumerable.Range(0, c_LinearSteps).Select(i => (byte)(s_FromLinear.Count(p_Least => p_Least <= (float)i / c_LinearSteps) - 1)).ToArray();
+
+    /// <summary>A linear colour from 0 to 1 as an sRGB texture stores it.</summary>
+    public static byte Srgb(float p_Linear)
+    {
+        if (!(p_Linear > 0))
+            return 0;
+        if (p_Linear >= 1)
+            return byte.MaxValue;
+
+        var s_Value = s_LinearSteps[(int)(p_Linear * c_LinearSteps)];
+        while (s_Value < byte.MaxValue && p_Linear >= s_FromLinear[s_Value + 1])
+            s_Value++;
+        return s_Value;
+    }
 
     private static byte Round(float p_Value) => (byte)MathF.Round(p_Value);
 }

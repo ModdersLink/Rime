@@ -112,6 +112,11 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Cas
         }
 
         /// <summary>
+        /// The name of a file with the payloads of a catalog, which begins as that of the catalog: cas_01.cas for cas.cat.
+        /// </summary>
+        public static string CasName(string p_CatalogPath, uint p_FileNumber) => $"{System.IO.Path.GetFileNameWithoutExtension(p_CatalogPath)}_{p_FileNumber:D2}.cas";
+
+        /// <summary>
         /// Opens a reader for a specific entry.
         /// </summary>
         /// <param name="p_Hash">Hash of the entry</param>
@@ -130,7 +135,7 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Cas
             var s_Entry = this[p_Hash];
 
             // Construct the path to the cas file.
-            var s_Path = System.IO.Path.Join(System.IO.Path.GetDirectoryName(Path), $"cas_{s_Entry.FileNumber:D2}.cas");
+            var s_Path = System.IO.Path.Join(System.IO.Path.GetDirectoryName(Path), CasName(Path, s_Entry.FileNumber));
 
             // Open a reader.
             var s_Reader = new RimeReader(SharedFileStream.Open(s_Path));

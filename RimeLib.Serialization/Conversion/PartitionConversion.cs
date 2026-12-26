@@ -187,6 +187,10 @@ public sealed class PartitionConversion
     public IReadOnlyList<MeshPlacement> LitPlacements(IReadOnlyCollection<DatabasePartitionBase> p_Converted, Func<GUID, DatabasePartitionBase?>? p_Earlier,
         Func<string, IReadOnlyDictionary<int, PartPlacement>?> p_Placements) => m_Derived?.LitPlacements(p_Converted, p_Earlier ?? (_ => null), p_Placements) ?? [];
 
+    /// <summary>What the converted worlds and layers have to collide with, and where soldiers spawn in them.</summary>
+    public LevelCollision Collision(IReadOnlyCollection<DatabasePartitionBase> p_Converted, Func<GUID, DatabasePartitionBase?>? p_Earlier = null) =>
+        m_Derived?.Collision(p_Converted, p_Earlier ?? (_ => null)) ?? new LevelCollision([], []);
+
     /// <summary>The hinges between an object and the world that the target keeps in the object's physics resource, taken out of the converted partitions.</summary>
     public IReadOnlyList<WorldHinge> TakeHinges(IReadOnlyCollection<DatabasePartitionBase> p_Converted, Func<GUID, DatabasePartitionBase?>? p_Earlier = null) =>
         m_Derived?.TakeHinges(p_Converted, p_Earlier ?? (_ => null), Report) ?? [];
@@ -671,6 +675,10 @@ public sealed class PartitionConversion
             EbxFields(s_Type).All(p_F => IsDefault(p_F.GetValue(p_Value), p_F.GetValue(Default(s_Type)))),
         _ => Equals(p_Value, p_Default),
     };
+
+    /// <summary>The GUID in the target of the object of its own that an instance of a static model group's member becomes.</summary>
+    public static GUID MemberGuid(GUID p_Partition, DataContainerId p_Group, int p_Member, int p_Instance) =>
+        Derived(p_Partition, $"PlaceMembers/{new DataContainerId.Guid(InstanceGuid(p_Partition, p_Group))}/{p_Member}/{p_Instance}");
 
     /// <summary>A GUID that stays the same for the same partition and key.</summary>
     public static GUID Derived(GUID p_Partition, string p_Key) =>

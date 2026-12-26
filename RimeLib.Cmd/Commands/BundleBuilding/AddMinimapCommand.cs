@@ -8,6 +8,7 @@ using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
+using RimeLib.IO;
 using RimeLib.Frostbite.Db;
 using RimeLib.Serialization;
 using RimeLib.Serialization.Conversion;
@@ -101,13 +102,11 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             var s_TextureGuid = PartitionConversion.Derived(s_Level.PartitionGuid, "Minimap");
             var s_Grey = s_Layout.Copy();
             s_Grey.ChunkId = PartitionConversion.Derived(s_TextureGuid, "Chunk");
+            s_Grey.ChunkId.SetCompressionFlag(true);
             s_Grey.Data = Grey(Bgra(s_Image), s_Image.Width, s_Image.Height, s_Frame, s_Rules.Signs, s_Layout);
             var s_Written = s_TargetCodec.Encode(s_Grey, s_TextureName);
             s_Bundle.AddGeneratedResource(s_TextureName, s_Written.Header, ResourceType.DxTexture, s_Written.Meta);
-            int? s_FirstMip = s_LayoutChunk.TryGetMeta(out var s_Meta) && s_Meta.TryGetByKey<DbObject>("meta", out var s_Inner)
-                && s_Inner!.Value.TryGetByKey<int>("firstMip", out var s_Mip) ? s_Mip!.Value : null;
-            var s_Hash = (int)Frostbite.Utils.HashQuick(s_TextureName);
-            s_Bundle.AddChunk(s_Grey.ChunkId, new MemoryChunk(s_Written.Chunk, EngineInterfaceRegistry.Create<IChunkMetaWriter>(s_Engine).Create(s_Hash, s_FirstMip), s_Hash));
+            s_Bundle.AddChunk(s_Grey.ChunkId, MountedTextures.Chunk(s_Engine, s_Grey, new SpooledBytes(s_Written.Chunk), s_TextureName));
 
             var s_Asset = s_Rules.TextureAsset(s_TextureName);
             s_Asset.InstanceId = new DataContainerId.Guid(s_TextureGuid);

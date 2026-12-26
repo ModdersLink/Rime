@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
+using System.IO.MemoryMappedFiles;
 using fb;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
@@ -85,9 +86,15 @@ public class ShaderDatabaseContainer : IFbSerializable
     /// <summary>Reads a database without an array of the whole, which takes up to a hundred megabytes.</summary>
     public void Deserialize(IReadableObject p_Data)
     {
-        using var s_Data = p_Data.GetReader();
-        // Its records are read back and forth, for which a compressed object begins anew each time.
-        using var s_Reader = new RimeReader(new SpooledBytes(s_Data, p_Data.GetSize()).Open());
+        // Its records are read back and forth, for which a compressed object begins anew each time. A level reads some
+        // hundreds of databases, too much to write to a temporary file: this is memory of the system's, free again at once.
+        var s_Size = p_Data.GetSize();
+        using var s_Memory = MemoryMappedFile.CreateNew(null, s_Size);
+        using var s_View = s_Memory.CreateViewStream(0, s_Size);
+        using (var s_Data = p_Data.GetReader())
+            s_Data.CopyTo(s_View);
+        s_View.Position = 0;
+        using var s_Reader = new RimeReader(new BufferedStream(s_View, 64 << 10));
         Deserialize(s_Reader);
     }
 

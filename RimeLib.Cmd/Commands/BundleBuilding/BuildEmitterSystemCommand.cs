@@ -10,6 +10,7 @@ using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
+using RimeLib.IO;
 using RimeLib.Frostbite.Db;
 using RimeLib.Serialization;
 using RimeLib.Serialization.Conversion;
@@ -175,14 +176,11 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             var s_Lower = s_Name.ToLowerInvariant();
             var s_Guid = PartitionConversion.Derived(s_AssetPartition.PartitionGuid, s_Lower);
             s_Image.ChunkId = PartitionConversion.Derived(s_Guid, "chunk");
+            s_Image.ChunkId.SetCompressionFlag(true);
 
             var s_Written = p_Codec.Encode(s_Image, s_Lower, s_TemplateHeader);
             p_Bundle.AddGeneratedResource(s_Lower, s_Written.Header, ResourceType.DxTexture, s_Written.Meta);
-            int? s_FirstMip = s_TemplateChunk.TryGetMeta(out var s_Meta) && s_Meta.TryGetByKey<DbObject>("meta", out var s_Inner)
-                && s_Inner!.Value.TryGetByKey<int>("firstMip", out var s_Mip) ? s_Mip!.Value : null;
-            var s_Hash = (int)RimeLib.Frostbite.Utils.HashQuick(s_Lower);
-            p_Bundle.AddChunk(s_Image.ChunkId, new MemoryChunk(s_Written.Chunk,
-                EngineInterfaceRegistry.Create<IChunkMetaWriter>(((SbBuildingContext)p_Bundle.Parent!).EngineType).Create(s_Hash, s_FirstMip), s_Hash));
+            p_Bundle.AddChunk(s_Image.ChunkId, MountedTextures.Chunk(((SbBuildingContext)p_Bundle.Parent!).EngineType, s_Image, new SpooledBytes(s_Written.Chunk), s_Lower));
 
             var s_Texture = p_Rules.CreateTextureAsset(s_Name, s_Guid);
             AddPartition(p_Bundle, p_Game, s_Lower, s_Guid, s_Texture);

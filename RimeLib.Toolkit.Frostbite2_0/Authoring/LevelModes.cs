@@ -2,6 +2,7 @@ using System.Globalization;
 using fb;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
+using RimeLib.Math;
 using RimeLib.Serialization;
 using RimeLib.Serialization.Frostbite2_0;
 using RimeLib.Serialization.Frostbite2_0.Ebx;
@@ -40,19 +41,33 @@ public class LevelModes : ILevelModes
 
     public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2_0];
 
-    public LevelMode Build(string p_Map, string p_World, string p_Mode, double p_Width, double p_Length, double p_Ground, Func<string, DatabasePartitionBase> p_Open)
+    public LevelMode Build(string p_Map, string p_World, string p_Mode, double p_Width, double p_Length, double p_Ground, Func<string, DatabasePartitionBase> p_Open, LevelModeSetup? p_Setup = null)
     {
         if (!s_Modes.TryGetValue(p_Mode, out var s_Mode))
             throw new BuildException(BuildError.InvalidInput, $"There is no game mode '{p_Mode}' for a new map. There are {string.Join(", ", s_Modes.Keys)}.", Field: "modes");
 
-        var s_Setup = s_Mode.Start(System.Math.Min(p_Width, p_Length), System.Math.Max(p_Width, p_Length));
-        if (p_Width > p_Length)
+        var s_Setup = p_Setup ?? s_Mode.Start(System.Math.Min(p_Width, p_Length), System.Math.Max(p_Width, p_Length));
+        if (p_Setup == null && p_Width > p_Length)
             s_Setup.Turn();
 
-        var s_Map = new Map(p_Map, p_World, p_Mode, p_Ground, p_Open);
+        // An imported level plays on the unchanged game, and no editor opens it.
+        var s_Map = new Map(p_Map, p_World, p_Mode, p_Ground, p_Open) { IsPlain = p_Setup != null };
         s_Mode.Build(s_Map, s_Setup);
+        DeathAreas(s_Map, s_Setup);
 
         return s_Map.Finish();
+    }
+
+    static void DeathAreas(Map p_Map, LevelModeSetup p_Setup)
+    {
+        foreach (var (i, s_Area) in p_Setup.DeathAreas.Index())
+        {
+            var s_Trigger = p_Map.Add($"death area {i + 1}", new DeathAreaTriggerEntityData
+            {
+                Transform = LevelComposer.Identity(), Enabled = true, TimeToReturn = (float)s_Area.Seconds, Damage = (float)s_Area.Damage,
+            });
+            p_Map.Link(s_Trigger, Id("Geometry"), p_Map.Volume($"death area {i + 1} volume", s_Area.Corners, s_Area.Bottom, s_Area.Top));
+        }
     }
 
     static void Conquest(Map p_Map, LevelModeSetup p_Setup, string p_Teams)
@@ -74,21 +89,28 @@ public class LevelModes : ILevelModes
         ];
 
         var (s_Bases, s_Flags) = (p_Setup.Bases, p_Setup.Flags);
-        var s_Area = p_Map.Shape("area", p_Setup.Area);
+        CtrRef<DataContainer>? s_Area = s_Bases.All(p_Base => p_Base.Areas.Length > 0) ? null : p_Map.Shape("area", p_Setup.Area);
         var s_Logic = p_Map.Prefab("logic", "gameplay/gamemodes/conquest");
         p_Map.Prefab("teams", c_Components + p_Teams);
-        p_Map.Link(s_Logic, c_AreaTeam1, s_Area);
-        p_Map.Link(s_Logic, c_AreaTeam2, s_Area);
+        foreach (var (i, s_Base) in s_Bases.Index())
+        {
+            var s_Field = i == 0 ? c_AreaTeam1 : c_AreaTeam2;
+            if (s_Base.Areas.Length == 0)
+                p_Map.Link(s_Logic, s_Field, s_Area!);
+            foreach (var (j, s_Corners) in s_Base.Areas.Index())
+                p_Map.Link(s_Logic, s_Field, p_Map.Shape($"area {(i == 0 ? "us" : "ru")} {j + 1}", s_Corners));
+        }
+
         p_Map.Set(s_Logic, c_TicketsTeam1, p_Setup.Tickets);
         p_Map.Set(s_Logic, c_TicketsTeam2, p_Setup.Tickets);
 
         for (var i = 0; i < s_Bases.Length; i++)
         {
-            p_Map.Group(i == 0 ? "base us" : "base ru", s_Bases[i].At, p_Group =>
+            p_Map.Part(i == 0 ? "base us" : "base ru", s_Bases[i].At, (p_Group, p_Name) =>
             {
-                var s_Base = p_Group.Prefab("base", c_Components + (i == 0 ? "capturepointprefab_hq_us_xp" : "capturepointprefab_hq_ru_xp"));
+                var s_Base = p_Group.Prefab(p_Name + "base", c_Components + (i == 0 ? "capturepointprefab_hq_us_xp" : "capturepointprefab_hq_ru_xp"), s_Bases[i].At);
                 p_Group.Set(s_Base, -1904173158, Map.Overview());
-                p_Group.Spawns("spawn", s_Bases[i].Spawns, (s_Base, s_BaseSpawns));
+                p_Group.Spawns(p_Name + "spawn", s_Bases[i].Spawns, (s_Base, s_BaseSpawns));
             });
         }
 
@@ -97,9 +119,9 @@ public class LevelModes : ILevelModes
         for (var i = 0; i < s_Flags.Length; i++)
         {
             var s_Letter = (char)('A' + i);
-            p_Map.Group($"flag {s_Letter}", s_Flags[i].At, p_Group =>
+            p_Map.Part($"flag {s_Letter}", s_Flags[i].At, (p_Group, p_Name) =>
             {
-                var s_Flag = p_Group.Prefab("flag", c_Components + "capturepointprefab_" + char.ToLowerInvariant(s_Letter));
+                var s_Flag = p_Group.Prefab(p_Name + "flag", c_Components + "capturepointprefab_" + char.ToLowerInvariant(s_Letter), s_Flags[i].At);
                 p_Group.Set(s_Flag, Id("AreaValue"), s_Value);
                 p_Group.Set(s_Flag, Id("CaptureRadius"), (float)s_Flags[i].Radius);
                 p_Group.Set(s_Flag, Id("LocationTextSid"), s_Letter.ToString());
@@ -107,7 +129,7 @@ public class LevelModes : ILevelModes
                 p_Group.Set(s_Flag, c_FlagNameTeam2, $"ID_H_RU_{s_Letter}");
                 foreach (var s_Camera in s_Cameras[i])
                     p_Group.Set(s_Flag, s_Camera, Map.Overview());
-                p_Group.Spawns("spawn", s_Flags[i].Spawns, (s_Flag, 1751730141), (s_Flag, 1879290430));
+                p_Group.Spawns(p_Name + "spawn", s_Flags[i].Spawns, (s_Flag, 1751730141), (s_Flag, 1879290430));
             });
         }
     }
@@ -157,11 +179,16 @@ public class LevelModes : ILevelModes
         for (var i = 0; i < s_Stages.Length; i++)
         {
             var (s_Stage, s_Step, s_Name) = (s_Stages[i], s_Steps[i], $"stage {i + 1}");
-            foreach (var (s_Letter, s_Field, s_Place) in new[] { ("A", s_Step.StationA, s_Stage.Stations[0]), ("B", s_Step.StationB, s_Stage.Stations[1]) })
-                p_Map.Set(s_Logic, s_Field, Map.Place(s_Place, c_Below), p_Map.Group($"{s_Name} station {s_Letter}", s_Place, _ => { }));
+            foreach (var ((s_Letter, s_Field), s_Place) in new[] { ("A", s_Step.StationA), ("B", s_Step.StationB) }.Zip(s_Stage.Stations))
+                p_Map.Set(s_Logic, s_Field, Map.Place(s_Place, c_Below + p_Map.Above(s_Place)), p_Map.Group($"{s_Name} station {s_Letter}", s_Place, _ => { }));
 
-            p_Map.Link(s_Logic, s_Step.AttackerArea, s_Area);
-            p_Map.Link(s_Logic, s_Step.DefenderArea, s_Area);
+            foreach (var (s_Team, s_Field, s_Parts) in new[] { ("attackers", s_Step.AttackerArea, s_Stage.AttackerAreas), ("defenders", s_Step.DefenderArea, s_Stage.DefenderAreas) })
+            {
+                if (s_Parts.Length == 0)
+                    p_Map.Link(s_Logic, s_Field, s_Area);
+                foreach (var (j, s_Corners) in s_Parts.Index())
+                    p_Map.Link(s_Logic, s_Field, p_Map.Shape($"{s_Name} {s_Team} area {j + 1}", s_Corners));
+            }
 
             RushSpawner(p_Map, s_Logic, s_Name + " attackers", s_Stage.Attackers, s_Step.AttackersActive, -1672568064, -477309074);
             RushSpawner(p_Map, s_Logic, s_Name + " defenders", s_Stage.Defenders, s_Step.DefendersActive, -1923891201, 667688558);
@@ -193,7 +220,10 @@ public class LevelModes : ILevelModes
     {
         readonly string m_Map, m_World, m_Mode, m_Path;
         readonly double[] m_Origin;
-        readonly double m_Ground;
+
+        // The height of the map's ground, and of the origin of this prefab.
+        readonly double m_Ground, m_Base;
+
         readonly Func<string, DatabasePartitionBase> m_Open;
         readonly SortedSet<string> m_Prefabs;
         readonly List<DatabasePartitionBase> m_Own;
@@ -208,7 +238,7 @@ public class LevelModes : ILevelModes
 
         public Map(string p_Map, string p_World, string p_Mode, double p_Ground, Func<string, DatabasePartitionBase> p_Open)
         {
-            (m_Map, m_World, m_Mode, m_Path, m_Origin, m_Ground, m_Open) = (p_Map, p_World, p_Mode, "", [0, 0, 0], p_Ground, p_Open);
+            (m_Map, m_World, m_Mode, m_Path, m_Origin, m_Ground, m_Base, m_Open) = (p_Map, p_World, p_Mode, "", [0, 0, 0], p_Ground, 0, p_Open);
             (m_Prefabs, m_Own) = (new(StringComparer.Ordinal), []);
             m_Blueprint = Named("world", new SubWorldData { Name = p_World, NeedNetworkId = true, IsWin32SubLevel = true, IsXenonSubLevel = true, IsPs3SubLevel = true });
             m_Interface = Named("interface", new InterfaceDescriptorData());
@@ -217,13 +247,19 @@ public class LevelModes : ILevelModes
 
         Map(Map p_Parent, string p_Name, double[] p_Origin)
         {
-            (m_Map, m_World, m_Mode, m_Origin, m_Ground, m_Open) = (p_Parent.m_Map, p_Parent.m_World, p_Parent.m_Mode, p_Origin, 0, p_Parent.m_Open);
+            (m_Map, m_World, m_Mode, m_Origin, m_Ground, m_Base, m_Open) = (p_Parent.m_Map, p_Parent.m_World, p_Parent.m_Mode, p_Origin, p_Parent.m_Ground, p_Parent.Height(p_Origin), p_Parent.m_Open);
             (m_Prefabs, m_Own) = (p_Parent.m_Prefabs, p_Parent.m_Own);
             m_Path = p_Parent.m_Path + p_Name + "/";
             m_Blueprint = Named("prefab", new SpatialPrefabBlueprint { Name = $"{m_World}/{m_Path.TrimEnd('/').Replace(' ', '_').Replace('/', '_')}" });
             m_Interface = Named("interface", new InterfaceDescriptorData());
             m_Partition = m_Objects = Key("partition");
         }
+
+        /// <summary>
+        /// Whether all objects are in the world part itself, as in the game's own levels. A server of the unchanged game finds
+        /// spawns only there, and stops when a player deploys at one in a prefab.
+        /// </summary>
+        public bool IsPlain { get; init; }
 
         GUID Key(string p_Name) => AssetIds.For(m_Map, $"{m_Mode}/{m_Path}{p_Name}");
 
@@ -245,6 +281,16 @@ public class LevelModes : ILevelModes
             m_Own.Add(s_Partition);
 
             return Reference(p_Name, s_Partition, At(p_At));
+        }
+
+        /// <summary>Adds objects that belong together, in a prefab when the map is not plain.</summary>
+        /// <param name="p_Fill">Takes where to add them and what their names begin with.</param>
+        public void Part(string p_Name, double[] p_At, Action<Map, string> p_Fill)
+        {
+            if (IsPlain)
+                p_Fill(this, p_Name + " ");
+            else
+                Group(p_Name, p_At, p_Group => p_Fill(p_Group, ""));
         }
 
         public CtrRef<DataContainer> Add(string p_Name, GameObjectData p_Object)
@@ -285,9 +331,17 @@ public class LevelModes : ILevelModes
 
         public CtrRef<DataContainer> Shape(string p_Name, double[][] p_Corners) => Add(p_Name, new VolumeVectorShapeData
         {
-            Points = [..p_Corners.Select(p_Corner => new Vec3 { x = (float)p_Corner[0], y = (float)m_Ground, z = (float)p_Corner[1] })],
+            Points = [..p_Corners.Select(p_Corner => new Vec3 { x = (float)p_Corner[0], y = (float)(m_Ground - m_Base), z = (float)p_Corner[1] })],
             Normals = [..p_Corners.Select(_ => new Vec3 { y = 1 })],
             IsClosed = true,
+        });
+
+        public CtrRef<DataContainer> Volume(string p_Name, double[][] p_Corners, double p_Bottom, double p_Top) => Add(p_Name, new VolumeVectorShapeData
+        {
+            Points = [..p_Corners.Select(p_Corner => new Vec3 { x = (float)p_Corner[0], y = (float)p_Bottom, z = (float)p_Corner[1] })],
+            Normals = [..p_Corners.Select(_ => new Vec3 { y = 1 })],
+            IsClosed = true,
+            Height = (float)(p_Top - p_Bottom),
         });
 
         /// <remarks>
@@ -298,6 +352,14 @@ public class LevelModes : ILevelModes
         {
             for (var i = 0; i < p_Spawns.Length; i++)
             {
+                if (IsPlain)
+                {
+                    var s_Plain = Add($"{p_Name} {i + 1}", new AlternateSpawnEntityData { Transform = At(p_Spawns[i]), Priority = 1, Enabled = true });
+                    foreach (var (s_From, s_Field) in p_Links)
+                        Link(s_From, s_Field, s_Plain);
+                    continue;
+                }
+
                 var s_Spawn = Group($"{p_Name} {i + 1}", p_Spawns[i], p_Group =>
                 {
                     var s_Entity = p_Group.Add("entity", new AlternateSpawnEntityData { Transform = Place([0, 0, 0], 0), Priority = 1, Enabled = true });
@@ -378,11 +440,16 @@ public class LevelModes : ILevelModes
         /// <summary>The transform of a place on the ground of the map, relative to this prefab.</summary>
         public LinearTransform At(double[] p_Place)
         {
-            var (s_Sin, s_Cos) = System.Math.SinCos(m_Origin[2] * System.Math.PI / 180);
+            var (s_Sin, s_Cos) = StableMath.SinCos(m_Origin[2] * System.Math.PI / 180);
             var (s_X, s_Z) = (p_Place[0] - m_Origin[0], p_Place[1] - m_Origin[1]);
 
-            return Place([s_X * s_Cos - s_Z * s_Sin, s_X * s_Sin + s_Z * s_Cos, p_Place[2] - m_Origin[2]], m_Ground);
+            return Place([s_X * s_Cos - s_Z * s_Sin, s_X * s_Sin + s_Z * s_Cos, p_Place[2] - m_Origin[2]], Height(p_Place) - m_Base);
         }
+
+        /// <summary>How far a place is above the height of the ground that the map has at the places without one.</summary>
+        public double Above(double[] p_Place) => Height(p_Place) - m_Ground;
+
+        double Height(double[] p_Place) => p_Place.Length > 3 ? p_Place[3] : m_Ground;
 
         /// <summary>A transform that is relative to a place on the ground, on the map.</summary>
         public LinearTransform At(double[] p_Place, LinearTransform p_Local) => LevelComposer.ToWorld(p_Local, At(p_Place));
@@ -390,7 +457,7 @@ public class LevelModes : ILevelModes
         /// <summary>A camera behind and above a place, which it looks at along its back.</summary>
         public static LinearTransform Overview()
         {
-            var (s_Sin, s_Cos) = MathF.SinCos(35 * MathF.PI / 180);
+            var (s_Sin, s_Cos) = ((float, float))StableMath.SinCos(35 * System.Math.PI / 180);
             return new LinearTransform
             {
                 right = new Vec3 { x = -1 },
@@ -402,7 +469,7 @@ public class LevelModes : ILevelModes
 
         public static LinearTransform Place(double[] p_Place, double p_Height)
         {
-            var (s_Sin, s_Cos) = System.Math.SinCos(p_Place[2] * System.Math.PI / 180);
+            var (s_Sin, s_Cos) = StableMath.SinCos(p_Place[2] * System.Math.PI / 180);
             return new LinearTransform
             {
                 right = new Vec3 { x = (float)s_Cos, z = (float)-s_Sin },

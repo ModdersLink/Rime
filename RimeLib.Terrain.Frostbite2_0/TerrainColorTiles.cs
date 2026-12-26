@@ -2,10 +2,10 @@ using System;
 using System.Linq;
 using ColorTree = RimeLib.Terrain.Frostbite2_0.Frostbite.TerrainColor.TerrainColorTree;
 
-namespace RimeLib.Terrain.Frostbite2013_2;
+namespace RimeLib.Terrain.Frostbite2_0;
 
 /// <summary>Colour tiles in DXT1, as the colour tree keeps them.</summary>
-internal static class TerrainColorTiles
+public static class TerrainColorTiles
 {
     /// <summary>
     /// A pruned colour node's DXT1 tile from its children's, as Frostbite 2 retries a terrain tile at
@@ -87,10 +87,10 @@ internal static class TerrainColorTiles
         return s_Pixels;
     }
 
-    /// <summary>Samples as DXT1, each block between its darkest and brightest channels.</summary>
-    private static byte[] EncodeDxt1(uint[] p_Pixels, int p_Side)
+    /// <summary>Samples of 0xRRGGBB as DXT1, each block between its darkest and brightest channels.</summary>
+    public static byte[] EncodeDxt1(uint[] p_Pixels, int p_Side)
     {
-        static ushort To565(uint p_C) => (ushort)((p_C >> 16 & 0xFF) * 31 / 255 << 11 | (p_C >> 8 & 0xFF) * 63 / 255 << 5 | (p_C & 0xFF) * 31 / 255);
+        static ushort To565(uint p_C) => (ushort)(((p_C >> 16 & 0xFF) * 31 + 127) / 255 << 11 | ((p_C >> 8 & 0xFF) * 63 + 127) / 255 << 5 | ((p_C & 0xFF) * 31 + 127) / 255);
 
         var s_Blocks = (p_Side + 3) / 4;
         var s_Data = new byte[s_Blocks * s_Blocks * 8];

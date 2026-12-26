@@ -31,6 +31,9 @@ public interface IDerivedFields : IEngineInterface
     IReadOnlyList<MeshPlacement> LitPlacements(IReadOnlyCollection<DatabasePartitionBase> p_Partitions, Func<GUID, DatabasePartitionBase?> p_Earlier,
         Func<string, IReadOnlyDictionary<int, PartPlacement>?> p_Placements);
 
+    /// <summary>The collision and the soldiers' spawn points the worlds and the layers among the converted partitions place.</summary>
+    LevelCollision Collision(IReadOnlyCollection<DatabasePartitionBase> p_Partitions, Func<GUID, DatabasePartitionBase?> p_Earlier);
+
     /// <summary>
     /// Sets the fields that depend on other partitions, such as those of a level's layers, on
     /// partitions converted together.

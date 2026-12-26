@@ -73,6 +73,20 @@ HavokEntityFactory builds a sampled heightfield with the physics resolution and 
 
 Compare direct height queries with ray hits between samples. Physics resolution, triangle interpolation and rendered detail can differ. Disabled or pruned render patches do not imply collision holes. A heightfield gives one elevation per horizontal point. Model overhangs and tunnel interiors as separate geometry unless another supported mechanism is established.
 
+#### Rooms below the ground
+
+Everything below the surface of the heightfield is solid. A soldier who stands there is pushed out along the slope at up to 30 m/s and dies of `SoldierCollision`. The levels of BF3 with tunnels (Operation Metro, Damavand Peak) therefore have the ground below the tunnel's floor, and the rock above it is a mesh. In BF4 the ground may be above a room.
+
+The ground that is drawn and the ground that collides are two resources. `<terrain>` (type `Terrain`) holds the name of the streaming tree that the server and the client's physics read, and `<terrain>.visual` names the one that is drawn. In the game's levels both are the same tree, but they do not have to be.
+
+`make_room_under_ground` gives a converted terrain a second tree for the physics:
+
+1. [`GroundRooms`](../../RimeLib.Terrain/Resources/GroundRooms.cs) looks for the rooms: the floors that soldiers spawn on below the ground or get to through a hole in it, and all floors they can go on to from there. A place with neither has no way in.
+2. The samples over these floors, and a soldier's width beside them, go one metre below the floor.
+3. Collision without a thickness takes the place of the surface above, with the same triangles and materials. A hole stays open.
+
+Craters do not change the ground that collides on such a level, as the client digs them only into the ground it draws.
+
 ### Visual masks, surface shaders and color
 
 VisualTerrainLoader supplies the default surface, layer order, virtual texturing flags, scatter settings and combination draw database. TerrainMaskTree tracks each subtile's layer index, bounds, coverage flags and high-resolution occupancy.

@@ -13,6 +13,9 @@ namespace RimeLib.Shader
         /// <summary>Reads a database and writes it back unchanged, to check the writer.</summary>
         byte[] RoundTrip(IReadableObject p_Data);
 
+        /// <summary>The database with other names for the textures that its shaders are drawn with, none where a texture stays.</summary>
+        byte[] RenameTextures(IReadableObject p_Data, Func<string, string?> p_NewName);
+
         /// <summary>One line per render path: its shader, solution and permutation counts.</summary>
         string Describe(IReadableObject p_Data);
 
@@ -52,6 +55,9 @@ namespace RimeLib.Shader
 
         /// <summary>The solutions of a shader with a pixel shader, in every render path of a database; none where it has no such shader.</summary>
         IReadOnlyList<ShaderSolutionPixel> GetPixelShaders(IReadableObject p_Data, uint p_Key);
+
+        /// <summary>Those of several shaders, by key, for which the database is read once.</summary>
+        IReadOnlyDictionary<uint, IReadOnlyList<ShaderSolutionPixel>> GetPixelShaders(IReadableObject p_Data, IEnumerable<uint> p_Keys);
 
         /// <summary>Lets go of the databases <see cref="GetPixelShaders"/> keeps parsed for the next call.</summary>
         void Release();

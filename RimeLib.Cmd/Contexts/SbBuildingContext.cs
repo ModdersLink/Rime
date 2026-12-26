@@ -9,6 +9,7 @@ using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Frostbite.Db;
 using RimeLib.IO;
+using RimeLib.Toolkit.Building;
 using RimeLib.Utils;
 
 namespace RimeLib.Cmd.Contexts
@@ -176,11 +177,17 @@ namespace RimeLib.Cmd.Contexts
         /// </summary>
         internal bool TranslateShaders { get; set; }
 
+        /// <summary>The most texels a side of a converted texture may have (limit_textures); 0 for no limit.</summary>
+        internal int LargestTexture { get; set; }
+
         /// <summary>The light at each of the source level's light probes (set_light_probes); null to leave its lighting assets out unless its radiosity is live.</summary>
         internal byte[]? LightProbes { get; set; }
 
         /// <summary>The source partitions whose objects go with what breaks near them (let_go), in lower case.</summary>
         internal HashSet<string> LetGo { get; } = new();
+
+        /// <summary>What the source level the superbundle's conversions are of has switched off as it starts; null until one is.</summary>
+        internal Serialization.Conversion.SwitchedObjects? SwitchedOff { get; set; }
 
         /// <summary>The source's meshes its terrain scatters (scatter_meshes), in lower case, with the target's instancing methods they are drawn with.</summary>
         internal Dictionary<string, HashSet<int>> ScatteredMeshes { get; } = new();
@@ -203,6 +210,13 @@ namespace RimeLib.Cmd.Contexts
         /// <summary>Where the levels converted place the meshes a lightmap can light, and those of the meshes, by partition, whose shaders take one.</summary>
         internal List<RimeLib.Serialization.Conversion.MeshPlacement> LitPlacements { get; } = new();
         internal HashSet<GUID> LightmappedMeshes { get; } = new();
+
+        /// <summary>The physics assets the levels converted place, with where, and where soldiers spawn in them.</summary>
+        internal List<(string Asset, System.Numerics.Matrix4x4 World)> Collision { get; } = new();
+        internal List<System.Numerics.Vector3> Spawns { get; } = new();
+
+        /// <summary>Reads the shapes of the source's physics resource that a converted one, by its lowercase name, is made of.</summary>
+        internal Dictionary<string, Func<List<Havok.hkpCollisionShape>>> SourceShapes { get; } = new();
 
         /// <summary>The converted meshes a subset or variation of which has no lightmapped solution: given a lightmap, it would not be drawn.</summary>
         internal HashSet<GUID> UnlightmappedMeshes { get; } = new();
@@ -227,6 +241,9 @@ namespace RimeLib.Cmd.Contexts
 
         /// <summary>The states each shader carried over draws in, by its name in the target.</summary>
         internal Dictionary<string, IReadOnlySet<RimeLib.Shader.CarriedState>> CarriedStates { get; } = new();
+
+        /// <summary>Those carried over only to draw what the terrain scatters: other meshes are drawn with a translation beside it.</summary>
+        internal HashSet<string> ScatteringShaders { get; } = new();
 
         /// <summary>The vertex declarations of those states, by hash.</summary>
         internal Dictionary<uint, byte[]> CarriedDeclarations { get; } = new();
@@ -280,11 +297,13 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<SetLightmapsCommand>();
             RegisterCommand<SetLiveRadiosityCommand>();
             RegisterCommand<ThrowMeshesCommand>();
+            RegisterCommand<LimitTexturesCommand>();
             RegisterCommand<LeaveOutCommand>();
             RegisterCommand<LetGoCommand>();
             RegisterCommand<ScatterMeshesCommand>();
             RegisterCommand<CloneBundlesCommand>();
             RegisterCommand<ConvertBundleCommand>();
+            RegisterCommand<CheckLevelCommand>();
         }
 
         public void AddCasTocChunk(GUID p_Id, Sha1 p_Sha1)
@@ -348,6 +367,8 @@ namespace RimeLib.Cmd.Contexts
             return null;
         }
 
+        internal IEnumerable<BundleDescriptor> GetBuiltBundles() => m_Builder.GetBundles().Values;
+
         internal void AddBundle(BundleDescriptor p_BundleDescriptor)
         {
             m_Builder.WithBundle(p_BundleDescriptor);
@@ -369,7 +390,35 @@ namespace RimeLib.Cmd.Contexts
         /// "the cas manifest format is wrong" from "the sha1 refs do not resolve" when a cas build
         /// will not load.
         /// </param>
-        internal void Build(TextWriter p_Writer, bool p_NoCasRefs = false)
+        /// <param name="p_Chunks">The name of the superbundles for the chunks, to split what is above <paramref name="p_Limit"/> (see <see cref="SplitOutput"/>); null to write one.</param>
+        /// <param name="p_Store">The path of the catalog that takes the payloads; null to embed them.</param>
+        /// <param name="p_Beside">Chunks for a superbundle of their own of this name, which go into the same catalog.</param>
+        /// <returns>The superbundles written.</returns>
+        internal IReadOnlyList<string> Build(TextWriter p_Writer, bool p_NoCasRefs = false, string? p_Chunks = null, long p_Limit = SplitOutput.c_Limit, string? p_Store = null,
+            (string Name, IReadOnlyDictionary<GUID, IChunkObject> Chunks)? p_Beside = null)
+        {
+            if (string.IsNullOrEmpty(p_Store))
+                return Write(p_Writer, p_NoCasRefs, p_Chunks, p_Limit);
+            if (!m_Builder.Cas())
+                throw new BuildException(BuildError.InvalidInput, "Only a cas superbundle can have its payloads in a catalog.", Field: "catalog");
+
+            using var s_Store = EngineInterfaceRegistry.Create<ICasCatalogWriter>(m_Builder.GetEngineType()).OpenStore(p_Store);
+            m_Builder.WithPayloadStore(s_Store);
+            var s_Written = Write(p_Writer, p_NoCasRefs, p_Chunks, p_Limit);
+            if (p_Beside is var (s_Name, s_Chunks))
+            {
+                var s_Part = m_Builder.With(s_Name, []);
+                foreach (var (s_Id, s_Chunk) in s_Chunks)
+                    s_Part.WithChunk(s_Id, s_Chunk);
+                SuperbundleOutput.Write(s_Part, m_OutPath, s_Name, p_NoCasRefs ? null : Target?.Game);
+                s_Written = [..s_Written, s_Name];
+            }
+
+            s_Store.Save();
+            return s_Written;
+        }
+
+        private IReadOnlyList<string> Write(TextWriter p_Writer, bool p_NoCasRefs, string? p_Chunks, long p_Limit)
         {
             if (m_Builder.Cas() && p_NoCasRefs)
             {
@@ -378,8 +427,24 @@ namespace RimeLib.Cmd.Contexts
             // A cas build gets a catalog membership probe, so a noncas source can ship as a bare sha1 ref whenever
             // the player's own catalog already holds the identical stored frame.
             var s_Catalog = p_NoCasRefs ? null : Target?.Game;
-            foreach (var s_Warning in RimeLib.Toolkit.Building.SuperbundleOutput.Write(m_Builder, m_OutPath, m_SbName, s_Catalog))
-                p_Writer.WriteLine($"Warning: {s_Warning}");
+            if (string.IsNullOrEmpty(p_Chunks))
+            {
+                Warn(SuperbundleOutput.Write(m_Builder, m_OutPath, m_SbName, s_Catalog));
+                return [m_SbName];
+            }
+
+            var s_Result = SplitOutput.Write(m_Builder, m_OutPath, m_SbName, p_Chunks, s_Catalog, p_Limit);
+            Warn(s_Result.Warnings);
+            foreach (var s_Name in s_Result.Superbundles)
+                p_Writer.WriteLine(FormattableString.Invariant($"SUPERBUNDLE {s_Name}: {new FileInfo(Path.Join(m_OutPath, s_Name + ".sb")).Length / 1e6:0.0} MB"));
+            p_Writer.WriteLine(FormattableString.Invariant($"{s_Result.Bytes / 1e6:0.0} MB in {s_Result.Superbundles.Count} superbundles, none with a file above {p_Limit / 1048576} MB."));
+            return s_Result.Superbundles;
+
+            void Warn(IEnumerable<string> p_Warnings)
+            {
+                foreach (var s_Warning in p_Warnings)
+                    p_Writer.WriteLine($"Warning: {s_Warning}");
+            }
         }
 
         internal bool Cas()

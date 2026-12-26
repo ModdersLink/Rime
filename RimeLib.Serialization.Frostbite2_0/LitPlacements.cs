@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using fb;
 using RimeLib.Frostbite.Core;
+using RimeLib.Math;
 using RimeLib.Serialization.Conversion;
 
 namespace RimeLib.Serialization.Frostbite2_0;
@@ -55,14 +56,14 @@ internal static class LitPlacements
                 switch (p_Find(s_Ref))
                 {
                     case StaticModelEntityData s_Model:
-                        Model(s_Ref, s_Model, LevelTransform.Matrix(s_Model.Transform) * p_World);
+                        Model(s_Ref, s_Model, StableMath.Multiply(LevelTransform.Matrix(s_Model.Transform), p_World));
                         break;
                     case StaticModelGroupEntityData s_Group:
                         Group(s_Group, p_World);
                         break;
                     // Another bundle's world is walked with that bundle.
                     case ReferenceObjectData s_Reference when !s_Reference.Blueprint.IsNull() && p_Find(s_Reference.Blueprint) is not SubWorldData and { } s_Placed:
-                        Blueprint(s_Placed, LevelTransform.Matrix(s_Reference.BlueprintTransform) * p_World, p_Depth + 1);
+                        Blueprint(s_Placed, StableMath.Multiply(LevelTransform.Matrix(s_Reference.BlueprintTransform), p_World), p_Depth + 1);
                         break;
                 }
             }
@@ -78,10 +79,10 @@ internal static class LitPlacements
                 for (var i = 0; i < s_Member.InstanceCount; ++i)
                 {
                     if (i < s_Member.InstanceTransforms.Count)
-                        Model(s_Member.MemberType, s_Model, LevelTransform.Matrix(s_Member.InstanceTransforms[i]) * p_World);
+                        Model(s_Member.MemberType, s_Model, StableMath.Multiply(LevelTransform.Matrix(s_Member.InstanceTransforms[i]), p_World));
                     else if (s_Member.PhysicsPartCountPerInstance > 0 && Physics(p_Group)?.GetValueOrDefault((int)(s_Member.PhysicsPartRange.First + i * s_Member.PhysicsPartCountPerInstance)) is { } s_At)
                         // The scale as given: the physics has it rounded.
-                        Model(s_Member.MemberType, s_Model, LevelTransform.Matrix(i < s_Member.InstanceScale.Count ? s_At with { Scale = s_Member.InstanceScale[i] } : s_At) * p_World);
+                        Model(s_Member.MemberType, s_Model, StableMath.Multiply(LevelTransform.Matrix(i < s_Member.InstanceScale.Count ? s_At with { Scale = s_Member.InstanceScale[i] } : s_At), p_World));
                 }
             }
         }

@@ -22,6 +22,9 @@ namespace RimeLib.Cmd.Contexts
 
         private readonly List<(string Key, int Id)> m_KeptObjectGames = new();
 
+        /// <summary>Gets the share that is done of a long command, from 0 to 1, and what it is doing; null when the caller did not ask for it.</summary>
+        public Action<double, string>? Progress { get; set; }
+
         public BaseContext()
         {
             RegisterCommand<MountGameCommand>();
@@ -33,6 +36,7 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<BuildSbCommand>();
             RegisterCommand<BuildLevelCommand>();
             RegisterCommand<PortLevelCommand>();
+            RegisterCommand<MergeCatalogCommand>();
             RegisterCommand<GenerateLevelCommand>();
         }
 

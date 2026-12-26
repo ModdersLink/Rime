@@ -681,7 +681,8 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
             foreach (var s_Solution in p_Info.Solutions.Cast<ShaderSolution>())
             {
                 if (s_Solution.VertexPermutation == null || s_Solution.PixelPermutation == null || s_Solution.GeometryPermutation != null ||
-                    s_Solution.HullPermutation != null || State((ShaderSolutionState)s_Solution.State, s_Key, s_Solution.SurfaceType, s_Quality) is not { } s_State)
+                    s_Solution.HullPermutation != null || State((ShaderSolutionState)s_Solution.State, s_Key, s_Solution.SurfaceType, s_Quality) is not { } s_State ||
+                    !HasLayout(s_State.GeometryDeclarationHash))
                     continue;
 
                 var s_Bytecode = s_Solution.VertexPermutation.ShaderBytecode;
@@ -926,6 +927,13 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
             _ => null,
         };
 
+        /// <summary>
+        /// Whether Frostbite 2's meshes can have a layout of the source: it has no elements for the masks by which
+        /// Frostbite 2013.2 breaks what is destroyed piece by piece.
+        /// </summary>
+        private bool HasLayout(uint p_Hash) =>
+            m_From!.Declarations.FirstOrDefault(p_D => p_D.Hash == p_Hash)?.Desc.Elements.All(p_E => Enum.IsDefined(p_E.Usage)) ?? true;
+
         /// <summary>A declaration without the two values of an instance, or null if it does not end in them.</summary>
         private Declaration? WithoutInstanceData(uint p_Hash)
         {
@@ -1103,6 +1111,20 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
             var s_Path = m_From!.RenderPath;
             var s_Untessellated = p_Info.Solutions.Cast<ShaderSolution>()
                 .Where(p_S => p_S.HullPermutation == null && p_S.DomainPermutation == null).ToList();
+            if (p_Template.Solutions.Length == 1)
+            {
+                // A terrain decal also draws lit, with the sun, where Frostbite 2 only draws it into the g-buffer, and with a
+                // tangent space in its vertices, which Frostbite 2's have none of.
+                foreach (var s_Alike in new Func<ShaderSolution, bool>[]
+                         {
+                             p_S => p_S.State is ShaderSolutionState s_Own && TargetMode(s_Own.RenderMode) == p_Template.Solutions[0].State.Mode,
+                             p_S => p_S.State.GeometryDeclarationHash == p_Template.Solutions[0].State.GeometryDeclarationHash,
+                         })
+                {
+                    if (s_Untessellated.Count > 1)
+                        s_Untessellated = s_Untessellated.Where(s_Alike).ToList();
+                }
+            }
             // Where this engine has one for each quality, the target, which has none, takes the one its scattering is taken at.
             if (s_Untessellated.Count > 1 && s_Untessellated.Select(p_S => ((ShaderSolutionState)p_S.State).Quality).Distinct().Count() == s_Untessellated.Count)
                 s_Untessellated = s_Untessellated.Where(p_S => ((ShaderSolutionState)p_S.State).Quality == c_ScatteringQuality).ToList();
@@ -1113,10 +1135,6 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
                 Add3dTerrain(p_Info, p_Template, p_Name);
                 return;
             }
-
-            // A terrain decal also draws lit, with the sun, where Frostbite 2 only draws it into the g-buffer.
-            if (p_Template.Solutions.Length == 1 && s_Untessellated.Count > 1)
-                s_Untessellated = s_Untessellated.Where(p_S => p_S.State is ShaderSolutionState s_Own && TargetMode(s_Own.RenderMode) == p_Template.Solutions[0].State.Mode).ToList();
 
             // A role is known only where each side has one solution: a 2d terrain shader's or a decal's.
             if (s_Untessellated.Count != 1 || p_Template.Solutions.Length != 1)

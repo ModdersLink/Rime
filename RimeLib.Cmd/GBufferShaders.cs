@@ -64,7 +64,9 @@ namespace RimeLib.Cmd
                 if (s_Keys.Count == 0)
                     return [];
 
-                return s_Keys.SelectMany(p_K => Kept(m_Target, p_D.Name, p_K, "lightmapped", () => m_Target.Builder.GetPixelShaders(p_D.Data, p_K)
+                // More databases are read at a time than stay parsed, so all of one's shaders are read at once, if any is not kept.
+                var s_Read = new Lazy<IReadOnlyDictionary<uint, IReadOnlyList<ShaderSolutionPixel>>>(() => m_Target.Builder.GetPixelShaders(p_D.Data, s_Keys));
+                return s_Keys.SelectMany(p_K => Kept(m_Target, p_D.Name, p_K, "lightmapped", () => s_Read.Value[p_K]
                         .Where(p_P => p_P.RenderPath == RenderPath).DistinctBy(p_P => Convert.ToBase64String(p_P.Bytecode))
                         .Where(p_P => p_P.Outputs == 4 && ShaderTranslation.ReadsLightmap(p_P.Bytecode))).Select(p_P => (Key: p_K, Pixel: p_P)))
                     .ToList();

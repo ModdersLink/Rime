@@ -172,9 +172,9 @@ internal static class Glides
             PropertyInterpolationType.PropertyInterpolationType_Cubic => t * t * t,
             PropertyInterpolationType.PropertyInterpolationType_Quart => t * t * t * t,
             PropertyInterpolationType.PropertyInterpolationType_Quint => t * t * t * t * t,
-            PropertyInterpolationType.PropertyInterpolationType_Sine => 1 - MathF.Cos(t * MathF.PI / 2),
+            PropertyInterpolationType.PropertyInterpolationType_Sine => 1 - (float)RimeLib.Math.StableMath.Cos(t * MathF.PI / 2),
             PropertyInterpolationType.PropertyInterpolationType_Circ => 1 - MathF.Sqrt(1 - t * t),
-            PropertyInterpolationType.PropertyInterpolationType_Expo => t <= 0 ? 0 : t >= 1 ? 1 : MathF.Pow(2, 10 * (t - 1)),
+            PropertyInterpolationType.PropertyInterpolationType_Expo => t <= 0 ? 0 : t >= 1 ? 1 : (float)RimeLib.Math.StableMath.Pow(2, 10 * (t - 1)),
             _ => t,
         };
         float Out(float t) => 1 - In(1 - t);

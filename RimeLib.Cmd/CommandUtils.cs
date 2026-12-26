@@ -169,6 +169,10 @@ namespace RimeLib.Cmd
 
                 var s_Argument = p_Arguments[i + 1];
 
+                // An optional path that is left out before a later argument is written empty, which no path is.
+                if (s_Argument.Length == 0 && s_Attribute.Optional && typeof(FileSystemInfo).IsAssignableFrom(s_Property.PropertyType))
+                    continue;
+
                 // Parse this argument.
                 var s_Value = ParseArgument(s_Argument, s_Property);
                 s_Property.SetValue(p_Command, s_Value);

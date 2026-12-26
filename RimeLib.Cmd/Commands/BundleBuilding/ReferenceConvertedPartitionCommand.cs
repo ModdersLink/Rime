@@ -28,6 +28,9 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
         [CommandArgument(Description = "A directory to write each converted partition to as JSON, by its name.", Optional = true)]
         public DirectoryInfo? Dump { get; set; }
 
+        [CommandArgument(Description = "Comma-separated mesh variation databases to add with the entries of the meshes converted so far.", Optional = true)]
+        public string? Variations { get; set; }
+
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
         {
             var s_Prefixes = string.IsNullOrWhiteSpace(SkipPrefixes)
@@ -52,7 +55,19 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
             s_Closure.MoreMoves = s_Moves.Skip(1).ToList();
             s_Closure.Dump = Dump;
-            var s_Result = s_Closure.Add(Name!.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), p_Writer);
+            s_Closure.Variations = (Variations ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            ConvertedClosure.Result s_Result;
+            try
+            {
+                s_Result = s_Closure.Add(Name!.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), p_Writer);
+            }
+            catch (BuildException s_Ex)
+            {
+                Error = s_Ex.Error;
+                p_Writer.WriteLine(s_Ex.Message);
+                return false;
+            }
+
             s_Closure.Report.WriteTo(p_Writer, Top);
 
             p_Writer.WriteLine($"Converted closure of '{Name}': {s_Result.Partitions} partition(s), {s_Result.Skipped} skipped by prefix, {s_Result.ConvertedResources} of {s_Result.Resources} resource(s) converted, {s_Result.Chunks} chunk(s) the partitions name not converted yet.");

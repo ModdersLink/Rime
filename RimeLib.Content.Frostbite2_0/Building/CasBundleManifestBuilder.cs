@@ -7,6 +7,7 @@ using RimeLib.Frostbite.Core;
 using RimeLib.Frostbite.Db;
 using RimeLib.IO;
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -193,7 +194,48 @@ namespace RimeLib.Content.Frostbite2_0.Building
             return p_Object; // FileReader, ChunkFileReader, ResourceFileReader, MemoryObject, etc.
         }
 
-        public DbObject GetDbObject()
+        private void MoveInto(IPayloadStore p_Store)
+        {
+            foreach (var s_Entry in m_Header.ResourceEntries)
+                s_Entry.InlineData = Move(s_Entry.Hash, s_Entry.InlineData);
+            foreach (var s_Entry in m_Header.EbxEntries)
+                s_Entry.InlineData = Move(s_Entry.Hash, s_Entry.InlineData);
+            foreach (var s_Entry in m_Header.ChunkEntries ?? [])
+                s_Entry.InlineData = Move(s_Entry.Hash, s_Entry.InlineData);
+
+            byte[]? Move(Sha1 p_Hash, byte[]? p_Data)
+            {
+                if (p_Data != null)
+                    p_Store.Add(p_Hash, p_Data);
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// The game loads a bundle in one pass. It never gets past a chunk of which the range is empty or
+        /// ends in the middle of a compressed block, and reports nothing.
+        /// </summary>
+        private static void CheckRange(GUID p_Chunk, byte[]? p_Data, long p_Start, long p_End)
+        {
+            if (p_Data == null)
+                return;
+
+            if (p_Start >= p_End && p_Data.Length > 0)
+                throw new InvalidDataException($"The range of the chunk {p_Chunk} is from {p_Start} to {p_End} of {p_Data.Length} bytes.");
+
+            if (!p_Chunk.HasCompressionFlag())
+                return;
+
+            const int c_BlockHeader = 8;
+            var s_At = p_Start;
+            while (s_At + c_BlockHeader <= p_End)
+                s_At += c_BlockHeader + BinaryPrimitives.ReadUInt32BigEndian(p_Data.AsSpan((int)s_At + 4));
+            if (s_At != p_End)
+                throw new InvalidDataException($"The range of the chunk {p_Chunk} ends at {p_End} of {p_Data.Length} bytes, and its last compressed block at {s_At}.");
+        }
+
+        /// <param name="p_Store">Takes the payloads that the manifest would embed.</param>
+        public DbObject GetDbObject(IPayloadStore? p_Store = null)
         {
             for (var s_ResourceIndex = 0; s_ResourceIndex < m_Descriptor.Resources.Count; s_ResourceIndex++)
             {
@@ -206,13 +248,13 @@ namespace RimeLib.Content.Frostbite2_0.Building
                 // and file/memory-backed objects (ResourceFileReader, MemoryResource, etc.)
                 var s_Readable = ResolveReadable(s_ResourceObject);
 
-                // Get the metadata (if it exists)
+                // The game stores 16 zero bytes for a resource that has no metadata.
                 var s_ResourceMetadata = new byte[16];
-                if (s_ResourceObject.TryGetMeta(out var s_MetaData))
-                {
-                    // This file has meta
+                if (s_ResourceObject.TryGetMeta(out var s_MetaData) && s_MetaData is { Length: > 0 })
                     s_ResourceMetadata = s_MetaData;
-                }
+
+                if (s_ResourceMetadata.Length != 16)
+                    throw new InvalidDataException($"The metadata of resource '{s_ResourceName}' is {s_ResourceMetadata.Length} bytes, not 16.");
 
                 long s_CompressedSize;
                 Sha1 s_ResourceHash;
@@ -265,10 +307,6 @@ namespace RimeLib.Content.Frostbite2_0.Building
                 if (IsNoncasMounted(s_Readable))
                 {
                     (s_ReadableSize, s_ChunkHash, s_ChunkInline) = GetStoredFrame(s_Readable);
-                    // The engine counts the range from the start of the stored chunk, inline or not. A non-cas
-                    // bundle holds only the range.
-                    if (s_RangeStart >= s_ReadableSize)
-                        throw new InvalidDataException($"The chunk {s_ChunkId} of bundle {m_Descriptor.BundleName} is only the end of one. A cas bundle needs the whole chunk.");
                 }
                 else if (IsFileBacked(s_Readable) && !s_ChunkId.HasCompressionFlag())
                 {
@@ -286,11 +324,35 @@ namespace RimeLib.Content.Frostbite2_0.Building
                     s_ReadableSize = GetCompressedSize(s_Readable);
                     s_ChunkHash = GetCompressedHash(s_Readable);
                     s_ChunkInline = GetInlineData(s_Readable);
+
+                    // The bytes were compressed here, and can be more than those of the source, whose range says nothing about them.
+                    if (IsFileBacked(s_Readable))
+                        (s_RangeStart, s_RangeEnd) = (0, (int)s_ReadableSize);
                 }
 
-                // The range counts stored bytes. A file or a memory chunk only knows its size before compression.
-                if (IsFileBacked(s_Readable))
-                    s_RangeEnd = (int)s_ReadableSize;
+                // A non-cas bundle holds only the range of a chunk, which is counted from the start of the whole one. Here the
+                // engine counts it from the start of the stored bytes, and waits forever for a range that they do not
+                // reach. It places a compressed slice by the logical offset, and any other by the range's start, so the
+                // latter keeps its place behind zeroes.
+                if (s_RangeStart > 0 && s_RangeEnd > s_ReadableSize)
+                {
+                    var s_Slice = s_ChunkInline ?? ReadStoredFrame(s_Readable);
+                    if (s_ChunkId.HasCompressionFlag())
+                    {
+                        s_RangeStart = 0;
+                    }
+                    else
+                    {
+                        var s_Placed = new byte[s_RangeStart + s_Slice.Length];
+                        s_Slice.CopyTo(s_Placed, s_RangeStart);
+                        s_Slice = s_Placed;
+                    }
+
+                    (s_ReadableSize, s_ChunkHash, s_ChunkInline) = (s_Slice.Length, Sha1.FromData(s_Slice), s_Slice);
+                }
+
+                s_RangeEnd = (int)System.Math.Min(s_RangeEnd, s_ReadableSize);
+                CheckRange(s_ChunkId, s_ChunkInline, s_RangeStart, s_RangeEnd);
 
                 // Copy the chunk meta if it exists
                 if (m_TextureMeta.TryGetValue(s_ChunkId, out var s_MetaData) || s_ChunkObject.TryGetMeta(out s_MetaData))
@@ -310,8 +372,8 @@ namespace RimeLib.Content.Frostbite2_0.Building
                 }
 
                 // The game lists a chunk's range exactly when it is a texture's, i.e. its meta names a
-                // first mip (all 6684 chunks of BF3's mp_subway).
-                var s_ShouldWriteEntry = m_Header.ChunkMeta![s_ChunkIndex].Payload.FirstMip != null;
+                // first mip (all 6684 chunks of BF3's mp_subway). A slice needs it whatever its meta says.
+                var s_ShouldWriteEntry = m_Header.ChunkMeta![s_ChunkIndex].Payload.FirstMip != null || s_RangeStart != 0 || s_LogicalOffset != 0;
 
                 m_Header.ChunkEntries![s_ChunkIndex] = new CasBundle.Chunk
                 {
@@ -404,6 +466,9 @@ namespace RimeLib.Content.Frostbite2_0.Building
                     : throw new InvalidDataException($"The dbx '{p_Pair.Key}' was not mounted from a cas bundle."))
                 .ToArray();
             m_Header.TotalSize += m_Header.DbxEntries.Sum(p_Dbx => p_Dbx.Size);
+
+            if (p_Store != null)
+                MoveInto(p_Store);
 
             return DbObjectConverter.ToDbObject(m_Header);
         }

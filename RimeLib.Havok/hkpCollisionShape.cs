@@ -107,6 +107,67 @@ public class hkpCollisionShape
 
     public uint Material { get; set; }
 
+    /// <summary>A shape of its own with the same vertices and indices.</summary>
+    public hkpCollisionShape Copy() => (hkpCollisionShape)MemberwiseClone();
+
+    /// <summary>
+    /// The shape's surface as placed, in triangles whose corners are counterclockwise seen from outside; a round one as eight sides.
+    /// A mesh keeps the winding it has.
+    /// </summary>
+    public IEnumerable<(Vector3 A, Vector3 B, Vector3 C)> Surface()
+    {
+        var s_Mirrored = Placement.Determinant() < 0;
+        foreach (var (a, b, c) in LocalSurface())
+            yield return s_Mirrored ? (Placement.Apply(a), Placement.Apply(c), Placement.Apply(b)) : (Placement.Apply(a), Placement.Apply(b), Placement.Apply(c));
+    }
+
+    private IEnumerable<(Vector3 A, Vector3 B, Vector3 C)> LocalSurface()
+    {
+        if (Kind == "mesh")
+            return Enumerable.Range(0, Indices.Count / 3).Select(i => (Vertices[Indices[3 * i]], Vertices[Indices[3 * i + 1]], Vertices[Indices[3 * i + 2]]));
+
+        if (Kind == "convex" && Planes.Count > 0)
+            return Planes.SelectMany(p_P =>
+            {
+                // The planes are out by the convex radius in some shapes, so a face is what reaches the farthest.
+                var s_Normal = new Vector3(p_P.X, p_P.Y, p_P.Z);
+                var s_Farthest = Vertices.Max(p_V => Vector3.Dot(s_Normal, p_V));
+                return Face(Vertices.Where(p_V => Vector3.Dot(s_Normal, p_V) > s_Farthest - 0.01f).ToList(), s_Normal);
+            });
+
+        if (Kind == "box")
+            return new[] { Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ }.SelectMany(p_N => new[] { p_N, -p_N }).SelectMany(p_N =>
+                Face(Corners().Where(p_C => Vector3.Dot(p_C, p_N) > 0).Select(p_C => p_C * HalfExtents).ToList(), p_N));
+
+        // The ends of a capsule or a sphere are flat, but as far out as the round ones.
+        var s_Radius = Kind == "cylinder" ? CylinderRadius : Radius;
+        var s_Axis = VertexB - VertexA;
+        var s_Up = s_Axis.Length() > 1e-5f ? Vector3.Normalize(s_Axis) : Vector3.UnitY;
+        var s_Out = Kind == "cylinder" ? Vector3.Zero : s_Up * s_Radius;
+        var s_Side = Vector3.Normalize(Vector3.Cross(s_Up, MathF.Abs(s_Up.Y) < 0.9f ? Vector3.UnitY : Vector3.UnitX)) * s_Radius;
+        var s_Across = Vector3.Cross(s_Up, s_Side);
+        var s_Ring = Enumerable.Range(0, 8).Select(i => s_Side * MathF.Cos(i * MathF.PI / 4) + s_Across * MathF.Sin(i * MathF.PI / 4)).ToList();
+        var (s_Bottom, s_Top) = (s_Ring.Select(p_R => VertexA - s_Out + p_R).ToList(), s_Ring.Select(p_R => VertexB + s_Out + p_R).ToList());
+        return Face(s_Bottom, -s_Up).Concat(Face(s_Top, s_Up)).Concat(Enumerable.Range(0, 8)
+            .SelectMany(i => Face([s_Bottom[i], s_Bottom[(i + 1) % 8], s_Top[i], s_Top[(i + 1) % 8]], s_Ring[i] + s_Ring[(i + 1) % 8])));
+
+        static IEnumerable<Vector3> Corners() => Enumerable.Range(0, 8).Select(i => new Vector3((i & 1) * 2 - 1, (i & 2) - 1, (i & 4) / 2 - 1));
+    }
+
+    /// <summary>A flat face between its corners, which come in any order.</summary>
+    private static IEnumerable<(Vector3 A, Vector3 B, Vector3 C)> Face(List<Vector3> p_Corners, Vector3 p_Normal)
+    {
+        if (p_Corners.Count < 3)
+            yield break;
+
+        var s_Middle = p_Corners.Aggregate(Vector3.Add) / p_Corners.Count;
+        var s_Side = p_Corners.MaxBy(p_C => (p_C - s_Middle).LengthSquared()) - s_Middle;
+        var s_Across = Vector3.Cross(Vector3.Normalize(p_Normal), s_Side);
+        var s_Round = p_Corners.OrderBy(p_C => MathF.Atan2(Vector3.Dot(p_C - s_Middle, s_Across), Vector3.Dot(p_C - s_Middle, s_Side))).ToList();
+        for (var i = 1; i + 1 < s_Round.Count; ++i)
+            yield return (s_Round[0], s_Round[i], s_Round[i + 1]);
+    }
+
     /// <summary>The collision filter word of the nearest list child the leaf is under, zero when it is under none.</summary>
     public uint CollisionFilterInfo { get; set; }
 

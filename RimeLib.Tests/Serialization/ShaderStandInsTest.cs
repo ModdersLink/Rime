@@ -5,6 +5,7 @@ using RimeLib.Frostbite.Core;
 using RimeLib.Serialization;
 using RimeLib.Serialization.Conversion;
 using RimeLib.Serialization.Frostbite2_0;
+using fb;
 using Xunit;
 
 namespace RimeLib.Tests.Serialization;
@@ -88,5 +89,23 @@ public class ShaderStandInsTest
         Assert.Equal(["Detail"], s_Dropped);
         Assert.Equal(["Diffuse"], s_Material.Shader.TextureParameters.Select(p_P => p_P.ParameterName));
         Assert.Equal(Shader(2), new ShaderBindings().Materials(s_Partition).Single().Shader);
+    }
+
+    /// <summary>The second material of a mesh, whose variation would not be drawn, is as in the plain entry; the first keeps its own.</summary>
+    [Fact]
+    public void DrawsAMaterialAsWithoutItsVariation()
+    {
+        GUID Id(int p_Id) => new(new Guid(p_Id, 0, 0, new byte[8]));
+        CtrRef<T> To<T>(int p_Id) where T : DataContainerBase => new(Id(p_Id), new DataContainerId.Guid(Id(p_Id)));
+        MeshVariationDatabaseMaterial Material(int p_Id, int p_Variation) => new()
+            { Material = To<MeshMaterial>(p_Id), MaterialVariation = p_Variation == 0 ? new CtrRef<MeshMaterialVariation>() : To<MeshMaterialVariation>(p_Variation) };
+        MeshVariationDatabaseEntry Entry(uint p_Variation, params MeshVariationDatabaseMaterial[] p_Materials) => new()
+            { InstanceId = new DataContainerId.Guid(Id(100 + (int)p_Variation)), Mesh = To<MeshAsset>(1), VariationAssetNameHash = p_Variation, Materials = [.. p_Materials] };
+        var (s_Plain, s_Varied) = (Entry(0, Material(2, 0), Material(3, 0)), Entry(7, Material(2, 4), Material(3, 5)));
+        var s_Database = new EbxTypeLibrary().CreatePartition("yard/variations", Id(50), Id(100), [s_Plain, s_Varied]);
+
+        Assert.Equal(1, new ShaderBindings().DrawPlain(s_Database, (p_Mesh, p_Material, p_Variation) => p_Mesh.Partition.Equals(Id(1)) && p_Material == 1 && p_Variation.Partition.Equals(Id(5))));
+        Assert.Equal(Id(4), s_Varied.Materials[0].MaterialVariation.PartitionGuid);
+        Assert.Same(s_Plain.Materials[1], s_Varied.Materials[1]);
     }
 }
