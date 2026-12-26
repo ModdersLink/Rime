@@ -71,7 +71,18 @@ The light baker calculates how the sun, the sky and the lamps of a Battlefield 3
    build_light_grid levels/mp_001/mp_001 ./light ./mods/light_mp_001
    ```
 
-   The command knows how strong the light of some stock maps must be. For another strength, add a number at the end.
+   A number at the end multiplies the light of the sky, the sun and the lamps. Without one it is 1. These numbers make the baked light of a stock map as bright as the light that the map was made with:
+
+   | Map | Strength |
+   | --- | --- |
+   | Donya Fortress (`xp2_palace`) | 1.13 |
+   | Grand Bazaar (`mp_001`) | 1.25 |
+   | Operation Firestorm (`mp_012`) | 1.39 |
+   | Caspian Border (`mp_007`) | 1.43 |
+   | Seine Crossing (`mp_011`) | 1.6 |
+   | Noshahr Canals (`mp_017`) | 1.8 |
+
+   To change it later without a new pack, change the numbers of `LightGrid:SetStrength(sky, sun, lamps)` in `ext/Client/__init__.lua` of the mod. Light that the editor of VU baked has the strength 1. There it is the number `strength` of `light` in `ext/Shared/__init__.lua` of the built mod, and the next bake writes 1 again.
 
 To build the baker for a computer without .NET, run `dotnet publish Utils/LightBaker -c Release -r win-x64 --self-contained true -o ./LightBaker`, or with `linux-x64`. The folder holds all that it needs but the driver of the graphics card. Windows also needs the Microsoft Visual C++ Redistributable (x64).
 
@@ -224,14 +235,14 @@ Write a separate `.sb` and `.toc` for a level. Rime reads the installed game fil
 - `cas` (boolean). Write a CAS superbundle (refers to the game's CAS data) rather than non-CAS (everything inline).
 - `patches` (text). List `.rimepatch` files in load order, separated by `;`. Omit this argument for the shipped level.
 
-#### [`build_light_grid <level_partition> <tables> <mod> [strength=NaN] [superbundle]`](../RimeLib.Cmd/Commands/Base/BuildLightGridCommand.cs)
+#### [`build_light_grid <level_partition> <tables> <mod> [strength=1] [superbundle]`](../RimeLib.Cmd/Commands/Base/BuildLightGridCommand.cs)
 
 Pack the tables that the light baker made for a level into a mod, which loads them with the level. See [Bake the indirect light of a level](#bake-the-indirect-light-of-a-level).
 
 - `level_partition` (text). The path to the level partition.
 - `tables` (directory). The output folder of the light baker.
 - `mod` (directory). The folder of the mod.
-- `strength` (float). A factor for the light of the sky, the sun and the lamps. Without a value it is 1.13 for Donya Fortress, 1.25 for Grand Bazaar, 1.39 for Operation Firestorm, 1.43 for Caspian Border, 1.6 for Seine Crossing, 1.8 for Noshahr Canals and 1 for all other maps.
+- `strength` (float). A factor for the light of the sky, the sun and the lamps. [Bake the indirect light of a level](#bake-the-indirect-light-of-a-level) has the numbers for some stock maps.
 - `superbundle` (text). The name of the superbundle. Without one it is `lightgrid_LEVEL`. Two mods for one map need different names.
 
 The file `light.json` in the folder of the mod has the level, the names of the superbundle and its bundle, and the strength.
