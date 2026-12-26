@@ -65,6 +65,23 @@ public class TerrainGrowthTest
     }
 
     [Fact]
+    public void WritesNoMaskWhereItsLayersSpreadNothing()
+    {
+        var s_Visual = Template();
+        s_Visual.TerrainLayerCombinationDraws[0].MeshScatteringMaskScaleDrawMethods =
+        [
+            new MeshScatteringMaskScaleMethod { Level = 6, OutputLayerOrder = [0], ShaderName = "a" },
+            new MeshScatteringMaskScaleMethod { Level = 9, OutputLayerOrder = [0, 2], ShaderName = "b" },
+        ];
+
+        // The grass of the layer is in the levels 8 and 9.
+        TemplateVisualTerrain.Grow(s_Visual, Grass(0), 0);
+
+        Assert.Equal([(6, "a", 0), (8, "a", 1), (9, "b", 2)],
+            s_Visual.TerrainLayerCombinationDraws[0].MeshScatteringMaskScaleDrawMethods.Select(p_M => ((int)p_M.Level, p_M.ShaderName, p_M.OutputLayerOrder.Length)));
+    }
+
+    [Fact]
     public void RefusesAMeshThatTheTemplateDoesNotSpread() =>
         Assert.Throws<InvalidDataException>(() => TemplateVisualTerrain.Grow(Template(), Grass(0, "fern_mesh"), 0));
 }

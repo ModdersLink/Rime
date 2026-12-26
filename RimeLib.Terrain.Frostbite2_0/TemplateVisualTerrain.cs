@@ -151,6 +151,45 @@ public class TemplateVisualTerrain : ITemplateVisualTerrain
             foreach (var s_Method in s_Draw.MeshScatteringMaskScaleDrawMethods)
                 s_Method.Level = (byte)System.Math.Max(s_Method.Level + p_LevelOffset, 0);
         }
+
+        SkipLevelsWithoutMeshes(p_Visual);
+    }
+
+    /// <summary>
+    /// Has the draws write no mask in the quadtree levels where none of the layers they write it for spreads a mesh.
+    /// The engine never ends the build of a cell that has masks but no mesh, and with a few of them nothing at all grows.
+    /// </summary>
+    internal static void SkipLevelsWithoutMeshes(VisualTerrain p_Visual)
+    {
+        bool Spreads(byte p_Layer, int p_Level) =>
+            p_Visual.Layers[p_Layer].ScatteringTypes.Any(p_T => p_Level >= p_T.FirstSpawnLevel && p_Level < p_T.FirstSpawnLevel + p_T.SpawnLevelCount);
+
+        foreach (var s_Draw in p_Visual.TerrainLayerCombinationDraws)
+        {
+            // Each method holds until the level of the next one.
+            var s_Result = new List<MeshScatteringMaskScaleMethod>();
+            foreach (var (i, s_Method) in s_Draw.MeshScatteringMaskScaleDrawMethods.Index())
+            {
+                var s_End = i + 1 < s_Draw.MeshScatteringMaskScaleDrawMethods.Length ? s_Draw.MeshScatteringMaskScaleDrawMethods[i + 1].Level : s_Draw.MeshScatteringMaskScaleLevelEnd;
+                for (int s_Level = s_Method.Level, s_First = s_Level; s_Level < s_End; ++s_Level)
+                {
+                    var s_Order = s_Method.OutputLayerOrder.Any(p_L => Spreads(p_L, s_Level)) ? s_Method.OutputLayerOrder : [];
+                    if (s_Level > s_First && s_Order.Length == s_Result[^1].OutputLayerOrder.Length)
+                        continue;
+
+                    s_Result.Add(new MeshScatteringMaskScaleMethod
+                    {
+                        MaskedTerrainLayerIndices = s_Method.MaskedTerrainLayerIndices,
+                        OutputLayerOrder = s_Order,
+                        ShaderName = s_Method.ShaderName,
+                        DestructionMaskEnable = s_Method.DestructionMaskEnable,
+                        Level = (byte)s_Level,
+                    });
+                }
+            }
+
+            s_Draw.MeshScatteringMaskScaleDrawMethods = s_Result.ToArray();
+        }
     }
 
     /// <summary>Takes the scattered meshes that are not among those the bundle can draw off the layers, for the engine takes each to be loaded; their names.</summary>
@@ -192,6 +231,7 @@ public class TemplateVisualTerrain : ITemplateVisualTerrain
         p_Writer.WriteLine($"Own layers: hold their shaders under '{string.Join("', '", s_Folders)}' in the shader database (add_converted_shaders); the mask keeps its layers.");
         var s_Added = AddExactSubsets(s_Converted);
         p_Writer.WriteLine($"Own layers: {s_Added} combination(s) added for layer sets only a larger one held.");
+        SkipLevelsWithoutMeshes(s_Converted);
         return s_Converted.Serialize(out var s_Exact) ? s_Exact : null;
     }
 
