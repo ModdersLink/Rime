@@ -27,8 +27,8 @@ public readonly record struct Cell(int X, int Y, int Z) : IComparable<Cell>
 
 /// <param name="Visibility">The 4 x 4 x 4 parts of the space up to one cell away that the probe sees, with z first and x last.</param>
 /// <param name="Light">Null until the bake.</param>
-/// <param name="Position">Where the light is baked, if the corner itself is in a wall.</param>
-public sealed record Probe(ulong Visibility, GridLight? Light = null, Vector3? Position = null);
+/// <param name="Position">Where the light is baked, if the corner itself is in a wall or on a surface.</param>
+public sealed record Probe(ulong Visibility, GridLight? Light = null, Vector3? Position = null, bool IsInWall = false);
 
 /// <summary>Cells of one size at the surfaces of a level, with probes at their corners.</summary>
 public sealed class ProbeGrid(float p_CellSize)
@@ -171,7 +171,7 @@ public sealed class ProbeGrid(float p_CellSize)
     /// <summary>The probes at the border to a wider grid, without those in walls.</summary>
     public HashSet<Cell> FindBorder() =>
         Surfaces.Except(Cells).SelectMany(p_Cell => Corners.Select(p_Corner => p_Cell + p_Corner))
-            .Where(p_Corner => Probes.TryGetValue(p_Corner, out var s_Probe) && s_Probe.Position == null).ToHashSet();
+            .Where(p_Corner => Probes.TryGetValue(p_Corner, out var s_Probe) && !s_Probe.IsInWall).ToHashSet();
 
     /// <summary>Probes at the border to a wider grid take its light, so that both sides of the border agree.</summary>
     /// <param name="p_WiderGrids">The next wider one first.</param>

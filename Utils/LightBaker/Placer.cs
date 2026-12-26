@@ -44,19 +44,28 @@ public sealed class Placer(Scene p_Scene, EmbreeScene p_Rays, int p_Threads, Fun
         {
             Surfaces = s_Surfaces,
             Cells = s_Used.Where(p_Cell => ProbeGrid.Corners.Any(p_Corner => IsUsed(p_Cell + p_Corner))).ToHashSet(),
-            Probes = s_Seen.ToDictionary(p_Pair => p_Pair.Key, p_Pair => new Probe(p_Pair.Value.Visibility)),
+            Probes = s_Seen.ToDictionary(p_Pair => p_Pair.Key, p_Pair => p_Pair.Value.Probe),
         };
         s_Grid.KeepProbesOfCells();
         return s_Grid;
     }
 
-    /// <summary>What the corners of cells see, without those in walls or below the ground.</summary>
-    public Dictionary<Cell, (ulong Visibility, float BackFaces, float OpenSky)> SeeCorners(IEnumerable<Cell> p_Cells, float p_CellSize)
+    /// <summary>
+    /// What the corners of cells see, without those in walls or below the ground. Those on a surface move a little in front of it, because
+    /// rounding decides on which side a ray starts.
+    /// </summary>
+    public Dictionary<Cell, (Probe Probe, float BackFaces, float OpenSky)> SeeCorners(IEnumerable<Cell> p_Cells, float p_CellSize)
     {
+        const float c_Step = 0.001f;
         return p_Cells.SelectMany(p_Cell => ProbeGrid.Corners.Select(p_Corner => p_Cell + p_Corner)).Distinct().ToArray()
             .AsParallel().WithDegreeOfParallelism(p_Threads)
-            .Select(p_Corner => (Corner: p_Corner, Seen: See(p_Corner.ToVector() * p_CellSize, p_CellSize)))
-            .Where(p_Pair => p_Pair.Seen.BackFaces <= c_MostBackFaces && p_Pair.Seen.Visibility != 0)
+            .Select(p_Corner =>
+            {
+                var s_Position = p_Corner.ToVector() * p_CellSize;
+                var s_Seen = See(s_Position, p_CellSize, out var s_Normal);
+                return (Corner: p_Corner, Seen: s_Normal == Vector3.Zero ? s_Seen : See(s_Position + s_Normal * c_Step, p_CellSize, out _, true));
+            })
+            .Where(p_Pair => p_Pair.Seen.BackFaces <= c_MostBackFaces && p_Pair.Seen.Probe.Visibility != 0)
             .ToDictionary(p_Pair => p_Pair.Corner, p_Pair => p_Pair.Seen);
     }
 
@@ -67,7 +76,7 @@ public sealed class Placer(Scene p_Scene, EmbreeScene p_Rays, int p_Threads, Fun
         const float c_LargestDistance = 0.8f;
         var s_Distance = p_Rays.Trace(p_Position + p_Normal * 0.02f, p_Normal, out var s_Hit) ? s_Hit.Distance / 2.0f : c_LargestDistance;
         var s_Air = p_Position + p_Normal * Math.Clamp(s_Distance, c_SmallestDistance, c_LargestDistance);
-        return See(s_Air, p_CellSize).BackFaces <= c_MostBackFaces ? s_Air : null;
+        return See(s_Air, p_CellSize, out _).BackFaces <= c_MostBackFaces ? s_Air : null;
     }
 
     /// <param name="p_UsePlacement">Chooses placements by their mesh and the largest side of their box.</param>
@@ -145,9 +154,13 @@ public sealed class Placer(Scene p_Scene, EmbreeScene p_Rays, int p_Threads, Fun
     }
 
     /// <summary>What a point sees up to one cell away, the share of backs of surfaces, and the share of open sky above it.</summary>
-    private (ulong Visibility, float BackFaces, float OpenSky) See(Vector3 p_Point, float p_CellSize)
+    /// <param name="p_Normal">The sum of the normals of the surfaces on which the point lies. Two sheets back to back give zero.</param>
+    /// <param name="p_IsMoved">If the point is not the corner of the probe.</param>
+    private (Probe Probe, float BackFaces, float OpenSky) See(Vector3 p_Point, float p_CellSize, out Vector3 p_Normal, bool p_IsMoved = false)
     {
         const float c_Tolerance = 0.03f;
+        const float c_Rounding = 0.0001f;
+        var (s_Low, s_High) = (Vector3.Zero, Vector3.Zero);
         var s_Visibility = 0ul;
         var s_BackFaces = 0;
         var s_OpenSky = 0;
@@ -164,8 +177,11 @@ public sealed class Placer(Scene p_Scene, EmbreeScene p_Rays, int p_Threads, Fun
                 ++s_BackFaces;
             if (!s_IsHit && s_Offset.Y > 0.0f)
                 ++s_OpenSky;
+            if (s_IsHit && !s_Hit.IsBackFace && s_Hit.Distance < c_Rounding)
+                (s_Low, s_High) = (Vector3.Min(s_Low, s_Hit.Normal), Vector3.Max(s_High, s_Hit.Normal));
         }
 
-        return (s_Visibility, s_BackFaces / 64.0f, s_OpenSky / 32.0f);
+        p_Normal = s_Low + s_High;
+        return (new Probe(s_Visibility, null, p_IsMoved ? p_Point : null), s_BackFaces / 64.0f, s_OpenSky / 32.0f);
     }
 }

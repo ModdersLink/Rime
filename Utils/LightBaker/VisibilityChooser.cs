@@ -120,7 +120,7 @@ public sealed class VisibilityChooser(EmbreeScene p_Rays, PlaceSampler p_Sampler
                 if (!p_Grid.Probes.TryGetValue(s_Corner, out var s_Probe))
                     continue;
 
-                if (s_Probe.Position != null)
+                if (s_Probe.IsInWall)
                     s_SmallestGain = c_SmallestGainInWall;
 
                 s_Existing |= 1 << i;

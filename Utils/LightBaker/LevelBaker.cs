@@ -91,21 +91,21 @@ public sealed class LevelBaker(Scene p_Scene, Func<Scene, int, bool, ILightBaker
         // The rays need much memory for each scene, so look at one after the other, without the garbage of the last table
         GC.Collect();
         var s_Near = Array.ConvertAll(p_Grids, p_Grid => p_Grid.Cells.Where(p_Cell => IsNear((p_Cell.ToVector() + new Vector3(0.5f)) * p_Grid.CellSize)).ToArray());
-        (HashSet<Cell> Cells, Dictionary<Cell, ulong> Visibility)[] Look(Scene p_Level)
+        (HashSet<Cell> Cells, Dictionary<Cell, Probe> Probes)[] Look(Scene p_Level)
         {
             using var s_Rays = new EmbreeScene(p_Level, p_Threads);
             var s_Placer = new Placer(p_Level, s_Rays, p_Threads, IsNear);
             return [.. p_Grids.Select((p_Grid, i) =>
             {
                 var s_Cells = s_Placer.Place(p_Grid.CellSize, i == 0).Cells;
-                return (s_Cells, s_Placer.SeeCorners(s_Near[i].Union(s_Cells), p_Grid.CellSize).ToDictionary(p_Pair => p_Pair.Key, p_Pair => p_Pair.Value.Visibility));
+                return (s_Cells, s_Placer.SeeCorners(s_Near[i].Union(s_Cells), p_Grid.CellSize).ToDictionary(p_Pair => p_Pair.Key, p_Pair => p_Pair.Value.Probe));
             })];
         }
 
         var s_Before = Look(p_Scene);
         var s_After = Look(s_Scene);
         var s_Result = p_Grids.Select((p_Grid, i) =>
-            MoveInto(p_Grid, s_Near[i], s_After[i].Cells.Except(s_Before[i].Cells).ToArray(), s_Before[i].Visibility, s_After[i].Visibility)).ToArray();
+            MoveInto(p_Grid, s_Near[i], s_After[i].Cells.Except(s_Before[i].Cells).ToArray(), s_Before[i].Probes, s_After[i].Probes)).ToArray();
 
         BakeChanges(s_Scene, p_Grids, s_Result);
         foreach (var (s_Old, s_New) in p_Grids.Zip(s_Result))
@@ -118,7 +118,7 @@ public sealed class LevelBaker(Scene p_Scene, Func<Scene, int, bool, ILightBaker
     /// <summary>A copy of a grid with more cells, and with what its probes see now. Probes without light are new or need a bake.</summary>
     /// <param name="p_Near">The cells of the grid near the changes.</param>
     /// <param name="p_Before">What the corners of the cells see in the level.</param>
-    private static ProbeGrid MoveInto(ProbeGrid p_Grid, Cell[] p_Near, Cell[] p_Added, Dictionary<Cell, ulong> p_Before, Dictionary<Cell, ulong> p_After)
+    private static ProbeGrid MoveInto(ProbeGrid p_Grid, Cell[] p_Near, Cell[] p_Added, Dictionary<Cell, Probe> p_Before, Dictionary<Cell, Probe> p_After)
     {
         var s_Grid = new ProbeGrid(p_Grid.CellSize) { Cells = [.. p_Grid.Cells, .. p_Added], Probes = new Dictionary<Cell, Probe>(p_Grid.Probes) };
 
@@ -135,11 +135,11 @@ public sealed class LevelBaker(Scene p_Scene, Func<Scene, int, bool, ILightBaker
             // The other bits stay as VisibilityChooser left them
             if (s_Grid.Probes.TryGetValue(s_Corner, out var s_Probe) && p_Before.TryGetValue(s_Corner, out var s_Old))
             {
-                var s_Changed = s_Old ^ s_Now;
-                s_Now = s_Probe.Visibility & ~s_Changed | s_Now & s_Changed;
+                var s_Changed = s_Old.Visibility ^ s_Now.Visibility;
+                s_Now = s_Now with { Visibility = s_Probe.Visibility & ~s_Changed | s_Now.Visibility & s_Changed };
             }
 
-            s_Grid.Probes[s_Corner] = new Probe(s_Now);
+            s_Grid.Probes[s_Corner] = s_Now;
         }
 
         s_Grid.Cells.RemoveWhere(p_Cell => !ProbeGrid.Corners.Any(p_Corner => s_Grid.Probes.ContainsKey(p_Cell + p_Corner)));
@@ -154,7 +154,7 @@ public sealed class LevelBaker(Scene p_Scene, Func<Scene, int, bool, ILightBaker
     {
         var s_Probes = p_Old.Zip(p_New).SelectMany(p_Pair => p_Pair.Second.Probes.Where(p_Probe => p_Probe.Value.Light == null).OrderBy(p_Probe => p_Probe.Key)
             .Select(p_Probe => (Old: p_Pair.First, New: p_Pair.Second, Corner: p_Probe.Key))).ToArray();
-        var s_Positions = Array.ConvertAll(s_Probes, p_Probe => p_Probe.Corner.ToVector() * p_Probe.New.CellSize);
+        var s_Positions = Array.ConvertAll(s_Probes, p_Probe => p_Probe.New.GetPosition(p_Probe.Corner));
 
         GridLight[] Bake(Scene p_Baked)
         {
@@ -295,7 +295,7 @@ public sealed class LevelBaker(Scene p_Scene, Func<Scene, int, bool, ILightBaker
             .Union(s_UnseenParts.Keys.Select(p_Part => p_Part.Half)).ToArray();
 
         foreach (var (s_Corner, s_Seen) in p_Placer.SeeCorners(s_Wrong, s_Rooms.CellSize))
-            s_Rooms.Probes.TryAdd(s_Corner, new Probe(s_Seen.Visibility));
+            s_Rooms.Probes.TryAdd(s_Corner, s_Seen.Probe);
 
         AddCornersInWalls(s_Rooms, s_UnseenParts);
         s_Rooms.Cells.UnionWith(s_Wrong.Where(p_Cell => ProbeGrid.Corners.Any(p_Corner => s_Rooms.Probes.ContainsKey(p_Cell + p_Corner))));
@@ -315,7 +315,7 @@ public sealed class LevelBaker(Scene p_Scene, Func<Scene, int, bool, ILightBaker
         foreach (var s_Corner in s_Corners)
         {
             var s_Air = s_Corner.SelectMany(p_Air => p_Air).MinBy(p_Air => Vector3.Distance(p_Air, s_Corner.Key.ToVector() * p_Rooms.CellSize));
-            p_Rooms.Probes.Add(s_Corner.Key, new Probe(0, null, s_Air));
+            p_Rooms.Probes.Add(s_Corner.Key, new Probe(0, null, s_Air, true));
         }
     }
 
