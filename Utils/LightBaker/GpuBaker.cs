@@ -161,6 +161,10 @@ public sealed class GpuBaker : ILightBaker
         if (p_Points.Length == 0)
             yield break;
 
+        // The paths of the last call can be many times faster than these
+        foreach (var s_Shader in new[] { m_NotingPaths, m_ChangedPaths, m_Collect, m_CollectChanges })
+            s_Shader.Items = Gpu.FewestItems;
+
         var s_BatchSize = Math.Min(p_Points.Length, c_Paths / p_Rays);
         var s_MetSize = (p_Rays + 31) / 32;
         var s_FirstStates = WallState.FindFirst(p_States, p_Points.Length);
