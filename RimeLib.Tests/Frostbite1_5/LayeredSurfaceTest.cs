@@ -243,6 +243,25 @@ public class LayeredSurfaceTest
     }
 
     [Fact]
+    public void AnUnlitPictureWithHolesIsABackdropButItsDepthIsNot()
+    {
+        const uint c_AlphaTested = 0x10, c_Blended = 0x400, c_Mov = 1, c_TexLd = 66, c_Def = 81, c_OnlyAlpha = 0x80000;
+        uint[] s_White = [.. new[] { 1f, 1, 1, 1 }.Select(BitConverter.SingleToUInt32Bits)];
+        var s_Picture = Pass(p_HasMask: false) with { State = c_AlphaTested };
+        var s_Depth = s_Picture with
+        {
+            PixelShader = Program(0xFFFF0300, TexCoord(File.Input, 1), Do(c_Def, [To(File.Constant, 6), .. s_White]),
+                Do(c_TexLd, To(File.Temp, 0), From(File.Input, 1), From(File.Sampler, 1)),
+                Do(c_Mov, To(File.Color, 0), From(File.Constant, 6)),
+                Do(c_Mov, Register(File.Color, 0) | c_OnlyAlpha, From(File.Temp, 0)))
+        };
+        Assert.Same(s_Picture, MaterialReader.Backdrop([s_Depth, s_Picture]));
+        Assert.Null(MaterialReader.Backdrop([s_Depth]));
+        Assert.Null(MaterialReader.Backdrop([s_Picture with { State = 0 }]));
+        Assert.Null(MaterialReader.Backdrop([s_Picture, s_Picture with { State = c_Blended }]));
+    }
+
+    [Fact]
     public void ANumberInAShaderGoesBeforeAConstantOfTheSamePlace()
     {
         const uint c_Mov = 1, c_Def = 81;

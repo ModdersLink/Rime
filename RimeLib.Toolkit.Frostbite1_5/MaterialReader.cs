@@ -175,6 +175,8 @@ public sealed class MaterialReader(GameContent p_Content)
     {
         var s_Pass = p_Passes.Where(p_P => p_P.PixelShader.Constants.Any(p_C => p_C.Name.StartsWith("outdoorLight", StringComparison.Ordinal)))
             .OrderByDescending(p_P => p_P.Textures.Count).ThenBy(p_P => p_P.PixelShader.Constants.Count).FirstOrDefault();
+        if (s_Pass == null && !IsHidden(p_Shader))
+            s_Pass = Backdrop(p_Passes);
         var s_IsBlended = s_Pass == null || s_Pass.IsBlended;
         if (s_IsBlended)
         {
@@ -266,6 +268,18 @@ public sealed class MaterialReader(GameContent p_Content)
             var s_Change = new Vector3(s_Color.X / s_Texture.X, s_Color.Y / s_Texture.Y, s_Color.Z / s_Texture.Z);
             return float.IsFinite(s_Change.X + s_Change.Y + s_Change.Z) ? Vector3.Max(s_Change, Vector3.Zero) : Vector3.One;
         }
+    }
+
+    /// <summary>
+    /// The pass that shows a picture with holes as it is, without light: the hills on the horizon. The same material has passes for
+    /// its depth alone, which take no colour from the picture, as do cards that only throw a shadow.
+    /// </summary>
+    /// <returns>None for a material that is blended with what is behind it.</returns>
+    internal static MaterialPass? Backdrop(IReadOnlyList<MaterialPass> p_Passes)
+    {
+        const float c_Grey = 0.5f;
+        return p_Passes.Any(p_P => p_P.IsBlended) ? null : p_Passes.Where(p_P => p_P.IsAlphaTested && p_P.Textures.Count > 0)
+            .FirstOrDefault(p_P => new PassRun(p_P, _ => new Vector4(c_Grey)) is var s_Run && p_P.Textures.Keys.Any(p_Register => s_Run.IsColor(p_Register) && s_Run.Influence(p_Register) is { Color: > 0, Alpha: > 0 }));
     }
 
     private static float Largest(Vector3 p_Color) => System.Math.Max(p_Color.X, System.Math.Max(p_Color.Y, p_Color.Z));
