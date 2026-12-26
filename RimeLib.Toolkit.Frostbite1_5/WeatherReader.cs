@@ -46,16 +46,19 @@ public static class WeatherReader
             SkyColor = s_Shade,
             // The ground throws back as much of the added light as of the rest, or ceilings and undersides stay dark.
             GroundColor = Color(s_Light, "BottomColor") * s_Light.Float("BottomColorIntensity") * (s_Top.Length() > 0 ? s_Shade.Length() / s_Top.Length() : 1),
+            HasFlare = p_Content.Follow(s_State, "LensFlare") != null,
             SunDiscSize = s_Sun.Float("Size"),
             SunDiscColor = Color(s_Sun, "Color") * s_Sun.Float("Gain") * s_Sun.Float("Gain"),
             Haze = s_Sky,
             Sky = p_Direction => s_Clouds(p_Direction, s_Sky(p_Direction)),
             Fog = Fog(s_State, Part("Fog")),
             TransparentFog = new Vector3(s_State.Float("FadeTransparentStart"), s_State.Float("FadeTransparentEnd"), s_State.Float("FadeTransparentClamp")),
+            ViewDistance = s_State.Float("WorldViewDistance") is > 0 and var s_Distance ? s_Distance : null,
             Exposure = Exposure(s_Post),
             Brightness = Color(s_Post, "Brightness"),
             Contrast = Color(s_Post, "Contrast"),
             Saturation = Color(s_Post, "Saturation"),
+            Hue = s_Post.Float("Hue"),
         };
     }
 

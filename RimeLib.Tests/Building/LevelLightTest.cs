@@ -1,5 +1,9 @@
+using System.Linq;
 using System.Numerics;
 using fb;
+using RimeLib.Frostbite.Core;
+using RimeLib.Serialization;
+using RimeLib.Serialization.Frostbite2_0;
 using RimeLib.Toolkit.Authoring;
 using RimeLib.Toolkit.Frostbite2_0.Authoring;
 using Xunit;
@@ -17,6 +21,23 @@ public class LevelLightTest
 
         Assert.Equal((0.08f, 0.1f, 6f, 0.5f), (s_Tonemap.MiddleGray, s_Tonemap.MinExposure, s_Tonemap.MaxExposure, s_Tonemap.ExposureAdjustTime));
         Assert.Equal((0.1f, 0.2f, 0.3f), (s_Tonemap.BloomScale.x, s_Tonemap.BloomScale.y, s_Tonemap.BloomScale.z));
+    }
+
+    [Fact]
+    public void AsFarIsSeenAsInTheSource()
+    {
+        var s_Fog = new FogComponentData { InstanceId = new DataContainerId.Guid(new GUID(System.Guid.NewGuid())), IndexInBlueprint = 1 };
+        var s_Entity = new VisualEnvironmentEntityData { InstanceId = new DataContainerId.Guid(new GUID(System.Guid.NewGuid())), RuntimeComponentCount = 1 };
+        var s_Environment = new EbxTypeLibrary().CreatePartition("levels/a/ve", new GUID(System.Guid.NewGuid()), ((DataContainerId.Guid)s_Entity.InstanceId).Id, [s_Entity, s_Fog]);
+        s_Entity.Components.Add(new CtrRef<GameObjectData>(s_Environment.PartitionGuid, s_Fog.InstanceId));
+
+        LevelLight.See(4000, s_Environment);
+        LevelLight.See(3500, s_Environment);
+
+        var s_Camera = Assert.Single(s_Environment.Instances.OfType<CameraParamsComponentData>());
+        Assert.Equal((3500f, -1f, -1f, 2), (s_Camera.ViewDistance, s_Camera.NearPlane, s_Camera.SunShadowmapViewDistance, s_Camera.IndexInBlueprint));
+        Assert.Equal([s_Fog.InstanceId, s_Camera.InstanceId], s_Entity.Components.Select(p_C => p_C.InstanceId));
+        Assert.Equal(2, s_Entity.RuntimeComponentCount);
     }
 
     [Fact]

@@ -4,6 +4,7 @@ using RimeLib.Content.Building;
 using RimeLib.Frostbite.Core;
 using RimeLib.Math;
 using RimeLib.Serialization;
+using RimeLib.Serialization.Frostbite2_0;
 using RimeLib.Serialization.Frostbite2_0.Ebx;
 using RimeLib.Texture.Images;
 using RimeLib.Toolkit.Authoring;
@@ -30,6 +31,8 @@ static class LevelLight
         if (s_Light.SunRotationX < 0)
             s_Light.SunRotationX += 360;
         s_Light.SunRotationY = (float)StableMath.Asin(p_Source.ToSun.Y) * c_Degrees;
+        // The light comes from where the shadows show it to, so they are not made shorter once more.
+        s_Light.SunShadowHeightScale = 1;
         s_Light.SunColor = Vector(p_Source.SunColor);
         s_Light.SkyColor = Vector(p_Source.SkyColor);
         s_Light.GroundColor = Vector(p_Source.GroundColor);
@@ -40,10 +43,14 @@ static class LevelLight
         var s_Tonemap = Component<TonemapComponentData>();
         Expose(p_Source.Exposure, s_Tonemap);
 
+        if (p_Source.ViewDistance is { } s_Distance)
+            See(s_Distance, p_Environment);
+
         var s_Color = Component<ColorCorrectionComponentData>();
         s_Color.Brightness = Vector(p_Source.Brightness);
         s_Color.Contrast = Vector(p_Source.Contrast);
         s_Color.Saturation = Vector(p_Source.Saturation);
+        s_Color.Hue = p_Source.Hue;
         s_Color.ColorGradingEnable = false;
         s_Color.ColorGradingTexture = new CtrRef<TextureAsset>();
 
@@ -64,6 +71,9 @@ static class LevelLight
         (s_Sky.PanoramicUVMinX, s_Sky.PanoramicUVMaxX, s_Sky.PanoramicUVMinY, s_Sky.PanoramicUVMaxY) = (0, 1, 0, 1);
         s_Sky.SunSize = p_Source.SunDiscSize;
         s_Sky.SunScale = Luminance(p_Source.SunDiscColor) / Luminance(p_Source.SunColor);
+
+        if (!p_Source.HasFlare)
+            Component<SunFlareComponentData>().Enable = false;
 
         var s_Fog = Component<FogComponentData>();
         var (s_Curve, s_Error) = Cubic(p_Source.Fog);
@@ -90,6 +100,31 @@ static class LevelLight
         (p_Tonemap.MiddleGray, p_Tonemap.MinExposure, p_Tonemap.MaxExposure) = (p_Source.MiddleGray, p_Source.Min, p_Source.Max);
         p_Tonemap.ExposureAdjustTime = p_Source.AdjustTime;
         p_Tonemap.BloomScale = Vector(p_Source.Bloom);
+    }
+
+    /// <summary>Sets how far is seen. Without it the engine takes a distance of its own, which cuts the hills on the horizon.</summary>
+    internal static void See(float p_Distance, DatabasePartitionBase p_Environment)
+    {
+        var s_Camera = p_Environment.Instances.OfType<CameraParamsComponentData>().SingleOrDefault();
+        if (s_Camera == null)
+        {
+            var s_Entity = p_Environment.Instances.OfType<VisualEnvironmentEntityData>().Single();
+            s_Camera = new CameraParamsComponentData
+            {
+                InstanceId = new DataContainerId.Guid(AssetIds.For(p_Environment.PartitionGuid.ToString(), "camera")),
+                Transform = LevelComposer.Identity(),
+                NearPlane = -1,
+                SunShadowmapViewDistance = -1,
+                IndexInBlueprint = (ushort)(s_Entity.Components.Count + 1),
+                IsEventConnectionTarget = (sbyte)Realm.Realm_None,
+                IsPropertyConnectionTarget = (sbyte)Realm.Realm_None,
+            };
+            p_Environment.AddInstance(s_Camera);
+            s_Entity.Components.Add(new CtrRef<GameObjectData>(p_Environment.PartitionGuid, s_Camera.InstanceId));
+            s_Entity.RuntimeComponentCount++;
+        }
+
+        s_Camera.ViewDistance = p_Distance;
     }
 
     static float Luminance(Vector3 p_Color) => Vector3.Dot(p_Color, new Vector3(0.2126f, 0.7152f, 0.0722f));

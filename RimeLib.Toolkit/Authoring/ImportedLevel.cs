@@ -44,6 +44,9 @@ public sealed record ImportedEnvironment
     public required float SunDiscSize { get; init; }
     public required Vector3 SunDiscColor { get; init; }
 
+    /// <summary>Whether the lens of the camera shows flares in front of the sun.</summary>
+    public bool HasFlare { get; init; } = true;
+
     /// <summary>The colour of the sky in a direction, without the disc of the sun.</summary>
     public required Func<Vector3, Vector3> Sky { get; init; }
 
@@ -56,10 +59,16 @@ public sealed record ImportedEnvironment
     /// <summary>From where to where see-through things vanish into the fog, and how much of them.</summary>
     public required Vector3 TransparentFog { get; init; }
 
+    /// <summary>Metres to the farthest thing that is drawn. None when that is not known.</summary>
+    public float? ViewDistance { get; init; }
+
     public required ImportedExposure Exposure { get; init; }
     public required Vector3 Brightness { get; init; }
     public required Vector3 Contrast { get; init; }
     public required Vector3 Saturation { get; init; }
+
+    /// <summary>Degrees that the colours are turned.</summary>
+    public float Hue { get; init; }
 }
 
 /// <param name="Size">Metres of a side of the ground that is worth keeping. Its middle is the origin.</param>
