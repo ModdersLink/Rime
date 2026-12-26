@@ -35,6 +35,9 @@ public sealed record ImportedExposure(float MiddleGray, float Min, float Max, fl
 /// <summary>The light, the sky and the fog. The colours are linear and can be above 1.</summary>
 public sealed record ImportedEnvironment
 {
+    /// <summary>Whether it is one that all levels of the source have. A level is hardly meant to look like that.</summary>
+    public bool IsShared { get; init; }
+
     /// <summary>The direction to where the sun's light comes from.</summary>
     public required Vector3 ToSun { get; init; }
     public required Vector3 SunColor { get; init; }

@@ -41,6 +41,7 @@ public static class WeatherReader
 
         return new ImportedEnvironment
         {
+            IsShared = !Folder(s_State).StartsWith(Folder(s_Weather), StringComparison.OrdinalIgnoreCase),
             ToSun = s_ToLight,
             SunColor = Color(s_Light, "KeyColor") * s_Light.Float("KeyColorIntensity"),
             SkyColor = s_Shade,
@@ -61,6 +62,8 @@ public static class WeatherReader
             Hue = s_Post.Float("Hue"),
         };
     }
+
+    private static string Folder(DbxInstance p_Instance) => p_Instance.Partition.Name[..(p_Instance.Partition.Name.LastIndexOf('/') + 1)];
 
     internal static ImportedExposure Exposure(DbxInstance p_Post)
     {
