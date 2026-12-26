@@ -73,6 +73,9 @@ public interface ILevelWorld : IEngineInterface
     /// </summary>
     (DatabasePartitionBase Partition, LevelWorldReport Report) Build(string p_Bundle, IReadOnlyList<LevelPlacement> p_Placements, Func<uint, DatabasePartitionBase> p_Variation);
 
-    /// <summary>A partition that places the blueprints, as the root of a bundle that has them. The bundle's registry goes into it.</summary>
-    DatabasePartitionBase ObjectRoot(string p_Name, IReadOnlyList<DatabasePartitionBase> p_Blueprints);
+    /// <summary>
+    /// A partition that places the blueprints with their object variations, as the root of a bundle that has them. The
+    /// bundle's registry goes into it.
+    /// </summary>
+    DatabasePartitionBase ObjectRoot(string p_Name, IEnumerable<(DatabasePartitionBase Blueprint, DatabasePartitionBase? Variation)> p_Objects);
 }

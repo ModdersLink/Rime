@@ -37,18 +37,23 @@ namespace RimeLib.Cmd.Commands.Game
             var (s_Mounter, s_Id) = s_Base.KeptForObjects(string.Join('\n', s_Sources.Prepend(s_Path)), () => Mount(s_Path, s_Engine, s_Sources));
 
             var s_Partitions = s_Base.PartitionsOf(s_Mounter);
-            var s_Objects = new List<DatabasePartitionBase>();
+            var s_Objects = p_Request.Objects
+                .Select(p_O => (Blueprint: Read(p_O, p_O.Blueprint, "blueprint"), Variation: p_O.Variation is { } s_Variation ? Read(p_O, s_Variation, "variation") : null))
+                .ToList();
+            var s_Variations = s_Objects.Select(p_O => p_O.Variation).OfType<DatabasePartitionBase>().ToList();
 
-            foreach (var s_Object in p_Request.Objects)
+            DatabasePartitionBase Read(ObjectSource p_Object, Guid p_Partition, string p_Field)
             {
-                if (!s_Mounter.TryGetPartitionByGuid(AssetIds.Reference(s_Object.Blueprint), out var s_Blueprint, out var s_Partition))
-                    throw new BuildException(BuildError.InvalidInput, $"{s_Object.Source} has no partition {s_Object.Blueprint}.", Field: "blueprint");
+                if (!s_Mounter.TryGetPartitionByGuid(AssetIds.Reference(p_Partition), out var s_PartitionName, out var s_Partition))
+                    throw new BuildException(BuildError.InvalidInput, $"{p_Object.Source} has no partition {p_Partition}.", Field: p_Field);
 
-                s_Objects.Add(s_Partitions.Reader.FromPartitionObject(s_Blueprint, s_Partition.FirstVariant));
+                return s_Partitions.Reader.FromPartitionObject(s_PartitionName, s_Partition.FirstVariant);
             }
 
             var s_Name = p_Request.Name;
             var s_Superbundle = "Win32/" + s_Name;
+            // The level has given its own numbers to an object that only gets another variation, so the root leaves it out.
+            var s_VariationRoot = s_Variations.Count > 0 ? s_Name + "/variations" : s_Name;
 
             using var s_Cache = PartitionCache.Begin();
             var s_Bundle = (BundleBuildingContext)CreateLevelCommand.RunSteps(s_Base,
@@ -57,15 +62,18 @@ namespace RimeLib.Cmd.Commands.Game
                 new BuildBundleCommand { Bundle = s_Superbundle }
             ], p_Writer);
 
-            s_Bundle.AddRawPartitionBytes(s_Name, s_Partitions.Writer.ToBytes(s_World.ObjectRoot(s_Name, s_Objects)));
+            s_Bundle.AddRawPartitionBytes(s_Name, s_Partitions.Writer.ToBytes(s_World.ObjectRoot(s_Name, s_Objects.Where(p_O => p_O.Variation == null))));
+            if (s_VariationRoot != s_Name)
+                s_Bundle.AddRawPartitionBytes(s_VariationRoot, s_Partitions.Writer.ToBytes(s_World.ObjectRoot(s_VariationRoot, s_Objects)));
 
             CreateLevelCommand.RunSteps(s_Bundle,
             [
                 // Some material variations name a shader that their own level does not have. The game draws them with the material's.
-                .. s_Objects.Select(p_O => new ReferenceExistingPartitionCommand { Name = p_O.Name, Id = s_Id, Strict = false }),
-                new BuildMeshVariationDbCommand { Partition = s_Name, Id = s_Id, VariedOnly = true },
+                .. s_Objects.Select(p_O => p_O.Blueprint).Concat(s_Variations)
+                    .Select(p_P => new ReferenceExistingPartitionCommand { Name = p_P.Name, Id = s_Id, Strict = false }),
+                new BuildMeshVariationDbCommand { Partition = s_VariationRoot, Id = s_Id, VariedOnly = true },
                 new BuildShaderDatabaseCommand { Name = s_Name + "/shaderdb", AllSolutions = true, Id = s_Id, DrawnOnly = true },
-                new DeriveRegistryContainerCommand { Partition = s_Name, Id = s_Id },
+                new DeriveRegistryContainerCommand { Partition = s_Name, Also = string.Join(',', s_Variations.Select(p_V => p_V.Name)), Id = s_Id },
                 new BuildBundleContent(),
                 new BuildSuperbundle()
             ], p_Writer);
@@ -104,7 +112,8 @@ namespace RimeLib.Cmd.Commands.Game
 
     /// <param name="Blueprint">The partition of the object's blueprint.</param>
     /// <param name="Source">A superbundle that has the object, with the bundles of a level.</param>
-    public sealed record ObjectSource(Guid Blueprint, string Source);
+    /// <param name="Variation">The partition of an object variation from the same superbundle, for an object that the level has without this variation.</param>
+    public sealed record ObjectSource(Guid Blueprint, string Source, Guid? Variation = null);
 
     /// <param name="Bytes">The size of the files, which every player receives.</param>
     /// <param name="Blueprints">The partitions of the blueprints in the bundle, which a level can place once it has the bundle.</param>
