@@ -136,7 +136,7 @@ public sealed class Scene
     {
         var s_FirstMaterial = Materials.Count;
         Materials.AddRange(p_Other.Materials);
-        Meshes.AddRange(p_Other.Meshes.Select(p_Mesh => p_Mesh with { Materials = Array.ConvertAll(p_Mesh.Materials, p_Material => p_Material + s_FirstMaterial) }));
+        Meshes.AddRange(p_Other.Meshes.Select(p_Mesh => p_Mesh with { Materials = EmbreeScene.Pin(Array.ConvertAll(p_Mesh.Materials, p_Material => p_Material + s_FirstMaterial)) }));
         Lamps.AddRange(p_Other.Lamps);
     }
 

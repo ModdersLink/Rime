@@ -71,7 +71,8 @@ public sealed unsafe class EmbreeScene : IDisposable
             throw new InvalidOperationException($"Embree error {s_Error}");
     }
 
-    private static T[] Pin<T>(T[] p_Values)
+    /// <summary>A copy in memory that does not move.</summary>
+    public static T[] Pin<T>(T[] p_Values)
     {
         var s_Pinned = GC.AllocateUninitializedArray<T>(p_Values.Length, true);
         p_Values.CopyTo(s_Pinned, 0);
