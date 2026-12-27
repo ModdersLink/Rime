@@ -30,6 +30,12 @@ public sealed record AnimationData(AnimationSummary Summary, PartitionData Skele
 public abstract record KeptParts(IReadOnlyList<KeptSubset> Subsets, IReadOnlyList<ReportDependency> Dependencies);
 
 /// <summary>
+/// The level of detail group that a mesh gets as a record of its own, because the one of the game can load after the mesh.
+/// Source is the group of the game with these values.
+/// </summary>
+public abstract record OwnLodGroup(ReportDependency Source);
+
+/// <summary>
 /// An aiming model of the game without its reticle: a mesh asset with the geometry of the game and some own materials.
 /// Dependencies are the partitions of the game that it needs. Edge is null when the lens has no dark edge.
 /// </summary>
@@ -51,10 +57,10 @@ public interface IAssetPartitions : IEngineInterface
     IReadOnlyList<string> MissingBundles(IEngineMounter p_Mounter, AssetTarget p_Target);
 
     /// <summary>The level of detail group of an ordinary prop: the "lodGroup" override, else the engine's named choice.</summary>
-    ReportDependency LodGroup(IEngineMounter p_Mounter, AssetTarget p_Target);
+    OwnLodGroup LodGroup(IEngineMounter p_Mounter, AssetTarget p_Target);
 
     /// <summary>The level of detail group of a weapon in a soldier's hands: the "lodGroup" override, else the engine's named choice.</summary>
-    ReportDependency WeaponLodGroup(IEngineMounter p_Mounter, AssetTarget p_Target);
+    OwnLodGroup WeaponLodGroup(IEngineMounter p_Mounter, AssetTarget p_Target);
 
     /// <summary>The skeleton that moves every weapon in a soldier's hands.</summary>
     WeaponSkeleton WeaponSkeleton(IEngineMounter p_Mounter);
@@ -127,13 +133,13 @@ public interface IAssetPartitions : IEngineInterface
     /// animation, the blueprint also holds the animation entity that drives the model's skeleton.
     /// </summary>
     IReadOnlyList<PartitionData> Model(AssetDocument p_Asset, MeshSummary p_Mesh, PhysicsSummary? p_Physics, AnimationSummary? p_Animation,
-        IReadOnlyList<MaterialBinding> p_Materials, ReportDependency p_LodGroup);
+        IReadOnlyList<MaterialBinding> p_Materials, OwnLodGroup p_LodGroup);
 
     /// <summary>
     /// The physics resource of a vehicle or a wreck, the LOD group of its mesh, and the bundles for
     /// <see cref="AssetDocument.Beside"/>. Name is the partition of its blueprint.
     /// </summary>
-    (string Physics, ReportDependency LodGroup, IReadOnlyList<string> Beside) VehicleBase(IEngineMounter p_Mounter, AssetTarget p_Target, string p_Name);
+    (string Physics, OwnLodGroup LodGroup, IReadOnlyList<string> Beside) VehicleBase(IEngineMounter p_Mounter, AssetTarget p_Target, string p_Name);
 
     /// <summary>
     /// The parts of a vehicle under the numbers that they get in the own model. Their materials follow the first p_Slots ones
@@ -148,7 +154,7 @@ public interface IAssetPartitions : IEngineInterface
     (PartitionData Partition, AssetReference Reference) InsideView(AssetDocument p_Asset);
 
     /// <summary>The mesh asset with its materials alone, for a record that refers to the mesh.</summary>
-    (PartitionData Partition, AssetReference Reference) Mesh(AssetDocument p_Asset, MeshSummary p_Mesh, IReadOnlyList<MaterialBinding> p_Materials, ReportDependency p_LodGroup,
+    (PartitionData Partition, AssetReference Reference) Mesh(AssetDocument p_Asset, MeshSummary p_Mesh, IReadOnlyList<MaterialBinding> p_Materials, OwnLodGroup p_LodGroup,
         KeptParts? p_Kept = null);
 
     /// <summary>The aiming model in a partition without its own reticle. Null when it shows none.</summary>
@@ -159,7 +165,7 @@ public interface IAssetPartitions : IEngineInterface
 
     /// <summary>
     /// Reads the written superbundle (path without extension) back and compares every entry with the bundle it was
-    /// built from, and checks the cross-references: the mesh references exactly the resolved objects, the blueprint the
+    /// built from, and checks the cross-references: the mesh has its level of detail group and references exactly the resolved surfaces, the blueprint the
     /// physics resource, the animation entity the animation set and the model, the set its skeleton, the ragdoll asset
     /// its resource, every import a partition of the bundle or a dependency, and every texture header and its chunk are
     /// in the bundle. Each resource was checked by its writer. Throws when anything differs.

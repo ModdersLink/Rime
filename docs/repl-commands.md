@@ -651,7 +651,7 @@ Build the mesh with moving parts, the materials and the physics of an asset for 
 | Member | Meaning |
 | --- | --- |
 | `id` | Letters, digits and dashes that name this build. A level keeps the builds it loaded, so give every build its own |
-| `base` | The partition of the stock vehicle, or of its wreck. The model keeps its part numbers, the physical materials of its parts and its level of detail group |
+| `base` | The partition of the stock vehicle, or of its wreck. The model keeps its part numbers, the physical materials of its parts and a copy of its level of detail group |
 | `use` | `Vehicle` (the default) for a vehicle or a wreck. `Inside` for what the people inside see in first person in place of the vehicle: the same parts without physics. `Track` for one track that runs around its wheels |
 | `isBurnt` | Makes every material darker, for a wreck from the same objects |
 | `parts` | The parts that are drawn. A part of the base that is not here is invisible |

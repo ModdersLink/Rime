@@ -66,21 +66,32 @@ public class AssetPartitions : IAssetPartitions
         return p_Target.Bundles.Where(p_Bundle => !s_Mounted.Contains(p_Bundle)).ToList();
     }
 
-    public ReportDependency LodGroup(IEngineMounter p_Mounter, AssetTarget p_Target) =>
+    public OwnLodGroup LodGroup(IEngineMounter p_Mounter, AssetTarget p_Target) =>
         LodGroup(p_Mounter, p_Target, c_PropLodGroup, "BF3 profile: ordinary prop");
 
-    public ReportDependency WeaponLodGroup(IEngineMounter p_Mounter, AssetTarget p_Target) =>
+    public OwnLodGroup WeaponLodGroup(IEngineMounter p_Mounter, AssetTarget p_Target) =>
         LodGroup(p_Mounter, p_Target, c_WeaponLodGroup, "BF3 profile: held weapon");
 
-    static ReportDependency LodGroup(IEngineMounter p_Mounter, AssetTarget p_Target, string p_Default, string p_Reason)
+    static LodGroupValues LodGroup(IEngineMounter p_Mounter, AssetTarget p_Target, string p_Default, string p_Reason)
     {
         var s_Requested = p_Target.Override("lodGroup");
-        return s_Requested != null
-            ? Resolve(p_Mounter, p_Target, "lodGroup", s_Requested, s_Requested, "named override", BuildError.OverrideInvalid, "target.overrides.lodGroup", null)
-            : Resolve(p_Mounter, p_Target, "lodGroup", p_Default, null, p_Reason, BuildError.DependencyMissing, null, null);
+        var (s_Source, s_Group) = s_Requested != null
+            ? Resolve<MeshLodGroup>(p_Mounter, p_Target, "lodGroup", s_Requested, s_Requested, "named override", BuildError.OverrideInvalid, "target.overrides.lodGroup", null)
+            : Resolve<MeshLodGroup>(p_Mounter, p_Target, "lodGroup", p_Default, null, p_Reason, BuildError.DependencyMissing, null, null);
+        return new LodGroupValues(s_Source with { Copied = true }, s_Group);
     }
 
-    public (string Physics, ReportDependency LodGroup, IReadOnlyList<string> Beside) VehicleBase(IEngineMounter p_Mounter, AssetTarget p_Target, string p_Name)
+    sealed record LodGroupValues(ReportDependency Source, MeshLodGroup Group) : OwnLodGroup(Source);
+
+    /// <summary>Puts the group into the partition of a mesh, under a name of its own.</summary>
+    static CtrRef<MeshLodGroup> AddLodGroup(DatabasePartition p_Partition, GUID p_Id, MeshLodGroup p_Group)
+    {
+        p_Group.Name = p_Partition.Name + "/lodgroup";
+        p_Partition.InstanceMap.Add(p_Id, p_Group);
+        return new(p_Partition.PartitionGuid, p_Id);
+    }
+
+    public (string Physics, OwnLodGroup LodGroup, IReadOnlyList<string> Beside) VehicleBase(IEngineMounter p_Mounter, AssetTarget p_Target, string p_Name)
     {
         var (s_Partition, s_Entity, s_Mesh) = VehicleRecords(p_Mounter, p_Name);
         var s_Physics = Get<PhysicsEntityData>(p_Mounter, s_Entity.PhysicsData, p_Name, "physics").Instance;
@@ -113,12 +124,15 @@ public class AssetPartitions : IAssetPartitions
     static BuildException MissingInVehicle(string p_Name, string p_What) =>
         new(BuildError.DependencyMissing, $"{p_Name} has no {p_What} in the mounted game.", Field: "vehicle.base");
 
-    static (T Instance, string Partition) Get<T>(IEngineMounter p_Mounter, CtrRefBase? p_Reference, string p_Name, string p_What) where T : DataContainer
+    static (T Instance, string Partition) Get<T>(IEngineMounter p_Mounter, CtrRefBase? p_Reference, string p_Name, string p_What) where T : DataContainer =>
+        Find<T>(p_Mounter, p_Reference) ?? throw MissingInVehicle(p_Name, p_What);
+
+    static (T Instance, string Partition)? Find<T>(IEngineMounter p_Mounter, CtrRefBase? p_Reference) where T : DataContainer
     {
         using var s_Reader = new EbxReader();
         return p_Reference != null && p_Mounter.TryGetPartitionByGuid(p_Reference.PartitionGuid, out var s_Found, out var s_Object) &&
             s_Reader.ParsePartition(s_Found, s_Object.FirstVariant).FindInstance(p_Reference.InstanceId) is T s_Instance
-            ? (s_Instance, s_Found) : throw MissingInVehicle(p_Name, p_What);
+            ? (s_Instance, s_Found) : null;
     }
 
     /// <summary>The partition of a vehicle or of the wreck of one, its entity and its mesh.</summary>
@@ -207,6 +221,7 @@ public class AssetPartitions : IAssetPartitions
         // The mesh asset keeps its name, by which the game finds the geometry. The materials go by the hash.
         var s_Model = new DatabasePartition { Name = p_Asset.Name + "/scope", PartitionGuid = Id(p_Asset, "scope"), PrimaryInstanceGuid = Id(p_Asset, "scope/mesh") };
         s_Mesh.NameHash = RimeLib.Frostbite.Utils.HashQuickLowerCase(s_Model.Name);
+        s_Mesh.LodGroup = AddLodGroup(s_Model, Id(p_Asset, "scope/lodGroup"), (Find<MeshLodGroup>(p_Mounter, s_Mesh.LodGroup) ?? throw Missing("level of detail")).Instance);
         s_Model.InstanceMap.Add(s_Model.PrimaryInstanceGuid, s_Mesh);
 
         s_Entry.Mesh = new(s_Model.PartitionGuid, s_Model.PrimaryInstanceGuid);
@@ -331,15 +346,15 @@ public class AssetPartitions : IAssetPartitions
     ];
 
     public ReportDependency Surface(IEngineMounter p_Mounter, AssetTarget p_Target, string p_Slot, string p_Name) =>
-        Resolve(p_Mounter, p_Target, "surface/" + p_Slot, p_Name, p_Name, "named override", BuildError.OverrideInvalid,
-            "target.overrides.surface/" + p_Slot, p_Slot);
+        Resolve<SurfaceShaderBaseAsset>(p_Mounter, p_Target, "surface/" + p_Slot, p_Name, p_Name, "named override", BuildError.OverrideInvalid,
+            "target.overrides.surface/" + p_Slot, p_Slot).Dependency;
 
     /// <summary>
     /// The partition a name selects among the target bundles, with the bundle that supplies it. Variants outside the
     /// target are ignored, and differing variants inside it make the choice ambiguous.
     /// </summary>
-    static ReportDependency Resolve(IEngineMounter p_Mounter, AssetTarget p_Target, string p_Role, string p_Name, string? p_Requested,
-        string p_Reason, string p_Code, string? p_Field, string? p_Slot)
+    static (ReportDependency Dependency, T Asset) Resolve<T>(IEngineMounter p_Mounter, AssetTarget p_Target, string p_Role, string p_Name, string? p_Requested,
+        string p_Reason, string p_Code, string? p_Field, string? p_Slot) where T : Asset
     {
         if (!p_Mounter.TryGetPartition(p_Name, out var s_Object))
             throw new BuildException(p_Code, $"{p_Role} {p_Name} is not in the mounted game.", p_Slot, p_Field);
@@ -356,14 +371,12 @@ public class AssetPartitions : IAssetPartitions
 
         using var s_Reader = new EbxReader();
         var s_Partition = s_Reader.ParsePartition(s_Object.OriginalName, s_Variants[0]);
-        var s_Primary = s_Partition.PrimaryInstanceCtr;
-        var s_Expected = p_Role == "lodGroup" ? s_Primary is MeshLodGroup : s_Primary is SurfaceShaderBaseAsset;
-        if (!s_Expected)
-            throw new BuildException(p_Code, $"{p_Role} {p_Name} is a {s_Primary.GetType().Name}.", p_Slot, p_Field);
+        if (s_Partition.PrimaryInstanceCtr is not T s_Asset)
+            throw new BuildException(p_Code, $"{p_Role} {p_Name} is a {s_Partition.PrimaryInstanceCtr.GetType().Name}.", p_Slot, p_Field);
 
-        return new ReportDependency(p_Role, p_Requested, (s_Primary as Asset)?.Name ?? s_Object.OriginalName,
+        return (new ReportDependency(p_Role, p_Requested, s_Asset.Name ?? s_Object.OriginalName,
             s_Variants[0].GetContainedSuperbundle(), s_Variants[0].GetContainedBundle()!,
-            new Guid(s_Partition.PartitionGuid.Id), new Guid(s_Partition.PrimaryInstanceGuid.Id), p_Reason);
+            new Guid(s_Partition.PartitionGuid.Id), new Guid(s_Partition.PrimaryInstanceGuid.Id), p_Reason), s_Asset);
     }
 
     static GUID Id(AssetDocument p_Asset, string p_Key) => AssetIds.For(p_Asset.Id, p_Key);
@@ -853,7 +866,7 @@ public class AssetPartitions : IAssetPartitions
     }
 
     public IReadOnlyList<PartitionData> Model(AssetDocument p_Asset, MeshSummary p_Mesh, PhysicsSummary? p_Physics, AnimationSummary? p_Animation,
-        IReadOnlyList<MaterialBinding> p_Materials, ReportDependency p_LodGroup)
+        IReadOnlyList<MaterialBinding> p_Materials, OwnLodGroup p_LodGroup)
     {
         var s_Kind = p_Animation != null ? MeshKind.Skinned : p_Physics?.PartCount > 1 ? MeshKind.Composite : MeshKind.Rigid;
         if (p_Mesh.Kind != s_Kind.ToString())
@@ -868,7 +881,7 @@ public class AssetPartitions : IAssetPartitions
     }
 
     public (PartitionData Partition, AssetReference Reference) Mesh(AssetDocument p_Asset, MeshSummary p_Mesh, IReadOnlyList<MaterialBinding> p_Materials,
-        ReportDependency p_LodGroup, KeptParts? p_Kept = null)
+        OwnLodGroup p_LodGroup, KeptParts? p_Kept = null)
     {
         var s_Partition = MeshPartition(p_Asset, p_Mesh, p_Materials, p_LodGroup, p_Kept);
         return (Encode(s_Partition), ReferenceOf(s_Partition));
@@ -895,7 +908,7 @@ public class AssetPartitions : IAssetPartitions
     }
 
     static DatabasePartition MeshPartition(AssetDocument p_Asset, MeshSummary p_Mesh, IReadOnlyList<MaterialBinding> p_Materials,
-        ReportDependency p_LodGroup, KeptParts? p_Kept = null)
+        OwnLodGroup p_LodGroup, KeptParts? p_Kept = null)
     {
         var s_Partition = new DatabasePartition
         {
@@ -911,7 +924,7 @@ public class AssetPartitions : IAssetPartitions
         };
         s_Mesh.Name = p_Mesh.Name;
         s_Mesh.NameHash = RimeLib.Frostbite.Utils.HashQuickLowerCase(p_Mesh.Name);
-        s_Mesh.LodGroup = new(AssetIds.Reference(p_LodGroup.Partition), AssetIds.Reference(p_LodGroup.Instance));
+        s_Mesh.LodGroup = AddLodGroup(s_Partition, Id(p_Asset, "lodGroup"), ((LodGroupValues)p_LodGroup).Group);
         s_Mesh.LodScale = 1;
         s_Mesh.CullScale = 1;
         s_Partition.InstanceMap.Add(s_Partition.PrimaryInstanceGuid, s_Mesh);
@@ -1129,7 +1142,7 @@ public class AssetPartitions : IAssetPartitions
         });
     }
 
-    /// <summary>The level of detail group and every material surface of a written mesh are the resolved objects.</summary>
+    /// <summary>The level of detail group of a written mesh is beside it, and every material surface is the resolved object.</summary>
     static void CheckMeshReferences(MeshAsset p_Mesh, DatabasePartition p_Partition, IReadOnlyList<ReportDependency> p_Dependencies)
     {
         bool Matches(CtrRefBase p_Ref, string p_Role) => p_Dependencies.Any(p_D => p_D.Role == p_Role &&
@@ -1137,8 +1150,8 @@ public class AssetPartitions : IAssetPartitions
 
         bool IsKept(CtrRefBase p_Ref) => p_Dependencies.Any(p_D => p_D.Role == "kept" && p_Ref.PartitionGuid.ToString() == p_D.Partition.ToString("D"));
 
-        if (!IsKept(p_Mesh.LodGroup) && !Matches(p_Mesh.LodGroup, "lodGroup"))
-            throw new BuildException(BuildError.ReadbackFailed, $"Mesh {p_Mesh.Name} references another level of detail group than the resolved one.");
+        if (p_Mesh.LodGroup.PartitionGuid != p_Partition.PartitionGuid || p_Partition.FindInstance(p_Mesh.LodGroup.InstanceId) is not MeshLodGroup)
+            throw new BuildException(BuildError.ReadbackFailed, $"Mesh {p_Mesh.Name} has no level of detail group in its partition.");
 
         foreach (var s_Ref in p_Mesh.Materials.Where(p_M => !IsKept(p_M)))
         {

@@ -502,7 +502,7 @@ public static partial class AssetBuild
     /// adds its contents to the report. The report already holds the physics and animation the partitions refer to.
     /// </summary>
     static void Write(BuildReport p_Report, AssetDocument p_Asset, IEngineMounter p_Mounter, IAssetPartitions p_Partitions, MeshResult p_Mesh,
-        MaterialsResult p_Materials, ReportDependency p_LodGroup, IReadOnlyList<ResourceData> p_Resources, IReadOnlyList<PartitionData> p_Outputs,
+        MaterialsResult p_Materials, OwnLodGroup p_LodGroup, IReadOnlyList<ResourceData> p_Resources, IReadOnlyList<PartitionData> p_Outputs,
         string p_Output)
     {
         var s_BundleName = AssetIds.Bundle(p_Asset);
@@ -537,12 +537,12 @@ public static partial class AssetBuild
         p_Report.Mesh = p_Mesh.Summary;
         p_Report.Materials.AddRange(p_Materials.Bindings);
         p_Report.Templates.AddRange(p_Materials.Templates);
-        p_Report.Dependencies.AddRange([p_LodGroup, ..p_Materials.Bindings.Where(p_B => !p_B.Private).Select(p_B => p_B.Surface), ..p_Materials.Kept]);
+        p_Report.Dependencies.AddRange([p_LodGroup.Source, ..p_Materials.Bindings.Where(p_B => !p_B.Private).Select(p_B => p_B.Surface), ..p_Materials.Kept]);
 
         var (s_File, s_Warnings) = WriteVerified(p_Mounter, s_Bundle, s_BundleName, p_Output, p_Path =>
             p_Partitions.Verify(p_Path, s_Bundle, p_Report.Physics, p_Report.RigPhysics, p_Report.Animation,
                 p_Materials.Bindings.Where(p_B => p_B.Texture != null).Select(p_B => p_B.Texture!).ToList(),
-                [p_LodGroup, ..p_Materials.Bindings.Select(p_B => p_B.Surface), ..p_Materials.Kept]));
+                [..p_Materials.Bindings.Select(p_B => p_B.Surface), ..p_Materials.Kept]));
         p_Report.Warnings.AddRange(s_Warnings);
         p_Report.Warnings.AddRange(LargeTextures(p_Materials.Bindings));
         p_Report.Files.AddRange([s_File + ".sb", s_File + ".toc"]);

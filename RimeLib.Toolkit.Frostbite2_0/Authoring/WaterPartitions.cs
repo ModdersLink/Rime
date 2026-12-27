@@ -65,6 +65,17 @@ public class WaterPartitions : IWaterPartitions
         var s_MeshName = MeshName(p_Name);
         var s_Mesh = new RigidMeshAsset { Name = s_MeshName, NameHash = RimeLib.Frostbite.Utils.HashQuickLowerCase(s_MeshName), LodScale = 1, CullScale = 1 };
         var s_MeshPartition = Partition(s_MeshName, s_Mesh);
+        // The values that a new group has in the game. The mesh has one level of detail, so only CullScreenArea counts.
+        s_Mesh.LodGroup = Add(s_MeshPartition, "lodGroup", new MeshLodGroup
+        {
+            Name = s_MeshName + "/lodgroup",
+            Lod1Distance = 50,
+            Lod2Distance = 100,
+            Lod3Distance = 150,
+            Lod4Distance = 200,
+            Lod5Distance = 250,
+            CullScreenArea = 0.02f
+        });
         var s_MeshReference = new CtrRef<MeshAsset>(s_MeshPartition.PartitionGuid, s_MeshPartition.PrimaryInstanceGuid);
         var s_Variation = new MeshVariationDatabaseEntry { Mesh = s_MeshReference };
 
