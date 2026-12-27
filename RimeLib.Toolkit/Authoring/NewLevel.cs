@@ -42,9 +42,6 @@ public sealed class NewLevelRequest : LevelContent
     /// </summary>
     public Dictionary<string, LevelModeSetup>? Setups { get; set; }
 
-    /// <summary>A sea, lake or river that is drawn over the ground.</summary>
-    public NewLevelWater? Water { get; set; }
-
     /// <summary>The partitions of the game that the scripts of the level need, with all that they refer to.</summary>
     public List<Guid>? Assets { get; set; }
 
@@ -52,11 +49,6 @@ public sealed class NewLevelRequest : LevelContent
     [JsonIgnore]
     public ImportedLevel? Import { get; set; }
 }
-
-/// <summary>Level water.</summary>
-/// <param name="Height">The height of its surface. The ground of a new level is at 64 m.</param>
-/// <param name="Areas">Rectangles, each by its least x and z and its greatest. Ground above the surface hides it.</param>
-public sealed record NewLevelWater(float Height, float[][] Areas);
 
 public sealed record NewLevelMode(string Mode, string Bundle, string Partition);
 
@@ -101,11 +93,16 @@ public sealed record NewLevelTemplate(string Level, string Terrain, IReadOnlyLis
 /// <param name="Name">The level, e.g. Levels/MyMap/MyMap.</param>
 /// <param name="Modes">The sub-world bundle of each game mode with the name of the mode.</param>
 /// <param name="TerrainSize">Metres of a side of the ground.</param>
+/// <param name="MinimapSize">
+/// Metres of a side of the square that the minimap shows, with some ground around the playable area: the game repeats the
+/// last texels outside of the square. The level's origin is in its middle.
+/// </param>
+/// <param name="Minimap">Empty pictures of the minimap in the level's bundle. None for an imported level, which draws its own.</param>
 /// <param name="World">The parts with the objects that the project places.</param>
 /// <param name="Open">Reads a partition of the game.</param>
 /// <param name="HasLight">Whether the level is given its light from elsewhere, so that what its environment is made from only fills in the rest.</param>
 public sealed record NewLevelParts(string Id, string Name, string Title, IReadOnlyList<NewLevelMode> Modes,
-    int TerrainSize, DatabasePartitionBase? World, Func<string, DatabasePartitionBase> Open, bool HasLight)
+    int TerrainSize, int MinimapSize, MinimapAssets? Minimap, DatabasePartitionBase? World, Func<string, DatabasePartitionBase> Open, bool HasLight)
 {
     public string Folder => Name[..Name.LastIndexOf('/')];
     public string Terrain => $"{Folder}/Terrain/{Name[(Name.LastIndexOf('/') + 1)..]}";
@@ -145,8 +142,9 @@ public static partial class NewLevel
     /// terrain, and a bundle of each game mode. The game's content they need is not in it. The terrain's streamed chunks and
     /// the bundle <c>Win32/Chunks/NAME_menu</c> with the pictures go into <c>Win32/Chunks/NAME</c> under the output folder, or under the same one without it.
     /// </summary>
-    public static (NewLevelReport Report, IReadOnlyDictionary<string, IReadOnlyList<string>> Prefabs, LevelGround Ground, SuperbundleBuilder Chunks) WriteParts(IEngineMounter p_Mounter, NewLevelRequest p_Request,
-        IPartitionConverter p_Reader, IPartitionGenerator p_Writer, string p_Folder, string? p_Output, TextWriter p_Log, WorkProgress p_Progress)
+    /// <returns><c>Added</c> names the partitions of the project, which nothing in the level refers to.</returns>
+    public static (NewLevelReport Report, IReadOnlyDictionary<string, IReadOnlyList<string>> Prefabs, LevelGround Ground, SuperbundleBuilder Chunks, IReadOnlyList<string> Added) WriteParts(IEngineMounter p_Mounter,
+        NewLevelRequest p_Request, IPartitionConverter p_Reader, IPartitionGenerator p_Writer, string p_Folder, string? p_Output, TextWriter p_Log, WorkProgress p_Progress)
     {
         var s_Engine = p_Mounter.GetEngineType();
         if (!EngineInterfaceRegistry.IsSupported<INewLevel>(s_Engine))
@@ -157,8 +155,6 @@ public static partial class NewLevel
             throw new BuildException(BuildError.InvalidInput, "A level's name has 3 to 32 letters, digits and '_', and starts with a letter.", Field: "level");
         CheckSize(p_Request.Width, "width");
         CheckSize(p_Request.Length, "length");
-        if (p_Request.Water is { } s_Asked && (s_Asked.Areas is not { Length: > 0 } || !s_Asked.Areas.All(p_A => p_A is { Length: 4 } && p_A[0] < p_A[2] && p_A[1] < p_A[3])))
-            throw new BuildException(BuildError.InvalidInput, "Each area of the water is the least x and z and the greatest.", Field: "water");
 
         var s_Name = $"Levels/{s_Short}/{s_Short}";
         if (p_Mounter.TryGetPartition(s_Name.ToLowerInvariant(), out _))
@@ -189,9 +185,12 @@ public static partial class NewLevel
         var (s_World, s_Objects) = s_Placements.Count > 0
             ? EngineInterfaceRegistry.Create<ILevelWorld>(s_Engine).Build("Levels/" + s_Short, s_Placements, p_Hash => LevelBundle.Variation(p_Mounter, p_Reader, p_Hash))
             : default;
-        var s_Parts = new NewLevelParts(s_Id, s_Name, p_Request.Title ?? s_Short, s_Modes, s_TerrainSize, s_World, Open, p_Request.Import?.Environment != null);
-        var s_Warnings = new List<string>();
         var s_Superbundle = "Win32/" + s_Name;
+        // An imported level draws a picture of its own.
+        var s_Minimap = p_Request.Import != null ? null : MinimapPictures.AddEmpty(s_Main, s_Engine, AssetIds.For(s_Id, "minimap"), $"Levels/{s_Short}/Minimap");
+        var s_Parts = new NewLevelParts(s_Id, s_Name, p_Request.Title ?? s_Short, s_Modes, s_TerrainSize,
+            System.Math.Max(p_Request.Width, p_Request.Length) + 2 * c_Margin, s_Minimap, s_World, Open, p_Request.Import?.Environment != null);
+        var s_Warnings = new List<string>();
         var s_Sb = SuperbundleBuilder.Create(s_Engine, s_Superbundle);
 
         foreach (var s_Partition in s_New.Partitions(s_Parts))
@@ -205,20 +204,33 @@ public static partial class NewLevel
 
         if (s_World != null)
             Add(s_Main, s_World);
+
+        var s_ChunkSuperbundle = $"Win32/Chunks/{s_Short}";
+        var s_ChunkSb = SuperbundleBuilder.Create(s_Engine, s_ChunkSuperbundle);
+        var s_Own = s_Main.GetPartitions().Keys.ToHashSet();
         if (!string.IsNullOrWhiteSpace(p_Request.Partitions))
             LevelBundle.AddJsonPartitions(s_Main, p_Request.Partitions, p_Reader, p_Writer);
         if (p_Request.Bundles is { Length: > 0 })
-            LevelBundle.AddBundles(s_Sb, s_Main, p_Mounter, p_Request.Bundles, s_Superbundle);
-        var s_ChunkSuperbundle = $"Win32/Chunks/{s_Short}";
-        var s_ChunkSb = SuperbundleBuilder.Create(s_Engine, s_ChunkSuperbundle);
+            LevelBundle.AddBundles(s_ChunkSb, s_Main, p_Mounter, p_Request.Bundles, s_Superbundle);
+        var s_Added = s_Main.GetPartitions().Keys.Except(s_Own).ToList();
+
         p_Progress.Report(0.7, "Building the ground");
-        var s_Ground = s_Import?.Ground(p_Mounter, p_Request.Import!, s_Parts.Folder + "/Terrain", s_Main, p_Log) ?? (p_Request.Water is { } s_Water
-            ? EngineInterfaceRegistry.Create<ILevelImport>(s_Engine).Water(p_Mounter, Surface(s_Water), s_Parts.Folder + "/Terrain", s_Main, p_Log)
-            : LevelGround.None);
+        var s_Ground = s_Import?.Ground(p_Mounter, p_Request.Import!, s_Parts.Folder + "/Terrain", s_Main, p_Log) ?? LevelGround.None;
         p_Progress.Report(0.8, "Building the terrain");
         AddTerrain(s_Main, s_ChunkSb, p_Mounter, s_New, s_Parts, s_Spacing, p_Request, s_Ground, p_Log);
         if (p_Request.Images is { Length: > 0 })
             LevelBundle.AddMenuBundle(s_ChunkSb, p_Mounter, p_Request.Images, s_ChunkSuperbundle);
+
+        // Shows the area of the modes that have no setup.
+        AssetReference? s_Border = null;
+        if (p_Request.Import == null)
+        {
+            var s_Picture = BorderPicture.Create(EngineInterfaceRegistry.Create<IAssetPartitions>(s_Engine), new BorderRequest(
+                AssetIds.For(s_Id, "border"), s_Parts.Folder + "/Border", LevelModeSetup.Border(p_Request.Width, p_Request.Length), [0, 0], s_Parts.MinimapSize));
+            BorderPicture.Add(s_Main, s_ChunkSb, s_Picture);
+            s_Border = s_Picture.Area;
+        }
+
         var s_Chunks = p_Output == null ? SplitOutput.WriteTogether(s_ChunkSb, p_Folder, s_ChunkSuperbundle, long.MaxValue) : SplitOutput.WriteTogether(s_ChunkSb, p_Output, s_ChunkSuperbundle);
         s_Warnings.AddRange(s_Chunks.Warnings);
         s_Sb.WithBundle(s_Main.Build());
@@ -229,7 +241,7 @@ public static partial class NewLevel
         {
             var s_Setup = p_Request.Setups?.GetValueOrDefault(s_Mode.Mode);
             var s_Middle = p_Request.Import != null ? Middle(p_Request.Import) : s_Setup == null ? c_Ground : Middle(s_Setup);
-            var s_Built = s_LevelModes.Build(s_Id, s_Mode.Bundle, s_Mode.Mode, p_Request.Width, p_Request.Length, s_Middle, Open, p_Request.Import?.Setup ?? s_Setup);
+            var s_Built = s_LevelModes.Build(s_Id, s_Mode.Bundle, s_Mode.Mode, p_Request.Width, p_Request.Length, s_Middle, s_Border, Open, p_Request.Import?.Setup ?? s_Setup);
             var s_Bundle = BundleBuilder.Create("Win32/" + s_Mode.Bundle);
             foreach (var s_Partition in s_Built.Own.Concat([s_Built.World, s_Built.Objects]))
                 Add(s_Bundle, s_Partition);
@@ -253,17 +265,10 @@ public static partial class NewLevel
             Environment = s_Parts.Environment.ToLowerInvariant(),
             World = s_Objects,
             Warnings = s_Warnings.ToArray(),
-        }, s_Prefabs, s_Ground, s_ChunkSb);
+        }, s_Prefabs, s_Ground, s_ChunkSb, s_Added);
 
         void Add(BundleBuilder p_Bundle, DatabasePartitionBase p_Partition) =>
             p_Bundle.WithPartition(p_Partition.Name.ToLowerInvariant(), new MemoryObject(p_Writer.ToBytes(p_Partition)));
-    }
-
-    static ImportedWater Surface(NewLevelWater p_Water)
-    {
-        int[] s_Square = [0, 1, 2, 0, 2, 3];
-        return new ImportedWater(p_Water.Height, p_Water.Areas.SelectMany(p_A => new Vector2[] { new(p_A[0], p_A[1]), new(p_A[0], p_A[3]), new(p_A[2], p_A[3]), new(p_A[2], p_A[1]) }).ToArray(),
-            p_Water.Areas.SelectMany((_, i) => s_Square.Select(p_Corner => 4 * i + p_Corner)).ToArray());
     }
 
     /// <summary>The mean height of what a mode places, for the corners of its area.</summary>
@@ -278,7 +283,7 @@ public static partial class NewLevel
     static void CheckSize(int p_Size, string p_Field)
     {
         if (p_Size is < c_SizeMin or > c_SizeMax)
-            throw new BuildException(BuildError.InvalidInput, $"The {p_Field} is from {c_SizeMin} to {c_SizeMax} metres.", Field: p_Field);
+            throw new BuildException(BuildError.InvalidInput, $"The {p_Field} is from {c_SizeMin} to {c_SizeMax} meters.", Field: p_Field);
     }
 
     static int TerrainSize(int p_Width, int p_Length)
@@ -325,8 +330,8 @@ public static partial class NewLevel
 
         var (s_Tree, s_Chunks) = LevelTerrain.Writer(p_Mounter).Encode(s_Layers, s_TreeName);
         var s_TreeResource = new MemoryResource(s_TreeName, s_Tree, ResourceType.TerrainStreamingTree, null);
-        foreach (var (s_Id, s_Data) in s_Chunks)
-            p_Chunks.WithChunk(s_Id, new MemoryChunk(s_Data, null, (int)Frostbite.Utils.HashQuick(s_TreeName)));
+        foreach (var s_Chunk in s_Chunks)
+            p_Chunks.WithChunk(s_Chunk.Id, new MemoryChunk(s_Chunk.Data, null, (int)Frostbite.Utils.HashQuick(s_TreeName)));
 
         var s_Made = EngineInterfaceRegistry.Create<ITemplateVisualTerrain>(p_Mounter.GetEngineType()).Build(new TemplateVisualTerrainRequest
         {
@@ -339,6 +344,7 @@ public static partial class NewLevel
             Height = p_Request.Import?.Ground.Height,
             OpenWater = p_Ground.Water,
             Growth = p_Ground.Growth,
+            EveryNearDraw = true,
         }, p_Log) ?? throw new BuildException(BuildError.Unsupported, $"The visuals of the terrain '{s_Template}' cannot be used.");
 
         p_Bundle.WithResource(s_TreeName, s_TreeResource);

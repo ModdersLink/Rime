@@ -1,10 +1,12 @@
 using System;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
+using System.Security.Cryptography;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.IO;
 using RimeLib.Shader.Frostbite2_0.Frostbite.Functions;
+using ShaderProgram = RimeLib.Shader.Compilation.ShaderProgram;
 
 namespace RimeLib.Shader.Frostbite2_0.Frostbite.Shaders;
 
@@ -30,6 +32,14 @@ public abstract class ShaderPermutation : IFbSerializable
 
     /// <summary>A copy that names other blocks by index. Its bytecode is the same array.</summary>
     public ShaderPermutation Copy() => (ShaderPermutation)MemberwiseClone();
+
+    /// <summary>Puts a program that Rime compiled in, under a GUID that comes from its bytes.</summary>
+    public void SetProgram(byte[] p_Bytecode)
+    {
+        ShaderBytecode = p_Bytecode;
+        Guid = new GUID(new Guid(SHA256.HashData(p_Bytecode).AsSpan(0, 16)));
+        InstructionCount = (uint)ShaderProgram.Read(p_Bytecode).InstructionCount;
+    }
 
     public void Deserialize(RimeReader p_Reader)
     {

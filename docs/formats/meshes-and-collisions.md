@@ -37,7 +37,7 @@ Use the `MeshAssets` and `MeshTypes` schemas. Build one set per independently re
 
 ### Match asset names and hashes
 
-Give the partition asset and the set the same permanent logical path. `MeshSet::preRegistration` looks up the asset by that path and dereferences the level of detail group. Supply a valid group and set the cull and LOD scales to 1 for an ordinary asset.
+Give the partition asset and the set the same permanent logical path. When the mesh loads, the game looks up the asset by that path and copies the values of its level of detail group. Supply a valid group in the bundle of the mesh or in one that loads before it, because the game crashes without it. Rime puts one beside each mesh that it builds. Set the cull and LOD scales to 1 for an ordinary asset.
 
 For example, the short name of `models/banner/banner_Mesh` is `banner_Mesh`. Append `_lod0` for the first level. Use the final path component for the level's short name and prefix the full level name with `Mesh:` for its debug string. Terminate each string with a null byte.
 

@@ -29,6 +29,7 @@
 | Animation banks and clips | [2.0](Frostbite2_0/animation.md) | [2013.2](Frostbite2013_2/animation.md) |
 | Animation state chunks | – | [2013.2](Frostbite2013_2/animation.md#animation-state-chunks) |
 | Bone collision and ragdoll constraints | [2.0](Frostbite2_0/ragdolls.md) | [2013.2](Frostbite2013_2/ragdolls.md) |
+| Light grid of VU (`lightgrid.bin`) | [Light grid](light-grid.md) | – |
 | Scaleform movies | [2.0](shared/movies.md) | [2013.2](shared/movies.md) |
 | Movie texture assets | [2.0](shared/movie-textures.md) | [2013.2](shared/movie-textures.md) |
 

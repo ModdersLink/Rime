@@ -24,7 +24,8 @@ public sealed record WeaponReference(int Version, string Weapon, string View, We
 {
     /// <summary>
     /// Raise it with VERSION of the Blender add-on and WeaponReceive.VERSION of MapEditor when what they send to each other for a
-    /// weapon changes: this report, or the models and motions that <see cref="AssetBuild"/> reads.
+    /// weapon or a vehicle changes: this report, <see cref="VehicleReference"/>, or the models and motions that
+    /// <see cref="AssetBuild"/> reads.
     /// </summary>
     public const int CurrentVersion = 1;
 }

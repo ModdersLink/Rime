@@ -7,6 +7,10 @@ using RimeLib.IO;
 
 namespace RimeLib.Terrain.Resources;
 
+/// <summary>A chunk of a streaming tree.</summary>
+/// <param name="Replaced">The chunks of the game that held the data of its nodes before an edit.</param>
+public sealed record TerrainChunk(GUID Id, SpooledBytes Data, List<GUID> Replaced);
+
 /// <summary>
 /// Writes <see cref="TerrainLayers"/> as a terrain streaming tree and its chunks. An engine whose trees are read but
 /// not written registers an <see cref="ITerrainCodec"/> only.
@@ -18,7 +22,7 @@ public interface ITerrainWriter : IEngineInterface
     /// nodes everywhere, at the spacing of <see cref="TerrainLayers.Height"/>. Every node with heights is loaded on a
     /// dedicated server.
     /// </summary>
-    (byte[] Tree, IReadOnlyList<(GUID Id, SpooledBytes Data)> Chunks) Encode(TerrainLayers p_Layers, string p_TreeName);
+    (byte[] Tree, IReadOnlyList<TerrainChunk> Chunks) Encode(TerrainLayers p_Layers, string p_TreeName);
 
     /// <summary>The masks of ground whose lowest layer covers all of it, with other layers on it.</summary>
     /// <param name="p_Ground">The masks of that ground.</param>
@@ -39,6 +43,6 @@ public interface ITerrainWriter : IEngineInterface
     /// new. A node that the edits do not change keeps its place in the tree and its chunks, which
     /// <paramref name="p_ReadChunk"/> gives. <paramref name="p_Height"/> is the height of the tree without the edits.
     /// </summary>
-    (byte[] Tree, IReadOnlyList<(GUID Id, SpooledBytes Data)> Chunks) EncodeEdited(TerrainLayers p_Layers, string p_TreeName, byte[] p_Tree,
+    (byte[] Tree, IReadOnlyList<TerrainChunk> Chunks) EncodeEdited(TerrainLayers p_Layers, string p_TreeName, byte[] p_Tree,
         TerrainHeightmap p_Height, Func<GUID, byte[]?> p_ReadChunk);
 }

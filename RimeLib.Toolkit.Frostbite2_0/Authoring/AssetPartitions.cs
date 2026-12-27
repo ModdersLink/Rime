@@ -15,6 +15,8 @@ using RimeLib.Havok.Authoring;
 using RimeLib.Havok.Frostbite2_0;
 using RimeLib.IO;
 using RimeLib.IO.Conversion;
+using RimeLib.Mesh;
+using RimeLib.Mesh.Authoring;
 using RimeLib.Mesh.Frostbite2_0;
 using RimeLib.Mesh.Sets;
 using RimeLib.Serialization;
@@ -37,6 +39,14 @@ public class AssetPartitions : IAssetPartitions
     const string c_WeaponSkeleton = "animations/skeletons/weapon/weaponske01";
     const string c_WeaponRoot = "Wep_Root";
 
+    // BF3 profile: the surfaces of the reticle in a scope. The first shows only marks. The second also shows the dark edge of
+    // the lens, from the vertex colors.
+    const string c_MarksSurface = "weapons/shaders/scope_hud_preset";
+    const string c_EdgeSurface = "weapons/shaders/scope_hud";
+
+    // How solid the marks are, in the normal view and with night vision.
+    static readonly string[] s_MarksOpacity = ["OpacityMod", "OpacityModENVG"];
+
     // The game reads these joints itself, for the aim and for the hands. No part of a weapon follows them.
     static readonly string[] s_ControlJoints = ["Wep_Aim", "IK_Joint_LeftHand", "IK_Joint_RightHand"];
 
@@ -56,18 +66,214 @@ public class AssetPartitions : IAssetPartitions
         return p_Target.Bundles.Where(p_Bundle => !s_Mounted.Contains(p_Bundle)).ToList();
     }
 
-    public ReportDependency LodGroup(IEngineMounter p_Mounter, AssetTarget p_Target) =>
+    public OwnLodGroup LodGroup(IEngineMounter p_Mounter, AssetTarget p_Target) =>
         LodGroup(p_Mounter, p_Target, c_PropLodGroup, "BF3 profile: ordinary prop");
 
-    public ReportDependency WeaponLodGroup(IEngineMounter p_Mounter, AssetTarget p_Target) =>
+    public OwnLodGroup WeaponLodGroup(IEngineMounter p_Mounter, AssetTarget p_Target) =>
         LodGroup(p_Mounter, p_Target, c_WeaponLodGroup, "BF3 profile: held weapon");
 
-    static ReportDependency LodGroup(IEngineMounter p_Mounter, AssetTarget p_Target, string p_Default, string p_Reason)
+    static LodGroupValues LodGroup(IEngineMounter p_Mounter, AssetTarget p_Target, string p_Default, string p_Reason)
     {
         var s_Requested = p_Target.Override("lodGroup");
-        return s_Requested != null
-            ? Resolve(p_Mounter, p_Target, "lodGroup", s_Requested, s_Requested, "named override", BuildError.OverrideInvalid, "target.overrides.lodGroup", null)
-            : Resolve(p_Mounter, p_Target, "lodGroup", p_Default, null, p_Reason, BuildError.DependencyMissing, null, null);
+        var (s_Source, s_Group) = s_Requested != null
+            ? Resolve<MeshLodGroup>(p_Mounter, p_Target, "lodGroup", s_Requested, s_Requested, "named override", BuildError.OverrideInvalid, "target.overrides.lodGroup", null)
+            : Resolve<MeshLodGroup>(p_Mounter, p_Target, "lodGroup", p_Default, null, p_Reason, BuildError.DependencyMissing, null, null);
+        return new LodGroupValues(s_Source with { Copied = true }, s_Group);
+    }
+
+    sealed record LodGroupValues(ReportDependency Source, MeshLodGroup Group) : OwnLodGroup(Source);
+
+    /// <summary>Puts the group into the partition of a mesh, under a name of its own.</summary>
+    static CtrRef<MeshLodGroup> AddLodGroup(DatabasePartition p_Partition, GUID p_Id, MeshLodGroup p_Group)
+    {
+        p_Group.Name = p_Partition.Name + "/lodgroup";
+        p_Partition.InstanceMap.Add(p_Id, p_Group);
+        return new(p_Partition.PartitionGuid, p_Id);
+    }
+
+    public (string Physics, OwnLodGroup LodGroup, IReadOnlyList<string> Beside) VehicleBase(IEngineMounter p_Mounter, AssetTarget p_Target, string p_Name)
+    {
+        var (s_Partition, s_Entity, s_Mesh) = VehicleRecords(p_Mounter, p_Name);
+        var s_Physics = Get<PhysicsEntityData>(p_Mounter, s_Entity.PhysicsData, p_Name, "physics").Instance;
+        CtrRefBase s_Collision = s_Physics.ScaledAssets.Count > 0 ? s_Physics.ScaledAssets[0] : s_Physics.Asset;
+
+        var s_Bundles = AssetIds.BundlesWith(s_Partition, p_Target.Bundles);
+        if (s_Bundles.Count == 0)
+            throw new BuildException(BuildError.DependencyMissing, $"{p_Name} is not in the target bundles {string.Join(", ", p_Target.Bundles)}.", Field: "vehicle.base");
+        return (Get<HavokAsset>(p_Mounter, s_Collision, p_Name, "collision").Instance.Name,
+            LodGroup(p_Mounter, p_Target, Get<MeshLodGroup>(p_Mounter, s_Mesh.LodGroup, p_Name, "level of detail").Partition, "level of detail of the stock vehicle"),
+            AssetIds.Beside(s_Bundles, p_Target.Bundles));
+    }
+
+    // The numbers of pairs in Materials/MaterialContainer, which are the same for all levels, with their flags. The second
+    // half of a pair decides the damage. Weapons do none to Indestructible. No part has DamageClass_2,
+    // because its flag 0x02000000 lets the client break a part at the first hit, before the server does.
+    public uint PhysicalMaterial(MadeOf p_MadeOf, bool p_Breaks) => p_MadeOf switch
+    {
+        MadeOf.Concrete => p_Breaks ? 0x1448u : 0x48Cu, // DamageClass_4, which no round harms
+        MadeOf.Stone => p_Breaks ? 0x144Eu : 0x492u,
+        MadeOf.Metal => p_Breaks ? 0x1443u : 0x487u,
+        MadeOf.Wood => p_Breaks ? 0x200014DEu : 0x491u, // DamageClass_3
+        MadeOf.Glass => p_Breaks ? 0x0900302Bu : 0x0800048Eu, // AllProjectiles, which rounds pass through
+        MadeOf.Plastic => p_Breaks ? 0x01003109u : 0x48Du, // BulletsOnly, which rounds pass through
+        MadeOf.Cloth => p_Breaks ? 0x0100310Fu : 0x493u,
+        MadeOf.Cardboard => p_Breaks ? 0x0100315Du : 0x2248u,
+        _ => throw new ArgumentOutOfRangeException(nameof(p_MadeOf)),
+    };
+
+    static BuildException MissingInVehicle(string p_Name, string p_What) =>
+        new(BuildError.DependencyMissing, $"{p_Name} has no {p_What} in the mounted game.", Field: "vehicle.base");
+
+    static (T Instance, string Partition) Get<T>(IEngineMounter p_Mounter, CtrRefBase? p_Reference, string p_Name, string p_What) where T : DataContainer =>
+        Find<T>(p_Mounter, p_Reference) ?? throw MissingInVehicle(p_Name, p_What);
+
+    static (T Instance, string Partition)? Find<T>(IEngineMounter p_Mounter, CtrRefBase? p_Reference) where T : DataContainer
+    {
+        using var s_Reader = new EbxReader();
+        return p_Reference != null && p_Mounter.TryGetPartitionByGuid(p_Reference.PartitionGuid, out var s_Found, out var s_Object) &&
+            s_Reader.ParsePartition(s_Found, s_Object.FirstVariant).FindInstance(p_Reference.InstanceId) is T s_Instance
+            ? (s_Instance, s_Found) : null;
+    }
+
+    /// <summary>The partition of a vehicle or of the wreck of one, its entity and its mesh.</summary>
+    static (IMountedObject Partition, GamePhysicsEntityData Entity, MeshAsset Mesh) VehicleRecords(IEngineMounter p_Mounter, string p_Name)
+    {
+        if (!p_Mounter.TryGetPartition(p_Name, out var s_Partition))
+            throw MissingInVehicle(p_Name, "blueprint");
+
+        using var s_Reader = new EbxReader();
+        var s_Entity = s_Reader.ParsePartition(s_Partition.OriginalName, s_Partition.FirstVariant).Instances.OfType<GamePhysicsEntityData>()
+            .FirstOrDefault(p_I => p_I is VehicleEntityData or BangerEntityData) ?? throw MissingInVehicle(p_Name, "vehicle or wreck");
+        return (s_Partition, s_Entity, Get<MeshAsset>(p_Mounter, MeshOf(s_Entity), p_Name, "mesh").Instance);
+    }
+
+    static CtrRefBase MeshOf(GamePhysicsEntityData p_Entity) =>
+        p_Entity is VehicleEntityData s_Vehicle ? s_Vehicle.Mesh : ((BangerEntityData)p_Entity).Mesh;
+
+    /// <summary>Materials has for each kept slot the material of the game and what the level gives to it.</summary>
+    sealed record VehicleKeptParts(IReadOnlyList<KeptSubset> Subsets, IReadOnlyList<ReportDependency> Dependencies,
+        IReadOnlyList<(CtrRef<MeshMaterial> Material, MeshVariationDatabaseMaterial Row)> Materials) : KeptParts(Subsets, Dependencies);
+
+    public KeptParts Keep(IEngineMounter p_Mounter, string p_Name, IReadOnlyList<(int Part, int Number)> p_Parts, int p_Slots)
+    {
+        var (s_Partition, s_Entity, s_Mesh) = VehicleRecords(p_Mounter, p_Name);
+        var s_Reference = MeshOf(s_Entity);
+        p_Mounter.MountChunkSuperbundles();
+        if (!p_Mounter.TryGetResource(s_Mesh.Name, out var s_Resource))
+            throw MissingInVehicle(p_Name, "model");
+
+        var s_Model = EngineInterfaceRegistry.Create<IMeshSetCodec>(EngineType.Frostbite2_0).Decode(MeshSetPayload.Read(s_Resource.FirstVariant));
+        var s_Subsets = KeptSubset.Of(s_Model, MeshExporter.FirstLod(s_Model, p_Mounter) ?? throw MissingInVehicle(p_Name, "model"), p_Parts, p_Slots);
+
+        var s_Entry = VariationOf(p_Mounter, s_Partition, s_Reference) ?? throw MissingInVehicle(p_Name, "materials");
+        var s_Materials = s_Subsets.DistinctBy(p_K => p_K.Material).OrderBy(p_K => p_K.Geometry.MaterialIndex)
+            .Select(p_K => (s_Mesh.Materials[p_K.Material], s_Entry.Materials[p_K.Material])).ToList();
+        var s_Imports = s_Materials.SelectMany(p_M => p_M.Item2.TextureParameters.Select(p_T => p_T.Value.PartitionGuid)
+            .Append(p_M.Item2.MaterialVariation.PartitionGuid).Append(p_M.Item1.PartitionGuid)).OfType<GUID>().Distinct();
+        return new VehicleKeptParts(s_Subsets, s_Imports.Select(p_I => KeptDependency(p_Mounter, p_I, "part of the stock vehicle")).OfType<ReportDependency>().ToList(), s_Materials);
+    }
+
+    /// <summary>
+    /// What the game gives to the materials of the plain mesh. Every bundle that has the mesh says the same, so the ones with
+    /// the owner are only the first to look at.
+    /// </summary>
+    static MeshVariationDatabaseEntry? VariationOf(IEngineMounter p_Mounter, IMountedObject p_Owner, CtrRefBase p_Mesh)
+    {
+        var s_Bundles = p_Owner.Variants.Select(p_V => p_V.GetContainedBundle()?.ToLowerInvariant()).ToHashSet();
+        using var s_Reader = new EbxReader();
+        return p_Mounter.GetPartitions().Where(p_P => p_P.Key.EndsWith("/meshvariationdb_win32", StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(p_P => p_P.Value.Variants.Any(p_V => s_Bundles.Contains(p_V.GetContainedBundle()?.ToLowerInvariant())))
+            .Where(p_P => EbxReader.ReadPartitionImports(p_P.Value.FirstVariant).Imports.Contains(p_Mesh.PartitionGuid))
+            .SelectMany(p_P => s_Reader.ParsePartition(p_P.Value.OriginalName, p_P.Value.FirstVariant).Instances.OfType<MeshVariationDatabaseEntry>())
+            .FirstOrDefault(p_E => p_E.VariationAssetNameHash == 0 && p_E.Mesh.PartitionGuid == p_Mesh.PartitionGuid && p_E.Mesh.InstanceId == p_Mesh.InstanceId);
+    }
+
+    static ReportDependency? KeptDependency(IEngineMounter p_Mounter, GUID p_Partition, string p_Reason) =>
+        p_Mounter.TryGetPartitionByGuid(p_Partition, out var s_Name, out var s_Object)
+            ? new ReportDependency("kept", null, s_Object.OriginalName, s_Object.FirstVariant.GetContainedSuperbundle(), s_Object.FirstVariant.GetContainedBundle() ?? "",
+                new Guid(p_Partition.Id), Guid.Empty, p_Reason)
+            : null;
+
+    public ScopeModel? ScopeWithoutReticle(IEngineMounter p_Mounter, AssetDocument p_Asset, Guid p_Scope)
+    {
+        BuildException Missing(string p_What) => new(BuildError.DependencyMissing, $"The scope {p_Scope} has no {p_What} in the mounted game.", Field: "model.scope");
+
+        if (!p_Mounter.TryGetPartitionByGuid(AssetIds.Reference(p_Scope), out var s_Name, out var s_Object))
+            throw Missing("model");
+
+        using var s_Reader = new EbxReader();
+        var s_Stock = s_Reader.ParsePartition(s_Name, s_Object.FirstVariant);
+        if (s_Stock.PrimaryInstanceCtr is not RigidMeshAsset s_Mesh)
+            throw Missing("rigid model");
+
+        var s_Shaders = s_Mesh.Materials.Select(p_M => ((MeshMaterial)s_Stock.InstanceMap[Key(p_M)]).Shader.Shader).ToList();
+        List<int> SlotsWith(string p_Surface) => Enumerable.Range(0, s_Shaders.Count)
+            .Where(i => s_Shaders[i].PartitionGuid is { } s_Id && p_Mounter.TryGetPartitionByGuid(s_Id, out var s_Found, out _) &&
+                s_Found.Equals(p_Surface, StringComparison.OrdinalIgnoreCase)).ToList();
+
+        var s_Marks = SlotsWith(c_MarksSurface);
+        var s_Edges = SlotsWith(c_EdgeSurface);
+        if (s_Marks.Count == 0 && s_Edges.Count == 0)
+            return null;
+
+        var s_Entry = VariationOf(p_Mounter, s_Object, new CtrRef<MeshAsset>(s_Stock.PartitionGuid, s_Stock.PrimaryInstanceGuid)) ?? throw Missing("materials");
+
+        // The mesh asset keeps its name, by which the game finds the geometry. The materials go by the hash.
+        var s_Model = new DatabasePartition { Name = p_Asset.Name + "/scope", PartitionGuid = Id(p_Asset, "scope"), PrimaryInstanceGuid = Id(p_Asset, "scope/mesh") };
+        s_Mesh.NameHash = RimeLib.Frostbite.Utils.HashQuickLowerCase(s_Model.Name);
+        s_Mesh.LodGroup = AddLodGroup(s_Model, Id(p_Asset, "scope/lodGroup"), (Find<MeshLodGroup>(p_Mounter, s_Mesh.LodGroup) ?? throw Missing("level of detail")).Instance);
+        s_Model.InstanceMap.Add(s_Model.PrimaryInstanceGuid, s_Mesh);
+
+        s_Entry.Mesh = new(s_Model.PartitionGuid, s_Model.PrimaryInstanceGuid);
+
+        void Replace(IEnumerable<int> p_Slots, string p_Key, MeshMaterial p_Material)
+        {
+            var s_Id = Id(p_Asset, "scope/" + p_Key);
+            s_Model.InstanceMap.Add(s_Id, p_Material);
+            foreach (var s_Slot in p_Slots)
+            {
+                s_Mesh.Materials[s_Slot] = new(s_Model.PartitionGuid, s_Id);
+                s_Entry.Materials[s_Slot] = new MeshVariationDatabaseMaterial { Material = new(s_Model.PartitionGuid, s_Id) };
+            }
+        }
+
+        if (s_Marks.Count > 0)
+        {
+            var s_Hidden = new MeshMaterial();
+            s_Hidden.Shader.Shader = s_Shaders[s_Marks[0]];
+            s_Hidden.Shader.VectorParameters.AddRange(s_MarksOpacity.Select(p_Name => new VectorShaderParameter
+            {
+                ParameterName = p_Name,
+                ParameterType = ShaderParameterType.ShaderParameterType_Scalar,
+                Value = new Vec4()
+            }));
+            Replace(s_Marks, "marks", s_Hidden);
+        }
+
+        List<PartitionData> s_Partitions = [];
+        List<ReportDependency> s_Dependencies = [];
+        LensEdge? s_Edge = null;
+        if (s_Edges.Count > 0)
+        {
+            var s_Surface = Partition(p_Asset.Id, "scope/edge", new ShaderGraph { Name = p_Asset.Name + "/scope/edge", MaxSubMaterialCount = 1, GammaCorrectionEnable = true });
+            s_Partitions.Add(Encode(s_Surface));
+            s_Edge = new LensEdge(s_Surface.Name, s_Mesh.Name, s_Edges);
+            var s_Reference = ReferenceOf(s_Surface);
+            var s_Bundle = AssetIds.Bundle(p_Asset);
+            s_Dependencies.Add(new ReportDependency("surface/edge", null, s_Reference.Name, s_Bundle, s_Bundle, s_Reference.Partition, s_Reference.Instance,
+                "dark edge of the scope", Copied: true));
+
+            var s_Material = new MeshMaterial();
+            s_Material.Shader.Shader = new(s_Surface.PartitionGuid, s_Surface.PrimaryInstanceGuid);
+            Replace(s_Edges, "dark", s_Material);
+        }
+
+        s_Partitions.Add(Encode(s_Model));
+        s_Partitions.Add(Encode(Variations(p_Asset, "scope/variations", AssetIds.Bundle(p_Asset) + "/scope/meshvariationdb_win32", s_Entry)));
+        var s_Own = s_Partitions.Select(p_P => p_P.Partition).ToHashSet();
+        var s_Imports = s_Partitions.SelectMany(p_P => EbxReader.ReadPartitionImports(new MemoryPartition(p_P.Data)).Imports).Distinct().Where(p_I => !s_Own.Contains(new Guid(p_I.Id)));
+        s_Dependencies.AddRange(s_Imports.Select(p_I => KeptDependency(p_Mounter, p_I, "part of the stock scope")).OfType<ReportDependency>());
+        return new ScopeModel(ReferenceOf(s_Model), s_Partitions, s_Dependencies, s_Edge);
     }
 
     public WeaponSkeleton WeaponSkeleton(IEngineMounter p_Mounter)
@@ -140,15 +346,15 @@ public class AssetPartitions : IAssetPartitions
     ];
 
     public ReportDependency Surface(IEngineMounter p_Mounter, AssetTarget p_Target, string p_Slot, string p_Name) =>
-        Resolve(p_Mounter, p_Target, "surface/" + p_Slot, p_Name, p_Name, "named override", BuildError.OverrideInvalid,
-            "target.overrides.surface/" + p_Slot, p_Slot);
+        Resolve<SurfaceShaderBaseAsset>(p_Mounter, p_Target, "surface/" + p_Slot, p_Name, p_Name, "named override", BuildError.OverrideInvalid,
+            "target.overrides.surface/" + p_Slot, p_Slot).Dependency;
 
     /// <summary>
     /// The partition a name selects among the target bundles, with the bundle that supplies it. Variants outside the
     /// target are ignored, and differing variants inside it make the choice ambiguous.
     /// </summary>
-    static ReportDependency Resolve(IEngineMounter p_Mounter, AssetTarget p_Target, string p_Role, string p_Name, string? p_Requested,
-        string p_Reason, string p_Code, string? p_Field, string? p_Slot)
+    static (ReportDependency Dependency, T Asset) Resolve<T>(IEngineMounter p_Mounter, AssetTarget p_Target, string p_Role, string p_Name, string? p_Requested,
+        string p_Reason, string p_Code, string? p_Field, string? p_Slot) where T : Asset
     {
         if (!p_Mounter.TryGetPartition(p_Name, out var s_Object))
             throw new BuildException(p_Code, $"{p_Role} {p_Name} is not in the mounted game.", p_Slot, p_Field);
@@ -165,14 +371,12 @@ public class AssetPartitions : IAssetPartitions
 
         using var s_Reader = new EbxReader();
         var s_Partition = s_Reader.ParsePartition(s_Object.OriginalName, s_Variants[0]);
-        var s_Primary = s_Partition.PrimaryInstanceCtr;
-        var s_Expected = p_Role == "lodGroup" ? s_Primary is MeshLodGroup : s_Primary is SurfaceShaderBaseAsset;
-        if (!s_Expected)
-            throw new BuildException(p_Code, $"{p_Role} {p_Name} is a {s_Primary.GetType().Name}.", p_Slot, p_Field);
+        if (s_Partition.PrimaryInstanceCtr is not T s_Asset)
+            throw new BuildException(p_Code, $"{p_Role} {p_Name} is a {s_Partition.PrimaryInstanceCtr.GetType().Name}.", p_Slot, p_Field);
 
-        return new ReportDependency(p_Role, p_Requested, (s_Primary as Asset)?.Name ?? s_Object.OriginalName,
+        return (new ReportDependency(p_Role, p_Requested, s_Asset.Name ?? s_Object.OriginalName,
             s_Variants[0].GetContainedSuperbundle(), s_Variants[0].GetContainedBundle()!,
-            new Guid(s_Partition.PartitionGuid.Id), new Guid(s_Partition.PrimaryInstanceGuid.Id), p_Reason);
+            new Guid(s_Partition.PartitionGuid.Id), new Guid(s_Partition.PrimaryInstanceGuid.Id), p_Reason), s_Asset);
     }
 
     static GUID Id(AssetDocument p_Asset, string p_Key) => AssetIds.For(p_Asset.Id, p_Key);
@@ -206,12 +410,15 @@ public class AssetPartitions : IAssetPartitions
 
     static TextureImage ColorImage(byte[] p_Png, bool p_IsReticle)
     {
-        // A color texture that is read through the sRGB view and is stored whole in the asset's bundle.
+        // The texture is stored whole in the asset's bundle. A color is read through the sRGB view. How solid a texel is
+        // is no color, and the view would make a half solid texel a fifth solid.
         var s_Image = ImageImport.Decode(p_Png);
+        s_Image.Options = TextureOptions.NoSkipMip;
         if (p_IsReticle)
             KeepSolid(s_Image.Data);
+        else
+            s_Image.Options |= TextureOptions.SrgbGamma;
 
-        s_Image.Options = TextureOptions.SrgbGamma | TextureOptions.NoSkipMip;
         ImageImport.GenerateMips(s_Image);
         if (ImageImport.CanCompress(s_Image))
             ImageImport.Compress(s_Image);
@@ -230,6 +437,79 @@ public class AssetPartitions : IAssetPartitions
         }
     }
 
+    public TextureData GroundTexture(Guid p_Id, string p_Name, byte[] p_File)
+    {
+        var s_Image = ImageImport.IsDds(p_File) ? GroundDds(p_File) : ImageImport.Decode(p_File);
+        s_Image.Options = TextureOptions.NoSkipMip;
+        if (!p_Name.EndsWith("_n", StringComparison.OrdinalIgnoreCase))
+            s_Image.Options |= TextureOptions.SrgbGamma;
+
+        if (s_Image.Format == TexturePixelFormat.Argb8888)
+        {
+            ImageImport.GenerateMips(s_Image);
+            if (ImageImport.CanCompress(s_Image))
+                ImageImport.Compress(s_Image);
+        }
+
+        return Texture(p_Id, p_Name, s_Image);
+    }
+
+    public TextureData GreyTexture(Guid p_Id, string p_Name, int p_Width, int p_Height, byte[] p_Texels, bool p_IsOnDemand = false) =>
+        Texture(p_Id, p_Name, new TextureImage
+        {
+            Kind = TextureKind.Texture2D,
+            Format = TexturePixelFormat.L8,
+            Options = p_IsOnDemand ? TextureOptions.Streaming | TextureOptions.OnDemandLoaded : TextureOptions.None,
+            Width = p_Width,
+            Height = p_Height,
+            Data = p_Texels,
+        });
+
+    /// <summary>A texture in the partition with this identifier.</summary>
+    static TextureData Texture(Guid p_Id, string p_Name, TextureImage p_Image)
+    {
+        var s_Key = p_Id.ToString();
+        p_Image.ChunkId = AssetIds.For(s_Key, "chunk");
+        var s_Partition = Partition(s_Key, "texture", new TextureAsset { Name = p_Name });
+        s_Partition.PartitionGuid = AssetIds.Reference(p_Id);
+
+        return Texture(s_Partition, p_Image);
+    }
+
+    public (PartitionData Partition, AssetReference Reference) DistanceField(Guid p_Id, string p_Name, TextureData p_Texture)
+    {
+        var s_Partition = Partition(p_Id.ToString(), "field", new UIDistanceFieldAsset
+        {
+            Name = p_Name,
+            DistanceFieldTexture = AssetIds.Reference<TextureAsset>(p_Texture.Summary.Partition, p_Texture.Summary.Instance),
+        });
+
+        return (Encode(s_Partition), ReferenceOf(s_Partition));
+    }
+
+    public (PartitionData Partition, AssetReference Reference) CombatArea(Guid p_Id, string p_Name, AssetReference p_DistanceField)
+    {
+        var s_Partition = Partition(p_Id.ToString(), "area", new VeniceUICombatAreaAsset
+        {
+            Name = p_Name,
+            DistanceField = AssetIds.Reference<UIDistanceFieldAsset>(p_DistanceField),
+        });
+        s_Partition.PartitionGuid = AssetIds.Reference(p_Id);
+
+        return (Encode(s_Partition), ReferenceOf(s_Partition));
+    }
+
+    /// <summary>A DDS whose blocks the game can use as they are.</summary>
+    static TextureImage GroundDds(byte[] p_File)
+    {
+        var s_Image = ImageImport.DecodeDds(p_File);
+        var s_IsCompressed = s_Image.Format is TexturePixelFormat.Dxt1 or TexturePixelFormat.Dxt3 or TexturePixelFormat.Dxt5 or TexturePixelFormat.Dxn;
+        if (s_Image.Kind != TextureKind.Texture2D || !s_IsCompressed || s_Image.MipCount == 1 || !ImageImport.CanCompress(s_Image))
+            throw new InvalidDataException("Save the DDS as one picture in BC1, BC2, BC3 or BC5 with mip levels. Its sides must be multiples of 4.");
+
+        return s_Image;
+    }
+
     /// <summary>A texture whose name and identifiers come from its content and from the asset or superbundle that owns it.</summary>
     internal static TextureData Texture(string p_OwnerId, string p_OwnerName, TextureImage p_Image)
     {
@@ -245,12 +525,16 @@ public class AssetPartitions : IAssetPartitions
     {
         p_Image.ChunkId = AssetIds.For(p_OwnerId, "chunk/" + p_Key);
 
-        var (s_Resource, s_Chunk, s_Decoded) = Encode(p_Image, p_Name, null);
-        var s_Partition = Partition(p_OwnerId, "texture/" + p_Key, new TextureAsset { Name = p_Name });
+        return Texture(Partition(p_OwnerId, "texture/" + p_Key, new TextureAsset { Name = p_Name }), p_Image);
+    }
 
-        var s_Summary = new TextureSummary(p_Name, Codec.DiffuseParameter, new Guid(s_Partition.PartitionGuid.Id), new Guid(s_Partition.PrimaryInstanceGuid.Id),
+    /// <summary>The texture of a partition, whose name its resource has.</summary>
+    internal static TextureData Texture(DatabasePartition p_Partition, TextureImage p_Image)
+    {
+        var (s_Resource, s_Chunk, s_Decoded) = Encode(p_Image, p_Partition.Name, null);
+        var s_Summary = new TextureSummary(p_Partition.Name, Codec.DiffuseParameter, new Guid(p_Partition.PartitionGuid.Id), new Guid(p_Partition.PrimaryInstanceGuid.Id),
             s_Chunk.Id, s_Decoded.Width, s_Decoded.Height, s_Decoded.MipCount, s_Decoded.Format.ToString(), s_Decoded.Options.ToString());
-        return new TextureData(s_Summary, Encode(s_Partition), s_Resource, s_Chunk);
+        return new TextureData(s_Summary, Encode(p_Partition), s_Resource, s_Chunk);
     }
 
     /// <summary>Equal for textures with the same texels that the engine loads in the same way.</summary>
@@ -268,11 +552,23 @@ public class AssetPartitions : IAssetPartitions
         var s_Codec = new TextureCodec();
         var s_Shared = new Dictionary<string, TextureSummary>();
         var s_Moved = new Dictionary<GUID, TextureSummary>();
+        var s_InMaterials = new HashSet<GUID>();
+        // Such as the picture of a lamp in a prefab, which edits of the project can name too.
+        var s_InOthers = new HashSet<GUID>();
+
+        foreach (var s_Object in p_Bundle.GetPartitions().Values)
+        {
+            var s_Variant = new MemoryPartition(s_Object.ReadAll());
+            var s_HasMaterials = EbxReader.ReadPrimaryTypeName(s_Variant) is { } s_Type && (s_Type == nameof(MeshVariationDatabase) || s_Type.EndsWith("MeshAsset"));
+            (s_HasMaterials ? s_InMaterials : s_InOthers).UnionWith(EbxReader.ReadPartitionImports(s_Variant).Imports);
+        }
+
+        s_InMaterials.ExceptWith(s_InOthers);
 
         foreach (var (s_Name, s_Partition) in p_Bundle.GetPartitions().ToList())
         {
             var (s_Id, s_Type) = EbxReader.ReadIdentity(new MemoryPartition(s_Partition.ReadAll()));
-            if (s_Type != nameof(TextureAsset) || !p_Bundle.GetResources().TryGetValue(s_Name, out var s_Resource) ||
+            if (s_Type != nameof(TextureAsset) || !s_InMaterials.Contains(s_Id) || !p_Bundle.GetResources().TryGetValue(s_Name, out var s_Resource) ||
                 s_Resource.GetResourceType() != Content.Frostbite.ResourceType.DxTexture)
                 continue;
 
@@ -377,7 +673,7 @@ public class AssetPartitions : IAssetPartitions
     }
 
     public ResourceData ShaderDatabase(AssetDocument p_Asset, byte[] p_Data) =>
-        new(AssetIds.Bundle(p_Asset.Id) + "/shaderdb", Content.Frostbite.ResourceType.IShaderDatabase, p_Data, new byte[16]);
+        new(AssetIds.Bundle(p_Asset) + "/shaderdb", Content.Frostbite.ResourceType.IShaderDatabase, p_Data, new byte[16]);
 
     static TextureShaderParameter TextureParameter(MaterialBinding p_Binding) => new()
     {
@@ -536,7 +832,7 @@ public class AssetPartitions : IAssetPartitions
                 [p_B.CapsuleOffset.x, p_B.CapsuleOffset.y, p_B.CapsuleOffset.z], p_B.CapsuleLength, p_B.CapsuleRadius)).ToArray());
     }
 
-    public IReadOnlyList<PartitionData> Materials(AssetDocument p_Asset, IReadOnlyList<MaterialBinding> p_Materials)
+    public IReadOnlyList<PartitionData> Materials(AssetDocument p_Asset, IReadOnlyList<MaterialBinding> p_Materials, KeptParts? p_Kept = null)
     {
         var s_Result = new List<PartitionData>();
         foreach (var s_Binding in p_Materials.Where(p_B => p_B.Private))
@@ -552,21 +848,7 @@ public class AssetPartitions : IAssetPartitions
             s_Result.Add(Encode(s_Surface));
         }
 
-        var s_Bundle = AssetIds.Bundle(p_Asset.Id);
-        var s_Variations = new MeshVariationDatabase { Name = s_Bundle + "/meshvariationdb_win32" };
-        var s_Partition = new DatabasePartition
-        {
-            Name = s_Variations.Name,
-            PartitionGuid = Id(p_Asset, "variations"),
-            PrimaryInstanceGuid = Id(p_Asset, "variations/root")
-        };
-        s_Partition.InstanceMap.Add(s_Partition.PrimaryInstanceGuid, s_Variations);
-
         var s_Entry = new MeshVariationDatabaseEntry { Mesh = new(Id(p_Asset, "mesh"), Id(p_Asset, "rigid")) };
-        var s_EntryId = Id(p_Asset, "variations/entry");
-        s_Partition.InstanceMap.Add(s_EntryId, s_Entry);
-        s_Variations.Entries.Add(new CtrRef<MeshVariationDatabaseEntry>(s_Partition.PartitionGuid, s_EntryId));
-
         foreach (var s_Material in p_Materials)
         {
             var s_Row = new MeshVariationDatabaseMaterial
@@ -578,14 +860,26 @@ public class AssetPartitions : IAssetPartitions
             s_Entry.Materials.Add(s_Row);
         }
 
-        s_Result.Add(Encode(s_Partition));
+        s_Entry.Materials.AddRange((p_Kept as VehicleKeptParts)?.Materials.Select(p_M => p_M.Row) ?? []);
+        s_Result.Add(Encode(Variations(p_Asset, "variations", AssetIds.Bundle(p_Asset) + "/meshvariationdb_win32", s_Entry)));
         return s_Result;
     }
 
-    public IReadOnlyList<PartitionData> Model(AssetDocument p_Asset, MeshSummary p_Mesh, PhysicsSummary? p_Physics, AnimationSummary? p_Animation,
-        IReadOnlyList<MaterialBinding> p_Materials, ReportDependency p_LodGroup)
+    /// <summary>A partition with what a level gives to the materials of one mesh.</summary>
+    static DatabasePartition Variations(AssetDocument p_Asset, string p_Key, string p_Name, MeshVariationDatabaseEntry p_Entry)
     {
-        var s_Kind = p_Animation != null ? MeshKind.Skinned : p_Physics?.Breakable != null ? MeshKind.Composite : MeshKind.Rigid;
+        var s_Database = new MeshVariationDatabase { Name = p_Name };
+        var s_Partition = Partition(p_Asset.Id, p_Key, s_Database);
+        var s_EntryId = Id(p_Asset, p_Key + "/entry");
+        s_Database.Entries.Add(new CtrRef<MeshVariationDatabaseEntry>(s_Partition.PartitionGuid, s_EntryId));
+        s_Partition.InstanceMap.Add(s_EntryId, p_Entry);
+        return s_Partition;
+    }
+
+    public IReadOnlyList<PartitionData> Model(AssetDocument p_Asset, MeshSummary p_Mesh, PhysicsSummary? p_Physics, AnimationSummary? p_Animation,
+        IReadOnlyList<MaterialBinding> p_Materials, OwnLodGroup p_LodGroup)
+    {
+        var s_Kind = p_Animation != null ? MeshKind.Skinned : p_Physics?.PartCount > 1 ? MeshKind.Composite : MeshKind.Rigid;
         if (p_Mesh.Kind != s_Kind.ToString())
             throw new BuildException(BuildError.Unsupported, $"A {p_Mesh.Kind} mesh is not written into a model that needs a {s_Kind} mesh.");
 
@@ -598,14 +892,34 @@ public class AssetPartitions : IAssetPartitions
     }
 
     public (PartitionData Partition, AssetReference Reference) Mesh(AssetDocument p_Asset, MeshSummary p_Mesh, IReadOnlyList<MaterialBinding> p_Materials,
-        ReportDependency p_LodGroup)
+        OwnLodGroup p_LodGroup, KeptParts? p_Kept = null)
     {
-        var s_Partition = MeshPartition(p_Asset, p_Mesh, p_Materials, p_LodGroup);
+        var s_Partition = MeshPartition(p_Asset, p_Mesh, p_Materials, p_LodGroup, p_Kept);
+        return (Encode(s_Partition), ReferenceOf(s_Partition));
+    }
+
+    public (PartitionData Partition, AssetReference Reference) Physics(AssetDocument p_Asset, string p_Resource)
+    {
+        var s_Partition = Partition(p_Asset.Id, "havok", new HavokAsset { Name = p_Resource, Scale = 1 });
+        return (Encode(s_Partition), ReferenceOf(s_Partition));
+    }
+
+    public (PartitionData Partition, AssetReference Reference) InsideView(AssetDocument p_Asset)
+    {
+        var s_Partition = new DatabasePartition
+        {
+            Name = p_Asset.Name.ToLowerInvariant(),
+            PartitionGuid = Id(p_Asset, "model"),
+            PrimaryInstanceGuid = Id(p_Asset, "blueprint")
+        };
+        var s_Entity = Id(p_Asset, "entity");
+        s_Partition.InstanceMap.Add(s_Partition.PrimaryInstanceGuid, new ObjectBlueprint { Name = p_Asset.Name, Object = new(s_Partition.PartitionGuid, s_Entity) });
+        s_Partition.InstanceMap.Add(s_Entity, new MeshProxyEntityData { Mesh = new(Id(p_Asset, "mesh"), Id(p_Asset, "rigid")), Transform = Identity() });
         return (Encode(s_Partition), ReferenceOf(s_Partition));
     }
 
     static DatabasePartition MeshPartition(AssetDocument p_Asset, MeshSummary p_Mesh, IReadOnlyList<MaterialBinding> p_Materials,
-        ReportDependency p_LodGroup)
+        OwnLodGroup p_LodGroup, KeptParts? p_Kept = null)
     {
         var s_Partition = new DatabasePartition
         {
@@ -621,7 +935,7 @@ public class AssetPartitions : IAssetPartitions
         };
         s_Mesh.Name = p_Mesh.Name;
         s_Mesh.NameHash = RimeLib.Frostbite.Utils.HashQuickLowerCase(p_Mesh.Name);
-        s_Mesh.LodGroup = new(AssetIds.Reference(p_LodGroup.Partition), AssetIds.Reference(p_LodGroup.Instance));
+        s_Mesh.LodGroup = AddLodGroup(s_Partition, Id(p_Asset, "lodGroup"), ((LodGroupValues)p_LodGroup).Group);
         s_Mesh.LodScale = 1;
         s_Mesh.CullScale = 1;
         s_Partition.InstanceMap.Add(s_Partition.PrimaryInstanceGuid, s_Mesh);
@@ -629,13 +943,14 @@ public class AssetPartitions : IAssetPartitions
         foreach (var s_Binding in p_Materials)
         {
             var s_Id = Id(p_Asset, "material/" + s_Binding.Slot);
+            var s_Color = new Vector3(s_Binding.Color) * p_Asset.Brightness;
             var s_Material = new MeshMaterial();
             s_Material.Shader.Shader = new(AssetIds.Reference(s_Binding.Surface.Partition), AssetIds.Reference(s_Binding.Surface.Instance));
             s_Material.Shader.VectorParameters.Add(new VectorShaderParameter
             {
                 ParameterName = Codec.ColorParameter,
                 ParameterType = ShaderParameterType.ShaderParameterType_Color,
-                Value = new Vec4 { x = s_Binding.Color[0], y = s_Binding.Color[1], z = s_Binding.Color[2], w = s_Binding.Color[3] }
+                Value = new Vec4 { x = s_Color.X, y = s_Color.Y, z = s_Color.Z, w = s_Binding.Color[3] }
             });
             if (s_Binding.Texture != null)
                 s_Material.Shader.TextureParameters.Add(TextureParameter(s_Binding));
@@ -643,6 +958,7 @@ public class AssetPartitions : IAssetPartitions
             s_Mesh.Materials.Add(new CtrRef<MeshMaterial>(s_Partition.PartitionGuid, s_Id));
         }
 
+        s_Mesh.Materials.AddRange((p_Kept as VehicleKeptParts)?.Materials.Select(p_M => p_M.Material) ?? []);
         return s_Partition;
     }
 
@@ -654,10 +970,10 @@ public class AssetPartitions : IAssetPartitions
     };
 
     /// <summary>
-    /// A static model with one intact part, and fixed collision when the asset has a physics resource. An animated model
-    /// gets a pose for each native joint and is placed by a prefab together with the client animation entity that
-    /// drives it, as the existing writer did. A connected breakable model is a breakable model entity with a part
-    /// component for each physics child and a controller, as the existing writer wrote it.
+    /// A static model with an intact part for each physics part, and fixed collision when the asset has a physics
+    /// resource. An animated model gets a pose for each native joint and is placed by a prefab together with the client
+    /// animation entity that drives it, as the existing writer did. A connected breakable model is a breakable model
+    /// entity with a part component for each physics child and a controller, as the existing writer wrote it.
     /// </summary>
     internal static DatabasePartition Blueprint(AssetDocument p_Asset, PhysicsSummary? p_Physics, AnimationSummary? p_Animation)
     {
@@ -723,6 +1039,7 @@ public class AssetPartitions : IAssetPartitions
         }
         else
         {
+            var s_Count = p_Physics?.PartCount ?? 1;
             var s_Static = new StaticModelEntityData
             {
                 Mesh = new(Id(p_Asset, "mesh"), Id(p_Asset, "rigid")),
@@ -731,28 +1048,30 @@ public class AssetPartitions : IAssetPartitions
                 Visible = true,
                 IsEventConnectionTarget = 2,
                 IsPropertyConnectionTarget = 2,
-                RuntimeComponentCount = 1
+                RuntimeComponentCount = checked((sbyte)s_Count)
             };
-            for (var i = 0; i < (p_Physics?.PartCount ?? 1); i++)
-                s_Static.PhysicsPartInfos.Add(new PhysicsPartInfo());
-
-            s_Static.NetworkInfo.PartNetworkIdRanges.Add(new IndexRange { First = uint.MaxValue, Last = uint.MaxValue });
-
-            var s_Part = new PartComponentData
+            for (var i = 0; i < s_Count; i++)
             {
-                Transform = Identity(),
-                IndexInBlueprint = 1,
-                IsEventConnectionTarget = 3,
-                IsPropertyConnectionTarget = 3,
-                IsNetworkable = true
-            };
-            s_Static.Components.Add(Add<GameObjectData>("component", s_Part));
-            s_Part.HealthStates.Add(Add<HealthStateData>("health", new HealthStateData
-            {
-                Health = 100,
-                PhysicsEnabled = true,
-                CanSupportOtherParts = true
-            }));
+                s_Static.PhysicsPartInfos.Add(new PhysicsPartInfo { PartComponentIndex = (uint)i });
+                s_Static.NetworkInfo.PartNetworkIdRanges.Add(new IndexRange { First = uint.MaxValue, Last = uint.MaxValue });
+                var s_Part = new PartComponentData
+                {
+                    Transform = Identity(),
+                    IndexInBlueprint = (ushort)(i + 1),
+                    IsEventConnectionTarget = 3,
+                    IsPropertyConnectionTarget = 3,
+                    IsNetworkable = true
+                };
+                s_Static.Components.Add(Add<GameObjectData>($"component/{i}", s_Part));
+                s_Part.HealthStates.Add(Add<HealthStateData>($"health/{i}", new HealthStateData
+                {
+                    Health = 100,
+                    PartIndex = (uint)i,
+                    PhysicsEnabled = true,
+                    CanSupportOtherParts = true
+                }));
+            }
+
             s_Entity = s_Static;
         }
 
@@ -834,19 +1153,21 @@ public class AssetPartitions : IAssetPartitions
         });
     }
 
-    /// <summary>The level of detail group and every material surface of a written mesh are the resolved objects.</summary>
+    /// <summary>The level of detail group of a written mesh is beside it, and every material surface is the resolved object.</summary>
     static void CheckMeshReferences(MeshAsset p_Mesh, DatabasePartition p_Partition, IReadOnlyList<ReportDependency> p_Dependencies)
     {
         bool Matches(CtrRefBase p_Ref, string p_Role) => p_Dependencies.Any(p_D => p_D.Role == p_Role &&
             p_Ref.PartitionGuid.ToString() == p_D.Partition.ToString("D") && p_Ref.InstanceId.ToString() == p_D.Instance.ToString("D"));
 
-        if (!Matches(p_Mesh.LodGroup, "lodGroup"))
-            throw new BuildException(BuildError.ReadbackFailed, $"Mesh {p_Mesh.Name} references another level of detail group than the resolved one.");
+        bool IsKept(CtrRefBase p_Ref) => p_Dependencies.Any(p_D => p_D.Role == "kept" && p_Ref.PartitionGuid.ToString() == p_D.Partition.ToString("D"));
 
-        foreach (var s_Ref in p_Mesh.Materials)
+        if (p_Mesh.LodGroup.PartitionGuid != p_Partition.PartitionGuid || p_Partition.FindInstance(p_Mesh.LodGroup.InstanceId) is not MeshLodGroup)
+            throw new BuildException(BuildError.ReadbackFailed, $"Mesh {p_Mesh.Name} has no level of detail group in its partition.");
+
+        foreach (var s_Ref in p_Mesh.Materials.Where(p_M => !IsKept(p_M)))
         {
             var s_Material = (MeshMaterial)p_Partition.InstanceMap[new GUID(s_Ref.InstanceId.ToString()!)];
-            if (!p_Dependencies.Any(p_D => p_D.Role.StartsWith("surface/") && Matches(s_Material.Shader.Shader, p_D.Role)))
+            if (!IsKept(s_Material.Shader.Shader) && !p_Dependencies.Any(p_D => p_D.Role.StartsWith("surface/") && Matches(s_Material.Shader.Shader, p_D.Role)))
                 throw new BuildException(BuildError.ReadbackFailed, $"A material of mesh {p_Mesh.Name} references another surface than the resolved ones.");
         }
     }
@@ -899,8 +1220,9 @@ public class AssetPartitions : IAssetPartitions
                 throw new BuildException(BuildError.ReadbackFailed, $"The model of {p_Blueprint.Name} has {s_Static.BoneCount} bones, the skeleton {s_Joints.Names.Count}.");
         }
 
-        if (s_Model is StaticModelEntityData { PhysicsPartInfos.Count: var s_Infos } && s_Infos != (p_Physics?.PartCount ?? 1))
-            throw new BuildException(BuildError.ReadbackFailed, $"Blueprint {p_Blueprint.Name} has {s_Infos} physics parts.");
+        if (s_Model is StaticModelEntityData { PhysicsPartInfos.Count: var s_Infos, Components.Count: var s_Components } &&
+            (s_Infos != (p_Physics?.PartCount ?? 1) || s_Components != s_Infos))
+            throw new BuildException(BuildError.ReadbackFailed, $"Blueprint {p_Blueprint.Name} has {s_Infos} physics parts and {s_Components} components.");
 
         if (p_Physics == null)
         {
@@ -958,20 +1280,24 @@ public class AssetPartitions : IAssetPartitions
         }
     }
 
-    static (BundleManifest Bundle, string Name, ChunkInfo[] Chunks) ReadBundle(string p_Path)
+    static TableOfContents<SuperbundleLayout> ReadToc(string p_Path)
     {
-        using var s_TocReader = new RimeReader(File.OpenRead(p_Path + ".toc"));
-        var s_Toc = new TableOfContents<SuperbundleLayout>(s_TocReader);
-        var s_Info = s_Toc.Layout.Bundles.Single();
-        var s_Entry = new SuperbundleEntry(s_Info.Id, p_Path, s_Toc);
-        using var s_Reader = new RimeReader(File.OpenRead(p_Path + ".sb"), Endianness.BigEndian);
-        s_Reader.Seek(s_Info.Offset, SeekOrigin.Begin);
-        return (new BundleManifest(s_Reader, s_Entry, s_Info, false), s_Info.Id, s_Toc.Layout.Chunks);
+        using var s_Reader = new RimeReader(File.OpenRead(p_Path + ".toc"));
+        return new TableOfContents<SuperbundleLayout>(s_Reader);
     }
 
-    public void CopyBundle(string p_Path, BundleBuilder p_Target, SuperbundleBuilder p_Superbundle)
+    static BundleManifest ReadBundle(string p_Path, TableOfContents<SuperbundleLayout> p_Toc, BundleInfo p_Info)
     {
-        var (s_Bundle, s_Name, s_Chunks) = ReadBundle(p_Path);
+        var s_Entry = new SuperbundleEntry(p_Info.Id, p_Path, p_Toc);
+        using var s_Reader = new RimeReader(File.OpenRead(p_Path + ".sb"), Endianness.BigEndian);
+        s_Reader.Seek(p_Info.Offset, SeekOrigin.Begin);
+        return new BundleManifest(s_Reader, s_Entry, p_Info, false);
+    }
+
+    public void CopyBundles(string p_Path, BundleBuilder p_Target, SuperbundleBuilder p_Superbundle)
+    {
+        var s_Toc = ReadToc(p_Path);
+        var s_Name = s_Toc.Layout.Name;
 
         // Two bundles can hold the same content, such as one recording that two sounds play.
         void Add(IReadableObject? p_Existing, byte[] p_Data, string p_What, Action p_Add)
@@ -982,32 +1308,42 @@ public class AssetPartitions : IAssetPartitions
                 throw new BuildException(BuildError.IncompatibleReports, $"The {p_What} of {s_Name} is already in the bundle with other content.");
         }
 
-        foreach (var s_Partition in s_Bundle.Ebx)
+        foreach (var s_Info in s_Toc.Layout.Bundles)
         {
-            var s_Data = s_Partition.ReadAll();
-            Add(p_Target.GetPartitions().GetValueOrDefault(s_Partition.Name), s_Data, $"partition {s_Partition.Name}",
-                () => p_Target.WithPartition(s_Partition.Name, new MemoryObject(s_Data)));
-        }
+            var s_IsMain = s_Info.Id.Equals(s_Name, StringComparison.OrdinalIgnoreCase);
+            var s_Target = s_IsMain ? p_Target : BundleBuilder.Create(s_Info.Id);
+            var s_Bundle = ReadBundle(p_Path, s_Toc, s_Info);
 
-        foreach (var s_Resource in s_Bundle.Resources)
-        {
-            var s_Data = s_Resource.ReadAll();
-            Add(p_Target.GetResources().GetValueOrDefault(s_Resource.Name), s_Data, $"resource {s_Resource.Name}",
-                () => p_Target.WithResource(s_Resource.Name, new MemoryResource(s_Resource.Name, s_Data,
-                    (Content.Frostbite.ResourceType)s_Resource.ResourceType, s_Resource.ResourceMeta)));
-        }
+            foreach (var s_Partition in s_Bundle.Ebx)
+            {
+                var s_Data = s_Partition.ReadAll();
+                Add(s_Target.GetPartitions().GetValueOrDefault(s_Partition.Name), s_Data, $"partition {s_Partition.Name}",
+                    () => s_Target.WithPartition(s_Partition.Name, new MemoryObject(s_Data)));
+            }
 
-        // The bundle was written by BundleManifestBuilder, which stores the meta in the order of the chunks. A bundle of
-        // the game does not, so the reader leaves Chunk.Meta empty.
-        foreach (var (s_Chunk, s_Meta) in s_Bundle.Chunks.Zip(s_Bundle.ChunkMeta))
-        {
-            var s_Data = s_Chunk.ReadAll();
-            Add(p_Target.GetChunks().GetValueOrDefault(s_Chunk.Id), s_Data, $"chunk {s_Chunk.Id}",
-                () => p_Target.WithChunk(s_Chunk.Id, new MemoryChunk(s_Data, null, s_Meta.AssetNameHash)));
+            foreach (var s_Resource in s_Bundle.Resources)
+            {
+                var s_Data = s_Resource.ReadAll();
+                Add(s_Target.GetResources().GetValueOrDefault(s_Resource.Name), s_Data, $"resource {s_Resource.Name}",
+                    () => s_Target.WithResource(s_Resource.Name, new MemoryResource(s_Resource.Name, s_Data,
+                        (Content.Frostbite.ResourceType)s_Resource.ResourceType, s_Resource.ResourceMeta)));
+            }
+
+            // The bundle was written by BundleManifestBuilder, which stores the meta in the order of the chunks. A bundle of
+            // the game does not, so the reader leaves Chunk.Meta empty.
+            foreach (var (s_Chunk, s_Meta) in s_Bundle.Chunks.Zip(s_Bundle.ChunkMeta))
+            {
+                var s_Data = s_Chunk.ReadAll();
+                Add(s_Target.GetChunks().GetValueOrDefault(s_Chunk.Id), s_Data, $"chunk {s_Chunk.Id}",
+                    () => s_Target.WithChunk(s_Chunk.Id, new MemoryChunk(s_Data, null, s_Meta.AssetNameHash)));
+            }
+
+            if (!s_IsMain)
+                p_Superbundle.WithBundle(s_Target.Build());
         }
 
         using var s_Reader = new RimeReader(File.OpenRead(p_Path + ".sb"));
-        foreach (var s_Chunk in s_Chunks)
+        foreach (var s_Chunk in s_Toc.Layout.Chunks)
         {
             s_Reader.Seek(s_Chunk.Offset!.Value, SeekOrigin.Begin);
             var s_Data = s_Reader.ReadBytes((int)s_Chunk.Size!.Value);
@@ -1019,7 +1355,9 @@ public class AssetPartitions : IAssetPartitions
     public void Verify(string p_Path, BundleBuilder p_Expected, PhysicsSummary? p_Physics, RigPhysicsSummary? p_Rig,
         AnimationSummary? p_Animation, IReadOnlyList<TextureSummary> p_Textures, IReadOnlyList<ReportDependency> p_References)
     {
-        var (s_Bundle, s_BundleName, _) = ReadBundle(p_Path);
+        var s_BundleName = p_Expected.Build().BundleName;
+        var s_Toc = ReadToc(p_Path);
+        var s_Bundle = ReadBundle(p_Path, s_Toc, s_Toc.Layout.Bundles.Single(p_Bundle => p_Bundle.Id == s_BundleName));
         if (s_Bundle.Ebx.Count != p_Expected.GetPartitions().Count || s_Bundle.Resources.Count != p_Expected.GetResources().Count ||
             s_Bundle.Chunks.Count != p_Expected.GetChunks().Count)
             throw new BuildException(BuildError.ReadbackFailed, "The written bundle does not hold every output.");
@@ -1042,7 +1380,8 @@ public class AssetPartitions : IAssetPartitions
             s_Imports.Add((s_Partition.Name, EbxReader.ReadPartitionImports(s_Variant).Imports.Select(p_G => new Guid(p_G.Id)).ToList()));
             if (s_Decoded.PrimaryInstanceCtr is MeshAsset s_MeshAsset)
                 CheckMeshReferences(s_MeshAsset, s_Decoded, p_References);
-            if (s_Decoded.PrimaryInstanceCtr is Blueprint s_Blueprint)
+            // The blueprint of an inside view only refers to the mesh.
+            if (s_Decoded.PrimaryInstanceCtr is Blueprint s_Blueprint && !s_Decoded.Instances.OfType<MeshProxyEntityData>().Any())
                 CheckBlueprint(s_Blueprint, s_Decoded, p_Physics, p_Animation);
             if (s_Decoded.PrimaryInstanceCtr is RagdollAsset s_Ragdoll && s_Ragdoll.Name != p_Rig?.Ragdoll?.Resource)
                 throw new BuildException(BuildError.ReadbackFailed, $"Ragdoll asset {s_Ragdoll.Name} names no ragdoll resource of the asset.");

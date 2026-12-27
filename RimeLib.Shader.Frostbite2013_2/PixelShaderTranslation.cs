@@ -690,6 +690,8 @@ internal static class PixelShaderTranslation
             m_InstanceRows.TryGetValue(p_Read.Id, out var s_Row) ? Enumerable.Range(0, 4).Select(c => c == s_Row ? 1f : 0f).ToArray()
             : m_InstanceLoads.Contains(p_Read.Id) ? [1f, 1f, 1f, 1f] : null;
 
+        public float[]? Sample(int p_Seed, GraphNode p_Read, IReadOnlyList<float> p_Coordinate) => null;
+
         private static uint One(bool p_One) => p_One ? 0x3f800000u : 0u;
     }
 }

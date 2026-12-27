@@ -28,7 +28,7 @@ Use **Convex Hull** for an oblique object when an axis-aligned box would extend 
 
 ### What the fixed model writer produces
 
-The fixed model writer combines these leaves under one collision root with one part and the default physical material. It emits both pointer widths with `HavokPhysicsData.CreateSinglePart`. Multiple independently movable bodies, separate physical materials and replacement of installed shapes require controls beyond this exporter.
+The fixed model writer combines these leaves under one collision root. The physics has one part when all leaves have the same physical material. Otherwise it has the parts of the asset, and so has the mesh, because BF3 draws a bullet hole only on the part of the mesh that has the number of the physics part. On a skinned mesh only the first part gets holes. `madeOf` of a part in the request names its material, see [what the breakable writer builds](destruction.md#understand-what-the-current-writer-builds). The writer emits both pointer widths with `HavokPhysicsData.CreateStatic`. Multiple independently movable bodies, several physical materials on one shape and replacement of installed shapes require controls beyond this exporter.
 
 ### Check the overlay
 

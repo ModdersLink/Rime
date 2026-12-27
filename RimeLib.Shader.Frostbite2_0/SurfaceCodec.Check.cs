@@ -39,7 +39,8 @@ public partial class SurfaceCodec
         new(SubsetSkinning.Bones1, ShaderSkinningMethod.ShaderSkinningMethod_Linear1Bone, true, true),
         new(SubsetSkinning.Bones2, ShaderSkinningMethod.ShaderSkinningMethod_Linear2Bone, true, true),
         new(SubsetSkinning.Bones4, ShaderSkinningMethod.ShaderSkinningMethod_Linear4Bone, true, true),
-        new(SubsetSkinning.StaticParts, ShaderSkinningMethod.ShaderSkinningMethod_Null, true, false)
+        new(SubsetSkinning.StaticParts, ShaderSkinningMethod.ShaderSkinningMethod_Null, true, false),
+        new(SubsetSkinning.MovableParts, ShaderSkinningMethod.ShaderSkinningMethod_Linear1Bone, true, false)
     ];
 
     public int SkinningMethod(SubsetSkinning p_Skinning) => (int)Draw(p_Skinning)!.Method;

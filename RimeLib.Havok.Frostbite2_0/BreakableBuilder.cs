@@ -23,7 +23,7 @@ public class BreakableBuilder : IBreakableBuilder
     public const int MaxParts = sbyte.MaxValue - 1;
 
     private const int c_FlagSet = unchecked((int)0xF0001013);
-    private const int c_ConnectionList = unchecked((int)0xF0001010);
+    public const int ConnectionList = unchecked((int)0xF0001010);
     private const int c_Fracture = unchecked((int)0xF0001012);
     private const int c_KeyMap = unchecked((int)0xF0001015);
     private const int c_Graphics = unchecked((int)0xF0010000);
@@ -60,7 +60,8 @@ public class BreakableBuilder : IBreakableBuilder
         };
 
         var s_Physics = HavokPhysicsData.CreateBreakable(s_Root,
-            s_Bounds.Select(p_B => new HavokAabb(new Vector4(p_B.Min, 0), new Vector4(p_B.Max, 0))).ToList());
+            s_Bounds.Select(p_B => new HavokAabb(new Vector4(p_B.Min, 0), new Vector4(p_B.Max, 0))).ToList(),
+            p_Model.Parts.Select(p_P => p_P.Material).ToList());
         if (!s_Physics.Serialize(out var s_Data))
             throw new InvalidDataException("Cannot serialize breakable collision.");
 
@@ -121,7 +122,7 @@ public class BreakableBuilder : IBreakableBuilder
             ConnectivityType = 2,
             UseChildrenBreakableThreshold = true,
             PhysicsShape = p_Whole,
-            ObjectProperties = [new(c_ConnectionList, s_Links)],
+            ObjectProperties = [new(ConnectionList, s_Links)],
         };
 
         // The building controller runs ContactRegion on every detached body. A no-template
@@ -209,7 +210,8 @@ public class BreakableBuilder : IBreakableBuilder
 
         var s_Parts = p_Model.Parts.Count;
         Require(p_Readback.PartCount == s_Parts + 1 && p_Readback.PartBounds.Count == s_Parts + 1, $"header part count {p_Readback.PartCount}");
-        Require(p_Readback.MaterialIndices.Count == s_Parts && p_Readback.MaterialIndices.All(p_M => p_M == 0), "a material index other than 0");
+        Require(p_Readback.MaterialIndices.Select(p_M => p_Readback.MaterialWords[p_M]).SequenceEqual(p_Model.Parts.Select(p_P => p_P.Material)),
+            "other physical materials");
         Require(p_Readback.Children.Count == s_Parts, $"{p_Readback.Children.Count} children");
 
         var s_Next = 0x80000000u;
@@ -283,7 +285,7 @@ public class BreakableBuilder : IBreakableBuilder
 
         var s_Map = Property<HkdBreakableBodyShapeKeyToChildMap>(s_Body.ObjectProperties, c_KeyMap)
             ?? throw new InvalidDataException("The Main body has no shape key map.");
-        var s_Links = Property<HkdBreakableShapeConnectionList>(s_Compound.ObjectProperties, c_ConnectionList);
+        var s_Links = Property<HkdBreakableShapeConnectionList>(s_Compound.ObjectProperties, ConnectionList);
 
         var s_Ordinal = uint.MaxValue >> s_Mesh.NumBitsForSubpartIndex;
         var s_Shapes = s_Compound.Children.Select(p_C => p_C.Shape ?? throw new InvalidDataException("A compound child without a shape.")).ToList();

@@ -10,24 +10,23 @@
 - `level`: 3 to 32 letters, digits and `_`. The name of a stock level is refused.
 - `width`, `length`: the playable area along x and z, 64 to 32768 m, with the origin in its middle.
 - `setups`: by mode, `area` (corners as `[x, z]`), `bases` and `flags` (`at`, `radius`, `spawns`) and `tickets`. A place is `[x, z, yaw, height]`, or `[x, z, yaw]` on the flat ground. Such a mode has its spawns in the world part itself, so it plays on the unchanged game.
-- `water`: level water, as `height` and `areas` (`[x0, z0, x1, z1]` each), e.g. `{"height": 60, "areas": [[-500, 80, 500, 1000]]}`. Ground above it hides it. It is drawn with the sea of Kharg Island.
 - `world.placements`: placed objects. `variation` is the hash of an object variation's name.
 - `terrain.edits`: strokes, as `build_level_bundle` takes them. On a new level a `paint` stroke can bring a layer to ground that does not have it.
 - `partitions`, `bundles`, `images`: as for `build_level_bundle`. The pictures are in the bundle `Win32/Chunks/<level>_menu`.
 - `allAnimations`: `true` also brings the animations of the campaign and co-op, and those of faces and voices. They take 320 MB. See [Animations](#animations).
-- `assets`: partition guids that the scripts of the level need. Their content comes into the level's bundle. A shader among them is compiled into the level's shader database, for meshes that a mod brings itself.
+- `assets`: partition guids that the scripts of the level need. Their content comes into the level's bundle and gets network ids, so a mod can also spawn a vehicle from them. A shader among them is compiled into the level's shader database, for meshes that a mod brings itself.
 
 A member that the command does not know is refused. The report `create_level.json` is beside the request, as the output folder is the `sb` folder of a mod. It names the superbundles, and the mod mounts all of them: `Win32/Levels/<level>/<level>` and `Win32/Chunks/<level>` with the streamed ground. A level too large for [one file](port-level.md#size) has more. The engine looks for chunks that it streams in the lists of the superbundles, and the list of a CAS superbundle can only name chunks of the game.
 
 ## Where the content comes from
 
-The level's settings and ground materials come from Operation Firestorm (`levels/mp_012`), the light, sky and exposure from the day of Kharg Island as one set (`levels/mp_018/lighting/ve_mp018_night`). That environment expects baked indirect light, which a new level does not have, so its shade is lit by the colours of its sky box, three times as bright. The template's ground, objects and minimap picture are not used. Everything that the level refers to is copied into its bundles, except what `win32/globals` and `win32/weapons` have.
+The level's settings and ground materials come from Operation Firestorm (`levels/mp_012`), the light, sky and exposure from the day of Kharg Island as one set (`levels/mp_018/lighting/ve_mp018_night`). That environment expects baked indirect light, which a new level does not have, so its shade is lit by the colours of its sky box, three times as bright. The template's ground, objects and minimap pictures are not used. The minimap has three small black pictures, so that MapEditor can put others in their place while the level runs. Everything that the level refers to is copied into its bundles, except what `win32/globals` and `win32/weapons` have.
+
+The light in the shade is `SkyColor` (surfaces that look up) and `GroundColor` (surfaces that look down) of the outdoor light. The stock maps get it from Enlighten, which needs data calculated for all objects of a map. So it is the same everywhere on a new map: inside a building as bright as beside its wall. Objects also have no reflections of their surroundings, because the engine draws them only with Enlighten.
 
 ## Animations
 
 The game has one list of all its animation banks, and it names each of the 236. `create_level` leaves out the banks of the campaign, co-op, faces and voices (`NewLevelTemplate.Unused`), as the game's own multiplayer levels do. A level then has 38 banks with 52 MB in its main bundle, not 234 with 372 MB. If a soldier, weapon or vehicle does not move as it should, build the level again with `"allAnimations": true` first. `port_level` has the same option for a level of Bad Company 2.
-
-The light in the shade is `SkyColor` (surfaces that look up) and `GroundColor` (surfaces that look down) of the outdoor light. The stock maps get it from Enlighten, which needs data calculated for all objects of a map. So it is the same everywhere on a new map: inside a building as bright as beside its wall. Objects also have no reflections of their surroundings, because the engine draws them only with Enlighten.
 
 ## Ground
 
@@ -35,7 +34,7 @@ The ground is a square with a side of 1024 m to 65536 m, the smallest power of 2
 
 A node of the terrain has 133 x 133 samples. A tree with the finest nodes everywhere would have more nodes than the engine can count (65535) and more memory than a server should need. So `TerrainWriter` keeps a coarser node where the samples that it leaves out change the ground by less than 5 cm, and by about one pixel outside the playable area. Inside it a node is at most 8 times coarser. The tree counts 4096 nodes more than it has. The engine takes them for craters and live edits on coarse ground, which needs finer nodes there. This needs a newer VU.
 
-The visual layers are those of Operation Firestorm: layer 0 covers everything, 1 to 5 can be painted. The game has shaders for some combinations of layers only. Where layers 1, 3 and 4 overlap, the ground has no fine detail near the camera.
+The visual layers are those of Operation Firestorm: layer 0 covers everything, 1 to 5 can be painted. Near the camera, each set of layers on a tile needs a shader of its own. Rime joins the sets that the game does not have from the shaders of the game (`GroundShaders`).
 
 ## Game modes
 
@@ -58,7 +57,7 @@ The logic, teams, score, screens and voices are prefabs of the game (`gameplay/g
 `LevelModeSetup` calculates the positions from the two sides of the map, in metres along x and z. The mode follows the longer side:
 
 - The bases stand 3/8 of the longer side from the middle, 250 m at most. The flags or stages lie between them.
-- The combat area is the whole rectangle.
+- The combat area is the whole rectangle. In Conquest each team has its own shape for it, and in Rush also each stage, so that one can change alone.
 - Each base, flag, zone and stage has 8 spawns.
 - A flag has a radius of 10 m. On a map below about 120 m (Conquest Large) or 92 m (Conquest Small) the circles end where they would touch.
 
@@ -67,7 +66,7 @@ The logic, teams, score, screens and voices are prefabs of the game (`gameplay/g
 Each mode has its own bundle, which the level loads when the server starts the mode:
 
 - `levels/<name>/<mode>` is the `SubWorldData`. It links the prefabs to spawns and areas, and it holds their fixed values in its interface: tickets, cameras of the spawn screen, the places of the Rush stations.
-- `levels/<name>/<mode>/objects` is the world part with the objects: `ReferenceObjectData` for prefabs and `VolumeVectorShapeData` for the combat area and the zones.
+- `levels/<name>/<mode>/objects` is the world part with the objects: `ReferenceObjectData` for prefabs, `VolumeVectorShapeData` for the combat areas and the zones, and a `UICombatAreaEntityData` for each combat area. That one shows the outside of the area on the minimap, with a picture that all modes share.
 - `levels/<name>/<mode>/flag_a`, `base_us` and so on are prefabs with a flag or base, its fixed values and its spawns, so that they move together.
 - `levels/<name>/<mode>/flag_a_spawn_1` and so on are prefabs with one `AlternateSpawnEntityData`. The interface takes the link `Spawn`. An editor shows objects that place a prefab, so a spawn is one. The spawns of the other modes are the same, placed in the world part.
 - `levels/<name>/<mode>/stage_1_station_a` and so on are prefabs without objects that show the places of the Rush stations. The game makes the station from a value in the interface of the sub-world. The id of that field is `HashQuick` of the GUID of the object that places the prefab. An editor that moves the object writes the value: the place relative to the Rush prefab, which is 50 m below the ground.

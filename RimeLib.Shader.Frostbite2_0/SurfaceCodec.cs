@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Security.Cryptography;
 using fb;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
@@ -107,6 +106,14 @@ public partial class SurfaceCodec : ISurfaceCodec
         var s_Row = ShaderDatabase.Clone(s_Source);
         s_Row.State = ShaderDatabase.Clone(s_Source.State);
         s_Row.State.SurfaceShaderNameHash = p_Surface.Key;
+        if (p_Variant.Model is { } s_Instancing)
+        {
+            s_Row.State.GeometrySpace = ShaderGeometrySpace.ShaderGeometrySpace_ObjectScaled;
+            s_Row.State.InstancingMethod = s_Instancing == ModelInstancing.None
+                ? ShaderInstancingMethod.ShaderInstancingMethod_None
+                : ShaderInstancingMethod.ShaderInstancingMethod_DxBuffer;
+        }
+
         s_Row.StateHash = s_Row.State.Hash;
 
         if (s_Source.PixelPermutation is not { } s_Original)
@@ -115,9 +122,7 @@ public partial class SurfaceCodec : ISurfaceCodec
         if (p_Variant.Pixel is { } s_Bytecode && !s_Bytecode.AsSpan().SequenceEqual(s_Original.ShaderBytecode))
         {
             var s_Pixel = ShaderDatabase.Clone(s_Original);
-            s_Pixel.Guid = new GUID(new Guid(SHA256.HashData(s_Bytecode).AsSpan(0, 16)));
-            s_Pixel.ShaderBytecode = s_Bytecode;
-            s_Pixel.InstructionCount = (uint)Compilation.ShaderProgram.Read(s_Bytecode).InstructionCount;
+            s_Pixel.SetProgram(s_Bytecode);
             s_Row.PixelPermutationIndex = p_Database.PixelPermutations.Count;
             p_Database.PixelPermutations.Add(s_Pixel);
             p_Produced.Add(PixelRegeneration.Id(s_Bytecode));
@@ -148,10 +153,12 @@ public partial class SurfaceCodec : ISurfaceCodec
     {
         var s_Values = p_Bindings.Where(p_B => p_B is { Kind: "externalValue", Block: "solution" }).ToList();
         var s_Textures = p_Bindings.Where(p_B => p_B is { Kind: "externalTexture", Block: "solution" }).ToList();
+        var s_Fixed = p_Bindings.Where(p_B => p_B is { Kind: "texture", Block: "solution" }).ToList();
         var s_OldValues = p_Template?.ExternalValues ?? [];
         var s_OldTextures = p_Template?.ExternalTextures ?? [];
         if (s_Values.Select(p_B => (p_B.Name, p_B.Slot)).SequenceEqual(s_OldValues.Select(p_V => ((string?)p_V.Name, (int)p_V.Index))) &&
-            s_Textures.Select(p_B => (p_B.Name, p_B.Slot)).SequenceEqual(s_OldTextures.Select(p_T => ((string?)p_T.Name, (int)p_T.Index))))
+            s_Textures.Select(p_B => (p_B.Name, p_B.Slot)).SequenceEqual(s_OldTextures.Select(p_T => ((string?)p_T.Name, (int)p_T.Index))) &&
+            s_Fixed.All(p_B => p_Template?.Textures.Any(p_T => p_T.Index == p_B.Slot) == true))
             return null;
 
         var s_Block = p_Template == null ? new FrostbiteConstant() : ShaderDatabase.Clone(p_Template);
@@ -181,7 +188,13 @@ public partial class SurfaceCodec : ISurfaceCodec
                 TextureType = Enum.Parse<TextureType>(p_B.Fields!["type"]),
                 Required = bool.Parse(p_B.Fields["required"])
             }).ToArray();
-        s_Block.Textures = s_Block.Textures.Where(p_T => p_Bindings.Any(p_B => p_B is { Kind: "texture", Block: "solution" } && p_B.Slot == p_T.Index)).ToArray();
+        s_Block.Textures = s_Fixed.Select(p_B => s_Block.Textures.FirstOrDefault(p_T => p_T.Index == p_B.Slot) ?? new TextureConstant
+        {
+            Name = p_B.Name!,
+            NameHash = Convert.ToUInt32(p_B.Fields!["nameHash"], 16),
+            Index = checked((byte)p_B.Slot),
+            TextureType = Enum.Parse<TextureType>(p_B.Fields["type"]),
+        }).ToArray();
         return s_Block;
     }
 }

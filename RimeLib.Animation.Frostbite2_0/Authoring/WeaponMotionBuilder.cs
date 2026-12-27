@@ -26,7 +26,7 @@ public partial class WeaponMotionBuilder : AnimationSetWriter, IWeaponMotionBuil
 {
     const byte c_True = 0xFF;
 
-    readonly List<(string Motion, List<string> Joints)> m_LostJoints = [];
+    readonly List<(string Motion, string Movement)> m_LostMovements = [];
 
     /// <summary>The work that fills the clips with their keys, which takes the most time of a motion.</summary>
     readonly List<Task> m_Data = [];
@@ -49,7 +49,7 @@ public partial class WeaponMotionBuilder : AnimationSetWriter, IWeaponMotionBuil
 
         foreach (var s_Group in p_Motions.GroupBy(p_M => p_M.Controller))
         {
-            var (s_Objects, s_Pairs, s_Warnings, s_LostJoints) = (m_Objects.Count, Items(s_Replacements, "Sources").Count, m_Warnings.Count, m_LostJoints.Count);
+            var (s_Objects, s_Pairs, s_Warnings, s_LostMovements) = (m_Objects.Count, Items(s_Replacements, "Sources").Count, m_Warnings.Count, m_LostMovements.Count);
 
             try
             {
@@ -61,7 +61,7 @@ public partial class WeaponMotionBuilder : AnimationSetWriter, IWeaponMotionBuil
                 Truncate(Items(s_Replacements, "Sources"), s_Pairs);
                 Truncate(Items(s_Replacements, "Replacements"), s_Pairs);
                 Truncate(m_Warnings, s_Warnings);
-                Truncate(m_LostJoints, s_LostJoints);
+                Truncate(m_LostMovements, s_LostMovements);
                 var s_Reason = $"{Names(s_Group.Select(p_M => p_M.Name).ToList(), "motions")} cannot be used. {s_Problem.Message}";
                 s_Refused.AddRange(s_Group.Select(p_M => new RefusedMotion(p_M.Id, p_M.Controller, s_Reason)));
             }
@@ -75,8 +75,8 @@ public partial class WeaponMotionBuilder : AnimationSetWriter, IWeaponMotionBuil
 
         Task.WhenAll(m_Data).GetAwaiter().GetResult();
 
-        foreach (var s_Motions in m_LostJoints.GroupBy(p_L => Names(p_L.Joints), p_L => p_L.Motion))
-            m_Warnings.Add($"In the game, {Names(s_Motions.Distinct().ToList(), "motions")} cannot move {s_Motions.Key}. That movement is not used.");
+        foreach (var s_Motions in m_LostMovements.GroupBy(p_L => p_L.Movement, p_L => p_L.Motion))
+            m_Warnings.Add($"In the game, {Names(s_Motions.Distinct().ToList(), "motions")} cannot {s_Motions.Key}. That movement is not used.");
 
         return new WeaponMotionBank(Serialize(), s_Summaries, s_Refused, m_Warnings.Distinct().ToList());
     }
@@ -252,7 +252,7 @@ public partial class WeaponMotionBuilder : AnimationSetWriter, IWeaponMotionBuil
         return s_Controller;
     }
 
-    static void Check(WeaponMotion p_Motion, LoadedController p_Source)
+    internal static void CheckSamples(WeaponMotion p_Motion)
     {
         var s_Size = p_Motion.Joints.Length * JointTransform.SampleSize;
 
@@ -262,8 +262,13 @@ public partial class WeaponMotionBuilder : AnimationSetWriter, IWeaponMotionBuil
 
         if (p_Motion.Joints.Distinct().Count() != p_Motion.Joints.Length)
             throw new InvalidDataException("It names a joint twice. Send it from Blender again.");
+    }
 
-        if (p_Motion.Base is { } s_Base && (s_Base.Length != s_Size || s_Base.Any(p_V => !float.IsFinite(p_V))))
+    static void Check(WeaponMotion p_Motion, LoadedController p_Source)
+    {
+        CheckSamples(p_Motion);
+
+        if (p_Motion.Base is { } s_Base && (s_Base.Length != p_Motion.Joints.Length * JointTransform.SampleSize || s_Base.Any(p_V => !float.IsFinite(p_V))))
             throw new InvalidDataException("The pose it was made over is not valid. Send it from Blender again.");
 
         if (p_Source.Clip.Animation.Additive && p_Motion.Base == null && p_Source.Below == null)
@@ -277,8 +282,15 @@ public partial class WeaponMotionBuilder : AnimationSetWriter, IWeaponMotionBuil
     /// </summary>
     WeaponMotion Fit(WeaponMotion p_Motion, LoadedController p_Source)
     {
-        var s_Known = p_Source.Clip.Slots.Select(p_S => ClipSampler.Channel(p_S).Joint).ToHashSet();
+        var s_Channels = p_Source.Clip.Slots.Select(ClipSampler.Channel).ToHashSet();
+        var s_Known = s_Channels.Select(p_C => p_C.Joint).ToHashSet();
         var s_Kept = Enumerable.Range(0, p_Motion.Joints.Length).Where(p_J => s_Known.Contains(p_Motion.Joints[p_J])).ToArray();
+        var s_Hidden = HiddenJoints(p_Motion).ToHashSet();
+
+        // The rig only turns some joints, such as the fingers.
+        AddLost(s_Kept.Where(p_J => IsLost(p_J, ClipChannelKind.Rotation)), "change the rotation of ");
+        AddLost(s_Kept.Where(p_J => IsLost(p_J, ClipChannelKind.Translation)), "change the place of ");
+        AddLost(s_Kept.Where(p_J => IsLost(p_J, ClipChannelKind.Scale) && !s_Hidden.Contains(p_Motion.Joints[p_J])), "change the size of ");
 
         if (s_Kept.Length == p_Motion.Joints.Length)
             return p_Motion;
@@ -286,9 +298,17 @@ public partial class WeaponMotionBuilder : AnimationSetWriter, IWeaponMotionBuil
         if (s_Kept.Length == 0)
             throw new InvalidDataException($"The game's motion '{p_Source.Label}' moves none of its joints. Use it for another action.");
 
-        var s_Lost = Enumerable.Range(0, p_Motion.Joints.Length).Except(s_Kept).Where(p_J => Moves(p_Motion, p_J)).Select(p_J => p_Motion.Joints[p_J]).ToList();
-        if (s_Lost.Count > 0 && p_Source.Played)
-            m_LostJoints.Add((p_Motion.Name, s_Lost));
+        AddLost(Enumerable.Range(0, p_Motion.Joints.Length).Except(s_Kept).Where(p_J => Moves(p_Motion, p_J)));
+
+        void AddLost(IEnumerable<int> p_Joints, string p_What = "move ")
+        {
+            var s_Names = p_Joints.Select(p_J => p_Motion.Joints[p_J]).ToList();
+            if (s_Names.Count > 0 && p_Source.Played)
+                m_LostMovements.Add((p_Motion.Name, p_What + Names(s_Names)));
+        }
+
+        bool IsLost(int p_Joint, ClipChannelKind p_Kind) =>
+            !s_Channels.Contains(new ClipChannel(p_Motion.Joints[p_Joint], p_Kind)) && Changes(p_Motion, p_Joint, p_Kind);
 
         float[] Pick(float[] p_Samples, int p_Frames) => Enumerable.Range(0, p_Frames)
             .SelectMany(p_Frame => s_Kept.SelectMany(p_J => p_Samples.Skip(p_Motion.SampleAt(p_J, p_Frame)).Take(JointTransform.SampleSize))).ToArray();
@@ -301,7 +321,7 @@ public partial class WeaponMotionBuilder : AnimationSetWriter, IWeaponMotionBuil
         };
     }
 
-    static string Names(List<string> p_Names, string p_Kind = "joints")
+    internal static string Names(List<string> p_Names, string p_Kind = "joints")
     {
         const int c_Shown = 4;
 
@@ -312,20 +332,19 @@ public partial class WeaponMotionBuilder : AnimationSetWriter, IWeaponMotionBuil
             : string.Join(", ", p_Names.Take(c_Shown)) + $" and {p_Names.Count - c_Shown} more {p_Kind}";
     }
 
-    static bool Moves(WeaponMotion p_Motion, int p_Joint)
+    static bool Moves(WeaponMotion p_Motion, int p_Joint) => p_Motion.Base == null
+        || new[] { ClipChannelKind.Rotation, ClipChannelKind.Translation, ClipChannelKind.Scale }.Any(p_Kind => Changes(p_Motion, p_Joint, p_Kind));
+
+    /// <summary>If a joint leaves its value of <see cref="WeaponMotion.Base"/>, or without a base the value of its first frame.</summary>
+    static bool Changes(WeaponMotion p_Motion, int p_Joint, ClipChannelKind p_Kind)
     {
         // The arm solver of the Blender rig misses the pose by up to a third of this.
         const float c_Same = 3e-3f;
 
-        if (p_Motion.Base == null)
-            return true;
+        var s_Base = Sample(p_Motion.Base ?? p_Motion.Samples, p_Joint * JointTransform.SampleSize, p_Kind);
 
-        return Enumerable.Range(0, p_Motion.Frames).Any(p_Frame => new[] { ClipChannelKind.Rotation, ClipChannelKind.Translation, ClipChannelKind.Scale }.Any(p_Kind =>
-        {
-            var s_Value = Sample(p_Motion.Samples, p_Motion.SampleAt(p_Joint, p_Frame), p_Kind);
-            var s_Base = Sample(p_Motion.Base, p_Joint * JointTransform.SampleSize, p_Kind);
-            return Distance(s_Value, s_Base, p_Kind) > c_Same;
-        }));
+        return Enumerable.Range(0, p_Motion.Frames)
+            .Any(p_Frame => Distance(Sample(p_Motion.Samples, p_Motion.SampleAt(p_Joint, p_Frame), p_Kind), s_Base, p_Kind) > c_Same);
     }
 
     /// <summary>
@@ -392,16 +411,17 @@ public partial class WeaponMotionBuilder : AnimationSetWriter, IWeaponMotionBuil
 
             // The engine blends the four numbers of two keys, so both keys need the same sign.
             for (var i = 0; i < s_Values.Length && s_Key > 0; i++)
-            {
-                if (p_Channels[i].Channel.Kind == ClipChannelKind.Rotation && Vector4.Dot(s_Values[i], s_Frames[^1][i]) < 0)
-                    s_Values[i] = -s_Values[i];
-            }
+                s_Values[i] = Near(s_Values[i], s_Frames[^1][i], p_Channels[i].Channel.Kind);
 
             s_Frames.Add(s_Values);
         }
 
         return s_Frames;
     }
+
+    /// <summary>The value, or for a rotation its negative when that is closer to the other one.</summary>
+    internal static Vector4 Near(Vector4 p_Value, Vector4 p_Other, ClipChannelKind p_Kind) =>
+        p_Kind == ClipChannelKind.Rotation && Vector4.Dot(p_Value, p_Other) < 0 ? -p_Value : p_Value;
 
     /// <summary>The stored value of a joint. An additive clip rotates after the pose below it and adds to its vectors.</summary>
     static Vector4 Value(WeaponMotion p_Motion, MotionChannel p_Channel, int p_Frame, bool p_Additive)
@@ -416,7 +436,7 @@ public partial class WeaponMotionBuilder : AnimationSetWriter, IWeaponMotionBuil
             : s_Value - s_Base;
     }
 
-    static Vector4 Sample(float[] p_Samples, int p_At, ClipChannelKind p_Kind) => p_Kind switch
+    internal static Vector4 Sample(float[] p_Samples, int p_At, ClipChannelKind p_Kind) => p_Kind switch
     {
         ClipChannelKind.Rotation => Vector4.Normalize(new Vector4(p_Samples.AsSpan(p_At, 4))),
         ClipChannelKind.Translation => new Vector4(p_Samples[p_At + 4], p_Samples[p_At + 5], p_Samples[p_At + 6], 0),

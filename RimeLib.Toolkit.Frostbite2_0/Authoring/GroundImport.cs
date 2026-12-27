@@ -15,10 +15,8 @@ namespace RimeLib.Toolkit.Frostbite2_0.Authoring;
 /// Operation Firestorm. The layers get textures of the source, and a tint gives the ground the colours of the source where
 /// one layer stands for several.
 /// </summary>
-sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, string p_Folder, BundleBuilder p_Bundle, TextWriter p_Log)
+sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel p_Level, string p_Folder, BundleBuilder p_Bundle, TextWriter p_Log)
 {
-    ImportedLevel p_Level => p_Source ?? throw new InvalidOperationException("Only water can be made without a level.");
-
     const string c_Textures = "Levels/MP_012/Terrain/Textures/";
     const string c_Sand = c_Textures + "T_Sand_02_D", c_Shrub = c_Textures + "T_Shrub_01_D", c_Rock = c_Textures + "T_Rock_01_D";
     const string c_LooseSand = c_Textures + "T_Sand_03_D", c_Distance = c_Textures + "T_Sand_Distance_01_D", c_Asphalt = "Levels/MP_007/Textures/MP_007_Asphalt01_D";
@@ -104,8 +102,7 @@ sealed class GroundImport(IEngineMounter p_Mounter, ImportedLevel? p_Source, str
         return s_Ground.Cover is { } s_Cover ? Covered(s_Cover, s_Result) : s_Result;
     }
 
-    /// <summary>Ground that has nothing but water of its own.</summary>
-    public LevelGround Watered(ImportedWater p_Water)
+    LevelGround Watered(ImportedWater p_Water)
     {
         Add(c_WaterMask, Solid(byte.MaxValue, c_WaterFoam, 0));
         return LevelGround.None with

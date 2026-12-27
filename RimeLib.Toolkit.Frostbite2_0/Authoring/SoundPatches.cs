@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using fb;
 using RimeLib.Audio;
@@ -15,6 +16,12 @@ public class SoundPatches : ISoundPatches
     const string c_ShotFired = "ShotFired";
     const uint c_NoSeekTable = 0xFFFFFFFF;
     const double c_SilenceSeconds = 0.1;
+
+    /// <summary>
+    /// The largest data in bytes of a recording that loads with the level, about 5 seconds of stereo. It stays in memory for the
+    /// whole level, and a level whose recordings do not fit there never finishes loading.
+    /// </summary>
+    const int c_LargestLoaded = 1 << 20;
 
     public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2_0];
 
@@ -49,6 +56,7 @@ public class SoundPatches : ISoundPatches
         var s_Layers = s_Graph.Layers().ToDictionary(p_L => p_L.Id);
         var s_Partitions = new Dictionary<string, PartitionData>();
         var s_Chunks = new Dictionary<Guid, ChunkData>();
+        var s_LoadedChunks = new HashSet<Guid>();
 
         GraphLayer Layer(string p_Id) => s_Layers.TryGetValue(p_Id, out var s_Layer)
             ? s_Layer
@@ -64,7 +72,7 @@ public class SoundPatches : ISoundPatches
                 if (s_Wave.ChannelCount != s_Replaced.ChannelCount)
                     throw new BuildException(BuildError.InvalidInput, $"{s_Wave.Name} has {s_Wave.ChannelCount} channels and the replaced recording has {s_Replaced.ChannelCount}.", Field: "layers");
 
-                s_Graph.Play(s_Layer, new CtrRef<SoundWaveAsset>(s_Partition.PartitionGuid, s_Partition.PrimaryInstanceGuid), Loops(s_Wave, s_Partition));
+                s_Graph.Play(s_Layer, new CtrRef<SoundWaveAsset>(s_Partition.PartitionGuid, s_Partition.PrimaryInstanceGuid), Loops(s_Wave, s_Partition), false);
             }
             else if (s_Change.Recordings == null && s_Layer.Switcher == null)
             {
@@ -74,10 +82,12 @@ public class SoundPatches : ISoundPatches
             {
                 // The sampler reads the channel count of the wave that its parameter picks, so an emptied layer needs one that is silent.
                 var s_Recordings = s_Change.Recordings ?? [Silence(s_Replaced.ChannelCount, 48000)];
-                var (s_Wave, s_Data, s_Chunk) = Wave(s_Recordings, s_Change.RecordingId ?? "silence", s_Replaced, KeepsLooping(s_Layer));
+                var (s_Wave, s_Data, s_Chunk, s_IsLoaded) = Wave(s_Recordings, s_Change.RecordingId ?? "silence", s_Replaced, KeepsLooping(s_Layer));
                 s_Partitions[s_Data.Name] = s_Data;
                 s_Chunks[s_Chunk.Id] = s_Chunk;
-                s_Graph.Play(s_Layer, s_Wave, s_Recordings[0].Loop != null);
+                if (s_IsLoaded)
+                    s_LoadedChunks.Add(s_Chunk.Id);
+                s_Graph.Play(s_Layer, s_Wave, s_Recordings[0].Loop != null, true);
             }
         }
 
@@ -85,7 +95,7 @@ public class SoundPatches : ISoundPatches
             s_Graph.PlayForOthers(s_Sampler.ToList(), Patch(s_Source).Name);
 
         var s_Sound = new AssetReference(s_Patch.Name, new Guid(s_Id.Id), new Guid(s_Copy.PrimaryInstanceGuid.Id));
-        return new SoundData(s_Sound, [AssetPartitions.Encode(s_Copy), ..s_Partitions.Values], [..s_Chunks.Values]);
+        return new SoundData(s_Sound, [AssetPartitions.Encode(s_Copy), ..s_Partitions.Values], [..s_Chunks.Values], s_LoadedChunks);
     }
 
     /// <summary>
@@ -94,17 +104,21 @@ public class SoundPatches : ISoundPatches
     /// </summary>
     static bool KeepsLooping(GraphLayer p_Layer) => p_Layer.Switcher != null && p_Layer.Sampler.Loop != LoopType.LtNone;
 
-    static (CtrRef<SoundWaveAsset> Wave, PartitionData Partition, ChunkData Chunk) Wave(IReadOnlyList<Recording> p_Recordings, string p_Id, SoundWaveAsset p_Replaced, bool p_KeepsLooping)
+    static (CtrRef<SoundWaveAsset> Wave, PartitionData Partition, ChunkData Chunk, bool IsLoaded) Wave(IReadOnlyList<Recording> p_Recordings, string p_Id, SoundWaveAsset p_Replaced, bool p_KeepsLooping)
     {
         using var s_Data = new MemoryStream();
         var s_Variations = p_Recordings.Select(p_R => Variation(p_R.WithChannels(p_Replaced.ChannelCount), p_KeepsLooping, s_Data)).ToList();
         var s_Selection = s_Variations.Count > 1 ? SoundWaveVariationSelection.SwvsRandom : p_Replaced.Selection;
 
-        // The engine keeps waves by the hash of their name and data by chunk, so both follow from the content.
-        var s_Key = $"{p_Id}/{p_Replaced.ChannelCount}/{p_KeepsLooping}/{s_Selection}/{p_Replaced.VoicePriority}/{p_Replaced.PrimePriority}/{p_Replaced.RequestPriority}";
+        var s_Bytes = s_Data.ToArray();
+        var s_Loaded = s_Bytes.Length <= c_LargestLoaded ? System.Math.Min(p_Replaced.PersistentVariationCount, s_Variations.Count) : 0;
+
+        // The engine keeps waves by the hash of their name and data by chunk, so both follow from the content. Layers with other
+        // priorities need waves of their own, and these share the data.
+        var s_Key = $"{p_Id}/{p_Replaced.ChannelCount}/{p_KeepsLooping}/{s_Selection}/{p_Replaced.VoicePriority}/{p_Replaced.PrimePriority}/{p_Replaced.RequestPriority}/{s_Loaded}";
         var s_Partition = new DatabasePartition { PartitionGuid = AssetIds.For(s_Key, "wave"), PrimaryInstanceGuid = AssetIds.For(s_Key, "wave/root") };
         var s_Name = "Sound/Authored/" + new Guid(s_Partition.PartitionGuid.Id).ToString("N") + "_Wave";
-        var s_Chunk = new ChunkData(AssetIds.For(s_Key, "wave/chunk"), s_Data.ToArray(), unchecked((int)RimeLib.Frostbite.Utils.HashQuickLowerCase(s_Name)));
+        var s_Chunk = new ChunkData(AssetIds.For(Convert.ToHexStringLower(SHA256.HashData(s_Bytes)), "wave/chunk"), s_Bytes, null);
         s_Partition.Name = s_Name.ToLowerInvariant();
 
         var s_Wave = new SoundWaveAsset
@@ -113,6 +127,7 @@ public class SoundPatches : ISoundPatches
             NameHash = RimeLib.Frostbite.Utils.HashQuick(s_Name),
             Chunks = [new SoundDataChunk { ChunkId = s_Chunk.Id, ChunkSize = (uint)s_Chunk.Data.Length }],
             Selection = s_Selection,
+            PersistentVariationCount = (sbyte)s_Loaded,
             PreferAvailableVariations = true,
             ChannelCount = p_Replaced.ChannelCount,
             VoicePriority = p_Replaced.VoicePriority,
@@ -128,7 +143,7 @@ public class SoundPatches : ISoundPatches
         }
 
         s_Partition.InstanceMap.Add(s_Partition.PrimaryInstanceGuid, s_Wave);
-        return (new CtrRef<SoundWaveAsset>(s_Partition.PartitionGuid, s_Partition.PrimaryInstanceGuid), AssetPartitions.Encode(s_Partition), s_Chunk);
+        return (new CtrRef<SoundWaveAsset>(s_Partition.PartitionGuid, s_Partition.PrimaryInstanceGuid), AssetPartitions.Encode(s_Partition), s_Chunk, s_Loaded > 0);
     }
 
     /// <summary>Adds a recording to the data of a chunk, as the segments that the sampler plays and loops.</summary>
@@ -220,6 +235,9 @@ public class SoundPatches : ISoundPatches
         public bool WhenStopped { get; init; }
         public bool? FirstPerson { get; init; }
 
+        /// <summary>The number that the value has in the middle, with every parameter at zero.</summary>
+        public float Middle { get; init; }
+
         public Source With(Source p_Other) => this with { Events = Events.Union(p_Other.Events).ToHashSet(), Values = Values.Union(p_Other.Values).ToHashSet() };
     }
 
@@ -296,7 +314,21 @@ public class SoundPatches : ISoundPatches
             }
         }
 
-        public void Play(GraphLayer p_Layer, CtrRef<SoundWaveAsset> p_Wave, bool p_Loops)
+        /// <summary>
+        /// Plays a recording at its own pitch. A gun can play all recordings faster or slower than they are, and an engine
+        /// does so with its revs, which stays.
+        /// </summary>
+        float OwnPitch(SamplerNodeData p_Sampler) =>
+            Received("Fire") != null && Of(p_Sampler.Pitch).Middle is > 0 and var s_Pitch ? 1 / s_Pitch : 1;
+
+        /// <summary>
+        /// Whether the layer goes on as long as an engine runs or a horn is pressed, so that a recording without a loop repeats
+        /// as a whole. In a sound that receives the shots, one recording is one shot.
+        /// </summary>
+        bool GoesOn(GraphLayer p_Layer) =>
+            !p_Layer.Start.WhenStopped && Received(c_ShotFired) == null && p_Layer.Start.Events.All(p_E => p_E is "Start" or "Fire");
+
+        public void Play(GraphLayer p_Layer, CtrRef<SoundWaveAsset> p_Wave, bool p_Loops, bool p_IsOwn)
         {
             if (p_Layer.Switcher != null)
             {
@@ -306,15 +338,23 @@ public class SoundPatches : ISoundPatches
 
             var s_Sampler = p_Layer.Sampler;
             s_Sampler.Wave = p_Wave;
-            s_Sampler.BasePitch = 1;
+            s_Sampler.BasePitch = OwnPitch(s_Sampler);
             s_Sampler.ExternalWave = Constant(0);
             s_Sampler.Variation = Constant(0);
             s_Sampler.Offset = Constant(0);
             s_Sampler.Step = Constant(0);
             s_Sampler.EnableStep = Constant(0);
             s_Sampler.ShuffleSegments = false;
-            if (p_Loops || s_Sampler.Loop == LoopType.LtNone)
+            if (s_Sampler.Loop == LoopType.LtNone)
                 return;
+
+            if (p_Loops || GoesOn(p_Layer))
+            {
+                // With LtRelease, a long loop goes on for seconds after the release. The game's own loops are short.
+                if (s_Sampler.Loop == LoopType.LtRelease && (p_IsOwn || !p_Loops))
+                    s_Sampler.Loop = LoopType.LtInstantRelease;
+                return;
+            }
 
             // An automatic weapon starts a loop with the trigger. A single recording has to start with every shot.
             s_Sampler.Loop = LoopType.LtNone;
@@ -390,7 +430,7 @@ public class SoundPatches : ISoundPatches
         Source Of(AudioGraphNodePort p_Port)
         {
             if (!p_Port.IsConnected)
-                return new Source();
+                return new Source { Middle = p_Port.UnconnectedValue };
             if (m_Sources.TryGetValue(p_Port.ValueIndex, out var s_Known))
                 return s_Known;
 
@@ -427,7 +467,11 @@ public class SoundPatches : ISoundPatches
                     break;
 
                 case NumberGeneratorNodeData s_Number:
-                    Add(s_Number.Y, () => Value(c_Random));
+                    Add(s_Number.Y, () => Value(c_Random) with { Middle = (s_Number.Min + s_Number.Max) / 2 });
+                    break;
+
+                case LfoNodeData s_Oscillator:
+                    Add(s_Oscillator.Out, () => new Source { Middle = (s_Oscillator.Min + s_Oscillator.Max) / 2 });
                     break;
 
                 case WaveSwitcherNodeData { Wave.IsConnected: true } s_Waves:
@@ -465,11 +509,16 @@ public class SoundPatches : ISoundPatches
                     break;
 
                 case SimpleTransformNodeData s_Transform:
-                    Add(s_Transform.Z, () => Any([s_Transform.X, s_Transform.Y]));
+                    Add(s_Transform.Z, () => Any([s_Transform.X, s_Transform.Y]) with { Middle = s_Transform.Operation switch
+                    {
+                        SimpleTransformOperation.SimpleTransformOperation_Add => Of(s_Transform.X).Middle + Of(s_Transform.Y).Middle,
+                        SimpleTransformOperation.SimpleTransformOperation_Multiply => Of(s_Transform.X).Middle * Of(s_Transform.Y).Middle,
+                        _ => 0
+                    } });
                     break;
 
                 case ScaleClampNodeData s_Scale:
-                    Add(s_Scale.Out, () => Of(s_Scale.In));
+                    Add(s_Scale.Out, () => Of(s_Scale.In) with { Middle = Scaled(s_Scale) });
                     break;
 
                 case ParameterFilterLinearNodeData s_Filter:
@@ -524,6 +573,13 @@ public class SoundPatches : ISoundPatches
         {
             var s_Source = Of(p_Trigger);
             return Of(p_Value).Values.Contains(c_FirstPerson) ? s_Source with { FirstPerson = p_Case != 0 } : s_Source;
+        }
+
+        float Scaled(ScaleClampNodeData p_Scale)
+        {
+            var s_From = Of(p_Scale.InMin).Middle;
+            var s_Part = float.Clamp((Of(p_Scale.In).Middle - s_From) / (Of(p_Scale.InMax).Middle - s_From), 0, 1);
+            return float.Lerp(Of(p_Scale.OutMin).Middle, Of(p_Scale.OutMax).Middle, s_Part);
         }
 
         Source Any(IEnumerable<AudioGraphNodePort> p_Ports) => p_Ports.Select(Of).Aggregate((p_A, p_B) => p_A.With(p_B));

@@ -30,6 +30,7 @@ jobs:
         dotnet publish .\RimeLib.Mesh.Frostbite2_0\RimeLib.Mesh.Frostbite2_0.csproj -c Release -o ./dist -r win-x64 --self-contained true /p:UseAppHost=true
         dotnet publish .\RimeLib.Toolkit\RimeLib.Toolkit.csproj -c Release -o ./dist -r win-x64 --self-contained true /p:UseAppHost=true
         dotnet publish .\RimeLib.Toolkit.Frostbite2_0\RimeLib.Toolkit.Frostbite2_0.csproj -c Release -o ./dist -r win-x64 --self-contained true /p:UseAppHost=true
+        dotnet publish .\Utils\LightBaker\LightBaker.csproj -c Release -o ./dist -r win-x64 --self-contained true /p:UseAppHost=true
         
     - name: Archive
       uses: actions/upload-artifact@v4

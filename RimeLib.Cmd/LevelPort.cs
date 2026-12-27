@@ -209,7 +209,7 @@ namespace RimeLib.Cmd
             if (Terrain?.Scatter is { } s_Method)
                 yield return new ScatterMeshesCommand { Visual = s_Terrain, Id = s_Method };
 
-            yield return new BuildBundleCommand { Bundle = s_Main };
+            yield return new BuildBundleCommand { Bundle = s_Main, OwnVariations = true };
             foreach (var s_Root in TargetRoots)
                 yield return Own(s_Root);
             yield return new ReferenceConvertedPartitionCommand
@@ -262,7 +262,7 @@ namespace RimeLib.Cmd
             foreach (var s_Mode in Modes)
             {
                 var (s_Name, s_Like) = (Moved(s_Mode.Name), s_Mode.Template.ToLowerInvariant());
-                yield return new BuildBundleCommand { Bundle = "Win32/" + s_Name };
+                yield return new BuildBundleCommand { Bundle = "Win32/" + s_Name, OwnVariations = true };
                 yield return new AddDependencyBundleCommand { Name = s_Main };
                 yield return new ReferenceConvertedPartitionCommand
                 {
@@ -316,7 +316,7 @@ namespace RimeLib.Cmd
             }
 
             // The main bundle again, for what depends on all the others.
-            yield return new BuildBundleCommand { Bundle = s_Main };
+            yield return new BuildBundleCommand { Bundle = s_Main, OwnVariations = true };
             if (Terrain != null)
                 yield return new MakeRoomUnderGroundCommand { Terrain = Moved(Terrain.Name) };
             yield return new AddVariationEntriesCommand { Partition = s_Variations, Source = "*", Id = TargetGame };

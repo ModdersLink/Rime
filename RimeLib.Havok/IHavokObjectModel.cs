@@ -1,5 +1,11 @@
 namespace RimeLib.Havok
 {
+    /// <summary>
+    /// One part of a vehicle: where it stands, and in its own space its box and what bullets hit. Material is the part of
+    /// the base whose physical material it has.
+    /// </summary>
+    public sealed record hkpVehiclePart(System.Numerics.Vector3 Place, System.Numerics.Vector3 Min, System.Numerics.Vector3 Max, hkpCollisionShape Shape, int Material);
+
     /// <summary>An engine's physics resources as objects of its Havok version, which Rime can write packfiles of.</summary>
     public interface IHavokObjectModel : IEngineInterface
     {
@@ -34,11 +40,23 @@ namespace RimeLib.Havok
         byte[] WithScale(byte[] p_Resource, float p_Scale);
 
         /// <summary>
-        /// A physics resource of one part with the shapes as its collision, the default material and the given bounds:
-        /// what an authored model's ordinary collision is made into.
+        /// A physics resource with the shapes as its collision: what an authored model's ordinary collision is made into.
+        /// Each part has its bounds and a material of its own, as this engine packs one. A shape's user data and material
+        /// are the number of its part.
         /// </summary>
         /// <exception cref="System.IO.InvalidDataException">A shape cannot be written.</exception>
-        byte[] Write(System.Collections.Generic.IReadOnlyList<hkpCollisionShape> p_Shapes, System.Numerics.Vector3 p_Min, System.Numerics.Vector3 p_Max);
+        byte[] Write(System.Collections.Generic.IReadOnlyList<hkpCollisionShape> p_Shapes,
+            System.Collections.Generic.IReadOnlyList<(System.Numerics.Vector3 Min, System.Numerics.Vector3 Max)> p_Bounds,
+            System.Collections.Generic.IReadOnlyList<uint> p_Materials);
+
+        /// <summary>
+        /// The physics resource of a vehicle: what it drives and collides with, and its parts in the order of their numbers.
+        /// The physical materials and the order of the two are those of the base.
+        /// </summary>
+        byte[] WriteVehicle(byte[] p_Base, System.Collections.Generic.IReadOnlyList<hkpCollisionShape> p_Body, System.Collections.Generic.IReadOnlyList<hkpVehiclePart> p_Parts);
+
+        /// <summary>Where the parts of a resource stand, in the order of their numbers.</summary>
+        System.Collections.Generic.IReadOnlyList<System.Numerics.Vector3> PartPlaces(byte[] p_Resource);
 
         /// <summary>
         /// The same of a model whose parts can go one by one. The user data of a shape is the number of its part, and its material
@@ -53,6 +71,9 @@ namespace RimeLib.Havok
         /// <summary>The physics resource of a level stretch of water between two corners at the height of its surface.</summary>
         /// <param name="p_Material">Its material, as this engine packs one.</param>
         byte[] WriteWater(System.Numerics.Vector3 p_Min, System.Numerics.Vector3 p_Max, uint p_Material);
+
+        /// <summary>The physics resource of water whose surface is made of triangles that face up, three corners each.</summary>
+        byte[] WriteWater(System.Collections.Generic.IReadOnlyList<System.Numerics.Vector3> p_Corners, uint p_Material);
 
         /// <summary>The collision leaves of a resource <see cref="Write"/> made, read from both packfiles, which must agree.</summary>
         /// <exception cref="System.NotSupportedException">A packfile holds a shape the leaf reader does not cover.</exception>

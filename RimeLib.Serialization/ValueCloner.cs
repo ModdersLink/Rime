@@ -1,9 +1,11 @@
+using System;
 using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
-using RimeLib.Serialization;
 using RimeLib.Serialization.Attributes;
 
-namespace RimeLib.Editor.Edits;
+namespace RimeLib.Serialization;
 
 /// <summary>
 /// Deep copies of field values, so a command's old and new values aren't shared with the live objects:

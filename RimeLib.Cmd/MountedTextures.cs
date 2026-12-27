@@ -10,7 +10,6 @@ using RimeLib.Frostbite.Core;
 using RimeLib.Frostbite.Db;
 using RimeLib.IO;
 using RimeLib.Texture.Images;
-using RimeLib.Toolkit.Authoring;
 
 namespace RimeLib.Cmd
 {
@@ -26,7 +25,7 @@ namespace RimeLib.Cmd
         /// The flat textures of a bundle that the engine loads with all their detail. It loads the detail of the others only for
         /// a mesh that shows them.
         /// </summary>
-        public static IEnumerable<LoadedTexture> Whole(IEngineMounter p_Mounter, ITextureCodec p_Codec, string p_Bundle)
+        public static IEnumerable<string> Whole(IEngineMounter p_Mounter, ITextureCodec p_Codec, string p_Bundle)
         {
             foreach (var (s_Name, _) in p_Mounter.GetResourcesInBundle(BundleNames.Engine(p_Bundle)).Where(p_R => p_R.ResourceType == ResourceType.DxTexture))
             {
@@ -35,7 +34,7 @@ namespace RimeLib.Cmd
 
                 var s_Texture = p_Codec.Decode(s_Name, s_Resource.FirstVariant.ReadAll(), []);
                 if (s_Texture.Kind == TextureKind.Texture2D && !s_Texture.Options.HasFlag(TextureOptions.Streaming))
-                    yield return new LoadedTexture(s_Name, s_Texture.Options.HasFlag(TextureOptions.SrgbGamma));
+                    yield return s_Name;
             }
         }
 

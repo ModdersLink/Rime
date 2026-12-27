@@ -7,7 +7,8 @@ namespace RimeLib.Shader.Authoring;
 
 /// <summary>
 /// How the engine moves the vertices of a mesh subset: not at all (a rigid mesh), by blending 1, 2 or 4 bones per
-/// vertex (a skinned mesh), or by hiding the destroyed parts of a composite mesh whose parts do not move.
+/// vertex (a skinned mesh), by hiding the destroyed parts of a composite mesh whose parts do not move,
+/// or by moving each part of a composite mesh.
 /// </summary>
 public enum SubsetSkinning
 {
@@ -15,7 +16,8 @@ public enum SubsetSkinning
     Bones1,
     Bones2,
     Bones4,
-    StaticParts
+    StaticParts,
+    MovableParts
 }
 
 /// <summary>A geometry declaration a mesh draws subsets with, and how it skins them. One mesh can draw a declaration with several skinnings.</summary>
@@ -33,18 +35,30 @@ public sealed record SurfaceCheck(IReadOnlyList<string> Databases, IReadOnlyList
 /// <summary>
 /// A new surface the asset owns: the surface asset's name (the shader key is its lowercase hash) and the expression that
 /// gives its diffuse color, which the codec's color parameter multiplies. Without an expression the color parameter
-/// alone is the color.
+/// alone is the color. Heat is how bright the surface of a vehicle is in a thermal view, from 0 to 1. A surface without it
+/// looks as in the normal view. RunningAxis is the axis of the texture along the track of a vehicle: the picture then runs
+/// with the track, one time for each turn that the game counts.
 /// </summary>
-public sealed record PrivateSurface(string Name, MaterialExpression? Expression = null);
+public sealed record PrivateSurface(string Name, MaterialExpression? Expression = null, float? Heat = null, TextureAxis? RunningAxis = null);
+
+/// <summary>
+/// The surface of the dark edge of a scope's lens, for the subsets of the game's mesh that draw with these materials. The
+/// vertex colors say how dark it is.
+/// </summary>
+public sealed record LensEdge(string Surface, string Mesh, IReadOnlyList<int> Materials);
+
+/// <summary>An axis of a picture: across it, or down.</summary>
+public enum TextureAxis { U, V }
 
 /// <summary>
 /// The surfaces to build, the declaration of every mesh subset that draws with them, the target bundles to take the
 /// template from and the target level. The codec chooses the template, the target surface whose solutions the private
 /// surfaces copy, by the kind of mesh the declarations come from. A reticle is see-through and glows in its color, and
-/// the red channel of its texture is how solid it is.
+/// the red channel of its texture is how solid it is. It needs no template. LensEdge is one more surface for the scope
+/// that a reticle is for.
 /// </summary>
 public sealed record SurfaceDatabaseRequest(IReadOnlyList<PrivateSurface> Surfaces, IReadOnlyList<SubsetDeclaration> Declarations, IReadOnlyList<string> Bundles,
-    string Level, bool IsReticle = false);
+    string Level, bool IsReticle = false, LensEdge? LensEdge = null);
 
 /// <summary>
 /// A surface to write under a key, as copies of the source solutions its variants name. Textures names another texture for
@@ -58,9 +72,13 @@ public sealed record SurfaceEdit(uint Key, IReadOnlyList<VariantEdit> Variants, 
 
 /// <summary>
 /// A copy of one source solution. Pixel replaces its pixel program, and PixelBindings the external values and textures
-/// of its pixel solution block. Null keeps the source's, as every other stage and the state are kept.
+/// of its pixel solution block. Null keeps the source's, as every other stage and the state are kept. With Model the copy
+/// is for a rigid model, when the source is for geometry of the terrain.
 /// </summary>
-public sealed record VariantEdit(SurfaceVariantSource Source, byte[]? Pixel = null, IReadOnlyList<ShaderBinding>? PixelBindings = null);
+public sealed record VariantEdit(SurfaceVariantSource Source, byte[]? Pixel = null, IReadOnlyList<ShaderBinding>? PixelBindings = null, ModelInstancing? Model = null);
+
+/// <summary>How the engine draws a rigid model: alone, or with others that it reads from a buffer.</summary>
+public enum ModelInstancing { None, Buffer }
 
 /// <summary>A target surface whose records were copied into the output as a build input: what for, its name, the database and bundle it came from, and why it was chosen.</summary>
 public sealed record SurfaceTemplate(string Role, string Name, string Database, string Bundle, string Reason);
@@ -71,7 +89,7 @@ public sealed record SurfaceDatabase(byte[] Data, IReadOnlyList<SurfaceTemplate>
 /// <summary>
 /// An engine's surface shaders as <see cref="SurfaceModel"/>s: reading one out of a shader database, writing models back
 /// as a database, and the rules a mesh's surfaces must meet. Every database Encode and Build write has each pixel
-/// program regenerated from its recovered graph.
+/// program regenerated from its recovered graph, or compiled from HLSL of Rime.
 /// </summary>
 public interface ISurfaceCodec : IEngineInterface
 {

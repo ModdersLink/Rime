@@ -1,3 +1,4 @@
+using System.Numerics;
 using RimeLib.Animation.Authoring;
 using RimeLib.Content.Building;
 using RimeLib.Content.Frostbite;
@@ -21,13 +22,14 @@ public static partial class AssetBuild
     sealed record MeshResult(MeshSetPayload Payload, MeshSummary Summary);
 
     sealed record MaterialsResult(IReadOnlyList<MaterialBinding> Bindings, IReadOnlyList<PartitionData> Partitions,
-        IReadOnlyList<ResourceData> Resources, IReadOnlyList<ChunkData> Chunks, IReadOnlyList<SurfaceTemplate> Templates);
+        IReadOnlyList<ResourceData> Resources, IReadOnlyList<ChunkData> Chunks, IReadOnlyList<SurfaceTemplate> Templates,
+        IReadOnlyList<ReportDependency> Kept);
 
     sealed record PhysicsResult(ResourceData Resource, PhysicsSummary Summary);
 
     /// <summary>
-    /// A rigid mesh, a composite mesh of the parts of a connected breakable model, or a skinned mesh on the native joints
-    /// of the asset's bones.
+    /// A rigid mesh, a composite mesh when the physics has the parts of the asset, or a skinned mesh on the native joints of the
+    /// asset's bones.
     /// </summary>
     static MeshInput MeshInput(AssetDocument p_Asset, JointMap? p_Joints)
     {
@@ -37,11 +39,9 @@ public static partial class AssetBuild
                 "The asset has bones and support connections. A connected breakable model cannot be skinned yet. Remove the connections or the bones.",
                 Field: "connections");
 
-        if (p_Asset.Breakable)
-            return new MeshInput(p_Asset.MeshName, p_Asset.Parts, s_Slots, MeshKind.Composite);
-
         if (p_Asset.Bones.Length == 0)
-            return new MeshInput(p_Asset.MeshName, p_Asset.Parts, s_Slots, IsReticle: p_Asset.IsReticle);
+            return new MeshInput(p_Asset.MeshName, p_Asset.Parts, s_Slots,
+                p_Asset.Breakable || p_Asset.HasMixedCollision ? MeshKind.Composite : MeshKind.Rigid, IsReticle: p_Asset.IsReticle);
 
         return new MeshInput(p_Asset.MeshName, p_Asset.Parts, s_Slots, MeshKind.Skinned, p_Joints);
     }
@@ -50,22 +50,21 @@ public static partial class AssetBuild
     /// The connected breakable model of the asset: its parts in document order with their effective support flags, all
     /// its colliders and its support connections. The bone count lets Prepare refuse a skinned one.
     /// </summary>
-    static BreakableInput BreakableInput(AssetDocument p_Asset) =>
-        new(p_Asset.Name, p_Asset.Parts.Select((p_P, i) => new BreakablePart(p_P.Id, p_Asset.Fixed[i], p_P.Positions, p_P.Indices)).ToArray(),
+    static BreakableInput BreakableInput(AssetDocument p_Asset, uint[] p_Materials) =>
+        new(p_Asset.Name, p_Asset.Parts.Select((p_P, i) => new BreakablePart(p_P.Id, p_Asset.Fixed[i], p_P.Positions, p_P.Indices, p_Materials[i])).ToArray(),
             p_Asset.Colliders, p_Asset.Connections, p_Asset.Bones.Length);
 
-    static MeshResult Mesh(AssetDocument p_Asset, EngineType p_Engine, JointMap? p_Joints)
+    static MeshResult Mesh(MeshInput p_Input, EngineType p_Engine)
     {
-        var s_Input = MeshInput(p_Asset, p_Joints);
         var s_Codec = EngineInterfaceRegistry.Create<IMeshSetCodec>(p_Engine);
-        if (s_Codec.AuthoredFormat(s_Input.Kind, s_Input.IsReticle) is null)
+        if (s_Codec.AuthoredFormat(p_Input.Kind, p_Input.IsReticle) is null)
             throw new BuildException(BuildError.Unsupported, $"This engine has no mesh writer. Build for {EngineType.Frostbite2_0}.", Field: "parts");
 
         MeshSetModel s_Model;
         MeshSetPayload s_Payload;
         try
         {
-            s_Model = MeshBuilder.Build(s_Input, s_Codec);
+            s_Model = MeshBuilder.Build(p_Input, s_Codec);
             s_Payload = s_Codec.Encode(s_Model);
         }
         catch (InvalidDataException s_Error)
@@ -95,10 +94,13 @@ public static partial class AssetBuild
                     Field: $"colliders/{i}/bone");
         }
 
+        var s_Partitions = EngineInterfaceRegistry.Create<IAssetPartitions>(p_Engine);
+        var s_PartMaterials = p_Asset.MadeOf.Select((p_M, i) => s_Partitions.PhysicalMaterial(p_M, p_Asset.Breakable && !p_Asset.Fixed[i])).ToArray();
         if (p_Asset.Breakable)
-            return BreakablePhysics(p_Asset, p_Engine);
+            return BreakablePhysics(p_Asset, s_PartMaterials, p_Engine);
 
-        // Ordinary collision is every collider without a bone under one root, one part and the default material.
+        // Ordinary collision is every collider without a bone under one root. It is one part, or the parts of the asset when they
+        // are of several materials.
         var s_Colliders = p_Asset.Colliders.Where(p_C => p_C.Bone == null).ToList();
         if (s_Colliders.Count == 0)
             return null;
@@ -107,15 +109,30 @@ public static partial class AssetBuild
         if (s_Missing != null)
             throw new BuildException(BuildError.InvalidInput, $"A collision shape refers to missing part {s_Missing.Part}.", Field: "colliders");
 
+        const int c_MaxParts = 126;
+        var s_IsMixed = p_Asset.HasMixedCollision;
+        if (s_IsMixed && p_Asset.Parts.Length > c_MaxParts)
+            throw new BuildException(BuildError.InvalidInput, $"An asset of several materials can have {c_MaxParts} parts.", Field: "parts");
+
+        var s_PartMap = p_Asset.Parts.Index().ToDictionary(p_P => p_P.Item.Id, p_P => s_IsMixed ? p_P.Index : 0);
+        var s_Materials = s_IsMixed ? s_PartMaterials : [s_PartMaterials[Array.FindIndex(p_Asset.Parts, p_P => p_P.Id == s_Colliders[0].Part)]];
+
         var s_Model = EngineInterfaceRegistry.Create<IHavokObjectModel>(p_Engine);
         List<hkpCollisionShape> s_Shapes;
-        Collider.Bounds s_Bounds;
+        List<(Vector3 Min, Vector3 Max)> s_Bounds;
         byte[] s_Data;
         try
         {
-            s_Shapes = s_Colliders.Select(Collider.Shape).ToList();
-            s_Bounds = s_Colliders.Select(Collider.Box).Aggregate((p_A, p_B) => p_A.Union(p_B));
-            s_Data = s_Model.Write(s_Shapes, s_Bounds.Min, s_Bounds.Max);
+            s_Shapes = s_Colliders.Select(p_C =>
+            {
+                var s_Shape = Collider.Shape(p_C);
+                s_Shape.UserData = s_Shape.Material = (uint)s_PartMap[p_C.Part];
+                return s_Shape;
+            }).ToList();
+            // A part without a collider has an empty box.
+            s_Bounds = s_Materials.Select((_, i) => s_Colliders.Where(p_C => s_PartMap[p_C.Part] == i).Select(Collider.Box)
+                .DefaultIfEmpty().Aggregate((p_A, p_B) => p_A.Union(p_B))).Select(p_Box => (p_Box.Min, p_Box.Max)).ToList();
+            s_Data = s_Model.Write(s_Shapes, s_Bounds, s_Materials);
         }
         catch (InvalidDataException s_Error)
         {
@@ -124,9 +141,8 @@ public static partial class AssetBuild
 
         var s_Leaves = CheckCollision(s_Model, s_Data, s_Shapes);
         var s_Name = s_Model.ResourceName(p_Asset.Name);
-        var s_Summary = new PhysicsSummary(s_Name, nameof(ResourceType.HavokPhysicsData), 1, 1, p_Asset.Parts.ToDictionary(p_P => p_P.Id, _ => 0),
-            new CollisionSummary([[..CollisionLeafSummary.Values(s_Bounds.Min), ..CollisionLeafSummary.Values(s_Bounds.Max)]],
-                s_Leaves.Select(CollisionLeafSummary.Of).ToArray()));
+        var s_Summary = new PhysicsSummary(s_Name, nameof(ResourceType.HavokPhysicsData), s_Materials.Length, 1, s_PartMap,
+            new CollisionSummary(CollisionSummary.Bounds(s_Bounds), s_Leaves.Select(CollisionLeafSummary.Of).ToArray()));
         return new PhysicsResult(new ResourceData(s_Name, ResourceType.HavokPhysicsData, s_Data, s_Model.Meta(s_Data)), s_Summary);
     }
 
@@ -152,13 +168,13 @@ public static partial class AssetBuild
     }
 
     /// <summary>One main body with a child per part, in document order, and the asset's support connections.</summary>
-    static PhysicsResult BreakablePhysics(AssetDocument p_Asset, EngineType p_Engine)
+    static PhysicsResult BreakablePhysics(AssetDocument p_Asset, uint[] p_Materials, EngineType p_Engine)
     {
         // The writer's messages name the part, collider or connection.
         BreakableBuild s_Build;
         try
         {
-            s_Build = EngineInterfaceRegistry.Create<IBreakableBuilder>(p_Engine).Build(BreakableInput(p_Asset).Prepare());
+            s_Build = EngineInterfaceRegistry.Create<IBreakableBuilder>(p_Engine).Build(BreakableInput(p_Asset, p_Materials).Prepare());
         }
         catch (InvalidDataException s_Error)
         {
@@ -180,7 +196,7 @@ public static partial class AssetBuild
 
     /// <summary>The binding of every material slot, in slot order, and the outputs of the private surfaces.</summary>
     static MaterialsResult Materials(AssetDocument p_Asset, IEngineMounter p_Mounter, AssetTarget p_Target, IAssetPartitions p_Partitions,
-        Task<MeshResult> p_Mesh)
+        Task<MeshResult> p_Mesh, KeptParts? p_Kept = null, LensEdge? p_Edge = null)
     {
         var s_Codec = EngineInterfaceRegistry.Create<ISurfaceCodec>(p_Mounter.GetEngineType());
         var s_Private = p_Asset.Materials.Where(p_M => p_Target.Override("surface/" + p_M.Id) == null).ToList();
@@ -188,8 +204,9 @@ public static partial class AssetBuild
         // The images, the mesh and the shader database take most of the time, so they are made side by side, each image once.
         var s_TextureTasks = s_Private.Where(p_M => p_M.Texture != null)
             .DistinctBy(p_M => p_M.Texture).ToDictionary(p_M => p_M.Texture!, p_M => Task.Run(() => Texture(p_Asset, p_Partitions, p_M)));
-        var s_Declarations = p_Mesh.GetAwaiter().GetResult().Summary.Declarations;
-        var s_SurfacesTask = s_Private.Count > 0 ? Task.Run(() => BuildPrivateSurfaces(p_Asset, p_Mounter, p_Target, s_Private, s_Declarations)) : null;
+        // The subsets of kept parts are the last ones, and the game has their surfaces.
+        var s_Declarations = p_Mesh.GetAwaiter().GetResult().Summary.Declarations[..^(p_Kept?.Subsets.Count ?? 0)];
+        var s_SurfacesTask = s_Private.Count > 0 ? Task.Run(() => BuildPrivateSurfaces(p_Asset, p_Mounter, p_Target, s_Private, s_Declarations, p_Edge)) : null;
 
         var s_Bindings = new List<MaterialBinding>();
         var s_Textures = new Dictionary<Guid, TextureData>();
@@ -242,8 +259,8 @@ public static partial class AssetBuild
             s_Templates.AddRange(s_Surfaces.Templates);
         }
 
-        List<PartitionData> s_MaterialPartitions = [..p_Partitions.Materials(p_Asset, s_Bindings), ..s_Textures.Values.Select(p_T => p_T.Partition)];
-        return new MaterialsResult(s_Bindings, s_MaterialPartitions, s_Resources, s_Textures.Values.Select(p_T => p_T.Chunk).ToList(), s_Templates);
+        List<PartitionData> s_MaterialPartitions = [..p_Partitions.Materials(p_Asset, s_Bindings, p_Kept), ..s_Textures.Values.Select(p_T => p_T.Partition)];
+        return new MaterialsResult(s_Bindings, s_MaterialPartitions, s_Resources, s_Textures.Values.Select(p_T => p_T.Chunk).ToList(), s_Templates, p_Kept?.Dependencies ?? []);
     }
 
     /// <summary>The effective color of a slot with four values.</summary>
@@ -259,7 +276,7 @@ public static partial class AssetBuild
     /// <summary>A slot drawn by a surface generated into the asset's own bundle.</summary>
     static MaterialBinding PrivateBinding(AssetDocument p_Asset, AssetMaterial p_Material)
     {
-        var s_Bundle = AssetIds.Bundle(p_Asset.Id);
+        var s_Bundle = AssetIds.Bundle(p_Asset);
         var s_Surface = new ReportDependency("surface/" + p_Material.Id, null, PrivateSurfaceName(p_Asset, p_Material), s_Bundle, s_Bundle,
             AssetIds.For(p_Asset.Id, "shader/" + p_Material.Id), AssetIds.For(p_Asset.Id, "shader/" + p_Material.Id + "/root"),
             "private surface", Copied: true);
@@ -295,7 +312,7 @@ public static partial class AssetBuild
     /// The texture a surface samples is named by its parameter, so the database needs no image.
     /// </summary>
     static SurfaceDatabase BuildPrivateSurfaces(AssetDocument p_Asset, IEngineMounter p_Mounter, AssetTarget p_Target,
-        IReadOnlyList<AssetMaterial> p_Materials, IReadOnlyList<SubsetDeclaration> p_Declarations)
+        IReadOnlyList<AssetMaterial> p_Materials, IReadOnlyList<SubsetDeclaration> p_Declarations, LensEdge? p_Edge = null)
     {
         var s_First = p_Materials[0];
         if (!EngineInterfaceRegistry.IsSupported<ISurfaceCodec>(p_Mounter.GetEngineType()))
@@ -306,7 +323,7 @@ public static partial class AssetBuild
 
         var s_Codec = EngineInterfaceRegistry.Create<ISurfaceCodec>(p_Mounter.GetEngineType());
         var s_Request = new SurfaceDatabaseRequest(p_Materials.Select(p_M => PrivateSurface(p_Asset, p_M, s_Codec.DiffuseParameter)).ToList(), p_Declarations.ToList(),
-            p_Target.Bundles, p_Target.Level, p_Asset.IsReticle);
+            p_Target.Bundles, p_Target.Level, p_Asset.IsReticle, p_Edge);
         try
         {
             return s_Codec.Build(p_Mounter, s_Request);
@@ -329,12 +346,12 @@ public static partial class AssetBuild
         if (s_Expression == null)
         {
             if (p_Material.Texture == null)
-                return new PrivateSurface(s_Name);
+                return new PrivateSurface(s_Name, Heat: p_Material.Heat);
 
             s_Expression = new MaterialExpression(
                 [new ExpressionNode("texture", "Sample", Texture: p_Diffuse), new ExpressionNode("surface", "Surface")],
                 [new ExpressionLink("texture", "rgba", "surface", "diffuse")], "surface");
-            return new PrivateSurface(s_Name, s_Expression);
+            return new PrivateSurface(s_Name, s_Expression, p_Material.Heat, p_Asset.RunningAxis);
         }
 
         var s_Other = SampleNodes(p_Material).FirstOrDefault(p_N => !string.Equals(p_N.Texture, p_Diffuse, StringComparison.OrdinalIgnoreCase));
@@ -343,7 +360,7 @@ public static partial class AssetBuild
                 $"Sample node {s_Other.Id} of material {p_Material.Name} reads {s_Other.Texture}. A material has one texture, {p_Diffuse}.",
                 Slot: p_Material.Id, Field: "expression", Node: s_Other.Id);
 
-        return new PrivateSurface(s_Name, s_Expression);
+        return new PrivateSurface(s_Name, s_Expression, p_Material.Heat, p_Asset.RunningAxis);
     }
 
     static IEnumerable<ExpressionNode> SampleNodes(AssetMaterial p_Material) =>
@@ -422,7 +439,7 @@ public static partial class AssetBuild
 
         // A connected breakable model with bones is refused by the mesh step before its joints are checked.
         var s_Joints = p_Asset.Bones.Length > 0 && !p_Asset.Breakable ? Joints(p_Asset, s_Engine) : null;
-        var s_Mesh = Mesh(p_Asset, s_Engine, s_Joints);
+        var s_Mesh = Mesh(MeshInput(p_Asset, s_Joints), s_Engine);
         var s_Physics = Physics(p_Asset, s_Engine);
         var s_Rig = RigPhysics(p_Asset, s_Engine, s_Joints);
         var s_Animation = Animation(p_Asset, s_Engine, s_Joints);
@@ -441,7 +458,7 @@ public static partial class AssetBuild
         if (p_Physics != null && !p_Physics.Summary.PartMap.Keys.Order().SequenceEqual(p_Asset.Parts.Select(p_P => p_P.Id).Order()))
             throw new BuildException(BuildError.IncompatibleReports, "The physics part mapping does not match the asset's parts.");
 
-        CheckBreakableParts(p_Asset, p_Mesh.Summary, p_Physics?.Summary);
+        CheckParts(p_Asset, p_Mesh.Summary, p_Physics?.Summary);
 
         if ((p_Animation != null) != (p_Mesh.Summary.Kind == nameof(MeshKind.Skinned)))
             throw new BuildException(BuildError.IncompatibleReports, $"A {p_Mesh.Summary.Kind} mesh cannot be linked {(p_Animation == null ? "without" : "with")} an animation.");
@@ -474,7 +491,7 @@ public static partial class AssetBuild
         Write(s_Report, p_Asset, p_Mounter, p_Partitions, p_Mesh, p_Materials, s_LodGroup, s_Resources, s_Outputs, p_Output);
 
         var s_Blueprint = new AssetReference(p_Asset.Name.ToLowerInvariant(), AssetIds.For(p_Asset.Id, "model"), AssetIds.For(p_Asset.Id, "blueprint"));
-        s_Report.Runtime = new RuntimeSummary(AssetIds.Bundle(p_Asset.Id), s_Blueprint, p_Animation?.Runtime, p_Rig?.Summary.BoneCollision?.Asset,
+        s_Report.Runtime = new RuntimeSummary(AssetIds.Bundle(p_Asset), s_Blueprint, p_Animation?.Runtime, p_Rig?.Summary.BoneCollision?.Asset,
             p_Rig?.Summary.Ragdoll?.Asset);
         s_Report.Warnings.AddRange(RigWarnings(p_Rig?.Summary));
         return s_Report;
@@ -485,10 +502,10 @@ public static partial class AssetBuild
     /// adds its contents to the report. The report already holds the physics and animation the partitions refer to.
     /// </summary>
     static void Write(BuildReport p_Report, AssetDocument p_Asset, IEngineMounter p_Mounter, IAssetPartitions p_Partitions, MeshResult p_Mesh,
-        MaterialsResult p_Materials, ReportDependency p_LodGroup, IReadOnlyList<ResourceData> p_Resources, IReadOnlyList<PartitionData> p_Outputs,
+        MaterialsResult p_Materials, OwnLodGroup p_LodGroup, IReadOnlyList<ResourceData> p_Resources, IReadOnlyList<PartitionData> p_Outputs,
         string p_Output)
     {
-        var s_BundleName = AssetIds.Bundle(p_Asset.Id);
+        var s_BundleName = AssetIds.Bundle(p_Asset);
         var s_Bundle = BundleBuilder.Create(s_BundleName);
         var s_Payload = p_Mesh.Payload;
         s_Bundle.WithResource(p_Mesh.Summary.Name, new MemoryResource(p_Mesh.Summary.Name, s_Payload.Data, ResourceType.MeshSet, s_Payload.Meta));
@@ -520,12 +537,12 @@ public static partial class AssetBuild
         p_Report.Mesh = p_Mesh.Summary;
         p_Report.Materials.AddRange(p_Materials.Bindings);
         p_Report.Templates.AddRange(p_Materials.Templates);
-        p_Report.Dependencies.AddRange([p_LodGroup, ..p_Materials.Bindings.Where(p_B => !p_B.Private).Select(p_B => p_B.Surface)]);
+        p_Report.Dependencies.AddRange([p_LodGroup.Source, ..p_Materials.Bindings.Where(p_B => !p_B.Private).Select(p_B => p_B.Surface), ..p_Materials.Kept]);
 
         var (s_File, s_Warnings) = WriteVerified(p_Mounter, s_Bundle, s_BundleName, p_Output, p_Path =>
             p_Partitions.Verify(p_Path, s_Bundle, p_Report.Physics, p_Report.RigPhysics, p_Report.Animation,
                 p_Materials.Bindings.Where(p_B => p_B.Texture != null).Select(p_B => p_B.Texture!).ToList(),
-                [p_LodGroup, ..p_Materials.Bindings.Select(p_B => p_B.Surface)]));
+                [..p_Materials.Bindings.Select(p_B => p_B.Surface), ..p_Materials.Kept]));
         p_Report.Warnings.AddRange(s_Warnings);
         p_Report.Warnings.AddRange(LargeTextures(p_Materials.Bindings));
         p_Report.Files.AddRange([s_File + ".sb", s_File + ".toc"]);
@@ -550,11 +567,13 @@ public static partial class AssetBuild
     /// takes their path without extension. Files that fail are deleted. Returns that path relative to the output directory.
     /// </summary>
     static (string File, IReadOnlyList<string> Warnings) WriteVerified(IEngineMounter p_Mounter, BundleBuilder p_Bundle, string p_Name, string p_Output,
-        Action<string> p_Verify)
+        Action<string> p_Verify) =>
+        WriteVerified(SuperbundleBuilder.Create(p_Mounter.GetEngineType(), p_Name).WithBundle(p_Bundle.Build()), p_Name, p_Output, p_Verify);
+
+    static (string File, IReadOnlyList<string> Warnings) WriteVerified(SuperbundleBuilder p_Superbundle, string p_Name, string p_Output, Action<string> p_Verify)
     {
         var s_File = "sb/Win32/" + p_Name["win32/".Length..];
-        var s_Builder = SuperbundleBuilder.Create(p_Mounter.GetEngineType(), p_Name).WithBundle(p_Bundle.Build());
-        var s_Warnings = SuperbundleOutput.Write(s_Builder, p_Output, s_File);
+        var s_Warnings = SuperbundleOutput.Write(p_Superbundle, p_Output, s_File);
         var s_Path = Path.Join(p_Output, s_File);
         try
         {
@@ -571,23 +590,26 @@ public static partial class AssetBuild
     }
 
     /// <summary>
-    /// A connected breakable model numbers its parts once: asset part i is physics child i, which the breakable writer
-    /// checks, and composite mesh part i. The mesh has a part for each asset part, and its subsets draw exactly the parts
-    /// that have triangles. Any other model has no composite mesh.
+    /// Physics with several parts has those of the asset: asset part i is physics part i and, without a skin, composite mesh
+    /// part i. The subsets of that mesh draw exactly the parts that have triangles. Any other model has no composite mesh.
     /// </summary>
-    static void CheckBreakableParts(AssetDocument p_Asset, MeshSummary p_Mesh, PhysicsSummary? p_Physics)
+    static void CheckParts(AssetDocument p_Asset, MeshSummary p_Mesh, PhysicsSummary? p_Physics)
     {
-        var s_Breakable = p_Physics?.Breakable;
-        if ((s_Breakable != null) != (p_Mesh.Kind == nameof(MeshKind.Composite)))
-            throw new BuildException(BuildError.IncompatibleReports,
-                $"A {p_Mesh.Kind} mesh cannot be linked {(s_Breakable == null ? "without" : "with")} breakable physics.");
+        var s_HasParts = p_Physics?.PartCount > 1;
+        if (s_HasParts && !p_Asset.Parts.Select((p_P, i) => p_Physics!.PartMap[p_P.Id] == i).All(p_Same => p_Same))
+            throw new BuildException(BuildError.IncompatibleReports, "The parts of the physics are not those of the asset in order.");
 
-        if (s_Breakable == null)
+        if (p_Mesh.Kind == nameof(MeshKind.Skinned))
             return;
 
-        if (!s_Breakable.Parts.SequenceEqual(p_Asset.Parts.Select(p_P => p_P.Id)) || p_Mesh.Parts != s_Breakable.Parts.Length)
-            throw new BuildException(BuildError.IncompatibleReports,
-                $"The composite mesh has {p_Mesh.Parts} parts and the breakable physics {s_Breakable.Parts.Length}, which must be the asset's parts in order.");
+        if (s_HasParts != (p_Mesh.Kind == nameof(MeshKind.Composite)))
+            throw new BuildException(BuildError.IncompatibleReports, $"A {p_Mesh.Kind} mesh cannot be linked with {p_Physics?.PartCount ?? 0} physics parts.");
+
+        if (!s_HasParts)
+            return;
+
+        if (p_Mesh.Parts != p_Asset.Parts.Length)
+            throw new BuildException(BuildError.IncompatibleReports, $"The composite mesh has {p_Mesh.Parts} parts and the asset {p_Asset.Parts.Length}.");
 
         var s_Drawn = Enumerable.Range(0, p_Asset.Parts.Length).Where(i => p_Asset.Parts[i].Indices.Length > 0);
         if (!p_Mesh.SubsetParts!.SelectMany(p_S => p_S).Distinct().Order().SequenceEqual(s_Drawn))

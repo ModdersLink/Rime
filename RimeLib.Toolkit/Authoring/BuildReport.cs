@@ -41,21 +41,18 @@ public sealed record MeshSummary(string Name, string Kind, int Subsets, SubsetDe
 {
     /// <summary>
     /// The engine skins a rigid subset not at all, a skinned subset with its bones per vertex, and a composite subset by
-    /// hiding parts that do not move. Throws for skinning the shader library cannot build: other bone counts and
-    /// movable composites.
+    /// hiding or moving its parts. Throws for skinning the shader library cannot build: other bone counts.
     /// </summary>
     public static MeshSummary Of(MeshSetModel p_Model, IMeshSetCodec p_Codec)
     {
         var s_Subsets = p_Model.Lods[0].Subsets;
-        if (p_Model.Kind == MeshKind.Composite && (p_Model.Flags & MeshFlags.MovablePartsEnable) != 0)
-            throw new BuildException(BuildError.Unsupported, $"Mesh {p_Model.Name} has movable composite parts, which have no surface template yet.", Field: "parts");
-
         var s_Declarations = new SubsetDeclaration[s_Subsets.Count];
         for (var i = 0; i < s_Subsets.Count; i++)
         {
             var s_Skinning = p_Model.Kind switch
             {
                 MeshKind.Rigid => SubsetSkinning.None,
+                MeshKind.Composite when p_Model.Flags.HasFlag(MeshFlags.MovablePartsEnable) => SubsetSkinning.MovableParts,
                 MeshKind.Composite => SubsetSkinning.StaticParts,
                 _ => s_Subsets[i].BonesPerVertex switch
                 {
@@ -220,9 +217,16 @@ public sealed record RuntimeSummary(string Bundle, AssetReference Blueprint, Run
 /// <summary>
 /// The bundle of a weapon model, the mesh asset a weapon or projectile refers to, and the joints that move its geometry.
 /// Place is the left, up, forward and trans of a rigid attachment relative to the root joint of the weapon, null for every
-/// other model.
+/// other model. Scope is the aiming model of <see cref="WeaponModelRequest.Scope"/> without its own reticle, null when it has none.
 /// </summary>
-public sealed record WeaponModelSummary(string Bundle, AssetReference Mesh, string[] Joints, float[]? Place);
+public sealed record WeaponModelSummary(string Bundle, AssetReference Mesh, string[] Joints, float[]? Place, AssetReference? Scope = null);
+
+/// <summary>
+/// The bundle of a vehicle model, the mesh asset and the HavokAsset that the records of the vehicle refer to, the blueprint
+/// of the mesh of an inside view, which has no physics, and how many parts the model has. Turns is for a track: how many
+/// times the picture of its material passes for each metre that the vehicle drives forward.
+/// </summary>
+public sealed record VehicleModelSummary(string Bundle, AssetReference Mesh, AssetReference? Physics, AssetReference? Inside, int Parts, float? Turns = null);
 
 /// <summary>
 /// The result of a build step. Kept in memory between the steps of a whole build and written as build.json only by
@@ -248,6 +252,7 @@ public sealed record BuildReport(string Step, string Asset, string Name, AssetTa
     public AnimationSummary? Animation { get; set; }
     public RuntimeSummary? Runtime { get; set; }
     public WeaponModelSummary? WeaponModel { get; set; }
+    public VehicleModelSummary? VehicleModel { get; set; }
     public List<string> Warnings { get; init; } = [];
     public List<string> Files { get; init; } = [];
 

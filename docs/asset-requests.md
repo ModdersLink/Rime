@@ -23,6 +23,7 @@ When you supply an editor, `AssetEditor.Apply` merges it into the document.
 - A typed graph supplies the slot expression. An untyped graph builds like an unedited slot.
 - The editor's `fixed` value overrides the part's `fixed` value.
 - When a slot has edits that need the Blender image and the document has none, the slot uses `lastTexture`, the last image that arrived for it.
+- `heat[id]` is how bright a slot of `build_vehicle_model` is in a thermal view, from 0 to 1, or 0.5 without a value. It does not depend on the scope of the slot, and the library does not have it.
 - Only the editor's connections survive. Rime removes positions from the animation graph and ignores other editor members.
 
 If you pass an effective document to `build_asset` without an editor, the document keeps its own `connections`.

@@ -80,7 +80,7 @@ Many of BC2's textures hold masks and shades in their channels, not colours. The
 | What | How |
 | --- | --- |
 | Heights | Those of all tiles to the horizon, a sample each metre (each 2 m when the terrain is wider than 8192 m). The tile in the middle has the playable area |
-| Layers | Each layer of the source goes to one of the layers of Operation Firestorm's terrain: base, grass, rock, loose or paved. The masks are the source's. Rock without a mask lies where the ground is steep, from nothing at 18 degrees to all at 28 |
+| Layers | Each layer of the source goes to one of the layers of Operation Firestorm's terrain: base, grass, rock, loose or paved. The masks are the source's. Rock without a mask lies where the ground is steep, from nothing at 18 degrees to all at 28. Close by, a set of layers that no shader of the game draws gets one that Rime joins from the game's ([`GroundShaders`](../RimeLib.Toolkit/Authoring/GroundShaders.cs)) |
 | Texture of a layer | A tile painted by the source's own terrain shader ([`GroundShader`](../RimeLib.Toolkit.Frostbite1_5/GroundShader.cs)), at the place that looks most like the others of the layer. Of several layers that become one, it is that of the one with the most of the combat area |
 | Colour | A tint gives each place the colour that the source's shader has there, seen from 15 m |
 | Horizon | Far hills that are models are converted as models, those drawn without light too |
@@ -295,6 +295,8 @@ The check cannot see wrong colours, a wrong kind of effect or a sound that does 
 ## State of the maps
 
 As of December 2026. All of them have been built without a fault, have been loaded in the game with a client, and pictures of them have been looked at. The size is that of the mod's folder without a shared catalog. Four of them (Harvest Day in both modes, Laguna Alta, Heavy Metal) were built just before the last change to how smoke and fire are chosen, which does not concern their effects.
+
+The pictures and sizes are from before two later changes. The ground close by has more shaders, and the effects and sounds of hits are complete for all materials, which has not been looked at on these maps (open). The textures of looks that a map never shows are left out, which makes it smaller: Arica Harbor puts 125 MB into an empty catalog, not 139 MB.
 
 | Map | Conquest | MB | Rush | MB |
 | --- | --- | --- | --- | --- |

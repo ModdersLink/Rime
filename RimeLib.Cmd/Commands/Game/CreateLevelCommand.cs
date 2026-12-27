@@ -59,7 +59,7 @@ namespace RimeLib.Cmd.Commands.Game
                     ? s_Name
                     : throw new BuildException(BuildError.InvalidInput, $"The game has no partition {p_Asset}.", Field: "assets")).ToList();
                 // With a catalog, the chunks are written with all the rest at the end, and only mounted until then.
-                var (s_Report, s_Prefabs, s_Ground, s_Chunks) = NewLevel.WriteParts(s_Mounter, p_Request, s_Partitions.Reader, s_Partitions.Writer, s_Folder.FullName,
+                var (s_Report, s_Prefabs, s_Ground, s_Chunks, s_Added) = NewLevel.WriteParts(s_Mounter, p_Request, s_Partitions.Reader, s_Partitions.Writer, s_Folder.FullName,
                     p_Catalog == null ? p_Output : null, p_Writer, p_Progress.Part(0, c_Parts));
                 foreach (var s_Superbundle in s_Report.Superbundles)
                 {
@@ -73,7 +73,7 @@ namespace RimeLib.Cmd.Commands.Game
                     // As they are mounted, so that they are not compressed a second time.
                     Beside = p_Catalog == null ? null : (s_Chunks.GetSbName(), s_Chunks.GetChunks().Keys.ToDictionary(p_C => p_C, p_C => (IChunkObject)MountedTextures.WholeChunk(s_Mounter, p_C))),
                 };
-                var s_Steps = Steps(s_Report, s_Prefabs, s_Ground, s_Assets, s_Id, s_Engine, p_Output, p_Request.AllAnimations)
+                var s_Steps = Steps(s_Report, s_Prefabs, s_Ground, s_Assets, s_Added, s_Id, s_Engine, p_Output, p_Request.AllAnimations)
                     .Concat(p_Checked ? [new CheckLevelCommand { Level = s_Report.Level, GameId = s_GameId, Import = p_Request.Import }] : Array.Empty<Command>()).Append(s_Build).ToList();
                 using var s_Cache = PartitionCache.Begin();
                 RunSteps(p_Base, s_Steps, p_Writer, p_Progress.Part(c_Parts, 1));
@@ -105,7 +105,7 @@ namespace RimeLib.Cmd.Commands.Game
             return s_Context;
         }
 
-        private static IEnumerable<Command> Steps(NewLevelReport p_Level, IReadOnlyDictionary<string, IReadOnlyList<string>> p_Prefabs, LevelGround p_Ground, IReadOnlyList<string> p_Assets, int p_Id, EngineType p_Engine, string p_Output, bool p_AllAnimations)
+        private static IEnumerable<Command> Steps(NewLevelReport p_Level, IReadOnlyDictionary<string, IReadOnlyList<string>> p_Prefabs, LevelGround p_Ground, IReadOnlyList<string> p_Assets, IReadOnlyList<string> p_Added, int p_Id, EngineType p_Engine, string p_Output, bool p_AllAnimations)
         {
             var s_Template = EngineInterfaceRegistry.Create<INewLevel>(p_Engine).Template;
             var s_Main = p_Level.Superbundle!;
@@ -115,14 +115,14 @@ namespace RimeLib.Cmd.Commands.Game
 
             yield return new BuildSbCommand { Name = s_Main, Engine = p_Engine, Cas = true, OutputPath = new DirectoryInfo(p_Output), Target = p_Id };
 
-            yield return new BuildBundleCommand { Bundle = s_Main };
+            yield return new BuildBundleCommand { Bundle = s_Main, OwnVariations = true };
             foreach (var s_Superbundle in s_Template.Superbundles)
                 yield return new AddDependencySuperbundleCommand { Name = s_Superbundle };
             yield return new ReferenceExistingPartitionCommand { Name = s_Level, Id = p_Id, SkipPrefixes = s_Unused };
             var s_Growth = p_Ground.Growth.Values.SelectMany(p_G => p_G).Select(p_G => p_G.Mesh.ToLowerInvariant()).Distinct().Order(StringComparer.Ordinal);
-            foreach (var s_Name in s_Template.Named.Concat(s_Growth).Concat(p_Assets))
+            foreach (var s_Name in s_Template.Named.Concat(s_Growth).Concat(p_Assets).Concat(p_Added))
                 yield return new ReferenceExistingPartitionCommand { Name = s_Name, Id = p_Id, SkipPrefixes = s_Unused };
-            yield return new BuildMaterialGridCommand { Partition = p_Level.Level + "/MaterialGrid_Win32/Grid", Materials = "all", Id = p_Id, Level = s_Level };
+            yield return new BuildMaterialGridCommand { Partition = p_Level.Level + "/MaterialGrid_Win32/Grid", Materials = "all", Id = p_Id, Level = s_Level, Carry = true };
             yield return new ReferenceBundlePartitionsCommand { Bundle = "win32/" + s_Template.Level, Prefixes = string.Join(",", s_Template.Weapons), Id = p_Id };
             foreach (var s_Mode in p_Level.Modes)
                 yield return new HoistContentCommand { Partition = s_Mode.Partition, Types = "SoldierWeaponBlueprint,EffectBlueprint,UI*,VeniceUI*,ShaderGraph", Id = p_Id };
@@ -131,7 +131,7 @@ namespace RimeLib.Cmd.Commands.Game
 
             foreach (var s_Mode in p_Level.Modes)
             {
-                yield return new BuildBundleCommand { Bundle = "Win32/" + s_Mode.Bundle };
+                yield return new BuildBundleCommand { Bundle = "Win32/" + s_Mode.Bundle, OwnVariations = true };
                 yield return new AddDependencyBundleCommand { Name = s_Main };
                 foreach (var s_Superbundle in s_Template.Superbundles)
                     yield return new AddDependencySuperbundleCommand { Name = s_Superbundle };
@@ -147,15 +147,15 @@ namespace RimeLib.Cmd.Commands.Game
             yield return new CloneBundlesCommand { From = $"win32/{s_Template.Level}_", To = s_Main + "_", Names = string.Join(",", s_Template.Bundles), Id = p_Id };
 
             // The main bundle again, for what depends on all the others.
-            yield return new BuildBundleCommand { Bundle = s_Main };
+            yield return new BuildBundleCommand { Bundle = s_Main, OwnVariations = true };
             // Scripts draw with the shaders among the assets, which nothing in the level does.
             yield return new BuildShaderDatabaseCommand
             {
-                Name = s_Shaders, AllSolutions = true, Id = p_Id, Textures = p_Ground.Textures,
+                Name = s_Shaders, AllSolutions = true, Id = p_Id, Textures = p_Ground.Textures, Ground = p_Level.Terrain!.Visual,
                 Always = string.Join(",", p_Ground.Shaders.Prepend(s_Template.Terrain[..(s_Template.Terrain.LastIndexOf('/') + 1)]).Prepend("systems/").Concat(p_Assets)),
             };
             yield return new AddShaderTexturesCommand { Name = s_Shaders, Partition = "*", Id = p_Id };
-            yield return new DeriveRegistryContainerCommand { Partition = s_Level, Id = p_Id };
+            yield return new DeriveRegistryContainerCommand { Partition = s_Level, Id = p_Id, Also = string.Join(',', p_Assets) };
             yield return new BuildBundleContent();
         }
     }

@@ -21,6 +21,7 @@ public class LevelModes : ILevelModes
 
     // The links and fields of the prefabs. Those written as numbers have no known name.
     static readonly int s_CombatArea = Id("CombatAreaGeometry");
+    static readonly int s_CombatAreaPicture = Id("VisualRepresentation");
     static readonly int s_BaseSpawns = Id("AlternativeSpawnPoints");
     const int c_FriendZones = 698556373;
     static readonly int s_SpawnLink = Id("Spawn");
@@ -41,7 +42,7 @@ public class LevelModes : ILevelModes
 
     public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2_0];
 
-    public LevelMode Build(string p_Map, string p_World, string p_Mode, double p_Width, double p_Length, double p_Ground, Func<string, DatabasePartitionBase> p_Open, LevelModeSetup? p_Setup = null)
+    public LevelMode Build(string p_Map, string p_World, string p_Mode, double p_Width, double p_Length, double p_Ground, AssetReference? p_AreaPicture, Func<string, DatabasePartitionBase> p_Open, LevelModeSetup? p_Setup = null)
     {
         if (!s_Modes.TryGetValue(p_Mode, out var s_Mode))
             throw new BuildException(BuildError.InvalidInput, $"There is no game mode '{p_Mode}' for a new map. There are {string.Join(", ", s_Modes.Keys)}.", Field: "modes");
@@ -51,7 +52,7 @@ public class LevelModes : ILevelModes
             s_Setup.Turn();
 
         // An imported level plays on the unchanged game, and no editor opens it.
-        var s_Map = new Map(p_Map, p_World, p_Mode, p_Ground, p_Open) { IsPlain = p_Setup != null };
+        var s_Map = new Map(p_Map, p_World, p_Mode, p_Ground, p_Setup == null ? p_AreaPicture : null, p_Open) { IsPlain = p_Setup != null };
         s_Mode.Build(s_Map, s_Setup);
         DeathAreas(s_Map, s_Setup);
 
@@ -74,6 +75,8 @@ public class LevelModes : ILevelModes
     {
         const int c_AreaTeam1 = -1793770131;
         const int c_AreaTeam2 = -1793770130;
+        const int c_PictureTeam1 = 768077347;
+        const int c_PictureTeam2 = 768077344;
         const int c_TicketsTeam1 = 998329935;
         const int c_TicketsTeam2 = 998329932;
 
@@ -89,18 +92,10 @@ public class LevelModes : ILevelModes
         ];
 
         var (s_Bases, s_Flags) = (p_Setup.Bases, p_Setup.Flags);
-        CtrRef<DataContainer>? s_Area = s_Bases.All(p_Base => p_Base.Areas.Length > 0) ? null : p_Map.Shape("area", p_Setup.Area);
         var s_Logic = p_Map.Prefab("logic", "gameplay/gamemodes/conquest");
         p_Map.Prefab("teams", c_Components + p_Teams);
-        foreach (var (i, s_Base) in s_Bases.Index())
-        {
-            var s_Field = i == 0 ? c_AreaTeam1 : c_AreaTeam2;
-            if (s_Base.Areas.Length == 0)
-                p_Map.Link(s_Logic, s_Field, s_Area!);
-            foreach (var (j, s_Corners) in s_Base.Areas.Index())
-                p_Map.Link(s_Logic, s_Field, p_Map.Shape($"area {(i == 0 ? "us" : "ru")} {j + 1}", s_Corners));
-        }
-
+        p_Map.Areas("area us", p_Setup.Area, s_Bases[0].Areas, s_Logic, c_AreaTeam1, c_PictureTeam1);
+        p_Map.Areas("area ru", p_Setup.Area, s_Bases[1].Areas, s_Logic, c_AreaTeam2, c_PictureTeam2);
         p_Map.Set(s_Logic, c_TicketsTeam1, p_Setup.Tickets);
         p_Map.Set(s_Logic, c_TicketsTeam2, p_Setup.Tickets);
 
@@ -139,7 +134,7 @@ public class LevelModes : ILevelModes
     {
         var s_Zones = p_Setup.Zones;
         var s_Logic = p_Map.Prefab("logic", c_Setups + p_Prefab);
-        p_Map.Link(s_Logic, s_CombatArea, p_Map.Shape("area", p_Setup.Area));
+        p_Map.Areas("area", p_Setup.Area, [], s_Logic, s_CombatArea, s_CombatAreaPicture);
         p_Map.Set(s_Logic, p_Camera, p_Map.At([0, 0, 0], Map.Overview()));
 
         for (var i = 0; i < p_Teams.Length; i++)
@@ -154,20 +149,19 @@ public class LevelModes : ILevelModes
 
     static void Rush(Map p_Map, LevelModeSetup p_Setup, bool p_Squad)
     {
-        (int StationA, int StationB, int AttackerArea, int DefenderArea, int AttackersActive, int DefendersActive)[] s_Steps =
+        (int StationA, int StationB, int AttackerArea, int AttackerPicture, int DefenderArea, int DefenderPicture, int AttackersActive, int DefendersActive)[] s_Steps =
         [
-            (899162963, -1873377488, -364345660, 214003652, 1362204031, 1378385663),
-            (135508460, 1300424208, -216942297, 77721383, 1362204028, 1378385660),
-            (2103255131, 389154932, -1223928058, -1508233082, 1362204029, 1378385661),
-            (-1084077342, 595758028, -363018399, -79647519, 1362204026, 1378385658),
-            (297423601, -584385859, 1955227456, -737120704, 1362204027, 1378385659),
+            (899162963, -1873377488, -364345660, -469454969, 214003652, 1157769991, 1362204031, 1378385663),
+            (135508460, 1300424208, -216942297, -469454972, 77721383, 1157769988, 1362204028, 1378385660),
+            (2103255131, 389154932, -1223928058, -469454971, -1508233082, 1157769989, 1362204029, 1378385661),
+            (-1084077342, 595758028, -363018399, -469454974, -79647519, 1157769986, 1362204026, 1378385658),
+            (297423601, -584385859, 1955227456, -469454973, -737120704, 1157769987, 1362204027, 1378385659),
         ];
 
         // Steps that are not played leave their stations where the prefab is.
         const double c_Below = 50;
 
         var s_Stages = p_Setup.Stages;
-        var s_Area = p_Map.Shape("area", p_Setup.Area);
         var s_Logic = p_Map.Prefab("logic", c_Setups + "full_rush_level_v3", [0, 0, 0], -c_Below);
         p_Map.Set(s_Logic, Id("BaseCount"), s_Stages.Length);
         p_Map.Set(s_Logic, 1037616691, p_Setup.Tickets);
@@ -182,13 +176,8 @@ public class LevelModes : ILevelModes
             foreach (var ((s_Letter, s_Field), s_Place) in new[] { ("A", s_Step.StationA), ("B", s_Step.StationB) }.Zip(s_Stage.Stations))
                 p_Map.Set(s_Logic, s_Field, Map.Place(s_Place, c_Below + p_Map.Above(s_Place)), p_Map.Group($"{s_Name} station {s_Letter}", s_Place, _ => { }));
 
-            foreach (var (s_Team, s_Field, s_Parts) in new[] { ("attackers", s_Step.AttackerArea, s_Stage.AttackerAreas), ("defenders", s_Step.DefenderArea, s_Stage.DefenderAreas) })
-            {
-                if (s_Parts.Length == 0)
-                    p_Map.Link(s_Logic, s_Field, s_Area);
-                foreach (var (j, s_Corners) in s_Parts.Index())
-                    p_Map.Link(s_Logic, s_Field, p_Map.Shape($"{s_Name} {s_Team} area {j + 1}", s_Corners));
-            }
+            p_Map.Areas(s_Name + " attackers area", p_Setup.Area, s_Stage.AttackerAreas, s_Logic, s_Step.AttackerArea, s_Step.AttackerPicture);
+            p_Map.Areas(s_Name + " defenders area", p_Setup.Area, s_Stage.DefenderAreas, s_Logic, s_Step.DefenderArea, s_Step.DefenderPicture);
 
             RushSpawner(p_Map, s_Logic, s_Name + " attackers", s_Stage.Attackers, s_Step.AttackersActive, -1672568064, -477309074);
             RushSpawner(p_Map, s_Logic, s_Name + " defenders", s_Stage.Defenders, s_Step.DefendersActive, -1923891201, 667688558);
@@ -223,6 +212,7 @@ public class LevelModes : ILevelModes
 
         // The height of the map's ground, and of the origin of this prefab.
         readonly double m_Ground, m_Base;
+        readonly AssetReference? m_AreaPicture;
 
         readonly Func<string, DatabasePartitionBase> m_Open;
         readonly SortedSet<string> m_Prefabs;
@@ -236,9 +226,9 @@ public class LevelModes : ILevelModes
         // The reference of the world part is the first object of the sub-world.
         int IndexOffset => m_Blueprint is SubWorldData ? 1 : 0;
 
-        public Map(string p_Map, string p_World, string p_Mode, double p_Ground, Func<string, DatabasePartitionBase> p_Open)
+        public Map(string p_Map, string p_World, string p_Mode, double p_Ground, AssetReference? p_AreaPicture, Func<string, DatabasePartitionBase> p_Open)
         {
-            (m_Map, m_World, m_Mode, m_Path, m_Origin, m_Ground, m_Base, m_Open) = (p_Map, p_World, p_Mode, "", [0, 0, 0], p_Ground, 0, p_Open);
+            (m_Map, m_World, m_Mode, m_Path, m_Origin, m_Ground, m_Base, m_AreaPicture, m_Open) = (p_Map, p_World, p_Mode, "", [0, 0, 0], p_Ground, 0, p_AreaPicture, p_Open);
             (m_Prefabs, m_Own) = (new(StringComparer.Ordinal), []);
             m_Blueprint = Named("world", new SubWorldData { Name = p_World, NeedNetworkId = true, IsWin32SubLevel = true, IsXenonSubLevel = true, IsPs3SubLevel = true });
             m_Interface = Named("interface", new InterfaceDescriptorData());
@@ -247,7 +237,7 @@ public class LevelModes : ILevelModes
 
         Map(Map p_Parent, string p_Name, double[] p_Origin)
         {
-            (m_Map, m_World, m_Mode, m_Origin, m_Ground, m_Base, m_Open) = (p_Parent.m_Map, p_Parent.m_World, p_Parent.m_Mode, p_Origin, p_Parent.m_Ground, p_Parent.Height(p_Origin), p_Parent.m_Open);
+            (m_Map, m_World, m_Mode, m_Origin, m_Ground, m_Base, m_AreaPicture, m_Open) = (p_Parent.m_Map, p_Parent.m_World, p_Parent.m_Mode, p_Origin, p_Parent.m_Ground, p_Parent.Height(p_Origin), p_Parent.m_AreaPicture, p_Parent.m_Open);
             (m_Prefabs, m_Own) = (p_Parent.m_Prefabs, p_Parent.m_Own);
             m_Path = p_Parent.m_Path + p_Name + "/";
             m_Blueprint = Named("prefab", new SpatialPrefabBlueprint { Name = $"{m_World}/{m_Path.TrimEnd('/').Replace(' ', '_').Replace('/', '_')}" });
@@ -343,6 +333,21 @@ public class LevelModes : ILevelModes
             IsClosed = true,
             Height = (float)(p_Top - p_Bottom),
         });
+
+        /// <summary>The areas of a team, or the whole combat area for a team without any, and what shows that on the minimap.</summary>
+        /// <param name="p_Field">The link of the mode's prefab to the shapes.</param>
+        /// <param name="p_Picture">Its link to what shows the combat area.</param>
+        public void Areas(string p_Name, double[][] p_Whole, double[][][] p_Own, CtrRef<DataContainer> p_Logic, int p_Field, int p_Picture)
+        {
+            foreach (var (i, s_Corners) in p_Own.Index())
+                Link(p_Logic, p_Field, Shape($"{p_Name} {i + 1}", s_Corners));
+            if (p_Own.Length > 0)
+                return;
+
+            Link(p_Logic, p_Field, Shape(p_Name, p_Whole));
+            if (m_AreaPicture is { } s_Asset)
+                Link(p_Logic, p_Picture, Add(p_Name + " picture", new UICombatAreaEntityData { Asset = AssetIds.Reference<UICombatAreaAsset>(s_Asset) }));
+        }
 
         /// <remarks>
         /// The game cannot use a spawn that is linked and not there, so an editor that takes one away has to disable it in its

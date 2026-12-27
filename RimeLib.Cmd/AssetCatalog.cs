@@ -9,9 +9,12 @@ using System.Text;
 using System.Threading.Tasks;
 using System.Text.Json;
 using RimeLib.Animation.Authoring;
+using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Serialization;
+using RimeLib.Shader;
+using RimeLib.Toolkit.Authoring;
 
 namespace RimeLib.Cmd
 {
@@ -23,8 +26,11 @@ namespace RimeLib.Cmd
     /// </summary>
     internal sealed class AssetCatalog
     {
-        private const int c_Version = 2;
+        private const int c_Version = 3;
         private const string c_FileName = "catalog.json.gz";
+        private const string c_GroundTextures = "Ground textures";
+        private const string c_Vehicle = "VehicleBlueprint";
+        private const string c_Variation = "ObjectVariation";
 
         private static readonly ConcurrentDictionary<string, AssetCatalog> s_Catalogs = new(StringComparer.Ordinal);
 
@@ -48,7 +54,7 @@ namespace RimeLib.Cmd
         /// <summary>The browser categories in browser order.</summary>
         private static readonly string[] s_Categories =
         [
-            "Objects", "Prefab blueprints", "Vehicles", "Weapons", "Soldiers", "Effects", "Levels", "Materials", "Meshes", "Textures", "Sounds",
+            "Objects", "Prefab blueprints", "Vehicles", "Weapons", "Soldiers", "Effects", "Levels", "Materials", "Meshes", "Textures", c_GroundTextures, "Sounds",
             "Animations", "Other"
         ];
 
@@ -66,7 +72,7 @@ namespace RimeLib.Cmd
                 case "SpatialPrefabBlueprint":
                 case "LogicPrefabBlueprint":
                     return "Prefab blueprints";
-                case "VehicleBlueprint":
+                case c_Vehicle:
                     return "Vehicles";
                 case "SoldierBlueprint":
                     return "Soldiers";
@@ -75,7 +81,7 @@ namespace RimeLib.Cmd
                 case "LevelData":
                 case "SubWorldData":
                     return "Levels";
-                case "ObjectVariation":
+                case c_Variation:
                 case "MeshVariationDatabase":
                     return "Materials";
             }
@@ -101,8 +107,10 @@ namespace RimeLib.Cmd
         /// installed superbundles of the mounter's game changed since it was built. An empty category lists only
         /// the high-level categories. Matches whose file name holds every search word come first.
         /// The facets count every match of the search, categories across all of them and types within the category.
+        /// With meshes, the query is only about the object variations that one superbundle has for all of them.
         /// </summary>
-        public CatalogPage Query(IEngineMounter p_Mounter, string p_Search, string p_Category, string p_Type, int p_Offset, int p_Limit)
+        public CatalogPage Query(IEngineMounter p_Mounter, string p_Search, string p_Category, string p_Type, IReadOnlyList<Guid>? p_Meshes, int p_Offset,
+            int p_Limit)
         {
             bool s_CheckSources;
             lock (m_Lock)
@@ -135,12 +143,19 @@ namespace RimeLib.Cmd
                 s_Error = m_Error;
             }
 
-            var s_Result = s_Snapshot?.LastQuery is { } s_Last && s_Last.Search == p_Search && s_Last.Category == p_Category && s_Last.Type == p_Type
-                ? s_Last
-                : Match(s_Snapshot?.Items ?? [], p_Search, p_Category, p_Type);
+            QueryResult s_Result;
 
-            if (s_Snapshot != null)
-                s_Snapshot.LastQuery = s_Result;
+            if (p_Meshes != null)
+                s_Result = Match(s_Snapshot?.VariationsOf(p_Meshes) ?? [], p_Search, CategoryOf(c_Variation), p_Type);
+            else if (s_Snapshot?.LastQuery is { } s_Last && s_Last.Search == p_Search && s_Last.Category == p_Category && s_Last.Type == p_Type)
+                s_Result = s_Last;
+            else
+            {
+                s_Result = Match(s_Snapshot?.Items ?? [], p_Search, p_Category, p_Type);
+
+                if (s_Snapshot != null)
+                    s_Snapshot.LastQuery = s_Result;
+            }
 
             return new CatalogPage(s_Result.Matches.Count, s_Result.Matches.Skip(p_Offset).Take(p_Limit).ToList(), s_Indexing, s_Error,
                 s_Result.Categories, s_Result.Types, s_Snapshot?.CategoryTypes ?? CategoryTypes([]), IWeaponMotionBuilder.Version);
@@ -268,9 +283,7 @@ namespace RimeLib.Cmd
 
             foreach (var (s_Name, s_Fingerprint) in p_Sources)
             {
-                // A superbundle with content whose identity could not be read before is read again.
-                if (s_Previous.TryGetValue(s_Name, out var s_Unchanged) && s_Unchanged.Fingerprint == s_Fingerprint &&
-                    s_Unchanged.Partitions.All(p_Partition => s_Known.ContainsKey(p_Partition.Sha1)))
+                if (s_Previous.TryGetValue(s_Name, out var s_Unchanged) && s_Unchanged.Fingerprint == s_Fingerprint && s_Unchanged.IsComplete(s_Known))
                 {
                     s_Stored.Superbundles.Add(s_Unchanged);
                     continue;
@@ -287,7 +300,8 @@ namespace RimeLib.Cmd
                     s_Mounter.MountSuperbundle(s_Name, false).Wait();
                     s_Stored.Superbundles.Add(new StoredSuperbundle
                     {
-                        Name = s_Name, Fingerprint = s_Fingerprint, Partitions = ListPartitions(s_Mounter, s_Name, s_Known, s_Unread)
+                        Name = s_Name, Fingerprint = s_Fingerprint, Partitions = ListPartitions(s_Mounter, s_Name, s_Known, s_Unread),
+                        GroundTextures = ListGroundTextures(s_Mounter, s_Name, p_Failures), Variations = ListVariations(s_Mounter, s_Name, p_Failures)
                     });
                 }
                 catch (Exception s_Exception)
@@ -354,12 +368,88 @@ namespace RimeLib.Cmd
             return s_Partitions.Values.ToList();
         }
 
+        /// <summary>The textures that the ground of the levels in the superbundle shows. None when the ground cannot be read.</summary>
+        private static List<string> ListGroundTextures(IEngineMounter p_Mounter, string p_Superbundle, List<string> p_Failures)
+        {
+            var s_Textures = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            try
+            {
+                foreach (var s_Bundle in p_Mounter.GetBundlesInSuperbundle(p_Superbundle))
+                {
+                    foreach (var (s_Name, _) in p_Mounter.GetResourcesInBundle(s_Bundle).Where(p_R => p_R.ResourceType == ResourceType.VisualTerrain).ToList())
+                    {
+                        p_Mounter.MountBundle(s_Bundle).Wait();
+                        if (LevelTerrain.ReadVisual(p_Mounter, s_Name) is not { } s_Visual ||
+                            !p_Mounter.TryGetResource(s_Bundle["win32/".Length..] + "/shaderdb", out var s_Database) || s_Database.FirstVariant == null)
+                            continue;
+
+                        var s_Resolver = EngineInterfaceRegistry.Create<IShaderResolver>(p_Mounter.GetEngineType());
+                        s_Resolver.Initialize(s_Database.FirstVariant, p_Mounter);
+                        var s_ByShader = s_Resolver.GetTexturesByShader();
+                        s_Textures.UnionWith(s_Visual.Draws.Where(p_D => s_ByShader.ContainsKey(p_D.Shader)).SelectMany(p_D => s_ByShader[p_D.Shader]));
+                    }
+                }
+            }
+            catch (Exception s_Exception)
+            {
+                p_Failures.Add($"The ground textures of superbundle {p_Superbundle} could not be read: {s_Exception.GetBaseException().Message}");
+            }
+
+            return s_Textures.ToList();
+        }
+
+        /// <summary>
+        /// The variations that the superbundle has for each mesh, by the instance of the mesh. A redirected one looks like the
+        /// plain mesh.
+        /// </summary>
+        private static Dictionary<Guid, StoredVariations> ListVariations(IEngineMounter p_Mounter, string p_Superbundle, List<string> p_Failures)
+        {
+            var s_Reader = EngineInterfaceRegistry.Create<IPartitionConverter>(p_Mounter.GetEngineType());
+            var s_Rules = EngineInterfaceRegistry.Create<IMeshVariationRules>(p_Mounter.GetEngineType());
+            var s_Variations = new Dictionary<Guid, StoredVariations>();
+
+            foreach (var (s_Name, s_Variant) in p_Mounter.GetBundlesInSuperbundle(p_Superbundle).SelectMany(p_Mounter.GetPartitionVariantsInBundle)
+                         .Where(p_P => p_P.Name.EndsWith("meshvariationdb_win32", StringComparison.OrdinalIgnoreCase)).DistinctBy(p_P => p_P.Variant.GetSha1()))
+            {
+                try
+                {
+                    var s_Database = s_Reader.FromPartitionObject(s_Name, s_Variant);
+
+                    foreach (var (s_Mesh, s_Hash, _) in s_Rules.ReadEntries(s_Database).Where(p_E => p_E.VariationHash != 0))
+                        Of(s_Mesh)?.Own.Add(s_Hash);
+                    foreach (var (s_Mesh, s_Hash) in s_Rules.ReadRedirects(s_Database))
+                        Of(s_Mesh)?.Redirected.Add(s_Hash);
+                }
+                catch (Exception s_Exception)
+                {
+                    p_Failures.Add($"The variations in {s_Name} could not be read: {s_Exception.GetBaseException().Message}");
+                }
+            }
+
+            return s_Variations;
+
+            StoredVariations? Of(CtrRefBase p_Mesh)
+            {
+                if (p_Mesh.InstanceId is not DataContainerId.Guid s_Id)
+                    return null;
+
+                var s_Key = new Guid(s_Id.Id.Id);
+                if (!s_Variations.TryGetValue(s_Key, out var s_Found))
+                    s_Variations[s_Key] = s_Found = new StoredVariations();
+                return s_Found;
+            }
+        }
+
         private static Header? ReadHeader(IPartitionImportReader p_Reader, IObjectVariant p_Variant)
         {
             try
             {
                 var (s_Partition, s_Type) = p_Reader.ReadIdentity(p_Variant);
-                return new Header { Id = s_Partition.ToString(), Type = s_Type ?? "" };
+                return new Header
+                {
+                    Id = s_Partition.ToString(), Type = s_Type ?? "", Vehicle = s_Type == c_Vehicle ? p_Reader.ReadVehicleMenu(p_Variant) : null
+                };
             }
             catch (Exception)
             {
@@ -377,20 +467,12 @@ namespace RimeLib.Cmd
             {
                 using var s_File = new GZipStream(File.OpenRead(m_Path), CompressionMode.Decompress);
                 var s_Stored = JsonSerializer.Deserialize<Stored>(s_File);
-                if (s_Stored?.Version is not (1 or c_Version))
+                if (s_Stored?.Version != c_Version)
                     return null;
 
-                // Version 1 stored a failed read as an empty type, so those contents are read again.
-                if (s_Stored.Version == 1)
-                {
-                    s_Stored.Headers = s_Stored.Headers
-                        .Where(p_Entry => p_Entry.Value.Type.Length > 0)
-                        .ToDictionary(p_Entry => p_Entry.Key, p_Entry => p_Entry.Value, StringComparer.Ordinal);
-                }
-
-                // A superbundle with content whose identity was not read does not match its files, so this content is read again.
+                // An incomplete superbundle does not match its files, so it is read again.
                 var s_Sources = s_Stored.Superbundles.Select(p_Superbundle => (p_Superbundle.Name,
-                    p_Superbundle.Partitions.All(p_Partition => s_Stored.Headers.ContainsKey(p_Partition.Sha1)) ? p_Superbundle.Fingerprint : ""));
+                    p_Superbundle.IsComplete(s_Stored.Headers) ? p_Superbundle.Fingerprint : ""));
 
                 return new Snapshot(s_Stored, SourcesKey(s_Stored.Game, s_Sources));
             }
@@ -429,6 +511,7 @@ namespace RimeLib.Cmd
                 Stored = p_Stored;
                 SourcesKey = p_SourcesKey;
 
+                var s_Ground = p_Stored.Superbundles.SelectMany(p_S => p_S.GroundTextures ?? []).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 var s_Items = new Dictionary<string, (CatalogItem Item, SortedSet<string> Hashes)>(StringComparer.OrdinalIgnoreCase);
                 foreach (var s_Superbundle in p_Stored.Superbundles)
                 {
@@ -439,8 +522,9 @@ namespace RimeLib.Cmd
 
                         if (!s_Items.TryGetValue(s_Partition.Name, out var s_Entry))
                         {
-                            s_Entry = (new CatalogItem(s_Partition.Name, s_Header.Type, CategoryOf(s_Header.Type), s_Header.Id, s_Superbundle.Name,
-                                    new List<string>(), ""),
+                            var s_Category = s_Ground.Contains(s_Partition.Name) ? c_GroundTextures : CategoryOf(s_Header.Type);
+                            s_Entry = (new CatalogItem(s_Partition.Name, s_Header.Type, s_Category, s_Header.Id, s_Superbundle.Name,
+                                    new List<string>(), "", s_Header.Vehicle),
                                 new SortedSet<string>(StringComparer.Ordinal));
                             s_Items.Add(s_Partition.Name, s_Entry);
                         }
@@ -460,6 +544,34 @@ namespace RimeLib.Cmd
                     .OrderBy(p_Item => p_Item.Name, StringComparer.OrdinalIgnoreCase)
                     .ToList();
                 CategoryTypes = AssetCatalog.CategoryTypes(Items);
+            }
+
+            /// <summary>
+            /// The object variations that a superbundle has for all these meshes, each from the first one that has it. One that
+            /// changes none of them is not in the list.
+            /// </summary>
+            public List<CatalogItem> VariationsOf(IReadOnlyList<Guid> p_Meshes)
+            {
+                var s_Items = new Dictionary<string, CatalogItem>(StringComparer.Ordinal);
+
+                foreach (var s_Superbundle in Stored.Superbundles)
+                {
+                    var s_OfMeshes = p_Meshes.Select(p_M => s_Superbundle.Variations?.GetValueOrDefault(p_M) ?? new StoredVariations()).ToList();
+                    var s_Hashes = s_OfMeshes.SelectMany(p_V => p_V.Own).Where(p_H => s_OfMeshes.All(p_V => p_V.Own.Contains(p_H) || p_V.Redirected.Contains(p_H)))
+                        .ToHashSet();
+                    if (s_Hashes.Count == 0)
+                        continue;
+
+                    foreach (var s_Partition in s_Superbundle.Partitions)
+                    {
+                        if (Stored.Headers.TryGetValue(s_Partition.Sha1, out var s_Header) && s_Header.Type == c_Variation &&
+                            s_Hashes.Contains(RimeLib.Frostbite.Utils.HashQuickLowerCase(s_Partition.Name)))
+                            s_Items.TryAdd(s_Header.Id, new CatalogItem(s_Partition.Name, c_Variation, CategoryOf(c_Variation), s_Header.Id, s_Superbundle.Name,
+                                s_Partition.Bundles, s_Partition.Sha1, null));
+                    }
+                }
+
+                return s_Items.Values.OrderBy(p_Item => p_Item.Name, StringComparer.OrdinalIgnoreCase).ToList();
             }
 
             /// <summary>The content hash, or a hash of the distinct contents when installed variants differ.</summary>
@@ -483,6 +595,25 @@ namespace RimeLib.Cmd
             public string Name { get; set; } = "";
             public string Fingerprint { get; set; } = "";
             public List<StoredPartition> Partitions { get; set; } = new();
+
+            /// <summary>Null in an index from before the category for them.</summary>
+            public List<string>? GroundTextures { get; set; }
+
+            /// <summary>Null in an index from before them.</summary>
+            public Dictionary<Guid, StoredVariations>? Variations { get; set; }
+
+            /// <summary>Whether the identities of all its contents, its ground textures and its variations were read.</summary>
+            public bool IsComplete(IReadOnlyDictionary<string, Header> p_Headers) =>
+                GroundTextures != null && Variations != null && Partitions.All(p_Partition => p_Headers.ContainsKey(p_Partition.Sha1));
+        }
+
+        private sealed class StoredVariations
+        {
+            /// <summary>Those with materials of their own.</summary>
+            public HashSet<uint> Own { get; set; } = [];
+
+            /// <summary>Those that look like the plain mesh.</summary>
+            public HashSet<uint> Redirected { get; set; } = [];
         }
 
         private sealed class StoredPartition
@@ -496,13 +627,15 @@ namespace RimeLib.Cmd
         {
             public string Id { get; set; } = "";
             public string Type { get; set; } = "";
+            public VehicleMenu? Vehicle { get; set; }
         }
 
         private sealed record QueryResult(string Search, string Category, string Type, List<CatalogItem> Matches, List<CatalogFacet> Categories,
             List<CatalogFacet> Types);
     }
 
-    internal sealed record CatalogItem(string Name, string Type, string Category, string Id, string Source, List<string> Bundles, string Revision);
+    internal sealed record CatalogItem(string Name, string Type, string Category, string Id, string Source, List<string> Bundles, string Revision,
+        VehicleMenu? Vehicle);
 
     internal sealed record CatalogFacet(string Name, int Count);
 

@@ -65,7 +65,8 @@ public static class ShaderGraphChanges
         var s_Edits = new List<ShaderEdit>();
         foreach (var s_Edit in p_Edits)
         {
-            if (s_Edit.Values == null)
+            // An edit of a node that is not in the graph stays as it is, so that it is refused.
+            if (s_Edit.Values == null || p_Graph.Nodes.All(p_N => p_N.Id != s_Edit.Node))
             {
                 s_Edits.Add(s_Edit);
                 continue;

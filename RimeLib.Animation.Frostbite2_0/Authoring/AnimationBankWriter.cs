@@ -28,6 +28,9 @@ internal sealed class AnimationBankWriter : AnimationSetWriter
 
     internal const float TicksPerSecond = 60;
 
+    /// <summary>The game turns the pose of a model by a quarter turn around its up axis. This on the top joints takes it back.</summary>
+    static readonly Quaternion s_ModelTurn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 2);
+
     internal List<AnimationCondition> Conditions { get; } = [];
 
     protected override Instance Record(string p_Type)
@@ -73,9 +76,26 @@ internal sealed class AnimationBankWriter : AnimationSetWriter
         return Serialize();
     }
 
-    /// <summary>The clips the bank holds: the input clips, or one clip of the bind pose for a rig without clips.</summary>
+    /// <summary>The clips the bank holds: the input clips with their top joints turned, or one clip of the bind pose for a rig without clips.</summary>
     internal static IReadOnlyList<Clip> Clips(AnimationInput p_Input, float[] p_Rest) =>
-        p_Input.Clips.Count > 0 ? p_Input.Clips : [new("rest", "Rest", 1, 30, p_Rest)];
+        p_Input.Clips.Count > 0 ? [..p_Input.Clips.Select(p_Clip => Turned(p_Clip, p_Input.Bones))] : [new("rest", "Rest", 1, 30, p_Rest)];
+
+    static Clip Turned(Clip p_Clip, IReadOnlyList<Joint> p_Bones)
+    {
+        var s_Samples = p_Clip.Samples.ToArray();
+        for (var i = 0; i < s_Samples.Length; i += 8)
+        {
+            if (p_Bones[i / 8 % p_Bones.Count].Parent >= 0)
+                continue;
+
+            var q = s_ModelTurn * new Quaternion(s_Samples[i], s_Samples[i + 1], s_Samples[i + 2], s_Samples[i + 3]);
+            var p = Vector3.Transform(new Vector3(s_Samples[i + 4], s_Samples[i + 5], s_Samples[i + 6]), s_ModelTurn);
+            (s_Samples[i], s_Samples[i + 1], s_Samples[i + 2], s_Samples[i + 3]) = (q.X, q.Y, q.Z, q.W);
+            (s_Samples[i + 4], s_Samples[i + 5], s_Samples[i + 6]) = (p.X, p.Y, p.Z);
+        }
+
+        return p_Clip with { Samples = s_Samples };
+    }
 
     static void SetVector(Instance p_Vector, float p_X, float p_Y, float p_Z, float p_W = 0)
     {
@@ -104,14 +124,17 @@ internal sealed class AnimationBankWriter : AnimationSetWriter
         return s_Layout;
     }
 
-    /// <summary>The bind pose of a joint relative to its parent, as the rig's defaults store it.</summary>
+    /// <summary>The bind pose of a joint relative to its parent, as the rig's defaults store it, with the top joints turned.</summary>
     internal static (Vector3 Scale, Quaternion Rotation, Vector3 Translation) LocalBind(NativeSkeleton p_Skeleton, IReadOnlyList<string> p_Names,
         int p_Joint)
     {
         if (!Matrix4x4.Decompose(p_Skeleton.LocalPose[p_Joint], out var s, out var q, out var p) ||
             s.X <= 0 || System.Math.Abs(s.X - s.Y) > 1e-4 || System.Math.Abs(s.X - s.Z) > 1e-4)
             throw new InvalidDataException($"Bone {p_Names[p_Joint]} needs positive uniform bind scale.");
-        return (s, q, p);
+
+        return p_Skeleton.Parents[p_Joint] == AnimationBuilder.TrajectoryJoint
+            ? (s, s_ModelTurn * q, Vector3.Transform(p, s_ModelTurn))
+            : (s, q, p);
     }
 
     Instance Rig(NativeSkeleton p_Skeleton, IReadOnlyList<string> p_Names, out float[] p_Rest, out int p_Actor, out int p_Scene)

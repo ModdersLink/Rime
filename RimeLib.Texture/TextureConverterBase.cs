@@ -187,41 +187,32 @@ public abstract class TextureConverterBase : ITextureConverter
 
     public RawTextureData? GetRawTextureData(IResourceObject p_Resource, IEngineMounter p_Mounter)
     {
-        if (p_Resource.GetResourceType() != ResourceType.DxTexture)
-            throw new ArgumentException("This converter only supports DxTexture resources.", nameof(p_Resource));
-
-        var (s_Image, s_FormatName, s_RowAlignment) = ReadHeader(p_Resource);
-
-        if (!p_Mounter.TryGetChunk(s_Image.ChunkId, out var s_Chunk))
-            return null;
-
-        var s_RawData = s_Image.RealignRows(s_Chunk.Whole().ReadAll(), s_RowAlignment, 1);
-
-        var s_Width = s_Image.Width;
-        var s_Height = s_Image.Height;
-
-        byte[]? s_Pixels = s_Image.Format switch
-        {
-            TexturePixelFormat.Dxt1 or TexturePixelFormat.NormalDxt1 => DXTDecoder.DecodeDXT1Texture(s_Width, s_Height, s_RawData, false),
-            TexturePixelFormat.Dxt3 => DXTDecoder.DecodeDXT23Texture(s_Width, s_Height, s_RawData, false),
-            TexturePixelFormat.Dxt5 => DXTDecoder.DecodeDXT45Texture(s_Width, s_Height, s_RawData, false),
-            TexturePixelFormat.Dxt5A => DXTDecoder.DecodeBC4(s_Width, s_Height, s_RawData),
-            TexturePixelFormat.NormalDxn => DXTDecoder.DecodeBC5Texture(s_Width, s_Height, s_RawData, false),
-            TexturePixelFormat.Argb8888 => DXTDecoder.DecodeARGB8888(s_Width, s_Height, s_RawData),
-            TexturePixelFormat.L8 => DXTDecoder.DecodeL8(s_Width, s_Height, s_RawData),
-            _ => null
-        };
-
-        if (s_Pixels == null)
+        if (GetStoredTexture(p_Resource, p_Mounter) is not { } s_Texture)
             return null;
 
         return new RawTextureData
         {
-            Width = s_Width,
-            Height = s_Height,
-            Pixels = s_Pixels,
-            FormatName = s_FormatName
+            Width = s_Texture.Width,
+            Height = s_Texture.Height,
+            Pixels = StoredTexture.Decode(s_Texture.Format, s_Texture.Width, s_Texture.Height, s_Texture.Data)!,
+            FormatName = ReadHeader(p_Resource).FormatName
         };
+    }
+
+    public StoredTexture? GetStoredTexture(IResourceObject p_Resource, IEngineMounter p_Mounter)
+    {
+        if (p_Resource.GetResourceType() != ResourceType.DxTexture)
+            throw new ArgumentException("This converter only supports DxTexture resources.", nameof(p_Resource));
+
+        var (s_Image, _, s_RowAlignment) = ReadHeader(p_Resource);
+
+        if (!StoredTexture.CanDecode(s_Image.Format) || !p_Mounter.TryGetChunk(s_Image.ChunkId, out var s_Chunk))
+            return null;
+
+        // The largest level may be in a chunk that is not mounted
+        var s_Data = s_Image.RealignRows(s_Chunk.Whole().ReadAll(), s_RowAlignment, 1);
+        var s_Size = (int)s_Image.MipSize(0, 1);
+        return s_Data.Length < s_Size ? null : new StoredTexture(s_Image.Format, s_Image.Width, s_Image.Height, s_Image.Options.HasFlag(TextureOptions.SrgbGamma), s_Data[..s_Size]);
     }
 
     private static IChunkVariant GetFullVariant(GUID p_ChunkId, IEngineMounter p_Mounter) =>
@@ -315,7 +306,7 @@ public abstract class TextureConverterBase : ITextureConverter
 
         return p_Image.Format switch
         {
-            TexturePixelFormat.Dxt1 or TexturePixelFormat.NormalDxt1 => s_IsSrgb ? Format.BC1_UNorm_SRgb : Format.BC1_UNorm,
+            TexturePixelFormat.Dxt1 or TexturePixelFormat.Dxt1A or TexturePixelFormat.NormalDxt1 => s_IsSrgb ? Format.BC1_UNorm_SRgb : Format.BC1_UNorm,
             TexturePixelFormat.Dxt3 => s_IsSrgb ? Format.BC2_UNorm_SRgb : Format.BC2_UNorm,
             TexturePixelFormat.Dxt5 or TexturePixelFormat.NormalDxt5 or TexturePixelFormat.NormalDxt5Rga => s_IsSrgb
                 ? Format.BC3_UNorm_SRgb

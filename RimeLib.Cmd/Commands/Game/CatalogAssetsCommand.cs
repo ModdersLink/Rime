@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.IO;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
@@ -5,7 +7,7 @@ using RimeLib.Cmd.Contexts;
 namespace RimeLib.Cmd.Commands.Game
 {
     [CommandDescription("Searches every EBX partition the installed game ships, from an index kept in a cache folder and refreshed in the background. " +
-                        "The request: {cache, search, category, type, offset, limit}, cache being an absolute folder; an empty category lists the high-level categories. " +
+                        "The request: {cache, search, category, type, meshes, offset, limit}, cache being an absolute folder; an empty category lists the high-level categories. " +
                         "Writes catalog.json: {total, items, indexing, error, categories, types, categoryTypes, motionBuilder}, categoryTypes being every category in browser order with its indexed types, and motionBuilder, the number of the builder of weapon motions.")]
     public class CatalogAssetsCommand : JsonCommand<CatalogRequest>
     {
@@ -22,11 +24,12 @@ namespace RimeLib.Cmd.Commands.Game
                 throw new BuildException(BuildError.InvalidInput, "Give a non-negative offset and limit.", Field: p_Request.Offset < 0 ? "offset" : "limit");
 
             return AssetCatalog.For(s_Cache).Query(p_Game.GetMounter(), p_Request.Search ?? "", p_Request.Category ?? "", p_Request.Type ?? "",
-                p_Request.Offset, System.Math.Min(p_Request.Limit, c_MaxLimit));
+                p_Request.Meshes is { Count: > 0 } s_Meshes ? s_Meshes : null, p_Request.Offset, System.Math.Min(p_Request.Limit, c_MaxLimit));
         }
     }
 
     /// <summary>A page of the catalog: the rows that match search, category and type, from offset.</summary>
+    /// <param name="Meshes">The instances of the meshes of an object. Only the object variations that one superbundle has for all of them are listed, with that superbundle as their source.</param>
     public sealed record CatalogRequest(string? Cache = null, string? Search = null, string? Category = null, string? Type = null,
-        int Offset = 0, int Limit = 100);
+        List<Guid>? Meshes = null, int Offset = 0, int Limit = 100);
 }

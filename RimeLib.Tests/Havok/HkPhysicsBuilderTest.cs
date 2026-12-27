@@ -157,6 +157,19 @@ public class HkPhysicsBuilderTest
     }
 
     [Fact]
+    public void GivesEachPartItsMaterialAndTheLastValueTheFlagsOfAll()
+    {
+        HavokAabb s_Box = new(Vector4.Zero, Vector4.One);
+        var s_Physics = HavokPhysicsData.CreateBreakable(HkPhysicsBuilder.Build([Box(hkpPlacement.Identity)]), [s_Box, s_Box, s_Box],
+            [0x200014DE, 0x0900302B, 0x200014DE]);
+
+        Assert.Equal([0, 1, 0], s_Physics.MaterialIndices.Select(p_I => (int)p_I));
+        Assert.Equal([0x200014DEu, 0x0900302Bu, 0x29000000u], s_Physics.MaterialFlagsAndIndices);
+        Assert.Equal((2, 1), (s_Physics.MaterialCountUsed, s_Physics.HighestMaterialIndex));
+        Assert.Equal(4u, s_Physics.PartCount);
+    }
+
+    [Fact]
     public void NestsMoreChildrenThanAListHolds()
     {
         var s_Boxes = Enumerable.Range(0, 600).Select(p_I => Box(hkpPlacement.FromTranslation(new Vector3(p_I * 10, 0, 0)))).ToList();

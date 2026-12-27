@@ -46,12 +46,15 @@ public static class MeshExporter
     }
 
     /// <summary>The geometry of the first LOD. None when the MeshSet has no LOD or that LOD's data is not mounted.</summary>
-    public static MeshLodData? FirstLod(MeshSetModel p_Model, IEngineMounter p_Mounter)
+    public static MeshLodData? FirstLod(MeshSetModel p_Model, IEngineMounter p_Mounter) => Lod(p_Model, p_Mounter, 0);
+
+    /// <summary>The geometry of a LOD. None when the MeshSet has no LOD or that LOD's data is not mounted.</summary>
+    public static MeshLodData? Lod(MeshSetModel p_Model, IEngineMounter p_Mounter, int p_Index)
     {
         if (p_Model.Lods.Count == 0)
             return null;
 
-        var (s_Lods, _) = MeshGeometry.Decode(p_Model with { Lods = [p_Model.Lods[0]] }, _ => MeshBuffers.LodData(p_Mounter, p_Model, 0));
+        var (s_Lods, _) = MeshGeometry.Decode(p_Model with { Lods = [p_Model.Lods[p_Index]] }, _ => MeshBuffers.LodData(p_Mounter, p_Model, p_Index));
         return s_Lods[0].IsMissing ? null : s_Lods[0];
     }
 
@@ -115,6 +118,49 @@ public static class MeshExporter
 
         for (var i = 0; i + 2 < p_Subset.Indices.Length; i += 3)
             s_Primitive.AddTriangle(Vertex(p_Subset.Indices[i]), Vertex(p_Subset.Indices[i + 1]), Vertex(p_Subset.Indices[i + 2]));
+    }
+
+    /// <summary>
+    /// A composite mesh with a node for each of its parts that <paramref name="p_Places"/> has a place for, named part_ and the
+    /// number of the part. The vertices of a part are in its own space.
+    /// </summary>
+    public static ModelRoot ToPartsModel(MeshLodData p_Lod, IReadOnlyDictionary<int, Matrix4x4> p_Places)
+    {
+        var s_Parts = new SortedDictionary<int, MeshBuilder<VertexPositionNormal, VertexTexture1>>();
+
+        foreach (var s_Subset in p_Lod.Subsets.Where(p_Subset => !p_Subset.IsDepthOnly))
+        {
+            if (s_Subset.Primitive != MeshPrimitive.TriangleList)
+                throw new NotSupportedException($"exporting {s_Subset.Primitive} subsets");
+
+            if (s_Subset.BoneIndices is not { } s_Numbers)
+                throw new InvalidDataException($"a subset without part numbers: {s_Subset.MaterialName}");
+
+            var s_Material = new MaterialBuilder(s_Subset.MaterialName).WithMetallicRoughnessShader();
+            var s_Positions = s_Subset.Positions;
+            var s_Normals = s_Subset.Normals;
+            var s_TexCoords = s_Subset.TexCoords(0);
+
+            VertexBuilder<VertexPositionNormal, VertexTexture1, VertexEmpty> Vertex(uint i) =>
+                new(new VertexPositionNormal(s_Positions[i], s_Normals?[i] ?? Vector3.UnitY), new VertexTexture1(s_TexCoords?[i] ?? Vector2.Zero));
+
+            for (var i = 0; i + 2 < s_Subset.Indices.Length; i += 3)
+            {
+                var s_Number = s_Numbers[s_Subset.Indices[i] * 4];
+                if (!p_Places.ContainsKey(s_Number))
+                    continue;
+
+                if (!s_Parts.TryGetValue(s_Number, out var s_Part))
+                    s_Parts[s_Number] = s_Part = new MeshBuilder<VertexPositionNormal, VertexTexture1>($"part_{s_Number}");
+                s_Part.UsePrimitive(s_Material).AddTriangle(Vertex(s_Subset.Indices[i]), Vertex(s_Subset.Indices[i + 1]), Vertex(s_Subset.Indices[i + 2]));
+            }
+        }
+
+        var s_Scene = new SceneBuilder();
+        foreach (var (s_Number, s_Part) in s_Parts)
+            s_Scene.AddRigidMesh(s_Part, new NodeBuilder(s_Part.Name) { LocalTransform = p_Places[s_Number] });
+
+        return s_Scene.ToGltf2();
     }
 
     /// <summary>

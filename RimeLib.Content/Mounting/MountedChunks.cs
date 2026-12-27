@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
@@ -13,5 +14,20 @@ namespace RimeLib.Content.Mounting
         /// <summary>The bytes of a whole mounted chunk, or null when it is not mounted.</summary>
         public static byte[]? ReadChunk(this IEngineMounter p_Mounter, GUID p_Id) =>
             p_Mounter.TryGetChunk(p_Id, out var s_Chunk) ? s_Chunk.Whole().ReadAll() : null;
+
+        /// <summary>
+        /// Mounts the superbundles that hold only chunks (win32/chunks0, win32/xp1chunks). They have data that is not in the
+        /// bundles of a level, such as the ground of Wake Island and the first LODs of soldiers.
+        /// </summary>
+        public static void MountChunkSuperbundles(this IEngineMounter p_Mounter)
+        {
+            var s_Chunks = p_Mounter.GetAvailableSuperbundles()
+                .Where(p_Name => p_Name.Split('/')[^1].Contains("chunks", StringComparison.OrdinalIgnoreCase))
+                .Except(p_Mounter.GetMountedSuperbundles(), StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            foreach (var s_Name in s_Chunks)
+                p_Mounter.MountSuperbundle(s_Name, false).GetAwaiter().GetResult();
+        }
     }
 }

@@ -54,6 +54,7 @@ public static class MeshBuilder
 
         var s_Faces = new List<Face>();
         var s_PartBounds = new List<Vector4>();
+        var s_KeptPoints = (p_Input.Kept ?? []).SelectMany(p_Kept => p_Kept.Points).ToLookup(p_Point => p_Point.Part, p_Point => p_Point.Point);
         for (var p = 0; p < p_Input.Parts.Count; p++)
         {
             var s_Part = p_Input.Parts[p];
@@ -62,20 +63,10 @@ public static class MeshBuilder
 
             if (s_Composite)
             {
-                var s_Lower = new Vector3(float.MaxValue);
-                var s_Upper = new Vector3(float.MinValue);
-                for (var i = 0; i < s_Part.Positions.Length / 3; i++)
-                {
-                    var s_Point = Point(s_Part.Positions, i);
-                    s_Lower = Vector3.Min(s_Lower, s_Point);
-                    s_Upper = Vector3.Max(s_Upper, s_Point);
-                }
-
-                // A LOD can lack a part that others have.
-                if (s_Part.Positions.Length == 0)
-                    (s_Lower, s_Upper) = (Vector3.Zero, Vector3.Zero);
-                s_PartBounds.Add(new Vector4(s_Lower, 0));
-                s_PartBounds.Add(new Vector4(s_Upper, 0));
+                var s_Points = Enumerable.Range(0, s_Part.Positions.Length / 3).Select(i => Point(s_Part.Positions, i))
+                    .Concat(s_KeptPoints[p]).DefaultIfEmpty().ToList();
+                s_PartBounds.Add(new Vector4(s_Points.Aggregate(Vector3.Min), 0));
+                s_PartBounds.Add(new Vector4(s_Points.Aggregate(Vector3.Max), 0));
             }
 
             for (var i = 0; i < s_Part.Slots.Length; i++)
@@ -89,6 +80,13 @@ public static class MeshBuilder
         var s_PartMasks = new List<byte>();
         var s_Min = new Vector3(float.MaxValue);
         var s_Max = new Vector3(float.MinValue);
+        void Enclose(int p_Part, Vector3 p_Point)
+        {
+            var s_InModel = p_Input.Places is { } s_Places ? Vector3.Transform(p_Point, s_Places[p_Part]) : p_Point;
+            s_Min = Vector3.Min(s_Min, s_InModel);
+            s_Max = Vector3.Max(s_Max, s_InModel);
+        }
+
         var s_Subsets = new List<MeshSubsetModel>();
         var s_Geometry = new List<MeshSubsetData>();
         foreach (var s_Draw in Draws(s_Faces, p_Input, s_MaxPaletteBones))
@@ -128,8 +126,7 @@ public static class MeshBuilder
                 {
                     var s_Index = s_Part.Indices[i];
                     var s_Position = Point(s_Part.Positions, s_Index);
-                    s_Min = Vector3.Min(s_Min, s_Position);
-                    s_Max = Vector3.Max(s_Max, s_Position);
+                    Enclose(s_PartIndex, s_Position);
                     s_Vertices.Add(s_Part, s_Index, s_Draw.Palette, s_Composite ? s_PartIndex : -1, p_Input.Joints, s_Position, s_Du, s_Dv);
                 }
             }
@@ -145,7 +142,7 @@ public static class MeshBuilder
                 MaterialName = p_Input.SlotNames[s_Draw.Slot],
                 PrimitiveCount = (uint)s_Draw.Faces.Count,
                 VertexStride = s_Format.Stride,
-                BonesPerVertex = s_Skinned ? (byte)4 : (byte)0,
+                BonesPerVertex = s_Skinned ? (byte)4 : p_Input.Places != null ? (byte)1 : (byte)0,
                 BoneCount = checked((byte)(s_Palette?.Length ?? 0)),
                 BoneIndices = s_Palette,
                 TexCoordRatios = [s_Ratio, s_Ratio, 1, 1, 1, 1],
@@ -183,6 +180,31 @@ public static class MeshBuilder
             s_Geometry.Add(s_Depth);
         }
 
+        // Opaque and z-only, or transparent. Shadow maps draw only the z-only category.
+        List<byte>[] s_Categories = [[.. s_Solid], [.. s_Clear], [], [.. s_Shadow]];
+        foreach (var s_Kept in p_Input.Kept ?? [])
+        {
+            foreach (var s_Category in s_Kept.Categories)
+                s_Categories[s_Category].Add(checked((byte)s_Subsets.Count));
+
+            var s_Mask = new byte[s_MaskSize];
+            foreach (var (s_Part, s_Point) in s_Kept.Points)
+            {
+                s_Mask[s_Part / 8] |= (byte)(1 << (s_Part % 8));
+                Enclose(s_Part, s_Point);
+            }
+
+            s_PartMasks.AddRange(s_Mask);
+            s_Subsets.Add(s_Kept.Layout with
+            {
+                MaterialIndex = s_Kept.Geometry.MaterialIndex,
+                PrimitiveCount = (uint)s_Kept.Geometry.Indices.Length / 3,
+                BoneCount = checked((byte)s_Parts!.Length),
+                BoneIndices = s_Parts
+            });
+            s_Geometry.Add(s_Kept.Geometry);
+        }
+
         var s_Bones = s_Skinned
             ? s_Subsets.SelectMany(p_Subset => p_Subset.BoneIndices!).Distinct().Order().Select(i => (uint)i).ToArray()
             : [];
@@ -194,7 +216,7 @@ public static class MeshBuilder
             Bones = s_Bones,
             BoneShortNames = s_Bones.Select(i => RimeLib.Frostbite.Utils.HashQuickLowerCase(p_Input.Joints!.Names[(int)i])).ToArray(),
             PartBoundingBoxes = s_PartBounds.ToArray(),
-            PartTransforms = Enumerable.Repeat(Matrix4x4.Identity with { M44 = 0 }, s_PartBounds.Count / 2).ToArray(),
+            PartTransforms = (p_Input.Places ?? Enumerable.Repeat(Matrix4x4.Identity, s_PartBounds.Count / 2)).Select(p_Place => p_Place with { M44 = 0 }).ToArray(),
             SubsetPartIndices = s_PartMasks.ToArray(),
             Name = s_LodName,
             ShortName = s_LodName.Split('/')[^1],
@@ -203,12 +225,12 @@ public static class MeshBuilder
             Flags = MeshFlags.IsBaseLod,
             IndexSize = s_Geometry.Max(p_Subset => p_Subset.VertexCount) <= 65536 ? 2 : 4,
             Subsets = s_Subsets,
-            // Opaque and z-only, or transparent. Shadow maps draw only the z-only category.
-            CategorySubsetIndices = [s_Solid, s_Clear, [], s_Shadow]
+            CategorySubsetIndices = s_Categories.Select(p_Category => p_Category.ToArray()).ToArray()
         }, s_Geometry);
         return new MeshSetModel
         {
             Kind = s_Kind,
+            Flags = p_Input.Places != null ? MeshFlags.MovablePartsEnable : 0,
             Name = s_Name,
             ShortName = s_Name.Split('/')[^1],
             NameHash = RimeLib.Frostbite.Utils.HashQuickLowerCase(s_Name),

@@ -13,9 +13,10 @@ namespace RimeLib.Toolkit.Authoring;
 /// Texture is the slot's image as Blender sends it, an embedded PNG data URI. Expression is the slot's typed material
 /// graph. Without one, the slot's color multiplies its texture, or is the color alone. A document can also have the
 /// slot's material (the key of the Blender material, when Id is the slot's own), textureError in place of an image that
-/// Blender could not export, and lastTexture. <see cref="AssetEditor"/> reads those.
+/// Blender could not export, and lastTexture. <see cref="AssetEditor"/> reads those. Heat is for build_vehicle_model.
 /// </summary>
-public sealed record AssetMaterial(string Id, string Name, float[] Color, string? Texture = null, MaterialExpression? Expression = null);
+public sealed record AssetMaterial(string Id, string Name, float[] Color, string? Texture = null, MaterialExpression? Expression = null,
+    float? Heat = null);
 
 /// <summary>
 /// The level, mode and bundles of the mounted game the asset is built for. Overrides are named choices:
@@ -25,6 +26,19 @@ public sealed record AssetTarget(string Level, string? Mode, string[] Bundles, D
     string[]? Superbundles = null)
 {
     public string? Override(string p_Key) => Overrides?.GetValueOrDefault(p_Key);
+}
+
+/// <summary>What a part is made of, which decides what breaks it and what a hit on it looks and sounds like.</summary>
+public enum MadeOf
+{
+    Concrete,
+    Stone,
+    Metal,
+    Wood,
+    Glass,
+    Plastic,
+    Cloth,
+    Cardboard,
 }
 
 /// <summary>
@@ -46,21 +60,48 @@ public sealed record AssetDocument(string Id, string Name, MeshPart[] Parts, Ass
     [JsonIgnore]
     public IReadOnlyList<bool> Fixed { get; init; } = [];
 
+    /// <summary>What each part is made of, in the order of the parts.</summary>
+    [JsonIgnore]
+    public IReadOnlyList<MadeOf> MadeOf { get; init; } = [];
+
     /// <summary>The picture in a sight, see <see cref="WeaponModelUse.Reticle"/>.</summary>
     [JsonIgnore]
     public bool IsReticle { get; init; }
 
+    /// <summary>A factor on the color of every material.</summary>
+    [JsonIgnore]
+    public float Brightness { get; init; } = 1;
+
+    /// <summary>The axis of the textures that runs with a track, see <see cref="PrivateSurface"/>.</summary>
+    [JsonIgnore]
+    public TextureAxis? RunningAxis { get; init; }
+
+    /// <summary>
+    /// The game's bundles that each have what the asset refers to, when the level's own does not. The bundle of a game mode
+    /// loads into a compartment of its own, and only what loads into the same one finds its partitions.
+    /// </summary>
+    [JsonIgnore]
+    public IReadOnlyList<string> Beside { get; init; } = [];
+
     /// <summary>An asset with support connections is a connected breakable model.</summary>
     [JsonIgnore]
     public bool Breakable => Connections.Count > 0;
+
+    /// <summary>
+    /// If the collision that does not follow bones is made of more than one material. A part of the physics has one material,
+    /// and a bullet leaves a hole only when the mesh has a part with the same number. So all three get the parts of the asset.
+    /// </summary>
+    [JsonIgnore]
+    public bool HasMixedCollision => !Breakable &&
+        Parts.Zip(MadeOf).Where(p_P => Colliders.Any(p_C => p_C.Bone == null && p_C.Part == p_P.First.Id)).DistinctBy(p_P => p_P.Second).Count() > 1;
 
     static readonly JsonSerializerOptions s_NumberOptions = new(JsonSerializerOptions.Web)
     {
         Converters = { new NumberArrayJsonConverter<float>(), new NumberArrayJsonConverter<int>() }
     };
 
-    static readonly string[] s_PartFields = ["id", "name", "fixed", "positions", "normals", "uv", "indices", "slots", "joints", "weights"];
-    static readonly string[] s_MaterialFields = ["id", "name", "color", "texture", "expression", "material", "textureError", "lastTexture"];
+    static readonly string[] s_PartFields = ["id", "name", "fixed", "madeOf", "positions", "normals", "uv", "indices", "slots", "joints", "weights"];
+    static readonly string[] s_MaterialFields = ["id", "name", "color", "texture", "expression", "material", "textureError", "lastTexture", "heat"];
     static readonly string[] s_ExpressionFields = ["nodes", "links", "output"];
     static readonly string[] s_ExpressionNodeFields = ["id", "op", "value", "texture", "code", "components"];
     static readonly string[] s_ExpressionLinkFields = ["id", "from", "output", "to", "input"];
@@ -219,7 +260,8 @@ public sealed record AssetDocument(string Id, string Name, MeshPart[] Parts, Ass
             Clips = s_Document.Clips ?? [],
             Unsupported = s_Unsupported,
             Connections = LoadConnections(s_Root["connections"]),
-            Fixed = LoadFixed((JsonArray)s_Root["parts"]!)
+            Fixed = LoadFixed((JsonArray)s_Root["parts"]!),
+            MadeOf = LoadMadeOf((JsonArray)s_Root["parts"]!)
         };
     }
 
@@ -296,4 +338,19 @@ public sealed record AssetDocument(string Id, string Name, MeshPart[] Parts, Ass
         _ => throw new BuildException(BuildError.InvalidInput, $"The fixed flag of part {p_Part["id"]} must be true or false.",
             Field: $"parts/{(p_Part["id"] as JsonValue)?.ToString() ?? i.ToString()}/fixed")
     }).ToList();
+
+    static List<MadeOf> LoadMadeOf(JsonArray p_Parts)
+    {
+        var s_Names = Enum.GetValues<MadeOf>().ToDictionary(p_Value => p_Value.ToString().ToLowerInvariant());
+        return p_Parts.Select(p_Part =>
+        {
+            if (p_Part?["madeOf"] is not { } s_Name)
+                return Authoring.MadeOf.Concrete;
+
+            return s_Names.TryGetValue(s_Name.ToString(), out var s_MadeOf)
+                ? s_MadeOf
+                : throw new BuildException(BuildError.InvalidInput,
+                    $"Part {p_Part["name"] ?? p_Part["id"]} is made of {s_Name}. Choose {string.Join(", ", s_Names.Keys)}.", Field: $"parts/{p_Part["id"]}/madeOf");
+        }).ToList();
+    }
 }

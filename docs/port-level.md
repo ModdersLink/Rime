@@ -60,7 +60,7 @@ With the argument `Catalog`, such as `D:/maps/maps.cat`, the superbundles only r
 - The same level from the same game files gives the same superbundles and the same payloads, on every computer and whatever the catalog already has. Only the places of the payloads in the `.cas` files depend on that.
 - Superbundles that name a payload the catalog lacks do not load, so do not replace the catalog by an older one.
 - For a BF4 level, 3 to 5 MB are left in the superbundles, and 1.0 to 2.0 GB go into an empty catalog. A level that joins others adds 0.5 to 0.9 GB, as they share the rest: Siege of Shanghai, Dawnbreaker, Operation Locker, Zavod 311 and Rogue Transmission take 4.6 GB together. All 33 levels would need about 30 GB (offline, an estimate).
-- Without a catalog, Siege of Shanghai is 1,969 MB in 11 superbundles and Operation Locker 1,372 MB in 7 (offline).
+- Without a catalog, Siege of Shanghai is 1,969 MB in 11 superbundles and Operation Locker 1,372 MB in 7 (offline). Builds since then leave out the textures of looks that the level never shows, 13 MB for Operation Locker.
 - Files that a merge writes have up to 1,000 MB each, not 200.
 - The catalog is not in the folder of the mod. To copy a level to another computer, copy the `.cat` file and all its `.cas` files along, and not while a run writes.
 

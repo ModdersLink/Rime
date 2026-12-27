@@ -49,10 +49,7 @@ public class LevelWorld : ILevelWorld
             var s_Object = Placement(s_Placement, s_Field);
             s_Object.InstanceId = new DataContainerId.Guid(s_ObjectGuid);
             if (s_Placement.Variation != 0)
-            {
-                var s_Variation = p_Variation(s_Placement.Variation);
-                s_Object.ObjectVariation = new CtrRef<ObjectVariation>(s_Variation.PartitionGuid, s_Variation.PrimaryInstance.InstanceId);
-            }
+                s_Object.ObjectVariation = Reference(p_Variation(s_Placement.Variation));
 
             s_Partition.AddInstance(s_Object);
             s_Part.Objects.Add(new CtrRef<GameObjectData>(s_PartitionGuid, s_ObjectGuid));
@@ -62,26 +59,30 @@ public class LevelWorld : ILevelWorld
         return (s_Partition, new LevelWorldReport(new Guid(s_PartitionGuid.Id), s_Parts, s_Objects));
     }
 
-    public DatabasePartitionBase ObjectRoot(string p_Name, IReadOnlyList<DatabasePartitionBase> p_Blueprints)
+    public DatabasePartitionBase ObjectRoot(string p_Name, IEnumerable<(DatabasePartitionBase Blueprint, DatabasePartitionBase? Variation)> p_Objects)
     {
         var s_Partition = new DatabasePartition { Name = p_Name, PartitionGuid = Derive(p_Name), PrimaryInstanceGuid = Derive(p_Name + "/root") };
         var s_Root = new SubWorldData { InstanceId = new DataContainerId.Guid(s_Partition.PrimaryInstanceGuid), Name = p_Name };
         s_Partition.AddInstance(s_Root);
 
-        foreach (var s_Blueprint in p_Blueprints)
+        foreach (var (s_Blueprint, s_Variation) in p_Objects)
         {
             var s_Object = new ReferenceObjectData
             {
-                InstanceId = new DataContainerId.Guid(Derive(p_Name + "/" + s_Blueprint.Name)),
+                InstanceId = new DataContainerId.Guid(Derive(p_Name + "/" + s_Blueprint.Name + s_Variation?.Name)),
                 Blueprint = new CtrRef<fb.Blueprint>(s_Blueprint.PartitionGuid, s_Blueprint.PrimaryInstance.InstanceId),
                 BlueprintTransform = LevelComposer.Identity()
             };
+            if (s_Variation != null)
+                s_Object.ObjectVariation = Reference(s_Variation);
             s_Root.Objects.Add(new CtrRef<GameObjectData>(s_Partition.PartitionGuid, s_Object.InstanceId));
             s_Partition.AddInstance(s_Object);
         }
 
         return s_Partition;
     }
+
+    static CtrRef<ObjectVariation> Reference(DatabasePartitionBase p_Variation) => new(p_Variation.PartitionGuid, p_Variation.PrimaryInstance.InstanceId);
 
     static ReferenceObjectData Placement(LevelPlacement p_Placement, string p_Field)
     {
@@ -150,7 +151,7 @@ public class LevelWorld : ILevelWorld
         new() { x = (float)p_Values[p_Start], y = (float)p_Values[p_Start + 1], z = (float)p_Values[p_Start + 2] };
 
     /// <summary>MapEditor's EbxEdits.DeriveGuid: four hashes of the seed, formatted as a name-based guid.</summary>
-    static GUID Derive(string p_Seed)
+    internal static GUID Derive(string p_Seed)
     {
         var s_A = Hash(p_Seed, 5381);
         var s_B = Hash(p_Seed + "|b", 2166136261);

@@ -42,6 +42,62 @@ list_games
 
 **Before leaving a builder**, finish any work you want to keep. Neither `exit` nor `select_target` runs `build`.
 
+## Bake the indirect light of a level
+
+The light baker calculates how the sun, the sky and the lamps of a Battlefield 3 level light its surroundings, also where a wall or a lamp breaks. Three steps make a mod with this light. Each step reads only the files of the step before, so an exported level can be baked again without the game.
+
+1. Write the level into a folder of its own, with all of its game modes:
+
+   ```text
+   mount_game "/games/Battlefield 3" Frostbite2_0
+   select_game 1
+   export_light_scene levels/mp_001/mp_001 ./scene
+   exit
+   ```
+
+   The command mounts the superbundles that the level needs.
+
+2. Bake it with the program `LightBaker` from `Utils/LightBaker`. On a GeForce RTX 5090, which has ray tracing by Vulkan, this took 16 seconds for Donya Fortress and 93 seconds for Grand Bazaar, without the game modes:
+
+   ```text
+   LightBaker ./scene/mp_001.scene ./light
+   ```
+
+   It takes the first such card. If there is none, it takes a card without ray tracing that has its own memory, which takes about three times as long. `device=TEXT` chooses the card with TEXT in its name, also one that shares the memory of the processor. Without a card the processor does the work. With 16 threads that took 28 times as long for Donya Fortress.
+
+3. Pack the result into a mod, back in Rime:
+
+   ```text
+   build_light_grid levels/mp_001/mp_001 ./light ./mods/light_mp_001
+   ```
+
+   A number at the end multiplies the light of the sky, the sun and the lamps. Without one it is 1. These numbers make the baked light of a stock map as bright as the light that the map was made with:
+
+   | Map | Strength |
+   | --- | --- |
+   | Donya Fortress (`xp2_palace`) | 1.13 |
+   | Grand Bazaar (`mp_001`) | 1.25 |
+   | Operation Firestorm (`mp_012`) | 1.39 |
+   | Caspian Border (`mp_007`) | 1.43 |
+   | Seine Crossing (`mp_011`) | 1.6 |
+   | Noshahr Canals (`mp_017`) | 1.8 |
+
+   To change it later without a new pack, change the numbers of `LightGrid:SetStrength(sky, sun, lamps)` in `ext/Client/__init__.lua` of the mod. Light that the editor of VU baked has the strength 1. There it is the number `strength` of `light` in `ext/Shared/__init__.lua` of the built mod, and the next bake writes 1 again.
+
+To build the baker for a computer without .NET, run `dotnet publish Utils/LightBaker -c Release -r win-x64 --self-contained true -o ./LightBaker`, or with `linux-x64`. The folder holds all that it needs but the driver of the graphics card. Windows also needs the Microsoft Visual C++ Redistributable (x64).
+
+Add the mod to the server beside the others. It loads the light with the level and changes nothing else. The [light grid](formats/light-grid.md) format describes the files.
+
+**A map of the editor** and a stock level that a project of the editor changes go the same way. Build the project first, then give the folder of the built mod. The second value is the level of detail, 1 is the usual one:
+
+```text
+export_light_scene levels/mymap/mymap ./scene 1 ./mods/MyMap
+```
+
+The scenes have the ground, the placed objects and the changed objects and values of the project. Of a stock level, only the game mode of the project gets a scene. The command says which changes it leaves out, and writes how many they are into `notes.txt` beside the scenes. A surface whose material the project changes keeps its old colour in the scene. The files of the mod stay mounted, so start Rime again before you export another project or the stock level.
+
+Bake again after each change of buildings, ground, lamps or sun.
+
 ## Reading the signatures
 
 A command signature links to its implementation. The [argument parser](../RimeLib.Cmd/CommandUtils.cs) reads values in order. For example, `mount_game <path> <engine> [auto_mount=false]` requires the path and engine. To mount all content, add `true` as the third value.
@@ -108,7 +164,7 @@ Leave this context without building. In Base, end the session.
 
 **The three games last used stay mounted.** They are the targets last selected and the whole game that `create_level` reads. Selecting another target drops the oldest of them before Rime attempts the new mount. Every `select_target` leaves any unfinished build. See [JSON requests](#json-requests-over-standard-input) for a complete example.
 
-Enter Mounted game and mount the shared superbundles, level and requested bundles.
+Enter Mounted game and mount the shared superbundles, level, requested bundles and all superbundles with chunks.
 
 - `target` (text). Inline JSON object.
 
@@ -187,6 +243,18 @@ Write a separate `.sb` and `.toc` for a level. Rime reads the installed game fil
 - `cas` (boolean). Write a CAS superbundle (refers to the game's CAS data) rather than non-CAS (everything inline).
 - `patches` (text). List `.rimepatch` files in load order, separated by `;`. Omit this argument for the shipped level.
 
+#### [`build_light_grid <level_partition> <tables> <mod> [strength=1] [superbundle]`](../RimeLib.Cmd/Commands/Base/BuildLightGridCommand.cs)
+
+Pack the tables that the light baker made for a level into a mod, which loads them with the level. See [Bake the indirect light of a level](#bake-the-indirect-light-of-a-level).
+
+- `level_partition` (text). The path to the level partition.
+- `tables` (directory). The output folder of the light baker.
+- `mod` (directory). The folder of the mod.
+- `strength` (float). A factor for the light of the sky, the sun and the lamps. [Bake the indirect light of a level](#bake-the-indirect-light-of-a-level) has the numbers for some stock maps.
+- `superbundle` (text). The name of the superbundle. Without one it is `lightgrid_LEVEL`. Two mods for one map need different names.
+
+The file `light.json` in the folder of the mod has the level, the names of the superbundle and its bundle, and the strength.
+
 ### Merge a catalog
 
 #### [`merge_catalog <catalog> [limit=0]`](../RimeLib.Cmd/Commands/Base/MergeCatalogCommand.cs)
@@ -214,7 +282,7 @@ Write TypeScript declarations for `inspect_shader`, `generate_surface`, `inspect
 
 Mount a superbundle before mounting its bundles. `list_bundles` shows available bundles. Only `list_mounted_bundles` confirms which ones you have mounted.
 
-Command availability depends on loaded engine assemblies. Compared with FB2, Frostbite 2013.2 (Battlefield 4, BF4) omits `dump_level_meshes`, `dump_level_placements`, `export_terrain_heightmap`, `export_terrain_layer` and `preview_terrain_heightmap`. Frostbite 2014.4 can list raw content but lacks the asset codecs. Even a registered command can fail if the required implementation or data is missing.
+Command availability depends on loaded engine assemblies. Compared with FB2, Frostbite 2013.2 (Battlefield 4, BF4) omits `dump_level_meshes`, `dump_level_placements`, `export_light_scene`, `export_terrain_heightmap`, `export_terrain_layer` and `preview_terrain_heightmap`. Frostbite 2014.4 can list raw content but lacks the asset codecs. Even a registered command can fail if the required implementation or data is missing.
 
 Commands with `<input> <output>` read a JSON request **file** and write to an output **directory**. See [asset requests](asset-requests.md) and the [JSON command implementation](../RimeLib.Cmd/JsonCommand.cs).
 
@@ -567,7 +635,7 @@ Fit every mounted texture to the target formats and streaming groups. Write and 
 
 #### [`catalog_assets <input> <output>`](../RimeLib.Cmd/Commands/Game/CatalogAssetsCommand.cs)
 
-Search the installed partition index. Supply an absolute cache folder. Optional fields are `search`, `category`, `type`, `offset` (default 0) and `limit` (default 100). Both numbers must be nonnegative. Rime caps `limit` at 500. An empty category selects assets from the high-level categories. Read `catalog.json` for results and indexing status. `motionBuilder` is the number of the builder of weapon motions, as `build_weapon_motions` writes it.
+Search the installed partition index. Supply an absolute cache folder. Optional fields are `search`, `category`, `type`, `offset` (default 0) and `limit` (default 100). Both numbers must be nonnegative. Rime caps `limit` at 500. An empty category selects assets from the high-level categories. The textures that the ground of a level shows are in `Ground textures`, the other ones in `Textures`. With `meshes`, the instances of the meshes of an object, the list has only the object variations that one superbundle has for all of them, and `source` is that superbundle. `category` does not count then. Read `catalog.json` for results and indexing status. A vehicle has `vehicle` with its `icon` on the map, which says what kind it is, and the `identifier` of its name in the menus. `motionBuilder` is the number of the builder of weapon motions, as `build_weapon_motions` writes it.
 
 - `input` (file). JSON request.
 - `output` (directory). Destination for results.
@@ -588,14 +656,37 @@ Build and verify an FB2 asset superbundle. Pass a request file whose `asset` nam
 
 #### [`build_weapon_model <input> <output>`](../RimeLib.Cmd/Commands/Game/BuildWeaponModelCommand.cs)
 
-Build the mesh and materials of an asset for the records of an FB2 weapon or projectile, without a blueprint. The request is that of `build_asset` with `model`: an `id` of letters, digits and dashes that names this build, and a `use`. `Held` binds the bones to the joints of the weapon skeleton by name, and geometry without weights follows `Wep_Root`. `Projectile` makes a rigid mesh. `Attachment` is a part for a weapon: when only `Wep_Root` moves it, the mesh is rigid in the space of the document, and `place` gives the document's origin relative to `Wep_Root` as left, up, forward and trans. When another joint moves a part of it, it is bound as with `Held` and `place` is null. `Reticle` is the picture in a sight: a rigid mesh that is see-through and glows in the color of its material, where the brightness of the picture is how solid it is. A level keeps the builds it loaded, so give every build its own `id`. Rime writes `build.json`, whose `weaponModel` has the `bundle`, the `mesh` reference, the used `joints` and `place`.
+Build the mesh and materials of an asset for the records of an FB2 weapon or projectile, without a blueprint. The request is that of `build_asset` with `model`: an `id` of letters, digits and dashes that names this build, and a `use`. `Held` binds the bones to the joints of the weapon skeleton by name, and geometry without weights follows `Wep_Root`. `Projectile` makes a rigid mesh. `Attachment` is a part for a weapon: when only `Wep_Root` moves it, the mesh is rigid in the space of the document, and `place` gives the document's origin relative to `Wep_Root` as left, up, forward and trans. When another joint moves a part of it, it is bound as with `Held` and `place` is null. `Reticle` is the picture in a sight: a rigid mesh that is see-through and glows in the color of its material, where the brightness of the picture is how solid it is. Rime compiles its shader programs itself, so the output has none of the game's. The scopes of the game have their reticle in the model for aiming. To replace it, give the partition of that model as `scope`. The output then also has the [model without its reticle](formats/shaders-and-materials.md#take-the-reticle-out-of-a-scope), and the game must load it after the bundle that has the scope. A level keeps the builds it loaded, so give every build its own `id`. Rime writes `build.json`, whose `weaponModel` has the `bundle`, the `mesh` reference, the used `joints`, `place` and `scope`, the reference to the model without a reticle. `scope` is null when the model of the game shows none.
+
+- `input` (file). JSON request.
+- `output` (directory). Destination for results.
+
+#### [`build_vehicle_model <input> <output>`](../RimeLib.Cmd/Commands/Game/BuildVehicleModelCommand.cs)
+
+Build the mesh with moving parts, the materials and the physics of an asset for the records of an FB2 vehicle or its wreck, without a blueprint. The request is that of `build_asset` with `vehicle`:
+
+| Member | Meaning |
+| --- | --- |
+| `id` | Letters, digits and dashes that name this build. A level keeps the builds it loaded, so give every build its own |
+| `base` | The partition of the stock vehicle, or of its wreck. The model keeps its part numbers, the physical materials of its parts and a copy of its level of detail group |
+| `use` | `Vehicle` (the default) for a vehicle or a wreck. `Inside` for what the people inside see in first person in place of the vehicle: the same parts without physics. `Track` for one track that runs around its wheels |
+| `isBurnt` | Makes every material darker, for a wreck from the same objects |
+| `parts` | The parts that are drawn. A part of the base that is not here is invisible |
+| `hitOnly` | Objects of the parts that another model draws, such as a track. Bullets still hit them here |
+| `track` | Only for `Track`: how many `joints` the skeleton of the stock track has, and its `wheels` |
+
+A part has a `number`, which the health states of the vehicle's components call `PartIndex`, and `objects`, the ids of the document's parts that it draws. `origin` is the point of the document that becomes the origin of the part. `place` is where its component stands in the vehicle as left, up, forward and trans, and is only needed when that is not `origin` without a turn. `isTurned` turns the objects by a half around the up axis, for a wheel that is used on both sides. A number above those of the base takes its physical material from the base part `materialOf`. A part with `isKept` has a `place` and no `objects`: it looks as the part `materialOf` of the stock vehicle, with the stock materials, and bullets hit it there. The game draws the numbers 0 to 59.
+
+A `Track` is the skinned mesh of a track component (`TrackComponentData`). It has one part, whose `place` is that of the component. Rime takes only the triangles on the side of the part's `origin`, so one object can have the tracks of both sides. A wheel has a `joint`, the index of its bone in the skeleton, a `place` where it rests in the space of the track, and `rest`, the height of the bone. The game moves the bone by how far the wheel is above `rest`. The part of the track below the middle of the wheels follows the two wheels beside it, and the rest stays. The game tells the material how far the track has run, from 0 to 1. The textures repeat along the axis (U or V) that goes along the track, and Rime calculates `turns` from the coordinates: how many times the picture passes for each metre that the vehicle drives forward. It is below zero when the coordinates run against the links, and 0 when they do not go around the track. `ScrollFactor` of the component is `turns` multiplied by the radius of the wheels.
+
+The document's colliders on the objects are what the vehicle drives and collides with. They must be solid, so shapes of triangles are left out. Bullets hit the triangles of the parts. Rime writes `build.json`, whose `vehicleModel` has the `bundle`, the `mesh` reference, the `physics` reference to a HavokAsset (null for `Inside`), the `inside` reference to the blueprint of an inside view (null for `Vehicle`), the number of `parts`, and `turns` of a track (null for the others). The game modes of a level load into compartments of their own, and a bundle finds what it refers to only in its own compartment and in that of the level. So when only game modes have the vehicle, the bundle is named `beside_<hashes>_<id>`, with the hash (`HashQuick`) of the lowercase name, without `win32/`, of each bundle of the level that has the vehicle. Load it into the compartment of one of these.
 
 - `input` (file). JSON request.
 - `output` (directory). Destination for results.
 
 #### [`build_level_bundle <input> <output>`](../RimeLib.Cmd/Commands/Game/BuildLevelBundleCommand.cs)
 
-Build `superbundle` from an optional `partitions` file and `world.placements`. A `terrain` request with nonempty `edits.strokes` adds `<superbundle>_terrain`. `images` ({`name`, `file`, optional `label` for error messages} of PNG files) adds `<superbundle>_menu` with the interface textures `name`, `name_small` and `name_unlock`. `bundles` lists the `.sb` files of finished superbundles with one bundle each, such as weapon models. Their contents go into the bundle of `superbundle`. Each needs its `.toc` beside it. Imported textures with the same contents become one texture there, and textures that an older Rime wrote without compression are compressed. Writes `build_level_bundle.json` beside the request.
+Build `superbundle` from an optional `partitions` file and `world.placements`. A `terrain` request with nonempty `edits.strokes` adds `<superbundle>_terrain`. `images` ({`name`, `file`, optional `label` for error messages} of PNG files) adds `<superbundle>_menu` with the interface textures `name`, `name_small` and `name_unlock`. `bundles` lists the `.sb` files of finished superbundles, such as weapon models. Each needs its `.toc` beside it. The bundle with the name of its superbundle goes into the bundle of `superbundle`, and others, such as the poses of a soldier in a seat, stay apart. Imported textures with the same contents become one texture there, and textures that an older Rime wrote without compression are compressed. `world.mode` holds what refers to content that only a game mode of the level has: its own `placements`, the names of `partitions` and the indices of `bundles`, from 0. It goes into the bundle `<superbundle>_mode`, which a mod loads together with the bundle of the game mode, and the ids of its objects are in `world.mode` of the report. Writes `build_level_bundle.json` beside the request.
 
 - `input` (file). JSON request.
 - `output` (directory). Destination for results.
@@ -613,7 +704,17 @@ Make a level from nothing, with flat ground, light and game modes, in superbundl
 
 Execution needs the FB2 `ILevelWorld`.
 
-Copy objects of the game with all that they need into a superbundle with one bundle, `name`, which a level loads while it runs. Each of `objects` has `blueprint`, the partition of the object, and `source`, a superbundle that has it. What several objects need is in the bundle once. Identifiers stay the same, so content that the level holds already is used from there. The mesh variation database takes the plain look of each mesh, or all looks when the game has no plain one. The shader database leaves out the engine's own shaders. Objects from the superbundles of the expansions can be large, because those hold the data itself. The network registry is in the partition `name`. Rime writes `build.json` with the `files`, their size in `bytes` and the `blueprints` that a level can place once it has the bundle.
+Copy objects of the game with all that they need into a superbundle with one bundle, `name`, which a level loads while it runs. Each of `objects` has `blueprint`, the partition of the object, and `source`, a superbundle that has it. What several objects need is in the bundle once. Identifiers stay the same, so content that the level holds already is used from there. The mesh variation database takes the plain look of each mesh, or all looks when the game has no plain one. The shader database leaves out the engine's own shaders. Objects from the superbundles of the expansions can be large, because those hold the data itself. An object can also have `variation`, the partition of an object variation. `source` must have both. The bundle then has that variation of the object in place of the plain one. The registry has the variation and not the object, because the level has registered that. The network registry is in the partition `name`. Rime writes `build.json` with the `files`, their size in `bytes`, the `blueprints` that a level can place once it has the bundle, and all its `partitions`.
+
+With `picture` in place of `objects`, the bundle holds one texture for the ground: `picture` has the `id` of its partition, its `name`, which ends in `_n` for a normal map, and `file`, a PNG or a compressed DDS with mip levels in `folder`.
+
+With `border` in place of `objects`, the bundle holds the picture with which the minimap shows the outside of a combat area: `border` has the `id` and the `name` of the asset for `UICombatAreaEntityData`, the `corners` [x, z] of the area, and the `center` [x, z] and `size` of the minimap in meters.
+
+With `minimap` in place of `objects`, the bundle holds the three pictures of a level's minimap: the photo, the houses, and the roads with the water. `minimap` has the `id` and the `name` of the pictures, the `size` in metres of the square that they show, `ground`, and `photos` or `picture`. `ground` is a file with a square of cells from north to south, each row from west to east. A cell has three bytes: what is there (0 nothing, 1 ground, 2 road, 3 water, 4 object), and its height in tenths of a metre as an Int16. `photos` are files with PNG pictures in base 64 that together fill the square, and `picture` is one PNG or DDS file. The files are in `folder`. `build.json` has the references to the pictures and `preview`, a small PNG in base 64.
+
+With `waterLook` in place of `objects`, the bundle holds a look for water: a copy of `surface`, a surface shader with which a terrain of the game draws water, and its textures. `source` is a superbundle of the level that has the shader. `color` (red, green and blue, linear) replaces the light that comes from below the surface. The reflections of the sky and the sun stay. Foam that is a part of the color of a shader goes away with it. `clarity` is how many times deeper the ground can be seen; a shader that does not look at the depth refuses it.
+
+With `water`, the bundle holds water for a level. Each of `areas` has a `look` (the `name` of a build with `waterLook`, whose bundle the level must have first), a `height` and an `outline` of corners `[x, z]`, whose sides must not cross. `waves` is how steep its waves are, from 0 for flat water, with 1 as in the game. `keep` lists the physics resources of the level's own water, so that players swim there as well, because a level uses only its last water. The partition `name` lists a `WaterEntityData` and, when there are areas, a `MeshProxyEntityData` with the same triangles. Numbers are rounded as in the water of the game: between 64 and 128 m, heights are multiples of 0.0625 m.
 
 - `input` (file). JSON request.
 - `output` (directory). Destination for results.
@@ -631,7 +732,7 @@ List what the weapon sound with the partition `sound` plays. Rime writes `sound.
 
 Execution needs the FB2 `ISoundPatches`.
 
-Build changed copies of weapon sounds into `superbundle`. Each entry of `sounds` has the `sound` to copy and `layers`: the `layer` id from `inspect_sound` with `recordings` (the names of uncompressed mono or stereo WAV files in `folder`), a `wave` (the partition of a recording of the game), or neither for silence. Of several recordings, the game picks another one each time. Either all of them repeat a part or none. The player who holds the weapon does not hear the layers whose ids are in the optional `heardByOthers`. A sound that is the same for all players refuses it. The same request gives the same partitions. Rime writes `sounds.json` with the new sounds in request order.
+Build changed copies of weapon sounds into `superbundle`. Each entry of `sounds` has the `sound` to copy and `layers`: the `layer` id from `inspect_sound` with `recordings` (the names of uncompressed mono or stereo WAV files in `folder`), a `wave` (the partition of a recording of the game), or neither for silence. Of several recordings, the game picks another one each time. Either all of them repeat a part or none. They load with the level when the recording that they replace does, up to 1 MB of data for a layer. Larger ones are read when they first play, so that play can start late, and a short press of a horn can lose its start. A recording without a repeated part repeats as a whole where the layer goes on as long as an engine runs or a horn is pressed. The player who holds the weapon does not hear the layers whose ids are in the optional `heardByOthers`. A sound that is the same for all players refuses it. The same request gives the same partitions. `bundles` lists the loaded bundles of the level, first its own. When only game modes have a sound, the superbundle is named `beside_<hashes>_<id>` in place of `superbundle`, as in `build_vehicle_model`. Rime writes `sounds.json` with the name of the superbundle and the new sounds in request order.
 
 - `input` (file). JSON request.
 - `output` (directory). Destination for results.
@@ -720,6 +821,17 @@ Export where every mesh in a level is placed, as JSON, without extracting geomet
 
 - `level_partition` (text). The path to the level partition.
 - `destination` (file). Output JSON file.
+
+#### [`export_light_scene <level_partition> <destination> [lod=1] [mod]`](../RimeLib.Cmd/Commands/Game/ExportLightSceneCommand.cs)
+
+Requires `IMeshSetCodec + IToolKit + IPartitionConverter`.
+
+Write what the light baker needs of a level: geometry, material colours, lamps, the area to bake, the brightness of the level, the direction to its sun, and the walls that break with their state before and after. The folder gets `LEVEL.scene`, and `LEVEL-MODE.scene` for each game mode that adds objects. A wall counts when the part that breaks has at least 1 square meter. The command mounts the superbundle of the level and those that every level can use, but leaves what is mounted as it is. See [Bake the indirect light of a level](#bake-the-indirect-light-of-a-level).
+
+- `level_partition` (text). The path to the level partition.
+- `destination` (directory). The output folder.
+- `lod` (integer). The level of detail, 0 is the finest.
+- `mod` (directory). The folder of a playable mod that MapEditor built for this level. The scenes get its changes.
 
 #### [`dump_level_meshes <format> <level_partition> <destination> [havok_transforms]`](../RimeLib.Cmd/Commands/Game/DumpLevelMeshesCommand.cs)
 
@@ -1041,6 +1153,15 @@ Export the soldier who holds a weapon, for Blender. The request has the `level`,
 - `input` (file). JSON request.
 - `output` (directory). Destination for results.
 
+#### [`export_vehicle_reference <input> <output>`](../RimeLib.Cmd/Commands/Game/ExportVehicleReferenceCommand.cs)
+
+Execution needs the FB2 `IVehicleReferenceExporter`.
+
+Export a stock vehicle of the mounted game, for Blender. The request has the `subject`, the `VehicleBlueprint` partition. Rime writes `reference.json` with the `version` that the Blender add-on compares with its own, a base64 glb and the `components`. The glb has a node for each part that the vehicle draws, named `part_` and its number, in the place where the part rests. A component has the `type` of its record, its `parent` as an index in the list (or -1), the `number` of the part that it moves, its `place` in the vehicle as left, up, forward and trans (for a gun at the end of its barrel), and for a seat its number `seat`, which is 0 for the driver. For a rotor this is the part that it draws while it is slow. The command mounts the chunk superbundles that hold the mesh data.
+
+- `input` (file). JSON request.
+- `output` (directory). Destination for results.
+
 #### [`build_weapon_motions <input> <output>`](../RimeLib.Cmd/Commands/Game/BuildWeaponMotionsCommand.cs)
 
 Build new motions for one weapon into a superbundle. The request has a new `id` for the build, the `weapon` (an `inspect_animation` request), the `folder` of the Actions and the `motions`: `controller`, the clip controller to replace, and `action`, the file name of a Blender Action. The bundle holds one animation bank with the new clips and the list of the controllers that they replace, and one partition with the package that a weapon's `AnimationData` names. A first-person clip of another length also gets its own copy of the sequence that plays it, with all times scaled. The markers `Starts here with rounds left`, `Repeat from here` and `Repeat to here` of an Action move one of these times. In a motion of other players they do this too, but the reloads for standing, crouching and prone share the times of the first motion in the request. There the aim and everything else that the game turns down for the reload stays down from `Repeat from here` to `Repeat to here`, and the marker `Aim from here` sets from when it comes back, as fast as in the game. A rest that is too short for that gives a warning, and a marker before `Repeat to here` refuses the motion. `aimFrom` of a sequence is this time in seconds, in this report, in `inspect_animation` and in the clips of `export_weapon_reference`, or null.
@@ -1049,7 +1170,27 @@ The "Fire" of other players is a clip that adds to the pose of the soldier. Rime
 
 Several Actions for one controller are its versions. Each needs another number of loaded `rounds`, and the game plays the nearest one when the motion starts. A joint is hidden while its scale is below 0.5. This works only in first person, for the magazine, belt, grenade, extra and physics joints of the weapon. A marker `Sound: name` sends the event of an `AntEventData`. The motions of other players for standing, crouching and prone share one set of them, that of the first motion in the request that has any. The id of the event is made from the name and `unlock`, the instance of the weapon's unlock, which such a request needs. Rime refuses these for a pose, and for a clip that the game does more with than play it in a sequence.
 
-Rime leaves out joints that the replaced clip cannot move, with a warning when the Action moves them. A motion in place of a clip that the weapon cannot reach is built, with a warning. It refuses a motion that cannot play in place of its controller, and builds the others. Rime writes `motions.json`, with `motionBuilder`, the number of the builder, which rises when the same motions give a better bank, the new `sequences` and the `sounds` (`name`, `event` and `time`) of each motion, the `refused` motions (`controller` and `reason`) and `warnings`. When every motion is refused, the command fails with the reasons.
+Rime leaves out joints that the replaced clip cannot move, with a warning when the Action moves them. It also warns when the Action changes the rotation, the place or the size of a joint and the clip cannot change that. The fingers, for example, only turn. A motion in place of a clip that the weapon cannot reach is built, with a warning. It refuses a motion that cannot play in place of its controller, and builds the others. Rime writes `motions.json`, with `motionBuilder`, the number of the builder, which rises when the same motions give a better bank, the new `sequences` and the `sounds` (`name`, `event` and `time`) of each motion, the `refused` motions (`controller` and `reason`) and `warnings`. When every motion is refused, the command fails with the reasons.
+
+- `input` (file). JSON request.
+- `output` (directory). Destination for results.
+
+#### [`build_seat_pose <input> <output>`](../RimeLib.Cmd/Commands/Game/BuildSeatPoseCommand.cs)
+
+Execution needs the FB2 `ISeatPoseBuilder`.
+
+Build the pose of a soldier in a vehicle seat into a superbundle. The game has a fixed list of poses with numbers, and a seat names a number in `AntEntryEnumeration`. A vehicle brings the clips of its own numbers, so a level has free numbers, whose clips are in no loaded bundle. The request has a new `id` for the build, the `folder` of the Actions, the `configuration` (the bundle of the game configuration, which has the animations of soldiers) and the `numbers`. Each has its `number` and its `motions`: `controller`, the clip controller to fill, `action`, the file name of a Blender Action, and `place`, the place of the soldier from what carries him, the vehicle or the gun mount that turns him. For a controller of the first person, `place` is the place of the seat's camera, and the soldier goes where his eyes are at the camera. An Action needs all joints that the clips of the controller's view move. The game adds the place to `SoldierOffset` of the seat, or, when the soldier holds his own weapon, to the place of the seat.
+
+The superbundle has one bundle for each number, `<superbundle>_<number>`, so a mod can choose a number that is free on the level and load only that one. When two bundles fill the same controller, the game uses the one that it loaded last. An Action with one frame is a still pose. A longer one plays as a loop, in the time of the controller. In first person the game shows only the first frame. The superbundle goes into a level through `bundles` of `build_level`. Rime writes `pose.json`.
+
+- `input` (file). JSON request.
+- `output` (directory). Destination for results.
+
+#### [`export_seat_poses <input> <output>`](../RimeLib.Cmd/Commands/Game/ExportSeatPosesCommand.cs)
+
+Execution needs the FB2 `ISeatPoseBuilder`.
+
+Write the poses that the vehicles of the mounted level have for soldiers in their seats, for Blender. The request has the `configuration`, as in `build_seat_pose`. Rime writes `reference.json` with the `version` that the Blender add-on compares with its own, and the `poses`: the `name` of the clip controller, the `view` (`firstPerson`, `thirdPerson`, or `ownWeapon` for the lower body of a soldier who holds his own weapon), the `place` of the soldier from what carries him (the vehicle, the gun mount that turns him, or the seat when he holds his own weapon), and the `joints` with their `turn` and `place` relative to the joint above, or null for the rest pose. A motion has the pose in its middle, which for a driver is the one that steers straight ahead.
 
 - `input` (file). JSON request.
 - `output` (directory). Destination for results.
@@ -1210,11 +1351,12 @@ Remove the chunk from the superbundle.
 
 ### Manage bundles and write the superbundle
 
-#### [`build_bundle <bundle>`](../RimeLib.Cmd/Commands/SbBuilding/BuildBundleCommand.cs)
+#### [`build_bundle <bundle> [own_variations=false]`](../RimeLib.Cmd/Commands/SbBuilding/BuildBundleCommand.cs)
 
 Open a bundle. Reopening a built bundle starts from its existing content.
 
 - `bundle` (text). The name of the bundle to start building, or to add to.
+- `own_variations` (boolean). Whether the bundle gets a mesh variation database of its own with `build_mesh_variation_db` or `add_variation_entries`. That adds the textures of its looks, so a mesh does not bring those of every level.
 
 #### [`list_bundles`](../RimeLib.Cmd/Commands/SbBuilding/ListBundlesCommand.cs)
 
@@ -1655,7 +1797,7 @@ Record the shaders this bundle draws with for a shader database built later in t
 
 - `id` (integer). Mount ID.
 
-#### [`build_shader_database <name> [all_solutions=false] [id=1] [always] [drawn_only=false]`](../RimeLib.Cmd/Commands/BundleBuilding/BuildShaderDatabaseCommand.cs)
+#### [`build_shader_database <name> [all_solutions=false] [id=1] [always] [drawn_only=false] [ground] [textures]`](../RimeLib.Cmd/Commands/BundleBuilding/BuildShaderDatabaseCommand.cs)
 
 Build a shader database from mounted databases. Include shaders used by the bundle, engine and terrain.
 
@@ -1664,6 +1806,8 @@ Build a shader database from mounted databases. Include shaders used by the bund
 - `id` (integer). Mount ID.
 - `always` (text). Comma-separated shader name prefixes to hold however the content draws, for shaders the engine asks for by name, e.g. systems/emitter/.
 - `drawn_only` (boolean). Leave out the engine's own shaders, for a bundle that a level with a database of its own loads.
+- `ground` (text). The level's visual terrain, e.g. levels/my_map/terrain/my_map.visual. Adds its shaders for the near ground that the game does not have, joined from the game's.
+- `textures` (text). A folder of textures. A shader that uses a texture of the same last name in another folder gets the one in this folder instead.
 
 #### [`add_converted_shaders <name> <source> <id> <templates> <template_id> [move_names]`](../RimeLib.Cmd/Commands/BundleBuilding/AddConvertedShadersCommand.cs)
 
@@ -1706,12 +1850,13 @@ Resolve shader texture dependencies and add them to the bundle.
 
 ### Build and compare registries
 
-#### [`derive_registry_container [partition] [id=1]`](../RimeLib.Cmd/Commands/BundleBuilding/DeriveRegistryContainerCommand.cs)
+#### [`derive_registry_container [partition] [id=1] [also]`](../RimeLib.Cmd/Commands/BundleBuilding/DeriveRegistryContainerCommand.cs)
 
 Derive the bundle's registry from its level partition with the engine's measured registry rules.
 
 - `partition` (text). The level partition (LevelData or SubWorldData). Default: the bundle name without its platform prefix.
 - `id` (integer). The ID of the mounted game to resolve everything outside the bundle with.
+- `also` (text). Comma-separated names of more partitions in the bundle whose content gets entries, such as a vehicle that only a mod places.
 
 #### [`generate_registry_container`](../RimeLib.Cmd/Commands/BundleBuilding/GenerateRegistryContainerCommand.cs)
 

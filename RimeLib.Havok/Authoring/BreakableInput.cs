@@ -6,9 +6,9 @@ namespace RimeLib.Havok.Authoring;
 /// <summary>
 /// One piece of a connected breakable model. Positions are flat vertex triples and Indices its triangles, as the mesh
 /// receives them. A part that no collider names gets a box fitted to the vertices its triangles use. Fixed is the
-/// effective support flag after the editor's overrides.
+/// effective support flag after the editor's overrides. Material is the physical material as the resource stores it.
 /// </summary>
-public sealed record BreakablePart(string Id, bool Fixed, float[] Positions, int[] Indices);
+public sealed record BreakablePart(string Id, bool Fixed, float[] Positions, int[] Indices, uint Material);
 
 /// <summary>An undirected support link between two parts, by part id.</summary>
 public sealed record SupportConnection(string A, string B);
@@ -73,7 +73,7 @@ public sealed record BreakableInput(string Name, IReadOnlyList<BreakablePart> Pa
             if (s_Colliders.Count == 0)
                 s_Colliders.Add(Fit(p_Part));
 
-            return new BreakableModelPart(p_Part.Id, p_Part.Fixed, s_Colliders,
+            return new BreakableModelPart(p_Part.Id, p_Part.Fixed, p_Part.Material, s_Colliders,
                 s_Colliders.Select(Collider.Box).Aggregate((p_A, p_B) => p_A.Union(p_B)));
         }).ToList();
 
@@ -104,7 +104,7 @@ public sealed record BreakableInput(string Name, IReadOnlyList<BreakablePart> Pa
 }
 
 /// <summary>One part of a <see cref="BreakableModel"/>: its colliders, or the fitted box, and the box around them.</summary>
-public sealed record BreakableModelPart(string Id, bool Fixed, IReadOnlyList<Collider> Colliders, Collider.Bounds Bounds);
+public sealed record BreakableModelPart(string Id, bool Fixed, uint Material, IReadOnlyList<Collider> Colliders, Collider.Bounds Bounds);
 
 /// <summary>
 /// A connected breakable model as <see cref="BreakableInput.Prepare"/> checked it. Part i is physics child i. Connections

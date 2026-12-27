@@ -114,13 +114,17 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<DumpLevelEnlightenCommand>();
             RegisterCommand<InspectAnimationCommand>();
             RegisterCommand<ExportWeaponReferenceCommand>();
+            RegisterCommand<ExportVehicleReferenceCommand>();
             RegisterCommand<BuildShadersCommand>();
             RegisterCommand<BuildLevelBundleCommand>();
             RegisterCommand<CreateLevelCommand>();
             RegisterCommand<BuildObjectCommand>();
             RegisterCommand<BuildAssetCommand>();
             RegisterCommand<BuildWeaponModelCommand>();
+            RegisterCommand<BuildVehicleModelCommand>();
             RegisterCommand<BuildWeaponMotionsCommand>();
+            RegisterCommand<BuildSeatPoseCommand>();
+            RegisterCommand<ExportSeatPosesCommand>();
             RegisterCommand<InspectAssetCommand>();
             RegisterCommand<CatalogAssetsCommand>();
             RegisterCommand<InspectSoundCommand>();
@@ -187,6 +191,7 @@ namespace RimeLib.Cmd.Contexts
                 {
                     RegisterCommand<DumpLevelMeshesCommand>();
                     RegisterCommand<DumpLevelPlacementsCommand>();
+                    RegisterCommand<ExportLightSceneCommand>();
                 }
             }
         }
