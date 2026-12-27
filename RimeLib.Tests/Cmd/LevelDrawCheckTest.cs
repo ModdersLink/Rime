@@ -22,6 +22,10 @@ public class LevelDrawCheckTest
 {
     private static readonly ImportedExposure s_Source = new(0.08f, 0.1f, 6, 0.5f, new Vector3(0.1f, 0.2f, 0.3f));
 
+    /// <summary>Loads the textures of the engine, which the check asks for by the engine.</summary>
+    static LevelDrawCheckTest() =>
+        System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(RimeLib.Texture.Frostbite2_0.TextureCodec).TypeHandle);
+
     private static List<string> Faults(float p_MiddleGray, ImportedExposure? p_Source)
     {
         DataContainer[] s_Components =
