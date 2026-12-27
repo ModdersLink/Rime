@@ -101,10 +101,7 @@ public class NewLevel : INewLevel
 
         s_Level.Name = p_Parts.Name;
         s_Level.LevelDescription.Name = p_Parts.Title;
-        var s_Minimap = s_Partition.Instances.OfType<UILevelDescriptionComponent>().Single().MinimapData;
-        ClearMinimap(s_Minimap);
-        s_Minimap.WorldCenter = new Vec2();
-        s_Minimap.WorldSize = p_Parts.MinimapSize;
+        ClearMinimap(s_Partition.Instances.OfType<UILevelDescriptionComponent>().Single().MinimapData, p_Parts);
         s_Level.WorldSizeXZ = System.Math.Max(s_Level.WorldSizeXZ, p_Parts.TerrainSize);
         s_Level.EnlightenShaderDatabase = new CtrRef<EnlightenShaderDatabaseAsset>();
         s_Level.PropertyConnections.Clear();
@@ -136,12 +133,15 @@ public class NewLevel : INewLevel
         return Reached(s_Partition, s_Added);
     }
 
-    /// <summary>Leaves the pictures of the template's own ground out. The minimap then shows the icons alone.</summary>
-    static void ClearMinimap(UIMinimapData p_Minimap)
+    /// <summary>Takes the pictures of the template's own ground out. The minimap then shows the icons alone.</summary>
+    static void ClearMinimap(UIMinimapData p_Minimap, NewLevelParts p_Parts)
     {
-        p_Minimap.DetailTexture = new CtrRef<TextureAsset>();
-        p_Minimap.Detail.DistanceField = new CtrRef<UIDistanceFieldAsset>();
-        p_Minimap.Vegetation.DistanceField = new CtrRef<UIDistanceFieldAsset>();
+        p_Minimap.WorldCenter = new Vec2();
+        p_Minimap.WorldSize = p_Parts.MinimapSize;
+        p_Minimap.DetailTexture = AssetIds.Reference<TextureAsset>(p_Parts.Minimap.Photo);
+        p_Minimap.DetailTextureTint = new Vec4();
+        p_Minimap.Detail.DistanceField = AssetIds.Reference<UIDistanceFieldAsset>(p_Parts.Minimap.Houses);
+        p_Minimap.Vegetation.DistanceField = AssetIds.Reference<UIDistanceFieldAsset>(p_Parts.Minimap.Roads);
     }
 
     static DatabasePartitionBase Ground(NewLevelParts p_Parts, DatabasePartitionBase p_Terrain)

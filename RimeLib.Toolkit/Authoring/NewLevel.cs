@@ -76,14 +76,16 @@ public sealed record NewLevelTemplate(string Level, string Terrain, IReadOnlyLis
 /// <param name="Name">The level, e.g. Levels/MyMap/MyMap.</param>
 /// <param name="Modes">The sub-world bundle of each game mode with the name of the mode.</param>
 /// <param name="TerrainSize">Metres of a side of the ground.</param>
+/// <param name="MinimapSize">
+/// Metres of a side of the square that the minimap shows, with some ground around the playable area: the game repeats the
+/// last texels outside of the square. The level's origin is in its middle.
+/// </param>
+/// <param name="Minimap">Empty pictures of the minimap in the level's bundle.</param>
 /// <param name="World">The parts with the objects that the project places.</param>
 /// <param name="Open">Reads a partition of the game.</param>
 public sealed record NewLevelParts(string Id, string Name, string Title, IReadOnlyList<NewLevelMode> Modes,
-    int TerrainSize, DatabasePartitionBase? World, Func<string, DatabasePartitionBase> Open)
+    int TerrainSize, int MinimapSize, MinimapAssets Minimap, DatabasePartitionBase? World, Func<string, DatabasePartitionBase> Open)
 {
-    /// <summary>Metres of the sides of the minimap. Its middle is the level's origin.</summary>
-    public float MinimapSize => TerrainSize;
-
     public string Folder => Name[..Name.LastIndexOf('/')];
     public string Terrain => $"{Folder}/Terrain/{Name[(Name.LastIndexOf('/') + 1)..]}";
     public string Environment => $"{Folder}/Lighting/VE_{Name[(Name.LastIndexOf('/') + 1)..]}";
@@ -157,12 +159,14 @@ public static partial class NewLevel
         var (s_World, s_Objects) = p_Request.World?.Placements is { Count: > 0 } s_Placements
             ? EngineInterfaceRegistry.Create<ILevelWorld>(s_Engine).Build("Levels/" + s_Short, s_Placements, p_Hash => LevelBundle.Variation(p_Mounter, p_Reader, p_Hash))
             : default;
-        var s_Parts = new NewLevelParts(s_Id, s_Name, p_Request.Title ?? s_Short, s_Modes, s_TerrainSize, s_World, Open);
-        var s_Warnings = new List<string>();
         var s_Superbundle = "Win32/" + s_Name;
+        var s_Main = BundleBuilder.Create(s_Superbundle);
+        var s_Minimap = MinimapPictures.AddEmpty(s_Main, s_Engine, AssetIds.For(s_Id, "minimap"), $"Levels/{s_Short}/Minimap");
+        var s_Parts = new NewLevelParts(s_Id, s_Name, p_Request.Title ?? s_Short, s_Modes, s_TerrainSize,
+            System.Math.Max(p_Request.Width, p_Request.Length) + 2 * c_Margin, s_Minimap, s_World, Open);
+        var s_Warnings = new List<string>();
         var s_Sb = SuperbundleBuilder.Create(s_Engine, s_Superbundle);
 
-        var s_Main = BundleBuilder.Create(s_Superbundle);
         foreach (var s_Partition in s_New.Partitions(s_Parts))
             Add(s_Main, s_Partition);
         if (s_World != null)

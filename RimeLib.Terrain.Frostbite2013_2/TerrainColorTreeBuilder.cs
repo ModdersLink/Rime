@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.IO.Compression;
 using System.Linq;
 using System.Xml.Linq;
 using RimeLib.Terrain.Frostbite2_0.Frostbite;
@@ -153,7 +152,7 @@ public sealed class ColorSourceRaster
 
     /// <summary>Writes a tile the way the editor does (an 8-bit RGBA PNG; see <see cref="ReadTile"/>).</summary>
     public static void WriteTile(string p_Path, byte[] p_Rgba, int p_SamplesPerSide) =>
-        File.WriteAllBytes(p_Path, Png.WriteRgba(p_Rgba, p_SamplesPerSide, p_SamplesPerSide));
+        File.WriteAllBytes(p_Path, Png.Encode(p_Rgba, p_SamplesPerSide, p_SamplesPerSide, 4));
 }
 
 /// <summary>The TerrainColorTreeAsset settings the engine derives from the TerrainData. Defaults are the TerrainData type's.</summary>
@@ -1040,64 +1039,5 @@ public static class TerrainColorTreeBuilder
                 }
             }
         }
-    }
-}
-
-/// <summary>Writes colormap tiles as PNG files.</summary>
-public static class Png
-{
-    private static readonly byte[] s_Signature = { 137, 80, 78, 71, 13, 10, 26, 10 };
-
-    /// <summary>Encodes R, G, B, A samples (top row first) as an 8-bit RGBA PNG.</summary>
-    public static byte[] WriteRgba(byte[] p_Rgba, int p_Width, int p_Height)
-    {
-        var s_Raw = new byte[(p_Width * 4 + 1) * p_Height];
-        for (var y = 0; y < p_Height; ++y)
-            Buffer.BlockCopy(p_Rgba, y * p_Width * 4, s_Raw, y * (p_Width * 4 + 1) + 1, p_Width * 4);
-        var s_Compressed = new MemoryStream();
-        using (var s_Z = new ZLibStream(s_Compressed, CompressionLevel.Optimal, true))
-            s_Z.Write(s_Raw);
-
-        var s_Out = new MemoryStream();
-        s_Out.Write(s_Signature);
-        var s_Header = new byte[13];
-        BigEndian(s_Header, 0, p_Width);
-        BigEndian(s_Header, 4, p_Height);
-        s_Header[8] = 8;
-        s_Header[9] = 6;
-        Chunk(s_Out, "IHDR", s_Header);
-        Chunk(s_Out, "IDAT", s_Compressed.ToArray());
-        Chunk(s_Out, "IEND", []);
-        return s_Out.ToArray();
-    }
-
-    private static void BigEndian(byte[] p_Buffer, int p_Offset, int p_Value)
-    {
-        p_Buffer[p_Offset] = (byte)(p_Value >> 24); p_Buffer[p_Offset + 1] = (byte)(p_Value >> 16);
-        p_Buffer[p_Offset + 2] = (byte)(p_Value >> 8); p_Buffer[p_Offset + 3] = (byte)p_Value;
-    }
-
-    private static readonly uint[] s_CrcTable = Enumerable.Range(0, 256).Select(n =>
-    {
-        var c = (uint)n;
-        for (var k = 0; k < 8; ++k)
-            c = (c & 1) != 0 ? 0xedb88320u ^ (c >> 1) : c >> 1;
-        return c;
-    }).ToArray();
-
-    private static void Chunk(Stream p_Out, string p_Type, byte[] p_Data)
-    {
-        var s_Head = new byte[8];
-        BigEndian(s_Head, 0, p_Data.Length);
-        System.Text.Encoding.ASCII.GetBytes(p_Type, 0, 4, s_Head, 4);
-        p_Out.Write(s_Head);
-        p_Out.Write(p_Data);
-        var s_Crc = 0xffffffffu;
-        foreach (var s_B in s_Head.AsSpan(4).ToArray().Concat(p_Data))
-            s_Crc = s_CrcTable[(s_Crc ^ s_B) & 0xff] ^ (s_Crc >> 8);
-        s_Crc ^= 0xffffffffu;
-        var s_Tail = new byte[4];
-        BigEndian(s_Tail, 0, (int)s_Crc);
-        p_Out.Write(s_Tail);
     }
 }

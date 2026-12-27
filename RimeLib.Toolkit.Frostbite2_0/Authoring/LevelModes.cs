@@ -298,10 +298,7 @@ public class LevelModes : ILevelModes
         public void Area(string p_Name, double[][] p_Corners, CtrRef<DataContainer> p_Logic, int p_Field, int p_Picture)
         {
             Link(p_Logic, p_Field, Shape(p_Name, p_Corners));
-            Link(p_Logic, p_Picture, Add(p_Name + " picture", new UICombatAreaEntityData
-            {
-                Asset = new CtrRef<UICombatAreaAsset>(AssetIds.Reference(m_AreaPicture.Partition), new DataContainerId.Guid(AssetIds.Reference(m_AreaPicture.Instance))),
-            }));
+            Link(p_Logic, p_Picture, Add(p_Name + " picture", new UICombatAreaEntityData { Asset = AssetIds.Reference<UICombatAreaAsset>(m_AreaPicture) }));
         }
 
         /// <remarks>

@@ -693,6 +693,8 @@ With `picture` in place of `objects`, the bundle holds one texture for the groun
 
 With `border` in place of `objects`, the bundle holds the picture with which the minimap shows the outside of a combat area: `border` has the `id` and the `name` of the asset for `UICombatAreaEntityData`, the `corners` [x, z] of the area, and the `center` [x, z] and `size` of the minimap in meters.
 
+With `minimap` in place of `objects`, the bundle holds the three pictures of a level's minimap: the photo, the houses, and the roads with the water. `minimap` has the `id` and the `name` of the pictures, the `size` in metres of the square that they show, `ground`, and `photos` or `picture`. `ground` is a file with a square of cells from north to south, each row from west to east. A cell has three bytes: what is there (0 nothing, 1 ground, 2 road, 3 water, 4 object), and its height in tenths of a metre as an Int16. `photos` are files with PNG pictures in base 64 that together fill the square, and `picture` is one PNG or DDS file. The files are in `folder`. `build.json` has the references to the pictures and `preview`, a small PNG in base 64.
+
 - `input` (file). JSON request.
 - `output` (directory). Destination for results.
 

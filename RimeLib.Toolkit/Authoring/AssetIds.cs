@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite.Core;
+using RimeLib.Serialization;
 
 namespace RimeLib.Toolkit.Authoring;
 
@@ -23,6 +24,11 @@ public static class AssetIds
     /// <see cref="Guid"/> to <see cref="GUID"/> clears that bit.
     /// </summary>
     public static GUID Reference(Guid p_Id) => new(p_Id.ToString("D"));
+
+    public static CtrRef<T> Reference<T>(Guid p_Partition, Guid p_Instance) where T : DataContainerBase =>
+        new(Reference(p_Partition), new DataContainerId.Guid(Reference(p_Instance)));
+
+    public static CtrRef<T> Reference<T>(AssetReference p_Asset) where T : DataContainerBase => Reference<T>(p_Asset.Partition, p_Asset.Instance);
 
     /// <summary>The bundle every output of the asset is linked into.</summary>
     public static string Bundle(string p_AssetId) => "win32/rime_" + For(p_AssetId, "model").ToString("N");

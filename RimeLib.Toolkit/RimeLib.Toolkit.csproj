@@ -22,6 +22,7 @@
       <ProjectReference Include="..\RimeLib.Serialization\RimeLib.Serialization.csproj" />
       <ProjectReference Include="..\RimeLib.Shader\RimeLib.Shader.csproj" />
       <ProjectReference Include="..\RimeLib.Terrain\RimeLib.Terrain.csproj" />
+      <ProjectReference Include="..\RimeLib.Texture\RimeLib.Texture.csproj" />
       <ProjectReference Include="..\RimeLibLite\RimeLibLite.csproj" />
     </ItemGroup>
 

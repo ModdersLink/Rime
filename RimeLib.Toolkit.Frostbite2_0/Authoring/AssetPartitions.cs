@@ -462,11 +462,10 @@ public class AssetPartitions : IAssetPartitions
 
     public (PartitionData Partition, AssetReference Reference) DistanceField(Guid p_Id, string p_Name, TextureData p_Texture)
     {
-        var s_Texture = p_Texture.Summary;
         var s_Partition = Partition(p_Id.ToString(), "field", new UIDistanceFieldAsset
         {
             Name = p_Name,
-            DistanceFieldTexture = new CtrRef<TextureAsset>(AssetIds.Reference(s_Texture.Partition), new DataContainerId.Guid(AssetIds.Reference(s_Texture.Instance))),
+            DistanceFieldTexture = AssetIds.Reference<TextureAsset>(p_Texture.Summary.Partition, p_Texture.Summary.Instance),
         });
 
         return (Encode(s_Partition), ReferenceOf(s_Partition));
@@ -477,7 +476,7 @@ public class AssetPartitions : IAssetPartitions
         var s_Partition = Partition(p_Id.ToString(), "area", new VeniceUICombatAreaAsset
         {
             Name = p_Name,
-            DistanceField = new CtrRef<UIDistanceFieldAsset>(AssetIds.Reference(p_DistanceField.Partition), new DataContainerId.Guid(AssetIds.Reference(p_DistanceField.Instance))),
+            DistanceField = AssetIds.Reference<UIDistanceFieldAsset>(p_DistanceField),
         });
         s_Partition.PartitionGuid = AssetIds.Reference(p_Id);
 
