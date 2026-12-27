@@ -15,6 +15,7 @@ namespace RimeLib.Shader.Frostbite2_0;
 /// The last step of every shader database Rime writes: each pixel program is replaced by the one Rime compiles from its
 /// recovered graph, so no program of the game's own compiler ships. A permutation keeps its constants and functions,
 /// which the regenerated program reads through the same registers.
+/// A reticle needs none of this: Rime compiles all its programs from its own HLSL.
 /// </summary>
 public static class PixelRegeneration
 {

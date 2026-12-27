@@ -456,7 +456,7 @@ FB2 uses shader database version 182 and 2013.2 uses version 194. Both use Direc
 
 **Native data**. The record classes hold every decoded field. `ExternalValueConstant.Reserved` is kept. The state's last 5 bytes (FB2) or 3 bytes (2013.2) and the solution's state pointer area are skipped on read and written as zero [ShaderSolutionState.cs](../RimeLib.Shader.Frostbite2_0/Frostbite/Solutions/ShaderSolutionState.cs). 2013.2 keeps `PackedState` and `PackedFlags` whole.
 
-**Conversion limits**. Every write through `ShaderDatabaseBuilder.Build`, `SurfaceCodec` or the converter runs `PixelRegeneration.Run`. It skips empty programs and programs marked as compiled in this build. For each replacement it sets a GUID from the first 16 bytes of the SHA-256 hash of the new bytecode and recomputes the instruction count, so original GUIDs and game bytecode are lost [PixelRegeneration.cs](../RimeLib.Shader.Frostbite2_0/PixelRegeneration.cs). `RoundTrip` does not regenerate.
+**Conversion limits**. Every write through `ShaderDatabaseBuilder.Build`, `SurfaceCodec` or the converter runs `PixelRegeneration.Run`. It skips empty programs and programs marked as compiled in this build. For each replacement it sets a GUID from the first 16 bytes of the SHA-256 hash of the new bytecode and recomputes the instruction count, so original GUIDs and game bytecode are lost [PixelRegeneration.cs](../RimeLib.Shader.Frostbite2_0/PixelRegeneration.cs). `RoundTrip` does not regenerate. The programs of a reticle come from Rime's own HLSL and need no regeneration.
 
 ### Render paths and mesh solution checks
 
@@ -496,7 +496,7 @@ Use [`DxbcProgram`, `DxbcChunk`, `DxbcInstruction`, `DxbcOperand`](../RimeLib.Sh
 
 **Native data**. `ShaderDatabaseSource.Data` holds native input. Output `Data` contains the built database. `SurfaceTemplate` records the selections.
 
-**Conversion limits**. Requires compatible mounted templates and mesh declarations. No corresponding 2013.2 surface builder.
+**Conversion limits**. Requires compatible mounted templates and mesh declarations. A reticle needs no template. No corresponding 2013.2 surface builder.
 
 ### Expression lowering and pixel regeneration
 

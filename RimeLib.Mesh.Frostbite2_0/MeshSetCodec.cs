@@ -261,12 +261,12 @@ public class MeshSetCodec : IMeshSetCodec
             BoneIndices = p_Subset.BoneIndices == null
                 ? new RelocPtrArray<ushort>()
                 : new RelocPtrArray<ushort> { BaseAddress = Placed, Get = p_Subset.BoneIndices },
-            GeometryDeclarationDesc = Declaration(p_Subset),
+            GeometryDeclarationDesc = Declaration(p_Subset.Elements, p_Subset.Streams),
             TexCoordRatios = new Array<float>(p_Subset.TexCoordRatios.ToList()),
         };
     }
 
-    public uint DeclarationHash(MeshSubsetModel p_Subset) => Declaration(p_Subset).Hash;
+    public uint DeclarationHash(MeshSubsetModel p_Subset) => Declaration(p_Subset.Elements, p_Subset.Streams).Hash;
 
     public (IReadOnlyList<VertexElement> Elements, IReadOnlyList<VertexStream> Streams) ReadDeclaration(byte[] p_Declaration)
     {
@@ -280,16 +280,16 @@ public class MeshSetCodec : IMeshSetCodec
                 .ToList());
     }
 
-    private static GeometryDeclarationDesc Declaration(MeshSubsetModel p_Subset) => new()
+    public static GeometryDeclarationDesc Declaration(IEnumerable<VertexElement> p_Elements, IEnumerable<VertexStream> p_Streams) => new()
     {
-        Elements = p_Subset.Elements.Select(p_E => new GeometryDeclarationDesc.Element
+        Elements = p_Elements.Select(p_E => new GeometryDeclarationDesc.Element
         {
             Usage = EngineEnums.ToEngine<VertexElementUsage>(p_E.Usage),
             Format = EngineEnums.ToEngine<VertexElementFormat>(p_E.Format),
             Offset = p_E.Offset,
             StreamIndex = p_E.StreamIndex,
         }).ToList(),
-        Streams = p_Subset.Streams.Select(p_S => new GeometryDeclarationDesc.Stream
+        Streams = p_Streams.Select(p_S => new GeometryDeclarationDesc.Stream
         {
             Stride = p_S.Stride,
             Classification = EngineEnums.ToEngine<VertexElementClassification>(p_S.Classification),

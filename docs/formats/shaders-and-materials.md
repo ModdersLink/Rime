@@ -1,6 +1,6 @@
 # Surface shaders and materials
 
-Rime builds Windows Battlefield 3 mesh surfaces from a template in the target level. The Direct3D renderer can use the result without MapEditor. A graph changes the color pixel programs. Rime regenerates every pixel program it ships.
+Rime builds Windows Battlefield 3 mesh surfaces from a template in the target level, except [reticles](#build-a-reticle). The Direct3D renderer can use the result without MapEditor. A graph changes the color pixel programs. Rime regenerates every pixel program it ships.
 
 For a new asset, start with [supported inputs](#what-the-authoring-tools-implement), then [build and inspect the surface](#build-and-inspect-a-surface). For an installed asset, first check [what the editor can recover](#what-the-editor-can-recover). Global screen, compute and post-process programs in `systems/shaderprogramdb` use a different loader and binding model. Exclude them from the mesh material picker.
 
@@ -62,6 +62,20 @@ The build report records the template, the bundle that supplied it and the reaso
 The codec selects the template states for each declaration of the mesh on both render paths. It refuses a declaration whose bone elements do not fit its skinning, and a template that cannot draw every state.
 
 Each copied state keeps the template's vertex permutation, geometry declaration, skinning, instancing and lighting state. It gets the new surface key and a recomputed state hash. Depth states keep their programs.
+
+### Build a reticle
+
+A reticle needs no template. `SurfaceCodec.Reticle.cs` makes its database from new records and compiles its programs from HLSL, for Direct3D 10.1 (`4_1`) and 11 (`5_0`). It is transparent and has no light. Its color is five times `Color`, and the red channel of `Diffuse` is how solid a texel is. It fades with distance like the other transparent surfaces of the level.
+
+The game asks for four states of a reticle on each render path: with and without a light probe, for a single draw and for instances.
+
+| Input | Register | Contents |
+|---|---|---|
+| Single draw | `b0` | The function `WorldMatrix`: four rows |
+| Instances | `b0` | The function `DxVectorBufferOffsets`: `x` is the first vector of the draw, `y` is the number of vectors of each instance |
+| Instances | `t0` | The vectors of the instances. The three rows of the world transform come last, after the four vectors of the light probe if the state has one |
+| View | `b2` | `c15` to `c18`: rows of the view projection with the camera at the origin. `c20`: the place of the camera. `c21`: distance where the fade starts, distance where it ends, and how much it takes away at most |
+| Material | `b1`, `t1`, `s0` | `Color`, `Diffuse` and its sampler |
 
 ### Regenerate the color programs
 

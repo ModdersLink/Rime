@@ -78,7 +78,7 @@ public partial class SurfaceCodec
             throw new BuildException(BuildError.ShaderCompilerUnavailable, s_Problem);
 
         if (p_Request.IsReticle)
-            return BuildReticle(p_Mounter, p_Request);
+            return BuildReticle(p_Request);
 
         var s_Declarations = p_Request.Declarations.Distinct().ToList();
         foreach (var s_Declaration in s_Declarations.Where(p_D => Draw(p_D.Skinning) == null))

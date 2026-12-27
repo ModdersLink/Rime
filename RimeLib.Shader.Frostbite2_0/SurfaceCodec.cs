@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Security.Cryptography;
 using fb;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
@@ -115,9 +114,7 @@ public partial class SurfaceCodec : ISurfaceCodec
         if (p_Variant.Pixel is { } s_Bytecode && !s_Bytecode.AsSpan().SequenceEqual(s_Original.ShaderBytecode))
         {
             var s_Pixel = ShaderDatabase.Clone(s_Original);
-            s_Pixel.Guid = new GUID(new Guid(SHA256.HashData(s_Bytecode).AsSpan(0, 16)));
-            s_Pixel.ShaderBytecode = s_Bytecode;
-            s_Pixel.InstructionCount = (uint)Compilation.ShaderProgram.Read(s_Bytecode).InstructionCount;
+            s_Pixel.SetProgram(s_Bytecode);
             s_Row.PixelPermutationIndex = p_Database.PixelPermutations.Count;
             p_Database.PixelPermutations.Add(s_Pixel);
             p_Produced.Add(PixelRegeneration.Id(s_Bytecode));

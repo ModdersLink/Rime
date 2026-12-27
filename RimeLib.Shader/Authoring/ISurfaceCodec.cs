@@ -48,7 +48,7 @@ public enum TextureAxis { U, V }
 /// The surfaces to build, the declaration of every mesh subset that draws with them, the target bundles to take the
 /// template from and the target level. The codec chooses the template, the target surface whose solutions the private
 /// surfaces copy, by the kind of mesh the declarations come from. A reticle is see-through and glows in its color, and
-/// the red channel of its texture is how solid it is.
+/// the red channel of its texture is how solid it is. It needs no template.
 /// </summary>
 public sealed record SurfaceDatabaseRequest(IReadOnlyList<PrivateSurface> Surfaces, IReadOnlyList<SubsetDeclaration> Declarations, IReadOnlyList<string> Bundles,
     string Level, bool IsReticle = false);
@@ -78,7 +78,7 @@ public sealed record SurfaceDatabase(byte[] Data, IReadOnlyList<SurfaceTemplate>
 /// <summary>
 /// An engine's surface shaders as <see cref="SurfaceModel"/>s: reading one out of a shader database, writing models back
 /// as a database, and the rules a mesh's surfaces must meet. Every database Encode and Build write has each pixel
-/// program regenerated from its recovered graph.
+/// program regenerated from its recovered graph, or compiled from HLSL of Rime.
 /// </summary>
 public interface ISurfaceCodec : IEngineInterface
 {
