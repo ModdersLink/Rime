@@ -65,7 +65,7 @@ Each copied state keeps the template's vertex permutation, geometry declaration,
 
 ### Build a reticle
 
-A reticle needs no template. `SurfaceCodec.Reticle.cs` makes its database from new records and compiles its programs from HLSL, for Direct3D 10.1 (`4_1`) and 11 (`5_0`). It is transparent and has no light. Its color is five times `Color`, and the red channel of `Diffuse` is how solid a texel is. In a thermal view (`FLIRData.w`) it is three times as solid and has the fixed color `0.1, 0, 0.1`, like the reticles of the game. The view shows that as bright yellow. It fades with distance like the other transparent surfaces of the level.
+A reticle needs no template. `SurfaceCodec.Reticle.cs` makes its database from new records and compiles its programs from HLSL, for Direct3D 10.1 (`4_1`) and 11 (`5_0`). It is transparent and has no light. Its color is five times `Color`, and the red channel of `Diffuse` is how solid a texel is. The texture has no `SrgbGamma` flag, so a value of 128 is half solid. In a thermal view (`FLIRData.w`) it is three times as solid and has the fixed color `0.1, 0, 0.1`, like the reticles of the game. The view shows that as bright yellow. It fades with distance like the other transparent surfaces of the level.
 
 The game asks for four states of a reticle on each render path: with and without a light probe, for a single draw and for instances.
 

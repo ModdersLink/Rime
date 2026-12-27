@@ -410,12 +410,15 @@ public class AssetPartitions : IAssetPartitions
 
     static TextureImage ColorImage(byte[] p_Png, bool p_IsReticle)
     {
-        // A color texture that is read through the sRGB view and is stored whole in the asset's bundle.
+        // The texture is stored whole in the asset's bundle. A color is read through the sRGB view. How solid a texel is
+        // is no color, and the view would make a half solid texel a fifth solid.
         var s_Image = ImageImport.Decode(p_Png);
+        s_Image.Options = TextureOptions.NoSkipMip;
         if (p_IsReticle)
             KeepSolid(s_Image.Data);
+        else
+            s_Image.Options |= TextureOptions.SrgbGamma;
 
-        s_Image.Options = TextureOptions.SrgbGamma | TextureOptions.NoSkipMip;
         ImageImport.GenerateMips(s_Image);
         if (ImageImport.CanCompress(s_Image))
             ImageImport.Compress(s_Image);
