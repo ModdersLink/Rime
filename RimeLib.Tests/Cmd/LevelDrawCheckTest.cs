@@ -100,4 +100,14 @@ public class LevelDrawCheckTest
         Assert.Equal(p_First, MountedTextures.FirstMip(s_Chunk));
         Assert.Equal((int)RimeLib.Frostbite.Utils.HashQuick("yard/colours"), s_Chunk.GetAssetNameHash());
     }
+
+    [Theory]
+    [InlineData(TextureKind.Texture2D, 0, null, true)]
+    [InlineData(TextureKind.Texture2D, 0, 0, true)]
+    [InlineData(TextureKind.Texture2D, 2, null, false)]
+    [InlineData(TextureKind.Texture3D, 0, null, false)]
+    [InlineData(TextureKind.Cube, 0, null, false)]
+    [InlineData(TextureKind.Texture3D, 0, 0, true)]
+    public void OnlyAFlatTextureCanLeaveOutItsFirstMip(TextureKind p_Kind, int p_First, int? p_Named, bool p_Goes) =>
+        Assert.Equal(p_Goes, LevelDrawCheck.IsFirstMip(new TextureImage { Kind = p_Kind, MipBaseIndex = p_First }, p_Named));
 }

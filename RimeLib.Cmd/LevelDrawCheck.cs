@@ -63,7 +63,7 @@ namespace RimeLib.Cmd
             foreach (var (s_Name, s_Read) in s_Bundle.Resources.Where(p_R => s_Bundle.Textures.Contains(p_R.Key) && !p_Game.TryGetResource(p_R.Key, out _)))
             {
                 var s_Image = s_Codec.Decode(s_Name, s_Read().Data, []);
-                if (p_Chunk(s_Image.ChunkId) is { } s_Chunk && MountedTextures.FirstMip(s_Chunk) is var s_FirstMip && s_FirstMip != s_Image.MipBaseIndex)
+                if (p_Chunk(s_Image.ChunkId) is { } s_Chunk && MountedTextures.FirstMip(s_Chunk) is var s_FirstMip && !IsFirstMip(s_Image, s_FirstMip))
                     yield return $"TEXTURE {s_Name}: its chunk names {s_FirstMip?.ToString() ?? "no mip"} as the first, not {s_Image.MipBaseIndex}: the engine would mix up its mips or slices";
             }
 
@@ -99,6 +99,12 @@ namespace RimeLib.Cmd
                     yield return $"COLOUR {s_Table.Key} falls by {s_Fall} where a colour gets brighter, more than {MostFall}: the picture would have false colours";
             }
         }
+
+        /// <summary>
+        /// Whether a chunk that names this mip as its first, or none, goes with the texture. The game's own volumes and cube maps
+        /// name it even when it is 0, flat textures only when it is another.
+        /// </summary>
+        public static bool IsFirstMip(TextureImage p_Image, int? p_Named) => (p_Named ?? (p_Image.Kind == TextureKind.Texture2D ? 0 : null)) == p_Image.MipBaseIndex;
 
         /// <summary>The exposure and the bloom that an environment gives the picture.</summary>
         internal static ImportedExposure? Exposure(DataContainerBase p_Tonemap)
