@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using LZ4;
 using RimeLib.Content.Building;
+using RimeLib.Content.Mounting;
 using RimeLib.Content.Frostbite2013_2.Frostbite.Bundles;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Codec;
@@ -14,6 +15,11 @@ namespace RimeLib.Content.Frostbite2013_2.Building
     {
         private readonly BundleManifest.Header m_Header = new();
         private readonly BundleDescriptor m_Descriptor;
+
+        // Grouped by type: the engine's loader has room for 32 runs of resources of one type, and a bundle
+        // with more never finishes loading.
+        private readonly List<KeyValuePair<string, IResourceObject>> m_Resources;
+
         public Sha1 Checksum { get; private set; }
 
         private Dictionary<string, uint> m_StringTable = new();
@@ -31,6 +37,7 @@ namespace RimeLib.Content.Frostbite2013_2.Building
             m_Header.EntryCount = m_Header.EbxCount + m_Header.ResourceCount + m_Header.ChunkCount;
 
             m_Descriptor = p_Descriptor;
+            m_Resources = p_Descriptor.Resources.OrderBy(p_Resource => (uint)p_Resource.Value.GetResourceType()).ToList();
         }
 
         public void Serialize(RimeWriter p_Writer)
@@ -54,15 +61,15 @@ namespace RimeLib.Content.Frostbite2013_2.Building
             foreach (var s_Partition in m_Descriptor.Partitions)
                 SerializeEntry(s_Partition.Key, s_Partition.Value, s_TextWriter, p_Writer);
 
-            foreach (var s_Resource in m_Descriptor.Resources)
+            foreach (var s_Resource in m_Resources)
                 SerializeEntry(s_Resource.Key, s_Resource.Value, s_TextWriter, p_Writer);
 
             // Write resource types.
-            foreach (var s_Resource in m_Descriptor.Resources)
+            foreach (var s_Resource in m_Resources)
                 p_Writer.Write((uint) s_Resource.Value.GetResourceType());
 
             // Write resource metas.
-            foreach (var s_Resource in m_Descriptor.Resources)
+            foreach (var s_Resource in m_Resources)
             {
                 var s_Meta = new byte[16];
 
@@ -76,7 +83,7 @@ namespace RimeLib.Content.Frostbite2013_2.Building
             }
 
             // new addition in fb2013_2: Write resource ref id.
-            foreach (var s_Resource in m_Descriptor.Resources)
+            foreach (var s_Resource in m_Resources)
             {
                 var s_ResourceRef = s_Resource.Value.GetId(s_Resource.Key);
                 s_ResourceRef.Serialize(p_Writer);
@@ -146,7 +153,11 @@ namespace RimeLib.Content.Frostbite2013_2.Building
             s_TextWriter.Flush();
             s_TextWriter.Seek(0, SeekOrigin.Begin);
             s_TextWriter.CopyTo(p_Writer);
-            
+
+            // The entries' bytes start on a 16-byte boundary of the bundle, as in the game's own bundles.
+            while ((p_Writer.Position - s_StartOffset) % 16 != 0)
+                p_Writer.Write((byte)0);
+
             // Record the manifest size.
             var s_ManifestSize = p_Writer.Position - s_StartOffset - 4; // -4 because the manifest size is not accounted for.
 
@@ -181,7 +192,7 @@ namespace RimeLib.Content.Frostbite2013_2.Building
                 s_Hash.Serialize(s_ChecksumWriter);
             }
 
-            foreach (var s_Resource in m_Descriptor.Resources)
+            foreach (var s_Resource in m_Resources)
             {
                 using var s_ResourceReader = s_Resource.Value.GetReader();
                 using var s_HashWriter = new HashingRimeWriter(p_Writer, false);
@@ -233,13 +244,14 @@ namespace RimeLib.Content.Frostbite2013_2.Building
                 p_InputStream.Read(s_Buffer, 0, s_BytesToCompress);
 
                 var s_CompressedBuffer = LZ4Codec.Encode(s_Buffer, 0, s_BytesToCompress);
+                var s_Payload = s_CompressedBuffer.Length < s_BytesToCompress ? s_CompressedBuffer : s_Buffer;
 
-                var s_Header = new CodecHeader((uint)s_CompressedBuffer.Length, (uint)s_BytesToCompress, CodecMethod.LZ4);
+                var s_Header = new CodecHeader((uint)s_Payload.Length, (uint)s_BytesToCompress, CodecMethod.LZ4);
                 s_Header.Serialize(p_Writer);
 
-                p_Writer.Write(s_CompressedBuffer);
+                p_Writer.Write(s_Payload);
 
-                s_TotalSize += (uint)(8 + s_CompressedBuffer.Length);
+                s_TotalSize += (uint)(8 + s_Payload.Length);
                 s_LeftBytes -= s_BytesToCompress;
             }
 
