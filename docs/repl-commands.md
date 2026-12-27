@@ -691,6 +691,8 @@ Copy objects of the game with all that they need into a superbundle with one bun
 
 With `picture` in place of `objects`, the bundle holds one texture for the ground: `picture` has the `id` of its partition, its `name`, which ends in `_n` for a normal map, and `file`, a PNG or a compressed DDS with mip levels in `folder`.
 
+With `border` in place of `objects`, the bundle holds the picture with which the minimap shows the outside of a combat area: `border` has the `id` and the `name` of the asset for `UICombatAreaEntityData`, the `corners` [x, z] of the area, and the `center` [x, z] and `size` of the minimap in meters.
+
 - `input` (file). JSON request.
 - `output` (directory). Destination for results.
 

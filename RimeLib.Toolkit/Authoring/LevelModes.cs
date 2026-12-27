@@ -118,7 +118,7 @@ public sealed class LevelModeSetup
 
     static double Step(double p_Reach, int p_Step, int p_Steps) => -p_Reach + 2 * p_Reach * p_Step / p_Steps;
 
-    static double[][] Border(double p_Width, double p_Length)
+    public static double[][] Border(double p_Width, double p_Length)
     {
         var (s_X, s_Z) = (p_Width / 2, p_Length / 2);
         return [[-s_X, -s_Z], [s_X, -s_Z], [s_X, s_Z], [-s_X, s_Z]];
@@ -188,6 +188,7 @@ public interface ILevelModes : IEngineInterface
     /// <param name="p_Width">Metres of the map along x.</param>
     /// <param name="p_Length">Metres of the map along z.</param>
     /// <param name="p_Ground">The height of the ground.</param>
+    /// <param name="p_AreaPicture">What shows the combat area on the minimap.</param>
     /// <param name="p_Open">Reads a partition of the game.</param>
-    LevelMode Build(string p_Map, string p_World, string p_Mode, double p_Width, double p_Length, double p_Ground, Func<string, DatabasePartitionBase> p_Open);
+    LevelMode Build(string p_Map, string p_World, string p_Mode, double p_Width, double p_Length, double p_Ground, AssetReference p_AreaPicture, Func<string, DatabasePartitionBase> p_Open);
 }

@@ -29,6 +29,9 @@ namespace RimeLib.Cmd.Commands.Game
                 return Report(p_Request.Name, p_Output, [], [s_Picture.Id]);
             }
 
+            if (p_Request.Border is { } s_Border)
+                return Report(p_Request.Name, p_Output, [], BorderPicture.Build(p_Game.GetMounter(), "Win32/" + p_Request.Name, s_Border, p_Output));
+
             var s_Base = (BaseContext)p_Game.Parent!;
             var s_Engine = p_Game.GetMounter().GetEngineType();
             var s_World = Require<ILevelWorld>(p_Game.GetMounter());
@@ -107,8 +110,9 @@ namespace RimeLib.Cmd.Commands.Game
 
     /// <param name="Name">The name of the superbundle, of its bundle and of the bundle's root partition, which has the network registry.</param>
     /// <param name="Picture">A picture of the author for the ground, in place of Objects.</param>
+    /// <param name="Border">The picture of a combat area, in place of Objects.</param>
     /// <param name="Folder">The folder with the picture's file.</param>
-    public sealed record ObjectRequest(string Name, ObjectSource[] Objects, GroundPictureRequest? Picture = null, string? Folder = null);
+    public sealed record ObjectRequest(string Name, ObjectSource[] Objects, GroundPictureRequest? Picture = null, BorderRequest? Border = null, string? Folder = null);
 
     /// <param name="Blueprint">The partition of the object's blueprint.</param>
     /// <param name="Source">A superbundle that has the object, with the bundles of a level.</param>

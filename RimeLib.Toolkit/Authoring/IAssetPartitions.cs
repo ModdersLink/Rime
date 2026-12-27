@@ -81,6 +81,16 @@ public interface IAssetPartitions : IEngineInterface
     /// </summary>
     TextureData GroundTexture(Guid p_Id, string p_Name, byte[] p_File);
 
+    /// <summary>A texture of one mip level with one byte for each texel, as the pictures of the minimap have it.</summary>
+    /// <param name="p_IsOnDemand">The game loads it when it shows it, and frees it later.</param>
+    TextureData GreyTexture(Guid p_Id, string p_Name, int p_Width, int p_Height, byte[] p_Texels, bool p_IsOnDemand = false);
+
+    /// <summary>The asset through which the minimap uses a picture of distances.</summary>
+    (PartitionData Partition, AssetReference Reference) DistanceField(Guid p_Id, string p_Name, TextureData p_Texture);
+
+    /// <summary>The asset that shows a combat area on the minimap. Its partition has the identifier.</summary>
+    (PartitionData Partition, AssetReference Reference) CombatArea(Guid p_Id, string p_Name, AssetReference p_DistanceField);
+
     /// <summary>
     /// Compresses the raw color textures of a bundle and keeps one copy of equal ones, which every material of the bundle
     /// then uses. The textures get names of the superbundle, so they are not the textures of another bundle. A texture that

@@ -51,7 +51,7 @@ The logic, teams, score, screens and voices are prefabs of the game (`gameplay/g
 `LevelModeSetup` calculates the positions from the two sides of the map, in metres along x and z. The mode follows the longer side:
 
 - The bases stand 3/8 of the longer side from the middle, 250 m at most. The flags or stages lie between them.
-- The combat area is the whole rectangle.
+- The combat area is the whole rectangle. In Conquest each team has its own shape for it, and in Rush also each stage, so that one can change alone.
 - Each base, flag, zone and stage has 8 spawns.
 - A flag has a radius of 10 m. On a map below about 120 m (Conquest Large) or 92 m (Conquest Small) the circles end where they would touch.
 
@@ -60,7 +60,7 @@ The logic, teams, score, screens and voices are prefabs of the game (`gameplay/g
 Each mode has its own bundle, which the level loads when the server starts the mode:
 
 - `levels/<name>/<mode>` is the `SubWorldData`. It links the prefabs to spawns and areas, and it holds their fixed values in its interface: tickets, cameras of the spawn screen, the places of the Rush stations.
-- `levels/<name>/<mode>/objects` is the world part with the objects: `ReferenceObjectData` for prefabs and `VolumeVectorShapeData` for the combat area and the zones.
+- `levels/<name>/<mode>/objects` is the world part with the objects: `ReferenceObjectData` for prefabs, `VolumeVectorShapeData` for the combat areas and the zones, and a `UICombatAreaEntityData` for each combat area. That one shows the outside of the area on the minimap, with a picture that all modes share.
 - `levels/<name>/<mode>/flag_a`, `base_us` and so on are prefabs with a flag or base, its fixed values and its spawns, so that they move together.
 - `levels/<name>/<mode>/flag_a_spawn_1` and so on are prefabs with one `AlternateSpawnEntityData`. The interface takes the link `Spawn`. An editor shows objects that place a prefab, so a spawn is one. The spawns of the other modes are the same, placed in the world part.
 - `levels/<name>/<mode>/stage_1_station_a` and so on are prefabs without objects that show the places of the Rush stations. The game makes the station from a value in the interface of the sub-world. The id of that field is `HashQuick` of the GUID of the object that places the prefab. An editor that moves the object writes the value: the place relative to the Rush prefab, which is 50 m below the ground.

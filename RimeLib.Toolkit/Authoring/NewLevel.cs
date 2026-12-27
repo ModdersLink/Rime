@@ -81,6 +81,9 @@ public sealed record NewLevelTemplate(string Level, string Terrain, IReadOnlyLis
 public sealed record NewLevelParts(string Id, string Name, string Title, IReadOnlyList<NewLevelMode> Modes,
     int TerrainSize, DatabasePartitionBase? World, Func<string, DatabasePartitionBase> Open)
 {
+    /// <summary>Metres of the sides of the minimap. Its middle is the level's origin.</summary>
+    public float MinimapSize => TerrainSize;
+
     public string Folder => Name[..Name.LastIndexOf('/')];
     public string Terrain => $"{Folder}/Terrain/{Name[(Name.LastIndexOf('/') + 1)..]}";
     public string Environment => $"{Folder}/Lighting/VE_{Name[(Name.LastIndexOf('/') + 1)..]}";
@@ -177,6 +180,10 @@ public static partial class NewLevel
         AddTerrain(s_Main, s_ChunkSb, p_Mounter, s_New, s_Parts, s_Spacing, p_Request, p_Log);
         if (p_Request.Images is { Length: > 0 })
             LevelBundle.AddMenuBundle(s_ChunkSb, p_Mounter, p_Request.Images, s_ChunkSuperbundle);
+
+        var s_Border = BorderPicture.Create(EngineInterfaceRegistry.Create<IAssetPartitions>(s_Engine), new BorderRequest(
+            AssetIds.For(s_Id, "border"), s_Parts.Folder + "/Border", LevelModeSetup.Border(p_Request.Width, p_Request.Length), [0, 0], s_Parts.MinimapSize));
+        BorderPicture.Add(s_Main, s_ChunkSb, s_Border);
         s_Warnings.AddRange(SuperbundleOutput.Write(s_ChunkSb, p_Output, s_ChunkSuperbundle));
         s_Sb.WithBundle(s_Main.Build());
 
@@ -184,7 +191,7 @@ public static partial class NewLevel
         var s_LevelModes = EngineInterfaceRegistry.Create<ILevelModes>(s_Engine);
         foreach (var s_Mode in s_Modes)
         {
-            var s_Built = s_LevelModes.Build(s_Id, s_Mode.Bundle, s_Mode.Mode, p_Request.Width, p_Request.Length, c_Ground, Open);
+            var s_Built = s_LevelModes.Build(s_Id, s_Mode.Bundle, s_Mode.Mode, p_Request.Width, p_Request.Length, c_Ground, s_Border.Area, Open);
             var s_Bundle = BundleBuilder.Create("Win32/" + s_Mode.Bundle);
             foreach (var s_Partition in s_Built.Own.Concat([s_Built.World, s_Built.Objects]))
                 Add(s_Bundle, s_Partition);

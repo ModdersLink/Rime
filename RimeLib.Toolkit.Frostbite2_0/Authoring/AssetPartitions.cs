@@ -435,12 +435,53 @@ public class AssetPartitions : IAssetPartitions
                 ImageImport.Compress(s_Image);
         }
 
+        return Texture(p_Id, p_Name, s_Image);
+    }
+
+    public TextureData GreyTexture(Guid p_Id, string p_Name, int p_Width, int p_Height, byte[] p_Texels, bool p_IsOnDemand = false) =>
+        Texture(p_Id, p_Name, new TextureImage
+        {
+            Kind = TextureKind.Texture2D,
+            Format = TexturePixelFormat.L8,
+            Options = p_IsOnDemand ? TextureOptions.Streaming | TextureOptions.OnDemandLoaded : TextureOptions.None,
+            Width = p_Width,
+            Height = p_Height,
+            Data = p_Texels,
+        });
+
+    /// <summary>A texture in the partition with this identifier.</summary>
+    static TextureData Texture(Guid p_Id, string p_Name, TextureImage p_Image)
+    {
         var s_Key = p_Id.ToString();
-        s_Image.ChunkId = AssetIds.For(s_Key, "chunk");
+        p_Image.ChunkId = AssetIds.For(s_Key, "chunk");
         var s_Partition = Partition(s_Key, "texture", new TextureAsset { Name = p_Name });
         s_Partition.PartitionGuid = AssetIds.Reference(p_Id);
 
-        return Texture(s_Partition, s_Image);
+        return Texture(s_Partition, p_Image);
+    }
+
+    public (PartitionData Partition, AssetReference Reference) DistanceField(Guid p_Id, string p_Name, TextureData p_Texture)
+    {
+        var s_Texture = p_Texture.Summary;
+        var s_Partition = Partition(p_Id.ToString(), "field", new UIDistanceFieldAsset
+        {
+            Name = p_Name,
+            DistanceFieldTexture = new CtrRef<TextureAsset>(AssetIds.Reference(s_Texture.Partition), new DataContainerId.Guid(AssetIds.Reference(s_Texture.Instance))),
+        });
+
+        return (Encode(s_Partition), ReferenceOf(s_Partition));
+    }
+
+    public (PartitionData Partition, AssetReference Reference) CombatArea(Guid p_Id, string p_Name, AssetReference p_DistanceField)
+    {
+        var s_Partition = Partition(p_Id.ToString(), "area", new VeniceUICombatAreaAsset
+        {
+            Name = p_Name,
+            DistanceField = new CtrRef<UIDistanceFieldAsset>(AssetIds.Reference(p_DistanceField.Partition), new DataContainerId.Guid(AssetIds.Reference(p_DistanceField.Instance))),
+        });
+        s_Partition.PartitionGuid = AssetIds.Reference(p_Id);
+
+        return (Encode(s_Partition), ReferenceOf(s_Partition));
     }
 
     /// <summary>A DDS whose blocks the game can use as they are.</summary>

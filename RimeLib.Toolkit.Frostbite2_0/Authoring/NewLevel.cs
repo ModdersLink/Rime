@@ -101,7 +101,10 @@ public class NewLevel : INewLevel
 
         s_Level.Name = p_Parts.Name;
         s_Level.LevelDescription.Name = p_Parts.Title;
-        ClearMinimap(s_Partition.Instances.OfType<UILevelDescriptionComponent>().Single().MinimapData);
+        var s_Minimap = s_Partition.Instances.OfType<UILevelDescriptionComponent>().Single().MinimapData;
+        ClearMinimap(s_Minimap);
+        s_Minimap.WorldCenter = new Vec2();
+        s_Minimap.WorldSize = p_Parts.MinimapSize;
         s_Level.WorldSizeXZ = System.Math.Max(s_Level.WorldSizeXZ, p_Parts.TerrainSize);
         s_Level.EnlightenShaderDatabase = new CtrRef<EnlightenShaderDatabaseAsset>();
         s_Level.PropertyConnections.Clear();
