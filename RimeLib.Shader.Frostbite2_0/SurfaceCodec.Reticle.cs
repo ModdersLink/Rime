@@ -1,12 +1,14 @@
 using System.Collections.Generic;
 using System.Linq;
 using fb;
+using RimeLib.Content.Mounting;
 using RimeLib.Mesh.Frostbite2_0;
 using RimeLib.Mesh.Sets;
 using RimeLib.Shader.Authoring;
 using RimeLib.Shader.Compilation;
 using RimeLib.Shader.Frostbite2_0.Frostbite;
 using RimeLib.Shader.Frostbite2_0.Frostbite.Functions;
+using RimeLib.Shader.Frostbite2_0.Frostbite.ShaderConstants;
 using RimeLib.Shader.Frostbite2_0.Frostbite.Shaders;
 using RimeLib.Shader.Frostbite2_0.Frostbite.Solutions;
 using SharpDX.Direct3D11;
@@ -17,8 +19,8 @@ using FrostbiteConstant = RimeLib.Shader.Frostbite2_0.Frostbite.ShaderConstant;
 namespace RimeLib.Shader.Frostbite2_0;
 
 /// <summary>
-/// Builds the surfaces of the pictures in sights. They need no template: their programs are compiled from the HLSL here,
-/// and nothing in the database comes from the game.
+/// Builds the surfaces of the pictures in sights and of the dark edge around them. They need no template: their programs
+/// are compiled from the HLSL here, and nothing in the database comes from the game.
 /// </summary>
 public partial class SurfaceCodec
 {
@@ -64,7 +66,18 @@ public partial class SurfaceCodec
         }
         """;
 
-    static string VertexSource(string p_Transform) => $$"""
+    /// <summary>
+    /// What the vertex programs read after the position, the two values that they make of this input for the pixel program,
+    /// and the pixel program.
+    /// </summary>
+    sealed record ReticleProgram(VertexUsage Usage, Format Format, string Type, string Value, string Pixel);
+
+    static readonly ReticleProgram s_Picture = new(VertexUsage.TexCoord0, Format.R16G16_Float, "float2", "input", c_ReticlePixel);
+
+    // The edge is as dark as the color is black. The marks that a scope has in the same subset are white or have no alpha.
+    static readonly ReticleProgram s_LensEdge = new(VertexUsage.Color0, Format.R8G8B8A8_UNorm, "float4", "float2(input.a * (1 - input.r), 0)", c_EdgePixel);
+
+    static string VertexSource(string p_Transform, ReticleProgram p_Program) => $$"""
         cbuffer viewConstants : register(b2)
         {
             float4 viewProjectionFromCamera[4] : packoffset(c15);
@@ -80,7 +93,7 @@ public partial class SurfaceCodec
             return dot(position, row.xyz) + (row.w - cameraPosition[axis]);
         }
 
-        void Main(float3 position : TEXCOORD0, float2 uv : TEXCOORD1, uint instance : SV_InstanceID, out float4 projected : SV_Position, out float3 uvAndFade : TEXCOORD0)
+        void Main(float3 position : TEXCOORD0, {{p_Program.Type}} input : TEXCOORD1, uint instance : SV_InstanceID, out float4 projected : SV_Position, out float3 valueAndFade : TEXCOORD0)
         {
             float4 place = float4(fromCamera(position, 0, instance), fromCamera(position, 1, instance), fromCamera(position, 2, instance), 1);
             projected.x = dot(place, viewProjectionFromCamera[0]);
@@ -89,15 +102,17 @@ public partial class SurfaceCodec
             projected.w = dot(place, viewProjectionFromCamera[3]);
 
             float fog = saturate((projected.w - fogStartEndMost.x) / (fogStartEndMost.y - fogStartEndMost.x));
-            uvAndFade = float3(uv, 1 - min(fog, fogStartEndMost.z));
+            valueAndFade = float3({{p_Program.Value}}, 1 - min(fog, fogStartEndMost.z));
         }
         """;
 
-    // The game adds the color as it is and darkens what is behind by the alpha.
+    // The game adds the color as it is and darkens what is behind by the alpha. A thermal view gives every color another
+    // one and makes this violet a bright yellow, as for the reticles of the game.
     const string c_ReticlePixel = """
         cbuffer externalConstants : register(b1)
         {
             float3 color;
+            float4 thermal;
         };
 
         Texture2D picture : register(t1);
@@ -105,52 +120,91 @@ public partial class SurfaceCodec
 
         float4 Main(float4 projected : SV_Position, float3 uvAndFade : TEXCOORD0) : SV_Target0
         {
-            float solid = picture.Sample(pictureSampler, uvAndFade.xy).r * uvAndFade.z;
-            return float4(5 * color * solid, solid);
+            float isThermal = saturate(thermal.w);
+            float solid = picture.Sample(pictureSampler, uvAndFade.xy).r;
+            solid = lerp(solid, saturate(3 * solid), isThermal) * uvAndFade.z;
+            return float4(lerp(5 * color, float3(0.1, 0, 0.1), isThermal) * solid, solid);
         }
         """;
 
-    SurfaceDatabase BuildReticle(SurfaceDatabaseRequest p_Request)
+    // A thermal view has no dark edge.
+    const string c_EdgePixel = """
+        cbuffer externalConstants : register(b1)
+        {
+            float4 thermal;
+        };
+
+        float4 Main(float4 projected : SV_Position, float3 darkAndFade : TEXCOORD0) : SV_Target0
+        {
+            return float4(0, 0, 0, darkAndFade.x * darkAndFade.z * (1 - saturate(thermal.w)));
+        }
+        """;
+
+    SurfaceDatabase BuildReticle(IEngineMounter p_Mounter, SurfaceDatabaseRequest p_Request)
     {
         var s_Layout = new MeshSetCodec().AuthoredFormat(MeshKind.Rigid, true)!.Value.Layout;
+        var s_EdgeLayout = p_Request.LensEdge is { } s_Edge ? EdgeLayout(p_Mounter, s_Edge) : null;
         var s_Container = CreateContainer();
         foreach (var s_Path in DrawPaths)
-            s_Container.Databases.Add(s_Path, ReticleDatabase(s_Path, s_Layout, p_Request.Surfaces));
+        {
+            var s_Database = ReticleDatabase(s_Path);
+            AddReticleSurfaces(s_Database, s_Layout, s_Picture, ReticleParameters(), p_Request.Surfaces.Select(p_S => p_S.Name));
+            if (s_EdgeLayout != null)
+                AddReticleSurfaces(s_Database, s_EdgeLayout, s_LensEdge, new() { ExternalValues = [ExternalVector(c_ThermalParameter, 4)] }, [p_Request.LensEdge!.Surface]);
+
+            s_Container.Databases.Add(s_Path, s_Database);
+        }
 
         s_Container.Serialize(out var s_Data);
         return new SurfaceDatabase(s_Data!, [], []);
     }
 
-    ShaderDatabase ReticleDatabase(ShaderRenderPath p_Path, VertexLayout p_Layout, IReadOnlyList<PrivateSurface> p_Surfaces)
+    /// <summary>The vertices of the subsets that show the edge. All scopes of the game have the same.</summary>
+    static VertexLayout EdgeLayout(IEngineMounter p_Mounter, LensEdge p_Edge)
+    {
+        if (!p_Mounter.TryGetResource(p_Edge.Mesh, out var s_Resource))
+            throw new BuildException(BuildError.DependencyMissing, $"The model {p_Edge.Mesh} is not in the mounted game.");
+
+        var s_Layouts = new MeshSetCodec().Decode(MeshSetPayload.Read(s_Resource.FirstVariant)).Lods
+            .SelectMany(p_Lod => p_Lod.Subsets.Where((p_S, i) => !MeshGeometry.IsDepthOnly(p_Lod, i) && p_Edge.Materials.Contains((int)p_S.MaterialIndex)))
+            .Select(p_S => VertexLayout.OneStream(p_S)).Distinct().ToList();
+        if (s_Layouts is not [{ } s_Layout] || s_Layout.Elements.All(p_E => p_E.Usage != VertexUsage.Color0))
+            throw new BuildException(BuildError.Unsupported, $"The edge of the lens in {p_Edge.Mesh} has no vertex colors in one layout.");
+
+        return s_Layout;
+    }
+
+    static ShaderDatabase ReticleDatabase(ShaderRenderPath p_Path) => new()
+    {
+        RenderPath = p_Path,
+        Constants = [new(), new() { ConstantCount = 4 }, new() { ConstantCount = 1 }],
+        ConstantFunctions =
+        [
+            new(),
+            ConstantFunction(ShaderConstantFunction.ShaderConstantFunction_WorldMatrix, 4),
+            ConstantFunction(ShaderConstantFunction.ShaderConstantFunction_DxVectorBufferOffsets, 1)
+        ],
+        TextureFunctions = [new()]
+    };
+
+    void AddReticleSurfaces(ShaderDatabase p_Database, VertexLayout p_Layout, ReticleProgram p_Program, FrostbiteConstant p_Parameters, IEnumerable<string> p_Surfaces)
     {
         var s_Declaration = MeshSetCodec.Declaration(p_Layout.Elements, [new VertexStream(p_Layout.Stride, VertexClassification.PerVertex)]);
-        var s_ShaderModel = p_Path == ShaderRenderPath.ShaderRenderPath_Dx11 ? "5_0" : "4_1";
-        var s_Vertex = $"vs_{s_ShaderModel}";
+        var s_ShaderModel = p_Database.RenderPath == ShaderRenderPath.ShaderRenderPath_Dx11 ? "5_0" : "4_1";
+        var s_FirstVertex = p_Database.VertexPermutations.Count;
+        var s_Pixel = p_Database.PixelPermutations.Count;
+        var s_Parameters = p_Database.Constants.Count;
 
-        var s_Database = new ShaderDatabase
-        {
-            RenderPath = p_Path,
-            Constants = [new(), new() { ConstantCount = 4 }, new() { ConstantCount = 1 }, ReticleParameters()],
-            ConstantFunctions =
-            [
-                new(),
-                ConstantFunction(ShaderConstantFunction.ShaderConstantFunction_WorldMatrix, 4),
-                ConstantFunction(ShaderConstantFunction.ShaderConstantFunction_DxVectorBufferOffsets, 1)
-            ],
-            TextureFunctions = [new()],
-            VertexPermutations =
-            [
-                ReticleVertex(s_Vertex, c_SingleTransform, 1, p_Layout),
-                ReticleVertex(s_Vertex, InstanceTransform(0), 2, p_Layout),
-                ReticleVertex(s_Vertex, InstanceTransform(c_ProbeVectors), 2, p_Layout)
-            ],
-            PixelPermutations = [Permutation(new PixelShaderPermutation(), $"ps_{s_ShaderModel}", c_ReticlePixel)],
-            Declarations = [new() { Hash = s_Declaration.Hash, Desc = s_Declaration }]
-        };
+        foreach (var (s_Transform, s_Constants) in new[] { (c_SingleTransform, 1), (InstanceTransform(0), 2), (InstanceTransform(c_ProbeVectors), 2) })
+            p_Database.VertexPermutations.Add(ReticleVertex($"vs_{s_ShaderModel}", s_Transform, s_Constants, p_Layout, p_Program));
+
+        p_Database.PixelPermutations.Add(Permutation(new PixelShaderPermutation(), $"ps_{s_ShaderModel}", p_Program.Pixel));
+        p_Database.Constants.Add(p_Parameters);
+        p_Database.Declarations.Add(new() { Hash = s_Declaration.Hash, Desc = s_Declaration });
 
         foreach (var s_Surface in p_Surfaces)
         {
-            var s_Info = new SurfaceShaderInfo { Key = GetSurfaceKey(s_Surface.Name), SurfaceShaderType = SurfaceShaderType.SurfaceShaderType_Transparent, Flags = c_ColorPass };
+            var s_Info = new SurfaceShaderInfo { Key = GetSurfaceKey(s_Surface), SurfaceShaderType = SurfaceShaderType.SurfaceShaderType_Transparent, Flags = c_ColorPass };
             foreach (var (s_Lighting, s_Instancing, s_VertexProgram) in ReticleStates)
             {
                 var s_State = new ShaderSolutionState
@@ -164,25 +218,23 @@ public partial class SurfaceCodec
                     OutdoorLightMultisampleCount = 1
                 };
 
-                s_Info.SolutionIndices.Add(checked((ushort)s_Database.Solutions.Count));
-                s_Database.Solutions.Add(new ShaderSolution
+                s_Info.SolutionIndices.Add(checked((ushort)p_Database.Solutions.Count));
+                p_Database.Solutions.Add(new ShaderSolution
                 {
                     StateHash = s_State.Hash,
                     State = s_State,
                     Flags = c_GammaCorrection,
                     SurfaceType = SurfaceShaderType.SurfaceShaderType_Transparent,
                     BlendMode = ShaderBlendMode.ShaderBlendMode_Lerp,
-                    VertexPermutationIndex = s_VertexProgram,
-                    PixelPermutationIndex = 0,
+                    VertexPermutationIndex = s_FirstVertex + s_VertexProgram,
+                    PixelPermutationIndex = s_Pixel,
                     VertexConstantsIndex = 0,
-                    PixelConstantsIndex = 3
+                    PixelConstantsIndex = s_Parameters
                 });
             }
 
-            s_Database.ShaderInfos.Add(s_Info);
+            p_Database.ShaderInfos.Add(s_Info);
         }
-
-        return s_Database;
     }
 
     static ShaderConstantFunctionData ConstantFunction(ShaderConstantFunction p_Function, byte p_Vectors) => new()
@@ -190,7 +242,12 @@ public partial class SurfaceCodec
         Constants = [new() { Function = p_Function, Parameter = byte.MaxValue, ArraySize = 1, VectorCount = p_Vectors }]
     };
 
-    /// <summary>What the pixel program reads: the color and the picture of the material. Around the picture is nothing.</summary>
+    static ExternalValueConstant ExternalVector(string p_Name, byte p_Size) => new()
+    {
+        Name = p_Name, Handle = RimeLib.Frostbite.Utils.HashQuickLowerCase(p_Name), ArraySize = 1, Size = p_Size
+    };
+
+    /// <summary>What the pixel program of a picture reads: the color and the picture of the material, and the thermal view. Around the picture is nothing.</summary>
     static FrostbiteConstant ReticleParameters()
     {
         var s_Sampler = SamplerStateDescription.Default();
@@ -201,16 +258,16 @@ public partial class SurfaceCodec
 
         return new FrostbiteConstant
         {
-            ExternalValues = [new() { Name = c_ColorParameter, Handle = RimeLib.Frostbite.Utils.HashQuickLowerCase(c_ColorParameter), ArraySize = 1, Size = 3 }],
+            ExternalValues = [ExternalVector(c_ColorParameter, 3), ExternalVector(c_ThermalParameter, 4)],
             ExternalTextures = [new() { Name = c_DiffuseParameter, Handle = RimeLib.Frostbite.Utils.HashQuickLowerCase(c_DiffuseParameter), Index = 1 }],
             Samplers = [new() { Desc = s_Sampler }]
         };
     }
 
     /// <summary>A vertex program with the transform, which reads its constant and constant function blocks from the same index.</summary>
-    static VertexShaderPermutation ReticleVertex(string p_Profile, string p_Transform, int p_Constants, VertexLayout p_Layout)
+    static VertexShaderPermutation ReticleVertex(string p_Profile, string p_Transform, int p_Constants, VertexLayout p_Layout, ReticleProgram p_Program)
     {
-        var s_Permutation = Permutation(new VertexShaderPermutation(), p_Profile, VertexSource(p_Transform));
+        var s_Permutation = Permutation(new VertexShaderPermutation(), p_Profile, VertexSource(p_Transform, p_Program));
         s_Permutation.ConstantIndex = s_Permutation.ConstantFunctionIndex = p_Constants;
         s_Permutation.InputSignatureBytecode = Dxbc.Write(Dxbc.Read(s_Permutation.ShaderBytecode).Where(p_C => p_C.Tag == "ISGN").ToList());
 
@@ -219,7 +276,7 @@ public partial class SurfaceCodec
         s_Permutation.Elements =
         [
             new InputElement("TEXCOORD", 0, Format.R16G16B16A16_Float, Offset(VertexUsage.Pos), 0),
-            new InputElement("TEXCOORD", 1, Format.R16G16_Float, Offset(VertexUsage.TexCoord0), 0)
+            new InputElement("TEXCOORD", 1, p_Program.Format, Offset(p_Program.Usage), 0)
         ];
         return s_Permutation;
     }

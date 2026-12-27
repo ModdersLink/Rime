@@ -217,9 +217,9 @@ public sealed record RuntimeSummary(string Bundle, AssetReference Blueprint, Run
 /// <summary>
 /// The bundle of a weapon model, the mesh asset a weapon or projectile refers to, and the joints that move its geometry.
 /// Place is the left, up, forward and trans of a rigid attachment relative to the root joint of the weapon, null for every
-/// other model.
+/// other model. Scope is the aiming model of <see cref="WeaponModelRequest.Scope"/> without its own reticle, null when it has none.
 /// </summary>
-public sealed record WeaponModelSummary(string Bundle, AssetReference Mesh, string[] Joints, float[]? Place);
+public sealed record WeaponModelSummary(string Bundle, AssetReference Mesh, string[] Joints, float[]? Place, AssetReference? Scope = null);
 
 /// <summary>
 /// The bundle of a vehicle model, the mesh asset and the HavokAsset that the records of the vehicle refer to, the blueprint

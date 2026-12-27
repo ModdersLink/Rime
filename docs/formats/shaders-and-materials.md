@@ -65,7 +65,7 @@ Each copied state keeps the template's vertex permutation, geometry declaration,
 
 ### Build a reticle
 
-A reticle needs no template. `SurfaceCodec.Reticle.cs` makes its database from new records and compiles its programs from HLSL, for Direct3D 10.1 (`4_1`) and 11 (`5_0`). It is transparent and has no light. Its color is five times `Color`, and the red channel of `Diffuse` is how solid a texel is. It fades with distance like the other transparent surfaces of the level.
+A reticle needs no template. `SurfaceCodec.Reticle.cs` makes its database from new records and compiles its programs from HLSL, for Direct3D 10.1 (`4_1`) and 11 (`5_0`). It is transparent and has no light. Its color is five times `Color`, and the red channel of `Diffuse` is how solid a texel is. In a thermal view (`FLIRData.w`) it is three times as solid and has the fixed color `0.1, 0, 0.1`, like the reticles of the game. The view shows that as bright yellow. It fades with distance like the other transparent surfaces of the level.
 
 The game asks for four states of a reticle on each render path: with and without a light probe, for a single draw and for instances.
 
@@ -75,7 +75,18 @@ The game asks for four states of a reticle on each render path: with and without
 | Instances | `b0` | The function `DxVectorBufferOffsets`: `x` is the first vector of the draw, `y` is the number of vectors of each instance |
 | Instances | `t0` | The vectors of the instances. The three rows of the world transform come last, after the four vectors of the light probe if the state has one |
 | View | `b2` | `c15` to `c18`: rows of the view projection with the camera at the origin. `c20`: the place of the camera. `c21`: distance where the fade starts, distance where it ends, and how much it takes away at most |
-| Material | `b1`, `t1`, `s0` | `Color`, `Diffuse` and its sampler |
+| Material and view | `b1`, `t1`, `s0` | `Color`, `FLIRData`, `Diffuse` and its sampler |
+
+### Take the reticle out of a scope
+
+A scope of the game has its reticle in the mesh that it shows while the soldier aims, on two surfaces. `weapons/shaders/scope_hud_preset` draws only marks. `weapons/shaders/scope_hud` also draws the dark edge of the lens, from the vertex colors: it is as dark as `alpha * (1 - red)`. Marks in the same subset are white or have no alpha.
+
+`AssetPartitions.ScopeWithoutReticle` copies the mesh asset with its name and gives it another `NameHash`. The game finds the geometry by the name and the materials by the hash, so the scope of one weapon can change while the others stay. The new asset and its row in a mesh variation database refer to the materials of the game, except for the two surfaces:
+
+| Surface | Material of the copy |
+|---|---|
+| `scope_hud_preset` | The surface of the game with `OpacityMod` and `OpacityModENVG` at 0, so the marks are invisible |
+| `scope_hud` | A surface of Rime's own, built like a reticle. It draws black by the vertex color and reads no texture. `FLIRData.w` hides it in a thermal view, as in the game |
 
 ### Regenerate the color programs
 

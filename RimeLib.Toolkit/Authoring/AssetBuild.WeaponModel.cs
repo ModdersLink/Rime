@@ -26,9 +26,10 @@ public enum WeaponModelUse
 
 /// <summary>
 /// The model of a weapon to build from a document. Id names this build and its game paths. A level keeps the builds it
-/// loaded, so every build needs an id of its own.
+/// loaded, so every build needs an id of its own. Scope is for a reticle: the partition of the game's aiming model that it is
+/// for. The build then also has that model without its own reticle.
 /// </summary>
-public sealed record WeaponModelRequest(string Id, WeaponModelUse Use);
+public sealed record WeaponModelRequest(string Id, WeaponModelUse Use, Guid? Scope = null);
 
 public static partial class AssetBuild
 {
@@ -41,6 +42,9 @@ public static partial class AssetBuild
         RequireBuildId(p_Request.Model?.Id, "model", "model.id");
 
         var s_Model = p_Request.Model!;
+        if (s_Model.Scope != null && s_Model.Use != WeaponModelUse.Reticle)
+            throw new BuildException(BuildError.InvalidInput, "Only a reticle is for a scope.", Field: "model.scope");
+
         var s_Document = AssetDocument.Load(p_Request);
         s_Document.RejectUnsupported("", "build_weapon_model");
         var s_Engine = RequireAuthoring(p_Mounter);
@@ -69,15 +73,19 @@ public static partial class AssetBuild
         var s_Joints = s_Held ? new JointMap(s_Names, Enumerable.Range(0, s_Names.Length).ToArray(), s_Skeleton.Root, s_Skeleton.Root) : null;
 
         var s_Target = RequireMountedTarget(s_Asset, p_Mounter, s_Partitions);
+        var s_Scope = s_Model.Scope is { } s_ScopeId ? s_Partitions.ScopeWithoutReticle(p_Mounter, s_Asset, s_ScopeId) : null;
         var s_MeshTask = Task.Run(() => Mesh(MeshInput(s_Asset, s_Joints), s_Engine));
-        var s_Materials = Materials(s_Asset, p_Mounter, s_Target, s_Partitions, s_MeshTask);
+        var s_Materials = Materials(s_Asset, p_Mounter, s_Target, s_Partitions, s_MeshTask, p_Edge: s_Scope?.Edge);
+        if (s_Scope != null)
+            s_Materials = s_Materials with { Partitions = [..s_Materials.Partitions, ..s_Scope.Partitions], Kept = s_Scope.Dependencies };
+
         var s_Mesh = s_MeshTask.GetAwaiter().GetResult();
         var s_LodGroup = s_Model.Use != WeaponModelUse.Projectile ? s_Partitions.WeaponLodGroup(p_Mounter, s_Target) : s_Partitions.LodGroup(p_Mounter, s_Target);
         var (s_Partition, s_Reference) = s_Partitions.Mesh(s_Asset, s_Mesh.Summary, s_Materials.Bindings, s_LodGroup);
 
         var s_Report = new BuildReport("build_weapon_model", s_Asset.Id, s_Asset.Name, s_Target)
         {
-            WeaponModel = new WeaponModelSummary(AssetIds.Bundle(s_Asset), s_Reference, s_Held ? UsedJoints(s_Asset.Parts, s_Names, s_Skeleton.Root) : [], s_Place)
+            WeaponModel = new WeaponModelSummary(AssetIds.Bundle(s_Asset), s_Reference, s_Held ? UsedJoints(s_Asset.Parts, s_Names, s_Skeleton.Root) : [], s_Place, s_Scope?.Mesh)
         };
         Write(s_Report, s_Asset, p_Mounter, s_Partitions, s_Mesh, s_Materials, s_LodGroup, [], [s_Partition], p_Output);
         return s_Report;

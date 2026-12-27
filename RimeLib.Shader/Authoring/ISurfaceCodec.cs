@@ -41,6 +41,12 @@ public sealed record SurfaceCheck(IReadOnlyList<string> Databases, IReadOnlyList
 /// </summary>
 public sealed record PrivateSurface(string Name, MaterialExpression? Expression = null, float? Heat = null, TextureAxis? RunningAxis = null);
 
+/// <summary>
+/// The surface of the dark edge of a scope's lens, for the subsets of the game's mesh that draw with these materials. The
+/// vertex colors say how dark it is.
+/// </summary>
+public sealed record LensEdge(string Surface, string Mesh, IReadOnlyList<int> Materials);
+
 /// <summary>An axis of a picture: across it, or down.</summary>
 public enum TextureAxis { U, V }
 
@@ -48,10 +54,11 @@ public enum TextureAxis { U, V }
 /// The surfaces to build, the declaration of every mesh subset that draws with them, the target bundles to take the
 /// template from and the target level. The codec chooses the template, the target surface whose solutions the private
 /// surfaces copy, by the kind of mesh the declarations come from. A reticle is see-through and glows in its color, and
-/// the red channel of its texture is how solid it is. It needs no template.
+/// the red channel of its texture is how solid it is. It needs no template. LensEdge is one more surface for the scope
+/// that a reticle is for.
 /// </summary>
 public sealed record SurfaceDatabaseRequest(IReadOnlyList<PrivateSurface> Surfaces, IReadOnlyList<SubsetDeclaration> Declarations, IReadOnlyList<string> Bundles,
-    string Level, bool IsReticle = false);
+    string Level, bool IsReticle = false, LensEdge? LensEdge = null);
 
 /// <summary>
 /// A surface to write under a key, as copies of the source solutions its variants name. Textures names another texture for

@@ -4,6 +4,7 @@ using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
 using RimeLib.Havok.Authoring;
 using RimeLib.Mesh.Authoring;
+using RimeLib.Shader.Authoring;
 
 namespace RimeLib.Toolkit.Authoring;
 
@@ -27,6 +28,12 @@ public sealed record AnimationData(AnimationSummary Summary, PartitionData Skele
 /// Dependencies are the partitions that these need.
 /// </summary>
 public abstract record KeptParts(IReadOnlyList<KeptSubset> Subsets, IReadOnlyList<ReportDependency> Dependencies);
+
+/// <summary>
+/// An aiming model of the game without its reticle: a mesh asset with the geometry of the game and some own materials.
+/// Dependencies are the partitions of the game that it needs. Edge is null when the lens has no dark edge.
+/// </summary>
+public sealed record ScopeModel(AssetReference Mesh, IReadOnlyList<PartitionData> Partitions, IReadOnlyList<ReportDependency> Dependencies, LensEdge? Edge);
 
 /// <summary>The bone collision and ragdoll partitions of a rig physics build, and the ragdoll resource.</summary>
 public sealed record RigPhysicsData(RigPhysicsSummary Summary, IReadOnlyList<PartitionData> Partitions, ResourceData? Ragdoll);
@@ -133,6 +140,9 @@ public interface IAssetPartitions : IEngineInterface
     /// <summary>The mesh asset with its materials alone, for a record that refers to the mesh.</summary>
     (PartitionData Partition, AssetReference Reference) Mesh(AssetDocument p_Asset, MeshSummary p_Mesh, IReadOnlyList<MaterialBinding> p_Materials, ReportDependency p_LodGroup,
         KeptParts? p_Kept = null);
+
+    /// <summary>The aiming model in a partition without its own reticle. Null when it shows none.</summary>
+    ScopeModel? ScopeWithoutReticle(IEngineMounter p_Mounter, AssetDocument p_Asset, Guid p_Scope);
 
     /// <summary>The animation package asset that names a bank of a bundle, and the bank itself. Id names the partition.</summary>
     (PartitionData Partition, AssetReference Reference, ResourceData Bank) AnimationPackage(string p_Id, string p_Name, byte[] p_Bank);

@@ -196,7 +196,7 @@ public static partial class AssetBuild
 
     /// <summary>The binding of every material slot, in slot order, and the outputs of the private surfaces.</summary>
     static MaterialsResult Materials(AssetDocument p_Asset, IEngineMounter p_Mounter, AssetTarget p_Target, IAssetPartitions p_Partitions,
-        Task<MeshResult> p_Mesh, KeptParts? p_Kept = null)
+        Task<MeshResult> p_Mesh, KeptParts? p_Kept = null, LensEdge? p_Edge = null)
     {
         var s_Codec = EngineInterfaceRegistry.Create<ISurfaceCodec>(p_Mounter.GetEngineType());
         var s_Private = p_Asset.Materials.Where(p_M => p_Target.Override("surface/" + p_M.Id) == null).ToList();
@@ -206,7 +206,7 @@ public static partial class AssetBuild
             .DistinctBy(p_M => p_M.Texture).ToDictionary(p_M => p_M.Texture!, p_M => Task.Run(() => Texture(p_Asset, p_Partitions, p_M)));
         // The subsets of kept parts are the last ones, and the game has their surfaces.
         var s_Declarations = p_Mesh.GetAwaiter().GetResult().Summary.Declarations[..^(p_Kept?.Subsets.Count ?? 0)];
-        var s_SurfacesTask = s_Private.Count > 0 ? Task.Run(() => BuildPrivateSurfaces(p_Asset, p_Mounter, p_Target, s_Private, s_Declarations)) : null;
+        var s_SurfacesTask = s_Private.Count > 0 ? Task.Run(() => BuildPrivateSurfaces(p_Asset, p_Mounter, p_Target, s_Private, s_Declarations, p_Edge)) : null;
 
         var s_Bindings = new List<MaterialBinding>();
         var s_Textures = new Dictionary<Guid, TextureData>();
@@ -312,7 +312,7 @@ public static partial class AssetBuild
     /// The texture a surface samples is named by its parameter, so the database needs no image.
     /// </summary>
     static SurfaceDatabase BuildPrivateSurfaces(AssetDocument p_Asset, IEngineMounter p_Mounter, AssetTarget p_Target,
-        IReadOnlyList<AssetMaterial> p_Materials, IReadOnlyList<SubsetDeclaration> p_Declarations)
+        IReadOnlyList<AssetMaterial> p_Materials, IReadOnlyList<SubsetDeclaration> p_Declarations, LensEdge? p_Edge = null)
     {
         var s_First = p_Materials[0];
         if (!EngineInterfaceRegistry.IsSupported<ISurfaceCodec>(p_Mounter.GetEngineType()))
@@ -323,7 +323,7 @@ public static partial class AssetBuild
 
         var s_Codec = EngineInterfaceRegistry.Create<ISurfaceCodec>(p_Mounter.GetEngineType());
         var s_Request = new SurfaceDatabaseRequest(p_Materials.Select(p_M => PrivateSurface(p_Asset, p_M, s_Codec.DiffuseParameter)).ToList(), p_Declarations.ToList(),
-            p_Target.Bundles, p_Target.Level, p_Asset.IsReticle);
+            p_Target.Bundles, p_Target.Level, p_Asset.IsReticle, p_Edge);
         try
         {
             return s_Codec.Build(p_Mounter, s_Request);

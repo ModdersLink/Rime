@@ -39,6 +39,14 @@ public class AssetPartitions : IAssetPartitions
     const string c_WeaponSkeleton = "animations/skeletons/weapon/weaponske01";
     const string c_WeaponRoot = "Wep_Root";
 
+    // BF3 profile: the surfaces of the reticle in a scope. The first shows only marks. The second also shows the dark edge of
+    // the lens, from the vertex colors.
+    const string c_MarksSurface = "weapons/shaders/scope_hud_preset";
+    const string c_EdgeSurface = "weapons/shaders/scope_hud";
+
+    // How solid the marks are, in the normal view and with night vision.
+    static readonly string[] s_MarksOpacity = ["OpacityMod", "OpacityModENVG"];
+
     // The game reads these joints itself, for the aim and for the hands. No part of a weapon follows them.
     static readonly string[] s_ControlJoints = ["Wep_Aim", "IK_Joint_LeftHand", "IK_Joint_RightHand"];
 
@@ -148,16 +156,16 @@ public class AssetPartitions : IAssetPartitions
             .Select(p_K => (s_Mesh.Materials[p_K.Material], s_Entry.Materials[p_K.Material])).ToList();
         var s_Imports = s_Materials.SelectMany(p_M => p_M.Item2.TextureParameters.Select(p_T => p_T.Value.PartitionGuid)
             .Append(p_M.Item2.MaterialVariation.PartitionGuid).Append(p_M.Item1.PartitionGuid)).OfType<GUID>().Distinct();
-        return new VehicleKeptParts(s_Subsets, s_Imports.Select(p_I => KeptDependency(p_Mounter, p_I)).OfType<ReportDependency>().ToList(), s_Materials);
+        return new VehicleKeptParts(s_Subsets, s_Imports.Select(p_I => KeptDependency(p_Mounter, p_I, "part of the stock vehicle")).OfType<ReportDependency>().ToList(), s_Materials);
     }
 
     /// <summary>
     /// What the game gives to the materials of the plain mesh. Every bundle that has the mesh says the same, so the ones with
-    /// the vehicle are only the first to look at.
+    /// the owner are only the first to look at.
     /// </summary>
-    static MeshVariationDatabaseEntry? VariationOf(IEngineMounter p_Mounter, IMountedObject p_Vehicle, CtrRefBase p_Mesh)
+    static MeshVariationDatabaseEntry? VariationOf(IEngineMounter p_Mounter, IMountedObject p_Owner, CtrRefBase p_Mesh)
     {
-        var s_Bundles = p_Vehicle.Variants.Select(p_V => p_V.GetContainedBundle()?.ToLowerInvariant()).ToHashSet();
+        var s_Bundles = p_Owner.Variants.Select(p_V => p_V.GetContainedBundle()?.ToLowerInvariant()).ToHashSet();
         using var s_Reader = new EbxReader();
         return p_Mounter.GetPartitions().Where(p_P => p_P.Key.EndsWith("/meshvariationdb_win32", StringComparison.OrdinalIgnoreCase))
             .OrderByDescending(p_P => p_P.Value.Variants.Any(p_V => s_Bundles.Contains(p_V.GetContainedBundle()?.ToLowerInvariant())))
@@ -166,11 +174,92 @@ public class AssetPartitions : IAssetPartitions
             .FirstOrDefault(p_E => p_E.VariationAssetNameHash == 0 && p_E.Mesh.PartitionGuid == p_Mesh.PartitionGuid && p_E.Mesh.InstanceId == p_Mesh.InstanceId);
     }
 
-    static ReportDependency? KeptDependency(IEngineMounter p_Mounter, GUID p_Partition) =>
+    static ReportDependency? KeptDependency(IEngineMounter p_Mounter, GUID p_Partition, string p_Reason) =>
         p_Mounter.TryGetPartitionByGuid(p_Partition, out var s_Name, out var s_Object)
             ? new ReportDependency("kept", null, s_Object.OriginalName, s_Object.FirstVariant.GetContainedSuperbundle(), s_Object.FirstVariant.GetContainedBundle() ?? "",
-                new Guid(p_Partition.Id), Guid.Empty, "part of the stock vehicle")
+                new Guid(p_Partition.Id), Guid.Empty, p_Reason)
             : null;
+
+    public ScopeModel? ScopeWithoutReticle(IEngineMounter p_Mounter, AssetDocument p_Asset, Guid p_Scope)
+    {
+        BuildException Missing(string p_What) => new(BuildError.DependencyMissing, $"The scope {p_Scope} has no {p_What} in the mounted game.", Field: "model.scope");
+
+        if (!p_Mounter.TryGetPartitionByGuid(AssetIds.Reference(p_Scope), out var s_Name, out var s_Object))
+            throw Missing("model");
+
+        using var s_Reader = new EbxReader();
+        var s_Stock = s_Reader.ParsePartition(s_Name, s_Object.FirstVariant);
+        if (s_Stock.PrimaryInstanceCtr is not RigidMeshAsset s_Mesh)
+            throw Missing("rigid model");
+
+        var s_Shaders = s_Mesh.Materials.Select(p_M => ((MeshMaterial)s_Stock.InstanceMap[Key(p_M)]).Shader.Shader).ToList();
+        List<int> SlotsWith(string p_Surface) => Enumerable.Range(0, s_Shaders.Count)
+            .Where(i => s_Shaders[i].PartitionGuid is { } s_Id && p_Mounter.TryGetPartitionByGuid(s_Id, out var s_Found, out _) &&
+                s_Found.Equals(p_Surface, StringComparison.OrdinalIgnoreCase)).ToList();
+
+        var s_Marks = SlotsWith(c_MarksSurface);
+        var s_Edges = SlotsWith(c_EdgeSurface);
+        if (s_Marks.Count == 0 && s_Edges.Count == 0)
+            return null;
+
+        var s_Entry = VariationOf(p_Mounter, s_Object, new CtrRef<MeshAsset>(s_Stock.PartitionGuid, s_Stock.PrimaryInstanceGuid)) ?? throw Missing("materials");
+
+        // The mesh asset keeps its name, by which the game finds the geometry. The materials go by the hash.
+        var s_Model = new DatabasePartition { Name = p_Asset.Name + "/scope", PartitionGuid = Id(p_Asset, "scope"), PrimaryInstanceGuid = Id(p_Asset, "scope/mesh") };
+        s_Mesh.NameHash = RimeLib.Frostbite.Utils.HashQuickLowerCase(s_Model.Name);
+        s_Model.InstanceMap.Add(s_Model.PrimaryInstanceGuid, s_Mesh);
+
+        s_Entry.Mesh = new(s_Model.PartitionGuid, s_Model.PrimaryInstanceGuid);
+
+        void Replace(IEnumerable<int> p_Slots, string p_Key, MeshMaterial p_Material)
+        {
+            var s_Id = Id(p_Asset, "scope/" + p_Key);
+            s_Model.InstanceMap.Add(s_Id, p_Material);
+            foreach (var s_Slot in p_Slots)
+            {
+                s_Mesh.Materials[s_Slot] = new(s_Model.PartitionGuid, s_Id);
+                s_Entry.Materials[s_Slot] = new MeshVariationDatabaseMaterial { Material = new(s_Model.PartitionGuid, s_Id) };
+            }
+        }
+
+        if (s_Marks.Count > 0)
+        {
+            var s_Hidden = new MeshMaterial();
+            s_Hidden.Shader.Shader = s_Shaders[s_Marks[0]];
+            s_Hidden.Shader.VectorParameters.AddRange(s_MarksOpacity.Select(p_Name => new VectorShaderParameter
+            {
+                ParameterName = p_Name,
+                ParameterType = ShaderParameterType.ShaderParameterType_Scalar,
+                Value = new Vec4()
+            }));
+            Replace(s_Marks, "marks", s_Hidden);
+        }
+
+        List<PartitionData> s_Partitions = [];
+        List<ReportDependency> s_Dependencies = [];
+        LensEdge? s_Edge = null;
+        if (s_Edges.Count > 0)
+        {
+            var s_Surface = Partition(p_Asset.Id, "scope/edge", new ShaderGraph { Name = p_Asset.Name + "/scope/edge", MaxSubMaterialCount = 1, GammaCorrectionEnable = true });
+            s_Partitions.Add(Encode(s_Surface));
+            s_Edge = new LensEdge(s_Surface.Name, s_Mesh.Name, s_Edges);
+            var s_Reference = ReferenceOf(s_Surface);
+            var s_Bundle = AssetIds.Bundle(p_Asset);
+            s_Dependencies.Add(new ReportDependency("surface/edge", null, s_Reference.Name, s_Bundle, s_Bundle, s_Reference.Partition, s_Reference.Instance,
+                "dark edge of the scope", Copied: true));
+
+            var s_Material = new MeshMaterial();
+            s_Material.Shader.Shader = new(s_Surface.PartitionGuid, s_Surface.PrimaryInstanceGuid);
+            Replace(s_Edges, "dark", s_Material);
+        }
+
+        s_Partitions.Add(Encode(s_Model));
+        s_Partitions.Add(Encode(Variations(p_Asset, "scope/variations", AssetIds.Bundle(p_Asset) + "/scope/meshvariationdb_win32", s_Entry)));
+        var s_Own = s_Partitions.Select(p_P => p_P.Partition).ToHashSet();
+        var s_Imports = s_Partitions.SelectMany(p_P => EbxReader.ReadPartitionImports(new MemoryPartition(p_P.Data)).Imports).Distinct().Where(p_I => !s_Own.Contains(new Guid(p_I.Id)));
+        s_Dependencies.AddRange(s_Imports.Select(p_I => KeptDependency(p_Mounter, p_I, "part of the stock scope")).OfType<ReportDependency>());
+        return new ScopeModel(ReferenceOf(s_Model), s_Partitions, s_Dependencies, s_Edge);
+    }
 
     public WeaponSkeleton WeaponSkeleton(IEngineMounter p_Mounter)
     {
@@ -695,21 +784,7 @@ public class AssetPartitions : IAssetPartitions
             s_Result.Add(Encode(s_Surface));
         }
 
-        var s_Bundle = AssetIds.Bundle(p_Asset);
-        var s_Variations = new MeshVariationDatabase { Name = s_Bundle + "/meshvariationdb_win32" };
-        var s_Partition = new DatabasePartition
-        {
-            Name = s_Variations.Name,
-            PartitionGuid = Id(p_Asset, "variations"),
-            PrimaryInstanceGuid = Id(p_Asset, "variations/root")
-        };
-        s_Partition.InstanceMap.Add(s_Partition.PrimaryInstanceGuid, s_Variations);
-
         var s_Entry = new MeshVariationDatabaseEntry { Mesh = new(Id(p_Asset, "mesh"), Id(p_Asset, "rigid")) };
-        var s_EntryId = Id(p_Asset, "variations/entry");
-        s_Partition.InstanceMap.Add(s_EntryId, s_Entry);
-        s_Variations.Entries.Add(new CtrRef<MeshVariationDatabaseEntry>(s_Partition.PartitionGuid, s_EntryId));
-
         foreach (var s_Material in p_Materials)
         {
             var s_Row = new MeshVariationDatabaseMaterial
@@ -722,8 +797,19 @@ public class AssetPartitions : IAssetPartitions
         }
 
         s_Entry.Materials.AddRange((p_Kept as VehicleKeptParts)?.Materials.Select(p_M => p_M.Row) ?? []);
-        s_Result.Add(Encode(s_Partition));
+        s_Result.Add(Encode(Variations(p_Asset, "variations", AssetIds.Bundle(p_Asset) + "/meshvariationdb_win32", s_Entry)));
         return s_Result;
+    }
+
+    /// <summary>A partition with what a level gives to the materials of one mesh.</summary>
+    static DatabasePartition Variations(AssetDocument p_Asset, string p_Key, string p_Name, MeshVariationDatabaseEntry p_Entry)
+    {
+        var s_Database = new MeshVariationDatabase { Name = p_Name };
+        var s_Partition = Partition(p_Asset.Id, p_Key, s_Database);
+        var s_EntryId = Id(p_Asset, p_Key + "/entry");
+        s_Database.Entries.Add(new CtrRef<MeshVariationDatabaseEntry>(s_Partition.PartitionGuid, s_EntryId));
+        s_Partition.InstanceMap.Add(s_EntryId, p_Entry);
+        return s_Partition;
     }
 
     public IReadOnlyList<PartitionData> Model(AssetDocument p_Asset, MeshSummary p_Mesh, PhysicsSummary? p_Physics, AnimationSummary? p_Animation,
@@ -1009,13 +1095,15 @@ public class AssetPartitions : IAssetPartitions
         bool Matches(CtrRefBase p_Ref, string p_Role) => p_Dependencies.Any(p_D => p_D.Role == p_Role &&
             p_Ref.PartitionGuid.ToString() == p_D.Partition.ToString("D") && p_Ref.InstanceId.ToString() == p_D.Instance.ToString("D"));
 
-        if (!Matches(p_Mesh.LodGroup, "lodGroup"))
+        bool IsKept(CtrRefBase p_Ref) => p_Dependencies.Any(p_D => p_D.Role == "kept" && p_Ref.PartitionGuid.ToString() == p_D.Partition.ToString("D"));
+
+        if (!IsKept(p_Mesh.LodGroup) && !Matches(p_Mesh.LodGroup, "lodGroup"))
             throw new BuildException(BuildError.ReadbackFailed, $"Mesh {p_Mesh.Name} references another level of detail group than the resolved one.");
 
-        foreach (var s_Ref in p_Mesh.Materials.Where(p_M => !p_Dependencies.Any(p_D => p_D.Role == "kept" && p_M.PartitionGuid.ToString() == p_D.Partition.ToString("D"))))
+        foreach (var s_Ref in p_Mesh.Materials.Where(p_M => !IsKept(p_M)))
         {
             var s_Material = (MeshMaterial)p_Partition.InstanceMap[new GUID(s_Ref.InstanceId.ToString()!)];
-            if (!p_Dependencies.Any(p_D => p_D.Role.StartsWith("surface/") && Matches(s_Material.Shader.Shader, p_D.Role)))
+            if (!IsKept(s_Material.Shader.Shader) && !p_Dependencies.Any(p_D => p_D.Role.StartsWith("surface/") && Matches(s_Material.Shader.Shader, p_D.Role)))
                 throw new BuildException(BuildError.ReadbackFailed, $"A material of mesh {p_Mesh.Name} references another surface than the resolved ones.");
         }
     }
