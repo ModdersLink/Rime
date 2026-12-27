@@ -77,7 +77,7 @@ public interface IAssetPartitions : IEngineInterface
     /// <summary>
     /// Compresses the raw color textures of a bundle and keeps one copy of equal ones, which every material of the bundle
     /// then uses. The textures get names of the superbundle, so they are not the textures of another bundle. A texture that
-    /// no partition of the bundle uses stays as it is, because surfaces find it by its name.
+    /// not only materials use stays as it is, because surfaces find it by its name and edits by its identifier.
     /// </summary>
     void ShareTextures(BundleBuilder p_Bundle, string p_Superbundle);
 

@@ -26,7 +26,7 @@ namespace RimeLib.Cmd.Commands.Game
             if (p_Request.Picture is { } s_Picture)
             {
                 GroundPicture.Build(p_Game.GetMounter(), "Win32/" + p_Request.Name, s_Picture, p_Request.Folder, p_Output);
-                return Report(p_Request.Name, p_Output, []);
+                return Report(p_Request.Name, p_Output, [], [s_Picture.Id]);
             }
 
             var s_Base = (BaseContext)p_Game.Parent!;
@@ -78,21 +78,21 @@ namespace RimeLib.Cmd.Commands.Game
                 new BuildSuperbundle()
             ], p_Writer);
 
-            var s_Blueprints = BundlePartitionVariant.All(s_Bundle)
+            var s_Contents = BundlePartitionVariant.All(s_Bundle)
                 .Select(p_P => s_Partitions.Reader.FromPartitionObject(p_P.Key, p_P.Value))
-                .Where(p_P => p_P.PrimaryInstance.GetType().Name.EndsWith("Blueprint"))
-                .Select(p_P => new Guid(p_P.PartitionGuid.Id))
+                .Select(p_P => (Guid: new Guid(p_P.PartitionGuid.Id), IsBlueprint: p_P.PrimaryInstance.GetType().Name.EndsWith("Blueprint")))
                 .ToArray();
 
-            return Report(s_Name, p_Output, s_Blueprints);
+            return Report(s_Name, p_Output, s_Contents.Where(p_C => p_C.IsBlueprint).Select(p_C => p_C.Guid).ToArray(),
+                s_Contents.Select(p_C => p_C.Guid).ToArray());
         }
 
-        private static ObjectReport Report(string p_Name, string p_Output, Guid[] p_Blueprints)
+        private static ObjectReport Report(string p_Name, string p_Output, Guid[] p_Blueprints, Guid[] p_Partitions)
         {
             string[] s_Files = [$"Win32/{p_Name}.toc", $"Win32/{p_Name}.sb"];
             var s_Bytes = s_Files.Sum(p_File => new FileInfo(Path.Join(p_Output, p_File)).Length);
 
-            return new ObjectReport(s_Files, s_Bytes, p_Blueprints);
+            return new ObjectReport(s_Files, s_Bytes, p_Blueprints, p_Partitions);
         }
 
         /// <summary>A game with these superbundles and all that every level can use.</summary>
@@ -117,5 +117,6 @@ namespace RimeLib.Cmd.Commands.Game
 
     /// <param name="Bytes">The size of the files, which every player receives.</param>
     /// <param name="Blueprints">The partitions of the blueprints in the bundle, which a level can place once it has the bundle.</param>
-    public sealed record ObjectReport(string[] Files, long Bytes, Guid[] Blueprints);
+    /// <param name="Partitions">All partitions in the bundle.</param>
+    public sealed record ObjectReport(string[] Files, long Bytes, Guid[] Blueprints, Guid[] Partitions);
 }

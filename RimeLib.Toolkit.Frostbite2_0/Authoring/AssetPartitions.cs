@@ -399,12 +399,23 @@ public class AssetPartitions : IAssetPartitions
         var s_Codec = new TextureCodec();
         var s_Shared = new Dictionary<string, TextureSummary>();
         var s_Moved = new Dictionary<GUID, TextureSummary>();
-        var s_Used = p_Bundle.GetPartitions().Values.SelectMany(p_P => EbxReader.ReadPartitionImports(new MemoryPartition(p_P.ReadAll())).Imports).ToHashSet();
+        var s_InMaterials = new HashSet<GUID>();
+        // Such as the picture of a lamp in a prefab, which edits of the project can name too.
+        var s_InOthers = new HashSet<GUID>();
+
+        foreach (var s_Object in p_Bundle.GetPartitions().Values)
+        {
+            var s_Variant = new MemoryPartition(s_Object.ReadAll());
+            var s_HasMaterials = EbxReader.ReadPrimaryTypeName(s_Variant) is { } s_Type && (s_Type == nameof(MeshVariationDatabase) || s_Type.EndsWith("MeshAsset"));
+            (s_HasMaterials ? s_InMaterials : s_InOthers).UnionWith(EbxReader.ReadPartitionImports(s_Variant).Imports);
+        }
+
+        s_InMaterials.ExceptWith(s_InOthers);
 
         foreach (var (s_Name, s_Partition) in p_Bundle.GetPartitions().ToList())
         {
             var (s_Id, s_Type) = EbxReader.ReadIdentity(new MemoryPartition(s_Partition.ReadAll()));
-            if (s_Type != nameof(TextureAsset) || !s_Used.Contains(s_Id) || !p_Bundle.GetResources().TryGetValue(s_Name, out var s_Resource) ||
+            if (s_Type != nameof(TextureAsset) || !s_InMaterials.Contains(s_Id) || !p_Bundle.GetResources().TryGetValue(s_Name, out var s_Resource) ||
                 s_Resource.GetResourceType() != Content.Frostbite.ResourceType.DxTexture)
                 continue;
 
