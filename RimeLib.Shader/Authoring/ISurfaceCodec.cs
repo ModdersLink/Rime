@@ -72,9 +72,13 @@ public sealed record SurfaceEdit(uint Key, IReadOnlyList<VariantEdit> Variants, 
 
 /// <summary>
 /// A copy of one source solution. Pixel replaces its pixel program, and PixelBindings the external values and textures
-/// of its pixel solution block. Null keeps the source's, as every other stage and the state are kept.
+/// of its pixel solution block. Null keeps the source's, as every other stage and the state are kept. With Model the copy
+/// is for a rigid model, when the source is for geometry of the terrain.
 /// </summary>
-public sealed record VariantEdit(SurfaceVariantSource Source, byte[]? Pixel = null, IReadOnlyList<ShaderBinding>? PixelBindings = null);
+public sealed record VariantEdit(SurfaceVariantSource Source, byte[]? Pixel = null, IReadOnlyList<ShaderBinding>? PixelBindings = null, ModelInstancing? Model = null);
+
+/// <summary>How the engine draws a rigid model: alone, or with others that it reads from a buffer.</summary>
+public enum ModelInstancing { None, Buffer }
 
 /// <summary>A target surface whose records were copied into the output as a build input: what for, its name, the database and bundle it came from, and why it was chosen.</summary>
 public sealed record SurfaceTemplate(string Role, string Name, string Database, string Bundle, string Reason);

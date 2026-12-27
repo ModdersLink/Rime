@@ -505,7 +505,7 @@ public class AssetPartitions : IAssetPartitions
     }
 
     /// <summary>The texture of a partition, whose name its resource has.</summary>
-    static TextureData Texture(DatabasePartition p_Partition, TextureImage p_Image)
+    internal static TextureData Texture(DatabasePartition p_Partition, TextureImage p_Image)
     {
         var (s_Resource, s_Chunk, s_Decoded) = Encode(p_Image, p_Partition.Name, null);
         var s_Summary = new TextureSummary(p_Partition.Name, Codec.DiffuseParameter, new Guid(p_Partition.PartitionGuid.Id), new Guid(p_Partition.PrimaryInstanceGuid.Id),

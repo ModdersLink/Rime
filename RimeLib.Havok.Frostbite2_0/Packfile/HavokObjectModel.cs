@@ -77,11 +77,19 @@ public class HavokObjectModel : IHavokObjectModel
 
     public byte[] WriteWater(Vector3 p_Min, Vector3 p_Max, uint p_Material)
     {
+        var (s_Left, s_Right) = (p_Min with { Z = p_Max.Z }, p_Max with { Z = p_Min.Z });
+        return WriteWater([p_Min, s_Left, s_Right, s_Right, s_Left, p_Max], p_Material);
+    }
+
+    public byte[] WriteWater(IReadOnlyList<Vector3> p_Corners, uint p_Material)
+    {
+        var s_Vertices = p_Corners.Distinct().ToList();
+        var s_Numbers = Enumerable.Range(0, s_Vertices.Count).ToDictionary(i => s_Vertices[i]);
         var s_Surface = new hkpCollisionShape
         {
             Kind = "mesh",
-            Vertices = [p_Min, p_Min with { Z = p_Max.Z }, p_Max with { Z = p_Min.Z }, p_Max],
-            Indices = [0, 1, 2, 2, 1, 3],
+            Vertices = s_Vertices,
+            Indices = p_Corners.Select(p_C => s_Numbers[p_C]).ToList(),
         };
         var s_Root = HkPhysicsBuilder.Build([s_Surface]);
         // The engine finds how high the water is with a ray from the top of its bounds to their bottom: flat ones have none.

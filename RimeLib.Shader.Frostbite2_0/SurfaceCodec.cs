@@ -106,6 +106,14 @@ public partial class SurfaceCodec : ISurfaceCodec
         var s_Row = ShaderDatabase.Clone(s_Source);
         s_Row.State = ShaderDatabase.Clone(s_Source.State);
         s_Row.State.SurfaceShaderNameHash = p_Surface.Key;
+        if (p_Variant.Model is { } s_Instancing)
+        {
+            s_Row.State.GeometrySpace = ShaderGeometrySpace.ShaderGeometrySpace_ObjectScaled;
+            s_Row.State.InstancingMethod = s_Instancing == ModelInstancing.None
+                ? ShaderInstancingMethod.ShaderInstancingMethod_None
+                : ShaderInstancingMethod.ShaderInstancingMethod_DxBuffer;
+        }
+
         s_Row.StateHash = s_Row.State.Hash;
 
         if (s_Source.PixelPermutation is not { } s_Original)

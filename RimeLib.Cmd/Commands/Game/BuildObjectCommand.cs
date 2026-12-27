@@ -37,6 +37,21 @@ namespace RimeLib.Cmd.Commands.Game
 
             var s_Base = (BaseContext)p_Game.Parent!;
             var s_Engine = p_Game.GetMounter().GetEngineType();
+
+            if (p_Request.Water is { } s_Water)
+            {
+                WaterBuild.Build(p_Game.GetMounter(), "Win32/" + p_Request.Name, p_Request.Name, s_Water, p_Output);
+                return Report(p_Request.Name, p_Output, [], []);
+            }
+
+            if (p_Request.WaterLook is { } s_Look)
+            {
+                var (s_Level, _) = s_Base.KeptForObjects($"{p_Game.GetMounter().GetGamePath()}\n{s_Look.Source}",
+                    () => Mount(p_Game.GetMounter().GetGamePath(), s_Engine, [s_Look.Source]));
+                WaterBuild.BuildLook(s_Level, "Win32/" + p_Request.Name, p_Request.Name, s_Look, p_Output);
+                return Report(p_Request.Name, p_Output, [], []);
+            }
+
             var s_World = Require<ILevelWorld>(p_Game.GetMounter());
             var s_Sources = p_Request.Objects.Select(p_O => p_O.Source).Distinct().Order(StringComparer.Ordinal).ToList();
             var s_Path = p_Game.GetMounter().GetGamePath();
@@ -116,8 +131,10 @@ namespace RimeLib.Cmd.Commands.Game
     /// <param name="Border">The picture of a combat area, in place of Objects.</param>
     /// <param name="Minimap">The pictures of a minimap, in place of Objects.</param>
     /// <param name="Folder">The folder with the files of Picture and Minimap.</param>
+    /// <param name="Water">Water for the level that is the game of the command, in place of Objects.</param>
+    /// <param name="WaterLook">What Water looks like, in place of Objects.</param>
     public sealed record ObjectRequest(string Name, ObjectSource[] Objects, GroundPictureRequest? Picture = null, BorderRequest? Border = null,
-        MinimapRequest? Minimap = null, string? Folder = null);
+        MinimapRequest? Minimap = null, string? Folder = null, WaterRequest? Water = null, WaterLookRequest? WaterLook = null);
 
     /// <param name="Blueprint">The partition of the object's blueprint.</param>
     /// <param name="Source">A superbundle that has the object, with the bundles of a level.</param>

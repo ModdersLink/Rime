@@ -9,6 +9,8 @@ using RimeLib.Serialization.Conversion;
 using RimeLib.Serialization.Frostbite2_0;
 using RimeLib.Terrain.Frostbite2_0;
 using RimeLib.Terrain.Resources;
+using RimeLib.Toolkit.Authoring;
+using RimeLib.Toolkit.Building;
 using Xunit;
 
 namespace RimeLib.Tests.Terrain;
@@ -93,5 +95,28 @@ public class WaterTest
         Assert.Equal(s_Water.InstanceId, Assert.Single(s_Part.Objects).InstanceId);
         var s_Asset = Assert.Single(s_World.Instances.OfType<fb.WaterAsset>());
         Assert.Equal(("level/water_water_0", s_Asset.InstanceId), (s_Asset.Name, s_Water.Asset.InstanceId));
+    }
+
+    [Fact]
+    public void FillsAnOutlineInBothDirections()
+    {
+        // An L of 300 m² and a corner on a straight side.
+        float[][] s_Outline = [[0, 0], [10, 0], [20, 0], [20, 10], [10, 10], [10, 20], [0, 20]];
+        foreach (var s_Corners in new[] { s_Outline, s_Outline.Reverse().ToArray() })
+        {
+            var s_Triangles = WaterBuild.Triangles(new WaterArea("Water", 60.03f, s_Corners), "water");
+            var s_Doubles = s_Triangles.Chunk(3).Select(p_T => Vector3.Cross(p_T[1] - p_T[0], p_T[2] - p_T[0]).Y).ToList();
+
+            Assert.All(s_Doubles, p_D => Assert.True(p_D > 0));
+            Assert.Equal(600, s_Doubles.Sum());
+            Assert.All(s_Triangles, p_C => Assert.Equal(60.03125f, p_C.Y));
+        }
+    }
+
+    [Fact]
+    public void RefusesAnOutlineWhoseSidesCross()
+    {
+        var s_Error = Assert.Throws<BuildException>(() => WaterBuild.Triangles(new WaterArea("Water", 0, [[0, 0], [10, 10], [10, 0], [0, 5]]), "water.areas[0]"));
+        Assert.Equal((BuildError.InvalidInput, "water.areas[0]"), (s_Error.Error.Code, s_Error.Error.Field));
     }
 }

@@ -695,6 +695,10 @@ With `border` in place of `objects`, the bundle holds the picture with which the
 
 With `minimap` in place of `objects`, the bundle holds the three pictures of a level's minimap: the photo, the houses, and the roads with the water. `minimap` has the `id` and the `name` of the pictures, the `size` in metres of the square that they show, `ground`, and `photos` or `picture`. `ground` is a file with a square of cells from north to south, each row from west to east. A cell has three bytes: what is there (0 nothing, 1 ground, 2 road, 3 water, 4 object), and its height in tenths of a metre as an Int16. `photos` are files with PNG pictures in base 64 that together fill the square, and `picture` is one PNG or DDS file. The files are in `folder`. `build.json` has the references to the pictures and `preview`, a small PNG in base 64.
 
+With `waterLook` in place of `objects`, the bundle holds a look for water: a copy of `surface`, a surface shader with which a terrain of the game draws water, and its textures. `source` is a superbundle of the level that has the shader. `color` (red, green and blue, linear) replaces the light that comes from below the surface. The reflections of the sky and the sun stay. Foam that is a part of the color of a shader goes away with it. `clarity` is how many times deeper the ground can be seen; a shader that does not look at the depth refuses it.
+
+With `water`, the bundle holds water for a level. Each of `areas` has a `look` (the `name` of a build with `waterLook`, whose bundle the level must have first), a `height` and an `outline` of corners `[x, z]`, whose sides must not cross. `waves` is how steep its waves are, from 0 for flat water, with 1 as in the game. `keep` lists the physics resources of the level's own water, so that players swim there as well, because a level uses only its last water. The partition `name` lists a `WaterEntityData` and, when there are areas, a `MeshProxyEntityData` with the same triangles. Numbers are rounded as in the water of the game: between 64 and 128 m, heights are multiples of 0.0625 m.
+
 - `input` (file). JSON request.
 - `output` (directory). Destination for results.
 
