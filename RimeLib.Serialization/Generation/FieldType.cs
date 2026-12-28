@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Text.Json;
 
 namespace RimeLib.Serialization.Generation;
 
@@ -14,7 +15,11 @@ public class FieldType
     
     public List<string>? Flags { get; set; }
 
-    public string DefaultValue { get; set; } = string.Empty;
+    /// <summary>
+    /// Value of this field in a new instance: a number, boolean, string, or an object of member values for value types.
+    /// Enums are their number. Null when unknown, as ebx does not store defaults.
+    /// </summary>
+    public JsonElement? DefaultValue { get; set; }
     
     public override string ToString() => $"Field {Type} {Name} Offset {Offset} Array {Array}";
 }

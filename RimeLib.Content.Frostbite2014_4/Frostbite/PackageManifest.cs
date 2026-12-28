@@ -103,6 +103,9 @@ public class PackageManifest
             var s_Key = s_Line.Substring(0, s_Index).Trim();
             var s_Value = s_Line.Substring(s_Index).Trim();
 
+            if (s_Key == "License")
+                continue;
+
             s_Entries.Add(s_Key, s_Value);
         }
 

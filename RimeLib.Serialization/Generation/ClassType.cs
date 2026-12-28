@@ -25,5 +25,10 @@ public class ClassType
     /// </summary>
     public List<FieldType> Fields { get; set; } = [];
 
+    /// <summary>
+    /// Inherited fields that this class gives another default value than its base does
+    /// </summary>
+    public List<DefaultOverride> DefaultOverrides { get; set; } = [];
+
     public override string ToString() => $"Class {Name}";
 }
