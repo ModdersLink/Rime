@@ -101,7 +101,7 @@ public class AssetPartitions : IAssetPartitions
         if (s_Bundles.Count == 0)
             throw new BuildException(BuildError.DependencyMissing, $"{p_Name} is not in the target bundles {string.Join(", ", p_Target.Bundles)}.", Field: "vehicle.base");
         return (Get<HavokAsset>(p_Mounter, s_Collision, p_Name, "collision").Instance.Name,
-            LodGroup(p_Mounter, p_Target, Get<MeshLodGroup>(p_Mounter, s_Mesh.LodGroup, p_Name, "level of detail").Partition, "level of detail of the stock vehicle"),
+            LodGroup(p_Mounter, p_Target, Get<MeshLodGroup>(p_Mounter, s_Mesh.LodGroup, p_Name, "level of detail").Partition, "level of detail of the original vehicle"),
             AssetIds.Beside(s_Bundles, p_Target.Bundles));
     }
 
@@ -170,7 +170,7 @@ public class AssetPartitions : IAssetPartitions
             .Select(p_K => (s_Mesh.Materials[p_K.Material], s_Entry.Materials[p_K.Material])).ToList();
         var s_Imports = s_Materials.SelectMany(p_M => p_M.Item2.TextureParameters.Select(p_T => p_T.Value.PartitionGuid)
             .Append(p_M.Item2.MaterialVariation.PartitionGuid).Append(p_M.Item1.PartitionGuid)).OfType<GUID>().Distinct();
-        return new VehicleKeptParts(s_Subsets, s_Imports.Select(p_I => KeptDependency(p_Mounter, p_I, "part of the stock vehicle")).OfType<ReportDependency>().ToList(), s_Materials);
+        return new VehicleKeptParts(s_Subsets, s_Imports.Select(p_I => KeptDependency(p_Mounter, p_I, "part of the original vehicle")).OfType<ReportDependency>().ToList(), s_Materials);
     }
 
     /// <summary>
@@ -272,7 +272,7 @@ public class AssetPartitions : IAssetPartitions
         s_Partitions.Add(Encode(Variations(p_Asset, "scope/variations", AssetIds.Bundle(p_Asset) + "/scope/meshvariationdb_win32", s_Entry)));
         var s_Own = s_Partitions.Select(p_P => p_P.Partition).ToHashSet();
         var s_Imports = s_Partitions.SelectMany(p_P => EbxReader.ReadPartitionImports(new MemoryPartition(p_P.Data)).Imports).Distinct().Where(p_I => !s_Own.Contains(new Guid(p_I.Id)));
-        s_Dependencies.AddRange(s_Imports.Select(p_I => KeptDependency(p_Mounter, p_I, "part of the stock scope")).OfType<ReportDependency>());
+        s_Dependencies.AddRange(s_Imports.Select(p_I => KeptDependency(p_Mounter, p_I, "part of the original scope")).OfType<ReportDependency>());
         return new ScopeModel(ReferenceOf(s_Model), s_Partitions, s_Dependencies, s_Edge);
     }
 

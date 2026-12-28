@@ -39,7 +39,7 @@ public static class BorderPicture
     public static Guid[] Build(IEngineMounter p_Mounter, string p_Superbundle, BorderRequest p_Request, string p_Output)
     {
         if (p_Request is not { Corners.Length: > 2, Center.Length: 2, Size: > 0 })
-            throw new BuildException(BuildError.InvalidInput, "A border needs three corners or more, and the middle and the size of the minimap.", Field: "border");
+            throw new BuildException(BuildError.InvalidInput, "A border needs at least three corners. The minimap needs a middle and a size.", Field: "border");
 
         var s_Picture = Create(EngineInterfaceRegistry.Create<IAssetPartitions>(p_Mounter.GetEngineType()), p_Request);
         var s_Bundle = BundleBuilder.Create(p_Superbundle);

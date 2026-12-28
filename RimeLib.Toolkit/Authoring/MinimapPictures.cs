@@ -69,7 +69,7 @@ public static class MinimapPictures
         if (p_Request.Size is not > 0)
             throw new BuildException(BuildError.InvalidInput, "A minimap needs a size above 0.", Field: "size");
 
-        byte[] Read(string? p_File, string p_Field) => File.ReadAllBytes(StoredFile.Find(p_Folder, p_File, p_Field, "The request names no " + p_Field + ".",
+        byte[] Read(string? p_File, string p_Field) => File.ReadAllBytes(StoredFile.Find(p_Folder, p_File, p_Field, "The request has no " + p_Field + ".",
             "A file of the minimap is missing on the server. Make the minimap again."));
 
         var s_Photo = p_Request.Picture != null

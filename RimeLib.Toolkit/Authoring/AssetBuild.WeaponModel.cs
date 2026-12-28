@@ -43,7 +43,7 @@ public static partial class AssetBuild
 
         var s_Model = p_Request.Model!;
         if (s_Model.Scope != null && s_Model.Use != WeaponModelUse.Reticle)
-            throw new BuildException(BuildError.InvalidInput, "Only a reticle is for a scope.", Field: "model.scope");
+            throw new BuildException(BuildError.InvalidInput, "Only a reticle can have a scope.", Field: "model.scope");
 
         var s_Document = AssetDocument.Load(p_Request);
         s_Document.RejectUnsupported("", "build_weapon_model");
