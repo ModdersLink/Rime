@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using RimeLib.Frostbite;
+using RimeLib.Frostbite.Core;
 
 namespace RimeLib.Serialization;
 
@@ -13,6 +14,9 @@ public interface IContainerTypeResolver
 {
     /// <summary>The type of this name, or none.</summary>
     Type? FindType(string p_Name);
+
+    /// <summary>The type with this guid, or none; engines before Frostbite 2021 name types instead.</summary>
+    Type? FindType(GUID p_TypeGuid) => null;
 
     /// <summary>The type of this name; throws if there is none.</summary>
     Type GetType(string p_Name) =>

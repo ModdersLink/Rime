@@ -6,6 +6,9 @@ namespace RimeLib.Serialization.Shared;
 public class TypeRef
 {
     public GUID TypeGuid { get; set; } = GUID.Empty;
+
+    /// <summary>The basic type, for one that has no guid.</summary>
+    public FieldType? BasicType { get; set; }
 }
 
 /// <summary>A value stored together with its type.</summary>
