@@ -112,6 +112,15 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 s_Parts.Add(s_Converter.FromPartitionObject(s_Name, s_Variant));
             }
 
+            var s_Names = Require<IPlaceNames>(s_SourceGame.GetEngineType(), p_Writer);
+            string? Text(string p_Id)
+            {
+                var s_Name = s_Names?.Name(p_Id);
+                if (s_Name == null)
+                    p_Writer.WriteLine($"NAME '{p_Id}' is not known: it is made of the words of the id.");
+                return s_Name;
+            }
+
             DatabasePartitionBase s_Built;
             bool s_Composed;
             try
@@ -120,8 +129,8 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 s_Composed = s_Levels.ContentOf(s_TemplatePartition) == LevelContent.Prefab;
                 s_Built = s_Composed
                     ? s_Composer.ComposeGameMode(Name!, s_TemplateGame, Template!.ToLowerInvariant(), ModeWorlds(s_TemplateGame, s_Base.PartitionsOf(s_TemplateGame).Reader, s_Levels, Name![(Name!.LastIndexOf('/') + 1)..]),
-                        s_SourceGame, s_SourcePartition, Mode!, s_Parts, p_N => Lowest(s_TemplateGame, p_N), s_Raise, p_Writer)
-                    : s_Composer.BuildGameMode(Name!, s_TemplateGame, s_TemplatePartition, s_SourceGame, s_SourcePartition, Mode!, s_Parts, s_Fields, p_Writer);
+                        s_SourceGame, s_SourcePartition, Mode!, s_Parts, p_N => Lowest(s_TemplateGame, p_N), s_Raise, Text, p_Writer)
+                    : s_Composer.BuildGameMode(Name!, s_TemplateGame, s_TemplatePartition, s_SourceGame, s_SourcePartition, Mode!, s_Parts, s_Fields, Text, p_Writer);
             }
             catch (InvalidDataException s_Ex)
             {

@@ -97,8 +97,7 @@ public class TerrainDecalBuilderTest
             s_Max = Vector3.Max(s_Max, new Vector3(s_Block.BoundingBox[3], s_Block.BoundingBox[4], s_Block.BoundingBox[5]));
 
             var s_Vertices = TerrainDecalsConverter.BlockVertices(p_Read, s_Block, p_Kind);
-            if (s_Vertices == null)
-                continue;
+            Assert.NotNull(s_Vertices);
             for (var i = 0; i < s_Block.PrimitiveCount * 3; i += 3)
             {
                 float[] P(int k) => s_Vertices[(int)p_Read.Indices[(int)s_Block.StartIndex + i + k]].Position;
@@ -124,8 +123,8 @@ public class TerrainDecalBuilderTest
             Assert.Equal(c_Ground, s_Max.Y);
         }
 
-        if (s_Area > 0)
-            Assert.InRange(s_Area, 1999.0, 2001.0);
+        // Without the tangent space too, where the vertices have one.
+        Assert.InRange(s_Area, 1999.0, 2001.0);
     }
 
     [Theory]

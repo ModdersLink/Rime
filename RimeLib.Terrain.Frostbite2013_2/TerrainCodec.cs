@@ -9,6 +9,7 @@ using RimeLib.Terrain.Frostbite2_0.Frostbite.Heightfield;
 using RimeLib.Terrain.Frostbite2013_2.Frostbite;
 using RimeLib.Terrain.Resources;
 using ColorTree = RimeLib.Terrain.Frostbite2_0.Frostbite.TerrainColor.TerrainColorTree;
+using TerrainColorTiles = RimeLib.Terrain.Frostbite2_0.TerrainColorTiles;
 using HeightfieldTreeNode = RimeLib.Terrain.Frostbite2_0.Frostbite.Heightfield.HeightfieldTreeNode;
 
 namespace RimeLib.Terrain.Frostbite2013_2;

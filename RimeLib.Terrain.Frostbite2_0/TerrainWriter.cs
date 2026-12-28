@@ -8,6 +8,7 @@ using System.Text;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.IO;
+using RimeLib.Math;
 using RimeLib.Terrain.Frostbite2_0.Frostbite;
 using RimeLib.Terrain.Frostbite2_0.Frostbite.Destruction;
 using RimeLib.Terrain.Frostbite2_0.Frostbite.Heightfield;
@@ -343,13 +344,263 @@ public class TerrainWriter : ITerrainWriter
                 s_Left = s_Right;
             }
 
-            float Corner(int p_X) => float.Lerp(Rounded(s_Above + p_X), Rounded(s_Below + p_X), s_Z);
+            float Corner(int p_X) => StableMath.Lerp(Rounded(s_Above + p_X), Rounded(s_Below + p_X), s_Z);
         }
 
         return true;
 
         // As the pipeline rounds the heights of a coarser node.
         ushort Rounded(int p_Index) => (ushort)((p_Map.Samples[p_Index] + p_Step / 2) & -p_Step);
+    }
+
+    public TerrainMaskLayers PaintGround(TerrainMaskLayers p_Ground, IReadOnlyDictionary<int, TerrainImage> p_Cover,
+        IEnumerable<IReadOnlyList<int>> p_Combinations)
+    {
+        var s_Lowest = p_Ground.Nodes[0].Layers[0].Layer;
+        var s_Combinations = p_Combinations.Select(p_C => p_C.Aggregate(0, (p_Bits, p_Layer) => p_Bits | 1 << p_Layer)).ToArray();
+        var s_Side = p_Ground.TileSamplesPerSide - 2;
+
+        TerrainMaskSourceNode Paint(double p_MinX, double p_MinZ, double p_Size, TerrainImage p_Mask)
+        {
+            var s_Spacing = p_Size / s_Side;
+            if (!IsCovered(p_Mask, p_MinX, p_MinZ, p_Size))
+                return new TerrainMaskSourceNode();
+
+            if (s_Spacing > p_Mask.Spacing)
+            {
+                return new TerrainMaskSourceNode
+                {
+                    Children = Enumerable.Range(0, 4)
+                        .Select(i => Paint(p_MinX + p_Size / 2 * QuadtreeNodeId.m_QuadtreeNodeChildOffsetX[i], p_MinZ + p_Size / 2 * QuadtreeNodeId.m_QuadtreeNodeChildOffsetY[i], p_Size / 2, p_Mask))
+                        .ToArray(),
+                };
+            }
+
+            var s_Image = new TerrainImage
+            {
+                Width = s_Side,
+                Height = s_Side,
+                MinX = p_MinX + s_Spacing / 2,
+                MinZ = p_MinZ + s_Spacing / 2,
+                Spacing = s_Spacing,
+                Samples = new byte[s_Side * s_Side],
+            };
+            Sample(p_Mask, s_Image);
+            return new TerrainMaskSourceNode { Samples = s_Image.Samples };
+        }
+
+        var s_Coverage = p_Ground.Coverage;
+        var s_Layers = new List<TerrainMaskLayer>();
+        for (var i = 0; i <= BitOperations.Log2((uint)s_Combinations.Max()); ++i)
+        {
+            var s_Mask = p_Cover.GetValueOrDefault(i);
+            s_Layers.Add(new TerrainMaskLayer
+            {
+                Name = i.ToString(),
+                OpaqueMaskEnable = false,
+                LayerType = i == s_Lowest ? TerrainMaskTreeBuilder.LayerType.IgnoreMask : TerrainMaskTreeBuilder.LayerType.Masked,
+                MaskRaster = i == s_Lowest || s_Mask == null ? null : new TerrainMaskSourceRaster
+                {
+                    WorldCoverageMinX = s_Coverage[0],
+                    WorldCoverageMinZ = s_Coverage[1],
+                    WorldCoverageMaxX = s_Coverage[2],
+                    WorldCoverageMaxZ = s_Coverage[3],
+                    DataSamplesPerNodeSide = (uint)s_Side,
+                    TileSamplesPerNodeSide = (uint)s_Side,
+                    Root = Paint(s_Coverage[0], s_Coverage[1], s_Coverage[2] - s_Coverage[0], s_Mask),
+                },
+            });
+        }
+
+        var s_Settings = TerrainMaskTreeSettings.FromTemplate(EncodeMasks(p_Ground));
+        s_Settings.MaskThreshold = 0;
+
+        var s_Tree = new TerrainMaskTree();
+        var s_Built = TerrainMaskTreeBuilder.Build(s_Tree, s_Layers, s_Settings);
+
+        var s_Masks = DecodeMasks(s_Tree, s_Tree.Nodes.Where(p_N => s_Built.StreamedNodeData.ContainsKey(p_N.ID))
+            .ToDictionary(p_N => (RasterTreeNode)p_N, p_N => new ArraySegment<byte>(s_Built.StreamedNodeData[p_N.ID])));
+        CompleteCombinations(s_Masks, s_Combinations);
+        return s_Masks;
+    }
+
+    /// <summary>The samples of an image inside a square: the first and the one after the last, by their column and row.</summary>
+    private static (int X0, int X1, int Z0, int Z1) Range(TerrainImage p_Image, double p_MinX, double p_MinZ, double p_Size)
+    {
+        int Index(double p_At, double p_First, int p_Count) => (int)System.Math.Clamp(System.Math.Ceiling((p_At - p_First) / p_Image.Spacing), 0, p_Count);
+        return (Index(p_MinX, p_Image.MinX, p_Image.Width), Index(p_MinX + p_Size, p_Image.MinX, p_Image.Width),
+            Index(p_MinZ, p_Image.MinZ, p_Image.Height), Index(p_MinZ + p_Size, p_Image.MinZ, p_Image.Height));
+    }
+
+    private static bool IsCovered(TerrainImage p_Mask, double p_MinX, double p_MinZ, double p_Size)
+    {
+        var (s_X0, s_X1, s_Z0, s_Z1) = Range(p_Mask, p_MinX, p_MinZ, p_Size);
+        for (var z = s_Z0; z < s_Z1; ++z)
+        {
+            if (p_Mask.Samples.AsSpan(z * p_Mask.Width + s_X0, System.Math.Max(s_X1 - s_X0, 0)).ContainsAnyExcept((byte)0))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Gives the samples of an image those of another one that are nearest to them. It has none outside.</summary>
+    private static void Sample(TerrainImage p_From, TerrainImage p_To)
+    {
+        for (var z = 0; z < p_To.Height; ++z)
+        for (var x = 0; x < p_To.Width; ++x)
+        {
+            var s_X = (int)System.Math.Round((p_To.MinX + x * p_To.Spacing - p_From.MinX) / p_From.Spacing);
+            var s_Z = (int)System.Math.Round((p_To.MinZ + z * p_To.Spacing - p_From.MinZ) / p_From.Spacing);
+            if (s_X >= 0 && s_X < p_From.Width && s_Z >= 0 && s_Z < p_From.Height)
+                p_To.Samples[z * p_To.Width + x] = p_From.Samples[s_Z * p_From.Width + s_X];
+        }
+    }
+
+    public TerrainColorLayer PaintColor(TerrainColorLayer p_Template, float[] p_Coverage, float[] p_Area, double p_Spacing, Func<double, double, Vector3> p_Color)
+    {
+        var s_Side = (int)p_Template.NodeSamplesPerSide;
+        var s_Border = (int)p_Template.TileBorderWidth;
+        var s_Size = p_Coverage[2] - p_Coverage[0];
+        var s_Nodes = new List<TerrainColorNode>();
+
+        void Paint(int p_Level, int p_X, int p_Y)
+        {
+            var s_NodeSize = s_Size / (1 << p_Level);
+            var (s_MinX, s_MinZ) = (p_Coverage[0] + p_X * s_NodeSize, p_Coverage[1] + p_Y * s_NodeSize);
+            var s_Spacing = s_NodeSize / (s_Side - 2 * s_Border);
+            var s_Pixels = new uint[s_Side * s_Side];
+            System.Threading.Tasks.Parallel.For(0, s_Side, z =>
+            {
+                for (var x = 0; x < s_Side; ++x)
+                {
+                    var s_Color = p_Color(s_MinX + (x - s_Border + 0.5) * s_Spacing, s_MinZ + (z - s_Border + 0.5) * s_Spacing);
+                    uint Channel(float p_Value) => (uint)MathF.Round(255 * System.Math.Clamp(p_Value, 0, 1));
+                    s_Pixels[z * s_Side + x] = Channel(s_Color.X) << 16 | Channel(s_Color.Y) << 8 | Channel(s_Color.Z);
+                }
+            });
+            s_Nodes.Add(new TerrainColorNode(p_Level, p_X, p_Y, false, p_Level == 0, TerrainColorTiles.EncodeDxt1(s_Pixels, s_Side)));
+
+            if (s_Spacing <= p_Spacing || s_MinX >= p_Area[2] || s_MinZ >= p_Area[3] || s_MinX + s_NodeSize <= p_Area[0] || s_MinZ + s_NodeSize <= p_Area[1])
+                return;
+
+            for (var i = 0; i < 4; ++i)
+                Paint(p_Level + 1, 2 * p_X + (int)QuadtreeNodeId.m_QuadtreeNodeChildOffsetX[i], 2 * p_Y + (int)QuadtreeNodeId.m_QuadtreeNodeChildOffsetY[i]);
+        }
+
+        Paint(0, 0, 0);
+        return new TerrainColorLayer
+        {
+            NodeSamplesPerSide = p_Template.NodeSamplesPerSide,
+            TileBorderWidth = p_Template.TileBorderWidth,
+            ResourceAtlasSampleCountX = p_Template.ResourceAtlasSampleCountX,
+            ResourceAtlasSampleCountY = p_Template.ResourceAtlasSampleCountY,
+            BlurrinessFactorExponent = p_Template.BlurrinessFactorExponent,
+            Coverage = [..p_Coverage],
+            AtlasTextureFormat = p_Template.AtlasTextureFormat,
+            SourceTexturesChannelCount = p_Template.SourceTexturesChannelCount,
+            Nodes = s_Nodes,
+        };
+    }
+
+    private static bool IsTouched(TerrainDab p_Dab, double p_MinX, double p_MinZ, double p_Size)
+    {
+        var s_X = p_Dab.X - System.Math.Clamp(p_Dab.X, p_MinX, p_MinX + p_Size);
+        var s_Z = p_Dab.Z - System.Math.Clamp(p_Dab.Z, p_MinZ, p_MinZ + p_Size);
+        return p_Dab.IsUsable && s_X * s_X + s_Z * s_Z < p_Dab.Radius * p_Dab.Radius;
+    }
+
+    /// <summary>
+    /// The engine draws each cell of the ground with one combination of layers and reads a mask for every layer of it.
+    /// This gives a cell empty masks for the layers that only its combination has.
+    /// </summary>
+    private static void CompleteCombinations(TerrainMaskLayers p_Masks, int[] p_Combinations)
+    {
+        var s_Nodes = p_Masks.Nodes.ToDictionary(p_N => new TerrainNodeId(p_N.Level, p_N.IndexX, p_N.IndexY));
+
+        foreach (var s_Node in p_Masks.Nodes)
+        {
+            var s_IsLeaf = !s_Nodes.ContainsKey(new TerrainNodeId(s_Node.Level + 1, s_Node.IndexX * 2, s_Node.IndexY * 2));
+            var s_Drawn = Enumerable.Range(1, s_Node.Level)
+                .SelectMany(i => s_Nodes[new TerrainNodeId(s_Node.Level - i, s_Node.IndexX >> i, s_Node.IndexY >> i)].Layers.Where(p_L => p_L.IsLeaf))
+                .Concat(s_Node.Layers)
+                .ToList();
+            var s_Size = (s_Node.MaxX - s_Node.MinX) / p_Masks.TilesPerNodeSide;
+
+            for (var i = 0; i < p_Masks.TilesPerNodeSide * p_Masks.TilesPerNodeSide; ++i)
+            {
+                var s_MinX = s_Node.MinX + i % p_Masks.TilesPerNodeSide * s_Size;
+                var s_MinZ = s_Node.MinZ + i / p_Masks.TilesPerNodeSide * s_Size;
+                var s_Masks = s_Drawn.Where(p_L => p_L.MinX <= s_MinX && s_MinX < p_L.MaxX && p_L.MinZ <= s_MinZ && s_MinZ < p_L.MaxZ).ToList();
+                var s_Missing = MissingLayers(s_Masks, s_MinX, s_MinZ, s_Size, p_Combinations);
+
+                foreach (var (s_Layer, s_CoverageGridStack) in s_Missing)
+                {
+                    s_Node.Layers.Add(new TerrainLayerMask
+                    {
+                        Layer = s_Layer,
+                        MinX = s_MinX,
+                        MinZ = s_MinZ,
+                        MaxX = s_MinX + s_Size,
+                        MaxZ = s_MinZ + s_Size,
+                        Samples = new byte[p_Masks.TileSamplesPerSide * p_Masks.TileSamplesPerSide],
+                        IsLeaf = s_IsLeaf,
+                        CoverageGridStack = s_CoverageGridStack,
+                    });
+                }
+
+                s_Node.NonTrivialSubtileCount += s_Missing.Count;
+                p_Masks.SubtileCount += (uint)s_Missing.Count;
+            }
+
+            s_Node.Layers.Sort((p_A, p_B) => (p_A.Layer, p_A.MinZ, p_A.MinX).CompareTo((p_B.Layer, p_B.MinZ, p_B.MinX)));
+        }
+
+        var s_Root = p_Masks.Nodes[0];
+        s_Root.NonTrivialPersistentSubtileCountRecursive = s_Root.NonTrivialSubtileCount;
+        p_Masks.PersistentNonTrivialSubtileCount = (uint)s_Root.NonTrivialSubtileCount;
+    }
+
+    /// <summary>
+    /// The layers that the combinations of a tile's cells have and its masks do not, each with the coverage grids of the
+    /// cells that need it.
+    /// </summary>
+    private static SortedDictionary<int, byte[]> MissingLayers(List<TerrainLayerMask> p_Masks, float p_MinX, float p_MinZ, float p_Size, int[] p_Combinations)
+    {
+        var s_Missing = new SortedDictionary<int, byte[]>();
+
+        for (var s_Level = 0; s_Level < TerrainLayerMask.CoverageGridLevels; ++s_Level)
+        {
+            var s_Side = 1 << s_Level;
+            for (var s_Cell = 0; s_Cell < s_Side * s_Side; ++s_Cell)
+            {
+                var (s_CellX, s_CellZ) = (s_Cell % s_Side, s_Cell / s_Side);
+                var s_X = p_MinX + (s_CellX + 0.5f) * p_Size / s_Side;
+                var s_Z = p_MinZ + (s_CellZ + 0.5f) * p_Size / s_Side;
+                var s_Layers = p_Masks.Where(p_L => Covers(p_L, s_X, s_Z, p_Size / s_Side)).Aggregate(0, (p_Bits, p_L) => p_Bits | 1 << p_L.Layer);
+                var s_Bit = TerrainLayerMask.CoverageBit(s_Level, s_CellX, s_CellZ);
+
+                for (var s_Bits = p_Combinations.First(p_C => (p_C & s_Layers) == s_Layers) & ~s_Layers; s_Bits != 0; s_Bits &= s_Bits - 1)
+                {
+                    var s_Layer = BitOperations.TrailingZeroCount(s_Bits);
+                    if (!s_Missing.TryGetValue(s_Layer, out var s_Stack))
+                        s_Missing[s_Layer] = s_Stack = new byte[TerrainMaskTreeBuilder.CoverageGridStackSize(TerrainLayerMask.CoverageGridLevels)];
+
+                    s_Stack[s_Bit / 8] |= (byte)(1 << s_Bit % 8);
+                }
+            }
+        }
+
+        return s_Missing;
+    }
+
+    private static bool Covers(TerrainLayerMask p_Mask, float p_X, float p_Z, float p_CellSize)
+    {
+        var s_Size = p_Mask.MaxX - p_Mask.MinX;
+        var s_Level = System.Math.Min(BitOperations.Log2((uint)(s_Size / p_CellSize)), TerrainLayerMask.CoverageGridLevels - 1);
+        var s_Side = 1 << s_Level;
+        var s_Bit = TerrainLayerMask.CoverageBit(s_Level, (int)((p_X - p_Mask.MinX) / s_Size * s_Side), (int)((p_Z - p_Mask.MinZ) / s_Size * s_Side));
+        return (p_Mask.CoverageGridStack[s_Bit / 8] & 1 << s_Bit % 8) != 0;
     }
 
     private static bool IsUniform(byte[] p_Samples, int p_First, int p_Side, int p_Width)

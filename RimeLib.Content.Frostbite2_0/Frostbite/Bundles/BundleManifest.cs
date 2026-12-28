@@ -521,10 +521,7 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Bundles
                 Ebx.Add(s_RealEntry);
 
                 // Skip the data, we don't need to read it right now.
-                p_Reader.Seek(s_Entry.PayloadSize, SeekOrigin.Current);
-
-                // Align!
-                p_Reader.Align(16);
+                Skip(p_Reader, s_Entry.PayloadSize);
             }
 
             // Parse resource entries.
@@ -551,10 +548,7 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Bundles
                 Resources.Add(s_RealEntry);
 
                 // Skip the data, we don't need to read it right now.
-                p_Reader.Seek(s_Entry.PayloadSize, SeekOrigin.Current);
-
-                // Align!
-                p_Reader.Align(16);
+                Skip(p_Reader, s_Entry.PayloadSize);
             }
 
             // Parse chunk entries.
@@ -578,11 +572,16 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Bundles
                 Chunks.Add(s_RealEntry);
 
                 // Skip the data, we don't need to read it right now.
-                p_Reader.Seek(s_ChunkEntry.RangeEnd - s_ChunkEntry.RangeStart, SeekOrigin.Current);
-
-                // Align!
-                p_Reader.Align(16);
+                Skip(p_Reader, s_ChunkEntry.RangeEnd - s_ChunkEntry.RangeStart);
             }
+        }
+
+        /// <summary>Goes to where the next payload begins, without a read of the file for each.</summary>
+        private static void Skip(RimeReader p_Reader, long p_Size)
+        {
+            const int c_Alignment = 16;
+            var s_End = p_Reader.Position + p_Size;
+            p_Reader.Seek(p_Size + (c_Alignment - s_End % c_Alignment) % c_Alignment, SeekOrigin.Current);
         }
     }
 }

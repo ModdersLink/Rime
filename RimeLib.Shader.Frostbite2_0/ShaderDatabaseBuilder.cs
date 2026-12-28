@@ -77,6 +77,20 @@ public class ShaderDatabaseBuilder : IShaderDatabaseBuilder
 
     public byte[] RoundTrip(IReadableObject p_Data) => Write(Read(p_Data));
 
+    public byte[] RenameTextures(IReadableObject p_Data, Func<string, string?> p_NewName)
+    {
+        var s_Container = Read(p_Data);
+        foreach (var s_Database in s_Container.Databases.Values)
+        {
+            foreach (var s_Texture in s_Database.Constants.SelectMany(p_C => p_C.Textures))
+                s_Texture.Name = p_NewName(s_Texture.Name) ?? s_Texture.Name;
+            foreach (var s_Texture in s_Database.ShaderInfos.SelectMany(p_S => p_S.StreamableTextures))
+                s_Texture.Name = p_NewName(s_Texture.Name) ?? s_Texture.Name;
+        }
+
+        return Write(s_Container);
+    }
+
     public string Describe(IReadableObject p_Data) => string.Join("\n", Read(p_Data).Databases.Values.Select(p_D =>
         $"render path {p_D.RenderPath}: {p_D.ShaderInfos.Count} shaders, " +
         string.Join(", ", p_D.PoolCounts().Select(p_P => $"{p_P.Count} {p_P.Name}")) +
@@ -140,10 +154,18 @@ public class ShaderDatabaseBuilder : IShaderDatabaseBuilder
     /// <summary>The skinning and instancing methods a solution state holds.</summary>
     protected virtual ShaderSolutionMethods Methods(ShaderSolutionState p_State) => new((int)p_State.SkinningMethod, (int)p_State.InstancingMethod);
 
-    public IReadOnlyList<ShaderSolutionPixel> GetPixelShaders(IReadableObject p_Data, uint p_Key)
+    public IReadOnlyList<ShaderSolutionPixel> GetPixelShaders(IReadableObject p_Data, uint p_Key) => PixelShaders(ReadKept(p_Data), p_Key);
+
+    public IReadOnlyDictionary<uint, IReadOnlyList<ShaderSolutionPixel>> GetPixelShaders(IReadableObject p_Data, IEnumerable<uint> p_Keys)
+    {
+        var s_Container = ReadKept(p_Data);
+        return p_Keys.Distinct().ToDictionary(p_K => p_K, p_K => PixelShaders(s_Container, p_K));
+    }
+
+    private IReadOnlyList<ShaderSolutionPixel> PixelShaders(ShaderDatabaseContainer p_Container, uint p_Key)
     {
         var s_Result = new List<ShaderSolutionPixel>();
-        foreach (var (s_Path, s_Database) in ReadKept(p_Data).Databases)
+        foreach (var (s_Path, s_Database) in p_Container.Databases)
         {
             var s_Info = s_Database.ShaderInfos.FirstOrDefault(p_I => p_I.Key == p_Key);
             if (s_Info == null)

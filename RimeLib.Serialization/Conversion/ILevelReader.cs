@@ -67,25 +67,28 @@ public interface ILevelReader : IEngineInterface
 }
 
 /// <summary>What a sub-world has for one of the game modes in it.</summary>
-/// <param name="Objects">The partitions of the layers that hold the mode's objects: the sub-world's, then the mode's own.</param>
+/// <param name="Objects">The partitions of the layers that hold the mode's objects: the sub-world's, then the mode's own and those of the world around.</param>
 /// <param name="WorldParts">All the world parts of the sub-world.</param>
 public sealed record LevelMode(IReadOnlyList<GUID> Objects, IReadOnlyList<GUID> WorldParts);
 
 /// <summary>An engine's levels, as a source to port one from.</summary>
 public interface ILevelSource : ILevelReader
 {
+    /// <summary>The short name of the game, which the names of its converted levels begin with.</summary>
+    string Game { get; }
+
     /// <summary>The mode whose sub-world has the bundle; null when the world links it to nothing.</summary>
     /// <param name="p_Mode">The mode's own sub-world.</param>
-    LevelMode? Mode(DatabasePartitionBase p_World, string p_Bundle, DatabasePartitionBase? p_Mode);
+    /// <param name="p_Around">The world that loads <paramref name="p_World"/>.</param>
+    LevelMode? Mode(DatabasePartitionBase p_World, string p_Bundle, DatabasePartitionBase? p_Mode, DatabasePartitionBase? p_Around);
 
     /// <summary>The picture of the whole map the partition shows; null for none, or one of a floor or an event.</summary>
     CtrRefBase? Minimap(DatabasePartitionBase p_Partition);
 
     /// <summary>
     /// Whether a partition is the game's rather than the level's, so that another game has its own: what runs sound,
-    /// voices and animations, soldiers, weapons and vehicles, what is built anew for each game, and the light of another
-    /// level, as the menu's for the map is, which would light this one.
+    /// voices and animations, soldiers, weapons and vehicles, what is built anew for each game, and the light the menus
+    /// show the map in, which would light the level.
     /// </summary>
-    /// <param name="p_Folder">The level's folder, in lower case.</param>
-    bool IsGames(DatabasePartitionBase p_Partition, string p_Folder);
+    bool IsGames(DatabasePartitionBase p_Partition);
 }

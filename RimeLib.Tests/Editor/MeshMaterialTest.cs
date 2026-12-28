@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using System.Threading;
+using System.Threading.Tasks;
 using RimeLib.Editor.AssetData;
 using RimeLib.Editor.Engine;
 using RimeLib.Frostbite;
@@ -165,8 +166,19 @@ public sealed class MeshMaterialTest
 
     // ---- Loading ----
 
+    /// <summary>
+    /// Ends when a texture finished loading. For waiting without a thread: the library finishes a load on the test's own
+    /// threads, and with each of them held by a waiting test, none is left to do so.
+    /// </summary>
+    private static Task NextLoad(MeshTextureLibrary p_Library)
+    {
+        var s_Done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        p_Library.Loaded += (_, _) => s_Done.TrySetResult();
+        return s_Done.Task;
+    }
+
     [Fact]
-    public void Library_SharesTexturesByName_AndLoadsOnRequestOnce()
+    public async Task Library_SharesTexturesByName_AndLoadsOnRequestOnce()
     {
         var s_Reads = 0;
         var s_Image = new MeshTextureImage(MeshTextureFormat.Rgba8, 1, 1, [[1, 2, 3, 4]]) { HasAlpha = true };
@@ -175,15 +187,14 @@ public sealed class MeshMaterialTest
             Interlocked.Increment(ref s_Reads);
             return s_Image;
         });
-        using var s_Done = new ManualResetEventSlim();
-        s_Library.Loaded += (_, _) => s_Done.Set();
+        var s_Done = NextLoad(s_Library);
 
         var s_Texture = s_Library.Get("x_d");
         Assert.Same(s_Texture, s_Library.Get("X_D"));
 
         s_Texture.RequestLoad();
         s_Texture.RequestLoad();
-        Assert.True(s_Done.Wait(5000));
+        await s_Done;
 
         Assert.Equal(1, s_Reads);
         Assert.Equal(MeshTextureState.Loaded, s_Texture.State);
@@ -197,31 +208,29 @@ public sealed class MeshMaterialTest
     }
 
     [Fact]
-    public void Library_AFailedRead_IsFailed()
+    public async Task Library_AFailedRead_IsFailed()
     {
         var s_Library = new MeshTextureLibrary((_, _) => throw new System.IO.IOException("gone"));
-        using var s_Done = new ManualResetEventSlim();
-        s_Library.Loaded += (_, _) => s_Done.Set();
+        var s_Done = NextLoad(s_Library);
 
         var s_Texture = s_Library.Get("x_d");
         s_Texture.RequestLoad();
-        Assert.True(s_Done.Wait(5000));
+        await s_Done;
 
         Assert.Equal(MeshTextureState.Failed, s_Texture.State);
         Assert.Equal("gone", s_Texture.Error);
     }
 
     [Fact]
-    public void Library_ReportsFailures_FromReadingAndFromTheRenderer()
+    public async Task Library_ReportsFailures_FromReadingAndFromTheRenderer()
     {
         var s_Library = new MeshTextureLibrary((_, _) => throw new System.IO.IOException("gone"));
         var s_Failed = new List<string>();
-        using var s_Done = new ManualResetEventSlim();
         s_Library.Failed += (_, p_T) => { lock (s_Failed) s_Failed.Add($"{p_T.Name}: {p_T.Error}"); };
-        s_Library.Loaded += (_, _) => s_Done.Set();
+        var s_Done = NextLoad(s_Library);
 
         s_Library.Get("x_d").RequestLoad();
-        Assert.True(s_Done.Wait(5000));
+        await s_Done;
 
         var s_Uploaded = s_Library.Get("y_d");
         s_Uploaded.Fail("no BC5");

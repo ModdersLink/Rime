@@ -12,6 +12,9 @@ namespace RimeLib.Content.Building
         /// </summary>
         IReadOnlyList<string> Warnings { get; }
 
+        /// <summary>The bytes that each bundle of the last build takes in the superbundle, in the descriptor's order.</summary>
+        IReadOnlyList<long> BundleSizes { get; }
+
         void Serialize(SuperbundleDescriptor p_Descriptor, Stream p_OutputSbStream, Stream p_OutputTocStream);
     }
 }

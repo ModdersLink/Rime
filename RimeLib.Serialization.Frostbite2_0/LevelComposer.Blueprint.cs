@@ -23,9 +23,9 @@ public partial class LevelComposer
             : null;
 
     public DatabasePartitionBase ComposeGameMode(string p_Name, IEngineMounter p_Game, string p_Blueprint, IReadOnlyList<ModeWorld> p_Worlds, IEngineMounter p_SourceGame, DatabasePartitionBase p_Source,
-        string p_Mode, IReadOnlyList<DatabasePartitionBase> p_Parts, Func<string, float?> p_Lowest, IReadOnlyDictionary<string, float> p_Raise, TextWriter p_Log)
+        string p_Mode, IReadOnlyList<DatabasePartitionBase> p_Parts, Func<string, float?> p_Lowest, IReadOnlyDictionary<string, float> p_Raise, Func<string, string?> p_Text, TextWriter p_Log)
     {
-        var s_Composition = new Composition(p_Game, p_SourceGame, p_Log);
+        var s_Composition = new Composition(p_Game, p_SourceGame, p_Log) { Text = p_Text };
         return s_Composition.Build(p_Name, s_Composition.Plan(p_Worlds, p_Source, p_Mode, p_Blueprint)
             ?? throw new InvalidDataException($"No level of the game shows how '{p_Blueprint}' is wired to as many flags and bases as '{p_Mode}' has."), p_Parts, p_Lowest, p_Raise);
     }
@@ -84,6 +84,9 @@ public partial class LevelComposer
     {
         private readonly Dictionary<(bool, GUID), DatabasePartitionBase?> m_Open = new();
         private readonly Dictionary<(string, int), string> m_Constants = new();
+
+        /// <summary>The source game's texts by their ids.</summary>
+        public Func<string, string?> Text { get; init; } = _ => null;
 
         private DatabasePartitionBase? Open(IEngineMounter p_From, GUID p_Partition)
         {
@@ -170,7 +173,7 @@ public partial class LevelComposer
         public ModePlan? Plan(IReadOnlyList<ModeWorld> p_Worlds, DatabasePartitionBase p_Source, string p_Mode, string? p_Blueprint)
         {
             var s_All = Read(p_Worlds, ref p_Blueprint);
-            if (s_All.Count == 0 || Parse(p_SourceGame, p_Mode.ToLowerInvariant()) is not { } s_SourceMode || SourceLinks(p_Source, p_Mode) is not { } s_Outer)
+            if (s_All.Count == 0 || SourceMode(p_SourceGame, p_Source, p_Mode) is not var (s_SourceMode, s_Outer))
                 return null;
 
             var s_Placed = PlacedSetups(p_SourceGame, s_SourceMode, s_Outer);
@@ -179,7 +182,7 @@ public partial class LevelComposer
             var s_Flags = s_Alike.Where(p_P => p_P.Team.Length == 0).Select(p_P => p_P.Setup).OrderBy(p_P => p_P.Blueprint, StringComparer.Ordinal).ToList();
             var s_Bases = s_Alike.Where(p_P => p_P.Team.Length > 0).OrderBy(p_P => p_P.Team, StringComparer.Ordinal).Select(p_P => p_P.Setup).ToList();
             if (s_Flags.Count == 0 || s_Bases.Count == 0)
-                return null;
+                return Without($"has {s_Flags.Count} flags and {s_Bases.Count} bases");
 
             var s_Same = s_All.Where(p_W => p_W.From.Same).ToList();
             List<Role> Find(List<World> p_In, List<Placed> p_For, Func<Role, bool> p_Is)
@@ -194,12 +197,21 @@ public partial class LevelComposer
 
             bool Has(World p_World, Role p_Role) => p_World.Setups.Values.Any(p_S => p_S.Role.Blueprint == p_Role.Blueprint);
             var s_FlagRoles = Find(s_Same, s_Flags, p_R => !IsBase(p_R));
+            // Battlefield 3 names seven flags at most, and a level can have more. One without a name cannot be taken, so it is left out.
+            for (var s_Count = s_Flags.Count - 1; s_FlagRoles.Count == 0 && s_Count > 1; s_Count--)
+            {
+                s_FlagRoles = Find(s_Same, s_Flags.Take(s_Count).ToList(), p_R => !IsBase(p_R));
+                if (s_FlagRoles.Count == 0)
+                    continue;
+                p_Log.WriteLine($"FLAGS {s_Flags.Count - s_Count} of {s_Flags.Count} left out: no level of the game has as many");
+                s_Flags = s_Flags.Take(s_Count).ToList();
+            }
             if (s_FlagRoles.Count == 0)
-                return null;
+                return Without($"has {s_Flags.Count} flags, more than any level of the game or linked otherwise");
             s_Same = s_Same.Where(p_W => Has(p_W, s_FlagRoles[0])).ToList();
             var s_BaseRoles = Find(s_Same, s_Bases, IsBase);
             if (s_BaseRoles.Count == 0)
-                return null;
+                return Without($"has {s_Bases.Count} bases, more than any level of the game or linked otherwise");
             s_Same = s_Same.Where(p_W => Has(p_W, s_BaseRoles[0])).ToList();
 
             // What else most of them have, such as the teams and voices; a vehicle's belongs to the map.
@@ -215,6 +227,12 @@ public partial class LevelComposer
             var s_Used = s_Vehicles.Select(p_V => p_V.Vehicle).Distinct().ToList();
             return new ModePlan(s_Mode, s_Setups, s_Same, s_Vehicles, s_Spawners, Cover(s_Used, s_Same[0].From),
                 s_Setups.Select(p_S => p_S.Item1.Blueprint).Concat(s_Used.Select(p_V => p_V.Partition)).Distinct().Order(StringComparer.Ordinal).ToList(), s_SourceMode, s_Outer, s_Placed);
+        }
+
+        private ModePlan? Without(string p_Why)
+        {
+            p_Log.WriteLine($"No blueprint of the mode is used: the source {p_Why}.");
+            return null;
         }
 
         /// <summary>The game's vehicle for each the source spawns: the same one, or the one of its kind the team has the most.</summary>
@@ -736,7 +754,7 @@ public partial class LevelComposer
                 var s_Takes = Interfaces(s_Prefab).SelectMany(p_I => p_I.Fields).Select(p_F => p_F.Id).ToHashSet();
                 foreach (var s_Field in s_Usual.Keys.Union(s_Given.Keys.Where(s_Takes.Contains)).Order())
                 {
-                    var s_Value = s_Given.GetValueOrDefault(s_Field) is { } s_Own ? Spelled(s_Own) : s_Usual.GetValueOrDefault(s_Field) ?? "";
+                    var s_Value = s_Given.GetValueOrDefault(s_Field) is { } s_Own ? Spelled(s_Own, Text) : s_Usual.GetValueOrDefault(s_Field) ?? "";
                     if (s_Usual.GetValueOrDefault(s_Field)?.StartsWith("LinearTransform", StringComparison.Ordinal) == true)
                         s_Value = Format(s_Cameras.IndexOf(s_Field) is >= 0 and var s_At && s_Views.Count > 0 ? ToLocal(s_Views[s_At % s_Views.Count], s_Source!.Frame) : Identity());
                     if (s_Value.Length == 0)

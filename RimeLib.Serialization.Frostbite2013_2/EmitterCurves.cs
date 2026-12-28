@@ -85,8 +85,8 @@ public static class EmitterCurves
     public static (Vec3 Scale, Vec3 Pivot) Ball(SuperSphereEvaluatorData p_Part)
     {
         var (s_Start, s_End) = (Math.Min(p_Part.StartZenithAngle, p_Part.EndZenithAngle), Math.Max(p_Part.StartZenithAngle, p_Part.EndZenithAngle));
-        var (s_Top, s_Bottom) = (MathF.Cos(s_Start * MathF.PI / 180), MathF.Cos(s_End * MathF.PI / 180));
-        var s_Width = s_Start <= 90 && s_End >= 90 ? 1 : Math.Max(MathF.Sin(s_Start * MathF.PI / 180), MathF.Sin(s_End * MathF.PI / 180));
+        var (s_Top, s_Bottom) = ((float)RimeLib.Math.StableMath.Cos(s_Start * MathF.PI / 180), (float)RimeLib.Math.StableMath.Cos(s_End * MathF.PI / 180));
+        var s_Width = s_Start <= 90 && s_End >= 90 ? 1 : Math.Max((float)RimeLib.Math.StableMath.Sin(s_Start * MathF.PI / 180), (float)RimeLib.Math.StableMath.Sin(s_End * MathF.PI / 180));
         return (new Vec3 { x = p_Part.Scale.x * s_Width, y = p_Part.Scale.y * (s_Top - s_Bottom) / 2, z = p_Part.Scale.z * s_Width },
             new Vec3 { x = p_Part.Pivot.x, y = p_Part.Pivot.y + p_Part.Scale.y * (s_Top + s_Bottom) / 2, z = p_Part.Pivot.z });
     }

@@ -21,7 +21,7 @@ namespace Rime.Utils.RimeREPL
             [Option('q', "quiet", Required = false, Default = false, HelpText = "Suppress console output.")]
             public bool Quiet { get; set; } = false;
 
-            [Option("json", Required = false, Default = false, HelpText = "Read one JSON request per line from standard input and write one JSON reply per line to standard output.")]
+            [Option("json", Required = false, Default = false, HelpText = "Read one JSON request per line from standard input and write one JSON reply per line to standard output, after lines with its progress if the request has \"progress\": true.")]
             public bool Json { get; set; } = false;
 
             [Value(0, MetaName = "commands file", Required = false, HelpText = "A text file containing commands to be executed, one in each line.")]
@@ -241,6 +241,13 @@ namespace Rime.Utils.RimeREPL
             public BuildError? Error { get; init; }
         }
 
+        /// <summary>A line before the reply of a request with "progress": true.</summary>
+        private sealed record ProgressLine(JsonElement Id, ProgressState Progress);
+
+        /// <param name="Percent">From 0 to 100, and never less than in the line before.</param>
+        /// <param name="Step">What is being done, for a person to read.</param>
+        private sealed record ProgressState(int Percent, string Step);
+
         private static void ProcessJsonRequests()
         {
             // Standard output carries only the replies. Command output and anything the libraries
@@ -250,7 +257,19 @@ namespace Rime.Utils.RimeREPL
             Console.SetOut(s_Diagnostics);
 
             var s_Requests = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
-            ExecutionContext? s_Context = new BaseContext();
+            var s_Base = new BaseContext();
+            ExecutionContext? s_Context = s_Base;
+
+            void Write<T>(T p_Value)
+            {
+                // Progress can come from any thread.
+                lock (s_Replies)
+                {
+                    s_Replies.Write(JsonSerializer.SerializeToUtf8Bytes(p_Value, s_ReplyOptions));
+                    s_Replies.WriteByte((byte)'\n');
+                    s_Replies.Flush();
+                }
+            }
 
             string? s_Line;
             while (s_Context != null && (s_Line = s_Requests.ReadLine()) != null)
@@ -258,16 +277,27 @@ namespace Rime.Utils.RimeREPL
                 if (string.IsNullOrWhiteSpace(s_Line))
                     continue;
 
-                var s_Reply = ProcessJsonRequest(s_Line, s_Context, s_Diagnostics);
+                var s_Reply = ProcessJsonRequest(s_Line, s_Context, s_Diagnostics, p_Id =>
+                {
+                    var s_Last = new ProgressState(0, "");
+                    s_Base.Progress = (p_Share, p_Step) =>
+                    {
+                        lock (s_Replies)
+                        {
+                            var s_State = new ProgressState(Math.Max(s_Last.Percent, (int)(100 * p_Share)), p_Step);
+                            if (s_State != s_Last)
+                                Write(new ProgressLine(p_Id, s_Last = s_State));
+                        }
+                    };
+                });
+                s_Base.Progress = null;
                 s_Context = s_Reply.NextContext;
-
-                s_Replies.Write(JsonSerializer.SerializeToUtf8Bytes(s_Reply.Reply, s_ReplyOptions));
-                s_Replies.WriteByte((byte)'\n');
-                s_Replies.Flush();
+                Write(s_Reply.Reply);
             }
         }
 
-        private static (Reply Reply, ExecutionContext? NextContext) ProcessJsonRequest(string p_Line, ExecutionContext p_Context, TextWriter p_Diagnostics)
+        /// <param name="p_Follow">Called before the command of a request that asks for its progress, with the id of the request.</param>
+        private static (Reply Reply, ExecutionContext? NextContext) ProcessJsonRequest(string p_Line, ExecutionContext p_Context, TextWriter p_Diagnostics, Action<JsonElement> p_Follow)
         {
             JsonElement s_Request;
 
@@ -293,6 +323,9 @@ namespace Rime.Utils.RimeREPL
 
             if (s_Id == null || s_Arguments == null)
                 return (ErrorReply(s_Id, "invalid_request", "The request needs a number or string 'id', a string 'command' and an optional 'args' array of strings."), p_Context);
+
+            if (s_Request.TryGetProperty("progress", out var s_Progress) && s_Progress.ValueKind == JsonValueKind.True)
+                p_Follow(s_Id.Value);
 
             var s_Output = new CapturingWriter(p_Diagnostics);
             ExecutionContext? s_NextContext;

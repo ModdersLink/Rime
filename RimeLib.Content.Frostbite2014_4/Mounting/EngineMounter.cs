@@ -893,7 +893,10 @@ public class EngineMounter : IEngineMounter
         var s_Bundle = p_Bundle.ContainedBundle.Id;
 
         foreach (var s_Resource in p_Bundle.Resources)
-            m_Mounted.AddResource(s_Resource.Name, new ResourceVariant(s_Resource, (ResourceType) s_Resource.ResourceType, s_Resource.ResourceMeta, s_Superbundle, s_Bundle), null);
+        {
+            var s_Variant = new ResourceVariant(s_Resource, (ResourceType) s_Resource.ResourceType, s_Resource.ResourceMeta, s_Superbundle, s_Bundle);
+            m_Mounted.AddResource(s_Resource.Name, s_Variant, s_Resource.ResourceId.Id != 0 ? s_Resource.ResourceId : null);
+        }
 
         foreach (var s_Chunk in p_Bundle.Chunks)
             m_Mounted.AddChunk(s_Chunk.Id, new ChunkVariant(s_Chunk, s_Chunk.LogicalOffset, s_Chunk.LogicalSize, DbObjectConverter.ToDbObject(s_Chunk.Meta), s_Superbundle, s_Bundle));

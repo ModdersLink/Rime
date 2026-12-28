@@ -40,7 +40,7 @@ public class MeshSetCodec : IMeshSetCodec
 
     public int PartMaskSize => MeshLayout.PartMaskSize;
 
-    public (VertexLayout Layout, int MaxPaletteBones)? AuthoredFormat(MeshKind p_Kind, bool p_IsReticle = false)
+    public (VertexLayout Layout, int MaxPaletteBones)? AuthoredFormat(MeshKind p_Kind, bool p_IsReticle = false, bool p_HasCover = false)
     {
         var s_Elements = new List<VertexElement>
         {
@@ -61,12 +61,21 @@ public class MeshSetCodec : IMeshSetCodec
         if (p_IsReticle)
             return (new VertexLayout(s_Elements, 32), MaxPaletteBones);
 
-        if (p_Kind == MeshKind.Composite)
-            s_Elements.Add(new(VertexUsage.BoneIndices, VertexFormat.UByte4, 28, 0));
-        else
+        var s_IsComposite = p_Kind == MeshKind.Composite;
+        if (!s_IsComposite || p_HasCover)
             s_Elements.Add(new(VertexUsage.TexCoord1, VertexFormat.Half2, (byte)(s_Normal + 20), 0));
-        return (new VertexLayout(s_Elements, p_Kind == MeshKind.Skinned ? (byte)48 : (byte)32), MaxPaletteBones);
+        if (s_IsComposite)
+            s_Elements.Add(new(VertexUsage.BoneIndices, VertexFormat.UByte4, p_HasCover ? (byte)32 : (byte)28, 0));
+        // A stride is a multiple of 16, as in all meshes of the game. It is part of the hash that finds a shader's solution.
+        return (new VertexLayout(s_Elements, p_Kind == MeshKind.Skinned || (s_IsComposite && p_HasCover) ? (byte)48 : (byte)32), MaxPaletteBones);
     }
+
+    public VertexLayout? DepthFormat(MeshKind p_Kind) => p_Kind switch
+    {
+        MeshKind.Rigid => new VertexLayout([new(VertexUsage.Pos, VertexFormat.Half4, 0, 0)], 16),
+        MeshKind.Composite => new VertexLayout([new(VertexUsage.Pos, VertexFormat.Half4, 0, 0), new(VertexUsage.BoneIndices, VertexFormat.UByte4, 8, 0)], 16),
+        _ => null
+    };
 
     public MeshSetModel Decode(MeshSetPayload p_Payload)
     {

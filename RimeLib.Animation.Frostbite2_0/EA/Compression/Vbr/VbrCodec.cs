@@ -202,7 +202,7 @@ namespace RimeLib.Animation.Frostbite2_0.EA.Compression.Vbr
 
         /// <summary>The value of one quantization step.</summary>
         public static float Step(float p_Dct, byte p_Scale, int p_Coefficient)
-            => (MathF.Log(p_Coefficient + 2) * (p_Scale + 1) * 0.2f * p_Dct + 1) * p_Dct / 32768;
+            => ((float)(RimeLib.Math.StableMath.Log2(p_Coefficient + 2) * 0.6931471805599453) * (p_Scale + 1) * 0.2f * p_Dct + 1) * p_Dct / 32768;
 
 
         /// <summary>The weight of a coefficient in a key of its block. p_Lane is the component's place in its group of four floats.</summary>
@@ -222,7 +222,7 @@ namespace RimeLib.Animation.Frostbite2_0.EA.Compression.Vbr
             for (var s_Key = 0; s_Key < BlockKeys; s_Key++)
             {
                 for (var i = 0; i < BlockKeys; i++)
-                    s_Cosines[s_Key, i] = i == 0 ? 0.125f : 0.25f * MathF.Cos((2 * s_Key + 1) * i * MathF.PI / 16);
+                    s_Cosines[s_Key, i] = i == 0 ? 0.125f : 0.25f * (float)RimeLib.Math.StableMath.Cos((2 * s_Key + 1) * i * MathF.PI / 16);
             }
 
             return s_Cosines;

@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <OutputPath>$(SolutionDir)\bin\$(Configuration)</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\RimeLib.Toolkit\RimeLib.Toolkit.csproj" />
+    <ProjectReference Include="..\RimeLib.Content.Frostbite1_5\RimeLib.Content.Frostbite1_5.csproj" />
+    <ProjectReference Include="..\RimeLib.Serialization.Frostbite1_5\RimeLib.Serialization.Frostbite1_5.csproj" />
+    <ProjectReference Include="..\RimeLib.Texture.Frostbite1_5\RimeLib.Texture.Frostbite1_5.csproj" />
+    <ProjectReference Include="..\RimeLib.Mesh.Frostbite1_5\RimeLib.Mesh.Frostbite1_5.csproj" />
+    <ProjectReference Include="..\RimeLib.Havok.Frostbite1_5\RimeLib.Havok.Frostbite1_5.csproj" />
+    <ProjectReference Include="..\RimeLib.Terrain.Frostbite1_5\RimeLib.Terrain.Frostbite1_5.csproj" />
+    <ProjectReference Include="..\RimeLib.Shader.Frostbite1_5\RimeLib.Shader.Frostbite1_5.csproj" />
+  </ItemGroup>
+
+</Project>

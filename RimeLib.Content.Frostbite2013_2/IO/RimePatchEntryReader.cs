@@ -9,7 +9,7 @@ namespace RimeLib.Content.Frostbite2013_2.IO;
 
 public class RimePatchEntryReader : RimeReader
 {
-    private class PatchOp<T>
+    internal class PatchOp<T>
     {
 
         public T Patch { get; set; }
@@ -46,7 +46,7 @@ public class RimePatchEntryReader : RimeReader
     
     private readonly bool m_InternalDispose;
 
-    private List<PatchOp<PatchEntryOperation>> m_EntryPatches = new();
+    private readonly List<PatchOp<PatchEntryOperation>> m_EntryPatches = new();
     private uint m_CurrentPatchIndex = 0;
 
     // The operation read last and its output: small reads come one after another from the same one.
@@ -63,6 +63,19 @@ public class RimePatchEntryReader : RimeReader
         : this(p_BaseReader, new LimitedRimeReader(p_PatchReader, p_PatchSize))
     {
     }
+    /// <summary>What the patch does, for another reader of the same bundle.</summary>
+    internal (List<PatchOp<PatchEntryOperation>> Patches, long Length) Operations => (m_EntryPatches, m_Length);
+
+    /// <summary>A reader that is told what the patch does, rather than reading both files through for it.</summary>
+    internal RimePatchEntryReader(RimeReader p_BaseReader, RimeReader p_PatchReader, (List<PatchOp<PatchEntryOperation>> Patches, long Length) p_Operations)
+        : base(new MemoryStream(), p_BaseReader.Endianness)
+    {
+        m_InternalDispose = true;
+        BaseReader = p_BaseReader;
+        PatchReader = p_PatchReader;
+        (m_EntryPatches, m_Length) = p_Operations;
+    }
+
     public RimePatchEntryReader(RimeReader p_BaseReader, RimeReader p_PatchReader, bool p_ShouldDispose = true)
         : base(new MemoryStream(), p_BaseReader.Endianness)
     {

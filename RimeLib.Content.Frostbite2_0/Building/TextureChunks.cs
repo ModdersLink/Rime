@@ -25,6 +25,8 @@ namespace RimeLib.Content.Frostbite2_0.Building
         // Places in a texture header.
         private const int c_FirstMipOffset = 0x1B;
         private const int c_ChunkIdOffset = 0x1C;
+        private const int c_MipSizesOffset = 0x2C;
+        private const int c_MipSizesEnd = 0x68;
         private const int c_NameHashOffset = 0x6C;
         private const int c_HeaderSize = 0x70;
 
@@ -94,6 +96,24 @@ namespace RimeLib.Content.Frostbite2_0.Building
             var s_Chunk = new GUID(s_Header);
             s_Header.Seek(c_NameHashOffset, SeekOrigin.Begin);
             return (s_Chunk, s_Header.ReadInt32(), s_FirstMip);
+        }
+
+        /// <summary>The part of a texture's chunk that a bundle holds: from the first mip that the engine loads with it.</summary>
+        internal sealed record Tail(GUID Chunk, int NameHash, int FirstMip, uint Start, uint End);
+
+        /// <summary>That part of a texture with one chain of mips; null when it is the whole chunk.</summary>
+        public static Tail? ReadTail(IReadableObject p_Texture)
+        {
+            if (ReadHeader(p_Texture) is not var (s_Chunk, s_Hash, s_FirstMip) || s_FirstMip == 0 || s_Chunk == GUID.Empty)
+                return null;
+
+            using var s_Source = p_Texture.GetReader();
+            using var s_Header = new RimeReader(new MemoryStream(s_Source.ReadBytes(c_HeaderSize)));
+            s_Header.Seek(c_MipSizesOffset, SeekOrigin.Begin);
+            var s_Sizes = Enumerable.Range(0, (c_MipSizesEnd - c_MipSizesOffset) / 4).Select(_ => s_Header.ReadUInt32()).ToArray();
+            var s_Start = (uint)s_Sizes.Take(s_FirstMip).Sum(p_S => p_S);
+            var s_End = (uint)s_Sizes.Sum(p_S => p_S);
+            return s_Start == s_End ? null : new Tail(s_Chunk, s_Hash, s_FirstMip, s_Start, s_End);
         }
 
         private static bool HasNameHash(IChunkObject p_Chunk)

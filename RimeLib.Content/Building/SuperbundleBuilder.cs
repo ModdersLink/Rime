@@ -46,7 +46,17 @@ namespace RimeLib.Content.Building
             return this;
         }
 
-        /// <summary>The non-CAS toc's tag; without one, each build makes a new tag.</summary>
+        /// <summary>Puts the payloads into the store rather than into the superbundle, which only a cas one can do.</summary>
+        public SuperbundleBuilder WithPayloadStore(IPayloadStore p_Store)
+        {
+            m_Descriptor.PayloadStore = p_Store;
+            return this;
+        }
+
+        /// <summary>Whether the payloads go into a store.</summary>
+        public bool HasPayloadStore => m_Descriptor.PayloadStore != null;
+
+        /// <summary>The non-CAS toc's tag; without one, it follows from the bytes of the superbundle.</summary>
         public SuperbundleBuilder WithTag(Guid p_Tag)
         {
             m_Descriptor.Tag = p_Tag;
@@ -77,6 +87,25 @@ namespace RimeLib.Content.Building
 
         /// <summary>Problems met by the last <see cref="Build"/> that did not stop it.</summary>
         public IReadOnlyList<string> Warnings => m_Serializer.Warnings;
+
+        /// <summary>The bytes that each bundle takes since the last <see cref="Build"/>, in the order of <see cref="GetBundles"/>.</summary>
+        public IReadOnlyList<long> BundleSizes => m_Serializer.BundleSizes;
+
+        /// <summary>Another superbundle of the same kind, which holds only these of the bundles and lists no chunks beside them.</summary>
+        public SuperbundleBuilder With(string p_SbName, IEnumerable<string> p_Bundles)
+        {
+            var s_Part = Create(m_EngineType, p_SbName, Cas());
+            s_Part.m_Descriptor.CatalogProbe = m_Descriptor.CatalogProbe;
+            s_Part.m_Descriptor.PayloadStore = m_Descriptor.PayloadStore;
+            foreach (var s_Name in p_Bundles)
+            {
+                s_Part.m_Descriptor.Bundles[s_Name] = m_Descriptor.Bundles[s_Name];
+                if (m_Descriptor.TocIds.TryGetValue(s_Name, out var s_TocId))
+                    s_Part.m_Descriptor.TocIds[s_Name] = s_TocId;
+            }
+
+            return s_Part;
+        }
 
         public void Build(Stream p_OutputSbStream, Stream p_OutputTocStream)
         {

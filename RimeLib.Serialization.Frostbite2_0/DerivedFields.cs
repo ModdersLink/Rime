@@ -274,6 +274,81 @@ public class DerivedFields : IDerivedFields
     }
 
     /// <summary>
+    /// BF3 measures the distance to one area, the first an object is linked to, where BF4 takes the nearest of all: a look for
+    /// ten rooms would only be in one. So each area has an object of its own, and what took the value takes the largest.
+    /// </summary>
+    private static void MeasureEachArea(IReadOnlyCollection<DatabasePartitionBase> p_Partitions, Func<CtrRefBase, DataContainerBase?> p_Find, ConversionReport p_Report)
+    {
+        var (s_Geometry, s_Out) = ((int)Frostbite.Utils.HashQuick("Geometry"), (int)Frostbite.Utils.HashQuick("Out"));
+        var s_Partitions = p_Partitions.OfType<DatabasePartition>().ToDictionary(p_P => p_P.PartitionGuid);
+        var s_Grown = new HashSet<DatabasePartition>();
+        foreach (var s_World in p_Partitions.Select(p_P => p_P.PrimaryInstance).OfType<PrefabBlueprint>())
+        {
+            var s_Measured = s_World.LinkConnections.Where(p_L => p_L.SourceFieldId == s_Geometry && p_Find(p_L.Source) is AreaProximityEntityData)
+                .GroupBy(p_L => (AreaProximityEntityData)p_Find(p_L.Source)!, ReferenceEqualityComparer.Instance).Where(p_G => p_G.Count() > 1).ToList();
+            foreach (var s_Links in s_Measured)
+            {
+                var s_First = (AreaProximityEntityData)s_Links.Key!;
+                var s_Source = s_Links.First().Source;
+                if (!s_Partitions.TryGetValue(s_Source.PartitionGuid, out var s_Partition) || s_Partition.PrimaryInstance is not PrefabBlueprint s_Holder)
+                {
+                    ConversionReport.Count(p_Report.Underived, $"{nameof(AreaProximityEntityData)}: linked to several areas from outside its bundle, measures the first");
+                    continue;
+                }
+
+                var s_Key = $"{nameof(MeasureEachArea)}/{s_First.InstanceId}";
+                var s_Taking = s_World.PropertyConnections.FindAll(p_C => p_C.SourceFieldId == s_Out && ReferenceEquals(p_Find(p_C.Source), s_First));
+                var s_Told = s_World.EventConnections.FindAll(p_C => ReferenceEquals(p_Find(p_C.Target), s_First));
+                var s_Fed = s_World.PropertyConnections.FindAll(p_C => ReferenceEquals(p_Find(p_C.Target), s_First));
+                var s_Largest = Place(s_Partition, s_Holder, s_Key, new MathOpEntityData
+                {
+                    Realm = s_First.Realm,
+                    Operators = Enumerable.Repeat(MathOp.MathOp_Max, s_Links.Count() - 1).ToList(),
+                    IsEventConnectionTarget = (sbyte)Realm.Realm_None,
+                    IsPropertyConnectionTarget = (sbyte)s_First.Realm,
+                });
+                foreach (var s_Connection in s_Taking)
+                    s_Connection.Source = s_Largest;
+
+                foreach (var (s_Link, s_Index) in s_Links.Select((p_L, p_I) => (p_L, p_I)).ToList())
+                {
+                    if (s_Index > 0)
+                    {
+                        s_Link.Source = Place(s_Partition, s_Holder, $"{s_Key}/{s_Index}", new AreaProximityEntityData
+                        {
+                            Realm = s_First.Realm,
+                            ProximityDistance = s_First.ProximityDistance,
+                            UpdatePass = s_First.UpdatePass,
+                            AutoStart = s_First.AutoStart,
+                            IsEventConnectionTarget = s_First.IsEventConnectionTarget,
+                            IsPropertyConnectionTarget = s_First.IsPropertyConnectionTarget,
+                        });
+                        s_World.EventConnections.AddRange(s_Told.Select(p_C => new EventConnection
+                        {
+                            Source = p_C.Source, SourceEvent = p_C.SourceEvent, Target = s_Link.Source, TargetEvent = p_C.TargetEvent, TargetType = p_C.TargetType,
+                        }));
+                        s_World.PropertyConnections.AddRange(s_Fed.Select(p_C => new PropertyConnection
+                        {
+                            Source = p_C.Source, SourceFieldId = p_C.SourceFieldId, Target = s_Link.Source, TargetFieldId = p_C.TargetFieldId,
+                        }));
+                    }
+
+                    s_World.PropertyConnections.Add(new PropertyConnection
+                    {
+                        Source = s_Link.Source, SourceFieldId = s_Out, Target = s_Largest, TargetFieldId = (int)Frostbite.Utils.HashQuick($"In{s_Index}"),
+                    });
+                }
+
+                s_Grown.Add(s_Partition);
+            }
+        }
+
+        // A layer's objects are numbered with the world it is in, after this.
+        foreach (var s_Partition in s_Grown.Where(p_P => p_P.PrimaryInstance is not WorldPartData))
+            NumberObjects(s_Partition, 0);
+    }
+
+    /// <summary>
     /// The game reads the settings a SettingEntity names without checking it has them, so one it lacks goes and the
     /// entity gives that value as off.
     /// </summary>
@@ -577,6 +652,12 @@ public class DerivedFields : IDerivedFields
         return Frostbite2_0.LitPlacements.Find(p_Partitions, p_Earlier, p_R => s_Find(p_R), p_Placements);
     }
 
+    public LevelCollision Collision(IReadOnlyCollection<DatabasePartitionBase> p_Partitions, Func<GUID, DatabasePartitionBase?> p_Earlier)
+    {
+        var s_Find = Finder(p_Partitions, p_Earlier);
+        return PlacedCollision.Find(p_Partitions, p_R => s_Find(p_R));
+    }
+
     /// <summary>A health no weapon takes, but the engine's own destruction (FLT_MAX) does.</summary>
     private const float c_Unbreakable = 1e9f;
 
@@ -625,6 +706,7 @@ public class DerivedFields : IDerivedFields
         RaiseConnections(p_Partitions);
         PassThrough(p_Partitions, s_Find);
         RankEnvironments(p_Partitions, s_Find);
+        MeasureEachArea(p_Partitions, s_Find, p_Report);
         MemberMeshes(p_Partitions, p_Earlier, p_Report);
         MemberNetworkIds(p_Partitions, p_Earlier);
         MemberScales(p_Partitions, p_PartScales, p_Report);
@@ -909,7 +991,7 @@ public class DerivedFields : IDerivedFields
 
                     var s_Objects = s_At.Select((p_A, p_I) =>
                     {
-                        var s_Id = PartitionConversion.Derived(s_Partition.PartitionGuid, $"{nameof(PlaceMembers)}/{s_Group.InstanceId}/{p_Index}/{p_I}");
+                        var s_Id = PartitionConversion.MemberGuid(s_Partition.PartitionGuid, s_Group.InstanceId, p_Index, p_I);
                         var s_Object = new ReferenceObjectData
                         {
                             InstanceId = new DataContainerId.Guid(s_Id),

@@ -6,6 +6,7 @@ using System.Linq;
 using System.Numerics;
 using System.Threading.Tasks;
 using System.Xml.Linq;
+using RimeLib.Math;
 using RimeLib.Terrain.Frostbite2_0.Frostbite;
 using RimeLib.Terrain.Frostbite2_0.Frostbite.Heightfield;
 
@@ -1594,7 +1595,7 @@ public static class TerrainHeightfieldBuilder
                                 var s_OffsetIndex = s_SourceX + fx + (s_SourceY + fy) * s_XSize;
                                 var s_Value = s_FilterFunction(s_Heights, s_OffsetIndex, s_XSize, s_NodeUnitSize);
                                 var s_Abs = MathF.Abs(s_Value);
-                                s_Abs = MathF.Pow(s_Abs, s_Exponent) * 0xff * s_Gain;
+                                s_Abs = (float)StableMath.Pow(s_Abs, s_Exponent) * 0xff * s_Gain;
                                 var s_U8 = (byte)System.Math.Min(FloatToU32(s_Abs), 0xffu);
                                 s_DensityData[s_Index] = System.Math.Max(s_DensityData[s_Index], s_U8);
                             }
@@ -1961,7 +1962,7 @@ public static class TerrainHeightfieldBuilder
             var ixx = (xp - 2.0f * c + xm) / (p_Mpp * p_Mpp);
             var iyy = (yp - 2.0f * c + ym) / (p_Mpp * p_Mpp);
             var ixy = (xpyp - xpym - xmyp + xmym) / (4.0f * p_Mpp * p_Mpp);
-            var s_Curvature = (ixx * (1.0f + iy * iy) - 2.0f * ix * iy * ixy + iyy * (1.0f + ix * ix)) / MathF.Pow(2.0f * (1.0f + ix * ix + iy * iy), 1.5f);
+            var s_Curvature = (ixx * (1.0f + iy * iy) - 2.0f * ix * iy * ixy + iyy * (1.0f + ix * ix)) / (float)StableMath.Pow(2.0f * (1.0f + ix * ix + iy * iy), 1.5f);
             return s_Curvature * 2947.0f;
         }
 

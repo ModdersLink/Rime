@@ -621,6 +621,52 @@ public class DerivedFieldsTest
         Assert.Equal("Server.VehicleSpawnAllowed", s_Kept.BoolSettingName);
     }
 
+    /// <summary>BF3 fades a look by the distance to one area, so MP_Subbase's for ten rooms gets an object for each.</summary>
+    [Fact]
+    public void MeasuresTheDistanceToEachArea()
+    {
+        int Hash(string p_Name) => (int)RimeLib.Frostbite.Utils.HashQuick(p_Name);
+        fb.SubWorldData s_World = new();
+        fb.WorldPartData s_Part = new();
+        fb.AreaProximityEntityData s_Near = new() { ProximityDistance = 2, AutoStart = true }, s_Single = new();
+        fb.OBBData s_Hall = new(), s_Cellar = new(), s_Shed = new();
+        fb.BoolEntityData s_Switch = new();
+        fb.VisualEnvironmentReferenceObjectData s_Look = new();
+        var s_Layer = Own("level/layer", Id(80), s_Part, s_Near, s_Single, s_Hall, s_Cellar, s_Shed, s_Switch, s_Look);
+        var s_Level = Own("level", Id(90), s_World, new fb.WorldPartReferenceObjectData { Blueprint = new(Id(80), s_Part.InstanceId) });
+        s_Part.Objects.AddRange(s_Layer.InstanceMap.Values.OfType<fb.GameObjectData>().Select(p_O => new CtrRef<fb.GameObjectData>(Id(80), p_O.InstanceId)));
+
+        CtrRef<fb.DataContainer> To(DataContainerBase p_Object) => new(Id(80), p_Object.InstanceId);
+        foreach (var (s_From, s_Area) in new[] { (s_Near, s_Hall), (s_Near, s_Cellar), (s_Near, s_Shed), (s_Single, s_Hall) })
+            s_World.LinkConnections.Add(new fb.LinkConnection { Source = To(s_From), SourceFieldId = Hash("Geometry"), Target = To(s_Area) });
+        s_World.PropertyConnections.Add(new fb.PropertyConnection { Source = To(s_Near), SourceFieldId = Hash("Out"), Target = To(s_Look), TargetFieldId = Hash("Visibility") });
+        s_World.EventConnections.Add(new fb.EventConnection { Source = To(s_Switch), Target = To(s_Near), TargetEvent = new fb.EventSpec { Id = Hash("Disable") } });
+
+        new DerivedFields().DeriveAcross([s_Level, s_Layer], _ => null, _ => null, new ConversionReport());
+
+        var s_All = s_Layer.InstanceMap.Values.OfType<fb.AreaProximityEntityData>().Where(p_A => p_A != s_Single).ToList();
+        var s_Largest = Assert.Single(s_Layer.InstanceMap.Values.OfType<fb.MathOpEntityData>());
+        Assert.Equal(3, s_All.Count);
+        Assert.All(s_All, p_A => Assert.Equal((2f, true), (p_A.ProximityDistance, p_A.AutoStart)));
+        Assert.Equal([fb.MathOp.MathOp_Max, fb.MathOp.MathOp_Max], s_Largest.Operators);
+        Assert.Equal((sbyte)fb.Realm.Realm_Client, s_Largest.IsPropertyConnectionTarget);
+
+        // Each has one area, and is switched and read as the one object was.
+        Assert.Equal(new[] { s_Hall, s_Cellar, s_Shed }.Select(p_A => p_A.InstanceId),
+            s_All.Select(p_A => Assert.Single(s_World.LinkConnections, p_L => p_L.Source.InstanceId.Equals(p_A.InstanceId)).Target.InstanceId));
+        Assert.Equal(s_All.Select(p_A => p_A.InstanceId), s_World.EventConnections.Select(p_C => p_C.Target.InstanceId));
+        Assert.Equal(s_All.Select((p_A, p_I) => (p_A.InstanceId, Hash("Out"), Hash($"In{p_I}"))),
+            s_World.PropertyConnections.Where(p_C => p_C.Target.InstanceId.Equals(s_Largest.InstanceId)).Select(p_C => (p_C.Source.InstanceId, p_C.SourceFieldId, p_C.TargetFieldId)));
+        var s_Shown = Assert.Single(s_World.PropertyConnections, p_C => p_C.TargetFieldId == Hash("Visibility"));
+        Assert.Equal((s_Largest.InstanceId, Hash("Out")), (s_Shown.Source.InstanceId, s_Shown.SourceFieldId));
+
+        // The game creates only what the layer lists, and numbers it.
+        var s_Numbers = s_Layer.InstanceMap.Values.OfType<fb.GameObjectData>().Select(p_O => p_O.IndexInBlueprint).ToList();
+        Assert.Equal(s_Numbers.Count, s_Part.Objects.Count);
+        Assert.Equal(s_Numbers.Count, s_Numbers.Distinct().Count());
+        Assert.DoesNotContain(ushort.MaxValue, s_Numbers);
+    }
+
     /// <summary>MP_Siege measures the distance to areas left out with their sound, and to ones a prefab gets from what places it.</summary>
     [Fact]
     public void FindsObjectsLinkedToNothing()

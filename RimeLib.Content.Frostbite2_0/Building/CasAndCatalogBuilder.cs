@@ -72,7 +72,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
             var s_ObjectReader = p_Object.GetReader();
             var s_Data = s_ObjectReader.ReadBytes((int)p_Object.GetSize());
 
-            var s_Stream = FindStreamWithSpace((uint)s_Data.Length, out uint s_Index);
+            var s_Stream = FindStreamWithSpace((uint)(CasCatalogWriter.c_HeaderSize + s_Data.Length), out uint s_Index);
 
             var s_Hash = Sha1.FromData(s_Data);
 
@@ -80,13 +80,11 @@ namespace RimeLib.Content.Frostbite2_0.Building
             {
                 Hash = s_Hash,
                 FileNumber = m_StartIndex + s_Index,
-                FileOffset = (uint)s_Stream.Position,
+                FileOffset = CasCatalogWriter.WritePayload(s_Stream, s_Hash, s_Data),
                 FileSize = (uint)s_Data.Length
             };
 
             m_Catalog.Entries.AddOrUpdate(s_Hash, s_Entry, (p_K, p_V) => s_Entry);
-
-            s_Stream.Write(s_Data);
         }
 
         private MemoryStream FindStreamWithSpace(uint p_DataLength, out uint p_Index)

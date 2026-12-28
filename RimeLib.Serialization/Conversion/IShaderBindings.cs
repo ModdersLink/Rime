@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace RimeLib.Serialization.Conversion;
@@ -17,6 +18,9 @@ public interface IShaderBindings : IEngineInterface
     /// </summary>
     IReadOnlyList<InstanceRef?> MeshShaders(DatabasePartitionBase p_Partition);
 
+    /// <summary>The name a shader of the partition has, which the engine finds its solutions by. It need not be the partition's.</summary>
+    string? ShaderName(DatabasePartitionBase p_Partition, InstanceRef p_Shader);
+
     /// <summary>The materials of the partition's mesh asset, in the order its mesh's subsets index them.</summary>
     IReadOnlyList<InstanceRef> MeshMaterials(DatabasePartitionBase p_Partition);
 
@@ -31,6 +35,14 @@ public interface IShaderBindings : IEngineInterface
     /// variation of it, whose shader the mesh's subsets of that material draw with in the variation.
     /// </summary>
     IEnumerable<(InstanceRef Mesh, InstanceRef Material, InstanceRef Variation)> MaterialVariations(DatabasePartitionBase p_Partition);
+
+    /// <summary>
+    /// Has the partition's mesh variation database entries draw a material as the mesh's plain entry does, where that is in the
+    /// partition too, instead of with a material variation.
+    /// </summary>
+    /// <param name="p_Plain">Whether to, by the mesh, the index of its material and the material variation.</param>
+    /// <returns>How many materials it changed.</returns>
+    int DrawPlain(DatabasePartitionBase p_Partition, Func<InstanceRef, int, InstanceRef, bool> p_Plain);
 
     /// <summary>The shader of a material variation of the partition, if it is one with a shader.</summary>
     InstanceRef? VariationShader(DatabasePartitionBase p_Partition, InstanceRef p_Variation);

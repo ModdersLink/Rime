@@ -35,9 +35,14 @@ public class PatchDecompressedSegment  : IFbSerializable
 
 	public bool Serialize(RimeWriter p_Writer)
 	{
+		var s_LastEndianess = p_Writer.Endianness;
+		p_Writer.Endianness = Endianness.BigEndian;
+
 		p_Writer.Write(BaseDataPosition);
 		p_Writer.Write(BaseSkip);
 		p_Writer.Write(PatchSize);
+
+		p_Writer.Endianness = s_LastEndianess;
 
 		return true;
 	}

@@ -42,6 +42,9 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
         [CommandArgument(Description = "The level's visual terrain, e.g. levels/my_map/terrain/my_map.visual. Adds its shaders for the near ground that the game does not have, joined from the game's.", Optional = true)]
         public string? Ground { get; set; }
 
+        [CommandArgument(Description = "A folder of textures. A shader that uses a texture of the same last name in another folder gets the one in this folder instead.", Optional = true)]
+        public string? Textures { get; set; }
+
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
         {
             var s_BundleContext = (BundleBuildingContext)p_Context;
@@ -55,17 +58,20 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
             if (string.IsNullOrWhiteSpace(Name))
             {
-                p_Writer.WriteLine("usage: build_shader_database <name> [all_solutions] [id] [always] [drawn_only] [ground]");
+                p_Writer.WriteLine("usage: build_shader_database <name> [all_solutions] [id] [always] [drawn_only] [ground] [textures]");
                 return false;
             }
 
             var s_Name = Name.ToLowerInvariant();
+
+            var s_Replacements = Replacements(s_Mounter);
 
             // A cached build for the same inputs: this bundle's partitions, the meshes the mesh variation databases cover
             // (what is drawn through them changes with those, not with the partitions' names) and what the others draw.
             // "drawn-v2": a shaderless material counts the default mesh shader (DrawnShaders); "v3": pixel programs are regenerated;
             // "v4": a variation without a shader counts its material's
             var s_CacheKey = BuildCache.Key("shaderdb", new[] { "drawn-v4", s_Name, AllSolutions.ToString(), Always ?? "", DrawnOnly.ToString(), Ground ?? "" }
+                .Concat(s_Replacements.Values.OrderBy(p_N => p_N, StringComparer.Ordinal))
                 .Concat(s_BundleContext.GetPartitions().Keys.Select(p_N => p_N.ToLowerInvariant()).OrderBy(p_N => p_N, StringComparer.Ordinal))
                 .Append("--")
                 .Concat(s_SbContext.DerivedMeshes.SelectMany(p_D => p_D.Value.Select(p_M => p_D.Key.ToLowerInvariant() + "|" + p_M)).OrderBy(p_N => p_N, StringComparer.Ordinal))
@@ -163,6 +169,11 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             var s_Data = KeptShaderDatabases.Build(s_Builder, s_Inputs, s_Names, AllSolutions, p_Writer, out var s_Missing);
             foreach (var s_Shader in s_Missing)
                 p_Writer.WriteLine($"  NO SOURCE {s_Shader}");
+            if (s_Replacements.Count > 0)
+            {
+                s_Data = s_Builder.RenameTextures(new MemoryObject(s_Data), p_N => s_Replacements.GetValueOrDefault(p_N[(p_N.LastIndexOf('/') + 1)..]));
+                p_Writer.WriteLine($"{s_Replacements.Count} texture(s) of '{Textures}' take the place of others.");
+            }
 
             // The resource meta of a mounted shader database, the same name's preferred.
             byte[]? s_Meta = null;
@@ -211,6 +222,16 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             }
 
             return true;
+        }
+
+        /// <summary>The textures of the folder by their last names.</summary>
+        private Dictionary<string, string> Replacements(IEngineMounter p_Mounter)
+        {
+            var s_Folder = Textures?.TrimEnd('/').ToLowerInvariant() + "/";
+            return string.IsNullOrWhiteSpace(Textures)
+                ? []
+                : p_Mounter.GetResources().Where(p_R => p_R.Key.StartsWith(s_Folder, StringComparison.Ordinal) && p_R.Value.FirstVariant?.GetResourceType() == ResourceType.DxTexture)
+                    .ToDictionary(p_R => p_R.Key[(p_R.Key.LastIndexOf('/') + 1)..], p_R => p_R.Key, StringComparer.OrdinalIgnoreCase);
         }
 
         /// <summary>

@@ -21,6 +21,7 @@ public sealed record BuildError(string Code, string Message, string? Slot = null
     public const string DependencyAmbiguous = "dependency_ambiguous";
     public const string IncompatibleReports = "incompatible_reports";
     public const string ReadbackFailed = "readback_failed";
+    public const string TooLarge = "too_large";
     public const string TextureUnavailable = "texture_unavailable";
     public const string ShaderCompilerUnavailable = "shader_compiler_unavailable";
     public const string ShaderCompile = "shader_compile";

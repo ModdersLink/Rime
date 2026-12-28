@@ -21,6 +21,9 @@ namespace RimeLib.Terrain.Frostbite2013_2
 
         protected override bool KeepsVertexBytes => true;
 
+        /// <summary>A normal and a tangent of four halves each, after the position.</summary>
+        private const int c_TangentSpaceSize = 16;
+
         protected override DecalBlock ReadBlock(RimeReader p_Reader)
         {
             var s_Block = new DecalBlock
@@ -65,22 +68,23 @@ namespace RimeLib.Terrain.Frostbite2013_2
                 : null;
 
         /// <summary>
-        /// A 2d or 3d block's vertices, which have Frostbite 2's layout; none for a block with tangent
-        /// space. The block's indices index these.
+        /// A 2d or 3d block's vertices, which have Frostbite 2's layout. A tangent space, which Frostbite 2 has none
+        /// of in a decal, is left out. The block's indices index these.
         /// </summary>
         public static List<DecalVertex>? BlockVertices(DecalGeometry p_Geometry, DecalBlock p_Block, DecalGeometryKind p_Kind)
         {
-            if (p_Kind == DecalGeometryKind.Water || p_Block.TangentSpaceEnable || p_Geometry.VertexData == null)
+            if (p_Kind == DecalGeometryKind.Water || p_Geometry.VertexData == null)
                 return null;
 
-            var s_Size = VertexSize(p_Kind);
+            var s_Tangents = p_Block.TangentSpaceEnable ? c_TangentSpaceSize : 0;
+            var s_Size = VertexSize(p_Kind) + s_Tangents;
             var s_PosCount = p_Kind == DecalGeometryKind.Decal2d ? 2 : 3;
             var s_Vertices = new List<DecalVertex>((int)(p_Block.VertexEnd / s_Size));
 
             using var s_Reader = new RimeReader(new MemoryStream(p_Geometry.VertexData, false));
             s_Reader.Seek(p_Block.VertexBegin, SeekOrigin.Begin);
             for (var i = 0; i < p_Block.VertexEnd / s_Size; ++i)
-                s_Vertices.Add(ReadVertex(s_Reader, s_PosCount));
+                s_Vertices.Add(ReadVertex(s_Reader, s_PosCount, s_Tangents));
             return s_Vertices;
         }
     }

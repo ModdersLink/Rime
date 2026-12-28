@@ -134,6 +134,14 @@ The first line requests help. The second selects a target and leaves the current
 
 Read one reply per request from standard output. Match the echoed `id` and check `ok`. On failure, read `error.code` and `error.message`. A `report` path can appear even on failure. Command text such as help goes to standard error. Use `-q` or `--quiet` to suppress diagnostics.
 
+Add `"progress": true` to a request to follow a long command, such as `port_level`. Lines with the `id` and `progress` then come before the reply, which is the first line with `ok`. `percent` goes from 0 to 100 and never back, and `step` says what is being done.
+
+```text
+{"id":3,"command":"port_level","args":["levels/mp_006cq","levels/mp_subway/mp_subway","/maps"],"progress":true}
+{"id":3,"progress":{"percent":15,"step":"Converting model 1 of 235"}}
+{"id":3,"ok":true}
+```
+
 See [Program.cs](../Utils/RimeREPL/Program.cs) for the line protocol and command-file options.
 
 ## Common commands
@@ -246,6 +254,15 @@ Pack the tables that the light baker made for a level into a mod, which loads th
 - `superbundle` (text). The name of the superbundle. Without one it is `lightgrid_LEVEL`. Two mods for one map need different names.
 
 The file `light.json` in the folder of the mod has the level, the names of the superbundle and its bundle, and the strength.
+
+### Merge a catalog
+
+#### [`merge_catalog <catalog> [limit=0]`](../RimeLib.Cmd/Commands/Base/MergeCatalogCommand.cs)
+
+Copy the small `.cas` files of a catalog together, one that `port_level` or `build` made (see [Share a catalog](port-level.md#share-a-catalog)). Files of more than half the limit stay as they are. No game has to be mounted.
+
+- `catalog` (text). The path of the `.cat` file.
+- `limit` (integer). The most megabytes of a new file. The default is 1000.
 
 ### Export editor definitions
 
@@ -1260,6 +1277,12 @@ Make the listed objects disappear when nearby supporting geometry breaks.
 
 - `partitions` (text). The source partitions of the objects, separated by commas, e.g. objects/props/messageboard_01/messageboard_01.
 
+#### [`limit_textures <size>`](../RimeLib.Cmd/Commands/SbBuilding/LimitTexturesCommand.cs)
+
+Leave out the mips of converted textures that are larger than this.
+
+- `size` (integer). The most texels a side of a texture may have; 0 for no limit.
+
 #### [`translate_shaders [enabled=true]`](../RimeLib.Cmd/Commands/SbBuilding/TranslateShadersCommand.cs)
 
 Translate source G-buffer pixel shaders onto target substitutes. Finish with `add_translated_shaders`.
@@ -1345,11 +1368,14 @@ Remove the bundle from the superbundle.
 
 - `bundle` (text). The name of the bundle to remove.
 
-#### [`build [no_cas_refs=false]`](../RimeLib.Cmd/Commands/SbBuilding/BuildCommand.cs)
+#### [`build [no_cas_refs=false] [chunks] [limit=0] [catalog]`](../RimeLib.Cmd/Commands/SbBuilding/BuildCommand.cs)
 
 Write the superbundle files and return to Base.
 
 - `no_cas_refs` (boolean). For a CAS build, embed all payloads instead of referring to the target catalog. Use for diagnostics.
+- `chunks` (text). Write the chunks into superbundles of this name of their own, such as `Win32/Chunks/MyLevel`, with the large mips of new textures, and split them and the bundles over as many as the limit takes. Without it, everything goes into one superbundle.
+- `limit` (integer). The most megabytes a file may have then. The default is 200, which a stock Venice Unleashed client can download. The build fails when a file is larger all the same.
+- `catalog` (text). For a CAS build, the path of a `.cat` file that takes the payloads and chunks the game does not have (see [Share a catalog](port-level.md#share-a-catalog)).
 
 ## Bundle
 
@@ -1771,7 +1797,7 @@ Record the shaders this bundle draws with for a shader database built later in t
 
 - `id` (integer). Mount ID.
 
-#### [`build_shader_database <name> [all_solutions=false] [id=1] [always] [drawn_only=false] [ground]`](../RimeLib.Cmd/Commands/BundleBuilding/BuildShaderDatabaseCommand.cs)
+#### [`build_shader_database <name> [all_solutions=false] [id=1] [always] [drawn_only=false] [ground] [textures]`](../RimeLib.Cmd/Commands/BundleBuilding/BuildShaderDatabaseCommand.cs)
 
 Build a shader database from mounted databases. Include shaders used by the bundle, engine and terrain.
 
@@ -1781,6 +1807,7 @@ Build a shader database from mounted databases. Include shaders used by the bund
 - `always` (text). Comma-separated shader name prefixes to hold however the content draws, for shaders the engine asks for by name, e.g. systems/emitter/.
 - `drawn_only` (boolean). Leave out the engine's own shaders, for a bundle that a level with a database of its own loads.
 - `ground` (text). The level's visual terrain, e.g. levels/my_map/terrain/my_map.visual. Adds its shaders for the near ground that the game does not have, joined from the game's.
+- `textures` (text). A folder of textures. A shader that uses a texture of the same last name in another folder gets the one in this folder instead.
 
 #### [`add_converted_shaders <name> <source> <id> <templates> <template_id> [move_names]`](../RimeLib.Cmd/Commands/BundleBuilding/AddConvertedShadersCommand.cs)
 

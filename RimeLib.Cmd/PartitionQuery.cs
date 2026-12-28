@@ -27,7 +27,7 @@ namespace RimeLib.Cmd
             var s_Candidates = p_Mounter.GetPartitions()
                 .Where(p_P => s_Prefixes.Count == 0 || s_Prefixes.Any(p_X => p_P.Key.StartsWith(p_X, StringComparison.OrdinalIgnoreCase)))
                 .Where(p_P => s_Superbundles.Count == 0 || p_P.Value.Variants.Any(p_V => s_Superbundles.Contains(p_V.GetContainedSuperbundle().ToLowerInvariant())))
-                .ToList();
+                .OrderBy(p_P => p_P.Key, StringComparer.Ordinal).ToList();
 
             // The type comes from the partition's metadata, so this reads headers, not payloads.
             var s_Matches = new bool[s_Candidates.Count];

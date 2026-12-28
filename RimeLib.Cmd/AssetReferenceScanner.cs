@@ -48,6 +48,9 @@ namespace RimeLib.Cmd
             /// <summary>Chunk guids, with the asset name that owns them when a payload named them.</summary>
             public List<(GUID Id, string? AssetName, string Origin)> Chunks { get; } = new();
 
+            /// <summary>Resources that fields name by id and that are not mounted, which leaves no name to report but what names them.</summary>
+            public List<(ResourceRef Id, string Origin)> MissingResources { get; } = new();
+
             /// <summary>Resource names a payload listed, for logging. Also contained in <see cref="Resources"/>.</summary>
             public List<string> PayloadResources { get; } = new();
 
@@ -342,8 +345,12 @@ namespace RimeLib.Cmd
 
                 case ResourceRef s_ResourceRef:
                     // Newer engines reference resources by id rather than by an asset's name.
-                    if (s_ResourceRef.Id != 0 && m_Mounter.TryGetResource(s_ResourceRef, out var s_Resource))
+                    if (s_ResourceRef.Id == 0)
+                        return;
+                    if (m_Mounter.TryGetResource(s_ResourceRef, out var s_Resource))
                         p_References.Resources.Add(s_Resource.OriginalName.ToLowerInvariant());
+                    else
+                        p_References.MissingResources.Add((s_ResourceRef, p_Origin));
                     return;
 
                 case GUID s_Guid:

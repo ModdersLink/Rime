@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using RimeLib.Frostbite.Core;
 
 namespace RimeLib.Texture.Images;
@@ -36,6 +37,31 @@ public sealed class TextureImage
 
     /// <summary>A copy sharing the data, to change the description of.</summary>
     public TextureImage Copy() => (TextureImage)MemberwiseClone();
+
+    /// <summary>The mips of a 2D texture with a side of more texels than that, of which at least one is kept; none where there is no limit.</summary>
+    public int LargeMips(int p_Largest)
+    {
+        var s_Mips = 0;
+        while (p_Largest > 0 && Kind == TextureKind.Texture2D && Layers == 1 && s_Mips < MipCount - 1 && System.Math.Max(Width, Height) >> s_Mips > p_Largest)
+            ++s_Mips;
+        return s_Mips;
+    }
+
+    /// <summary>A copy without the first mips. Its texels, tightly packed, are the rest of this one's.</summary>
+    public TextureImage WithoutMips(int p_Count)
+    {
+        var s_Image = Copy();
+        if (p_Count == 0)
+            return s_Image;
+        if (Layers != 1)
+            throw new NotSupportedException("Only a texture with one chain of mips can lose the first ones.");
+
+        s_Image.Data = Data[(int)Enumerable.Range(0, p_Count).Sum(p_M => MipSize(p_M))..];
+        (s_Image.Width, s_Image.Height) = (Level(Width, p_Count), Level(Height, p_Count));
+        s_Image.MipCount -= p_Count;
+        s_Image.MipBaseIndex = System.Math.Max(0, MipBaseIndex - p_Count);
+        return s_Image;
+    }
 
     /// <summary>The width, height or depth of a mip level.</summary>
     public static int Level(int p_Size, int p_Mip) => System.Math.Max(1, p_Size >> p_Mip);

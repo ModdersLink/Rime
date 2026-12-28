@@ -3,10 +3,13 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using RimeLib.Cmd.Contexts;
+using RimeLib.Content.Building;
 using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
+using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Mesh.Sets;
+using RimeLib.Serialization;
 using RimeLib.Texture;
 
 namespace RimeLib.Cmd
@@ -50,6 +53,9 @@ namespace RimeLib.Cmd
         // Excluded partitions whose references are still walked: those only walked dependency
         // bundles carry.
         private HashSet<string> m_WalkedPartitions = new(StringComparer.OrdinalIgnoreCase);
+        // The partitions of bundles of this superbundle that are loaded before this one.
+        private Dictionary<string, IReadableObject> m_BuiltPartitions = new(StringComparer.OrdinalIgnoreCase);
+        private readonly LoadedNames m_LoadedNames;
         private readonly string[] m_SkipPrefixes;
 
         private readonly BundleBuildingContext m_Context;
@@ -71,6 +77,8 @@ namespace RimeLib.Cmd
             m_Scanner = p_Scanner;
             m_SkipPrefixes = p_SkipPrefixes;
             m_Log = p_Log;
+            m_LoadedNames = new LoadedNames(p_Mounter, EngineInterfaceRegistry.Create<IPartitionConverter>(p_Mounter.GetEngineType()),
+                p_Name => m_BuiltPartitions.GetValueOrDefault(p_Name) ?? m_Context.GetPartitions().GetValueOrDefault(p_Name.ToLowerInvariant()));
         }
 
         /// <summary>
@@ -260,7 +268,7 @@ namespace RimeLib.Cmd
             // The same for every root of the bundle, so worked out once.
             if (m_Context.Coverage is { } s_Coverage && s_Coverage.Mounter == m_Mounter)
             {
-                (m_ExcludedPartitions, m_ExcludedResources, m_WalkedPartitions) = (s_Coverage.Partitions, s_Coverage.Resources, s_Coverage.Walked);
+                (m_ExcludedPartitions, m_ExcludedResources, m_WalkedPartitions, m_BuiltPartitions) = (s_Coverage.Partitions, s_Coverage.Resources, s_Coverage.Walked, s_Coverage.Built);
                 return;
             }
 
@@ -268,6 +276,8 @@ namespace RimeLib.Cmd
             var s_SelfContained = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var s_Bundle in m_Context.GetDependencyBundles())
             {
+                foreach (var (s_Name, s_Object) in ((SbBuildingContext)m_Context.Parent!).GetBuiltBundle(s_Bundle)?.Partitions ?? [])
+                    m_BuiltPartitions.TryAdd(s_Name, s_Object);
                 AddBundleCoverage(s_Bundle, m_ExcludedPartitions, m_ExcludedResources);
                 if (s_Walked.Contains(s_Bundle))
                     AddBundleCoverage(s_Bundle, m_WalkedPartitions, new HashSet<string>());
@@ -286,7 +296,7 @@ namespace RimeLib.Cmd
             if (m_ExcludedPartitions.Count > 0 || m_ExcludedResources.Count > 0)
                 m_Log.WriteLine($"Dependency bundles cover {m_ExcludedPartitions.Count} partition(s) and {m_ExcludedResources.Count} resource(s).");
 
-            m_Context.Coverage = new DependencyCoverage(m_Mounter, m_ExcludedPartitions, m_ExcludedResources, m_WalkedPartitions);
+            m_Context.Coverage = new DependencyCoverage(m_Mounter, m_ExcludedPartitions, m_ExcludedResources, m_WalkedPartitions, m_BuiltPartitions);
         }
 
         /// <summary>
@@ -445,9 +455,22 @@ namespace RimeLib.Cmd
             m_Log.WriteLine(m_ReferencedFrom.TryGetValue(p_Name, out var s_From) ? $"PART {p_Name} <- {s_From}" : $"PART {p_Name}");
 
             var s_References = Timed("scan partition", () => m_Scanner.ScanPartition(p_Name, s_Variant));
+            if (s_References.PartitionGuids.Exists(p_G => m_LoadedNames.For(p_G) != null))
+                PointAtLoaded(p_Name, s_Variant);
             Enqueue(s_References, p_Name);
             if (s_References.TypeName == c_Screen)
                 EnqueueNamed($"ui/assets/{p_Name[(p_Name.LastIndexOf('/') + 1)..]}", p_Name);
+        }
+
+        /// <summary>Puts a copy of the partition in its place whose references lead to what is loaded (<see cref="LoadedNames"/>).</summary>
+        private void PointAtLoaded(string p_Name, IObjectVariant p_Variant)
+        {
+            // Others read the parsed one, so this one is parsed anew.
+            var s_Partition = EngineInterfaceRegistry.Create<IPartitionConverter>(m_Mounter.GetEngineType()).FromPartitionObject(p_Name, p_Variant);
+            var s_Counts = LoadedNames.Point(s_Partition, m_LoadedNames.For);
+            m_Context.AddPartition(p_Name, new BundlePartitionVariant(new MemoryObject(((SbBuildingContext)m_Context.Parent!).Partitions.Writer.ToBytes(s_Partition)), m_Context.BundleName));
+            foreach (var s_Line in LoadedNames.Lines(s_Counts))
+                m_Log.WriteLine($"{s_Line}, from {p_Name}");
         }
 
         /// <summary>A screen of the interface: the game draws it with the movie of its name, which nothing refers to.</summary>
@@ -676,5 +699,5 @@ namespace RimeLib.Cmd
     }
 
     /// <summary>The partitions and resources a bundle's dependencies carry, and those of them still walked.</summary>
-    internal sealed record DependencyCoverage(IEngineMounter Mounter, HashSet<string> Partitions, HashSet<string> Resources, HashSet<string> Walked);
+    internal sealed record DependencyCoverage(IEngineMounter Mounter, HashSet<string> Partitions, HashSet<string> Resources, HashSet<string> Walked, Dictionary<string, IReadableObject> Built);
 }

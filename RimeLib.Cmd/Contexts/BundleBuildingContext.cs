@@ -108,6 +108,7 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<BuildGameModeCommand>();
             RegisterCommand<BuildEmitterSystemCommand>();
             RegisterCommand<AddTemplateVisualTerrainCommand>();
+            RegisterCommand<MakeRoomUnderGroundCommand>();
             RegisterCommand<ClonePartitionFreshCommand>();
             RegisterCommand<MeshVariationDbAddEntryCommand>();
             RegisterCommand<MeshVariationDbAddAllCommand>();

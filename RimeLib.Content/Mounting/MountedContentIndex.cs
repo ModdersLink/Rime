@@ -42,7 +42,7 @@ namespace RimeLib.Content.Mounting
 
             var s_NamedObject = m_Resources.AddOrUpdate(s_NameLower, s_MountedObject, (_, p_Existing) =>
             {
-                p_Existing.Own().AddVariant(p_Variant);
+                p_Existing.Own().AddVariant(p_Variant, p_Name);
                 return p_Existing;
             });
 
@@ -53,7 +53,7 @@ namespace RimeLib.Content.Mounting
                     // Both maps usually hold the same mounted object, which the name map already
                     // gave this variant; adding it again would list every bundle twice.
                     if (!ReferenceEquals(p_Existing, s_NamedObject))
-                        p_Existing.AddVariant(p_Variant);
+                        p_Existing.AddVariant(p_Variant, p_Name);
                     return p_Existing;
                 });
             }
@@ -65,7 +65,7 @@ namespace RimeLib.Content.Mounting
         {
             m_Chunks.AddOrUpdate(p_Id, new MountedObject<IChunkVariant>(p_Variant, p_Id.ToString()), (_, p_Existing) =>
             {
-                p_Existing.Own().AddVariant(p_Variant);
+                p_Existing.Own().AddVariant(p_Variant, p_Id.ToString());
                 return p_Existing;
             });
         }
@@ -93,7 +93,7 @@ namespace RimeLib.Content.Mounting
 
             p_Partitions.AddOrUpdate(s_NameLower, new MountedObject(p_Variant, p_Name), (_, p_Existing) =>
             {
-                p_Existing.Own().AddVariant(p_Variant);
+                p_Existing.Own().AddVariant(p_Variant, p_Name);
                 return p_Existing;
             });
 
@@ -109,6 +109,12 @@ namespace RimeLib.Content.Mounting
                 s_Object.Own().SortVariants(p_Key);
             foreach (var s_Object in m_Chunks.Values)
                 s_Object.Own().SortVariants(p_Key);
+
+            // The same for what finds an object by a hash, which two names can have.
+            foreach (var s_Name in m_EbxPartitions.Keys.Order(StringComparer.Ordinal))
+                m_EbxPartitionLowerNameHashes[RimeLib.Frostbite.Utils.HashQuickLowerCase(s_Name)] = s_Name;
+            foreach (var s_Name in m_Resources.Keys.Order(StringComparer.Ordinal))
+                m_ResourceLowerNameHashes[RimeLib.Frostbite.Utils.HashQuickLowerCase(s_Name)] = s_Name;
         }
 
         public bool TryGetResource(string p_Path, [NotNullWhen(true)] out IMountedObject<IResourceVariant>? p_Resource) =>

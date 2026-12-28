@@ -7,7 +7,9 @@ using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
 using RimeLib.Content.Frostbite;
 using RimeLib.Frostbite;
+using RimeLib.IO;
 using RimeLib.Shader;
+using RimeLib.Terrain.Resources;
 
 namespace RimeLib.Cmd.Commands.BundleBuilding
 {
@@ -148,6 +150,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 p_Writer.WriteLine($"{s_Keys.Count - s_Keys.Count(s_Index.Names.ContainsKey)} shader(s) of '{s_Name}' are named by no partition of game {TemplateId}; left out.");
             foreach (var s_Shader in s_Missing)
                 p_Writer.WriteLine($"  NOT CONVERTED {s_Shader}");
+            LeaveOutDecals(s_BundleContext, s_SbContext.EngineType, s_Missing.ToHashSet(StringComparer.OrdinalIgnoreCase), p_Writer);
 
             var s_Meta = s_Built.TryGetMeta(out var s_BuiltMeta) ? s_BuiltMeta : null;
             s_BundleContext.RemoveResource(s_Name);
@@ -168,6 +171,37 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             p_Writer.WriteLine($"Added {s_Done.Count} of {s_Shaders.Count} shader(s) of '{Source}' to '{s_Name}' ({s_Merged.Length} bytes), with {s_Textures.Count} texture(s): " +
                 $"{s_Result.Partitions} partition(s), {s_Result.ConvertedResources} of {s_Result.Resources} resource(s) converted.");
             return true;
+        }
+
+        /// <summary>Leaves the decals out of the bundle's terrains that would be drawn with a shader the level does not have.</summary>
+        private static void LeaveOutDecals(BundleBuildingContext p_Bundle, EngineType p_Engine, HashSet<string> p_Missing, TextWriter p_Writer)
+        {
+            if (p_Missing.Count == 0 || !EngineInterfaceRegistry.IsSupported<ITerrainDecalsConverter>(p_Engine))
+                return;
+
+            var s_Converter = EngineInterfaceRegistry.Create<ITerrainDecalsConverter>(p_Engine);
+            foreach (var (s_Name, s_Resource) in p_Bundle.GetResources().Where(p_R => p_R.Value.GetResourceType() == ResourceType.TerrainDecals).ToList())
+            {
+                TerrainDecalsResource s_Decals;
+                using (var s_Reader = s_Resource.GetReader())
+                    s_Decals = s_Converter.Read(s_Reader);
+
+                var s_Left = 0;
+                foreach (var s_Geometry in new[] { s_Decals.Geometry2d, s_Decals.Geometry3d, s_Decals.GeometryWater })
+                {
+                    s_Left += s_Geometry.Blocks.RemoveAll(p_B => p_Missing.Contains(p_B.SurfaceShaderName) || p_Missing.Contains(p_B.ZOnlySurfaceShaderName));
+                    s_Geometry.BlockCount = (uint)s_Geometry.Blocks.Count;
+                }
+                if (s_Left == 0)
+                    continue;
+
+                var s_Stream = new MemoryStream();
+                using (var s_Out = new RimeWriter(s_Stream))
+                    s_Converter.Write(s_Out, s_Decals);
+                p_Bundle.RemoveResource(s_Name);
+                p_Bundle.AddGeneratedResource(s_Name, s_Stream.ToArray(), ResourceType.TerrainDecals, s_Resource.TryGetMeta(out var s_Meta) ? s_Meta : null);
+                p_Writer.WriteLine($"{s_Left} decal block(s) of '{s_Name}' left out with the shader(s) they are drawn with.");
+            }
         }
     }
 }

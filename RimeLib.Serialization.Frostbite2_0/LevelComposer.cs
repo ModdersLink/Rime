@@ -82,6 +82,8 @@ public partial class LevelComposer : ILevelComposer
         s_Reference.InclusionSettings = Local<SubWorldInclusionSettings>(s_Inclusion);
         s_Reference.IndexInBlueprint = (ushort)s_World.Objects.Count;
         s_World.Objects.Add(Local<GameObjectData>(s_Reference));
+        // A level's registry lists each of its sub-worlds.
+        p_Level.Instances.OfType<RegistryContainer>().FirstOrDefault()?.ReferenceObjectRegistry.Add(Local<DataContainer>(s_Reference));
         var s_Senders = p_Level.Instances.ToLookup(p_I => PartitionConversion.InstanceGuid(p_Level.PartitionGuid, p_I.InstanceId));
         var s_Sent = p_Events.SelectMany(p_E => s_Senders[p_E.Source].Take(1).Select(p_S => new EventConnection
         {
@@ -102,7 +104,7 @@ public partial class LevelComposer : ILevelComposer
 
     public DatabasePartitionBase BuildGameMode(string p_Name, IEngineMounter p_TemplateGame, DatabasePartitionBase p_Template,
         IEngineMounter p_SourceGame, DatabasePartitionBase p_Source, string p_Mode, IReadOnlyList<DatabasePartitionBase> p_Parts,
-        IReadOnlyDictionary<int, int> p_Fields, TextWriter p_Log)
+        IReadOnlyDictionary<int, int> p_Fields, Func<string, string?> p_Text, TextWriter p_Log)
     {
         if (p_Template.PrimaryInstance is not SubWorldData s_TemplateWorld)
             throw new InvalidDataException($"'{p_Template.Name}' is not a sub-world.");
@@ -115,7 +117,7 @@ public partial class LevelComposer : ILevelComposer
         var s_ModeFrames = s_ModePartition != null ? InterfaceFrames(p_SourceGame, s_ModePartition) : new Dictionary<int, LinearTransform>();
 
         if (s_ModePartition != null && PlacedSetups(p_SourceGame, s_ModePartition, s_SourceLinks) is { } s_Placed && s_Placed.SelectMany(p_S => p_S.Links.Keys).GroupBy(p_F => p_F).Any(p_G => p_G.Count() > 1))
-            return BuildPlaced(p_Name, p_TemplateGame, p_Template, s_TemplateWorld, p_SourceGame, s_ModePartition, s_Placed, s_SourceLinks, s_ModeValues, p_Parts, p_Log);
+            return BuildPlaced(p_Name, p_TemplateGame, p_Template, s_TemplateWorld, p_SourceGame, s_ModePartition, s_Placed, s_SourceLinks, s_ModeValues, p_Parts, p_Text, p_Log);
 
         var s_Fields = new Dictionary<int, int>(p_Fields);
         if (s_ModePartition != null)
@@ -396,7 +398,7 @@ public partial class LevelComposer : ILevelComposer
     /// </summary>
     private static DatabasePartitionBase BuildPlaced(string p_Name, IEngineMounter p_TemplateGame, DatabasePartitionBase p_TemplatePartition, SubWorldData p_Template,
         IEngineMounter p_SourceGame, DatabasePartitionBase p_Mode, List<Placed> p_Placed, IReadOnlyDictionary<int, List<CtrRefBase>> p_Outer, Dictionary<int, string> p_ModeValues,
-        IReadOnlyList<DatabasePartitionBase> p_Parts, TextWriter p_Log)
+        IReadOnlyList<DatabasePartitionBase> p_Parts, Func<string, string?> p_Text, TextWriter p_Log)
     {
         var s_PartitionGuid = PartitionConversion.Derived(p_TemplatePartition.PartitionGuid, p_Name);
         GUID NewGuid(string p_Key) => PartitionConversion.Derived(s_PartitionGuid, p_Key);
@@ -494,7 +496,7 @@ public partial class LevelComposer : ILevelComposer
                 && Key(Normalized((CtrRefBase)Field(p_C, "Target")!)) == Key(Normalized(RefTo(p_SourceGame, p_Mode, s_Source.Setup)))
                 && InterfaceRef(p_Mode.PrimaryInstance) is { } s_Ours && SameRef((CtrRefBase)Field(p_C, "Source")!, s_Ours)) is { } s_Same
                 && p_ModeValues.TryGetValue((int)Field(s_Same, "SourceFieldId")!, out var s_Value))
-                s_Field.Value = Spelled(s_Value);
+                s_Field.Value = Spelled(s_Value, p_Text);
             p_Log.WriteLine($"FIELD {s_Field.Id}: '{s_Field.Value}'");
         }
 
@@ -511,7 +513,7 @@ public partial class LevelComposer : ILevelComposer
                     continue;
 
                 if (!s_Interface.Fields.Exists(p_F => p_F.Id == s_From))
-                    s_Interface.Fields.Add(new DataField { Id = s_From, Value = s_Value, AccessType = s_Taken.AccessType });
+                    s_Interface.Fields.Add(new DataField { Id = s_From, Value = Spelled(s_Value, p_Text), AccessType = s_Taken.AccessType });
                 p_Template.PropertyConnections.Add(new PropertyConnection
                 {
                     Source = new CtrRef<DataContainer>(s_Descriptor.PartitionGuid, s_Descriptor.InstanceId), Target = p_Template.LinkConnections.First(p_L => Key(p_L.Source) == s_Key).Source,
@@ -599,8 +601,12 @@ public partial class LevelComposer : ILevelComposer
         return s_Inside;
     }
 
-    /// <summary>A text's id spelled out, as this game has no such text and would show the id: ID_CAP_MESS_HALL is MESS HALL.</summary>
-    internal static string Spelled(string p_Value) => Regex.Replace(p_Value, "^CString \"ID_[A-Z0-9]+_([A-Z0-9_]+)\"$", p_M => $"CString \"{p_M.Groups[1].Value.Replace('_', ' ')}\"");
+    /// <summary>
+    /// The text for a text's id, as this game has no such text and would show the id. Without one the id is spelled out
+    /// but for its kind and the level: ID_CAP_MESS_HALL is MESS HALL, ID_CAP_XP4_YARD_MESS_HALL as well.
+    /// </summary>
+    internal static string Spelled(string p_Value, Func<string, string?> p_Text) => Regex.Replace(p_Value, "^CString \"(ID_[A-Z0-9]+_(?:(?:MP|XP[0-9])_[A-Z0-9]+_)?([A-Z0-9_]+))\"$",
+        p_M => $"CString \"{p_Text(p_M.Groups[1].Value) ?? p_M.Groups[2].Value.Replace('_', ' ')}\"");
 
     /// <summary>By field id, the objects the source sub-world links its reference to the mode's sub-world to.</summary>
     private static Dictionary<int, List<CtrRefBase>>? SourceLinks(DatabasePartitionBase p_Source, string p_Mode)
@@ -614,6 +620,101 @@ public partial class LevelComposer : ILevelComposer
             .Where(p_L => Field(p_L, "Source") is CtrRefBase s_Ref && Key(Normalized(s_Ref)) == s_ModeKey)
             .GroupBy(p_L => (int)Field(p_L, "SourceFieldId")!)
             .ToDictionary(p_G => p_G.Key, p_G => p_G.Select(p_L => (CtrRefBase)Field(p_L, "Target")!).ToList());
+    }
+
+    /// <summary>
+    /// The mode's sub-world with what the source links its interface to. Where the source has the flags or the bases itself,
+    /// for all its modes, it is the source joined with that sub-world instead.
+    /// </summary>
+    private static (DatabasePartitionBase Mode, Dictionary<int, List<CtrRefBase>> Outer)? SourceMode(IEngineMounter p_Game, DatabasePartitionBase p_Source, string p_Mode)
+    {
+        if (Parse(p_Game, p_Mode.ToLowerInvariant()) is not { } s_Mode || SourceLinks(p_Source, p_Mode) is not { } s_Outer)
+            return null;
+        var s_Teams = PlacedSetups(p_Game, s_Mode, s_Outer).Where(p_P => p_P.Links.Count > 0).Select(p_P => TeamOf(p_Game, p_P.Blueprint).Length > 0).Distinct().Count();
+        if (s_Teams == 2 || Parse(p_Game, p_Source.Name) is not { } s_Joined)
+        {
+            GiveValues(p_Source, p_Mode, s_Mode);
+            return (s_Mode, s_Outer);
+        }
+
+        var s_Worlds = s_Joined.Instances.Where(p_I => Field(p_I, "BundleName") is string { Length: > 0 })
+            .ToDictionary(p_I => Key(s_Joined.PartitionGuid, p_I.InstanceId), p_I => ((string)Field(p_I, "BundleName")!).Equals(p_Mode, StringComparison.OrdinalIgnoreCase));
+        foreach (var s_Kind in new[] { "LinkConnections", "PropertyConnections", "EventConnections" })
+        {
+            var s_Connections = (IList)Field(s_Joined.PrimaryInstance, s_Kind)!;
+            var s_Join = Join(Connections(s_Joined.PrimaryInstance, s_Kind), Connections(s_Mode.PrimaryInstance, s_Kind), InterfaceRef(s_Mode.PrimaryInstance), s_Worlds).ToList();
+            s_Connections.Clear();
+            s_Join.ForEach(p_C => s_Connections.Add(p_C));
+        }
+
+        var s_Objects = (IList)Field(s_Joined.PrimaryInstance, "Objects")!;
+        foreach (var s_Object in Items(s_Mode.PrimaryInstance, "Objects").ToList())
+            s_Objects.Add(s_Object);
+
+        // What it has from the world around it, which is beside it.
+        var s_Folder = p_Source.Name[..(p_Source.Name.LastIndexOf('/') + 1)];
+        var s_Around = p_Game.GetPartitions().Keys.Where(p_N => p_N.StartsWith(s_Folder, StringComparison.OrdinalIgnoreCase) && p_N.IndexOf('/', s_Folder.Length) < 0).Order(StringComparer.Ordinal)
+            .Select(p_N => Parse(p_Game, p_N)).OfType<DatabasePartitionBase>().Select(p_P => SourceLinks(p_P, p_Source.Name)).FirstOrDefault(p_L => p_L != null);
+        return (s_Joined, s_Around ?? []);
+    }
+
+    /// <summary>Has the mode's interface say what the source gives it, as the names of the flags that all its modes have.</summary>
+    internal static void GiveValues(DatabasePartitionBase p_Source, string p_Bundle, DatabasePartitionBase p_Mode)
+    {
+        if (p_Source.Instances.FirstOrDefault(p_I => Field(p_I, "BundleName") is string s_Bundle && s_Bundle.Equals(p_Bundle, StringComparison.OrdinalIgnoreCase)) is not { } s_Reference
+            || InterfaceRef(p_Source.PrimaryInstance) is not { } s_From || InterfaceRef(p_Mode.PrimaryInstance) is not { } s_To
+            || p_Mode.Instances.FirstOrDefault(p_I => Key(p_Mode.PartitionGuid, p_I.InstanceId) == Key(Normalized(s_To))) is not { } s_Interface)
+            return;
+
+        var (s_Values, s_Key) = (InterfaceValues(p_Source), Key(p_Source.PartitionGuid, s_Reference.InstanceId));
+        foreach (var s_Given in Connections(p_Source.PrimaryInstance, "PropertyConnections").Where(p_C => SameRef((CtrRefBase)Field(p_C, "Source")!, s_From) && Key(Normalized((CtrRefBase)Field(p_C, "Target")!)) == s_Key))
+        {
+            if (s_Values.TryGetValue((int)Field(s_Given, "SourceFieldId")!, out var s_Value) && Items(s_Interface, "Fields").FirstOrDefault(p_F => Equals(Field(p_F, "Id"), Field(s_Given, "TargetFieldId"))) is { } s_Field)
+                s_Field.GetType().GetProperty("Value")!.SetValue(s_Field, s_Value);
+        }
+    }
+
+    private static List<object> Connections(DataContainerBase p_World, string p_Kind) =>
+        Items(p_World, p_Kind).Where(p_C => !((CtrRefBase)Field(p_C, "Source")!).IsNull() && !((CtrRefBase)Field(p_C, "Target")!).IsNull()).ToList();
+
+    /// <summary>The connections of a world and of a sub-world it loads as those of one: what went through the sub-world's interface goes straight to where it leads.</summary>
+    /// <param name="p_Loaded">The world's sub-worlds by key, with whether each is that one.</param>
+    private static IEnumerable<object> Join(List<object> p_World, List<object> p_Inner, CtrRefBase? p_Interface, IReadOnlyDictionary<string, bool> p_Loaded)
+    {
+        // Whether an end is that sub-world; null for an object.
+        bool? End(object p_Connection, string p_End) => p_Loaded.TryGetValue(Key(Normalized((CtrRefBase)Field(p_Connection, p_End)!)), out var s_IsMode) ? s_IsMode : null;
+        bool IsInterface(object p_Connection, string p_End) => p_Interface != null && SameRef((CtrRefBase)Field(p_Connection, p_End)!, p_Interface);
+        static object Id(object p_Connection, string p_End) => Field(p_Connection, p_End + "FieldId") ?? EventOf(p_Connection, p_End + "Event");
+
+        foreach (var s_Connection in p_World)
+        {
+            switch (End(s_Connection, "Source"), End(s_Connection, "Target"))
+            {
+                case (null, null):
+                    yield return s_Connection;
+                    break;
+                case (null, true):
+                    foreach (var s_On in p_Inner.Where(p_C => IsInterface(p_C, "Source") && !IsInterface(p_C, "Target") && Id(p_C, "Source").Equals(Id(s_Connection, "Target"))))
+                        yield return From(s_Connection, s_On);
+                    break;
+                case (true, null):
+                    foreach (var s_On in p_Inner.Where(p_C => IsInterface(p_C, "Target") && !IsInterface(p_C, "Source") && Id(p_C, "Target").Equals(Id(s_Connection, "Source"))))
+                        yield return From(s_On, s_Connection);
+                    break;
+            }
+        }
+
+        foreach (var s_Connection in p_Inner.Where(p_C => !IsInterface(p_C, "Source") && !IsInterface(p_C, "Target")))
+            yield return s_Connection;
+
+        // The one with where the other leads.
+        static object From(object p_From, object p_To)
+        {
+            var s_Joined = Activator.CreateInstance(p_From.GetType())!;
+            foreach (var s_Property in p_From.GetType().GetProperties().Where(p_P => p_P is { CanRead: true, CanWrite: true }))
+                s_Property.SetValue(s_Joined, s_Property.GetValue(s_Property.Name.StartsWith("Target", StringComparison.Ordinal) ? p_To : p_From));
+            return s_Joined;
+        }
     }
 
     /// <summary>A sub-world's interface: its descriptor, or what newer engines call its interface.</summary>
