@@ -21,34 +21,19 @@ class CasChunkEntry : ChunkEntry
 	{
 		var s_Reader = ContainedCatalog.ReadEntry(Hash);
 
-		// If we're compressed, wrap in a Zlib reader.
-		if (Compressed)
-		{
-			s_Reader = new CodecRimeReader(s_Reader);
-
-			// Wrap this inside a limited reader as well.
-			s_Reader = new LimitedRimeReader(s_Reader, s_Reader.Length);;
-		}
-
-		return s_Reader;
+		// Always codec blocks, uncompressed ones when the guid doesn't carry the compression flag.
+		s_Reader = new CodecRimeReader(s_Reader);
+		return new LimitedRimeReader(s_Reader, s_Reader.Length);
 	}
 
 	public override RimeReader GetStoredReader() => ContainedCatalog.ReadEntry(Hash);
 
 	public override long GetSize()
 	{
-		if (!Compressed)
-			return ContainedCatalog[Hash].FileSize;
-
 		using var s_Reader = GetReader();
 		return s_Reader.Length;
 	}
 
-	public override Sha1? GetSha1()
-	{
-		if (Compressed)
-			return null;
-
-		return Hash;
-	}
+	/// <summary>None: the hash is of the stored blocks, not of what is read.</summary>
+	public override Sha1? GetSha1() => null;
 }
