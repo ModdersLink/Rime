@@ -133,7 +133,7 @@ namespace RimeLib.Content.Frostbite2013_2.Building
 
             foreach (var s_Pair in p_Descriptor.Bundles)
             {
-                var s_Builder = new CasBundleManifestBuilder(s_Pair.Value);
+                var s_Builder = new CasBundleManifestBuilder(s_Pair.Value, p_Descriptor.CatalogReader);
                 var s_Bundle = s_Builder.GetBundle();
                 s_Bundles.Add(s_Bundle);
                 s_References += s_Builder.References;

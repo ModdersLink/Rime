@@ -18,7 +18,7 @@ using PackageManifest = RimeLib.Content.Frostbite2013_2.Frostbite.PackageManifes
 
 namespace RimeLib.Content.Frostbite2013_2.Mounting;
 
-public class EngineMounter : IEngineMounter
+public class EngineMounter : IEngineMounter, ICatalogReader
 {
     protected string m_GamePath = "";
     private EngineType m_Engine = EngineType.Frostbite2013_2;
@@ -67,6 +67,14 @@ public class EngineMounter : IEngineMounter
 
     /// <summary>The cas catalogs (the patch's authoritative), for reading stored payloads.</summary>
     public Catalog? Catalog => m_Catalog;
+
+    public bool TryOpenCatalogEntry(Sha1 p_Hash, [NotNullWhen(true)] out RimeReader? p_Reader)
+    {
+        p_Reader = m_Catalog != null && (m_Catalog.ContainsEntry(p_Hash) || m_Catalog.AuthoritativeCatalog?.ContainsEntry(p_Hash) == true)
+            ? m_Catalog.ReadEntry(p_Hash)
+            : null;
+        return p_Reader != null;
+    }
 
     /// <summary>A bundle from a cas superbundle, by name (any case).</summary>
     public bool TryGetCasBundle(string p_Name, [NotNullWhen(true)] out CasBundleEntry? p_Bundle) =>
