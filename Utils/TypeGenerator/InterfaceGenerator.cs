@@ -1,0 +1,346 @@
+using System.Text;
+using TypeGenerator.Options;
+
+namespace TypeGenerator;
+
+/// <summary>
+/// Merges every game json in a directory and writes an interface per class and a general enum per enum that enough
+/// games have. Can also write the games' own classes, which implement the interfaces.
+/// </summary>
+internal static class InterfaceGenerator
+{
+    public const string c_TypesNamespace = "Rime.Serialization.Types";
+
+    /// <returns>false when the user chose to stop, in which case nothing is written</returns>
+    public static async Task<bool> Run(CreateInterfacesOptions p_Options)
+    {
+        Report.Quiet = p_Options.Quiet;
+
+        if (!Directory.Exists(p_Options.InputDirectory))
+        {
+            Console.WriteLine($"Input directory '{p_Options.InputDirectory}' does not exist.");
+            return false;
+        }
+
+        var s_Games = await GameModel.LoadAll(p_Options.InputDirectory, p_Options.Quiet);
+
+        if (s_Games.Count == 0)
+        {
+            Console.WriteLine($"No game jsons could be loaded from '{p_Options.InputDirectory}'.");
+            return false;
+        }
+
+        var s_ClassGames = p_Options.Games.ToList();
+
+        if (s_ClassGames.Count > 0 && !p_Options.CreateProjects)
+        {
+            Console.WriteLine("--games needs --createProjects.");
+            return false;
+        }
+
+        if (s_ClassGames.FirstOrDefault(p_Name => s_Games.All(p_Game => p_Game.Name != p_Name)) is { } s_Unknown)
+        {
+            Console.WriteLine($"There is no json for game '{s_Unknown}'. Loaded games: {Naming.JoinGames(s_Games.Select(p_Game => p_Game.Name))}.");
+            return false;
+        }
+
+        var s_Model = new SharedModel(s_Games, p_Options.MinGames);
+
+        // Files are only written once every conflict is resolved, so stopping leaves no partial output
+        foreach (var s_Class in s_Model.Classes)
+        {
+            foreach (var s_Field in s_Class.Fields)
+            {
+                if (!ResolveProperty(s_Model, s_Class, s_Field, p_Options.Unions))
+                    return false;
+            }
+        }
+
+        var s_Types = new GeneratedFiles();
+
+        foreach (var s_Class in s_Model.Classes)
+            s_Types.Add(s_Class.Name, s_Class.InterfaceName, WriteInterface(s_Model, s_Class));
+
+        foreach (var s_Enum in s_Model.Enums)
+            s_Types.Add(s_Enum.Name, Naming.Clean(s_Enum.Name), WriteEnum(s_Enum));
+
+        if (p_Options.CreateProjects)
+        {
+            await ProjectWriter.Write(p_Options.OutputDirectory, "RimeLib.Serialization.Types", "RimeLib.Serialization", s_Types);
+
+            foreach (var s_Name in s_ClassGames)
+            {
+                var s_Game = s_Games.First(p_Game => p_Game.Name == s_Name);
+                var s_Files = new GameClassGenerator(s_Game, s_Model).Generate();
+                await ProjectWriter.Write(p_Options.OutputDirectory, $"RimeLib.Serialization.{Naming.Clean(s_Name)}", "RimeLib.Serialization.Types", s_Files);
+                Console.WriteLine($"Wrote {s_Files.Count} types of {s_Name}.");
+            }
+        }
+        else
+        {
+            await s_Types.Write(p_Options.OutputDirectory);
+        }
+
+        Console.WriteLine($"Wrote {s_Model.Classes.Count} interfaces and {s_Model.Enums.Count} enums from {s_Games.Count} games to '{p_Options.OutputDirectory}'.");
+        Report.PrintSummary();
+        return true;
+    }
+
+    /// <summary>
+    /// Decides the type of a field's property. Type differences between games are the user's choice, unless unions were asked for.
+    /// </summary>
+    private static bool ResolveProperty(SharedModel p_Model, MergedClass p_Class, MergedField p_Field, bool p_Unions)
+    {
+        var s_FullName = $"{p_Class.Name}.{p_Field.Name}";
+        var s_Sources = p_Field.Sources.Select(p_Source => (p_Source.Game, p_Source.Field, Shared: p_Model.Resolve(p_Source.Game, p_Source.Field))).ToList();
+        var s_Unshared = s_Sources.Where(p_Source => p_Source.Shared == null).ToList();
+
+        if (s_Unshared.Count > 0)
+        {
+            Report.Add("Unshared", $"'{s_FullName}' has a type without a shared one in " +
+                                   string.Join(", ", s_Unshared.Select(p_Source => $"{p_Source.Game.Name} ('{p_Source.Field.Type}')")) + "; use the game's own class there.");
+        }
+
+        var s_Types = s_Sources.Where(p_Source => p_Source.Shared != null).GroupBy(p_Source => p_Source.Shared!.Type, StringComparer.Ordinal).ToList();
+
+        if (s_Types.Count == 0)
+            return true;
+
+        var s_Name = Naming.Property(p_Field.Name, p_Class.InterfaceName);
+
+        if (s_Types.Count == 1)
+        {
+            p_Field.Property = new SharedProperty(s_Name, s_Types[0].Key, null);
+            return true;
+        }
+
+        var s_Choices = s_Types.Select(p_Group => (Type: p_Group.Key, Games: Naming.JoinGames(p_Group.Select(p_Source => p_Source.Game.Name)))).ToList();
+        Report.Add("Type", $"'{s_FullName}' has different types: {string.Join(", ", s_Choices.Select(p_Choice => $"{p_Choice.Type} in {p_Choice.Games}"))}.");
+
+        var (s_Resolution, s_Type) = p_Unions ? (ConflictResolution.Union, null) : AskTypeConflict(s_FullName, s_Choices);
+
+        switch (s_Resolution)
+        {
+            case ConflictResolution.Stop:
+                return false;
+            case ConflictResolution.Union:
+                p_Field.Property = new SharedProperty(s_Name, Naming.Clean(p_Field.Name) + "Union", s_Choices.Select(p_Choice => p_Choice.Type).ToList());
+                break;
+            case ConflictResolution.UseType:
+                p_Field.Property = new SharedProperty(s_Name, s_Type!, null);
+                break;
+        }
+
+        return true;
+    }
+
+    private static string WriteInterface(SharedModel p_Model, MergedClass p_Class)
+    {
+        var s_ClassGames = p_Class.Sources.Select(p_Source => p_Source.Game.Name).ToList();
+
+        // Names of every inherited property, to spot properties that hide one
+        var s_Inherited = p_Model.Closure(p_Class).Where(p_Base => p_Base != p_Class)
+            .SelectMany(p_Base => p_Base.Fields)
+            .Where(p_Field => p_Field.Property != null)
+            .SelectMany(p_Field => p_Field.Property!.UnionCases == null ? new[] { p_Field.Property.Name } : [p_Field.Property.Name, p_Field.Property.Type])
+            .ToHashSet(StringComparer.Ordinal);
+
+        var s_Builder = new StringBuilder();
+        GeneratedFiles.AppendHeader(s_Builder, c_TypesNamespace);
+        s_Builder.AppendLine("/// <summary>");
+        s_Builder.AppendLine($"/// {Naming.Xml(p_Class.Name)}, declared in {Naming.JoinGames(s_ClassGames)}.");
+        s_Builder.AppendLine("/// </summary>");
+        s_Builder.AppendLine($"[{GamesAttribute(s_ClassGames)}]");
+        s_Builder.Append($"public interface {p_Class.InterfaceName}");
+
+        if (p_Class.Bases.Count > 0)
+            s_Builder.Append(" :\n\t" + string.Join(",\n\t", p_Class.Bases.Select(p_Base => p_Base.InterfaceName)));
+
+        s_Builder.AppendLine();
+        s_Builder.AppendLine("{");
+
+        var s_First = true;
+
+        foreach (var s_Field in p_Class.Fields)
+        {
+            if (s_Field.Property is not { } s_Property)
+                continue;
+
+            if (!s_First)
+                s_Builder.AppendLine();
+
+            s_First = false;
+
+            var s_New = s_Inherited.Contains(s_Property.Name) ? "new " : string.Empty;
+            var s_FieldGames = s_Field.Sources.Select(p_Source => p_Source.Game.Name).ToList();
+            var s_MissingGames = s_ClassGames.Except(s_FieldGames).ToList();
+
+            if (s_New.Length > 0)
+                Report.Add("Hides", $"'{p_Class.Name}.{s_Field.Name}' is also declared by a base of '{p_Class.Name}'; the property is marked 'new'.");
+
+            if (s_MissingGames.Count > 0)
+                Report.Add("Missing", $"'{p_Class.Name}.{s_Field.Name}' is in {Naming.JoinGames(s_FieldGames)} but not in {Naming.JoinGames(s_MissingGames)}.");
+
+            if (s_Property.UnionCases != null)
+            {
+                s_Builder.AppendLine("\t/// <summary>");
+                s_Builder.AppendLine($"\t/// The type of {s_Property.Name}, which differs between games.");
+                s_Builder.AppendLine("\t/// </summary>");
+                s_Builder.AppendLine($"\tpublic {(s_Inherited.Contains(s_Property.Type) ? "new " : string.Empty)}union {s_Property.Type}({string.Join(", ", s_Property.UnionCases)});");
+                s_Builder.AppendLine();
+            }
+
+            var s_Types = s_Field.Sources
+                .GroupBy(p_Source => p_Source.Field.Type + (p_Source.Field.Array ? "[]" : string.Empty), StringComparer.Ordinal)
+                .Select(p_Group => $"{p_Group.Key} in {Naming.JoinGames(p_Group.Select(p_Source => p_Source.Game.Name))}");
+
+            s_Builder.AppendLine($"\t/// <remarks>{Naming.Xml(s_Field.Name)}: {Naming.Xml(string.Join("; ", s_Types))}.</remarks>");
+
+            if (s_MissingGames.Count > 0)
+                s_Builder.AppendLine($"\t[{GamesAttribute(s_FieldGames)}]");
+
+            s_Builder.AppendLine($"\t{s_New}{s_Property.Type} {s_Property.Name}");
+            s_Builder.AppendLine("\t{");
+            s_Builder.AppendLine("\t\tget => throw new System.NotImplementedException();");
+            s_Builder.AppendLine("\t\tset => throw new System.NotImplementedException();");
+            s_Builder.AppendLine("\t}");
+        }
+
+        s_Builder.AppendLine("}");
+        return s_Builder.ToString();
+    }
+
+    /// <summary>
+    /// Writes a general enum with every member name from every game. Games disagree on values, so the general enum's values
+    /// are its own; each game's enum is mapped to it by member name.
+    /// </summary>
+    private static string WriteEnum(MergedEnum p_Enum)
+    {
+        var s_EnumGames = p_Enum.Sources.Select(p_Source => p_Source.Game.Name).ToList();
+
+        // Member name -> each game's value for it, in first-seen order
+        var s_Members = new List<(string Name, List<(string Game, long Value)> Values)>();
+        var s_MembersByName = new Dictionary<string, List<(string Game, long Value)>>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var (s_Game, s_GameEnum) in p_Enum.Sources)
+        {
+            foreach (var s_Value in s_GameEnum.Values.Where(p_Value => !Naming.IsPlaceholder(p_Value.Name)))
+            {
+                if (!s_MembersByName.TryGetValue(s_Value.Name, out var s_Values))
+                {
+                    s_MembersByName[s_Value.Name] = s_Values = [];
+                    s_Members.Add((s_Value.Name, s_Values));
+                }
+
+                s_Values.Add((s_Game.Name, s_Value.Value));
+            }
+        }
+
+        foreach (var (s_Name, s_Values) in s_Members)
+        {
+            if (s_Values.Select(p_Value => p_Value.Value).Distinct().Count() > 1)
+                Report.Add("EnumValue", $"'{p_Enum.Name}.{s_Name}' is {string.Join(", ", s_Values.Select(p_Value => $"{p_Value.Value} in {p_Value.Game}"))}.");
+
+            if (s_Values.Count < s_EnumGames.Count)
+                Report.Add("EnumMissing", $"'{p_Enum.Name}.{s_Name}' is not in {Naming.JoinGames(s_EnumGames.Except(s_Values.Select(p_Value => p_Value.Game)))}.");
+        }
+
+        var s_Builder = new StringBuilder();
+        GeneratedFiles.AppendHeader(s_Builder, c_TypesNamespace);
+        s_Builder.AppendLine("/// <summary>");
+        s_Builder.AppendLine($"/// {Naming.Xml(p_Enum.Name)}, declared in {Naming.JoinGames(s_EnumGames)}.");
+        s_Builder.AppendLine("/// General enum: its values are not any game's values, each game's enum maps to it by member name.");
+        s_Builder.AppendLine("/// </summary>");
+        s_Builder.AppendLine($"[{GamesAttribute(s_EnumGames)}]");
+        s_Builder.AppendLine($"public enum {Naming.Identifier(p_Enum.Name)}");
+        s_Builder.AppendLine("{");
+
+        foreach (var (s_Name, s_Values) in s_Members)
+        {
+            s_Builder.AppendLine($"\t/// <remarks>{string.Join(", ", s_Values.Select(p_Value => $"{p_Value.Game}: {p_Value.Value}"))}.</remarks>");
+            s_Builder.AppendLine($"\t{Naming.Identifier(s_Name)},");
+        }
+
+        s_Builder.AppendLine("}");
+        return s_Builder.ToString();
+    }
+
+    private static string GamesAttribute(IEnumerable<string> p_Games) => $"Attr::Games({string.Join(", ", p_Games.Select(p_Game => $"\"{p_Game}\""))})";
+
+    private enum ConflictResolution
+    {
+        Union,
+        UseType,
+        Omit,
+        Stop,
+    }
+
+    /// <summary>
+    /// Asks the user how to resolve a field whose type differs between games: a union of the games' types
+    /// (the default, taken on an empty answer), one of the games' types, leave the property out, stop
+    /// generating, or a type they enter. Asks again until the answer is valid.
+    /// </summary>
+    private static (ConflictResolution Resolution, string? Type) AskTypeConflict(string p_Field, IReadOnlyList<(string Type, string Games)> p_Choices)
+    {
+        const char c_UnionKey = 'A';
+        const char c_FirstChoiceKey = 'B';
+        var s_OmitKey = (char)(c_FirstChoiceKey + p_Choices.Count);
+        var s_StopKey = (char)(s_OmitKey + 1);
+        var s_EnterKey = (char)(s_OmitKey + 2);
+
+        Console.WriteLine($"What should the type of '{p_Field}' be?");
+        Console.WriteLine($"  {c_UnionKey}) Union of {string.Join(", ", p_Choices.Select(p_Choice => p_Choice.Type))} (default)");
+
+        for (var i = 0; i < p_Choices.Count; ++i)
+            Console.WriteLine($"  {(char)(c_FirstChoiceKey + i)}) {p_Choices[i].Type} (from {p_Choices[i].Games})");
+
+        Console.WriteLine($"  {s_OmitKey}) Omit the property");
+        Console.WriteLine($"  {s_StopKey}) Stop, writing nothing");
+        Console.WriteLine($"  {s_EnterKey}) Enter the type");
+
+        while (true)
+        {
+            Console.Write($"Choice [{c_UnionKey}]: ");
+            var s_Line = Console.ReadLine();
+
+            if (s_Line is null)
+            {
+                Console.WriteLine("No more input; stopping.");
+                return (ConflictResolution.Stop, null);
+            }
+
+            s_Line = s_Line.Trim();
+
+            if (s_Line.Length == 0)
+                return (ConflictResolution.Union, null);
+
+            var s_Key = s_Line.Length == 1 ? char.ToUpperInvariant(s_Line[0]) : '\0';
+
+            if (s_Key == c_UnionKey)
+                return (ConflictResolution.Union, null);
+
+            if (s_Key >= c_FirstChoiceKey && s_Key < s_OmitKey)
+                return (ConflictResolution.UseType, p_Choices[s_Key - c_FirstChoiceKey].Type);
+
+            if (s_Key == s_OmitKey)
+                return (ConflictResolution.Omit, null);
+
+            if (s_Key == s_StopKey)
+                return (ConflictResolution.Stop, null);
+
+            if (s_Key == s_EnterKey)
+            {
+                Console.Write("Type: ");
+                var s_Type = Console.ReadLine()?.Trim();
+
+                if (!string.IsNullOrEmpty(s_Type))
+                    return (ConflictResolution.UseType, s_Type);
+
+                Console.WriteLine("The type cannot be empty.");
+                continue;
+            }
+
+            Console.WriteLine($"Enter a letter from A to {s_EnterKey}.");
+        }
+    }
+}

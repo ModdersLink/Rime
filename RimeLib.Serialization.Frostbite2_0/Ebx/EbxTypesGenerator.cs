@@ -112,7 +112,7 @@ public class EbxTypesGenerator : IEbxTypesGenerator
 
         // An enum's field descriptors are its members: the offset holds the member's value.
         foreach (var s_Member in GetFields(p_Type, p_Fields))
-            s_Enum.ValueKeys[s_Member.Offset] = s_Member.Name;
+            s_Enum.Values.Add(new EnumValue { Name = s_Member.Name, Value = s_Member.Offset });
 
         return s_Enum;
     }

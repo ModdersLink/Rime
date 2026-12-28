@@ -286,3 +286,6 @@ PLAN.md
 CLAUDE.md
 OPENAI.md
 MEMORIES.md
+
+# Types generated from the game jsons by TypeGenerator createInterfaces
+/RimeLib.Serialization.*/Generated/

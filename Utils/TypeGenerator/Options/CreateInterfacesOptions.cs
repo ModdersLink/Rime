@@ -8,6 +8,15 @@ internal class CreateInterfacesOptions : CommonOptions
     [Value(0, MetaName = "inputDirectory", Required = true, HelpText = "Input directory containing all games .jsons")]
     public required string InputDirectory { get; set; } = string.Empty;
     
-    [Option('c', "createProjects", HelpText = "Create C# .csproj projects.")]
+    [Option('c', "createProjects", HelpText = "Create C# .csproj projects, each in its own folder of the output directory. They reference RimeLib.Serialization next to them, so the output directory should be the repository root.")]
     public bool CreateProjects { get; set; }
+
+    [Option('g', "games", Separator = ',', HelpText = "Games to also create classes for, in a project each. Needs --createProjects.")]
+    public IEnumerable<string> Games { get; set; } = [];
+
+    [Option('m', "minGames", Default = 2, HelpText = "Only create an interface for types at least this many games have.")]
+    public int MinGames { get; set; }
+
+    [Option('u', "unions", HelpText = "Use a union wherever games disagree on a field's type, without asking.")]
+    public bool Unions { get; set; }
 }
