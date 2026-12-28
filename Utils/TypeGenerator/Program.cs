@@ -11,13 +11,13 @@ using TypeGenerator.Options;
 
 namespace TypeGenerator;
 
-internal class Program
+internal partial class Program
 {
     static Task Main(string[] p_Args)
     {
         try
         {
-            Parser.Default.ParseArguments<ParseGameOptions, CreateInterfacesOptions>(p_Args).WithParsed<ParseGameOptions>(p_Options =>
+            Parser.Default.ParseArguments<ParseGameOptions, CreateInterfacesOptions, CreateGameBindings>(p_Args).WithParsed<ParseGameOptions>(p_Options =>
             {
                 try
                 {
@@ -43,6 +43,24 @@ internal class Program
                     }
 
                     Console.WriteLine("interface generation complete.");
+                }
+                catch (Exception e)
+                {
+                    Console.WriteLine(e.Message);
+                    Environment.Exit(1);
+                }
+            }).WithParsed<CreateGameBindings>(p_Options =>
+            {
+                try
+                {
+                    // Block until done: an async void handler would let Main return (and the process exit) mid-generation.
+                    if (!LoadAndGenerateBindings(p_Options).GetAwaiter().GetResult())
+                    {
+                        Console.WriteLine("binding generation failed.");
+                        Environment.Exit(1);
+                    }
+
+                    Console.WriteLine("binding generation complete.");
                 }
                 catch (Exception e)
                 {
@@ -133,33 +151,10 @@ internal class Program
         // Iterate all of the json files
         foreach (var s_GameJson in s_GameJsonList)
         {
-            // Read out the contents
-            var s_JsonContents = await File.ReadAllTextAsync(s_GameJson);
+            var s_Game = await LoadGame(s_GameJson);
 
-            // Deserialize
-            Game? s_Game;
-            try
-            {
-                s_Game = JsonSerializer.Deserialize<Game>(s_JsonContents);
-            }
-            catch (JsonException s_Exception)
-            {
-                Console.WriteLine($"Could not load json {s_GameJson}: {s_Exception.Message}");
-                continue;
-            }
-
-            // Catch if something fucks up
             if (s_Game is null)
-            {
-                Console.WriteLine($"Could not load json {s_GameJson}.");
                 continue;
-            }
-
-            if (string.IsNullOrEmpty(s_Game.Name))
-            {
-                s_Game.Name = Path.GetFileNameWithoutExtension(s_GameJson);
-                Report("Game", $"'{s_GameJson}' has no game name, using '{s_Game.Name}'.");
-            }
 
             if (!s_GameNames.Add(s_Game.Name))
             {
@@ -349,10 +344,17 @@ internal class Program
         // Files are only written once every conflict is resolved, so stopping leaves no partial output
         var s_Files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-        void AddFile(string p_TypeName, string p_FileName, string p_Contents)
+        var s_Identifiers = new HashSet<string>(StringComparer.Ordinal);
+
+        void AddFile(string p_TypeName, string p_Identifier, string p_Contents)
         {
-            if (!s_Files.TryAdd(p_FileName, p_Contents))
-                Report("Name", $"'{p_TypeName}' would be written to '{p_FileName}', which another type already uses; skipping it.");
+            if (!s_Identifiers.Add(p_Identifier))
+            {
+                Report("Name", $"'{p_TypeName}' would be named '{p_Identifier}', which another type already uses; skipping it.");
+                return;
+            }
+
+            AddTypeFile(s_Files, p_Identifier, p_Contents);
         }
 
         // Write an interface per class
@@ -488,7 +490,7 @@ internal class Program
             s_Builder.AppendLine("\t}");
             s_Builder.AppendLine("}");
 
-            AddFile(s_Class.Name, $"{s_InterfaceName}.cs", s_Builder.ToString());
+            AddFile(s_Class.Name, s_InterfaceName, s_Builder.ToString());
         }
 
         // Write a general enum per enum: every member name from every game. Games disagree on values,
@@ -503,15 +505,15 @@ internal class Program
 
             foreach (var (s_GameName, s_GameEnum) in s_Enum.Sources)
             {
-                foreach (var (s_Value, s_Key) in s_GameEnum.ValueKeys)
+                foreach (var s_GameMember in s_GameEnum.Members)
                 {
-                    if (!s_MembersByName.TryGetValue(s_Key, out var s_Values))
+                    if (!s_MembersByName.TryGetValue(s_GameMember.Name, out var s_Values))
                     {
-                        s_MembersByName[s_Key] = s_Values = [];
-                        s_Members.Add((s_Key, s_Values));
+                        s_MembersByName[s_GameMember.Name] = s_Values = [];
+                        s_Members.Add((s_GameMember.Name, s_Values));
                     }
 
-                    s_Values.Add((s_GameName, s_Value));
+                    s_Values.Add((s_GameName, s_GameMember.Value));
                 }
             }
 
@@ -573,7 +575,23 @@ internal class Program
             s_Builder.AppendLine("\t}");
             s_Builder.AppendLine("}");
 
-            AddFile(s_Enum.Name, $"{s_EnumName.TrimStart('@')}.cs", s_Builder.ToString());
+            AddFile(s_Enum.Name, s_EnumName.TrimStart('@'), s_Builder.ToString());
+        }
+
+        // Runtime types that fields use but no json describes: an empty interface each, so the fields still have a type
+        foreach (var s_Type in s_UndeclaredTypes)
+        {
+            var s_Builder = new StringBuilder();
+            AppendFileHeader(s_Builder);
+            s_Builder.AppendLine("\t/// <summary>");
+            s_Builder.AppendLine($"\t/// {XmlText(s_Type)}, which fields use but no game declares.");
+            s_Builder.AppendLine("\t/// </summary>");
+            s_Builder.AppendLine($"\tpublic interface {InterfaceName(s_Type)}");
+            s_Builder.AppendLine("\t{");
+            s_Builder.AppendLine("\t}");
+            s_Builder.AppendLine("}");
+
+            AddFile(s_Type, InterfaceName(s_Type), s_Builder.ToString());
         }
 
         if (!Directory.Exists(p_Options.OutputDirectory))
@@ -589,6 +607,39 @@ internal class Program
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Reads a game json.
+    /// </summary>
+    /// <returns>null when it could not be read, which is printed</returns>
+    private static async Task<Game?> LoadGame(string p_Path)
+    {
+        Game? s_Game = null;
+        var s_Error = string.Empty;
+
+        try
+        {
+            s_Game = JsonSerializer.Deserialize<Game>(await File.ReadAllTextAsync(p_Path));
+        }
+        catch (JsonException s_Exception)
+        {
+            s_Error = $": {s_Exception.Message}";
+        }
+
+        if (s_Game is null)
+        {
+            Console.WriteLine($"Could not load json {p_Path}{s_Error}.");
+            return null;
+        }
+
+        if (string.IsNullOrEmpty(s_Game.Name))
+        {
+            s_Game.Name = Path.GetFileNameWithoutExtension(p_Path);
+            Report("Game", $"'{p_Path}' has no game name, using '{s_Game.Name}'.");
+        }
+
+        return s_Game;
     }
 
     private static int s_ReportCount;
@@ -645,8 +696,8 @@ internal class Program
     private static string DescribeDefault(JsonElement p_Value, string p_Type, GameTypes p_Types)
     {
         if (p_Value.ValueKind == JsonValueKind.Number && p_Types.Enums.TryGetValue(p_Type, out var s_Enum)
-            && p_Value.TryGetInt64(out var s_Number) && s_Enum.ValueKeys.TryGetValue(s_Number, out var s_Key))
-            return s_Key;
+            && p_Value.TryGetInt64(out var s_Number) && s_Enum.Members.FirstOrDefault(p_Member => p_Member.Value == s_Number) is { } s_EnumMember)
+            return s_EnumMember.Name;
 
         if (p_Value.ValueKind == JsonValueKind.Object)
         {
@@ -703,7 +754,31 @@ internal class Program
 
     private static string DescribeType(string p_Type, bool p_Array) => p_Array ? $"'{p_Type}[]'" : $"'{p_Type}'";
 
+    /// <summary>
+    /// Adds a type's file. Types whose names differ only by case would share a file on Windows, so later ones
+    /// get a number: Name.cs, Name.2.cs and so on.
+    /// </summary>
+    private static void AddTypeFile(Dictionary<string, string> p_Files, string p_Identifier, string p_Contents)
+    {
+        for (var i = 1; !p_Files.TryAdd(TypeFileName(p_Identifier, i), p_Contents); ++i)
+        {
+        }
+    }
+
+    private static string TypeFileName(string p_Identifier, int p_Number) => p_Number == 1 ? $"{p_Identifier}.cs" : $"{p_Identifier}.{p_Number}.cs";
+
     private static void AppendFileHeader(StringBuilder p_Builder)
+    {
+        AppendBanner(p_Builder);
+        p_Builder.AppendLine("using System;");
+        p_Builder.AppendLine("using System.Collections.Generic;");
+        p_Builder.AppendLine("using RimeLib.Frostbite.Core;");
+        p_Builder.AppendLine();
+        p_Builder.AppendLine("namespace Rime.Serialization.Types");
+        p_Builder.AppendLine("{");
+    }
+
+    private static void AppendBanner(StringBuilder p_Builder)
     {
         p_Builder.AppendLine("///////////////////////////////////////////////////////////////");
         p_Builder.AppendLine("//                                                           //");
@@ -712,12 +787,6 @@ internal class Program
         p_Builder.AppendLine("//                                                           //");
         p_Builder.AppendLine("///////////////////////////////////////////////////////////////");
         p_Builder.AppendLine();
-        p_Builder.AppendLine("using System;");
-        p_Builder.AppendLine("using System.Collections.Generic;");
-        p_Builder.AppendLine("using RimeLib.Frostbite.Core;");
-        p_Builder.AppendLine();
-        p_Builder.AppendLine("namespace Rime.Serialization.Types");
-        p_Builder.AppendLine("{");
     }
 
     /// <summary>
@@ -739,18 +808,16 @@ internal class Program
         ["String"] = "string",
         ["CString"] = "string",
         ["Guid"] = "Guid",
+        ["FileRef"] = "string",
+        ["ResourceRef"] = "ResourceRef",
+        ["Sha1"] = "Sha1",
+        ["SHA1"] = "Sha1",
     };
 
     /// <summary>
-    /// Frostbite primitive types, used under their own name.
+    /// Types that fields use but that are no primitive, class or enum: runtime types such as delegates.
     /// </summary>
-    private static readonly HashSet<string> s_FrostbitePrimitiveTypes = new(StringComparer.Ordinal)
-    {
-        "FileRef",
-        "ResourceRef",
-        "Sha1",
-        "SHA1",
-    };
+    private static readonly SortedSet<string> s_UndeclaredTypes = new(StringComparer.Ordinal);
 
     private enum ConflictResolution
     {
@@ -895,14 +962,11 @@ internal class Program
         {
             s_Type = s_Primitive;
         }
-        else if (s_FrostbitePrimitiveTypes.Contains(p_Type))
-        {
-            s_Type = p_Type;
-        }
         else
         {
-            Report("Type", $"'{p_ClassName}.{p_FieldName}' has type '{p_Type}', which is not a primitive, class or enum; using it as-is.");
-            s_Type = p_Type;
+            Report("Type", $"'{p_ClassName}.{p_FieldName}' has type '{p_Type}', which is not a primitive, class or enum; using an empty interface.");
+            s_UndeclaredTypes.Add(p_Type);
+            s_Type = InterfaceName(p_Type) + "?";
         }
 
         return p_Array ? $"IList<{s_Type}>" : s_Type;
