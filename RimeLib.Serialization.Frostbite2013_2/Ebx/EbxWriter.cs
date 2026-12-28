@@ -13,9 +13,9 @@ namespace RimeLib.Serialization.Frostbite2013_2.Ebx;
 
 /// <summary>
 /// Writes a Frostbite 2013.2 EBX partition. Type and field descriptors come from
-/// <see cref="EbxLayoutLibrary"/>, so every type written has to have been read in some partition
-/// first; the tables, strings, imports, instances and arrays are laid out the way the game's files
-/// lay them out (see the layout notes in each step).
+/// the partition itself or else <see cref="EbxLayoutLibrary"/>, so every type written has to have
+/// been read in some partition first; the tables, strings, imports, instances and arrays are laid
+/// out the way the game's files lay them out (see the layout notes in each step).
 /// </summary>
 public class EbxWriter
 {
@@ -150,8 +150,9 @@ public class EbxWriter
             var s_Type = m_Types[i];
             s_Meta.Write(s_Type.NameHash);
             s_Meta.Write((uint)s_FieldStarts[i]);
-            s_Meta.Write((byte)s_Type.Fields.Count);
-            s_Meta.Write(s_Type.Alignment);
+            var (s_Count, s_Alignment) = TypeDescriptor.PackCount(s_Type.Fields.Count, s_Type.Alignment);
+            s_Meta.Write(s_Count);
+            s_Meta.Write(s_Alignment);
             s_Meta.Write(s_Type.Flags);
             s_Meta.Write(s_Type.Size);
             s_Meta.Write(s_Type.SecondarySize);
@@ -205,9 +206,12 @@ public class EbxWriter
         return ((MemoryStream)p_Writer.BaseStream).ToArray();
     }
 
-    private static EbxTypeLayout Layout(string p_Key)
+    private bool TryGetLayout(string p_Key, out EbxTypeLayout p_Layout) =>
+        m_Partition.OwnLayouts.TryGetValue(p_Key, out p_Layout!) || EbxLayoutLibrary.TryGet(p_Key, out p_Layout);
+
+    private EbxTypeLayout Layout(string p_Key)
     {
-        if (!EbxLayoutLibrary.TryGet(p_Key, out var s_Layout))
+        if (!TryGetLayout(p_Key, out var s_Layout))
             throw new InvalidOperationException($"No layout known for type '{p_Key}'; read a partition that has it first.");
         return s_Layout;
     }
@@ -442,13 +446,13 @@ public class EbxWriter
         return 0x80000000u | (uint)s_Import;
     }
 
-    private static int EnumValue(string? p_TypeKey, object? p_Value, bool p_InArray)
+    private int EnumValue(string? p_TypeKey, object? p_Value, bool p_InArray)
     {
         if (p_Value == null)
             return 0;
 
         // In arrays the value is stored as is; in fields as the descriptor's value for its name.
-        if (!p_InArray && p_TypeKey != null && EbxLayoutLibrary.TryGet(p_TypeKey, out var s_Enum))
+        if (!p_InArray && p_TypeKey != null && TryGetLayout(p_TypeKey, out var s_Enum))
         {
             var s_Name = p_Value.ToString();
             var s_Field = s_Enum.Fields.FirstOrDefault(p_F => p_F.Name == s_Name);

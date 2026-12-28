@@ -12,6 +12,9 @@ public class TypeDescriptor
 {
     public static int SizeOf => 14 + MemberInfoFlags.SizeOf;
 
+    /// <summary>The most fields (or enum values) a descriptor can count.</summary>
+    public const int MaxFieldCount = 0x1FF;
+
     public string Name
     {
         get
@@ -29,7 +32,7 @@ public class TypeDescriptor
 
     public uint NameHash { get; set; }
     public uint LayoutDescriptor { get; set; } // Field Descriptor Count?
-    public byte FieldCount { get; set; }
+    public ushort FieldCount { get; set; }
     public byte Alignment { get; set; }
     public MemberInfoFlags Flags { get; set; }
 
@@ -44,8 +47,7 @@ public class TypeDescriptor
     {
         NameHash = p_Reader.ReadUInt32();
         LayoutDescriptor = p_Reader.ReadUInt32();
-        FieldCount = (byte)p_Reader.ReadByte();
-        Alignment = (byte)p_Reader.ReadByte();
+        (FieldCount, Alignment) = UnpackCount((byte)p_Reader.ReadByte(), (byte)p_Reader.ReadByte());
         Flags = new MemberInfoFlags();
         RawFlags = p_Reader.ReadUInt16();
         Flags.SetFromFlagBits(RawFlags);
@@ -63,12 +65,25 @@ public class TypeDescriptor
         Flags = new MemberInfoFlags();
     }
 
+    /// <summary>A count above 255, as large enums have, keeps its ninth bit in the top bit of the alignment.</summary>
+    internal static (byte Count, byte Alignment) PackCount(int p_FieldCount, byte p_Alignment)
+    {
+        if (p_FieldCount > MaxFieldCount)
+            throw new NotSupportedException($"A type descriptor can't count {p_FieldCount} fields, at most {MaxFieldCount}.");
+
+        return ((byte)p_FieldCount, (byte)(p_Alignment | (p_FieldCount >> 8) << 7));
+    }
+
+    private static (ushort FieldCount, byte Alignment) UnpackCount(byte p_Count, byte p_Alignment) =>
+        ((ushort)(p_Count | (p_Alignment & 0x80) << 1), (byte)(p_Alignment & 0x7F));
+
     public void Serialize(RimeWriter p_Writer)
     {
         p_Writer.Write(NameHash);
         p_Writer.Write(LayoutDescriptor);
-        p_Writer.Write(FieldCount);
-        p_Writer.Write(Alignment);
+        var (s_Count, s_Alignment) = PackCount(FieldCount, Alignment);
+        p_Writer.Write(s_Count);
+        p_Writer.Write(s_Alignment);
         Flags.Serialize(p_Writer);
         p_Writer.Write(Size);
         p_Writer.Write(SecondarySize);

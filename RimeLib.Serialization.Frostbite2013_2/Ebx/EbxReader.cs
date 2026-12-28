@@ -218,7 +218,7 @@ public class EbxReader : IDisposable
             m_TypeDescriptors.Add(new TypeDescriptor(m_Reader, m_HashedTypeStrings));
 
         // The layouts, so partitions of these types can be written later.
-        EbxLayoutLibrary.Register(m_TypeDescriptors, m_FieldDescriptors);
+        m_Partition.OwnLayouts = EbxLayoutLibrary.Register(m_TypeDescriptors, m_FieldDescriptors);
 
         // Parse instances.
         m_InstanceEntries = new List<InstanceEntry>((int)m_Header.RangeCount);

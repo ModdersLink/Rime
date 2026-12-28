@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.IO;
 using Newtonsoft.Json;
@@ -11,6 +12,10 @@ namespace RimeLib.Serialization.Frostbite2013_2.Ebx;
 public class DatabasePartition : DatabasePartitionBase
 {
     public GUID PrimaryInstanceGuid { get; set; } = GUID.Empty;
+
+    /// <summary>The layouts of the partition's file that differ from those in <see cref="EbxLayoutLibrary"/>.</summary>
+    [JsonIgnore]
+    internal IReadOnlyDictionary<string, EbxTypeLayout> OwnLayouts { get; set; } = FrozenDictionary<string, EbxTypeLayout>.Empty;
 
     [JsonProperty("Instances")]
     public Dictionary<DataContainerId, DataContainerBase> InstanceMap { get; set; } = new();

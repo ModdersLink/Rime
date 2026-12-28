@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
+using System.Collections.Frozen;
 using System.Collections.Generic;
+using System.Linq;
 using RimeLib.Frostbite.Core;
 
 namespace RimeLib.Serialization.Frostbite2013_2.Ebx;
@@ -23,10 +25,15 @@ public class EbxTypeLayout
     public ushort SecondarySize { get; init; }
     public List<EbxFieldLayout> Fields { get; } = new();
 
+    public bool SameAs(EbxTypeLayout p_Other) =>
+        ReferenceEquals(this, p_Other) ||
+        NameHash == p_Other.NameHash && Alignment == p_Other.Alignment && Flags == p_Other.Flags &&
+        Size == p_Other.Size && SecondarySize == p_Other.SecondarySize && Fields.SequenceEqual(p_Other.Fields);
+
     public FieldType Code => (FieldType)((Flags >> 4) & 0x1F);
 }
 
-public class EbxFieldLayout
+public record EbxFieldLayout
 {
     public string Name { get; init; } = "";
     public uint NameHash { get; init; }
@@ -43,6 +50,7 @@ public class EbxFieldLayout
 /// <summary>
 /// Every type layout seen in a parsed partition. The writer takes the layouts of the types it
 /// writes from here, so a partition can be written once a partition with the same types was read.
+/// A game can hold partitions built with older versions of a type: those keep their own layout of it.
 /// </summary>
 public static class EbxLayoutLibrary
 {
@@ -50,8 +58,9 @@ public static class EbxLayoutLibrary
 
     public static bool TryGet(string p_Key, out EbxTypeLayout p_Layout) => m_Layouts.TryGetValue(p_Key, out p_Layout!);
 
-    /// <summary>Records the layouts of a partition's descriptors (the first layout seen for a key wins).</summary>
-    internal static void Register(IReadOnlyList<TypeDescriptor> p_Types, IReadOnlyList<FieldDescriptor> p_Fields)
+    /// <summary>Records the layouts of a partition's descriptors; the first layout seen for a key stays.</summary>
+    /// <returns>The partition's layouts that differ from the recorded ones</returns>
+    internal static IReadOnlyDictionary<string, EbxTypeLayout> Register(IReadOnlyList<TypeDescriptor> p_Types, IReadOnlyList<FieldDescriptor> p_Fields)
     {
         var s_Keys = new string?[p_Types.Count];
 
@@ -98,12 +107,11 @@ public static class EbxLayoutLibrary
                 : null;
         }
 
+        Dictionary<string, EbxTypeLayout>? s_Own = null;
+
         for (var i = 0; i < p_Types.Count; ++i)
         {
             var s_Key = Key(i);
-            if (m_Layouts.ContainsKey(s_Key))
-                continue;
-
             var s_Type = p_Types[i];
             var s_Layout = new EbxTypeLayout
             {
@@ -130,7 +138,10 @@ public static class EbxLayoutLibrary
                 });
             }
 
-            m_Layouts.TryAdd(s_Key, s_Layout);
+            if (!m_Layouts.GetOrAdd(s_Key, s_Layout).SameAs(s_Layout))
+                (s_Own ??= new()).TryAdd(s_Key, s_Layout);
         }
+
+        return s_Own ?? (IReadOnlyDictionary<string, EbxTypeLayout>)FrozenDictionary<string, EbxTypeLayout>.Empty;
     }
 }
