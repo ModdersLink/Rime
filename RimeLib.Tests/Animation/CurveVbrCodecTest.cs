@@ -1,6 +1,12 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using RimeLib.Animation.EA.GenericData;
+using RimeLib.Animation.Frostbite2_0;
 using RimeLib.Animation.Frostbite2_0.EA.Compression.Curve;
 using RimeLib.Animation.Frostbite2_0.EA.Compression.Vbr;
+using Rimelib.Animation.Frostbite2_0.Frostbite;
 using Xunit;
 
 namespace RimeLib.Tests.Animation
@@ -51,12 +57,12 @@ namespace RimeLib.Tests.Animation
             foreach (var s_Time in new ushort[] { 0, 4, 9, 15, 0, 8, 15 })
                 s_Clip.Keys.Add(s_Time);
 
-            // Slots 0..10 are 2 rotations (3 each), 1 vector (3) and 2 scalars; the five animated
-            // ones below and the six constants together have to account for all eleven.
-            foreach (var s_Slot in new ushort[] { 0, 4, 7, 2, 9 })
+            // Slots 0..13 are 2 rotations and 1 vector (4 each, the last one unused) and 2 scalars;
+            // the five animated ones below and the six constants together are all the used ones.
+            foreach (var s_Slot in new ushort[] { 0, 5, 9, 2, 12 })
                 s_Clip.ChannelOffsets.Add(s_Slot);
 
-            foreach (var s_Slot in new ushort[] { 1, 3, 5, 6, 8, 10 })
+            foreach (var s_Slot in new ushort[] { 1, 4, 6, 8, 10, 13 })
                 s_Clip.ConstOffsets.Add(s_Slot);
 
             for (var i = 0; i < 6; i++)
@@ -77,14 +83,13 @@ namespace RimeLib.Tests.Animation
             var s_Decoded = CurveCodec.Decode(s_Clip);
 
             Assert.Equal(2, s_Decoded.Groups.Count);
-            Assert.Equal(11, s_Decoded.SlotCount);
-            Assert.True(s_Decoded.KeyTimesAccounted);
+            Assert.Equal(14, s_Decoded.SlotCount);
 
             // The walk, spelled out: group 1 starts at value 12 and key 4, and its channels are
             // the LAST two of ChannelOffsets. An off-by-one group cursor passes every length
             // check and fails exactly here.
             Assert.Equal(new ushort[] { 0, 8, 15 }, s_Decoded.Groups[1].KeyTimes);
-            Assert.Equal(new[] { 2, 9 }, s_Decoded.Groups[1].ChannelSlots);
+            Assert.Equal(new[] { 2, 12 }, s_Decoded.Groups[1].ChannelSlots);
             Assert.Equal(12 * 1.25f, s_Decoded.Groups[1].Values[0][0]);
             Assert.Equal(13 * 1.25f, s_Decoded.Groups[1].Values[0][1]);
             Assert.Equal(17 * 1.25f, s_Decoded.Groups[1].Values[2][1]);
@@ -95,6 +100,44 @@ namespace RimeLib.Tests.Animation
             Assert.Equal(s_Clip.Values.Count, s_Values.Length);
             Assert.Equal(s_Clip.Values, s_Values);
             Assert.Equal(s_Clip.Consts, s_Consts);
+        }
+
+
+        [Fact]
+        public void CurveKeysBlockStartsAtAMultipleOfEight()
+        {
+            var s_Clip = MakeCurve();
+
+            s_Clip.KeysBlocks.Clear();
+            s_Clip.KeysBlocks.Add(new ant.CurveAnimationAsset__KeysBlock { NumChannelGroups = 1, KeysCount = 4 });
+            s_Clip.KeysBlocks.Add(new ant.CurveAnimationAsset__KeysBlock { NumChannelGroups = 1, KeysCount = 3 });
+            s_Clip.Keys = new List<ushort> { 0, 4, 9, 15, 0, 0, 0, 0, 0, 8, 15 };
+
+            var s_Decoded = CurveCodec.Decode(s_Clip);
+
+            Assert.Equal(new ushort[] { 0, 4, 9, 15 }, s_Decoded.Groups[0].KeyTimes);
+            Assert.Equal(new ushort[] { 0, 8, 15 }, s_Decoded.Groups[1].KeyTimes);
+        }
+
+
+        [Fact]
+        public void CurveIsASplineAndAConstantWinsOverIt()
+        {
+            var s_Clip = new ant.CurveAnimationAsset { EndFrame = 20, NumVectors = 1 };
+
+            s_Clip.KeysBlocks.Add(new ant.CurveAnimationAsset__KeysBlock { NumChannelGroups = 1, KeysCount = 3 });
+            s_Clip.ChannelGroups.Add(new ant.CurveAnimationAsset__ChannelGroup { NumKeys = 3, NumChannels = 2 });
+            s_Clip.Keys = new List<ushort> { 0, 10, 20 };
+            s_Clip.ChannelOffsets = new List<ushort> { 0, 1 };
+            s_Clip.Values = new List<float> { 0, 7, 1, 8, 0, 9 };
+            s_Clip.ConstOffsets = new List<ushort> { 1, 2 };
+            s_Clip.Consts = new List<float> { 2, 3 };
+
+            var (s_Times, s_Values, _, _) = ClipSampler.Keys(s_Clip);
+
+            Assert.Equal(21, s_Times.Length);
+            Assert.Equal(new Vector4(0.625f, 2, 3, 0), s_Values[5][0]);
+            Assert.Equal(new Vector4(1, 2, 3, 0), s_Values[10][0]);
         }
 
 
@@ -130,7 +173,7 @@ namespace RimeLib.Tests.Animation
 
             s_Decoded.Groups[0].Values = new[] { new[] { 1.0f, 2.0f, 3.0f } };
 
-            Assert.Throws<System.InvalidOperationException>(
+            Assert.Throws<InvalidOperationException>(
                 () => CurveCodec.EncodeValues(s_Clip, s_Decoded));
         }
 
@@ -168,8 +211,8 @@ namespace RimeLib.Tests.Animation
 
             s_Clip.FrameBlockSizes.Add(6);
 
-            // 3 key-time + 9 constant index + 5 chan map + 2 + 1 + (4+3+1)*4 descriptor + 6 block.
-            var s_Length = 3 + 9 + 5 + 2 + 1 + 8 * 4 + 6;
+            // 3 key-time + 9 constant index + 5 chan map + (4+3+1)*4 bit counts + 2 + 1 + 6 block.
+            var s_Length = 3 + 9 + 5 + 8 * 4 + 2 + 1 + 6;
 
             for (var i = 0; i < s_Length; i++)
                 s_Clip.Data.Add((byte)(200 + i));
@@ -194,8 +237,9 @@ namespace RimeLib.Tests.Animation
             Assert.Equal(3, s_Sections.ConstIndices);
             Assert.Equal(9, s_Sections.ConstIndexCount);
             Assert.Equal(8, s_Sections.AnimatedComponents);
-            Assert.Equal(3 + 9 + 5 + 2 + 1, s_Sections.Descriptors);
-            Assert.Equal(3 + 9 + 5 + 2 + 1 + 32, s_Sections.Blocks);
+            Assert.Equal(3 + 9 + 5, s_Sections.BitCounts);
+            Assert.Equal(3 + 9 + 5 + 32, s_Sections.VectorOffsets);
+            Assert.Equal(3 + 9 + 5 + 32 + 2 + 1, s_Sections.Blocks);
         }
 
 
@@ -205,7 +249,7 @@ namespace RimeLib.Tests.Animation
             var s_Clip = MakeVbr();
             s_Clip.Data.Add(0);
 
-            Assert.Throws<System.InvalidOperationException>(() => VbrCodec.Split(s_Clip));
+            Assert.Throws<InvalidOperationException>(() => VbrCodec.Split(s_Clip));
         }
 
 
@@ -266,11 +310,106 @@ namespace RimeLib.Tests.Animation
             Assert.Equal(1, s_Moved);
             Assert.Equal(2, s_Data[3 + 5]);
 
-            // And the frame blocks -- which this codec does NOT decode -- came through untouched.
+            // And the frame blocks came through untouched.
             var s_Sections = VbrCodec.Split(s_Clip);
 
             for (var i = s_Sections.Blocks; i < s_Data.Length; i++)
                 Assert.Equal(s_Clip.Data[i], s_Data[i]);
+        }
+
+
+        /// <summary>A constant rotation and a float with two coefficients, packed by hand.</summary>
+        [Fact]
+        public void VbrBlockDecodesFromItsBits()
+        {
+            var s_Clip = new ant.VbrAnimationAsset
+            {
+                EndFrame = 7,
+                QuatMin = -1,
+                QuatMax = 1,
+                FloatMax = 10,
+                Dct = 4,
+                FloatCount = 1,
+                ConstQuaternionCount = 1,
+                NumKeys = 8,
+                ConstChanMapSize = 3,
+                ConstPaletteSize = 2,
+                Flags = (ushort)(VbrFlags.NoKeyTimes | VbrFlags.FastBitDecoder),
+                ConstantPalette = new List<float> { 0.5f, 1 },
+                FrameBlockSizes = new List<ushort> { 5 },
+                Data = new List<byte> { 0, 0, 0, 1, 0, 1, 1, 0x34, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0x05, 0xC7 },
+            };
+
+            var (_, s_Values, s_Rotations, _) = ClipSampler.Keys(s_Clip);
+
+            Assert.Equal(1, s_Rotations);
+
+            // The coefficients are 12 and -5.
+            var s_First = 12 * (256 * 0.2f * 4 * MathF.Log(2) + 1) * 4 / 32768;
+            var s_Second = -5 * (256 * 0.2f * 4 * MathF.Log(3) + 1) * 4 / 32768;
+
+            for (var i = 0; i < 8; i++)
+            {
+                var s_Value = 0.5f + s_First * 0.125f + s_Second * 0.25f * MathF.Cos((i + 0.5f) * MathF.PI / 8);
+
+                Assert.Equal(new Vector4(0, 0, 0, 1), s_Values[i][0]);
+                Assert.Equal(10 * s_Value, s_Values[i][1].X, 4);
+            }
+        }
+
+
+        [Theory]
+        [InlineData(3, false)]
+        [InlineData(8, false)]
+        [InlineData(300, true)]
+        public void VbrKeysSurviveTheWriter(int p_Keys, bool p_HasGaps)
+        {
+            var s_Times = Enumerable.Range(0, p_Keys).Select(i => (float)(p_HasGaps && i > 270 ? i + 400 : i)).ToArray();
+            var s_Values = s_Times.Select(p_Time => new[]
+            {
+                Quaternion.CreateFromYawPitchRoll(p_Time * 0.05f, 0.3f, 0).AsVector4(),
+                new Vector4(1, 2, 3, 0),
+                new Vector4(MathF.Sin(p_Time * 0.2f), p_Time * 0.01f, -2, 0),
+                new Vector4(MathF.Cos(p_Time * 0.1f) * 40, 0, 0, 0),
+            }).ToArray();
+
+            var s_Clip = new ant.VbrAnimationAsset();
+            ClipWriter.Write(s_Clip, s_Times, s_Values, 1, 2);
+
+            var (s_Read, s_Back, s_Rotations, s_Vectors) = ClipSampler.Keys(s_Clip);
+
+            Assert.Equal((s_Times.Last(), 1, 2), (s_Clip.EndFrame, s_Rotations, s_Vectors));
+            Assert.Equal(s_Times, s_Read);
+
+            for (var i = 0; i < p_Keys; i++)
+            {
+                Assert.True(Vector4.Distance(s_Values[i][0], s_Back[i][0]) < 0.003f, $"rotation of key {i}");
+                Assert.True(Vector4.Distance(s_Values[i][1], s_Back[i][1]) < 1e-5f, $"constant vector of key {i}");
+                Assert.True(Vector4.Distance(s_Values[i][2], s_Back[i][2]) < 0.01f, $"vector of key {i}");
+                Assert.True(Vector4.Distance(s_Values[i][3], s_Back[i][3]) < 0.05f, $"float of key {i}");
+            }
+        }
+
+
+        [Fact]
+        public void AClipKeepsItsFieldsThroughItsRecord()
+        {
+            var s_Layouts = AntLayouts.Create();
+            var s_Record = Instance.Create(s_Layouts["VbrAnimationAsset"]);
+            s_Record["__base"] = Instance.Create(s_Layouts["AnimationAsset"]);
+
+            var s_Clip = MakeVbr();
+            s_Clip.EndFrame = 7;
+            s_Clip.Additive = true;
+            ClipRecord.Write(s_Clip, s_Record);
+
+            var s_Back = ClipRecord.Read(s_Record) as ant.VbrAnimationAsset;
+
+            Assert.NotNull(s_Back);
+            Assert.True(s_Back.Additive);
+            Assert.Equal((s_Clip.EndFrame, s_Clip.QuatMin, s_Clip.NumKeys), (s_Back.EndFrame, s_Back.QuatMin, s_Back.NumKeys));
+            Assert.Equal(s_Clip.Data, s_Back.Data);
+            Assert.Equal(s_Clip.FrameBlockSizes, s_Back.FrameBlockSizes);
         }
     }
 }

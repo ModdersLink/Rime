@@ -1,4 +1,5 @@
-﻿using CommandLine;
+using CommandLine;
+using Rime.Serialization.Types;
 using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
@@ -14,7 +15,6 @@ using System.Collections.Generic;
 using System;
 using System.Linq;
 using System.Threading.Tasks;
-using Rime.Serialization.Types;
 using System.IO;
 using RimeLib.Ant.Frostbite2_0.Frostbite;
 using RimeLib.Animation.EA.Readers;

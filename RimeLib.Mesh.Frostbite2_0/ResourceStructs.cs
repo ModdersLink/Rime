@@ -5,6 +5,7 @@ using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Mesh.Frostbite2_0.Frostbite;
+using RimeLib.Mesh.Sets;
 
 namespace RimeLib.Mesh.Frostbite2_0;
 

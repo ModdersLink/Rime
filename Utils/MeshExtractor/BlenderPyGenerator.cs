@@ -1,4 +1,4 @@
-﻿using Rime.Serialization.Types;
+using Rime.Serialization.Types;
 using RimeLib.Content.Mounting;
 using RimeLib.IO;
 using RimeLib.Math;

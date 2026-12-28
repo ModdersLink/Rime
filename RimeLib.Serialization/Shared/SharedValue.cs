@@ -36,14 +36,20 @@ public static class SharedValue
     public static CtrRef<TGame> ToRef<TGame>(ICtrRef<object> p_Ref) where TGame : DataContainerBase => p_Ref as CtrRef<TGame>
         ?? new CtrRef<TGame>(p_Ref.PartitionGuid, p_Ref.InstanceId);
 
-    /// <summary>Replaces the contents of a game's list.</summary>
-    public static void Assign<TGame, TShared>(IList<TGame> p_List, IEnumerable<TShared> p_Values, Func<TShared, TGame> p_ToGame)
+    /// <summary>
+    /// A list as the game's own type of it: a new one, unless it already is that. The list a property had stays as it is,
+    /// since a copy of the object can share it.
+    /// </summary>
+    public static TList ToList<TList, TGame, TShared>(IEnumerable<TShared> p_Values, Func<TShared, TGame> p_ToGame) where TList : class, IList<TGame>, new()
     {
-        var s_Values = p_Values.Select(p_ToGame).ToList();
-        p_List.Clear();
+        if (p_Values is TList s_Own)
+            return s_Own;
 
-        foreach (var s_Value in s_Values)
-            p_List.Add(s_Value);
+        var s_List = new TList();
+        foreach (var s_Value in p_Values)
+            s_List.Add(p_ToGame(s_Value));
+
+        return s_List;
     }
 
     public static Exception WrongType(string p_Property, object? p_Value) =>

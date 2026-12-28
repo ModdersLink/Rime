@@ -46,7 +46,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 return false;
             }
 
-            var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(s_SbContext.EngineType);
+            var s_Converter = s_SbContext.Partitions.Reader;
 
             try
             {

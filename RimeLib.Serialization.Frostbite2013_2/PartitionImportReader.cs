@@ -1,0 +1,11 @@
+using RimeLib.Content.Mounting;
+using RimeLib.Frostbite;
+
+namespace RimeLib.Serialization.Frostbite2013_2;
+
+public class PartitionImportReader : Frostbite2_0.PartitionImportReader
+{
+    public override EngineType[] GetSupportedEngines() => [EngineType.Frostbite2013_2];
+
+    public override VehicleMenu? ReadVehicleMenu(IObjectVariant p_Variant) => null;
+}

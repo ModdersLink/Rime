@@ -54,7 +54,7 @@ public abstract class HeightfieldTreeBase : RasterTree
     /// The sizes of a node's min/max stack (two values per sample, each level half the side of the
     /// one before) and occluder grid stack (one value per grid point), from their depths.
     /// </summary>
-    protected void ComputeStackSizes()
+    public void ComputeStackSizes()
     {
         MinMaxStackSize = 0;
         for (var i = 0; i < MinMaxStackDepth; ++i)

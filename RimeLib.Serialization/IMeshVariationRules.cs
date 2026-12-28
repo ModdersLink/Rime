@@ -33,9 +33,6 @@ public interface IMeshVariationRules : IEngineInterface
     /// <summary>Whether a bundle whose database would have no entries ships none.</summary>
     bool OmitsEmptyDatabase => false;
 
-    /// <summary>What each material of an entry draws with: its material variation if it has one, else the material.</summary>
-    IEnumerable<CtrRefBase> GetDrawnMaterials(object p_Entry);
-
     /// <summary>The name hash a variation is looked up by, or null when the instance is not a variation.</summary>
     uint? GetVariationHash(DataContainerBase p_Instance);
 
@@ -78,4 +75,11 @@ public interface IMeshVariationRules : IEngineInterface
 
     /// <summary>Whether a mesh used with a variation also gets its plain entry (Frostbite 2013.2), or only when used plainly.</summary>
     bool PlainEntryWithVariations { get; }
+
+    /// <summary>
+    /// A mesh's plain entry (no object variation) as the engine's pipeline makes it when no database in the game has
+    /// one: each of the mesh's materials, without a material variation, with its own shader instance's textures
+    /// as the engine builds them. Null when the engine's entries aren't modelled.
+    /// </summary>
+    object? CreatePlainEntry(DataContainerBase p_Mesh) => null;
 }

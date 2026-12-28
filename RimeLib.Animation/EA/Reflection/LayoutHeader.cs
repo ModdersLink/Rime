@@ -37,7 +37,7 @@ namespace RimeLib.Animation.EA.Reflection
 
 
 
-        public EntryHeader? FieldById(int p_Id) => (p_Id < MinSlot || p_Id > MaxSlot) ? null : Fields.Where(x => x.Id == p_Id).First();
+        public EntryHeader? FieldById(int p_Id) => (p_Id < MinSlot || p_Id > MaxSlot) ? null : Fields[p_Id - MinSlot];
 
         public LayoutHeader()
         {

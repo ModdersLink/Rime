@@ -175,6 +175,30 @@ namespace RimeLib.Cmd
             }
         }
 
+        /// <summary>The line that runs a command as it is, without the optional arguments at its end that have their defaults.</summary>
+        public static string Format(Command p_Command)
+        {
+            var s_Defaults = Activator.CreateInstance(p_Command.GetType());
+            var s_Arguments = GetCommandArguments(p_Command.GetType()).ToList();
+            while (s_Arguments.Count > 0 && s_Arguments[^1] is var (s_Last, s_Attribute) && s_Attribute.Optional && Equals(s_Last.GetValue(p_Command), s_Last.GetValue(s_Defaults)))
+                s_Arguments.RemoveAt(s_Arguments.Count - 1);
+
+            return string.Join(' ', s_Arguments.Select(p_A => FormatArgument(p_A.Item1.GetValue(p_Command))).Prepend(GetCommandName(p_Command.GetType())));
+        }
+
+        private static string FormatArgument(object? p_Value)
+        {
+            var s_Text = p_Value switch
+            {
+                bool s_Bool => s_Bool ? "true" : "false",
+                // A separator before the closing quote would escape it.
+                DirectoryInfo s_Directory => Path.TrimEndingDirectorySeparator(s_Directory.ToString()),
+                _ => Convert.ToString(p_Value, CultureInfo.InvariantCulture) ?? "",
+            };
+            s_Text = s_Text.Replace("\"", "\\\"");
+            return s_Text.Length == 0 || s_Text.Contains(' ') ? $"\"{s_Text}\"" : s_Text;
+        }
+
         public static bool IsPropertySupported(PropertyInfo p_Property)
         {
             if (p_Property.PropertyType.IsArray)

@@ -1,7 +1,7 @@
 using System.Linq;
+using Rime.Serialization.Types;
 using RimeLib.Frostbite;
 using RimeLib.Serialization.Conversion;
-using Rime.Serialization.Types;
 
 namespace RimeLib.Serialization.Frostbite2013_2;
 

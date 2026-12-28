@@ -14,7 +14,7 @@ namespace RimeLib.Texture.Frostbite2013_2;
 /// </summary>
 public class TextureCodec : TextureHeaderCodec
 {
-    private static readonly Dictionary<TextureFormat, TexturePixelFormat> s_ToImage = new()
+    internal static readonly Dictionary<TextureFormat, TexturePixelFormat> s_ToImage = new()
     {
         [TextureFormat.TextureFormat_DXT1] = TexturePixelFormat.Dxt1,
         [TextureFormat.TextureFormat_DXT1A] = TexturePixelFormat.Dxt1A,
@@ -85,10 +85,14 @@ public class TextureCodec : TextureHeaderCodec
     {
         var s_Header = Read(p_Header);
         return new Fields(
-            (TextureKind)s_Header.Type, s_ToImage[s_Header.Format], (uint)s_Header.Flags,
+            (TextureKind)s_Header.Type, Format(s_Header.Format), (uint)s_Header.Flags,
             s_Header.Width, s_Header.Height, s_Header.Depth, s_Header.SliceCount, s_Header.MipmapCount, s_Header.MipmapBaseIndex,
             s_Header.StreamingChunkId, s_Header.MipmapSizes, s_Header.MipmapChainSize, s_Header.ResourceNameHash, s_Header.TextureGroup);
     }
+
+    private static TexturePixelFormat Format(TextureFormat p_Format) => s_ToImage.TryGetValue(p_Format, out var s_Format)
+        ? s_Format
+        : throw new InvalidDataException($"A texture header of format {p_Format}, which has no {nameof(TexturePixelFormat)}.");
 
     protected override byte[] WriteHeader(Fields p_Fields, byte[]? p_Template)
     {

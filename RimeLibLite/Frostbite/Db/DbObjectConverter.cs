@@ -244,10 +244,10 @@ namespace RimeLib.Frostbite.Db
             return s_DbObject.Serialize(out p_Data);
         }
 
-        private static void EnsureElementType(DbObjectElement p_Element, params DbObjectType[] p_ExpectedTypes)
+        private static void EnsureElementType(DbObjectElement p_Element, params ReadOnlySpan<DbObjectType> p_ExpectedTypes)
         {
-            if (Array.IndexOf(p_ExpectedTypes, p_Element.Type) == -1)
-                throw new Exception($"Tried deserializing DbObject element of type '{p_Element.Type}' when we were expecting '{string.Join(", ", p_ExpectedTypes)}'.");
+            if (!p_ExpectedTypes.Contains(p_Element.Type))
+                throw new Exception($"Tried deserializing DbObject element of type '{p_Element.Type}' when we were expecting '{string.Join(", ", p_ExpectedTypes.ToArray())}'.");
         }
 
         private static object? ConvertField(DbObjectElement p_Element, Type s_FieldType, bool p_IsNullable)

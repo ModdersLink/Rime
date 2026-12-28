@@ -70,6 +70,10 @@ namespace RimeLib.Terrain.Frostbite2_0.Frostbite.VisualTerrain
 
         int InstanceSizeBytes => (BillboardingGpuAccelleration ? 0x8 : 0x18) + (InstanceNormalEnable ? 8 : 0) + (InstanceColorEnable ? 8 : 0);
 
+        public MeshScatteringType()
+        {
+        }
+
         public MeshScatteringType(RimeReader p_Reader)
         {
             Deserialize(p_Reader);

@@ -2,7 +2,13 @@
 
 namespace RimeLib.Serialization;
 
-public class RefArray<T> : List<CtrRef<T>>
+/// <summary>An array of references, of whatever type they are to.</summary>
+public interface IRefArray
+{
+    void AddRef(CtrRefBase p_Ref);
+}
+
+public class RefArray<T> : List<CtrRef<T>>, IRefArray
     where T : DataContainerBase
 {
     public void AddRef(CtrRefBase p_Ref)

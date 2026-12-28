@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Newtonsoft.Json.Linq;
 using RimeLib.Animation;
+using RimeLib.Animation.Frostbite2_0.EA.Compression.Vbr;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.IO;
@@ -44,6 +46,9 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
                 };
             }
 
+            if (s_Clips.Any(p_Clip => p_Clip["keys"] != null))
+                return Rewrite(s_Data, s_Bank, s_Clips, p_Partition);
+
             var s_Result = AntBankPatcher.Patch(s_Data, s_Bank, s_Clips, p_Log);
             if (s_Result == null)
                 return new AnimationBankReport { Message = $"{p_Partition}: no edit applied." };
@@ -72,6 +77,38 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
                           + $"{s_Verify.EditsChecked} edit(s) landed (max error "
                           + $"{s_Verify.MaxEditError:G6}), {s_Verify.ClipsUnchanged}/"
                           + $"{s_Verify.ClipsCompared} untouched clip(s) byte-identical",
+            };
+        }
+
+        /// <summary>Writes the bank again with new keys, so that the clips can change their size, and reads it back.</summary>
+        private static AnimationBankReport Rewrite(byte[] p_Data, AssetBank p_Bank, JArray p_Clips, string p_Partition)
+        {
+            if (p_Clips.Any(p_Clip => p_Clip["keys"] == null))
+                return new AnimationBankReport { Message = "An edit file has either 'keys' for all of its clips or for none." };
+
+            byte[] s_Written;
+
+            try
+            {
+                s_Written = AntBankRewriter.Write(p_Data, p_Bank, p_Clips);
+            }
+            catch (Exception s_Ex) when (s_Ex is InvalidDataException or NotSupportedException)
+            {
+                return new AnimationBankReport { Message = $"{p_Partition}: {s_Ex.Message}" };
+            }
+
+            var s_Objects = AntBankFile.Load(s_Written).Objects.Count;
+            var s_Warnings = string.Concat(p_Clips.Select(p_Clip => (int)p_Clip["index"]!)
+                .Where(p_Index => p_Bank.Objects[p_Index] is ant.VbrAnimationAsset s_Vbr && VbrEncoder.GameVectorError(s_Vbr) > 0.001f)
+                .Select(p_Index => $"Clip {p_Index}: its vectors have a wide range, so the game places them wrong by up to "
+                    + $"{VbrEncoder.GameVectorError((ant.VbrAnimationAsset)p_Bank.Objects[p_Index]):F4} m.\n"));
+
+            return new AnimationBankReport
+            {
+                Bank = s_Written,
+                Succeeded = s_Objects == p_Bank.Objects.Count,
+                Report = new { partition = p_Partition, blobLength = s_Written.Length, oldBlobLength = p_Data.Length, clipsEdited = p_Clips.Count, objects = s_Objects },
+                Message = s_Warnings + $"{p_Partition}: wrote {p_Clips.Count} clip(s) and {s_Objects} object(s), {p_Data.Length} -> {s_Written.Length} bytes",
             };
         }
 

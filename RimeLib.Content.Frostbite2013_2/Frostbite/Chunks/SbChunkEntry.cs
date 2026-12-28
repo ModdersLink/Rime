@@ -57,6 +57,13 @@ class SbChunkEntry : ChunkEntry
         return s_Reader;
     }
 
+    public override RimeReader GetStoredReader()
+    {
+        var s_Reader = new RimeReader(File.Open((InPatch ? ContainedSuperbundle.PatchPath : ContainedSuperbundle.Path) + ".sb", FileMode.Open, FileAccess.Read, FileShare.Read));
+        s_Reader.Seek(Offset, SeekOrigin.Begin);
+        return new LimitedRimeReader(s_Reader, Size);
+    }
+
     public override long GetSize()
     {
         if (!Compressed)

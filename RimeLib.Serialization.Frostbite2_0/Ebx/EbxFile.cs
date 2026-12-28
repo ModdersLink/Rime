@@ -5,6 +5,7 @@ using RimeLib.Content.Mounting;
 using RimeLib.Frostbite.Core;
 using RimeLib.IO;
 using RimeLib.IO.Conversion;
+using RimeLib.Serialization.Ebx;
 
 namespace RimeLib.Serialization.Frostbite2_0.Ebx;
 
@@ -29,16 +30,6 @@ public static class EbxFile
 
     public static RimeReader Open(RimeReader p_Source) =>
         TryOpen(p_Source) ?? throw new InvalidDataException("The supplied file has an invalid magic header.");
-
-    /// <summary>The whole file in memory: parsing makes many small reads and seeks, each expensive through a variant's own reader.</summary>
-    public static RimeReader Load(IObjectVariant p_Variant)
-    {
-        var s_Bytes = new MemoryStream();
-        using (var s_Source = p_Variant.GetReader())
-            s_Source.CopyTo(s_Bytes);
-        s_Bytes.Position = 0;
-        return new RimeReader(s_Bytes);
-    }
 
     public static Dictionary<uint, string> ReadTypeStrings(RimeReader p_Reader, StreamingPartitionHeader p_Header)
     {
@@ -97,17 +88,22 @@ public static class EbxFile
     {
         // Mounting calls this once per partition: the source's file handle must not outlive the call.
         using var s_Source = p_Variant.GetReader();
-        return new StreamingPartitionHeader(Open(s_Source)).PartitionGuid;
+        return ReadPartitionGuid(s_Source);
     }
 
-    /// <summary>The type name of the partition's primary instance, without parsing any instance.</summary>
-    public static string? ReadPrimaryTypeName(IObjectVariant p_Variant)
+    /// <summary>The GUID of the partition the reader is at, which stays open.</summary>
+    public static GUID ReadPartitionGuid(RimeReader p_Source) => new StreamingPartitionHeader(Open(p_Source)).PartitionGuid;
+
+    public static string? ReadPrimaryTypeName(IObjectVariant p_Variant) => ReadIdentity(p_Variant).PrimaryType;
+
+    /// <summary>The partition's GUID and the type name of its primary instance, without parsing any instance.</summary>
+    public static (GUID Partition, string? PrimaryType) ReadIdentity(IObjectVariant p_Variant)
     {
         using var s_Source = p_Variant.GetReader();
         var s_Reader = Open(s_Source);
         var s_Header = new StreamingPartitionHeader(s_Reader);
         if (s_Header.RangeCount == 0)
-            return null;
+            return (s_Header.PartitionGuid, null);
 
         s_Reader.Align(16);
         s_Reader.Seek(s_Header.ImportCount * ImportEntry.SizeOf, SeekOrigin.Current);
@@ -115,7 +111,7 @@ public static class EbxFile
         var s_Ranges = ReadRanges(s_Reader, s_Header);
 
         if (s_Header.Format != EbxFormat.Frostbite2_0)
-            return s_Types[s_Ranges[0].TypeDescriptorIndex].Name;
+            return (s_Header.PartitionGuid, s_Types[s_Ranges[0].TypeDescriptorIndex].Name);
 
         // The instance GUIDs, until the header's primary one.
         s_Reader.Seek(s_Header.MetaSize + s_Header.StringTableSize, SeekOrigin.Begin);
@@ -125,11 +121,23 @@ public static class EbxFile
             for (var i = 0; i < s_Range.Count; ++i)
             {
                 if (new GUID(s_Reader).Equals(s_Header.PrimaryInstanceGuid))
-                    return s_Type.Name;
+                    return (s_Header.PartitionGuid, s_Type.Name);
                 s_Reader.Seek(s_Type.Size, SeekOrigin.Current);
             }
         }
 
-        return null;
+        return (s_Header.PartitionGuid, null);
+    }
+
+    /// <summary>The type names of the instance ranges, the classes the game makes when it loads the file, from the metadata alone.</summary>
+    public static IEnumerable<string?> ReadInstanceTypeNames(byte[] p_Ebx)
+    {
+        using var s_Source = new RimeReader(new MemoryStream(p_Ebx));
+        var s_Reader = Open(s_Source);
+        var s_Header = new StreamingPartitionHeader(s_Reader);
+        s_Reader.Align(16);
+        s_Reader.Seek(s_Header.ImportCount * ImportEntry.SizeOf, SeekOrigin.Current);
+        var (s_Types, _) = ReadDescriptors(s_Reader, s_Header);
+        return ReadRanges(s_Reader, s_Header).ConvertAll(p_Range => s_Types[p_Range.TypeDescriptorIndex].Name);
     }
 }

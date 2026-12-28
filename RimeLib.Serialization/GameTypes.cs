@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Concurrent;
+using System.Linq;
 using System.Reflection;
 using RimeLib.Frostbite;
+using RimeLib.Frostbite.Core;
 using RimeLib.Utils;
 
 namespace RimeLib.Serialization;
@@ -14,6 +16,7 @@ public static class GameTypes
 {
     private static readonly ConcurrentDictionary<Assembly, GeneratedTypeResolver> s_Resolvers = new();
     private static readonly ConcurrentDictionary<EngineType, GeneratedTypeResolver> s_Defaults = new();
+    private static readonly ConcurrentDictionary<Type, PropertyInfo[]> s_Filled = new();
 
     /// <summary>The game whose types are used when nobody says which game of the engine it is, or none.</summary>
     public static string? DefaultGame(EngineType p_Engine) => p_Engine switch
@@ -37,4 +40,53 @@ public static class GameTypes
 
     /// <summary>A new instance or struct of the game's class that <typeparamref name="T"/> is the shared interface of.</summary>
     public static T Create<T>(this IContainerTypeResolver p_Types) where T : class => (T)Activator.CreateInstance(p_Types.GetType(typeof(T).Name[1..]))!;
+
+    /// <summary>A new instance or struct, with the game's values, and its fields set by <paramref name="p_Fill"/>.</summary>
+    public static T Create<T>(this IContainerTypeResolver p_Types, Action<T> p_Fill) where T : class
+    {
+        var s_New = p_Types.Create<T>();
+        p_Fill(s_New);
+        return s_New;
+    }
+
+    /// <summary>
+    /// A number of a binary format as the game's own enum. Games of one engine can number an enum differently, and the
+    /// engine's enum names only the values they agree on.
+    /// </summary>
+    public static Enum InGame(this IContainerTypeResolver p_Types, Enum p_Value) =>
+        (Enum)Enum.ToObject(p_Types.GetType(p_Value.GetType().Name), Convert.ToInt64(p_Value));
+
+    /// <summary>
+    /// A new instance or struct with every number zero and everything else empty, not the values the game gives a new one:
+    /// for code that says itself what an object holds.
+    /// </summary>
+    public static T CreateEmpty<T>(this IContainerTypeResolver p_Types) where T : class => (T)CreateEmpty(p_Types.GetType(typeof(T).Name[1..]));
+
+    /// <summary>An empty instance or struct with its fields set by <paramref name="p_Fill"/>.</summary>
+    public static T CreateEmpty<T>(this IContainerTypeResolver p_Types, Action<T> p_Fill) where T : class
+    {
+        var s_New = p_Types.CreateEmpty<T>();
+        p_Fill(s_New);
+        return s_New;
+    }
+
+    /// <inheritdoc cref="CreateEmpty{T}(IContainerTypeResolver)"/>
+    public static object CreateEmpty(Type p_Type)
+    {
+        var s_New = Activator.CreateInstance(p_Type)!;
+        foreach (var s_Field in s_Filled.GetOrAdd(p_Type, FieldsWithDefaults))
+            s_Field.SetValue(s_New, Empty(s_Field.PropertyType));
+
+        return s_New;
+    }
+
+    private static PropertyInfo[] FieldsWithDefaults(Type p_Type)
+    {
+        var s_New = Activator.CreateInstance(p_Type)!;
+        return ValueCloner.Fields(p_Type).Where(p_F => !ValueCloner.ValueEquals(p_F.GetValue(s_New), Empty(p_F.PropertyType))).ToArray();
+    }
+
+    private static object? Empty(Type p_Type) =>
+        p_Type == typeof(string) ? "" : p_Type.IsAssignableTo(typeof(EbxSerializable)) ? CreateEmpty(p_Type)
+        : p_Type == typeof(GUID) ? GUID.Empty : Activator.CreateInstance(p_Type);
 }

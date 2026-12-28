@@ -110,31 +110,30 @@ public class MeshVariationRules : IMeshVariationRules
 
     public virtual bool OmitsEmptyDatabase => false;
 
+    public virtual object? CreatePlainEntry(DataContainerBase p_Mesh) => null;
+
     public virtual bool UsesMeshesUnvaried(DataContainerBase p_Instance) => p_Instance is IEmitterTemplateData;
 
-    public IEnumerable<(CtrRefBase Placed, uint VariationHash)> GetPlacements(DataContainerBase p_Instance, System.Func<CtrRefBase, DataContainerBase?> p_Resolve)
+    public IEnumerable<(CtrRefBase Placed, uint VariationHash)> GetPlacements(DataContainerBase p_Instance, System.Func<CtrRefBase, DataContainerBase?> p_Resolve) => p_Instance switch
     {
-        switch (p_Instance)
+        IStaticModelGroupEntityData s_Group => GetMembers(s_Group),
+        // A reference object places its blueprint's meshes with its variation, or plainly.
+        IReferenceObjectData s_Reference when !s_Reference.Blueprint.IsNull() =>
+            [((CtrRefBase)s_Reference.Blueprint, (p_Resolve((CtrRefBase)s_Reference.ObjectVariation) as IObjectVariation)?.NameHash ?? 0u)],
+        IBlueprintAndVariationPair s_Pair when !s_Pair.BaseAsset.IsNull() =>
+            [((CtrRefBase)s_Pair.BaseAsset, (p_Resolve((CtrRefBase)s_Pair.Variation) as IObjectVariation)?.NameHash ?? 0u)],
+        _ => [],
+    };
+
+    private IEnumerable<(CtrRefBase Placed, uint VariationHash)> GetMembers(IStaticModelGroupEntityData p_Group)
+    {
+        foreach (var s_Member in p_Group.MemberDatas)
         {
-            case IStaticModelGroupEntityData s_Group:
-                foreach (var s_Member in s_Group.MemberDatas)
-                {
-                    var s_Hashes = Enumerable.Range(0, (int)s_Member.InstanceCount)
-                        .Select(i => i < s_Member.InstanceObjectVariation.Count ? s_Member.InstanceObjectVariation[i] : 0u).Distinct().ToList();
-                    foreach (var s_Placed in new[] { GetPlacedMesh(s_Member), (CtrRefBase)s_Member.MemberType }.Where(p_R => !p_R.IsNull()))
-                    foreach (var s_Hash in s_Hashes)
-                        yield return (s_Placed, s_Hash);
-                }
-                break;
-
-            // A reference object places its blueprint's meshes with its variation, or plainly.
-            case IReferenceObjectData s_Reference when !s_Reference.Blueprint.IsNull():
-                yield return ((CtrRefBase)s_Reference.Blueprint, p_Resolve((CtrRefBase)s_Reference.ObjectVariation) is IObjectVariation s_ReferenceVariation ? s_ReferenceVariation.NameHash : 0u);
-                break;
-
-            case IBlueprintAndVariationPair s_Pair when !s_Pair.BaseAsset.IsNull():
-                yield return ((CtrRefBase)s_Pair.BaseAsset, p_Resolve((CtrRefBase)s_Pair.Variation) is IObjectVariation s_Variation ? s_Variation.NameHash : 0u);
-                break;
+            var s_Hashes = Enumerable.Range(0, (int)s_Member.InstanceCount)
+                .Select(i => i < s_Member.InstanceObjectVariation.Count ? s_Member.InstanceObjectVariation[i] : 0u).Distinct().ToList();
+            foreach (var s_Placed in new[] { GetPlacedMesh(s_Member), (CtrRefBase)s_Member.MemberType }.Where(p_R => !p_R.IsNull()))
+            foreach (var s_Hash in s_Hashes)
+                yield return (s_Placed, s_Hash);
         }
     }
 
@@ -153,9 +152,6 @@ public class MeshVariationRules : IMeshVariationRules
             Textures = p_M.TextureParameters.Select(p_T => $"{p_T.ParameterName}={Ref((CtrRefBase)p_T.Value)}"),
         }));
     }
-
-    public IEnumerable<CtrRefBase> GetDrawnMaterials(object p_Entry) =>
-        ((IMeshVariationDatabaseEntry)p_Entry).Materials.Select(p_M => p_M.MaterialVariation.IsNull() ? (CtrRefBase)p_M.Material : (CtrRefBase)p_M.MaterialVariation).Where(p_R => !p_R.IsNull());
 
     private static string Ref(CtrRefBase p_Ref) => p_Ref.IsNull() ? "" : $"{p_Ref.PartitionGuid}/{p_Ref.InstanceId}";
 

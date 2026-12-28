@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Numerics;
@@ -73,9 +74,8 @@ public sealed class AssetDataTest
         return s_Stream.ToArray();
     }
 
-    private static MeshData Decode() => MeshGeometry.Decode("mesh", EngineType.Frostbite2013_2,
-        new MeshSetModel { Name = "mesh", Lods = [Lod("lod0"), Lod("lod1")] },
-        (p_Index, _) => p_Index == 0 ? LodData() : null);
+    private static (IReadOnlyList<MeshLodData> Lods, IReadOnlyList<string> Warnings) Decode() =>
+        MeshGeometry.Decode(new MeshSetModel { Name = "mesh", Lods = [Lod("lod0"), Lod("lod1")] }, p_Index => p_Index == 0 ? LodData() : null);
 
     [Fact]
     public void Mesh_DecodesEveryReadableElement_PerSubset()
@@ -129,7 +129,7 @@ public sealed class AssetDataTest
     [InlineData(MeshPrimitive.LineList, 4u, 8)]
     [InlineData(MeshPrimitive.TriangleStrip, 0u, 0)]
     public void Mesh_IndexCounts(MeshPrimitive p_Primitive, uint p_Primitives, long p_Indices) =>
-        Assert.Equal(p_Indices, MeshGeometry.IndexCount(p_Primitive, p_Primitives));
+        Assert.Equal(p_Indices, MeshBuffers.IndexCount(p_Primitive, p_Primitives));
 
     [Fact]
     public void Texture_SplitsLayersAndMips()

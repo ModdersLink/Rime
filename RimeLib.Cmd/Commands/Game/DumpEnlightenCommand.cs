@@ -58,8 +58,7 @@ namespace RimeLib.Cmd.Commands.Game
 
             byte[] s_Data;
 
-            using (var s_Source = s_Variant.GetReader())
-                s_Data = s_Source.ReadBytes((int)s_Source.Length);
+            s_Data = s_Variant.ReadAll();
 
             var s_Dump = s_Codec.Dump(s_Type, s_Data);
 

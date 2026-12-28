@@ -23,7 +23,7 @@ public class MinimapTarget : IMinimapTarget
 
     public DataContainerBase TextureAsset(string p_Name)
     {
-        var s_Asset = GameTypes.Default(EngineType.Frostbite2_0).Create<ITextureAsset>();
+        var s_Asset = GameTypes.Default(EngineType.Frostbite2_0).CreateEmpty<ITextureAsset>();
         s_Asset.Name = p_Name;
         return (DataContainerBase)s_Asset;
     }

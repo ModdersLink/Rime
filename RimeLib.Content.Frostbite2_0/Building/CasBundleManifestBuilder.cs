@@ -6,13 +6,10 @@ using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Frostbite.Db;
 using RimeLib.IO;
-using RimeLib.IO.Conversion;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using ICSharpCode.SharpZipLib.Zip.Compression;
-using ICSharpCode.SharpZipLib.Zip.Compression.Streams;
 
 namespace RimeLib.Content.Frostbite2_0.Building
 {
@@ -22,12 +19,18 @@ namespace RimeLib.Content.Frostbite2_0.Building
 
         protected BundleDescriptor m_Descriptor;
 
-        // When set, a noncas source whose stored frame the player's catalog already holds is emitted
-        // as a bare sha1 ref. Everything else ships its frame verbatim as inline data.
+        // When set, a payload from a noncas source, a file or memory that the player's catalog already
+        // holds is emitted as a bare sha1 ref. Everything else ships its frame verbatim as inline data.
         private readonly Func<Sha1, bool>? m_CatalogProbe;
 
-        public CasBundleManifestBuilder(BundleDescriptor p_Descriptor, Func<Sha1, bool>? p_CatalogProbe = null)
+        private readonly IReadOnlyDictionary<GUID, DbObject> m_TextureMeta;
+
+        /// <param name="p_StoredFrames">The stored frames read so far: the bundles of a superbundle often carry the same content.</param>
+        public CasBundleManifestBuilder(BundleDescriptor p_Descriptor, Func<Sha1, bool>? p_CatalogProbe,
+            Dictionary<IReadableObject, StoredFrame> p_StoredFrames)
         {
+            m_StoredFrameCache = p_StoredFrames;
+            m_TextureMeta = TextureChunks.MissingMeta(p_Descriptor);
             m_Descriptor = p_Descriptor;
             m_CatalogProbe = p_CatalogProbe;
             m_Header = new CasBundle
@@ -75,8 +78,11 @@ namespace RimeLib.Content.Frostbite2_0.Building
         }
 
         // The stored frame of a noncas source: the original compressed blocks, or the raw window when
-        // the source is uncompressed. Its sha1 is the same identity a catalog keys entries by.
-        private readonly Dictionary<IReadableObject, (byte[] Data, Sha1 Hash)> m_StoredFrameCache = new();
+        // the source is uncompressed. Its sha1 is the same identity a catalog keys entries by. A catalog
+        // hit becomes a bare ref without Inline, a miss ships the frame verbatim.
+        public readonly record struct StoredFrame(long Size, Sha1 Hash, byte[]? Inline);
+
+        private readonly Dictionary<IReadableObject, StoredFrame> m_StoredFrameCache;
 
         private static (byte[] Data, Sha1 Hash) GetCached(
             Dictionary<IReadableObject, (byte[] Data, Sha1 Hash)> p_Cache,
@@ -93,78 +99,51 @@ namespace RimeLib.Content.Frostbite2_0.Building
             return s_Result;
         }
 
-        private (byte[] Data, Sha1 Hash) GetStoredFrame(IReadableObject p_Object)
+        private StoredFrame GetStoredFrame(IReadableObject p_Object)
         {
-            return GetCached(m_StoredFrameCache, p_Object, p_Source =>
-            {
-                using var s_Reader = p_Source.GetReader();
+            if (m_StoredFrameCache.TryGetValue(p_Object, out var s_Cached))
+                return s_Cached;
 
-                if (s_Reader is ZlibRimeReader s_SelfZlib)
-                    return s_SelfZlib.GetRawBytes();
-                if (s_Reader.BaseStream is ZlibRimeReader s_Zlib)
-                    return s_Zlib.GetRawBytes();
+            var s_Data = ReadStoredFrame(p_Object);
+            var s_Hash = Sha1.FromData(s_Data);
+            return m_StoredFrameCache[p_Object] = new StoredFrame(s_Data.Length, s_Hash, InlineUnlessInCatalog(s_Data, s_Hash));
+        }
 
-                var s_Length = (int)(s_Reader.Length - s_Reader.Position);
-                return s_Length > 0 ? s_Reader.ReadBytes(s_Length) : Array.Empty<byte>();
-            });
+        private byte[]? InlineUnlessInCatalog(byte[] p_Data, Sha1 p_Hash) => m_CatalogProbe?.Invoke(p_Hash) == true ? null : p_Data;
+
+        private static byte[] ReadStoredFrame(IReadableObject p_Object)
+        {
+            using var s_Reader = p_Object.GetReader();
+
+            if (s_Reader is ZlibRimeReader s_SelfZlib)
+                return s_SelfZlib.GetRawBytes();
+            if (s_Reader.BaseStream is ZlibRimeReader s_Zlib)
+                return s_Zlib.GetRawBytes();
+
+            var s_Length = (int)(s_Reader.Length - s_Reader.Position);
+            return s_Length > 0 ? s_Reader.ReadBytes(s_Length) : Array.Empty<byte>();
         }
 
         private (byte[] Data, Sha1 Hash) GetFileBackedCompressed(IReadableObject p_Object)
         {
             return GetCached(m_CompressedCache, p_Object, p_Source =>
             {
-                using var s_Reader = p_Source.GetReader();
-                return CompressBlocks(s_Reader.ReadBytes((int)s_Reader.Length));
+                return CompressBlocks(p_Source.ReadAll());
             });
         }
 
         private (byte[] Data, Sha1 Hash) GetFileBackedRaw(IReadableObject p_Object)
         {
-            return GetCached(m_RawCache, p_Object, p_Source =>
-            {
-                using var s_Reader = p_Source.GetReader();
-                return s_Reader.ReadBytes((int)s_Reader.Length);
-            });
+            return GetCached(m_RawCache, p_Object, p_Source => p_Source.ReadAll());
         }
 
         // Compresses raw bytes into the zlib block payload format: a run of segments, each one a
-        // big-endian uint32 original size, a big-endian uint32 compressed size and the deflate data,
-        // with each segment covering at most 0x10000 uncompressed bytes. Mirrors the noncas
-        // BundleManifestBuilder so ZlibRimeReader and the game read it back.
+        // big-endian uint32 original size, a big-endian uint32 compressed size and the deflate data.
         private static byte[] CompressBlocks(byte[] p_Raw)
         {
             using var s_Output = new MemoryStream();
-
-            var s_Offset = 0;
-            do
-            {
-                var s_BlockSize = System.Math.Min(0x10000, p_Raw.Length - s_Offset);
-
-                using var s_DeflateOutput = new MemoryStream();
-                using (var s_Deflate = new DeflaterOutputStream(s_DeflateOutput, new Deflater(Deflater.BEST_COMPRESSION), 4096))
-                {
-                    s_Deflate.Write(p_Raw, s_Offset, s_BlockSize);
-                    s_Deflate.Finish();
-                }
-
-                var s_Block = s_DeflateOutput.ToArray();
-
-                // A full block that deflating did not shrink is written verbatim, as the game's own
-                // builder does. That is also the only shape read back as stored, so a deflated full
-                // block of exactly that length would be misread.
-                var s_Stored = s_BlockSize == ZlibRimeReader.c_MaxSegmentSize && s_Block.Length >= s_BlockSize;
-
-                s_Output.Write(EndianBitConverter.Big.GetBytes((uint)s_BlockSize));
-                s_Output.Write(EndianBitConverter.Big.GetBytes((uint)(s_Stored ? s_BlockSize : s_Block.Length)));
-
-                if (s_Stored)
-                    s_Output.Write(p_Raw, s_Offset, s_BlockSize);
-                else
-                    s_Output.Write(s_Block);
-
-                s_Offset += s_BlockSize;
-            }
-            while (s_Offset < p_Raw.Length);
+            using var s_Writer = new RimeWriter(s_Output);
+            SegmentCompressor.Run([p_Raw], p_Data => new MemoryStream(p_Data), (_, p_Segments) => BundleManifestBuilder.WriteCompressed(s_Writer, p_Segments!));
 
             return s_Output.ToArray();
         }
@@ -199,7 +178,10 @@ namespace RimeLib.Content.Frostbite2_0.Building
             // File-backed and memory-backed objects inline the compressed block payload, so the game
             // and Rime's own reader decompress it instead of misparsing it as raw.
             if (IsFileBacked(p_Object))
-                return GetFileBackedCompressed(p_Object).Data;
+            {
+                var (s_Data, s_Hash) = GetFileBackedCompressed(p_Object);
+                return InlineUnlessInCatalog(s_Data, s_Hash);
+            }
             return null;
         }
 
@@ -208,7 +190,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
         IReadableObject ResolveReadable(IReadableObject p_Object)
         {
             if (p_Object is ObjectVariant s_Variant) return s_Variant.GetReadable();
-            return p_Object; // FileReader, ChunkFileReader, ResourceFileReader, MemoryReader, etc.
+            return p_Object; // FileReader, ChunkFileReader, ResourceFileReader, MemoryObject, etc.
         }
 
         public DbObject GetDbObject()
@@ -221,11 +203,11 @@ namespace RimeLib.Content.Frostbite2_0.Building
                 var s_ResourceObject = s_ResourcePair.Value;
 
                 // Resolve the underlying readable - supports both mounted ObjectVariant/ResourceVariant
-                // and file/memory-backed objects (ResourceFileReader, ResourceMemoryReader, etc.)
+                // and file/memory-backed objects (ResourceFileReader, MemoryResource, etc.)
                 var s_Readable = ResolveReadable(s_ResourceObject);
 
                 // Get the metadata (if it exists)
-                var s_ResourceMetadata = new byte[0];
+                var s_ResourceMetadata = new byte[16];
                 if (s_ResourceObject.TryGetMeta(out var s_MetaData))
                 {
                     // This file has meta
@@ -238,11 +220,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
 
                 if (IsNoncasMounted(s_Readable))
                 {
-                    // A catalog hit becomes a bare ref, a miss ships the frame verbatim.
-                    var (s_Stored, s_StoredHash) = GetStoredFrame(s_Readable);
-                    s_CompressedSize = s_Stored.Length;
-                    s_ResourceHash = s_StoredHash;
-                    s_ResourceInline = m_CatalogProbe != null && m_CatalogProbe(s_StoredHash) ? null : s_Stored;
+                    (s_CompressedSize, s_ResourceHash, s_ResourceInline) = GetStoredFrame(s_Readable);
                 }
                 else
                 {
@@ -286,14 +264,11 @@ namespace RimeLib.Content.Frostbite2_0.Building
 
                 if (IsNoncasMounted(s_Readable))
                 {
-                    var (s_Stored, s_StoredHash) = GetStoredFrame(s_Readable);
-                    s_ReadableSize = s_Stored.Length;
-                    s_ChunkHash = s_StoredHash;
-                    // A sliced source only keeps its slice semantics as inline data, since a ref would
-                    // re-base the range against a slice-sized blob. Only whole chunks become refs.
-                    var s_Sliced = s_RangeStart != 0 || s_LogicalOffset != 0;
-                    var s_CanRef = !s_Sliced && m_CatalogProbe != null && m_CatalogProbe(s_StoredHash);
-                    s_ChunkInline = s_CanRef ? null : s_Stored;
+                    (s_ReadableSize, s_ChunkHash, s_ChunkInline) = GetStoredFrame(s_Readable);
+                    // The engine counts the range from the start of the stored chunk, inline or not. A non-cas
+                    // bundle holds only the range.
+                    if (s_RangeStart >= s_ReadableSize)
+                        throw new InvalidDataException($"The chunk {s_ChunkId} of bundle {m_Descriptor.BundleName} is only the end of one. A cas bundle needs the whole chunk.");
                 }
                 else if (IsFileBacked(s_Readable) && !s_ChunkId.HasCompressionFlag())
                 {
@@ -304,7 +279,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
                     var (s_Raw, s_RawHash) = GetFileBackedRaw(s_Readable);
                     s_ReadableSize = s_Raw.Length;
                     s_ChunkHash = s_RawHash;
-                    s_ChunkInline = s_Raw;
+                    s_ChunkInline = InlineUnlessInCatalog(s_Raw, s_RawHash);
                 }
                 else
                 {
@@ -313,8 +288,12 @@ namespace RimeLib.Content.Frostbite2_0.Building
                     s_ChunkInline = GetInlineData(s_Readable);
                 }
 
+                // The range counts stored bytes. A file or a memory chunk only knows its size before compression.
+                if (IsFileBacked(s_Readable))
+                    s_RangeEnd = (int)s_ReadableSize;
+
                 // Copy the chunk meta if it exists
-                if (s_ChunkObject.TryGetMeta(out DbObject? s_MetaData))
+                if (m_TextureMeta.TryGetValue(s_ChunkId, out var s_MetaData) || s_ChunkObject.TryGetMeta(out s_MetaData))
                 {
                     var s_DbObject = DbObjectConverter.FromDbObject<ChunkEntry.ChunkMetaEntry>(s_MetaData);
                     m_Header.ChunkMeta![s_ChunkIndex] = s_DbObject;
@@ -322,8 +301,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
                 else
                 {
                     // With no stored meta, fall back to the chunk's asset name hash the way the noncas
-                    // builder does. A texture chunk left with h32=0 loses its association with the
-                    // texture and never renders; other chunk kinds tolerate it.
+                    // builder does.
                     var s_Entry = new ChunkEntry.ChunkMetaEntry();
                     var s_NameHash = s_ChunkObject.GetAssetNameHash();
                     if (s_NameHash.HasValue)
@@ -385,7 +363,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
                     // New or modified EBX is stored raw with size == originalSize, since the game
                     // never zlib-compresses EBX.
                     var (s_Raw, s_RawHash) = GetFileBackedRaw(s_Readable);
-                    s_PartitionInline = s_Raw;
+                    s_PartitionInline = InlineUnlessInCatalog(s_Raw, s_RawHash);
                     s_PartitionSize = s_Raw.Length;
                     s_PartitionOriginalSize = s_Raw.Length;
                     s_PartitionHash = s_RawHash;
@@ -394,11 +372,8 @@ namespace RimeLib.Content.Frostbite2_0.Building
                 {
                     // Since EBX is stored raw, the stored frame of an embedded noncas partition is
                     // the raw partition itself.
-                    var (s_Stored, s_StoredHash) = GetStoredFrame(s_Readable);
-                    s_PartitionSize = s_Stored.Length;
+                    (s_PartitionSize, s_PartitionHash, s_PartitionInline) = GetStoredFrame(s_Readable);
                     s_PartitionOriginalSize = s_Readable.GetSize();
-                    s_PartitionHash = s_StoredHash;
-                    s_PartitionInline = m_CatalogProbe != null && m_CatalogProbe(s_StoredHash) ? null : s_Stored;
                 }
                 else
                 {

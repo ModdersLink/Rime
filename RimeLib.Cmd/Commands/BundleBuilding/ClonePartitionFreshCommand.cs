@@ -2,6 +2,7 @@ using RimeLib;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
 using RimeLib.Content.Mounting;
+using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Serialization;
 using System;
@@ -79,7 +80,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             }
 
             // Parse through the engine interface to enumerate the partition's guids.
-            var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(s_SbBuildingContext.EngineType);
+            var s_Converter = s_SbBuildingContext.PartitionsOf(Id).Reader;
             var s_Db = s_Converter.FromPartitionObject(OrigName!, s_Variant);
 
             var s_Remaps = new List<(byte[] Old, GUID New)>();
@@ -100,8 +101,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
             // Read the raw bytes and apply the guid remaps (16-byte little-endian sequences).
             byte[] s_Bytes;
-            using (var s_Reader = s_Variant.GetReader())
-                s_Bytes = s_Reader.ReadBytes((int)s_Reader.Length);
+            s_Bytes = s_Variant.ReadAll();
 
             var s_TotalReplaced = 0;
             foreach (var (s_Old, s_New) in s_Remaps)

@@ -27,7 +27,7 @@ namespace RimeLib.Cmd.Commands.Game
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
         {
             var s_Mounter = ((GameContext)p_Context).GetMounter();
-            var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(s_Mounter.GetEngineType());
+            var s_Converter = ((GameContext)p_Context).Partitions.Reader;
             var s_Rules = EngineInterfaceRegistry.Create<IMeshVariationRules>(s_Mounter.GetEngineType());
             var s_Bundles = s_Mounter.GetMountedBundles().Where(p_B => p_B.StartsWith(Bundles, StringComparison.OrdinalIgnoreCase)).ToList();
 
@@ -50,7 +50,7 @@ namespace RimeLib.Cmd.Commands.Game
             var s_Meshes = s_Bundles.SelectMany(p_B => s_Mounter.GetResourcesInBundle(p_B).Where(p_R => p_R.ResourceType == ResourceType.MeshSet).Select(p_R => (Mesh: p_R.Item1, Bundle: p_B)))
                 .DistinctBy(p_M => p_M.Mesh, StringComparer.OrdinalIgnoreCase).ToList();
             var s_Missing = new List<string>();
-            var s_OnlyVaried = 0;
+            var s_OnlyVaried = new List<string>();
             foreach (var (s_Mesh, s_Bundle) in s_Meshes)
             {
                 if (!s_Mounter.TryGetPartition(s_Mesh.ToLowerInvariant(), out var s_Partition))
@@ -60,7 +60,7 @@ namespace RimeLib.Cmd.Commands.Game
                 if (s_Plain.Contains(s_Guid))
                     continue;
                 if (s_Varied.Contains(s_Guid))
-                    ++s_OnlyVaried;
+                    s_OnlyVaried.Add(s_Mesh);
                 else
                     s_Missing.Add($"{s_Mesh} in {s_Bundle}");
             }
@@ -69,8 +69,10 @@ namespace RimeLib.Cmd.Commands.Game
                 p_Writer.WriteLine($"  {s_Group.Count(),5} without an entry under {s_Group.Key}/");
             foreach (var s_Mesh in s_Missing.Order(StringComparer.OrdinalIgnoreCase).Take(List))
                 p_Writer.WriteLine($"  no entry: {s_Mesh}");
+            foreach (var s_Mesh in s_OnlyVaried.Order(StringComparer.OrdinalIgnoreCase).Take(List))
+                p_Writer.WriteLine($"  for variations only: {s_Mesh}");
 
-            p_Writer.WriteLine($"check_mesh_variations: {s_Meshes.Count} mesh(es) in {s_Bundles.Count} bundle(s), {s_Databases} database(s); {s_Missing.Count} without an entry, {s_OnlyVaried} with entries for variations only.");
+            p_Writer.WriteLine($"check_mesh_variations: {s_Meshes.Count} mesh(es) in {s_Bundles.Count} bundle(s), {s_Databases} database(s); {s_Missing.Count} without an entry, {s_OnlyVaried.Count} with entries for variations only.");
             return true;
         }
     }

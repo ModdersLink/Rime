@@ -26,6 +26,9 @@ public class MeshSetCodec : IMeshSetCodec
     /// <summary>A slot the writer points at what it places, if the slot is not null.</summary>
     private const ulong Placed = 1;
 
+    // Linear skinning consumes three constants per bone, with 180 available.
+    private const int MaxPaletteBones = 60;
+
     private static readonly HashSet<VertexUsage> s_Usages = Enum.GetValues<VertexUsage>()
         .Where(p_Usage => EngineEnums.TryToEngine<VertexElementUsage>(p_Usage, out _))
         .ToHashSet();
@@ -35,6 +38,36 @@ public class MeshSetCodec : IMeshSetCodec
     public int MaxLodCount => MeshSetLayout.MaxLodCount;
 
     public IReadOnlyCollection<VertexUsage> Usages => s_Usages;
+
+    public int PartMaskSize => MeshLayout.PartMaskSize;
+
+    public (VertexLayout Layout, int MaxPaletteBones)? AuthoredFormat(MeshKind p_Kind, bool p_IsReticle = false)
+    {
+        var s_Elements = new List<VertexElement>
+        {
+            new(VertexUsage.Pos, VertexFormat.Half3, 0, 0),
+            new(VertexUsage.BinormalSign, VertexFormat.Half, 6, 0)
+        };
+        if (p_Kind == MeshKind.Skinned)
+        {
+            s_Elements.Add(new(VertexUsage.BoneIndices, VertexFormat.UByte4, 8, 0));
+            s_Elements.Add(new(VertexUsage.BoneWeights, VertexFormat.UByte4N, 12, 0));
+            s_Elements.Add(new(VertexUsage.Color0, VertexFormat.UByte4N, 16, 0));
+        }
+
+        var s_Normal = p_Kind == MeshKind.Skinned ? 20 : 8;
+        s_Elements.Add(new(VertexUsage.Normal, VertexFormat.Half4, (byte)s_Normal, 0));
+        s_Elements.Add(new(VertexUsage.Tangent, VertexFormat.Half4, (byte)(s_Normal + 8), 0));
+        s_Elements.Add(new(VertexUsage.TexCoord0, VertexFormat.Half2, (byte)(s_Normal + 16), 0));
+        if (p_IsReticle)
+            return (new VertexLayout(s_Elements, 32), MaxPaletteBones);
+
+        if (p_Kind == MeshKind.Composite)
+            s_Elements.Add(new(VertexUsage.BoneIndices, VertexFormat.UByte4, 28, 0));
+        else
+            s_Elements.Add(new(VertexUsage.TexCoord1, VertexFormat.Half2, (byte)(s_Normal + 20), 0));
+        return (new VertexLayout(s_Elements, p_Kind == MeshKind.Skinned ? (byte)48 : (byte)32), MaxPaletteBones);
+    }
 
     public MeshSetModel Decode(MeshSetPayload p_Payload)
     {
@@ -229,12 +262,12 @@ public class MeshSetCodec : IMeshSetCodec
             BoneIndices = p_Subset.BoneIndices == null
                 ? new RelocPtrArray<ushort>()
                 : new RelocPtrArray<ushort> { BaseAddress = Placed, Get = p_Subset.BoneIndices },
-            GeometryDeclarationDesc = Declaration(p_Subset),
+            GeometryDeclarationDesc = Declaration(p_Subset.Elements, p_Subset.Streams),
             TexCoordRatios = new Array<float>(p_Subset.TexCoordRatios.ToList()),
         };
     }
 
-    public uint DeclarationHash(MeshSubsetModel p_Subset) => Declaration(p_Subset).Hash;
+    public uint DeclarationHash(MeshSubsetModel p_Subset) => Declaration(p_Subset.Elements, p_Subset.Streams).Hash;
 
     public (IReadOnlyList<VertexElement> Elements, IReadOnlyList<VertexStream> Streams) ReadDeclaration(byte[] p_Declaration)
     {
@@ -248,16 +281,16 @@ public class MeshSetCodec : IMeshSetCodec
                 .ToList());
     }
 
-    private static GeometryDeclarationDesc Declaration(MeshSubsetModel p_Subset) => new()
+    public static GeometryDeclarationDesc Declaration(IEnumerable<VertexElement> p_Elements, IEnumerable<VertexStream> p_Streams) => new()
     {
-        Elements = p_Subset.Elements.Select(p_E => new GeometryDeclarationDesc.Element
+        Elements = p_Elements.Select(p_E => new GeometryDeclarationDesc.Element
         {
             Usage = EngineEnums.ToEngine<VertexElementUsage>(p_E.Usage),
             Format = EngineEnums.ToEngine<VertexElementFormat>(p_E.Format),
             Offset = p_E.Offset,
             StreamIndex = p_E.StreamIndex,
         }).ToList(),
-        Streams = p_Subset.Streams.Select(p_S => new GeometryDeclarationDesc.Stream
+        Streams = p_Streams.Select(p_S => new GeometryDeclarationDesc.Stream
         {
             Stride = p_S.Stride,
             Classification = EngineEnums.ToEngine<VertexElementClassification>(p_S.Classification),

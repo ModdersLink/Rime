@@ -32,7 +32,7 @@ public class PartitionHeaderRoundTrip : IWriterRoundTrip
 
             try
             {
-                s_Payload = WriterRoundTrip.ReadAll(l_Pair.Value.FirstVariant);
+                s_Payload = l_Pair.Value.FirstVariant.ReadAll();
             }
             catch (Exception)
             {

@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
@@ -16,14 +15,6 @@ public class VisualTerrainReader : IVisualTerrain, ITerrainLayerCombinations
 {
     public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2013_2];
 
-    private static byte[] ReadAll(IResourceObject p_Resource)
-    {
-        using var s_Stream = p_Resource.GetReader();
-        using var s_Buffer = new MemoryStream();
-        s_Stream.CopyTo(s_Buffer);
-        return s_Buffer.ToArray();
-    }
-
     private static T Read<T>(byte[] p_Data) where T : IFbSerializable, new()
     {
         var s_Struct = new T();
@@ -33,7 +24,7 @@ public class VisualTerrainReader : IVisualTerrain, ITerrainLayerCombinations
 
     public bool ReadVisualTerrain(IResourceObject p_Resource, IEngineMounter p_Mounter, out VisualTerrainInfo? p_Info)
     {
-        var s_Terrain = Read<VisualTerrain>(ReadAll(p_Resource));
+        var s_Terrain = Read<VisualTerrain>(p_Resource.ReadAll());
 
         // No surface shader, streaming tree, decals or draws: BF4 keeps them elsewhere (see
         // ITerrainLayerCombinations), and no per-layer virtual texture flag.
@@ -43,6 +34,7 @@ public class VisualTerrainReader : IVisualTerrain, ITerrainLayerCombinations
             TextureAtlasWidth = s_Terrain.TextureAtlasSampleCountX,
             TextureAtlasHeight = s_Terrain.TextureAtlasSampleCountY,
             TextureSamplesPerMeterMax = s_Terrain.TextureSamplesPerMeterMax,
+            Conversion = MeshScatteringConverter.Conversion(s_Terrain),
         };
 
         for (var s_LayerIndex = 0; s_LayerIndex < s_Terrain.Layers.Length; s_LayerIndex++)
@@ -55,7 +47,7 @@ public class VisualTerrainReader : IVisualTerrain, ITerrainLayerCombinations
         return true;
     }
 
-    // The fields BF4's record shares with Frostbite 2's. Density is the ultra quality level's;
+    // The fields BF4's record shares with Frostbite 2's. Those kept per quality level are the ultra level's;
     // InstanceType carries the instance data mode, which sits where Frostbite 2's instance type does.
     private static VisualTerrainScattering ToInfo(MeshScatteringType p_Type, int p_Layer, int p_Index) => new()
     {
@@ -78,8 +70,10 @@ public class VisualTerrainReader : IVisualTerrain, ITerrainLayerCombinations
         FirstSpawnLevel = (sbyte)p_Type.FirstSpawnLevel,
         RotationMode = (sbyte)p_Type.RotationMode,
         OrientationMode = (sbyte)p_Type.OrientationMode,
-        RotateTowardSlopeWeight = p_Type.RotateTowardsSlopeRandomWeight,
-        ShadowViewDistance = p_Type.ShadowViewDistance,
+        SpawnLevelCount = (sbyte)p_Type.SpawnLevelCounts[3],
+        RotateTowardSlopeWeight = p_Type.RotateTowardsSlopeWeight,
+        CastShadowsEnable = p_Type.CastShadowsEnable[3],
+        ShadowViewDistance = p_Type.ShadowViewDistance[3],
         BillboardingEnable = p_Type.BillboardingEnable,
         InstanceType = (sbyte)p_Type.InstanceDataMode,
         GroundClampBoundingBoxEnable = p_Type.GroundClampBoundingBoxEnable,
@@ -87,14 +81,14 @@ public class VisualTerrainReader : IVisualTerrain, ITerrainLayerCombinations
 
     public bool RoundTripVisualTerrain(IResourceObject p_Resource, out byte[]? p_Original, out byte[]? p_Rebuilt)
     {
-        p_Original = ReadAll(p_Resource);
+        p_Original = p_Resource.ReadAll();
         return Read<VisualTerrain>(p_Original).Serialize(out p_Rebuilt);
     }
 
     /// <summary>
     /// Applies the scattering edits onto the shipped resource. Only the fields <see cref="ToInfo"/>
-    /// gives are taken from an edit; the rest of each record stays as shipped. A density edit sets
-    /// every quality level. Layer flags and draws are refused: BF4's VisualTerrain has neither.
+    /// gives are taken from an edit; the rest of each record stays as shipped. An edit of a value
+    /// kept per quality level sets every level. Layer flags and draws are refused: BF4's VisualTerrain has neither.
     /// </summary>
     public bool WriteVisualTerrain(IResourceObject p_Resource, VisualTerrainInfo p_Edits, out byte[]? p_Data, out string? p_Error)
     {
@@ -107,7 +101,7 @@ public class VisualTerrainReader : IVisualTerrain, ITerrainLayerCombinations
             return false;
         }
 
-        var s_Terrain = Read<VisualTerrain>(ReadAll(p_Resource));
+        var s_Terrain = Read<VisualTerrain>(p_Resource.ReadAll());
         var s_Applied = new HashSet<(int, int)>();
 
         foreach (var s_Edit in p_Edits.Scattering)
@@ -150,8 +144,13 @@ public class VisualTerrainReader : IVisualTerrain, ITerrainLayerCombinations
             s_Type.FirstSpawnLevel = (byte)s_Edit.FirstSpawnLevel;
             s_Type.RotationMode = (byte)s_Edit.RotationMode;
             s_Type.OrientationMode = (byte)s_Edit.OrientationMode;
-            s_Type.RotateTowardsSlopeRandomWeight = s_Edit.RotateTowardSlopeWeight;
-            s_Type.ShadowViewDistance = s_Edit.ShadowViewDistance;
+            s_Type.RotateTowardsSlopeWeight = s_Edit.RotateTowardSlopeWeight;
+            if (s_Edit.SpawnLevelCount != (sbyte)s_Type.SpawnLevelCounts[3])
+                s_Type.SpawnLevelCounts = Enumerable.Repeat((uint)s_Edit.SpawnLevelCount, 4).ToArray();
+            if (s_Edit.CastShadowsEnable != s_Type.CastShadowsEnable[3])
+                s_Type.CastShadowsEnable = Enumerable.Repeat(s_Edit.CastShadowsEnable, 4).ToArray();
+            if (s_Edit.ShadowViewDistance != s_Type.ShadowViewDistance[3])
+                s_Type.ShadowViewDistance = Enumerable.Repeat(s_Edit.ShadowViewDistance, 4).ToArray();
             s_Type.BillboardingEnable = s_Edit.BillboardingEnable;
             s_Type.InstanceDataMode = (byte)s_Edit.InstanceType;
             s_Type.GroundClampBoundingBoxEnable = s_Edit.GroundClampBoundingBoxEnable;
@@ -162,25 +161,44 @@ public class VisualTerrainReader : IVisualTerrain, ITerrainLayerCombinations
 
     public bool ReadLayerCombinations(IResourceObject p_Resource, out VisualTerrainInfo? p_Info)
     {
-        var s_Combinations = Read<TerrainLayerCombinations>(ReadAll(p_Resource));
+        var s_Combinations = Read<TerrainLayerCombinations>(p_Resource.ReadAll());
         p_Info = new VisualTerrainInfo { SurfaceShader = s_Combinations.DefaultSurfaceShaderName };
 
+        // The destruction mask flag is the resource's, so every draw takes it.
+        var s_Destruction = s_Combinations.DestructionMaskEnable;
         foreach (var s_Draw in s_Combinations.Draws)
         {
+            var s_Combination = p_Info.Combinations.Count;
+            p_Info.Combinations.Add(new VisualTerrainCombination { Layers = Indices(s_Draw.TerrainLayerIndices), MaskScaleLevelEnd = s_Draw.MeshScatteringMaskScaleLevelEnd });
+
             foreach (var s_Method in s_Draw.MeshScatteringMaskScaleDrawMethods)
-                p_Info.Draws.Add(new VisualTerrainDraw { Shader = s_Method.ShaderName, Layers = s_Method.MaskedTerrainLayerIndices.Select(p_I => (int)p_I).ToList(), Kind = "maskscale", Level = s_Method.Level });
+                p_Info.Draws.Add(new VisualTerrainDraw
+                {
+                    Shader = s_Method.ShaderName, Layers = Indices(s_Method.MaskedTerrainLayerIndices), Kind = "maskscale", Level = s_Method.Level,
+                    Combination = s_Combination, OutputLayers = Indices(s_Method.OutputLayerOrder), DestructionMask = s_Destruction,
+                });
             foreach (var s_Method in s_Draw.Surface2dDrawMethods)
-                p_Info.Draws.Add(new VisualTerrainDraw { Shader = s_Method.ShaderName, Layers = s_Method.MaskedTerrainLayerIndices.Select(p_I => (int)p_I).ToList(), Kind = "2d" });
+                p_Info.Draws.Add(new VisualTerrainDraw
+                {
+                    Shader = s_Method.ShaderName, Layers = Indices(s_Method.MaskedTerrainLayerIndices), Kind = "2d",
+                    Combination = s_Combination, PassType = (int)s_Method.DrawPassType, DestructionMask = s_Destruction,
+                });
             foreach (var s_Method in s_Draw.Surface3dDrawMethods)
-                p_Info.Draws.Add(new VisualTerrainDraw { Shader = s_Method.ShaderName, Layers = s_Method.MaskedTerrainLayerIndices.Select(p_I => (int)p_I).ToList(), Kind = "3d", Level = s_Method.Level });
+                p_Info.Draws.Add(new VisualTerrainDraw
+                {
+                    Shader = s_Method.ShaderName, Layers = Indices(s_Method.MaskedTerrainLayerIndices), Kind = "3d", Level = s_Method.Level,
+                    Combination = s_Combination, DirectLayers = s_Method.DrawDirectLayerCount, DestructionMask = s_Destruction,
+                });
         }
 
         return true;
     }
 
+    private static List<int> Indices(byte[] p_Indices) => p_Indices.Select(p_I => (int)p_I).ToList();
+
     public bool RoundTripLayerCombinations(IResourceObject p_Resource, out byte[]? p_Original, out byte[]? p_Rebuilt)
     {
-        p_Original = ReadAll(p_Resource);
+        p_Original = p_Resource.ReadAll();
         return Read<TerrainLayerCombinations>(p_Original).Serialize(out p_Rebuilt);
     }
 }

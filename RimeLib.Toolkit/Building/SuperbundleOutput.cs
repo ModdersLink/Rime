@@ -1,6 +1,5 @@
 using RimeLib.Content.Building;
 using RimeLib.Content.Mounting;
-using RimeLib.Frostbite;
 
 namespace RimeLib.Toolkit.Building;
 
@@ -19,13 +18,17 @@ public static class SuperbundleOutput
 
         var s_Path = Path.Join(p_Folder, p_Name);
         Directory.CreateDirectory(Path.GetDirectoryName(s_Path)!);
-        using (var s_Toc = File.Open(s_Path + ".toc", FileMode.Create, FileAccess.ReadWrite))
-        using (var s_Sb = File.Open(s_Path + ".sb", FileMode.Create, FileAccess.ReadWrite))
+        using (var s_Toc = CreateNew(s_Path + ".toc"))
+        using (var s_Sb = CreateNew(s_Path + ".sb"))
             p_Builder.Build(s_Sb, s_Toc);
         return p_Builder.Warnings;
     }
 
-    /// <summary>The first mounter of <paramref name="p_Engine"/> among <paramref name="p_Mounters"/>, to probe the catalogs of.</summary>
-    public static IEngineMounter? CatalogOf(IEnumerable<IEngineMounter> p_Mounters, EngineType p_Engine) =>
-        p_Mounters.FirstOrDefault(p_M => p_M is ICatalogProbe && p_M.GetEngineType() == p_Engine);
+    // FileMode.Create truncates the file, new or not, and ext4 writes a truncated file to the disk before it closes it:
+    // seconds for a level's.
+    private static FileStream CreateNew(string p_Path)
+    {
+        File.Delete(p_Path);
+        return File.Open(p_Path, FileMode.CreateNew, FileAccess.ReadWrite);
+    }
 }

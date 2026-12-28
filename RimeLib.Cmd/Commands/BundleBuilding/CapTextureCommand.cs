@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.Linq;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
 using RimeLib.Content;
@@ -36,12 +35,10 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 return false;
             }
 
-            var s_SbBuildingContext = (SbBuildingContext)s_BundleContext.Parent!;
-            var s_BaseContext = (BaseContext)s_SbBuildingContext.Parent!;
-            var s_Mounter = s_BaseContext.GetMounters().Values.FirstOrDefault();
+            var s_Mounter = ((SbBuildingContext)s_BundleContext.Parent!).Target?.Game;
             if (s_Mounter == null)
             {
-                p_Writer.WriteLine("cap_texture: no game mounted.");
+                p_Writer.WriteLine("cap_texture: no mounted game of the superbundle's engine.");
                 return false;
             }
 

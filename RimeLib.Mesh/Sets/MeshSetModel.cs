@@ -30,12 +30,15 @@ public enum VertexClassification
     Index,
 }
 
-/// <summary>A mesh's flags (fb::MeshLayoutFlags), whose bits are the same in every engine.</summary>
+/// <summary>A mesh's flags (fb::MeshLayoutFlags), in Frostbite 2's bits: a codec moves what its engine has at others.</summary>
 [Flags]
 public enum MeshFlags : uint
 {
     IsBaseLod = 0x1,
     StreamInstancingEnable = 0x10,
+
+    /// <summary>In a MeshSet's own flags: each part of the composite is drawn with a transform of its own.</summary>
+    MovablePartsEnable = 0x20,
     StreamingEnable = 0x40,
     VertexAnimationEnable = 0x80,
     IsDataAvailable = 0x20000000,

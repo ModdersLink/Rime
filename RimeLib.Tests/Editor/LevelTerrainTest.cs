@@ -18,13 +18,13 @@ public sealed class LevelTerrainTest
     [InlineData("Levels/MP_001/Terrain/MP001_Terrain/MP001_Terrain__0MD__3d__0", new[] { 0 })]
     [InlineData("levels/mp_001/terrain/mp001_terrain/mp001_terrain__1ms_2m_6ms__maskscale2d__0", new[] { 1, 2, 6 })]
     public void ShaderLayers_ReadsTheLayersFromTheName(string p_Shader, int[] p_Layers) =>
-        Assert.Equal(p_Layers, LevelTerrain.ShaderLayers(p_Shader));
+        Assert.Equal(p_Layers, TerrainLayerTextures.ShaderLayers(p_Shader));
 
     [Theory]
     [InlineData("Levels/MP_001/Terrain/MP001_Terrain/MP001_Terrain/DefaultTerrainSurfaceShader")]
     [InlineData("Levels/X/Terrain__MV__2d__0")]
     public void ShaderLayers_NoneWhenTheNameDoesNotSay(string p_Shader) =>
-        Assert.Null(LevelTerrain.ShaderLayers(p_Shader));
+        Assert.Null(TerrainLayerTextures.ShaderLayers(p_Shader));
 
     [Fact]
     public void FindLayerTextures_UsesWhatEveryShaderDrawingTheLayerBinds()
@@ -49,7 +49,7 @@ public sealed class LevelTerrainTest
             ["T__9MV__2d__0"] = ["far_d"],
         };
 
-        var s_Textures = LevelTerrain.FindLayerTextures(s_Visual, 3, p_S => s_Bound[p_S]);
+        var s_Textures = TerrainLayerTextures.Find(s_Visual, 3, p_S => s_Bound[p_S]);
 
         // Layer 0 has its own 2d shader; layer 1 is only drawn with 0 or 2, and sand is in both; grass is drawn
         // only where layer 2 is, sand also where it isn't. Layer 9 isn't one of the 3.
@@ -79,7 +79,7 @@ public sealed class LevelTerrainTest
         };
 
         // Layer 1's flat shader binds the distant version of its texture; its 3d one binds the near one.
-        Assert.Equal(["dirt_d", "tundra_d"], LevelTerrain.FindLayerTextures(s_Visual, 2, p_S => s_Bound[p_S]));
+        Assert.Equal(["dirt_d", "tundra_d"], TerrainLayerTextures.Find(s_Visual, 2, p_S => s_Bound[p_S]));
     }
 
     [Fact]
@@ -90,12 +90,12 @@ public sealed class LevelTerrainTest
             Draws = [new VisualTerrainDraw { Shader = "T__0MV__2d__0" }, new VisualTerrainDraw { Shader = "T__1MV__2d__0" }],
         };
 
-        Assert.Equal(["dirt_d", "dirt_d"], LevelTerrain.FindLayerTextures(s_Visual, 2, _ => ["dirt_d"]));
+        Assert.Equal(["dirt_d", "dirt_d"], TerrainLayerTextures.Find(s_Visual, 2, _ => ["dirt_d"]));
     }
 
     [Fact]
     public void FindLayerTextures_NoneWithoutAVisualTerrain() =>
-        Assert.Equal([null, null], LevelTerrain.FindLayerTextures(null, 2, _ => ["x"]));
+        Assert.Equal([null, null], TerrainLayerTextures.Find(null, 2, _ => ["x"]));
 
     // ---- Meshes ----
 

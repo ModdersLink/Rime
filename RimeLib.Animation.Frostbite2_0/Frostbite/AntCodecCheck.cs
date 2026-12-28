@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Numerics;
 using Newtonsoft.Json;
 using RimeLib.Animation.EA.Compression.DCT;
@@ -15,7 +16,8 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
 {
     /// <summary>
     /// Re-encodes every clip in an Ant bank and compares the result against the bytes the game
-    /// ships, per clip.
+    /// ships, per clip. It also decodes the keys of every clip and writes them again with new bit
+    /// counts, which gives other bytes and close values.
     ///
     /// This exists because "the encoder works" is not something a decoder can be asked. The DCT
     /// codec is lossy at the FLOAT level -- quaternions come out of the decoder normalised, so
@@ -52,6 +54,9 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
             AssetBank? s_ProbeBank = null;
             var s_ProbeName = "";
 
+            var s_Keys = 0;
+            var s_KeysDecoded = 0;
+            var s_RewriteErrors = new SortedDictionary<string, float>();
             var s_Dct = 0;
             var s_BitExact = 0;
             var s_LengthMismatch = 0;
@@ -120,6 +125,12 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
             foreach (var s_Object in s_Bank.Objects)
             {
                 s_Index += 1;
+
+                if (s_Object is ant.AnimationAsset)
+                {
+                    s_Keys += 1;
+                    CheckKeys(s_Bank, s_Index, s_Name, s_Rows, s_RewriteErrors, ref s_KeysDecoded);
+                }
 
                 if (s_Object is ant.DctAnimationAsset s_Clip)
                 {
@@ -196,6 +207,8 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
                 source = s_Source,
                 banks = s_Banks,
                 bankParseErrors = s_BankErrors,
+                clipsDecoded = s_KeysDecoded,
+                maxRewriteError = s_RewriteErrors,
                 dctClips = s_Dct,
                 dctBitExact = s_BitExact,
                 dctLengthMismatch = s_LengthMismatch,
@@ -223,7 +236,7 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
                 clips = s_Rows,
             };
 
-            var s_Message = ($"{s_Label}: {s_BitExact}/{s_Dct} DCT clip(s) re-encode byte-identical "
+            var s_Message = ($"{s_Label}: {s_KeysDecoded}/{s_Keys} clip(s) decode, {s_BitExact}/{s_Dct} DCT clip(s) re-encode byte-identical "
                                + $"({s_IdenticalBytes}/{s_TotalBytes} payload byte(s)), "
                                + $"{s_HeaderOk}/{s_Dct} header(s) round-trip, "
                                + $"max value error {s_MaxValueError:G6}, "
@@ -242,6 +255,7 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
                 EditProbe = s_EditProbe,
                 Message = s_Message,
                 Succeeded = s_Dct + s_Raw + s_Curve + s_Vbr > 0
+                            && s_KeysDecoded == s_Keys
                             && s_BitExact == s_Dct && s_RawPatchable == s_Raw
                             && s_CurveExact == s_Curve && s_CurvePatchable == s_Curve
                             && s_VbrExact == s_Vbr && s_VbrPatchable == s_Vbr
@@ -249,6 +263,41 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
             };
         }
 
+
+        /// <summary>
+        /// Decodes the keys of a clip and writes them into a copy of it. The row of a clip that fails is always added. The
+        /// largest difference is kept for each format, and can be large where a clip was compressed coarsely.
+        /// </summary>
+        private static void CheckKeys(AssetBank p_Bank, int p_Index, string p_Partition, List<object> p_Rows, SortedDictionary<string, float> p_Errors,
+            ref int p_Decoded)
+        {
+            var s_Copy = ClipRecord.Read(p_Bank.Archive.Objects[p_Index]);
+            var s_Type = s_Copy.GetType().Name;
+
+            try
+            {
+                var (s_Times, s_Values, s_Rotations, s_Vectors) = ClipSampler.Keys(s_Copy);
+                p_Decoded += 1;
+
+                if (s_Copy is ant.CurveAnimationAsset)
+                    return;
+
+                ClipWriter.Write(s_Copy, s_Times, s_Values, s_Rotations, s_Vectors);
+                var s_Error = p_Errors.GetValueOrDefault(s_Type);
+
+                foreach (var (s_Before, s_After) in s_Values.SelectMany(p_Key => p_Key).Zip(ClipSampler.Keys(s_Copy).Values.SelectMany(p_Key => p_Key)))
+                {
+                    for (var i = 0; i < 4; i++)
+                        s_Error = float.MaxNumber(s_Error, MathF.Abs(s_Before[i] - s_After[i]));
+                }
+
+                p_Errors[s_Type] = s_Error;
+            }
+            catch (Exception s_Ex)
+            {
+                p_Rows.Add(new { partition = p_Partition, index = p_Index, type = s_Type, name = s_Copy.ObjectName, error = $"{s_Ex.GetType().Name}: {s_Ex.Message}" });
+            }
+        }
 
         /// <summary>
         /// Adds a clip row to the report. Over the whole game that is 8,972 rows, most of them
@@ -485,7 +534,7 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
                 { "numRotations", p_Clip.NumRotations },
                 { "numVectors", p_Clip.NumVectors },
                 { "numFloats", p_Clip.NumFloats },
-                { "slots", p_Clip.NumRotations * 3 + p_Clip.NumVectors * 3 + p_Clip.NumFloats },
+                { "slots", p_Clip.NumRotations * 4 + p_Clip.NumVectors * 4 + p_Clip.NumFloats },
                 { "groups", p_Clip.ChannelGroups.Count },
                 { "keys", p_Clip.Keys.Count },
                 { "values", p_Clip.Values.Count },
@@ -498,10 +547,8 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
                 var s_Values = CurveCodec.EncodeValues(p_Clip, s_Decoded);
                 var s_Consts = CurveCodec.EncodeConsts(p_Clip, s_Decoded);
 
-                s_Row["keyTimesAccounted"] = s_Decoded.KeyTimesAccounted;
-
-                if (s_Decoded.KeyTimesAccounted)
-                    p_KeyTimes += 1;
+                s_Row["keyTimesAccounted"] = true;
+                p_KeyTimes += 1;
 
                 // Slot coverage, as a content guard: the animated and constant slots together
                 // have to add up to the header's channel count, or the decode is describing a

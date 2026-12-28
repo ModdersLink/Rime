@@ -20,8 +20,6 @@ public class RimePatchEntryReader : RimeReader
 
         public long DataLength { get; set; } = -1;
 
-        public long SegmentCount { get; set; } = 1;
-
 
         public List<KeyValuePair<long, long>>? PatchPositions { get; set; } = null;
     }
@@ -50,6 +48,10 @@ public class RimePatchEntryReader : RimeReader
 
     private List<PatchOp<PatchEntryOperation>> m_EntryPatches = new();
     private uint m_CurrentPatchIndex = 0;
+
+    // The operation read last and its output: small reads come one after another from the same one.
+    private PatchOp<PatchEntryOperation>? m_DecodedPatch;
+    private byte[] m_Decoded = [];
     
 
     public RimePatchEntryReader(RimePatchReader p_PatchReader, bool p_ShouldDispose = true)
@@ -374,341 +376,108 @@ public class RimePatchEntryReader : RimeReader
     {
         CheckDisposed();
 
-        if (p_Count == 0)
-            return 0;
-
-        // Cap the number of bytes to read.
-        if (m_CurrentPosition + p_Count > Length)
-            p_Count = (int)(Length - m_CurrentPosition);
-
         var s_Remaining = p_Count;
 
-        while (s_Remaining > 0)
+        while (s_Remaining > 0 && m_CurrentPatchIndex < m_EntryPatches.Count)
         {
-             if (m_CurrentPatchIndex >= m_EntryPatches.Count)
-                break;
-            
-            var s_CurrentPatch = m_EntryPatches[(int) m_CurrentPatchIndex];
+            var s_Patch = m_EntryPatches[(int) m_CurrentPatchIndex];
+            var s_OffsetInPatch = m_CurrentPosition - s_Patch.FileOffset;
 
-            var s_OffsetInPatch = m_CurrentPosition - s_CurrentPatch.FileOffset;
-            if (s_OffsetInPatch < 0)
-                throw new Exception("This is an easy fix to auto seek m_CurrentPatchIndex, but i havent done it for testing.");
-
-            if (s_OffsetInPatch >= s_CurrentPatch.DataLength)
+            if (s_OffsetInPatch >= s_Patch.DataLength)
             {
                 m_CurrentPatchIndex++;
                 continue;
             }
-            switch (s_CurrentPatch.Patch.OperationType)
+
+            if (m_DecodedPatch != s_Patch)
             {
-                case PatchEntryOpType.None:
-                {
-                    if (BaseReader.Position != s_CurrentPatch.BaseDataOffset)
-                        BaseReader.Seek(s_CurrentPatch.BaseDataOffset, SeekOrigin.Begin);
-                    
-                    var s_PatchCodecReader = new CodecRimeReader(BaseReader, p_SegmentCount: 1);
-                    s_PatchCodecReader.Seek(s_OffsetInPatch, SeekOrigin.Begin);
-
-                    var s_ReadSize = System.Math.Min(s_Remaining, s_PatchCodecReader.Length - s_OffsetInPatch);
-
-                    var s_ReadBytes = s_PatchCodecReader.ReadBytes(p_Data, p_Index + (p_Count - s_Remaining), (int) s_ReadSize);
-                    s_Remaining -= s_ReadBytes;
-                    m_CurrentPosition += s_ReadBytes;
-                    break;
-                }
-                case PatchEntryOpType.Remove:
-                {
-                    // Skip a block | should never happen here
-                    break;
-                }
-                case PatchEntryOpType.New:
-                {
-                    if (PatchReader.Position != s_CurrentPatch.PatchDataOffset)
-                        PatchReader.Seek(s_CurrentPatch.PatchDataOffset, SeekOrigin.Begin);
-
-                    var s_PatchCodecReader = new CodecRimeReader(PatchReader, p_SegmentCount: 1);
-                    
-                    s_PatchCodecReader.Seek(s_OffsetInPatch, SeekOrigin.Begin);
-                    
-                    var s_ReadSize = System.Math.Min(s_Remaining, s_PatchCodecReader.Length - s_OffsetInPatch);
-                    var s_ReadBytes = s_PatchCodecReader.ReadBytes(p_Data, p_Index + (p_Count - s_Remaining), (int) s_ReadSize);
-                    s_Remaining -= s_ReadBytes;
-                    m_CurrentPosition += s_ReadBytes;
-                    
-                    break;
-                }
-                case PatchEntryOpType.CompressedSegment:
-                {
-                    
-                    if (BaseReader.Position != s_CurrentPatch.BaseDataOffset)
-                        BaseReader.Seek(s_CurrentPatch.BaseDataOffset, SeekOrigin.Begin);
-                    if (PatchReader.Position != s_CurrentPatch.PatchDataOffset)
-                        PatchReader.Seek(s_CurrentPatch.PatchDataOffset, SeekOrigin.Begin);
-                    
-                    // this remakes this reader everyt time, might be able to cache it for sequenced reads
-                    var s_BaseCompressedData = new CodecRimeReader(BaseReader, p_SegmentCount: 1);
-
-
-                    long s_CurrentCompressedOffset = 0;
-                    long s_CurrentOutOffset = 0;
-                    
-                    // loop operations, and check if theres data remaining
-                    for (var i = 0; i < s_CurrentPatch.Patch.OperationLength && s_Remaining > 0; i++)
-                    {
-                        
-                        var s_Segment = new PatchCompressedSegment(PatchReader);
-
-
-                        var s_PatchedBlock = new CodecRimeReader(PatchReader, p_SegmentCount: 1);
-
-                        if (s_Segment.UncompressedOffset < s_CurrentCompressedOffset)
-                            throw new InvalidDataException();
-                        if (s_Segment.UncompressedOffset > s_BaseCompressedData.Length)
-                            throw new InvalidDataException();
-                        
-                        // UncompressedOffset is offset in s_BaseCompressedData
-                        // UncompressedSize is size to skip in original data
-                        
-                        // get delta from current block to last position in base file should already be written. (PatchCompressedSegment should be sorted).
-                        var s_PrefixOffset = (s_OffsetInPatch - s_CurrentOutOffset);
-                        var s_PrefixReadSize = System.Math.Max(0, (s_Segment.UncompressedOffset - s_CurrentCompressedOffset) - s_PrefixOffset);
-                        
-                        if (s_Remaining > 0 &&
-                            s_PrefixReadSize > 0)
-                        {
-                            s_BaseCompressedData.Seek(
-                                s_CurrentCompressedOffset + s_PrefixOffset,
-                                SeekOrigin.Begin);
-                            
-                            var s_ReadSize =  System.Math.Min(s_Remaining, s_PrefixReadSize);
-
-                            var s_ReadBytes  = s_BaseCompressedData.ReadBytes(p_Data, p_Index + (p_Count - s_Remaining), (int)s_ReadSize);
-                            s_Remaining -= s_ReadBytes;
-                            m_CurrentPosition += s_ReadBytes;
-                            s_OffsetInPatch += s_ReadBytes;
-
-                            // A read that resumes inside this prefix started s_PrefixOffset bytes in,
-                            // so both cursors move past those bytes too, not just the ones read now.
-                            s_CurrentOutOffset += s_PrefixOffset + s_ReadBytes;
-                            s_CurrentCompressedOffset += s_PrefixOffset + s_ReadBytes;
-                        }
-                        else
-                        {
-                            var s_FullCompressedSize = (s_Segment.UncompressedOffset - s_CurrentCompressedOffset);
-                            
-                            s_CurrentOutOffset += s_FullCompressedSize;
-                            s_CurrentCompressedOffset += s_FullCompressedSize;
-                        }
-
-                        // add patched block
-                        var s_PatchOffset  = (s_OffsetInPatch - s_CurrentOutOffset);
-                        var s_PatchReadSize = System.Math.Max(0, s_PatchedBlock.Length - s_PatchOffset);
-
-                        if (s_Remaining > 0 &&
-                            s_PatchReadSize > 0)
-                        {
-                            s_PatchedBlock.Seek(s_PatchOffset, SeekOrigin.Begin);
-                            
-                            var s_ReadSize =  System.Math.Min(s_Remaining, s_PatchReadSize);
-
-                            var s_ReadBytes  = s_PatchedBlock.ReadBytes(p_Data, p_Index + (p_Count - s_Remaining), (int)s_ReadSize);
-                            s_Remaining -= s_ReadBytes;
-                            m_CurrentPosition += s_ReadBytes;
-                            s_OffsetInPatch += s_ReadBytes;
-
-                            // Same as the prefix: account for the bytes skipped when resuming mid-block.
-                            s_CurrentOutOffset += s_PatchOffset + s_ReadBytes;
-                        }
-                        else
-                        {
-                            s_CurrentOutOffset += s_PatchedBlock.Length;
-                        }
-
-                        // skip uncompressed size in base data.
-                        s_CurrentCompressedOffset += s_Segment.UncompressedSize;
-                    }
-                    
-                    
-                    var s_FooterOffset   = (s_OffsetInPatch - s_CurrentOutOffset);
-                    var s_FooterReadSize = System.Math.Max(0, (s_BaseCompressedData.Length - s_CurrentCompressedOffset) - s_FooterOffset);
-                    if (s_Remaining > 0 &&
-                        s_FooterReadSize > 0)
-                    {
-                        s_BaseCompressedData.Seek(s_CurrentCompressedOffset  + (s_OffsetInPatch - s_CurrentOutOffset), SeekOrigin.Begin);
-                        
-                        var s_ReadSize =  System.Math.Min(s_Remaining, s_FooterReadSize);
-
-                        var s_ReadBytes  = s_BaseCompressedData.ReadBytes(p_Data, p_Index + (p_Count - s_Remaining), (int)s_ReadSize);
-                        s_Remaining -= s_ReadBytes;
-                        m_CurrentPosition += s_ReadBytes;
-
-                        // needed, but could be kept for consistency
-                        //s_CurrentCompressedOffset += s_ReadBytes;
-                        //s_CurrentPatchFileOffset += s_ReadBytes;
-                    }
-
-                    break;
-                }
-                case PatchEntryOpType.DecompressedSegment:
-                {
-                    // where is this in fb?
-                    // commands are read from fb::turboMuxGetSegmentData, but see no segments
-
-                    if (BaseReader.Position != s_CurrentPatch.BaseDataOffset)
-                        BaseReader.Seek(s_CurrentPatch.BaseDataOffset, SeekOrigin.Begin);
-                  
-                    if (PatchReader.Position != s_CurrentPatch.PatchDataOffset)
-                        PatchReader.Seek(s_CurrentPatch.PatchDataOffset, SeekOrigin.Begin);
-
-                    // this is reinitialized every read, possibly keep it cached while in range?
-                    var s_BaseCompressedData = new CodecRimeReader(BaseReader, p_SegmentCount: s_CurrentPatch.SegmentCount);
-                    
-                  
-                    var s_PatchedSegmentLength = PatchReader.ReadUInt16() + 1;
-
-                    long s_CurrentOutFilePos = 0;
-                    long s_CurrentBaseDataPos = 0;
-
-                    var s_PatchesStartPosition = PatchReader.Position;
-                    while(s_Remaining > 0 &&
-                          (PatchReader.Position - (s_PatchesStartPosition)) < s_CurrentPatch.Patch.OperationLength)
-                    {
-                        var s_Segment = new PatchDecompressedSegment(PatchReader);
-
-                        if (s_Segment.BaseDataPosition < s_CurrentBaseDataPos)
-                            throw new InvalidDataException();
-
-                        if (s_Segment.BaseDataPosition > s_BaseCompressedData.Length)
-                            throw new InvalidDataException();
-
-                        var s_CompressedOffset = s_OffsetInPatch - s_CurrentOutFilePos;
-                        var s_ReadSize1 = System.Math.Max(0, (s_Segment.BaseDataPosition - s_CurrentBaseDataPos) - s_CompressedOffset);
-                        
-                        if (s_Remaining > 0 &&
-                            
-                            s_ReadSize1 > 0)
-                        {
-                            // update base data position, and seek to it
-                            s_CurrentBaseDataPos += (int) s_CompressedOffset;
-                            if (s_BaseCompressedData.Position != s_CurrentBaseDataPos)
-                                s_BaseCompressedData.Seek(s_CurrentBaseDataPos, SeekOrigin.Begin);
-                            
-                            // clamp read size and read
-                            var s_ReadSize =  System.Math.Min(s_Remaining, s_ReadSize1);
-                            var s_ReadBytes = s_BaseCompressedData.ReadBytes(p_Data, p_Index + (p_Count - s_Remaining), (int)s_ReadSize);
-                            
-                            // update positions with actual read bytes
-                            s_Remaining -= s_ReadBytes;
-                            m_CurrentPosition += s_ReadBytes;
-                            
-                            s_OffsetInPatch += s_ReadBytes;
-
-                            // s_CurrentBaseDataPos already moved past the s_CompressedOffset bytes
-                            // skipped when resuming mid-region; the output cursor has to as well.
-                            s_CurrentBaseDataPos += s_ReadBytes;
-                            s_CurrentOutFilePos += s_CompressedOffset + s_ReadBytes;
-                        }
-                        else
-                        {
-                            var s_ReadSize = (s_Segment.BaseDataPosition - s_CurrentBaseDataPos);
-                            
-                            s_CurrentBaseDataPos += s_ReadSize;
-                            s_CurrentOutFilePos += s_ReadSize;
-                        }
-                        
-                        // write actual patch
-                        var s_PatchOffset = s_OffsetInPatch - s_CurrentOutFilePos;
-                        var s_PatchSize = System.Math.Max(0, s_Segment.PatchSize - s_PatchOffset);
-                        if (s_Remaining > 0 &&
-                            
-                            s_PatchSize > 0)
-                        {
-                            
-                            // seek to relative patchoffset
-                            PatchReader.Seek(s_PatchOffset, SeekOrigin.Current);
-
-                            
-                            //PatchReader.Seek(s_DeltaPayloadSize, SeekOrigin.Current);
-                            var s_ReadSize =  System.Math.Min(s_Remaining, s_PatchSize);
-
-                            var s_ReadBytes  = PatchReader.ReadBytes(p_Data, p_Index + (p_Count - s_Remaining), (int)s_ReadSize);
-                            
-                            
-                            // update positions with actual read bytes
-                            s_Remaining -= s_ReadBytes;
-                            m_CurrentPosition += s_ReadBytes;
-                            
-                            s_OffsetInPatch += s_ReadBytes;
-                            s_CurrentOutFilePos += s_PatchOffset + s_ReadBytes;
-                        }
-                        else
-                        {
-                            PatchReader.Seek(s_Segment.PatchSize, SeekOrigin.Current);
-                            
-                            s_CurrentOutFilePos += s_Segment.PatchSize;
-                            
-                        }
-                        
-                        // skip patched data from base
-                        s_CurrentBaseDataPos += s_Segment.BaseSkip;
-
-                    }
-                    
-                    
-                    
-                    // write footer da data
-                    var s_FooterOffset = System.Math.Max(0, s_OffsetInPatch - s_CurrentOutFilePos);
-                    
-                    
-                    var s_PatchEndLeftData = System.Math.Max(0, (s_PatchedSegmentLength - s_CurrentOutFilePos) - s_FooterOffset);
-                    
-                    var s_EndLeftData = System.Math.Max(0, (s_BaseCompressedData.Length - s_CurrentBaseDataPos) - s_FooterOffset);
-                    if (s_Remaining > 0 &&
-                        
-                        s_EndLeftData > 0)
-                    {
-                        s_CurrentBaseDataPos += s_FooterOffset;
-                        if (s_BaseCompressedData.Position != s_CurrentBaseDataPos )
-                            s_BaseCompressedData.Seek(s_CurrentBaseDataPos, SeekOrigin.Begin);
-
-                        var s_EndReadSize = (int)System.Math.Min(s_Remaining, s_EndLeftData);
-                        var s_EndReadBytes = s_BaseCompressedData.ReadBytes(p_Data, p_Index + (p_Count - s_Remaining), (int)s_EndReadSize);
-
-                        m_CurrentPosition += s_EndReadBytes;
-                        s_Remaining -= s_EndReadBytes;
-                    }
-                    /*
-                    var s_FooterOffset = System.Math.Max(0, s_OffsetInPatch - s_CurrentOutFilePos);
-                    var s_EndLeftData = System.Math.Max(0, (s_PatchedSegmentLength - s_CurrentOutFilePos) - s_FooterOffset);
-                    if (s_Remaining > 0 &&
-                        
-                        s_EndLeftData > 0)
-                    {
-                        s_CurrentBaseDataPos += s_FooterOffset;
-                        if (s_BaseCompressedData.Position != s_CurrentBaseDataPos )
-                            s_BaseCompressedData.Seek(s_CurrentBaseDataPos, SeekOrigin.Begin);
-
-                        var s_EndReadSize = (int)System.Math.Min(s_Remaining, s_EndLeftData);
-                        var s_EndReadBytes = s_BaseCompressedData.ReadBytes(p_Data, p_Index + (p_Count - s_Remaining), (int)s_EndReadSize);
-
-                        m_CurrentPosition += s_EndReadBytes;
-                        s_Remaining -= s_EndReadBytes;
-                    }
-                    */
-
-                    break;
-                }
-               
+                m_Decoded = Decode(s_Patch);
+                m_DecodedPatch = s_Patch;
             }
-            
-            
-            if (m_CurrentPosition >= s_CurrentPatch.FileOffset + s_CurrentPatch.DataLength)
-                m_CurrentPatchIndex++;
+
+            var s_ReadSize = (int) System.Math.Min(s_Remaining, s_Patch.DataLength - s_OffsetInPatch);
+            Array.Copy(m_Decoded, s_OffsetInPatch, p_Data, p_Index + (p_Count - s_Remaining), s_ReadSize);
+
+            s_Remaining -= s_ReadSize;
+            m_CurrentPosition += s_ReadSize;
         }
 
-        return p_Count - s_Remaining; 
-        //return BaseStream.Read(p_Data, p_Index, (int) System.Math.Min(p_Count, Length-Position));
+        return p_Count - s_Remaining;
     }
 
+    /// <summary>The whole output of one operation.</summary>
+    private byte[] Decode(PatchOp<PatchEntryOperation> p_Patch)
+    {
+        BaseReader.Seek(p_Patch.BaseDataOffset, SeekOrigin.Begin);
+        PatchReader.Seek(p_Patch.PatchDataOffset, SeekOrigin.Begin);
 
+        switch (p_Patch.Patch.OperationType)
+        {
+            case PatchEntryOpType.None:
+                return DecodeSegment(BaseReader);
+
+            case PatchEntryOpType.New:
+                return DecodeSegment(PatchReader);
+
+            case PatchEntryOpType.CompressedSegment:
+            {
+                var s_Base = DecodeSegment(BaseReader);
+                var s_Output = new MemoryStream(new byte[p_Patch.DataLength]);
+                var s_BaseOffset = 0;
+
+                for (var i = 0; i < p_Patch.Patch.OperationLength; i++)
+                {
+                    var s_Segment = new PatchCompressedSegment(PatchReader);
+
+                    s_Output.Write(s_Base, s_BaseOffset, s_Segment.UncompressedOffset - s_BaseOffset);
+                    s_Output.Write(DecodeSegment(PatchReader));
+
+                    s_BaseOffset = s_Segment.UncompressedOffset + s_Segment.UncompressedSize;
+                }
+
+                return Finish(s_Output, s_Base, s_BaseOffset);
+            }
+
+            case PatchEntryOpType.DecompressedSegment:
+            {
+                var s_Base = DecodeSegment(BaseReader);
+                var s_Output = new MemoryStream(new byte[p_Patch.DataLength]);
+                var s_BaseOffset = 0;
+
+                // The size of the patched segment, which its parts give as well.
+                PatchReader.ReadUInt16();
+
+                var s_End = PatchReader.Position + p_Patch.Patch.OperationLength;
+                while (PatchReader.Position < s_End)
+                {
+                    var s_Segment = new PatchDecompressedSegment(PatchReader);
+
+                    s_Output.Write(s_Base, s_BaseOffset, s_Segment.BaseDataPosition - s_BaseOffset);
+                    s_Output.Write(PatchReader.ReadBytes(s_Segment.PatchSize));
+
+                    s_BaseOffset = s_Segment.BaseDataPosition + s_Segment.BaseSkip;
+                }
+
+                return Finish(s_Output, s_Base, s_BaseOffset);
+            }
+
+            default:
+                throw new InvalidDataException($"A {p_Patch.Patch.OperationType} operation has no output.");
+        }
+    }
+
+    /// <summary>Adds what is left of the base segment, which can be nothing, and returns the output.</summary>
+    private static byte[] Finish(MemoryStream p_Output, byte[] p_Base, int p_BaseOffset)
+    {
+        if (p_BaseOffset < p_Base.Length)
+            p_Output.Write(p_Base, p_BaseOffset, p_Base.Length - p_BaseOffset);
+
+        return p_Output.ToArray();
+    }
+
+    private static byte[] DecodeSegment(RimeReader p_Reader)
+    {
+        var s_Segment = new CodecRimeReader(p_Reader, p_SegmentCount: 1);
+        return s_Segment.ReadBytes((int) s_Segment.Length);
+    }
 }

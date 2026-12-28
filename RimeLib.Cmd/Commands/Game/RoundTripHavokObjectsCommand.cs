@@ -5,6 +5,7 @@ using System.Linq;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
 using RimeLib.Content.Frostbite;
+using RimeLib.Frostbite;
 using RimeLib.Havok;
 
 namespace RimeLib.Cmd.Commands.Game
@@ -26,7 +27,7 @@ namespace RimeLib.Cmd.Commands.Game
             int s_Total = 0, s_Same = 0, s_Trees = 0;
             var s_MoppMisses = new List<string>();
             var s_Differing = new List<string>();
-            var s_Unmodelled = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            var s_Unmodelled = new SortedDictionary<string, List<string>>(StringComparer.Ordinal);
             foreach (var (s_Name, s_Resource) in s_Mounter.GetResources().OrderBy(p_R => p_R.Key, StringComparer.Ordinal))
             {
                 if (s_Resource.FirstVariant.GetResourceType() != ResourceType.HavokPhysicsData)
@@ -34,8 +35,7 @@ namespace RimeLib.Cmd.Commands.Game
 
                 ++s_Total;
                 byte[] s_Data;
-                using (var s_Reader = s_Resource.FirstVariant.GetReader())
-                    s_Data = s_Reader.ReadBytes((int)s_Reader.Length);
+                s_Data = s_Resource.FirstVariant.ReadAll();
 
                 try
                 {
@@ -59,7 +59,9 @@ namespace RimeLib.Cmd.Commands.Game
                 }
                 catch (NotSupportedException s_Ex)
                 {
-                    s_Unmodelled[s_Ex.Message] = s_Unmodelled.GetValueOrDefault(s_Ex.Message) + 1;
+                    if (!s_Unmodelled.TryGetValue(s_Ex.Message, out var s_Names))
+                        s_Unmodelled[s_Ex.Message] = s_Names = [];
+                    s_Names.Add(s_Name);
                 }
                 catch (InvalidDataException s_Ex)
                 {
@@ -67,8 +69,8 @@ namespace RimeLib.Cmd.Commands.Game
                 }
             }
 
-            foreach (var (s_Reason, s_Count) in s_Unmodelled.OrderByDescending(p_U => p_U.Value))
-                p_Writer.WriteLine($"{s_Count,6} not modelled: {s_Reason}");
+            foreach (var (s_Reason, s_Names) in s_Unmodelled.OrderByDescending(p_U => p_U.Value.Count))
+                p_Writer.WriteLine($"{s_Names.Count,6} not modelled: {s_Reason} {string.Join(", ", s_Names.Take(List))}");
             foreach (var s_Line in s_Differing.Take(List))
                 p_Writer.WriteLine($"  {s_Line}");
 
@@ -76,7 +78,7 @@ namespace RimeLib.Cmd.Commands.Game
                 p_Writer.WriteLine($"  {s_Line}");
             p_Writer.WriteLine($"{s_Trees} MOPP(s) queried with the bounds of each list child or big triangle, BF3's and Rime's own over the same keys: {s_MoppMisses.Count} key(s) not found.");
 
-            var s_Modelled = s_Total - s_Unmodelled.Values.Sum();
+            var s_Modelled = s_Total - s_Unmodelled.Values.Sum(p_N => p_N.Count);
             p_Writer.WriteLine($"round_trip_havok_objects: {s_Same}/{s_Modelled} modelled physics resource(s) written byte for byte, {s_Total - s_Modelled} of {s_Total} with classes not modelled.");
             return s_Differing.Count == 0 && s_MoppMisses.Count == 0;
         }

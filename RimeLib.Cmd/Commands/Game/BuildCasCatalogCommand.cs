@@ -5,6 +5,7 @@ using System.Linq;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
 using RimeLib.Content;
+using RimeLib.Content.Building;
 using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite.Core;
@@ -68,7 +69,7 @@ namespace RimeLib.Cmd.Commands.Game
                     s_Header = s_Reader.ReadBytes(128);
                 }
 
-                var s_Probe = new BundleBuildingContext.ResourceMemoryReader(s_Header, ResourceType.DxTexture, s_Name);
+                var s_Probe = new MemoryResource(s_Name, s_Header, ResourceType.DxTexture, null);
                 var s_ChunkId = s_Converter.GetTextureChunkId(s_Probe);
                 if (s_ChunkId != GUID.Empty)
                     s_ChunkGuids.Add(s_ChunkId);

@@ -16,7 +16,7 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Bundles
 {
     public class EbxEntry : IReadableObjectWithHash
     {
-        public string Name { get; set; }
+        public string Name { get; set => field = Shared.Name(value); }
 
         public SuperbundleEntry ContainedSuperbundle { get; set; }
         public BundleManifest ContainedBundle { get; set; }
@@ -98,7 +98,7 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Bundles
 
     public class ResourceEntry : IReadableObjectWithHash
     {
-        public string Name { get; set; }
+        public string Name { get; set => field = Shared.Name(value); }
 
         public Sha1 Hash { get; set; }
 
@@ -397,11 +397,11 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Bundles
 
         private readonly Header m_Header;
         private readonly uint m_ManifestSize;
-        private readonly List<Sha1> m_Hashes = new List<Sha1>();
-        private readonly List<EntryRecord> m_Records = new List<EntryRecord>();
-        private readonly List<uint> m_ResourceTypeHashes = new List<uint>();
-        private readonly List<byte[]> m_ResourceMeta = new List<byte[]>();
-        private readonly List<ChunkEntry> m_Chunks = new List<ChunkEntry>();
+        private List<Sha1> m_Hashes = new List<Sha1>();
+        private List<EntryRecord> m_Records = new List<EntryRecord>();
+        private List<uint> m_ResourceTypeHashes = new List<uint>();
+        private List<byte[]> m_ResourceMeta = new List<byte[]>();
+        private List<ChunkEntry> m_Chunks = new List<ChunkEntry>();
         private readonly Chunks.ChunkEntry.ChunkMetaEntry[] m_ChunkMeta = new Chunks.ChunkEntry.ChunkMetaEntry[0];
         private readonly byte[] m_TextBlock;
         private readonly long m_StartPosition;
@@ -409,6 +409,12 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Bundles
         public List<EbxEntry> Ebx { get; set; } = new List<EbxEntry>();
         public List<ResourceEntry> Resources { get; set; } = new List<ResourceEntry>();
         public List<BundleChunkEntry> Chunks { get; set; } = new List<BundleChunkEntry>();
+
+        /// <summary>
+        /// The chunk meta table as stored. Its rows are not paired with <see cref="Chunks"/>: the engine looks them up by
+        /// name hash.
+        /// </summary>
+        public IReadOnlyList<Chunks.ChunkEntry.ChunkMetaEntry> ChunkMeta => m_ChunkMeta;
 
         public SuperbundleEntry ContainedSuperbundle { get; set; }
         public BundleInfo ContainedBundle { get; set; }
@@ -438,7 +444,7 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Bundles
 
             // Read the contained entry SHA1s
             for (var i = 0; i < m_Header.EntryCount; ++i)
-                m_Hashes.Add(new Sha1(p_Reader));
+                m_Hashes.Add(Shared.Hash(new Sha1(p_Reader)));
 
             // Read all the entry records
             for (var i = 0; i < m_Header.EbxCount + m_Header.ResourceCount; ++i)
@@ -481,11 +487,11 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Bundles
 
             // Clean up.
             m_TextBlock = new byte[0];
-            m_Hashes.Clear();
-            m_Records.Clear();
-            m_ResourceTypeHashes.Clear();
-            m_ResourceMeta.Clear();
-            m_Chunks.Clear();
+            m_Hashes = [];
+            m_Records = [];
+            m_ResourceTypeHashes = [];
+            m_ResourceMeta = [];
+            m_Chunks = [];
         }
 
         private void ParseEntries(RimeReader p_Reader)

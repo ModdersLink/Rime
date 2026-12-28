@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Rime.Serialization.Types;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
-using Rime.Serialization.Types;
+using RimeLib.Serialization.Conversion;
+using RimeLib.Serialization.Shared;
 
 namespace RimeLib.Serialization.Frostbite2_0;
 
@@ -13,6 +15,8 @@ namespace RimeLib.Serialization.Frostbite2_0;
 /// </summary>
 public class MaterialGridRules : IMaterialGridRules
 {
+    private static readonly IContainerTypeResolver s_Types = GameTypes.Default(EngineType.Frostbite2_0);
+
     public virtual EngineType[] GetSupportedEngines() => [EngineType.Frostbite2_0];
 
     public IReadOnlyCollection<uint> GetMaterials(DatabasePartitionBase p_Grid)
@@ -60,7 +64,7 @@ public class MaterialGridRules : IMaterialGridRules
         var s_Copies = new Dictionary<(GUID, DataContainerId), DataContainerId>();
         IMaterialRelationPropertyPair Copy((IMaterialRelationPropertyPair Pair, DatabasePartitionBase From) p_Source)
         {
-            var s_Pair = (IMaterialRelationPropertyPair)Activator.CreateInstance(p_Source.Pair.GetType())!;
+            var s_Pair = (IMaterialRelationPropertyPair)GameTypes.CreateEmpty(p_Source.Pair.GetType());
             CopyRefs(p_Source.Pair.PhysicsMaterialProperties, s_Pair.PhysicsMaterialProperties, p_Source.From);
             CopyRefs(p_Source.Pair.PhysicsPropertyProperties, s_Pair.PhysicsPropertyProperties, p_Source.From);
             return s_Pair;
@@ -76,7 +80,7 @@ public class MaterialGridRules : IMaterialGridRules
                 if (!s_Copies.TryGetValue((p_From.PartitionGuid, s_Ref.InstanceId), out var s_Id))
                 {
                     var s_Instance = p_From.Instances.First(p_I => p_I != null && p_I.InstanceId.Equals(s_Ref.InstanceId));
-                    s_Id = new DataContainerId.Guid(new GUID(Guid.NewGuid()));
+                    s_Id = new DataContainerId.Guid(PartitionConversion.Derived(s_Target.PartitionGuid, $"{p_From.PartitionGuid}/{s_Ref.InstanceId}"));
                     s_Instance.InstanceId = s_Id;
                     s_Target.InstanceMap[s_Id] = s_Instance;
                     s_Copies[(p_From.PartitionGuid, s_Ref.InstanceId)] = s_Id;
@@ -93,7 +97,7 @@ public class MaterialGridRules : IMaterialGridRules
         var s_Missing = 0;
         s_Grid.InteractionGrid = s_Indices.Select(i =>
         {
-            var s_Row = (IMaterialInteractionGridRow)Activator.CreateInstance(s_RowType!)!;
+            var s_Row = (IMaterialInteractionGridRow)GameTypes.CreateEmpty(s_RowType!);
             foreach (var j in s_Indices)
             {
                 if (!s_Relations.TryGetValue((i, j), out var s_Relation))
@@ -231,6 +235,81 @@ public class MaterialGridRules : IMaterialGridRules
 
         (p_Packed, p_Value) = (0, null!);
         return false;
+    }
+
+    public virtual PropertyRelation GetRelation(DatabasePartitionBase p_Grid, uint p_Giver, uint p_Taker)
+    {
+        var s_Grid = (IMaterialGridData)p_Grid.PrimaryInstance;
+        var s_Refs = s_Grid.InteractionGrid[Row(s_Grid, p_Giver)].Items[Row(s_Grid, p_Taker)].PhysicsPropertyProperties;
+        var s_Related = s_Refs.Where(p_R => !p_R.IsNull()).Select(p_R => p_Grid.Instances.First(p_I => p_I != null && p_I.InstanceId.Equals(p_R.InstanceId))).ToList();
+        return new PropertyRelation(
+            s_Related.OfType<IMaterialRelationDamageData>().FirstOrDefault() is { } s_Damage
+                ? new DamageRelation(s_Damage.CollisionDamageMultiplier, s_Damage.CollisionDamageThreshold, s_Damage.DamageProtectionMultiplier,
+                    s_Damage.DamagePenetrationMultiplier, s_Damage.DamageProtectionThreshold, s_Damage.ExplosionCoverDamageModifier, s_Damage.InflictsDemolitionDamage)
+                : null,
+            s_Related.OfType<IMaterialRelationPenetrationData>().FirstOrDefault()?.NeverPenetrate);
+    }
+
+    public virtual void AddMaterial(DatabasePartitionBase p_Grid, uint p_Material, uint p_Like)
+    {
+        var s_Grid = (IMaterialGridData)p_Grid.PrimaryInstance;
+        if (p_Material >= s_Grid.MaterialIndexMap.Count || s_Grid.MaterialIndexMap[(int)p_Material] != 0 || p_Material == s_Grid.DefaultMaterialIndex)
+            throw new InvalidOperationException($"Material {p_Material} is not free in the grid.");
+
+        static IMaterialRelationPropertyPair Copy(IMaterialRelationPropertyPair p_Pair)
+        {
+            var s_Copy = s_Types.CreateEmpty<IMaterialRelationPropertyPair>();
+            s_Copy.PhysicsMaterialProperties.AddRange(p_Pair.PhysicsMaterialProperties);
+            s_Copy.PhysicsPropertyProperties.AddRange(p_Pair.PhysicsPropertyProperties);
+            return s_Copy;
+        }
+
+        var s_Like = Row(s_Grid, p_Like);
+        foreach (var s_Row in s_Grid.InteractionGrid)
+            s_Row.Items.Add(Copy(s_Row.Items[s_Like]));
+        s_Grid.InteractionGrid.Add(s_Types.CreateEmpty<IMaterialInteractionGridRow>(p_New => p_New.Items = s_Grid.InteractionGrid[s_Like].Items.Select(Copy).ToList()));
+        s_Grid.MaterialProperties.Add(Copy(s_Grid.MaterialProperties[s_Like]));
+        s_Grid.MaterialIndexMap[(int)p_Material] = (uint)s_Grid.InteractionGrid.Count - 1;
+    }
+
+    public virtual void SetRelation(DatabasePartitionBase p_Grid, uint p_Giver, uint p_Taker, PropertyRelation p_Relation)
+    {
+        var s_Partition = (Ebx.DatabasePartition)p_Grid;
+        var s_Grid = (IMaterialGridData)s_Partition.PrimaryInstance;
+        var s_Refs = new List<ICtrRef<IPhysicsPropertyRelationPropertyData>>();
+
+        // Relations of the same values are one instance, as many materials share them.
+        void Add(FormattableString p_Values, IPhysicsPropertyRelationPropertyData p_Data)
+        {
+            var s_Guid = PartitionConversion.Derived(s_Partition.PartitionGuid, FormattableString.Invariant(p_Values));
+            ((DataContainerBase)p_Data).InstanceId = new DataContainerId.Guid(s_Guid);
+            s_Partition.InstanceMap.TryAdd(new DataContainerId.Guid(s_Guid), (DataContainerBase)p_Data);
+            s_Refs.Add(new SharedRef<IPhysicsPropertyRelationPropertyData>(s_Partition.PartitionGuid, ((DataContainerBase)p_Data).InstanceId));
+        }
+
+        if (p_Relation.Damage is var (s_Collision, s_CollisionThreshold, s_Protection, s_Penetration, s_Threshold, s_Cover, s_Demolition))
+            Add($"damage {s_Collision} {s_CollisionThreshold} {s_Protection} {s_Penetration} {s_Threshold} {s_Cover} {s_Demolition}", s_Types.CreateEmpty<IMaterialRelationDamageData>(p_New =>
+            {
+                p_New.CollisionDamageMultiplier = s_Collision;
+                p_New.CollisionDamageThreshold = s_CollisionThreshold;
+                p_New.DamageProtectionMultiplier = s_Protection;
+                p_New.DamagePenetrationMultiplier = s_Penetration;
+                p_New.DamageProtectionThreshold = s_Threshold;
+                p_New.ExplosionCoverDamageModifier = s_Cover;
+                p_New.InflictsDemolitionDamage = s_Demolition;
+            }));
+        if (p_Relation.NeverPenetrate is { } s_Never)
+            Add($"penetration {s_Never}", s_Types.CreateEmpty<IMaterialRelationPenetrationData>(p_New => p_New.NeverPenetrate = s_Never));
+
+        s_Grid.InteractionGrid[Row(s_Grid, p_Giver)].Items[Row(s_Grid, p_Taker)].PhysicsPropertyProperties = s_Refs;
+    }
+
+    /// <summary>The row of a material the grid has one for.</summary>
+    private static int Row(IMaterialGridData p_Grid, uint p_Material)
+    {
+        if (p_Material >= p_Grid.MaterialIndexMap.Count || p_Grid.MaterialIndexMap[(int)p_Material] == 0 && p_Material != p_Grid.DefaultMaterialIndex)
+            throw new InvalidOperationException($"The grid has no row for material {p_Material}.");
+        return (int)p_Grid.MaterialIndexMap[(int)p_Material];
     }
 
     private static IEnumerable<uint> Used(IMaterialGridData p_Grid)

@@ -2,7 +2,6 @@ using RimeLib;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
 using RimeLib.Frostbite.Core;
-using RimeLib.IO;
 using RimeLib.Serialization;
 using System;
 using System.Collections.Generic;
@@ -60,8 +59,8 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             if (s_Rules == null)
                 return false;
 
-            var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(s_SbBuildingContext.EngineType);
-            var s_Generator = EngineInterfaceRegistry.Create<IPartitionGenerator>(s_SbBuildingContext.EngineType);
+            var s_Converter = s_SbBuildingContext.PartitionsOf(Id).Reader;
+            var s_Generator = s_SbBuildingContext.PartitionsOf(Id).Writer;
 
             var s_InBundle = new HashSet<string>(
                 s_BundleContext.GetPartitions().Select(p_P => p_P.Key), StringComparer.OrdinalIgnoreCase);
@@ -160,10 +159,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             s_Rules.SetEntries(s_SrcDb, s_Keep);
             var s_PrimG = s_SrcDb.PrimaryInstance.InstanceId is DataContainerId.Guid s_Primary ? s_Primary.Id : GUID.Empty;
 
-            var s_Stream = new MemoryStream();
-            using var s_ResWriter = new RimeWriter(s_Stream);
-            s_Generator.Generate(s_SrcDb, s_ResWriter);
-            var s_Bytes = s_Stream.ToArray();
+            var s_Bytes = s_Generator.ToBytes(s_SrcDb);
 
             s_BundleContext.AddRawPartitionBytes(TargetName!, s_Bytes);
 

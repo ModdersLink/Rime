@@ -1,7 +1,7 @@
-﻿using RimeLib.Frostbite;
+using Rime.Serialization.Types;
+using RimeLib.Frostbite;
 using RimeLib.IO;
 using System.Diagnostics.CodeAnalysis;
-using Rime.Serialization.Types;
 using RimeLib.Mesh.Frostbite2_0.Frostbite;
 using System.IO;
 using RimeLib.Extensions;
@@ -105,7 +105,7 @@ public class ShaderSolutionState : IFbSerializable
 
         //p_VertexShaderFragment.NameHash;
         if (p_VertexShaderFragmentName != null)
-            VertexShaderFragmentNameHash = RimeLib.Frostbite.Utils.HashQuick(p_VertexShaderFragmentName);
+            VertexShaderFragmentNameHash = RimeLib.Frostbite.Utils.HashQuickLowerCase(p_VertexShaderFragmentName);
 
 
         if (p_ShaderState != null && 

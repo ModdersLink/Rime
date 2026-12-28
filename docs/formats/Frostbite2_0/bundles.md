@@ -1,0 +1,98 @@
+# Frostbite 2.0 bundles
+
+A **bundle** is a named group of assets that Battlefield 3 loads together. A level can use several bundles so that the game can load shared assets once and select additional content for the current game mode.
+
+On [Operation Metro](levels.md#worked-trace-from-the-shipped-subway-level), the main bundle supplies the terrain and level geometry. Selecting Rush adds a bundle with the objects specific to that mode. Rush can use meshes from the main bundle without storing another copy of their geometry.
+
+A [superbundle](content.md) can store several bundles. Its table of contents (`.toc`) maps each bundle name to a byte range in the companion data file (`.sb`). For a complete bundle, that range starts with the **manifest**, which lists the members. A delta entry contains instructions for reconstructing the bundle from an earlier version. The member data can reside in the same range or in separate archives.
+
+## Bundle members
+
+- [EBX partitions](ebx.md) describe game objects and their references to other objects and resources.
+- Resources hold data in a format specific to the asset, such as a mesh or texture. Each resource entry gives its type and metadata.
+- Chunks hold data the game can stream separately, such as geometry or image data.
+
+For example, a texture asset names a resource. That resource contains a texture header, and the header identifies a chunk of image data. Looking up the resource by name yields the header. Loading the pixels requires the chunk.
+
+The superbundle's `cas` flag selects the manifest format. An embedded bundle has a binary manifest followed by the member data. A content-addressable storage (CAS) bundle uses [named fields](#read-a-cas-bundle) and can store data inline or refer to archive entries by hash.
+
+## Decode the embedded manifest
+
+Let `B` be the start of the bundle in the superbundle file, or byte zero of a reconstructed bundle. The first big-endian unsigned 32-bit word gives the manifest length `M`. It excludes the length word itself. Set `H = B + 4`. The table gives offsets relative to **H**. Every row occupies four bytes. Counts and relative offsets are signed integers in the file layout and should be nonnegative for populated sections.
+
+| Byte | Field | How to use it |
+| --- | --- | --- |
+| 0 | Magic | Retail EBX bundle marker `0x970D1C13` |
+| 4 | Total entries | Number of SHA-1 hashes |
+| 8 | Partition count `P` | First group of named entries |
+| 12 | Resource count `R` | Second group of named entries |
+| 16 | Chunk count `C` | Entries identified by a globally unique identifier (GUID) |
+| 20 | String block offset | Add to `H` before applying any name offset |
+| 24 | Chunk metadata offset | Relative to `H` |
+| 28 | Chunk metadata size | Length in bytes, zero for an absent block |
+
+Check that the total equals `P + R + C`. The hash array begins at `H + 32`. Each hash occupies 20 bytes. A partition's zero-based position indexes this array directly. For resource `i`, use position `P + i`. For chunk `j`, use `P + R + j`. Only the partitions and resources have name records.
+
+The retail marker combines `0xED1CEDB8` with the Frostbite 2.0 salt `0x7A11F1AB` by exclusive OR. Some pre-release files carry `0x0D1CEDB8` instead. Their metadata counts can differ from retail. The checks below describe the retail form.
+
+## Connect records to payloads
+
+Read the following sections in order after the hashes.
+
+| Section | Records | Record layout in bytes |
+| --- | --- | --- |
+| Names and sizes | `P + R` | Name offset at 0, stored size at 4, original size at 8. Each occupies 4 bytes. |
+| Resource types | `R` | 4-byte type hash |
+| Resource metadata | `R` | 16 bytes interpreted by the resource type |
+| Chunk records | `C` | 16-byte GUID at 0, 4-byte range start at 16, range end at 20, logical offset at 24 |
+
+For each name, seek from the string block start and read to the first zero byte. The name offset counts bytes within that block. For a resource, index the type and metadata arrays with its position among resources alone. This layout identifies resources by name and has no separate array of numeric resource identifiers.
+
+The optional chunk metadata block contains a `chunkMeta` list in chunk order. A record can supply `h32`, the owner name hash, and `meta.firstMip` for texture streaming. These fields describe how to use the chunk. The GUID identifies it. A range covers `rangeEnd - rangeStart` stored bytes. Keep the logical offset separate from both range endpoints.
+
+### Worked lookup in an embedded manifest
+
+Suppose an embedded bundle contains three partitions followed by several
+resources. The mesh name matches the **first resource**. Its zero-based
+index in the combined name and digest lists is 3. Its resource-only index
+is 0. Read the digest at byte 60 of the digest array and the type and
+metadata at the start of their respective arrays. Selecting metadata
+entry 3 instead would skip 48 bytes and describe a different resource if that entry exists.
+
+For a mesh set, the big-endian type bytes are `49 B1 56 D4`. Read the
+metadata before interpreting the resource payload. Its sizes distinguish
+the pointer-bearing layout, optional geometry and relocation list.
+The layout itself uses little-endian fields on Windows. The byte order
+of the outer manifest does not carry into the mesh.
+
+## Advance between members
+
+Begin after `H + M` at a 16-byte boundary. Payloads follow partition, resource and chunk order. Advance by the stored length, then align to the next 16-byte boundary before reading another member. Include padding in the file position but exclude it from the stored length.
+
+For a partition whose stored and original lengths match, read the bytes directly. Framed zlib data carries its own per-segment lengths. The [archive reference](content.md) explains how to distinguish a stored segment inside a framed stream. The named entry's size comparison and the individual segment's size comparison answer different questions.
+
+## Worked example with synthetic lengths
+
+Assume a bundle starts at byte zero, has one partition called `x`, one resource called `mesh` and no chunks. The name block contains `x\0mesh\0`. These values illustrate record boundaries only.
+
+| Region | Start | End, exclusive |
+| --- | --- | --- |
+| Length and header | 0 | 36 |
+| Two hashes | 36 | 76 |
+| Partition and resource records | 76 | 100 |
+| Resource type | 100 | 104 |
+| Resource metadata | 104 | 120 |
+| Name block | 120 | 127 |
+| Alignment padding | 127 | 128 |
+
+Here `H = 4`, the string offset is 116 and `M = 124`. The resource record begins at byte 88. Its name offset of 2 selects byte 122. The resource uses hash position 1 and metadata position 0.
+
+If the partition occupies 81 bytes, it ends at 209. Its resource begins at 224 after alignment. A 65-byte resource ends at 289, and the next aligned position is 304. Stepping from byte 209 directly into the next member would read padding as payload.
+
+## Read a CAS bundle
+
+The named field tree holds `path`, `magicSalt`, lists named `ebx`, `dbx`, `res`, `chunks` and `chunkMeta`, and layout information such as `alignMembers` and `totalSize`. List members have their own fields rather than fixed offsets in the binary header above.
+
+For a texture, locate its `name` in `res`. Keep `resType` and `resMeta` together with the payload. If the record contains inline `idata`, the bytes are already in the bundle. Otherwise resolve `sha1` through the catalog. Use the resulting texture header's chunk GUID to find the image data in the bundle or superbundle chunk table. A catalog hash locates content only after the correct member has been selected.
+
+[Engine index](README.md)

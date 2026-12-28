@@ -78,12 +78,21 @@ public class ShapeReader : Frostbite2_0.Frostbite.ShapeReader
     // hkpBvCompressedMeshShape: its hkpBvCompressedMeshShapeTree inline at +80, an
     // hkcdStaticMeshTree<CommonConfig<u32, u64, 11, 21>> over hkcdStaticMeshTreeBase.
     private const int c_MeshTreeOffset = 80;
+
+    // Before the tree, the palette the primitives' user data is in: the part in the low half, the
+    // index into the resource's MaterialFlagsAndIndices in the high one.
+    private const int c_UserDataPaletteOffset = 44;
     private const int c_TreeDomainOffset = 16;
     private const int c_TreeSectionsOffset = 60;
     private const int c_TreePrimitivesOffset = 72;
     private const int c_TreeSharedVerticesIndexOffset = 84;
     private const int c_TreePackedVerticesOffset = 96;
     private const int c_TreeSharedVerticesOffset = 108;
+    private const int c_TreeDataRunsOffset = 120;
+
+    // A data run, 8 bytes: the palette indices (filter info in the low byte, user data in the next),
+    // then the first of the section's primitives it is for and how many.
+    private const int c_DataRunSize = 8;
 
     // hkcdStaticMeshTreeBase::Section, 96 bytes: its own tree (domain at +16), the codec (origin and
     // scale, six floats), the first packed vertex, and three ranges packed as offset << 8 in the
@@ -94,6 +103,7 @@ public class ShapeReader : Frostbite2_0.Frostbite.ShapeReader
     private const int c_SectionFirstPackedVertexOffset = 72;
     private const int c_SectionSharedVerticesOffset = 76;
     private const int c_SectionPrimitivesOffset = 80;
+    private const int c_SectionDataRunsOffset = 84;
     private const int c_SectionNumPackedVerticesOffset = 88;
     private const int c_SectionNumSharedIndicesOffset = 89;
 
@@ -127,6 +137,18 @@ public class ShapeReader : Frostbite2_0.Frostbite.ShapeReader
         var s_PackedVertices = Array(c_TreePackedVerticesOffset);
         var s_SharedIndex = Array(c_TreeSharedVerticesIndexOffset);
         var s_SharedVertices = Array(c_TreeSharedVerticesOffset);
+
+        var s_PaletteCount = At(p_Reader, p_DataStart + p_Offset + c_UserDataPaletteOffset + 4).ReadUInt32();
+        var s_Palette = new uint[s_PaletteCount];
+        if (s_PaletteCount > 0)
+        {
+            if (!p_ArrayOffsets.TryGetValue(p_Offset + c_UserDataPaletteOffset, out var s_PaletteAt))
+                return null;
+            for (var i = 0; i < s_PaletteCount; ++i)
+                s_Palette[i] = At(p_Reader, p_DataStart + s_PaletteAt + i * 4).ReadUInt32();
+        }
+
+        var s_DataRuns = Array(c_TreeDataRunsOffset);
 
         for (var i = 0; i < s_SectionCount; ++i)
         {
@@ -169,6 +191,24 @@ public class ShapeReader : Frostbite2_0.Frostbite.ShapeReader
                     return null;
             }
 
+            var s_UserData = new uint?[s_Prims & 0xFF];
+            if (s_PaletteCount > 0)
+            {
+                var s_Runs = At(p_Reader, s_Section + c_SectionDataRunsOffset).ReadUInt32();
+                for (var j = 0; j < (s_Runs & 0xFF); ++j)
+                {
+                    if (s_DataRuns == null)
+                        return null;
+                    var s_Run = p_DataStart + s_DataRuns.Value + ((s_Runs >> 8) + j) * c_DataRunSize;
+                    var s_Value = At(p_Reader, s_Run).ReadUInt32() >> 8 & 0xFF;
+                    var s_Range = At(p_Reader, s_Run + 4).ReadUInt32();
+                    var (s_First, s_Length) = (s_Range & 0xFF, s_Range >> 8 & 0xFF);
+                    if (s_Value >= s_PaletteCount || s_First + s_Length > s_UserData.Length)
+                        return null;
+                    System.Array.Fill(s_UserData, s_Palette[s_Value], (int)s_First, (int)s_Length);
+                }
+            }
+
             var s_SectionVertices = s_Shape.Vertices.Count - s_Base;
             for (var j = 0; j < (s_Prims & 0xFF); ++j)
             {
@@ -185,6 +225,13 @@ public class ShapeReader : Frostbite2_0.Frostbite.ShapeReader
                 s_Shape.Indices.AddRange(new[] { s_Base + a, s_Base + b, s_Base + c });
                 if (c != d)
                     s_Shape.Indices.AddRange(new[] { s_Base + a, s_Base + c, s_Base + d });
+
+                if (s_PaletteCount == 0)
+                    continue;
+                if (s_UserData[j] is not { } s_Data)
+                    return null;
+                for (var k = c != d ? 2 : 1; k > 0; --k)
+                    s_Shape.Triangles.Add((s_Data & 0xFFFF, s_Data >> 16));
             }
         }
 

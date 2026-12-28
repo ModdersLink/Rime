@@ -4,8 +4,9 @@ using System.IO;
 using System.Linq;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
+using RimeLib.Content.Building;
 using RimeLib.Content.Mounting;
-using RimeLib.IO;
+using RimeLib.Frostbite;
 using RimeLib.Serialization;
 
 namespace RimeLib.Cmd.Commands.Game
@@ -28,9 +29,10 @@ namespace RimeLib.Cmd.Commands.Game
 
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
         {
-            var s_Mounter = ((GameContext)p_Context).GetMounter();
-            var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(s_Mounter.GetEngineType());
-            var s_Generator = EngineInterfaceRegistry.Create<IPartitionGenerator>(s_Mounter.GetEngineType());
+            var s_Game = (GameContext)p_Context;
+            var s_Mounter = s_Game.GetMounter();
+            var s_Converter = s_Game.Partitions.Reader;
+            var s_Generator = s_Game.Partitions.Writer;
 
             var s_Names = s_Mounter.TryGetPartition(Name!.ToLowerInvariant(), out _)
                 ? new List<string> { Name!.ToLowerInvariant() }
@@ -46,16 +48,12 @@ namespace RimeLib.Cmd.Commands.Game
                     continue;
 
                 byte[] s_Shipped;
-                using (var s_Reader = s_Mounted.FirstVariant.GetReader())
-                    s_Shipped = s_Reader.ReadBytes((int)s_Reader.Length);
+                s_Shipped = s_Mounted.FirstVariant.ReadAll();
 
                 try
                 {
                     var s_Partition = s_Converter.FromPartitionObject(s_Name, s_Mounted.FirstVariant);
-                    var s_Stream = new MemoryStream();
-                    using (var s_Writer = new RimeWriter(s_Stream))
-                        s_Generator.Generate(s_Partition, s_Writer);
-                    var s_Written = s_Stream.ToArray();
+                    var s_Written = s_Generator.ToBytes(s_Partition);
 
                     if (s_Written.AsSpan().SequenceEqual(s_Shipped))
                     {
@@ -67,7 +65,7 @@ namespace RimeLib.Cmd.Commands.Game
 
                     // Different bytes can still hold the same content: read the written partition
                     // back and compare what both parse to.
-                    var s_Reread = s_Converter.FromPartitionObject(s_Name, new BytesVariant(s_Written));
+                    var s_Reread = s_Converter.FromPartitionObject(s_Name, new MemoryPartition(s_Written));
                     if (s_Reread.ToJsonString() == s_Partition.ToJsonString())
                     {
                         ++s_SameContent;
@@ -103,24 +101,6 @@ namespace RimeLib.Cmd.Commands.Game
             foreach (var (s_Reason, s_Count) in s_Reasons.OrderByDescending(p_R => p_R.Value).Take(10))
                 p_Writer.WriteLine($"  {s_Count,6}  {s_Reason}");
             return true;
-        }
-    
-        /// <summary>Written bytes, readable like a mounted partition.</summary>
-        private class BytesVariant : IObjectVariant
-        {
-            private readonly byte[] m_Data;
-
-            public BytesVariant(byte[] p_Data)
-            {
-                m_Data = p_Data;
-            }
-
-            public bool Cas => false;
-            public RimeReader GetReader() => new(new MemoryStream(m_Data, false));
-            public long GetSize() => m_Data.Length;
-            public RimeLib.Frostbite.Core.Sha1? GetSha1() => null;
-            public string GetContainedSuperbundle() => "";
-            public string? GetContainedBundle() => null;
         }
     }
 }

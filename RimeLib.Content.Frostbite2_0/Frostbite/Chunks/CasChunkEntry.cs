@@ -51,5 +51,10 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Chunks
 
             return Hash;
         }
+
+        public override Sha1? GetCompressedHash()
+        {
+            return Hash;
+        }
     }
 }

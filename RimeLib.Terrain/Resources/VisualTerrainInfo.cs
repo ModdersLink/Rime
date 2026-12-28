@@ -19,4 +19,19 @@ public class VisualTerrainInfo
     public float TextureSamplesPerMeterMax { get; set; }
     /// <summary>Every layer's mesh scattering types, flattened, each naming its own layer.</summary>
     public List<VisualTerrainScattering> Scattering { get; set; } = new();
+
+    /// <summary>The layer combinations <see cref="Draws"/> draw, for readers that give them.</summary>
+    public List<VisualTerrainCombination> Combinations { get; set; } = new();
+
+    /// <summary>What another engine's visual terrain is made from, for readers of an engine whose terrain is converted.</summary>
+    public VisualTerrainConversion? Conversion { get; set; }
+}
+
+/// <summary>One combination of terrain layers that its draws blend.</summary>
+public class VisualTerrainCombination
+{
+    public List<int> Layers { get; set; } = new();
+
+    /// <summary>The level below which mesh scattering draws its masks.</summary>
+    public int MaskScaleLevelEnd { get; set; }
 }

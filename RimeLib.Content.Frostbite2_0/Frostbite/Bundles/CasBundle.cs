@@ -1,6 +1,7 @@
 ﻿using RimeLib.Content.Frostbite.Bundles;
 using RimeLib.Content.Frostbite2_0.Frostbite.Chunks;
 using RimeLib.Content.Frostbite2_0.Frostbite.Sb;
+using RimeLib.Content.Mounting;
 using RimeLib.Frostbite.Core;
 using RimeLib.Frostbite.Db;
 using System;
@@ -12,10 +13,10 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Bundles
         public class Resource : DbObjectSerializable
         {
             [DbObjectField("name")]
-            public string Name { get; set; } = "";
+            public string Name { get; set => field = Shared.Name(value); } = "";
             
             [DbObjectField("sha1")]
-            public Sha1 Hash { get; set; } = new Sha1();
+            public Sha1 Hash { get; set => field = Shared.Hash(value); } = new Sha1();
 
             [DbObjectField("size")]
             public long Size { get; set; }
@@ -36,10 +37,10 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Bundles
         public class Dbx : DbObjectSerializable
         {
             [DbObjectField("name")]
-            public string Name { get; set; } = "";
+            public string Name { get; set => field = Shared.Name(value); } = "";
             
             [DbObjectField("sha1")]
-            public Sha1 Hash { get; set; } = new Sha1();
+            public Sha1 Hash { get; set => field = Shared.Hash(value); } = new Sha1();
             
             [DbObjectField("size")]
             public long Size { get; set; }
@@ -54,10 +55,10 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Bundles
         public class Ebx : DbObjectSerializable
         {
             [DbObjectField("name")]
-            public string Name { get; set; } = "";
+            public string Name { get; set => field = Shared.Name(value); } = "";
             
             [DbObjectField("sha1")]
-            public Sha1 Hash { get; set; } = new Sha1();
+            public Sha1 Hash { get; set => field = Shared.Hash(value); } = new Sha1();
             
             [DbObjectField("size")]
             public long Size { get; set; }
@@ -75,7 +76,7 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Bundles
             public GUID Id { get; set; } = GUID.Empty;
             
             [DbObjectField("sha1")]
-            public Sha1 Hash { get; set; } = new Sha1();
+            public Sha1 Hash { get; set => field = Shared.Hash(value); } = new Sha1();
 
             [DbObjectField("size")]
             public long Size { get; set; }

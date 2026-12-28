@@ -2,9 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using Rime.Serialization.Types;
 using RimeLib.Frostbite;
 using RimeLib.IO;
-using Rime.Serialization.Types;
 
 namespace RimeLib.Serialization.Frostbite2_0.Ebx;
 

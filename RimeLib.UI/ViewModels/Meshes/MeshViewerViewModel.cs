@@ -11,6 +11,7 @@ using Dock.Model.Mvvm.Controls;
 using RimeLib.Editor.AssetData;
 using RimeLib.Editor.Engine;
 using RimeLib.Editor.Projects;
+using RimeLib.Mesh.Sets;
 
 namespace RimeLib.UI.ViewModels.Meshes;
 

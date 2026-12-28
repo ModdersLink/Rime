@@ -88,6 +88,30 @@ public static class VertexFormats
         }
     }
 
+    /// <summary>
+    /// Whether <see cref="Write"/> stores each component the format has as a finite value: within the half-float range for
+    /// the half formats and within 0–255 for UByte4. The normalized formats clamp finite values to their range.
+    /// </summary>
+    public static bool CanHold(VertexFormat p_Format, Vector4 p_Value)
+    {
+        ReadOnlySpan<float> s_Values = [p_Value.X, p_Value.Y, p_Value.Z, p_Value.W];
+        for (var i = 0; i < Components(p_Format); ++i)
+        {
+            var s_Value = s_Values[i];
+            var s_Fits = p_Format switch
+            {
+                VertexFormat.Half or VertexFormat.Half2 or VertexFormat.Half3 or VertexFormat.Half4 => Half.IsFinite((Half)s_Value),
+                VertexFormat.UByte4 => s_Value is >= 0 and <= 255,
+                _ => float.IsFinite(s_Value),
+            };
+
+            if (!s_Fits)
+                return false;
+        }
+
+        return true;
+    }
+
     /// <summary>The components of a format <see cref="CanConvert"/> handles.</summary>
     private static int Components(VertexFormat p_Format) => p_Format switch
     {

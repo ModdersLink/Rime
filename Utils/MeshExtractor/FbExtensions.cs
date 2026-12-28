@@ -1,6 +1,6 @@
-﻿using RimeLib.Frostbite.Core;
 using System.Numerics;
 using Rime.Serialization.Types;
+using RimeLib.Frostbite.Core;
 
 namespace MeshExtractor
 {

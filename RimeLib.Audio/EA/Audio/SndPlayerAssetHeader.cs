@@ -64,7 +64,28 @@ public class SndPlayerAssetHeader : IFbSerializable
 
 	public bool Serialize(RimeWriter p_Writer)
 	{
-		throw new NotImplementedException();
+		using var s_BitWriter = new BitWriter(p_Writer.BaseStream);
+		var s_IsLooping = LoopStart >= 0;
+
+		s_BitWriter.WriteUIntHigh(FormatVersion, 4);
+		s_BitWriter.WriteUIntHigh((ulong)Decoder, 4);
+		s_BitWriter.WriteUIntHigh(NumChannels - 1, 6);
+		s_BitWriter.WriteUIntHigh(SampleRate, 18);
+		s_BitWriter.WriteUIntHigh((ulong)PlayType, 2);
+		s_BitWriter.WriteHighBit(s_IsLooping);
+		s_BitWriter.WriteUIntHigh(NumSamples, 29);
+
+		if (s_IsLooping)
+			s_BitWriter.WriteUIntHigh((ulong)LoopStart, 32);
+
+		if (PlayType == SndPlayerPlayType.GigaSample)
+			s_BitWriter.WriteUIntHigh(GigaSamplesInRam, 32);
+
+		if (s_IsLooping && (PlayType == SndPlayerPlayType.Stream ||
+		                    (PlayType == SndPlayerPlayType.GigaSample && LoopStart >= GigaSamplesInRam)))
+			s_BitWriter.WriteUIntHigh(LoopStartStreamOffset, 32);
+
+		return true;
 	}
 
 	public bool Serialize([NotNullWhen(true)] out byte[]? p_Data)

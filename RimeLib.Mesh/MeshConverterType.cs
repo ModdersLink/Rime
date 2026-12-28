@@ -18,10 +18,5 @@ public enum MeshConverterType
     /// <summary>
     /// Export to text OBJ
     /// </summary>
-    Obj,
-    
-    /// <summary>
-    /// Export to blender script
-    /// </summary>
-    BlenderScript
+    Obj
 }

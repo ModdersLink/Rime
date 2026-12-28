@@ -1,4 +1,4 @@
-﻿using CommandLine;
+using CommandLine;
 using Rime.Serialization.Types;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;

@@ -84,8 +84,17 @@ public class VisualTerrainReader : IVisualTerrain
             }
         }
 
+        // The mask scale draws are left out: the edits address the 2d and 3d draws by their position.
         foreach (var l_Combination in s_Terrain.TerrainLayerCombinationDraws)
         {
+            var s_Combination = s_Info.Combinations.Count;
+            s_Info.Combinations.Add(new VisualTerrainCombination
+            {
+                Layers = new System.Collections.Generic.List<int>(
+                    System.Array.ConvertAll(l_Combination.TerrainLayerIndices, p_Index => (int)p_Index)),
+                MaskScaleLevelEnd = l_Combination.MeshScatteringMaskScaleLevelEnd
+            });
+
             foreach (var l_Draw in l_Combination.Surface2dDrawMethods)
             {
                 s_Info.Draws.Add(new VisualTerrainDraw
@@ -93,7 +102,10 @@ public class VisualTerrainReader : IVisualTerrain
                     Shader = l_Draw.ShaderName,
                     Layers = new System.Collections.Generic.List<int>(
                         System.Array.ConvertAll(l_Draw.MaskedTerrainLayerIndices, p_Index => (int)p_Index)),
-                    Kind = "2d"
+                    Kind = "2d",
+                    Combination = s_Combination,
+                    PassType = (int)l_Draw.DrawPassType,
+                    DestructionMask = l_Draw.DestructionMaskEnable
                 });
             }
 
@@ -105,7 +117,10 @@ public class VisualTerrainReader : IVisualTerrain
                     Layers = new System.Collections.Generic.List<int>(
                         System.Array.ConvertAll(l_Draw.MaskedTerrainLayerIndices, p_Index => (int)p_Index)),
                     Kind = "3d",
-                    Level = l_Draw.Level
+                    Level = l_Draw.Level,
+                    Combination = s_Combination,
+                    DirectLayers = l_Draw.DrawDirectLayerCount,
+                    DestructionMask = l_Draw.DestructionMaskEnable
                 });
             }
         }

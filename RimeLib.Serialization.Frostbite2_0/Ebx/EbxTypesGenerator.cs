@@ -6,6 +6,7 @@ using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.IO;
+using RimeLib.Serialization.Ebx;
 using RimeLib.Serialization.Generation;
 using FbFieldType = RimeLib.Frostbite.Core.FieldType;
 using GenFieldType = RimeLib.Serialization.Generation.FieldType;

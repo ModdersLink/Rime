@@ -4,6 +4,7 @@ using System.Linq;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
 using RimeLib.Content.Frostbite;
+using RimeLib.Frostbite;
 using RimeLib.Shader;
 
 namespace RimeLib.Cmd.Commands.Game
@@ -23,12 +24,11 @@ namespace RimeLib.Cmd.Commands.Game
                     continue;
 
                 s_Total++;
-                using var s_Reader = s_Resource.FirstVariant.GetReader();
-                var s_Data = s_Reader.ReadBytes((int)s_Reader.Length);
+                var s_Data = s_Resource.FirstVariant.ReadAll();
                 try
                 {
-                    p_Writer.WriteLine($"{s_Name} ({s_Data.Length} bytes)\n  {s_Builder.Describe(s_Data).Replace("\n", "\n  ")}");
-                    var s_Written = s_Builder.RoundTrip(s_Data);
+                    p_Writer.WriteLine($"{s_Name} ({s_Data.Length} bytes)\n  {s_Builder.Describe(s_Resource.FirstVariant).Replace("\n", "\n  ")}");
+                    var s_Written = s_Builder.RoundTrip(s_Resource.FirstVariant);
                     if (s_Written.AsSpan().SequenceEqual(s_Data))
                     {
                         s_Same++;

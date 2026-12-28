@@ -1,11 +1,11 @@
-﻿using CommandLine;
+using CommandLine;
+using Rime.Serialization.Types;
 using RimeLib.Frostbite;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
-using Rime.Serialization.Types;
 using IceBloc.Export;
 using IceBloc.InternalFormats;
 using RimeLib;
@@ -19,8 +19,8 @@ using RimeLib.Serialization;
 using RimeLib.Shader.Frostbite2_0.Frostbite;
 using RimeLib.Texture;
 using RimeLib.Utils;
-using VertexElementUsage = Rime.Serialization.Frostbite2_0.VertexElementUsage;
 using RimeLib.Mesh.Frostbite2_0.Frostbite;
+using VertexElementUsage = Rime.Serialization.Frostbite2_0.VertexElementUsage;
 using ShaderRenderPath = Rime.Serialization.Frostbite2_0.ShaderRenderPath;
 
 namespace EbxExtractor

@@ -83,6 +83,22 @@ public class SharedTypesTest
         Assert.Equal((s_Partition, (DataContainerId)s_Id), (s_Entity.Blueprint.PartitionGuid, s_Entity.Blueprint.InstanceId));
     }
 
+    [Theory, MemberData(nameof(Games))]
+    public void SettingAList_LeavesTheOldOneAsItWas(string p_Game, EngineType _)
+    {
+        var s_Types = GameTypes.In(Game(p_Game));
+        var s_Prefab = s_Types.Create<IPrefabBlueprint>();
+        s_Prefab.EventConnections.Add(s_Types.Create<IEventConnection>());
+        s_Prefab.Objects.Add(new SharedRef<IGameObjectData>());
+        var (s_Connections, s_Objects) = (s_Prefab.EventConnections, s_Prefab.Objects);
+
+        s_Prefab.EventConnections = [];
+        s_Prefab.Objects = [];
+
+        Assert.Equal((1, 1), (s_Connections.Count, s_Objects.Count));
+        Assert.Equal((0, 0), (s_Prefab.EventConnections.Count, s_Prefab.Objects.Count));
+    }
+
     [Fact]
     public void RemoveAll_ChangesTheGamesList()
     {

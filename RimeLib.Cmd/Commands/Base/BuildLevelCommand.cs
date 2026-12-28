@@ -29,7 +29,8 @@ namespace RimeLib.Cmd.Commands.Base
             public EngineType Engine { get; set; }
             public string Superbundle { get; set; } = "";
             public string Output { get; set; } = "";
-            public bool Cas { get; set; }
+            /// <summary>Refer to the game's data by hash instead of storing it again.</summary>
+            public bool Cas { get; set; } = true;
 
             /// <summary>Superbundles whose bundles are loaded with every bundle of the level.</summary>
             public List<string> SharedSuperbundles { get; set; } = new();

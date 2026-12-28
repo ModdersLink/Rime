@@ -10,8 +10,8 @@ using RimeLib.Cmd.Contexts;
 namespace RimeLib.Cmd.Commands.Game
 {
     /// <summary>
-    /// Dumps every VBR and CURV clip the game ships, header fields and raw payload alike, so the
-    /// two codecs that have no decoder can be reverse-engineered OFFLINE.
+    /// Dumps every VBR and CURV clip the game ships, header fields and raw payload alike, so that the
+    /// two codecs can be studied OFFLINE.
     ///
     /// It sweeps the mounted partitions rather than taking one name, because a full BF3
     /// mount is expensive enough that the codec work cannot afford to pay for it once per bank --

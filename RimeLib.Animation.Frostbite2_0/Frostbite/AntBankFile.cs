@@ -1,6 +1,7 @@
 using System.IO;
 using RimeLib;
 using RimeLib.Content.Mounting;
+using RimeLib.Frostbite;
 using RimeLib.IO;
 using RimeLib.Serialization;
 
@@ -14,13 +15,13 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
     /// </summary>
     public static class AntBankFile
     {
-        /// <summary>Where a package's bank is, and the bank blob (null with <see cref="Error"/> when it can't be found).</summary>
+        /// <summary>Where a package's bank is, and the bank blob as it is mounted (null with <see cref="Error"/> when it can't be found).</summary>
         public sealed class Location
         {
             public DatabasePartitionBase? Partition { get; init; }
             public RimeLib.Frostbite.Core.GUID StreamingGuid { get; init; } = RimeLib.Frostbite.Core.GUID.Empty;
             public string FileName { get; init; } = "";
-            public byte[]? Data { get; init; }
+            public IObjectVariant? Blob { get; init; }
             public string Source { get; init; } = "";
             public string? Error { get; init; }
         }
@@ -31,7 +32,7 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
             var s_Location = Locate(p_Mounter, p_Name);
             p_Source = s_Location.Source;
             p_Error = s_Location.Error;
-            return s_Location.Data;
+            return s_Location.Blob?.ReadAll();
         }
 
         /// <summary>
@@ -70,11 +71,10 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
 
             if (p_Mounter.TryGetChunk(s_Guid, out var s_Chunk) && s_Chunk.FirstVariant != null)
             {
-                using var s_ChunkReader = s_Chunk.FirstVariant.GetReader();
                 return new Location
                 {
                     Partition = s_Partition, StreamingGuid = s_Guid, FileName = s_FileName,
-                    Data = s_ChunkReader.ReadBytes((int)s_ChunkReader.Length), Source = "chunk:" + s_Guid.ToString("D"),
+                    Blob = s_Chunk.FirstVariant, Source = "chunk:" + s_Guid.ToString("D"),
                 };
             }
 
@@ -90,11 +90,10 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
                     continue;
                 }
 
-                using var s_ResReader = s_Res.FirstVariant.GetReader();
                 return new Location
                 {
                     Partition = s_Partition, StreamingGuid = s_Guid, FileName = s_FileName,
-                    Data = s_ResReader.ReadBytes((int)s_ResReader.Length), Source = "resource:" + s_Candidate,
+                    Blob = s_Res.FirstVariant, Source = "resource:" + s_Candidate,
                 };
             }
 

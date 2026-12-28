@@ -1,6 +1,8 @@
+using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.IO;
 using RimeLib.Serialization.Attributes;
+using RimeLib.Serialization.Ebx;
 using System;
 using System.Collections;
 using System.Collections.Concurrent;
@@ -16,6 +18,7 @@ public class EbxReader : IDisposable
 {
     private StreamingPartitionHeader m_Header = new();
     private RimeReader m_Reader = new(new MemoryStream());
+    private ReadOnlyMemory<byte> m_Bytes;
     private List<ImportEntry> m_ImportEntries = new();
     private List<FieldDescriptor> m_FieldDescriptors = new();
     private List<TypeDescriptor> m_TypeDescriptors = new();
@@ -81,7 +84,10 @@ public class EbxReader : IDisposable
 
     public DatabasePartition ParsePartition(string p_Name, IObjectVariant p_Variant)
     {
-        using var s_Reader = EbxFile.Load(p_Variant);
+        // Parsing makes many small reads and seeks, each expensive through the variant's own reader, so the file is read whole first.
+        var s_Bytes = p_Variant.ReadAll();
+        m_Bytes = s_Bytes;
+        using var s_Reader = new RimeReader(new MemoryStream(s_Bytes));
         m_Reader = EbxFile.Open(s_Reader);
         m_Header = new StreamingPartitionHeader(m_Reader);
         m_Reader.Align(16);
@@ -171,7 +177,7 @@ public class EbxReader : IDisposable
         foreach (var (s_Instance, s_Type, s_Offset) in s_Instances)
         {
             m_Reader.Seek(s_Offset, SeekOrigin.Begin);
-            ReadObject(m_Reader, s_Type, s_Instance);
+            ReadObject(s_Type, s_Instance);
         }
     }
 
@@ -184,25 +190,43 @@ public class EbxReader : IDisposable
             Console.WriteLine($"Type {p_Type.Name} has field {p_Field} in data {p_Problem}.");
     }
 
-    /// <summary>Reads an object's fields and leaves the reader at the end of the object.</summary>
-    private void ReadObject(RimeReader p_Reader, TypeDescriptor p_Type, object p_Object)
+    /// <summary>Reads the object that starts at the reader's position and leaves the reader at the end of it.</summary>
+    private void ReadObject(TypeDescriptor p_Type, object p_Object)
     {
-        var s_End = p_Reader.Position + p_Type.Size;
-
-        using (var s_Reader = new LimitedRimeReader(p_Reader, p_Type.Size, false))
-            ReadFields(s_Reader, p_Type, p_Object);
-
-        p_Reader.Seek(s_End, SeekOrigin.Begin);
+        var s_Start = m_Reader.Position;
+        ReadFields(s_Start, p_Type, p_Object);
+        m_Reader.Seek(s_Start + p_Type.Size, SeekOrigin.Begin);
     }
 
-    private object ReadStruct(RimeReader p_Reader, TypeDescriptor p_Type)
+    private object ReadStruct(TypeDescriptor p_Type)
     {
         var s_Struct = Activator.CreateInstance(m_Types.GetType(p_Type.Name))!;
-        ReadObject(p_Reader, p_Type, s_Struct);
+        ReadObject(p_Type, s_Struct);
         return s_Struct;
     }
 
-    private void ReadFields(RimeReader p_Reader, TypeDescriptor p_Type, object p_Object)
+    /// <summary>
+    /// A field written as a plain value by an older type layout, read into a field that is now a PlatformScalable*
+    /// struct (BF4's SP level descriptions: WaterLevelDescriptionComponent.Enabled as a bool). The value becomes the
+    /// struct's Default, the other platforms keep their zero value - as the game's own in-memory data shows it.
+    /// Any other value is returned as it is.
+    /// </summary>
+    private static object? PlatformScalableFromScalar(object? p_Value, Type p_PropertyType)
+    {
+        if (p_Value == null || p_PropertyType.IsInstanceOfType(p_Value) || !p_PropertyType.Name.StartsWith("PlatformScalable", StringComparison.Ordinal))
+            return p_Value;
+        var s_Default = p_PropertyType.GetProperty("Default");
+        if (s_Default == null)
+            return p_Value;
+        var s_Struct = Activator.CreateInstance(p_PropertyType)!;
+        foreach (var s_Platform in p_PropertyType.GetProperties())
+            if (s_Platform.CanWrite && s_Platform.PropertyType == s_Default.PropertyType)
+                s_Platform.SetValue(s_Struct, Activator.CreateInstance(s_Default.PropertyType));
+        s_Default.SetValue(s_Struct, Convert.ChangeType(p_Value, s_Default.PropertyType));
+        return s_Struct;
+    }
+
+    private void ReadFields(long p_Start, TypeDescriptor p_Type, object p_Object)
     {
         for (var i = p_Type.LayoutDescriptor; i < p_Type.LayoutDescriptor + p_Type.FieldCount; ++i)
         {
@@ -211,7 +235,7 @@ public class EbxReader : IDisposable
             // The base type's fields, whose offsets count from the start of the object too.
             if (s_Field.Flags.Type == FieldType.Void)
             {
-                ReadFields(p_Reader, m_TypeDescriptors[s_Field.FieldType], p_Object);
+                ReadFields(p_Start, m_TypeDescriptors[s_Field.FieldType], p_Object);
                 continue;
             }
 
@@ -222,24 +246,24 @@ public class EbxReader : IDisposable
                 continue;
             }
 
-            p_Reader.Seek(s_Field.Offset, SeekOrigin.Begin);
+            m_Reader.Seek(p_Start + s_Field.Offset, SeekOrigin.Begin);
 
             switch (s_Field.Flags.Type)
             {
                 case FieldType.ValueType:
-                    s_Property.SetValue(p_Object, ReadStruct(p_Reader, m_TypeDescriptors[s_Field.FieldType]));
+                    s_Property.SetValue(p_Object, ReadStruct(m_TypeDescriptors[s_Field.FieldType]));
                     break;
                 case FieldType.Class:
-                    ((CtrRefBase)s_Property.GetValue(p_Object)!).SetValue(GetImportAtIndex(p_Reader.ReadUInt32()));
+                    ((CtrRefBase)s_Property.GetValue(p_Object)!).SetValue(GetImportAtIndex(m_Reader.ReadUInt32()));
                     break;
                 case FieldType.Array:
-                    ParseArray((int)p_Reader.ReadUInt32(), s_Property, p_Object);
+                    ParseArray((int)m_Reader.ReadUInt32(), s_Property, p_Object);
                     break;
                 case FieldType.Enum:
-                    s_Property.SetValue(p_Object, GetEnumForValue(p_Reader.ReadInt32(), m_TypeDescriptors[s_Field.FieldType], s_Property.PropertyType, false));
+                    s_Property.SetValue(p_Object, GetEnumForValue(m_Reader.ReadInt32(), m_TypeDescriptors[s_Field.FieldType], s_Property.PropertyType, false));
                     break;
                 default:
-                    s_Property.SetValue(p_Object, ParseSimpleType(p_Reader, s_Field.Flags.Type));
+                    s_Property.SetValue(p_Object, PlatformScalableFromScalar(ParseSimpleType(m_Reader, s_Field.Flags.Type), s_Property.PropertyType));
                     break;
             }
         }
@@ -248,6 +272,11 @@ public class EbxReader : IDisposable
     private void ParseArray(int p_ArrayIndex, PropertyInfo p_PropertyType, object p_Instance)
     {
         var s_ArrayEntry = m_ArrayEntries[p_ArrayIndex];
+
+        // All empty arrays share one entry, whatever their elements are.
+        if (s_ArrayEntry.ElementCount == 0)
+            return;
+
         var s_ArrayDescriptor = m_TypeDescriptors[(int)s_ArrayEntry.TypeDescriptorIndex];
         var s_ArrayElementFieldDescriptor = m_FieldDescriptors[(int)s_ArrayDescriptor.LayoutDescriptor];
         var s_ArrayElementDescriptor = m_TypeDescriptors[s_ArrayElementFieldDescriptor.FieldType];
@@ -259,14 +288,10 @@ public class EbxReader : IDisposable
         {
             case FieldType.Class:
             {
-                var s_List = p_PropertyType.GetValue(p_Instance);
-                var s_AddRef = s_List!.GetType().GetMethod("AddRef")!;
+                var s_List = (IRefArray)p_PropertyType.GetValue(p_Instance)!;
 
                 for (var j = 0; j < s_ArrayEntry.ElementCount; ++j)
-                {
-                    var s_Ref = GetImportAtIndex(m_Reader.ReadUInt32());
-                    s_AddRef.Invoke(s_List, new[] { s_Ref });
-                }
+                    s_List.AddRef(GetImportAtIndex(m_Reader.ReadUInt32()));
 
                 break;
             }
@@ -275,7 +300,7 @@ public class EbxReader : IDisposable
                 var s_List = p_PropertyType.GetValue(p_Instance) as IList;
 
                 for (var j = 0; j < s_ArrayEntry.ElementCount; ++j)
-                    s_List!.Add(ReadStruct(m_Reader, s_ArrayElementDescriptor));
+                    s_List!.Add(ReadStruct(s_ArrayElementDescriptor));
 
                 break;
             }
@@ -324,36 +349,12 @@ public class EbxReader : IDisposable
             case FieldType.CString:
             case FieldType.FileRef:
                 return GetStringAtOffset(p_Reader.ReadUInt32());
-            case FieldType.Boolean:
-                return p_Reader.ReadBool();
-            case FieldType.Int8:
-                return p_Reader.ReadSByte();
-            case FieldType.UInt8:
-                return p_Reader.ReadUByte();
-            case FieldType.Int16:
-                return p_Reader.ReadInt16();
-            case FieldType.UInt16:
-                return p_Reader.ReadUInt16();
-            case FieldType.Int32:
-                return p_Reader.ReadInt32();
-            case FieldType.UInt32:
-                return p_Reader.ReadUInt32();
-            case FieldType.Int64:
-                return p_Reader.ReadInt64();
-            case FieldType.UInt64:
-                return p_Reader.ReadUInt64();
-            case FieldType.Float32:
-                return p_Reader.ReadSingle();
-            case FieldType.Float64:
-                return p_Reader.ReadDouble();
-            case FieldType.Guid:
-                return new GUID(p_Reader);
             case FieldType.Sha1:
                 return new Sha1(p_Reader);
             case FieldType.ResourceRef:
                 return new ResourceRef(p_Reader);
             default:
-                throw new Exception($"Unsupported field type {p_Type}.");
+                return EbxPrimitive.Read(p_Reader, p_Type);
         }
     }
         
@@ -410,33 +411,11 @@ public class EbxReader : IDisposable
 
     public string GetStringAtOffset(uint p_Offset)
     {
-        var s_String = "";
+        if (p_Offset == 0xFFFFFFFF)
+            return "";
 
-        if (p_Offset != 0xFFFFFFFF)
-        {
-            var s_CurrentOffset = m_Reader.Position;
-
-            m_Reader.Seek((int) (m_Header.MetaSize + p_Offset), SeekOrigin.Begin);
-
-            using var s_TempStream = new RimeWriter(new MemoryStream());
-
-            while (true)
-            {
-                var s_Byte = m_Reader.ReadUByte();
-
-                if (s_Byte == 0x00)
-                    break;
-
-                s_TempStream.Write(s_Byte);
-            }
-
-            s_TempStream.Flush();
-            s_String = StringEncoding(m_Header.Format).GetString(((MemoryStream) s_TempStream.BaseStream).ToArray());
-                
-            m_Reader.Seek(s_CurrentOffset, SeekOrigin.Begin);
-        }
-
-        return s_String;
+        var s_Rest = m_Bytes.Span[(int)(m_Header.MetaSize + p_Offset)..];
+        return StringEncoding(m_Header.Format).GetString(s_Rest[..s_Rest.IndexOf((byte)0)]);
     }
 
     public void Dispose()

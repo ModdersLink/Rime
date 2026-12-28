@@ -43,12 +43,8 @@ public class ShaderResolver : IShaderResolver
         if (resource == null || resource.GetResourceType() != ResourceType.IShaderDatabase)
             return;
 
-        byte[] s_Data;
-        using (var s_Reader = resource.GetReader())
-            s_Data = s_Reader.ReadBytes((int)s_Reader.Length);
-
         var s_Container = new ShaderDatabaseContainer();
-        s_Container.Deserialize(s_Data);
+        s_Container.Deserialize(resource);
         foreach (var s_Database in s_Container.Databases.Values)
             s_Database.ResolveNames(mounter);
         ShaderDatabaseContainer = s_Container;

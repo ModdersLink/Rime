@@ -21,8 +21,7 @@ public class TerrainHeightfieldReader : ITerrainHeightfield
     private TerrainStreamingTree ReadTree(IResourceObject p_Resource)
     {
         var s_Tree = CreateTree();
-        using (var s_Source = p_Resource.GetReader())
-            s_Tree.Deserialize(s_Source.ReadBytes((int)s_Source.Length));
+        s_Tree.Deserialize(p_Resource.ReadAll());
         return s_Tree;
     }
 

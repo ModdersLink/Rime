@@ -3,6 +3,7 @@ using RimeLib.Content.Building;
 using RimeLib.Cmd.Contexts;
 using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
+using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.IO;
 using System;
@@ -73,8 +74,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             }
 
             byte[] s_Bytes;
-            using (var s_Reader = s_Variant.GetReader())
-                s_Bytes = s_Reader.ReadBytes((int)s_Reader.Length);
+            s_Bytes = s_Variant.ReadAll();
 
             try
             {

@@ -1,9 +1,9 @@
-﻿using RimeLib.Frostbite;
+using Rime.Serialization.Types;
+using RimeLib.Frostbite;
 using RimeLib.IO;
 using System;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
-using Rime.Serialization.Types;
 using ShaderConstantFunction = Rime.Serialization.Frostbite2_0.ShaderConstantFunction;
 
 namespace RimeLib.Shader.Frostbite2_0.Frostbite.Functions;

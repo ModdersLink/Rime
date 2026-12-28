@@ -20,6 +20,12 @@
     -->
     <ServerGarbageCollection Condition="'$(ServerGarbageCollection)' == ''">true</ServerGarbageCollection>
     <GarbageCollectionAdaptationMode Condition="'$(GarbageCollectionAdaptationMode)' == ''">1</GarbageCollectionAdaptationMode>
+
+    <!--
+      The commit's hash in an assembly's version gives every assembly a new build id with each commit, though its code is
+      the same, and results kept for that code (KeptResults) would be made again.
+    -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 
 </Project>

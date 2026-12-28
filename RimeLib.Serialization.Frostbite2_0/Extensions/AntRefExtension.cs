@@ -1,9 +1,9 @@
-﻿using Rime.Serialization.Types;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using Rime.Serialization.Types;
 
 namespace RimeLib.Serialization.Frostbite2_0.Extensions
 {

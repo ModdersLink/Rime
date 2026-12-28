@@ -70,6 +70,12 @@ public sealed class EbxLayoutLibrary
 
     public bool TryGet(string p_Key, out EbxTypeLayout p_Layout) => m_Layouts.TryGetValue(p_Key, out p_Layout!) || m_Classes.TryGet(p_Key, out p_Layout);
 
+    /// <summary>Every layout read or added so far.</summary>
+    public ICollection<EbxTypeLayout> All => m_Layouts.Values;
+
+    /// <summary>A layout made elsewhere; false if the key already has one.</summary>
+    public bool Add(EbxTypeLayout p_Layout) => m_Layouts.TryAdd(p_Layout.Key, p_Layout);
+
     /// <summary>Records the layouts of a partition's descriptors; the first layout seen for a key stays.</summary>
     /// <returns>The partition's layouts that differ from the recorded ones</returns>
     internal IReadOnlyDictionary<string, EbxTypeLayout> Register(IReadOnlyList<TypeDescriptor> p_Types, IReadOnlyList<FieldDescriptor> p_Fields)

@@ -4,8 +4,8 @@ using System.IO;
 using System.Linq;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
+using RimeLib.Content.Building;
 using RimeLib.Frostbite.Core;
-using RimeLib.IO;
 using RimeLib.Serialization;
 
 namespace RimeLib.Cmd.Commands.BundleBuilding
@@ -23,6 +23,9 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
         [CommandArgument(Description = "The id of the mounted game to resolve everything outside the bundle with.", Optional = true)]
         public int Id { get; set; } = 1;
+
+        [CommandArgument(Description = "Also take the varied entries of a mesh that no database of the game has a plain entry for.", Optional = true)]
+        public bool VariedOnly { get; set; }
 
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
         {
@@ -46,8 +49,42 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             var s_Root = (Partition ?? (s_BundleName.StartsWith("win32/") ? s_BundleName["win32/".Length..] : s_BundleName)).ToLowerInvariant();
             var s_Name = $"{s_Root}/meshvariationdb_win32";
 
+
+            // A cached build for the same inputs: this bundle's partitions and the meshes other bundles' databases took.
+            // "plain-v3": a plainly used mesh no game database has gets the engine's plain entry (MeshVariationDeriver),
+            // and the redirects of the game's databases are kept
+            var s_CacheKey = BuildCache.Key("mvdb", new[] { "plain-v3", s_Root, VariedOnly.ToString() }
+                .Concat(s_BundleContext.GetPartitions().Keys.Select(p_N => p_N.ToLowerInvariant()).Where(p_N => p_N != s_Name).OrderBy(p_N => p_N, StringComparer.Ordinal))
+                .Append("--")
+                .Concat(s_SbContext.DerivedMeshes.Where(p_D => !string.Equals(p_D.Key, s_Root, StringComparison.OrdinalIgnoreCase))
+                    .SelectMany(p_D => p_D.Value.Select(p_M => p_D.Key.ToLowerInvariant() + "|" + p_M)).OrderBy(p_N => p_N, StringComparer.Ordinal)));
+            if (BuildCache.Has(s_CacheKey, "meshes", "needed", "ids", "data"))
+            {
+                s_SbContext.DerivedMeshes[s_Root] = BuildCache.ReadLines(s_CacheKey!, "meshes").ToHashSet(StringComparer.Ordinal);
+                var s_CachedBytes = BuildCache.ReadBytes(s_CacheKey!, "data");
+                s_BundleContext.RemovePartition(s_Name);
+                if (s_CachedBytes.Length == 0)
+                {
+                    p_Writer.WriteLine($"No entries (build cache); '{s_Name}' is left out.");
+                    return true;
+                }
+                s_BundleContext.AddRawPartitionBytes(s_Name, s_CachedBytes);
+                var s_Ids = BuildCache.ReadLines(s_CacheKey!, "ids");
+                if (s_Ids.Length == 2)
+                    s_BundleContext.AddMeshVariationDbRegistryRef(new GUID(s_Ids[0]), new GUID(s_Ids[1]));
+                var s_CachedNeeded = BuildCache.ReadLines(s_CacheKey!, "needed").Where(p_N => !s_BundleContext.GetPartitions().ContainsKey(p_N)).ToList();
+                if (PartitionClosure.Create((BundleBuildingContext)p_Context, Id, [], TextWriter.Null) is not { } s_CachedAdder)
+                {
+                    p_Writer.WriteLine($"No game {Id} of this bundle's engine is mounted to add their closure from.");
+                    return false;
+                }
+                s_CachedAdder.AddAll(s_CachedNeeded, p_Writer);
+                p_Writer.WriteLine($"'{s_Name}' from the build cache ({s_CachedBytes.Length} bytes); added {s_CachedNeeded.Count} partition(s) the entries bind, with their closure.");
+                return true;
+            }
+
             var s_Partitions = BundlePartitionVariant.All(s_BundleContext);
-            var s_Deriver = new RegistryDeriver(s_Mounter, p_N => s_Partitions.GetValueOrDefault(p_N), s_Partitions.Keys);
+            var s_Deriver = new RegistryDeriver(s_Mounter, s_BaseContext.PartitionsOf(s_Mounter).Reader, p_N => s_Partitions.GetValueOrDefault(p_N), s_Partitions.Keys);
             if (s_Deriver.GetVariant(s_Root) == null)
             {
                 p_Writer.WriteLine($"No partition named '{s_Root}' in the bundle or the mounted game.");
@@ -56,10 +93,16 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
             var s_MeshDeriver = new MeshVariationDeriver(s_Deriver);
             var s_Result = s_MeshDeriver.Derive(s_Root, s_Partitions.Keys.Where(p_N => p_N != s_Name), p_Writer, s_SbContext.DerivedMeshes.GetValueOrDefault);
+            if (VariedOnly)
+                s_Result.Keys.UnionWith(s_MeshDeriver.Pool.Keys.Where(p_K => s_Result.PlainMeshes.Contains(p_K.Mesh) && !s_Result.Keys.Contains((p_K.Mesh, 0u))).ToList());
             s_SbContext.DerivedMeshes[s_Root] = s_Result.Keys.Select(p_K => p_K.Mesh).ToHashSet();
-            var s_Entries = s_MeshDeriver.EntriesFor(s_Result.Keys);
+            var (s_Entries, s_Redirects) = s_MeshDeriver.EntriesFor(s_Result.Keys);
             if (s_Entries.Count == 0 && s_MeshDeriver.Rules.OmitsEmptyDatabase)
             {
+                BuildCache.Write(s_CacheKey, "meshes", s_SbContext.DerivedMeshes[s_Root]);
+                BuildCache.Write(s_CacheKey, "needed", Array.Empty<string>());
+                BuildCache.Write(s_CacheKey, "ids", Array.Empty<string>());
+                BuildCache.Write(s_CacheKey, "data", Array.Empty<byte>());
                 s_BundleContext.RemovePartition(s_Name);
                 p_Writer.WriteLine($"No entries; '{s_Name}' is left out, as the engine ships no empty database.");
                 return true;
@@ -70,24 +113,22 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             var s_Template = s_Deriver.ParseCopy(s_Name);
             if (s_Template == null)
             {
-                var s_Any = s_MeshDeriver.Pool.Values.First()[0].Database;
+                var s_Any = s_MeshDeriver.Pool.Values.First();
                 s_Template = s_Deriver.ParseCopy(s_Any)!;
-                s_Template.PartitionGuid = new GUID(Guid.NewGuid());
+                // from the database's name, so the same build makes the same bytes (a cached and a fresh build agree)
+                s_Template.PartitionGuid = new GUID(new Guid(System.Security.Cryptography.MD5.HashData(System.Text.Encoding.UTF8.GetBytes("meshvariationdb:" + s_Name))));
             }
 
             s_Template.Name = s_Name;
             s_MeshDeriver.Rules.SetEntries(s_Template, s_Entries);
+            s_MeshDeriver.Rules.AddEntries(s_Template, [], s_Redirects);
 
-            var s_Generator = EngineInterfaceRegistry.Create<IPartitionGenerator>(s_SbContext.EngineType);
-            var s_Stream = new MemoryStream();
-            using (var s_Writer = new RimeWriter(s_Stream))
-                s_Generator.Generate(s_Template, s_Writer);
-
-            var s_Bytes = s_Stream.ToArray();
+            var s_Generator = s_BaseContext.PartitionsOf(s_Mounter).Writer;
+            var s_Bytes = s_Generator.ToBytes(s_Template);
 
             // Read it back, so a database that doesn't parse never reaches the bundle.
-            var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(s_SbContext.EngineType);
-            var s_Reread = s_Converter.FromPartitionObject(s_Name, new BundlePartitionVariant(new SbBuildingContext.MemoryReader(s_Bytes), s_BundleName));
+            var s_Converter = s_BaseContext.PartitionsOf(s_Mounter).Reader;
+            var s_Reread = s_Converter.FromPartitionObject(s_Name, new BundlePartitionVariant(new MemoryObject(s_Bytes), s_BundleName));
             var s_RereadCount = s_MeshDeriver.Rules.ReadEntries(s_Reread).Count();
             if (s_RereadCount != s_Entries.Count)
             {
@@ -95,8 +136,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 return false;
             }
 
-            s_BundleContext.RemovePartition(s_Name);
-            s_BundleContext.AddRawPartitionBytes(s_Name, s_Bytes);
+            s_BundleContext.ReplacePartition(s_Name, s_Bytes);
             if (s_Template.PrimaryInstance.InstanceId is DataContainerId.Guid s_Primary)
                 s_BundleContext.AddMeshVariationDbRegistryRef(s_Template.PartitionGuid, s_Primary.Id);
 
@@ -115,16 +155,22 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             }
 
             s_Adder.AddAll(s_Needed, p_Writer);
+            BuildCache.Write(s_CacheKey, "meshes", s_SbContext.DerivedMeshes[s_Root]);
+            BuildCache.Write(s_CacheKey, "needed", s_Needed!);
+            BuildCache.Write(s_CacheKey, "ids", s_Template.PrimaryInstance.InstanceId is DataContainerId.Guid s_CachePrimary
+                ? new[] { s_Template.PartitionGuid.ToString(), s_CachePrimary.Id.ToString() } : Array.Empty<string>());
+            BuildCache.Write(s_CacheKey, "data", s_Bytes);
             if (s_Needed.Count > 0)
                 p_Writer.WriteLine($"Added {s_Needed.Count} partition(s) the entries bind, with their closure.");
 
-            p_Writer.WriteLine($"Built '{s_Name}' with {s_Entries.Count} entries ({s_Bytes.Length} bytes).");
+            p_Writer.WriteLine($"Built '{s_Name}' with {s_Entries.Count} entries and {s_Redirects.Count} redirects ({s_Bytes.Length} bytes).");
 
             // Against the game's database of that name, when there is one.
             if (s_Mounter.TryGetPartition(s_Name, out var s_Retail))
             {
                 var s_Shipped = s_Converter.FromPartitionObject(s_Name, s_Retail.FirstVariant);
-                var s_ShippedKeys = s_MeshDeriver.Rules.ReadEntries(s_Shipped).Select(p_E => (s_Deriver.Key(p_E.Mesh.PartitionGuid, p_E.Mesh.InstanceId), p_E.VariationHash)).ToHashSet();
+                var s_ShippedKeys = s_MeshDeriver.Rules.ReadEntries(s_Shipped).Select(p_E => (p_E.Mesh, p_E.VariationHash)).Concat(s_MeshDeriver.Rules.ReadRedirects(s_Shipped))
+                    .Select(p_E => (s_Deriver.Key(p_E.Mesh.PartitionGuid, p_E.Mesh.InstanceId), p_E.VariationHash)).ToHashSet();
                 p_Writer.WriteLine($"The game's '{s_Name}': {s_ShippedKeys.Count} entries, {s_ShippedKeys.Count(s_Result.Keys.Contains)} of them built, {s_Result.Keys.Count(p_K => !s_ShippedKeys.Contains(p_K))} built that it lacks.");
                 foreach (var (s_Key, s_Hash) in s_ShippedKeys.Where(p_K => !s_Result.Keys.Contains(p_K)))
                     p_Writer.WriteLine($"  MISSING {s_Deriver.PartitionName(s_Key) ?? s_Key} variation {s_Hash}");

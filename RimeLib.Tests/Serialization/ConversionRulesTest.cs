@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Linq;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
@@ -70,6 +70,115 @@ public class ConversionRulesTest
     }
 
     [Fact]
+    public void GivesAProcessorWithoutAnEvaluatorTheValueFrostbite2DoesItWith()
+    {
+        var s_Source = Emitter();
+        var s_Color = new Warsaw.UpdateColorData { InstanceId = new DataContainerId.Index(5), Color = new Warsaw.Vec3 { x = 0.5f, y = 0.25f, z = 2 } };
+        var s_Direction = new Warsaw.SpawnDirectionData { InstanceId = new DataContainerId.Index(6) };
+        s_Source.InstanceMap.Add(s_Color.InstanceId, s_Color);
+        s_Source.InstanceMap.Add(s_Direction.InstanceId, s_Direction);
+        s_Source.InstanceMap.Values.OfType<Warsaw.SpawnSizeData>().Single(p_S => p_S.Size == 2).NextProcessor.SetValue(Ref(s_Color));
+        s_Color.NextProcessor.SetValue(Ref(s_Direction));
+        s_Color.EvaluatorInput = Warsaw.EmittableField.EfNormSpeed;
+
+        var s_Processors = Conversion().Convert(s_Source).Instances.OfType<Venice.ProcessorData>().ToList();
+        Assert.Equal(Venice.EmittableField.EfOne, s_Processors.OfType<Venice.UpdateColorData>().Single().EvaluatorInput);
+
+        (float, float, float, float) Values<T>() where T : Venice.ProcessorData =>
+            s_Processors.OfType<T>().Single().DefaultValues is var s_V ? (s_V.x, s_V.y, s_V.z, s_V.w) : default;
+        Assert.Equal((1, 1, 1, 1), Values<Venice.SpawnSizeData>());
+        Assert.Equal((0.5f, 0.25f, 2, 1), Values<Venice.UpdateColorData>());
+        Assert.Equal((0, 1, 0, 0), Values<Venice.SpawnDirectionData>());
+    }
+
+    [Fact]
+    public void MakesOfEvaluatorsFrostbite2LacksItsNearestOnes()
+    {
+        var s_Source = Emitter();
+        var s_Size = s_Source.InstanceMap.Values.OfType<Warsaw.SpawnSizeData>().Single(p_S => p_S.Size == 2);
+        var s_Position = new Warsaw.SpawnPositionData { InstanceId = new DataContainerId.Index(5) };
+        var s_Direction = new Warsaw.SpawnDirectionData { InstanceId = new DataContainerId.Index(6) };
+        // Falls from 1 to 0.25 by 0.2, stays there and rises to 0.75 from 0.8 on.
+        var s_Curve = new Warsaw.SplineCurve
+        {
+            SplineType = Warsaw.SplineType.SplineType_5ControlPoints,
+            XValues0 = new Warsaw.Vec4 { x = 0, y = 0.2f, z = 0.5f, w = 0.8f },
+            YValues0 = new Warsaw.Vec4 { x = 1, y = 0.25f, z = 0.25f, w = 0.25f },
+            YValues3 = new Warsaw.Vec4 { x = 0.25f, y = 1, w = 0.75f },
+        };
+        var s_Spline = new Warsaw.SplineData { InstanceId = new DataContainerId.Index(7), SplineCurve = s_Curve };
+        var s_Dome = new Warsaw.SuperSphereEvaluatorData
+        {
+            InstanceId = new DataContainerId.Index(8), OuterRadius = 3, StartZenithAngle = 0, EndZenithAngle = 90, Scale = new Warsaw.Vec3 { x = 1, y = 2, z = 1 },
+        };
+        var s_Constant = new Warsaw.DefaultEvaluatorData { InstanceId = new DataContainerId.Index(9), Values = new Warsaw.Vec4 { y = -1, z = 0.5f } };
+        foreach (var s_Instance in new DataContainerBase[] { s_Position, s_Direction, s_Spline, s_Dome, s_Constant })
+            s_Source.InstanceMap.Add(s_Instance.InstanceId, s_Instance);
+        s_Size.NextProcessor.SetValue(Ref(s_Position));
+        s_Position.NextProcessor.SetValue(Ref(s_Direction));
+        s_Size.Pre.SetValue(Ref(s_Spline));
+        s_Position.Pre.SetValue(Ref(s_Dome));
+        s_Direction.Pre.SetValue(Ref(s_Constant));
+
+        var s_Partition = Conversion().Convert(s_Source);
+
+        T Evaluator<T>(Venice.ProcessorData p_Of) => Assert.IsType<T>(s_Partition.Instances.Single(p_I => p_I.InstanceId == p_Of.Pre.InstanceId));
+        var s_Sum = Evaluator<Venice.PolynomialOperatorData>(s_Partition.Instances.OfType<Venice.SpawnSizeData>().Single());
+        static double Part(Venice.PolynomialTempData p_P, double x) =>
+            p_P.ScaleValue * System.Math.Clamp(((p_P.Coefficients.x * x + p_P.Coefficients.y) * x + p_P.Coefficients.z) * x + p_P.Coefficients.w, p_P.MinClamp, p_P.MaxClamp);
+        Assert.Equal(Venice.PolynomialOperation.Addition, s_Sum.Operation);
+        foreach (var x in new[] { 0, 0.1, 0.2, 0.5, 0.8, 0.9, 1 })
+            Assert.InRange(Part(s_Sum.FirstOperand, x) + Part(s_Sum.SecondOperand, x) - RimeLib.Serialization.Frostbite2013_2.EmitterCurves.Evaluate(s_Curve, (float)x), -0.05, 0.05);
+
+        // The upper half of a sphere of radius 3, twice as high: a ball between the ground and 6.
+        var s_Ball = Evaluator<Venice.SphereEvaluatorData>(s_Partition.Instances.OfType<Venice.SpawnPositionData>().Single());
+        Assert.Equal((3f, 1f, 1f, 1f, 1f), (s_Ball.Radius, s_Ball.Scale.x, MathF.Round(s_Ball.Scale.y, 4), s_Ball.Scale.z, MathF.Round(s_Ball.Pivot.y, 4)));
+
+        var s_Point = Evaluator<Venice.SphereEvaluatorData>(s_Partition.Instances.OfType<Venice.SpawnDirectionData>().Single());
+        Assert.Equal((1f, 0f, 0f, 0f), (s_Point.Radius, s_Point.Scale.x, s_Point.Scale.y, s_Point.Scale.z));
+        Assert.Equal((0f, -1f, 0.5f), (s_Point.Pivot.x, s_Point.Pivot.y, s_Point.Pivot.z));
+    }
+
+    [Theory]
+    [InlineData(true, true, true, true)]
+    [InlineData(true, false, true, true)]
+    [InlineData(true, false, false, false)]
+    [InlineData(false, true, true, false)]
+    public void ShowsALightThatBouncesOrShines(bool p_Visible, bool p_Direct, bool p_Bounces, bool p_Shown)
+    {
+        var s_Light = new Warsaw.PointLightEntityData { InstanceId = new DataContainerId.Guid(s_Primary), Visible = p_Visible, DirectLightEnable = p_Direct, EnlightenEnable = p_Bounces };
+
+        Assert.Equal(p_Shown, Assert.IsType<Venice.PointLightEntityData>(Conversion().Convert(Partition(s_Light)).PrimaryInstance).Visible);
+    }
+
+    [Fact]
+    public void KeepsTheExposureLimits()
+    {
+        var s_Tonemap = new Warsaw.TonemapComponentData { InstanceId = new DataContainerId.Guid(s_Primary), MaxExposure = 3, MinExposure = 1 };
+
+        var s_Converted = Assert.IsType<Venice.TonemapComponentData>(Conversion().Convert(Partition(s_Tonemap)).PrimaryInstance);
+
+        Assert.Equal((3f, 1f), (s_Converted.MaxExposure, s_Converted.MinExposure));
+    }
+
+    [Fact]
+    public void GivesALightThatOnlyBouncesItsBounceAndAlmostNoDirectLight()
+    {
+        var s_Light = new Warsaw.PointLightEntityData
+        {
+            InstanceId = new DataContainerId.Guid(s_Primary), DirectLightEnable = false, EnlightenEnable = true, Intensity = 10, Radius = 5,
+            Color = new Warsaw.Vec3 { x = 0.36f, y = 0.24f, z = 0.07f }, EnlightenColorScale = new Warsaw.Vec3 { x = 1, y = 1, z = 1 },
+        };
+
+        var s_Converted = Assert.IsType<Venice.PointLightEntityData>(Conversion().Convert(Partition(s_Light)).PrimaryInstance);
+
+        Assert.Equal(Venice.EnlightenColorMode.EnlightenColorMode_Override, s_Converted.EnlightenColorMode);
+        Assert.Equal((3.6f, 2.4f, 0.7f), (MathF.Round(s_Converted.EnlightenColorScale.x, 3), MathF.Round(s_Converted.EnlightenColorScale.y, 3), MathF.Round(s_Converted.EnlightenColorScale.z, 3)));
+        var s_Direct = s_Converted.Intensity * s_Converted.Radius * MathF.Sqrt(0.36f * 0.36f + 0.24f * 0.24f + 0.07f * 0.07f);
+        Assert.Equal(0.01f, s_Direct, 4);
+    }
+
+    [Fact]
     public void DropsTheTemplatesNothingReferencesAnyMore()
     {
         var s_Conversion = Conversion();
@@ -128,6 +237,28 @@ public class ConversionRulesTest
 
         Assert.Equal(3, s_Converted.IsEventConnectionTarget);
         Assert.Equal(3, s_Converted.IsPropertyConnectionTarget);
+    }
+
+    /// <summary>BF4's level places the environments logic fades in by a type of their own, which BF3 has not.</summary>
+    [Fact]
+    public void PlacesAnEnvironmentLogicShowsAboveTheOthers()
+    {
+        var s_Other = new GUID(Guid.Parse("99999999-2222-3333-4444-555555555555"));
+        var s_Entity = new Warsaw.VisualEnvironmentEntityData { InstanceId = new DataContainerId.Index(5), Priority = 2 };
+        var s_Blueprint = new Warsaw.VisualEnvironmentBlueprint { InstanceId = new DataContainerId.Guid(s_Primary) };
+        s_Blueprint.Object.SetValue(new CtrRefBase(s_Other, s_Entity.InstanceId));
+        var s_Environment = new Bf4 { Name = "ve", PartitionGuid = s_Other, PrimaryInstanceGuid = s_Primary };
+        s_Environment.InstanceMap.Add(s_Entity.InstanceId, s_Entity);
+        s_Environment.InstanceMap.Add(s_Blueprint.InstanceId, s_Blueprint);
+        var s_Placed = new Warsaw.LogicVisualEnvironmentReferenceObjectData { InstanceId = new DataContainerId.Guid(s_Primary) };
+        s_Placed.Blueprint.SetValue(new CtrRefBase(s_Other, s_Blueprint.InstanceId));
+        var s_Conversion = Conversion();
+        s_Conversion.SourcePartitions = p_Guid => p_Guid == s_Other ? s_Environment : null;
+
+        var s_Converted = (Venice.VisualEnvironmentReferenceObjectData)s_Conversion.Convert(Partition(s_Placed)).PrimaryInstance;
+
+        Assert.Equal(10000002, s_Converted.Priority);
+        Assert.Equal(s_Other, s_Converted.Blueprint.PartitionGuid);
     }
 
     /// <summary>An evaluator using a parameter of a global list in another partition, as BF4's do.</summary>
@@ -253,5 +384,110 @@ public class ConversionRulesTest
         var s_Converted = (Venice.LevelData)Conversion().Convert(Partition(s_Level)).PrimaryInstance;
 
         Assert.Equal("gameconfigurations/game", s_Converted.GameConfigurationName);
+    }
+
+    /// <summary>A switch that speaks as the level starts is asked once by the server, one of the client's or that only speaks when it changes is not.</summary>
+    [Fact]
+    public void AsksASwitchAtTheStart()
+    {
+        var s_Id = new GUID(Guid.Parse("22222222-2222-3333-4444-666666666666"));
+        var s_Prefab = new Warsaw.SpatialPrefabBlueprint { InstanceId = new DataContainerId.Guid(s_Id), Name = "post" };
+        var s_Source = new RimeLib.Serialization.Frostbite2_0.Ebx.DatabasePartition { Name = "post", PartitionGuid = s_Id, PrimaryInstanceGuid = s_Id };
+        s_Source.InstanceMap.Add(s_Prefab.InstanceId, s_Prefab);
+        var s_Index = 1;
+        foreach (var (s_Realm, s_Start) in new[] { (Warsaw.Realm.Realm_ClientAndServer, true), (Warsaw.Realm.Realm_Client, true), (Warsaw.Realm.Realm_Server, false) })
+        {
+            var s_Switch = new Warsaw.CompareBoolEntityData { InstanceId = new DataContainerId.Index(s_Index++), Realm = s_Realm, TriggerOnStart = s_Start };
+            s_Source.InstanceMap.Add(s_Switch.InstanceId, s_Switch);
+            s_Prefab.Objects.AddRef(new CtrRefBase(s_Id, s_Switch.InstanceId));
+        }
+
+        var s_Converted = (Venice.SpatialPrefabBlueprint)Conversion().Convert(s_Source).PrimaryInstance;
+
+        var s_Delay = Assert.Single(s_Converted.Partition!.Instances.OfType<Venice.DelayEntityData>());
+        Assert.True(s_Delay is { AutoStart: true, RunOnce: true, Realm: Venice.Realm.Realm_Server });
+        var s_Asked = Assert.Single(s_Converted.EventConnections);
+        Assert.Equal(s_Delay.InstanceId, s_Asked.Source.InstanceId);
+        var s_Both = s_Converted.Partition.Instances.OfType<Venice.CompareBoolEntityData>().Single(p_S => p_S.Realm == Venice.Realm.Realm_ClientAndServer);
+        Assert.Equal(s_Both.InstanceId, s_Asked.Target.InstanceId);
+        Assert.Equal(2, (int)s_Both.IsEventConnectionTarget);
+        Assert.Contains(s_Converted.Objects, p_O => p_O.InstanceId.Equals(s_Delay.InstanceId));
+    }
+
+    /// <summary>A number stepped down and reset, followed by an interpolator that builds the transform of a post.</summary>
+    [Fact]
+    public void GlidesByASequence()
+    {
+        static int Hash(string p_Name) => (int)RimeLib.Frostbite.Utils.HashQuick(p_Name);
+        var s_Id = new GUID(Guid.Parse("22222222-2222-3333-4444-555555555555"));
+        var s_Number = new Warsaw.FloatEntityData { Realm = Warsaw.Realm.Realm_ClientAndServer, IncDecValue = -0.95f };
+        var s_Interpolator = new Warsaw.FloatInterpolatorEntityData
+        {
+            Duration = 2, InterpolationType = Warsaw.PropertyInterpolationType.PropertyInterpolationType_Sine,
+        };
+        var s_Vector = new Warsaw.VecBuilderEntityData { X = 3 };
+        var s_Builder = new Warsaw.TransformBuilderEntityData();
+        var s_Switch = new Warsaw.CompareBoolEntityData();
+        var s_Post = new Warsaw.ReferenceObjectData();
+        var s_Prefab = new Warsaw.SpatialPrefabBlueprint { InstanceId = new DataContainerId.Guid(s_Id), Name = "post" };
+        var s_Source = new RimeLib.Serialization.Frostbite2_0.Ebx.DatabasePartition { Name = "post", PartitionGuid = s_Id, PrimaryInstanceGuid = s_Id };
+        s_Source.InstanceMap.Add(s_Prefab.InstanceId, s_Prefab);
+        var s_Index = 1;
+        foreach (var s_Object in new DataContainerBase[] { s_Number, s_Interpolator, s_Vector, s_Builder, s_Switch, s_Post })
+        {
+            s_Object.InstanceId = new DataContainerId.Index(s_Index++);
+            s_Source.InstanceMap.Add(s_Object.InstanceId, s_Object);
+            s_Prefab.Objects.AddRef(new CtrRefBase(s_Id, s_Object.InstanceId));
+        }
+
+        CtrRef<Warsaw.DataContainer> To(DataContainerBase p_Object)
+        {
+            var s_Ref = new CtrRef<Warsaw.DataContainer>();
+            s_Ref.SetValue(s_Id, p_Object.InstanceId);
+            return s_Ref;
+        }
+
+        void Sets(DataContainerBase p_From, string p_Out, DataContainerBase p_To, string p_In) => s_Prefab.PropertyConnections.Add(new Warsaw.PropertyConnection
+        {
+            Source = To(p_From), Target = To(p_To), SourceFieldId = Hash(p_Out), TargetFieldId = Hash(p_In),
+        });
+        void Fires(string p_Event, string p_Does) => s_Prefab.EventConnections.Add(new Warsaw.EventConnection
+        {
+            Source = To(s_Switch), Target = To(s_Number), SourceEvent = new() { Id = Hash(p_Event) }, TargetEvent = new() { Id = Hash(p_Does) },
+            TargetType = Warsaw.EventConnectionTargetType.EventConnectionTargetType_ClientAndServer,
+        });
+        Sets(s_Number, "Value", s_Interpolator, "In");
+        Sets(s_Interpolator, "Out", s_Vector, "Y");
+        Sets(s_Vector, "Vec3", s_Builder, "Trans");
+        Sets(s_Builder, "Transform", s_Post, "Transform");
+        Fires("OnTrue", "Increment");
+        Fires("OnFalse", "Reset");
+
+        var s_Converted = (Venice.SpatialPrefabBlueprint)Conversion().Convert(s_Source).PrimaryInstance;
+        var s_Partition = s_Converted.Partition!;
+        var s_Sequence = s_Partition.Instances.OfType<Venice.SequenceEntityData>().Single();
+        var s_Track = s_Partition.Instances.OfType<Venice.TransformPropertyTrackData>().Single();
+        Assert.Equal(s_Track.Times.Count, s_Track.Values.Count);
+        Assert.Equal(4500, s_Sequence.SequenceLength);
+        Assert.Equal(2000, s_Sequence.Events.Single().Time);
+        float Height(int p_Time) => s_Track.Values[s_Track.Times.IndexOf(p_Time)].trans.y;
+        Assert.Equal(0f, Height(0), 4);
+        Assert.Equal(-0.95f * (1 - MathF.Cos(MathF.PI / 4)), Height(1000), 4);
+        Assert.Equal(-0.95f, Height(2000), 4);
+        Assert.Equal(-0.95f, Height(2500), 4);
+        Assert.Equal(0f, Height(4500), 4);
+        Assert.Equal(3f, s_Track.Values[0].trans.x);
+
+        // What the builder placed the sequence places, and each event has a gate that only the other opens.
+        var s_Placed = Assert.Single(s_Converted.PropertyConnections);
+        Assert.Equal((s_Sequence.InstanceId, Hash("Transform")), (s_Placed.Source.InstanceId, s_Placed.TargetFieldId));
+        var s_Gates = s_Partition.Instances.OfType<Venice.EventGateEntityData>().ToDictionary(p_G => p_G.Default);
+        Assert.Equal(s_Gates[true].InstanceId, s_Converted.EventConnections.Single(p_C => p_C.SourceEvent.Id == Hash("OnTrue")).Target.InstanceId);
+        Assert.Equal(s_Gates[false].InstanceId, s_Converted.EventConnections.Single(p_C => p_C.SourceEvent.Id == Hash("OnFalse")).Target.InstanceId);
+        Assert.Equal(2, s_Converted.EventConnections.Count(p_C => p_C.Target.InstanceId.Equals(s_Sequence.InstanceId) && p_C.TargetEvent.Id == Hash("Start")));
+        Assert.Contains(s_Converted.Objects, p_O => p_O.InstanceId.Equals(s_Sequence.InstanceId));
+        // Both realms' events reach them.
+        Assert.All(s_Gates.Values.Cast<Venice.GameObjectData>().Append(s_Sequence), p_O => Assert.Equal(2, (int)p_O.IsEventConnectionTarget));
+        Assert.Equal(4, s_Prefab.PropertyConnections.Count);
     }
 }

@@ -1,5 +1,6 @@
 ﻿using RimeLib.Animation.EA.Attributes;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -23,27 +24,19 @@ namespace RimeLib.Animation.EA.Types
         public bool HasBaseData { get; set; } = false;
 
 
-        public bool ContainsHash(uint p_Hash)
+        private static readonly ConcurrentDictionary<Type, HashSet<uint>> c_Hashes = new();
+
+        public bool ContainsHash(uint p_Hash) => c_Hashes.GetOrAdd(GetType(), Hashes).Contains(p_Hash);
+
+        /// <summary>The hashes of a class and its base classes. A class can carry a binding per schema it appears in.</summary>
+        private static HashSet<uint> Hashes(Type p_Type)
         {
+            var s_Hashes = new HashSet<uint>();
 
-            Type? s_IteratorType = this.GetType();
+            for (var s_Type = p_Type; s_Type != null && s_Type != typeof(AntObject); s_Type = s_Type.BaseType)
+                s_Hashes.UnionWith(s_Type.GetCustomAttributes<AntBindingAttribute>(false).Select(p_Binding => p_Binding.Hash));
 
-            while (s_IteratorType != null && 
-                   s_IteratorType != typeof(AntObject))
-            {
-                var s_Type = s_IteratorType;
-
-                s_IteratorType = s_IteratorType.BaseType;
-
-                // A class can carry a binding per schema it appears in.
-                foreach (var s_BindingAttribute in s_Type.GetCustomAttributes<AntBindingAttribute>(false))
-                    if (s_BindingAttribute.Hash == p_Hash)
-                        return true;
-
-            }
-
-            return false;
-            
+            return s_Hashes;
         }
     }
 }

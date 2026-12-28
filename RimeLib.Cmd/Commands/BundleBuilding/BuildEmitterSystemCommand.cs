@@ -11,7 +11,6 @@ using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Frostbite.Db;
-using RimeLib.IO;
 using RimeLib.Serialization;
 using RimeLib.Serialization.Conversion;
 using RimeLib.Texture.Images;
@@ -51,7 +50,8 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
             var s_Bundle = (BundleBuildingContext)p_Context;
             var s_Sb = (SbBuildingContext)s_Bundle.Parent!;
-            var s_Mounters = ((BaseContext)s_Sb.Parent!).GetMounters();
+            var s_BaseContext = (BaseContext)s_Sb.Parent!;
+            var s_Mounters = s_BaseContext.GetMounters();
             if (!s_Mounters.TryGetValue(TemplateId, out var s_Game) || s_Game.GetEngineType() != s_Sb.EngineType
                 || !s_Game.TryGetPartition(Template!.ToLowerInvariant(), out var s_TemplateObject))
             {
@@ -69,7 +69,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             if (s_Rules == null)
                 return false;
 
-            var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(s_Sb.EngineType);
+            var s_Converter = s_BaseContext.PartitionsOf(s_Game).Reader;
             var s_TemplatePartition = s_Converter.FromPartitionObject(Template!.ToLowerInvariant(), s_TemplateObject.FirstVariant);
             if (s_Rules.ReadSystem(s_TemplatePartition.PrimaryInstance) is not { } s_Template)
             {
@@ -105,7 +105,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
             var s_Name = Name!.ToLowerInvariant();
             var s_Guid = PartitionConversion.Derived(s_TemplatePartition.PartitionGuid, s_Name);
-            AddPartition(s_Bundle, s_Name, s_Guid, s_Rules.CreateSystem(Name!, s_Guid, s_System));
+            AddPartition(s_Bundle, s_Game, s_Name, s_Guid, s_Rules.CreateSystem(Name!, s_Guid, s_System));
 
             // Converted emitters look their textures up by name; one not here samples the whole base atlas.
             var s_Missing = s_Sb.ConvertedPartitions.Values.SelectMany(p_P => p_P.Instances).SelectMany(s_Rules.GetEmitterTextureNames)
@@ -131,7 +131,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 if (!p_Source.TryGetResource(s_Name.ToLowerInvariant(), out var s_Resource))
                     continue;
 
-                var s_Header = MountedTextures.Read(s_Resource.FirstVariant);
+                var s_Header = s_Resource.FirstVariant.ReadAll();
                 var s_Read = s_Codec.Decode(s_Header, []);
                 if (s_Read.IsNormalMap)
                 {
@@ -139,7 +139,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                     continue;
                 }
 
-                s_Read = s_Codec.Decode(s_Header, MountedTextures.Read(MountedTextures.WholeChunk(p_Source, s_Read.Image.ChunkId)));
+                s_Read = s_Codec.Decode(s_Header, MountedTextures.WholeChunk(p_Source, s_Read.Image.ChunkId).ReadAll());
                 s_Textures.Add(new AtlasTexture(s_Resource.OriginalName, s_Read.Image, s_Read.BorderWidth, s_Read.BorderHeight));
             }
 
@@ -164,10 +164,10 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 return null;
             }
 
-            var s_TemplateHeader = MountedTextures.Read(s_Resource.FirstVariant);
+            var s_TemplateHeader = s_Resource.FirstVariant.ReadAll();
             var s_TemplateImage = p_Codec.Decode(s_AssetName.ToLowerInvariant(), s_TemplateHeader, []);
             var s_TemplateChunk = MountedTextures.WholeChunk(p_Game, s_TemplateImage.ChunkId);
-            s_TemplateImage = p_Codec.Decode(s_AssetName.ToLowerInvariant(), s_TemplateHeader, MountedTextures.Read(s_TemplateChunk));
+            s_TemplateImage = p_Codec.Decode(s_AssetName.ToLowerInvariant(), s_TemplateHeader, s_TemplateChunk.ReadAll());
 
             var s_Atlas = new TextureAtlas(s_TemplateImage, p_Textures.Select(p_T => (p_T.Name, p_T.Image)).ToList());
             var s_Image = s_Atlas.Build();
@@ -185,20 +185,16 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 EngineInterfaceRegistry.Create<IChunkMetaWriter>(((SbBuildingContext)p_Bundle.Parent!).EngineType).Create(s_Hash, s_FirstMip), s_Hash));
 
             var s_Texture = p_Rules.CreateTextureAsset(s_Name, s_Guid);
-            AddPartition(p_Bundle, s_Lower, s_Guid, s_Texture);
+            AddPartition(p_Bundle, p_Game, s_Lower, s_Guid, s_Texture);
             p_Writer.WriteLine($"'{s_Lower}': {s_TemplateImage.Width}x{s_TemplateImage.Height} of '{s_PartitionName}' grown to {s_Image.Width}x{s_Image.Height}, {s_Image.MipCount} mips.");
             return (new CtrRef<DataContainerBase>(s_Guid, s_Texture.InstanceId), s_Atlas);
         }
 
-        private static void AddPartition(BundleBuildingContext p_Bundle, string p_Name, GUID p_Guid, DataContainerBase p_Instance)
+        private static void AddPartition(BundleBuildingContext p_Bundle, IEngineMounter p_Game, string p_Name, GUID p_Guid, DataContainerBase p_Instance)
         {
             var s_Sb = (SbBuildingContext)p_Bundle.Parent!;
             var s_Partition = EngineInterfaceRegistry.Create<IEbxTypeLibrary>(s_Sb.EngineType).CreatePartition(p_Name, p_Guid, p_Guid, [p_Instance]);
-            var s_Stream = new MemoryStream();
-            using (var s_Writer = new RimeWriter(s_Stream))
-                EngineInterfaceRegistry.Create<IPartitionGenerator>(s_Sb.EngineType).Generate(s_Partition, s_Writer);
-            p_Bundle.RemovePartition(p_Name);
-            p_Bundle.AddRawPartitionBytes(p_Name, s_Stream.ToArray());
+            p_Bundle.ReplacePartition(p_Name, ((BaseContext)s_Sb.Parent!).PartitionsOf(p_Game).Writer.ToBytes(s_Partition));
         }
     }
 }

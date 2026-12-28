@@ -26,7 +26,8 @@ namespace RimeLib.Cmd.Commands.Game
         {
             var s_Game = (GameContext)p_Context;
             var s_Source = s_Game.GetMounter();
-            if (!((BaseContext)s_Game.Parent!).GetMounters().TryGetValue(Target, out var s_Target))
+            var s_BaseContext = (BaseContext)s_Game.Parent!;
+            if (!s_BaseContext.GetMounters().TryGetValue(Target, out var s_Target))
             {
                 p_Writer.WriteLine($"No game is mounted with id {Target}.");
                 return false;
@@ -34,10 +35,10 @@ namespace RimeLib.Cmd.Commands.Game
 
             var s_Engine = s_Target.GetEngineType();
             var s_Bindings = EngineInterfaceRegistry.Create<IShaderBindings>(s_Engine);
-            var s_StandIns = MountedShaders.StandIns(s_Target, s_Bindings);
+            var s_StandIns = MountedShaders.StandIns(s_Target, s_BaseContext.PartitionsOf(s_Target).Reader, s_Bindings);
             p_Writer.WriteLine($"{s_StandIns.Count} shader(s) used by the target's mesh materials.");
 
-            var s_Picks = Used(s_Source, s_Target, s_Bindings)
+            var s_Picks = Used(s_Source, s_Game.Partitions.Reader, s_Target, s_Bindings)
                 .Where(p_U => !s_Target.TryGetPartitionByGuid(p_U.Key.Partition, out _, out _))
                 .Select(p_U => (Shader: p_U.Key, p_U.Value.Parameters, Uses: p_U.Value.Materials, StandIn: s_StandIns.Choose(p_U.Value.Parameters)))
                 .OrderByDescending(p_P => p_P.Uses)
@@ -63,9 +64,9 @@ namespace RimeLib.Cmd.Commands.Game
         }
 
         /// <summary>The shaders the bundle's mesh materials use once converted to the target's types.</summary>
-        private IReadOnlyDictionary<InstanceRef, (ShaderParameters Parameters, int Materials)> Used(IEngineMounter p_Source, IEngineMounter p_Target, IShaderBindings p_Bindings)
+        private IReadOnlyDictionary<InstanceRef, (ShaderParameters Parameters, int Materials)> Used(IEngineMounter p_Source, IPartitionConverter p_Reader,
+            IEngineMounter p_Target, IShaderBindings p_Bindings)
         {
-            var s_Reader = EngineInterfaceRegistry.Create<IPartitionConverter>(p_Source.GetEngineType());
             var s_Conversion = PartitionConversion.Between(p_Source.GetEngineType(), p_Target.GetEngineType());
             var s_Name = Name.ToLowerInvariant();
             var s_Names = p_Source.TryGetPartition(s_Name, out _) ? [s_Name] : p_Source.GetPartitionsInBundle(Name).ToList();
@@ -78,7 +79,7 @@ namespace RimeLib.Cmd.Commands.Game
 
                 try
                 {
-                    s_Shaders.Add(p_Bindings, s_Conversion.Convert(s_Reader.FromPartitionObject(s_Partition, s_Mounted.FirstVariant)));
+                    s_Shaders.Add(p_Bindings, s_Conversion.Convert(p_Reader.FromPartitionObject(s_Partition, s_Mounted.FirstVariant)));
                 }
                 catch (InvalidDataException)
                 {

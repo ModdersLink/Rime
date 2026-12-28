@@ -9,7 +9,6 @@ using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Frostbite.Db;
-using RimeLib.IO;
 using RimeLib.Serialization;
 using RimeLib.Serialization.Conversion;
 using RimeLib.Texture.DDS;
@@ -51,7 +50,8 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
             var s_Bundle = (BundleBuildingContext)p_Context;
             var s_Sb = (SbBuildingContext)s_Bundle.Parent!;
-            var s_Mounters = ((BaseContext)s_Sb.Parent!).GetMounters();
+            var s_Base = (BaseContext)s_Sb.Parent!;
+            var s_Mounters = s_Base.GetMounters();
             if (!s_Mounters.TryGetValue(Source, out var s_SourceGame) || !s_Mounters.TryGetValue(Target, out var s_TargetGame)
                 || s_TargetGame.GetEngineType() != s_Sb.EngineType)
             {
@@ -60,8 +60,9 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             }
 
             var s_Engine = s_Sb.EngineType;
-            var s_TargetReader = EngineInterfaceRegistry.Create<IPartitionConverter>(s_Engine);
-            var s_SourceReader = EngineInterfaceRegistry.Create<IPartitionConverter>(s_SourceGame.GetEngineType());
+            var s_TargetPartitions = s_Base.PartitionsOf(s_TargetGame);
+            var s_TargetReader = s_TargetPartitions.Reader;
+            var s_SourceReader = s_Base.PartitionsOf(s_SourceGame).Reader;
             var s_Rules = EngineInterfaceRegistry.Create<IMinimapTarget>(s_Engine);
             var s_Name = Partition!.ToLowerInvariant();
             if (!BundlePartitionVariant.All(s_Bundle).TryGetValue(s_Name, out var s_Variant))
@@ -111,7 +112,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             var s_Asset = s_Rules.TextureAsset(s_TextureName);
             s_Asset.InstanceId = new DataContainerId.Guid(s_TextureGuid);
             var s_Types = EngineInterfaceRegistry.Create<IEbxTypeLibrary>(s_Engine);
-            Add(s_Bundle, s_Engine, s_TextureName, s_Types.CreatePartition(s_TextureName, s_TextureGuid, s_TextureGuid, [s_Asset]));
+            Add(s_Bundle, s_TargetPartitions.Writer, s_TextureName, s_Types.CreatePartition(s_TextureName, s_TextureGuid, s_TextureGuid, [s_Asset]));
 
             var s_Referenced = s_Rules.Set(s_Level, s_Template, new InstanceRef(s_TextureGuid, s_TextureGuid), s_Frame);
             if (s_Referenced == null)
@@ -120,7 +121,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 return false;
             }
 
-            Add(s_Bundle, s_Engine, s_Name, s_Level);
+            Add(s_Bundle, s_TargetPartitions.Writer, s_Name, s_Level);
             var s_Names = s_Referenced.Select(p_R => s_TargetGame.TryGetPartitionByGuid(p_R.Partition, out var s_N, out _) ? s_N : null).OfType<string>().ToList();
             if (s_Names.Count > 0 && PartitionClosure.Create(s_Bundle, Target, [], TextWriter.Null) is { } s_Closure)
                 s_Closure.AddAll(s_Names, p_Writer);
@@ -137,10 +138,10 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             if (!p_Game.TryGetPartitionByGuid(p_Asset, out var s_Name, out _) || !p_Game.TryGetResource(s_Name, out var s_Resource))
                 throw new InvalidDataException($"Texture asset {p_Asset} has no texture resource.");
 
-            var s_Header = MountedTextures.Read(s_Resource.FirstVariant);
+            var s_Header = s_Resource.FirstVariant.ReadAll();
             var s_Image = p_Codec.Decode(s_Name, s_Header, []);
             p_Chunk = MountedTextures.WholeChunk(p_Game, s_Image.ChunkId);
-            return p_Codec.Decode(s_Name, s_Header, MountedTextures.Read(p_Chunk));
+            return p_Codec.Decode(s_Name, s_Header, p_Chunk.ReadAll());
         }
 
         /// <summary>The first mip level as BGRA texels.</summary>
@@ -212,13 +213,9 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             return (s_Mean, System.Math.Sqrt(p_Values.Average(p_V => (p_V - s_Mean) * (p_V - s_Mean))));
         }
 
-        private static void Add(BundleBuildingContext p_Bundle, EngineType p_Engine, string p_Name, DatabasePartitionBase p_Partition)
+        private static void Add(BundleBuildingContext p_Bundle, IPartitionGenerator p_Writer, string p_Name, DatabasePartitionBase p_Partition)
         {
-            var s_Stream = new MemoryStream();
-            using (var s_Writer = new RimeWriter(s_Stream))
-                EngineInterfaceRegistry.Create<IPartitionGenerator>(p_Engine).Generate(p_Partition, s_Writer);
-            p_Bundle.RemovePartition(p_Name);
-            p_Bundle.AddRawPartitionBytes(p_Name, s_Stream.ToArray());
+            p_Bundle.ReplacePartition(p_Name, p_Writer.ToBytes(p_Partition));
         }
     }
 }

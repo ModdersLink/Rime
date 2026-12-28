@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using RimeLib.Frostbite.Core;
 using RimeLib.IO;
 
 namespace RimeLib.Mesh.Sets;
@@ -103,35 +104,74 @@ public static class VertexRepacking
         return (p_Lod with { Subsets = s_Subsets, VertexDataSize = s_VertexDataSize }, s_Stream.ToArray());
     }
 
-    private static void WriteVertex(RimeReader p_Reader, long p_Vertex, VertexLayout p_From, VertexLayout p_To, RimeWriter p_Writer, ISet<VertexUsage> p_Missing)
+    /// <summary>
+    /// The mesh with the LODs embedded in its resource repacked, each subset that has a layout to it. The
+    /// embedded data holds each LOD's vertices, then its indices, from the LOD's offset into it.
+    /// </summary>
+    public static MeshSetModel RepackEmbedded(MeshSetModel p_Model, IReadOnlyDictionary<(int Lod, int Subset), VertexLayout> p_Layouts)
+    {
+        bool Embedded(MeshLodModel p_Lod) => p_Lod.ChunkId == GUID.Empty;
+        if (!p_Layouts.Keys.Any(p_K => Embedded(p_Model.Lods[p_K.Lod])))
+            return p_Model;
+
+        var s_Lods = p_Model.Lods.ToList();
+        var s_Embedded = new MemoryStream();
+        for (var l = 0; l < s_Lods.Count; ++l)
+        {
+            var s_Lod = s_Lods[l];
+            if (!Embedded(s_Lod))
+                continue;
+
+            var s_Data = p_Model.EmbeddedData.AsSpan((int)s_Lod.AuxVertexIndexDataOffset, (int)(s_Lod.VertexDataSize + s_Lod.IndexDataSize)).ToArray();
+            if (Enumerable.Range(0, s_Lod.Subsets.Count).Any(i => p_Layouts.ContainsKey((l, i))))
+            {
+                var s_Layouts = s_Lod.Subsets.Select((p_S, i) => p_Layouts.TryGetValue((l, i), out var s_Layout) ? s_Layout : VertexLayout.Of(p_S)).ToList();
+                (s_Lod, s_Data) = Repack(s_Lod, s_Data, s_Layouts, out _);
+            }
+
+            s_Lods[l] = s_Lod with { AuxVertexIndexDataOffset = (uint)s_Embedded.Length };
+            s_Embedded.Write(s_Data);
+            s_Embedded.Write(new byte[(Alignment - s_Embedded.Length % Alignment) % Alignment]);
+        }
+
+        return p_Model with { Lods = s_Lods, EmbeddedData = s_Embedded.ToArray() };
+    }
+
+    private static void WriteVertex(RimeReader p_Reader, long p_Vertex, VertexLayout p_From, VertexLayout p_To, RimeWriter p_Writer, ISet<VertexUsage> p_Missing) =>
+        WriteVertex(p_To, p_Writer, p_Element =>
+        {
+            var s_Source = p_From.Elements.FirstOrDefault(p_E => p_E.Usage == p_Element.Usage);
+            if (s_Source == null)
+            {
+                p_Missing.Add(p_Element.Usage);
+                p_Writer.WriteNullBytes((uint)VertexFormats.Size(p_Element.Format));
+                return;
+            }
+
+            p_Reader.Seek(p_Vertex + s_Source.Offset, SeekOrigin.Begin);
+            if (s_Source.Format == p_Element.Format)
+                p_Writer.Write(p_Reader.ReadBytes(VertexFormats.Size(p_Element.Format)));
+            else
+                VertexFormats.Write(p_Element.Format, VertexFormats.Read(s_Source.Format, p_Reader), p_Writer);
+        });
+
+    /// <summary>Writes one vertex of the layout: each element at its offset, with zeros between them and up to the stride.</summary>
+    internal static void WriteVertex(VertexLayout p_Layout, RimeWriter p_Writer, Action<VertexElement> p_WriteElement)
     {
         var s_Start = p_Writer.Position;
-        foreach (var s_Element in p_To.Elements.OrderBy(p_E => p_E.Offset))
+        foreach (var s_Element in p_Layout.Elements.OrderBy(p_E => p_E.Offset))
         {
             if (s_Element.Offset < p_Writer.Position - s_Start)
                 throw new InvalidDataException($"overlapping vertex elements at offset {s_Element.Offset}");
             p_Writer.WriteNullBytes((uint)(s_Start + s_Element.Offset - p_Writer.Position));
-
-            var s_Source = p_From.Elements.FirstOrDefault(p_E => p_E.Usage == s_Element.Usage);
-            if (s_Source == null)
-            {
-                p_Missing.Add(s_Element.Usage);
-                p_Writer.WriteNullBytes((uint)VertexFormats.Size(s_Element.Format));
-                continue;
-            }
-
-            p_Reader.Seek(p_Vertex + s_Source.Offset, SeekOrigin.Begin);
-            if (s_Source.Format == s_Element.Format)
-                p_Writer.Write(p_Reader.ReadBytes(VertexFormats.Size(s_Element.Format)));
-            else
-                VertexFormats.Write(s_Element.Format, VertexFormats.Read(s_Source.Format, p_Reader), p_Writer);
+            p_WriteElement(s_Element);
         }
 
-        if (p_Writer.Position - s_Start > p_To.Stride)
-            throw new InvalidDataException($"vertex elements past the stride of {p_To.Stride}");
-        p_Writer.WriteNullBytes((uint)(s_Start + p_To.Stride - p_Writer.Position));
+        if (p_Writer.Position - s_Start > p_Layout.Stride)
+            throw new InvalidDataException($"vertex elements past the stride of {p_Layout.Stride}");
+        p_Writer.WriteNullBytes((uint)(s_Start + p_Layout.Stride - p_Writer.Position));
     }
 
-    private static void Pad(RimeWriter p_Writer) =>
+    internal static void Pad(RimeWriter p_Writer) =>
         p_Writer.WriteNullBytes((uint)((Alignment - p_Writer.Position % Alignment) % Alignment));
 }

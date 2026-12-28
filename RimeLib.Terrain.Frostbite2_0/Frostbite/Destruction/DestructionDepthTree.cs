@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 ﻿
 using Rime.Serialization.Types;
 using RimeLib.IO;

@@ -7,6 +7,24 @@ namespace RimeLib.Serialization.Shared;
 
 public static class SharedListExtensions
 {
+    public static void AddRange<T>(this IList<T> p_List, IEnumerable<T> p_Items)
+    {
+        foreach (var s_Item in p_Items)
+            p_List.Add(s_Item);
+    }
+
+    /// <summary>The index of the first item the predicate matches, or -1.</summary>
+    public static int FindIndex<T>(this IList<T> p_List, Predicate<T> p_Match)
+    {
+        for (var i = 0; i < p_List.Count; ++i)
+        {
+            if (p_Match(p_List[i]))
+                return i;
+        }
+
+        return -1;
+    }
+
     /// <summary>Removes the items the predicate matches and returns how many those were.</summary>
     public static int RemoveAll<T>(this IList<T> p_List, Predicate<T> p_Match)
     {

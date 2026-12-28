@@ -23,7 +23,12 @@ namespace RimeLib.Content.Building
         /// <param name="p_Name">The name to derive the id from when the original has none; the caller's name otherwise.</param>
         /// <param name="p_Meta">Meta to use instead of the original's.</param>
         public ReplacedResource(IResourceObject p_Original, byte[] p_Data, string? p_Name = null, byte[]? p_Meta = null)
-            : this(p_Original, () => new RimeReader(new MemoryStream(p_Data, false)), () => p_Data.Length, p_Name, p_Meta)
+            : this(p_Original, new SpooledBytes(p_Data), p_Name, p_Meta)
+        {
+        }
+
+        private ReplacedResource(IResourceObject p_Original, SpooledBytes p_Data, string? p_Name, byte[]? p_Meta)
+            : this(p_Original, () => new RimeReader(p_Data.Open()), () => p_Data.Length, p_Name, p_Meta)
         {
         }
 

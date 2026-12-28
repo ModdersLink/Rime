@@ -1,10 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Rime.Serialization.Types;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
+using RimeLib.Serialization.Conversion;
 using RimeLib.Serialization.Shared;
-using Rime.Serialization.Types;
 
 namespace RimeLib.Serialization.Frostbite2_0;
 
@@ -132,18 +133,15 @@ public class RegistryRules : IRegistryRules
             yield return (c_ReferenceObjects, s_Self);
     }
 
-    public IEnumerable<string> GetSubWorldBundles(DataContainerBase p_Instance)
-    {
-        if (p_Instance is ISubWorldReferenceObjectData s_SubWorld && !string.IsNullOrEmpty(s_SubWorld.BundleName))
-            yield return s_SubWorld.BundleName;
-    }
+    public IEnumerable<string> GetSubWorldBundles(DataContainerBase p_Instance) =>
+        p_Instance is ISubWorldReferenceObjectData s_SubWorld && !string.IsNullOrEmpty(s_SubWorld.BundleName) ? [s_SubWorld.BundleName] : [];
 
     public DataContainerBase CreateRegistry(IReadOnlyDictionary<string, List<CtrRefBase>> p_Entries) =>
         CreateRegistry(GameTypes.Default(EngineType.Frostbite2_0), p_Entries);
 
     private static DataContainerBase CreateRegistry(IContainerTypeResolver p_Types, IReadOnlyDictionary<string, List<CtrRefBase>> p_Entries)
     {
-        var s_Registry = p_Types.Create<IRegistryContainer>();
+        var s_Registry = p_Types.CreateEmpty<IRegistryContainer>();
         Fill(s_Registry.EntityRegistry, c_Entities);
         Fill(s_Registry.AssetRegistry, c_Assets);
         Fill(s_Registry.BlueprintRegistry, c_Blueprints);
@@ -173,7 +171,7 @@ public class RegistryRules : IRegistryRules
         var s_Registry = CreateRegistry(GameTypes.Of(s_Level), p_Entries);
         var s_Guid = s_Level.RegistryContainer.InstanceId is DataContainerId.Guid s_Existing && s_Partition.InstanceMap.ContainsKey(s_Existing)
             ? s_Existing.Id
-            : new GUID(Guid.NewGuid());
+            : PartitionConversion.Derived(s_Partition.PartitionGuid, "registry");
 
         s_Registry.InstanceId = new DataContainerId.Guid(s_Guid);
         s_Registry.Partition = s_Partition;
@@ -204,6 +202,7 @@ public class RegistryRules : IRegistryRules
                 or ICoopLobbyEntityData
                 or IObjectiveEntityData or ICapturePointEntityData or IMapMarkerEntityData or ICombatAreaTriggerEntityData
                 or IGameInteractionEntityData or ILifeCounterEntityData or ITicketCounterEntityData or IKillCounterEntityData
+                or IGunMasterKillCounterEntityData or IFlagCounterEntityData or ITrackPlayerEntityData or IAmmoCrateEntityData
                 or IPreRoundEntityData or IRoundOverEntityData => true,
             _ => false,
         };

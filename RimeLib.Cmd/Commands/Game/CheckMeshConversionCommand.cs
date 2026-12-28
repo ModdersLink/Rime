@@ -6,6 +6,7 @@ using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
 using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
+using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Mesh.Sets;
 
@@ -47,7 +48,7 @@ namespace RimeLib.Cmd.Commands.Game
                 s_Sets++;
                 try
                 {
-                    var s_Payload = Read(s_Resource.FirstVariant);
+                    var s_Payload = MeshSetPayload.Read(s_Resource.FirstVariant);
                     var s_Model = s_From.Decode(s_Payload);
                     Same(s_From.Encode(s_Model, s_Payload), s_Payload, "written back");
                     if (Chunks)
@@ -93,23 +94,12 @@ namespace RimeLib.Cmd.Commands.Game
                 if (!p_Mounter.TryGetChunk(s_Lod.ChunkId, out var s_Chunk))
                     throw new InvalidDataException($"chunk {s_Lod.ChunkId} is not mounted");
 
-                byte[] s_Data;
-                using (var s_Reader = (s_Chunk.Variants.FirstOrDefault(p_V => p_V.GetLogicalOffset() == 0) ?? s_Chunk.FirstVariant).GetReader())
-                    s_Data = s_Reader.ReadBytes((int)s_Reader.Length);
+                var s_Data = s_Chunk.Whole().ReadAll();
 
                 var (_, s_Repacked) = VertexRepacking.Repack(s_Lod, s_Data, s_Lod.Subsets.Select(VertexLayout.Of).ToList(), out _);
                 if (!s_Repacked.AsSpan().SequenceEqual(s_Data))
                     throw new InvalidDataException($"a {s_Data.Length} byte chunk repacked to its own layouts as {s_Repacked.Length} different bytes");
             }
-        }
-
-        private static MeshSetPayload Read(IResourceObject p_Variant)
-        {
-            if (!p_Variant.TryGetMeta(out var s_Meta))
-                throw new InvalidDataException("a MeshSet without meta");
-
-            using var s_Reader = p_Variant.GetReader();
-            return new MeshSetPayload(s_Reader.ReadBytes((int)s_Reader.Length), s_Meta);
         }
 
         private static void Same(MeshSetPayload p_Written, MeshSetPayload p_Expected, string p_How)

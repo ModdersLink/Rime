@@ -7,10 +7,23 @@ namespace RimeLib.Serialization.Frostbite2_0;
 
 public class PartitionConverter : IPartitionConverter
 {
+    private readonly IContainerTypeResolver? m_Types;
+
+    public PartitionConverter()
+    {
+    }
+
+    protected PartitionConverter(IContainerTypeResolver? p_Types)
+    {
+        m_Types = p_Types;
+    }
+
     /// <summary>The types used when the caller names none.</summary>
-    protected virtual IContainerTypeResolver DefaultTypes => GameTypes.Default(EngineType.Frostbite2_0);
+    private IContainerTypeResolver DefaultTypes => m_Types ?? GameTypes.Default(GetSupportedEngines()[0]);
 
     public virtual EngineType[] GetSupportedEngines() => [EngineType.Frostbite2_0];
+
+    public virtual IPartitionConverter ForGame(IContainerTypeResolver p_Types) => new PartitionConverter(p_Types);
 
     public DatabasePartitionBase FromPartitionObject(string p_Name, IObjectVariant p_Object) => FromPartitionObject(p_Name, p_Object, DefaultTypes);
 

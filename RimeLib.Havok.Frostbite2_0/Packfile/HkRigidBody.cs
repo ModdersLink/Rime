@@ -145,6 +145,22 @@ public sealed class HkpRigidBody : HkObject
         return s_Body;
     }
 
+    /// <summary>
+    /// The body a hung object's constraint names: moving, of unit mass. The game takes only the
+    /// constraint's data and makes the object's body from its level data.
+    /// </summary>
+    public static HkpRigidBody ForConstraint(HkpShape p_Shape)
+    {
+        const byte c_BoxInertia = 3;
+
+        var (s_Min, s_Max) = HkShapeBounds.Of(p_Shape) ?? default;
+        var s_Body = ForBreakableBody(p_Shape, Vector3.Max(Vector3.Abs(s_Min), Vector3.Abs(s_Max)).Length(), c_BoxInertia);
+        s_Body.NumShapeKeysInContactPointProperties = 0;
+        s_Body.DeactivationClass = 2;
+        s_Body.InertiaAndMassInv = Vector4.One;
+        return s_Body;
+    }
+
     protected internal override void Write(HkWriter p_Writer)
     {
         base.Write(p_Writer);

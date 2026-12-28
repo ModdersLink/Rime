@@ -38,6 +38,16 @@ public static class MeshSetConversion
     }
 
     /// <summary>
+    /// The MeshSet drawn by instances with values of their own: without the flag Frostbite 2 makes no vertex declaration
+    /// for them (fb::Mesh::fixupSubset), and all it scatters on a terrain has it.
+    /// </summary>
+    public static MeshSetModel StreamInstanced(MeshSetModel p_Model) => p_Model with
+    {
+        Flags = p_Model.Flags | MeshFlags.StreamInstancingEnable,
+        Lods = p_Model.Lods.Select(p_Lod => p_Lod with { Flags = p_Lod.Flags | MeshFlags.StreamInstancingEnable }).ToList(),
+    };
+
+    /// <summary>
     /// The MeshSet under the names <paramref name="p_Rename"/> gives its own and its LODs': each
     /// hash follows its name, hashed as the original's is (in lower case, or as it is).
     /// </summary>

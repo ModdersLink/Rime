@@ -1,6 +1,9 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using RimeLib.Animation.Frostbite2_0.EA.Compression.DCT;
+using Rimelib.Animation.Frostbite2_0.Frostbite;
 using Xunit;
 
 namespace RimeLib.Tests.Animation
@@ -233,6 +236,69 @@ namespace RimeLib.Tests.Animation
 
             Assert.True(System.Math.Abs((s_After.X - s_Before.X) - 0.25f) < 1e-2f,
                         $"the edit did not land: {s_Before.X} -> {s_After.X}");
+        }
+
+
+        /// <summary>A vector with two sub-blocks in two blocks, packed by hand.</summary>
+        [Fact]
+        public void BlocksDecodeFromTheirBits()
+        {
+            var s_Clip = new ant.DctAnimationAsset
+            {
+                NumKeys = 16,
+                NumVec3 = 1,
+                QuantizeMultBlock = 100,
+                QuantizeMultSubblock = 10,
+                CatchAllBitCount = 4,
+                DofTableDescBytes = new List<byte> { 0x20 },
+                DeltaBaseX = new List<short> { 40 },
+                DeltaBaseY = new List<short> { 0 },
+                DeltaBaseZ = new List<short> { 0 },
+                DeltaBaseW = new List<short> { 0 },
+                BitsPerSubblock = new List<ushort> { 0x4000, 0x3200 },
+
+                // Block 0: -3 (3 bits) and 1 (2 bits). Block 1: -5 (4 bits), 2 (3 bits) and -1 (2 bits).
+                Data = new List<byte>(new byte[] { 0xAD, 0xAC }.Concat(new byte[30])),
+            };
+
+            var s_Frames = new Decompressor().Decode(s_Clip);
+
+            // The first key of each block. The second coefficient has a step of 2 / 100.
+            Assert.Equal(40 * 0.0025f - 3 * 0.490393f * 0.02f, s_Frames[0][0].X, 5);
+            Assert.Equal(0.490393f * 0.02f, s_Frames[0][0].Y, 5);
+            Assert.Equal(35 * 0.0025f + 2 * 0.490393f * 0.02f, s_Frames[8][0].X, 5);
+            Assert.Equal(-0.490393f * 0.02f, s_Frames[8][0].Y, 5);
+        }
+
+
+        /// <summary>The writer may not use the bit counts of the old clip, and a clip that hardly moves must not give an empty first block.</summary>
+        [Theory]
+        [InlineData(1, 1f)]
+        [InlineData(20, 1f)]
+        [InlineData(16, 0f)]
+        public void KeysSurviveTheWriter(int p_Keys, float p_Movement)
+        {
+            var s_Times = Enumerable.Range(0, p_Keys).Select(i => (float)i).ToArray();
+            var s_Values = s_Times.Select(p_Time => new[]
+            {
+                Quaternion.CreateFromYawPitchRoll(p_Time * 0.05f * p_Movement, 0.3f, 0).AsVector4(),
+                new Vector4(MathF.Sin(p_Time * 0.2f * p_Movement), 5 + MathF.Floor(p_Time / 8), -2, 0),
+                new Vector4(p_Time * p_Movement, 0, 0, 0),
+            }).ToArray();
+
+            var s_Clip = new ant.DctAnimationAsset();
+            ClipWriter.Write(s_Clip, s_Times, s_Values, 1, 1);
+
+            var (s_Read, s_Back, s_Rotations, s_Vectors) = ClipSampler.Keys(s_Clip);
+
+            Assert.Equal((p_Keys - 1, 1, 1), (s_Clip.EndFrame, s_Rotations, s_Vectors));
+            Assert.Equal(s_Times, s_Read);
+
+            for (var i = 0; i < p_Keys; i++)
+            {
+                for (var c = 0; c < 3; c++)
+                    Assert.True(Vector4.Distance(s_Values[i][c], s_Back[i][c]) < 0.002f, $"channel {c} of key {i}");
+            }
         }
     }
 }

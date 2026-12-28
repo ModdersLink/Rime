@@ -1,5 +1,4 @@
 using System.IO;
-using System.Linq;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
 using RimeLib.Content.Mounting;
@@ -27,11 +26,10 @@ namespace RimeLib.Cmd.Commands.SbBuilding
                 return false;
             }
 
-            var s_BaseContext = (BaseContext)s_SbBuildingContext.Parent!;
-            var s_Mounter = s_BaseContext.GetMounters().Values.FirstOrDefault();
+            var s_Mounter = s_SbBuildingContext.Target?.Game;
             if (s_Mounter == null)
             {
-                p_Writer.WriteLine("clone_sb_chunks: no game mounted (mount_game first).");
+                p_Writer.WriteLine("clone_sb_chunks: no game of the superbundle's engine mounted (mount_game first).");
                 return false;
             }
 

@@ -28,7 +28,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             if (s_Builder == null)
                 return false;
 
-            var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(s_SbContext.EngineType);
+            var s_Converter = s_SbContext.Partitions.Reader;
             var s_Registry = s_Builder.Create();
 
             foreach (var s_PartitionEntry in s_Partitions)

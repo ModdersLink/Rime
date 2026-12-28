@@ -1,6 +1,7 @@
 using RimeLib.Content.Building;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
+using RimeLib.Frostbite.Db;
 
 namespace RimeLib.Toolkit.Building;
 
@@ -24,6 +25,7 @@ public static class BundleCloner
         IReadOnlyDictionary<string, IReadableObject?>? p_Replace = null)
     {
         var s_Complete = true;
+        var s_Unpaired = new Queue<DbObject>(p_Mounter.GetUnpairedChunkMeta(p_Bundle));
 
         foreach (var (s_Guid, s_Hash) in p_Mounter.GetChunksWithHashInBundle(p_Bundle))
         {
@@ -34,13 +36,17 @@ public static class BundleCloner
                 continue;
             }
 
-            var s_Variant = s_Chunk.Variants.FirstOrDefault(p_V => p_V.GetAssetNameHash() == s_Hash && p_V.IsInBundle(p_Bundle))
+            var s_Variant = s_Chunk.Variants.FirstOrDefault(p_V => (p_V.GetAssetNameHash() ?? 0) == s_Hash && p_V.IsInBundle(p_Bundle))
                             ?? s_Chunk.Variants.FirstOrDefault(p_V => p_V.GetAssetNameHash() == s_Hash);
             if (s_Variant is null)
             {
                 p_Problems.Add($"Could not find a variant of chunk {s_Guid.ToString("D")} with h32 {s_Hash}; using the first.");
                 s_Variant = s_Chunk.FirstVariant;
             }
+
+            // The engine reads the rows as a table, so a row whose chunk is not known can stand at any chunk without one.
+            if (s_Hash == 0 && s_Unpaired.TryDequeue(out var s_Meta))
+                s_Variant = s_Variant.WithMeta(s_Meta);
 
             p_Target.WithChunk(s_Guid, s_Variant);
         }

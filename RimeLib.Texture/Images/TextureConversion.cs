@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using RimeLib.Frostbite.Core;
 using RimeLib.IO;
 
 namespace RimeLib.Texture.Images;
@@ -35,6 +36,19 @@ public static class TextureConversion
     /// <summary>Whether fitting the image to <paramref name="p_Formats"/> needs its texels.</summary>
     public static bool NeedsData(TexturePixelFormat p_Format, IReadOnlyCollection<TexturePixelFormat> p_Formats) =>
         !p_Formats.Contains(p_Format) && Conversions(p_Format).Any(p_C => p_Formats.Contains(p_C.Target) && p_C.Convert != Same);
+
+    /// <summary>
+    /// Whether fitting the image from one codec to another needs its texels: to convert them, or to
+    /// lay its chunk out again where the target gives it another size, as row padding does. A codec
+    /// that lays texels out differently at the same size, such as tiled storage, would need its own check.
+    /// </summary>
+    public static bool NeedsData(TextureImage p_Image, ITextureCodec p_From, ITextureCodec p_To)
+    {
+        if (NeedsData(p_Image.Format, p_To.Formats))
+            return true;
+
+        return p_Image.ChunkId != GUID.Empty && p_From.ChunkSize(p_Image) != p_To.ChunkSize(ToFormats(p_Image, p_To.Formats));
+    }
 
     private static byte[] Same(byte[] p_Data) => p_Data;
 

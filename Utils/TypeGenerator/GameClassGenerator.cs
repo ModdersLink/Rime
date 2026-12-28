@@ -210,7 +210,7 @@ internal sealed class GameClassGenerator(GameModel p_Game, SharedModel p_Shared)
             s_Get = p_Type.Kind == SharedKind.Primitive && !s_Widened
                 ? s_Access
                 : $"new Rime::SharedList<{s_Item}, {s_SharedItem}>({s_Access}, p_Item => {string.Format(s_ToShared, "p_Item")}, p_Item => {string.Format(s_ToGame, "p_Item")})";
-            s_Set = $"Rime::SharedValue.Assign<{s_Item}, {s_SharedItem}>({s_Access}, {{0}}, p_Item => {string.Format(s_ToGame, "p_Item")})";
+            s_Set = $"{s_Access} = Rime::SharedValue.ToList<{PropertyType(p_Field)}, {s_Item}, {s_SharedItem}>({{0}}, p_Item => {string.Format(s_ToGame, "p_Item")})";
         }
         else
         {

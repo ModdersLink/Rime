@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
+using System.Linq;
 using Rime.Serialization.Types;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
@@ -195,6 +196,60 @@ public class ShaderDatabase : IFbSerializable
         }
     }
 
+    /// <summary>
+    /// Leaves out every shader but these, for a database that is only read: what the shaders draw with stays with them,
+    /// and the declarations stay. It can't be written or resolved after.
+    /// </summary>
+    public void KeepOnly(IReadOnlySet<uint> p_Keys)
+    {
+        ShaderInfos = ShaderInfos.FindAll(p_I => p_Keys.Contains(p_I.Key));
+        (Constants, ConstantFunctions, TextureFunctions, Solutions) = ([], [], [], []);
+        (VertexPermutations, PixelPermutations, GeometryPermutations) = ([], [], []);
+    }
+
+    /// <summary>
+    /// Adds another database's records after these, naming each other by their new indices, and the declarations this one
+    /// has not got. The other one's records are taken as they are, not copied.
+    /// </summary>
+    public void Append(ShaderDatabase p_Other)
+    {
+        static long Moved(long p_Index, int p_By) => p_Index == -1 ? -1 : p_Index + p_By;
+
+        if (Solutions.Count + p_Other.Solutions.Count > ushort.MaxValue + 1)
+            throw new TooManySolutionsException();
+
+        foreach (var s_Permutation in p_Other.VertexPermutations.Concat<ShaderPermutation>(p_Other.PixelPermutations))
+        {
+            s_Permutation.ConstantIndex = (int)Moved(s_Permutation.ConstantIndex, Constants.Count);
+            s_Permutation.ConstantFunctionIndex += ConstantFunctions.Count;
+            s_Permutation.TextureFunctionIndex += TextureFunctions.Count;
+        }
+
+        foreach (var s_Solution in p_Other.Solutions)
+        {
+            s_Solution.VertexPermutationIndex = Moved(s_Solution.VertexPermutationIndex, VertexPermutations.Count);
+            s_Solution.PixelPermutationIndex = Moved(s_Solution.PixelPermutationIndex, PixelPermutations.Count);
+            s_Solution.GeometryPermutationIndex = Moved(s_Solution.GeometryPermutationIndex, GeometryPermutations.Count);
+            s_Solution.VertexConstantsIndex = Moved(s_Solution.VertexConstantsIndex, Constants.Count);
+            s_Solution.PixelConstantsIndex = Moved(s_Solution.PixelConstantsIndex, Constants.Count);
+        }
+
+        foreach (var s_Info in p_Other.ShaderInfos)
+            s_Info.SolutionIndices = s_Info.SolutionIndices.ConvertAll(p_I => (ushort)(p_I + Solutions.Count));
+
+        Constants.AddRange(p_Other.Constants);
+        ConstantFunctions.AddRange(p_Other.ConstantFunctions);
+        TextureFunctions.AddRange(p_Other.TextureFunctions);
+        VertexPermutations.AddRange(p_Other.VertexPermutations);
+        PixelPermutations.AddRange(p_Other.PixelPermutations);
+        GeometryPermutations.AddRange(p_Other.GeometryPermutations);
+        Solutions.AddRange(p_Other.Solutions);
+        ShaderInfos.AddRange(p_Other.ShaderInfos);
+
+        var s_Known = Declarations.Select(p_D => p_D.Hash).ToHashSet();
+        Declarations.AddRange(p_Other.Declarations.Where(p_D => !s_Known.Contains(p_D.Hash)));
+    }
+
     protected void ResolvePermutation(ShaderPermutation p_Permutation)
     {
         p_Permutation.Constant = Constants[p_Permutation.ConstantIndex];
@@ -212,14 +267,15 @@ public class ShaderDatabase : IFbSerializable
         var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(p_Mounter.GetEngineType());
         foreach (var s_Info in ShaderInfos)
         {
+            // The engine finds a shader by its name alone, so one that Rime makes has no partition.
             if (!p_Mounter.TryGetPartitionByHashLower(s_Info.Key, out var s_PartitionObject))
-                throw new InvalidDataException($"Could not find partition for shader asset with hash '{s_Info.Key}'. Is the appropriate content mounted?");
+                continue;
 
             var s_Partition = s_Converter.FromPartitionObject(s_PartitionObject.OriginalName, s_PartitionObject.FirstVariant);
             if (ShaderAssetName(s_Partition.PrimaryInstance) is not { } s_Name)
                 throw new InvalidDataException($"Primary instance of shader asset partition '{s_Partition.Name}' is not a SurfaceShaderBaseAsset.");
 
-            s_Info.NameHash = RimeLib.Frostbite.Utils.HashQuick(s_Name);
+            s_Info.NameHash = RimeLib.Frostbite.Utils.HashQuickLowerCase(s_Name);
             Shaders.Add(s_Name, s_Info);
         }
     }

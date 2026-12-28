@@ -24,30 +24,19 @@ public sealed class CodecMeshDataReader : IMeshDataReader
         if (!s_Variant.TryGetMeta(out var s_Meta))
             throw new InvalidDataException($"The MeshSet {p_Name} has no meta.");
 
-        var s_Model = s_Codec.Decode(new MeshSetPayload(MountedAssets.ReadAll(s_Variant), s_Meta));
-
-        // LODs without a chunk keep their data in the MeshSet, one after another in LOD order (assumed; verify with real data).
-        var s_EmbeddedOffsets = new Dictionary<int, long>();
-        var s_Offset = 0L;
-        for (var i = 0; i < s_Model.Lods.Count; ++i)
+        var s_Model = s_Codec.Decode(new MeshSetPayload(s_Variant.ReadAll(), s_Meta));
+        var (s_Lods, s_Warnings) = MeshGeometry.Decode(s_Model, p_Lod => MeshBuffers.LodData(p_Session.Mounter, s_Model, p_Lod), p_Cancel);
+        return new MeshData
         {
-            if (s_Model.Lods[i].ChunkId != GUID.Empty)
-                continue;
-            s_EmbeddedOffsets[i] = s_Offset;
-            s_Offset += s_Model.Lods[i].VertexDataSize + s_Model.Lods[i].IndexDataSize;
-        }
-
-        return MeshGeometry.Decode(p_Name, p_Session.Engine, s_Model, (p_Index, p_Lod) =>
-        {
-            if (p_Lod.ChunkId == GUID.Empty)
-            {
-                var s_Start = s_EmbeddedOffsets[p_Index];
-                var s_Length = p_Lod.VertexDataSize + p_Lod.IndexDataSize;
-                return s_Start + s_Length <= s_Model.EmbeddedData.Length ? s_Model.EmbeddedData.AsSpan((int)s_Start, (int)s_Length).ToArray() : null;
-            }
-
-            return MountedAssets.TryReadChunk(p_Session.Mounter, p_Lod.ChunkId);
-        }, p_Cancel);
+            Name = p_Name,
+            Engine = p_Session.Engine,
+            Kind = s_Model.Kind,
+            BoundsMin = s_Model.BoundsMin,
+            BoundsMax = s_Model.BoundsMax,
+            Lods = s_Lods,
+            Source = s_Model,
+            Warnings = s_Warnings,
+        };
     }
 }
 
@@ -63,14 +52,14 @@ public sealed class CodecTextureDataReader : ITextureDataReader
     public TextureData Read(GameSession p_Session, string p_Name, CancellationToken p_Cancel = default)
     {
         var s_Codec = p_Session.GetEngineInterface<ITextureCodec>() ?? throw new NotSupportedException($"{p_Session.Engine} has no texture codec.");
-        var s_Header = MountedAssets.ReadAll(MountedAssets.Resource(p_Session, p_Name).FirstVariant);
+        var s_Header = MountedAssets.Resource(p_Session, p_Name).FirstVariant.ReadAll();
 
         // The header names the chunk; then read again with the chunk's texels.
         var s_Image = s_Codec.Decode(p_Name, s_Header, []);
         p_Cancel.ThrowIfCancellationRequested();
 
         var s_Warnings = new List<string>();
-        var s_Chunk = MountedAssets.TryReadChunk(p_Session.Mounter, s_Image.ChunkId);
+        var s_Chunk = p_Session.Mounter.ReadChunk(s_Image.ChunkId);
         if (s_Chunk is null)
             s_Warnings.Add($"Its chunk {s_Image.ChunkId} isn't mounted: no texels.");
         else
@@ -145,18 +134,4 @@ internal static class MountedAssets
     public static IMountedObject<IResourceVariant> Resource(GameSession p_Session, string p_Name) =>
         p_Session.Mounter.TryGetResource(p_Name, out var s_Resource) ? s_Resource : throw new KeyNotFoundException($"The resource {p_Name} isn't mounted.");
 
-    public static byte[] ReadAll(IReadableObject p_Object)
-    {
-        using var s_Reader = p_Object.GetReader();
-        return s_Reader.ReadBytes((int)s_Reader.Length);
-    }
-
-    /// <summary>A whole chunk: the variant read from its start, where others hold a range of it. None when it isn't mounted.</summary>
-    public static byte[]? TryReadChunk(IEngineMounter p_Mounter, GUID p_Id)
-    {
-        if (p_Id == GUID.Empty || !p_Mounter.TryGetChunk(p_Id, out var s_Chunk))
-            return null;
-        var s_Variant = s_Chunk.Variants.FirstOrDefault(p_V => p_V.GetLogicalOffset() == 0) ?? s_Chunk.FirstVariant;
-        return ReadAll(s_Variant);
-    }
 }

@@ -33,6 +33,8 @@ class CasChunkEntry : ChunkEntry
 		return s_Reader;
 	}
 
+	public override RimeReader GetStoredReader() => ContainedCatalog.ReadEntry(Hash);
+
 	public override long GetSize()
 	{
 		if (!Compressed)

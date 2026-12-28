@@ -47,6 +47,34 @@ public class MoppTest
         }
     }
 
+    /// <summary>
+    /// A soldier stands on a shape with a query that barely reaches into it, so the cell its top is
+    /// in has to find it as well as those below do.
+    /// </summary>
+    [Theory]
+    [InlineData(1, 6, 5f)]
+    [InlineData(40, 7, 30f)]
+    [InlineData(500, 8, 20f)]
+    [InlineData(3000, 9, 2f)]
+    public void FindsAPrimitiveFromEachOfItsFaces(int p_Count, int p_Seed, float p_Size)
+    {
+        var s_Primitives = Primitives(p_Count, p_Seed, p_Size);
+        var (s_Offset, s_Code) = MoppBuilder.Build(s_Primitives);
+        var s_Query = new MoppQuery(s_Code);
+
+        foreach (var s_Primitive in s_Primitives)
+        {
+            var s_Box = MoppBuilder.ToBox(s_Primitive, new Vector3(s_Offset.X, s_Offset.Y, s_Offset.Z), s_Offset.W);
+            MoppBox[] s_Faces =
+            [
+                s_Box with { MinX = s_Box.MaxX }, s_Box with { MinY = s_Box.MaxY }, s_Box with { MinZ = s_Box.MaxZ },
+                s_Box with { MaxX = s_Box.MinX }, s_Box with { MaxY = s_Box.MinY }, s_Box with { MaxZ = s_Box.MinZ },
+            ];
+            foreach (var s_Face in s_Faces)
+                Assert.Contains(s_Primitive.Key, s_Query.Query(s_Face));
+        }
+    }
+
     [Fact]
     public void FindsLittleFarFromThePrimitives()
     {

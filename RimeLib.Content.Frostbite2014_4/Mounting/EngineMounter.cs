@@ -36,20 +36,7 @@ public class EngineMounter : IEngineMounter
     protected ConcurrentDictionary<string, BundleManifest> m_Bundles = new();
     protected ConcurrentDictionary<string, CasBundleEntry> m_CasBundles = new();
 
-    private readonly ConcurrentDictionary<string, IMountedObject<IResourceVariant>> m_MountedResources = new();
-    private readonly ConcurrentDictionary<uint, string> m_MountedResourceLowerNameHashes = new();
-    private readonly ConcurrentDictionary<ResourceRef, MountedObject<IResourceVariant>> m_MountedResourcesRefs = new();
-    
-    private readonly ConcurrentDictionary<string, IMountedObject> m_MountedEbxPartitions = new();
-    private readonly ConcurrentDictionary<uint, string> m_MountedEbxPartitionsLowerNameHashes = new();
-
-    private readonly ConcurrentDictionary<string, IMountedObject> m_MountedDbxPartitions = new();
-    private readonly ConcurrentDictionary<uint, string> m_MountedDbxPartitionsLowerNameHashes = new();
-
-    private readonly ConcurrentDictionary<GUID, IMountedObject<IChunkVariant>> m_MountedChunks = new();
-
-    private readonly HashSet<string> m_MountedSuperbundles = new HashSet<string>();
-    private readonly HashSet<string> m_MountedBundles = new HashSet<string>();
+    private readonly MountedContentIndex m_Mounted = new();
 
     public async Task Mount(string p_GamePath, bool p_AutoMount, EngineType p_Type)
     {
@@ -109,8 +96,7 @@ public class EngineMounter : IEngineMounter
 
     public IEnumerable<string> GetMountedSuperbundles()
     {
-        lock (m_MountedSuperbundles)
-            return m_MountedSuperbundles.ToArray();
+        return m_Mounted.GetMountedSuperbundles();
     }
 
     public IEnumerable<string> GetAvailableBundles()
@@ -152,8 +138,7 @@ public class EngineMounter : IEngineMounter
 
     public IEnumerable<string> GetMountedBundles()
     {
-        lock (m_MountedBundles)
-            return m_MountedBundles.ToArray();
+        return m_Mounted.GetMountedBundles();
     }
 
     /// <inheritdoc />
@@ -161,36 +146,28 @@ public class EngineMounter : IEngineMounter
 
     private void MarkBundleMounted(string p_Bundle)
     {
-        var s_Name = p_Bundle.ToLowerInvariant();
-
-        lock (m_MountedBundles)
-            m_MountedBundles.Add(s_Name);
-
-        Mounted?.Invoke(this, new MountedEventArgs(MountKind.Bundle, s_Name));
+        Mounted?.Invoke(this, new MountedEventArgs(MountKind.Bundle, m_Mounted.MarkBundleMounted(p_Bundle)));
     }
 
     private void MarkSuperbundleMounted(string p_Superbundle)
     {
-        var s_Name = p_Superbundle.ToLowerInvariant();
+        Mounted?.Invoke(this, new MountedEventArgs(MountKind.Superbundle, m_Mounted.MarkSuperbundleMounted(p_Superbundle)));
+    }
 
-        lock (m_MountedSuperbundles)
-            m_MountedSuperbundles.Add(s_Name);
+    /// <summary>A bundle by name (any case): from a cas superbundle where there is one, otherwise embedded in a superbundle.</summary>
+    private IBundleContents? FindBundle(string p_Bundle)
+    {
+        var s_Name = p_Bundle.ToLowerInvariant();
 
-        Mounted?.Invoke(this, new MountedEventArgs(MountKind.Superbundle, s_Name));
+        if (m_CasBundles.TryGetValue(s_Name, out var s_CasBundle))
+            return s_CasBundle;
+
+        return m_Bundles.TryGetValue(s_Name, out var s_Bundle) ? s_Bundle : null;
     }
 
     public IEnumerable<(string Name, ResourceType ResourceType)> GetResourcesInBundle(string p_Bundle)
     {
-        if (m_CasBundles.TryGetValue(p_Bundle.ToLowerInvariant(), out var s_CasBundle))
-        {
-            foreach (var s_Resource in s_CasBundle.Current.ResourceEntries)
-                yield return (s_Resource.Name, (ResourceType)s_Resource.ResourceType);
-        }
-        else if (m_Bundles.TryGetValue(p_Bundle.ToLowerInvariant(), out var s_Bundle))
-        {
-            foreach (var s_Resource in s_Bundle.Resources)
-                yield return (s_Resource.Name, (ResourceType)s_Resource.ResourceType);
-        }
+        return FindBundle(p_Bundle)?.ResourceNames ?? [];
     }
 
     public IEnumerable<GUID> GetChunksInSuperbundle(string p_Superbundle)
@@ -215,130 +192,67 @@ public class EngineMounter : IEngineMounter
 
     public IEnumerable<GUID> GetChunksInBundle(string p_Bundle)
     {
-        if (m_CasBundles.TryGetValue(p_Bundle.ToLowerInvariant(), out var s_CasBundle))
-        {
-            foreach (var s_Chunk in s_CasBundle.Current.ChunkEntries)
-                yield return s_Chunk.Id;
-        }
-        else if (m_Bundles.TryGetValue(p_Bundle.ToLowerInvariant(), out var s_Bundle))
-        {
-            foreach (var s_Chunk in s_Bundle.Chunks)
-                yield return s_Chunk.Id;
-        }
+        return FindBundle(p_Bundle)?.ChunkIds ?? [];
     }
 
     public IEnumerable<(GUID Guid, int AssetNameHash)> GetChunksWithHashInBundle(string p_Bundle)
     {
-        if (m_CasBundles.TryGetValue(p_Bundle.ToLowerInvariant(), out var s_CasBundle))
-        {
-            for (int i = 0; i < s_CasBundle.Current.ChunkEntries.Length; i++)
-                yield return (s_CasBundle.Current.ChunkEntries[i].Id, s_CasBundle.Current.ChunkMeta[i].AssetNameHash);
-        }
-        else if (m_Bundles.TryGetValue(p_Bundle.ToLowerInvariant(), out var s_Bundle))
-        {
-            foreach (var s_Chunk in s_Bundle.Chunks)
-                yield return (s_Chunk.Id, s_Chunk.Meta.AssetNameHash);
-        }
+        return FindBundle(p_Bundle)?.ChunkNameHashes ?? [];
     }
 
     public IEnumerable<string> GetPartitionsInBundle(string p_Bundle)
     {
-        if (m_CasBundles.TryGetValue(p_Bundle.ToLowerInvariant(), out var s_CasBundle))
-        {
-            foreach (var s_Partition in s_CasBundle.Current.EbxEntries)
-                yield return s_Partition.Name;
-        }
-        else if (m_Bundles.TryGetValue(p_Bundle.ToLowerInvariant(), out var s_Bundle))
-        {
-            foreach (var s_Partition in s_Bundle.Ebx)
-                yield return s_Partition.Name;
-        }
+        return FindBundle(p_Bundle)?.PartitionNames ?? [];
     }
 
     public bool TryGetResource(string p_Path, [NotNullWhen(true)] out IMountedObject<IResourceVariant>? p_Resource)
     {
-        if (m_MountedResources.TryGetValue(p_Path.ToLowerInvariant(), out var s_Resource))
-        {
-            p_Resource = s_Resource;
-            return true;
-        }
-        
-        p_Resource = null;
-        return false;
+        return m_Mounted.TryGetResource(p_Path, out p_Resource);
     }
 
     public bool TryGetResource(ResourceRef p_Ref, [NotNullWhen(true)] out IMountedObject<IResourceVariant>? p_Resource)
     {
-        if (m_MountedResourcesRefs.TryGetValue(p_Ref, out var s_Resource))
-        {
-            p_Resource = s_Resource;
-            return true;
-        }
-
-        p_Resource = null;
-        return false;
+        return m_Mounted.TryGetResource(p_Ref, out p_Resource);
     }
 
     public bool TryGetResourceByHashLower(uint p_Hash, [NotNullWhen(true)] out IMountedObject<IResourceVariant>? p_Resource)
     {
-        if (m_MountedResourceLowerNameHashes.TryGetValue(p_Hash, out var s_Name))
-            return TryGetResource(s_Name, out p_Resource);
-
-        p_Resource = null;
-        return false;
+        return m_Mounted.TryGetResourceByHashLower(p_Hash, out p_Resource);
     }
 
     public bool TryGetChunk(GUID p_GUID, [NotNullWhen(true)] out IMountedObject<IChunkVariant>? p_Chunk)
     {
-        if (m_MountedChunks.TryGetValue(p_GUID, out var s_Chunk))
-        {
-            p_Chunk = s_Chunk;
-            return true;
-        }
-        
-        p_Chunk = null;
-        return false;
+        return m_Mounted.TryGetChunk(p_GUID, out p_Chunk);
     }
 
     public bool TryGetPartition(string p_Path, [NotNullWhen(true)] out IMountedObject? p_Partition)
     {
-        if (m_MountedEbxPartitions.TryGetValue(p_Path.ToLowerInvariant(), out var s_Partition))
-        {
-            p_Partition = s_Partition;
-            return true;
-        }
-        
-        p_Partition = null;
-        return false;
+        return m_Mounted.TryGetPartition(p_Path, out p_Partition);
     }
 
     public bool TryGetPartitionByHashLower(uint p_Hash, [NotNullWhen(true)] out IMountedObject? p_Partition)
     {
-        if (m_MountedEbxPartitionsLowerNameHashes.TryGetValue(p_Hash, out var s_Name))
-            return TryGetPartition(s_Name, out p_Partition);
-
-        p_Partition = null;
-        return false;
+        return m_Mounted.TryGetPartitionByHashLower(p_Hash, out p_Partition);
     }
 
     public IReadOnlyDictionary<string, IMountedObject<IResourceVariant>> GetResources()
     {
-        return m_MountedResources;
+        return m_Mounted.Resources;
     }
 
     public IReadOnlyDictionary<GUID, IMountedObject<IChunkVariant>> GetChunks()
     {
-        return m_MountedChunks;
+        return m_Mounted.Chunks;
     }
 
     public IReadOnlyDictionary<string, IMountedObject> GetPartitions()
     {
-        return m_MountedEbxPartitions;
+        return m_Mounted.EbxPartitions;
     }
-    
+
     public IReadOnlyDictionary<string, IMountedObject>  GetDbxPartitions()
     {
-        return m_MountedDbxPartitions;
+        return m_Mounted.DbxPartitions;
     }
 
     public IEnumerable<string> GetBundlesInSuperbundle(string p_Superbundle)
@@ -690,14 +604,7 @@ public class EngineMounter : IEngineMounter
         m_Chunks.AddOrUpdate(s_ChunkEntry!.Id, s_ChunkEntry, (p_Key, p_Old) => s_ChunkEntry);
 
         // Mount.
-        var s_Variant = new ChunkVariant(s_ChunkEntry, 0, null, null, p_SbEntry.Name, null);
-        var s_MountedObject = new MountedObject<IChunkVariant>(s_Variant, s_ChunkEntry.Id.ToString());
-
-        m_MountedChunks.AddOrUpdate(s_ChunkEntry.Id, s_MountedObject, (p_GUID, p_MountedObject) =>
-        {
-            p_MountedObject.Own().AddOrUpdateVariant(v => v.GetContainedSuperbundle() == p_SbEntry.Name && v.GetContainedBundle() == null, s_Variant);
-            return p_MountedObject;
-        });
+        m_Mounted.SetSuperbundleChunk(s_ChunkEntry.Id, new ChunkVariant(s_ChunkEntry, 0, null, null, p_SbEntry.Name, null), p_SbEntry.Name);
     }
 
     protected void ParseSuperbundles()
@@ -938,142 +845,43 @@ public class EngineMounter : IEngineMounter
 
     protected bool MountCasBundle(CasBundleEntry p_Bundle)
     {
-        //Catalog? s_ContainedCatalog = null;
-        
-        //if(m_SuperBundleToCatalog.TryGetValue(p_Bundle.ContainedSuperbundle.Name, out var s_CatalogId))
-        //    s_ContainedCatalog = m_InstallCatalogs[s_CatalogId];
-        
-        //TODO: Delta bundle, and patch reader//
-        // Mount all resources.
+        var s_Superbundle = p_Bundle.ContainedSuperbundle.Name;
+        var s_Bundle = p_Bundle.Current.Path;
+
         foreach (var s_Resource in p_Bundle.Current.ResourceEntries)
         {
-            //if (!s_ContainedCatalog.ContainsEntry(s_Resource.Hash) && m_CatalogRegistry.TryGetEntry(s_Resource.Hash, out var s_ContainingCat))
-            //    throw new Exception($"Containing catalog is diffrent! {s_ContainingCat.FirstEntry.ContainedCatalog.Path}" );
-   
-            // Create variant.
-            var s_Readable = new CatalogReadable(m_CatalogRegistry!, s_Resource.Hash, s_Resource.OriginalSize != s_Resource.Size, s_Resource);
-            var s_Variant = new ResourceVariant(s_Readable, (ResourceType) s_Resource.ResourceType, s_Resource.Meta,
-                p_Bundle.ContainedSuperbundle.Name, p_Bundle.Current.Path);
+            var s_Readable = new CatalogReadable(m_CatalogRegistry, s_Resource.Hash, s_Resource.OriginalSize != s_Resource.Size, s_Resource);
+            var s_Variant = new ResourceVariant(s_Readable, (ResourceType) s_Resource.ResourceType, s_Resource.Meta, s_Superbundle, s_Bundle);
 
-            // Mount.
-            var s_MountedObject = new MountedObject<IResourceVariant>(s_Variant, s_Resource.Name);
-
-            var s_NamedObject = m_MountedResources.AddOrUpdate(s_Resource.Name.ToLowerInvariant(), s_MountedObject, (p_GUID, p_MountedObject) =>
-            {
-                // If this was already mounted, just add the variant.
-                p_MountedObject.Own().AddVariant(s_Variant);
-                return p_MountedObject;
-            });
-
-            // A resource without a resource id has ResourceId 0. Registering those would put every
-            // id-less resource under one key, and since this map shares mounted objects with the name
-            // map, the first such resource's variant list would collect all the others' variants.
-            if (s_Resource.ResourceIdInt != 0)
-            {
-                m_MountedResourcesRefs.AddOrUpdate(s_Resource.ResourceId, s_MountedObject, (p_ExistingId, p_ExistingObject) =>
-                {
-                    // Both maps usually hold the same mounted object, which the name map already
-                    // gave this variant; adding it again would list every bundle twice.
-                    if (!ReferenceEquals(p_ExistingObject, s_NamedObject))
-                        p_ExistingObject.AddVariant(s_Variant);
-                    return p_ExistingObject;
-                });
-            }
-
-            m_MountedResourceLowerNameHashes.AddOrUpdate(
-                RimeLib.Frostbite.Utils.HashQuickLowerCase(s_Resource.Name),
-                s_Resource.Name.ToLowerInvariant(),
-                (_, _) => s_Resource.Name.ToLowerInvariant()
-            );
+            m_Mounted.AddResource(s_Resource.Name, s_Variant, s_Resource.ResourceIdInt != 0 ? s_Resource.ResourceId : null);
         }
 
-        // Mount all chunks.
         for (var i = 0; i < p_Bundle.Current.ChunkEntries.Length; i++)
         {
             var s_Chunk = p_Bundle.Current.ChunkEntries[i];
-            
-#if DEBUG
-           // if (!s_ContainedCatalog.ContainsEntry(s_Chunk.Hash) && m_CatalogRegistry.TryGetEntry(s_Chunk.Hash, out var s_ContainingCat))
-           //     throw new Exception($"Containing catalog is diffrent! {s_ContainingCat.FirstEntry.ContainedCatalog.Path}" );
-#endif
-            
             DbObject? s_Meta = null;
 
             // If we have any meta, set it.
             if (p_Bundle.Current.ChunkMeta.Length > i)
                 s_Meta = DbObjectConverter.ToDbObject(p_Bundle.Current.ChunkMeta[i]);
 
-            // Create variant.
-            var s_Readable = new CatalogReadable(m_CatalogRegistry!, s_Chunk.Hash, s_Chunk.Id.HasCompressionFlag(), s_Chunk);
-            var s_Variant = new ChunkVariant(s_Readable, s_Chunk.LogicalOffset, s_Chunk.LogicalSize, s_Meta, p_Bundle.ContainedSuperbundle.Name,
-                p_Bundle.Current.Path);
-
-            // Mount.
-            var s_MountedObject = new MountedObject<IChunkVariant>(s_Variant, s_Chunk.Id.ToString());
-
-            m_MountedChunks.AddOrUpdate(s_Chunk.Id, s_MountedObject, (p_GUID, p_MountedObject) =>
-            {
-                // If this was already mounted, just add the variant.
-                p_MountedObject.Own().AddVariant(s_Variant);
-                return p_MountedObject;
-            });
+            var s_Readable = new CatalogReadable(m_CatalogRegistry, s_Chunk.Hash, s_Chunk.Id.HasCompressionFlag(), s_Chunk);
+            m_Mounted.AddChunk(s_Chunk.Id, new ChunkVariant(s_Readable, s_Chunk.LogicalOffset, s_Chunk.LogicalSize, s_Meta, s_Superbundle, s_Bundle));
         }
 
-        // Mount all partitions.
         foreach (var s_Partition in p_Bundle.Current.EbxEntries)
         {
-            //if (!s_ContainedCatalog.ContainsEntry(s_Partition.Hash) && m_CatalogRegistry.TryGetEntry(s_Partition.Hash, out var s_ContainingCat))
-            //    throw new Exception($"Containing catalog is diffrent! {s_ContainingCat.FirstEntry.ContainedCatalog.Path}" );
-            
-            // Create variant.
-            var s_Readable = new CatalogReadable(m_CatalogRegistry!, s_Partition.Hash, s_Partition.OriginalSize != s_Partition.Size, s_Partition);
-            var s_Variant = new ObjectVariant(s_Readable, p_Bundle.ContainedSuperbundle.Name, p_Bundle.Current.Path);
-
-            // Mount.
-            var s_MountedObject = new MountedObject(s_Variant, s_Partition.Name);
-
-            m_MountedEbxPartitions.AddOrUpdate(s_Partition.Name.ToLowerInvariant(), s_MountedObject, (p_GUID, p_MountedObject) =>
-            {
-                // If this was already mounted, just add the variant.
-                p_MountedObject.Own().AddVariant(s_Variant);
-                return p_MountedObject;
-            });
-
-            m_MountedEbxPartitionsLowerNameHashes.AddOrUpdate(
-                RimeLib.Frostbite.Utils.HashQuickLowerCase(s_Partition.Name),
-                s_Partition.Name.ToLowerInvariant(),
-                (_, _) => s_Partition.Name.ToLowerInvariant()
-            );
+            var s_Readable = new CatalogReadable(m_CatalogRegistry, s_Partition.Hash, s_Partition.OriginalSize != s_Partition.Size, s_Partition);
+            m_Mounted.AddEbxPartition(s_Partition.Name, new ObjectVariant(s_Readable, s_Superbundle, s_Bundle));
         }
 
-        // Mount all partitions.
         foreach (var s_Partition in p_Bundle.Current.DbxEntries)
         {
-            //if (!s_ContainedCatalog.TryGetEntry(s_Partition.Hash, out var s_CatEntry) && m_CatalogRegistry.TryGetEntry(s_Partition.Hash, out var s_ContainingCat))
-                //throw new Exception($"Containing catalog is diffrent! {s_ContainingCat.FirstEntry.ContainedCatalog.Path}" );
-
             if (!m_CatalogRegistry.ContainsEntry(s_Partition.Hash))
                 continue;
-            
-            // Create variant.
-            var s_Readable = new CatalogReadable(m_CatalogRegistry!, s_Partition.Hash, s_Partition.OriginalSize != s_Partition.Size, s_Partition);
-            var s_Variant = new ObjectVariant(s_Readable, p_Bundle.ContainedSuperbundle.Name, p_Bundle.Current.Path);
 
-            // Mount.
-            var s_MountedObject = new MountedObject(s_Variant, s_Partition.Name);
-
-            m_MountedDbxPartitions.AddOrUpdate(s_Partition.Name.ToLowerInvariant(), s_MountedObject, (p_GUID, p_MountedObject) =>
-            {
-                // If this was already mounted, just add the variant.
-                p_MountedObject.Own().AddVariant(s_Variant);
-                return p_MountedObject;
-            });
-
-            m_MountedDbxPartitionsLowerNameHashes.AddOrUpdate(
-                RimeLib.Frostbite.Utils.HashQuickLowerCase(s_Partition.Name),
-                s_Partition.Name.ToLowerInvariant(),
-                (_, _) => s_Partition.Name.ToLowerInvariant()
-            );
+            var s_Readable = new CatalogReadable(m_CatalogRegistry, s_Partition.Hash, s_Partition.OriginalSize != s_Partition.Size, s_Partition);
+            m_Mounted.AddDbxPartition(s_Partition.Name, new ObjectVariant(s_Readable, s_Superbundle, s_Bundle));
         }
 
         return true;
@@ -1081,87 +889,23 @@ public class EngineMounter : IEngineMounter
 
     protected bool MountEmbeddedBundle(BundleManifest p_Bundle)
     {
-        // Mount all resources.
+        var s_Superbundle = p_Bundle.ContainedSuperbundle.Name;
+        var s_Bundle = p_Bundle.ContainedBundle.Id;
+
         foreach (var s_Resource in p_Bundle.Resources)
-        {
-            // Create variant.
-            var s_Variant = new ResourceVariant(s_Resource, (ResourceType) s_Resource.ResourceType, s_Resource.ResourceMeta,
-                p_Bundle.ContainedSuperbundle.Name, p_Bundle.ContainedBundle.Id);
+            m_Mounted.AddResource(s_Resource.Name, new ResourceVariant(s_Resource, (ResourceType) s_Resource.ResourceType, s_Resource.ResourceMeta, s_Superbundle, s_Bundle), null);
 
-            // Mount.
-            var s_MountedObject = new MountedObject<IResourceVariant>(s_Variant, s_Resource.Name);
-
-            m_MountedResources.AddOrUpdate(s_Resource.Name.ToLowerInvariant(), s_MountedObject, (p_GUID, p_MountedObject) =>
-            {
-                // If this was already mounted, just add the variant.
-                p_MountedObject.Own().AddVariant(s_Variant);
-                return p_MountedObject;
-            });
-
-            m_MountedResourceLowerNameHashes.AddOrUpdate(
-                RimeLib.Frostbite.Utils.HashQuickLowerCase(s_Resource.Name),
-                s_Resource.Name.ToLowerInvariant(),
-                (_, _) => s_Resource.Name.ToLowerInvariant()
-            );
-        }
-
-        // Mount all chunks.
         foreach (var s_Chunk in p_Bundle.Chunks)
-        {
-            // Create variant.
-            var s_Variant = new ChunkVariant(s_Chunk, s_Chunk.LogicalOffset, s_Chunk.LogicalSize, DbObjectConverter.ToDbObject(s_Chunk.Meta),
-                p_Bundle.ContainedSuperbundle.Name, p_Bundle.ContainedBundle.Id);
+            m_Mounted.AddChunk(s_Chunk.Id, new ChunkVariant(s_Chunk, s_Chunk.LogicalOffset, s_Chunk.LogicalSize, DbObjectConverter.ToDbObject(s_Chunk.Meta), s_Superbundle, s_Bundle));
 
-            // Mount.
-            var s_MountedObject = new MountedObject<IChunkVariant>(s_Variant, s_Chunk.Id.ToString());
-
-            m_MountedChunks.AddOrUpdate(s_Chunk.Id, s_MountedObject, (p_GUID, p_MountedObject) =>
-            {
-                // If this was already mounted, just add the variant.
-                p_MountedObject.Own().AddVariant(s_Variant);
-                return p_MountedObject;
-            });
-        }
-
-        // Mount all partitions.
         foreach (var s_Partition in p_Bundle.Ebx)
         {
-            // Create variant.
-            var s_Variant = new ObjectVariant(s_Partition, p_Bundle.ContainedSuperbundle.Name, p_Bundle.ContainedBundle.Id);
-
-            // Mount.
-            var s_MountedObject = new MountedObject(s_Variant, s_Partition.Name);
+            var s_Variant = new ObjectVariant(s_Partition, s_Superbundle, s_Bundle);
 
             if (p_Bundle.IsDbx)
-            {
-                m_MountedDbxPartitions.AddOrUpdate(s_Partition.Name.ToLowerInvariant(), s_MountedObject,(p_GUID, p_MountedObject) =>
-                {
-                    // If this was already mounted, just add the variant.
-                    p_MountedObject.Own().AddVariant(s_Variant);
-                    return p_MountedObject;
-                });
-
-                m_MountedDbxPartitionsLowerNameHashes.AddOrUpdate(
-                    RimeLib.Frostbite.Utils.HashQuickLowerCase(s_Partition.Name),
-                    s_Partition.Name.ToLowerInvariant(),
-                    (_, _) => s_Partition.Name.ToLowerInvariant()
-                );
-            }
+                m_Mounted.AddDbxPartition(s_Partition.Name, s_Variant);
             else
-            {
-                m_MountedEbxPartitions.AddOrUpdate(s_Partition.Name.ToLowerInvariant(), s_MountedObject,(p_GUID, p_MountedObject) =>
-                {
-                    // If this was already mounted, just add the variant.
-                    p_MountedObject.Own().AddVariant(s_Variant);
-                    return p_MountedObject;
-                });
-
-                m_MountedEbxPartitionsLowerNameHashes.AddOrUpdate(
-                    RimeLib.Frostbite.Utils.HashQuickLowerCase(s_Partition.Name),
-                    s_Partition.Name.ToLowerInvariant(),
-                    (_, _) => s_Partition.Name.ToLowerInvariant()
-                );
-            }
+                m_Mounted.AddEbxPartition(s_Partition.Name, s_Variant);
         }
 
         return true;

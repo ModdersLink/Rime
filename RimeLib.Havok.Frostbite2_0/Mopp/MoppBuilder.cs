@@ -63,7 +63,7 @@ public static class MoppBuilder
             var (s_Key, s_Box) = p_Set[0];
             for (var s_Axis = 0; s_Axis < 3; ++s_Axis)
                 p_Code.Add(new MoppInstruction((byte)((byte)MoppOpcode.DoubleCutX + s_Axis),
-                    [(uint)Plane(s_Box.Min(s_Axis), s_Axis, p_Offset, p_Shift), (uint)Plane(s_Box.Max(s_Axis), s_Axis, p_Offset, p_Shift)]));
+                    [(uint)Plane(s_Box.Min(s_Axis), s_Axis, p_Offset, p_Shift), (uint)PlanePast(s_Box.Max(s_Axis), s_Axis, p_Offset, p_Shift)]));
             p_Code.Add(Terminal(s_Key));
             return;
         }
@@ -74,7 +74,7 @@ public static class MoppBuilder
         var s_Left = s_Sorted.Take(s_Sorted.Count / 2).ToList();
         var s_Right = s_Sorted.Skip(s_Sorted.Count / 2).ToList();
 
-        var s_First = (uint)s_Left.Max(p_P => Plane(p_P.Box.Max(s_Widest), s_Widest, p_Offset, p_Shift));
+        var s_First = (uint)s_Left.Max(p_P => PlanePast(p_P.Box.Max(s_Widest), s_Widest, p_Offset, p_Shift));
         var s_Second = (uint)s_Right.Min(p_P => Plane(p_P.Box.Min(s_Widest), s_Widest, p_Offset, p_Shift));
 
         var s_LeftCode = new List<MoppInstruction>();
@@ -99,7 +99,7 @@ public static class MoppBuilder
 
     /// <summary>
     /// Moves into the largest sub-cell, up to four halvings at once, that still holds the whole set,
-    /// so planes deeper down keep their resolution.
+    /// so planes deeper down keep their resolution. The last cell stays free for the plane past the set.
     /// </summary>
     private static (int[] Offset, int Shift) Rescale(List<(uint Key, MoppBox Box)> p_Set, int[] p_Offset, int p_Shift, List<MoppInstruction> p_Code)
     {
@@ -112,7 +112,7 @@ public static class MoppBuilder
         }
 
         var s_Steps = 0;
-        while (s_Steps < 4 && p_Shift + s_Steps < c_MaxShift && s_Extent << (s_Steps + 1) <= 256)
+        while (s_Steps < 4 && p_Shift + s_Steps < c_MaxShift && s_Extent << (s_Steps + 1) <= 255)
             ++s_Steps;
 
         if (s_Steps == 0)
@@ -125,10 +125,16 @@ public static class MoppBuilder
     private static int Cell(int p_Value, int p_Axis, int[] p_Offset, int p_Shift) => (p_Value >> (c_TopShift - p_Shift)) - p_Offset[p_Axis];
 
     /// <summary>
-    /// A coordinate in the current cell, rounded down as a query's is, so a query that overlaps a
-    /// primitive passes every plane and cut set from the primitive's own bounds.
+    /// A coordinate in the current cell, rounded down as a query's is, for a plane that bounds from
+    /// below: a query reaching the cell passes it.
     /// </summary>
     private static int Plane(int p_Value, int p_Axis, int[] p_Offset, int p_Shift) => System.Math.Clamp(Cell(p_Value, p_Axis, p_Offset, p_Shift), 0, 255);
+
+    /// <summary>
+    /// The first cell past a coordinate's, for a plane that bounds from above: a query has to begin
+    /// before it, so one in the coordinate's own cell, as a soldier standing on a floor has, passes.
+    /// </summary>
+    private static int PlanePast(int p_Value, int p_Axis, int[] p_Offset, int p_Shift) => System.Math.Clamp(Cell(p_Value, p_Axis, p_Offset, p_Shift) + 1, 0, 255);
 
     private static MoppInstruction Terminal(uint p_Key) => p_Key switch
     {

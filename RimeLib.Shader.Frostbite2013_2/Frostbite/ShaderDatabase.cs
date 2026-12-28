@@ -1,7 +1,7 @@
 using System.Collections.Generic;
+using Rime.Serialization.Types;
 using RimeLib.IO;
 using RimeLib.Serialization;
-using Rime.Serialization.Types;
 using BaseSolution = RimeLib.Shader.Frostbite2_0.Frostbite.Solutions.ShaderSolution;
 using BaseState = RimeLib.Shader.Frostbite2_0.Frostbite.Solutions.ShaderSolutionState;
 using BaseVertex = RimeLib.Shader.Frostbite2_0.Frostbite.Shaders.VertexShaderPermutation;

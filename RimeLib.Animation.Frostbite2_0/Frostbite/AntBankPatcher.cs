@@ -145,10 +145,8 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
                 }
                 else if (s_Object is ant.VbrAnimationAsset s_Vbr)
                 {
-                    // Only the constant channels. The per-frame blocks are not decoded, so an
-                    // edit that named an animated channel would have nowhere to go; saying so is
-                    // the point, and EncodeConstants rebuilds the index bytes from the VALUES
-                    // rather than copying them.
+                    // Only the constant channels: new values of an animated channel need another number of
+                    // bits, so they cannot be written in place.
                     var s_Constants = ReadFloats(s_Edit["constants"] as JArray);
                     var s_Palette = ReadFloats(s_Edit["palette"] as JArray);
 
@@ -156,8 +154,8 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
                     {
                         p_Log.WriteLine($"Clip {s_Index} is VBR and needs a 'constants' array "
                                            + "(one float per constant channel component) or a "
-                                           + "'palette' array. Its animated channels are not "
-                                           + "decodable -- see docs/usd-parity.md.");
+                                           + "'palette' array. New values of its animated channels need "
+                                           + "'keys', which writes the whole bank again.");
                         return null;
                     }
 

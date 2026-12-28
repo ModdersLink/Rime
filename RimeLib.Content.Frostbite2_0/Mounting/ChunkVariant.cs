@@ -8,14 +8,14 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
 {
     internal class ChunkVariant : ObjectVariant, IChunkVariant
     {
-        protected DbObject? m_Meta;
+        protected ChunkEntry.ChunkMetaEntry? m_Meta;
         protected uint m_RangeStart;
         // Null until asked for when the caller did not know it: working it out means decompressing
         // the whole chunk.
         protected uint? m_RangeEnd;
         protected uint m_LogicalOffset;
 
-        public ChunkVariant(IReadableObjectWithHash p_Readable, uint p_RangeStart, uint? p_RangeEnd, uint p_LogicalOffset, DbObject? p_Meta, string p_ContainedSuperbundle, string? p_ContainedBundle) :
+        public ChunkVariant(IReadableObjectWithHash p_Readable, uint p_RangeStart, uint? p_RangeEnd, uint p_LogicalOffset, ChunkEntry.ChunkMetaEntry? p_Meta, string p_ContainedSuperbundle, string? p_ContainedBundle) :
             base(p_Readable, p_ContainedSuperbundle, p_ContainedBundle)
         {
             m_Meta = p_Meta;
@@ -24,10 +24,17 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
             m_LogicalOffset = p_LogicalOffset;
         }
 
+        public IChunkVariant WithMeta(DbObject p_Meta) =>
+            new ChunkVariant(m_Readable, m_RangeStart, m_RangeEnd, m_LogicalOffset, DbObjectConverter.FromDbObject<ChunkEntry.ChunkMetaEntry>(p_Meta),
+                m_ContainedSuperbundle, m_ContainedBundle);
+
+        public IChunkVariant WithPayload(IChunkVariant p_Copy) =>
+            new ChunkVariant(((ChunkVariant)p_Copy).m_Readable, m_RangeStart, m_RangeEnd, m_LogicalOffset, m_Meta, m_ContainedSuperbundle, m_ContainedBundle);
+
         public bool TryGetMeta([NotNullWhen(true)] out DbObject? p_Meta)
         {
-            p_Meta = m_Meta;
-            return m_Meta != null;
+            p_Meta = m_Meta == null ? null : DbObjectConverter.ToDbObject(m_Meta);
+            return p_Meta != null;
         }
 
         public uint GetRangeStart()
@@ -53,18 +60,7 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
 
         public int? GetAssetNameHash()
         {
-            if (m_Meta == null)
-                return null;
-            
-            try
-            {
-                var s_Meta = DbObjectConverter.FromDbObject<ChunkEntry.ChunkMetaEntry>(m_Meta);
-                return s_Meta.AssetNameHash;
-            }
-            catch (Exception)
-            {
-                return null;
-            }
+            return m_Meta?.AssetNameHash;
         }
     }
 }

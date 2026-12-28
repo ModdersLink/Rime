@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
-using RimeLib.Frostbite;
 using Rime.Serialization.Types;
+using RimeLib.Frostbite;
 
 namespace RimeLib.Serialization.Frostbite2_0;
 
@@ -24,12 +24,15 @@ public class LevelIndexes : ILevelIndexes
     public IEnumerable<(string Kind, IEnumerable<CtrRefBase> Entries)> GetEmbeddedIndexes(DataContainerBase p_Instance)
     {
         if (p_Instance is not IRegistryContainer s_Registry)
-            yield break;
+            return [];
 
-        yield return ("RegistryContainer.EntityRegistry", s_Registry.EntityRegistry.Cast<CtrRefBase>());
-        yield return ("RegistryContainer.AssetRegistry", s_Registry.AssetRegistry.Cast<CtrRefBase>());
-        yield return ("RegistryContainer.BlueprintRegistry", s_Registry.BlueprintRegistry.Cast<CtrRefBase>());
-        yield return ("RegistryContainer.ReferenceObjectRegistry", s_Registry.ReferenceObjectRegistry.Cast<CtrRefBase>());
+        return
+        [
+            ("RegistryContainer.EntityRegistry", s_Registry.EntityRegistry.Cast<CtrRefBase>()),
+            ("RegistryContainer.AssetRegistry", s_Registry.AssetRegistry.Cast<CtrRefBase>()),
+            ("RegistryContainer.BlueprintRegistry", s_Registry.BlueprintRegistry.Cast<CtrRefBase>()),
+            ("RegistryContainer.ReferenceObjectRegistry", s_Registry.ReferenceObjectRegistry.Cast<CtrRefBase>()),
+        ];
     }
 
     public IEnumerable<CtrRefBase> GetIndexEntries(DatabasePartitionBase p_Partition)

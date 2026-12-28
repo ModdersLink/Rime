@@ -19,7 +19,8 @@ namespace RimeLib.Terrain.Frostbite2_0
                 ID = p_NodeId
             };
 
-            s_Node.SamplesPerMeter = DensityMapNodeSamplesPerSidePot / (s_Node.BoundingBox.max.x - s_Node.BoundingBox.min.x);
+            // HeightfieldTree::loadNodes: interior intervals over the node's width.
+            s_Node.SamplesPerMeter = (NodeSamplesPerSide - 2 * NodeBorderWidth - 1) / (s_Node.BoundingBox.max.x - s_Node.BoundingBox.min.x);
 
             LevelMax = System.Math.Max(p_NodeId.Level, LevelMax);
 

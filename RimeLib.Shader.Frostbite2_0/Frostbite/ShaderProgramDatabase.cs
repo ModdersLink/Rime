@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using Rime.Serialization.Types;
 using RimeLib.Mesh.Frostbite2_0.Frostbite;

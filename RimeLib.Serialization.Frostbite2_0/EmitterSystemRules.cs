@@ -1,11 +1,11 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using Rime.Serialization.Types;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Serialization.Conversion;
 using RimeLib.Serialization.Shared;
-using Rime.Serialization.Types;
 
 namespace RimeLib.Serialization.Frostbite2_0;
 
@@ -28,14 +28,14 @@ public class EmitterSystemRules : IEmitterSystemRules
     public DataContainerBase CreateSystem(string p_Name, GUID p_InstanceGuid, EmitterSystemModel p_System)
     {
         var s_Types = GameTypes.Default(EngineType.Frostbite2_0);
-        var s_System = s_Types.Create<IEmitterSystemAsset>();
+        var s_System = s_Types.CreateEmpty<IEmitterSystemAsset>();
         s_System.Name = p_Name;
         s_System.BaseAtlasTexture = new SharedRef<ITextureAsset>(p_System.BaseAtlas);
         s_System.NormalAtlasTexture = new SharedRef<ITextureAsset>(p_System.NormalAtlas);
 
         foreach (var s_Entry in p_System.Entries)
         {
-            var s_Info = s_Types.Create<IEmitterTextureAtlasInfo>();
+            var s_Info = s_Types.CreateEmpty<IEmitterTextureAtlasInfo>();
             s_Info.TextureName = s_Entry.TextureName;
             s_Info.MinUv = new Vec2 { x = s_Entry.MinUv.X, y = s_Entry.MinUv.Y };
             s_Info.MaxUv = new Vec2 { x = s_Entry.MaxUv.X, y = s_Entry.MaxUv.Y };
@@ -51,7 +51,7 @@ public class EmitterSystemRules : IEmitterSystemRules
 
     public DataContainerBase CreateTextureAsset(string p_Name, GUID p_InstanceGuid)
     {
-        var s_Asset = GameTypes.Default(EngineType.Frostbite2_0).Create<ITextureAsset>();
+        var s_Asset = GameTypes.Default(EngineType.Frostbite2_0).CreateEmpty<ITextureAsset>();
         s_Asset.Name = p_Name;
 
         var s_Instance = (DataContainerBase)s_Asset;

@@ -53,7 +53,7 @@ public class ContainerTypeResolverTest
     [Fact]
     public void AnEngineWithoutItsOwnImplementation_UsesTheOlderOne()
     {
-        Assert.IsType<RimeLib.Serialization.Frostbite2_0.PartitionImportReader>(EngineInterfaceRegistry.Create<IPartitionImportReader>(EngineType.Frostbite2013_2));
+        Assert.IsType<RimeLib.Serialization.Frostbite2_0.Ebx.EbxTypesGenerator>(EngineInterfaceRegistry.Create<RimeLib.Serialization.Generation.IEbxTypesGenerator>(EngineType.Frostbite2013_2));
         Assert.IsType<RimeLib.Serialization.Frostbite2013_2.PartitionConverter>(EngineInterfaceRegistry.Create<IPartitionConverter>(EngineType.Frostbite2013_2));
     }
 }

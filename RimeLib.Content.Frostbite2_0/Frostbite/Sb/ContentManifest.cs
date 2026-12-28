@@ -11,6 +11,9 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Sb
             
             [DbObjectField("delta", DefaultValue = false)]
             public bool Delta { get; set; }
+
+            [DbObjectField("same", DefaultValue = false)]
+            public bool Same { get; set; }
         }
 
         [DbObjectField("superBundles")]

@@ -41,18 +41,18 @@ public class MeshScatteringType : IFbSerializable
     public float Mass { get; set; }
     public float WindWiggle { get; set; }
     public sbyte LastLodAndBillboard { get; set; }
-    public bool Enabled { get; set; }
 
-    /// <summary>Three flags; castShadowsEnable is one of them, which one is not established.</summary>
-    public byte[] Flags { get; set; } = new byte[3];
+    /// <summary>Whether it grows at all, per quality level: low, medium, high, ultra.</summary>
+    public bool[] Enabled { get; set; } = new bool[4];
 
-    /// <summary>Per lod level.</summary>
+    /// <summary>The terrain levels from the first spawn level on that grow it, per quality level.</summary>
     public uint[] SpawnLevelCounts { get; set; } = new uint[4];
 
-    public float ShadowViewDistance { get; set; }
+    /// <summary>Per quality level.</summary>
+    public bool[] CastShadowsEnable { get; set; } = new bool[4];
 
-    /// <summary>Per lod level.</summary>
-    public float[] LodDistances { get; set; } = new float[4];
+    /// <summary>Per quality level.</summary>
+    public float[] ShadowViewDistance { get; set; } = new float[4];
 
     public uint TextureAtlasSizeX { get; set; }
     public uint TextureAtlasSizeY { get; set; }
@@ -66,7 +66,7 @@ public class MeshScatteringType : IFbSerializable
     public byte FirstSpawnLevel { get; set; }
     public byte RotationMode { get; set; }
     public byte OrientationMode { get; set; }
-    public float RotateTowardsSlopeRandomWeight { get; set; }
+    public float RotateTowardsSlopeWeight { get; set; }
     public bool BillboardingEnable { get; set; }
 
     /// <summary>MeshScatteringInstanceDataMode: none, normal, normal and atlas index, normal and colour, wind and atlas index, wind.</summary>
@@ -102,14 +102,15 @@ public class MeshScatteringType : IFbSerializable
         Mass = p_Reader.ReadSingle();
         WindWiggle = p_Reader.ReadSingle();
         LastLodAndBillboard = p_Reader.ReadSByte();
-        Enabled = p_Reader.ReadBool();
-        Flags = p_Reader.ReadBytes(3);
 
         for (var i = 0; i < 4; ++i)
-            SpawnLevelCounts[i] = p_Reader.ReadUInt32();
-        ShadowViewDistance = p_Reader.ReadSingle();
+            Enabled[i] = p_Reader.ReadBool();
         for (var i = 0; i < 4; ++i)
-            LodDistances[i] = p_Reader.ReadSingle();
+            SpawnLevelCounts[i] = p_Reader.ReadUInt32();
+        for (var i = 0; i < 4; ++i)
+            CastShadowsEnable[i] = p_Reader.ReadBool();
+        for (var i = 0; i < 4; ++i)
+            ShadowViewDistance[i] = p_Reader.ReadSingle();
 
         TextureAtlasSizeX = p_Reader.ReadUInt32();
         TextureAtlasSizeY = p_Reader.ReadUInt32();
@@ -127,7 +128,7 @@ public class MeshScatteringType : IFbSerializable
         FirstSpawnLevel = p_Reader.ReadUByte();
         RotationMode = p_Reader.ReadUByte();
         OrientationMode = p_Reader.ReadUByte();
-        RotateTowardsSlopeRandomWeight = p_Reader.ReadSingle();
+        RotateTowardsSlopeWeight = p_Reader.ReadSingle();
         BillboardingEnable = p_Reader.ReadBool();
         InstanceDataMode = p_Reader.ReadUByte();
         GroundClampBoundingBoxEnable = p_Reader.ReadBool();
@@ -161,12 +162,13 @@ public class MeshScatteringType : IFbSerializable
         p_Writer.Write(Mass);
         p_Writer.Write(WindWiggle);
         p_Writer.Write(LastLodAndBillboard);
-        p_Writer.Write(Enabled);
-        p_Writer.Write(Flags);
+        foreach (var s_Value in Enabled)
+            p_Writer.Write(s_Value);
         foreach (var s_Value in SpawnLevelCounts)
             p_Writer.Write(s_Value);
-        p_Writer.Write(ShadowViewDistance);
-        foreach (var s_Value in LodDistances)
+        foreach (var s_Value in CastShadowsEnable)
+            p_Writer.Write(s_Value);
+        foreach (var s_Value in ShadowViewDistance)
             p_Writer.Write(s_Value);
         p_Writer.Write(TextureAtlasSizeX);
         p_Writer.Write(TextureAtlasSizeY);
@@ -180,7 +182,7 @@ public class MeshScatteringType : IFbSerializable
         p_Writer.Write(FirstSpawnLevel);
         p_Writer.Write(RotationMode);
         p_Writer.Write(OrientationMode);
-        p_Writer.Write(RotateTowardsSlopeRandomWeight);
+        p_Writer.Write(RotateTowardsSlopeWeight);
         p_Writer.Write(BillboardingEnable);
         p_Writer.Write(InstanceDataMode);
         p_Writer.Write(GroundClampBoundingBoxEnable);

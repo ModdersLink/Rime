@@ -2,7 +2,6 @@ using RimeLib;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
 using RimeLib.Frostbite.Core;
-using RimeLib.IO;
 using RimeLib.Serialization;
 using System;
 using System.Collections.Generic;
@@ -63,8 +62,8 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             if (s_Rules == null)
                 return false;
 
-            var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(s_SbBuildingContext.EngineType);
-            var s_Generator = EngineInterfaceRegistry.Create<IPartitionGenerator>(s_SbBuildingContext.EngineType);
+            var s_Converter = s_SbBuildingContext.PartitionsOf(Id).Reader;
+            var s_Generator = s_SbBuildingContext.PartitionsOf(Id).Writer;
 
             if (!s_EngineMounter.TryGetPartition(SourceName!, out var s_SrcMounted))
             {
@@ -131,10 +130,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             // MVDB is not byte-faithful, but a handful of entries is, and the game consults both.
             s_Rules.SetEntries(s_SrcDb, s_Matches.Select(p_M => p_M.Entry).ToList());
 
-            var s_Stream = new MemoryStream();
-            using var s_ResWriter = new RimeWriter(s_Stream);
-            s_Generator.Generate(s_SrcDb, s_ResWriter);
-            var s_Bytes = s_Stream.ToArray();
+            var s_Bytes = s_Generator.ToBytes(s_SrcDb);
 
             s_BundleContext.AddRawPartitionBytes(TargetName!, s_Bytes);
 

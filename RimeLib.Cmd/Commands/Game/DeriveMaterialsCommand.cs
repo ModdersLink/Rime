@@ -29,7 +29,7 @@ namespace RimeLib.Cmd.Commands.Game
             }
 
             var s_Mounter = ((GameContext)p_Context).GetMounter();
-            var s_Collector = new MaterialCollector(s_Mounter);
+            var s_Collector = new MaterialCollector(s_Mounter, ((GameContext)p_Context).Partitions.Reader);
             var s_Result = s_Collector.Collect(Partition);
 
             p_Writer.WriteLine($"{s_Result.Roots.Count} level partition(s): {string.Join(", ", s_Result.Roots)}");

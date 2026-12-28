@@ -34,7 +34,9 @@ public class Catalog
     public Catalog(string p_Path)
     {
         Path = p_Path;
-        using var s_Reader = new RimeReader(File.Open(Path, FileMode.Open, FileAccess.Read));
+        // FileShare.Read so several processes can mount the same game at once (File.Open without a share mode is
+        // FileShare.None: a second mount fails with "being used by another process")
+        using var s_Reader = new RimeReader(File.Open(Path, FileMode.Open, FileAccess.Read, FileShare.Read));
         ParseHeader(s_Reader);
     }
 

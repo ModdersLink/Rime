@@ -1,8 +1,10 @@
-﻿using CommandLine;
+using CommandLine;
+using Rime.Serialization.Types;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.IO;
 using RimeLib.Math;
+using RimeLib.Serialization;
 using SharpGLTF.Geometry;
 using SharpGLTF.Materials;
 using SharpGLTF.Schema2;
@@ -16,14 +18,12 @@ using System.Threading.Tasks;
 using System.Linq;
 using System.Numerics;
 using System.Runtime.InteropServices;
-using RimeLib.Serialization;
 using RimeLib.Serialization.Frostbite2_0.Ebx;
-using Rime.Serialization.Types;
 using RimeLib;
-using MeshSubsetCategory = RimeLib.Mesh.Frostbite2_0.Frostbite.MeshSubsetCategory;
 using SharpGLTF.Transforms;
 using System.Text;
 using RimeLib.Mesh.Frostbite2_0.Frostbite;
+using MeshSubsetCategory = RimeLib.Mesh.Frostbite2_0.Frostbite.MeshSubsetCategory;
 using PrimitiveType = Rime.Serialization.Frostbite2_0.PrimitiveType;
 using VertexElementUsage = Rime.Serialization.Frostbite2_0.VertexElementUsage;
 
