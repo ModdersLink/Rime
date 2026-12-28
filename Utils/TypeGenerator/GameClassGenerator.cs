@@ -157,7 +157,7 @@ internal sealed class GameClassGenerator(GameModel p_Game, SharedModel p_Shared)
                 if (s_Field == null || p_Shared.Resolve(p_Game, s_Field) is not { } s_Type)
                     continue;
 
-                if (s_Property.UnionCases == null ? s_Type.Type != s_Property.Type : !s_Property.UnionCases.Contains(s_Type.Type))
+                if (s_Property.Common == null && (s_Property.UnionCases == null ? s_Type.Type != s_Property.Type : !s_Property.UnionCases.Contains(s_Type.Type)))
                     continue;
 
                 AppendImplementation(p_Builder, s_Interface, s_Property, s_Owner, s_Field, s_Type);
@@ -170,16 +170,21 @@ internal sealed class GameClassGenerator(GameModel p_Game, SharedModel p_Shared)
         var s_OwnerName = Naming.Identifier(p_Owner.Name);
         var s_Name = Naming.Property(p_Field.Name, s_OwnerName);
 
-        if (p_Property.UnionCases == null && p_Type is { Kind: SharedKind.Primitive, Array: false } && s_Name == p_Property.Name)
+        var s_Item = ItemType(p_Field);
+        var s_Widened = p_Property.Common != null && p_Property.Common.Item != p_Type.Item;
+
+        if (p_Property.Common != null)
+            p_Type = p_Property.Common;
+
+        if (p_Property.UnionCases == null && !s_Widened && p_Type is { Kind: SharedKind.Primitive, Array: false } && s_Name == p_Property.Name)
             return;
 
-        var s_Item = ItemType(p_Field);
         var s_SharedItem = Qualify(p_Type.Item);
         var s_Access = $"(({s_OwnerName})this).{s_Name}";
 
         var (s_ToShared, s_ToGame) = p_Type.Kind switch
         {
-            SharedKind.Primitive => ("{0}", "{0}"),
+            SharedKind.Primitive => ("{0}", s_Widened ? $"checked(({s_Item}){{0}})" : "{0}"),
             SharedKind.Enum => ($"Rime::SharedEnum<{s_Item}, {s_SharedItem}>.ToShared({{0}})", $"Rime::SharedEnum<{s_Item}, {s_SharedItem}>.ToGame({{0}})"),
             SharedKind.Value => ("{0}", $"Rime::SharedValue.ToGame<{s_Item}>({{0}})"),
             SharedKind.Reference => ("{0}", $"Rime::SharedValue.ToRef<{Naming.Identifier(p_Field.Type)}>({{0}})"),
@@ -191,7 +196,7 @@ internal sealed class GameClassGenerator(GameModel p_Game, SharedModel p_Shared)
 
         if (p_Type.Array)
         {
-            s_Get = p_Type.Kind == SharedKind.Primitive
+            s_Get = p_Type.Kind == SharedKind.Primitive && !s_Widened
                 ? s_Access
                 : $"new Rime::SharedList<{s_Item}, {s_SharedItem}>({s_Access}, p_Item => {string.Format(s_ToShared, "p_Item")}, p_Item => {string.Format(s_ToGame, "p_Item")})";
             s_Set = $"Rime::SharedValue.Assign<{s_Item}, {s_SharedItem}>({s_Access}, {{0}}, p_Item => {string.Format(s_ToGame, "p_Item")})";

@@ -7,6 +7,7 @@ using System.Text;
 using RimeLib.Frostbite.Core;
 using RimeLib.IO;
 using RimeLib.IO.Conversion;
+using RimeLib.Serialization.Attributes;
 
 namespace RimeLib.Serialization.Frostbite2013_2.Ebx;
 
@@ -271,7 +272,7 @@ public class EbxWriter
                 continue;
             }
 
-            var s_Property = p_Object.GetType().GetProperty(s_Field.Name);
+            var s_Property = ContainerFields.Declared(p_Object.GetType(), p_Layout.Name, s_Field.Name).Property;
             if (s_Property == null)
                 continue;
 

@@ -114,6 +114,12 @@ internal static class InterfaceGenerator
             return true;
         }
 
+        if (p_Model.Common(s_Types.Select(p_Group => p_Group.First().Shared!).ToList()) is { } s_Common)
+        {
+            p_Field.Property = new SharedProperty(s_Name, s_Common.Type, null) { Common = s_Common };
+            return true;
+        }
+
         var s_Choices = s_Types.Select(p_Group => (Type: p_Group.Key, Games: Naming.JoinGames(p_Group.Select(p_Source => p_Source.Game.Name)))).ToList();
         Report.Add("Type", $"'{s_FullName}' has different types: {string.Join(", ", s_Choices.Select(p_Choice => $"{p_Choice.Type} in {p_Choice.Games}"))}.");
 

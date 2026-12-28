@@ -14,7 +14,11 @@ internal sealed class MergedField
 
 /// <param name="Type">The C# type, or the union's name</param>
 /// <param name="UnionCases">The types the union holds; null when the property isn't a union</param>
-internal sealed record SharedProperty(string Name, string Type, IReadOnlyList<string>? UnionCases);
+internal sealed record SharedProperty(string Name, string Type, IReadOnlyList<string>? UnionCases)
+{
+    /// <summary>The type chosen because it holds the types of all games; null when they agree or it's a union.</summary>
+    public SharedType? Common { get; init; }
+}
 
 /// <summary>A class merged across games: every game's fields, in first-seen order.</summary>
 internal sealed class MergedClass
@@ -49,6 +53,9 @@ internal enum SharedKind
 internal sealed record SharedType(SharedKind Kind, string Item, bool Array)
 {
     public string Type => Array ? $"IList<{Item}>" : Item;
+
+    /// <summary>The interface a value or reference is of.</summary>
+    public MergedClass? Class { get; init; }
 }
 
 /// <summary>
@@ -148,8 +155,8 @@ internal sealed class SharedModel
                 return null;
 
             return GameModel.IsValueType(s_Class)
-                ? new SharedType(SharedKind.Value, s_Shared.InterfaceName, p_Field.Array)
-                : new SharedType(SharedKind.Reference, $"ICtrRef<{s_Shared.InterfaceName}>", p_Field.Array);
+                ? new SharedType(SharedKind.Value, s_Shared.InterfaceName, p_Field.Array) { Class = s_Shared }
+                : new SharedType(SharedKind.Reference, $"ICtrRef<{s_Shared.InterfaceName}>", p_Field.Array) { Class = s_Shared };
         }
 
         if (p_Game.Enums.TryGetValue(p_Field.Type, out var s_Enum))
@@ -162,6 +169,25 @@ internal sealed class SharedModel
         return Primitives.Types.TryGetValue(p_Field.Type, out var s_Primitive)
             ? new SharedType(SharedKind.Primitive, s_Primitive, p_Field.Array)
             : null;
+    }
+
+    /// <summary>
+    /// The one type that holds the values of all of these: a number type large enough, or the interface the others inherit.
+    /// Null when only a union can.
+    /// </summary>
+    public SharedType? Common(IReadOnlyCollection<SharedType> p_Types)
+    {
+        var s_First = p_Types.First();
+
+        if (p_Types.Any(p_Type => p_Type.Kind != s_First.Kind || p_Type.Array != s_First.Array))
+            return null;
+
+        return s_First.Kind switch
+        {
+            SharedKind.Primitive => Primitives.Widest(p_Types.Select(p_Type => p_Type.Item).ToHashSet()) is { } s_Item ? s_First with { Item = s_Item } : null,
+            SharedKind.Value or SharedKind.Reference => p_Types.FirstOrDefault(p_Base => p_Types.All(p_Type => Closure(p_Type.Class!).Contains(p_Base.Class!))),
+            _ => null,
+        };
     }
 
     private static void MergeFields(MergedClass p_Class)

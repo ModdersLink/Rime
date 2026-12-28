@@ -14,7 +14,13 @@ public class DatabasePartition : DatabasePartitionBase
     public GUID PrimaryInstanceGuid { get; set; } = GUID.Empty;
 
     [JsonProperty("Instances")]
-    public SortedDictionary<GUID, DataContainer> InstanceMap { get; set; } = new();
+    public SortedDictionary<GUID, DataContainerBase> InstanceMap { get; set; } = new();
+
+    /// <summary>
+    /// The instances in the order the partition's file has them; empty for a partition that wasn't read from one.
+    /// </summary>
+    [JsonIgnore]
+    public List<GUID> FileOrder { get; } = new();
 
     [JsonIgnore]
     public override IEnumerable<DataContainerBase> Instances => InstanceMap.Values;
@@ -22,18 +28,18 @@ public class DatabasePartition : DatabasePartitionBase
     [JsonIgnore]
     public override DataContainerBase PrimaryInstance => InstanceMap[PrimaryInstanceGuid];
 
-    /// <summary>Instances here are <see cref="DataContainer"/>s with GUID ids.</summary>
+    /// <summary>Instances here have GUID ids.</summary>
     public override bool AddInstance(DataContainerBase p_Instance)
     {
-        if (p_Instance is not DataContainer s_Container || p_Instance.InstanceId is not DataContainerId.Guid s_Id)
-            throw new ArgumentException($"Frostbite 2 partitions hold DataContainers with GUID ids, not {p_Instance.GetType().Name} {p_Instance.InstanceId}.", nameof(p_Instance));
-        return InstanceMap.TryAdd(s_Id.Id, s_Container);
+        if (p_Instance.InstanceId is not DataContainerId.Guid s_Id)
+            throw new ArgumentException($"Frostbite 2 partitions hold instances with GUID ids, not {p_Instance.InstanceId}.", nameof(p_Instance));
+        return InstanceMap.TryAdd(s_Id.Id, p_Instance);
     }
 
     public override bool RemoveInstance(DataContainerId p_Id) => p_Id is DataContainerId.Guid s_Id && InstanceMap.Remove(s_Id.Id);
         
     [JsonIgnore]
-    public DataContainer PrimaryInstanceCtr => InstanceMap[PrimaryInstanceGuid];
+    public DataContainer PrimaryInstanceCtr => (DataContainer)InstanceMap[PrimaryInstanceGuid];
 
     public override string ToJsonString(Formatting p_Formatting = Formatting.None)
     {

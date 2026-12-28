@@ -27,6 +27,19 @@ public class EbxReader : IDisposable
     private List<GUID> m_InternalInstanceGuids = new();
 
     private DatabasePartition m_Partition = new();
+
+    private readonly IContainerTypeResolver m_Types;
+
+    /// <summary>A reader using <see cref="ContainerTypeResolver.Instance"/>.</summary>
+    public EbxReader() : this(ContainerTypeResolver.Instance)
+    {
+    }
+
+    /// <summary>A reader that finds types through one game's resolver.</summary>
+    public EbxReader(IContainerTypeResolver p_Types)
+    {
+        m_Types = p_Types;
+    }
     
     internal FieldDescriptor[] FieldDescriptors => m_FieldDescriptors.ToArray();
     internal  TypeDescriptor[] TypeDescriptors => m_TypeDescriptors.ToArray();
@@ -261,6 +274,9 @@ public class EbxReader : IDisposable
         for (var i = 0; i < m_Header.TypeDescriptorCount; ++i)
             m_TypeDescriptors.Add(new TypeDescriptor(m_Reader, m_HashedTypeStrings));
 
+        // The layouts, so partitions of these types can be written later.
+        EbxLayoutLibrary.Register(m_TypeDescriptors, m_FieldDescriptors);
+
         // Parse instances.
         m_InstanceEntries = new List<InstanceEntry>((int)m_Header.TypeCount);
         for (var i = 0; i < m_Header.TypeCount; ++i)
@@ -303,10 +319,6 @@ public class EbxReader : IDisposable
         ProcessPayloads();
     }
         
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Type?> s_FbTypes = new();
-
-    private static Type? FbType(string p_Name) => s_FbTypes.GetOrAdd(p_Name, p_N => Type.GetType($"fb.{p_N}"));
-
     private void ProcessPayloads()
     {
         m_Reader.Seek((int)(m_Header.MetaSize + m_Header.StringTableSize), SeekOrigin.Begin);
@@ -317,7 +329,7 @@ public class EbxReader : IDisposable
                 throw new Exception("Unhandled Internal Data for Instance Entry.");
 
             var s_Descriptor = m_TypeDescriptors[(int)s_Entry.TypeDescriptorIndex];
-            var s_ContainerType = FbType(s_Descriptor.Name);
+            var s_ContainerType = m_Types.FindType(s_Descriptor.Name);
 
             if (s_ContainerType == null)
                 throw new Exception($"Could not find container of type {s_Descriptor.Name}.");
@@ -335,7 +347,8 @@ public class EbxReader : IDisposable
                 using var s_LimitedReader = new LimitedRimeReader(m_Reader, s_Descriptor.Size, false);
                 ParseTypeInstance(s_LimitedReader, s_Descriptor, s_Instance, s_ContainerType);
 
-                m_Partition.InstanceMap.Add(s_Guid, (s_Instance as DataContainer)!);
+                m_Partition.InstanceMap.Add(s_Guid, s_Instance);
+                m_Partition.FileOrder.Add(s_Guid);
             }
         }
     }
@@ -357,8 +370,7 @@ public class EbxReader : IDisposable
             }
 
             // See if this field exists in the type binding.
-            // TODO: This will not work for types with duplicate property names.
-            var (s_PropertyType, s_IsField) = ContainerFields.Named(p_InstanceType, s_FieldDescriptor.Name);
+            var (s_PropertyType, s_IsField) = ContainerFields.Declared(p_InstanceType, p_Descriptor.Name, s_FieldDescriptor.Name);
 
             if (s_PropertyType == null)
             {
@@ -376,7 +388,7 @@ public class EbxReader : IDisposable
             {
                 case FieldType.ValueType:
                     var s_StructDescriptor = m_TypeDescriptors[s_FieldDescriptor.FieldType];
-                    var s_StructType = FbType(s_StructDescriptor.Name);
+                    var s_StructType = m_Types.FindType(s_StructDescriptor.Name);
 
                     if (s_StructType == null)
                         throw new Exception($"Could not find container of type {s_StructDescriptor.Name}.");
@@ -440,7 +452,7 @@ public class EbxReader : IDisposable
             case FieldType.ValueType:
             {
                 var s_List = p_PropertyType.GetValue(p_Instance) as IList;
-                var s_ArrayStructType = FbType(s_ArrayElementDescriptor.Name);
+                var s_ArrayStructType = m_Types.FindType(s_ArrayElementDescriptor.Name);
 
                 if (s_ArrayStructType == null)
                     throw new Exception($"Could not find container of type {s_ArrayElementDescriptor.Name}.");

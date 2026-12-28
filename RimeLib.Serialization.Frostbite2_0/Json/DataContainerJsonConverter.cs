@@ -6,21 +6,21 @@ using Newtonsoft.Json.Linq;
 
 namespace RimeLib.Serialization.Frostbite2_0.Json;
 
-public class DataContainerJsonConverter : JsonConverter<DataContainer>
+public class DataContainerJsonConverter : JsonConverter<DataContainerBase>
 {
     public override bool CanWrite => false;
 
-    public override void WriteJson(JsonWriter p_Writer, DataContainer? p_Value, JsonSerializer p_Serializer)
+    public override void WriteJson(JsonWriter p_Writer, DataContainerBase? p_Value, JsonSerializer p_Serializer)
     {
         throw new Exception(
             "Tried serializing DataContainer with the custom converter. This isn't supported. The converter should only be used for reading."
         );
     }
 
-    public override DataContainer ReadJson(
+    public override DataContainerBase ReadJson(
         JsonReader p_Reader,
         Type p_ObjectType,
-        DataContainer? p_ExistingValue,
+        DataContainerBase? p_ExistingValue,
         bool p_HasExistingValue,
         JsonSerializer p_Serializer
     )
@@ -47,6 +47,6 @@ public class DataContainerJsonConverter : JsonConverter<DataContainer>
         s_Serializer.MissingMemberHandling = MissingMemberHandling.Error;
         s_Serializer.TypeNameHandling = TypeNameHandling.None;
 
-        return (s_Object.ToObject(s_ContainerType, s_Serializer) as DataContainer)!;
+        return (s_Object.ToObject(s_ContainerType, s_Serializer) as DataContainerBase)!;
     }
 }

@@ -350,8 +350,7 @@ public class EbxReader : IDisposable
             }
 
             // See if this field exists in the type binding.
-            // TODO: This will not work for types with duplicate property names.
-            var (s_PropertyType, s_IsField) = ContainerFields.Named(p_InstanceType, s_FieldDescriptor.Name);
+            var (s_PropertyType, s_IsField) = ContainerFields.Declared(p_InstanceType, p_Descriptor.Name, s_FieldDescriptor.Name);
 
             if (s_PropertyType == null)
             {

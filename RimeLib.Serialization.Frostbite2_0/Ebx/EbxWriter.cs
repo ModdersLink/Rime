@@ -42,11 +42,11 @@ public class EbxWriter : IEbxWriter
         // Group instances by type.
         var s_GroupedInstances = p_Partition.InstanceMap.GroupBy((p_Pair) => p_Pair.Value.GetType());
 
-        var s_SortedInstances = new SortedDictionary<string, SortedDictionary<GUID, DataContainer>>();
+        var s_SortedInstances = new SortedDictionary<string, SortedDictionary<GUID, DataContainerBase>>();
 
         foreach (var s_InstanceGroup in s_GroupedInstances)
         {
-            var s_Group = new SortedDictionary<GUID, DataContainer>();
+            var s_Group = new SortedDictionary<GUID, DataContainerBase>();
 
             foreach (var (s_InstanceGuid, s_Instance) in s_InstanceGroup)
                 s_Group.Add(s_InstanceGuid, s_Instance);

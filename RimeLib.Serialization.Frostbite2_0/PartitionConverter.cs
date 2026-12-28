@@ -18,6 +18,12 @@ public class PartitionConverter : IPartitionConverter
         return s_Reader.ParsePartition(p_Name, p_Object);
     }
 
+    public DatabasePartitionBase FromPartitionObject(string p_Name, IObjectVariant p_Object, IContainerTypeResolver p_Types)
+    {
+        using var s_Reader = new EbxReader(p_Types);
+        return s_Reader.ParsePartition(p_Name, p_Object);
+    }
+
     public DatabasePartitionBase FromJsonString(string p_JsonString)
     {
         return DatabasePartition.FromJsonString(p_JsonString);

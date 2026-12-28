@@ -2,12 +2,6 @@ using RimeLib.Frostbite.Core;
 
 namespace RimeLib.Serialization.Shared;
 
-/// <summary>A path to a file.</summary>
-public class FileRef
-{
-    public string Path { get; set; } = string.Empty;
-}
-
 /// <summary>A type, named by its guid.</summary>
 public class TypeRef
 {
