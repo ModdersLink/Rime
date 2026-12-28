@@ -50,6 +50,17 @@ public class SharedTypesTest
         Assert.True(s_Checked > 1000, $"Only {s_Checked} values were compared.");
     }
 
+    /// <summary>Games derive some classes from different bases; "is" has to say what the class is in its own game.</summary>
+    [Theory, MemberData(nameof(Games))]
+    public void AnObject_IsOnlyWhatItIsInItsGame(string p_Game, EngineType _)
+    {
+        var s_Types = Game(p_Game).GetExportedTypes().Where(p_Type => p_Type.IsClass).ToDictionary(p_Type => p_Type.Name);
+
+        Assert.Empty(s_Types.Values.SelectMany(p_Type => p_Type.GetInterfaces()
+            .Where(p_Interface => p_Interface.Assembly == typeof(IAsset).Assembly && s_Types.TryGetValue(p_Interface.Name[1..], out var s_Class) && !s_Class.IsAssignableFrom(p_Type))
+            .Select(p_Interface => $"{p_Type.Name} is no {p_Interface.Name}")));
+    }
+
     [Theory, MemberData(nameof(Games))]
     public void ASharedStruct_BecomesTheGamesOwn(string p_Game, EngineType _)
     {

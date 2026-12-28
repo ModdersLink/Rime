@@ -29,7 +29,7 @@ internal sealed class MergedClass
     public List<MergedField> Fields { get; } = [];
     public Dictionary<string, MergedField> FieldsByName { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>The nearest shared base each game gives this class.</summary>
+    /// <summary>The nearest bases that every game with both classes agrees on.</summary>
     public List<MergedClass> Bases { get; } = [];
 }
 
@@ -117,12 +117,12 @@ internal sealed class SharedModel
         }
 
         foreach (var s_Class in Classes)
-        {
             MergeFields(s_Class);
-            MergeBases(s_Class);
-        }
 
-        BreakCycles();
+        var s_Merging = new HashSet<MergedClass>();
+
+        foreach (var s_Class in Classes)
+            MergeBases(s_Class, s_Merging);
     }
 
     public MergedClass? Find(ClassType p_Class) => m_ClassOf.GetValueOrDefault(p_Class);
@@ -210,8 +210,16 @@ internal sealed class SharedModel
         }
     }
 
-    private void MergeBases(MergedClass p_Class)
+    /// <summary>
+    /// Gives an interface the nearest base from each game that is a base in every game with both classes. Otherwise an
+    /// object of a game would pass for something it isn't there, like Battlefield 3's RigidBodyData for a GameObjectData.
+    /// </summary>
+    /// <param name="p_Merging">Every class this was called for: one without a closure yet is still being merged</param>
+    private void MergeBases(MergedClass p_Class, HashSet<MergedClass> p_Merging)
     {
+        if (!p_Merging.Add(p_Class))
+            return;
+
         var s_Categories = p_Class.Sources.GroupBy(p_Source => GameModel.IsValueType(p_Source.Class) ? "a value type" : "a class").ToList();
 
         if (s_Categories.Count > 1)
@@ -220,51 +228,31 @@ internal sealed class SharedModel
                                    string.Join(", ", s_Categories.Select(p_Group => $"{p_Group.Key} in {Naming.JoinGames(p_Group.Select(p_Source => p_Source.Game.Name))}")) + ".");
         }
 
-        var s_Bases = p_Class.Sources
-            .GroupBy(p_Source => p_Source.Game.Chain(p_Source.Class).Skip(1).Select(Find).FirstOrDefault(p_Merged => p_Merged != null))
-            .ToList();
-
-        if (s_Bases.Count > 1)
+        foreach (var (s_Game, s_Class) in p_Class.Sources)
         {
-            Report.Add("Base", $"'{p_Class.Name}' has different bases: " +
-                               string.Join(", ", s_Bases.Select(p_Group => $"{(p_Group.Key == null ? "no base" : $"'{p_Group.Key.Name}'")} in {Naming.JoinGames(p_Group.Select(p_Source => p_Source.Game.Name))}")) +
-                               ". The interface inherits all of them.");
-        }
-
-        p_Class.Bases.AddRange(s_Bases.Where(p_Group => p_Group.Key != null).Select(p_Group => p_Group.Key!));
-    }
-
-    /// <summary>
-    /// Merging different bases across games can make a cycle, which interfaces cannot have: drops the edge that closes it.
-    /// </summary>
-    private void BreakCycles()
-    {
-        var s_State = new Dictionary<MergedClass, int>();
-
-        void Visit(MergedClass p_Class)
-        {
-            s_State[p_Class] = 1;
-
-            for (var i = p_Class.Bases.Count - 1; i >= 0; --i)
+            foreach (var s_Base in s_Game.Chain(s_Class).Skip(1).Select(Find).OfType<MergedClass>())
             {
-                var s_Base = p_Class.Bases[i];
-                s_State.TryGetValue(s_Base, out var s_BaseState);
+                if (p_Class.Bases.Contains(s_Base))
+                    break;
 
-                if (s_BaseState == 1)
-                {
+                MergeBases(s_Base, p_Merging);
+
+                // Merging different bases across games can make a cycle, which interfaces cannot have
+                if (!m_Closures.TryGetValue(s_Base, out var s_Inherited))
                     Report.Add("Base", $"'{p_Class.Name}' inheriting '{s_Base.Name}' makes an inheritance cycle across games; the interface leaves that base out.");
-                    p_Class.Bases.RemoveAt(i);
-                }
-                else if (s_BaseState == 0)
+                else if (s_Inherited.FirstOrDefault(p_Base => !IsBaseEverywhere(p_Class, p_Base)) is { } s_Disputed)
+                    Report.Add("Base", $"'{p_Class.Name}' has the base '{s_Disputed.Name}' only in some of the games with both; the interface leaves '{s_Base.Name}' out.");
+                else
                 {
-                    Visit(s_Base);
+                    p_Class.Bases.Add(s_Base);
+                    break;
                 }
             }
-
-            s_State[p_Class] = 2;
         }
 
-        foreach (var s_Class in Classes.Where(p_Class => !s_State.ContainsKey(p_Class)))
-            Visit(s_Class);
+        Closure(p_Class);
     }
+
+    private bool IsBaseEverywhere(MergedClass p_Class, MergedClass p_Base) => p_Class.Sources.All(p_Source =>
+        p_Base.Sources.All(p_Other => p_Other.Game != p_Source.Game) || p_Source.Game.Chain(p_Source.Class).Any(p_Own => Find(p_Own) == p_Base));
 }
