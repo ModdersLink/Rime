@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
+using Venice = Rime.Serialization.Venice;
 
 namespace RimeLib.Serialization.Frostbite2_0;
 
@@ -43,8 +44,8 @@ public class RegistryRules : IRegistryRules
         // soldiers), or when an event from outside starts one of its model animations (building
         // collapses; cloth animations started by the prefab itself don't count); and with it every reference object that places it. Listing a
         // reference object can list the prefab holding it, so this runs to a fixed point.
-        var s_Prefabs = p_Closure.OfType<fb.PrefabBlueprint>().Where(p_P => !p_P.NeedNetworkId && p_P.Partition != null).ToList();
-        var s_References = p_Closure.OfType<fb.ReferenceObjectData>().Where(p_R => p_R.Partition != null && !s_Listed.Contains(Key(Self(p_R)))).ToList();
+        var s_Prefabs = p_Closure.OfType<Venice.PrefabBlueprint>().Where(p_P => !p_P.NeedNetworkId && p_P.Partition != null).ToList();
+        var s_References = p_Closure.OfType<Venice.ReferenceObjectData>().Where(p_R => p_R.Partition != null && !s_Listed.Contains(Key(Self(p_R)))).ToList();
         var s_ListedPrefabs = new HashSet<string>();
         for (var s_Changed = true; s_Changed;)
         {
@@ -53,7 +54,7 @@ public class RegistryRules : IRegistryRules
             {
                 var s_Self = Self(s_Prefab);
                 if (s_ListedPrefabs.Contains(Key(s_Self)) ||
-                    !(s_Prefab.Objects.Any(p_O => s_Listed.Contains(Key(p_O)) || p_Resolve(p_O) is fb.SoldierTestEntityData) || StartsAnimationFromOutside(s_Prefab, p_Resolve)))
+                    !(s_Prefab.Objects.Any(p_O => s_Listed.Contains(Key(p_O)) || p_Resolve(p_O) is Venice.SoldierTestEntityData) || StartsAnimationFromOutside(s_Prefab, p_Resolve)))
                     continue;
 
                 s_ListedPrefabs.Add(Key(s_Self));
@@ -75,10 +76,10 @@ public class RegistryRules : IRegistryRules
     }
 
     /// <summary>An event from the prefab's interface (from outside, e.g. destruction) starts a model animation.</summary>
-    private static bool StartsAnimationFromOutside(fb.PrefabBlueprint p_Prefab, Func<CtrRefBase, DataContainerBase?> p_Resolve)
+    private static bool StartsAnimationFromOutside(Venice.PrefabBlueprint p_Prefab, Func<CtrRefBase, DataContainerBase?> p_Resolve)
     {
         return !p_Prefab.Descriptor.IsNull() && p_Prefab.EventConnections.Any(p_C =>
-            p_C.Source.InstanceId.Equals(p_Prefab.Descriptor.InstanceId) && p_Resolve(p_C.Target) is fb.ModelAnimationEntityData);
+            p_C.Source.InstanceId.Equals(p_Prefab.Descriptor.InstanceId) && p_Resolve(p_C.Target) is Venice.ModelAnimationEntityData);
     }
 
     private static CtrRefBase Self(DataContainerBase p_Instance) => new(p_Instance.Partition!.PartitionGuid, p_Instance.InstanceId);
@@ -95,54 +96,54 @@ public class RegistryRules : IRegistryRules
         if (IsNetworkedEntity(p_Instance))
             yield return (c_Entities, s_Self);
 
-        if (p_Instance is fb.UnlockAssetBase or fb.ObjectVariation or fb.CharacterCustomizationAsset)
+        if (p_Instance is Venice.UnlockAssetBase or Venice.ObjectVariation or Venice.CharacterCustomizationAsset)
             yield return (c_Assets, s_Self);
 
         // Skinned meshes are listed only when an unlock points at them.
-        if (p_Instance is fb.UnlockAsset s_Unlock)
+        if (p_Instance is Venice.UnlockAsset s_Unlock)
         {
             foreach (var s_Linked in s_Unlock.LinkedTo)
             {
                 switch (p_Resolve(s_Linked))
                 {
-                    case fb.SkinnedMeshAsset:
+                    case Venice.SkinnedMeshAsset:
                         yield return (c_Assets, s_Linked);
                         break;
-                    case fb.BlueprintAndVariationPair s_Pair when p_Resolve(s_Pair.BaseAsset) is fb.SkinnedMeshAsset:
+                    case Venice.BlueprintAndVariationPair s_Pair when p_Resolve(s_Pair.BaseAsset) is Venice.SkinnedMeshAsset:
                         yield return (c_Assets, s_Pair.BaseAsset);
                         break;
                 }
             }
         }
 
-        if (p_Instance is fb.Blueprint { NeedNetworkId: true })
+        if (p_Instance is Venice.Blueprint { NeedNetworkId: true })
             yield return (c_Blueprints, s_Self);
 
         // Spawn points and sub-world references have no blueprint of their own to ask; they are always
         // listed. The level's reference to itself (LevelData.LevelReference) is not.
-        if (p_Instance is fb.ReferenceObjectData s_Reference &&
-            (p_Instance is fb.SpawnReferenceObjectData or fb.SubWorldReferenceObjectData ||
-             p_Resolve(s_Reference.Blueprint) is fb.Blueprint { NeedNetworkId: true } and not fb.LevelData))
+        if (p_Instance is Venice.ReferenceObjectData s_Reference &&
+            (p_Instance is Venice.SpawnReferenceObjectData or Venice.SubWorldReferenceObjectData ||
+             p_Resolve(s_Reference.Blueprint) is Venice.Blueprint { NeedNetworkId: true } and not Venice.LevelData))
             yield return (c_ReferenceObjects, s_Self);
     }
 
     public IEnumerable<string> GetSubWorldBundles(DataContainerBase p_Instance)
     {
-        if (p_Instance is fb.SubWorldReferenceObjectData s_SubWorld && !string.IsNullOrEmpty(s_SubWorld.BundleName))
+        if (p_Instance is Venice.SubWorldReferenceObjectData s_SubWorld && !string.IsNullOrEmpty(s_SubWorld.BundleName))
             yield return s_SubWorld.BundleName;
     }
 
     public DataContainerBase CreateRegistry(IReadOnlyDictionary<string, List<CtrRefBase>> p_Entries)
     {
-        RefArray<fb.DataContainer> List(string p_Kind)
+        RefArray<Venice.DataContainer> List(string p_Kind)
         {
-            var s_List = new RefArray<fb.DataContainer>();
+            var s_List = new RefArray<Venice.DataContainer>();
             foreach (var s_Entry in p_Entries.GetValueOrDefault(p_Kind) ?? new List<CtrRefBase>())
-                s_List.Add(new CtrRef<fb.DataContainer>(s_Entry.PartitionGuid, s_Entry.InstanceId));
+                s_List.Add(new CtrRef<Venice.DataContainer>(s_Entry.PartitionGuid, s_Entry.InstanceId));
             return s_List;
         }
 
-        return new fb.RegistryContainer
+        return new Venice.RegistryContainer
         {
             InstanceId = new DataContainerId.Guid(GUID.Empty),
             EntityRegistry = List(c_Entities),
@@ -159,23 +160,23 @@ public class RegistryRules : IRegistryRules
     public void SetRegistry(DatabasePartitionBase p_Partition, IReadOnlyDictionary<string, List<CtrRefBase>> p_Entries)
     {
         var s_Partition = (Ebx.DatabasePartition)p_Partition;
-        if (s_Partition.PrimaryInstance is not fb.SubWorldData s_Level)
+        if (s_Partition.PrimaryInstance is not Venice.SubWorldData s_Level)
             throw new ArgumentException($"'{p_Partition.Name}' is not a level partition.", nameof(p_Partition));
 
-        var s_Registry = (fb.RegistryContainer)CreateRegistry(p_Entries);
-        var s_Guid = s_Level.RegistryContainer.InstanceId is DataContainerId.Guid s_Existing && s_Partition.InstanceMap.ContainsKey(s_Existing.Id)
+        var s_Registry = (Venice.RegistryContainer)CreateRegistry(p_Entries);
+        var s_Guid = s_Level.RegistryContainer.InstanceId is DataContainerId.Guid s_Existing && s_Partition.InstanceMap.ContainsKey(s_Existing)
             ? s_Existing.Id
             : new GUID(Guid.NewGuid());
 
         s_Registry.InstanceId = new DataContainerId.Guid(s_Guid);
         s_Registry.Partition = s_Partition;
-        s_Partition.InstanceMap[s_Guid] = s_Registry;
-        s_Level.RegistryContainer = new CtrRef<fb.RegistryContainer>(s_Partition.PartitionGuid, s_Registry.InstanceId);
+        s_Partition.InstanceMap[s_Registry.InstanceId] = s_Registry;
+        s_Level.RegistryContainer = new CtrRef<Venice.RegistryContainer>(s_Partition.PartitionGuid, s_Registry.InstanceId);
     }
 
     public bool IsDescriptionOnly(DataContainerBase p_Instance)
     {
-        return p_Instance is fb.InterfaceDescriptorData;
+        return p_Instance is Venice.InterfaceDescriptorData;
     }
 
     public IEnumerable<string> GetLevelBundles(string p_LevelPartition)
@@ -188,15 +189,15 @@ public class RegistryRules : IRegistryRules
     {
         return p_Instance switch
         {
-            fb.DebrisClusterData s_Debris => !s_Debris.ClientSideOnly,
-            fb.BulletEntityData => false,
-            fb.WeaponEntityData or fb.ControllableEntityData or fb.ProjectileEntityData or fb.VehicleProjectileEntityData
-                or fb.PickupEntityData or fb.BangerEntityData or fb.VegetationBaseEntityData
-                or fb.SyncedBoolEntityData or fb.SyncedSequenceEntityData or fb.SyncedTransformEntityData or fb.EventSyncEntityData
-                or fb.CoopLobbyEntityData
-                or fb.ObjectiveEntityData or fb.CapturePointEntityData or fb.MapMarkerEntityData or fb.CombatAreaTriggerEntityData
-                or fb.GameInteractionEntityData or fb.LifeCounterEntityData or fb.TicketCounterEntityData or fb.KillCounterEntityData
-                or fb.PreRoundEntityData or fb.RoundOverEntityData => true,
+            Venice.DebrisClusterData s_Debris => !s_Debris.ClientSideOnly,
+            Venice.BulletEntityData => false,
+            Venice.WeaponEntityData or Venice.ControllableEntityData or Venice.ProjectileEntityData or Venice.VehicleProjectileEntityData
+                or Venice.PickupEntityData or Venice.BangerEntityData or Venice.VegetationBaseEntityData
+                or Venice.SyncedBoolEntityData or Venice.SyncedSequenceEntityData or Venice.SyncedTransformEntityData or Venice.EventSyncEntityData
+                or Venice.CoopLobbyEntityData
+                or Venice.ObjectiveEntityData or Venice.CapturePointEntityData or Venice.MapMarkerEntityData or Venice.CombatAreaTriggerEntityData
+                or Venice.GameInteractionEntityData or Venice.LifeCounterEntityData or Venice.TicketCounterEntityData or Venice.KillCounterEntityData
+                or Venice.PreRoundEntityData or Venice.RoundOverEntityData => true,
             _ => false,
         };
     }

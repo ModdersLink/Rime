@@ -1,5 +1,4 @@
-﻿using fb.Core;
-using fb.Render;
+using Rime.Serialization.Warsaw;
 using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
@@ -14,6 +13,7 @@ using SharpGLTF.Schema2;
 using SharpGLTF.Transforms;
 using System.Runtime.InteropServices;
 using RimeLib.Mesh.Frostbite2013_2.Frostbite;
+using Warsaw = Rime.Serialization.Warsaw;
 
 namespace RimeLib.Mesh.Frostbite2013_2
 {
@@ -384,7 +384,7 @@ namespace RimeLib.Mesh.Frostbite2013_2
                         switch (s_SubsetKey.PrimitiveType)
                         {
                             // If we are parsing a triangle list, then read out the X, Y, Z indices
-                            case fb.Render.PrimitiveType.PrimitiveType_TriangleList:
+                            case Warsaw.PrimitiveType.PrimitiveType_TriangleList:
                                 s_IndexReader.Seek(s_SubsetStartOffset, SeekOrigin.Begin);
                                 for (var s_PrimitiveIndex = 0;
                                      s_PrimitiveIndex < s_SubsetKey.PrimitiveCount;

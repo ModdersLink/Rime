@@ -400,7 +400,7 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
                 // Read in parallel, then apply in mount order, so a GUID shared by two partitions
                 // resolves to the one mounted last.
                 var s_Guids = new GUID[s_Pending.Count];
-                Parallel.For(0, s_Pending.Count, i => s_Guids[i] = EbxReader.GetPartitionGuid(s_Pending[i].Variant));
+                Parallel.For(0, s_Pending.Count, i => s_Guids[i] = EbxFile.ReadPartitionGuid(s_Pending[i].Variant));
 
                 for (var i = 0; i < s_Pending.Count; i++)
                     m_MountedPartitionsGuids[s_Guids[i]] = s_Pending[i].Name;

@@ -44,8 +44,8 @@ public sealed class SessionManager
         var s_Bindings = new List<Assembly>();
         if (p_Options.Bindings != null)
         {
-            if (!AssemblyUtils.TryLoadBindingAssembly(p_Options.Engine, p_Options.Bindings, out var s_Binding))
-                throw new FileNotFoundException($"The bindings 'RimeLib.Bindings.{p_Options.Engine}.{p_Options.Bindings}' could not be loaded.");
+            if (!AssemblyUtils.TryLoadBindingAssembly(p_Options.Bindings, out var s_Binding))
+                throw new FileNotFoundException($"The bindings 'RimeLib.Serialization.{p_Options.Bindings}' could not be loaded.");
             s_Bindings.Add(s_Binding);
         }
 

@@ -1,14 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Text;
 using System.Threading;
-using fb;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.IO;
-using RimeLib.IO.Conversion;
 using RimeLib.Serialization.Generation;
 using FbFieldType = RimeLib.Frostbite.Core.FieldType;
 using GenFieldType = RimeLib.Serialization.Generation.FieldType;
@@ -29,26 +26,20 @@ public class EbxTypesGenerator : IEbxTypesGenerator
     // Guards m_SeenTypes, m_Classes and m_Enums.
     private readonly Lock m_Lock = new();
 
-    /// <summary>
-    /// Returns supported engines
-    /// </summary>
-    /// <returns>Frostbite 2 being only supported engine</returns>
-    public EngineType[] GetSupportedEngines()
-    {
-        return [EngineType.Frostbite2_0];
-    }
+    public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2_0, EngineType.Frostbite2013_2];
 
     /// <summary>
     /// Returns the final parsed game data
     /// </summary>
     /// <param name="p_GameName">Game codename to specify</param>
+    /// <param name="p_Engine">The game's engine</param>
     /// <returns>Final Game data</returns>
-    public Game?ParseGame(string p_GameName)
+    public Game ParseGame(string p_GameName, EngineType p_Engine)
     {
         return new Game
         {
             Name = p_GameName,
-            EngineType = EngineType.Frostbite2_0,
+            EngineType = p_Engine,
             Classes = m_Classes,
             Enums = m_Enums,
         };
@@ -232,68 +223,23 @@ public class EbxTypesGenerator : IEbxTypesGenerator
     /// </summary>
     private static (List<TypeDescriptor> Types, List<FieldDescriptor> Fields) ReadDescriptors(IObjectVariant p_Variant)
     {
-        byte[] s_Metadata;
-        Endianness s_Endianness;
-
-        using (var s_Source = p_Variant.GetReader())
+        using var s_Source = p_Variant.GetReader();
+        var s_HeaderReader = EbxFile.TryOpen(s_Source);
+        if (s_HeaderReader == null)
         {
-            var s_Magic = s_Source.ReadBytes(4);
-            s_Source.Seek(-4, SeekOrigin.Current);
-
-            if (IsLittleEndian(s_Magic))
-                s_Endianness = Endianness.LittleEndian;
-            else if (IsBigEndian(s_Magic))
-                s_Endianness = Endianness.BigEndian;
-            else
-            {
-                Console.WriteLine("Could not parse ebx, skipping.");
-                return ([], []);
-                //File.WriteAllBytes("dump.bin", s_Source.ReadBytes((int)s_Source.Length));
-                //throw new Exception("The supplied file has an invalid magic header.");
-            }
-
-            var s_HeaderReader = new RimeReader(s_Source, s_Endianness, false);
-            var s_Header = new StreamingPartitionHeader(s_HeaderReader);
-
-            s_HeaderReader.Seek(0, SeekOrigin.Begin);
-            s_Metadata = s_HeaderReader.ReadBytes((int)s_Header.MetaSize);
+            Console.WriteLine("Could not parse ebx, skipping.");
+            return ([], []);
         }
 
-        using var s_Reader = new RimeReader(new MemoryStream(s_Metadata), s_Endianness);
+        var s_Header = new StreamingPartitionHeader(s_HeaderReader);
+        s_HeaderReader.Seek(0, SeekOrigin.Begin);
+        var s_Metadata = s_HeaderReader.ReadBytes((int)s_Header.MetaSize);
 
-        var s_PartitionHeader = new StreamingPartitionHeader(s_Reader);
-        s_Reader.Seek(s_PartitionHeader.ImportCount * ImportEntry.SizeOf, SeekOrigin.Current);
-
-        var s_Strings = new Dictionary<uint, string>();
-        foreach (var s_String in Encoding.UTF8.GetString(s_Reader.ReadBytes((int)s_PartitionHeader.TypeStringTableSize)).TrimEnd('\0').Split('\0'))
-            s_Strings[Frostbite.Utils.HashQuick(s_String)] = s_String;
-
-        var s_Fields = new List<FieldDescriptor>((int)s_PartitionHeader.FieldDescriptorCount);
-        for (var i = 0; i < s_PartitionHeader.FieldDescriptorCount; ++i)
-            s_Fields.Add(new FieldDescriptor(s_Reader, s_Strings));
-
+        using var s_Reader = new RimeReader(new MemoryStream(s_Metadata), s_HeaderReader.Endianness);
+        s_Reader.Seek(StreamingPartitionHeader.SizeOf(s_Header.Format), SeekOrigin.Begin);
         s_Reader.Align(16);
+        s_Reader.Seek(s_Header.ImportCount * ImportEntry.SizeOf, SeekOrigin.Current);
 
-        var s_Types = new List<TypeDescriptor>((int)s_PartitionHeader.TypeDescriptorCount);
-        for (var i = 0; i < s_PartitionHeader.TypeDescriptorCount; ++i)
-            s_Types.Add(new TypeDescriptor(s_Reader, s_Strings));
-
-        return (s_Types, s_Fields);
-    }
-
-    private static bool IsLittleEndian(byte[] p_Data)
-    {
-        return p_Data[0] == 0xCE &&
-               p_Data[1] == 0xD1 &&
-               p_Data[2] == 0xB2 &&
-               p_Data[3] == 0x0F;
-    }
-
-    private static bool IsBigEndian(byte[] p_Data)
-    {
-        return p_Data[3] == 0xCE &&
-               p_Data[2] == 0xD1 &&
-               p_Data[1] == 0xB2 &&
-               p_Data[0] == 0x0F;
+        return EbxFile.ReadDescriptors(s_Reader, s_Header);
     }
 }

@@ -17,7 +17,7 @@ using System.Linq;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using RimeLib.Serialization.Frostbite2_0.Ebx;
-using fb;
+using Rime.Serialization.Venice;
 using RimeLib;
 using MeshSubsetCategory = RimeLib.Mesh.Frostbite2_0.Frostbite.MeshSubsetCategory;
 using SharpGLTF.Transforms;
@@ -189,7 +189,7 @@ namespace MeshExtractor
                 //    s_PartitionReader.Seek(0, SeekOrigin.Begin);
                 //    File.WriteAllBytes(s_PartitionName.Replace('/', '-'), s_PartitionReader.ReadBytes((int)s_PartitionReader.Length));
                 //}
-                if (s_Partition.PrimaryInstanceCtr.TypeName == "SkeletonAsset")
+                if (s_Partition.PrimaryInstance.GetType().Name == "SkeletonAsset")
 
                 {
                     if (!p_Options.Quiet)

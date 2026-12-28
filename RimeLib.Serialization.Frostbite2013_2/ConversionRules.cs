@@ -1,12 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using fb.Audio;
-using fb.Core;
-using fb.Emitter;
+using Rime.Serialization.Warsaw;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Serialization.Conversion;
+using Warsaw = Rime.Serialization.Warsaw;
 using FbUtils = RimeLib.Frostbite.Utils;
 
 namespace RimeLib.Serialization.Frostbite2013_2;

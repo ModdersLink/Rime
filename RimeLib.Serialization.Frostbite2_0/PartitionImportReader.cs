@@ -10,13 +10,13 @@ public class PartitionImportReader : IPartitionImportReader
 {
     public EngineType[] GetSupportedEngines()
     {
-        return new[] { EngineType.Frostbite2_0 };
+        return new[] { EngineType.Frostbite2_0, EngineType.Frostbite2013_2 };
     }
 
     public (GUID Partition, IReadOnlyCollection<GUID> Imports) ReadImports(IObjectVariant p_Variant)
     {
-        return EbxReader.ReadPartitionImports(p_Variant);
+        return EbxFile.ReadPartitionImports(p_Variant);
     }
 
-    public string? ReadPrimaryTypeName(IObjectVariant p_Variant) => EbxReader.ReadPrimaryTypeName(p_Variant);
+    public string? ReadPrimaryTypeName(IObjectVariant p_Variant) => EbxFile.ReadPrimaryTypeName(p_Variant);
 }

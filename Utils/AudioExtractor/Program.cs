@@ -1,5 +1,5 @@
 ﻿using CommandLine;
-using fb;
+using Rime.Serialization.Venice;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Serialization.Frostbite2_0.Ebx;

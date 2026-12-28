@@ -1,143 +1,54 @@
 using System.Collections.Generic;
 using System.Linq;
-using System.Numerics;
-using Newtonsoft.Json;
+using Rime.Serialization.Types;
 using RimeLib.Frostbite;
 
 namespace RimeLib.Serialization.Frostbite2013_2;
 
 /// <summary>Frostbite 2013.2 mesh variation databases: entries and redirects are structs inside the database.</summary>
-public class MeshVariationRules : IMeshVariationRules
+public class MeshVariationRules : Frostbite2_0.MeshVariationRules
 {
-    public EngineType[] GetSupportedEngines()
-    {
-        return new[] { EngineType.Frostbite2013_2 };
-    }
+    public override EngineType[] GetSupportedEngines() => [EngineType.Frostbite2013_2];
 
-    public IEnumerable<(CtrRefBase Mesh, uint VariationHash, object Entry)> ReadEntries(DatabasePartitionBase p_Partition)
-    {
-        if (p_Partition.PrimaryInstance is not fb.Render.MeshVariationDatabase s_Database)
-            yield break;
-
-        foreach (var s_Entry in s_Database.Entries)
-        {
-            if (s_Entry != null)
-                yield return (s_Entry.Mesh, s_Entry.VariationAssetNameHash, s_Entry);
-        }
-    }
-
-    public IEnumerable<(CtrRefBase Mesh, uint VariationHash)> ReadRedirects(DatabasePartitionBase p_Partition)
-    {
-        if (p_Partition.PrimaryInstance is not fb.Render.MeshVariationDatabase s_Database)
-            yield break;
-
-        foreach (var s_Entry in s_Database.RedirectEntries)
-        {
-            if (s_Entry != null)
-                yield return (s_Entry.Mesh, s_Entry.VariationAssetNameHash);
-        }
-    }
-
-    public IEnumerable<(CtrRefBase Mesh, uint VariationHash, object Entry)> ReadRedirectEntries(DatabasePartitionBase p_Partition)
-    {
-        if (p_Partition.PrimaryInstance is not fb.Render.MeshVariationDatabase s_Database)
-            yield break;
-
-        foreach (var s_Entry in s_Database.RedirectEntries)
-        {
-            if (s_Entry != null)
-                yield return (s_Entry.Mesh, s_Entry.VariationAssetNameHash, s_Entry);
-        }
-    }
-
-    public bool PlainEntryWithVariations => true;
+    public override bool PlainEntryWithVariations => true;
 
     // Retail sub-worlds without meshes (gameplay, all_gamemodes_except_dm) have no database.
-    public bool OmitsEmptyDatabase => true;
+    public override bool OmitsEmptyDatabase => true;
 
-    public bool IsMesh(DataContainerBase p_Instance) => p_Instance is fb.Render.MeshAsset;
-
-    public IEnumerable<CtrRefBase> GetTextures(object p_Entry) =>
-        ((fb.Render.MeshVariationDatabaseEntry)p_Entry).Materials.SelectMany(p_M => p_M.TextureParameters)
-            .Where(p_P => p_P?.Value != null && !p_P.Value.IsNull()).Select(p_P => (CtrRefBase)p_P.Value);
-
-    public IReadOnlyList<MeshVariationMaterial> GetMaterials(object p_Entry) =>
-        ((fb.Render.MeshVariationDatabaseEntry)p_Entry).Materials.Select(p_M => new MeshVariationMaterial(p_M.Material, p_M.MaterialVariation, Textures(p_M.TextureParameters))).ToList();
-
-    public ShaderInstanceModel? GetShaderInstance(DataContainerBase p_Instance)
-    {
-        var s_Shader = p_Instance switch
-        {
-            fb.Render.MeshMaterial s_Material => s_Material.Shader,
-            fb.Render.MeshMaterialVariation s_Variation => s_Variation.Shader,
-            _ => null,
-        };
-
-        if (s_Shader == null)
-            return null;
-
-        return new ShaderInstanceModel(s_Shader.Shader, Textures(s_Shader.TextureParameters),
-            s_Shader.VectorParameters.Where(p_P => p_P != null).Select(p_P => (p_P.ParameterName, new Vector4(p_P.Value.x, p_P.Value.y, p_P.Value.z, p_P.Value.w))).ToList());
-    }
-
-    private static List<(string Name, CtrRefBase Texture)> Textures(IEnumerable<fb.Render.TextureShaderParameter> p_Parameters) =>
-        p_Parameters.Where(p_P => p_P?.Value != null).Select(p_P => (p_P.ParameterName, (CtrRefBase)p_P.Value)).ToList();
-
-    public void SetEntries(DatabasePartitionBase p_Database, IReadOnlyList<object> p_Entries)
-    {
-        var s_Database = (fb.Render.MeshVariationDatabase)p_Database.PrimaryInstance;
-        s_Database.Entries.Clear();
-        s_Database.RedirectEntries.Clear();
-        s_Database.Entries.AddRange(p_Entries.Cast<fb.Render.MeshVariationDatabaseEntry>());
-    }
-
-    public void AddEntries(DatabasePartitionBase p_Database, IReadOnlyList<object> p_Entries, IReadOnlyList<object> p_Redirects)
-    {
-        var s_Database = (fb.Render.MeshVariationDatabase)p_Database.PrimaryInstance;
-        s_Database.Entries.AddRange(p_Entries.Cast<fb.Render.MeshVariationDatabaseEntry>());
-        s_Database.RedirectEntries.AddRange(p_Redirects.Cast<fb.Render.MeshVariationDatabaseRedirectEntry>());
-    }
-
-    // Static model groups are measured on Frostbite 2 only so far.
     // Unlike Frostbite 2, the databases bind particle emitters' meshes too.
-    public bool UsesMeshesUnvaried(DataContainerBase p_Instance) => false;
+    public override bool UsesMeshesUnvaried(DataContainerBase p_Instance) => false;
 
-    public IEnumerable<(CtrRefBase Placed, uint VariationHash)> GetPlacements(DataContainerBase p_Instance, System.Func<CtrRefBase, DataContainerBase?> p_Resolve)
+    protected override CtrRefBase GetPlacedMesh(IStaticModelGroupMemberData p_Member) => (CtrRefBase)p_Member.MeshAsset;
+
+    protected override IEnumerable<(CtrRefBase Mesh, uint VariationHash, object Entry)> Entries(DatabasePartitionBase p_Partition, IMeshVariationDatabase p_Database) =>
+        List(p_Database).Where(p_E => p_E != null).Select(p_E => ((CtrRefBase)p_E.Mesh, p_E.VariationAssetNameHash, (object)p_E));
+
+    protected override IEnumerable<(CtrRefBase Mesh, uint VariationHash, object Entry)> Redirects(DatabasePartitionBase p_Partition, IMeshVariationDatabase p_Database) =>
+        RedirectList(p_Database).Where(p_E => p_E != null).Select(p_E => ((CtrRefBase)p_E.Mesh, p_E.VariationAssetNameHash, (object)p_E));
+
+    public override void SetEntries(DatabasePartitionBase p_Database, IReadOnlyList<object> p_Entries)
     {
-        switch (p_Instance)
-        {
-            case fb.GameShared.StaticModelGroupEntityData s_Group:
-                foreach (var s_Member in s_Group.MemberDatas)
-                {
-                    var s_Hashes = Enumerable.Range(0, (int)s_Member.InstanceCount)
-                        .Select(i => i < s_Member.InstanceObjectVariation.Count ? s_Member.InstanceObjectVariation[i] : 0u).Distinct().ToList();
-                    foreach (var s_Placed in new CtrRefBase[] { s_Member.MeshAsset, s_Member.MemberType }.Where(p_R => !p_R.IsNull()))
-                    foreach (var s_Hash in s_Hashes)
-                        yield return (s_Placed, s_Hash);
-                }
-                break;
-
-            case fb.Entity.ReferenceObjectData s_Reference when !s_Reference.Blueprint.IsNull():
-                yield return (s_Reference.Blueprint, p_Resolve(s_Reference.ObjectVariation) is fb.Entity.ObjectVariation s_Variation ? s_Variation.NameHash : 0u);
-                break;
-        }
+        var s_Database = (IMeshVariationDatabase)p_Database.PrimaryInstance;
+        List(s_Database).Clear();
+        RedirectList(s_Database).Clear();
+        AddEntries(p_Database, p_Entries, []);
     }
 
-    public uint? GetVariationHash(DataContainerBase p_Instance) => (p_Instance as fb.Entity.ObjectVariation)?.NameHash;
-
-    public string Fingerprint(object p_Entry)
+    public override void AddEntries(DatabasePartitionBase p_Database, IReadOnlyList<object> p_Entries, IReadOnlyList<object> p_Redirects)
     {
-        var s_Entry = (fb.Render.MeshVariationDatabaseEntry)p_Entry;
-        return JsonConvert.SerializeObject(s_Entry.Materials.Select(p_M => new
-        {
-            Material = Ref(p_M.Material),
-            Variation = Ref(p_M.MaterialVariation),
-            Textures = p_M.TextureParameters.Select(p_T => $"{p_T.ParameterName}={Ref(p_T.Value)}"),
-        }));
+        var s_Database = (IMeshVariationDatabase)p_Database.PrimaryInstance;
+        var (s_Entries, s_Redirects) = (List(s_Database), RedirectList(s_Database));
+
+        foreach (var s_Entry in p_Entries.Cast<IMeshVariationDatabaseEntry>())
+            s_Entries.Add(s_Entry);
+        foreach (var s_Entry in p_Redirects.Cast<IMeshVariationDatabaseRedirectEntry>())
+            s_Redirects.Add(s_Entry);
     }
 
-    public IEnumerable<CtrRefBase> GetDrawnMaterials(object p_Entry) =>
-        ((fb.Render.MeshVariationDatabaseEntry)p_Entry).Materials.Select(p_M => p_M.MaterialVariation.IsNull() ? (CtrRefBase)p_M.Material : p_M.MaterialVariation).Where(p_R => !p_R.IsNull());
+    /// <summary>The database's entries, as this engine has them.</summary>
+    internal static IList<IMeshVariationDatabaseEntry> List(IMeshVariationDatabase p_Database) =>
+        p_Database.Entries is IList<IMeshVariationDatabaseEntry> s_Entries ? s_Entries : throw new System.ArgumentException("A mesh variation database of another engine.", nameof(p_Database));
 
-    private static string Ref(CtrRefBase p_Ref) => p_Ref.IsNull() ? "" : $"{p_Ref.PartitionGuid}/{p_Ref.InstanceId}";
+    private static IList<IMeshVariationDatabaseRedirectEntry> RedirectList(IMeshVariationDatabase p_Database) =>
+        p_Database.RedirectEntries is IList<IMeshVariationDatabaseRedirectEntry> s_Entries ? s_Entries : throw new System.ArgumentException("A mesh variation database of another engine.", nameof(p_Database));
 }

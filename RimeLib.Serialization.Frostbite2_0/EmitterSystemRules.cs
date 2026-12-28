@@ -4,6 +4,7 @@ using System.Numerics;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Serialization.Conversion;
+using Venice = Rime.Serialization.Venice;
 
 namespace RimeLib.Serialization.Frostbite2_0;
 
@@ -14,7 +15,7 @@ public class EmitterSystemRules : IEmitterSystemRules
 
     public EmitterSystemModel? ReadSystem(DataContainerBase p_Instance)
     {
-        if (p_Instance is not fb.EmitterSystemAsset s_System)
+        if (p_Instance is not Venice.EmitterSystemAsset s_System)
             return null;
 
         var s_Model = new EmitterSystemModel { BaseAtlas = s_System.BaseAtlasTexture, NormalAtlas = s_System.NormalAtlasTexture };
@@ -25,35 +26,35 @@ public class EmitterSystemRules : IEmitterSystemRules
 
     public DataContainerBase CreateSystem(string p_Name, GUID p_InstanceGuid, EmitterSystemModel p_System)
     {
-        var s_System = new fb.EmitterSystemAsset
+        var s_System = new Venice.EmitterSystemAsset
         {
             Name = p_Name,
             InstanceId = new DataContainerId.Guid(p_InstanceGuid),
-            BaseAtlasTexture = new CtrRef<fb.TextureAsset>(p_System.BaseAtlas.PartitionGuid, p_System.BaseAtlas.InstanceId),
-            NormalAtlasTexture = new CtrRef<fb.TextureAsset>(p_System.NormalAtlas.PartitionGuid, p_System.NormalAtlas.InstanceId),
+            BaseAtlasTexture = new CtrRef<Venice.TextureAsset>(p_System.BaseAtlas.PartitionGuid, p_System.BaseAtlas.InstanceId),
+            NormalAtlasTexture = new CtrRef<Venice.TextureAsset>(p_System.NormalAtlas.PartitionGuid, p_System.NormalAtlas.InstanceId),
         };
 
         foreach (var s_Entry in p_System.Entries)
         {
-            s_System.TextureInfos.Add(new fb.EmitterTextureAtlasInfo
+            s_System.TextureInfos.Add(new Venice.EmitterTextureAtlasInfo
             {
                 TextureName = s_Entry.TextureName,
-                MinUv = new fb.Vec2 { x = s_Entry.MinUv.X, y = s_Entry.MinUv.Y },
-                MaxUv = new fb.Vec2 { x = s_Entry.MaxUv.X, y = s_Entry.MaxUv.Y },
+                MinUv = new Venice.Vec2 { x = s_Entry.MinUv.X, y = s_Entry.MinUv.Y },
+                MaxUv = new Venice.Vec2 { x = s_Entry.MaxUv.X, y = s_Entry.MaxUv.Y },
             });
         }
 
         return s_System;
     }
 
-    public string? GetTextureAssetName(DataContainerBase p_Instance) => (p_Instance as fb.TextureAsset)?.Name;
+    public string? GetTextureAssetName(DataContainerBase p_Instance) => (p_Instance as Venice.TextureAsset)?.Name;
 
     public DataContainerBase CreateTextureAsset(string p_Name, GUID p_InstanceGuid) =>
-        new fb.TextureAsset { Name = p_Name, InstanceId = new DataContainerId.Guid(p_InstanceGuid) };
+        new Venice.TextureAsset { Name = p_Name, InstanceId = new DataContainerId.Guid(p_InstanceGuid) };
 
     public IEnumerable<string> GetEmitterTextureNames(DataContainerBase p_Instance)
     {
-        if (p_Instance is fb.UpdateTextureCoordsData s_Coords)
+        if (p_Instance is Venice.UpdateTextureCoordsData s_Coords)
             yield return s_Coords.TextureInfo1.TextureName;
     }
 }

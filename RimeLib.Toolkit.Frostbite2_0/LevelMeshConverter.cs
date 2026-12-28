@@ -1,5 +1,5 @@
 using System.Numerics;
-using fb;
+using Rime.Serialization.Venice;
 using RimeLib.Content.Mounting;
 using RimeLib.Havok;
 using RimeLib.Math;
@@ -7,6 +7,7 @@ using RimeLib.Mesh;
 using RimeLib.Serialization;
 using SharpGLTF.Scenes;
 using SharpGLTF.Transforms;
+using Venice = Rime.Serialization.Venice;
 
 namespace RimeLib.Toolkit.Frostbite2_0;
 
@@ -111,7 +112,7 @@ public class LevelMeshConverter
                             HandleObjectBlueprint(s_ObjectBlueprint, s_NewTransform);
                             break;
                         default:
-                            m_Writer.WriteLine($"UNHANDLED OBJECT: {s_Object.TypeName}");
+                            m_Writer.WriteLine($"UNHANDLED OBJECT: {s_Object.GetType().Name}");
                             break;
                     }
 
@@ -142,7 +143,7 @@ public class LevelMeshConverter
                 case ModelAnimationEntityData:
                     break;
                 default:
-                    m_Writer.WriteLine($"UNKNOWN HANDLED OBJECT {s_Object.TypeName}.");
+                    m_Writer.WriteLine($"UNKNOWN HANDLED OBJECT {s_Object.GetType().Name}.");
                     break;
             }
         }
@@ -180,13 +181,13 @@ public class LevelMeshConverter
                 // Ignored
                 break;
             default:
-                m_Writer.WriteLine($"ObjectBlueprintPoint: {s_Object.TypeName}");
+                m_Writer.WriteLine($"ObjectBlueprintPoint: {s_Object.GetType().Name}");
                 break;
         }
 
 
         m_Writer.WriteLine(
-            $"ObjectBlueprint {p_Blueprint.Name} located at ({p_Transform.trans}) OBJECT: {s_Object.TypeName}.");
+            $"ObjectBlueprint {p_Blueprint.Name} located at ({p_Transform.trans}) OBJECT: {s_Object.GetType().Name}.");
 
         if (m_MeshLocations.TryGetValue(s_MeshName, out var s_MeshLocations))
         {
@@ -239,7 +240,7 @@ public class LevelMeshConverter
                 HandleObjectBlueprint(s_ObjectBlueprint, s_BlueprintTransform);
                 break;
             default:
-                m_Writer.WriteLine($"UNKNOWN BLUEPRINT TYPE: {p_ReferenceObjectData.Blueprint.Instance?.TypeName}");
+                m_Writer.WriteLine($"UNKNOWN BLUEPRINT TYPE: {p_ReferenceObjectData.Blueprint.Instance?.GetType().Name}");
                 break;
         }
     }
@@ -254,7 +255,7 @@ public class LevelMeshConverter
     private void HandlePointLightEntity(PointLightEntityData p_PointLightEntityData)
     {
         m_Writer.WriteLine(
-            $"PointLight: {p_PointLightEntityData.TypeName} located at {p_PointLightEntityData.Transform.trans}");
+            $"PointLight: {p_PointLightEntityData.GetType().Name} located at {p_PointLightEntityData.Transform.trans}");
 
         var s_PointLight = new LightBuilder.Point
         {
@@ -272,7 +273,7 @@ public class LevelMeshConverter
     private void HandleSpotLightEntity(SpotLightEntityData p_SpotLightEntityData)
     {
         m_Writer.WriteLine(
-            $"SpotLight: {p_SpotLightEntityData.TypeName} located at {p_SpotLightEntityData.Transform.trans}");
+            $"SpotLight: {p_SpotLightEntityData.GetType().Name} located at {p_SpotLightEntityData.Transform.trans}");
 
         var s_SpotLight = new LightBuilder.Spot
         {
@@ -352,7 +353,7 @@ public class LevelMeshConverter
                 case TerrainQuadDecalData:
                     break;
                 default:
-                    p_Writer.WriteLine($"UNHANDLED WorldPartData.Object ({s_Object.TypeName}).");
+                    p_Writer.WriteLine($"UNHANDLED WorldPartData.Object ({s_Object.GetType().Name}).");
                     break;
             }
         }
@@ -390,7 +391,7 @@ public class LevelMeshConverter
         }
 
         // Logging purposes to feed into log processing later
-        p_Writer.WriteLine($"PhysicsAsset Type: {s_PhysicsAsset.TypeName}");
+        p_Writer.WriteLine($"PhysicsAsset Type: {s_PhysicsAsset.GetType().Name}");
 
         var s_ResourceName = s_PhysicsAsset.Name;
         if (!m_Mounter.TryGetResource(s_ResourceName, out var s_Resource))
@@ -458,7 +459,7 @@ public class LevelMeshConverter
     /// instances -- the ones whose transforms live in the Havok physics data -- are included.
     /// </summary>
     internal bool ExportLevelPlacements(string p_LevelPartitionName,
-        out Dictionary<string, List<fb.LinearTransform>>? p_OutPlacements)
+        out Dictionary<string, List<Venice.LinearTransform>>? p_OutPlacements)
     {
         p_OutPlacements = null;
 
@@ -518,7 +519,7 @@ public class LevelMeshConverter
                     HandleStaticModelGroupEntity(s_StaticModelGroup, m_Writer);
                     break;
                 default:
-                    m_Writer.WriteLine($"UNKNOWN LEVEL OBJECT: {s_LevelObject.TypeName}");
+                    m_Writer.WriteLine($"UNKNOWN LEVEL OBJECT: {s_LevelObject.GetType().Name}");
                     break;
             }
         }
@@ -586,7 +587,7 @@ public class LevelMeshConverter
                     HandleStaticModelGroupEntity(s_StaticModelGroup, m_Writer);
                     break;
                 default:
-                    m_Writer.WriteLine($"UNKNOWN LEVEL OBJECT: {s_LevelObject.TypeName}");
+                    m_Writer.WriteLine($"UNKNOWN LEVEL OBJECT: {s_LevelObject.GetType().Name}");
                     break;
             }
         }

@@ -1,5 +1,4 @@
-﻿using System;
-using fb;
+using System;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
 using Newtonsoft.Json.Linq;
@@ -8,9 +7,13 @@ namespace RimeLib.Serialization.Frostbite2_0.Json;
 
 public class DataContainerJsonConverter : JsonConverter<DataContainerBase>
 {
-    private readonly IContainerTypeResolver? m_Types;
+    private readonly IContainerTypeResolver m_Types;
 
-    public DataContainerJsonConverter(IContainerTypeResolver? p_Types = null)
+    public DataContainerJsonConverter() : this(ContainerTypeResolverFactory.Default)
+    {
+    }
+
+    public DataContainerJsonConverter(IContainerTypeResolver p_Types)
     {
         m_Types = p_Types;
     }
@@ -42,7 +45,7 @@ public class DataContainerJsonConverter : JsonConverter<DataContainerBase>
         if (s_Type == null)
             throw new Exception("DataContainer doesn't have a '$type' property.");
 
-        var s_ContainerType = m_Types != null ? m_Types.GetType(s_Type) : Type.GetType($"fb.{s_Type}");
+        var s_ContainerType = m_Types.GetType(s_Type);
 
         if (s_ContainerType == null)
             throw new Exception($"Could not find container type '{s_Type}'.");

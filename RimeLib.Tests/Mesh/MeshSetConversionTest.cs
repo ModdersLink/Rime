@@ -4,8 +4,10 @@ using System.Linq;
 using System.Numerics;
 using RimeLib.Mesh.Sets;
 using Xunit;
+using Venice = Rime.Serialization.Venice;
 using Bf3Codec = RimeLib.Mesh.Frostbite2_0.MeshSetCodec;
 using Bf4Codec = RimeLib.Mesh.Frostbite2013_2.MeshSetCodec;
+using Warsaw = Rime.Serialization.Warsaw;
 
 namespace RimeLib.Tests.Mesh;
 
@@ -115,10 +117,10 @@ public class MeshSetConversionTest
     public void MapsUsagesByNameAcrossTheEnginesNumbering()
     {
         // BF4 inserts DisplacementMapTexCoord before RadiosityTexCoord, which shifts its number.
-        Assert.Equal(41, (int)EngineEnums.ToEngine<fb.VertexElementUsage>(VertexUsage.RadiosityTexCoord));
-        Assert.Equal(42, (int)EngineEnums.ToEngine<fb.Render.VertexElementUsage>(VertexUsage.RadiosityTexCoord));
-        Assert.Equal(VertexUsage.RadiosityTexCoord, EngineEnums.ToModel<VertexUsage>((fb.Render.VertexElementUsage)42));
-        Assert.False(EngineEnums.TryToEngine<fb.VertexElementUsage>(VertexUsage.DisplacementMapTexCoord, out _));
+        Assert.Equal(41, (int)EngineEnums.ToEngine<Venice.VertexElementUsage>(VertexUsage.RadiosityTexCoord));
+        Assert.Equal(42, (int)EngineEnums.ToEngine<Warsaw.VertexElementUsage>(VertexUsage.RadiosityTexCoord));
+        Assert.Equal(VertexUsage.RadiosityTexCoord, EngineEnums.ToModel<VertexUsage>((Warsaw.VertexElementUsage)42));
+        Assert.False(EngineEnums.TryToEngine<Venice.VertexElementUsage>(VertexUsage.DisplacementMapTexCoord, out _));
     }
 
     [Fact]

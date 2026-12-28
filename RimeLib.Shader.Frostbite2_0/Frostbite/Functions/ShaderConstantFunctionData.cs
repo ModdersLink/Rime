@@ -3,7 +3,7 @@ using RimeLib.IO;
 using System;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
-using fb;
+using Rime.Serialization.Venice;
 
 namespace RimeLib.Shader.Frostbite2_0.Frostbite.Functions;
 

@@ -77,7 +77,7 @@ internal sealed class GameClassGenerator(GameModel p_Game, SharedModel p_Shared)
             s_Bases += $",\n\tShared::{s_Shared.InterfaceName}";
 
         AppendTypeAttributes(p_Builder, p_Class.NameHash, p_Class.TypeGuid);
-        p_Builder.AppendLine($"[Attr::ContainerType({p_Class.Alignment}, {p_Class.Size})]");
+        p_Builder.AppendLine($"[Attr::ContainerType({p_Class.Alignment}, {p_Class.Size}, 0x{DescriptorFlags.Of(p_Class):x4})]");
         p_Builder.AppendLine($"public class {s_Identifier} :\n\t{s_Bases}");
         p_Builder.AppendLine("{");
 
@@ -91,7 +91,7 @@ internal sealed class GameClassGenerator(GameModel p_Game, SharedModel p_Shared)
 
         foreach (var s_Field in p_Class.Fields)
         {
-            p_Builder.AppendLine($"\t[Attr::ContainerField(0x{s_Field.Offset:x}, {Literal(s_Field.Name)}){(s_Field.NameHash != 0 ? $", Attr::NameHash(0x{s_Field.NameHash:x8})" : string.Empty)}]");
+            p_Builder.AppendLine($"\t[Attr::ContainerField(0x{s_Field.Offset:x}, {Literal(s_Field.Name)}, 0x{DescriptorFlags.Of(p_Game, s_Field):x4}){(s_Field.NameHash != 0 ? $", Attr::NameHash(0x{s_Field.NameHash:x8})" : string.Empty)}]");
             var s_Type = PropertyType(s_Field);
             var s_Default = s_Field.Array ? "new()" : DefaultValue(s_Field.Type, s_Field.DefaultValue, $"{p_Class.Name}.{s_Field.Name}");
             p_Builder.AppendLine($"\tpublic {s_Type} {Naming.Property(s_Field.Name, s_Identifier)} {{ get; set; }}{(s_Default == null ? string.Empty : $" = {s_Default};")}");

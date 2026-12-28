@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
         <TargetFramework>net11.0</TargetFramework>
@@ -12,7 +12,13 @@
     </PropertyGroup>
 
     <ItemGroup>
-      <ProjectReference Include="..\RimeLib.Serialization\RimeLib.Serialization.csproj" />
+      <ProjectReference Include="..\RimeLib.Serialization.Frostbite2_0\RimeLib.Serialization.Frostbite2_0.csproj" />
+      <ProjectReference Include="..\RimeLib.Serialization.Warsaw\RimeLib.Serialization.Warsaw.csproj" />
     </ItemGroup>
+
+  <ItemGroup>
+    <!-- Replaced by the generated classes, deleted in the next commit -->
+    <Compile Remove="fb/**" />
+  </ItemGroup>
 
 </Project>

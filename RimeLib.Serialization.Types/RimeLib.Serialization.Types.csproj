@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <Import Project="GeneratedTypes.props" />
+
+  <PropertyGroup>
+    <!-- The games that get classes, and that the interfaces cover. -->
+    <GeneratedGames>Venice,Warsaw,Havana,Jupiter,PVZGW1</GeneratedGames>
+    <GameTypesDirectory>$(MSBuildThisFileDirectory)../External/GameTypes</GameTypesDirectory>
+    <GeneratedTypesStamp>$(MSBuildThisFileDirectory)Generated/.stamp</GeneratedTypesStamp>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\RimeLib.Serialization\RimeLib.Serialization.csproj" />
+    <ProjectReference Include="..\Utils\TypeGenerator\TypeGenerator.csproj" ReferenceOutputAssembly="false" OutputItemType="TypeGeneratorAssembly" />
+    <GameTypes Include="$(GameTypesDirectory)/*.json" />
+  </ItemGroup>
+
+  <Target Name="GenerateTypes" DependsOnTargets="ResolveProjectReferences"
+          Inputs="@(GameTypes);@(TypeGeneratorAssembly);$(MSBuildThisFileFullPath)" Outputs="$(GeneratedTypesStamp)">
+    <Exec Command="&quot;$(DOTNET_HOST_PATH)&quot; &quot;@(TypeGeneratorAssembly)&quot; createInterfaces &quot;$(GameTypesDirectory)&quot; -o &quot;$(MSBuildThisFileDirectory)..&quot; -c -u -q -g $(GeneratedGames)" StandardOutputImportance="low" />
+    <Touch Files="$(GeneratedTypesStamp)" AlwaysCreate="true" />
+  </Target>
+
+</Project>

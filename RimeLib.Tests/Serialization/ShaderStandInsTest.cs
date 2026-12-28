@@ -6,6 +6,7 @@ using RimeLib.Serialization;
 using RimeLib.Serialization.Conversion;
 using RimeLib.Serialization.Frostbite2_0;
 using Xunit;
+using Venice = Rime.Serialization.Venice;
 
 namespace RimeLib.Tests.Serialization;
 
@@ -74,11 +75,11 @@ public class ShaderStandInsTest
             PartitionGuid = Shader(9).Partition,
             PrimaryInstanceGuid = Shader(9).Instance,
         };
-        var s_Material = new fb.MeshMaterial { InstanceId = new DataContainerId.Guid(Shader(9).Instance) };
+        var s_Material = new Venice.MeshMaterial { InstanceId = new DataContainerId.Guid(Shader(9).Instance) };
         s_Material.Shader.Shader.SetValue(Shader(1).Partition, new DataContainerId.Guid(Shader(1).Instance));
-        s_Material.Shader.TextureParameters.Add(new fb.TextureShaderParameter { ParameterName = "Diffuse" });
-        s_Material.Shader.TextureParameters.Add(new fb.TextureShaderParameter { ParameterName = "Detail" });
-        s_Partition.InstanceMap.Add(Shader(9).Instance, s_Material);
+        s_Material.Shader.TextureParameters.Add(new Venice.TextureShaderParameter { ParameterName = "Diffuse" });
+        s_Material.Shader.TextureParameters.Add(new Venice.TextureShaderParameter { ParameterName = "Detail" });
+        s_Partition.InstanceMap.Add(s_Material.InstanceId, s_Material);
 
         var s_Dropped = new ShaderBindings().Rebind(s_Partition, new Dictionary<InstanceRef, ShaderStandIn>
         {

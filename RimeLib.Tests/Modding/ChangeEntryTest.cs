@@ -12,8 +12,10 @@ using RimeLib.IO.Conversion;
 using RimeLib.Modding;
 using RimeLib.Serialization;
 using Xunit;
+using Venice = Rime.Serialization.Venice;
 using Bf3 = RimeLib.Serialization.Frostbite2_0.Ebx.DatabasePartition;
-using Bf4 = RimeLib.Serialization.Frostbite2013_2.Ebx.DatabasePartition;
+using Bf4 = RimeLib.Serialization.Frostbite2_0.Ebx.DatabasePartition;
+using Warsaw = Rime.Serialization.Warsaw;
 
 namespace RimeLib.Tests.Modding;
 
@@ -53,36 +55,36 @@ public class ChangeEntryTest
         DatabasePartitionBase s_Built;
         if (p_Engine == EngineType.Frostbite2_0)
         {
-            var s_World3 = new fb.WorldPartData { InstanceId = new DataContainerId.Guid(s_World) };
-            var s_Object3 = new fb.ReferenceObjectData { InstanceId = new DataContainerId.Guid(s_Object) };
-            var s_Group3 = new fb.StaticModelGroupEntityData { InstanceId = new DataContainerId.Guid(s_Group) };
-            var s_Spare3 = new fb.ReferenceObjectData { InstanceId = new DataContainerId.Guid(s_Spare) };
-            s_Object3.BlueprintTransform.trans = new fb.Vec3 { x = 1, y = 0.1f, z = 3 };
-            s_Object3.Blueprint = new CtrRef<fb.Blueprint>(s_OtherPartition, s_OtherBlueprint);
-            var s_Member = new fb.StaticModelGroupMemberData { InstanceCount = 3 };
+            var s_World3 = new Venice.WorldPartData { InstanceId = new DataContainerId.Guid(s_World) };
+            var s_Object3 = new Venice.ReferenceObjectData { InstanceId = new DataContainerId.Guid(s_Object) };
+            var s_Group3 = new Venice.StaticModelGroupEntityData { InstanceId = new DataContainerId.Guid(s_Group) };
+            var s_Spare3 = new Venice.ReferenceObjectData { InstanceId = new DataContainerId.Guid(s_Spare) };
+            s_Object3.BlueprintTransform.trans = new Venice.Vec3 { x = 1, y = 0.1f, z = 3 };
+            s_Object3.Blueprint = new CtrRef<Venice.Blueprint>(s_OtherPartition, s_OtherBlueprint);
+            var s_Member = new Venice.StaticModelGroupMemberData { InstanceCount = 3 };
             for (var i = 0; i < 3; i++)
-                s_Member.InstanceTransforms.Add(new fb.LinearTransform { trans = new fb.Vec3 { x = i, y = 0, z = 0 } });
+                s_Member.InstanceTransforms.Add(new Venice.LinearTransform { trans = new Venice.Vec3 { x = i, y = 0, z = 0 } });
             s_Member.InstanceObjectVariation.AddRange([5u, 6u, 7u]);
             s_Group3.MemberDatas.Add(s_Member);
             s_World3.Objects.AddRef(new CtrRefBase(s_Partition, s_Object3.InstanceId));
             s_World3.Objects.AddRef(new CtrRefBase(s_Partition, s_Group3.InstanceId));
 
             var s_Bf3 = new Bf3 { Name = c_Name, PartitionGuid = s_Partition, PrimaryInstanceGuid = s_World };
-            foreach (var s_Instance in new fb.DataContainer[] { s_World3, s_Object3, s_Group3, s_Spare3 })
-                s_Bf3.InstanceMap.Add(((DataContainerId.Guid)s_Instance.InstanceId).Id, s_Instance);
+            foreach (var s_Instance in new Venice.DataContainer[] { s_World3, s_Object3, s_Group3, s_Spare3 })
+                s_Bf3.InstanceMap.Add(s_Instance.InstanceId, s_Instance);
             s_Built = s_Bf3;
         }
         else
         {
-            var s_World4 = new fb.Entity.WorldPartData { InstanceId = new DataContainerId.Guid(s_World) };
-            var s_Object4 = new fb.Entity.ReferenceObjectData { InstanceId = new DataContainerId.Index(1) };
-            var s_Group4 = new fb.GameShared.StaticModelGroupEntityData { InstanceId = new DataContainerId.Index(2) };
-            var s_Spare4 = new fb.Entity.ReferenceObjectData { InstanceId = new DataContainerId.Index(3) };
-            s_Object4.BlueprintTransform.trans = new fb.Core.Vec3 { x = 1, y = 0.1f, z = 3 };
-            s_Object4.Blueprint = new CtrRef<fb.Entity.Blueprint>(s_OtherPartition, s_OtherBlueprint);
-            var s_Member = new fb.GameShared.StaticModelGroupMemberData { InstanceCount = 3 };
+            var s_World4 = new Warsaw.WorldPartData { InstanceId = new DataContainerId.Guid(s_World) };
+            var s_Object4 = new Warsaw.ReferenceObjectData { InstanceId = new DataContainerId.Index(1) };
+            var s_Group4 = new Warsaw.StaticModelGroupEntityData { InstanceId = new DataContainerId.Index(2) };
+            var s_Spare4 = new Warsaw.ReferenceObjectData { InstanceId = new DataContainerId.Index(3) };
+            s_Object4.BlueprintTransform.trans = new Warsaw.Vec3 { x = 1, y = 0.1f, z = 3 };
+            s_Object4.Blueprint = new CtrRef<Warsaw.Blueprint>(s_OtherPartition, s_OtherBlueprint);
+            var s_Member = new Warsaw.StaticModelGroupMemberData { InstanceCount = 3 };
             for (var i = 0; i < 3; i++)
-                s_Member.InstanceTransforms.Add(new fb.Core.LinearTransform { trans = new fb.Core.Vec3 { x = i, y = 0, z = 0 } });
+                s_Member.InstanceTransforms.Add(new Warsaw.LinearTransform { trans = new Warsaw.Vec3 { x = i, y = 0, z = 0 } });
             s_Member.InstanceObjectVariation.AddRange([5u, 6u, 7u]);
             s_Group4.MemberDatas.Add(s_Member);
             s_World4.Objects.AddRef(new CtrRefBase(s_Partition, s_Object4.InstanceId));
@@ -281,11 +283,11 @@ public class ChangeEntryTest
     [Fact]
     public void Values_CompareTheSame_FromMemoryAndFromText()
     {
-        var s_Encoded = ChangeValues.Encode(new fb.Vec3 { x = 0.1f, y = 1, z = -2.5f });
+        var s_Encoded = ChangeValues.Encode(new Venice.Vec3 { x = 0.1f, y = 1, z = -2.5f });
         var s_Read = ChangeValues.Parse(s_Encoded.ToString());
 
         Assert.True(ChangeValues.Same(s_Encoded, s_Read));
-        Assert.Equal(0.1f, ((fb.Vec3)ChangeValues.Decode(s_Read, typeof(fb.Vec3))!).x);
+        Assert.Equal(0.1f, ((Venice.Vec3)ChangeValues.Decode(s_Read, typeof(Venice.Vec3))!).x);
     }
 
     /// <summary>A neighbour that is a null reference and one that doesn't exist (a list end) stay distinct in the file.</summary>

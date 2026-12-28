@@ -1,6 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
-using fb;
+using Rime.Serialization.Venice;
 using RimeLib.Mesh.Frostbite2_0.Frostbite;
 
 namespace RimeLib.Shader.Frostbite2_0.Frostbite;

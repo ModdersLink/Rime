@@ -1,4 +1,4 @@
-using fb;
+using Rime.Serialization.Venice;
 using RimeLib.IO;
 
 namespace RimeLib.Serialization.Frostbite2_0.Extensions;

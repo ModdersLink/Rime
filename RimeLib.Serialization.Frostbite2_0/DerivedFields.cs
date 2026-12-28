@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using fb;
+using Rime.Serialization.Venice;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Serialization.Conversion;
@@ -173,7 +173,7 @@ public class DerivedFields : IDerivedFields
                     s_Entity.IndexInBlueprint = c_NoIndex;
                     s_Entity.IsEventConnectionTarget = 3;
                     s_Entity.IsPropertyConnectionTarget = 3;
-                    s_Partition.InstanceMap[s_Guid] = s_Entity;
+                    s_Partition.InstanceMap[s_Entity.InstanceId] = s_Entity;
                     s_Member.MeshEntityType = new CtrRef<EntityData>(s_Partition.PartitionGuid, s_Guid);
                 }
             }
@@ -196,6 +196,8 @@ public class DerivedFields : IDerivedFields
     /// </summary>
     private static void Name(DatabasePartitionBase p_Partition)
     {
+        var s_Unnamed = new EmitterTemplateData().Name;
+
         foreach (var s_Instance in p_Partition.Instances)
         {
             switch (s_Instance)
@@ -203,7 +205,7 @@ public class DerivedFields : IDerivedFields
                 case EmitterDocument { Name.Length: 0 } s_Document:
                     s_Document.Name = p_Partition.Name;
                     break;
-                case EmitterTemplateData { Name.Length: 0 } s_Template:
+                case EmitterTemplateData s_Template when s_Template.Name.Length == 0 || s_Template.Name == s_Unnamed:
                     s_Template.Name = p_Partition.Name;
                     break;
             }

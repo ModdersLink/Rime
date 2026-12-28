@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using fb;
+using Rime.Serialization.Venice;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Serialization.Attributes;
@@ -33,10 +33,10 @@ public class EbxTypeLibrary : IEbxTypeLibrary
                 throw new InvalidDataException($"a {s_Instance.GetType().Name} that is not a Frostbite 2 container with a GUID");
 
             s_Container.Partition = s_Partition;
-            s_Partition.InstanceMap.Add(s_Id.Id, s_Container);
+            s_Partition.InstanceMap.Add(s_Id, s_Container);
         }
 
-        if (!s_Partition.InstanceMap.ContainsKey(p_PrimaryInstanceGuid))
+        if (!s_Partition.InstanceMap.ContainsKey(new DataContainerId.Guid(p_PrimaryInstanceGuid)))
             throw new InvalidDataException($"a primary instance {p_PrimaryInstanceGuid} the partition does not hold");
         return s_Partition;
     }

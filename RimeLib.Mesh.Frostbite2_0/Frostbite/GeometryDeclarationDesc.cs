@@ -4,7 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
-using fb;
+using Rime.Serialization.Venice;
 using RimeLib.Extensions;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;

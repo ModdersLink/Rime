@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Serialization.Frostbite2_0.Ebx;
@@ -7,16 +7,12 @@ namespace RimeLib.Serialization.Frostbite2_0;
 
 public class PartitionConverter : IPartitionConverter
 {
-    public EngineType[] GetSupportedEngines()
-    {
-        return new[] { EngineType.Frostbite2_0 };
-    }
+    /// <summary>The types used when the caller names none.</summary>
+    protected virtual IContainerTypeResolver DefaultTypes => ContainerTypeResolverFactory.Default;
 
-    public DatabasePartitionBase FromPartitionObject(string p_Name, IObjectVariant p_Object)
-    {
-        using var s_Reader = new EbxReader();
-        return s_Reader.ParsePartition(p_Name, p_Object);
-    }
+    public virtual EngineType[] GetSupportedEngines() => [EngineType.Frostbite2_0];
+
+    public DatabasePartitionBase FromPartitionObject(string p_Name, IObjectVariant p_Object) => FromPartitionObject(p_Name, p_Object, DefaultTypes);
 
     public DatabasePartitionBase FromPartitionObject(string p_Name, IObjectVariant p_Object, IContainerTypeResolver p_Types)
     {
@@ -24,18 +20,9 @@ public class PartitionConverter : IPartitionConverter
         return s_Reader.ParsePartition(p_Name, p_Object);
     }
 
-    public DatabasePartitionBase FromJsonStream(TextReader p_JsonReader, IContainerTypeResolver p_Types)
-    {
-        return DatabasePartition.FromJsonStream(p_JsonReader, p_Types);
-    }
+    public DatabasePartitionBase FromJsonString(string p_JsonString) => FromJsonStream(new StringReader(p_JsonString));
 
-    public DatabasePartitionBase FromJsonString(string p_JsonString)
-    {
-        return DatabasePartition.FromJsonString(p_JsonString);
-    }
+    public DatabasePartitionBase FromJsonStream(TextReader p_JsonReader) => FromJsonStream(p_JsonReader, DefaultTypes);
 
-    public DatabasePartitionBase FromJsonStream(TextReader p_JsonReader)
-    {
-        return DatabasePartition.FromJsonStream(p_JsonReader);
-    }
+    public DatabasePartitionBase FromJsonStream(TextReader p_JsonReader, IContainerTypeResolver p_Types) => DatabasePartition.FromJsonStream(p_JsonReader, p_Types);
 }

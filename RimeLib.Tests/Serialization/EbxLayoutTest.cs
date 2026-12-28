@@ -5,10 +5,11 @@ using System.Linq;
 using System.Text;
 using RimeLib.Frostbite.Core;
 using RimeLib.IO;
+using RimeLib.IO.Conversion;
 using RimeLib.Serialization;
 using RimeLib.Serialization.Attributes;
 using RimeLib.Serialization.Frostbite2013_2;
-using RimeLib.Serialization.Frostbite2013_2.Ebx;
+using RimeLib.Serialization.Frostbite2_0.Ebx;
 using RimeLib.Tests.Modding;
 using Xunit;
 
@@ -80,6 +81,7 @@ public class EbxLayoutTest
         s_Writer.Seek(0, SeekOrigin.Begin);
         new StreamingPartitionHeader
         {
+            Format = EbxFormat.Frostbite2013_2,
             Magic = 0x0FB2D1CE,
             MetaSize = s_MetaSize,
             PayloadSize = s_PayloadSize,
@@ -106,6 +108,28 @@ public class EbxLayoutTest
         new PartitionGenerator().Generate(p_Partition, s_Writer);
         s_Writer.Flush();
         return s_Stream.ToArray();
+    }
+
+    [Theory]
+    [InlineData(EbxFormat.Frostbite2_0, Endianness.LittleEndian, 80)]
+    [InlineData(EbxFormat.Frostbite2_0, Endianness.BigEndian, 80)]
+    [InlineData(EbxFormat.Frostbite2013_2, Endianness.LittleEndian, 56)]
+    [InlineData(EbxFormat.Frostbite2013_2, Endianness.BigEndian, 56)]
+    public void HeaderTellsItsFormat(EbxFormat p_Format, Endianness p_Endianness, int p_Size)
+    {
+        var s_Guid = new GUID(new Guid("30000000-0000-0000-0000-000000000000"));
+        var s_Stream = new MemoryStream();
+        using var s_Writer = new RimeWriter(s_Stream, p_Endianness);
+        new StreamingPartitionHeader { Format = p_Format, RangeCount = 2, ExportedRangeCount = 1, TypeCount = 2, ArrayOffset = 7, PartitionGuid = s_Guid }.Serialize(s_Writer);
+        s_Writer.Flush();
+        Assert.Equal(p_Size, s_Stream.Length);
+
+        s_Stream.Position = 0;
+        var s_Header = new StreamingPartitionHeader(new RimeReader(s_Stream, p_Endianness));
+        Assert.Equal(p_Format, s_Header.Format);
+        Assert.Equal(2u, s_Header.RangeCount);
+        Assert.Equal(7u, s_Header.ArrayOffset);
+        Assert.Equal(s_Guid, s_Header.PartitionGuid);
     }
 
     [Fact]
@@ -148,5 +172,20 @@ public class EbxLayoutTest
     {
         var s_Type = new TypeDescriptor { FieldCount = TypeDescriptor.MaxFieldCount + 1 };
         Assert.Throws<NotSupportedException>(() => s_Type.Serialize(new RimeWriter(new MemoryStream())));
+    }
+
+    /// <summary>The expected values are those in files of Battlefield 3 and 4.</summary>
+    [Theory]
+    [InlineData(EbxFormat.Frostbite2_0, "Vec3", 16, 16, 0xD029, new[] { 0, 4, 8 })]
+    [InlineData(EbxFormat.Frostbite2_0, "ReferenceObjectData", 96, 16, 0x35, new[] { 0, 16, 80, 84, 88, 92, 93 })]
+    [InlineData(EbxFormat.Frostbite2013_2, "UnlockToBlueprintBundle", 24, 4, 0x29, new[] { 0, 16, 20 })]
+    [InlineData(EbxFormat.Frostbite2013_2, "UIGunmasterScoreboardWidgetData", 136, 4, 0x35, new[] { 8, 56, 60, 64, 68, 72, 76, 80, 84, 88, 104, 120 })]
+    public void LayoutsMadeFromClasses_AreThoseOfTheFiles(EbxFormat p_Format, string p_Type, int p_Size, int p_Alignment, int p_Flags, int[] p_Offsets)
+    {
+        var s_Game = p_Format == EbxFormat.Frostbite2_0 ? typeof(Rime.Serialization.Venice.Vec3).Assembly : typeof(Rime.Serialization.Warsaw.Vec3).Assembly;
+
+        Assert.True(new EbxClassLayouts(s_Game, p_Format).TryGet(p_Type, out var s_Layout));
+        Assert.Equal((p_Size, p_Alignment, p_Flags), (s_Layout.Size, s_Layout.Alignment, s_Layout.Flags));
+        Assert.Equal(p_Offsets, s_Layout.Fields.Select(p_F => p_F.Offset));
     }
 }

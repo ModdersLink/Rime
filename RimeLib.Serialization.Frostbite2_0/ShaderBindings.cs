@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using fb;
+using Rime.Serialization.Venice;
 using RimeLib.Frostbite;
 using RimeLib.Serialization.Conversion;
 

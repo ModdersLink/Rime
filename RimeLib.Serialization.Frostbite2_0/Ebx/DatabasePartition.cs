@@ -1,7 +1,7 @@
-﻿using System;
+using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.IO;
-using fb;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
 using RimeLib.Frostbite.Core;
@@ -13,33 +13,22 @@ public class DatabasePartition : DatabasePartitionBase
 {
     public GUID PrimaryInstanceGuid { get; set; } = GUID.Empty;
 
-    [JsonProperty("Instances")]
-    public SortedDictionary<GUID, DataContainerBase> InstanceMap { get; set; } = new();
-
-    /// <summary>
-    /// The instances in the order the partition's file has them; empty for a partition that wasn't read from one.
-    /// </summary>
+    /// <summary>The layouts of the partition's file that differ from those in <see cref="EbxLayoutLibrary"/>.</summary>
     [JsonIgnore]
-    public List<GUID> FileOrder { get; } = new();
+    internal IReadOnlyDictionary<string, EbxTypeLayout> OwnLayouts { get; set; } = FrozenDictionary<string, EbxTypeLayout>.Empty;
+
+    [JsonProperty("Instances")]
+    public Dictionary<DataContainerId, DataContainerBase> InstanceMap { get; set; } = new();
 
     [JsonIgnore]
     public override IEnumerable<DataContainerBase> Instances => InstanceMap.Values;
 
     [JsonIgnore]
-    public override DataContainerBase PrimaryInstance => InstanceMap[PrimaryInstanceGuid];
+    public override DataContainerBase PrimaryInstance => InstanceMap[new DataContainerId.Guid(PrimaryInstanceGuid)];
 
-    /// <summary>Instances here have GUID ids.</summary>
-    public override bool AddInstance(DataContainerBase p_Instance)
-    {
-        if (p_Instance.InstanceId is not DataContainerId.Guid s_Id)
-            throw new ArgumentException($"Frostbite 2 partitions hold instances with GUID ids, not {p_Instance.InstanceId}.", nameof(p_Instance));
-        return InstanceMap.TryAdd(s_Id.Id, p_Instance);
-    }
+    public override bool AddInstance(DataContainerBase p_Instance) => InstanceMap.TryAdd(p_Instance.InstanceId, p_Instance);
 
-    public override bool RemoveInstance(DataContainerId p_Id) => p_Id is DataContainerId.Guid s_Id && InstanceMap.Remove(s_Id.Id);
-        
-    [JsonIgnore]
-    public DataContainer PrimaryInstanceCtr => (DataContainer)InstanceMap[PrimaryInstanceGuid];
+    public override bool RemoveInstance(DataContainerId p_Id) => InstanceMap.Remove(p_Id);
 
     public override string ToJsonString(Formatting p_Formatting = Formatting.None)
     {
@@ -71,10 +60,10 @@ public class DatabasePartition : DatabasePartitionBase
         return FromJsonStream(s_Reader);
     }
 
-    public static DatabasePartition FromJsonStream(TextReader p_Reader) => FromJsonStream(p_Reader, null);
+    public static DatabasePartition FromJsonStream(TextReader p_Reader) => FromJsonStream(p_Reader, ContainerTypeResolverFactory.Default);
 
     /// <summary>Reads a partition from JSON, finding types through one game's resolver.</summary>
-    public static DatabasePartition FromJsonStream(TextReader p_Reader, IContainerTypeResolver? p_Types)
+    public static DatabasePartition FromJsonStream(TextReader p_Reader, IContainerTypeResolver p_Types)
     {
         var s_Serializer = new JsonSerializer();
         s_Serializer.Converters.Add(new DataContainerJsonConverter(p_Types));
@@ -89,12 +78,12 @@ public class DatabasePartition : DatabasePartitionBase
         if (s_Partition == null)
             throw new Exception("Failed to deserialize partition.");
 
-        // Instances are keyed by their GUID in the JSON and don't carry it themselves: give each its id (and its
+        // Instances are keyed by their id in the JSON and don't carry it themselves: give each its id (and its
         // partition), as the EBX reader does, so references, edits and change entries can name them.
         var s_Read = (DatabasePartition) s_Partition;
-        foreach (var (s_Guid, s_Instance) in s_Read.InstanceMap)
+        foreach (var (s_Id, s_Instance) in s_Read.InstanceMap)
         {
-            s_Instance.InstanceId = new DataContainerId.Guid(s_Guid);
+            s_Instance.InstanceId = s_Id;
             s_Instance.Partition = s_Read;
         }
 

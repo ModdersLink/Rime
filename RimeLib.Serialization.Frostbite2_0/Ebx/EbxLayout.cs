@@ -1,7 +1,9 @@
 using System.Collections.Concurrent;
+using System.Collections.Frozen;
 using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
 using RimeLib.Frostbite.Core;
-using RimeLib.Serialization.Frostbite2_0.Extensions;
 
 namespace RimeLib.Serialization.Frostbite2_0.Ebx;
 
@@ -24,10 +26,15 @@ public class EbxTypeLayout
     public ushort SecondarySize { get; init; }
     public List<EbxFieldLayout> Fields { get; } = new();
 
+    public bool SameAs(EbxTypeLayout p_Other) =>
+        ReferenceEquals(this, p_Other) ||
+        NameHash == p_Other.NameHash && Alignment == p_Other.Alignment && Flags == p_Other.Flags &&
+        Size == p_Other.Size && SecondarySize == p_Other.SecondarySize && Fields.SequenceEqual(p_Other.Fields);
+
     public FieldType Code => (FieldType)((Flags >> 4) & 0x1F);
 }
 
-public class EbxFieldLayout
+public record EbxFieldLayout
 {
     public string Name { get; init; } = "";
     public uint NameHash { get; init; }
@@ -42,17 +49,30 @@ public class EbxFieldLayout
 }
 
 /// <summary>
-/// Every type layout seen in a parsed partition. The writer takes the layouts of the types it
-/// writes from here, so a partition can be written once a partition with the same types was read.
+/// The type layouts of one game: those seen in its parsed partitions, and for types of which none was read the layout
+/// their class gives. A game can hold partitions built with older versions of a type: those keep their own layout of it.
 /// </summary>
-public static class EbxLayoutLibrary
+public sealed class EbxLayoutLibrary
 {
-    private static readonly ConcurrentDictionary<string, EbxTypeLayout> m_Layouts = new();
+    private static readonly ConcurrentDictionary<(Assembly, EbxFormat), EbxLayoutLibrary> s_Libraries = new();
 
-    public static bool TryGet(string p_Key, out EbxTypeLayout p_Layout) => m_Layouts.TryGetValue(p_Key, out p_Layout!);
+    private readonly ConcurrentDictionary<string, EbxTypeLayout> m_Layouts = new();
+    private readonly EbxClassLayouts m_Classes;
 
-    /// <summary>Records the layouts of a partition's descriptors (the first layout seen for a key wins).</summary>
-    internal static void Register(IReadOnlyList<TypeDescriptor> p_Types, IReadOnlyList<FieldDescriptor> p_Fields)
+    private EbxLayoutLibrary(Assembly p_Game, EbxFormat p_Format)
+    {
+        m_Classes = new EbxClassLayouts(p_Game, p_Format);
+    }
+
+    /// <summary>The library of the game whose types the assembly has.</summary>
+    public static EbxLayoutLibrary For(Assembly p_Game, EbxFormat p_Format) =>
+        s_Libraries.GetOrAdd((p_Game, p_Format), p_Key => new EbxLayoutLibrary(p_Key.Item1, p_Key.Item2));
+
+    public bool TryGet(string p_Key, out EbxTypeLayout p_Layout) => m_Layouts.TryGetValue(p_Key, out p_Layout!) || m_Classes.TryGet(p_Key, out p_Layout);
+
+    /// <summary>Records the layouts of a partition's descriptors; the first layout seen for a key stays.</summary>
+    /// <returns>The partition's layouts that differ from the recorded ones</returns>
+    internal IReadOnlyDictionary<string, EbxTypeLayout> Register(IReadOnlyList<TypeDescriptor> p_Types, IReadOnlyList<FieldDescriptor> p_Fields)
     {
         var s_Keys = new string?[p_Types.Count];
 
@@ -64,7 +84,7 @@ public static class EbxLayoutLibrary
             for (var f = s_Owner.LayoutDescriptor; f < s_Owner.LayoutDescriptor + s_Owner.FieldCount && f < p_Fields.Count; ++f)
             {
                 var s_Field = p_Fields[(int)f];
-                if ((FieldType)((s_Field.Flags.ToFlagBits() >> 4) & 0x1F) == FieldType.Array)
+                if ((FieldType)((s_Field.RawFlags >> 4) & 0x1F) == FieldType.Array)
                     s_Users.TryAdd(s_Field.FieldType, $"{s_Owner.Name}.{s_Field.Name}");
             }
         }
@@ -82,29 +102,28 @@ public static class EbxLayoutLibrary
             s_Keys[p_Index] = "array<?>";
             var s_Member = p_Fields[(int)s_Type.LayoutDescriptor];
             var s_MemberKey = MemberKey(s_Member);
-            if (s_MemberKey == null && (FieldType)((s_Member.Flags.ToFlagBits() >> 4) & 0x1F) == FieldType.Enum && s_Users.TryGetValue(p_Index, out var s_User))
+            if (s_MemberKey == null && (FieldType)((s_Member.RawFlags >> 4) & 0x1F) == FieldType.Enum && s_Users.TryGetValue(p_Index, out var s_User))
                 s_MemberKey = "@" + s_User;
-            return s_Keys[p_Index] = $"array<{s_Member.Flags.ToFlagBits():x4}:{s_MemberKey}>";
+            return s_Keys[p_Index] = $"array<{s_Member.RawFlags:x4}:{s_MemberKey}>";
         }
 
-        // The type a field's descriptor points at: always for bases, structs, arrays and enums;
+        // The type a field's descriptor points at: always for bases, structs and arrays;
         // for others only when it isn't index 0 (references to a specific type).
         string? MemberKey(FieldDescriptor p_Field)
         {
-            var s_Code = (FieldType)((p_Field.Flags.ToFlagBits() >> 4) & 0x1F);
+            var s_Code = (FieldType)((p_Field.RawFlags >> 4) & 0x1F);
             if (p_Field.FieldType >= p_Types.Count)
                 return null;
-            return s_Code is FieldType.Void or FieldType.ValueType or FieldType.Array or FieldType.Enum || p_Field.FieldType != 0
+            return p_Field.Name == "$" || s_Code is FieldType.ValueType or FieldType.Array || p_Field.FieldType != 0
                 ? Key(p_Field.FieldType)
                 : null;
         }
 
+        Dictionary<string, EbxTypeLayout>? s_Own = null;
+
         for (var i = 0; i < p_Types.Count; ++i)
         {
             var s_Key = Key(i);
-            if (m_Layouts.ContainsKey(s_Key))
-                continue;
-
             var s_Type = p_Types[i];
             var s_Layout = new EbxTypeLayout
             {
@@ -112,7 +131,7 @@ public static class EbxLayoutLibrary
                 Name = s_Type.Name,
                 NameHash = s_Type.NameHash,
                 Alignment = s_Type.Alignment,
-                Flags = s_Type.Flags.ToFlagBits(),
+                Flags = s_Type.RawFlags,
                 Size = s_Type.Size,
                 SecondarySize = s_Type.SecondarySize,
             };
@@ -124,14 +143,17 @@ public static class EbxLayoutLibrary
                 {
                     Name = s_Field.Name,
                     NameHash = s_Field.NameHash,
-                    Flags = s_Field.Flags.ToFlagBits(),
+                    Flags = s_Field.RawFlags,
                     Offset = s_Field.Offset,
                     SecondaryOffset = s_Field.SecondaryOffset,
                     TypeKey = MemberKey(s_Field),
                 });
             }
 
-            m_Layouts.TryAdd(s_Key, s_Layout);
+            if (!m_Layouts.GetOrAdd(s_Key, s_Layout).SameAs(s_Layout))
+                (s_Own ??= new()).TryAdd(s_Key, s_Layout);
         }
+
+        return s_Own ?? (IReadOnlyDictionary<string, EbxTypeLayout>)FrozenDictionary<string, EbxTypeLayout>.Empty;
     }
 }

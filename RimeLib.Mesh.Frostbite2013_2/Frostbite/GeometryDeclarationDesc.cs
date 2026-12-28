@@ -4,12 +4,12 @@ using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
-using fb.Core;
-using fb.Render;
+using Rime.Serialization.Warsaw;
 using RimeLib.Extensions;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.IO;
+using Warsaw = Rime.Serialization.Warsaw;
 
 namespace RimeLib.Mesh.Frostbite2013_2.Frostbite;
 

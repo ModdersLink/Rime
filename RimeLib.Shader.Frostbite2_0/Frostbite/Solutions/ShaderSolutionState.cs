@@ -1,7 +1,7 @@
 ﻿using RimeLib.Frostbite;
 using RimeLib.IO;
 using System.Diagnostics.CodeAnalysis;
-using fb;
+using Rime.Serialization.Venice;
 using RimeLib.Mesh.Frostbite2_0.Frostbite;
 using System.IO;
 using RimeLib.Extensions;

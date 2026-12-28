@@ -13,7 +13,7 @@ using RimeLib.Frostbite.Core;
 using RimeLib.Frostbite.Db;
 using RimeLib.IO;
 using RimeLib.IO.Conversion;
-using RimeLib.Serialization.Frostbite2013_2.Ebx;
+using RimeLib.Serialization.Frostbite2_0.Ebx;
 using PackageManifest = RimeLib.Content.Frostbite2013_2.Frostbite.PackageManifest;
 
 namespace RimeLib.Content.Frostbite2013_2.Mounting;
@@ -391,7 +391,7 @@ public class EngineMounter : IEngineMounter
 
                 try
                 {
-                    s_Guids[i] = EbxReader.GetPartitionGuid(s_Pending[i].Variant);
+                    s_Guids[i] = EbxFile.ReadPartitionGuid(s_Pending[i].Variant);
                     Interlocked.Increment(ref s_Read);
                     if (s_Hash != null)
                         s_Cache.Add(s_Pending[i].Name, s_Hash, s_Guids[i]!);

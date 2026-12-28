@@ -1,6 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
-using fb;
+using Rime.Serialization.Venice;
 using RimeLib.Frostbite;
 using RimeLib.IO;
 using RimeLib.Shader.Frostbite2_0.Frostbite.Shaders;

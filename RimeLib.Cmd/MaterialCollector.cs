@@ -213,8 +213,8 @@ namespace RimeLib.Cmd
                 return;
             }
 
-            // Only the engine's own types carry fields worth walking; another instance is visited on its own.
-            if ((p_Depth > 0 && p_Value is DataContainerBase) || (s_Type.Namespace != "fb" && s_Type.Namespace?.StartsWith("fb.") != true))
+            // Only the game's own types carry fields worth walking; another instance is visited on its own.
+            if ((p_Depth > 0 && p_Value is DataContainerBase) || s_Type.Namespace?.StartsWith("Rime.Serialization.") != true)
                 return;
 
             foreach (var s_Property in s_Type.GetProperties())

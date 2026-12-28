@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using RimeLib.Frostbite;
+using Venice = Rime.Serialization.Venice;
 
 namespace RimeLib.Serialization.Frostbite2_0;
 
@@ -17,12 +18,12 @@ public class LevelIndexes : ILevelIndexes
 
     public string? GetPartitionIndexKind(DataContainerBase p_PrimaryInstance)
     {
-        return p_PrimaryInstance is fb.MeshVariationDatabase ? "MeshVariationDatabase" : null;
+        return p_PrimaryInstance is Venice.MeshVariationDatabase ? "MeshVariationDatabase" : null;
     }
 
     public IEnumerable<(string Kind, IEnumerable<CtrRefBase> Entries)> GetEmbeddedIndexes(DataContainerBase p_Instance)
     {
-        if (p_Instance is not fb.RegistryContainer s_Registry)
+        if (p_Instance is not Venice.RegistryContainer s_Registry)
             yield break;
 
         yield return ("RegistryContainer.EntityRegistry", s_Registry.EntityRegistry);
@@ -33,7 +34,7 @@ public class LevelIndexes : ILevelIndexes
 
     public IEnumerable<CtrRefBase> GetIndexEntries(DatabasePartitionBase p_Partition)
     {
-        if (p_Partition.PrimaryInstance is not fb.MeshVariationDatabase s_Database)
+        if (p_Partition.PrimaryInstance is not Venice.MeshVariationDatabase s_Database)
             yield break;
 
         // The entries are instances of the same partition, referenced from the database.
@@ -45,7 +46,7 @@ public class LevelIndexes : ILevelIndexes
             if (s_EntryRef.IsNull() || !s_Instances.TryGetValue(s_EntryRef.InstanceId, out var s_Instance))
                 continue;
 
-            if (s_Instance is fb.MeshVariationDatabaseEntry s_Entry && !s_Entry.Mesh.IsNull())
+            if (s_Instance is Venice.MeshVariationDatabaseEntry s_Entry && !s_Entry.Mesh.IsNull())
                 yield return s_Entry.Mesh;
         }
     }

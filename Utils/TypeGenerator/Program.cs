@@ -99,7 +99,7 @@ internal class Program
         });
 #endif
         
-        var s_Game = s_Generator.ParseGame(p_Options.GameName);
+        var s_Game = s_Generator.ParseGame(p_Options.GameName, p_Options.EngineType);
         
         var s_Data = JsonSerializer.Serialize<Game>(s_Game, new  JsonSerializerOptions { WriteIndented = true });
         

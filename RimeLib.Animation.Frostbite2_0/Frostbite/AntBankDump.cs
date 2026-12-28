@@ -7,6 +7,7 @@ using RimeLib.Animation;
 using RimeLib.Content.Mounting;
 using RimeLib.IO;
 using RimeLib.Serialization;
+using Venice = Rime.Serialization.Venice;
 
 namespace Rimelib.Animation.Frostbite2_0.Frostbite
 {
@@ -320,7 +321,7 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
 
             foreach (var s_Instance in p_Partition.Instances)
             {
-                if (s_Instance is not fb.AntAnimationSetAsset s_Set)
+                if (s_Instance is not Venice.AntAnimationSetAsset s_Set)
                     continue;
 
                 string? s_Skeleton = null;

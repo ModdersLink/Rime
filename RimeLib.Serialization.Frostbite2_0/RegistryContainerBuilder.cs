@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using fb;
+using Rime.Serialization.Venice;
 using Newtonsoft.Json;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
@@ -80,7 +80,7 @@ public class RegistryContainerBuilder : IRegistryContainerBuilder
             // nothing activates them unless the registry carries them. Matching on TypeName
             // avoids naming every concrete UI class. LogicPrefabBlueprint has NeedNetworkId
             // false, so the BlueprintRegistry rule above skips it.
-            var s_TypeName = s_DataContainer.TypeName;
+            var s_TypeName = s_DataContainer.GetType().Name;
             var s_IsUiAsset = s_TypeName.StartsWith("UI", StringComparison.Ordinal)
                 && (s_TypeName.EndsWith("Asset", StringComparison.Ordinal) || s_TypeName.EndsWith("CompData", StringComparison.Ordinal));
             if (s_IsUiAsset || s_DataContainer is LogicPrefabBlueprint)
@@ -172,7 +172,7 @@ public class RegistryContainerBuilder : IRegistryContainerBuilder
             if (s_DataContainer is ReferenceObjectData s_RefObject)
             {
                 var s_BlueprintObj = s_RefObject.Blueprint.Get();
-                if ((s_BlueprintObj == null && s_RefObject.TypeName != "ReferenceObjectData") || (s_BlueprintObj != null && s_BlueprintObj.NeedNetworkId && s_BlueprintObj is not LevelData))
+                if ((s_BlueprintObj == null && s_RefObject.GetType().Name != "ReferenceObjectData") || (s_BlueprintObj != null && s_BlueprintObj.NeedNetworkId && s_BlueprintObj is not LevelData))
                 {
                     // ReferenceObjectRegistry
                     var s_Ref = new CtrRef<DataContainer>(p_Partition.PartitionGuid, ((DataContainerId.Guid)s_RefObject.InstanceId).Id);

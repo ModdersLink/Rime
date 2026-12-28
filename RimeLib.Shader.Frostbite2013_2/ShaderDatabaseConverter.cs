@@ -2,9 +2,10 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using fb;
+using Rime.Serialization.Venice;
 using RimeLib.Frostbite;
 using RimeLib.Shader.Frostbite2013_2.Frostbite;
+using Venice = Rime.Serialization.Venice;
 using BaseContainer = RimeLib.Shader.Frostbite2_0.Frostbite.ShaderDatabaseContainer;
 using BaseDatabase = RimeLib.Shader.Frostbite2_0.Frostbite.ShaderDatabase;
 using BaseInfo = RimeLib.Shader.Frostbite2_0.Frostbite.SurfaceShaderInfo;
@@ -225,7 +226,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
             ulong Unlit(BaseSolution p_Solution)
             {
                 var s_Unlit = BaseDatabase.Clone(p_Solution.State);
-                s_Unlit.ObjectLighting = fb.ShaderObjectLighting.ShaderObjectLighting_None;
+                s_Unlit.ObjectLighting = Venice.ShaderObjectLighting.ShaderObjectLighting_None;
                 return s_Unlit.Hash;
             }
 
@@ -233,7 +234,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
             for (var i = 0; i < p_Template.Solutions.Length; i++)
             {
                 if (p_Source?.PixelPermutation != null && p_Pixels.ContainsKey(i) && p_Template.Solutions[i].PixelPermutation != null &&
-                    p_Template.Solutions[i].State.ObjectLighting == fb.ShaderObjectLighting.ShaderObjectLighting_None)
+                    p_Template.Solutions[i].State.ObjectLighting == Venice.ShaderObjectLighting.ShaderObjectLighting_None)
                     s_TranslatedUnlit.TryAdd(Unlit(p_Template.Solutions[i]), i);
             }
 
@@ -242,7 +243,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
                 var s_Own = p_Template.Solutions[i];
                 // The solution whose shaders draw this state: its own, or for an untranslated lightmapped one the
                 // translated one without object lighting.
-                var s_Drawn = !p_Pixels.ContainsKey(i) && s_Own.State.ObjectLighting == fb.ShaderObjectLighting.ShaderObjectLighting_LightMap &&
+                var s_Drawn = !p_Pixels.ContainsKey(i) && s_Own.State.ObjectLighting == Venice.ShaderObjectLighting.ShaderObjectLighting_LightMap &&
                               s_TranslatedUnlit.TryGetValue(Unlit(s_Own), out var s_UnlitIndex)
                     ? s_UnlitIndex
                     : i;

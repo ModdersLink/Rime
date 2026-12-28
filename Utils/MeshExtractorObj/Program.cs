@@ -5,7 +5,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
-using fb;
+using Rime.Serialization.Venice;
 using IceBloc.Export;
 using IceBloc.InternalFormats;
 using RimeLib;
@@ -19,7 +19,7 @@ using RimeLib.Serialization;
 using RimeLib.Shader.Frostbite2_0.Frostbite;
 using RimeLib.Texture;
 using RimeLib.Utils;
-using VertexElementUsage = fb.VertexElementUsage;
+using VertexElementUsage = Rime.Serialization.Venice.VertexElementUsage;
 using RimeLib.Mesh.Frostbite2_0.Frostbite;
 
 namespace EbxExtractor

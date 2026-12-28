@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using fb;
+using Rime.Serialization.Venice;
 using RimeLib.Animation.Frostbite;
 using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;

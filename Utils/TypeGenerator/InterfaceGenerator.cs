@@ -44,6 +44,9 @@ internal static class InterfaceGenerator
             return false;
         }
 
+        if (s_ClassGames.Count > 0)
+            s_Games = s_Games.Where(p_Game => s_ClassGames.Contains(p_Game.Name)).ToList();
+
         var s_Model = new SharedModel(s_Games, p_Options.MinGames);
 
         // Files are only written once every conflict is resolved, so stopping leaves no partial output
@@ -66,13 +69,13 @@ internal static class InterfaceGenerator
 
         if (p_Options.CreateProjects)
         {
-            await ProjectWriter.Write(p_Options.OutputDirectory, "RimeLib.Serialization.Types", "RimeLib.Serialization", s_Types);
+            await ProjectWriter.Write(p_Options.OutputDirectory, "RimeLib.Serialization.Types", s_Types);
 
             foreach (var s_Name in s_ClassGames)
             {
                 var s_Game = s_Games.First(p_Game => p_Game.Name == s_Name);
                 var s_Files = new GameClassGenerator(s_Game, s_Model).Generate();
-                await ProjectWriter.Write(p_Options.OutputDirectory, $"RimeLib.Serialization.{Naming.Clean(s_Name)}", "RimeLib.Serialization.Types", s_Files);
+                await ProjectWriter.Write(p_Options.OutputDirectory, $"RimeLib.Serialization.{Naming.Clean(s_Name)}", s_Files);
                 Console.WriteLine($"Wrote {s_Files.Count} types of {s_Name}.");
             }
         }

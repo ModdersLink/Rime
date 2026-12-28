@@ -8,7 +8,7 @@ namespace RimeLib.Modding;
 
 /// <summary>
 /// The engine-neutral JSON encoding of field values in change entries (R5, settled 2026-12-14). It is the
-/// encoding partition JSON already uses for both engines (property names and order from the <c>fb.*</c> types,
+/// encoding partition JSON already uses for both engines (property names and order from the generated types,
 /// enums as names, GUIDs as strings), with one shared form for references, so an entry recorded on one engine
 /// reads the same way on another and a mod manager needs no engine code to read entries.
 /// </summary>

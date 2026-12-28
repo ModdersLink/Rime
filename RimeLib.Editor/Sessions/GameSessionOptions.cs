@@ -9,7 +9,7 @@ public sealed record GameSessionOptions(string GamePath, EngineType Engine)
     public string? Name { get; init; }
 
     /// <summary>
-    /// The game's binding assembly, <c>RimeLib.Bindings.{Engine}.{Bindings}</c> (e.g. "Warsaw"), whose
+    /// The game's binding assembly, <c>RimeLib.Serialization.{Bindings}</c> (e.g. "Warsaw"), whose
     /// types this session uses on top of the engine's. None when the game has no bindings.
     /// </summary>
     public string? Bindings { get; init; }

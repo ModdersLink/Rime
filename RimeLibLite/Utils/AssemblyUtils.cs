@@ -39,6 +39,12 @@ namespace RimeLib.Utils
             return true;
         }
 
+        /// <summary>
+        /// Loads the assemblies with an engine's support of one kind. An assembly is named after the oldest
+        /// engine it supports and its types name the later ones, so those of older engines are loaded too, and
+        /// <see cref="EngineInterfaceRegistry"/> picks the newest implementation that supports the engine.
+        /// Content, which decides whether a game can be mounted at all, has to be the engine's own.
+        /// </summary>
         public static bool LoadSupportAssembly(AssemblyType p_AssemblyType, EngineType p_Engine)
         {
             var s_BaseAssembly = "RimeLib." + p_AssemblyType;
@@ -46,24 +52,32 @@ namespace RimeLib.Utils
             if (!LoadAssembly(s_BaseAssembly))
                 return false;
 
-            var s_SupportAssembly = s_BaseAssembly + "." + p_Engine;
+            if (p_AssemblyType == AssemblyType.Content)
+                return LoadAssembly($"{s_BaseAssembly}.{p_Engine}");
 
-            return LoadAssembly(s_SupportAssembly);
+            var s_Loaded = false;
+            foreach (var s_Engine in Enum.GetValues<EngineType>())
+            {
+                if (s_Engine <= p_Engine)
+                    s_Loaded |= LoadAssembly($"{s_BaseAssembly}.{s_Engine}");
+            }
+
+            return s_Loaded;
         }
         
-        public static bool LoadBindingAssembly(EngineType p_Engine, string p_GameName)
+        public static bool LoadBindingAssembly(string p_GameName)
         {
-            var s_BindingsAssembly = $"RimeLib.Bindings.{p_Engine}.{p_GameName}";
+            var s_BindingsAssembly = $"RimeLib.Serialization.{p_GameName}";
             return LoadAssembly(s_BindingsAssembly);
         }
 
         /// <summary>
-        /// Loads a game's binding assembly (<c>RimeLib.Bindings.{engine}.{game}</c>) and returns it, so
+        /// Loads the assembly with a game's types (<c>RimeLib.Serialization.{game}</c>) and returns it, so
         /// a game session can build its own type lookup from it.
         /// </summary>
-        public static bool TryLoadBindingAssembly(EngineType p_Engine, string p_GameName, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Assembly? p_Assembly)
+        public static bool TryLoadBindingAssembly(string p_GameName, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Assembly? p_Assembly)
         {
-            var s_Name = $"RimeLib.Bindings.{p_Engine}.{p_GameName}";
+            var s_Name = $"RimeLib.Serialization.{p_GameName}";
             p_Assembly = null;
 
             if (!LoadAssembly(s_Name))

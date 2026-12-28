@@ -1,4 +1,4 @@
-﻿using fb;
+﻿using Rime.Serialization.Venice;
 using RimeLib.IO;
 
 namespace RimeLib.Terrain.Frostbite2_0.Frostbite.Destruction;

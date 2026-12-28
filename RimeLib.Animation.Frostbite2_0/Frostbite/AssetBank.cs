@@ -1,4 +1,4 @@
-﻿using fb;
+﻿using Rime.Serialization.Venice;
 using RimeLib.Animation.EA;
 using RimeLib.Animation.EA.GenericData;
 using RimeLib.Animation.EA.Reflection;
