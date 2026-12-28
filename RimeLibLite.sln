@@ -147,6 +147,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TypeGenerator", "Utils\Type
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RimeLib.Serialization.Frostbite2021_1", "RimeLib.Serialization.Frostbite2021_1\RimeLib.Serialization.Frostbite2021_1.csproj", "{5E8B6BCE-5C8A-4E71-B802-16D48E6FA45B}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RimeLib.Content.Frostbite2021_1", "RimeLib.Content.Frostbite2021_1\RimeLib.Content.Frostbite2021_1.csproj", "{BCF26B23-7D27-46F5-B646-C06D6BF3D4C1}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -879,6 +881,18 @@ Global
 		{5E8B6BCE-5C8A-4E71-B802-16D48E6FA45B}.Release|x64.Build.0 = Release|Any CPU
 		{5E8B6BCE-5C8A-4E71-B802-16D48E6FA45B}.Release|x86.ActiveCfg = Release|Any CPU
 		{5E8B6BCE-5C8A-4E71-B802-16D48E6FA45B}.Release|x86.Build.0 = Release|Any CPU
+		{BCF26B23-7D27-46F5-B646-C06D6BF3D4C1}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{BCF26B23-7D27-46F5-B646-C06D6BF3D4C1}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{BCF26B23-7D27-46F5-B646-C06D6BF3D4C1}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{BCF26B23-7D27-46F5-B646-C06D6BF3D4C1}.Debug|x64.Build.0 = Debug|Any CPU
+		{BCF26B23-7D27-46F5-B646-C06D6BF3D4C1}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{BCF26B23-7D27-46F5-B646-C06D6BF3D4C1}.Debug|x86.Build.0 = Debug|Any CPU
+		{BCF26B23-7D27-46F5-B646-C06D6BF3D4C1}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{BCF26B23-7D27-46F5-B646-C06D6BF3D4C1}.Release|Any CPU.Build.0 = Release|Any CPU
+		{BCF26B23-7D27-46F5-B646-C06D6BF3D4C1}.Release|x64.ActiveCfg = Release|Any CPU
+		{BCF26B23-7D27-46F5-B646-C06D6BF3D4C1}.Release|x64.Build.0 = Release|Any CPU
+		{BCF26B23-7D27-46F5-B646-C06D6BF3D4C1}.Release|x86.ActiveCfg = Release|Any CPU
+		{BCF26B23-7D27-46F5-B646-C06D6BF3D4C1}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
