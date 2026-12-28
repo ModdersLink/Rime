@@ -31,9 +31,9 @@ public class CasBundleManifestBuilder
 
     public int Inline { get; private set; }
 
-    /// <summary>Store patched entries (a cas patch type set: their hash names the patched result, which is in no
-    /// catalog, rebuilt from a base and a delta only in the patch layer) inline, read back whole, so a bundle in a
-    /// base-layer superbundle can use them.</summary>
+    /// <summary>Store patched entries (a cas patch type set, which only the patch layer reads) so that a bundle in a
+    /// base-layer superbundle can use them: as a plain reference if a catalog holds the patched result, or else inline,
+    /// read back whole.</summary>
     public static bool InlinePatched { get; set; }
 
     /// <summary>The zlib level inline data is packed at: 9 (the default) is smallest; 1 is many times faster, for
@@ -65,9 +65,9 @@ public class CasBundleManifestBuilder
     };
 
     /// <summary>
-    /// Opens the catalog entry that holds the payload of an object mounted from a non-cas bundle. The game gives
-    /// content the same hash in both kinds of bundle: that of the payload in the catalog, whole even where a non-cas
-    /// bundle has only a slice of a chunk.
+    /// Opens the catalog entry that holds the payload of an object mounted from a non-cas bundle, or of a patched one. The
+    /// game gives content the same hash in both kinds of bundle: that of the payload in the catalog, whole even where a
+    /// non-cas bundle has only a slice of a chunk.
     /// </summary>
     private bool TryOpenCatalogued(IReadableObject p_Object, [NotNullWhen(true)] out Sha1? p_Hash, [NotNullWhen(true)] out RimeReader? p_Reader)
     {
@@ -77,7 +77,13 @@ public class CasBundleManifestBuilder
             EbxEntry s_Ebx => s_Ebx.Hash,
             ResourceEntry s_Resource => s_Resource.Hash,
             BundleChunkEntry s_Chunk => s_Chunk.Hash,
-            _ => null,
+            _ => Source(p_Object)?.Entry switch
+            {
+                CasBundle.Ebx s_Ebx => s_Ebx.Hash,
+                CasBundle.Resource s_Resource => s_Resource.Hash,
+                CasBundle.Chunk s_Chunk => s_Chunk.Hash,
+                _ => null,
+            },
         };
         return p_Hash is not null && m_Catalogs != null && CanReference?.Invoke(p_Hash) != false && m_Catalogs.TryOpenCatalogEntry(p_Hash, out p_Reader);
     }

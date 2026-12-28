@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using RimeLib.Content.Building;
+using RimeLib.Content.Frostbite;
 using RimeLib.Content.Frostbite2013_2.Building;
 using RimeLib.Content.Frostbite2013_2.Frostbite.Bundles;
 using RimeLib.Content.Frostbite2013_2.Frostbite.Chunks;
@@ -25,6 +26,8 @@ public sealed class Bf4CasBundleTest : IDisposable
 {
     private const uint c_BlockSize = CodecSettings.MaxBlockSize;
     private static readonly GUID s_Id = new("0d439316-d698-f3af-cf2c-efa8dfd16f8b");
+    private static readonly Sha1 s_BaseHash = Sha1.FromData([1]);
+    private static readonly Sha1 s_DeltaHash = Sha1.FromData([2]);
 
     private readonly string m_Path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
     private readonly Catalogs m_Catalogs = new();
@@ -32,7 +35,11 @@ public sealed class Bf4CasBundleTest : IDisposable
     // Three blocks, the last one partial.
     private readonly byte[] m_Data = Noise(2 * CodecSettings.MaxBlockSize + 1000);
 
-    public void Dispose() => File.Delete(m_Path + ".sb");
+    public void Dispose()
+    {
+        CasBundleManifestBuilder.InlinePatched = false;
+        File.Delete(m_Path + ".sb");
+    }
 
     [Theory]
     [InlineData(2 * c_BlockSize, 2)]
@@ -105,6 +112,67 @@ public sealed class Bf4CasBundleTest : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void PatchedEntry_IsCopiedWithItsPatch(int p_PatchType)
+    {
+        m_Catalogs.Add(Pack(m_Data));
+
+        var s_Bundle = BuildPatched(p_PatchType);
+
+        IPatchableEntry[] s_Entries = [s_Bundle.EbxEntries.Single(), s_Bundle.ResourceEntries.Single(), s_Bundle.ChunkEntries!.Single()];
+        Assert.All(s_Entries, p_Entry =>
+        {
+            Assert.Equal(p_PatchType, p_Entry.CasPatchType);
+            Assert.Equal(s_BaseHash, p_Entry.BaseHash);
+            Assert.Equal(s_DeltaHash, p_Entry.DeltaHash);
+        });
+    }
+
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(2, true)]
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    public void InlinePatched_RefersToTheResultIfACatalogHasIt(int p_PatchType, bool p_Catalogued)
+    {
+        var s_Stored = Pack(m_Data);
+        if (p_Catalogued)
+            m_Catalogs.Add(s_Stored);
+        CasBundleManifestBuilder.InlinePatched = true;
+
+        var s_Bundle = BuildPatched(p_PatchType);
+
+        var s_Ebx = s_Bundle.EbxEntries.Single();
+        var s_Resource = s_Bundle.ResourceEntries.Single();
+        var s_Chunk = s_Bundle.ChunkEntries!.Single();
+        Assert.All(new IPatchableEntry[] { s_Ebx, s_Resource, s_Chunk }, p_Entry =>
+        {
+            Assert.Null(p_Entry.CasPatchType);
+            Assert.Null(p_Entry.BaseHash);
+            Assert.Null(p_Entry.DeltaIndex);
+            Assert.Null(p_Entry.DeltaHash);
+        });
+        Assert.All(new[] { (s_Ebx.Hash, s_Ebx.Size, s_Ebx.InlineData), (s_Resource.Hash, s_Resource.Size, s_Resource.InlineData), (s_Chunk.Hash, s_Chunk.Size, s_Chunk.InlineData) }, p_Entry =>
+        {
+            if (p_Catalogued)
+            {
+                Assert.Null(p_Entry.InlineData);
+                Assert.Equal(Sha1.FromData(s_Stored), p_Entry.Hash);
+                Assert.Equal(s_Stored.Length, p_Entry.Size);
+            }
+            else
+            {
+                Assert.Equal(m_Data, Unpack(p_Entry.InlineData!));
+                Assert.Equal(Sha1.FromData(p_Entry.InlineData!), p_Entry.Hash);
+            }
+        });
+        Assert.Equal(m_Data.Length, s_Ebx.OriginalSize);
+        Assert.Equal(m_Data.Length, s_Resource.OriginalSize);
+        Assert.Equal((uint)m_Data.Length, s_Chunk.LogicalSize);
+    }
+
     private static void AssertWholeRange(CasBundle.Chunk p_Chunk)
     {
         Assert.Equal(0u, p_Chunk.RangeStart);
@@ -120,6 +188,22 @@ public sealed class Bf4CasBundleTest : IDisposable
         var s_Builder = BundleBuilder.Create("win32/test");
         p_Add(s_Builder);
         return new CasBundleManifestBuilder(s_Builder.Build(), m_Catalogs).GetBundle();
+    }
+
+    /// <summary>A bundle with an entry of each kind as mounted from a cas bundle of the patch, named by the hash of the patched result.</summary>
+    private CasBundle BuildPatched(int p_PatchType)
+    {
+        var s_Stored = Pack(m_Data);
+        var s_Hash = Sha1.FromData(s_Stored);
+        InlineReadable Readable(IPatchableEntry p_Entry) => new(s_Stored, s_Hash, true, p_Entry);
+
+        var s_Ebx = new CasBundle.Ebx { Hash = s_Hash, CasPatchType = p_PatchType, BaseHash = s_BaseHash, DeltaHash = s_DeltaHash };
+        var s_Resource = new CasBundle.Resource { Hash = s_Hash, CasPatchType = p_PatchType, BaseHash = s_BaseHash, DeltaHash = s_DeltaHash };
+        var s_Chunk = new CasBundle.Chunk { Id = s_Id, Hash = s_Hash, CasPatchType = p_PatchType, BaseHash = s_BaseHash, DeltaHash = s_DeltaHash };
+        return Build(p_B => p_B
+            .WithPartition("a", new ObjectVariant(Readable(s_Ebx), "win32/test", "win32/test"))
+            .WithResource("a", new ResourceVariant(Readable(s_Resource), ResourceType.DxTexture, [], 1ul, "win32/test", "win32/test"))
+            .WithChunk(s_Id, new ChunkVariant(Readable(s_Chunk), 0, (uint)m_Data.Length, Meta(null), "win32/test", "win32/test")));
     }
 
     /// <summary>A chunk as mounted from a non-cas bundle, which names it by the hash of the whole stored chunk.</summary>
