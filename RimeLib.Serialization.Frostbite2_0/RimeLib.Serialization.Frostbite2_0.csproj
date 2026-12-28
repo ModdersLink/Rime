@@ -18,9 +18,4 @@
     <ProjectReference Include="..\RimeLibLite\RimeLibLite.csproj" />
   </ItemGroup>
 
-  <ItemGroup>
-    <!-- Replaced by the generated classes, deleted in the next commit -->
-    <Compile Remove="fb/**" />
-  </ItemGroup>
-
 </Project>
