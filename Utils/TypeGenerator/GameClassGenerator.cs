@@ -81,6 +81,14 @@ internal sealed class GameClassGenerator(GameModel p_Game, SharedModel p_Shared)
         p_Builder.AppendLine($"public class {s_Identifier} :\n\t{s_Bases}");
         p_Builder.AppendLine("{");
 
+        // Names the type in a partition's JSON
+        if (s_Base == null && !GameModel.IsValueType(p_Class))
+        {
+            p_Builder.AppendLine("\t[global::Newtonsoft.Json.JsonProperty(\"$type\", Order = -2)]");
+            p_Builder.AppendLine("\tpublic string JsonTypeName => GetType().Name;");
+            p_Builder.AppendLine();
+        }
+
         foreach (var s_Field in p_Class.Fields)
         {
             p_Builder.AppendLine($"\t[Attr::ContainerField(0x{s_Field.Offset:x}, {Literal(s_Field.Name)}){(s_Field.NameHash != 0 ? $", Attr::NameHash(0x{s_Field.NameHash:x8})" : string.Empty)}]");

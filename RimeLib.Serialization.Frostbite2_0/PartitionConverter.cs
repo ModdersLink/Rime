@@ -24,6 +24,11 @@ public class PartitionConverter : IPartitionConverter
         return s_Reader.ParsePartition(p_Name, p_Object);
     }
 
+    public DatabasePartitionBase FromJsonStream(TextReader p_JsonReader, IContainerTypeResolver p_Types)
+    {
+        return DatabasePartition.FromJsonStream(p_JsonReader, p_Types);
+    }
+
     public DatabasePartitionBase FromJsonString(string p_JsonString)
     {
         return DatabasePartition.FromJsonString(p_JsonString);
