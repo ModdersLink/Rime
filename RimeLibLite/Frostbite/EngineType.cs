@@ -30,6 +30,7 @@
 		/// Battlefield 4
 		/// Battlefield Hardline
 		/// Need for Speed: Rivals
+		/// Plants vs. Zombies: Garden Warfare
 		/// </summary>
 		Frostbite2013_2,
 
