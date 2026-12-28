@@ -19,9 +19,9 @@ using RimeLib.Serialization;
 using RimeLib.Shader.Frostbite2_0.Frostbite;
 using RimeLib.Texture;
 using RimeLib.Utils;
-using VertexElementUsage = Rime.Serialization.Types.Frostbite2_0.VertexElementUsage;
+using VertexElementUsage = Rime.Serialization.Frostbite2_0.VertexElementUsage;
 using RimeLib.Mesh.Frostbite2_0.Frostbite;
-using ShaderRenderPath = Rime.Serialization.Types.Frostbite2_0.ShaderRenderPath;
+using ShaderRenderPath = Rime.Serialization.Frostbite2_0.ShaderRenderPath;
 
 namespace EbxExtractor
 {

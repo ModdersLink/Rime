@@ -4,7 +4,7 @@ using System;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using Rime.Serialization.Types;
-using ShaderConstantFunction = Rime.Serialization.Types.Frostbite2_0.ShaderConstantFunction;
+using ShaderConstantFunction = Rime.Serialization.Frostbite2_0.ShaderConstantFunction;
 
 namespace RimeLib.Shader.Frostbite2_0.Frostbite.Functions;
 

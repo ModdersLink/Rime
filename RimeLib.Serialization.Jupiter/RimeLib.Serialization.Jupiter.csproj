@@ -1,9 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-
-  <Import Project="..\RimeLib.Serialization.Types\GeneratedTypes.props" />
-
-  <ItemGroup>
-    <ProjectReference Include="..\RimeLib.Serialization.Types\RimeLib.Serialization.Types.csproj" />
-  </ItemGroup>
-
-</Project>

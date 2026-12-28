@@ -24,8 +24,8 @@ using MeshSubsetCategory = RimeLib.Mesh.Frostbite2_0.Frostbite.MeshSubsetCategor
 using SharpGLTF.Transforms;
 using System.Text;
 using RimeLib.Mesh.Frostbite2_0.Frostbite;
-using PrimitiveType = Rime.Serialization.Types.Frostbite2_0.PrimitiveType;
-using VertexElementUsage = Rime.Serialization.Types.Frostbite2_0.VertexElementUsage;
+using PrimitiveType = Rime.Serialization.Frostbite2_0.PrimitiveType;
+using VertexElementUsage = Rime.Serialization.Frostbite2_0.VertexElementUsage;
 
 namespace MeshExtractor
 {

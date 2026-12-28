@@ -1,5 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <Import Project="..\RimeLib.Serialization.Types\GeneratedTypes.props" />
+
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <LangVersion>default</LangVersion>
@@ -9,6 +11,9 @@
 	<AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
     <Platforms>AnyCPU</Platforms>
     <Configurations>Release;Debug</Configurations>
+    <!-- The engine's own code; what is generated comes with the import, and each game is a project of its own -->
+    <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Generated/**;Games/**</DefaultItemExcludes>
   </PropertyGroup>
 
 

@@ -16,8 +16,8 @@ using Permutation = RimeLib.Shader.Frostbite2_0.Frostbite.Shaders.ShaderPermutat
 using ShaderConstant = RimeLib.Shader.Frostbite2_0.Frostbite.ShaderConstant;
 using ConstantFunctions = RimeLib.Shader.Frostbite2_0.Frostbite.Functions.ShaderConstantFunctionData;
 using TextureFunctions = RimeLib.Shader.Frostbite2_0.Frostbite.Functions.ShaderTextureFunctionData;
-using ShaderConstantFunction = Rime.Serialization.Types.Frostbite2_0.ShaderConstantFunction;
-using SurfaceShaderType = Rime.Serialization.Types.Frostbite2_0.SurfaceShaderType;
+using ShaderConstantFunction = Rime.Serialization.Frostbite2_0.ShaderConstantFunction;
+using SurfaceShaderType = Rime.Serialization.Frostbite2_0.SurfaceShaderType;
 
 namespace RimeLib.Shader.Frostbite2013_2;
 

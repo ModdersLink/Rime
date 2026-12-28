@@ -147,15 +147,15 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TypeGenerator", "Utils\Type
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RimeLib.Serialization.Types", "RimeLib.Serialization.Types\RimeLib.Serialization.Types.csproj", "{470E8DEA-4628-4B36-8062-D9EE38F68B16}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RimeLib.Serialization.Venice", "RimeLib.Serialization.Venice\RimeLib.Serialization.Venice.csproj", "{ACE2BFBF-7DAB-43B5-A39B-21D0110CA031}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RimeLib.Serialization.Venice", "RimeLib.Serialization.Frostbite2_0\Games\Venice\RimeLib.Serialization.Venice.csproj", "{ACE2BFBF-7DAB-43B5-A39B-21D0110CA031}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RimeLib.Serialization.Warsaw", "RimeLib.Serialization.Warsaw\RimeLib.Serialization.Warsaw.csproj", "{AAE368A5-2CB9-4FFB-9A74-9BBD214A8B01}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RimeLib.Serialization.Warsaw", "RimeLib.Serialization.Frostbite2013_2\Games\Warsaw\RimeLib.Serialization.Warsaw.csproj", "{AAE368A5-2CB9-4FFB-9A74-9BBD214A8B01}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RimeLib.Serialization.Havana", "RimeLib.Serialization.Havana\RimeLib.Serialization.Havana.csproj", "{50B7B33C-2133-47C9-AB24-D2D2C64A00A5}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RimeLib.Serialization.Havana", "RimeLib.Serialization.Frostbite2013_2\Games\Havana\RimeLib.Serialization.Havana.csproj", "{50B7B33C-2133-47C9-AB24-D2D2C64A00A5}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RimeLib.Serialization.Jupiter", "RimeLib.Serialization.Jupiter\RimeLib.Serialization.Jupiter.csproj", "{4A737409-A8FF-42A3-852D-7A07CADE3D15}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RimeLib.Serialization.Jupiter", "RimeLib.Serialization.Frostbite2013_2\Games\Jupiter\RimeLib.Serialization.Jupiter.csproj", "{4A737409-A8FF-42A3-852D-7A07CADE3D15}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RimeLib.Serialization.PVZGW1", "RimeLib.Serialization.PVZGW1\RimeLib.Serialization.PVZGW1.csproj", "{5AF5DB72-D6FE-4E74-9C13-5A877031AC5C}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RimeLib.Serialization.PVZGW1", "RimeLib.Serialization.Frostbite2013_2\Games\PVZGW1\RimeLib.Serialization.PVZGW1.csproj", "{5AF5DB72-D6FE-4E74-9C13-5A877031AC5C}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution

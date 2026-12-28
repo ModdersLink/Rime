@@ -2,7 +2,7 @@
 using System.Collections.Generic;
 using Rime.Serialization.Types;
 using RimeLib.Mesh.Frostbite2_0.Frostbite;
-using ShaderProgram = Rime.Serialization.Types.Frostbite2_0.ShaderProgram;
+using ShaderProgram = Rime.Serialization.Frostbite2_0.ShaderProgram;
 
 namespace RimeLib.Shader.Frostbite2_0.Frostbite;
 

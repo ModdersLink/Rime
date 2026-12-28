@@ -13,8 +13,8 @@ using SharpGLTF.Schema2;
 using SharpGLTF.Transforms;
 using System.Runtime.InteropServices;
 using RimeLib.Mesh.Frostbite2013_2.Frostbite;
-using PrimitiveType = Rime.Serialization.Types.Frostbite2013_2.PrimitiveType;
-using VertexElementUsage = Rime.Serialization.Types.Frostbite2013_2.VertexElementUsage;
+using PrimitiveType = Rime.Serialization.Frostbite2013_2.PrimitiveType;
+using VertexElementUsage = Rime.Serialization.Frostbite2013_2.VertexElementUsage;
 
 namespace RimeLib.Mesh.Frostbite2013_2
 {

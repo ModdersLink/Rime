@@ -3,7 +3,7 @@ using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.IO;
 using Rime.Serialization.Types;
-using PrimitiveType = Rime.Serialization.Types.Frostbite2013_2.PrimitiveType;
+using PrimitiveType = Rime.Serialization.Frostbite2013_2.PrimitiveType;
 
 namespace RimeLib.Mesh.Frostbite2013_2.Frostbite;
 

@@ -27,7 +27,7 @@
     not exist: one left from another branch breaks mounting.
   -->
   <ItemGroup>
-    <ProjectReference Include="..\..\RimeLib.*.Frostbite*\*.csproj;..\..\RimeLib.Serialization.*\*.csproj">
+    <ProjectReference Include="..\..\RimeLib.*.Frostbite*\*.csproj;..\..\RimeLib.Serialization.Frostbite*\Games\*\*.csproj">
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
     </ProjectReference>
   </ItemGroup>
@@ -35,7 +35,10 @@
   <Target Name="RemoveOrphanedEngineAssemblies" AfterTargets="Build">
     <ItemGroup>
       <_EngineAssembly Include="$(OutDir)RimeLib.*.dll" />
-      <_OrphanedEngineAssembly Include="@(_EngineAssembly)" Condition="!Exists('$(SolutionDir)%(Filename)/%(Filename).csproj')" />
+      <_GameProject Include="$(SolutionDir)RimeLib.Serialization.Frostbite*/Games/*/*.csproj" />
+      <_OrphanedEngineName Include="@(_EngineAssembly->'%(Filename)')" />
+      <_OrphanedEngineName Remove="@(_GameProject->'%(Filename)')" />
+      <_OrphanedEngineAssembly Include="@(_OrphanedEngineName->'$(OutDir)%(Identity).dll')" Condition="!Exists('$(SolutionDir)%(Identity)/%(Identity).csproj')" />
     </ItemGroup>
     <Delete Files="@(_OrphanedEngineAssembly);@(_OrphanedEngineAssembly->'%(RootDir)%(Directory)%(Filename).pdb');@(_OrphanedEngineAssembly->'%(RootDir)%(Directory)%(Filename).deps.json')" />
     <Message Importance="high" Condition="'@(_OrphanedEngineAssembly)' != ''" Text="Removed engine assemblies without a project: @(_OrphanedEngineAssembly->'%(Filename)', ', ')" />

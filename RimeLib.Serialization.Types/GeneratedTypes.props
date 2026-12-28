@@ -2,8 +2,9 @@
 
   <!--
     Shared by the projects whose code TypeGenerator makes from the type dumps in External/GameTypes:
-    RimeLib.Serialization.Types (the interfaces all games share) and one project per game. The code goes to each
-    project's Generated folder, which isn't in the repository.
+    RimeLib.Serialization.Types (what all games share), the engines' projects (enums whose values are the engine's)
+    and one project per game, in the Games folder of its engine. The code goes to each project's Generated folder,
+    which isn't in the repository.
   -->
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
@@ -25,7 +26,7 @@
     </ItemGroup>
   </Target>
 
-  <!-- Only RimeLib.Serialization.Types generates, for all of them: the games reference it, so it builds first. -->
+  <!-- Only RimeLib.Serialization.Types generates, for all of them: the others reference it, so it builds first. -->
   <Target Name="GenerateTypes" />
 
 </Project>

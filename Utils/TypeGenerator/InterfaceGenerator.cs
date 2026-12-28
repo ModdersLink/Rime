@@ -63,6 +63,7 @@ internal static class InterfaceGenerator
         }
 
         var s_Types = new GeneratedFiles();
+        var s_EngineTypes = s_Engines.Values.OfType<string>().Distinct().ToDictionary(p_Engine => p_Engine, _ => new GeneratedFiles());
 
         foreach (var s_Class in s_Model.Classes)
             s_Types.Add(s_Class.Name, s_Class.InterfaceName, WriteInterface(s_Model, s_Class));
@@ -76,20 +77,21 @@ internal static class InterfaceGenerator
 
             // Resources store an engine's values, so where games differ the enum also comes per engine
             foreach (var s_Engine in s_Enum.Sources.Where(p_Source => s_Engines.GetValueOrDefault(p_Source.Game.Name) != null).GroupBy(p_Source => s_Engines[p_Source.Game.Name]!))
-            {
-                s_Types.Add(s_Enum.Name, $"{s_Engine.Key}.{Naming.Clean(s_Enum.Name)}", WriteEnum(s_Enum.Name, s_Engine.ToList(), s_Engine.Key));
-            }
+                s_EngineTypes[s_Engine.Key].Add(s_Enum.Name, Naming.Clean(s_Enum.Name), WriteEnum(s_Enum.Name, s_Engine.ToList(), s_Engine.Key));
         }
 
         if (p_Options.CreateProjects)
         {
             await ProjectWriter.Write(p_Options.OutputDirectory, "RimeLib.Serialization.Types", s_Types);
 
+            foreach (var (s_Engine, s_Files) in s_EngineTypes)
+                await ProjectWriter.Write(p_Options.OutputDirectory, $"RimeLib.Serialization.{s_Engine}", s_Files);
+
             foreach (var s_Name in s_ClassGames)
             {
                 var s_Game = s_Games.First(p_Game => p_Game.Name == s_Name);
                 var s_Files = new GameClassGenerator(s_Game, s_Model).Generate();
-                await ProjectWriter.Write(p_Options.OutputDirectory, $"RimeLib.Serialization.{Naming.Clean(s_Name)}", s_Files);
+                await ProjectWriter.Write(p_Options.OutputDirectory, s_Engines[s_Name] is { } s_Engine ? $"RimeLib.Serialization.{s_Engine}/Games/{Naming.Clean(s_Name)}" : $"RimeLib.Serialization.{Naming.Clean(s_Name)}", s_Files);
                 Console.WriteLine($"Wrote {s_Files.Count} types of {s_Name}.");
             }
         }
@@ -293,7 +295,7 @@ internal static class InterfaceGenerator
             s_Members.RemoveAll(p_Member => s_Disputed.Contains(p_Member.Name.ToLowerInvariant()));
 
         var s_Builder = new StringBuilder();
-        GeneratedFiles.AppendHeader(s_Builder, p_Engine == null ? c_TypesNamespace : $"{c_TypesNamespace}.{p_Engine}");
+        GeneratedFiles.AppendHeader(s_Builder, p_Engine == null ? c_TypesNamespace : $"Rime.Serialization.{p_Engine}");
         s_Builder.AppendLine("/// <summary>");
         s_Builder.AppendLine($"/// {Naming.Xml(p_Name)}, declared in {Naming.JoinGames(s_EnumGames)}.");
         s_Builder.AppendLine($"/// {(s_SameValues ? p_Engine == null ? "The values are the same in every game that has them." : $"The values {p_Engine} has.{(s_Disputed.Count > 0 ? " Left out are names its games have different values for." : "")}" : "General enum: its values are not any game's values, each game's enum maps to it by member name.")}");

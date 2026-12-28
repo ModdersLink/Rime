@@ -10,7 +10,7 @@ using RimeLib.Serialization;
 using RimeLib.Shader.Frostbite2_0.Frostbite.Functions;
 using RimeLib.Shader.Frostbite2_0.Frostbite.Shaders;
 using RimeLib.Shader.Frostbite2_0.Frostbite.Solutions;
-using ShaderRenderPath = Rime.Serialization.Types.Frostbite2_0.ShaderRenderPath;
+using ShaderRenderPath = Rime.Serialization.Frostbite2_0.ShaderRenderPath;
 
 namespace RimeLib.Shader.Frostbite2_0.Frostbite;
 

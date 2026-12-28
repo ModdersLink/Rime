@@ -26,9 +26,8 @@ public class SharedTypesTest
     [Theory, MemberData(nameof(Games))]
     public void EnumsWithValues_HaveTheGamesValues(string p_Game, EngineType p_Engine)
     {
-        var s_Shared = typeof(IAsset).Assembly.GetTypes().Where(p_Type => p_Type.IsEnum).ToList();
-        var s_PerEngine = s_Shared.Where(p_Type => p_Type.Namespace == $"Rime.Serialization.Types.{p_Engine}").ToList();
-        var s_Common = s_Shared.Where(p_Type => p_Type.Namespace == "Rime.Serialization.Types" && s_Shared.All(p_Other => p_Other == p_Type || p_Other.Name != p_Type.Name)).ToList();
+        var s_PerEngine = Game(p_Engine.ToString()).GetTypes().Where(p_Type => p_Type.IsEnum && p_Type.Namespace == $"Rime.Serialization.{p_Engine}").ToList();
+        var s_Common = typeof(IAsset).Assembly.GetTypes().Where(p_Type => p_Type.IsEnum && s_PerEngine.All(p_Own => p_Own.Name != p_Type.Name)).ToList();
         Assert.NotEmpty(s_PerEngine);
 
         var s_Checked = 0;

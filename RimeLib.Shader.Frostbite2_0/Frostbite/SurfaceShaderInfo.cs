@@ -6,8 +6,8 @@ using Rime.Serialization.Types;
 using RimeLib.Frostbite;
 using RimeLib.IO;
 using RimeLib.Shader.Frostbite2_0.Frostbite.Solutions;
-using SurfaceShaderType = Rime.Serialization.Types.Frostbite2_0.SurfaceShaderType;
-using VertexElementUsage = Rime.Serialization.Types.Frostbite2_0.VertexElementUsage;
+using SurfaceShaderType = Rime.Serialization.Frostbite2_0.SurfaceShaderType;
+using VertexElementUsage = Rime.Serialization.Frostbite2_0.VertexElementUsage;
 
 namespace RimeLib.Shader.Frostbite2_0.Frostbite;
 

@@ -6,7 +6,7 @@ using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.IO;
 using RimeLib.IO.Conversion;
-using ShaderRenderPath = Rime.Serialization.Types.Frostbite2_0.ShaderRenderPath;
+using ShaderRenderPath = Rime.Serialization.Frostbite2_0.ShaderRenderPath;
 
 namespace RimeLib.Shader.Frostbite2_0.Frostbite;
 

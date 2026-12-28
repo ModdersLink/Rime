@@ -9,7 +9,7 @@ using RimeLib.Extensions;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.IO;
-using VertexElementUsage = Rime.Serialization.Types.Frostbite2013_2.VertexElementUsage;
+using VertexElementUsage = Rime.Serialization.Frostbite2013_2.VertexElementUsage;
 
 namespace RimeLib.Mesh.Frostbite2013_2.Frostbite;
 

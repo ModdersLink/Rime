@@ -6,7 +6,7 @@ using RimeLib.Animation.Frostbite;
 using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
-using AntPackagingType = Rime.Serialization.Types.Frostbite2_0.AntPackagingType;
+using AntPackagingType = Rime.Serialization.Frostbite2_0.AntPackagingType;
 
 namespace RimeLib.Animation.Frostbite2_0;
 

@@ -15,7 +15,7 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 using System.Threading.Tasks;
-using AntPackagingType = Rime.Serialization.Types.Frostbite2_0.AntPackagingType;
+using AntPackagingType = Rime.Serialization.Frostbite2_0.AntPackagingType;
 
 namespace Rimelib.Animation.Frostbite2_0.Frostbite
 {

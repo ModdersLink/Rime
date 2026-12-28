@@ -7,9 +7,9 @@ using System.IO;
 using RimeLib.Extensions;
 using System.Collections.Generic;
 using RimeLib.Shader.Frostbite2_0.Frostbite.Rendering;
-using ShaderInstancingMethod = Rime.Serialization.Types.Frostbite2_0.ShaderInstancingMethod;
-using ShaderRenderMode = Rime.Serialization.Types.Frostbite2_0.ShaderRenderMode;
-using SurfaceShaderType = Rime.Serialization.Types.Frostbite2_0.SurfaceShaderType;
+using ShaderInstancingMethod = Rime.Serialization.Frostbite2_0.ShaderInstancingMethod;
+using ShaderRenderMode = Rime.Serialization.Frostbite2_0.ShaderRenderMode;
+using SurfaceShaderType = Rime.Serialization.Frostbite2_0.SurfaceShaderType;
 
 namespace RimeLib.Shader.Frostbite2_0.Frostbite.Solutions;
 
