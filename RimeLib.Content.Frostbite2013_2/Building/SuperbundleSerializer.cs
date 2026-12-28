@@ -98,6 +98,9 @@ namespace RimeLib.Content.Frostbite2013_2.Building
 
         private void SerializeBundle(string p_Path, BundleDescriptor p_Descriptor, RimeWriter p_SbWriter)
         {
+            // The builder aligns the entries' bytes in the file, which aligns them in a bundle that starts on a boundary too.
+            p_SbWriter.Align(16);
+
             var s_BundleInfo = new BundleInfo
             {
                 Id = p_Path,
