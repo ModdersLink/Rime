@@ -285,8 +285,8 @@ public class EbxReader : IDisposable
                     
 
                 m_InstanceIds.Add(s_InstanceId);
-                // set primary instance
-                if (s_ContainerIdx == 0)
+                // The first instance is the primary one; its range can hold more of the same type.
+                if (m_InstanceIds.Count == 1)
                 {
                     m_Partition.PrimaryInstanceGuid = s_InstanceId switch
                     {
