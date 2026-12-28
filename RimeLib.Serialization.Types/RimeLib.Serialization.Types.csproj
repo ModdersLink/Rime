@@ -3,13 +3,14 @@
   <Import Project="GeneratedTypes.props" />
 
   <PropertyGroup>
-    <!-- The games that get classes, and that the interfaces cover. -->
-    <GeneratedGames>Venice,Warsaw,Havana,Jupiter,PVZGW1</GeneratedGames>
+    <!-- The games that get classes, and that the interfaces cover, each with its engine. -->
+    <GeneratedGames>Venice:Frostbite2_0,Warsaw:Frostbite2013_2,Havana:Frostbite2013_2,Jupiter:Frostbite2013_2,PVZGW1:Frostbite2013_2</GeneratedGames>
     <GameTypesDirectory>$(MSBuildThisFileDirectory)../External/GameTypes</GameTypesDirectory>
     <GeneratedTypesStamp>$(MSBuildThisFileDirectory)Generated/.stamp</GeneratedTypesStamp>
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="Structs.cs" />
     <ProjectReference Include="..\RimeLib.Serialization\RimeLib.Serialization.csproj" />
     <ProjectReference Include="..\Utils\TypeGenerator\TypeGenerator.csproj" ReferenceOutputAssembly="false" OutputItemType="TypeGeneratorAssembly" />
     <GameTypes Include="$(GameTypesDirectory)/*.json" />
@@ -17,7 +18,7 @@
 
   <Target Name="GenerateTypes" DependsOnTargets="ResolveProjectReferences"
           Inputs="@(GameTypes);@(TypeGeneratorAssembly);$(MSBuildThisFileFullPath)" Outputs="$(GeneratedTypesStamp)">
-    <Exec Command="&quot;$(DOTNET_HOST_PATH)&quot; &quot;@(TypeGeneratorAssembly)&quot; createInterfaces &quot;$(GameTypesDirectory)&quot; -o &quot;$(MSBuildThisFileDirectory)..&quot; -c -u -q -g $(GeneratedGames)" StandardOutputImportance="low" />
+    <Exec Command="&quot;$(DOTNET_HOST_PATH)&quot; &quot;@(TypeGeneratorAssembly)&quot; createInterfaces &quot;$(GameTypesDirectory)&quot; -o &quot;$(MSBuildThisFileDirectory)..&quot; -c -u -q -m 1 -g $(GeneratedGames)" StandardOutputImportance="low" />
     <Touch Files="$(GeneratedTypesStamp)" AlwaysCreate="true" />
   </Target>
 

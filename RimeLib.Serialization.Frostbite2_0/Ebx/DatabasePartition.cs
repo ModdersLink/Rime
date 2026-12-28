@@ -48,20 +48,6 @@ public class DatabasePartition : DatabasePartitionBase
         s_Serializer.Serialize(p_Writer, this);
     }
 
-    public static DatabasePartition FromJsonString(string p_Json)
-    {
-        using var s_Reader = new StringReader(p_Json);
-        return FromJsonStream(s_Reader);
-    }
-
-    public static DatabasePartition FromJsonFile(string p_FilePath)
-    {
-        using var s_Reader = File.OpenText(p_FilePath);
-        return FromJsonStream(s_Reader);
-    }
-
-    public static DatabasePartition FromJsonStream(TextReader p_Reader) => FromJsonStream(p_Reader, ContainerTypeResolverFactory.Default);
-
     /// <summary>Reads a partition from JSON, finding types through one game's resolver.</summary>
     public static DatabasePartition FromJsonStream(TextReader p_Reader, IContainerTypeResolver p_Types)
     {

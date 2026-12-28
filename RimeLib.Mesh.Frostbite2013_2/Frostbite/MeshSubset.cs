@@ -2,8 +2,8 @@ using System.Diagnostics.CodeAnalysis;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.IO;
-using Rime.Serialization.Warsaw;
-using Warsaw = Rime.Serialization.Warsaw;
+using Rime.Serialization.Types;
+using PrimitiveType = Rime.Serialization.Types.Frostbite2013_2.PrimitiveType;
 
 namespace RimeLib.Mesh.Frostbite2013_2.Frostbite;
 

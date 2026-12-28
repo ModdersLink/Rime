@@ -22,12 +22,12 @@
   </ItemGroup>
 
   <!--
-    The engine assemblies are loaded from the output directory at runtime, not referenced, so the
-    REPL builds every engine project with itself and removes engine assemblies whose project does
+    The assemblies of engines and games are loaded from the output directory at runtime, not referenced,
+    so the REPL builds all their projects with itself and removes engine assemblies whose project does
     not exist: one left from another branch breaks mounting.
   -->
   <ItemGroup>
-    <ProjectReference Include="..\..\RimeLib.*.Frostbite*\*.csproj">
+    <ProjectReference Include="..\..\RimeLib.*.Frostbite*\*.csproj;..\..\RimeLib.Serialization.*\*.csproj">
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
     </ProjectReference>
   </ItemGroup>

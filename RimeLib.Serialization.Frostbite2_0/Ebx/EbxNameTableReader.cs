@@ -4,7 +4,7 @@ using System.IO;
 using System.Text;
 using RimeLib.Frostbite;
 using RimeLib.IO;
-using Venice = Rime.Serialization.Venice;
+using Rime.Serialization.Types;
 
 namespace RimeLib.Serialization.Frostbite2_0.Ebx;
 
@@ -57,7 +57,7 @@ public class EbxNameTableReader : IEbxNameTable
 
     public IEnumerable<(uint Hash, string Name)> GetNamedHashes(DataContainerBase p_Instance)
     {
-        if (p_Instance is Venice.ObjectVariation s_Variation)
+        if (p_Instance is IObjectVariation s_Variation)
             yield return (s_Variation.NameHash, s_Variation.Name);
     }
 

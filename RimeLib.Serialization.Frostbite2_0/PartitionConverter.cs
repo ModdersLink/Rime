@@ -8,7 +8,7 @@ namespace RimeLib.Serialization.Frostbite2_0;
 public class PartitionConverter : IPartitionConverter
 {
     /// <summary>The types used when the caller names none.</summary>
-    protected virtual IContainerTypeResolver DefaultTypes => ContainerTypeResolverFactory.Default;
+    protected virtual IContainerTypeResolver DefaultTypes => GameTypes.Default(EngineType.Frostbite2_0);
 
     public virtual EngineType[] GetSupportedEngines() => [EngineType.Frostbite2_0];
 

@@ -1,9 +1,8 @@
 using System.Diagnostics.CodeAnalysis;
-using Rime.Serialization.Warsaw;
+using Rime.Serialization.Types;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.IO;
-using Warsaw = Rime.Serialization.Warsaw;
 
 namespace RimeLib.Mesh.Frostbite2013_2.Frostbite;
 

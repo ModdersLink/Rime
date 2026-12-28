@@ -1,6 +1,6 @@
 ﻿using System.Collections.Generic;
 ﻿
-using Rime.Serialization.Venice;
+using Rime.Serialization.Types;
 using RimeLib.IO;
 using System;
 using System.Diagnostics.CodeAnalysis;

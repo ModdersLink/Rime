@@ -11,7 +11,7 @@ internal class CreateInterfacesOptions : CommonOptions
     [Option('c', "createProjects", HelpText = "Write the interfaces and classes into the Generated folder of their project (RimeLib.Serialization.Types, RimeLib.Serialization.<game>) below the output directory, which should be the repository root.")]
     public bool CreateProjects { get; set; }
 
-    [Option('g', "games", Separator = ',', HelpText = "Games to also create classes for, in a project each; the interfaces then cover only these. Needs --createProjects.")]
+    [Option('g', "games", Separator = ',', HelpText = "Games to also create classes for, in a project each; the interfaces then cover only these. As game:engine, enums the engines number differently are also created per engine. Needs --createProjects.")]
     public IEnumerable<string> Games { get; set; } = [];
 
     [Option('m', "minGames", Default = 2, HelpText = "Only create an interface for types at least this many games have.")]

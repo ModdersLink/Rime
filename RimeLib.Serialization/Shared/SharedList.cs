@@ -5,6 +5,26 @@ using System.Linq;
 
 namespace RimeLib.Serialization.Shared;
 
+public static class SharedListExtensions
+{
+    /// <summary>Removes the items the predicate matches and returns how many those were.</summary>
+    public static int RemoveAll<T>(this IList<T> p_List, Predicate<T> p_Match)
+    {
+        var s_Removed = 0;
+
+        for (var i = p_List.Count - 1; i >= 0; --i)
+        {
+            if (!p_Match(p_List[i]))
+                continue;
+
+            p_List.RemoveAt(i);
+            ++s_Removed;
+        }
+
+        return s_Removed;
+    }
+}
+
 /// <summary>
 /// A game's list seen as a list of the shared type. Changes go through to the game's list.
 /// </summary>

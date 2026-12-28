@@ -111,7 +111,7 @@ public class ChangeEntryTest
     }
 
     internal static IContainerTypeResolver Types(EngineType p_Engine) =>
-        EngineInterfaceRegistry.Create<IContainerTypeResolverFactory>(p_Engine).Create([]);
+        GameTypes.Default(p_Engine);
 
     internal static DatabasePartitionBase Read(EngineType p_Engine, byte[] p_Bytes)
     {

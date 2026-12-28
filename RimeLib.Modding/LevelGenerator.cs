@@ -73,7 +73,7 @@ public static class LevelGenerator
         if (!RimeLib.Utils.AssemblyUtils.LoadEngine(p_Engine))
             throw new NotSupportedException($"The {p_Engine} engine is not supported, or its support files are missing.");
 
-        var s_Types = EngineInterfaceRegistry.Create<IContainerTypeResolverFactory>(p_Engine).Create([]);
+        var s_Types = GameTypes.Default(p_Engine);
         var s_Mounter = EngineInterfaceRegistry.Create<IEngineMounter>(p_Engine);
         p_Progress?.Report("Mounting the game");
         await s_Mounter.Mount(s_Game, false, p_Engine).ConfigureAwait(false);

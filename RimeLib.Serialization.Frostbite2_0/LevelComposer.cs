@@ -5,11 +5,12 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
-using Rime.Serialization.Venice;
+using Rime.Serialization.Types;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Serialization.Conversion;
+using RimeLib.Serialization.Shared;
 
 namespace RimeLib.Serialization.Frostbite2_0;
 
@@ -23,35 +24,34 @@ public class LevelComposer : ILevelComposer
 
     public DatabasePartitionBase AddSubWorld(DatabasePartitionBase p_Level, DatabasePartitionBase p_Template, string p_TemplateBundle, string p_Bundle, out string p_Summary)
     {
-        if (p_Level.PrimaryInstance is not PrefabBlueprint s_World)
+        if (p_Level.PrimaryInstance is not IPrefabBlueprint s_World)
             throw new InvalidDataException($"'{p_Level.Name}' is not a level.");
 
         var s_Instances = p_Template.Instances.ToDictionary(p_I => PartitionConversion.InstanceGuid(p_Template.PartitionGuid, p_I.InstanceId));
-        if (p_Template.Instances.OfType<SubWorldReferenceObjectData>().FirstOrDefault(p_R => p_R.BundleName.Equals(p_TemplateBundle, StringComparison.OrdinalIgnoreCase)) is not { } s_Reference
-            || s_Instances.GetValueOrDefault(PartitionConversion.InstanceGuid(p_Template.PartitionGuid, s_Reference.InclusionSettings.InstanceId)) is not SubWorldInclusionSettings s_Inclusion)
+        if (p_Template.Instances.OfType<ISubWorldReferenceObjectData>().FirstOrDefault(p_R => p_R.BundleName.Equals(p_TemplateBundle, StringComparison.OrdinalIgnoreCase)) is not { } s_Reference
+            || s_Instances.GetValueOrDefault(PartitionConversion.InstanceGuid(p_Template.PartitionGuid, s_Reference.InclusionSettings.InstanceId)) is not ISubWorldInclusionSettings s_Inclusion)
         {
             throw new InvalidDataException($"'{p_Template.Name}' includes no sub-world '{p_TemplateBundle}'.");
         }
 
         GUID NewGuid(string p_Key) => PartitionConversion.Derived(p_Level.PartitionGuid, $"{p_Bundle}/{p_Key}");
-        CtrRef<T> Local<T>(DataContainerBase p_Instance) where T : DataContainer => new(p_Level.PartitionGuid, p_Instance.InstanceId);
+        SharedRef<T> Local<T>(object p_Instance) where T : class => new(p_Level.PartitionGuid, ((DataContainerBase)p_Instance).InstanceId);
 
-        var s_Settings = s_Inclusion.Settings.Select(p_S => (SubWorldInclusionSetting)s_Instances[PartitionConversion.InstanceGuid(p_Template.PartitionGuid, p_S.InstanceId)]).ToList();
+        var s_Settings = s_Inclusion.Settings.Select(p_S => (ISubWorldInclusionSetting)s_Instances[PartitionConversion.InstanceGuid(p_Template.PartitionGuid, p_S.InstanceId)]).ToList();
         for (var i = 0; i < s_Settings.Count; ++i)
-            s_Settings[i].InstanceId = new DataContainerId.Guid(NewGuid($"setting/{i}"));
-        s_Inclusion.InstanceId = new DataContainerId.Guid(NewGuid("settings"));
-        s_Inclusion.Settings = new RefArray<SubWorldInclusionSetting>();
-        s_Inclusion.Settings.AddRange(s_Settings.Select(Local<SubWorldInclusionSetting>));
+            ((DataContainerBase)s_Settings[i]).InstanceId = new DataContainerId.Guid(NewGuid($"setting/{i}"));
+        ((DataContainerBase)s_Inclusion).InstanceId = new DataContainerId.Guid(NewGuid("settings"));
+        s_Inclusion.Settings = s_Settings.Select(p_S => (ICtrRef<ISubWorldInclusionSetting>)Local<ISubWorldInclusionSetting>(p_S)).ToList();
 
-        s_Reference.InstanceId = new DataContainerId.Guid(NewGuid("reference"));
+        ((DataContainerBase)s_Reference).InstanceId = new DataContainerId.Guid(NewGuid("reference"));
         s_Reference.BundleName = p_Bundle;
-        s_Reference.InclusionSettings = Local<SubWorldInclusionSettings>(s_Inclusion);
+        s_Reference.InclusionSettings = Local<ISubWorldInclusionSettings>(s_Inclusion);
         s_Reference.IndexInBlueprint = (ushort)s_World.Objects.Count;
-        s_World.Objects.Add(Local<GameObjectData>(s_Reference));
+        s_World.Objects.Add(Local<IGameObjectData>(s_Reference));
 
         var s_Built = new EbxTypeLibrary().CreatePartition(p_Level.Name, p_Level.PartitionGuid,
-            PartitionConversion.InstanceGuid(p_Level.PartitionGuid, s_World.InstanceId),
-            p_Level.Instances.Append(s_Reference).Append(s_Inclusion).Concat(s_Settings).ToList());
+            PartitionConversion.InstanceGuid(p_Level.PartitionGuid, p_Level.PrimaryInstance.InstanceId),
+            p_Level.Instances.Append((DataContainerBase)s_Reference).Append((DataContainerBase)s_Inclusion).Concat(s_Settings.Cast<DataContainerBase>()).ToList());
 
         p_Summary = string.Join("; ", s_Settings.Select(p_S => string.Join(",", p_S.EnabledOptions)));
         return s_Built;
@@ -61,7 +61,7 @@ public class LevelComposer : ILevelComposer
         IEngineMounter p_SourceGame, DatabasePartitionBase p_Source, string p_Mode, IReadOnlyList<DatabasePartitionBase> p_Parts,
         IReadOnlyDictionary<int, int> p_Fields, TextWriter p_Log)
     {
-        if (p_Template.PrimaryInstance is not SubWorldData s_TemplateWorld)
+        if (p_Template.PrimaryInstance is not ISubWorldData s_TemplateWorld)
             throw new InvalidDataException($"'{p_Template.Name}' is not a sub-world.");
 
         if (SourceLinks(p_Source, p_Mode) is not { } s_SourceLinks)
@@ -69,7 +69,7 @@ public class LevelComposer : ILevelComposer
 
         var s_ModePartition = Parse(p_SourceGame, p_Mode.ToLowerInvariant());
         var s_ModeValues = s_ModePartition != null ? InterfaceValues(s_ModePartition) : new Dictionary<int, string>();
-        var s_ModeFrames = s_ModePartition != null ? InterfaceFrames(p_SourceGame, s_ModePartition) : new Dictionary<int, LinearTransform>();
+        var s_ModeFrames = s_ModePartition != null ? InterfaceFrames(p_SourceGame, s_ModePartition) : new Dictionary<int, ILinearTransform>();
 
         return Build(p_Name, p_TemplateGame, p_Template, s_TemplateWorld, s_SourceLinks, s_ModeValues, s_ModeFrames, p_Parts, p_Fields, p_Log);
     }
@@ -80,14 +80,16 @@ public class LevelComposer : ILevelComposer
     /// mode's interface, a transform moved from the frame of the object the source feeds it to
     /// into that of the setup the template feeds it to.
     /// </summary>
-    private static DatabasePartitionBase Build(string p_Name, IEngineMounter p_TemplateGame, DatabasePartitionBase p_TemplatePartition, SubWorldData p_Template,
-        Dictionary<int, List<CtrRefBase>> p_SourceLinks, Dictionary<int, string> p_ModeValues, Dictionary<int, LinearTransform> p_ModeFrames, IReadOnlyList<DatabasePartitionBase> p_Parts,
+    private static DatabasePartitionBase Build(string p_Name, IEngineMounter p_TemplateGame, DatabasePartitionBase p_TemplatePartition, ISubWorldData p_Template,
+        Dictionary<int, List<CtrRefBase>> p_SourceLinks, Dictionary<int, string> p_ModeValues, Dictionary<int, ILinearTransform> p_ModeFrames, IReadOnlyList<DatabasePartitionBase> p_Parts,
         IReadOnlyDictionary<int, int> p_Fields, TextWriter p_Writer)
     {
         var s_PartitionGuid = PartitionConversion.Derived(p_TemplatePartition.PartitionGuid, p_Name);
         GUID NewGuid(string p_Key) => PartitionConversion.Derived(s_PartitionGuid, p_Key);
-        CtrRef<T> Local<T>(DataContainerBase p_Instance) where T : DataContainer => new(s_PartitionGuid, p_Instance.InstanceId);
+        SharedRef<T> Local<T>(object p_Instance) where T : class => new(s_PartitionGuid, ((DataContainerBase)p_Instance).InstanceId);
         int SourceField(int p_Field) => p_Fields.GetValueOrDefault(p_Field, p_Field);
+
+        var s_Types = GameTypes.Of(p_Template);
 
         // The setups: what the template's sub-world links from and feeds, other than its interface.
         var s_Descriptor = (CtrRefBase)p_Template.Descriptor;
@@ -97,12 +99,12 @@ public class LevelComposer : ILevelComposer
             .DistinctBy(Key)
             .ToList();
 
-        var s_Setups = new Dictionary<string, ReferenceObjectData>();
+        var s_Setups = new Dictionary<string, IReferenceObjectData>();
         foreach (var s_Ref in s_SetupRefs)
         {
-            if (Find(p_TemplateGame, p_TemplatePartition, s_Ref) is not ReferenceObjectData s_Setup)
+            if (Find(p_TemplateGame, p_TemplatePartition, s_Ref) is not IReferenceObjectData s_Setup)
                 continue;
-            s_Setup.InstanceId = new DataContainerId.Guid(NewGuid($"setup/{Key(s_Ref)}"));
+            ((DataContainerBase)s_Setup).InstanceId = new DataContainerId.Guid(NewGuid($"setup/{Key(s_Ref)}"));
             s_Setups[Key(s_Ref)] = s_Setup;
         }
 
@@ -110,9 +112,9 @@ public class LevelComposer : ILevelComposer
         var s_PartObjects = p_Parts.SelectMany(p_P => p_P.Instances.Select(p_I => (Key: Key(p_P.PartitionGuid, p_I.InstanceId), Instance: p_I)))
             .ToDictionary(p_O => p_O.Key, p_O => p_O.Instance);
 
-        var s_Links = new List<LinkConnection>();
+        var s_Links = new List<ILinkConnection>();
         var s_Linked = new List<DataContainerBase>();
-        foreach (var s_Group in p_Template.LinkConnections.GroupBy(p_L => (Source: Key(p_L.Source), p_L.SourceFieldId, p_L.TargetFieldId)))
+        foreach (var s_Group in p_Template.LinkConnections.GroupBy(p_L => (Source: Key((CtrRefBase)p_L.Source), p_L.SourceFieldId, p_L.TargetFieldId)))
         {
             if (!s_Setups.TryGetValue(s_Group.Key.Source, out var s_Setup))
                 continue;
@@ -124,30 +126,29 @@ public class LevelComposer : ILevelComposer
 
             foreach (var s_Target in s_Found)
             {
-                s_Links.Add(new LinkConnection
-                {
-                    Source = Local<DataContainer>(s_Setup),
-                    Target = new CtrRef<DataContainer>(Part(p_Parts, s_Target).PartitionGuid, s_Target.InstanceId),
-                    SourceFieldId = s_Group.Key.SourceFieldId,
-                    TargetFieldId = s_Group.Key.TargetFieldId,
-                });
+                var s_Link = s_Types.Create<ILinkConnection>();
+                s_Link.Source = Local<IDataContainer>(s_Setup);
+                s_Link.Target = new SharedRef<IDataContainer>(Part(p_Parts, s_Target).PartitionGuid, s_Target.InstanceId);
+                s_Link.SourceFieldId = s_Group.Key.SourceFieldId;
+                s_Link.TargetFieldId = s_Group.Key.TargetFieldId;
+                s_Links.Add(s_Link);
                 s_Linked.Add(s_Target);
             }
         }
 
         // The interface: the source mode's value for each field, or a spawn spread from the
         // others for a transform it has none for (a team's fallback spawn).
-        var s_TemplateDescriptor = (InterfaceDescriptorData)Find(p_TemplateGame, p_TemplatePartition, s_Descriptor)!;
-        s_TemplateDescriptor.InstanceId = new DataContainerId.Guid(NewGuid("interface"));
-        var s_Spawns = new Queue<LinearTransform>(Spread(s_Linked.OfType<AlternateSpawnEntityData>().Select(p_S => p_S.Transform).ToList()));
-        LinearTransform TemplateFrame(int p_Field) => p_Template.PropertyConnections
-            .Where(p_C => SameRef(p_C.Source, s_Descriptor) && p_C.SourceFieldId == p_Field)
-            .Select(p_C => s_Setups.GetValueOrDefault(Key(p_C.Target))?.BlueprintTransform)
+        var s_TemplateDescriptor = (IInterfaceDescriptorData)Find(p_TemplateGame, p_TemplatePartition, s_Descriptor)!;
+        ((DataContainerBase)s_TemplateDescriptor).InstanceId = new DataContainerId.Guid(NewGuid("interface"));
+        var s_Spawns = new Queue<ILinearTransform>(Spread(s_Linked.OfType<IAlternateSpawnEntityData>().Select(p_S => p_S.Transform).ToList()));
+        ILinearTransform TemplateFrame(int p_Field) => p_Template.PropertyConnections
+            .Where(p_C => SameRef((CtrRefBase)p_C.Source, s_Descriptor) && p_C.SourceFieldId == p_Field)
+            .Select(p_C => s_Setups.GetValueOrDefault(Key((CtrRefBase)p_C.Target))?.BlueprintTransform)
             .FirstOrDefault(p_T => p_T != null) ?? Identity();
         // A field pair may name the interface field or the setup field it feeds.
         int InterfaceSource(int p_Field) => p_Fields.TryGetValue(p_Field, out var s_Mapped) ? s_Mapped
             : p_Template.PropertyConnections
-                .Where(p_C => SameRef(p_C.Source, s_Descriptor) && p_C.SourceFieldId == p_Field && p_Fields.ContainsKey(p_C.TargetFieldId))
+                .Where(p_C => SameRef((CtrRefBase)p_C.Source, s_Descriptor) && p_C.SourceFieldId == p_Field && p_Fields.ContainsKey(p_C.TargetFieldId))
                 .Select(p_C => (int?)p_Fields[p_C.TargetFieldId]).FirstOrDefault() ?? p_Field;
         foreach (var s_Field in s_TemplateDescriptor.Fields)
         {
@@ -166,15 +167,23 @@ public class LevelComposer : ILevelComposer
             p_Writer.WriteLine($"FIELD {s_Field.Id}: '{s_Field.Value}'");
         }
 
-        CtrRef<DataContainer>? Retarget(CtrRefBase p_Ref) =>
-            SameRef(p_Ref, s_Descriptor) ? Local<DataContainer>(s_TemplateDescriptor)
-            : s_Setups.TryGetValue(Key(p_Ref), out var s_Setup) ? Local<DataContainer>(s_Setup)
+        SharedRef<IDataContainer>? Retarget(ICtrRef<object> p_Ref) =>
+            SameRef((CtrRefBase)p_Ref, s_Descriptor) ? Local<IDataContainer>(s_TemplateDescriptor)
+            : s_Setups.TryGetValue(Key((CtrRefBase)p_Ref), out var s_Setup) ? Local<IDataContainer>(s_Setup)
             : null;
 
         var s_Properties = p_Template.PropertyConnections
             .Select(p_C => (Source: Retarget(p_C.Source), Target: Retarget(p_C.Target), p_C.SourceFieldId, p_C.TargetFieldId))
             .Where(p_C => p_C.Source != null && p_C.Target != null)
-            .Select(p_C => new PropertyConnection { Source = p_C.Source!, Target = p_C.Target!, SourceFieldId = p_C.SourceFieldId, TargetFieldId = p_C.TargetFieldId })
+            .Select(p_C =>
+            {
+                var s_Connection = s_Types.Create<IPropertyConnection>();
+                s_Connection.Source = p_C.Source!;
+                s_Connection.Target = p_C.Target!;
+                s_Connection.SourceFieldId = p_C.SourceFieldId;
+                s_Connection.TargetFieldId = p_C.TargetFieldId;
+                return s_Connection;
+            })
             .ToList();
         var s_Events = p_Template.EventConnections
             .Select(p_C => (Connection: p_C, Source: Retarget(p_C.Source), Target: Retarget(p_C.Target)))
@@ -183,31 +192,30 @@ public class LevelComposer : ILevelComposer
             .ToList();
 
         // A world part reference per partition of linked objects, so the sub-world creates them.
-        var s_PartReference = p_Template.Objects.First(p_O => Find(p_TemplateGame, p_TemplatePartition, p_O) is WorldPartReferenceObjectData);
+        var s_PartReference = p_Template.Objects.First(p_O => Find(p_TemplateGame, p_TemplatePartition, (CtrRefBase)p_O) is IWorldPartReferenceObjectData);
         var s_PartReferences = s_Linked.Select(p_O => Part(p_Parts, p_O)).Distinct().Select(p_P =>
         {
-            var s_Reference = (WorldPartReferenceObjectData)Find(p_TemplateGame, Parse(p_TemplateGame, p_TemplatePartition.Name)!, s_PartReference)!;
-            s_Reference.InstanceId = new DataContainerId.Guid(NewGuid($"part/{p_P.Name}"));
-            s_Reference.Blueprint = new CtrRef<Blueprint>(p_P.PartitionGuid, p_P.PrimaryInstance.InstanceId);
+            var s_Reference = (IWorldPartReferenceObjectData)Find(p_TemplateGame, Parse(p_TemplateGame, p_TemplatePartition.Name)!, (CtrRefBase)s_PartReference)!;
+            ((DataContainerBase)s_Reference).InstanceId = new DataContainerId.Guid(NewGuid($"part/{p_P.Name}"));
+            s_Reference.Blueprint = new SharedRef<IBlueprint>(p_P.PartitionGuid, p_P.PrimaryInstance.InstanceId);
             return s_Reference;
         }).ToList();
 
-        var s_Objects = s_PartReferences.Cast<ReferenceObjectData>().Concat(s_Setups.Values).ToList();
+        var s_Objects = s_PartReferences.Cast<IReferenceObjectData>().Concat(s_Setups.Values).ToList();
         for (var i = 0; i < s_Objects.Count; ++i)
             s_Objects[i].IndexInBlueprint = (ushort)i;
 
         p_Template.Name = p_Name;
-        p_Template.InstanceId = new DataContainerId.Guid(NewGuid("world"));
-        p_Template.Descriptor = Local<InterfaceDescriptorData>(s_TemplateDescriptor);
-        p_Template.Objects = new RefArray<GameObjectData>();
-        p_Template.Objects.AddRange(s_Objects.Select(Local<GameObjectData>));
+        ((DataContainerBase)p_Template).InstanceId = new DataContainerId.Guid(NewGuid("world"));
+        p_Template.Descriptor = Local<IInterfaceDescriptorData>(s_TemplateDescriptor);
+        p_Template.Objects = s_Objects.Select(p_O => (ICtrRef<IGameObjectData>)Local<IGameObjectData>(p_O)).ToList();
         p_Template.LinkConnections = s_Links;
         p_Template.PropertyConnections = s_Properties;
         p_Template.EventConnections = s_Events;
-        p_Template.RegistryContainer = new CtrRef<RegistryContainer>();
+        p_Template.RegistryContainer = new SharedRef<IRegistryContainer>();
 
-        var s_Instances = new List<DataContainerBase> { p_Template, s_TemplateDescriptor };
-        s_Instances.AddRange(s_Objects);
+        var s_Instances = new List<DataContainerBase> { (DataContainerBase)p_Template, (DataContainerBase)s_TemplateDescriptor };
+        s_Instances.AddRange(s_Objects.Cast<DataContainerBase>());
         return new EbxTypeLibrary()
             .CreatePartition(p_Name.ToLowerInvariant(), s_PartitionGuid, NewGuid("world"), s_Instances);
     }
@@ -248,9 +256,9 @@ public class LevelComposer : ILevelComposer
     /// By interface field id, the transform of the object a sub-world feeds the field to: an
     /// object's transform field is relative to it.
     /// </summary>
-    private static Dictionary<int, LinearTransform> InterfaceFrames(IEngineMounter p_Game, DatabasePartitionBase p_SubWorld)
+    private static Dictionary<int, ILinearTransform> InterfaceFrames(IEngineMounter p_Game, DatabasePartitionBase p_SubWorld)
     {
-        var s_Frames = new Dictionary<int, LinearTransform>();
+        var s_Frames = new Dictionary<int, ILinearTransform>();
         if (InterfaceRef(p_SubWorld.PrimaryInstance) is not { } s_Interface)
             return s_Frames;
 
@@ -258,27 +266,18 @@ public class LevelComposer : ILevelComposer
         {
             if (Field(s_Connection, "Source") is CtrRefBase s_Source && SameRef(s_Source, s_Interface)
                 && Field(s_Connection, "Target") is CtrRefBase s_Target
-                && Find(p_Game, p_SubWorld, s_Target) is { } s_Object && Field(s_Object, "BlueprintTransform") is { } s_Transform)
-                s_Frames[(int)Field(s_Connection, "SourceFieldId")!] = Transform(s_Transform);
+                && Find(p_Game, p_SubWorld, s_Target) is { } s_Object && Field(s_Object, "BlueprintTransform") is ILinearTransform s_Transform)
+                s_Frames[(int)Field(s_Connection, "SourceFieldId")!] = s_Transform;
         }
         return s_Frames;
-    }
-
-    /// <summary>Any engine's transform as this engine's.</summary>
-    private static LinearTransform Transform(object p_Transform)
-    {
-        Vec3 Vector(string p_Name) => Field(p_Transform, p_Name) is { } s_V
-            ? new Vec3 { x = (float)Field(s_V, "x")!, y = (float)Field(s_V, "y")!, z = (float)Field(s_V, "z")! }
-            : new Vec3();
-        return new LinearTransform { right = Vector("right"), up = Vector("up"), forward = Vector("forward"), trans = Vector("trans") };
     }
 
     private static LinearTransform Identity() => new() { right = new Vec3 { x = 1 }, up = new Vec3 { y = 1 }, forward = new Vec3 { z = 1 }, trans = new Vec3() };
 
     /// <summary>A transform relative to a frame, in the frame's parent.</summary>
-    private static LinearTransform ToWorld(LinearTransform p_Local, LinearTransform p_Frame)
+    private static LinearTransform ToWorld(ILinearTransform p_Local, ILinearTransform p_Frame)
     {
-        Vec3 Rotate(Vec3 p_V) => new()
+        Vec3 Rotate(IVec3 p_V) => new()
         {
             x = p_V.x * p_Frame.right.x + p_V.y * p_Frame.up.x + p_V.z * p_Frame.forward.x,
             y = p_V.x * p_Frame.right.y + p_V.y * p_Frame.up.y + p_V.z * p_Frame.forward.y,
@@ -295,10 +294,10 @@ public class LevelComposer : ILevelComposer
     }
 
     /// <summary>A transform in a frame's parent, relative to the frame (a rotation without scale).</summary>
-    private static LinearTransform ToLocal(LinearTransform p_World, LinearTransform p_Frame)
+    private static LinearTransform ToLocal(ILinearTransform p_World, ILinearTransform p_Frame)
     {
-        static float Dot(Vec3 p_A, Vec3 p_B) => p_A.x * p_B.x + p_A.y * p_B.y + p_A.z * p_B.z;
-        Vec3 Unrotate(Vec3 p_V) => new() { x = Dot(p_V, p_Frame.right), y = Dot(p_V, p_Frame.up), z = Dot(p_V, p_Frame.forward) };
+        static float Dot(IVec3 p_A, IVec3 p_B) => p_A.x * p_B.x + p_A.y * p_B.y + p_A.z * p_B.z;
+        Vec3 Unrotate(IVec3 p_V) => new() { x = Dot(p_V, p_Frame.right), y = Dot(p_V, p_Frame.up), z = Dot(p_V, p_Frame.forward) };
         return new LinearTransform
         {
             right = Unrotate(p_World.right),
@@ -326,10 +325,10 @@ public class LevelComposer : ILevelComposer
     }
 
     /// <summary>The transforms ordered so each is the farthest from those before it.</summary>
-    private static IEnumerable<LinearTransform> Spread(List<LinearTransform> p_Transforms)
+    private static IEnumerable<ILinearTransform> Spread(List<ILinearTransform> p_Transforms)
     {
         var s_Left = p_Transforms.ToList();
-        var s_Chosen = new List<LinearTransform>();
+        var s_Chosen = new List<ILinearTransform>();
         while (s_Left.Count > 0)
         {
             var s_Next = s_Chosen.Count == 0 ? s_Left[0] : s_Left.MaxBy(p_T => s_Chosen.Min(p_C => Distance(p_T, p_C)))!;
@@ -339,13 +338,13 @@ public class LevelComposer : ILevelComposer
         }
     }
 
-    private static float Distance(LinearTransform p_A, LinearTransform p_B) =>
+    private static float Distance(ILinearTransform p_A, ILinearTransform p_B) =>
         MathF.Sqrt(MathF.Pow(p_A.trans.x - p_B.trans.x, 2) + MathF.Pow(p_A.trans.y - p_B.trans.y, 2) + MathF.Pow(p_A.trans.z - p_B.trans.z, 2));
 
     /// <summary>A transform as an interface field's value.</summary>
-    private static string Format(LinearTransform p_Transform)
+    private static string Format(ILinearTransform p_Transform)
     {
-        static string Vector(Vec3 p_V) => string.Create(CultureInfo.InvariantCulture, $"({p_V.x},{p_V.y},{p_V.z})");
+        static string Vector(IVec3 p_V) => string.Create(CultureInfo.InvariantCulture, $"({p_V.x},{p_V.y},{p_V.z})");
         return $"LinearTransform ({Vector(p_Transform.right)},{Vector(p_Transform.up)},{Vector(p_Transform.forward)},{Vector(p_Transform.trans)})";
     }
 
@@ -368,7 +367,7 @@ public class LevelComposer : ILevelComposer
 
     /// <summary>A reference by GUID, as the converted partitions refer to the instance.</summary>
     private static CtrRefBase Normalized(CtrRefBase p_Ref) =>
-        new CtrRef<DataContainer>(p_Ref.PartitionGuid, PartitionConversion.InstanceGuid(p_Ref.PartitionGuid, p_Ref.InstanceId));
+        new(p_Ref.PartitionGuid, new DataContainerId.Guid(PartitionConversion.InstanceGuid(p_Ref.PartitionGuid, p_Ref.InstanceId)));
 
     private static bool SameRef(CtrRefBase p_A, CtrRefBase p_B) => Key(Normalized(p_A)) == Key(Normalized(p_B));
 

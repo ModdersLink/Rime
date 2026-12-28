@@ -41,17 +41,9 @@ public sealed class SessionManager
         if (!AssemblyUtils.LoadEngine(p_Options.Engine))
             throw new NotSupportedException($"The {p_Options.Engine} engine is not supported, or its support files are missing.");
 
-        var s_Bindings = new List<Assembly>();
-        if (p_Options.Bindings != null)
-        {
-            if (!AssemblyUtils.TryLoadBindingAssembly(p_Options.Bindings, out var s_Binding))
-                throw new FileNotFoundException($"The bindings 'RimeLib.Serialization.{p_Options.Bindings}' could not be loaded.");
-            s_Bindings.Add(s_Binding);
-        }
-
-        var s_Types = EngineInterfaceRegistry.IsSupported<IContainerTypeResolverFactory>(p_Options.Engine)
-            ? EngineInterfaceRegistry.Create<IContainerTypeResolverFactory>(p_Options.Engine).Create(s_Bindings)
-            : throw new NotSupportedException($"No EBX type lookup is loaded for {p_Options.Engine}.");
+        var s_Types = p_Options.Bindings == null ? GameTypes.Default(p_Options.Engine)
+            : AssemblyUtils.TryLoadBindingAssembly(p_Options.Bindings, out var s_Game) ? GameTypes.In(s_Game)
+            : throw new FileNotFoundException($"The bindings 'RimeLib.Serialization.{p_Options.Bindings}' could not be loaded.");
 
         var s_Mounter = EngineInterfaceRegistry.Create<IEngineMounter>(p_Options.Engine);
 

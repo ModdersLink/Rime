@@ -48,7 +48,7 @@ internal sealed class GameClassGenerator(GameModel p_Game, SharedModel p_Shared)
     private static void AppendEnum(StringBuilder p_Builder, EnumType p_Enum)
     {
         AppendTypeAttributes(p_Builder, p_Enum.NameHash, p_Enum.TypeGuid);
-        p_Builder.AppendLine($"public enum {Naming.Identifier(p_Enum.Name)} : {EnumBase(p_Enum)}");
+        p_Builder.AppendLine($"public enum {Naming.Identifier(p_Enum.Name)} : {EnumBase(p_Enum.Values.Select(p_Value => p_Value.Value))}");
         p_Builder.AppendLine("{");
 
         foreach (var s_Value in p_Enum.Values)
@@ -57,9 +57,12 @@ internal sealed class GameClassGenerator(GameModel p_Game, SharedModel p_Shared)
         p_Builder.AppendLine("}");
     }
 
-    private static string EnumBase(EnumType p_Enum) => p_Enum.Values.Count == 0 || p_Enum.Values.All(p_Value => p_Value.Value is >= int.MinValue and <= int.MaxValue)
-        ? "int"
-        : p_Enum.Values.All(p_Value => p_Value.Value is >= 0 and <= uint.MaxValue) ? "uint" : "long";
+    public static string EnumBase(IEnumerable<long> p_Values)
+    {
+        var s_Values = p_Values.ToList();
+        return s_Values.All(p_Value => p_Value is >= int.MinValue and <= int.MaxValue) ? "int"
+            : s_Values.All(p_Value => p_Value is >= 0 and <= uint.MaxValue) ? "uint" : "long";
+    }
 
     private void AppendClass(StringBuilder p_Builder, ClassType p_Class)
     {

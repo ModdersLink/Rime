@@ -1,4 +1,5 @@
 using System.Text;
+using RimeLib.Serialization.Generation;
 using TypeGenerator.Options;
 
 namespace TypeGenerator;
@@ -30,7 +31,9 @@ internal static class InterfaceGenerator
             return false;
         }
 
-        var s_ClassGames = p_Options.Games.ToList();
+        // "game" or "game:engine"
+        var s_Engines = p_Options.Games.Select(p_Game => p_Game.Split(':', 2)).ToDictionary(p_Parts => p_Parts[0], p_Parts => p_Parts.ElementAtOrDefault(1));
+        var s_ClassGames = s_Engines.Keys.ToList();
 
         if (s_ClassGames.Count > 0 && !p_Options.CreateProjects)
         {
@@ -65,7 +68,18 @@ internal static class InterfaceGenerator
             s_Types.Add(s_Class.Name, s_Class.InterfaceName, WriteInterface(s_Model, s_Class));
 
         foreach (var s_Enum in s_Model.Enums)
-            s_Types.Add(s_Enum.Name, Naming.Clean(s_Enum.Name), WriteEnum(s_Enum));
+        {
+            s_Types.Add(s_Enum.Name, Naming.Clean(s_Enum.Name), WriteEnum(s_Enum.Name, s_Enum.Sources, null));
+
+            if (HasSameValues(s_Enum.Sources))
+                continue;
+
+            // Resources store an engine's values, so where games differ the enum also comes per engine
+            foreach (var s_Engine in s_Enum.Sources.Where(p_Source => s_Engines.GetValueOrDefault(p_Source.Game.Name) != null).GroupBy(p_Source => s_Engines[p_Source.Game.Name]!))
+            {
+                s_Types.Add(s_Enum.Name, $"{s_Engine.Key}.{Naming.Clean(s_Enum.Name)}", WriteEnum(s_Enum.Name, s_Engine.ToList(), s_Engine.Key));
+            }
+        }
 
         if (p_Options.CreateProjects)
         {
@@ -219,19 +233,37 @@ internal static class InterfaceGenerator
         return s_Builder.ToString();
     }
 
+    /// <summary>Whether no game has another value for a name than the others, or another name for a value.</summary>
+    private static bool HasSameValues(IReadOnlyList<(GameModel Game, EnumType Enum)> p_Sources) => Disputed(p_Sources).Count == 0;
+
+    /// <summary>The names, in lower case, that games have other values for, or whose value has another name in some game.</summary>
+    private static HashSet<string> Disputed(IReadOnlyList<(GameModel Game, EnumType Enum)> p_Sources)
+    {
+        var s_Members = p_Sources.SelectMany(p_Source => p_Source.Enum.Values.Where(p_Value => !Naming.IsPlaceholder(p_Value.Name) && !IsCount(p_Value.Name))
+            .Select(p_Value => (p_Source.Game, Name: p_Value.Name.ToLowerInvariant(), p_Value.Value))).ToList();
+
+        var s_ByName = s_Members.GroupBy(p_Member => p_Member.Name).Where(p_Group => p_Group.Select(p_Member => p_Member.Value).Distinct().Count() > 1);
+        var s_ByValue = s_Members.GroupBy(p_Member => p_Member.Value).Where(p_Group =>
+            p_Group.GroupBy(p_Member => p_Member.Game).Select(p_Names => string.Join(',', p_Names.Select(p_Member => p_Member.Name).Order())).Distinct().Count() > 1);
+        return s_ByName.Concat<IEnumerable<(GameModel, string Name, long)>>(s_ByValue).SelectMany(p_Group => p_Group.Select(p_Member => p_Member.Name)).ToHashSet();
+    }
+
+    /// <summary>A count is one more than the last value, so games with more values have another one.</summary>
+    private static bool IsCount(string p_Name) => p_Name.EndsWith("Count", StringComparison.Ordinal);
+
     /// <summary>
     /// Writes a general enum with every member name from every game. Games disagree on values, so the general enum's values
     /// are its own; each game's enum is mapped to it by member name.
     /// </summary>
-    private static string WriteEnum(MergedEnum p_Enum)
+    private static string WriteEnum(string p_Name, IReadOnlyList<(GameModel Game, EnumType Enum)> p_Sources, string? p_Engine)
     {
-        var s_EnumGames = p_Enum.Sources.Select(p_Source => p_Source.Game.Name).ToList();
+        var s_EnumGames = p_Sources.Select(p_Source => p_Source.Game.Name).ToList();
 
         // Member name -> each game's value for it, in first-seen order
         var s_Members = new List<(string Name, List<(string Game, long Value)> Values)>();
         var s_MembersByName = new Dictionary<string, List<(string Game, long Value)>>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var (s_Game, s_GameEnum) in p_Enum.Sources)
+        foreach (var (s_Game, s_GameEnum) in p_Sources)
         {
             foreach (var s_Value in s_GameEnum.Values.Where(p_Value => !Naming.IsPlaceholder(p_Value.Name)))
             {
@@ -248,26 +280,32 @@ internal static class InterfaceGenerator
         foreach (var (s_Name, s_Values) in s_Members)
         {
             if (s_Values.Select(p_Value => p_Value.Value).Distinct().Count() > 1)
-                Report.Add("EnumValue", $"'{p_Enum.Name}.{s_Name}' is {string.Join(", ", s_Values.Select(p_Value => $"{p_Value.Value} in {p_Value.Game}"))}.");
+                Report.Add("EnumValue", $"'{p_Name}.{s_Name}' is {string.Join(", ", s_Values.Select(p_Value => $"{p_Value.Value} in {p_Value.Game}"))}.");
 
             if (s_Values.Count < s_EnumGames.Count)
-                Report.Add("EnumMissing", $"'{p_Enum.Name}.{s_Name}' is not in {Naming.JoinGames(s_EnumGames.Except(s_Values.Select(p_Value => p_Value.Game)))}.");
+                Report.Add("EnumMissing", $"'{p_Name}.{s_Name}' is not in {Naming.JoinGames(s_EnumGames.Except(s_Values.Select(p_Value => p_Value.Game)))}.");
         }
 
+        var s_Disputed = Disputed(p_Sources);
+        var s_SameValues = p_Engine != null || s_Disputed.Count == 0;
+
+        if (p_Engine != null)
+            s_Members.RemoveAll(p_Member => s_Disputed.Contains(p_Member.Name.ToLowerInvariant()));
+
         var s_Builder = new StringBuilder();
-        GeneratedFiles.AppendHeader(s_Builder, c_TypesNamespace);
+        GeneratedFiles.AppendHeader(s_Builder, p_Engine == null ? c_TypesNamespace : $"{c_TypesNamespace}.{p_Engine}");
         s_Builder.AppendLine("/// <summary>");
-        s_Builder.AppendLine($"/// {Naming.Xml(p_Enum.Name)}, declared in {Naming.JoinGames(s_EnumGames)}.");
-        s_Builder.AppendLine("/// General enum: its values are not any game's values, each game's enum maps to it by member name.");
+        s_Builder.AppendLine($"/// {Naming.Xml(p_Name)}, declared in {Naming.JoinGames(s_EnumGames)}.");
+        s_Builder.AppendLine($"/// {(s_SameValues ? p_Engine == null ? "The values are the same in every game that has them." : $"The values {p_Engine} has.{(s_Disputed.Count > 0 ? " Left out are names its games have different values for." : "")}" : "General enum: its values are not any game's values, each game's enum maps to it by member name.")}");
         s_Builder.AppendLine("/// </summary>");
         s_Builder.AppendLine($"[{GamesAttribute(s_EnumGames)}]");
-        s_Builder.AppendLine($"public enum {Naming.Identifier(p_Enum.Name)}");
+        s_Builder.AppendLine($"public enum {Naming.Identifier(p_Name)}{(s_SameValues ? $" : {GameClassGenerator.EnumBase(s_Members.Select(p_Member => p_Member.Values[0].Value))}" : "")}");
         s_Builder.AppendLine("{");
 
         foreach (var (s_Name, s_Values) in s_Members)
         {
             s_Builder.AppendLine($"\t/// <remarks>{string.Join(", ", s_Values.Select(p_Value => $"{p_Value.Game}: {p_Value.Value}"))}.</remarks>");
-            s_Builder.AppendLine($"\t{Naming.Identifier(s_Name)},");
+            s_Builder.AppendLine($"\t{Naming.Identifier(s_Name)}{(s_SameValues ? $" = {s_Values.Max(p_Value => p_Value.Value)}" : "")},");
         }
 
         s_Builder.AppendLine("}");

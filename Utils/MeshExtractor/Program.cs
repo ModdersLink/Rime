@@ -16,13 +16,16 @@ using System.Threading.Tasks;
 using System.Linq;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using RimeLib.Serialization;
 using RimeLib.Serialization.Frostbite2_0.Ebx;
-using Rime.Serialization.Venice;
+using Rime.Serialization.Types;
 using RimeLib;
 using MeshSubsetCategory = RimeLib.Mesh.Frostbite2_0.Frostbite.MeshSubsetCategory;
 using SharpGLTF.Transforms;
 using System.Text;
 using RimeLib.Mesh.Frostbite2_0.Frostbite;
+using PrimitiveType = Rime.Serialization.Types.Frostbite2_0.PrimitiveType;
+using VertexElementUsage = Rime.Serialization.Types.Frostbite2_0.VertexElementUsage;
 
 namespace MeshExtractor
 {
@@ -174,7 +177,7 @@ namespace MeshExtractor
                 using var s_PartitionReader = s_PartitionObject.FirstVariant.GetReader();
                 
 
-                var s_Reader = new EbxReader();
+                var s_Reader = new EbxReader(GameTypes.Default(EngineType.Frostbite2_0));
 
                 /*var s_Partition = s_Reader.ParsePartition(s_PartitionName, s_PartitionReader);
                 if (s_Partition == null)
@@ -198,7 +201,7 @@ namespace MeshExtractor
                     lock (m_FoundPartitions)
                         m_FoundPartitions.Add(s_Partition);
 
-                    DumpSkeleton(p_Options, p_Mounter, s_Partition.PrimaryInstance as SkeletonAsset);
+                    DumpSkeleton(p_Options, p_Mounter, s_Partition.PrimaryInstance as ISkeletonAsset);
 
                     // SpatialPrefabBlueprint 79F80F0B-6991-7DFD-D824-47B945670B5A #primary instance
                     // ReferenceObjectData 10073372-4B09-4113-8333-52AC228733A4
@@ -236,10 +239,10 @@ namespace MeshExtractor
         {
             public int Index;
             public string Name;
-            public LinearTransform LocalPose;
-            public LinearTransform ModelPose;
+            public ILinearTransform LocalPose;
+            public ILinearTransform ModelPose;
         }
-        private static async void DumpSkeleton(Options p_Options, IEngineMounter p_Mounter, SkeletonAsset p_Asset)
+        private static async void DumpSkeleton(Options p_Options, IEngineMounter p_Mounter, ISkeletonAsset p_Asset)
         {
             if (p_Asset.Name != "Animations/Skeletons/VeniceAntSke01")
                 return;

@@ -1,10 +1,11 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using Newtonsoft.Json;
 using RimeLib.Frostbite;
 using Rime.Serialization.Types;
-using Venice = Rime.Serialization.Venice;
+using RimeLib.Serialization.Shared;
 
 namespace RimeLib.Serialization.Frostbite2_0;
 
@@ -25,11 +26,21 @@ public class MeshVariationRules : IMeshVariationRules
     public IEnumerable<(CtrRefBase Mesh, uint VariationHash, object Entry)> ReadRedirectEntries(DatabasePartitionBase p_Partition) =>
         p_Partition.PrimaryInstance is IMeshVariationDatabase s_Database ? Redirects(p_Partition, s_Database) : [];
 
+    /// <summary>The entries of this engine's databases, which refer to them; other engines keep them in the database.</summary>
+    internal static IList<ICtrRef<IMeshVariationDatabaseEntry>> References(IMeshVariationDatabase.EntriesUnion p_Entries) =>
+        p_Entries is IList<ICtrRef<IMeshVariationDatabaseEntry>> s_References ? s_References
+            : throw new NotSupportedException("The mesh variation database does not refer to its entries.");
+
+    /// <inheritdoc cref="References(IMeshVariationDatabase.EntriesUnion)"/>
+    internal static IList<ICtrRef<IMeshVariationDatabaseEntry>> References(IMeshVariationDatabase.RedirectEntriesUnion p_Entries) =>
+        p_Entries is IList<ICtrRef<IMeshVariationDatabaseEntry>> s_References ? s_References
+            : throw new NotSupportedException("The mesh variation database does not refer to its redirect entries.");
+
     protected virtual IEnumerable<(CtrRefBase Mesh, uint VariationHash, object Entry)> Entries(DatabasePartitionBase p_Partition, IMeshVariationDatabase p_Database) =>
-        Entries(p_Partition, ((Venice.MeshVariationDatabase)p_Database).Entries);
+        Entries(p_Partition, References(p_Database.Entries));
 
     protected virtual IEnumerable<(CtrRefBase Mesh, uint VariationHash, object Entry)> Redirects(DatabasePartitionBase p_Partition, IMeshVariationDatabase p_Database) =>
-        Entries(p_Partition, ((Venice.MeshVariationDatabase)p_Database).RedirectEntries);
+        Entries(p_Partition, References(p_Database.RedirectEntries));
 
     public virtual bool PlainEntryWithVariations => false;
 
@@ -64,34 +75,35 @@ public class MeshVariationRules : IMeshVariationRules
     public virtual void SetEntries(DatabasePartitionBase p_Database, IReadOnlyList<object> p_Entries)
     {
         var s_Partition = (Ebx.DatabasePartition)p_Database;
-        var s_Database = (Venice.MeshVariationDatabase)s_Partition.PrimaryInstance;
+        var s_Database = (IMeshVariationDatabase)s_Partition.PrimaryInstance;
 
-        foreach (var s_Key in s_Partition.InstanceMap.Keys.Where(p_K => p_K != s_Database.InstanceId).ToList())
+        foreach (var s_Key in s_Partition.InstanceMap.Keys.Where(p_K => p_K != s_Partition.PrimaryInstance.InstanceId).ToList())
             s_Partition.InstanceMap.Remove(s_Key);
 
-        s_Database.Entries.Clear();
-        s_Database.RedirectEntries.Clear();
-        foreach (var s_Entry in p_Entries.Cast<Venice.MeshVariationDatabaseEntry>())
+        var s_Entries = References(s_Database.Entries);
+        s_Entries.Clear();
+        References(s_Database.RedirectEntries).Clear();
+        foreach (var s_Entry in p_Entries.Cast<DataContainerBase>())
         {
             if (s_Entry.InstanceId is not DataContainerId.Guid || !s_Partition.AddInstance(s_Entry))
                 continue;
-            s_Database.Entries.AddRef(new CtrRef<Venice.MeshVariationDatabaseEntry>(s_Partition.PartitionGuid, s_Entry.InstanceId));
+            s_Entries.Add(new SharedRef<IMeshVariationDatabaseEntry>(s_Partition.PartitionGuid, s_Entry.InstanceId));
         }
     }
 
     public virtual void AddEntries(DatabasePartitionBase p_Database, IReadOnlyList<object> p_Entries, IReadOnlyList<object> p_Redirects)
     {
         var s_Partition = (Ebx.DatabasePartition)p_Database;
-        var s_Database = (Venice.MeshVariationDatabase)s_Partition.PrimaryInstance;
-        Add(p_Entries, s_Database.Entries);
-        Add(p_Redirects, s_Database.RedirectEntries);
+        var s_Database = (IMeshVariationDatabase)s_Partition.PrimaryInstance;
+        Add(p_Entries, References(s_Database.Entries));
+        Add(p_Redirects, References(s_Database.RedirectEntries));
 
-        void Add(IReadOnlyList<object> p_Added, RefArray<Venice.MeshVariationDatabaseEntry> p_List)
+        void Add(IReadOnlyList<object> p_Added, IList<ICtrRef<IMeshVariationDatabaseEntry>> p_List)
         {
-            foreach (var s_Entry in p_Added.Cast<Venice.MeshVariationDatabaseEntry>())
+            foreach (var s_Entry in p_Added.Cast<DataContainerBase>())
             {
                 if (s_Entry.InstanceId is DataContainerId.Guid && s_Partition.AddInstance(s_Entry))
-                    p_List.AddRef(new CtrRef<Venice.MeshVariationDatabaseEntry>(s_Partition.PartitionGuid, s_Entry.InstanceId));
+                    p_List.Add(new SharedRef<IMeshVariationDatabaseEntry>(s_Partition.PartitionGuid, s_Entry.InstanceId));
             }
         }
     }
@@ -120,7 +132,7 @@ public class MeshVariationRules : IMeshVariationRules
                 yield return ((CtrRefBase)s_Reference.Blueprint, p_Resolve((CtrRefBase)s_Reference.ObjectVariation) is IObjectVariation s_ReferenceVariation ? s_ReferenceVariation.NameHash : 0u);
                 break;
 
-            case Venice.BlueprintAndVariationPair s_Pair when !s_Pair.BaseAsset.IsNull():
+            case IBlueprintAndVariationPair s_Pair when !s_Pair.BaseAsset.IsNull():
                 yield return ((CtrRefBase)s_Pair.BaseAsset, p_Resolve((CtrRefBase)s_Pair.Variation) is IObjectVariation s_Variation ? s_Variation.NameHash : 0u);
                 break;
         }
@@ -147,13 +159,13 @@ public class MeshVariationRules : IMeshVariationRules
 
     private static string Ref(CtrRefBase p_Ref) => p_Ref.IsNull() ? "" : $"{p_Ref.PartitionGuid}/{p_Ref.InstanceId}";
 
-    private static IEnumerable<(CtrRefBase Mesh, uint VariationHash, object Entry)> Entries(DatabasePartitionBase p_Partition, IEnumerable<CtrRefBase> p_Refs)
+    private static IEnumerable<(CtrRefBase Mesh, uint VariationHash, object Entry)> Entries(DatabasePartitionBase p_Partition, IEnumerable<ICtrRef<object>> p_Refs)
     {
         var s_Instances = p_Partition.Instances.Where(p_I => p_I != null).GroupBy(p_I => p_I.InstanceId).ToDictionary(p_G => p_G.Key, p_G => p_G.First());
         foreach (var s_Ref in p_Refs)
         {
-            if (!s_Ref.IsNull() && s_Instances.TryGetValue(s_Ref.InstanceId, out var s_Instance) && s_Instance is Venice.MeshVariationDatabaseEntry s_Entry)
-                yield return (s_Entry.Mesh, s_Entry.VariationAssetNameHash, s_Entry);
+            if (!s_Ref.IsNull() && s_Instances.TryGetValue(s_Ref.InstanceId, out var s_Instance) && s_Instance is IMeshVariationDatabaseEntry s_Entry)
+                yield return ((CtrRefBase)s_Entry.Mesh, s_Entry.VariationAssetNameHash, s_Entry);
         }
     }
 }

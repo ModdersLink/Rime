@@ -1,9 +1,10 @@
-﻿using Rime.Serialization.Venice;
+﻿using Rime.Serialization.Types;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using ShaderDepthBiasGroup = Rime.Serialization.Types.Frostbite2_0.ShaderDepthBiasGroup;
 
 namespace RimeLib.Shader.Frostbite2_0.Frostbite.Rendering
 {

@@ -5,7 +5,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
-using Rime.Serialization.Venice;
+using Rime.Serialization.Types;
 using IceBloc.Export;
 using IceBloc.InternalFormats;
 using RimeLib;
@@ -19,8 +19,9 @@ using RimeLib.Serialization;
 using RimeLib.Shader.Frostbite2_0.Frostbite;
 using RimeLib.Texture;
 using RimeLib.Utils;
-using VertexElementUsage = Rime.Serialization.Venice.VertexElementUsage;
+using VertexElementUsage = Rime.Serialization.Types.Frostbite2_0.VertexElementUsage;
 using RimeLib.Mesh.Frostbite2_0.Frostbite;
+using ShaderRenderPath = Rime.Serialization.Types.Frostbite2_0.ShaderRenderPath;
 
 namespace EbxExtractor
 {
@@ -213,7 +214,7 @@ namespace EbxExtractor
 
             var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(s_Mounter.GetEngineType());
             var s_SkeletonPartition = s_Converter.FromPartitionObject("Animations/Skeletons/VeniceAntSke01", s_SkeletonPartitionObj.FirstVariant);
-            var s_Asset = s_SkeletonPartition.PrimaryInstance as SkeletonAsset;
+            var s_Asset = s_SkeletonPartition.PrimaryInstance as ISkeletonAsset;
             
             using var s_MeshReader = s_Resource.FirstVariant.GetReader();
             var s_MeshData = s_MeshReader.ToArray();

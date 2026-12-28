@@ -14,7 +14,7 @@ using System.Collections.Generic;
 using System;
 using System.Linq;
 using System.Threading.Tasks;
-using Rime.Serialization.Venice;
+using Rime.Serialization.Types;
 using System.IO;
 using RimeLib.Ant.Frostbite2_0.Frostbite;
 using RimeLib.Animation.EA.Readers;
@@ -166,7 +166,7 @@ namespace TextureExtractor
                 lock (s_LockObject)
                 {
 
-                    var s_Reader = new EbxReader();
+                    var s_Reader = new EbxReader(GameTypes.Default(EngineType.Frostbite2_0));
 
                     var s_Partition = s_Reader.ParsePartition(p_PartitionPair.Key, p_PartitionPair.Value.FirstVariant);
                     if (s_Partition == null)
@@ -177,7 +177,7 @@ namespace TextureExtractor
                     if (s_Partition.PrimaryInstance.GetType().Name != "AntPackageAsset")
                         return;
 
-                    var s_AntPackage = s_Partition.PrimaryInstance as AntPackageAsset;
+                    var s_AntPackage = s_Partition.PrimaryInstance as IAntPackageAsset;
 
                     if (s_AntPackage == null)
                         return;
@@ -246,7 +246,7 @@ namespace TextureExtractor
                 lock (s_LockObject)
                 {
 
-                    var s_Reader = new EbxReader();
+                    var s_Reader = new EbxReader(GameTypes.Default(EngineType.Frostbite2_0));
 
                     var s_Partition = s_Reader.ParsePartition(p_PartitionPair.Key, p_PartitionPair.Value.FirstVariant);
                     if (s_Partition == null)
@@ -257,7 +257,7 @@ namespace TextureExtractor
                     if (s_Partition.PrimaryInstance.GetType().Name != "AntPackageAsset")
                         return;
 
-                    var s_AntPackage = s_Partition.PrimaryInstance as AntPackageAsset;
+                    var s_AntPackage = s_Partition.PrimaryInstance as IAntPackageAsset;
 
                     if (s_AntPackage == null)
                         return;
@@ -397,7 +397,7 @@ namespace TextureExtractor
                 return;
 
 
-            var s_Reader = new EbxReader();
+            var s_Reader = new EbxReader(GameTypes.Default(EngineType.Frostbite2_0));
 
             var s_Partition = s_Reader.ParsePartition(p_Path, s_PartitionObject.FirstVariant);
             if (s_Partition == null)
@@ -406,7 +406,7 @@ namespace TextureExtractor
             if (s_Partition.PrimaryInstance.GetType().Name != "AntPackageAsset")
                 return;
 
-            var s_AntPackage = s_Partition.PrimaryInstance as AntPackageAsset;
+            var s_AntPackage = s_Partition.PrimaryInstance as IAntPackageAsset;
 
             if (s_AntPackage == null)
                 return;

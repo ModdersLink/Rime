@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using Rime.Serialization.Types;
 using RimeLib.Frostbite;
-using Warsaw = Rime.Serialization.Warsaw;
 
 namespace RimeLib.Serialization.Frostbite2013_2;
 
@@ -45,7 +44,9 @@ public class MaterialGridRules : Frostbite2_0.MaterialGridRules
     public override bool TryPack(uint p_Material, uint p_Property, Func<string, DatabasePartitionBase?> p_Parse, out uint p_Packed, out object p_Value)
     {
         p_Packed = (p_Material & 0xFF) << 24 | (p_Property & 0xFF) << 16;
-        p_Value = new Warsaw.MaterialDecl { Packed = p_Packed };
+        var s_Decl = GameTypes.Default(EngineType.Frostbite2013_2).Create<IMaterialDecl>();
+        s_Decl.Packed = p_Packed;
+        p_Value = s_Decl;
         return p_Material <= 0xFF && p_Property <= 0xFF;
     }
 }

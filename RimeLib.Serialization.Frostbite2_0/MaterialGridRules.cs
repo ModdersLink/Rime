@@ -4,7 +4,6 @@ using System.Linq;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using Rime.Serialization.Types;
-using Venice = Rime.Serialization.Venice;
 
 namespace RimeLib.Serialization.Frostbite2_0;
 
@@ -151,7 +150,7 @@ public class MaterialGridRules : IMaterialGridRules
     private List<string>? m_Names;
 
     /// <summary>Each pair's packed value and reference, by material and property.</summary>
-    private Dictionary<(uint, uint), (uint Packed, CtrRef<Venice.MaterialContainerPair> Ref)>? m_PairsByMaterial;
+    private Dictionary<(uint, uint), (uint Packed, CtrRefBase Ref)>? m_PairsByMaterial;
 
     private void LoadContainer(Func<string, DatabasePartitionBase?> p_Parse)
     {
@@ -160,14 +159,14 @@ public class MaterialGridRules : IMaterialGridRules
 
         m_Pairs = new List<(uint, uint)>();
         m_Names = new List<string>();
-        m_PairsByMaterial = new Dictionary<(uint, uint), (uint, CtrRef<Venice.MaterialContainerPair>)>();
-        if (p_Parse(c_ContainerPartition) is not { PrimaryInstance: Venice.MaterialContainerAsset s_Container } s_Partition)
+        m_PairsByMaterial = new Dictionary<(uint, uint), (uint, CtrRefBase)>();
+        if (p_Parse(c_ContainerPartition) is not { PrimaryInstance: IMaterialContainerAsset s_Container } s_Partition)
             return;
 
         var s_Instances = s_Partition.Instances.Where(p_I => p_I != null).GroupBy(p_I => p_I.InstanceId).ToDictionary(p_G => p_G.Key, p_G => p_G.First());
         foreach (var s_Ref in s_Container.MaterialPairs)
         {
-            if (s_Instances.GetValueOrDefault(s_Ref.InstanceId) is not Venice.MaterialContainerPair s_Pair)
+            if (s_Instances.GetValueOrDefault(s_Ref.InstanceId) is not IMaterialContainerPair s_Pair)
             {
                 m_Pairs.Add((uint.MaxValue, uint.MaxValue));
                 continue;
@@ -175,7 +174,7 @@ public class MaterialGridRules : IMaterialGridRules
 
             var s_Key = ((uint)(byte)s_Pair.PhysicsMaterialIndex, (uint)(byte)s_Pair.PhysicsPropertyIndex);
             m_Pairs.Add(s_Key);
-            m_PairsByMaterial.TryAdd(s_Key, (s_Pair.FlagsAndIndex, new CtrRef<Venice.MaterialContainerPair>(s_Partition.PartitionGuid, s_Ref.InstanceId)));
+            m_PairsByMaterial.TryAdd(s_Key, (s_Pair.FlagsAndIndex, (CtrRefBase)Activator.CreateInstance(s_Ref.GetType(), s_Partition.PartitionGuid, s_Ref.InstanceId)!));
         }
 
         m_Names.AddRange(s_Container.MaterialNames);
@@ -184,7 +183,7 @@ public class MaterialGridRules : IMaterialGridRules
     public virtual bool TryGetPackedMaterial(object p_Value, Func<CtrRefBase, DataContainerBase?> p_Resolve, out uint p_Packed)
     {
         p_Packed = 0;
-        if (p_Value is not CtrRef<Venice.MaterialContainerPair> s_Ref || p_Resolve(s_Ref) is not Venice.MaterialContainerPair s_Pair)
+        if (p_Value is not ICtrRef<IMaterialContainerPair> s_Ref || p_Resolve((CtrRefBase)s_Ref) is not IMaterialContainerPair s_Pair)
             return false;
 
         p_Packed = s_Pair.FlagsAndIndex;

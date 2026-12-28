@@ -2,17 +2,18 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using Rime.Serialization.Warsaw;
+using Rime.Serialization.Types;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.IO;
 using RimeLib.Mesh.Frostbite2013_2.Frostbite;
 using RimeLib.Mesh.Sets;
-using Warsaw = Rime.Serialization.Warsaw;
 using Matrix4x4 = System.Numerics.Matrix4x4;
 using MeshLayoutCookie = RimeLib.Mesh.Frostbite2_0.Frostbite.MeshLayoutCookie;
 using Vector3 = System.Numerics.Vector3;
 using Vector4 = System.Numerics.Vector4;
+using PrimitiveType = Rime.Serialization.Types.Frostbite2013_2.PrimitiveType;
+using VertexElementUsage = Rime.Serialization.Types.Frostbite2013_2.VertexElementUsage;
 
 namespace RimeLib.Mesh.Frostbite2013_2;
 
@@ -288,7 +289,7 @@ public class MeshSetCodec : IMeshSetCodec
             throw new InvalidDataException(p_What);
     }
 
-    private static Vector3 ToVector(Vec3 p_Vec) => new(p_Vec.x, p_Vec.y, p_Vec.z);
+    private static Vector3 ToVector(IVec3 p_Vec) => new(p_Vec.x, p_Vec.y, p_Vec.z);
 
     private static Vec3 ToVec3(Vector3 p_Vector) => new() { x = p_Vector.X, y = p_Vector.Y, z = p_Vector.Z };
 }

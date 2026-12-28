@@ -1,11 +1,11 @@
-﻿using Rime.Serialization.Venice;
+﻿using Rime.Serialization.Types;
 using RimeLib.IO;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using RimeLib.Serialization.Frostbite2_0.Extensions;
-using AxisAlignedBox2 = Rime.Serialization.Venice.AxisAlignedBox;
+using AxisAlignedBox2 = Rime.Serialization.Types.AxisAlignedBox;
 
 namespace RimeLib.Terrain.Frostbite2_0.Frostbite.TerrainMaterial;
 public class TerrainMaterialTree : RasterTree

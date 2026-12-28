@@ -4,11 +4,10 @@ using System.IO;
 using System.Linq;
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
-using Rime.Serialization.Warsaw;
+using Rime.Serialization.Types;
 using RimeLib.Frostbite;
 using RimeLib.IO;
 using RimeLib.Mesh.Frostbite2_0.Frostbite;
-using Warsaw = Rime.Serialization.Warsaw;
 
 namespace RimeLib.Mesh.Frostbite2013_2.Frostbite;
 

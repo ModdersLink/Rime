@@ -3,8 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
+using RimeLib.Serialization.Shared;
 using Rime.Serialization.Types;
-using Warsaw = Rime.Serialization.Warsaw;
 
 namespace RimeLib.Serialization.Frostbite2013_2;
 
@@ -47,10 +47,13 @@ public class RegistryRules : IRegistryRules
 
     public DataContainerBase CreateRegistry(IReadOnlyDictionary<string, List<CtrRefBase>> p_Entries)
     {
-        var s_Registry = new Warsaw.NetworkRegistryAsset { InstanceId = new DataContainerId.Guid(GUID.Empty) };
+        var s_Registry = GameTypes.Default(EngineType.Frostbite2013_2).Create<INetworkRegistryAsset>();
         foreach (var s_Entry in p_Entries.GetValueOrDefault(c_Registry) ?? new List<CtrRefBase>())
-            s_Registry.Objects.Add(new CtrRef<Warsaw.DataContainer>(s_Entry.PartitionGuid, s_Entry.InstanceId));
-        return s_Registry;
+            s_Registry.Objects.Add(new SharedRef<IDataContainer>(s_Entry));
+
+        var s_Instance = (DataContainerBase)s_Registry;
+        s_Instance.InstanceId = new DataContainerId.Guid(GUID.Empty);
+        return s_Instance;
     }
 
     public string GetRegistryPartitionName(string p_LevelPartition) => $"{p_LevelPartition}_networkregistry_win32";
@@ -60,7 +63,7 @@ public class RegistryRules : IRegistryRules
         var s_Registry = (INetworkRegistryAsset)p_Partition.PrimaryInstance;
         s_Registry.Objects.Clear();
         foreach (var s_Entry in p_Entries.GetValueOrDefault(c_Registry) ?? new List<CtrRefBase>())
-            s_Registry.Objects.Add(new CtrRef<Warsaw.DataContainer>(s_Entry.PartitionGuid, s_Entry.InstanceId));
+            s_Registry.Objects.Add(new SharedRef<IDataContainer>(s_Entry));
     }
 
     public bool IsDescriptionOnly(DataContainerBase p_Instance)
@@ -110,7 +113,7 @@ public class RegistryRules : IRegistryRules
                 or ISyncedSequenceEntityData or ISyncedTransformEntityData
                 or IObjectiveEntityData or ICapturePointEntityData or IMapMarkerEntityData
                 or ICombatAreaTriggerEntityData or IGameInteractionEntityData
-                or ILifeCounterEntityData or ITicketCounterEntityData or IKillCounterEntityData or Warsaw.GetPlayerNameEntityData
+                or ILifeCounterEntityData or ITicketCounterEntityData or IKillCounterEntityData or IGetPlayerNameEntityData
                 or IPreRoundEntityData or IRoundOverEntityData or ICoopLobbyEntityData
                 or ITrackPlayerEntityData or ICommanderEntityData or IPlayAnimationData => true,
             _ => false,

@@ -9,10 +9,6 @@ public class DataContainerJsonConverter : JsonConverter<DataContainerBase>
 {
     private readonly IContainerTypeResolver m_Types;
 
-    public DataContainerJsonConverter() : this(ContainerTypeResolverFactory.Default)
-    {
-    }
-
     public DataContainerJsonConverter(IContainerTypeResolver p_Types)
     {
         m_Types = p_Types;

@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 
 namespace RimeLib.Serialization.Shared;
 
@@ -9,8 +11,27 @@ namespace RimeLib.Serialization.Shared;
 /// </summary>
 public static class SharedValue
 {
+    private static readonly ConcurrentDictionary<(Type Shared, Type Game), PropertyInfo[]> s_Copied = new();
+
     public static TGame ToGame<TGame>(object? p_Value) where TGame : class => p_Value as TGame
+        ?? (p_Value is SharedStruct s_Struct ? Copy<TGame>(s_Struct) : null)
         ?? throw new InvalidOperationException($"Expected a {typeof(TGame)}, got {p_Value?.GetType().ToString() ?? "null"}. Values of another game have to be converted first.");
+
+    /// <summary>The struct in the game's type, or null when the two have no shared interface.</summary>
+    private static TGame? Copy<TGame>(SharedStruct p_Value) where TGame : class
+    {
+        var s_Properties = s_Copied.GetOrAdd((p_Value.GetType(), typeof(TGame)), p_Key => p_Key.Shared.GetInterfaces()
+            .Where(p_Interface => p_Interface.IsAssignableFrom(p_Key.Game)).SelectMany(p_Interface => p_Interface.GetProperties()).ToArray());
+
+        if (s_Properties.Length == 0)
+            return null;
+
+        var s_Copy = Activator.CreateInstance<TGame>();
+        foreach (var s_Property in s_Properties)
+            s_Property.SetValue(s_Copy, s_Property.GetValue(p_Value));
+
+        return s_Copy;
+    }
 
     public static CtrRef<TGame> ToRef<TGame>(ICtrRef<object> p_Ref) where TGame : DataContainerBase => p_Ref as CtrRef<TGame>
         ?? new CtrRef<TGame>(p_Ref.PartitionGuid, p_Ref.InstanceId);

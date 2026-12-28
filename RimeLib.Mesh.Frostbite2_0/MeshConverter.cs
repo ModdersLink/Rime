@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
-using Rime.Serialization.Venice;
+using Rime.Serialization.Types;
 using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
@@ -18,6 +18,8 @@ using SharpGLTF.Schema2;
 using SharpGLTF.Transforms;
 using MeshSubsetCategory = RimeLib.Mesh.Frostbite2_0.Frostbite.MeshSubsetCategory;
 using RimeLib.Mesh.Frostbite2_0.Frostbite;
+using PrimitiveType = Rime.Serialization.Types.Frostbite2_0.PrimitiveType;
+using VertexElementUsage = Rime.Serialization.Types.Frostbite2_0.VertexElementUsage;
 
 namespace RimeLib.Mesh.Frostbite2_0;
 

@@ -1,9 +1,10 @@
 using System;
+using System.IO;
+using System.Linq;
+using System.Reflection;
 using RimeLib.Frostbite;
 using RimeLib.Serialization;
 using Xunit;
-using Bf4Types = RimeLib.Serialization.Frostbite2013_2.ContainerTypeResolverFactory;
-using Bf3Types = RimeLib.Serialization.Frostbite2_0.ContainerTypeResolverFactory;
 
 namespace RimeLib.Tests.Serialization;
 
@@ -12,8 +13,8 @@ public class ContainerTypeResolverTest
     [Fact]
     public void EachGameHasItsOwnTypes()
     {
-        var s_Battlefield3 = Bf3Types.Default.FindType("MeshAsset");
-        var s_Battlefield4 = Bf4Types.Default.FindType("MeshAsset");
+        var s_Battlefield3 = GameTypes.Default(EngineType.Frostbite2_0).FindType("MeshAsset");
+        var s_Battlefield4 = GameTypes.Default(EngineType.Frostbite2013_2).FindType("MeshAsset");
 
         Assert.Same(typeof(Rime.Serialization.Venice.MeshAsset), s_Battlefield3);
         Assert.Same(typeof(Rime.Serialization.Warsaw.MeshAsset), s_Battlefield4);
@@ -22,13 +23,31 @@ public class ContainerTypeResolverTest
     }
 
     [Fact]
-    public void AGivenGame_WinsOverTheEnginesDefault()
+    public void AGivenGame_HasOnlyItsOwnTypes()
     {
-        var s_Types = new Bf4Types().Create([typeof(Rime.Serialization.Havana.DataContainer).Assembly]);
+        IContainerTypeResolver s_Types = GameTypes.In(typeof(Rime.Serialization.Havana.DataContainer).Assembly);
 
         Assert.Same(typeof(Rime.Serialization.Havana.MeshAsset), s_Types.FindType("MeshAsset"));
         Assert.Null(s_Types.FindType("NoSuchType"));
         Assert.Throws<ArgumentException>(() => s_Types.GetType("NoSuchType"));
+    }
+
+    /// <summary>
+    /// Engine code works for every game of an engine, and for newer engines through the registry, so it only knows the
+    /// interfaces the games share.
+    /// </summary>
+    [Fact]
+    public void EngineAssemblies_DontUseAGamesTypes()
+    {
+        var s_Assemblies = Directory.GetFiles(AppContext.BaseDirectory, "RimeLib.*Frostbite*.dll").Select(Assembly.LoadFrom).ToList();
+        Assert.NotEmpty(s_Assemblies);
+
+        var s_Games = Directory.GetFiles(AppContext.BaseDirectory, "RimeLib.Serialization.*.dll").Select(p_Path => Path.GetFileNameWithoutExtension(p_Path)!)
+            .Where(p_Name => !p_Name.Contains("Frostbite") && p_Name != "RimeLib.Serialization.Types").ToHashSet();
+        Assert.Contains("RimeLib.Serialization.Venice", s_Games);
+
+        Assert.Empty(s_Assemblies.SelectMany(p_Assembly => p_Assembly.GetReferencedAssemblies()
+            .Where(p_Reference => s_Games.Contains(p_Reference.Name!)).Select(p_Reference => $"{p_Assembly.GetName().Name} uses {p_Reference.Name}")));
     }
 
     [Fact]

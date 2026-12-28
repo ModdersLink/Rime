@@ -2,7 +2,7 @@ using System.Collections;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Reflection;
-using Rime.Serialization.Venice;
+using Rime.Serialization.Types;
 using RimeLib.Frostbite.Core;
 using RimeLib.Serialization;
 using RimeLib.Serialization.Attributes;
@@ -102,9 +102,9 @@ public class InstanceTreeBuilder
 		}
 
 		// TODO: Map more types to resources.
-		if (p_Instance is TextureBaseAsset)
+		if (p_Instance is ITextureBaseAsset)
 		{
-			var s_Instance = p_Instance as TextureBaseAsset;
+			var s_Instance = p_Instance as ITextureBaseAsset;
 			m_Resources["DxTexture"].Add(s_Instance!.Name);
 		}
 	}

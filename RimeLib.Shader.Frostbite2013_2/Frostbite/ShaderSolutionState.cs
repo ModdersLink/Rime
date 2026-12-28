@@ -1,5 +1,5 @@
 using System.IO;
-using Rime.Serialization.Venice;
+using Rime.Serialization.Types;
 using RimeLib.IO;
 
 namespace RimeLib.Shader.Frostbite2013_2.Frostbite;

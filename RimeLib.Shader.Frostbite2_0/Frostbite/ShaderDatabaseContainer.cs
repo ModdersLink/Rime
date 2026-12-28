@@ -1,11 +1,12 @@
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
-using Rime.Serialization.Venice;
+using Rime.Serialization.Types;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.IO;
 using RimeLib.IO.Conversion;
+using ShaderRenderPath = Rime.Serialization.Types.Frostbite2_0.ShaderRenderPath;
 
 namespace RimeLib.Shader.Frostbite2_0.Frostbite;
 

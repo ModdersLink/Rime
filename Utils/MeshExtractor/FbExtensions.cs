@@ -1,6 +1,6 @@
 ﻿using RimeLib.Frostbite.Core;
 using System.Numerics;
-using Rime.Serialization.Venice;
+using Rime.Serialization.Types;
 
 namespace MeshExtractor
 {
@@ -15,7 +15,7 @@ namespace MeshExtractor
                 p_Matrix.W.X, p_Matrix.W.Y, p_Matrix.W.Z, p_Matrix.W.W);
         }
 
-        public static Matrix4x4 ToMatrix4x4 (this LinearTransform p_Transform)
+        public static Matrix4x4 ToMatrix4x4 (this ILinearTransform p_Transform)
         {
             return new Matrix4x4(
                 p_Transform.right.x, p_Transform.right.y, p_Transform.right.z, 0,

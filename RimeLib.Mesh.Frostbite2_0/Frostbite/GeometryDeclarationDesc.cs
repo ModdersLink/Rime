@@ -4,11 +4,12 @@ using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
-using Rime.Serialization.Venice;
+using Rime.Serialization.Types;
 using RimeLib.Extensions;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.IO;
+using VertexElementUsage = Rime.Serialization.Types.Frostbite2_0.VertexElementUsage;
 
 namespace RimeLib.Mesh.Frostbite2_0.Frostbite;
 

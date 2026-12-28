@@ -27,11 +27,6 @@ public class EbxReader : IDisposable
 
     private readonly IContainerTypeResolver m_Types;
 
-    /// <summary>A reader using <see cref="ContainerTypeResolverFactory.Default"/>.</summary>
-    public EbxReader() : this(ContainerTypeResolverFactory.Default)
-    {
-    }
-
     /// <summary>A reader that finds types through one game's resolver.</summary>
     public EbxReader(IContainerTypeResolver p_Types)
     {

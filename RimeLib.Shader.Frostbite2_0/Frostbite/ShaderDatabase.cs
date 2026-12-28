@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
-using Rime.Serialization.Venice;
+using Rime.Serialization.Types;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.IO;
@@ -10,6 +10,7 @@ using RimeLib.Serialization;
 using RimeLib.Shader.Frostbite2_0.Frostbite.Functions;
 using RimeLib.Shader.Frostbite2_0.Frostbite.Shaders;
 using RimeLib.Shader.Frostbite2_0.Frostbite.Solutions;
+using ShaderRenderPath = Rime.Serialization.Types.Frostbite2_0.ShaderRenderPath;
 
 namespace RimeLib.Shader.Frostbite2_0.Frostbite;
 
@@ -224,7 +225,7 @@ public class ShaderDatabase : IFbSerializable
     }
 
     /// <summary>The name of a shader partition's primary instance, null when it is no surface shader asset.</summary>
-    protected virtual string? ShaderAssetName(DataContainerBase? p_Primary) => (p_Primary as SurfaceShaderBaseAsset)?.Name;
+    protected virtual string? ShaderAssetName(DataContainerBase? p_Primary) => (p_Primary as ISurfaceShaderBaseAsset)?.Name;
 
     /// <summary>Each pool's name and record count, in file order.</summary>
     public virtual IEnumerable<(string Name, int Count)> PoolCounts()
