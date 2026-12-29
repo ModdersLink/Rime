@@ -18,7 +18,12 @@
 
   <Target Name="GenerateTypes" DependsOnTargets="ResolveProjectReferences"
           Inputs="@(GameTypes);@(TypeGeneratorAssembly);$(MSBuildThisFileFullPath)" Outputs="$(GeneratedTypesStamp)">
-    <Exec Command="&quot;$(DOTNET_HOST_PATH)&quot; &quot;@(TypeGeneratorAssembly)&quot; createInterfaces &quot;$(GameTypesDirectory)&quot; -o &quot;$(MSBuildThisFileDirectory)..&quot; -c -u -q -m 1 -g $(GeneratedGames)" StandardOutputImportance="low" />
+    <!-- Visual Studio does not always say where dotnet is; the one on the PATH does it then. -->
+    <PropertyGroup>
+      <DotnetProgram>$(DOTNET_HOST_PATH)</DotnetProgram>
+      <DotnetProgram Condition="'$(DotnetProgram)' == ''">dotnet</DotnetProgram>
+    </PropertyGroup>
+    <Exec Command="&quot;$(DotnetProgram)&quot; &quot;@(TypeGeneratorAssembly)&quot; createInterfaces &quot;$(GameTypesDirectory)&quot; -o &quot;$(MSBuildThisFileDirectory)..&quot; -c -u -q -m 1 -g $(GeneratedGames)" StandardOutputImportance="low" />
     <Touch Files="$(GeneratedTypesStamp)" AlwaysCreate="true" />
   </Target>
 
