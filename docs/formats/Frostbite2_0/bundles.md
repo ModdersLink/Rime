@@ -112,7 +112,13 @@ chunks:  [ { id: 6d8cfaa9..., sha1: ddbcc3aa..., size: 20784, rangeStart: 18791,
 
 `sha1` and `size` describe the whole stored chunk, and the range counts from its start, as for a chunk in the catalog. A bundle that has only the end of a chunk cannot be its source.
 
-VU looks in the catalog first and uses `from` only when the hash is not there. It reads the files in the `Data` folder of the game, so a mod that replaces the superbundle does not change the result. VU checks the signature of the `.toc`, the sizes in the list of the bundle and the hash of the chunk. If something is missing or damaged, the game shows a message and quits.
+VU looks in the catalog first and uses `from` only when the hash is not there. It reads the files in the `Data` folder of the game, so a mod that replaces the superbundle does not change the result. VU checks the signature of the `.toc`, the sizes in the list of the bundle and the hash of the chunk.
+
+### A bundle that was built with another version of the game
+
+The same partition or resource name can refer to different data in another version of the game. A resource can also have different chunks. If the catalog and `from` cannot supply the data, VU can use compatible data from the installed game. The log warns you for each affected bundle and says how many entries needed data. Build the mod again when you see this warning. If any entry still lacks data, the game shows a message and quits.
+
+### How Rime writes references
 
 Rime writes these fields when the target game has the data and the build makes a CAS superbundle. A chunk that is only in bundles gets a reference from 16 KB on. VU must read the list of the bundle to find it, so a copy of a smaller one costs less. Rime never refers to a superbundle in `Loc`, because players have different languages. It also reads these fields.
 
