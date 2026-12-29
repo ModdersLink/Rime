@@ -32,6 +32,18 @@ public static class MountedGame
             : throw new NotSupportedException($"RimeLib.Serialization.{s_Game}, the types of the game in '{p_M.GetGamePath()}', could not be loaded."),
     })).Item1;
 
+    /// <summary>What to tell the user where the mounted game is another build than its types were made from, or none.</summary>
+    public static string? GetBuildWarning(this IEngineMounter p_Mounter)
+    {
+        if (p_Mounter.GetGame() is not { } s_Name || KnownGame.Find(s_Name) is not { } s_Game || p_Mounter.GetGameTypes() is not { } s_Types)
+            return null;
+
+        var s_Known = GameBuild.Of(s_Types);
+        return GameBuild.Of(p_Mounter.GetGamePath(), s_Game) is { } s_Installed && !s_Installed.Matches(s_Known)
+            ? $"This is {s_Installed}, but Rime's types of {s_Game.Title} are from {s_Known}. Most should still fit, but types that changed in between can be read wrong."
+            : null;
+    }
+
     /// <summary>An interface of the mounted game's engine, with the game's types where it uses them.</summary>
     public static T Create<T>(this IEngineMounter p_Mounter) where T : IEngineInterface
     {

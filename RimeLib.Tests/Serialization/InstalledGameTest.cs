@@ -52,4 +52,44 @@ public class InstalledGameTest
         Assert.Equal("ShaderLightingModel_Translucent", GameTypes.Default(EngineType.Frostbite2013_2).InGame(s_Number).ToString());
         Assert.Equal("ShaderLightingModel_Glossy", GameTypes.In(typeof(Rime.Serialization.Havana.DataContainer).Assembly).InGame(s_Number).ToString());
     }
+
+    [Fact]
+    public void GeneratedTypes_NameTheBuildTheyAreFrom()
+    {
+        Assert.Equal(new GameBuild("1.4.0.11", "2026-12-04"), GameBuild.Of(typeof(Rime.Serialization.Havana.DataContainer).Assembly));
+        Assert.Equal(new GameBuild(null, null), GameBuild.Of(typeof(InstalledGameTest).Assembly));
+    }
+
+    [Theory]
+    [InlineData("1.8.2.48785", "2026-12-04", true)]
+    // Linked again, or a version from the installer that is not quite the executable's
+    [InlineData("1.8.2.48785", "2025-01-01", true)]
+    [InlineData("1.8.2.48786", "2026-12-04", true)]
+    [InlineData("1.8.2.47955", "2016-05-20", false)]
+    [InlineData(null, "2016-05-20", false)]
+    [InlineData("1.8.2.47955", null, false)]
+    [InlineData(null, null, true)]
+    public void Matches_TakesTheSameVersionOrDay(string? p_Version, string? p_Date, bool p_Expected)
+    {
+        var s_Known = new GameBuild("1.8.2.48785", "2026-12-04");
+        Assert.Equal(p_Expected, new GameBuild(p_Version, p_Date).Matches(s_Known));
+        Assert.Equal(p_Expected, s_Known.Matches(new GameBuild(p_Version, p_Date)));
+    }
+
+    [Fact]
+    public void AnUnreadableOrMissingExecutable_HasNoBuild()
+    {
+        var s_Folder = Directory.CreateTempSubdirectory("rime-game");
+        try
+        {
+            var s_Game = KnownGame.Find("Warsaw")!;
+            Assert.Null(GameBuild.Of(s_Folder.FullName, s_Game));
+            File.WriteAllBytes(Path.Combine(s_Folder.FullName, "bf4.exe"), []);
+            Assert.Null(GameBuild.Of(s_Folder.FullName, s_Game));
+        }
+        finally
+        {
+            s_Folder.Delete(true);
+        }
+    }
 }

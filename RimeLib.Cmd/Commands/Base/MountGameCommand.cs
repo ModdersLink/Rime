@@ -60,6 +60,8 @@ namespace RimeLib.Cmd.Commands.Base
                 p_Writer.WriteLine(s_Game != null ? $"Using the types of {s_Game}."
                     : GameTypes.DefaultGame(s_Engine) is { } s_Default ? $"The game is not known, so it is read with the types of {KnownGame.Find(s_Default)}. Name the game if it is another one."
                     : $"Rime has no types for a game of {s_Engine}.");
+                if (s_Mounter.GetBuildWarning() is { } s_Warning)
+                    p_Writer.WriteLine($"WARN: {s_Warning}");
 
                 return true;
             }

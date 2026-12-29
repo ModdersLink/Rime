@@ -615,11 +615,13 @@ public partial class MainViewModel : ViewModelBase
         try
         {
             var s_Progress = new Progress<SessionProgress>(p_P => Status = $"{s_Dialog.Name}: {p_P.Stage}");
-            await s_Project.AddGameAsync(s_Dialog.GamePath.Trim(), s_Game.Engine, s_Game.Bindings, s_Dialog.Name, s_Progress);
+            var s_Entry = await s_Project.AddGameAsync(s_Dialog.GamePath.Trim(), s_Game.Engine, s_Game.Bindings, s_Dialog.Name, s_Progress);
 
             Settings.AddRecentGame(new RecentGame(s_Dialog.GamePath.Trim(), s_Game.Engine, s_Game.Bindings, s_Dialog.Name.Trim()));
             Settings.Save();
             Status = $"Added {s_Dialog.Name}";
+            if (s_Entry.Session?.BuildWarning is { } s_Warning)
+                await Dialogs.ShowMessageAsync("Add Game", s_Warning);
         }
         catch (Exception s_Ex)
         {
@@ -651,7 +653,7 @@ public partial class MainViewModel : ViewModelBase
         var s_Progress = new Progress<SessionProgress>(p_P => Status = p_P.Total > 0 ? $"{p_P.Stage} ({p_P.Done}/{p_P.Total})" : p_P.Stage);
         await p_Project.OpenGamesAsync(p_Project.ShouldRemount(Settings), s_Progress);
         if (Project == p_Project)
-            Status = null;
+            Status = p_Project.Games.Select(p_Entry => p_Entry.Session?.BuildWarning).FirstOrDefault(p_Warning => p_Warning != null);
     }
 
     private void CloseCurrentProject()

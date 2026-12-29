@@ -52,7 +52,7 @@ public sealed class SessionManager
         await Task.Run(() => s_Mounter.Mount(p_Options.GamePath, false, p_Options.Engine), CancellationToken.None)
             .WaitAsync(p_Cancel).ConfigureAwait(false);
 
-        var s_Session = new GameSession(p_Options, s_Mounter, GameTypes.Mounted(s_Mounter));
+        var s_Session = new GameSession(p_Options, s_Mounter, GameTypes.Mounted(s_Mounter)) { BuildWarning = s_Mounter.GetBuildWarning() };
         lock (m_Lock)
             m_Sessions.Add(s_Session);
 
