@@ -169,7 +169,7 @@ public class RegistryRules : IRegistryRules
             throw new ArgumentException($"'{p_Partition.Name}' is not a level partition.", nameof(p_Partition));
 
         var s_Registry = CreateRegistry(GameTypes.Of(s_Level), p_Entries);
-        var s_Guid = s_Level.RegistryContainer.InstanceId is DataContainerId.Guid s_Existing && s_Partition.InstanceMap.ContainsKey(s_Existing)
+        var s_Guid = s_Level.RegistryContainer is ICtrRef<IRegistryContainer> { InstanceId: DataContainerId.Guid s_Existing } && s_Partition.InstanceMap.ContainsKey(s_Existing)
             ? s_Existing.Id
             : PartitionConversion.Derived(s_Partition.PartitionGuid, "registry");
 
