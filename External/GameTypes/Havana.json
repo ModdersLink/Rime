@@ -1,6 +1,8 @@
 {
   "Name": "Havana",
   "EngineType": 3,
+  "GameVersion": "1.4.0.11",
+  "BuildDate": "2026-12-04",
   "Classes": [
     {
       "Name": "WebBrowserSettings",

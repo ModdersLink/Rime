@@ -93,7 +93,7 @@ internal static class InterfaceGenerator
                 var s_Game = s_Games.First(p_Game => p_Game.Name == s_Name);
                 var s_Files = new GameClassGenerator(s_Game, s_Model).Generate();
                 await ProjectWriter.Write(p_Options.OutputDirectory, $"RimeLib.Serialization.{s_Game.Engine}/Games/{Naming.Clean(s_Name)}", s_Files);
-                Console.WriteLine($"Wrote {s_Files.Count} types of {s_Name}.");
+                Console.WriteLine($"Wrote {s_Game.Classes.Count + s_Game.Enums.Count} types of {s_Name}.");
             }
         }
         else

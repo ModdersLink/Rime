@@ -1,6 +1,7 @@
 {
   "Name": "AO4",
   "EngineType": 2,
+  "BuildDate": "2013-02-21",
   "Classes": [
     {
       "Name": "AIAimingComponentData",

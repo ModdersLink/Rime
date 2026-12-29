@@ -1,6 +1,8 @@
 {
   "Name": "NFS12",
   "EngineType": 2,
+  "GameVersion": "1.1.0.0",
+  "BuildDate": "2012-01-17",
   "Classes": [
     {
       "Name": "VegetationSystemSettings",

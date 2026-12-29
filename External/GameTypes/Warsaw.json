@@ -1,6 +1,8 @@
 {
   "Name": "Warsaw",
   "EngineType": 3,
+  "GameVersion": "1.8.2.48785",
+  "BuildDate": "2026-12-04",
   "Classes": [
     {
       "Name": "WebBrowserSettings",

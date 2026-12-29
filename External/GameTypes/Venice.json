@@ -1,6 +1,8 @@
 {
   "Name": "Venice",
   "EngineType": 2,
+  "GameVersion": "1.6.0.0",
+  "BuildDate": "2026-11-25",
   "Classes": [
     {
       "Name": "WorldRenderSettings",

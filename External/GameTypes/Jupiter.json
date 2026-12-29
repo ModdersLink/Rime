@@ -1,6 +1,8 @@
 {
   "Name": "Jupiter",
   "EngineType": 3,
+  "GameVersion": "1.4.0.0",
+  "BuildDate": "2014-02-04",
   "Classes": [
     {
       "Name": "AudioSettings",

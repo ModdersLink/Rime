@@ -1,6 +1,8 @@
 {
   "Name": "CNC",
   "EngineType": 2,
+  "GameVersion": "0.4.1.0",
+  "BuildDate": "2013-10-09",
   "Classes": [
     {
       "Name": "UIGraphEntityData",

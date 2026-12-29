@@ -33,6 +33,16 @@ internal sealed class GameClassGenerator(GameModel p_Game, SharedModel p_Shared)
             m_Files.Add(s_Enum.Name, Naming.Clean(s_Enum.Name), s_Builder.ToString());
         }
 
+        var s_Build = new StringBuilder();
+        foreach (var (s_Key, s_Value) in new[] { ("GameVersion", p_Game.Game.GameVersion), ("BuildDate", p_Game.Game.BuildDate) })
+        {
+            if (!string.IsNullOrEmpty(s_Value))
+                s_Build.AppendLine($"[assembly: global::System.Reflection.AssemblyMetadata({Literal(s_Key)}, {Literal(s_Value)})]");
+        }
+
+        if (s_Build.Length > 0)
+            m_Files.Add("the game's build", "GameBuild", s_Build.ToString());
+
         return m_Files;
     }
 
