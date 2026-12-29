@@ -1,4 +1,5 @@
 using System.Text.Json;
+using RimeLib.Frostbite;
 using RimeLib.Serialization.Generation;
 
 namespace TypeGenerator;
@@ -10,6 +11,7 @@ internal sealed class GameModel
 {
     public Game Game { get; }
     public string Name => Game.Name;
+    public EngineType Engine => Game.EngineType;
     public Dictionary<string, ClassType> Classes { get; } = new(StringComparer.Ordinal);
     public Dictionary<string, EnumType> Enums { get; } = new(StringComparer.Ordinal);
 

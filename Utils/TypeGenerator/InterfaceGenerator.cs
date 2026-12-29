@@ -31,11 +31,10 @@ internal static class InterfaceGenerator
             return false;
         }
 
-        // "game", "game:engine" or "game:engine:classes"
-        var s_GameOptions = p_Options.Games.Select(p_Game => p_Game.Split(':', 3)).ToList();
-        var s_Engines = s_GameOptions.ToDictionary(p_Parts => p_Parts[0], p_Parts => p_Parts.ElementAtOrDefault(1));
-        var s_ClassesOnly = s_GameOptions.Where(p_Parts => p_Parts.ElementAtOrDefault(2) == "classes").Select(p_Parts => p_Parts[0]).ToHashSet();
-        var s_ClassGames = s_Engines.Keys.ToList();
+        // "game" or "game:classes"
+        var s_GameOptions = p_Options.Games.Select(p_Game => p_Game.Split(':', 2)).ToList();
+        var s_ClassesOnly = s_GameOptions.Where(p_Parts => p_Parts.ElementAtOrDefault(1) == "classes").Select(p_Parts => p_Parts[0]).ToHashSet();
+        var s_ClassGames = s_GameOptions.Select(p_Parts => p_Parts[0]).ToList();
 
         if (s_ClassGames.Count > 0 && !p_Options.CreateProjects)
         {
@@ -65,7 +64,7 @@ internal static class InterfaceGenerator
         }
 
         var s_Types = new GeneratedFiles();
-        var s_EngineTypes = s_Engines.Values.OfType<string>().Distinct().ToDictionary(p_Engine => p_Engine, _ => new GeneratedFiles());
+        var s_EngineTypes = s_Games.Where(p_Game => s_ClassGames.Contains(p_Game.Name)).Select(p_Game => p_Game.Engine).Distinct().ToDictionary(p_Engine => p_Engine, _ => new GeneratedFiles());
 
         foreach (var s_Class in s_Model.Classes)
             s_Types.Add(s_Class.Name, s_Class.InterfaceName, WriteInterface(s_Model, s_Class));
@@ -78,8 +77,8 @@ internal static class InterfaceGenerator
                 continue;
 
             // Resources store an engine's values, so where games differ the enum also comes per engine
-            foreach (var s_Engine in s_Enum.Sources.Where(p_Source => s_Engines.GetValueOrDefault(p_Source.Game.Name) != null && !s_ClassesOnly.Contains(p_Source.Game.Name)).GroupBy(p_Source => s_Engines[p_Source.Game.Name]!))
-                s_EngineTypes[s_Engine.Key].Add(s_Enum.Name, Naming.Clean(s_Enum.Name), WriteEnum(s_Enum.Name, s_Engine.ToList(), s_Engine.Key));
+            foreach (var s_Engine in s_Enum.Sources.Where(p_Source => s_ClassGames.Contains(p_Source.Game.Name) && !s_ClassesOnly.Contains(p_Source.Game.Name)).GroupBy(p_Source => p_Source.Game.Engine))
+                s_EngineTypes[s_Engine.Key].Add(s_Enum.Name, Naming.Clean(s_Enum.Name), WriteEnum(s_Enum.Name, s_Engine.ToList(), s_Engine.Key.ToString()));
         }
 
         if (p_Options.CreateProjects)
@@ -93,7 +92,7 @@ internal static class InterfaceGenerator
             {
                 var s_Game = s_Games.First(p_Game => p_Game.Name == s_Name);
                 var s_Files = new GameClassGenerator(s_Game, s_Model).Generate();
-                await ProjectWriter.Write(p_Options.OutputDirectory, s_Engines[s_Name] is { } s_Engine ? $"RimeLib.Serialization.{s_Engine}/Games/{Naming.Clean(s_Name)}" : $"RimeLib.Serialization.{Naming.Clean(s_Name)}", s_Files);
+                await ProjectWriter.Write(p_Options.OutputDirectory, $"RimeLib.Serialization.{s_Game.Engine}/Games/{Naming.Clean(s_Name)}", s_Files);
                 Console.WriteLine($"Wrote {s_Files.Count} types of {s_Name}.");
             }
         }
