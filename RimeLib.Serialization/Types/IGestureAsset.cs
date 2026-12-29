@@ -1,0 +1,34 @@
+///////////////////////////////////////////////////////////////
+//                                                           //
+// This is an automatically generated file.                  //
+// Do *NOT* modify unless you really know what you're doing. //
+//                                                           //
+///////////////////////////////////////////////////////////////
+
+using System;
+using System.Collections.Generic;
+using RimeLib.Frostbite.Core;
+
+namespace Rime.Serialization.Types
+{
+	/// <summary>
+	/// GestureAsset, declared in Dingo, Dingo_1.0.32.5, FC25, FC26, Glacier, Madden25, Madden26, Morrison, PVZGW3.
+	/// </summary>
+	/// <remarks>
+	/// Flags: Class in Dingo, Dingo_1.0.32.5, FC25, FC26, Glacier, Madden25, Madden26, Morrison, PVZGW3.<br/>
+	/// </remarks>
+	public interface IGestureAsset :
+		IGestureMatchAsset,
+		IDataContainerPolicyAsset
+	{
+		/// <remarks>
+		/// Steps: 'GestureStepAsset[]' in Dingo, Dingo_1.0.32.5, FC25, FC26, Glacier, Madden25, Madden26, Morrison.<br/>
+		/// Flags: none in Dingo, Dingo_1.0.32.5, FC25, FC26, Glacier, Madden25, Madden26, Morrison.<br/>
+		/// </remarks>
+		IList<IGestureStepAsset?> Steps
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+	}
+}

@@ -1,0 +1,77 @@
+///////////////////////////////////////////////////////////////
+//                                                           //
+// This is an automatically generated file.                  //
+// Do *NOT* modify unless you really know what you're doing. //
+//                                                           //
+///////////////////////////////////////////////////////////////
+
+using System;
+using System.Collections.Generic;
+using RimeLib.Frostbite.Core;
+
+namespace Rime.Serialization.Types
+{
+	/// <summary>
+	/// VehicleTrackerRenderTargetData, declared in DAI, MOHW, Venice.
+	/// </summary>
+	/// <remarks>
+	/// Flags: Blittable | ValueType in DAI, ValueType in MOHW, Venice.<br/>
+	/// </remarks>
+	public interface IVehicleTrackerRenderTargetData
+	{
+		/// <remarks>
+		/// RenderTargetIndex: 'Int32' in DAI, MOHW, Venice.<br/>
+		/// Flags: Blittable | LayoutImmutable in DAI, MOHW, Venice.<br/>
+		/// Default: 0 in DAI, Venice.<br/>
+		/// </remarks>
+		int RenderTargetIndex
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// RenderTargetApectRatio: 'Float32' in DAI, MOHW, Venice.<br/>
+		/// Flags: Blittable | LayoutImmutable in DAI, MOHW, Venice.<br/>
+		/// Default: 1.55 in DAI, Venice.<br/>
+		/// </remarks>
+		float RenderTargetApectRatio
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// ScaleSize: 'Float32' in DAI, MOHW, Venice.<br/>
+		/// Flags: Blittable | LayoutImmutable in DAI, MOHW, Venice.<br/>
+		/// Default: 1.0 in DAI, Venice.<br/>
+		/// </remarks>
+		float ScaleSize
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// PositionOffset: 'Vec2' in DAI, MOHW, Venice.<br/>
+		/// Flags: Blittable | Homogeneous | LayoutImmutable in DAI, MOHW, Venice.<br/>
+		/// Default: { x: 0.0, y: 0.0 } in DAI, Venice.<br/>
+		/// </remarks>
+		IVec2 PositionOffset
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// UseRenderTarget: 'Boolean' in DAI, MOHW, Venice.<br/>
+		/// Flags: Blittable | LayoutImmutable in DAI, MOHW, Venice.<br/>
+		/// Default: false in DAI, Venice.<br/>
+		/// </remarks>
+		bool UseRenderTarget
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+	}
+}

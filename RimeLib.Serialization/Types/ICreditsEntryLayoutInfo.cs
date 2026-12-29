@@ -1,0 +1,44 @@
+///////////////////////////////////////////////////////////////
+//                                                           //
+// This is an automatically generated file.                  //
+// Do *NOT* modify unless you really know what you're doing. //
+//                                                           //
+///////////////////////////////////////////////////////////////
+
+using System;
+using System.Collections.Generic;
+using RimeLib.Frostbite.Core;
+
+namespace Rime.Serialization.Types
+{
+	/// <summary>
+	/// CreditsEntryLayoutInfo, declared in Roboto.
+	/// </summary>
+	/// <remarks>
+	/// Flags: Blittable | Homogeneous | ValueType in Roboto.<br/>
+	/// </remarks>
+	public interface ICreditsEntryLayoutInfo
+	{
+		/// <remarks>
+		/// ColumnCount: 'Int32' in Roboto.<br/>
+		/// Flags: Blittable | LayoutImmutable in Roboto.<br/>
+		/// Default: 0 in Roboto.<br/>
+		/// </remarks>
+		int ColumnCount
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// ElementCount: 'Int32' in Roboto.<br/>
+		/// Flags: Blittable | LayoutImmutable in Roboto.<br/>
+		/// Default: 0 in Roboto.<br/>
+		/// </remarks>
+		int ElementCount
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+	}
+}

@@ -1,0 +1,33 @@
+///////////////////////////////////////////////////////////////
+//                                                           //
+// This is an automatically generated file.                  //
+// Do *NOT* modify unless you really know what you're doing. //
+//                                                           //
+///////////////////////////////////////////////////////////////
+
+using System;
+using System.Collections.Generic;
+using RimeLib.Frostbite.Core;
+
+namespace Rime.Serialization.Types
+{
+	/// <summary>
+	/// MusicDataAsset, declared in NFS12.
+	/// </summary>
+	/// <remarks>
+	/// Flags: Class in NFS12.<br/>
+	/// </remarks>
+	public interface IMusicDataAsset :
+		IMusicStreamableAsset
+	{
+		/// <remarks>
+		/// WaveData: 'SoundWaveAsset' in NFS12.<br/>
+		/// Flags: none in NFS12.<br/>
+		/// </remarks>
+		ISoundWaveAsset? WaveData
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+	}
+}

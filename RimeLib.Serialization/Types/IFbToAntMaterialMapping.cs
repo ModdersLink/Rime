@@ -1,0 +1,44 @@
+///////////////////////////////////////////////////////////////
+//                                                           //
+// This is an automatically generated file.                  //
+// Do *NOT* modify unless you really know what you're doing. //
+//                                                           //
+///////////////////////////////////////////////////////////////
+
+using System;
+using System.Collections.Generic;
+using RimeLib.Frostbite.Core;
+
+namespace Rime.Serialization.Types
+{
+	/// <summary>
+	/// FbToAntMaterialMapping, declared in Pamplona.
+	/// </summary>
+	/// <remarks>
+	/// Flags: ValueType in Pamplona.<br/>
+	/// </remarks>
+	public interface IFbToAntMaterialMapping
+	{
+		/// <remarks>
+		/// Material: 'MaterialDecl' in Pamplona.<br/>
+		/// Flags: Blittable in Pamplona.<br/>
+		/// Default: { Packed: 0 } in Pamplona.<br/>
+		/// </remarks>
+		IMaterialDecl Material
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// AntMaterial: 'Int32' in Pamplona.<br/>
+		/// Flags: Blittable | LayoutImmutable in Pamplona.<br/>
+		/// Default: -1 in Pamplona.<br/>
+		/// </remarks>
+		int AntMaterial
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+	}
+}

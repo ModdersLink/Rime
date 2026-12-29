@@ -1,0 +1,45 @@
+///////////////////////////////////////////////////////////////
+//                                                           //
+// This is an automatically generated file.                  //
+// Do *NOT* modify unless you really know what you're doing. //
+//                                                           //
+///////////////////////////////////////////////////////////////
+
+using System;
+using System.Collections.Generic;
+using RimeLib.Frostbite.Core;
+
+namespace Rime.Serialization.Types
+{
+	/// <summary>
+	/// coach_challenge, declared in Madden25, Madden26.
+	/// </summary>
+	/// <remarks>
+	/// Flags: Class in Madden25, Madden26.<br/>
+	/// </remarks>
+	public interface Icoach_challenge :
+		IAttribsysDataAsset
+	{
+		/// <remarks>
+		/// Number_Of_Challenges: 'Int32' in Madden25, Madden26.<br/>
+		/// Flags: Blittable | LayoutImmutable in Madden25, Blittable in Madden26.<br/>
+		/// Default: 0 in Madden25, Madden26.<br/>
+		/// </remarks>
+		int Number_Of_Challenges
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// EnableChallengeSystem: 'Boolean' in Madden25, Madden26.<br/>
+		/// Flags: Blittable | LayoutImmutable in Madden25, Blittable in Madden26.<br/>
+		/// Default: false in Madden25, Madden26.<br/>
+		/// </remarks>
+		bool EnableChallengeSystem
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+	}
+}

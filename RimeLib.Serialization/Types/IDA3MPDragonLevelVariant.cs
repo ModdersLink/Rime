@@ -1,0 +1,44 @@
+///////////////////////////////////////////////////////////////
+//                                                           //
+// This is an automatically generated file.                  //
+// Do *NOT* modify unless you really know what you're doing. //
+//                                                           //
+///////////////////////////////////////////////////////////////
+
+using System;
+using System.Collections.Generic;
+using RimeLib.Frostbite.Core;
+
+namespace Rime.Serialization.Types
+{
+	/// <summary>
+	/// DA3MPDragonLevelVariant, declared in DAI.
+	/// </summary>
+	/// <remarks>
+	/// Flags: ValueType in DAI.<br/>
+	/// </remarks>
+	public interface IDA3MPDragonLevelVariant
+	{
+		/// <remarks>
+		/// DragonType: 'DA3MPDragonType' in DAI.<br/>
+		/// Flags: Blittable | LayoutImmutable in DAI.<br/>
+		/// Default: -1 in DAI.<br/>
+		/// </remarks>
+		DA3MPDragonType DragonType
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// LevelNameOverride: 'LocalizedStringReference' in DAI.<br/>
+		/// Flags: Blittable in DAI.<br/>
+		/// Default: { StringId: 0 } in DAI.<br/>
+		/// </remarks>
+		ILocalizedStringReference LevelNameOverride
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+	}
+}

@@ -1,0 +1,44 @@
+///////////////////////////////////////////////////////////////
+//                                                           //
+// This is an automatically generated file.                  //
+// Do *NOT* modify unless you really know what you're doing. //
+//                                                           //
+///////////////////////////////////////////////////////////////
+
+using System;
+using System.Collections.Generic;
+using RimeLib.Frostbite.Core;
+
+namespace Rime.Serialization.Types
+{
+	/// <summary>
+	/// PathfindingPositionTransform, declared in DAI.
+	/// </summary>
+	/// <remarks>
+	/// Flags: Class in DAI.<br/>
+	/// </remarks>
+	public interface IPathfindingPositionTransform :
+		ICSMTransformProvider
+	{
+		/// <remarks>
+		/// Transform: 'TransformProvider' in DAI.<br/>
+		/// Flags: none in DAI.<br/>
+		/// </remarks>
+		ITransformProvider? Transform
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// GetPhysicsPosition: 'Boolean' in DAI.<br/>
+		/// Flags: Blittable | LayoutImmutable in DAI.<br/>
+		/// Default: false in DAI.<br/>
+		/// </remarks>
+		bool GetPhysicsPosition
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+	}
+}

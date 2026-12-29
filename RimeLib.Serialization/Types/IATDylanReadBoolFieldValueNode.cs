@@ -1,0 +1,43 @@
+///////////////////////////////////////////////////////////////
+//                                                           //
+// This is an automatically generated file.                  //
+// Do *NOT* modify unless you really know what you're doing. //
+//                                                           //
+///////////////////////////////////////////////////////////////
+
+using System;
+using System.Collections.Generic;
+using RimeLib.Frostbite.Core;
+
+namespace Rime.Serialization.Types
+{
+	/// <summary>
+	/// ATDylanReadBoolFieldValueNode, declared in Morrison.
+	/// </summary>
+	/// <remarks>
+	/// Flags: Class in Morrison.<br/>
+	/// </remarks>
+	public interface IATDylanReadBoolFieldValueNode :
+		IATValueNode
+	{
+		/// <remarks>
+		/// Value: 'ATBoolOutput' in Morrison.<br/>
+		/// Flags: none in Morrison.<br/>
+		/// </remarks>
+		IATBoolOutput? Value
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// VariableRef: 'VariableRef' in Morrison.<br/>
+		/// Flags: none in Morrison.<br/>
+		/// </remarks>
+		IVariableRef? VariableRef
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+	}
+}

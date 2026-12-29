@@ -1,0 +1,33 @@
+///////////////////////////////////////////////////////////////
+//                                                           //
+// This is an automatically generated file.                  //
+// Do *NOT* modify unless you really know what you're doing. //
+//                                                           //
+///////////////////////////////////////////////////////////////
+
+using System;
+using System.Collections.Generic;
+using RimeLib.Frostbite.Core;
+
+namespace Rime.Serialization.Types
+{
+	/// <summary>
+	/// SocialBoardBubbleTypes, declared in PVZGW3.
+	/// </summary>
+	/// <remarks>
+	/// Flags: Class in PVZGW3.<br/>
+	/// </remarks>
+	public interface ISocialBoardBubbleTypes :
+		IDataContainerPolicyAsset
+	{
+		/// <remarks>
+		/// BubbleMappings: 'SocialBoardBubbleTypeMapping[]' in PVZGW3.<br/>
+		/// Flags: none in PVZGW3.<br/>
+		/// </remarks>
+		IList<ISocialBoardBubbleTypeMapping?> BubbleMappings
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+	}
+}

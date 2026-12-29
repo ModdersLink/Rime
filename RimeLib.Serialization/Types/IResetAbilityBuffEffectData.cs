@@ -1,0 +1,77 @@
+///////////////////////////////////////////////////////////////
+//                                                           //
+// This is an automatically generated file.                  //
+// Do *NOT* modify unless you really know what you're doing. //
+//                                                           //
+///////////////////////////////////////////////////////////////
+
+using System;
+using System.Collections.Generic;
+using RimeLib.Frostbite.Core;
+
+namespace Rime.Serialization.Types
+{
+	/// <summary>
+	/// ResetAbilityBuffEffectData, declared in PVZGW1, PVZGW2, PVZGW3.
+	/// </summary>
+	/// <remarks>
+	/// Flags: Class in PVZGW1, PVZGW2, PVZGW3.<br/>
+	/// </remarks>
+	public interface IResetAbilityBuffEffectData :
+		IBuffEffectData
+	{
+		/// <remarks>
+		/// Cooldown: 'Float32' in PVZGW1, PVZGW2, PVZGW3.<br/>
+		/// Flags: Blittable | LayoutImmutable in PVZGW1, PVZGW2, PVZGW3.<br/>
+		/// Default: 0.0 in PVZGW1, PVZGW2, PVZGW3.<br/>
+		/// </remarks>
+		float Cooldown
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// LeftAbility: 'Boolean' in PVZGW1, PVZGW2, PVZGW3.<br/>
+		/// Flags: Blittable | LayoutImmutable in PVZGW1, PVZGW2, PVZGW3.<br/>
+		/// Default: false in PVZGW1, PVZGW2, PVZGW3.<br/>
+		/// </remarks>
+		bool LeftAbility
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// RightAbility: 'Boolean' in PVZGW1, PVZGW2, PVZGW3.<br/>
+		/// Flags: Blittable | LayoutImmutable in PVZGW1, PVZGW2, PVZGW3.<br/>
+		/// Default: false in PVZGW1, PVZGW2, PVZGW3.<br/>
+		/// </remarks>
+		bool RightAbility
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// UpAbility: 'Boolean' in PVZGW1, PVZGW2, PVZGW3.<br/>
+		/// Flags: Blittable | LayoutImmutable in PVZGW1, PVZGW2, PVZGW3.<br/>
+		/// Default: false in PVZGW1, PVZGW2, PVZGW3.<br/>
+		/// </remarks>
+		bool UpAbility
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// AIWeaponSlotsToReset: 'WeaponSlot[]' in PVZGW3.<br/>
+		/// Flags: none in PVZGW3.<br/>
+		/// </remarks>
+		IList<WeaponSlot> AIWeaponSlotsToReset
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+	}
+}

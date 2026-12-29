@@ -1,0 +1,34 @@
+///////////////////////////////////////////////////////////////
+//                                                           //
+// This is an automatically generated file.                  //
+// Do *NOT* modify unless you really know what you're doing. //
+//                                                           //
+///////////////////////////////////////////////////////////////
+
+using System;
+using System.Collections.Generic;
+using RimeLib.Frostbite.Core;
+
+namespace Rime.Serialization.Types
+{
+	/// <summary>
+	/// BoolProvider_HasBookedVehicleUsage, declared in Glacier.
+	/// </summary>
+	/// <remarks>
+	/// Flags: Class in Glacier.<br/>
+	/// </remarks>
+	public interface IBoolProvider_HasBookedVehicleUsage :
+		IBoolProvider
+	{
+		/// <remarks>
+		/// VehicleUsage: 'VehicleUsage' in Glacier.<br/>
+		/// Flags: Blittable in Glacier.<br/>
+		/// Default: -1 in Glacier.<br/>
+		/// </remarks>
+		VehicleUsage VehicleUsage
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+	}
+}

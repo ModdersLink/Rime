@@ -1,0 +1,45 @@
+///////////////////////////////////////////////////////////////
+//                                                           //
+// This is an automatically generated file.                  //
+// Do *NOT* modify unless you really know what you're doing. //
+//                                                           //
+///////////////////////////////////////////////////////////////
+
+using System;
+using System.Collections.Generic;
+using RimeLib.Frostbite.Core;
+
+namespace Rime.Serialization.Types
+{
+	/// <summary>
+	/// MeetUpAsset, declared in Excalibur.
+	/// </summary>
+	/// <remarks>
+	/// Flags: Class in Excalibur.<br/>
+	/// </remarks>
+	public interface IMeetUpAsset :
+		IDataContainerPolicyAsset
+	{
+		/// <remarks>
+		/// MeetUpName: 'CString' in Excalibur.<br/>
+		/// Flags: LayoutImmutable in Excalibur.<br/>
+		/// Default: "" in Excalibur.<br/>
+		/// </remarks>
+		string MeetUpName
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// MeetUpId: 'UInt32' in Excalibur.<br/>
+		/// Flags: Blittable | LayoutImmutable in Excalibur.<br/>
+		/// Default: 0 in Excalibur.<br/>
+		/// </remarks>
+		uint MeetUpId
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+	}
+}

@@ -1,0 +1,33 @@
+///////////////////////////////////////////////////////////////
+//                                                           //
+// This is an automatically generated file.                  //
+// Do *NOT* modify unless you really know what you're doing. //
+//                                                           //
+///////////////////////////////////////////////////////////////
+
+using System;
+using System.Collections.Generic;
+using RimeLib.Frostbite.Core;
+
+namespace Rime.Serialization.Types
+{
+	/// <summary>
+	/// CharacterStateLayerControllerData, declared in Casablanca, Incom, Kingston, Walrus.
+	/// </summary>
+	/// <remarks>
+	/// Flags: Class in Casablanca, Incom, Kingston, Walrus.<br/>
+	/// </remarks>
+	public interface ICharacterStateLayerControllerData :
+		ICharacterStateBaseControllerData
+	{
+		/// <remarks>
+		/// LayerInfos: 'LayerElementInfo[]' in Casablanca, Incom, Kingston, Walrus.<br/>
+		/// Flags: none in Casablanca, Incom, Kingston, Walrus.<br/>
+		/// </remarks>
+		IList<ILayerElementInfo> LayerInfos
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+	}
+}

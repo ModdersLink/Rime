@@ -1,0 +1,43 @@
+///////////////////////////////////////////////////////////////
+//                                                           //
+// This is an automatically generated file.                  //
+// Do *NOT* modify unless you really know what you're doing. //
+//                                                           //
+///////////////////////////////////////////////////////////////
+
+using System;
+using System.Collections.Generic;
+using RimeLib.Frostbite.Core;
+
+namespace Rime.Serialization.Types
+{
+	/// <summary>
+	/// Vector3Provider_ClosestPointOnNavmesh, declared in Contact.
+	/// </summary>
+	/// <remarks>
+	/// Flags: Class in Contact.<br/>
+	/// </remarks>
+	public interface IVector3Provider_ClosestPointOnNavmesh :
+		IMEVector3Provider
+	{
+		/// <remarks>
+		/// Position: 'Vector3Provider' in Contact.<br/>
+		/// Flags: none in Contact.<br/>
+		/// </remarks>
+		IVector3Provider? Position
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// Who: 'EntityProvider' in Contact.<br/>
+		/// Flags: none in Contact.<br/>
+		/// </remarks>
+		IEntityProvider? Who
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+	}
+}

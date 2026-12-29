@@ -1,0 +1,44 @@
+///////////////////////////////////////////////////////////////
+//                                                           //
+// This is an automatically generated file.                  //
+// Do *NOT* modify unless you really know what you're doing. //
+//                                                           //
+///////////////////////////////////////////////////////////////
+
+using System;
+using System.Collections.Generic;
+using RimeLib.Frostbite.Core;
+
+namespace Rime.Serialization.Types
+{
+	/// <summary>
+	/// FloatProvider_FromComponent, declared in Beyond, Morrison.
+	/// </summary>
+	/// <remarks>
+	/// Flags: Class in Beyond, Morrison.<br/>
+	/// </remarks>
+	public interface IFloatProvider_FromComponent :
+		IFloatProvider
+	{
+		/// <remarks>
+		/// TagMatchingCriteria: 'DataProviderTagMatchingCriteria' in Beyond, Morrison.<br/>
+		/// Flags: none in Beyond, Morrison.<br/>
+		/// Default: { Tags: { Tags: null }, TagMatchingMode: 1 } in Beyond, Morrison.<br/>
+		/// </remarks>
+		IDataProviderTagMatchingCriteria TagMatchingCriteria
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// ComponentOwner: 'EntityProvider' in Beyond, Morrison.<br/>
+		/// Flags: none in Beyond, Morrison.<br/>
+		/// </remarks>
+		IEntityProvider? ComponentOwner
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+	}
+}

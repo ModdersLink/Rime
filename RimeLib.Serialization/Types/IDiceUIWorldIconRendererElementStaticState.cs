@@ -1,0 +1,44 @@
+///////////////////////////////////////////////////////////////
+//                                                           //
+// This is an automatically generated file.                  //
+// Do *NOT* modify unless you really know what you're doing. //
+//                                                           //
+///////////////////////////////////////////////////////////////
+
+using System;
+using System.Collections.Generic;
+using RimeLib.Frostbite.Core;
+
+namespace Rime.Serialization.Types
+{
+	/// <summary>
+	/// DiceUIWorldIconRendererElementStaticState, declared in Glacier, Kingston.
+	/// </summary>
+	/// <remarks>
+	/// Flags: ValueType in Glacier, Kingston.<br/>
+	/// </remarks>
+	public interface IDiceUIWorldIconRendererElementStaticState
+	{
+		/// <remarks>
+		/// Base: 'DiceUIWorldIconRendererElementBaseStaticState' in Glacier, Kingston.<br/>
+		/// Flags: none in Glacier, Kingston.<br/>
+		/// Default: { StickToEdgeOverlapAlpha: 1.0, _field_0x569f8aa0: 0.0, ApplyIconOffsets: true, _field_0xf915fc43: false, ReverseStateStreamHandle: null } in Glacier, { ReverseStateStreamHandle: null } in Kingston.<br/>
+		/// </remarks>
+		IDiceUIWorldIconRendererElementBaseStaticState Base
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// FieldFlagChanged0: 'UInt8' in Glacier, Kingston.<br/>
+		/// Flags: Blittable in Glacier, Blittable | LayoutImmutable in Kingston.<br/>
+		/// Default: 0 in Glacier, Kingston.<br/>
+		/// </remarks>
+		byte FieldFlagChanged0
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+	}
+}

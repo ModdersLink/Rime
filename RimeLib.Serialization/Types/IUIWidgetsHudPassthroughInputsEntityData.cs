@@ -1,0 +1,33 @@
+///////////////////////////////////////////////////////////////
+//                                                           //
+// This is an automatically generated file.                  //
+// Do *NOT* modify unless you really know what you're doing. //
+//                                                           //
+///////////////////////////////////////////////////////////////
+
+using System;
+using System.Collections.Generic;
+using RimeLib.Frostbite.Core;
+
+namespace Rime.Serialization.Types
+{
+	/// <summary>
+	/// UIWidgetsHudPassthroughInputsEntityData, declared in Morrison.
+	/// </summary>
+	/// <remarks>
+	/// Flags: Class in Morrison.<br/>
+	/// </remarks>
+	public interface IUIWidgetsHudPassthroughInputsEntityData :
+		IEntityData
+	{
+		/// <remarks>
+		/// PassthroughInputs: 'InputConceptIdentifier[]' in Morrison.<br/>
+		/// Flags: none in Morrison.<br/>
+		/// </remarks>
+		IList<InputConceptIdentifier> PassthroughInputs
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+	}
+}

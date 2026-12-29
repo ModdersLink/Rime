@@ -1,0 +1,44 @@
+///////////////////////////////////////////////////////////////
+//                                                           //
+// This is an automatically generated file.                  //
+// Do *NOT* modify unless you really know what you're doing. //
+//                                                           //
+///////////////////////////////////////////////////////////////
+
+using System;
+using System.Collections.Generic;
+using RimeLib.Frostbite.Core;
+
+namespace Rime.Serialization.Types
+{
+	/// <summary>
+	/// DirectorCollectionEntry, declared in Madden25, Madden26.
+	/// </summary>
+	/// <remarks>
+	/// Flags: ValueType in Madden25, Madden26.<br/>
+	/// </remarks>
+	public interface IDirectorCollectionEntry
+	{
+		/// <remarks>
+		/// CollectionAssetName: 'CString' in Madden25, Madden26.<br/>
+		/// Flags: LayoutImmutable in Madden25, none in Madden26.<br/>
+		/// Default: "" in Madden25, Madden26.<br/>
+		/// </remarks>
+		string CollectionAssetName
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// CollectionName: 'CString' in Madden25, Madden26.<br/>
+		/// Flags: LayoutImmutable in Madden25, none in Madden26.<br/>
+		/// Default: "" in Madden25, Madden26.<br/>
+		/// </remarks>
+		string CollectionName
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+	}
+}

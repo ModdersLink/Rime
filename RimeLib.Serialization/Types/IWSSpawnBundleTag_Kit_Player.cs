@@ -1,0 +1,34 @@
+///////////////////////////////////////////////////////////////
+//                                                           //
+// This is an automatically generated file.                  //
+// Do *NOT* modify unless you really know what you're doing. //
+//                                                           //
+///////////////////////////////////////////////////////////////
+
+using System;
+using System.Collections.Generic;
+using RimeLib.Frostbite.Core;
+
+namespace Rime.Serialization.Types
+{
+	/// <summary>
+	/// WSSpawnBundleTag_Kit_Player, declared in Walrus.
+	/// </summary>
+	/// <remarks>
+	/// Flags: Class in Walrus.<br/>
+	/// </remarks>
+	public interface IWSSpawnBundleTag_Kit_Player :
+		IWSSpawnBundleTag_Kit
+	{
+		/// <remarks>
+		/// KitID: 'Kit_ID_Player' in Walrus.<br/>
+		/// Flags: Blittable | Homogeneous in Walrus.<br/>
+		/// Default: { ID: -1 } in Walrus.<br/>
+		/// </remarks>
+		IKit_ID_Player KitID
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+	}
+}

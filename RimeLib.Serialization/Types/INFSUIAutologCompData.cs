@@ -1,0 +1,33 @@
+///////////////////////////////////////////////////////////////
+//                                                           //
+// This is an automatically generated file.                  //
+// Do *NOT* modify unless you really know what you're doing. //
+//                                                           //
+///////////////////////////////////////////////////////////////
+
+using System;
+using System.Collections.Generic;
+using RimeLib.Frostbite.Core;
+
+namespace Rime.Serialization.Types
+{
+	/// <summary>
+	/// NFSUIAutologCompData, declared in NFS12.
+	/// </summary>
+	/// <remarks>
+	/// Flags: Class in NFS12.<br/>
+	/// </remarks>
+	public interface INFSUIAutologCompData :
+		IUIComponentData
+	{
+		/// <remarks>
+		/// AllowedScreens: 'UIScreenInfo[]' in NFS12.<br/>
+		/// Flags: none in NFS12.<br/>
+		/// </remarks>
+		IList<IUIScreenInfo?> AllowedScreens
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+	}
+}

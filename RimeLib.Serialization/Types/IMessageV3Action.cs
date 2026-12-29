@@ -1,0 +1,43 @@
+///////////////////////////////////////////////////////////////
+//                                                           //
+// This is an automatically generated file.                  //
+// Do *NOT* modify unless you really know what you're doing. //
+//                                                           //
+///////////////////////////////////////////////////////////////
+
+using System;
+using System.Collections.Generic;
+using RimeLib.Frostbite.Core;
+
+namespace Rime.Serialization.Types
+{
+	/// <summary>
+	/// MessageV3Action, declared in Contact.
+	/// </summary>
+	/// <remarks>
+	/// Flags: ValueType in Contact.<br/>
+	/// </remarks>
+	public interface IMessageV3Action
+	{
+		/// <remarks>
+		/// type: 'CString' in Contact.<br/>
+		/// Flags: LayoutImmutable in Contact.<br/>
+		/// Default: "" in Contact.<br/>
+		/// </remarks>
+		string type
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// Data: 'JsonMap' in Contact.<br/>
+		/// Flags: none in Contact.<br/>
+		/// </remarks>
+		IJsonMap? Data
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+	}
+}

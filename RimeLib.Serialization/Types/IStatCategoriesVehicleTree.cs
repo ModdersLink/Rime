@@ -1,0 +1,24 @@
+///////////////////////////////////////////////////////////////
+//                                                           //
+// This is an automatically generated file.                  //
+// Do *NOT* modify unless you really know what you're doing. //
+//                                                           //
+///////////////////////////////////////////////////////////////
+
+using System;
+using System.Collections.Generic;
+using RimeLib.Frostbite.Core;
+
+namespace Rime.Serialization.Types
+{
+	/// <summary>
+	/// StatCategoriesVehicleTree, declared in Havana, MOHW, NFS12, PVZGW1, PVZGW2, Tunguska, Venice, Warsaw.
+	/// </summary>
+	/// <remarks>
+	/// Flags: Class in Havana, MOHW, NFS12, PVZGW1, PVZGW2, Tunguska, Venice, Warsaw.<br/>
+	/// </remarks>
+	public interface IStatCategoriesVehicleTree :
+		IStatCategoriesGuidTree
+	{
+	}
+}

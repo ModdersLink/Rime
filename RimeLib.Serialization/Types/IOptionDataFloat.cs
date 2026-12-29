@@ -1,0 +1,152 @@
+///////////////////////////////////////////////////////////////
+//                                                           //
+// This is an automatically generated file.                  //
+// Do *NOT* modify unless you really know what you're doing. //
+//                                                           //
+///////////////////////////////////////////////////////////////
+
+using System;
+using System.Collections.Generic;
+using RimeLib.Frostbite.Core;
+
+namespace Rime.Serialization.Types
+{
+	/// <summary>
+	/// OptionDataFloat, declared in Contact.
+	/// </summary>
+	/// <remarks>
+	/// Flags: Class in Contact.<br/>
+	/// </remarks>
+	public interface IOptionDataFloat :
+		IProfileOptionDataFloat
+	{
+		/// <remarks>
+		/// RepeatTime: 'Float32' in Contact.<br/>
+		/// Flags: Blittable | LayoutImmutable in Contact.<br/>
+		/// Default: 0.1 in Contact.<br/>
+		/// </remarks>
+		float RepeatTime
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// MuteOption: 'OptionDataBool' in Contact.<br/>
+		/// Flags: none in Contact.<br/>
+		/// </remarks>
+		IOptionDataBool? MuteOption
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// OptionName: 'LocalizedStringReference' in Contact.<br/>
+		/// Flags: Blittable in Contact.<br/>
+		/// Default: { StringId: 0 } in Contact.<br/>
+		/// </remarks>
+		ILocalizedStringReference OptionName
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// OptionDescription: 'LocalizedStringReference' in Contact.<br/>
+		/// Flags: Blittable in Contact.<br/>
+		/// Default: { StringId: 0 } in Contact.<br/>
+		/// </remarks>
+		ILocalizedStringReference OptionDescription
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// TimeoutValue: 'Int32' in Contact.<br/>
+		/// Flags: Blittable | LayoutImmutable in Contact.<br/>
+		/// Default: 15 in Contact.<br/>
+		/// </remarks>
+		int TimeoutValue
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// DialogTitle: 'LocalizedStringReference' in Contact.<br/>
+		/// Flags: Blittable in Contact.<br/>
+		/// Default: { StringId: 0 } in Contact.<br/>
+		/// </remarks>
+		ILocalizedStringReference DialogTitle
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// DialogDescription: 'LocalizedStringReference' in Contact.<br/>
+		/// Flags: Blittable in Contact.<br/>
+		/// Default: { StringId: 0 } in Contact.<br/>
+		/// </remarks>
+		ILocalizedStringReference DialogDescription
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// Dependency: 'OptionDependency' in Contact.<br/>
+		/// Flags: none in Contact.<br/>
+		/// </remarks>
+		IOptionDependency? Dependency
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// IsVisible: 'BoolProvider' in Contact.<br/>
+		/// Flags: none in Contact.<br/>
+		/// </remarks>
+		IBoolProvider? IsVisible
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// HasDialog: 'Boolean' in Contact.<br/>
+		/// Flags: Blittable | LayoutImmutable in Contact.<br/>
+		/// Default: false in Contact.<br/>
+		/// </remarks>
+		bool HasDialog
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// UseTimeoutDialog: 'Boolean' in Contact.<br/>
+		/// Flags: Blittable | LayoutImmutable in Contact.<br/>
+		/// Default: false in Contact.<br/>
+		/// </remarks>
+		bool UseTimeoutDialog
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// ShouldReset: 'Boolean' in Contact.<br/>
+		/// Flags: Blittable | LayoutImmutable in Contact.<br/>
+		/// Default: true in Contact.<br/>
+		/// </remarks>
+		bool ShouldReset
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+	}
+}

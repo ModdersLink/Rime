@@ -1,0 +1,88 @@
+///////////////////////////////////////////////////////////////
+//                                                           //
+// This is an automatically generated file.                  //
+// Do *NOT* modify unless you really know what you're doing. //
+//                                                           //
+///////////////////////////////////////////////////////////////
+
+using System;
+using System.Collections.Generic;
+using RimeLib.Frostbite.Core;
+
+namespace Rime.Serialization.Types
+{
+	/// <summary>
+	/// UpdateSkaterAnalysisLimbActionData, declared in Dingo, Dingo_1.0.32.5.
+	/// </summary>
+	/// <remarks>
+	/// Flags: Class in Dingo, Dingo_1.0.32.5.<br/>
+	/// </remarks>
+	public interface IUpdateSkaterAnalysisLimbActionData :
+		IEATActionData
+	{
+		/// <remarks>
+		/// LimbAsset: 'SkaterAnalysisLimbAsset' in Dingo, Dingo_1.0.32.5.<br/>
+		/// Flags: none in Dingo, Dingo_1.0.32.5.<br/>
+		/// </remarks>
+		ISkaterAnalysisLimbAsset? LimbAsset
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// _field_0xcb9727ed: 'Boolean' in Dingo.<br/>
+		/// Flags: Blittable in Dingo.<br/>
+		/// Default: false in Dingo.<br/>
+		/// </remarks>
+		bool _field_0xcb9727ed
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// DebugDraw: 'Boolean' in Dingo, Dingo_1.0.32.5.<br/>
+		/// Flags: Blittable in Dingo, Dingo_1.0.32.5.<br/>
+		/// Default: false in Dingo, Dingo_1.0.32.5.<br/>
+		/// </remarks>
+		bool DebugDraw
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// _field_0xf7ca20ad: 'Boolean' in Dingo.<br/>
+		/// Flags: Blittable in Dingo.<br/>
+		/// Default: false in Dingo.<br/>
+		/// </remarks>
+		bool _field_0xf7ca20ad
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// UseOverrideTrajectoryPosition: 'Boolean' in Dingo_1.0.32.5.<br/>
+		/// Flags: Blittable in Dingo_1.0.32.5.<br/>
+		/// Default: false in Dingo_1.0.32.5.<br/>
+		/// </remarks>
+		bool UseOverrideTrajectoryPosition
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// UseOverrideDirection: 'Boolean' in Dingo_1.0.32.5.<br/>
+		/// Flags: Blittable in Dingo_1.0.32.5.<br/>
+		/// Default: false in Dingo_1.0.32.5.<br/>
+		/// </remarks>
+		bool UseOverrideDirection
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+	}
+}

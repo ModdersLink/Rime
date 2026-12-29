@@ -1,0 +1,66 @@
+///////////////////////////////////////////////////////////////
+//                                                           //
+// This is an automatically generated file.                  //
+// Do *NOT* modify unless you really know what you're doing. //
+//                                                           //
+///////////////////////////////////////////////////////////////
+
+using System;
+using System.Collections.Generic;
+using RimeLib.Frostbite.Core;
+
+namespace Rime.Serialization.Types
+{
+	/// <summary>
+	/// DiceBasicExpressionFeatureEntityData, declared in Glacier.
+	/// </summary>
+	/// <remarks>
+	/// Flags: Class in Glacier.<br/>
+	/// </remarks>
+	public interface IDiceBasicExpressionFeatureEntityData :
+		IEntityData
+	{
+		/// <remarks>
+		/// ExpressionFeatureAsset: 'DiceBasicExpressionFeatureAssetBase' in Glacier.<br/>
+		/// Flags: none in Glacier.<br/>
+		/// </remarks>
+		IDiceBasicExpressionFeatureAssetBase? ExpressionFeatureAsset
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// BaseData: 'GemsReplicatingExpressionWrapperData' in Glacier.<br/>
+		/// Flags: Blittable in Glacier.<br/>
+		/// Default: { PresentationIntervalUnit: 0, SimulationIntervalUnit: 0, SimulationQueueExecuteOnInit: false, PresentationQueueExecuteOnNewStateReceived: false, SimulationQueueExecuteOnPropertyChanged: false, PresentationQueueExecuteOnPropertyChanged: false, PresentationQueueExecuteOnInit: false } in Glacier.<br/>
+		/// </remarks>
+		IGemsReplicatingExpressionWrapperData BaseData
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// _field_0xf59aaf58: 'Boolean' in Glacier.<br/>
+		/// Flags: Blittable in Glacier.<br/>
+		/// Default: false in Glacier.<br/>
+		/// </remarks>
+		bool _field_0xf59aaf58
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// _field_0xc307feba: 'Boolean' in Glacier.<br/>
+		/// Flags: Blittable in Glacier.<br/>
+		/// Default: false in Glacier.<br/>
+		/// </remarks>
+		bool _field_0xc307feba
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+	}
+}

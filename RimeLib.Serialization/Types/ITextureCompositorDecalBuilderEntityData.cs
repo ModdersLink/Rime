@@ -1,0 +1,296 @@
+///////////////////////////////////////////////////////////////
+//                                                           //
+// This is an automatically generated file.                  //
+// Do *NOT* modify unless you really know what you're doing. //
+//                                                           //
+///////////////////////////////////////////////////////////////
+
+using System;
+using System.Collections.Generic;
+using RimeLib.Frostbite.Core;
+
+namespace Rime.Serialization.Types
+{
+	/// <summary>
+	/// TextureCompositorDecalBuilderEntityData, declared in Dingo, Dingo_1.0.32.5, FC26, Glacier, Madden26.
+	/// </summary>
+	/// <remarks>
+	/// Flags: Class in Dingo, Dingo_1.0.32.5, FC26, Glacier, Madden26.<br/>
+	/// </remarks>
+	public interface ITextureCompositorDecalBuilderEntityData :
+		IEntityData
+	{
+		/// <remarks>
+		/// _field_0xa30a9d7a: '_type_0xa30a9d7a' in Dingo.<br/>
+		/// Flags: Blittable in Dingo.<br/>
+		/// Default: { Forward: { x: 0.0, y: 0.0, z: 1.0 }, Translation: { x: 0.0, y: 0.0, z: 0.0 }, Upward: { x: 0.0, y: 0.0, z: 0.0 }, Scale: { x: 1.0, y: 1.0 }, Rotation: 0.0, DistanceScale: 1.0, _field_0x9c1501ac: false } in Dingo.<br/>
+		/// </remarks>
+		I_type_0xa30a9d7a _field_0xa30a9d7a
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// Parameters: 'TextureCompositorParameterEntry[]' in Dingo, Dingo_1.0.32.5, FC26, Glacier, Madden26.<br/>
+		/// Flags: none in Dingo, Dingo_1.0.32.5, FC26, Glacier, Madden26.<br/>
+		/// </remarks>
+		IList<ITextureCompositorParameterEntry> Parameters
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// ChildDecals: 'TextureCompositorDecal[]' in Dingo, Dingo_1.0.32.5.<br/>
+		/// Flags: none in Dingo, Dingo_1.0.32.5.<br/>
+		/// </remarks>
+		IList<ITextureCompositorDecal?> ChildDecals
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// Shader: 'Guid' in Dingo, Dingo_1.0.32.5, FC26, Glacier, Madden26.<br/>
+		/// Flags: Blittable in Dingo, Dingo_1.0.32.5, FC26, Glacier, Madden26.<br/>
+		/// Default: "00000000-0000-0000-0000-000000000000" in Dingo, Dingo_1.0.32.5, FC26, Glacier.<br/>
+		/// </remarks>
+		Guid Shader
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// Translation: 'Vec2' in Dingo, Dingo_1.0.32.5, FC26, Glacier, Madden26.<br/>
+		/// Flags: Blittable in Dingo, Dingo_1.0.32.5, FC26, Glacier, Madden26.<br/>
+		/// Default: { x: 0.5, y: 0.5 } in Dingo, FC26, { X: 0.5, Y: 0.5 } in Dingo_1.0.32.5, Glacier.<br/>
+		/// </remarks>
+		IVec2 Translation
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// AspectRatio: 'Vec2' in Dingo, Dingo_1.0.32.5, FC26, Glacier, Madden26.<br/>
+		/// Flags: Blittable in Dingo, Dingo_1.0.32.5, FC26, Glacier, Madden26.<br/>
+		/// Default: { x: 1.0, y: 1.0 } in Dingo, FC26, { X: 1.0, Y: 1.0 } in Dingo_1.0.32.5, Glacier.<br/>
+		/// </remarks>
+		IVec2 AspectRatio
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// Scale: 'Vec2' in Dingo, Dingo_1.0.32.5, FC26, Glacier, Madden26.<br/>
+		/// Flags: Blittable in Dingo, Dingo_1.0.32.5, FC26, Glacier, Madden26.<br/>
+		/// Default: { x: 1.0, y: 1.0 } in Dingo, FC26, { X: 1.0, Y: 1.0 } in Dingo_1.0.32.5, Glacier.<br/>
+		/// </remarks>
+		IVec2 Scale
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// ShaderIndex: 'UInt32' in Dingo, Dingo_1.0.32.5, FC26, Glacier, Madden26.<br/>
+		/// Flags: Blittable in Dingo, Dingo_1.0.32.5, FC26, Glacier, Madden26.<br/>
+		/// Default: 0 in Dingo, Dingo_1.0.32.5, FC26, Glacier.<br/>
+		/// </remarks>
+		uint ShaderIndex
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// ShaderType: 'TextureCompositorShaderType' in Dingo, Dingo_1.0.32.5.<br/>
+		/// Flags: Blittable in Dingo, Dingo_1.0.32.5.<br/>
+		/// Default: 1 in Dingo, Dingo_1.0.32.5.<br/>
+		/// </remarks>
+		TextureCompositorShaderType ShaderType
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// Rotation: 'Float32' in Dingo, Dingo_1.0.32.5, FC26, Glacier, Madden26.<br/>
+		/// Flags: Blittable in Dingo, Dingo_1.0.32.5, FC26, Glacier, Madden26.<br/>
+		/// Default: 0.0 in Dingo, Dingo_1.0.32.5, FC26, Glacier.<br/>
+		/// </remarks>
+		float Rotation
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// _field_0x0e9249d2: 'Boolean' in Dingo.<br/>
+		/// Flags: Blittable in Dingo.<br/>
+		/// Default: false in Dingo.<br/>
+		/// </remarks>
+		bool _field_0x0e9249d2
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// _field_0xfe4edd56: 'Boolean' in Dingo.<br/>
+		/// Flags: Blittable in Dingo.<br/>
+		/// Default: false in Dingo.<br/>
+		/// </remarks>
+		bool _field_0xfe4edd56
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// _field_0x28f006e8: 'Boolean' in Dingo.<br/>
+		/// Flags: Blittable in Dingo.<br/>
+		/// Default: false in Dingo.<br/>
+		/// </remarks>
+		bool _field_0x28f006e8
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// _field_0x8ec88e5b: 'Boolean' in Dingo.<br/>
+		/// Flags: Blittable in Dingo.<br/>
+		/// Default: false in Dingo.<br/>
+		/// </remarks>
+		bool _field_0x8ec88e5b
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// _field_0xdc5a7afd: 'Boolean' in Dingo.<br/>
+		/// Flags: Blittable in Dingo.<br/>
+		/// Default: false in Dingo.<br/>
+		/// </remarks>
+		bool _field_0xdc5a7afd
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// _field_0xfecb14c0: 'Boolean' in Dingo.<br/>
+		/// Flags: Blittable in Dingo.<br/>
+		/// Default: false in Dingo.<br/>
+		/// </remarks>
+		bool _field_0xfecb14c0
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// _field_0xcea94817: 'Boolean' in Dingo.<br/>
+		/// Flags: Blittable in Dingo.<br/>
+		/// Default: false in Dingo.<br/>
+		/// </remarks>
+		bool _field_0xcea94817
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// _field_0xddbf26cc: '_type_0xddbf26cc' in Dingo_1.0.32.5.<br/>
+		/// Flags: Blittable in Dingo_1.0.32.5.<br/>
+		/// Default: { Forward: { X: 0.0, Y: 0.0, Z: 1.0 }, Translation: { X: 0.0, Y: 0.0, Z: 0.0 }, Upward: { X: 0.0, Y: 0.0, Z: 0.0 }, Scale: { X: 1.0, Y: 1.0 }, DistanceScale: 1.0, Rotation: 0.0 } in Dingo_1.0.32.5.<br/>
+		/// </remarks>
+		I_type_0xddbf26cc _field_0xddbf26cc
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// _field_0xf058ae08: 'Boolean' in Dingo_1.0.32.5.<br/>
+		/// Flags: Blittable in Dingo_1.0.32.5.<br/>
+		/// Default: false in Dingo_1.0.32.5.<br/>
+		/// </remarks>
+		bool _field_0xf058ae08
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// WrapNegativeYCoords: 'Boolean' in Dingo_1.0.32.5.<br/>
+		/// Flags: Blittable in Dingo_1.0.32.5.<br/>
+		/// Default: false in Dingo_1.0.32.5.<br/>
+		/// </remarks>
+		bool WrapNegativeYCoords
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// WrapNegativeXCoords: 'Boolean' in Dingo_1.0.32.5.<br/>
+		/// Flags: Blittable in Dingo_1.0.32.5.<br/>
+		/// Default: false in Dingo_1.0.32.5.<br/>
+		/// </remarks>
+		bool WrapNegativeXCoords
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// WrapPositiveYCoords: 'Boolean' in Dingo_1.0.32.5.<br/>
+		/// Flags: Blittable in Dingo_1.0.32.5.<br/>
+		/// Default: false in Dingo_1.0.32.5.<br/>
+		/// </remarks>
+		bool WrapPositiveYCoords
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// _field_0xaf7f37ea: 'Boolean' in Dingo_1.0.32.5.<br/>
+		/// Flags: Blittable in Dingo_1.0.32.5.<br/>
+		/// Default: false in Dingo_1.0.32.5.<br/>
+		/// </remarks>
+		bool _field_0xaf7f37ea
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// WrapPositiveXCoords: 'Boolean' in Dingo_1.0.32.5.<br/>
+		/// Flags: Blittable in Dingo_1.0.32.5.<br/>
+		/// Default: false in Dingo_1.0.32.5.<br/>
+		/// </remarks>
+		bool WrapPositiveXCoords
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// IsGroup: 'Boolean' in Dingo_1.0.32.5.<br/>
+		/// Flags: Blittable in Dingo_1.0.32.5.<br/>
+		/// Default: false in Dingo_1.0.32.5.<br/>
+		/// </remarks>
+		bool IsGroup
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+	}
+}

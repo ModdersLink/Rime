@@ -1,0 +1,77 @@
+///////////////////////////////////////////////////////////////
+//                                                           //
+// This is an automatically generated file.                  //
+// Do *NOT* modify unless you really know what you're doing. //
+//                                                           //
+///////////////////////////////////////////////////////////////
+
+using System;
+using System.Collections.Generic;
+using RimeLib.Frostbite.Core;
+
+namespace Rime.Serialization.Types
+{
+	/// <summary>
+	/// _type_0xd84e6e0a, declared in Dingo_1.0.32.5.
+	/// </summary>
+	/// <remarks>
+	/// Flags: Class in Dingo_1.0.32.5.<br/>
+	/// </remarks>
+	public interface I_type_0xd84e6e0a
+	{
+		/// <remarks>
+		/// ReportName: 'CString' in Dingo_1.0.32.5.<br/>
+		/// Flags: none in Dingo_1.0.32.5.<br/>
+		/// Default: "" in Dingo_1.0.32.5.<br/>
+		/// </remarks>
+		string ReportName
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// AssetKey: 'CString' in Dingo_1.0.32.5.<br/>
+		/// Flags: none in Dingo_1.0.32.5.<br/>
+		/// Default: "" in Dingo_1.0.32.5.<br/>
+		/// </remarks>
+		string AssetKey
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// ItemTypeId: 'CString' in Dingo_1.0.32.5.<br/>
+		/// Flags: none in Dingo_1.0.32.5.<br/>
+		/// Default: "" in Dingo_1.0.32.5.<br/>
+		/// </remarks>
+		string ItemTypeId
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// Realm: 'Realm' in Dingo_1.0.32.5.<br/>
+		/// Flags: Blittable in Dingo_1.0.32.5.<br/>
+		/// Default: 0 in Dingo_1.0.32.5.<br/>
+		/// </remarks>
+		Realm Realm
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// _field_0x710d0105: 'Boolean' in Dingo_1.0.32.5.<br/>
+		/// Flags: Blittable in Dingo_1.0.32.5.<br/>
+		/// Default: false in Dingo_1.0.32.5.<br/>
+		/// </remarks>
+		bool _field_0x710d0105
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+	}
+}

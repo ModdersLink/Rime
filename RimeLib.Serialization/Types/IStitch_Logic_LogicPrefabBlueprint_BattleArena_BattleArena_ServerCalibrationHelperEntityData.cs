@@ -1,0 +1,56 @@
+///////////////////////////////////////////////////////////////
+//                                                           //
+// This is an automatically generated file.                  //
+// Do *NOT* modify unless you really know what you're doing. //
+//                                                           //
+///////////////////////////////////////////////////////////////
+
+using System;
+using System.Collections.Generic;
+using RimeLib.Frostbite.Core;
+
+namespace Rime.Serialization.Types
+{
+	/// <summary>
+	/// Stitch_Logic_LogicPrefabBlueprint_BattleArena_BattleArena_ServerCalibrationHelperEntityData, declared in PVZGW3.
+	/// </summary>
+	/// <remarks>
+	/// Flags: Class in PVZGW3.<br/>
+	/// </remarks>
+	public interface IStitch_Logic_LogicPrefabBlueprint_BattleArena_BattleArena_ServerCalibrationHelperEntityData :
+		IEntityData
+	{
+		/// <remarks>
+		/// Realm: 'Realm' in PVZGW3.<br/>
+		/// Flags: Blittable | LayoutImmutable in PVZGW3.<br/>
+		/// Default: 0 in PVZGW3.<br/>
+		/// </remarks>
+		Realm Realm
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// MathEntityData_ae6fe9fb79114a7a94dea061c847090a_statValue: 'Float32' in PVZGW3.<br/>
+		/// Flags: Blittable | LayoutImmutable in PVZGW3.<br/>
+		/// Default: 0.0 in PVZGW3.<br/>
+		/// </remarks>
+		float MathEntityData_ae6fe9fb79114a7a94dea061c847090a_statValue
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// MathEntityData_ae6fe9fb79114a7a94dea061c847090a_TotalCalibrationGames: 'Int32' in PVZGW3.<br/>
+		/// Flags: Blittable | LayoutImmutable in PVZGW3.<br/>
+		/// Default: 0 in PVZGW3.<br/>
+		/// </remarks>
+		int MathEntityData_ae6fe9fb79114a7a94dea061c847090a_TotalCalibrationGames
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+	}
+}

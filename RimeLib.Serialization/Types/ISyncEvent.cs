@@ -1,0 +1,42 @@
+///////////////////////////////////////////////////////////////
+//                                                           //
+// This is an automatically generated file.                  //
+// Do *NOT* modify unless you really know what you're doing. //
+//                                                           //
+///////////////////////////////////////////////////////////////
+
+using System;
+using System.Collections.Generic;
+using RimeLib.Frostbite.Core;
+
+namespace Rime.Serialization.Types
+{
+	/// <summary>
+	/// SyncEvent, declared in Talladega.
+	/// </summary>
+	/// <remarks>
+	/// Flags: Blittable | ValueType in Talladega.<br/>
+	/// </remarks>
+	public interface ISyncEvent
+	{
+		/// <remarks>
+		/// InputEventNameHash: 'UInt32' in Talladega.<br/>
+		/// Flags: Blittable | LayoutImmutable in Talladega.<br/>
+		/// </remarks>
+		uint InputEventNameHash
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// OutputEventNameHash: 'UInt32' in Talladega.<br/>
+		/// Flags: Blittable | LayoutImmutable in Talladega.<br/>
+		/// </remarks>
+		uint OutputEventNameHash
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+	}
+}

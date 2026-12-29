@@ -1,0 +1,42 @@
+///////////////////////////////////////////////////////////////
+//                                                           //
+// This is an automatically generated file.                  //
+// Do *NOT* modify unless you really know what you're doing. //
+//                                                           //
+///////////////////////////////////////////////////////////////
+
+using System;
+using System.Collections.Generic;
+using RimeLib.Frostbite.Core;
+
+namespace Rime.Serialization.Types
+{
+	/// <summary>
+	/// BlueShiftKeyData, declared in FC26.
+	/// </summary>
+	/// <remarks>
+	/// Flags: Blittable | ValueType in FC26.<br/>
+	/// </remarks>
+	public interface IBlueShiftKeyData
+	{
+		/// <remarks>
+		/// PlayerShapeShift: 'Vec3' in FC26.<br/>
+		/// Flags: Blittable in FC26.<br/>
+		/// </remarks>
+		IVec3 PlayerShapeShift
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// BallPosition: 'Vec2' in FC26.<br/>
+		/// Flags: Blittable in FC26.<br/>
+		/// </remarks>
+		IVec2 BallPosition
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+	}
+}

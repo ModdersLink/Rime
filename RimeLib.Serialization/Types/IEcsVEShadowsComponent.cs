@@ -1,0 +1,901 @@
+///////////////////////////////////////////////////////////////
+//                                                           //
+// This is an automatically generated file.                  //
+// Do *NOT* modify unless you really know what you're doing. //
+//                                                           //
+///////////////////////////////////////////////////////////////
+
+using System;
+using System.Collections.Generic;
+using RimeLib.Frostbite.Core;
+
+namespace Rime.Serialization.Types
+{
+	/// <summary>
+	/// EcsVEShadowsComponent, declared in Beyond, Dingo, Dingo_1.0.32.5, Excalibur, FC25, FC26, Glacier, Madden25, Madden26, Morrison.
+	/// </summary>
+	/// <remarks>
+	/// Flags: Class in Beyond, Dingo, Dingo_1.0.32.5, Excalibur, FC25, FC26, Glacier, Madden25, Madden26, Morrison.<br/>
+	/// </remarks>
+	public interface IEcsVEShadowsComponent :
+		IEcsComponent
+	{
+		/// <summary>
+		/// The type of EcsVEShadowsComponent.FieldFlagOverride0, which differs between games.
+		/// </summary>
+		/// <remarks>
+		/// ushort: 'UInt16' from Beyond, Morrison.<br/>
+		/// uint: 'UInt32' from Dingo, Dingo_1.0.32.5, Excalibur, FC25, FC26, Glacier, Madden25, Madden26.<br/>
+		/// </remarks>
+		public union FieldFlagOverride0Union(ushort, uint);
+
+		/// <remarks>
+		/// SunShadowmapViewDistance: 'QualityScalableFloat' in Beyond, Dingo_1.0.32.5, Excalibur, FC25, FC26, Glacier, Madden25, Madden26, Morrison.<br/>
+		/// Flags: Blittable in Beyond, Dingo_1.0.32.5, Excalibur, FC25, FC26, Glacier, Madden25, Madden26, Morrison.<br/>
+		/// Default: { Low: -1.0, Medium: -1.0, High: -1.0, Ultra: -1.0 } in Beyond, Dingo_1.0.32.5, Excalibur, FC25, FC26, Glacier, Madden25, Madden26, Morrison.<br/>
+		/// </remarks>
+		IQualityScalableFloat SunShadowmapViewDistance
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// SunShadowmapExtrusionLength: 'Float32' in Beyond, Dingo_1.0.32.5, Excalibur, FC25, FC26, Glacier, Madden25, Madden26, Morrison.<br/>
+		/// Flags: Blittable | LayoutImmutable in Beyond, Excalibur, FC25, Madden25, Morrison, Blittable in Dingo_1.0.32.5, FC26, Glacier, Madden26.<br/>
+		/// Default: -1.0 in Beyond, Dingo_1.0.32.5, Excalibur, FC25, FC26, Glacier, Madden25, Madden26, Morrison.<br/>
+		/// </remarks>
+		float SunShadowmapExtrusionLength
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// SunShadowmapSliceSchemeWeight: 'Float32' in Beyond, Dingo_1.0.32.5, Excalibur, FC25, FC26, Glacier, Madden25, Madden26, Morrison.<br/>
+		/// Flags: Blittable | LayoutImmutable in Beyond, Excalibur, FC25, Madden25, Morrison, Blittable in Dingo_1.0.32.5, FC26, Glacier, Madden26.<br/>
+		/// Default: -1.0 in Beyond, Dingo_1.0.32.5, Excalibur, FC25, FC26, Glacier, Madden25, Madden26, Morrison.<br/>
+		/// </remarks>
+		float SunShadowmapSliceSchemeWeight
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// SunShadowmapFirstSliceScale: 'Float32' in Beyond, Dingo_1.0.32.5, Excalibur, FC25, FC26, Glacier, Madden25, Madden26, Morrison.<br/>
+		/// Flags: Blittable | LayoutImmutable in Beyond, Excalibur, FC25, Madden25, Morrison, Blittable in Dingo_1.0.32.5, FC26, Glacier, Madden26.<br/>
+		/// Default: -1.0 in Beyond, Dingo_1.0.32.5, Excalibur, FC25, FC26, Glacier, Madden25, Madden26, Morrison.<br/>
+		/// </remarks>
+		float SunShadowmapFirstSliceScale
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// SunShadowmapFirstSliceExtrusionLength: 'Float32' in Beyond, Dingo_1.0.32.5, Excalibur, FC25, FC26, Glacier, Madden25, Madden26, Morrison.<br/>
+		/// Flags: Blittable | LayoutImmutable in Beyond, Excalibur, FC25, Madden25, Morrison, Blittable in Dingo_1.0.32.5, FC26, Glacier, Madden26.<br/>
+		/// Default: -1.0 in Beyond, Dingo_1.0.32.5, Excalibur, FC25, FC26, Glacier, Madden25, Madden26, Morrison.<br/>
+		/// </remarks>
+		float SunShadowmapFirstSliceExtrusionLength
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// ShadowmapAutoExtrusion: 'Boolean' in Beyond, Dingo, Dingo_1.0.32.5, Excalibur, FC25, FC26, Glacier, Madden25, Madden26, Morrison.<br/>
+		/// Flags: Blittable | LayoutImmutable in Beyond, Excalibur, FC25, Madden25, Morrison, Blittable in Dingo, Dingo_1.0.32.5, FC26, Glacier, Madden26.<br/>
+		/// Default: false in Beyond, Dingo, Dingo_1.0.32.5, Excalibur, FC25, FC26, Glacier, Madden25, Madden26, Morrison.<br/>
+		/// </remarks>
+		bool ShadowmapAutoExtrusion
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// ShadowmapAutoExtrusionHeight: 'Float32' in Beyond, Dingo_1.0.32.5, Excalibur, FC25, FC26, Glacier, Madden25, Madden26, Morrison.<br/>
+		/// Flags: Blittable | LayoutImmutable in Beyond, Excalibur, FC25, Madden25, Morrison, Blittable in Dingo_1.0.32.5, FC26, Glacier, Madden26.<br/>
+		/// Default: 0.0 in Beyond, Dingo_1.0.32.5, Excalibur, FC25, FC26, Glacier, Madden25, Madden26, Morrison.<br/>
+		/// </remarks>
+		float ShadowmapAutoExtrusionHeight
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// SunShadowmapSliceCount: 'QualityScalableInt' in Beyond, Dingo_1.0.32.5, Excalibur, FC25, FC26, Glacier, Madden25, Madden26, Morrison.<br/>
+		/// Flags: Blittable in Beyond, Dingo_1.0.32.5, Excalibur, FC25, FC26, Glacier, Madden25, Madden26, Morrison.<br/>
+		/// Default: { Low: 0, Medium: 0, High: 0, Ultra: 0 } in Beyond, Dingo_1.0.32.5, Excalibur, FC25, FC26, Glacier, Madden25, Madden26, Morrison.<br/>
+		/// </remarks>
+		IQualityScalableInt SunShadowmapSliceCount
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// CascadeRenderDynamicOnly: 'Boolean' in Beyond.<br/>
+		/// Flags: Blittable | LayoutImmutable in Beyond.<br/>
+		/// Default: false in Beyond.<br/>
+		/// </remarks>
+		bool CascadeRenderDynamicOnly
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// SunShadowmapCascadeSplitDistanceEnable: 'QualityScalableBool' in Beyond, Dingo_1.0.32.5, Excalibur, FC25, FC26, Glacier, Madden25, Madden26, Morrison.<br/>
+		/// Flags: Blittable in Beyond, Dingo_1.0.32.5, Excalibur, FC25, FC26, Glacier, Madden25, Madden26, Morrison.<br/>
+		/// Default: { Low: false, Medium: false, High: false, Ultra: false } in Beyond, Dingo_1.0.32.5, Excalibur, FC25, FC26, Glacier, Madden25, Madden26, Morrison.<br/>
+		/// </remarks>
+		IQualityScalableBool SunShadowmapCascadeSplitDistanceEnable
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// SunShadowmapCascadeSplitDistance1: 'QualityScalableFloat' in Beyond, Dingo_1.0.32.5, Excalibur, FC25, FC26, Glacier, Madden25, Madden26, Morrison.<br/>
+		/// Flags: Blittable in Beyond, Dingo_1.0.32.5, Excalibur, FC25, FC26, Glacier, Madden25, Madden26, Morrison.<br/>
+		/// Default: { Low: 1.0, Medium: 1.0, High: 1.0, Ultra: 1.0 } in Beyond, Dingo_1.0.32.5, Excalibur, FC25, FC26, Glacier, Madden25, Madden26, Morrison.<br/>
+		/// </remarks>
+		IQualityScalableFloat SunShadowmapCascadeSplitDistance1
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// SunShadowmapCascadeSplitDistance2: 'QualityScalableFloat' in Beyond, Dingo_1.0.32.5, Excalibur, FC25, FC26, Glacier, Madden25, Madden26, Morrison.<br/>
+		/// Flags: Blittable in Beyond, Dingo_1.0.32.5, Excalibur, FC25, FC26, Glacier, Madden25, Madden26, Morrison.<br/>
+		/// Default: { Low: 2.0, Medium: 2.0, High: 2.0, Ultra: 2.0 } in Beyond, Dingo_1.0.32.5, Excalibur, FC25, FC26, Glacier, Madden25, Madden26, Morrison.<br/>
+		/// </remarks>
+		IQualityScalableFloat SunShadowmapCascadeSplitDistance2
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// SunShadowmapCascadeSplitDistance3: 'QualityScalableFloat' in Beyond, Dingo_1.0.32.5, Excalibur, FC25, FC26, Glacier, Madden25, Madden26, Morrison.<br/>
+		/// Flags: Blittable in Beyond, Dingo_1.0.32.5, Excalibur, FC25, FC26, Glacier, Madden25, Madden26, Morrison.<br/>
+		/// Default: { Low: 3.0, Medium: 3.0, High: 3.0, Ultra: 3.0 } in Beyond, Dingo_1.0.32.5, Excalibur, FC25, FC26, Glacier, Madden25, Madden26, Morrison.<br/>
+		/// </remarks>
+		IQualityScalableFloat SunShadowmapCascadeSplitDistance3
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// SunShadowmapBackgroundDistance: 'QualityScalableFloat' in Beyond, Dingo_1.0.32.5, Excalibur, FC25, FC26, Glacier, Madden25, Madden26, Morrison.<br/>
+		/// Flags: Blittable in Beyond, Dingo_1.0.32.5, Excalibur, FC25, FC26, Glacier, Madden25, Madden26, Morrison.<br/>
+		/// Default: { Low: -1.0, Medium: -1.0, High: -1.0, Ultra: -1.0 } in Beyond, Dingo_1.0.32.5, Excalibur, FC25, FC26, Glacier, Madden25, Madden26, Morrison.<br/>
+		/// </remarks>
+		IQualityScalableFloat SunShadowmapBackgroundDistance
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// FieldFlagOverride0: 'UInt16' in Beyond, Morrison, 'UInt32' in Dingo, Dingo_1.0.32.5, Excalibur, FC25, FC26, Glacier, Madden25, Madden26.<br/>
+		/// Flags: Blittable | LayoutImmutable in Beyond, Excalibur, FC25, Madden25, Morrison, Blittable in Dingo, Dingo_1.0.32.5, FC26, Glacier, Madden26.<br/>
+		/// Default: 0 in Beyond, Dingo, Dingo_1.0.32.5, Excalibur, FC25, FC26, Glacier, Madden25, Madden26, Morrison.<br/>
+		/// </remarks>
+		FieldFlagOverride0Union FieldFlagOverride0
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// _field_0x5dd300c3: 'QualityScalableFloat' in Dingo.<br/>
+		/// Flags: Blittable in Dingo.<br/>
+		/// Default: { Low: 3.0, Medium: 3.0, High: 3.0, Ultra: 3.0 } in Dingo.<br/>
+		/// </remarks>
+		IQualityScalableFloat _field_0x5dd300c3
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// _field_0xdc8a8031: 'QualityScalableInt' in Dingo.<br/>
+		/// Flags: Blittable in Dingo.<br/>
+		/// Default: { Low: -1, Medium: -1, High: -1, Ultra: -1 } in Dingo.<br/>
+		/// </remarks>
+		IQualityScalableInt _field_0xdc8a8031
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// _field_0x4d6e0e5a: 'QualityScalableFloat' in Dingo.<br/>
+		/// Flags: Blittable in Dingo.<br/>
+		/// Default: { Low: -1.0, Medium: -1.0, High: -1.0, Ultra: -1.0 } in Dingo.<br/>
+		/// </remarks>
+		IQualityScalableFloat _field_0x4d6e0e5a
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// _field_0xc8e54cbe: 'QualityScalableFloat' in Dingo.<br/>
+		/// Flags: Blittable in Dingo.<br/>
+		/// Default: { Low: 0.0, Medium: 0.0, High: 0.0, Ultra: 0.0 } in Dingo.<br/>
+		/// </remarks>
+		IQualityScalableFloat _field_0xc8e54cbe
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// _field_0xa7f831ce: 'QualityScalableFloat' in Dingo.<br/>
+		/// Flags: Blittable in Dingo.<br/>
+		/// Default: { Low: -10.0, Medium: -10.0, High: -10.0, Ultra: -10.0 } in Dingo.<br/>
+		/// </remarks>
+		IQualityScalableFloat _field_0xa7f831ce
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// _field_0xdd1ae3b3: 'QualityScalableFloat' in Dingo.<br/>
+		/// Flags: Blittable in Dingo.<br/>
+		/// Default: { Low: 2.0, Medium: 2.0, High: 2.0, Ultra: 2.0 } in Dingo.<br/>
+		/// </remarks>
+		IQualityScalableFloat _field_0xdd1ae3b3
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// _field_0x9ad8d3f1: 'QualityScalableFloat' in Dingo.<br/>
+		/// Flags: Blittable in Dingo.<br/>
+		/// Default: { Low: 0.0, Medium: 0.0, High: 0.0, Ultra: 0.0 } in Dingo.<br/>
+		/// </remarks>
+		IQualityScalableFloat _field_0x9ad8d3f1
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// _field_0x0b30a0b4: 'QualityScalableInt' in Dingo.<br/>
+		/// Flags: Blittable in Dingo.<br/>
+		/// Default: { Low: -1, Medium: -1, High: -1, Ultra: -1 } in Dingo.<br/>
+		/// </remarks>
+		IQualityScalableInt _field_0x0b30a0b4
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// _field_0x4a9554f4: 'QualityScalableFloat' in Dingo.<br/>
+		/// Flags: Blittable in Dingo.<br/>
+		/// Default: { Low: -1.0, Medium: -1.0, High: -1.0, Ultra: -1.0 } in Dingo.<br/>
+		/// </remarks>
+		IQualityScalableFloat _field_0x4a9554f4
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// _field_0xfdbe306a: 'QualityScalableInt' in Dingo.<br/>
+		/// Flags: Blittable in Dingo.<br/>
+		/// Default: { Low: -1, Medium: -1, High: -1, Ultra: -1 } in Dingo.<br/>
+		/// </remarks>
+		IQualityScalableInt _field_0xfdbe306a
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// _field_0xba12169d: 'QualityScalableFloat' in Dingo.<br/>
+		/// Flags: Blittable in Dingo.<br/>
+		/// Default: { Low: 0.0, Medium: 0.0, High: 0.0, Ultra: 0.0 } in Dingo.<br/>
+		/// </remarks>
+		IQualityScalableFloat _field_0xba12169d
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// _field_0xf05241ed: 'QualityScalableFloat' in Dingo.<br/>
+		/// Flags: Blittable in Dingo.<br/>
+		/// Default: { Low: 1.0, Medium: 1.0, High: 1.0, Ultra: 1.0 } in Dingo.<br/>
+		/// </remarks>
+		IQualityScalableFloat _field_0xf05241ed
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// _field_0x6403adc5: 'QualityScalableFloat' in Dingo.<br/>
+		/// Flags: Blittable in Dingo.<br/>
+		/// Default: { Low: 0.0, Medium: 0.0, High: 0.0, Ultra: 0.0 } in Dingo.<br/>
+		/// </remarks>
+		IQualityScalableFloat _field_0x6403adc5
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// _field_0x05cca360: 'QualityScalableFloat' in Dingo.<br/>
+		/// Flags: Blittable in Dingo.<br/>
+		/// Default: { Low: -2.5, Medium: -2.5, High: -2.5, Ultra: -2.5 } in Dingo.<br/>
+		/// </remarks>
+		IQualityScalableFloat _field_0x05cca360
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// _field_0xb702e123: 'QualityScalableInt' in Dingo.<br/>
+		/// Flags: Blittable in Dingo.<br/>
+		/// Default: { Low: -1, Medium: -1, High: -1, Ultra: -1 } in Dingo.<br/>
+		/// </remarks>
+		IQualityScalableInt _field_0xb702e123
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// _field_0xad416116: 'QualityScalableInt' in Dingo.<br/>
+		/// Flags: Blittable in Dingo.<br/>
+		/// Default: { Low: 0, Medium: 0, High: 0, Ultra: 0 } in Dingo.<br/>
+		/// </remarks>
+		IQualityScalableInt _field_0xad416116
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// _field_0x4347e48c: 'Float32' in Dingo.<br/>
+		/// Flags: Blittable in Dingo.<br/>
+		/// Default: -1.0 in Dingo.<br/>
+		/// </remarks>
+		float _field_0x4347e48c
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// _field_0xe49b0688: 'Float32' in Dingo.<br/>
+		/// Flags: Blittable in Dingo.<br/>
+		/// Default: -1.0 in Dingo.<br/>
+		/// </remarks>
+		float _field_0xe49b0688
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// _field_0x2c83bd7d: 'Float32' in Dingo.<br/>
+		/// Flags: Blittable in Dingo.<br/>
+		/// Default: 0.0 in Dingo.<br/>
+		/// </remarks>
+		float _field_0x2c83bd7d
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// _field_0x6523441c: 'Float32' in Dingo.<br/>
+		/// Flags: Blittable in Dingo.<br/>
+		/// Default: -1.0 in Dingo.<br/>
+		/// </remarks>
+		float _field_0x6523441c
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// _field_0x1d8c3b9d: 'Float32' in Dingo.<br/>
+		/// Flags: Blittable in Dingo.<br/>
+		/// Default: -1.0 in Dingo.<br/>
+		/// </remarks>
+		float _field_0x1d8c3b9d
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// _field_0x249ead1e: 'Float32' in Dingo.<br/>
+		/// Flags: Blittable in Dingo.<br/>
+		/// Default: 0.0 in Dingo.<br/>
+		/// </remarks>
+		float _field_0x249ead1e
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// _field_0x7cf401df: 'QualityScalableBool' in Dingo.<br/>
+		/// Flags: Blittable in Dingo.<br/>
+		/// Default: { Low: false, Medium: false, High: false, Ultra: false } in Dingo.<br/>
+		/// </remarks>
+		IQualityScalableBool _field_0x7cf401df
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// _field_0xb3c12845: 'QualityScalableBool' in Dingo.<br/>
+		/// Flags: Blittable in Dingo.<br/>
+		/// Default: { Low: false, Medium: false, High: false, Ultra: false } in Dingo.<br/>
+		/// </remarks>
+		IQualityScalableBool _field_0xb3c12845
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// _field_0xc6f01543: 'QualityScalableBool' in Dingo.<br/>
+		/// Flags: Blittable in Dingo.<br/>
+		/// Default: { Low: false, Medium: false, High: false, Ultra: false } in Dingo.<br/>
+		/// </remarks>
+		IQualityScalableBool _field_0xc6f01543
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// MaxLocalLightShadowCount: 'QualityScalableInt' in Dingo_1.0.32.5, Glacier.<br/>
+		/// Flags: Blittable in Dingo_1.0.32.5, Glacier.<br/>
+		/// Default: { Low: -1, Medium: -1, High: -1, Ultra: -1 } in Dingo_1.0.32.5, Glacier.<br/>
+		/// </remarks>
+		IQualityScalableInt MaxLocalLightShadowCount
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// LocalLightShadowAtlasSlotCountOverride: 'QualityScalableInt' in Dingo_1.0.32.5, Glacier.<br/>
+		/// Flags: Blittable in Dingo_1.0.32.5, Glacier.<br/>
+		/// Default: { Low: -1, Medium: -1, High: -1, Ultra: -1 } in Dingo_1.0.32.5, Glacier.<br/>
+		/// </remarks>
+		IQualityScalableInt LocalLightShadowAtlasSlotCountOverride
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// MaxLocalLightDynamicShadowCount: 'QualityScalableInt' in Dingo_1.0.32.5, Glacier.<br/>
+		/// Flags: Blittable in Dingo_1.0.32.5, Glacier.<br/>
+		/// Default: { Low: -1, Medium: -1, High: -1, Ultra: -1 } in Dingo_1.0.32.5, Glacier.<br/>
+		/// </remarks>
+		IQualityScalableInt MaxLocalLightDynamicShadowCount
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// _field_0xb49a9a04: 'QualityScalableInt' in Dingo_1.0.32.5.<br/>
+		/// Flags: Blittable in Dingo_1.0.32.5.<br/>
+		/// Default: { Low: -1, Medium: -1, High: -1, Ultra: -1 } in Dingo_1.0.32.5.<br/>
+		/// </remarks>
+		IQualityScalableInt _field_0xb49a9a04
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// LocalLightStaticMobilityScreenArea: 'Float32' in Dingo_1.0.32.5, Glacier.<br/>
+		/// Flags: Blittable in Dingo_1.0.32.5, Glacier.<br/>
+		/// Default: 0.0 in Dingo_1.0.32.5, Glacier.<br/>
+		/// </remarks>
+		float LocalLightStaticMobilityScreenArea
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// SunShadowDepthBiasValue: 'Float32' in Excalibur.<br/>
+		/// Flags: Blittable | LayoutImmutable in Excalibur.<br/>
+		/// Default: 1000.0 in Excalibur.<br/>
+		/// </remarks>
+		float SunShadowDepthBiasValue
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// SunShadowDepthBiasSlopeScale: 'Float32' in Excalibur.<br/>
+		/// Flags: Blittable | LayoutImmutable in Excalibur.<br/>
+		/// Default: 4.0 in Excalibur.<br/>
+		/// </remarks>
+		float SunShadowDepthBiasSlopeScale
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// LocalShadowDepthBiasValue: 'Float32' in Excalibur.<br/>
+		/// Flags: Blittable | LayoutImmutable in Excalibur.<br/>
+		/// Default: 10.0 in Excalibur.<br/>
+		/// </remarks>
+		float LocalShadowDepthBiasValue
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// LocalShadowDepthBiasSlopeScale: 'Float32' in Excalibur.<br/>
+		/// Flags: Blittable | LayoutImmutable in Excalibur.<br/>
+		/// Default: 4.0 in Excalibur.<br/>
+		/// </remarks>
+		float LocalShadowDepthBiasSlopeScale
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// Enable: 'Boolean' in FC25, FC26, Madden25, Madden26.<br/>
+		/// Flags: Blittable | LayoutImmutable in FC25, Madden25, Blittable in FC26, Madden26.<br/>
+		/// Default: true in FC25, FC26, Madden25, Madden26.<br/>
+		/// </remarks>
+		bool Enable
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// CustomShadowSplitDistanceEnable: 'Boolean' in FC25, FC26, Madden25, Madden26.<br/>
+		/// Flags: Blittable | LayoutImmutable in FC25, Madden25, Blittable in FC26, Madden26.<br/>
+		/// Default: false in FC25, FC26, Madden25, Madden26.<br/>
+		/// </remarks>
+		bool CustomShadowSplitDistanceEnable
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// ShadowCascadeSplitDistance1: 'Float32' in FC25, FC26, Madden25, Madden26.<br/>
+		/// Flags: Blittable | LayoutImmutable in FC25, Madden25, Blittable in FC26, Madden26.<br/>
+		/// Default: 1.0 in FC25, FC26, Madden25, Madden26.<br/>
+		/// </remarks>
+		float ShadowCascadeSplitDistance1
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// ShadowCascadeSplitDistance2: 'Float32' in FC25, FC26, Madden25, Madden26.<br/>
+		/// Flags: Blittable | LayoutImmutable in FC25, Madden25, Blittable in FC26, Madden26.<br/>
+		/// Default: 2.0 in FC25, FC26, Madden25, Madden26.<br/>
+		/// </remarks>
+		float ShadowCascadeSplitDistance2
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// ShadowCascadeSplitDistance3: 'Float32' in FC25, FC26, Madden25, Madden26.<br/>
+		/// Flags: Blittable | LayoutImmutable in FC25, Madden25, Blittable in FC26, Madden26.<br/>
+		/// Default: 3.0 in FC25, FC26, Madden25, Madden26.<br/>
+		/// </remarks>
+		float ShadowCascadeSplitDistance3
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// ShadowCascadeSplitDistance4: 'Float32' in FC25, FC26, Madden25, Madden26.<br/>
+		/// Flags: Blittable | LayoutImmutable in FC25, Madden25, Blittable in FC26, Madden26.<br/>
+		/// Default: 4.0 in FC25, FC26, Madden25, Madden26.<br/>
+		/// </remarks>
+		float ShadowCascadeSplitDistance4
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// CenterCascadesAroundPhysicalCameraTarget: 'Boolean' in FC25, FC26, Madden25, Madden26.<br/>
+		/// Flags: Blittable | LayoutImmutable in FC25, Madden25, Blittable in FC26, Madden26.<br/>
+		/// Default: false in FC25, FC26, Madden25, Madden26.<br/>
+		/// </remarks>
+		bool CenterCascadesAroundPhysicalCameraTarget
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// CenterCascadesUniformWeightBlendDistance: 'Float32' in FC25, FC26, Madden25, Madden26.<br/>
+		/// Flags: Blittable | LayoutImmutable in FC25, Madden25, Blittable in FC26, Madden26.<br/>
+		/// Default: -1.0 in FC25, FC26, Madden25, Madden26.<br/>
+		/// </remarks>
+		float CenterCascadesUniformWeightBlendDistance
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// UseShortSlopeBias: 'Boolean' in FC25, FC26, Madden25, Madden26.<br/>
+		/// Flags: Blittable | LayoutImmutable in FC25, Madden25, Blittable in FC26, Madden26.<br/>
+		/// Default: false in FC25, FC26, Madden25, Madden26.<br/>
+		/// </remarks>
+		bool UseShortSlopeBias
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// ShadowSunRotationEnable: 'Boolean' in FC25, FC26, Madden25, Madden26.<br/>
+		/// Flags: Blittable | LayoutImmutable in FC25, Madden25, Blittable in FC26, Madden26.<br/>
+		/// Default: false in FC25, FC26, Madden25, Madden26.<br/>
+		/// </remarks>
+		bool ShadowSunRotationEnable
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// ShadowSunRotationX: 'Float32' in FC25, FC26, Madden25, Madden26.<br/>
+		/// Flags: Blittable | LayoutImmutable in FC25, Madden25, Blittable in FC26, Madden26.<br/>
+		/// Default: 0.0 in FC25, FC26, Madden25, Madden26.<br/>
+		/// </remarks>
+		float ShadowSunRotationX
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// ShadowSunRotationY: 'Float32' in FC25, FC26, Madden25, Madden26.<br/>
+		/// Flags: Blittable | LayoutImmutable in FC25, Madden25, Blittable in FC26, Madden26.<br/>
+		/// Default: 60.0 in FC25, FC26, Madden25, Madden26.<br/>
+		/// </remarks>
+		float ShadowSunRotationY
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// ProbeShadowsVisibility: 'Float32' in FC25, FC26, Madden25, Madden26.<br/>
+		/// Flags: Blittable | LayoutImmutable in FC25, Madden25, Blittable in FC26, Madden26.<br/>
+		/// Default: 0.0 in FC25, FC26, Madden25, Madden26.<br/>
+		/// </remarks>
+		float ProbeShadowsVisibility
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// UseSunForFirstShadowLight: 'Boolean' in FC25, FC26, Madden25, Madden26.<br/>
+		/// Flags: Blittable | LayoutImmutable in FC25, Madden25, Blittable in FC26, Madden26.<br/>
+		/// Default: false in FC25, FC26, Madden25, Madden26.<br/>
+		/// </remarks>
+		bool UseSunForFirstShadowLight
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// ProbeShadowsNdotLWrapValue: 'Float32' in FC25, FC26, Madden25, Madden26.<br/>
+		/// Flags: Blittable | LayoutImmutable in FC25, Madden25, Blittable in FC26, Madden26.<br/>
+		/// Default: 0.0 in FC25, FC26, Madden25, Madden26.<br/>
+		/// </remarks>
+		float ProbeShadowsNdotLWrapValue
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// ProbeDirectDiffuseScale: 'Float32' in FC25, FC26, Madden25, Madden26.<br/>
+		/// Flags: Blittable | LayoutImmutable in FC25, Madden25, Blittable in FC26, Madden26.<br/>
+		/// Default: 1.0 in FC25, FC26, Madden25, Madden26.<br/>
+		/// </remarks>
+		float ProbeDirectDiffuseScale
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// ProbeIndirectDiffuseScale: 'Float32' in FC25, FC26, Madden25, Madden26.<br/>
+		/// Flags: Blittable | LayoutImmutable in FC25, Madden25, Blittable in FC26, Madden26.<br/>
+		/// Default: 1.0 in FC25, FC26, Madden25, Madden26.<br/>
+		/// </remarks>
+		float ProbeIndirectDiffuseScale
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// ProbeSpecularScale: 'Float32' in FC25, FC26, Madden25, Madden26.<br/>
+		/// Flags: Blittable | LayoutImmutable in FC25, Madden25, Blittable in FC26, Madden26.<br/>
+		/// Default: 1.0 in FC25, FC26, Madden25, Madden26.<br/>
+		/// </remarks>
+		float ProbeSpecularScale
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// RectilinearWarpEnable: 'Boolean' in FC25, FC26, Madden25, Madden26.<br/>
+		/// Flags: Blittable | LayoutImmutable in FC25, Madden25, Blittable in FC26, Madden26.<br/>
+		/// Default: false in FC25, FC26, Madden25, Madden26.<br/>
+		/// </remarks>
+		bool RectilinearWarpEnable
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// CrowdShadowsEnabledOverride: 'BoolOverride' in FC25, FC26, Madden25, Madden26.<br/>
+		/// Flags: Blittable | LayoutImmutable in FC25, Madden25, Blittable in FC26, Madden26.<br/>
+		/// Default: 0 in FC25, FC26, Madden25, Madden26.<br/>
+		/// </remarks>
+		BoolOverride CrowdShadowsEnabledOverride
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// FieldFlagOverride1: 'UInt8' in FC25, FC26, Madden25, Madden26.<br/>
+		/// Flags: Blittable | LayoutImmutable in FC25, Madden25, Blittable in FC26, Madden26.<br/>
+		/// Default: 0 in FC25, FC26, Madden25, Madden26.<br/>
+		/// </remarks>
+		byte FieldFlagOverride1
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// AtlasShadowmapsEnable: 'Boolean' in FC26.<br/>
+		/// Flags: Blittable in FC26.<br/>
+		/// Default: true in FC26.<br/>
+		/// </remarks>
+		bool AtlasShadowmapsEnable
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// _field_0x66972c39: 'QualityScalableInt' in Glacier.<br/>
+		/// Flags: Blittable in Glacier.<br/>
+		/// Default: { Low: -1, Medium: -1, High: -1, Ultra: -1 } in Glacier.<br/>
+		/// </remarks>
+		IQualityScalableInt _field_0x66972c39
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// SunShadowmapFarExtrusionLength: 'Float32' in Madden25, Madden26.<br/>
+		/// Flags: Blittable | LayoutImmutable in Madden25, Blittable in Madden26.<br/>
+		/// Default: -1.0 in Madden25, Madden26.<br/>
+		/// </remarks>
+		float SunShadowmapFarExtrusionLength
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// PoissonDiskRadius: 'Vec4' in Madden25, Madden26.<br/>
+		/// Flags: Blittable | Homogeneous | LayoutImmutable in Madden25, Blittable in Madden26.<br/>
+		/// Default: { x: 2.0, y: 2.0, z: 2.0, w: 2.0 } in Madden25, Madden26.<br/>
+		/// </remarks>
+		IVec4 PoissonDiskRadius
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// CustomCascadePositioningEnable: 'Boolean' in Madden25, Madden26.<br/>
+		/// Flags: Blittable | LayoutImmutable in Madden25, Blittable in Madden26.<br/>
+		/// Default: false in Madden25, Madden26.<br/>
+		/// </remarks>
+		bool CustomCascadePositioningEnable
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// CustomCascadeCount: 'Int32' in Madden25, Madden26.<br/>
+		/// Flags: Blittable | LayoutImmutable in Madden25, Blittable in Madden26.<br/>
+		/// Default: -1 in Madden25, Madden26.<br/>
+		/// </remarks>
+		int CustomCascadeCount
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// ShadowTargetPosition: 'Vec3' in Madden25, Madden26.<br/>
+		/// Flags: Blittable | Homogeneous | LayoutImmutable in Madden25, Blittable in Madden26.<br/>
+		/// Default: { x: 0.0, y: 0.0, z: 0.0 } in Madden25, Madden26.<br/>
+		/// </remarks>
+		IVec3 ShadowTargetPosition
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// ShadowBoxEnable: 'Boolean' in Madden25, Madden26.<br/>
+		/// Flags: Blittable | LayoutImmutable in Madden25, Blittable in Madden26.<br/>
+		/// Default: false in Madden25, Madden26.<br/>
+		/// </remarks>
+		bool ShadowBoxEnable
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// ShadowBoxExtents: 'Vec3' in Madden25, Madden26.<br/>
+		/// Flags: Blittable | Homogeneous | LayoutImmutable in Madden25, Blittable in Madden26.<br/>
+		/// Default: { x: 0.0, y: 0.0, z: 0.0 } in Madden25, Madden26.<br/>
+		/// </remarks>
+		IVec3 ShadowBoxExtents
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+	}
+}

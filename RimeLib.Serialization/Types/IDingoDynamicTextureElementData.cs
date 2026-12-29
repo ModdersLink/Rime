@@ -1,0 +1,45 @@
+///////////////////////////////////////////////////////////////
+//                                                           //
+// This is an automatically generated file.                  //
+// Do *NOT* modify unless you really know what you're doing. //
+//                                                           //
+///////////////////////////////////////////////////////////////
+
+using System;
+using System.Collections.Generic;
+using RimeLib.Frostbite.Core;
+
+namespace Rime.Serialization.Types
+{
+	/// <summary>
+	/// DingoDynamicTextureElementData, declared in Dingo, Dingo_1.0.32.5.
+	/// </summary>
+	/// <remarks>
+	/// Flags: Class in Dingo, Dingo_1.0.32.5.<br/>
+	/// </remarks>
+	public interface IDingoDynamicTextureElementData :
+		IRimeTextureElementData
+	{
+		/// <remarks>
+		/// _field_0x7e91099c: 'UInt64' in Dingo.<br/>
+		/// Flags: Blittable in Dingo.<br/>
+		/// Default: 0 in Dingo.<br/>
+		/// </remarks>
+		ulong _field_0x7e91099c
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// _field_0x9998807d: 'UInt64' in Dingo_1.0.32.5.<br/>
+		/// Flags: Blittable in Dingo_1.0.32.5.<br/>
+		/// Default: 0 in Dingo_1.0.32.5.<br/>
+		/// </remarks>
+		ulong _field_0x9998807d
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+	}
+}

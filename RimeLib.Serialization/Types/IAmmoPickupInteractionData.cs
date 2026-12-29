@@ -1,0 +1,24 @@
+///////////////////////////////////////////////////////////////
+//                                                           //
+// This is an automatically generated file.                  //
+// Do *NOT* modify unless you really know what you're doing. //
+//                                                           //
+///////////////////////////////////////////////////////////////
+
+using System;
+using System.Collections.Generic;
+using RimeLib.Frostbite.Core;
+
+namespace Rime.Serialization.Types
+{
+	/// <summary>
+	/// AmmoPickupInteractionData, declared in Casablanca, Havana, Kingston, Tunguska, Warsaw.
+	/// </summary>
+	/// <remarks>
+	/// Flags: Class in Casablanca, Havana, Kingston, Tunguska, Warsaw.<br/>
+	/// </remarks>
+	public interface IAmmoPickupInteractionData :
+		IInteractionData
+	{
+	}
+}

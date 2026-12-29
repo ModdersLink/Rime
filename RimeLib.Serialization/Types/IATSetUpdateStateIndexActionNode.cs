@@ -1,0 +1,44 @@
+///////////////////////////////////////////////////////////////
+//                                                           //
+// This is an automatically generated file.                  //
+// Do *NOT* modify unless you really know what you're doing. //
+//                                                           //
+///////////////////////////////////////////////////////////////
+
+using System;
+using System.Collections.Generic;
+using RimeLib.Frostbite.Core;
+
+namespace Rime.Serialization.Types
+{
+	/// <summary>
+	/// ATSetUpdateStateIndexActionNode, declared in Beyond, Dingo, Dingo_1.0.32.5, Excalibur, FC26, Morrison, PVZGW3, Roboto, Talladega.
+	/// </summary>
+	/// <remarks>
+	/// Flags: Class in Beyond, Dingo, Dingo_1.0.32.5, Excalibur, FC26, Morrison, PVZGW3, Roboto, Talladega.<br/>
+	/// </remarks>
+	public interface IATSetUpdateStateIndexActionNode :
+		IATActionNode
+	{
+		/// <remarks>
+		/// If: 'ATConditionInput' in Beyond, Dingo, Dingo_1.0.32.5, Excalibur, FC26, Morrison, PVZGW3, Roboto, Talladega.<br/>
+		/// Flags: none in Beyond, Dingo, Dingo_1.0.32.5, Excalibur, FC26, Morrison, PVZGW3, Roboto, Talladega.<br/>
+		/// </remarks>
+		IATConditionInput? If
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// StateIndex: 'Float32' in Beyond, Dingo, Dingo_1.0.32.5, Excalibur, FC26, Morrison, PVZGW3, Roboto, Talladega.<br/>
+		/// Flags: Blittable | LayoutImmutable in Beyond, Excalibur, Morrison, PVZGW3, Roboto, Talladega, Blittable in Dingo, Dingo_1.0.32.5, FC26.<br/>
+		/// Default: 0.0 in Beyond, Dingo, Dingo_1.0.32.5, Excalibur, FC26, Morrison, PVZGW3, Roboto, Talladega.<br/>
+		/// </remarks>
+		float StateIndex
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+	}
+}

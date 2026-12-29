@@ -1,0 +1,56 @@
+///////////////////////////////////////////////////////////////
+//                                                           //
+// This is an automatically generated file.                  //
+// Do *NOT* modify unless you really know what you're doing. //
+//                                                           //
+///////////////////////////////////////////////////////////////
+
+using System;
+using System.Collections.Generic;
+using RimeLib.Frostbite.Core;
+
+namespace Rime.Serialization.Types
+{
+	/// <summary>
+	/// Stitch_Widgets_RimeWidgetBlueprint_SoloPlay_SoloPlayList_TeamSetEntityData, declared in PVZGW3.
+	/// </summary>
+	/// <remarks>
+	/// Flags: Class in PVZGW3.<br/>
+	/// </remarks>
+	public interface IStitch_Widgets_RimeWidgetBlueprint_SoloPlay_SoloPlayList_TeamSetEntityData :
+		IEntityData
+	{
+		/// <remarks>
+		/// Realm: 'Realm' in PVZGW3.<br/>
+		/// Flags: Blittable | LayoutImmutable in PVZGW3.<br/>
+		/// Default: 0 in PVZGW3.<br/>
+		/// </remarks>
+		Realm Realm
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// EventGateOnPropertyEntityData_9da1623573c84cc6a7024291ba8dda6c_IsOpen: 'Boolean' in PVZGW3.<br/>
+		/// Flags: Blittable | LayoutImmutable in PVZGW3.<br/>
+		/// Default: false in PVZGW3.<br/>
+		/// </remarks>
+		bool EventGateOnPropertyEntityData_9da1623573c84cc6a7024291ba8dda6c_IsOpen
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+
+		/// <remarks>
+		/// EventGateOnPropertyEntityData_416ea39a64774a568e8d635d3a779961_IsOpen: 'Boolean' in PVZGW3.<br/>
+		/// Flags: Blittable | LayoutImmutable in PVZGW3.<br/>
+		/// Default: false in PVZGW3.<br/>
+		/// </remarks>
+		bool EventGateOnPropertyEntityData_416ea39a64774a568e8d635d3a779961_IsOpen
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+	}
+}

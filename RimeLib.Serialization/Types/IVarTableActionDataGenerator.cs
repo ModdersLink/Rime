@@ -1,0 +1,33 @@
+///////////////////////////////////////////////////////////////
+//                                                           //
+// This is an automatically generated file.                  //
+// Do *NOT* modify unless you really know what you're doing. //
+//                                                           //
+///////////////////////////////////////////////////////////////
+
+using System;
+using System.Collections.Generic;
+using RimeLib.Frostbite.Core;
+
+namespace Rime.Serialization.Types
+{
+	/// <summary>
+	/// VarTableActionDataGenerator, declared in Beyond, Glacier.
+	/// </summary>
+	/// <remarks>
+	/// Flags: Class in Beyond, Glacier.<br/>
+	/// </remarks>
+	public interface IVarTableActionDataGenerator :
+		IActionDataGenerator
+	{
+		/// <remarks>
+		/// VariableHash: 'UInt32' in Beyond, Glacier.<br/>
+		/// Flags: Blittable | LayoutImmutable in Beyond, Blittable in Glacier.<br/>
+		/// </remarks>
+		uint VariableHash
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+	}
+}

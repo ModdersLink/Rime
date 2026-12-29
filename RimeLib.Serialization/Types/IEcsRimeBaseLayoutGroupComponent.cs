@@ -1,0 +1,34 @@
+///////////////////////////////////////////////////////////////
+//                                                           //
+// This is an automatically generated file.                  //
+// Do *NOT* modify unless you really know what you're doing. //
+//                                                           //
+///////////////////////////////////////////////////////////////
+
+using System;
+using System.Collections.Generic;
+using RimeLib.Frostbite.Core;
+
+namespace Rime.Serialization.Types
+{
+	/// <summary>
+	/// EcsRimeBaseLayoutGroupComponent, declared in Dingo, Dingo_1.0.32.5, FC25, FC26, Glacier, Madden25, Madden26.
+	/// </summary>
+	/// <remarks>
+	/// Flags: Class in Dingo, Dingo_1.0.32.5, FC25, FC26, Glacier, Madden25, Madden26.<br/>
+	/// </remarks>
+	public interface IEcsRimeBaseLayoutGroupComponent :
+		IEcsComponent
+	{
+		/// <remarks>
+		/// Padding: 'RimeEdgeSizes' in Dingo, Dingo_1.0.32.5, FC25, FC26, Glacier, Madden25, Madden26.<br/>
+		/// Flags: Blittable in Dingo, Dingo_1.0.32.5, FC25, FC26, Glacier, Madden25, Madden26.<br/>
+		/// Default: { Right: 0, top: 0, bottom: 0, Left: 0 } in Dingo, { Right: 0, Bottom: 0, Top: 0, Left: 0 } in Dingo_1.0.32.5, { Left: 0, Top: 0, Right: 0, Bottom: 0 } in FC25, FC26, Madden25, Madden26, { Bottom: 0, Left: 0, Top: 0, Right: 0 } in Glacier.<br/>
+		/// </remarks>
+		IRimeEdgeSizes Padding
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+	}
+}

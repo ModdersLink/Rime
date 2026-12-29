@@ -1,0 +1,34 @@
+///////////////////////////////////////////////////////////////
+//                                                           //
+// This is an automatically generated file.                  //
+// Do *NOT* modify unless you really know what you're doing. //
+//                                                           //
+///////////////////////////////////////////////////////////////
+
+using System;
+using System.Collections.Generic;
+using RimeLib.Frostbite.Core;
+
+namespace Rime.Serialization.Types
+{
+	/// <summary>
+	/// ModBuilderIntErrorPayload, declared in Glacier.
+	/// </summary>
+	/// <remarks>
+	/// Flags: Class in Glacier.<br/>
+	/// </remarks>
+	public interface IModBuilderIntErrorPayload :
+		IModBuilderErrorPayloadBase
+	{
+		/// <remarks>
+		/// errorInfo: 'ModBuilderIntErrorInfo' in Glacier.<br/>
+		/// Flags: Blittable in Glacier.<br/>
+		/// Default: { Value: 4294967295 } in Glacier.<br/>
+		/// </remarks>
+		IModBuilderIntErrorInfo errorInfo
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+	}
+}

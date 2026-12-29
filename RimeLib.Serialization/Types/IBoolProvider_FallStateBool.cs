@@ -1,0 +1,34 @@
+///////////////////////////////////////////////////////////////
+//                                                           //
+// This is an automatically generated file.                  //
+// Do *NOT* modify unless you really know what you're doing. //
+//                                                           //
+///////////////////////////////////////////////////////////////
+
+using System;
+using System.Collections.Generic;
+using RimeLib.Frostbite.Core;
+
+namespace Rime.Serialization.Types
+{
+	/// <summary>
+	/// BoolProvider_FallStateBool, declared in Morrison.
+	/// </summary>
+	/// <remarks>
+	/// Flags: Class in Morrison.<br/>
+	/// </remarks>
+	public interface IBoolProvider_FallStateBool :
+		IBoolProvider
+	{
+		/// <remarks>
+		/// Selection: 'FallStateBool' in Morrison.<br/>
+		/// Flags: Blittable | LayoutImmutable in Morrison.<br/>
+		/// Default: 0 in Morrison.<br/>
+		/// </remarks>
+		FallStateBool Selection
+		{
+			get => throw new NotImplementedException();
+			set => throw new NotImplementedException();
+		}
+	}
+}
