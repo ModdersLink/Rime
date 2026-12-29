@@ -25,6 +25,10 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
 {
     public class EngineMounter : IEngineMounter, ICatalogProbe
     {
+        private const string c_Platform = "Win32/";
+
+        private Dictionary<GUID, SbChunkEntry>? m_GameChunks;
+
         protected string m_GamePath = "";
         
         protected PackageManifest? m_AuthoritativePackage;
@@ -777,6 +781,25 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
             return m_Catalog.ContainsEntry(p_Hash);
         }
 
+        /// <inheritdoc />
+        public (string Superbundle, IReadableObject Chunk)? FindTocChunk(GUID p_Id) =>
+            GameChunks.TryGetValue(p_Id, out var s_Chunk)
+                ? (GetSuperbundleOriginalName(s_Chunk.ContainedSuperbundle.Name)[c_Platform.Length..], s_Chunk)
+                : null;
+
+        /// <summary>
+        /// Every chunk that a superbundle in the game's Data folder stores and lists in its toc. Those of a language
+        /// are left out, as another player can have another language.
+        /// </summary>
+        private Dictionary<GUID, SbChunkEntry> GameChunks => m_GameChunks ??= m_Superbundles
+            .Where(p_Superbundle => p_Superbundle.Path.StartsWith(GetMainPackagePath(), StringComparison.Ordinal)
+                && !p_Superbundle.Name.StartsWith("win32/loc/", StringComparison.Ordinal))
+            .SelectMany(p_Superbundle => p_Superbundle.Toc.Layout.Chunks
+                .Where(p_Chunk => p_Chunk.Sha1 == null)
+                .Select(p_Chunk => new SbChunkEntry(p_Chunk.Id, p_Chunk.Offset!.Value, p_Chunk.Size!.Value, p_Superbundle, false)))
+            .DistinctBy(p_Chunk => p_Chunk.Id)
+            .ToDictionary(p_Chunk => p_Chunk.Id);
+
         /// <summary>
         /// Builds a catalog-backed chunk variant from an id and sha1 alone, with its range and
         /// chunkMeta supplied by the caller rather than copied from a mounted source. Fails when no
@@ -1282,6 +1305,11 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
                     IReadableObjectWithHash? s_Readable = null;
                     if (s_Chunk.InlineData != null)
                         s_Readable = new InlineReadable(s_Chunk.InlineData, s_Chunk.Hash, s_Chunk.Id.HasCompressionFlag());
+                    else if (s_Chunk.From != null && !CatalogContainsEntry(s_Chunk.Hash))
+                    {
+                        s_Readable = GameChunks.GetValueOrDefault(s_Chunk.Id)
+                            ?? throw new InvalidDataException($"The bundle '{p_Bundle.Bundle.Path}' refers to the chunk {s_Chunk.Id}, but the game does not have it.");
+                    }
                     else 
                         s_Readable = new CatalogReadable(m_Catalog!, s_Chunk.Hash, s_Chunk.Id.HasCompressionFlag());
 

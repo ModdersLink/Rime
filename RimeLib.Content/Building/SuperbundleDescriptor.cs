@@ -9,10 +9,10 @@ namespace RimeLib.Content.Building
     {
         public string SuperbundleName { get; }
 
-        // Cas builds only. Answers whether the player's own catalog already holds the payload frame
-        // with this sha1, which lets the serializer emit an embedded noncas source as a bare ref
-        // instead of an inline copy. Left null, nothing is assumed to be catalog-backed.
-        public Func<Sha1, bool>? CatalogProbe { get; set; }
+        // Cas builds only. Answers where the player's own game already holds a payload frame, which
+        // lets the serializer emit an embedded noncas source as a ref instead of an inline copy. Left
+        // null, the game is assumed to have nothing.
+        public ICatalogProbe? CatalogProbe { get; set; }
 
         // Non-cas builds only: the toc's tag. Left null, a new one is made for each build, so two builds of
         // the same content differ; set it (for example from the build's inputs) for byte-identical output.

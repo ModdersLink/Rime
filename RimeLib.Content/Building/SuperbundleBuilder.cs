@@ -40,7 +40,7 @@ namespace RimeLib.Content.Building
 
         // TODO: Implement this in interface
         // TODO: Determine if this is needed
-        public SuperbundleBuilder WithCatalogProbe(Func<Sha1, bool> p_Probe)
+        public SuperbundleBuilder WithCatalogProbe(ICatalogProbe p_Probe)
         {
             m_Descriptor.CatalogProbe = p_Probe;
             return this;

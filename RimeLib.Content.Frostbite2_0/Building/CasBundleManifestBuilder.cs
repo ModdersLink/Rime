@@ -2,6 +2,7 @@
 using RimeLib.Content.Frostbite2_0.Frostbite.Bundles;
 using RimeLib.Content.Frostbite2_0.Frostbite.Chunks;
 using RimeLib.Content.Frostbite2_0.Mounting;
+using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Frostbite.Db;
@@ -20,13 +21,16 @@ namespace RimeLib.Content.Frostbite2_0.Building
         protected BundleDescriptor m_Descriptor;
 
         // When set, a payload from a noncas source, a file or memory that the player's catalog already
-        // holds is emitted as a bare sha1 ref. Everything else ships its frame verbatim as inline data.
-        private readonly Func<Sha1, bool>? m_CatalogProbe;
+        // holds is emitted as a bare sha1 ref, and a chunk of the game's other superbundles also names its
+        // superbundle. Everything else ships its frame verbatim as inline data.
+        private readonly ICatalogProbe? m_CatalogProbe;
+
+        private readonly List<string> m_Sources = new();
 
         private readonly IReadOnlyDictionary<GUID, DbObject> m_TextureMeta;
 
         /// <param name="p_StoredFrames">The stored frames read so far: the bundles of a superbundle often carry the same content.</param>
-        public CasBundleManifestBuilder(BundleDescriptor p_Descriptor, Func<Sha1, bool>? p_CatalogProbe,
+        public CasBundleManifestBuilder(BundleDescriptor p_Descriptor, ICatalogProbe? p_CatalogProbe,
             Dictionary<IReadableObject, StoredFrame> p_StoredFrames)
         {
             m_StoredFrameCache = p_StoredFrames;
@@ -79,8 +83,9 @@ namespace RimeLib.Content.Frostbite2_0.Building
 
         // The stored frame of a noncas source: the original compressed blocks, or the raw window when
         // the source is uncompressed. Its sha1 is the same identity a catalog keys entries by. A catalog
-        // hit becomes a bare ref without Inline, a miss ships the frame verbatim.
-        public readonly record struct StoredFrame(long Size, Sha1 Hash, byte[]? Inline);
+        // hit becomes a bare ref without Inline, a chunk of one of the game's superbundles a ref with its
+        // Superbundle, and a miss ships the frame verbatim.
+        public readonly record struct StoredFrame(long Size, Sha1 Hash, byte[]? Inline, string? Superbundle);
 
         private readonly Dictionary<IReadableObject, StoredFrame> m_StoredFrameCache;
 
@@ -99,17 +104,38 @@ namespace RimeLib.Content.Frostbite2_0.Building
             return s_Result;
         }
 
-        private StoredFrame GetStoredFrame(IReadableObject p_Object)
+        private StoredFrame GetStoredFrame(IReadableObject p_Object, GUID? p_ChunkId = null)
         {
             if (m_StoredFrameCache.TryGetValue(p_Object, out var s_Cached))
                 return s_Cached;
 
             var s_Data = ReadStoredFrame(p_Object);
             var s_Hash = Sha1.FromData(s_Data);
-            return m_StoredFrameCache[p_Object] = new StoredFrame(s_Data.Length, s_Hash, InlineUnlessInCatalog(s_Data, s_Hash));
+            var s_Inline = InlineUnlessInCatalog(s_Data, s_Hash);
+            string? s_Superbundle = null;
+
+            if (s_Inline != null && p_ChunkId is not null
+                && m_CatalogProbe?.FindTocChunk(p_ChunkId) is var (s_Name, s_TocChunk)
+                && s_Data.AsSpan().SequenceEqual(ReadStoredFrame(s_TocChunk)))
+            {
+                s_Superbundle = s_Name;
+                s_Inline = null;
+            }
+
+            return m_StoredFrameCache[p_Object] = new StoredFrame(s_Data.Length, s_Hash, s_Inline, s_Superbundle);
         }
 
-        private byte[]? InlineUnlessInCatalog(byte[] p_Data, Sha1 p_Hash) => m_CatalogProbe?.Invoke(p_Hash) == true ? null : p_Data;
+        private byte[]? InlineUnlessInCatalog(byte[] p_Data, Sha1 p_Hash) => m_CatalogProbe?.CatalogContainsEntry(p_Hash) == true ? null : p_Data;
+
+        private int SourceIndex(string p_Superbundle)
+        {
+            var s_Index = m_Sources.IndexOf(p_Superbundle);
+            if (s_Index >= 0)
+                return s_Index;
+
+            m_Sources.Add(p_Superbundle);
+            return m_Sources.Count - 1;
+        }
 
         private static byte[] ReadStoredFrame(IReadableObject p_Object)
         {
@@ -220,7 +246,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
 
                 if (IsNoncasMounted(s_Readable))
                 {
-                    (s_CompressedSize, s_ResourceHash, s_ResourceInline) = GetStoredFrame(s_Readable);
+                    (s_CompressedSize, s_ResourceHash, s_ResourceInline, _) = GetStoredFrame(s_Readable);
                 }
                 else
                 {
@@ -261,10 +287,11 @@ namespace RimeLib.Content.Frostbite2_0.Building
                 long s_ReadableSize;
                 Sha1 s_ChunkHash;
                 byte[]? s_ChunkInline;
+                string? s_ChunkSuperbundle = null;
 
                 if (IsNoncasMounted(s_Readable))
                 {
-                    (s_ReadableSize, s_ChunkHash, s_ChunkInline) = GetStoredFrame(s_Readable);
+                    (s_ReadableSize, s_ChunkHash, s_ChunkInline, s_ChunkSuperbundle) = GetStoredFrame(s_Readable, s_ChunkId);
                     // The engine counts the range from the start of the stored chunk, inline or not. A non-cas
                     // bundle holds only the range.
                     if (s_RangeStart >= s_ReadableSize)
@@ -321,7 +348,8 @@ namespace RimeLib.Content.Frostbite2_0.Building
                     RangeStart = s_ShouldWriteEntry ? s_RangeStart : null,
                     RangeEnd = s_ShouldWriteEntry ? s_RangeEnd : null,
                     LogicalOffset = s_ShouldWriteEntry ? s_LogicalOffset : null,
-                    InlineData = s_ChunkInline
+                    InlineData = s_ChunkInline,
+                    From = s_ChunkSuperbundle == null ? null : SourceIndex(s_ChunkSuperbundle)
                 };
 
                 // Update totalSize
@@ -372,7 +400,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
                 {
                     // Since EBX is stored raw, the stored frame of an embedded noncas partition is
                     // the raw partition itself.
-                    (s_PartitionSize, s_PartitionHash, s_PartitionInline) = GetStoredFrame(s_Readable);
+                    (s_PartitionSize, s_PartitionHash, s_PartitionInline, _) = GetStoredFrame(s_Readable);
                     s_PartitionOriginalSize = s_Readable.GetSize();
                 }
                 else
@@ -404,6 +432,9 @@ namespace RimeLib.Content.Frostbite2_0.Building
                     : throw new InvalidDataException($"The dbx '{p_Pair.Key}' was not mounted from a cas bundle."))
                 .ToArray();
             m_Header.TotalSize += m_Header.DbxEntries.Sum(p_Dbx => p_Dbx.Size);
+
+            if (m_Sources.Count > 0)
+                m_Header.Sources = m_Sources.Select(p_Name => new CasBundle.Source { Superbundle = p_Name }).ToArray();
 
             return DbObjectConverter.ToDbObject(m_Header);
         }

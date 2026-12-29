@@ -92,6 +92,18 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Bundles
 
             [DbObjectField("idata")]
             public byte[]? InlineData { get; set; } = null;
+
+            /// <summary>The place in <see cref="Sources"/> of the superbundle that has the data. Only VU reads it.</summary>
+            [DbObjectField("from")]
+            public int? From { get; set; }
+        }
+
+        /// <summary>Where the game has data that is not in its catalog.</summary>
+        public class Source : DbObjectSerializable
+        {
+            /// <summary>The name without <c>Win32/</c>.</summary>
+            [DbObjectField("superbundle")]
+            public string Superbundle { get; set; } = "";
         }
 
         [DbObjectField("path")]
@@ -114,6 +126,9 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Bundles
 
         [DbObjectField("chunkMeta")]
         public ChunkEntry.ChunkMetaEntry[]? ChunkMeta { get; set; } = null;
+
+        [DbObjectField("sources")]
+        public Source[]? Sources { get; set; } = null;
 
         [DbObjectField("alignMembers", DefaultValue = true)]
         public bool AlignMembers { get; set; } = true;

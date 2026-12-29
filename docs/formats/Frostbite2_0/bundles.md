@@ -95,4 +95,22 @@ The named field tree holds `path`, `magicSalt`, lists named `ebx`, `dbx`, `res`,
 
 For a texture, locate its `name` in `res`. Keep `resType` and `resMeta` together with the payload. If the record contains inline `idata`, the bytes are already in the bundle. Otherwise resolve `sha1` through the catalog. Use the resulting texture header's chunk GUID to find the image data in the bundle or superbundle chunk table. A catalog hash locates content only after the correct member has been selected.
 
+### References of VU to data outside the catalog
+
+The content of the expansions is not in the catalog. A CAS bundle for Venice Unleashed (VU) can still refer to it. These fields are an addition of VU. The original game does not know them.
+
+```
+sources: [ { superbundle: "Xp4Chunks" } ]
+chunks:  [ { id: 6d8cfaa9..., sha1: ddbcc3aa..., size: 20784, rangeStart: 18791, rangeEnd: 20784, from: 0 } ]
+```
+
+| Field | Meaning |
+| --- | --- |
+| `sources` | A list in the bundle. `superbundle` is the name of a superbundle of the game without `Win32/`. |
+| `from` | The zero-based place in `sources` of the superbundle whose `.toc` lists the chunk. The entry has no `idata`. |
+
+`sha1` and `size` describe the whole stored chunk, and the range counts from its start, as for a chunk in the catalog. VU looks in the catalog first and uses `from` only when the hash is not there. It reads the `.toc` in the `Data` folder of the game, so a mod that replaces the superbundle does not change the result. VU checks the signature of the `.toc` and the hash of the chunk. If the superbundle or the chunk is missing or damaged, the game shows a message and quits.
+
+Rime writes these fields when the target game has the data and the build makes a CAS superbundle. It never refers to a superbundle in `Loc`, because players have different languages. It also reads these fields.
+
 [Engine index](README.md)
