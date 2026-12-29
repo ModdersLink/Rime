@@ -23,6 +23,8 @@
     <ProjectReference Include="..\RimeLib.Serialization.Frostbite2013_2\Games\PVZGW1\RimeLib.Serialization.PVZGW1.csproj" />
     <ProjectReference Include="..\RimeLib.Serialization.Frostbite2013_2\Games\Warsaw\RimeLib.Serialization.Warsaw.csproj" />
     <ProjectReference Include="..\RimeLib.Serialization.Frostbite2_0\Games\AO4\RimeLib.Serialization.AO4.csproj" />
+    <ProjectReference Include="..\RimeLib.Serialization.Frostbite2014_1\RimeLib.Serialization.Frostbite2014_1.csproj" />
+    <ProjectReference Include="..\RimeLib.Serialization.Frostbite2014_1\Games\DAI\RimeLib.Serialization.DAI.csproj" />
     <ProjectReference Include="..\RimeLib.Serialization.Frostbite2_0\Games\CNC\RimeLib.Serialization.CNC.csproj" />
     <ProjectReference Include="..\RimeLib.Serialization.Frostbite2_0\Games\NFS12\RimeLib.Serialization.NFS12.csproj" />
     <ProjectReference Include="..\RimeLib.Serialization.Frostbite2_0\Games\Venice\RimeLib.Serialization.Venice.csproj" />

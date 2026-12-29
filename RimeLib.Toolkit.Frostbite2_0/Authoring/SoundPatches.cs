@@ -470,8 +470,8 @@ public class SoundPatches : ISoundPatches
                     Add(s_Physics.Distance, () => Value(c_Distance));
                     break;
 
-                case INumberGeneratorNodeData s_Number:
-                    Add(s_Number.Y, () => Value(c_Random) with { Middle = (s_Number.Min + s_Number.Max) / 2 });
+                case INumberGeneratorNodeData { Min: float s_Min, Max: float s_Max } s_Number:
+                    Add(s_Number.Y, () => Value(c_Random) with { Middle = (s_Min + s_Max) / 2 });
                     break;
 
                 case ILfoNodeData s_Oscillator:
