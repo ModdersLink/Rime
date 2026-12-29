@@ -20,6 +20,9 @@ public class SharedTypesTest
         { "Havana", EngineType.Frostbite2013_2 },
     };
 
+    /// <summary>With the games whose resources the engine code does not read.</summary>
+    public static TheoryData<string> AllGames => new() { "Venice", "NFS12", "Warsaw", "Havana" };
+
     private static Assembly Game(string p_Name) => Assembly.Load($"RimeLib.Serialization.{p_Name}");
 
     /// <summary>Resources store these numbers, so code reading them needs an enum with exactly the engine's.</summary>
@@ -50,8 +53,8 @@ public class SharedTypesTest
     }
 
     /// <summary>Games derive some classes from different bases; "is" has to say what the class is in its own game.</summary>
-    [Theory, MemberData(nameof(Games))]
-    public void AnObject_IsOnlyWhatItIsInItsGame(string p_Game, EngineType _)
+    [Theory, MemberData(nameof(AllGames))]
+    public void AnObject_IsOnlyWhatItIsInItsGame(string p_Game)
     {
         var s_Types = Game(p_Game).GetExportedTypes().Where(p_Type => p_Type.IsClass).ToDictionary(p_Type => p_Type.Name);
 
@@ -60,8 +63,8 @@ public class SharedTypesTest
             .Select(p_Interface => $"{p_Type.Name} is no {p_Interface.Name}")));
     }
 
-    [Theory, MemberData(nameof(Games))]
-    public void ASharedStruct_BecomesTheGamesOwn(string p_Game, EngineType _)
+    [Theory, MemberData(nameof(AllGames))]
+    public void ASharedStruct_BecomesTheGamesOwn(string p_Game)
     {
         var s_Entity = GameTypes.In(Game(p_Game)).Create<IReferenceObjectData>();
         s_Entity.BlueprintTransform = new LinearTransform { right = new Vec3 { x = 1, y = 2, z = 3 }, trans = new Vec3 { z = 4 } };
@@ -71,8 +74,8 @@ public class SharedTypesTest
         Assert.Equal((1f, 2f, 3f, 4f), (s_Entity.BlueprintTransform.right.x, s_Entity.BlueprintTransform.right.y, s_Entity.BlueprintTransform.right.z, s_Entity.BlueprintTransform.trans.z));
     }
 
-    [Theory, MemberData(nameof(Games))]
-    public void ASharedReference_BecomesTheGamesOwn(string p_Game, EngineType _)
+    [Theory, MemberData(nameof(AllGames))]
+    public void ASharedReference_BecomesTheGamesOwn(string p_Game)
     {
         var s_Partition = new GUID(Guid.NewGuid().ToString());
         var s_Id = new DataContainerId.Guid(new GUID(Guid.NewGuid().ToString()));
@@ -83,8 +86,8 @@ public class SharedTypesTest
         Assert.Equal((s_Partition, (DataContainerId)s_Id), (s_Entity.Blueprint.PartitionGuid, s_Entity.Blueprint.InstanceId));
     }
 
-    [Theory, MemberData(nameof(Games))]
-    public void SettingAList_LeavesTheOldOneAsItWas(string p_Game, EngineType _)
+    [Theory, MemberData(nameof(AllGames))]
+    public void SettingAList_LeavesTheOldOneAsItWas(string p_Game)
     {
         var s_Types = GameTypes.In(Game(p_Game));
         var s_Prefab = s_Types.Create<IPrefabBlueprint>();

@@ -91,7 +91,7 @@ internal static class SoundRules
     private static ICtrRef<ISoundPatchAsset> Configured(ISoundPatchConfigurationAsset p_Configuration) =>
         p_Configuration.NodeConfigs.FirstOrDefault(p_C => !p_C.IsNull()) is { } s_Config && !p_Configuration.Sound.IsNull()
             ? new SharedRef<ISoundPatchAsset>(s_Config.PartitionGuid, new DataContainerId.Guid(CopyId(s_Config.PartitionGuid, (CtrRefBase)p_Configuration.Sound)))
-            : p_Configuration.Sound;
+            : new SharedRef<ISoundPatchAsset>((CtrRefBase)p_Configuration.Sound);
 
     private static GUID CopyId(GUID p_Partition, CtrRefBase p_Copied) =>
         PartitionConversion.Derived(p_Partition, $"copy/{PartitionConversion.InstanceGuid(p_Copied.PartitionGuid, p_Copied.InstanceId)}");

@@ -149,6 +149,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RimeLib.Serialization.Types
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RimeLib.Serialization.Venice", "RimeLib.Serialization.Frostbite2_0\Games\Venice\RimeLib.Serialization.Venice.csproj", "{ACE2BFBF-7DAB-43B5-A39B-21D0110CA031}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RimeLib.Serialization.NFS12", "RimeLib.Serialization.Frostbite2_0\Games\NFS12\RimeLib.Serialization.NFS12.csproj", "{62E2BE10-3484-48A0-A22D-1D6198812EFF}"
+EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RimeLib.Serialization.Warsaw", "RimeLib.Serialization.Frostbite2013_2\Games\Warsaw\RimeLib.Serialization.Warsaw.csproj", "{AAE368A5-2CB9-4FFB-9A74-9BBD214A8B01}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RimeLib.Serialization.Havana", "RimeLib.Serialization.Frostbite2013_2\Games\Havana\RimeLib.Serialization.Havana.csproj", "{50B7B33C-2133-47C9-AB24-D2D2C64A00A5}"
@@ -903,6 +905,18 @@ Global
 		{ACE2BFBF-7DAB-43B5-A39B-21D0110CA031}.Release|x64.Build.0 = Release|Any CPU
 		{ACE2BFBF-7DAB-43B5-A39B-21D0110CA031}.Release|x86.ActiveCfg = Release|Any CPU
 		{ACE2BFBF-7DAB-43B5-A39B-21D0110CA031}.Release|x86.Build.0 = Release|Any CPU
+		{62E2BE10-3484-48A0-A22D-1D6198812EFF}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{62E2BE10-3484-48A0-A22D-1D6198812EFF}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{62E2BE10-3484-48A0-A22D-1D6198812EFF}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{62E2BE10-3484-48A0-A22D-1D6198812EFF}.Debug|x64.Build.0 = Debug|Any CPU
+		{62E2BE10-3484-48A0-A22D-1D6198812EFF}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{62E2BE10-3484-48A0-A22D-1D6198812EFF}.Debug|x86.Build.0 = Debug|Any CPU
+		{62E2BE10-3484-48A0-A22D-1D6198812EFF}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{62E2BE10-3484-48A0-A22D-1D6198812EFF}.Release|Any CPU.Build.0 = Release|Any CPU
+		{62E2BE10-3484-48A0-A22D-1D6198812EFF}.Release|x64.ActiveCfg = Release|Any CPU
+		{62E2BE10-3484-48A0-A22D-1D6198812EFF}.Release|x64.Build.0 = Release|Any CPU
+		{62E2BE10-3484-48A0-A22D-1D6198812EFF}.Release|x86.ActiveCfg = Release|Any CPU
+		{62E2BE10-3484-48A0-A22D-1D6198812EFF}.Release|x86.Build.0 = Release|Any CPU
 		{AAE368A5-2CB9-4FFB-9A74-9BBD214A8B01}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{AAE368A5-2CB9-4FFB-9A74-9BBD214A8B01}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{AAE368A5-2CB9-4FFB-9A74-9BBD214A8B01}.Debug|x64.ActiveCfg = Debug|Any CPU

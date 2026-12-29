@@ -31,8 +31,10 @@ internal static class InterfaceGenerator
             return false;
         }
 
-        // "game" or "game:engine"
-        var s_Engines = p_Options.Games.Select(p_Game => p_Game.Split(':', 2)).ToDictionary(p_Parts => p_Parts[0], p_Parts => p_Parts.ElementAtOrDefault(1));
+        // "game", "game:engine" or "game:engine:classes"
+        var s_GameOptions = p_Options.Games.Select(p_Game => p_Game.Split(':', 3)).ToList();
+        var s_Engines = s_GameOptions.ToDictionary(p_Parts => p_Parts[0], p_Parts => p_Parts.ElementAtOrDefault(1));
+        var s_ClassesOnly = s_GameOptions.Where(p_Parts => p_Parts.ElementAtOrDefault(2) == "classes").Select(p_Parts => p_Parts[0]).ToHashSet();
         var s_ClassGames = s_Engines.Keys.ToList();
 
         if (s_ClassGames.Count > 0 && !p_Options.CreateProjects)
@@ -76,7 +78,7 @@ internal static class InterfaceGenerator
                 continue;
 
             // Resources store an engine's values, so where games differ the enum also comes per engine
-            foreach (var s_Engine in s_Enum.Sources.Where(p_Source => s_Engines.GetValueOrDefault(p_Source.Game.Name) != null).GroupBy(p_Source => s_Engines[p_Source.Game.Name]!))
+            foreach (var s_Engine in s_Enum.Sources.Where(p_Source => s_Engines.GetValueOrDefault(p_Source.Game.Name) != null && !s_ClassesOnly.Contains(p_Source.Game.Name)).GroupBy(p_Source => s_Engines[p_Source.Game.Name]!))
                 s_EngineTypes[s_Engine.Key].Add(s_Enum.Name, Naming.Clean(s_Enum.Name), WriteEnum(s_Enum.Name, s_Engine.ToList(), s_Engine.Key));
         }
 

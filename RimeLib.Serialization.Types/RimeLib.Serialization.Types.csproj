@@ -3,8 +3,8 @@
   <Import Project="GeneratedTypes.props" />
 
   <PropertyGroup>
-    <!-- The games that get classes, and that the interfaces cover, each with its engine. -->
-    <GeneratedGames>Venice:Frostbite2_0,Warsaw:Frostbite2013_2,Havana:Frostbite2013_2,Jupiter:Frostbite2013_2,PVZGW1:Frostbite2013_2</GeneratedGames>
+    <!-- The games that get classes, and that the interfaces cover, each with its engine. "classes": the engine code does not read this game's resources. -->
+    <GeneratedGames>Venice:Frostbite2_0,NFS12:Frostbite2_0:classes,Warsaw:Frostbite2013_2,Havana:Frostbite2013_2,Jupiter:Frostbite2013_2,PVZGW1:Frostbite2013_2</GeneratedGames>
     <GameTypesDirectory>$(MSBuildThisFileDirectory)../External/GameTypes</GameTypesDirectory>
     <GeneratedTypesStamp>$(MSBuildThisFileDirectory)Generated/.stamp</GeneratedTypesStamp>
   </PropertyGroup>
