@@ -100,17 +100,20 @@ For a texture, locate its `name` in `res`. Keep `resType` and `resMeta` together
 The content of the expansions is not in the catalog. A CAS bundle for Venice Unleashed (VU) can still refer to it. These fields are an addition of VU. The original game does not know them.
 
 ```
-sources: [ { superbundle: "Xp4Chunks" } ]
+sources: [ { superbundle: "Xp4Chunks" },
+           { superbundle: "Levels/XP5_003/XP5_003", bundle: "Levels/XP5_003/Rush" } ]
 chunks:  [ { id: 6d8cfaa9..., sha1: ddbcc3aa..., size: 20784, rangeStart: 18791, rangeEnd: 20784, from: 0 } ]
 ```
 
 | Field | Meaning |
 | --- | --- |
-| `sources` | A list in the bundle. `superbundle` is the name of a superbundle of the game without `Win32/`. |
-| `from` | The zero-based place in `sources` of the superbundle whose `.toc` lists the chunk. The entry has no `idata`. |
+| `sources` | A list in the bundle. `superbundle` and `bundle` are names of the game without `Win32/`. The bundle is not a CAS bundle. Without `bundle`, the source has the chunks that the `.toc` of the superbundle lists. |
+| `from` | The zero-based place in `sources` of the source that has the chunk. The entry has no `idata`. |
 
-`sha1` and `size` describe the whole stored chunk, and the range counts from its start, as for a chunk in the catalog. VU looks in the catalog first and uses `from` only when the hash is not there. It reads the `.toc` in the `Data` folder of the game, so a mod that replaces the superbundle does not change the result. VU checks the signature of the `.toc` and the hash of the chunk. If the superbundle or the chunk is missing or damaged, the game shows a message and quits.
+`sha1` and `size` describe the whole stored chunk, and the range counts from its start, as for a chunk in the catalog. A bundle that has only the end of a chunk cannot be its source.
 
-Rime writes these fields when the target game has the data and the build makes a CAS superbundle. It never refers to a superbundle in `Loc`, because players have different languages. It also reads these fields.
+VU looks in the catalog first and uses `from` only when the hash is not there. It reads the files in the `Data` folder of the game, so a mod that replaces the superbundle does not change the result. VU checks the signature of the `.toc`, the sizes in the list of the bundle and the hash of the chunk. If something is missing or damaged, the game shows a message and quits.
+
+Rime writes these fields when the target game has the data and the build makes a CAS superbundle. A chunk that is only in bundles gets a reference from 16 KB on. VU must read the list of the bundle to find it, so a copy of a smaller one costs less. Rime never refers to a superbundle in `Loc`, because players have different languages. It also reads these fields.
 
 [Engine index](README.md)

@@ -21,17 +21,17 @@ namespace RimeLib.Content.Frostbite2_0.Building
         protected BundleDescriptor m_Descriptor;
 
         // When set, a payload from a noncas source, a file or memory that the player's catalog already
-        // holds is emitted as a bare sha1 ref, and a chunk of the game's other superbundles also names its
-        // superbundle. Everything else ships its frame verbatim as inline data.
+        // holds is emitted as a bare sha1 ref, and a chunk of the game's other superbundles also names where
+        // it is. Everything else ships its frame verbatim as inline data.
         private readonly ICatalogProbe? m_CatalogProbe;
 
-        private readonly List<string> m_Sources = new();
+        private readonly List<ChunkSource> m_Sources = new();
 
         private readonly IReadOnlyDictionary<GUID, DbObject> m_TextureMeta;
 
         /// <param name="p_StoredFrames">The stored frames read so far: the bundles of a superbundle often carry the same content.</param>
         public CasBundleManifestBuilder(BundleDescriptor p_Descriptor, ICatalogProbe? p_CatalogProbe,
-            Dictionary<IReadableObject, StoredFrame> p_StoredFrames)
+            Dictionary<(IReadableObject Object, GUID? ChunkId), StoredFrame> p_StoredFrames)
         {
             m_StoredFrameCache = p_StoredFrames;
             m_TextureMeta = TextureChunks.MissingMeta(p_Descriptor);
@@ -84,10 +84,10 @@ namespace RimeLib.Content.Frostbite2_0.Building
         // The stored frame of a noncas source: the original compressed blocks, or the raw window when
         // the source is uncompressed. Its sha1 is the same identity a catalog keys entries by. A catalog
         // hit becomes a bare ref without Inline, a chunk of one of the game's superbundles a ref with its
-        // Superbundle, and a miss ships the frame verbatim.
-        public readonly record struct StoredFrame(long Size, Sha1 Hash, byte[]? Inline, string? Superbundle);
+        // Source, and a miss ships the frame verbatim.
+        public readonly record struct StoredFrame(long Size, Sha1 Hash, byte[]? Inline, ChunkSource? Source);
 
-        private readonly Dictionary<IReadableObject, StoredFrame> m_StoredFrameCache;
+        private readonly Dictionary<(IReadableObject Object, GUID? ChunkId), StoredFrame> m_StoredFrameCache;
 
         private static (byte[] Data, Sha1 Hash) GetCached(
             Dictionary<IReadableObject, (byte[] Data, Sha1 Hash)> p_Cache,
@@ -106,34 +106,34 @@ namespace RimeLib.Content.Frostbite2_0.Building
 
         private StoredFrame GetStoredFrame(IReadableObject p_Object, GUID? p_ChunkId = null)
         {
-            if (m_StoredFrameCache.TryGetValue(p_Object, out var s_Cached))
+            if (m_StoredFrameCache.TryGetValue((p_Object, p_ChunkId), out var s_Cached))
                 return s_Cached;
 
             var s_Data = ReadStoredFrame(p_Object);
             var s_Hash = Sha1.FromData(s_Data);
             var s_Inline = InlineUnlessInCatalog(s_Data, s_Hash);
-            string? s_Superbundle = null;
+            ChunkSource? s_Source = null;
 
             if (s_Inline != null && p_ChunkId is not null
-                && m_CatalogProbe?.FindTocChunk(p_ChunkId) is var (s_Name, s_TocChunk)
-                && s_Data.AsSpan().SequenceEqual(ReadStoredFrame(s_TocChunk)))
+                && m_CatalogProbe?.FindEmbeddedChunk(p_ChunkId) is var (s_GameSource, s_Chunk)
+                && s_Data.AsSpan().SequenceEqual(ReadStoredFrame(s_Chunk)))
             {
-                s_Superbundle = s_Name;
+                s_Source = s_GameSource;
                 s_Inline = null;
             }
 
-            return m_StoredFrameCache[p_Object] = new StoredFrame(s_Data.Length, s_Hash, s_Inline, s_Superbundle);
+            return m_StoredFrameCache[(p_Object, p_ChunkId)] = new StoredFrame(s_Data.Length, s_Hash, s_Inline, s_Source);
         }
 
         private byte[]? InlineUnlessInCatalog(byte[] p_Data, Sha1 p_Hash) => m_CatalogProbe?.CatalogContainsEntry(p_Hash) == true ? null : p_Data;
 
-        private int SourceIndex(string p_Superbundle)
+        private int SourceIndex(ChunkSource p_Source)
         {
-            var s_Index = m_Sources.IndexOf(p_Superbundle);
+            var s_Index = m_Sources.IndexOf(p_Source);
             if (s_Index >= 0)
                 return s_Index;
 
-            m_Sources.Add(p_Superbundle);
+            m_Sources.Add(p_Source);
             return m_Sources.Count - 1;
         }
 
@@ -287,11 +287,11 @@ namespace RimeLib.Content.Frostbite2_0.Building
                 long s_ReadableSize;
                 Sha1 s_ChunkHash;
                 byte[]? s_ChunkInline;
-                string? s_ChunkSuperbundle = null;
+                ChunkSource? s_ChunkSource = null;
 
                 if (IsNoncasMounted(s_Readable))
                 {
-                    (s_ReadableSize, s_ChunkHash, s_ChunkInline, s_ChunkSuperbundle) = GetStoredFrame(s_Readable, s_ChunkId);
+                    (s_ReadableSize, s_ChunkHash, s_ChunkInline, s_ChunkSource) = GetStoredFrame(s_Readable, s_ChunkId);
                     // The engine counts the range from the start of the stored chunk, inline or not. A non-cas
                     // bundle holds only the range.
                     if (s_RangeStart >= s_ReadableSize)
@@ -349,7 +349,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
                     RangeEnd = s_ShouldWriteEntry ? s_RangeEnd : null,
                     LogicalOffset = s_ShouldWriteEntry ? s_LogicalOffset : null,
                     InlineData = s_ChunkInline,
-                    From = s_ChunkSuperbundle == null ? null : SourceIndex(s_ChunkSuperbundle)
+                    From = s_ChunkSource is { } s_Source ? SourceIndex(s_Source) : null
                 };
 
                 // Update totalSize
@@ -434,7 +434,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
             m_Header.TotalSize += m_Header.DbxEntries.Sum(p_Dbx => p_Dbx.Size);
 
             if (m_Sources.Count > 0)
-                m_Header.Sources = m_Sources.Select(p_Name => new CasBundle.Source { Superbundle = p_Name }).ToArray();
+                m_Header.Sources = m_Sources.Select(p_Source => new CasBundle.Source { Superbundle = p_Source.Superbundle, Bundle = p_Source.Bundle }).ToArray();
 
             return DbObjectConverter.ToDbObject(m_Header);
         }

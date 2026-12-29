@@ -27,7 +27,13 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
     {
         private const string c_Platform = "Win32/";
 
+        // VU must read the list of a bundle, up to 1.2 MB, to find a chunk in it. Most chunks that are only in
+        // bundles have less than 256 bytes, so a reference to them would cost more than the copy.
+        private const int c_MinBundleReferenceSize = 16 * 1024;
+
         private Dictionary<GUID, SbChunkEntry>? m_GameChunks;
+
+        private readonly ConcurrentDictionary<(string Superbundle, string Bundle), BundleManifest?> m_ReferencedBundles = new();
 
         protected string m_GamePath = "";
         
@@ -782,23 +788,70 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
         }
 
         /// <inheritdoc />
-        public (string Superbundle, IReadableObject Chunk)? FindTocChunk(GUID p_Id) =>
-            GameChunks.TryGetValue(p_Id, out var s_Chunk)
-                ? (GetSuperbundleOriginalName(s_Chunk.ContainedSuperbundle.Name)[c_Platform.Length..], s_Chunk)
-                : null;
+        public (ChunkSource Source, IReadableObject Chunk)? FindEmbeddedChunk(GUID p_Id)
+        {
+            string OriginalName(SuperbundleEntry p_Superbundle) => GetSuperbundleOriginalName(p_Superbundle.Name)[c_Platform.Length..];
+
+            if (GameChunks.TryGetValue(p_Id, out var s_TocChunk))
+                return (new ChunkSource(OriginalName(s_TocChunk.ContainedSuperbundle), null), s_TocChunk);
+
+            if (!TryGetChunk(p_Id, out var s_Mounted))
+                return null;
+
+            // The player's game must read the list of the bundle, so the shortest is the best.
+            var s_Chunk = s_Mounted.Variants
+                .OfType<ChunkVariant>()
+                .Select(p_Variant => p_Variant.GetReadable())
+                .OfType<BundleChunkEntry>()
+                .Where(p_Chunk => p_Chunk.RangeStart == 0
+                    && p_Chunk.PayloadSize >= c_MinBundleReferenceSize
+                    && IsInEveryGame(p_Chunk.ContainedSuperbundle)
+                    && p_Chunk.ContainedBundle is { InUpdate: false, PatchBundle: null })
+                .MinBy(p_Chunk => p_Chunk.ContainedBundle.ManifestSize);
+
+            return s_Chunk == null
+                ? null
+                : (new ChunkSource(OriginalName(s_Chunk.ContainedSuperbundle), s_Chunk.ContainedBundle.ContainedBundle.Id[c_Platform.Length..]), s_Chunk);
+        }
 
         /// <summary>
-        /// Every chunk that a superbundle in the game's Data folder stores and lists in its toc. Those of a language
-        /// are left out, as another player can have another language.
+        /// Whether a superbundle is in the game's Data folder. Those of a language are left out, as another player can
+        /// have another language.
         /// </summary>
+        private bool IsInEveryGame(SuperbundleEntry p_Superbundle) =>
+            p_Superbundle.Path.StartsWith(GetMainPackagePath(), StringComparison.Ordinal)
+            && !p_Superbundle.Name.StartsWith("win32/loc/", StringComparison.Ordinal);
+
+        /// <summary>Every chunk that one of the game's superbundles stores and lists in its toc.</summary>
         private Dictionary<GUID, SbChunkEntry> GameChunks => m_GameChunks ??= m_Superbundles
-            .Where(p_Superbundle => p_Superbundle.Path.StartsWith(GetMainPackagePath(), StringComparison.Ordinal)
-                && !p_Superbundle.Name.StartsWith("win32/loc/", StringComparison.Ordinal))
+            .Where(IsInEveryGame)
             .SelectMany(p_Superbundle => p_Superbundle.Toc.Layout.Chunks
                 .Where(p_Chunk => p_Chunk.Sha1 == null)
                 .Select(p_Chunk => new SbChunkEntry(p_Chunk.Id, p_Chunk.Offset!.Value, p_Chunk.Size!.Value, p_Superbundle, false)))
             .DistinctBy(p_Chunk => p_Chunk.Id)
             .ToDictionary(p_Chunk => p_Chunk.Id);
+
+        /// <summary>The chunk that an entry of a cas bundle refers to. The bundle that has it need not be mounted.</summary>
+        private IReadableObjectWithHash? FindReferencedChunk(CasBundle.Source p_Source, GUID p_Id)
+        {
+            if (p_Source.Bundle == null)
+                return GameChunks.GetValueOrDefault(p_Id);
+
+            var s_Bundle = m_ReferencedBundles.GetOrAdd((p_Source.Superbundle, p_Source.Bundle), _ => ReadGameBundle(p_Source));
+            return s_Bundle?.Chunks.Find(p_Chunk => p_Chunk.Id == p_Id && p_Chunk.RangeStart == 0);
+        }
+
+        private BundleManifest? ReadGameBundle(CasBundle.Source p_Source)
+        {
+            if (!TryFindSuperbundle(c_Platform + p_Source.Superbundle, out var s_Superbundle)
+                || !IsInEveryGame(s_Superbundle)
+                || !s_Superbundle.Toc.Layout.TryGetBundle(c_Platform + p_Source.Bundle, out var s_Info))
+                return null;
+
+            using var s_Reader = new RimeReader(File.Open(s_Superbundle.Path + ".sb", FileMode.Open, FileAccess.Read, FileShare.Read), Endianness.BigEndian);
+            s_Reader.Seek(s_Info!.Offset, SeekOrigin.Begin);
+            return new BundleManifest(s_Reader, s_Superbundle, s_Info, false);
+        }
 
         /// <summary>
         /// Builds a catalog-backed chunk variant from an id and sha1 alone, with its range and
@@ -1307,7 +1360,7 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
                         s_Readable = new InlineReadable(s_Chunk.InlineData, s_Chunk.Hash, s_Chunk.Id.HasCompressionFlag());
                     else if (s_Chunk.From != null && !CatalogContainsEntry(s_Chunk.Hash))
                     {
-                        s_Readable = GameChunks.GetValueOrDefault(s_Chunk.Id)
+                        s_Readable = FindReferencedChunk(p_Bundle.Bundle.Sources![s_Chunk.From.Value], s_Chunk.Id)
                             ?? throw new InvalidDataException($"The bundle '{p_Bundle.Bundle.Path}' refers to the chunk {s_Chunk.Id}, but the game does not have it.");
                     }
                     else 

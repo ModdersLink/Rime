@@ -121,7 +121,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
         {
             // Bundles
             var s_BundlesListObject = new DbObject();
-            var s_StoredFrames = new Dictionary<IReadableObject, CasBundleManifestBuilder.StoredFrame>();
+            var s_StoredFrames = new Dictionary<(IReadableObject, GUID?), CasBundleManifestBuilder.StoredFrame>();
             using var s_Manifest = new MemoryStream();
             using var s_ManifestWriter = new RimeWriter(s_Manifest);
 

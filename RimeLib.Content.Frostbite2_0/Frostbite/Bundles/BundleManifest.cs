@@ -416,6 +416,9 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Bundles
         /// </summary>
         public IReadOnlyList<Chunks.ChunkEntry.ChunkMetaEntry> ChunkMeta => m_ChunkMeta;
 
+        /// <summary>The size of the list in front of the data.</summary>
+        public uint ManifestSize => m_ManifestSize;
+
         public SuperbundleEntry ContainedSuperbundle { get; set; }
         public BundleInfo ContainedBundle { get; set; }
         public BundleInfo? PatchBundle { get; set; }

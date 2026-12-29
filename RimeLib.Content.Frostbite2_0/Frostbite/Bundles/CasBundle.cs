@@ -93,7 +93,7 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Bundles
             [DbObjectField("idata")]
             public byte[]? InlineData { get; set; } = null;
 
-            /// <summary>The place in <see cref="Sources"/> of the superbundle that has the data. Only VU reads it.</summary>
+            /// <summary>The place in <see cref="Sources"/> of the superbundle or bundle that has the data. Only VU reads it.</summary>
             [DbObjectField("from")]
             public int? From { get; set; }
         }
@@ -104,6 +104,10 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Bundles
             /// <summary>The name without <c>Win32/</c>.</summary>
             [DbObjectField("superbundle")]
             public string Superbundle { get; set; } = "";
+
+            /// <summary>The name without <c>Win32/</c>, or null for the chunks that the toc of the superbundle lists.</summary>
+            [DbObjectField("bundle")]
+            public string? Bundle { get; set; }
         }
 
         [DbObjectField("path")]

@@ -8,7 +8,15 @@ namespace RimeLib.Content.Mounting
     {
         bool CatalogContainsEntry(Sha1 p_Hash);
 
-        /// <summary>The chunk that the toc of one of the game's superbundles lists, with the name of the superbundle without <c>Win32/</c>.</summary>
-        (string Superbundle, IReadableObject Chunk)? FindTocChunk(GUID p_Id);
+        /// <summary>
+        /// The whole chunk in one of the game's superbundles outside its catalogs. A chunk that is only in bundles and
+        /// too small to be worth a reference is not found.
+        /// </summary>
+        (ChunkSource Source, IReadableObject Chunk)? FindEmbeddedChunk(GUID p_Id);
     }
+
+    /// <summary>
+    /// Where the game has a chunk. The bundle is null when the toc lists the chunk. Both names are without <c>Win32/</c>.
+    /// </summary>
+    public readonly record struct ChunkSource(string Superbundle, string? Bundle);
 }
