@@ -1,13 +1,14 @@
 using System.IO;
+using System.Reflection;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Serialization.Frostbite2_0.Ebx;
 
 namespace RimeLib.Serialization.Frostbite2_0;
 
-public class PartitionConverter : IPartitionConverter
+public class PartitionConverter : IPartitionConverter, IGameInterface
 {
-    private readonly IContainerTypeResolver? m_Types;
+    private IContainerTypeResolver? m_Types;
 
     public PartitionConverter()
     {
@@ -22,6 +23,8 @@ public class PartitionConverter : IPartitionConverter
     private IContainerTypeResolver DefaultTypes => m_Types ?? GameTypes.Default(GetSupportedEngines()[0]);
 
     public virtual EngineType[] GetSupportedEngines() => [EngineType.Frostbite2_0];
+
+    public void UseGame(Assembly p_Types) => m_Types = GameTypes.In(p_Types);
 
     public virtual IPartitionConverter ForGame(IContainerTypeResolver p_Types) => new PartitionConverter(p_Types);
 

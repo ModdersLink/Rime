@@ -76,7 +76,6 @@ namespace RimeLib.Cmd.Commands.Game
             }
 
             m_Mounter = ((GameContext)p_Context).GetMounter();
-            var s_Engine = m_Mounter.GetEngineType();
 
             var s_Superbundle = m_Mounter.GetAvailableSuperbundles()
                 .FirstOrDefault(p_Sb => p_Sb.Equals(Superbundle, StringComparison.OrdinalIgnoreCase));
@@ -102,10 +101,10 @@ namespace RimeLib.Cmd.Commands.Game
 
             var s_PartitionConverter = ((GameContext)p_Context).Partitions.Reader;
             var s_Scanner = new AssetReferenceScanner(m_Mounter, s_PartitionConverter,
-                TryCreate<ITextureConverter>(s_Engine, p_Writer), TryCreate<IMeshSetCodec>(s_Engine, p_Writer));
+                TryCreate<ITextureConverter>(m_Mounter, p_Writer), TryCreate<IMeshSetCodec>(m_Mounter, p_Writer));
             m_Scanner = s_Scanner;
             m_Converter = s_PartitionConverter;
-            m_Indexes = TryCreate<ILevelIndexes>(s_Engine, p_Writer);
+            m_Indexes = TryCreate<ILevelIndexes>(m_Mounter, p_Writer);
 
             MeshVariationDbIndex.Build(m_Mounter, s_PartitionConverter, p_Writer);
 
@@ -175,11 +174,11 @@ namespace RimeLib.Cmd.Commands.Game
             }
 
             // The shader databases list their shaders and the textures those bind.
-            var s_ShaderNames = ReadShaderDatabases(s_Engine, s_ShaderDatabases, p_Writer);
+            var s_ShaderNames = ReadShaderDatabases(s_ShaderDatabases, p_Writer);
 
             // Who outside the level imports what nothing in the level refers to.
             // Shaders of a shader database that no content of the level uses are looked up too.
-            FindOutsideImporters(s_Engine, p_Writer, s_ShaderNames.SelectMany(p_D => p_D.Shaders)
+            FindOutsideImporters(p_Writer, s_ShaderNames.SelectMany(p_D => p_D.Shaders)
                 .Select(p_S => $"ebx:{p_S.ToLowerInvariant()}").Where(p_K => !m_ContentRefs.ContainsKey(p_K)));
 
             // 3. The main bundle's items, by what needs them.
@@ -552,13 +551,13 @@ namespace RimeLib.Cmd.Commands.Game
         /// Reads each shader database's shader names, and records the database as an index of its
         /// shaders' assets and of the textures it binds.
         /// </summary>
-        private List<(string Database, ISet<string> Shaders)> ReadShaderDatabases(EngineType p_Engine, List<string> p_Databases, TextWriter p_Writer)
+        private List<(string Database, ISet<string> Shaders)> ReadShaderDatabases(List<string> p_Databases, TextWriter p_Writer)
         {
             var s_Result = new List<(string, ISet<string>)>();
             if (p_Databases.Count == 0)
                 return s_Result;
 
-            var s_Resolver = TryCreate<IShaderResolver>(p_Engine, p_Writer);
+            var s_Resolver = TryCreate<IShaderResolver>(m_Mounter, p_Writer);
             if (s_Resolver == null)
                 return s_Result;
 
@@ -658,14 +657,14 @@ namespace RimeLib.Cmd.Commands.Game
         /// level that import it. Mount the whole game first, or importers in unmounted superbundles
         /// are missed.
         /// </summary>
-        private void FindOutsideImporters(EngineType p_Engine, TextWriter p_Writer, IEnumerable<string> p_MoreCandidates)
+        private void FindOutsideImporters(TextWriter p_Writer, IEnumerable<string> p_MoreCandidates)
         {
             var s_Candidates = m_ItemBundles.Keys.Where(p_K => p_K.StartsWith("ebx:") && !m_ContentRefs.ContainsKey(p_K) && !m_IndexRefs.ContainsKey(p_K)).ToHashSet();
             s_Candidates.UnionWith(p_MoreCandidates);
             if (s_Candidates.Count == 0)
                 return;
 
-            var s_Reader = TryCreate<IPartitionImportReader>(p_Engine, p_Writer);
+            var s_Reader = TryCreate<IPartitionImportReader>(m_Mounter, p_Writer);
             if (s_Reader == null)
                 return;
 
@@ -774,15 +773,15 @@ namespace RimeLib.Cmd.Commands.Game
             return m_Mounter.TryGetPartitionByGuid(p_Guid, out var s_Name, out _) ? s_Name : null;
         }
 
-        private static T? TryCreate<T>(EngineType p_Engine, TextWriter p_Writer) where T : class, IEngineInterface
+        private static T? TryCreate<T>(IEngineMounter p_Mounter, TextWriter p_Writer) where T : class, IEngineInterface
         {
             try
             {
-                return EngineInterfaceRegistry.Create<T>(p_Engine);
+                return p_Mounter.Create<T>();
             }
             catch (Exception s_Ex)
             {
-                p_Writer.WriteLine($"WARN: no {typeof(T).Name} for {p_Engine} ({s_Ex.Message}); its part of the analysis is skipped.");
+                p_Writer.WriteLine($"WARN: no {typeof(T).Name} for {p_Mounter.GetEngineType()} ({s_Ex.Message}); its part of the analysis is skipped.");
                 return null;
             }
         }

@@ -204,7 +204,7 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
             {
                 m_Mounter = p_Mounter;
                 m_Request = p_Request;
-                m_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(p_Mounter.GetEngineType());
+                m_Converter = p_Mounter.Create<IPartitionConverter>();
             }
 
             public AnimationInspection? Run(out string? p_Error)

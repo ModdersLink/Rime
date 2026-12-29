@@ -33,7 +33,7 @@ namespace RimeLib.Cmd
         private ShaderDatabaseIndex(IEngineMounter p_Mounter)
         {
             Mounter = p_Mounter;
-            Builder = EngineInterfaceRegistry.Create<IShaderDatabaseBuilder>(p_Mounter.GetEngineType());
+            Builder = p_Mounter.Create<IShaderDatabaseBuilder>();
             m_Keys = new("shader-keys", Builder.GetType());
             m_KeptDeclarations = new("shader-declarations", Builder.GetType());
             m_Reading = new("shader-textures", Builder.GetType());

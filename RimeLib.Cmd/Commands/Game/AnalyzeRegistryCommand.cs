@@ -52,7 +52,7 @@ namespace RimeLib.Cmd.Commands.Game
             var s_Engine = m_Mounter.GetEngineType();
             m_Converter = ((GameContext)p_Context).Partitions.Reader;
             var s_Indexes = EngineInterfaceRegistry.Create<ILevelIndexes>(s_Engine);
-            m_Scanner = new AssetReferenceScanner(m_Mounter, m_Converter, TryCreate<ITextureConverter>(s_Engine), TryCreate<IMeshSetCodec>(s_Engine));
+            m_Scanner = new AssetReferenceScanner(m_Mounter, m_Converter, TryCreate<ITextureConverter>(m_Mounter), TryCreate<IMeshSetCodec>(m_Mounter));
 
             var s_Root = Partition!.ToLowerInvariant();
             if (!m_Mounter.TryGetPartition(s_Root, out _))
@@ -366,11 +366,11 @@ namespace RimeLib.Cmd.Commands.Game
             }
         }
 
-        private static T? TryCreate<T>(EngineType p_Engine) where T : class, IEngineInterface
+        private static T? TryCreate<T>(IEngineMounter p_Mounter) where T : class, IEngineInterface
         {
             try
             {
-                return EngineInterfaceRegistry.Create<T>(p_Engine);
+                return p_Mounter.Create<T>();
             }
             catch (Exception)
             {

@@ -913,7 +913,7 @@ public class LevelMeshConverter
                 continue;
             }
 
-            var s_Codec = EngineInterfaceRegistry.Create<IMeshSetCodec>(m_Mounter.GetEngineType());
+            var s_Codec = m_Mounter.Create<IMeshSetCodec>();
             var s_MeshBuilders = MeshExporter.Meshes(s_Codec.Decode(MeshSetPayload.Read(s_Resource.FirstVariant)), m_Mounter);
             if (s_MeshBuilders.Count == 0)
             {

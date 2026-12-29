@@ -1,3 +1,4 @@
+using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Serialization;
 
@@ -21,8 +22,8 @@ namespace RimeLib.Cmd
         }
 
         /// <summary>A pair with the types of the game being mounted.</summary>
-        public static GamePartitions ForGame(EngineType p_Engine) =>
-            new(p_Engine, GameTypes.DefaultGame(p_Engine) == null ? null : GameTypes.Default(p_Engine));
+        public static GamePartitions ForGame(IEngineMounter p_Mounter) => new(p_Mounter.GetEngineType(),
+            GameTypes.DefaultGame(p_Mounter.GetEngineType()) == null ? null : GameTypes.Mounted(p_Mounter));
 
         /// <summary>The engine's own reader and writer, for output that no mounted game is bound to.</summary>
         public static GamePartitions Unbound(EngineType p_Engine) => new(p_Engine, null);

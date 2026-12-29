@@ -9,8 +9,6 @@ namespace RimeLib.Serialization.Frostbite2013_2;
 /// <summary>Frostbite 2013.2 mesh variation databases: entries and redirects are structs inside the database.</summary>
 public class MeshVariationRules : Frostbite2_0.MeshVariationRules
 {
-    private static readonly IContainerTypeResolver s_Types = GameTypes.Default(EngineType.Frostbite2013_2);
-
     public override EngineType[] GetSupportedEngines() => [EngineType.Frostbite2013_2];
 
     public override bool PlainEntryWithVariations => true;
@@ -26,6 +24,7 @@ public class MeshVariationRules : Frostbite2_0.MeshVariationRules
         if (p_Mesh is not IMeshAsset s_Mesh || p_Mesh.Partition == null)
             return null;
 
+        var s_Types = GameTypes.Of(p_Mesh);
         return s_Types.Create<IMeshVariationDatabaseEntry>(p_New =>
         {
             p_New.Mesh = new SharedRef<IMeshAsset>(p_Mesh.Partition.PartitionGuid, p_Mesh.InstanceId);

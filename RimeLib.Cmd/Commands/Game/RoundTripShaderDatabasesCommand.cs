@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using RimeLib.Content.Mounting;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
 using RimeLib.Content.Frostbite;
@@ -15,7 +16,7 @@ namespace RimeLib.Cmd.Commands.Game
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
         {
             var s_Context = (GameContext)p_Context;
-            var s_Builder = EngineInterfaceRegistry.Create<IShaderDatabaseBuilder>(s_Context.GetMounter().GetEngineType());
+            var s_Builder = s_Context.GetMounter().Create<IShaderDatabaseBuilder>();
 
             int s_Same = 0, s_Total = 0;
             foreach (var (s_Name, s_Resource) in s_Context.GetMountedResourceVariations().OrderBy(p_R => p_R.Key, StringComparer.Ordinal))

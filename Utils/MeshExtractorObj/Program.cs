@@ -212,7 +212,7 @@ namespace EbxExtractor
             if (!s_Mounter.TryGetPartition("Animations/Skeletons/VeniceAntSke01", out var s_SkeletonPartitionObj))
                 return;
 
-            var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(s_Mounter.GetEngineType());
+            var s_Converter = s_Mounter.Create<IPartitionConverter>();
             var s_SkeletonPartition = s_Converter.FromPartitionObject("Animations/Skeletons/VeniceAntSke01", s_SkeletonPartitionObj.FirstVariant);
             var s_Asset = s_SkeletonPartition.PrimaryInstance as ISkeletonAsset;
             

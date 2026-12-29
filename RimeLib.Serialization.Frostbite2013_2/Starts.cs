@@ -15,8 +15,6 @@ namespace RimeLib.Serialization.Frostbite2013_2;
 /// </summary>
 internal static class Starts
 {
-    private static readonly IContainerTypeResolver s_Types = GameTypes.Default(EngineType.Frostbite2013_2);
-
     /// <summary>How long after its start a switch speaks, in seconds: what it speaks to is there by then.</summary>
     private const float c_Wait = 0.1f;
 
@@ -27,6 +25,7 @@ internal static class Starts
         if (p_Partition.PrimaryInstance is not IPrefabBlueprint s_Prefab || s_Switches.Count == 0)
             return p_Partition;
 
+        var s_Types = GameTypes.Of(s_Prefab);
         var (s_Result, s_Changed) = Glides.Open(p_Partition, s_Prefab);
         var s_Start = s_Types.Create<IDelayEntityData>(p_New =>
         {

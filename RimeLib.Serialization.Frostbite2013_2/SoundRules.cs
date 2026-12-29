@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using Rime.Serialization.Types;
-using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Serialization.Attributes;
 using RimeLib.Serialization.Conversion;
@@ -18,8 +17,6 @@ namespace RimeLib.Serialization.Frostbite2013_2;
 /// </summary>
 internal static class SoundRules
 {
-    private static readonly IContainerTypeResolver s_Types = GameTypes.Default(EngineType.Frostbite2013_2);
-
     /// <summary>The bits of a linked attribute's node field that are not the index of its node.</summary>
     private const ushort c_Connected = 0x4000, c_AllowExtremeValues = 0x8000;
 
@@ -29,7 +26,7 @@ internal static class SoundRules
         // A sampler scales a connected pitch by its base pitch, which is the port's own value here.
         [("SamplerNodeData", "BasePitch")] = new("Pitch", p_Pitch => p_Pitch is IAudioGraphNodePort { IsConnected: true } s_Port ? s_Port.UnconnectedValue : 1f),
         [("SamplerNodeData", "Pitch")] = new("Pitch", p_Pitch => p_Pitch is IAudioGraphNodePort { IsConnected: true } s_Port
-            ? s_Types.Create<IAudioGraphNodePort>(p_New => { p_New.UnconnectedValue = 1f; p_New.ValueIndex = s_Port.ValueIndex; p_New.IsConnected = true; })
+            ? GameTypes.Of(s_Port).Create<IAudioGraphNodePort>(p_New => { p_New.UnconnectedValue = 1f; p_New.ValueIndex = s_Port.ValueIndex; p_New.IsConnected = true; })
             : p_Pitch),
         // Frostbite 2 mixes a patch in one group; a patch's outputs are all in the same here.
         [("SoundPatchAsset", "MixGroup")] = new("OutputNodes.0.MixGroup"),
@@ -50,6 +47,7 @@ internal static class SoundRules
     /// </summary>
     private static GraphInfo Info(ISoundGraphData p_Graph)
     {
+        var s_Types = GameTypes.Of(p_Graph);
         var s_Info = p_Graph.Info;
         var s_Stages = new int?[s_Info.Voices.Count];
 

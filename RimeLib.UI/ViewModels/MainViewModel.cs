@@ -609,13 +609,15 @@ public partial class MainViewModel : ViewModelBase
         if (!await Dialogs.ShowAsync(s_Dialog))
             return;
 
-        var s_Bindings = string.IsNullOrWhiteSpace(s_Dialog.Bindings) ? null : s_Dialog.Bindings.Trim();
+        if (s_Dialog.Game is not { } s_Game)
+            return;
+
         try
         {
             var s_Progress = new Progress<SessionProgress>(p_P => Status = $"{s_Dialog.Name}: {p_P.Stage}");
-            await s_Project.AddGameAsync(s_Dialog.GamePath.Trim(), s_Dialog.Engine, s_Bindings, s_Dialog.Name, s_Progress);
+            await s_Project.AddGameAsync(s_Dialog.GamePath.Trim(), s_Game.Engine, s_Game.Bindings, s_Dialog.Name, s_Progress);
 
-            Settings.AddRecentGame(new RecentGame(s_Dialog.GamePath.Trim(), s_Dialog.Engine, s_Bindings, s_Dialog.Name.Trim()));
+            Settings.AddRecentGame(new RecentGame(s_Dialog.GamePath.Trim(), s_Game.Engine, s_Game.Bindings, s_Dialog.Name.Trim()));
             Settings.Save();
             Status = $"Added {s_Dialog.Name}";
         }

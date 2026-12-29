@@ -5,7 +5,6 @@ using System.Linq;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using Rime.Serialization.Types;
-using RimeLib.Frostbite;
 using RimeLib.Serialization;
 using RimeLib.Shader.Compilation;
 using RimeLib.Shader.Frostbite2_0;
@@ -24,8 +23,6 @@ namespace RimeLib.Shader.Frostbite2013_2;
 /// </summary>
 internal static class PixelShaderTranslation
 {
-    private static readonly IContainerTypeResolver s_Types = GameTypes.Default(EngineType.Frostbite2013_2);
-
     private const int c_Seeds = 4;
     private const string c_Lanes = "xyzw";
 
@@ -60,7 +57,7 @@ internal static class PixelShaderTranslation
             && s_Graph.Nodes.Any(p_N => p_N.Opcode is "discard_z" or "discard_nz") && Normal(s_Graph) != null;
 
     /// <summary>The source's g-buffer pixel shader for the target's solution, or null with the reason it does not translate.</summary>
-    public static TranslatedPixelShader? Translate(ShaderSolutionPixel p_Source, ShaderSolutionPixel p_Target, out string? p_Failure)
+    public static TranslatedPixelShader? Translate(IContainerTypeResolver p_Types, ShaderSolutionPixel p_Source, ShaderSolutionPixel p_Target, out string? p_Failure)
     {
         if (p_Source.Vertex == null || p_Target.Vertex == null)
         {
@@ -76,7 +73,7 @@ internal static class PixelShaderTranslation
         var s_Program = OffWithoutMovie(ProgramOf(p_Source));
         var s_Target = ProgramOf(p_Target);
         var s_Rebound = Rebind(s_Program, s_SourceVertex, s_Target.Interface, s_Target.Graph.Declarations, s_TargetVertex, out var s_Passed, out p_Failure);
-        if (s_Rebound == null || Lighting(s_Rebound, s_Target, out var s_Textures, out var s_Samplers, out p_Failure) is not { } s_Lit)
+        if (s_Rebound == null || Lighting(p_Types, s_Rebound, s_Target, out var s_Textures, out var s_Samplers, out p_Failure) is not { } s_Lit)
             return null;
 
         var s_Scaled = Scale(s_Lit, out p_Failure);
@@ -216,7 +213,7 @@ internal static class PixelShaderTranslation
     /// target's shader reads, of a light probe or a lightmap, as the target's lighting decodes it. The target's lightmaps
     /// move to slots the source does not use, after the source's samplers.
     /// </summary>
-    private static AnchoredProgram? Lighting(AnchoredProgram p_Program, AnchoredProgram p_Target, out IReadOnlyDictionary<int, int>? p_Textures,
+    private static AnchoredProgram? Lighting(IContainerTypeResolver p_Types, AnchoredProgram p_Program, AnchoredProgram p_Target, out IReadOnlyDictionary<int, int>? p_Textures,
         out IReadOnlyDictionary<int, int>? p_Samplers, out string? p_Failure)
     {
         p_Textures = p_Samplers = null;
@@ -309,7 +306,7 @@ internal static class PixelShaderTranslation
                 .Select(p_G => new ConstantBufferDeclaration(p_G.Key, p_G.Max(p_B => p_B.Size))).OrderBy(p_B => p_B.Slot).ToList(),
         };
 
-        var s_Model = LightingModel(s_Graph);
+        var s_Model = LightingModel(p_Types, s_Graph);
         var s_LitOutputs = s_Lit.Select(p_O => p_O with
         {
             Source = s_Model != null && p_O is { Register: "o2", Lane: "w" } ? $"{s_Model.Id}:x" : Reference(p_O.Source),
@@ -334,7 +331,7 @@ internal static class PixelShaderTranslation
     /// computes it or Frostbite 2 has no model of that name. Both engines' deferred passes shade by that byte: the
     /// material's own model, not its stand-in's, is the one its colour and specular are authored for.
     /// </summary>
-    private static GraphNode? LightingModel(ShaderGraph p_Graph)
+    private static GraphNode? LightingModel(IContainerTypeResolver p_Types, ShaderGraph p_Graph)
     {
         var s_ById = p_Graph.Nodes.ToDictionary(p_N => p_N.Id);
         if (p_Graph.Outputs.FirstOrDefault(p_O => p_O is { Register: "o2", Lane: "w" }) is not { } s_Output || Moved(s_ById, s_Output.Source) is not { } s_Word)
@@ -342,7 +339,7 @@ internal static class PixelShaderTranslation
 
         var s_Byte = F(s_Word) * 255f;
         var s_Number = (int)MathF.Round(s_Byte);
-        var s_Model = s_Types.InGame((ShaderLightingModel)s_Number);
+        var s_Model = p_Types.InGame((ShaderLightingModel)s_Number);
         if (MathF.Abs(s_Byte - s_Number) > 0.02f || !Enum.IsDefined(s_Model.GetType(), s_Model) || !Enum.TryParse<Rime.Serialization.Frostbite2_0.ShaderLightingModel>(s_Model.ToString(), out var s_Target))
             return null;
 

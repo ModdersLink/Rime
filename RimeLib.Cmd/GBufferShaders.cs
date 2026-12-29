@@ -34,7 +34,7 @@ namespace RimeLib.Cmd
         {
             m_Source = ShaderDatabaseIndex.Get(p_Source);
             m_Target = ShaderDatabaseIndex.Get(p_Target);
-            Converter = EngineInterfaceRegistry.Create<IShaderDatabaseConverter>(p_Source.GetEngineType());
+            Converter = p_Source.Create<IShaderDatabaseConverter>();
             m_SourceLevel = p_SourceLevel?.ToLowerInvariant();
             m_KeptTranslates = new("translates", Converter.GetType());
             m_KeptPixels = new("shader-solutions", Converter.GetType());

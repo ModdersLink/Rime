@@ -1,4 +1,6 @@
 using System.IO;
+using Rime.Serialization.Types;
+using RimeLib.Serialization;
 
 namespace RimeLib.Shader.Frostbite2013_2;
 
@@ -7,16 +9,17 @@ internal static class KeptTranslations
 {
     private static readonly KeptResults s_Kept = new("translations", typeof(PixelShaderTranslation));
 
-    public static TranslatedPixelShader? Translate(ShaderSolutionPixel p_Source, ShaderSolutionPixel p_Target, out string? p_Failure)
+    public static TranslatedPixelShader? Translate(IContainerTypeResolver p_Types, ShaderSolutionPixel p_Source, ShaderSolutionPixel p_Target, out string? p_Failure)
     {
         var s_Inputs = KeptResults.Inputs(p_Writer =>
         {
+            p_Writer.Write(p_Types.GetType(nameof(ShaderLightingModel)).FullName!);
             p_Source.WriteShaders(p_Writer);
             p_Target.WriteShaders(p_Writer);
         });
         var s_Result = s_Kept.Get(s_Inputs, () => KeptResults.Inputs(p_Writer =>
         {
-            var s_Translation = PixelShaderTranslation.Translate(p_Source, p_Target, out var s_Failure);
+            var s_Translation = PixelShaderTranslation.Translate(p_Types, p_Source, p_Target, out var s_Failure);
             p_Writer.Write(s_Translation != null);
             if (s_Translation != null)
                 s_Translation.Write(p_Writer);

@@ -64,7 +64,7 @@ class Program
         //     File.WriteAllBytes(@"/home/txt/Documents/RE/frostbite/bf6/release_2025_10/ebx_test.ebx_riff", s_Data);
         // }
         //
-        // var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(s_Mounter.GetEngineType());
+        // var s_Converter = s_Mounter.Create<IPartitionConverter>();
         // var s_SkeletonPartition = s_Converter.FromPartitionObject(c_Name, s_SkeletonPartitionObj.FirstVariant);
 
         var s_PartitionRegistry = PartitionRegistry.Partitions;

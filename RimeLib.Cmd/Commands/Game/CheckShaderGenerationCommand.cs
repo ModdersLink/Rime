@@ -90,7 +90,7 @@ namespace RimeLib.Cmd.Commands.Game
                 yield break;
             }
 
-            var s_Builder = EngineInterfaceRegistry.Create<IShaderDatabaseBuilder>(p_Mounter.GetEngineType());
+            var s_Builder = p_Mounter.Create<IShaderDatabaseBuilder>();
             foreach (var s_Database in p_Codec.Databases(p_Mounter, null))
             {
                 if (p_Request.Database != null && !string.Equals(p_Request.Database, s_Database.Name, StringComparison.OrdinalIgnoreCase))

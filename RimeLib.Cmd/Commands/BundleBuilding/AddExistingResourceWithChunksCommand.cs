@@ -218,7 +218,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                     // levels and hangs on the others, which looks like a distance bug. Materialised
                     // here because a lazy sequence would throw at enumeration time, outside the
                     // caller's guard.
-                    return EngineInterfaceRegistry.Create<IMeshSetCodec>(s_Engine).Decode(MeshSetPayload.Read(p_Variant)).Lods
+                    return p_Mounter.Create<IMeshSetCodec>().Decode(MeshSetPayload.Read(p_Variant)).Lods
                         .Select(p_Lod => p_Lod.ChunkId).Where(p_Id => p_Id != GUID.Empty).ToList();
 
                 case ResourceType.DxTexture:
