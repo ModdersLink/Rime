@@ -16,13 +16,19 @@
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
     <Platforms>AnyCPU</Platforms>
     <Configurations>Release;Debug</Configurations>
-    <!-- The files are listed once they are generated, below -->
+    <!-- Only the generated files, listed below -->
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
 
+  <!-- What is there already, so that an IDE shows it. The build lists the files again once they are generated. -->
+  <ItemGroup>
+    <Compile Include="Generated/**/*.cs" />
+  </ItemGroup>
+
   <Target Name="IncludeGeneratedTypes" BeforeTargets="BeforeCompile;CoreCompile" DependsOnTargets="ResolveProjectReferences;GenerateTypes">
     <ItemGroup>
-      <Compile Include="$(MSBuildProjectDirectory)/Generated/**/*.cs" />
+      <Compile Remove="Generated/**/*.cs" />
+      <Compile Include="Generated/**/*.cs" />
     </ItemGroup>
   </Target>
 
