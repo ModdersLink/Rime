@@ -29,7 +29,7 @@ public class ShaderBindings : IShaderBindings
     public IEnumerable<InstanceRef> MeshlessShaders(DatabasePartitionBase p_Partition) =>
         p_Partition.Instances.SelectMany(p_I => p_I switch
         {
-            IDecalEntityData s_Decal => [s_Decal.Shader],
+            IDecalEntityData { Shader: ICtrRef<ISurfaceShaderBaseAsset> s_Decal } => [s_Decal],
             ILensFlareEntityData s_Flare => s_Flare.Elements.Select(p_E => p_E.Shader),
             ISunFlareComponentData s_Sun => [s_Sun.Element1Shader, s_Sun.Element2Shader, s_Sun.Element3Shader, s_Sun.Element4Shader, s_Sun.Element5Shader],
             IScreenEffectComponentData s_Effect => [s_Effect.Shader],

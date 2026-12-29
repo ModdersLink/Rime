@@ -16,7 +16,7 @@ public class CollisionBoxes : ICollisionBoxes
     public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2013_2];
 
     public IReadOnlyList<CollisionBox> Of(DatabasePartitionBase p_Partition) => p_Partition.Instances.OfType<IOBBCollisionEntityData>()
-        .Where(p_B => p_B.Enabled)
+        .Where(p_B => ((IGameComponentEntityData)p_B).Enabled)
         .Select(p_B => new CollisionBox(Axis(p_B.Transform.right), Axis(p_B.Transform.up), Axis(p_B.Transform.forward), ToVector(p_B.Transform.trans), ToVector(p_B.HalfExtents)))
         .ToList();
 
