@@ -112,7 +112,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 s_Copy = s_Found;
                 s_Copy.InstanceId = new DataContainerId.Guid(PartitionConversion.Derived(s_Partition.PartitionGuid, Field!));
                 s_Ref.SetValue(s_Partition.PartitionGuid, s_Copy.InstanceId);
-                s_Partition = EngineInterfaceRegistry.Create<IEbxTypeLibrary>(s_Sb.EngineType).CreatePartition(s_Name, s_Partition.PartitionGuid,
+                s_Partition = s_Sb.Create<IEbxTypeLibrary>().CreatePartition(s_Name, s_Partition.PartitionGuid,
                     PartitionConversion.InstanceGuid(s_Partition.PartitionGuid, s_Partition.PrimaryInstance.InstanceId),
                     s_Partition.Instances.Where(p_I => !Equals(p_I.InstanceId, s_Copy.InstanceId)).Append(s_Copy).ToList());
             }

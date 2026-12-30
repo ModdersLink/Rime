@@ -6,6 +6,7 @@ using System.Linq;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
+using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Serialization.Attributes;
@@ -103,12 +104,12 @@ public sealed class PartitionConversion
     public static PartitionConversion Between(EngineType p_Source, EngineType p_Target, GameContent? p_SourceGame = null, GameContent? p_TargetGame = null)
     {
         var s_Conversion = new PartitionConversion(
-            EngineInterfaceRegistry.Create<IEbxTypeLibrary>(p_Target),
+            MountedGame.For<IEbxTypeLibrary>(p_Target, p_TargetGame?.Types),
             EngineInterfaceRegistry.IsSupported<IConversionRules>(p_Source)
                 ? EngineInterfaceRegistry.Create<IConversionRules>(p_Source).For(p_Target)
                 : null,
             EngineInterfaceRegistry.IsSupported<IDerivedFields>(p_Target)
-                ? EngineInterfaceRegistry.Create<IDerivedFields>(p_Target)
+                ? MountedGame.For<IDerivedFields>(p_Target, p_TargetGame?.Types)
                 : null);
         if (p_SourceGame != null && p_TargetGame != null)
             s_Conversion.Equivalents = SharedInstances.Between(p_SourceGame, p_TargetGame);

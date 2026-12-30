@@ -63,7 +63,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             var s_TargetPartitions = s_Base.PartitionsOf(s_TargetGame);
             var s_TargetReader = s_TargetPartitions.Reader;
             var s_SourceReader = s_Base.PartitionsOf(s_SourceGame).Reader;
-            var s_Rules = EngineInterfaceRegistry.Create<IMinimapTarget>(s_Engine);
+            var s_Rules = s_TargetGame.Create<IMinimapTarget>();
             var s_Name = Partition!.ToLowerInvariant();
             if (!BundlePartitionVariant.All(s_Bundle).TryGetValue(s_Name, out var s_Variant))
             {
@@ -111,7 +111,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
             var s_Asset = s_Rules.TextureAsset(s_TextureName);
             s_Asset.InstanceId = new DataContainerId.Guid(s_TextureGuid);
-            var s_Types = EngineInterfaceRegistry.Create<IEbxTypeLibrary>(s_Engine);
+            var s_Types = s_TargetGame.Create<IEbxTypeLibrary>();
             Add(s_Bundle, s_TargetPartitions.Writer, s_TextureName, s_Types.CreatePartition(s_TextureName, s_TextureGuid, s_TextureGuid, [s_Asset]));
 
             var s_Referenced = s_Rules.Set(s_Level, s_Template, new InstanceRef(s_TextureGuid, s_TextureGuid), s_Frame);

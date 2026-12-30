@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using System.Runtime.ExceptionServices;
 using System.Threading.Tasks;
 using Rime.Serialization.Types;
@@ -44,14 +43,8 @@ namespace RimeLib.Shader.Frostbite2013_2;
 /// the state it draws in, which this engine packs differently, so each solution takes the state of
 /// its template's solution in the same role, named after the converted shader.
 /// </summary>
-public class ShaderDatabaseConverter : IShaderDatabaseConverter, IGameInterface
+public class ShaderDatabaseConverter : GameCode, IShaderDatabaseConverter
 {
-    private IContainerTypeResolver m_Types = GameTypes.Default(EngineType.Frostbite2013_2);
-
-    public void UseGame(Assembly p_Types) => m_Types = GameTypes.In(p_Types);
-
-    public Assembly UsedTypes => m_Types.GetType("DataContainer").Assembly;
-
     /// <summary>Constant functions whose value moved in the enumeration; those up to 38 are the same in both.</summary>
     private static readonly Dictionary<uint, uint> s_Functions = new()
     {
@@ -76,7 +69,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter, IGameInterface
     /// <summary>The terrain's radiosity textures.</summary>
     private static readonly string[] s_Irradiance = ["irradianceChroma", "irradianceLuma"];
 
-    public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2013_2];
+    public override EngineType[] GetSupportedEngines() => [EngineType.Frostbite2013_2];
 
     public byte[] Convert(IReadableObject p_Source, IReadOnlyDictionary<uint, ConvertedShader> p_Shaders, IReadableObject p_Template, EngineType p_Target,
         Func<string, string> p_MoveName, TextWriter p_Log)
@@ -101,7 +94,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter, IGameInterface
             var (s_Into, _) = WriteEach(s_Path, s_From.ShaderInfos.Where(p_I => p_Shaders.ContainsKey(p_I.Key)), p_Log, (s_Info, s_Part, s_Log) =>
             {
                 var s_Shader = p_Shaders[s_Info.Key];
-                var s_Writer = new Writer(m_Types, (ShaderDatabase)s_From, s_Part, p_MoveName, s_Log);
+                var s_Writer = new Writer(Types, (ShaderDatabase)s_From, s_Part, p_MoveName, s_Log);
                 if (s_Templates.ShaderInfos.FirstOrDefault(p_I => p_I.Key == s_Shader.TemplateKey) is { } s_TemplateInfo)
                     s_Writer.Add(s_Info, s_TemplateInfo, s_Shader.Name);
                 else
@@ -181,7 +174,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter, IGameInterface
             // One name may be translated onto several stand-ins, whose solutions go into one entry.
             var (s_Into, s_Count) = WriteEach(s_Path, p_Shaders.GroupBy(p_S => p_S.Name), p_Log, (s_Named, s_Part, s_Log) =>
             {
-                var s_Writer = new Writer(m_Types, s_From, s_Part, p_MoveName, s_Log, s_Templates);
+                var s_Writer = new Writer(Types, s_From, s_Part, p_MoveName, s_Log, s_Templates);
                 foreach (var s_Shader in s_Named)
                 {
                     var s_TemplateInfo = s_Templates.ShaderInfos.FirstOrDefault(p_I => p_I.Key == s_Shader.TemplateKey);
@@ -248,7 +241,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter, IGameInterface
     public bool WritesGBuffer(ShaderSolutionPixel p_Pixel) => PixelShaderTranslation.WritesGBuffer(p_Pixel);
 
     public TranslatedPixelShader? Translate(ShaderSolutionPixel p_Source, ShaderSolutionPixel p_Target, out string? p_Failure) =>
-        KeptTranslations.Translate(m_Types, p_Source, p_Target, out p_Failure);
+        KeptTranslations.Translate(Types, p_Source, p_Target, out p_Failure);
 
     public CarriedShaders ConvertWhole(IReadableObject p_Source, IReadOnlyList<CarriedShader> p_Shaders, SceneReflection? p_Reflection, EngineType p_Target,
         Func<string, string> p_MoveName, TextWriter p_Log)
@@ -264,7 +257,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter, IGameInterface
         foreach (var (s_Path, s_From) in s_Source.Databases)
         {
             var s_Into = new BaseDatabase { RenderPath = s_Path };
-            var s_Writer = new Writer(m_Types, (ShaderDatabase)s_From, s_Into, p_MoveName, p_Log);
+            var s_Writer = new Writer(Types, (ShaderDatabase)s_From, s_Into, p_MoveName, p_Log);
             foreach (var s_Shader in p_Shaders)
             {
                 if (s_From.ShaderInfos.FirstOrDefault(p_I => p_I.Key == s_Shader.SourceKey) is not { } s_Info)

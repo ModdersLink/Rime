@@ -65,7 +65,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 return false;
             }
 
-            var s_Rules = Require<IEmitterSystemRules>(s_Sb.EngineType, p_Writer);
+            var s_Rules = Require<IEmitterSystemRules>(s_Sb.EngineType, p_Writer, s_Game.GetGameTypes());
             if (s_Rules == null)
                 return false;
 
@@ -193,7 +193,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
         private static void AddPartition(BundleBuildingContext p_Bundle, IEngineMounter p_Game, string p_Name, GUID p_Guid, DataContainerBase p_Instance)
         {
             var s_Sb = (SbBuildingContext)p_Bundle.Parent!;
-            var s_Partition = EngineInterfaceRegistry.Create<IEbxTypeLibrary>(s_Sb.EngineType).CreatePartition(p_Name, p_Guid, p_Guid, [p_Instance]);
+            var s_Partition = p_Game.Create<IEbxTypeLibrary>().CreatePartition(p_Name, p_Guid, p_Guid, [p_Instance]);
             p_Bundle.ReplacePartition(p_Name, ((BaseContext)s_Sb.Parent!).PartitionsOf(p_Game).Writer.ToBytes(s_Partition));
         }
     }

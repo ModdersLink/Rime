@@ -40,7 +40,8 @@ namespace RimeLib.Cmd
             ? throw new InvalidOperationException("No game is mounted here.")
             : new GameContent(s_Mounter.GetPartitions().Keys, p_Name => s_Mounter.TryGetPartition(p_Name, out var s_Partition)
                 ? Reader.FromPartitionObject(p_Name, s_Partition.FirstVariant) : null,
-                p_Guid => s_Mounter.TryGetPartitionByGuid(p_Guid, out var s_Name, out var s_Partition) ? Reader.FromPartitionObject(s_Name, s_Partition.FirstVariant) : null);
+                p_Guid => s_Mounter.TryGetPartitionByGuid(p_Guid, out var s_Name, out var s_Partition) ? Reader.FromPartitionObject(s_Name, s_Partition.FirstVariant) : null,
+                s_Mounter.GetGameTypes());
 
         private IPartitionConverter Bind(IPartitionConverter p_Reader) => m_Types == null ? p_Reader : p_Reader.ForGame(m_Types);
 

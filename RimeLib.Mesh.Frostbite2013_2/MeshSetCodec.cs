@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Reflection;
 using System.IO;
 using System.Linq;
 using Rime.Serialization.Types;
@@ -24,22 +23,16 @@ namespace RimeLib.Mesh.Frostbite2013_2;
 /// bytes and the unused slots of its vertex declaration are not in the model; they come from the
 /// template's subset at the same place.
 /// </summary>
-public class MeshSetCodec : IMeshSetCodec, IGameInterface
+public class MeshSetCodec : GameCode, IMeshSetCodec
 {
     /// <summary>A slot the writer points at what it places, if the slot is not null.</summary>
     private const ulong Placed = 1;
 
-    private IContainerTypeResolver m_Types = GameTypes.Default(EngineType.Frostbite2013_2);
-
-    public void UseGame(Assembly p_Types) => m_Types = GameTypes.In(p_Types);
-
-    public Assembly UsedTypes => m_Types.GetType("DataContainer").Assembly;
-
     private static readonly ConcurrentDictionary<Type, HashSet<VertexUsage>> s_Usages = new();
 
-    private Type Usage => m_Types.GetType(nameof(VertexElementUsage));
+    private Type Usage => Types.GetType(nameof(VertexElementUsage));
 
-    public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2013_2];
+    public override EngineType[] GetSupportedEngines() => [EngineType.Frostbite2013_2];
 
     public int MaxLodCount => MeshSetLayout.MaxLodCount;
 
@@ -228,7 +221,7 @@ public class MeshSetCodec : IMeshSetCodec, IGameInterface
             BoneCount = p_Subset.BoneCount,
             BoneIndices = p_Subset.BoneIndices.BaseAddress != 0 ? p_Subset.BoneIndices.Get : null,
             Elements = p_Subset.GeometryDeclarationDesc.Elements
-                .Select(p_E => new VertexElement(EngineEnums.ToModel<VertexUsage>(m_Types.InGame(p_E.Usage)), EngineEnums.ToModel<VertexFormat>(p_E.Format), p_E.Offset, p_E.StreamIndex))
+                .Select(p_E => new VertexElement(EngineEnums.ToModel<VertexUsage>(Types.InGame(p_E.Usage)), EngineEnums.ToModel<VertexFormat>(p_E.Format), p_E.Offset, p_E.StreamIndex))
                 .ToList(),
             Streams = p_Subset.GeometryDeclarationDesc.Streams
                 .Select(p_S => new VertexStream(p_S.Stride, EngineEnums.ToModel<VertexClassification>(p_S.Classification)))
@@ -278,7 +271,7 @@ public class MeshSetCodec : IMeshSetCodec, IGameInterface
         using var s_Reader = new RimeReader(new MemoryStream(p_Declaration, false));
         var s_Declaration = new GeometryDeclarationDesc(s_Reader);
         return (s_Declaration.Elements
-                .Select(p_E => new VertexElement(EngineEnums.ToModel<VertexUsage>(m_Types.InGame(p_E.Usage)), EngineEnums.ToModel<VertexFormat>(p_E.Format), p_E.Offset, p_E.StreamIndex))
+                .Select(p_E => new VertexElement(EngineEnums.ToModel<VertexUsage>(Types.InGame(p_E.Usage)), EngineEnums.ToModel<VertexFormat>(p_E.Format), p_E.Offset, p_E.StreamIndex))
                 .ToList(),
             s_Declaration.Streams
                 .Select(p_S => new VertexStream(p_S.Stride, EngineEnums.ToModel<VertexClassification>(p_S.Classification)))

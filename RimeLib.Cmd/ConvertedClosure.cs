@@ -1019,7 +1019,7 @@ namespace RimeLib.Cmd
         /// </summary>
         private void AddRegistries(PartitionConversion p_Conversion, List<(string Name, DatabasePartitionBase Partition)> p_Converted, TextWriter p_Log)
         {
-            var s_Target = EngineInterfaceRegistry.Create<IEbxTypeLibrary>(m_Sb.EngineType);
+            var s_Target = m_Sb.Create<IEbxTypeLibrary>();
             var s_ConvertedInstances = p_Converted.ToDictionary(p_C => p_C.Partition.PartitionGuid,
                 p_C => p_C.Partition.Instances.Select(p_I => p_I.InstanceId).ToHashSet());
 

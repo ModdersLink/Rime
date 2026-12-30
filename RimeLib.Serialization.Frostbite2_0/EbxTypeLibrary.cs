@@ -8,11 +8,11 @@ using RimeLib.Serialization.Frostbite2_0.Ebx;
 
 namespace RimeLib.Serialization.Frostbite2_0;
 
-public class EbxTypeLibrary : IEbxTypeLibrary
+public class EbxTypeLibrary : GameCode, IEbxTypeLibrary
 {
-    public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2_0];
+    public override EngineType[] GetSupportedEngines() => [EngineType.Frostbite2_0];
 
-    public Type? FindType(string p_Name) => GameTypes.Default(EngineType.Frostbite2_0).FindType(p_Name);
+    public Type? FindType(string p_Name) => Types.FindType(p_Name);
 
     public DatabasePartitionBase CreatePartition(string p_Name, GUID p_PartitionGuid, GUID p_PrimaryInstanceGuid, IReadOnlyList<DataContainerBase> p_Instances)
     {

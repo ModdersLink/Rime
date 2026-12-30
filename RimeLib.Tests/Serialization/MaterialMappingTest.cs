@@ -79,7 +79,9 @@ public class MaterialMappingTest
         m_Bf3.SetRelation(s_Target, 0, 2, Damage(7));
 
         // Of the two properties the target has none of, only the first is on something converted.
-        var s_Mapping = new MaterialMapping(new Packs(), _ => null, s_Source, _ => null, new Packs(), _ => null, [], new PropertyRules
+        var s_Packs = new Packs();
+        s_Packs.UseGame(typeof(Venice.DataContainer).Assembly);
+        var s_Mapping = new MaterialMapping(s_Packs, _ => null, s_Source, _ => null, s_Packs, _ => null, [], new PropertyRules
         {
             Carried = new Dictionary<uint, (uint, uint)> { [3] = (4, 2), [0] = (3, 2) },
             Weapons = new Dictionary<uint, uint> { [1] = 1 },

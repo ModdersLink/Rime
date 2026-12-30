@@ -13,11 +13,9 @@ namespace RimeLib.Serialization.Frostbite2_0;
 /// Material grids: rows by global material index, relation data as instances of the grid partition. Later engines have
 /// the same grid and differ in how a material is packed, which they override.
 /// </summary>
-public class MaterialGridRules : IMaterialGridRules
+public class MaterialGridRules : GameCode, IMaterialGridRules
 {
-    private static readonly IContainerTypeResolver s_Types = GameTypes.Default(EngineType.Frostbite2_0);
-
-    public virtual EngineType[] GetSupportedEngines() => [EngineType.Frostbite2_0];
+    public override EngineType[] GetSupportedEngines() => [EngineType.Frostbite2_0];
 
     public IReadOnlyCollection<uint> GetMaterials(DatabasePartitionBase p_Grid)
     {
@@ -265,9 +263,9 @@ public class MaterialGridRules : IMaterialGridRules
         if (p_Material >= s_Grid.MaterialIndexMap.Count || s_Grid.MaterialIndexMap[(int)p_Material] != 0 || p_Material == s_Grid.DefaultMaterialIndex)
             throw new InvalidOperationException($"Material {p_Material} is not free in the grid.");
 
-        static IMaterialRelationPropertyPair Copy(IMaterialRelationPropertyPair p_Pair)
+        IMaterialRelationPropertyPair Copy(IMaterialRelationPropertyPair p_Pair)
         {
-            var s_Copy = s_Types.CreateEmpty<IMaterialRelationPropertyPair>();
+            var s_Copy = Types.CreateEmpty<IMaterialRelationPropertyPair>();
             s_Copy.PhysicsMaterialProperties.AddRange(p_Pair.PhysicsMaterialProperties);
             s_Copy.PhysicsPropertyProperties.AddRange(p_Pair.PhysicsPropertyProperties);
             return s_Copy;
@@ -276,7 +274,7 @@ public class MaterialGridRules : IMaterialGridRules
         var s_Like = Row(s_Grid, p_Like);
         foreach (var s_Row in s_Grid.InteractionGrid)
             s_Row.Items.Add(Copy(s_Row.Items[s_Like]));
-        s_Grid.InteractionGrid.Add(s_Types.CreateEmpty<IMaterialInteractionGridRow>(p_New => p_New.Items = s_Grid.InteractionGrid[s_Like].Items.Select(Copy).ToList()));
+        s_Grid.InteractionGrid.Add(Types.CreateEmpty<IMaterialInteractionGridRow>(p_New => p_New.Items = s_Grid.InteractionGrid[s_Like].Items.Select(Copy).ToList()));
         s_Grid.MaterialProperties.Add(Copy(s_Grid.MaterialProperties[s_Like]));
         s_Grid.MaterialIndexMap[(int)p_Material] = (uint)s_Grid.InteractionGrid.Count - 1;
     }
@@ -297,7 +295,7 @@ public class MaterialGridRules : IMaterialGridRules
         }
 
         if (p_Relation.Damage is var (s_Collision, s_CollisionThreshold, s_Protection, s_Penetration, s_Threshold, s_Cover, s_Demolition))
-            Add($"damage {s_Collision} {s_CollisionThreshold} {s_Protection} {s_Penetration} {s_Threshold} {s_Cover} {s_Demolition}", s_Types.CreateEmpty<IMaterialRelationDamageData>(p_New =>
+            Add($"damage {s_Collision} {s_CollisionThreshold} {s_Protection} {s_Penetration} {s_Threshold} {s_Cover} {s_Demolition}", Types.CreateEmpty<IMaterialRelationDamageData>(p_New =>
             {
                 p_New.CollisionDamageMultiplier = s_Collision;
                 p_New.CollisionDamageThreshold = s_CollisionThreshold;
@@ -308,7 +306,7 @@ public class MaterialGridRules : IMaterialGridRules
                 p_New.InflictsDemolitionDamage = s_Demolition;
             }));
         if (p_Relation.NeverPenetrate is { } s_Never)
-            Add($"penetration {s_Never}", s_Types.CreateEmpty<IMaterialRelationPenetrationData>(p_New => p_New.NeverPenetrate = s_Never));
+            Add($"penetration {s_Never}", Types.CreateEmpty<IMaterialRelationPenetrationData>(p_New => p_New.NeverPenetrate = s_Never));
 
         s_Grid.InteractionGrid[Row(s_Grid, p_Giver)].Items[Row(s_Grid, p_Taker)].PhysicsPropertyProperties = s_Refs;
     }
