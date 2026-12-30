@@ -163,7 +163,7 @@ namespace RimeLib.Frostbite.Db
         public DbObjectElement(string p_FieldName, double p_Value)
         {
             m_DoubleValue = p_Value;
-            Type = DbObjectType.Float;
+            Type = DbObjectType.Double;
             FieldName = p_FieldName;
         }
 
