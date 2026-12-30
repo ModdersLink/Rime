@@ -493,7 +493,10 @@ public class EbxWriter
 
     private uint StringOffset(string? p_String, object p_Owner, string p_Field)
     {
-        if (p_String == null || p_String.Length == 0 && !m_Partition.HasEmptyString(p_Owner, p_Field))
+        // Frostbite 2 adds every offset to the start of the strings, so a text always needs a string there.
+        if (m_Format == EbxFormat.Frostbite2_0)
+            p_String ??= "";
+        else if (p_String == null || p_String.Length == 0 && !m_Partition.HasEmptyString(p_Owner, p_Field))
             return 0xFFFFFFFF;
 
         if (m_StringOffsets.TryGetValue(p_String, out var s_Offset))

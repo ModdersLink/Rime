@@ -224,41 +224,62 @@ public class EbxLayoutTest
         Assert.Equal(s_Ids[1], ((ReferenceTestData)s_Read.PrimaryInstance).Other.InstanceId);
     }
 
-    [Theory]
-    [InlineData(EbxFormat.Frostbite2_0)]
-    [InlineData(EbxFormat.Frostbite2013_2)]
-    public void EmptyStrings_StayApartFromNoString(EbxFormat p_Format)
+    private static DatabasePartition PartitionOf(TextTestData p_Data)
     {
         var s_Id = new GUID(new Guid("20000000-0000-0000-0000-000000000000"));
-        var s_Data = new TextTestData { Text = "text", Texts = { "", "", "last" } };
         var s_Made = new DatabasePartition { PartitionGuid = new GUID(new Guid("10000000-0000-0000-0000-000000000000")), PrimaryInstanceGuid = s_Id };
-        s_Made.InstanceMap.Add(new DataContainerId.Guid(s_Id), s_Data);
+        s_Made.InstanceMap.Add(new DataContainerId.Guid(s_Id), p_Data);
+        return s_Made;
+    }
 
-        byte[] WriteAs(DatabasePartitionBase p_Partition)
-        {
-            var s_Stream = new MemoryStream();
-            using var s_Writer = new RimeWriter(s_Stream);
-            new EbxWriter(p_Format).Write(s_Writer, (DatabasePartition)p_Partition);
-            s_Writer.Flush();
-            return s_Stream.ToArray();
-        }
+    private static byte[] WriteAs(EbxFormat p_Format, DatabasePartitionBase p_Partition)
+    {
+        var s_Stream = new MemoryStream();
+        using var s_Writer = new RimeWriter(s_Stream);
+        new EbxWriter(p_Format).Write(s_Writer, (DatabasePartition)p_Partition);
+        s_Writer.Flush();
+        return s_Stream.ToArray();
+    }
 
-        var s_NoneEmpty = WriteAs(s_Made);
+    [Fact]
+    public void EmptyStrings_StayApartFromNoString()
+    {
+        const EbxFormat c_Format = EbxFormat.Frostbite2013_2;
+        var s_Data = new TextTestData { Text = "text", Texts = { "", "", "last" } };
+        var s_Made = PartitionOf(s_Data);
+
+        var s_NoneEmpty = WriteAs(c_Format, s_Made);
         s_Made.AddEmptyString(s_Data, nameof(TextTestData.Empty));
         s_Made.AddEmptyString(s_Data.Texts, "1");
-        var s_SomeEmpty = WriteAs(s_Made);
+        var s_SomeEmpty = WriteAs(c_Format, s_Made);
 
         Assert.NotEqual(s_NoneEmpty, s_SomeEmpty);
-        Assert.Equal(s_NoneEmpty, WriteAs(Read(s_NoneEmpty, p_Format)));
+        Assert.Equal(s_NoneEmpty, WriteAs(c_Format, Read(s_NoneEmpty, c_Format)));
 
-        var s_Read = (DatabasePartition)Read(s_SomeEmpty, p_Format);
+        var s_Read = (DatabasePartition)Read(s_SomeEmpty, c_Format);
         var s_ReadData = (TextTestData)s_Read.PrimaryInstance;
-        Assert.Equal(s_SomeEmpty, WriteAs(s_Read));
+        Assert.Equal(s_SomeEmpty, WriteAs(c_Format, s_Read));
         Assert.Equal(("", "", "text"), (s_ReadData.None, s_ReadData.Empty, s_ReadData.Text));
         Assert.Equal(["", "", "last"], s_ReadData.Texts);
 
         s_ReadData.Empty = "new";
-        Assert.Equal("new", ((TextTestData)Read(WriteAs(s_Read), p_Format).PrimaryInstance).Empty);
+        Assert.Equal("new", ((TextTestData)Read(WriteAs(c_Format, s_Read), c_Format).PrimaryInstance).Empty);
+    }
+
+    [Fact]
+    public void EveryTextOfFrostbite2_HasAString()
+    {
+        const EbxFormat c_Format = EbxFormat.Frostbite2_0;
+        var s_Made = PartitionOf(new TextTestData { None = null!, Text = "text", Texts = { "", null!, "last" } });
+
+        var s_File = WriteAs(c_Format, s_Made);
+        Assert.Equal(-1, s_File.AsSpan().IndexOf(new byte[] { 0xFF, 0xFF, 0xFF, 0xFF }));
+
+        var s_Read = Read(s_File, c_Format);
+        var s_ReadData = (TextTestData)s_Read.PrimaryInstance;
+        Assert.Equal(("", "", "text"), (s_ReadData.None, s_ReadData.Empty, s_ReadData.Text));
+        Assert.Equal(["", "", "last"], s_ReadData.Texts);
+        Assert.Equal(s_File, WriteAs(c_Format, s_Read));
     }
 
     [Theory]

@@ -350,7 +350,7 @@ public class EbxReader : IDisposable
             case FieldType.FileRef:
                 var s_Offset = p_Reader.ReadUInt32();
                 var s_String = GetStringAtOffset(s_Offset);
-                if (s_String.Length == 0 && s_Offset != 0xFFFFFFFF)
+                if (m_Header.Format != EbxFormat.Frostbite2_0 && s_String.Length == 0 && s_Offset != 0xFFFFFFFF)
                     m_Partition.AddEmptyString(p_Owner, p_Field);
                 return s_String;
             case FieldType.Sha1:

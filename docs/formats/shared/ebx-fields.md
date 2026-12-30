@@ -70,7 +70,8 @@ Common codes in these partitions include the following.
 The type determines what zero means. In an object reference, zero is
 null. In an array field, zero can select the first array descriptor.
 In a string field, zero can select the first string. An absent string
-uses `0xFFFFFFFF`.
+uses `0xFFFFFFFF` in Frostbite 2013.2. In Frostbite 2, it is an empty
+string in the table.
 
 ## Identify array elements
 

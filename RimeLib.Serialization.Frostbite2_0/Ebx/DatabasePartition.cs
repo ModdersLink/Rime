@@ -19,7 +19,7 @@ public class DatabasePartition : DatabasePartitionBase
 
     /// <summary>
     /// The texts that the partition's file has as an empty string, where others have none: both read as "". By the object
-    /// with the field, or the list with the element.
+    /// with the field, or the list with the element. Not for Frostbite 2, where every text has a string.
     /// </summary>
     private readonly Dictionary<object, HashSet<string>> m_EmptyStrings = new(ReferenceEqualityComparer.Instance);
 
