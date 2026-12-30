@@ -28,7 +28,7 @@ public sealed partial class AddGameDialogViewModel : DialogViewModel
     /// <summary>The games Rime has the types of, then the engines it mounts without any.</summary>
     public IReadOnlyList<GameChoice> Games { get; } =
     [
-        .. GameInfo.All.Select(p_Game => new GameChoice(p_Game.ToString(), p_Game.Engine, p_Game.Name)),
+        .. GameInfo.All.Where(p_Game => p_Game.HasTypes).Select(p_Game => new GameChoice(p_Game.ToString(), p_Game.Engine, p_Game.Name)),
         new GameChoice("Another Frostbite 2014.4 game", EngineType.Frostbite2014_4, null),
     ];
 
@@ -66,7 +66,7 @@ public sealed partial class AddGameDialogViewModel : DialogViewModel
         if (string.IsNullOrWhiteSpace(Name) || Name == m_SuggestedName)
             Name = m_SuggestedName = Path.GetFileName(Path.TrimEndingDirectorySeparator(value.Trim()));
         if (GameInfo.In(value.Trim()) is { } s_Installed)
-            Game = Games.First(p_G => p_G.Bindings == s_Installed.Name);
+            Game = Games.FirstOrDefault(p_G => p_G.Bindings == s_Installed.Name);
         Validate();
     }
 
@@ -87,6 +87,7 @@ public sealed partial class AddGameDialogViewModel : DialogViewModel
     {
         Problem = string.IsNullOrWhiteSpace(GamePath) ? "Choose the game's folder."
             : !Directory.Exists(GamePath.Trim()) ? "That folder doesn't exist."
+            : Game is null && GameInfo.In(GamePath.Trim()) is { HasTypes: false } s_Installed ? s_Installed.MissingTypes
             : Game is null ? "Choose which game it is."
             : string.IsNullOrWhiteSpace(Name) ? "Enter a name."
             : null;

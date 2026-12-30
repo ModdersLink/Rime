@@ -39,9 +39,13 @@ public class InstalledGameTest
     public void EveryGame_HasItsTypes()
     {
         Assert.Contains(GameInfo.All, p_Game => p_Game.Name == GameTypes.DefaultGame(EngineType.Frostbite2_0));
-        Assert.All(GameInfo.All, p_Game => Assert.True(AssemblyUtils.TryLoadBindingAssembly(p_Game.Name, out _), p_Game.Name));
+        Assert.All(GameInfo.All, p_Game => Assert.True(p_Game.HasTypes, p_Game.Name));
         Assert.Equal(GameInfo.All.Count, GameInfo.All.Select(p_Game => p_Game.Title).Distinct().Count());
     }
+
+    [Fact]
+    public void AGameWithoutItsAssembly_HasNoTypes() =>
+        Assert.False(new GameInfo("NotBuilt", "A game that was not built", EngineType.Frostbite2_0).HasTypes);
 
     [Fact]
     public void AFolderThatCannotBeRead_HasNoGame()
