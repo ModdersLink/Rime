@@ -103,8 +103,17 @@ public class LevelReader : ILevelSource
         // The kits, teams and all there is to unlock.
         IUnlockAssetBase or ICharacterCustomizationAsset or ITeamAsset => true,
         IWorldPartInclusion or IMaterialGridData or IMinimap2DTextureAsset => true,
-        IVisualEnvironmentBlueprint => $"/{p_Partition.Name}".Contains("/levels/", StringComparison.OrdinalIgnoreCase) && !p_Partition.Name.StartsWith(p_Folder, StringComparison.OrdinalIgnoreCase),
+        // Another level's light. What effects bring for a level is in a folder of theirs, as in fx/levels.
+        IVisualEnvironmentBlueprint => p_Partition.Name.StartsWith(LevelsFolder(p_Folder), StringComparison.OrdinalIgnoreCase) && !p_Partition.Name.StartsWith(p_Folder, StringComparison.OrdinalIgnoreCase),
         // Something to pick a weapon up from.
         _ => p_Partition.Instances.OfType<IWeaponUnlockPickupEntityData>().Any(),
     };
+
+    /// <summary>The folder a game has its levels in, of the folder of one: levels/ or havana/levels/.</summary>
+    private static string LevelsFolder(string p_Folder)
+    {
+        const string c_Levels = "levels/";
+        var s_At = p_Folder.IndexOf(c_Levels, StringComparison.OrdinalIgnoreCase);
+        return s_At < 0 ? c_Levels : p_Folder[..(s_At + c_Levels.Length)];
+    }
 }

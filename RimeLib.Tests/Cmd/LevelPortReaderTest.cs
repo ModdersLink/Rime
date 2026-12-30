@@ -118,6 +118,21 @@ public class LevelPortReaderTest
     [InlineData("havana/levels/mp/mp_bank", "havana/levels/mp/mp_bank/")]
     public void KnowsWhereALevelHasItsOwnContent(string p_Level, string p_Folder) => Assert.Equal(p_Folder, LevelPort.LevelFolder(p_Level));
 
+    /// <summary>The light of another level is not the level's, but what an effect brings along for a level is.</summary>
+    [Theory]
+    [InlineData("levels/mp/mp_dock/lighting/ve_dock", "levels/mp/mp_yard/", true)]
+    [InlineData("levels/mp/mp_yard/lighting/ve_yard", "levels/mp/mp_yard/", false)]
+    [InlineData("fx/levels/mp_yard/ve_dust", "levels/mp/mp_yard/", false)]
+    [InlineData("havana/levels/mp/mp_dock/ve_dock", "havana/levels/mp/mp_bank/", true)]
+    [InlineData("havana/fx/levels/mp_bank/ve_dust", "havana/levels/mp/mp_bank/", false)]
+    public void LeavesOutTheLightOfAnotherLevel(string p_Name, string p_Folder, bool p_Left)
+    {
+        var s_Id = new GUID(Guid.NewGuid());
+        var s_Partition = new RimeLib.Serialization.Frostbite2013_2.EbxTypeLibrary().CreatePartition(p_Name, new GUID(Guid.NewGuid()), s_Id,
+            [new Warsaw.VisualEnvironmentBlueprint { InstanceId = new DataContainerId.Guid(s_Id) }]);
+        Assert.Equal(p_Left, new RimeLib.Serialization.Frostbite2013_2.LevelReader().IsGames(s_Partition, p_Folder));
+    }
+
     [Theory]
     [InlineData("Levels/MP/MP_Yard/MP_Yard", "Levels/MP_Dock/MP_Dock", "Levels/MP_Yard/MP_Yard")]
     [InlineData("Havana/Levels/MP/MP_Bank", "Levels/MP_Dock/MP_Dock", "Levels/MP_Bank/MP_Bank")]
