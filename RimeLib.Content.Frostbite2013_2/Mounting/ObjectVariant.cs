@@ -54,4 +54,7 @@ internal class ObjectVariant : IObjectVariant
 	{
 		return m_Readable.GetSha1();
 	}
+
+	// The hash that a non-cas bundle gives an entry is not always that of its data.
+	public Sha1? GetCompressedHash() => (m_Readable as CatalogReadable)?.GetCompressedHash();
 }

@@ -27,6 +27,7 @@ namespace RimeLib.Cmd.Commands.SbBuilding
 
                 p_Writer.WriteLine("Superbundle successfully built!");
 
+                s_Context.Store?.Dispose();
                 p_Context = p_Context.Parent!;
 
                 return true;

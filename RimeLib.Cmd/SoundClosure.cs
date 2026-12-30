@@ -95,7 +95,7 @@ namespace RimeLib.Cmd
                 ++s_Waves;
                 foreach (var (s_Id, _) in Chunks(s_Partition))
                 {
-                    var s_Chunk = new MemoryChunk(m_Data[s_Id], s_Meta.Create(s_Hash, null), s_Hash);
+                    var s_Chunk = s_SbContext.MakeChunk(s_Id, m_Data[s_Id], s_Meta.Create(s_Hash, null), s_Hash);
                     if (!s_SbContext.GetChunks().ContainsKey(s_Id))
                         (s_Streamed, s_Size) = (s_Streamed + 1, s_Size + s_Chunk.GetSize());
                     s_SbContext.AddChunk(s_Id, s_Chunk);
@@ -126,7 +126,7 @@ namespace RimeLib.Cmd
                         p_Log.WriteLine($"MOVIE {s_Partition.Name} will not play: {s_Problem}");
                         continue;
                     }
-                    s_SbContext.AddChunk(s_Id, new MemoryChunk(m_Data[s_Id], s_Meta.Create(s_Hash, null), s_Hash));
+                    s_SbContext.AddChunk(s_Id, s_SbContext.MakeChunk(s_Id, m_Data[s_Id], s_Meta.Create(s_Hash, null), s_Hash));
                     p_Log.WriteLine($"MOVIE {s_Partition.Name} with its chunk of {s_Size >> 20} MB in the superbundle");
                 }
             }

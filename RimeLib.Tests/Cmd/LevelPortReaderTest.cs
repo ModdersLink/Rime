@@ -10,6 +10,7 @@ using RimeLib.Frostbite;
 using RimeLib.Content.Building;
 using RimeLib.Frostbite.Core;
 using RimeLib.Serialization;
+using RimeLib.Utils;
 using Xunit;
 using Bf3 = RimeLib.Serialization.Frostbite2_0.Ebx.DatabasePartition;
 using Bf4 = RimeLib.Serialization.Frostbite2_0.Ebx.DatabasePartition;
@@ -29,6 +30,8 @@ public class LevelPortReaderTest
 
     public LevelPortReaderTest()
     {
+        AssemblyUtils.LoadSupportAssembly(AssemblyType.Serialization, EngineType.Frostbite2013_2);
+
         // The source: a level with its content, in it the world of the modes, which links its mode to a layer.
         static Warsaw.SubWorldReferenceObjectData World(string p_Name, bool p_Win32 = true) => new() { BundleName = p_Name, IsWin32SubLevel = p_Win32 };
         m_Source.Add(c_Level, new Warsaw.LevelData { Name = "Levels/MP/MP_Yard/MP_Yard" }, World("Levels/MP/MP_Yard/Content"), World("Levels/MP/MP_Yard/Consoles", false));

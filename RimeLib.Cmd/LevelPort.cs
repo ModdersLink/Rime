@@ -154,7 +154,8 @@ namespace RimeLib.Cmd
 
         /// <summary>The commands that build the level, for a session with both games mounted.</summary>
         /// <param name="p_Output">The folder to write the superbundle under.</param>
-        public IEnumerable<Command> Steps(string p_Output)
+        /// <param name="p_Store">Whether that folder is a store.</param>
+        public IEnumerable<Command> Steps(string p_Output, bool p_Store = false)
         {
             var (s_SourceFolder, s_TargetFolder) = (Folder(Source), Folder(Target));
             var s_Level = Target.ToLowerInvariant();
@@ -170,7 +171,7 @@ namespace RimeLib.Cmd
             ReferenceExistingPartitionCommand Own(string p_Partition) => new() { Name = p_Partition, Id = TargetGame };
             SetReferenceCommand Refers(string p_Field, string p_To, string? p_Instance = null) => new() { Partition = s_Level, Field = p_Field, Target = p_To, Id = TargetGame, Instance = p_Instance };
 
-            yield return new BuildSbCommand { Name = s_Main, Engine = EngineType.Frostbite2_0, OutputPath = new DirectoryInfo(p_Output) };
+            yield return new BuildSbCommand { Name = s_Main, Engine = EngineType.Frostbite2_0, OutputPath = new DirectoryInfo(p_Output), Store = p_Store };
             yield return new TranslateShadersCommand();
             yield return new SetLiveRadiosityCommand();
             if (Skip.Count > 0)

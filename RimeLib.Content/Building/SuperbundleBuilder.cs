@@ -46,6 +46,14 @@ namespace RimeLib.Content.Building
             return this;
         }
 
+        /// <summary>Makes a cas superbundle that keeps what the game does not have in a store.</summary>
+        public SuperbundleBuilder WithStore(IContentStore p_Store)
+        {
+            m_Descriptor.Cas = true;
+            m_Descriptor.Store = p_Store;
+            return this;
+        }
+
         /// <summary>The non-CAS toc's tag; without one, each build makes a new tag.</summary>
         public SuperbundleBuilder WithTag(Guid p_Tag)
         {

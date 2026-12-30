@@ -14,6 +14,9 @@ namespace RimeLib.Content.Building
         // null, the game is assumed to have nothing.
         public ICatalogProbe? CatalogProbe { get; set; }
 
+        // Cas builds only. Takes the data that the game does not have, which would otherwise be in the superbundle.
+        public IContentStore? Store { get; set; }
+
         // Non-cas builds only: the toc's tag. Left null, a new one is made for each build, so two builds of
         // the same content differ; set it (for example from the build's inputs) for byte-identical output.
         public Guid? Tag { get; set; }

@@ -660,7 +660,7 @@ namespace RimeLib.Cmd
                 {
                     m_Context.AddGeneratedResource(s_Converted.Name, s_Converted.Data, s_Converted.Type, null);
                     foreach (var (s_Id, s_Chunk) in s_Converted.Chunks ?? [])
-                        m_Context.AddChunk(s_Id, new MemoryChunk(s_Chunk, null, (int)Frostbite.Utils.HashQuick(s_Converted.Name)));
+                        m_Context.AddChunk(s_Id, m_Sb.MakeChunk(s_Id, s_Chunk, null, (int)Frostbite.Utils.HashQuick(s_Converted.Name)));
                     p_Log.WriteLine($"RES {s_Converted.Name} ({s_Converted.Type}) <- {p_Name}");
                     ++s_Added;
                 }
@@ -962,13 +962,10 @@ namespace RimeLib.Cmd
                 int? s_FirstMip = s_Source.TryGetMeta(out var s_Meta) && s_Meta.TryGetByKey<DbObject>("meta", out var s_Inner)
                     && s_Inner!.Value.TryGetByKey<int>("firstMip", out var s_Mip) ? s_Mip!.Value : null;
                 var s_Hash = (int)Frostbite.Utils.HashQuick(p_Resource);
-                return new MemoryChunk(p_Data != null ? new SpooledBytes(p_Data) : Spooled(s_Source), ChunkMeta.Create(s_Hash, s_FirstMip), s_Hash);
-            }
-
-            private static SpooledBytes Spooled(IReadableObject p_Object)
-            {
-                using var s_Reader = p_Object.GetReader();
-                return new SpooledBytes(s_Reader, s_Reader.Length);
+                var s_ChunkMeta = ChunkMeta.Create(s_Hash, s_FirstMip);
+                return p_Data != null
+                    ? m_Closure.m_Sb.MakeChunk(p_Id, p_Data, s_ChunkMeta, s_Hash)
+                    : m_Closure.m_Sb.MakeChunk(p_Id, s_Source, s_ChunkMeta, s_Hash);
             }
         }
 

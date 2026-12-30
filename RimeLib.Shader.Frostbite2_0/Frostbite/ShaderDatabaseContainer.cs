@@ -87,8 +87,8 @@ public class ShaderDatabaseContainer : IFbSerializable
     public void Deserialize(IReadableObject p_Data)
     {
         using var s_Data = p_Data.GetReader();
-        // Its records are read back and forth, for which a compressed object begins anew each time.
-        using var s_Reader = new RimeReader(new SpooledBytes(s_Data, p_Data.GetSize()).Open());
+        // A constant block is read back and forth, which a compressed object cannot do.
+        using var s_Reader = new RimeReader(new LookBackStream(s_Data, p_Data.GetSize(), ShaderConstant.c_LargestSize));
         Deserialize(s_Reader);
     }
 

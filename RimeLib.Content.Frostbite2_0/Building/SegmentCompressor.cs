@@ -47,6 +47,15 @@ namespace RimeLib.Content.Frostbite2_0.Building
             }
         }
 
+        /// <summary>The data in the form it is stored: each segment after its size before and after it is compressed.</summary>
+        public static byte[] CompressAll(Stream p_Data)
+        {
+            using var s_Output = new MemoryStream();
+            using var s_Writer = new RimeWriter(s_Output);
+            Run([p_Data], p_Stream => p_Stream, (_, p_Segments) => BundleManifestBuilder.WriteCompressed(s_Writer, p_Segments!));
+            return s_Output.ToArray();
+        }
+
         private static Task<Segment>[] Start(Stream p_Data)
         {
             var s_Segments = new Task<Segment>[(p_Data.Length + c_SegmentSize - 1) / c_SegmentSize];

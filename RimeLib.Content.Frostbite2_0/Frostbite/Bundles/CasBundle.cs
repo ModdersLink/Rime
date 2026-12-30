@@ -96,6 +96,10 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Bundles
             [DbObjectField("from")]
             public int? From { get; set; }
 
+            /// <summary>Whether the data is compressed, as in a store. VU reads such a partition, the unmodified game does not.</summary>
+            [DbObjectField("packed")]
+            public bool? Packed { get; set; }
+
             public bool IsCompressed => OriginalSize != Size;
         }
 

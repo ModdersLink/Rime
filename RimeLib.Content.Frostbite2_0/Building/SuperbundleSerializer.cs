@@ -60,8 +60,16 @@ namespace RimeLib.Content.Frostbite2_0.Building
             // Serialize chunks.
             var s_Chunks = p_Descriptor.Chunks.ToLookup(p_Chunk =>
                 GetHash(p_Chunk.Value) is { } s_Hash && p_Descriptor.CatalogProbe?.CatalogContainsEntry(s_Hash) == true);
-            BundleManifestBuilder.CompressChunks(s_Chunks[false],
-                (p_Chunk, p_Segments) => SerializeChunk(p_Chunk.Key, p_Chunk.Value, p_Segments, s_SbWriter));
+            if (p_Descriptor.Store is { } s_Store)
+            {
+                foreach (var (s_Id, s_Chunk) in s_Chunks[false])
+                    m_Chunks.Add(new ChunkInfo { Id = s_Id, Sha1 = StoreChunk(s_Store, s_Id, s_Chunk) });
+            }
+            else
+            {
+                BundleManifestBuilder.CompressChunks(s_Chunks[false],
+                    (p_Chunk, p_Segments) => SerializeChunk(p_Chunk.Key, p_Chunk.Value, p_Segments, s_SbWriter));
+            }
 
             // Toc chunks are bare id and sha1 refs with no payload written; the engine fetches them
             // from the catalog by hash.
@@ -81,6 +89,17 @@ namespace RimeLib.Content.Frostbite2_0.Building
         }
 
         private static Sha1? GetHash(IChunkObject p_Chunk) => (p_Chunk as IObjectWithHash)?.GetCompressedHash();
+
+        private static Sha1 StoreChunk(IContentStore p_Store, GUID p_Id, IChunkObject p_Chunk)
+        {
+            if (p_Chunk is StoredChunk s_Stored)
+                return s_Stored.Data.Hash;
+
+            using var s_Reader = p_Chunk.GetReader();
+            return s_Reader.BaseStream is ZlibRimeReader s_Compressed
+                ? p_Store.Add(new MemoryStream(s_Compressed.GetRawBytes()), false).Hash
+                : p_Store.Add(s_Reader, p_Id.HasCompressionFlag()).Hash;
+        }
 
         private void SerializeChunk(GUID p_Id, IChunkObject p_Chunk, IReadOnlyList<SegmentCompressor.Segment>? p_Segments, RimeWriter p_SbWriter)
         {
@@ -130,7 +149,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
             var s_StoredFrames = new Dictionary<IReadableObject, (byte[] Data, Sha1 Hash)>();
             var s_Bundles = p_Descriptor.Bundles.Select(p_Pair =>
             {
-                var s_Builder = new CasBundleManifestBuilder(p_Pair.Value, p_Descriptor.CatalogProbe, s_StoredFrames);
+                var s_Builder = new CasBundleManifestBuilder(p_Pair.Value, p_Descriptor.CatalogProbe, p_Descriptor.Store, s_StoredFrames);
                 return (p_Descriptor.TocIds.GetValueOrDefault(p_Pair.Key) ?? p_Pair.Value.BundleName, s_Builder.GetDbObject());
             });
 

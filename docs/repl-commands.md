@@ -204,7 +204,7 @@ Dismount a mounted game.
 
 If several mounts match the target engine, you must supply `cas` and an explicit `target` ID.
 
-#### [`build_sb <name> <engine> <output_path> [cas=false] [target=0]`](../RimeLib.Cmd/Commands/Base/BuildSbCommand.cs)
+#### [`build_sb <name> <engine> <output_path> [cas=false] [target=0] [store=false]`](../RimeLib.Cmd/Commands/Base/BuildSbCommand.cs)
 
 A mounted target supplies the catalog and is needed for `add_cas_chunk`, `cap_texture`, `strip_sb_level_chunks` and `clone_sb_chunks`.
 
@@ -215,6 +215,7 @@ Create the output directory and enter Superbundle. With `target=0`, Rime uses th
 - `output_path` (directory). Output directory. Rime creates it if necessary.
 - `cas` (boolean). Use content-addressable storage.
 - `target` (integer). Matching mount ID.
+- `store` (boolean). The output folder is a store: superbundles there share the data that the game does not have, in cas files with their own catalog. One program at a time can write to it.
 
 #### [`build_level <recipe>`](../RimeLib.Cmd/Commands/Base/BuildLevelCommand.cs)
 
