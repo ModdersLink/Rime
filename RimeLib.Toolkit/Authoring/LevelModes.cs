@@ -196,7 +196,7 @@ public interface ILevelModes : IEngineInterface
         IReadOnlyList<ReadyObject>? p_ReadyObjects = null);
 
     /// <summary>
-    /// What ready-made borders and score rules change in the game's own data on a new level, as edits by game mode. The level
+    /// What ready-made borders, score rules and stations change in the game's own data on a new level, as edits by game mode. The level
     /// refers to that data, and its modes share it.
     /// </summary>
     IReadOnlyDictionary<string, List<object>> NewRules(DatabasePartitionBase p_Level, IReadOnlyList<ReadyObject> p_Ready,

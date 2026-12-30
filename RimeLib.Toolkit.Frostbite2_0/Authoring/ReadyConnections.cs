@@ -57,6 +57,24 @@ public partial class LevelModes
             m_Outputs.Add((p_Object.Id, p_Output), s_Source);
         }
 
+        /// <summary>Takes the outputs of a station from the logic of Rush, which has the station.</summary>
+        public void StationOutputs(ReadyObject p_Station, CtrRef<DataContainer> p_Logic)
+        {
+            foreach (var (s_Output, s_Event) in ConnectedOutputs(p_Station))
+                m_Outputs.Add((p_Station.Id, s_Output), new Output(p_Logic, s_Event));
+        }
+
+        /// <summary>Takes them from inputs of this prefab. The logic is outside of it on a level of the game.</summary>
+        public void StationInputs(ReadyObject p_Station)
+        {
+            m_Blueprint.InterfaceHasConnections = true;
+            m_Blueprint.AlwaysCreateEntityBusServer = true;
+            foreach (var (_, s_Event) in ConnectedOutputs(p_Station))
+                m_Interface.InputEvents.Add(new DynamicEvent { Id = s_Event });
+
+            StationOutputs(p_Station, Self);
+        }
+
         /// <summary>Tells which event of an entity does an action of an object.</summary>
         public void ActionOf(ReadyObject p_Object, string p_Action, CtrRef<DataContainer> p_To, string p_Event)
         {

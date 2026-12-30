@@ -18,11 +18,14 @@ public partial class LevelModes
         Func<string, DatabasePartitionBase> p_Open)
     {
         var s_Edits = new Dictionary<string, List<object>>();
-        var s_Rules = p_Ready.Where(p_Object => p_Object.Type is "border" or "score").ToList();
+        var s_Rules = p_Ready.Where(p_Object => p_Object.Type is "border" or "score" or "station").ToList();
         foreach (var s_Mode in s_Rules.SelectMany(p_Object => p_Object.Modes).Distinct())
         {
             var s_List = ForMode(s_Edits, s_Mode);
             var s_Objects = s_Rules.Where(p_Object => p_Object.Modes.Contains(s_Mode)).ToList();
+            if (s_Objects.Any(p_Object => p_Object.Type == "station"))
+                StationSettings(s_List, p_Open(c_Setups + "full_rush_level_v3"), Stations(s_Objects, IsSquad(s_Mode)));
+
             var s_Borders = s_Objects.Where(p_Object => p_Object.Type == "border").ToList();
             Height(s_List, p_Level, s_Borders);
             foreach (var s_Score in s_Objects.Where(p_Object => p_Object.Type == "score"))
@@ -89,10 +92,15 @@ public partial class LevelModes
             var s_Placed = s_Mode == p_Request.OpenMode ? p_Request.Mode?.ReadyObjects ?? [] : [];
             var s_Flags = s_Placed.Where(p_Object => p_Object.Type == "flag").ToList();
             var s_Bases = s_Placed.Where(p_Object => p_Object.Type == "base").ToList();
-            foreach (var s_Base in s_Bases)
-                s_Base.InRush = IsRush(s_Mode);
+
+            if (IsRush(s_Mode))
+            {
+                foreach (var s_Base in s_Bases)
+                    s_Base.Rush = new RushSettings();
+            }
 
             var s_Cameras = s_Rules.Where(p_Object => IsDeploymentCamera(p_Object) && p_Object.Modes.Contains(s_Mode)).ToList();
+            var s_Stations = Stations(s_Placed, IsSquad(s_Mode));
             var s_Views = new DeploymentViews(s_List, s_Mode, s_Cameras, Part);
             var s_Protected = new HashSet<GUID>();
             var s_Worlds = new List<DatabasePartitionBase>();
@@ -109,14 +117,17 @@ public partial class LevelModes
                 if (s_Cameras.Count > 0)
                     s_Views.Apply(s_World, s_Data);
 
+                if (s_Stations.Count > 0)
+                    RushStations(s_List, s_World, s_Data, IsSquad(s_Mode), s_Stations, s_Bases, s_Borders, Part, p_Picture);
+
                 if (s_Flags.Count > 0)
                     CountFlags(s_List, s_World, s_Data, s_Flags);
 
                 if (s_Borders.Count > 0 || s_Bases.Count > 0)
                     Areas(s_List, s_Borders, s_Bases, s_Data, Part, Find, p_Picture);
 
-                foreach (var s_Base in s_Bases.Where(p_Object => p_Object.InRush))
-                    RushBase(s_List, s_World, s_Data, s_Base, s_Placed);
+                foreach (var s_Base in s_Bases.Where(p_Object => p_Object.Rush != null))
+                    RushBase(s_List, s_World, s_Data, s_Base, s_Placed, Find, Part);
             }
         }
 
@@ -160,6 +171,9 @@ public partial class LevelModes
 
         return s_List;
     }
+
+    /// <summary>The prefab of the ready-made objects. MapEditor puts in the reference to it.</summary>
+    static readonly object s_ReadyPrefab = new { @object = "ready", mode = true };
 
     static object Ref(DatabasePartitionBase p_Part, DataContainerBase p_Data) =>
         new { partition = new Guid(p_Part.PartitionGuid.Id), instance = p_Data.InstanceId.ToString() };
@@ -332,39 +346,55 @@ public partial class LevelModes
 
     /// <summary>Links a base to the spawner of its stage, and its protection to what tells that the stage is played.</summary>
     static void RushBase(List<object> p_Edits, DatabasePartitionBase p_Part, SubWorldData p_World, ReadyObject p_Base,
-        IReadOnlyList<ReadyObject> p_Objects)
+        IReadOnlyList<ReadyObject> p_Objects, Func<CtrRefBase, DataContainerBase?> p_Find,
+        Func<CtrRefBase, DatabasePartitionBase> p_Partition)
     {
-        var s_Field = ActiveField(p_Base);
-        var s_Active = p_World.PropertyConnections.FirstOrDefault(p_Link => p_Link.SourceFieldId == s_Field)?.Target;
-        var s_Spawner = p_World.PropertyConnections.FirstOrDefault(p_Link => p_Link.Source.InstanceId == s_Active?.InstanceId &&
-            p_Link.TargetFieldId == Id("Enabled"))?.Target;
-        if (s_Active == null || s_Spawner == null)
+        if (p_Base.Rush!.HasSpawner)
             return;
 
-        // MapEditor puts in the reference to the prefab of the ready-made objects.
-        var s_Prefab = new { value = new { @object = "ready", mode = true } };
+        var s_Field = ActiveField(p_Base);
+        var s_FieldOfTeam = Team(p_Base) == TeamId.Team1 ? c_AttackerEnabled : c_DefenderEnabled;
+        var s_Fields = p_World.PropertyConnections.Where(p_Link => p_Link.SourceFieldId == s_Field);
+        var s_Gates = s_Fields
+            .Where(p_Link => p_Link.TargetFieldId == Id("In") || p_Link.TargetFieldId == Id("In1"))
+            .Select(p_Link => p_Link.Target.InstanceId).ToHashSet();
+        var s_Links = p_World.PropertyConnections.Where(p_Link => s_Gates.Contains(p_Link.Source.InstanceId) &&
+            (p_Link.TargetFieldId == Id("Enabled") || p_Link.TargetFieldId == s_FieldOfTeam));
+
+        // Some stages connect the active field directly. Others switch on vehicles as well as a spawner.
+        var s_Wire = s_Fields.FirstOrDefault(p_Link => p_Link.TargetFieldId == s_FieldOfTeam) ??
+            s_Links.FirstOrDefault(p_Link => p_Link.TargetFieldId == s_FieldOfTeam ||
+                p_Find(p_Link.Target) is CharacterSpawnReferenceObjectData);
+        if (s_Wire == null)
+            return;
+
+        p_Base.Rush.HasSpawner = true;
+        var s_Spawner = s_Wire.Target;
+        var s_SpawnLinks = s_BaseSpawns;
+        if (s_Wire.TargetFieldId == s_FieldOfTeam)
+        {
+            s_SpawnLinks = Team(p_Base) == TeamId.Team1 ? c_AttackerSpawns : c_DefenderSpawns;
+            if (IsProtected(p_Base))
+            {
+                var s_Reference = (ReferenceObjectData)p_Find(s_Spawner)!;
+                var s_Source = p_Partition(s_Reference.Blueprint);
+                p_Base.Rush.Spawner = ((PrefabBlueprint)s_Source.PrimaryInstance).Name;
+                Set(p_Edits, Ref(s_Spawner), ["blueprint"], new
+                {
+                    partition = AssetIds.For(p_Base.Id, "stage spawner"),
+                    instance = s_Reference.Blueprint.InstanceId.ToString(),
+                });
+            }
+        }
+        else if (IsProtected(p_Base))
+            ProtectedSpawn(p_Edits, p_Base, Ref(s_Spawner));
+
         var s_Owner = Ref(p_Part, p_World);
         var s_Vehicles = VehiclesOf(p_Objects, p_Base.Id).Select(p_Object => (From: Id("Vehicles"), To: p_Object.Id));
-        foreach (var (s_From, s_To) in s_Vehicles.Prepend((s_BaseSpawns, p_Base.Id)))
-        {
-            Add(p_Edits, s_Owner, ["linkConnections"], "LinkConnection", new
-            {
-                source = new { value = Ref(s_Spawner) },
-                sourceFieldId = new { value = s_From },
-                target = s_Prefab,
-                targetFieldId = new { value = Id(s_To) },
-            });
-        }
+        foreach (var (s_From, s_To) in s_Vehicles.Prepend((s_SpawnLinks, p_Base.Id)))
+            WireLink(p_Edits, s_Owner, Ref(s_Spawner), s_From, s_ReadyPrefab, Id(s_To));
 
         if (p_Base.Is("enemies"))
-        {
-            Add(p_Edits, s_Owner, ["propertyConnections"], "PropertyConnection", new
-            {
-                source = new { value = Ref(s_Active) },
-                sourceFieldId = new { value = Id("Out") },
-                target = s_Prefab,
-                targetFieldId = new { value = Id(p_Base.Id + " active") },
-            });
-        }
+            Wire(p_Edits, s_Owner, Ref(s_Wire.Source), s_Wire.SourceFieldId, s_ReadyPrefab, Id(p_Base.Id + " active"));
     }
 }

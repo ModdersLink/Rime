@@ -4,6 +4,22 @@ using RimeLib.Serialization;
 
 namespace RimeLib.Toolkit.Authoring;
 
+/// <summary>How a base joins the Rush of a level of the game.</summary>
+public sealed class RushSettings
+{
+    /// <summary>Whether a spawner uses the spawns of the base, one of the level or its own.</summary>
+    public bool HasSpawner { get; set; }
+
+    /// <summary>The prefab of the level's spawner, when the base needs a copy of it for its spawn protection.</summary>
+    public string? Spawner { get; set; }
+
+    /// <summary>The combat area of its team in a stage that the level does not have. Field is the link of the logic to it.</summary>
+    public (int Field, double[][] Corners, AssetReference Picture)? Area { get; set; }
+
+    /// <summary>For the attackers of such a stage, when the logic of the level has no icon for the place where they spawn.</summary>
+    public bool NeedsIcon { get; set; }
+}
+
 /// <summary>A ready-made object of MapEditor, such as a spawn, a flag or a lamp. <see cref="ILevelModes"/> places it.</summary>
 public sealed class ReadyObject
 {
@@ -30,9 +46,9 @@ public sealed class ReadyObject
     [JsonIgnore]
     public double[][]? OpponentArea { get; set; }
 
-    /// <summary>Whether it is a base on a level of the game in Rush.</summary>
+    /// <summary>For a base on a level of the game in Rush. <see cref="ILevelModes.Rules"/> fills it for <see cref="ILevelModes.Prefab"/>.</summary>
     [JsonIgnore]
-    public bool InRush { get; set; }
+    public RushSettings? Rush { get; set; }
 
     /// <summary>The settings of its type.</summary>
     public required JsonElement V { get; init; }

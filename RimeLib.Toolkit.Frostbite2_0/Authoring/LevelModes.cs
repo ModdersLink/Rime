@@ -53,7 +53,13 @@ public partial class LevelModes : ILevelModes
         if (!s_Modes.TryGetValue(p_Mode, out var s_Mode))
             throw new BuildException(BuildError.InvalidInput, $"There is no game mode '{p_Mode}' for a new map. There are {string.Join(", ", s_Modes.Keys)}.", Field: "modes");
 
-        var s_Setup = s_Mode.Start(System.Math.Min(p_Width, p_Length), System.Math.Max(p_Width, p_Length));
+        var s_Width = System.Math.Min(p_Width, p_Length);
+        var s_Length = System.Math.Max(p_Width, p_Length);
+        var s_Setup = s_Mode.Start(s_Width, s_Length);
+        var s_Stages = p_ReadyObjects?.Where(p_Object => p_Object.Type == "station").Select(Stage).DefaultIfEmpty().Max() ?? 0;
+        if (s_Stages > 0)
+            s_Setup = LevelModeSetup.WithStages(s_Width, s_Length, s_Stages, s_Setup.Tickets);
+
         if (p_Width > p_Length)
             s_Setup.Turn();
 
@@ -127,10 +133,6 @@ public partial class LevelModes : ILevelModes
 
     static void FlagSettings(Map p_Group, CtrRef<DataContainer> p_Flag, char p_Letter, int p_Value, float p_Radius)
     {
-        // The name of a flag for each team, a text of the game. Its icon and the minimap show the text.
-        const int c_FlagNameTeam1 = -1917953749;
-        const int c_FlagNameTeam2 = -1917953752;
-
         // By flag, the cameras through which RU and US see it on the spawn screen.
         int[][] s_Cameras =
         [
@@ -217,22 +219,34 @@ public partial class LevelModes : ILevelModes
         var s_Logic = p_Map.Prefab("logic", c_Setups + "full_rush_level_v3", [0, 0, 0], -c_Below);
         p_Map.Set(s_Logic, Id("BaseCount"), s_Stages.Length);
         p_Map.Set(s_Logic, c_TicketsAttackers, p_Map.Score(p_Squad ? "lives2" : "lives", p_Setup.Tickets));
-        p_Map.Set(s_Logic, -1787899064, p_Squad ? 5f : 2.5f);
+        p_Map.Set(s_Logic, c_ArmTime, p_Squad ? 5f : 2.5f);
 
         if (p_Squad)
             p_Map.Feed(p_Map.Add("squad rush", new BoolEntityData { Realm = Realm.Realm_ClientAndServer, DefaultValue = true }), Id("Value"), s_Logic, 842789575);
 
+        var s_Stations = Stations(p_Map.Ready, p_Squad);
         for (var i = 0; i < s_Stages.Length; i++)
         {
+            if (s_Stations.Count > 0)
+                CheckStage(s_Stations, i, p_Squad);
+
             var (s_Stage, s_Step, s_Name) = (s_Stages[i], s_Steps[i], $"stage {i + 1}");
             foreach (var (s_Letter, s_Field, s_Place) in new[] { ("A", s_Step.StationA, s_Stage.Stations[0]), ("B", s_Step.StationB, s_Stage.Stations[1]) })
-                p_Map.Set(s_Logic, s_Field, Map.Place(s_Place, c_Below), p_Map.Group($"{s_Name} station {s_Letter}", s_Place, _ => { }));
+            {
+                if (s_Stations.TryGetValue(s_Field, out var s_Station))
+                {
+                    p_Map.Set(s_Logic, s_Field, Map.Place(s_Station.Place, c_Below + s_Station.Y));
+                    p_Map.StationOutputs(s_Station, s_Logic);
+                }
+                else if (s_Stations.Count == 0)
+                    p_Map.Set(s_Logic, s_Field, Map.Place(s_Place, c_Below), p_Map.Group($"{s_Name} station {s_Letter}", s_Place, _ => { }));
+            }
 
             p_Map.Area(s_Name + " attackers area", p_Setup.Area, s_Logic, s_Step.AttackerArea);
             p_Map.Area(s_Name + " defenders area", p_Setup.Area, s_Logic, s_Step.DefenderArea);
 
-            RushSpawner(p_Map, s_Logic, s_Name + " attackers", s_Stage.Attackers, s_Step.AttackersActive, -1672568064, -477309074);
-            RushSpawner(p_Map, s_Logic, s_Name + " defenders", s_Stage.Defenders, s_Step.DefendersActive, -1923891201, 667688558);
+            RushSpawner(p_Map, s_Logic, s_Name + " attackers", s_Stage.Attackers, s_Step.AttackersActive, c_AttackerEnabled, c_AttackerSpawns);
+            RushSpawner(p_Map, s_Logic, s_Name + " defenders", s_Stage.Defenders, s_Step.DefendersActive, c_DefenderEnabled, c_DefenderSpawns);
         }
     }
 
@@ -246,8 +260,10 @@ public partial class LevelModes : ILevelModes
 
         p_Map.Set(s_Spawner, c_DefenderView, p_Map.Deployment("ru", p_Spawns[0]));
         p_Map.Set(s_Spawner, c_AttackerView, p_Map.Deployment("us", p_Spawns[0]));
-        foreach (var s_Marker in new[] { 1044685312, 1850230188 })
-            p_Map.Set(s_Spawner, s_Marker, Map.Place([0, 0, 0], 2));
+
+        // The spawner has the same two fields as the first stage of the older logic.
+        foreach (var s_Icon in s_DeploymentIcons[0])
+            p_Map.Set(s_Spawner, s_Icon, Map.Place([0, 0, 0], c_IconHeight));
 
         p_Map.Spawns(p_Name + " spawn", p_Spawns, [(s_Spawner, p_Links)]);
 

@@ -23,12 +23,20 @@ public partial class LevelModes
         };
         s_Map.Group("ready", [0, 0, 0], p_Group =>
         {
-            p_Group.IsRush = p_Objects.Any(p_Object => p_Object.InRush);
+            p_Group.IsRush = p_Objects.Any(p_Object => p_Object.Rush != null);
             PlaceObjects(p_Group);
+
+            foreach (var s_Station in p_Objects.Where(p_Object => p_Object.Type == "station"))
+                p_Group.StationInputs(s_Station);
 
             foreach (var s_Base in p_Objects.Where(p_Object => p_Object.Type == "base"))
             {
-                if (s_Base.InRush)
+                if (s_Base.Rush?.Spawner != null)
+                    p_Group.ProtectedRushSpawner(s_Base);
+
+                if (s_Base.Rush?.Area != null)
+                    p_Group.AddedRushBase(s_Base);
+                else if (s_Base.Rush != null)
                     p_Group.RushBase(s_Base);
 
                 if (s_Base.OpponentArea != null)
@@ -330,6 +338,101 @@ public partial class LevelModes
             }
         }
 
+        /// <summary>Gives a stage that the level does not have the area, the spawner and the view of one team.</summary>
+        public void AddedRushBase(ReadyObject p_Base)
+        {
+            m_Blueprint.InterfaceHasConnections = true;
+            m_Blueprint.AlwaysCreateEntityBusServer = true;
+            StageArea(p_Base);
+
+            var s_Active = Add(p_Base.Id + " gate", new SyncedBoolEntityData());
+            Feed(Self, StageInput(p_Base), s_Active, Id("In"));
+
+            var s_Name = Team(p_Base) == TeamId.Team1 ? "AttackerSpawn" : "DefenderSpawn";
+            StageSpawner(p_Base, s_Name, s_Active);
+            StageView(p_Base, s_Name, s_Active);
+
+            if (p_Base.Rush!.NeedsIcon)
+            {
+                Feed(s_Active, Id("Out"), DeploymentIcon(p_Base, TeamId.Team1, UIHudIcon.UIHudIcon_FriendlyBase), Id("Enabled"));
+                Feed(s_Active, Id("Out"), DeploymentIcon(p_Base, TeamId.Team2, UIHudIcon.UIHudIcon_EnemyBase), Id("Enabled"));
+            }
+        }
+
+        void StageArea(ReadyObject p_Base)
+        {
+            var (s_Link, s_Corners, s_Picture) = p_Base.Rush!.Area!.Value;
+            var s_PictureLink = s_AreaLinks[s_Link].Picture;
+            m_Interface.InputLinks.Add(new DynamicLink { Id = s_Link });
+            m_Interface.InputLinks.Add(new DynamicLink { Id = s_PictureLink });
+
+            Link(Self, s_Link, Shape(p_Base.Id + " area", s_Corners));
+            Link(Self, s_PictureLink, Add(p_Base.Id + " picture", new UICombatAreaEntityData
+            {
+                Asset = AssetIds.Reference<UICombatAreaAsset>(s_Picture),
+            }));
+        }
+
+        /// <summary>The field that tells whether the stage of a base is played. Its gate and its protection use the same one.</summary>
+        int StageInput(ReadyObject p_Base)
+        {
+            var s_Field = Id(p_Base.Id + " active");
+            if (m_Interface.Fields.All(p_Field => p_Field.Id != s_Field))
+                m_Interface.Fields.Add(new DataField { Id = s_Field, AccessType = FieldAccessType.FieldAccessType_Target, Value = "Boolean False" });
+
+            return s_Field;
+        }
+
+        /// <param name="p_Name">The name that its camera has too.</param>
+        void StageSpawner(ReadyObject p_Base, string p_Name, CtrRef<DataContainer> p_Active)
+        {
+            var s_Places = SpawnPlaces(p_Base.Id);
+            if (s_Places.Length == 0)
+                throw new BuildException(BuildError.InvalidInput, $"Add spawns to {p_Base.Name}.", Field: "world.readyObjects");
+
+            var s_Team = Team(p_Base);
+            var s_Source = new CharacterSpawnReferenceObjectData
+            {
+                Team = s_Team, LockedTeam = true, BlueprintTransform = At(p_Base.Place), LocationNameSid = p_Name,
+                LocationTextSid = s_Team == TeamId.Team1 ? "Attacker deployment" : "Defender Deployment",
+                ClearBangersOnSpawn = true, OnlySendEventForHumanPlayers = true, TryToSpawnOutOfSight = true,
+                AffectMinimapPosition = true,
+            };
+            if (ProtectionFor(p_Base) is { } s_Protection)
+                ProtectSpawn(s_Source, s_Protection);
+
+            var s_Spawner = Add(p_Base.Id + " spawn", s_Source);
+            Feed(p_Active, Id("Out"), s_Spawner, Id("Enabled"));
+            Spawns(p_Base.Id, s_Places, [(s_Spawner, s_BaseSpawns)], s_Team);
+            Vehicles(this, p_Base.Id, s_Spawner);
+        }
+
+        void StageView(ReadyObject p_Base, string p_Name, CtrRef<DataContainer> p_Active)
+        {
+            var s_Side = p_Base.Text("team");
+            var s_View = new CameraEntityData { NameId = p_Name, Transform = Deployment(s_Side, p_Base.Place), Priority = 2 };
+            SetAngle(s_View, s_Side);
+
+            var s_Camera = Add(p_Base.Id + " view", s_View);
+            Feed(p_Active, Id("Out"), s_Camera, Id("Enabled"));
+
+            var s_Shown = Id(p_Base.Id + " view");
+            m_Interface.OutputEvents.Add(new DynamicEvent { Id = s_Shown });
+            Connect(new Output(s_Camera, Id("OnTakeControl")), Self, s_Shown, EventConnectionTargetType.EventConnectionTargetType_Client);
+        }
+
+        CtrRef<DataContainer> DeploymentIcon(ReadyObject p_Base, TeamId p_Viewer, UIHudIcon p_Icon)
+        {
+            var s_At = At(p_Base.Place);
+            s_At.trans.y += c_IconHeight;
+
+            return Add($"{p_Base.Id} icon {p_Viewer}", new MapMarkerEntityData
+            {
+                Transform = s_At, Sid = "ID_H_OBJ_UI_RUSH_ATTACKER_DEPLOYMENT", HudIcon = p_Icon, IsVisible = true,
+                VisibleForTeam = p_Viewer, OwnerTeam = TeamId.Team1, HideRadius = 50, IsFocusPoint = true, FocusPointRadius = 80,
+            });
+        }
+
         /// <summary>Keeps the enemy out of a base with a combat area of its own, which has a hole around the base.</summary>
         /// <param name="p_Corners">The enemy's combat area.</param>
         /// <param name="p_Logic">The prefab of Rush that knows the stage. Without it a field of the interface has to tell it.</param>
@@ -364,11 +467,7 @@ public partial class LevelModes
                 if (p_Logic != null)
                     Feed(p_Logic, ActiveField(p_Base), s_Active, Id("Value"));
                 else
-                {
-                    var s_Field = Id(p_Base.Id + " active");
-                    m_Interface.Fields.Add(new DataField { Id = s_Field, AccessType = FieldAccessType.FieldAccessType_Target, Value = "Boolean False" });
-                    Feed(Self, s_Field, s_Active, Id("Value"));
-                }
+                    Feed(Self, StageInput(p_Base), s_Active, Id("Value"));
 
                 m_Added[s_Area.InstanceId].IsEventConnectionTarget = (sbyte)Realm.Realm_ClientAndServer;
                 foreach (var (s_Output, s_Input) in new[] { ("OnTrue", "Enable"), ("OnFalse", "Disable") })
@@ -447,7 +546,10 @@ public partial class LevelModes
 
                 s_Original = s_Outer;
                 if (s_Key == "letter")
+                {
                     PassLost(s_Outer, s_Reference);
+                    FlagAngles(s_Outer);
+                }
 
                 s_Copy = Copied(s_Key, s_Outer);
             }

@@ -24,6 +24,10 @@ public partial class LevelModes
     const int c_USFlagBaseName = 1118964826;
     const int c_RUFlagBaseName = -463771815;
 
+    // The fields of a flag for its name for each team, a text of the game. Its icon and the minimap show the text.
+    const int c_FlagNameTeam1 = -1917953749;
+    const int c_FlagNameTeam2 = -1917953752;
+
     // The fields of a sub-world for the names of both bases.
     const int c_USBaseViewName = -1927063530;
     const int c_RUBaseViewName = 2022973621;
@@ -57,13 +61,15 @@ public partial class LevelModes
     static void OwnSpawnProtection(List<object> p_Edits, ReadyObject p_Score, DatabasePartitionBase p_Part)
     {
         foreach (var s_Spawn in p_Part.Instances.OfType<CharacterSpawnReferenceObjectData>())
-        {
-            var s_Target = Ref(p_Part, s_Spawn);
-            Set(p_Edits, s_Target, ["spawnProtectionRadius"], p_Score.Number("enemy"));
-            Set(p_Edits, s_Target, ["spawnProtectionFriendlyKilledCount"], p_Score.Whole("deaths"));
-            Set(p_Edits, s_Target, ["spawnProtectionFriendlyKilledTime"], p_Score.Number("deathTime"));
-            Set(p_Edits, s_Target, ["spawnProtectionCheckAllTeams"], p_Score.Is("allTeams"));
-        }
+            ProtectedSpawn(p_Edits, p_Score, Ref(p_Part, s_Spawn));
+    }
+
+    static void ProtectedSpawn(List<object> p_Edits, ReadyObject p_Score, object p_Target)
+    {
+        Set(p_Edits, p_Target, ["spawnProtectionRadius"], p_Score.Number("enemy"));
+        Set(p_Edits, p_Target, ["spawnProtectionFriendlyKilledCount"], p_Score.Whole("deaths"));
+        Set(p_Edits, p_Target, ["spawnProtectionFriendlyKilledTime"], p_Score.Number("deathTime"));
+        Set(p_Edits, p_Target, ["spawnProtectionCheckAllTeams"], p_Score.Is("allTeams"));
     }
 
     /// <summary>Sets the spawn protection in a sub-world of a mode and in the prefabs that it refers to.</summary>
@@ -95,6 +101,33 @@ public partial class LevelModes
             target = new { value = p_Target },
             targetFieldId = new { value = p_To },
         });
+    }
+
+    static void WireLink(List<object> p_Edits, object p_Owner, object p_Source, int p_From, object p_Target, int p_To)
+    {
+        Add(p_Edits, p_Owner, ["linkConnections"], "LinkConnection", new
+        {
+            source = new { value = p_Source },
+            sourceFieldId = new { value = p_From },
+            target = new { value = p_Target },
+            targetFieldId = new { value = p_To },
+        });
+    }
+
+    /// <summary>Gives a transform to one place of a prefab, in the axes of the level.</summary>
+    /// <param name="p_Field">The field of the prefab for it.</param>
+    static void PlaceTransform(List<object> p_Edits, DatabasePartitionBase p_Part, SubWorldData p_World, DatabasePartitionBase p_Layer,
+        ReferenceObjectData p_Place, int p_Field, LinearTransform p_At)
+    {
+        var s_Value = LevelComposer.Format(LevelComposer.ToLocal(p_At, p_Place.BlueprintTransform));
+        if (Value(p_Edits, p_Part, p_World, p_Field, s_Value, p_Place.InstanceId))
+            return;
+
+        // The sub-world does not give this field to each place. Jets and some stages of Rush are examples.
+        var s_World = Ref(p_Part, p_World);
+        var s_Input = Id($"{p_Place.InstanceId}/{p_Field}");
+        Input(p_Edits, s_World, s_Input, s_Value);
+        Wire(p_Edits, s_World, Ref(p_World.Descriptor), s_Input, Ref(p_Layer, p_Place), p_Field);
     }
 
     /// <summary>
@@ -145,7 +178,7 @@ public partial class LevelModes
                 if (CameraFor(p_Cameras, TeamName(s_Spawn)) is not { } s_View)
                     continue;
 
-                var s_Local = Local(s_View, p_Frame);
+                var s_Local = LevelComposer.ToLocal(ViewTransform(s_View), p_Frame);
                 Set(p_Edits, Ref(p_Layer, s_Camera), ["transform"], new
                 {
                     left = Vector(s_Local.right),
@@ -171,7 +204,7 @@ public partial class LevelModes
                     CameraFor(p_Cameras, s_Team) is not { } s_View)
                     continue;
 
-                View(p_Part, p_World, p_Layer, p_Place, s_Link.SourceFieldId, s_View);
+                PlaceTransform(p_Edits, p_Part, p_World, p_Layer, p_Place, s_Link.SourceFieldId, ViewTransform(s_View));
                 if (m_Seen.Add(s_Camera.InstanceId))
                     Angle(Ref(p_Prefab, s_Camera), s_View);
             }
@@ -236,29 +269,12 @@ public partial class LevelModes
                 Angle(Ref(p_Prefab, s_Camera), s_View);
             }
 
-            View(p_Part, p_World, p_Layer, p_Place, s_Field, s_View);
-        }
-
-        /// <summary>Gives one place of a prefab a view.</summary>
-        /// <param name="p_Field">The field of the prefab for the transform of its camera.</param>
-        void View(DatabasePartitionBase p_Part, SubWorldData p_World, DatabasePartitionBase p_Layer, ReferenceObjectData p_Place,
-            int p_Field, ReadyObject p_View)
-        {
-            var s_Value = LevelComposer.Format(Local(p_View, p_Place.BlueprintTransform));
-            if (Value(p_Edits, p_Part, p_World, p_Field, s_Value, p_Place.InstanceId))
-                return;
-
-            // Jets and some stages of Rush get no view from the sub-world.
-            var s_World = Ref(p_Part, p_World);
-            var s_Input = Id($"{p_Place.InstanceId}/{p_Field}");
-            Input(p_Edits, s_World, s_Input, s_Value);
-            Wire(p_Edits, s_World, Ref(p_World.Descriptor), s_Input, Ref(p_Layer, p_Place), p_Field);
+            PlaceTransform(p_Edits, p_Part, p_World, p_Layer, p_Place, s_Field, ViewTransform(s_View));
         }
 
         void Angle(object p_Camera, ReadyObject p_View) => Set(p_Edits, p_Camera, ["fov"], p_View.Number("fov"));
 
-        static LinearTransform Local(ReadyObject p_View, LinearTransform p_Frame) =>
-            LevelComposer.ToLocal(Map.Place(ViewPlace(p_View), p_View.Y), p_Frame);
+        static LinearTransform ViewTransform(ReadyObject p_View) => Map.Place(ViewPlace(p_View), p_View.Y);
     }
 
     sealed partial class Map
@@ -273,6 +289,26 @@ public partial class LevelModes
             return p_At == null ? Overview() : At(p_At, Overview());
         }
 
+        /// <summary>Gives a camera the angle of the ready-made one of a team, if there is one.</summary>
+        void SetAngle(CameraEntityData p_Camera, string p_Team)
+        {
+            if (CameraFor(Ready, p_Team) is { } s_View)
+                p_Camera.Fov = (float)s_View.Number("fov");
+        }
+
+        /// <summary>Each team sees a flag through a camera of its own, which has the name of the flag for that team.</summary>
+        void FlagAngles(DatabasePartitionBase p_Letter)
+        {
+            var s_Blueprint = (PrefabBlueprint)p_Letter.PrimaryInstance;
+            foreach (var s_Link in s_Blueprint.PropertyConnections)
+            {
+                if (s_Link.TargetFieldId != Id("NameId") || p_Letter.FindInstance(s_Link.Target.InstanceId) is not CameraEntityData s_Camera)
+                    continue;
+
+                SetAngle(s_Camera, s_Link.SourceFieldId == c_FlagNameTeam1 ? "us" : "ru");
+            }
+        }
+
         /// <summary>What has the spawn protection of a flag or base: itself, or else the score rule.</summary>
         ReadyObject? ProtectionFor(ReadyObject? p_Set) =>
             IsProtected(p_Set) ? p_Set : Ready.LastOrDefault(p_Object => p_Object.Type == "score" && IsProtected(p_Object));
@@ -280,12 +316,31 @@ public partial class LevelModes
         static void ProtectSpawns(DatabasePartitionBase p_Part, ReadyObject p_Protection)
         {
             foreach (var s_Spawn in p_Part.Instances.OfType<CharacterSpawnReferenceObjectData>())
+                ProtectSpawn(s_Spawn, p_Protection);
+        }
+
+        static void ProtectSpawn(CharacterSpawnReferenceObjectData p_Spawn, ReadyObject p_Protection)
+        {
+            p_Spawn.SpawnProtectionRadius = (float)p_Protection.Number("enemy");
+            p_Spawn.SpawnProtectionFriendlyKilledCount = (uint)p_Protection.Whole("deaths");
+            p_Spawn.SpawnProtectionFriendlyKilledTime = (float)p_Protection.Number("deathTime");
+            p_Spawn.SpawnProtectionCheckAllTeams = p_Protection.Is("allTeams");
+        }
+
+        /// <summary>Makes the copy of the level's spawner that has the spawn protection of a base.</summary>
+        public void ProtectedRushSpawner(ReadyObject p_Base)
+        {
+            var s_Source = Open(p_Base.Rush!.Spawner!);
+            ProtectSpawns(s_Source, p_Base);
+
+            foreach (var s_Camera in s_Source.Instances.OfType<CameraEntityData>())
             {
-                s_Spawn.SpawnProtectionRadius = (float)p_Protection.Number("enemy");
-                s_Spawn.SpawnProtectionFriendlyKilledCount = (uint)p_Protection.Whole("deaths");
-                s_Spawn.SpawnProtectionFriendlyKilledTime = (float)p_Protection.Number("deathTime");
-                s_Spawn.SpawnProtectionCheckAllTeams = p_Protection.Is("allTeams");
+                if (RushTeam(s_Camera) is { } s_Team)
+                    SetAngle(s_Camera, s_Team);
             }
+
+            var s_Id = AssetIds.Reference(AssetIds.For(p_Base.Id, "stage spawner"));
+            m_Own.Add(NewLevel.Moved(s_Id, $"{m_Blueprint.Name}_spawn_{p_Base.Id}", s_Source));
         }
 
         /// <summary>
@@ -305,10 +360,7 @@ public partial class LevelModes
                 ProtectSpawns(s_Source, s_Protection);
 
             foreach (var s_Camera in s_Source.Instances.OfType<CameraEntityData>())
-            {
-                if (CameraFor(Ready, RushTeam(s_Camera) ?? p_Team) is { } s_View)
-                    s_Camera.Fov = (float)s_View.Number("fov");
-            }
+                SetAngle(s_Camera, RushTeam(s_Camera) ?? p_Team);
 
             var s_Copy = NewLevel.Moved(Key(p_Name + " settings"), $"{m_Blueprint.Name}_spawn_{p_Name.Replace(' ', '_')}", s_Source);
             m_Own.Add(s_Copy);
