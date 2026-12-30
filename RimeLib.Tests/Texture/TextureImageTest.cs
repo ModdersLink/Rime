@@ -68,7 +68,7 @@ namespace RimeLib.Tests.Texture
         [InlineData(136)]
         public void AHeaderKeepsItsSize(int p_Size)
         {
-            var s_Codec = EngineInterfaceRegistry.Create<ITextureCodec>(RimeLib.Frostbite.EngineType.Frostbite2013_2);
+            var s_Codec = new RimeLib.Texture.Frostbite2013_2.TextureCodec();
             var s_Header = new byte[p_Size];
             s_Codec.Encode(Image(TexturePixelFormat.Dxt1, 64, 64, 3), "a/texture").Header.CopyTo(s_Header, 0);
             if (p_Size > 128)
