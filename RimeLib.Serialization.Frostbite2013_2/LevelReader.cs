@@ -91,7 +91,7 @@ public class LevelReader : ILevelSource
         IAudioSystemAsset or ISoundMasterPatchAsset or IMixerSystemAsset or IMixerAsset or IStreamPoolAsset or IVoiceOverSystemAsset or IVoiceOverLogicAsset or IAntProjectAsset => true,
         ISoldierBlueprint or ISoldierWeaponBlueprint or ISoldierWeaponUnlockAsset or IVehicleBlueprint => true,
         IWorldPartInclusion or IMaterialGridData or IMinimap2DTextureAsset => true,
-        IVisualEnvironmentBlueprint => p_Partition.Name.StartsWith("levels/", StringComparison.OrdinalIgnoreCase) && !p_Partition.Name.StartsWith(p_Folder, StringComparison.OrdinalIgnoreCase),
+        IVisualEnvironmentBlueprint => $"/{p_Partition.Name}".Contains("/levels/", StringComparison.OrdinalIgnoreCase) && !p_Partition.Name.StartsWith(p_Folder, StringComparison.OrdinalIgnoreCase),
         // Something to pick a weapon up from.
         _ => p_Partition.Instances.OfType<IWeaponUnlockPickupEntityData>().Any(),
     };

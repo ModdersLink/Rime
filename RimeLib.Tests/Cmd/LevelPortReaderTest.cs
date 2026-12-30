@@ -113,6 +113,17 @@ public class LevelPortReaderTest
     private LevelPort Read(string p_Mode = "TeamDeathmatch", string? p_Setup = null) =>
         new LevelPortReader(m_Source.Mounter, m_Source.Reader, m_Target.Mounter, m_Target.Reader).Read(c_Level, c_Template, p_Mode, p_Setup, TextWriter.Null);
 
+    [Theory]
+    [InlineData("levels/mp/mp_yard/mp_yard", "levels/mp/mp_yard/")]
+    [InlineData("havana/levels/mp/mp_bank", "havana/levels/mp/mp_bank/")]
+    public void KnowsWhereALevelHasItsOwnContent(string p_Level, string p_Folder) => Assert.Equal(p_Folder, LevelPort.LevelFolder(p_Level));
+
+    [Theory]
+    [InlineData("Levels/MP/MP_Yard/MP_Yard", "Levels/MP_Dock/MP_Dock", "Levels/MP_Yard/MP_Yard")]
+    [InlineData("Havana/Levels/MP/MP_Bank", "Levels/MP_Dock/MP_Dock", "Levels/MP_Bank/MP_Bank")]
+    [InlineData("Havana/Levels/MP/MP_Bank", "Levels/MP/MP_Yard/MP_Yard", "Levels/MP/MP_Bank/MP_Bank")]
+    public void PutsTheLevelWhereTheTargetHasItsOwn(string p_Source, string p_Template, string p_Target) => Assert.Equal(p_Target, LevelPort.TargetName(p_Source, p_Template));
+
     [Fact]
     public void ReadsTheLevelsBundlesAndMode()
     {

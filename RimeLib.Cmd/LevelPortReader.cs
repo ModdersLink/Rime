@@ -60,14 +60,13 @@ namespace RimeLib.Cmd
         public LevelPort Read(string p_Source, string p_Template, string p_Mode, string? p_Setup, TextWriter p_Log)
         {
             var s_Port = new LevelPort { Source = p_Source.ToLowerInvariant(), Template = p_Template.ToLowerInvariant() };
-            var s_Folder = Folder(s_Port.Source);
+            var s_Folder = LevelPort.LevelFolder(s_Port.Source);
             var s_Level = m_Source.Open(s_Port.Source);
             var s_Ours = m_Source.Levels.Outline(s_Level) ?? throw new InvalidDataException($"'{s_Port.Source}' is no level.");
             var s_Theirs = m_Target.Levels.Outline(m_Target.Open(s_Port.Template)) ?? throw new InvalidDataException($"'{s_Port.Template}' is no level.");
 
-            // The source keeps its levels in a folder per kind (Levels/MP/), the target does not.
-            var s_Path = s_Ours.Name.Split('/');
-            s_Port.Target = string.Join("/", s_Path.Length > 3 ? s_Path.Where((_, i) => i != 1) : s_Path);
+            // Games keep their levels in different folders (Levels/MP/, Havana/Levels/MP/): it goes where the target has the template.
+            s_Port.Target = LevelPort.TargetName(s_Ours.Name, s_Theirs.Name);
             ReadTemplate(s_Port, s_Theirs);
 
             var s_Worlds = m_Source.Levels.SubWorlds(s_Level);
@@ -118,7 +117,7 @@ namespace RimeLib.Cmd
             if (p_Setup != null && !m_Target.Has(p_Setup))
                 throw new InvalidDataException($"There is no '{p_Setup}' to set {p_Mode} up by.");
 
-            var s_Folder = Folder(p_Port.Source);
+            var s_Folder = LevelPort.LevelFolder(p_Port.Source);
             var s_Worlds = p_Worlds.ToList();
             for (var i = 0; i < s_Worlds.Count; ++i)
             {

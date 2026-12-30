@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -155,11 +156,22 @@ namespace RimeLib.Cmd
             public (string Source, string Template)? Configuration { get; set; }
         }
 
+        /// <summary>The folder of a level's own content: the one it is in where that has its name, otherwise the one beside it.</summary>
+        internal static string LevelFolder(string p_Level) => p_Level.Split('/') is [.., var s_Folder, var s_Name] && s_Folder.Equals(s_Name, StringComparison.OrdinalIgnoreCase)
+            ? p_Level[..(p_Level.LastIndexOf('/') + 1)] : p_Level + "/";
+
+        /// <summary>The name of the converted level: the template's, with the level's own in place of the template's.</summary>
+        internal static string TargetName(string p_Source, string p_Template)
+        {
+            var (s_Ours, s_Theirs) = (p_Source.Split('/')[^1], p_Template.Split('/')[^1]);
+            return string.Join('/', p_Template.Split('/').Select(p_P => p_P.Equals(s_Theirs, StringComparison.OrdinalIgnoreCase) ? s_Ours : p_P));
+        }
+
         /// <summary>The commands that build the level, for a session with both games mounted.</summary>
         /// <param name="p_Output">The folder to write the superbundle under.</param>
         public IEnumerable<Command> Steps(string p_Output)
         {
-            var (s_SourceFolder, s_TargetFolder) = (Folder(Source), Folder(Target));
+            var (s_SourceFolder, s_TargetFolder) = (LevelFolder(Source), Folder(Target));
             var s_Level = Target.ToLowerInvariant();
             var s_Main = "Win32/" + Target;
             var s_Move = $"{s_SourceFolder}={s_TargetFolder}";
