@@ -99,7 +99,9 @@ public class LevelReader : ILevelSource
     public bool IsGames(DatabasePartitionBase p_Partition, string p_Folder) => p_Partition.PrimaryInstance switch
     {
         IAudioSystemAsset or ISoundMasterPatchAsset or IMixerSystemAsset or IMixerAsset or IStreamPoolAsset or IVoiceOverSystemAsset or IVoiceOverLogicAsset or IAntProjectAsset => true,
-        ISoldierBlueprint or ISoldierWeaponBlueprint or ISoldierWeaponUnlockAsset or IVehicleBlueprint => true,
+        ISoldierBlueprint or ISoldierWeaponBlueprint or IVehicleBlueprint => true,
+        // The kits, teams and all there is to unlock.
+        IUnlockAssetBase or ICharacterCustomizationAsset or ITeamAsset => true,
         IWorldPartInclusion or IMaterialGridData or IMinimap2DTextureAsset => true,
         IVisualEnvironmentBlueprint => $"/{p_Partition.Name}".Contains("/levels/", StringComparison.OrdinalIgnoreCase) && !p_Partition.Name.StartsWith(p_Folder, StringComparison.OrdinalIgnoreCase),
         // Something to pick a weapon up from.
