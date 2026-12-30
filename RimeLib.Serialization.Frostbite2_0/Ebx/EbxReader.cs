@@ -117,28 +117,32 @@ public class EbxReader : IDisposable
         var s_Reader = EbxByteOrder.Open(s_Source);
 
         var s_Header = new StreamingPartitionHeader(s_Reader);
+        return (s_Header.PartitionGuid, ReadImportedPartitions(s_Reader, s_Header));
+    }
 
+    private static HashSet<GUID> ReadImportedPartitions(RimeReader p_Reader, StreamingPartitionHeader p_Header)
+    {
         var s_Imports = new HashSet<GUID>();
-        for (var i = 0; i < s_Header.ImportCount; ++i)
-            s_Imports.Add(new ImportEntry(s_Reader).PartitionGuid);
+        for (var i = 0; i < p_Header.ImportCount; ++i)
+            s_Imports.Add(new ImportEntry(p_Reader).PartitionGuid);
 
-        return (s_Header.PartitionGuid, s_Imports);
+        return s_Imports;
     }
 
     public static string? ReadPrimaryTypeName(IObjectVariant p_Variant) => ReadIdentity(p_Variant).PrimaryType;
 
     /// <summary>
-    /// The partition's guid and the type name of its primary instance, without parsing its payload:
-    /// the metadata, then the instance guids until the header's primary one.
+    /// The partition's guid, the type name of its primary instance and the partitions it imports, without parsing its
+    /// payload: the metadata, then the instance guids until the header's primary one.
     /// </summary>
-    public static (GUID Partition, string? PrimaryType) ReadIdentity(IObjectVariant p_Variant)
+    public static (GUID Partition, string? PrimaryType, IReadOnlyCollection<GUID> Imports) ReadIdentity(IObjectVariant p_Variant)
     {
         using var s_Source = p_Variant.GetReader();
 
         var s_Reader = EbxByteOrder.Open(s_Source);
 
         var s_Header = new StreamingPartitionHeader(s_Reader);
-        s_Reader.Seek(s_Header.ImportCount * ImportEntry.SizeOf, SeekOrigin.Current);
+        var s_Imports = ReadImportedPartitions(s_Reader, s_Header);
 
         var s_Strings = s_Reader.ReadBytes((int)s_Header.TypeStringTableSize);
         s_Reader.Seek(s_Header.FieldDescriptorCount * FieldDescriptor.SizeOf, SeekOrigin.Current);
@@ -161,12 +165,12 @@ public class EbxReader : IDisposable
             for (var i = 0; i < s_Entry.ExportCount; ++i)
             {
                 if (new GUID(s_Reader).Equals(s_Header.PrimaryInstanceGuid))
-                    return (s_Header.PartitionGuid, Encoding.UTF8.GetString(s_Strings).TrimEnd('\0').Split('\0').FirstOrDefault(p_S => Frostbite.Utils.HashQuick(p_S) == s_Type.NameHash, ""));
+                    return (s_Header.PartitionGuid, Encoding.UTF8.GetString(s_Strings).TrimEnd('\0').Split('\0').FirstOrDefault(p_S => Frostbite.Utils.HashQuick(p_S) == s_Type.NameHash, ""), s_Imports);
                 s_Reader.Seek(s_Type.Size, SeekOrigin.Current);
             }
         }
 
-        return (s_Header.PartitionGuid, null);
+        return (s_Header.PartitionGuid, null, s_Imports);
     }
 
     public static GUID GetPartitionGuid(IObjectVariant p_Variant)

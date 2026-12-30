@@ -559,7 +559,7 @@ public class AssetPartitions : IAssetPartitions
 
         foreach (var (s_Name, s_Partition) in p_Bundle.GetPartitions().ToList())
         {
-            var (s_Id, s_Type) = EbxReader.ReadIdentity(new MemoryPartition(s_Partition.ReadAll()));
+            var (s_Id, s_Type, _) = EbxReader.ReadIdentity(new MemoryPartition(s_Partition.ReadAll()));
             if (s_Type != nameof(TextureAsset) || !s_InMaterials.Contains(s_Id) || !p_Bundle.GetResources().TryGetValue(s_Name, out var s_Resource) ||
                 s_Resource.GetResourceType() != Content.Frostbite.ResourceType.DxTexture)
                 continue;

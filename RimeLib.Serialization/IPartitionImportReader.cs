@@ -20,9 +20,15 @@ public interface IPartitionImportReader : IEngineInterface
     /// <summary>The type name of the partition's primary instance, read without parsing the partition.</summary>
     string? ReadPrimaryTypeName(IObjectVariant p_Variant);
 
-    /// <summary>The partition's GUID and its primary instance's type name, read without parsing the partition.</summary>
-    (GUID Partition, string? PrimaryType) ReadIdentity(IObjectVariant p_Variant) =>
-        (ReadImports(p_Variant).Partition, ReadPrimaryTypeName(p_Variant));
+    /// <summary>
+    /// The partition's GUID, its primary instance's type name and the distinct GUIDs of the partitions it imports from, read
+    /// without parsing the partition.
+    /// </summary>
+    (GUID Partition, string? PrimaryType, IReadOnlyCollection<GUID> Imports) ReadIdentity(IObjectVariant p_Variant)
+    {
+        var (s_Id, s_Imports) = ReadImports(p_Variant);
+        return (s_Id, ReadPrimaryTypeName(p_Variant), s_Imports);
+    }
 
     /// <summary>
     /// How the game shows the vehicle of a partition to players. Null when the game or the partition does not say it. Unlike
