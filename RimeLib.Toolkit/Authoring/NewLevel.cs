@@ -122,7 +122,8 @@ public static partial class NewLevel
     /// <summary>
     /// Writes the superbundle <c>Win32/Levels/NAME/NAME</c> under the folder: the level's bundle with its own partitions and
     /// terrain, and a bundle of each game mode. The game's content they need is not in it. The terrain's streamed chunks and
-    /// the bundle <c>Win32/Chunks/NAME_menu</c> with the pictures go into <c>Win32/Chunks/NAME</c> under the output folder.
+    /// the bundles <c>Win32/Chunks/NAME_menu</c> with the pictures and <c>Win32/Chunks/NAME_shaders</c> with the edited shaders go
+    /// into <c>Win32/Chunks/NAME</c> under the output folder.
     /// </summary>
     /// <returns><c>Added</c> names the partitions of the project, which nothing in the level refers to.</returns>
     public static (NewLevelReport Report, IReadOnlyDictionary<string, IReadOnlyList<string>> Prefabs, IReadOnlyList<string> Added) WriteParts(IEngineMounter p_Mounter, NewLevelRequest p_Request,
@@ -184,6 +185,8 @@ public static partial class NewLevel
         AddTerrain(s_Main, s_ChunkSb, p_Mounter, s_New, s_Parts, s_Spacing, p_Request, p_Log);
         if (p_Request.Images is { Length: > 0 })
             LevelBundle.AddMenuBundle(s_ChunkSb, p_Mounter, p_Request.Images, s_ChunkSuperbundle);
+        if (p_Request.Shaders is { Length: > 0 })
+            LevelBundle.AddShaderBundle(s_ChunkSb, p_Mounter, p_Request.Shaders, s_ChunkSuperbundle);
 
         var s_Border = BorderPicture.Create(EngineInterfaceRegistry.Create<IAssetPartitions>(s_Engine), new BorderRequest(
             AssetIds.For(s_Id, "border"), s_Parts.Folder + "/Border", LevelModeSetup.Border(p_Request.Width, p_Request.Length), [0, 0], s_Parts.MinimapSize));

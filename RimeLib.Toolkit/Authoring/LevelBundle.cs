@@ -4,6 +4,7 @@ using RimeLib.Content.Building;
 using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
 using RimeLib.Serialization;
+using RimeLib.Shader;
 using RimeLib.Toolkit.Building;
 
 namespace RimeLib.Toolkit.Authoring;
@@ -23,6 +24,9 @@ public abstract class LevelContent
 
     /// <summary>Pictures of new weapons for the deployment screen, in the bundle <c>&lt;superbundle&gt;_menu</c>.</summary>
     public MenuImage[]? Images { get; set; }
+
+    /// <summary>Databases of edited surfaces, as <c>generate_surface</c> makes them, in the bundle <c>&lt;superbundle&gt;_shaders</c>.</summary>
+    public byte[][]? Shaders { get; set; }
 
     public LevelWorldRequest? World { get; set; }
 
@@ -51,6 +55,7 @@ public sealed record LevelBundleReport
     public int Partitions { get; init; }
     public int Bundles { get; init; }
     public int Images { get; init; }
+    public int Shaders { get; init; }
     public int HeightTiles { get; init; }
     public double Spacing { get; init; }
     public int Chunks { get; init; }
@@ -60,11 +65,11 @@ public sealed record LevelBundleReport
 }
 
 /// <summary>
-/// Builds a level's non-CAS superbundle: JSON partitions, finished bundles and the world of placed objects in the bundle named as the
-/// superbundle, what needs a game mode in <c>&lt;superbundle&gt;_mode</c>, the menu pictures in their own bundle, and optionally the
-/// terrain. The stock tree is decoded once, the project's strokes change its heights, masks and materials, and the tree is encoded
-/// again with new chunks, which the engine fetches by id as it does the stock ones. A tree in the game's catalog keeps the stock
-/// chunks of the ground that no stroke changes.
+/// Builds a level's superbundle: JSON partitions, finished bundles and the world of placed objects in the bundle named as the
+/// superbundle, what needs a game mode in <c>&lt;superbundle&gt;_mode</c>, the menu pictures and the edited shaders in their own
+/// bundles, and optionally the terrain. The stock tree is decoded once, the project's strokes change its heights, masks and
+/// materials, and the tree is encoded again with new chunks, which the engine fetches by id as it does the stock ones. A tree in
+/// the game's catalog keeps the stock chunks of the ground that no stroke changes.
 /// </summary>
 /// <remarks>
 /// The tree goes in its own bundle, <c>&lt;superbundle&gt;_terrain</c>, under the stock name. The engine keeps the
@@ -132,8 +137,14 @@ public static class LevelBundle
             s_Report = s_Report with { Images = p_Request.Images.Length };
         }
 
-        if (s_Terrain == null && s_Report.Partitions == 0 && s_Report.Bundles == 0 && s_Report.Images == 0)
-            throw new BuildException(BuildError.InvalidInput, "There are no terrain edits, placed objects or partitions to build.", Field: "terrain");
+        if (p_Request.Shaders is { Length: > 0 })
+        {
+            AddShaderBundle(s_Sb, p_Mounter, p_Request.Shaders, p_Request.Superbundle);
+            s_Report = s_Report with { Shaders = p_Request.Shaders.Length };
+        }
+
+        if (s_Terrain == null && s_Report.Partitions == 0 && s_Report.Bundles == 0 && s_Report.Images == 0 && s_Report.Shaders == 0)
+            throw new BuildException(BuildError.InvalidInput, "There are no terrain edits, placed objects, shaders or partitions to build.", Field: "terrain");
 
         if (s_Terrain != null)
             s_Report = BuildTerrain(s_Sb, p_Mounter, p_Request.Superbundle, s_Terrain, s_Report);
@@ -193,6 +204,33 @@ public static class LevelBundle
             {
                 throw new BuildException(BuildError.InvalidInput, $"{s_Image.Label ?? s_Image.File} cannot be used: {s_Error.Message}", Field: "images");
             }
+        }
+
+        p_Sb.WithBundle(s_Bundle.Build());
+    }
+
+    /// <summary>
+    /// The databases of edited surfaces. They need a bundle of their own that loads after the level, because the game takes a
+    /// surface from the last bundle that has it.
+    /// </summary>
+    internal static void AddShaderBundle(SuperbundleBuilder p_Sb, IEngineMounter p_Mounter, byte[][] p_Shaders, string p_Superbundle)
+    {
+        var s_Databases = EngineInterfaceRegistry.Create<IShaderDatabaseBuilder>(p_Mounter.GetEngineType());
+        var s_Name = p_Superbundle + "_shaders";
+        var s_Bundle = BundleBuilder.Create(s_Name);
+
+        foreach (var (s_Index, s_Data) in p_Shaders.Index())
+        {
+            try
+            {
+                s_Databases.GetShaderKeys(new MemoryObject(s_Data));
+            }
+            catch (Exception s_Error)
+            {
+                throw new BuildException(BuildError.InvalidInput, $"The edited shader {s_Index + 1} cannot be read: {s_Error.Message}", Field: "shaders");
+            }
+
+            s_Bundle.WithResource(new ResourceData($"{s_Name.ToLowerInvariant()}/{s_Index}/shaderdb", ResourceType.IShaderDatabase, s_Data, new byte[16]));
         }
 
         p_Sb.WithBundle(s_Bundle.Build());
