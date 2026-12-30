@@ -34,6 +34,8 @@ public partial class LevelModes
                 if (s_Base.OpponentArea != null)
                     p_Group.Protect(s_Base, s_Base.OpponentArea, null);
             }
+
+            p_Group.Connections();
         });
 
         return s_Map.Own;
@@ -72,6 +74,33 @@ public partial class LevelModes
                 case "lamp":
                     Lamp(p_Map, s_Object);
                     break;
+                case "trigger":
+                    p_Map.Trigger(s_Object);
+                    break;
+                case "damage":
+                    p_Map.Damage(s_Object);
+                    break;
+                case "switch":
+                    p_Map.Switch(s_Object);
+                    break;
+                case "door":
+                    p_Map.Door(s_Object);
+                    break;
+                case "camera":
+                    p_Map.Camera(s_Object);
+                    break;
+                case "target":
+                    p_Map.Target(s_Object);
+                    break;
+                case "explosive":
+                    p_Map.Explosive(s_Object);
+                    break;
+                case "pickup":
+                    p_Map.Pickup(s_Object);
+                    break;
+                case "zone":
+                    p_Map.Zone(s_Object);
+                    break;
             }
         }
     }
@@ -108,6 +137,17 @@ public partial class LevelModes
             var s_Flag = p_Group.CustomFlag(s_Letter, p_Object);
             FlagSettings(p_Group, s_Flag, s_Letter, s_Value, (float)p_Object.Number("radius"));
             Vehicles(p_Group, p_Object.Id, s_Flag);
+            p_Group.OutputOf(p_Object, "taken", s_Flag, "OnCaptured");
+            p_Group.OutputOf(p_Object, "lost", s_Flag, "OnLost");
+
+            if (p_Map.HasInput(p_Object))
+            {
+                var s_Enabled = p_Group.Add("enabled", new SyncedBoolEntityData { In = true });
+                p_Group.ActionOf(p_Object, "on", s_Enabled, "SetTrue");
+                p_Group.ActionOf(p_Object, "off", s_Enabled, "SetFalse");
+                p_Group.Feed(s_Enabled, Id("Out"), s_Flag, Id("Enabled"));
+            }
+
             p_Group.Set(s_Flag, Id("InitialOwnerTeam"), (int)Team(p_Object));
 
             if (p_Object.Text("shape") == "corners" && p_Object.Points is { Length: >= 3 } s_Corners)
@@ -159,7 +199,12 @@ public partial class LevelModes
             s_Vehicle.SpawnProtectionRadius = (float)p_Object.Number("enemy");
         }
 
-        return p_Map.Add(p_Object.Id, s_Vehicle);
+        var s_Spawner = p_Map.Add(p_Object.Id, s_Vehicle);
+        p_Map.OutputOf(p_Object, "entered", s_Spawner, "OnPlayerEnter");
+        p_Map.ActionOf(p_Object, "spawn", s_Spawner, "Spawn");
+        p_Map.EnableActions(p_Object, s_Spawner);
+
+        return s_Spawner;
     }
 
     /// <summary>The vehicles and guns of a flag or base.</summary>
@@ -175,19 +220,26 @@ public partial class LevelModes
 
     static void Sound(Map p_Map, ReadyObject p_Object)
     {
-        p_Map.Add(p_Object.Id, new SoundEntityData
+        var s_Sound = p_Map.Add(p_Object.Id, new SoundEntityData
         {
             Transform = p_Map.At(p_Object.Place), PlayOnCreation = p_Object.Is("auto"), Sound = p_Map.AssetOf<SoundAsset>(p_Object),
         });
+
+        if (p_Map.HasInput(p_Object))
+            p_Map.Sync(p_Object, p_Object.Is("auto"), "start", "stop", s_Sound, "Start", "Stop");
     }
 
     static void Fire(Map p_Map, ReadyObject p_Object)
     {
         var s_Transform = p_Map.At(p_Object.Place);
-        p_Map.Add(p_Object.Id, new EffectReferenceObjectData
+        var s_Effect = p_Map.Add(p_Object.Id, new EffectReferenceObjectData
         {
             BlueprintTransform = s_Transform, AutoStart = p_Object.Is("auto"), Blueprint = p_Map.AssetOf<Blueprint>(p_Object),
         });
+
+        var s_State = p_Map.HasInput(p_Object)
+            ? p_Map.Sync(p_Object, p_Object.Is("auto"), "start", "stop", s_Effect, "Start", "Stop")
+            : null;
 
         // Smoke and sand do not burn.
         if (!p_Object.Is("hurts") || p_Object.Text("effect") is not ("fire" or "area"))
@@ -202,6 +254,13 @@ public partial class LevelModes
             Transform = s_Transform, HalfExtents = new Vec3 { x = 2, y = 2, z = 2 },
         });
         p_Map.Link(s_Damage, Id("Geometry"), s_Box);
+        p_Map.StartDamage(p_Object, s_Damage, 2, p_Object.Is("auto"));
+
+        if (s_State != null)
+        {
+            p_Map.Connect(new Output(s_State, Id("OnTrue")), s_Damage, Id("Enable"));
+            p_Map.Connect(new Output(s_State, Id("OnFalse")), s_Damage, Id("Disable"));
+        }
     }
 
     static void Lamp(Map p_Map, ReadyObject p_Object)
@@ -224,7 +283,10 @@ public partial class LevelModes
         s_Light.Radius = (float)p_Object.Number("radius");
         s_Light.Visible = p_Object.Is("enabled");
         s_Light.SpecularEnable = true;
-        p_Map.Add(p_Object.Id, s_Light);
+
+        var s_Lamp = p_Map.Add(p_Object.Id, s_Light);
+        if (p_Map.HasInput(p_Object))
+            p_Map.Sync(p_Object, p_Object.Is("enabled"), "on", "off", s_Lamp, "Enable", "Disable");
     }
 
     /// <summary>The last border for a combat area. One for a team also counts for an area of all teams.</summary>
@@ -362,6 +424,9 @@ public partial class LevelModes
         {
             // The letter prefab refers to one common pole. Changing the pole itself would change the flags of the game.
             var s_Pole = m_Open(c_Components + "capturepointprefabflagpole");
+            if (ProtectionFor(p_Object) is { } s_Protection)
+                ProtectSpawns(s_Pole, s_Protection);
+
             var s_Capture = s_Pole.Instances.OfType<CapturePointEntityData>().Single();
             s_Capture.TimeToGetControl = p_Object.Whole("take");
             s_Capture.TimeToLoseControl = p_Object.Whole("lose");
@@ -381,10 +446,27 @@ public partial class LevelModes
                 s_Reference.Blueprint = new CtrRef<Blueprint>(s_Copy.PartitionGuid, s_Copy.PrimaryInstance.InstanceId);
 
                 s_Original = s_Outer;
+                if (s_Key == "letter")
+                    PassLost(s_Outer, s_Reference);
+
                 s_Copy = Copied(s_Key, s_Outer);
             }
 
             return Reference("flag", s_Copy, At(m_Origin));
+        }
+
+        /// <summary>Some letter prefabs pass on when the flag is taken, but not when it is lost.</summary>
+        static void PassLost(DatabasePartitionBase p_Letter, ReferenceObjectData p_Flag)
+        {
+            var s_Interface = p_Letter.Instances.OfType<InterfaceDescriptorData>().Single();
+            if (s_Interface.OutputEvents.Any(p_Event => p_Event.Id == Id("OnLost")))
+                return;
+
+            var s_Source = new CtrRef<DataContainer>(p_Letter.PartitionGuid, p_Flag.InstanceId);
+            var s_Self = new CtrRef<DataContainer>(p_Letter.PartitionGuid, s_Interface.InstanceId);
+
+            s_Interface.OutputEvents.Add(new DynamicEvent { Id = Id("OnLost") });
+            ((PrefabBlueprint)p_Letter.PrimaryInstance).EventConnections.Add(Event(new Output(s_Source, Id("OnLost")), s_Self, Id("OnLost")));
         }
 
         DatabasePartitionBase Copied(string p_Key, DatabasePartitionBase p_Prefab)

@@ -19,6 +19,9 @@ public sealed class ReadyObject
 
     public required string[] Modes { get; init; }
 
+    /// <summary>The connections from it to other objects.</summary>
+    public ReadyLink[] Links { get; init; } = [];
+
     /// <summary>For a flag on a level of the game, how many flags the open mode has without the ready-made ones.</summary>
     [JsonIgnore]
     public int StockFlags { get; set; }
@@ -60,6 +63,9 @@ public sealed class ReadyObject
     public int Whole(string p_Key) => (int)System.Math.Round(Number(p_Key));
 }
 
+/// <summary>A connection to another object, its id. The delay is in seconds.</summary>
+public sealed record ReadyLink(string Output, string Target, string Action, double Delay);
+
 /// <summary>A corner on the map.</summary>
 public sealed record ReadyPoint(double X, double Z);
 
@@ -83,7 +89,7 @@ public sealed class LevelWorldRequest
     /// <summary>The sides of the minimap in meters.</summary>
     public double Size { get; init; }
 
-    /// <summary>The borders and score rules for a level of the game, of all its modes.</summary>
+    /// <summary>The borders, score rules and deployment cameras for a level of the game, of all its modes.</summary>
     public ReadyObject[]? Rules { get; init; }
 
     /// <summary>For a level of the game, those that are in all its modes. A new map gives each to its modes.</summary>

@@ -26,7 +26,13 @@ public partial class LevelModes
             var s_Borders = s_Objects.Where(p_Object => p_Object.Type == "border").ToList();
             Height(s_List, p_Level, s_Borders);
             foreach (var s_Score in s_Objects.Where(p_Object => p_Object.Type == "score"))
+            {
                 Kills(s_List, s_Mode, s_Score, p_Open);
+
+                // The flags of the map use this prefab of the game. The ready-made ones have a copy.
+                if (IsProtected(s_Score) && s_Mode.StartsWith("Conquest", StringComparison.Ordinal))
+                    OwnSpawnProtection(s_List, s_Score, p_Open(c_Components + "capturepointprefabflagpole"));
+            }
 
             var s_Logic = IsRush(s_Mode) ? c_Components + "base_rush"
                 : IsDeathmatch(s_Mode) || s_Mode == "GunMaster0" ? "gameplay/gamemodes/deathmatch"
@@ -86,6 +92,9 @@ public partial class LevelModes
             foreach (var s_Base in s_Bases)
                 s_Base.InRush = IsRush(s_Mode);
 
+            var s_Cameras = s_Rules.Where(p_Object => IsDeploymentCamera(p_Object) && p_Object.Modes.Contains(s_Mode)).ToList();
+            var s_Views = new DeploymentViews(s_List, s_Mode, s_Cameras, Part);
+            var s_Protected = new HashSet<GUID>();
             var s_Worlds = new List<DatabasePartitionBase>();
             AddSubWorlds(s_Level, s_Mode, s_Worlds, Read);
             foreach (var s_World in s_Worlds)
@@ -93,6 +102,12 @@ public partial class LevelModes
                 var s_Data = (SubWorldData)s_World.PrimaryInstance;
                 if (s_Score != null)
                     Tickets(s_List, s_Mode, s_Score, s_World, s_Data, Read);
+
+                if (IsProtected(s_Score))
+                    SpawnProtection(s_List, s_Score, s_World, Part, s_Protected);
+
+                if (s_Cameras.Count > 0)
+                    s_Views.Apply(s_World, s_Data);
 
                 if (s_Flags.Count > 0)
                     CountFlags(s_List, s_World, s_Data, s_Flags);
@@ -114,13 +129,16 @@ public partial class LevelModes
 
     static bool IsSquad(string p_Mode) => p_Mode.StartsWith("Squad", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Finds the sub-worlds that a level loads only in some game modes, this one among them.</summary>
+    /// <summary>
+    /// Finds the sub-worlds that a level loads only in some game modes, this one among them. A level can also name some that
+    /// the game does not have on PC.
+    /// </summary>
     static void AddSubWorlds(DatabasePartitionBase p_World, string p_Mode, List<DatabasePartitionBase> p_Worlds,
         Func<string, DatabasePartitionBase> p_Read)
     {
         foreach (var s_Reference in p_World.Instances.OfType<SubWorldReferenceObjectData>())
         {
-            if (s_Reference.InclusionSettings.IsNull() ||
+            if (!s_Reference.IsWin32SubLevel || s_Reference.InclusionSettings.IsNull() ||
                 p_World.FindInstance(s_Reference.InclusionSettings.InstanceId) is not SubWorldInclusionSettings s_Settings)
                 continue;
 
@@ -181,13 +199,13 @@ public partial class LevelModes
     {
         if (p_Mode.Contains("Conquest", StringComparison.OrdinalIgnoreCase))
         {
-            Value(p_Edits, p_World, p_Data, c_TicketsTeam1, p_Score.Whole("us"));
-            Value(p_Edits, p_World, p_Data, c_TicketsTeam2, p_Score.Whole("ru"));
+            Value(p_Edits, p_World, p_Data, c_TicketsTeam1, "Int32 " + p_Score.Whole("us"));
+            Value(p_Edits, p_World, p_Data, c_TicketsTeam2, "Int32 " + p_Score.Whole("ru"));
         }
         else if (IsRush(p_Mode))
         {
             var s_Lives = p_Score.Whole(IsSquad(p_Mode) ? "lives2" : "lives");
-            if (Value(p_Edits, p_World, p_Data, c_TicketsAttackers, s_Lives))
+            if (Value(p_Edits, p_World, p_Data, c_TicketsAttackers, "Int32 " + s_Lives))
                 return;
 
             // Some maps of the game, such as Grand Bazaar, have a prefab for Rush without that field.
@@ -208,35 +226,45 @@ public partial class LevelModes
         foreach (var s_Flag in p_Flags)
             s_Flag.StockFlags += s_Count;
 
-        Value(p_Edits, p_World, p_Data, s_Field, AreaValue(s_Count + p_Flags.Count));
+        Value(p_Edits, p_World, p_Data, s_Field, "Int32 " + AreaValue(s_Count + p_Flags.Count));
     }
 
     /// <summary>Gives a field of the mode's prefabs a value.</summary>
+    /// <param name="p_Instance">The place of the only prefab that gets it, or null for all of them.</param>
     /// <returns>Whether the sub-world sets that field.</returns>
-    static bool Value(List<object> p_Edits, DatabasePartitionBase p_World, SubWorldData p_Data, int p_Field, int p_Value)
+    static bool Value(List<object> p_Edits, DatabasePartitionBase p_World, SubWorldData p_Data, int p_Field,
+        string p_Value, DataContainerId? p_Instance = null)
     {
         var s_Target = Ref(p_World, p_Data);
+        var s_Input = p_Instance == null ? p_Field : Id($"{p_Instance}/{p_Field}");
         var s_Added = false;
         for (var i = 0; i < p_Data.PropertyConnections.Count; i++)
         {
-            if (p_Data.PropertyConnections[i].TargetFieldId != p_Field)
+            var s_Wire = p_Data.PropertyConnections[i];
+            if (s_Wire.TargetFieldId != p_Field || p_Instance != null && !s_Wire.Target.InstanceId.Equals(p_Instance))
                 continue;
 
             // Some levels give both teams one field. Give each side a field of its own.
-            Set(p_Edits, s_Target, ["propertyConnections", i + 1, "sourceFieldId"], p_Field);
+            Set(p_Edits, s_Target, ["propertyConnections", i + 1, "sourceFieldId"], s_Input);
             if (s_Added)
                 continue;
 
             s_Added = true;
-            Add(p_Edits, s_Target, ["descriptor", "fields"], "DataField", new
-            {
-                id = new { value = p_Field },
-                value = new { value = "Int32 " + p_Value },
-                accessType = new { value = (int)FieldAccessType.FieldAccessType_Target },
-            });
+            Input(p_Edits, s_Target, s_Input, p_Value);
         }
 
         return s_Added;
+    }
+
+    /// <summary>Gives a sub-world or prefab a field with a value.</summary>
+    static void Input(List<object> p_Edits, object p_Target, int p_Input, string p_Value)
+    {
+        Add(p_Edits, p_Target, ["descriptor", "fields"], "DataField", new
+        {
+            id = new { value = p_Input },
+            value = new { value = p_Value },
+            accessType = new { value = (int)FieldAccessType.FieldAccessType_Target },
+        });
     }
 
     static bool Matches(ReadyObject p_Object, CombatAreaTriggerEntityData p_Area) =>

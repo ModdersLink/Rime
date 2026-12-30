@@ -182,7 +182,7 @@ public class NewLevel : INewLevel
     }
 
     /// <summary>The partition with more instances and without those its primary instance no longer leads to.</summary>
-    static DatabasePartitionBase Reached(DatabasePartitionBase p_Partition, IEnumerable<DataContainerBase> p_Added)
+    internal static DatabasePartitionBase Reached(DatabasePartitionBase p_Partition, IEnumerable<DataContainerBase> p_Added)
     {
         var s_Instances = p_Partition.Instances.Concat(p_Added).ToDictionary(p_I => p_I.InstanceId);
         var s_Kept = new List<DataContainerBase>();

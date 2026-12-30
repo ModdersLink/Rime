@@ -37,9 +37,9 @@ public partial class LevelModes : ILevelModes
     {
         ["ConquestLarge0"] = ((p_Width, p_Length) => LevelModeSetup.WithFlags(p_Width, p_Length, 5, 300), (p_Map, p_Setup) => Conquest(p_Map, p_Setup, "conquestteamslarge")),
         ["ConquestSmall0"] = ((p_Width, p_Length) => LevelModeSetup.WithFlags(p_Width, p_Length, 3, 250), (p_Map, p_Setup) => Conquest(p_Map, p_Setup, "conquestteamssmall")),
-        ["TeamDeathMatch0"] = (LevelModeSetup.WithZones, (p_Map, p_Setup) => Deathmatch(p_Map, p_Setup, "full_teamdeathmatch", -953859148, s_TwoTeams)),
-        ["GunMaster0"] = (LevelModeSetup.WithZones, (p_Map, p_Setup) => Deathmatch(p_Map, p_Setup, "full_gunmaster", -953859148, s_TwoTeams)),
-        ["SquadDeathMatch0"] = (LevelModeSetup.WithZones, (p_Map, p_Setup) => Deathmatch(p_Map, p_Setup, "full_squaddeathmatch_novehicles", 2102295583,
+        ["TeamDeathMatch0"] = (LevelModeSetup.WithZones, (p_Map, p_Setup) => Deathmatch(p_Map, p_Setup, "full_teamdeathmatch", c_TeamDeathmatchView, s_TwoTeams)),
+        ["GunMaster0"] = (LevelModeSetup.WithZones, (p_Map, p_Setup) => Deathmatch(p_Map, p_Setup, "full_gunmaster", c_TeamDeathmatchView, s_TwoTeams)),
+        ["SquadDeathMatch0"] = (LevelModeSetup.WithZones, (p_Map, p_Setup) => Deathmatch(p_Map, p_Setup, "full_squaddeathmatch_novehicles", c_SquadDeathmatchView,
             [(-784098885, -1404628591), (-627497996, -890967278), (-280716104, 465180179), (-1268468718, 1475647380)])),
         ["RushLarge0"] = ((p_Width, p_Length) => LevelModeSetup.WithStages(p_Width, p_Length, 4, 75), (p_Map, p_Setup) => Rush(p_Map, p_Setup, false)),
         ["SquadRush0"] = ((p_Width, p_Length) => LevelModeSetup.WithStages(p_Width, p_Length, 2, 20), (p_Map, p_Setup) => Rush(p_Map, p_Setup, true)),
@@ -60,6 +60,7 @@ public partial class LevelModes : ILevelModes
         var s_Map = new Map(p_Map, p_World, p_Mode, p_Ground, p_AreaPicture, p_Open) { Ready = p_ReadyObjects ?? [] };
         s_Mode.Build(s_Map, s_Setup);
         PlaceObjects(s_Map);
+        s_Map.Connections();
 
         return s_Map.Finish();
     }
@@ -102,8 +103,9 @@ public partial class LevelModes : ILevelModes
     {
         p_Map.Group(p_Name, p_At, p_Group =>
         {
-            var s_Base = p_Group.Prefab("base", c_Components + (p_US ? "capturepointprefab_hq_us_xp" : "capturepointprefab_hq_ru_xp"));
-            p_Group.Set(s_Base, -1904173158, Map.Overview());
+            var s_Side = p_US ? "us" : "ru";
+            var s_Base = p_Group.SpawnPrefab("base", $"{c_Components}capturepointprefab_hq_{s_Side}_xp", s_Side, p_Object);
+            p_Group.Set(s_Base, c_BaseView, p_Group.Deployment(s_Side));
 
             if (p_Object != null)
             {
@@ -129,11 +131,11 @@ public partial class LevelModes : ILevelModes
         const int c_FlagNameTeam1 = -1917953749;
         const int c_FlagNameTeam2 = -1917953752;
 
-        // By flag, the cameras through which each team sees it on the spawn screen.
+        // By flag, the cameras through which RU and US see it on the spawn screen.
         int[][] s_Cameras =
         [
             [-859046986, -1620870938], [418496624, -964378725], [-264291758, 1771456954], [1603853985, -1582430560],
-            [-820471404, -1904173158], [-820471404, -1904173158], [-820471404, -1904173158],
+            [-820471404, c_BaseView], [-820471404, c_BaseView], [-820471404, c_BaseView],
         ];
 
         p_Group.Set(p_Flag, Id("AreaValue"), p_Value);
@@ -141,18 +143,18 @@ public partial class LevelModes : ILevelModes
         p_Group.Set(p_Flag, Id("LocationTextSid"), p_Letter.ToString());
         p_Group.Set(p_Flag, c_FlagNameTeam1, $"ID_H_US_{p_Letter}");
         p_Group.Set(p_Flag, c_FlagNameTeam2, $"ID_H_RU_{p_Letter}");
-        foreach (var s_Camera in s_Cameras[p_Letter - 'A'])
-            p_Group.Set(p_Flag, s_Camera, Map.Overview());
+        p_Group.Set(p_Flag, s_Cameras[p_Letter - 'A'][0], p_Group.Deployment("ru"));
+        p_Group.Set(p_Flag, s_Cameras[p_Letter - 'A'][1], p_Group.Deployment("us"));
     }
 
     /// <param name="p_Teams">By team, the field of its first spawn and the link to all of them.</param>
     static void Deathmatch(Map p_Map, LevelModeSetup p_Setup, string p_Prefab, int p_Camera, (int Spawn, int Spawns)[] p_Teams)
     {
         var s_Zones = p_Setup.Zones;
-        var s_Logic = p_Map.Prefab("logic", c_Setups + p_Prefab);
+        var s_Logic = p_Map.SpawnPrefab("logic", c_Setups + p_Prefab, c_BothTeams);
         p_Map.HasSpawnLinks = true;
         p_Map.Area("area", p_Setup.Area, s_Logic, s_CombatArea);
-        p_Map.Set(s_Logic, p_Camera, p_Map.At([0, 0, 0], Map.Overview()));
+        p_Map.Set(s_Logic, p_Camera, p_Map.Deployment(c_BothTeams, [0, 0, 0]));
 
         for (var i = 0; i < p_Teams.Length; i++)
             p_Map.Set(s_Logic, p_Teams[i].Spawn, p_Map.At(s_Zones[i].Spawns[0]));
@@ -236,19 +238,20 @@ public partial class LevelModes : ILevelModes
 
     static void RushSpawner(Map p_Map, CtrRef<DataContainer> p_Logic, string p_Name, double[][] p_Spawns, int p_IsActive, int p_Active, int p_Links)
     {
-        var s_Spawner = p_Map.Prefab(p_Name, c_Setups + "rush_mainspawner_for_v3_prefab", p_Spawns[0]);
+        var s_Bases = p_Map.Ready.Where(p_Object => p_Object.Type == "base" && ActiveField(p_Object) == p_IsActive).ToList();
+        var s_Spawner = p_Map.SpawnPrefab(p_Name, c_Setups + "rush_mainspawner_for_v3_prefab", c_BothTeams, s_Bases.Find(IsProtected), p_Spawns[0]);
         var s_Active = p_Map.Add(p_Name + " active", new SyncedBoolEntityData());
         p_Map.Feed(p_Logic, p_IsActive, s_Active, Id("In"));
         p_Map.Feed(s_Active, Id("Out"), s_Spawner, p_Active);
 
-        foreach (var s_Camera in new[] { 505337988, -1444155747 })
-            p_Map.Set(s_Spawner, s_Camera, Map.Overview());
+        p_Map.Set(s_Spawner, c_DefenderView, p_Map.Deployment("ru", p_Spawns[0]));
+        p_Map.Set(s_Spawner, c_AttackerView, p_Map.Deployment("us", p_Spawns[0]));
         foreach (var s_Marker in new[] { 1044685312, 1850230188 })
             p_Map.Set(s_Spawner, s_Marker, Map.Place([0, 0, 0], 2));
 
         p_Map.Spawns(p_Name + " spawn", p_Spawns, [(s_Spawner, p_Links)]);
 
-        foreach (var s_Base in p_Map.Ready.Where(p_Object => p_Object.Type == "base" && ActiveField(p_Object) == p_IsActive))
+        foreach (var s_Base in s_Bases)
         {
             p_Map.Spawns(s_Base.Id, p_Map.SpawnPlaces(s_Base.Id), [(s_Spawner, p_Links)], Team(s_Base));
             Vehicles(p_Map, s_Base.Id, s_Spawner);
@@ -312,6 +315,7 @@ public partial class LevelModes : ILevelModes
         {
             var s_Group = new Map(this, p_Name, p_At);
             p_Fill(s_Group);
+            Expose(s_Group, p_Name);
 
             s_Group.m_Blueprint.Descriptor = new CtrRef<InterfaceDescriptorData>(s_Group.m_Partition, s_Group.m_Interface.InstanceId);
             s_Group.m_Blueprint.Objects.AddRange(s_Group.m_Added.Keys.Select(p_Id => new CtrRef<GameObjectData>(s_Group.m_Objects, p_Id)));
