@@ -13,7 +13,7 @@ public class DatabasePartition : DatabasePartitionBase
 {
     public GUID PrimaryInstanceGuid { get; set; } = GUID.Empty;
 
-    /// <summary>The layouts of the partition's file that differ from those in <see cref="EbxLayoutLibrary"/>.</summary>
+    /// <summary>The layouts of the partition's file; none for a partition that wasn't read from one.</summary>
     [JsonIgnore]
     internal IReadOnlyDictionary<string, EbxTypeLayout> OwnLayouts { get; set; } = FrozenDictionary<string, EbxTypeLayout>.Empty;
 
