@@ -282,6 +282,7 @@ public static partial class NewLevel
             Template = s_Visual.FirstVariant,
             TemplateName = s_Template,
             LevelOffset = (int)System.Math.Round(System.Math.Log2(p_Parts.TerrainSize / s_TemplateSize)),
+            TerrainSize = p_Parts.TerrainSize,
             EveryNearDraw = true,
         }, p_Log) ?? throw new BuildException(BuildError.Unsupported, $"The visuals of the terrain '{s_Template}' cannot be used.");
 

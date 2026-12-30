@@ -58,6 +58,15 @@ public class TemplateVisualTerrain : ITemplateVisualTerrain
         foreach (var s_Method in s_Visual.TerrainLayerCombinationDraws.SelectMany(p_D => p_D.Surface3dDrawMethods))
             s_Method.Level = (byte)System.Math.Max(s_Method.Level + p_Request.LevelOffset, 0);
 
+        if (p_Request.TerrainSize > 0)
+        {
+            // The game has 12 levels of ground texture and looks one level below the finest that it draws.
+            const int c_TileSamplesPerSide = 256;
+            const int c_FinestDrawnLevel = 10;
+            var s_SamplesPerMeterMax = (float)(c_TileSamplesPerSide << c_FinestDrawnLevel) / p_Request.TerrainSize;
+            s_Visual.TextureSamplesPerMeterMax = MathF.Min(s_Visual.TextureSamplesPerMeterMax, s_SamplesPerMeterMax);
+        }
+
         if (p_Request.EveryNearDraw)
             AddNearDraws(s_Visual);
 

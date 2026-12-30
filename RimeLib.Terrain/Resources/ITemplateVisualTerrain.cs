@@ -28,6 +28,9 @@ public sealed class TemplateVisualTerrainRequest
     /// </summary>
     public int LevelOffset { get; init; }
 
+    /// <summary>Metres of a side of the ground, which limit its texture density, or zero to keep the density of the template.</summary>
+    public int TerrainSize { get; init; }
+
     /// <summary>
     /// Whether the near ground is drawn for every set of layers, for a terrain that an author paints. The level then has to
     /// hold the shaders that the game does not have.
