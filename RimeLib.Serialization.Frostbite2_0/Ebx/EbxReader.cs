@@ -263,7 +263,7 @@ public class EbxReader : IDisposable
                     s_Property.SetValue(p_Object, GetEnumForValue(m_Reader.ReadInt32(), m_TypeDescriptors[s_Field.FieldType], s_Property.PropertyType, false));
                     break;
                 default:
-                    s_Property.SetValue(p_Object, PlatformScalableFromScalar(ParseSimpleType(m_Reader, s_Field.Flags.Type), s_Property.PropertyType));
+                    s_Property.SetValue(p_Object, PlatformScalableFromScalar(ParseSimpleType(m_Reader, s_Field.Flags.Type, p_Object, s_Property.Name), s_Property.PropertyType));
                     break;
             }
         }
@@ -332,7 +332,7 @@ public class EbxReader : IDisposable
 
                 for (var j = 0; j < s_ArrayEntry.ElementCount; ++j)
                 {
-                    s_List!.Add(ParseSimpleType(m_Reader, s_ArrayElementFieldDescriptor.Flags.Type));
+                    s_List!.Add(ParseSimpleType(m_Reader, s_ArrayElementFieldDescriptor.Flags.Type, s_List, j.ToString()));
                 }
 
                 break;
@@ -342,13 +342,17 @@ public class EbxReader : IDisposable
         m_Reader.Seek(s_CurrentOffset, SeekOrigin.Begin);
     }
 
-    private object ParseSimpleType(RimeReader p_Reader, FieldType p_Type)
+    private object ParseSimpleType(RimeReader p_Reader, FieldType p_Type, object p_Owner, string p_Field)
     {
         switch (p_Type)
         {
             case FieldType.CString:
             case FieldType.FileRef:
-                return GetStringAtOffset(p_Reader.ReadUInt32());
+                var s_Offset = p_Reader.ReadUInt32();
+                var s_String = GetStringAtOffset(s_Offset);
+                if (s_String.Length == 0 && s_Offset != 0xFFFFFFFF)
+                    m_Partition.AddEmptyString(p_Owner, p_Field);
+                return s_String;
             case FieldType.Sha1:
                 return new Sha1(p_Reader);
             case FieldType.ResourceRef:

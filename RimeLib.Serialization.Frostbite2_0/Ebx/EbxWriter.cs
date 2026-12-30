@@ -323,7 +323,7 @@ public class EbxWriter
                     break;
                 default:
                     p_Writer.Seek(s_Position, SeekOrigin.Begin);
-                    WriteValue(p_Writer, s_Field.Code, s_Field.TypeKey, s_Value, false);
+                    WriteValue(p_Writer, s_Field.Code, s_Field.TypeKey, s_Value, false, p_Object, s_Property.Name);
                     break;
             }
         }
@@ -356,7 +356,7 @@ public class EbxWriter
             else
             {
                 s_Data.Seek((long)i * s_Size, SeekOrigin.Begin);
-                WriteValue(s_Data, s_Member.Code, s_Member.TypeKey, s_Values[i], true);
+                WriteValue(s_Data, s_Member.Code, s_Member.TypeKey, s_Values[i], true, p_Values!, i.ToString());
             }
         }
 
@@ -391,7 +391,7 @@ public class EbxWriter
         };
     }
 
-    private void WriteValue(RimeWriter p_Writer, FieldType p_Code, string? p_TypeKey, object? p_Value, bool p_InArray)
+    private void WriteValue(RimeWriter p_Writer, FieldType p_Code, string? p_TypeKey, object? p_Value, bool p_InArray, object p_Owner, string p_Field)
     {
         switch (p_Code)
         {
@@ -403,7 +403,7 @@ public class EbxWriter
                 break;
             case FieldType.CString:
             case FieldType.FileRef:
-                p_Writer.Write(StringOffset(p_Value as string));
+                p_Writer.Write(StringOffset(p_Value as string, p_Owner, p_Field));
                 break;
             case FieldType.Boolean:
                 p_Writer.Write(p_Value is true);
@@ -491,9 +491,9 @@ public class EbxWriter
         return Convert.ToInt32(p_Value);
     }
 
-    private uint StringOffset(string? p_String)
+    private uint StringOffset(string? p_String, object p_Owner, string p_Field)
     {
-        if (string.IsNullOrEmpty(p_String))
+        if (p_String == null || p_String.Length == 0 && !m_Partition.HasEmptyString(p_Owner, p_Field))
             return 0xFFFFFFFF;
 
         if (m_StringOffsets.TryGetValue(p_String, out var s_Offset))
