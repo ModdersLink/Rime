@@ -124,7 +124,7 @@ public class LevelWorld : ILevelWorld
     /// A vehicle that both teams can take, with the values of the stock levels' neutral vehicles. The client
     /// crashes on a vehicle that a plain ReferenceObjectData made.
     /// </summary>
-    internal static IVehicleSpawnReferenceObjectData VehicleSpawn() => s_Types.CreateEmpty<IVehicleSpawnReferenceObjectData>(p_New =>
+    static IVehicleSpawnReferenceObjectData VehicleSpawn() => s_Types.CreateEmpty<IVehicleSpawnReferenceObjectData>(p_New =>
     {
         p_New.AirdropTransform = LevelComposer.Identity();
         p_New.AirDropCarrierTransform = LevelComposer.Identity();

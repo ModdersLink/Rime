@@ -16,8 +16,8 @@ using BuildSuperbundle = RimeLib.Cmd.Commands.SbBuilding.BuildCommand;
 
 namespace RimeLib.Cmd.Commands.Game
 {
-    [CommandDescription("Makes a new level with flat ground, light and game modes in a superbundle of its own. " +
-                        "Request: {id, level, title?, width, length, modes: [the map list's names]}. The report is written beside the request.")]
+    [CommandDescription("Makes a new level with flat ground and light in a superbundle of its own. " +
+                        "Request: {id, level, title?, width, length, partitions?, subWorlds?: [{name, partitions: [names], mode?}]}. The report is written beside the request.")]
     public class CreateLevelCommand : JsonCommand<NewLevelRequest>
     {
         // The output directory is the mod's superbundle folder, so the report goes beside the request.
@@ -92,23 +92,23 @@ namespace RimeLib.Cmd.Commands.Game
                 yield return new ReferenceExistingPartitionCommand { Name = s_Name, Id = p_Id };
             yield return new BuildMaterialGridCommand { Partition = p_Level.Level + "/MaterialGrid_Win32/Grid", Materials = "all", Id = p_Id, Level = s_Level, Carry = true };
             yield return new ReferenceBundlePartitionsCommand { Bundle = "win32/" + s_Template.Level, Prefixes = string.Join(",", s_Template.Weapons), Id = p_Id };
-            foreach (var s_Mode in p_Level.Modes)
-                yield return new HoistContentCommand { Partition = s_Mode.Partition, Types = "SoldierWeaponBlueprint,EffectBlueprint,UI*,VeniceUI*,ShaderGraph", Id = p_Id };
+            foreach (var s_SubWorld in p_Level.SubWorlds)
+                yield return new HoistContentCommand { Partition = s_SubWorld.Partition, Types = "SoldierWeaponBlueprint,EffectBlueprint,UI*,VeniceUI*,ShaderGraph", Id = p_Id };
             yield return new BuildMeshVariationDbCommand { Partition = s_Level, Id = p_Id };
             yield return new BuildBundleContent();
 
-            foreach (var s_Mode in p_Level.Modes)
+            foreach (var s_SubWorld in p_Level.SubWorlds)
             {
-                yield return new BuildBundleCommand { Bundle = "Win32/" + s_Mode.Bundle, OwnVariations = true };
+                yield return new BuildBundleCommand { Bundle = "Win32/" + s_SubWorld.Bundle, OwnVariations = true };
                 yield return new AddDependencyBundleCommand { Name = s_Main };
                 foreach (var s_Superbundle in s_Template.Superbundles)
                     yield return new AddDependencySuperbundleCommand { Name = s_Superbundle };
-                yield return new ReferenceExistingPartitionCommand { Name = s_Mode.Partition, Id = p_Id };
-                foreach (var s_Prefab in p_Prefabs[s_Mode.Bundle])
+                yield return new ReferenceExistingPartitionCommand { Name = s_SubWorld.Partition, Id = p_Id };
+                foreach (var s_Prefab in p_Prefabs[s_SubWorld.Bundle])
                     yield return new ReferenceExistingPartitionCommand { Name = s_Prefab, Id = p_Id };
-                yield return new BuildMeshVariationDbCommand { Partition = s_Mode.Partition, Id = p_Id };
+                yield return new BuildMeshVariationDbCommand { Partition = s_SubWorld.Partition, Id = p_Id };
                 yield return new CollectDrawnShadersCommand { Id = p_Id };
-                yield return new DeriveRegistryContainerCommand { Partition = s_Mode.Partition, Id = p_Id };
+                yield return new DeriveRegistryContainerCommand { Partition = s_SubWorld.Partition, Id = p_Id };
                 yield return new BuildBundleContent();
             }
 

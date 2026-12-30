@@ -128,6 +128,7 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<ExportSeatPosesCommand>();
             RegisterCommand<InspectAssetCommand>();
             RegisterCommand<CatalogAssetsCommand>();
+            RegisterCommand<ReadPartitionsCommand>();
             RegisterCommand<InspectSoundCommand>();
             RegisterCommand<BuildSoundCommand>();
 

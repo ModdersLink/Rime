@@ -105,15 +105,33 @@ namespace RimeLib.Cmd
         }
 
         /// <summary>
-        /// A page of the last good index, starting a background rebuild first when there is none or the
-        /// installed superbundles of the mounter's game changed since it was built. An empty category lists only
-        /// the high-level categories. Matches whose file name holds every search word come first.
-        /// The facets count every match of the search, categories across all of them and types within the category.
-        /// With meshes, the query is only about the object variations that one superbundle has for all of them. With partitions,
-        /// it is only about those. With a map, it is only about the partitions of that level, its own before the shared ones.
+        /// The names of the partitions with these identifiers. An identifier that the game does not have is not in the result.
+        /// Waits for the first index.
         /// </summary>
-        public CatalogPage Query(IEngineMounter p_Mounter, string p_Search, string p_Category, string p_Type, IReadOnlyList<Guid>? p_Meshes, int p_Offset,
-            int p_Limit, string p_Map, List<string>? p_Partitions)
+        public IReadOnlyDictionary<string, string> NamesOf(IEngineMounter p_Mounter, IReadOnlySet<string> p_Ids)
+        {
+            var (s_Snapshot, s_Rebuild, s_Error) = Current(p_Mounter);
+
+            if (s_Snapshot == null && s_Rebuild != null)
+            {
+                s_Rebuild.Wait();
+                (s_Snapshot, _, s_Error) = Current(p_Mounter);
+            }
+
+            if (s_Snapshot == null)
+                throw new BuildException(BuildError.Unsupported, s_Error ?? "The game has no index of its partitions.");
+
+            return s_Snapshot.Items
+                .Where(p_Item => p_Ids.Contains(p_Item.Id))
+                .DistinctBy(p_Item => p_Item.Id)
+                .ToDictionary(p_Item => p_Item.Id, p_Item => p_Item.Name, StringComparer.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// The last good index, the background rebuild that runs and the last error. Starts a rebuild when there is no index or the
+        /// installed superbundles of the mounter's game changed since it was built.
+        /// </summary>
+        private (Snapshot? Snapshot, Task? Rebuild, string? Error) Current(IEngineMounter p_Mounter)
         {
             bool s_CheckSources;
             lock (m_Lock)
@@ -128,10 +146,6 @@ namespace RimeLib.Cmd
                 s_SourcesKey = SourcesKey(p_Mounter.GetGamePath(), s_Sources);
             }
 
-            Snapshot? s_Snapshot;
-            bool s_Indexing;
-            string? s_Error;
-
             lock (m_Lock)
             {
                 if (s_CheckSources && m_Rebuild == null && m_Snapshot?.SourcesKey != s_SourcesKey && m_FailedSources != s_SourcesKey)
@@ -141,11 +155,22 @@ namespace RimeLib.Cmd
                     m_Rebuild = Task.Run(() => Rebuild(s_GamePath, s_Engine, s_Sources, s_SourcesKey));
                 }
 
-                s_Snapshot = m_Snapshot;
-                s_Indexing = m_Rebuild != null;
-                s_Error = m_Error;
+                return (m_Snapshot, m_Rebuild, m_Error);
             }
+        }
 
+        /// <summary>
+        /// A page of the last good index, starting a background rebuild first when there is none or the
+        /// installed superbundles of the mounter's game changed since it was built. An empty category lists only
+        /// the high-level categories. Matches whose file name holds every search word come first.
+        /// The facets count every match of the search, categories across all of them and types within the category.
+        /// With meshes, the query is only about the object variations that one superbundle has for all of them. With partitions,
+        /// it is only about those. With a map, it is only about the partitions of that level, its own before the shared ones.
+        /// </summary>
+        public CatalogPage Query(IEngineMounter p_Mounter, string p_Search, string p_Category, string p_Type, IReadOnlyList<Guid>? p_Meshes, int p_Offset,
+            int p_Limit, string p_Map, List<string>? p_Partitions)
+        {
+            var (s_Snapshot, s_Rebuild, s_Error) = Current(p_Mounter);
             QueryResult s_Result;
 
             if (p_Meshes != null)
@@ -167,7 +192,7 @@ namespace RimeLib.Cmd
                     s_Snapshot.LastQuery = s_Result;
             }
 
-            return new CatalogPage(s_Result.Matches.Count, s_Result.Matches.Skip(p_Offset).Take(p_Limit).ToList(), s_Indexing, s_Error,
+            return new CatalogPage(s_Result.Matches.Count, s_Result.Matches.Skip(p_Offset).Take(p_Limit).ToList(), s_Rebuild != null, s_Error,
                 s_Result.Categories, s_Result.Types, s_Snapshot?.CategoryTypes ?? CategoryTypes([]), IWeaponMotionBuilder.Version);
         }
 
@@ -255,14 +280,15 @@ namespace RimeLib.Cmd
                 }
 
                 var s_Stored = Index(p_GamePath, p_Engine, p_Sources, m_Snapshot?.Stored, out var s_Failures);
-                Save(s_Stored);
-
                 var s_Snapshot = new Snapshot(s_Stored, p_SourcesKey);
                 lock (m_Lock)
                 {
                     m_Snapshot = s_Snapshot;
                     m_Error = s_Failures.Count == 0 ? null : string.Join(" ", s_Failures);
                 }
+
+                // Windows refuses to replace the file while another process reads it. This process can use its index even then.
+                Save(s_Stored);
             }
             catch (Exception s_Exception)
             {
@@ -524,7 +550,8 @@ namespace RimeLib.Cmd
         {
             Directory.CreateDirectory(Path.GetDirectoryName(m_Path)!);
 
-            var s_Temporary = m_Path + ".tmp";
+            // Other processes can write the same index at the same time.
+            var s_Temporary = $"{m_Path}.{Environment.ProcessId}.tmp";
             using (var s_File = new GZipStream(File.Create(s_Temporary), CompressionLevel.Fastest))
                 JsonSerializer.Serialize(s_File, p_Stored);
 

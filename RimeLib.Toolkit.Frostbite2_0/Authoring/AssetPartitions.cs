@@ -492,13 +492,14 @@ public class AssetPartitions : IAssetPartitions
         return (Encode(s_Partition), ReferenceOf(s_Partition));
     }
 
-    public (PartitionData Partition, AssetReference Reference) CombatArea(Guid p_Id, string p_Name, AssetReference p_DistanceField)
+    public (PartitionData Partition, AssetReference Reference) CombatArea(Guid p_Id, Guid? p_Instance, string p_Name, AssetReference p_DistanceField)
     {
-        var s_Partition = Partition(p_Id.ToString(), "area", s_Types.CreateEmpty<IVeniceUICombatAreaAsset>(p_New =>
+        var s_Asset = s_Types.CreateEmpty<IVeniceUICombatAreaAsset>(p_New =>
         {
             p_New.Name = p_Name;
             p_New.DistanceField = AssetIds.Reference<IUIDistanceFieldAsset>(p_DistanceField);
-        }));
+        });
+        var s_Partition = Partition(p_Id.ToString(), "area", s_Asset, p_Instance);
         s_Partition.PartitionGuid = AssetIds.Reference(p_Id);
 
         return (Encode(s_Partition), ReferenceOf(s_Partition));
@@ -733,13 +734,13 @@ public class AssetPartitions : IAssetPartitions
     }
 
     /// <summary>A partition of one asset, which has the partition's name.</summary>
-    static DatabasePartition Partition(string p_Id, string p_Key, IAsset p_Root)
+    static DatabasePartition Partition(string p_Id, string p_Key, IAsset p_Root, Guid? p_RootId = null)
     {
         var s_Partition = new DatabasePartition
         {
             Name = p_Root.Name.ToLowerInvariant(),
             PartitionGuid = AssetIds.For(p_Id, p_Key),
-            PrimaryInstanceGuid = AssetIds.For(p_Id, p_Key + "/root")
+            PrimaryInstanceGuid = p_RootId is { } s_RootId ? AssetIds.Reference(s_RootId) : AssetIds.For(p_Id, p_Key + "/root")
         };
         s_Partition.InstanceMap.Add(new DataContainerId.Guid(s_Partition.PrimaryInstanceGuid), (DataContainerBase)p_Root);
         return s_Partition;

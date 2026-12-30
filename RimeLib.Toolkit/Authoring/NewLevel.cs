@@ -10,7 +10,7 @@ using RimeLib.Toolkit.Building;
 
 namespace RimeLib.Toolkit.Authoring;
 
-/// <summary>A new level: flat ground, light, game modes and what the project puts in it.</summary>
+/// <summary>A new level: flat ground, light and what the project puts in it.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed class NewLevelRequest : LevelContent
 {
@@ -29,14 +29,23 @@ public sealed class NewLevelRequest : LevelContent
     /// <summary>Metres of the playable area along z.</summary>
     public int Length { get; set; }
 
-    /// <summary>The game modes by the names the map list takes.</summary>
-    public List<string>? Modes { get; set; }
-
     /// <summary>The partitions of the game that the scripts of the level need, with all that they refer to.</summary>
     public List<Guid>? Assets { get; set; }
+
+    /// <summary>The sub-worlds of the level, which the engine loads by the names of their bundles.</summary>
+    public SubWorldRequest[]? SubWorlds { get; set; }
 }
 
-public sealed record NewLevelMode(string Mode, string Bundle, string Partition);
+/// <summary>A sub-world in the bundle <c>Levels/LEVEL/NAME</c>, whose SubWorldData is in the partition with the name of the bundle.</summary>
+/// <param name="Partitions">The names of its partitions in the file of partitions.</param>
+/// <param name="Mode">
+/// The game mode, by the name the map list takes, that loads the sub-world. Without it, or when the file of partitions has the
+/// level, the level of Rime does not refer to the sub-world.
+/// </param>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record SubWorldRequest(string Name, string[] Partitions, string? Mode = null);
+
+public sealed record NewLevelSubWorld(string Name, string? Mode, string Bundle, string Partition);
 
 /// <param name="Size">Metres of a side of the ground, which goes on behind the playable area.</param>
 /// <param name="Spacing">Metres between two samples of the heights.</param>
@@ -55,7 +64,7 @@ public sealed record NewLevelReport
 
     public int Width { get; init; }
     public int Length { get; init; }
-    public NewLevelMode[] Modes { get; init; } = [];
+    public NewLevelSubWorld[] SubWorlds { get; init; } = [];
     public NewLevelTerrain? Terrain { get; init; }
     public string? Environment { get; init; }
     public LevelWorldReport? World { get; init; }
@@ -74,7 +83,7 @@ public sealed record NewLevelTemplate(string Level, string Terrain, IReadOnlyLis
 
 /// <summary>What the partitions of a new level are made from.</summary>
 /// <param name="Name">The level, e.g. Levels/MyMap/MyMap.</param>
-/// <param name="Modes">The sub-world bundle of each game mode with the name of the mode.</param>
+/// <param name="SubWorlds">Those that the level refers to.</param>
 /// <param name="TerrainSize">Metres of a side of the ground.</param>
 /// <param name="MinimapSize">
 /// Metres of a side of the square that the minimap shows, with some ground around the playable area: the game repeats the
@@ -83,7 +92,7 @@ public sealed record NewLevelTemplate(string Level, string Terrain, IReadOnlyLis
 /// <param name="Minimap">Empty pictures of the minimap in the level's bundle.</param>
 /// <param name="World">The parts with the objects that the project places.</param>
 /// <param name="Open">Reads a partition of the game.</param>
-public sealed record NewLevelParts(string Id, string Name, string Title, IReadOnlyList<NewLevelMode> Modes,
+public sealed record NewLevelParts(string Id, string Name, string Title, IReadOnlyList<NewLevelSubWorld> SubWorlds,
     int TerrainSize, int MinimapSize, MinimapAssets Minimap, DatabasePartitionBase? World, Func<string, DatabasePartitionBase> Open)
 {
     public string Folder => Name[..Name.LastIndexOf('/')];
@@ -121,7 +130,7 @@ public static partial class NewLevel
 
     /// <summary>
     /// Writes the superbundle <c>Win32/Levels/NAME/NAME</c> under the folder: the level's bundle with its own partitions and
-    /// terrain, and a bundle of each game mode. The game's content they need is not in it. The terrain's streamed chunks and
+    /// terrain, and a bundle of each sub-world. The game's content they need is not in it. The terrain's streamed chunks and
     /// the bundles <c>Win32/Chunks/NAME_menu</c> with the pictures and <c>Win32/Chunks/NAME_shaders</c> with the edited shaders go
     /// into <c>Win32/Chunks/NAME</c> under the output folder.
     /// </summary>
@@ -138,6 +147,8 @@ public static partial class NewLevel
             throw new BuildException(BuildError.InvalidInput, "A level's name has 3 to 32 letters, digits and '_', and starts with a letter.", Field: "level");
         CheckSize(p_Request.Width, "width");
         CheckSize(p_Request.Length, "length");
+        if (p_Request.World?.Mode != null)
+            throw new BuildException(BuildError.InvalidInput, "Only a level of the game has a mode with content. Give the sub-worlds of the new level.", Field: "world");
 
         var s_Name = $"Levels/{s_Short}/{s_Short}";
         if (p_Mounter.TryGetPartition(s_Name.ToLowerInvariant(), out _))
@@ -150,10 +161,10 @@ public static partial class NewLevel
         var s_Id = p_Request.Id.ToString();
         var s_TerrainSize = TerrainSize(p_Request.Width, p_Request.Length);
         var s_Spacing = s_TerrainSize > 8192 ? 2 : 1;
-        var s_Modes = (p_Request.Modes ?? []).Select(p_Mode =>
+        var s_SubWorlds = (p_Request.SubWorlds ?? []).Select(p_SubWorld =>
         {
-            var s_Bundle = $"Levels/{s_Short}/{p_Mode.TrimEnd('0')}";
-            return new NewLevelMode(p_Mode, s_Bundle, s_Bundle.ToLowerInvariant());
+            var s_Bundle = $"Levels/{s_Short}/{p_SubWorld.Name}";
+            return new NewLevelSubWorld(p_SubWorld.Name, p_SubWorld.Mode, s_Bundle, s_Bundle.ToLowerInvariant());
         }).ToArray();
 
         var s_New = EngineInterfaceRegistry.Create<INewLevel>(s_Engine);
@@ -163,25 +174,42 @@ public static partial class NewLevel
         var s_Superbundle = "Win32/" + s_Name;
         var s_Main = BundleBuilder.Create(s_Superbundle);
         var s_Minimap = MinimapPictures.AddEmpty(s_Main, s_Engine, AssetIds.For(s_Id, "minimap"), $"Levels/{s_Short}/Minimap");
-        var s_Parts = new NewLevelParts(s_Id, s_Name, p_Request.Title ?? s_Short, s_Modes, s_TerrainSize,
+        var s_Parts = new NewLevelParts(s_Id, s_Name, p_Request.Title ?? s_Short, s_SubWorlds.Where(p_SubWorld => p_SubWorld.Mode != null).ToArray(), s_TerrainSize,
             System.Math.Max(p_Request.Width, p_Request.Length) + 2 * c_Margin, s_Minimap, s_World, Open);
         var s_Warnings = new List<string>();
         var s_Sb = SuperbundleBuilder.Create(s_Engine, s_Superbundle);
 
-        var s_Partitions = s_New.Partitions(s_Parts).ToList();
+        var s_Own = s_Main.GetPartitions().Keys.ToHashSet();
+        if (!string.IsNullOrWhiteSpace(p_Request.Partitions))
+            LevelBundle.AddJsonPartitions(s_Main, p_Request.Partitions, p_Reader, p_Writer);
+        var s_HasOwnLevel = s_Main.GetPartitions().ContainsKey(s_Name.ToLowerInvariant());
+
+        var s_ChunkSuperbundle = $"Win32/Chunks/{s_Short}";
+        var s_ChunkSb = SuperbundleBuilder.Create(s_Engine, s_ChunkSuperbundle);
+        if (p_Request.Bundles is { Length: > 0 })
+            LevelBundle.AddBundles(s_ChunkSb, s_Main, p_Mounter, p_Request.Bundles, s_Superbundle);
+
+        var s_Prefabs = new Dictionary<string, IReadOnlyList<string>>();
+        foreach (var (s_SubWorld, s_Given) in s_SubWorlds.Zip(p_Request.SubWorlds ?? []))
+        {
+            var s_Names = s_Given.Partitions.Select(p_Partition => p_Partition.ToLowerInvariant()).ToList();
+            if (!s_Names.Remove(s_SubWorld.Partition))
+                throw new BuildException(BuildError.InvalidInput, $"The sub-world {s_SubWorld.Name} has no partition {s_SubWorld.Partition}.", Field: "subWorlds");
+
+            var s_Bundle = BundleBuilder.Create("Win32/" + s_SubWorld.Bundle);
+            LevelBundle.MovePartitions(s_Main, s_Bundle, s_Given.Partitions, "subWorlds");
+            s_Sb.WithBundle(s_Bundle.Build());
+            s_Prefabs[s_SubWorld.Bundle] = s_Names;
+        }
+
+        var s_Added = s_Main.GetPartitions().Keys.Except(s_Own).ToList();
+        LevelBundle.AddBorders(s_Main, s_ChunkSb, p_Mounter, p_Request.Borders);
+
+        IReadOnlyList<DatabasePartitionBase> s_Partitions = s_HasOwnLevel ? [] : s_New.Partitions(s_Parts);
         foreach (var s_Partition in s_Partitions)
             Add(s_Main, s_Partition);
         if (s_World != null)
             Add(s_Main, s_World);
-
-        var s_ChunkSuperbundle = $"Win32/Chunks/{s_Short}";
-        var s_ChunkSb = SuperbundleBuilder.Create(s_Engine, s_ChunkSuperbundle);
-        var s_Own = s_Main.GetPartitions().Keys.ToHashSet();
-        if (!string.IsNullOrWhiteSpace(p_Request.Partitions))
-            LevelBundle.AddJsonPartitions(s_Main, p_Request.Partitions, p_Reader, p_Writer);
-        if (p_Request.Bundles is { Length: > 0 })
-            LevelBundle.AddBundles(s_ChunkSb, s_Main, p_Mounter, p_Request.Bundles, s_Superbundle);
-        var s_Added = s_Main.GetPartitions().Keys.Except(s_Own).ToList();
 
         AddTerrain(s_Main, s_ChunkSb, p_Mounter, s_New, s_Parts, s_Spacing, p_Request, p_Log);
         if (p_Request.Images is { Length: > 0 })
@@ -189,32 +217,9 @@ public static partial class NewLevel
         if (p_Request.Shaders is { Length: > 0 })
             LevelBundle.AddShaderBundle(s_ChunkSb, p_Mounter, p_Request.Shaders, s_ChunkSuperbundle);
 
-        var s_Pictures = new BorderPictures(EngineInterfaceRegistry.Create<IAssetPartitions>(s_Engine), s_Main, s_ChunkSb, s_Id, s_Parts.Folder,
-            [0, 0], s_Parts.MinimapSize);
-        var s_Prefabs = new Dictionary<string, IReadOnlyList<string>>();
-        var s_LevelModes = EngineInterfaceRegistry.Create<ILevelModes>(s_Engine);
-        foreach (var s_Mode in s_Modes)
-        {
-            var s_Built = s_LevelModes.Build(s_Id, s_Mode.Bundle, s_Mode.Mode, p_Request.Width, p_Request.Length, c_Ground, s_Pictures.Of, Open,
-                p_Request.World?.ReadyObjects?.Where(p_Object => p_Object.Modes.Contains(s_Mode.Mode)).ToList());
-            var s_Bundle = BundleBuilder.Create("Win32/" + s_Mode.Bundle);
-            foreach (var s_Partition in s_Built.Own.Concat([s_Built.World, s_Built.Objects]))
-                Add(s_Bundle, s_Partition);
-            s_Sb.WithBundle(s_Bundle.Build());
-            s_Prefabs[s_Mode.Bundle] = s_Built.Prefabs;
-        }
-
         s_Warnings.AddRange(SuperbundleOutput.Write(s_ChunkSb, p_Output, s_ChunkSuperbundle, p_Mounter));
         s_Sb.WithBundle(s_Main.Build());
         s_Warnings.AddRange(SuperbundleOutput.Write(s_Sb, p_Folder, s_Superbundle, p_Mounter));
-
-        if (p_Request.World?.ReadyObjects is { Length: > 0 } s_Ready)
-        {
-            var s_Rules = s_LevelModes.NewRules(s_Partitions.Single(p_Part => p_Part.Name.Equals(s_Name, StringComparison.OrdinalIgnoreCase)),
-                s_Ready, Open);
-            if (s_Rules.Count > 0)
-                s_Objects = (s_Objects ?? LevelWorldReport.Empty) with { Rules = s_Rules };
-        }
 
         var s_Terrain = s_Parts.Terrain.ToLowerInvariant();
         return (new NewLevelReport
@@ -225,7 +230,7 @@ public static partial class NewLevel
             Files = [s_Superbundle + ".toc", s_Superbundle + ".sb", s_ChunkSuperbundle + ".toc", s_ChunkSuperbundle + ".sb"],
             Width = p_Request.Width,
             Length = p_Request.Length,
-            Modes = s_Modes,
+            SubWorlds = s_SubWorlds,
             Terrain = new NewLevelTerrain(s_Terrain + ".streamingtree", s_Terrain + ".visual", s_TerrainSize, s_Spacing, c_Ground, 0, c_HeightMax),
             Environment = s_Parts.Environment.ToLowerInvariant(),
             World = s_Objects,

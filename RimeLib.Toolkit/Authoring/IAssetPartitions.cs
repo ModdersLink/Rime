@@ -95,7 +95,8 @@ public interface IAssetPartitions : IEngineInterface
     (PartitionData Partition, AssetReference Reference) DistanceField(Guid p_Id, string p_Name, TextureData p_Texture);
 
     /// <summary>The asset that shows a combat area on the minimap. Its partition has the identifier.</summary>
-    (PartitionData Partition, AssetReference Reference) CombatArea(Guid p_Id, string p_Name, AssetReference p_DistanceField);
+    /// <param name="p_Instance">The identifier of the asset itself. It derives from the partition's when absent.</param>
+    (PartitionData Partition, AssetReference Reference) CombatArea(Guid p_Id, Guid? p_Instance, string p_Name, AssetReference p_DistanceField);
 
     /// <summary>
     /// Compresses the raw color textures of a bundle and keeps one copy of equal ones, which every material of the bundle

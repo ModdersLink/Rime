@@ -28,6 +28,9 @@ public abstract class LevelContent
     /// <summary>Databases of edited surfaces, as <c>generate_surface</c> makes them, in the bundle <c>&lt;superbundle&gt;_shaders</c>.</summary>
     public byte[][]? Shaders { get; set; }
 
+    /// <summary>Pictures of areas for the minimap, in the bundle of the partitions, which refer to them.</summary>
+    public BorderRequest[]? Borders { get; set; }
+
     public LevelWorldRequest? World { get; set; }
 
     /// <summary>The level's terrain and the project's strokes on it.</summary>
@@ -91,6 +94,8 @@ public static class LevelBundle
         if (!string.IsNullOrWhiteSpace(p_Request.Partitions))
             s_Report = s_Report with { Partitions = AddJsonPartitions(s_Bundle, p_Request.Partitions, p_Reader, p_Writer) };
 
+        s_Report = s_Report with { Partitions = s_Report.Partitions + AddBorders(s_Bundle, s_Sb, p_Mounter, p_Request.Borders) };
+
         var s_Files = p_Request.Bundles ?? [];
         var s_Mode = p_Request.World?.Mode;
         if (s_Mode?.Bundles?.Any(p_Index => p_Index < 0 || p_Index >= s_Files.Length) == true)
@@ -100,17 +105,7 @@ public static class LevelBundle
         AddBundles(s_Sb, s_Bundle, p_Mounter, s_Files.Except(s_ModeFiles).ToArray(), p_Request.Superbundle);
         s_Report = s_Report with { Bundles = s_Files.Length };
 
-        IReadOnlyDictionary<string, List<object>>? s_Rules = null;
-        if (p_Request.World is { LevelName: not null } s_Request)
-        {
-            var s_Pictures = new BorderPictures(EngineInterfaceRegistry.Create<IAssetPartitions>(p_Mounter.GetEngineType()), s_Bundle, s_Sb,
-                p_Request.Superbundle, p_Request.Superbundle, s_Request.Center!, s_Request.Size);
-            s_Rules = EngineInterfaceRegistry.Create<ILevelModes>(p_Mounter.GetEngineType()).Rules(s_Request, p_Mounter, p_Reader, s_Pictures.Of);
-            s_Report = s_Report with { Partitions = s_Report.Partitions + s_Pictures.Count };
-        }
-
-        var s_World = AddWorld(s_Bundle, p_Mounter, p_Request.World?.Placements, p_Request.Superbundle, p_Reader, p_Writer,
-            p_Request.World?.ReadyObjects);
+        var s_World = AddWorld(s_Bundle, p_Mounter, p_Request.World?.Placements, p_Request.Superbundle, p_Reader, p_Writer);
         if (s_World != null)
             s_Report = s_Report with { Partitions = s_Report.Partitions + 1 };
 
@@ -118,18 +113,9 @@ public static class LevelBundle
         {
             var s_Name = p_Request.Superbundle + "_mode";
             var s_ModeBundle = BundleBuilder.Create(s_Name);
-            foreach (var s_Partition in s_Mode.Partitions ?? [])
-            {
-                var s_Key = s_Partition.ToLowerInvariant();
-                if (!s_Bundle.GetPartitions().TryGetValue(s_Key, out var s_Data))
-                    throw new BuildException(BuildError.InvalidInput, $"There is no partition {s_Partition}.", Field: "world.mode.partitions");
-
-                s_ModeBundle.WithPartition(s_Key, s_Data);
-                s_Bundle.RemovePartition(s_Key);
-            }
-
+            MovePartitions(s_Bundle, s_ModeBundle, s_Mode.Partitions ?? [], "world.mode.partitions");
             AddBundles(s_Sb, s_ModeBundle, p_Mounter, s_ModeFiles, s_Name);
-            if (AddWorld(s_ModeBundle, p_Mounter, s_Mode.Placements, s_Name, p_Reader, p_Writer, s_Mode.ReadyObjects) is { } s_ModeWorld)
+            if (AddWorld(s_ModeBundle, p_Mounter, s_Mode.Placements, s_Name, p_Reader, p_Writer) is { } s_ModeWorld)
             {
                 s_World = (s_World ?? LevelWorldReport.Empty) with { Mode = s_ModeWorld };
                 s_Report = s_Report with { Partitions = s_Report.Partitions + 1 };
@@ -137,9 +123,6 @@ public static class LevelBundle
 
             s_Sb.WithBundle(s_ModeBundle.Build());
         }
-
-        if (s_Rules != null)
-            s_World = (s_World ?? LevelWorldReport.Empty) with { Rules = s_Rules };
 
         s_Sb.WithBundle(s_Bundle.Build());
         s_Report = s_Report with { World = s_World };
@@ -156,7 +139,7 @@ public static class LevelBundle
             s_Report = s_Report with { Shaders = p_Request.Shaders.Length };
         }
 
-        if (s_Terrain == null && s_World?.Rules == null && s_Report.Partitions == 0 && s_Report.Bundles == 0 && s_Report.Images == 0 && s_Report.Shaders == 0)
+        if (s_Terrain == null && s_Report.Partitions == 0 && s_Report.Bundles == 0 && s_Report.Images == 0 && s_Report.Shaders == 0)
             throw new BuildException(BuildError.InvalidInput, "There are no terrain edits, placed objects, shaders or partitions to build.", Field: "terrain");
 
         if (s_Terrain != null)
@@ -165,18 +148,10 @@ public static class LevelBundle
         return s_Report with { Warnings = [..s_Report.Warnings, ..SuperbundleOutput.Write(s_Sb, p_Output, p_Request.Superbundle, p_Mounter)] };
     }
 
-    /// <summary>The partition of the placed objects of one bundle, with the prefabs of the ready-made ones.</summary>
+    /// <summary>The partition of the placed objects of one bundle.</summary>
     static LevelWorldReport? AddWorld(BundleBuilder p_Bundle, IEngineMounter p_Mounter, List<LevelPlacement>? p_Placements, string p_Name,
-        IPartitionConverter p_Reader, IPartitionGenerator p_Writer, IReadOnlyList<ReadyObject>? p_ReadyObjects)
+        IPartitionConverter p_Reader, IPartitionGenerator p_Writer)
     {
-        List<LevelBlueprint>? s_Prefabs = null;
-        if (p_ReadyObjects is { Count: > 0 })
-        {
-            s_Prefabs = AddPrefabs(p_Bundle, p_Mounter, p_ReadyObjects, p_Name, p_Reader, p_Writer);
-            // The last prefab has all others in it.
-            p_Placements = [..p_Placements ?? [], new LevelPlacement { Id = "ready", Blueprint = s_Prefabs[^1], Transform = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0] }];
-        }
-
         if (p_Placements is not { Count: > 0 })
             return null;
 
@@ -187,30 +162,7 @@ public static class LevelBundle
             .Build(p_Name[(p_Name.LastIndexOf('/') + 1)..], p_Placements, p_Hash => Variation(p_Mounter, p_Reader, p_Hash));
         p_Bundle.WithPartition(s_World.Name.ToLowerInvariant(), new MemoryObject(p_Writer.ToBytes(s_World)));
 
-        return s_Report with { Prefabs = s_Prefabs };
-    }
-
-    /// <summary>Makes prefabs of ready-made objects. The bundle gets them.</summary>
-    static List<LevelBlueprint> AddPrefabs(BundleBuilder p_Bundle, IEngineMounter p_Mounter, IReadOnlyList<ReadyObject> p_Objects, string p_Name,
-        IPartitionConverter p_Reader, IPartitionGenerator p_Writer)
-    {
-        DatabasePartitionBase Open(string p_Asset) => p_Mounter.TryGetPartition(p_Asset.ToLowerInvariant(), out var s_Partition)
-            ? p_Reader.FromPartitionObject(p_Asset.ToLowerInvariant(), s_Partition.FirstVariant)
-            : throw new BuildException(BuildError.InvalidInput, $"The game has no object '{p_Asset}'.", Field: "world.readyObjects");
-
-        var s_Prefabs = new List<LevelBlueprint>();
-        foreach (var s_Prefab in EngineInterfaceRegistry.Create<ILevelModes>(p_Mounter.GetEngineType()).Prefab(p_Name, p_Objects, Open))
-        {
-            p_Bundle.WithPartition(s_Prefab.Name.ToLowerInvariant(), new MemoryObject(p_Writer.ToBytes(s_Prefab)));
-            s_Prefabs.Add(new LevelBlueprint
-            {
-                Partition = new Guid(s_Prefab.PartitionGuid.Id).ToString(),
-                Instance = s_Prefab.PrimaryInstance.InstanceId.ToString(),
-                Type = s_Prefab.PrimaryInstance.GetType().Name,
-            });
-        }
-
-        return s_Prefabs;
+        return s_Report;
     }
 
     /// <summary>The contents of finished superbundles, by their .sb files.</summary>
@@ -307,6 +259,33 @@ public static class LevelBundle
         }
 
         return s_Partitions.Count;
+    }
+
+    /// <summary>Takes partitions out of one bundle and puts them into another.</summary>
+    internal static void MovePartitions(BundleBuilder p_From, BundleBuilder p_To, IEnumerable<string> p_Names, string p_Field)
+    {
+        foreach (var s_Name in p_Names)
+        {
+            var s_Key = s_Name.ToLowerInvariant();
+            if (!p_From.GetPartitions().TryGetValue(s_Key, out var s_Data))
+                throw new BuildException(BuildError.InvalidInput, $"There is no partition {s_Name}.", Field: p_Field);
+
+            p_To.WithPartition(s_Key, s_Data);
+            p_From.RemovePartition(s_Key);
+        }
+    }
+
+    /// <returns>How many pictures there are.</returns>
+    internal static int AddBorders(BundleBuilder p_Bundle, SuperbundleBuilder p_Superbundle, IEngineMounter p_Mounter, BorderRequest[]? p_Borders)
+    {
+        if (p_Borders is not { Length: > 0 })
+            return 0;
+
+        var s_Partitions = EngineInterfaceRegistry.Create<IAssetPartitions>(p_Mounter.GetEngineType());
+        foreach (var s_Border in p_Borders)
+            BorderPicture.Add(p_Bundle, p_Superbundle, BorderPicture.Create(s_Partitions, s_Border));
+
+        return p_Borders.Length;
     }
 
     static LevelBundleReport BuildTerrain(SuperbundleBuilder p_Sb, IEngineMounter p_Mounter, string p_Superbundle, TerrainRequest p_Request,

@@ -624,6 +624,13 @@ Search the installed partition index. Supply an absolute cache folder. Optional 
 - `input` (file). JSON request.
 - `output` (directory). Destination for results.
 
+#### [`read_partitions <input> <output>`](../RimeLib.Cmd/Commands/Game/ReadPartitionsCommand.cs)
+
+Read `partitions`, a list of names or identifiers, from the whole installed game, whatever is mounted. The identifiers come from the index of `catalog_assets` in the absolute folder `cache`, so no other partition is opened. The first request with an identifier waits until that index is ready. Writes `partitions.json`: `partitions` has the complete JSON of each, in the form that `partitions` of `build_level_bundle` takes, and `missing` the entries that the game does not have.
+
+- `input` (file). JSON request.
+- `output` (directory). Destination for results.
+
 #### [`inspect_asset <input> <output>`](../RimeLib.Cmd/Commands/Game/InspectAssetCommand.cs)
 
 Write `summary`, `editor`, `effective` and `materials` to `asset.json`. With an editor, `import=true` merges fixed flags and connection changes, and with `previous` also the [material edits](asset-requests.md#keep-material-edits-on-a-refresh). The effective editor applies `library` and is null when no editor is supplied. `materials` is null unless a merge changed them.
@@ -670,7 +677,7 @@ The document's colliders on the objects are what the vehicle drives and collides
 
 #### [`build_level_bundle <input> <output>`](../RimeLib.Cmd/Commands/Game/BuildLevelBundleCommand.cs)
 
-Build `superbundle` from an optional `partitions` file and `world.placements`. A `terrain` request with nonempty `edits.strokes` adds `<superbundle>_terrain`. `images` ({`name`, `file`, optional `label` for error messages} of PNG files) adds `<superbundle>_menu` with the interface textures `name`, `name_small` and `name_unlock`. `shaders`, the `data` of reports of `generate_surface`, adds `<superbundle>_shaders`. Load it after the level, because the game takes a shader from the last bundle that has it. `bundles` lists the `.sb` files of finished superbundles, such as weapon models. Each needs its `.toc` beside it. The bundle with the name of its superbundle goes into the bundle of `superbundle`, and others, such as the poses of a soldier in a seat, stay apart. Imported textures with the same contents become one texture there, and textures that an older Rime wrote without compression are compressed. `world.mode` holds what refers to content that only a game mode of the level has: its own `placements`, the names of `partitions` and the indices of `bundles`, from 0. It goes into the bundle `<superbundle>_mode`, which a mod loads together with the bundle of the game mode, and the ids of its objects are in `world.mode` of the report. Writes `build_level_bundle.json` beside the request.
+Build `superbundle` from an optional `partitions` file and `world.placements`. A `terrain` request with nonempty `edits.strokes` adds `<superbundle>_terrain`. `images` ({`name`, `file`, optional `label` for error messages} of PNG files) adds `<superbundle>_menu` with the interface textures `name`, `name_small` and `name_unlock`. `shaders`, the `data` of reports of `generate_surface`, adds `<superbundle>_shaders`. Load it after the level, because the game takes a shader from the last bundle that has it. `bundles` lists the `.sb` files of finished superbundles, such as weapon models. Each needs its `.toc` beside it. The bundle with the name of its superbundle goes into the bundle of `superbundle`, and others, such as the poses of a soldier in a seat, stay apart. Imported textures with the same contents become one texture there, and textures that an older Rime wrote without compression are compressed. `borders` adds pictures of areas for the minimap, each as `border` of `build_object`, with the bundle of the partitions that refer to them. `instance` is the identifier of the picture's asset in the partition `id`. `world.mode` holds what refers to content that only a game mode of the level has: its own `placements`, the names of `partitions` and the indices of `bundles`, from 0. It goes into the bundle `<superbundle>_mode`, which a mod loads together with the bundle of the game mode, and the ids of its objects are in `world.mode` of the report. Writes `build_level_bundle.json` beside the request.
 
 - `input` (file). JSON request.
 - `output` (directory). Destination for results.

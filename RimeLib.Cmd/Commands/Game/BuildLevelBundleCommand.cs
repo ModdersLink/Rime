@@ -17,13 +17,8 @@ namespace RimeLib.Cmd.Commands.Game
 
         protected override object Run(GameContext p_Game, LevelRequest p_Request, string p_Output, TextWriter p_Writer)
         {
-            var s_Base = (BaseContext)p_Game.Parent!;
             var s_Mounter = p_Game.GetMounter();
-            // Ready-made objects use assets that the level does not have.
-            if (p_Request.World?.Rules is { Length: > 0 } || p_Request.World?.ReadyObjects is { Length: > 0 } || p_Request.World?.Mode?.ReadyObjects is { Length: > 0 })
-                s_Mounter = s_Base.WholeGame(s_Mounter);
-
-            var s_Partitions = s_Base.PartitionsOf(s_Mounter);
+            var s_Partitions = ((BaseContext)p_Game.Parent!).PartitionsOf(s_Mounter);
             return LevelBundle.Build(s_Mounter, p_Request, s_Partitions.Reader, s_Partitions.Writer, p_Output);
         }
     }

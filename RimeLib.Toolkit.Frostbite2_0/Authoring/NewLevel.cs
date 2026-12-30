@@ -61,7 +61,7 @@ public class NewLevel : INewLevel
         ];
     }
 
-    /// <summary>The template level with the ground, the light and the game modes as its only objects.</summary>
+    /// <summary>The template level with the ground, the light and the sub-worlds as its only objects.</summary>
     DatabasePartitionBase Level(NewLevelParts p_Parts, DatabasePartitionBase p_Ground, DatabasePartitionBase p_Environment)
     {
         var s_Partition = Moved(p_Parts, "level", p_Parts.Name, p_Parts.Open(Template.Level));
@@ -77,22 +77,22 @@ public class NewLevel : INewLevel
         foreach (var s_Part in p_Parts.World?.Instances.OfType<IWorldPartData>() ?? [])
             s_Objects.Add((s_Part.Name + " reference", s_Types.CreateEmpty<IWorldPartReferenceObjectData>(p_New => p_New.Blueprint = new SharedRef<IBlueprint>(p_Parts.World!.PartitionGuid, ((DataContainerBase)s_Part).InstanceId))));
 
-        foreach (var s_Mode in p_Parts.Modes)
+        foreach (var s_SubWorld in p_Parts.SubWorlds)
         {
-            var s_Setting = Named(p_Parts, s_Mode.Mode + "/inclusion setting", s_Types.CreateEmpty<ISubWorldInclusionSetting>(p_New =>
+            var s_Setting = Named(p_Parts, s_SubWorld.Mode + "/inclusion setting", s_Types.CreateEmpty<ISubWorldInclusionSetting>(p_New =>
             {
                 p_New.Criterion = new SharedRef<ISubWorldInclusionCriterion>(s_Criterion.PartitionGuid, s_Criterion.InstanceId);
-                p_New.EnabledOptions = [s_Mode.Mode];
+                p_New.EnabledOptions = [s_SubWorld.Mode!];
             }));
-            var s_Settings = Named(p_Parts, s_Mode.Mode + "/inclusion settings", s_Types.CreateEmpty<ISubWorldInclusionSettings>(p_New =>
+            var s_Settings = Named(p_Parts, s_SubWorld.Mode + "/inclusion settings", s_Types.CreateEmpty<ISubWorldInclusionSettings>(p_New =>
             {
                 p_New.Settings = [new SharedRef<ISubWorldInclusionSetting>(s_Partition.PartitionGuid, ((DataContainerBase)s_Setting).InstanceId)];
             }));
             s_Added.AddRange([(DataContainerBase)s_Setting, (DataContainerBase)s_Settings]);
 
-            s_Objects.Add((s_Mode.Mode + "/reference", s_Types.CreateEmpty<ISubWorldReferenceObjectData>(p_New =>
+            s_Objects.Add((s_SubWorld.Mode + "/reference", s_Types.CreateEmpty<ISubWorldReferenceObjectData>(p_New =>
             {
-                p_New.BundleName = s_Mode.Bundle;
+                p_New.BundleName = s_SubWorld.Bundle;
                 p_New.InclusionSettings = new SharedRef<ISubWorldInclusionSettings>(s_Partition.PartitionGuid, ((DataContainerBase)s_Settings).InstanceId);
                 p_New.AutoLoad = true;
                 p_New.IsWin32SubLevel = true;
