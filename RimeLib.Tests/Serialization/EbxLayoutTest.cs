@@ -23,6 +23,8 @@ public class EbxLayoutTest
 {
     private const ushort c_ClassFlags = (ushort)FieldType.Class << 4;
     private const ushort c_IntFlags = (ushort)FieldType.Int32 << 4;
+    private const ushort c_TextFlags = (ushort)FieldType.CString << 4;
+    private const ushort c_ArrayFlags = (ushort)FieldType.Array << 4;
 
     public class LayoutTestData : DataContainerBase
     {
@@ -47,6 +49,15 @@ public class EbxLayoutTest
         [ContainerField(16, p_Flags: c_ClassFlags)] public CtrRef<DataContainerBase> Other { get; set; } = new();
     }
 
+    [ContainerType(4, 24, c_ClassFlags)]
+    public class TextTestData : DataContainerBase
+    {
+        [ContainerField(8, p_Flags: c_TextFlags)] public string None { get; set; } = "";
+        [ContainerField(12, p_Flags: c_TextFlags)] public string Empty { get; set; } = "";
+        [ContainerField(16, p_Flags: c_TextFlags)] public string Text { get; set; } = "";
+        [ContainerField(20, p_Flags: c_ArrayFlags)] public List<string> Texts { get; set; } = new();
+    }
+
     private sealed class Resolver : IContainerTypeResolver
     {
         public Type? FindType(string p_Name) => p_Name switch
@@ -54,6 +65,7 @@ public class EbxLayoutTest
             nameof(LayoutTestData) => typeof(LayoutTestData),
             nameof(ClassLayoutTestData) => typeof(ClassLayoutTestData),
             nameof(ReferenceTestData) => typeof(ReferenceTestData),
+            nameof(TextTestData) => typeof(TextTestData),
             _ => null
         };
     }
@@ -210,6 +222,43 @@ public class EbxLayoutTest
         Assert.Equal(s_Ids, s_Read.Instances.Select(p_I => p_I.InstanceId));
         Assert.Equal([1, 2], s_Read.Instances.Select(p_I => ((ReferenceTestData)p_I).Number));
         Assert.Equal(s_Ids[1], ((ReferenceTestData)s_Read.PrimaryInstance).Other.InstanceId);
+    }
+
+    [Theory]
+    [InlineData(EbxFormat.Frostbite2_0)]
+    [InlineData(EbxFormat.Frostbite2013_2)]
+    public void EmptyStrings_StayApartFromNoString(EbxFormat p_Format)
+    {
+        var s_Id = new GUID(new Guid("20000000-0000-0000-0000-000000000000"));
+        var s_Data = new TextTestData { Text = "text", Texts = { "", "", "last" } };
+        var s_Made = new DatabasePartition { PartitionGuid = new GUID(new Guid("10000000-0000-0000-0000-000000000000")), PrimaryInstanceGuid = s_Id };
+        s_Made.InstanceMap.Add(new DataContainerId.Guid(s_Id), s_Data);
+
+        byte[] WriteAs(DatabasePartitionBase p_Partition)
+        {
+            var s_Stream = new MemoryStream();
+            using var s_Writer = new RimeWriter(s_Stream);
+            new EbxWriter(p_Format).Write(s_Writer, (DatabasePartition)p_Partition);
+            s_Writer.Flush();
+            return s_Stream.ToArray();
+        }
+
+        var s_NoneEmpty = WriteAs(s_Made);
+        s_Made.AddEmptyString(s_Data, nameof(TextTestData.Empty));
+        s_Made.AddEmptyString(s_Data.Texts, "1");
+        var s_SomeEmpty = WriteAs(s_Made);
+
+        Assert.NotEqual(s_NoneEmpty, s_SomeEmpty);
+        Assert.Equal(s_NoneEmpty, WriteAs(Read(s_NoneEmpty, p_Format)));
+
+        var s_Read = (DatabasePartition)Read(s_SomeEmpty, p_Format);
+        var s_ReadData = (TextTestData)s_Read.PrimaryInstance;
+        Assert.Equal(s_SomeEmpty, WriteAs(s_Read));
+        Assert.Equal(("", "", "text"), (s_ReadData.None, s_ReadData.Empty, s_ReadData.Text));
+        Assert.Equal(["", "", "last"], s_ReadData.Texts);
+
+        s_ReadData.Empty = "new";
+        Assert.Equal("new", ((TextTestData)Read(WriteAs(s_Read), p_Format).PrimaryInstance).Empty);
     }
 
     [Theory]
