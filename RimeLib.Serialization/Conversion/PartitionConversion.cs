@@ -92,17 +92,24 @@ public sealed class PartitionConversion
     }
 
     /// <summary>
-    /// A conversion to the target engine's types with the source engine's rules for it and the
-    /// target's derived fields, where the engines have them.
+    /// A conversion to the target engine's types with the rules of the engines and of the two games, and the
+    /// target's derived fields, where there are any. A game that is not named is its engine's default game.
     /// </summary>
-    public static PartitionConversion Between(EngineType p_Source, EngineType p_Target) => new(
+    public static PartitionConversion Between(EngineType p_Source, EngineType p_Target, string? p_SourceGame = null, string? p_TargetGame = null) => new(
         EngineInterfaceRegistry.Create<IEbxTypeLibrary>(p_Target),
-        EngineInterfaceRegistry.IsSupported<IConversionRules>(p_Source)
-            ? EngineInterfaceRegistry.Create<IConversionRules>(p_Source).For(p_Target)
-            : null,
+        RulesBetween(p_Source, p_Target, p_SourceGame ?? GameTypes.DefaultGame(p_Source), p_TargetGame ?? GameTypes.DefaultGame(p_Target)),
         EngineInterfaceRegistry.IsSupported<IDerivedFields>(p_Target)
             ? EngineInterfaceRegistry.Create<IDerivedFields>(p_Target)
             : null);
+
+    private static ConversionRules? RulesBetween(EngineType p_Source, EngineType p_Target, string? p_SourceGame, string? p_TargetGame)
+    {
+        if (!EngineInterfaceRegistry.IsSupported<IConversionRules>(p_Source) || EngineInterfaceRegistry.Create<IConversionRules>(p_Source).For(p_Target) is not { } s_Engine)
+            return null;
+
+        var s_Games = EngineInterfaceRegistry.CreateAll<IGameConversionRules>(p_Source).Where(p_R => p_R.Source == p_SourceGame && p_R.Target == p_TargetGame);
+        return ConversionRules.Combine([s_Engine, .. s_Games.Select(p_R => p_R.Rules)]);
+    }
 
     /// <summary>
     /// The GUID an instance has in the target. One with a GUID keeps it; one with an index gets a

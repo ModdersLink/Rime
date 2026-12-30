@@ -67,7 +67,7 @@ namespace RimeLib.Cmd.Commands.Game
         private IReadOnlyDictionary<InstanceRef, (ShaderParameters Parameters, int Materials)> Used(IEngineMounter p_Source, IPartitionConverter p_Reader,
             IEngineMounter p_Target, IShaderBindings p_Bindings)
         {
-            var s_Conversion = PartitionConversion.Between(p_Source.GetEngineType(), p_Target.GetEngineType());
+            var s_Conversion = PartitionConversion.Between(p_Source.GetEngineType(), p_Target.GetEngineType(), p_Source.GetGame(), p_Target.GetGame());
             var s_Name = Name.ToLowerInvariant();
             var s_Names = p_Source.TryGetPartition(s_Name, out _) ? [s_Name] : p_Source.GetPartitionsInBundle(Name).ToList();
 

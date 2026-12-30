@@ -1,6 +1,7 @@
 using RimeLib.Frostbite.Core;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using RimeLib.Frostbite;
 
 namespace RimeLib.Serialization.Conversion;
@@ -91,6 +92,49 @@ public sealed class ConversionRules
     /// keeps its registries apart from its sub-worlds; none for one that keeps them inside.
     /// </summary>
     public string? NetworkRegistrySuffix { get; init; }
+
+    /// <summary>
+    /// The rules of all parts together. Where two parts say something of the same thing, the later one's is taken;
+    /// what <see cref="Added"/> and <see cref="Replaced"/> do is done one part after the other.
+    /// </summary>
+    public static ConversionRules Combine(params IReadOnlyList<ConversionRules> p_Parts)
+    {
+        IReadOnlyDictionary<TKey, TValue> Merged<TKey, TValue>(Func<ConversionRules, IReadOnlyDictionary<TKey, TValue>> p_Of) where TKey : notnull
+        {
+            var s_All = new Dictionary<TKey, TValue>();
+            foreach (var (s_Key, s_Value) in p_Parts.SelectMany(p_Of))
+                s_All[s_Key] = s_Value;
+            return s_All;
+        }
+
+        IReadOnlySet<string> United(Func<ConversionRules, IReadOnlySet<string>> p_Of) => p_Parts.SelectMany(p_Of).ToHashSet();
+
+        var s_Added = p_Parts.Select(p_P => p_P.Added).OfType<Func<DatabasePartitionBase, Func<GUID, DatabasePartitionBase?>, IEnumerable<DataContainerBase>>>().ToList();
+        var s_Replaced = p_Parts.Select(p_P => p_P.Replaced).OfType<Func<DatabasePartitionBase, DatabasePartitionBase>>().ToList();
+        return new ConversionRules
+        {
+            Types = Merged(p_P => p_P.Types),
+            Fields = Merged(p_P => p_P.Fields),
+            Primary = Merged(p_P => p_P.Primary),
+            Added = s_Added.Count == 0 ? null : (p_Partition, p_Find) => s_Added.SelectMany(p_A => p_A(p_Partition, p_Find)),
+            Replaced = s_Replaced.Count == 0 ? null : p_Partition => s_Replaced.Aggregate(p_Partition, (p_Result, p_R) => p_R(p_Result)),
+            HeldByReferrers = United(p_P => p_P.HeldByReferrers),
+            EnumValues = Merged(p_P => p_P.EnumValues),
+            Unwrap = Merged(p_P => p_P.Unwrap),
+            NamedResources = United(p_P => p_P.NamedResources),
+            PositionalLists = United(p_P => p_P.PositionalLists),
+            EquivalentReferences = Merged(p_P => p_P.EquivalentReferences),
+            MaterialKeywords = p_Parts.SelectMany(p_P => p_P.MaterialKeywords).ToList(),
+            MaterialProperties = new PropertyRules
+            {
+                Same = Merged(p_P => p_P.MaterialProperties.Same),
+                Carried = Merged(p_P => p_P.MaterialProperties.Carried),
+                Weapons = Merged(p_P => p_P.MaterialProperties.Weapons),
+            },
+            Outputs = Merged(p_P => p_P.Outputs),
+            NetworkRegistrySuffix = p_Parts.Select(p_P => p_P.NetworkRegistrySuffix).LastOrDefault(p_S => p_S != null),
+        };
+    }
 }
 
 /// <summary>
@@ -122,9 +166,24 @@ public sealed record FieldSource(string Path, Func<object, object>? Map = null)
     public IReadOnlyList<string> Reads { get; init; } = [];
 }
 
-/// <summary>An engine's rules for converting its partitions to other engines.</summary>
+/// <summary>An engine's rules for converting its partitions to other engines, which hold for every game of both.</summary>
 public interface IConversionRules : IEngineInterface
 {
     /// <summary>The rules for converting to <paramref name="p_Target"/>, or none.</summary>
     ConversionRules? For(EngineType p_Target);
+}
+
+/// <summary>
+/// What converting one game's partitions to another game takes on top of their engines' rules: names, numbers and ids of
+/// the games' own content. The engine it supports is the source game's.
+/// </summary>
+public interface IGameConversionRules : IEngineInterface
+{
+    /// <summary>The codename of the game the partitions are of.</summary>
+    string Source { get; }
+
+    /// <summary>The codename of the game they are converted to.</summary>
+    string Target { get; }
+
+    ConversionRules Rules { get; }
 }

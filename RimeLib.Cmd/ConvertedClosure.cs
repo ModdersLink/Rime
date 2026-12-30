@@ -147,7 +147,7 @@ namespace RimeLib.Cmd
             var s_Earlier = m_Sb.ConvertedPartitions;
             m_Sb.SharedConversionBundle ??= m_Context.BundleName;
             var s_Shares = SharesConversions;
-            var s_Conversion = PartitionConversion.Between(m_Mounter.GetEngineType(), m_Sb.EngineType);
+            var s_Conversion = PartitionConversion.Between(m_Mounter.GetEngineType(), m_Sb.EngineType, m_Mounter.GetGame(), m_Target?.GetGame());
             while (s_Next.Count > 0)
             {
                 var s_Names = s_Next.Where(p_N => s_Seen.Add(p_N) && !s_Earlier.ContainsKey(p_N)).ToList();

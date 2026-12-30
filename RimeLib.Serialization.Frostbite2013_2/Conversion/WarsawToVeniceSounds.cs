@@ -4,13 +4,13 @@ using RimeLib.Frostbite.Core;
 namespace RimeLib.Serialization.Frostbite2013_2;
 
 /// <summary>
-/// The parts of the sound system sounds refer to that Frostbite 2 has its own of: the buses of the master patch, which the
+/// The parts of the sound system Battlefield 4's sounds refer to that Battlefield 3 has its own of: the buses of the master patch, which the
 /// engine plays and compares sounds' buses against, the mix groups and scopes of the one mixer and audio system it loads,
 /// and the mixers' parameters. Matched by name; by partition of both games, then instance of both games.
 /// </summary>
-internal static class SoundSystemReferences
+internal static class WarsawToVeniceSounds
 {
-    public static IEnumerable<KeyValuePair<(GUID, GUID), (GUID, GUID)>> ToFrostbite2()
+    public static IEnumerable<KeyValuePair<(GUID, GUID), (GUID, GUID)>> References()
     {
         foreach (var (s_From, s_To, s_Instances) in s_Partitions)
         foreach (var (s_Source, s_Target) in s_Instances)

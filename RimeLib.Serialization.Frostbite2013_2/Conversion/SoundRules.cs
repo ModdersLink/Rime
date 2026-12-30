@@ -20,25 +20,64 @@ internal static class SoundRules
     /// <summary>The bits of a linked attribute's node field that are not the index of its node.</summary>
     private const ushort c_Connected = 0x4000, c_AllowExtremeValues = 0x8000;
 
-    public static IEnumerable<KeyValuePair<(string, string), FieldSource>> Fields { get; } = new Dictionary<(string, string), FieldSource>
+    public static Conversion.ConversionRules ToFrostbite2 { get; } = new()
     {
-        [("SoundGraphData", "Info")] = new("", p_Graph => Info((ISoundGraphData)p_Graph)) { Reads = ["Info"] },
-        // A sampler scales a connected pitch by its base pitch, which is the port's own value here.
-        [("SamplerNodeData", "BasePitch")] = new("Pitch", p_Pitch => p_Pitch is IAudioGraphNodePort { IsConnected: true } s_Port ? s_Port.UnconnectedValue : 1f),
-        [("SamplerNodeData", "Pitch")] = new("Pitch", p_Pitch => p_Pitch is IAudioGraphNodePort { IsConnected: true } s_Port
-            ? GameTypes.Of(s_Port).Create<IAudioGraphNodePort>(p_New => { p_New.UnconnectedValue = 1f; p_New.ValueIndex = s_Port.ValueIndex; p_New.IsConnected = true; })
-            : p_Pitch),
-        // Frostbite 2 mixes a patch in one group; a patch's outputs are all in the same here.
-        [("SoundPatchAsset", "MixGroup")] = new("OutputNodes.0.MixGroup"),
-        [("SoundPatchConfigurationAsset", "Sound")] = new("", p_Configuration => Configured((ISoundPatchConfigurationAsset)p_Configuration))
+        Types = new Dictionary<string, string>
         {
-            Reads = ["Sound", "NodeConfigs"],
+            ["AudioGraphValueParameterConfigData"] = "SoundPatchConfigurationParameterEntry",
+            ["AudioGraphAssetParameterConfigData"] = "SoundPatchConfigurationAssetEntry",
         },
-        [("SoundPatchConfigurationAsset", "Entries")] = new("ParameterConfigs"),
-        [("AudioGraphAssetParameterConfigData", "Value")] = new("Asset"),
-        // Obstructed by no object of its own, as every sound Frostbite 2 ships.
-        [("SoundEntityData", "ObstructionHandle")] = new("", _ => -1),
+        Added = ConfiguredPatches,
+        Fields = new Dictionary<(string, string), FieldSource>
+        {
+            [("SoundGraphData", "Info")] = new("", p_Graph => Info((ISoundGraphData)p_Graph)) { Reads = ["Info"] },
+            // A sampler scales a connected pitch by its base pitch, which is the port's own value here.
+            [("SamplerNodeData", "BasePitch")] = new("Pitch", p_Pitch => p_Pitch is IAudioGraphNodePort { IsConnected: true } s_Port ? s_Port.UnconnectedValue : 1f),
+            [("SamplerNodeData", "Pitch")] = new("Pitch", p_Pitch => p_Pitch is IAudioGraphNodePort { IsConnected: true } s_Port
+                ? GameTypes.Of(s_Port).Create<IAudioGraphNodePort>(p_New => { p_New.UnconnectedValue = 1f; p_New.ValueIndex = s_Port.ValueIndex; p_New.IsConnected = true; })
+                : p_Pitch),
+            // Frostbite 2 mixes a patch in one group; a patch's outputs are all in the same here.
+            [("SoundPatchAsset", "MixGroup")] = new("OutputNodes.0.MixGroup"),
+            [("SoundPatchConfigurationAsset", "Sound")] = new("", p_Configuration => Configured((ISoundPatchConfigurationAsset)p_Configuration))
+            {
+                Reads = ["Sound", "NodeConfigs"],
+            },
+            [("SoundPatchConfigurationAsset", "Entries")] = new("ParameterConfigs"),
+            [("AudioGraphAssetParameterConfigData", "Value")] = new("Asset"),
+            // Obstructed by no object of its own, as every sound Frostbite 2 ships.
+            [("SoundEntityData", "ObstructionHandle")] = new("", _ => -1),
+            [("SoundWaveAsset", "Variations")] = new("", p_Wave => Variations((ISoundWaveAsset)p_Wave))
+            {
+                Reads = ["RuntimeVariations", "Segments", "Subtitles"],
+            },
+            // Set exactly where the variation's segments have seek tables, in both engines.
+            [("SoundWaveVariation", "SeekTablesSize")] = new("PersistentDataSize"),
+        },
+        EnumValues = new Dictionary<(string, string), string>
+        {
+            [("SoundWaveVariationSelection", "SoundWaveVariationSelection_Sequential")] = "SwvsSequential",
+            [("SoundWaveVariationSelection", "SoundWaveVariationSelection_Random")] = "SwvsRandom",
+            // The value between Unconnected and Bus in both engines.
+            [("SoundGraphPluginConnectionType", "SoundGraphPluginConnectionType_Signal")] = "SoundGraphPluginConnectionType_Voice",
+        },
+        Unwrap = new Dictionary<string, string> { ["AudioGraphNodePort"] = "UnconnectedValue" },
     };
+
+    /// <summary>
+    /// A sound wave's variations, each with its range of the wave's segments and subtitles, as
+    /// Frostbite 2 has them.
+    /// </summary>
+    private static List<ISoundWaveVariation> Variations(ISoundWaveAsset p_Wave) => p_Wave.RuntimeVariations.Select(p_Variation =>
+    {
+        var s_Variation = GameTypes.Of(p_Wave).Create<ISoundWaveVariation>();
+        s_Variation.Segments = p_Wave.Segments.Skip(p_Variation.FirstSegmentIndex).Take(p_Variation.SegmentCount).ToList();
+        s_Variation.Subtitles = p_Wave.Subtitles.Skip(p_Variation.FirstSubtitleIndex).Take(p_Variation.SubtitleCount).ToList();
+        s_Variation.PersistentDataSize = p_Variation.PersistentDataSize;
+        s_Variation.ChunkIndex = p_Variation.ChunkIndex;
+        s_Variation.FirstLoopSegmentIndex = p_Variation.FirstLoopSegmentIndex;
+        s_Variation.LastLoopSegmentIndex = p_Variation.LastLoopSegmentIndex;
+        return s_Variation;
+    }).ToList();
 
     /// <summary>
     /// The graph's voices and plugins as Frostbite 2 has them: a voice says in which stage it is

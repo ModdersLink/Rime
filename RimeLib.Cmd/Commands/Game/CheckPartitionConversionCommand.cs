@@ -5,6 +5,7 @@ using System.Linq;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
 using RimeLib.Content.Building;
+using RimeLib.Content.Mounting;
 using RimeLib.Serialization;
 using RimeLib.Serialization.Conversion;
 
@@ -39,7 +40,7 @@ namespace RimeLib.Cmd.Commands.Game
             var s_Reader = s_Game.Partitions.Reader;
             var s_TargetReader = s_TargetPartitions.Reader;
             var s_TargetWriter = s_TargetPartitions.Writer;
-            var s_Conversion = PartitionConversion.Between(s_Source.GetEngineType(), s_Target.GetEngineType());
+            var s_Conversion = PartitionConversion.Between(s_Source.GetEngineType(), s_Target.GetEngineType(), s_Source.GetGame(), s_Target.GetGame());
             var s_SameEngine = s_Source.GetEngineType() == s_Target.GetEngineType();
             s_Conversion.SourcePartitions = p_Guid => s_Source.TryGetPartitionByGuid(p_Guid, out var s_Name, out var s_Mounted)
                 ? s_Reader.FromPartitionObject(s_Name, s_Mounted.FirstVariant)
