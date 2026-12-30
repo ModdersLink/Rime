@@ -1,102 +1,90 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text;
 using Newtonsoft.Json;
+using RimeLib.Frostbite.Core;
 using RimeLib.Frostbite.Db;
 using RimeLib.Frostbite.Fs;
 using RimeLib.IO;
-using System;
-using System.IO;
 using Xunit;
 
-namespace RimeLib.Tests
+namespace RimeLib.Tests;
+
+/// <summary>Files the way the game has them, with a header and maybe obfuscated. They are made here, as there is no game data in the repo.</summary>
+public class DbObjectConverterTest
 {
-    public class DbObjectConverterTest
+    private static readonly byte[] s_Key = Enumerable.Range(1, 0x101).Select(p_I => (byte)(p_I * 7)).ToArray();
+
+    private static byte[] WriteFile(byte[] p_Data, bool p_Obfuscated)
     {
-        private void Test(string p_Path)
-        {
-            using var s_Reader = new RimeReader(File.OpenRead(p_Path));
+        var s_Stream = new MemoryStream();
+        using (var s_Writer = new RimeWriter(s_Stream))
+            new FileObfuscation { XorKey = p_Obfuscated ? s_Key : null }.WriteData(s_Writer, p_Data);
+        return s_Stream.ToArray();
+    }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TableOfContents_ReadsAsItWasWritten(bool p_Obfuscated)
+    {
+        var s_Bundle = new DbObject();
+        s_Bundle.AddElement(new DbObjectElement("id", "Win32/Levels/MP_Subway/MP_Subway"));
+        s_Bundle.AddElement(new DbObjectElement("offset", 5_000_000_000L));
+        s_Bundle.AddElement(new DbObjectElement("size", 1234));
 
+        var s_Bundles = new DbObject();
+        s_Bundles.AddElement(new DbObjectElement(s_Bundle));
 
-            FileObfuscation.Deserialize(s_Reader, out var s_FixedReader, out _);
+        var s_Content = new DbObject();
+        s_Content.AddElement(new DbObjectElement("bundles", s_Bundles, true));
+        s_Content.AddElement(new DbObjectElement("cas", true));
+        s_Content.AddElement(new DbObjectElement("sha1", new Sha1(Enumerable.Range(0, 20).Select(p_I => (byte)p_I).ToArray())));
 
-            //if (!s_Obfuscation.HasHeader)
-            //    throw new Exception("Could not find valid header magic for ToC file.");
-            /*
-            var s_Magic = s_Reader.ReadUInt32();
+        var s_Toc = new DbObject();
+        s_Toc.AddElement(new DbObjectElement(s_Content));
 
-            if (s_Magic == 0x00CED100 ||
-                s_Magic == 0x01CED100)
-            {
-                // Read the signature and enable de-obfuscation by reading the XOR table.
-                var s_Signature = s_Reader.ReadBytes(292);
-                s_Reader.EnableDeobfuscation();
-            }
-            else if (s_Magic == 0x03CED100) // Signed
-            {
-                // Read the signature and skip the empty XOR table.
-                var s_Signature = s_Reader.ReadBytes(292);
-                s_Reader.Seek(260, SeekOrigin.Current);
-            }
-            else
-            {
-                throw new Exception("Could not find valid header magic for ToC file.");
-            }
-            */
+        var s_File = WriteFile(s_Toc.Serialize(), p_Obfuscated);
+        Assert.Equal(!p_Obfuscated, s_File.AsSpan().IndexOf("MP_Subway"u8) >= 0);
 
-            var s_DbObject = new DbObject(s_FixedReader);
+        using var s_Reader = new RimeReader(new MemoryStream(s_File));
+        FileObfuscation.Deserialize(s_Reader, out var s_FixedReader, out _);
+        var s_Read = new DbObject(s_FixedReader);
 
-            var s_Json = JsonConvert.SerializeObject(s_DbObject, Formatting.Indented);
+        Assert.Equal(s_Toc.Serialize(), s_Read.Serialize());
+        Assert.Contains("Win32/Levels/MP_Subway/MP_Subway", JsonConvert.SerializeObject(s_Read, Formatting.Indented));
 
-            File.WriteAllText(p_Path + ".json", s_Json);
-        }
+        var s_ReadContent = (DbObject)s_Read[0].Value;
+        var s_ReadBundle = (DbObject)((DbObject)s_ReadContent["bundles"].Value)[0].Value;
+        Assert.Equal("Win32/Levels/MP_Subway/MP_Subway", s_ReadBundle["id"].Value);
+        Assert.Equal(5_000_000_000L, s_ReadBundle["offset"].Value);
+        Assert.Equal(1234, s_ReadBundle["size"].Value);
+        Assert.Equal(true, s_ReadContent["cas"].Value);
+    }
 
-        [Fact]
-        public void Test2()
-        {
-            var s_Path =
-                "C:\\Program Files (x86)\\Origin Games\\Battlefield 2042 Technical Playtest\\Data\\initfs_Win32";
-            using var s_Reader = new RimeReader(File.OpenRead(s_Path));
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Data_IsDeobfuscated(bool p_Obfuscated)
+    {
+        // Longer than the key, which repeats
+        var s_Data = Encoding.ASCII.GetBytes(string.Concat(Enumerable.Range(0, 200).Select(p_I => $"line {p_I}\n")));
 
-            FileObfuscation.Deserialize(s_Reader, out var s_FixedReader, out _);
+        using var s_Reader = new RimeReader(new MemoryStream(WriteFile(s_Data, p_Obfuscated)));
+        FileObfuscation.Deserialize(s_Reader, out var s_FixedReader, out _);
 
-            //if (!s_Obfuscation.HasHeader)
-            //    throw new Exception("Could not find valid header magic for initfs file.");
-            /*
-            var s_Magic = s_Reader.ReadUInt32();
+        Assert.Equal(s_Data, s_FixedReader.ReadBytes(s_Data.Length));
+    }
 
-            if (s_Magic == 0x00CED100 ||
-                s_Magic == 0x01CED100)
-            {
-                // Read the signature and enable de-obfuscation by reading the XOR table.
-                s_Reader.ReadUInt32();
-                var s_Signature = s_Reader.ReadBytes(292);
-                s_Reader.EnableDeobfuscation();
-            }
-            */
+    [Fact]
+    public void DataWithoutHeader_IsOnlyReadWhereAllowed()
+    {
+        var s_Data = Encoding.ASCII.GetBytes("no header");
 
-            var s_DecryptedData = s_Reader.ReadBytes((int) (s_Reader.BaseStream.Length - s_Reader.Position));
-            File.WriteAllBytes(s_Path + ".dec", s_DecryptedData);
-        }
+        Assert.Throws<InvalidDataException>(() => FileObfuscation.Deserialize(new RimeReader(new MemoryStream(s_Data)), out _, out _));
 
-        [Fact]
-        public void Test1()
-        {
-            Test(@"B:\Games\Battlefield 3\Data\layout.toc");
-            Test(@"B:\Games\Battlefield 3\vu\Data\VuTest.toc");
-            Test(@"B:\Games\Battlefield 3\Data\Win32\default_settings_Win32.toc");
-            Test(@"B:\Games\Battlefield 3\Update\Patch\Data\Win32\Chunks0.toc");
-            Test(@"B:\Games\Battlefield 3\Update\Patch\Data\Win32\default_settings_Win32.toc");
-            Test(@"B:\Games\Battlefield 3\Update\Patch\Data\Win32\Xp2Chunks.toc");
-            Test(@"B:\Games\Battlefield 3\Update\Patch\Data\Win32\Loc\en.toc");
-            Test(@"B:\Games\Battlefield 3\Update\Patch\Data\Win32\Levels\MP_Subway\MP_Subway.toc");
-            Test(@"B:\Games\Battlefield 3\Update\Patch\Data\Win32\Levels\XP4_Rubble\XP4_Rubble.toc");
-            Test(@"B:\Games\Battlefield 3\Update\Xpack1\Data\Win32\Xp1Chunks.toc");
-            Test(@"B:\Games\Battlefield 3\Update\Xpack2\Data\Win32\Xp2Chunks.toc");
-            Test(@"B:\Games\Battlefield 3\Update\Xpack5\Data\Win32\Xp5Chunks.toc");
-            Test(@"B:\Games\Battlefield 3\Update\Xpack1\Data\Win32\Levels\XP1_002\XP1_002.toc");
-            Test(@"B:\Games\Battlefield 3\Update\Xpack4\Data\Win32\Levels\XP4_Rubble\XP4_Rubble.toc");
-            Test(@"B:\Games\Battlefield 3\Update\Xpack5\Data\Win32\Levels\XP5_001\XP5_001.toc");
-            Test(@"B:\Games\Battlefield 3\Update\Patch\Data\Win32\Levels\XP3_Valley\XP3_Valley.toc");
-            Test(@"B:\Games\Battlefield 3\Update\Patch\Data\Win32\Levels\XP2_Factory\XP2_Factory.toc");
-        }
+        FileObfuscation.Deserialize(new RimeReader(new MemoryStream(s_Data)), out var s_Reader, out _, true);
+        Assert.Equal(s_Data, s_Reader.ReadBytes(s_Data.Length));
     }
 }
