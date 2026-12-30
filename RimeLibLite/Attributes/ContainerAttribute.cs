@@ -21,6 +21,11 @@ namespace RimeLib.Serialization.Attributes
         /// </summary>
         public ushort Size { get; set; }
 
+        /// <summary>
+        /// The flag bits of the type's descriptor in EBX files, or 0 if they aren't known.
+        /// </summary>
+        public ushort Flags { get; }
+
         public ushort AlignedSize
         {
             get
@@ -41,10 +46,11 @@ namespace RimeLib.Serialization.Attributes
         /// <param name="Alignment">Default alignment: 0</param>
         /// <param name="p_Size">Size of this container</param>
         /// <param name="p_Flags">Member information flags of this container</param>
-        public ContainerTypeAttribute(byte p_Alignment, ushort p_Size)
+        public ContainerTypeAttribute(byte p_Alignment, ushort p_Size, ushort p_Flags = 0)
         {
             DataAlignment = p_Alignment;
             Size = p_Size;
+            Flags = p_Flags;
         }
     }
     
@@ -91,14 +97,21 @@ namespace RimeLib.Serialization.Attributes
         public string Name { get; set; }
 
         /// <summary>
+        /// The flag bits of the field's descriptor in EBX files, or 0 if they aren't known.
+        /// </summary>
+        public ushort Flags { get; }
+
+        /// <summary>
         /// Constructor taking a name and offset
         /// </summary>
         /// <param name="Name">Name of this field</param>
         /// <param name="Offset">Offset of this field</param>
-	    public ContainerFieldAttribute(uint p_Offset, [CallerMemberName] string p_Name = "")
+        /// <param name="p_Flags">Member information flags of this field</param>
+	    public ContainerFieldAttribute(uint p_Offset, [CallerMemberName] string p_Name = "", ushort p_Flags = 0)
         {
             Offset = p_Offset;
             Name = p_Name;
+            Flags = p_Flags;
         }
     }
 

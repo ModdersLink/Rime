@@ -1,9 +1,10 @@
-using fb;
+using Rime.Serialization.Types;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Serialization;
 using RimeLib.Serialization.Frostbite2_0;
+using RimeLib.Serialization.Shared;
 using RimeLib.Toolkit.Authoring;
 
 namespace RimeLib.Toolkit.Frostbite2_0.Authoring;
@@ -63,7 +64,7 @@ public partial class LevelModes
             return s_Part;
         }
 
-        DatabasePartitionBase Part(CtrRefBase p_Ref)
+        DatabasePartitionBase Part(ICtrRef<object> p_Ref)
         {
             if (s_Parts.TryGetValue(p_Ref.PartitionGuid, out var s_Part))
                 return s_Part;
@@ -74,7 +75,7 @@ public partial class LevelModes
             return Read(s_Name);
         }
 
-        DataContainerBase? Find(CtrRefBase p_Ref) => p_Ref.IsNull() ? null : Part(p_Ref).FindInstance(p_Ref.InstanceId);
+        DataContainerBase? Find(ICtrRef<object> p_Ref) => p_Ref.IsNull() ? null : Part(p_Ref).FindInstance(p_Ref.InstanceId);
 
         var s_Level = Read(p_Request.LevelName!);
         var s_Rules = p_Request.Rules ?? [];
@@ -108,7 +109,7 @@ public partial class LevelModes
             AddSubWorlds(s_Level, s_Mode, s_Worlds, Read);
             foreach (var s_World in s_Worlds)
             {
-                var s_Data = (SubWorldData)s_World.PrimaryInstance;
+                var s_Data = (ISubWorldData)s_World.PrimaryInstance;
                 if (s_Score != null)
                     Tickets(s_List, s_Mode, s_Score, s_World, s_Data, Read);
 
@@ -148,13 +149,13 @@ public partial class LevelModes
     static void AddSubWorlds(DatabasePartitionBase p_World, string p_Mode, List<DatabasePartitionBase> p_Worlds,
         Func<string, DatabasePartitionBase> p_Read)
     {
-        foreach (var s_Reference in p_World.Instances.OfType<SubWorldReferenceObjectData>())
+        foreach (var s_Reference in p_World.Instances.OfType<ISubWorldReferenceObjectData>())
         {
             if (!s_Reference.IsWin32SubLevel || s_Reference.InclusionSettings.IsNull() ||
-                p_World.FindInstance(s_Reference.InclusionSettings.InstanceId) is not SubWorldInclusionSettings s_Settings)
+                p_World.FindInstance(s_Reference.InclusionSettings.InstanceId) is not ISubWorldInclusionSettings s_Settings)
                 continue;
 
-            if (!s_Settings.Settings.Any(p_Setting => p_World.FindInstance(p_Setting.InstanceId) is SubWorldInclusionSetting s_Setting &&
+            if (!s_Settings.Settings.Any(p_Setting => p_World.FindInstance(p_Setting.InstanceId) is ISubWorldInclusionSetting s_Setting &&
                 s_Setting.EnabledOptions.Contains(p_Mode, StringComparer.OrdinalIgnoreCase)))
                 continue;
 
@@ -176,10 +177,10 @@ public partial class LevelModes
     /// <summary>The prefab of the ready-made objects. MapEditor puts in the reference to it.</summary>
     static readonly object s_ReadyPrefab = new { @object = "ready", mode = true };
 
-    static object Ref(DatabasePartitionBase p_Part, DataContainerBase p_Data) =>
-        new { partition = new Guid(p_Part.PartitionGuid.Id), instance = p_Data.InstanceId.ToString() };
+    static object Ref(DatabasePartitionBase p_Part, IDataContainer p_Data) =>
+        new { partition = new Guid(p_Part.PartitionGuid.Id), instance = ((DataContainerBase)p_Data).InstanceId.ToString() };
 
-    static object Ref(CtrRefBase p_Ref) => new { partition = new Guid(p_Ref.PartitionGuid.Id), instance = p_Ref.InstanceId.ToString() };
+    static object Ref(ICtrRef<object> p_Ref) => new { partition = new Guid(p_Ref.PartitionGuid.Id), instance = p_Ref.InstanceId.ToString() };
 
     static void Set(List<object> p_Edits, object p_Target, object[] p_Path, object p_Value) =>
         p_Edits.Add(new { label = "Ready-made object", op = "set", target = p_Target, path = p_Path, value = p_Value });
@@ -194,7 +195,7 @@ public partial class LevelModes
     {
         var s_Height = p_Borders.Select(p_Border => p_Border.Number("height")).Where(p_Height => p_Height > 0).DefaultIfEmpty().Min();
         if (s_Height > 0)
-            Set(p_Edits, Ref(p_Level, p_Level.PrimaryInstance), ["maxVehicleHeight"], s_Height);
+            Set(p_Edits, Ref(p_Level, (IDataContainer)p_Level.PrimaryInstance), ["maxVehicleHeight"], s_Height);
     }
 
     static void Kills(List<object> p_Edits, string p_Mode, ReadyObject p_Score, Func<string, DatabasePartitionBase> p_Open)
@@ -204,12 +205,12 @@ public partial class LevelModes
 
         var s_Squad = IsSquad(p_Mode);
         var s_Part = p_Open(c_Setups + (s_Squad ? "full_squaddeathmatch_novehicles" : "full_teamdeathmatch"));
-        foreach (var s_Counter in s_Part.Instances.OfType<KillCounterEntityData>())
+        foreach (var s_Counter in s_Part.Instances.OfType<IKillCounterEntityData>())
             Set(p_Edits, Ref(s_Part, s_Counter), ["maxKillCount"], p_Score.Whole(s_Squad ? "kills2" : "kills"));
     }
 
     /// <summary>Sets the tickets in a sub-world of the mode.</summary>
-    static void Tickets(List<object> p_Edits, string p_Mode, ReadyObject p_Score, DatabasePartitionBase p_World, SubWorldData p_Data,
+    static void Tickets(List<object> p_Edits, string p_Mode, ReadyObject p_Score, DatabasePartitionBase p_World, ISubWorldData p_Data,
         Func<string, DatabasePartitionBase> p_Open)
     {
         if (p_Mode.Contains("Conquest", StringComparison.OrdinalIgnoreCase))
@@ -225,13 +226,13 @@ public partial class LevelModes
 
             // Some maps of the game, such as Grand Bazaar, have a prefab for Rush without that field.
             var s_Part = p_Open("gameplay/gamemodes/rush");
-            foreach (var s_Counter in s_Part.Instances.OfType<LifeCounterEntityData>().Where(p_Counter => p_Counter.Attacker))
+            foreach (var s_Counter in s_Part.Instances.OfType<ILifeCounterEntityData>().Where(p_Counter => p_Counter.Attacker))
                 Set(p_Edits, Ref(s_Part, s_Counter), ["startingLifeCount"], s_Lives);
         }
     }
 
     /// <summary>Makes the level's own flags count as much as they do together with the ready-made ones.</summary>
-    static void CountFlags(List<object> p_Edits, DatabasePartitionBase p_World, SubWorldData p_Data, List<ReadyObject> p_Flags)
+    static void CountFlags(List<object> p_Edits, DatabasePartitionBase p_World, ISubWorldData p_Data, List<ReadyObject> p_Flags)
     {
         var s_Field = Id("AreaValue");
         var s_Count = p_Data.PropertyConnections.Count(p_Link => p_Link.TargetFieldId == s_Field);
@@ -247,7 +248,7 @@ public partial class LevelModes
     /// <summary>Gives a field of the mode's prefabs a value.</summary>
     /// <param name="p_Instance">The place of the only prefab that gets it, or null for all of them.</param>
     /// <returns>Whether the sub-world sets that field.</returns>
-    static bool Value(List<object> p_Edits, DatabasePartitionBase p_World, SubWorldData p_Data, int p_Field,
+    static bool Value(List<object> p_Edits, DatabasePartitionBase p_World, ISubWorldData p_Data, int p_Field,
         string p_Value, DataContainerId? p_Instance = null)
     {
         var s_Target = Ref(p_World, p_Data);
@@ -282,16 +283,16 @@ public partial class LevelModes
         });
     }
 
-    static bool Matches(ReadyObject p_Object, CombatAreaTriggerEntityData p_Area) =>
+    static bool Matches(ReadyObject p_Object, ICombatAreaTriggerEntityData p_Area) =>
         p_Object.Text("team") == "any" || !p_Area.IsTeamSpecific || Team(p_Object) == p_Area.Team;
 
     /// <summary>Gives the combat areas of a sub-world the corners of the borders, and the bases what they need to know of them.</summary>
-    static void Areas(List<object> p_Edits, List<ReadyObject> p_Borders, List<ReadyObject> p_Bases, SubWorldData p_World,
-        Func<CtrRefBase, DatabasePartitionBase> p_Partition, Func<CtrRefBase, DataContainerBase?> p_Find, Func<double[][], AssetReference> p_Picture)
+    static void Areas(List<object> p_Edits, List<ReadyObject> p_Borders, List<ReadyObject> p_Bases, ISubWorldData p_World,
+        Func<ICtrRef<object>, DatabasePartitionBase> p_Partition, Func<ICtrRef<object>, DataContainerBase?> p_Find, Func<double[][], AssetReference> p_Picture)
     {
         foreach (var s_Link in p_World.LinkConnections)
         {
-            if (!s_AreaLinks.TryGetValue(s_Link.SourceFieldId, out var s_Area) || p_Find(s_Link.Target) is not VolumeVectorShapeData s_Shape)
+            if (!s_AreaLinks.TryGetValue(s_Link.SourceFieldId, out var s_Area) || p_Find(s_Link.Target) is not IVolumeVectorShapeData s_Shape)
                 continue;
 
             var s_Border = BorderOf(p_Borders, s_Area);
@@ -305,13 +306,13 @@ public partial class LevelModes
                 Set(p_Edits, Ref(s_Link.Target), ["points"], s_Corners.Select(p_Point => new { x = p_Point[0], y = s_Y, z = p_Point[1] }).ToList());
 
                 foreach (var s_End in p_World.LinkConnections.Where(p_End => p_End.Source.InstanceId == s_Link.Source.InstanceId &&
-                    p_End.SourceFieldId == s_Area.Picture && p_Find(p_End.Target) is UICombatAreaEntityData))
+                    p_End.SourceFieldId == s_Area.Picture && p_Find(p_End.Target) is IUICombatAreaEntityData))
                 {
                     var s_Asset = p_Picture(s_Corners);
                     Set(p_Edits, Ref(s_End.Target), ["asset"], new { partition = s_Asset.Partition, instance = s_Asset.Instance });
                 }
 
-                if (p_Find(s_Link.Source) is ReferenceObjectData s_Logic && !s_Logic.Blueprint.IsNull())
+                if (p_Find(s_Link.Source) is IReferenceObjectData s_Logic && !s_Logic.Blueprint.IsNull())
                     ReturnTime(p_Edits, s_Border, p_Partition(s_Logic.Blueprint), p_Partition);
             }
 
@@ -323,32 +324,32 @@ public partial class LevelModes
 
     static void OwnReturnTime(List<object> p_Edits, ReadyObject p_Border, DatabasePartitionBase p_Part)
     {
-        foreach (var s_Area in p_Part.Instances.OfType<CombatAreaTriggerEntityData>())
+        foreach (var s_Area in p_Part.Instances.OfType<ICombatAreaTriggerEntityData>())
             if (Matches(p_Border, s_Area))
                 Set(p_Edits, Ref(p_Part, s_Area), ["timeToReturn"], p_Border.Whole("time"));
     }
 
     /// <summary>Sets the time in the logic of a mode and in the prefabs that it refers to.</summary>
     static void ReturnTime(List<object> p_Edits, ReadyObject p_Border, DatabasePartitionBase p_Part,
-        Func<CtrRefBase, DatabasePartitionBase> p_Partition)
+        Func<ICtrRef<object>, DatabasePartitionBase> p_Partition)
     {
         OwnReturnTime(p_Edits, p_Border, p_Part);
 
-        foreach (var s_Reference in p_Part.Instances.OfType<ReferenceObjectData>())
+        foreach (var s_Reference in p_Part.Instances.OfType<IReferenceObjectData>())
         {
             if (s_Reference.Blueprint.IsNull())
                 continue;
 
             var s_Logic = p_Partition(s_Reference.Blueprint);
-            if (s_Logic.Instances.OfType<CombatAreaTriggerEntityData>().Any())
+            if (s_Logic.Instances.OfType<ICombatAreaTriggerEntityData>().Any())
                 ReturnTime(p_Edits, p_Border, s_Logic, p_Partition);
         }
     }
 
     /// <summary>Links a base to the spawner of its stage, and its protection to what tells that the stage is played.</summary>
-    static void RushBase(List<object> p_Edits, DatabasePartitionBase p_Part, SubWorldData p_World, ReadyObject p_Base,
-        IReadOnlyList<ReadyObject> p_Objects, Func<CtrRefBase, DataContainerBase?> p_Find,
-        Func<CtrRefBase, DatabasePartitionBase> p_Partition)
+    static void RushBase(List<object> p_Edits, DatabasePartitionBase p_Part, ISubWorldData p_World, ReadyObject p_Base,
+        IReadOnlyList<ReadyObject> p_Objects, Func<ICtrRef<object>, DataContainerBase?> p_Find,
+        Func<ICtrRef<object>, DatabasePartitionBase> p_Partition)
     {
         if (p_Base.Rush!.HasSpawner)
             return;
@@ -365,7 +366,7 @@ public partial class LevelModes
         // Some stages connect the active field directly. Others switch on vehicles as well as a spawner.
         var s_Wire = s_Fields.FirstOrDefault(p_Link => p_Link.TargetFieldId == s_FieldOfTeam) ??
             s_Links.FirstOrDefault(p_Link => p_Link.TargetFieldId == s_FieldOfTeam ||
-                p_Find(p_Link.Target) is CharacterSpawnReferenceObjectData);
+                p_Find(p_Link.Target) is ICharacterSpawnReferenceObjectData);
         if (s_Wire == null)
             return;
 
@@ -377,9 +378,9 @@ public partial class LevelModes
             s_SpawnLinks = Team(p_Base) == TeamId.Team1 ? c_AttackerSpawns : c_DefenderSpawns;
             if (IsProtected(p_Base))
             {
-                var s_Reference = (ReferenceObjectData)p_Find(s_Spawner)!;
+                var s_Reference = (IReferenceObjectData)p_Find(s_Spawner)!;
                 var s_Source = p_Partition(s_Reference.Blueprint);
-                p_Base.Rush.Spawner = ((PrefabBlueprint)s_Source.PrimaryInstance).Name;
+                p_Base.Rush.Spawner = ((IPrefabBlueprint)s_Source.PrimaryInstance).Name;
                 Set(p_Edits, Ref(s_Spawner), ["blueprint"], new
                 {
                     partition = AssetIds.For(p_Base.Id, "stage spawner"),

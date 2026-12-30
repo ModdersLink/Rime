@@ -7,6 +7,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Rime.Serialization.Types;
 using RimeLib;
 using RimeLib.Animation;
 using RimeLib.Animation.EA.Types;
@@ -15,6 +16,7 @@ using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Serialization;
+using AntPackagingType = Rime.Serialization.Frostbite2_0.AntPackagingType;
 
 namespace Rimelib.Animation.Frostbite2_0.Frostbite
 {
@@ -63,7 +65,7 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
         {
             public int ProjectId { get; init; }
             public int Slot { get; init; }
-            public fb.AntPackageAsset Package { get; init; } = null!;
+            public IAntPackageAsset Package { get; init; } = null!;
             public AntBankFile.Location Location { get; init; } = null!;
             public AssetBank? Assets { get; init; }
             public string? Error { get; init; }
@@ -173,8 +175,8 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
 
             private readonly Dictionary<GUID, DatabasePartitionBase?> m_Partitions = new();
             private readonly List<AnimationProject> m_Projects = new();
-            private readonly Dictionary<int, fb.AntProjectAsset> m_ActiveProjects = new();
-            private readonly Dictionary<(int, int), fb.AntPackageAsset?> m_Slots = new();
+            private readonly Dictionary<int, IAntProjectAsset> m_ActiveProjects = new();
+            private readonly Dictionary<(int, int), IAntPackageAsset?> m_Slots = new();
             private readonly Dictionary<(int, int), Bank> m_Banks = new();
             private readonly Dictionary<string, (AntBankFile.Location Location, LoadedBank? Bank, string? Error)> m_Blobs =
                 new(StringComparer.OrdinalIgnoreCase);
@@ -210,7 +212,7 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
                 p_Error = null;
 
                 var s_Level = LoadPartition(m_Request.Level);
-                if (s_Level?.Instances.OfType<fb.LevelData>().FirstOrDefault() is not { } s_LevelData)
+                if (s_Level?.Instances.OfType<ILevelData>().FirstOrDefault() is not { } s_LevelData)
                 {
                     p_Error = s_Level == null ? $"Level partition '{m_Request.Level}' is not mounted." : $"'{m_Request.Level}' holds no LevelData.";
                     return null;
@@ -223,10 +225,10 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
                     return null;
                 }
 
-                if (!Sets(s_Subject, fb.AnimatedFireEnum.AnimatedFireHoldAndRelease, fb.AnimatedFireEnum.AnimatedFireDelayedSingleShot))
+                if (!Sets(s_Subject, AnimatedFireEnum.AnimatedFireHoldAndRelease, AnimatedFireEnum.AnimatedFireDelayedSingleShot))
                     m_NeverSet.Add("Game.Weapon.FireHoldAndRelease");
 
-                if (!Sets(s_Subject, fb.AnimatedFireEnum.AnimatedFireSingle))
+                if (!Sets(s_Subject, AnimatedFireEnum.AnimatedFireSingle))
                     m_NeverSet.Add("Game.Weapon.FireSingle");
 
                 var s_MountsBundles = !string.IsNullOrWhiteSpace(m_Request.Configuration);
@@ -245,7 +247,7 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
                 {
                     for (var s_Slot = 0; s_Slot < s_Project.Value.PackageAssets.Count; ++s_Slot)
                     {
-                        if (SlotPackage(s_Project.Key, s_Slot)?.PackagingType == fb.AntPackagingType.AntPackagingType_Static)
+                        if (SlotPackage(s_Project.Key, s_Slot)?.PackagingType == Rime.Serialization.Types.AntPackagingType.AntPackagingType_Static)
                             GetBank(s_Project.Key, s_Slot);
                     }
                 }
@@ -338,17 +340,17 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
             {
                 var s_Actors = new List<(AnimationActor Actor, Record? Root)>();
 
-                foreach (var s_Connection in p_Character.Instances.OfType<fb.EntityBusData>().SelectMany(p_Bus => p_Bus.EventConnections))
+                foreach (var s_Connection in p_Character.Instances.OfType<IEntityBusData>().SelectMany(p_Bus => p_Bus.EventConnections))
                 {
                     if (s_Connection.SourceEvent.Id != c_OnAnimatableCreated)
                         continue;
 
                     var s_View = c_ViewEvents.FirstOrDefault(p_Event => p_Event.Event == s_Connection.TargetEvent.Id).View;
 
-                    if (s_View == null || Instance(s_Connection.Source) is not fb.AntAnimatableComponentData s_Component || s_Component.Realm == fb.Realm.Realm_Server)
+                    if (s_View == null || Instance((CtrRefBase)s_Connection.Source) is not IAntAnimatableComponentData s_Component || s_Component.Realm == Realm.Realm_Server)
                         continue;
 
-                    var s_Instance = s_Component.InstanceId.ToString();
+                    var s_Instance = ((DataContainerBase)s_Component).InstanceId.ToString();
 
                     if (s_Actors.Any(p_Actor => p_Actor.Actor.View == s_View && p_Actor.Actor.Instance == s_Instance))
                         continue;
@@ -738,11 +740,11 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
             /// Whether the weapon of a partition can have one of the fire types, which decide the signal that it sets when it
             /// fires (AnimatedSoldierWeapon). True for a partition without a weapon.
             /// </summary>
-            private static bool Sets(DatabasePartitionBase p_Partition, params fb.AnimatedFireEnum[] p_Types)
+            private static bool Sets(DatabasePartitionBase p_Partition, params AnimatedFireEnum[] p_Types)
             {
-                var s_Types = p_Partition.Instances.OfType<fb.SoldierWeaponData>().SelectMany(p_Data => p_Data.WeaponStates).Select(p_State => p_State.AnimatedFireType)
-                    .Concat(p_Partition.Instances.OfType<fb.WeaponAnimatedFireTypeModifier>().Select(p_Modifier => p_Modifier.AnimatedFireType))
-                    .Concat(p_Partition.Instances.OfType<fb.WeaponAnimationConfigurationModifier>().Select(p_Modifier => p_Modifier.AnimatedFireType)).ToList();
+                var s_Types = p_Partition.Instances.OfType<ISoldierWeaponData>().SelectMany(p_Data => p_Data.WeaponStates).Select(p_State => p_State.AnimatedFireType)
+                    .Concat(p_Partition.Instances.OfType<IWeaponAnimatedFireTypeModifier>().Select(p_Modifier => p_Modifier.AnimatedFireType))
+                    .Concat(p_Partition.Instances.OfType<IWeaponAnimationConfigurationModifier>().Select(p_Modifier => p_Modifier.AnimatedFireType)).ToList();
 
                 return s_Types.Count == 0 || s_Types.Any(p_Types.Contains);
             }
@@ -788,7 +790,7 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
                         m_Notes.Add($"The game has no superbundle {c_WeaponsSuperbundle}.");
                 }
 
-                foreach (var s_Blueprint in p_Subject.Instances.OfType<fb.SoldierWeaponBlueprint>())
+                foreach (var s_Blueprint in p_Subject.Instances.OfType<ISoldierWeaponBlueprint>())
                     MountBundle(BundleNames.Engine(s_Blueprint.Name + "_SoldierWeaponBundle"), $"SoldierWeaponBlueprint {s_Blueprint.Name}");
             }
 
@@ -849,14 +851,14 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
                 m_Notes.Add($"Bundle {p_Bundle} for {p_Reason} is mounted.");
             }
 
-            private void ReadProjects(fb.LevelData p_Level)
+            private void ReadProjects(ILevelData p_Level)
             {
                 // AnimationManager stores each project at its ProjectId, so a later project with the same id replaces an earlier one.
-                var s_Found = new List<(fb.AntProjectAsset Project, string Partition)>();
+                var s_Found = new List<(IAntProjectAsset Project, string Partition)>();
 
                 foreach (var s_Ref in p_Level.AntProjectAssets)
                 {
-                    if (Instance(s_Ref) is fb.AntProjectAsset s_Project)
+                    if (Instance((CtrRefBase)s_Ref) is IAntProjectAsset s_Project)
                         s_Found.Add((s_Project, m_Partitions[s_Ref.PartitionGuid]!.Name));
                     else
                         m_Notes.Add($"LevelData names project {s_Ref}, which is not mounted.");
@@ -901,41 +903,41 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
                     var s_Type = s_Instance.GetType().Name;
                     var s_InstanceOwners = s_Owners.GetValueOrDefault(s_Instance.InstanceId) ?? new List<AnimationOwner>();
 
-                    if (s_Instance is fb.AntPackageAsset s_Self)
+                    if (s_Instance is IAntPackageAsset s_Self)
                         s_Pending.Add(new Pending { Instance = s_Id, InstanceType = s_Type, Kind = "package", Package = s_Self.Name, List = true, Owners = s_InstanceOwners });
 
                     Walk(s_Instance, "", (p_Path, p_Value, p_Declared) =>
                     {
                         switch (p_Value)
                         {
-                            case fb.AntRef s_AntRef:
+                            case IAntRef s_AntRef:
                                 s_Pending.Add(new Pending
                                 {
                                     Instance = s_Id, InstanceType = s_Type, Path = p_Path, AssetId = s_AntRef.AssetId, Owners = s_InstanceOwners,
-                                    Kind = s_Instance is fb.AntEnumeration ? "antEnumeration" : "antRef",
-                                    EnumerationValue = (s_Instance as fb.AntEnumeration)?.Value,
+                                    Kind = s_Instance is IAntEnumeration ? "antEnumeration" : "antRef",
+                                    EnumerationValue = (s_Instance as IAntEnumeration)?.Value,
                                 });
                                 break;
 
-                            case CtrRefBase s_Ref when typeof(fb.AntEnumeration).IsAssignableFrom(Target(p_Declared)):
+                            case CtrRefBase s_Ref when typeof(IAntEnumeration).IsAssignableFrom(Target(p_Declared)):
                                 if (s_Ref.IsNull())
                                 {
                                     s_Pending.Add(new Pending { Instance = s_Id, InstanceType = s_Type, Path = p_Path, Kind = "noEnumeration", Owners = s_InstanceOwners });
                                 }
-                                else if (s_Ref.PartitionGuid != p_Subject.PartitionGuid && Instance(s_Ref) is fb.AntEnumeration s_Enumeration)
+                                else if (s_Ref.PartitionGuid != p_Subject.PartitionGuid && Instance(s_Ref) is IAntEnumeration s_Enumeration)
                                 {
                                     // An enumeration in the subject is reported with its own instance and owners.
                                     s_Pending.Add(new Pending
                                     {
-                                        Instance = s_Enumeration.InstanceId.ToString(), InstanceType = s_Enumeration.GetType().Name, Path = "AntAsset",
+                                        Instance = ((DataContainerBase)s_Enumeration).InstanceId.ToString(), InstanceType = s_Enumeration.GetType().Name, Path = "AntAsset",
                                         Kind = "antEnumeration", AssetId = s_Enumeration.AntAsset.AssetId, EnumerationValue = s_Enumeration.Value,
                                         Owners = new List<AnimationOwner> { new(s_Id, s_Type, p_Path) },
                                     });
                                 }
                                 break;
 
-                            case CtrRefBase s_Ref when !s_Ref.IsNull() && typeof(fb.AntPackageAsset).IsAssignableFrom(Target(p_Declared)):
-                                if (Instance(s_Ref) is fb.AntPackageAsset s_Package)
+                            case CtrRefBase s_Ref when !s_Ref.IsNull() && typeof(IAntPackageAsset).IsAssignableFrom(Target(p_Declared)):
+                                if (Instance(s_Ref) is IAntPackageAsset s_Package)
                                 {
                                     s_Pending.Add(new Pending
                                     {
@@ -964,7 +966,7 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
 
                     foreach (var s_Name in s_Partitions.Where(p_Name => p_Name.StartsWith(s_Prefix, StringComparison.OrdinalIgnoreCase)))
                     {
-                        if (LoadPartition(s_Name)?.Instances.OfType<fb.AntPackageAsset>().FirstOrDefault() is { } s_Package)
+                        if (LoadPartition(s_Name)?.Instances.OfType<IAntPackageAsset>().FirstOrDefault() is { } s_Package)
                             s_Pending.Add(new Pending { Instance = s_Bundle, InstanceType = "bundle", Path = s_Name, Kind = "bundlePackage", Package = s_Package.Name });
                     }
                 }
@@ -1120,7 +1122,7 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
                 }
             }
 
-            private fb.AntPackageAsset? SlotPackage(int p_ProjectId, int p_Slot)
+            private IAntPackageAsset? SlotPackage(int p_ProjectId, int p_Slot)
             {
                 if (!m_ActiveProjects.TryGetValue(p_ProjectId, out var s_Project) || p_Slot >= s_Project.PackageAssets.Count)
                     return null;
@@ -1128,7 +1130,7 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
                 if (!m_Slots.TryGetValue((p_ProjectId, p_Slot), out var s_Package))
                 {
                     var s_Ref = s_Project.PackageAssets[p_Slot];
-                    s_Package = s_Ref.IsNull() ? null : Instance(s_Ref) as fb.AntPackageAsset;
+                    s_Package = s_Ref.IsNull() ? null : Instance((CtrRefBase)s_Ref) as IAntPackageAsset;
                     m_Slots[(p_ProjectId, p_Slot)] = s_Package;
                 }
 
@@ -1168,7 +1170,7 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
                     m_Blobs[s_Package.Name] = s_Blob;
                 }
 
-                var s_Static = s_Blob.Location.Blob is { } s_Stored && PackageKind(s_Stored) == fb.AntPackagingType.AntPackagingType_Static;
+                var s_Static = s_Blob.Location.Blob is { } s_Stored && PackageKind(s_Stored) == AntPackagingType.AntPackagingType_Static;
                 var s_Objects = s_Blob.Bank?.Assets.Objects ?? new List<AntObject>();
                 var s_StaticKeyed = s_Objects.FindIndex(p_Object => (p_Object.InstanceId.ReferenceIndex & c_StaticKeyBit) != 0);
 
@@ -1202,15 +1204,15 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
             }
 
             /// <summary>The package word at the start of the blob, which the loader also accepts byte-swapped.</summary>
-            private static fb.AntPackagingType PackageKind(IObjectVariant p_Blob)
+            private static AntPackagingType PackageKind(IObjectVariant p_Blob)
             {
                 using var s_Reader = p_Blob.GetReader();
                 var s_Word = BinaryPrimitives.ReadUInt32BigEndian(s_Reader.ReadBytes(4));
 
-                if (s_Word > (uint)fb.AntPackagingType.AntPackagingType_AnimationSet)
+                if (s_Word > (uint)AntPackagingType.AntPackagingType_AnimationSet)
                     s_Word = BinaryPrimitives.ReverseEndianness(s_Word);
 
-                return (fb.AntPackagingType)s_Word;
+                return (AntPackagingType)s_Word;
             }
 
             private static string BankError(Bank p_Bank) => p_Bank.Location.Partition == null
@@ -1386,7 +1388,7 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
             {
                 switch (p_Value)
                 {
-                    case fb.AntRef or CtrRefBase:
+                    case IAntRef or CtrRefBase:
                         p_Visit(p_Path, p_Value, p_Declared);
                         break;
 

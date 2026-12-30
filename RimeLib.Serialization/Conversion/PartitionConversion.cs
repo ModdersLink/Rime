@@ -139,7 +139,7 @@ public sealed class PartitionConversion
                 continue;
             }
 
-            var s_Target = (DataContainerBase)Activator.CreateInstance(s_Type)!;
+            var s_Target = (DataContainerBase)GameTypes.CreateEmpty(s_Type);
             s_Target.InstanceId = new DataContainerId.Guid(InstanceGuid(p_Source.PartitionGuid, s_Instance.InstanceId));
             s_Converted.Add(s_Instance, s_Target);
         }
@@ -492,7 +492,7 @@ public sealed class PartitionConversion
                 return false;
 
             case EbxSerializable when !typeof(DataContainerBase).IsAssignableFrom(p_Type) && typeof(EbxSerializable).IsAssignableFrom(p_Type) && !p_Type.IsAbstract:
-                p_Result = Activator.CreateInstance(p_Type)!;
+                p_Result = GameTypes.CreateEmpty(p_Type);
                 CopyFields(p_Value, p_Result, p_Scope);
                 return true;
 
@@ -503,7 +503,7 @@ public sealed class PartitionConversion
                 return TryConvert(s_Field.GetValue(p_Value), p_Type, p_Scope, p_Field, out p_Result, out p_Reason);
 
             case EbxSerializable when typeof(CtrRefBase).IsAssignableFrom(p_Type) && InstanceType(p_Value.GetType(), p_Type) is { } s_InstanceType:
-                var s_Made = (DataContainerBase)Activator.CreateInstance(s_InstanceType)!;
+                var s_Made = (DataContainerBase)GameTypes.CreateEmpty(s_InstanceType);
                 var s_Guid = Derived(p_Scope.Partition, $"struct/{p_Scope.Inlined.Count}");
                 s_Made.InstanceId = new DataContainerId.Guid(s_Guid);
                 p_Scope.Inlined.Add(s_Made);

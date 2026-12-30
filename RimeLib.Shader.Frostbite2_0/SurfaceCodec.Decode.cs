@@ -4,7 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
-using fb;
+using Rime.Serialization.Types;
 using RimeLib.Frostbite;
 using RimeLib.Shader.Compilation;
 using RimeLib.Shader.Frostbite2_0.Frostbite;
@@ -13,6 +13,7 @@ using RimeLib.Shader.Frostbite2_0.Frostbite.Solutions;
 using RimeLib.Shader.Inspection;
 using SharpDX.Direct3D11;
 using ShaderProgram = RimeLib.Shader.Compilation.ShaderProgram;
+using ShaderRenderPath = Rime.Serialization.Frostbite2_0.ShaderRenderPath;
 
 namespace RimeLib.Shader.Frostbite2_0;
 

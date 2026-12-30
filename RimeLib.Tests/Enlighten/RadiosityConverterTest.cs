@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using fb;
+using Rime.Serialization.Types;
 using RimeLib.Enlighten.Frostbite2013_2;
 using RimeLib.Enlighten.Frostbite2013_2.Frostbite;
 using RimeLib.Enlighten.Frostbite2_0;

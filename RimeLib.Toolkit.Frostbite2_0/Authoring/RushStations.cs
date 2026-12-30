@@ -1,9 +1,10 @@
 using System.Globalization;
-using fb;
+using Rime.Serialization.Types;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Serialization;
 using RimeLib.Serialization.Frostbite2_0;
+using RimeLib.Serialization.Shared;
 using RimeLib.Toolkit.Authoring;
 
 namespace RimeLib.Toolkit.Frostbite2_0.Authoring;
@@ -78,8 +79,8 @@ public partial class LevelModes
     /// </summary>
     static void StationSettings(List<object> p_Edits, DatabasePartitionBase p_Part, Dictionary<int, ReadyObject> p_Stations)
     {
-        var s_Logic = (PrefabBlueprint)p_Part.PrimaryInstance;
-        var s_Interface = (InterfaceDescriptorData)p_Part.FindInstance(s_Logic.Descriptor.InstanceId)!;
+        var s_Logic = (IPrefabBlueprint)p_Part.PrimaryInstance;
+        var s_Interface = (IInterfaceDescriptorData)p_Part.FindInstance(s_Logic.Descriptor.InstanceId)!;
         var s_Owner = Ref(p_Part, s_Logic);
         foreach (var (s_Field, s_Station) in p_Stations)
         {
@@ -131,7 +132,7 @@ public partial class LevelModes
     }
 
     /// <summary>Connects the logic with the areas and bases of a stage that the level does not have.</summary>
-    static void AddRushStage(List<object> p_Edits, object p_Owner, SubWorldData p_World, object p_Logic, int p_Index,
+    static void AddRushStage(List<object> p_Edits, object p_Owner, ISubWorldData p_World, object p_Logic, int p_Index,
         List<ReadyObject> p_Bases, List<ReadyObject> p_Borders, Func<double[][], AssetReference> p_Picture)
     {
         var s_Step = s_Steps[p_Index];
@@ -173,8 +174,8 @@ public partial class LevelModes
     /// The icon that shows where the attackers of an added stage spawn. The older logic of Rush has the icons of all stages, and the
     /// newer one leaves them to the spawner of each stage.
     /// </summary>
-    static void DeploymentIcons(List<object> p_Edits, DatabasePartitionBase p_Part, SubWorldData p_World, DatabasePartitionBase p_Layer,
-        ReferenceObjectData p_Place, PrefabBlueprint p_Logic, int p_Index, List<ReadyObject> p_Bases)
+    static void DeploymentIcons(List<object> p_Edits, DatabasePartitionBase p_Part, ISubWorldData p_World, DatabasePartitionBase p_Layer,
+        IReferenceObjectData p_Place, IPrefabBlueprint p_Logic, int p_Index, List<ReadyObject> p_Bases)
     {
         var s_Base = p_Bases.First(p_Object => ActiveField(p_Object) == s_Steps[p_Index].AttackersActive);
         foreach (var s_Field in s_DeploymentIcons[p_Index])
@@ -187,7 +188,7 @@ public partial class LevelModes
     }
 
     /// <summary>Rush reads the count and station positions from the original fields when it creates the stage.</summary>
-    static void StageValue(List<object> p_Edits, object p_Owner, InterfaceDescriptorData p_Interface, int p_Field, string p_Value)
+    static void StageValue(List<object> p_Edits, object p_Owner, IInterfaceDescriptorData p_Interface, int p_Field, string p_Value)
     {
         var s_Old = p_Interface.Fields.Single(p_Current => p_Current.Id == p_Field);
         Set(p_Edits, p_Owner, ["descriptor", "fields", p_Interface.Fields.IndexOf(s_Old) + 1, "value"], p_Value);
@@ -197,23 +198,23 @@ public partial class LevelModes
     /// Puts the stations into the Rush of a level of the game, and adds the stages that it does not have. A world can have other
     /// prefabs that use a stage number, but only the logic of Rush has the stations of all stages.
     /// </summary>
-    static void RushStations(List<object> p_Edits, DatabasePartitionBase p_Part, SubWorldData p_World, bool p_Squad,
+    static void RushStations(List<object> p_Edits, DatabasePartitionBase p_Part, ISubWorldData p_World, bool p_Squad,
         Dictionary<int, ReadyObject> p_Stations, List<ReadyObject> p_Bases, List<ReadyObject> p_Borders,
-        Func<CtrRefBase, DatabasePartitionBase> p_Partition, Func<double[][], AssetReference> p_Picture)
+        Func<ICtrRef<object>, DatabasePartitionBase> p_Partition, Func<double[][], AssetReference> p_Picture)
     {
         foreach (var s_Link in p_World.PropertyConnections.Where(p_Link => p_Link.TargetFieldId == Id("BaseCount")))
         {
             var s_Layer = p_Partition(s_Link.Target);
-            if (s_Layer.FindInstance(s_Link.Target.InstanceId) is not ReferenceObjectData s_Place)
+            if (s_Layer.FindInstance(s_Link.Target.InstanceId) is not IReferenceObjectData s_Place)
                 continue;
 
             var s_Prefab = p_Partition(s_Place.Blueprint);
-            if (s_Prefab.PrimaryInstance is not PrefabBlueprint s_Logic || !s_Steps.All(p_Step =>
+            if (s_Prefab.PrimaryInstance is not IPrefabBlueprint s_Logic || !s_Steps.All(p_Step =>
                 s_Logic.PropertyConnections.Any(p_Wire => p_Wire.SourceFieldId == p_Step.StationA)))
                 continue;
 
             var s_Owner = Ref(p_Part, p_World);
-            var s_Interface = (InterfaceDescriptorData)p_Part.FindInstance(p_World.Descriptor.InstanceId)!;
+            var s_Interface = (IInterfaceDescriptorData)p_Part.FindInstance(p_World.Descriptor.InstanceId)!;
             var s_Count = s_Interface.Fields.Single(p_Field => p_Field.Id == s_Link.SourceFieldId);
             var s_Stages = int.Parse(s_Count.Value.AsSpan("Int32 ".Length), CultureInfo.InvariantCulture);
             var s_Last = p_Stations.Values.Max(Stage);
@@ -232,7 +233,7 @@ public partial class LevelModes
             {
                 var s_At = Map.Place(s_Station.Place, s_Station.Y);
                 var s_Position = p_World.PropertyConnections.FirstOrDefault(p_Wire => p_Wire.TargetFieldId == s_Field &&
-                    p_Wire.Target.InstanceId.Equals(s_Place.InstanceId));
+                    p_Wire.Target.InstanceId.Equals(((DataContainerBase)s_Place).InstanceId));
                 if (s_Position != null && p_World.PropertyConnections.Count(p_Wire => p_Wire.SourceFieldId == s_Position.SourceFieldId) == 1)
                 {
                     var s_Local = LevelComposer.ToLocal(s_At, s_Place.BlueprintTransform);

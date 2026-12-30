@@ -5,6 +5,7 @@ using RimeLib.Serialization;
 using RimeLib.Serialization.Conversion;
 using Xunit;
 using Bf4Rules = RimeLib.Serialization.Frostbite2013_2.MaterialGridRules;
+using Venice = Rime.Serialization.Venice;
 
 namespace RimeLib.Tests.Serialization;
 
@@ -50,8 +51,8 @@ public class MaterialMappingTest
     {
         var s_Id = Guid.NewGuid();
         var s_Grid = new RimeLib.Serialization.Frostbite2_0.Ebx.DatabasePartition { PartitionGuid = new(s_Id), PrimaryInstanceGuid = new(s_Id) };
-        var s_Data = new fb.MaterialGridData { InstanceId = new DataContainerId.Guid(new(s_Id)) };
-        s_Grid.InstanceMap[new(s_Id)] = s_Data;
+        var s_Data = new Venice.MaterialGridData { InstanceId = new DataContainerId.Guid(new(s_Id)) };
+        s_Grid.InstanceMap[new DataContainerId.Guid(s_Id)] = s_Data;
 
         var s_Mapping = new MaterialMapping(new Named("Default", null, "Concrete", "Armor"), _ => null, s_Grid, _ => null,
             new Named("Default", "Armor", "Brick", "Concrete"), _ => null, []);
@@ -99,7 +100,7 @@ public class MaterialMappingTest
     {
         var s_Id = Guid.NewGuid();
         var s_Grid = new RimeLib.Serialization.Frostbite2_0.Ebx.DatabasePartition { PartitionGuid = new(s_Id), PrimaryInstanceGuid = new(s_Id) };
-        var s_Data = new fb.MaterialGridData { InstanceId = new DataContainerId.Guid(new(s_Id)), MaterialIndexMap = p_Map };
+        var s_Data = new Venice.MaterialGridData { InstanceId = new DataContainerId.Guid(new(s_Id)), MaterialIndexMap = p_Map };
         for (var i = 0; i < p_Rows; ++i)
         {
             s_Data.MaterialProperties.Add(new());
@@ -107,7 +108,7 @@ public class MaterialMappingTest
             for (var j = 0; j < p_Rows; ++j)
                 s_Data.InteractionGrid[i].Items.Add(new());
         }
-        s_Grid.InstanceMap[new(s_Id)] = s_Data;
+        s_Grid.InstanceMap[new DataContainerId.Guid(s_Id)] = s_Data;
         return s_Grid;
     }
 }

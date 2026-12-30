@@ -1,8 +1,9 @@
-using fb;
+using Rime.Serialization.Types;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Serialization;
 using RimeLib.Serialization.Frostbite2_0;
+using RimeLib.Serialization.Shared;
 using RimeLib.Toolkit.Authoring;
 
 namespace RimeLib.Toolkit.Frostbite2_0.Authoring;
@@ -17,11 +18,14 @@ public partial class LevelModes
             var s_Target = Prefab(p_Object.Id, p_Object.Asset!, p_Object.Place);
 
             // The game's target lies down at first. The state stands it up on every client, also on one that joins later.
-            var s_Up = Add(p_Object.Id + " up", new SyncedBoolEntityData());
-            var s_Start = Add(p_Object.Id + " stand", new DelayEntityData
+            var s_Up = Add(p_Object.Id + " up", s_Types.CreateEmpty<ISyncedBoolEntityData>());
+            var s_Start = Add(p_Object.Id + " stand", s_Types.CreateEmpty<IDelayEntityData>(p_New =>
             {
-                Realm = Realm.Realm_Server, Delay = 0.1f, AutoStart = true, RunOnce = true,
-            });
+                p_New.Realm = Realm.Realm_Server;
+                p_New.Delay = 0.1f;
+                p_New.AutoStart = true;
+                p_New.RunOnce = true;
+            }));
             Connect(new Output(s_Start, Id("Out")), s_Up, Id("SetTrue"));
             Connect(new Output(s_Up, Id("OnTrue")), s_Target, Id("Activate"), EventConnectionTargetType.EventConnectionTargetType_ClientAndServer);
             ActionOf(p_Object, "stand", s_Up, "SetTrue");
@@ -37,22 +41,22 @@ public partial class LevelModes
         public void Pickup(ReadyObject p_Object)
         {
             var s_Copy = NewLevel.Moved(Key(p_Object.Id + " pickup"), $"{m_Blueprint.Name}_pickup_{p_Object.Id}", Open(p_Object.Asset!));
-            var s_Marker = s_Copy.Instances.OfType<MapMarkerEntityData>().Single();
+            var s_Marker = s_Copy.Instances.OfType<IMapMarkerEntityData>().Single();
             s_Marker.Enabled = s_Marker.IsVisible = p_Object.Is("marker");
 
             if (p_Object.Text("kind") == "ammo")
             {
-                var s_Crate = s_Copy.Instances.OfType<AmmoCrateEntityData>().Single();
+                var s_Crate = s_Copy.Instances.OfType<IAmmoCrateEntityData>().Single();
                 s_Crate.Radius = (float)p_Object.Number("radius");
                 s_Crate.RefillDelay = (float)p_Object.Number("refill");
             }
             else
             {
-                var s_Pickup = s_Copy.Instances.OfType<WeaponUnlockPickupEntityData>().Single();
+                var s_Pickup = s_Copy.Instances.OfType<IWeaponUnlockPickupEntityData>().Single();
                 s_Pickup.DisplayInMiniMap = p_Object.Is("marker");
                 s_Pickup.InteractionRadius = (float)p_Object.Number("reach");
 
-                var s_Wait = s_Copy.Instances.OfType<DelayEntityData>().Single(p_Wait => p_Wait.Realm == Realm.Realm_Server);
+                var s_Wait = s_Copy.Instances.OfType<IDelayEntityData>().Single(p_Wait => p_Wait.Realm == Realm.Realm_Server);
                 s_Wait.Delay = (float)p_Object.Number("again");
             }
 
@@ -66,11 +70,14 @@ public partial class LevelModes
             if (!HasInput(p_Object))
                 return;
 
-            var s_Camera = Add(p_Object.Id, new CameraEntityData
+            var s_Camera = Add(p_Object.Id, s_Types.CreateEmpty<ICameraEntityData>(p_New =>
             {
-                Transform = At(ViewPlace(p_Object)), Enabled = true, Priority = 2,
-                NameId = p_Object.Id, Fov = (float)p_Object.Number("fov"),
-            });
+                p_New.Transform = At(ViewPlace(p_Object));
+                p_New.Enabled = true;
+                p_New.Priority = 2;
+                p_New.NameId = p_Object.Id;
+                p_New.Fov = (float)p_Object.Number("fov");
+            }));
             var s_State = Sync(p_Object, false, "show", "back", s_Camera, "TakeControl", "ReleaseControl");
 
             if (p_Object.Number("time") > 0)
@@ -83,8 +90,8 @@ public partial class LevelModes
         public void Explosive(ReadyObject p_Object)
         {
             var s_Source = Open(p_Object.Asset!);
-            var s_Blueprint = (ObjectBlueprint)s_Source.PrimaryInstance;
-            var s_Part = s_Source.Instances.OfType<PartComponentData>().Single();
+            var s_Blueprint = (IObjectBlueprint)s_Source.PrimaryInstance;
+            var s_Part = s_Source.Instances.OfType<IPartComponentData>().Single();
             var s_Added = new List<DataContainerBase>();
 
             s_Part.IsNetworkable = true;
@@ -92,18 +99,18 @@ public partial class LevelModes
             s_Blueprint.InterfaceHasConnections = true;
             s_Blueprint.AlwaysCreateEntityBusServer = true;
 
-            var s_Interface = s_Source.Instances.OfType<InterfaceDescriptorData>().SingleOrDefault();
+            var s_Interface = s_Source.Instances.OfType<IInterfaceDescriptorData>().SingleOrDefault();
             if (s_Interface == null)
             {
-                s_Interface = Named(p_Object.Id + " interface", new InterfaceDescriptorData());
-                s_Blueprint.Descriptor = new CtrRef<InterfaceDescriptorData>(s_Source.PartitionGuid, s_Interface.InstanceId);
-                s_Added.Add(s_Interface);
+                s_Interface = Named(p_Object.Id + " interface", s_Types.CreateEmpty<IInterfaceDescriptorData>());
+                s_Blueprint.Descriptor = new SharedRef<IInterfaceDescriptorData>(s_Source.PartitionGuid, ((DataContainerBase)s_Interface).InstanceId);
+                s_Added.Add((DataContainerBase)s_Interface);
             }
 
-            var s_Self = new CtrRef<DataContainer>(s_Source.PartitionGuid, s_Interface.InstanceId);
-            var s_Component = new CtrRef<DataContainer>(s_Source.PartitionGuid, s_Part.InstanceId);
-            s_Interface.InputEvents.Add(new DynamicEvent { Id = Id("Explode") });
-            s_Interface.OutputEvents.Add(new DynamicEvent { Id = Id("OnDestroyed") });
+            var s_Self = new SharedRef<IDataContainer>(s_Source.PartitionGuid, ((DataContainerBase)s_Interface).InstanceId);
+            var s_Component = new SharedRef<IDataContainer>(s_Source.PartitionGuid, ((DataContainerBase)s_Part).InstanceId);
+            s_Interface.InputEvents.Add(s_Types.CreateEmpty<IDynamicEvent>(p_New => p_New.Id = Id("Explode")));
+            s_Interface.OutputEvents.Add(s_Types.CreateEmpty<IDynamicEvent>(p_New => p_New.Id = Id("OnDestroyed")));
             s_Blueprint.EventConnections.Add(Event(new Output(s_Self, Id("Explode")), s_Component, Id("MoveToNextHealthState")));
             s_Blueprint.EventConnections.Add(Event(new Output(s_Component, Id("OnDestroyed")), s_Self, Id("OnDestroyed")));
 
@@ -114,16 +121,16 @@ public partial class LevelModes
                 s_Blueprint.EventConnections.RemoveAll(p_Link => p_Link.SourceEvent.Id == Id("OnHealthState1"));
             }
 
-            var s_Whole = (HealthStateData)s_Source.FindInstance(s_Part.HealthStates[0].InstanceId)!;
+            var s_Whole = (IHealthStateData)s_Source.FindInstance(s_Part.HealthStates[0].InstanceId)!;
             s_Whole.Health = (float)p_Object.Number("health");
 
-            var s_Blast = s_Source.Instances.OfType<ExplosionEntityData>().SingleOrDefault();
+            var s_Blast = s_Source.Instances.OfType<IExplosionEntityData>().SingleOrDefault();
             if (!p_Object.Is("explodes"))
             {
                 if (s_Blast != null)
                 {
-                    var s_Broken = (HealthStateData)s_Source.FindInstance(s_Part.HealthStates[^1].InstanceId)!;
-                    s_Broken.Objects.RemoveAll(p_Ref => p_Ref.InstanceId == s_Blast.InstanceId);
+                    var s_Broken = (IHealthStateData)s_Source.FindInstance(s_Part.HealthStates[^1].InstanceId)!;
+                    s_Broken.Objects.RemoveAll(p_Ref => p_Ref.InstanceId == ((DataContainerBase)s_Blast).InstanceId);
                 }
             }
             else
@@ -131,11 +138,15 @@ public partial class LevelModes
                 // The crate has no explosion and only one state. It gets the explosion of the barrel in a second one.
                 if (s_Blast == null)
                 {
-                    s_Blast = Named(p_Object.Id + " blast", Open("objects/oilbarrel_01/oilbarrel_01").Instances.OfType<ExplosionEntityData>().Single());
-                    var s_Broken = Named(p_Object.Id + " broken", new HealthStateData { PartIndex = uint.MaxValue, PhysicsEnabled = true });
-                    s_Broken.Objects.Add(new CtrRef<GameObjectData>(s_Source.PartitionGuid, s_Blast.InstanceId));
-                    s_Part.HealthStates.Add(new CtrRef<HealthStateData>(s_Source.PartitionGuid, s_Broken.InstanceId));
-                    s_Added.AddRange([s_Blast, s_Broken]);
+                    s_Blast = Named(p_Object.Id + " blast", Open("objects/oilbarrel_01/oilbarrel_01").Instances.OfType<IExplosionEntityData>().Single());
+                    var s_Broken = Named(p_Object.Id + " broken", s_Types.CreateEmpty<IHealthStateData>(p_New =>
+                    {
+                        p_New.PartIndex = uint.MaxValue;
+                        p_New.PhysicsEnabled = true;
+                    }));
+                    s_Broken.Objects.Add(new SharedRef<IGameObjectData>(s_Source.PartitionGuid, ((DataContainerBase)s_Blast).InstanceId));
+                    s_Part.HealthStates.Add(new SharedRef<IHealthStateData>(s_Source.PartitionGuid, ((DataContainerBase)s_Broken).InstanceId));
+                    s_Added.AddRange([(DataContainerBase)s_Blast, (DataContainerBase)s_Broken]);
                 }
 
                 s_Blast.BlastDamage = (float)p_Object.Number("blast");

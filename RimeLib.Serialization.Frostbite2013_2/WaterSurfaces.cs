@@ -1,8 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
-using fb.Core;
-using fb.WaterInteract;
+using Rime.Serialization.Types;
 using RimeLib.Frostbite;
 using RimeLib.Serialization.Conversion;
 
@@ -16,8 +15,8 @@ public class WaterSurfaces : IWaterSurfaces
 {
     public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2013_2];
 
-    public IReadOnlyList<WaterSurface> Of(DatabasePartitionBase p_Partition) => p_Partition.Instances.OfType<WaterInteractEntityData>()
-        .Where(p_W => p_W.Enabled)
+    public IReadOnlyList<WaterSurface> Of(DatabasePartitionBase p_Partition) => p_Partition.Instances.OfType<IWaterInteractEntityData>()
+        .Where(p_W => ((IGameComponentEntityData)p_W).Enabled)
         .Select(p_W =>
         {
             var (s_Right, s_Up, s_Forward) = (ToVector(p_W.Transform.right) / 2, ToVector(p_W.Transform.up) / 2, ToVector(p_W.Transform.forward) / 2);
@@ -27,5 +26,5 @@ public class WaterSurfaces : IWaterSurfaces
         })
         .ToList();
 
-    private static Vector3 ToVector(Vec3 p_Value) => new(p_Value.x, p_Value.y, p_Value.z);
+    private static Vector3 ToVector(IVec3 p_Value) => new(p_Value.x, p_Value.y, p_Value.z);
 }

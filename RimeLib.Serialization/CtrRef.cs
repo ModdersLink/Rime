@@ -1,9 +1,9 @@
-﻿using System;
+using System;
 using RimeLib.Frostbite.Core;
 
 namespace RimeLib.Serialization;
 
-public class CtrRef<T> : CtrRefBase where T : DataContainerBase
+public class CtrRef<T> : CtrRefBase, ICtrRef<T> where T : DataContainerBase
 {
     public CtrRef()
     {

@@ -1,10 +1,12 @@
-using fb;
+using Rime.Serialization.Types;
 using RimeLib.Content.Building;
 using RimeLib.Content.Frostbite;
 using RimeLib.Content.Frostbite2_0;
+using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.IO;
 using RimeLib.Mesh.Frostbite2_0.Frostbite;
+using RimeLib.Serialization;
 using RimeLib.Serialization.Frostbite2_0.Ebx;
 using RimeLib.Texture.Frostbite2_0.Frostbite;
 
@@ -91,7 +93,7 @@ internal sealed class ChunkOwners
     public void ReadPartition(string p_Name, byte[] p_Data)
     {
         var s_Variant = new MemoryPartition(p_Data);
-        var s_Type = EbxReader.ReadPrimaryTypeName(s_Variant);
+        var s_Type = EbxFile.ReadPrimaryTypeName(s_Variant);
         if (s_Type is "TextureAsset" or "TextureArrayAsset")
         {
             m_TextureNames.Add(RimeLib.Frostbite.Utils.HashQuickLowerCase(p_Name));
@@ -101,22 +103,22 @@ internal sealed class ChunkOwners
         if (s_Type is not ("SoundWaveAsset" or "ImpulseResponseAsset" or "MovieTextureAsset" or "UITextDatabase"))
             return;
 
-        using var s_Reader = new EbxReader();
+        using var s_Reader = new EbxReader(GameTypes.Default(EngineType.Frostbite2_0));
         var s_Partition = s_Reader.ParsePartition(p_Name, s_Variant);
         foreach (var s_Instance in s_Partition.Instances)
         {
             switch (s_Instance)
             {
-                case SoundDataAsset s_Sound:
+                case ISoundDataAsset s_Sound:
                     m_OtherNames.Add(s_Sound.NameHash);
                     foreach (var s_Chunk in s_Sound.Chunks)
                         AddOwner(s_Chunk.ChunkId, s_Type);
                     break;
-                case MovieTextureAsset s_Movie:
+                case IMovieTextureAsset s_Movie:
                     AddOwner(s_Movie.ChunkGuid, s_Type);
                     AddOwner(s_Movie.SubtitleChunkGuid, s_Type);
                     break;
-                case UITextDatabase s_Text:
+                case IUITextDatabase s_Text:
                     AddOwner(s_Text.BinaryChunk, null);
                     AddOwner(s_Text.HistogramChunk, null);
                     break;

@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using fb;
+using Rime.Serialization.Types;
 using RimeLib.Frostbite.Core;
 using RimeLib.Serialization;
 using RimeLib.Serialization.Conversion;
@@ -25,9 +25,9 @@ public class LevelComposerTest
     [InlineData(-1, 1, false)]
     public void KnowsWhatAShapeHolds(float p_X, float p_Z, bool p_Inside)
     {
-        var s_Shape = new VolumeVectorShapeData();
+        var s_Shape = new Rime.Serialization.Venice.VolumeVectorShapeData();
         foreach (var (s_X, s_Z) in new[] { (0, 0), (10, 0), (10, 5), (5, 5), (5, 10), (0, 10) })
-            s_Shape.Points.Add(new Vec3 { x = s_X, z = s_Z });
+            s_Shape.Points.Add(new Rime.Serialization.Venice.Vec3 { x = s_X, z = s_Z });
         Assert.Equal(p_Inside, LevelComposer.Holds(s_Shape, new Vec3 { x = p_X, y = 50, z = p_Z }));
     }
 
@@ -61,7 +61,7 @@ public class LevelComposerTest
     private static DatabasePartitionBase Partition(string p_Name)
     {
         var s_Id = new GUID(System.Guid.NewGuid());
-        return new EbxTypeLibrary().CreatePartition(p_Name, new GUID(System.Guid.NewGuid()), s_Id, [new SubWorldData { InstanceId = new DataContainerId.Guid(s_Id) }]);
+        return new EbxTypeLibrary().CreatePartition(p_Name, new GUID(System.Guid.NewGuid()), s_Id, [new Rime.Serialization.Venice.SubWorldData { InstanceId = new DataContainerId.Guid(s_Id) }]);
     }
 
     /// <summary>What the first world has is not looked for in others, and a world with two is taken before two with one each.</summary>

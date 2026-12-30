@@ -4,10 +4,15 @@ using System.Globalization;
 using System.Linq;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using Rime.Serialization.Types;
+using RimeLib.Frostbite;
+using RimeLib.Serialization;
 using RimeLib.Shader.Compilation;
 using RimeLib.Shader.Frostbite2_0;
 using RimeLib.Shader.Generation;
 using RimeLib.Shader.Inspection;
+using ShaderProgram = RimeLib.Shader.Compilation.ShaderProgram;
+using ShaderLightingModel = Rime.Serialization.Frostbite2013_2.ShaderLightingModel;
 
 namespace RimeLib.Shader.Frostbite2013_2;
 
@@ -19,6 +24,8 @@ namespace RimeLib.Shader.Frostbite2013_2;
 /// </summary>
 internal static class PixelShaderTranslation
 {
+    private static readonly IContainerTypeResolver s_Types = GameTypes.Default(EngineType.Frostbite2013_2);
+
     private const int c_Seeds = 4;
     private const string c_Lanes = "xyzw";
 
@@ -334,8 +341,9 @@ internal static class PixelShaderTranslation
             return null;
 
         var s_Byte = F(s_Word) * 255f;
-        var s_Model = (fb.Render.ShaderLightingModel)(int)MathF.Round(s_Byte);
-        if (MathF.Abs(s_Byte - (int)s_Model) > 0.02f || !Enum.IsDefined(s_Model) || !Enum.TryParse<fb.ShaderLightingModel>(s_Model.ToString(), out var s_Target))
+        var s_Number = (int)MathF.Round(s_Byte);
+        var s_Model = s_Types.InGame((ShaderLightingModel)s_Number);
+        if (MathF.Abs(s_Byte - s_Number) > 0.02f || !Enum.IsDefined(s_Model.GetType(), s_Model) || !Enum.TryParse<Rime.Serialization.Frostbite2_0.ShaderLightingModel>(s_Model.ToString(), out var s_Target))
             return null;
 
         return new GraphNode("lighting_model", "literal", ["x"], [], Values: [BitConverter.SingleToUInt32Bits((int)s_Target / 255f)]);

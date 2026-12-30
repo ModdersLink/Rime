@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 using System.Numerics;
-using fb;
+using Rime.Serialization.Types;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Mesh.Sets;
@@ -18,11 +18,12 @@ using SharpDX.Direct3D11;
 using ShaderGraph = RimeLib.Shader.Inspection.ShaderGraph;
 using ShaderProgram = RimeLib.Shader.Compilation.ShaderProgram;
 using Vector4 = System.Numerics.Vector4;
+using ShaderRenderMode = Rime.Serialization.Frostbite2_0.ShaderRenderMode;
 
 namespace RimeLib.Toolkit.Frostbite2_0;
 
 /// <summary>The shader of a material, and the textures and values by the names that the shader has for them. The first of a name counts.</summary>
-public sealed record MaterialValues(string? Shader, IReadOnlyList<TextureShaderParameter> Textures, IReadOnlyList<VectorShaderParameter> Vectors, IReadOnlyList<BoolShaderParameter> Bools);
+public sealed record MaterialValues(string? Shader, IReadOnlyList<ITextureShaderParameter> Textures, IReadOnlyList<IVectorShaderParameter> Vectors, IReadOnlyList<IBoolShaderParameter> Bools);
 
 /// <summary>
 /// The colours that surfaces give back. It runs the programs of the deferred pass on random points of each triangle, with the

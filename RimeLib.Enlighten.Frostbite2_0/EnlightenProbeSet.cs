@@ -1,7 +1,7 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
-using fb;
+using Rime.Serialization.Types;
 using RimeLib.Frostbite;
 using RimeLib.IO;
 
@@ -188,7 +188,7 @@ public class EnlightenProbeSet : IFbSerializable
     }
 
     /// <summary>A Vec3 followed by the 16-byte-alignment lane that trails it on disk.</summary>
-    private static void WriteVec3(RimeWriter p_Writer, Vec3 p_Value, float p_Lane)
+    private static void WriteVec3(RimeWriter p_Writer, IVec3 p_Value, float p_Lane)
     {
         p_Writer.Write(p_Value.x);
         p_Writer.Write(p_Value.y);

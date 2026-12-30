@@ -1,11 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using fb;
+using Rime.Serialization.Types;
 using RimeLib.Animation.Frostbite;
 using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
+using AntPackagingType = Rime.Serialization.Frostbite2_0.AntPackagingType;
 
 namespace RimeLib.Animation.Frostbite2_0;
 

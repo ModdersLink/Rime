@@ -12,7 +12,7 @@ public sealed record HistoryStep(long Id, IUndoableCommand Command)
 /// One game's undo history, in time order (R2, settled 2026-12-14): Ctrl+Z anywhere in the game undoes its
 /// newest step, whichever document or viewport made it. Each step records the assets it touched; the
 /// <see cref="ChangeTracker"/> counts them, and <see cref="ObjectChanged"/> tells every view.
-/// Use it from the UI thread only: the <c>fb.*</c> objects it edits aren't thread-safe (R11).
+/// Use it from the UI thread only: the generated objects it edits aren't thread-safe (R11).
 /// </summary>
 public sealed class UndoHistory
 {

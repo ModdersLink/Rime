@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Rime.Serialization.Types;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Serialization.Conversion;
+using RimeLib.Serialization.Shared;
 
 namespace RimeLib.Serialization.Frostbite2_0;
 
@@ -44,8 +46,8 @@ public class RegistryRules : IRegistryRules
         // soldiers), or when an event from outside starts one of its model animations (building
         // collapses; cloth animations started by the prefab itself don't count); and with it every reference object that places it. Listing a
         // reference object can list the prefab holding it, so this runs to a fixed point.
-        var s_Prefabs = p_Closure.OfType<fb.PrefabBlueprint>().Where(p_P => !p_P.NeedNetworkId && p_P.Partition != null).ToList();
-        var s_References = p_Closure.OfType<fb.ReferenceObjectData>().Where(p_R => p_R.Partition != null && !s_Listed.Contains(Key(Self(p_R)))).ToList();
+        var s_Prefabs = p_Closure.OfType<IPrefabBlueprint>().Where(p_P => !p_P.NeedNetworkId && ((DataContainerBase)p_P).Partition != null).ToList();
+        var s_References = p_Closure.OfType<IReferenceObjectData>().Where(p_R => ((DataContainerBase)p_R).Partition != null && !s_Listed.Contains(Key(Self(p_R)))).ToList();
         var s_ListedPrefabs = new HashSet<string>();
         for (var s_Changed = true; s_Changed;)
         {
@@ -54,7 +56,7 @@ public class RegistryRules : IRegistryRules
             {
                 var s_Self = Self(s_Prefab);
                 if (s_ListedPrefabs.Contains(Key(s_Self)) ||
-                    !(s_Prefab.Objects.Any(p_O => s_Listed.Contains(Key(p_O)) || p_Resolve(p_O) is fb.SoldierTestEntityData) || StartsAnimationFromOutside(s_Prefab, p_Resolve)))
+                    !(s_Prefab.Objects.Any(p_O => s_Listed.Contains(Key((CtrRefBase)p_O)) || p_Resolve((CtrRefBase)p_O) is ISoldierTestEntityData) || StartsAnimationFromOutside(s_Prefab, p_Resolve)))
                     continue;
 
                 s_ListedPrefabs.Add(Key(s_Self));
@@ -65,7 +67,7 @@ public class RegistryRules : IRegistryRules
             foreach (var s_Reference in s_References)
             {
                 var s_Self = Self(s_Reference);
-                if (s_Listed.Contains(Key(s_Self)) || !s_ListedPrefabs.Contains(Key(s_Reference.Blueprint)))
+                if (s_Listed.Contains(Key(s_Self)) || !s_ListedPrefabs.Contains(Key((CtrRefBase)s_Reference.Blueprint)))
                     continue;
 
                 s_Listed.Add(Key(s_Self));
@@ -76,13 +78,17 @@ public class RegistryRules : IRegistryRules
     }
 
     /// <summary>An event from the prefab's interface (from outside, e.g. destruction) starts a model animation.</summary>
-    private static bool StartsAnimationFromOutside(fb.PrefabBlueprint p_Prefab, Func<CtrRefBase, DataContainerBase?> p_Resolve)
+    private static bool StartsAnimationFromOutside(IPrefabBlueprint p_Prefab, Func<CtrRefBase, DataContainerBase?> p_Resolve)
     {
         return !p_Prefab.Descriptor.IsNull() && p_Prefab.EventConnections.Any(p_C =>
-            p_C.Source.InstanceId.Equals(p_Prefab.Descriptor.InstanceId) && p_Resolve(p_C.Target) is fb.ModelAnimationEntityData);
+            p_C.Source.InstanceId.Equals(p_Prefab.Descriptor.InstanceId) && p_Resolve((CtrRefBase)p_C.Target) is IModelAnimationEntityData);
     }
 
-    private static CtrRefBase Self(DataContainerBase p_Instance) => new(p_Instance.Partition!.PartitionGuid, p_Instance.InstanceId);
+    private static CtrRefBase Self(object p_Instance)
+    {
+        var s_Instance = (DataContainerBase)p_Instance;
+        return new CtrRefBase(s_Instance.Partition!.PartitionGuid, s_Instance.InstanceId);
+    }
 
     private static string Key(CtrRefBase p_Ref) => $"{p_Ref.PartitionGuid}/{p_Ref.InstanceId}";
 
@@ -96,58 +102,60 @@ public class RegistryRules : IRegistryRules
         if (IsNetworkedEntity(p_Instance))
             yield return (c_Entities, s_Self);
 
-        if (p_Instance is fb.UnlockAssetBase or fb.ObjectVariation or fb.CharacterCustomizationAsset)
+        if (p_Instance is IUnlockAssetBase or IObjectVariation or ICharacterCustomizationAsset)
             yield return (c_Assets, s_Self);
 
         // Skinned meshes are listed only when an unlock points at them.
-        if (p_Instance is fb.UnlockAsset s_Unlock)
+        if (p_Instance is IUnlockAsset s_Unlock)
         {
-            foreach (var s_Linked in s_Unlock.LinkedTo)
+            foreach (var s_Linked in s_Unlock.LinkedTo.Cast<CtrRefBase>())
             {
                 switch (p_Resolve(s_Linked))
                 {
-                    case fb.SkinnedMeshAsset:
+                    case ISkinnedMeshAsset:
                         yield return (c_Assets, s_Linked);
                         break;
-                    case fb.BlueprintAndVariationPair s_Pair when p_Resolve(s_Pair.BaseAsset) is fb.SkinnedMeshAsset:
-                        yield return (c_Assets, s_Pair.BaseAsset);
+                    case IBlueprintAndVariationPair s_Pair when p_Resolve((CtrRefBase)s_Pair.BaseAsset) is ISkinnedMeshAsset:
+                        yield return (c_Assets, (CtrRefBase)s_Pair.BaseAsset);
                         break;
                 }
             }
         }
 
-        if (p_Instance is fb.Blueprint { NeedNetworkId: true })
+        if (p_Instance is IBlueprint { NeedNetworkId: true })
             yield return (c_Blueprints, s_Self);
 
         // Spawn points and sub-world references have no blueprint of their own to ask; they are always
         // listed. The level's reference to itself (LevelData.LevelReference) is not.
-        if (p_Instance is fb.ReferenceObjectData s_Reference &&
-            (p_Instance is fb.SpawnReferenceObjectData or fb.SubWorldReferenceObjectData ||
-             p_Resolve(s_Reference.Blueprint) is fb.Blueprint { NeedNetworkId: true } and not fb.LevelData))
+        if (p_Instance is IReferenceObjectData s_Reference &&
+            (p_Instance is ISpawnReferenceObjectData or ISubWorldReferenceObjectData ||
+             p_Resolve((CtrRefBase)s_Reference.Blueprint) is IBlueprint { NeedNetworkId: true } and not ILevelData))
             yield return (c_ReferenceObjects, s_Self);
     }
 
     public IEnumerable<string> GetSubWorldBundles(DataContainerBase p_Instance) =>
-        p_Instance is fb.SubWorldReferenceObjectData s_SubWorld && !string.IsNullOrEmpty(s_SubWorld.BundleName) ? [s_SubWorld.BundleName] : [];
+        p_Instance is ISubWorldReferenceObjectData s_SubWorld && !string.IsNullOrEmpty(s_SubWorld.BundleName) ? [s_SubWorld.BundleName] : [];
 
-    public DataContainerBase CreateRegistry(IReadOnlyDictionary<string, List<CtrRefBase>> p_Entries)
+    public DataContainerBase CreateRegistry(IReadOnlyDictionary<string, List<CtrRefBase>> p_Entries) =>
+        CreateRegistry(GameTypes.Default(EngineType.Frostbite2_0), p_Entries);
+
+    private static DataContainerBase CreateRegistry(IContainerTypeResolver p_Types, IReadOnlyDictionary<string, List<CtrRefBase>> p_Entries)
     {
-        RefArray<fb.DataContainer> List(string p_Kind)
-        {
-            var s_List = new RefArray<fb.DataContainer>();
-            foreach (var s_Entry in p_Entries.GetValueOrDefault(p_Kind) ?? new List<CtrRefBase>())
-                s_List.Add(new CtrRef<fb.DataContainer>(s_Entry.PartitionGuid, s_Entry.InstanceId));
-            return s_List;
-        }
+        var s_Registry = p_Types.CreateEmpty<IRegistryContainer>();
+        Fill(s_Registry.EntityRegistry, c_Entities);
+        Fill(s_Registry.AssetRegistry, c_Assets);
+        Fill(s_Registry.BlueprintRegistry, c_Blueprints);
+        Fill(s_Registry.ReferenceObjectRegistry, c_ReferenceObjects);
 
-        return new fb.RegistryContainer
+        var s_Instance = (DataContainerBase)s_Registry;
+        s_Instance.InstanceId = new DataContainerId.Guid(GUID.Empty);
+        return s_Instance;
+
+        void Fill(IList<ICtrRef<IDataContainer>> p_List, string p_Kind)
         {
-            InstanceId = new DataContainerId.Guid(GUID.Empty),
-            EntityRegistry = List(c_Entities),
-            AssetRegistry = List(c_Assets),
-            BlueprintRegistry = List(c_Blueprints),
-            ReferenceObjectRegistry = List(c_ReferenceObjects),
-        };
+            foreach (var s_Entry in p_Entries.GetValueOrDefault(p_Kind) ?? new List<CtrRefBase>())
+                p_List.Add(new SharedRef<IDataContainer>(s_Entry));
+        }
     }
 
     // The registry is embedded in the level partition.
@@ -157,23 +165,23 @@ public class RegistryRules : IRegistryRules
     public void SetRegistry(DatabasePartitionBase p_Partition, IReadOnlyDictionary<string, List<CtrRefBase>> p_Entries)
     {
         var s_Partition = (Ebx.DatabasePartition)p_Partition;
-        if (s_Partition.PrimaryInstance is not fb.SubWorldData s_Level)
+        if (s_Partition.PrimaryInstance is not ISubWorldData s_Level)
             throw new ArgumentException($"'{p_Partition.Name}' is not a level partition.", nameof(p_Partition));
 
-        var s_Registry = (fb.RegistryContainer)CreateRegistry(p_Entries);
-        var s_Guid = s_Level.RegistryContainer.InstanceId is DataContainerId.Guid s_Existing && s_Partition.InstanceMap.ContainsKey(s_Existing.Id)
+        var s_Registry = CreateRegistry(GameTypes.Of(s_Level), p_Entries);
+        var s_Guid = s_Level.RegistryContainer is ICtrRef<IRegistryContainer> { InstanceId: DataContainerId.Guid s_Existing } && s_Partition.InstanceMap.ContainsKey(s_Existing)
             ? s_Existing.Id
             : PartitionConversion.Derived(s_Partition.PartitionGuid, "registry");
 
         s_Registry.InstanceId = new DataContainerId.Guid(s_Guid);
         s_Registry.Partition = s_Partition;
-        s_Partition.InstanceMap[s_Guid] = s_Registry;
-        s_Level.RegistryContainer = new CtrRef<fb.RegistryContainer>(s_Partition.PartitionGuid, s_Registry.InstanceId);
+        s_Partition.InstanceMap[s_Registry.InstanceId] = s_Registry;
+        s_Level.RegistryContainer = new SharedRef<IRegistryContainer>(s_Partition.PartitionGuid, s_Registry.InstanceId);
     }
 
     public bool IsDescriptionOnly(DataContainerBase p_Instance)
     {
-        return p_Instance is fb.InterfaceDescriptorData;
+        return p_Instance is IInterfaceDescriptorData;
     }
 
     public IEnumerable<string> GetLevelBundles(string p_LevelPartition)
@@ -186,16 +194,16 @@ public class RegistryRules : IRegistryRules
     {
         return p_Instance switch
         {
-            fb.DebrisClusterData s_Debris => !s_Debris.ClientSideOnly,
-            fb.BulletEntityData => false,
-            fb.WeaponEntityData or fb.ControllableEntityData or fb.ProjectileEntityData or fb.VehicleProjectileEntityData
-                or fb.PickupEntityData or fb.BangerEntityData or fb.VegetationBaseEntityData
-                or fb.SyncedBoolEntityData or fb.SyncedSequenceEntityData or fb.SyncedTransformEntityData or fb.EventSyncEntityData
-                or fb.CoopLobbyEntityData
-                or fb.ObjectiveEntityData or fb.CapturePointEntityData or fb.MapMarkerEntityData or fb.CombatAreaTriggerEntityData
-                or fb.GameInteractionEntityData or fb.LifeCounterEntityData or fb.TicketCounterEntityData or fb.KillCounterEntityData
-                or fb.GunMasterKillCounterEntityData or fb.FlagCounterEntityData or fb.TrackPlayerEntityData or fb.AmmoCrateEntityData
-                or fb.PreRoundEntityData or fb.RoundOverEntityData => true,
+            IDebrisClusterData s_Debris => !s_Debris.ClientSideOnly,
+            IBulletEntityData => false,
+            IWeaponEntityData or IControllableEntityData or IProjectileEntityData or IVehicleProjectileEntityData
+                or IPickupEntityData or IBangerEntityData or IVegetationBaseEntityData
+                or ISyncedBoolEntityData or ISyncedSequenceEntityData or ISyncedTransformEntityData or IEventSyncEntityData
+                or ICoopLobbyEntityData
+                or IObjectiveEntityData or ICapturePointEntityData or IMapMarkerEntityData or ICombatAreaTriggerEntityData
+                or IGameInteractionEntityData or ILifeCounterEntityData or ITicketCounterEntityData or IKillCounterEntityData
+                or IGunMasterKillCounterEntityData or IFlagCounterEntityData or ITrackPlayerEntityData or IAmmoCrateEntityData
+                or IPreRoundEntityData or IRoundOverEntityData => true,
             _ => false,
         };
     }

@@ -208,9 +208,9 @@ The top-level object contains `Name`, `PartitionGuid`, `PrimaryInstanceGuid` and
 
 **Engine support**. The 2013.2 reader learns descriptors from each partition. The [2013.2 writer](../RimeLib.Serialization.Frostbite2013_2/Ebx/EbxWriter.cs) takes every descriptor from this library.
 
-**Native data**. Each game registry holds its library in memory. The first layout for a key wins. `EbxTypeLayout` stores `Key`, `Name`, `NameHash`, `Alignment`, `Flags`, `Size`, `SecondarySize` and `Fields`. `EbxFieldLayout` stores `Name`, `NameHash`, `Flags`, `Offset`, `SecondaryOffset` and `TypeKey`.
+**Native data**. Each game registry holds its library in memory. A partition keeps the layouts of its own file. A new partition gets those of the game classes, and only for a class that does not tell enough the first layout read for its key. `EbxTypeLayout` stores `Key`, `Name`, `NameHash`, `Alignment`, `Flags`, `Size`, `SecondarySize` and `Fields`. `EbxFieldLayout` stores `Name`, `NameHash`, `Flags`, `Offset`, `SecondaryOffset` and `TypeKey`.
 
-**Conversion limits**. Read partitions that contain all required types before writing. The writer throws for an unseen type. Restarting Rime clears the learned layouts.
+**Conversion limits**. The writer throws for a type that neither its class nor a partition read before describes. Restarting Rime clears the learned layouts.
 
 ### Partition conversion rules
 

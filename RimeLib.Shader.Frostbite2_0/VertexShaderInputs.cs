@@ -1,9 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Rime.Serialization.Types;
 using RimeLib.Shader.Frostbite2_0.Frostbite.Solutions;
 using SharpDX.DXGI;
-using fb;
+using VertexElementUsage = Rime.Serialization.Frostbite2_0.VertexElementUsage;
 
 namespace RimeLib.Shader.Frostbite2_0;
 
@@ -14,11 +15,11 @@ public static class VertexShaderInputs
     /// The vertex value of each component of each input, by the input's semantic index. An input may span two
     /// elements (two UV sets in one); every component past its elements is left out.
     /// </summary>
-    public static IReadOnlyDictionary<int, VertexValue?[]> Read(ShaderSolution p_Solution) => Read<VertexElementUsage>(p_Solution);
+    public static IReadOnlyDictionary<int, VertexValue?[]> Read(ShaderSolution p_Solution) => Read(p_Solution, typeof(VertexElementUsage));
 
     /// <inheritdoc cref="Read(ShaderSolution)"/>
-    /// <typeparam name="TUsage">The engine's fb::VertexElementUsage: the engines number their usages differently.</typeparam>
-    public static IReadOnlyDictionary<int, VertexValue?[]> Read<TUsage>(ShaderSolution p_Solution) where TUsage : struct, Enum
+    /// <param name="p_Usage">The fb::VertexElementUsage of the solution's engine: the engines number their usages differently.</param>
+    public static IReadOnlyDictionary<int, VertexValue?[]> Read(ShaderSolution p_Solution, Type p_Usage)
     {
         var s_Result = new Dictionary<int, VertexValue?[]>();
         if (p_Solution.VertexPermutation == null || p_Solution.State?.GeometryDeclarationDesc is not { } s_Declaration)
@@ -33,7 +34,7 @@ public static class VertexShaderInputs
                 var s_Offset = s_Input.AlignedByteOffset + i * s_Size;
                 var s_Element = s_Declaration.Elements.Where(p_E => p_E.StreamIndex == s_Input.Slot && p_E.Offset <= s_Offset).MaxBy(p_E => p_E.Offset);
                 if (s_Element != null)
-                    s_Values[i] = new VertexValue(Enum.ToObject(typeof(TUsage), (uint)s_Element.Usage).ToString()!.Split('_')[^1], (s_Offset - s_Element.Offset) / s_Size, s_Input.Format == Format.R8G8B8A8_UInt);
+                    s_Values[i] = new VertexValue(Enum.ToObject(p_Usage, (uint)s_Element.Usage).ToString()!.Split('_')[^1], (s_Offset - s_Element.Offset) / s_Size, s_Input.Format == Format.R8G8B8A8_UInt);
             }
 
             s_Result[s_Input.SemanticIndex] = s_Values;

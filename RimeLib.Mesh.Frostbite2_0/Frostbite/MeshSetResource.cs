@@ -4,7 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Text;
-using fb;
+using Rime.Serialization.Types;
 using RimeLib.Frostbite;
 using RimeLib.IO;
 using RimeLib.Mesh.Sets;

@@ -1,6 +1,6 @@
 using System;
 using System.Linq;
-using fb;
+using Rime.Serialization.Venice;
 using RimeLib.Editor.Documents;
 using RimeLib.Frostbite.Core;
 using RimeLib.Serialization;

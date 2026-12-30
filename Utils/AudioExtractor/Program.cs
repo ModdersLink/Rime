@@ -1,5 +1,5 @@
-﻿using CommandLine;
-using fb;
+using CommandLine;
+using Rime.Serialization.Types;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Serialization.Frostbite2_0.Ebx;
@@ -97,7 +97,7 @@ namespace AudioExtractor
             foreach (var s_Partition in s_Results)
             {
 
-                var s_Asset = s_Partition.PrimaryInstance as SoundWaveAsset;
+                var s_Asset = s_Partition.PrimaryInstance as ISoundWaveAsset;
 
                 if (s_Asset == null)
                     continue;

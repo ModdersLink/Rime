@@ -1,10 +1,11 @@
 using System.Globalization;
-using fb;
+using Rime.Serialization.Types;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Serialization;
 using RimeLib.Serialization.Frostbite2_0;
 using RimeLib.Serialization.Frostbite2_0.Ebx;
+using RimeLib.Serialization.Shared;
 using RimeLib.Toolkit.Authoring;
 
 namespace RimeLib.Toolkit.Frostbite2_0.Authoring;
@@ -15,6 +16,8 @@ namespace RimeLib.Toolkit.Frostbite2_0.Authoring;
 /// </summary>
 public partial class LevelModes : ILevelModes
 {
+    private static readonly IContainerTypeResolver s_Types = GameTypes.Default(EngineType.Frostbite2_0);
+
     const string c_Components = "gameplay/level_setups/components/";
     const string c_Setups = "gameplay/level_setups/complete_setup/";
 
@@ -132,7 +135,7 @@ public partial class LevelModes : ILevelModes
         });
     }
 
-    static void FlagSettings(Map p_Group, CtrRef<DataContainer> p_Flag, char p_Letter, int p_Value, float p_Radius)
+    static void FlagSettings(Map p_Group, ICtrRef<IDataContainer> p_Flag, char p_Letter, int p_Value, float p_Radius)
     {
         // By flag, the cameras through which RU and US see it on the spawn screen.
         int[][] s_Cameras =
@@ -223,7 +226,7 @@ public partial class LevelModes : ILevelModes
         p_Map.Set(s_Logic, c_ArmTime, p_Squad ? 5f : 2.5f);
 
         if (p_Squad)
-            p_Map.Feed(p_Map.Add("squad rush", new BoolEntityData { Realm = Realm.Realm_ClientAndServer, DefaultValue = true }), Id("Value"), s_Logic, 842789575);
+            p_Map.Feed(p_Map.Add("squad rush", s_Types.CreateEmpty<IBoolEntityData>(p_New => { p_New.Realm = Realm.Realm_ClientAndServer; p_New.DefaultValue = true; })), Id("Value"), s_Logic, 842789575);
 
         var s_Stations = Stations(p_Map.Ready, p_Squad);
         for (var i = 0; i < s_Stages.Length; i++)
@@ -251,11 +254,11 @@ public partial class LevelModes : ILevelModes
         }
     }
 
-    static void RushSpawner(Map p_Map, CtrRef<DataContainer> p_Logic, string p_Name, double[][] p_Spawns, int p_IsActive, int p_Active, int p_Links)
+    static void RushSpawner(Map p_Map, ICtrRef<IDataContainer> p_Logic, string p_Name, double[][] p_Spawns, int p_IsActive, int p_Active, int p_Links)
     {
         var s_Bases = p_Map.Ready.Where(p_Object => p_Object.Type == "base" && ActiveField(p_Object) == p_IsActive).ToList();
         var s_Spawner = p_Map.SpawnPrefab(p_Name, c_Setups + "rush_mainspawner_for_v3_prefab", c_BothTeams, s_Bases.Find(IsProtected), p_Spawns[0]);
-        var s_Active = p_Map.Add(p_Name + " active", new SyncedBoolEntityData());
+        var s_Active = p_Map.Add(p_Name + " active", s_Types.CreateEmpty<ISyncedBoolEntityData>());
         p_Map.Feed(p_Logic, p_IsActive, s_Active, Id("In"));
         p_Map.Feed(s_Active, Id("Out"), s_Spawner, p_Active);
 
@@ -291,20 +294,27 @@ public partial class LevelModes : ILevelModes
         readonly SortedSet<string> m_Prefabs;
         readonly List<DatabasePartitionBase> m_Own;
 
-        readonly SpatialPrefabBlueprint m_Blueprint;
-        readonly InterfaceDescriptorData m_Interface;
+        readonly ISpatialPrefabBlueprint m_Blueprint;
+        readonly IInterfaceDescriptorData m_Interface;
         readonly GUID m_Partition, m_Objects;
-        readonly Dictionary<DataContainerId, GameObjectData> m_Added = new();
+        readonly Dictionary<DataContainerId, IGameObjectData> m_Added = new();
 
         // The reference of the world part is the first object of the sub-world.
-        int IndexOffset => m_Blueprint is SubWorldData ? 1 : 0;
+        int IndexOffset => m_Blueprint is ISubWorldData ? 1 : 0;
 
         public Map(string p_Map, string p_World, string p_Mode, double p_Ground, Func<double[][], AssetReference> p_AreaPicture, Func<string, DatabasePartitionBase> p_Open)
         {
             (m_Map, m_World, m_Mode, m_Path, m_Origin, m_Ground, m_AreaPicture, m_Open) = (p_Map, p_World, p_Mode, "", [0, 0, 0], p_Ground, p_AreaPicture, p_Open);
             (m_Prefabs, m_Own) = (new(StringComparer.Ordinal), []);
-            m_Blueprint = Named("world", new SubWorldData { Name = p_World, NeedNetworkId = true, IsWin32SubLevel = true, IsXenonSubLevel = true, IsPs3SubLevel = true });
-            m_Interface = Named("interface", new InterfaceDescriptorData());
+            m_Blueprint = Named("world", s_Types.CreateEmpty<ISubWorldData>(p_New =>
+            {
+                p_New.Name = p_World;
+                p_New.NeedNetworkId = true;
+                p_New.IsWin32SubLevel = true;
+                p_New.IsXenonSubLevel = true;
+                p_New.IsPs3SubLevel = true;
+            }));
+            m_Interface = Named("interface", s_Types.CreateEmpty<IInterfaceDescriptorData>());
             (m_Partition, m_Objects) = (Key("world partition"), Key("objects partition"));
         }
 
@@ -314,51 +324,51 @@ public partial class LevelModes : ILevelModes
             (m_Prefabs, m_Own) = (p_Parent.m_Prefabs, p_Parent.m_Own);
             (Ready, FlagCount) = (p_Parent.Ready, p_Parent.FlagCount);
             m_Path = p_Parent.m_Path + p_Name + "/";
-            m_Blueprint = Named("prefab", new SpatialPrefabBlueprint { Name = $"{m_World}/{m_Path.TrimEnd('/').Replace(' ', '_').Replace('/', '_')}" });
-            m_Interface = Named("interface", new InterfaceDescriptorData());
+            m_Blueprint = Named("prefab", s_Types.CreateEmpty<ISpatialPrefabBlueprint>(p_New => p_New.Name = $"{m_World}/{m_Path.TrimEnd('/').Replace(' ', '_').Replace('/', '_')}"));
+            m_Interface = Named("interface", s_Types.CreateEmpty<IInterfaceDescriptorData>());
             m_Partition = m_Objects = Key("partition");
         }
 
         GUID Key(string p_Name) => AssetIds.For(m_Map, $"{m_Mode}/{m_Path}{p_Name}");
 
-        T Named<T>(string p_Name, T p_Instance) where T : DataContainerBase
+        T Named<T>(string p_Name, T p_Instance) where T : class
         {
-            p_Instance.InstanceId = new DataContainerId.Guid(Key(p_Name));
+            ((DataContainerBase)(object)p_Instance).InstanceId = new DataContainerId.Guid(Key(p_Name));
             return p_Instance;
         }
 
         /// <summary>Places a prefab of the map. What <paramref name="p_Fill"/> adds has places on the map as everything else.</summary>
-        public CtrRef<DataContainer> Group(string p_Name, double[] p_At, Action<Map> p_Fill)
+        public ICtrRef<IDataContainer> Group(string p_Name, double[] p_At, Action<Map> p_Fill)
         {
             var s_Group = new Map(this, p_Name, p_At);
             p_Fill(s_Group);
             Expose(s_Group, p_Name);
 
-            s_Group.m_Blueprint.Descriptor = new CtrRef<InterfaceDescriptorData>(s_Group.m_Partition, s_Group.m_Interface.InstanceId);
-            s_Group.m_Blueprint.Objects.AddRange(s_Group.m_Added.Keys.Select(p_Id => new CtrRef<GameObjectData>(s_Group.m_Objects, p_Id)));
-            var s_Partition = Partition(s_Group.m_Partition, s_Group.m_Blueprint, [s_Group.m_Interface, ..s_Group.m_Added.Values]);
+            s_Group.m_Blueprint.Descriptor = new SharedRef<IInterfaceDescriptorData>(s_Group.m_Partition, ((DataContainerBase)s_Group.m_Interface).InstanceId);
+            s_Group.m_Blueprint.Objects.AddRange(s_Group.m_Added.Keys.Select(p_Id => new SharedRef<IGameObjectData>(s_Group.m_Objects, p_Id)));
+            var s_Partition = Partition(s_Group.m_Partition, s_Group.m_Blueprint, [(DataContainerBase)s_Group.m_Interface, ..s_Group.m_Added.Values.Cast<DataContainerBase>()]);
             m_Own.Add(s_Partition);
 
             return Reference(p_Name, s_Partition, At(p_At));
         }
 
-        public CtrRef<DataContainer> Add(string p_Name, GameObjectData p_Object)
+        public ICtrRef<IDataContainer> Add(string p_Name, IGameObjectData p_Object)
         {
             Named(p_Name, p_Object);
             p_Object.IndexInBlueprint = (ushort)(IndexOffset + m_Added.Count);
             p_Object.IsEventConnectionTarget = (sbyte)Realm.Realm_None;
             p_Object.IsPropertyConnectionTarget = (sbyte)Realm.Realm_None;
-            if (p_Object is EntityData or VehicleSpawnReferenceObjectData)
+            if (p_Object is IEntityData or IVehicleSpawnReferenceObjectData)
                 m_Blueprint.NeedNetworkId = true;
 
-            m_Added.Add(p_Object.InstanceId, p_Object);
+            m_Added.Add(((DataContainerBase)p_Object).InstanceId, p_Object);
 
-            return new CtrRef<DataContainer>(m_Objects, p_Object.InstanceId);
+            return new SharedRef<IDataContainer>(m_Objects, ((DataContainerBase)p_Object).InstanceId);
         }
 
-        public CtrRef<DataContainer> Prefab(string p_Name, string p_Prefab) => Prefab(p_Name, p_Prefab, m_Origin);
+        public ICtrRef<IDataContainer> Prefab(string p_Name, string p_Prefab) => Prefab(p_Name, p_Prefab, m_Origin);
 
-        public CtrRef<DataContainer> Prefab(string p_Name, string p_Prefab, double[] p_At, double p_Up = 0)
+        public ICtrRef<IDataContainer> Prefab(string p_Name, string p_Prefab, double[] p_At, double p_Up = 0)
         {
             var s_Transform = At(p_At);
             s_Transform.trans.y += (float)p_Up;
@@ -366,13 +376,13 @@ public partial class LevelModes : ILevelModes
             return Reference(p_Name, Open(p_Prefab), s_Transform);
         }
 
-        CtrRef<DataContainer> Reference(string p_Name, DatabasePartitionBase p_Prefab, LinearTransform p_Transform)
+        ICtrRef<IDataContainer> Reference(string p_Name, DatabasePartitionBase p_Prefab, ILinearTransform p_Transform)
         {
-            var s_Blueprint = (Blueprint)p_Prefab.PrimaryInstance;
+            var s_Blueprint = (IBlueprint)p_Prefab.PrimaryInstance;
             m_Blueprint.NeedNetworkId |= s_Blueprint.NeedNetworkId;
 
-            var s_Object = s_Blueprint is LogicPrefabBlueprint ? new LogicReferenceObjectData() : new ReferenceObjectData();
-            s_Object.Blueprint = new CtrRef<Blueprint>(p_Prefab.PartitionGuid, s_Blueprint.InstanceId);
+            var s_Object = s_Blueprint is ILogicPrefabBlueprint ? s_Types.CreateEmpty<ILogicReferenceObjectData>() : s_Types.CreateEmpty<IReferenceObjectData>();
+            s_Object.Blueprint = new SharedRef<IBlueprint>(p_Prefab.PartitionGuid, ((DataContainerBase)s_Blueprint).InstanceId);
             s_Object.BlueprintTransform = p_Transform;
             s_Object.StreamRealm = StreamRealm.StreamRealm_None;
             s_Object.CastSunShadowEnable = true;
@@ -380,17 +390,17 @@ public partial class LevelModes : ILevelModes
             return Add(p_Name, s_Object);
         }
 
-        public CtrRef<DataContainer> Shape(string p_Name, double[][] p_Corners) => Add(p_Name, new VolumeVectorShapeData
+        public ICtrRef<IDataContainer> Shape(string p_Name, double[][] p_Corners) => Add(p_Name, s_Types.CreateEmpty<IVolumeVectorShapeData>(p_New =>
         {
-            Points = [..p_Corners.Select(p_Corner => new Vec3 { x = (float)p_Corner[0], y = (float)m_Ground, z = (float)p_Corner[1] })],
-            Normals = [..p_Corners.Select(_ => new Vec3 { y = 1 })],
-            IsClosed = true,
-        });
+            p_New.Points = [..p_Corners.Select(p_Corner => new Vec3 { x = (float)p_Corner[0], y = (float)m_Ground, z = (float)p_Corner[1] })];
+            p_New.Normals = [..p_Corners.Select(_ => new Vec3 { y = 1 })];
+            p_New.IsClosed = true;
+        }));
 
         /// <summary>A combat area, and what shows it on the minimap.</summary>
         /// <param name="p_Corners">Its corners without a ready-made border.</param>
         /// <param name="p_Field">The link of the mode's prefab to the shape, one of <see cref="s_AreaLinks"/>.</param>
-        public void Area(string p_Name, double[][] p_Corners, CtrRef<DataContainer> p_Logic, int p_Field)
+        public void Area(string p_Name, double[][] p_Corners, ICtrRef<IDataContainer> p_Logic, int p_Field)
         {
             var s_Area = s_AreaLinks[p_Field];
             if (BorderOf(Ready, s_Area) is { } s_Border)
@@ -403,28 +413,32 @@ public partial class LevelModes : ILevelModes
             }
 
             Link(p_Logic, p_Field, Shape(p_Name, p_Corners));
-            Link(p_Logic, s_Area.Picture, Add(p_Name + " picture", new UICombatAreaEntityData { Asset = AssetIds.Reference<UICombatAreaAsset>(m_AreaPicture(p_Corners)) }));
+            Link(p_Logic, s_Area.Picture, Add(p_Name + " picture",
+                s_Types.CreateEmpty<IUICombatAreaEntityData>(p_New => p_New.Asset = AssetIds.Reference<IUICombatAreaAsset>(m_AreaPicture(p_Corners)))));
         }
 
         /// <remarks>
         /// The game cannot use a spawn that is linked and not there, so an editor that takes one away has to disable it in its
         /// prefab. Because of that no two spawns share one.
         /// </remarks>
-        public void Spawns(string p_Name, double[][] p_Spawns, (CtrRef<DataContainer> From, int Field)[] p_Links,
+        public void Spawns(string p_Name, double[][] p_Spawns, (ICtrRef<IDataContainer> From, int Field)[] p_Links,
             TeamId p_Team = TeamId.TeamNeutral)
         {
             for (var i = 0; i < p_Spawns.Length; i++)
             {
                 var s_Spawn = Group($"{p_Name} {i + 1}", p_Spawns[i], p_Group =>
                 {
-                    var s_Entity = p_Group.Add("entity", new AlternateSpawnEntityData
+                    var s_Entity = p_Group.Add("entity", s_Types.CreateEmpty<IAlternateSpawnEntityData>(p_New =>
                     {
-                        Transform = Place([0, 0, 0], 0), Priority = 1, Enabled = true, Team = p_Team,
-                    });
+                        p_New.Transform = Place([0, 0, 0], 0);
+                        p_New.Priority = 1;
+                        p_New.Enabled = true;
+                        p_New.Team = p_Team;
+                    }));
                     // The server looks for the entity bus of a spawn, and drops one without an entity or a connection.
                     p_Group.m_Blueprint.AlwaysCreateEntityBusServer = true;
                     p_Group.m_Blueprint.InterfaceHasConnections = true;
-                    p_Group.m_Interface.InputLinks.Add(new DynamicLink { Id = s_SpawnLink });
+                    p_Group.m_Interface.InputLinks.Add(s_Types.CreateEmpty<IDynamicLink>(p_New => p_New.Id = s_SpawnLink));
                     p_Group.Link(p_Group.Self, s_SpawnLink, s_Entity);
                 });
 
@@ -433,18 +447,30 @@ public partial class LevelModes : ILevelModes
             }
         }
 
-        CtrRef<DataContainer> Self => new(m_Partition, m_Interface.InstanceId);
+        ICtrRef<IDataContainer> Self => new SharedRef<IDataContainer>(m_Partition, ((DataContainerBase)m_Interface).InstanceId);
 
         /// <param name="p_ToField">A link that the interface of <paramref name="p_To"/> takes, 0 for the object itself.</param>
-        public void Link(CtrRef<DataContainer> p_From, int p_Field, CtrRef<DataContainer> p_To, int p_ToField = 0)
+        public void Link(ICtrRef<IDataContainer> p_From, int p_Field, ICtrRef<IDataContainer> p_To, int p_ToField = 0)
         {
-            m_Blueprint.LinkConnections.Add(new LinkConnection { Source = p_From, Target = p_To, SourceFieldId = p_Field, TargetFieldId = p_ToField });
+            m_Blueprint.LinkConnections.Add(s_Types.CreateEmpty<ILinkConnection>(p_New =>
+            {
+                p_New.Source = p_From;
+                p_New.Target = p_To;
+                p_New.SourceFieldId = p_Field;
+                p_New.TargetFieldId = p_ToField;
+            }));
             m_Added[p_To.InstanceId].IsEventConnectionTarget = (sbyte)Realm.Realm_ClientAndServer;
         }
 
-        public void Feed(CtrRef<DataContainer> p_From, int p_FromField, CtrRef<DataContainer> p_To, int p_ToField)
+        public void Feed(ICtrRef<IDataContainer> p_From, int p_FromField, ICtrRef<IDataContainer> p_To, int p_ToField)
         {
-            m_Blueprint.PropertyConnections.Add(new PropertyConnection { Source = p_From, Target = p_To, SourceFieldId = p_FromField, TargetFieldId = p_ToField });
+            m_Blueprint.PropertyConnections.Add(s_Types.CreateEmpty<IPropertyConnection>(p_New =>
+            {
+                p_New.Source = p_From;
+                p_New.Target = p_To;
+                p_New.SourceFieldId = p_FromField;
+                p_New.TargetFieldId = p_ToField;
+            }));
             m_Added[p_To.InstanceId].IsPropertyConnectionTarget = (sbyte)Realm.Realm_ClientAndServer;
         }
 
@@ -453,47 +479,51 @@ public partial class LevelModes : ILevelModes
         /// The object that shows the value's place in an editor. The id of the field is the hash of its GUID, so an editor that
         /// moves the object finds the value.
         /// </param>
-        public void Set(CtrRef<DataContainer> p_To, int p_Field, object p_Value, CtrRef<DataContainer>? p_Object = null)
+        public void Set(ICtrRef<IDataContainer> p_To, int p_Field, object p_Value, ICtrRef<IDataContainer>? p_Object = null)
         {
             var s_Id = Id(p_Object?.InstanceId.ToString() ?? $"{p_To.InstanceId}/{p_Field}");
-            m_Interface.Fields.Add(new DataField
+            m_Interface.Fields.Add(s_Types.CreateEmpty<IDataField>(p_New =>
             {
-                Id = s_Id, AccessType = FieldAccessType.FieldAccessType_Target,
-                Value = p_Value switch
+                p_New.Id = s_Id;
+                p_New.AccessType = FieldAccessType.FieldAccessType_Target;
+                p_New.Value = p_Value switch
                 {
                     int s_Int => "Int32 " + s_Int.ToString(CultureInfo.InvariantCulture),
                     float s_Float => "Float32 " + s_Float.ToString(CultureInfo.InvariantCulture),
                     string s_Text => "CString \"" + s_Text.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"",
                     LinearTransform s_Transform => LevelComposer.Format(s_Transform),
                     _ => throw new ArgumentOutOfRangeException(nameof(p_Value)),
-                },
-            });
+                };
+            }));
             Feed(Self, s_Id, p_To, p_Field);
         }
 
         public LevelMode Finish()
         {
-            var s_Part = Named("part", new WorldPartData { Name = m_World + "/Objects", Enabled = true });
-            s_Part.Objects.AddRange(m_Added.Keys.Select(p_Id => new CtrRef<GameObjectData>(m_Objects, p_Id)));
-            var s_Reference = Named("part reference", new WorldPartReferenceObjectData
+            var s_Part = Named("part", s_Types.CreateEmpty<IWorldPartData>(p_New => { p_New.Name = m_World + "/Objects"; p_New.Enabled = true; }));
+            s_Part.Objects.AddRange(m_Added.Keys.Select(p_Id => new SharedRef<IGameObjectData>(m_Objects, p_Id)));
+            var s_Reference = Named("part reference", s_Types.CreateEmpty<IWorldPartReferenceObjectData>(p_New =>
             {
-                Blueprint = new CtrRef<Blueprint>(m_Objects, s_Part.InstanceId), BlueprintTransform = Place([0, 0, 0], 0),
-                IsEventConnectionTarget = (sbyte)Realm.Realm_None, IsPropertyConnectionTarget = (sbyte)Realm.Realm_None,
-                StreamRealm = StreamRealm.StreamRealm_None, CastSunShadowEnable = true,
-            });
+                p_New.Blueprint = new SharedRef<IBlueprint>(m_Objects, ((DataContainerBase)s_Part).InstanceId);
+                p_New.BlueprintTransform = Place([0, 0, 0], 0);
+                p_New.IsEventConnectionTarget = (sbyte)Realm.Realm_None;
+                p_New.IsPropertyConnectionTarget = (sbyte)Realm.Realm_None;
+                p_New.StreamRealm = StreamRealm.StreamRealm_None;
+                p_New.CastSunShadowEnable = true;
+            }));
 
-            m_Blueprint.Descriptor = new CtrRef<InterfaceDescriptorData>(m_Partition, m_Interface.InstanceId);
-            m_Blueprint.Objects.Add(new CtrRef<GameObjectData>(m_Partition, s_Reference.InstanceId));
+            m_Blueprint.Descriptor = new SharedRef<IInterfaceDescriptorData>(m_Partition, ((DataContainerBase)m_Interface).InstanceId);
+            m_Blueprint.Objects.Add(new SharedRef<IGameObjectData>(m_Partition, ((DataContainerBase)s_Reference).InstanceId));
 
             return new LevelMode(
-                Partition(m_Partition, m_Blueprint, m_Interface, s_Reference),
-                Partition(m_Objects, s_Part, [..m_Added.Values]),
+                Partition(m_Partition, m_Blueprint, (DataContainerBase)m_Interface, (DataContainerBase)s_Reference),
+                Partition(m_Objects, s_Part, [..m_Added.Values.Cast<DataContainerBase>()]),
                 m_Own,
                 [..m_Prefabs]);
         }
 
-        static DatabasePartitionBase Partition(GUID p_Id, Asset p_Primary, params DataContainerBase[] p_Others) =>
-            new EbxTypeLibrary().CreatePartition(p_Primary.Name.ToLowerInvariant(), p_Id, ((DataContainerId.Guid)p_Primary.InstanceId).Id, [p_Primary, ..p_Others]);
+        static DatabasePartitionBase Partition(GUID p_Id, IAsset p_Primary, params DataContainerBase[] p_Others) =>
+            new EbxTypeLibrary().CreatePartition(p_Primary.Name.ToLowerInvariant(), p_Id, ((DataContainerId.Guid)((DataContainerBase)p_Primary).InstanceId).Id, [(DataContainerBase)p_Primary, ..p_Others]);
 
         /// <summary>The transform of a place on the ground of the map, relative to this prefab.</summary>
         public LinearTransform At(double[] p_Place)
@@ -508,7 +538,7 @@ public partial class LevelModes : ILevelModes
         }
 
         /// <summary>A transform that is relative to a place on the ground, on the map.</summary>
-        public LinearTransform At(double[] p_Place, LinearTransform p_Local) => LevelComposer.ToWorld(p_Local, At(p_Place));
+        public LinearTransform At(double[] p_Place, ILinearTransform p_Local) => LevelComposer.ToWorld(p_Local, At(p_Place));
 
         /// <summary>A camera behind and above a place, which it looks at along its back.</summary>
         public static LinearTransform Overview()

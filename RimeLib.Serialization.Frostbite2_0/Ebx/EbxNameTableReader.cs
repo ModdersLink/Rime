@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using Rime.Serialization.Types;
 using RimeLib.Frostbite;
 using RimeLib.IO;
 
@@ -14,7 +15,6 @@ namespace RimeLib.Serialization.Frostbite2_0.Ebx;
 /// </summary>
 public class EbxNameTableReader : IEbxNameTable
 {
-    private const uint c_LittleEndianMagic = 0x0FB2D1CE;
     private const int c_ImportSize = 32;
     private const int c_DescriptorSize = 16;
 
@@ -22,16 +22,17 @@ public class EbxNameTableReader : IEbxNameTable
 
     public EbxNameTable? Read(byte[] p_Partition)
     {
-        if (p_Partition.Length < StreamingPartitionHeader.SizeOf)
-            throw new InvalidDataException($"A partition has at least {StreamingPartitionHeader.SizeOf} bytes, this one {p_Partition.Length}.");
+        var s_HeaderSize = StreamingPartitionHeader.SizeOf(EbxFormat.Frostbite2_0);
+        if (p_Partition.Length < s_HeaderSize)
+            throw new InvalidDataException($"A partition has at least {s_HeaderSize} bytes, this one {p_Partition.Length}.");
 
         using var s_Reader = new RimeReader(new MemoryStream(p_Partition));
         var s_Header = new StreamingPartitionHeader(s_Reader);
 
-        if (s_Header.Magic != c_LittleEndianMagic)
+        if (s_Header.Magic != EbxFile.Magic)
             return null;
 
-        var s_TypeStringStart = StreamingPartitionHeader.SizeOf + (long)s_Header.ImportCount * c_ImportSize;
+        var s_TypeStringStart = s_HeaderSize + (long)s_Header.ImportCount * c_ImportSize;
         var s_TypeStringEnd = s_TypeStringStart + s_Header.TypeStringTableSize;
 
         if (s_TypeStringEnd > p_Partition.Length || (long)s_Header.MetaSize + s_Header.StringTableSize > p_Partition.Length)
@@ -56,7 +57,7 @@ public class EbxNameTableReader : IEbxNameTable
 
     public IEnumerable<(uint Hash, string Name)> GetNamedHashes(DataContainerBase p_Instance)
     {
-        if (p_Instance is fb.ObjectVariation s_Variation)
+        if (p_Instance is IObjectVariation s_Variation)
             yield return (s_Variation.NameHash, s_Variation.Name);
     }
 

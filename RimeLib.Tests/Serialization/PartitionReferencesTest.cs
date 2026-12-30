@@ -5,6 +5,7 @@ using RimeLib.Serialization;
 using RimeLib.Serialization.Conversion;
 using Xunit;
 using Bf3 = RimeLib.Serialization.Frostbite2_0.Ebx.DatabasePartition;
+using Venice = Rime.Serialization.Venice;
 
 namespace RimeLib.Tests.Serialization;
 
@@ -17,13 +18,13 @@ public class PartitionReferencesTest
     [Fact]
     public void FindsReferencesInStructsAndLists()
     {
-        var s_Material = new fb.MeshMaterial { InstanceId = new DataContainerId.Guid(Id(2)) };
+        var s_Material = new Venice.MeshMaterial { InstanceId = new DataContainerId.Guid(Id(2)) };
         s_Material.Shader.Shader.SetValue(Id(10), new DataContainerId.Guid(Id(12)));
-        var s_Mesh = new fb.RigidMeshAsset { InstanceId = new DataContainerId.Guid(Id(4)), Name = "objects/rack_mesh" };
+        var s_Mesh = new Venice.RigidMeshAsset { InstanceId = new DataContainerId.Guid(Id(4)), Name = "objects/rack_mesh" };
         s_Mesh.Materials.AddRef(new CtrRefBase(Id(6), s_Material.InstanceId));
         var s_Partition = new Bf3 { Name = "objects/rack_mesh", PartitionGuid = Id(6), PrimaryInstanceGuid = Id(4) };
-        s_Partition.InstanceMap.Add(Id(4), s_Mesh);
-        s_Partition.InstanceMap.Add(Id(2), s_Material);
+        s_Partition.InstanceMap.Add(new DataContainerId.Guid(Id(4)), s_Mesh);
+        s_Partition.InstanceMap.Add(new DataContainerId.Guid(Id(2)), s_Material);
 
         Assert.Equal([Id(6), Id(10)], PartitionReferences.Of(s_Partition).Select(p_R => p_R.PartitionGuid).OrderBy(p_G => p_G.ToString()));
 

@@ -1,11 +1,12 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.ExceptionServices;
 using System.Threading.Tasks;
-using fb;
+using Rime.Serialization.Types;
 using RimeLib.Frostbite;
+using RimeLib.Serialization;
 using RimeLib.Shader.Frostbite2_0;
 using RimeLib.Shader.Frostbite2013_2.Frostbite;
 using BaseContainer = RimeLib.Shader.Frostbite2_0.Frostbite.ShaderDatabaseContainer;
@@ -24,9 +25,14 @@ using Declaration = RimeLib.Shader.Frostbite2_0.Frostbite.ShaderGeometryDeclarat
 using ShaderConstant = RimeLib.Shader.Frostbite2_0.Frostbite.ShaderConstant;
 using ConstantFunctions = RimeLib.Shader.Frostbite2_0.Frostbite.Functions.ShaderConstantFunctionData;
 using TextureFunctions = RimeLib.Shader.Frostbite2_0.Frostbite.Functions.ShaderTextureFunctionData;
-using SourceMode = fb.Render.ShaderRenderMode;
-using SourceInstancing = fb.Render.ShaderInstancingMethod;
-using SourceSpace = fb.Render.ShaderGeometrySpace;
+using SourceMode = Rime.Serialization.Frostbite2013_2.ShaderRenderMode;
+using SourceInstancing = Rime.Serialization.Frostbite2013_2.ShaderInstancingMethod;
+using SourceSpace = Rime.Serialization.Types.ShaderGeometrySpace;
+using ShaderConstantFunction = Rime.Serialization.Frostbite2_0.ShaderConstantFunction;
+using SurfaceShaderType = Rime.Serialization.Frostbite2_0.SurfaceShaderType;
+using ShaderInstancingMethod = Rime.Serialization.Frostbite2_0.ShaderInstancingMethod;
+using ShaderRenderMode = Rime.Serialization.Frostbite2_0.ShaderRenderMode;
+using ShaderRenderPath = Rime.Serialization.Frostbite2_0.ShaderRenderPath;
 
 namespace RimeLib.Shader.Frostbite2013_2;
 
@@ -39,6 +45,8 @@ namespace RimeLib.Shader.Frostbite2013_2;
 /// </summary>
 public class ShaderDatabaseConverter : IShaderDatabaseConverter
 {
+        private static readonly IContainerTypeResolver s_Types = GameTypes.Default(EngineType.Frostbite2013_2);
+
     /// <summary>Constant functions whose value moved in the enumeration; those up to 38 are the same in both.</summary>
     private static readonly Dictionary<uint, uint> s_Functions = new()
     {
@@ -335,7 +343,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
             ulong Unlit(BaseSolution p_Solution)
             {
                 var s_Unlit = BaseDatabase.Clone(p_Solution.State);
-                s_Unlit.ObjectLighting = fb.ShaderObjectLighting.ShaderObjectLighting_None;
+                s_Unlit.ObjectLighting = ShaderObjectLighting.ShaderObjectLighting_None;
                 return s_Unlit.Hash;
             }
 
@@ -343,7 +351,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
             for (var i = 0; i < p_Template.Solutions.Length; i++)
             {
                 if (p_Source?.PixelPermutation != null && p_Pixels.ContainsKey(i) && p_Template.Solutions[i].PixelPermutation != null &&
-                    p_Template.Solutions[i].State.ObjectLighting == fb.ShaderObjectLighting.ShaderObjectLighting_None)
+                    p_Template.Solutions[i].State.ObjectLighting == ShaderObjectLighting.ShaderObjectLighting_None)
                     s_TranslatedUnlit.TryAdd(Unlit(p_Template.Solutions[i]), i);
             }
 
@@ -352,7 +360,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
                 var s_Own = p_Template.Solutions[i];
                 // The solution whose shaders draw this state: its own, or for an untranslated lightmapped one the
                 // translated one without object lighting.
-                var s_Drawn = !p_Pixels.ContainsKey(i) && s_Own.State.ObjectLighting == fb.ShaderObjectLighting.ShaderObjectLighting_LightMap &&
+                var s_Drawn = !p_Pixels.ContainsKey(i) && s_Own.State.ObjectLighting == ShaderObjectLighting.ShaderObjectLighting_LightMap &&
                               s_TranslatedUnlit.TryGetValue(Unlit(s_Own), out var s_UnlitIndex)
                     ? s_UnlitIndex
                     : i;
@@ -371,7 +379,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
                 s_State.SurfaceShaderNameHash = s_Key;
                 if (s_States.Contains(s_State.Hash) ||
                     p_OnlyNewLayouts && s_Layouts.Contains((s_State.GeometryDeclarationHash, (int)s_State.SkinningMethod)) &&
-                    !(p_Lightmapped && s_State.ObjectLighting == fb.ShaderObjectLighting.ShaderObjectLighting_LightMap && p_Pixels.ContainsKey(s_Drawn)) ||
+                    !(p_Lightmapped && s_State.ObjectLighting == ShaderObjectLighting.ShaderObjectLighting_LightMap && p_Pixels.ContainsKey(s_Drawn)) ||
                     p_Used != null && !p_Used(s_State.GeometryDeclarationHash))
                     continue;
 
@@ -891,21 +899,12 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
         }
 
         /// <summary>The source's render mode as Frostbite 2 numbers it, null where Frostbite 2 has no such mode.</summary>
-        private static ShaderRenderMode? TargetMode(SourceMode p_Mode) => p_Mode switch
+        private static ShaderRenderMode? TargetMode(SourceMode p_Mode)
         {
-            SourceMode.ShaderRenderMode_Default => ShaderRenderMode.ShaderRenderMode_Default,
-            SourceMode.ShaderRenderMode_DynamicEnvmap => ShaderRenderMode.ShaderRenderMode_DynamicEnvmap,
-            SourceMode.ShaderRenderMode_ZOnly => ShaderRenderMode.ShaderRenderMode_ZOnly,
-            SourceMode.ShaderRenderMode_DeferredShadingGBufferLayout0 => ShaderRenderMode.ShaderRenderMode_DeferredShadingGBufferLayout0,
-            SourceMode.ShaderRenderMode_DeferredShadingGBufferLayout1 => ShaderRenderMode.ShaderRenderMode_DeferredShadingGBufferLayout1,
-            SourceMode.ShaderRenderMode_DeferredShadingEmissive => ShaderRenderMode.ShaderRenderMode_DeferredShadingEmissive,
-            SourceMode.ShaderRenderMode_DeferredShadingUnlit => ShaderRenderMode.ShaderRenderMode_DeferredShadingUnlit,
-            SourceMode.ShaderRenderMode_VelocityVector => ShaderRenderMode.ShaderRenderMode_VelocityVector,
-            SourceMode.ShaderRenderMode_DistortionVector => ShaderRenderMode.ShaderRenderMode_DistortionVector,
-            SourceMode.ShaderRenderMode_AmbientOcclusionVolume => ShaderRenderMode.ShaderRenderMode_AmbientOcclusionVolume,
-            SourceMode.ShaderRenderMode_DebugMulti => ShaderRenderMode.ShaderRenderMode_DebugMulti,
-            _ => null,
-        };
+            var s_Mode = s_Types.InGame(p_Mode);
+            var s_Same = Enum.IsDefined(s_Mode.GetType(), s_Mode) && Enum.TryParse<ShaderRenderMode>(s_Mode.ToString(), out var s_Named) ? s_Named : ShaderRenderMode.ShaderRenderModeCount;
+            return s_Same == ShaderRenderMode.ShaderRenderModeCount ? null : s_Same;
+        }
 
         /// <summary>
         /// The source's instancing method as Frostbite 2 numbers it, null where Frostbite 2 has no such method. A world

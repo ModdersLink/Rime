@@ -14,6 +14,18 @@ public class ClassType
     /// </summary>
     public string? Base { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Module that declares this class
+    /// </summary>
+    public string? Module { get; set; }
+
+    public uint NameHash { get; set; }
+
+    /// <summary>
+    /// Guid newer engines name this class by, if known
+    /// </summary>
+    public string? TypeGuid { get; set; }
+
     public int Alignment { get; set; }
 
     public int Size { get; set; }
@@ -24,6 +36,11 @@ public class ClassType
     /// Fields declared by this class, in layout order (inherited fields excluded)
     /// </summary>
     public List<FieldType> Fields { get; set; } = [];
+
+    /// <summary>
+    /// Inherited fields this class gives another default
+    /// </summary>
+    public List<DefaultOverride> DefaultOverrides { get; set; } = [];
 
     public override string ToString() => $"Class {Name}";
 }

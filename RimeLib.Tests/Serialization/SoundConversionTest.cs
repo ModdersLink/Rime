@@ -1,13 +1,15 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using fb.Audio;
+using Rime.Serialization.Warsaw;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Serialization;
 using RimeLib.Serialization.Conversion;
 using Xunit;
-using Bf4 = RimeLib.Serialization.Frostbite2013_2.Ebx.DatabasePartition;
+using Bf4 = RimeLib.Serialization.Frostbite2_0.Ebx.DatabasePartition;
+using Venice = Rime.Serialization.Venice;
+using Warsaw = Rime.Serialization.Warsaw;
 
 namespace RimeLib.Tests.Serialization;
 
@@ -74,10 +76,10 @@ public class SoundConversionTest
     [Fact]
     public void UnpacksAGraphsVoicesAndLinkedAttributes()
     {
-        var s_Info = Of<fb.SoundGraphData>(Conversion().Convert(Patch())).Info;
+        var s_Info = Of<Venice.SoundGraphData>(Conversion().Convert(Patch())).Info;
 
         Assert.Equal(new[] { 1, 0 }, s_Info.Voices.Select(p_V => (int)p_V.ProcessingStage));
-        Assert.Equal(fb.SoundGraphPluginConnectionType.SoundGraphPluginConnectionType_Voice, s_Info.Connections[0].ConnectionType);
+        Assert.Equal(Venice.SoundGraphPluginConnectionType.SoundGraphPluginConnectionType_Voice, s_Info.Connections[0].ConnectionType);
 
         var (s_First, s_Second) = (s_Info.LinkedPluginAttributes[0], s_Info.LinkedPluginAttributes[1]);
         Assert.Equal(Id(4), s_First.Node.InstanceId);
@@ -90,7 +92,7 @@ public class SoundConversionTest
     [Fact]
     public void ListsPublicParametersByHashWithoutHoles()
     {
-        var s_Graph = Of<fb.SoundGraphData>(Conversion().Convert(Patch()));
+        var s_Graph = Of<Venice.SoundGraphData>(Conversion().Convert(Patch()));
 
         Assert.Equal(new[] { Id(7), Id(6) }, s_Graph.PublicParameters.Select(p_P => p_P.InstanceId));
     }
@@ -99,11 +101,11 @@ public class SoundConversionTest
     public void ScalesAConnectedPitchByTheBasePitch()
     {
         var s_Source = Patch();
-        var s_Connected = Of<fb.SamplerNodeData>(Conversion().Convert(s_Source));
+        var s_Connected = Of<Venice.SamplerNodeData>(Conversion().Convert(s_Source));
         Assert.Equal((0.6f, 1f, (ushort)4), (s_Connected.BasePitch, s_Connected.Pitch.UnconnectedValue, s_Connected.Pitch.ValueIndex));
 
         Of<SamplerNodeData>(s_Source).Pitch = new AudioGraphNodePort { UnconnectedValue = 0.9f };
-        var s_Set = Of<fb.SamplerNodeData>(Conversion().Convert(s_Source));
+        var s_Set = Of<Venice.SamplerNodeData>(Conversion().Convert(s_Source));
         Assert.Equal((1f, 0.9f), (s_Set.BasePitch, s_Set.Pitch.UnconnectedValue));
     }
 
@@ -113,10 +115,10 @@ public class SoundConversionTest
         var s_Partition = Conversion().Convert(Patch());
 
         var s_Bus = new GUID("b735bfcd-0afb-4210-8ca2-6f9c61989002");
-        Assert.Equal(s_Bus, Instance(Of<fb.ConeOutputNodeData>(s_Partition).MainSend));
-        Assert.Equal(s_Bus, Instance(Of<fb.SoundGraphData>(s_Partition).Info.Connections[1].Bus));
+        Assert.Equal(s_Bus, Instance(Of<Venice.ConeOutputNodeData>(s_Partition).MainSend));
+        Assert.Equal(s_Bus, Instance(Of<Venice.SoundGraphData>(s_Partition).Info.Connections[1].Bus));
         // Frostbite 2 has no group for ambient spots.
-        Assert.Equal(s_Ambients, Of<fb.SoundPatchAsset>(s_Partition).MixGroup.InstanceId);
+        Assert.Equal(s_Ambients, Of<Venice.SoundPatchAsset>(s_Partition).MixGroup.InstanceId);
     }
 
     /// <summary>A configuration of the patch with a wave, and where p_Changes another distance of its output.</summary>
@@ -141,12 +143,12 @@ public class SoundConversionTest
     {
         var s_Partition = Conversion().Convert(Configuration(false));
 
-        var s_Asset = Assert.IsType<fb.SoundPatchConfigurationAsset>(s_Partition.PrimaryInstance);
+        var s_Asset = Assert.IsType<Venice.SoundPatchConfigurationAsset>(s_Partition.PrimaryInstance);
         Assert.Equal(s_PatchPartition, s_Asset.Sound.PartitionGuid);
         Assert.Equal(new[] { Id(2), Id(3) }, s_Asset.Entries.Select(p_E => p_E.InstanceId));
-        Assert.Equal((5u, Id(1)), (Of<fb.SoundPatchConfigurationAssetEntry>(s_Partition).NameHash, Of<fb.SoundPatchConfigurationAssetEntry>(s_Partition).Value.InstanceId));
-        Assert.Equal((6u, 2.5f), (Of<fb.SoundPatchConfigurationParameterEntry>(s_Partition).NameHash, Of<fb.SoundPatchConfigurationParameterEntry>(s_Partition).Value));
-        Assert.Empty(s_Partition.Instances.OfType<fb.SoundPatchAsset>());
+        Assert.Equal((5u, Id(1)), (Of<Venice.SoundPatchConfigurationAssetEntry>(s_Partition).NameHash, Of<Venice.SoundPatchConfigurationAssetEntry>(s_Partition).Value.InstanceId));
+        Assert.Equal((6u, 2.5f), (Of<Venice.SoundPatchConfigurationParameterEntry>(s_Partition).NameHash, Of<Venice.SoundPatchConfigurationParameterEntry>(s_Partition).Value));
+        Assert.Empty(s_Partition.Instances.OfType<Venice.SoundPatchAsset>());
     }
 
     [Fact]
@@ -158,12 +160,12 @@ public class SoundConversionTest
 
         var s_Partition = s_Conversion.Convert(Configuration(true));
 
-        var s_Patch = Of<fb.SoundPatchAsset>(s_Partition);
-        var s_Output = Of<fb.ConeOutputNodeData>(s_Partition);
-        Assert.Equal((s_ConfigurationPartition, s_Patch.InstanceId), (((fb.SoundPatchConfigurationAsset)s_Partition.PrimaryInstance).Sound.PartitionGuid, ((fb.SoundPatchConfigurationAsset)s_Partition.PrimaryInstance).Sound.InstanceId));
+        var s_Patch = Of<Venice.SoundPatchAsset>(s_Partition);
+        var s_Output = Of<Venice.ConeOutputNodeData>(s_Partition);
+        Assert.Equal((s_ConfigurationPartition, s_Patch.InstanceId), (((Venice.SoundPatchConfigurationAsset)s_Partition.PrimaryInstance).Sound.PartitionGuid, ((Venice.SoundPatchConfigurationAsset)s_Partition.PrimaryInstance).Sound.InstanceId));
         Assert.Equal(7, s_Output.MinDistance);
         Assert.Equal(s_Output.InstanceId, Assert.Single(s_Patch.OutputNodes).InstanceId);
-        Assert.Equal(Of<fb.SoundGraphData>(s_Partition).InstanceId, s_Patch.Graph.InstanceId);
+        Assert.Equal(Of<Venice.SoundGraphData>(s_Partition).InstanceId, s_Patch.Graph.InstanceId);
         // The configuration names no mix group, which leaves the patch its own.
         Assert.Equal(s_Ambients, s_Patch.MixGroup.InstanceId);
         Assert.Equal(1, Of<ConeOutputNodeData>(s_Source).MinDistance);
@@ -174,8 +176,8 @@ public class SoundConversionTest
     [Fact]
     public void ObstructsAPlacedSoundByNoObject()
     {
-        var s_Sound = new fb.Audio.SoundEntityData { InstanceId = Id(1) };
+        var s_Sound = new Warsaw.SoundEntityData { InstanceId = Id(1) };
 
-        Assert.Equal(-1, Of<fb.SoundEntityData>(Conversion().Convert(Partition(s_PatchPartition, s_Sound))).ObstructionHandle);
+        Assert.Equal(-1, Of<Venice.SoundEntityData>(Conversion().Convert(Partition(s_PatchPartition, s_Sound))).ObstructionHandle);
     }
 }

@@ -12,7 +12,9 @@ using RimeLib.Frostbite.Core;
 using RimeLib.Serialization;
 using Xunit;
 using Bf3 = RimeLib.Serialization.Frostbite2_0.Ebx.DatabasePartition;
-using Bf4 = RimeLib.Serialization.Frostbite2013_2.Ebx.DatabasePartition;
+using Bf4 = RimeLib.Serialization.Frostbite2_0.Ebx.DatabasePartition;
+using Venice = Rime.Serialization.Venice;
+using Warsaw = Rime.Serialization.Warsaw;
 
 namespace RimeLib.Tests.Cmd;
 
@@ -28,79 +30,79 @@ public class LevelPortReaderTest
     public LevelPortReaderTest()
     {
         // The source: a level with its content, in it the world of the modes, which links its mode to a layer.
-        static fb.Entity.SubWorldReferenceObjectData World(string p_Name, bool p_Win32 = true) => new() { BundleName = p_Name, IsWin32SubLevel = p_Win32 };
-        m_Source.Add(c_Level, new fb.GameShared.LevelData { Name = "Levels/MP/MP_Yard/MP_Yard" }, World("Levels/MP/MP_Yard/Content"), World("Levels/MP/MP_Yard/Consoles", false));
+        static Warsaw.SubWorldReferenceObjectData World(string p_Name, bool p_Win32 = true) => new() { BundleName = p_Name, IsWin32SubLevel = p_Win32 };
+        m_Source.Add(c_Level, new Warsaw.LevelData { Name = "Levels/MP/MP_Yard/MP_Yard" }, World("Levels/MP/MP_Yard/Content"), World("Levels/MP/MP_Yard/Consoles", false));
 
-        var s_Debris = m_Source.Add("fx/debris_mesh", new fb.Render.RigidMeshAsset { Name = "fx/debris_mesh" });
-        var s_Shard = m_Source.Add("weapons/shard_mesh", new fb.Render.RigidMeshAsset { Name = "weapons/shard_mesh" });
-        var s_Crate = m_Source.Add("objects/crate_mesh", new fb.Render.RigidMeshAsset { Name = "objects/crate_mesh" });
-        var s_CrateModel = new fb.GameShared.StaticModelEntityData();
+        var s_Debris = m_Source.Add("fx/debris_mesh", new Warsaw.RigidMeshAsset { Name = "fx/debris_mesh" });
+        var s_Shard = m_Source.Add("weapons/shard_mesh", new Warsaw.RigidMeshAsset { Name = "weapons/shard_mesh" });
+        var s_Crate = m_Source.Add("objects/crate_mesh", new Warsaw.RigidMeshAsset { Name = "objects/crate_mesh" });
+        var s_CrateModel = new Warsaw.StaticModelEntityData();
         s_CrateModel.Mesh.SetValue(s_Crate.PartitionGuid, s_Crate.PrimaryInstance.InstanceId);
-        var s_CrateObject = m_Source.Add("objects/crate", new fb.Entity.ObjectBlueprint { Name = "objects/crate" }, s_CrateModel);
-        var s_Template = new fb.Emitter.EmitterTemplateData();
+        var s_CrateObject = m_Source.Add("objects/crate", new Warsaw.ObjectBlueprint { Name = "objects/crate" }, s_CrateModel);
+        var s_Template = new Warsaw.EmitterTemplateData();
         s_Template.Mesh.SetValue(s_Debris.PartitionGuid, s_Debris.PrimaryInstance.InstanceId);
-        var s_Emitter = m_Source.Add("fx/blast", new fb.Emitter.EmitterDocument { Name = "fx/blast" }, s_Template);
-        var s_Gun = m_Source.Add("weapons/gun", new fb.SoldierShared.SoldierWeaponBlueprint { Name = "weapons/gun" });
-        var s_Floor = m_Source.Add("ui/floor_map", new fb.VeniceShared.Minimap2DTextureAsset { Name = "ui/floor_map" });
-        var s_Map = m_Source.Add("ui/yard_map", new fb.VeniceShared.Minimap2DTextureAsset { Name = "ui/yard_map" });
-        static fb.VeniceShared.Minimap2DEntityData Minimap(DatabasePartitionBase p_Texture, bool p_Patch)
+        var s_Emitter = m_Source.Add("fx/blast", new Warsaw.EmitterDocument { Name = "fx/blast" }, s_Template);
+        var s_Gun = m_Source.Add("weapons/gun", new Warsaw.SoldierWeaponBlueprint { Name = "weapons/gun" });
+        var s_Floor = m_Source.Add("ui/floor_map", new Warsaw.Minimap2DTextureAsset { Name = "ui/floor_map" });
+        var s_Map = m_Source.Add("ui/yard_map", new Warsaw.Minimap2DTextureAsset { Name = "ui/yard_map" });
+        static Warsaw.Minimap2DEntityData Minimap(DatabasePartitionBase p_Texture, bool p_Patch)
         {
-            var s_Minimap = new fb.VeniceShared.Minimap2DEntityData { IsPatch = p_Patch };
+            var s_Minimap = new Warsaw.Minimap2DEntityData { IsPatch = p_Patch };
             s_Minimap.Minimap2DTextureAsset.SetValue(p_Texture.PartitionGuid, p_Texture.PrimaryInstance.InstanceId);
             return s_Minimap;
         }
-        static fb.Entity.ReferenceObjectData Placed(DatabasePartitionBase p_Object)
+        static Warsaw.ReferenceObjectData Placed(DatabasePartitionBase p_Object)
         {
-            var s_Reference = new fb.Entity.ReferenceObjectData();
+            var s_Reference = new Warsaw.ReferenceObjectData();
             s_Reference.Blueprint.SetValue(p_Object.PartitionGuid, p_Object.PrimaryInstance.InstanceId);
             return s_Reference;
         }
-        m_Source.Add("levels/mp/mp_yard/content", new fb.Entity.SubWorldData { Name = "Levels/MP/MP_Yard/Content" }, World("Levels/MP/MP_Yard/Infantry"),
+        m_Source.Add("levels/mp/mp_yard/content", new Warsaw.SubWorldData { Name = "Levels/MP/MP_Yard/Content" }, World("Levels/MP/MP_Yard/Infantry"),
             Placed(s_CrateObject), Placed(s_Emitter), Placed(s_Gun), Minimap(s_Floor, true), Minimap(s_Map, false));
-        var s_Variations = new fb.Render.MeshVariationDatabase { Name = "levels/mp/mp_yard/content/meshvariationdb_win32" };
+        var s_Variations = new Warsaw.MeshVariationDatabase { Name = "levels/mp/mp_yard/content/meshvariationdb_win32" };
         foreach (var s_Mesh in new[] { s_Crate, s_Debris, s_Shard })
         {
-            var s_Entry = new fb.Render.MeshVariationDatabaseEntry();
+            var s_Entry = new Warsaw.MeshVariationDatabaseEntry();
             s_Entry.Mesh.SetValue(s_Mesh.PartitionGuid, s_Mesh.PrimaryInstance.InstanceId);
             s_Variations.Entries.Add(s_Entry);
         }
         m_Source.Add(s_Variations.Name, s_Variations);
 
-        var s_Layer = m_Source.Add("levels/mp/mp_yard/layer_tdm", new fb.Entity.WorldPartData { Name = "Levels/MP/MP_Yard/Layer_TDM" });
-        fb.Entity.SubWorldReferenceObjectData[] s_Played = [World("Levels/MP/MP_Yard/TeamDeathmatch0"), World("Levels/MP/MP_Yard/Domination0")];
-        var s_Infantry = new fb.Entity.SubWorldData { Name = "Levels/MP/MP_Yard/Infantry" };
+        var s_Layer = m_Source.Add("levels/mp/mp_yard/layer_tdm", new Warsaw.WorldPartData { Name = "Levels/MP/MP_Yard/Layer_TDM" });
+        Warsaw.SubWorldReferenceObjectData[] s_Played = [World("Levels/MP/MP_Yard/TeamDeathmatch0"), World("Levels/MP/MP_Yard/Domination0")];
+        var s_Infantry = new Warsaw.SubWorldData { Name = "Levels/MP/MP_Yard/Infantry" };
         var s_Modes = m_Source.Add("levels/mp/mp_yard/infantry", [s_Infantry, .. s_Played]);
         foreach (var s_Mode in s_Played)
         {
-            var s_Link = new fb.Core.LinkConnection();
+            var s_Link = new Warsaw.LinkConnection();
             s_Link.Source.SetValue(s_Modes.PartitionGuid, s_Mode.InstanceId);
             s_Link.Target.SetValue(s_Layer.PartitionGuid, s_Layer.PrimaryInstance.InstanceId);
             s_Infantry.LinkConnections.Add(s_Link);
         }
 
         // The template: a level with the game's own assets, and a mode of two prefabs of the game and one of the level.
-        var s_Sounds = m_Target.Add("sound/states", new fb.SoundStateSettingsAsset { Name = "sound/states" });
-        var s_Animations = m_Target.Add("animations/ant", new fb.AntProjectAsset { Name = "animations/ant" });
-        var s_LevelData = new fb.LevelData { Name = "Levels/MP_Dock/MP_Dock" };
+        var s_Sounds = m_Target.Add("sound/states", new Venice.SoundStateSettingsAsset { Name = "sound/states" });
+        var s_Animations = m_Target.Add("animations/ant", new Venice.AntProjectAsset { Name = "animations/ant" });
+        var s_LevelData = new Venice.LevelData { Name = "Levels/MP_Dock/MP_Dock" };
         s_LevelData.SoundStates.SetValue(s_Sounds.PartitionGuid, s_Sounds.PrimaryInstance.InstanceId);
         s_LevelData.AntProjectAssets.AddRef(new CtrRefBase(s_Animations.PartitionGuid, s_Animations.PrimaryInstance.InstanceId));
-        fb.SubWorldInclusionSetting s_Setting = new() { EnabledOptions = ["TeamDeathMatch0"] };
-        fb.SubWorldInclusionSettings s_Included = new();
-        fb.SubWorldReferenceObjectData s_Deathmatch = new() { BundleName = "Levels/MP_Dock/TeamDeathmatch", AutoLoad = true, IsWin32SubLevel = true };
+        Venice.SubWorldInclusionSetting s_Setting = new() { EnabledOptions = ["TeamDeathMatch0"] };
+        Venice.SubWorldInclusionSettings s_Included = new();
+        Venice.SubWorldReferenceObjectData s_Deathmatch = new() { BundleName = "Levels/MP_Dock/TeamDeathmatch", AutoLoad = true, IsWin32SubLevel = true };
         var s_Dock = m_Target.Add(c_Template, s_LevelData, s_Deathmatch, s_Included, s_Setting);
         s_Included.Settings.AddRef(new CtrRefBase(s_Dock.PartitionGuid, s_Setting.InstanceId));
         s_Deathmatch.InclusionSettings.SetValue(s_Dock.PartitionGuid, s_Included.InstanceId);
 
-        static fb.ReferenceObjectData Holds(DatabasePartitionBase p_Prefab)
+        static Venice.ReferenceObjectData Holds(DatabasePartitionBase p_Prefab)
         {
-            var s_Reference = new fb.ReferenceObjectData();
+            var s_Reference = new Venice.ReferenceObjectData();
             s_Reference.Blueprint.SetValue(p_Prefab.PartitionGuid, p_Prefab.PrimaryInstance.InstanceId);
             return s_Reference;
         }
-        var s_Score = m_Target.Add("gameplay/a_score", new fb.PrefabBlueprint { Name = "gameplay/a_score" });
-        var s_Setup = m_Target.Add("gameplay/tdm_setup", new fb.PrefabBlueprint { Name = "gameplay/tdm_setup" }, Holds(s_Score));
-        var s_Own = m_Target.Add("levels/mp_dock/spawns", new fb.PrefabBlueprint { Name = "levels/mp_dock/spawns" }, Holds(s_Score), Holds(s_Setup));
-        m_Target.Add("levels/mp_dock/teamdeathmatch", new fb.SubWorldData { Name = "Levels/MP_Dock/TeamDeathmatch" }, Holds(s_Score), Holds(s_Setup), Holds(s_Own));
+        var s_Score = m_Target.Add("gameplay/a_score", new Venice.PrefabBlueprint { Name = "gameplay/a_score" });
+        var s_Setup = m_Target.Add("gameplay/tdm_setup", new Venice.PrefabBlueprint { Name = "gameplay/tdm_setup" }, Holds(s_Score));
+        var s_Own = m_Target.Add("levels/mp_dock/spawns", new Venice.PrefabBlueprint { Name = "levels/mp_dock/spawns" }, Holds(s_Score), Holds(s_Setup));
+        m_Target.Add("levels/mp_dock/teamdeathmatch", new Venice.SubWorldData { Name = "Levels/MP_Dock/TeamDeathmatch" }, Holds(s_Score), Holds(s_Setup), Holds(s_Own));
 
         m_Target.Bundles["win32/" + c_Template] = [c_Template, c_Template + "/meshvariationdb_win32", "Weapons/Rifle/meshvariationdb_win32", "weapons/gun"];
         m_Target.Bundles["win32/levels/mp_dock/mp_dock_UIPlaying"] = [];
@@ -195,29 +197,29 @@ public class LevelPortReaderTest
     [Fact]
     public void BuildsAModeOfFlagsFromALevelWithAsMany()
     {
-        var s_Flag = m_Source.Add("gameplay/bf4_flag", new fb.Entity.PrefabBlueprint { Name = "gameplay/bf4_flag" });
-        fb.Entity.ReferenceObjectData[] s_Flags = [new(), new()];
+        var s_Flag = m_Source.Add("gameplay/bf4_flag", new Warsaw.PrefabBlueprint { Name = "gameplay/bf4_flag" });
+        Warsaw.ReferenceObjectData[] s_Flags = [new(), new()];
         foreach (var s_Placed in s_Flags)
             s_Placed.Blueprint.SetValue(s_Flag.PartitionGuid, s_Flag.PrimaryInstance.InstanceId);
-        var s_Spawns = m_Source.Add("levels/mp/mp_yard/layer_spawns", new fb.Entity.WorldPartData { Name = "Levels/MP/MP_Yard/Layer_Spawns" });
-        var s_Layer = m_Source.Add("levels/mp/mp_yard/capture0/layer_flags", [new fb.Entity.WorldPartData { Name = "Levels/MP/MP_Yard/Capture0/Layer_Flags" }, .. s_Flags]);
-        var s_Capture = new fb.Entity.SubWorldData { Name = "Levels/MP/MP_Yard/Capture0" };
+        var s_Spawns = m_Source.Add("levels/mp/mp_yard/layer_spawns", new Warsaw.WorldPartData { Name = "Levels/MP/MP_Yard/Layer_Spawns" });
+        var s_Layer = m_Source.Add("levels/mp/mp_yard/capture0/layer_flags", [new Warsaw.WorldPartData { Name = "Levels/MP/MP_Yard/Capture0/Layer_Flags" }, .. s_Flags]);
+        var s_Capture = new Warsaw.SubWorldData { Name = "Levels/MP/MP_Yard/Capture0" };
         foreach (var s_Placed in s_Flags)
         {
-            var s_Link = new fb.Core.LinkConnection { SourceFieldId = 7 };
+            var s_Link = new Warsaw.LinkConnection { SourceFieldId = 7 };
             s_Link.Source.SetValue(s_Layer.PartitionGuid, s_Placed.InstanceId);
             s_Link.Target.SetValue(s_Layer.PartitionGuid, s_Layer.PrimaryInstance.InstanceId);
             s_Capture.LinkConnections.Add(s_Link);
         }
         m_Source.Add("levels/mp/mp_yard/capture0", s_Capture);
-        var s_Ground = new fb.Entity.SubWorldData { Name = "Levels/MP/MP_Yard/Ground" };
-        var s_Played = new fb.Entity.SubWorldReferenceObjectData { BundleName = "Levels/MP/MP_Yard/Capture0", IsWin32SubLevel = true };
+        var s_Ground = new Warsaw.SubWorldData { Name = "Levels/MP/MP_Yard/Ground" };
+        var s_Played = new Warsaw.SubWorldReferenceObjectData { BundleName = "Levels/MP/MP_Yard/Capture0", IsWin32SubLevel = true };
         var s_World = m_Source.Add("levels/mp/mp_yard/ground", s_Ground, s_Played);
-        var s_Common = new fb.Core.LinkConnection();
+        var s_Common = new Warsaw.LinkConnection();
         s_Common.Source.SetValue(s_World.PartitionGuid, s_Played.InstanceId);
         s_Common.Target.SetValue(s_Spawns.PartitionGuid, s_Spawns.PrimaryInstance.InstanceId);
         s_Ground.LinkConnections.Add(s_Common);
-        m_Source.Extend(c_Level, new fb.Entity.SubWorldReferenceObjectData { BundleName = "Levels/MP/MP_Yard/Ground", IsWin32SubLevel = true });
+        m_Source.Extend(c_Level, new Warsaw.SubWorldReferenceObjectData { BundleName = "Levels/MP/MP_Yard/Ground", IsWin32SubLevel = true });
 
         AddCapture("dock", 1);
         AddCapture("reef", 3);
@@ -243,34 +245,34 @@ public class LevelPortReaderTest
     {
         var s_Level = $"levels/mp_{p_Level}/mp_{p_Level}";
         if (!m_Target.Has(s_Level))
-            m_Target.Add(s_Level, new fb.LevelData { Name = s_Level });
+            m_Target.Add(s_Level, new Venice.LevelData { Name = s_Level });
         if (!m_Target.Has("gameplay/flag"))
-            m_Target.Add("gameplay/flag", new fb.PrefabBlueprint { Name = "gameplay/flag" });
+            m_Target.Add("gameplay/flag", new Venice.PrefabBlueprint { Name = "gameplay/flag" });
         var s_Prefab = m_Target["gameplay/flag"];
 
-        var s_Flags = Enumerable.Range(0, p_Flags).Select(_ => new fb.ReferenceObjectData()).ToArray();
+        var s_Flags = Enumerable.Range(0, p_Flags).Select(_ => new Venice.ReferenceObjectData()).ToArray();
         foreach (var s_Flag in s_Flags)
             s_Flag.Blueprint.SetValue(s_Prefab.PartitionGuid, s_Prefab.PrimaryInstance.InstanceId);
         var s_Name = $"Levels/MP_{char.ToUpperInvariant(p_Level[0])}{p_Level[1..]}/Capture";
-        var s_Layer = m_Target.Add(s_Name.ToLowerInvariant() + "/layer", [new fb.WorldPartData { Name = s_Name + "/Layer" }, .. s_Flags]);
-        var s_World = new fb.SubWorldData { Name = s_Name };
-        var s_Part = new fb.WorldPartReferenceObjectData();
+        var s_Layer = m_Target.Add(s_Name.ToLowerInvariant() + "/layer", [new Venice.WorldPartData { Name = s_Name + "/Layer" }, .. s_Flags]);
+        var s_World = new Venice.SubWorldData { Name = s_Name };
+        var s_Part = new Venice.WorldPartReferenceObjectData();
         s_Part.Blueprint.SetValue(s_Layer.PartitionGuid, s_Layer.PrimaryInstance.InstanceId);
         foreach (var s_Flag in s_Flags)
         {
-            var s_Link = new fb.LinkConnection { SourceFieldId = 7 };
+            var s_Link = new Venice.LinkConnection { SourceFieldId = 7 };
             s_Link.Source.SetValue(s_Layer.PartitionGuid, s_Flag.InstanceId);
             s_World.LinkConnections.Add(s_Link);
         }
         m_Target.Add(s_Name.ToLowerInvariant(), s_World, s_Part);
         if (p_Other != null)
-            m_Target.Add(p_Other.ToLowerInvariant(), new fb.SubWorldData { Name = p_Other });
+            m_Target.Add(p_Other.ToLowerInvariant(), new Venice.SubWorldData { Name = p_Other });
 
         foreach (var s_Bundle in new[] { s_Name, p_Other }.OfType<string>())
         {
-            var s_Setting = new fb.SubWorldInclusionSetting { EnabledOptions = ["Capture0"] };
-            var s_Included = new fb.SubWorldInclusionSettings();
-            var s_Reference = new fb.SubWorldReferenceObjectData { BundleName = s_Bundle, AutoLoad = true, IsWin32SubLevel = true };
+            var s_Setting = new Venice.SubWorldInclusionSetting { EnabledOptions = ["Capture0"] };
+            var s_Included = new Venice.SubWorldInclusionSettings();
+            var s_Reference = new Venice.SubWorldReferenceObjectData { BundleName = s_Bundle, AutoLoad = true, IsWin32SubLevel = true };
             var s_Partition = m_Target.Extend(s_Level, s_Setting, s_Included, s_Reference);
             s_Included.Settings.AddRef(new CtrRefBase(s_Partition.PartitionGuid, s_Setting.InstanceId));
             s_Reference.InclusionSettings.SetValue(s_Partition.PartitionGuid, s_Included.InstanceId);
@@ -302,7 +304,7 @@ public class LevelPortReaderTest
                 var s_Id = new GUID(Guid.Parse($"00000000-0000-0000-0002-{16 * (s_Partition.Instances.Count() + 1):x12}"));
                 s_Instance.InstanceId = new DataContainerId.Guid(s_Id);
                 if (s_Partition is Bf3 s_Own)
-                    s_Own.InstanceMap.Add(s_Id, (fb.DataContainer)s_Instance);
+                    s_Own.InstanceMap.Add(new DataContainerId.Guid(s_Id), s_Instance);
                 else
                     ((Bf4)s_Partition).InstanceMap.Add(s_Instance.InstanceId, s_Instance);
             }
@@ -320,7 +322,7 @@ public class LevelPortReaderTest
             {
                 p_Instances[i].InstanceId = new DataContainerId.Guid(At(i));
                 if (s_Partition is Bf3 s_Own)
-                    s_Own.InstanceMap.Add(At(i), (fb.DataContainer)p_Instances[i]);
+                    s_Own.InstanceMap.Add(new DataContainerId.Guid(At(i)), p_Instances[i]);
                 else
                     ((Bf4)s_Partition).InstanceMap.Add(p_Instances[i].InstanceId, p_Instances[i]);
             }

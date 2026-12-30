@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using fb;
+using Rime.Serialization.Types;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Shader.Authoring;
@@ -11,6 +11,8 @@ using RimeLib.Shader.Frostbite2_0.Frostbite.ShaderConstants;
 using RimeLib.Shader.Frostbite2_0.Frostbite.Solutions;
 using RimeLib.Shader.Inspection;
 using FrostbiteConstant = RimeLib.Shader.Frostbite2_0.Frostbite.ShaderConstant;
+using ShaderInstancingMethod = Rime.Serialization.Frostbite2_0.ShaderInstancingMethod;
+using ShaderRenderPath = Rime.Serialization.Frostbite2_0.ShaderRenderPath;
 
 namespace RimeLib.Shader.Frostbite2_0;
 

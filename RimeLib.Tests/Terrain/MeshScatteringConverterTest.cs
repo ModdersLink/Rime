@@ -11,6 +11,7 @@ using RimeLib.Terrain.Frostbite2_0;
 using RimeLib.Terrain.Frostbite2013_2.Frostbite;
 using Xunit;
 using Target = RimeLib.Terrain.Frostbite2_0.Frostbite.VisualTerrain;
+using Venice = Rime.Serialization.Venice;
 
 namespace RimeLib.Tests.Terrain;
 
@@ -138,11 +139,11 @@ public class MeshScatteringConverterTest
 
     /// <summary>Against fb::ShaderInstancingMethod, which has those by place and scale one lower in Frostbite 2 than in Frostbite 2013.2.</summary>
     [Theory]
-    [InlineData(false, 0, fb.ShaderInstancingMethod.ShaderInstancingMethod_ObjectTransform4x3Half)]
-    [InlineData(false, 1, fb.ShaderInstancingMethod.ShaderInstancingMethod_ObjectTransform4x3InstanceData4x1Half)]
-    [InlineData(true, 0, fb.ShaderInstancingMethod.ShaderInstancingMethod_ObjectTranslationScaleHalf)]
-    [InlineData(true, 2, fb.ShaderInstancingMethod.ShaderInstancingMethod_ObjectTranslationScaleHalfInstanceData4x2Half)]
-    public void DrawsATypesInstancesWithTheTargetsMethod(bool p_Billboard, int p_InstanceType, fb.ShaderInstancingMethod p_Method)
+    [InlineData(false, 0, Venice.ShaderInstancingMethod.ShaderInstancingMethod_ObjectTransform4x3Half)]
+    [InlineData(false, 1, Venice.ShaderInstancingMethod.ShaderInstancingMethod_ObjectTransform4x3InstanceData4x1Half)]
+    [InlineData(true, 0, Venice.ShaderInstancingMethod.ShaderInstancingMethod_ObjectTranslationScaleHalf)]
+    [InlineData(true, 2, Venice.ShaderInstancingMethod.ShaderInstancingMethod_ObjectTranslationScaleHalfInstanceData4x2Half)]
+    public void DrawsATypesInstancesWithTheTargetsMethod(bool p_Billboard, int p_InstanceType, Venice.ShaderInstancingMethod p_Method)
     {
         var s_Type = new Target.MeshScatteringType { BillboardingGpuAccelleration = p_Billboard, InstanceType = (sbyte)p_InstanceType };
 

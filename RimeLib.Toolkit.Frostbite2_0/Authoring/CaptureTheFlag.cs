@@ -1,8 +1,9 @@
-using fb;
+using Rime.Serialization.Types;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Serialization;
 using RimeLib.Serialization.Frostbite2_0;
+using RimeLib.Serialization.Shared;
 using RimeLib.Toolkit.Authoring;
 
 namespace RimeLib.Toolkit.Frostbite2_0.Authoring;
@@ -50,7 +51,7 @@ public partial class LevelModes
     }
 
     /// <summary>The flag of a team with its spawns and vehicles, connected as in the levels of the game that have the mode.</summary>
-    static void FlagBase(Map p_Map, CtrRef<DataContainer> p_Logic, string p_Side, TeamId p_Team, LevelModeBase p_Start, FlagLinks p_Links)
+    static void FlagBase(Map p_Map, ICtrRef<IDataContainer> p_Logic, string p_Side, TeamId p_Team, LevelModeBase p_Start, FlagLinks p_Links)
     {
         const int c_Carrier = 1015636629;
         const int c_Home = -1224218045;

@@ -3,10 +3,12 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using fb.Audio;
+using Rime.Serialization.Types;
+using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Serialization.Attributes;
 using RimeLib.Serialization.Conversion;
+using RimeLib.Serialization.Shared;
 
 namespace RimeLib.Serialization.Frostbite2013_2;
 
@@ -16,20 +18,22 @@ namespace RimeLib.Serialization.Frostbite2013_2;
 /// </summary>
 internal static class SoundRules
 {
+    private static readonly IContainerTypeResolver s_Types = GameTypes.Default(EngineType.Frostbite2013_2);
+
     /// <summary>The bits of a linked attribute's node field that are not the index of its node.</summary>
     private const ushort c_Connected = 0x4000, c_AllowExtremeValues = 0x8000;
 
     public static IEnumerable<KeyValuePair<(string, string), FieldSource>> Fields { get; } = new Dictionary<(string, string), FieldSource>
     {
-        [("SoundGraphData", "Info")] = new("", p_Graph => Info((SoundGraphData)p_Graph)) { Reads = ["Info"] },
+        [("SoundGraphData", "Info")] = new("", p_Graph => Info((ISoundGraphData)p_Graph)) { Reads = ["Info"] },
         // A sampler scales a connected pitch by its base pitch, which is the port's own value here.
-        [("SamplerNodeData", "BasePitch")] = new("Pitch", p_Pitch => p_Pitch is AudioGraphNodePort { IsConnected: true } s_Port ? s_Port.UnconnectedValue : 1f),
-        [("SamplerNodeData", "Pitch")] = new("Pitch", p_Pitch => p_Pitch is AudioGraphNodePort { IsConnected: true } s_Port
-            ? new AudioGraphNodePort { UnconnectedValue = 1f, ValueIndex = s_Port.ValueIndex, IsConnected = true }
+        [("SamplerNodeData", "BasePitch")] = new("Pitch", p_Pitch => p_Pitch is IAudioGraphNodePort { IsConnected: true } s_Port ? s_Port.UnconnectedValue : 1f),
+        [("SamplerNodeData", "Pitch")] = new("Pitch", p_Pitch => p_Pitch is IAudioGraphNodePort { IsConnected: true } s_Port
+            ? s_Types.Create<IAudioGraphNodePort>(p_New => { p_New.UnconnectedValue = 1f; p_New.ValueIndex = s_Port.ValueIndex; p_New.IsConnected = true; })
             : p_Pitch),
         // Frostbite 2 mixes a patch in one group; a patch's outputs are all in the same here.
         [("SoundPatchAsset", "MixGroup")] = new("OutputNodes.0.MixGroup"),
-        [("SoundPatchConfigurationAsset", "Sound")] = new("", p_Configuration => Configured((SoundPatchConfigurationAsset)p_Configuration))
+        [("SoundPatchConfigurationAsset", "Sound")] = new("", p_Configuration => Configured((ISoundPatchConfigurationAsset)p_Configuration))
         {
             Reads = ["Sound", "NodeConfigs"],
         },
@@ -44,7 +48,7 @@ internal static class SoundRules
     /// mixed, one after the last voice it gets signal from, and a linked attribute refers to its
     /// node and has a port of its own.
     /// </summary>
-    private static GraphInfo Info(SoundGraphData p_Graph)
+    private static GraphInfo Info(ISoundGraphData p_Graph)
     {
         var s_Info = p_Graph.Info;
         var s_Stages = new int?[s_Info.Voices.Count];
@@ -62,32 +66,32 @@ internal static class SoundRules
 
         return new GraphInfo
         {
-            Voices = s_Info.Voices.Select((p_V, i) => new Voice { Plugins = p_V.Plugins, ProcessingStage = Stage(i, 0) }).ToList(),
+            Voices = s_Info.Voices.Select((p_V, i) => new Voice { Plugins = p_V.Plugins.ToList(), ProcessingStage = Stage(i, 0) }).ToList(),
             LinkedPluginAttributes = s_Info.LinkedPluginAttributes.Select(p_A => new LinkedAttribute
             {
-                Plugin = new SoundGraphPluginRef { IsValid = true, VoiceIndex = p_A.VoiceIndex, PluginIndex = p_A.PluginIndex },
+                Plugin = s_Types.Create<ISoundGraphPluginRef>(p_New => { p_New.IsValid = true; p_New.VoiceIndex = p_A.VoiceIndex; p_New.PluginIndex = p_A.PluginIndex; }),
                 Node = p_Graph.Nodes[p_A.NodeIndexAndFlags & ~(c_Connected | c_AllowExtremeValues)],
-                Port = new AudioGraphNodePort
+                Port = s_Types.Create<IAudioGraphNodePort>(p_New =>
                 {
-                    UnconnectedValue = p_A.UnconnectedValue,
-                    ValueIndex = p_A.ValueIndex,
-                    IsConnected = (p_A.NodeIndexAndFlags & c_Connected) != 0,
-                },
-                AttributeIndex = p_A.AttributeIndex,
+                    p_New.UnconnectedValue = p_A.UnconnectedValue;
+                    p_New.ValueIndex = p_A.ValueIndex;
+                    p_New.IsConnected = (p_A.NodeIndexAndFlags & c_Connected) != 0;
+                }),
+                AttributeIndex = checked((byte)p_A.AttributeIndex),
                 AllowExtremeValues = (p_A.NodeIndexAndFlags & c_AllowExtremeValues) != 0,
             }).ToList(),
-            Connections = s_Info.Connections,
-            ConstructParams = s_Info.ConstructParams,
+            Connections = s_Info.Connections.ToList(),
+            ConstructParams = s_Info.ConstructParams.ToList(),
             PluginsParamCount = s_Info.PluginsParamCount,
             PluginCount = s_Info.PluginCount,
         };
     }
 
     /// <summary>The patch a configuration plays: its own copy of it (<see cref="ConfiguredPatches"/>) where it changes nodes.</summary>
-    private static CtrRef<SoundPatchAsset> Configured(SoundPatchConfigurationAsset p_Configuration) =>
+    private static ICtrRef<ISoundPatchAsset> Configured(ISoundPatchConfigurationAsset p_Configuration) =>
         p_Configuration.NodeConfigs.FirstOrDefault(p_C => !p_C.IsNull()) is { } s_Config && !p_Configuration.Sound.IsNull()
-            ? new CtrRef<SoundPatchAsset>(s_Config.PartitionGuid, CopyId(s_Config.PartitionGuid, p_Configuration.Sound))
-            : p_Configuration.Sound;
+            ? new SharedRef<ISoundPatchAsset>(s_Config.PartitionGuid, new DataContainerId.Guid(CopyId(s_Config.PartitionGuid, (CtrRefBase)p_Configuration.Sound)))
+            : new SharedRef<ISoundPatchAsset>((CtrRefBase)p_Configuration.Sound);
 
     private static GUID CopyId(GUID p_Partition, CtrRefBase p_Copied) =>
         PartitionConversion.Derived(p_Partition, $"copy/{PartitionConversion.InstanceGuid(p_Copied.PartitionGuid, p_Copied.InstanceId)}");
@@ -98,10 +102,10 @@ internal static class SoundRules
     /// </summary>
     public static IEnumerable<DataContainerBase> ConfiguredPatches(DatabasePartitionBase p_Partition, Func<GUID, DatabasePartitionBase?> p_Partitions)
     {
-        foreach (var s_Configuration in p_Partition.Instances.OfType<SoundPatchConfigurationAsset>())
+        foreach (var s_Configuration in p_Partition.Instances.OfType<ISoundPatchConfigurationAsset>())
         {
-            var s_Configs = p_Partition.Instances.OfType<AudioGraphNodeConfigData>()
-                .Where(p_C => s_Configuration.NodeConfigs.Any(p_R => Equals(p_R.InstanceId, p_C.InstanceId))).ToList();
+            var s_Configs = p_Partition.Instances.OfType<IAudioGraphNodeConfigData>()
+                .Where(p_C => s_Configuration.NodeConfigs.Any(p_R => Equals(p_R.InstanceId, ((DataContainerBase)p_C).InstanceId))).ToList();
             if (s_Configs.Count == 0 || s_Configuration.Sound.IsNull() || p_Partitions(s_Configuration.Sound.PartitionGuid) is not { } s_Patch)
                 continue;
 
@@ -161,23 +165,23 @@ internal static class SoundRules
     {
         [ContainerField(0)] public List<Voice> Voices { get; set; } = new();
         [ContainerField(0)] public List<LinkedAttribute> LinkedPluginAttributes { get; set; } = new();
-        [ContainerField(0)] public List<SoundGraphPluginConnection> Connections { get; set; } = new();
-        [ContainerField(0)] public List<SoundGraphPluginConstructParam> ConstructParams { get; set; } = new();
+        [ContainerField(0)] public List<ISoundGraphPluginConnection> Connections { get; set; } = new();
+        [ContainerField(0)] public List<ISoundGraphPluginConstructParam> ConstructParams { get; set; } = new();
         [ContainerField(0)] public uint PluginsParamCount { get; set; }
         [ContainerField(0)] public uint PluginCount { get; set; }
     }
 
     private sealed class Voice : EbxSerializable
     {
-        [ContainerField(0)] public List<SoundGraphPluginInfo> Plugins { get; set; } = new();
+        [ContainerField(0)] public List<ISoundGraphPluginInfo> Plugins { get; set; } = new();
         [ContainerField(0)] public int ProcessingStage { get; set; }
     }
 
     private sealed class LinkedAttribute : EbxSerializable
     {
-        [ContainerField(0)] public SoundGraphPluginRef Plugin { get; set; } = new();
-        [ContainerField(0)] public CtrRef<AudioGraphNodeData> Node { get; set; } = new();
-        [ContainerField(0)] public AudioGraphNodePort Port { get; set; } = new();
+        [ContainerField(0)] public ISoundGraphPluginRef? Plugin { get; set; }
+        [ContainerField(0)] public ICtrRef<IAudioGraphNodeData>? Node { get; set; }
+        [ContainerField(0)] public IAudioGraphNodePort? Port { get; set; }
         [ContainerField(0)] public byte AttributeIndex { get; set; }
         [ContainerField(0)] public bool AllowExtremeValues { get; set; }
     }

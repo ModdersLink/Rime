@@ -1,4 +1,4 @@
-﻿using fb;
+using Rime.Serialization.Types;
 using RimeLib.Animation.EA;
 using RimeLib.Animation.EA.GenericData;
 using RimeLib.Animation.EA.Reflection;
@@ -14,6 +14,7 @@ using System.IO;
 using System.Reflection;
 using System.Text;
 using System.Threading.Tasks;
+using AntPackagingType = Rime.Serialization.Frostbite2_0.AntPackagingType;
 
 namespace Rimelib.Animation.Frostbite2_0.Frostbite
 {

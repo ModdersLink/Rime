@@ -1,5 +1,5 @@
 using System.Text;
-using fb;
+using Rime.Serialization.Types;
 using RimeLib.Content.Frostbite;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
@@ -7,6 +7,7 @@ using RimeLib.Serialization;
 using RimeLib.Serialization.Conversion;
 using RimeLib.Serialization.Frostbite2_0;
 using RimeLib.Serialization.Frostbite2_0.Ebx;
+using RimeLib.Serialization.Shared;
 using RimeLib.Terrain.Resources;
 using RimeLib.Toolkit.Authoring;
 
@@ -17,6 +18,8 @@ namespace RimeLib.Toolkit.Frostbite2_0.Authoring;
 /// </summary>
 public class NewLevel : INewLevel
 {
+    private static readonly IContainerTypeResolver s_Types = GameTypes.Default(EngineType.Frostbite2_0);
+
     const string c_Inclusion = "levellayerinclusion";
     const string c_Environment = "levels/mp_018/lighting/ve_mp018_night";
 
@@ -36,24 +39,24 @@ public class NewLevel : INewLevel
 
     public IReadOnlyList<DatabasePartitionBase> Partitions(NewLevelParts p_Parts)
     {
-        var s_Terrain = Partition(p_Parts, "terrain", new TerrainData { Name = p_Parts.Terrain });
+        var s_Terrain = Partition(p_Parts, "terrain", s_Types.CreateEmpty<ITerrainData>(p_New => p_New.Name = p_Parts.Terrain));
         var s_Ground = Ground(p_Parts, s_Terrain);
         var s_Environment = Moved(p_Parts, "environment", p_Parts.Environment, p_Parts.Open(c_Environment));
-        var s_Light = s_Environment.Instances.OfType<OutdoorLightComponentData>().Single();
+        var s_Light = s_Environment.Instances.OfType<IOutdoorLightComponentData>().Single();
         s_Light.SunRotationX += c_SkyTurn;
         // The only light in the shade without Enlighten, black on Kharg Island. A wall in the shade gets 5.5 % of the sun,
         // stock day maps with Enlighten have 4 to 7 %.
         s_Light.SkyColor = new Vec3 { x = 0.095f, y = 0.095f, z = 0.11f };
         s_Light.GroundColor = new Vec3 { x = 0.105f, y = 0.08f, z = 0.06f };
-        s_Environment.Instances.OfType<SkyComponentData>().Single().PanoramicRotation += c_SkyTurn / 360;
+        s_Environment.Instances.OfType<ISkyComponentData>().Single().PanoramicRotation += c_SkyTurn / 360;
 
         return
         [
             Level(p_Parts, s_Ground, s_Environment),
             s_Ground,
             s_Terrain,
-            Partition(p_Parts, "terrain streaming tree", new TerrainStreamingTreeAsset { Name = p_Parts.Terrain + ".StreamingTree" }),
-            Partition(p_Parts, "terrain decals", new TerrainDecalsData { Name = p_Parts.Terrain + ".Decals" }),
+            Partition(p_Parts, "terrain streaming tree", s_Types.CreateEmpty<ITerrainStreamingTreeAsset>(p_New => p_New.Name = p_Parts.Terrain + ".StreamingTree")),
+            Partition(p_Parts, "terrain decals", s_Types.CreateEmpty<ITerrainDecalsData>(p_New => p_New.Name = p_Parts.Terrain + ".Decals")),
             s_Environment,
         ];
     }
@@ -62,57 +65,57 @@ public class NewLevel : INewLevel
     DatabasePartitionBase Level(NewLevelParts p_Parts, DatabasePartitionBase p_Ground, DatabasePartitionBase p_Environment)
     {
         var s_Partition = Moved(p_Parts, "level", p_Parts.Name, p_Parts.Open(Template.Level));
-        var s_Level = (LevelData)s_Partition.PrimaryInstance;
-        var s_Criterion = ((WorldPartInclusion)p_Parts.Open(c_Inclusion).PrimaryInstance).Criteria[0];
-        var s_Objects = new List<(string Key, ReferenceObjectData Object)>
+        var s_Level = (ILevelData)s_Partition.PrimaryInstance;
+        var s_Criterion = ((IWorldPartInclusion)p_Parts.Open(c_Inclusion).PrimaryInstance).Criteria[0];
+        var s_Objects = new List<(string Key, IReferenceObjectData Object)>
         {
-            ("ground reference", new WorldPartReferenceObjectData { Blueprint = To<Blueprint>(p_Ground) }),
-            ("environment reference", new VisualEnvironmentReferenceObjectData { Blueprint = To<Blueprint>(p_Environment), Priority = 2001 }),
+            ("ground reference", s_Types.CreateEmpty<IWorldPartReferenceObjectData>(p_New => p_New.Blueprint = To<IBlueprint>(p_Ground))),
+            ("environment reference", s_Types.CreateEmpty<IVisualEnvironmentReferenceObjectData>(p_New => { p_New.Blueprint = To<IBlueprint>(p_Environment); p_New.Priority = 2001; })),
         };
         var s_Added = new List<DataContainerBase>();
 
-        foreach (var s_Part in p_Parts.World?.Instances.OfType<WorldPartData>() ?? [])
-            s_Objects.Add((s_Part.Name + " reference", new WorldPartReferenceObjectData { Blueprint = new CtrRef<Blueprint>(p_Parts.World!.PartitionGuid, s_Part.InstanceId) }));
+        foreach (var s_Part in p_Parts.World?.Instances.OfType<IWorldPartData>() ?? [])
+            s_Objects.Add((s_Part.Name + " reference", s_Types.CreateEmpty<IWorldPartReferenceObjectData>(p_New => p_New.Blueprint = new SharedRef<IBlueprint>(p_Parts.World!.PartitionGuid, ((DataContainerBase)s_Part).InstanceId))));
 
         foreach (var s_Mode in p_Parts.Modes)
         {
-            var s_Setting = Named(p_Parts, s_Mode.Mode + "/inclusion setting", new SubWorldInclusionSetting
+            var s_Setting = Named(p_Parts, s_Mode.Mode + "/inclusion setting", s_Types.CreateEmpty<ISubWorldInclusionSetting>(p_New =>
             {
-                Criterion = new CtrRef<SubWorldInclusionCriterion>(s_Criterion.PartitionGuid, s_Criterion.InstanceId),
-                EnabledOptions = [s_Mode.Mode],
-            });
-            var s_Settings = Named(p_Parts, s_Mode.Mode + "/inclusion settings", new SubWorldInclusionSettings
-            {
-                Settings = [new CtrRef<SubWorldInclusionSetting>(s_Partition.PartitionGuid, s_Setting.InstanceId)],
-            });
-            s_Added.AddRange([s_Setting, s_Settings]);
-
-            s_Objects.Add((s_Mode.Mode + "/reference", new SubWorldReferenceObjectData
-            {
-                BundleName = s_Mode.Bundle,
-                InclusionSettings = new CtrRef<SubWorldInclusionSettings>(s_Partition.PartitionGuid, s_Settings.InstanceId),
-                AutoLoad = true,
-                IsWin32SubLevel = true,
-                IsXenonSubLevel = true,
-                IsPs3SubLevel = true,
-                StreamRealm = StreamRealm.StreamRealm_Both,
+                p_New.Criterion = new SharedRef<ISubWorldInclusionCriterion>(s_Criterion.PartitionGuid, s_Criterion.InstanceId);
+                p_New.EnabledOptions = [s_Mode.Mode];
             }));
+            var s_Settings = Named(p_Parts, s_Mode.Mode + "/inclusion settings", s_Types.CreateEmpty<ISubWorldInclusionSettings>(p_New =>
+            {
+                p_New.Settings = [new SharedRef<ISubWorldInclusionSetting>(s_Partition.PartitionGuid, ((DataContainerBase)s_Setting).InstanceId)];
+            }));
+            s_Added.AddRange([(DataContainerBase)s_Setting, (DataContainerBase)s_Settings]);
+
+            s_Objects.Add((s_Mode.Mode + "/reference", s_Types.CreateEmpty<ISubWorldReferenceObjectData>(p_New =>
+            {
+                p_New.BundleName = s_Mode.Bundle;
+                p_New.InclusionSettings = new SharedRef<ISubWorldInclusionSettings>(s_Partition.PartitionGuid, ((DataContainerBase)s_Settings).InstanceId);
+                p_New.AutoLoad = true;
+                p_New.IsWin32SubLevel = true;
+                p_New.IsXenonSubLevel = true;
+                p_New.IsPs3SubLevel = true;
+                p_New.StreamRealm = StreamRealm.StreamRealm_Both;
+            })));
         }
 
         s_Level.Name = p_Parts.Name;
         s_Level.LevelDescription.Name = p_Parts.Title;
-        ClearMinimap(s_Partition.Instances.OfType<UILevelDescriptionComponent>().Single().MinimapData, p_Parts);
+        ClearMinimap(s_Partition.Instances.OfType<IUILevelDescriptionComponent>().Single().MinimapData, p_Parts);
         s_Level.WorldSizeXZ = System.Math.Max(s_Level.WorldSizeXZ, p_Parts.TerrainSize);
-        s_Level.EnlightenShaderDatabase = new CtrRef<EnlightenShaderDatabaseAsset>();
+        s_Level.EnlightenShaderDatabase = new SharedRef<IEnlightenShaderDatabaseAsset>();
         s_Level.PropertyConnections.Clear();
         s_Level.LinkConnections.Clear();
         s_Level.EventConnections.Clear();
         s_Level.Objects.Clear();
 
         // The registry of the content is derived when the bundle has it.
-        var s_Registry = Named(p_Parts, "registry", new RegistryContainer());
-        s_Level.RegistryContainer = new CtrRef<RegistryContainer>(s_Partition.PartitionGuid, s_Registry.InstanceId);
-        s_Added.Add(s_Registry);
+        var s_Registry = Named(p_Parts, "registry", s_Types.CreateEmpty<IRegistryContainer>());
+        s_Level.RegistryContainer = new SharedRef<IRegistryContainer>(s_Partition.PartitionGuid, ((DataContainerBase)s_Registry).InstanceId);
+        s_Added.Add((DataContainerBase)s_Registry);
 
         foreach (var (s_Key, s_Object) in s_Objects)
         {
@@ -122,50 +125,50 @@ public class NewLevel : INewLevel
             s_Object.IndexInBlueprint = (ushort)s_Level.Objects.Count;
             s_Object.IsEventConnectionTarget = (sbyte)Realm.Realm_None;
             s_Object.IsPropertyConnectionTarget = (sbyte)Realm.Realm_None;
-            s_Level.Objects.Add(new CtrRef<GameObjectData>(s_Partition.PartitionGuid, s_Object.InstanceId));
-            s_Added.Add(s_Object);
+            s_Level.Objects.Add(new SharedRef<IGameObjectData>(s_Partition.PartitionGuid, ((DataContainerBase)s_Object).InstanceId));
+            s_Added.Add((DataContainerBase)s_Object);
         }
 
         // The objects of the world parts are numbered after the level's own.
-        foreach (var (s_Object, i) in p_Ground.Instances.Concat(p_Parts.World?.Instances ?? []).OfType<GameObjectData>().Select((p_O, i) => (p_O, i)))
+        foreach (var (s_Object, i) in p_Ground.Instances.Concat(p_Parts.World?.Instances ?? []).OfType<IGameObjectData>().Select((p_O, i) => (p_O, i)))
             s_Object.IndexInBlueprint = (ushort)(s_Objects.Count + i);
 
         return Reached(s_Partition, s_Added);
     }
 
     /// <summary>Takes the pictures of the template's own ground out. The minimap then shows the icons alone.</summary>
-    static void ClearMinimap(UIMinimapData p_Minimap, NewLevelParts p_Parts)
+    static void ClearMinimap(IUIMinimapData p_Minimap, NewLevelParts p_Parts)
     {
         p_Minimap.WorldCenter = new Vec2();
         p_Minimap.WorldSize = p_Parts.MinimapSize;
-        p_Minimap.DetailTexture = AssetIds.Reference<TextureAsset>(p_Parts.Minimap.Photo);
+        p_Minimap.DetailTexture = AssetIds.Reference<ITextureAsset>(p_Parts.Minimap.Photo);
         p_Minimap.DetailTextureTint = new Vec4();
-        p_Minimap.Detail.DistanceField = AssetIds.Reference<UIDistanceFieldAsset>(p_Parts.Minimap.Houses);
-        p_Minimap.Vegetation.DistanceField = AssetIds.Reference<UIDistanceFieldAsset>(p_Parts.Minimap.Roads);
+        p_Minimap.Detail.DistanceField = AssetIds.Reference<IUIDistanceFieldAsset>(p_Parts.Minimap.Houses);
+        p_Minimap.Vegetation.DistanceField = AssetIds.Reference<IUIDistanceFieldAsset>(p_Parts.Minimap.Roads);
     }
 
     static DatabasePartitionBase Ground(NewLevelParts p_Parts, DatabasePartitionBase p_Terrain)
     {
-        var s_Terrain = Named(p_Parts, "terrain entity", new TerrainEntityData
+        var s_Terrain = Named(p_Parts, "terrain entity", s_Types.CreateEmpty<ITerrainEntityData>(p_New =>
         {
-            Transform = LevelComposer.Identity(),
-            Enabled = true,
-            Visible = true,
-            TerrainAsset = To<TerrainData>(p_Terrain),
-            IsEventConnectionTarget = (sbyte)Realm.Realm_None,
-            IsPropertyConnectionTarget = (sbyte)Realm.Realm_None,
-        });
-        var s_Part = new WorldPartData { Name = p_Parts.Name + "/Ground", Enabled = true };
-        s_Part.Objects.Add(new CtrRef<GameObjectData>(AssetIds.For(p_Parts.Id, "ground"), s_Terrain.InstanceId));
+            p_New.Transform = LevelComposer.Identity();
+            ((IGameEntityData)p_New).Enabled = true;
+            p_New.Visible = true;
+            p_New.TerrainAsset = To<ITerrainData>(p_Terrain);
+            p_New.IsEventConnectionTarget = (sbyte)Realm.Realm_None;
+            p_New.IsPropertyConnectionTarget = (sbyte)Realm.Realm_None;
+        }));
+        var s_Part = s_Types.CreateEmpty<IWorldPartData>(p_New => { p_New.Name = p_Parts.Name + "/Ground"; p_New.Enabled = true; });
+        s_Part.Objects.Add(new SharedRef<IGameObjectData>(AssetIds.For(p_Parts.Id, "ground"), ((DataContainerBase)s_Terrain).InstanceId));
 
-        return Partition(p_Parts, "ground", s_Part, s_Terrain);
+        return Partition(p_Parts, "ground", s_Part, (DataContainerBase)s_Terrain);
     }
 
     /// <summary>A partition with the name of its primary asset. Its identifiers derive from the project's and the key.</summary>
-    static DatabasePartitionBase Partition(NewLevelParts p_Parts, string p_Key, Asset p_Primary, params DataContainerBase[] p_Others)
+    static DatabasePartitionBase Partition(NewLevelParts p_Parts, string p_Key, IAsset p_Primary, params DataContainerBase[] p_Others)
     {
         Named(p_Parts, p_Key + "/asset", p_Primary);
-        return new EbxTypeLibrary().CreatePartition(p_Primary.Name.ToLowerInvariant(), AssetIds.For(p_Parts.Id, p_Key), Id(p_Primary), [p_Primary, ..p_Others]);
+        return new EbxTypeLibrary().CreatePartition(p_Primary.Name.ToLowerInvariant(), AssetIds.For(p_Parts.Id, p_Key), Id((DataContainerBase)p_Primary), [(DataContainerBase)p_Primary, ..p_Others]);
     }
 
     /// <summary>A partition of the game as a partition of the level. The instances keep their identifiers.</summary>
@@ -176,7 +179,7 @@ public class NewLevel : INewLevel
     {
         foreach (var s_Reference in p_Partition.Instances.SelectMany(PartitionConversion.References).Where(p_R => p_R.PartitionGuid == p_Partition.PartitionGuid))
             s_Reference.SetValue(p_Guid, s_Reference.InstanceId);
-        ((Asset)p_Partition.PrimaryInstance).Name = p_Name;
+        ((IAsset)p_Partition.PrimaryInstance).Name = p_Name;
 
         return new EbxTypeLibrary().CreatePartition(p_Name.ToLowerInvariant(), p_Guid, Id(p_Partition.PrimaryInstance), p_Partition.Instances.ToList());
     }
@@ -204,13 +207,13 @@ public class NewLevel : INewLevel
         return new EbxTypeLibrary().CreatePartition(p_Partition.Name, p_Partition.PartitionGuid, Id(p_Partition.PrimaryInstance), s_Kept);
     }
 
-    static T Named<T>(NewLevelParts p_Parts, string p_Key, T p_Instance) where T : DataContainerBase
+    static T Named<T>(NewLevelParts p_Parts, string p_Key, T p_Instance) where T : class
     {
-        p_Instance.InstanceId = new DataContainerId.Guid(AssetIds.For(p_Parts.Id, p_Key));
+        ((DataContainerBase)(object)p_Instance).InstanceId = new DataContainerId.Guid(AssetIds.For(p_Parts.Id, p_Key));
         return p_Instance;
     }
 
-    static CtrRef<T> To<T>(DatabasePartitionBase p_Partition) where T : DataContainerBase => new(p_Partition.PartitionGuid, p_Partition.PrimaryInstance.InstanceId);
+    static SharedRef<T> To<T>(DatabasePartitionBase p_Partition) where T : class => new(p_Partition.PartitionGuid, p_Partition.PrimaryInstance.InstanceId);
 
     static GUID Id(DataContainerBase p_Instance) => ((DataContainerId.Guid)p_Instance.InstanceId).Id;
 }

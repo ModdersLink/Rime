@@ -1,10 +1,11 @@
 using System.Globalization;
-using fb;
+using Rime.Serialization.Types;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Serialization;
 using RimeLib.Serialization.Frostbite2_0;
 using RimeLib.Serialization.Frostbite2_0.Ebx;
+using RimeLib.Serialization.Shared;
 using RimeLib.Toolkit.Authoring;
 
 namespace RimeLib.Toolkit.Frostbite2_0.Authoring;
@@ -153,7 +154,7 @@ public partial class LevelModes
 
             if (p_Map.HasInput(p_Object))
             {
-                var s_Enabled = p_Group.Add("enabled", new SyncedBoolEntityData { In = true });
+                var s_Enabled = p_Group.Add("enabled", s_Types.CreateEmpty<ISyncedBoolEntityData>(p_New => p_New.In = true));
                 p_Group.ActionOf(p_Object, "on", s_Enabled, "SetTrue");
                 p_Group.ActionOf(p_Object, "off", s_Enabled, "SetFalse");
                 p_Group.Feed(s_Enabled, Id("Out"), s_Flag, Id("Enabled"));
@@ -172,7 +173,7 @@ public partial class LevelModes
             foreach (var s_Spawn in p_Map.SpawnsOf(p_Object.Id))
             {
                 var s_Team = Team(s_Spawn);
-                var s_Links = new List<(CtrRef<DataContainer>, int)>();
+                var s_Links = new List<(ICtrRef<IDataContainer>, int)>();
                 if (s_Team != TeamId.Team2)
                     s_Links.Add((s_Flag, c_FlagSpawnsTeam1));
                 if (s_Team != TeamId.Team1)
@@ -185,19 +186,22 @@ public partial class LevelModes
 
     static void Spawn(Map p_Map, ReadyObject p_Object)
     {
-        p_Map.Add(p_Object.Id, new AlternateSpawnEntityData
+        p_Map.Add(p_Object.Id, s_Types.CreateEmpty<IAlternateSpawnEntityData>(p_New =>
         {
-            Transform = p_Map.At(p_Object.Place), Enabled = p_Object.Is("enabled"), Priority = 1, Team = Team(p_Object),
-        });
+            p_New.Transform = p_Map.At(p_Object.Place);
+            p_New.Enabled = p_Object.Is("enabled");
+            p_New.Priority = 1;
+            p_New.Team = Team(p_Object);
+        }));
     }
 
-    static CtrRef<DataContainer> Vehicle(Map p_Map, ReadyObject p_Object)
+    static ICtrRef<IDataContainer> Vehicle(Map p_Map, ReadyObject p_Object)
     {
         var s_Vehicle = LevelWorld.VehicleSpawn();
         s_Vehicle.Team = Team(p_Object);
         s_Vehicle.LockedTeam = s_Vehicle.Team != TeamId.TeamNeutral;
         s_Vehicle.BlueprintTransform = p_Map.At(p_Object.Place);
-        s_Vehicle.Blueprint = p_Map.AssetOf<Blueprint>(p_Object);
+        s_Vehicle.Blueprint = p_Map.AssetOf<IBlueprint>(p_Object);
         s_Vehicle.SpawnDelay = (float)p_Object.Number("delay");
         s_Vehicle.InitialSpawnDelay = (float)p_Object.Number("first");
 
@@ -223,7 +227,7 @@ public partial class LevelModes
         p_Objects.Where(p_Object => p_Object.Parent == p_Parent && p_Object.Type is "vehicle" or "gun");
 
     /// <summary>Places them and links them to the flag or base.</summary>
-    static void Vehicles(Map p_Map, string p_Parent, CtrRef<DataContainer> p_Owner)
+    static void Vehicles(Map p_Map, string p_Parent, ICtrRef<IDataContainer> p_Owner)
     {
         foreach (var s_Object in VehiclesOf(p_Map.Ready, p_Parent))
             p_Map.Link(p_Owner, Id("Vehicles"), Vehicle(p_Map, s_Object));
@@ -231,10 +235,12 @@ public partial class LevelModes
 
     static void Sound(Map p_Map, ReadyObject p_Object)
     {
-        var s_Sound = p_Map.Add(p_Object.Id, new SoundEntityData
+        var s_Sound = p_Map.Add(p_Object.Id, s_Types.CreateEmpty<ISoundEntityData>(p_New =>
         {
-            Transform = p_Map.At(p_Object.Place), PlayOnCreation = p_Object.Is("auto"), Sound = p_Map.AssetOf<SoundAsset>(p_Object),
-        });
+            p_New.Transform = p_Map.At(p_Object.Place);
+            p_New.PlayOnCreation = p_Object.Is("auto");
+            p_New.Sound = p_Map.AssetOf<ISoundAsset>(p_Object);
+        }));
 
         if (p_Map.HasInput(p_Object))
             p_Map.Sync(p_Object, p_Object.Is("auto"), "start", "stop", s_Sound, "Start", "Stop");
@@ -243,10 +249,12 @@ public partial class LevelModes
     static void Fire(Map p_Map, ReadyObject p_Object)
     {
         var s_Transform = p_Map.At(p_Object.Place);
-        var s_Effect = p_Map.Add(p_Object.Id, new EffectReferenceObjectData
+        var s_Effect = p_Map.Add(p_Object.Id, s_Types.CreateEmpty<IEffectReferenceObjectData>(p_New =>
         {
-            BlueprintTransform = s_Transform, AutoStart = p_Object.Is("auto"), Blueprint = p_Map.AssetOf<Blueprint>(p_Object),
-        });
+            p_New.BlueprintTransform = s_Transform;
+            p_New.AutoStart = p_Object.Is("auto");
+            p_New.Blueprint = p_Map.AssetOf<IBlueprint>(p_Object);
+        }));
 
         var s_State = p_Map.HasInput(p_Object)
             ? p_Map.Sync(p_Object, p_Object.Is("auto"), "start", "stop", s_Effect, "Start", "Stop")
@@ -256,14 +264,19 @@ public partial class LevelModes
         if (!p_Object.Is("hurts") || p_Object.Text("effect") is not ("fire" or "area"))
             return;
 
-        var s_Damage = p_Map.Add(p_Object.Id + " damage", new DamageAreaTriggerEntityData
+        var s_Damage = p_Map.Add(p_Object.Id + " damage", s_Types.CreateEmpty<IDamageAreaTriggerEntityData>(p_New =>
         {
-            Transform = s_Transform, Enabled = p_Object.Is("auto"), DamageCharacters = true, DamagePerSecond = 20, DamageTime = 2,
-        });
-        var s_Box = p_Map.Add(p_Object.Id + " box", new OBBData
+            p_New.Transform = s_Transform;
+            p_New.Enabled = p_Object.Is("auto");
+            p_New.DamageCharacters = true;
+            p_New.DamagePerSecond = 20;
+            p_New.DamageTime = 2;
+        }));
+        var s_Box = p_Map.Add(p_Object.Id + " box", s_Types.CreateEmpty<IOBBData>(p_New =>
         {
-            Transform = s_Transform, HalfExtents = new Vec3 { x = 2, y = 2, z = 2 },
-        });
+            p_New.Transform = s_Transform;
+            p_New.HalfExtents = new Vec3 { x = 2, y = 2, z = 2 };
+        }));
         p_Map.Link(s_Damage, Id("Geometry"), s_Box);
         p_Map.StartDamage(p_Object, s_Damage, 2, p_Object.Is("auto"));
 
@@ -276,15 +289,18 @@ public partial class LevelModes
 
     static void Lamp(Map p_Map, ReadyObject p_Object)
     {
-        LocalLightEntityData s_Light = new PointLightEntityData();
+        ILocalLightEntityData s_Light = s_Types.CreateEmpty<IPointLightEntityData>();
         if (p_Object.Text("kind") == "spot")
         {
             var s_Angle = (float)p_Object.Number("angle");
-            s_Light = new SpotLightEntityData
+            s_Light = s_Types.CreateEmpty<ISpotLightEntityData>(p_New =>
             {
-                ConeInnerAngle = s_Angle / 2, ConeOuterAngle = s_Angle, FrustumFov = s_Angle, FrustumAspect = 1,
-                CastShadowsEnable = p_Object.Is("shadow"),
-            };
+                p_New.ConeInnerAngle = s_Angle / 2;
+                p_New.ConeOuterAngle = s_Angle;
+                p_New.FrustumFov = s_Angle;
+                p_New.FrustumAspect = 1;
+                p_New.CastShadowsEnable = p_Object.Is("shadow");
+            });
         }
 
         var s_Color = p_Object.Numbers("color");
@@ -333,13 +349,13 @@ public partial class LevelModes
             var s_Field = Id(p_Base.Id);
             m_Blueprint.InterfaceHasConnections = true;
             m_Blueprint.AlwaysCreateEntityBusServer = true;
-            m_Interface.InputLinks.Add(new DynamicLink { Id = s_Field });
+            m_Interface.InputLinks.Add(s_Types.CreateEmpty<IDynamicLink>(p_New => p_New.Id = s_Field));
             Spawns(p_Base.Id, SpawnPlaces(p_Base.Id), [(Self, s_Field)], Team(p_Base));
 
             foreach (var s_Object in VehiclesOf(Ready, p_Base.Id))
             {
                 var s_Link = Id(s_Object.Id);
-                m_Interface.InputLinks.Add(new DynamicLink { Id = s_Link });
+                m_Interface.InputLinks.Add(s_Types.CreateEmpty<IDynamicLink>(p_New => p_New.Id = s_Link));
                 Link(Self, s_Link, Vehicle(this, s_Object));
             }
         }
@@ -351,7 +367,7 @@ public partial class LevelModes
             m_Blueprint.AlwaysCreateEntityBusServer = true;
             StageArea(p_Base);
 
-            var s_Active = Add(p_Base.Id + " gate", new SyncedBoolEntityData());
+            var s_Active = Add(p_Base.Id + " gate", s_Types.CreateEmpty<ISyncedBoolEntityData>());
             Feed(Self, StageInput(p_Base), s_Active, Id("In"));
 
             var s_Name = Team(p_Base) == TeamId.Team1 ? "AttackerSpawn" : "DefenderSpawn";
@@ -369,14 +385,12 @@ public partial class LevelModes
         {
             var (s_Link, s_Corners, s_Picture) = p_Base.Rush!.Area!.Value;
             var s_PictureLink = s_AreaLinks[s_Link].Picture;
-            m_Interface.InputLinks.Add(new DynamicLink { Id = s_Link });
-            m_Interface.InputLinks.Add(new DynamicLink { Id = s_PictureLink });
+            m_Interface.InputLinks.Add(s_Types.CreateEmpty<IDynamicLink>(p_New => p_New.Id = s_Link));
+            m_Interface.InputLinks.Add(s_Types.CreateEmpty<IDynamicLink>(p_New => p_New.Id = s_PictureLink));
 
             Link(Self, s_Link, Shape(p_Base.Id + " area", s_Corners));
-            Link(Self, s_PictureLink, Add(p_Base.Id + " picture", new UICombatAreaEntityData
-            {
-                Asset = AssetIds.Reference<UICombatAreaAsset>(s_Picture),
-            }));
+            Link(Self, s_PictureLink, Add(p_Base.Id + " picture",
+                s_Types.CreateEmpty<IUICombatAreaEntityData>(p_New => p_New.Asset = AssetIds.Reference<IUICombatAreaAsset>(s_Picture))));
         }
 
         /// <summary>The field that tells whether the stage of a base is played. Its gate and its protection use the same one.</summary>
@@ -384,26 +398,36 @@ public partial class LevelModes
         {
             var s_Field = Id(p_Base.Id + " active");
             if (m_Interface.Fields.All(p_Field => p_Field.Id != s_Field))
-                m_Interface.Fields.Add(new DataField { Id = s_Field, AccessType = FieldAccessType.FieldAccessType_Target, Value = "Boolean False" });
+                m_Interface.Fields.Add(s_Types.CreateEmpty<IDataField>(p_New =>
+                {
+                    p_New.Id = s_Field;
+                    p_New.AccessType = FieldAccessType.FieldAccessType_Target;
+                    p_New.Value = "Boolean False";
+                }));
 
             return s_Field;
         }
 
         /// <param name="p_Name">The name that its camera has too.</param>
-        void StageSpawner(ReadyObject p_Base, string p_Name, CtrRef<DataContainer> p_Active)
+        void StageSpawner(ReadyObject p_Base, string p_Name, ICtrRef<IDataContainer> p_Active)
         {
             var s_Places = SpawnPlaces(p_Base.Id);
             if (s_Places.Length == 0)
                 throw new BuildException(BuildError.InvalidInput, $"Add spawns to {p_Base.Name}.", Field: "world.readyObjects");
 
             var s_Team = Team(p_Base);
-            var s_Source = new CharacterSpawnReferenceObjectData
+            var s_Source = s_Types.CreateEmpty<ICharacterSpawnReferenceObjectData>(p_New =>
             {
-                Team = s_Team, LockedTeam = true, BlueprintTransform = At(p_Base.Place), LocationNameSid = p_Name,
-                LocationTextSid = s_Team == TeamId.Team1 ? "Attacker deployment" : "Defender Deployment",
-                ClearBangersOnSpawn = true, OnlySendEventForHumanPlayers = true, TryToSpawnOutOfSight = true,
-                AffectMinimapPosition = true,
-            };
+                p_New.Team = s_Team;
+                p_New.LockedTeam = true;
+                p_New.BlueprintTransform = At(p_Base.Place);
+                p_New.LocationNameSid = p_Name;
+                p_New.LocationTextSid = s_Team == TeamId.Team1 ? "Attacker deployment" : "Defender Deployment";
+                p_New.ClearBangersOnSpawn = true;
+                p_New.OnlySendEventForHumanPlayers = true;
+                p_New.TryToSpawnOutOfSight = true;
+                p_New.AffectMinimapPosition = true;
+            });
             if (ProtectionFor(p_Base) is { } s_Protection)
                 ProtectSpawn(s_Source, s_Protection);
 
@@ -413,44 +437,61 @@ public partial class LevelModes
             Vehicles(this, p_Base.Id, s_Spawner);
         }
 
-        void StageView(ReadyObject p_Base, string p_Name, CtrRef<DataContainer> p_Active)
+        void StageView(ReadyObject p_Base, string p_Name, ICtrRef<IDataContainer> p_Active)
         {
             var s_Side = p_Base.Text("team");
-            var s_View = new CameraEntityData { NameId = p_Name, Transform = Deployment(s_Side, p_Base.Place), Priority = 2 };
+            var s_View = s_Types.CreateEmpty<ICameraEntityData>(p_New =>
+            {
+                p_New.NameId = p_Name;
+                p_New.Transform = Deployment(s_Side, p_Base.Place);
+                p_New.Priority = 2;
+            });
             SetAngle(s_View, s_Side);
 
             var s_Camera = Add(p_Base.Id + " view", s_View);
             Feed(p_Active, Id("Out"), s_Camera, Id("Enabled"));
 
             var s_Shown = Id(p_Base.Id + " view");
-            m_Interface.OutputEvents.Add(new DynamicEvent { Id = s_Shown });
+            m_Interface.OutputEvents.Add(s_Types.CreateEmpty<IDynamicEvent>(p_New => p_New.Id = s_Shown));
             Connect(new Output(s_Camera, Id("OnTakeControl")), Self, s_Shown, EventConnectionTargetType.EventConnectionTargetType_Client);
         }
 
-        CtrRef<DataContainer> DeploymentIcon(ReadyObject p_Base, TeamId p_Viewer, UIHudIcon p_Icon)
+        ICtrRef<IDataContainer> DeploymentIcon(ReadyObject p_Base, TeamId p_Viewer, UIHudIcon p_Icon)
         {
             var s_At = At(p_Base.Place);
             s_At.trans.y += c_IconHeight;
 
-            return Add($"{p_Base.Id} icon {p_Viewer}", new MapMarkerEntityData
+            return Add($"{p_Base.Id} icon {p_Viewer}", s_Types.CreateEmpty<IMapMarkerEntityData>(p_New =>
             {
-                Transform = s_At, Sid = "ID_H_OBJ_UI_RUSH_ATTACKER_DEPLOYMENT", HudIcon = p_Icon, IsVisible = true,
-                VisibleForTeam = p_Viewer, OwnerTeam = TeamId.Team1, HideRadius = 50, IsFocusPoint = true, FocusPointRadius = 80,
-            });
+                p_New.Transform = s_At;
+                p_New.Sid = "ID_H_OBJ_UI_RUSH_ATTACKER_DEPLOYMENT";
+                p_New.HudIcon = p_Icon;
+                p_New.IsVisible = true;
+                p_New.VisibleForTeam = p_Viewer;
+                p_New.OwnerTeam = TeamId.Team1;
+                p_New.HideRadius = 50;
+                p_New.IsFocusPoint = true;
+                p_New.FocusPointRadius = 80;
+            }));
         }
 
         /// <summary>Keeps the enemy out of a base with a combat area of its own, which has a hole around the base.</summary>
         /// <param name="p_Corners">The enemy's combat area.</param>
         /// <param name="p_Logic">The prefab of Rush that knows the stage. Without it a field of the interface has to tell it.</param>
-        public void Protect(ReadyObject p_Base, double[][] p_Corners, CtrRef<DataContainer>? p_Logic)
+        public void Protect(ReadyObject p_Base, double[][] p_Corners, ICtrRef<IDataContainer>? p_Logic)
         {
             var s_Name = p_Base.Id + " protection";
-            var s_Area = Add(s_Name, new CombatAreaTriggerEntityData
+            var s_Area = Add(s_Name, s_Types.CreateEmpty<ICombatAreaTriggerEntityData>(p_New =>
             {
-                Transform = At(p_Base.Place), Team = Opponent(p_Base), IsTeamSpecific = true,
-                Enabled = !IsRush, TimeToReturn = (uint)p_Base.Whole("time"),
-                SpawnHeight = 50, MaxRandomSpawnHeight = 100, IsAiAllowedOutside = true,
-            });
+                p_New.Transform = At(p_Base.Place);
+                p_New.Team = Opponent(p_Base);
+                p_New.IsTeamSpecific = true;
+                p_New.Enabled = !IsRush;
+                p_New.TimeToReturn = (uint)p_Base.Whole("time");
+                p_New.SpawnHeight = 50;
+                p_New.MaxRandomSpawnHeight = 100;
+                p_New.IsAiAllowedOutside = true;
+            }));
 
             // Geometry links are a union. Each edge of the base keeps the part outside it, then passes the rest on.
             var s_Radius = p_Base.Number("radius");
@@ -469,7 +510,11 @@ public partial class LevelModes
 
             if (IsRush)
             {
-                var s_Active = Add(s_Name + " active", new BoolToEventEntityData { Realm = Realm.Realm_Server, InitalEvent = true });
+                var s_Active = Add(s_Name + " active", s_Types.CreateEmpty<IBoolToEventEntityData>(p_New =>
+                {
+                    p_New.Realm = Realm.Realm_Server;
+                    p_New.InitalEvent = true;
+                }));
                 if (p_Logic != null)
                     Feed(p_Logic, ActiveField(p_Base), s_Active, Id("Value"));
                 else
@@ -478,12 +523,8 @@ public partial class LevelModes
                 m_Added[s_Area.InstanceId].IsEventConnectionTarget = (sbyte)Realm.Realm_ClientAndServer;
                 foreach (var (s_Output, s_Input) in new[] { ("OnTrue", "Enable"), ("OnFalse", "Disable") })
                 {
-                    m_Blueprint.EventConnections.Add(new EventConnection
-                    {
-                        Source = s_Active, SourceEvent = new EventSpec { Id = Id(s_Output) },
-                        Target = s_Area, TargetEvent = new EventSpec { Id = Id(s_Input) },
-                        TargetType = EventConnectionTargetType.EventConnectionTargetType_NetworkedClientAndServer,
-                    });
+                    m_Blueprint.EventConnections.Add(Event(new Output(s_Active, Id(s_Output)), s_Area, Id(s_Input),
+                        EventConnectionTargetType.EventConnectionTargetType_NetworkedClientAndServer));
                 }
             }
         }
@@ -525,14 +566,14 @@ public partial class LevelModes
         public double[][] SpawnPlaces(string p_Parent) => [..SpawnsOf(p_Parent).Select(p_Spawn => p_Spawn.Place)];
 
         /// <summary>Places a flag of its own, with the settings that the prefabs of the game do not take from outside.</summary>
-        public CtrRef<DataContainer> CustomFlag(char p_Letter, ReadyObject p_Object)
+        public ICtrRef<IDataContainer> CustomFlag(char p_Letter, ReadyObject p_Object)
         {
             // The letter prefab refers to one common pole. Changing the pole itself would change the flags of the game.
             var s_Pole = m_Open(c_Components + "capturepointprefabflagpole");
             if (ProtectionFor(p_Object) is { } s_Protection)
                 ProtectSpawns(s_Pole, s_Protection);
 
-            var s_Capture = s_Pole.Instances.OfType<CapturePointEntityData>().Single();
+            var s_Capture = s_Pole.Instances.OfType<ICapturePointEntityData>().Single();
             s_Capture.TimeToGetControl = p_Object.Whole("take");
             s_Capture.TimeToLoseControl = p_Object.Whole("lose");
             s_Capture.MinNrToTakeControl = p_Object.Whole("need");
@@ -564,26 +605,26 @@ public partial class LevelModes
 
         /// <summary>Makes a prefab refer to the copy of another one.</summary>
         /// <returns>The object that refers to it.</returns>
-        static ReferenceObjectData UseCopy(DatabasePartitionBase p_Outer, DatabasePartitionBase p_Original, DatabasePartitionBase p_Copy)
+        static IReferenceObjectData UseCopy(DatabasePartitionBase p_Outer, DatabasePartitionBase p_Original, DatabasePartitionBase p_Copy)
         {
-            var s_Reference = p_Outer.Instances.OfType<ReferenceObjectData>().Single(p_Reference => p_Reference.Blueprint.PartitionGuid == p_Original.PartitionGuid);
-            s_Reference.Blueprint = new CtrRef<Blueprint>(p_Copy.PartitionGuid, p_Copy.PrimaryInstance.InstanceId);
+            var s_Reference = p_Outer.Instances.OfType<IReferenceObjectData>().Single(p_Reference => p_Reference.Blueprint.PartitionGuid == p_Original.PartitionGuid);
+            s_Reference.Blueprint = new SharedRef<IBlueprint>(p_Copy.PartitionGuid, p_Copy.PrimaryInstance.InstanceId);
 
             return s_Reference;
         }
 
         /// <summary>Some letter prefabs pass on when the flag is taken, but not when it is lost.</summary>
-        static void PassLost(DatabasePartitionBase p_Letter, ReferenceObjectData p_Flag)
+        static void PassLost(DatabasePartitionBase p_Letter, IReferenceObjectData p_Flag)
         {
-            var s_Interface = p_Letter.Instances.OfType<InterfaceDescriptorData>().Single();
+            var s_Interface = p_Letter.Instances.OfType<IInterfaceDescriptorData>().Single();
             if (s_Interface.OutputEvents.Any(p_Event => p_Event.Id == Id("OnLost")))
                 return;
 
-            var s_Source = new CtrRef<DataContainer>(p_Letter.PartitionGuid, p_Flag.InstanceId);
-            var s_Self = new CtrRef<DataContainer>(p_Letter.PartitionGuid, s_Interface.InstanceId);
+            var s_Source = new SharedRef<IDataContainer>(p_Letter.PartitionGuid, ((DataContainerBase)p_Flag).InstanceId);
+            var s_Self = new SharedRef<IDataContainer>(p_Letter.PartitionGuid, ((DataContainerBase)s_Interface).InstanceId);
 
-            s_Interface.OutputEvents.Add(new DynamicEvent { Id = Id("OnLost") });
-            ((PrefabBlueprint)p_Letter.PrimaryInstance).EventConnections.Add(Event(new Output(s_Source, Id("OnLost")), s_Self, Id("OnLost")));
+            s_Interface.OutputEvents.Add(s_Types.CreateEmpty<IDynamicEvent>(p_New => p_New.Id = Id("OnLost")));
+            ((IPrefabBlueprint)p_Letter.PrimaryInstance).EventConnections.Add(Event(new Output(s_Source, Id("OnLost")), s_Self, Id("OnLost")));
         }
 
         DatabasePartitionBase Copied(string p_Key, DatabasePartitionBase p_Prefab)
@@ -594,11 +635,11 @@ public partial class LevelModes
             return s_Copy;
         }
 
-        public CtrRef<T> AssetOf<T>(ReadyObject p_Object) where T : DataContainer
+        public ICtrRef<T> AssetOf<T>(ReadyObject p_Object) where T : class
         {
             var s_Asset = Open(p_Object.Asset!);
 
-            return new CtrRef<T>(s_Asset.PartitionGuid, s_Asset.PrimaryInstance.InstanceId);
+            return new SharedRef<T>(s_Asset.PartitionGuid, s_Asset.PrimaryInstance.InstanceId);
         }
 
         DatabasePartitionBase Open(string p_Name)
