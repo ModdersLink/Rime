@@ -34,8 +34,8 @@ namespace RimeLib.Cmd.Commands.Game
                 return false;
             }
 
-            var s_From = EngineInterfaceRegistry.Create<IMeshSetCodec>(s_Source.GetEngineType());
-            var s_To = EngineInterfaceRegistry.Create<IMeshSetCodec>(s_Target.GetEngineType());
+            var s_From = s_Source.Create<IMeshSetCodec>();
+            var s_To = s_Target.Create<IMeshSetCodec>();
 
             var s_Dropped = new Dictionary<string, int>(StringComparer.Ordinal);
             var s_Failures = new Dictionary<string, List<string>>(StringComparer.Ordinal);

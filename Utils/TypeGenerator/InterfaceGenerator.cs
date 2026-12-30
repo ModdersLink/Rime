@@ -83,6 +83,7 @@ internal static class InterfaceGenerator
 
         if (p_Options.CreateProjects)
         {
+            s_Types.Add("the list of games", "GameInfos", WriteGames(s_ClassGames.Select(p_Name => s_Games.First(p_Game => p_Game.Name == p_Name).Game)));
             await ProjectWriter.Write(p_Options.OutputDirectory, "RimeLib.Serialization.Types", s_Types);
 
             foreach (var (s_Engine, s_Files) in s_EngineTypes)
@@ -104,6 +105,33 @@ internal static class InterfaceGenerator
         Console.WriteLine($"Wrote {s_Model.Classes.Count} interfaces and {s_Model.Enums.Count} enums from {s_Games.Count} games to '{p_Options.OutputDirectory}'.");
         Report.PrintSummary();
         return true;
+    }
+
+    /// <summary>Writes what the jsons say about the games themselves, which finds a game without loading its types.</summary>
+    private static string WriteGames(IEnumerable<Game> p_Games)
+    {
+        var s_Builder = new StringBuilder();
+
+        foreach (var s_Game in p_Games)
+        {
+            var s_Values = new List<string>
+            {
+                GameClassGenerator.Literal(s_Game.Name),
+                GameClassGenerator.Literal(s_Game.Title ?? s_Game.Name),
+                $"global::RimeLib.Frostbite.EngineType.{s_Game.EngineType}",
+            };
+            s_Values.AddRange((s_Game.Executables ?? []).Select(GameClassGenerator.Literal));
+
+            if (!string.IsNullOrEmpty(s_Game.GameVersion))
+                s_Values.Add($"Version = {GameClassGenerator.Literal(s_Game.GameVersion)}");
+
+            if (!string.IsNullOrEmpty(s_Game.BuildDate))
+                s_Values.Add($"BuildDate = {GameClassGenerator.Literal(s_Game.BuildDate)}");
+
+            s_Builder.AppendLine($"[assembly: global::RimeLib.Frostbite.GameInfo({string.Join(", ", s_Values)})]");
+        }
+
+        return s_Builder.ToString();
     }
 
     /// <summary>

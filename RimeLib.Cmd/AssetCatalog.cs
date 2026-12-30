@@ -441,7 +441,7 @@ namespace RimeLib.Cmd
         /// </summary>
         private static Dictionary<Guid, StoredVariations> ListVariations(IEngineMounter p_Mounter, string p_Superbundle, List<string> p_Failures)
         {
-            var s_Reader = EngineInterfaceRegistry.Create<IPartitionConverter>(p_Mounter.GetEngineType());
+            var s_Reader = p_Mounter.Create<IPartitionConverter>();
             var s_Rules = EngineInterfaceRegistry.Create<IMeshVariationRules>(p_Mounter.GetEngineType());
             var s_Variations = new Dictionary<Guid, StoredVariations>();
 

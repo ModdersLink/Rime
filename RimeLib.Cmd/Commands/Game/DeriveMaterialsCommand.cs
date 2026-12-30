@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Newtonsoft.Json;
+using RimeLib.Content.Mounting;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
 using RimeLib.Serialization;
@@ -57,7 +58,7 @@ namespace RimeLib.Cmd.Commands.Game
                     return false;
                 }
 
-                var s_Rules = EngineInterfaceRegistry.Create<IMaterialGridRules>(s_Mounter.GetEngineType());
+                var s_Rules = s_Mounter.Create<IMaterialGridRules>();
                 var s_Rows = s_Rules.GetMaterials(s_Grid).ToHashSet();
                 var s_Missed = s_Rows.Where(p_M => !s_Result.Materials.ContainsKey(p_M)).OrderBy(p_M => p_M).ToList();
                 var s_Extra = s_Result.Materials.Keys.Where(p_M => !s_Rows.Contains(p_M)).ToList();

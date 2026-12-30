@@ -259,7 +259,7 @@ public static class LevelBundle
     /// </summary>
     internal static void AddShaderBundle(SuperbundleBuilder p_Sb, IEngineMounter p_Mounter, byte[][] p_Shaders, string p_Superbundle)
     {
-        var s_Databases = EngineInterfaceRegistry.Create<IShaderDatabaseBuilder>(p_Mounter.GetEngineType());
+        var s_Databases = p_Mounter.Create<IShaderDatabaseBuilder>();
         var s_Name = p_Superbundle + "_shaders";
         var s_Bundle = BundleBuilder.Create(s_Name);
 

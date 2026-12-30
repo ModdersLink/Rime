@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using RimeLib.Content.Mounting;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Commands.Game;
 using RimeLib.Cmd.Contexts;
@@ -55,7 +56,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             }
 
             var s_Name = Partition!.ToLowerInvariant();
-            var s_Rules = EngineInterfaceRegistry.Create<IMaterialGridRules>(s_SbContext.EngineType);
+            var s_Rules = s_Mounter.Create<IMaterialGridRules>();
             var s_Converter = s_BaseContext.PartitionsOf(s_Mounter).Reader;
             var s_Partitions = BundlePartitionVariant.All(s_BundleContext);
 

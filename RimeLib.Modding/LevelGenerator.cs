@@ -56,7 +56,7 @@ public sealed class LevelGenerationResult
 public static class LevelGenerator
 {
     /// <summary>
-    /// Generates from the game in <paramref name="p_GameFolder"/>, mounted afresh, with the engine's own EBX types: what
+    /// Generates from the game in <paramref name="p_GameFolder"/>, mounted afresh, with that game's EBX types: what
     /// both the headless generator and the editor call, so the same inputs give the same bytes from either.
     /// </summary>
     public static async Task<LevelGenerationResult> GenerateFromGameAsync(string p_GameFolder, EngineType p_Engine, LevelGenerationRequest p_Request,
@@ -72,18 +72,17 @@ public static class LevelGenerator
         if (!RimeLib.Utils.AssemblyUtils.LoadEngine(p_Engine))
             throw new NotSupportedException($"The {p_Engine} engine is not supported, or its support files are missing.");
 
-        var s_Types = GameTypes.Default(p_Engine);
         var s_Mounter = EngineInterfaceRegistry.Create<IEngineMounter>(p_Engine);
         p_Progress?.Report("Mounting the game");
         await s_Mounter.Mount(s_Game, false, p_Engine).ConfigureAwait(false);
-        return await GenerateAsync(s_Mounter, s_Types, GameFingerprint.Compute(s_Game), p_Request with { OutputFolder = s_Output }, p_Progress).ConfigureAwait(false);
+        return await GenerateAsync(s_Mounter, GameTypes.Mounted(s_Mounter), GameFingerprint.Compute(s_Game), p_Request with { OutputFolder = s_Output }, p_Progress).ConfigureAwait(false);
     }
 
     public static async Task<LevelGenerationResult> GenerateAsync(IEngineMounter p_Mounter, IContainerTypeResolver p_Types, string? p_Fingerprint,
         LevelGenerationRequest p_Request, IProgress<string>? p_Progress = null)
     {
         var s_Engine = p_Mounter.GetEngineType();
-        var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(s_Engine);
+        var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(s_Engine).ForGame(p_Types);
         var s_Generator = EngineInterfaceRegistry.Create<IPartitionGenerator>(s_Engine).ForGame(p_Types);
 
         p_Progress?.Report($"Mounting {p_Request.Superbundle}");

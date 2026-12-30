@@ -642,7 +642,7 @@ namespace RimeLib.Cmd.Contexts
                 if (s_Variant.GetResourceType() != ResourceType.MeshSet)
                     continue;
 
-                var s_Codec = EngineInterfaceRegistry.Create<IMeshSetCodec>(m_Mounter.GetEngineType());
+                var s_Codec = m_Mounter.Create<IMeshSetCodec>();
                 var s_Model = MeshExporter.ToModel(MeshExporter.Meshes(s_Codec.Decode(MeshSetPayload.Read(s_Variant)), m_Mounter));
 
                 switch (p_Type)
@@ -686,7 +686,7 @@ namespace RimeLib.Cmd.Contexts
                         throw new NotImplementedException($"Dumping mesh resources with chunks is not yet implemented for engine type '{m_Mounter.GetEngineType()}'.");
                     }
 
-                    var s_MeshChunks = EngineInterfaceRegistry.Create<IMeshSetCodec>(m_Mounter.GetEngineType()).Decode(MeshSetPayload.Read(s_Variant)).Lods
+                    var s_MeshChunks = m_Mounter.Create<IMeshSetCodec>().Decode(MeshSetPayload.Read(s_Variant)).Lods
                         .Where(p_Lod => p_Lod.ChunkId != GUID.Empty).Select(p_Lod => (Key: p_Lod.Name, Value: p_Lod.ChunkId)).ToList();
 
                     foreach (var s_MeshChunk in s_MeshChunks)

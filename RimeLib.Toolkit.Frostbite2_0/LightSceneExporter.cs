@@ -137,7 +137,7 @@ public class LightSceneExporter(IEngineMounter p_Mounter, TextWriter p_Writer)
             .GroupBy(p_Asset => p_Asset.Name, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(p_Group => p_Group.Key, p_Group => p_Group.First(), StringComparer.OrdinalIgnoreCase);
 
-        var s_Codec = EngineInterfaceRegistry.Create<IMeshSetCodec>(p_Mounter.GetEngineType());
+        var s_Codec = p_Mounter.Create<IMeshSetCodec>();
         var s_Meshes = new List<SceneMesh>();
         var s_Hidden = new HashSet<int>();
         var s_Walls = new List<Wall>();

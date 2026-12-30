@@ -48,8 +48,9 @@ public record EbxFieldLayout
 }
 
 /// <summary>
-/// The type layouts of one game: those its classes give, and for types whose class does not tell enough those seen in its
-/// parsed partitions. Only the layouts of such types depend on what was read before.
+/// The type layouts of one game: those its classes give, and for types whose class doesn't tell the first one seen in a
+/// parsed partition. A parsed partition keeps the layouts of its file: only files tell the secondary offsets, and a game
+/// can hold partitions built with older versions of a type.
 /// </summary>
 public sealed class EbxLayoutLibrary
 {
@@ -76,7 +77,7 @@ public sealed class EbxLayoutLibrary
     public bool Add(EbxTypeLayout p_Layout) => m_Layouts.TryAdd(p_Layout.Key, p_Layout);
 
     /// <summary>Records the layouts of a partition's descriptors; the first layout seen for a key stays.</summary>
-    /// <returns>The partition's layouts. Equal ones of several partitions are one object.</returns>
+    /// <returns>The partition's own layouts, by key</returns>
     internal IReadOnlyDictionary<string, EbxTypeLayout> Register(IReadOnlyList<TypeDescriptor> p_Types, IReadOnlyList<FieldDescriptor> p_Fields)
     {
         var s_Keys = new string?[p_Types.Count];
@@ -155,8 +156,9 @@ public sealed class EbxLayoutLibrary
                 });
             }
 
-            var s_Recorded = m_Layouts.GetOrAdd(s_Key, s_Layout);
-            s_Own.TryAdd(s_Key, s_Recorded.SameAs(s_Layout) ? s_Recorded : s_Layout);
+            // Partitions with the same layout share one object.
+            var s_Known = m_Layouts.GetOrAdd(s_Key, s_Layout);
+            s_Own.TryAdd(s_Key, s_Known.SameAs(s_Layout) ? s_Known : s_Layout);
         }
 
         return s_Own;

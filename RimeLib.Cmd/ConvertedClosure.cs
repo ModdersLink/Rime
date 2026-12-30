@@ -234,7 +234,7 @@ namespace RimeLib.Cmd
             var s_Materials = Materials(s_Conversion.Rules, p_Roots, p_Log);
             if (s_Materials != null)
             {
-                var s_SourceRules = EngineInterfaceRegistry.Create<IMaterialGridRules>(m_Mounter.GetEngineType());
+                var s_SourceRules = m_Mounter.Create<IMaterialGridRules>();
                 s_Conversion.Values = (p_Value, p_Type) =>
                     s_SourceRules.TryGetPackedMaterial(p_Value, _ => null, out var s_Packed) && s_Materials.TryMap(s_Packed, out _, out var s_Value)
                     && p_Type.IsInstanceOfType(s_Value)
@@ -554,7 +554,7 @@ namespace RimeLib.Cmd
             if (!m_Mounter.TryGetResource(p_Resource, out var s_Resource) || !EngineInterfaceRegistry.IsSupported<IMeshSetCodec>(m_Mounter.GetEngineType()))
                 return null;
 
-            var s_Model = EngineInterfaceRegistry.Create<IMeshSetCodec>(m_Mounter.GetEngineType()).Decode(MeshSetPayload.Read(s_Resource.FirstVariant));
+            var s_Model = m_Mounter.Create<IMeshSetCodec>().Decode(MeshSetPayload.Read(s_Resource.FirstVariant));
             return (s_Model.BoundsMin, s_Model.BoundsMax);
         }
 
@@ -718,8 +718,8 @@ namespace RimeLib.Cmd
             private IHavokDestructionConverter Destruction => m_Destruction ??= EngineInterfaceRegistry.Create<IHavokDestructionConverter>(m_Source);
             private IHavokObjectModel Model => m_Model ??= EngineInterfaceRegistry.Create<IHavokObjectModel>(m_Target);
             private IHavokMaterials Materials => m_Materials ??= EngineInterfaceRegistry.Create<IHavokMaterials>(m_Target);
-            private IMeshSetCodec MeshFrom => m_MeshFrom ??= EngineInterfaceRegistry.Create<IMeshSetCodec>(m_Source);
-            private IMeshSetCodec MeshTo => m_MeshTo ??= EngineInterfaceRegistry.Create<IMeshSetCodec>(m_Target);
+            private IMeshSetCodec MeshFrom => m_MeshFrom ??= m_Closure.m_Mounter.Create<IMeshSetCodec>();
+            private IMeshSetCodec MeshTo => m_MeshTo ??= m_Closure.m_Sb.Create<IMeshSetCodec>();
             private ITextureCodec TextureFrom => m_TextureFrom ??= EngineInterfaceRegistry.Create<ITextureCodec>(m_Source);
             private ITextureCodec TextureTo => m_TextureTo ??= EngineInterfaceRegistry.Create<ITextureCodec>(m_Target);
             private IChunkMetaWriter ChunkMeta => m_ChunkMeta ??= EngineInterfaceRegistry.Create<IChunkMetaWriter>(m_Target);
@@ -997,9 +997,9 @@ namespace RimeLib.Cmd
             DatabasePartitionBase? Target(string p_Name) => s_TargetMounter.TryGetPartition(p_Name, out var s_P) ? s_TargetReader.FromPartitionObject(p_Name, s_P.FirstVariant) : null;
 
             m_Sb.ConvertedMaterials = new MaterialMapping(
-                EngineInterfaceRegistry.Create<IMaterialGridRules>(m_Mounter.GetEngineType()), Source, m_Reader.FromPartitionObject(s_GridName, s_Grid.FirstVariant),
+                m_Mounter.Create<IMaterialGridRules>(), Source, m_Reader.FromPartitionObject(s_GridName, s_Grid.FirstVariant),
                 p_Guid => m_Mounter.TryGetPartitionByGuid(p_Guid, out var s_Name, out _) ? s_Name : null,
-                EngineInterfaceRegistry.Create<IMaterialGridRules>(m_Sb.EngineType), Target, p_Rules.MaterialKeywords, p_Rules.MaterialProperties);
+                s_TargetMounter.Create<IMaterialGridRules>(), Target, p_Rules.MaterialKeywords, p_Rules.MaterialProperties);
             p_Log.WriteLine($"Materials mapped from {s_GridName} by its rows' assets.");
             return m_Sb.ConvertedMaterials;
         }
@@ -1060,7 +1060,7 @@ namespace RimeLib.Cmd
             var s_Spawned = p_Converted.Where(p_C => p_C.Partition.PrimaryInstance.GetType().Name == "ObjectBlueprint")
                 .SelectMany(p_C => p_C.Partition.Instances.Where(p_I => p_I.GetType().Name == "ReferenceObjectData")
                     .Select(p_I => ("RegistryContainer.EntityRegistry", new CtrRefBase(p_C.Partition.PartitionGuid, p_I.InstanceId))));
-            foreach (var (s_Kind, s_Entry) in EngineInterfaceRegistry.Create<IRegistryRules>(s_Engine).GetEntries(s_Instances, Resolve).Concat(s_Spawned))
+            foreach (var (s_Kind, s_Entry) in m_Sb.Create<IRegistryRules>().GetEntries(s_Instances, Resolve).Concat(s_Spawned))
             {
                 var s_Field = s_Kind[(s_Kind.LastIndexOf('.') + 1)..];
                 if (s_Container.GetType().GetProperty(s_Field)?.GetValue(s_Container) is not IList s_List)
@@ -1290,7 +1290,7 @@ namespace RimeLib.Cmd
             string Kind(InstanceRef p_Shader) => s_Skinned.ContainsKey(p_Shader) ? MountedShaders.c_Skinned
                 : s_Composite.ContainsKey(p_Shader) ? MountedShaders.c_Composite : MountedShaders.c_Rigid;
 
-            var s_To = EngineInterfaceRegistry.Create<IMeshSetCodec>(m_Sb.EngineType);
+            var s_To = s_Game.Create<IMeshSetCodec>();
             var s_GameIndex = ShaderDatabaseIndex.Get(s_Game);
             var s_SourceIndex = ShaderDatabaseIndex.Get(m_Mounter);
             var s_Declarations = new SolutionLayouts(() => s_GameIndex.Declarations,
@@ -1464,7 +1464,7 @@ namespace RimeLib.Cmd
                 return s_Carried;
 
             var s_Index = ShaderDatabaseIndex.Get(m_Mounter);
-            var s_Converter = EngineInterfaceRegistry.Create<IShaderDatabaseConverter>(m_Mounter.GetEngineType());
+            var s_Converter = m_Mounter.Create<IShaderDatabaseConverter>();
             var s_SourceLevel = m_Move is var (s_MoveFrom, _) ? s_MoveFrom.ToLowerInvariant() : null;
             // The source level's own databases first: they hold the shaders as this level draws them.
             var s_Databases = s_Index.Databases.OrderBy(p_D => s_SourceLevel != null && p_D.Name.StartsWith(s_SourceLevel, StringComparison.Ordinal) ? 0 : 1).ToList();
@@ -1494,7 +1494,7 @@ namespace RimeLib.Cmd
             var s_Results = s_Groups.AsParallel().AsOrdered().WithDegreeOfParallelism(c_DatabasesAtOnce).Select(p_G =>
             {
                 var s_Log = new StringWriter();
-                var s_Result = EngineInterfaceRegistry.Create<IShaderDatabaseConverter>(m_Mounter.GetEngineType()).ConvertWhole(p_G.Database.Data,
+                var s_Result = m_Mounter.Create<IShaderDatabaseConverter>().ConvertWhole(p_G.Database.Data,
                     p_G.Shaders.Select(p_S => new CarriedShader(p_S.Name, s_Index.Builder.GetShaderKey(p_S.SourceName), s_Scattering.Contains(p_S.Shader))).ToList(),
                     m_Sb.Reflection!.Value?.Reflection, m_Sb.EngineType, Moved, s_Log);
                 return (p_G.Database, p_G.Shaders, s_Result, s_Log);

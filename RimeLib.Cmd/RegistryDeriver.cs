@@ -80,8 +80,8 @@ namespace RimeLib.Cmd
             var s_Engine = p_Mounter.GetEngineType();
             m_Converter = p_Reader;
             m_Indexes = EngineInterfaceRegistry.Create<ILevelIndexes>(s_Engine);
-            Rules = EngineInterfaceRegistry.Create<IRegistryRules>(s_Engine);
-            m_Scanner = new AssetReferenceScanner(p_Mounter, m_Converter, TryCreate<ITextureConverter>(s_Engine), TryCreate<IMeshSetCodec>(s_Engine));
+            Rules = p_Mounter.Create<IRegistryRules>();
+            m_Scanner = new AssetReferenceScanner(p_Mounter, m_Converter, TryCreate<ITextureConverter>(p_Mounter), TryCreate<IMeshSetCodec>(p_Mounter));
             m_Override = p_Override;
             m_OwnBundlePartitions = p_OwnBundlePartitions;
         }
@@ -376,11 +376,11 @@ namespace RimeLib.Cmd
             return Instances.TryGetValue(s_Key, out s_Found) ? s_Found.Instance : p_Ref.Get();
         }
 
-        private static T? TryCreate<T>(EngineType p_Engine) where T : class, IEngineInterface
+        private static T? TryCreate<T>(IEngineMounter p_Mounter) where T : class, IEngineInterface
         {
             try
             {
-                return EngineInterfaceRegistry.Create<T>(p_Engine);
+                return p_Mounter.Create<T>();
             }
             catch (Exception)
             {

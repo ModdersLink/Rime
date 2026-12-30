@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using Rime.Serialization.Types;
 using RimeLib.Frostbite;
 using RimeLib.Serialization;
@@ -14,9 +15,13 @@ using VertexElementUsage = Rime.Serialization.Frostbite2013_2.VertexElementUsage
 namespace RimeLib.Shader.Frostbite2013_2;
 
 /// <summary>BF3's shader database builder over the version 194 structs.</summary>
-public class ShaderDatabaseBuilder : Frostbite2_0.ShaderDatabaseBuilder
+public class ShaderDatabaseBuilder : Frostbite2_0.ShaderDatabaseBuilder, IGameInterface
 {
-    private static readonly IContainerTypeResolver s_Types = GameTypes.Default(EngineType.Frostbite2013_2);
+    private IContainerTypeResolver m_Types = GameTypes.Default(EngineType.Frostbite2013_2);
+
+    public void UseGame(Assembly p_Types) => m_Types = GameTypes.In(p_Types);
+
+    public Assembly UsedTypes => m_Types.GetType("DataContainer").Assembly;
 
     public override EngineType[] GetSupportedEngines() => new[] { EngineType.Frostbite2013_2 };
 
@@ -41,7 +46,7 @@ public class ShaderDatabaseBuilder : Frostbite2_0.ShaderDatabaseBuilder
             s_State.GeometryDeclarationHash,
             s_State.VertexShaderFragmentNameHash,
             s_State.BoolPermutation,
-            Name(s_Types.InGame(s_State.RenderMode)),
+            Name(m_Types.InGame(s_State.RenderMode)),
             Name(s_State.Lighting),
             Name(s_State.Space),
             Name(s_State.Skinning),
@@ -57,7 +62,7 @@ public class ShaderDatabaseBuilder : Frostbite2_0.ShaderDatabaseBuilder
     }
 
     protected override IReadOnlyDictionary<int, VertexValue?[]> VertexInputs(BaseSolution p_Solution) =>
-        Frostbite2_0.VertexShaderInputs.Read(p_Solution, s_Types.GetType("VertexElementUsage"));
+        Frostbite2_0.VertexShaderInputs.Read(p_Solution, m_Types.GetType("VertexElementUsage"));
 
     protected override void ClearIndices(BaseSolution p_Solution)
     {

@@ -13,9 +13,24 @@ public class DatabasePartition : DatabasePartitionBase
 {
     public GUID PrimaryInstanceGuid { get; set; } = GUID.Empty;
 
-    /// <summary>The layouts of the partition's file, or none for a partition that was made here.</summary>
+    /// <summary>The layouts of the partition's file; none for a partition that wasn't read from one.</summary>
     [JsonIgnore]
     internal IReadOnlyDictionary<string, EbxTypeLayout> OwnLayouts { get; set; } = FrozenDictionary<string, EbxTypeLayout>.Empty;
+
+    /// <summary>
+    /// The texts that the partition's file has as an empty string, where others have none: both read as "". By the object
+    /// with the field, or the list with the element. Not for Frostbite 2, where every text has a string.
+    /// </summary>
+    private readonly Dictionary<object, HashSet<string>> m_EmptyStrings = new(ReferenceEqualityComparer.Instance);
+
+    internal void AddEmptyString(object p_Owner, string p_Field)
+    {
+        if (!m_EmptyStrings.TryGetValue(p_Owner, out var s_Fields))
+            m_EmptyStrings.Add(p_Owner, s_Fields = new());
+        s_Fields.Add(p_Field);
+    }
+
+    internal bool HasEmptyString(object p_Owner, string p_Field) => m_EmptyStrings.TryGetValue(p_Owner, out var s_Fields) && s_Fields.Contains(p_Field);
 
     [JsonProperty("Instances")]
     public Dictionary<DataContainerId, DataContainerBase> InstanceMap { get; set; } = new();

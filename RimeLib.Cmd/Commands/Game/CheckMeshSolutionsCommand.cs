@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using RimeLib.Content.Mounting;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
 using RimeLib.Content.Frostbite;
@@ -40,8 +41,8 @@ namespace RimeLib.Cmd.Commands.Game
         {
             var s_Mounter = ((GameContext)p_Context).GetMounter();
             var s_Engine = s_Mounter.GetEngineType();
-            var s_Builder = EngineInterfaceRegistry.Create<IShaderDatabaseBuilder>(s_Engine);
-            var s_Codec = EngineInterfaceRegistry.Create<IMeshSetCodec>(s_Engine);
+            var s_Builder = s_Mounter.Create<IShaderDatabaseBuilder>();
+            var s_Codec = s_Mounter.Create<IMeshSetCodec>();
             var s_Bindings = EngineInterfaceRegistry.Create<IShaderBindings>(s_Engine);
             var s_Reader = ((GameContext)p_Context).Partitions.Reader;
             ShaderDeclarations s_Declarations;

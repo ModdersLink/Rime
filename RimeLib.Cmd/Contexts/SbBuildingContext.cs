@@ -121,6 +121,9 @@ namespace RimeLib.Cmd.Contexts
         /// <summary>The partition reader and writer of <see cref="Target"/>, or the engine's own without one.</summary>
         internal GamePartitions Partitions { get; }
 
+        /// <summary>An engine interface for <see cref="Target"/>, or for the engine's default game without one.</summary>
+        internal T Create<T>() where T : IEngineInterface => Target is var (_, s_Game) ? s_Game.Create<T>() : EngineInterfaceRegistry.Create<T>(EngineType);
+
         /// <summary>The partition reader and writer of mounted game <paramref name="p_Id"/> when it has this engine, otherwise <see cref="Partitions"/>.</summary>
         internal GamePartitions PartitionsOf(int p_Id)
         {

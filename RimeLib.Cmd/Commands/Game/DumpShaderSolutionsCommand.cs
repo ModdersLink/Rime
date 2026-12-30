@@ -1,6 +1,7 @@
 using System.IO;
 using System.Linq;
 using RimeLib;
+using RimeLib.Content.Mounting;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
 using RimeLib.Content.Frostbite;
@@ -44,7 +45,7 @@ namespace RimeLib.Cmd.Commands.Game
                 return false;
             }
 
-            var s_Builder = EngineInterfaceRegistry.Create<IShaderDatabaseBuilder>(s_Mounter.GetEngineType());
+            var s_Builder = s_Mounter.Create<IShaderDatabaseBuilder>();
             var s_Paths = s_Builder.ReadShaders(s_Resource.FirstVariant, s_Mounter);
             var s_Needle = Shader!.ToLowerInvariant();
             var s_Matched = 0;

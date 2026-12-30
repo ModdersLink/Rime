@@ -114,7 +114,7 @@ namespace RimeLib.Cmd
             IMeshSetCodec? s_MeshCodec = null;
             try
             {
-                s_MeshCodec = EngineInterfaceRegistry.Create<IMeshSetCodec>(s_SbBuildingContext.EngineType);
+                s_MeshCodec = s_Mounter.Create<IMeshSetCodec>();
             }
             catch (Exception s_Ex)
             {

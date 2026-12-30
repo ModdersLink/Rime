@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using RimeLib.Content.Mounting;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
 using RimeLib.Content.Frostbite;
@@ -94,7 +95,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             // The source's shaders by partition name, with the textures their constants bind.
             var s_Resolver = EngineInterfaceRegistry.Create<IShaderResolver>(s_Engine);
             s_Resolver.Initialize(s_SourceResource.FirstVariant, s_Game);
-            var s_SourceBuilder = EngineInterfaceRegistry.Create<IShaderDatabaseBuilder>(s_Engine);
+            var s_SourceBuilder = s_Game.Create<IShaderDatabaseBuilder>();
             var s_Index = ShaderDatabaseIndex.Get(s_TargetGame);
             var s_Builder = s_Index.Builder;
 
@@ -134,7 +135,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 return false;
             }
 
-            var s_Converter = EngineInterfaceRegistry.Create<IShaderDatabaseConverter>(s_Engine);
+            var s_Converter = s_Game.Create<IShaderDatabaseConverter>();
             var s_Converted = s_ByDatabase.Select(p_G => KeptShaderDatabases.Convert(s_Converter,
                 KeptShaderDatabases.Source.Of(ShaderDatabaseIndex.Get(s_Game), Source, s_SourceResource.FirstVariant), p_G.ToDictionary(p_S => p_S.Key, p_S => p_S.Value),
                 KeptShaderDatabases.Source.Of(s_Index, s_Index.Databases[p_G.Key].Name, s_Index.Databases[p_G.Key].Data), s_SbContext.EngineType, s_Move, Moved, p_Writer)).ToList();

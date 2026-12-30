@@ -57,7 +57,7 @@ namespace RimeLib.Cmd.Contexts
         {
             var s_Id = ++m_LastMounterId;
             m_Mounters[s_Id] = p_Mounter;
-            m_Partitions[p_Mounter] = GamePartitions.ForGame(p_Mounter.GetEngineType());
+            m_Partitions[p_Mounter] = GamePartitions.ForGame(p_Mounter);
             return s_Id;
         }
 
@@ -69,9 +69,12 @@ namespace RimeLib.Cmd.Contexts
         {
             var s_Engine = p_Game.GetEngineType();
             var s_Path = p_Game.GetGamePath();
-            return Kept($"{s_Path}\n{s_Engine}", () =>
+            var s_Name = p_Game.GetGame();
+            return Kept($"{s_Path}\n{s_Engine}\n{s_Name}", () =>
             {
                 var s_Whole = EngineInterfaceRegistry.Create<IEngineMounter>(s_Engine);
+                if (s_Name != null)
+                    s_Whole.SetGame(s_Name);
                 s_Whole.Mount(s_Path, true, s_Engine).GetAwaiter().GetResult();
                 return s_Whole;
             }).Mounter;

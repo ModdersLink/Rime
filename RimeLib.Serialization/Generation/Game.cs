@@ -13,6 +13,18 @@ public class Game
     public string Name { get; set; } = string.Empty;
     
     /// <summary>
+    /// What the game is called, ex. Battlefield 4
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Title { get; set; }
+
+    /// <summary>
+    /// The executables of a Windows install, ex. bf4.exe, which a game is recognized by
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? Executables { get; set; }
+
+    /// <summary>
     /// Engine type of this game
     /// </summary>
     public EngineType EngineType { get; set; }
