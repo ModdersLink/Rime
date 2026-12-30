@@ -50,6 +50,8 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter, IGameInterface
 
     public void UseGame(Assembly p_Types) => m_Types = GameTypes.In(p_Types);
 
+    public Assembly UsedTypes => m_Types.GetType("DataContainer").Assembly;
+
     /// <summary>Constant functions whose value moved in the enumeration; those up to 38 are the same in both.</summary>
     private static readonly Dictionary<uint, uint> s_Functions = new()
     {

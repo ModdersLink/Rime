@@ -13,7 +13,7 @@ internal static class KeptTranslations
     {
         var s_Inputs = KeptResults.Inputs(p_Writer =>
         {
-            p_Writer.Write(p_Types.GetType(nameof(ShaderLightingModel)).FullName!);
+            p_Writer.Write(KeptResults.TypesOf(p_Types.GetType(nameof(ShaderLightingModel)).Assembly));
             p_Source.WriteShaders(p_Writer);
             p_Target.WriteShaders(p_Writer);
         });

@@ -26,6 +26,8 @@ public class PartitionConverter : IPartitionConverter, IGameInterface
 
     public void UseGame(Assembly p_Types) => m_Types = GameTypes.In(p_Types);
 
+    public Assembly UsedTypes => DefaultTypes.GetType("DataContainer").Assembly;
+
     public virtual IPartitionConverter ForGame(IContainerTypeResolver p_Types) => new PartitionConverter(p_Types);
 
     public DatabasePartitionBase FromPartitionObject(string p_Name, IObjectVariant p_Object) => FromPartitionObject(p_Name, p_Object, DefaultTypes);

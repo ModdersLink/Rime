@@ -21,6 +21,8 @@ public class ShaderDatabaseBuilder : Frostbite2_0.ShaderDatabaseBuilder, IGameIn
 
     public void UseGame(Assembly p_Types) => m_Types = GameTypes.In(p_Types);
 
+    public Assembly UsedTypes => m_Types.GetType("DataContainer").Assembly;
+
     public override EngineType[] GetSupportedEngines() => new[] { EngineType.Frostbite2013_2 };
 
     // mp_siege's main bundle carries the 438 shaders only its sub-worlds draw with.

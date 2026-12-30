@@ -14,6 +14,8 @@ public class MaterialGridRules : Frostbite2_0.MaterialGridRules, IGameInterface
 
     public void UseGame(Assembly p_Types) => m_Types = GameTypes.In(p_Types);
 
+    public Assembly UsedTypes => m_Types.GetType("DataContainer").Assembly;
+
     public override EngineType[] GetSupportedEngines() => [EngineType.Frostbite2013_2];
 
     public override bool TryGetPackedMaterial(object p_Value, Func<CtrRefBase, DataContainerBase?> p_Resolve, out uint p_Packed)

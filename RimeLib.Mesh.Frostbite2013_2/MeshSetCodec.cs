@@ -33,6 +33,8 @@ public class MeshSetCodec : IMeshSetCodec, IGameInterface
 
     public void UseGame(Assembly p_Types) => m_Types = GameTypes.In(p_Types);
 
+    public Assembly UsedTypes => m_Types.GetType("DataContainer").Assembly;
+
     private static readonly ConcurrentDictionary<Type, HashSet<VertexUsage>> s_Usages = new();
 
     private Type Usage => m_Types.GetType(nameof(VertexElementUsage));

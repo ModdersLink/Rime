@@ -136,6 +136,7 @@ namespace RimeLib.Cmd
 
         private byte[] Kept(KeptResults p_Results, string p_Name, string p_What, Func<byte[]> p_Read) => p_Results.Get(KeptResults.Inputs(p_Writer =>
         {
+            p_Writer.Write(KeptResults.TypesOf(Builder));
             p_Writer.Write(Identity(p_Name));
             p_Writer.Write(p_Name);
             p_Writer.Write(p_What);

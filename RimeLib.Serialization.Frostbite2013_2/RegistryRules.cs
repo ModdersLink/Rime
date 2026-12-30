@@ -23,6 +23,8 @@ public class RegistryRules : IRegistryRules, IGameInterface
 
     public void UseGame(Assembly p_Types) => m_Types = GameTypes.In(p_Types);
 
+    public Assembly UsedTypes => m_Types.GetType("DataContainer").Assembly;
+
     private const string c_Registry = "NetworkRegistryAsset";
     private const ushort c_NeedNetworkId = 1;
 
