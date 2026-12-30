@@ -28,7 +28,7 @@ public sealed partial class AddGameDialogViewModel : DialogViewModel
     /// <summary>The games Rime has the types of, then the engines it mounts without any.</summary>
     public IReadOnlyList<GameChoice> Games { get; } =
     [
-        .. KnownGame.All.Select(p_Game => new GameChoice(p_Game.ToString(), p_Game.Engine, p_Game.Name)),
+        .. GameInfo.All.Select(p_Game => new GameChoice(p_Game.ToString(), p_Game.Engine, p_Game.Name)),
         new GameChoice("Another Frostbite 2014.4 game", EngineType.Frostbite2014_4, null),
     ];
 
@@ -55,7 +55,7 @@ public sealed partial class AddGameDialogViewModel : DialogViewModel
             return;
 
         GamePath = value.Path;
-        var s_Bindings = value.Bindings ?? (KnownGame.In(value.Path) is { } s_Installed && s_Installed.Engine == value.Engine ? s_Installed.Name : null);
+        var s_Bindings = value.Bindings ?? (GameInfo.In(value.Path) is { } s_Installed && s_Installed.Engine == value.Engine ? s_Installed.Name : null);
         Game = Games.FirstOrDefault(p_G => p_G.Engine == value.Engine && p_G.Bindings == s_Bindings);
         Name = value.Name;
     }
@@ -65,7 +65,7 @@ public sealed partial class AddGameDialogViewModel : DialogViewModel
         // Suggest the folder's name until a name is typed.
         if (string.IsNullOrWhiteSpace(Name) || Name == m_SuggestedName)
             Name = m_SuggestedName = Path.GetFileName(Path.TrimEndingDirectorySeparator(value.Trim()));
-        if (KnownGame.In(value.Trim()) is { } s_Installed)
+        if (GameInfo.In(value.Trim()) is { } s_Installed)
             Game = Games.First(p_G => p_G.Bindings == s_Installed.Name);
         Validate();
     }

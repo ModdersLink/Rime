@@ -58,7 +58,7 @@ namespace RimeLib.Cmd.Commands.Base
 
                 p_Writer.WriteLine($"Game successfully mounted with id '{s_MounterId}'.");
                 p_Writer.WriteLine(s_Game != null ? $"Using the types of {s_Game}."
-                    : GameTypes.DefaultGame(s_Engine) is { } s_Default ? $"The game is not known, so it is read with the types of {KnownGame.Find(s_Default)}. Name the game if it is another one."
+                    : GameTypes.DefaultGame(s_Engine) is { } s_Default ? $"The game is not known, so it is read with the types of {GameInfo.Find(s_Default)}. Name the game if it is another one."
                     : $"Rime has no types for a game of {s_Engine}.");
                 if (s_Mounter.GetBuildWarning() is { } s_Warning)
                     p_Writer.WriteLine($"WARN: {s_Warning}");
@@ -76,10 +76,10 @@ namespace RimeLib.Cmd.Commands.Base
         }
 
         /// <summary>The engine to mount with, and the game where it is known.</summary>
-        private bool TryResolve(TextWriter p_Writer, out EngineType p_Engine, out KnownGame? p_Game)
+        private bool TryResolve(TextWriter p_Writer, out EngineType p_Engine, out GameInfo? p_Game)
         {
             p_Engine = default;
-            p_Game = Game == null ? KnownGame.In(Path!.FullName) : KnownGame.Find(Game);
+            p_Game = Game == null ? GameInfo.In(Path!.FullName) : GameInfo.Find(Game);
             if (p_Game != null)
             {
                 p_Engine = p_Game.Engine;
@@ -88,12 +88,12 @@ namespace RimeLib.Cmd.Commands.Base
 
             if (Game != null && Enum.TryParse(Game, true, out p_Engine) && Enum.IsDefined(p_Engine))
             {
-                p_Game = KnownGame.In(Path!.FullName) is { } s_Installed && s_Installed.Engine == p_Engine ? s_Installed : null;
+                p_Game = GameInfo.In(Path!.FullName) is { } s_Installed && s_Installed.Engine == p_Engine ? s_Installed : null;
                 return true;
             }
 
             p_Writer.WriteLine(Game == null ? "No known game executable is in this folder, so name the game." : $"There is no game or engine '{Game}'.");
-            p_Writer.WriteLine($"Games: {string.Join(", ", KnownGame.All)}.");
+            p_Writer.WriteLine($"Games: {string.Join(", ", GameInfo.All)}.");
             return false;
         }
     }

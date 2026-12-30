@@ -1,5 +1,9 @@
 {
   "Name": "Havana",
+  "Title": "Battlefield Hardline",
+  "Executables": [
+    "bfh.exe"
+  ],
   "EngineType": 3,
   "GameVersion": "1.4.0.11",
   "BuildDate": "2026-12-04",

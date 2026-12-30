@@ -1,8 +1,6 @@
 using System;
 using System.Buffers.Binary;
 using System.IO;
-using System.Linq;
-using System.Reflection;
 using System.Reflection.PortableExecutable;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -12,22 +10,10 @@ namespace RimeLib.Frostbite;
 /// <summary>Which build of a game it is: its version, e.g. 1.8.2.48785, and the day its executable was linked. Either can be unknown.</summary>
 public sealed partial record GameBuild(string? Version, string? Date)
 {
-    /// <summary>The build a game's generated types were made from.</summary>
-    public static GameBuild Of(Assembly p_Types)
-    {
-        var s_Metadata = p_Types.GetCustomAttributes<AssemblyMetadataAttribute>().ToLookup(p_A => p_A.Key, p_A => p_A.Value);
-        return new GameBuild(s_Metadata["GameVersion"].FirstOrDefault(), s_Metadata["BuildDate"].FirstOrDefault());
-    }
-
     /// <summary>The build in a folder, or none without one of the game's executables. FBSDKGenerator reads it the same way for its dumps.</summary>
-    public static GameBuild? Of(string p_Folder, KnownGame p_Game)
+    public static GameBuild? Of(string p_Folder, GameInfo p_Game)
     {
-        if (!Directory.Exists(p_Folder))
-            return null;
-
-        var s_Files = Directory.EnumerateFiles(p_Folder).ToList();
-        var s_Path = p_Game.Executables.Select(p_Name => s_Files.Find(p_F => Path.GetFileName(p_F).Equals(p_Name, StringComparison.OrdinalIgnoreCase))).FirstOrDefault(p_F => p_F != null);
-        if (s_Path == null)
+        if (p_Game.ExecutableIn(p_Folder) is not { } s_Path)
             return null;
 
         try

@@ -1,5 +1,10 @@
 {
   "Name": "Jupiter",
+  "Title": "Need for Speed: Rivals",
+  "Executables": [
+    "NFS14.exe",
+    "NFS14_x86.exe"
+  ],
   "EngineType": 3,
   "GameVersion": "1.4.0.0",
   "BuildDate": "2014-02-04",

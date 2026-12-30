@@ -1,4 +1,6 @@
+using System;
 using System.IO;
+using System.Linq;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Serialization;
@@ -20,7 +22,7 @@ public class InstalledGameTest
         try
         {
             File.WriteAllBytes(Path.Combine(s_Folder.FullName, p_Executable), []);
-            Assert.Equal(p_Game, KnownGame.In(s_Folder.FullName)?.Name);
+            Assert.Equal(p_Game, GameInfo.In(s_Folder.FullName)?.Name);
         }
         finally
         {
@@ -31,7 +33,37 @@ public class InstalledGameTest
     [Theory]
     [InlineData("ao4", EngineType.Frostbite2_0)]
     [InlineData("Battlefield Hardline", EngineType.Frostbite2013_2)]
-    public void Find_GivesTheEngineOfANamedGame(string p_Name, EngineType p_Engine) => Assert.Equal(p_Engine, KnownGame.Find(p_Name)?.Engine);
+    public void Find_GivesTheEngineOfANamedGame(string p_Name, EngineType p_Engine) => Assert.Equal(p_Engine, GameInfo.Find(p_Name)?.Engine);
+
+    [Fact]
+    public void EveryGame_HasItsTypes()
+    {
+        Assert.Contains(GameInfo.All, p_Game => p_Game.Name == GameTypes.DefaultGame(EngineType.Frostbite2_0));
+        Assert.All(GameInfo.All, p_Game => Assert.True(AssemblyUtils.TryLoadBindingAssembly(p_Game.Name, out _), p_Game.Name));
+        Assert.Equal(GameInfo.All.Count, GameInfo.All.Select(p_Game => p_Game.Title).Distinct().Count());
+    }
+
+    [Fact]
+    public void AFolderThatCannotBeRead_HasNoGame()
+    {
+        // Windows has no such modes, and root reads everything.
+        if (OperatingSystem.IsWindows() || Environment.UserName == "root")
+            return;
+
+        var s_Folder = Directory.CreateTempSubdirectory("rime-game");
+        try
+        {
+            File.WriteAllBytes(Path.Combine(s_Folder.FullName, "bf4.exe"), []);
+            File.SetUnixFileMode(s_Folder.FullName, UnixFileMode.None);
+            Assert.Null(GameInfo.In(s_Folder.FullName));
+            Assert.Null(GameBuild.Of(s_Folder.FullName, GameInfo.Find("Warsaw")!));
+        }
+        finally
+        {
+            File.SetUnixFileMode(s_Folder.FullName, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            s_Folder.Delete(true);
+        }
+    }
 
     [Fact]
     public void ANamedGame_GoesBeforeTheExecutable()
@@ -54,10 +86,10 @@ public class InstalledGameTest
     }
 
     [Fact]
-    public void GeneratedTypes_NameTheBuildTheyAreFrom()
+    public void AGame_NamesTheBuildItsTypesAreFrom()
     {
-        Assert.Equal(new GameBuild("1.4.0.11", "2026-12-04"), GameBuild.Of(typeof(Rime.Serialization.Havana.DataContainer).Assembly));
-        Assert.Equal(new GameBuild(null, null), GameBuild.Of(typeof(InstalledGameTest).Assembly));
+        Assert.Equal(new GameBuild("1.4.0.11", "2026-12-04"), GameInfo.Find("Havana")!.Build);
+        Assert.Equal(new GameBuild(null, "2013-02-21"), GameInfo.Find("AO4")!.Build);
     }
 
     [Theory]
@@ -82,7 +114,7 @@ public class InstalledGameTest
         var s_Folder = Directory.CreateTempSubdirectory("rime-game");
         try
         {
-            var s_Game = KnownGame.Find("Warsaw")!;
+            var s_Game = GameInfo.Find("Warsaw")!;
             Assert.Null(GameBuild.Of(s_Folder.FullName, s_Game));
             File.WriteAllBytes(Path.Combine(s_Folder.FullName, "bf4.exe"), []);
             Assert.Null(GameBuild.Of(s_Folder.FullName, s_Game));

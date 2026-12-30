@@ -22,12 +22,14 @@
 
   <!-- What is there already, so that an IDE shows it. The build lists the files again once they are generated. -->
   <ItemGroup>
-    <Compile Include="Generated/**/*.cs" />
+    <GeneratedBefore Include="Generated/**/*.cs" />
+    <Compile Include="@(GeneratedBefore)" />
   </ItemGroup>
 
   <Target Name="IncludeGeneratedTypes" BeforeTargets="BeforeCompile;CoreCompile" DependsOnTargets="ResolveProjectReferences;GenerateTypes">
     <ItemGroup>
-      <Compile Remove="Generated/**/*.cs" />
+      <!-- By the list from before, as a file that is no longer generated is gone by now -->
+      <Compile Remove="@(GeneratedBefore)" />
       <Compile Include="Generated/**/*.cs" />
     </ItemGroup>
   </Target>

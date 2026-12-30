@@ -1,5 +1,9 @@
 {
   "Name": "Venice",
+  "Title": "Battlefield 3",
+  "Executables": [
+    "bf3.exe"
+  ],
   "EngineType": 2,
   "GameVersion": "1.6.0.1",
   "BuildDate": "2026-11-25",
