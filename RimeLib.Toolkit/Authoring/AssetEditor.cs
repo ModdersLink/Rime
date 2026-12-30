@@ -56,7 +56,12 @@ public static class AssetEditor
             if (s_Material["lastTexture"] is { } s_Last && (s_Material["textureError"] != null || IsEdited(s_Editor, s_Id)))
                 s_Material["texture"] = s_Last.DeepClone();
             if (s_Graphs?[s_Id] is JsonObject s_Typed && s_Typed["output"] != null)
+            {
+                if (s_Typed["image"]?["data"] is { } s_Image)
+                    s_Material["texture"] = s_Image.DeepClone();
+
                 s_Material["expression"] = Expression(s_Material, s_Typed);
+            }
             else if (p_Request.Preview != null)
                 s_Material["expression"] = JsonSerializer.SerializeToNode(
                     MaterialExpression.SlotColor(Color(s_Material), s_Material["texture"] != null), CommandJson.Options);
