@@ -119,17 +119,26 @@ namespace RimeLib.Content.Frostbite2_0.Building
 
         private void SerializeCasBundles(SuperbundleDescriptor p_Descriptor, RimeWriter p_SbWriter)
         {
-            // Bundles
-            var s_BundlesListObject = new DbObject();
             var s_StoredFrames = new Dictionary<(IReadableObject, GUID?), CasBundleManifestBuilder.StoredFrame>();
+            var s_Bundles = p_Descriptor.Bundles.Select(p_Pair =>
+            {
+                var s_Builder = new CasBundleManifestBuilder(p_Pair.Value, p_Descriptor.CatalogProbe, s_StoredFrames);
+                return (p_Descriptor.TocIds.GetValueOrDefault(p_Pair.Key) ?? p_Pair.Value.BundleName, s_Builder.GetDbObject());
+            });
+
+            m_Bundles.AddRange(WriteCasBundles(s_Bundles, p_SbWriter));
+        }
+
+        /// <summary>Writes the .sb of a cas superbundle and returns the bundle list for its toc.</summary>
+        public static List<BundleInfo> WriteCasBundles(IEnumerable<(string Id, DbObject Bundle)> p_Bundles, RimeWriter p_SbWriter)
+        {
+            var s_Bundles = new List<BundleInfo>();
+            var s_BundlesListObject = new DbObject();
             using var s_Manifest = new MemoryStream();
             using var s_ManifestWriter = new RimeWriter(s_Manifest);
 
-            foreach (var s_Pair in p_Descriptor.Bundles)
+            foreach (var (s_Id, s_Object) in p_Bundles)
             {
-                var s_Builder = new CasBundleManifestBuilder(s_Pair.Value, p_Descriptor.CatalogProbe, s_StoredFrames);
-                var s_Object = s_Builder.GetDbObject();
-
                 // Has the Object | Anon
                 var s_AnonDbObjectElement = new DbObjectElement(s_Object, false);
 
@@ -149,9 +158,9 @@ namespace RimeLib.Content.Frostbite2_0.Building
                 // "Win32/watershaderportfft/mp_017b" and "Win32/watertools/mp_007b", i.e. original
                 // case, while the noncas path lowercases. Lowercasing here to match noncas is a
                 // regression against the only known-good reference.
-                m_Bundles.Add(new BundleInfo
+                s_Bundles.Add(new BundleInfo
                 {
-                    Id = p_Descriptor.TocIds.GetValueOrDefault(s_Pair.Key) ?? s_Pair.Value.BundleName,
+                    Id = s_Id,
                     Size = s_Manifest.Length,
                     Checksum = new Sha1(SHA1.HashData(s_Manifest))
                 });
@@ -177,12 +186,14 @@ namespace RimeLib.Content.Frostbite2_0.Building
 
             // The toc references each bundle manifest by its offset. The manifests end where the list and the object around
             // it do, with a zero byte each. What is before the first one has no fixed size.
-            var s_Offset = p_SbWriter.Position - 2 - m_Bundles.Sum(p_Bundle => p_Bundle.Size);
-            foreach (var s_Bundle in m_Bundles)
+            var s_Offset = p_SbWriter.Position - 2 - s_Bundles.Sum(p_Bundle => p_Bundle.Size);
+            foreach (var s_Bundle in s_Bundles)
             {
                 s_Bundle.Offset = s_Offset;
                 s_Offset += s_Bundle.Size;
             }
+
+            return s_Bundles;
         }
 
         public EngineType[] GetSupportedEngines()

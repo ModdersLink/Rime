@@ -26,6 +26,7 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Bundles
         private long m_SeekOffset;
 
         private long m_Size;
+        public long PayloadOffset => m_SeekOffset;
         public long PayloadSize => m_Size;
         private long m_OriginalSize;
 
@@ -113,6 +114,7 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Bundles
         private long m_SeekOffset;
 
         private long m_Size;
+        public long PayloadOffset => m_SeekOffset;
         public long PayloadSize => m_Size;
         private long m_OriginalSize;
 
@@ -203,6 +205,7 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Bundles
 
         private long m_SeekOffset;
         private long m_Size;
+        public long PayloadOffset => m_SeekOffset;
         public long PayloadSize => m_Size;
 
         internal BundleChunkEntry(Sha1 p_Hash, BundleManifest.ChunkEntry p_Entry, long p_SeekOffset, SuperbundleEntry p_Superbundle, BundleManifest p_Bundle, ChunkMetaEntry? p_Meta) :

@@ -1272,7 +1272,7 @@ public class AssetPartitions : IAssetPartitions
         }
     }
 
-    static TableOfContents<SuperbundleLayout> ReadToc(string p_Path)
+    internal static TableOfContents<SuperbundleLayout> ReadToc(string p_Path)
     {
         using var s_Reader = new RimeReader(File.OpenRead(p_Path + ".toc"));
         return new TableOfContents<SuperbundleLayout>(s_Reader);

@@ -54,6 +54,7 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<MountStandaloneSbCommand>();
             RegisterCommand<ListMountedSbCommand>();
             RegisterCommand<VerifySuperbundleCommand>();
+            RegisterCommand<ServerFilesCommand>();
             RegisterCommand<ListBundlesCommand>();
             RegisterCommand<MountBundleCommand>();
             RegisterCommand<MountAllBundlesCommand>();
