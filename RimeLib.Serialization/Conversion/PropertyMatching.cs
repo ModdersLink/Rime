@@ -23,12 +23,16 @@ public static class PropertyMatching
     /// <summary>Below this difference (<see cref="Difference"/>) two properties are the same, balanced a little differently.</summary>
     private const double c_Same = 0.35;
 
+    /// <summary>All material grids of a game. A level's has rows only for what is in it.</summary>
+    public static IReadOnlyList<DatabasePartitionBase> Grids(GameContent p_Game) => p_Game.Names
+        .Where(p_N => p_N.Contains("materialgrid", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.OrdinalIgnoreCase)
+        .AsParallel().AsOrdered().Select(p_Game.Read).OfType<DatabasePartitionBase>().Where(p_G => p_G.PrimaryInstance.GetType().Name == "MaterialGridData").ToList();
+
     /// <param name="p_SourceGrid">The grid of the level that is converted, whose rows are all that need a counterpart.</param>
-    public static PropertyRules Between(IMaterialGridRules p_Source, GameContent p_SourceGame, DatabasePartitionBase p_SourceGrid, IMaterialGridRules p_Target, GameContent p_TargetGame)
+    public static PropertyRules Between(IMaterialGridRules p_Source, GameContent p_SourceGame, DatabasePartitionBase p_SourceGrid, IMaterialGridRules p_Target, GameContent p_TargetGame,
+        IReadOnlyList<DatabasePartitionBase> p_TargetGrids)
     {
-        var s_Grids = p_TargetGame.Names.Where(p_N => p_N.Contains("materialgrid", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.OrdinalIgnoreCase)
-            .AsParallel().AsOrdered().Select(p_TargetGame.Read).OfType<DatabasePartitionBase>()
-            .Select(p_Grid => (Grid: p_Grid, Rows: p_Target.GetMaterials(p_Grid).ToHashSet())).ToList();
+        var s_Grids = p_TargetGrids.Select(p_Grid => (Grid: p_Grid, Rows: p_Target.GetMaterials(p_Grid).ToHashSet())).ToList();
         var s_TargetRows = s_Grids.SelectMany(p_G => p_G.Rows).ToHashSet();
         var s_SourceRows = p_Source.GetMaterials(p_SourceGrid).ToHashSet();
 

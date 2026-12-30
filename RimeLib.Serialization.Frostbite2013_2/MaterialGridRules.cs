@@ -50,30 +50,4 @@ public class MaterialGridRules : Frostbite2_0.MaterialGridRules
         p_Value = s_Decl;
         return p_Material <= 0xFF && p_Property <= 0xFF;
     }
-
-    public override PropertyRelation GetRelation(DatabasePartitionBase p_Grid, uint p_Giver, uint p_Taker)
-    {
-        var s_Grid = (IMaterialGridData)p_Grid.PrimaryInstance;
-        var s_Refs = s_Grid.InteractionGrid[Row(s_Grid, p_Giver)].Items[Row(s_Grid, p_Taker)].PhysicsPropertyProperties;
-        var s_Related = s_Refs.Where(p_R => !p_R.IsNull()).Select(p_R => p_Grid.FindInstance(p_R.InstanceId)!).ToList();
-        return new PropertyRelation(
-            s_Related.OfType<IMaterialRelationDamageData>().FirstOrDefault() is { } s_Damage
-                ? new DamageRelation(s_Damage.CollisionDamageMultiplier, s_Damage.CollisionDamageThreshold, s_Damage.DamageProtectionMultiplier,
-                    s_Damage.DamagePenetrationMultiplier, s_Damage.DamageProtectionThreshold, s_Damage.ExplosionCoverDamageModifier, s_Damage.InflictsDemolitionDamage)
-                : null,
-            s_Related.OfType<IMaterialRelationPenetrationData>().FirstOrDefault()?.NeverPenetrate);
-    }
-
-    public override void AddMaterial(DatabasePartitionBase p_Grid, uint p_Material, uint p_Like) => throw new NotSupportedException();
-
-    public override void SetRelation(DatabasePartitionBase p_Grid, uint p_Giver, uint p_Taker, PropertyRelation p_Relation) => throw new NotSupportedException();
-
-    /// <summary>The row of a material the grid has one for.</summary>
-    private static int Row(IMaterialGridData p_Grid, uint p_Material)
-    {
-        if (p_Material >= p_Grid.MaterialIndexMap.Count || p_Grid.MaterialIndexMap[(int)p_Material] == 0 && p_Material != p_Grid.DefaultMaterialIndex)
-            throw new InvalidOperationException($"The grid has no row for material {p_Material}.");
-        return (int)p_Grid.MaterialIndexMap[(int)p_Material];
-    }
-
 }

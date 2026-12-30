@@ -244,11 +244,11 @@ public class MaterialGridRules : GameCode, IMaterialGridRules
         return false;
     }
 
-    public virtual PropertyRelation GetRelation(DatabasePartitionBase p_Grid, uint p_Giver, uint p_Taker)
+    public PropertyRelation GetRelation(DatabasePartitionBase p_Grid, uint p_Giver, uint p_Taker)
     {
         var s_Grid = (IMaterialGridData)p_Grid.PrimaryInstance;
         var s_Refs = s_Grid.InteractionGrid[Row(s_Grid, p_Giver)].Items[Row(s_Grid, p_Taker)].PhysicsPropertyProperties;
-        var s_Related = s_Refs.Where(p_R => !p_R.IsNull()).Select(p_R => p_Grid.Instances.First(p_I => p_I != null && p_I.InstanceId.Equals(p_R.InstanceId))).ToList();
+        var s_Related = s_Refs.Where(p_R => !p_R.IsNull()).Select(p_R => p_Grid.FindInstance(p_R.InstanceId)!).ToList();
         return new PropertyRelation(
             s_Related.OfType<IMaterialRelationDamageData>().FirstOrDefault() is { } s_Damage
                 ? new DamageRelation(s_Damage.CollisionDamageMultiplier, s_Damage.CollisionDamageThreshold, s_Damage.DamageProtectionMultiplier,
@@ -257,7 +257,7 @@ public class MaterialGridRules : GameCode, IMaterialGridRules
             s_Related.OfType<IMaterialRelationPenetrationData>().FirstOrDefault()?.NeverPenetrate);
     }
 
-    public virtual void AddMaterial(DatabasePartitionBase p_Grid, uint p_Material, uint p_Like)
+    public void AddMaterial(DatabasePartitionBase p_Grid, uint p_Material, uint p_Like)
     {
         var s_Grid = (IMaterialGridData)p_Grid.PrimaryInstance;
         if (p_Material >= s_Grid.MaterialIndexMap.Count || s_Grid.MaterialIndexMap[(int)p_Material] != 0 || p_Material == s_Grid.DefaultMaterialIndex)
@@ -279,7 +279,7 @@ public class MaterialGridRules : GameCode, IMaterialGridRules
         s_Grid.MaterialIndexMap[(int)p_Material] = (uint)s_Grid.InteractionGrid.Count - 1;
     }
 
-    public virtual void SetRelation(DatabasePartitionBase p_Grid, uint p_Giver, uint p_Taker, PropertyRelation p_Relation)
+    public void SetRelation(DatabasePartitionBase p_Grid, uint p_Giver, uint p_Taker, PropertyRelation p_Relation)
     {
         var s_Partition = (Ebx.DatabasePartition)p_Grid;
         var s_Grid = (IMaterialGridData)s_Partition.PrimaryInstance;

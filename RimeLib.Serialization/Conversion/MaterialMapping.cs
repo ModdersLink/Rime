@@ -25,7 +25,13 @@ public sealed class MaterialMapping
     private readonly PropertyRules m_Properties;
     private readonly DatabasePartitionBase m_SourceGrid;
     private readonly Dictionary<uint, List<string>> m_RowAssets;
+    /// <summary>What a material plays the same of, for its share of the best one's, to be as likely the counterpart.</summary>
+    private const double c_Near = 0.75;
+
     private readonly Dictionary<string, uint> m_TargetByName = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>The target's material for one of the source's by what both play, where the target names none.</summary>
+    private readonly Dictionary<uint, uint> m_Alike = new();
+
     private readonly Dictionary<uint, uint> m_Materials = new();
     private readonly SortedSet<uint> m_Carried = [];
     private readonly SortedSet<uint> m_Same = [];
@@ -42,7 +48,8 @@ public sealed class MaterialMapping
 
     public MaterialMapping(IMaterialGridRules p_Source, Func<string, DatabasePartitionBase?> p_SourceParse, DatabasePartitionBase p_SourceGrid,
         Func<GUID, string?> p_SourceName, IMaterialGridRules p_Target, Func<string, DatabasePartitionBase?> p_TargetParse,
-        IReadOnlyList<(string Keyword, string Material)> p_Keywords, PropertyRules? p_Properties = null)
+        IReadOnlyList<(string Keyword, string Material)> p_Keywords, PropertyRules? p_Properties = null,
+        IReadOnlyList<DatabasePartitionBase>? p_TargetGrids = null, Func<GUID, string?>? p_TargetName = null)
     {
         (m_Properties, m_SourceGrid) = (p_Properties ?? new PropertyRules(), p_SourceGrid);
         (m_Source, m_SourceParse, m_Target, m_TargetParse, m_Keywords) = (p_Source, p_SourceParse, p_Target, p_TargetParse, p_Keywords);
@@ -51,6 +58,36 @@ public sealed class MaterialMapping
         for (uint i = 0; m_Target.GetMaterialName(i, m_TargetParse) is { } s_Name; ++i)
             m_TargetByName.TryAdd(s_Name, i);
         DefaultMaterial = m_TargetByName.GetValueOrDefault("Default");
+        if (m_TargetByName.Count > 0 || p_TargetGrids == null || p_TargetName == null)
+            return;
+
+        DefaultMaterial = p_TargetGrids.Select(p_G => p_G.PrimaryInstance).FirstOrDefault() is { } s_Any ? Convert.ToUInt32(s_Any.GetType().GetProperty("DefaultMaterialIndex")!.GetValue(s_Any)) : 0;
+        var s_TargetAssets = p_TargetGrids.AsParallel().AsOrdered().Select(p_G => RowAssets(p_G, p_TargetName, s_Generic)).AsSequential().SelectMany(p_R => p_R)
+            .Where(p_R => p_R.Value.Count > 0).GroupBy(p_R => p_R.Key, p_R => p_R.Value)
+            .ToDictionary(p_G => p_G.Key, p_G => p_G.SelectMany(p_A => p_A).ToHashSet(StringComparer.OrdinalIgnoreCase));
+        m_Alike = Alike(m_RowAssets, s_TargetAssets);
+        if (p_SourceGrid.PrimaryInstance is { } s_Source)
+            m_Alike[Convert.ToUInt32(s_Source.GetType().GetProperty("DefaultMaterialIndex")!.GetValue(s_Source))] = DefaultMaterial;
+    }
+
+    /// <summary>
+    /// The target's material for each of the source's by what their rows play: the one with the most of the same effects,
+    /// sounds and decals, for its share of all that either plays. Many of a kind, all metals, play nearly the same; of those
+    /// it is the one in the same order in both games' lists.
+    /// </summary>
+    public static Dictionary<uint, uint> Alike(IReadOnlyDictionary<uint, List<string>> p_Source, IReadOnlyDictionary<uint, HashSet<string>> p_Target)
+    {
+        var s_Votes = new Dictionary<(uint, uint), int>();
+        foreach (var (s_Material, s_Assets) in p_Source)
+        {
+            var s_Own = s_Assets.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var s_Shares = p_Target.Select(p_T => (p_T.Key, Shared: p_T.Value.Count(s_Own.Contains), All: p_T.Value.Count)).Where(p_T => p_T.Shared > 0)
+                .Select(p_T => (Material: p_T.Key, Share: (double)p_T.Shared / (p_T.All + s_Own.Count - p_T.Shared))).ToList();
+            foreach (var s_Near in s_Shares.Where(p_S => p_S.Share >= c_Near * s_Shares.Max(p_O => p_O.Share)))
+                s_Votes[(s_Material, s_Near.Material)] = (int)(1000 * s_Near.Share) + 1;
+        }
+
+        return PropertyMatching.Match(s_Votes).Where(p_M => p_Source.TryGetValue(p_M.Key, out var s_Row) && s_Row.Count > 0 && p_Target.ContainsKey(p_M.Value)).ToDictionary();
     }
 
     /// <summary>The target's default material with itself, packed, for a value that maps to nothing.</summary>
@@ -62,10 +99,10 @@ public sealed class MaterialMapping
         if (m_Materials.TryGetValue(p_Source, out var s_Known))
             return s_Known;
 
-        // A source that names its materials maps by name; one that does not, by its row's assets.
+        // A source that names its materials maps by name; one that does not, by its row's assets, as does one whose target has no names.
         uint? s_Target = m_Source.GetMaterialName(p_Source, m_SourceParse) is { } s_Name && m_TargetByName.TryGetValue(s_Name, out var s_Named)
             ? s_Named
-            : Keyword(p_Source) is { } s_Material && m_TargetByName.TryGetValue(s_Material, out var s_ByKeyword) ? s_ByKeyword : null;
+            : Keyword(p_Source) is { } s_Material && m_TargetByName.TryGetValue(s_Material, out var s_ByKeyword) ? s_ByKeyword : m_Alike.TryGetValue(p_Source, out var s_Alike) ? s_Alike : null;
         if (s_Target == null)
             Unnamed.Add(p_Source);
 

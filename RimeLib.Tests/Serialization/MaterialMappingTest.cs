@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using RimeLib.Frostbite;
 using RimeLib.Serialization;
 using RimeLib.Serialization.Conversion;
@@ -66,6 +67,30 @@ public class MaterialMappingTest
             new Named("Default", "Armor", "Brick", "Concrete"), _ => null, [], new PropertyRules { Same = new Dictionary<uint, uint> { [71] = 72 } });
         Assert.Equal(0x48030000u, Map(c_Wall));
         Assert.Equal([72u], s_Mapping.PropertyMaterials);
+    }
+
+    [Fact]
+    public void FindsAMaterialWithoutNamesByWhatItPlays()
+    {
+        // Two metals that play almost the same: the first of one game is the first of the other.
+        var s_Match = MaterialMapping.Alike(
+            new Dictionary<uint, List<string>> { [2] = ["wood", "splinter"], [3] = ["metal", "spark", "hit", "thin"], [4] = ["metal", "spark", "hit"], [5] = [] },
+            new Dictionary<uint, HashSet<string>> { [2] = ["wood"], [4] = ["metal", "spark", "hit"], [5] = ["metal", "spark", "hit", "dent"] });
+
+        Assert.Equal([(2u, 2u), (3u, 4u), (4u, 5u)], s_Match.OrderBy(p_M => p_M.Key).Select(p_M => (p_M.Key, p_M.Value)));
+    }
+
+    [Fact]
+    public void ExtendsTheGridsOfAnEngineWithoutNames()
+    {
+        var s_Rules = new Bf4Rules();
+        s_Rules.UseGame(typeof(Venice.DataContainer).Assembly);
+        var s_Grid = Grid([0, 1, 2, 0], 3);
+        s_Rules.AddMaterial(s_Grid, 3, 2);
+        s_Rules.SetRelation(s_Grid, 1, 3, Damage(4));
+
+        Assert.Equal(Damage(4), s_Rules.GetRelation(s_Grid, 1, 3));
+        Assert.Null(s_Rules.GetRelation(s_Grid, 1, 2).Damage);
     }
 
     [Fact]

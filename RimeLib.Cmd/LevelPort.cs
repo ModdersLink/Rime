@@ -32,6 +32,9 @@ namespace RimeLib.Cmd
         public int SourceGame { get; set; } = 1;
         public int TargetGame { get; set; } = 2;
 
+        /// <summary>The engine of the game the superbundle is for.</summary>
+        public EngineType TargetEngine { get; set; } = EngineType.Frostbite2_0;
+
         /// <summary>The flags to raise by metres (build_game_mode).</summary>
         public string? Raise { get; set; }
 
@@ -170,7 +173,7 @@ namespace RimeLib.Cmd
             ReferenceExistingPartitionCommand Own(string p_Partition) => new() { Name = p_Partition, Id = TargetGame };
             SetReferenceCommand Refers(string p_Field, string p_To, string? p_Instance = null) => new() { Partition = s_Level, Field = p_Field, Target = p_To, Id = TargetGame, Instance = p_Instance };
 
-            yield return new BuildSbCommand { Name = s_Main, Engine = EngineType.Frostbite2_0, OutputPath = new DirectoryInfo(p_Output) };
+            yield return new BuildSbCommand { Name = s_Main, Engine = TargetEngine, OutputPath = new DirectoryInfo(p_Output), Target = TargetGame };
             yield return new TranslateShadersCommand();
             yield return new SetLiveRadiosityCommand();
             if (Skip.Count > 0)

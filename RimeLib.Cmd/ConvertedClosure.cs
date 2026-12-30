@@ -122,9 +122,10 @@ namespace RimeLib.Cmd
                 return null;
             }
 
-            if (s_Mounter.GetEngineType() == s_SbBuildingContext.EngineType)
+            if (s_SbBuildingContext.Target is var (_, s_Target) ? s_Mounter.GetGameTypes() == s_Target.GetGameTypes() && s_Mounter.GetEngineType() == s_Target.GetEngineType()
+                    : s_Mounter.GetEngineType() == s_SbBuildingContext.EngineType)
             {
-                p_Log.WriteLine($"The game mounted as {p_Id} is of the bundle's own engine; reference_existing_partition adds its content as it is.");
+                p_Log.WriteLine($"The game mounted as {p_Id} is the bundle's own; reference_existing_partition adds its content as it is.");
                 return null;
             }
 
@@ -976,6 +977,14 @@ namespace RimeLib.Cmd
             }
         }
 
+        /// <summary>The folder of the level a partition is of, wherever the game keeps its levels; none for one of no level.</summary>
+        internal static string? LevelFolder(string p_Partition)
+        {
+            var s_Parts = p_Partition.Split('/');
+            var s_Levels = Array.FindIndex(s_Parts, p_P => p_P.Equals("levels", StringComparison.OrdinalIgnoreCase));
+            return s_Levels >= 0 && s_Parts.Length > s_Levels + 3 ? string.Join('/', s_Parts.Take(s_Levels + 3)) + '/' : null;
+        }
+
         /// <summary>
         /// The mapping of the source's materials to the target's, made once per superbundle from the
         /// grid of the level the closure is in and the target game mounted beside the source; none
@@ -983,11 +992,12 @@ namespace RimeLib.Cmd
         /// </summary>
         private MaterialMapping? Materials(ConversionRules p_Rules, IEnumerable<string> p_Roots, TextWriter p_Log)
         {
-            if (m_Sb.ConvertedMaterials != null || p_Rules.MaterialKeywords.Count == 0)
+            if (m_Sb.ConvertedMaterials != null || !EngineInterfaceRegistry.IsSupported<IMaterialGridRules>(m_Mounter.GetEngineType())
+                || !EngineInterfaceRegistry.IsSupported<IMaterialGridRules>(m_Sb.EngineType))
                 return m_Sb.ConvertedMaterials;
 
             var s_TargetMounter = m_Target;
-            var s_Level = p_Roots.Select(p_R => p_R.Split('/')).Where(p_P => p_P.Length > 3).Select(p_P => string.Join('/', p_P.Take(3)) + '/').FirstOrDefault();
+            var s_Level = p_Roots.Select(LevelFolder).FirstOrDefault(p_F => p_F != null);
             var s_GridName = s_Level == null ? null : m_Mounter.GetPartitions().Keys
                 .FirstOrDefault(p_N => p_N.StartsWith(s_Level, StringComparison.OrdinalIgnoreCase) && p_N.Contains("materialgrid", StringComparison.OrdinalIgnoreCase));
             if (s_TargetMounter == null || s_GridName == null || !m_Mounter.TryGetPartition(s_GridName, out var s_Grid))
@@ -1002,11 +1012,13 @@ namespace RimeLib.Cmd
 
             var (s_SourceRules, s_TargetRules) = (m_Mounter.Create<IMaterialGridRules>(), s_TargetMounter.Create<IMaterialGridRules>());
             var s_SourceGrid = m_Reader.FromPartitionObject(s_GridName, s_Grid.FirstVariant);
-            var s_Properties = PropertyMatching.Between(s_SourceRules, ContentOf(m_Mounter), s_SourceGrid, s_TargetRules, ContentOf(s_TargetMounter));
+            var s_TargetGrids = PropertyMatching.Grids(ContentOf(s_TargetMounter));
+            var s_Properties = PropertyMatching.Between(s_SourceRules, ContentOf(m_Mounter), s_SourceGrid, s_TargetRules, ContentOf(s_TargetMounter), s_TargetGrids);
             m_Sb.ConvertedMaterials = new MaterialMapping(
                 s_SourceRules, Source, s_SourceGrid,
                 p_Guid => m_Mounter.TryGetPartitionByGuid(p_Guid, out var s_Name, out _) ? s_Name : null,
-                s_TargetRules, Target, p_Rules.MaterialKeywords, s_Properties);
+                s_TargetRules, Target, p_Rules.MaterialKeywords, s_Properties,
+                s_TargetGrids, p_Guid => s_TargetMounter.TryGetPartitionByGuid(p_Guid, out var s_Named, out _) ? s_Named : null);
             p_Log.WriteLine($"Damage: {s_Properties.Weapons.Count} properties of weapons matched, {s_Properties.Same.Count} of objects are the target's, {s_Properties.Carried.Count} can be carried over.");
             p_Log.WriteLine($"Materials mapped from {s_GridName} by its rows' assets.");
             return m_Sb.ConvertedMaterials;
