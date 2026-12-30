@@ -8,7 +8,7 @@ using RimeLib.Utils;
 namespace RimeLib.Frostbite;
 
 /// <summary>
-/// A game Rime has the types of, as its json in External/GameTypes describes it. TypeGenerator writes one for each game to
+/// A game Rime can have the types of, as its json in External/GameTypes describes it. TypeGenerator writes one for each game to
 /// RimeLib.Serialization.Types, so that a game is known without loading its types.
 /// </summary>
 [AttributeUsage(AttributeTargets.Assembly, AllowMultiple = true)]
@@ -35,6 +35,12 @@ public sealed class GameInfo(string p_Name, string p_Title, EngineType p_Engine,
 
     /// <summary>The build the game's types are from.</summary>
     public GameBuild Build => new(Version, BuildDate);
+
+    /// <summary>Whether the game's types are in this copy of Rime, which can have been built without them.</summary>
+    public bool HasTypes => AssemblyUtils.TryLoadBindingAssembly(Name, out _);
+
+    /// <summary>What to tell the user where <see cref="HasTypes"/> is false.</summary>
+    public string MissingTypes => $"This is {Title}, but its types (RimeLib.Serialization.{Name}.dll) are not in this copy of Rime.";
 
     /// <summary>The game with this codename or title, in any case.</summary>
     public static GameInfo? Find(string p_Name) =>

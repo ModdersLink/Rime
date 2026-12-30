@@ -1,5 +1,6 @@
 ﻿using System;
 using System.IO;
+using System.Linq;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
 using RimeLib.Content.Mounting;
@@ -35,6 +36,12 @@ namespace RimeLib.Cmd.Commands.Base
 
             if (!TryResolve(p_Writer, out var s_Engine, out var s_Game))
                 return false;
+
+            if (s_Game is { HasTypes: false })
+            {
+                p_Writer.WriteLine(s_Game.MissingTypes);
+                return false;
+            }
 
             // Load the required support assemblies.
             if (!AssemblyUtils.LoadEngine(s_Engine))
@@ -93,7 +100,7 @@ namespace RimeLib.Cmd.Commands.Base
             }
 
             p_Writer.WriteLine(Game == null ? "No known game executable is in this folder, so name the game." : $"There is no game or engine '{Game}'.");
-            p_Writer.WriteLine($"Games: {string.Join(", ", GameInfo.All)}.");
+            p_Writer.WriteLine($"Games: {string.Join(", ", GameInfo.All.Where(p_G => p_G.HasTypes))}.");
             return false;
         }
     }
