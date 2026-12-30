@@ -5,7 +5,7 @@ on:
     branches: [ master, development ]
 
 env:
-  DOTNET_VERSION: '8.0' # The .NET SDK version to use
+  DOTNET_VERSION: '11.0.x' # The .NET SDK version to use
 
 jobs:
   build:
@@ -24,6 +24,7 @@ jobs:
         dotnet publish .\Utils\RimeREPL\RimeREPL.csproj -c Release -o ./dist -r win-x64 --self-contained true /p:UseAppHost=true
         dotnet publish .\RimeLib.Content.Frostbite2_0\RimeLib.Content.Frostbite2_0.csproj -c Release -o ./dist -r win-x64 --self-contained true /p:UseAppHost=true
         dotnet publish .\RimeLib.Serialization.Frostbite2_0\RimeLib.Serialization.Frostbite2_0.csproj -c Release -o ./dist -r win-x64 --self-contained true /p:UseAppHost=true
+        dotnet publish .\RimeLib.Serialization.Frostbite2_0\Games\Venice\RimeLib.Serialization.Venice.csproj -c Release -o ./dist -r win-x64 --self-contained true /p:UseAppHost=true
         dotnet publish .\RimeLib.Texture.Frostbite2_0\RimeLib.Texture.Frostbite2_0.csproj -c Release -o ./dist -r win-x64 --self-contained true /p:UseAppHost=true
         dotnet publish .\RimeLib.Shader.Frostbite2_0\RimeLib.Shader.Frostbite2_0.csproj -c Release -o ./dist -r win-x64 --self-contained true /p:UseAppHost=true
         dotnet publish .\RimeLib.Havok.Frostbite2_0\RimeLib.Havok.Frostbite2_0.csproj -c Release -o ./dist -r win-x64 --self-contained true /p:UseAppHost=true
