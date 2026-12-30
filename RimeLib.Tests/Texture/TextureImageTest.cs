@@ -62,6 +62,22 @@ namespace RimeLib.Tests.Texture
             Assert.Equal(s_Tight, s_Image.RealignRows(s_Padded, 4, 1));
         }
 
+        /// <summary>Hardline's header has eight bytes more than Battlefield 4's, which are kept.</summary>
+        [Theory]
+        [InlineData(128)]
+        [InlineData(136)]
+        public void AHeaderKeepsItsSize(int p_Size)
+        {
+            var s_Codec = EngineInterfaceRegistry.Create<ITextureCodec>(RimeLib.Frostbite.EngineType.Frostbite2013_2);
+            var s_Header = new byte[p_Size];
+            s_Codec.Encode(Image(TexturePixelFormat.Dxt1, 64, 64, 3), "a/texture").Header.CopyTo(s_Header, 0);
+            if (p_Size > 128)
+                s_Header[134] = 1;
+
+            Assert.Equal(s_Header, s_Codec.Encode(s_Codec.Decode("a/texture", s_Header, []), "a/texture", s_Header).Header);
+            Assert.Throws<System.IO.InvalidDataException>(() => { s_Codec.Decode("a/texture", s_Header[..^1], []); });
+        }
+
         [Fact]
         public void AlignedDataIsNotCopied()
         {

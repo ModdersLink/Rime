@@ -63,8 +63,6 @@ public class TextureCodec : TextureHeaderCodec
 
     private static readonly Dictionary<TexturePixelFormat, TextureFormat> s_ToEngine = s_ToImage.ToDictionary(p_E => p_E.Value, p_E => p_E.Key);
 
-    private const int c_HeaderSize = 128;
-
     public override EngineType[] GetSupportedEngines() => [EngineType.Frostbite2013_2];
 
     public override IReadOnlyCollection<TexturePixelFormat> Formats => s_ToEngine.Keys;
@@ -73,8 +71,8 @@ public class TextureCodec : TextureHeaderCodec
 
     private static DxTexture Read(byte[] p_Header)
     {
-        if (p_Header.Length != c_HeaderSize)
-            throw new InvalidDataException($"A texture header is {c_HeaderSize} bytes, not {p_Header.Length}.");
+        if (p_Header.Length is not (DxTexture.Size or DxTexture.HardlineSize))
+            throw new InvalidDataException($"A texture header is {DxTexture.Size} bytes or Hardline's {DxTexture.HardlineSize}, not {p_Header.Length}.");
 
         var s_Header = new DxTexture();
         s_Header.Deserialize(p_Header);
@@ -96,9 +94,11 @@ public class TextureCodec : TextureHeaderCodec
 
     protected override byte[] WriteHeader(Fields p_Fields, byte[]? p_Template)
     {
+        var s_Template = p_Template != null ? Read(p_Template) : null;
         var s_Header = new DxTexture
         {
-            MipOffsets = p_Template != null ? Read(p_Template).MipOffsets : new uint[2],
+            MipOffsets = s_Template?.MipOffsets ?? new uint[2],
+            HardlineFlags = s_Template?.HardlineFlags,
             Type = (TextureType)p_Fields.Kind,
             Format = s_ToEngine[p_Fields.Format],
             Flags = (TextureFlags)checked((ushort)p_Fields.Flags),

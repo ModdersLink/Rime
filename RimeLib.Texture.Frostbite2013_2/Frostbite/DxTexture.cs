@@ -28,6 +28,9 @@ public class DxTexture : IFbSerializable, ITexture
     public uint ResourceNameHash { get; set; }
     public string TextureGroup { get; set; } = "Default";
 
+    /// <summary>What Hardline's header ends in, bits of a meaning not known; null in the other games', which have none.</summary>
+    public ulong? HardlineFlags { get; set; }
+
     public DxTexture()
     {
 
@@ -73,6 +76,9 @@ public class DxTexture : IFbSerializable, ITexture
 
         if (s_TextureGroupData.Length < 16)
             p_Writer.WriteNullBytes(16 - (uint)s_TextureGroupData.Length);
+
+        if (HardlineFlags is { } s_Flags)
+            p_Writer.Write(s_Flags);
 
         p_Writer.Endianness = s_PrevEndianness;
         
@@ -133,5 +139,9 @@ public class DxTexture : IFbSerializable, ITexture
     {
         using var s_Reader = new RimeReader(new MemoryStream(p_Data));
         Deserialize(s_Reader);
+        HardlineFlags = p_Data.Length == HardlineSize ? System.BitConverter.ToUInt64(p_Data, Size) : null;
     }
+
+    public const int Size = 128;
+    public const int HardlineSize = Size + sizeof(ulong);
 }
