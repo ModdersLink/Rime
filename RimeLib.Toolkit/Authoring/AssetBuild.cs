@@ -540,7 +540,7 @@ public static partial class AssetBuild
         p_Report.Dependencies.AddRange([p_LodGroup.Source, ..p_Materials.Bindings.Where(p_B => !p_B.Private).Select(p_B => p_B.Surface), ..p_Materials.Kept]);
 
         var (s_File, s_Warnings) = WriteVerified(p_Mounter, s_Bundle, s_BundleName, p_Output, p_Path =>
-            p_Partitions.Verify(p_Path, s_Bundle, p_Report.Physics, p_Report.RigPhysics, p_Report.Animation,
+            p_Partitions.Verify(p_Mounter, p_Path, s_Bundle, p_Report.Physics, p_Report.RigPhysics, p_Report.Animation,
                 p_Materials.Bindings.Where(p_B => p_B.Texture != null).Select(p_B => p_B.Texture!).ToList(),
                 [..p_Materials.Bindings.Select(p_B => p_B.Surface), ..p_Materials.Kept]));
         p_Report.Warnings.AddRange(s_Warnings);
@@ -568,12 +568,13 @@ public static partial class AssetBuild
     /// </summary>
     static (string File, IReadOnlyList<string> Warnings) WriteVerified(IEngineMounter p_Mounter, BundleBuilder p_Bundle, string p_Name, string p_Output,
         Action<string> p_Verify) =>
-        WriteVerified(SuperbundleBuilder.Create(p_Mounter.GetEngineType(), p_Name).WithBundle(p_Bundle.Build()), p_Name, p_Output, p_Verify);
+        WriteVerified(SuperbundleBuilder.Create(p_Mounter.GetEngineType(), p_Name).WithBundle(p_Bundle.Build()), p_Mounter, p_Name, p_Output, p_Verify);
 
-    static (string File, IReadOnlyList<string> Warnings) WriteVerified(SuperbundleBuilder p_Superbundle, string p_Name, string p_Output, Action<string> p_Verify)
+    static (string File, IReadOnlyList<string> Warnings) WriteVerified(SuperbundleBuilder p_Superbundle, IEngineMounter p_Mounter, string p_Name, string p_Output,
+        Action<string> p_Verify)
     {
         var s_File = "sb/Win32/" + p_Name["win32/".Length..];
-        var s_Warnings = SuperbundleOutput.Write(p_Superbundle, p_Output, s_File);
+        var s_Warnings = SuperbundleOutput.Write(p_Superbundle, p_Output, s_File, p_Mounter);
         var s_Path = Path.Join(p_Output, s_File);
         try
         {

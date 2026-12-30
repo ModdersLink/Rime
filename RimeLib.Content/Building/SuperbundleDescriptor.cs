@@ -32,7 +32,7 @@ namespace RimeLib.Content.Building
 
         public Dictionary<string, BundleDescriptor> Bundles { get; }
 
-        public bool Cas { get; }
+        public bool Cas { get; set; }
 
         internal SuperbundleDescriptor(string p_SbName, bool p_Cas = false)
         {

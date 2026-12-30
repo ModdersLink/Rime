@@ -444,7 +444,7 @@ DDS import discards the sRGB bit on sRGB DXGI variants and rejects unknown FourC
 
 ## Shaders
 
-Choose the representation by the change you need to make. Inspect solutions through the render path entries. Keep the template database for surface edits. To compare a database with its original bytes, use `RoundTrip`. A normal build can replace pixel programs and change their identifiers.
+Choose the representation by the change you need to make. Inspect solutions through the render path entries. Keep the template database for surface edits. To compare a database with its original bytes, use `RoundTrip`. A build that does not refer to the game replaces pixel programs and changes their identifiers.
 
 FB2 uses shader database version 182 and 2013.2 uses version 194. Both use Direct3D bytecode (DXBC). There is no `RimeLib.Shader.Frostbite2014_4` project or 2014.4 shader reader or writer.
 
@@ -456,7 +456,7 @@ FB2 uses shader database version 182 and 2013.2 uses version 194. Both use Direc
 
 **Native data**. The record classes hold every decoded field. `ExternalValueConstant.Reserved` is kept. The state's last 5 bytes (FB2) or 3 bytes (2013.2) and the solution's state pointer area are skipped on read and written as zero [ShaderSolutionState.cs](../RimeLib.Shader.Frostbite2_0/Frostbite/Solutions/ShaderSolutionState.cs). 2013.2 keeps `PackedState` and `PackedFlags` whole.
 
-**Conversion limits**. Every write through `ShaderDatabaseBuilder.Build`, `SurfaceCodec` or the converter runs `PixelRegeneration.Run`. It skips empty programs and programs marked as compiled in this build. For each replacement it sets a GUID from the first 16 bytes of the SHA-256 hash of the new bytecode and recomputes the instruction count, so original GUIDs and game bytecode are lost [PixelRegeneration.cs](../RimeLib.Shader.Frostbite2_0/PixelRegeneration.cs). `RoundTrip` does not regenerate. The programs of a reticle come from Rime's own HLSL and need no regeneration.
+**Conversion limits**. A database in a superbundle that refers to the game keeps the pixel programs of the game, because they stay in the files of the game ([pieces](formats/Frostbite2_0/bundles.md#resources-that-are-put-together-from-pieces)). For other superbundles and for `generate_surface`, `ShaderDatabaseBuilder.ReplacePrograms` runs `PixelRegeneration.Run`. The converter always runs it. It skips empty programs and programs that Rime compiled. For each replacement it sets a GUID from the first 16 bytes of the SHA-256 hash of the new bytecode and recomputes the instruction count, so original GUIDs and game bytecode are lost [PixelRegeneration.cs](../RimeLib.Shader.Frostbite2_0/PixelRegeneration.cs). `RoundTrip` does not regenerate. The programs of a reticle come from Rime's own HLSL and need no regeneration.
 
 ### Render paths and mesh solution checks
 
@@ -868,7 +868,7 @@ Keep the project directory and the patch archive separate. For example, a projec
 
 The Blender JSON document contains `Id`, `Name`, `Parts`, `Materials`, `Target`, `Colliders`, `Bones`, `Clips`, `Animation` and the derived fields `Connections` and `Fixed`. Each `AssetMaterial` has an `Id`, `Name`, `Color`, `Texture` (PNG data URI) and `Expression` of type `MaterialExpression`. An `AssetTarget` specifies `Level`, `Mode`, `Bundles`, `Overrides` and `Superbundles`.
 
-**Engine support**. On FB2, `AssetBuild.Asset` writes MeshSet, physics, animation bank, ragdoll, textures, shader database and model partitions into a non-CAS superbundle `win32/rime_<guid>`, then reads it back and verifies it ([AssetBuild.cs](../RimeLib.Toolkit/Authoring/AssetBuild.cs), [AssetPartitions.cs](../RimeLib.Toolkit.Frostbite2_0/Authoring/AssetPartitions.cs)). On 2013.2 and 2014.4, the build fails with “This engine has no asset writer”.
+**Engine support**. On FB2, `AssetBuild.Asset` writes MeshSet, physics, animation bank, ragdoll, textures, shader database and model partitions into a CAS superbundle `win32/rime_<guid>`, then reads it back and verifies it ([AssetBuild.cs](../RimeLib.Toolkit/Authoring/AssetBuild.cs), [AssetPartitions.cs](../RimeLib.Toolkit.Frostbite2_0/Authoring/AssetPartitions.cs)). On 2013.2 and 2014.4, the build fails with “This engine has no asset writer”.
 
 **Native data**. Unknown fields in parts, materials, expressions, colliders, ragdolls, bones, clips and animation graphs become `Unsupported` paths such as `animation/states/<id>/x`. Only paths survive. Extra root fields are ignored. `build_asset` rejects all recorded paths and `build_shaders` checks `materials/`. MapEditor editor state merges in through `AssetEditor.Apply`. Output is a [`BuildReport`](../RimeLib.Toolkit/Authoring/BuildReport.cs).
 
@@ -881,7 +881,7 @@ The Blender JSON document contains `Id`, `Name`, `Parts`, `Materials`, `Target`,
 - `World` uses `LevelWorldRequest.Placements`. Each `LevelPlacement` carries an `Id`, a `LevelBlueprint` (Partition, Instance, Type), a `Transform` of 12 doubles and `Excluded`. `World.Mode` uses `LevelModeRequest` for what refers to content of a game mode: its own `Placements`, the names of `Partitions` and the indices of `Bundles`. It goes into the bundle `<superbundle>_mode`.
 - `Terrain` uses `TerrainRequest` with Level, StreamingTree, Folder and `Edits.Strokes`. Each `TerrainStrokeRequest` specifies Id, Op, Dabs, Layer, Material and Source for a stored heightmap.
 
-**Engine support**. Rime writes non-CAS bundles. FB2 and 2013.2 accept JSON partitions. Only FB2 writes a world partition (`WorldPartData` of placed objects) ([LevelWorld.cs](../RimeLib.Toolkit.Frostbite2_0/Authoring/LevelWorld.cs)). Only FB2 writes the terrain streaming tree and chunks ([TerrainWriter.cs](../RimeLib.Terrain.Frostbite2_0/TerrainWriter.cs)).
+**Engine support**. Rime writes CAS bundles on FB2 and non-CAS bundles on 2013.2. Both accept JSON partitions. Only FB2 writes a world partition (`WorldPartData` of placed objects) ([LevelWorld.cs](../RimeLib.Toolkit.Frostbite2_0/Authoring/LevelWorld.cs)). Only FB2 writes the terrain streaming tree and chunks ([TerrainWriter.cs](../RimeLib.Terrain.Frostbite2_0/TerrainWriter.cs)).
 
 **Native data**. The stock terrain tree is decoded, strokes apply, and the whole tree is encoded again in `<superbundle>_terrain`. Placement identifiers come back in `LevelWorldReport`, those of the game mode in its `Mode`.
 

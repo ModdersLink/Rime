@@ -22,7 +22,7 @@ public static class GroundPicture
         {
             var s_Texture = EngineInterfaceRegistry.Create<IAssetPartitions>(p_Mounter.GetEngineType()).GroundTexture(p_Request.Id, p_Request.Name, s_File);
             var s_Bundle = BundleBuilder.Create(p_Superbundle).WithPartition(s_Texture.Partition).WithResource(s_Texture.Resource).WithChunk(s_Texture.Chunk);
-            SuperbundleOutput.Write(SuperbundleBuilder.Create(p_Mounter.GetEngineType(), p_Superbundle).WithBundle(s_Bundle.Build()), p_Output, p_Superbundle);
+            SuperbundleOutput.Write(SuperbundleBuilder.Create(p_Mounter.GetEngineType(), p_Superbundle).WithBundle(s_Bundle.Build()), p_Output, p_Superbundle, p_Mounter);
         }
         catch (InvalidDataException s_Error)
         {

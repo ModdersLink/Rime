@@ -367,7 +367,7 @@ namespace RimeLib.Cmd.Contexts
         /// For a cas superbundle: embed every payload instead of ref'ing catalogued ones. The output
         /// is as large as a noncas build, so it is a diagnostic, not a shipping mode: it separates
         /// "the cas manifest format is wrong" from "the sha1 refs do not resolve" when a cas build
-        /// will not load.
+        /// will not load. The output has pixel programs of the game.
         /// </param>
         internal void Build(TextWriter p_Writer, bool p_NoCasRefs = false)
         {
@@ -375,10 +375,9 @@ namespace RimeLib.Cmd.Contexts
             {
                 p_Writer.WriteLine("Embedding every payload, emitting no refs.");
             }
-            // A cas build gets a catalog membership probe, so a noncas source can ship as a bare sha1 ref whenever
-            // the player's own catalog already holds the identical stored frame.
-            var s_Catalog = p_NoCasRefs ? null : Target?.Game;
-            foreach (var s_Warning in RimeLib.Toolkit.Building.SuperbundleOutput.Write(m_Builder, m_OutPath, m_SbName, s_Catalog))
+            // A cas build refers to the data of the game.
+            var s_Game = Cas() && !p_NoCasRefs ? Target?.Game : null;
+            foreach (var s_Warning in RimeLib.Toolkit.Building.SuperbundleOutput.Write(m_Builder, m_OutPath, m_SbName, s_Game))
                 p_Writer.WriteLine($"Warning: {s_Warning}");
         }
 
@@ -386,5 +385,8 @@ namespace RimeLib.Cmd.Contexts
         {
             return m_Builder.Cas();
         }
+
+        /// <summary>Whether data of the game can stay in the game.</summary>
+        internal bool RefersToGame => Cas() && Target?.Game is ICatalogProbe;
     }
 }

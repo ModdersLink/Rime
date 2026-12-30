@@ -14,7 +14,7 @@
 - `partitions`, `bundles`, `images`: as for `build_level_bundle`. The pictures are in the bundle `Win32/Chunks/<level>_menu`.
 - `assets`: partition guids that the scripts of the level need. Their content comes into the level's bundle and gets network ids, so a mod can also spawn a vehicle from them.
 
-A member that the command does not know is refused. The report `create_level.json` is beside the request, as the output folder is the `sb` folder of a mod. It names two superbundles, and the mod mounts both: `Win32/Levels/<level>/<level>` and `Win32/Chunks/<level>` with the streamed ground. The engine looks for chunks that it streams in the lists of the superbundles, and the list of a CAS superbundle can only name chunks of the game.
+A member that the command does not know is refused. The report `create_level.json` is beside the request, as the output folder is the `sb` folder of a mod. It names two superbundles, and the mod mounts both: `Win32/Levels/<level>/<level>` and `Win32/Chunks/<level>` with the streamed ground. The engine looks for chunks that it streams in the lists of the superbundles.
 
 ## Where the content comes from
 

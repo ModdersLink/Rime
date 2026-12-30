@@ -170,7 +170,7 @@ public interface IAssetPartitions : IEngineInterface
     /// its resource, every import a partition of the bundle or a dependency, and every texture header and its chunk are
     /// in the bundle. Each resource was checked by its writer. Throws when anything differs.
     /// </summary>
-    void Verify(string p_Path, BundleBuilder p_Expected, PhysicsSummary? p_Physics, RigPhysicsSummary? p_Rig,
+    void Verify(IEngineMounter p_Mounter, string p_Path, BundleBuilder p_Expected, PhysicsSummary? p_Physics, RigPhysicsSummary? p_Rig,
         AnimationSummary? p_Animation, IReadOnlyList<TextureSummary> p_Textures, IReadOnlyList<ReportDependency> p_References);
 
     /// <summary>
@@ -178,5 +178,5 @@ public interface IAssetPartitions : IEngineInterface
     /// the written superbundle goes into p_Target. Its other bundles stay bundles of their own. Throws when an entry with the
     /// same name and other content is already there.
     /// </summary>
-    void CopyBundles(string p_Path, BundleBuilder p_Target, SuperbundleBuilder p_Superbundle);
+    void CopyBundles(IEngineMounter p_Mounter, string p_Path, BundleBuilder p_Target, SuperbundleBuilder p_Superbundle);
 }

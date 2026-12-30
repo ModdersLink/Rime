@@ -73,7 +73,7 @@ public static class WaterBuild
                 s_Bundle.WithPartition(s_Data.Partition).WithResource(s_Data.Resource).WithChunk(s_Data.Chunk);
             }
 
-            SuperbundleOutput.Write(SuperbundleBuilder.Create(s_Engine, p_Superbundle).WithBundle(s_Bundle.Build()), p_Output, p_Superbundle);
+            SuperbundleOutput.Write(SuperbundleBuilder.Create(s_Engine, p_Superbundle).WithBundle(s_Bundle.Build()), p_Output, p_Superbundle, p_Mounter);
             return;
         }
 
@@ -122,7 +122,7 @@ public static class WaterBuild
             s_Bundle.WithResource(new ResourceData(s_Partitions.MeshName(p_Name), ResourceType.MeshSet, s_Mesh.Data, s_Mesh.Meta));
         }
 
-        SuperbundleOutput.Write(SuperbundleBuilder.Create(s_Engine, p_Superbundle).WithBundle(s_Bundle.Build()), p_Output, p_Superbundle);
+        SuperbundleOutput.Write(SuperbundleBuilder.Create(s_Engine, p_Superbundle).WithBundle(s_Bundle.Build()), p_Output, p_Superbundle, p_Mounter);
     }
 
     static string LookName(string p_Look) => "water/looks/" + p_Look.ToLowerInvariant();

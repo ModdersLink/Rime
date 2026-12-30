@@ -188,7 +188,7 @@ public static partial class NewLevel
         var s_Border = BorderPicture.Create(EngineInterfaceRegistry.Create<IAssetPartitions>(s_Engine), new BorderRequest(
             AssetIds.For(s_Id, "border"), s_Parts.Folder + "/Border", LevelModeSetup.Border(p_Request.Width, p_Request.Length), [0, 0], s_Parts.MinimapSize));
         BorderPicture.Add(s_Main, s_ChunkSb, s_Border);
-        s_Warnings.AddRange(SuperbundleOutput.Write(s_ChunkSb, p_Output, s_ChunkSuperbundle));
+        s_Warnings.AddRange(SuperbundleOutput.Write(s_ChunkSb, p_Output, s_ChunkSuperbundle, p_Mounter));
         s_Sb.WithBundle(s_Main.Build());
 
         var s_Prefabs = new Dictionary<string, IReadOnlyList<string>>();
@@ -203,7 +203,7 @@ public static partial class NewLevel
             s_Prefabs[s_Mode.Bundle] = s_Built.Prefabs;
         }
 
-        s_Warnings.AddRange(SuperbundleOutput.Write(s_Sb, p_Folder, s_Superbundle));
+        s_Warnings.AddRange(SuperbundleOutput.Write(s_Sb, p_Folder, s_Superbundle, p_Mounter));
 
         var s_Terrain = s_Parts.Terrain.ToLowerInvariant();
         return (new NewLevelReport
@@ -241,7 +241,7 @@ public static partial class NewLevel
 
     /// <remarks>
     /// The engine looks for the chunks that it streams while the level runs in the lists of the superbundles, not in the
-    /// bundles. The list of a CAS superbundle can only name chunks of the game, so these need a superbundle that is not CAS.
+    /// bundles.
     /// </remarks>
     static void AddTerrain(BundleBuilder p_Bundle, SuperbundleBuilder p_Chunks, IEngineMounter p_Mounter, INewLevel p_New, NewLevelParts p_Parts, int p_Spacing, NewLevelRequest p_Request,
         TextWriter p_Log)

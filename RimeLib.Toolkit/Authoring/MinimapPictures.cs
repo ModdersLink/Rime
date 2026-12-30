@@ -81,7 +81,7 @@ public static class MinimapPictures
 
         var s_Bundle = BundleBuilder.Create(p_Superbundle);
         var s_Pictures = Add(s_Bundle, p_Mounter.GetEngineType(), p_Request.Id, p_Request.Name, s_Photo, s_Houses, s_Roads);
-        SuperbundleOutput.Write(SuperbundleBuilder.Create(p_Mounter.GetEngineType(), p_Superbundle).WithBundle(s_Bundle.Build()), p_Output, p_Superbundle);
+        SuperbundleOutput.Write(SuperbundleBuilder.Create(p_Mounter.GetEngineType(), p_Superbundle).WithBundle(s_Bundle.Build()), p_Output, p_Superbundle, p_Mounter);
 
         return new MinimapReport([$"{p_Superbundle}.toc", $"{p_Superbundle}.sb"], s_Pictures.Photo, s_Pictures.Houses, s_Pictures.Roads,
             Convert.ToBase64String(Png.Encode(Preview(s_Photo, s_Houses, s_Roads), c_PreviewSize, c_PreviewSize, 1)));

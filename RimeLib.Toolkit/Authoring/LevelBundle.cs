@@ -138,7 +138,7 @@ public static class LevelBundle
         if (s_Terrain != null)
             s_Report = BuildTerrain(s_Sb, p_Mounter, p_Request.Superbundle, s_Terrain, s_Report);
 
-        return s_Report with { Warnings = [..s_Report.Warnings, ..SuperbundleOutput.Write(s_Sb, p_Output, p_Request.Superbundle)] };
+        return s_Report with { Warnings = [..s_Report.Warnings, ..SuperbundleOutput.Write(s_Sb, p_Output, p_Request.Superbundle, p_Mounter)] };
     }
 
     /// <summary>The partition of the placed objects of one bundle.</summary>
@@ -166,7 +166,7 @@ public static class LevelBundle
 
         var s_Partitions = EngineInterfaceRegistry.Create<IAssetPartitions>(p_Mounter.GetEngineType());
         foreach (var s_Path in p_Files)
-            s_Partitions.CopyBundles(Path.ChangeExtension(s_Path, null), p_Bundle, p_Sb);
+            s_Partitions.CopyBundles(p_Mounter, Path.ChangeExtension(s_Path, null), p_Bundle, p_Sb);
 
         s_Partitions.ShareTextures(p_Bundle, p_Superbundle);
     }

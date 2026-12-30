@@ -20,7 +20,7 @@ namespace RimeLib.Shader.Frostbite2_0;
 /// Builds private surfaces from a template surface of the target: each state of the template that the requested
 /// declarations draw with is copied. In each color pass pixel program the surface's expression, times its color
 /// parameter, takes the place of the color the template samples from its diffuse texture, and the template's other
-/// material textures read a fixed texel. Every pixel program is then regenerated (<see cref="Encode(ShaderDatabaseContainer, IReadOnlyList{SurfaceModel})"/>).
+/// material textures read a fixed texel.
 /// </summary>
 public partial class SurfaceCodec
 {
@@ -129,7 +129,7 @@ public partial class SurfaceCodec
         var s_Report = new SurfaceTemplate("solutions", s_TemplateName, s_Template.Name, s_Template.Bundle,
             $"{s_Reason}; its vertex programs, depth pass and color pass draw the private surfaces in every state the declarations draw with. " +
             $"Its color pixel programs gave {s_Lowered.Count} programs with each surface's expression in place of their {c_DiffuseParameter} color, " +
-            $"and every pixel program was regenerated with {HlslCompiler.Version}." +
+            $"compiled with {HlslCompiler.Version}." +
             string.Concat(Capacities(s_Template.Container, s_TemplateKey, s_Declarations).Select(p_C => " " + p_C)));
         return new SurfaceDatabase(s_Data!, [s_Report], []);
     }

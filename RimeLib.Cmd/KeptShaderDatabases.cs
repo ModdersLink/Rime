@@ -39,9 +39,11 @@ namespace RimeLib.Cmd
             });
         }
 
-        /// <summary><see cref="IShaderDatabaseBuilder.Build"/>.</summary>
+        /// <summary>
+        /// <see cref="IShaderDatabaseBuilder.Build"/>. A superbundle that does not refer to the game gets no pixel program of it.
+        /// </summary>
         public static byte[] Build(IShaderDatabaseBuilder p_Builder, IReadOnlyCollection<Source> p_Sources, IReadOnlyCollection<string> p_Shaders, bool p_AllSolutions,
-            TextWriter p_Log, out List<string> p_Missing)
+            bool p_RefersToGame, TextWriter p_Log, out List<string> p_Missing)
         {
             var s_Result = Kept(p_Builder.GetType(), p_Writer =>
             {
@@ -49,7 +51,12 @@ namespace RimeLib.Cmd
                 Sources(p_Writer, p_Sources);
                 Strings(p_Writer, p_Shaders);
                 p_Writer.Write(p_AllSolutions);
-            }, p_To => (p_Builder.Build(p_Sources.Select(p_S => p_S.Data), p_Shaders, p_AllSolutions, p_To, out var s_Missing), s_Missing), p_Log);
+                p_Writer.Write(p_RefersToGame);
+            }, p_To =>
+            {
+                var s_Data = p_Builder.Build(p_Sources.Select(p_S => p_S.Data), p_Shaders, p_AllSolutions, p_To, out var s_Missing);
+                return (p_RefersToGame ? s_Data : p_Builder.ReplacePrograms(new MemoryObject(s_Data)), s_Missing);
+            }, p_Log);
             p_Missing = s_Result.Missing;
             return s_Result.Data;
         }

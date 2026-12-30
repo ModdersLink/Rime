@@ -58,10 +58,16 @@ namespace RimeLib.Content.Frostbite2_0.Building
 
             // TODO: Validate that this code produces in the toc not sb for cas bundles?
             // Serialize chunks.
-            BundleManifestBuilder.CompressChunks(p_Descriptor.Chunks, (p_Chunk, p_Segments) => SerializeChunk(p_Chunk.Key, p_Chunk.Value, p_Segments, s_SbWriter));
+            var s_Chunks = p_Descriptor.Chunks.ToLookup(p_Chunk =>
+                GetHash(p_Chunk.Value) is { } s_Hash && p_Descriptor.CatalogProbe?.CatalogContainsEntry(s_Hash) == true);
+            BundleManifestBuilder.CompressChunks(s_Chunks[false],
+                (p_Chunk, p_Segments) => SerializeChunk(p_Chunk.Key, p_Chunk.Value, p_Segments, s_SbWriter));
 
             // Toc chunks are bare id and sha1 refs with no payload written; the engine fetches them
             // from the catalog by hash.
+            foreach (var (s_Id, s_Chunk) in s_Chunks[true])
+                m_Chunks.Add(new ChunkInfo { Id = s_Id, Sha1 = GetHash(s_Chunk) });
+
             foreach (var s_Pair in p_Descriptor.CasTocChunks)
                 m_Chunks.Add(new ChunkInfo { Id = s_Pair.Key, Sha1 = s_Pair.Value });
 
@@ -73,6 +79,8 @@ namespace RimeLib.Content.Frostbite2_0.Building
             using var s_TocWriter = new RimeWriter(p_OutputTocStream, Endianness.LittleEndian, false);
             m_Toc.Serialize(s_TocWriter);
         }
+
+        private static Sha1? GetHash(IChunkObject p_Chunk) => (p_Chunk as IObjectWithHash)?.GetCompressedHash();
 
         private void SerializeChunk(GUID p_Id, IChunkObject p_Chunk, IReadOnlyList<SegmentCompressor.Segment>? p_Segments, RimeWriter p_SbWriter)
         {
@@ -119,7 +127,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
 
         private void SerializeCasBundles(SuperbundleDescriptor p_Descriptor, RimeWriter p_SbWriter)
         {
-            var s_StoredFrames = new Dictionary<(IReadableObject, GUID?), CasBundleManifestBuilder.StoredFrame>();
+            var s_StoredFrames = new Dictionary<IReadableObject, (byte[] Data, Sha1 Hash)>();
             var s_Bundles = p_Descriptor.Bundles.Select(p_Pair =>
             {
                 var s_Builder = new CasBundleManifestBuilder(p_Pair.Value, p_Descriptor.CatalogProbe, s_StoredFrames);

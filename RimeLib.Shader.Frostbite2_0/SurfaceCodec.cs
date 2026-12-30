@@ -47,14 +47,12 @@ public partial class SurfaceCodec : ISurfaceCodec
 
     /// <summary>
     /// The one row writer: adds each surface to the template container as copies of the source solutions its variants
-    /// name, under the source surface's table entry, takes the surfaces out into a new container, and regenerates every
-    /// pixel program in it. A pixel program that differs from the source's gets a copy of the source's permutation, so it
-    /// keeps its constants and functions. Pixel programs Rime compiled for the surfaces are kept as they are.
+    /// name, under the source surface's table entry, and takes the surfaces out into a new container. A pixel program
+    /// that differs from the source's gets a copy of the source's permutation, so it keeps its constants and functions.
     /// </summary>
     ShaderDatabaseContainer Encode(ShaderDatabaseContainer p_Template, IReadOnlyList<SurfaceEdit> p_Surfaces)
     {
         var s_Keys = p_Surfaces.Select(p_S => p_S.Key).ToList();
-        var s_Produced = new HashSet<string>();
         var s_Added = new List<(ShaderDatabase Database, SurfaceShaderInfo Info)>();
         foreach (var s_Surface in p_Surfaces)
         {
@@ -75,7 +73,7 @@ public partial class SurfaceCodec : ISurfaceCodec
                     if (!s_Source.SolutionIndices.Contains(checked((ushort)s_Variant.Source.Solution)))
                         throw new ArgumentException($"Surface 0x{s_Sources[0]:x8} has no solution {s_Variant.Source.Solution} in {s_Database.RenderPath}.", nameof(p_Surfaces));
 
-                    var s_Row = Row(s_Database, s_Variant, s_Surface, s_Produced);
+                    var s_Row = Row(s_Database, s_Variant, s_Surface);
                     s_Info.SolutionIndices.Add(checked((ushort)s_Database.Solutions.Count));
                     s_Database.Solutions.Add(s_Row);
                 }
@@ -94,13 +92,11 @@ public partial class SurfaceCodec : ISurfaceCodec
 
         var s_Merger = new ShaderDatabaseMerger(s_Keys, false);
         s_Merger.Add(p_Template);
-        var s_Result = s_Merger.Result(CreateContainer());
-        PixelRegeneration.Run(s_Result, s_Produced);
-        return s_Result;
+        return s_Merger.Result(CreateContainer());
     }
 
     /// <summary>A copy of the source solution a variant names, stored under the key of p_Surface, with the variant's pixel program and pixel solution block.</summary>
-    static ShaderSolution Row(ShaderDatabase p_Database, VariantEdit p_Variant, SurfaceEdit p_Surface, HashSet<string> p_Produced)
+    static ShaderSolution Row(ShaderDatabase p_Database, VariantEdit p_Variant, SurfaceEdit p_Surface)
     {
         var s_Source = p_Database.Solutions[p_Variant.Source.Solution];
         var s_Row = ShaderDatabase.Clone(s_Source);
@@ -125,7 +121,7 @@ public partial class SurfaceCodec : ISurfaceCodec
             s_Pixel.SetProgram(s_Bytecode);
             s_Row.PixelPermutationIndex = p_Database.PixelPermutations.Count;
             p_Database.PixelPermutations.Add(s_Pixel);
-            p_Produced.Add(PixelRegeneration.Id(s_Bytecode));
+            PixelRegeneration.Keep(s_Bytecode);
         }
 
         var s_Block = p_Variant.PixelBindings is { } s_Bindings ? SolutionBlock(s_Source.PixelConstants, s_Bindings) : null;

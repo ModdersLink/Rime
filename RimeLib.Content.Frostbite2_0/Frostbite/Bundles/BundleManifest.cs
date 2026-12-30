@@ -422,6 +422,19 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Bundles
         /// <summary>The size of the list in front of the data.</summary>
         public uint ManifestSize => m_ManifestSize;
 
+        /// <summary>
+        /// Everything in this bundle by the hash of its stored bytes. A chunk of which the bundle has only the end is left
+        /// out, as its hash is that of the whole chunk.
+        /// </summary>
+        public IReadOnlyDictionary<Sha1, IReadableObjectWithHash> StoredData => m_StoredData ??= Ebx
+            .Select(p_Entry => (p_Entry.Hash, Data: (IReadableObjectWithHash)p_Entry))
+            .Concat(Resources.Select(p_Entry => (p_Entry.Hash, Data: (IReadableObjectWithHash)p_Entry)))
+            .Concat(Chunks.Where(p_Entry => p_Entry.RangeStart == 0).Select(p_Entry => (p_Entry.Hash, Data: (IReadableObjectWithHash)p_Entry)))
+            .DistinctBy(p_Entry => p_Entry.Hash)
+            .ToDictionary(p_Entry => p_Entry.Hash, p_Entry => p_Entry.Data);
+
+        private Dictionary<Sha1, IReadableObjectWithHash>? m_StoredData;
+
         public SuperbundleEntry ContainedSuperbundle { get; set; }
         public BundleInfo ContainedBundle { get; set; }
         public BundleInfo? PatchBundle { get; set; }

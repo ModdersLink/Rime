@@ -7,13 +7,12 @@ namespace RimeLib.Toolkit.Building;
 public static class SuperbundleOutput
 {
     /// <summary>
-    /// Builds and writes the superbundle; returns the builder's warnings. A CAS build is given
-    /// <paramref name="p_Catalog"/>'s probe (when it has one), so a payload the game itself already holds ships as a
-    /// reference instead of being embedded.
+    /// Builds and writes the superbundle and returns the builder's warnings. With <paramref name="p_Game"/>, it is a cas
+    /// superbundle that refers to the data that the game has, if Rime can write references for this engine.
     /// </summary>
-    public static IReadOnlyList<string> Write(SuperbundleBuilder p_Builder, string p_Folder, string p_Name, IEngineMounter? p_Catalog = null)
+    public static IReadOnlyList<string> Write(SuperbundleBuilder p_Builder, string p_Folder, string p_Name, IEngineMounter? p_Game)
     {
-        if (p_Builder.Cas() && p_Catalog is ICatalogProbe s_Probe)
+        if (p_Game is ICatalogProbe s_Probe)
             p_Builder.WithCatalogProbe(s_Probe);
 
         var s_Path = Path.Join(p_Folder, p_Name);

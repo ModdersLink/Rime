@@ -12,8 +12,9 @@ using RimeLib.Shader.Generation;
 namespace RimeLib.Shader.Frostbite2_0;
 
 /// <summary>
-/// The last step of every shader database Rime writes: each pixel program is replaced by the one Rime compiles from its
-/// recovered graph, so no program of the game's own compiler ships. A permutation keeps its constants and functions,
+/// The last step of every shader database that a superbundle stores in full: each pixel program is replaced by the one Rime
+/// compiles from its recovered graph, so no program of the game's own compiler ships. A superbundle that refers to the
+/// game does not need this, as the programs of the game stay in the game. A permutation keeps its constants and functions,
 /// which the regenerated program reads through the same registers.
 /// A reticle needs none of this: Rime compiles all its programs from its own HLSL.
 /// </summary>
@@ -34,15 +35,14 @@ public static class PixelRegeneration
     public static string Id(byte[] p_Bytecode) => Convert.ToHexString(SHA256.HashData(p_Bytecode)).ToLowerInvariant();
 
     /// <summary>
-    /// Regenerates every pixel permutation of the container in place, each distinct program once. Programs in
-    /// <paramref name="p_Produced"/> (by <see cref="Id"/>) were compiled by Rime in this build and are kept. Throws
+    /// Regenerates every pixel permutation of the container in place, each distinct program once. Throws
     /// <see cref="BuildException"/> shader_regeneration, naming every program that does not regenerate, and then
     /// changes nothing.
     /// </summary>
-    public static void Run(ShaderDatabaseContainer p_Container, IReadOnlySet<string>? p_Produced = null)
+    public static void Run(ShaderDatabaseContainer p_Container)
     {
         var s_Permutations = p_Container.Databases.Values.SelectMany(p_D => p_D.PixelPermutations).Where(p_P => p_P.ShaderBytecode.Length > 0)
-            .GroupBy(p_P => Id(p_P.ShaderBytecode)).Where(p_G => p_Produced?.Contains(p_G.Key) != true).ToList();
+            .GroupBy(p_P => Id(p_P.ShaderBytecode)).ToList();
 
         var s_Problems = new ConcurrentBag<string>();
         var s_Results = new ConcurrentDictionary<string, byte[]>();

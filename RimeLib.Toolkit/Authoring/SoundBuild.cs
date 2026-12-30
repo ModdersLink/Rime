@@ -134,7 +134,7 @@ public static class SoundBuild
         foreach (var s_Chunk in s_Chunks.Values)
             s_Builder.WithChunk(s_Chunk);
 
-        var s_Warnings = SuperbundleOutput.Write(s_Builder, p_Output, s_Superbundle);
+        var s_Warnings = SuperbundleOutput.Write(s_Builder, p_Output, s_Superbundle, p_Mounter);
         return new SoundBundleReport(s_Superbundle, s_Sounds, s_Chunks.Values.Sum(p_C => (long)p_C.Data.Length),
             [s_Superbundle + ".sb", s_Superbundle + ".toc"], s_Warnings);
     }

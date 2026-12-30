@@ -64,8 +64,8 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             // A cached build for the same inputs: this bundle's partitions, the meshes the mesh variation databases cover
             // (what is drawn through them changes with those, not with the partitions' names) and what the others draw.
             // "drawn-v2": a shaderless material counts the default mesh shader (DrawnShaders); "v3": pixel programs are regenerated;
-            // "v4": a variation without a shader counts its material's
-            var s_CacheKey = BuildCache.Key("shaderdb", new[] { "drawn-v4", s_Name, AllSolutions.ToString(), Always ?? "", DrawnOnly.ToString(), Ground ?? "" }
+            // "v4": a variation without a shader counts its material's; "v5": not when the superbundle refers to the game
+            var s_CacheKey = BuildCache.Key("shaderdb", new[] { "drawn-v5", s_Name, s_SbContext.RefersToGame.ToString(), AllSolutions.ToString(), Always ?? "", DrawnOnly.ToString(), Ground ?? "" }
                 .Concat(s_BundleContext.GetPartitions().Keys.Select(p_N => p_N.ToLowerInvariant()).OrderBy(p_N => p_N, StringComparer.Ordinal))
                 .Append("--")
                 .Concat(s_SbContext.DerivedMeshes.SelectMany(p_D => p_D.Value.Select(p_M => p_D.Key.ToLowerInvariant() + "|" + p_M)).OrderBy(p_N => p_N, StringComparer.Ordinal))
@@ -160,7 +160,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 p_Writer.WriteLine($"{s_NotInGame.Count} shader(s) for the near ground joined from those of '{s_Database.Name}'.");
             }
 
-            var s_Data = KeptShaderDatabases.Build(s_Builder, s_Inputs, s_Names, AllSolutions, p_Writer, out var s_Missing);
+            var s_Data = KeptShaderDatabases.Build(s_Builder, s_Inputs, s_Names, AllSolutions, s_SbContext.RefersToGame, p_Writer, out var s_Missing);
             foreach (var s_Shader in s_Missing)
                 p_Writer.WriteLine($"  NO SOURCE {s_Shader}");
 

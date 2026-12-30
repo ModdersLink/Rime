@@ -46,7 +46,7 @@ public static class BorderPicture
         var s_Superbundle = SuperbundleBuilder.Create(p_Mounter.GetEngineType(), p_Superbundle);
         Add(s_Bundle, s_Superbundle, s_Picture);
 
-        SuperbundleOutput.Write(s_Superbundle.WithBundle(s_Bundle.Build()), p_Output, p_Superbundle);
+        SuperbundleOutput.Write(s_Superbundle.WithBundle(s_Bundle.Build()), p_Output, p_Superbundle, p_Mounter);
         return [..s_Picture.Partitions.Select(p_P => p_P.Partition)];
     }
 

@@ -97,22 +97,47 @@ For a texture, locate its `name` in `res`. Keep `resType` and `resMeta` together
 
 ### References of VU to data outside the catalog
 
-The content of the expansions is not in the catalog. A CAS bundle for Venice Unleashed (VU) can still refer to it. These fields are an addition of VU. The original game does not know them.
+Much content of the expansions is not in the catalog. A CAS bundle for Venice Unleashed (VU) can still refer to it. These fields are an addition of VU. The original game does not know them.
 
 ```
 sources: [ { superbundle: "Xp4Chunks" },
            { superbundle: "Levels/XP5_003/XP5_003", bundle: "Levels/XP5_003/Rush" } ]
+ebx:     [ { name: "weapons/gadgets/medicbag/mediccrate_n", sha1: ..., size: 368, originalSize: 368, from: 1 } ]
 chunks:  [ { id: 6d8cfaa9..., sha1: ddbcc3aa..., size: 20784, rangeStart: 18791, rangeEnd: 20784, from: 0 } ]
 ```
 
 | Field | Meaning |
 | --- | --- |
 | `sources` | A list in the bundle. `superbundle` and `bundle` are names of the game without `Win32/`. The bundle is not a CAS bundle. Without `bundle`, the source has the chunks that the `.toc` of the superbundle lists. |
-| `from` | The zero-based place in `sources` of the source that has the chunk. The entry has no `idata`. |
+| `from` | The zero-based place in `sources` of the source that has the data. An entry of `ebx`, `res` or `chunks` can have it. The entry has no `idata`. |
 
-`sha1` and `size` describe the whole stored chunk, and the range counts from its start, as for a chunk in the catalog. A bundle that has only the end of a chunk cannot be its source.
+`sha1` and `size` describe the stored data. VU finds the data in the list of the source bundle by `sha1`, and a chunk of a `.toc` by its `id`. For a chunk they describe the whole chunk, and the range counts from its start, as for a chunk in the catalog. A bundle that has only the end of a chunk cannot be its source.
 
-VU looks in the catalog first and uses `from` only when the hash is not there. It reads the files in the `Data` folder of the game, so a mod that replaces the superbundle does not change the result. VU checks the signature of the `.toc`, the sizes in the list of the bundle and the hash of the chunk.
+VU looks in the catalog first and uses `from` only when the hash is not there. It reads the files in the `Data` folder of the game, so a mod that replaces the superbundle does not change the result. VU checks the signature of the `.toc`, the sizes in the list of the bundle and the hash of the data.
+
+### Resources that are put together from pieces
+
+The shader database of a mod has shaders of the game from several databases, next to its own. No resource of the game has the same bytes. The entry then has a list of pieces in place of `idata`:
+
+```
+bases: [ { name: "levels/mp_018/shaderdb", sha1: ..., size: ..., originalSize: ..., resType: ... } ]
+res:   [ { name: "weapons/m4a1/shaderdb", sha1: ..., size: 807412, originalSize: 807412, resType: ..., resMeta: ..., pieces: <binary> } ]
+```
+
+| Field | Meaning |
+| --- | --- |
+| `bases` | A list in the bundle of the resources of the game that have the pieces. The fields are those of an entry of `res`, and `from` can be one of them. |
+| `pieces` | The list of pieces, compressed in segments like a resource. |
+
+Without compression, `pieces` has these contents. All numbers are little-endian unsigned integers of 32 bits:
+
+| Contents | Meaning |
+| --- | --- |
+| Count | The number of pieces. |
+| For each piece: base, offset, size | The place in `bases`, and the range in the contents of that resource without compression. The base `0xFFFFFFFF` means own bytes. |
+| Own bytes | All that follows the last piece. The offsets of own pieces count from here. |
+
+The pieces in their order are the resource without compression. `sha1`, `size` and `originalSize` describe this result. VU puts it together when it loads the bundle, and checks the hash. It finds the bases in the same way as other references.
 
 ### A bundle that was built with another version of the game
 
@@ -120,6 +145,6 @@ The same partition or resource name can refer to different data in another versi
 
 ### How Rime writes references
 
-Rime writes these fields when the target game has the data and the build makes a CAS superbundle. A chunk that is only in bundles gets a reference from 16 KB on. VU must read the list of the bundle to find it, so a copy of a smaller one costs less. Rime never refers to a superbundle in `Loc`, because players have different languages. It also reads these fields.
+Rime makes a CAS superbundle refer to all data that the target game has. Only data that the build made or changed stays in the superbundle as `idata`. Rime first looks in the catalog, then in the bundles without a catalog, then in the chunks of the `.toc` files. It chooses the sources so that VU has few bundle lists to read. Rime never refers to a superbundle in `Loc`, because players have different languages. Rime stores a shader database as pieces when a database of the game has parts of it. It uses few bases, and leaves out parts below 64 bytes. It also reads all these fields.
 
 [Engine index](README.md)

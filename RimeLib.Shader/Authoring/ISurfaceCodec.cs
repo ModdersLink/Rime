@@ -88,8 +88,7 @@ public sealed record SurfaceDatabase(byte[] Data, IReadOnlyList<SurfaceTemplate>
 
 /// <summary>
 /// An engine's surface shaders as <see cref="SurfaceModel"/>s: reading one out of a shader database, writing models back
-/// as a database, and the rules a mesh's surfaces must meet. Every database Encode and Build write has each pixel
-/// program regenerated from its recovered graph, or compiled from HLSL of Rime.
+/// as a database, and the rules a mesh's surfaces must meet.
 /// </summary>
 public interface ISurfaceCodec : IEngineInterface
 {
@@ -126,7 +125,6 @@ public interface ISurfaceCodec : IEngineInterface
     /// <summary>
     /// A database holding exactly the surfaces, each under its key, each with the table entry of the source surface its
     /// variants name in each render path. <paramref name="p_Template"/> is the database the sources were decoded from.
-    /// Throws <see cref="BuildException"/> when a pixel program does not regenerate.
     /// </summary>
     byte[] Encode(IReadOnlyList<SurfaceEdit> p_Surfaces, byte[] p_Template);
 

@@ -8,9 +8,11 @@ using RimeLib.Animation.Frostbite2_0.Authoring;
 using RimeLib.Content.Building;
 using RimeLib.Content.Frostbite2_0.Frostbite.Bundles;
 using RimeLib.Content.Frostbite2_0.Frostbite.Sb;
+using RimeLib.Content.Frostbite2_0.Mounting;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
+using RimeLib.Frostbite.Db;
 using RimeLib.Havok.Authoring;
 using RimeLib.Havok.Frostbite2_0;
 using RimeLib.IO;
@@ -1278,15 +1280,17 @@ public class AssetPartitions : IAssetPartitions
         return new TableOfContents<SuperbundleLayout>(s_Reader);
     }
 
-    static BundleManifest ReadBundle(string p_Path, TableOfContents<SuperbundleLayout> p_Toc, BundleInfo p_Info)
+    static CasBundle ReadBundle(string p_Path, BundleInfo p_Info)
     {
-        var s_Entry = new SuperbundleEntry(p_Info.Id, p_Path, p_Toc);
-        using var s_Reader = new RimeReader(File.OpenRead(p_Path + ".sb"), Endianness.BigEndian);
+        using var s_Reader = new RimeReader(File.OpenRead(p_Path + ".sb"));
         s_Reader.Seek(p_Info.Offset, SeekOrigin.Begin);
-        return new BundleManifest(s_Reader, s_Entry, p_Info, false);
+        return DbObjectConverter.FromDbObjectReader<CasBundle>(s_Reader, p_Info.Size).Item1;
     }
 
-    public void CopyBundles(string p_Path, BundleBuilder p_Target, SuperbundleBuilder p_Superbundle)
+    static byte[] Read(IEngineMounter p_Mounter, CasBundle p_Bundle, CasBundle.IEntry p_Entry) =>
+        ((EngineMounter)p_Mounter).GetReadable(p_Bundle, p_Entry).ReadAll();
+
+    public void CopyBundles(IEngineMounter p_Mounter, string p_Path, BundleBuilder p_Target, SuperbundleBuilder p_Superbundle)
     {
         var s_Toc = ReadToc(p_Path);
         var s_Name = s_Toc.Layout.Name;
@@ -1304,28 +1308,26 @@ public class AssetPartitions : IAssetPartitions
         {
             var s_IsMain = s_Info.Id.Equals(s_Name, StringComparison.OrdinalIgnoreCase);
             var s_Target = s_IsMain ? p_Target : BundleBuilder.Create(s_Info.Id);
-            var s_Bundle = ReadBundle(p_Path, s_Toc, s_Info);
+            var s_Bundle = ReadBundle(p_Path, s_Info);
 
-            foreach (var s_Partition in s_Bundle.Ebx)
+            foreach (var s_Partition in s_Bundle.EbxEntries)
             {
-                var s_Data = s_Partition.ReadAll();
+                var s_Data = Read(p_Mounter, s_Bundle, s_Partition);
                 Add(s_Target.GetPartitions().GetValueOrDefault(s_Partition.Name), s_Data, $"partition {s_Partition.Name}",
                     () => s_Target.WithPartition(s_Partition.Name, new MemoryObject(s_Data)));
             }
 
-            foreach (var s_Resource in s_Bundle.Resources)
+            foreach (var s_Resource in s_Bundle.ResourceEntries)
             {
-                var s_Data = s_Resource.ReadAll();
+                var s_Data = Read(p_Mounter, s_Bundle, s_Resource);
                 Add(s_Target.GetResources().GetValueOrDefault(s_Resource.Name), s_Data, $"resource {s_Resource.Name}",
                     () => s_Target.WithResource(s_Resource.Name, new MemoryResource(s_Resource.Name, s_Data,
-                        (Content.Frostbite.ResourceType)s_Resource.ResourceType, s_Resource.ResourceMeta)));
+                        (Content.Frostbite.ResourceType)s_Resource.ResourceType, s_Resource.Meta)));
             }
 
-            // The bundle was written by BundleManifestBuilder, which stores the meta in the order of the chunks. A bundle of
-            // the game does not, so the reader leaves Chunk.Meta empty.
-            foreach (var (s_Chunk, s_Meta) in s_Bundle.Chunks.Zip(s_Bundle.ChunkMeta))
+            foreach (var (s_Chunk, s_Meta) in (s_Bundle.ChunkEntries ?? []).Zip(s_Bundle.ChunkMeta ?? []))
             {
-                var s_Data = s_Chunk.ReadAll();
+                var s_Data = Read(p_Mounter, s_Bundle, s_Chunk);
                 Add(s_Target.GetChunks().GetValueOrDefault(s_Chunk.Id), s_Data, $"chunk {s_Chunk.Id}",
                     () => s_Target.WithChunk(s_Chunk.Id, new MemoryChunk(s_Data, null, s_Meta.AssetNameHash)));
             }
@@ -1344,21 +1346,23 @@ public class AssetPartitions : IAssetPartitions
         }
     }
 
-    public void Verify(string p_Path, BundleBuilder p_Expected, PhysicsSummary? p_Physics, RigPhysicsSummary? p_Rig,
+    public void Verify(IEngineMounter p_Mounter, string p_Path, BundleBuilder p_Expected, PhysicsSummary? p_Physics, RigPhysicsSummary? p_Rig,
         AnimationSummary? p_Animation, IReadOnlyList<TextureSummary> p_Textures, IReadOnlyList<ReportDependency> p_References)
     {
         var s_BundleName = p_Expected.Build().BundleName;
         var s_Toc = ReadToc(p_Path);
-        var s_Bundle = ReadBundle(p_Path, s_Toc, s_Toc.Layout.Bundles.Single(p_Bundle => p_Bundle.Id == s_BundleName));
-        if (s_Bundle.Ebx.Count != p_Expected.GetPartitions().Count || s_Bundle.Resources.Count != p_Expected.GetResources().Count ||
-            s_Bundle.Chunks.Count != p_Expected.GetChunks().Count)
+        var s_Bundle = ReadBundle(p_Path, s_Toc.Layout.Bundles.Single(p_Bundle => p_Bundle.Id == s_BundleName));
+        var s_Chunks = s_Bundle.ChunkEntries ?? [];
+
+        if (s_Bundle.EbxEntries.Length != p_Expected.GetPartitions().Count || s_Bundle.ResourceEntries.Length != p_Expected.GetResources().Count ||
+            s_Chunks.Length != p_Expected.GetChunks().Count)
             throw new BuildException(BuildError.ReadbackFailed, "The written bundle does not hold every output.");
 
         var s_Own = new HashSet<Guid>();
         var s_Imports = new List<(string Name, List<Guid> Imports)>();
-        foreach (var s_Partition in s_Bundle.Ebx)
+        foreach (var s_Partition in s_Bundle.EbxEntries)
         {
-            var s_Data = s_Partition.ReadAll();
+            var s_Data = Read(p_Mounter, s_Bundle, s_Partition);
             if (!p_Expected.GetPartitions().TryGetValue(s_Partition.Name, out var s_Source) || !s_Data.AsSpan().SequenceEqual(s_Source.ReadAll()))
                 throw new BuildException(BuildError.ReadbackFailed, $"Partition {s_Partition.Name} reads back differently.");
 
@@ -1388,30 +1392,30 @@ public class AssetPartitions : IAssetPartitions
         foreach (var s_Import in s_PartitionImports.Where(p_I => !s_Known.Contains(p_I)))
             throw new BuildException(BuildError.ReadbackFailed, $"Partition {s_Name} imports {s_Import}, which is neither in the bundle nor a dependency.");
 
-        foreach (var s_Resource in s_Bundle.Resources)
+        foreach (var s_Resource in s_Bundle.ResourceEntries)
         {
-            var s_Data = s_Resource.ReadAll();
+            var s_Data = Read(p_Mounter, s_Bundle, s_Resource);
             if (!p_Expected.GetResources().TryGetValue(s_Resource.Name, out var s_Source) || !s_Source.TryGetMeta(out var s_Meta) ||
-                !s_Meta.AsSpan().SequenceEqual(s_Resource.ResourceMeta) || !s_Data.AsSpan().SequenceEqual(s_Source.ReadAll()) ||
-                s_Resource.ResourceType != (uint)s_Source.GetResourceType())
+                !s_Meta.AsSpan().SequenceEqual(s_Resource.Meta) || !s_Data.AsSpan().SequenceEqual(s_Source.ReadAll()) ||
+                s_Resource.ResourceType != (int)s_Source.GetResourceType())
                 throw new BuildException(BuildError.ReadbackFailed, $"Resource {s_Resource.Name} reads back differently.");
         }
 
-        CheckChunkNameHashes(s_Bundle.ChunkMeta.Select(p_M => p_M.AssetNameHash).ToList(),
+        CheckChunkNameHashes((s_Bundle.ChunkMeta ?? []).Select(p_M => p_M.AssetNameHash).ToList(),
             p_Expected.GetChunks().Values.Select(p_C => p_C.GetAssetNameHash()).ToList(), p_Textures);
 
-        foreach (var s_Chunk in s_Bundle.Chunks)
+        foreach (var s_Chunk in s_Chunks)
         {
-            if (!p_Expected.GetChunks().TryGetValue(s_Chunk.Id, out var s_Source) || !s_Chunk.ReadAll().AsSpan().SequenceEqual(s_Source.ReadAll()))
+            if (!p_Expected.GetChunks().TryGetValue(s_Chunk.Id, out var s_Source) || !Read(p_Mounter, s_Bundle, s_Chunk).AsSpan().SequenceEqual(s_Source.ReadAll()))
                 throw new BuildException(BuildError.ReadbackFailed, $"Chunk {s_Chunk.Id} reads back differently.");
         }
 
         // Each texture header and the chunk it names are in the bundle. The texture writer decoded both.
         foreach (var s_Texture in p_Textures)
         {
-            if (s_Bundle.Resources.All(p_R => p_R.Name != s_Texture.Name.ToLowerInvariant()))
+            if (s_Bundle.ResourceEntries.All(p_R => p_R.Name != s_Texture.Name.ToLowerInvariant()))
                 throw new BuildException(BuildError.ReadbackFailed, $"Texture {s_Texture.Name} is not in the bundle.");
-            if (s_Bundle.Chunks.All(p_C => p_C.Id != AssetIds.Reference(s_Texture.Chunk)))
+            if (s_Chunks.All(p_C => p_C.Id != AssetIds.Reference(s_Texture.Chunk)))
                 throw new BuildException(BuildError.ReadbackFailed, $"The chunk of texture {s_Texture.Name} is not in the bundle.");
         }
     }
