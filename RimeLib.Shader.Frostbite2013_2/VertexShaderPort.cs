@@ -7,10 +7,11 @@ namespace RimeLib.Shader.Frostbite2013_2;
 /// A Frostbite 2013.2 vertex shader for Frostbite 2's engine. Both hand it the same values in the same places but three:
 /// where an instance's rows start, which Frostbite 2 gives as floats; a skinned instance's bones, which follow three rows
 /// Frostbite 2 does not write; and how a transparent surface fades by distance, which has no curve in Frostbite 2.
+/// The fade is read from a row the unmodified game does not have, so only VU shows it.
 /// </summary>
 public static class VertexShaderPort
 {
-    private const int c_Functions = 0, c_View = 2, c_FadeRange = 21, c_FadeCurve = 22, c_RowsBeforeBones = 3, c_DclInput = 95;
+    private const int c_Functions = 0, c_View = 2, c_FadeRange = 21, c_FadeCurve = 22, c_PortedFadeRange = 25, c_RowsBeforeBones = 3, c_DclInput = 95;
 
     /// <summary>
     /// The shader without the values of its own an instance carries after its transform, which Frostbite 2's particle
@@ -151,8 +152,24 @@ public static class VertexShaderPort
             return null;
 
         if (s_Faded)
+        {
             s_Result[s_Temps] = new ShaderInstruction { Tokens = [s_Program[s_Temps].Tokens[0], (uint)s_Scratch + 1] };
+            var s_View = s_Result.FindIndex(p_I => p_I.Opcode == ShaderInstruction.c_DclConstantBuffer && p_I.Tokens[2] == c_View);
+            var s_Rows = System.Math.Max(s_Result[s_View].Tokens[^1], c_PortedFadeRange + 1);
+            s_Result[s_View] = new ShaderInstruction { Tokens = [.. s_Result[s_View].Tokens.SkipLast(1), s_Rows] };
+            s_Result = s_Result.ConvertAll(ReadPortedFade);
+        }
+
         s_Chunks[s_Code] = (s_Chunks[s_Code].Tag, ShaderInstruction.Write(s_Chunks[s_Code].Data, s_Result));
         return Dxbc.Write(s_Chunks);
+    }
+
+    private static ShaderInstruction ReadPortedFade(ShaderInstruction p_Instruction)
+    {
+        if (!p_Instruction.Operands.Any(p_O => p_O.IsConstant(c_View, c_FadeRange)))
+            return p_Instruction;
+
+        var s_Operands = p_Instruction.Operands.Select(p_O => p_O.IsConstant(c_View, c_FadeRange) ? p_O.AtConstant(c_PortedFadeRange) : p_O);
+        return ShaderInstruction.Of(p_Instruction.Opcode, p_Instruction.Saturates, s_Operands.ToArray());
     }
 }

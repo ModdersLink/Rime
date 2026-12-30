@@ -144,6 +144,9 @@ namespace RimeLib.Cmd.Contexts
         /// </summary>
         internal Dictionary<string, RimeLib.Serialization.DatabasePartitionBase> ConvertedPartitions { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+        /// <summary>What <see cref="ConvertedPartitions"/> were converted from.</summary>
+        internal List<RimeLib.Serialization.DatabasePartitionBase> ConvertedSources { get; } = new();
+
         /// <summary>
         /// The bundle whose converted partitions the others share: the first to convert, the level's,
         /// which the game loads before its sub-worlds. Sub-world bundles load beside each other and do

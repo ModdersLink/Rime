@@ -11,6 +11,8 @@ namespace RimeLib.Serialization.Frostbite2013_2;
 
 public class ConversionRules : IConversionRules
 {
+    private static readonly string[] s_Fade = ["TransparencyFadeStart", "TransparencyFadeEnd", "TransparencyFadeClamp", "TransparencyFadeCurve"];
+
     /// <summary>
     /// To Frostbite 2, which names some enum values differently, keeps single values where this engine
     /// has structs or flags, and has one emitter template where this engine has one per quality.
@@ -35,6 +37,7 @@ public class ConversionRules : IConversionRules
             ["DefaultEvaluatorData"] = "SphereEvaluatorData",
         },
         Added = SoundRules.ConfiguredPatches,
+        ReplacedAcross = Environments.Fill,
         Replaced = p_Partition => Movies.Loop(Starts.Ask(Glides.Replace(p_Partition))),
         Primary = new Dictionary<string, string> { ["ScalableEmitterDocument"] = "TemplateDataHigh" },
         Fields = new Dictionary<(string, string), FieldSource>(SoundRules.Fields)
@@ -120,6 +123,9 @@ public class ConversionRules : IConversionRules
             {
                 Reads = ["RuntimeVariations", "Segments", "Subtitles"],
             },
+            [("FogComponentData", "TransparencyFadeStart")] = new("", p_Fog => Fade((IFogComponentData)p_Fog).Start) { Reads = s_Fade },
+            [("FogComponentData", "TransparencyFadeEnd")] = new("", p_Fog => Fade((IFogComponentData)p_Fog).End) { Reads = s_Fade },
+            [("FogComponentData", "TransparencyFadeClamp")] = new("", p_Fog => Fade((IFogComponentData)p_Fog).Clamp) { Reads = s_Fade },
             // Set exactly where the variation's segments have seek tables, in both engines.
             [("SoundWaveVariation", "SeekTablesSize")] = new("PersistentDataSize"),
             [("GameObjectData", "IsEventConnectionTarget")] = new("Flags", Realm(25)),
@@ -252,6 +258,33 @@ public class ConversionRules : IConversionRules
         ISpawnAnimationData or ISpawnOrientationData => new Vec4(),
         _ => new Vec4 { x = 1f, y = 1f, z = 1f, w = 1f },
     };
+
+    /// <summary>
+    /// How transparent surfaces fade by distance, without the curve Frostbite 2 does not have: along the line through where
+    /// the curve reaches 15 and 85 percent of its end, up to that end. Without such a line, as for a curve that falls to 0
+    /// again, only the end counts.
+    /// </summary>
+    private static (float Start, float End, float Clamp) Fade(IFogComponentData p_Fog)
+    {
+        const int c_Steps = 500;
+        var s_Curve = p_Fog.TransparencyFadeCurve;
+        var s_Last = MathF.Min(p_Fog.TransparencyFadeClamp, 1);
+
+        float At(float p_X) => float.Clamp(((s_Curve.x * p_X + s_Curve.y) * p_X + s_Curve.z) * p_X + s_Curve.w, 0, 1);
+
+        var s_End = At(s_Last);
+        float Reaches(float p_Share) => Enumerable.Range(0, c_Steps + 1).Select(p_I => s_Last * p_I / c_Steps).First(p_X => At(p_X) >= p_Share * s_End);
+
+        var s_Low = Reaches(0.15f);
+        var s_High = Reaches(0.85f);
+        if (s_High <= s_Low)
+            return (p_Fog.TransparencyFadeStart, p_Fog.TransparencyFadeEnd, s_End);
+
+        var s_Slope = (At(s_High) - At(s_Low)) / (s_High - s_Low);
+        var s_Range = p_Fog.TransparencyFadeEnd - p_Fog.TransparencyFadeStart;
+        var s_Start = p_Fog.TransparencyFadeStart + (s_Low - At(s_Low) / s_Slope) * s_Range;
+        return (s_Start, s_Start + s_Range / s_Slope, s_End);
+    }
 
     /// <summary>The type of an emitter's emittables that also says how quads align, as Frostbite 2 has it.</summary>
     private static bool BouncesOnly(object p_Light) => p_Light is ILocalLightEntityData { Visible: true, DirectLightEnable: false, EnlightenEnable: true };

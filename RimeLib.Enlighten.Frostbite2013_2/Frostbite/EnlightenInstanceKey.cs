@@ -19,15 +19,20 @@ public static class EnlightenInstanceKey
     /// <summary>The key of a mesh asset's GUID, as its 16 bytes, and a transform of three rows and a translation.</summary>
     public static uint Of(ReadOnlySpan<byte> p_Guid, ReadOnlySpan<float> p_Transform) => Hash(p_Guid, [.. Values(p_Transform).Select(p_V => (int)p_V)]);
 
-    /// <summary>The keys a placement may have: more than one where a value is so near the edge of a step that rounding decides.</summary>
-    public static IEnumerable<uint> Candidates(byte[] p_Guid, float[] p_Transform)
+    /// <summary>
+    /// The keys a placement may have: more than one where a value is so near the edge of a step that rounding decides. A
+    /// quaternion and its negative are the same rotation, and with a trace of 0 rounding decides which of them the key has.
+    /// </summary>
+    public static IEnumerable<uint> Candidates(byte[] p_Guid, float[] p_Transform) =>
+        new[] { 1.0f, -1.0f }.SelectMany(p_Sign => Near(p_Guid, Values(p_Transform, p_Sign)));
+
+    private static IEnumerable<uint> Near(byte[] p_Guid, float[] p_Values)
     {
-        var s_Values = Values(p_Transform);
-        List<int[]> s_Steps = [[.. s_Values.Select(p_V => (int)p_V)]];
-        for (var i = 0; i < s_Values.Length; ++i)
+        List<int[]> s_Steps = [[.. p_Values.Select(p_V => (int)p_V)]];
+        for (var i = 0; i < p_Values.Length; ++i)
         {
-            var s_Edge = MathF.Round(s_Values[i]);
-            if (MathF.Abs(s_Values[i] - s_Edge) > c_Edge)
+            var s_Edge = MathF.Round(p_Values[i]);
+            if (MathF.Abs(p_Values[i] - s_Edge) > c_Edge)
                 continue;
             foreach (var s_Step in s_Steps.ToArray())
             {
@@ -52,14 +57,14 @@ public static class EnlightenInstanceKey
         return s_Hash;
     }
 
-    private static float[] Values(ReadOnlySpan<float> p_Transform)
+    private static float[] Values(ReadOnlySpan<float> p_Transform, float p_Sign = 1.0f)
     {
         var m = p_Transform.ToArray();
         float Scale(int p_Row) => MathF.Sqrt(m[p_Row] * m[p_Row] + m[p_Row + 1] * m[p_Row + 1] + m[p_Row + 2] * m[p_Row + 2]);
         return
         [
             .. m[9..12].Select(p_V => p_V * 100.0f + c_Half),
-            .. Quaternion(m).Select(p_V => p_V * 10000.0f + c_Half),
+            .. Quaternion(m).Select(p_V => p_Sign * p_V * 10000.0f + c_Half),
             .. new[] { Scale(0), Scale(3), Scale(6) }.Select(p_V => p_V * 100.0f + c_Half),
         ];
     }

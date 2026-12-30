@@ -173,11 +173,20 @@ public class RadiosityConverterTest
         var s_Mesh = Convert.FromHexString("156c651380ada9cc5d569fa2d0db981b");
         float[] s_Transform = [2.028159258316009e-07f, 0, -0.9999998807907104f, 0, 1, 0, 0.9999998807907104f, 0, 2.028159258316009e-07f, -544.0f, 1004.4791870117188f, -260.8800048828125f];
         Assert.Equal(2801226432u, EnlightenInstanceKey.Of(s_Mesh, s_Transform));
-        Assert.Equal([2801226432u], EnlightenInstanceKey.Candidates(s_Mesh, s_Transform));
+        Assert.Equal(2801226432u, EnlightenInstanceKey.Candidates(s_Mesh, s_Transform).First());
 
         // A hundredth of a metre that rounding decides has both keys.
         s_Transform[9] = -544.005f;
         Assert.Contains(2801226432u, EnlightenInstanceKey.Candidates(s_Mesh, s_Transform));
+    }
+
+    /// <summary>An air duct of MP_Prison, turned by 120 degrees: its database has the key of the quaternion's negative.</summary>
+    [Fact]
+    public void FindsATurnWhoseQuaternionHasTheOtherSign()
+    {
+        var s_Mesh = Convert.FromHexString("34115a107c59c18cc8eb460971fab6c6");
+        float[] s_Transform = [-5.9604638e-08f, 0.9999997f, -4.4703476e-08f, 2.9802319e-08f, -4.4703476e-08f, -0.9999997f, -0.99999976f, 0, -2.9802319e-08f, -839.8649f, 1004.48706f, -340.59238f];
+        Assert.Contains(2571345420u, EnlightenInstanceKey.Candidates(s_Mesh, s_Transform));
     }
 
     [Fact]

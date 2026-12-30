@@ -36,6 +36,12 @@ public sealed class ConversionRules
     public Func<DatabasePartitionBase, DatabasePartitionBase>? Replaced { get; init; }
 
     /// <summary>
+    /// Of the partitions converted together (a level's, say), given the ones converted before that load with them, those that
+    /// say something else in the target because of the others, as the source would have them there. It never changes them.
+    /// </summary>
+    public Func<IReadOnlyCollection<DatabasePartitionBase>, IReadOnlyCollection<DatabasePartitionBase>, IEnumerable<DatabasePartitionBase>>? ReplacedAcross { get; init; }
+
+    /// <summary>
     /// Partitions the target has no counterpart of, as it holds what they say in what references
     /// them: by the type of their primary instance. A closure leaves them out.
     /// </summary>

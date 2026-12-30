@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Xunit;
 using RimeLib.Shader;
 using RimeLib.Shader.Frostbite2013_2;
@@ -38,6 +39,27 @@ public class VertexShaderPortTest
         Assert.Equal(0, s_Program[1].Operands[1].Register);
         Assert.Equal(1, s_Program[2].Operands[0].Register);
         Assert.Equal(1f, BitConverter.UInt32BitsToSingle(s_Program[2].Operands[1].Literal(3)));
+    }
+
+    [Fact]
+    public void ReadsTheFadeFromItsOwnRow()
+    {
+        static ShaderOperand View(uint p_Register, uint p_Component) => new() { Tokens = [0x00208006 | p_Component * 0b01010101 << 4, 2, p_Register] };
+        var s_X = ShaderOperand.TempSource(0, 0);
+        List<ShaderInstruction> s_Program =
+        [
+            new() { Tokens = [ShaderInstruction.c_DclConstantBuffer | 4 << 24, 0x00208E46, 2, 23] },
+            new() { Tokens = [ShaderInstruction.c_DclTemps | 2 << 24, 1] },
+            ShaderInstruction.Of(ShaderInstruction.c_Mul, true, ShaderOperand.Temp(0, 1), s_X, View(21, 1)),
+            ShaderInstruction.Of(51, false, ShaderOperand.Temp(0, 1), s_X, View(21, 2)),
+            new() { Tokens = [c_Ret | 1 << 24] },
+        ];
+        var s_Shader = Dxbc.Write([("SHEX", ShaderInstruction.Write([0x50, 0, 1, 0, 0, 0, 0, 0], s_Program))]);
+
+        var s_Ported = ShaderInstruction.Read(Dxbc.Read(VertexShaderPort.Port(s_Shader, false, false, 0, out _)!)[0].Data);
+
+        Assert.Equal(26u, s_Ported[0].Tokens[3]);
+        Assert.Equal([25, 25, 25], s_Ported.SelectMany(p_I => p_I.Operands).Where(p_O => p_O.Type == ShaderOperand.c_ConstantBuffer).Select(p_O => (int)p_O.Tokens[^1]));
     }
 
     [Fact]

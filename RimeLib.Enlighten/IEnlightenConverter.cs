@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.IO;
 using RimeLib.Content.Frostbite;
 using RimeLib.Frostbite;
 
@@ -31,7 +32,8 @@ namespace RimeLib.Enlighten
         /// </param>
         /// <param name="p_Live">Whether the radiosity is solved live.</param>
         /// <param name="p_Placed">With live radiosity, the meshes placed that can be lit by its atlas; the source knows which are, and where in it.</param>
+        /// <param name="p_Log">Takes a line on what the target has no light for.</param>
         IReadOnlyList<ConvertedEnlightenResource>? Convert(ResourceType p_Type, byte[] p_Data, string p_Name, byte[]? p_Light, EngineType p_Target, byte[]? p_Lightmaps = null, bool p_Live = false,
-            IEnumerable<PlacedMesh>? p_Placed = null);
+            IEnumerable<PlacedMesh>? p_Placed = null, TextWriter? p_Log = null);
     }
 }
