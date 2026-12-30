@@ -1,7 +1,67 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using RimeLib.Serialization;
 
 namespace RimeLib.Toolkit.Authoring;
+
+/// <summary>A ready-made object of MapEditor, such as a spawn, a flag or a lamp. <see cref="ILevelModes"/> places it.</summary>
+public sealed class ReadyObject
+{
+    public required string Id { get; init; }
+    public required string Type { get; init; }
+    public string? Name { get; init; }
+
+    /// <summary>The name of the asset that it uses. Not every type has one.</summary>
+    public string? Asset { get; init; }
+
+    /// <summary>The flag or base that it belongs to.</summary>
+    public string? Parent { get; init; }
+
+    public required string[] Modes { get; init; }
+
+    /// <summary>For a flag on a level of the game, how many flags the open mode has without the ready-made ones.</summary>
+    [JsonIgnore]
+    public int StockFlags { get; set; }
+
+    /// <summary>For a base on a level of the game, the corners of the enemy's combat area at its stage.</summary>
+    [JsonIgnore]
+    public double[][]? OpponentArea { get; set; }
+
+    /// <summary>Whether it is a base on a level of the game in Rush.</summary>
+    [JsonIgnore]
+    public bool InRush { get; set; }
+
+    /// <summary>The settings of its type.</summary>
+    public required JsonElement V { get; init; }
+
+    public double X { get; init; }
+    public double Y { get; init; }
+    public double Z { get; init; }
+
+    /// <summary>Its direction in degrees. 0 looks along Z.</summary>
+    public double Rot { get; init; }
+
+    /// <summary>The corners of a border or of the area of a flag.</summary>
+    public ReadyPoint[]? Points { get; init; }
+
+    /// <summary>X, Z, the direction and Y, as <see cref="LevelModeSetup"/> has its places.</summary>
+    [JsonIgnore]
+    public double[] Place => [X, Z, Rot, Y];
+
+    public string Text(string p_Key) => V.GetProperty(p_Key).GetString()!;
+
+    public bool Is(string p_Key) => V.GetProperty(p_Key).GetBoolean();
+
+    public double Number(string p_Key) => V.GetProperty(p_Key).GetDouble();
+
+    public double[] Numbers(string p_Key) => [..V.GetProperty(p_Key).EnumerateArray().Select(p_Number => p_Number.GetDouble())];
+
+    /// <summary>A number as a whole one. Lua writes 300 as 300.0.</summary>
+    public int Whole(string p_Key) => (int)System.Math.Round(Number(p_Key));
+}
+
+/// <summary>A corner on the map.</summary>
+public sealed record ReadyPoint(double X, double Z);
 
 public sealed class LevelWorldRequest
 {
@@ -10,6 +70,24 @@ public sealed class LevelWorldRequest
 
     /// <summary>Only for a level of the game.</summary>
     public LevelModeRequest? Mode { get; set; }
+
+    /// <summary>The level of the game that gets borders, score rules, or flags and bases. Those need its settings.</summary>
+    public string? LevelName { get; init; }
+
+    /// <summary>The game mode of <see cref="Mode"/>.</summary>
+    public string? OpenMode { get; init; }
+
+    /// <summary>The middle [x, z] of the level's minimap.</summary>
+    public double[]? Center { get; init; }
+
+    /// <summary>The sides of the minimap in meters.</summary>
+    public double Size { get; init; }
+
+    /// <summary>The borders and score rules for a level of the game, of all its modes.</summary>
+    public ReadyObject[]? Rules { get; init; }
+
+    /// <summary>For a level of the game, those that are in all its modes. A new map gives each to its modes.</summary>
+    public ReadyObject[]? ReadyObjects { get; set; }
 }
 
 /// <summary>
@@ -20,6 +98,8 @@ public sealed class LevelWorldRequest
 public sealed class LevelModeRequest
 {
     public List<LevelPlacement>? Placements { get; set; }
+
+    public ReadyObject[]? ReadyObjects { get; set; }
 
     /// <summary>The names of those in the file of partitions.</summary>
     public string[]? Partitions { get; set; }
@@ -59,9 +139,20 @@ public sealed class LevelBlueprint
 /// <param name="Objects">Each placement's object, by the placement's identifier.</param>
 public sealed record LevelWorldReport(Guid Partition, IReadOnlyList<Guid> Parts, IReadOnlyDictionary<string, Guid> Objects)
 {
+    /// <summary>For a build without placed objects.</summary>
+    public static LevelWorldReport Empty => new(Guid.Empty, [], new Dictionary<string, Guid>());
+
     /// <summary>The world in the bundle of the game mode. Left out without one, because Lua does not read null as nil.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public LevelWorldReport? Mode { get; init; }
+
+    /// <summary>Edits of the referenced game data by game mode.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, List<object>>? Rules { get; init; }
+
+    /// <summary>The prefabs made of the ready-made objects. Left out without them.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<LevelBlueprint>? Prefabs { get; init; }
 }
 
 /// <summary>The engine's world partition for the objects a project places.</summary>

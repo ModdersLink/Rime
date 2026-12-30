@@ -168,7 +168,8 @@ public static partial class NewLevel
         var s_Warnings = new List<string>();
         var s_Sb = SuperbundleBuilder.Create(s_Engine, s_Superbundle);
 
-        foreach (var s_Partition in s_New.Partitions(s_Parts))
+        var s_Partitions = s_New.Partitions(s_Parts).ToList();
+        foreach (var s_Partition in s_Partitions)
             Add(s_Main, s_Partition);
         if (s_World != null)
             Add(s_Main, s_World);
@@ -188,17 +189,14 @@ public static partial class NewLevel
         if (p_Request.Shaders is { Length: > 0 })
             LevelBundle.AddShaderBundle(s_ChunkSb, p_Mounter, p_Request.Shaders, s_ChunkSuperbundle);
 
-        var s_Border = BorderPicture.Create(EngineInterfaceRegistry.Create<IAssetPartitions>(s_Engine), new BorderRequest(
-            AssetIds.For(s_Id, "border"), s_Parts.Folder + "/Border", LevelModeSetup.Border(p_Request.Width, p_Request.Length), [0, 0], s_Parts.MinimapSize));
-        BorderPicture.Add(s_Main, s_ChunkSb, s_Border);
-        s_Warnings.AddRange(SuperbundleOutput.Write(s_ChunkSb, p_Output, s_ChunkSuperbundle, p_Mounter));
-        s_Sb.WithBundle(s_Main.Build());
-
+        var s_Pictures = new BorderPictures(EngineInterfaceRegistry.Create<IAssetPartitions>(s_Engine), s_Main, s_ChunkSb, s_Id, s_Parts.Folder,
+            [0, 0], s_Parts.MinimapSize);
         var s_Prefabs = new Dictionary<string, IReadOnlyList<string>>();
         var s_LevelModes = EngineInterfaceRegistry.Create<ILevelModes>(s_Engine);
         foreach (var s_Mode in s_Modes)
         {
-            var s_Built = s_LevelModes.Build(s_Id, s_Mode.Bundle, s_Mode.Mode, p_Request.Width, p_Request.Length, c_Ground, s_Border.Area, Open);
+            var s_Built = s_LevelModes.Build(s_Id, s_Mode.Bundle, s_Mode.Mode, p_Request.Width, p_Request.Length, c_Ground, s_Pictures.Of, Open,
+                p_Request.World?.ReadyObjects?.Where(p_Object => p_Object.Modes.Contains(s_Mode.Mode)).ToList());
             var s_Bundle = BundleBuilder.Create("Win32/" + s_Mode.Bundle);
             foreach (var s_Partition in s_Built.Own.Concat([s_Built.World, s_Built.Objects]))
                 Add(s_Bundle, s_Partition);
@@ -206,7 +204,17 @@ public static partial class NewLevel
             s_Prefabs[s_Mode.Bundle] = s_Built.Prefabs;
         }
 
+        s_Warnings.AddRange(SuperbundleOutput.Write(s_ChunkSb, p_Output, s_ChunkSuperbundle, p_Mounter));
+        s_Sb.WithBundle(s_Main.Build());
         s_Warnings.AddRange(SuperbundleOutput.Write(s_Sb, p_Folder, s_Superbundle, p_Mounter));
+
+        if (p_Request.World?.ReadyObjects is { Length: > 0 } s_Ready)
+        {
+            var s_Rules = s_LevelModes.NewRules(s_Partitions.Single(p_Part => p_Part.Name.Equals(s_Name, StringComparison.OrdinalIgnoreCase)),
+                s_Ready, Open);
+            if (s_Rules.Count > 0)
+                s_Objects = (s_Objects ?? LevelWorldReport.Empty) with { Rules = s_Rules };
+        }
 
         var s_Terrain = s_Parts.Terrain.ToLowerInvariant();
         return (new NewLevelReport

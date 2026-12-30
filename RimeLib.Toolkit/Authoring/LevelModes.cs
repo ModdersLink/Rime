@@ -1,3 +1,4 @@
+using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Serialization;
 
@@ -188,7 +189,29 @@ public interface ILevelModes : IEngineInterface
     /// <param name="p_Width">Metres of the map along x.</param>
     /// <param name="p_Length">Metres of the map along z.</param>
     /// <param name="p_Ground">The height of the ground.</param>
-    /// <param name="p_AreaPicture">What shows the combat area on the minimap.</param>
+    /// <param name="p_AreaPicture">What shows a combat area with these corners on the minimap.</param>
     /// <param name="p_Open">Reads a partition of the game.</param>
-    LevelMode Build(string p_Map, string p_World, string p_Mode, double p_Width, double p_Length, double p_Ground, AssetReference p_AreaPicture, Func<string, DatabasePartitionBase> p_Open);
+    /// <param name="p_ReadyObjects">The ready-made objects of the mode.</param>
+    LevelMode Build(string p_Map, string p_World, string p_Mode, double p_Width, double p_Length, double p_Ground, Func<double[][], AssetReference> p_AreaPicture, Func<string, DatabasePartitionBase> p_Open,
+        IReadOnlyList<ReadyObject>? p_ReadyObjects = null);
+
+    /// <summary>
+    /// What ready-made borders and score rules change in the game's own data on a new level, as edits by game mode. The level
+    /// refers to that data, and its modes share it.
+    /// </summary>
+    IReadOnlyDictionary<string, List<object>> NewRules(DatabasePartitionBase p_Level, IReadOnlyList<ReadyObject> p_Ready,
+        Func<string, DatabasePartitionBase> p_Open);
+
+    /// <summary>
+    /// What ready-made objects change in a level of the game, as edits by game mode. Also gives the flags and bases of the
+    /// request what <see cref="Prefab"/> has to know of the level.
+    /// </summary>
+    /// <param name="p_Picture">What shows a combat area with these corners on the minimap.</param>
+    IReadOnlyDictionary<string, List<object>> Rules(LevelWorldRequest p_Request, IEngineMounter p_Mounter, IPartitionConverter p_Reader,
+        Func<double[][], AssetReference> p_Picture);
+
+    /// <summary>Prefabs with ready-made objects for a level of the game. The last one has all others in it.</summary>
+    /// <param name="p_Bundle">The name of the bundle for them. Their own names begin with it.</param>
+    /// <param name="p_Open">Reads a partition of the game.</param>
+    IReadOnlyList<DatabasePartitionBase> Prefab(string p_Bundle, IReadOnlyList<ReadyObject> p_Objects, Func<string, DatabasePartitionBase> p_Open);
 }

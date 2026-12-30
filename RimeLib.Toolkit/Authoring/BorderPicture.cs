@@ -101,3 +101,30 @@ public static class BorderPicture
         return s_Inside ? -s_Nearest : s_Nearest;
     }
 }
+
+/// <summary>The pictures of the combat areas of one level. Areas with the same corners share one.</summary>
+/// <param name="p_Name">Their names begin with it.</param>
+/// <param name="p_Center">The middle [x, z] of the minimap.</param>
+/// <param name="p_Size">The sides of the minimap in meters.</param>
+public sealed class BorderPictures(IAssetPartitions p_Partitions, BundleBuilder p_Bundle, SuperbundleBuilder p_Superbundle, string p_Id, string p_Name,
+    double[] p_Center, double p_Size)
+{
+    readonly Dictionary<string, AssetReference> m_Areas = [];
+
+    public int Count => m_Areas.Count;
+
+    /// <returns>The asset for UICombatAreaEntityData.</returns>
+    public AssetReference Of(double[][] p_Corners)
+    {
+        var s_Key = string.Join(' ', p_Corners.SelectMany(p_Corner => p_Corner));
+        if (m_Areas.TryGetValue(s_Key, out var s_Area))
+            return s_Area;
+
+        var s_Name = "border" + Count;
+        var s_Picture = BorderPicture.Create(p_Partitions, new BorderRequest(AssetIds.For(p_Id, s_Name), $"{p_Name}/{s_Name}", p_Corners, p_Center, p_Size));
+        BorderPicture.Add(p_Bundle, p_Superbundle, s_Picture);
+        m_Areas.Add(s_Key, s_Picture.Area);
+
+        return s_Picture.Area;
+    }
+}

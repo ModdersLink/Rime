@@ -169,14 +169,16 @@ public class NewLevel : INewLevel
     }
 
     /// <summary>A partition of the game as a partition of the level. The instances keep their identifiers.</summary>
-    static DatabasePartitionBase Moved(NewLevelParts p_Parts, string p_Key, string p_Name, DatabasePartitionBase p_Partition)
+    static DatabasePartitionBase Moved(NewLevelParts p_Parts, string p_Key, string p_Name, DatabasePartitionBase p_Partition) =>
+        Moved(AssetIds.For(p_Parts.Id, p_Key), p_Name, p_Partition);
+
+    internal static DatabasePartitionBase Moved(GUID p_Guid, string p_Name, DatabasePartitionBase p_Partition)
     {
-        GUID s_Guid = AssetIds.For(p_Parts.Id, p_Key);
         foreach (var s_Reference in p_Partition.Instances.SelectMany(PartitionConversion.References).Where(p_R => p_R.PartitionGuid == p_Partition.PartitionGuid))
-            s_Reference.SetValue(s_Guid, s_Reference.InstanceId);
+            s_Reference.SetValue(p_Guid, s_Reference.InstanceId);
         ((Asset)p_Partition.PrimaryInstance).Name = p_Name;
 
-        return new EbxTypeLibrary().CreatePartition(p_Name.ToLowerInvariant(), s_Guid, Id(p_Partition.PrimaryInstance), p_Partition.Instances.ToList());
+        return new EbxTypeLibrary().CreatePartition(p_Name.ToLowerInvariant(), p_Guid, Id(p_Partition.PrimaryInstance), p_Partition.Instances.ToList());
     }
 
     /// <summary>The partition with more instances and without those its primary instance no longer leads to.</summary>

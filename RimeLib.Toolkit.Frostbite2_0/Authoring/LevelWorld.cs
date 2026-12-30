@@ -47,6 +47,9 @@ public class LevelWorld : ILevelWorld
 
             var s_ObjectGuid = Derive(p_Bundle + "/object/" + s_Placement.Id);
             var s_Object = Placement(s_Placement, s_Field);
+            if (s_Placement.Blueprint?.Type is "SpatialPrefabBlueprint" or "VehicleBlueprint")
+                s_Part.NeedNetworkId = true;
+
             s_Object.InstanceId = new DataContainerId.Guid(s_ObjectGuid);
             if (s_Placement.Variation != 0)
                 s_Object.ObjectVariation = Reference(p_Variation(s_Placement.Variation));
@@ -118,7 +121,7 @@ public class LevelWorld : ILevelWorld
     /// A vehicle that both teams can take, with the values of the stock levels' neutral vehicles. The client
     /// crashes on a vehicle that a plain ReferenceObjectData made.
     /// </summary>
-    static VehicleSpawnReferenceObjectData VehicleSpawn() => new()
+    internal static VehicleSpawnReferenceObjectData VehicleSpawn() => new()
     {
         AirdropTransform = LevelComposer.Identity(),
         AirDropCarrierTransform = LevelComposer.Identity(),
