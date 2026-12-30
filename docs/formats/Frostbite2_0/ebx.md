@@ -56,7 +56,7 @@ Each instance group consists of three 32-bit words in order, the internal count,
 
 After the groups, align to a 16-byte boundary. Read `ArrayCount` descriptors. Each stores three 32-bit values in order, a relative offset, an element count and a type descriptor index. The metadata ends on a 16-byte boundary at `MetaSize`.
 
-1. Resolve a string field at `MetaSize + stringOffset`. The sentinel `0xFFFFFFFF` means there is no string to read. Offset zero can identify the first string.
+1. Resolve a string field at `MetaSize + stringOffset`. Every string field needs a string, also an empty one, because the game adds the offset without a check. No file of Battlefield 3 has the `0xFFFFFFFF` of later formats. Offset zero can identify the first string.
 2. Start the instance stream at `I = MetaSize + StringTableSize`. Within each group, read the 16-byte GUID followed by the number of bytes given by its type descriptor. Measure field offsets from the data after the GUID.
 3. For an array field, look up the array descriptor by index. The array elements begin at `I + ArrayOffset + descriptor.offset`. Use the descriptor's element count and the [array type](../shared/ebx-fields.md#identify-array-elements) to traverse the array.
 
