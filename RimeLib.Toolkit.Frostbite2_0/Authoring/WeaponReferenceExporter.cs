@@ -1,5 +1,5 @@
 using System.Numerics;
-using fb;
+using Rime.Serialization.Types;
 using RimeLib.Animation;
 using RimeLib.Animation.Authoring;
 using RimeLib.Content.Mounting;
@@ -16,7 +16,7 @@ public sealed class WeaponReferenceExporter : IWeaponReferenceExporter
 {
     const string c_CameraJoint = "CameraJoint";
 
-    sealed record View(string Skeleton, string[] Soldier, Func<WeaponStateData, CtrRef<SkinnedMeshAsset>> WeaponMesh);
+    sealed record View(string Skeleton, string[] Soldier, Func<IWeaponStateData, ICtrRef<ISkinnedMeshAsset>> WeaponMesh);
 
     // The render skeletons that MpSoldier's animatable components use and the appearance of the first US kit.
     static readonly Dictionary<string, View> s_Views = new()
@@ -43,7 +43,7 @@ public sealed class WeaponReferenceExporter : IWeaponReferenceExporter
             ?? throw new BuildException(BuildError.NotFound, s_Problem ?? "The weapon has no animations.");
 
         var s_Partition = Partition(p_Mounter, p_Request.Subject);
-        var s_Weapon = s_Partition.Instances.OfType<SoldierWeaponData>().FirstOrDefault()
+        var s_Weapon = s_Partition.Instances.OfType<ISoldierWeaponData>().FirstOrDefault()
             ?? throw new BuildException(BuildError.InvalidInput, $"{p_Request.Subject} holds no soldier weapon.", Field: "subject");
 
         var s_State = s_Weapon.WeaponStates[0];
@@ -66,7 +66,7 @@ public sealed class WeaponReferenceExporter : IWeaponReferenceExporter
         p_Mounter.MountChunkSuperbundles();
 
         var s_WeaponJoints = EngineInterfaceRegistry.Create<IAssetPartitions>(EngineType.Frostbite2_0).WeaponSkeleton(p_Mounter).Joints;
-        var s_SoldierJoints = AssetPartitions.Joints(Partition(p_Mounter, p_View.Skeleton).Instances.OfType<SkeletonAsset>().First());
+        var s_SoldierJoints = AssetPartitions.Joints(Partition(p_Mounter, p_View.Skeleton).Instances.OfType<ISkeletonAsset>().First());
         var s_Joints = Joints(p_Pose, s_SoldierJoints, s_WeaponJoints);
         var s_JointIndex = s_Joints.Select((p_Joint, i) => (p_Joint.Name, i)).ToDictionary(p_Pair => p_Pair.Name, p_Pair => p_Pair.i);
         var s_Meshes = new List<SkinnedMesh>();
@@ -122,7 +122,7 @@ public sealed class WeaponReferenceExporter : IWeaponReferenceExporter
 
     static AffineTransform Affine(JointTransform p_Pose) => new(p_Pose.Scale, p_Pose.Rotation, p_Pose.Translation);
 
-    static string MeshName(IEngineMounter p_Mounter, CtrRef<SkinnedMeshAsset> p_Mesh)
+    static string MeshName(IEngineMounter p_Mounter, ICtrRef<ISkinnedMeshAsset> p_Mesh)
     {
         if (!p_Mounter.TryGetPartitionByGuid(p_Mesh.PartitionGuid, out var s_Name, out _))
             throw new BuildException(BuildError.NotFound, "The weapon's mesh is not in the mounted game.");

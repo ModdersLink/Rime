@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
-using fb;
+using Rime.Serialization.Types;
 using RimeLib.Content.Frostbite;
 using RimeLib.Enlighten.Frostbite2013_2.Frostbite;
 using RimeLib.Enlighten.Frostbite2_0;
@@ -292,13 +292,13 @@ public class EnlightenConverter : IEnlightenConverter
         PositionLanes = p_Set.PositionLanes,
     };
 
-    private static Vec3[] Rows(EnlightenProbeSet p_Set) => [p_Set.Transform.right, p_Set.Transform.up, p_Set.Transform.forward];
+    private static IVec3[] Rows(EnlightenProbeSet p_Set) => [p_Set.Transform.right, p_Set.Transform.up, p_Set.Transform.forward];
 
-    private static float[] Values(Vec3 p_Vector) => [p_Vector.x, p_Vector.y, p_Vector.z];
+    private static float[] Values(IVec3 p_Vector) => [p_Vector.x, p_Vector.y, p_Vector.z];
 
-    private static float Length(Vec3 p_Vector) => MathF.Sqrt(p_Vector.x * p_Vector.x + p_Vector.y * p_Vector.y + p_Vector.z * p_Vector.z);
+    private static float Length(IVec3 p_Vector) => MathF.Sqrt(p_Vector.x * p_Vector.x + p_Vector.y * p_Vector.y + p_Vector.z * p_Vector.z);
 
-    private static float[] Transformed(LinearTransform p_Transform, float[] p_Point) =>
+    private static float[] Transformed(ILinearTransform p_Transform, float[] p_Point) =>
     [
         p_Point[0] * p_Transform.right.x + p_Point[1] * p_Transform.up.x + p_Point[2] * p_Transform.forward.x + p_Transform.trans.x,
         p_Point[0] * p_Transform.right.y + p_Point[1] * p_Transform.up.y + p_Point[2] * p_Transform.forward.y + p_Transform.trans.y,

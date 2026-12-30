@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Xml.Linq;
+using Rime.Serialization.Types;
 using RimeLib.Terrain.Frostbite2_0.Frostbite;
 using RimeLib.Terrain.Frostbite2_0.Frostbite.TerrainMaterial;
 using MatTree = RimeLib.Terrain.Frostbite2_0.Frostbite.TerrainMaterial.TerrainMaterialTree;
@@ -290,7 +291,7 @@ public sealed class TerrainMaterialTreeBuildResult
         p_Tree.NodeSamplesPerSide = NodeSamplesPerSide;
         p_Tree.BlurrinessFactorExponent = BlurrinessFactorExponent;
         p_Tree.BlurrinessFactor = 1u << BlurrinessFactorExponent;
-        var s_Coverage = new fb.AxisAlignedBox();
+        var s_Coverage = new AxisAlignedBox();
         s_Coverage.min.x = TreeCoverage[0];
         s_Coverage.min.y = TreeCoverage[1];
         s_Coverage.max.x = TreeCoverage[2];

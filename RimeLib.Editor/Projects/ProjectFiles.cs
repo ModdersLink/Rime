@@ -72,7 +72,7 @@ public sealed class ProjectGame
 
     public EngineType Engine { get; set; }
 
-    /// <summary>The binding assembly name (<c>RimeLib.Bindings.{Engine}.{Bindings}</c>), or none.</summary>
+    /// <summary>The game whose generated types are used (<c>RimeLib.Serialization.{Bindings}</c>), or none.</summary>
     public string? Bindings { get; set; }
 
     /// <summary>

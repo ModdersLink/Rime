@@ -1,4 +1,6 @@
-using fb;
+using Rime.Serialization.Types;
+using ShaderInstancingMethod = Rime.Serialization.Frostbite2_0.ShaderInstancingMethod;
+using ShaderRenderMode = Rime.Serialization.Frostbite2_0.ShaderRenderMode;
 
 namespace RimeLib.Shader.Frostbite2_0;
 

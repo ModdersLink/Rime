@@ -1,22 +1,11 @@
-using System.Collections.Generic;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
-using RimeLib.Frostbite.Core;
-using RimeLib.Serialization.Frostbite2013_2.Ebx;
 
 namespace RimeLib.Serialization.Frostbite2013_2;
 
-public class PartitionImportReader : IPartitionImportReader
+public class PartitionImportReader : Frostbite2_0.PartitionImportReader
 {
-    public EngineType[] GetSupportedEngines()
-    {
-        return new[] { EngineType.Frostbite2013_2 };
-    }
+    public override EngineType[] GetSupportedEngines() => [EngineType.Frostbite2013_2];
 
-    public (GUID Partition, IReadOnlyCollection<GUID> Imports) ReadImports(IObjectVariant p_Variant)
-    {
-        return EbxReader.ReadPartitionImports(p_Variant);
-    }
-
-    public string? ReadPrimaryTypeName(IObjectVariant p_Variant) => EbxReader.ReadPrimaryTypeName(p_Variant);
+    public override VehicleMenu? ReadVehicleMenu(IObjectVariant p_Variant) => null;
 }

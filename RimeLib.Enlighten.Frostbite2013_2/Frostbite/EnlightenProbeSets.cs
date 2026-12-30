@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
-using fb;
+using Rime.Serialization.Types;
 using RimeLib.Enlighten.Frostbite2_0;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;

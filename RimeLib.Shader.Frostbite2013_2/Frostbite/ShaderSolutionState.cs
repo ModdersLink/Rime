@@ -1,6 +1,8 @@
 using System.IO;
-using fb;
+using Rime.Serialization.Types;
 using RimeLib.IO;
+using ShaderInstancingMethod = Rime.Serialization.Frostbite2013_2.ShaderInstancingMethod;
+using ShaderRenderMode = Rime.Serialization.Frostbite2013_2.ShaderRenderMode;
 
 namespace RimeLib.Shader.Frostbite2013_2.Frostbite;
 
@@ -21,11 +23,11 @@ public class ShaderSolutionState : Frostbite2_0.Frostbite.Solutions.ShaderSoluti
     // The packed word, from its lowest bits: the colour scale and technique (8 bits), the mode, the skinning and the
     // instancing method (4 each), the object lighting and the geometry space (2 each).
     public byte ColorScaleAndTechnique => (byte)PackedState;
-    public global::fb.Render.ShaderRenderMode RenderMode => (global::fb.Render.ShaderRenderMode)(PackedState >> 8 & 0xF);
-    public global::fb.Render.ShaderSkinningMethod Skinning => (global::fb.Render.ShaderSkinningMethod)(PackedState >> 12 & 0xF);
-    public global::fb.Render.ShaderInstancingMethod Instancing => (global::fb.Render.ShaderInstancingMethod)(PackedState >> 16 & 0xF);
-    public global::fb.Render.ShaderObjectLighting Lighting => (global::fb.Render.ShaderObjectLighting)(PackedState >> 20 & 3);
-    public global::fb.Render.ShaderGeometrySpace Space => (global::fb.Render.ShaderGeometrySpace)(PackedState >> 22 & 3);
+    public ShaderRenderMode RenderMode => (ShaderRenderMode)(PackedState >> 8 & 0xF);
+    public ShaderSkinningMethod Skinning => (ShaderSkinningMethod)(PackedState >> 12 & 0xF);
+    public ShaderInstancingMethod Instancing => (ShaderInstancingMethod)(PackedState >> 16 & 0xF);
+    public ShaderObjectLighting Lighting => (ShaderObjectLighting)(PackedState >> 20 & 3);
+    public ShaderGeometrySpace Space => (ShaderGeometrySpace)(PackedState >> 22 & 3);
 
     public override void Deserialize(RimeReader p_Reader)
     {

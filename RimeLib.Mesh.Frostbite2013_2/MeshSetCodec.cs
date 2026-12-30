@@ -2,16 +2,18 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using fb.Core;
-using fb.Render;
+using Rime.Serialization.Types;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.IO;
 using RimeLib.Mesh.Frostbite2013_2.Frostbite;
 using RimeLib.Mesh.Sets;
+using RimeLib.Serialization;
 using Matrix4x4 = System.Numerics.Matrix4x4;
 using Vector3 = System.Numerics.Vector3;
 using Vector4 = System.Numerics.Vector4;
+using PrimitiveType = Rime.Serialization.Frostbite2013_2.PrimitiveType;
+using VertexElementUsage = Rime.Serialization.Frostbite2013_2.VertexElementUsage;
 
 namespace RimeLib.Mesh.Frostbite2013_2;
 
@@ -25,8 +27,12 @@ public class MeshSetCodec : IMeshSetCodec
     /// <summary>A slot the writer points at what it places, if the slot is not null.</summary>
     private const ulong Placed = 1;
 
+    private static readonly IContainerTypeResolver s_Types = GameTypes.Default(EngineType.Frostbite2013_2);
+
+    private static readonly Type s_Usage = s_Types.GetType(nameof(VertexElementUsage));
+
     private static readonly HashSet<VertexUsage> s_Usages = Enum.GetValues<VertexUsage>()
-        .Where(p_Usage => EngineEnums.TryToEngine<VertexElementUsage>(p_Usage, out _))
+        .Where(p_Usage => EngineEnums.TryToEngine<VertexElementUsage>(s_Usage, p_Usage, out _))
         .ToHashSet();
 
     public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2013_2];
@@ -216,7 +222,7 @@ public class MeshSetCodec : IMeshSetCodec
             BoneCount = p_Subset.BoneCount,
             BoneIndices = p_Subset.BoneIndices.BaseAddress != 0 ? p_Subset.BoneIndices.Get : null,
             Elements = p_Subset.GeometryDeclarationDesc.Elements
-                .Select(p_E => new VertexElement(EngineEnums.ToModel<VertexUsage>(p_E.Usage), EngineEnums.ToModel<VertexFormat>(p_E.Format), p_E.Offset, p_E.StreamIndex))
+                .Select(p_E => new VertexElement(EngineEnums.ToModel<VertexUsage>(s_Types.InGame(p_E.Usage)), EngineEnums.ToModel<VertexFormat>(p_E.Format), p_E.Offset, p_E.StreamIndex))
                 .ToList(),
             Streams = p_Subset.GeometryDeclarationDesc.Streams
                 .Select(p_S => new VertexStream(p_S.Stride, EngineEnums.ToModel<VertexClassification>(p_S.Classification)))
@@ -266,7 +272,7 @@ public class MeshSetCodec : IMeshSetCodec
         using var s_Reader = new RimeReader(new MemoryStream(p_Declaration, false));
         var s_Declaration = new GeometryDeclarationDesc(s_Reader);
         return (s_Declaration.Elements
-                .Select(p_E => new VertexElement(EngineEnums.ToModel<VertexUsage>(p_E.Usage), EngineEnums.ToModel<VertexFormat>(p_E.Format), p_E.Offset, p_E.StreamIndex))
+                .Select(p_E => new VertexElement(EngineEnums.ToModel<VertexUsage>(s_Types.InGame(p_E.Usage)), EngineEnums.ToModel<VertexFormat>(p_E.Format), p_E.Offset, p_E.StreamIndex))
                 .ToList(),
             s_Declaration.Streams
                 .Select(p_S => new VertexStream(p_S.Stride, EngineEnums.ToModel<VertexClassification>(p_S.Classification)))
@@ -277,7 +283,7 @@ public class MeshSetCodec : IMeshSetCodec
     {
         Elements = p_Subset.Elements.Select(p_E => new GeometryDeclarationDesc.Element
         {
-            Usage = EngineEnums.ToEngine<VertexElementUsage>(p_E.Usage),
+            Usage = EngineEnums.ToEngine<VertexElementUsage>(s_Usage, p_E.Usage),
             Format = EngineEnums.ToEngine<VertexElementFormat>(p_E.Format),
             Offset = p_E.Offset,
             StreamIndex = p_E.StreamIndex,
@@ -298,7 +304,7 @@ public class MeshSetCodec : IMeshSetCodec
             throw new InvalidDataException(p_What);
     }
 
-    private static Vector3 ToVector(Vec3 p_Vec) => new(p_Vec.x, p_Vec.y, p_Vec.z);
+    private static Vector3 ToVector(IVec3 p_Vec) => new(p_Vec.x, p_Vec.y, p_Vec.z);
 
     private static Vec3 ToVec3(Vector3 p_Vector) => new() { x = p_Vector.X, y = p_Vector.Y, z = p_Vector.Z };
 }

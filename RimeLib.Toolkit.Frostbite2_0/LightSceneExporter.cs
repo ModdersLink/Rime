@@ -1,5 +1,5 @@
 using System.Numerics;
-using fb;
+using Rime.Serialization.Types;
 using RimeLib.Content.Mounting;
 using RimeLib.Content.Frostbite;
 using RimeLib.Frostbite;
@@ -16,6 +16,7 @@ using RimeLib.Terrain.Resources;
 using RimeLib.Texture;
 using RimeLib.Toolkit.Authoring;
 using Vector4 = System.Numerics.Vector4;
+using SurfaceShaderType = Rime.Serialization.Frostbite2_0.SurfaceShaderType;
 
 namespace RimeLib.Toolkit.Frostbite2_0;
 
@@ -34,7 +35,7 @@ public class LightSceneExporter(IEngineMounter p_Mounter, TextWriter p_Writer)
     private readonly Dictionary<string, (float Area, string? Problem)> m_WithoutColour = new();
     private readonly Dictionary<uint, SurfaceShaderInfo> m_Shaders = new();
     private readonly Dictionary<string, long> m_TrianglesByMarks = new();
-    private readonly Dictionary<(MeshAsset Mesh, uint Variation), MeshVariationDatabaseEntry> m_Variations = new();
+    private readonly Dictionary<(IMeshAsset Mesh, uint Variation), IMeshVariationDatabaseEntry> m_Variations = new();
 
     /// <summary>What the baker needs to know of a lamp, Scene.cs of the baker reads it.</summary>
     [Flags]
@@ -99,7 +100,7 @@ public class LightSceneExporter(IEngineMounter p_Mounter, TextWriter p_Writer)
         if (!Export(p_Level, s_File + ".scene", p_Lod, ""))
             return false;
 
-        var s_Modes = FindLevel(p_Level).Instances.OfType<SubWorldReferenceObjectData>().Where(p_SubWorld => p_SubWorld.AutoLoad)
+        var s_Modes = FindLevel(p_Level).Instances.OfType<ISubWorldReferenceObjectData>().Where(p_SubWorld => p_SubWorld.AutoLoad)
             .SelectMany(p_SubWorld => p_SubWorld.InclusionSettings.Get()?.Settings ?? []).SelectMany(p_Setting => p_Setting.Get()?.EnabledOptions ?? []);
         return s_Modes.Distinct(StringComparer.OrdinalIgnoreCase).Where(p_IsWanted).ToList().TrueForAll(p_Mode => Export(p_Level, $"{s_File}-{p_Mode}.scene", p_Lod, p_Mode));
     }
@@ -132,7 +133,7 @@ public class LightSceneExporter(IEngineMounter p_Mounter, TextWriter p_Writer)
 
         var s_Assets = PartitionRegistry.Partitions
             .Select(p_Partition => p_Partition.PrimaryInstance)
-            .OfType<MeshAsset>()
+            .OfType<IMeshAsset>()
             .GroupBy(p_Asset => p_Asset.Name, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(p_Group => p_Group.Key, p_Group => p_Group.First(), StringComparer.OrdinalIgnoreCase);
 
@@ -222,7 +223,7 @@ public class LightSceneExporter(IEngineMounter p_Mounter, TextWriter p_Writer)
             var s_Level = FindLevel(p_Level);
             var (s_Outdoor, s_Enlighten) = FindLight(s_Level);
             s_ToSun = FindRaisedSun(s_Outdoor);
-            s_Brightness = FindBrightness(s_Outdoor, s_Enlighten, s_ToSun, s_Level.Instances.OfType<DynamicEnlightenEntityData>().Any());
+            s_Brightness = FindBrightness(s_Outdoor, s_Enlighten, s_ToSun, s_Level.Instances.OfType<IDynamicEnlightenEntityData>().Any());
 
             var s_Terrain = ReadTerrain(p_Level, [.. s_Standing.Values.SelectMany(p_Transforms => p_Transforms)], s_Enlighten.TerrainColor);
             if (s_Terrain is not null)
@@ -241,7 +242,7 @@ public class LightSceneExporter(IEngineMounter p_Mounter, TextWriter p_Writer)
         foreach (var (s_Data, s_Transform, s_Loop, _) in s_Walk.LocalLights)
         {
             if (s_Loop is { } s_Changes)
-                p_Writer.WriteLine(FormattableString.Invariant($"Flickers: {s_Data.TypeName} at {s_Transform.trans.x:F2} {s_Transform.trans.y:F2} {s_Transform.trans.z:F2}, intensity {s_Data.Intensity}, mean {s_Changes.Mean:F3}, goes off: {s_Changes.GoesOff}, {s_Data.EnlightenColorMode}, in the indirect light: {s_Data.EnlightenEnable}"));
+                p_Writer.WriteLine(FormattableString.Invariant($"Flickers: {s_Data.GetType().Name} at {s_Transform.trans.x:F2} {s_Transform.trans.y:F2} {s_Transform.trans.z:F2}, intensity {s_Data.Intensity}, mean {s_Changes.Mean:F3}, goes off: {s_Changes.GoesOff}, {s_Data.EnlightenColorMode}, in the indirect light: {s_Data.EnlightenEnable}"));
         }
 
         p_Writer.WriteLine($"{m_Materials.Count} materials.");
@@ -314,15 +315,15 @@ public class LightSceneExporter(IEngineMounter p_Mounter, TextWriter p_Writer)
     }
 
     /// <summary>The settings of the light that the level has, those with the highest priority.</summary>
-    private static (OutdoorLightComponentData Outdoor, EnlightenComponentData Enlighten) FindLight(DatabasePartitionBase p_Level) =>
-        p_Level.Instances.OfType<VisualEnvironmentReferenceObjectData>().OrderByDescending(p_Reference => p_Reference.Priority)
-            .Select(p_Reference => (p_Reference.Blueprint.Get() as VisualEnvironmentBlueprint)?.Object.Get()).OfType<VisualEnvironmentEntityData>()
-            .Select(p_Entity => p_Entity.Components.Select(p_Component => p_Component.Get()).ToArray())
-            .Select(p_Components => (p_Components.OfType<OutdoorLightComponentData>().FirstOrDefault()!, p_Components.OfType<EnlightenComponentData>().FirstOrDefault()!))
+    private static (IOutdoorLightComponentData Outdoor, IEnlightenComponentData Enlighten) FindLight(DatabasePartitionBase p_Level) =>
+        p_Level.Instances.OfType<IVisualEnvironmentReferenceObjectData>().OrderByDescending(p_Reference => p_Reference.Priority)
+            .Select(p_Reference => (p_Reference.Blueprint.Get() as IVisualEnvironmentBlueprint)?.Object.Get()).OfType<IVisualEnvironmentEntityData>()
+            .Select(p_Entity => ((IGameEntityData)p_Entity).Components.Select(p_Component => p_Component.Get()).ToArray())
+            .Select(p_Components => (p_Components.OfType<IOutdoorLightComponentData>().FirstOrDefault()!, p_Components.OfType<IEnlightenComponentData>().FirstOrDefault()!))
             .First(p_Light => p_Light is { Item1: not null, Item2: not null });
 
     /// <summary>The direction to the sun for its shadows and its bounced light. SunShadowHeightScale divides its height, so it stands higher there than in the sky.</summary>
-    private static Vector3 FindRaisedSun(OutdoorLightComponentData p_Outdoor)
+    private static Vector3 FindRaisedSun(IOutdoorLightComponentData p_Outdoor)
     {
         const float c_SmallestScale = 0.0001f;
         var s_ToSun = Direction(p_Outdoor.SunRotationX, p_Outdoor.SunRotationY);
@@ -334,7 +335,7 @@ public class LightSceneExporter(IEngineMounter p_Mounter, TextWriter p_Writer)
     /// The table of a light grid has this number, and the present light is compared with it.
     /// </summary>
     /// <param name="p_HasSkyBox">If the level has light maps, which come with a sky of their own.</param>
-    private static float FindBrightness(OutdoorLightComponentData p_Outdoor, EnlightenComponentData p_Enlighten, Vector3 p_ToRaisedSun, bool p_HasSkyBox)
+    private static float FindBrightness(IOutdoorLightComponentData p_Outdoor, IEnlightenComponentData p_Enlighten, Vector3 p_ToRaisedSun, bool p_HasSkyBox)
     {
         const float c_BouncedSun = 0.5f;
         var s_ToSun = Direction(p_Outdoor.SunRotationX, p_Outdoor.SunRotationY);
@@ -352,7 +353,7 @@ public class LightSceneExporter(IEngineMounter p_Mounter, TextWriter p_Writer)
         let b = i / 4 % 2 == 0 ? 0.408f : -0.408f
         select (i / 8) switch { 0 => new Vector3(s_Large, a, b), 1 => new Vector3(a, s_Large, b), _ => new Vector3(a, b, s_Large) };
 
-    private static float SkyBoxBrightness(EnlightenComponentData p_Sky, Vector3 p_ToSun, Vector3 p_Direction)
+    private static float SkyBoxBrightness(IEnlightenComponentData p_Sky, Vector3 p_ToSun, Vector3 p_Direction)
     {
         float Share(Vector3 p_ToLight, float p_Size) => 1.0f - System.Math.Clamp((1.0f - MathF.Max(0.0f, Vector3.Dot(p_ToLight, p_Direction))) / (p_Size / 2.0f), 0.0f, 1.0f);
         var s_Sun = Share(p_ToSun, p_Sky.SkyBoxSunLightColorSize);
@@ -369,7 +370,7 @@ public class LightSceneExporter(IEngineMounter p_Mounter, TextWriter p_Writer)
         return new Vector3(s_SinTurn * s_CosHeight, s_SinHeight, s_CosTurn * s_CosHeight);
     }
 
-    private static float Brightness(Vec3 p_Colour) => p_Colour.x * 0.2126f + p_Colour.y * 0.7152f + p_Colour.z * 0.0722f;
+    private static float Brightness(IVec3 p_Colour) => p_Colour.x * 0.2126f + p_Colour.y * 0.7152f + p_Colour.z * 0.0722f;
 
     /// <summary>
     /// The lowest and the highest x and z of the area that gets indirect light: where soldiers spawn in any game mode, and around it
@@ -401,21 +402,21 @@ public class LightSceneExporter(IEngineMounter p_Mounter, TextWriter p_Writer)
     {
         var s_Folder = p_Level[..(p_Level.LastIndexOf('/') + 1)];
         return PartitionRegistry.Partitions
-            .Where(p_Partition => p_Partition.Name.StartsWith(s_Folder, StringComparison.OrdinalIgnoreCase) && p_Partition.PrimaryInstance is WorldPartData or SubWorldData)
+            .Where(p_Partition => p_Partition.Name.StartsWith(s_Folder, StringComparison.OrdinalIgnoreCase) && p_Partition.PrimaryInstance is IWorldPartData or ISubWorldData)
             .SelectMany(p_Partition => FindSpawns(p_Partition.Instances, Matrix4x4.Identity));
     }
 
     private static IEnumerable<Vector3> FindSpawns(IEnumerable<object?> p_Objects, Matrix4x4 p_Place) => p_Objects.SelectMany(p_Object => p_Object switch
     {
-        AlternateSpawnEntityData s_Spawn => [(LevelTransform.Matrix(s_Spawn.Transform) * p_Place).Translation],
-        ReferenceObjectData s_Reference when s_Reference.Blueprint.Get() is PrefabBlueprint s_Prefab => FindSpawns(s_Prefab.Objects.Select(p_Child => p_Child.Get()), LevelTransform.Matrix(s_Reference.BlueprintTransform) * p_Place),
+        IAlternateSpawnEntityData s_Spawn => [(LevelTransform.Matrix(s_Spawn.Transform) * p_Place).Translation],
+        IReferenceObjectData s_Reference when s_Reference.Blueprint.Get() is IPrefabBlueprint s_Prefab => FindSpawns(s_Prefab.Objects.Select(p_Child => p_Child.Get()), LevelTransform.Matrix(s_Reference.BlueprintTransform) * p_Place),
         _ => [],
     });
 
     /// <summary>For each placement of a mesh the parts that the server breaks when the level starts.</summary>
-    private Dictionary<(string, fb.LinearTransform), int[]> FindBrokenParts(LevelMeshConverter p_Walk, Dictionary<string, List<fb.LinearTransform>> p_Placements)
+    private Dictionary<(string, ILinearTransform), int[]> FindBrokenParts(LevelMeshConverter p_Walk, Dictionary<string, List<ILinearTransform>> p_Placements)
     {
-        var s_Broken = new Dictionary<(string, fb.LinearTransform), int[]>();
+        var s_Broken = new Dictionary<(string, ILinearTransform), int[]>();
         var s_Nearby = new List<(Vector3 Center, float Radius)>();
 
         // Buildings first, because their parts break the static objects near them
@@ -565,7 +566,7 @@ public class LightSceneExporter(IEngineMounter p_Mounter, TextWriter p_Writer)
 
     private void ReadVariations()
     {
-        foreach (var s_Entry in PartitionRegistry.Partitions.Select(p_P => p_P.PrimaryInstance).OfType<MeshVariationDatabase>().SelectMany(p_Database => p_Database.Entries).Select(p_Entry => p_Entry.Get()))
+        foreach (var s_Entry in PartitionRegistry.Partitions.Select(p_P => p_P.PrimaryInstance).OfType<IMeshVariationDatabase>().SelectMany(p_Database => (IList<ICtrRef<IMeshVariationDatabaseEntry>>)p_Database.Entries.Value!).Select(p_Entry => p_Entry.Get()))
         {
             if (s_Entry?.Mesh.Get() is { } s_Mesh)
                 m_Variations.TryAdd((s_Mesh, s_Entry.VariationAssetNameHash), s_Entry);
@@ -575,7 +576,7 @@ public class LightSceneExporter(IEngineMounter p_Mounter, TextWriter p_Writer)
     }
 
     /// <summary>The shader of a part of a mesh and what the variation, the level and the material give to it.</summary>
-    private MaterialValues? FindMaterial(MeshAsset? p_Asset, uint p_Variation, MeshSubsetData p_Subset)
+    private MaterialValues? FindMaterial(IMeshAsset? p_Asset, uint p_Variation, MeshSubsetData p_Subset)
     {
         var s_Slot = (int)p_Subset.MaterialIndex;
         if (p_Asset is null || s_Slot >= p_Asset.Materials.Count || p_Asset.Materials[s_Slot].Get() is not { } s_Material)
@@ -592,7 +593,7 @@ public class LightSceneExporter(IEngineMounter p_Mounter, TextWriter p_Writer)
     }
 
     /// <summary>The mesh, or one for each part of a model that can break.</summary>
-    private SortedDictionary<int, SceneMesh> ReadParts(string p_Name, MeshSetModel p_Model, MeshAsset? p_Asset, uint p_Variation, Matrix4x4[] p_Places, int p_Lod, bool p_CanBreak)
+    private SortedDictionary<int, SceneMesh> ReadParts(string p_Name, MeshSetModel p_Model, IMeshAsset? p_Asset, uint p_Variation, Matrix4x4[] p_Places, int p_Lod, bool p_CanBreak)
     {
         var s_Parts = new SortedDictionary<int, SceneMesh>();
         var s_Index = System.Math.Min(p_Lod, p_Model.Lods.Count - 1);
@@ -690,7 +691,7 @@ public class LightSceneExporter(IEngineMounter p_Mounter, TextWriter p_Writer)
         return s_Index;
     }
 
-    private SceneMesh? ReadTerrain(string p_Level, fb.LinearTransform[] p_Objects, Vec3 p_Colour)
+    private SceneMesh? ReadTerrain(string p_Level, ILinearTransform[] p_Objects, IVec3 p_Colour)
     {
         TerrainHeightmap s_Map;
         try
@@ -816,7 +817,7 @@ public class LightSceneExporter(IEngineMounter p_Mounter, TextWriter p_Writer)
         {
             var s_Colour = LevelTransform.Vector(s_Data.Color) * (s_Loop?.Mean ?? s_Data.Intensity);
             var s_Scale = LevelTransform.Vector(s_Data.EnlightenColorScale);
-            var s_Spot = s_Data as SpotLightEntityData;
+            var s_Spot = s_Data as ISpotLightEntityData;
 
             s_Out.Write((byte)(FindMarks(s_Data, s_Loop) | (s_Holder is null ? LampMarks.None : LampMarks.CanBreak)));
             Write(s_Out, s_Data.EnlightenColorMode == EnlightenColorMode.EnlightenColorMode_Multiply ? s_Scale * s_Colour : s_Scale);
@@ -861,7 +862,7 @@ public class LightSceneExporter(IEngineMounter p_Mounter, TextWriter p_Writer)
             p_Out.Write(s_Number);
     }
 
-    private static LampMarks FindMarks(LocalLightEntityData p_Lamp, LevelMeshConverter.LampLoop? p_Loop)
+    private static LampMarks FindMarks(ILocalLightEntityData p_Lamp, LevelMeshConverter.LampLoop? p_Loop)
     {
         if (!p_Lamp.EnlightenEnable)
             return LampMarks.None;
@@ -879,7 +880,7 @@ public class LightSceneExporter(IEngineMounter p_Mounter, TextWriter p_Writer)
         p_Out.Write(p_Value.Z);
     }
 
-    internal static float[] Flat(LinearTransform p_Transform) =>
+    internal static float[] Flat(ILinearTransform p_Transform) =>
     [
         p_Transform.right.x, p_Transform.right.y, p_Transform.right.z,
         p_Transform.up.x, p_Transform.up.y, p_Transform.up.z,

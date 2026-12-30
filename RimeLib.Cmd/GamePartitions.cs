@@ -5,8 +5,7 @@ namespace RimeLib.Cmd
 {
     /// <summary>
     /// The partition reader and writer of one mounted game, bound once to the game's own type
-    /// resolver. Frostbite 2013.2 writes with the layouts learned while reading, so everything that
-    /// reads or writes a game's partitions goes through that game's pair.
+    /// resolver, so everything that reads or writes a game's partitions uses that game's types.
     /// </summary>
     internal sealed class GamePartitions
     {
@@ -21,11 +20,9 @@ namespace RimeLib.Cmd
             m_Types = p_Types;
         }
 
-        /// <summary>A pair with its own resolver, for a game being mounted.</summary>
+        /// <summary>A pair with the types of the game being mounted.</summary>
         public static GamePartitions ForGame(EngineType p_Engine) =>
-            new(p_Engine, EngineInterfaceRegistry.IsSupported<IContainerTypeResolverFactory>(p_Engine)
-                ? EngineInterfaceRegistry.Create<IContainerTypeResolverFactory>(p_Engine).Create([])
-                : null);
+            new(p_Engine, GameTypes.DefaultGame(p_Engine) == null ? null : GameTypes.Default(p_Engine));
 
         /// <summary>The engine's own reader and writer, for output that no mounted game is bound to.</summary>
         public static GamePartitions Unbound(EngineType p_Engine) => new(p_Engine, null);

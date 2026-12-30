@@ -1,12 +1,12 @@
 using System;
 using System.Linq;
 using System.Runtime.CompilerServices;
-using fb.Core;
-using fb.Emitter;
+using RimeLib.Frostbite;
 
 namespace RimeLib.Serialization.Frostbite2013_2;
 
 using Math = System.Math;
+using Rime.Serialization.Types;
 
 /// <summary>
 /// The evaluators of particles Frostbite 2 has none of, as the nearest of its own: a spline as the sum of two clamped
@@ -14,16 +14,18 @@ using Math = System.Math;
 /// </summary>
 public static class EmitterCurves
 {
+    private static readonly IContainerTypeResolver s_Types = GameTypes.Default(EngineType.Frostbite2013_2);
+
     private const int c_Samples = 101, c_Splits = 20, c_Passes = 60;
 
-    private static readonly ConditionalWeakTable<SplineCurve, PolynomialOperatorData> s_Fitted = new();
+    private static readonly ConditionalWeakTable<ISplineCurve, IPolynomialOperatorData> s_Fitted = new();
 
     /// <summary>
     /// The spline at a point from 0 to 1. Its points' places are XValues, all but the last one's, 1; their heights
     /// YValues, with the last one's and the range's ends in YValues3; GValues are the slopes at each piece's start and
     /// end, four pieces at a time.
     /// </summary>
-    public static float Evaluate(SplineCurve p_Curve, float p_X)
+    public static float Evaluate(ISplineCurve p_Curve, float p_X)
     {
         var s_Last = p_Curve.SplineType switch
         {
@@ -49,11 +51,11 @@ public static class EmitterCurves
     /// The spline as the sum of one cubic for its course up to a place and one for what it does from there, each
     /// clamped to its own part's range, which holds it still over the other's. The place is the one that fits best.
     /// </summary>
-    public static PolynomialOperatorData Fit(SplineCurve p_Curve) => s_Fitted.GetValue(p_Curve, p_C =>
+    public static IPolynomialOperatorData Fit(ISplineCurve p_Curve) => s_Fitted.GetValue(p_Curve, p_C =>
     {
         var s_Y = Enumerable.Range(0, c_Samples).Select(i => (double)Evaluate(p_C, Place(i))).ToArray();
         var s_Best = double.MaxValue;
-        PolynomialOperatorData? s_Result = null;
+        IPolynomialOperatorData? s_Result = null;
         for (var s_Split = c_Samples / c_Splits; s_Split < c_Samples - 1; s_Split += c_Samples / c_Splits)
         {
             var s_At = s_Split;
@@ -65,14 +67,14 @@ public static class EmitterCurves
                 continue;
 
             s_Best = s_Error;
-            s_Result = new PolynomialOperatorData
+            s_Result = s_Types.Create<IPolynomialOperatorData>(p_New =>
             {
-                Operation = PolynomialOperation.Addition,
-                FirstOperand = s_FirstPart,
-                SecondOperand = s_SecondPart,
-                MinClampResult = (float)s_Y.Min(),
-                MaxClampResult = (float)s_Y.Max(),
-            };
+                p_New.Operation = PolynomialOperation.Addition;
+                p_New.FirstOperand = s_FirstPart;
+                p_New.SecondOperand = s_SecondPart;
+                p_New.MinClampResult = (float)s_Y.Min();
+                p_New.MaxClampResult = (float)s_Y.Max();
+            });
         }
 
         return s_Result!;
@@ -82,7 +84,7 @@ public static class EmitterCurves
     /// The scale and the middle of the ball, for a sphere of the part's outer radius, that spans what the part does
     /// between its zenith angles, which are from straight up. The hollow inside and a missing side are filled.
     /// </summary>
-    public static (Vec3 Scale, Vec3 Pivot) Ball(SuperSphereEvaluatorData p_Part)
+    public static (Vec3 Scale, Vec3 Pivot) Ball(ISuperSphereEvaluatorData p_Part)
     {
         var (s_Start, s_End) = (Math.Min(p_Part.StartZenithAngle, p_Part.EndZenithAngle), Math.Max(p_Part.StartZenithAngle, p_Part.EndZenithAngle));
         var (s_Top, s_Bottom) = (MathF.Cos(s_Start * MathF.PI / 180), MathF.Cos(s_End * MathF.PI / 180));
@@ -95,29 +97,35 @@ public static class EmitterCurves
 
     private static double Square(double p_Value) => p_Value * p_Value;
 
-    private static float At(int p_Index, Vec4 p_First, Vec4 p_Second, Vec4 p_Third)
+    private static float At(int p_Index, IVec4 p_First, IVec4 p_Second, IVec4 p_Third)
     {
         var s_Four = p_Index < 4 ? p_First : p_Index < 8 ? p_Second : p_Third;
         return (p_Index & 3) switch { 0 => s_Four.x, 1 => s_Four.y, 2 => s_Four.z, _ => s_Four.w };
     }
 
-    private static double Value(PolynomialTempData p_Part, double p_X) => Math.Max(p_Part.MinClamp, Math.Min(p_Part.MaxClamp, Cubic(p_Part.Coefficients, p_X)));
+    private static double Value(IPolynomialTempData p_Part, double p_X) => Math.Max(p_Part.MinClamp, Math.Min(p_Part.MaxClamp, Cubic(p_Part.Coefficients, p_X)));
 
-    private static double Cubic(Vec4 p_C, double p_X) => ((p_C.x * p_X + p_C.y) * p_X + p_C.z) * p_X + p_C.w;
+    private static double Cubic(IVec4 p_C, double p_X) => ((p_C.x * p_X + p_C.y) * p_X + p_C.z) * p_X + p_C.w;
 
     /// <summary>The clamped cubic nearest to the samples, which move from one sample to another only.</summary>
-    private static PolynomialTempData Part(double[] p_Y, int p_From, int p_To)
+    private static IPolynomialTempData Part(double[] p_Y, int p_From, int p_To)
     {
         double s_Min = p_Y.Min(), s_Max = p_Y.Max(), s_Near = (s_Max - s_Min) * 1e-6;
         var s_Best = double.MaxValue;
-        PolynomialTempData? s_Result = null;
+        IPolynomialTempData? s_Result = null;
         var s_Use = p_Y.Select((_, i) => i >= p_From && i <= p_To).ToArray();
         for (var s_Pass = 0; s_Pass < c_Passes; ++s_Pass)
         {
             if (s_Use.Count(p_U => p_U) < 4 || LeastSquares(p_Y, s_Use) is not { } s_Cubic)
                 break;
 
-            var s_Part = new PolynomialTempData { Coefficients = s_Cubic, ScaleValue = 1, MinClamp = (float)s_Min, MaxClamp = (float)s_Max };
+            var s_Part = s_Types.Create<IPolynomialTempData>(p_New =>
+            {
+                p_New.Coefficients = s_Cubic;
+                p_New.ScaleValue = 1;
+                p_New.MinClamp = (float)s_Min;
+                p_New.MaxClamp = (float)s_Max;
+            });
             var s_Error = p_Y.Select((y, i) => Square(y - Value(s_Part, Place(i)))).Sum();
             if (s_Error < s_Best)
                 (s_Best, s_Result) = (s_Error, s_Part);
@@ -129,7 +137,13 @@ public static class EmitterCurves
             s_Use = s_Next;
         }
 
-        return s_Result ?? new PolynomialTempData { Coefficients = new Vec4 { w = (float)s_Max }, ScaleValue = 1, MinClamp = (float)s_Min, MaxClamp = (float)s_Max };
+        return s_Result ?? s_Types.Create<IPolynomialTempData>(p_New =>
+        {
+            p_New.Coefficients = new Vec4 { w = (float)s_Max };
+            p_New.ScaleValue = 1;
+            p_New.MinClamp = (float)s_Min;
+            p_New.MaxClamp = (float)s_Max;
+        });
     }
 
     /// <summary>The cubic with the least squares from the samples in use, none where they do not say.</summary>

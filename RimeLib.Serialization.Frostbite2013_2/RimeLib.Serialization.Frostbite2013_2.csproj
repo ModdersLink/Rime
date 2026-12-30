@@ -1,7 +1,9 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <Import Project="..\RimeLib.Serialization.Types\GeneratedTypes.props" />
 
     <PropertyGroup>
-        <TargetFramework>net10.0</TargetFramework>
+        <TargetFramework>net11.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
 		<OutputPath>$(SolutionDir)\bin\$(Configuration)</OutputPath>
@@ -9,10 +11,14 @@
 		<AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
 		<Platforms>AnyCPU</Platforms>
 		<Configurations>Release;Debug</Configurations>
+    <!-- The engine's own code; what is generated comes with the import, and each game is a project of its own -->
+    <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Generated/**;Games/**</DefaultItemExcludes>
     </PropertyGroup>
 
     <ItemGroup>
-      <ProjectReference Include="..\RimeLib.Serialization\RimeLib.Serialization.csproj" />
+      <ProjectReference Include="..\RimeLib.Serialization.Frostbite2_0\RimeLib.Serialization.Frostbite2_0.csproj" />
+      <ProjectReference Include="..\RimeLib.Serialization.Types\RimeLib.Serialization.Types.csproj" />
     </ItemGroup>
 
 </Project>

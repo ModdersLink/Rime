@@ -1,10 +1,10 @@
-﻿using RimeLib.Frostbite;
+using Rime.Serialization.Types;
+using RimeLib.Frostbite;
 using RimeLib.IO;
 using System;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Text;
-using fb;
 
 namespace RimeLib.Shader.Frostbite2_0.Frostbite.ShaderConstants;
 

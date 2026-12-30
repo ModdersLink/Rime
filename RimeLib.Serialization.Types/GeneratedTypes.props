@@ -1,0 +1,38 @@
+<Project>
+
+  <!--
+    Shared by the projects whose code TypeGenerator makes from the type dumps in External/GameTypes:
+    RimeLib.Serialization.Types (what all games share), the engines' projects (enums whose values are the engine's)
+    and one project per game, in the Games folder of its engine. The code goes to each project's Generated folder,
+    which isn't in the repository.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <!-- CS0108: a game's field can be named like one it inherits; CS1591: generated members have no comments -->
+    <NoWarn>$(NoWarn);CS0108;CS1591</NoWarn>
+    <OutputPath>$(SolutionDir)\bin\$(Configuration)</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <Platforms>AnyCPU</Platforms>
+    <Configurations>Release;Debug</Configurations>
+    <!-- Only the generated files, listed below -->
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+
+  <!-- What is there already, so that an IDE shows it. The build lists the files again once they are generated. -->
+  <ItemGroup>
+    <Compile Include="Generated/**/*.cs" />
+  </ItemGroup>
+
+  <Target Name="IncludeGeneratedTypes" BeforeTargets="BeforeCompile;CoreCompile" DependsOnTargets="ResolveProjectReferences;GenerateTypes">
+    <ItemGroup>
+      <Compile Remove="Generated/**/*.cs" />
+      <Compile Include="Generated/**/*.cs" />
+    </ItemGroup>
+  </Target>
+
+  <!-- Only RimeLib.Serialization.Types generates, for all of them: the others reference it, so it builds first. -->
+  <Target Name="GenerateTypes" />
+
+</Project>

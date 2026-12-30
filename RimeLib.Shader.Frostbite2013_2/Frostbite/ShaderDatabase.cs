@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Rime.Serialization.Types;
 using RimeLib.IO;
 using RimeLib.Serialization;
 using BaseSolution = RimeLib.Shader.Frostbite2_0.Frostbite.Solutions.ShaderSolution;
@@ -28,7 +29,7 @@ public class ShaderDatabase : Frostbite2_0.Frostbite.ShaderDatabase
 
     public override Frostbite2_0.Frostbite.ShaderDatabase CreateEmpty() => new ShaderDatabase { RenderPath = RenderPath, QualityLevel = QualityLevel };
 
-    protected override string? ShaderAssetName(DataContainerBase? p_Primary) => (p_Primary as fb.Render.SurfaceShaderBaseAsset)?.Name;
+    protected override string? ShaderAssetName(DataContainerBase? p_Primary) => (p_Primary as ISurfaceShaderBaseAsset)?.Name;
 
     protected override void DeserializeHeader(RimeReader p_Reader) => QualityLevel = p_Reader.ReadUInt32();
 

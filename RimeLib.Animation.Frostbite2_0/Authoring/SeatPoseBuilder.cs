@@ -4,12 +4,14 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Numerics;
+using Rime.Serialization.Types;
 using RimeLib.Animation.Authoring;
 using RimeLib.Animation.EA.GenericData;
 using RimeLib.Animation.EA.Types;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using Rimelib.Animation.Frostbite2_0.Frostbite;
+using AntPackagingType = Rime.Serialization.Frostbite2_0.AntPackagingType;
 
 namespace RimeLib.Animation.Frostbite2_0.Authoring;
 
@@ -138,7 +140,7 @@ sealed class SeatPoseWriter(List<AntObject> p_Static, Dictionary<uint, AntObject
 
         var s_Stream = Serialize().AsSpan(sizeof(uint));
         var s_Count = (uint)m_Objects.Count;
-        const uint c_Type = (uint)fb.AntPackagingType.AntPackagingType_Bundle;
+        const uint c_Type = (uint)AntPackagingType.AntPackagingType_Bundle;
 
         // The type, the bytes of the other six numbers, the type, the objects, the imports, the memory for the objects, and
         // zero for no more data. The memory is more than enough: in a bank of the game it is less than the bank's size.

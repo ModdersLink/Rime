@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
-using fb;
+using Rime.Serialization.Types;
 using RimeLib.Content.Mounting;
 using RimeLib.Mesh.Frostbite2_0;
 using RimeLib.Mesh.Sets;
@@ -15,6 +15,10 @@ using SharpDX.Direct3D11;
 using SharpDX.DXGI;
 using SharpDX.Mathematics.Interop;
 using FrostbiteConstant = RimeLib.Shader.Frostbite2_0.Frostbite.ShaderConstant;
+using ShaderConstantFunction = Rime.Serialization.Frostbite2_0.ShaderConstantFunction;
+using ShaderInstancingMethod = Rime.Serialization.Frostbite2_0.ShaderInstancingMethod;
+using ShaderRenderPath = Rime.Serialization.Frostbite2_0.ShaderRenderPath;
+using SurfaceShaderType = Rime.Serialization.Frostbite2_0.SurfaceShaderType;
 
 namespace RimeLib.Shader.Frostbite2_0;
 

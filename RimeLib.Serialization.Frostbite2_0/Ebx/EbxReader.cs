@@ -1,17 +1,15 @@
-﻿using RimeLib.Frostbite;
+using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.IO;
-using RimeLib.IO.Conversion;
 using RimeLib.Serialization.Attributes;
 using RimeLib.Serialization.Ebx;
 using System;
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Reflection;
 using System.Text;
-using fb;
 using RimeLib.Content.Mounting;
 
 namespace RimeLib.Serialization.Frostbite2_0.Ebx;
@@ -22,28 +20,27 @@ public class EbxReader : IDisposable
     private RimeReader m_Reader = new(new MemoryStream());
     private ReadOnlyMemory<byte> m_Bytes;
     private List<ImportEntry> m_ImportEntries = new();
-    private List<string> m_TypeStrings = new();
-    private Dictionary<uint, string> m_HashedTypeStrings = new();
     private List<FieldDescriptor> m_FieldDescriptors = new();
     private List<TypeDescriptor> m_TypeDescriptors = new();
-    private List<InstanceEntry> m_InstanceEntries = new();
+    private List<InstanceRange> m_Ranges = new();
     private List<ArrayEntry> m_ArrayEntries = new();
-    private List<GUID> m_InternalInstanceGuids = new();
+    private readonly List<DataContainerId> m_InstanceIds = new();
 
     private DatabasePartition m_Partition = new();
-    
-    internal FieldDescriptor[] FieldDescriptors => m_FieldDescriptors.ToArray();
-    internal  TypeDescriptor[] TypeDescriptors => m_TypeDescriptors.ToArray();
-    internal string[]  TypeStrings => m_TypeStrings.ToArray();
 
+    private readonly IContainerTypeResolver m_Types;
+
+    /// <summary>A reader that finds types through one game's resolver.</summary>
+    public EbxReader(IContainerTypeResolver p_Types)
+    {
+        m_Types = p_Types;
+    }
+    
     /// <summary>
     /// The type and field layout this EBX file declares, as JSON.
     ///
-    /// The generated C# classes for Frostbite2_0 are stubs for some types -- TerrainData has no
-    /// declared fields at all -- and ParseTypeInstance looks its properties up BY NAME, so those
-    /// fields are silently skipped and the instance decodes to nothing but its Asset base. The
-    /// names, offsets and types are right here in the file's own descriptor tables, which is what
-    /// this exposes: enough to declare the missing properties without guessing at offsets.
+    /// The reader looks a class's properties up by name and leaves out fields it doesn't have; the names,
+    /// offsets and types here are the file's own.
     /// </summary>
     public string DumpLayout()
     {
@@ -87,295 +84,199 @@ public class EbxReader : IDisposable
 
     public DatabasePartition ParsePartition(string p_Name, IObjectVariant p_Variant)
     {
-        // Parsing makes many small reads and seeks; through the variant's own reader (patch and
-        // decompression layers) each one is expensive, so the partition is read whole first.
+        // Parsing makes many small reads and seeks, each expensive through the variant's own reader, so the file is read whole first.
         var s_Bytes = p_Variant.ReadAll();
         m_Bytes = s_Bytes;
         using var s_Reader = new RimeReader(new MemoryStream(s_Bytes));
+        m_Reader = EbxFile.Open(s_Reader);
+        m_Header = new StreamingPartitionHeader(m_Reader);
+        m_Reader.Align(16);
 
         m_Partition = new DatabasePartition
         {
             Name = p_Name,
             AssociatedVariant = p_Variant,
+            PartitionGuid = m_Header.PartitionGuid,
+            PrimaryInstanceGuid = m_Header.PrimaryInstanceGuid,
         };
 
-        m_Reader = EbxByteOrder.Open(s_Reader);
-
-        ProcessHeader();
+        ReadMetadata();
+        ReadInstances();
 
         return m_Partition;
     }
 
     /// <summary>
-    /// The partition's GUID and the distinct GUIDs of the partitions it imports, read from the header
-    /// and the import table only.
+    /// How far before its data an instance starts: from Frostbite 2013.2 on, the first 8 bytes of a type aligned to 4,
+    /// which only hold runtime data, are left out.
     /// </summary>
-    public static (GUID Partition, IReadOnlyCollection<GUID> Imports) ReadPartitionImports(IObjectVariant p_Variant)
+    internal static int DataShift(EbxFormat p_Format, int p_Alignment) => p_Format != EbxFormat.Frostbite2_0 && p_Alignment == 4 ? 8 : 0;
+
+    /// <summary>Later files have strings that aren't UTF-8 text: those are kept byte for byte.</summary>
+    internal static Encoding StringEncoding(EbxFormat p_Format) => p_Format == EbxFormat.Frostbite2_0 ? Encoding.UTF8 : Encoding.Latin1;
+
+    private void ReadMetadata()
     {
-        using var s_Source = p_Variant.GetReader();
-
-        var s_Reader = EbxByteOrder.Open(s_Source);
-
-        var s_Header = new StreamingPartitionHeader(s_Reader);
-
-        var s_Imports = new HashSet<GUID>();
-        for (var i = 0; i < s_Header.ImportCount; ++i)
-            s_Imports.Add(new ImportEntry(s_Reader).PartitionGuid);
-
-        return (s_Header.PartitionGuid, s_Imports);
-    }
-
-    public static string? ReadPrimaryTypeName(IObjectVariant p_Variant) => ReadIdentity(p_Variant).PrimaryType;
-
-    /// <summary>
-    /// The partition's guid and the type name of its primary instance, without parsing its payload:
-    /// the metadata, then the instance guids until the header's primary one.
-    /// </summary>
-    public static (GUID Partition, string? PrimaryType) ReadIdentity(IObjectVariant p_Variant)
-    {
-        using var s_Source = p_Variant.GetReader();
-
-        var s_Reader = EbxByteOrder.Open(s_Source);
-
-        var s_Header = new StreamingPartitionHeader(s_Reader);
-        s_Reader.Seek(s_Header.ImportCount * ImportEntry.SizeOf, SeekOrigin.Current);
-
-        var s_Strings = s_Reader.ReadBytes((int)s_Header.TypeStringTableSize);
-        s_Reader.Seek(s_Header.FieldDescriptorCount * FieldDescriptor.SizeOf, SeekOrigin.Current);
-        s_Reader.Align(16);
-
-        // Only one of the types is named below, so their names are not looked up here.
-        var s_Unnamed = new Dictionary<uint, string>();
-        var s_Types = new List<TypeDescriptor>((int)s_Header.TypeDescriptorCount);
-        for (var i = 0; i < s_Header.TypeDescriptorCount; ++i)
-            s_Types.Add(new TypeDescriptor(s_Reader, s_Unnamed));
-
-        var s_Entries = new List<InstanceEntry>((int)s_Header.TypeCount);
-        for (var i = 0; i < s_Header.TypeCount; ++i)
-            s_Entries.Add(new InstanceEntry(s_Reader));
-
-        s_Reader.Seek(s_Header.MetaSize + s_Header.StringTableSize, SeekOrigin.Begin);
-        foreach (var s_Entry in s_Entries)
-        {
-            var s_Type = s_Types[(int)s_Entry.TypeDescriptorIndex];
-            for (var i = 0; i < s_Entry.ExportCount; ++i)
-            {
-                if (new GUID(s_Reader).Equals(s_Header.PrimaryInstanceGuid))
-                    return (s_Header.PartitionGuid, Encoding.UTF8.GetString(s_Strings).TrimEnd('\0').Split('\0').FirstOrDefault(p_S => Frostbite.Utils.HashQuick(p_S) == s_Type.NameHash, ""));
-                s_Reader.Seek(s_Type.Size, SeekOrigin.Current);
-            }
-        }
-
-        return (s_Header.PartitionGuid, null);
-    }
-
-    public static GUID GetPartitionGuid(IObjectVariant p_Variant)
-    {
-        // The source owns a file handle, and the endian wrapper below is built with p_ShouldDispose
-        // false. Without this using, the handle outlives the call. Mounting calls this once per
-        // partition, so the leak exhausts the process descriptors before the game is fully mounted.
-        using var s_Source = p_Variant.GetReader();
-
-        var s_Reader = EbxByteOrder.Open(s_Source);
-
-        var s_Header = new StreamingPartitionHeader(s_Reader);
-        return s_Header.PartitionGuid;
-    }
-
-    private void ProcessPadding()
-    {
-        while (m_Reader.Position % 16 != 0)
-            m_Reader.Seek(1, SeekOrigin.Current);
-    }
-        
-    private void ProcessHeader()
-    {
-        m_Header = new StreamingPartitionHeader(m_Reader);
-
-        m_Partition.PartitionGuid = m_Header.PartitionGuid;
-        m_Partition.PrimaryInstanceGuid = m_Header.PrimaryInstanceGuid;
-
-        // Advance state
-        ProcessMetadata();
-    }
-        
-    private void ProcessMetadata()
-    {
-        // Parse imports.
         m_ImportEntries = new List<ImportEntry>((int)m_Header.ImportCount);
         for (var i = 0; i < m_Header.ImportCount; ++i)
             m_ImportEntries.Add(new ImportEntry(m_Reader));
 
-        // Parse type strings.
-        m_TypeStrings = new List<string>(Encoding.UTF8.GetString(m_Reader.ReadBytes((int)m_Header.TypeStringTableSize)).TrimEnd('\0').Split('\0'));
+        (m_TypeDescriptors, m_FieldDescriptors) = EbxFile.ReadDescriptors(m_Reader, m_Header);
 
-        m_HashedTypeStrings = new Dictionary<uint, string>();
+        m_Ranges = EbxFile.ReadRanges(m_Reader, m_Header);
 
-        foreach (var s_TypeString in m_TypeStrings)
-            m_HashedTypeStrings[Frostbite.Utils.HashQuick(s_TypeString)] = s_TypeString;
+        // The layouts, so partitions of these types are written the way the game has them.
+        if (m_Ranges.Count > 0)
+        {
+            var s_Game = m_Types.GetType(m_TypeDescriptors[m_Ranges[0].TypeDescriptorIndex].Name).Assembly;
+            m_Partition.OwnLayouts = EbxLayoutLibrary.For(s_Game, m_Header.Format).Register(m_TypeDescriptors, m_FieldDescriptors);
+        }
 
-        // Parse field descriptors.
-        m_FieldDescriptors = new List<FieldDescriptor>((int)m_Header.FieldDescriptorCount);
-        for (var i = 0; i < m_Header.FieldDescriptorCount; ++i)
-            m_FieldDescriptors.Add(new FieldDescriptor(m_Reader, m_HashedTypeStrings));
+        m_Reader.Align(16);
 
-        ProcessPadding();
-
-        // Parse type descriptors.
-        m_TypeDescriptors = new List<TypeDescriptor>((int)m_Header.TypeDescriptorCount);
-        for (var i = 0; i < m_Header.TypeDescriptorCount; ++i)
-            m_TypeDescriptors.Add(new TypeDescriptor(m_Reader, m_HashedTypeStrings));
-
-        // Parse instances.
-        m_InstanceEntries = new List<InstanceEntry>((int)m_Header.TypeCount);
-        for (var i = 0; i < m_Header.TypeCount; ++i)
-            m_InstanceEntries.Add(new InstanceEntry(m_Reader));
-
-        ProcessPadding();
-
-        // Parse array entries.
         m_ArrayEntries = new List<ArrayEntry>((int)m_Header.ArrayCount);
         for (var i = 0; i < m_Header.ArrayCount; ++i)
             m_ArrayEntries.Add(new ArrayEntry(m_Reader));
-
-        ProcessPadding();
-        ProcessInstanceGuids();
     }
 
-    private void ProcessInstanceGuids()
+    private void ReadInstances()
     {
-        m_InternalInstanceGuids = new List<GUID>();
+        m_Reader.Seek(m_Header.MetaSize + m_Header.StringTableSize, SeekOrigin.Begin);
 
-        m_Reader.Seek((int)(m_Header.MetaSize + m_Header.StringTableSize), SeekOrigin.Begin);
-
-        // Here we go and read only the instance guids, since we will need those for internal instance references (CtrRef).
-        foreach (var s_Entry in m_InstanceEntries)
+        // First every instance's id and place, which the references between them need.
+        var s_Instances = new List<(DataContainerBase Instance, TypeDescriptor Type, long Offset)>();
+        for (var i = 0; i < m_Ranges.Count; ++i)
         {
-            if (s_Entry.InternalCount > 0)
-                throw new Exception("Unhandled Internal Data for Instance Entry.");
+            var s_Type = m_TypeDescriptors[m_Ranges[i].TypeDescriptorIndex];
+            var s_ContainerType = m_Types.GetType(s_Type.Name);
+            var s_Shift = DataShift(m_Header.Format, s_Type.Alignment);
 
-            var s_Descriptor = m_TypeDescriptors[(int)s_Entry.TypeDescriptorIndex];
+            if (m_Header.Format != EbxFormat.Frostbite2_0)
+                m_Reader.Align(s_Type.Alignment);
 
-            for (var i = 0; i < s_Entry.ExportCount; ++i)
+            for (var j = 0; j < m_Ranges[i].Count; ++j)
             {
-                var s_Guid = new GUID(m_Reader);
-                m_InternalInstanceGuids.Add(s_Guid);
-                m_Reader.Seek(s_Descriptor.Size, SeekOrigin.Current);
+                DataContainerId s_Id = i < m_Header.ExportedRangeCount
+                    ? new DataContainerId.Guid(new GUID(m_Reader))
+                    : new DataContainerId.Index(m_InstanceIds.Count);
 
-            }
-        }
-
-        ProcessPayloads();
-    }
-        
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Type?> s_FbTypes = new();
-
-    private static Type? FbType(string p_Name) => s_FbTypes.GetOrAdd(p_Name, p_N => Type.GetType($"fb.{p_N}"));
-
-    private void ProcessPayloads()
-    {
-        m_Reader.Seek((int)(m_Header.MetaSize + m_Header.StringTableSize), SeekOrigin.Begin);
-
-        foreach (var s_Entry in m_InstanceEntries)
-        {
-            if (s_Entry.InternalCount > 0)
-                throw new Exception("Unhandled Internal Data for Instance Entry.");
-
-            var s_Descriptor = m_TypeDescriptors[(int)s_Entry.TypeDescriptorIndex];
-            var s_ContainerType = FbType(s_Descriptor.Name);
-
-            if (s_ContainerType == null)
-                throw new Exception($"Could not find container of type {s_Descriptor.Name}.");
-
-            for (var i = 0; i < s_Entry.ExportCount; ++i)
-            {
-                var s_Guid = new GUID(m_Reader);
-
-                //Console.WriteLine($"Parsing {s_ContainerType} with GUID {s_Guid}.");
-
-                var s_Instance = (DataContainerBase) Activator.CreateInstance(s_ContainerType)!;
-                s_Instance.InstanceId = new DataContainerId.Guid(s_Guid);
+                var s_Instance = (DataContainerBase)Activator.CreateInstance(s_ContainerType)!;
+                s_Instance.InstanceId = s_Id;
                 s_Instance.Partition = m_Partition;
 
-                ParseTypeInstance(m_Reader.Position, s_Descriptor, s_Instance, s_ContainerType);
-
-                m_Partition.InstanceMap.Add(s_Guid, (s_Instance as DataContainer)!);
+                m_InstanceIds.Add(s_Id);
+                m_Partition.InstanceMap.Add(s_Id, s_Instance);
+                s_Instances.Add((s_Instance, s_Type, m_Reader.Position - s_Shift));
+                m_Reader.Seek(s_Type.Size - s_Shift, SeekOrigin.Current);
             }
+        }
+
+        if (m_Header.Format != EbxFormat.Frostbite2_0)
+            m_Partition.PrimaryInstanceGuid = (m_InstanceIds[0] as DataContainerId.Guid)?.Id ?? throw new InvalidDataException("The primary instance has no GUID.");
+
+        foreach (var (s_Instance, s_Type, s_Offset) in s_Instances)
+        {
+            m_Reader.Seek(s_Offset, SeekOrigin.Begin);
+            ReadObject(s_Type, s_Instance);
         }
     }
-        
-    /// <summary>Reads the instance that starts at <paramref name="p_Start"/> and leaves the reader behind it.</summary>
-    private void ParseTypeInstance(long p_Start, TypeDescriptor p_Descriptor, object p_Instance, Type p_InstanceType)
+
+    private static readonly ConcurrentDictionary<(Type, string), byte> s_ReportedFields = new();
+
+    /// <summary>Says once per type and field, which repeat in thousands of partitions, that a field is left out.</summary>
+    private static void ReportField(Type p_Type, string p_Field, string p_Problem)
     {
-        for (var i = p_Descriptor.LayoutDescriptor; i < (p_Descriptor.LayoutDescriptor + p_Descriptor.FieldCount); ++i)
+        if (s_ReportedFields.TryAdd((p_Type, p_Field), 0))
+            Console.WriteLine($"Type {p_Type.Name} has field {p_Field} in data {p_Problem}.");
+    }
+
+    /// <summary>Reads the object that starts at the reader's position and leaves the reader at the end of it.</summary>
+    private void ReadObject(TypeDescriptor p_Type, object p_Object)
+    {
+        var s_Start = m_Reader.Position;
+        ReadFields(s_Start, p_Type, p_Object);
+        m_Reader.Seek(s_Start + p_Type.Size, SeekOrigin.Begin);
+    }
+
+    private object ReadStruct(TypeDescriptor p_Type)
+    {
+        var s_Struct = Activator.CreateInstance(m_Types.GetType(p_Type.Name))!;
+        ReadObject(p_Type, s_Struct);
+        return s_Struct;
+    }
+
+    /// <summary>
+    /// A field written as a plain value by an older type layout, read into a field that is now a PlatformScalable*
+    /// struct (BF4's SP level descriptions: WaterLevelDescriptionComponent.Enabled as a bool). The value becomes the
+    /// struct's Default, the other platforms keep their zero value - as the game's own in-memory data shows it.
+    /// Any other value is returned as it is.
+    /// </summary>
+    private static object? PlatformScalableFromScalar(object? p_Value, Type p_PropertyType)
+    {
+        if (p_Value == null || p_PropertyType.IsInstanceOfType(p_Value) || !p_PropertyType.Name.StartsWith("PlatformScalable", StringComparison.Ordinal))
+            return p_Value;
+        var s_Default = p_PropertyType.GetProperty("Default");
+        if (s_Default == null)
+            return p_Value;
+        var s_Struct = Activator.CreateInstance(p_PropertyType)!;
+        foreach (var s_Platform in p_PropertyType.GetProperties())
+            if (s_Platform.CanWrite && s_Platform.PropertyType == s_Default.PropertyType)
+                s_Platform.SetValue(s_Struct, Activator.CreateInstance(s_Default.PropertyType));
+        s_Default.SetValue(s_Struct, Convert.ChangeType(p_Value, s_Default.PropertyType));
+        return s_Struct;
+    }
+
+    private void ReadFields(long p_Start, TypeDescriptor p_Type, object p_Object)
+    {
+        for (var i = p_Type.LayoutDescriptor; i < p_Type.LayoutDescriptor + p_Type.FieldCount; ++i)
         {
-            var s_FieldDescriptor = m_FieldDescriptors[(int) i];
-                
-            m_Reader.Seek(p_Start + s_FieldDescriptor.Offset, SeekOrigin.Begin);
+            var s_Field = m_FieldDescriptors[(int)i];
 
-            if (s_FieldDescriptor.Flags.Type == FieldType.Void)
+            // The base type's fields, whose offsets count from the start of the object too.
+            if (s_Field.Flags.Type == FieldType.Void)
             {
-                ParseTypeInstance(p_Start, m_TypeDescriptors[s_FieldDescriptor.FieldType], p_Instance, p_InstanceType);
+                ReadFields(p_Start, m_TypeDescriptors[s_Field.FieldType], p_Object);
                 continue;
             }
 
-            // See if this field exists in the type binding.
-            // TODO: This will not work for types with duplicate property names.
-            var (s_PropertyType, s_IsField) = ContainerFields.Named(p_InstanceType, s_FieldDescriptor.Name);
-
-            if (s_PropertyType == null)
+            var (s_Property, s_IsField) = ContainerFields.Declared(p_Object.GetType(), p_Type.Name, s_Field.Name);
+            if (s_Property == null || !s_IsField)
             {
-                //Console.WriteLine($"Type {p_InstanceType.Name} has field {s_FieldDescriptor.Name} in data that no longer exists.");
+                ReportField(p_Object.GetType(), s_Field.Name, s_Property == null ? "that the class doesn't have" : "whose property has no ContainerField attribute");
                 continue;
             }
 
-            if (!s_IsField)
-            {
-                Console.WriteLine($"Field {s_FieldDescriptor.Name} of type {p_InstanceType.Name} has no ContainerField attribute. Is this intentional?");
-                continue;
-            }
-                
-            switch (s_FieldDescriptor.Flags.Type)
+            m_Reader.Seek(p_Start + s_Field.Offset, SeekOrigin.Begin);
+
+            switch (s_Field.Flags.Type)
             {
                 case FieldType.ValueType:
-                    var s_StructDescriptor = m_TypeDescriptors[s_FieldDescriptor.FieldType];
-                    var s_StructType = FbType(s_StructDescriptor.Name);
-
-                    if (s_StructType == null)
-                        throw new Exception($"Could not find container of type {s_StructDescriptor.Name}.");
-
-                    var s_Struct = Activator.CreateInstance(s_StructType)!;
-
-                    ParseTypeInstance(m_Reader.Position, s_StructDescriptor, s_Struct, s_StructType);
-
-                    s_PropertyType.SetValue(p_Instance, s_Struct);
+                    s_Property.SetValue(p_Object, ReadStruct(m_TypeDescriptors[s_Field.FieldType]));
                     break;
                 case FieldType.Class:
-                    var s_ImportIndex = m_Reader.ReadUInt32();
-                    var s_CtrRef = s_PropertyType.GetValue(p_Instance) as CtrRefBase;
-                    s_CtrRef!.SetValue(GetImportAtIndex(s_ImportIndex));
+                    ((CtrRefBase)s_Property.GetValue(p_Object)!).SetValue(GetImportAtIndex(m_Reader.ReadUInt32()));
                     break;
                 case FieldType.Array:
-                    var s_ArrayIndex = m_Reader.ReadUInt32();
-                    ParseArray((int) s_ArrayIndex, s_PropertyType, p_Instance);
+                    ParseArray((int)m_Reader.ReadUInt32(), s_Property, p_Object);
                     break;
                 case FieldType.Enum:
-                    var s_EnumValue = GetEnumForValue(m_Reader.ReadInt32(), m_TypeDescriptors[s_FieldDescriptor.FieldType], s_PropertyType.PropertyType, false);
-                    s_PropertyType.SetValue(p_Instance, s_EnumValue);
+                    s_Property.SetValue(p_Object, GetEnumForValue(m_Reader.ReadInt32(), m_TypeDescriptors[s_Field.FieldType], s_Property.PropertyType, false));
                     break;
                 default:
-                    var s_Value = ParseSimpleType(m_Reader, s_FieldDescriptor.Flags.Type);
-                    s_PropertyType.SetValue(p_Instance, s_Value);
+                    s_Property.SetValue(p_Object, PlatformScalableFromScalar(ParseSimpleType(m_Reader, s_Field.Flags.Type), s_Property.PropertyType));
                     break;
             }
         }
-
-        m_Reader.Seek(p_Start + p_Descriptor.Size, SeekOrigin.Begin);
     }
 
     private void ParseArray(int p_ArrayIndex, PropertyInfo p_PropertyType, object p_Instance)
     {
         var s_ArrayEntry = m_ArrayEntries[p_ArrayIndex];
+
+        // All empty arrays share one entry, whatever their elements are.
+        if (s_ArrayEntry.ElementCount == 0)
+            return;
+
         var s_ArrayDescriptor = m_TypeDescriptors[(int)s_ArrayEntry.TypeDescriptorIndex];
         var s_ArrayElementFieldDescriptor = m_FieldDescriptors[(int)s_ArrayDescriptor.LayoutDescriptor];
         var s_ArrayElementDescriptor = m_TypeDescriptors[s_ArrayElementFieldDescriptor.FieldType];
@@ -387,28 +288,19 @@ public class EbxReader : IDisposable
         {
             case FieldType.Class:
             {
-                var s_List = p_PropertyType.GetValue(p_Instance) as IRefArray;
+                var s_List = (IRefArray)p_PropertyType.GetValue(p_Instance)!;
 
                 for (var j = 0; j < s_ArrayEntry.ElementCount; ++j)
-                    s_List!.AddRef(GetImportAtIndex(m_Reader.ReadUInt32()));
+                    s_List.AddRef(GetImportAtIndex(m_Reader.ReadUInt32()));
 
                 break;
             }
             case FieldType.ValueType:
             {
                 var s_List = p_PropertyType.GetValue(p_Instance) as IList;
-                var s_ArrayStructType = FbType(s_ArrayElementDescriptor.Name);
-
-                if (s_ArrayStructType == null)
-                    throw new Exception($"Could not find container of type {s_ArrayElementDescriptor.Name}.");
 
                 for (var j = 0; j < s_ArrayEntry.ElementCount; ++j)
-                {
-                    var s_ArrayStruct = Activator.CreateInstance(s_ArrayStructType);
-
-                    ParseTypeInstance(m_Reader.Position, s_ArrayElementDescriptor, s_ArrayStruct!, s_ArrayStructType);
-                    s_List!.Add(s_ArrayStruct);
-                }
+                    s_List!.Add(ReadStruct(s_ArrayElementDescriptor));
 
                 break;
             }
@@ -455,7 +347,12 @@ public class EbxReader : IDisposable
         switch (p_Type)
         {
             case FieldType.CString:
+            case FieldType.FileRef:
                 return GetStringAtOffset(p_Reader.ReadUInt32());
+            case FieldType.Sha1:
+                return new Sha1(p_Reader);
+            case FieldType.ResourceRef:
+                return new ResourceRef(p_Reader);
             default:
                 return EbxPrimitive.Read(p_Reader, p_Type);
         }
@@ -502,14 +399,14 @@ public class EbxReader : IDisposable
 
         var s_ActualIndex = p_Index - 1;
             
-        if (s_ActualIndex >= m_InternalInstanceGuids.Count)
+        if (s_ActualIndex >= m_InstanceIds.Count)
         {
             throw new Exception(
-                $"Found an internal instance reference for instance at index {s_ActualIndex} but this partition only has {m_InternalInstanceGuids.Count} instances."
+                $"Found an internal instance reference for instance at index {s_ActualIndex} but this partition only has {m_InstanceIds.Count} instances."
             );
         }
 
-        return new CtrRefBase(m_Header.PartitionGuid, new DataContainerId.Guid(m_InternalInstanceGuids[(int) s_ActualIndex]));
+        return new CtrRefBase(m_Header.PartitionGuid, m_InstanceIds[(int)s_ActualIndex]);
     }
 
     public string GetStringAtOffset(uint p_Offset)
@@ -518,7 +415,7 @@ public class EbxReader : IDisposable
             return "";
 
         var s_Rest = m_Bytes.Span[(int)(m_Header.MetaSize + p_Offset)..];
-        return Encoding.UTF8.GetString(s_Rest[..s_Rest.IndexOf((byte)0)]);
+        return StringEncoding(m_Header.Format).GetString(s_Rest[..s_Rest.IndexOf((byte)0)]);
     }
 
     public void Dispose()

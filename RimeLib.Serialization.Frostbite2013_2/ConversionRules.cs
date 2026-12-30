@@ -1,10 +1,7 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
-using fb.Audio;
-using fb.Core;
-using fb.Emitter;
-using fb.WorldRender;
+using Rime.Serialization.Types;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Serialization.Conversion;
@@ -55,7 +52,7 @@ public class ConversionRules : IConversionRules
             [("PropertyConnection", "SourceFieldId")] = new("SourceFieldId", ParameterField),
             [("PropertyConnection", "TargetFieldId")] = new("TargetFieldId", ParameterField),
             [("DataField", "Id")] = new("Id", ParameterField),
-            [("EmitterTemplateData", "EmittableType")] = new("", p_Template => Emittables((EmitterTemplateData)p_Template))
+            [("EmitterTemplateData", "EmittableType")] = new("", p_Template => Emittables((IEmitterTemplateData)p_Template))
             {
                 Reads = ["EmittableType", "EmittableAlignment"],
             },
@@ -71,37 +68,37 @@ public class ConversionRules : IConversionRules
             // only the lights it draws: hidden, it would light nothing, its bounce included. So it stays shown, bounces
             // what this engine's would (Override: the colour scale as it is, Multiply's product worked out), and gives
             // just above the least direct light the renderer keeps, too little to see or to shine through floors.
-            [("LocalLightEntityData", "Visible")] = new("", p_Light => p_Light is LocalLightEntityData { Visible: true } s_Light && (s_Light.DirectLightEnable || s_Light.EnlightenEnable))
+            [("LocalLightEntityData", "Visible")] = new("", p_Light => p_Light is ILocalLightEntityData { Visible: true } s_Light && (s_Light.DirectLightEnable || s_Light.EnlightenEnable))
             {
                 Reads = ["Visible", "DirectLightEnable", "EnlightenEnable"],
             },
-            [("LocalLightEntityData", "EnlightenColorMode")] = new("", p_Light => BouncesOnly(p_Light) ? EnlightenColorMode.EnlightenColorMode_Override : ((LocalLightEntityData)p_Light).EnlightenColorMode)
+            [("LocalLightEntityData", "EnlightenColorMode")] = new("", p_Light => BouncesOnly(p_Light) ? EnlightenColorMode.EnlightenColorMode_Override : ((ILocalLightEntityData)p_Light).EnlightenColorMode)
             {
                 Reads = ["EnlightenColorMode", "DirectLightEnable", "EnlightenEnable", "Visible"],
             },
-            [("LocalLightEntityData", "EnlightenColorScale")] = new("", p_Light => BouncesOnly(p_Light) ? BounceColor((LocalLightEntityData)p_Light) : ((LocalLightEntityData)p_Light).EnlightenColorScale)
+            [("LocalLightEntityData", "EnlightenColorScale")] = new("", p_Light => BouncesOnly(p_Light) ? BounceColor((ILocalLightEntityData)p_Light) : ((ILocalLightEntityData)p_Light).EnlightenColorScale)
             {
                 Reads = ["EnlightenColorScale", "EnlightenColorMode", "Color", "Intensity", "DirectLightEnable", "EnlightenEnable", "Visible"],
             },
-            [("LocalLightEntityData", "Intensity")] = new("", p_Light => BouncesOnly(p_Light) ? LeastDirectIntensity((LocalLightEntityData)p_Light) : ((LocalLightEntityData)p_Light).Intensity)
+            [("LocalLightEntityData", "Intensity")] = new("", p_Light => BouncesOnly(p_Light) ? LeastDirectIntensity((ILocalLightEntityData)p_Light) : ((ILocalLightEntityData)p_Light).Intensity)
             {
                 Reads = ["Intensity", "Color", "Radius", "DirectLightEnable", "EnlightenEnable", "Visible"],
             },
-            [("SplineData", "FirstOperand")] = new("SplineCurve", p_Curve => EmitterCurves.Fit((SplineCurve)p_Curve).FirstOperand),
-            [("SplineData", "SecondOperand")] = new("SplineCurve", p_Curve => EmitterCurves.Fit((SplineCurve)p_Curve).SecondOperand),
-            [("SplineData", "Operation")] = new("SplineCurve", p_Curve => EmitterCurves.Fit((SplineCurve)p_Curve).Operation),
-            [("SplineData", "MinClampResult")] = new("SplineCurve", p_Curve => EmitterCurves.Fit((SplineCurve)p_Curve).MinClampResult),
-            [("SplineData", "MaxClampResult")] = new("SplineCurve", p_Curve => EmitterCurves.Fit((SplineCurve)p_Curve).MaxClampResult),
+            [("SplineData", "FirstOperand")] = new("SplineCurve", p_Curve => EmitterCurves.Fit((ISplineCurve)p_Curve).FirstOperand),
+            [("SplineData", "SecondOperand")] = new("SplineCurve", p_Curve => EmitterCurves.Fit((ISplineCurve)p_Curve).SecondOperand),
+            [("SplineData", "Operation")] = new("SplineCurve", p_Curve => EmitterCurves.Fit((ISplineCurve)p_Curve).Operation),
+            [("SplineData", "MinClampResult")] = new("SplineCurve", p_Curve => EmitterCurves.Fit((ISplineCurve)p_Curve).MinClampResult),
+            [("SplineData", "MaxClampResult")] = new("SplineCurve", p_Curve => EmitterCurves.Fit((ISplineCurve)p_Curve).MaxClampResult),
             [("SuperSphereEvaluatorData", "Radius")] = new("OuterRadius"),
-            [("SuperSphereEvaluatorData", "Scale")] = new("", p_Part => EmitterCurves.Ball((SuperSphereEvaluatorData)p_Part).Scale)
+            [("SuperSphereEvaluatorData", "Scale")] = new("", p_Part => EmitterCurves.Ball((ISuperSphereEvaluatorData)p_Part).Scale)
             {
                 Reads = ["Scale", "StartZenithAngle", "EndZenithAngle"],
             },
-            [("SuperSphereEvaluatorData", "Pivot")] = new("", p_Part => EmitterCurves.Ball((SuperSphereEvaluatorData)p_Part).Pivot) { Reads = ["Pivot"] },
+            [("SuperSphereEvaluatorData", "Pivot")] = new("", p_Part => EmitterCurves.Ball((ISuperSphereEvaluatorData)p_Part).Pivot) { Reads = ["Pivot"] },
             // A constant is the middle of a sphere of no size.
             [("DefaultEvaluatorData", "Radius")] = new("", _ => 1f),
             [("DefaultEvaluatorData", "Scale")] = new("", _ => new Vec3()),
-            [("DefaultEvaluatorData", "Pivot")] = new("Values", p_Values => p_Values is Vec4 s_V ? new Vec3 { x = s_V.x, y = s_V.y, z = s_V.z } : new Vec3()),
+            [("DefaultEvaluatorData", "Pivot")] = new("Values", p_Values => p_Values is IVec4 s_V ? new Vec3 { x = s_V.x, y = s_V.y, z = s_V.z } : new Vec3()),
             // Frostbite 2 finds a particle's texture by name in the level's emitter system, with the
             // atlas texture's animation layout; normal maps come from the system's default one.
             [("UpdateTextureCoordsData", "TextureInfo1")] = new("BaseTexture", p_Asset => p_Asset) { Reads = ["NormalTexture"] },
@@ -119,7 +116,7 @@ public class ConversionRules : IConversionRules
             [("DataBusData", "InterfaceHasConnections")] = new("Flags", Bit(1)),
             [("DataBusData", "AlwaysCreateEntityBusClient")] = new("Flags", Bit(2)),
             [("DataBusData", "AlwaysCreateEntityBusServer")] = new("Flags", Bit(3)),
-            [("SoundWaveAsset", "Variations")] = new("", p_Wave => Variations((SoundWaveAsset)p_Wave))
+            [("SoundWaveAsset", "Variations")] = new("", p_Wave => Variations((ISoundWaveAsset)p_Wave))
             {
                 Reads = ["RuntimeVariations", "Segments", "Subtitles"],
             },
@@ -168,7 +165,7 @@ public class ConversionRules : IConversionRules
         // Frostbite 2 has nothing that makes a vector of numbers other objects set.
         Outputs = new Dictionary<string, Func<object, object>>
         {
-            ["VecBuilderEntityData"] = p_Builder => p_Builder is fb.Entity.VecBuilderEntityData s_Vec
+            ["VecBuilderEntityData"] = p_Builder => p_Builder is IVecBuilderEntityData s_Vec
                 ? new Vec4 { x = s_Vec.X, y = s_Vec.Y, z = s_Vec.Z, w = s_Vec.W } : p_Builder,
         },
         // A sub-world's network registry is a partition beside it.
@@ -248,19 +245,19 @@ public class ConversionRules : IConversionRules
     /// </summary>
     private static object Unevaluated(object p_Processor) => p_Processor switch
     {
-        UpdateColorData s_Color => new Vec4 { x = s_Color.Color.x, y = s_Color.Color.y, z = s_Color.Color.z, w = 1f },
-        SpawnDirectionData => new Vec4 { y = 1f },
-        SpawnPositionData => new Vec4 { w = 1f },
-        UpdateRotationData or UpdateTextureCoordsData or SpawnAnimationFrameData => new Vec4 { x = 1f },
-        SpawnAnimationData or SpawnOrientationData => new Vec4(),
+        IUpdateColorData s_Color => new Vec4 { x = s_Color.Color.x, y = s_Color.Color.y, z = s_Color.Color.z, w = 1f },
+        ISpawnDirectionData => new Vec4 { y = 1f },
+        ISpawnPositionData => new Vec4 { w = 1f },
+        IUpdateRotationData or IUpdateTextureCoordsData or ISpawnAnimationFrameData => new Vec4 { x = 1f },
+        ISpawnAnimationData or ISpawnOrientationData => new Vec4(),
         _ => new Vec4 { x = 1f, y = 1f, z = 1f, w = 1f },
     };
 
     /// <summary>The type of an emitter's emittables that also says how quads align, as Frostbite 2 has it.</summary>
-    private static bool BouncesOnly(object p_Light) => p_Light is LocalLightEntityData { Visible: true, DirectLightEnable: false, EnlightenEnable: true };
+    private static bool BouncesOnly(object p_Light) => p_Light is ILocalLightEntityData { Visible: true, DirectLightEnable: false, EnlightenEnable: true };
 
     /// <summary>What a light gives Enlighten: in Multiply mode its colour scale times its colour and intensity.</summary>
-    private static Vec3 BounceColor(LocalLightEntityData p_Light) => p_Light.EnlightenColorMode == EnlightenColorMode.EnlightenColorMode_Override
+    private static IVec3 BounceColor(ILocalLightEntityData p_Light) => p_Light.EnlightenColorMode == EnlightenColorMode.EnlightenColorMode_Override
         ? p_Light.EnlightenColorScale
         : new Vec3
         {
@@ -273,13 +270,13 @@ public class ConversionRules : IConversionRules
     /// Frostbite 2 drops a light whose colour times intensity times radius has a squared length under 1e-5. This intensity
     /// makes that length 0.01 (squared 1e-4), a ten-thousandth of what an ordinary lamp of intensity 5 and radius 5 gives.
     /// </summary>
-    private static float LeastDirectIntensity(LocalLightEntityData p_Light)
+    private static float LeastDirectIntensity(ILocalLightEntityData p_Light)
     {
         var s_Length = MathF.Sqrt(p_Light.Color.x * p_Light.Color.x + p_Light.Color.y * p_Light.Color.y + p_Light.Color.z * p_Light.Color.z) * MathF.Max(p_Light.Radius, 0.001f);
         return s_Length > 0 ? 0.01f / s_Length : 0;
     }
 
-    private static EmittableType Emittables(EmitterTemplateData p_Template) => (p_Template.EmittableType, p_Template.EmittableAlignment) switch
+    private static EmittableType Emittables(IEmitterTemplateData p_Template) => (p_Template.EmittableType, p_Template.EmittableAlignment) switch
     {
         (EmittableType.EmittableType_Quad, EmittableAlignment.EmittableAlignment_Screen) => EmittableType.ScreenAlignedQuad,
         // A quad stretched by its motion lies along its direction.
@@ -296,14 +293,16 @@ public class ConversionRules : IConversionRules
     /// A sound wave's variations, each with its range of the wave's segments and subtitles, as
     /// Frostbite 2 has them.
     /// </summary>
-    private static List<SoundWaveVariation> Variations(SoundWaveAsset p_Wave) => p_Wave.RuntimeVariations.Select(p_Variation => new SoundWaveVariation
+    private static List<ISoundWaveVariation> Variations(ISoundWaveAsset p_Wave) => p_Wave.RuntimeVariations.Select(p_Variation =>
     {
-        Segments = p_Wave.Segments.Skip(p_Variation.FirstSegmentIndex).Take(p_Variation.SegmentCount).ToList(),
-        Subtitles = p_Wave.Subtitles.Skip(p_Variation.FirstSubtitleIndex).Take(p_Variation.SubtitleCount).ToList(),
-        PersistentDataSize = p_Variation.PersistentDataSize,
-        ChunkIndex = p_Variation.ChunkIndex,
-        FirstLoopSegmentIndex = p_Variation.FirstLoopSegmentIndex,
-        LastLoopSegmentIndex = p_Variation.LastLoopSegmentIndex,
+        var s_Variation = GameTypes.Of(p_Wave).Create<ISoundWaveVariation>();
+        s_Variation.Segments = p_Wave.Segments.Skip(p_Variation.FirstSegmentIndex).Take(p_Variation.SegmentCount).ToList();
+        s_Variation.Subtitles = p_Wave.Subtitles.Skip(p_Variation.FirstSubtitleIndex).Take(p_Variation.SubtitleCount).ToList();
+        s_Variation.PersistentDataSize = p_Variation.PersistentDataSize;
+        s_Variation.ChunkIndex = p_Variation.ChunkIndex;
+        s_Variation.FirstLoopSegmentIndex = p_Variation.FirstLoopSegmentIndex;
+        s_Variation.LastLoopSegmentIndex = p_Variation.LastLoopSegmentIndex;
+        return s_Variation;
     }).ToList();
 
     public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2013_2];

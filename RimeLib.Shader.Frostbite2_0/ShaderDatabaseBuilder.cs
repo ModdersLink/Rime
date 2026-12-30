@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
+using Rime.Serialization.Types;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Shader.Compilation;
@@ -10,7 +11,7 @@ using RimeLib.IO;
 using RimeLib.Shader.Frostbite2_0.Frostbite;
 using RimeLib.Shader.Frostbite2_0.Frostbite.Shaders;
 using RimeLib.Shader.Frostbite2_0.Frostbite.Solutions;
-using fb;
+using ShaderRenderMode = Rime.Serialization.Frostbite2_0.ShaderRenderMode;
 
 namespace RimeLib.Shader.Frostbite2_0;
 

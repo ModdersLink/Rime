@@ -1,4 +1,4 @@
-﻿using fb;
+using Rime.Serialization.Types;
 using RimeLib.Content.Mounting;
 using RimeLib.IO;
 using RimeLib.Math;
@@ -8,7 +8,8 @@ using System.IO;
 using System.Text;
 using RimeLib.Mesh.Frostbite2_0.Frostbite;
 // fb's enum, as before the Frostbite 2 mesh layout moved into this namespace.
-using MeshSubsetCategory = fb.MeshSubsetCategory;
+using MeshSubsetCategory = Rime.Serialization.Types.MeshSubsetCategory;
+using VertexElementUsage = Rime.Serialization.Frostbite2_0.VertexElementUsage;
 
 namespace MeshExtractor
 {

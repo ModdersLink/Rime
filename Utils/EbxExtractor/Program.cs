@@ -42,8 +42,8 @@ class Program
     
     private static async Task DumpFiles(Options p_Options)
     {
-        // AssemblyUtils.LoadBindingAssembly(EngineType.Frostbite2024_1, "Battlefield6");
-        AssemblyUtils.LoadBindingAssembly(EngineType.Frostbite2013_2, "Warsaw");
+        // AssemblyUtils.LoadBindingAssembly("Battlefield6");
+        AssemblyUtils.LoadBindingAssembly("Warsaw");
         var s_Mounter = EngineInterfaceRegistry.Create<IEngineMounter>(p_Options.EngineType);
         
         Console.WriteLine($"Mounting game with engine '{p_Options.EngineType}' at path '{p_Options.GamePath}'. Please wait, this could take a while.");

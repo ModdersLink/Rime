@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <Import Project="GeneratedTypes.props" />
+
+  <PropertyGroup>
+    <!-- The games that get classes, and that the interfaces cover; the json of each says its engine. "classes": the engine code does not read this game's resources. -->
+    <GeneratedGames>Venice,NFS12:classes,CNC:classes,AO4:classes,Warsaw,Havana,Jupiter,PVZGW1</GeneratedGames>
+    <GameTypesDirectory>$(MSBuildThisFileDirectory)../External/GameTypes</GameTypesDirectory>
+    <GeneratedTypesStamp>$(MSBuildThisFileDirectory)Generated/.stamp</GeneratedTypesStamp>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Structs.cs" />
+    <ProjectReference Include="..\RimeLib.Serialization\RimeLib.Serialization.csproj" />
+    <ProjectReference Include="..\Utils\TypeGenerator\TypeGenerator.csproj" ReferenceOutputAssembly="false" OutputItemType="TypeGeneratorAssembly" />
+    <GameTypes Include="$(GameTypesDirectory)/*.json" />
+  </ItemGroup>
+
+  <Target Name="GenerateTypes" DependsOnTargets="ResolveProjectReferences"
+          Inputs="@(GameTypes);@(TypeGeneratorAssembly);$(MSBuildThisFileFullPath)" Outputs="$(GeneratedTypesStamp)">
+    <!-- Visual Studio does not always say where dotnet is; the one on the PATH does it then. -->
+    <PropertyGroup>
+      <DotnetProgram>$(DOTNET_HOST_PATH)</DotnetProgram>
+      <DotnetProgram Condition="'$(DotnetProgram)' == ''">dotnet</DotnetProgram>
+    </PropertyGroup>
+    <Exec Command="&quot;$(DotnetProgram)&quot; &quot;@(TypeGeneratorAssembly)&quot; createInterfaces &quot;$(GameTypesDirectory)&quot; -o &quot;$(MSBuildThisFileDirectory)..&quot; -c -u -q -m 1 -g $(GeneratedGames)" StandardOutputImportance="low" />
+    <Touch Files="$(GeneratedTypesStamp)" AlwaysCreate="true" />
+  </Target>
+
+</Project>

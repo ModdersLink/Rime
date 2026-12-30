@@ -1,7 +1,8 @@
 using System.Linq;
-using fb;
+using Rime.Serialization.Types;
 using RimeLib.Mesh.Frostbite2_0.Frostbite;
 using RimeLib.Shader.Frostbite2013_2;
+using VertexElementUsage = Rime.Serialization.Frostbite2_0.VertexElementUsage;
 using SharpDX.Direct3D11;
 using SharpDX.DXGI;
 using Xunit;

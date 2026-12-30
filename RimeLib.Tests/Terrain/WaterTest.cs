@@ -12,6 +12,8 @@ using RimeLib.Terrain.Resources;
 using RimeLib.Toolkit.Authoring;
 using RimeLib.Toolkit.Building;
 using Xunit;
+using Venice = Rime.Serialization.Venice;
+using Warsaw = Rime.Serialization.Warsaw;
 
 namespace RimeLib.Tests.Terrain;
 
@@ -23,12 +25,12 @@ public class WaterTest
     [Fact]
     public void IsReadFromTheTopOfItsBox()
     {
-        var s_Water = new fb.WaterInteract.WaterInteractEntityData
+        var s_Water = new Warsaw.WaterInteractEntityData
         {
             InstanceId = new DataContainerId.Index(1), Enabled = true,
             Transform = new() { right = new() { x = 300 }, up = new() { y = 20 }, forward = new() { z = 128 }, trans = new() { x = 50, y = 50.5f, z = 64 } },
         };
-        var s_Partition = new RimeLib.Serialization.Frostbite2013_2.Ebx.DatabasePartition { Name = "water" };
+        var s_Partition = new RimeLib.Serialization.Frostbite2_0.Ebx.DatabasePartition { Name = "water" };
         s_Partition.InstanceMap.Add(s_Water.InstanceId, s_Water);
 
         var s_Read = Assert.Single(new RimeLib.Serialization.Frostbite2013_2.WaterSurfaces().Of(s_Partition));
@@ -86,14 +88,14 @@ public class WaterTest
     public void IsPlacedInAWorldPart()
     {
         var (s_Id, s_Guid) = (PartitionConversion.Derived(default, "part"), PartitionConversion.Derived(default, "partition"));
-        var s_Part = new fb.WorldPartData { InstanceId = new DataContainerId.Guid(s_Id) };
+        var s_Part = new Venice.WorldPartData { InstanceId = new DataContainerId.Guid(s_Id) };
         var s_World = new RimeLib.Serialization.Frostbite2_0.Ebx.DatabasePartition { Name = "level/water", PartitionGuid = s_Guid, PrimaryInstanceGuid = s_Id };
-        s_World.InstanceMap[s_Id] = s_Part;
+        s_World.InstanceMap[new DataContainerId.Guid(s_Id)] = s_Part;
 
         Assert.True(new DerivedFields().PlaceWater(s_World, "level/water_water_0"));
-        var s_Water = Assert.Single(s_World.Instances.OfType<fb.WaterEntityData>());
+        var s_Water = Assert.Single(s_World.Instances.OfType<Venice.WaterEntityData>());
         Assert.Equal(s_Water.InstanceId, Assert.Single(s_Part.Objects).InstanceId);
-        var s_Asset = Assert.Single(s_World.Instances.OfType<fb.WaterAsset>());
+        var s_Asset = Assert.Single(s_World.Instances.OfType<Venice.WaterAsset>());
         Assert.Equal(("level/water_water_0", s_Asset.InstanceId), (s_Asset.Name, s_Water.Asset.InstanceId));
     }
 

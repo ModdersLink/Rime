@@ -1,8 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
-using fb.Core;
-using fb.Entity;
+using Rime.Serialization.Types;
 using RimeLib.Frostbite;
 using RimeLib.Serialization.Conversion;
 
@@ -16,13 +15,13 @@ public class CollisionBoxes : ICollisionBoxes
 {
     public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2013_2];
 
-    public IReadOnlyList<CollisionBox> Of(DatabasePartitionBase p_Partition) => p_Partition.Instances.OfType<OBBCollisionEntityData>()
-        .Where(p_B => p_B.Enabled)
+    public IReadOnlyList<CollisionBox> Of(DatabasePartitionBase p_Partition) => p_Partition.Instances.OfType<IOBBCollisionEntityData>()
+        .Where(p_B => ((IGameComponentEntityData)p_B).Enabled)
         .Select(p_B => new CollisionBox(Axis(p_B.Transform.right), Axis(p_B.Transform.up), Axis(p_B.Transform.forward), ToVector(p_B.Transform.trans), ToVector(p_B.HalfExtents)))
         .ToList();
 
     /// <summary>The engine takes the scale out of the box's axes; its size is only in its extents.</summary>
-    private static Vector3 Axis(Vec3 p_Value) => Vector3.Normalize(ToVector(p_Value));
+    private static Vector3 Axis(IVec3 p_Value) => Vector3.Normalize(ToVector(p_Value));
 
-    private static Vector3 ToVector(Vec3 p_Value) => new(p_Value.x, p_Value.y, p_Value.z);
+    private static Vector3 ToVector(IVec3 p_Value) => new(p_Value.x, p_Value.y, p_Value.z);
 }

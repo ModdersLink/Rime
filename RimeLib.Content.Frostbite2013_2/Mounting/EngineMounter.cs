@@ -13,7 +13,7 @@ using RimeLib.Frostbite.Core;
 using RimeLib.Frostbite.Db;
 using RimeLib.IO;
 using RimeLib.IO.Conversion;
-using RimeLib.Serialization.Frostbite2013_2.Ebx;
+using RimeLib.Serialization.Frostbite2_0.Ebx;
 using PackageManifest = RimeLib.Content.Frostbite2013_2.Frostbite.PackageManifest;
 
 namespace RimeLib.Content.Frostbite2013_2.Mounting;
@@ -406,12 +406,12 @@ public class EngineMounter : IEngineMounter
                         Read(s_Index, () =>
                         {
                             using var s_Reader = s_Entry.GetReader(s_Bundle);
-                            return EbxReader.GetPartitionGuid(s_Reader);
+                            return EbxFile.ReadPartitionGuid(s_Reader);
                         });
                 }
             });
 
-            Parallel.ForEach(s_Single, i => Read(i, () => EbxReader.GetPartitionGuid(s_Best[s_Order[i]])));
+            Parallel.ForEach(s_Single, i => Read(i, () => EbxFile.ReadPartitionGuid(s_Best[s_Order[i]])));
 
             if (s_Read > 0)
                 s_Cache.Save();

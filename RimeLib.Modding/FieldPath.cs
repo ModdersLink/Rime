@@ -6,7 +6,7 @@ namespace RimeLib.Modding;
 
 /// <summary>
 /// A field path inside an instance, e.g. <c>Components[2].Transform.trans.y</c>: field names (as the
-/// <c>fb.*</c> properties are named) and list indices. Resolves against the live objects by reflection.
+/// generated properties are named) and list indices. Resolves against the live objects by reflection.
 /// </summary>
 public sealed class FieldPath
 {

@@ -1,6 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
-using fb.Core;
-using fb.Render;
+using Rime.Serialization.Types;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.IO;

@@ -1,9 +1,11 @@
 using System.Collections;
 using System.Reflection;
 using System.Text.Json;
-using fb;
+using Rime.Serialization.Types;
+using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Serialization;
+using RimeLib.Serialization.Shared;
 using RimeLib.Toolkit.Frostbite2_0.Authoring;
 
 namespace RimeLib.Toolkit.Frostbite2_0;
@@ -14,6 +16,8 @@ namespace RimeLib.Toolkit.Frostbite2_0;
 /// </summary>
 public class ProjectChanges(BuiltMod p_Mod, TextWriter p_Writer)
 {
+    private static readonly IContainerTypeResolver s_Types = GameTypes.Default(EngineType.Frostbite2_0);
+
     private const BindingFlags c_Field = BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase;
 
     /// <summary>What a script calls the first axis of a <see cref="LinearTransform"/>.</summary>
@@ -58,10 +62,10 @@ public class ProjectChanges(BuiltMod p_Mod, TextWriter p_Writer)
         {
             foreach (var s_Part in BuiltMod.Items(s_World, "parts"))
             {
-                var s_Reference = new WorldPartReferenceObjectData { InstanceId = new DataContainerId.Guid(Id(s_Part)), Partition = p_Level };
-                s_Reference.Blueprint.SetValue(s_Partition, new DataContainerId.Guid(Id(s_Part)));
-                Join(p_Level, s_Reference);
-                ((LevelData)p_Level.PrimaryInstance).Objects.AddRef(new CtrRefBase(p_Level.PartitionGuid, s_Reference.InstanceId));
+                var s_Reference = s_Types.CreateEmpty<IWorldPartReferenceObjectData>(p_New => { ((DataContainerBase)p_New).InstanceId = new DataContainerId.Guid(Id(s_Part)); ((DataContainerBase)p_New).Partition = p_Level; });
+                s_Reference.Blueprint.SetValue(new CtrRefBase(s_Partition, new DataContainerId.Guid(Id(s_Part))));
+                Join(p_Level, (DataContainerBase)s_Reference);
+                ((ILevelData)p_Level.PrimaryInstance).Objects.Add(new SharedRef<IGameObjectData>(p_Level.PartitionGuid, ((DataContainerBase)s_Reference).InstanceId));
             }
         }
 
@@ -70,7 +74,7 @@ public class ProjectChanges(BuiltMod p_Mod, TextWriter p_Writer)
         {
             Try(s_Object, () =>
             {
-                var s_Reference = (ReferenceObjectData)Find(Reference(s_Partition, s_Ids.GetProperty(s_Object.GetProperty("id").GetString()!)));
+                var s_Reference = (IReferenceObjectData)Find(Reference(s_Partition, s_Ids.GetProperty(s_Object.GetProperty("id").GetString()!)));
                 SetVariation(s_Reference, s_Object);
                 ChangeCopy(s_Reference, s_Object);
             });
@@ -89,7 +93,7 @@ public class ProjectChanges(BuiltMod p_Mod, TextWriter p_Writer)
             Try(s_Change, () => ChangeCopy(FindReference(s_Change), s_Change));
         }
 
-        var s_WithValues = new List<Action>();
+        var s_WithValues = new List<System.Action>();
         foreach (var s_Change in s_Changes)
         {
             Try(s_Change, () =>
@@ -110,7 +114,7 @@ public class ProjectChanges(BuiltMod p_Mod, TextWriter p_Writer)
 
     private static bool IsCopyOfGroup(JsonElement p_Change) => p_Change.TryGetProperty("new", out _);
 
-    private static ReferenceObjectData FindReference(JsonElement p_Change) => (ReferenceObjectData)Find(Reference(p_Change));
+    private static IReferenceObjectData FindReference(JsonElement p_Change) => (IReferenceObjectData)Find(Reference(p_Change));
 
     private static LinearTransform Transform(float[] p_Numbers)
     {
@@ -118,25 +122,25 @@ public class ProjectChanges(BuiltMod p_Mod, TextWriter p_Writer)
         return new LinearTransform { right = Axis(0), up = Axis(3), forward = Axis(6), trans = Axis(9) };
     }
 
-    private static void SetVariation(ReferenceObjectData p_Reference, JsonElement p_Change)
+    private static void SetVariation(IReferenceObjectData p_Reference, JsonElement p_Change)
     {
         if (!p_Change.TryGetProperty("variation", out var s_Name) || s_Name.GetUInt32() == 0)
             return;
 
-        var s_Variation = PartitionRegistry.Partitions.Select(p_Partition => p_Partition.PrimaryInstance).OfType<ObjectVariation>().FirstOrDefault(p_Variation => p_Variation.NameHash == s_Name.GetUInt32())
+        var s_Variation = PartitionRegistry.Partitions.Select(p_Partition => p_Partition.PrimaryInstance).OfType<IObjectVariation>().FirstOrDefault(p_Variation => p_Variation.NameHash == s_Name.GetUInt32())
                           ?? throw new InvalidDataException($"There is no variation {s_Name}.");
-        p_Reference.ObjectVariation.SetValue(s_Variation.Partition!.PartitionGuid, s_Variation.InstanceId);
+        p_Reference.ObjectVariation.SetValue(new CtrRefBase(((DataContainerBase)s_Variation).Partition!.PartitionGuid, ((DataContainerBase)s_Variation).InstanceId));
     }
 
     /// <summary>Gives a placed object a blueprint of its own with the changed values.</summary>
-    private void ChangeCopy(ReferenceObjectData p_Reference, JsonElement p_Object)
+    private void ChangeCopy(IReferenceObjectData p_Reference, JsonElement p_Object)
     {
         if (!BuiltMod.Items(p_Object, "edits").Any())
             return;
 
-        var (s_Blueprint, s_Copies) = CopyWithEdits(p_Reference.Blueprint, p_Object);
+        var (s_Blueprint, s_Copies) = CopyWithEdits((CtrRefBase)p_Reference.Blueprint, p_Object);
         foreach (var s_Nested in BuiltMod.Items(p_Object, "variations"))
-            Try(s_Nested, () => SetVariation((ReferenceObjectData)Follow(s_Blueprint, Steps(s_Nested), s_Copies), s_Nested));
+            Try(s_Nested, () => SetVariation((IReferenceObjectData)Follow(s_Blueprint, Steps(s_Nested), s_Copies), s_Nested));
     }
 
     /// <summary>Lets a reference point at a copy of its container that has the id and the edits of a change.</summary>
@@ -162,7 +166,7 @@ public class ProjectChanges(BuiltMod p_Mod, TextWriter p_Writer)
 
     private static string? Kind(JsonElement p_Record) => p_Record.GetProperty("op").GetString();
 
-    private bool Try(JsonElement p_Change, Action p_Action)
+    private bool Try(JsonElement p_Change, System.Action p_Action)
     {
         try
         {
@@ -253,8 +257,8 @@ public class ProjectChanges(BuiltMod p_Mod, TextWriter p_Writer)
     /// <summary>A new structure, or a new container in a partition.</summary>
     private static object Create(JsonElement p_Element, DatabasePartitionBase p_Partition)
     {
-        var s_Type = typeof(LevelData).Assembly.GetType("fb." + p_Element.GetProperty("type").GetString()) ?? throw new InvalidDataException($"There is no type {p_Element.GetProperty("type")}.");
-        var s_New = Activator.CreateInstance(s_Type)!;
+        var s_Type = s_Types.FindType(p_Element.GetProperty("type").GetString()!) ?? throw new InvalidDataException($"There is no type {p_Element.GetProperty("type")}.");
+        var s_New = GameTypes.CreateEmpty(s_Type);
         if (s_New is DataContainerBase s_Container)
         {
             s_Container.InstanceId = new DataContainerId.Guid(Id(p_Element.GetProperty("guid")));
@@ -303,7 +307,7 @@ public class ProjectChanges(BuiltMod p_Mod, TextWriter p_Writer)
     private static PropertyInfo Property(object p_Holder, JsonElement p_Name) => Property(p_Holder.GetType(), p_Name.GetString()!);
 
     private static PropertyInfo Property(Type p_Type, string p_Name) =>
-        p_Type.GetProperty(p_Type == typeof(LinearTransform) && p_Name == c_FirstAxis ? nameof(LinearTransform.right) : p_Name, c_Field) ?? throw new InvalidDataException($"{p_Type.Name} has no field {p_Name}.");
+        p_Type.GetProperty(p_Type.IsAssignableTo(typeof(ILinearTransform)) && p_Name == c_FirstAxis ? nameof(LinearTransform.right) : p_Name, c_Field) ?? throw new InvalidDataException($"{p_Type.Name} has no field {p_Name}.");
 
     /// <param name="p_Step">A number from 1, or the id of the element.</param>
     private static int Index(IList p_List, JsonElement p_Step, Copies? p_Copies)
@@ -342,7 +346,7 @@ public class ProjectChanges(BuiltMod p_Mod, TextWriter p_Writer)
 
         if (p_Type.IsAssignableTo(typeof(EbxSerializable)))
         {
-            var s_Structure = Activator.CreateInstance(p_Type)!;
+            var s_Structure = GameTypes.CreateEmpty(p_Type);
             foreach (var s_Field in p_Value.EnumerateObject())
                 Set(s_Structure, JsonSerializer.SerializeToElement(s_Field.Name), s_Field.Value, p_Copies);
             return s_Structure;
@@ -398,12 +402,12 @@ public class ProjectChanges(BuiltMod p_Mod, TextWriter p_Writer)
     /// <summary>The connections of a copy lead to the other copies.</summary>
     private static void Reconnect(DataContainerBase p_Container, Copies p_Copies)
     {
-        if (p_Container is not DataBusData s_Bus)
+        if (p_Container is not IDataBusData s_Bus)
             return;
 
-        var s_Ends = s_Bus.PropertyConnections.SelectMany(p_Connection => new CtrRefBase[] { p_Connection.Source, p_Connection.Target })
-            .Concat(s_Bus.LinkConnections.SelectMany(p_Connection => new CtrRefBase[] { p_Connection.Source, p_Connection.Target }))
-            .Concat((s_Bus as EntityBusData)?.EventConnections.SelectMany(p_Connection => new CtrRefBase[] { p_Connection.Source, p_Connection.Target }) ?? []);
+        var s_Ends = s_Bus.PropertyConnections.SelectMany(p_Connection => new CtrRefBase[] { (CtrRefBase)p_Connection.Source, (CtrRefBase)p_Connection.Target })
+            .Concat(s_Bus.LinkConnections.SelectMany(p_Connection => new CtrRefBase[] { (CtrRefBase)p_Connection.Source, (CtrRefBase)p_Connection.Target }))
+            .Concat((s_Bus as IEntityBusData)?.EventConnections.SelectMany(p_Connection => new CtrRefBase[] { (CtrRefBase)p_Connection.Source, (CtrRefBase)p_Connection.Target }) ?? []);
         foreach (var s_End in s_Ends)
         {
             if (s_End.InstanceId is DataContainerId.Guid s_Id && p_Copies.ById.TryGetValue(s_Id.Id, out var s_Copy))

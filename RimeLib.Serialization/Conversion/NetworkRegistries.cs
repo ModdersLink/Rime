@@ -42,7 +42,7 @@ public static class NetworkRegistries
     {
         p_Registered = 0;
         var s_Type = p_Target.FindType(c_ContainerType) ?? throw new InvalidOperationException($"the target has no {c_ContainerType}");
-        var s_Container = (DataContainerBase)Activator.CreateInstance(s_Type)!;
+        var s_Container = (DataContainerBase)GameTypes.CreateEmpty(s_Type);
         var s_Guid = PartitionConversion.Derived(p_SubWorld.PartitionGuid, c_ContainerType);
         s_Container.InstanceId = new DataContainerId.Guid(s_Guid);
 

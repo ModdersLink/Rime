@@ -19,7 +19,8 @@ public class DataContainerIdTypeConverter : TypeConverter
     {
         return value switch
         {
-            string s when Guid.TryParse(s, out var guid) => new DataContainerId.Guid(new GUID(guid)),
+            // From the text: a GUID made from a Guid loses its lowest bit, the compression flag
+            string s when Guid.TryParse(s, out _) => new DataContainerId.Guid(new GUID(s)),
             string s when long.TryParse(s, out var index) => new DataContainerId.Index(index),
             _ => base.ConvertFrom(context, culture, value)
         };

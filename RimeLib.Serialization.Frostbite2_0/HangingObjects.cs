@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
-using fb;
+using Rime.Serialization.Types;
 using RimeLib.Frostbite.Core;
 using RimeLib.Serialization.Conversion;
 using static RimeLib.Serialization.Frostbite2_0.LevelTransform;
@@ -20,7 +20,7 @@ internal static class HangingObjects
     private const float c_Gap = 0.1f;
     private const float c_Floor = 0.3f;
 
-    private sealed record Wall(Matrix4x4 ToLocal, DestructionVolumeData Volume);
+    private sealed record Wall(Matrix4x4 ToLocal, IDestructionVolumeData Volume);
 
     /// <param name="p_Placements">Where a physics asset places its instances, by their first part.</param>
     /// <param name="p_Bounds">The bounds of a mesh asset, by name.</param>
@@ -28,15 +28,15 @@ internal static class HangingObjects
         Func<string, IReadOnlyDictionary<int, PartPlacement>?> p_Placements, Func<string, (Vector3 Min, Vector3 Max)?> p_Bounds)
     {
         var s_ByGuid = p_Partitions.ToDictionary(p_P => p_P.PartitionGuid);
-        var s_Volumes = p_Partitions.Where(p_P => p_P.Instances.OfType<BreakablePartComponentData>().Any(p_B => p_B.DestroyNearbyStaticEntities))
-            .Select(p_P => (p_P.PartitionGuid, Volume: p_P.Instances.OfType<DestructionVolumeData>().FirstOrDefault(p_V => p_V.Impacts.Count > 0)))
+        var s_Volumes = p_Partitions.Where(p_P => p_P.Instances.OfType<IBreakablePartComponentData>().Any(p_B => p_B.DestroyNearbyStaticEntities))
+            .Select(p_P => (p_P.PartitionGuid, Volume: p_P.Instances.OfType<IDestructionVolumeData>().FirstOrDefault(p_V => p_V.Impacts.Count > 0)))
             .Where(p_V => p_V.Volume != null).ToDictionary(p_V => p_V.PartitionGuid, p_V => p_V.Volume!);
         if (s_Volumes.Count == 0)
             return [];
 
         // Only what has no state to go to: the rest breaks by itself.
-        var s_Whole = p_Partitions.Where(p_P => p_P.Instances.OfType<StaticModelEntityData>().Count() == 1 && !s_Volumes.ContainsKey(p_P.PartitionGuid)
-                && p_P.Instances.OfType<PartComponentData>().ToList() is { Count: > 0 } s_Parts && s_Parts.TrueForAll(p_C => p_C.HealthStates.Count == 1))
+        var s_Whole = p_Partitions.Where(p_P => p_P.Instances.OfType<IStaticModelEntityData>().Count() == 1 && !s_Volumes.ContainsKey(p_P.PartitionGuid)
+                && p_P.Instances.OfType<IPartComponentData>().ToList() is { Count: > 0 } s_Parts && s_Parts.TrueForAll(p_C => p_C.HealthStates.Count == 1))
             .Select(p_P => p_P.PartitionGuid).ToHashSet();
 
         var s_Walls = new List<Wall>();
@@ -59,16 +59,16 @@ internal static class HangingObjects
         foreach (var s_Partition in p_Partitions)
         {
             // An object of a prefab is wherever the prefab is.
-            var s_World = s_Partition.PrimaryInstance is WorldPartData or SubWorldData;
-            foreach (var s_Reference in s_Partition.Instances.OfType<ReferenceObjectData>().Where(p_R => !p_R.Blueprint.IsNull()))
+            var s_World = s_Partition.PrimaryInstance is IWorldPartData or ISubWorldData;
+            foreach (var s_Reference in s_Partition.Instances.OfType<IReferenceObjectData>().Where(p_R => !p_R.Blueprint.IsNull()))
                 Place(s_Reference.Blueprint.PartitionGuid, s_World ? Matrix(s_Reference.BlueprintTransform) : null);
 
-            foreach (var s_Group in s_Partition.Instances.OfType<StaticModelGroupEntityData>())
+            foreach (var s_Group in s_Partition.Instances.OfType<IStaticModelGroupEntityData>())
             {
                 IReadOnlyDictionary<int, PartPlacement>? s_Physics = null;
                 foreach (var s_Member in s_Group.MemberDatas.Where(p_M => s_Volumes.ContainsKey(p_M.MemberType.PartitionGuid) || s_Whole.Contains(p_M.MemberType.PartitionGuid)))
                 {
-                    s_Physics ??= p_Find(s_Group.PhysicsData) is PhysicsEntityData s_Body && p_Find(s_Body.Asset) is HavokAsset s_Asset ? p_Placements(s_Asset.Name) : null;
+                    s_Physics ??= p_Find((CtrRefBase)s_Group.PhysicsData) is IPhysicsEntityData s_Body && p_Find((CtrRefBase)s_Body.Asset) is IHavokAsset s_Asset ? p_Placements(s_Asset.Name) : null;
                     for (var i = 0; i < s_Member.InstanceCount; ++i)
                         Place(s_Member.MemberType.PartitionGuid, i < s_Member.InstanceTransforms.Count ? Matrix(s_Member.InstanceTransforms[i])
                             : s_Member.PhysicsPartCountPerInstance > 0 && s_Physics?.GetValueOrDefault((int)(s_Member.PhysicsPartRange.First + i * s_Member.PhysicsPartCountPerInstance)) is { } s_Placed ? Matrix(s_Placed)
@@ -81,7 +81,7 @@ internal static class HangingObjects
         foreach (var (s_Object, s_Copies) in s_At.Where(p_O => !s_Elsewhere.Contains(p_O.Key)))
         {
             var s_Partition = s_ByGuid[s_Object];
-            if (p_Find(s_Partition.Instances.OfType<StaticModelEntityData>().Single().Mesh) is MeshAsset s_Mesh && p_Bounds(s_Mesh.Name) is var (s_Min, s_Max)
+            if (p_Find((CtrRefBase)s_Partition.Instances.OfType<IStaticModelEntityData>().Single().Mesh) is IMeshAsset s_Mesh && p_Bounds(s_Mesh.Name) is var (s_Min, s_Max)
                 && s_Copies.TrueForAll(p_C => s_Walls.Exists(p_W => Hangs(Box(s_Min, s_Max, p_C * p_W.ToLocal), p_W.Volume))))
                 s_Found.Add(s_Partition);
         }
@@ -90,7 +90,7 @@ internal static class HangingObjects
     }
 
     /// <summary>Whether a box in a wall's own space is on its face, off the floor and within what one hit takes out of it.</summary>
-    private static bool Hangs((Vector3 Min, Vector3 Max) p_Box, DestructionVolumeData p_Wall)
+    private static bool Hangs((Vector3 Min, Vector3 Max) p_Box, IDestructionVolumeData p_Wall)
     {
         var (s_Min, s_Max) = (Vector(p_Wall.BoundingBox.min), Vector(p_Wall.BoundingBox.max));
         // Seen from the front, across and up; the wall is as deep as it is thin.
@@ -100,7 +100,7 @@ internal static class HangingObjects
         if (s_Low.Deep > Seen(s_Max).Deep + c_Gap || s_High.Deep < Seen(s_Min).Deep - c_Gap || p_Box.Min.Y < s_Min.Y + c_Floor)
             return false;
 
-        return p_Wall.Impacts.Exists(p_I =>
+        return p_Wall.Impacts.Any(p_I =>
         {
             var (s_Across, _) = Seen(new Vector3(p_I.x, p_I.y, p_I.z));
             var s_X = MathF.Max(MathF.Abs(s_Low.Across - s_Across), MathF.Abs(s_High.Across - s_Across));

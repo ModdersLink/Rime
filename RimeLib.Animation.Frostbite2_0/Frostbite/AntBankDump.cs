@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using Newtonsoft.Json;
+using Rime.Serialization.Types;
 using RimeLib.Animation.EA.Types;
 using RimeLib.Animation;
 using RimeLib.Content.Mounting;
@@ -290,7 +291,7 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
 
             foreach (var s_Instance in p_Partition.Instances)
             {
-                if (s_Instance is not fb.AntAnimationSetAsset s_Set)
+                if (s_Instance is not IAntAnimationSetAsset s_Set)
                     continue;
 
                 string? s_Skeleton = null;

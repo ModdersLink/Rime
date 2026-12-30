@@ -56,7 +56,7 @@ public sealed record ObjectChange(AssetKey Asset, DataContainerBase? Instance, s
 public sealed record AssetEntry(AssetKey Asset, ChangeEntry Entry);
 
 /// <summary>
-/// One edit that can be undone. Commands change <c>fb.*</c> objects only in <see cref="Do"/> and
+/// One edit that can be undone. Commands change generated objects only in <see cref="Do"/> and
 /// <see cref="Undo"/>, and say up front what they change (<see cref="Changes"/>), so the history can
 /// count changes per asset and tell every view.
 /// </summary>

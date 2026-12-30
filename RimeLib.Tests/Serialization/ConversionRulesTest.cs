@@ -6,7 +6,9 @@ using RimeLib.Serialization;
 using RimeLib.Serialization.Conversion;
 using RimeLib.Serialization.Frostbite2_0;
 using Xunit;
-using Bf4 = RimeLib.Serialization.Frostbite2013_2.Ebx.DatabasePartition;
+using Venice = Rime.Serialization.Venice;
+using Bf4 = RimeLib.Serialization.Frostbite2_0.Ebx.DatabasePartition;
+using Warsaw = Rime.Serialization.Warsaw;
 
 namespace RimeLib.Tests.Serialization;
 
@@ -31,17 +33,17 @@ public class ConversionRulesTest
     /// <summary>An emitter with a template for low and medium, one for high and ultra, and a processor each.</summary>
     private static Bf4 Emitter()
     {
-        var s_Document = new fb.Emitter.ScalableEmitterDocument { InstanceId = new DataContainerId.Guid(s_Primary) };
-        var s_Low = new fb.Emitter.EmitterTemplateData { InstanceId = new DataContainerId.Index(1), MaxCount = 10 };
-        var s_High = new fb.Emitter.EmitterTemplateData
+        var s_Document = new Warsaw.ScalableEmitterDocument { InstanceId = new DataContainerId.Guid(s_Primary) };
+        var s_Low = new Warsaw.EmitterTemplateData { InstanceId = new DataContainerId.Index(1), MaxCount = 10 };
+        var s_High = new Warsaw.EmitterTemplateData
         {
             InstanceId = new DataContainerId.Index(2),
             MaxCount = 40,
-            EmittableType = fb.Emitter.EmittableType.EmittableType_Quad,
-            EmittableAlignment = fb.Emitter.EmittableAlignment.EmittableAlignment_Direction,
+            EmittableType = Warsaw.EmittableType.EmittableType_Quad,
+            EmittableAlignment = Warsaw.EmittableAlignment.EmittableAlignment_Direction,
         };
-        var s_LowSize = new fb.Emitter.SpawnSizeData { InstanceId = new DataContainerId.Index(3), Size = 1 };
-        var s_HighSize = new fb.Emitter.SpawnSizeData { InstanceId = new DataContainerId.Index(4), Size = 2 };
+        var s_LowSize = new Warsaw.SpawnSizeData { InstanceId = new DataContainerId.Index(3), Size = 1 };
+        var s_HighSize = new Warsaw.SpawnSizeData { InstanceId = new DataContainerId.Index(4), Size = 2 };
 
         s_Document.TemplateDataLow.SetValue(Ref(s_Low));
         s_Document.TemplateDataMedium.SetValue(Ref(s_Low));
@@ -57,12 +59,12 @@ public class ConversionRulesTest
     {
         var s_Partition = Conversion().Convert(Emitter());
 
-        var s_Template = Assert.IsType<fb.EmitterTemplateData>(s_Partition.PrimaryInstance);
-        var s_Document = s_Partition.Instances.OfType<fb.EmitterDocument>().Single();
+        var s_Template = Assert.IsType<Venice.EmitterTemplateData>(s_Partition.PrimaryInstance);
+        var s_Document = s_Partition.Instances.OfType<Venice.EmitterDocument>().Single();
         Assert.Equal(40u, s_Template.MaxCount);
         Assert.Equal(s_Template.InstanceId, s_Document.TemplateData.InstanceId);
         Assert.Equal(s_Template.RootProcessor.InstanceId, s_Document.RootProcessor.InstanceId);
-        Assert.Equal(2, Assert.IsType<fb.SpawnSizeData>(s_Partition.Instances.Single(p_I => p_I.InstanceId == s_Template.RootProcessor.InstanceId)).Size);
+        Assert.Equal(2, Assert.IsType<Venice.SpawnSizeData>(s_Partition.Instances.Single(p_I => p_I.InstanceId == s_Template.RootProcessor.InstanceId)).Size);
         Assert.Equal("fx/test", s_Template.Name);
         Assert.Equal("fx/test", s_Document.Name);
     }
@@ -71,45 +73,45 @@ public class ConversionRulesTest
     public void GivesAProcessorWithoutAnEvaluatorTheValueFrostbite2DoesItWith()
     {
         var s_Source = Emitter();
-        var s_Color = new fb.Emitter.UpdateColorData { InstanceId = new DataContainerId.Index(5), Color = new fb.Core.Vec3 { x = 0.5f, y = 0.25f, z = 2 } };
-        var s_Direction = new fb.Emitter.SpawnDirectionData { InstanceId = new DataContainerId.Index(6) };
+        var s_Color = new Warsaw.UpdateColorData { InstanceId = new DataContainerId.Index(5), Color = new Warsaw.Vec3 { x = 0.5f, y = 0.25f, z = 2 } };
+        var s_Direction = new Warsaw.SpawnDirectionData { InstanceId = new DataContainerId.Index(6) };
         s_Source.InstanceMap.Add(s_Color.InstanceId, s_Color);
         s_Source.InstanceMap.Add(s_Direction.InstanceId, s_Direction);
-        s_Source.InstanceMap.Values.OfType<fb.Emitter.SpawnSizeData>().Single(p_S => p_S.Size == 2).NextProcessor.SetValue(Ref(s_Color));
+        s_Source.InstanceMap.Values.OfType<Warsaw.SpawnSizeData>().Single(p_S => p_S.Size == 2).NextProcessor.SetValue(Ref(s_Color));
         s_Color.NextProcessor.SetValue(Ref(s_Direction));
-        s_Color.EvaluatorInput = fb.Emitter.EmittableField.EfNormSpeed;
+        s_Color.EvaluatorInput = Warsaw.EmittableField.EfNormSpeed;
 
-        var s_Processors = Conversion().Convert(s_Source).Instances.OfType<fb.ProcessorData>().ToList();
-        Assert.Equal(fb.EmittableField.EfOne, s_Processors.OfType<fb.UpdateColorData>().Single().EvaluatorInput);
+        var s_Processors = Conversion().Convert(s_Source).Instances.OfType<Venice.ProcessorData>().ToList();
+        Assert.Equal(Venice.EmittableField.EfOne, s_Processors.OfType<Venice.UpdateColorData>().Single().EvaluatorInput);
 
-        (float, float, float, float) Values<T>() where T : fb.ProcessorData =>
+        (float, float, float, float) Values<T>() where T : Venice.ProcessorData =>
             s_Processors.OfType<T>().Single().DefaultValues is var s_V ? (s_V.x, s_V.y, s_V.z, s_V.w) : default;
-        Assert.Equal((1, 1, 1, 1), Values<fb.SpawnSizeData>());
-        Assert.Equal((0.5f, 0.25f, 2, 1), Values<fb.UpdateColorData>());
-        Assert.Equal((0, 1, 0, 0), Values<fb.SpawnDirectionData>());
+        Assert.Equal((1, 1, 1, 1), Values<Venice.SpawnSizeData>());
+        Assert.Equal((0.5f, 0.25f, 2, 1), Values<Venice.UpdateColorData>());
+        Assert.Equal((0, 1, 0, 0), Values<Venice.SpawnDirectionData>());
     }
 
     [Fact]
     public void MakesOfEvaluatorsFrostbite2LacksItsNearestOnes()
     {
         var s_Source = Emitter();
-        var s_Size = s_Source.InstanceMap.Values.OfType<fb.Emitter.SpawnSizeData>().Single(p_S => p_S.Size == 2);
-        var s_Position = new fb.Emitter.SpawnPositionData { InstanceId = new DataContainerId.Index(5) };
-        var s_Direction = new fb.Emitter.SpawnDirectionData { InstanceId = new DataContainerId.Index(6) };
+        var s_Size = s_Source.InstanceMap.Values.OfType<Warsaw.SpawnSizeData>().Single(p_S => p_S.Size == 2);
+        var s_Position = new Warsaw.SpawnPositionData { InstanceId = new DataContainerId.Index(5) };
+        var s_Direction = new Warsaw.SpawnDirectionData { InstanceId = new DataContainerId.Index(6) };
         // Falls from 1 to 0.25 by 0.2, stays there and rises to 0.75 from 0.8 on.
-        var s_Curve = new fb.Core.SplineCurve
+        var s_Curve = new Warsaw.SplineCurve
         {
-            SplineType = fb.Core.SplineType.SplineType_5ControlPoints,
-            XValues0 = new fb.Core.Vec4 { x = 0, y = 0.2f, z = 0.5f, w = 0.8f },
-            YValues0 = new fb.Core.Vec4 { x = 1, y = 0.25f, z = 0.25f, w = 0.25f },
-            YValues3 = new fb.Core.Vec4 { x = 0.25f, y = 1, w = 0.75f },
+            SplineType = Warsaw.SplineType.SplineType_5ControlPoints,
+            XValues0 = new Warsaw.Vec4 { x = 0, y = 0.2f, z = 0.5f, w = 0.8f },
+            YValues0 = new Warsaw.Vec4 { x = 1, y = 0.25f, z = 0.25f, w = 0.25f },
+            YValues3 = new Warsaw.Vec4 { x = 0.25f, y = 1, w = 0.75f },
         };
-        var s_Spline = new fb.Emitter.SplineData { InstanceId = new DataContainerId.Index(7), SplineCurve = s_Curve };
-        var s_Dome = new fb.Emitter.SuperSphereEvaluatorData
+        var s_Spline = new Warsaw.SplineData { InstanceId = new DataContainerId.Index(7), SplineCurve = s_Curve };
+        var s_Dome = new Warsaw.SuperSphereEvaluatorData
         {
-            InstanceId = new DataContainerId.Index(8), OuterRadius = 3, StartZenithAngle = 0, EndZenithAngle = 90, Scale = new fb.Core.Vec3 { x = 1, y = 2, z = 1 },
+            InstanceId = new DataContainerId.Index(8), OuterRadius = 3, StartZenithAngle = 0, EndZenithAngle = 90, Scale = new Warsaw.Vec3 { x = 1, y = 2, z = 1 },
         };
-        var s_Constant = new fb.Emitter.DefaultEvaluatorData { InstanceId = new DataContainerId.Index(9), Values = new fb.Core.Vec4 { y = -1, z = 0.5f } };
+        var s_Constant = new Warsaw.DefaultEvaluatorData { InstanceId = new DataContainerId.Index(9), Values = new Warsaw.Vec4 { y = -1, z = 0.5f } };
         foreach (var s_Instance in new DataContainerBase[] { s_Position, s_Direction, s_Spline, s_Dome, s_Constant })
             s_Source.InstanceMap.Add(s_Instance.InstanceId, s_Instance);
         s_Size.NextProcessor.SetValue(Ref(s_Position));
@@ -120,19 +122,19 @@ public class ConversionRulesTest
 
         var s_Partition = Conversion().Convert(s_Source);
 
-        T Evaluator<T>(fb.ProcessorData p_Of) => Assert.IsType<T>(s_Partition.Instances.Single(p_I => p_I.InstanceId == p_Of.Pre.InstanceId));
-        var s_Sum = Evaluator<fb.PolynomialOperatorData>(s_Partition.Instances.OfType<fb.SpawnSizeData>().Single());
-        static double Part(fb.PolynomialTempData p_P, double x) =>
+        T Evaluator<T>(Venice.ProcessorData p_Of) => Assert.IsType<T>(s_Partition.Instances.Single(p_I => p_I.InstanceId == p_Of.Pre.InstanceId));
+        var s_Sum = Evaluator<Venice.PolynomialOperatorData>(s_Partition.Instances.OfType<Venice.SpawnSizeData>().Single());
+        static double Part(Venice.PolynomialTempData p_P, double x) =>
             p_P.ScaleValue * System.Math.Clamp(((p_P.Coefficients.x * x + p_P.Coefficients.y) * x + p_P.Coefficients.z) * x + p_P.Coefficients.w, p_P.MinClamp, p_P.MaxClamp);
-        Assert.Equal(fb.PolynomialOperation.Addition, s_Sum.Operation);
+        Assert.Equal(Venice.PolynomialOperation.Addition, s_Sum.Operation);
         foreach (var x in new[] { 0, 0.1, 0.2, 0.5, 0.8, 0.9, 1 })
             Assert.InRange(Part(s_Sum.FirstOperand, x) + Part(s_Sum.SecondOperand, x) - RimeLib.Serialization.Frostbite2013_2.EmitterCurves.Evaluate(s_Curve, (float)x), -0.05, 0.05);
 
         // The upper half of a sphere of radius 3, twice as high: a ball between the ground and 6.
-        var s_Ball = Evaluator<fb.SphereEvaluatorData>(s_Partition.Instances.OfType<fb.SpawnPositionData>().Single());
+        var s_Ball = Evaluator<Venice.SphereEvaluatorData>(s_Partition.Instances.OfType<Venice.SpawnPositionData>().Single());
         Assert.Equal((3f, 1f, 1f, 1f, 1f), (s_Ball.Radius, s_Ball.Scale.x, MathF.Round(s_Ball.Scale.y, 4), s_Ball.Scale.z, MathF.Round(s_Ball.Pivot.y, 4)));
 
-        var s_Point = Evaluator<fb.SphereEvaluatorData>(s_Partition.Instances.OfType<fb.SpawnDirectionData>().Single());
+        var s_Point = Evaluator<Venice.SphereEvaluatorData>(s_Partition.Instances.OfType<Venice.SpawnDirectionData>().Single());
         Assert.Equal((1f, 0f, 0f, 0f), (s_Point.Radius, s_Point.Scale.x, s_Point.Scale.y, s_Point.Scale.z));
         Assert.Equal((0f, -1f, 0.5f), (s_Point.Pivot.x, s_Point.Pivot.y, s_Point.Pivot.z));
     }
@@ -144,17 +146,17 @@ public class ConversionRulesTest
     [InlineData(false, true, true, false)]
     public void ShowsALightThatBouncesOrShines(bool p_Visible, bool p_Direct, bool p_Bounces, bool p_Shown)
     {
-        var s_Light = new fb.WorldRender.PointLightEntityData { InstanceId = new DataContainerId.Guid(s_Primary), Visible = p_Visible, DirectLightEnable = p_Direct, EnlightenEnable = p_Bounces };
+        var s_Light = new Warsaw.PointLightEntityData { InstanceId = new DataContainerId.Guid(s_Primary), Visible = p_Visible, DirectLightEnable = p_Direct, EnlightenEnable = p_Bounces };
 
-        Assert.Equal(p_Shown, Assert.IsType<fb.PointLightEntityData>(Conversion().Convert(Partition(s_Light)).PrimaryInstance).Visible);
+        Assert.Equal(p_Shown, Assert.IsType<Venice.PointLightEntityData>(Conversion().Convert(Partition(s_Light)).PrimaryInstance).Visible);
     }
 
     [Fact]
     public void KeepsTheExposureLimits()
     {
-        var s_Tonemap = new fb.Render.TonemapComponentData { InstanceId = new DataContainerId.Guid(s_Primary), MaxExposure = 3, MinExposure = 1 };
+        var s_Tonemap = new Warsaw.TonemapComponentData { InstanceId = new DataContainerId.Guid(s_Primary), MaxExposure = 3, MinExposure = 1 };
 
-        var s_Converted = Assert.IsType<fb.TonemapComponentData>(Conversion().Convert(Partition(s_Tonemap)).PrimaryInstance);
+        var s_Converted = Assert.IsType<Venice.TonemapComponentData>(Conversion().Convert(Partition(s_Tonemap)).PrimaryInstance);
 
         Assert.Equal((3f, 1f), (s_Converted.MaxExposure, s_Converted.MinExposure));
     }
@@ -162,15 +164,15 @@ public class ConversionRulesTest
     [Fact]
     public void GivesALightThatOnlyBouncesItsBounceAndAlmostNoDirectLight()
     {
-        var s_Light = new fb.WorldRender.PointLightEntityData
+        var s_Light = new Warsaw.PointLightEntityData
         {
             InstanceId = new DataContainerId.Guid(s_Primary), DirectLightEnable = false, EnlightenEnable = true, Intensity = 10, Radius = 5,
-            Color = new fb.Core.Vec3 { x = 0.36f, y = 0.24f, z = 0.07f }, EnlightenColorScale = new fb.Core.Vec3 { x = 1, y = 1, z = 1 },
+            Color = new Warsaw.Vec3 { x = 0.36f, y = 0.24f, z = 0.07f }, EnlightenColorScale = new Warsaw.Vec3 { x = 1, y = 1, z = 1 },
         };
 
-        var s_Converted = Assert.IsType<fb.PointLightEntityData>(Conversion().Convert(Partition(s_Light)).PrimaryInstance);
+        var s_Converted = Assert.IsType<Venice.PointLightEntityData>(Conversion().Convert(Partition(s_Light)).PrimaryInstance);
 
-        Assert.Equal(fb.EnlightenColorMode.EnlightenColorMode_Override, s_Converted.EnlightenColorMode);
+        Assert.Equal(Venice.EnlightenColorMode.EnlightenColorMode_Override, s_Converted.EnlightenColorMode);
         Assert.Equal((3.6f, 2.4f, 0.7f), (MathF.Round(s_Converted.EnlightenColorScale.x, 3), MathF.Round(s_Converted.EnlightenColorScale.y, 3), MathF.Round(s_Converted.EnlightenColorScale.z, 3)));
         var s_Direct = s_Converted.Intensity * s_Converted.Radius * MathF.Sqrt(0.36f * 0.36f + 0.24f * 0.24f + 0.07f * 0.07f);
         Assert.Equal(0.01f, s_Direct, 4);
@@ -195,15 +197,15 @@ public class ConversionRulesTest
         var s_Conversion = Conversion();
         var s_Partition = s_Conversion.Convert(Emitter());
 
-        Assert.Equal(fb.EmittableType.DirectionAlignedQuad, ((fb.EmitterTemplateData)s_Partition.PrimaryInstance).EmittableType);
+        Assert.Equal(Venice.EmittableType.DirectionAlignedQuad, ((Venice.EmitterTemplateData)s_Partition.PrimaryInstance).EmittableType);
         Assert.DoesNotContain("EmitterTemplateData.EmittableAlignment", s_Conversion.Report.DroppedFields.Keys);
-        Assert.True(s_Partition.Instances.OfType<fb.SpawnSizeData>().Single().Enable);
+        Assert.True(s_Partition.Instances.OfType<Venice.SpawnSizeData>().Single().Enable);
     }
 
     [Fact]
     public void EnablesEffectsByQualityAndKeepsTheConnectionRealms()
     {
-        var s_Effect = new fb.Entity.EffectEntityData
+        var s_Effect = new Warsaw.EffectEntityData
         {
             InstanceId = new DataContainerId.Guid(s_Primary),
             // Event connections from the server, property connections from both realms.
@@ -215,7 +217,7 @@ public class ConversionRulesTest
         s_Effect.MaxActiveInstanceCount.High = 8;
 
         var s_Conversion = Conversion();
-        var s_Converted = (fb.EffectEntityData)s_Conversion.Convert(Partition(s_Effect)).PrimaryInstance;
+        var s_Converted = (Venice.EffectEntityData)s_Conversion.Convert(Partition(s_Effect)).PrimaryInstance;
 
         Assert.False(s_Converted.LowEndPc);
         Assert.True(s_Converted.MediumPc);
@@ -229,9 +231,9 @@ public class ConversionRulesTest
     [Fact]
     public void MarksAnObjectNoConnectionTargets()
     {
-        var s_Effect = new fb.Entity.EffectEntityData { InstanceId = new DataContainerId.Guid(s_Primary) };
+        var s_Effect = new Warsaw.EffectEntityData { InstanceId = new DataContainerId.Guid(s_Primary) };
 
-        var s_Converted = (fb.EffectEntityData)Conversion().Convert(Partition(s_Effect)).PrimaryInstance;
+        var s_Converted = (Venice.EffectEntityData)Conversion().Convert(Partition(s_Effect)).PrimaryInstance;
 
         Assert.Equal(3, s_Converted.IsEventConnectionTarget);
         Assert.Equal(3, s_Converted.IsPropertyConnectionTarget);
@@ -242,18 +244,18 @@ public class ConversionRulesTest
     public void PlacesAnEnvironmentLogicShowsAboveTheOthers()
     {
         var s_Other = new GUID(Guid.Parse("99999999-2222-3333-4444-555555555555"));
-        var s_Entity = new fb.GameShared.VisualEnvironmentEntityData { InstanceId = new DataContainerId.Index(5), Priority = 2 };
-        var s_Blueprint = new fb.GameShared.VisualEnvironmentBlueprint { InstanceId = new DataContainerId.Guid(s_Primary) };
+        var s_Entity = new Warsaw.VisualEnvironmentEntityData { InstanceId = new DataContainerId.Index(5), Priority = 2 };
+        var s_Blueprint = new Warsaw.VisualEnvironmentBlueprint { InstanceId = new DataContainerId.Guid(s_Primary) };
         s_Blueprint.Object.SetValue(new CtrRefBase(s_Other, s_Entity.InstanceId));
         var s_Environment = new Bf4 { Name = "ve", PartitionGuid = s_Other, PrimaryInstanceGuid = s_Primary };
         s_Environment.InstanceMap.Add(s_Entity.InstanceId, s_Entity);
         s_Environment.InstanceMap.Add(s_Blueprint.InstanceId, s_Blueprint);
-        var s_Placed = new fb.GameShared.LogicVisualEnvironmentReferenceObjectData { InstanceId = new DataContainerId.Guid(s_Primary) };
+        var s_Placed = new Warsaw.LogicVisualEnvironmentReferenceObjectData { InstanceId = new DataContainerId.Guid(s_Primary) };
         s_Placed.Blueprint.SetValue(new CtrRefBase(s_Other, s_Blueprint.InstanceId));
         var s_Conversion = Conversion();
         s_Conversion.SourcePartitions = p_Guid => p_Guid == s_Other ? s_Environment : null;
 
-        var s_Converted = (fb.VisualEnvironmentReferenceObjectData)s_Conversion.Convert(Partition(s_Placed)).PrimaryInstance;
+        var s_Converted = (Venice.VisualEnvironmentReferenceObjectData)s_Conversion.Convert(Partition(s_Placed)).PrimaryInstance;
 
         Assert.Equal(10000002, s_Converted.Priority);
         Assert.Equal(s_Other, s_Converted.Blueprint.PartitionGuid);
@@ -263,11 +265,11 @@ public class ConversionRulesTest
     private static (Bf4 Evaluator, Bf4 List) EvaluatorWithParameter(string p_Name)
     {
         var s_ListGuid = new GUID(Guid.Parse("99999999-2222-3333-4444-555555555555"));
-        var s_Parameter = new fb.Entity.EffectParameter { InstanceId = new DataContainerId.Guid(new GUID(Guid.NewGuid())), Name = p_Name };
+        var s_Parameter = new Warsaw.EffectParameter { InstanceId = new DataContainerId.Guid(new GUID(Guid.NewGuid())), Name = p_Name };
         var s_List = new Bf4 { Name = "fx/globaleffectparameterlist", PartitionGuid = s_ListGuid, PrimaryInstanceGuid = ((DataContainerId.Guid)s_Parameter.InstanceId).Id };
         s_List.InstanceMap.Add(s_Parameter.InstanceId, s_Parameter);
 
-        var s_Evaluator = new fb.Emitter.PolynomialData { InstanceId = new DataContainerId.Guid(s_Primary) };
+        var s_Evaluator = new Warsaw.PolynomialData { InstanceId = new DataContainerId.Guid(s_Primary) };
         s_Evaluator.Parameter.SetValue(new CtrRefBase(s_ListGuid, s_Parameter.InstanceId));
         return (Partition(s_Evaluator), s_List);
     }
@@ -279,9 +281,9 @@ public class ConversionRulesTest
         var s_Conversion = Conversion();
         s_Conversion.SourcePartitions = p_Guid => p_Guid == s_List.PartitionGuid ? s_List : null;
 
-        var s_Converted = (fb.PolynomialData)s_Conversion.Convert(s_Evaluator).PrimaryInstance;
+        var s_Converted = (Venice.PolynomialData)s_Conversion.Convert(s_Evaluator).PrimaryInstance;
 
-        Assert.Equal(fb.EmitterParameter.EmitterParameterDistance, s_Converted.EmitterParameter);
+        Assert.Equal(Venice.EmitterParameter.EmitterParameterDistance, s_Converted.EmitterParameter);
     }
 
     [Fact]
@@ -306,47 +308,47 @@ public class ConversionRulesTest
         var s_Conversion = Conversion();
         s_Conversion.SourcePartitions = _ => s_List;
 
-        var s_Converted = (fb.PolynomialData)s_Conversion.Convert(s_Evaluator).PrimaryInstance;
+        var s_Converted = (Venice.PolynomialData)s_Conversion.Convert(s_Evaluator).PrimaryInstance;
 
-        Assert.Equal(fb.EmitterParameter.EmitterParameter1, s_Converted.EmitterParameter);
+        Assert.Equal(Venice.EmitterParameter.EmitterParameter1, s_Converted.EmitterParameter);
     }
 
     [Fact]
     public void ConnectsAParameterTheTargetHasNoNameForToTheEmitterParameterItBecomes()
     {
         var s_SequenceDriven = (int)RimeLib.Frostbite.Utils.HashQuick("SequenceDriven");
-        var s_Blueprint = new fb.Entity.ObjectBlueprint { InstanceId = new DataContainerId.Guid(s_Primary) };
-        var s_Interface = new fb.Entity.InterfaceDescriptorData { InstanceId = new DataContainerId.Guid(new GUID(Guid.NewGuid())) };
-        var s_Effect = new fb.GameShared.EffectComponentData { InstanceId = new DataContainerId.Guid(new GUID(Guid.NewGuid())) };
-        s_Interface.Fields.Add(new fb.Core.DataField { Id = s_SequenceDriven });
-        s_Interface.Fields.Add(new fb.Core.DataField { Id = 7 });
-        s_Blueprint.PropertyConnections.Add(new fb.Core.PropertyConnection { SourceFieldId = s_SequenceDriven, TargetFieldId = s_SequenceDriven });
+        var s_Blueprint = new Warsaw.ObjectBlueprint { InstanceId = new DataContainerId.Guid(s_Primary) };
+        var s_Interface = new Warsaw.InterfaceDescriptorData { InstanceId = new DataContainerId.Guid(new GUID(Guid.NewGuid())) };
+        var s_Effect = new Warsaw.EffectComponentData { InstanceId = new DataContainerId.Guid(new GUID(Guid.NewGuid())) };
+        s_Interface.Fields.Add(new Warsaw.DataField { Id = s_SequenceDriven });
+        s_Interface.Fields.Add(new Warsaw.DataField { Id = 7 });
+        s_Blueprint.PropertyConnections.Add(new Warsaw.PropertyConnection { SourceFieldId = s_SequenceDriven, TargetFieldId = s_SequenceDriven });
         s_Blueprint.PropertyConnections[0].Source.SetValue(Ref(s_Interface));
         s_Blueprint.PropertyConnections[0].Target.SetValue(Ref(s_Effect));
 
         var s_Partition = Conversion().Convert(Partition(s_Blueprint, s_Interface, s_Effect));
 
         var s_EmitterParameter1 = (int)RimeLib.Frostbite.Utils.HashQuick("EmitterParameter1");
-        var s_Connection = ((fb.ObjectBlueprint)s_Partition.PrimaryInstance).PropertyConnections.Single();
+        var s_Connection = ((Venice.ObjectBlueprint)s_Partition.PrimaryInstance).PropertyConnections.Single();
         Assert.Equal((s_EmitterParameter1, s_EmitterParameter1), (s_Connection.SourceFieldId, s_Connection.TargetFieldId));
-        Assert.Equal([s_EmitterParameter1, 7], s_Partition.Instances.OfType<fb.InterfaceDescriptorData>().Single().Fields.Select(p_F => p_F.Id));
+        Assert.Equal([s_EmitterParameter1, 7], s_Partition.Instances.OfType<Venice.InterfaceDescriptorData>().Single().Fields.Select(p_F => p_F.Id));
     }
 
     [Fact]
     public void GivesEachSoundVariationItsRangeOfTheWavesSegments()
     {
-        var s_Wave = new fb.Audio.SoundWaveAsset { InstanceId = new DataContainerId.Guid(s_Primary), Name = "Sound/Test_Wave" };
+        var s_Wave = new Warsaw.SoundWaveAsset { InstanceId = new DataContainerId.Guid(s_Primary), Name = "Sound/Test_Wave" };
         for (var i = 0; i < 3; i++)
-            s_Wave.Segments.Add(new fb.Audio.SoundWaveVariationSegment { SamplesOffset = (uint)i * 100 });
-        s_Wave.RuntimeVariations.Add(new fb.Audio.SoundWaveRuntimeVariation { FirstSegmentIndex = 0, SegmentCount = 1, ChunkIndex = 0 });
-        s_Wave.RuntimeVariations.Add(new fb.Audio.SoundWaveRuntimeVariation { FirstSegmentIndex = 1, SegmentCount = 2, ChunkIndex = 1, LastLoopSegmentIndex = 1, PersistentDataSize = 44 });
+            s_Wave.Segments.Add(new Warsaw.SoundWaveVariationSegment { SamplesOffset = (uint)i * 100 });
+        s_Wave.RuntimeVariations.Add(new Warsaw.SoundWaveRuntimeVariation { FirstSegmentIndex = 0, SegmentCount = 1, ChunkIndex = 0 });
+        s_Wave.RuntimeVariations.Add(new Warsaw.SoundWaveRuntimeVariation { FirstSegmentIndex = 1, SegmentCount = 2, ChunkIndex = 1, LastLoopSegmentIndex = 1, PersistentDataSize = 44 });
         var s_Conversion = Conversion();
 
         var s_Partition = s_Conversion.Convert(Partition(s_Wave));
 
-        var s_Converted = (fb.SoundWaveAsset)s_Partition.PrimaryInstance;
+        var s_Converted = (Venice.SoundWaveAsset)s_Partition.PrimaryInstance;
         var s_Variations = s_Converted.Variations
-            .Select(p_Ref => (fb.SoundWaveVariation)s_Partition.Instances.Single(p_I => p_I.InstanceId == p_Ref.InstanceId))
+            .Select(p_Ref => (Venice.SoundWaveVariation)s_Partition.Instances.Single(p_I => p_I.InstanceId == p_Ref.InstanceId))
             .ToList();
         Assert.Equal(new uint[] { 0 }, s_Variations[0].Segments.Select(p_S => p_S.SamplesOffset));
         Assert.Equal(new uint[] { 100, 200 }, s_Variations[1].Segments.Select(p_S => p_S.SamplesOffset));
@@ -360,26 +362,26 @@ public class ConversionRulesTest
     [Fact]
     public void SplitsTheBusFlagsAndKeepsTheInterface()
     {
-        var s_Blueprint = new fb.Entity.LogicPrefabBlueprint { InstanceId = new DataContainerId.Guid(s_Primary), Flags = 0b1010 };
-        var s_Interface = new fb.Entity.InterfaceDescriptorData { InstanceId = new DataContainerId.Index(1) };
+        var s_Blueprint = new Warsaw.LogicPrefabBlueprint { InstanceId = new DataContainerId.Guid(s_Primary), Flags = 0b1010 };
+        var s_Interface = new Warsaw.InterfaceDescriptorData { InstanceId = new DataContainerId.Index(1) };
         s_Blueprint.Interface.SetValue(Ref(s_Interface));
 
         var s_Partition = Conversion().Convert(Partition(s_Blueprint, s_Interface));
-        var s_Converted = (fb.LogicPrefabBlueprint)s_Partition.PrimaryInstance;
+        var s_Converted = (Venice.LogicPrefabBlueprint)s_Partition.PrimaryInstance;
 
         Assert.False(s_Converted.NeedNetworkId);
         Assert.True(s_Converted.InterfaceHasConnections);
         Assert.False(s_Converted.AlwaysCreateEntityBusClient);
         Assert.True(s_Converted.AlwaysCreateEntityBusServer);
-        Assert.Equal(s_Partition.Instances.OfType<fb.InterfaceDescriptorData>().Single().InstanceId, s_Converted.Descriptor.InstanceId);
+        Assert.Equal(s_Partition.Instances.OfType<Venice.InterfaceDescriptorData>().Single().InstanceId, s_Converted.Descriptor.InstanceId);
     }
 
     [Fact]
     public void NamesTheTargetsGameConfiguration()
     {
-        var s_Level = new fb.GameShared.LevelData { InstanceId = new DataContainerId.Guid(s_Primary), GameConfigurationName = "gameconfigurations/warsaw" };
+        var s_Level = new Warsaw.LevelData { InstanceId = new DataContainerId.Guid(s_Primary), GameConfigurationName = "gameconfigurations/warsaw" };
 
-        var s_Converted = (fb.LevelData)Conversion().Convert(Partition(s_Level)).PrimaryInstance;
+        var s_Converted = (Venice.LevelData)Conversion().Convert(Partition(s_Level)).PrimaryInstance;
 
         Assert.Equal("gameconfigurations/game", s_Converted.GameConfigurationName);
     }
@@ -389,24 +391,24 @@ public class ConversionRulesTest
     public void AsksASwitchAtTheStart()
     {
         var s_Id = new GUID(Guid.Parse("22222222-2222-3333-4444-666666666666"));
-        var s_Prefab = new fb.Entity.SpatialPrefabBlueprint { InstanceId = new DataContainerId.Guid(s_Id), Name = "post" };
-        var s_Source = new RimeLib.Serialization.Frostbite2013_2.Ebx.DatabasePartition { Name = "post", PartitionGuid = s_Id, PrimaryInstanceGuid = s_Id };
+        var s_Prefab = new Warsaw.SpatialPrefabBlueprint { InstanceId = new DataContainerId.Guid(s_Id), Name = "post" };
+        var s_Source = new RimeLib.Serialization.Frostbite2_0.Ebx.DatabasePartition { Name = "post", PartitionGuid = s_Id, PrimaryInstanceGuid = s_Id };
         s_Source.InstanceMap.Add(s_Prefab.InstanceId, s_Prefab);
         var s_Index = 1;
-        foreach (var (s_Realm, s_Start) in new[] { (fb.Core.Realm.Realm_ClientAndServer, true), (fb.Core.Realm.Realm_Client, true), (fb.Core.Realm.Realm_Server, false) })
+        foreach (var (s_Realm, s_Start) in new[] { (Warsaw.Realm.Realm_ClientAndServer, true), (Warsaw.Realm.Realm_Client, true), (Warsaw.Realm.Realm_Server, false) })
         {
-            var s_Switch = new fb.Entity.CompareBoolEntityData { InstanceId = new DataContainerId.Index(s_Index++), Realm = s_Realm, TriggerOnStart = s_Start };
+            var s_Switch = new Warsaw.CompareBoolEntityData { InstanceId = new DataContainerId.Index(s_Index++), Realm = s_Realm, TriggerOnStart = s_Start };
             s_Source.InstanceMap.Add(s_Switch.InstanceId, s_Switch);
             s_Prefab.Objects.AddRef(new CtrRefBase(s_Id, s_Switch.InstanceId));
         }
 
-        var s_Converted = (fb.SpatialPrefabBlueprint)Conversion().Convert(s_Source).PrimaryInstance;
+        var s_Converted = (Venice.SpatialPrefabBlueprint)Conversion().Convert(s_Source).PrimaryInstance;
 
-        var s_Delay = Assert.Single(s_Converted.Partition!.Instances.OfType<fb.DelayEntityData>());
-        Assert.True(s_Delay is { AutoStart: true, RunOnce: true, Realm: fb.Realm.Realm_Server });
+        var s_Delay = Assert.Single(s_Converted.Partition!.Instances.OfType<Venice.DelayEntityData>());
+        Assert.True(s_Delay is { AutoStart: true, RunOnce: true, Realm: Venice.Realm.Realm_Server });
         var s_Asked = Assert.Single(s_Converted.EventConnections);
         Assert.Equal(s_Delay.InstanceId, s_Asked.Source.InstanceId);
-        var s_Both = s_Converted.Partition.Instances.OfType<fb.CompareBoolEntityData>().Single(p_S => p_S.Realm == fb.Realm.Realm_ClientAndServer);
+        var s_Both = s_Converted.Partition.Instances.OfType<Venice.CompareBoolEntityData>().Single(p_S => p_S.Realm == Venice.Realm.Realm_ClientAndServer);
         Assert.Equal(s_Both.InstanceId, s_Asked.Target.InstanceId);
         Assert.Equal(2, (int)s_Both.IsEventConnectionTarget);
         Assert.Contains(s_Converted.Objects, p_O => p_O.InstanceId.Equals(s_Delay.InstanceId));
@@ -418,41 +420,41 @@ public class ConversionRulesTest
     {
         static int Hash(string p_Name) => (int)RimeLib.Frostbite.Utils.HashQuick(p_Name);
         var s_Id = new GUID(Guid.Parse("22222222-2222-3333-4444-555555555555"));
-        var s_Number = new fb.Entity.FloatEntityData { Realm = fb.Core.Realm.Realm_ClientAndServer, IncDecValue = -0.95f };
-        var s_Interpolator = new fb.Venice.FloatInterpolatorEntityData
+        var s_Number = new Warsaw.FloatEntityData { Realm = Warsaw.Realm.Realm_ClientAndServer, IncDecValue = -0.95f };
+        var s_Interpolator = new Warsaw.FloatInterpolatorEntityData
         {
-            Duration = 2, InterpolationType = fb.Venice.PropertyInterpolationType.PropertyInterpolationType_Sine,
+            Duration = 2, InterpolationType = Warsaw.PropertyInterpolationType.PropertyInterpolationType_Sine,
         };
-        var s_Vector = new fb.Entity.VecBuilderEntityData { X = 3 };
-        var s_Builder = new fb.Entity.TransformBuilderEntityData();
-        var s_Switch = new fb.Entity.CompareBoolEntityData();
-        var s_Post = new fb.Entity.ReferenceObjectData();
-        var s_Prefab = new fb.Entity.SpatialPrefabBlueprint { InstanceId = new DataContainerId.Guid(s_Id), Name = "post" };
-        var s_Source = new RimeLib.Serialization.Frostbite2013_2.Ebx.DatabasePartition { Name = "post", PartitionGuid = s_Id, PrimaryInstanceGuid = s_Id };
+        var s_Vector = new Warsaw.VecBuilderEntityData { X = 3 };
+        var s_Builder = new Warsaw.TransformBuilderEntityData();
+        var s_Switch = new Warsaw.CompareBoolEntityData();
+        var s_Post = new Warsaw.ReferenceObjectData();
+        var s_Prefab = new Warsaw.SpatialPrefabBlueprint { InstanceId = new DataContainerId.Guid(s_Id), Name = "post" };
+        var s_Source = new RimeLib.Serialization.Frostbite2_0.Ebx.DatabasePartition { Name = "post", PartitionGuid = s_Id, PrimaryInstanceGuid = s_Id };
         s_Source.InstanceMap.Add(s_Prefab.InstanceId, s_Prefab);
         var s_Index = 1;
-        foreach (var s_Object in new fb.Core.DataContainer[] { s_Number, s_Interpolator, s_Vector, s_Builder, s_Switch, s_Post })
+        foreach (var s_Object in new DataContainerBase[] { s_Number, s_Interpolator, s_Vector, s_Builder, s_Switch, s_Post })
         {
             s_Object.InstanceId = new DataContainerId.Index(s_Index++);
             s_Source.InstanceMap.Add(s_Object.InstanceId, s_Object);
             s_Prefab.Objects.AddRef(new CtrRefBase(s_Id, s_Object.InstanceId));
         }
 
-        CtrRef<fb.Core.DataContainer> To(fb.Core.DataContainer p_Object)
+        CtrRef<Warsaw.DataContainer> To(DataContainerBase p_Object)
         {
-            var s_Ref = new CtrRef<fb.Core.DataContainer>();
+            var s_Ref = new CtrRef<Warsaw.DataContainer>();
             s_Ref.SetValue(s_Id, p_Object.InstanceId);
             return s_Ref;
         }
 
-        void Sets(fb.Core.DataContainer p_From, string p_Out, fb.Core.DataContainer p_To, string p_In) => s_Prefab.PropertyConnections.Add(new fb.Core.PropertyConnection
+        void Sets(DataContainerBase p_From, string p_Out, DataContainerBase p_To, string p_In) => s_Prefab.PropertyConnections.Add(new Warsaw.PropertyConnection
         {
             Source = To(p_From), Target = To(p_To), SourceFieldId = Hash(p_Out), TargetFieldId = Hash(p_In),
         });
-        void Fires(string p_Event, string p_Does) => s_Prefab.EventConnections.Add(new fb.Entity.EventConnection
+        void Fires(string p_Event, string p_Does) => s_Prefab.EventConnections.Add(new Warsaw.EventConnection
         {
             Source = To(s_Switch), Target = To(s_Number), SourceEvent = new() { Id = Hash(p_Event) }, TargetEvent = new() { Id = Hash(p_Does) },
-            TargetType = fb.Entity.EventConnectionTargetType.EventConnectionTargetType_ClientAndServer,
+            TargetType = Warsaw.EventConnectionTargetType.EventConnectionTargetType_ClientAndServer,
         });
         Sets(s_Number, "Value", s_Interpolator, "In");
         Sets(s_Interpolator, "Out", s_Vector, "Y");
@@ -461,10 +463,10 @@ public class ConversionRulesTest
         Fires("OnTrue", "Increment");
         Fires("OnFalse", "Reset");
 
-        var s_Converted = (fb.SpatialPrefabBlueprint)Conversion().Convert(s_Source).PrimaryInstance;
+        var s_Converted = (Venice.SpatialPrefabBlueprint)Conversion().Convert(s_Source).PrimaryInstance;
         var s_Partition = s_Converted.Partition!;
-        var s_Sequence = s_Partition.Instances.OfType<fb.SequenceEntityData>().Single();
-        var s_Track = s_Partition.Instances.OfType<fb.TransformPropertyTrackData>().Single();
+        var s_Sequence = s_Partition.Instances.OfType<Venice.SequenceEntityData>().Single();
+        var s_Track = s_Partition.Instances.OfType<Venice.TransformPropertyTrackData>().Single();
         Assert.Equal(s_Track.Times.Count, s_Track.Values.Count);
         Assert.Equal(4500, s_Sequence.SequenceLength);
         Assert.Equal(2000, s_Sequence.Events.Single().Time);
@@ -479,13 +481,13 @@ public class ConversionRulesTest
         // What the builder placed the sequence places, and each event has a gate that only the other opens.
         var s_Placed = Assert.Single(s_Converted.PropertyConnections);
         Assert.Equal((s_Sequence.InstanceId, Hash("Transform")), (s_Placed.Source.InstanceId, s_Placed.TargetFieldId));
-        var s_Gates = s_Partition.Instances.OfType<fb.EventGateEntityData>().ToDictionary(p_G => p_G.Default);
+        var s_Gates = s_Partition.Instances.OfType<Venice.EventGateEntityData>().ToDictionary(p_G => p_G.Default);
         Assert.Equal(s_Gates[true].InstanceId, s_Converted.EventConnections.Single(p_C => p_C.SourceEvent.Id == Hash("OnTrue")).Target.InstanceId);
         Assert.Equal(s_Gates[false].InstanceId, s_Converted.EventConnections.Single(p_C => p_C.SourceEvent.Id == Hash("OnFalse")).Target.InstanceId);
         Assert.Equal(2, s_Converted.EventConnections.Count(p_C => p_C.Target.InstanceId.Equals(s_Sequence.InstanceId) && p_C.TargetEvent.Id == Hash("Start")));
         Assert.Contains(s_Converted.Objects, p_O => p_O.InstanceId.Equals(s_Sequence.InstanceId));
         // Both realms' events reach them.
-        Assert.All(s_Gates.Values.Cast<fb.GameObjectData>().Append(s_Sequence), p_O => Assert.Equal(2, (int)p_O.IsEventConnectionTarget));
+        Assert.All(s_Gates.Values.Cast<Venice.GameObjectData>().Append(s_Sequence), p_O => Assert.Equal(2, (int)p_O.IsEventConnectionTarget));
         Assert.Equal(4, s_Prefab.PropertyConnections.Count);
     }
 }

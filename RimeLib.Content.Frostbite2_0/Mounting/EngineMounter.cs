@@ -505,7 +505,7 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
                 // resolves to the one mounted last. Most partitions are in many bundles: each is read once.
                 var s_Read = new ConcurrentDictionary<(string, Sha1), GUID>();
                 var s_Guids = new GUID[s_Pending.Count];
-                Parallel.For(0, s_Pending.Count, i => s_Guids[i] = s_Read.GetOrAdd((s_Pending[i].Name, s_Pending[i].Hash), _ => EbxReader.GetPartitionGuid(s_Pending[i].Variant)));
+                Parallel.For(0, s_Pending.Count, i => s_Guids[i] = s_Read.GetOrAdd((s_Pending[i].Name, s_Pending[i].Hash), _ => EbxFile.ReadPartitionGuid(s_Pending[i].Variant)));
 
                 for (var i = 0; i < s_Pending.Count; i++)
                     m_MountedPartitionsGuids[s_Guids[i]] = s_Pending[i].Name;

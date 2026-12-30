@@ -4,9 +4,11 @@ using System.IO;
 using System.Linq;
 using System.Numerics;
 using Newtonsoft.Json.Linq;
+using Rime.Serialization.Types;
 using RimeLib.Animation.EA.GenericData;
 using RimeLib.Animation.Frostbite;
 using RimeLib.IO.Conversion;
+using AntPackagingType = Rime.Serialization.Frostbite2_0.AntPackagingType;
 
 namespace Rimelib.Animation.Frostbite2_0.Frostbite
 {
@@ -53,12 +55,12 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
         /// <summary>The archive follows the packaging type, or the package meta of every kind of bank but an animation set.</summary>
         private static int ArchiveStart(byte[] p_Bank)
         {
-            var s_Type = (fb.AntPackagingType)AnimationSetBank.ReadPackagingType(p_Bank);
+            var s_Type = (AntPackagingType)AnimationSetBank.ReadPackagingType(p_Bank);
 
             return s_Type switch
             {
-                fb.AntPackagingType.AntPackagingType_AnimationSet => sizeof(uint),
-                fb.AntPackagingType.AntPackagingType_Static => throw new NotSupportedException("A static bank cannot be written again."),
+                AntPackagingType.AntPackagingType_AnimationSet => sizeof(uint),
+                AntPackagingType.AntPackagingType_Static => throw new NotSupportedException("A static bank cannot be written again."),
                 _ => sizeof(uint) + (int)EndianBitConverter.Big.ToUInt32(p_Bank, sizeof(uint)),
             };
         }

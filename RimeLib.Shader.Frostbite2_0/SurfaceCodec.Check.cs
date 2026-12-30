@@ -1,13 +1,17 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using fb;
+using Rime.Serialization.Types;
 using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Shader.Authoring;
 using RimeLib.Shader.Frostbite2_0.Frostbite;
 using RimeLib.Shader.Frostbite2_0.Frostbite.Solutions;
+using ShaderInstancingMethod = Rime.Serialization.Frostbite2_0.ShaderInstancingMethod;
+using ShaderRenderMode = Rime.Serialization.Frostbite2_0.ShaderRenderMode;
+using ShaderRenderPath = Rime.Serialization.Frostbite2_0.ShaderRenderPath;
+using VertexElementUsage = Rime.Serialization.Frostbite2_0.VertexElementUsage;
 
 namespace RimeLib.Shader.Frostbite2_0;
 

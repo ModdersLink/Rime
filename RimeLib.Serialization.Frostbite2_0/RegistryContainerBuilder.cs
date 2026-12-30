@@ -2,11 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using fb;
+using Rime.Serialization.Types;
 using Newtonsoft.Json;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Serialization.Conversion;
+using RimeLib.Serialization.Shared;
 
 namespace RimeLib.Serialization.Frostbite2_0;
 
@@ -15,68 +16,73 @@ public class RegistryContainerBuilder : IRegistryContainerBuilder
 {
     public EngineType[] GetSupportedEngines() => new[] { EngineType.Frostbite2_0 };
 
-    public DataContainerBase Create() => new RegistryContainer { InstanceId = new DataContainerId.Guid(GUID.Empty) };
+    public DataContainerBase Create()
+    {
+        var s_Registry = (DataContainerBase)GameTypes.Default(EngineType.Frostbite2_0).CreateEmpty<IRegistryContainer>();
+        s_Registry.InstanceId = new DataContainerId.Guid(GUID.Empty);
+        return s_Registry;
+    }
 
     public void Add(DataContainerBase p_Registry, DatabasePartitionBase p_Partition)
     {
-        var s_Registry = (RegistryContainer)p_Registry;
+        var s_Registry = (IRegistryContainer)p_Registry;
 
         foreach (var s_Instance in p_Partition.Instances)
         {
-            if (s_Instance is not DataContainer s_DataContainer)
+            if (s_Instance is not IDataContainer s_DataContainer)
                 continue;
 
-            if (s_DataContainer is Blueprint s_Blueprint && s_Blueprint.NeedNetworkId)
-                Insert(s_Registry.BlueprintRegistry, p_Partition.PartitionGuid, s_Blueprint.InstanceId);
+            if (s_DataContainer is IBlueprint s_Blueprint && s_Blueprint.NeedNetworkId)
+                Insert(s_Registry.BlueprintRegistry, p_Partition.PartitionGuid, ((DataContainerBase)s_Blueprint).InstanceId);
 
-            if (s_DataContainer is BangerEntityData ||
-                s_DataContainer is CapturePointEntityData ||
-                s_DataContainer is CombatAreaTriggerEntityData ||
-                s_DataContainer is ControllableEntityData ||
-                (s_DataContainer is DebrisClusterData s_DebrisClusterData && s_DebrisClusterData.ClientSideOnly == false) ||
-                s_DataContainer is GameInteractionEntityData ||
-                s_DataContainer is MapMarkerEntityData ||
-                s_DataContainer is PickupEntityData ||
-                s_DataContainer is PreRoundEntityData ||
-                (s_DataContainer is ProjectileEntityData && s_DataContainer is not BulletEntityData) ||
-                s_DataContainer is RoundOverEntityData ||
-                s_DataContainer is SyncedBoolEntityData ||
-                s_DataContainer is SyncedFloatEntityData ||
-                s_DataContainer is SyncedIntEntityData ||
-                s_DataContainer is SyncedSequenceEntityData ||
-                s_DataContainer is SyncedTransformEntityData ||
-                s_DataContainer is TicketCounterEntityData ||
-                s_DataContainer is VegetationBaseEntityData ||
-                s_DataContainer is VehicleProjectileEntityData ||
-                s_DataContainer is WeaponEntityData)
+            if (s_DataContainer is IBangerEntityData ||
+                s_DataContainer is ICapturePointEntityData ||
+                s_DataContainer is ICombatAreaTriggerEntityData ||
+                s_DataContainer is IControllableEntityData ||
+                (s_DataContainer is IDebrisClusterData s_DebrisClusterData && s_DebrisClusterData.ClientSideOnly == false) ||
+                s_DataContainer is IGameInteractionEntityData ||
+                s_DataContainer is IMapMarkerEntityData ||
+                s_DataContainer is IPickupEntityData ||
+                s_DataContainer is IPreRoundEntityData ||
+                (s_DataContainer is IProjectileEntityData && s_DataContainer is not IBulletEntityData) ||
+                s_DataContainer is IRoundOverEntityData ||
+                s_DataContainer is ISyncedBoolEntityData ||
+                s_DataContainer is ISyncedFloatEntityData ||
+                s_DataContainer is ISyncedIntEntityData ||
+                s_DataContainer is ISyncedSequenceEntityData ||
+                s_DataContainer is ISyncedTransformEntityData ||
+                s_DataContainer is ITicketCounterEntityData ||
+                s_DataContainer is IVegetationBaseEntityData ||
+                s_DataContainer is IVehicleProjectileEntityData ||
+                s_DataContainer is IWeaponEntityData)
             {
-                Insert(s_Registry.EntityRegistry, p_Partition.PartitionGuid, s_DataContainer.InstanceId);
+                Insert(s_Registry.EntityRegistry, p_Partition.PartitionGuid, ((DataContainerBase)s_DataContainer).InstanceId);
             }
 
-            if (s_DataContainer is UnlockAssetBase || s_DataContainer is CharacterCustomizationAsset)
-                Insert(s_Registry.AssetRegistry, p_Partition.PartitionGuid, s_DataContainer.InstanceId);
+            if (s_DataContainer is IUnlockAssetBase || s_DataContainer is ICharacterCustomizationAsset)
+                Insert(s_Registry.AssetRegistry, p_Partition.PartitionGuid, ((DataContainerBase)s_DataContainer).InstanceId);
 
             // A SubWorld's registry has to carry the MeshVariationDatabase so
             // Level:RegisterEntityResources feeds it into the mesh-variation index at load. A
             // prepended MVDB binds at runtime but never reaches that index.
-            if (s_DataContainer is MeshVariationDatabase)
-                Insert(s_Registry.AssetRegistry, p_Partition.PartitionGuid, s_DataContainer.InstanceId);
+            if (s_DataContainer is IMeshVariationDatabase)
+                Insert(s_Registry.AssetRegistry, p_Partition.PartitionGuid, ((DataContainerBase)s_DataContainer).InstanceId);
 
             // A vehicle's interior HUD, screens and FLIR come from the UI assets and the HUD
             // LogicPrefabBlueprint. On a map that has no such vehicle these load but nothing
             // activates them unless the registry carries them. Matching on TypeName avoids naming
             // every concrete UI class. LogicPrefabBlueprint has NeedNetworkId false, so the
             // BlueprintRegistry rule above skips it.
-            var s_TypeName = s_DataContainer.TypeName;
+            var s_TypeName = s_DataContainer.GetType().Name;
             var s_IsUiAsset = s_TypeName.StartsWith("UI", StringComparison.Ordinal)
                 && (s_TypeName.EndsWith("Asset", StringComparison.Ordinal) || s_TypeName.EndsWith("CompData", StringComparison.Ordinal));
-            if (s_IsUiAsset || s_DataContainer is LogicPrefabBlueprint)
-                Insert(s_Registry.AssetRegistry, p_Partition.PartitionGuid, s_DataContainer.InstanceId);
+            if (s_IsUiAsset || s_DataContainer is ILogicPrefabBlueprint)
+                Insert(s_Registry.AssetRegistry, p_Partition.PartitionGuid, ((DataContainerBase)s_DataContainer).InstanceId);
 
-            if (s_DataContainer is UnlockAsset s_Unlock)
+            if (s_DataContainer is IUnlockAsset s_Unlock)
                 InsertUnlockAssets(s_Registry, s_Unlock);
 
-            if (s_DataContainer is CustomizeSoldierData s_CustomizeSoldierData)
+            if (s_DataContainer is ICustomizeSoldierData s_CustomizeSoldierData)
             {
                 foreach (var s_Visual in s_CustomizeSoldierData.VisualGroups)
                 {
@@ -89,16 +95,16 @@ public class RegistryContainerBuilder : IRegistryContainerBuilder
                 }
             }
 
-            if (s_DataContainer is ReferenceObjectData s_RefObject)
+            if (s_DataContainer is IReferenceObjectData s_RefObject)
             {
                 var s_BlueprintObj = s_RefObject.Blueprint.Get();
-                if ((s_BlueprintObj == null && s_RefObject.TypeName != "ReferenceObjectData") || (s_BlueprintObj != null && s_BlueprintObj.NeedNetworkId && s_BlueprintObj is not LevelData))
-                    Insert(s_Registry.ReferenceObjectRegistry, p_Partition.PartitionGuid, s_RefObject.InstanceId);
+                if ((s_BlueprintObj == null && s_RefObject.GetType().Name != "ReferenceObjectData") || (s_BlueprintObj != null && s_BlueprintObj.NeedNetworkId && s_BlueprintObj is not ILevelData))
+                    Insert(s_Registry.ReferenceObjectRegistry, p_Partition.PartitionGuid, ((DataContainerBase)s_RefObject).InstanceId);
 
                 InsertIfResolved(s_Registry.AssetRegistry, s_RefObject.ObjectVariation);
             }
 
-            if (s_DataContainer is ObjectVariationSwitchEntityData s_ObjectVariationSwitchEntityData)
+            if (s_DataContainer is IObjectVariationSwitchEntityData s_ObjectVariationSwitchEntityData)
             {
                 InsertIfResolved(s_Registry.AssetRegistry, s_ObjectVariationSwitchEntityData.Variation1);
                 InsertIfResolved(s_Registry.AssetRegistry, s_ObjectVariationSwitchEntityData.Variation2);
@@ -106,7 +112,7 @@ public class RegistryContainerBuilder : IRegistryContainerBuilder
         }
     }
 
-    private static void InsertUnlockAssets(RegistryContainer p_Registry, UnlockAsset p_Unlock)
+    private static void InsertUnlockAssets(IRegistryContainer p_Registry, IUnlockAsset p_Unlock)
     {
         foreach (var s_AssetRef in p_Unlock.LinkedTo)
         {
@@ -114,44 +120,44 @@ public class RegistryContainerBuilder : IRegistryContainerBuilder
             if (s_Asset == null)
                 continue;
 
-            if (s_Asset is ObjectVariation || s_Asset is SkinnedMeshAsset)
+            if (s_Asset is IObjectVariation || s_Asset is ISkinnedMeshAsset)
                 Insert(p_Registry.AssetRegistry, s_AssetRef.PartitionGuid, s_AssetRef.InstanceId);
 
-            if (s_Asset is BlueprintAndVariationPair s_Pair)
+            if (s_Asset is IBlueprintAndVariationPair s_Pair)
             {
                 InsertIfResolved(p_Registry.AssetRegistry, s_Pair.Variation);
 
-                if (s_Pair.BaseAsset.Get() is SkinnedMeshAsset)
+                if (s_Pair.BaseAsset.Get() is ISkinnedMeshAsset)
                     Insert(p_Registry.AssetRegistry, s_Pair.BaseAsset.PartitionGuid, s_Pair.BaseAsset.InstanceId);
             }
         }
     }
 
-    private static void InsertIfResolved(RefArray<DataContainer> p_Registry, CtrRef<ObjectVariation> p_Ref)
+    private static void InsertIfResolved(IList<ICtrRef<IDataContainer>> p_Registry, ICtrRef<IObjectVariation> p_Ref)
     {
         if (p_Ref.Get() != null)
             Insert(p_Registry, p_Ref.PartitionGuid, p_Ref.InstanceId);
     }
 
-    private static void Insert(RefArray<DataContainer> p_Registry, GUID p_Partition, DataContainerId p_Instance)
+    private static void Insert(IList<ICtrRef<IDataContainer>> p_Registry, GUID p_Partition, DataContainerId p_Instance)
     {
         var s_Guid = (DataContainerId.Guid)p_Instance;
         if (p_Registry.Any(x => x.InstanceId == s_Guid))
             return;
 
-        p_Registry.Add(new CtrRef<DataContainer>(p_Partition, s_Guid.Id));
+        p_Registry.Add(new SharedRef<IDataContainer>(p_Partition, new DataContainerId.Guid(s_Guid.Id)));
     }
 
     public RegistryContainerModel? Read(DataContainerBase p_Instance)
     {
-        if (p_Instance is not RegistryContainer s_Registry)
+        if (p_Instance is not IRegistryContainer s_Registry)
             return null;
 
         var s_Model = new RegistryContainerModel();
-        s_Model.Entities.AddRange(s_Registry.EntityRegistry);
-        s_Model.Assets.AddRange(s_Registry.AssetRegistry);
-        s_Model.Blueprints.AddRange(s_Registry.BlueprintRegistry);
-        s_Model.ReferenceObjects.AddRange(s_Registry.ReferenceObjectRegistry);
+        s_Model.Entities.AddRange(s_Registry.EntityRegistry.Cast<CtrRefBase>());
+        s_Model.Assets.AddRange(s_Registry.AssetRegistry.Cast<CtrRefBase>());
+        s_Model.Blueprints.AddRange(s_Registry.BlueprintRegistry.Cast<CtrRefBase>());
+        s_Model.ReferenceObjects.AddRange(s_Registry.ReferenceObjectRegistry.Cast<CtrRefBase>());
         return s_Model;
     }
 
