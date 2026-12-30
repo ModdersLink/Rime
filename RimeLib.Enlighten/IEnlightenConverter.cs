@@ -5,7 +5,8 @@ using RimeLib.Frostbite;
 namespace RimeLib.Enlighten
 {
     /// <summary>A resource an Enlighten resource became in another engine, under its name there.</summary>
-    public sealed record ConvertedEnlightenResource(string Name, ResourceType Type, byte[] Data, byte[]? Meta);
+    /// <param name="Note">What to tell about it in the log.</param>
+    public sealed record ConvertedEnlightenResource(string Name, ResourceType Type, byte[] Data, byte[]? Meta, string? Note = null);
 
     /// <summary>A mesh the source places: its asset's GUID as 16 bytes, and three rows and a translation.</summary>
     public sealed record PlacedMesh(byte[] Mesh, float[] Transform);

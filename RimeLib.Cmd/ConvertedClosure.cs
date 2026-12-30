@@ -677,7 +677,7 @@ namespace RimeLib.Cmd
                     m_Context.AddGeneratedResource(s_Converted.Name, s_Converted.Data, s_Converted.Type, s_Converted.Meta);
 
                 var s_Systems = p_Light.Count(p_L => p_L.Type == ResourceType.EnlightenSystem);
-                p_Log.WriteLine($"RES {p_Target} with {p_Light.Count - 1 - s_Systems} probe set(s){(s_Systems == 0 ? "" : $" and {s_Systems} system(s) solved live")} <- {p_Name}");
+                p_Log.WriteLine($"RES {p_Target} with {p_Light.Count - 1 - s_Systems} probe set(s){(s_Systems == 0 ? "" : $" and {s_Systems} system(s) solved live")}{string.Concat(p_Light.Where(p_L => p_L.Note != null).Select(p_L => $", {p_L.Note}"))} <- {p_Name}");
                 s_Added += p_Light.Count;
             }
         }

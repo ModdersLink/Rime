@@ -90,6 +90,7 @@ public class EnlightenConverter : IEnlightenConverter
             s_Resources.Add(!s_Solved ? ProbeSet(s_SetName, s_Set) : LiveProbeSet(s_SetName, s_Set, s_Solves[s_Set.GlobalOffset]));
         }
 
+        string? s_Note = null;
         if (s_Radiosity != null)
         {
             foreach (var s_System in s_Radiosity.Systems)
@@ -100,14 +101,15 @@ public class EnlightenConverter : IEnlightenConverter
                 s_Resources.Add(new ConvertedEnlightenResource(s_SystemName, ResourceType.EnlightenSystem, s_Data!, null));
             }
 
-            AddPlacements(s_Database, s_Radiosity, p_Placed);
+            var s_Placed = AddPlacements(s_Database, s_Radiosity, p_Placed);
+            s_Note = $"{s_Placed} of {s_Radiosity.Instances.Count} lightmap(s) placed";
             foreach (var (s_Uv, s_Bounds) in s_Radiosity.TerrainLightmaps)
                 s_Database.TerrainLightMaps.Add(TerrainLightmap(s_Uv, s_Bounds));
         }
         else if (p_Lightmaps != null)
             AddLightmaps(s_Database, p_Lightmaps);
         s_Database.Serialize(out var s_Written);
-        s_Resources.Add(new ConvertedEnlightenResource(p_Name, ResourceType.EnlightenDatabase, s_Written!, null));
+        s_Resources.Add(new ConvertedEnlightenResource(p_Name, ResourceType.EnlightenDatabase, s_Written!, null, s_Note));
         return s_Resources;
     }
 
@@ -152,7 +154,8 @@ public class EnlightenConverter : IEnlightenConverter
     /// Where the meshes placed are in the atlas the systems fill. The source only has hashes of its placements, so a mesh
     /// is found by the hash of its own; one the source has none for stays lit by the probes.
     /// </summary>
-    private static void AddPlacements(EnlightenDatabase p_Database, EnlightenRadiosity p_Radiosity, IEnumerable<PlacedMesh> p_Placed)
+    /// <returns>How many of the source's were found.</returns>
+    private static int AddPlacements(EnlightenDatabase p_Database, EnlightenRadiosity p_Radiosity, IEnumerable<PlacedMesh> p_Placed)
     {
         var s_Taken = new HashSet<uint>();
         foreach (var s_Mesh in p_Placed)
@@ -172,6 +175,8 @@ public class EnlightenConverter : IEnlightenConverter
                 });
             }
         }
+
+        return s_Taken.Count;
     }
 
     /// <summary>
