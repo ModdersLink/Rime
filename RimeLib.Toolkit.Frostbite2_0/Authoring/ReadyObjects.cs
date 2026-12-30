@@ -58,7 +58,7 @@ public partial class LevelModes
                 case "flag":
                     Flag(p_Map, s_Object);
                     break;
-                case "base" when !p_Map.IsRush:
+                case "base" when !p_Map.IsRush && !p_Map.IsCaptureTheFlag:
                     Base(p_Map, s_Object.Id, Team(s_Object) == TeamId.Team1, s_Object.Place, p_Map.SpawnPlaces(s_Object.Id), s_Object);
                     break;
 
@@ -108,6 +108,9 @@ public partial class LevelModes
                     break;
                 case "zone":
                     p_Map.Zone(s_Object);
+                    break;
+                case "fog":
+                    p_Map.Fog(s_Object);
                     break;
             }
         }
@@ -317,6 +320,9 @@ public partial class LevelModes
 
         /// <summary>Whether the mode has stages, whose spawners use the spawns of the bases.</summary>
         public bool IsRush { get; set; }
+
+        /// <summary>Whether the mode has a flag in each base, which uses the spawns and vehicles of the ready-made one.</summary>
+        public bool IsCaptureTheFlag { get; set; }
 
         /// <summary>
         /// Gives the spawns of a base an input link, and each vehicle and gun one. The level's own spawner of the stage uses
@@ -541,8 +547,7 @@ public partial class LevelModes
             foreach (var (s_Key, s_Name) in new[] { ("logic", "capturepointprefab_generic_xp"), ("letter", LetterPrefab(p_Letter)) })
             {
                 var s_Outer = m_Open(c_Components + s_Name);
-                var s_Reference = s_Outer.Instances.OfType<ReferenceObjectData>().Single(p_Reference => p_Reference.Blueprint.PartitionGuid == s_Original.PartitionGuid);
-                s_Reference.Blueprint = new CtrRef<Blueprint>(s_Copy.PartitionGuid, s_Copy.PrimaryInstance.InstanceId);
+                var s_Reference = UseCopy(s_Outer, s_Original, s_Copy);
 
                 s_Original = s_Outer;
                 if (s_Key == "letter")
@@ -555,6 +560,16 @@ public partial class LevelModes
             }
 
             return Reference("flag", s_Copy, At(m_Origin));
+        }
+
+        /// <summary>Makes a prefab refer to the copy of another one.</summary>
+        /// <returns>The object that refers to it.</returns>
+        static ReferenceObjectData UseCopy(DatabasePartitionBase p_Outer, DatabasePartitionBase p_Original, DatabasePartitionBase p_Copy)
+        {
+            var s_Reference = p_Outer.Instances.OfType<ReferenceObjectData>().Single(p_Reference => p_Reference.Blueprint.PartitionGuid == p_Original.PartitionGuid);
+            s_Reference.Blueprint = new CtrRef<Blueprint>(p_Copy.PartitionGuid, p_Copy.PrimaryInstance.InstanceId);
+
+            return s_Reference;
         }
 
         /// <summary>Some letter prefabs pass on when the flag is taken, but not when it is lost.</summary>

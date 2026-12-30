@@ -39,6 +39,7 @@ public partial class LevelModes
 
             var s_Logic = IsRush(s_Mode) ? c_Components + "base_rush"
                 : IsDeathmatch(s_Mode) || s_Mode == "GunMaster0" ? "gameplay/gamemodes/deathmatch"
+                : s_Mode == "CaptureTheFlag0" ? "xp5/gameplay/gamemodes/sng_2teams"
                 : "gameplay/gamemodes/conquest";
             foreach (var s_Border in s_Borders)
                 OwnReturnTime(s_List, s_Border, p_Open(s_Logic));

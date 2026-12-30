@@ -43,6 +43,7 @@ public partial class LevelModes : ILevelModes
             [(-784098885, -1404628591), (-627497996, -890967278), (-280716104, 465180179), (-1268468718, 1475647380)])),
         ["RushLarge0"] = ((p_Width, p_Length) => LevelModeSetup.WithStages(p_Width, p_Length, 4, 75), (p_Map, p_Setup) => Rush(p_Map, p_Setup, false)),
         ["SquadRush0"] = ((p_Width, p_Length) => LevelModeSetup.WithStages(p_Width, p_Length, 2, 20), (p_Map, p_Setup) => Rush(p_Map, p_Setup, true)),
+        ["CaptureTheFlag0"] = ((p_Width, p_Length) => LevelModeSetup.WithFlags(p_Width, p_Length, 0, 3), CaptureTheFlag),
     };
 
     public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2_0];

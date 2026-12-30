@@ -349,23 +349,36 @@ public partial class LevelModes
         /// </summary>
         /// <param name="p_Team">The team of the prefab, or <see cref="c_BothTeams"/>.</param>
         /// <param name="p_Set">The base that uses it.</param>
-        public CtrRef<DataContainer> SpawnPrefab(string p_Name, string p_Asset, string p_Team, ReadyObject? p_Set = null, double[]? p_At = null)
+        /// <param name="p_Spawner">The prefab inside it that has its spawner, if it does not have that itself.</param>
+        public CtrRef<DataContainer> SpawnPrefab(string p_Name, string p_Asset, string p_Team, ReadyObject? p_Set = null, double[]? p_At = null,
+            string? p_Spawner = null)
         {
             var s_Protection = ProtectionFor(p_Set);
             if (s_Protection == null && CameraFor(Ready, p_Team) == null)
                 return Prefab(p_Name, p_Asset, p_At ?? m_Origin);
 
             var s_Source = Open(p_Asset);
-            if (s_Protection != null)
+            if (s_Protection != null && p_Spawner != null)
+            {
+                var s_Spawner = Open(p_Spawner);
+                ProtectSpawns(s_Spawner, s_Protection);
+                UseCopy(s_Source, s_Spawner, SpawnCopy(p_Name + " spawner", s_Spawner));
+            }
+            else if (s_Protection != null)
                 ProtectSpawns(s_Source, s_Protection);
 
             foreach (var s_Camera in s_Source.Instances.OfType<CameraEntityData>())
                 SetAngle(s_Camera, RushTeam(s_Camera) ?? p_Team);
 
-            var s_Copy = NewLevel.Moved(Key(p_Name + " settings"), $"{m_Blueprint.Name}_spawn_{p_Name.Replace(' ', '_')}", s_Source);
+            return Reference(p_Name, SpawnCopy(p_Name, s_Source), At(p_At ?? m_Origin));
+        }
+
+        DatabasePartitionBase SpawnCopy(string p_Name, DatabasePartitionBase p_Prefab)
+        {
+            var s_Copy = NewLevel.Moved(Key(p_Name + " settings"), $"{m_Blueprint.Name}_spawn_{p_Name.Replace(' ', '_')}", p_Prefab);
             m_Own.Add(s_Copy);
 
-            return Reference(p_Name, s_Copy, At(p_At ?? m_Origin));
+            return s_Copy;
         }
     }
 }

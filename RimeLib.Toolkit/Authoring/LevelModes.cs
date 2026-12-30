@@ -24,7 +24,7 @@ public sealed class LevelModeSetup
     /// <summary>The steps of a rush, in the order they are played.</summary>
     public LevelModeStage[] Stages { get; init; } = [];
 
-    /// <summary>The tickets of each team, or the lives of the attackers of a rush.</summary>
+    /// <summary>The tickets of each team, the lives of the attackers of a rush, or the captures that win.</summary>
     public int Tickets { get; init; }
 
     const int c_Spawns = 8;
@@ -43,7 +43,8 @@ public sealed class LevelModeSetup
         }).ToArray();
 
         // On a small map the circles end where they would touch, so that nobody stands in two of them.
-        var s_Closest = s_Flags.Zip(s_Flags.Skip(1), (p_A, p_B) => double.Hypot(p_B.At[0] - p_A.At[0], p_B.At[1] - p_A.At[1])).Min();
+        var s_Closest = s_Flags.Zip(s_Flags.Skip(1), (p_A, p_B) => double.Hypot(p_B.At[0] - p_A.At[0], p_B.At[1] - p_A.At[1]))
+            .DefaultIfEmpty(double.PositiveInfinity).Min();
         foreach (var s_Flag in s_Flags)
             s_Flag.Radius = System.Math.Min(s_Flag.Radius, s_Closest / 2);
 

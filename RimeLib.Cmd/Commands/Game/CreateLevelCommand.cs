@@ -114,6 +114,10 @@ namespace RimeLib.Cmd.Commands.Game
 
             yield return new CloneBundlesCommand { From = $"win32/{s_Template.Level}_", To = s_Main + "_", Names = string.Join(",", s_Template.Bundles), Id = p_Id };
 
+            yield return new BuildBundleCommand { Bundle = s_Main + "_UiPlaying" };
+            yield return new ReferenceInterfaceMoviesCommand { Id = p_Id };
+            yield return new BuildBundleContent();
+
             // The main bundle again, for what depends on all the others.
             yield return new BuildBundleCommand { Bundle = s_Main, OwnVariations = true };
             yield return new BuildShaderDatabaseCommand
