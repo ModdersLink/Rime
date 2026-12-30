@@ -81,6 +81,10 @@ public sealed class PartitionConversion
     /// </summary>
     public Func<string, IReadOnlyDictionary<int, float>?>? PartScales { get; set; }
 
+    /// <summary>By partition and instance of the source, the target's own instance a reference to it becomes one to.</summary>
+    public IReadOnlyDictionary<(GUID Partition, GUID Instance), (GUID Partition, GUID Instance)> Equivalents { get; set; } =
+        new Dictionary<(GUID, GUID), (GUID, GUID)>();
+
     /// <summary>Whether the objects of the source partition of a name go with what breaks near them (<see cref="IDerivedFields.LetGo"/>); none do without it.</summary>
     public Func<string, bool>? LetsGo { get; set; }
 
@@ -92,23 +96,23 @@ public sealed class PartitionConversion
     }
 
     /// <summary>
-    /// A conversion to the target engine's types with the rules of the engines and of the two games, and the
-    /// target's derived fields, where there are any. A game that is not named is its engine's default game.
+    /// A conversion to the target engine's types with the source engine's rules for it and the
+    /// target's derived fields, where the engines have them. With both games it also knows what
+    /// they have the same of (<see cref="Equivalents"/>).
     /// </summary>
-    public static PartitionConversion Between(EngineType p_Source, EngineType p_Target, string? p_SourceGame = null, string? p_TargetGame = null) => new(
-        EngineInterfaceRegistry.Create<IEbxTypeLibrary>(p_Target),
-        RulesBetween(p_Source, p_Target, p_SourceGame ?? GameTypes.DefaultGame(p_Source), p_TargetGame ?? GameTypes.DefaultGame(p_Target)),
-        EngineInterfaceRegistry.IsSupported<IDerivedFields>(p_Target)
-            ? EngineInterfaceRegistry.Create<IDerivedFields>(p_Target)
-            : null);
-
-    private static ConversionRules? RulesBetween(EngineType p_Source, EngineType p_Target, string? p_SourceGame, string? p_TargetGame)
+    public static PartitionConversion Between(EngineType p_Source, EngineType p_Target, GameContent? p_SourceGame = null, GameContent? p_TargetGame = null)
     {
-        if (!EngineInterfaceRegistry.IsSupported<IConversionRules>(p_Source) || EngineInterfaceRegistry.Create<IConversionRules>(p_Source).For(p_Target) is not { } s_Engine)
-            return null;
-
-        var s_Games = EngineInterfaceRegistry.CreateAll<IGameConversionRules>(p_Source).Where(p_R => p_R.Source == p_SourceGame && p_R.Target == p_TargetGame);
-        return ConversionRules.Combine([s_Engine, .. s_Games.Select(p_R => p_R.Rules)]);
+        var s_Conversion = new PartitionConversion(
+            EngineInterfaceRegistry.Create<IEbxTypeLibrary>(p_Target),
+            EngineInterfaceRegistry.IsSupported<IConversionRules>(p_Source)
+                ? EngineInterfaceRegistry.Create<IConversionRules>(p_Source).For(p_Target)
+                : null,
+            EngineInterfaceRegistry.IsSupported<IDerivedFields>(p_Target)
+                ? EngineInterfaceRegistry.Create<IDerivedFields>(p_Target)
+                : null);
+        if (p_SourceGame != null && p_TargetGame != null)
+            s_Conversion.Equivalents = SharedInstances.Between(p_SourceGame, p_TargetGame);
+        return s_Conversion;
     }
 
     /// <summary>
@@ -572,7 +576,7 @@ public sealed class PartitionConversion
         if (p_Ref.IsNull())
             return null;
 
-        if (p_Ref.InstanceId is DataContainerId.Guid s_Id && m_Rules.EquivalentReferences.TryGetValue((p_Ref.PartitionGuid, s_Id.Id), out var s_Equivalent))
+        if (p_Ref.InstanceId is DataContainerId.Guid s_Id && Equivalents.TryGetValue((p_Ref.PartitionGuid, s_Id.Id), out var s_Equivalent))
             return s_Equivalent;
 
         if (p_Ref.PartitionGuid == p_Scope.Partition && !p_Scope.Converted.Contains(p_Ref.InstanceId))

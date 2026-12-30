@@ -37,6 +37,8 @@ internal static class ObjectRules
             [("DataBusData", "AlwaysCreateEntityBusServer")] = new("Flags", Bit(3)),
             [("GameObjectData", "IsEventConnectionTarget")] = new("Flags", Realm(25)),
             [("GameObjectData", "IsPropertyConnectionTarget")] = new("Flags", Realm(27)),
+            // Battlefield 3's game configuration, which a level names.
+            [("LevelData", "GameConfigurationName")] = new("", _ => "gameconfigurations/game") { Reads = ["GameConfigurationName"] },
         },
         Unwrap = new Dictionary<string, string>
         {

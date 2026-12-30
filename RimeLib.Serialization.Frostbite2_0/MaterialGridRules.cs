@@ -156,11 +156,20 @@ public class MaterialGridRules : IMaterialGridRules
     /// <summary>Each pair's packed value and reference, by material and property.</summary>
     private Dictionary<(uint, uint), (uint Packed, CtrRefBase Ref)>? m_PairsByMaterial;
 
+    private readonly object m_ContainerLock = new();
+
     private void LoadContainer(Func<string, DatabasePartitionBase?> p_Parse)
     {
-        if (m_Pairs != null)
-            return;
+        // Partitions are read side by side, and none may see the lists before they are whole.
+        lock (m_ContainerLock)
+        {
+            if (m_Pairs == null)
+                ReadContainer(p_Parse);
+        }
+    }
 
+    private void ReadContainer(Func<string, DatabasePartitionBase?> p_Parse)
+    {
         m_Pairs = new List<(uint, uint)>();
         m_Names = new List<string>();
         m_PairsByMaterial = new Dictionary<(uint, uint), (uint, CtrRefBase)>();

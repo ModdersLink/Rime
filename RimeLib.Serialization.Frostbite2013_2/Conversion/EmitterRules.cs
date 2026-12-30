@@ -5,6 +5,7 @@ using Rime.Serialization.Types;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Serialization.Conversion;
+using FbUtils = RimeLib.Frostbite.Utils;
 
 namespace RimeLib.Serialization.Frostbite2013_2;
 
@@ -28,7 +29,11 @@ internal static class EmitterRules
             [("ScalableEmitterDocument", "TemplateData")] = new("TemplateDataHigh"),
             [("ScalableEmitterDocument", "RootProcessor")] = new("TemplateDataHigh.RootProcessor"),
             // Frostbite 2 names the emitter parameter an evaluator reads.
-            [("EvaluatorData", "EmitterParameter")] = new("Parameter.Name"),
+            [("EvaluatorData", "EmitterParameter")] = new("Parameter.Name", p_Name => EmitterParameter((string)p_Name)),
+            // A property that sets an effect parameter Frostbite 2 has no name for sets the one it becomes.
+            [("PropertyConnection", "SourceFieldId")] = new("SourceFieldId", ParameterField),
+            [("PropertyConnection", "TargetFieldId")] = new("TargetFieldId", ParameterField),
+            [("DataField", "Id")] = new("Id", ParameterField),
             [("EmitterTemplateData", "EmittableType")] = new("", p_Template => Emittables((IEmitterTemplateData)p_Template))
             {
                 Reads = ["EmittableType", "EmittableAlignment"],
@@ -56,6 +61,7 @@ internal static class EmitterRules
             [("UpdateTextureCoordsData", "TextureInfo1")] = new("BaseTexture", p_Asset => p_Asset) { Reads = ["NormalTexture"] },
             [("UpdateTextureCoordsData", "TextureBlendValue")] = new("", _ => 1f),
             [("AtlasTextureAsset", "TextureName")] = new("Name"),
+            [("AtlasTextureAsset", "NormalmapName")] = new("", _ => "Systems/Emitter/DefaultNormalmap"),
             [("AtlasTextureAsset", "AnimationFrameColumnCount")] = new("AnimationColumnCount"),
             [("AtlasTextureAsset", "EnableAnimation")] = new("AnimationFrameCount", p_Count => (int)p_Count > 1),
         },
@@ -70,6 +76,21 @@ internal static class EmitterRules
         // Evaluators and connections name the parameters of an effect parameter list instead.
         HeldByReferrers = new HashSet<string> { "EffectParameterList" },
     };
+
+    /// <summary>
+    /// The effect parameters Frostbite 2 has no name for, by the emitter parameter each becomes: one
+    /// an effect component sets from its property of that name. A level sequence drives SequenceDriven
+    /// through the effect component of the object it grows.
+    /// </summary>
+    private static readonly Dictionary<string, string> s_EmitterParameters = new() { ["SequenceDriven"] = "EmitterParameter1" };
+
+    private static readonly Dictionary<int, int> s_ParameterFields = s_EmitterParameters.ToDictionary(
+        p_P => (int)FbUtils.HashQuick(p_P.Key), p_P => (int)FbUtils.HashQuick(p_P.Value));
+
+    private static object EmitterParameter(string p_Name) => s_EmitterParameters.GetValueOrDefault(p_Name, p_Name);
+
+    /// <summary>A field id, that of the emitter parameter it becomes where it names an effect parameter Frostbite 2 has no name for.</summary>
+    private static object ParameterField(object p_Id) => s_ParameterFields.GetValueOrDefault((int)p_Id, (int)p_Id);
 
     /// <summary>
     /// What a processor without an evaluator takes for the evaluator's value, which Frostbite 2 keeps in the

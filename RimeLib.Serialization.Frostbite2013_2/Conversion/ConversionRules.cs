@@ -3,13 +3,11 @@ using RimeLib.Serialization.Conversion;
 
 namespace RimeLib.Serialization.Frostbite2013_2;
 
-/// <summary>What converting holds for every game of this engine; what is one game's own content is in its <see cref="IGameConversionRules"/>.</summary>
+/// <summary>What converting partitions of this engine takes. What two games have the same of is found by comparing them (<see cref="SharedInstances"/>).</summary>
 public class ConversionRules : IConversionRules
 {
     private static readonly Conversion.ConversionRules s_ToFrostbite2 = Conversion.ConversionRules.Combine(
-        ObjectRules.ToFrostbite2, EmitterRules.ToFrostbite2, LightRules.ToFrostbite2, SoundRules.ToFrostbite2,
-        // A sub-world's network registry is a partition beside it.
-        new Conversion.ConversionRules { NetworkRegistrySuffix = "_networkregistry_win32" });
+        ObjectRules.ToFrostbite2, EmitterRules.ToFrostbite2, LightRules.ToFrostbite2, SoundRules.ToFrostbite2, MaterialRules.ToFrostbite2);
 
     public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2013_2];
 

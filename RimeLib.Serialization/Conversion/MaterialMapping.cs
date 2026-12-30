@@ -27,6 +27,8 @@ public sealed class MaterialMapping
     private readonly Dictionary<uint, List<string>> m_RowAssets;
     private readonly Dictionary<string, uint> m_TargetByName = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<uint, uint> m_Materials = new();
+    private readonly SortedSet<uint> m_Carried = [];
+    private readonly SortedSet<uint> m_Same = [];
     private readonly object m_Lock = new();
 
     /// <summary>Each source material mapped so far, and the target material it became.</summary>
@@ -44,7 +46,7 @@ public sealed class MaterialMapping
     {
         (m_Properties, m_SourceGrid) = (p_Properties ?? new PropertyRules(), p_SourceGrid);
         (m_Source, m_SourceParse, m_Target, m_TargetParse, m_Keywords) = (p_Source, p_SourceParse, p_Target, p_TargetParse, p_Keywords);
-        m_RowAssets = RowAssets(p_SourceGrid, p_SourceName);
+        m_RowAssets = RowAssets(p_SourceGrid, p_SourceName, s_Generic);
 
         for (uint i = 0; m_Target.GetMaterialName(i, m_TargetParse) is { } s_Name; ++i)
             m_TargetByName.TryAdd(s_Name, i);
@@ -91,12 +93,15 @@ public sealed class MaterialMapping
         var s_TargetMaterial = Material(s_Material);
         if (m_Properties.Carried.TryGetValue(s_Property, out var s_Carried))
         {
+            m_Carried.Add(s_Property);
             // Its own index holds what it takes; without the pair it would take what the surface does.
             return m_Target.TryPack(s_TargetMaterial, s_Carried.Target, m_TargetParse, out p_TargetPacked, out p_TargetValue)
                 ? true : throw new InvalidOperationException($"The target has no pair of material {s_TargetMaterial} and property {s_Carried.Target}.");
         }
 
-        if (!m_Properties.Same.TryGetValue(s_Property, out var s_TargetProperty))
+        if (m_Properties.Same.TryGetValue(s_Property, out var s_TargetProperty))
+            m_Same.Add(s_TargetProperty);
+        else
         {
             s_TargetProperty = Material(s_Property);
             if (Unnamed.Contains(s_Property))
@@ -109,7 +114,10 @@ public sealed class MaterialMapping
 
     /// <summary>The materials of the target a grid needs rows for before <see cref="CarryProperties"/>, beside those mapped to.</summary>
     public IEnumerable<uint> PropertyMaterials =>
-        m_Properties.Same.Values.Concat(m_Properties.Carried.Values.Select(p_C => p_C.Like)).Concat(m_Properties.Weapons.Keys);
+        m_Same.Concat(Carried.Select(p_C => p_C.Value.Like)).Concat(m_Carried.Count == 0 ? [] : m_Properties.Weapons.Keys);
+
+    /// <summary>The properties the target has none of that something converted has.</summary>
+    private IEnumerable<KeyValuePair<uint, (uint Target, uint Like)>> Carried => m_Carried.Select(p_C => KeyValuePair.Create(p_C, m_Properties.Carried[p_C]));
 
     /// <summary>
     /// Gives a grid of the target rows for the properties the target has none of, with what the source's
@@ -118,18 +126,18 @@ public sealed class MaterialMapping
     /// </summary>
     public int CarryProperties(DatabasePartitionBase p_TargetGrid)
     {
-        foreach (var (s_Target, s_Like) in m_Properties.Carried.Values)
+        foreach (var (s_Target, s_Like) in Carried.Select(p_C => p_C.Value))
             m_Target.AddMaterial(p_TargetGrid, s_Target, s_Like);
 
         var s_Rows = m_Target.GetMaterials(p_TargetGrid).ToHashSet();
         var s_SourceRows = m_Source.GetMaterials(m_SourceGrid).ToHashSet();
         var s_Others = m_Properties.Weapons.Select(p_W => (Target: p_W.Key, Source: p_W.Value))
             .Concat(m_Properties.Same.Select(p_S => (Target: p_S.Value, Source: p_S.Key)))
-            .Concat(m_Properties.Carried.Select(p_C => (p_C.Value.Target, Source: p_C.Key)))
+            .Concat(Carried.Select(p_C => (p_C.Value.Target, Source: p_C.Key)))
             .Where(p_O => s_Rows.Contains(p_O.Target) && s_SourceRows.Contains(p_O.Source)).ToList();
 
         var s_Related = 0;
-        foreach (var (s_Source, (s_Target, _)) in m_Properties.Carried.Where(p_C => s_SourceRows.Contains(p_C.Key)))
+        foreach (var (s_Source, (s_Target, _)) in Carried.Where(p_C => s_SourceRows.Contains(p_C.Key)))
         {
             foreach (var s_Other in s_Others)
             {
@@ -168,7 +176,7 @@ public sealed class MaterialMapping
     /// By global material, the names of the partitions its grid row's relations and properties
     /// reference: InteractionGrid and MaterialProperties at the row MaterialIndexMap gives it.
     /// </summary>
-    private static Dictionary<uint, List<string>> RowAssets(DatabasePartitionBase p_Grid, Func<GUID, string?> p_Name)
+    internal static Dictionary<uint, List<string>> RowAssets(DatabasePartitionBase p_Grid, Func<GUID, string?> p_Name, IReadOnlyList<string> p_Generic)
     {
         var s_Instances = p_Grid.Instances.GroupBy(p_I => p_I.InstanceId).ToDictionary(p_G => p_G.Key, p_G => p_G.First());
         var s_Primary = p_Grid.PrimaryInstance;
@@ -199,7 +207,7 @@ public sealed class MaterialMapping
                     continue;
                 foreach (var s_Other in References(s_Relation).Where(p_R => p_R.PartitionGuid != p_Grid.PartitionGuid))
                 {
-                    if (p_Name(s_Other.PartitionGuid) is { } s_Name && !s_Generic.Any(p_G => s_Name.Contains(p_G, StringComparison.OrdinalIgnoreCase)))
+                    if (p_Name(s_Other.PartitionGuid) is { } s_Name && !p_Generic.Any(p_G => s_Name.Contains(p_G, StringComparison.OrdinalIgnoreCase)))
                         s_Names.Add(s_Name[(s_Name.LastIndexOf('/') + 1)..]);
                 }
             }

@@ -69,6 +69,29 @@ public class SoundConversionTest
 
     private static PartitionConversion Conversion() => PartitionConversion.Between(EngineType.Frostbite2013_2, EngineType.Frostbite2_0);
 
+    private static readonly GUID s_TargetMaster = new("99999999-2222-3333-4444-555555555555");
+
+    /// <summary>A conversion between games that both have a master patch and a mixer system, with ids of their own and in other folders.</summary>
+    private static PartitionConversion BetweenGames()
+    {
+        Bf4 Held(string p_Name, GUID p_Guid, params DataContainerBase[] p_Instances)
+        {
+            var s_Held = Partition(p_Guid, p_Instances);
+            s_Held.Name = p_Name;
+            return s_Held;
+        }
+        GameContent Game(params Bf4[] p_Partitions) => new(p_Partitions.Select(p_P => p_P.Name), p_Name => p_Partitions.Single(p_P => p_P.Name == p_Name), _ => null);
+
+        return PartitionConversion.Between(EngineType.Frostbite2013_2, EngineType.Frostbite2_0,
+            Game(Held("dlc/sound/master", s_Master, new SoundMasterPatchAsset { InstanceId = Id(1), Name = "Sound/Master" }, new BusNodeData { InstanceId = s_GameMixMain, BusName = "GameMixMain" }),
+                Held("dlc/sound/mixersystem", s_MixerSystem, new MixerSystemAsset { InstanceId = Id(1) }, new MixGroup { InstanceId = s_AmbientSpots, Name = "AmbientSpots" })),
+            Game(Held("sound/master", s_TargetMaster, new Venice.SoundMasterPatchAsset { InstanceId = Id(2), Name = "Sound/Master" },
+                    new Venice.BusNodeData { InstanceId = new DataContainerId.Guid(new GUID("b735bfcd-0afb-4210-8ca2-6f9c61989002")), BusName = "GameMixMain" }),
+                // Another partition of the name that is not the same thing.
+                Held("ui/master", new GUID("99999999-2222-3333-4444-666666666666"), new Venice.SoundPatchAsset { InstanceId = Id(3), Name = "UI/Master" }),
+                Held("sound/mixersystem", s_MixerSystem, new Venice.MixerSystemAsset { InstanceId = Id(1) }, new Venice.MixGroup { InstanceId = s_Ambients, Name = "Ambients" })));
+    }
+
     private static T Of<T>(DatabasePartitionBase p_Partition) => p_Partition.Instances.OfType<T>().Single();
 
     private static GUID Instance(CtrRefBase p_Ref) => Assert.IsType<DataContainerId.Guid>(p_Ref.InstanceId).Id;
@@ -112,7 +135,10 @@ public class SoundConversionTest
     [Fact]
     public void PlaysOnTheTargetsBusesAndInItsMixGroups()
     {
-        var s_Partition = Conversion().Convert(Patch());
+        var s_Conversion = BetweenGames();
+        Assert.Equal((s_TargetMaster, ((DataContainerId.Guid)Id(2)).Id), s_Conversion.Equivalents[(s_Master, ((DataContainerId.Guid)Id(1)).Id)]);
+
+        var s_Partition = s_Conversion.Convert(Patch());
 
         var s_Bus = new GUID("b735bfcd-0afb-4210-8ca2-6f9c61989002");
         Assert.Equal(s_Bus, Instance(Of<Venice.ConeOutputNodeData>(s_Partition).MainSend));
@@ -155,7 +181,7 @@ public class SoundConversionTest
     public void GivesAConfigurationThatChangesNodesAPatchOfItsOwn()
     {
         var s_Source = Patch();
-        var s_Conversion = Conversion();
+        var s_Conversion = BetweenGames();
         s_Conversion.SourcePartitions = p_Guid => p_Guid == s_PatchPartition ? s_Source : null;
 
         var s_Partition = s_Conversion.Convert(Configuration(true));

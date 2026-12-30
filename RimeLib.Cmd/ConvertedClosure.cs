@@ -131,6 +131,8 @@ namespace RimeLib.Cmd
             return new ConvertedClosure(p_Context, s_SbBuildingContext, s_Mounter, s_BaseContext.PartitionsOf(s_Mounter).Reader, p_SkipPrefixes.ToArray(), p_Move);
         }
 
+        private GameContent ContentOf(IEngineMounter p_Game) => ((BaseContext)m_Sb.Parent!).PartitionsOf(p_Game).Content;
+
         /// <summary>Converts the named partitions and their closure, and adds them to the bundle.</summary>
         public Result Add(IEnumerable<string> p_Roots, TextWriter p_Log)
         {
@@ -147,7 +149,9 @@ namespace RimeLib.Cmd
             var s_Earlier = m_Sb.ConvertedPartitions;
             m_Sb.SharedConversionBundle ??= m_Context.BundleName;
             var s_Shares = SharesConversions;
-            var s_Conversion = PartitionConversion.Between(m_Mounter.GetEngineType(), m_Sb.EngineType, m_Mounter.GetGame(), m_Target?.GetGame());
+            var s_Conversion = PartitionConversion.Between(m_Mounter.GetEngineType(), m_Sb.EngineType, ContentOf(m_Mounter), m_Target == null ? null : ContentOf(m_Target));
+            if (s_Conversion.Equivalents.Count == 0)
+                p_Log.WriteLine("The sound system's parts are not matched: mount the target game beside the source.");
             while (s_Next.Count > 0)
             {
                 var s_Names = s_Next.Where(p_N => s_Seen.Add(p_N) && !s_Earlier.ContainsKey(p_N)).ToList();
@@ -206,7 +210,7 @@ namespace RimeLib.Cmd
                 }
             }
 
-            var s_Sounds = new SoundClosure(m_Mounter, s_Conversion.Rules);
+            var s_Sounds = new SoundClosure(m_Mounter, s_Conversion.Equivalents);
             foreach (var (s_Name, s_Reason) in s_Sounds.TakeIncomplete(s_Parsed, s_Earlier.Values))
             {
                 s_Skipped++;
@@ -996,10 +1000,14 @@ namespace RimeLib.Cmd
             DatabasePartitionBase? Source(string p_Name) => m_Mounter.TryGetPartition(p_Name, out var s_P) ? m_Reader.FromPartitionObject(p_Name, s_P.FirstVariant) : null;
             DatabasePartitionBase? Target(string p_Name) => s_TargetMounter.TryGetPartition(p_Name, out var s_P) ? s_TargetReader.FromPartitionObject(p_Name, s_P.FirstVariant) : null;
 
+            var (s_SourceRules, s_TargetRules) = (m_Mounter.Create<IMaterialGridRules>(), s_TargetMounter.Create<IMaterialGridRules>());
+            var s_SourceGrid = m_Reader.FromPartitionObject(s_GridName, s_Grid.FirstVariant);
+            var s_Properties = PropertyMatching.Between(s_SourceRules, ContentOf(m_Mounter), s_SourceGrid, s_TargetRules, ContentOf(s_TargetMounter));
             m_Sb.ConvertedMaterials = new MaterialMapping(
-                m_Mounter.Create<IMaterialGridRules>(), Source, m_Reader.FromPartitionObject(s_GridName, s_Grid.FirstVariant),
+                s_SourceRules, Source, s_SourceGrid,
                 p_Guid => m_Mounter.TryGetPartitionByGuid(p_Guid, out var s_Name, out _) ? s_Name : null,
-                s_TargetMounter.Create<IMaterialGridRules>(), Target, p_Rules.MaterialKeywords, p_Rules.MaterialProperties);
+                s_TargetRules, Target, p_Rules.MaterialKeywords, s_Properties);
+            p_Log.WriteLine($"Damage: {s_Properties.Weapons.Count} properties of weapons matched, {s_Properties.Same.Count} of objects are the target's, {s_Properties.Carried.Count} can be carried over.");
             p_Log.WriteLine($"Materials mapped from {s_GridName} by its rows' assets.");
             return m_Sb.ConvertedMaterials;
         }

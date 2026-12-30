@@ -64,22 +64,10 @@ public sealed class ConversionRules
     public IReadOnlySet<string> PositionalLists { get; init; } = new HashSet<string>();
 
     /// <summary>
-    /// Instances of the source the target has its own of, which game logic compares against its
-    /// own: by partition and instance in the source, the target's partition and instance.
-    /// </summary>
-    public IReadOnlyDictionary<(GUID Partition, GUID Instance), (GUID Partition, GUID Instance)> EquivalentReferences { get; init; } =
-        new Dictionary<(GUID, GUID), (GUID, GUID)>();
-
-    /// <summary>
     /// Keywords of the assets a source material's grid row references, and the target material each
     /// names, for a source that ships no material names: see <see cref="MaterialMapping"/>.
     /// </summary>
     public IReadOnlyList<(string Keyword, string Material)> MaterialKeywords { get; init; } = [];
-
-    /// <summary>
-    /// What becomes of the source's physics properties, whose rows relate damage only and so name no asset.
-    /// </summary>
-    public PropertyRules MaterialProperties { get; init; } = new();
 
     /// <summary>
     /// Objects the target has none of that put a value out from the start, by type: the value. A field a property
@@ -123,14 +111,7 @@ public sealed class ConversionRules
             Unwrap = Merged(p_P => p_P.Unwrap),
             NamedResources = United(p_P => p_P.NamedResources),
             PositionalLists = United(p_P => p_P.PositionalLists),
-            EquivalentReferences = Merged(p_P => p_P.EquivalentReferences),
             MaterialKeywords = p_Parts.SelectMany(p_P => p_P.MaterialKeywords).ToList(),
-            MaterialProperties = new PropertyRules
-            {
-                Same = Merged(p_P => p_P.MaterialProperties.Same),
-                Carried = Merged(p_P => p_P.MaterialProperties.Carried),
-                Weapons = Merged(p_P => p_P.MaterialProperties.Weapons),
-            },
             Outputs = Merged(p_P => p_P.Outputs),
             NetworkRegistrySuffix = p_Parts.Select(p_P => p_P.NetworkRegistrySuffix).LastOrDefault(p_S => p_S != null),
         };
@@ -171,19 +152,4 @@ public interface IConversionRules : IEngineInterface
 {
     /// <summary>The rules for converting to <paramref name="p_Target"/>, or none.</summary>
     ConversionRules? For(EngineType p_Target);
-}
-
-/// <summary>
-/// What converting one game's partitions to another game takes on top of their engines' rules: names, numbers and ids of
-/// the games' own content. The engine it supports is the source game's.
-/// </summary>
-public interface IGameConversionRules : IEngineInterface
-{
-    /// <summary>The codename of the game the partitions are of.</summary>
-    string Source { get; }
-
-    /// <summary>The codename of the game they are converted to.</summary>
-    string Target { get; }
-
-    ConversionRules Rules { get; }
 }
