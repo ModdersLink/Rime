@@ -1862,7 +1862,7 @@ namespace RimeLib.Cmd
 
         /// <summary>The string with a leading name to move put under its new name.</summary>
         private string Moved(string p_String) =>
-            MoreMoves.Prepend(m_Move ?? ("", "")).FirstOrDefault(p_M => p_M.From.Length > 0 && p_String.StartsWith(p_M.From, StringComparison.OrdinalIgnoreCase))
+            MoreMoves.Prepend(m_Move ?? ("", "")).Where(p_M => p_M.From.Length > 0 && p_String.StartsWith(p_M.From, StringComparison.OrdinalIgnoreCase)).OrderByDescending(p_M => p_M.From.Length).FirstOrDefault()
                 is { From: not null } s_Move ? s_Move.To + p_String[s_Move.From.Length..] : p_String;
     }
 }

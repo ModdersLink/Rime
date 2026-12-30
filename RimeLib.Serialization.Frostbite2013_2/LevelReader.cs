@@ -70,6 +70,13 @@ public class LevelReader : ILevelSource
     /// <summary>The world links the reference to the mode's sub-world to the mode's objects, nearly all of one layer.</summary>
     public LevelMode? Mode(DatabasePartitionBase p_World, string p_Bundle, DatabasePartitionBase? p_Mode)
     {
+        if (p_World.PartitionGuid == p_Mode?.PartitionGuid)
+        {
+            var s_Layers = ((p_World.PrimaryInstance as ISubWorldData)?.LinkConnections ?? []).Where(p_L => !p_L.Source.IsNull() && !p_L.Target.IsNull() && p_L.Target.PartitionGuid != p_World.PartitionGuid)
+                .GroupBy(p_L => p_L.Target.PartitionGuid).OrderByDescending(p_G => p_G.Count()).Select(p_G => p_G.Key).ToList();
+            return s_Layers.Count == 0 ? null : new LevelMode(s_Layers, WorldParts(p_World));
+        }
+
         if (p_World.PrimaryInstance is not ISubWorldData s_World
             || p_World.Instances.OfType<ISubWorldReferenceObjectData>().FirstOrDefault(p_R => p_R.BundleName == p_Bundle) is not { } s_Mode)
             return null;
@@ -80,8 +87,11 @@ public class LevelReader : ILevelSource
         var s_Own = ((p_Mode?.PrimaryInstance as ISubWorldData)?.LinkConnections ?? []).Select(p_L => p_L.Target.PartitionGuid)
             .Where(p_G => p_G != p_Mode!.PartitionGuid && p_G != GUID.Empty && p_G != s_Layer?.Key).Distinct();
         return s_Layer == null ? null : new LevelMode(s_Own.Prepend(s_Layer.Key).ToList(),
-            p_World.Instances.OfType<IWorldPartReferenceObjectData>().Where(p_R => !p_R.Blueprint.IsNull()).Select(p_R => p_R.Blueprint.PartitionGuid).ToList());
+            WorldParts(p_World));
     }
+
+    private static List<GUID> WorldParts(DatabasePartitionBase p_World) =>
+        p_World.Instances.OfType<IWorldPartReferenceObjectData>().Where(p_R => !p_R.Blueprint.IsNull()).Select(p_R => p_R.Blueprint.PartitionGuid).ToList();
 
     public CtrRefBase? Minimap(DatabasePartitionBase p_Partition) =>
         (CtrRefBase)p_Partition.Instances.OfType<IMinimap2DEntityData>().FirstOrDefault(p_M => !p_M.IsPatch && !p_M.Minimap2DTextureAsset.IsNull())?.Minimap2DTextureAsset;

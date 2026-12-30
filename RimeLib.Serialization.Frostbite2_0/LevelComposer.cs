@@ -626,9 +626,15 @@ public partial class LevelComposer : GameCode, ILevelComposer
     /// <summary>A text's id spelled out, as this game has no such text and would show the id: ID_CAP_MESS_HALL is MESS HALL.</summary>
     internal static string Spelled(string p_Value) => Regex.Replace(p_Value, "^CString \"ID_[A-Z0-9]+_([A-Z0-9_]+)\"$", p_M => $"CString \"{p_M.Groups[1].Value.Replace('_', ' ')}\"");
 
-    /// <summary>By field id, the objects the source sub-world links its reference to the mode's sub-world to.</summary>
+    /// <summary>By field id, the objects the source sub-world links its reference to the mode's sub-world to, or its setups where it is the mode's.</summary>
     private static Dictionary<int, List<CtrRefBase>>? SourceLinks(DatabasePartitionBase p_Source, string p_Mode)
     {
+        if (p_Source.Name.Equals(p_Mode, StringComparison.OrdinalIgnoreCase))
+            return Items(p_Source.PrimaryInstance, "LinkConnections")
+                .Where(p_L => Field(p_L, "Source") is CtrRefBase s_From && !s_From.IsNull() && Field(p_L, "Target") is CtrRefBase s_To && !s_To.IsNull())
+                .GroupBy(p_L => (int)Field(p_L, "SourceFieldId")!)
+                .ToDictionary(p_G => p_G.Key, p_G => p_G.Select(p_L => (CtrRefBase)Field(p_L, "Target")!).ToList());
+
         var s_Mode = p_Source.Instances.FirstOrDefault(p_I => Field(p_I, "BundleName") is string s_Bundle && s_Bundle.Equals(p_Mode, StringComparison.OrdinalIgnoreCase));
         if (s_Mode == null)
             return null;

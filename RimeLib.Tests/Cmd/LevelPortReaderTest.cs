@@ -197,6 +197,48 @@ public class LevelPortReaderTest
         Assert.Equal(["fx/debris_mesh"], s_Port.Roots);
     }
 
+    /// <summary>
+    /// A level beside its folder, with no sub-world of the mode's name: the arena is loaded in that mode only and links its
+    /// objects from a setup in it, the screens are loaded in two and link one as well. What its content loads in every mode comes along.
+    /// </summary>
+    [Fact]
+    public void FindsAModeByTheWorldLoadedInIt()
+    {
+        const string c_Vault = "havana/levels/mp/mp_vault";
+        DatabasePartitionBase Linked(string p_Name)
+        {
+            var s_Setup = new Warsaw.ReferenceObjectData();
+            var s_Spawn = new Warsaw.AlternateSpawnEntityData();
+            var s_Layer = m_Source.Add($"{c_Vault}/{p_Name.ToLowerInvariant()}/layer", new Warsaw.WorldPartData { Name = $"{c_Vault}/{p_Name}/layer" }, s_Setup, s_Spawn);
+            var s_World = new Warsaw.SubWorldData { Name = $"Havana/Levels/MP/MP_Vault/{p_Name}" };
+            var s_Link = new Warsaw.LinkConnection();
+            s_Link.Source.SetValue(s_Layer.PartitionGuid, s_Setup.InstanceId);
+            s_Link.Target.SetValue(s_Layer.PartitionGuid, s_Spawn.InstanceId);
+            s_World.LinkConnections.Add(s_Link);
+            return m_Source.Add($"{c_Vault}/{p_Name.ToLowerInvariant()}", s_World);
+        }
+        Linked("Screens");
+        Linked("Arena");
+
+        Warsaw.SubWorldInclusionSetting s_Two = new() { EnabledOptions = ["TeamDeathMatch0", "Heist0"] }, s_One = new() { EnabledOptions = ["TeamDeathMatch0"] };
+        Warsaw.SubWorldInclusionSettings s_InTwo = new(), s_InOne = new();
+        static Warsaw.SubWorldReferenceObjectData World(string p_Name) => new() { BundleName = "Havana/Levels/MP/MP_Vault/" + p_Name, IsWin32SubLevel = true };
+        var (s_Screens, s_Arena) = (World("Screens"), World("Arena"));
+        m_Source.Add(c_Vault, new Warsaw.LevelData { Name = "Havana/Levels/MP/MP_Vault" }, World("Content"));
+        var s_Content = m_Source.Add(c_Vault + "/content", new Warsaw.SubWorldData { Name = "Havana/Levels/MP/MP_Vault/Content" }, s_Screens, s_Arena, World("Street"), s_InTwo, s_InOne, s_Two, s_One);
+        m_Source.Add(c_Vault + "/street", new Warsaw.SubWorldData { Name = "Havana/Levels/MP/MP_Vault/Street" });
+        s_InTwo.Settings.AddRef(new CtrRefBase(s_Content.PartitionGuid, s_Two.InstanceId));
+        s_InOne.Settings.AddRef(new CtrRefBase(s_Content.PartitionGuid, s_One.InstanceId));
+        s_Screens.InclusionSettings.SetValue(s_Content.PartitionGuid, s_InTwo.InstanceId);
+        s_Arena.InclusionSettings.SetValue(s_Content.PartitionGuid, s_InOne.InstanceId);
+
+        var s_Port = new LevelPortReader(m_Source.Mounter, m_Source.Reader, m_Target.Mounter, m_Target.Reader).Read(c_Vault, c_Template, "TeamDeathmatch", null, TextWriter.Null);
+        Assert.Equal("Levels/MP_Vault/MP_Vault", s_Port.Target);
+        var s_Mode = Assert.Single(s_Port.Modes);
+        Assert.Equal(("arena", "Arena", "arena/layer"), (s_Mode.Source, s_Mode.Mode, s_Mode.Layers.Single()));
+        Assert.Equal(["Arena", "Content", "Screens", "Street"], s_Port.Bundles.Select(p_B => p_B.Name).Order());
+    }
+
     [Fact]
     public void RefusesAModeTheLevelDoesNotHave() =>
         Assert.Contains("has no Conquest", Assert.Throws<InvalidDataException>(() => Read("Conquest")).Message);

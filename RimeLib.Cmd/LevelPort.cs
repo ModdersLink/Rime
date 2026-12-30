@@ -176,6 +176,9 @@ namespace RimeLib.Cmd
             var s_Main = "Win32/" + Target;
             var s_Move = $"{s_SourceFolder}={s_TargetFolder}";
             var s_Moves = $"{s_Move},sound/={s_TargetFolder}Sound/";
+            // A level beside its folder has what is the level's own among the folder's.
+            if (Folder(Source) != s_SourceFolder)
+                s_Moves += $",{Source}={Target},{Source}/meshvariationdb_win32={Target}/meshvariationdb_win32";
             var s_Terrain = Terrain == null ? null : s_SourceFolder + Terrain.Name.ToLowerInvariant();
             var (s_Variations, s_TemplateVariations) = (s_Level + "/meshvariationdb_win32", Template + "/meshvariationdb_win32");
             var s_Shaders = s_Level + "/shaderdb";
