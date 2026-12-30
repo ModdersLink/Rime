@@ -82,6 +82,15 @@ public sealed class KeptResults : IDisposable
         return s_Stream.ToArray();
     }
 
+    /// <summary>
+    /// The game types that code of an engine works with, as an input of what it makes: games of one engine number enums
+    /// differently. Empty for code that uses none.
+    /// </summary>
+    public static string TypesOf(object p_Code) => p_Code is IGameInterface s_Code ? TypesOf(s_Code.UsedTypes) : "";
+
+    /// <summary>A game's types and their build.</summary>
+    public static string TypesOf(Assembly p_Types) => $"{p_Types.GetName().Name} {p_Types.ManifestModule.ModuleVersionId}";
+
     private byte[]? Read(string p_Key)
     {
         SafeFileHandle s_File;

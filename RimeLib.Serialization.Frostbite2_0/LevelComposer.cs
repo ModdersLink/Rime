@@ -747,7 +747,7 @@ public partial class LevelComposer : ILevelComposer
 
     private static DatabasePartitionBase? Parse(IEngineMounter p_Game, string p_Name) =>
         p_Game.TryGetPartition(p_Name, out var s_Mounted) && s_Mounted.FirstVariant is { } s_Variant
-            ? EngineInterfaceRegistry.Create<IPartitionConverter>(p_Game.GetEngineType()).FromPartitionObject(p_Name, s_Variant)
+            ? p_Game.Create<IPartitionConverter>().FromPartitionObject(p_Name, s_Variant)
             : null;
 
     /// <summary>The instance a reference points at, in the partition or another of the game, parsed afresh.</summary>

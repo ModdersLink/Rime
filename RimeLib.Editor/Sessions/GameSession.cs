@@ -60,6 +60,9 @@ public sealed class GameSession
 
     public IEngineMounter Mounter { get; }
 
+    /// <summary>What to tell the user where the game is another build than its types were made from, or none.</summary>
+    public string? BuildWarning { get; internal init; }
+
     /// <summary>This game's EBX types: the engine's plus its own bindings.</summary>
     public IContainerTypeResolver Types { get; }
 

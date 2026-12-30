@@ -53,7 +53,7 @@ class Program
         if (!s_Mounter.TryGetPartition(c_Name, out var s_SkeletonPartitionObj))
             return;
 
-        var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(s_Mounter.GetEngineType());
+        var s_Converter = s_Mounter.Create<IPartitionConverter>();
         var s_SkeletonPartition = s_Converter.FromPartitionObject(c_Name, s_SkeletonPartitionObj.FirstVariant);
 
 

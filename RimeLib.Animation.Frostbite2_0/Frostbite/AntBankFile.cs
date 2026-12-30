@@ -49,7 +49,7 @@ namespace Rimelib.Animation.Frostbite2_0.Frostbite
             if (!p_Mounter.TryGetPartition(p_Name, out var s_PartitionObject))
                 return new Location { Error = $"Could not find partition '{p_Name}'." };
 
-            var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(p_Mounter.GetEngineType());
+            var s_Converter = p_Mounter.Create<IPartitionConverter>();
             var s_Partition = s_Converter.FromPartitionObject(p_Name, s_PartitionObject.FirstVariant);
 
             dynamic? s_Package = null;

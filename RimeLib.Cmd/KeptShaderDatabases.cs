@@ -43,7 +43,7 @@ namespace RimeLib.Cmd
         public static byte[] Build(IShaderDatabaseBuilder p_Builder, IReadOnlyCollection<Source> p_Sources, IReadOnlyCollection<string> p_Shaders, bool p_AllSolutions,
             TextWriter p_Log, out List<string> p_Missing)
         {
-            var s_Result = Kept(p_Builder.GetType(), p_Writer =>
+            var s_Result = Kept(p_Builder, p_Writer =>
             {
                 p_Writer.Write("merge");
                 Sources(p_Writer, p_Sources);
@@ -56,7 +56,7 @@ namespace RimeLib.Cmd
 
         /// <summary><see cref="GroundShaders.Join"/>.</summary>
         public static byte[] JoinGround(ISurfaceCodec p_Codec, Source p_Source, IReadOnlyCollection<string> p_Shaders, TextWriter p_Log) =>
-            Kept(p_Codec.GetType(), p_Writer =>
+            Kept(p_Codec, p_Writer =>
             {
                 p_Writer.Write("ground");
                 // The file is named by the build of the codec, which does not use GroundShaders.
@@ -68,7 +68,7 @@ namespace RimeLib.Cmd
         /// <summary><see cref="IShaderDatabaseConverter.Convert"/>, with names moved from one prefix to another.</summary>
         public static byte[] Convert(IShaderDatabaseConverter p_Converter, Source p_Source, IReadOnlyDictionary<uint, ConvertedShader> p_Shaders, Source p_Template,
             EngineType p_Target, (string From, string To)? p_Move, Func<string, string> p_MoveName, TextWriter p_Log) =>
-            Kept(p_Converter.GetType(), p_Writer =>
+            Kept(p_Converter, p_Writer =>
             {
                 p_Writer.Write("convert");
                 Sources(p_Writer, [p_Source, p_Template]);
@@ -86,7 +86,7 @@ namespace RimeLib.Cmd
         public static byte[] ConvertTranslated(IShaderDatabaseConverter p_Converter, SharedDatabases p_Databases, Source p_Source, IReadOnlyList<TranslatedShader> p_Shaders, Source p_Template,
             EngineType p_Target, (string From, string To)? p_Move, Func<string, string> p_MoveName, TextWriter p_Log, IReadOnlyCollection<Source> p_MoreTemplates,
             IReadOnlySet<uint> p_Used) =>
-            Kept(p_Converter.GetType(), p_Writer =>
+            Kept(p_Converter, p_Writer =>
             {
                 p_Writer.Write("translated");
                 Sources(p_Writer, [p_Source, p_Template, .. p_MoreTemplates]);
@@ -126,10 +126,14 @@ namespace RimeLib.Cmd
             }
         }
 
-        private static (byte[] Data, List<string> Missing) Kept(Type p_Code, Action<BinaryWriter> p_Inputs, Func<TextWriter, (byte[] Data, List<string> Missing)> p_Make, TextWriter p_Log)
+        private static (byte[] Data, List<string> Missing) Kept(object p_Code, Action<BinaryWriter> p_Inputs, Func<TextWriter, (byte[] Data, List<string> Missing)> p_Make, TextWriter p_Log)
         {
-            using var s_Results = new KeptResults(c_Kind, p_Code);
-            using var s_Reader = new BinaryReader(new MemoryStream(Unpacked(s_Results.Get(KeptResults.Inputs(p_Inputs), () =>
+            using var s_Results = new KeptResults(c_Kind, p_Code.GetType());
+            using var s_Reader = new BinaryReader(new MemoryStream(Unpacked(s_Results.Get(KeptResults.Inputs(p_Writer =>
+            {
+                p_Writer.Write(KeptResults.TypesOf(p_Code));
+                p_Inputs(p_Writer);
+            }), () =>
             {
                 var s_Log = new StringWriter();
                 byte[] s_Data;

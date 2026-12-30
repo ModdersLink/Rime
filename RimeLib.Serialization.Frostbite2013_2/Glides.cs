@@ -18,8 +18,6 @@ namespace RimeLib.Serialization.Frostbite2013_2;
 /// </summary>
 internal static class Glides
 {
-    private static readonly IContainerTypeResolver s_Types = GameTypes.Default(EngineType.Frostbite2013_2);
-
     /// <summary>How long the sequence stays where it pauses, in milliseconds: it pauses some frames late.</summary>
     private const int c_Rest = 500;
 
@@ -102,6 +100,7 @@ internal static class Glides
 
     private static void Play(DatabasePartition p_Partition, IPrefabBlueprint p_Prefab, Glide p_Glide)
     {
+        var s_Types = GameTypes.Of(p_Prefab);
         var (s_Start, s_End) = (p_Glide.Number.DefaultValue, p_Glide.Number.DefaultValue + p_Glide.Number.IncDecValue);
         var s_Duration = System.Math.Max(1, (int)MathF.Round(p_Glide.Interpolator.Duration * 1000));
         var s_Steps = p_Glide.Interpolator.InterpolationType == PropertyInterpolationType.PropertyInterpolationType_Linear ? 1 : c_Steps;

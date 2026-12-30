@@ -15,7 +15,7 @@ public static class PartitionRegistry
 
     public static void ParseAndRegisterAllPartitions(IEngineMounter p_Mounter)
     {
-        var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(p_Mounter.GetEngineType());
+        var s_Converter = p_Mounter.Create<IPartitionConverter>();
 
         // TODO: Make async instead.
         Parallel.ForEach(p_Mounter.GetPartitions(), (s_Kvp) =>

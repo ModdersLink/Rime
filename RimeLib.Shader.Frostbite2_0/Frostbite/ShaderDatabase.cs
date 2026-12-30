@@ -264,7 +264,7 @@ public class ShaderDatabase : IFbSerializable
     public void ResolveNames(IEngineMounter p_Mounter)
     {
         Shaders.Clear();
-        var s_Converter = EngineInterfaceRegistry.Create<IPartitionConverter>(p_Mounter.GetEngineType());
+        var s_Converter = p_Mounter.Create<IPartitionConverter>();
         foreach (var s_Info in ShaderInfos)
         {
             // The engine finds a shader by its name alone, so one that Rime makes has no partition.

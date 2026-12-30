@@ -1,7 +1,6 @@
 using System;
 using System.Linq;
 using System.Runtime.CompilerServices;
-using RimeLib.Frostbite;
 
 namespace RimeLib.Serialization.Frostbite2013_2;
 
@@ -14,8 +13,6 @@ using Rime.Serialization.Types;
 /// </summary>
 public static class EmitterCurves
 {
-    private static readonly IContainerTypeResolver s_Types = GameTypes.Default(EngineType.Frostbite2013_2);
-
     private const int c_Samples = 101, c_Splits = 20, c_Passes = 60;
 
     private static readonly ConditionalWeakTable<ISplineCurve, IPolynomialOperatorData> s_Fitted = new();
@@ -56,12 +53,13 @@ public static class EmitterCurves
         var s_Y = Enumerable.Range(0, c_Samples).Select(i => (double)Evaluate(p_C, Place(i))).ToArray();
         var s_Best = double.MaxValue;
         IPolynomialOperatorData? s_Result = null;
+        var s_Types = GameTypes.Of(p_C);
         for (var s_Split = c_Samples / c_Splits; s_Split < c_Samples - 1; s_Split += c_Samples / c_Splits)
         {
             var s_At = s_Split;
             var s_First = s_Y.Select((y, i) => i < s_At ? y : s_Y[s_At]).ToArray();
             var s_Second = s_Y.Select((y, i) => i > s_At ? y - s_Y[s_At] : 0).ToArray();
-            var (s_FirstPart, s_SecondPart) = (Part(s_First, 0, s_At), Part(s_Second, s_At, c_Samples - 1));
+            var (s_FirstPart, s_SecondPart) = (Part(s_Types, s_First, 0, s_At), Part(s_Types, s_Second, s_At, c_Samples - 1));
             var s_Error = s_Y.Select((y, i) => Square(y - Value(s_FirstPart, Place(i)) - Value(s_SecondPart, Place(i)))).Sum();
             if (s_Error >= s_Best)
                 continue;
@@ -108,7 +106,7 @@ public static class EmitterCurves
     private static double Cubic(IVec4 p_C, double p_X) => ((p_C.x * p_X + p_C.y) * p_X + p_C.z) * p_X + p_C.w;
 
     /// <summary>The clamped cubic nearest to the samples, which move from one sample to another only.</summary>
-    private static IPolynomialTempData Part(double[] p_Y, int p_From, int p_To)
+    private static IPolynomialTempData Part(IContainerTypeResolver p_Types, double[] p_Y, int p_From, int p_To)
     {
         double s_Min = p_Y.Min(), s_Max = p_Y.Max(), s_Near = (s_Max - s_Min) * 1e-6;
         var s_Best = double.MaxValue;
@@ -119,7 +117,7 @@ public static class EmitterCurves
             if (s_Use.Count(p_U => p_U) < 4 || LeastSquares(p_Y, s_Use) is not { } s_Cubic)
                 break;
 
-            var s_Part = s_Types.Create<IPolynomialTempData>(p_New =>
+            var s_Part = p_Types.Create<IPolynomialTempData>(p_New =>
             {
                 p_New.Coefficients = s_Cubic;
                 p_New.ScaleValue = 1;
@@ -137,7 +135,7 @@ public static class EmitterCurves
             s_Use = s_Next;
         }
 
-        return s_Result ?? s_Types.Create<IPolynomialTempData>(p_New =>
+        return s_Result ?? p_Types.Create<IPolynomialTempData>(p_New =>
         {
             p_New.Coefficients = new Vec4 { w = (float)s_Max };
             p_New.ScaleValue = 1;

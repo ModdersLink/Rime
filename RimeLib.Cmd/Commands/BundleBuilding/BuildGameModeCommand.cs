@@ -137,7 +137,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
         /// <summary>The height of a mesh's lowest point, from its origin; null when the game has no such mesh.</summary>
         private static float? Lowest(IEngineMounter p_Game, string p_Mesh) =>
             p_Game.TryGetResource(p_Mesh, out var s_Resource) && s_Resource.FirstVariant is var s_Variant && s_Variant.GetResourceType() == ResourceType.MeshSet
-                ? EngineInterfaceRegistry.Create<IMeshSetCodec>(p_Game.GetEngineType()).Decode(MeshSetPayload.Read(s_Variant)).BoundsMin.Y : null;
+                ? p_Game.Create<IMeshSetCodec>().Decode(MeshSetPayload.Read(s_Variant)).BoundsMin.Y : null;
 
         /// <summary>The sub-worlds a game's levels load, those of a mode marked.</summary>
         internal static List<ModeWorld> ModeWorlds(IEngineMounter p_Game, IPartitionConverter p_Reader, ILevelReader p_Levels, string p_Mode)

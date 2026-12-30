@@ -56,7 +56,7 @@ namespace RimeLib.Cmd.Contexts
         {
             var s_Id = ++m_LastMounterId;
             m_Mounters[s_Id] = p_Mounter;
-            m_Partitions[p_Mounter] = GamePartitions.ForGame(p_Mounter.GetEngineType());
+            m_Partitions[p_Mounter] = GamePartitions.ForGame(p_Mounter);
             return s_Id;
         }
 

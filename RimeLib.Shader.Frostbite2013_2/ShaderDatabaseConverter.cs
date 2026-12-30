@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.ExceptionServices;
 using System.Threading.Tasks;
 using Rime.Serialization.Types;
@@ -43,9 +44,13 @@ namespace RimeLib.Shader.Frostbite2013_2;
 /// the state it draws in, which this engine packs differently, so each solution takes the state of
 /// its template's solution in the same role, named after the converted shader.
 /// </summary>
-public class ShaderDatabaseConverter : IShaderDatabaseConverter
+public class ShaderDatabaseConverter : IShaderDatabaseConverter, IGameInterface
 {
-        private static readonly IContainerTypeResolver s_Types = GameTypes.Default(EngineType.Frostbite2013_2);
+    private IContainerTypeResolver m_Types = GameTypes.Default(EngineType.Frostbite2013_2);
+
+    public void UseGame(Assembly p_Types) => m_Types = GameTypes.In(p_Types);
+
+    public Assembly UsedTypes => m_Types.GetType("DataContainer").Assembly;
 
     /// <summary>Constant functions whose value moved in the enumeration; those up to 38 are the same in both.</summary>
     private static readonly Dictionary<uint, uint> s_Functions = new()
@@ -96,7 +101,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
             var (s_Into, _) = WriteEach(s_Path, s_From.ShaderInfos.Where(p_I => p_Shaders.ContainsKey(p_I.Key)), p_Log, (s_Info, s_Part, s_Log) =>
             {
                 var s_Shader = p_Shaders[s_Info.Key];
-                var s_Writer = new Writer((ShaderDatabase)s_From, s_Part, p_MoveName, s_Log);
+                var s_Writer = new Writer(m_Types, (ShaderDatabase)s_From, s_Part, p_MoveName, s_Log);
                 if (s_Templates.ShaderInfos.FirstOrDefault(p_I => p_I.Key == s_Shader.TemplateKey) is { } s_TemplateInfo)
                     s_Writer.Add(s_Info, s_TemplateInfo, s_Shader.Name);
                 else
@@ -176,7 +181,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
             // One name may be translated onto several stand-ins, whose solutions go into one entry.
             var (s_Into, s_Count) = WriteEach(s_Path, p_Shaders.GroupBy(p_S => p_S.Name), p_Log, (s_Named, s_Part, s_Log) =>
             {
-                var s_Writer = new Writer(s_From, s_Part, p_MoveName, s_Log, s_Templates);
+                var s_Writer = new Writer(m_Types, s_From, s_Part, p_MoveName, s_Log, s_Templates);
                 foreach (var s_Shader in s_Named)
                 {
                     var s_TemplateInfo = s_Templates.ShaderInfos.FirstOrDefault(p_I => p_I.Key == s_Shader.TemplateKey);
@@ -243,7 +248,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
     public bool WritesGBuffer(ShaderSolutionPixel p_Pixel) => PixelShaderTranslation.WritesGBuffer(p_Pixel);
 
     public TranslatedPixelShader? Translate(ShaderSolutionPixel p_Source, ShaderSolutionPixel p_Target, out string? p_Failure) =>
-        KeptTranslations.Translate(p_Source, p_Target, out p_Failure);
+        KeptTranslations.Translate(m_Types, p_Source, p_Target, out p_Failure);
 
     public CarriedShaders ConvertWhole(IReadableObject p_Source, IReadOnlyList<CarriedShader> p_Shaders, SceneReflection? p_Reflection, EngineType p_Target,
         Func<string, string> p_MoveName, TextWriter p_Log)
@@ -259,7 +264,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
         foreach (var (s_Path, s_From) in s_Source.Databases)
         {
             var s_Into = new BaseDatabase { RenderPath = s_Path };
-            var s_Writer = new Writer((ShaderDatabase)s_From, s_Into, p_MoveName, p_Log);
+            var s_Writer = new Writer(m_Types, (ShaderDatabase)s_From, s_Into, p_MoveName, p_Log);
             foreach (var s_Shader in p_Shaders)
             {
                 if (s_From.ShaderInfos.FirstOrDefault(p_I => p_I.Key == s_Shader.SourceKey) is not { } s_Info)
@@ -288,6 +293,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
     /// <summary>Writes converted shaders of one source render path into a Frostbite 2 database.</summary>
     private sealed class Writer
     {
+        private readonly IContainerTypeResolver m_Types;
         private readonly ShaderDatabase? m_From;
         private readonly BaseDatabase m_Into;
         private readonly Func<string, string> m_MoveName;
@@ -298,8 +304,9 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
         /// <summary>The solutions written with a translated pixel shader.</summary>
         public int Translated { get; private set; }
 
-        public Writer(ShaderDatabase? p_From, BaseDatabase p_Into, Func<string, string> p_MoveName, TextWriter p_Log, BaseDatabase? p_Template = null)
+        public Writer(IContainerTypeResolver p_Types, ShaderDatabase? p_From, BaseDatabase p_Into, Func<string, string> p_MoveName, TextWriter p_Log, BaseDatabase? p_Template = null)
         {
+            m_Types = p_Types;
             m_From = p_From;
             m_Into = p_Into;
             m_MoveName = p_MoveName;
@@ -873,7 +880,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
         /// The state as Frostbite 2 draws scattering in it, into the g-buffer or the shadows, null for any other
         /// (<see cref="CarriedStates.DrawsScattered"/>).
         /// </summary>
-        private static BaseState? ScatteredState(ShaderSolutionState p_State, uint p_Key)
+        private BaseState? ScatteredState(ShaderSolutionState p_State, uint p_Key)
         {
             if (p_State.ColorScaleAndTechnique != 0 || p_State.PackedFlags != 0 || p_State.Quality != c_ScatteringQuality ||
                 p_State.OutdoorLightMultisampleCount > 1 || p_State.TessellationShaderFragmentNameHash != 0 ||
@@ -899,9 +906,9 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
         }
 
         /// <summary>The source's render mode as Frostbite 2 numbers it, null where Frostbite 2 has no such mode.</summary>
-        private static ShaderRenderMode? TargetMode(SourceMode p_Mode)
+        private ShaderRenderMode? TargetMode(SourceMode p_Mode)
         {
-            var s_Mode = s_Types.InGame(p_Mode);
+            var s_Mode = m_Types.InGame(p_Mode);
             var s_Same = Enum.IsDefined(s_Mode.GetType(), s_Mode) && Enum.TryParse<ShaderRenderMode>(s_Mode.ToString(), out var s_Named) ? s_Named : ShaderRenderMode.ShaderRenderModeCount;
             return s_Same == ShaderRenderMode.ShaderRenderModeCount ? null : s_Same;
         }
@@ -951,7 +958,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter
         /// one quality given. A decal is one of a see-through decal shader or in the source's decal layout, which writes
         /// the normal and the colour alike.
         /// </summary>
-        private static BaseState? State(ShaderSolutionState p_State, uint p_Key, SurfaceShaderType p_Surface, uint p_Quality)
+        private BaseState? State(ShaderSolutionState p_State, uint p_Key, SurfaceShaderType p_Surface, uint p_Quality)
         {
             var s_Decal = p_Surface == SurfaceShaderType.SurfaceShaderType_TransparentDecal ||
                           p_State.GeometryDeclarationHash == DecalLayout.c_Source && p_State.OutdoorLightMultisampleCount <= 1;

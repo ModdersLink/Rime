@@ -41,17 +41,18 @@ public sealed class SessionManager
         if (!AssemblyUtils.LoadEngine(p_Options.Engine))
             throw new NotSupportedException($"The {p_Options.Engine} engine is not supported, or its support files are missing.");
 
-        var s_Types = p_Options.Bindings == null ? GameTypes.Default(p_Options.Engine)
-            : AssemblyUtils.TryLoadBindingAssembly(p_Options.Bindings, out var s_Game) ? GameTypes.In(s_Game)
-            : throw new FileNotFoundException($"The bindings 'RimeLib.Serialization.{p_Options.Bindings}' could not be loaded.");
+        if (p_Options.Bindings != null && !AssemblyUtils.TryLoadBindingAssembly(p_Options.Bindings, out _))
+            throw new FileNotFoundException($"The bindings 'RimeLib.Serialization.{p_Options.Bindings}' could not be loaded.");
 
         var s_Mounter = EngineInterfaceRegistry.Create<IEngineMounter>(p_Options.Engine);
+        if (p_Options.Bindings != null)
+            s_Mounter.SetGame(p_Options.Bindings);
 
         p_Progress?.Report(new SessionProgress("Reading the game's manifest"));
         await Task.Run(() => s_Mounter.Mount(p_Options.GamePath, false, p_Options.Engine), CancellationToken.None)
             .WaitAsync(p_Cancel).ConfigureAwait(false);
 
-        var s_Session = new GameSession(p_Options, s_Mounter, s_Types);
+        var s_Session = new GameSession(p_Options, s_Mounter, GameTypes.Mounted(s_Mounter)) { BuildWarning = s_Mounter.GetBuildWarning() };
         lock (m_Lock)
             m_Sessions.Add(s_Session);
 

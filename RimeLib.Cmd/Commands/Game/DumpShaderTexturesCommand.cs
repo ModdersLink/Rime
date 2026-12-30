@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using Newtonsoft.Json;
 using RimeLib;
+using RimeLib.Content.Mounting;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
 using RimeLib.Content.Frostbite;
@@ -49,7 +50,7 @@ namespace RimeLib.Cmd.Commands.Game
                 return false;
             }
 
-            var s_Paths = EngineInterfaceRegistry.Create<IShaderDatabaseBuilder>(s_Mounter.GetEngineType()).ReadShaders(s_Resource.FirstVariant, s_Mounter);
+            var s_Paths = s_Mounter.Create<IShaderDatabaseBuilder>().ReadShaders(s_Resource.FirstVariant, s_Mounter);
             var s_Shaders = new Dictionary<string, List<string>>();
 
             // register -> texture, per shader.

@@ -9,7 +9,10 @@ using RimeLib.Frostbite;
 
 namespace RimeLib.UI.ViewModels.Dialogs;
 
-/// <summary>Add Game: the install folder, its engine, optional bindings and a display name.</summary>
+/// <summary>A game to pick: its label, engine and bindings, if it has any.</summary>
+public sealed record GameChoice(string Label, EngineType Engine, string? Bindings);
+
+/// <summary>Add Game: the install folder, which game it is and a display name.</summary>
 public sealed partial class AddGameDialogViewModel : DialogViewModel
 {
     public AddGameDialogViewModel(IDialogService p_Dialogs, IReadOnlyList<RecentGame> p_RecentGames) : base(p_Dialogs)
@@ -22,8 +25,12 @@ public sealed partial class AddGameDialogViewModel : DialogViewModel
 
     public override string ConfirmText => "Add";
 
-    /// <summary>The engines with mounters. Picked by hand for now: automatic detection comes later.</summary>
-    public IReadOnlyList<EngineType> Engines { get; } = [EngineType.Frostbite2_0, EngineType.Frostbite2013_2, EngineType.Frostbite2014_4];
+    /// <summary>The games Rime has the types of, then the engines it mounts without any.</summary>
+    public IReadOnlyList<GameChoice> Games { get; } =
+    [
+        .. GameInfo.All.Select(p_Game => new GameChoice(p_Game.ToString(), p_Game.Engine, p_Game.Name)),
+        new GameChoice("Another Frostbite 2014.4 game", EngineType.Frostbite2014_4, null),
+    ];
 
     public IReadOnlyList<RecentGame> RecentGames { get; }
 
@@ -37,10 +44,7 @@ public sealed partial class AddGameDialogViewModel : DialogViewModel
     public partial string GamePath { get; set; } = "";
 
     [ObservableProperty]
-    public partial EngineType Engine { get; set; } = EngineType.Frostbite2_0;
-
-    [ObservableProperty]
-    public partial string Bindings { get; set; } = "";
+    public partial GameChoice? Game { get; set; }
 
     [ObservableProperty]
     public partial string Name { get; set; } = "";
@@ -51,8 +55,8 @@ public sealed partial class AddGameDialogViewModel : DialogViewModel
             return;
 
         GamePath = value.Path;
-        Engine = value.Engine;
-        Bindings = value.Bindings ?? "";
+        var s_Bindings = value.Bindings ?? (GameInfo.In(value.Path) is { } s_Installed && s_Installed.Engine == value.Engine ? s_Installed.Name : null);
+        Game = Games.FirstOrDefault(p_G => p_G.Engine == value.Engine && p_G.Bindings == s_Bindings);
         Name = value.Name;
     }
 
@@ -61,8 +65,12 @@ public sealed partial class AddGameDialogViewModel : DialogViewModel
         // Suggest the folder's name until a name is typed.
         if (string.IsNullOrWhiteSpace(Name) || Name == m_SuggestedName)
             Name = m_SuggestedName = Path.GetFileName(Path.TrimEndingDirectorySeparator(value.Trim()));
+        if (GameInfo.In(value.Trim()) is { } s_Installed)
+            Game = Games.First(p_G => p_G.Bindings == s_Installed.Name);
         Validate();
     }
+
+    partial void OnGameChanged(GameChoice? value) => Validate();
 
     partial void OnNameChanged(string value) => Validate();
 
@@ -79,6 +87,7 @@ public sealed partial class AddGameDialogViewModel : DialogViewModel
     {
         Problem = string.IsNullOrWhiteSpace(GamePath) ? "Choose the game's folder."
             : !Directory.Exists(GamePath.Trim()) ? "That folder doesn't exist."
+            : Game is null ? "Choose which game it is."
             : string.IsNullOrWhiteSpace(Name) ? "Enter a name."
             : null;
     }

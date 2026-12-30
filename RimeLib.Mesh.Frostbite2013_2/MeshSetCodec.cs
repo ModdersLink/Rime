@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Reflection;
 using System.IO;
 using System.Linq;
 using Rime.Serialization.Types;
@@ -22,24 +24,28 @@ namespace RimeLib.Mesh.Frostbite2013_2;
 /// bytes and the unused slots of its vertex declaration are not in the model; they come from the
 /// template's subset at the same place.
 /// </summary>
-public class MeshSetCodec : IMeshSetCodec
+public class MeshSetCodec : IMeshSetCodec, IGameInterface
 {
     /// <summary>A slot the writer points at what it places, if the slot is not null.</summary>
     private const ulong Placed = 1;
 
-    private static readonly IContainerTypeResolver s_Types = GameTypes.Default(EngineType.Frostbite2013_2);
+    private IContainerTypeResolver m_Types = GameTypes.Default(EngineType.Frostbite2013_2);
 
-    private static readonly Type s_Usage = s_Types.GetType(nameof(VertexElementUsage));
+    public void UseGame(Assembly p_Types) => m_Types = GameTypes.In(p_Types);
 
-    private static readonly HashSet<VertexUsage> s_Usages = Enum.GetValues<VertexUsage>()
-        .Where(p_Usage => EngineEnums.TryToEngine<VertexElementUsage>(s_Usage, p_Usage, out _))
-        .ToHashSet();
+    public Assembly UsedTypes => m_Types.GetType("DataContainer").Assembly;
+
+    private static readonly ConcurrentDictionary<Type, HashSet<VertexUsage>> s_Usages = new();
+
+    private Type Usage => m_Types.GetType(nameof(VertexElementUsage));
 
     public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2013_2];
 
     public int MaxLodCount => MeshSetLayout.MaxLodCount;
 
-    public IReadOnlyCollection<VertexUsage> Usages => s_Usages;
+    public IReadOnlyCollection<VertexUsage> Usages => s_Usages.GetOrAdd(Usage, p_Type => Enum.GetValues<VertexUsage>()
+        .Where(p_Usage => EngineEnums.TryToEngine<VertexElementUsage>(p_Type, p_Usage, out _))
+        .ToHashSet());
 
     public int PartMaskSize => MeshLayout.PartMaskSize;
 
@@ -113,7 +119,7 @@ public class MeshSetCodec : IMeshSetCodec
         return s_Set;
     }
 
-    private static MeshLodModel DecodeLod(MeshLayout p_Lod)
+    private MeshLodModel DecodeLod(MeshLayout p_Lod)
     {
         Check(p_Lod.CategorySubsetIndices.All(p_Indices => p_Indices.Get.Length == p_Indices.Count), "category subset indices without their array");
 
@@ -160,7 +166,7 @@ public class MeshSetCodec : IMeshSetCodec
         };
     }
 
-    private static MeshLayout EncodeLod(MeshLodModel p_Lod, MeshLayout? p_Template)
+    private MeshLayout EncodeLod(MeshLodModel p_Lod, MeshLayout? p_Template)
     {
         var s_Type = EngineEnums.ToEngine<MeshType>(p_Lod.Kind);
         var s_Count = p_Lod.Kind switch
@@ -206,7 +212,7 @@ public class MeshSetCodec : IMeshSetCodec
         };
     }
 
-    private static MeshSubsetModel DecodeSubset(MeshSubset p_Subset)
+    private MeshSubsetModel DecodeSubset(MeshSubset p_Subset)
     {
         return new MeshSubsetModel
         {
@@ -222,7 +228,7 @@ public class MeshSetCodec : IMeshSetCodec
             BoneCount = p_Subset.BoneCount,
             BoneIndices = p_Subset.BoneIndices.BaseAddress != 0 ? p_Subset.BoneIndices.Get : null,
             Elements = p_Subset.GeometryDeclarationDesc.Elements
-                .Select(p_E => new VertexElement(EngineEnums.ToModel<VertexUsage>(s_Types.InGame(p_E.Usage)), EngineEnums.ToModel<VertexFormat>(p_E.Format), p_E.Offset, p_E.StreamIndex))
+                .Select(p_E => new VertexElement(EngineEnums.ToModel<VertexUsage>(m_Types.InGame(p_E.Usage)), EngineEnums.ToModel<VertexFormat>(p_E.Format), p_E.Offset, p_E.StreamIndex))
                 .ToList(),
             Streams = p_Subset.GeometryDeclarationDesc.Streams
                 .Select(p_S => new VertexStream(p_S.Stride, EngineEnums.ToModel<VertexClassification>(p_S.Classification)))
@@ -231,7 +237,7 @@ public class MeshSetCodec : IMeshSetCodec
         };
     }
 
-    private static MeshSubset EncodeSubset(MeshSubsetModel p_Subset, MeshSubset? p_Template)
+    private MeshSubset EncodeSubset(MeshSubsetModel p_Subset, MeshSubset? p_Template)
     {
         Check(p_Subset.TexCoordRatios.Length == 6, $"{p_Subset.TexCoordRatios.Length} texture coordinate ratios");
         Check(p_Subset.BoneIndices == null || p_Subset.BoneIndices.Length == p_Subset.BoneCount, $"{p_Subset.BoneIndices?.Length} bone indices for {p_Subset.BoneCount} bones");
@@ -272,18 +278,18 @@ public class MeshSetCodec : IMeshSetCodec
         using var s_Reader = new RimeReader(new MemoryStream(p_Declaration, false));
         var s_Declaration = new GeometryDeclarationDesc(s_Reader);
         return (s_Declaration.Elements
-                .Select(p_E => new VertexElement(EngineEnums.ToModel<VertexUsage>(s_Types.InGame(p_E.Usage)), EngineEnums.ToModel<VertexFormat>(p_E.Format), p_E.Offset, p_E.StreamIndex))
+                .Select(p_E => new VertexElement(EngineEnums.ToModel<VertexUsage>(m_Types.InGame(p_E.Usage)), EngineEnums.ToModel<VertexFormat>(p_E.Format), p_E.Offset, p_E.StreamIndex))
                 .ToList(),
             s_Declaration.Streams
                 .Select(p_S => new VertexStream(p_S.Stride, EngineEnums.ToModel<VertexClassification>(p_S.Classification)))
                 .ToList());
     }
 
-    private static GeometryDeclarationDesc Declaration(MeshSubsetModel p_Subset) => new()
+    private GeometryDeclarationDesc Declaration(MeshSubsetModel p_Subset) => new()
     {
         Elements = p_Subset.Elements.Select(p_E => new GeometryDeclarationDesc.Element
         {
-            Usage = EngineEnums.ToEngine<VertexElementUsage>(s_Usage, p_E.Usage),
+            Usage = EngineEnums.ToEngine<VertexElementUsage>(Usage, p_E.Usage),
             Format = EngineEnums.ToEngine<VertexElementFormat>(p_E.Format),
             Offset = p_E.Offset,
             StreamIndex = p_E.StreamIndex,

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Linq;
 using System.Reflection;
+using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Utils;
@@ -31,6 +32,10 @@ public static class GameTypes
         ? throw new NotSupportedException($"There are no types for a game of {p_E}.")
         : AssemblyUtils.TryLoadBindingAssembly(s_Game, out var s_Assembly) ? In(s_Assembly)
         : throw new NotSupportedException($"RimeLib.Serialization.{s_Game}, the types of {p_E}'s default game, could not be loaded."));
+
+    /// <summary>The types of a mounted game, or of the engine's default game where it is not known.</summary>
+    public static IContainerTypeResolver Mounted(IEngineMounter p_Mounter) =>
+        p_Mounter.GetGameTypes() is { } s_Game ? In(s_Game) : Default(p_Mounter.GetEngineType());
 
     /// <summary>The types of the game a generated assembly is for.</summary>
     public static GeneratedTypeResolver In(Assembly p_Game) => s_Resolvers.GetOrAdd(p_Game, p_G => new GeneratedTypeResolver(p_G));

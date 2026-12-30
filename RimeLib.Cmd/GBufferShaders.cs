@@ -34,7 +34,7 @@ namespace RimeLib.Cmd
         {
             m_Source = ShaderDatabaseIndex.Get(p_Source);
             m_Target = ShaderDatabaseIndex.Get(p_Target);
-            Converter = EngineInterfaceRegistry.Create<IShaderDatabaseConverter>(p_Source.GetEngineType());
+            Converter = p_Source.Create<IShaderDatabaseConverter>();
             m_SourceLevel = p_SourceLevel?.ToLowerInvariant();
             m_KeptTranslates = new("translates", Converter.GetType());
             m_KeptPixels = new("shader-solutions", Converter.GetType());
@@ -131,6 +131,9 @@ namespace RimeLib.Cmd
             var s_Kept = m_KeptTranslates.Get(KeptResults.Inputs(p_Writer =>
             {
                 p_Writer.Write(c_TranslatesVersion);
+                p_Writer.Write(KeptResults.TypesOf(Converter));
+                p_Writer.Write(KeptResults.TypesOf(m_Source.Builder));
+                p_Writer.Write(KeptResults.TypesOf(m_Target.Builder));
                 p_Writer.Write(m_Source.Identity(s_Source));
                 p_Writer.Write(s_Source);
                 p_Writer.Write(s_Key.Item1);
@@ -168,6 +171,8 @@ namespace RimeLib.Cmd
         {
             using var s_Reader = new BinaryReader(new MemoryStream(m_KeptPixels.Get(KeptResults.Inputs(p_Writer =>
             {
+                p_Writer.Write(KeptResults.TypesOf(Converter));
+                p_Writer.Write(KeptResults.TypesOf(p_Index.Builder));
                 p_Writer.Write(p_Index.Identity(p_Database));
                 p_Writer.Write(p_Database);
                 p_Writer.Write(p_Key);

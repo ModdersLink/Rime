@@ -43,7 +43,7 @@ namespace RimeLib.Cmd
             m_Mounter = p_Mounter;
             m_Deriver = new RegistryDeriver(p_Mounter, p_Reader);
             var s_Engine = p_Mounter.GetEngineType();
-            m_Rules = EngineInterfaceRegistry.Create<IMaterialGridRules>(s_Engine);
+            m_Rules = p_Mounter.Create<IMaterialGridRules>();
             m_Havok = EngineInterfaceRegistry.IsSupported<IHavokMaterials>(s_Engine) ? EngineInterfaceRegistry.Create<IHavokMaterials>(s_Engine) : null;
             m_Terrain = EngineInterfaceRegistry.IsSupported<ITerrainHeightfield>(s_Engine) ? EngineInterfaceRegistry.Create<ITerrainHeightfield>(s_Engine) : null;
         }

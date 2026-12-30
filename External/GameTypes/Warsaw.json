@@ -1,5 +1,10 @@
 {
   "Name": "Warsaw",
+  "Title": "Battlefield 4",
+  "Executables": [
+    "bf4.exe",
+    "bf4_x86.exe"
+  ],
   "EngineType": 3,
   "GameVersion": "1.8.2.48785",
   "BuildDate": "2026-12-04",
