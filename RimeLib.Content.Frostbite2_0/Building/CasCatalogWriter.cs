@@ -21,6 +21,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
     {
         // Frostbite caps a single cas file at 1 GiB.
         private const long c_MaxCasSize = 1073741824;
+        private const int c_EntryHeaderSize = 32;
 
         private readonly uint m_StartIndex;
         private readonly List<MemoryStream> m_CasStreams = new();
@@ -47,7 +48,17 @@ namespace RimeLib.Content.Frostbite2_0.Building
             if (m_Entries.ContainsKey(s_Hash))
                 return s_Hash;
 
-            var s_Stream = FindStreamWithSpace(p_Data.Length, out var s_Index);
+            var s_Stream = FindStreamWithSpace(c_EntryHeaderSize + p_Data.LongLength, out var s_Index);
+
+            // The game takes an entry at offset zero for data in memory. With this header, which its own files have too, no
+            // entry starts there.
+            using (var s_Header = new RimeWriter(s_Stream, Endianness.LittleEndian, false))
+            {
+                s_Header.Write(0xF00FCEFAu);
+                s_Hash.Serialize(s_Header);
+                s_Header.Write((uint)p_Data.Length);
+                s_Header.Write(0u);
+            }
 
             m_Entries[s_Hash] = new CatalogEntry(m_Catalog)
             {
