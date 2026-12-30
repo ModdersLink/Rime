@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using RimeLib.Cmd.Commands.Base;
 using RimeLib.Content.Mounting;
+using RimeLib.Frostbite;
 
 namespace RimeLib.Cmd.Contexts
 {
@@ -62,6 +63,19 @@ namespace RimeLib.Cmd.Contexts
 
         /// <summary>The mounted game of this key and its id. It is mounted if it is not one of those last used.</summary>
         internal (IEngineMounter Mounter, int Id) Kept(string p_Key, Func<IEngineMounter> p_Mount) => Kept(m_Kept, c_KeptGames, p_Key, p_Mount);
+
+        /// <summary>The game of a mounter with the content of all its levels. It stays mounted. The mounter itself can have one level only.</summary>
+        internal IEngineMounter WholeGame(IEngineMounter p_Game)
+        {
+            var s_Engine = p_Game.GetEngineType();
+            var s_Path = p_Game.GetGamePath();
+            return Kept($"{s_Path}\n{s_Engine}", () =>
+            {
+                var s_Whole = EngineInterfaceRegistry.Create<IEngineMounter>(s_Engine);
+                s_Whole.Mount(s_Path, true, s_Engine).GetAwaiter().GetResult();
+                return s_Whole;
+            }).Mounter;
+        }
 
         /// <summary><see cref="Kept(string, Func{IEngineMounter})"/> for the games that <c>build_object</c> mounts. The two do not push each other out.</summary>
         internal (IEngineMounter Mounter, int Id) KeptForObjects(string p_Key, Func<IEngineMounter> p_Mount) =>

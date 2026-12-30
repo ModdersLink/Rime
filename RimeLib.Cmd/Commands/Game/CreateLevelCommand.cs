@@ -30,14 +30,7 @@ namespace RimeLib.Cmd.Commands.Game
             var s_Base = (BaseContext)p_Game.Parent!;
             var s_Engine = p_Game.GetMounter().GetEngineType();
 
-            // The content of a level comes from everywhere in the game, which stays mounted without the level.
-            var s_Path = p_Game.GetMounter().GetGamePath();
-            var s_Mounter = s_Base.Kept($"{s_Path}\n{s_Engine}", () =>
-            {
-                var s_Whole = EngineInterfaceRegistry.Create<IEngineMounter>(s_Engine);
-                s_Whole.Mount(s_Path, true, s_Engine).GetAwaiter().GetResult();
-                return s_Whole;
-            }).Mounter.Copy();
+            var s_Mounter = s_Base.WholeGame(p_Game.GetMounter()).Copy();
             var s_Id = s_Base.RegisterMounter(s_Mounter);
             var s_Folder = Directory.CreateTempSubdirectory("rime_level_");
 
