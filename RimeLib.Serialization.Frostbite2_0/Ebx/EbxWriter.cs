@@ -53,8 +53,8 @@ public class EbxWriter
         m_ArrayData = NewWriter();
 
         var s_Ranges = Ranges(p_Partition);
-        foreach (var s_Instance in s_Ranges.SelectMany(p_R => p_R.Instances))
-            m_InstanceIndices[s_Instance.InstanceId] = m_InstanceIndices.Count;
+        foreach (var (s_Id, _) in s_Ranges.SelectMany(p_R => p_R.Instances))
+            m_InstanceIndices[s_Id] = m_InstanceIndices.Count;
 
         // Types: depth-first from each instance type, the instance types sorted by name, a type's
         // base before it and the types its fields use after it. Type strings: the base's strings,
@@ -78,10 +78,10 @@ public class EbxWriter
             if (m_Format != EbxFormat.Frostbite2_0)
                 s_Payload.Align(s_Layout.Alignment);
 
-            foreach (var s_Instance in s_RangeInstances)
+            foreach (var (s_Id, s_Instance) in s_RangeInstances)
             {
                 if (s_Exported)
-                    ((DataContainerId.Guid)s_Instance.InstanceId).Id.Serialize(s_Payload);
+                    ((DataContainerId.Guid)s_Id).Id.Serialize(s_Payload);
 
                 var s_Buffer = NewWriter();
                 s_Buffer.WriteNullBytes(s_Layout.Size);
@@ -190,18 +190,21 @@ public class EbxWriter
         p_Writer.Write(s_Payload);
     }
 
-    /// <summary>The instances in the order the format has them, as runs of one type.</summary>
-    private List<(string TypeKey, bool Exported, List<DataContainerBase> Instances)> Ranges(DatabasePartition p_Partition)
+    /// <summary>
+    /// The instances in the order the format has them, as runs of one type. Their ids are those the partition has them
+    /// under: an instance made by a program may not carry its own.
+    /// </summary>
+    private List<(string TypeKey, bool Exported, List<(DataContainerId Id, DataContainerBase Instance)> Instances)> Ranges(DatabasePartition p_Partition)
     {
-        var s_All = p_Partition.InstanceMap.Values.Where(p_I => p_I != null);
+        var s_All = p_Partition.InstanceMap.Where(p_I => p_I.Value != null).Select(p_I => (Id: p_I.Key, Instance: p_I.Value));
 
         if (m_Format == EbxFormat.Frostbite2_0)
         {
             // One range per type, the types sorted by name, each in partition order.
-            return s_All.Select(p_I => p_I.InstanceId is DataContainerId.Guid
+            return s_All.Select(p_I => p_I.Id is DataContainerId.Guid
                     ? p_I
-                    : throw new InvalidOperationException($"Frostbite 2 partitions hold instances with GUID ids, not {p_I.InstanceId}."))
-                .GroupBy(p_I => p_I.GetType().Name)
+                    : throw new InvalidOperationException($"Frostbite 2 partitions hold instances with GUID ids, not {p_I.Id}."))
+                .GroupBy(p_I => p_I.Instance.GetType().Name)
                 .OrderBy(p_Group => p_Group.Key, StringComparer.Ordinal)
                 .Select(p_Group => (p_Group.Key, true, p_Group.ToList()))
                 .ToList();
@@ -209,15 +212,15 @@ public class EbxWriter
 
         // The primary first, then those with a GUID (exported), then the others, each group in partition order.
         var s_Primary = p_Partition.PrimaryInstance;
-        var s_Ranges = new List<(string TypeKey, bool Exported, List<DataContainerBase> Instances)>();
-        foreach (var s_Instance in s_All.OrderBy(p_I => ReferenceEquals(p_I, s_Primary) ? 0 : p_I.InstanceId is DataContainerId.Guid ? 1 : 2))
+        var s_Ranges = new List<(string TypeKey, bool Exported, List<(DataContainerId Id, DataContainerBase Instance)> Instances)>();
+        foreach (var s_Instance in s_All.OrderBy(p_I => ReferenceEquals(p_I.Instance, s_Primary) ? 0 : p_I.Id is DataContainerId.Guid ? 1 : 2))
         {
-            var s_Key = s_Instance.GetType().Name;
-            var s_Exported = s_Instance.InstanceId is DataContainerId.Guid;
+            var s_Key = s_Instance.Instance.GetType().Name;
+            var s_Exported = s_Instance.Id is DataContainerId.Guid;
             if (s_Ranges.Count > 0 && s_Ranges[^1].TypeKey == s_Key && s_Ranges[^1].Exported == s_Exported)
                 s_Ranges[^1].Instances.Add(s_Instance);
             else
-                s_Ranges.Add((s_Key, s_Exported, new List<DataContainerBase> { s_Instance }));
+                s_Ranges.Add((s_Key, s_Exported, [s_Instance]));
         }
 
         return s_Ranges;

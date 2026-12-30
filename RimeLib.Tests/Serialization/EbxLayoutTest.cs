@@ -31,15 +31,39 @@ public class EbxLayoutTest
         [ContainerField(16)] public int Third { get; set; }
     }
 
+    /// <summary>A type whose class tells its layout, as the generated ones do.</summary>
+    [ContainerType(4, 24, c_ClassFlags)]
+    public class ClassLayoutTestData : DataContainerBase
+    {
+        [ContainerField(8, p_Flags: c_IntFlags)] public int First { get; set; }
+        [ContainerField(12, p_Flags: c_IntFlags)] public int Second { get; set; }
+        [ContainerField(16, p_Flags: c_IntFlags)] public int Third { get; set; }
+    }
+
+    [ContainerType(4, 24, c_ClassFlags)]
+    public class ReferenceTestData : DataContainerBase
+    {
+        [ContainerField(8, p_Flags: c_IntFlags)] public int Number { get; set; }
+        [ContainerField(16, p_Flags: c_ClassFlags)] public CtrRef<DataContainerBase> Other { get; set; } = new();
+    }
+
     private sealed class Resolver : IContainerTypeResolver
     {
-        public Type? FindType(string p_Name) => p_Name == nameof(LayoutTestData) ? typeof(LayoutTestData) : null;
+        public Type? FindType(string p_Name) => p_Name switch
+        {
+            nameof(LayoutTestData) => typeof(LayoutTestData),
+            nameof(ClassLayoutTestData) => typeof(ClassLayoutTestData),
+            nameof(ReferenceTestData) => typeof(ReferenceTestData),
+            _ => null
+        };
     }
 
     /// <summary>A partition with one instance whose type has these fields, 4 bytes each, valued 1, 2, 3…</summary>
-    private static byte[] Partition(params string[] p_Fields)
+    private static byte[] Partition(params string[] p_Fields) => PartitionOf(nameof(LayoutTestData), p_Fields);
+
+    private static byte[] PartitionOf(string p_Type, params string[] p_Fields)
     {
-        var s_Strings = Encoding.ASCII.GetBytes(string.Concat(new[] { nameof(LayoutTestData) }.Concat(p_Fields).Select(p_Name => p_Name + "\0")));
+        var s_Strings = Encoding.ASCII.GetBytes(string.Concat(new[] { p_Type }.Concat(p_Fields).Select(p_Name => p_Name + "\0")));
         Array.Resize(ref s_Strings, (s_Strings.Length + 15) / 16 * 16);
         var s_Size = (ushort)((8 + p_Fields.Length * 4 + 7) / 8 * 8);
 
@@ -57,7 +81,7 @@ public class EbxLayoutTest
             s_Writer.Write(0);
         }
 
-        s_Writer.Write(Frostbite.Utils.HashQuick(nameof(LayoutTestData)));
+        s_Writer.Write(Frostbite.Utils.HashQuick(p_Type));
         s_Writer.Write(0u);
         s_Writer.Write((byte)p_Fields.Length);
         s_Writer.Write((byte)8);
@@ -98,8 +122,9 @@ public class EbxLayoutTest
         return s_Stream.ToArray();
     }
 
-    private static DatabasePartitionBase Read(byte[] p_Data) =>
-        new PartitionConverter().FromPartitionObject("layout/test", new ChangeEntryTest.BytesVariant(p_Data), new Resolver());
+    private static DatabasePartitionBase Read(byte[] p_Data, EbxFormat p_Format = EbxFormat.Frostbite2013_2) =>
+        (p_Format == EbxFormat.Frostbite2_0 ? new RimeLib.Serialization.Frostbite2_0.PartitionConverter() : new PartitionConverter())
+            .FromPartitionObject("layout/test", new ChangeEntryTest.BytesVariant(p_Data), new Resolver());
 
     private static byte[] Write(DatabasePartitionBase p_Partition)
     {
@@ -145,6 +170,46 @@ public class EbxLayoutTest
         Assert.Equal(s_Old, Write(s_OldRead));
         Assert.Equal(s_New, Write(s_NewRead));
         Assert.Equal(3, ((LayoutTestData)Read(Write(s_NewRead)).PrimaryInstance).Third);
+    }
+
+    [Fact]
+    public void MadePartitions_HaveTheLayoutOfTheirClass_WhateverWasReadBefore()
+    {
+        var s_Id = new GUID(new Guid("20000000-0000-0000-0000-000000000000"));
+        var s_Made = new DatabasePartition { PartitionGuid = new GUID(new Guid("10000000-0000-0000-0000-000000000000")), PrimaryInstanceGuid = s_Id };
+        s_Made.InstanceMap.Add(new DataContainerId.Guid(s_Id), new ClassLayoutTestData { First = 1, Second = 2, Third = 3 });
+
+        var s_Before = Write(s_Made);
+        var s_Old = PartitionOf(nameof(ClassLayoutTestData), "First");
+        var s_OldRead = Read(s_Old);
+
+        Assert.Equal(s_Before, Write(s_Made));
+        Assert.Equal(3, ((ClassLayoutTestData)Read(s_Before).PrimaryInstance).Third);
+        Assert.Equal(s_Old, Write(s_OldRead));
+    }
+
+    [Theory]
+    [InlineData(EbxFormat.Frostbite2_0)]
+    [InlineData(EbxFormat.Frostbite2013_2)]
+    public void InstancesWithoutTheirOwnId_AreWrittenUnderThePartitionsId(EbxFormat p_Format)
+    {
+        var s_Partition = new GUID(new Guid("10000000-0000-0000-0000-000000000000"));
+        var s_Ids = new[] { "20000000-0000-0000-0000-000000000000", "30000000-0000-0000-0000-000000000000" }
+            .Select(p_Id => new DataContainerId.Guid(new GUID(new Guid(p_Id)))).ToArray();
+
+        var s_Made = new DatabasePartition { PartitionGuid = s_Partition, PrimaryInstanceGuid = s_Ids[0].Id };
+        s_Made.InstanceMap.Add(s_Ids[0], new ReferenceTestData { Number = 1, Other = new CtrRef<DataContainerBase>(s_Partition, s_Ids[1]) });
+        s_Made.InstanceMap.Add(s_Ids[1], new ReferenceTestData { Number = 2 });
+
+        var s_Stream = new MemoryStream();
+        using var s_Writer = new RimeWriter(s_Stream);
+        new EbxWriter(p_Format).Write(s_Writer, s_Made);
+        s_Writer.Flush();
+        var s_Read = Read(s_Stream.ToArray(), p_Format);
+
+        Assert.Equal(s_Ids, s_Read.Instances.Select(p_I => p_I.InstanceId));
+        Assert.Equal([1, 2], s_Read.Instances.Select(p_I => ((ReferenceTestData)p_I).Number));
+        Assert.Equal(s_Ids[1], ((ReferenceTestData)s_Read.PrimaryInstance).Other.InstanceId);
     }
 
     [Theory]
