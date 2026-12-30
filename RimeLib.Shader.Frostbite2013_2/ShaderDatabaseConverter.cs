@@ -283,6 +283,13 @@ public class ShaderDatabaseConverter : GameCode, IShaderDatabaseConverter
                 .ToDictionary(p_G => p_G.Key, p_G => p_G.First().Desc.Serialize(out byte[]? s_Bytes) ? s_Bytes : []));
     }
 
+    /// <summary>
+    /// A kind of surface by its name in the game the shaders are of, as games of the engine number them differently.
+    /// One Frostbite 2 has no name for, Hardline's opaque waters, is an opaque one.
+    /// </summary>
+    internal static SurfaceShaderType TargetKind(IContainerTypeResolver p_Types, SurfaceShaderType p_Source) =>
+        Enum.TryParse<SurfaceShaderType>(p_Types.InGame(p_Source).ToString(), out var s_Kind) && Enum.IsDefined(s_Kind) ? s_Kind : SurfaceShaderType.SurfaceShaderType_Opaque;
+
     /// <summary>Writes converted shaders of one source render path into a Frostbite 2 database.</summary>
     private sealed class Writer
     {
@@ -493,7 +500,7 @@ public class ShaderDatabaseConverter : GameCode, IShaderDatabaseConverter
             {
                 if (s_Solution.VertexPermutation != null && s_Solution.PixelPermutation != null && s_Solution.GeometryPermutation == null && s_Solution.HullPermutation == null &&
                     ((ShaderSolutionState)s_Solution.State).Instancing != SourceInstancing.ShaderInstancingMethod_WorldTransform4x3FloatInstanceData4x2Half &&
-                    State((ShaderSolutionState)s_Solution.State, s_Key, s_Solution.SurfaceType, 0) is { Mode: ShaderRenderMode.ShaderRenderMode_DeferredShadingEmissive } s_State)
+                    State((ShaderSolutionState)s_Solution.State, s_Key, Kind(s_Solution.SurfaceType), 0) is { Mode: ShaderRenderMode.ShaderRenderMode_DeferredShadingEmissive } s_State)
                     s_Glowing.Add((s_Solution, s_State));
             }
 
@@ -689,7 +696,7 @@ public class ShaderDatabaseConverter : GameCode, IShaderDatabaseConverter
             foreach (var s_Solution in p_Info.Solutions.Cast<ShaderSolution>())
             {
                 if (s_Solution.VertexPermutation == null || s_Solution.PixelPermutation == null || s_Solution.GeometryPermutation != null ||
-                    s_Solution.HullPermutation != null || State((ShaderSolutionState)s_Solution.State, s_Key, s_Solution.SurfaceType, s_Quality) is not { } s_State)
+                    s_Solution.HullPermutation != null || State((ShaderSolutionState)s_Solution.State, s_Key, Kind(s_Solution.SurfaceType), s_Quality) is not { } s_State)
                     continue;
 
                 var s_Bytecode = s_Solution.VertexPermutation.ShaderBytecode;
@@ -729,7 +736,7 @@ public class ShaderDatabaseConverter : GameCode, IShaderDatabaseConverter
                     StateHash = s_State.Hash,
                     // Frostbite 2 has the first two flags, and an alpha reference only for what it tests.
                     Flags = (byte)(s_Solution.Flags & 3),
-                    SurfaceType = Surface(s_Solution.SurfaceType, s_State),
+                    SurfaceType = Surface(Kind(s_Solution.SurfaceType), s_State),
                     BlendMode = s_Solution.BlendMode,
                     AlphaRef = 0,
                     VertexPermutationIndex = s_Vertex,
@@ -748,7 +755,7 @@ public class ShaderDatabaseConverter : GameCode, IShaderDatabaseConverter
             m_Into.ShaderInfos.Add(new BaseInfo
             {
                 Key = s_Key,
-                SurfaceShaderType = Surface(p_Info.SurfaceShaderType, m_Into.Solutions[s_Solutions[0]].State),
+                SurfaceShaderType = Surface(Kind(p_Info.SurfaceShaderType), m_Into.Solutions[s_Solutions[0]].State),
                 Flags = (byte)(p_Info.Flags & 0x17),
                 BoolParameterCount = p_Info.BoolParameterCount,
                 BoolParameterDefaultMask = p_Info.BoolParameterDefaultMask,
@@ -829,7 +836,7 @@ public class ShaderDatabaseConverter : GameCode, IShaderDatabaseConverter
                         {
                             StateHash = s_Own.Hash,
                             Flags = (byte)(s_Solution.Flags & 3),
-                            SurfaceType = s_Solution.SurfaceType,
+                            SurfaceType = Kind(s_Solution.SurfaceType),
                             BlendMode = s_Solution.BlendMode,
                             AlphaRef = 0,
                             VertexPermutationIndex = s_Vertex,
@@ -853,7 +860,7 @@ public class ShaderDatabaseConverter : GameCode, IShaderDatabaseConverter
             m_Into.ShaderInfos.Add(new BaseInfo
             {
                 Key = s_Key,
-                SurfaceShaderType = p_Info.SurfaceShaderType,
+                SurfaceShaderType = Kind(p_Info.SurfaceShaderType),
                 Flags = (byte)(p_Info.Flags & 0x17 & ~c_Glows),
                 BoolParameterCount = p_Info.BoolParameterCount,
                 BoolParameterDefaultMask = p_Info.BoolParameterDefaultMask,
@@ -979,6 +986,8 @@ public class ShaderDatabaseConverter : GameCode, IShaderDatabaseConverter
             };
         }
 
+        private SurfaceShaderType Kind(SurfaceShaderType p_Source) => TargetKind(m_Types, p_Source);
+
         /// <summary>The kind of surface a solution draws: Frostbite 2 has no decals but see-through ones.</summary>
         private static SurfaceShaderType Surface(SurfaceShaderType p_Surface, BaseState p_State) =>
             p_State.GeometryDeclarationHash == DecalLayout.Target.Hash ? SurfaceShaderType.SurfaceShaderType_TransparentDecal : p_Surface;
@@ -1065,7 +1074,7 @@ public class ShaderDatabaseConverter : GameCode, IShaderDatabaseConverter
                 s_Pixel.Guid = new RimeLib.Frostbite.Core.GUID(new Guid(System.Security.Cryptography.MD5.HashData(s_Off)));
             }
 
-            if (Surface(p_Solution.SurfaceType, p_State) != p_Solution.SurfaceType)
+            if (Surface(Kind(p_Solution.SurfaceType), p_State) != Kind(p_Solution.SurfaceType))
             {
                 if (DecalPixelShader.Cover(s_Pixel.ShaderBytecode, out var s_Failure) is not { } s_Covered)
                 {
