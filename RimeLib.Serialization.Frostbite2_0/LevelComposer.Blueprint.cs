@@ -261,7 +261,7 @@ public partial class LevelComposer
                     }
 
                     s_Own.AddRange(s_Links.Where(p_L => s_Mode.Contains(p_L.Field) && !p_Bases.Exists(p_B => p_B.Source == p_L.Setup) && !p_Flags.Exists(p_F => p_F.Source == p_L.Setup)).Select(p_L => (p_Mode, p_L.Field)).Distinct());
-                    s_Places.Add(new VehiclePlace($"{s_Key}/{s_Team}", s_Vehicle, s_Team, (ILinearTransform)Field(s_Object, "BlueprintTransform")!, s_Own));
+                    s_Places.Add(new VehiclePlace($"{s_Key}/{s_Team}", s_Vehicle, s_Team, Placement(s_Object), s_Own));
                 }
             }
             return s_Places;

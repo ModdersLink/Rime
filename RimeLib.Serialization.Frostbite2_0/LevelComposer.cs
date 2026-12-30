@@ -387,7 +387,7 @@ public partial class LevelComposer : GameCode, ILevelComposer
     /// <summary>A setup a source mode places on the map, a flag or a base, with the objects it links by field.</summary>
     private sealed record Placed(DataContainerBase Setup, Dictionary<int, List<CtrRefBase>> Links, string Blueprint)
     {
-        public ILinearTransform Frame => (ILinearTransform)Field(Setup, "BlueprintTransform")!;
+        public ILinearTransform Frame => Placement(Setup);
     }
 
     /// <summary>The setups a source mode's sub-world links from; what they link through its interface is the outer sub-world's.</summary>
@@ -682,6 +682,14 @@ public partial class LevelComposer : GameCode, ILevelComposer
                 s_Frames[(int)Field(s_Connection, "SourceFieldId")!] = s_Transform;
         }
         return s_Frames;
+    }
+
+    /// <summary>Where an object is, as a value an object of any game takes.</summary>
+    internal static LinearTransform Placement(DataContainerBase p_Object)
+    {
+        var s_Transform = (ILinearTransform)Field(p_Object, "BlueprintTransform")!;
+        static Vec3 Vector(IVec3 p_V) => new() { x = p_V.x, y = p_V.y, z = p_V.z };
+        return new LinearTransform { right = Vector(s_Transform.right), up = Vector(s_Transform.up), forward = Vector(s_Transform.forward), trans = Vector(s_Transform.trans) };
     }
 
     public static LinearTransform Identity() => new() { right = new Vec3 { x = 1 }, up = new Vec3 { y = 1 }, forward = new Vec3 { z = 1 }, trans = new Vec3() };

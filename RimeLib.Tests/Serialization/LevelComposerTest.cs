@@ -58,6 +58,21 @@ public class LevelComposerTest
         Assert.Equal(p_Expected, LevelComposer.Choose(s_Ours, [(p_Name, p_Kind)], p_Team)?.Name);
     }
 
+    /// <summary>A setup of the source game says where the target's own goes, whose class does not take the source's values.</summary>
+    [Fact]
+    public void PlacesASetupWhereAnotherGameHasIt()
+    {
+        var s_Theirs = new Rime.Serialization.Warsaw.ReferenceObjectData();
+        s_Theirs.BlueprintTransform.right.x = -1;
+        s_Theirs.BlueprintTransform.trans = new Rime.Serialization.Warsaw.Vec3 { x = 1, y = 2, z = 3 };
+        IReferenceObjectData s_Ours = new Rime.Serialization.Venice.ReferenceObjectData();
+        s_Ours.BlueprintTransform = LevelComposer.Placement(s_Theirs);
+        s_Ours.BlueprintTransform.trans.y += 5;
+
+        Assert.Equal((-1, 1, 7, 3), (s_Ours.BlueprintTransform.right.x, s_Ours.BlueprintTransform.trans.x, s_Ours.BlueprintTransform.trans.y, s_Ours.BlueprintTransform.trans.z));
+        Assert.Equal(2, s_Theirs.BlueprintTransform.trans.y);
+    }
+
     private static DatabasePartitionBase Partition(string p_Name)
     {
         var s_Id = new GUID(System.Guid.NewGuid());
