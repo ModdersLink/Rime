@@ -28,6 +28,9 @@ namespace RimeLib.Cmd
         /// <summary>Fields of sounds the target has none of, so what they refer to is not missed.</summary>
         private static readonly HashSet<string> s_Unused = ["ReferencedData", "Policy"];
 
+        /// <summary>The field that limits how many sounds of a kind play at once: most have none.</summary>
+        private const string c_Scope = "Scope";
+
         private readonly IEngineMounter m_Mounter;
         private readonly IReadOnlyDictionary<(GUID Partition, GUID Instance), (GUID Partition, GUID Instance)> m_Equivalents;
         private readonly Dictionary<GUID, byte[]> m_Data = new();
@@ -175,7 +178,7 @@ namespace RimeLib.Cmd
 
         /// <summary>What a sound refers to in other partitions and cannot do without.</summary>
         private static IEnumerable<CtrRefBase> Needed(DatabasePartitionBase p_Sound) => p_Sound.Instances
-            .SelectMany(p_I => p_I.GetType().GetProperties().Where(p_P => !s_Unused.Contains(p_P.Name) && p_P.GetIndexParameters().Length == 0)
+            .SelectMany(p_I => p_I.GetType().GetProperties().Where(p_P => !s_Unused.Contains(p_P.Name) && p_P.Name != c_Scope && p_P.GetIndexParameters().Length == 0)
                 .SelectMany(p_P => PartitionConversion.ReferencesIn(p_P.GetValue(p_I))))
             .Where(p_R => !p_R.IsNull() && p_R.PartitionGuid != p_Sound.PartitionGuid);
 
