@@ -421,10 +421,10 @@ public class EbxWriter
                 p_Writer.Write(Convert.ToUInt16(p_Value));
                 break;
             case FieldType.Int32:
-                p_Writer.Write(Convert.ToInt32(p_Value));
+                p_Writer.Write(p_Value is uint s_Unsigned ? unchecked((int)s_Unsigned) : Convert.ToInt32(p_Value));
                 break;
             case FieldType.UInt32:
-                p_Writer.Write(Convert.ToUInt32(p_Value));
+                p_Writer.Write(p_Value is int s_Signed ? unchecked((uint)s_Signed) : Convert.ToUInt32(p_Value));
                 break;
             case FieldType.Int64:
                 p_Writer.Write(Convert.ToInt64(p_Value));

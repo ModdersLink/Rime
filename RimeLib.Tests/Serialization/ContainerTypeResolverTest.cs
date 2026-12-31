@@ -56,13 +56,16 @@ public class ContainerTypeResolverTest
         Assert.IsType<RimeLib.Serialization.Frostbite2_0.Ebx.EbxTypesGenerator>(EngineInterfaceRegistry.Create<RimeLib.Serialization.Generation.IEbxTypesGenerator>(EngineType.Frostbite2013_2));
         Assert.IsType<RimeLib.Serialization.Frostbite2013_2.PartitionConverter>(EngineInterfaceRegistry.Create<IPartitionConverter>(EngineType.Frostbite2013_2));
         Assert.IsType<RimeLib.Serialization.Frostbite2013_2.PartitionConverter>(EngineInterfaceRegistry.Create<IPartitionConverter>(EngineType.Frostbite2014_1));
+        Assert.IsType<RimeLib.Serialization.Frostbite2013_2.PartitionConverter>(EngineInterfaceRegistry.Create<IPartitionConverter>(EngineType.Frostbite2014_4));
         Assert.IsType<RimeLib.Serialization.Frostbite2013_2.PartitionGenerator>(EngineInterfaceRegistry.Create<IPartitionGenerator>(EngineType.Frostbite2014_1));
+        Assert.IsType<RimeLib.Serialization.Frostbite2013_2.PartitionGenerator>(EngineInterfaceRegistry.Create<IPartitionGenerator>(EngineType.Frostbite2014_4));
     }
 
     [Fact]
     public void Content_LoadsForSupportedEnginesOnly()
     {
         Assert.True(RimeLib.Utils.AssemblyUtils.LoadSupportAssembly(AssemblyType.Content, EngineType.Frostbite2014_1));
+        Assert.True(RimeLib.Utils.AssemblyUtils.LoadSupportAssembly(AssemblyType.Content, EngineType.Frostbite2014_4));
         Assert.False(RimeLib.Utils.AssemblyUtils.LoadSupportAssembly(AssemblyType.Content, EngineType.Frostbite2021_1));
     }
 }

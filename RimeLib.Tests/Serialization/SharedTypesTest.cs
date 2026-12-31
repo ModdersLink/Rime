@@ -21,7 +21,7 @@ public class SharedTypesTest
     };
 
     /// <summary>With the games whose resources the engine code does not read.</summary>
-    public static TheoryData<string> AllGames => new() { "Venice", "NFS12", "CNC", "AO4", "Warsaw", "Havana", "DAI" };
+    public static TheoryData<string> AllGames => new() { "Venice", "NFS12", "CNC", "AO4", "Warsaw", "Havana", "DAI", "Tunguska" };
 
     private static Assembly Game(string p_Name) => Assembly.Load($"RimeLib.Serialization.{p_Name}");
 

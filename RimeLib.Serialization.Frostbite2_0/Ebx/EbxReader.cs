@@ -226,6 +226,17 @@ public class EbxReader : IDisposable
         return s_Struct;
     }
 
+    /// <summary>
+    /// A number written by an older type layout, read into a field that has a sign now or no longer has one (BF1's
+    /// operation9_russiancivilwar): the same bits. Any other value is returned as it is.
+    /// </summary>
+    private static object? WithSignOf(object? p_Value, Type p_PropertyType) => p_Value switch
+    {
+        uint s_Value when p_PropertyType == typeof(int) => unchecked((int)s_Value),
+        int s_Value when p_PropertyType == typeof(uint) => unchecked((uint)s_Value),
+        _ => p_Value,
+    };
+
     private void ReadFields(long p_Start, TypeDescriptor p_Type, object p_Object)
     {
         for (var i = p_Type.LayoutDescriptor; i < p_Type.LayoutDescriptor + p_Type.FieldCount; ++i)
@@ -263,7 +274,8 @@ public class EbxReader : IDisposable
                     s_Property.SetValue(p_Object, GetEnumForValue(m_Reader.ReadInt32(), m_TypeDescriptors[s_Field.FieldType], s_Property.PropertyType, false));
                     break;
                 default:
-                    s_Property.SetValue(p_Object, PlatformScalableFromScalar(ParseSimpleType(m_Reader, s_Field.Flags.Type, p_Object, s_Property.Name), s_Property.PropertyType));
+                    var s_Value = ParseSimpleType(m_Reader, s_Field.Flags.Type, p_Object, s_Property.Name);
+                    s_Property.SetValue(p_Object, WithSignOf(PlatformScalableFromScalar(s_Value, s_Property.PropertyType), s_Property.PropertyType));
                     break;
             }
         }
