@@ -73,9 +73,31 @@ public class RiffPartitionTest
         [ContainerField(24)] public uint Number { get; set; }
     }
 
+    /// <summary>The game has something of its own in front of the first field.</summary>
+    [ContainerType(8, 40), ContainerId("90000000-0000-0000-0000-000000000000")]
+    public class RiffGapBase : RiffTestBase
+    {
+        [ContainerField(32)] public uint Number { get; set; }
+    }
+
+    [ContainerType(8, 48), ContainerId("a0000000-0000-0000-0000-000000000000")]
+    public class RiffGapData : RiffGapBase
+    {
+        [ContainerField(40)] public uint Last { get; set; }
+    }
+
+    /// <summary>The same as files have it.</summary>
+    [ContainerType(8, 40), ContainerId("a0000000-0000-0000-0000-000000000000")]
+    public class RiffGapFile : RiffTestBase
+    {
+        [ContainerField(24)] public uint Number { get; set; }
+        [ContainerField(28)] public uint Other { get; set; }
+        [ContainerField(32)] public uint Last { get; set; }
+    }
+
     private sealed class Resolver : IContainerTypeResolver
     {
-        private static readonly Type[] s_Types = [typeof(RiffTestData), typeof(RiffWrittenData), typeof(RiffWrittenPart), typeof(RiffStrayData)];
+        private static readonly Type[] s_Types = [typeof(RiffTestData), typeof(RiffWrittenData), typeof(RiffWrittenPart), typeof(RiffStrayData), typeof(RiffGapData)];
 
         public Type? FindType(string p_Name) => s_Types.FirstOrDefault(p_Type => p_Type.Name == p_Name);
         public Type? FindType(GUID p_TypeGuid) => s_Types.FirstOrDefault(p_Type => GuidOf(p_Type).Equals(p_TypeGuid));
@@ -259,6 +281,24 @@ public class RiffPartitionTest
         var s_Read = Read(s_File);
         Assert.True(s_Read.IsIncomplete);
         Assert.Throws<NotSupportedException>(() => Written(s_Read));
+    }
+
+    [Theory]
+    [InlineData(0u, false)]
+    [InlineData(9u, true)] // No field is there, wherever the fields are
+    public void FieldsAreRead_WhereTheFileLacksWhatTheGameKeepsInFrontOfThem(uint p_Other, bool p_IsIncomplete)
+    {
+        GameKnowledge.Of(typeof(RiffGapFile).Assembly).AddSignature(GuidOf(typeof(RiffGapFile)), 4);
+
+        var s_Read = Read(Written(PartitionOf(new RiffGapFile { Number = 7, Other = p_Other, Last = 8 })));
+        Assert.Equal(p_IsIncomplete, s_Read.IsIncomplete);
+        Assert.Throws<NotSupportedException>(() => Written(s_Read));
+
+        if (!p_IsIncomplete)
+        {
+            var s_Data = Assert.IsType<RiffGapData>(s_Read.PrimaryInstance);
+            Assert.Equal((7u, 8u), (s_Data.Number, s_Data.Last));
+        }
     }
 
     [Fact]
