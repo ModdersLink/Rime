@@ -26,6 +26,9 @@ public class InstalledGameTest
     [InlineData("NeedForSpeedPayback.exe", "Hashtag")]
     [InlineData("starwarsbattlefrontii.exe", "Walrus")]
     [InlineData("starwarssquadrons.exe", "Incom")]
+    [InlineData("bfv.exe", "Casablanca")]
+    [InlineData("PVZBattleforNeighborville.exe", "PVZGW3")]
+    [InlineData("NeedForSpeedHeat.exe", "Roboto")]
     public void In_KnowsAGameByItsExecutable(string p_Executable, string? p_Game)
     {
         var s_Folder = Directory.CreateTempSubdirectory("rime-game");

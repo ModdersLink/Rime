@@ -95,6 +95,12 @@ namespace RimeLib.IO
                     return new MemoryStream(LZ4.LZ4Codec.Decode(s_Stream.ReadBytes((int)p_Segment.Header.PackedSize),0, (int) p_Segment.Header.PackedSize, (int) p_Segment.Header.UnpackedSize));
                 case CodecMethod.Zstd:
                     return new MemoryStream(DecompressZstandard(s_Stream.ReadBytes((int)p_Segment.Header.PackedSize), (int)p_Segment.Header.UnpackedSize), false);
+                case CodecMethod.Oodle_Kraken:
+                case CodecMethod.Oodle_Mermaid:
+                case CodecMethod.Oodle_Selkie:
+                case CodecMethod.Oodle_Hydra:
+                case CodecMethod.Oodle_Leviathan:
+                    return new MemoryStream(OodleCodec.Decompress(s_Stream.ReadBytes((int)p_Segment.Header.PackedSize), (int)p_Segment.Header.UnpackedSize), false);
             }
 
             throw new Exception($"Method {p_Segment.Header.Method} not implimented!");

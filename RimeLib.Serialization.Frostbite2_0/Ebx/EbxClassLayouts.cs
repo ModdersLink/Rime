@@ -5,6 +5,7 @@ using System.Linq;
 using System.Reflection;
 using RimeLib.Frostbite.Core;
 using RimeLib.Serialization.Attributes;
+using RimeLib.Serialization.Shared;
 
 namespace RimeLib.Serialization.Frostbite2_0.Ebx;
 
@@ -18,6 +19,7 @@ public sealed class EbxClassLayouts(Assembly p_Game, EbxFormat p_Format)
     private const ushort c_ReferenceFlags = 1 | (int)TypeCategory.Class << 2 | (int)FieldType.Class << 4;
     private const ushort c_Homogeneous = 0x1000;
     private const ushort c_LayoutImmutable = 0x4000;
+    private const ushort c_VectorFlags = c_Homogeneous | c_LayoutImmutable;
     private const ushort c_Blittable = 0x8000;
 
     private readonly ushort m_EnumFlags = (ushort)(1 | (int)TypeCategory.ValueType << 2 | (int)FieldType.Enum << 4 |
@@ -42,17 +44,28 @@ public sealed class EbxClassLayouts(Assembly p_Game, EbxFormat p_Format)
         return true;
     }
 
-    private static uint Hash(MemberInfo p_Member, string p_Name) =>
+    /// <summary>
+    /// The flags files have. From Frostbite 2016.4 on many types are homogeneous whose layout can change, and older files
+    /// don't say that of them.
+    /// </summary>
+    private ushort FileFlags(ushort p_Flags) =>
+        p_Format < EbxFormat.Frostbite2016_4 && (p_Flags & c_VectorFlags) == c_Homogeneous ? (ushort)(p_Flags & ~c_Homogeneous) : p_Flags;
+
+    /// <summary>A name's hash in files; from Frostbite 2018.2 on games have other ones in memory, which their types carry.</summary>
+    private uint Hash(MemberInfo p_Member, string p_Name) =>
+        p_Format >= EbxFormat.Frostbite2018_2 ? Frostbite.Utils.HashQuick(p_Name) :
         p_Member.GetCustomAttribute<NameHashAttribute>()?.Hash ?? Frostbite.Utils.HashQuick(p_Name);
 
     private EbxTypeLayout OfEnum(Type p_Enum)
     {
         var s_Layout = new EbxTypeLayout { Key = p_Enum.Name, Name = p_Enum.Name, NameHash = Hash(p_Enum, p_Enum.Name), Alignment = 4, Flags = m_EnumFlags, Size = 4 };
 
+        var s_ValueFlags = p_Format == EbxFormat.Frostbite2018_2 ? (ushort)((int)FieldType.Int32 << 4) : (ushort)0;
+
         foreach (var s_Value in p_Enum.GetFields(BindingFlags.Public | BindingFlags.Static))
         {
             var s_Number = unchecked((int)Convert.ToInt64(s_Value.GetRawConstantValue()));
-            s_Layout.Fields.Add(new EbxFieldLayout { Name = s_Value.Name, NameHash = Hash(s_Value, s_Value.Name), Offset = s_Number, SecondaryOffset = s_Number });
+            s_Layout.Fields.Add(new EbxFieldLayout { Name = s_Value.Name, NameHash = Hash(s_Value, s_Value.Name), Flags = s_ValueFlags, Offset = s_Number, SecondaryOffset = s_Number });
         }
 
         return s_Layout;
@@ -66,7 +79,7 @@ public sealed class EbxClassLayouts(Assembly p_Game, EbxFormat p_Format)
             return null;
 
         // Vectors and the like are stored as they are in memory
-        var s_AsInMemory = (s_Info.Flags & c_Homogeneous) != 0;
+        var s_AsInMemory = (FileFlags(s_Info.Flags) & c_VectorFlags) == c_VectorFlags;
         var s_IsContainer = typeof(DataContainerBase).IsAssignableFrom(p_Class);
         var s_Fields = new List<EbxFieldLayout>();
         var s_End = 0;
@@ -103,7 +116,7 @@ public sealed class EbxClassLayouts(Assembly p_Game, EbxFormat p_Format)
             var s_Offset = s_AsInMemory ? (int)s_Field.Offset : Align(s_End, s_Size.Alignment);
             s_End = s_Offset + s_Size.Size;
             s_Alignment = System.Math.Max(s_Alignment, s_Size.Alignment);
-            s_Fields.Add(new EbxFieldLayout { Name = s_Field.Name, NameHash = Hash(s_Property, s_Field.Name), Flags = s_Field.Flags, Offset = s_Offset, TypeKey = s_TypeKey });
+            s_Fields.Add(new EbxFieldLayout { Name = s_Field.Name, NameHash = Hash(s_Property, s_Field.Name), Flags = FileFlags(s_Field.Flags), Offset = s_Offset, TypeKey = s_TypeKey });
         }
 
         var s_Layout = new EbxTypeLayout
@@ -112,7 +125,7 @@ public sealed class EbxClassLayouts(Assembly p_Game, EbxFormat p_Format)
             Name = p_Class.Name,
             NameHash = Hash(p_Class, p_Class.Name),
             Alignment = s_AsInMemory ? s_Info.DataAlignment : (byte)s_Alignment,
-            Flags = s_Info.Flags,
+            Flags = FileFlags(s_Info.Flags),
             Size = s_AsInMemory ? s_Info.Size : (ushort)Align(s_End, s_Alignment),
         };
         s_Layout.Fields.AddRange(s_Fields);
@@ -141,8 +154,8 @@ public sealed class EbxClassLayouts(Assembly p_Game, EbxFormat p_Format)
     {
         var s_Element = p_List.GetGenericArguments()[0];
         var (s_Flags, s_Type) = ElementFlags(s_Element);
-        var s_IsNamed = p_Format == EbxFormat.Frostbite2016_4;
-        var s_Name = s_IsNamed ? $"{ElementName(s_Element, s_Flags)}-Array" : "array";
+        var s_IsNamed = p_Format >= EbxFormat.Frostbite2016_4;
+        var s_Name = s_IsNamed ? ElementName(s_Element, s_Flags) + (p_Format == EbxFormat.Frostbite2016_4 ? "-Array" : "[]") : "array";
         var s_Key = s_IsNamed ? s_Name : $"array<{s_Flags:x4}:{(s_Element.IsEnum ? $"@{p_Owner.Name}.{p_Field}" : s_Type)}>";
         if (s_IsNamed && s_Element.IsEnum)
             s_Type = s_Element.Name;
@@ -172,6 +185,13 @@ public sealed class EbxClassLayouts(Assembly p_Game, EbxFormat p_Format)
         };
     }
 
+    private static FieldType PrimitiveCode(Type p_Primitive)
+    {
+        var s_Info = new MemberInfoFlags();
+        s_Info.SetIsPrimitive(false, p_Primitive);
+        return s_Info.Type;
+    }
+
     private (ushort Flags, string? TypeKey) ElementFlags(Type p_Element)
     {
         if (typeof(DataContainerBase).IsAssignableFrom(p_Element) || typeof(CtrRefBase).IsAssignableFrom(p_Element))
@@ -179,15 +199,12 @@ public sealed class EbxClassLayouts(Assembly p_Game, EbxFormat p_Format)
         if (p_Element.IsEnum)
             return (m_EnumFlags, null);
         if (p_Element.GetCustomAttribute<ContainerTypeAttribute>(false) is { } s_Struct)
-            return (s_Struct.Flags, p_Element.Name);
+            return (FileFlags(s_Struct.Flags), p_Element.Name);
 
-        var s_Code = FieldType.ResourceRef;
-        if (p_Element != typeof(ResourceRef))
-        {
-            var s_Info = new MemberInfoFlags();
-            s_Info.SetIsPrimitive(false, p_Element);
-            s_Code = s_Info.Type;
-        }
+        var s_Code = p_Element == typeof(ResourceRef) ? FieldType.ResourceRef
+            : p_Element == typeof(TypeRef) ? FieldType.TypeRef
+            : p_Element == typeof(BoxedValueRef) ? FieldType.BoxedValueRef
+            : PrimitiveCode(p_Element);
 
         return ((ushort)(1 | (int)TypeCategory.PrimitiveType << 2 | (int)s_Code << 4 | c_LayoutImmutable | (s_Code == FieldType.CString ? 0 : c_Blittable)), null);
     }

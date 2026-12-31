@@ -28,6 +28,7 @@ public static class GameTypes
         EngineType.Frostbite2014_4 => "Tunguska",
         EngineType.Frostbite2015_4 => "Contact",
         EngineType.Frostbite2016_4 => "Walrus",
+        EngineType.Frostbite2018_2 => "Casablanca",
         _ => null,
     };
 
