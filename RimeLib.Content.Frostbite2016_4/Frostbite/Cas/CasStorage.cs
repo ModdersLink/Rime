@@ -9,7 +9,7 @@ internal sealed class CasStorage
 {
     private readonly string m_GamePath;
     private readonly Dictionary<uint, string> m_Folders = new();
-    private readonly ConcurrentDictionary<(bool, uint, int), string> m_Files = new();
+    private readonly ConcurrentDictionary<CasFileId, string> m_Files = new();
 
     public CasStorage(string p_GamePath, IEnumerable<ContentManifest.InstallChunk> p_Chunks)
     {
@@ -20,26 +20,22 @@ internal sealed class CasStorage
             m_Folders.Add((uint)(s_Chunk.PersistentIndex ?? s_Index), s_Chunk.InstallBundle!);
     }
 
-    /// <summary>
-    /// Reads which file a toc names: whether it belongs to the patch, the package and the number of the file. Those are a byte
-    /// each, or 16, 32 and 16 bits where packages have hashes.
-    /// </summary>
-    public string ReadFile(RimeReader p_Reader, bool p_HasHash)
-    {
-        if (p_HasHash)
-            return GetFile(p_Reader.ReadUInt16() != 0, p_Reader.ReadUInt32(), p_Reader.ReadUInt16());
-
-        var s_Id = p_Reader.ReadUInt32();
-        return GetFile((s_Id >> 16 & 0xFF) != 0, s_Id >> 8 & 0xFF, (int)(s_Id & 0xFF));
-    }
-
     /// <summary>The file a manifest names, where files count from zero.</summary>
-    public string GetManifestFile(uint p_Id) => GetFile((p_Id & 0x100) != 0, p_Id >> 12, (int)(p_Id & 0xFF) + 1);
+    public string GetManifestFile(uint p_Id) => GetFile(new CasFileId((ushort)(p_Id >> 8 & 0xF), 0, checked((byte)(p_Id >> 12)), checked((byte)((p_Id & 0xFF) + 1))));
 
-    private string GetFile(bool p_Patch, uint p_Package, int p_Number) => m_Files.GetOrAdd((p_Patch, p_Package, p_Number), p_Key =>
-        m_Folders.TryGetValue(p_Package, out var s_Folder)
-            ? Path.Join(m_GamePath, p_Patch ? "Patch" : "Data", s_Folder, $"cas_{p_Number:D2}.cas")
-            : throw new InvalidDataException($"The game has no install package {p_Package}."));
+    public string GetFile(CasFileId p_File) => m_Files.GetOrAdd(p_File, p_Key =>
+    {
+        var s_Root = p_Key.Layer switch
+        {
+            0 => "Data",
+            1 => "Patch",
+            _ => throw new NotSupportedException($"Cas files of layer {p_Key.Layer} are not supported."),
+        };
+
+        return m_Folders.TryGetValue(p_Key.PackageHash != 0 ? p_Key.PackageHash : p_Key.Package, out var s_Folder)
+            ? Path.Join(m_GamePath, s_Root, s_Folder, $"cas_{p_Key.Number:D2}.cas")
+            : throw new InvalidDataException($"The game has no install package {(p_Key.PackageHash != 0 ? p_Key.PackageHash : p_Key.Package):X}.");
+    });
 
     /// <summary>A reader for the data as it is stored, which for everything but a bundle's manifest means in codec blocks.</summary>
     public static RimeReader Open(CasLocation p_Location)

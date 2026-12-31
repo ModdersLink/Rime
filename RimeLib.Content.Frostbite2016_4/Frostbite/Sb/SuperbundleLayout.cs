@@ -34,7 +34,7 @@ internal sealed class TocLayout : SuperbundleLayout
     }
 
     private const uint c_ChunkIndexMask = 0x00FFFFFF;
-    private const uint c_ChunkHasPackageHash = 0x80000000;
+    private const int c_ChunkOperationShift = 24;
     private const uint c_BundleSizeMask = 0x3FFFFFFF;
 
     private readonly TocFlags m_Flags;
@@ -151,8 +151,9 @@ internal sealed class TocLayout : SuperbundleLayout
         {
             // The index counts 32 bit values
             p_Reader.Seek(p_LocationsOffset + (s_Ids[i].Index & c_ChunkIndexMask) * 4L, SeekOrigin.Begin);
-            s_Chunks[i] = (s_Ids[i].Id, new CasLocation(
-                p_Storage.ReadFile(p_Reader, (s_Ids[i].Index & c_ChunkHasPackageHash) != 0), p_Reader.ReadUInt32(), p_Reader.ReadUInt32()));
+            var s_File = LoadPlan.ReadFile(p_Reader, (LoadOperation)(s_Ids[i].Index >> c_ChunkOperationShift))
+                ?? throw new InvalidDataException($"The chunk {s_Ids[i].Id} names no cas file.");
+            s_Chunks[i] = (s_Ids[i].Id, new CasLocation(p_Storage.GetFile(s_File), p_Reader.ReadUInt32(), p_Reader.ReadUInt32()));
         }
 
         return s_Chunks;
