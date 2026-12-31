@@ -75,7 +75,7 @@ public sealed record LevelMode(IReadOnlyList<GUID> Objects, IReadOnlyList<GUID> 
 public interface ILevelSource : ILevelReader
 {
     /// <summary>The mode whose sub-world has the bundle; null when the world links it to nothing.</summary>
-    /// <param name="p_Mode">The mode's own sub-world.</param>
+    /// <param name="p_Mode">The mode's own sub-world; the world itself where that is the mode's and links its objects from the setups in it.</param>
     LevelMode? Mode(DatabasePartitionBase p_World, string p_Bundle, DatabasePartitionBase? p_Mode);
 
     /// <summary>The picture of the whole map the partition shows; null for none, or one of a floor or an event.</summary>

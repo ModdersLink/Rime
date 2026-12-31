@@ -1,5 +1,6 @@
 ﻿using System;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using RimeLib.Frostbite;
 
@@ -26,7 +27,7 @@ namespace RimeLib.Utils
         /// Loads everything needed to mount a game of an engine: its Content assembly, which is
         /// required, then whichever of the other support assemblies the engine has.
         /// </summary>
-        /// <returns>false when the engine's Content assembly could not be loaded (the engine is
+        /// <returns>false when no Content assembly with support for the engine could be loaded (the engine is
         /// unsupported or its files are missing).</returns>
         public static bool LoadEngine(EngineType p_Engine)
         {
@@ -43,17 +44,15 @@ namespace RimeLib.Utils
         /// Loads the assemblies with an engine's support of one kind. An assembly is named after the oldest
         /// engine it supports and its types name the later ones, so those of older engines are loaded too, and
         /// <see cref="EngineInterfaceRegistry"/> picks the newest implementation that supports the engine.
-        /// Content, which decides whether a game can be mounted at all, has to be the engine's own.
         /// </summary>
+        /// <returns>Whether any was loaded; for Content, which decides whether a game can be mounted at all, whether
+        /// one supports the engine.</returns>
         public static bool LoadSupportAssembly(AssemblyType p_AssemblyType, EngineType p_Engine)
         {
             var s_BaseAssembly = "RimeLib." + p_AssemblyType;
 
             if (!LoadAssembly(s_BaseAssembly))
                 return false;
-
-            if (p_AssemblyType == AssemblyType.Content)
-                return LoadAssembly($"{s_BaseAssembly}.{p_Engine}");
 
             var s_Loaded = false;
             foreach (var s_Engine in Enum.GetValues<EngineType>())
@@ -62,7 +61,8 @@ namespace RimeLib.Utils
                     s_Loaded |= LoadAssembly($"{s_BaseAssembly}.{s_Engine}");
             }
 
-            return s_Loaded;
+            return s_Loaded && (p_AssemblyType != AssemblyType.Content || EngineInterfaceRegistry.CreateAll<IEngineInterface>(p_Engine)
+                .Any(p_I => p_I.GetType().Assembly.GetName().Name!.StartsWith(s_BaseAssembly + ".", StringComparison.Ordinal)));
         }
         
         public static bool LoadBindingAssembly(string p_GameName)

@@ -19,7 +19,7 @@ namespace RimeLib.Cmd
     internal sealed record StoredLevel(string Source, string Template, string Mode, string? Setup, string? Raise, int Converter, string SourceGame, string TargetGame, string Result = "")
     {
         /// <summary>To raise when a conversion gives another result than before.</summary>
-        public const int c_ConverterVersion = 2;
+        public const int c_ConverterVersion = 3;
 
         /// <param name="p_Superbundle">Its path without the ending.</param>
         public bool IsIn(string p_Superbundle) =>

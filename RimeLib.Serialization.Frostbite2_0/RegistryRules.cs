@@ -14,7 +14,7 @@ namespace RimeLib.Serialization.Frostbite2_0;
 /// data, unlocks, variations and customizations, the skinned meshes unlocks point at, blueprints
 /// that need a network id and the reference objects of such blueprints.
 /// </summary>
-public class RegistryRules : IRegistryRules
+public class RegistryRules : GameCode, IRegistryRules
 {
     private const string c_Entities = "RegistryContainer.EntityRegistry";
     private const string c_Assets = "RegistryContainer.AssetRegistry";
@@ -23,7 +23,7 @@ public class RegistryRules : IRegistryRules
 
     public bool CoversBundle => false;
 
-    public EngineType[] GetSupportedEngines()
+    public override EngineType[] GetSupportedEngines()
     {
         return new[] { EngineType.Frostbite2_0 };
     }
@@ -137,7 +137,7 @@ public class RegistryRules : IRegistryRules
         p_Instance is ISubWorldReferenceObjectData s_SubWorld && !string.IsNullOrEmpty(s_SubWorld.BundleName) ? [s_SubWorld.BundleName] : [];
 
     public DataContainerBase CreateRegistry(IReadOnlyDictionary<string, List<CtrRefBase>> p_Entries) =>
-        CreateRegistry(GameTypes.Default(EngineType.Frostbite2_0), p_Entries);
+        CreateRegistry(Types, p_Entries);
 
     private static DataContainerBase CreateRegistry(IContainerTypeResolver p_Types, IReadOnlyDictionary<string, List<CtrRefBase>> p_Entries)
     {

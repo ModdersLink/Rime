@@ -24,7 +24,17 @@ namespace RimeLib.Shader.Frostbite2_0.Frostbite;
 /// </summary>
 public class ShaderDatabase : IFbSerializable
 {
-    public virtual uint Version => 182;
+    private uint? m_Version;
+
+    /// <summary>The versions of this layout: games of one engine can give the same another number.</summary>
+    protected virtual IReadOnlyList<uint> Versions => [182];
+
+    /// <summary>The version it was read with, and is written with.</summary>
+    public uint Version
+    {
+        get => m_Version ?? Versions[0];
+        init => m_Version = value;
+    }
 
     public ShaderRenderPath RenderPath { get; set; }
 
@@ -68,7 +78,7 @@ public class ShaderDatabase : IFbSerializable
     }
 
     /// <summary>A database of the same version and render path, with nothing in it.</summary>
-    public virtual ShaderDatabase CreateEmpty() => new() { RenderPath = RenderPath };
+    public virtual ShaderDatabase CreateEmpty() => new() { RenderPath = RenderPath, Version = Version };
 
     protected static List<T> ReadPool<T>(RimeReader p_Reader, Func<T> p_Create) where T : IFbSerializable
     {
@@ -94,8 +104,9 @@ public class ShaderDatabase : IFbSerializable
     public void Deserialize(RimeReader p_Reader)
     {
         var s_Version = p_Reader.ReadUInt32();
-        if (s_Version != Version)
-            throw new InvalidDataException($"Unsupported shader database version (expected {Version} got {s_Version}).");
+        if (!Versions.Contains(s_Version))
+            throw new InvalidDataException($"Unsupported shader database version (expected {string.Join(" or ", Versions)}, got {s_Version}).");
+        m_Version = s_Version;
 
         RenderPath = (ShaderRenderPath)p_Reader.ReadUInt32();
         DeserializeHeader(p_Reader);

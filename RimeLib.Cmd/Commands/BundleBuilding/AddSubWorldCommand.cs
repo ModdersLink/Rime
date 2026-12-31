@@ -51,7 +51,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
             var s_Bundle = (BundleBuildingContext)p_Context;
             var s_Sb = (SbBuildingContext)s_Bundle.Parent!;
-            var s_Composer = Require<ILevelComposer>(s_Sb.EngineType, p_Writer);
+            var s_Composer = Require<ILevelComposer>(s_Sb.EngineType, p_Writer, s_Sb.Types);
             if (s_Composer == null)
                 return false;
 

@@ -1,6 +1,7 @@
 using RimeLib.Frostbite.Core;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using RimeLib.Frostbite;
 
 namespace RimeLib.Serialization.Conversion;
@@ -69,22 +70,10 @@ public sealed class ConversionRules
     public IReadOnlySet<string> PositionalLists { get; init; } = new HashSet<string>();
 
     /// <summary>
-    /// Instances of the source the target has its own of, which game logic compares against its
-    /// own: by partition and instance in the source, the target's partition and instance.
-    /// </summary>
-    public IReadOnlyDictionary<(GUID Partition, GUID Instance), (GUID Partition, GUID Instance)> EquivalentReferences { get; init; } =
-        new Dictionary<(GUID, GUID), (GUID, GUID)>();
-
-    /// <summary>
     /// Keywords of the assets a source material's grid row references, and the target material each
     /// names, for a source that ships no material names: see <see cref="MaterialMapping"/>.
     /// </summary>
     public IReadOnlyList<(string Keyword, string Material)> MaterialKeywords { get; init; } = [];
-
-    /// <summary>
-    /// What becomes of the source's physics properties, whose rows relate damage only and so name no asset.
-    /// </summary>
-    public PropertyRules MaterialProperties { get; init; } = new();
 
     /// <summary>
     /// Objects the target has none of that put a value out from the start, by type: the value. A field a property
@@ -97,6 +86,45 @@ public sealed class ConversionRules
     /// keeps its registries apart from its sub-worlds; none for one that keeps them inside.
     /// </summary>
     public string? NetworkRegistrySuffix { get; init; }
+
+    /// <summary>
+    /// The rules of all parts together. Where two parts say something of the same thing, the later one's is taken;
+    /// what <see cref="Added"/>, <see cref="Replaced"/> and
+    /// <see cref="ReplacedAcross"/> do is done one part after the other.
+    /// </summary>
+    public static ConversionRules Combine(params IReadOnlyList<ConversionRules> p_Parts)
+    {
+        IReadOnlyDictionary<TKey, TValue> Merged<TKey, TValue>(Func<ConversionRules, IReadOnlyDictionary<TKey, TValue>> p_Of) where TKey : notnull
+        {
+            var s_All = new Dictionary<TKey, TValue>();
+            foreach (var (s_Key, s_Value) in p_Parts.SelectMany(p_Of))
+                s_All[s_Key] = s_Value;
+            return s_All;
+        }
+
+        IReadOnlySet<string> United(Func<ConversionRules, IReadOnlySet<string>> p_Of) => p_Parts.SelectMany(p_Of).ToHashSet();
+
+        var s_Added = p_Parts.Select(p_P => p_P.Added).OfType<Func<DatabasePartitionBase, Func<GUID, DatabasePartitionBase?>, IEnumerable<DataContainerBase>>>().ToList();
+        var s_Replaced = p_Parts.Select(p_P => p_P.Replaced).OfType<Func<DatabasePartitionBase, DatabasePartitionBase>>().ToList();
+        var s_Across = p_Parts.Select(p_P => p_P.ReplacedAcross).OfType<Func<IReadOnlyCollection<DatabasePartitionBase>, IReadOnlyCollection<DatabasePartitionBase>, IEnumerable<DatabasePartitionBase>>>().ToList();
+        return new ConversionRules
+        {
+            Types = Merged(p_P => p_P.Types),
+            Fields = Merged(p_P => p_P.Fields),
+            Primary = Merged(p_P => p_P.Primary),
+            Added = s_Added.Count == 0 ? null : (p_Partition, p_Find) => s_Added.SelectMany(p_A => p_A(p_Partition, p_Find)),
+            Replaced = s_Replaced.Count == 0 ? null : p_Partition => s_Replaced.Aggregate(p_Partition, (p_Result, p_R) => p_R(p_Result)),
+            ReplacedAcross = s_Across.Count == 0 ? null : (p_Partitions, p_Earlier) => s_Across.SelectMany(p_A => p_A(p_Partitions, p_Earlier)),
+            HeldByReferrers = United(p_P => p_P.HeldByReferrers),
+            EnumValues = Merged(p_P => p_P.EnumValues),
+            Unwrap = Merged(p_P => p_P.Unwrap),
+            NamedResources = United(p_P => p_P.NamedResources),
+            PositionalLists = United(p_P => p_P.PositionalLists),
+            MaterialKeywords = p_Parts.SelectMany(p_P => p_P.MaterialKeywords).ToList(),
+            Outputs = Merged(p_P => p_P.Outputs),
+            NetworkRegistrySuffix = p_Parts.Select(p_P => p_P.NetworkRegistrySuffix).LastOrDefault(p_S => p_S != null),
+        };
+    }
 }
 
 /// <summary>
@@ -128,7 +156,7 @@ public sealed record FieldSource(string Path, Func<object, object>? Map = null)
     public IReadOnlyList<string> Reads { get; init; } = [];
 }
 
-/// <summary>An engine's rules for converting its partitions to other engines.</summary>
+/// <summary>An engine's rules for converting its partitions to other engines, which hold for every game of both.</summary>
 public interface IConversionRules : IEngineInterface
 {
     /// <summary>The rules for converting to <paramref name="p_Target"/>, or none.</summary>

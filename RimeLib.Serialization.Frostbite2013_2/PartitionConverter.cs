@@ -13,7 +13,7 @@ public class PartitionConverter : Frostbite2_0.PartitionConverter
     {
     }
 
-    public override EngineType[] GetSupportedEngines() => [EngineType.Frostbite2013_2];
+    public override EngineType[] GetSupportedEngines() => [EngineType.Frostbite2013_2, EngineType.Frostbite2014_1];
 
     public override IPartitionConverter ForGame(IContainerTypeResolver p_Types) => new PartitionConverter(p_Types);
 }

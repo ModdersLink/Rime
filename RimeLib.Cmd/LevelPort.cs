@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -22,6 +23,9 @@ namespace RimeLib.Cmd
         /// <summary>The level to convert, e.g. levels/mp/mp_prison/mp_prison.</summary>
         public string Source { get; set; } = "";
 
+        /// <summary>The folder of the source's own content, as <see cref="LevelFolder"/> finds it.</summary>
+        public string SourceFolder { get; set; } = "";
+
         /// <summary>The level to build, cased as its assets are to be named, e.g. Levels/MP_Prison/MP_Prison.</summary>
         public string Target { get; set; } = "";
 
@@ -31,6 +35,9 @@ namespace RimeLib.Cmd
         /// <summary>The ids mount_game gave the game to convert from and the one to build for.</summary>
         public int SourceGame { get; set; } = 1;
         public int TargetGame { get; set; } = 2;
+
+        /// <summary>The engine of the game the superbundle is for.</summary>
+        public EngineType TargetEngine { get; set; } = EngineType.Frostbite2_0;
 
         /// <summary>The flags to raise by metres (build_game_mode).</summary>
         public string? Raise { get; set; }
@@ -152,16 +159,39 @@ namespace RimeLib.Cmd
             public (string Source, string Template)? Configuration { get; set; }
         }
 
+        /// <summary>
+        /// The folder of a level's own content: the one of its name beside it where it loads its sub-worlds from there, otherwise
+        /// the one it is in, which can have another name (XP0/Levels/MP_007/XP0_Caspian).
+        /// </summary>
+        internal static string LevelFolder(string p_Level, IEnumerable<string> p_SubWorlds) =>
+            p_SubWorlds.Any(p_W => p_W.StartsWith(p_Level + "/", StringComparison.OrdinalIgnoreCase)) ? p_Level + "/" : Folder(p_Level);
+
+        /// <summary>The name of the converted level: the template's, with the level's own in place of the template's.</summary>
+        /// <param name="p_Taken">Whether the target game has a level of a name: both games can have an XP1_001.</param>
+        /// <param name="p_Game">The source game, whose name tells the level from one of the target's.</param>
+        internal static string TargetName(string p_Source, string p_Template, Func<string, bool> p_Taken, string p_Game)
+        {
+            var (s_Ours, s_Theirs) = (p_Source.Split('/')[^1], p_Template.Split('/')[^1]);
+            string Named(string p_Name) => string.Join('/', p_Template.Split('/').Select(p_P => p_P.Equals(s_Theirs, StringComparison.OrdinalIgnoreCase) ? p_Name : p_P));
+            return p_Taken(Named(s_Ours)) ? Named($"{s_Ours}_{p_Game}") : Named(s_Ours);
+        }
+
         /// <summary>The commands that build the level, for a session with both games mounted.</summary>
         /// <param name="p_Output">The folder to write the superbundle under.</param>
         /// <param name="p_Store">Whether that folder is a store.</param>
         public IEnumerable<Command> Steps(string p_Output, bool p_Store = false)
         {
-            var (s_SourceFolder, s_TargetFolder) = (Folder(Source), Folder(Target));
+            var (s_SourceFolder, s_TargetFolder) = (SourceFolder, Folder(Target));
             var s_Level = Target.ToLowerInvariant();
             var s_Main = "Win32/" + Target;
             var s_Move = $"{s_SourceFolder}={s_TargetFolder}";
             var s_Moves = $"{s_Move},sound/={s_TargetFolder}Sound/";
+            // A level beside its folder has what is the level's own among the folder's.
+            if (Folder(Source) != s_SourceFolder)
+                s_Moves += $",{Source}={Target},{Source}/meshvariationdb_win32={Target}/meshvariationdb_win32";
+            // One the target names differently is not in its folder by the name it has in the source's.
+            else if (!Source.Split('/')[^1].Equals(Target.Split('/')[^1], StringComparison.OrdinalIgnoreCase))
+                s_Moves = $"{Source}={Target},{s_Moves}";
             var s_Terrain = Terrain == null ? null : s_SourceFolder + Terrain.Name.ToLowerInvariant();
             var (s_Variations, s_TemplateVariations) = (s_Level + "/meshvariationdb_win32", Template + "/meshvariationdb_win32");
             var s_Shaders = s_Level + "/shaderdb";
@@ -171,7 +201,7 @@ namespace RimeLib.Cmd
             ReferenceExistingPartitionCommand Own(string p_Partition) => new() { Name = p_Partition, Id = TargetGame };
             SetReferenceCommand Refers(string p_Field, string p_To, string? p_Instance = null) => new() { Partition = s_Level, Field = p_Field, Target = p_To, Id = TargetGame, Instance = p_Instance };
 
-            yield return new BuildSbCommand { Name = s_Main, Engine = EngineType.Frostbite2_0, OutputPath = new DirectoryInfo(p_Output), Store = p_Store };
+            yield return new BuildSbCommand { Name = s_Main, Engine = TargetEngine, OutputPath = new DirectoryInfo(p_Output), Target = TargetGame, Store = p_Store };
             yield return new TranslateShadersCommand();
             yield return new SetLiveRadiosityCommand();
             if (Skip.Count > 0)
@@ -186,7 +216,6 @@ namespace RimeLib.Cmd
                 yield return Own(s_Root);
             yield return new ReferenceConvertedPartitionCommand
                 { Name = List(Roots.Prepend(Source + "/meshvariationdb_win32").Prepend(Source)), Id = SourceGame, MoveNames = s_Moves, Top = Top };
-            yield return new BuildMaterialGridCommand { Partition = Target + "/MaterialGrid_Win32/Grid", Materials = "all", Id = TargetGame, Level = s_Level, Carry = true };
             foreach (var (s_Name, s_Mode) in Modes.Select(p_M => (p_M.Name, p_M)).Concat(Bundles.Where(p_B => p_B.Mode != null).Select(p_B => (p_B.Name, p_B.Mode!))))
                 yield return new AddSubWorldCommand
                 {
@@ -284,6 +313,8 @@ namespace RimeLib.Cmd
 
             // The main bundle again, for what depends on all the others.
             yield return new BuildBundleCommand { Bundle = s_Main, OwnVariations = true };
+            // The grid holds the damage properties of what is converted, all of which has to be by now.
+            yield return new BuildMaterialGridCommand { Partition = Target + "/MaterialGrid_Win32/Grid", Materials = "all", Id = TargetGame, Level = s_Level, Carry = true };
             yield return new AddVariationEntriesCommand { Partition = s_Variations, Source = "*", Id = TargetGame };
             yield return new BuildEmitterSystemCommand { Name = Target + "/EmitterSystem_Win32", Template = Template + "/emittersystem_win32", TemplateId = TargetGame, SourceId = SourceGame };
             yield return Refers("EmitterSystemAsset", s_Level + "/emittersystem_win32");

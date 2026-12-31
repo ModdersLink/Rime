@@ -1,7 +1,10 @@
 using RimeLib.Frostbite;
+using RimeLib.Serialization;
 using RimeLib.Shader;
+using RimeLib.Shader.Frostbite2013_2;
 using Xunit;
 using Havana = Rime.Serialization.Havana;
+using SurfaceShaderType = Rime.Serialization.Frostbite2_0.SurfaceShaderType;
 using Warsaw = Rime.Serialization.Warsaw;
 
 namespace RimeLib.Tests.Shader;
@@ -23,5 +26,16 @@ public class KeptGameTypesTest
         Assert.NotEqual(s_Default, KeptResults.TypesOf(s_Builder));
         Assert.Equal(KeptResults.TypesOf(s_Builder), KeptResults.TypesOf(s_Converter));
         Assert.Equal("", KeptResults.TypesOf(EngineInterfaceRegistry.Create<IShaderDatabaseBuilder>(EngineType.Frostbite2_0)));
+    }
+
+    [Fact]
+    public void ASurfaceIsOfTheKindItsOwnGameNumbersIt()
+    {
+        SurfaceShaderType Kind<T>(int p_Number) => ShaderDatabaseConverter.TargetKind(GameTypes.In(typeof(T).Assembly), (SurfaceShaderType)p_Number);
+
+        Assert.Equal(SurfaceShaderType.SurfaceShaderType_Transparent, Kind<Warsaw.DataContainer>(3));
+        Assert.Equal(SurfaceShaderType.SurfaceShaderType_Transparent, Kind<Havana.DataContainer>(5));
+        // Hardline's opaque water.
+        Assert.Equal(SurfaceShaderType.SurfaceShaderType_Opaque, Kind<Havana.DataContainer>(4));
     }
 }

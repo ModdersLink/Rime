@@ -12,10 +12,8 @@ using RimeLib.Serialization.Shared;
 
 namespace RimeLib.Serialization.Frostbite2_0;
 
-public class DerivedFields : IDerivedFields
+public class DerivedFields : GameCode, IDerivedFields
 {
-    private static readonly IContainerTypeResolver s_Types = GameTypes.Default(EngineType.Frostbite2_0);
-
     private const string c_RuntimeComponentCount = "GameEntityData.RuntimeComponentCount";
     private const string c_IndexInBlueprint = "GameObjectData.IndexInBlueprint";
     private const string c_TemplateName = "EmitterTemplateData.Name";
@@ -42,7 +40,7 @@ public class DerivedFields : IDerivedFields
     /// <summary>The ids of a hub's inputs, by their number.</summary>
     private static readonly int[] s_HubInputs = Enumerable.Range(0, 32).Select(p_I => (int)Frostbite.Utils.HashQuick($"In{p_I}")).ToArray();
 
-    public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2_0];
+    public override EngineType[] GetSupportedEngines() => [EngineType.Frostbite2_0];
 
     public IReadOnlySet<string> Fields { get; } = new HashSet<string> { c_MaxNetworkedBuses, c_BonePositions, c_RuntimeComponentCount, c_IndexInBlueprint, c_TemplateName, c_NameHash, c_MeshNameHash, c_ScaleIndex, c_ScaledAssets, c_PartsInLists, c_ConstrainedObject, c_MeshEntityType, c_InstanceScale, c_Normals, c_HubInputs };
 
@@ -50,27 +48,29 @@ public class DerivedFields : IDerivedFields
     private const string c_BonePositions = $"VegetationTreeEntityData.{nameof(IVegetationTreeEntityData.BasePoseTranslations)}";
 
     /// <summary>Whether the game has a setting, named by its settings' class, with or without the "Settings", and its field.</summary>
-    internal static bool HasSetting(string p_Name)
+    internal bool HasSetting(string p_Name)
     {
         if (p_Name.Split('.') is not [var s_Class, var s_Field])
             return false;
 
-        return s_SettingsClasses.Value.TryGetValue(s_Class, out var s_Type)
+        return (m_SettingsClasses ??= SettingsClasses(Types)).TryGetValue(s_Class, out var s_Type)
             && s_Type.GetProperty(s_Field, BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase) != null;
     }
 
-    private static readonly Lazy<Dictionary<string, Type>> s_SettingsClasses = new(() =>
+    private Dictionary<string, Type>? m_SettingsClasses;
+
+    private static Dictionary<string, Type> SettingsClasses(IContainerTypeResolver p_Types)
     {
         const string c_Settings = "Settings";
         var s_Classes = new Dictionary<string, Type>(StringComparer.OrdinalIgnoreCase);
-        foreach (var s_Type in s_Types.GetType("SettingEntityData").Assembly.GetTypes().Where(p_T => p_T.IsClass && p_T.Name.EndsWith(c_Settings, StringComparison.Ordinal)))
+        foreach (var s_Type in p_Types.GetType("SettingEntityData").Assembly.GetTypes().Where(p_T => p_T.IsClass && p_T.Name.EndsWith(c_Settings, StringComparison.Ordinal)))
         {
             s_Classes.TryAdd(s_Type.Name, s_Type);
             s_Classes.TryAdd(s_Type.Name[..^c_Settings.Length], s_Type);
         }
 
         return s_Classes;
-    });
+    }
 
     /// <summary>How long before its first key a synced sequence begins, in milliseconds.</summary>
     private const int c_LeadIn = 500;
@@ -92,7 +92,7 @@ public class DerivedFields : IDerivedFields
     /// What is connected to a placed object goes to its blueprint's interface where it has one, and BF3 drops what that does
     /// not name. BF4 switches such an object on and off all the same, so the interface passes the switch on to the model.
     /// </summary>
-    private static void TakeSwitch(DatabasePartitionBase p_Partition)
+    private void TakeSwitch(DatabasePartitionBase p_Partition)
     {
         var s_Enabled = (int)Frostbite.Utils.HashQuick("Enabled");
         foreach (var s_Blueprint in p_Partition.Instances.OfType<IObjectBlueprint>())
@@ -102,8 +102,8 @@ public class DerivedFields : IDerivedFields
                 || s_Blueprint.PropertyConnections.Any(p_C => p_C.TargetFieldId == s_Enabled && ReferenceEquals(Find(p_Partition, p_C.Target), s_Model)))
                 continue;
 
-            s_Interface.Fields.Add(s_Types.CreateEmpty<IDataField>(p_New => { p_New.Id = s_Enabled; p_New.Value = "Boolean True"; p_New.AccessType = FieldAccessType.FieldAccessType_Target; }));
-            s_Blueprint.PropertyConnections.Add(s_Types.CreateEmpty<IPropertyConnection>(p_New =>
+            s_Interface.Fields.Add(Types.CreateEmpty<IDataField>(p_New => { p_New.Id = s_Enabled; p_New.Value = "Boolean True"; p_New.AccessType = FieldAccessType.FieldAccessType_Target; }));
+            s_Blueprint.PropertyConnections.Add(Types.CreateEmpty<IPropertyConnection>(p_New =>
             {
                 p_New.Source = new SharedRef<IDataContainer>(p_Partition.PartitionGuid, ((DataContainerBase)s_Interface).InstanceId);
                 p_New.Target = new SharedRef<IDataContainer>(p_Partition.PartitionGuid, ((DataContainerBase)s_Model).InstanceId);
@@ -118,7 +118,7 @@ public class DerivedFields : IDerivedFields
     /// A door that rests where the last of two synced sequences left it. BF3 tells of a sequence only those who are there while
     /// it plays, so who joins later has the door where that sequence begins. As BF3's own trains do, the server says where it is.
     /// </summary>
-    private static void SyncDoors(DatabasePartitionBase p_Partition)
+    private void SyncDoors(DatabasePartitionBase p_Partition)
     {
         if (p_Partition is not DatabasePartition { PrimaryInstance: IPrefabBlueprint s_Prefab } s_World)
             return;
@@ -135,13 +135,13 @@ public class DerivedFields : IDerivedFields
             if (s_Moved.Count == 0)
                 continue;
 
-            var s_Synced = Place(s_World, s_Prefab, $"{nameof(SyncDoors)}/{((DataContainerBase)s_Selector).InstanceId}", s_Types.CreateEmpty<ISyncedTransformEntityData>(p_New =>
+            var s_Synced = Place(s_World, s_Prefab, $"{nameof(SyncDoors)}/{((DataContainerBase)s_Selector).InstanceId}", Types.CreateEmpty<ISyncedTransformEntityData>(p_New =>
             {
                 p_New.In = s_Selector.Selection ? s_Selector.In2 : s_Selector.In1;
                 p_New.Interpolate = true;
                 p_New.IsPropertyConnectionTarget = (sbyte)Realm.Realm_Server;
             }));
-            s_Prefab.PropertyConnections.Add(s_Types.CreateEmpty<IPropertyConnection>(p_New =>
+            s_Prefab.PropertyConnections.Add(Types.CreateEmpty<IPropertyConnection>(p_New =>
             {
                 p_New.Source = s_Moved[0].Source;
                 p_New.Target = s_Synced;
@@ -157,7 +157,7 @@ public class DerivedFields : IDerivedFields
     /// BF4's trigger says how many players are in it, which an automatic door opens by. BF3's says only who comes and who
     /// goes, so a number counts them.
     /// </summary>
-    private static void CountPlayersInside(DatabasePartitionBase p_Partition)
+    private void CountPlayersInside(DatabasePartitionBase p_Partition)
     {
         if (p_Partition is not DatabasePartition { PrimaryInstance: IPrefabBlueprint s_Prefab } s_World)
             return;
@@ -170,7 +170,7 @@ public class DerivedFields : IDerivedFields
                 continue;
 
             var s_Source = s_Told[0].Source;
-            var s_Count = Place(s_World, s_Prefab, $"{nameof(CountPlayersInside)}/{((DataContainerBase)s_Trigger).InstanceId}", s_Types.CreateEmpty<IIntEntityData>(p_New =>
+            var s_Count = Place(s_World, s_Prefab, $"{nameof(CountPlayersInside)}/{((DataContainerBase)s_Trigger).InstanceId}", Types.CreateEmpty<IIntEntityData>(p_New =>
             {
                 p_New.Realm = Realm.Realm_Server;
                 p_New.IncDecValue = 1;
@@ -178,13 +178,13 @@ public class DerivedFields : IDerivedFields
                 p_New.IsPropertyConnectionTarget = (sbyte)Realm.Realm_None;
             }));
             foreach (var (s_Event, s_Step) in new[] { ("OnEnter", "Increment"), ("OnLeave", "Decrement") })
-                s_Prefab.EventConnections.Add(s_Types.CreateEmpty<IEventConnection>(p_New =>
+                s_Prefab.EventConnections.Add(Types.CreateEmpty<IEventConnection>(p_New =>
                 {
                     p_New.Source = s_Source;
                     p_New.Target = s_Count;
                     p_New.TargetType = EventConnectionTargetType.EventConnectionTargetType_Server;
-                    p_New.SourceEvent = s_Types.CreateEmpty<IEventSpec>(p_EventSpec => p_EventSpec.Id = (int)Frostbite.Utils.HashQuick(s_Event));
-                    p_New.TargetEvent = s_Types.CreateEmpty<IEventSpec>(p_EventSpec => p_EventSpec.Id = (int)Frostbite.Utils.HashQuick(s_Step));
+                    p_New.SourceEvent = Types.CreateEmpty<IEventSpec>(p_EventSpec => p_EventSpec.Id = (int)Frostbite.Utils.HashQuick(s_Event));
+                    p_New.TargetEvent = Types.CreateEmpty<IEventSpec>(p_EventSpec => p_EventSpec.Id = (int)Frostbite.Utils.HashQuick(s_Step));
                 }));
             s_Trigger.TriggerOnLeaveOnDeath = true;
             foreach (var s_Connection in s_Told)
@@ -291,7 +291,7 @@ public class DerivedFields : IDerivedFields
     /// The game reads the settings a SettingEntity names without checking it has them, so one it lacks goes and the
     /// entity gives that value as off.
     /// </summary>
-    private static void LeaveOutSettings(DatabasePartitionBase p_Partition, ConversionReport p_Report)
+    private void LeaveOutSettings(DatabasePartitionBase p_Partition, ConversionReport p_Report)
     {
         foreach (var s_Entity in p_Partition.Instances.OfType<ISettingEntityData>())
         {
@@ -367,6 +367,11 @@ public class DerivedFields : IDerivedFields
         TakeSwitch(p_Partition);
         SyncDoors(p_Partition);
         CountPlayersInside(p_Partition);
+        // A sub-world without a network id leaves the client no bus to put its networked objects on, and it crashes; all 559
+        // sub-worlds of BF3 have one, while a later game's can go without.
+        foreach (var s_World in p_Partition.Instances.OfType<ISubWorldData>())
+            s_World.NeedNetworkId = true;
+
         foreach (var s_Level in p_Partition.Instances.OfType<ILevelData>())
             s_Level.MaxEntityBusNetworkCount = c_NetworkedBuses;
 
@@ -566,7 +571,7 @@ public class DerivedFields : IDerivedFields
                 if (s_States.Count == 1 && Find(p_Partition, s_States[0]) is IHealthStateData s_Whole)
                 {
                     var s_Guid = PartitionConversion.Derived(s_Into.PartitionGuid, $"HealthStateData/gone/{((DataContainerBase)s_Parts[i]).InstanceId}");
-                    s_Into.InstanceMap[new DataContainerId.Guid(s_Guid)] = (DataContainerBase)s_Types.CreateEmpty<IHealthStateData>(p_New =>
+                    s_Into.InstanceMap[new DataContainerId.Guid(s_Guid)] = (DataContainerBase)Types.CreateEmpty<IHealthStateData>(p_New =>
                     {
                         ((DataContainerBase)p_New).InstanceId = new DataContainerId.Guid(s_Guid);
                         p_New.PartIndex = uint.MaxValue;
@@ -578,7 +583,7 @@ public class DerivedFields : IDerivedFields
                 }
 
                 var s_Ids = (uint)System.Math.Max(s_States.Count - 1, 0);
-                s_Model.NetworkInfo.PartNetworkIdRanges[i] = s_Ids == 0 ? s_Types.CreateEmpty<IIndexRange>(p_New => { p_New.First = uint.MaxValue; p_New.Last = uint.MaxValue; }) : s_Types.CreateEmpty<IIndexRange>(p_New => { p_New.First = s_Next; p_New.Last = s_Next + s_Ids - 1; });
+                s_Model.NetworkInfo.PartNetworkIdRanges[i] = s_Ids == 0 ? Types.CreateEmpty<IIndexRange>(p_New => { p_New.First = uint.MaxValue; p_New.Last = uint.MaxValue; }) : Types.CreateEmpty<IIndexRange>(p_New => { p_New.First = s_Next; p_New.Last = s_Next + s_Ids - 1; });
                 s_Next += s_Ids;
             }
 
@@ -607,7 +612,7 @@ public class DerivedFields : IDerivedFields
     /// Gives each static model group a network id per state its members' types have (<see cref="LetGo"/> adds some),
     /// member by member.
     /// </summary>
-    private static void MemberNetworkIds(IReadOnlyCollection<DatabasePartitionBase> p_Partitions, Func<GUID, DatabasePartitionBase?> p_Earlier)
+    private void MemberNetworkIds(IReadOnlyCollection<DatabasePartitionBase> p_Partitions, Func<GUID, DatabasePartitionBase?> p_Earlier)
     {
         var Find = Finder(p_Partitions, p_Earlier);
         foreach (var s_Group in p_Partitions.SelectMany(p_P => p_P.Instances).OfType<IStaticModelGroupEntityData>())
@@ -629,7 +634,7 @@ public class DerivedFields : IDerivedFields
             foreach (var s_Member in s_Group.MemberDatas.Where(p_M => p_M.NetworkIdCountPerInstance > 0))
             {
                 var s_Ids = s_Member.NetworkIdCountPerInstance * s_Member.InstanceCount;
-                s_Member.NetworkIdRange = s_Types.CreateEmpty<IIndexRange>(p_New => { p_New.First = s_Next; p_New.Last = s_Next + s_Ids - 1; });
+                s_Member.NetworkIdRange = Types.CreateEmpty<IIndexRange>(p_New => { p_New.First = s_Next; p_New.Last = s_Next + s_Ids - 1; });
                 s_Next += s_Ids;
             }
 
@@ -733,7 +738,7 @@ public class DerivedFields : IDerivedFields
 
                     var s_Name = $"{s_Source.Name}_Scale{s_Scale.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)}";
                     var s_Id = PartitionConversion.Derived(s_Own.PartitionGuid, $"{nameof(ScaleAssets)}/{s_Name}");
-                    var s_Asset = s_Types.CreateEmpty<IHavokAsset>(p_New => { ((DataContainerBase)p_New).InstanceId = new DataContainerId.Guid(s_Id); p_New.Name = s_Name; p_New.Scale = s_Scale; });
+                    var s_Asset = Types.CreateEmpty<IHavokAsset>(p_New => { ((DataContainerBase)p_New).InstanceId = new DataContainerId.Guid(s_Id); p_New.Name = s_Name; p_New.Scale = s_Scale; });
                     s_Own.InstanceMap[new DataContainerId.Guid(s_Id)] = (DataContainerBase)s_Asset;
                     s_Physics.ScaledAssets.Add(new SharedRef<IHavokAsset>(s_Own.PartitionGuid, new DataContainerId.Guid(s_Id)));
                     s_Assets.Add(s_Asset);
@@ -933,7 +938,7 @@ public class DerivedFields : IDerivedFields
                     var s_Objects = s_At.Select((p_A, p_I) =>
                     {
                         var s_Id = PartitionConversion.Derived(s_Partition.PartitionGuid, $"{nameof(PlaceMembers)}/{((DataContainerBase)s_Group).InstanceId}/{p_Index}/{p_I}");
-                        var s_Object = s_Types.CreateEmpty<IReferenceObjectData>(p_New =>
+                        var s_Object = Types.CreateEmpty<IReferenceObjectData>(p_New =>
                         {
                             ((DataContainerBase)p_New).InstanceId = new DataContainerId.Guid(s_Id);
                             p_New.BlueprintTransform = new LinearTransform { right = ToVec(p_A.Placement.Right), up = ToVec(p_A.Placement.Up), forward = ToVec(p_A.Placement.Forward), trans = ToVec(p_A.Placement.Translation) };
@@ -956,11 +961,11 @@ public class DerivedFields : IDerivedFields
                     {
                         s_World.EventConnections.Remove(s_Connection);
                         foreach (var s_Event in s_Events.Where(p_E => s_Led.Add((s_Source.Instance, p_E, s_Connection.Target.PartitionGuid, s_Connection.Target.InstanceId, s_Connection.TargetEvent.Id, s_Connection.TargetType))))
-                            s_World.EventConnections.Add(s_Types.CreateEmpty<IEventConnection>(p_New =>
+                            s_World.EventConnections.Add(Types.CreateEmpty<IEventConnection>(p_New =>
                             {
                                 p_New.Source = new SharedRef<IDataContainer>(s_Partition.PartitionGuid, ((DataContainerBase)s_Objects[s_Source.Instance]).InstanceId);
                                 p_New.Target = s_Connection.Target;
-                                p_New.SourceEvent = s_Types.CreateEmpty<IEventSpec>(p_EventSpec => p_EventSpec.Id = s_Event);
+                                p_New.SourceEvent = Types.CreateEmpty<IEventSpec>(p_EventSpec => p_EventSpec.Id = s_Event);
                                 p_New.TargetEvent = s_Connection.TargetEvent;
                                 p_New.TargetType = s_Connection.TargetType;
                             }));
@@ -970,7 +975,7 @@ public class DerivedFields : IDerivedFields
                     foreach (var (s_Connection, s_Target) in s_Switches[p_Index].Where(p_S => p_S.Target!.Instance < s_Objects.Count))
                     {
                         s_World.PropertyConnections.Remove(s_Connection);
-                        s_World.PropertyConnections.Add(s_Types.CreateEmpty<IPropertyConnection>(p_New =>
+                        s_World.PropertyConnections.Add(Types.CreateEmpty<IPropertyConnection>(p_New =>
                         {
                             p_New.Source = s_Connection.Source;
                             p_New.Target = new SharedRef<IDataContainer>(s_Partition.PartitionGuid, ((DataContainerBase)s_Objects[s_Target!.Instance]).InstanceId);
@@ -998,16 +1003,16 @@ public class DerivedFields : IDerivedFields
     }
 
     /// <summary>Takes members out of a group: the parts and network ids of the ones after them move up. The parts taken.</summary>
-    private static List<PartSpan> Take(IStaticModelGroupEntityData p_Group, IReadOnlyCollection<int> p_Members)
+    private List<PartSpan> Take(IStaticModelGroupEntityData p_Group, IReadOnlyCollection<int> p_Members)
     {
         var s_Out = p_Members.Select(p_I => p_Group.MemberDatas[p_I]).ToList();
         p_Group.MemberDatas.RemoveAll(s_Out.Contains);
 
         static uint Count(IIndexRange p_Range) => p_Range.Last - p_Range.First + 1;
-        static IIndexRange Up(IIndexRange p_Range, IEnumerable<IIndexRange> p_Out)
+        IIndexRange Up(IIndexRange p_Range, IEnumerable<IIndexRange> p_Out)
         {
             var s_By = (uint)p_Out.Where(p_O => p_O.First < p_Range.First).Sum(p_O => Count(p_O));
-            return s_Types.CreateEmpty<IIndexRange>(p_New => { p_New.First = p_Range.First - s_By; p_New.Last = p_Range.Last - s_By; });
+            return Types.CreateEmpty<IIndexRange>(p_New => { p_New.First = p_Range.First - s_By; p_New.Last = p_Range.Last - s_By; });
         }
 
         var s_Parts = s_Out.Where(p_M => p_M.PhysicsPartCountPerInstance > 0).Select(p_M => p_M.PhysicsPartRange).ToList();
@@ -1034,9 +1039,9 @@ public class DerivedFields : IDerivedFields
             return null;
 
         var s_Physics = p_Name + "_physics_win32";
-        var s_Object = OwnObjects.Collision(p_Name, p_Guid, s_Physics, new SharedRef<IMeshAsset>(s_Mesh.PartitionGuid, s_Mesh.PrimaryInstance.InstanceId));
+        var s_Object = new OwnObjects(Types).Collision(p_Name, p_Guid, s_Physics, new SharedRef<IMeshAsset>(s_Mesh.PartitionGuid, s_Mesh.PrimaryInstance.InstanceId));
         var s_Id = PartitionConversion.Derived(s_World.PartitionGuid, $"{nameof(PlaceCollision)}/{p_Guid}");
-        s_World.InstanceMap[new DataContainerId.Guid(s_Id)] = (DataContainerBase)s_Types.CreateEmpty<IReferenceObjectData>(p_New =>
+        s_World.InstanceMap[new DataContainerId.Guid(s_Id)] = (DataContainerBase)Types.CreateEmpty<IReferenceObjectData>(p_New =>
         {
             ((DataContainerBase)p_New).InstanceId = new DataContainerId.Guid(s_Id);
             p_New.BlueprintTransform = new LinearTransform { right = new Vec3 { x = 1 }, up = new Vec3 { y = 1 }, forward = new Vec3 { z = 1 } };
@@ -1059,8 +1064,8 @@ public class DerivedFields : IDerivedFields
 
         // The engine finds the resource by the asset's name.
         var (s_Asset, s_Water) = (PartitionConversion.Derived(s_World.PartitionGuid, $"WaterAsset/{p_Physics}"), PartitionConversion.Derived(s_World.PartitionGuid, $"{nameof(PlaceWater)}/{p_Physics}"));
-        s_World.InstanceMap[new DataContainerId.Guid(s_Asset)] = (DataContainerBase)s_Types.CreateEmpty<IWaterAsset>(p_New => { ((DataContainerBase)p_New).InstanceId = new DataContainerId.Guid(s_Asset); p_New.Name = p_Physics; });
-        s_World.InstanceMap[new DataContainerId.Guid(s_Water)] = (DataContainerBase)s_Types.CreateEmpty<IWaterEntityData>(p_New =>
+        s_World.InstanceMap[new DataContainerId.Guid(s_Asset)] = (DataContainerBase)Types.CreateEmpty<IWaterAsset>(p_New => { ((DataContainerBase)p_New).InstanceId = new DataContainerId.Guid(s_Asset); p_New.Name = p_Physics; });
+        s_World.InstanceMap[new DataContainerId.Guid(s_Water)] = (DataContainerBase)Types.CreateEmpty<IWaterEntityData>(p_New =>
         {
             ((DataContainerBase)p_New).InstanceId = new DataContainerId.Guid(s_Water);
             p_New.Transform = new LinearTransform { right = new Vec3 { x = 1 }, up = new Vec3 { y = 1 }, forward = new Vec3 { z = 1 } };
@@ -1081,7 +1086,7 @@ public class DerivedFields : IDerivedFields
         var s_Effect = (DatabasePartition)p_Effect;
         var s_Id = PartitionConversion.InstanceGuid(p_Effect.PartitionGuid, p_Light.Instance);
         if (s_Effect.FindInstance(new DataContainerId.Guid(s_Id)) is IEmitterEntityData s_Entity)
-            s_Entity.Emitter = new SharedRef<IEmitterAsset>(p_Effect.PartitionGuid, ((DataContainerBase)OwnObjects.Light(s_Effect, $"{p_Effect.Name}/light_{s_Id}", $"{nameof(Light)}/{s_Id}", p_Light)).InstanceId);
+            s_Entity.Emitter = new SharedRef<IEmitterAsset>(p_Effect.PartitionGuid, ((DataContainerBase)new OwnObjects(Types).Light(s_Effect, $"{p_Effect.Name}/light_{s_Id}", $"{nameof(Light)}/{s_Id}", p_Light)).InstanceId);
     }
 
     public IReadOnlySet<string> PartListAssets(IReadOnlyCollection<DatabasePartitionBase> p_Partitions, Func<GUID, DatabasePartitionBase?> p_Earlier)

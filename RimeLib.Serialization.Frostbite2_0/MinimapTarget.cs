@@ -12,9 +12,9 @@ namespace RimeLib.Serialization.Frostbite2_0;
 /// which shows the map, over a square of WorldSize around WorldCenter (x, z). The texture runs
 /// against x along u and against z along v.
 /// </summary>
-public class MinimapTarget : IMinimapTarget
+public class MinimapTarget : GameCode, IMinimapTarget
 {
-    public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2_0];
+    public override EngineType[] GetSupportedEngines() => [EngineType.Frostbite2_0];
 
     public (int SignX, int SignZ) Signs => (-1, -1);
 
@@ -23,7 +23,7 @@ public class MinimapTarget : IMinimapTarget
 
     public DataContainerBase TextureAsset(string p_Name)
     {
-        var s_Asset = GameTypes.Default(EngineType.Frostbite2_0).CreateEmpty<ITextureAsset>();
+        var s_Asset = Types.CreateEmpty<ITextureAsset>();
         s_Asset.Name = p_Name;
         return (DataContainerBase)s_Asset;
     }

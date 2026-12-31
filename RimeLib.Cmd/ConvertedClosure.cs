@@ -122,14 +122,17 @@ namespace RimeLib.Cmd
                 return null;
             }
 
-            if (s_Mounter.GetEngineType() == s_SbBuildingContext.EngineType)
+            if (s_SbBuildingContext.Target is var (_, s_Target) ? s_Mounter.GetGameTypes() == s_Target.GetGameTypes() && s_Mounter.GetEngineType() == s_Target.GetEngineType()
+                    : s_Mounter.GetEngineType() == s_SbBuildingContext.EngineType)
             {
-                p_Log.WriteLine($"The game mounted as {p_Id} is of the bundle's own engine; reference_existing_partition adds its content as it is.");
+                p_Log.WriteLine($"The game mounted as {p_Id} is the bundle's own; reference_existing_partition adds its content as it is.");
                 return null;
             }
 
             return new ConvertedClosure(p_Context, s_SbBuildingContext, s_Mounter, s_BaseContext.PartitionsOf(s_Mounter).Reader, p_SkipPrefixes.ToArray(), p_Move);
         }
+
+        private GameContent ContentOf(IEngineMounter p_Game) => ((BaseContext)m_Sb.Parent!).PartitionsOf(p_Game).Content;
 
         /// <summary>Converts the named partitions and their closure, and adds them to the bundle.</summary>
         public Result Add(IEnumerable<string> p_Roots, TextWriter p_Log)
@@ -147,7 +150,9 @@ namespace RimeLib.Cmd
             var s_Earlier = m_Sb.ConvertedPartitions;
             m_Sb.SharedConversionBundle ??= m_Context.BundleName;
             var s_Shares = SharesConversions;
-            var s_Conversion = PartitionConversion.Between(m_Mounter.GetEngineType(), m_Sb.EngineType);
+            var s_Conversion = PartitionConversion.Between(m_Mounter.GetEngineType(), m_Sb.EngineType, ContentOf(m_Mounter), m_Target == null ? null : ContentOf(m_Target));
+            if (s_Conversion.Equivalents.Count == 0)
+                p_Log.WriteLine("The sound system's parts are not matched: mount the target game beside the source.");
             while (s_Next.Count > 0)
             {
                 var s_Names = s_Next.Where(p_N => s_Seen.Add(p_N) && !s_Earlier.ContainsKey(p_N)).ToList();
@@ -206,7 +211,7 @@ namespace RimeLib.Cmd
                 }
             }
 
-            var s_Sounds = new SoundClosure(m_Mounter, s_Conversion.Rules);
+            var s_Sounds = new SoundClosure(m_Mounter, s_Conversion.Equivalents);
             foreach (var (s_Name, s_Reason) in s_Sounds.TakeIncomplete(s_Parsed, s_Earlier.Values))
             {
                 s_Skipped++;
@@ -680,7 +685,7 @@ namespace RimeLib.Cmd
                     m_Context.AddGeneratedResource(s_Converted.Name, s_Converted.Data, s_Converted.Type, s_Converted.Meta);
 
                 var s_Systems = p_Light.Count(p_L => p_L.Type == ResourceType.EnlightenSystem);
-                p_Log.WriteLine($"RES {p_Target} with {p_Light.Count - 1 - s_Systems} probe set(s){(s_Systems == 0 ? "" : $" and {s_Systems} system(s) solved live")} <- {p_Name}");
+                p_Log.WriteLine($"RES {p_Target} with {p_Light.Count - 1 - s_Systems} probe set(s){(s_Systems == 0 ? "" : $" and {s_Systems} system(s) solved live")}{string.Concat(p_Light.Where(p_L => p_L.Note != null).Select(p_L => $", {p_L.Note}"))} <- {p_Name}");
                 s_Added += p_Light.Count;
             }
         }
@@ -977,6 +982,14 @@ namespace RimeLib.Cmd
             }
         }
 
+        /// <summary>The folder of the level a partition is of, wherever the game keeps its levels; none for one of no level.</summary>
+        internal static string? LevelFolder(string p_Partition)
+        {
+            var s_Parts = p_Partition.Split('/');
+            var s_Levels = Array.FindIndex(s_Parts, p_P => p_P.Equals("levels", StringComparison.OrdinalIgnoreCase));
+            return s_Levels >= 0 && s_Parts.Length > s_Levels + 3 ? string.Join('/', s_Parts.Take(s_Levels + 3)) + '/' : null;
+        }
+
         /// <summary>
         /// The mapping of the source's materials to the target's, made once per superbundle from the
         /// grid of the level the closure is in and the target game mounted beside the source; none
@@ -984,11 +997,12 @@ namespace RimeLib.Cmd
         /// </summary>
         private MaterialMapping? Materials(ConversionRules p_Rules, IEnumerable<string> p_Roots, TextWriter p_Log)
         {
-            if (m_Sb.ConvertedMaterials != null || p_Rules.MaterialKeywords.Count == 0)
+            if (m_Sb.ConvertedMaterials != null || !EngineInterfaceRegistry.IsSupported<IMaterialGridRules>(m_Mounter.GetEngineType())
+                || !EngineInterfaceRegistry.IsSupported<IMaterialGridRules>(m_Sb.EngineType))
                 return m_Sb.ConvertedMaterials;
 
             var s_TargetMounter = m_Target;
-            var s_Level = p_Roots.Select(p_R => p_R.Split('/')).Where(p_P => p_P.Length > 3).Select(p_P => string.Join('/', p_P.Take(3)) + '/').FirstOrDefault();
+            var s_Level = p_Roots.Select(LevelFolder).FirstOrDefault(p_F => p_F != null);
             var s_GridName = s_Level == null ? null : m_Mounter.GetPartitions().Keys
                 .FirstOrDefault(p_N => p_N.StartsWith(s_Level, StringComparison.OrdinalIgnoreCase) && p_N.Contains("materialgrid", StringComparison.OrdinalIgnoreCase));
             if (s_TargetMounter == null || s_GridName == null || !m_Mounter.TryGetPartition(s_GridName, out var s_Grid))
@@ -1001,10 +1015,16 @@ namespace RimeLib.Cmd
             DatabasePartitionBase? Source(string p_Name) => m_Mounter.TryGetPartition(p_Name, out var s_P) ? m_Reader.FromPartitionObject(p_Name, s_P.FirstVariant) : null;
             DatabasePartitionBase? Target(string p_Name) => s_TargetMounter.TryGetPartition(p_Name, out var s_P) ? s_TargetReader.FromPartitionObject(p_Name, s_P.FirstVariant) : null;
 
+            var (s_SourceRules, s_TargetRules) = (m_Mounter.Create<IMaterialGridRules>(), s_TargetMounter.Create<IMaterialGridRules>());
+            var s_SourceGrid = m_Reader.FromPartitionObject(s_GridName, s_Grid.FirstVariant);
+            var s_TargetGrids = PropertyMatching.Grids(ContentOf(s_TargetMounter));
+            var s_Properties = PropertyMatching.Between(s_SourceRules, ContentOf(m_Mounter), s_SourceGrid, s_TargetRules, ContentOf(s_TargetMounter), s_TargetGrids);
             m_Sb.ConvertedMaterials = new MaterialMapping(
-                m_Mounter.Create<IMaterialGridRules>(), Source, m_Reader.FromPartitionObject(s_GridName, s_Grid.FirstVariant),
+                s_SourceRules, Source, s_SourceGrid,
                 p_Guid => m_Mounter.TryGetPartitionByGuid(p_Guid, out var s_Name, out _) ? s_Name : null,
-                s_TargetMounter.Create<IMaterialGridRules>(), Target, p_Rules.MaterialKeywords, p_Rules.MaterialProperties);
+                s_TargetRules, Target, p_Rules.MaterialKeywords, s_Properties,
+                s_TargetGrids, p_Guid => s_TargetMounter.TryGetPartitionByGuid(p_Guid, out var s_Named, out _) ? s_Named : null);
+            p_Log.WriteLine($"Damage: {s_Properties.Weapons.Count} properties of weapons matched, {s_Properties.Same.Count} of objects are the target's, {s_Properties.Carried.Count} can be carried over.");
             p_Log.WriteLine($"Materials mapped from {s_GridName} by its rows' assets.");
             return m_Sb.ConvertedMaterials;
         }
@@ -1016,7 +1036,7 @@ namespace RimeLib.Cmd
         /// </summary>
         private void AddRegistries(PartitionConversion p_Conversion, List<(string Name, DatabasePartitionBase Partition)> p_Converted, TextWriter p_Log)
         {
-            var s_Target = EngineInterfaceRegistry.Create<IEbxTypeLibrary>(m_Sb.EngineType);
+            var s_Target = m_Sb.Create<IEbxTypeLibrary>();
             var s_ConvertedInstances = p_Converted.ToDictionary(p_C => p_C.Partition.PartitionGuid,
                 p_C => p_C.Partition.Instances.Select(p_I => p_I.InstanceId).ToHashSet());
 
@@ -1847,7 +1867,7 @@ namespace RimeLib.Cmd
 
         /// <summary>The string with a leading name to move put under its new name.</summary>
         private string Moved(string p_String) =>
-            MoreMoves.Prepend(m_Move ?? ("", "")).FirstOrDefault(p_M => p_M.From.Length > 0 && p_String.StartsWith(p_M.From, StringComparison.OrdinalIgnoreCase))
+            MoreMoves.Prepend(m_Move ?? ("", "")).Where(p_M => p_M.From.Length > 0 && p_String.StartsWith(p_M.From, StringComparison.OrdinalIgnoreCase)).OrderByDescending(p_M => p_M.From.Length).FirstOrDefault()
                 is { From: not null } s_Move ? s_Move.To + p_String[s_Move.From.Length..] : p_String;
     }
 }

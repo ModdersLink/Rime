@@ -50,12 +50,12 @@ namespace RimeLib.Cmd.Commands.Base
             }
 
             var s_Base = (BaseContext)p_Context;
-            (int Id, IEngineMounter Game) Holding(string p_Level, EngineType p_Engine) => s_Base.GetMounters()
-                .Where(p_M => p_M.Value.GetEngineType() == p_Engine && p_M.Value.TryGetPartition(p_Level.ToLowerInvariant(), out _))
+            (int Id, IEngineMounter Game) Holding(string p_Level, IEngineMounter? p_Not) => s_Base.GetMounters()
+                .Where(p_M => p_M.Value != p_Not && p_M.Value.TryGetPartition(p_Level.ToLowerInvariant(), out _))
                 .Select(p_M => (p_M.Key, p_M.Value)).FirstOrDefault();
 
-            var (s_SourceId, s_Source) = Holding(Source, EngineType.Frostbite2013_2);
-            var (s_TargetId, s_Target) = Holding(Template, EngineType.Frostbite2_0);
+            var (s_SourceId, s_Source) = Holding(Source, null);
+            var (s_TargetId, s_Target) = Holding(Template, s_Source);
             if (s_Source == null || s_Target == null)
             {
                 p_Writer.WriteLine($"No mounted game has '{(s_Source == null ? Source : Template)}'.");
@@ -78,7 +78,7 @@ namespace RimeLib.Cmd.Commands.Base
             }
 
             p_Writer.WriteLine($"  took {s_Watch.Elapsed.TotalSeconds:0.0} s");
-            (s_Port.SourceGame, s_Port.TargetGame, s_Port.Raise) = (s_SourceId, s_TargetId, Raise);
+            (s_Port.SourceGame, s_Port.TargetGame, s_Port.TargetEngine, s_Port.Raise) = (s_SourceId, s_TargetId, s_Target.GetEngineType(), Raise);
             var s_Superbundle = Path.Combine(Output, "Win32", s_Port.Target);
             var s_Level = Store && !List ? new StoredLevel(s_Port.Source, s_Port.Template, Mode, NullIfEmpty(Setup), NullIfEmpty(Raise), StoredLevel.c_ConverterVersion, StoredLevel.Lists(s_Source), StoredLevel.Lists(s_Target)) : null;
             if (s_Level?.IsIn(s_Superbundle) == true)

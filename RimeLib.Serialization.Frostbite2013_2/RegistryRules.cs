@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using Rime.Serialization.Types;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
@@ -17,14 +16,8 @@ namespace RimeLib.Serialization.Frostbite2013_2;
 /// <c>DataBusData.Flags</c> is what Frostbite 2 calls <c>NeedNetworkId</c>. Unlike Frostbite 2,
 /// object variations and event syncs are not listed.
 /// </summary>
-public class RegistryRules : IRegistryRules, IGameInterface
+public class RegistryRules : GameCode, IRegistryRules
 {
-    private IContainerTypeResolver m_Types = GameTypes.Default(EngineType.Frostbite2013_2);
-
-    public void UseGame(Assembly p_Types) => m_Types = GameTypes.In(p_Types);
-
-    public Assembly UsedTypes => m_Types.GetType("DataContainer").Assembly;
-
     private const string c_Registry = "NetworkRegistryAsset";
     private const ushort c_NeedNetworkId = 1;
 
@@ -32,7 +25,7 @@ public class RegistryRules : IRegistryRules, IGameInterface
 
     public bool OmitsEmptyRegistry => true;
 
-    public EngineType[] GetSupportedEngines()
+    public override EngineType[] GetSupportedEngines()
     {
         return new[] { EngineType.Frostbite2013_2 };
     }
@@ -54,7 +47,7 @@ public class RegistryRules : IRegistryRules, IGameInterface
 
     public DataContainerBase CreateRegistry(IReadOnlyDictionary<string, List<CtrRefBase>> p_Entries)
     {
-        var s_Registry = m_Types.Create<INetworkRegistryAsset>();
+        var s_Registry = Types.Create<INetworkRegistryAsset>();
         foreach (var s_Entry in p_Entries.GetValueOrDefault(c_Registry) ?? new List<CtrRefBase>())
             s_Registry.Objects.Add(new SharedRef<IDataContainer>(s_Entry));
 

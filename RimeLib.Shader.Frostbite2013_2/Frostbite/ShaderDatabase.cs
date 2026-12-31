@@ -10,12 +10,12 @@ using BaseInfo = RimeLib.Shader.Frostbite2_0.Frostbite.SurfaceShaderInfo;
 namespace RimeLib.Shader.Frostbite2013_2.Frostbite;
 
 /// <summary>
-/// A version 194 shader database: BF3's, with a quality level in the header, hull and domain
+/// A version 194 or 195 (Battlefield Hardline) shader database: BF3's, with a quality level in the header, hull and domain
 /// shader pools after the geometry shaders, and the version 194 records.
 /// </summary>
 public class ShaderDatabase : Frostbite2_0.Frostbite.ShaderDatabase
 {
-    public override uint Version => 194;
+    protected override IReadOnlyList<uint> Versions => [194, 195];
 
     public uint QualityLevel { get; set; }
 
@@ -27,7 +27,7 @@ public class ShaderDatabase : Frostbite2_0.Frostbite.ShaderDatabase
     protected override BaseVertex CreateVertexPermutation() => new VertexShaderPermutation();
     protected override BaseInfo CreateShaderInfo() => new SurfaceShaderInfo();
 
-    public override Frostbite2_0.Frostbite.ShaderDatabase CreateEmpty() => new ShaderDatabase { RenderPath = RenderPath, QualityLevel = QualityLevel };
+    public override Frostbite2_0.Frostbite.ShaderDatabase CreateEmpty() => new ShaderDatabase { RenderPath = RenderPath, QualityLevel = QualityLevel, Version = Version };
 
     protected override string? ShaderAssetName(DataContainerBase? p_Primary) => (p_Primary as ISurfaceShaderBaseAsset)?.Name;
 

@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using System.Runtime.ExceptionServices;
 using System.Threading.Tasks;
 using Rime.Serialization.Types;
@@ -44,14 +43,8 @@ namespace RimeLib.Shader.Frostbite2013_2;
 /// the state it draws in, which this engine packs differently, so each solution takes the state of
 /// its template's solution in the same role, named after the converted shader.
 /// </summary>
-public class ShaderDatabaseConverter : IShaderDatabaseConverter, IGameInterface
+public class ShaderDatabaseConverter : GameCode, IShaderDatabaseConverter
 {
-    private IContainerTypeResolver m_Types = GameTypes.Default(EngineType.Frostbite2013_2);
-
-    public void UseGame(Assembly p_Types) => m_Types = GameTypes.In(p_Types);
-
-    public Assembly UsedTypes => m_Types.GetType("DataContainer").Assembly;
-
     /// <summary>Constant functions whose value moved in the enumeration; those up to 38 are the same in both.</summary>
     private static readonly Dictionary<uint, uint> s_Functions = new()
     {
@@ -76,7 +69,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter, IGameInterface
     /// <summary>The terrain's radiosity textures.</summary>
     private static readonly string[] s_Irradiance = ["irradianceChroma", "irradianceLuma"];
 
-    public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2013_2];
+    public override EngineType[] GetSupportedEngines() => [EngineType.Frostbite2013_2];
 
     public byte[] Convert(IReadableObject p_Source, IReadOnlyDictionary<uint, ConvertedShader> p_Shaders, IReadableObject p_Template, EngineType p_Target,
         Func<string, string> p_MoveName, TextWriter p_Log)
@@ -101,7 +94,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter, IGameInterface
             var (s_Into, _) = WriteEach(s_Path, s_From.ShaderInfos.Where(p_I => p_Shaders.ContainsKey(p_I.Key)), p_Log, (s_Info, s_Part, s_Log) =>
             {
                 var s_Shader = p_Shaders[s_Info.Key];
-                var s_Writer = new Writer(m_Types, (ShaderDatabase)s_From, s_Part, p_MoveName, s_Log);
+                var s_Writer = new Writer(Types, (ShaderDatabase)s_From, s_Part, p_MoveName, s_Log);
                 if (s_Templates.ShaderInfos.FirstOrDefault(p_I => p_I.Key == s_Shader.TemplateKey) is { } s_TemplateInfo)
                     s_Writer.Add(s_Info, s_TemplateInfo, s_Shader.Name);
                 else
@@ -181,7 +174,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter, IGameInterface
             // One name may be translated onto several stand-ins, whose solutions go into one entry.
             var (s_Into, s_Count) = WriteEach(s_Path, p_Shaders.GroupBy(p_S => p_S.Name), p_Log, (s_Named, s_Part, s_Log) =>
             {
-                var s_Writer = new Writer(m_Types, s_From, s_Part, p_MoveName, s_Log, s_Templates);
+                var s_Writer = new Writer(Types, s_From, s_Part, p_MoveName, s_Log, s_Templates);
                 foreach (var s_Shader in s_Named)
                 {
                     var s_TemplateInfo = s_Templates.ShaderInfos.FirstOrDefault(p_I => p_I.Key == s_Shader.TemplateKey);
@@ -248,7 +241,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter, IGameInterface
     public bool WritesGBuffer(ShaderSolutionPixel p_Pixel) => PixelShaderTranslation.WritesGBuffer(p_Pixel);
 
     public TranslatedPixelShader? Translate(ShaderSolutionPixel p_Source, ShaderSolutionPixel p_Target, out string? p_Failure) =>
-        KeptTranslations.Translate(m_Types, p_Source, p_Target, out p_Failure);
+        KeptTranslations.Translate(Types, p_Source, p_Target, out p_Failure);
 
     public CarriedShaders ConvertWhole(IReadableObject p_Source, IReadOnlyList<CarriedShader> p_Shaders, SceneReflection? p_Reflection, EngineType p_Target,
         Func<string, string> p_MoveName, TextWriter p_Log)
@@ -264,7 +257,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter, IGameInterface
         foreach (var (s_Path, s_From) in s_Source.Databases)
         {
             var s_Into = new BaseDatabase { RenderPath = s_Path };
-            var s_Writer = new Writer(m_Types, (ShaderDatabase)s_From, s_Into, p_MoveName, p_Log);
+            var s_Writer = new Writer(Types, (ShaderDatabase)s_From, s_Into, p_MoveName, p_Log);
             foreach (var s_Shader in p_Shaders)
             {
                 if (s_From.ShaderInfos.FirstOrDefault(p_I => p_I.Key == s_Shader.SourceKey) is not { } s_Info)
@@ -289,6 +282,13 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter, IGameInterface
             s_Result.Databases.Values.SelectMany(p_D => p_D.Declarations).GroupBy(p_D => p_D.Hash)
                 .ToDictionary(p_G => p_G.Key, p_G => p_G.First().Desc.Serialize(out byte[]? s_Bytes) ? s_Bytes : []));
     }
+
+    /// <summary>
+    /// A kind of surface by its name in the game the shaders are of, as games of the engine number them differently.
+    /// One Frostbite 2 has no name for, Hardline's opaque waters, is an opaque one.
+    /// </summary>
+    internal static SurfaceShaderType TargetKind(IContainerTypeResolver p_Types, SurfaceShaderType p_Source) =>
+        Enum.TryParse<SurfaceShaderType>(p_Types.InGame(p_Source).ToString(), out var s_Kind) && Enum.IsDefined(s_Kind) ? s_Kind : SurfaceShaderType.SurfaceShaderType_Opaque;
 
     /// <summary>Writes converted shaders of one source render path into a Frostbite 2 database.</summary>
     private sealed class Writer
@@ -500,7 +500,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter, IGameInterface
             {
                 if (s_Solution.VertexPermutation != null && s_Solution.PixelPermutation != null && s_Solution.GeometryPermutation == null && s_Solution.HullPermutation == null &&
                     ((ShaderSolutionState)s_Solution.State).Instancing != SourceInstancing.ShaderInstancingMethod_WorldTransform4x3FloatInstanceData4x2Half &&
-                    State((ShaderSolutionState)s_Solution.State, s_Key, s_Solution.SurfaceType, 0) is { Mode: ShaderRenderMode.ShaderRenderMode_DeferredShadingEmissive } s_State)
+                    State((ShaderSolutionState)s_Solution.State, s_Key, Kind(s_Solution.SurfaceType), 0) is { Mode: ShaderRenderMode.ShaderRenderMode_DeferredShadingEmissive } s_State)
                     s_Glowing.Add((s_Solution, s_State));
             }
 
@@ -696,7 +696,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter, IGameInterface
             foreach (var s_Solution in p_Info.Solutions.Cast<ShaderSolution>())
             {
                 if (s_Solution.VertexPermutation == null || s_Solution.PixelPermutation == null || s_Solution.GeometryPermutation != null ||
-                    s_Solution.HullPermutation != null || State((ShaderSolutionState)s_Solution.State, s_Key, s_Solution.SurfaceType, s_Quality) is not { } s_State)
+                    s_Solution.HullPermutation != null || State((ShaderSolutionState)s_Solution.State, s_Key, Kind(s_Solution.SurfaceType), s_Quality) is not { } s_State)
                     continue;
 
                 var s_Bytecode = s_Solution.VertexPermutation.ShaderBytecode;
@@ -736,7 +736,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter, IGameInterface
                     StateHash = s_State.Hash,
                     // Frostbite 2 has the first two flags, and an alpha reference only for what it tests.
                     Flags = (byte)(s_Solution.Flags & 3),
-                    SurfaceType = Surface(s_Solution.SurfaceType, s_State),
+                    SurfaceType = Surface(Kind(s_Solution.SurfaceType), s_State),
                     BlendMode = s_Solution.BlendMode,
                     AlphaRef = 0,
                     VertexPermutationIndex = s_Vertex,
@@ -755,7 +755,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter, IGameInterface
             m_Into.ShaderInfos.Add(new BaseInfo
             {
                 Key = s_Key,
-                SurfaceShaderType = Surface(p_Info.SurfaceShaderType, m_Into.Solutions[s_Solutions[0]].State),
+                SurfaceShaderType = Surface(Kind(p_Info.SurfaceShaderType), m_Into.Solutions[s_Solutions[0]].State),
                 Flags = (byte)(p_Info.Flags & 0x17),
                 BoolParameterCount = p_Info.BoolParameterCount,
                 BoolParameterDefaultMask = p_Info.BoolParameterDefaultMask,
@@ -836,7 +836,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter, IGameInterface
                         {
                             StateHash = s_Own.Hash,
                             Flags = (byte)(s_Solution.Flags & 3),
-                            SurfaceType = s_Solution.SurfaceType,
+                            SurfaceType = Kind(s_Solution.SurfaceType),
                             BlendMode = s_Solution.BlendMode,
                             AlphaRef = 0,
                             VertexPermutationIndex = s_Vertex,
@@ -860,7 +860,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter, IGameInterface
             m_Into.ShaderInfos.Add(new BaseInfo
             {
                 Key = s_Key,
-                SurfaceShaderType = p_Info.SurfaceShaderType,
+                SurfaceShaderType = Kind(p_Info.SurfaceShaderType),
                 Flags = (byte)(p_Info.Flags & 0x17 & ~c_Glows),
                 BoolParameterCount = p_Info.BoolParameterCount,
                 BoolParameterDefaultMask = p_Info.BoolParameterDefaultMask,
@@ -986,6 +986,8 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter, IGameInterface
             };
         }
 
+        private SurfaceShaderType Kind(SurfaceShaderType p_Source) => TargetKind(m_Types, p_Source);
+
         /// <summary>The kind of surface a solution draws: Frostbite 2 has no decals but see-through ones.</summary>
         private static SurfaceShaderType Surface(SurfaceShaderType p_Surface, BaseState p_State) =>
             p_State.GeometryDeclarationHash == DecalLayout.Target.Hash ? SurfaceShaderType.SurfaceShaderType_TransparentDecal : p_Surface;
@@ -1072,7 +1074,7 @@ public class ShaderDatabaseConverter : IShaderDatabaseConverter, IGameInterface
                 s_Pixel.Guid = new RimeLib.Frostbite.Core.GUID(new Guid(System.Security.Cryptography.MD5.HashData(s_Off)));
             }
 
-            if (Surface(p_Solution.SurfaceType, p_State) != p_Solution.SurfaceType)
+            if (Surface(Kind(p_Solution.SurfaceType), p_State) != Kind(p_Solution.SurfaceType))
             {
                 if (DecalPixelShader.Cover(s_Pixel.ShaderBytecode, out var s_Failure) is not { } s_Covered)
                 {

@@ -18,11 +18,20 @@ namespace RimeLib.Serialization.Frostbite2_0;
 /// Frostbite 2 levels: a level is a PrefabBlueprint whose SubWorldReferenceObjectData include its
 /// sub-worlds, and a game mode is a SubWorldData whose setups are linked to the map's objects.
 /// </summary>
-public partial class LevelComposer : ILevelComposer
+public partial class LevelComposer : GameCode, ILevelComposer
 {
-    private static readonly IContainerTypeResolver s_Types = GameTypes.Default(EngineType.Frostbite2_0);
+    public override EngineType[] GetSupportedEngines() => new[] { EngineType.Frostbite2_0 };
 
-    public EngineType[] GetSupportedEngines() => new[] { EngineType.Frostbite2_0 };
+    /// <summary>What the partitions of the game are built with.</summary>
+    private EbxTypeLibrary Library
+    {
+        get
+        {
+            var s_New = new EbxTypeLibrary();
+            s_New.UseGame(UsedTypes);
+            return s_New;
+        }
+    }
 
     private static int EventOf(object p_Connection, string p_End) => (int)Field(Field(p_Connection, p_End)!, "Id")!;
 
@@ -85,19 +94,19 @@ public partial class LevelComposer : ILevelComposer
         s_Reference.IndexInBlueprint = (ushort)s_World.Objects.Count;
         s_World.Objects.Add(Local<IGameObjectData>(s_Reference));
         var s_Senders = p_Level.Instances.ToLookup(p_I => PartitionConversion.InstanceGuid(p_Level.PartitionGuid, p_I.InstanceId));
-        var s_Sent = p_Events.SelectMany(p_E => s_Senders[p_E.Source].Take(1).Select(p_S => s_Types.CreateEmpty<IEventConnection>(p_New =>
+        var s_Sent = p_Events.SelectMany(p_E => s_Senders[p_E.Source].Take(1).Select(p_S => Types.CreateEmpty<IEventConnection>(p_New =>
         {
             p_New.Source = Local<IDataContainer>(p_S);
             p_New.Target = Local<IDataContainer>(s_Reference);
-            p_New.SourceEvent = s_Types.CreateEmpty<IEventSpec>(p_EventSpec => p_EventSpec.Id = p_E.Event);
-            p_New.TargetEvent = s_Types.CreateEmpty<IEventSpec>(p_EventSpec => p_EventSpec.Id = p_E.Into);
+            p_New.SourceEvent = Types.CreateEmpty<IEventSpec>(p_EventSpec => p_EventSpec.Id = p_E.Event);
+            p_New.TargetEvent = Types.CreateEmpty<IEventSpec>(p_EventSpec => p_EventSpec.Id = p_E.Into);
             p_New.TargetType = EventConnectionTargetType.EventConnectionTargetType_Server;
         }))).ToList();
         s_World.EventConnections.AddRange(s_Sent);
         if (s_Sent.Count > 0 && s_Reference.IsEventConnectionTarget == (sbyte)Realm.Realm_None)
             s_Reference.IsEventConnectionTarget = (sbyte)Realm.Realm_Server;
 
-        var s_Built = new EbxTypeLibrary().CreatePartition(p_Level.Name, p_Level.PartitionGuid,
+        var s_Built = Library.CreatePartition(p_Level.Name, p_Level.PartitionGuid,
             PartitionConversion.InstanceGuid(p_Level.PartitionGuid, p_Level.PrimaryInstance.InstanceId),
             p_Level.Instances.Append((DataContainerBase)s_Reference).Append((DataContainerBase)s_Inclusion).Concat(s_Settings.Cast<DataContainerBase>()).ToList());
 
@@ -123,17 +132,21 @@ public partial class LevelComposer : ILevelComposer
             return BuildPlaced(p_Name, p_TemplateGame, p_Template, s_TemplateWorld, p_SourceGame, s_ModePartition, s_Placed, s_SourceLinks, s_ModeValues, p_Parts, p_Log);
 
         var s_Fields = new Dictionary<int, int>(p_Fields);
+        var s_Cameras = new Dictionary<int, ILinearTransform>();
         if (s_ModePartition != null)
         {
             foreach (var (s_Field, s_From) in SetupLinks(s_ModePartition).Where(p_L => s_SourceLinks.ContainsKey(p_L.Value) && !s_SourceLinks.ContainsKey(p_L.Key)))
                 s_Fields.TryAdd(s_Field, s_From);
             PairTransforms(s_Fields, p_TemplateGame, p_Template, p_SourceGame, s_ModePartition);
+            // A source that places a setup's cameras itself has no field to pair.
+            foreach (var (s_Field, s_At) in Cameras(p_TemplateGame, p_Template).Where(p_F => !s_Fields.ContainsKey(p_F)).Zip(CamerasOf(p_SourceGame, s_ModePartition)))
+                s_Cameras[s_Field] = s_At;
         }
         PairLinks(s_Fields, p_TemplateGame, p_Template, s_TemplateWorld, s_SourceLinks, p_Parts);
         foreach (var (s_Field, s_From) in s_Fields.Where(p_F => !p_Fields.ContainsKey(p_F.Key)))
             p_Log.WriteLine($"FIELD {s_Field} is the source's {s_From}");
 
-        return Build(p_Name, p_TemplateGame, p_Template, s_TemplateWorld, s_SourceLinks, s_ModeValues, s_ModeFrames, p_Parts, s_Fields, p_Log);
+        return Build(p_Name, p_TemplateGame, p_Template, s_TemplateWorld, s_SourceLinks, s_ModeValues, s_ModeFrames, s_Cameras, p_Parts, s_Fields, p_Log);
     }
 
     /// <summary>By a setup's link field, the interface field a mode's sub-world passes it on as: the setups' own fields are alike in both games.</summary>
@@ -221,9 +234,10 @@ public partial class LevelComposer : ILevelComposer
     /// mode's interface, a transform moved from the frame of the object the source feeds it to
     /// into that of the setup the template feeds it to.
     /// </summary>
-    private static DatabasePartitionBase Build(string p_Name, IEngineMounter p_TemplateGame, DatabasePartitionBase p_TemplatePartition, ISubWorldData p_Template,
-        Dictionary<int, List<CtrRefBase>> p_SourceLinks, Dictionary<int, string> p_ModeValues, Dictionary<int, ILinearTransform> p_ModeFrames, IReadOnlyList<DatabasePartitionBase> p_Parts,
-        IReadOnlyDictionary<int, int> p_Fields, TextWriter p_Writer)
+    /// <param name="p_Cameras">Where the source has the cameras that fields of the template's place.</param>
+    private DatabasePartitionBase Build(string p_Name, IEngineMounter p_TemplateGame, DatabasePartitionBase p_TemplatePartition, ISubWorldData p_Template,
+        Dictionary<int, List<CtrRefBase>> p_SourceLinks, Dictionary<int, string> p_ModeValues, Dictionary<int, ILinearTransform> p_ModeFrames, IReadOnlyDictionary<int, ILinearTransform> p_Cameras,
+        IReadOnlyList<DatabasePartitionBase> p_Parts, IReadOnlyDictionary<int, int> p_Fields, TextWriter p_Writer)
     {
         var s_PartitionGuid = PartitionConversion.Derived(p_TemplatePartition.PartitionGuid, p_Name);
         GUID NewGuid(string p_Key) => PartitionConversion.Derived(s_PartitionGuid, p_Key);
@@ -298,6 +312,8 @@ public partial class LevelComposer : ILevelComposer
                 s_Field.Value = TryParseTransform(s_Value, out var s_Transform)
                     ? Format(ToLocal(ToWorld(s_Transform, p_ModeFrames.GetValueOrDefault(s_Source) ?? Identity()), TemplateFrame(s_Field.Id)))
                     : s_Value;
+            else if (p_Cameras.TryGetValue(s_Field.Id, out var s_Camera))
+                s_Field.Value = Format(ToLocal(s_Camera, TemplateFrame(s_Field.Id)));
             else if (s_Field.Value.StartsWith("LinearTransform", StringComparison.Ordinal) && s_Spawns.TryDequeue(out var s_Spawn))
                 s_Field.Value = Format(ToLocal(s_Spawn, TemplateFrame(s_Field.Id)));
             else
@@ -314,7 +330,7 @@ public partial class LevelComposer : ILevelComposer
     /// <summary>A mode's sub-world of setups and links, with the template's connections among those setups.</summary>
     /// <param name="p_Descriptor">The template's interface, already under its new id.</param>
     /// <param name="p_Setups">By the template's reference to each.</param>
-    private static DatabasePartitionBase Assemble(string p_Name, IEngineMounter p_TemplateGame, DatabasePartitionBase p_TemplatePartition, ISubWorldData p_Template,
+    private DatabasePartitionBase Assemble(string p_Name, IEngineMounter p_TemplateGame, DatabasePartitionBase p_TemplatePartition, ISubWorldData p_Template,
         IInterfaceDescriptorData p_Descriptor, Dictionary<string, IReferenceObjectData> p_Setups, List<ILinkConnection> p_Links, List<DataContainerBase> p_Linked, IReadOnlyList<DatabasePartitionBase> p_Parts)
     {
         var s_PartitionGuid = PartitionConversion.Derived(p_TemplatePartition.PartitionGuid, p_Name);
@@ -332,7 +348,7 @@ public partial class LevelComposer : ILevelComposer
             .Where(p_C => p_C.Source != null && p_C.Target != null)
             .Select(p_C =>
             {
-                var s_Connection = s_Types.CreateEmpty<IPropertyConnection>();
+                var s_Connection = Types.CreateEmpty<IPropertyConnection>();
                 s_Connection.Source = p_C.Source!;
                 s_Connection.Target = p_C.Target!;
                 s_Connection.SourceFieldId = p_C.SourceFieldId;
@@ -378,7 +394,7 @@ public partial class LevelComposer : ILevelComposer
     /// <summary>A setup a source mode places on the map, a flag or a base, with the objects it links by field.</summary>
     private sealed record Placed(DataContainerBase Setup, Dictionary<int, List<CtrRefBase>> Links, string Blueprint)
     {
-        public ILinearTransform Frame => (ILinearTransform)Field(Setup, "BlueprintTransform")!;
+        public ILinearTransform Frame => Placement(Setup);
     }
 
     /// <summary>The setups a source mode's sub-world links from; what they link through its interface is the outer sub-world's.</summary>
@@ -407,7 +423,7 @@ public partial class LevelComposer : ILevelComposer
     /// the source's, the first flag of the first and so on, and one too many goes. The rest of the template's setups (tickets,
     /// teams, voices) stay as they are.
     /// </summary>
-    private static DatabasePartitionBase BuildPlaced(string p_Name, IEngineMounter p_TemplateGame, DatabasePartitionBase p_TemplatePartition, ISubWorldData p_Template,
+    private DatabasePartitionBase BuildPlaced(string p_Name, IEngineMounter p_TemplateGame, DatabasePartitionBase p_TemplatePartition, ISubWorldData p_Template,
         IEngineMounter p_SourceGame, DatabasePartitionBase p_Mode, List<Placed> p_Placed, IReadOnlyDictionary<int, List<CtrRefBase>> p_Outer, Dictionary<int, string> p_ModeValues,
         IReadOnlyList<DatabasePartitionBase> p_Parts, TextWriter p_Log)
     {
@@ -475,7 +491,7 @@ public partial class LevelComposer : ILevelComposer
                 var s_Targets = s_Pairs.TryGetValue(s_Key, out var s_Source) ? Converted(s_Source.Links.GetValueOrDefault(s_Group.Key.SourceFieldId))
                     : s_Areas.GetValueOrDefault((s_Key, s_Group.Key.SourceFieldId)) ?? [];
                 p_Log.WriteLine($"LINK {s_Blueprints[s_Key].Name} {s_Group.Key.SourceFieldId}: {s_Targets.Count} of the source's {s_Source?.Links.GetValueOrDefault(s_Group.Key.SourceFieldId)?.Count ?? s_Targets.Count} objects (the template links {s_Group.Count()})");
-                s_Links.AddRange(s_Targets.Select(p_T => s_Types.CreateEmpty<ILinkConnection>(p_New =>
+                s_Links.AddRange(s_Targets.Select(p_T => Types.CreateEmpty<ILinkConnection>(p_New =>
                 {
                     p_New.Source = new SharedRef<IDataContainer>(s_PartitionGuid, s_NewIds[s_Key]);
                     p_New.Target = new SharedRef<IDataContainer>(Part(p_Parts, p_T).PartitionGuid, p_T.InstanceId);
@@ -524,8 +540,8 @@ public partial class LevelComposer : ILevelComposer
                     continue;
 
                 if (!s_Interface.Fields.Any(p_F => p_F.Id == s_From))
-                    s_Interface.Fields.Add(s_Types.CreateEmpty<IDataField>(p_New => { p_New.Id = s_From; p_New.Value = s_Value; p_New.AccessType = s_Taken.AccessType; }));
-                p_Template.PropertyConnections.Add(s_Types.CreateEmpty<IPropertyConnection>(p_New =>
+                    s_Interface.Fields.Add(Types.CreateEmpty<IDataField>(p_New => { p_New.Id = s_From; p_New.Value = s_Value; p_New.AccessType = s_Taken.AccessType; }));
+                p_Template.PropertyConnections.Add(Types.CreateEmpty<IPropertyConnection>(p_New =>
                 {
                     p_New.Source = new SharedRef<IDataContainer>(s_Descriptor.PartitionGuid, s_Descriptor.InstanceId);
                     p_New.Target = p_Template.LinkConnections.First(p_L => Key((CtrRefBase)p_L.Source) == s_Key).Source;
@@ -588,10 +604,16 @@ public partial class LevelComposer : ILevelComposer
         Parse(p_Game, p_Blueprint)?.Instances.Select(p_I => Field(p_I, "InitialOwnerTeam")?.ToString()).FirstOrDefault(p_T => p_T != null) ?? "";
 
     /// <summary>Where the cameras are a source mode has for one of its setups: those that report to it.</summary>
-    private static List<ILinearTransform> CamerasOf(IEngineMounter p_Game, DatabasePartitionBase p_Mode, DataContainerBase p_Setup)
+    private static List<ILinearTransform> CamerasOf(IEngineMounter p_Game, DatabasePartitionBase p_Mode, DataContainerBase p_Setup) =>
+        CamerasOf(p_Game, p_Mode, [Key(Normalized(RefTo(p_Game, p_Mode, p_Setup)))]);
+
+    /// <summary>Where the cameras are a source mode has for any of its setups.</summary>
+    private static List<ILinearTransform> CamerasOf(IEngineMounter p_Game, DatabasePartitionBase p_Mode) =>
+        CamerasOf(p_Game, p_Mode, Items(p_Mode.PrimaryInstance, "LinkConnections").Select(p_L => Key(Normalized((CtrRefBase)Field(p_L, "Source")!))).ToHashSet());
+
+    private static List<ILinearTransform> CamerasOf(IEngineMounter p_Game, DatabasePartitionBase p_Mode, HashSet<string> p_Setups)
     {
-        var s_Setup = Key(Normalized(RefTo(p_Game, p_Mode, p_Setup)));
-        return Items(p_Mode.PrimaryInstance, "EventConnections").Where(p_C => Key(Normalized((CtrRefBase)Field(p_C, "Target")!)) == s_Setup)
+        return Items(p_Mode.PrimaryInstance, "EventConnections").Where(p_C => p_Setups.Contains(Key(Normalized((CtrRefBase)Field(p_C, "Target")!))))
             .Select(p_C => Find(p_Game, p_Mode, (CtrRefBase)Field(p_C, "Source")!)).OfType<DataContainerBase>()
             .Where(p_O => p_O.GetType().Name == "CameraEntityData").Select(p_O => (ILinearTransform)Field(p_O, "Transform")!).ToList();
     }
@@ -617,9 +639,15 @@ public partial class LevelComposer : ILevelComposer
     /// <summary>A text's id spelled out, as this game has no such text and would show the id: ID_CAP_MESS_HALL is MESS HALL.</summary>
     internal static string Spelled(string p_Value) => Regex.Replace(p_Value, "^CString \"ID_[A-Z0-9]+_([A-Z0-9_]+)\"$", p_M => $"CString \"{p_M.Groups[1].Value.Replace('_', ' ')}\"");
 
-    /// <summary>By field id, the objects the source sub-world links its reference to the mode's sub-world to.</summary>
+    /// <summary>By field id, the objects the source sub-world links its reference to the mode's sub-world to, or its setups where it is the mode's.</summary>
     private static Dictionary<int, List<CtrRefBase>>? SourceLinks(DatabasePartitionBase p_Source, string p_Mode)
     {
+        if (p_Source.Name.Equals(p_Mode, StringComparison.OrdinalIgnoreCase))
+            return Items(p_Source.PrimaryInstance, "LinkConnections")
+                .Where(p_L => Field(p_L, "Source") is CtrRefBase s_From && !s_From.IsNull() && Field(p_L, "Target") is CtrRefBase s_To && !s_To.IsNull())
+                .GroupBy(p_L => (int)Field(p_L, "SourceFieldId")!)
+                .ToDictionary(p_G => p_G.Key, p_G => p_G.Select(p_L => (CtrRefBase)Field(p_L, "Target")!).ToList());
+
         var s_Mode = p_Source.Instances.FirstOrDefault(p_I => Field(p_I, "BundleName") is string s_Bundle && s_Bundle.Equals(p_Mode, StringComparison.OrdinalIgnoreCase));
         if (s_Mode == null)
             return null;
@@ -667,6 +695,14 @@ public partial class LevelComposer : ILevelComposer
                 s_Frames[(int)Field(s_Connection, "SourceFieldId")!] = s_Transform;
         }
         return s_Frames;
+    }
+
+    /// <summary>Where an object is, as a value an object of any game takes.</summary>
+    internal static LinearTransform Placement(DataContainerBase p_Object)
+    {
+        var s_Transform = (ILinearTransform)Field(p_Object, "BlueprintTransform")!;
+        static Vec3 Vector(IVec3 p_V) => new() { x = p_V.x, y = p_V.y, z = p_V.z };
+        return new LinearTransform { right = Vector(s_Transform.right), up = Vector(s_Transform.up), forward = Vector(s_Transform.forward), trans = Vector(s_Transform.trans) };
     }
 
     public static LinearTransform Identity() => new() { right = new Vec3 { x = 1 }, up = new Vec3 { y = 1 }, forward = new Vec3 { z = 1 }, trans = new Vec3() };

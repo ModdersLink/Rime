@@ -19,14 +19,14 @@ namespace RimeLib.Serialization.Frostbite2_0;
 public partial class LevelComposer
 {
     public ComposedMode? PlanGameMode(IEngineMounter p_Game, IReadOnlyList<ModeWorld> p_Worlds, IEngineMounter p_SourceGame, DatabasePartitionBase p_Source, string p_Mode, TextWriter p_Log) =>
-        new Composition(p_Game, p_SourceGame, p_Log).Plan(p_Worlds, p_Source, p_Mode, null) is { } s_Plan
+        new Composition(this, p_Game, p_SourceGame, p_Log).Plan(p_Worlds, p_Source, p_Mode, null) is { } s_Plan
             ? new ComposedMode(s_Plan.Mode.Blueprint, s_Plan.Worlds[0].From, s_Plan.Content, s_Plan.VehicleWorlds)
             : null;
 
     public DatabasePartitionBase ComposeGameMode(string p_Name, IEngineMounter p_Game, string p_Blueprint, IReadOnlyList<ModeWorld> p_Worlds, IEngineMounter p_SourceGame, DatabasePartitionBase p_Source,
         string p_Mode, IReadOnlyList<DatabasePartitionBase> p_Parts, Func<string, float?> p_Lowest, IReadOnlyDictionary<string, float> p_Raise, TextWriter p_Log)
     {
-        var s_Composition = new Composition(p_Game, p_SourceGame, p_Log);
+        var s_Composition = new Composition(this, p_Game, p_SourceGame, p_Log);
         return s_Composition.Build(p_Name, s_Composition.Plan(p_Worlds, p_Source, p_Mode, p_Blueprint)
             ?? throw new InvalidDataException($"No level of the game shows how '{p_Blueprint}' is wired to as many flags and bases as '{p_Mode}' has."), p_Parts, p_Lowest, p_Raise);
     }
@@ -81,8 +81,10 @@ public partial class LevelComposer
     private sealed record ModePlan(Role Mode, List<(Role Role, Placed? Source)> Setups, List<World> Worlds, List<VehiclePlace> Vehicles, HashSet<string> Spawners, List<ModeWorld> VehicleWorlds, List<string> Content,
         DatabasePartitionBase SourceMode, Dictionary<int, List<CtrRefBase>> Outer, List<Placed> Placed);
 
-    private sealed class Composition(IEngineMounter p_Game, IEngineMounter p_SourceGame, TextWriter p_Log)
+    private sealed class Composition(LevelComposer p_Composer, IEngineMounter p_Game, IEngineMounter p_SourceGame, TextWriter p_Log)
     {
+        private IContainerTypeResolver Types => p_Composer.Types;
+
         private readonly Dictionary<(bool, GUID), DatabasePartitionBase?> m_Open = new();
         private readonly Dictionary<(string, int), string> m_Constants = new();
 
@@ -259,7 +261,7 @@ public partial class LevelComposer
                     }
 
                     s_Own.AddRange(s_Links.Where(p_L => s_Mode.Contains(p_L.Field) && !p_Bases.Exists(p_B => p_B.Source == p_L.Setup) && !p_Flags.Exists(p_F => p_F.Source == p_L.Setup)).Select(p_L => (p_Mode, p_L.Field)).Distinct());
-                    s_Places.Add(new VehiclePlace($"{s_Key}/{s_Team}", s_Vehicle, s_Team, (ILinearTransform)Field(s_Object, "BlueprintTransform")!, s_Own));
+                    s_Places.Add(new VehiclePlace($"{s_Key}/{s_Team}", s_Vehicle, s_Team, Placement(s_Object), s_Own));
                 }
             }
             return s_Places;
@@ -314,16 +316,16 @@ public partial class LevelComposer
         /// The point a player deploys into a vehicle by, as the game's own spawners have it: the team's as long as the vehicle
         /// is by its spawn with a free seat. The vehicle itself has no team, so anyone may take it.
         /// </summary>
-        private static (IAndEntityData Free, ICharacterSpawnReferenceObjectData Point) Deploy(VehiclePlace p_Place, string p_Camera, ILinearTransform p_At, Func<string, GUID> p_NewGuid) =>
+        private (IAndEntityData Free, ICharacterSpawnReferenceObjectData Point) Deploy(VehiclePlace p_Place, string p_Camera, ILinearTransform p_At, Func<string, GUID> p_NewGuid) =>
         (
-            s_Types.CreateEmpty<IAndEntityData>(p_New =>
+            Types.CreateEmpty<IAndEntityData>(p_New =>
             {
                 ((DataContainerBase)p_New).InstanceId = new DataContainerId.Guid(p_NewGuid($"free/{p_Place.Key}"));
                 p_New.Realm = Realm.Realm_Server;
                 p_New.IsEventConnectionTarget = (sbyte)Realm.Realm_None;
                 p_New.IsPropertyConnectionTarget = (sbyte)Realm.Realm_ClientAndServer;
             }),
-            s_Types.CreateEmpty<ICharacterSpawnReferenceObjectData>(p_New =>
+            Types.CreateEmpty<ICharacterSpawnReferenceObjectData>(p_New =>
             {
                 ((DataContainerBase)p_New).InstanceId = new DataContainerId.Guid(p_NewGuid($"deploy/{p_Place.Key}"));
                 p_New.BlueprintTransform = p_At;
@@ -380,7 +382,7 @@ public partial class LevelComposer
         /// The cameras the menu shows the vehicles by. It finds one by the name its point has, and the screen, dark until
         /// then, comes up as a camera takes over, as it does for the game's own.
         /// </summary>
-        private static List<IGameObjectData> Cameras(IEnumerable<(string Name, ILinearTransform At)> p_Vehicles, ISubWorldData p_World, Func<string, GUID> p_NewGuid, Func<DataContainerBase, ICtrRef<IDataContainer>> p_Local)
+        private List<IGameObjectData> Cameras(IEnumerable<(string Name, ILinearTransform At)> p_Vehicles, ISubWorldData p_World, Func<string, GUID> p_NewGuid, Func<DataContainerBase, ICtrRef<IDataContainer>> p_Local)
         {
             T Made<T>(T p_Object, string p_What, Realm p_Events) where T : IGameObjectData
             {
@@ -388,18 +390,18 @@ public partial class LevelComposer
                 (p_Object.IsEventConnectionTarget, p_Object.IsPropertyConnectionTarget) = ((sbyte)p_Events, (sbyte)Realm.Realm_None);
                 return p_Object;
             }
-            void Connect(IGameObjectData p_From, string p_Event, IGameObjectData p_To, string p_Does) => p_World.EventConnections.Add(s_Types.CreateEmpty<IEventConnection>(p_New =>
+            void Connect(IGameObjectData p_From, string p_Event, IGameObjectData p_To, string p_Does) => p_World.EventConnections.Add(Types.CreateEmpty<IEventConnection>(p_New =>
             {
                 p_New.Source = p_Local((DataContainerBase)p_From);
                 p_New.Target = p_Local((DataContainerBase)p_To);
-                p_New.SourceEvent = s_Types.CreateEmpty<IEventSpec>(p_EventSpec => p_EventSpec.Id = Name(p_Event));
-                p_New.TargetEvent = s_Types.CreateEmpty<IEventSpec>(p_EventSpec => p_EventSpec.Id = Name(p_Does));
+                p_New.SourceEvent = Types.CreateEmpty<IEventSpec>(p_EventSpec => p_EventSpec.Id = Name(p_Event));
+                p_New.TargetEvent = Types.CreateEmpty<IEventSpec>(p_EventSpec => p_EventSpec.Id = Name(p_Does));
                 p_New.TargetType = EventConnectionTargetType.EventConnectionTargetType_Client;
             }));
 
-            var s_Cut = Made(s_Types.CreateEmpty<IFadeEntityData>(p_New => p_New.FadeScreen = true), "cut", Realm.Realm_Client);
-            var s_Show = Made(s_Types.CreateEmpty<IFadeEntityData>(p_New => { p_New.FadeScreen = true; p_New.FadeTime = 0.25f; }), "show", Realm.Realm_Client);
-            var s_Menu = Made(s_Types.CreateEmpty<IFadeEntityData>(p_New =>
+            var s_Cut = Made(Types.CreateEmpty<IFadeEntityData>(p_New => p_New.FadeScreen = true), "cut", Realm.Realm_Client);
+            var s_Show = Made(Types.CreateEmpty<IFadeEntityData>(p_New => { p_New.FadeScreen = true; p_New.FadeTime = 0.25f; }), "show", Realm.Realm_Client);
+            var s_Menu = Made(Types.CreateEmpty<IFadeEntityData>(p_New =>
             {
                 p_New.FadeUI = true;
                 p_New.FadeRumble = true;
@@ -407,14 +409,14 @@ public partial class LevelComposer
                 p_New.FadeMovie = true;
                 p_New.FadeTime = 0.5f;
             }), "menu", Realm.Realm_Client);
-            var s_Once = Made(s_Types.CreateEmpty<IEventGateEntityData>(p_New => { p_New.Realm = Realm.Realm_Client; p_New.Default = true; }), "once", Realm.Realm_Client);
+            var s_Once = Made(Types.CreateEmpty<IEventGateEntityData>(p_New => { p_New.Realm = Realm.Realm_Client; p_New.Default = true; }), "once", Realm.Realm_Client);
             Connect(s_Cut, "OnDone", s_Show, "FadeIn");
             Connect(s_Once, "Out", s_Menu, "FadeIn");
             Connect(s_Menu, "OnDone", s_Once, "Close");
             var s_Made = new List<IGameObjectData> { s_Cut, s_Show, s_Menu, s_Once };
             foreach (var (s_Name, s_At) in p_Vehicles)
             {
-                var s_Camera = Made(s_Types.CreateEmpty<ICameraEntityData>(p_New =>
+                var s_Camera = Made(Types.CreateEmpty<ICameraEntityData>(p_New =>
                 {
                     p_New.NameId = s_Name;
                     p_New.Transform = Behind(s_At);
@@ -550,7 +552,7 @@ public partial class LevelComposer
                 var s_Key = $"{s_Role.Blueprint}/{s_Role.Which}";
                 var s_First = p_Setups[s_Role];
                 var s_At = s_First.BlueprintTransform;
-                var s_Second = s_Types.CreateEmpty<IReferenceObjectData>(p_New =>
+                var s_Second = Types.CreateEmpty<IReferenceObjectData>(p_New =>
                 {
                     ((DataContainerBase)p_New).InstanceId = new DataContainerId.Guid(p_NewGuid($"moved/{s_Key}"));
                     p_New.Blueprint = s_First.Blueprint;
@@ -568,14 +570,14 @@ public partial class LevelComposer
                 static float Far(IVec3 p_A, IVec3 p_B) => (p_A.x - p_B.x) * (p_A.x - p_B.x) + (p_A.y - p_B.y) * (p_A.y - p_B.y) + (p_A.z - p_B.z) * (p_A.z - p_B.z);
                 // Where players spawn at the first place may be gone with it.
                 bool Reaches(ILinkConnection p_Link) => p_Linked((CtrRefBase)p_Link.Target) is not IAlternateSpawnEntityData s_Spawn || Far(s_Spawn.Transform.trans, s_Move.To) < Far(s_Spawn.Transform.trans, s_At.trans);
-                p_World.PropertyConnections.AddRange(p_World.PropertyConnections.Where(p_C => Joins((CtrRefBase)p_C.Source, (CtrRefBase)p_C.Target)).Select(p_C => s_Types.CreateEmpty<IPropertyConnection>(p_New =>
+                p_World.PropertyConnections.AddRange(p_World.PropertyConnections.Where(p_C => Joins((CtrRefBase)p_C.Source, (CtrRefBase)p_C.Target)).Select(p_C => Types.CreateEmpty<IPropertyConnection>(p_New =>
                 {
                     p_New.Source = Moved(p_C.Source);
                     p_New.Target = Moved(p_C.Target);
                     p_New.SourceFieldId = p_C.SourceFieldId;
                     p_New.TargetFieldId = p_C.TargetFieldId;
                 })).ToList());
-                p_World.EventConnections.AddRange(p_World.EventConnections.Where(p_C => Joins((CtrRefBase)p_C.Source, (CtrRefBase)p_C.Target)).Select(p_C => s_Types.CreateEmpty<IEventConnection>(p_New =>
+                p_World.EventConnections.AddRange(p_World.EventConnections.Where(p_C => Joins((CtrRefBase)p_C.Source, (CtrRefBase)p_C.Target)).Select(p_C => Types.CreateEmpty<IEventConnection>(p_New =>
                 {
                     p_New.Source = Moved(p_C.Source);
                     p_New.Target = Moved(p_C.Target);
@@ -583,7 +585,7 @@ public partial class LevelComposer
                     p_New.TargetEvent = p_C.TargetEvent;
                     p_New.TargetType = p_C.TargetType;
                 })).ToList());
-                p_World.LinkConnections.AddRange(p_World.LinkConnections.Where(p_L => Joins((CtrRefBase)p_L.Source, (CtrRefBase)p_L.Target) && Reaches(p_L)).Select(p_L => s_Types.CreateEmpty<ILinkConnection>(p_New =>
+                p_World.LinkConnections.AddRange(p_World.LinkConnections.Where(p_L => Joins((CtrRefBase)p_L.Source, (CtrRefBase)p_L.Target) && Reaches(p_L)).Select(p_L => Types.CreateEmpty<ILinkConnection>(p_New =>
                 {
                     p_New.Source = Moved(p_L.Source);
                     p_New.Target = Moved(p_L.Target);
@@ -593,14 +595,14 @@ public partial class LevelComposer
 
                 ISyncedBoolEntityData Switch(string p_Name, IReferenceObjectData p_Of, bool p_On)
                 {
-                    var s_Switch = s_Types.CreateEmpty<ISyncedBoolEntityData>(p_New =>
+                    var s_Switch = Types.CreateEmpty<ISyncedBoolEntityData>(p_New =>
                     {
                         ((DataContainerBase)p_New).InstanceId = new DataContainerId.Guid(p_NewGuid($"{p_Name}/{s_Key}"));
                         p_New.In = p_On;
                         p_New.IsEventConnectionTarget = (sbyte)Realm.Realm_Server;
                         p_New.IsPropertyConnectionTarget = (sbyte)Realm.Realm_None;
                     });
-                    p_World.PropertyConnections.Add(s_Types.CreateEmpty<IPropertyConnection>(p_New =>
+                    p_World.PropertyConnections.Add(Types.CreateEmpty<IPropertyConnection>(p_New =>
                     {
                         p_New.Source = p_Local((DataContainerBase)s_Switch);
                         p_New.Target = p_Local((DataContainerBase)p_Of);
@@ -609,17 +611,17 @@ public partial class LevelComposer
                     }));
                     return s_Switch;
                 }
-                void Send(DataContainerBase p_From, int p_Event, DataContainerBase p_To, string p_As) => p_World.EventConnections.Add(s_Types.CreateEmpty<IEventConnection>(p_New =>
+                void Send(DataContainerBase p_From, int p_Event, DataContainerBase p_To, string p_As) => p_World.EventConnections.Add(Types.CreateEmpty<IEventConnection>(p_New =>
                 {
                     p_New.Source = p_Local(p_From);
                     p_New.Target = p_Local(p_To);
-                    p_New.SourceEvent = s_Types.CreateEmpty<IEventSpec>(p_EventSpec => p_EventSpec.Id = p_Event);
-                    p_New.TargetEvent = s_Types.CreateEmpty<IEventSpec>(p_EventSpec => p_EventSpec.Id = Name(p_As));
+                    p_New.SourceEvent = Types.CreateEmpty<IEventSpec>(p_EventSpec => p_EventSpec.Id = p_Event);
+                    p_New.TargetEvent = Types.CreateEmpty<IEventSpec>(p_EventSpec => p_EventSpec.Id = Name(p_As));
                     p_New.TargetType = EventConnectionTargetType.EventConnectionTargetType_Server;
                 }));
 
                 var (s_Before, s_After) = (Switch("before", s_First, true), Switch("after", s_Second, false));
-                var s_Delay = s_Types.CreateEmpty<IDelayEntityData>(p_New =>
+                var s_Delay = Types.CreateEmpty<IDelayEntityData>(p_New =>
                 {
                     ((DataContainerBase)p_New).InstanceId = new DataContainerId.Guid(p_NewGuid($"delay/{s_Key}"));
                     p_New.Delay = s_Move.Seconds;
@@ -634,7 +636,7 @@ public partial class LevelComposer
                 // Without this the engine does not pass the level's events on to the interface.
                 p_World.InterfaceHasConnections = true;
                 if (p_Interface.InputEvents.All(p_E => p_E.Id != s_Move.Event))
-                    p_Interface.InputEvents.Add(s_Types.CreateEmpty<IDynamicEvent>(p_New => p_New.Id = s_Move.Event));
+                    p_Interface.InputEvents.Add(Types.CreateEmpty<IDynamicEvent>(p_New => p_New.Id = s_Move.Event));
                 s_Added.AddRange([s_Second, s_Before, s_After, s_Delay]);
                 p_Log.WriteLine($"MOVED {s_Key} to ({s_Move.To.x:0}, {s_Move.To.y:0}, {s_Move.To.z:0}) {s_Move.Seconds:0.#} s after event {s_Move.Event}");
             }
@@ -652,14 +654,14 @@ public partial class LevelComposer
             GUID NewGuid(string p_Key) => PartitionConversion.Derived(s_PartitionGuid, p_Key);
             SharedRef<T> Local<T>(DataContainerBase p_Instance) where T : class => new(s_PartitionGuid, p_Instance.InstanceId);
 
-            var s_World = s_Types.CreateEmpty<ISubWorldData>(p_New =>
+            var s_World = Types.CreateEmpty<ISubWorldData>(p_New =>
             {
                 p_New.Name = p_Name;
                 ((DataContainerBase)p_New).InstanceId = new DataContainerId.Guid(NewGuid("world"));
                 p_New.IsWin32SubLevel = true;
                 p_New.NeedNetworkId = true;
             });
-            var s_Interface = s_Types.CreateEmpty<IInterfaceDescriptorData>(p_New => ((DataContainerBase)p_New).InstanceId = new DataContainerId.Guid(NewGuid("interface")));
+            var s_Interface = Types.CreateEmpty<IInterfaceDescriptorData>(p_New => ((DataContainerBase)p_New).InstanceId = new DataContainerId.Guid(NewGuid("interface")));
             s_World.Descriptor = Local<IInterfaceDescriptorData>((DataContainerBase)s_Interface);
 
             // The setups, each as the first level that has it does but for its place.
@@ -680,7 +682,7 @@ public partial class LevelComposer
                 .OrderBy(p_G => p_G.Key.From.ToString(), StringComparer.Ordinal).ThenBy(p_G => p_G.Key.FromField)
                 .ThenBy(p_G => p_G.Key.To.ToString(), StringComparer.Ordinal).ThenBy(p_G => p_G.Key.ToField).Select(p_G => p_G.First().Connection).ToList();
             s_World.PropertyConnections = Usual((p_World, p_Roles) => p_World.Data.PropertyConnections.Where(p_C => p_Roles.ContainsKey(Key((CtrRefBase)p_C.Source)) && p_Roles.ContainsKey(Key((CtrRefBase)p_C.Target)))
-                .Select(p_C => ((p_Roles[Key((CtrRefBase)p_C.Source)], p_C.SourceFieldId, p_Roles[Key((CtrRefBase)p_C.Target)], p_C.TargetFieldId), s_Types.CreateEmpty<IPropertyConnection>(p_New =>
+                .Select(p_C => ((p_Roles[Key((CtrRefBase)p_C.Source)], p_C.SourceFieldId, p_Roles[Key((CtrRefBase)p_C.Target)], p_C.TargetFieldId), Types.CreateEmpty<IPropertyConnection>(p_New =>
                 {
                     p_New.Source = Local<IDataContainer>((DataContainerBase)s_Setups[p_Roles[Key((CtrRefBase)p_C.Source)]]);
                     p_New.Target = Local<IDataContainer>((DataContainerBase)s_Setups[p_Roles[Key((CtrRefBase)p_C.Target)]]);
@@ -688,7 +690,7 @@ public partial class LevelComposer
                     p_New.TargetFieldId = p_C.TargetFieldId;
                 }))));
             s_World.EventConnections = Usual((p_World, p_Roles) => p_World.Data.EventConnections.Where(p_C => p_Roles.ContainsKey(Key((CtrRefBase)p_C.Source)) && p_Roles.ContainsKey(Key((CtrRefBase)p_C.Target)))
-                .Select(p_C => ((p_Roles[Key((CtrRefBase)p_C.Source)], p_C.SourceEvent.Id, p_Roles[Key((CtrRefBase)p_C.Target)], p_C.TargetEvent.Id), s_Types.CreateEmpty<IEventConnection>(p_New =>
+                .Select(p_C => ((p_Roles[Key((CtrRefBase)p_C.Source)], p_C.SourceEvent.Id, p_Roles[Key((CtrRefBase)p_C.Target)], p_C.TargetEvent.Id), Types.CreateEmpty<IEventConnection>(p_New =>
                 {
                     p_New.Source = Local<IDataContainer>((DataContainerBase)s_Setups[p_Roles[Key((CtrRefBase)p_C.Source)]]);
                     p_New.Target = Local<IDataContainer>((DataContainerBase)s_Setups[p_Roles[Key((CtrRefBase)p_C.Target)]]);
@@ -705,7 +707,7 @@ public partial class LevelComposer
             void Link(Role p_Role, int p_Field, IReadOnlyCollection<DataContainerBase> p_Targets)
             {
                 p_Log.WriteLine($"LINK {p_Role.Blueprint} ({p_Role.Which}) {p_Field}: {p_Targets.Count} object(s)");
-                s_World.LinkConnections.AddRange(p_Targets.Select(p_T => s_Types.CreateEmpty<ILinkConnection>(p_New => { p_New.Source = Local<IDataContainer>((DataContainerBase)s_Setups[p_Role]); p_New.Target = new SharedRef<IDataContainer>(Part(p_Parts, p_T).PartitionGuid, p_T.InstanceId); p_New.SourceFieldId = p_Field; })));
+                s_World.LinkConnections.AddRange(p_Targets.Select(p_T => Types.CreateEmpty<ILinkConnection>(p_New => { p_New.Source = Local<IDataContainer>((DataContainerBase)s_Setups[p_Role]); p_New.Target = new SharedRef<IDataContainer>(Part(p_Parts, p_T).PartitionGuid, p_T.InstanceId); p_New.SourceFieldId = p_Field; })));
                 s_Linked.AddRange(p_Targets);
             }
             foreach (var (s_Role, s_Source) in p_Plan.Setups.Where(p_S => p_S.Source != null))
@@ -762,8 +764,8 @@ public partial class LevelComposer
                     s_Views.Add((s_Camera, s_Spawn.BlueprintTransform));
                     var (s_Free, s_Point) = Deploy(s_Place, s_Camera, s_Spawn.BlueprintTransform, NewGuid);
                     s_Deploys.AddRange([s_Free, s_Point]);
-                    s_World.LinkConnections.Add(s_Types.CreateEmpty<ILinkConnection>(p_New => { p_New.Source = Local<IDataContainer>((DataContainerBase)s_Point); p_New.Target = Local<IDataContainer>((DataContainerBase)s_Spawn); p_New.SourceFieldId = Name("Vehicle"); }));
-                    void Set(DataContainerBase p_From, string p_Out, DataContainerBase p_To, string p_In) => s_World.PropertyConnections.Add(s_Types.CreateEmpty<IPropertyConnection>(p_New =>
+                    s_World.LinkConnections.Add(Types.CreateEmpty<ILinkConnection>(p_New => { p_New.Source = Local<IDataContainer>((DataContainerBase)s_Point); p_New.Target = Local<IDataContainer>((DataContainerBase)s_Spawn); p_New.SourceFieldId = Name("Vehicle"); }));
+                    void Set(DataContainerBase p_From, string p_Out, DataContainerBase p_To, string p_In) => s_World.PropertyConnections.Add(Types.CreateEmpty<IPropertyConnection>(p_New =>
                     {
                         p_New.Source = Local<IDataContainer>(p_From);
                         p_New.Target = Local<IDataContainer>(p_To);
@@ -775,7 +777,7 @@ public partial class LevelComposer
                     Set((DataContainerBase)s_Free, "Out", (DataContainerBase)s_Point, "Enabled");
                     p_Log.WriteLine($"DEPLOY into {s_Place.Vehicle.Name} of {s_Place.Team}: '{s_Point.LocationTextSid}'");
                 }
-                s_World.LinkConnections.AddRange(s_Place.Links.Select(p_L => s_Types.CreateEmpty<ILinkConnection>(p_New => { p_New.Source = Local<IDataContainer>((DataContainerBase)s_Setups[p_L.Role]); p_New.Target = Local<IDataContainer>((DataContainerBase)s_Spawn); p_New.SourceFieldId = p_L.Field; })));
+                s_World.LinkConnections.AddRange(s_Place.Links.Select(p_L => Types.CreateEmpty<ILinkConnection>(p_New => { p_New.Source = Local<IDataContainer>((DataContainerBase)s_Setups[p_L.Role]); p_New.Target = Local<IDataContainer>((DataContainerBase)s_Spawn); p_New.SourceFieldId = p_L.Field; })));
                 p_Log.WriteLine($"VEHICLE {s_Place.Vehicle.Partition} for {s_Place.Team} at ({s_Place.At.trans.x:0}, {s_Place.At.trans.y:0}, {s_Place.At.trans.z:0}) raised by {s_Below:0.00}, linked from {(s_Place.Links.Count == 0 ? "nothing" : string.Join(", ", s_Place.Links.Select(p_L => $"{Last(p_L.Role.Blueprint)} {p_L.Role.Which}")))}");
             }
 
@@ -797,7 +799,7 @@ public partial class LevelComposer
             var s_Moved = Follow(p_Plan, s_World, s_Interface, s_Setups, p_R => s_PartObjects.GetValueOrDefault(Key(Normalized(p_R))), NewGuid, Local<IDataContainer>);
 
             // A world part reference per partition of linked objects, so the sub-world creates them.
-            var s_Objects = s_Linked.Select(p_O => Part(p_Parts, p_O)).Distinct().Select(p_P => (IGameObjectData)s_Types.CreateEmpty<IWorldPartReferenceObjectData>(p_New =>
+            var s_Objects = s_Linked.Select(p_O => Part(p_Parts, p_O)).Distinct().Select(p_P => (IGameObjectData)Types.CreateEmpty<IWorldPartReferenceObjectData>(p_New =>
             {
                 ((DataContainerBase)p_New).InstanceId = new DataContainerId.Guid(NewGuid($"part/{p_P.Name}"));
                 p_New.Blueprint = new SharedRef<IBlueprint>(p_P.PartitionGuid, p_P.PrimaryInstance.InstanceId);
@@ -810,7 +812,7 @@ public partial class LevelComposer
                 s_Objects[i].IndexInBlueprint = (ushort)i;
             s_World.Objects.AddRange(s_Objects.Select(p_O => Local<IGameObjectData>((DataContainerBase)p_O)));
 
-            return new EbxTypeLibrary().CreatePartition(p_Name.ToLowerInvariant(), s_PartitionGuid, NewGuid("world"), [(DataContainerBase)s_World, (DataContainerBase)s_Interface, .. s_Objects.Cast<DataContainerBase>()]);
+            return p_Composer.Library.CreatePartition(p_Name.ToLowerInvariant(), s_PartitionGuid, NewGuid("world"), [(DataContainerBase)s_World, (DataContainerBase)s_Interface, .. s_Objects.Cast<DataContainerBase>()]);
         }
 
         /// <summary>The text an object of the source's logic holds, as an interface would give it; null for any other object.</summary>
@@ -850,8 +852,8 @@ public partial class LevelComposer
                         continue;
 
                     var s_Id = unchecked((int)RimeLib.Frostbite.Utils.HashQuick($"{s_Role.Blueprint}/{s_Role.Which}/{s_Field}"));
-                    p_Interface.Fields.Add(s_Types.CreateEmpty<IDataField>(p_New => { p_New.Id = s_Id; p_New.Value = s_Value; p_New.AccessType = FieldAccessType.FieldAccessType_Target; }));
-                    p_World.PropertyConnections.Add(s_Types.CreateEmpty<IPropertyConnection>(p_New =>
+                    p_Interface.Fields.Add(Types.CreateEmpty<IDataField>(p_New => { p_New.Id = s_Id; p_New.Value = s_Value; p_New.AccessType = FieldAccessType.FieldAccessType_Target; }));
+                    p_World.PropertyConnections.Add(Types.CreateEmpty<IPropertyConnection>(p_New =>
                     {
                         p_New.Source = p_Local((DataContainerBase)p_Interface);
                         p_New.Target = p_Local((DataContainerBase)p_Setups[s_Role]);

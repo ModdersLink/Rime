@@ -24,6 +24,10 @@ public class SoundConversionTest
     private static readonly DataContainerId s_Ambients = new DataContainerId.Guid(new GUID("192de6a1-a06f-4ad2-811b-a3b7e64a39f0"));
     private static readonly DataContainerId s_AmbientSpots = new DataContainerId.Guid(new GUID("e1147279-c5e7-4532-b881-9d07dba9bdcd"));
 
+    private static readonly GUID s_AudioSystem = new("0ddf7c04-9ea3-11dd-8413-9752fc5e9f27");
+    private static readonly string[] s_Scopes = ["Explosion_Scope", "Explosion_Vehicles_Scope", "Ambient_Object, Latest 1", "Ambient_Events", "Fire_Medium_Scope", "Vehicle_Engine", "______a"];
+    private static readonly string[] s_TargetScopes = ["AI_Vehicles", "Ambient Effect Static", "Ambient Object", "Explosion_Scope", "Fire_Small_Scope", "Fire_Big_Scope"];
+
     private static DataContainerId Id(int p_Id) => new DataContainerId.Guid(new GUID(new Guid(p_Id, 0, 0, new byte[8])));
 
     private static Bf4 Partition(GUID p_Guid, params DataContainerBase[] p_Instances)
@@ -69,6 +73,33 @@ public class SoundConversionTest
 
     private static PartitionConversion Conversion() => PartitionConversion.Between(EngineType.Frostbite2013_2, EngineType.Frostbite2_0);
 
+    private static readonly GUID s_TargetMaster = new("99999999-2222-3333-4444-555555555555");
+
+    /// <summary>A conversion between games that both have a master patch and a mixer system, with ids of their own and in other folders.</summary>
+    private static PartitionConversion BetweenGames()
+    {
+        Bf4 Held(string p_Name, GUID p_Guid, params DataContainerBase[] p_Instances)
+        {
+            var s_Held = Partition(p_Guid, p_Instances);
+            s_Held.Name = p_Name;
+            return s_Held;
+        }
+        GameContent Game(params Bf4[] p_Partitions) => new(p_Partitions.Select(p_P => p_P.Name), p_Name => p_Partitions.Single(p_P => p_P.Name == p_Name), _ => null);
+
+        return PartitionConversion.Between(EngineType.Frostbite2013_2, EngineType.Frostbite2_0,
+            Game(Held("dlc/sound/master", s_Master, new SoundMasterPatchAsset { InstanceId = Id(1), Name = "Sound/Master" }, new BusNodeData { InstanceId = s_GameMixMain, BusName = "GameMixMain" }),
+                Held("dlc/sound/mixersystem", s_MixerSystem, new MixerSystemAsset { InstanceId = Id(1) }, new MixGroup { InstanceId = s_AmbientSpots, Name = "AmbientSpots", GroupIndex = 2, ParentGroupIndex = 1 },
+                    new MixGroup { InstanceId = Id(11), Name = "AmbientExtras", GroupIndex = 1, ParentGroupIndex = 0 }, new MixGroup { InstanceId = Id(12), Name = "Ambients", GroupIndex = 0, ParentGroupIndex = 65535 },
+                    new MixGroup { InstanceId = Id(13), Name = "Alone", GroupIndex = 3, ParentGroupIndex = 3 }),
+                Held("sound/audiosystem", s_AudioSystem, [new AudioSystemAsset { InstanceId = Id(1) }, .. s_Scopes.Select((p_N, p_I) => new SoundScopeData { InstanceId = Id(20 + p_I), Name = p_N })])),
+            Game(Held("sound/master", s_TargetMaster, new Venice.SoundMasterPatchAsset { InstanceId = Id(2), Name = "Sound/Master" },
+                    new Venice.BusNodeData { InstanceId = new DataContainerId.Guid(new GUID("b735bfcd-0afb-4210-8ca2-6f9c61989002")), BusName = "GameMixMain" }),
+                // Another partition of the name that is not the same thing.
+                Held("ui/master", new GUID("99999999-2222-3333-4444-666666666666"), new Venice.SoundPatchAsset { InstanceId = Id(3), Name = "UI/Master" }),
+                Held("sound/mixersystem", s_MixerSystem, new Venice.MixerSystemAsset { InstanceId = Id(1) }, new Venice.MixGroup { InstanceId = s_Ambients, Name = "Ambients" }),
+                Held("sound/audiosystem", s_AudioSystem, [new Venice.AudioSystemAsset { InstanceId = Id(1) }, .. s_TargetScopes.Select((p_N, p_I) => new Venice.SoundScopeData { InstanceId = Id(40 + p_I), Name = p_N })])));
+    }
+
     private static T Of<T>(DatabasePartitionBase p_Partition) => p_Partition.Instances.OfType<T>().Single();
 
     private static GUID Instance(CtrRefBase p_Ref) => Assert.IsType<DataContainerId.Guid>(p_Ref.InstanceId).Id;
@@ -112,13 +143,40 @@ public class SoundConversionTest
     [Fact]
     public void PlaysOnTheTargetsBusesAndInItsMixGroups()
     {
-        var s_Partition = Conversion().Convert(Patch());
+        var s_Conversion = BetweenGames();
+        Assert.Equal((s_TargetMaster, ((DataContainerId.Guid)Id(2)).Id), s_Conversion.Equivalents[(s_Master, ((DataContainerId.Guid)Id(1)).Id)]);
+
+        var s_Partition = s_Conversion.Convert(Patch());
 
         var s_Bus = new GUID("b735bfcd-0afb-4210-8ca2-6f9c61989002");
         Assert.Equal(s_Bus, Instance(Of<Venice.ConeOutputNodeData>(s_Partition).MainSend));
         Assert.Equal(s_Bus, Instance(Of<Venice.SoundGraphData>(s_Partition).Info.Connections[1].Bus));
         // Frostbite 2 has no group for ambient spots.
         Assert.Equal(s_Ambients, Of<Venice.SoundPatchAsset>(s_Partition).MixGroup.InstanceId);
+    }
+
+    /// <summary>A group goes to the closest above it that the target has, past one it has not; one below nothing known goes nowhere.</summary>
+    [Fact]
+    public void TakesAGroupTheTargetHasNotForTheOneAboveIt()
+    {
+        var s_Equivalents = BetweenGames().Equivalents;
+        foreach (var s_Group in new[] { s_AmbientSpots, Id(11), Id(12) })
+            Assert.Equal((s_MixerSystem, ((DataContainerId.Guid)s_Ambients).Id), s_Equivalents[(s_MixerSystem, ((DataContainerId.Guid)s_Group).Id)]);
+        Assert.DoesNotContain((s_MixerSystem, ((DataContainerId.Guid)Id(13)).Id), s_Equivalents.Keys);
+    }
+
+    [Theory]
+    [InlineData("Explosion_Scope", "Explosion_Scope")]
+    [InlineData("Explosion_Vehicles_Scope", "Explosion_Scope")]
+    [InlineData("Ambient_Object, Latest 1", "Ambient Object")]
+    [InlineData("Ambient_Events", "Ambient Object")]
+    [InlineData("Fire_Medium_Scope", "Fire_Big_Scope")]
+    [InlineData("Vehicle_Engine", null)]
+    [InlineData("______a", null)]
+    public void TakesAScopeTheTargetHasNotForTheOneNamedMostAlike(string p_Scope, string? p_Target)
+    {
+        var s_Found = BetweenGames().Equivalents.GetValueOrDefault((s_AudioSystem, ((DataContainerId.Guid)Id(20 + Array.IndexOf(s_Scopes, p_Scope))).Id));
+        Assert.Equal(p_Target == null ? default : (s_AudioSystem, ((DataContainerId.Guid)Id(40 + Array.IndexOf(s_TargetScopes, p_Target))).Id), s_Found);
     }
 
     /// <summary>A configuration of the patch with a wave, and where p_Changes another distance of its output.</summary>
@@ -155,7 +213,7 @@ public class SoundConversionTest
     public void GivesAConfigurationThatChangesNodesAPatchOfItsOwn()
     {
         var s_Source = Patch();
-        var s_Conversion = Conversion();
+        var s_Conversion = BetweenGames();
         s_Conversion.SourcePartitions = p_Guid => p_Guid == s_PatchPartition ? s_Source : null;
 
         var s_Partition = s_Conversion.Convert(Configuration(true));

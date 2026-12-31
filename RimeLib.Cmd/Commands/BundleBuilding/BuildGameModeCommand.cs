@@ -83,7 +83,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 return false;
             }
 
-            var s_Composer = Require<ILevelComposer>(s_Sb.EngineType, p_Writer);
+            var s_Composer = Require<ILevelComposer>(s_Sb.EngineType, p_Writer, s_TemplateGame.GetGameTypes());
             if (s_Composer == null)
                 return false;
 

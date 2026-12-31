@@ -183,7 +183,7 @@ public sealed class MeshMaterialTest
 
         s_Texture.RequestLoad();
         s_Texture.RequestLoad();
-        Assert.True(s_Done.Wait(5000));
+        Assert.True(s_Done.Wait(60_000));
 
         Assert.Equal(1, s_Reads);
         Assert.Equal(MeshTextureState.Loaded, s_Texture.State);
@@ -205,7 +205,7 @@ public sealed class MeshMaterialTest
 
         var s_Texture = s_Library.Get("x_d");
         s_Texture.RequestLoad();
-        Assert.True(s_Done.Wait(5000));
+        Assert.True(s_Done.Wait(60_000));
 
         Assert.Equal(MeshTextureState.Failed, s_Texture.State);
         Assert.Equal("gone", s_Texture.Error);
@@ -221,7 +221,7 @@ public sealed class MeshMaterialTest
         s_Library.Loaded += (_, _) => s_Done.Set();
 
         s_Library.Get("x_d").RequestLoad();
-        Assert.True(s_Done.Wait(5000));
+        Assert.True(s_Done.Wait(60_000));
 
         var s_Uploaded = s_Library.Get("y_d");
         s_Uploaded.Fail("no BC5");

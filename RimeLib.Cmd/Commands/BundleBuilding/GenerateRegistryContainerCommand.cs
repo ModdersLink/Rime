@@ -24,7 +24,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 return true;
             }
 
-            var s_Builder = Require<IRegistryContainerBuilder>(s_SbContext.EngineType, p_Writer);
+            var s_Builder = Require<IRegistryContainerBuilder>(s_SbContext.EngineType, p_Writer, s_SbContext.Types);
             if (s_Builder == null)
                 return false;
 
