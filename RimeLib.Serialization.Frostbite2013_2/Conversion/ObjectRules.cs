@@ -18,7 +18,7 @@ internal static class ObjectRules
     {
         // Frostbite 2's mesh variation redirects are entries without materials, which take the mesh's plain entry's.
         Types = new Dictionary<string, string> { ["MeshVariationDatabaseRedirectEntry"] = "MeshVariationDatabaseEntry" },
-        Replaced = p_Partition => Movies.Loop(Starts.Ask(Glides.Replace(p_Partition))),
+        Replaced = p_Partition => Movies.Loop(Starts.Ask(Glides.Replace(Reflections.Replace(Switches.Replace(p_Partition))))),
         Fields = new Dictionary<(string, string), FieldSource>
         {
             [("DebrisClusterData", "ClusterLifetime")] = new("RuntimeClusterLifetime"),
