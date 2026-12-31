@@ -188,7 +188,6 @@ namespace RimeLib.Cmd
                 yield return Own(s_Root);
             yield return new ReferenceConvertedPartitionCommand
                 { Name = List(Roots.Prepend(Source + "/meshvariationdb_win32").Prepend(Source)), Id = SourceGame, MoveNames = s_Moves, Top = Top };
-            yield return new BuildMaterialGridCommand { Partition = Target + "/MaterialGrid_Win32/Grid", Materials = "all", Id = TargetGame, Level = s_Level, Carry = true };
             foreach (var (s_Name, s_Mode) in Modes.Select(p_M => (p_M.Name, p_M)).Concat(Bundles.Where(p_B => p_B.Mode != null).Select(p_B => (p_B.Name, p_B.Mode!))))
                 yield return new AddSubWorldCommand
                 {
@@ -286,6 +285,8 @@ namespace RimeLib.Cmd
 
             // The main bundle again, for what depends on all the others.
             yield return new BuildBundleCommand { Bundle = s_Main, OwnVariations = true };
+            // The grid holds the damage properties of what is converted, all of which has to be by now.
+            yield return new BuildMaterialGridCommand { Partition = Target + "/MaterialGrid_Win32/Grid", Materials = "all", Id = TargetGame, Level = s_Level, Carry = true };
             yield return new AddVariationEntriesCommand { Partition = s_Variations, Source = "*", Id = TargetGame };
             yield return new BuildEmitterSystemCommand { Name = Target + "/EmitterSystem_Win32", Template = Template + "/emittersystem_win32", TemplateId = TargetGame, SourceId = SourceGame };
             yield return Refers("EmitterSystemAsset", s_Level + "/emittersystem_win32");
