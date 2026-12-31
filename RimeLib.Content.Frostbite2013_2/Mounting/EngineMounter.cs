@@ -517,6 +517,12 @@ public class EngineMounter : IEngineMounter
         return Path.Join(Path.GetDirectoryName(p_Manifest.Path), "Data");
     }
 
+    /// <summary>The folder with the content of the game's patch, null without one.</summary>
+    protected virtual string? GetPatchPath()
+    {
+        return m_AuthoritativePackage == null ? null : GetPackagePath(m_AuthoritativePackage);
+    }
+
     protected void DiscoverPackages()
     {
         var s_UpdateDir = Path.Join(m_GamePath, "Update");
@@ -579,7 +585,7 @@ public class EngineMounter : IEngineMounter
         return InOwnFolder(p_First) ? p_First : p_Second;
     }
 
-    protected void ParseCatalogs()
+    protected virtual void ParseCatalogs()
     {
         // Parse the main catalog.
         var s_MainCatalogPath = Path.Join(GetMainPackagePath(), "cas.cat");
@@ -589,11 +595,11 @@ public class EngineMounter : IEngineMounter
 
         m_Catalog = new Catalog(s_MainCatalogPath);
 
-        // If we have an authoritative package then parse that too.
-        if (m_AuthoritativePackage == null) 
+        // If the game is patched then parse the catalog of the patch too.
+        if (GetPatchPath() is not { } s_PatchPath)
             return;
 
-        var s_PatchCatalogPath = Path.Join(GetPackagePath(m_AuthoritativePackage), "cas.cat");
+        var s_PatchCatalogPath = Path.Join(s_PatchPath, "cas.cat");
 
         if (File.Exists(s_PatchCatalogPath))
             m_Catalog.AuthoritativeCatalog = new Catalog(s_PatchCatalogPath);
@@ -602,9 +608,8 @@ public class EngineMounter : IEngineMounter
     protected void DiscoverSuperbundles()
     {
         // Parse the content manifest.
-        var s_ContentManifestPath = m_AuthoritativePackage != null
-            ? Path.Join(GetPackagePath(m_AuthoritativePackage), "layout.toc")
-            : Path.Join(GetMainPackagePath(), "layout.toc");
+        var s_PatchPath = GetPatchPath();
+        var s_ContentManifestPath = Path.Join(s_PatchPath ?? GetMainPackagePath(), "layout.toc");
 
         if (!File.Exists(s_ContentManifestPath))
             throw new Exception("Could not find content manifest (layout.toc).");
@@ -657,10 +662,10 @@ public class EngineMounter : IEngineMounter
                 ContainedPackage = s_ContainedPackage,
             };
 
-            // If we have an authoritative package then check if there's a patched sb.
-            if (m_AuthoritativePackage != null && File.Exists(Path.Join(GetPackagePath(m_AuthoritativePackage), s_Sb.Name + ".toc")))
+            // If the game is patched then check if there's a patched sb.
+            if (s_PatchPath != null && File.Exists(Path.Join(s_PatchPath, s_Sb.Name + ".toc")))
             {
-                s_SbEntry.PatchPath = Path.Join(GetPackagePath(m_AuthoritativePackage), s_Sb.Name);
+                s_SbEntry.PatchPath = Path.Join(s_PatchPath, s_Sb.Name);
 
                 // Parse the patched superbundle layout.
                 using var s_Reader = new RimeReader(File.Open(s_SbEntry.PatchPath + ".toc", FileMode.Open, FileAccess.Read, FileShare.Read));
@@ -1006,7 +1011,7 @@ public class EngineMounter : IEngineMounter
     }
 
     /// <summary>A cas bundle entry's payload: stored in the bundle listing itself, or in the catalog by hash.</summary>
-    private IReadableObjectWithHash Readable(byte[]? p_InlineData, Sha1 p_Hash, bool p_Compressed, IPatchableEntry p_Entry)
+    private protected virtual IReadableObjectWithHash Readable(byte[]? p_InlineData, Sha1 p_Hash, bool p_Compressed, IPatchableEntry p_Entry)
     {
         if (p_InlineData != null)
             return new InlineReadable(p_InlineData, p_Hash, p_Compressed, p_Entry);
@@ -1047,7 +1052,7 @@ public class EngineMounter : IEngineMounter
         return true;
     }
 
-    public EngineType[] GetSupportedEngines()
+    public virtual EngineType[] GetSupportedEngines()
     {
         return new[] { EngineType.Frostbite2013_2, EngineType.Frostbite2014_1 };
     }
