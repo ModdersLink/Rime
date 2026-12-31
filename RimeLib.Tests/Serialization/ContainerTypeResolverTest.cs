@@ -72,6 +72,7 @@ public class ContainerTypeResolverTest
         Assert.True(RimeLib.Utils.AssemblyUtils.LoadSupportAssembly(AssemblyType.Content, EngineType.Frostbite2016_4));
         Assert.True(RimeLib.Utils.AssemblyUtils.LoadSupportAssembly(AssemblyType.Content, EngineType.Frostbite2018_2));
         Assert.True(RimeLib.Utils.AssemblyUtils.LoadSupportAssembly(AssemblyType.Content, EngineType.Frostbite2021_1));
+        Assert.True(RimeLib.Utils.AssemblyUtils.LoadSupportAssembly(AssemblyType.Content, EngineType.Frostbite2024_1));
         Assert.False(RimeLib.Utils.AssemblyUtils.LoadSupportAssembly(AssemblyType.Content, EngineType.Frostbite2022_2));
     }
 }
