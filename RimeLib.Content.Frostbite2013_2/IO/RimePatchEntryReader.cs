@@ -342,25 +342,28 @@ public class RimePatchEntryReader : RimeReader
                 return Position;
             }
             
+            // The patches cover the output in order and without gaps, so the one holding the offset is the last that starts
+            // at or before it.
             var s_ResultIndex = -1;
-            for (var s_Index = 0; s_Index < m_EntryPatches.Count; s_Index++)
+            var s_Low = 0;
+            var s_High = m_EntryPatches.Count - 1;
+
+            while (s_Low <= s_High)
             {
-                var s_Patch = m_EntryPatches[s_Index];
+                var s_Middle = s_Low + (s_High - s_Low) / 2;
 
-                // if its under, then skip.
-                // under should never happen, maybe add an exception?
-                if (p_Offset < s_Patch.FileOffset)
-                    break;
-
-                if (p_Offset >= (s_Patch.FileOffset + s_Patch.DataLength))
-                    continue;
-
-                // found data. breaking
-                s_ResultIndex = s_Index;
-                break;
+                if (m_EntryPatches[s_Middle].FileOffset <= p_Offset)
+                {
+                    s_ResultIndex = s_Middle;
+                    s_Low = s_Middle + 1;
+                }
+                else
+                {
+                    s_High = s_Middle - 1;
+                }
             }
 
-            if (s_ResultIndex == -1)
+            if (s_ResultIndex == -1 || p_Offset >= m_EntryPatches[s_ResultIndex].FileOffset + m_EntryPatches[s_ResultIndex].DataLength)
                 throw new Exception("Could not find patch that includes this offset...");
 
             m_CurrentPatchIndex = (uint)s_ResultIndex;
