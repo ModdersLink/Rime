@@ -27,7 +27,7 @@ public class EbxTypesGenerator : IEbxTypesGenerator
     // Guards m_SeenTypes, m_Classes and m_Enums.
     private readonly Lock m_Lock = new();
 
-    public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2_0, EngineType.Frostbite2013_2, EngineType.Frostbite2014_1, EngineType.Frostbite2014_4];
+    public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2_0, EngineType.Frostbite2013_2, EngineType.Frostbite2014_1, EngineType.Frostbite2014_4, EngineType.Frostbite2015_4];
 
     /// <summary>
     /// Returns the final parsed game data

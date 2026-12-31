@@ -25,6 +25,30 @@ public class DbObjectConverterTest
     }
 
     [Theory]
+    [InlineData(0)]
+    [InlineData(300)]
+    public void AScrambledFile_ReadsAsItWas(int p_Added)
+    {
+        var s_Data = Enumerable.Range(0, 1000).Select(p_I => (byte)(p_I * p_I)).ToArray();
+        var s_File = WriteFile(s_Data, false);
+
+        // Every byte with the scrambled one before it, its position and the first byte
+        const byte c_First = 0xE1;
+        var s_Scrambled = new byte[s_File.Length];
+        for (var i = 0; i < s_File.Length; ++i)
+            s_Scrambled[i] = (byte)(s_File[i] ^ (i == 0 ? c_First : (byte)((s_Scrambled[i - 1] ^ c_First) - (i - 1))));
+
+        Assert.Equal(c_First, s_Scrambled[0]);
+
+        var s_Trailer = "@e!adnXd$^!rfOsrDyIrI!xVgHeA!6Vc"u8.ToArray();
+        s_Scrambled = [.. s_Scrambled, .. new byte[p_Added], .. BitConverter.GetBytes(p_Added + sizeof(int) + s_Trailer.Length), .. s_Trailer];
+
+        FileObfuscation.Deserialize(new RimeReader(new MemoryStream(s_Scrambled)), out var s_Reader, out _);
+
+        Assert.Equal(s_Data, s_Reader.ReadBytes((int)(s_Reader.Length - s_Reader.Position)));
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void TableOfContents_ReadsAsItWasWritten(bool p_Obfuscated)

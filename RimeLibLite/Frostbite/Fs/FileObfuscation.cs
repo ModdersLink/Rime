@@ -1,7 +1,9 @@
 ﻿using RimeLib.IO;
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -18,6 +20,9 @@ namespace RimeLib.Frostbite.Fs
 
         private const int c_KeySize = 0x100;
         private const byte c_XorBaseKey = 0x7B;
+
+        /// <summary>What a scrambled file ends with, behind the size of all that was added to it.</summary>
+        private static readonly byte[] c_ScrambledTrailer = Encoding.ASCII.GetBytes("@e!adnXd$^!rfOsrDyIrI!xVgHeA!6Vc");
 
         public FileObfuscation()
         {
@@ -179,9 +184,49 @@ namespace RimeLib.Frostbite.Fs
         }
 
 
+        /// <summary>
+        /// Mass Effect: Andromeda's tocs and initfs are scrambled as a whole, the header included: every byte depends on the
+        /// one before it, its position and the first byte.
+        /// </summary>
+        private static bool TryUnscramble(RimeReader p_Reader, [NotNullWhen(true)] out byte[]? p_Data)
+        {
+            p_Data = null;
+            var s_Start = p_Reader.Position;
+            var s_TrailerSize = c_ScrambledTrailer.Length + sizeof(int);
+
+            if (p_Reader.Length - s_Start < s_TrailerSize)
+                return false;
+
+            p_Reader.Seek(p_Reader.Length - s_TrailerSize, SeekOrigin.Begin);
+            var s_Trailer = p_Reader.ReadBytes(s_TrailerSize);
+            p_Reader.Seek(s_Start, SeekOrigin.Begin);
+
+            if (!s_Trailer.AsSpan(sizeof(int)).SequenceEqual(c_ScrambledTrailer))
+                return false;
+
+            var s_Size = p_Reader.Length - s_Start - BinaryPrimitives.ReadInt32LittleEndian(s_Trailer);
+            if (s_Size <= 0 || s_Size > p_Reader.Length - s_Start - s_TrailerSize)
+                throw new InvalidDataException("The end of a scrambled file is damaged.");
+
+            p_Data = p_Reader.ReadBytes((int)s_Size);
+            var s_Key = p_Data[0];
+            var s_Last = s_Key;
+
+            for (var i = 0; i < p_Data.Length; ++i)
+            {
+                var s_Byte = p_Data[i];
+                p_Data[i] ^= i == 0 ? s_Key : (byte)((s_Last ^ s_Key) - (i - 1));
+                s_Last = s_Byte;
+            }
+
+            return true;
+        }
+
         public static bool Deserialize(RimeReader p_Reader, out RimeReader p_OutReader, out FileObfuscation p_OutInfo, bool p_AllowNoHeader = false)
         {
-            
+            if (TryUnscramble(p_Reader, out var s_Plain))
+                p_Reader = new RimeReader(new MemoryStream(s_Plain), p_Reader.Endianness);
+
             p_OutInfo = new FileObfuscation();
 
             // how is the best way to handle if its headerless? (bf3 alpha. and cas(?))

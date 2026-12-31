@@ -25,7 +25,13 @@ internal sealed class MergedClass
 {
     public required string Name { get; init; }
     public string InterfaceName => Naming.Interface(Name);
+
+    /// <summary>The games whose class implements the interface.</summary>
     public List<(GameModel Game, ClassType Class)> Sources { get; } = [];
+
+    /// <summary>Every game with a class of this name.</summary>
+    public List<(GameModel Game, ClassType Class)> AllSources { get; } = [];
+
     public List<MergedField> Fields { get; } = [];
     public Dictionary<string, MergedField> FieldsByName { get; } = new(StringComparer.OrdinalIgnoreCase);
 
@@ -61,6 +67,9 @@ internal sealed record SharedType(SharedKind Kind, string Item, bool Array)
 /// <summary>
 /// The types enough games have to share, merged by name. Names are matched ignoring case, as the games' own hashes do;
 /// types and fields only known by their hash are never shared.
+///
+/// "Later" games are of newer engines than Rime has code for. They share what fits the other games and never decide
+/// anything these have as well, so that adding one doesn't change the types that code uses.
 /// </summary>
 internal sealed class SharedModel
 {
@@ -73,6 +82,8 @@ internal sealed class SharedModel
 
     public SharedModel(IReadOnlyList<GameModel> p_Games, int p_MinGames)
     {
+        p_Games = p_Games.OrderBy(p_Game => p_Game.IsLater).ToList();
+
         var s_Classes = new SortedDictionary<string, MergedClass>(StringComparer.OrdinalIgnoreCase);
         var s_Enums = new SortedDictionary<string, MergedEnum>(StringComparer.OrdinalIgnoreCase);
 
@@ -119,11 +130,13 @@ internal sealed class SharedModel
             }
         }
 
-        Classes = s_Classes.Values.Where(p_Class => p_Class.Sources.Count >= p_MinGames).ToList();
-        Enums = s_Enums.Values.Where(p_Enum => p_Enum.Sources.Count >= p_MinGames).ToList();
+        Classes = s_Classes.Values.Where(p_Class => IsShared(p_Class.Sources.Select(p_Source => p_Source.Game).ToList(), p_MinGames)).ToList();
+        Enums = s_Enums.Values.Where(p_Enum => IsShared(p_Enum.Sources.Select(p_Source => p_Source.Game).ToList(), p_MinGames)).ToList();
 
         foreach (var s_Merged in Classes)
         {
+            s_Merged.AllSources.AddRange(s_Merged.Sources);
+
             foreach (var (_, s_Class) in s_Merged.Sources)
                 m_ClassOf[s_Class] = s_Merged;
         }
@@ -134,13 +147,43 @@ internal sealed class SharedModel
                 m_EnumOf[s_Enum] = s_Merged;
         }
 
-        foreach (var s_Class in Classes)
-            MergeFields(s_Class);
-
         var s_Merging = new HashSet<MergedClass>();
 
         foreach (var s_Class in Classes)
             MergeBases(s_Class, s_Merging);
+
+        foreach (var s_Class in Classes)
+            LeaveOutMisfits(s_Class);
+
+        foreach (var s_Class in Classes)
+            MergeFields(s_Class);
+    }
+
+    /// <summary>The games that decide about something: all that have it, but later games only where no other does.</summary>
+    public static List<T> Deciding<T>(IReadOnlyCollection<T> p_Sources, Func<T, GameModel> p_Game)
+    {
+        var s_Settled = p_Sources.Where(p_Source => !p_Game(p_Source).IsLater).ToList();
+        return s_Settled.Count > 0 ? s_Settled : p_Sources.ToList();
+    }
+
+    /// <summary>What only a single later game has stays its own.</summary>
+    private static bool IsShared(IReadOnlyCollection<GameModel> p_Games, int p_MinGames) =>
+        p_Games.Count >= (p_Games.All(p_Game => p_Game.IsLater) ? Math.Max(p_MinGames, 2) : p_MinGames);
+
+    /// <summary>A later game's class only has the interface if it is all that the interface says it is.</summary>
+    private void LeaveOutMisfits(MergedClass p_Class)
+    {
+        var s_IsValue = GameModel.IsValueType(p_Class.Sources[0].Class);
+
+        foreach (var s_Source in p_Class.Sources.Where(p_Source => p_Source.Game.IsLater).ToList())
+        {
+            if (GameModel.IsValueType(s_Source.Class) == s_IsValue && Closure(p_Class).All(p_Base => IsBase([s_Source], p_Base)))
+                continue;
+
+            p_Class.Sources.Remove(s_Source);
+            m_ClassOf.Remove(s_Source.Class);
+            Report.Add("Later", $"'{p_Class.Name}' has other bases in {s_Source.Game.Name} and doesn't have the interface there.");
+        }
     }
 
     public MergedClass? Find(ClassType p_Class) => m_ClassOf.GetValueOrDefault(p_Class);
@@ -208,6 +251,20 @@ internal sealed class SharedModel
         };
     }
 
+    /// <summary>Whether a property can hold a field's type.</summary>
+    public bool Fits(SharedProperty p_Property, SharedType p_Type)
+    {
+        if (p_Property.UnionCases != null)
+            return p_Property.UnionCases.Contains(p_Type.Type);
+
+        if (p_Property.Common is not { } s_Common)
+            return p_Type.Type == p_Property.Type;
+
+        return p_Type.Kind == s_Common.Kind && p_Type.Array == s_Common.Array && (p_Type.Class == null
+            ? p_Type.Item == s_Common.Item || Primitives.Widest([p_Type.Item, s_Common.Item]) == s_Common.Item
+            : Closure(p_Type.Class).Contains(s_Common.Class!));
+    }
+
     private static void MergeFields(MergedClass p_Class)
     {
         foreach (var (s_Game, s_Class) in p_Class.Sources)
@@ -246,7 +303,9 @@ internal sealed class SharedModel
                                    string.Join(", ", s_Categories.Select(p_Group => $"{p_Group.Key} in {Naming.JoinGames(p_Group.Select(p_Source => p_Source.Game.Name))}")) + ".");
         }
 
-        foreach (var (s_Game, s_Class) in p_Class.Sources)
+        var s_Deciding = Deciding(p_Class.AllSources, p_Source => p_Source.Game);
+
+        foreach (var (s_Game, s_Class) in s_Deciding)
         {
             foreach (var s_Base in s_Game.Chain(s_Class).Skip(1).Select(Find).OfType<MergedClass>())
             {
@@ -258,7 +317,7 @@ internal sealed class SharedModel
                 // Merging different bases across games can make a cycle, which interfaces cannot have
                 if (!m_Closures.TryGetValue(s_Base, out var s_Inherited))
                     Report.Add("Base", $"'{p_Class.Name}' inheriting '{s_Base.Name}' makes an inheritance cycle across games; the interface leaves that base out.");
-                else if (s_Inherited.FirstOrDefault(p_Base => !IsBaseEverywhere(p_Class, p_Base)) is { } s_Disputed)
+                else if (s_Inherited.FirstOrDefault(p_Base => !IsBase(s_Deciding, p_Base)) is { } s_Disputed)
                     Report.Add("Base", $"'{p_Class.Name}' has the base '{s_Disputed.Name}' only in some of the games with both; the interface leaves '{s_Base.Name}' out.");
                 else
                 {
@@ -271,6 +330,7 @@ internal sealed class SharedModel
         Closure(p_Class);
     }
 
-    private bool IsBaseEverywhere(MergedClass p_Class, MergedClass p_Base) => p_Class.Sources.All(p_Source =>
-        p_Base.Sources.All(p_Other => p_Other.Game != p_Source.Game) || p_Source.Game.Chain(p_Source.Class).Any(p_Own => Find(p_Own) == p_Base));
+    /// <summary>Whether these games' classes have the base, in every game with one of its name.</summary>
+    private static bool IsBase(IReadOnlyCollection<(GameModel Game, ClassType Class)> p_Classes, MergedClass p_Base) => p_Classes.All(p_Source =>
+        p_Base.AllSources.All(p_Other => p_Other.Game != p_Source.Game) || p_Source.Game.Chain(p_Source.Class).Any(p_Own => p_Base.AllSources.Any(p_Other => p_Other.Class == p_Own)));
 }
