@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using RimeLib.Content.Building;
@@ -17,21 +18,22 @@ namespace RimeLib.Content.Frostbite2013_2.Building;
 
 /// <summary>
 /// The manifest of a bundle in a cas superbundle. Content mounted from the game's cas bundles is
-/// copied as a reference to its catalog entry (with the patch base and delta, if patched); anything
-/// else is stored inline as codec blocks, a chunk raw unless its guid carries the compression flag.
+/// copied as a reference to its catalog entry (with the patch base and delta, if patched), and content
+/// of its non-cas bundles refers to the catalog that holds the same payload, if one does; anything else is stored inline as codec blocks, a chunk raw unless its guid carries the compression flag.
 /// </summary>
 public class CasBundleManifestBuilder
 {
     private readonly BundleDescriptor m_Descriptor;
+    private readonly ICatalogReader? m_Catalogs;
 
     /// <summary>How many entries are references to the game's catalogs, and how many inline.</summary>
     public int References { get; private set; }
 
     public int Inline { get; private set; }
 
-    /// <summary>Store patched entries (a cas patch type set: their hash names the patched result, which is in no
-    /// catalog, rebuilt from a base and a delta only in the patch layer) inline, read back whole, so a bundle in a
-    /// base-layer superbundle can use them.</summary>
+    /// <summary>Store patched entries (a cas patch type set, which only the patch layer reads) so that a bundle in a
+    /// base-layer superbundle can use them: as a plain reference if a catalog holds the patched result, or else inline,
+    /// read back whole.</summary>
     public static bool InlinePatched { get; set; }
 
     /// <summary>The zlib level inline data is packed at: 9 (the default) is smallest; 1 is many times faster, for
@@ -45,9 +47,11 @@ public class CasBundleManifestBuilder
     private static bool Keep(IPatchableEntry p_Entry, Sha1 p_Hash) =>
         !(InlinePatched && p_Entry.CasPatchType is > 0) && (CanReference == null || CanReference(p_Hash));
 
-    public CasBundleManifestBuilder(BundleDescriptor p_Descriptor)
+    /// <param name="p_Catalogs">The game's catalogs. Without them, content of non-cas bundles is stored inline.</param>
+    public CasBundleManifestBuilder(BundleDescriptor p_Descriptor, ICatalogReader? p_Catalogs = null)
     {
         m_Descriptor = p_Descriptor;
+        m_Catalogs = p_Catalogs;
     }
 
     private static IReadableObject Resolve(IReadableObject p_Object) => p_Object is ObjectVariant s_Variant ? s_Variant.GetReadable() : p_Object;
@@ -59,6 +63,50 @@ public class CasBundleManifestBuilder
         InlineReadable { Entry: { } s_Entry } s_Inline => (s_Entry, s_Inline.GetCompressedData()),
         _ => null,
     };
+
+    /// <summary>
+    /// Opens the catalog entry that holds the payload of an object mounted from a non-cas bundle, or of a patched one. The
+    /// game gives content the same hash in both kinds of bundle: that of the payload in the catalog, whole even where a
+    /// non-cas bundle has only a slice of a chunk.
+    /// </summary>
+    private bool TryOpenCatalogued(IReadableObject p_Object, [NotNullWhen(true)] out Sha1? p_Hash, [NotNullWhen(true)] out RimeReader? p_Reader)
+    {
+        p_Reader = null;
+        p_Hash = Resolve(p_Object) switch
+        {
+            EbxEntry s_Ebx => s_Ebx.Hash,
+            ResourceEntry s_Resource => s_Resource.Hash,
+            BundleChunkEntry s_Chunk => s_Chunk.Hash,
+            _ => Source(p_Object)?.Entry switch
+            {
+                CasBundle.Ebx s_Ebx => s_Ebx.Hash,
+                CasBundle.Resource s_Resource => s_Resource.Hash,
+                CasBundle.Chunk s_Chunk => s_Chunk.Hash,
+                _ => null,
+            },
+        };
+        return p_Hash is not null && m_Catalogs != null && CanReference?.Invoke(p_Hash) != false && m_Catalogs.TryOpenCatalogEntry(p_Hash, out p_Reader);
+    }
+
+    /// <summary>
+    /// Where the stored blocks of a chunk begin that hold its logical range, which reaches the end of the chunk. Null
+    /// when the chunk doesn't end where the range does.
+    /// </summary>
+    private static uint? RangeStart(RimeReader p_Stored, uint p_LogicalOffset, uint p_LogicalSize)
+    {
+        uint? s_Start = null;
+        long s_Unpacked = 0;
+        while (p_Stored.Position < p_Stored.Length)
+        {
+            var s_Position = (uint)p_Stored.Position;
+            var s_Block = new CodecHeader(p_Stored);
+            s_Unpacked += s_Block.UnpackedSize;
+            if (s_Unpacked > p_LogicalOffset)
+                s_Start ??= s_Position;
+            p_Stored.Seek(s_Block.PackedSize, SeekOrigin.Current);
+        }
+        return s_Unpacked == (long)p_LogicalOffset + p_LogicalSize ? s_Start : null;
+    }
 
     /// <summary>The bytes in the codec blocks a compressed cas payload is stored in.</summary>
     private static byte[] Encode(byte[] p_Raw, CodecMethod p_Method = CodecMethod.Zlib)
@@ -178,6 +226,15 @@ public class CasBundleManifestBuilder
             };
         }
 
+        if (TryOpenCatalogued(p_Object, out var s_CatalogHash, out var s_Catalogued))
+        {
+            using (s_Catalogued)
+            {
+                Count(null);
+                return new CasBundle.Ebx { Name = p_Name, Hash = s_CatalogHash, Size = s_Catalogued.Length, OriginalSize = p_Object.GetSize() };
+            }
+        }
+
         var (s_Stored, s_RawLength, s_Hash) = Inlined(p_Object, CodecMethod.Zlib);
         Count(s_Stored);
         return new CasBundle.Ebx { Name = p_Name, Hash = s_Hash, Size = s_Stored.Length, OriginalSize = s_RawLength, InlineData = s_Stored };
@@ -203,6 +260,24 @@ public class CasBundleManifestBuilder
                 DeltaIndex = s_Resource.DeltaIndex,
                 DeltaHash = s_Resource.DeltaHash,
             };
+        }
+
+        if (TryOpenCatalogued(p_Object, out var s_CatalogHash, out var s_Catalogued))
+        {
+            using (s_Catalogued)
+            {
+                Count(null);
+                return new CasBundle.Resource
+                {
+                    Name = p_Name,
+                    Hash = s_CatalogHash,
+                    Size = s_Catalogued.Length,
+                    OriginalSize = p_Object.GetSize(),
+                    ResourceType = (int)p_Object.GetResourceType(),
+                    Meta = p_Object.TryGetMeta(out var s_CatalogMeta) ? s_CatalogMeta : Array.Empty<byte>(),
+                    ResourceIdInt = (long)p_Object.GetId(p_Name).Id,
+                };
+            }
         }
 
         var (s_Stored, s_RawLength, s_Hash) = Inlined(p_Object, CodecMethod.Zlib);
@@ -242,6 +317,30 @@ public class CasBundleManifestBuilder
             };
         }
 
+        // Only textures and slices have a range. The meta of a non-cas bundle isn't in the order of its chunks.
+        var s_HasRange = p_Object.GetLogicalOffset() != 0 || ChunkMeta(p_Object).Payload?.FirstMip != null;
+
+        if (TryOpenCatalogued(p_Object, out var s_CatalogHash, out var s_Catalogued))
+        {
+            using (s_Catalogued)
+            {
+                if (RangeStart(s_Catalogued, p_Object.GetLogicalOffset(), p_Object.GetLogicalSize()) is { } s_RangeStart)
+                {
+                    Count(null);
+                    return new CasBundle.Chunk
+                    {
+                        Id = p_Id,
+                        Hash = s_CatalogHash,
+                        Size = s_Catalogued.Length,
+                        RangeStart = s_HasRange ? s_RangeStart : null,
+                        RangeEnd = s_HasRange ? (uint)s_Catalogued.Length : null,
+                        LogicalOffset = p_Object.GetLogicalOffset(),
+                        LogicalSize = p_Object.GetLogicalSize(),
+                    };
+                }
+            }
+        }
+
         // Always codec blocks; the guid's compression flag (data4[7] & 1) picks which. Unflagged chunks are
         // uncompressed 0x10000-byte segments, each behind an 8-byte header: the loader addresses them by a fixed
         // 0x10008 stride
@@ -262,6 +361,8 @@ public class CasBundleManifestBuilder
             Id = p_Id,
             Hash = s_Hash,
             Size = s_Stored.Length,
+            RangeStart = s_HasRange ? 0u : null,
+            RangeEnd = s_HasRange ? (uint)s_Stored.Length : null,
             LogicalOffset = s_IsSlice ? s_LogicalOffset : 0,
             LogicalSize = s_IsSlice ? p_Object.GetLogicalSize() : (uint)s_RawLength,
             InlineData = s_Stored,

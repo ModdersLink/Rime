@@ -46,6 +46,13 @@ namespace RimeLib.Content.Building
             return this;
         }
 
+        /// <summary>The game's catalogs, which a CAS build refers to for content of non-CAS bundles.</summary>
+        public SuperbundleBuilder WithCatalogReader(ICatalogReader p_Reader)
+        {
+            m_Descriptor.CatalogReader = p_Reader;
+            return this;
+        }
+
         /// <summary>The non-CAS toc's tag; without one, each build makes a new tag.</summary>
         public SuperbundleBuilder WithTag(Guid p_Tag)
         {

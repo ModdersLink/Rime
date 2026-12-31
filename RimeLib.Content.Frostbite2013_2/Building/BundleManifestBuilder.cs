@@ -155,8 +155,7 @@ namespace RimeLib.Content.Frostbite2013_2.Building
             s_TextWriter.CopyTo(p_Writer);
 
             // The entries' bytes start on a 16-byte boundary of the bundle, as in the game's own bundles.
-            while ((p_Writer.Position - s_StartOffset) % 16 != 0)
-                p_Writer.Write((byte)0);
+            p_Writer.Align(16);
 
             // Record the manifest size.
             var s_ManifestSize = p_Writer.Position - s_StartOffset - 4; // -4 because the manifest size is not accounted for.
