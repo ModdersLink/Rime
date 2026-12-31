@@ -9,9 +9,14 @@ namespace RimeLib.Serialization.Frostbite2_0.Ebx;
 
 public class StreamingPartitionHeader : IFbSerializable
 {
-    public static int SizeOf(EbxFormat p_Format) => p_Format == EbxFormat.Frostbite2_0 ? 80 : 56;
+    public static int SizeOf(EbxFormat p_Format) => p_Format switch
+    {
+        EbxFormat.Frostbite2_0 => 80,
+        EbxFormat.Frostbite2013_2 => 56,
+        _ => 64,
+    };
 
-    /// <summary>Which of the two layouts the file has.</summary>
+    /// <summary>Which layout the file has.</summary>
     public EbxFormat Format { get; set; }
 
     public uint Magic { get; set; }
@@ -35,6 +40,10 @@ public class StreamingPartitionHeader : IFbSerializable
 
     /// <summary>In Frostbite 2 only; later the first instance is the primary one.</summary>
     public GUID PrimaryInstanceGuid { get; set; } = GUID.Empty;
+
+    /// <summary>From Frostbite 2016.4 on.</summary>
+    public uint BoxedValueCount { get; set; }
+    public uint BoxedValueOffset { get; set; }
 
     public StreamingPartitionHeader()
     {
@@ -77,6 +86,12 @@ public class StreamingPartitionHeader : IFbSerializable
         if (Format == EbxFormat.Frostbite2_0)
             PrimaryInstanceGuid.Serialize(p_Writer);
 
+        if (Format == EbxFormat.Frostbite2016_4)
+        {
+            p_Writer.Write(BoxedValueCount);
+            p_Writer.Write(BoxedValueOffset);
+        }
+
         return true;
     }
 
@@ -105,7 +120,8 @@ public class StreamingPartitionHeader : IFbSerializable
         // Frostbite 2 has a 0 where later files have their two range counts, and every file has an instance.
         RangeCount = p_Reader.ReadUInt16();
         ExportedRangeCount = p_Reader.ReadUInt16();
-        Format = RangeCount == 0 && ExportedRangeCount == 0 ? EbxFormat.Frostbite2_0 : EbxFormat.Frostbite2013_2;
+        Format = Magic == EbxFile.BoxedValuesMagic ? EbxFormat.Frostbite2016_4
+            : RangeCount == 0 && ExportedRangeCount == 0 ? EbxFormat.Frostbite2_0 : EbxFormat.Frostbite2013_2;
 
         if (Format == EbxFormat.Frostbite2_0)
         {
@@ -128,6 +144,12 @@ public class StreamingPartitionHeader : IFbSerializable
         PartitionGuid = new GUID(p_Reader);
         if (Format == EbxFormat.Frostbite2_0)
             PrimaryInstanceGuid = new GUID(p_Reader);
+
+        if (Format == EbxFormat.Frostbite2016_4)
+        {
+            BoxedValueCount = p_Reader.ReadUInt32();
+            BoxedValueOffset = p_Reader.ReadUInt32();
+        }
     }
 
     public void Deserialize(byte[] p_Data)

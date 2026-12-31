@@ -8,6 +8,7 @@ using RimeLib.Frostbite.Core;
 using RimeLib.IO;
 using RimeLib.IO.Conversion;
 using RimeLib.Serialization.Attributes;
+using RimeLib.Serialization.Shared;
 
 namespace RimeLib.Serialization.Frostbite2_0.Ebx;
 
@@ -30,11 +31,13 @@ public class EbxWriter
 
     private readonly Dictionary<string, uint> m_StringOffsets = new();
     private readonly List<(uint Offset, uint Count, string TypeKey)> m_Arrays = new();
+    private readonly List<BoxedValueEntry> m_BoxedValues = new();
     private readonly Dictionary<DataContainerId, int> m_InstanceIndices = new();
 
     private Endianness m_Endianness = Endianness.LittleEndian;
     private RimeWriter m_Strings = null!;
     private RimeWriter m_ArrayData = null!;
+    private RimeWriter m_BoxedData = null!;
     private DatabasePartition m_Partition = new();
     private EbxLayoutLibrary m_Library = null!;
 
@@ -51,6 +54,7 @@ public class EbxWriter
         m_Endianness = p_Writer.Endianness;
         m_Strings = NewWriter();
         m_ArrayData = NewWriter();
+        m_BoxedData = NewWriter();
 
         var s_Ranges = Ranges(p_Partition);
         foreach (var (s_Id, _) in s_Ranges.SelectMany(p_R => p_R.Instances))
@@ -67,7 +71,7 @@ public class EbxWriter
 
         // The empty array every empty array field points at; it takes the type of the first array
         // field written.
-        if (m_Types.Any(p_T => p_T.Key.StartsWith("array<")))
+        if (m_Types.Any(p_T => p_T.Code == FieldType.Array))
             m_Arrays.Add((0, 0, ""));
 
         // Instances, field by field; strings, imports and arrays are numbered as they come up.
@@ -100,6 +104,10 @@ public class EbxWriter
 
         m_ArrayData.Align(16);
         s_Payload.Write(m_ArrayData);
+        var s_BoxedOffset = (uint)s_Payload.Position;
+
+        m_BoxedData.Align(16);
+        s_Payload.Write(m_BoxedData);
         m_Strings.Align(16);
 
         // Metadata, after room for the header.
@@ -127,7 +135,7 @@ public class EbxWriter
             foreach (var s_Field in s_Type.Fields)
             {
                 s_Meta.Write(s_Field.NameHash);
-                s_Meta.Write(s_Field.Flags);
+                s_Meta.Write(DescriptorBits.ToFile(s_Field.Flags, m_Format));
                 s_Meta.Write((ushort)(s_Field.TypeKey != null ? m_TypeIndices[s_Field.TypeKey] : 0));
                 s_Meta.Write(s_Field.Offset);
                 s_Meta.Write(s_Field.SecondaryOffset);
@@ -146,7 +154,7 @@ public class EbxWriter
             var (s_Count, s_Alignment) = TypeDescriptor.PackCount(s_Type.Fields.Count, s_Type.Alignment);
             s_Meta.Write(s_Count);
             s_Meta.Write(s_Alignment);
-            s_Meta.Write(s_Type.Flags);
+            s_Meta.Write(DescriptorBits.ToFile(s_Type.Flags, m_Format));
             s_Meta.Write(s_Type.Size);
             s_Meta.Write(s_Type.SecondarySize);
         }
@@ -163,10 +171,14 @@ public class EbxWriter
         }
         s_Meta.Align(16);
 
+        foreach (var s_Value in m_BoxedValues)
+            s_Value.Serialize(s_Meta);
+        s_Meta.Align(16);
+
         var s_Header = new StreamingPartitionHeader
         {
             Format = m_Format,
-            Magic = EbxFile.Magic,
+            Magic = m_Format == EbxFormat.Frostbite2016_4 ? EbxFile.BoxedValuesMagic : EbxFile.Magic,
             MetaSize = (uint)s_Meta.Position,
             PayloadSize = (uint)(m_Strings.Position + s_Payload.Position),
             ImportCount = (uint)m_Imports.Count,
@@ -181,6 +193,8 @@ public class EbxWriter
             ArrayOffset = s_ArrayOffset,
             PartitionGuid = p_Partition.PartitionGuid,
             PrimaryInstanceGuid = p_Partition.PrimaryInstanceGuid,
+            BoxedValueCount = (uint)m_BoxedValues.Count,
+            BoxedValueOffset = s_BoxedOffset,
         };
         s_Meta.Seek(0, SeekOrigin.Begin);
         s_Header.Serialize(s_Meta);
@@ -384,7 +398,8 @@ public class EbxWriter
         {
             FieldType.Boolean or FieldType.Int8 or FieldType.UInt8 => (1, 1),
             FieldType.Int16 or FieldType.UInt16 => (2, 2),
-            FieldType.Int64 or FieldType.UInt64 or FieldType.Float64 or FieldType.ResourceRef => (8, 8),
+            FieldType.Int64 or FieldType.UInt64 or FieldType.Float64 or FieldType.ResourceRef or FieldType.TypeRef => (8, 8),
+            FieldType.BoxedValueRef => (16, 8),
             FieldType.Guid => (16, 4),
             FieldType.Sha1 => (20, 4),
             _ => (4, 4),
@@ -447,9 +462,37 @@ public class EbxWriter
             case FieldType.ResourceRef:
                 (p_Value as ResourceRef ?? new ResourceRef()).Serialize(p_Writer);
                 break;
+            case FieldType.TypeRef:
+                p_Writer.Write(StringOffset((p_Value as TypeRef)?.TypeName, p_Owner, p_Field));
+                break;
+            case FieldType.BoxedValueRef:
+                p_Writer.Write(BoxedValue(p_Value as BoxedValueRef));
+                break;
             default:
                 throw new NotSupportedException($"Writing fields of type {p_Code} is not supported.");
         }
+    }
+
+    /// <summary>Writes a boxed value, which follows 4 bytes of 0, and gives its index.</summary>
+    private uint BoxedValue(BoxedValueRef? p_Value)
+    {
+        if (p_Value?.Type.BasicType is not { } s_Kind)
+            return 0xFFFFFFFF;
+
+        if (s_Kind is FieldType.ValueType or FieldType.Enum or FieldType.Array)
+            throw new NotSupportedException($"Writing boxed values of type {s_Kind} is not supported.");
+
+        var (s_Size, s_Alignment) = ElementSize(new EbxFieldLayout { Flags = (ushort)((int)s_Kind << 4) });
+        m_BoxedData.Align(4);
+        while ((m_BoxedData.Position + 4) % s_Alignment != 0)
+            m_BoxedData.Write((byte)0);
+        m_BoxedData.Write(0u);
+
+        var s_Offset = m_BoxedData.Position;
+        WriteValue(m_BoxedData, s_Kind, null, p_Value.Value, false, p_Value, nameof(BoxedValueRef.Value));
+        m_BoxedData.WriteNullBytes((uint)(s_Offset + s_Size - m_BoxedData.Position));
+        m_BoxedValues.Add(new BoxedValueEntry((uint)s_Offset, 0, s_Kind));
+        return (uint)(m_BoxedValues.Count - 1);
     }
 
     private uint Reference(CtrRefBase? p_Ref)

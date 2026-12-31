@@ -43,13 +43,13 @@ public class TypeDescriptor
 
     private string m_Name;
 
-    public TypeDescriptor(RimeReader p_Reader, IReadOnlyDictionary<uint, string> p_HashedTypeNames)
+    public TypeDescriptor(RimeReader p_Reader, IReadOnlyDictionary<uint, string> p_HashedTypeNames, EbxFormat p_Format)
     {
         NameHash = p_Reader.ReadUInt32();
         LayoutDescriptor = p_Reader.ReadUInt32();
         (FieldCount, Alignment) = UnpackCount((byte)p_Reader.ReadByte(), (byte)p_Reader.ReadByte());
         Flags = new MemberInfoFlags();
-        RawFlags = p_Reader.ReadUInt16();
+        RawFlags = DescriptorBits.FromFile(p_Reader.ReadUInt16(), p_Format);
         Flags.SetFromFlagBits(RawFlags);
         Size = p_Reader.ReadUInt16();
         SecondarySize = p_Reader.ReadUInt16();

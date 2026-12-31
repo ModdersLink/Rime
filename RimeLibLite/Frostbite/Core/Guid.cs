@@ -55,6 +55,11 @@ namespace RimeLib.Frostbite.Core
         }
 
         /// <summary>
+        /// A GUID from its serialized bytes with every bit kept, the one chunk ids keep their compression flag in included.
+        /// </summary>
+        public static GUID FromBytes(ReadOnlySpan<byte> p_Bytes) => new(new Guid(p_Bytes)) { m_Guid = new Guid(p_Bytes) };
+
+        /// <summary>
         /// TODO: Documentation
         /// 
         /// Currently unimplemented

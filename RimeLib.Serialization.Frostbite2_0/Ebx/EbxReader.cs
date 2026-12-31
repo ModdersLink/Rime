@@ -3,6 +3,7 @@ using RimeLib.Frostbite.Core;
 using RimeLib.IO;
 using RimeLib.Serialization.Attributes;
 using RimeLib.Serialization.Ebx;
+using RimeLib.Serialization.Shared;
 using System;
 using System.Collections;
 using System.Collections.Concurrent;
@@ -24,6 +25,7 @@ public class EbxReader : IDisposable
     private List<TypeDescriptor> m_TypeDescriptors = new();
     private List<InstanceRange> m_Ranges = new();
     private List<ArrayEntry> m_ArrayEntries = new();
+    private List<BoxedValueEntry> m_BoxedValues = new();
     private readonly List<DataContainerId> m_InstanceIds = new();
 
     private DatabasePartition m_Partition = new();
@@ -137,6 +139,12 @@ public class EbxReader : IDisposable
         m_ArrayEntries = new List<ArrayEntry>((int)m_Header.ArrayCount);
         for (var i = 0; i < m_Header.ArrayCount; ++i)
             m_ArrayEntries.Add(new ArrayEntry(m_Reader));
+
+        m_Reader.Align(16);
+
+        m_BoxedValues = new List<BoxedValueEntry>((int)m_Header.BoxedValueCount);
+        for (var i = 0; i < m_Header.BoxedValueCount; ++i)
+            m_BoxedValues.Add(new BoxedValueEntry(m_Reader));
     }
 
     private void ReadInstances()
@@ -369,11 +377,51 @@ public class EbxReader : IDisposable
                 return new Sha1(p_Reader);
             case FieldType.ResourceRef:
                 return new ResourceRef(p_Reader);
+            case FieldType.TypeRef:
+                return new TypeRef { TypeName = p_Reader.ReadUInt32() is var s_Name && s_Name != 0xFFFFFFFF ? GetStringAtOffset(s_Name) : null };
+            case FieldType.BoxedValueRef:
+                return ReadBoxedValue(p_Reader.ReadUInt32());
             default:
                 return EbxPrimitive.Read(p_Reader, p_Type);
         }
     }
         
+    /// <summary>A boxed value, which has no type if there is none (0xFFFFFFFF).</summary>
+    private BoxedValueRef ReadBoxedValue(uint p_Index)
+    {
+        if (p_Index >= m_BoxedValues.Count)
+            return new BoxedValueRef();
+
+        var s_Entry = m_BoxedValues[(int)p_Index];
+        var s_Type = m_TypeDescriptors[s_Entry.TypeDescriptorIndex];
+        var s_Result = new BoxedValueRef { Type = new TypeRef { BasicType = s_Entry.Kind } };
+        var s_Position = m_Reader.Position;
+        m_Reader.Seek(m_Header.MetaSize + m_Header.StringTableSize + m_Header.BoxedValueOffset + s_Entry.Offset, SeekOrigin.Begin);
+
+        switch (s_Entry.Kind)
+        {
+            case FieldType.ValueType:
+                s_Result.Type.TypeName = s_Type.Name;
+                s_Result.Value = ReadStruct(s_Type);
+                break;
+            case FieldType.Enum:
+                s_Result.Type.TypeName = s_Type.Name;
+                s_Result.Value = GetEnumForValue(m_Reader.ReadInt32(), s_Type, m_Types.GetType(s_Type.Name), false);
+                break;
+            case FieldType.Class:
+                s_Result.Value = GetImportAtIndex(m_Reader.ReadUInt32());
+                break;
+            case FieldType.Array:
+                throw new NotSupportedException("Found a boxed array. This is currently unsupported.");
+            default:
+                s_Result.Value = ParseSimpleType(m_Reader, s_Entry.Kind, s_Result, nameof(BoxedValueRef.Value));
+                break;
+        }
+
+        m_Reader.Seek(s_Position, SeekOrigin.Begin);
+        return s_Result;
+    }
+
     public object GetEnumForValue(int p_Value, TypeDescriptor p_Descriptor, Type p_EnumType, bool p_InArray)
     {
         if (p_InArray)

@@ -23,6 +23,9 @@ public class InstalledGameTest
     [InlineData("MirrorsEdgeCatalyst.exe", "Pamplona")]
     [InlineData("NFS16.exe", "Genesis")]
     [InlineData("MassEffectAndromeda.exe", "Contact")]
+    [InlineData("NeedForSpeedPayback.exe", "Hashtag")]
+    [InlineData("starwarsbattlefrontii.exe", "Walrus")]
+    [InlineData("starwarssquadrons.exe", "Incom")]
     public void In_KnowsAGameByItsExecutable(string p_Executable, string? p_Game)
     {
         var s_Folder = Directory.CreateTempSubdirectory("rime-game");
