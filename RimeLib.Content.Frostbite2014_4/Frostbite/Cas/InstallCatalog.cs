@@ -61,8 +61,10 @@ public class InstallCatalog : Catalog
     private sealed class PackageCatalog(string p_Path) : Catalog(p_Path)
     {
         private const int c_OldEntrySize = 32;
+        private const int c_MoreCountsSize = 16;
         private const int c_EntrySize = 36;
         private const int c_PatchSize = 60;
+        private const int c_EncryptedSize = 80;
 
         public Dictionary<Sha1, CatalogPatch> Patches { get; } = new();
 
@@ -72,10 +74,29 @@ public class InstallCatalog : Catalog
             var s_EntryCount = p_Reader.ReadUInt32();
             var s_PatchCount = p_Reader.ReadUInt32();
 
-            if (p_Reader.Length - p_Reader.Position != (long)s_EntryCount * c_EntrySize + (long)s_PatchCount * c_PatchSize)
+            var s_KnownSize = (long)s_EntryCount * c_EntrySize + (long)s_PatchCount * c_PatchSize;
+
+            // Since 2015.4 there can also be encrypted payloads, listed in front of the patches. They are not read.
+            var s_EncryptedSize = 0L;
+
+            if (p_Reader.Length - p_Reader.Position >= c_MoreCountsSize)
+            {
+                s_EncryptedSize = (long)p_Reader.ReadUInt32() * c_EncryptedSize;
+                p_Reader.Seek(c_MoreCountsSize - sizeof(uint), SeekOrigin.Current);
+
+                if (p_Reader.Length - p_Reader.Position != s_KnownSize + s_EncryptedSize)
+                {
+                    p_Reader.Seek(-c_MoreCountsSize, SeekOrigin.Current);
+                    s_EncryptedSize = 0;
+                }
+
+                s_KnownSize += s_EncryptedSize;
+            }
+
+            if (p_Reader.Length - p_Reader.Position != s_KnownSize)
             {
                 if ((p_Reader.Length - s_Start) % c_OldEntrySize != 0)
-                    throw new InvalidDataException($"The catalog '{Path}' is not in the format of Frostbite 2014.4 or an older one.");
+                    throw new InvalidDataException($"The catalog '{Path}' is not in the format of Frostbite 2015.4 or an older one.");
 
                 // Need for Speed (2015) still has the catalogs of 2013.2, which are only entries.
                 p_Reader.Seek(s_Start, SeekOrigin.Begin);
@@ -97,6 +118,8 @@ public class InstallCatalog : Catalog
 
                 Entries.TryAdd(s_Hash, new CatalogEntry(this) { Hash = s_Hash, FileOffset = s_Offset, FileSize = s_Size, FileNumber = s_FileNumber });
             }
+
+            p_Reader.Seek(s_EncryptedSize, SeekOrigin.Current);
 
             for (var i = 0; i < s_PatchCount; i++)
                 Patches.TryAdd(new Sha1(p_Reader), new CatalogPatch(new Sha1(p_Reader), new Sha1(p_Reader)));

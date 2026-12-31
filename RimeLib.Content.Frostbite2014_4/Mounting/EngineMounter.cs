@@ -38,6 +38,6 @@ public class EngineMounter : Frostbite2013_2.Mounting.EngineMounter
 
     public override EngineType[] GetSupportedEngines()
     {
-        return [EngineType.Frostbite2014_4];
+        return [EngineType.Frostbite2014_4, EngineType.Frostbite2015_4];
     }
 }

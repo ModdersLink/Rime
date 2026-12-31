@@ -22,6 +22,7 @@ public class InstalledGameTest
     [InlineData("GW2.Main_Win64_Retail.exe", "PVZGW2")]
     [InlineData("MirrorsEdgeCatalyst.exe", "Pamplona")]
     [InlineData("NFS16.exe", "Genesis")]
+    [InlineData("MassEffectAndromeda.exe", "Contact")]
     public void In_KnowsAGameByItsExecutable(string p_Executable, string? p_Game)
     {
         var s_Folder = Directory.CreateTempSubdirectory("rime-game");

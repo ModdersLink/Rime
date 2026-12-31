@@ -3,6 +3,7 @@ using RimeLib.Frostbite.Codec;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -92,9 +93,21 @@ namespace RimeLib.IO
                     //LZ4.LZ4Codec.Decode
                     //return new LZ4.LZ4Stream(s_Stream, LZ4StreamMode.Decompress);
                     return new MemoryStream(LZ4.LZ4Codec.Decode(s_Stream.ReadBytes((int)p_Segment.Header.PackedSize),0, (int) p_Segment.Header.PackedSize, (int) p_Segment.Header.UnpackedSize));
+                case CodecMethod.Zstd:
+                    return new MemoryStream(DecompressZstandard(s_Stream.ReadBytes((int)p_Segment.Header.PackedSize), (int)p_Segment.Header.UnpackedSize), false);
             }
 
             throw new Exception($"Method {p_Segment.Header.Method} not implimented!");
+        }
+
+        private static byte[] DecompressZstandard(byte[] p_Data, int p_UnpackedSize)
+        {
+            var s_Unpacked = new byte[p_UnpackedSize];
+
+            if (!ZstandardDecoder.TryDecompress(p_Data, s_Unpacked, out var s_Size) || s_Size != p_UnpackedSize)
+                throw new InvalidDataException($"Zstandard unpacked {s_Size} of {p_UnpackedSize} bytes.");
+
+            return s_Unpacked;
         }
 
         protected void LoadSizes(long p_ReadSegmentCount = -1, long p_OriginalSize = -1)

@@ -11,6 +11,8 @@
     <Nullable>enable</Nullable>
     <!-- CS0108: a game's field can be named like one it inherits; CS1591: generated members have no comments -->
     <NoWarn>$(NoWarn);CS0108;CS1591</NoWarn>
+    <!-- Nobody edits the generated files, and analyzing the thousands a game has takes as long as compiling them -->
+    <RunAnalyzers>false</RunAnalyzers>
     <OutputPath>$(SolutionDir)\bin\$(Configuration)</OutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>

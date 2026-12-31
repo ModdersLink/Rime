@@ -92,6 +92,20 @@ public sealed class InstallCatalogTest : IDisposable
     }
 
     [Fact]
+    public void EncryptedPayloads_ArePassedOver()
+    {
+        var s_Path = Package("a", 1, [(s_First, 0u)], (Sha1.FromData(s_Changed), Sha1.FromData(s_First), Sha1.FromData(s_Second)));
+        var s_Data = File.ReadAllBytes(s_Path);
+        File.WriteAllBytes(s_Path, [.. s_Data[..24], .. BitConverter.GetBytes(2), .. new byte[12], .. s_Data[24..^60], .. new byte[2 * 80], .. s_Data[^60..]]);
+
+        var s_Catalog = new InstallCatalog([s_Path]);
+
+        Assert.Equal(s_First, Read(s_Catalog, s_First));
+        Assert.Single(s_Catalog.Entries);
+        Assert.True(s_Catalog.TryGetPatch(Sha1.FromData(s_Changed), out _));
+    }
+
+    [Fact]
     public void ABundleAPatchAddsEmpty_HasNoData()
     {
         using var s_Reader = new RimePatchEntryReader(new RimeReader(new MemoryStream()), new RimeReader(new MemoryStream()));
