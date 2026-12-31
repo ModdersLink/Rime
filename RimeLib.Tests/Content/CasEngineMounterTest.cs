@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using RimeLib.Content.Frostbite.Bundles;
 using RimeLib.Content.Frostbite2_0.Frostbite.Cas;
 using RimeLib.Content.Frostbite2016_4.Frostbite.Sb;
 using RimeLib.Content.Frostbite2016_4.Mounting;
@@ -28,6 +29,7 @@ public sealed class CasEngineMounterTest : IDisposable
     private static readonly GUID s_Chunk = new("11111111-2222-3333-4444-555555555555");
 
     private readonly string m_Folder = Directory.CreateTempSubdirectory("rime").FullName;
+    private ManifestType m_ManifestType = ManifestType.PecmEbx;
 
     public void Dispose() => Directory.Delete(m_Folder, true);
 
@@ -112,7 +114,7 @@ public sealed class CasEngineMounterTest : IDisposable
         Assert.Equal(s_First, Read(s_Partition.FirstVariant));
     }
 
-    /// <summary>64 is the first number of entries that looks fine in the wrong byte order when their size overflows.</summary>
+    /// <summary>64 looks fine as a number of entries in the wrong byte order, too, if the size they take overflows.</summary>
     [Fact]
     public async Task AManifestOf64Entries_IsReadInItsByteOrder()
     {
@@ -123,6 +125,43 @@ public sealed class CasEngineMounterTest : IDisposable
         await s_Mounter.Mount(m_Folder, true, EngineType.Frostbite2018_2);
 
         Assert.Equal(64, s_Mounter.GetPartitions().Count);
+    }
+
+    [Theory]
+    [InlineData(ManifestType.PecmEbx, false)]
+    [InlineData(ManifestType.PecnEbx, false)]
+    [InlineData(ManifestType.ArieEbx, false)]
+    [InlineData(ManifestType.PecmDbx, true)]
+    [InlineData(ManifestType.PecnDbx, true)]
+    [InlineData(ManifestType.ArieDbx, true)]
+    public async Task AManifestsType_SaysWhatItsPartitionsAre(ManifestType p_Type, bool p_IsDbx)
+    {
+        m_ManifestType = p_Type;
+        WriteLayout("Data", null);
+        WriteToc("Data", 0, "Win32/a", 0x101, "a", s_First);
+
+        IEngineMounter s_Mounter = new CasEngineMounter();
+        await s_Mounter.Mount(m_Folder, true, EngineType.Frostbite2018_2);
+
+        Assert.Equal(p_IsDbx ? [] : ["a"], s_Mounter.GetPartitions().Keys);
+        Assert.Equal(p_IsDbx ? ["a"] : [], s_Mounter.GetDbxPartitions().Keys);
+        Assert.Equal(p_IsDbx ? [] : ["a"], s_Mounter.GetPartitionsInBundle("win32/a"));
+        Assert.Equal(p_IsDbx ? ["a"] : [], s_Mounter.GetDbxPartitionsInBundle("win32/a"));
+    }
+
+    [Fact]
+    public async Task AManifestOfAnUnknownType_IsRejected()
+    {
+        m_ManifestType = ManifestType.SpecEbx;
+        WriteLayout("Data", null);
+        WriteToc("Data", 0, "Win32/a", 0x101, "a", s_First);
+
+        var s_Mounter = new CasEngineMounter();
+        await s_Mounter.Mount(m_Folder, false, EngineType.Frostbite2018_2);
+        await s_Mounter.MountSuperbundle("win32/test", false);
+
+        var s_Error = await Assert.ThrowsAsync<InvalidDataException>(() => s_Mounter.MountBundle("win32/a"));
+        Assert.Contains("unknown type (", s_Error.Message);
     }
 
     /// <summary>A toc with one bundle, whose sb file has its manifest. Its partitions all have the same data.</summary>
@@ -178,14 +217,14 @@ public sealed class CasEngineMounterTest : IDisposable
         File.WriteAllBytes(Path.Join(m_Folder, p_Root, "Win32", "test.sb"), s_Bundle);
     }
 
-    private static byte[] Manifest(Endianness p_Endianness, (string Name, byte[] Data) p_Partition, int p_Count = 1)
+    private byte[] Manifest(Endianness p_Endianness, (string Name, byte[] Data) p_Partition, int p_Count = 1)
     {
         const int c_HeadSize = 8 * sizeof(uint);
         var s_Names = Enumerable.Range(0, p_Count).Select(p_Index => (byte[])[.. Encoding.UTF8.GetBytes(p_Partition.Name + (p_Index > 0 ? p_Index : "")), 0]).ToArray();
 
         var s_Body = Write(p_Endianness, p_Writer =>
         {
-            foreach (var s_Value in new uint[] { 0x9D798ED5, (uint)p_Count, (uint)p_Count, 0, 0, (uint)(c_HeadSize + p_Count * (20 + 8)), 0, 0 })
+            foreach (var s_Value in new uint[] { (uint)m_ManifestType, (uint)p_Count, (uint)p_Count, 0, 0, (uint)(c_HeadSize + p_Count * (20 + 8)), 0, 0 })
                 p_Writer.Write(s_Value);
 
             for (var i = 0; i < p_Count; ++i)
