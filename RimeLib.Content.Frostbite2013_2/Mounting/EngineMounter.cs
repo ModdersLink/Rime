@@ -179,12 +179,14 @@ public class EngineMounter : IEngineMounter
 
     private void MarkBundleMounted(string p_Bundle)
     {
-        Mounted?.Invoke(this, new MountedEventArgs(MountKind.Bundle, m_Mounted.MarkBundleMounted(p_Bundle)));
+        var s_Name = m_Mounted.MarkBundleMounted(p_Bundle);
+        Mounted?.Invoke(this, new MountedEventArgs(MountKind.Bundle, s_Name));
     }
 
     private void MarkSuperbundleMounted(string p_Superbundle)
     {
-        Mounted?.Invoke(this, new MountedEventArgs(MountKind.Superbundle, m_Mounted.MarkSuperbundleMounted(p_Superbundle)));
+        var s_Name = m_Mounted.MarkSuperbundleMounted(p_Superbundle);
+        Mounted?.Invoke(this, new MountedEventArgs(MountKind.Superbundle, s_Name));
     }
 
     /// <summary>A bundle by name (any case): from a cas superbundle where there is one, otherwise embedded in a superbundle.</summary>

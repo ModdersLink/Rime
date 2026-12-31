@@ -315,7 +315,7 @@ public class EbxLayoutTest
         Assert.Equal([p_StoredCount, p_StoredAlignment], s_Stream.ToArray()[8..10]);
 
         s_Stream.Position = 0;
-        var s_Read = new TypeDescriptor(new RimeReader(s_Stream), new Dictionary<uint, string>());
+        var s_Read = new TypeDescriptor(new RimeReader(s_Stream), new Dictionary<uint, string>(), EbxFormat.Frostbite2013_2);
         Assert.Equal(p_Count, s_Read.FieldCount);
         Assert.Equal(4, s_Read.Alignment);
     }

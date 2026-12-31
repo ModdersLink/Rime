@@ -84,6 +84,10 @@ public class InstallCatalog : Catalog
                 s_EncryptedSize = (long)p_Reader.ReadUInt32() * c_EncryptedSize;
                 p_Reader.Seek(c_MoreCountsSize - sizeof(uint), SeekOrigin.Current);
 
+                // Need for Speed Payback has anything at all for the count where there are none.
+                if (p_Reader.Length - p_Reader.Position == s_KnownSize)
+                    s_EncryptedSize = 0;
+
                 if (p_Reader.Length - p_Reader.Position != s_KnownSize + s_EncryptedSize)
                 {
                     p_Reader.Seek(-c_MoreCountsSize, SeekOrigin.Current);

@@ -68,12 +68,12 @@ public class FieldDescriptor
 
     private string m_Name;
 
-    public FieldDescriptor(RimeReader p_Reader, IReadOnlyDictionary<uint, string>? p_HashedTypeNames)
+    public FieldDescriptor(RimeReader p_Reader, IReadOnlyDictionary<uint, string>? p_HashedTypeNames, EbxFormat p_Format)
     {
         NameHash = p_Reader.ReadUInt32();
         
         Flags = new MemberInfoFlags();
-        RawFlags = p_Reader.ReadUInt16();
+        RawFlags = DescriptorBits.FromFile(p_Reader.ReadUInt16(), p_Format);
         Flags.SetFromFlagBits(RawFlags);
         
         FieldType = p_Reader.ReadUInt16();

@@ -127,7 +127,8 @@ public sealed class EbxClassLayouts(Assembly p_Game, EbxFormat p_Format)
         FieldType.ValueType => TryGet(p_TypeKey!, out var s_Type) ? (s_Type.Size, s_Type.Alignment) : null,
         FieldType.Boolean or FieldType.Int8 or FieldType.UInt8 => (1, 1),
         FieldType.Int16 or FieldType.UInt16 => (2, 2),
-        FieldType.Int64 or FieldType.UInt64 or FieldType.Float64 or FieldType.ResourceRef => (8, 8),
+        FieldType.Int64 or FieldType.UInt64 or FieldType.Float64 or FieldType.ResourceRef or FieldType.TypeRef => (8, 8),
+        FieldType.BoxedValueRef => (16, 8),
         FieldType.Guid => (16, 4),
         FieldType.Sha1 => (20, 4),
         FieldType.Class or FieldType.Array or FieldType.String or FieldType.CString or FieldType.FileRef or FieldType.Enum or
@@ -140,16 +141,35 @@ public sealed class EbxClassLayouts(Assembly p_Game, EbxFormat p_Format)
     {
         var s_Element = p_List.GetGenericArguments()[0];
         var (s_Flags, s_Type) = ElementFlags(s_Element);
-        var s_Key = $"array<{s_Flags:x4}:{(s_Element.IsEnum ? $"@{p_Owner.Name}.{p_Field}" : s_Type)}>";
+        var s_IsNamed = p_Format == EbxFormat.Frostbite2016_4;
+        var s_Name = s_IsNamed ? $"{ElementName(s_Element, s_Flags)}-Array" : "array";
+        var s_Key = s_IsNamed ? s_Name : $"array<{s_Flags:x4}:{(s_Element.IsEnum ? $"@{p_Owner.Name}.{p_Field}" : s_Type)}>";
+        if (s_IsNamed && s_Element.IsEnum)
+            s_Type = s_Element.Name;
 
         m_Layouts.GetOrAdd(s_Key, p_Key =>
         {
-            var s_Layout = new EbxTypeLayout { Key = p_Key, Name = "array", NameHash = Frostbite.Utils.HashQuick("array"), Alignment = 4, Flags = c_ArrayFlags, Size = 4 };
+            var s_Layout = new EbxTypeLayout { Key = p_Key, Name = s_Name, NameHash = Frostbite.Utils.HashQuick(s_Name), Alignment = 4, Flags = c_ArrayFlags, Size = 4 };
             s_Layout.Fields.Add(new EbxFieldLayout { Name = "member", NameHash = Frostbite.Utils.HashQuick("member"), Flags = s_Flags, TypeKey = s_Type });
             return s_Layout;
         });
 
         return s_Key;
+    }
+
+    /// <summary>The name array types have for what they hold; references are all the same.</summary>
+    private static string ElementName(Type p_Element, ushort p_Flags)
+    {
+        return (FieldType)((p_Flags >> 4) & 0x1F) switch
+        {
+            FieldType.Class => "DataContainer",
+            FieldType.ValueType or FieldType.Enum => p_Element.Name,
+            FieldType.UInt8 => "Uint8",
+            FieldType.UInt16 => "Uint16",
+            FieldType.UInt32 => "Uint32",
+            FieldType.UInt64 => "Uint64",
+            var s_Code => s_Code.ToString(),
+        };
     }
 
     private (ushort Flags, string? TypeKey) ElementFlags(Type p_Element)

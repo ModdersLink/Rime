@@ -13,6 +13,7 @@ namespace RimeLib.Serialization.Frostbite2_0.Ebx;
 public static class EbxFile
 {
     public const uint Magic = 0x0FB2D1CE;
+    public const uint BoxedValuesMagic = 0x0FB4D1CE;
 
     /// <summary>A reader in the file's byte order, or none if it is no EBX file. Disposing it leaves the source open.</summary>
     public static RimeReader? TryOpen(RimeReader p_Source)
@@ -22,8 +23,8 @@ public static class EbxFile
 
         return s_Magic switch
         {
-            [0xCE, 0xD1, 0xB2, 0x0F] => new RimeReader(p_Source, Endianness.LittleEndian, false),
-            [0x0F, 0xB2, 0xD1, 0xCE] => new RimeReader(p_Source, Endianness.BigEndian, false),
+            [0xCE, 0xD1, 0xB2 or 0xB4, 0x0F] => new RimeReader(p_Source, Endianness.LittleEndian, false),
+            [0x0F, 0xB2 or 0xB4, 0xD1, 0xCE] => new RimeReader(p_Source, Endianness.BigEndian, false),
             _ => null,
         };
     }
@@ -46,14 +47,14 @@ public static class EbxFile
 
         var s_Fields = new List<FieldDescriptor>((int)p_Header.FieldDescriptorCount);
         for (var i = 0; i < p_Header.FieldDescriptorCount; ++i)
-            s_Fields.Add(new FieldDescriptor(p_Reader, s_Strings));
+            s_Fields.Add(new FieldDescriptor(p_Reader, s_Strings, p_Header.Format));
 
         if (p_Header.Format == EbxFormat.Frostbite2_0)
             p_Reader.Align(16);
 
         var s_Types = new List<TypeDescriptor>((int)p_Header.TypeDescriptorCount);
         for (var i = 0; i < p_Header.TypeDescriptorCount; ++i)
-            s_Types.Add(new TypeDescriptor(p_Reader, s_Strings));
+            s_Types.Add(new TypeDescriptor(p_Reader, s_Strings, p_Header.Format));
 
         return (s_Types, s_Fields);
     }

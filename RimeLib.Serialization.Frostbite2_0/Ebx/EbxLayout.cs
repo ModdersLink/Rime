@@ -13,8 +13,8 @@ namespace RimeLib.Serialization.Frostbite2_0.Ebx;
 public class EbxTypeLayout
 {
     /// <summary>
-    /// The type's name, or for an array type <c>array&lt;member flags:member type&gt;</c>, since every
-    /// array descriptor is named "array".
+    /// The type's name, or for an array type named only "array", as all are before Frostbite 2016.4,
+    /// <c>array&lt;member flags:member type&gt;</c>.
     /// </summary>
     public string Key { get; init; } = "";
     public string Name { get; init; } = "";

@@ -230,7 +230,8 @@ internal sealed class GameClassGenerator(GameModel p_Game, SharedModel p_Shared)
         }
         else
         {
-            p_Builder.AppendLine($"\t\tget => new {s_PropertyType}({s_Get});");
+            // The cast tells which case it is where the value fits another one, too
+            p_Builder.AppendLine($"\t\tget => new {s_PropertyType}(({Qualify(p_Type.Type)}){s_Get});");
             p_Builder.AppendLine("\t\tset");
             p_Builder.AppendLine("\t\t{");
             p_Builder.AppendLine($"\t\t\tif (value.Value is not {Qualify(p_Type.Type)} s_Value)");

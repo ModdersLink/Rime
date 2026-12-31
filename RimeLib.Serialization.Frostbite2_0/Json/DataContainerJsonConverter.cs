@@ -49,6 +49,7 @@ public class DataContainerJsonConverter : JsonConverter<DataContainerBase>
         var s_Serializer = new JsonSerializer();
         s_Serializer.Converters.Add(new StringEnumConverter());
         s_Serializer.Converters.Add(new CtrRefJsonConverter());
+        s_Serializer.Converters.Add(new BoxedValueJsonConverter(m_Types));
         s_Serializer.NullValueHandling = NullValueHandling.Include;
         s_Serializer.MissingMemberHandling = MissingMemberHandling.Error;
         s_Serializer.TypeNameHandling = TypeNameHandling.None;
