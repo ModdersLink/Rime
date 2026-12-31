@@ -7,6 +7,8 @@ namespace RimeLib.Content.Frostbite2016_4.Frostbite.Sb;
 /// <summary>A bundle that says itself where each of its entries is stored.</summary>
 internal sealed class PlacedBundle(string p_Name, Func<PlacedBundle.Content> p_Read) : BundleInfo(p_Name)
 {
+    private const byte c_HasPackageHash = 0x80;
+
     /// <summary>A bundle's manifest, which is in a cas file or between the lists, and the places of its entries.</summary>
     internal sealed record Content(byte[]? Manifest, CasLocation? ManifestLocation, CasLocation[] Entries);
 
@@ -31,7 +33,7 @@ internal sealed class PlacedBundle(string p_Name, Func<PlacedBundle.Content> p_R
         var s_Count = p_Reader.ReadInt32();
         var s_LocationsOffset = p_Reader.ReadUInt32();
 
-        // A flag per entry: whether it names a new cas file or is in the one of the entry before
+        // A flag per entry: whether it names a new cas file, and how, or is in the one of the entry before
         p_Reader.Seek(p_Offset + s_FlagsOffset, SeekOrigin.Begin);
         var s_Flags = p_Reader.ReadBytes(s_Count);
 
@@ -41,7 +43,7 @@ internal sealed class PlacedBundle(string p_Name, Func<PlacedBundle.Content> p_R
         for (var i = 0; i < s_Count; ++i)
         {
             if (s_Flags[i] != 0)
-                s_File = p_Storage.GetFile(p_Reader.ReadUInt32());
+                s_File = p_Storage.ReadFile(p_Reader, (s_Flags[i] & c_HasPackageHash) != 0);
 
             s_Entries[i] = new CasLocation(s_File, p_Reader.ReadUInt32(), p_Reader.ReadUInt32());
         }

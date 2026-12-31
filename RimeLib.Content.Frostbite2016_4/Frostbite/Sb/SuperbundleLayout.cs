@@ -34,6 +34,7 @@ internal sealed class TocLayout : SuperbundleLayout
     }
 
     private const uint c_ChunkIndexMask = 0x00FFFFFF;
+    private const uint c_ChunkHasPackageHash = 0x80000000;
     private const uint c_BundleSizeMask = 0x3FFFFFFF;
 
     private readonly TocFlags m_Flags;
@@ -142,15 +143,16 @@ internal sealed class TocLayout : SuperbundleLayout
             // Stored back to front
             var s_Id = p_Reader.ReadBytes(16);
             Array.Reverse(s_Id);
-            s_Ids[i] = (GUID.FromBytes(s_Id), p_Reader.ReadUInt32() & c_ChunkIndexMask);
+            s_Ids[i] = (GUID.FromBytes(s_Id), p_Reader.ReadUInt32());
         }
 
         var s_Chunks = new (GUID, CasLocation)[p_Count];
         for (var i = 0; i < s_Chunks.Length; ++i)
         {
             // The index counts 32 bit values
-            p_Reader.Seek(p_LocationsOffset + s_Ids[i].Index * 4L, SeekOrigin.Begin);
-            s_Chunks[i] = (s_Ids[i].Id, new CasLocation(p_Storage.GetFile(p_Reader.ReadUInt32()), p_Reader.ReadUInt32(), p_Reader.ReadUInt32()));
+            p_Reader.Seek(p_LocationsOffset + (s_Ids[i].Index & c_ChunkIndexMask) * 4L, SeekOrigin.Begin);
+            s_Chunks[i] = (s_Ids[i].Id, new CasLocation(
+                p_Storage.ReadFile(p_Reader, (s_Ids[i].Index & c_ChunkHasPackageHash) != 0), p_Reader.ReadUInt32(), p_Reader.ReadUInt32()));
         }
 
         return s_Chunks;

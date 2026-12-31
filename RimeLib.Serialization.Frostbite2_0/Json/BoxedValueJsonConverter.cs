@@ -21,7 +21,7 @@ public class BoxedValueJsonConverter(IContainerTypeResolver p_Types) : JsonConve
         var s_Object = JObject.Load(p_Reader);
         var s_Type = s_Object[nameof(BoxedValueRef.Type)]?.ToObject<TypeRef>(p_Serializer) ?? new TypeRef();
         var s_Result = new BoxedValueRef { Type = s_Type };
-        if (s_Type.BasicType is { } s_Kind && s_Object[nameof(BoxedValueRef.Value)] is { } s_Value)
+        if (s_Type.BasicType is { } s_Kind && s_Object[nameof(BoxedValueRef.Value)] is { Type: not JTokenType.Null } s_Value)
             s_Result.Value = s_Value.ToObject(ValueType(s_Kind, s_Type), p_Serializer);
         return s_Result;
     }

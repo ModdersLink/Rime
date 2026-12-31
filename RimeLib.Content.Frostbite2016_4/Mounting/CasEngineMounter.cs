@@ -34,6 +34,7 @@ public class CasEngineMounter : IEngineMounter
     // Bundles of the superbundles mounted so far, and the manifests read of them
     private readonly ConcurrentDictionary<string, (BundleInfo Info, SuperbundleEntry Superbundle)> m_Bundles = new();
     private readonly ConcurrentDictionary<string, Lazy<BundleManifest>> m_Manifests = new();
+    private readonly EntryPool m_Entries = new();
 
     private readonly MountedContentIndex m_Mounted = new();
     private CasStorage m_Storage = null!;
@@ -54,7 +55,7 @@ public class CasEngineMounter : IEngineMounter
         m_Engine = p_Engine;
     }
 
-    public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2018_2];
+    public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2018_2, EngineType.Frostbite2021_1];
     public EngineType GetEngineType() => m_Engine;
     public string GetGamePath() => m_GamePath;
 
@@ -158,7 +159,7 @@ public class CasEngineMounter : IEngineMounter
             {
                 // Parts of a superbundle repeat each other's chunks
                 foreach (var (s_Id, s_Location) in s_Superbundle.Layouts.SelectMany(p_Layout => p_Layout.Chunks).DistinctBy(p_Chunk => p_Chunk.Id))
-                    m_Mounted.AddChunk(s_Id, new ChunkVariant(new CasReadable(s_Location, null, null), null, s_Superbundle.Name, null));
+                    m_Mounted.AddChunk(s_Id, new ChunkVariant(new StoredEntry(s_Location, null, null), s_Superbundle.Name, null));
 
                 foreach (var s_Bundle in s_Superbundle.Bundles)
                     m_Bundles.TryAdd(s_Bundle.Name.ToLowerInvariant(), (s_Bundle, s_Superbundle));
@@ -200,7 +201,7 @@ public class CasEngineMounter : IEngineMounter
         var s_Name = p_Bundle.ToLowerInvariant();
 
         return m_Bundles.TryGetValue(s_Name, out var s_Bundle)
-            ? m_Manifests.GetOrAdd(s_Name, _ => new Lazy<BundleManifest>(() => new BundleManifest(s_Bundle.Info, s_Bundle.Superbundle.Name))).Value
+            ? m_Manifests.GetOrAdd(s_Name, _ => new Lazy<BundleManifest>(() => new BundleManifest(s_Bundle.Info, s_Bundle.Superbundle.Name, m_Entries))).Value
             : null;
     }
 
@@ -216,7 +217,7 @@ public class CasEngineMounter : IEngineMounter
 
         foreach (var s_Entry in p_Manifest.Partitions)
         {
-            var s_Variant = new ObjectVariant(new CasReadable(s_Entry.Location, s_Entry.Hash, s_Entry.Size), p_Manifest.Superbundle, p_Manifest.Name);
+            var s_Variant = new ObjectVariant(s_Entry, p_Manifest.Superbundle, p_Manifest.Name);
 
             // Every copy of a partition has the same GUID
             if (!m_Mounted.TryGetPartition(s_Entry.Name, out _))
@@ -227,12 +228,11 @@ public class CasEngineMounter : IEngineMounter
 
         foreach (var s_Entry in p_Manifest.Resources)
         {
-            m_Mounted.AddResource(s_Entry.Name, new ResourceVariant(new CasReadable(s_Entry.Location, s_Entry.Hash, s_Entry.Size), s_Entry, p_Manifest.Superbundle, p_Manifest.Name),
-                s_Entry.Id.Id != 0 ? s_Entry.Id : null);
+            m_Mounted.AddResource(s_Entry.Name, new ResourceVariant(s_Entry, p_Manifest.Superbundle, p_Manifest.Name), s_Entry.Id.Id != 0 ? s_Entry.Id : null);
         }
 
         foreach (var s_Entry in p_Manifest.Chunks)
-            m_Mounted.AddChunk(s_Entry.Id, new ChunkVariant(new CasReadable(s_Entry.Location, s_Entry.Hash, s_Entry.LogicalSize), s_Entry, p_Manifest.Superbundle, p_Manifest.Name));
+            m_Mounted.AddChunk(s_Entry.Id, new ChunkVariant(s_Entry, p_Manifest.Superbundle, p_Manifest.Name));
 
         var s_Name = m_Mounted.MarkBundleMounted(p_Manifest.Name);
         Mounted?.Invoke(this, new MountedEventArgs(MountKind.Bundle, s_Name));
@@ -260,7 +260,7 @@ public class CasEngineMounter : IEngineMounter
     public IEnumerable<GUID> GetChunksInBundle(string p_Bundle) => GetManifest(p_Bundle)?.Chunks.Select(p_Entry => p_Entry.Id) ?? [];
 
     public IEnumerable<(GUID Guid, int AssetNameHash)> GetChunksWithHashInBundle(string p_Bundle) =>
-        GetManifest(p_Bundle)?.Chunks.Select(p_Entry => (p_Entry.Id, p_Entry.Meta.AssetNameHash)) ?? [];
+        GetManifest(p_Bundle)?.Chunks.Where(p_Entry => p_Entry.Meta.AssetNameHash != null).Select(p_Entry => (p_Entry.Id, p_Entry.Meta.AssetNameHash!.Value)) ?? [];
 
     public bool TryGetPartition(string p_Path, [NotNullWhen(true)] out IMountedObject? p_Partition) => m_Mounted.TryGetPartition(p_Path, out p_Partition);
 

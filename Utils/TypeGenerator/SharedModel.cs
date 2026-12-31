@@ -131,7 +131,7 @@ internal sealed class SharedModel
         }
 
         Classes = s_Classes.Values.Where(p_Class => IsShared(p_Class.Sources.Select(p_Source => p_Source.Game).ToList(), p_MinGames)).ToList();
-        Enums = s_Enums.Values.Where(p_Enum => IsShared(p_Enum.Sources.Select(p_Source => p_Source.Game).ToList(), p_MinGames)).ToList();
+        Enums = s_Enums.Values.Where(p_Enum => !c_RimeNames.Contains(p_Enum.Name) && IsShared(p_Enum.Sources.Select(p_Source => p_Source.Game).ToList(), p_MinGames)).ToList();
 
         foreach (var s_Merged in Classes)
         {
@@ -165,6 +165,9 @@ internal sealed class SharedModel
         var s_Settled = p_Sources.Where(p_Source => !p_Game(p_Source).IsLater).ToList();
         return s_Settled.Count > 0 ? s_Settled : p_Sources.ToList();
     }
+
+    /// <summary>Enums some games have that would be ambiguous next to Rime's own type of the name; each game keeps its own.</summary>
+    private static readonly string[] c_RimeNames = ["EngineType"];
 
     /// <summary>What only a single later game has stays its own.</summary>
     private static bool IsShared(IReadOnlyCollection<GameModel> p_Games, int p_MinGames) =>

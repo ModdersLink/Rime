@@ -14,6 +14,9 @@ namespace RimeLib.Frostbite.Codec
     {
         private const uint c_PackedSizeMask = 0xFFFFF;
 
+        /// <summary>64 KB in most games; EA SPORTS FC has blocks of up to 256 KB.</summary>
+        private const uint c_MaxBlockSize = 0x40000;
+
         private const uint c_GuardValue = 0x7;
         
         public CodecHeader()
@@ -91,10 +94,10 @@ namespace RimeLib.Frostbite.Codec
             if (Method >= CodecMethod.Count)
                 throw new Exception($"Invalid codec method [{Method}]! Is this a new fb?");
             
-            if (UnpackedSize > 0x10000)
+            if (UnpackedSize > c_MaxBlockSize)
                 throw new InvalidDataException($"CodecHeader uncompressed size too large | 0x{UnpackedSize:x8}");
 
-            if (PackedSize > 0x10000)
+            if (PackedSize > c_MaxBlockSize)
                 throw new InvalidDataException($"CodecHeader compressed size too | 0x{PackedSize:x8}");
 
             if (PackedSize > UnpackedSize)

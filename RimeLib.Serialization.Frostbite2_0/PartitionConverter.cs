@@ -32,7 +32,7 @@ public class PartitionConverter : IPartitionConverter, IGameInterface
 
     public DatabasePartitionBase FromPartitionObject(string p_Name, IObjectVariant p_Object) => FromPartitionObject(p_Name, p_Object, DefaultTypes);
 
-    public DatabasePartitionBase FromPartitionObject(string p_Name, IObjectVariant p_Object, IContainerTypeResolver p_Types)
+    public virtual DatabasePartitionBase FromPartitionObject(string p_Name, IObjectVariant p_Object, IContainerTypeResolver p_Types)
     {
         using var s_Reader = new EbxReader(p_Types);
         return s_Reader.ParsePartition(p_Name, p_Object);

@@ -23,7 +23,7 @@ public class ContentManifest : DbObjectSerializable
         [DbObjectField("installBundle")]
         public string? InstallBundle { get; set; }
 
-        /// <summary>What cas files name the package by; before 2021.1 they count the packages instead.</summary>
+        /// <summary>What tocs name the package by: a small number or, in later games, a hash. Before 2021.1 they count the packages.</summary>
         [DbObjectField("persistentIndex")]
         public int? PersistentIndex { get; set; }
 

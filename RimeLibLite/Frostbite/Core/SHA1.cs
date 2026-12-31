@@ -88,6 +88,13 @@ namespace RimeLib.Frostbite.Core
         }
 
         /// <summary>
+        /// Constructor for what GetObjectData wrote
+        /// </summary>
+        protected Sha1(SerializationInfo p_Info, StreamingContext p_Context) : this(p_Info.GetString("fb::Sha1") ?? "")
+        {
+        }
+
+        /// <summary>
         /// ToString
         /// </summary>
         /// <returns>Hex string of the hash</returns>
