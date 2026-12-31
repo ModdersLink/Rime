@@ -60,6 +60,7 @@ public class InstallCatalog : Catalog
     /// <summary>The catalog of one install package.</summary>
     private sealed class PackageCatalog(string p_Path) : Catalog(p_Path)
     {
+        private const int c_OldEntrySize = 32;
         private const int c_EntrySize = 36;
         private const int c_PatchSize = 60;
 
@@ -67,11 +68,20 @@ public class InstallCatalog : Catalog
 
         protected override void ParseEntries(RimeReader p_Reader)
         {
+            var s_Start = p_Reader.Position;
             var s_EntryCount = p_Reader.ReadUInt32();
             var s_PatchCount = p_Reader.ReadUInt32();
 
             if (p_Reader.Length - p_Reader.Position != (long)s_EntryCount * c_EntrySize + (long)s_PatchCount * c_PatchSize)
-                throw new InvalidDataException($"The catalog '{Path}' is not in the format of Frostbite 2014.4.");
+            {
+                if ((p_Reader.Length - s_Start) % c_OldEntrySize != 0)
+                    throw new InvalidDataException($"The catalog '{Path}' is not in the format of Frostbite 2014.4 or an older one.");
+
+                // Need for Speed (2015) still has the catalogs of 2013.2, which are only entries.
+                p_Reader.Seek(s_Start, SeekOrigin.Begin);
+                base.ParseEntries(p_Reader);
+                return;
+            }
 
             for (var i = 0; i < s_EntryCount; i++)
             {

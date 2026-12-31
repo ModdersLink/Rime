@@ -91,6 +91,10 @@ public class RimePatchEntryReader : RimeReader
     private void ReadEntries()
     {
         
+        // A bundle the patch adds without anything in it (Garden Warfare 2).
+        if (PatchReader.Length == 0)
+            return;
+
         if (PatchReader.Length < 4)
             throw new InvalidDataException("Entry patch size cant be below 4. cant read operation!");
 

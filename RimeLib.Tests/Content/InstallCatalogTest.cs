@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using RimeLib.Content.Frostbite2_0.Frostbite.Cas;
 using RimeLib.Content.Frostbite2013_2.Frostbite.Patch;
+using RimeLib.Content.Frostbite2013_2.IO;
 using RimeLib.Content.Frostbite2013_2.Mounting;
 using RimeLib.Content.Frostbite2014_4.Frostbite.Cas;
 using RimeLib.Frostbite;
@@ -63,6 +64,39 @@ public sealed class InstallCatalogTest : IDisposable
         Assert.False(s_Catalog.ContainsEntry(s_Hash));
         Assert.True(s_Catalog.TryGetPatch(s_Hash, out var s_Patch));
         Assert.Equal(s_First.Concat(s_Changed), new CatalogReadable(s_Catalog, s_Hash, true, s_Patch).ReadAll());
+    }
+
+    [Fact]
+    public void ACatalogOf2013_2_IsReadToo()
+    {
+        File.WriteAllBytes(Path.Join(m_Folder, "cas_02.cas"), s_First.Concat(s_Second).ToArray());
+        var s_Path = Path.Join(m_Folder, "cas.cat");
+        using (var s_Writer = new RimeWriter(File.Create(s_Path)))
+        {
+            s_Writer.Write(Catalog.c_Nyan);
+            s_Writer.Write(Catalog.c_Nyan);
+
+            foreach (var (s_Data, s_Offset) in new[] { (s_First, 0u), (s_Second, (uint)s_First.Length) })
+            {
+                Sha1.FromData(s_Data).Serialize(s_Writer);
+                s_Writer.Write(s_Offset);
+                s_Writer.Write((uint)s_Data.Length);
+                s_Writer.Write(2u);
+            }
+        }
+
+        var s_Catalog = new InstallCatalog([s_Path]);
+
+        Assert.Equal(s_First, Read(s_Catalog, s_First));
+        Assert.Equal(s_Second, Read(s_Catalog, s_Second));
+    }
+
+    [Fact]
+    public void ABundleAPatchAddsEmpty_HasNoData()
+    {
+        using var s_Reader = new RimePatchEntryReader(new RimeReader(new MemoryStream()), new RimeReader(new MemoryStream()));
+
+        Assert.Equal(0, s_Reader.Length);
     }
 
     [Fact]

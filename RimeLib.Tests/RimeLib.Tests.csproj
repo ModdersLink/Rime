@@ -33,6 +33,10 @@
     <ProjectReference Include="..\RimeLib.Serialization.Frostbite2_0\Games\CNC\RimeLib.Serialization.CNC.csproj" />
     <ProjectReference Include="..\RimeLib.Serialization.Frostbite2_0\Games\NFS12\RimeLib.Serialization.NFS12.csproj" />
     <ProjectReference Include="..\RimeLib.Serialization.Frostbite2_0\Games\Venice\RimeLib.Serialization.Venice.csproj" />
+    <ProjectReference Include="..\RimeLib.Serialization.Frostbite2014_4\Games\Whiteshark\RimeLib.Serialization.Whiteshark.csproj" />
+    <ProjectReference Include="..\RimeLib.Serialization.Frostbite2014_4\Games\PVZGW2\RimeLib.Serialization.PVZGW2.csproj" />
+    <ProjectReference Include="..\RimeLib.Serialization.Frostbite2014_4\Games\Pamplona\RimeLib.Serialization.Pamplona.csproj" />
+    <ProjectReference Include="..\RimeLib.Serialization.Frostbite2014_4\Games\Genesis\RimeLib.Serialization.Genesis.csproj" />
     <ProjectReference Include="..\RimeLib.Serialization\RimeLib.Serialization.csproj" />
     <ProjectReference Include="..\RimeLib.Mesh.Frostbite2013_2\RimeLib.Mesh.Frostbite2013_2.csproj" />
     <ProjectReference Include="..\RimeLibLite\RimeLibLite.csproj" />

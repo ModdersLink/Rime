@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Serialization;
 using RimeLib.Serialization.Conversion;
@@ -30,5 +31,17 @@ public class PartitionReferencesTest
 
         PartitionReferences.Of(s_Partition).Single(p_R => p_R.PartitionGuid == Id(10)).SetValue(Id(20), new DataContainerId.Guid(Id(22)));
         Assert.Equal(Id(20), s_Material.Shader.Shader.PartitionGuid);
+    }
+
+    [Fact]
+    public void ATextThatLooksLikeADate_StaysAsItIsInJson()
+    {
+        const string c_Text = "2004-02-10T16:22:00Z";
+        var s_Partition = new Bf3 { Name = "objects/rack_mesh", PartitionGuid = Id(6), PrimaryInstanceGuid = Id(4) };
+        s_Partition.InstanceMap.Add(new DataContainerId.Guid(Id(4)), new Venice.RigidMeshAsset { InstanceId = new DataContainerId.Guid(Id(4)), Name = c_Text });
+
+        var s_Read = Bf3.FromJsonStream(new System.IO.StringReader(s_Partition.ToJsonString()), GameTypes.Default(EngineType.Frostbite2_0));
+
+        Assert.Equal(c_Text, Assert.IsType<Venice.RigidMeshAsset>(s_Read.InstanceMap.Values.Single()).Name);
     }
 }
