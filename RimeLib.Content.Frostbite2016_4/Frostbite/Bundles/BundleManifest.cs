@@ -1,5 +1,7 @@
+using System.Buffers.Binary;
 using System.Text;
 using RimeLib.Content.Frostbite;
+using RimeLib.Content.Frostbite.Bundles;
 using RimeLib.Content.Frostbite2016_4.Frostbite.Cas;
 using RimeLib.Content.Frostbite2016_4.Frostbite.Sb;
 using RimeLib.Frostbite.Core;
@@ -60,11 +62,11 @@ public readonly record struct ChunkMeta(string HashName, object Hash, DbObject? 
 /// <summary>What a bundle holds: partitions, resources and chunks, each with its place in the cas files.</summary>
 public sealed class BundleManifest
 {
-    private const int c_CountsSize = 4 * sizeof(int);
-    private const int c_HashSize = 20;
-
     public string Name { get; }
     public string Superbundle { get; }
+
+    /// <summary>Whether the partitions are stored as dbx rather than ebx.</summary>
+    public bool IsDbx { get; }
 
     public PartitionEntry[] Partitions { get; }
     public ResourceEntry[] Resources { get; }
@@ -82,17 +84,14 @@ public sealed class BundleManifest
         s_Reader.ReadUInt32(); // Size; offsets count from behind it
         var s_Start = s_Reader.Position;
 
-        s_Reader.ReadUInt32(); // Magic, which some games have their own of
+        (s_Reader.Endianness, IsDbx) = ReadFormat(s_Reader);
+        var s_Count = s_Reader.ReadUInt32();
+        var s_PartitionCount = s_Reader.ReadUInt32();
+        var s_ResourceCount = s_Reader.ReadUInt32();
+        var s_ChunkCount = s_Reader.ReadUInt32();
 
-        // As in 2013.2, or in little endian since 2018.2
-        if (!TryReadCounts(s_Reader, out var s_Count, out var s_PartitionCount, out var s_ResourceCount, out var s_ChunkCount))
-        {
-            s_Reader.Endianness = Endianness.LittleEndian;
-            s_Reader.Seek(-c_CountsSize, SeekOrigin.Current);
-
-            if (!TryReadCounts(s_Reader, out s_Count, out s_PartitionCount, out s_ResourceCount, out s_ChunkCount))
-                throw new InvalidDataException($"The manifest of bundle '{Name}' has an unknown format.");
-        }
+        if (s_Count != (ulong)s_PartitionCount + s_ResourceCount + s_ChunkCount)
+            throw new InvalidDataException($"The manifest of bundle '{Name}' has {s_Count} entries, but {s_PartitionCount} partitions, {s_ResourceCount} resources and {s_ChunkCount} chunks.");
 
         Partitions = new PartitionEntry[s_PartitionCount];
         Resources = new ResourceEntry[s_ResourceCount];
@@ -162,15 +161,23 @@ public sealed class BundleManifest
         }
     }
 
-    /// <summary>Reads how many entries there are and how many of each kind; they only add up when read in the right byte order.</summary>
-    private static bool TryReadCounts(RimeReader p_Reader, out uint p_All, out uint p_Partitions, out uint p_Resources, out uint p_Chunks)
+    /// <summary>Reads the magic, which is in the byte order of what follows it: big endian as in 2013.2, or little endian since 2018.2.</summary>
+    private (Endianness Endianness, bool IsDbx) ReadFormat(RimeReader p_Reader)
     {
-        p_All = p_Reader.ReadUInt32();
-        p_Partitions = p_Reader.ReadUInt32();
-        p_Resources = p_Reader.ReadUInt32();
-        p_Chunks = p_Reader.ReadUInt32();
-        return p_All == (ulong)p_Partitions + p_Resources + p_Chunks && (ulong)p_All * c_HashSize <= (ulong)p_Reader.Length;
+        var s_Magic = p_Reader.ReadUInt32();
+
+        return IsDbxType(s_Magic) is { } s_BigIsDbx ? (Endianness.BigEndian, s_BigIsDbx)
+            : IsDbxType(BinaryPrimitives.ReverseEndianness(s_Magic)) is { } s_LittleIsDbx ? (Endianness.LittleEndian, s_LittleIsDbx)
+            : throw new InvalidDataException($"The manifest of bundle '{Name}' has an unknown type ({s_Magic:X8}).");
     }
+
+    /// <summary>Whether a manifest of this type lists dbx; none if it isn't a type with this format.</summary>
+    private static bool? IsDbxType(uint p_Magic) => (ManifestType)p_Magic switch
+    {
+        ManifestType.PecmEbx or ManifestType.PecnEbx or ManifestType.ArieEbx => false,
+        ManifestType.PecmDbx or ManifestType.PecnDbx or ManifestType.ArieDbx => true,
+        _ => null,
+    };
 
     private static string ReadName(byte[] p_Names, uint p_Offset)
     {
