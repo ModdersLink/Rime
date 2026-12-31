@@ -4,6 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using RimeLib.Serialization.Conversion;
 using RimeLib.Cmd;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
@@ -320,6 +321,72 @@ public class LevelPortReaderTest
         Assert.Contains("levels/mp/mp_yard/layer_spawns", s_Bundle.Skip);
 
         Assert.Equal("levels/mp_reef/mp_reef", Read("Capture", "Levels/MP_Reef/Capture").Modes[0].TemplateLevel);
+    }
+
+    /// <summary>The spawn menu's camera is where the source has its own, not at a spawn, where it places that itself.</summary>
+    [Theory]
+    [InlineData(true, 40)]
+    [InlineData(false, 7)]
+    public void PlacesTheSpawnMenusCamera(bool p_Reports, float p_X)
+    {
+        static int Hash(string p_Name) => (int)RimeLib.Frostbite.Utils.HashQuick(p_Name);
+        const string c_Zero = "LinearTransform ((1,0,0),(0,1,0),(0,0,1),(0,0,0))";
+        static Warsaw.LinearTransform At(float p_At) => new() { right = new() { x = 1 }, up = new() { y = 1 }, forward = new() { z = 1 }, trans = new() { x = p_At } };
+
+        Warsaw.CameraEntityData s_Camera = new() { Transform = At(40) }, s_Watching = new() { Transform = At(90) };
+        var s_Spawn = new Warsaw.AlternateSpawnEntityData { Transform = At(7) };
+        var s_Layer = m_Source.Add("levels/mp/mp_yard/brawl/layer", new Warsaw.WorldPartData { Name = "Levels/MP/MP_Yard/Brawl/Layer" }, s_Watching, s_Camera, s_Spawn);
+        var s_Rules = m_Source.Add("gameplay/bf4_brawl", new Warsaw.PrefabBlueprint { Name = "gameplay/bf4_brawl" });
+        var s_Brawl = new Warsaw.SubWorldData { Name = "Levels/MP/MP_Yard/Brawl" };
+        var s_Played = new Warsaw.ReferenceObjectData();
+        s_Played.Blueprint.SetValue(s_Rules.PartitionGuid, s_Rules.PrimaryInstance.InstanceId);
+        var s_Mode = m_Source.Add("levels/mp/mp_yard/brawl", s_Brawl, s_Played);
+        var s_Watched = new Warsaw.LinkConnection { SourceFieldId = 3 };
+        s_Watched.Source.SetValue(s_Mode.PartitionGuid, s_Played.InstanceId);
+        s_Watched.Target.SetValue(s_Layer.PartitionGuid, s_Watching.InstanceId);
+        s_Brawl.LinkConnections.Add(s_Watched);
+        if (p_Reports)
+        {
+            var s_Report = new Warsaw.EventConnection { SourceEvent = new() { Id = 1 }, TargetEvent = new() { Id = 2 } };
+            s_Report.Source.SetValue(s_Layer.PartitionGuid, s_Camera.InstanceId);
+            s_Report.Target.SetValue(s_Mode.PartitionGuid, s_Played.InstanceId);
+            s_Brawl.EventConnections.Add(s_Report);
+        }
+        var s_World = new Warsaw.SubWorldData { Name = "Levels/MP/MP_Yard/Fights" };
+        var s_Loaded = new Warsaw.SubWorldReferenceObjectData { BundleName = "Levels/MP/MP_Yard/Brawl" };
+        var s_Fights = m_Source.Add("levels/mp/mp_yard/fights", s_World, s_Loaded);
+        var s_Spawns = new Warsaw.LinkConnection { SourceFieldId = 9 };
+        s_Spawns.Source.SetValue(s_Fights.PartitionGuid, s_Loaded.InstanceId);
+        s_Spawns.Target.SetValue(s_Layer.PartitionGuid, s_Spawn.InstanceId);
+        s_World.LinkConnections.Add(s_Spawns);
+
+        // The template's setup has its camera itself, and the mode says where it goes.
+        CtrRef<Venice.DataContainer> To(GUID p_Partition, DataContainerBase p_Object) => new(p_Partition, p_Object.InstanceId);
+        var s_Menu = new Venice.CameraEntityData();
+        var s_Takes = new Venice.InterfaceDescriptorData();
+        s_Takes.Fields.Add(new Venice.DataField { Id = 6, Value = c_Zero });
+        var s_Setup = new Venice.PrefabBlueprint { Name = "gameplay/brawl_setup" };
+        var s_SetupPartition = m_Target.Add("gameplay/brawl_setup", s_Setup, s_Takes, s_Menu);
+        s_Setup.Descriptor.SetValue(s_SetupPartition.PartitionGuid, s_Takes.InstanceId);
+        s_Setup.PropertyConnections.Add(new Venice.PropertyConnection { Source = To(s_SetupPartition.PartitionGuid, s_Takes), Target = To(s_SetupPartition.PartitionGuid, s_Menu), SourceFieldId = 6, TargetFieldId = Hash("Transform") });
+
+        var s_Gives = new Venice.InterfaceDescriptorData();
+        s_Gives.Fields.Add(new Venice.DataField { Id = 5, Value = c_Zero });
+        var s_Holds = new Venice.ReferenceObjectData { BlueprintTransform = new() { right = new() { x = 1 }, up = new() { y = 1 }, forward = new() { z = 1 }, trans = new() } };
+        s_Holds.Blueprint.SetValue(s_SetupPartition.PartitionGuid, s_Setup.InstanceId);
+        var s_Part = new Venice.WorldPartReferenceObjectData();
+        var s_Like = new Venice.SubWorldData { Name = "Levels/MP_Dock/Brawl" };
+        var s_Template = m_Target.Add("levels/mp_dock/brawl", s_Like, s_Gives, s_Holds, s_Part);
+        s_Like.Descriptor.SetValue(s_Template.PartitionGuid, s_Gives.InstanceId);
+        s_Like.Objects.AddRef(new CtrRefBase(s_Template.PartitionGuid, s_Part.InstanceId));
+        s_Like.Objects.AddRef(new CtrRefBase(s_Template.PartitionGuid, s_Holds.InstanceId));
+        s_Like.PropertyConnections.Add(new Venice.PropertyConnection { Source = To(s_Template.PartitionGuid, s_Gives), Target = To(s_Template.PartitionGuid, s_Holds), SourceFieldId = 5, TargetFieldId = 6 });
+        s_Like.LinkConnections.Add(new Venice.LinkConnection { Source = To(s_Template.PartitionGuid, s_Holds), Target = To(s_Template.PartitionGuid, s_Part), SourceFieldId = 9 });
+
+        var s_Converted = RimeLib.Serialization.Conversion.PartitionConversion.Between(EngineType.Frostbite2013_2, EngineType.Frostbite2_0).Convert(s_Layer);
+        var s_Built = EngineInterfaceRegistry.Create<ILevelComposer>(EngineType.Frostbite2_0).BuildGameMode("Levels/MP_Yard/Brawl", m_Target.Mounter, s_Template, m_Source.Mounter, s_Fights,
+            "Levels/MP/MP_Yard/Brawl", [s_Converted], new Dictionary<int, int>(), TextWriter.Null);
+        Assert.EndsWith($"({p_X},0,0))", s_Built.Instances.OfType<Venice.InterfaceDescriptorData>().Single().Fields.Single().Value);
     }
 
     /// <summary>Gives a level of the target game a mode of flags, and another sub-world loaded in it.</summary>
