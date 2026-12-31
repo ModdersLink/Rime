@@ -15,7 +15,7 @@ public class PartitionConverter : Frostbite2_0.PartitionConverter
     {
     }
 
-    public override EngineType[] GetSupportedEngines() => [EngineType.Frostbite2021_1, EngineType.Frostbite2024_1];
+    public override EngineType[] GetSupportedEngines() => [EngineType.Frostbite2021_1, EngineType.Frostbite2024_1, EngineType.Frostbite2025_1];
 
     public override IPartitionConverter ForGame(IContainerTypeResolver p_Types) => new PartitionConverter(p_Types);
 

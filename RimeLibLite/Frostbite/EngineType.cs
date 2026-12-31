@@ -75,7 +75,13 @@
 		Frostbite2018_2,
 
 		/// <summary>
-		/// BF2042
+		/// Battlefield 2042
+		/// Dead Space
+		/// Need for Speed Unbound
+		/// Dragon Age: The Veilguard
+		/// EA SPORTS PGA TOUR
+		/// FC 25, FC 26
+		/// Madden NFL 25, Madden NFL 26
 		/// </summary>
 		Frostbite2021_1,
 
@@ -86,11 +92,14 @@
 		
 		/// <summary>
 		/// Battlefield 6
+		/// skate.
 		/// </summary>
 		Frostbite2024_1,
 		
 		/// <summary>
-		/// Skate release 
+		/// FC 27
+		/// Madden NFL 27
+		/// College Football 27
 		/// </summary>
 		Frostbite2025_1,
 	}
