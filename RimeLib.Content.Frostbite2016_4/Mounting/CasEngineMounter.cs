@@ -216,6 +216,12 @@ public class CasEngineMounter : IEngineMounter
         {
             var s_Variant = new ObjectVariant(new CasReadable(s_Entry.Location, s_Entry.Hash, s_Entry.Size), p_Manifest.Superbundle, p_Manifest.Name);
 
+            if (p_Manifest.IsDbx)
+            {
+                m_Mounted.AddDbxPartition(s_Entry.Name, s_Variant);
+                continue;
+            }
+
             // Every copy of a partition has the same GUID
             if (!m_Mounted.TryGetPartition(s_Entry.Name, out _))
                 m_PendingPartitionGuids.Enqueue((s_Entry.Name.ToLowerInvariant(), s_Variant));
@@ -250,7 +256,11 @@ public class CasEngineMounter : IEngineMounter
     public IEnumerable<GUID> GetChunksInSuperbundle(string p_Superbundle) =>
         GetSuperbundle(p_Superbundle).Layouts.SelectMany(p_Layout => p_Layout.Chunks).Select(p_Chunk => p_Chunk.Id).Distinct();
 
-    public IEnumerable<string> GetPartitionsInBundle(string p_Bundle) => GetManifest(p_Bundle)?.Partitions.Select(p_Entry => p_Entry.Name) ?? [];
+    public IEnumerable<string> GetPartitionsInBundle(string p_Bundle) => GetPartitionNames(p_Bundle, false);
+    public IEnumerable<string> GetDbxPartitionsInBundle(string p_Bundle) => GetPartitionNames(p_Bundle, true);
+
+    private IEnumerable<string> GetPartitionNames(string p_Bundle, bool p_Dbx) =>
+        GetManifest(p_Bundle) is { } s_Manifest && s_Manifest.IsDbx == p_Dbx ? s_Manifest.Partitions.Select(p_Entry => p_Entry.Name) : [];
 
     public IEnumerable<(string Name, ResourceType ResourceType)> GetResourcesInBundle(string p_Bundle) =>
         GetManifest(p_Bundle)?.Resources.Select(p_Entry => (p_Entry.Name, p_Entry.Type)) ?? [];
