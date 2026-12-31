@@ -154,7 +154,7 @@ namespace RimeLib.Cmd.Tests
             s_Context!.ProcessCommand("help", s_Out, out s_Context);
         }
 
-        [Fact]
+        [Fact(Skip = "Dumps the partitions of a game in B:\\Games to C:\\Research: run it by hand.")]
         public void TestThing2()
         {
             var s_Mounter = EngineInterfaceRegistry.Create<IEngineMounter>(EngineType.Frostbite2_0);
