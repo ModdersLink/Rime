@@ -21,6 +21,7 @@ namespace RimeLib.Content.Frostbite2013_2.Mounting;
 public class EngineMounter : IEngineMounter
 {
     protected string m_GamePath = "";
+    private EngineType m_Engine = EngineType.Frostbite2013_2;
     
     protected PackageManifest? m_AuthoritativePackage;
     protected List<PackageManifest> m_Packages = new List<PackageManifest>();
@@ -47,6 +48,7 @@ public class EngineMounter : IEngineMounter
         await Task.Delay(0);
 
         m_GamePath = p_GamePath;
+        m_Engine = p_Type;
 
         // Discover game packages.
         DiscoverPackages();
@@ -95,7 +97,7 @@ public class EngineMounter : IEngineMounter
 
     public EngineType GetEngineType()
     {
-        return EngineType.Frostbite2013_2;
+        return m_Engine;
     }
 
     public IEnumerable<string> GetAvailableSuperbundles()
@@ -1044,6 +1046,6 @@ public class EngineMounter : IEngineMounter
 
     public EngineType[] GetSupportedEngines()
     {
-        return new[] { EngineType.Frostbite2013_2 };
+        return new[] { EngineType.Frostbite2013_2, EngineType.Frostbite2014_1 };
     }
 }
