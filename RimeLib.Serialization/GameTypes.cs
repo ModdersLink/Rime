@@ -25,6 +25,7 @@ public static class GameTypes
         EngineType.Frostbite2_0 => "Venice",
         EngineType.Frostbite2013_2 => "Warsaw",
         EngineType.Frostbite2014_1 => "DAI",
+        EngineType.Frostbite2014_4 => "Tunguska",
         _ => null,
     };
 

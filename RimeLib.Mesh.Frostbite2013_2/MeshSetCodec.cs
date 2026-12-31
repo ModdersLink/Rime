@@ -168,7 +168,7 @@ public class MeshSetCodec : GameCode, IMeshSetCodec
             MeshKind.Composite => p_Lod.PartTransforms.Length,
             _ => 0,
         };
-        Check(p_Lod.CategorySubsetIndices.Count == (int)MeshSubsetCategory.MeshSubsetCategoryCount, $"{p_Lod.CategorySubsetIndices.Count} subset categories");
+        Check(p_Lod.CategorySubsetIndices.Count == MeshLayout.CategoryCount, $"{p_Lod.CategorySubsetIndices.Count} subset categories");
         Check(p_Lod.Kind != MeshKind.Skinned || p_Lod.BoneShortNames.Length == s_Count, "a skinned LOD whose bones and bone short names differ in count");
         Check(p_Lod.Kind != MeshKind.Composite || (p_Lod.PartBoundingBoxes.Length == 2 * s_Count
             && p_Lod.SubsetPartIndices.Length == MeshLayout.PartMaskSize * p_Lod.Subsets.Count), "a composite LOD without bounds for each part or a part mask for each subset");

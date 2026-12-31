@@ -92,7 +92,7 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Cas
         /// Parses the catalog entries
         /// </summary>
         /// <param name="p_Reader">Reader opened to the position of the catalog entries</param>
-        protected void ParseEntries(RimeReader p_Reader)
+        protected virtual void ParseEntries(RimeReader p_Reader)
         {
             while (p_Reader.Length - p_Reader.Position > 0)
             {
@@ -130,7 +130,7 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Cas
             var s_Entry = this[p_Hash];
 
             // Construct the path to the cas file.
-            var s_Path = System.IO.Path.Join(System.IO.Path.GetDirectoryName(Path), $"cas_{s_Entry.FileNumber:D2}.cas");
+            var s_Path = System.IO.Path.Join(System.IO.Path.GetDirectoryName(s_Entry.ContainedCatalog.Path), $"cas_{s_Entry.FileNumber:D2}.cas");
 
             // Open a reader.
             var s_Reader = new RimeReader(SharedFileStream.Open(s_Path));

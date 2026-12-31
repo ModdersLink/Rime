@@ -1,3 +1,4 @@
+using RimeLib.Content.Frostbite2_0.Frostbite.Sb;
 using RimeLib.Frostbite.Core;
 using RimeLib.Frostbite.Db;
 

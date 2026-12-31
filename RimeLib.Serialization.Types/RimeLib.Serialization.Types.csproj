@@ -4,7 +4,7 @@
 
   <PropertyGroup>
     <!-- The games that get classes, and that the interfaces cover; the json of each says its engine. "classes": the engine code does not read this game's resources. -->
-    <GeneratedGames>Venice,NFS12:classes,CNC:classes,AO4:classes,Warsaw,Havana,Jupiter,PVZGW1,DAI:classes</GeneratedGames>
+    <GeneratedGames>Venice,NFS12:classes,CNC:classes,AO4:classes,Warsaw,Havana,Jupiter,PVZGW1,DAI:classes,Tunguska:classes</GeneratedGames>
     <GameTypesDirectory>$(MSBuildThisFileDirectory)../External/GameTypes</GameTypesDirectory>
     <GeneratedTypesStamp>$(MSBuildThisFileDirectory)Generated/.stamp</GeneratedTypesStamp>
   </PropertyGroup>

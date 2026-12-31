@@ -16,6 +16,7 @@ public class InstalledGameTest
     [InlineData("bf4.exe", "Warsaw")]
     [InlineData("BFH.exe", "Havana")]
     [InlineData("DragonAgeInquisition.exe", "DAI")]
+    [InlineData("bf1.exe", "Tunguska")]
     [InlineData("other.exe", null)]
     public void In_KnowsAGameByItsExecutable(string p_Executable, string? p_Game)
     {

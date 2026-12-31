@@ -20,6 +20,9 @@ public class MeshLayout : IFbSerializable
     /// <summary>The bytes a part mask takes per subset.</summary>
     public const int PartMaskSize = 24;
 
+    /// <summary>How many subset categories a LOD has indices for: opaque, transparent, transparent decal and depth only.</summary>
+    public const int CategoryCount = 4;
+
     public MeshType Type { get; set; }
     public uint MaxInstances { get; set; }
     public RelocArray<MeshSubset> Subsets { get; set; } = new();
@@ -76,7 +79,7 @@ public class MeshLayout : IFbSerializable
         MaxInstances = p_Reader.ReadUInt32();
         Subsets = new RelocArray<MeshSubset>(p_Reader);
 
-        CategorySubsetIndices = new RelocArray<byte>[(int)MeshSubsetCategory.MeshSubsetCategoryCount];
+        CategorySubsetIndices = new RelocArray<byte>[CategoryCount];
         for (var i = 0; i < CategorySubsetIndices.Length; ++i)
             CategorySubsetIndices[i] = new RelocArray<byte>(p_Reader);
 

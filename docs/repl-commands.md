@@ -1883,7 +1883,7 @@ Add the finished bundle to the superbundle and return to Superbundle. Run `build
 
 ## Enum values
 
-The parser accepts these names. An engine name alone does not provide support. This tree has content projects for `Frostbite2_0`, `Frostbite2013_2` and `Frostbite2014_4`. The last has no matching serialization project for `build_sb`.
+The parser accepts these names. An engine name alone does not provide support. This tree has content projects for `Frostbite2_0`, `Frostbite2013_2` and `Frostbite2014_4`. The last reads only: it has no builder for `build_sb`.
 
 ### EngineType
 

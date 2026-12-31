@@ -33,6 +33,11 @@ public class EbxLayoutTest
         [ContainerField(16)] public int Third { get; set; }
     }
 
+    public class UnsignedTestData : DataContainerBase
+    {
+        [ContainerField(8)] public uint First { get; set; }
+    }
+
     /// <summary>A type whose class tells its layout, as the generated ones do.</summary>
     [ContainerType(4, 24, c_ClassFlags)]
     public class ClassLayoutTestData : DataContainerBase
@@ -65,6 +70,7 @@ public class EbxLayoutTest
             nameof(LayoutTestData) => typeof(LayoutTestData),
             nameof(ClassLayoutTestData) => typeof(ClassLayoutTestData),
             nameof(ReferenceTestData) => typeof(ReferenceTestData),
+            nameof(UnsignedTestData) => typeof(UnsignedTestData),
             nameof(TextTestData) => typeof(TextTestData),
             _ => null
         };
@@ -182,6 +188,18 @@ public class EbxLayoutTest
         Assert.Equal(s_Old, Write(s_OldRead));
         Assert.Equal(s_New, Write(s_NewRead));
         Assert.Equal(3, ((LayoutTestData)Read(Write(s_NewRead)).PrimaryInstance).Third);
+    }
+
+    [Fact]
+    public void ANumberWhoseSignTheClassChanged_KeepsItsBits()
+    {
+        var s_Data = PartitionOf(nameof(UnsignedTestData), "First");
+        s_Data.AsSpan(s_Data.AsSpan().LastIndexOf(BitConverter.GetBytes(1)), 4).Fill(0xFF);
+
+        var s_Read = Read(s_Data);
+
+        Assert.Equal(uint.MaxValue, ((UnsignedTestData)s_Read.PrimaryInstance).First);
+        Assert.Equal(s_Data, Write(s_Read));
     }
 
     [Fact]
