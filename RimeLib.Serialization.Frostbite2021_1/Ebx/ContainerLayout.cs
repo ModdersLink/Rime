@@ -14,6 +14,22 @@ internal enum ValueKind
     Enum, Guid, Sha1, ResourceRef, String, TypeRef, BoxedValue, Reference, Struct,
 }
 
+/// <summary>Where arrays start: their count is right in front of them, but has the room of their alignment.</summary>
+internal static class ArrayLayout
+{
+    private static readonly int[] s_Alignments = [4, 8, 16];
+
+    public static int StartAfter(int p_End, int p_Alignment)
+    {
+        var s_Alignment = System.Math.Max(p_Alignment, sizeof(int));
+        return AlignUp(p_End, s_Alignment) + s_Alignment;
+    }
+
+    public static bool CanFollow(int p_End, int p_Start) => s_Alignments.Any(p_Alignment => StartAfter(p_End, p_Alignment) == p_Start);
+
+    public static int AlignUp(int p_Offset, int p_Alignment) => (p_Offset + p_Alignment - 1) / p_Alignment * p_Alignment;
+}
+
 /// <summary>What a field or an array's element holds, and the space it takes.</summary>
 internal sealed record ValueLayout(ValueKind Kind, Type Type, int Size, int Alignment)
 {
@@ -28,6 +44,9 @@ internal sealed record ValueLayout(ValueKind Kind, Type Type, int Size, int Alig
     };
 
     private static readonly ConcurrentDictionary<Type, ValueLayout> s_Layouts = new();
+
+    /// <summary>The size of a class or struct in memory.</summary>
+    public static int SizeOf(Type p_Type) => p_Type.GetCustomAttribute<ContainerTypeAttribute>(false)?.Size ?? 0;
 
     public static ValueLayout Of(Type p_Type) => s_Layouts.GetOrAdd(p_Type, p_Key =>
     {
@@ -71,6 +90,7 @@ internal sealed record TypeLayout(int Start, int End, FieldLayout[] Fields, Fiel
     private const uint c_NotInMemory = 0xFFFF;
 
     private static readonly ConcurrentDictionary<Type, TypeLayout[]> s_Layouts = new();
+    private static readonly ConcurrentDictionary<(Type Type, int Start), int[]> s_Gaps = new();
 
     /// <summary>The layouts of a type and all it inherits.</summary>
     public static TypeLayout[] Of(Type p_Type) => s_Layouts.GetOrAdd(p_Type, p_Key =>
@@ -84,6 +104,14 @@ internal sealed record TypeLayout(int Start, int End, FieldLayout[] Fields, Fiel
         }
 
         return s_Result.ToArray();
+    });
+
+    /// <summary>The bytes of a class or struct that no field has, from an offset on.</summary>
+    public static int[] GapsOf(Type p_Type, int p_Start) => s_Gaps.GetOrAdd((p_Type, p_Start), p_Key =>
+    {
+        var s_Fields = Of(p_Key.Type).SelectMany(p_Layout => p_Layout.Fields).ToArray();
+        return Enumerable.Range(p_Key.Start, System.Math.Max(ValueLayout.SizeOf(p_Key.Type) - p_Key.Start, 0))
+            .Where(p_Offset => !s_Fields.Any(p_Field => p_Field.Offset <= p_Offset && p_Offset < p_Field.Offset + p_Field.Size)).ToArray();
     });
 
     private static TypeLayout? OfOne(Type p_Type)

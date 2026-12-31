@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 using Newtonsoft.Json;
 using RimeLib.Frostbite.Core;
@@ -10,6 +11,7 @@ using RimeLib.Serialization;
 using RimeLib.Serialization.Attributes;
 using RimeLib.Serialization.Frostbite2021_1;
 using RimeLib.Serialization.Frostbite2021_1.Ebx;
+using RimeLib.Serialization.Shared;
 using RimeLib.Tests.Modding;
 using Xunit;
 
@@ -39,11 +41,47 @@ public class RiffPartitionTest
         [ContainerField(28)] public bool Flag { get; set; }
     }
 
+    [ContainerType(8, 16), ContainerId("50000000-0000-0000-0000-000000000000")]
+    public class RiffWrittenPart
+    {
+        [ContainerField(0)] public float Weight { get; set; }
+        [ContainerField(8)] public List<uint> Ids { get; set; } = [];
+    }
+
+    /// <summary>Nothing has a field at 28.</summary>
+    [ContainerType(8, 96), ContainerId("60000000-0000-0000-0000-000000000000")]
+    public class RiffWrittenData : RiffTestBase
+    {
+        [JsonProperty("$type")] public string JsonType => nameof(RiffWrittenData);
+        [ContainerField(24)] public uint Number { get; set; }
+        [ContainerField(32)] public string Name { get; set; } = "";
+        [ContainerField(40)] public List<RiffWrittenPart> Parts { get; set; } = [];
+        [ContainerField(48)] public BoxedValueRef Value { get; set; } = new();
+        [ContainerField(64)] public BoxedValueRef Values { get; set; } = new();
+        [ContainerField(80)] public TypeRef Kind { get; set; } = new();
+        [ContainerField(88)] public ResourceRef Resource { get; set; }
+    }
+
+    /// <summary>One that no partition was read of.</summary>
+    [ContainerType(8, 24), ContainerId("70000000-0000-0000-0000-000000000000")]
+    public class RiffUnseenData : RiffTestBase;
+
+    /// <summary>What is learned of a type counts for all partitions, so the one with a wrong layout has its own.</summary>
+    [ContainerType(8, 32), ContainerId("80000000-0000-0000-0000-000000000000")]
+    public class RiffStrayData : RiffTestBase
+    {
+        [ContainerField(24)] public uint Number { get; set; }
+    }
+
     private sealed class Resolver : IContainerTypeResolver
     {
-        public Type? FindType(string p_Name) => p_Name == nameof(RiffTestData) ? typeof(RiffTestData) : null;
-        public Type? FindType(GUID p_TypeGuid) => p_TypeGuid.Equals(s_Type) ? typeof(RiffTestData) : null;
+        private static readonly Type[] s_Types = [typeof(RiffTestData), typeof(RiffWrittenData), typeof(RiffWrittenPart), typeof(RiffStrayData)];
+
+        public Type? FindType(string p_Name) => s_Types.FirstOrDefault(p_Type => p_Type.Name == p_Name);
+        public Type? FindType(GUID p_TypeGuid) => s_Types.FirstOrDefault(p_Type => GuidOf(p_Type).Equals(p_TypeGuid));
     }
+
+    private static GUID GuidOf(Type p_Type) => p_Type.GetCustomAttribute<ContainerIdAttribute>(false)?.Guid ?? s_Type;
 
     private static byte[] Bytes(Action<RimeWriter> p_Write)
     {
@@ -153,5 +191,88 @@ public class RiffPartitionTest
     {
         var s_Error = Assert.Throws<InvalidDataException>(() => Read(Partition(40, s_Unknown)));
         Assert.Contains(s_Unknown.ToString(), s_Error.Message);
+    }
+
+    private static RiffPartition PartitionOf(DataContainerBase p_Primary)
+    {
+        var s_Result = new RiffPartition { Name = "riff/test", PartitionGuid = s_Partition, PrimaryInstanceGuid = s_Primary };
+        p_Primary.InstanceId = new DataContainerId.Guid(s_Primary);
+        p_Primary.Partition = s_Result;
+        s_Result.AddInstance(p_Primary);
+        return s_Result;
+    }
+
+    private static byte[] Written(DatabasePartitionBase p_Partition) => Bytes(p_Writer => new PartitionGenerator().Generate(p_Partition, p_Writer));
+
+    /// <summary>A file with a bit of everything, by a game that partitions were read of.</summary>
+    private static byte[] WrittenData()
+    {
+        var s_Game = GameKnowledge.Of(typeof(RiffWrittenData).Assembly);
+        s_Game.HasCategories ??= true;
+        s_Game.AddSignature(GuidOf(typeof(RiffWrittenData)), 1);
+        s_Game.AddSignature(GuidOf(typeof(RiffWrittenPart)), 2);
+
+        return Written(PartitionOf(new RiffWrittenData
+        {
+            Number = 7,
+            Name = "text",
+            Parts = [new RiffWrittenPart { Weight = 0.5f, Ids = [1, 2, 3] }, new RiffWrittenPart { Weight = 2 }],
+            Value = new BoxedValueRef { Type = new TypeRef { BasicType = FieldType.Int32 }, Value = 5 },
+            Values = new BoxedValueRef { Type = new TypeRef { BasicType = FieldType.CString, IsArray = true }, Value = new List<string> { "a", "b" } },
+            Kind = new TypeRef { BasicType = FieldType.UInt16, IsArray = true },
+            Resource = new ResourceRef(0x1234),
+        }));
+    }
+
+    [Fact]
+    public void WhatIsWritten_IsReadBack()
+    {
+        var s_File = WrittenData();
+        var s_Read = Read(s_File);
+        Assert.False(s_Read.IsIncomplete);
+
+        foreach (var s_Copy in new[] { s_Read, new PartitionConverter().FromJsonStream(new StringReader(s_Read.ToJsonString()), new Resolver()) })
+        {
+            var s_Data = Assert.IsType<RiffWrittenData>(s_Copy.PrimaryInstance);
+            Assert.Equal((7u, "text", 0x1234ul), (s_Data.Number, s_Data.Name, s_Data.Resource.Id));
+            Assert.Equal([0.5f, 2], s_Data.Parts.Select(p_Part => p_Part.Weight));
+            Assert.Equal([1, 2, 3], s_Data.Parts[0].Ids);
+            Assert.Empty(s_Data.Parts[1].Ids);
+            Assert.Equal((FieldType.Int32, false, (object)5), (s_Data.Value.Type.BasicType!.Value, s_Data.Value.Type.IsArray, s_Data.Value.Value));
+            Assert.True(s_Data.Values.Type.IsArray);
+            Assert.Equal(["a", "b"], Assert.IsType<List<string>>(s_Data.Values.Value));
+            Assert.Equal((FieldType.UInt16, true), (s_Data.Kind.BasicType!.Value, s_Data.Kind.IsArray));
+            Assert.Equal(s_File, Written(s_Copy));
+        }
+    }
+
+    [Fact]
+    public void DataTheGameHasNoFieldFor_IsntLostSilently()
+    {
+        const int c_ImageInFile = 32;
+        GameKnowledge.Of(typeof(RiffStrayData).Assembly).AddSignature(GuidOf(typeof(RiffStrayData)), 3);
+        var s_File = Written(PartitionOf(new RiffStrayData { Number = 7 }));
+        Assert.False(Read(s_File).IsIncomplete);
+
+        s_File[c_ImageInFile + c_Instance + 28] = 1;
+
+        var s_Read = Read(s_File);
+        Assert.True(s_Read.IsIncomplete);
+        Assert.Throws<NotSupportedException>(() => Written(s_Read));
+    }
+
+    [Fact]
+    public void AnInstanceOfAnUnknownType_IsntLostSilently()
+    {
+        var s_Read = Read(Partition(40, s_Type));
+        Assert.True(s_Read.IsIncomplete);
+        Assert.Throws<NotSupportedException>(() => Written(s_Read));
+    }
+
+    [Fact]
+    public void ATypeNoPartitionWasReadOf_CantBeWritten()
+    {
+        var s_Error = Assert.Throws<InvalidOperationException>(() => Written(PartitionOf(new RiffUnseenData())));
+        Assert.Contains(GuidOf(typeof(RiffUnseenData)).ToString(), s_Error.Message);
     }
 }

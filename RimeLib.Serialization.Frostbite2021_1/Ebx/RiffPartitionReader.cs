@@ -20,22 +20,32 @@ internal sealed class RiffPartitionReader
     private const uint c_BasicType = 0x80000000;
 
     private const int c_PointerSize = 8;
+    private const int c_MaxAlignment = 16;
+
+    /// <summary>What every instance starts with that isn't in a field.</summary>
+    private const int c_HeaderSize = 24;
 
     private readonly byte[] m_Data;
     private readonly IContainerTypeResolver m_Types;
 
     private int m_Image;
     private int m_TextStart;
+    private int m_ArraysEnd;
     private GUID m_PartitionGuid = GUID.Empty;
     private GUID[] m_TypeGuids = [];
     private (GUID Partition, GUID Instance)[] m_Imports = [];
     private HashSet<int> m_Pointers = [];
     private HashSet<int> m_ImportOffsets = [];
+    private HashSet<int> m_OtherReferences = [];
     private readonly HashSet<int> m_Read = [];
     private readonly Dictionary<int, DataContainerId> m_InstanceIds = new();
     private readonly Dictionary<int, int> m_InstanceEnds = new();
-    private readonly Dictionary<int, int> m_ArrayCounts = new();
-    private readonly Dictionary<int, (ushort Flags, ushort Type)> m_BoxedValues = new();
+    private readonly Dictionary<int, (int Offset, int GuidSize)> m_NextInstances = new();
+    private uint[] m_Signatures = [];
+    private HashSet<int> m_ListedValues = [];
+    private readonly Dictionary<int, (int Count, uint Hash, ushort Type, int Next)> m_ArrayEntries = new();
+    private readonly Dictionary<int, (uint Hash, ushort Flags, ushort Type)> m_BoxedValues = new();
+    private GameKnowledge m_Game = null!;
     private readonly RiffPartition m_Partition = new();
 
     public RiffPartitionReader(byte[] p_Data, IContainerTypeResolver p_Types)
@@ -59,11 +69,12 @@ internal sealed class RiffPartitionReader
         }
 
         m_Image = (s_Chunks["EBXD"] + 15) & ~15;
+        var (s_Instances, s_Exported) = ReadFixups(s_Chunks["EFIX"], s_Chunks["EFIX"] + Int32(s_Chunks["EFIX"] - sizeof(int)));
         ReadExtra(s_Chunks["EBXX"]);
-        var (s_Instances, s_Exported) = ReadFixups(s_Chunks["EFIX"]);
 
         m_Partition.Name = p_Name;
         m_Partition.PartitionGuid = m_PartitionGuid;
+        m_Partition.FileType = Encoding.ASCII.GetString(m_Data, 8, 4);
 
         if (s_Exported == 0)
             throw new InvalidDataException($"'{p_Name}' has no primary instance.");
@@ -75,6 +86,9 @@ internal sealed class RiffPartitionReader
         }
 
         m_Partition.PrimaryInstanceGuid = ((DataContainerId.Guid)m_InstanceIds[s_Instances[0]]).Id;
+
+        if (m_Types.FindType(m_TypeGuids[Int32(m_Image + s_Instances[0])]) is { } s_Primary)
+            Learn(GameKnowledge.Of(s_Primary.Assembly));
 
         foreach (var s_Offset in s_Instances)
         {
@@ -97,34 +111,59 @@ internal sealed class RiffPartitionReader
         }
 
         m_Partition.UnreadPointers = m_Pointers.Count(p_Offset => !m_Read.Contains(p_Offset)) + m_ImportOffsets.Count(p_Offset => !m_Read.Contains(p_Offset));
+        m_Partition.IsIncomplete |= m_Partition.UnreadPointers > 0 || m_Partition.UnlistedPointers > 0 || m_Partition.SkippedInstances.Count > 0
+            || !m_OtherReferences.IsSubsetOf(m_Read);
         return m_Partition;
     }
 
-    private (int[] Instances, int Exported) ReadFixups(int p_Position)
+    private void Learn(GameKnowledge p_Game)
+    {
+        m_Game = p_Game;
+        m_Game.ListsBoxedValues = m_Partition.ListsBoxedValues;
+
+        for (var i = 0; i < m_Signatures.Length; ++i)
+            m_Game.AddSignature(m_TypeGuids[i], m_Signatures[i]);
+
+        foreach (var s_Offset in m_ListedValues)
+            m_Game.AddListedType(m_TypeGuids[Int32(m_Image + s_Offset) >> 2]);
+    }
+
+    private (int[] Instances, int Exported) ReadFixups(int p_Position, int p_End)
     {
         m_PartitionGuid = Guid(p_Position);
         p_Position += 16;
 
         m_TypeGuids = List(ref p_Position, 16, Guid);
-        List(ref p_Position, 4, Int32); // A signature per type, which changes with its layout
+        m_Signatures = List(ref p_Position, 4, p_Offset => (uint)Int32(p_Offset)); // Not of the types at the end, which are only named
 
         var s_Exported = Int32(p_Position);
         p_Position += 4;
 
         var s_Instances = List(ref p_Position, 4, Int32);
         m_Pointers = List(ref p_Position, 4, Int32).ToHashSet();
-        List(ref p_Position, 4, Int32); // Resource references
+        m_OtherReferences = List(ref p_Position, 4, Int32).ToHashSet(); // To resources
         m_Imports = List(ref p_Position, 32, p_Offset => (Guid(p_Offset), Guid(p_Offset + 16)));
         m_ImportOffsets = List(ref p_Position, 4, Int32).ToHashSet();
-        List(ref p_Position, 4, Int32); // Type references
+        m_OtherReferences.UnionWith(List(ref p_Position, 4, Int32)); // To types
 
-        // The texts are behind everything else
-        m_TextStart = Int32(p_Position + sizeof(int));
+        // The starts of the arrays, of what is behind them, and in most games of the texts behind everything else
+        m_ArraysEnd = Int32(p_Position + sizeof(int));
+        m_TextStart = m_ArraysEnd;
+
+        // Behind the starts of the arrays, boxed values and texts
+        var s_ListedValues = p_Position + 3 * sizeof(int);
+        if (s_ListedValues < p_End)
+            m_ListedValues = List(ref s_ListedValues, 4, Int32).ToHashSet();
+        m_Partition.ListsBoxedValues = s_ListedValues > p_Position + 3 * sizeof(int);
 
         // Each instance goes up to the next, or the guid in front of it; arrays come behind the last
         var s_InstancesEnd = Int32(p_Position);
         for (var i = 0; i < s_Instances.Length; ++i)
-            m_InstanceEnds[s_Instances[i]] = i + 1 == s_Instances.Length ? s_InstancesEnd : s_Instances[i + 1] - (i + 1 < s_Exported ? GUID.SizeOf : 0);
+        {
+            var s_GuidSize = i + 1 < s_Exported ? GUID.SizeOf : 0;
+            m_NextInstances[s_Instances[i]] = i + 1 == s_Instances.Length ? (-1, 0) : (s_Instances[i + 1], s_GuidSize);
+            m_InstanceEnds[s_Instances[i]] = i + 1 == s_Instances.Length ? s_InstancesEnd : s_Instances[i + 1] - s_GuidSize;
+        }
 
         return (s_Instances, s_Exported);
     }
@@ -135,12 +174,17 @@ internal sealed class RiffPartitionReader
         var s_Boxed = Int32(p_Position + 4);
 
         for (var i = 0; i < s_Arrays; ++i)
-            m_ArrayCounts[Int32(p_Position + 8 + i * 16)] = Int32(p_Position + 12 + i * 16);
+        {
+            var s_Entry = p_Position + 8 + i * 16;
+            var s_Start = Int32(s_Entry);
+            var s_Next = i + 1 < s_Arrays ? Int32(s_Entry + 16) : m_ArraysEnd;
+            m_ArrayEntries[s_Start] = (Int32(s_Entry + 4), (uint)Int32(s_Entry + 8), UInt16(s_Entry + 14), s_Next);
+        }
 
         for (var i = s_Arrays; i < s_Arrays + s_Boxed; ++i)
         {
             var s_Entry = p_Position + 8 + i * 16;
-            m_BoxedValues[Int32(s_Entry)] = (UInt16(s_Entry + 12), UInt16(s_Entry + 14));
+            m_BoxedValues[Int32(s_Entry)] = ((uint)Int32(s_Entry + 8), UInt16(s_Entry + 12), UInt16(s_Entry + 14));
         }
     }
 
@@ -154,11 +198,47 @@ internal sealed class RiffPartitionReader
         var s_Room = m_InstanceEnds[p_Offset] - p_Offset - s_Layouts.Select(p_Layout => p_Layout.End).DefaultIfEmpty().Max();
         var s_Shifts = new int[s_Layouts.Length];
 
-        if (!FindShifts(s_Layouts, s_Shifts, s_Layouts.Length - 1, 0, s_Room, p_Offset))
+        var s_Fits = FindShifts(s_Layouts, s_Shifts, s_Layouts.Length - 1, 0, s_Room, p_Offset);
+        if (!s_Fits)
             Array.Clear(s_Shifts);
 
+        if (!s_Fits || s_Shifts.Any(p_Shift => p_Shift != 0) || !EndsWhereItShould(p_Instance.GetType(), p_Offset) || HasMore(p_Instance.GetType(), p_Offset, c_HeaderSize))
+            AddForeignLayout(p_Instance.GetType());
+
         for (var i = 0; i < s_Layouts.Length; ++i)
-            ReadFields(p_Instance, s_Layouts[i], p_Offset + s_Shifts[i]);
+            ReadFields(p_Instance, s_Layouts[i], p_Offset + s_Shifts[i], FieldPath.Of(p_Instance.GetType()), 0);
+    }
+
+    /// <summary>Whether what follows an instance is where it is behind one with the game's fields.</summary>
+    private bool EndsWhereItShould(Type p_Type, int p_Offset)
+    {
+        var s_End = p_Offset + ValueLayout.SizeOf(p_Type);
+        var (s_Next, s_Guid) = m_NextInstances[p_Offset];
+
+        if (s_Next < 0)
+            return ArrayLayout.AlignUp(s_End, c_MaxAlignment) == m_InstanceEnds[p_Offset];
+
+        return m_Types.FindType(m_TypeGuids[Int32(m_Image + s_Next)])?.GetCustomAttribute<ContainerTypeAttribute>(false) is { } s_NextType
+            ? ArrayLayout.AlignUp(s_End + s_Guid, (int)s_NextType.DataAlignment) == s_Next
+            : m_InstanceEnds[p_Offset] - s_End is >= 0 and < c_MaxAlignment;
+    }
+
+    /// <summary>Whether there is something in an instance or struct where the game has no field.</summary>
+    private bool HasMore(Type p_Type, int p_Offset, int p_Start)
+    {
+        foreach (var s_Gap in TypeLayout.GapsOf(p_Type, p_Start))
+        {
+            if (m_Data[m_Image + p_Offset + s_Gap] != 0)
+                return true;
+        }
+
+        return false;
+    }
+
+    private void AddForeignLayout(Type p_Type)
+    {
+        m_Game.AddForeignLayout(p_Type);
+        m_Partition.IsIncomplete = true;
     }
 
     /// <summary>Finds how much further back than in memory each layout is, the least that fits, from the first base on.</summary>
@@ -179,25 +259,34 @@ internal sealed class RiffPartitionReader
         return false;
     }
 
-    private void ReadFields(object p_Object, int p_Offset)
+    private void ReadFields(object p_Object, int p_Offset, FieldPath p_Path, int p_Base)
     {
         foreach (var s_Layout in TypeLayout.Of(p_Object.GetType()))
-            ReadFields(p_Object, s_Layout, p_Offset);
+            ReadFields(p_Object, s_Layout, p_Offset, p_Path, p_Base);
     }
 
-    private void ReadFields(object p_Object, TypeLayout p_Layout, int p_Offset)
+    /// <param name="p_Path">The place of the instance or element the object is part of, and <paramref name="p_Base"/> that of the object in it.</param>
+    private void ReadFields(object p_Object, TypeLayout p_Layout, int p_Offset, FieldPath p_Path, int p_Base)
     {
-        foreach (var s_Field in FieldsIn(p_Layout, p_Offset))
+        // The fields are told apart by where the game has them
+        var s_Known = p_Layout.Fields;
+
+        var s_Fields = FieldsIn(p_Layout, p_Offset);
+        if (s_Fields != s_Known)
+            AddForeignLayout(p_Object.GetType());
+
+        foreach (var (s_Index, s_Field) in s_Fields.Index())
         {
+            var s_Place = p_Base + s_Known[s_Index].Offset;
             var s_Offset = p_Offset + s_Field.Offset;
 
             if (s_Field.IsArray)
             {
-                ReadArray((IList)s_Field.Property.GetValue(p_Object)!, s_Offset, s_Field.Value);
+                ReadArray((IList)s_Field.Property.GetValue(p_Object)!, s_Offset, s_Field.Value, p_Path.At(s_Place));
             }
             else if (s_Field.Value.Kind != ValueKind.Unknown)
             {
-                s_Field.Property.SetValue(p_Object, ReadValue(s_Field.Value, s_Offset));
+                s_Field.Property.SetValue(p_Object, ReadValue(s_Field.Value, s_Offset, p_Path, s_Place, p_Object, s_Field.Property.Name));
             }
         }
     }
@@ -238,17 +327,36 @@ internal sealed class RiffPartitionReader
 
     private bool IsPointer(int p_Offset) => m_Pointers.Contains(p_Offset) || m_ImportOffsets.Contains(p_Offset);
 
-    private void ReadArray(IList p_List, int p_Offset, ValueLayout p_Element)
+    private void ReadArray(IList p_List, int p_Offset, ValueLayout p_Element, FieldPath p_Path)
     {
-        if (!Follow(p_Offset, out var s_Start) || p_Element.Kind == ValueKind.Unknown)
+        // Empty arrays point somewhere too, but aren't listed
+        if (!Follow(p_Offset, out var s_Start) || !m_ArrayEntries.TryGetValue(s_Start, out var s_Entry))
             return;
 
-        // Empty arrays point somewhere too, but aren't listed
-        for (var i = 0; i < m_ArrayCounts.GetValueOrDefault(s_Start); ++i)
-            p_List.Add(ReadValue(p_Element, s_Start + i * p_Element.Size));
+        if (p_Element.Kind == ValueKind.Unknown)
+        {
+            m_Partition.IsIncomplete = true;
+            return;
+        }
+
+        m_Game.AddPathHash(p_Path, s_Entry.Hash);
+        if (p_Element.Kind == ValueKind.Struct)
+        {
+            // Elements of the right size end where the next array can start
+            var s_End = s_Start + s_Entry.Count * p_Element.Size;
+            if (s_Entry.Next == m_ArraysEnd ? ArrayLayout.AlignUp(s_End, c_MaxAlignment) != s_Entry.Next : !ArrayLayout.CanFollow(s_End, s_Entry.Next))
+                AddForeignLayout(p_Element.Type);
+        }
+
+        if (s_Entry.Type < m_TypeGuids.Length)
+            m_Game.AddGuid(p_Element.Type, m_TypeGuids[s_Entry.Type]);
+
+        for (var i = 0; i < s_Entry.Count; ++i)
+            p_List.Add(ReadValue(p_Element, s_Start + i * p_Element.Size, p_Path, 0, p_List, i.ToString()));
     }
 
-    private object ReadValue(ValueLayout p_Value, int p_Offset)
+    /// <param name="p_Owner">The object or list that has the value.</param>
+    private object ReadValue(ValueLayout p_Value, int p_Offset, FieldPath p_Path, int p_Base, object p_Owner, string p_Field)
     {
         var s_Position = m_Image + p_Offset;
 
@@ -268,10 +376,20 @@ internal sealed class RiffPartitionReader
             case ValueKind.Enum: return Enum.ToObject(p_Value.Type, Int32(s_Position));
             case ValueKind.Guid: return Guid(s_Position);
             case ValueKind.Sha1: return new Sha1(m_Data.AsSpan(s_Position, 20).ToArray());
-            case ValueKind.ResourceRef: return new ResourceRef(UInt64(s_Position));
-            case ValueKind.String: return Follow(p_Offset, out var s_Text) ? Text(m_Image + s_Text) : string.Empty;
+            case ValueKind.ResourceRef:
+                m_Read.Add(p_Offset);
+                return new ResourceRef(UInt64(s_Position));
+            case ValueKind.String:
+                if (!Follow(p_Offset, out var s_Start))
+                    return string.Empty;
+
+                var s_Text = Text(m_Image + s_Start);
+                if (s_Text.Length == 0)
+                    m_Partition.AddEmptyString(p_Owner, p_Field);
+                return s_Text;
+
             case ValueKind.TypeRef: return ReadTypeRef(p_Offset);
-            case ValueKind.BoxedValue: return ReadBoxedValue(p_Offset);
+            case ValueKind.BoxedValue: return ReadBoxedValue(p_Offset, p_Path.At(p_Base));
 
             case ValueKind.Reference:
                 var s_Reference = (CtrRefBase)Activator.CreateInstance(p_Value.Type)!;
@@ -280,7 +398,9 @@ internal sealed class RiffPartitionReader
 
             case ValueKind.Struct:
                 var s_Struct = Activator.CreateInstance(p_Value.Type)!;
-                ReadFields(s_Struct, p_Offset);
+                ReadFields(s_Struct, p_Offset, p_Path, p_Base);
+                // Can also be what was in the memory of the program that made the file, as with the last quarter of a Vec3
+                m_Partition.IsIncomplete |= HasMore(p_Value.Type, p_Offset, 0);
                 return s_Struct;
 
             default:
@@ -310,11 +430,18 @@ internal sealed class RiffPartitionReader
     {
         var s_Value = (uint)Int32(m_Image + p_Offset);
 
+        m_Read.Add(p_Offset);
+
         if (s_Value == 0)
             return new TypeRef();
 
         if ((s_Value & c_BasicType) != 0)
-            return new TypeRef { BasicType = BasicType((ushort)s_Value) };
+        {
+            var s_IsArray = TypeFlags.IsArray((ushort)s_Value);
+            if (!s_IsArray)
+                m_Game.HasCategories ??= (s_Value & TypeFlags.CategoryBits) != 0;
+            return new TypeRef { BasicType = TypeFlags.KindOf((ushort)s_Value), IsArray = s_IsArray };
+        }
 
         if (s_Value >> 2 < m_TypeGuids.Length)
             return new TypeRef { TypeGuid = m_TypeGuids[(int)(s_Value >> 2)] };
@@ -323,14 +450,14 @@ internal sealed class RiffPartitionReader
         return new TypeRef();
     }
 
-    private BoxedValueRef ReadBoxedValue(int p_Offset)
+    private BoxedValueRef ReadBoxedValue(int p_Offset, FieldPath p_Path)
     {
         var s_Result = new BoxedValueRef { Type = ReadTypeRef(p_Offset) };
 
         if (!Follow(p_Offset + 8, out var s_Target) || !m_BoxedValues.TryGetValue(s_Target, out var s_Boxed))
             return s_Result;
 
-        var s_Kind = BasicType(s_Boxed.Flags);
+        var s_Kind = TypeFlags.KindOf(s_Boxed.Flags);
         var s_Type = s_Kind switch
         {
             FieldType.Boolean => typeof(bool),
@@ -354,19 +481,33 @@ internal sealed class RiffPartitionReader
         };
 
         if (s_Type == null)
+        {
+            m_Partition.IsIncomplete = true;
             return s_Result;
+        }
 
         s_Result.Type.BasicType = s_Kind;
         if (s_Kind is FieldType.ValueType or FieldType.Enum)
             s_Result.Type.TypeName = s_Type.Name;
 
-        s_Result.Value = ReadValue(ValueLayout.Of(s_Type), s_Target);
+        m_Game.AddPathHash(p_Path, s_Boxed.Hash);
+        var s_Layout = ValueLayout.Of(s_Type);
+
+        if (TypeFlags.IsArray(s_Boxed.Flags))
+        {
+            var s_List = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(s_Type))!;
+            ReadArray(s_List, s_Target, s_Layout, p_Path);
+            s_Result.Type.IsArray = true;
+            s_Result.Value = s_List;
+        }
+        else
+        {
+            m_Game.HasCategories ??= (s_Boxed.Flags & TypeFlags.CategoryBits) != 0;
+            s_Result.Value = ReadValue(s_Layout, s_Target, p_Path, 0, s_Result, nameof(BoxedValueRef.Value));
+        }
 
         return s_Result;
     }
-
-    /// <summary>The kind of type in a type's flags.</summary>
-    private static FieldType BasicType(ushort p_Flags) => (FieldType)((p_Flags >> 5) & 0x1F);
 
     /// <summary>Where the pointer at an offset leads; false for none, or when the file doesn't list one there.</summary>
     private bool Follow(int p_Offset, out int p_Target)

@@ -5,6 +5,15 @@ namespace RimeLib.Serialization.Frostbite2021_1.Ebx;
 
 public class RiffPartition : Frostbite2_0.Ebx.DatabasePartition
 {
+    /// <summary>The type the file says it is of. Most are EBX, a few EBXS.</summary>
+    [JsonIgnore]
+    public string FileType { get; internal set; } = c_FileType;
+
+    /// <summary>Whether the file has room to list boxed values once more.</summary>
+    internal bool ListsBoxedValues { get; set; }
+
+    internal const string c_FileType = "EBX\0";
+
     /// <summary>
     /// Pointers in the file that no field of the types accounts for. Any mean that the types differ from the ones the file was made
     /// with, so values can be missing.
@@ -21,6 +30,13 @@ public class RiffPartition : Frostbite2_0.Ebx.DatabasePartition
     /// </summary>
     [JsonIgnore]
     public IReadOnlyList<(DataContainerId Instance, GUID Type)> SkippedInstances => m_Skipped;
+
+    /// <summary>
+    /// Whether the file has something the partition doesn't, or a type with other fields than the game, so that some values can be
+    /// missing or wrong.
+    /// </summary>
+    [JsonIgnore]
+    public bool IsIncomplete { get; internal set; }
 
     private readonly List<(DataContainerId Instance, GUID Type)> m_Skipped = [];
 
