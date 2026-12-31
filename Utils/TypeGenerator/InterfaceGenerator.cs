@@ -23,18 +23,25 @@ internal static class InterfaceGenerator
             return false;
         }
 
-        var s_Games = await GameModel.LoadAll(p_Options.InputDirectory, p_Options.Quiet);
+        // "game", "game:classes" or "game:later"
+        var s_GameOptions = p_Options.Games.Select(p_Game => p_Game.Split(':', 2)).ToList();
+        var s_Later = s_GameOptions.Where(p_Parts => p_Parts.ElementAtOrDefault(1) == "later").Select(p_Parts => p_Parts[0]).ToHashSet();
+        var s_ClassesOnly = s_GameOptions.Where(p_Parts => p_Parts.ElementAtOrDefault(1) == "classes").Select(p_Parts => p_Parts[0]).Concat(s_Later).ToHashSet();
+        var s_ClassGames = s_GameOptions.Select(p_Parts => p_Parts[0]).ToList();
+
+        if (s_GameOptions.FirstOrDefault(p_Parts => p_Parts.Length > 1 && p_Parts[1] is not ("classes" or "later")) is { } s_Wrong)
+        {
+            Console.WriteLine($"'{s_Wrong[1]}' of game '{s_Wrong[0]}' is neither 'classes' nor 'later'.");
+            return false;
+        }
+
+        var s_Games = await GameModel.LoadAll(p_Options.InputDirectory, p_Options.Quiet, s_Later);
 
         if (s_Games.Count == 0)
         {
             Console.WriteLine($"No game jsons could be loaded from '{p_Options.InputDirectory}'.");
             return false;
         }
-
-        // "game" or "game:classes"
-        var s_GameOptions = p_Options.Games.Select(p_Game => p_Game.Split(':', 2)).ToList();
-        var s_ClassesOnly = s_GameOptions.Where(p_Parts => p_Parts.ElementAtOrDefault(1) == "classes").Select(p_Parts => p_Parts[0]).ToHashSet();
-        var s_ClassGames = s_GameOptions.Select(p_Parts => p_Parts[0]).ToList();
 
         if (s_ClassGames.Count > 0 && !p_Options.CreateProjects)
         {
@@ -73,7 +80,7 @@ internal static class InterfaceGenerator
         {
             s_Types.Add(s_Enum.Name, Naming.Clean(s_Enum.Name), WriteEnum(s_Enum.Name, s_Enum.Sources, null));
 
-            if (HasSameValues(s_Enum.Sources))
+            if (HasSameValues(SharedModel.Deciding(s_Enum.Sources, p_Source => p_Source.Game)))
                 continue;
 
             // Resources store an engine's values, so where games differ the enum also comes per engine
@@ -149,10 +156,29 @@ internal static class InterfaceGenerator
                                    string.Join(", ", s_Unshared.Select(p_Source => $"{p_Source.Game.Name} ('{p_Source.Field.Type}')")) + "; use the game's own class there.");
         }
 
-        var s_Types = s_Sources.Where(p_Source => p_Source.Shared != null).GroupBy(p_Source => p_Source.Shared!.Type, StringComparer.Ordinal).ToList();
+        var s_Shared = s_Sources.Where(p_Source => p_Source.Shared != null).ToList();
+        var s_Types = SharedModel.Deciding(s_Shared, p_Source => p_Source.Game).GroupBy(p_Source => p_Source.Shared!.Type, StringComparer.Ordinal).ToList();
 
         if (s_Types.Count == 0)
             return true;
+
+        if (!DecideProperty(p_Model, p_Class, p_Field, s_FullName, s_Types, p_Unions))
+            return false;
+
+        foreach (var s_Source in s_Shared.Where(p_Source => p_Source.Game.IsLater && p_Field.Property != null && !p_Model.Fits(p_Field.Property, p_Source.Shared!)))
+        {
+            p_Field.Sources.Remove((s_Source.Game, s_Source.Field));
+            Report.Add("Later", $"'{s_FullName}' is {s_Source.Shared!.Type} in {s_Source.Game.Name}, which the interface's {p_Field.Property!.Type} doesn't hold; use the game's own class there.");
+        }
+
+        return true;
+    }
+
+    private static bool DecideProperty(SharedModel p_Model, MergedClass p_Class, MergedField p_Field, string p_FullName,
+        List<IGrouping<string, (GameModel Game, FieldType Field, SharedType? Shared)>> p_Types, bool p_Unions)
+    {
+        var s_Types = p_Types;
+        var s_FullName = p_FullName;
 
         var s_Name = Naming.Property(p_Field.Name, p_Class.InterfaceName);
 
@@ -317,11 +343,31 @@ internal static class InterfaceGenerator
                 Report.Add("EnumMissing", $"'{p_Name}.{s_Name}' is not in {Naming.JoinGames(s_EnumGames.Except(s_Values.Select(p_Value => p_Value.Game)))}.");
         }
 
-        var s_Disputed = Disputed(p_Sources);
+        var s_Deciding = SharedModel.Deciding(p_Sources, p_Source => p_Source.Game);
+        var s_Disputed = Disputed(s_Deciding);
         var s_SameValues = p_Engine != null || s_Disputed.Count == 0;
 
         if (p_Engine != null)
             s_Members.RemoveAll(p_Member => s_Disputed.Contains(p_Member.Name.ToLowerInvariant()));
+
+        // Of a later game only the names the others don't have count, with a number that is still free
+        var s_DecidingGames = s_Deciding.Select(p_Source => p_Source.Game.Name).ToHashSet();
+        var s_Numbers = new Dictionary<string, long>();
+        var s_Used = new HashSet<long>();
+
+        foreach (var (s_Name, s_Values) in s_Members.Where(p_Member => p_Member.Values.Any(p_Value => s_DecidingGames.Contains(p_Value.Game))))
+            s_Used.Add(s_Numbers[s_Name] = s_Values.Where(p_Value => s_DecidingGames.Contains(p_Value.Game)).Max(p_Value => p_Value.Value));
+
+        if (s_SameValues)
+        {
+            foreach (var (s_Name, s_Values) in s_Members.Where(p_Member => !s_Numbers.ContainsKey(p_Member.Name)))
+            {
+                if (s_Used.Add(s_Values[0].Value))
+                    s_Numbers[s_Name] = s_Values[0].Value;
+            }
+
+            s_Members.RemoveAll(p_Member => !s_Numbers.ContainsKey(p_Member.Name));
+        }
 
         var s_Builder = new StringBuilder();
         GeneratedFiles.AppendHeader(s_Builder, p_Engine == null ? c_TypesNamespace : $"Rime.Serialization.{p_Engine}");
@@ -330,13 +376,13 @@ internal static class InterfaceGenerator
         s_Builder.AppendLine($"/// {(s_SameValues ? p_Engine == null ? "The values are the same in every game that has them." : $"The values {p_Engine} has.{(s_Disputed.Count > 0 ? " Left out are names its games have different values for." : "")}" : "General enum: its values are not any game's values, each game's enum maps to it by member name.")}");
         s_Builder.AppendLine("/// </summary>");
         s_Builder.AppendLine($"[{GamesAttribute(s_EnumGames)}]");
-        s_Builder.AppendLine($"public enum {Naming.Identifier(p_Name)}{(s_SameValues ? $" : {GameClassGenerator.EnumBase(s_Members.Select(p_Member => p_Member.Values[0].Value))}" : "")}");
+        s_Builder.AppendLine($"public enum {Naming.Identifier(p_Name)}{(s_SameValues ? $" : {GameClassGenerator.EnumBase(s_Numbers.Values)}" : "")}");
         s_Builder.AppendLine("{");
 
         foreach (var (s_Name, s_Values) in s_Members)
         {
             s_Builder.AppendLine($"\t/// <remarks>{string.Join(", ", s_Values.Select(p_Value => $"{p_Value.Game}: {p_Value.Value}"))}.</remarks>");
-            s_Builder.AppendLine($"\t{Naming.Identifier(s_Name)}{(s_SameValues ? $" = {s_Values.Max(p_Value => p_Value.Value)}" : "")},");
+            s_Builder.AppendLine($"\t{Naming.Identifier(s_Name)}{(s_SameValues ? $" = {s_Numbers[s_Name]}" : "")},");
         }
 
         s_Builder.AppendLine("}");

@@ -12,6 +12,10 @@ internal sealed class GameModel
     public Game Game { get; }
     public string Name => Game.Name;
     public EngineType Engine => Game.EngineType;
+
+    /// <summary>Whether the game only shares what fits the others, see <see cref="SharedModel"/>.</summary>
+    public bool IsLater { get; init; }
+
     public Dictionary<string, ClassType> Classes { get; } = new(StringComparer.Ordinal);
     public Dictionary<string, EnumType> Enums { get; } = new(StringComparer.Ordinal);
 
@@ -52,7 +56,7 @@ internal sealed class GameModel
     /// <summary>
     /// Loads every json in a directory, sorted so the output (and "first seen" choices) are stable. Throws when one can't be read.
     /// </summary>
-    public static async Task<List<GameModel>> LoadAll(string p_Directory, bool p_Quiet)
+    public static async Task<List<GameModel>> LoadAll(string p_Directory, bool p_Quiet, IReadOnlySet<string> p_Later)
     {
         var s_Files = Directory.GetFiles(p_Directory, "*.json");
         Array.Sort(s_Files, StringComparer.Ordinal);
@@ -87,7 +91,7 @@ internal sealed class GameModel
             if (!p_Quiet)
                 Console.WriteLine($"Loaded {s_Game.Name} ({s_Game.Classes.Count} classes, {s_Game.Enums.Count} enums) from {s_File}.");
 
-            s_Games.Add(new GameModel(s_Game));
+            s_Games.Add(new GameModel(s_Game) { IsLater = p_Later.Contains(s_Game.Name) });
         }
 
         return s_Games;

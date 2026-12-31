@@ -168,7 +168,7 @@ internal sealed class GameClassGenerator(GameModel p_Game, SharedModel p_Shared)
                 if (s_Field == null || p_Shared.Resolve(p_Game, s_Field) is not { } s_Type)
                     continue;
 
-                if (s_Property.Common == null && (s_Property.UnionCases == null ? s_Type.Type != s_Property.Type : !s_Property.UnionCases.Contains(s_Type.Type)))
+                if (!p_Shared.Fits(s_Property, s_Type))
                     continue;
 
                 AppendImplementation(p_Builder, s_Interface, s_Property, s_Owner, s_Field, s_Type);
