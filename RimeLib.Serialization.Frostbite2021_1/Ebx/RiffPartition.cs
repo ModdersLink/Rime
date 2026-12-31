@@ -3,7 +3,7 @@ using RimeLib.Frostbite.Core;
 
 namespace RimeLib.Serialization.Frostbite2021_1.Ebx;
 
-public class DatabasePartition : Frostbite2_0.Ebx.DatabasePartition
+public class RiffPartition : Frostbite2_0.Ebx.DatabasePartition
 {
     /// <summary>
     /// Pointers in the file that no field of the types accounts for. Any mean that the types differ from the ones the file was made
