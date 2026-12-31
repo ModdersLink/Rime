@@ -6,6 +6,8 @@ using System.Linq;
 using System.Reflection;
 using RimeLib.Serialization.Conversion;
 using RimeLib.Cmd;
+using RimeLib.Cmd.Commands.BundleBuilding;
+using RimeLib.Cmd.Commands.SbBuilding;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Content.Building;
@@ -213,6 +215,17 @@ public class LevelPortReaderTest
     {
         Assert.Equal("gameplay/a_score", Read(p_Setup: "Gameplay/A_Score").Modes[0].Setups.Single());
         Assert.Contains("no 'gameplay/none'", Assert.Throws<InvalidDataException>(() => Read(p_Setup: "gameplay/none")).Message);
+    }
+
+    /// <summary>The grid holds only the damage properties something converted has, so what a bundle or mode converts after it would take none.</summary>
+    [Fact]
+    public void BuildsTheMaterialGridAfterAllThatIsConverted()
+    {
+        var s_Steps = Read().Steps("out").ToList();
+        var s_Grid = Assert.Single(s_Steps.OfType<BuildMaterialGridCommand>());
+        Assert.True(s_Steps.FindLastIndex(p_S => p_S is ConvertBundleCommand or ReferenceConvertedPartitionCommand or BuildGameModeCommand) < s_Steps.IndexOf(s_Grid));
+        // What the grid brings along still gets its variations and shaders.
+        Assert.True(s_Steps.IndexOf(s_Grid) < s_Steps.FindLastIndex(p_S => p_S is AddVariationEntriesCommand));
     }
 
     /// <summary>A step printed is the command that runs it.</summary>
