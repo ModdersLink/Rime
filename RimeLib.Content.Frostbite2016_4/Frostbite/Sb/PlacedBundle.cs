@@ -20,14 +20,10 @@ internal sealed class PlacedBundle(string p_Name, Func<PlacedBundle.Content> p_R
 
     internal override CasLocation[] Locate(Sha1[] p_Hashes) => m_Content.Value.Entries;
 
-    /// <summary>Reads a bundle from its place in an sb file or, since 2021.1, in the toc.</summary>
-    /// <param name="p_Reader">A big endian reader.</param>
-    internal static Content Read(RimeReader p_Reader, long p_Offset, CasStorage p_Storage)
+    internal static Content Place(LoadPlan p_Plan, CasStorage p_Storage)
     {
-        p_Reader.Seek(p_Offset, SeekOrigin.Begin);
-        var s_Plan = new LoadPlan(p_Reader);
-        var s_Entries = Array.ConvertAll(s_Plan.Entries, p_Entry => new CasLocation(p_Storage.GetFile(p_Entry.File), p_Entry.Offset, p_Entry.Size));
+        var s_Entries = Array.ConvertAll(p_Plan.Entries, p_Entry => new CasLocation(p_Storage.GetFile(p_Entry.File), p_Entry.Offset, p_Entry.Size));
 
-        return s_Plan.Manifest != null ? new Content(s_Plan.Manifest, null, s_Entries) : new Content(null, s_Entries[0], s_Entries[1..]);
+        return p_Plan.Manifest != null ? new Content(p_Plan.Manifest, null, s_Entries) : new Content(null, s_Entries[0], s_Entries[1..]);
     }
 }
