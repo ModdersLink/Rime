@@ -29,6 +29,11 @@ public enum ManifestType : uint
 	Pecn = 0x7065636E,
 	PecnDbx = (Dbx ^ Pecn),
 	PecnEbx = (Ebx ^ Pecn),
+
+	// Battlefield V. same format as pecm
+	Arie = 0x61726965,
+	ArieDbx = (Dbx ^ Arie),
+	ArieEbx = (Ebx ^ Arie),
 	
 	
 	// This is the new Ukpik manifest 2019?
