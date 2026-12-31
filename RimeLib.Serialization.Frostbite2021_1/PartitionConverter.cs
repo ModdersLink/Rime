@@ -22,7 +22,7 @@ public class PartitionConverter : Frostbite2_0.PartitionConverter
     public override DatabasePartitionBase FromPartitionObject(string p_Name, IObjectVariant p_Object, IContainerTypeResolver p_Types)
     {
         using var s_Reader = p_Object.GetReader();
-        var s_Partition = new EbxReader(s_Reader.ReadBytes((int)s_Reader.Length), p_Types).Read(p_Name);
+        var s_Partition = new RiffPartitionReader(s_Reader.ReadBytes((int)s_Reader.Length), p_Types).Read(p_Name);
         s_Partition.AssociatedVariant = p_Object;
         return s_Partition;
     }

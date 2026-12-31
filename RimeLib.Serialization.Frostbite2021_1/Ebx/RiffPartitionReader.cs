@@ -14,7 +14,7 @@ namespace RimeLib.Serialization.Frostbite2021_1.Ebx;
 /// game fixes up in it when loading (types, instances, pointers, imports), the EBXX chunk the types of arrays and boxed values.
 /// Pointers in the image are relative to themselves. Fields aren't described; their offsets come from the game's types.
 /// </summary>
-internal sealed class EbxReader
+internal sealed class RiffPartitionReader
 {
     /// <summary>Set in a type reference that holds a basic type's flags instead of an index.</summary>
     private const uint c_BasicType = 0x80000000;
@@ -36,15 +36,15 @@ internal sealed class EbxReader
     private readonly Dictionary<int, int> m_InstanceEnds = new();
     private readonly Dictionary<int, int> m_ArrayCounts = new();
     private readonly Dictionary<int, (ushort Flags, ushort Type)> m_BoxedValues = new();
-    private readonly DatabasePartition m_Partition = new();
+    private readonly RiffPartition m_Partition = new();
 
-    public EbxReader(byte[] p_Data, IContainerTypeResolver p_Types)
+    public RiffPartitionReader(byte[] p_Data, IContainerTypeResolver p_Types)
     {
         m_Data = p_Data;
         m_Types = p_Types;
     }
 
-    public DatabasePartition Read(string p_Name)
+    public RiffPartition Read(string p_Name)
     {
         if (!Tag(0, "RIFF") || !(Tag(8, "EBX\0") || Tag(8, "EBXS")))
             throw new InvalidDataException($"'{p_Name}' isn't a Frostbite 2021 partition.");
