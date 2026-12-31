@@ -20,4 +20,7 @@ public enum EbxFormat
     /// Array types are named after what they hold, and the flags of types and fields have their kind one bit further up.
     /// </summary>
     Frostbite2016_4,
+
+    /// <summary>Like the one before, with one bit less in the flags of types and fields for what they are flags of, and other names for array types.</summary>
+    Frostbite2018_2,
 }

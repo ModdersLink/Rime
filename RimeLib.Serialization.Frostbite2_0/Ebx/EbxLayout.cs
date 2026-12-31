@@ -68,6 +68,18 @@ public sealed class EbxLayoutLibrary
     public static EbxLayoutLibrary For(Assembly p_Game, EbxFormat p_Format) =>
         s_Libraries.GetOrAdd((p_Game, p_Format), p_Key => new EbxLayoutLibrary(p_Key.Item1, p_Key.Item2));
 
+    /// <summary>The format a game's partitions have, by the ones read so far; none if there weren't any.</summary>
+    public static EbxFormat? FormatOf(Assembly p_Game)
+    {
+        foreach (var ((s_Game, s_Format), s_Library) in s_Libraries)
+        {
+            if (s_Game == p_Game && !s_Library.m_Layouts.IsEmpty)
+                return s_Format;
+        }
+
+        return null;
+    }
+
     public bool TryGet(string p_Key, out EbxTypeLayout p_Layout) => m_Classes.TryGet(p_Key, out p_Layout) || m_Layouts.TryGetValue(p_Key, out p_Layout!);
 
     /// <summary>Every layout read or added so far.</summary>

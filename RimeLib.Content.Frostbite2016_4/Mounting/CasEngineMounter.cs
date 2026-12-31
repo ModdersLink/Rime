@@ -8,6 +8,7 @@ using RimeLib.Content.Frostbite2016_4.Frostbite.Cas;
 using RimeLib.Content.Frostbite2016_4.Frostbite.Sb;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
+using RimeLib.Frostbite.Codec;
 using RimeLib.Frostbite.Core;
 using RimeLib.Frostbite.Db;
 using RimeLib.Frostbite.Fs;
@@ -60,6 +61,7 @@ public class CasEngineMounter : IEngineMounter
     public async Task Mount(string p_GamePath, bool p_AutoMount, EngineType p_Type)
     {
         m_GamePath = p_GamePath;
+        OodleCodec.UseLibraryOf(p_GamePath);
         ReadLayout();
 
         if (!p_AutoMount)

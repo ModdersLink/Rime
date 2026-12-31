@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
@@ -43,7 +44,13 @@ public static class EbxFile
     /// <summary>Reads the type strings and the field and type descriptors, from the end of the imports.</summary>
     public static (List<TypeDescriptor> Types, List<FieldDescriptor> Fields) ReadDescriptors(RimeReader p_Reader, StreamingPartitionHeader p_Header)
     {
+        if (p_Header.FieldDescriptorCount == 0 && p_Header.TypeStringTableSize == 0)
+            throw new NotSupportedException("The partition doesn't describe its types: the game has the descriptors in a file of its own, which is encrypted.");
+
         var s_Strings = ReadTypeStrings(p_Reader, p_Header);
+
+        if (p_Header.Format == EbxFormat.Frostbite2016_4)
+            p_Header.Format = DescriptorBits.FormatOf(PeekFirstTypeFlags(p_Reader, p_Header));
 
         var s_Fields = new List<FieldDescriptor>((int)p_Header.FieldDescriptorCount);
         for (var i = 0; i < p_Header.FieldDescriptorCount; ++i)
@@ -57,6 +64,17 @@ public static class EbxFile
             s_Types.Add(new TypeDescriptor(p_Reader, s_Strings, p_Header.Format));
 
         return (s_Types, s_Fields);
+    }
+
+    /// <summary>The flags of the first type, the class all others are based on, from the start of the field descriptors.</summary>
+    private static ushort PeekFirstTypeFlags(RimeReader p_Reader, StreamingPartitionHeader p_Header)
+    {
+        const int c_FlagsOffset = 10;
+        var s_Start = p_Reader.Position;
+        p_Reader.Seek(p_Header.FieldDescriptorCount * FieldDescriptor.SizeOf + c_FlagsOffset, SeekOrigin.Current);
+        var s_Flags = p_Reader.ReadUInt16();
+        p_Reader.Seek(s_Start, SeekOrigin.Begin);
+        return s_Flags;
     }
 
     public static List<InstanceRange> ReadRanges(RimeReader p_Reader, StreamingPartitionHeader p_Header)

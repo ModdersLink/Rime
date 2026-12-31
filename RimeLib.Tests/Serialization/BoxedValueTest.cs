@@ -19,7 +19,7 @@ namespace RimeLib.Tests.Serialization;
 /// <summary>Partitions of Frostbite 2016.4, with values that have their type with them.</summary>
 public class BoxedValueTest
 {
-    private const ushort c_ClassFlags = (ushort)FieldType.Class << 4;
+    private const ushort c_ClassFlags = 0x35;
     private const ushort c_BoxedFlags = (ushort)FieldType.BoxedValueRef << 4;
     private const ushort c_TypeFlags = (ushort)FieldType.TypeRef << 4;
     private const ushort c_ArrayFlags = (ushort)FieldType.Array << 4;
@@ -35,9 +35,24 @@ public class BoxedValueTest
         [ContainerField(56, p_Flags: c_ArrayFlags)] public List<uint> Numbers { get; set; } = [];
     }
 
+    [ContainerType(4, 8, (ushort)FieldType.ValueType << 4)]
+    public class BoxedTestStruct
+    {
+        [ContainerField(0, p_Flags: (ushort)FieldType.Int32 << 4)] public int Number { get; set; }
+        [ContainerField(4, p_Flags: (ushort)FieldType.Float32 << 4)] public float Real { get; set; }
+    }
+
+    /// <summary>What a later game's enum looks like that keeps its values to itself.</summary>
+    public enum BoxedTestEnum;
+
     private sealed class Resolver : IContainerTypeResolver
     {
-        public Type? FindType(string p_Name) => p_Name == nameof(BoxedTestData) ? typeof(BoxedTestData) : null;
+        public Type? FindType(string p_Name) => p_Name switch
+        {
+            nameof(BoxedTestData) => typeof(BoxedTestData),
+            nameof(BoxedTestStruct) => typeof(BoxedTestStruct),
+            _ => null,
+        };
     }
 
     private static byte[] Write(DatabasePartitionBase p_Partition)
@@ -89,6 +104,80 @@ public class BoxedValueTest
             Assert.Null(s_Data.NoValue.Value);
             Assert.Equal([1u, 2u], s_Data.Numbers);
         }
+    }
+
+    [Fact]
+    public void ABoxedStruct_BringsItsTypeAlong()
+    {
+        var s_Id = new GUID(new Guid("20000000-0000-0000-0000-000000000000"));
+        var s_Made = new DatabasePartition { PartitionGuid = new GUID(new Guid("10000000-0000-0000-0000-000000000000")), PrimaryInstanceGuid = s_Id };
+        var s_Boxed = new BoxedValueRef
+        {
+            Type = new TypeRef { BasicType = FieldType.ValueType, TypeName = nameof(BoxedTestStruct) },
+            Value = new BoxedTestStruct { Number = 3, Real = 0.5f },
+        };
+        s_Made.InstanceMap.Add(new DataContainerId.Guid(s_Id), new BoxedTestData { Value = s_Boxed });
+
+        var s_File = Write(s_Made);
+        var s_Read = Read(s_File);
+        Assert.Equal(s_File, Write(s_Read));
+
+        foreach (var s_Partition in new[] { s_Read, new PartitionConverter().FromJsonStream(new StringReader(s_Read.ToJsonString()), new Resolver()) })
+        {
+            var s_Value = Assert.IsType<BoxedTestStruct>(((BoxedTestData)s_Partition.Instances.Single()).Value.Value);
+            Assert.Equal((3, 0.5f), (s_Value.Number, s_Value.Real));
+        }
+    }
+
+    [Fact]
+    public void AnEnumWithoutValues_KeepsTheNumber()
+    {
+        using var s_Reader = new EbxReader(new Resolver());
+        Assert.Equal((BoxedTestEnum)(-5), s_Reader.GetEnumForValue(-5, new TypeDescriptor(), typeof(BoxedTestEnum), false));
+    }
+
+    /// <summary>The values are those in files of Battlefront II and Need for Speed Heat.</summary>
+    [Theory]
+    [InlineData(EbxFormat.Frostbite2016_4, 0x65, 0x35)]
+    [InlineData(EbxFormat.Frostbite2016_4, 0x49, 0x29)]
+    [InlineData(EbxFormat.Frostbite2016_4, 0x91, 0x41)]
+    [InlineData(EbxFormat.Frostbite2016_4, 0xC115, 0xC089)]
+    [InlineData(EbxFormat.Frostbite2016_4, 0x40ED, 0x407D)]
+    [InlineData(EbxFormat.Frostbite2018_2, 0x63, 0x35)]
+    [InlineData(EbxFormat.Frostbite2018_2, 0x40E7, 0x407D)]
+    [InlineData(EbxFormat.Frostbite2018_2, 0, 0)]
+    [InlineData(EbxFormat.Frostbite2018_2, 0x1E0, 0xF0)]
+    [InlineData(EbxFormat.Frostbite2013_2, 0x407D, 0x407D)]
+    public void DescriptorFlags_AreTheSameInMemory(EbxFormat p_Format, int p_InFile, int p_InMemory)
+    {
+        Assert.Equal(p_InMemory, DescriptorBits.FromFile((ushort)p_InFile, p_Format));
+        Assert.Equal(p_InFile, DescriptorBits.ToFile((ushort)p_InMemory, p_Format));
+    }
+
+    [Theory]
+    [InlineData(EbxFormat.Frostbite2013_2)]
+    [InlineData(EbxFormat.Frostbite2016_4)]
+    [InlineData(EbxFormat.Frostbite2018_2)]
+    public void Frostbite2018_WritesPartitionsInTheirOwnFormat(EbxFormat p_Format)
+    {
+        var s_Id = new GUID(new Guid("20000000-0000-0000-0000-000000000000"));
+        var s_Made = new DatabasePartition { PartitionGuid = new GUID(new Guid("10000000-0000-0000-0000-000000000000")), PrimaryInstanceGuid = s_Id };
+        s_Made.InstanceMap.Add(new DataContainerId.Guid(s_Id), new BoxedTestData { Numbers = { 1 } });
+
+        var s_Stream = new MemoryStream();
+        using var s_Writer = new RimeWriter(s_Stream);
+        new EbxWriter(p_Format).Write(s_Writer, s_Made);
+        s_Writer.Flush();
+        var s_File = s_Stream.ToArray();
+        var s_Read = Read(s_File);
+
+        var s_Again = new MemoryStream();
+        using var s_AgainWriter = new RimeWriter(s_Again);
+        new RimeLib.Serialization.Frostbite2018_2.PartitionGenerator().Generate(s_Read, s_AgainWriter);
+        s_AgainWriter.Flush();
+
+        Assert.Equal(p_Format, ((DatabasePartition)s_Read).FileFormat);
+        Assert.Equal(s_File, s_Again.ToArray());
     }
 
     /// <summary>The expected values are those in files of Battlefront II.</summary>

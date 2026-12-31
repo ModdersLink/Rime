@@ -16,7 +16,7 @@ public class StreamingPartitionHeader : IFbSerializable
         _ => 64,
     };
 
-    /// <summary>Which layout the file has.</summary>
+    /// <summary>Which layout the file has. That of Frostbite 2018.2 only shows in the descriptors: until those are read it is taken for 2016.4's.</summary>
     public EbxFormat Format { get; set; }
 
     public uint Magic { get; set; }
@@ -86,7 +86,7 @@ public class StreamingPartitionHeader : IFbSerializable
         if (Format == EbxFormat.Frostbite2_0)
             PrimaryInstanceGuid.Serialize(p_Writer);
 
-        if (Format == EbxFormat.Frostbite2016_4)
+        if (Format >= EbxFormat.Frostbite2016_4)
         {
             p_Writer.Write(BoxedValueCount);
             p_Writer.Write(BoxedValueOffset);
@@ -145,7 +145,7 @@ public class StreamingPartitionHeader : IFbSerializable
         if (Format == EbxFormat.Frostbite2_0)
             PrimaryInstanceGuid = new GUID(p_Reader);
 
-        if (Format == EbxFormat.Frostbite2016_4)
+        if (Format >= EbxFormat.Frostbite2016_4)
         {
             BoxedValueCount = p_Reader.ReadUInt32();
             BoxedValueOffset = p_Reader.ReadUInt32();

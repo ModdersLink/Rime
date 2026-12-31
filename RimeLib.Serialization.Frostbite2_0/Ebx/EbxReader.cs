@@ -124,6 +124,7 @@ public class EbxReader : IDisposable
             m_ImportEntries.Add(new ImportEntry(m_Reader));
 
         (m_TypeDescriptors, m_FieldDescriptors) = EbxFile.ReadDescriptors(m_Reader, m_Header);
+        m_Partition.FileFormat = m_Header.Format;
 
         m_Ranges = EbxFile.ReadRanges(m_Reader, m_Header);
 
@@ -424,7 +425,8 @@ public class EbxReader : IDisposable
 
     public object GetEnumForValue(int p_Value, TypeDescriptor p_Descriptor, Type p_EnumType, bool p_InArray)
     {
-        if (p_InArray)
+        // Later games have enums that don't tell their values, which are hashes of the names.
+        if (p_InArray || Enum.GetNames(p_EnumType).Length == 0)
             return Enum.ToObject(p_EnumType, p_Value);
 
         string? s_EnumValueName = null;

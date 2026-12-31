@@ -178,7 +178,7 @@ public class EbxWriter
         var s_Header = new StreamingPartitionHeader
         {
             Format = m_Format,
-            Magic = m_Format == EbxFormat.Frostbite2016_4 ? EbxFile.BoxedValuesMagic : EbxFile.Magic,
+            Magic = m_Format >= EbxFormat.Frostbite2016_4 ? EbxFile.BoxedValuesMagic : EbxFile.Magic,
             MetaSize = (uint)s_Meta.Position,
             PayloadSize = (uint)(m_Strings.Position + s_Payload.Position),
             ImportCount = (uint)m_Imports.Count,
@@ -479,19 +479,37 @@ public class EbxWriter
         if (p_Value?.Type.BasicType is not { } s_Kind)
             return 0xFFFFFFFF;
 
-        if (s_Kind is FieldType.ValueType or FieldType.Enum or FieldType.Array)
-            throw new NotSupportedException($"Writing boxed values of type {s_Kind} is not supported.");
+        if (s_Kind == FieldType.Array)
+            throw new NotSupportedException("Writing boxed arrays is not supported.");
 
-        var (s_Size, s_Alignment) = ElementSize(new EbxFieldLayout { Flags = (ushort)((int)s_Kind << 4) });
+        // No field may have the type, so it isn't necessarily among the others
+        var s_Type = s_Kind is FieldType.ValueType or FieldType.Enum ? p_Value.Type.TypeName : null;
+        if (s_Type != null)
+        {
+            AddType(s_Type);
+            AddTypeStrings(s_Type);
+        }
+
+        var (s_Size, s_Alignment) = ElementSize(new EbxFieldLayout { Flags = (ushort)((int)s_Kind << 4), TypeKey = s_Type });
+        var s_Data = NewWriter();
+        s_Data.WriteNullBytes((uint)s_Size);
+        if (s_Kind == FieldType.ValueType)
+        {
+            WriteObject(s_Data, 0, Layout(s_Type!), p_Value.Value!);
+        }
+        else
+        {
+            s_Data.Seek(0, SeekOrigin.Begin);
+            WriteValue(s_Data, s_Kind, s_Type, p_Value.Value, false, p_Value, nameof(BoxedValueRef.Value));
+        }
+
         m_BoxedData.Align(4);
         while ((m_BoxedData.Position + 4) % s_Alignment != 0)
             m_BoxedData.Write((byte)0);
         m_BoxedData.Write(0u);
 
-        var s_Offset = m_BoxedData.Position;
-        WriteValue(m_BoxedData, s_Kind, null, p_Value.Value, false, p_Value, nameof(BoxedValueRef.Value));
-        m_BoxedData.WriteNullBytes((uint)(s_Offset + s_Size - m_BoxedData.Position));
-        m_BoxedValues.Add(new BoxedValueEntry((uint)s_Offset, 0, s_Kind));
+        m_BoxedValues.Add(new BoxedValueEntry((uint)m_BoxedData.Position, (ushort)(s_Type != null ? m_TypeIndices[s_Type] : 0), s_Kind));
+        m_BoxedData.Write(s_Data);
         return (uint)(m_BoxedValues.Count - 1);
     }
 
