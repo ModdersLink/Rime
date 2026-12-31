@@ -70,6 +70,13 @@ public class LevelReader : ILevelSource
     /// <summary>The world links the reference to the mode's sub-world to the mode's objects, nearly all of one layer.</summary>
     public LevelMode? Mode(DatabasePartitionBase p_World, string p_Bundle, DatabasePartitionBase? p_Mode)
     {
+        if (p_World.PartitionGuid == p_Mode?.PartitionGuid)
+        {
+            var s_Layers = ((p_World.PrimaryInstance as ISubWorldData)?.LinkConnections ?? []).Where(p_L => !p_L.Source.IsNull() && !p_L.Target.IsNull() && p_L.Target.PartitionGuid != p_World.PartitionGuid)
+                .GroupBy(p_L => p_L.Target.PartitionGuid).OrderByDescending(p_G => p_G.Count()).Select(p_G => p_G.Key).ToList();
+            return s_Layers.Count == 0 ? null : new LevelMode(s_Layers, WorldParts(p_World));
+        }
+
         if (p_World.PrimaryInstance is not ISubWorldData s_World
             || p_World.Instances.OfType<ISubWorldReferenceObjectData>().FirstOrDefault(p_R => p_R.BundleName == p_Bundle) is not { } s_Mode)
             return null;
@@ -80,8 +87,11 @@ public class LevelReader : ILevelSource
         var s_Own = ((p_Mode?.PrimaryInstance as ISubWorldData)?.LinkConnections ?? []).Select(p_L => p_L.Target.PartitionGuid)
             .Where(p_G => p_G != p_Mode!.PartitionGuid && p_G != GUID.Empty && p_G != s_Layer?.Key).Distinct();
         return s_Layer == null ? null : new LevelMode(s_Own.Prepend(s_Layer.Key).ToList(),
-            p_World.Instances.OfType<IWorldPartReferenceObjectData>().Where(p_R => !p_R.Blueprint.IsNull()).Select(p_R => p_R.Blueprint.PartitionGuid).ToList());
+            WorldParts(p_World));
     }
+
+    private static List<GUID> WorldParts(DatabasePartitionBase p_World) =>
+        p_World.Instances.OfType<IWorldPartReferenceObjectData>().Where(p_R => !p_R.Blueprint.IsNull()).Select(p_R => p_R.Blueprint.PartitionGuid).ToList();
 
     public CtrRefBase? Minimap(DatabasePartitionBase p_Partition) =>
         (CtrRefBase)p_Partition.Instances.OfType<IMinimap2DEntityData>().FirstOrDefault(p_M => !p_M.IsPatch && !p_M.Minimap2DTextureAsset.IsNull())?.Minimap2DTextureAsset;
@@ -89,10 +99,23 @@ public class LevelReader : ILevelSource
     public bool IsGames(DatabasePartitionBase p_Partition, string p_Folder) => p_Partition.PrimaryInstance switch
     {
         IAudioSystemAsset or ISoundMasterPatchAsset or IMixerSystemAsset or IMixerAsset or IStreamPoolAsset or IVoiceOverSystemAsset or IVoiceOverLogicAsset or IAntProjectAsset => true,
-        ISoldierBlueprint or ISoldierWeaponBlueprint or ISoldierWeaponUnlockAsset or IVehicleBlueprint => true,
+        ISoldierBlueprint or ISoldierWeaponBlueprint or IVehicleBlueprint => true,
+        // The kits, teams and all there is to unlock.
+        IUnlockAssetBase or ICharacterCustomizationAsset or ITeamAsset => true,
+        // A list of teams alone, which says nothing without them: BF3 crashes on an entry whose team is missing.
+        IPrefabBlueprint when p_Partition.Instances.OfType<IGameObjectData>().ToList() is { Count: > 0 } s_Objects && s_Objects.TrueForAll(p_O => p_O is ITeamEntityData or IBFTeamEntityData) => true,
         IWorldPartInclusion or IMaterialGridData or IMinimap2DTextureAsset => true,
-        IVisualEnvironmentBlueprint => p_Partition.Name.StartsWith("levels/", StringComparison.OrdinalIgnoreCase) && !p_Partition.Name.StartsWith(p_Folder, StringComparison.OrdinalIgnoreCase),
+        // Another level's light. What effects bring for a level is in a folder of theirs, as in fx/levels.
+        IVisualEnvironmentBlueprint => p_Partition.Name.StartsWith(LevelsFolder(p_Folder), StringComparison.OrdinalIgnoreCase) && !p_Partition.Name.StartsWith(p_Folder, StringComparison.OrdinalIgnoreCase),
         // Something to pick a weapon up from.
         _ => p_Partition.Instances.OfType<IWeaponUnlockPickupEntityData>().Any(),
     };
+
+    /// <summary>The folder a game has its levels in, of the folder of one: levels/ or havana/levels/.</summary>
+    private static string LevelsFolder(string p_Folder)
+    {
+        const string c_Levels = "levels/";
+        var s_At = p_Folder.IndexOf(c_Levels, StringComparison.OrdinalIgnoreCase);
+        return s_At < 0 ? c_Levels : p_Folder[..(s_At + c_Levels.Length)];
+    }
 }

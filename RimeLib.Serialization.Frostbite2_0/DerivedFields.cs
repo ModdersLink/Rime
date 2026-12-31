@@ -367,6 +367,11 @@ public class DerivedFields : GameCode, IDerivedFields
         TakeSwitch(p_Partition);
         SyncDoors(p_Partition);
         CountPlayersInside(p_Partition);
+        // A sub-world without a network id leaves the client no bus to put its networked objects on, and it crashes; all 559
+        // sub-worlds of BF3 have one, while a later game's can go without.
+        foreach (var s_World in p_Partition.Instances.OfType<ISubWorldData>())
+            s_World.NeedNetworkId = true;
+
         foreach (var s_Level in p_Partition.Instances.OfType<ILevelData>())
             s_Level.MaxEntityBusNetworkCount = c_NetworkedBuses;
 
