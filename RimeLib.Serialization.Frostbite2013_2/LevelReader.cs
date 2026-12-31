@@ -102,6 +102,8 @@ public class LevelReader : ILevelSource
         ISoldierBlueprint or ISoldierWeaponBlueprint or IVehicleBlueprint => true,
         // The kits, teams and all there is to unlock.
         IUnlockAssetBase or ICharacterCustomizationAsset or ITeamAsset => true,
+        // A list of teams alone, which says nothing without them: BF3 crashes on an entry whose team is missing.
+        IPrefabBlueprint when p_Partition.Instances.OfType<IGameObjectData>().ToList() is { Count: > 0 } s_Objects && s_Objects.TrueForAll(p_O => p_O is ITeamEntityData or IBFTeamEntityData) => true,
         IWorldPartInclusion or IMaterialGridData or IMinimap2DTextureAsset => true,
         // Another level's light. What effects bring for a level is in a folder of theirs, as in fx/levels.
         IVisualEnvironmentBlueprint => p_Partition.Name.StartsWith(LevelsFolder(p_Folder), StringComparison.OrdinalIgnoreCase) && !p_Partition.Name.StartsWith(p_Folder, StringComparison.OrdinalIgnoreCase),

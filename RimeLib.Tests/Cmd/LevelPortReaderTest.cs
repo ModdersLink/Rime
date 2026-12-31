@@ -118,6 +118,20 @@ public class LevelPortReaderTest
     [InlineData("havana/levels/mp/mp_bank", "havana/levels/mp/mp_bank/")]
     public void KnowsWhereALevelHasItsOwnContent(string p_Level, string p_Folder) => Assert.Equal(p_Folder, LevelPort.LevelFolder(p_Level));
 
+    /// <summary>A list of a game's teams stays with the teams, but not what has a team among other objects.</summary>
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void LeavesOutAListOfTeams(bool p_More, bool p_Left)
+    {
+        var s_Id = new GUID(Guid.NewGuid());
+        List<DataContainerBase> s_Instances = [new Warsaw.LogicPrefabBlueprint { InstanceId = new DataContainerId.Guid(s_Id) }, new Warsaw.TeamEntityData { InstanceId = new DataContainerId.Guid(new GUID(Guid.NewGuid())) }];
+        if (p_More)
+            s_Instances.Add(new Warsaw.StaticModelEntityData { InstanceId = new DataContainerId.Guid(new GUID(Guid.NewGuid())) });
+        var s_Partition = new RimeLib.Serialization.Frostbite2013_2.EbxTypeLibrary().CreatePartition("gameplay/teams/teams", new GUID(Guid.NewGuid()), s_Id, s_Instances);
+        Assert.Equal(p_Left, new RimeLib.Serialization.Frostbite2013_2.LevelReader().IsGames(s_Partition, "levels/mp/mp_yard/"));
+    }
+
     /// <summary>The light of another level is not the level's, but what an effect brings along for a level is.</summary>
     [Theory]
     [InlineData("levels/mp/mp_dock/lighting/ve_dock", "levels/mp/mp_yard/", true)]
