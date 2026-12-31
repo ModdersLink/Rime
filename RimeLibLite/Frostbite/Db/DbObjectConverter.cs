@@ -56,12 +56,28 @@ namespace RimeLib.Frostbite.Db
             public bool IsNullable { get; }
             public bool IsArray { get; }
 
+            /// <summary>Compiled, as PropertyInfo.SetValue is slow for the many entries of a bundle's list.</summary>
+            public Action<object, object?> SetValue { get; }
+
             public DbFieldInfo(PropertyInfo p_Property, DbObjectFieldAttribute p_Attribute)
             {
                 Property = p_Property;
                 Attribute = p_Attribute;
                 IsNullable = p_Property.IsNullable();
                 IsArray = p_Property.PropertyType.IsArray;
+                SetValue = CompileSetter(p_Property);
+            }
+
+            private static Action<object, object?> CompileSetter(PropertyInfo p_Property)
+            {
+                var s_Object = Expression.Parameter(typeof(object));
+                var s_Value = Expression.Parameter(typeof(object));
+
+                var s_Assign = Expression.Assign(
+                    Expression.Property(Expression.Convert(s_Object, p_Property.DeclaringType!), p_Property),
+                    Expression.Convert(s_Value, p_Property.PropertyType));
+
+                return Expression.Lambda<Action<object, object?>>(s_Assign, s_Object, s_Value).Compile();
             }
         }
 
@@ -161,20 +177,20 @@ namespace RimeLib.Frostbite.Db
                     if (s_Attribute.DefaultValue == null)
                         throw new Exception($"Could not find expected field '{s_Attribute.FieldName}' for property '{s_Property.Name}' in DbObject.");
 
-                    s_Property.SetValue(s_ManagedObject, s_Attribute.DefaultValue);
+                    s_Field.SetValue(s_ManagedObject, s_Attribute.DefaultValue);
                     continue;
                 }
 
                 // If we don't have the key and this is nullable just set to null.
                 if (!s_HasKey)
                 {
-                    s_Property.SetValue(s_ManagedObject, null);
+                    s_Field.SetValue(s_ManagedObject, null);
                     continue;
                 }
 
                 // Otherwise parse normally.
                 var s_Value = ConvertField(s_Element!, s_Property.PropertyType, s_IsNullable);
-                s_Property.SetValue(s_ManagedObject, s_Value);
+                s_Field.SetValue(s_ManagedObject, s_Value);
             }
 
             return s_ManagedObject;
