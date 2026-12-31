@@ -219,7 +219,7 @@ public class CasEngineMounter : IEngineMounter
         {
             var s_Variant = new ObjectVariant(s_Entry, p_Manifest.Superbundle, p_Manifest.Name);
 
-            if (p_Manifest.IsDbx)
+            if (p_Manifest.Header.IsDbx)
             {
                 m_Mounted.AddDbxPartition(s_Entry.Name, s_Variant);
                 continue;
@@ -262,7 +262,7 @@ public class CasEngineMounter : IEngineMounter
     public IEnumerable<string> GetDbxPartitionsInBundle(string p_Bundle) => GetPartitionNames(p_Bundle, true);
 
     private IEnumerable<string> GetPartitionNames(string p_Bundle, bool p_Dbx) =>
-        GetManifest(p_Bundle) is { } s_Manifest && s_Manifest.IsDbx == p_Dbx ? s_Manifest.Partitions.Select(p_Entry => p_Entry.Name) : [];
+        GetManifest(p_Bundle) is { } s_Manifest && s_Manifest.Header.IsDbx == p_Dbx ? s_Manifest.Partitions.Select(p_Entry => p_Entry.Name) : [];
 
     public IEnumerable<(string Name, ResourceType ResourceType)> GetResourcesInBundle(string p_Bundle) =>
         GetManifest(p_Bundle)?.Resources.Select(p_Entry => (p_Entry.Name, p_Entry.Type)) ?? [];
