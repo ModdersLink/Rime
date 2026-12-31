@@ -126,8 +126,8 @@ public class RiffPartitionTest
         });
     }
 
-    private static DatabasePartition Read(byte[] p_Data) =>
-        (DatabasePartition)new PartitionConverter().FromPartitionObject("riff/test", new ChangeEntryTest.BytesVariant(p_Data), new Resolver());
+    private static RiffPartition Read(byte[] p_Data) =>
+        (RiffPartition)new PartitionConverter().FromPartitionObject("riff/test", new ChangeEntryTest.BytesVariant(p_Data), new Resolver());
 
     [Theory]
     [InlineData(40, 0)] // Where the game has it in memory
