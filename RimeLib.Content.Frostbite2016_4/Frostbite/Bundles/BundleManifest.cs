@@ -1,7 +1,5 @@
-using System.Buffers.Binary;
 using System.Text;
 using RimeLib.Content.Frostbite;
-using RimeLib.Content.Frostbite.Bundles;
 using RimeLib.Content.Frostbite2016_4.Frostbite.Cas;
 using RimeLib.Content.Frostbite2016_4.Frostbite.Sb;
 using RimeLib.Frostbite.Core;
@@ -65,8 +63,7 @@ public sealed class BundleManifest
     public string Name { get; }
     public string Superbundle { get; }
 
-    /// <summary>Whether the partitions are stored as dbx rather than ebx.</summary>
-    public bool IsDbx { get; }
+    public ManifestHeader Header { get; }
 
     public PartitionEntry[] Partitions { get; }
     public ResourceEntry[] Resources { get; }
@@ -84,21 +81,11 @@ public sealed class BundleManifest
         s_Reader.ReadUInt32(); // Size; offsets count from behind it
         var s_Start = s_Reader.Position;
 
-        (s_Reader.Endianness, IsDbx) = ReadFormat(s_Reader);
-        var s_Count = s_Reader.ReadUInt32();
-        var s_PartitionCount = s_Reader.ReadUInt32();
-        var s_ResourceCount = s_Reader.ReadUInt32();
-        var s_ChunkCount = s_Reader.ReadUInt32();
-
-        if (s_Count != (ulong)s_PartitionCount + s_ResourceCount + s_ChunkCount)
-            throw new InvalidDataException($"The manifest of bundle '{Name}' has {s_Count} entries, but {s_PartitionCount} partitions, {s_ResourceCount} resources and {s_ChunkCount} chunks.");
-
-        Partitions = new PartitionEntry[s_PartitionCount];
-        Resources = new ResourceEntry[s_ResourceCount];
-        Chunks = new ChunkEntry[s_ChunkCount];
-        var s_NamesOffset = s_Reader.ReadUInt32();
-        var s_ChunkMetaOffset = s_Reader.ReadUInt32();
-        var s_ChunkMetaSize = s_Reader.ReadInt32();
+        Header = ManifestHeader.Read(s_Reader);
+        Partitions = new PartitionEntry[Header.PartitionCount];
+        Resources = new ResourceEntry[Header.ResourceCount];
+        Chunks = new ChunkEntry[Header.ChunkCount];
+        var s_Count = Header.EntryCount;
 
         if (s_Count == 0)
             return;
@@ -131,7 +118,7 @@ public sealed class BundleManifest
         for (var i = 0; i < s_ChunkIds.Length; ++i)
             s_ChunkIds[i] = (new GUID(s_Reader), s_Reader.ReadUInt32(), s_Reader.ReadUInt32());
 
-        s_Reader.Seek(s_Start + s_NamesOffset, SeekOrigin.Begin);
+        s_Reader.Seek(s_Start + Header.NamesOffset, SeekOrigin.Begin);
         var s_Names = s_Reader.ReadBytes((int)(s_Reader.Length - s_Reader.Position));
 
         for (var i = 0; i < Partitions.Length; ++i)
@@ -148,7 +135,7 @@ public sealed class BundleManifest
             Resources[i] = p_Pool?.Share(s_Entry) ?? s_Entry;
         }
 
-        var s_ChunkMeta = ReadChunkMeta(s_Reader, s_Start + s_ChunkMetaOffset, s_ChunkMetaSize);
+        var s_ChunkMeta = ReadChunkMeta(s_Reader, s_Start + Header.ChunkMetaOffset, Header.ChunkMetaSize);
 
         if (s_ChunkMeta.Length != Chunks.Length)
             throw new InvalidDataException($"The manifest of bundle '{Name}' has {Chunks.Length} chunks but {s_ChunkMeta.Length} chunk metas.");
@@ -160,24 +147,6 @@ public sealed class BundleManifest
             Chunks[i] = p_Pool?.Share(s_Entry) ?? s_Entry;
         }
     }
-
-    /// <summary>Reads the magic, which is in the byte order of what follows it: big endian as in 2013.2, or little endian since 2018.2.</summary>
-    private (Endianness Endianness, bool IsDbx) ReadFormat(RimeReader p_Reader)
-    {
-        var s_Magic = p_Reader.ReadUInt32();
-
-        return IsDbxType(s_Magic) is { } s_BigIsDbx ? (Endianness.BigEndian, s_BigIsDbx)
-            : IsDbxType(BinaryPrimitives.ReverseEndianness(s_Magic)) is { } s_LittleIsDbx ? (Endianness.LittleEndian, s_LittleIsDbx)
-            : throw new InvalidDataException($"The manifest of bundle '{Name}' has an unknown type ({s_Magic:X8}).");
-    }
-
-    /// <summary>Whether a manifest of this type lists dbx; none if it isn't a type with this format.</summary>
-    private static bool? IsDbxType(uint p_Magic) => (ManifestType)p_Magic switch
-    {
-        ManifestType.PecmEbx or ManifestType.PecnEbx or ManifestType.ArieEbx => false,
-        ManifestType.PecmDbx or ManifestType.PecnDbx or ManifestType.ArieDbx => true,
-        _ => null,
-    };
 
     private static string ReadName(byte[] p_Names, uint p_Offset)
     {

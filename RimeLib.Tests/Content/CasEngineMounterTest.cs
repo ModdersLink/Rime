@@ -5,6 +5,8 @@ using System.Text;
 using System.Threading.Tasks;
 using RimeLib.Content.Frostbite.Bundles;
 using RimeLib.Content.Frostbite2_0.Frostbite.Cas;
+using RimeLib.Content.Frostbite2016_4.Frostbite.Bundles;
+using RimeLib.Content.Frostbite2016_4.Frostbite.Cas;
 using RimeLib.Content.Frostbite2016_4.Frostbite.Sb;
 using RimeLib.Content.Frostbite2016_4.Mounting;
 using RimeLib.Content.Mounting;
@@ -23,6 +25,7 @@ public sealed class CasEngineMounterTest : IDisposable
 {
     private const string c_Package = "Win32/package";
     private const uint c_PackageHash = 0x873D004A;
+    private static readonly CasFileId s_File = new(0, 0, 1, 1);
 
     private static readonly byte[] s_First = [.. "RIFF"u8, .. new byte[100]];
     private static readonly byte[] s_Second = [.. "RIFF"u8, .. new byte[200]];
@@ -90,8 +93,8 @@ public sealed class CasEngineMounterTest : IDisposable
     public async Task APatchedToc_SaysWhetherTheBaseStillCounts(uint p_Flags, string[] p_Bundles)
     {
         WriteLayout("Data", null);
-        WriteToc("Data", 0, "Win32/a", 0x101, "a", s_First);
-        WriteToc("Patch", p_Flags, "Win32/b", 0x10101, "b", s_Second);
+        WriteToc("Data", 0, "Win32/a", s_File, "a", s_First);
+        WriteToc("Patch", p_Flags, "Win32/b", s_File with { Layer = 1 }, "b", s_Second);
 
         var s_Mounter = new CasEngineMounter();
         await s_Mounter.Mount(m_Folder, true, EngineType.Frostbite2018_2);
@@ -119,7 +122,7 @@ public sealed class CasEngineMounterTest : IDisposable
     public async Task AManifestOf64Entries_IsReadInItsByteOrder()
     {
         WriteLayout("Data", null);
-        WriteToc("Data", 0, "Win32/a", 0x101, "a", s_First, 64);
+        WriteToc("Data", 0, "Win32/a", s_File, "a", s_First, 64);
 
         var s_Mounter = new CasEngineMounter();
         await s_Mounter.Mount(m_Folder, true, EngineType.Frostbite2018_2);
@@ -138,7 +141,7 @@ public sealed class CasEngineMounterTest : IDisposable
     {
         m_ManifestType = p_Type;
         WriteLayout("Data", null);
-        WriteToc("Data", 0, "Win32/a", 0x101, "a", s_First);
+        WriteToc("Data", 0, "Win32/a", s_File, "a", s_First);
 
         IEngineMounter s_Mounter = new CasEngineMounter();
         await s_Mounter.Mount(m_Folder, true, EngineType.Frostbite2018_2);
@@ -154,7 +157,7 @@ public sealed class CasEngineMounterTest : IDisposable
     {
         m_ManifestType = ManifestType.SpecEbx;
         WriteLayout("Data", null);
-        WriteToc("Data", 0, "Win32/a", 0x101, "a", s_First);
+        WriteToc("Data", 0, "Win32/a", s_File, "a", s_First);
 
         var s_Mounter = new CasEngineMounter();
         await s_Mounter.Mount(m_Folder, false, EngineType.Frostbite2018_2);
@@ -166,41 +169,22 @@ public sealed class CasEngineMounterTest : IDisposable
 
     /// <summary>A toc with one bundle, whose sb file has its manifest. Its partitions all have the same data.</summary>
     /// <param name="p_File">The cas file as earlier games name it; none for one of the package with a hash.</param>
-    private void WriteToc(string p_Root, uint p_Flags, string p_Bundle, uint? p_File, string p_Partition, byte[] p_Data, int p_Count = 1)
+    private void WriteToc(string p_Root, uint p_Flags, string p_Bundle, CasFileId? p_File, string p_Partition, byte[] p_Data, int p_Count = 1)
     {
         const int c_HeaderSize = 12 * sizeof(uint);
-        const int c_BundleHeaderSize = 5 * sizeof(uint);
 
         var s_Cas = new MemoryStream();
         var (s_Offset, s_Size) = Add(s_Cas, Packed(p_Data));
         WriteCas(p_Root, s_Cas);
 
-        var s_Manifest = Manifest(Endianness.LittleEndian, (p_Partition, p_Data), p_Count);
-        var s_Bundle = Write(Endianness.BigEndian, p_Writer =>
+        var s_Operation = p_File != null ? LoadOperation.File : LoadOperation.DetailedFile;
+        var s_Plan = new LoadPlan
         {
-            foreach (var s_Value in new[] { c_BundleHeaderSize, s_Manifest.Length, c_BundleHeaderSize + s_Manifest.Length, p_Count, c_BundleHeaderSize + s_Manifest.Length + p_Count })
-                p_Writer.Write(s_Value);
-
-            p_Writer.Write(s_Manifest);
-            p_Writer.Write([(byte)(p_File != null ? 1 : 0x80), .. new byte[p_Count - 1]]);
-
-            if (p_File != null)
-            {
-                p_Writer.Write(p_File.Value);
-            }
-            else
-            {
-                p_Writer.Write((ushort)0);
-                p_Writer.Write(c_PackageHash);
-                p_Writer.Write((ushort)1);
-            }
-
-            for (var i = 0; i < p_Count; ++i)
-            {
-                p_Writer.Write(s_Offset);
-                p_Writer.Write(s_Size);
-            }
-        });
+            Header = p_File != null ? LoadPlanHeader.Short : LoadPlanHeader.EntryCount,
+            Manifest = Manifest(Endianness.LittleEndian, (p_Partition, p_Data), p_Count),
+            Entries = [.. Enumerable.Range(0, p_Count).Select(p_Index => new LoadPlanEntry(p_Index == 0 ? s_Operation : LoadOperation.None, p_File ?? new CasFileId(0, c_PackageHash, 0, 1), s_Offset, s_Size))],
+        };
+        var s_Bundle = Write(Endianness.BigEndian, s_Plan.Serialize);
 
         var s_Toc = Write(Endianness.BigEndian, p_Writer =>
         {
@@ -224,8 +208,7 @@ public sealed class CasEngineMounterTest : IDisposable
 
         var s_Body = Write(p_Endianness, p_Writer =>
         {
-            foreach (var s_Value in new uint[] { (uint)m_ManifestType, (uint)p_Count, (uint)p_Count, 0, 0, (uint)(c_HeadSize + p_Count * (20 + 8)), 0, 0 })
-                p_Writer.Write(s_Value);
+            new ManifestHeader(m_ManifestType, p_Endianness, (uint)p_Count, 0, 0, (uint)(c_HeadSize + p_Count * (20 + 8)), 0, 0).Serialize(p_Writer);
 
             for (var i = 0; i < p_Count; ++i)
                 Sha1.FromData(p_Partition.Data).Serialize(p_Writer);
