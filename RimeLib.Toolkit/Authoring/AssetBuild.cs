@@ -94,16 +94,15 @@ public static partial class AssetBuild
                     Field: $"colliders/{i}/bone");
         }
 
-        var s_Partitions = EngineInterfaceRegistry.Create<IAssetPartitions>(p_Engine);
-        var s_PartMaterials = p_Asset.MadeOf.Select((p_M, i) => s_Partitions.PhysicalMaterial(p_M, p_Asset.Breakable && !p_Asset.Fixed[i])).ToArray();
-        if (p_Asset.Breakable)
-            return BreakablePhysics(p_Asset, s_PartMaterials, p_Engine);
-
         // Ordinary collision is every collider without a bone under one root. It is one part, or the parts of the asset when they
         // are of several materials.
         var s_Colliders = p_Asset.Colliders.Where(p_C => p_C.Bone == null).ToList();
-        if (s_Colliders.Count == 0)
+        if (!p_Asset.Breakable && s_Colliders.Count == 0)
             return null;
+
+        var s_PartMaterials = p_Asset.Parts.Select((p_P, i) => PhysicalMaterial(p_Asset, i)).ToArray();
+        if (p_Asset.Breakable)
+            return BreakablePhysics(p_Asset, s_PartMaterials, p_Engine);
 
         var s_Missing = s_Colliders.FirstOrDefault(p_C => p_Asset.Parts.All(p_P => p_P.Id != p_C.Part));
         if (s_Missing != null)
@@ -165,6 +164,17 @@ public static partial class AssetBuild
             throw new BuildException(BuildError.ReadbackFailed, "The collision read back with a different number of shapes or triangles.", Field: "colliders");
 
         return s_Leaves;
+    }
+
+    static uint PhysicalMaterial(AssetDocument p_Asset, int p_Part)
+    {
+        var s_Part = p_Asset.Parts[p_Part];
+        if (p_Asset.MadeOf[p_Part] is not { } s_Name || !p_Asset.PhysicalMaterials.TryGetValue(s_Name, out var s_Material))
+            throw new BuildException(BuildError.InvalidInput,
+                $"Part {s_Part.Label} is made of {p_Asset.MadeOf[p_Part] ?? "nothing"}. Choose {string.Join(", ", p_Asset.PhysicalMaterials.Keys)}.",
+                Field: $"parts/{s_Part.Id}/madeOf");
+
+        return p_Asset.Breakable && !p_Asset.Fixed[p_Part] ? s_Material.Breaks : s_Material.Stays;
     }
 
     /// <summary>One main body with a child per part, in document order, and the asset's support connections.</summary>
@@ -453,7 +463,7 @@ public static partial class AssetBuild
     static BuildReport Link(AssetDocument p_Asset, IEngineMounter p_Mounter, AssetTarget p_Target, IAssetPartitions p_Partitions, MeshResult p_Mesh,
         PhysicsResult? p_Physics, RigPhysicsData? p_Rig, AnimationData? p_Animation, MaterialsResult p_Materials, string p_Output)
     {
-        var s_LodGroup = p_Partitions.LodGroup(p_Mounter, p_Target);
+        var s_LodGroup = p_Partitions.LodGroup(p_Mounter, p_Target, p_Asset.LodGroup);
 
         if (p_Physics != null && !p_Physics.Summary.PartMap.Keys.Order().SequenceEqual(p_Asset.Parts.Select(p_P => p_P.Id).Order()))
             throw new BuildException(BuildError.IncompatibleReports, "The physics part mapping does not match the asset's parts.");

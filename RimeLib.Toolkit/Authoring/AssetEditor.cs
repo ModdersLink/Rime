@@ -15,7 +15,8 @@ namespace RimeLib.Toolkit.Authoring;
 /// </summary>
 public sealed record AssetRequest(string? Asset, JsonObject? Editor = null, JsonObject? Library = null, int? Preview = null,
     JsonObject? Target = null, SubsetDeclaration[]? Declarations = null, bool Import = false, WeaponModelRequest? Model = null,
-    JsonArray? Previous = null, VehicleModelRequest? Vehicle = null);
+    JsonArray? Previous = null, VehicleModelRequest? Vehicle = null, string? LodGroup = null,
+    Dictionary<string, PartMaterial>? PhysicalMaterials = null);
 
 /// <summary>
 /// MapEditor's editor state applied to a Blender document. Rime reads these members of the editor and leaves the rest to

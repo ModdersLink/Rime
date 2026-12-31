@@ -129,7 +129,7 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<InspectAssetCommand>();
             RegisterCommand<CatalogAssetsCommand>();
             RegisterCommand<ReadPartitionsCommand>();
-            RegisterCommand<InspectSoundCommand>();
+            RegisterCommand<InspectRecordingsCommand>();
             RegisterCommand<BuildSoundCommand>();
 
             var s_EngineType = m_Mounter.GetEngineType();

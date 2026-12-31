@@ -840,7 +840,7 @@ In [RimeLib.Content/Scaleform](../RimeLib.Content/Scaleform/SwfFile.cs), `SwfFil
 
 [RimeLib.Audio](../RimeLib.Audio/EA/Audio/SndPlayerAssetHeader.cs) defines `SndPlayerAssetHeader`, the Format1 `ChunkHeader`, `EALayer3Header`, `EaLayer32Block`, the `Xas1` decoder and the `WaveFile` writer. [Recording](../RimeLib.Audio/Recording.cs) holds the 16-bit samples of a WAV file and its loop. [SoundSegment](../RimeLib.Audio/EA/Audio/SoundSegment.cs) reads and writes one 16-bit PCM segment of a sound chunk.
 
-**Engine support**. FB2 only. [Utils/AudioExtractor](../Utils/AudioExtractor/Program.cs) mounts BF3 superbundles, reads `SoundWaveAsset` chunks and decodes XAS1 to WAV. [SoundPatches](../RimeLib.Toolkit.Frostbite2_0/Authoring/SoundPatches.cs) copies weapon sounds with new recordings for [`build_sound`](repl-commands.md). No 2013.2 or 2014.4 path.
+**Engine support**. FB2 only. [Utils/AudioExtractor](../Utils/AudioExtractor/Program.cs) mounts BF3 superbundles, reads `SoundWaveAsset` chunks and decodes XAS1 to WAV. [SoundWaves](../RimeLib.Toolkit.Frostbite2_0/Authoring/SoundWaves.cs) writes waves with new recordings for [`build_sound`](repl-commands.md). No 2013.2 or 2014.4 path.
 
 **Native data**. The header bits for codec, play type and loop are decoded. Sample data stays in the chunk.
 
@@ -864,7 +864,7 @@ Keep the project directory and the patch archive separate. For example, a projec
 
 ### Blender asset documents and build requests
 
-`AssetRequest` identifies an `AssetDocument` by its `Asset` path. It also carries `Editor`, `Library`, `Preview`, `Target`, `Declarations` and `Import`. The request target overrides the document target. See [AssetDocument.cs](../RimeLib.Toolkit/Authoring/AssetDocument.cs) and [AssetEditor.cs](../RimeLib.Toolkit/Authoring/AssetEditor.cs).
+`AssetRequest` identifies an `AssetDocument` by its `Asset` path. It also carries `Editor`, `Library`, `Preview`, `Target`, `Declarations`, `Import`, `LodGroup` and `PhysicalMaterials`. The request target overrides the document target. See [AssetDocument.cs](../RimeLib.Toolkit/Authoring/AssetDocument.cs) and [AssetEditor.cs](../RimeLib.Toolkit/Authoring/AssetEditor.cs).
 
 The Blender JSON document contains `Id`, `Name`, `Parts`, `Materials`, `Target`, `Colliders`, `Bones`, `Clips`, `Animation` and the derived fields `Connections` and `Fixed`. Each `AssetMaterial` has an `Id`, `Name`, `Color`, `Texture` (PNG data URI) and `Expression` of type `MaterialExpression`. An `AssetTarget` specifies `Level`, `Mode`, `Bundles`, `Overrides` and `Superbundles`.
 

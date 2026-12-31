@@ -36,21 +36,9 @@ public class AssetPartitions : IAssetPartitions
 {
     private static readonly IContainerTypeResolver s_Types = GameTypes.Default(EngineType.Frostbite2_0);
 
-    // BF3 profile: an ordinary prop uses the world level of detail group.
-    const string c_PropLodGroup = "lodgroups/world";
-
-    // BF3 profile: the held weapons' level of detail group, and the skeleton of every held weapon.
-    const string c_WeaponLodGroup = "lodgroups/weapon_main";
+    // BF3 profile: the skeleton of every held weapon.
     const string c_WeaponSkeleton = "animations/skeletons/weapon/weaponske01";
     const string c_WeaponRoot = "Wep_Root";
-
-    // BF3 profile: the surfaces of the reticle in a scope. The first shows only marks. The second also shows the dark edge of
-    // the lens, from the vertex colors.
-    const string c_MarksSurface = "weapons/shaders/scope_hud_preset";
-    const string c_EdgeSurface = "weapons/shaders/scope_hud";
-
-    // How solid the marks are, in the normal view and with night vision.
-    static readonly string[] s_MarksOpacity = ["OpacityMod", "OpacityModENVG"];
 
     // The game reads these joints itself, for the aim and for the hands. No part of a weapon follows them.
     static readonly string[] s_ControlJoints = ["Wep_Aim", "IK_Joint_LeftHand", "IK_Joint_RightHand"];
@@ -71,18 +59,11 @@ public class AssetPartitions : IAssetPartitions
         return p_Target.Bundles.Where(p_Bundle => !s_Mounted.Contains(p_Bundle)).ToList();
     }
 
-    public OwnLodGroup LodGroup(IEngineMounter p_Mounter, AssetTarget p_Target) =>
-        LodGroup(p_Mounter, p_Target, c_PropLodGroup, "BF3 profile: ordinary prop");
-
-    public OwnLodGroup WeaponLodGroup(IEngineMounter p_Mounter, AssetTarget p_Target) =>
-        LodGroup(p_Mounter, p_Target, c_WeaponLodGroup, "BF3 profile: held weapon");
-
-    static LodGroupValues LodGroup(IEngineMounter p_Mounter, AssetTarget p_Target, string p_Default, string p_Reason)
+    public OwnLodGroup LodGroup(IEngineMounter p_Mounter, AssetTarget p_Target, string? p_Name)
     {
-        var s_Requested = p_Target.Override("lodGroup");
-        var (s_Source, s_Group) = s_Requested != null
-            ? Resolve<IMeshLodGroup>(p_Mounter, p_Target, "lodGroup", s_Requested, s_Requested, "named override", BuildError.OverrideInvalid, "target.overrides.lodGroup", null)
-            : Resolve<IMeshLodGroup>(p_Mounter, p_Target, "lodGroup", p_Default, null, p_Reason, BuildError.DependencyMissing, null, null);
+        var (s_Source, s_Group) = Resolve<IMeshLodGroup>(p_Mounter, p_Target, "lodGroup",
+            p_Name ?? throw new BuildException(BuildError.InvalidInput, "Name the level of detail group.", Field: "lodGroup"),
+            null, "level of detail", BuildError.DependencyMissing, "lodGroup", null);
         return new LodGroupValues(s_Source with { Copied = true }, s_Group);
     }
 
@@ -106,25 +87,9 @@ public class AssetPartitions : IAssetPartitions
         if (s_Bundles.Count == 0)
             throw new BuildException(BuildError.DependencyMissing, $"{p_Name} is not in the target bundles {string.Join(", ", p_Target.Bundles)}.", Field: "vehicle.base");
         return (Get<IHavokAsset>(p_Mounter, s_Collision, p_Name, "collision").Instance.Name,
-            LodGroup(p_Mounter, p_Target, Get<IMeshLodGroup>(p_Mounter, (CtrRefBase)s_Mesh.LodGroup, p_Name, "level of detail").Partition, "level of detail of the original vehicle"),
+            LodGroup(p_Mounter, p_Target, Get<IMeshLodGroup>(p_Mounter, (CtrRefBase)s_Mesh.LodGroup, p_Name, "level of detail").Partition),
             AssetIds.Beside(s_Bundles, p_Target.Bundles));
     }
-
-    // The numbers of pairs in Materials/MaterialContainer, which are the same for all levels, with their flags. The second
-    // half of a pair decides the damage. Weapons do none to Indestructible. No part has DamageClass_2,
-    // because its flag 0x02000000 lets the client break a part at the first hit, before the server does.
-    public uint PhysicalMaterial(MadeOf p_MadeOf, bool p_Breaks) => p_MadeOf switch
-    {
-        MadeOf.Concrete => p_Breaks ? 0x1448u : 0x48Cu, // DamageClass_4, which no round harms
-        MadeOf.Stone => p_Breaks ? 0x144Eu : 0x492u,
-        MadeOf.Metal => p_Breaks ? 0x1443u : 0x487u,
-        MadeOf.Wood => p_Breaks ? 0x200014DEu : 0x491u, // DamageClass_3
-        MadeOf.Glass => p_Breaks ? 0x0900302Bu : 0x0800048Eu, // AllProjectiles, which rounds pass through
-        MadeOf.Plastic => p_Breaks ? 0x01003109u : 0x48Du, // BulletsOnly, which rounds pass through
-        MadeOf.Cloth => p_Breaks ? 0x0100310Fu : 0x493u,
-        MadeOf.Cardboard => p_Breaks ? 0x0100315Du : 0x2248u,
-        _ => throw new ArgumentOutOfRangeException(nameof(p_MadeOf)),
-    };
 
     static BuildException MissingInVehicle(string p_Name, string p_What) =>
         new(BuildError.DependencyMissing, $"{p_Name} has no {p_What} in the mounted game.", Field: "vehicle.base");
@@ -199,11 +164,11 @@ public class AssetPartitions : IAssetPartitions
                 new Guid(p_Partition.Id), Guid.Empty, p_Reason)
             : null;
 
-    public ScopeModel? ScopeWithoutReticle(IEngineMounter p_Mounter, AssetDocument p_Asset, Guid p_Scope)
+    public ScopeModel? ScopeWithoutReticle(IEngineMounter p_Mounter, AssetDocument p_Asset, ScopeRequest p_Scope)
     {
-        BuildException Missing(string p_What) => new(BuildError.DependencyMissing, $"The scope {p_Scope} has no {p_What} in the mounted game.", Field: "model.scope");
+        BuildException Missing(string p_What) => new(BuildError.DependencyMissing, $"The scope {p_Scope.Partition} has no {p_What} in the mounted game.", Field: "model.scope");
 
-        if (!p_Mounter.TryGetPartitionByGuid(AssetIds.Reference(p_Scope), out var s_Name, out var s_Object))
+        if (!p_Mounter.TryGetPartitionByGuid(AssetIds.Reference(p_Scope.Partition), out var s_Name, out var s_Object))
             throw Missing("model");
 
         using var s_Reader = new EbxReader(s_Types);
@@ -216,8 +181,8 @@ public class AssetPartitions : IAssetPartitions
             .Where(i => s_Shaders[i].PartitionGuid is { } s_Id && p_Mounter.TryGetPartitionByGuid(s_Id, out var s_Found, out _) &&
                 s_Found.Equals(p_Surface, StringComparison.OrdinalIgnoreCase)).ToList();
 
-        var s_Marks = SlotsWith(c_MarksSurface);
-        var s_Edges = SlotsWith(c_EdgeSurface);
+        var s_Marks = SlotsWith(p_Scope.Marks);
+        var s_Edges = SlotsWith(p_Scope.Edge);
         if (s_Marks.Count == 0 && s_Edges.Count == 0)
             return null;
 
@@ -246,7 +211,7 @@ public class AssetPartitions : IAssetPartitions
         {
             var s_Hidden = s_Types.CreateEmpty<IMeshMaterial>();
             s_Hidden.Shader.Shader = s_Shaders[s_Marks[0]];
-            s_Hidden.Shader.VectorParameters.AddRange(s_MarksOpacity.Select(p_Name => s_Types.CreateEmpty<IVectorShaderParameter>(p_New =>
+            s_Hidden.Shader.VectorParameters.AddRange(p_Scope.Opacity.Select(p_Name => s_Types.CreateEmpty<IVectorShaderParameter>(p_New =>
             {
                 p_New.ParameterName = p_Name;
                 p_New.ParameterType = ShaderParameterType.ShaderParameterType_Scalar;

@@ -56,11 +56,8 @@ public interface IAssetPartitions : IEngineInterface
     /// <summary>The target bundles the mounter has not mounted.</summary>
     IReadOnlyList<string> MissingBundles(IEngineMounter p_Mounter, AssetTarget p_Target);
 
-    /// <summary>The level of detail group of an ordinary prop: the "lodGroup" override, else the engine's named choice.</summary>
-    OwnLodGroup LodGroup(IEngineMounter p_Mounter, AssetTarget p_Target);
-
-    /// <summary>The level of detail group of a weapon in a soldier's hands: the "lodGroup" override, else the engine's named choice.</summary>
-    OwnLodGroup WeaponLodGroup(IEngineMounter p_Mounter, AssetTarget p_Target);
+    /// <summary>The level of detail group in a partition of the game.</summary>
+    OwnLodGroup LodGroup(IEngineMounter p_Mounter, AssetTarget p_Target, string? p_Name);
 
     /// <summary>The skeleton that moves every weapon in a soldier's hands.</summary>
     WeaponSkeleton WeaponSkeleton(IEngineMounter p_Mounter);
@@ -120,9 +117,6 @@ public interface IAssetPartitions : IEngineInterface
     /// <summary>The skeleton and animation set partitions of an animation build, and its bank resource.</summary>
     AnimationData Animation(AssetDocument p_Asset, AnimationBuild p_Build);
 
-    /// <summary>The physical material of a part as a physics resource stores it. Breaks is whether weapons can break the part.</summary>
-    uint PhysicalMaterial(MadeOf p_MadeOf, bool p_Breaks);
-
     /// <summary>
     /// The bone collision and ragdoll asset partitions of a rig physics build, with the ragdoll resource. The capsules
     /// reference the skeleton the animation step writes for the same asset.
@@ -159,7 +153,7 @@ public interface IAssetPartitions : IEngineInterface
         KeptParts? p_Kept = null);
 
     /// <summary>The aiming model in a partition without its own reticle. Null when it shows none.</summary>
-    ScopeModel? ScopeWithoutReticle(IEngineMounter p_Mounter, AssetDocument p_Asset, Guid p_Scope);
+    ScopeModel? ScopeWithoutReticle(IEngineMounter p_Mounter, AssetDocument p_Asset, ScopeRequest p_Scope);
 
     /// <summary>The animation package asset that names a bank of a bundle, and the bank itself. Id names the partition.</summary>
     (PartitionData Partition, AssetReference Reference, ResourceData Bank) AnimationPackage(string p_Id, string p_Name, byte[] p_Bank);
