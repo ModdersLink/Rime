@@ -28,6 +28,9 @@ internal class InlineReadable : IReadableObjectWithHash
 		m_CompressedHash = m_Hash;
 	}
 
+	/// <summary>The payload unpacked, of what is stored in compressed blocks.</summary>
+	protected virtual RimeReader Unpack(RimeReader p_Stored) => new ZlibRimeReader(p_Stored);
+
 	public RimeReader GetReader()
 	{
 	   var s_Reader = new RimeReader(new MemoryStream(m_Data));
@@ -35,7 +38,7 @@ internal class InlineReadable : IReadableObjectWithHash
 	   // If we're compressed, wrap in a Zlib reader.
 	   if (m_Compressed)
 	   {
-		   s_Reader = new ZlibRimeReader(s_Reader);
+		   s_Reader = Unpack(s_Reader);
 
 		   // Wrap this inside a limited reader as well.
 		   s_Reader = new LimitedRimeReader(s_Reader, s_Reader.Length);;

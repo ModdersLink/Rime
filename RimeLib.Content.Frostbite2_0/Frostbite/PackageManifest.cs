@@ -38,6 +38,8 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite
             set { m_RequireVersion = value; m_HasRequireVersion = true; } 
         }
 
+        public int PackageVersion { get; set; }
+
         // The engine only mounts content from a package that is authoritative or has a mount order.
         public bool HasMountOrder => m_HasMountOrder;
 
@@ -117,6 +119,10 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite
 
                     case "RequireVersion":
                         RequireVersion = int.Parse(s_Value);
+                        break;
+
+                    case "PackageVersion":
+                        PackageVersion = int.Parse(s_Value);
                         break;
 
                     case "License":

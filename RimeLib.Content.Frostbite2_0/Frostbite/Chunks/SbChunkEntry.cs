@@ -49,13 +49,20 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Chunks
             // If we're compressed, wrap in a Zlib reader.
             if (Compressed)
             {
-                s_Reader = new ZlibRimeReader(s_Reader);
+                s_Reader = Unpack(s_Reader);
 
                 // Wrap this inside a limited reader as well.
                 s_Reader = new LimitedRimeReader(s_Reader, s_Reader.Length);;
             }
 
             return s_Reader;
+        }
+
+        public override RimeReader GetStoredReader()
+        {
+            var s_Reader = new RimeReader(File.Open((InPatch ? ContainedSuperbundle.PatchPath : ContainedSuperbundle.Path) + ".sb", FileMode.Open, FileAccess.Read, FileShare.Read));
+            s_Reader.Seek(Offset, SeekOrigin.Begin);
+            return new LimitedRimeReader(s_Reader, Size);
         }
 
         public override long GetSize()

@@ -24,7 +24,7 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
             m_LogicalOffset = p_LogicalOffset;
         }
 
-        public IChunkVariant WithMeta(DbObject p_Meta) =>
+        public virtual IChunkVariant WithMeta(DbObject p_Meta) =>
             new ChunkVariant(m_Readable, m_RangeStart, m_RangeEnd, m_LogicalOffset, DbObjectConverter.FromDbObject<ChunkEntry.ChunkMetaEntry>(p_Meta),
                 m_ContainedSuperbundle, m_ContainedBundle);
 
@@ -37,12 +37,12 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
             return p_Meta != null;
         }
 
-        public uint GetRangeStart()
+        public virtual uint GetRangeStart()
         {
             return m_RangeStart;
         }
 
-        public uint GetRangeEnd()
+        public virtual uint GetRangeEnd()
         {
             return m_RangeEnd ??= (uint)m_Readable.GetSize();
         }
@@ -52,7 +52,7 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
             return m_LogicalOffset;
         }
 
-        public uint GetLogicalSize()
+        public virtual uint GetLogicalSize()
         {
             throw new NotImplementedException();
             return 0;

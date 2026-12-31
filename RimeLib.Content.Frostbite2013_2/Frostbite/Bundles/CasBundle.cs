@@ -1,7 +1,7 @@
 using RimeLib.Content.Frostbite;
 using RimeLib.Content.Frostbite.Bundles;
-using RimeLib.Content.Frostbite2013_2.Frostbite.Chunks;
-using RimeLib.Content.Frostbite2013_2.Frostbite.Sb;
+using RimeLib.Content.Frostbite2_0.Frostbite.Chunks;
+using RimeLib.Content.Frostbite2_0.Frostbite.Sb;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite.Core;
 using RimeLib.Frostbite.Db;

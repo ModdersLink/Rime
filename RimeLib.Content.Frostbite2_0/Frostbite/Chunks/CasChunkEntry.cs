@@ -26,7 +26,7 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Chunks
             // If we're compressed, wrap in a Zlib reader.
             if (Compressed)
             {
-                s_Reader = new ZlibRimeReader(s_Reader);
+                s_Reader = Unpack(s_Reader);
 
                 // Wrap this inside a limited reader as well.
                 s_Reader = new LimitedRimeReader(s_Reader, s_Reader.Length);
@@ -34,6 +34,8 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Chunks
 
             return s_Reader;
         }
+
+        public override RimeReader GetStoredReader() => ContainedCatalog.ReadEntry(Hash);
 
         public override long GetSize()
         {
