@@ -743,7 +743,7 @@ public class EngineMounter : IEngineMounter
         // TODO: Use a limited reader.
         p_Reader.Seek(p_BundleInfo.Offset, SeekOrigin.Begin);
 
-        var (s_Bundle, _) = DbObjectConverter.FromDbObjectReader<CasBundle>(p_Reader, p_BundleInfo.Size);
+        var s_Bundle = DbObjectConverter.FromDbObjectReader<CasBundle>(p_Reader, p_BundleInfo.Size);
         var s_BundleEntry = new CasBundleEntry(s_Bundle, p_Superbundle);
 
         m_CasBundles.AddOrUpdate(p_BundleInfo.Id.ToLowerInvariant(), s_BundleEntry, (p_Key, p_Prev) =>
@@ -766,12 +766,12 @@ public class EngineMounter : IEngineMounter
         p_BaseReader.Seek(p_BaseBundle.Offset, SeekOrigin.Begin);
         p_PatchReader.Seek(p_PatchBundle.Offset, SeekOrigin.Begin);
 
-        var (s_PatchBundleDb, _) = DbObjectConverter.FromDbObjectReader<CasBundle>(p_PatchReader, p_PatchBundle.Size);
+        var s_PatchBundleDb = DbObjectConverter.FromDbObjectReader<CasBundle>(p_PatchReader, p_PatchBundle.Size);
 
         CasBundleEntry s_BundleEntry;
         if (p_BaseBundle.Size > 0)
         {
-            var (s_BaseBundleDb, _) = DbObjectConverter.FromDbObjectReader<CasBundle>(p_BaseReader, p_BaseBundle.Size);
+            var s_BaseBundleDb = DbObjectConverter.FromDbObjectReader<CasBundle>(p_BaseReader, p_BaseBundle.Size);
             s_BundleEntry = new CasBundleEntry(s_BaseBundleDb, s_PatchBundleDb, p_Superbundle);
         }
         else

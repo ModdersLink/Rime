@@ -3,6 +3,7 @@ using System;
 using System.Collections;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq.Expressions;
 using System.Reflection;
 using RimeLib.Extensions;
@@ -152,82 +153,163 @@ namespace RimeLib.Frostbite.Db
         {
             var s_TypeInfo = GetTypeInfo(s_Type);
 
-            if (!s_TypeInfo.IsDbObject)
-                throw new ArgumentException("Provided object does not inherit from DbObjectSerializable.", p_ParamName);
-
             // Create our managed object and map fields to it.
-            var s_ManagedObject = s_TypeInfo.Create != null ? s_TypeInfo.Create() : Activator.CreateInstance(s_Type)!;
+            var s_ManagedObject = CreateObject(s_Type, s_TypeInfo, p_ParamName);
 
             foreach (var s_Field in s_TypeInfo.Fields)
             {
-                var s_Property = s_Field.Property;
-                var s_Attribute = s_Field.Attribute;
-                var s_IsNullable = s_Field.IsNullable;
-                var s_IsArray = s_Field.IsArray;
-                var s_HasKey = p_Object.TryGetElement(s_Attribute.FieldName, out var s_Element);
-
-                // If we don't have this field and the property is an array we can just ignore it.
-                if (!s_HasKey && s_IsArray)
-                    continue;
-
-                // If we don't have this field and the property is not nullable set the default value.
-                if (!s_HasKey && !s_IsNullable)
-                {
-                    // If we don't have a default value then throw an exception.
-                    if (s_Attribute.DefaultValue == null)
-                        throw new Exception($"Could not find expected field '{s_Attribute.FieldName}' for property '{s_Property.Name}' in DbObject.");
-
-                    s_Field.SetValue(s_ManagedObject, s_Attribute.DefaultValue);
-                    continue;
-                }
-
-                // If we don't have the key and this is nullable just set to null.
-                if (!s_HasKey)
-                {
-                    s_Field.SetValue(s_ManagedObject, null);
-                    continue;
-                }
-
-                // Otherwise parse normally.
-                var s_Value = ConvertField(s_Element!, s_Property.PropertyType, s_IsNullable);
-                s_Field.SetValue(s_ManagedObject, s_Value);
+                if (p_Object.TryGetElement(s_Field.Attribute.FieldName, out var s_Element))
+                    s_Field.SetValue(s_ManagedObject, ConvertField(s_Element, s_Field.Property.PropertyType, s_Field.IsNullable));
+                else
+                    SetMissingField(s_Field, s_ManagedObject);
             }
 
             return s_ManagedObject;
         }
-        
-        public static (T, DbObject) FromDbObjectReader<T>(RimeReader p_Reader) where T : DbObjectSerializable, new()
+
+        private static object CreateObject(Type p_Type, DbTypeInfo p_TypeInfo, string p_ParamName)
         {
-            var s_DbObject = new DbObject(p_Reader);
+            if (!p_TypeInfo.IsDbObject)
+                throw new ArgumentException("Provided object does not inherit from DbObjectSerializable.", p_ParamName);
 
-            if (s_DbObject.Count != 1)
-                throw new Exception("The parsed DbObject has more than one embedded element.");
-
-            // Get the contained object.
-            var s_Element = s_DbObject[0];
-
-            if (s_Element.Type == DbObjectType.Object)
-                return (FromDbObject<T>((DbObject) s_DbObject[0].Value), s_DbObject);
-            
-            return (FromDbObject<T>(s_DbObject), s_DbObject);
+            return p_TypeInfo.Create != null ? p_TypeInfo.Create() : Activator.CreateInstance(p_Type)!;
         }
 
-        public static (T, DbObject) FromDbObjectReader<T>(RimeReader p_Reader, long p_Length) where T : DbObjectSerializable, new()
+        private static void SetMissingField(DbFieldInfo p_Field, object p_ManagedObject)
         {
-            var s_DbObject = new DbObject(p_Reader, p_Length);
+            // If the property is an array we can just ignore it.
+            if (p_Field.IsArray)
+                return;
 
-            if (s_DbObject.Count != 1)
+            if (p_Field.IsNullable)
+            {
+                p_Field.SetValue(p_ManagedObject, null);
+                return;
+            }
+
+            // If we don't have a default value then throw an exception.
+            if (p_Field.Attribute.DefaultValue == null)
+                throw new Exception($"Could not find expected field '{p_Field.Attribute.FieldName}' for property '{p_Field.Property.Name}' in DbObject.");
+
+            p_Field.SetValue(p_ManagedObject, p_Field.Attribute.DefaultValue);
+        }
+
+        /// <summary>
+        /// Reads the object that the rest of the reader holds, or the one object in it, straight into a managed object,
+        /// without a DbObject for each entry of a list.
+        /// </summary>
+        public static T FromDbObjectReader<T>(RimeReader p_Reader) where T : DbObjectSerializable, new() =>
+            FromDbObjectReader<T>(p_Reader, p_Reader.Length - p_Reader.Position);
+
+        /// <inheritdoc cref="FromDbObjectReader{T}(RimeReader)"/>
+        public static T FromDbObjectReader<T>(RimeReader p_Reader, long p_Length) where T : DbObjectSerializable, new()
+        {
+            using var s_Reader = new RimeReader(new MemoryStream(p_Reader.ReadBytes((int) p_Length)));
+
+            if (DbObjectElement.ReadHeader(s_Reader, out _) != DbObjectType.Object)
+            {
+                s_Reader.Seek(0, SeekOrigin.Begin);
+                return (T) ReadObject(typeof(T), s_Reader, p_Length);
+            }
+
+            var s_Object = (T) ReadObject(typeof(T), s_Reader, ReadEnd(s_Reader));
+
+            if (s_Reader.Position < p_Length && DbObjectElement.ReadHeader(s_Reader, out _) != DbObjectType.Eoo)
                 throw new Exception("The parsed DbObject has more than one embedded element.");
 
-            // Get the contained object.
-            var s_Element = s_DbObject[0];
+            return s_Object;
+        }
 
-            if (s_Element.Type != DbObjectType.Object)
-                throw new Exception("The parsed DbObject has a non-object contained element.");
+        private static long ReadEnd(RimeReader p_Reader)
+        {
+            var s_Size = (int) p_Reader.Decode7Bit(out _);
+            return p_Reader.Position + s_Size;
+        }
 
-            var s_Object = (DbObject) s_Element.Value;
+        private static object ReadObject(Type p_Type, RimeReader p_Reader, long p_End)
+        {
+            var s_TypeInfo = GetTypeInfo(p_Type);
+            var s_ManagedObject = CreateObject(p_Type, s_TypeInfo, nameof(p_Type));
+            var s_Fields = s_TypeInfo.Fields;
+            Span<bool> s_Found = stackalloc bool[s_Fields.Length];
 
-            return (FromDbObject<T>(s_Object), s_Object);
+            while (p_Reader.Position < p_End)
+            {
+                var s_ElementType = DbObjectElement.ReadHeader(p_Reader, out var s_Name);
+
+                if (s_ElementType == DbObjectType.Eoo)
+                    break;
+
+                // The first element with a name counts, as in DbObject.TryGetElement.
+                var s_Index = FindField(s_Fields, s_Name);
+
+                if (s_Index == -1 || s_Found[s_Index])
+                {
+                    new DbObjectElement().DeserializeValue(p_Reader, s_ElementType, s_Name);
+                    continue;
+                }
+
+                s_Found[s_Index] = true;
+                s_Fields[s_Index].SetValue(s_ManagedObject, ReadValue(p_Reader, s_ElementType, s_Fields[s_Index].Property.PropertyType, s_Fields[s_Index].IsNullable));
+            }
+
+            p_Reader.Seek(p_End, SeekOrigin.Begin);
+
+            for (var i = 0; i < s_Fields.Length; ++i)
+            {
+                if (!s_Found[i])
+                    SetMissingField(s_Fields[i], s_ManagedObject);
+            }
+
+            return s_ManagedObject;
+        }
+
+        private static int FindField(DbFieldInfo[] p_Fields, string p_Name)
+        {
+            for (var i = 0; i < p_Fields.Length; ++i)
+            {
+                if (string.Equals(p_Fields[i].Attribute.FieldName, p_Name, StringComparison.OrdinalIgnoreCase))
+                    return i;
+            }
+
+            return -1;
+        }
+
+        private static object? ReadValue(RimeReader p_Reader, DbObjectType p_ElementType, Type p_Type, bool p_IsNullable)
+        {
+            if (p_ElementType == DbObjectType.Object && typeof(DbObjectSerializable).IsAssignableFrom(p_Type))
+                return ReadObject(p_Type, p_Reader, ReadEnd(p_Reader));
+
+            if (p_ElementType == DbObjectType.Array && p_Type.IsArray && p_Type != typeof(byte[]))
+                return ReadArray(p_Type.GetElementType()!, p_IsNullable, p_Reader, ReadEnd(p_Reader));
+
+            var s_Element = new DbObjectElement();
+            s_Element.DeserializeValue(p_Reader, p_ElementType, "");
+            return ConvertField(s_Element, p_Type, p_IsNullable);
+        }
+
+        private static Array ReadArray(Type p_ItemType, bool p_IsNullable, RimeReader p_Reader, long p_End)
+        {
+            var s_Items = new List<object?>();
+
+            while (p_Reader.Position < p_End)
+            {
+                var s_ElementType = DbObjectElement.ReadHeader(p_Reader, out _);
+
+                if (s_ElementType == DbObjectType.Eoo)
+                    break;
+
+                s_Items.Add(ReadValue(p_Reader, s_ElementType, p_ItemType, p_IsNullable));
+            }
+
+            p_Reader.Seek(p_End, SeekOrigin.Begin);
+
+            var s_Array = Array.CreateInstance(p_ItemType, s_Items.Count);
+
+            for (var i = 0; i < s_Items.Count; ++i)
+                s_Array.SetValue(s_Items[i], i);
+
+            return s_Array;
         }
 
         public static bool ToDbObjectWriter<T>(T p_Object, RimeWriter p_Writer) where T : DbObjectSerializable

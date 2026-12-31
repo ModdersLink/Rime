@@ -487,16 +487,24 @@ namespace RimeLib.Frostbite.Db
 
         public void Deserialize(RimeReader p_Reader)
         {
+            var s_Type = ReadHeader(p_Reader, out var s_FieldName);
+            DeserializeValue(p_Reader, s_Type, s_FieldName);
+        }
+
+        /// <summary>Reads an element's type and name, and leaves the reader at its value.</summary>
+        internal static DbObjectType ReadHeader(RimeReader p_Reader, out string p_FieldName)
+        {
             var s_Type = (DbObjectType) p_Reader.ReadUByte();
+            var s_IsNamed = (s_Type & DbObjectType.Mask) != DbObjectType.Eoo && (s_Type & DbObjectType.Anonymous) == 0;
+            p_FieldName = s_IsNamed ? p_Reader.ReadNullTerminatedString() : "";
 
-            // Get Type
-            Type = s_Type & DbObjectType.Mask;
+            return s_Type & DbObjectType.Mask;
+        }
 
-            // Do we have a name to parse?
-            if ((Type == DbObjectType.Eoo) || (s_Type & DbObjectType.Anonymous) != 0)
-                FieldName = "";
-            else
-                FieldName = p_Reader.ReadNullTerminatedString();
+        internal void DeserializeValue(RimeReader p_Reader, DbObjectType p_Type, string p_FieldName)
+        {
+            Type = p_Type;
+            FieldName = p_FieldName;
 
             // Parse the rest of the data.
             switch (Type)

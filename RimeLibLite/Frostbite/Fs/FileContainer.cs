@@ -92,7 +92,7 @@ namespace RimeLib.Frostbite.Fs
         
         public void Deserialize(RimeReader p_Reader)
         {
-            (var s_Container, _) = DbObjectConverter.FromDbObjectReader<Container>(p_Reader);
+            var s_Container = DbObjectConverter.FromDbObjectReader<Container>(p_Reader);
 
             if (Key == null)
                 return;

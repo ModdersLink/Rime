@@ -480,7 +480,7 @@ public class BundleManifest : IBundleContents
         if (m_Header.ChunkMetaSize > 0)
         {
             using var s_ChunkMetaReader = new LimitedRimeReader(p_Reader, m_Header.ChunkMetaSize, false);
-            var (s_ChunkMeta, _) = DbObjectConverter.FromDbObjectReader<Chunks.ChunkEntry.ChunkMetaContainer>(s_ChunkMetaReader);
+            var s_ChunkMeta = DbObjectConverter.FromDbObjectReader<Chunks.ChunkEntry.ChunkMetaContainer>(s_ChunkMetaReader);
 
             if (s_ChunkMeta.ChunkMeta.Length != m_Header.ChunkCount)
                 throw new Exception($"Bundle missing chunk meta. Expected {m_Header.ChunkCount}, found {s_ChunkMeta.ChunkMeta.Length}.");

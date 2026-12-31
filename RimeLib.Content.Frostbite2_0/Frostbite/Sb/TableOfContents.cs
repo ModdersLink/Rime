@@ -40,7 +40,7 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Sb
             }
             */
 
-            (Layout, _) = DbObjectConverter.FromDbObjectReader<T>(s_FixedReader);
+            Layout = DbObjectConverter.FromDbObjectReader<T>(s_FixedReader);
         }
 
         public TableOfContents(T p_Layout)
