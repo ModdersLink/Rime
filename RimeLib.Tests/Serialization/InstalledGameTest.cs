@@ -18,6 +18,10 @@ public class InstalledGameTest
     [InlineData("DragonAgeInquisition.exe", "DAI")]
     [InlineData("bf1.exe", "Tunguska")]
     [InlineData("other.exe", null)]
+    [InlineData("starwarsbattlefront.exe", "Whiteshark")]
+    [InlineData("GW2.Main_Win64_Retail.exe", "PVZGW2")]
+    [InlineData("MirrorsEdgeCatalyst.exe", "Pamplona")]
+    [InlineData("NFS16.exe", "Genesis")]
     public void In_KnowsAGameByItsExecutable(string p_Executable, string? p_Game)
     {
         var s_Folder = Directory.CreateTempSubdirectory("rime-game");

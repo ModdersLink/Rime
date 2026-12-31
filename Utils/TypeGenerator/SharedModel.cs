@@ -83,10 +83,19 @@ internal sealed class SharedModel
                 if (!s_Classes.TryGetValue(s_Class.Name, out var s_Merged))
                     s_Classes[s_Class.Name] = s_Merged = new MergedClass { Name = s_Class.Name };
 
-                if (s_Merged.Sources.Any(p_Source => p_Source.Game == s_Game))
-                    Report.Add("Class", $"{s_Game.Name} has classes '{s_Class.Name}' and '{s_Merged.Name}'; only the first is shared.");
+                var s_Known = s_Merged.Sources.FindIndex(p_Source => p_Source.Game == s_Game);
+
+                // Two of a game's names can differ only in case: the one with the shared name is the shared one.
+                if (s_Known >= 0)
+                {
+                    Report.Add("Class", $"{s_Game.Name} has classes '{s_Class.Name}' and '{s_Merged.Sources[s_Known].Class.Name}'; only '{s_Merged.Name}' is shared.");
+                    if (s_Class.Name == s_Merged.Name)
+                        s_Merged.Sources[s_Known] = (s_Game, s_Class);
+                }
                 else
+                {
                     s_Merged.Sources.Add((s_Game, s_Class));
+                }
             }
 
             foreach (var s_Enum in s_Game.Enums.Values.Where(p_Enum => !Naming.IsPlaceholder(p_Enum.Name)))
@@ -94,10 +103,19 @@ internal sealed class SharedModel
                 if (!s_Enums.TryGetValue(s_Enum.Name, out var s_Merged))
                     s_Enums[s_Enum.Name] = s_Merged = new MergedEnum { Name = s_Enum.Name };
 
-                if (s_Merged.Sources.Any(p_Source => p_Source.Game == s_Game))
-                    Report.Add("Enum", $"{s_Game.Name} has enums '{s_Enum.Name}' and '{s_Merged.Name}'; only the first is shared.");
+                var s_Known = s_Merged.Sources.FindIndex(p_Source => p_Source.Game == s_Game);
+
+                // Two of a game's names can differ only in case: the one with the shared name is the shared one.
+                if (s_Known >= 0)
+                {
+                    Report.Add("Enum", $"{s_Game.Name} has enums '{s_Enum.Name}' and '{s_Merged.Sources[s_Known].Enum.Name}'; only '{s_Merged.Name}' is shared.");
+                    if (s_Enum.Name == s_Merged.Name)
+                        s_Merged.Sources[s_Known] = (s_Game, s_Enum);
+                }
                 else
+                {
                     s_Merged.Sources.Add((s_Game, s_Enum));
+                }
             }
         }
 

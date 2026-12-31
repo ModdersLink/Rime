@@ -75,6 +75,7 @@ public class DatabasePartition : DatabasePartitionBase
         s_Serializer.NullValueHandling = NullValueHandling.Include;
         s_Serializer.MissingMemberHandling = MissingMemberHandling.Error;
         s_Serializer.TypeNameHandling = TypeNameHandling.None;
+        s_Serializer.DateParseHandling = DateParseHandling.None; // A text that looks like a date is still a text.
         
         var s_Partition = s_Serializer.Deserialize(p_Reader, typeof(DatabasePartition));
         
