@@ -101,4 +101,9 @@ public enum VertexUsage
     Custom,
     DestructionMaskDistance,
     DestructionMaskTexCoord,
+    TangentSpace,
+    CustomParams,
+    Delta,
+    uvDistortionParams,
+    baseTextureClamp,
 }

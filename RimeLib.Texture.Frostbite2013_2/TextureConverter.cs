@@ -1,5 +1,5 @@
 using System;
-using System.IO;
+using System.Reflection;
 using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
@@ -9,11 +9,17 @@ using RimeLib.Texture.Images;
 
 namespace RimeLib.Texture.Frostbite2013_2;
 
-public class TextureConverter : TextureConverterBase
+public class TextureConverter : TextureConverterBase, IGameInterface
 {
+    private readonly TextureCodec m_Codec = new();
+
+    public void UseGame(Assembly p_Types) => m_Codec.UseGame(p_Types);
+
+    public Assembly UsedTypes => m_Codec.UsedTypes;
+
     public override EngineType[] GetSupportedEngines()
     {
-        return new[] { EngineType.Frostbite2013_2 };
+        return new[] { EngineType.Frostbite2013_2, EngineType.Frostbite2014_1 };
     }
 
     public override GUID GetTextureChunkId(IResourceObject p_Resource) => Read(p_Resource).StreamingChunkId;
@@ -22,13 +28,10 @@ public class TextureConverter : TextureConverterBase
     {
         var s_Header = Read(p_Resource);
 
-        if (!TextureCodec.s_ToImage.TryGetValue(s_Header.Format, out var s_Format))
-            throw new InvalidDataException($"A texture of format {s_Header.Format}, which has no {nameof(TexturePixelFormat)}.");
-
         var s_Image = new TextureImage
         {
             Kind = (TextureKind)s_Header.Type,
-            Format = s_Format,
+            Format = m_Codec.GameFormats.ToImage(s_Header.Format),
             Options = (TextureOptions)s_Header.Flags,
             Width = s_Header.Width,
             Height = s_Header.Height,
@@ -40,7 +43,7 @@ public class TextureConverter : TextureConverterBase
             ChunkId = s_Header.StreamingChunkId,
         };
 
-        return new TextureHeader(s_Image, s_Header.Format.ToString(), 1);
+        return new TextureHeader(s_Image, m_Codec.GameFormats.Name(s_Header.Format), 1);
     }
 
     private static ITexture Read(IResourceObject p_Resource)

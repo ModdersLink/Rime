@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
+using RimeLib.Content.Mounting;
 using RimeLib.Content.Frostbite;
 using RimeLib.Frostbite;
 using RimeLib.Texture.Images;
@@ -19,7 +20,7 @@ namespace RimeLib.Cmd.Commands.Game
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
         {
             var s_Mounter = ((GameContext)p_Context).GetMounter();
-            var s_Codec = EngineInterfaceRegistry.Create<ITextureCodec>(s_Mounter.GetEngineType());
+            var s_Codec = s_Mounter.Create<ITextureCodec>();
             var s_Wanted = Chunks.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(p_C => Guid.Parse(p_C.Trim())).ToHashSet();
             var s_Found = 0;
             foreach (var (s_Name, s_Resource) in MountedTextures.All(s_Mounter))

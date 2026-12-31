@@ -13,6 +13,8 @@ using RimeLib.Frostbite.Core;
 using RimeLib.Modding;
 using RimeLib.Serialization;
 using RimeLib.Tests.Modding;
+using RimeLib.Texture;
+using RimeLib.Texture.Images;
 using Xunit;
 
 namespace RimeLib.Tests.Editor;
@@ -289,6 +291,16 @@ public sealed class ProjectChangesTest : IDisposable
         Assert.Equal(["Default", "Objects"], s_Reopened.File.Groups.Select(p_G => p_G.Name));
         Assert.Equal("Objects", s_Reopened.ActiveGroup);
         Assert.False(s_Reopened.File.Build.CopyOutsideChanges);
+    }
+
+    [Theory]
+    [InlineData("Warsaw", true)]
+    [InlineData("Jupiter", false)]
+    public void ASessionsCodecs_KnowTheFormatsOfItsGame(string p_Game, bool p_HasSharedExponent)
+    {
+        var s_Session = new GameSession(new GameSessionOptions(m_Root, EngineType.Frostbite2013_2), InMemoryMounter.Create([]),
+            GameTypes.In(Assembly.Load($"RimeLib.Serialization.{p_Game}")));
+        Assert.Equal(p_HasSharedExponent, s_Session.GetEngineInterface<ITextureCodec>()!.Formats.Contains(TexturePixelFormat.R9G9B9E5F));
     }
 
     /// <summary>A mounter over partitions held in memory: only what a session needs to parse them.</summary>

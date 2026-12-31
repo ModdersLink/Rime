@@ -32,7 +32,7 @@ public class MeshSetCodec : GameCode, IMeshSetCodec
 
     private Type Usage => Types.GetType(nameof(VertexElementUsage));
 
-    public override EngineType[] GetSupportedEngines() => [EngineType.Frostbite2013_2];
+    public override EngineType[] GetSupportedEngines() => [EngineType.Frostbite2013_2, EngineType.Frostbite2014_1];
 
     public int MaxLodCount => MeshSetLayout.MaxLodCount;
 
@@ -216,7 +216,7 @@ public class MeshSetCodec : GameCode, IMeshSetCodec
             VertexOffset = p_Subset.VertexOffset,
             VertexCount = p_Subset.VertexCount,
             VertexStride = p_Subset.VertexStride,
-            Primitive = EngineEnums.ToModel<MeshPrimitive>(p_Subset.PrimitiveType),
+            Primitive = EngineEnums.ToModel<MeshPrimitive>(Types.InGame(p_Subset.PrimitiveType)),
             BonesPerVertex = p_Subset.BonesPerVertex,
             BoneCount = p_Subset.BoneCount,
             BoneIndices = p_Subset.BoneIndices.BaseAddress != 0 ? p_Subset.BoneIndices.Get : null,
@@ -244,7 +244,7 @@ public class MeshSetCodec : GameCode, IMeshSetCodec
             VertexOffset = p_Subset.VertexOffset,
             VertexCount = p_Subset.VertexCount,
             VertexStride = p_Subset.VertexStride,
-            PrimitiveType = EngineEnums.ToEngine<PrimitiveType>(p_Subset.Primitive),
+            PrimitiveType = EngineEnums.ToEngine<PrimitiveType>(Types.GetType(nameof(PrimitiveType)), p_Subset.Primitive),
             BonesPerVertex = p_Subset.BonesPerVertex,
             BoneCount = p_Subset.BoneCount,
             BoneIndices = p_Subset.BoneIndices == null

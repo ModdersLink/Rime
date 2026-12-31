@@ -92,7 +92,7 @@ public static class MeshExporter
 
     private static void AddSkinnedSubset(MeshBuilder<VertexPositionNormal, VertexTexture1, VertexJoints4> p_Builder, SkinnedMesh p_Mesh, MeshSubsetData p_Subset)
     {
-        if (p_Subset.Primitive != MeshPrimitive.TriangleList)
+        if (p_Subset.Primitive is not (MeshPrimitive.TriangleList or MeshPrimitive.TrianglePatch))
             throw new NotSupportedException($"exporting {p_Subset.Primitive} subsets");
 
         if (p_Subset.BoneIndices is not { } s_Bones || p_Subset.BoneWeights is not { } s_Weights)
@@ -130,7 +130,7 @@ public static class MeshExporter
 
         foreach (var s_Subset in p_Lod.Subsets.Where(p_Subset => !p_Subset.IsDepthOnly))
         {
-            if (s_Subset.Primitive != MeshPrimitive.TriangleList)
+            if (s_Subset.Primitive is not (MeshPrimitive.TriangleList or MeshPrimitive.TrianglePatch))
                 throw new NotSupportedException($"exporting {s_Subset.Primitive} subsets");
 
             if (s_Subset.BoneIndices is not { } s_Numbers)
@@ -169,7 +169,7 @@ public static class MeshExporter
     /// </summary>
     private static MeshBuilder<VertexPosition, VertexTexture1> Subset(string p_Name, MeshSubsetData p_Subset)
     {
-        if (p_Subset.Primitive != MeshPrimitive.TriangleList)
+        if (p_Subset.Primitive is not (MeshPrimitive.TriangleList or MeshPrimitive.TrianglePatch))
             throw new NotSupportedException($"exporting {p_Subset.Primitive} subsets");
 
         var s_Color = new Vector4(Random.Shared.NextSingle(), Random.Shared.NextSingle(), Random.Shared.NextSingle(), 1.0f);

@@ -14,8 +14,12 @@ public sealed class GeneratedTypeResolver : IContainerTypeResolver
 {
     private readonly FrozenDictionary<string, Type> m_Types;
 
+    /// <summary>The assembly with the game's types.</summary>
+    public Assembly Game { get; }
+
     public GeneratedTypeResolver(Assembly p_Assembly)
     {
+        Game = p_Assembly;
         m_Types = p_Assembly.GetExportedTypes()
             .Where(p_Type => p_Type.IsEnum || p_Type.GetCustomAttribute<ContainerTypeAttribute>() != null)
             .ToDictionary(p_Type => p_Type.Name, StringComparer.Ordinal)

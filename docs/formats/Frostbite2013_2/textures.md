@@ -47,6 +47,17 @@ Frostbite 2.0 stores a version at offset zero and a wider flags field.
 Both layouts place the chunk identifier at 28, so a correct chunk lookup
 alone cannot confirm that you read the dimensions correctly.
 
+Need for Speed Rivals still has the Frostbite 2.0 layout: version 10 at
+offset 0, type and format at 4 and 8, 32-bit flags at 12, the dimensions
+from 16 and an unused zero word at 24. It has no compressed mip offsets.
+Its rows are tightly packed like those of the other 2013.2 games.
+
+Dragon Age: Inquisition, on Frostbite 2014.1, has the 2013.2 header.
+
+The format codes differ between the games. Take them from the
+`TextureFormat` enum of the game's own type information. The codes
+below are those of Battlefield 4.
+
 ## Determine the image layout
 
 Type codes 0 through 6 select a 2D image, cube, volume, 2D array, 1D

@@ -78,6 +78,51 @@ namespace RimeLib.Tests.Texture
             Assert.Throws<System.IO.InvalidDataException>(() => { s_Codec.Decode("a/texture", s_Header[..^1], []); });
         }
 
+        /// <summary>Games of one engine number the formats differently, as each adds its own between the others.</summary>
+        [Theory]
+        [InlineData("Warsaw", TexturePixelFormat.R9G9B9E5F, 42)]
+        [InlineData("DAI", TexturePixelFormat.R9G9B9E5F, 54)]
+        [InlineData("DAI", TexturePixelFormat.D24S8, 28)]
+        [InlineData("Warsaw", TexturePixelFormat.Gr16, 24)]
+        [InlineData("Jupiter", TexturePixelFormat.Gr16, 25, 8)]
+        public void AFormatHasTheGamesNumber(string p_Game, TexturePixelFormat p_Format, int p_Number, int p_At = 12)
+        {
+            var s_Codec = new RimeLib.Texture.Frostbite2013_2.TextureCodec();
+            s_Codec.UseGame(System.Reflection.Assembly.Load($"RimeLib.Serialization.{p_Game}"));
+            var s_Header = s_Codec.Encode(Image(p_Format, 64, 64, 3), "a/texture").Header;
+            Assert.Equal(p_Number, System.BitConverter.ToInt32(s_Header, p_At));
+            Assert.Equal(p_Format, s_Codec.Decode("a/texture", s_Header, []).Format);
+        }
+
+        /// <summary>A name spelled in another way would leave its format out.</summary>
+        [Theory]
+        [InlineData("Warsaw")]
+        [InlineData("Havana")]
+        [InlineData("PVZGW1")]
+        [InlineData("DAI")]
+        public void AGameNamesEveryFormat(string p_Game)
+        {
+            var s_Codec = new RimeLib.Texture.Frostbite2013_2.TextureCodec();
+            s_Codec.UseGame(System.Reflection.Assembly.Load($"RimeLib.Serialization.{p_Game}"));
+            Assert.Empty(System.Enum.GetValues<TexturePixelFormat>().Except(s_Codec.Formats));
+        }
+
+        /// <summary>Need for Speed Rivals has all but one, and Frostbite 2's header, which starts with its version.</summary>
+        [Fact]
+        public void RivalsHasTheOlderHeader()
+        {
+            var s_Codec = new RimeLib.Texture.Frostbite2013_2.TextureCodec();
+            s_Codec.UseGame(System.Reflection.Assembly.Load("RimeLib.Serialization.Jupiter"));
+            Assert.Equal([TexturePixelFormat.R9G9B9E5F], System.Enum.GetValues<TexturePixelFormat>().Except(s_Codec.Formats));
+
+            var s_Header = s_Codec.Encode(Image(TexturePixelFormat.Dxt1, 512, 256, 3), "a/texture").Header;
+            Assert.Equal(128, s_Header.Length);
+            Assert.Equal((10, 512, 256), (System.BitConverter.ToInt32(s_Header, 0), System.BitConverter.ToInt16(s_Header, 16), System.BitConverter.ToInt16(s_Header, 18)));
+            // A header says itself which it is, whichever game is asked.
+            var s_Other = new RimeLib.Texture.Frostbite2013_2.TextureCodec();
+            Assert.Equal(s_Header, s_Other.Encode(s_Other.Decode("a/texture", s_Header, []), "a/texture", s_Header).Header);
+        }
+
         [Fact]
         public void AlignedDataIsNotCopied()
         {

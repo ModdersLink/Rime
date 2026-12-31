@@ -25,7 +25,7 @@ namespace RimeLib.Cmd.Commands.Game
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
         {
             var s_Mounter = ((GameContext)p_Context).GetMounter();
-            var s_Codec = EngineInterfaceRegistry.Create<ITextureCodec>(s_Mounter.GetEngineType());
+            var s_Codec = s_Mounter.Create<ITextureCodec>();
 
             var s_Tallies = new SortedDictionary<TexturePixelFormat, Tally>();
             var s_Failures = new Dictionary<string, List<string>>(StringComparer.Ordinal);

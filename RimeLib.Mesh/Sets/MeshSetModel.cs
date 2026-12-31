@@ -21,6 +21,8 @@ public enum MeshPrimitive
     TriangleStrip,
     QuadList,
     RectList,
+    /// <summary>Triangles the graphics card divides further, with the corners of a list.</summary>
+    TrianglePatch,
 }
 
 public enum VertexClassification

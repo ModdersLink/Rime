@@ -77,7 +77,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 return false;
             }
 
-            var s_Codec = EngineInterfaceRegistry.Create<ITextureCodec>(s_Sb.EngineType);
+            var s_Codec = s_Game.Create<ITextureCodec>();
             var s_Folder = Name![..(Name!.LastIndexOf('/') + 1)];
             var s_Textures = ReadAtlasTextures(s_Sb, s_Source, p_Writer);
             var s_Base = Atlas(s_Bundle, s_Game, s_Codec, s_Converter, s_Rules, s_Template.BaseAtlas, s_Folder, s_Textures, p_Writer);

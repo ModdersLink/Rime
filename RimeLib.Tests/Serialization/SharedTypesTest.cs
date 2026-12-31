@@ -18,6 +18,7 @@ public class SharedTypesTest
         { "Venice", EngineType.Frostbite2_0 },
         { "Warsaw", EngineType.Frostbite2013_2 },
         { "Havana", EngineType.Frostbite2013_2 },
+        { "DAI", EngineType.Frostbite2014_1 },
     };
 
     /// <summary>With the games whose resources the engine code does not read.</summary>

@@ -5,7 +5,8 @@ namespace RimeLib.Texture.Frostbite2013_2.Frostbite;
 public interface ITexture
 {
 	public TextureType Type { get;  }
-	public TextureFormat Format { get; }
+	/// <summary>A number of the game's own TextureFormat.</summary>
+	public uint Format { get; }
 	public TextureFlags Flags { get;  }
 	public short Width { get;  }
 	public short Height { get; }

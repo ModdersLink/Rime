@@ -437,7 +437,7 @@ namespace RimeLib.Cmd.Contexts
         internal void AddTexture(string p_Name, TextureImage p_Image, string? p_Group)
         {
             var s_SbContext = (SbBuildingContext)Parent!;
-            var s_Codec = EngineInterfaceRegistry.Create<ITextureCodec>(s_SbContext.EngineType);
+            var s_Codec = s_SbContext.Create<ITextureCodec>();
 
             p_Image.Group = p_Group ?? "Default";
             if (p_Group == null && s_SbContext.Target?.Game is { } s_Game && s_Game.TryGetResource(p_Name, out var s_Original))

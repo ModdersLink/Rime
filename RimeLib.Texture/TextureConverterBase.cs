@@ -32,6 +32,7 @@ public abstract class TextureConverterBase : ITextureConverter
     private static readonly Dictionary<TexturePixelFormat, DDSPixelFormat> s_DDSFormatMap = new()
     {
         { TexturePixelFormat.Dxt1, new DDSPixelFormat("DXT1") },
+        { TexturePixelFormat.Dxt1A, new DDSPixelFormat("DXT1") },
         { TexturePixelFormat.Dxt3, new DDSPixelFormat("DXT3") },
         { TexturePixelFormat.Dxt5, new DDSPixelFormat("DXT5") },
         { TexturePixelFormat.Dxt5A, new DDSPixelFormat("DX10") },
@@ -53,6 +54,7 @@ public abstract class TextureConverterBase : ITextureConverter
 
         { TexturePixelFormat.R16F, new DDSPixelFormat("DX10") },
         { TexturePixelFormat.Abgr16F, new DDSPixelFormat("DX10") },
+        { TexturePixelFormat.R9G9B9E5F, new DDSPixelFormat("DX10") },
     };
 
     public abstract EngineType[] GetSupportedEngines();
@@ -331,6 +333,7 @@ public abstract class TextureConverterBase : ITextureConverter
             TexturePixelFormat.Abgr32 => Format.R32G32B32A32_UInt,
             TexturePixelFormat.Gr32F => Format.R32G32_Float,
             TexturePixelFormat.A2R10G10B10 => Format.R10G10B10A2_UNorm,
+            TexturePixelFormat.R9G9B9E5F => Format.R9G9B9E5_Sharedexp,
             _ => Format.Unknown
         };
     }

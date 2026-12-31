@@ -725,8 +725,8 @@ namespace RimeLib.Cmd
             private IHavokMaterials Materials => m_Materials ??= EngineInterfaceRegistry.Create<IHavokMaterials>(m_Target);
             private IMeshSetCodec MeshFrom => m_MeshFrom ??= m_Closure.m_Mounter.Create<IMeshSetCodec>();
             private IMeshSetCodec MeshTo => m_MeshTo ??= m_Closure.m_Sb.Create<IMeshSetCodec>();
-            private ITextureCodec TextureFrom => m_TextureFrom ??= EngineInterfaceRegistry.Create<ITextureCodec>(m_Source);
-            private ITextureCodec TextureTo => m_TextureTo ??= EngineInterfaceRegistry.Create<ITextureCodec>(m_Target);
+            private ITextureCodec TextureFrom => m_TextureFrom ??= m_Closure.m_Mounter.Create<ITextureCodec>();
+            private ITextureCodec TextureTo => m_TextureTo ??= m_Closure.m_Sb.Create<ITextureCodec>();
             private IChunkMetaWriter ChunkMeta => m_ChunkMeta ??= EngineInterfaceRegistry.Create<IChunkMetaWriter>(m_Target);
             private IAnimationBankImporter AnimationFrom => m_AnimationFrom ??= EngineInterfaceRegistry.Create<IAnimationBankImporter>(m_Source);
             private IImportedAnimationBankWriter AnimationTo => m_AnimationTo ??= EngineInterfaceRegistry.Create<IImportedAnimationBankWriter>(m_Target);
@@ -1618,7 +1618,7 @@ namespace RimeLib.Cmd
                 return null;
             }
 
-            var s_Image = EngineInterfaceRegistry.Create<ITextureCodec>(m_Mounter.GetEngineType())
+            var s_Image = m_Mounter.Create<ITextureCodec>()
                 .Decode(s_Reflection.Texture, s_Resource.FirstVariant.ReadAll(), []);
             p_Log.WriteLine($"REFLECTION {s_Reflection.Texture}: {s_Image.Kind}, {s_Image.MipCount} mip(s), scale {s_Reflection.Scale}, ambient {s_Reflection.Ambient}, named by {s_Found.Count} sky(s)");
             return (new SceneReflection(Moved(s_Reflection.Texture).ToLowerInvariant(), s_Image.MipCount, s_Reflection.Scale, s_Reflection.Ambient), s_Reflection.Texture);

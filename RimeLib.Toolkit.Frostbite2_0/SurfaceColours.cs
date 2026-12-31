@@ -171,7 +171,7 @@ public class SurfaceColours(IEngineMounter p_Mounter)
                 return s_Texture;
 
             s_Texture = p_Mounter.TryGetResource(p_Name, out var s_Resource) && s_Resource.FirstVariant.GetResourceType() == RimeLib.Content.Frostbite.ResourceType.DxTexture
-                ? EngineInterfaceRegistry.Create<ITextureConverter>(p_Mounter.GetEngineType()).GetStoredTexture(s_Resource.FirstVariant, p_Mounter)
+                ? p_Mounter.Create<ITextureConverter>().GetStoredTexture(s_Resource.FirstVariant, p_Mounter)
                 : null;
             m_Textures.Add(p_Name, s_Texture);
             return s_Texture;

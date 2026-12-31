@@ -158,6 +158,7 @@ public static class MeshPreview
         switch (p_Subset.Primitive)
         {
             case MeshPrimitive.TriangleList:
+            case MeshPrimitive.TrianglePatch:
                 for (var i = 0; i + 2 < s_Indices.Length; i += 3)
                     Add(s_Indices[i], s_Indices[i + 1], s_Indices[i + 2]);
                 break;
