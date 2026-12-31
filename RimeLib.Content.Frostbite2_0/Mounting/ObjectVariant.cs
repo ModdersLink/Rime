@@ -6,7 +6,11 @@ using RimeLib.IO;
 
 namespace RimeLib.Content.Frostbite2_0.Mounting
 {
-    // internal interface IReadableObjectWithHash : IReadableObject, IObjectWithHash {}
+    /// <summary>
+    /// A mounted object whose blocks are not packed as Frostbite 2 packs them. Frostbite 2 content can only hold it
+    /// unpacked and packed again.
+    /// </summary>
+    internal interface IPackedOtherwise {}
 
     internal class ObjectVariant : IObjectVariant
     {

@@ -4,7 +4,7 @@ using System.IO;
 using System.Linq;
 using RimeLib.Content.Building;
 using RimeLib.Content.Frostbite2013_2.Frostbite.Bundles;
-using RimeLib.Content.Frostbite2013_2.Frostbite.Chunks;
+using RimeLib.Content.Frostbite2_0.Frostbite.Chunks;
 using RimeLib.Content.Frostbite2013_2.Mounting;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
@@ -12,6 +12,7 @@ using RimeLib.Frostbite.Core;
 using RimeLib.Frostbite.Codec;
 using RimeLib.Frostbite.Db;
 using RimeLib.IO;
+using ObjectVariant = RimeLib.Content.Frostbite2_0.Mounting.ObjectVariant;
 
 namespace RimeLib.Content.Frostbite2013_2.Building;
 

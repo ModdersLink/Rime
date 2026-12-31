@@ -3,9 +3,10 @@ using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using RimeLib.Content.Frostbite;
 using RimeLib.Content.Frostbite2013_2.Frostbite.Bundles;
-using RimeLib.Content.Frostbite2013_2.Frostbite.Cas;
-using RimeLib.Content.Frostbite2013_2.Frostbite.Chunks;
-using RimeLib.Content.Frostbite2013_2.Frostbite.Sb;
+using RimeLib.Content.Frostbite2_0.Frostbite.Cas;
+using RimeLib.Content.Frostbite2_0.Frostbite.Chunks;
+using RimeLib.Content.Frostbite2_0.Frostbite.Sb;
+using RimeLib.Content.Frostbite2_0.Mounting;
 using RimeLib.Content.Frostbite2013_2.IO;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
@@ -14,7 +15,9 @@ using RimeLib.Frostbite.Db;
 using RimeLib.IO;
 using RimeLib.IO.Conversion;
 using RimeLib.Serialization.Frostbite2_0.Ebx;
-using PackageManifest = RimeLib.Content.Frostbite2013_2.Frostbite.PackageManifest;
+using CasChunkEntry = RimeLib.Content.Frostbite2013_2.Frostbite.Chunks.CasChunkEntry;
+using PackageManifest = RimeLib.Content.Frostbite2_0.Frostbite.PackageManifest;
+using SbChunkEntry = RimeLib.Content.Frostbite2013_2.Frostbite.Chunks.SbChunkEntry;
 
 namespace RimeLib.Content.Frostbite2013_2.Mounting;
 

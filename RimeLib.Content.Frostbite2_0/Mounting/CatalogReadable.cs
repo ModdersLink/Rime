@@ -20,14 +20,20 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
 
         private bool InCatalog => m_Catalog.ContainsEntry(m_Hash) || m_Catalog.AuthoritativeCatalog?.ContainsEntry(m_Hash) == true;
 
-        public RimeReader GetReader()
+        /// <summary>The sha1 the bundle names the payload by: the same payload, the same hash.</summary>
+        internal Sha1 PayloadHash => m_Hash;
+
+        /// <summary>The payload unpacked, of what is stored in compressed blocks.</summary>
+        protected virtual RimeReader Unpack(RimeReader p_Stored) => new ZlibRimeReader(p_Stored);
+
+        public virtual RimeReader GetReader()
         {
             var s_Reader = m_Catalog.ReadEntry(m_Hash);
 
             // If we're compressed, wrap in a Zlib reader.
             if (m_Compressed)
             {
-                s_Reader = new ZlibRimeReader(s_Reader);
+                s_Reader = Unpack(s_Reader);
 
                 // Wrap this inside a limited reader as well.
                 s_Reader = new LimitedRimeReader(s_Reader, s_Reader.Length);;

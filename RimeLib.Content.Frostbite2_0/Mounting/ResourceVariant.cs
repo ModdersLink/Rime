@@ -19,6 +19,12 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
             m_Meta = p_Meta;
         }
 
+        public ResourceVariant(IReadableObjectWithHash p_Readable, ResourceType p_Type, byte[]? p_Meta, ulong p_ResId, string p_ContainedSuperbundle, string? p_ContainedBundle) :
+            this(p_Readable, p_Type, p_Meta, p_ContainedSuperbundle, p_ContainedBundle)
+        {
+            m_Id = new ResourceRef(p_ResId);
+        }
+
         public ResourceType GetResourceType()
         {
             return m_Type;

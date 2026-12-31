@@ -1,7 +1,7 @@
 using RimeLib.Content.Frostbite;
 using RimeLib.Content.Frostbite.Bundles;
-using RimeLib.Content.Frostbite2013_2.Frostbite.Chunks;
-using RimeLib.Content.Frostbite2013_2.Frostbite.Sb;
+using RimeLib.Content.Frostbite2_0.Frostbite.Chunks;
+using RimeLib.Content.Frostbite2_0.Frostbite.Sb;
 using RimeLib.Content.Frostbite2013_2.IO;
 using RimeLib.Content.Frostbite2013_2.Mounting;
 using RimeLib.Frostbite.Codec;
@@ -10,6 +10,7 @@ using RimeLib.Frostbite.Db;
 using RimeLib.IO;
 using RimeLib.IO.Conversion;
 using IBundleContents = RimeLib.Content.Mounting.IBundleContents;
+using IReadableObjectWithHash = RimeLib.Content.Mounting.IReadableObjectWithHash;
 using Shared = RimeLib.Content.Mounting.Shared;
 
 namespace RimeLib.Content.Frostbite2013_2.Frostbite.Bundles;
@@ -595,7 +596,7 @@ public class BundleManifest : IBundleContents
     private List<byte[]> m_ResourceMeta = new ();
     private readonly List<ResourceRef> m_ResourceIds = new ();
     private List<ChunkEntry> m_Chunks = new ();
-    private readonly Chunks.ChunkEntry.ChunkMetaEntry[] m_ChunkMeta = new Chunks.ChunkEntry.ChunkMetaEntry[0];
+    private readonly Frostbite2_0.Frostbite.Chunks.ChunkEntry.ChunkMetaEntry[] m_ChunkMeta = new Frostbite2_0.Frostbite.Chunks.ChunkEntry.ChunkMetaEntry[0];
     private readonly byte[] m_TextBlock;
     private readonly long m_StartPosition;
 
@@ -621,7 +622,7 @@ public class BundleManifest : IBundleContents
 
     /// <summary>The bundle's chunk meta table as stored: entries keyed by asset name hash, in no relation to the
     /// order of the chunks.</summary>
-    public IReadOnlyList<Chunks.ChunkEntry.ChunkMetaEntry> ChunkMetaEntries => m_ChunkMeta;
+    public IReadOnlyList<Frostbite2_0.Frostbite.Chunks.ChunkEntry.ChunkMetaEntry> ChunkMetaEntries => m_ChunkMeta;
 
     public BundleManifest(RimeReader p_Reader, SuperbundleEntry p_Superbundle, BundleInfo p_Bundle, bool p_InUpdate, BundleInfo? p_PatchBundle = null)
     {
@@ -676,7 +677,7 @@ public class BundleManifest : IBundleContents
         if (m_Header.ChunkMetaSize > 0)
         {
             using var s_ChunkMetaReader = new LimitedRimeReader(p_Reader, m_Header.ChunkMetaSize, false);
-            var (s_ChunkMeta, _) = DbObjectConverter.FromDbObjectReader<Chunks.ChunkEntry.ChunkMetaContainer>(s_ChunkMetaReader);
+            var (s_ChunkMeta, _) = DbObjectConverter.FromDbObjectReader<Frostbite2_0.Frostbite.Chunks.ChunkEntry.ChunkMetaContainer>(s_ChunkMetaReader);
 
             if (s_ChunkMeta.ChunkMeta.Length != m_Header.ChunkCount)
                 throw new Exception($"Bundle missing chunk meta. Expected {m_Header.ChunkCount}, found {s_ChunkMeta.ChunkMeta.Length}.");

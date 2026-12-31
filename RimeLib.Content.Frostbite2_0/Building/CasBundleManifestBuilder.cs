@@ -189,8 +189,8 @@ namespace RimeLib.Content.Frostbite2_0.Building
         // wrapped inside an ObjectVariant, or may itself be a file/memory-backed reader.
         IReadableObject ResolveReadable(IReadableObject p_Object)
         {
-            if (p_Object is ObjectVariant s_Variant) return s_Variant.GetReadable();
-            return p_Object; // FileReader, ChunkFileReader, ResourceFileReader, MemoryObject, etc.
+            if (p_Object is ObjectVariant s_Variant && s_Variant.GetReadable() is not IPackedOtherwise) return s_Variant.GetReadable();
+            return p_Object; // FileReader, ChunkFileReader, ResourceFileReader, MemoryObject, content of a later engine etc.
         }
 
         public DbObject GetDbObject()
