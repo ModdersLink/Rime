@@ -29,13 +29,13 @@ namespace RimeLib.Cmd
         private static readonly HashSet<string> s_Unused = ["ReferencedData", "Policy"];
 
         private readonly IEngineMounter m_Mounter;
-        private readonly ConversionRules m_Rules;
+        private readonly IReadOnlyDictionary<(GUID Partition, GUID Instance), (GUID Partition, GUID Instance)> m_Equivalents;
         private readonly Dictionary<GUID, byte[]> m_Data = new();
 
-        public SoundClosure(IEngineMounter p_Mounter, ConversionRules p_Rules)
+        public SoundClosure(IEngineMounter p_Mounter, IReadOnlyDictionary<(GUID Partition, GUID Instance), (GUID Partition, GUID Instance)> p_Equivalents)
         {
             m_Mounter = p_Mounter;
-            m_Rules = p_Rules;
+            m_Equivalents = p_Equivalents;
         }
 
         /// <summary>
@@ -180,6 +180,6 @@ namespace RimeLib.Cmd
             .Where(p_R => !p_R.IsNull() && p_R.PartitionGuid != p_Sound.PartitionGuid);
 
         private bool Equivalent(CtrRefBase p_Ref) =>
-            m_Rules.EquivalentReferences.ContainsKey((p_Ref.PartitionGuid, PartitionConversion.InstanceGuid(p_Ref.PartitionGuid, p_Ref.InstanceId)));
+            m_Equivalents.ContainsKey((p_Ref.PartitionGuid, PartitionConversion.InstanceGuid(p_Ref.PartitionGuid, p_Ref.InstanceId)));
     }
 }

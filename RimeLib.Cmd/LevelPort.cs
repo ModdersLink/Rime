@@ -32,6 +32,9 @@ namespace RimeLib.Cmd
         public int SourceGame { get; set; } = 1;
         public int TargetGame { get; set; } = 2;
 
+        /// <summary>The engine of the game the superbundle is for.</summary>
+        public EngineType TargetEngine { get; set; } = EngineType.Frostbite2_0;
+
         /// <summary>The flags to raise by metres (build_game_mode).</summary>
         public string? Raise { get; set; }
 
@@ -170,7 +173,7 @@ namespace RimeLib.Cmd
             ReferenceExistingPartitionCommand Own(string p_Partition) => new() { Name = p_Partition, Id = TargetGame };
             SetReferenceCommand Refers(string p_Field, string p_To, string? p_Instance = null) => new() { Partition = s_Level, Field = p_Field, Target = p_To, Id = TargetGame, Instance = p_Instance };
 
-            yield return new BuildSbCommand { Name = s_Main, Engine = EngineType.Frostbite2_0, OutputPath = new DirectoryInfo(p_Output) };
+            yield return new BuildSbCommand { Name = s_Main, Engine = TargetEngine, OutputPath = new DirectoryInfo(p_Output), Target = TargetGame };
             yield return new TranslateShadersCommand();
             yield return new SetLiveRadiosityCommand();
             if (Skip.Count > 0)
@@ -185,7 +188,6 @@ namespace RimeLib.Cmd
                 yield return Own(s_Root);
             yield return new ReferenceConvertedPartitionCommand
                 { Name = List(Roots.Prepend(Source + "/meshvariationdb_win32").Prepend(Source)), Id = SourceGame, MoveNames = s_Moves, Top = Top };
-            yield return new BuildMaterialGridCommand { Partition = Target + "/MaterialGrid_Win32/Grid", Materials = "all", Id = TargetGame, Level = s_Level, Carry = true };
             foreach (var (s_Name, s_Mode) in Modes.Select(p_M => (p_M.Name, p_M)).Concat(Bundles.Where(p_B => p_B.Mode != null).Select(p_B => (p_B.Name, p_B.Mode!))))
                 yield return new AddSubWorldCommand
                 {
@@ -283,6 +285,8 @@ namespace RimeLib.Cmd
 
             // The main bundle again, for what depends on all the others.
             yield return new BuildBundleCommand { Bundle = s_Main, OwnVariations = true };
+            // The grid holds the damage properties of what is converted, all of which has to be by now.
+            yield return new BuildMaterialGridCommand { Partition = Target + "/MaterialGrid_Win32/Grid", Materials = "all", Id = TargetGame, Level = s_Level, Carry = true };
             yield return new AddVariationEntriesCommand { Partition = s_Variations, Source = "*", Id = TargetGame };
             yield return new BuildEmitterSystemCommand { Name = Target + "/EmitterSystem_Win32", Template = Template + "/emittersystem_win32", TemplateId = TargetGame, SourceId = SourceGame };
             yield return Refers("EmitterSystemAsset", s_Level + "/emittersystem_win32");

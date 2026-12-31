@@ -46,9 +46,15 @@ public static class MountedGame
     /// <summary>An interface of the mounted game's engine, with the game's types where it uses them.</summary>
     public static T Create<T>(this IEngineMounter p_Mounter) where T : IEngineInterface
     {
-        var s_New = EngineInterfaceRegistry.Create<T>(p_Mounter.GetEngineType());
-        if (s_New is IGameInterface s_Interface && p_Mounter.GetGameTypes() is { } s_Game)
-            s_Interface.UseGame(s_Game);
+        return For<T>(p_Mounter.GetEngineType(), p_Mounter.GetGameTypes());
+    }
+
+    /// <summary>An interface of an engine, with a game's types where it uses them, or its default game's.</summary>
+    public static T For<T>(EngineType p_Engine, Assembly? p_Types) where T : IEngineInterface
+    {
+        var s_New = EngineInterfaceRegistry.Create<T>(p_Engine);
+        if (s_New is IGameInterface s_Interface && p_Types != null)
+            s_Interface.UseGame(p_Types);
         return s_New;
     }
 }

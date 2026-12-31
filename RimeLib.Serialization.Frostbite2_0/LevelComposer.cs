@@ -18,11 +18,20 @@ namespace RimeLib.Serialization.Frostbite2_0;
 /// Frostbite 2 levels: a level is a PrefabBlueprint whose SubWorldReferenceObjectData include its
 /// sub-worlds, and a game mode is a SubWorldData whose setups are linked to the map's objects.
 /// </summary>
-public partial class LevelComposer : ILevelComposer
+public partial class LevelComposer : GameCode, ILevelComposer
 {
-    private static readonly IContainerTypeResolver s_Types = GameTypes.Default(EngineType.Frostbite2_0);
+    public override EngineType[] GetSupportedEngines() => new[] { EngineType.Frostbite2_0 };
 
-    public EngineType[] GetSupportedEngines() => new[] { EngineType.Frostbite2_0 };
+    /// <summary>What the partitions of the game are built with.</summary>
+    private EbxTypeLibrary Library
+    {
+        get
+        {
+            var s_New = new EbxTypeLibrary();
+            s_New.UseGame(UsedTypes);
+            return s_New;
+        }
+    }
 
     private static int EventOf(object p_Connection, string p_End) => (int)Field(Field(p_Connection, p_End)!, "Id")!;
 
@@ -85,19 +94,19 @@ public partial class LevelComposer : ILevelComposer
         s_Reference.IndexInBlueprint = (ushort)s_World.Objects.Count;
         s_World.Objects.Add(Local<IGameObjectData>(s_Reference));
         var s_Senders = p_Level.Instances.ToLookup(p_I => PartitionConversion.InstanceGuid(p_Level.PartitionGuid, p_I.InstanceId));
-        var s_Sent = p_Events.SelectMany(p_E => s_Senders[p_E.Source].Take(1).Select(p_S => s_Types.CreateEmpty<IEventConnection>(p_New =>
+        var s_Sent = p_Events.SelectMany(p_E => s_Senders[p_E.Source].Take(1).Select(p_S => Types.CreateEmpty<IEventConnection>(p_New =>
         {
             p_New.Source = Local<IDataContainer>(p_S);
             p_New.Target = Local<IDataContainer>(s_Reference);
-            p_New.SourceEvent = s_Types.CreateEmpty<IEventSpec>(p_EventSpec => p_EventSpec.Id = p_E.Event);
-            p_New.TargetEvent = s_Types.CreateEmpty<IEventSpec>(p_EventSpec => p_EventSpec.Id = p_E.Into);
+            p_New.SourceEvent = Types.CreateEmpty<IEventSpec>(p_EventSpec => p_EventSpec.Id = p_E.Event);
+            p_New.TargetEvent = Types.CreateEmpty<IEventSpec>(p_EventSpec => p_EventSpec.Id = p_E.Into);
             p_New.TargetType = EventConnectionTargetType.EventConnectionTargetType_Server;
         }))).ToList();
         s_World.EventConnections.AddRange(s_Sent);
         if (s_Sent.Count > 0 && s_Reference.IsEventConnectionTarget == (sbyte)Realm.Realm_None)
             s_Reference.IsEventConnectionTarget = (sbyte)Realm.Realm_Server;
 
-        var s_Built = new EbxTypeLibrary().CreatePartition(p_Level.Name, p_Level.PartitionGuid,
+        var s_Built = Library.CreatePartition(p_Level.Name, p_Level.PartitionGuid,
             PartitionConversion.InstanceGuid(p_Level.PartitionGuid, p_Level.PrimaryInstance.InstanceId),
             p_Level.Instances.Append((DataContainerBase)s_Reference).Append((DataContainerBase)s_Inclusion).Concat(s_Settings.Cast<DataContainerBase>()).ToList());
 
@@ -221,7 +230,7 @@ public partial class LevelComposer : ILevelComposer
     /// mode's interface, a transform moved from the frame of the object the source feeds it to
     /// into that of the setup the template feeds it to.
     /// </summary>
-    private static DatabasePartitionBase Build(string p_Name, IEngineMounter p_TemplateGame, DatabasePartitionBase p_TemplatePartition, ISubWorldData p_Template,
+    private DatabasePartitionBase Build(string p_Name, IEngineMounter p_TemplateGame, DatabasePartitionBase p_TemplatePartition, ISubWorldData p_Template,
         Dictionary<int, List<CtrRefBase>> p_SourceLinks, Dictionary<int, string> p_ModeValues, Dictionary<int, ILinearTransform> p_ModeFrames, IReadOnlyList<DatabasePartitionBase> p_Parts,
         IReadOnlyDictionary<int, int> p_Fields, TextWriter p_Writer)
     {
@@ -314,7 +323,7 @@ public partial class LevelComposer : ILevelComposer
     /// <summary>A mode's sub-world of setups and links, with the template's connections among those setups.</summary>
     /// <param name="p_Descriptor">The template's interface, already under its new id.</param>
     /// <param name="p_Setups">By the template's reference to each.</param>
-    private static DatabasePartitionBase Assemble(string p_Name, IEngineMounter p_TemplateGame, DatabasePartitionBase p_TemplatePartition, ISubWorldData p_Template,
+    private DatabasePartitionBase Assemble(string p_Name, IEngineMounter p_TemplateGame, DatabasePartitionBase p_TemplatePartition, ISubWorldData p_Template,
         IInterfaceDescriptorData p_Descriptor, Dictionary<string, IReferenceObjectData> p_Setups, List<ILinkConnection> p_Links, List<DataContainerBase> p_Linked, IReadOnlyList<DatabasePartitionBase> p_Parts)
     {
         var s_PartitionGuid = PartitionConversion.Derived(p_TemplatePartition.PartitionGuid, p_Name);
@@ -332,7 +341,7 @@ public partial class LevelComposer : ILevelComposer
             .Where(p_C => p_C.Source != null && p_C.Target != null)
             .Select(p_C =>
             {
-                var s_Connection = s_Types.CreateEmpty<IPropertyConnection>();
+                var s_Connection = Types.CreateEmpty<IPropertyConnection>();
                 s_Connection.Source = p_C.Source!;
                 s_Connection.Target = p_C.Target!;
                 s_Connection.SourceFieldId = p_C.SourceFieldId;
@@ -407,7 +416,7 @@ public partial class LevelComposer : ILevelComposer
     /// the source's, the first flag of the first and so on, and one too many goes. The rest of the template's setups (tickets,
     /// teams, voices) stay as they are.
     /// </summary>
-    private static DatabasePartitionBase BuildPlaced(string p_Name, IEngineMounter p_TemplateGame, DatabasePartitionBase p_TemplatePartition, ISubWorldData p_Template,
+    private DatabasePartitionBase BuildPlaced(string p_Name, IEngineMounter p_TemplateGame, DatabasePartitionBase p_TemplatePartition, ISubWorldData p_Template,
         IEngineMounter p_SourceGame, DatabasePartitionBase p_Mode, List<Placed> p_Placed, IReadOnlyDictionary<int, List<CtrRefBase>> p_Outer, Dictionary<int, string> p_ModeValues,
         IReadOnlyList<DatabasePartitionBase> p_Parts, TextWriter p_Log)
     {
@@ -475,7 +484,7 @@ public partial class LevelComposer : ILevelComposer
                 var s_Targets = s_Pairs.TryGetValue(s_Key, out var s_Source) ? Converted(s_Source.Links.GetValueOrDefault(s_Group.Key.SourceFieldId))
                     : s_Areas.GetValueOrDefault((s_Key, s_Group.Key.SourceFieldId)) ?? [];
                 p_Log.WriteLine($"LINK {s_Blueprints[s_Key].Name} {s_Group.Key.SourceFieldId}: {s_Targets.Count} of the source's {s_Source?.Links.GetValueOrDefault(s_Group.Key.SourceFieldId)?.Count ?? s_Targets.Count} objects (the template links {s_Group.Count()})");
-                s_Links.AddRange(s_Targets.Select(p_T => s_Types.CreateEmpty<ILinkConnection>(p_New =>
+                s_Links.AddRange(s_Targets.Select(p_T => Types.CreateEmpty<ILinkConnection>(p_New =>
                 {
                     p_New.Source = new SharedRef<IDataContainer>(s_PartitionGuid, s_NewIds[s_Key]);
                     p_New.Target = new SharedRef<IDataContainer>(Part(p_Parts, p_T).PartitionGuid, p_T.InstanceId);
@@ -524,8 +533,8 @@ public partial class LevelComposer : ILevelComposer
                     continue;
 
                 if (!s_Interface.Fields.Any(p_F => p_F.Id == s_From))
-                    s_Interface.Fields.Add(s_Types.CreateEmpty<IDataField>(p_New => { p_New.Id = s_From; p_New.Value = s_Value; p_New.AccessType = s_Taken.AccessType; }));
-                p_Template.PropertyConnections.Add(s_Types.CreateEmpty<IPropertyConnection>(p_New =>
+                    s_Interface.Fields.Add(Types.CreateEmpty<IDataField>(p_New => { p_New.Id = s_From; p_New.Value = s_Value; p_New.AccessType = s_Taken.AccessType; }));
+                p_Template.PropertyConnections.Add(Types.CreateEmpty<IPropertyConnection>(p_New =>
                 {
                     p_New.Source = new SharedRef<IDataContainer>(s_Descriptor.PartitionGuid, s_Descriptor.InstanceId);
                     p_New.Target = p_Template.LinkConnections.First(p_L => Key((CtrRefBase)p_L.Source) == s_Key).Source;

@@ -172,7 +172,7 @@ namespace RimeLib.Cmd
                 return false;
 
             var s_Worlds = BuildGameModeCommand.ModeWorlds(m_Target.Mounter, m_Target.Reader, m_Target.Levels, p_Mode.Name);
-            if (EngineInterfaceRegistry.Create<ILevelComposer>(m_Target.Mounter.GetEngineType()).PlanGameMode(m_Target.Mounter, s_Worlds, m_Source.Mounter, p_World, p_Bundle, p_Log) is not { } s_Plan)
+            if (m_Target.Mounter.Create<ILevelComposer>().PlanGameMode(m_Target.Mounter, s_Worlds, m_Source.Mounter, p_World, p_Bundle, p_Log) is not { } s_Plan)
                 return false;
 
             (p_Mode.Blueprint, p_Mode.Template, p_Mode.TemplateLevel, p_Mode.Setups) = (s_Plan.Blueprint, m_Target.Levels.NameOf(s_Plan.Like.World), s_Plan.Like.Level, s_Plan.Content.ToList());

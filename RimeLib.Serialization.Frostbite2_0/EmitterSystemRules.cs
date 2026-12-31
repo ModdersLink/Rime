@@ -10,9 +10,9 @@ using RimeLib.Serialization.Shared;
 namespace RimeLib.Serialization.Frostbite2_0;
 
 /// <summary>Frostbite 2 emitter systems: an EmitterSystemAsset whose atlas infos name areas of its two atlases.</summary>
-public class EmitterSystemRules : IEmitterSystemRules
+public class EmitterSystemRules : GameCode, IEmitterSystemRules
 {
-    public EngineType[] GetSupportedEngines() => new[] { EngineType.Frostbite2_0 };
+    public override EngineType[] GetSupportedEngines() => new[] { EngineType.Frostbite2_0 };
 
     public EmitterSystemModel? ReadSystem(DataContainerBase p_Instance)
     {
@@ -27,15 +27,14 @@ public class EmitterSystemRules : IEmitterSystemRules
 
     public DataContainerBase CreateSystem(string p_Name, GUID p_InstanceGuid, EmitterSystemModel p_System)
     {
-        var s_Types = GameTypes.Default(EngineType.Frostbite2_0);
-        var s_System = s_Types.CreateEmpty<IEmitterSystemAsset>();
+        var s_System = Types.CreateEmpty<IEmitterSystemAsset>();
         s_System.Name = p_Name;
         s_System.BaseAtlasTexture = new SharedRef<ITextureAsset>(p_System.BaseAtlas);
         s_System.NormalAtlasTexture = new SharedRef<ITextureAsset>(p_System.NormalAtlas);
 
         foreach (var s_Entry in p_System.Entries)
         {
-            var s_Info = s_Types.CreateEmpty<IEmitterTextureAtlasInfo>();
+            var s_Info = Types.CreateEmpty<IEmitterTextureAtlasInfo>();
             s_Info.TextureName = s_Entry.TextureName;
             s_Info.MinUv = new Vec2 { x = s_Entry.MinUv.X, y = s_Entry.MinUv.Y };
             s_Info.MaxUv = new Vec2 { x = s_Entry.MaxUv.X, y = s_Entry.MaxUv.Y };
@@ -51,7 +50,7 @@ public class EmitterSystemRules : IEmitterSystemRules
 
     public DataContainerBase CreateTextureAsset(string p_Name, GUID p_InstanceGuid)
     {
-        var s_Asset = GameTypes.Default(EngineType.Frostbite2_0).CreateEmpty<ITextureAsset>();
+        var s_Asset = Types.CreateEmpty<ITextureAsset>();
         s_Asset.Name = p_Name;
 
         var s_Instance = (DataContainerBase)s_Asset;

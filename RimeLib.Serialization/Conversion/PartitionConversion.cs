@@ -6,6 +6,7 @@ using System.Linq;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
+using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Serialization.Attributes;
@@ -81,6 +82,10 @@ public sealed class PartitionConversion
     /// </summary>
     public Func<string, IReadOnlyDictionary<int, float>?>? PartScales { get; set; }
 
+    /// <summary>By partition and instance of the source, the target's own instance a reference to it becomes one to.</summary>
+    public IReadOnlyDictionary<(GUID Partition, GUID Instance), (GUID Partition, GUID Instance)> Equivalents { get; set; } =
+        new Dictionary<(GUID, GUID), (GUID, GUID)>();
+
     /// <summary>Whether the objects of the source partition of a name go with what breaks near them (<see cref="IDerivedFields.LetGo"/>); none do without it.</summary>
     public Func<string, bool>? LetsGo { get; set; }
 
@@ -93,16 +98,23 @@ public sealed class PartitionConversion
 
     /// <summary>
     /// A conversion to the target engine's types with the source engine's rules for it and the
-    /// target's derived fields, where the engines have them.
+    /// target's derived fields, where the engines have them. With both games it also knows what
+    /// they have the same of (<see cref="Equivalents"/>).
     /// </summary>
-    public static PartitionConversion Between(EngineType p_Source, EngineType p_Target) => new(
-        EngineInterfaceRegistry.Create<IEbxTypeLibrary>(p_Target),
-        EngineInterfaceRegistry.IsSupported<IConversionRules>(p_Source)
-            ? EngineInterfaceRegistry.Create<IConversionRules>(p_Source).For(p_Target)
-            : null,
-        EngineInterfaceRegistry.IsSupported<IDerivedFields>(p_Target)
-            ? EngineInterfaceRegistry.Create<IDerivedFields>(p_Target)
-            : null);
+    public static PartitionConversion Between(EngineType p_Source, EngineType p_Target, GameContent? p_SourceGame = null, GameContent? p_TargetGame = null)
+    {
+        var s_Conversion = new PartitionConversion(
+            MountedGame.For<IEbxTypeLibrary>(p_Target, p_TargetGame?.Types),
+            EngineInterfaceRegistry.IsSupported<IConversionRules>(p_Source)
+                ? EngineInterfaceRegistry.Create<IConversionRules>(p_Source).For(p_Target)
+                : null,
+            EngineInterfaceRegistry.IsSupported<IDerivedFields>(p_Target)
+                ? MountedGame.For<IDerivedFields>(p_Target, p_TargetGame?.Types)
+                : null);
+        if (p_SourceGame != null && p_TargetGame != null)
+            s_Conversion.Equivalents = SharedInstances.Between(p_SourceGame, p_TargetGame);
+        return s_Conversion;
+    }
 
     /// <summary>
     /// The GUID an instance has in the target. One with a GUID keeps it; one with an index gets a
@@ -565,7 +577,7 @@ public sealed class PartitionConversion
         if (p_Ref.IsNull())
             return null;
 
-        if (p_Ref.InstanceId is DataContainerId.Guid s_Id && m_Rules.EquivalentReferences.TryGetValue((p_Ref.PartitionGuid, s_Id.Id), out var s_Equivalent))
+        if (p_Ref.InstanceId is DataContainerId.Guid s_Id && Equivalents.TryGetValue((p_Ref.PartitionGuid, s_Id.Id), out var s_Equivalent))
             return s_Equivalent;
 
         if (p_Ref.PartitionGuid == p_Scope.Partition && !p_Scope.Converted.Contains(p_Ref.InstanceId))

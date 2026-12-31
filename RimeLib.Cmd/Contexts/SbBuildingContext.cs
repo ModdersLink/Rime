@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
+using System.Reflection;
 using RimeLib.Cmd.Commands.SbBuilding;
 using RimeLib.Content.Building;
 using RimeLib.Content.Mounting;
@@ -120,6 +121,9 @@ namespace RimeLib.Cmd.Contexts
 
         /// <summary>The partition reader and writer of <see cref="Target"/>, or the engine's own without one.</summary>
         internal GamePartitions Partitions { get; }
+
+        /// <summary>The types of <see cref="Target"/>, or none for the engine's default game.</summary>
+        internal Assembly? Types => Target?.Game.GetGameTypes();
 
         /// <summary>An engine interface for <see cref="Target"/>, or for the engine's default game without one.</summary>
         internal T Create<T>() where T : IEngineInterface => Target is var (_, s_Game) ? s_Game.Create<T>() : EngineInterfaceRegistry.Create<T>(EngineType);

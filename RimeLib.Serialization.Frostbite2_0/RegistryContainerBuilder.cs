@@ -12,13 +12,13 @@ using RimeLib.Serialization.Shared;
 namespace RimeLib.Serialization.Frostbite2_0;
 
 /// <summary>Frostbite 2 registry containers (fb::RegistryContainer) and the SubWorldData that carries one.</summary>
-public class RegistryContainerBuilder : IRegistryContainerBuilder
+public class RegistryContainerBuilder : GameCode, IRegistryContainerBuilder
 {
-    public EngineType[] GetSupportedEngines() => new[] { EngineType.Frostbite2_0 };
+    public override EngineType[] GetSupportedEngines() => new[] { EngineType.Frostbite2_0 };
 
     public DataContainerBase Create()
     {
-        var s_Registry = (DataContainerBase)GameTypes.Default(EngineType.Frostbite2_0).CreateEmpty<IRegistryContainer>();
+        var s_Registry = (DataContainerBase)Types.CreateEmpty<IRegistryContainer>();
         s_Registry.InstanceId = new DataContainerId.Guid(GUID.Empty);
         return s_Registry;
     }

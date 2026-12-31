@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 ﻿using System;
 using System.Linq;
 using RimeLib.Frostbite;
@@ -489,5 +490,30 @@ public class ConversionRulesTest
         // Both realms' events reach them.
         Assert.All(s_Gates.Values.Cast<Venice.GameObjectData>().Append(s_Sequence), p_O => Assert.Equal(2, (int)p_O.IsEventConnectionTarget));
         Assert.Equal(4, s_Prefab.PropertyConnections.Count);
+    }
+
+    [Fact]
+    public void TakesTheLaterPartWhereTwoSayTheSame()
+    {
+        var s_Calls = "";
+        var s_Rules = ConversionRules.Combine(
+            new ConversionRules
+            {
+                Types = new Dictionary<string, string> { ["A"] = "First", ["B"] = "Kept" },
+                NetworkRegistrySuffix = "_first",
+                Replaced = p_P => { s_Calls += "1"; return p_P; },
+            },
+            new ConversionRules
+            {
+                Types = new Dictionary<string, string> { ["A"] = "Second" },
+                Replaced = p_P => { s_Calls += "2"; return p_P; },
+            });
+        s_Rules.Replaced!(null!);
+
+        Assert.Equal("Second", s_Rules.Types["A"]);
+        Assert.Equal("Kept", s_Rules.Types["B"]);
+        Assert.Equal("_first", s_Rules.NetworkRegistrySuffix);
+        Assert.Equal("12", s_Calls);
+        Assert.Null(s_Rules.Added);
     }
 }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using RimeLib.Frostbite;
 using RimeLib.Serialization;
 using RimeLib.Serialization.Conversion;
@@ -65,6 +66,31 @@ public class MaterialMappingTest
         s_Mapping = new MaterialMapping(new Named("Default", null, "Concrete", "Armor"), _ => null, s_Grid, _ => null,
             new Named("Default", "Armor", "Brick", "Concrete"), _ => null, [], new PropertyRules { Same = new Dictionary<uint, uint> { [71] = 72 } });
         Assert.Equal(0x48030000u, Map(c_Wall));
+        Assert.Equal([72u], s_Mapping.PropertyMaterials);
+    }
+
+    [Fact]
+    public void FindsAMaterialWithoutNamesByWhatItPlays()
+    {
+        // Two metals that play almost the same: the first of one game is the first of the other.
+        var s_Match = MaterialMapping.Alike(
+            new Dictionary<uint, List<string>> { [2] = ["wood", "splinter"], [3] = ["metal", "spark", "hit", "thin"], [4] = ["metal", "spark", "hit"], [5] = [] },
+            new Dictionary<uint, HashSet<string>> { [2] = ["wood"], [4] = ["metal", "spark", "hit"], [5] = ["metal", "spark", "hit", "dent"] });
+
+        Assert.Equal([(2u, 2u), (3u, 4u), (4u, 5u)], s_Match.OrderBy(p_M => p_M.Key).Select(p_M => (p_M.Key, p_M.Value)));
+    }
+
+    [Fact]
+    public void ExtendsTheGridsOfAnEngineWithoutNames()
+    {
+        var s_Rules = new Bf4Rules();
+        s_Rules.UseGame(typeof(Venice.DataContainer).Assembly);
+        var s_Grid = Grid([0, 1, 2, 0], 3);
+        s_Rules.AddMaterial(s_Grid, 3, 2);
+        s_Rules.SetRelation(s_Grid, 1, 3, Damage(4));
+
+        Assert.Equal(Damage(4), s_Rules.GetRelation(s_Grid, 1, 3));
+        Assert.Null(s_Rules.GetRelation(s_Grid, 1, 2).Damage);
     }
 
     [Fact]
@@ -77,11 +103,18 @@ public class MaterialMappingTest
         m_Bf3.SetRelation(s_Target, 1, 2, Damage(0));
         m_Bf3.SetRelation(s_Target, 0, 2, Damage(7));
 
-        new MaterialMapping(m_Bf3, _ => null, s_Source, _ => null, m_Bf3, _ => null, [], new PropertyRules
+        // Of the two properties the target has none of, only the first is on something converted.
+        var s_Packs = new Packs();
+        s_Packs.UseGame(typeof(Venice.DataContainer).Assembly);
+        var s_Mapping = new MaterialMapping(s_Packs, _ => null, s_Source, _ => null, s_Packs, _ => null, [], new PropertyRules
         {
-            Carried = new Dictionary<uint, (uint, uint)> { [3] = (4, 2) },
+            Carried = new Dictionary<uint, (uint, uint)> { [3] = (4, 2), [0] = (3, 2) },
             Weapons = new Dictionary<uint, uint> { [1] = 1 },
-        }).CarryProperties(s_Target);
+        });
+        Assert.True(s_Mapping.TryMap(0x03000000, out var s_Packed, out _));
+        Assert.Equal(0x04000000u, s_Packed);
+        s_Mapping.CarryProperties(s_Target);
+        Assert.DoesNotContain(3u, m_Bf3.GetMaterials(s_Target));
 
         Assert.Equal(Damage(2.5f), m_Bf3.GetRelation(s_Target, 1, 4));
         // A weapon the source has none of does to it what it does to what it is like.
@@ -89,6 +122,27 @@ public class MaterialMappingTest
         // The target's own stay as they are.
         Assert.Equal(Damage(0), m_Bf3.GetRelation(s_Target, 1, 2));
         Assert.Throws<InvalidOperationException>(() => m_Bf3.AddMaterial(s_Target, 2, 1));
+    }
+
+    /// <summary>Frostbite 2's grids, with materials packed as two bytes rather than through the shared container.</summary>
+    private sealed class Packs : RimeLib.Serialization.Frostbite2_0.MaterialGridRules
+    {
+        // Of no engine, for the registry not to hand it out in place of the real one.
+        public override EngineType[] GetSupportedEngines() => [];
+
+        public override string? GetMaterialName(uint p_Material, Func<string, DatabasePartitionBase?> p_Parse) => null;
+
+        public override bool TryUnpack(uint p_Packed, Func<string, DatabasePartitionBase?> p_Parse, out uint p_Material, out uint p_Property)
+        {
+            (p_Material, p_Property) = ((p_Packed >> 16) & 0xFF, p_Packed >> 24);
+            return true;
+        }
+
+        public override bool TryPack(uint p_Material, uint p_Property, Func<string, DatabasePartitionBase?> p_Parse, out uint p_Packed, out object p_Value)
+        {
+            (p_Packed, p_Value) = (p_Property << 24 | p_Material << 16, 0);
+            return true;
+        }
     }
 
     private readonly RimeLib.Serialization.Frostbite2_0.MaterialGridRules m_Bf3 = new();
