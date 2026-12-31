@@ -55,7 +55,7 @@ namespace RimeLib.Cmd.Commands.Game
             // Resolve each DxTexture's pixel chunk from its mounted 128-byte header, through the
             // converter so the guid byte order is right, so the catalog carries the pixels and not just
             // the header resource.
-            var s_Converter = EngineInterfaceRegistry.Create<ITextureConverter>(s_Mounter.GetEngineType());
+            var s_Converter = s_Mounter.Create<ITextureConverter>();
             var s_ChunkGuids = new List<GUID>();
             foreach (var s_Name in s_Names)
             {

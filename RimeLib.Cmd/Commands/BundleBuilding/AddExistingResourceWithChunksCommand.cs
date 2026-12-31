@@ -232,7 +232,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
 
                     return new[]
                     {
-                        EngineInterfaceRegistry.Create<ITextureConverter>(s_Engine).GetTextureChunkId(p_Variant),
+                        p_Mounter.Create<ITextureConverter>().GetTextureChunkId(p_Variant),
                     };
 
                 default:

@@ -85,8 +85,8 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 return false;
             }
 
-            var s_SourceCodec = EngineInterfaceRegistry.Create<ITextureCodec>(s_SourceGame.GetEngineType());
-            var s_TargetCodec = EngineInterfaceRegistry.Create<ITextureCodec>(s_Engine);
+            var s_SourceCodec = s_SourceGame.Create<ITextureCodec>();
+            var s_TargetCodec = s_TargetGame.Create<ITextureCodec>();
             var s_Image = Texture(s_SourceGame, s_SourceCodec, s_SourceTexture.Partition, out _);
             var s_Layout = Texture(s_TargetGame, s_TargetCodec, s_TemplateTexture.Partition, out var s_LayoutChunk);
             if (s_Layout.Format != TexturePixelFormat.L8)

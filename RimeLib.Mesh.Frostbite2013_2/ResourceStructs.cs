@@ -11,7 +11,7 @@ namespace RimeLib.Mesh.Frostbite2013_2;
 
 public class ResourceStructs : IResourceStructs
 {
-    public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2013_2];
+    public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2013_2, EngineType.Frostbite2014_1];
 
     public IReadOnlyCollection<ResourceType> Types { get; } = [ResourceType.MeshSet];
 

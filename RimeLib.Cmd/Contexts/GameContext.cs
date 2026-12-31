@@ -507,7 +507,7 @@ namespace RimeLib.Cmd.Contexts
             if (p_Destination.Directory != null && !Directory.Exists(p_Destination.Directory.FullName))
                 Directory.CreateDirectory(p_Destination.Directory.FullName);
 
-            var s_Converter = EngineInterfaceRegistry.Create<ITextureConverter>(m_Mounter.GetEngineType());
+            var s_Converter = m_Mounter.Create<ITextureConverter>();
 
             var s_FileStream = File.Create(p_Destination.FullName);
             using var s_Writer = new RimeWriter(s_FileStream);
@@ -705,7 +705,7 @@ namespace RimeLib.Cmd.Contexts
                         throw new NotImplementedException($"Dumping texture resources with chunks is not yet implemented for engine type '{m_Mounter.GetEngineType()}'.");
                     }
 
-                    var s_TextureConverter = EngineInterfaceRegistry.Create<ITextureConverter>(m_Mounter.GetEngineType());
+                    var s_TextureConverter = m_Mounter.Create<ITextureConverter>();
                     var s_TextureChunk = s_TextureConverter.GetTextureChunkId(s_Variant);
                     DumpChunk(s_TextureChunk, new FileInfo(Path.Combine(p_Destination.FullName, s_Resource.OriginalName + ".chunk")));
 

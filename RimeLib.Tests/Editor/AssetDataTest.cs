@@ -125,6 +125,7 @@ public sealed class AssetDataTest
 
     [Theory]
     [InlineData(MeshPrimitive.TriangleList, 4u, 12)]
+    [InlineData(MeshPrimitive.TrianglePatch, 4u, 12)]
     [InlineData(MeshPrimitive.TriangleStrip, 4u, 6)]
     [InlineData(MeshPrimitive.LineList, 4u, 8)]
     [InlineData(MeshPrimitive.TriangleStrip, 0u, 0)]

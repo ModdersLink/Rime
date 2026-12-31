@@ -102,7 +102,7 @@ namespace RimeLib.Cmd
             ITextureConverter? s_TextureConverter = null;
             try
             {
-                s_TextureConverter = EngineInterfaceRegistry.Create<ITextureConverter>(s_SbBuildingContext.EngineType);
+                s_TextureConverter = s_Mounter.Create<ITextureConverter>();
             }
             catch (Exception s_Ex)
             {

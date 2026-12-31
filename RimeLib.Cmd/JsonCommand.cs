@@ -41,7 +41,7 @@ namespace RimeLib.Cmd
             if (!EngineInterfaceRegistry.IsSupported<T>(p_Mounter.GetEngineType()))
                 throw new BuildException(BuildError.Unsupported, $"{CommandUtils.GetCommandName(GetType())} is not supported on {p_Mounter.GetEngineType()}.");
 
-            return EngineInterfaceRegistry.Create<T>(p_Mounter.GetEngineType());
+            return p_Mounter.Create<T>();
         }
 
         /// <summary>Writes the report, also one that says why the command refused the request before it throws.</summary>

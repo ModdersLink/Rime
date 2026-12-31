@@ -34,8 +34,8 @@ namespace RimeLib.Cmd.Commands.Game
                 return false;
             }
 
-            var s_From = EngineInterfaceRegistry.Create<ITextureCodec>(s_Source.GetEngineType());
-            var s_To = EngineInterfaceRegistry.Create<ITextureCodec>(s_Target.GetEngineType());
+            var s_From = s_Source.Create<ITextureCodec>();
+            var s_To = s_Target.Create<ITextureCodec>();
             var s_Groups = MountedTextures.Groups(s_Target, s_To);
 
             var s_Conversions = new SortedDictionary<string, int>(StringComparer.Ordinal);

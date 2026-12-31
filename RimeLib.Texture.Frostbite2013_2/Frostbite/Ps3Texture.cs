@@ -13,7 +13,7 @@ public class Ps3Texture : IFbSerializable, ITexture // TODO: update. this is cop
 {
     public uint Version { get; set; } = 10;
     public TextureType Type { get; set; }
-    public TextureFormat Format { get; set; }
+    public uint Format { get; set; }
     public TextureFlags Flags { get; set; }
     public short Width { get; set; }
     public short Height { get; set; }
@@ -50,7 +50,7 @@ public class Ps3Texture : IFbSerializable, ITexture // TODO: update. this is cop
         
         p_Writer.Write(Version);
         p_Writer.Write((uint)Type);
-        p_Writer.Write((uint)Format);
+        p_Writer.Write(Format);
         p_Writer.Write((uint)Flags);
         p_Writer.Write(Width);
         p_Writer.Write(Height);
@@ -104,10 +104,7 @@ public class Ps3Texture : IFbSerializable, ITexture // TODO: update. this is cop
             throw new Exception($"Unsupported texture version '{Version}'. Expected '10'.");
 
         Type = (TextureType) p_Reader.ReadUInt32(); //0x0004
-        Format = (TextureFormat) p_Reader.ReadUInt32(); //0x0008
-
-        if (Format >= TextureFormat.TextureFormat_Unknown)
-            throw new Exception($"Unsupported texture format '{Format}.");
+        Format = p_Reader.ReadUInt32(); //0x0008
 
         Flags = (TextureFlags) p_Reader.ReadUInt32(); //0x000C
         Width = p_Reader.ReadInt16(); //0x0010

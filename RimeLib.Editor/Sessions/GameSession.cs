@@ -102,12 +102,12 @@ public sealed class GameSession
     public event EventHandler<MountedEventArgs>? Mounted;
 
     /// <summary>
-    /// The engine's implementation of <typeparamref name="T"/> (a converter, codec...), made once per
-    /// session; none when the engine's support assemblies don't provide one.
+    /// The engine's implementation of <typeparamref name="T"/> (a converter, codec...) with the game's
+    /// types, made once per session; none when the engine's support assemblies don't provide one.
     /// </summary>
     public T? GetEngineInterface<T>() where T : class, IEngineInterface =>
         (T?)m_EngineInterfaces.GetOrAdd(typeof(T), _ =>
-            EngineInterfaceRegistry.IsSupported<T>(Engine) ? EngineInterfaceRegistry.Create<T>(Engine) : null);
+            EngineInterfaceRegistry.IsSupported<T>(Engine) ? MountedGame.For<T>(Engine, (Types as GeneratedTypeResolver)?.Game) : null);
 
     /// <summary>
     /// Mounts a superbundle's table of contents and chunks, without mounting its bundles. Mounting

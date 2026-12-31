@@ -11,9 +11,15 @@ namespace RimeLib.Texture.Frostbite2013_2.Frostbite;
 
 public class DxTexture : IFbSerializable, ITexture
 {
+    /// <summary>The header Need for Speed Rivals still has, Frostbite 2's: it starts with this number, where the others have mip offsets.</summary>
+    public const uint OldVersion = 10;
+
+    /// <summary>Whether it is laid out as <see cref="OldVersion"/>, which has no <see cref="MipOffsets"/>.</summary>
+    public bool IsOld { get; set; }
+
     public uint[] MipOffsets { get; set; } = new uint[2];
     public TextureType Type { get; set; }
-    public TextureFormat Format { get; set; }
+    public uint Format { get; set; }
     public TextureFlags Flags { get; set; }
     public short Width { get; set; }
     public short Height { get; set; }
@@ -54,15 +60,26 @@ public class DxTexture : IFbSerializable, ITexture
         var s_PrevEndianness = p_Writer.Endianness;
         p_Writer.Endianness = Endianness.LittleEndian;
 
-        p_Writer.Write(MipOffsets[0]);
-        p_Writer.Write(MipOffsets[1]);
+        if (IsOld)
+            p_Writer.Write(OldVersion);
+        else
+        {
+            p_Writer.Write(MipOffsets[0]);
+            p_Writer.Write(MipOffsets[1]);
+        }
+
         p_Writer.Write((uint)Type);
-        p_Writer.Write((uint)Format);
-        p_Writer.Write((ushort)Flags);
+        p_Writer.Write(Format);
+        if (IsOld)
+            p_Writer.Write((uint)Flags);
+        else
+            p_Writer.Write((ushort)Flags);
         p_Writer.Write(Width);
         p_Writer.Write(Height);
         p_Writer.Write(Depth);
         p_Writer.Write(SliceCount);
+        if (IsOld)
+            p_Writer.Write((ushort)0);
 
         p_Writer.Write(MipmapCount);
         p_Writer.Write(MipmapBaseIndex);
@@ -108,20 +125,25 @@ public class DxTexture : IFbSerializable, ITexture
         var s_PrevEndianness = p_Reader.Endianness;
         p_Reader.Endianness = Endianness.LittleEndian;
 
-        MipOffsets[0] = p_Reader.ReadUInt32();
-        MipOffsets[1] = p_Reader.ReadUInt32();
+        MipOffsets = new uint[2];
+        var s_First = p_Reader.ReadUInt32();
+        IsOld = s_First == OldVersion;
+        if (!IsOld)
+        {
+            MipOffsets[0] = s_First;
+            MipOffsets[1] = p_Reader.ReadUInt32();
+        }
 
         Type = (TextureType) p_Reader.ReadUInt32();
-        Format = (TextureFormat) p_Reader.ReadUInt32();
+        Format = p_Reader.ReadUInt32();
 
-        if (Format >= TextureFormat.TextureFormat_Unknown)
-            throw new Exception($"Unsupported texture format '{Format}.");
-
-        Flags = (TextureFlags) p_Reader.ReadUInt16();
+        Flags = (TextureFlags) (IsOld ? checked((ushort)p_Reader.ReadUInt32()) : p_Reader.ReadUInt16());
         Width = p_Reader.ReadInt16();
         Height = p_Reader.ReadInt16();
         Depth = p_Reader.ReadInt16();
         SliceCount = p_Reader.ReadInt16();
+        if (IsOld && p_Reader.ReadUInt16() is not 0 and var s_Unused)
+            throw new InvalidDataException($"A texture header with {s_Unused} in its unused field.");
 
         MipmapCount = p_Reader.ReadUByte();
         MipmapBaseIndex = p_Reader.ReadUByte();
