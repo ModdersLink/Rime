@@ -876,16 +876,16 @@ The Blender JSON document contains `Id`, `Name`, `Parts`, `Materials`, `Target`,
 
 ### Level bundle requests
 
-`LevelRequest` names a `Superbundle` and can supply `Partitions` as a JSON array file. See [LevelBundle.cs](../RimeLib.Toolkit/Authoring/LevelBundle.cs), [LevelWorld.cs](../RimeLib.Toolkit/Authoring/LevelWorld.cs) and [LevelTerrain.cs](../RimeLib.Toolkit/Authoring/LevelTerrain.cs).
+`LevelRequest` names a `Superbundle` and can supply `Partitions` as a JSON array file. See [LevelBundle.cs](../RimeLib.Toolkit/Authoring/LevelBundle.cs) and [LevelTerrain.cs](../RimeLib.Toolkit/Authoring/LevelTerrain.cs).
 
-- `World` uses `LevelWorldRequest.Placements`. Each `LevelPlacement` carries an `Id`, a `LevelBlueprint` (Partition, Instance, Type), a `Transform` of 12 doubles and `Excluded`. `World.Mode` uses `LevelModeRequest` for what refers to content of a game mode: its own `Placements`, the names of `Partitions` and the indices of `Bundles`. It goes into the bundle `<superbundle>_mode`.
+- `SubBundles` are more bundles in the superbundle. Each `SubBundleRequest` has the `Name` of the bundle, and takes the `Partitions` with these names and the finished `Bundles` with these indices, from 0, out of the first bundle.
 - `Terrain` uses `TerrainRequest` with Level, StreamingTree, Folder and `Edits.Strokes`. Each `TerrainStrokeRequest` specifies Id, Op, Dabs, Layer, Material and Source for a stored heightmap.
 
-**Engine support**. Rime writes CAS bundles on FB2 and non-CAS bundles on 2013.2. Both accept JSON partitions. Only FB2 writes a world partition (`WorldPartData` of placed objects) ([LevelWorld.cs](../RimeLib.Toolkit.Frostbite2_0/Authoring/LevelWorld.cs)). Only FB2 writes the terrain streaming tree and chunks ([TerrainWriter.cs](../RimeLib.Terrain.Frostbite2_0/TerrainWriter.cs)).
+**Engine support**. Rime writes CAS bundles on FB2 and non-CAS bundles on 2013.2. Both accept JSON partitions. Only FB2 writes the terrain streaming tree and chunks ([TerrainWriter.cs](../RimeLib.Terrain.Frostbite2_0/TerrainWriter.cs)).
 
-**Native data**. The stock terrain tree is decoded, strokes apply, and the whole tree is encoded again in `<superbundle>_terrain`. Placement identifiers come back in `LevelWorldReport`, those of the game mode in its `Mode`.
+**Native data**. The stock terrain tree is decoded, strokes apply, and the whole tree is encoded again in `<superbundle>_terrain`.
 
-**Conversion limits**. A painted layer stays hidden where the terrain has no layer combination of it and the other layers. `Warnings` gives the area. The `LevelPlacement.Transform` comment says "left", but the FB2 writer fills `right`.
+**Conversion limits**. A painted layer stays hidden where the terrain has no layer combination of it and the other layers. `Warnings` gives the area.
 
 ### Project changes and partition files
 

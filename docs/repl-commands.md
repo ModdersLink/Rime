@@ -677,16 +677,16 @@ The document's colliders on the objects are what the vehicle drives and collides
 
 #### [`build_level_bundle <input> <output>`](../RimeLib.Cmd/Commands/Game/BuildLevelBundleCommand.cs)
 
-Build `superbundle` from an optional `partitions` file and `world.placements`. A `terrain` request with nonempty `edits.strokes` adds `<superbundle>_terrain`. `images` ({`name`, `file`, optional `label` for error messages} of PNG files) adds `<superbundle>_menu` with the interface textures `name`, `name_small` and `name_unlock`. `shaders`, the `data` of reports of `generate_surface`, adds `<superbundle>_shaders`. Load it after the level, because the game takes a shader from the last bundle that has it. `bundles` lists the `.sb` files of finished superbundles, such as weapon models. Each needs its `.toc` beside it. The bundle with the name of its superbundle goes into the bundle of `superbundle`, and others, such as the poses of a soldier in a seat, stay apart. Imported textures with the same contents become one texture there, and textures that an older Rime wrote without compression are compressed. `borders` adds pictures of areas for the minimap, each as `border` of `build_object`, with the bundle of the partitions that refer to them. `instance` is the identifier of the picture's asset in the partition `id`. `world.mode` holds what refers to content that only a game mode of the level has: its own `placements`, the names of `partitions` and the indices of `bundles`, from 0. It goes into the bundle `<superbundle>_mode`, which a mod loads together with the bundle of the game mode, and the ids of its objects are in `world.mode` of the report. Writes `build_level_bundle.json` beside the request.
+Build `superbundle` from an optional `partitions` file. A `terrain` request with nonempty `edits.strokes` adds `<superbundle>_terrain`. `images` ({`name`, `file`, optional `label` for error messages} of PNG files) adds `<superbundle>_menu` with the interface textures `name`, `name_small` and `name_unlock`. `shaders`, the `data` of reports of `generate_surface`, adds `<superbundle>_shaders`. Load it after the level, because the game takes a shader from the last bundle that has it. `bundles` lists the `.sb` files of finished superbundles, such as weapon models. Each needs its `.toc` beside it. The bundle with the name of its superbundle goes into the bundle of `superbundle`, and others, such as the poses of a soldier in a seat, stay apart. Imported textures with the same contents become one texture there, and textures that an older Rime wrote without compression are compressed. `borders` adds pictures of areas for the minimap, each as `border` of `build_object`, with the bundle of the partitions that refer to them. `instance` is the identifier of the picture's asset in the partition `id`. `subBundles` are more bundles in the superbundle, for what a mod or the engine loads apart from the first. Each has a `name` with the platform, and takes the `partitions` with these names and the finished `bundles` with these indices, from 0, out of the first bundle. Writes `build_level_bundle.json` beside the request.
 
 - `input` (file). JSON request.
 - `output` (directory). Destination for results.
 
 #### [`create_level <input> <output>`](../RimeLib.Cmd/Commands/Game/CreateLevelCommand.cs)
 
-Execution needs the FB2 `INewLevel`.
+Execution needs the FB2 `ITemplateVisualTerrain`.
 
-Make a level from nothing, with flat ground, light and game modes, in superbundles of its own. Writes `create_level.json` beside the request. See [New levels](new-level.md).
+Make a level from partitions, with new ground and copies of all that they refer to, in superbundles of its own. Writes `create_level.json` beside the request. See [New levels](new-level.md).
 
 - `input` (file). JSON request.
 - `output` (directory). The `sb` folder of a mod.

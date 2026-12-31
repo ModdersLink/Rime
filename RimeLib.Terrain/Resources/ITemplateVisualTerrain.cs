@@ -89,4 +89,7 @@ public interface ITemplateVisualTerrain : IEngineInterface
     /// when that cannot be done; what it did and why not are written to <paramref name="p_Log"/>.
     /// </summary>
     IReadOnlyList<GeneratedResource>? Build(TemplateVisualTerrainRequest p_Request, TextWriter p_Log);
+
+    /// <summary>The resource that names the parts of the terrain <paramref name="p_Terrain"/>, as its TerrainData names it.</summary>
+    GeneratedResource Terrain(string p_Terrain);
 }

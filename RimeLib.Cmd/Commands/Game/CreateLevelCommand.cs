@@ -16,8 +16,9 @@ using BuildSuperbundle = RimeLib.Cmd.Commands.SbBuilding.BuildCommand;
 
 namespace RimeLib.Cmd.Commands.Game
 {
-    [CommandDescription("Makes a new level with flat ground and light in a superbundle of its own. " +
-                        "Request: {id, level, title?, width, length, partitions?, subWorlds?: [{name, partitions: [names], mode?}]}. The report is written beside the request.")]
+    [CommandDescription("Makes a new level with flat ground from the partitions of a request, in superbundles of its own. " +
+                        "Request: {level, width, length, template: {level, terrain, partitions, superbundles, prefixes, bundles}, partitions, blackTextures?: [names], subBundles?: [{name, partitions?: [names], bundles?: [indices]}]}. " +
+                        "The report is written beside the request.")]
     public class CreateLevelCommand : JsonCommand<NewLevelRequest>
     {
         // The output directory is the mod's superbundle folder, so the report goes beside the request.
@@ -40,7 +41,7 @@ namespace RimeLib.Cmd.Commands.Game
                 var s_Assets = (p_Request.Assets ?? []).Select(p_Asset => s_Mounter.TryGetPartitionByGuid(AssetIds.Reference(p_Asset), out var s_Name, out _)
                     ? s_Name
                     : throw new BuildException(BuildError.InvalidInput, $"The game has no partition {p_Asset}.", Field: "assets")).ToList();
-                var (s_Report, s_Prefabs, s_Added) = NewLevel.WriteParts(s_Mounter, p_Request, s_Partitions.Reader, s_Partitions.Writer, s_Folder.FullName, p_Output, p_Writer);
+                var (s_Report, s_SubBundles, s_Added) = NewLevel.WriteParts(s_Mounter, p_Request, s_Partitions.Reader, s_Partitions.Writer, s_Folder.FullName, p_Output, p_Writer);
                 foreach (var s_Superbundle in s_Report.Superbundles)
                 {
                     var s_Root = s_Superbundle == s_Report.Superbundle ? s_Folder.FullName : p_Output;
@@ -48,7 +49,7 @@ namespace RimeLib.Cmd.Commands.Game
                 }
 
                 using var s_Cache = PartitionCache.Begin();
-                RunSteps(s_Base, Steps(s_Report, s_Prefabs, s_Assets, s_Added, s_Id, s_Engine, p_Output), p_Writer);
+                RunSteps(s_Base, Steps(s_Report, p_Request.Template!, s_SubBundles, s_Assets, s_Added, s_Id, s_Engine, p_Output), p_Writer);
                 return s_Report with { Seconds = System.Math.Round(s_Watch.Elapsed.TotalSeconds, 1) };
             }
             finally
@@ -75,9 +76,8 @@ namespace RimeLib.Cmd.Commands.Game
             return s_Context;
         }
 
-        private static IEnumerable<Command> Steps(NewLevelReport p_Level, IReadOnlyDictionary<string, IReadOnlyList<string>> p_Prefabs, IReadOnlyList<string> p_Assets, IReadOnlyList<string> p_Added, int p_Id, EngineType p_Engine, string p_Output)
+        private static IEnumerable<Command> Steps(NewLevelReport p_Level, LevelTemplate p_Template, IReadOnlyList<LevelSubBundle> p_SubBundles, IReadOnlyList<string> p_Assets, IReadOnlyList<string> p_Added, int p_Id, EngineType p_Engine, string p_Output)
         {
-            var s_Template = EngineInterfaceRegistry.Create<INewLevel>(p_Engine).Template;
             var s_Main = p_Level.Superbundle!;
             var s_Level = p_Level.Level!.ToLowerInvariant();
             var s_Shaders = s_Level + "/shaderdb";
@@ -85,34 +85,34 @@ namespace RimeLib.Cmd.Commands.Game
             yield return new BuildSbCommand { Name = s_Main, Engine = p_Engine, Cas = true, OutputPath = new DirectoryInfo(p_Output), Target = p_Id };
 
             yield return new BuildBundleCommand { Bundle = s_Main, OwnVariations = true };
-            foreach (var s_Superbundle in s_Template.Superbundles)
+            foreach (var s_Superbundle in p_Template.Superbundles)
                 yield return new AddDependencySuperbundleCommand { Name = s_Superbundle };
             yield return new ReferenceExistingPartitionCommand { Name = s_Level, Id = p_Id };
-            foreach (var s_Name in s_Template.Named.Concat(p_Assets).Concat(p_Added))
+            foreach (var s_Name in p_Template.Partitions.Concat(p_Assets).Concat(p_Added))
                 yield return new ReferenceExistingPartitionCommand { Name = s_Name, Id = p_Id };
             yield return new BuildMaterialGridCommand { Partition = p_Level.Level + "/MaterialGrid_Win32/Grid", Materials = "all", Id = p_Id, Level = s_Level, Carry = true };
-            yield return new ReferenceBundlePartitionsCommand { Bundle = "win32/" + s_Template.Level, Prefixes = string.Join(",", s_Template.Weapons), Id = p_Id };
-            foreach (var s_SubWorld in p_Level.SubWorlds)
-                yield return new HoistContentCommand { Partition = s_SubWorld.Partition, Types = "SoldierWeaponBlueprint,EffectBlueprint,UI*,VeniceUI*,ShaderGraph", Id = p_Id };
+            yield return new ReferenceBundlePartitionsCommand { Bundle = "win32/" + p_Template.Level, Prefixes = string.Join(",", p_Template.Prefixes), Id = p_Id };
+            foreach (var s_SubBundle in p_SubBundles)
+                yield return new HoistContentCommand { Partition = s_SubBundle.Root, Types = "SoldierWeaponBlueprint,EffectBlueprint,UI*,VeniceUI*,ShaderGraph", Id = p_Id };
             yield return new BuildMeshVariationDbCommand { Partition = s_Level, Id = p_Id };
             yield return new BuildBundleContent();
 
-            foreach (var s_SubWorld in p_Level.SubWorlds)
+            foreach (var s_SubBundle in p_SubBundles)
             {
-                yield return new BuildBundleCommand { Bundle = "Win32/" + s_SubWorld.Bundle, OwnVariations = true };
+                yield return new BuildBundleCommand { Bundle = s_SubBundle.Name, OwnVariations = true };
                 yield return new AddDependencyBundleCommand { Name = s_Main };
-                foreach (var s_Superbundle in s_Template.Superbundles)
+                foreach (var s_Superbundle in p_Template.Superbundles)
                     yield return new AddDependencySuperbundleCommand { Name = s_Superbundle };
-                yield return new ReferenceExistingPartitionCommand { Name = s_SubWorld.Partition, Id = p_Id };
-                foreach (var s_Prefab in p_Prefabs[s_SubWorld.Bundle])
-                    yield return new ReferenceExistingPartitionCommand { Name = s_Prefab, Id = p_Id };
-                yield return new BuildMeshVariationDbCommand { Partition = s_SubWorld.Partition, Id = p_Id };
+                yield return new ReferenceExistingPartitionCommand { Name = s_SubBundle.Root, Id = p_Id };
+                foreach (var s_Other in s_SubBundle.Others)
+                    yield return new ReferenceExistingPartitionCommand { Name = s_Other, Id = p_Id };
+                yield return new BuildMeshVariationDbCommand { Partition = s_SubBundle.Root, Id = p_Id };
                 yield return new CollectDrawnShadersCommand { Id = p_Id };
-                yield return new DeriveRegistryContainerCommand { Partition = s_SubWorld.Partition, Id = p_Id };
+                yield return new DeriveRegistryContainerCommand { Partition = s_SubBundle.Root, Id = p_Id };
                 yield return new BuildBundleContent();
             }
 
-            yield return new CloneBundlesCommand { From = $"win32/{s_Template.Level}_", To = s_Main + "_", Names = string.Join(",", s_Template.Bundles), Id = p_Id };
+            yield return new CloneBundlesCommand { From = $"win32/{p_Template.Level}_", To = s_Main + "_", Names = string.Join(",", p_Template.Bundles), Id = p_Id };
 
             yield return new BuildBundleCommand { Bundle = s_Main + "_UiPlaying" };
             yield return new ReferenceInterfaceMoviesCommand { Id = p_Id };
@@ -121,7 +121,7 @@ namespace RimeLib.Cmd.Commands.Game
             // The main bundle again, for what depends on all the others.
             yield return new BuildBundleCommand { Bundle = s_Main, OwnVariations = true };
             yield return new BuildShaderDatabaseCommand
-                { Name = s_Shaders, AllSolutions = true, Id = p_Id, Always = $"systems/,{s_Template.Terrain[..(s_Template.Terrain.LastIndexOf('/') + 1)]}", Ground = p_Level.Terrain!.Visual };
+                { Name = s_Shaders, AllSolutions = true, Id = p_Id, Always = $"systems/,{p_Template.Terrain[..(p_Template.Terrain.LastIndexOf('/') + 1)]}", Ground = p_Level.Terrain!.Visual };
             yield return new AddShaderTexturesCommand { Name = s_Shaders, Partition = "*", Id = p_Id };
             yield return new DeriveRegistryContainerCommand { Partition = s_Level, Id = p_Id, Also = string.Join(',', p_Assets) };
             yield return new BuildBundleContent();

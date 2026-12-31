@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Numerics;
+using System.Text;
 using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
@@ -34,6 +35,9 @@ public class TemplateVisualTerrain : ITemplateVisualTerrain
     private const string c_Decals = ".Decals";
 
     public EngineType[] GetSupportedEngines() => new[] { EngineType.Frostbite2_0 };
+
+    public GeneratedResource Terrain(string p_Terrain) =>
+        new(p_Terrain.ToLowerInvariant(), Encoding.ASCII.GetBytes(p_Terrain + c_StreamingTree + '\0'), ResourceType.Terrain, null);
 
     public IReadOnlyList<GeneratedResource>? Build(TemplateVisualTerrainRequest p_Request, TextWriter p_Writer)
     {

@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using RimeLib.Content.Building;
@@ -9,7 +10,7 @@ using RimeLib.Toolkit.Building;
 
 namespace RimeLib.Toolkit.Authoring;
 
-/// <summary>What a project puts in a level: partitions, placed objects and terrain, each optional.</summary>
+/// <summary>What a project puts in a level: partitions, finished bundles, pictures and terrain, each optional.</summary>
 public abstract class LevelContent
 {
     /// <summary>A file of complete JSON partitions to put in the bundle.</summary>
@@ -22,6 +23,9 @@ public abstract class LevelContent
     /// </summary>
     public string[]? Bundles { get; set; }
 
+    /// <summary>Bundles beside that of the project, for what a mod or the engine loads apart from it.</summary>
+    public SubBundleRequest[]? SubBundles { get; set; }
+
     /// <summary>Pictures of new weapons for the deployment screen, in the bundle <c>&lt;superbundle&gt;_menu</c>.</summary>
     public MenuImage[]? Images { get; set; }
 
@@ -31,11 +35,16 @@ public abstract class LevelContent
     /// <summary>Pictures of areas for the minimap, in the bundle of the partitions, which refer to them.</summary>
     public BorderRequest[]? Borders { get; set; }
 
-    public LevelWorldRequest? World { get; set; }
-
     /// <summary>The level's terrain and the project's strokes on it.</summary>
     public TerrainRequest? Terrain { get; set; }
 }
+
+/// <summary>A bundle that takes some of the content in place of the bundle of the project.</summary>
+/// <param name="Name">Its name, including the platform.</param>
+/// <param name="Partitions">The names of those in the file of partitions.</param>
+/// <param name="Bundles">The indices of those in the list of finished superbundles, from 0.</param>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record SubBundleRequest(string Name, string[]? Partitions = null, int[]? Bundles = null);
 
 /// <summary>A level build: the content in the bundle of one superbundle.</summary>
 public sealed class LevelRequest : LevelContent
@@ -63,16 +72,15 @@ public sealed record LevelBundleReport
     public double Spacing { get; init; }
     public int Chunks { get; init; }
     public long Bytes { get; init; }
-    public LevelWorldReport? World { get; init; }
     public string[] Warnings { get; init; } = [];
 }
 
 /// <summary>
-/// Builds a level's superbundle: JSON partitions, finished bundles and the world of placed objects in the bundle named as the
-/// superbundle, what needs a game mode in <c>&lt;superbundle&gt;_mode</c>, the menu pictures and the edited shaders in their own
-/// bundles, and optionally the terrain. The stock tree is decoded once, the project's strokes change its heights, masks and
-/// materials, and the tree is encoded again with new chunks, which the engine fetches by id as it does the stock ones. A tree in
-/// the game's catalog keeps the stock chunks of the ground that no stroke changes.
+/// Builds a level's superbundle: JSON partitions and finished bundles in the bundle named as the superbundle or in the bundles
+/// that the request names, the menu pictures and the edited shaders in their own bundles, and optionally the terrain. The stock
+/// tree is decoded once, the project's strokes change its heights, masks and materials, and the tree is encoded again with new
+/// chunks, which the engine fetches by id as it does the stock ones. A tree in the game's catalog keeps the stock chunks of the
+/// ground that no stroke changes.
 /// </summary>
 /// <remarks>
 /// The tree goes in its own bundle, <c>&lt;superbundle&gt;_terrain</c>, under the stock name. The engine keeps the
@@ -96,36 +104,11 @@ public static class LevelBundle
 
         s_Report = s_Report with { Partitions = s_Report.Partitions + AddBorders(s_Bundle, s_Sb, p_Mounter, p_Request.Borders) };
 
-        var s_Files = p_Request.Bundles ?? [];
-        var s_Mode = p_Request.World?.Mode;
-        if (s_Mode?.Bundles?.Any(p_Index => p_Index < 0 || p_Index >= s_Files.Length) == true)
-            throw new BuildException(BuildError.InvalidInput, "The game mode names a finished bundle that is not in the list.", Field: "world.mode.bundles");
-
-        var s_ModeFiles = (s_Mode?.Bundles ?? []).Select(p_Index => s_Files[p_Index]).ToHashSet();
-        AddBundles(s_Sb, s_Bundle, p_Mounter, s_Files.Except(s_ModeFiles).ToArray(), p_Request.Superbundle);
-        s_Report = s_Report with { Bundles = s_Files.Length };
-
-        var s_World = AddWorld(s_Bundle, p_Mounter, p_Request.World?.Placements, p_Request.Superbundle, p_Reader, p_Writer);
-        if (s_World != null)
-            s_Report = s_Report with { Partitions = s_Report.Partitions + 1 };
-
-        if (s_Mode != null)
-        {
-            var s_Name = p_Request.Superbundle + "_mode";
-            var s_ModeBundle = BundleBuilder.Create(s_Name);
-            MovePartitions(s_Bundle, s_ModeBundle, s_Mode.Partitions ?? [], "world.mode.partitions");
-            AddBundles(s_Sb, s_ModeBundle, p_Mounter, s_ModeFiles, s_Name);
-            if (AddWorld(s_ModeBundle, p_Mounter, s_Mode.Placements, s_Name, p_Reader, p_Writer) is { } s_ModeWorld)
-            {
-                s_World = (s_World ?? LevelWorldReport.Empty) with { Mode = s_ModeWorld };
-                s_Report = s_Report with { Partitions = s_Report.Partitions + 1 };
-            }
-
-            s_Sb.WithBundle(s_ModeBundle.Build());
-        }
+        foreach (var s_SubBundle in AddContent(s_Bundle, s_Sb, p_Mounter, p_Request, p_Request.Superbundle))
+            s_Sb.WithBundle(s_SubBundle.Build());
 
         s_Sb.WithBundle(s_Bundle.Build());
-        s_Report = s_Report with { World = s_World };
+        s_Report = s_Report with { Bundles = p_Request.Bundles?.Length ?? 0 };
 
         if (p_Request.Images is { Length: > 0 })
         {
@@ -140,7 +123,7 @@ public static class LevelBundle
         }
 
         if (s_Terrain == null && s_Report.Partitions == 0 && s_Report.Bundles == 0 && s_Report.Images == 0 && s_Report.Shaders == 0)
-            throw new BuildException(BuildError.InvalidInput, "There are no terrain edits, placed objects, shaders or partitions to build.", Field: "terrain");
+            throw new BuildException(BuildError.InvalidInput, "There are no terrain edits, shaders or partitions to build.", Field: "terrain");
 
         if (s_Terrain != null)
             s_Report = BuildTerrain(s_Sb, p_Mounter, p_Request.Superbundle, s_Terrain, s_Report);
@@ -148,25 +131,29 @@ public static class LevelBundle
         return s_Report with { Warnings = [..s_Report.Warnings, ..SuperbundleOutput.Write(s_Sb, p_Output, p_Request.Superbundle, p_Mounter)] };
     }
 
-    /// <summary>The partition of the placed objects of one bundle.</summary>
-    static LevelWorldReport? AddWorld(BundleBuilder p_Bundle, IEngineMounter p_Mounter, List<LevelPlacement>? p_Placements, string p_Name,
-        IPartitionConverter p_Reader, IPartitionGenerator p_Writer)
+    /// <summary>Adds the finished superbundles to the bundle of the project, and moves what the other bundles take out of it.</summary>
+    /// <returns>The other bundles, in the order of the request.</returns>
+    internal static IReadOnlyList<BundleBuilder> AddContent(BundleBuilder p_Bundle, SuperbundleBuilder p_Sb, IEngineMounter p_Mounter, LevelContent p_Request, string p_Superbundle)
     {
-        if (p_Placements is not { Count: > 0 })
-            return null;
+        var s_Files = p_Request.Bundles ?? [];
+        var s_Requests = p_Request.SubBundles ?? [];
+        var s_Indices = s_Requests.SelectMany(p_SubBundle => p_SubBundle.Bundles ?? []).ToHashSet();
+        if (s_Indices.Any(p_Index => p_Index < 0 || p_Index >= s_Files.Length))
+            throw new BuildException(BuildError.InvalidInput, "A bundle names a finished bundle that is not in the list.", Field: "subBundles");
 
-        if (!EngineInterfaceRegistry.IsSupported<ILevelWorld>(p_Mounter.GetEngineType()))
-            throw new BuildException(BuildError.Unsupported, $"Placing objects is not supported on {p_Mounter.GetEngineType()}.", Field: "world");
+        AddBundles(p_Sb, p_Bundle, p_Mounter, s_Files.Where((_, i) => !s_Indices.Contains(i)).ToArray(), p_Superbundle);
 
-        var (s_World, s_Report) = EngineInterfaceRegistry.Create<ILevelWorld>(p_Mounter.GetEngineType())
-            .Build(p_Name[(p_Name.LastIndexOf('/') + 1)..], p_Placements, p_Hash => Variation(p_Mounter, p_Reader, p_Hash));
-        p_Bundle.WithPartition(s_World.Name.ToLowerInvariant(), new MemoryObject(p_Writer.ToBytes(s_World)));
-
-        return s_Report;
+        return s_Requests.Select(p_SubBundle =>
+        {
+            var s_Bundle = BundleBuilder.Create(p_SubBundle.Name);
+            MovePartitions(p_Bundle, s_Bundle, p_SubBundle.Partitions ?? []);
+            AddBundles(p_Sb, s_Bundle, p_Mounter, (p_SubBundle.Bundles ?? []).Select(p_Index => s_Files[p_Index]).ToArray(), p_SubBundle.Name);
+            return s_Bundle;
+        }).ToList();
     }
 
     /// <summary>The contents of finished superbundles, by their .sb files.</summary>
-    internal static void AddBundles(SuperbundleBuilder p_Sb, BundleBuilder p_Bundle, IEngineMounter p_Mounter, IReadOnlyCollection<string> p_Files, string p_Superbundle)
+    static void AddBundles(SuperbundleBuilder p_Sb, BundleBuilder p_Bundle, IEngineMounter p_Mounter, IReadOnlyCollection<string> p_Files, string p_Superbundle)
     {
         if (p_Files.Count == 0)
             return;
@@ -232,15 +219,6 @@ public static class LevelBundle
         p_Sb.WithBundle(s_Bundle.Build());
     }
 
-    /// <summary>The object variation with the name hash. It has the name of its partition.</summary>
-    internal static DatabasePartitionBase Variation(IEngineMounter p_Mounter, IPartitionConverter p_Reader, uint p_Hash)
-    {
-        if (!p_Mounter.TryGetPartitionByHashLower(p_Hash, out var s_Partition))
-            throw new BuildException(BuildError.InvalidInput, $"The game has no object variation with the hash {p_Hash}.", Field: "world.placements");
-
-        return p_Reader.FromPartitionObject(s_Partition.OriginalName.ToLowerInvariant(), s_Partition.FirstVariant);
-    }
-
     /// <summary>Each partition of a JSON array of named partitions, under its name in lower case.</summary>
     internal static int AddJsonPartitions(BundleBuilder p_Bundle, string p_Path, IPartitionConverter p_Reader, IPartitionGenerator p_Writer)
     {
@@ -262,13 +240,13 @@ public static class LevelBundle
     }
 
     /// <summary>Takes partitions out of one bundle and puts them into another.</summary>
-    internal static void MovePartitions(BundleBuilder p_From, BundleBuilder p_To, IEnumerable<string> p_Names, string p_Field)
+    static void MovePartitions(BundleBuilder p_From, BundleBuilder p_To, IEnumerable<string> p_Names)
     {
         foreach (var s_Name in p_Names)
         {
             var s_Key = s_Name.ToLowerInvariant();
             if (!p_From.GetPartitions().TryGetValue(s_Key, out var s_Data))
-                throw new BuildException(BuildError.InvalidInput, $"There is no partition {s_Name}.", Field: p_Field);
+                throw new BuildException(BuildError.InvalidInput, $"There is no partition {s_Name}.", Field: "subBundles");
 
             p_To.WithPartition(s_Key, s_Data);
             p_From.RemovePartition(s_Key);

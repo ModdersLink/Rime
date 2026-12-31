@@ -22,9 +22,6 @@ public sealed record MinimapRequest(Guid Id, string Name, float Size, string Gro
 /// <param name="Photo">The TextureAsset for UIMinimapData.DetailTexture.</param>
 /// <param name="Houses">The UIDistanceFieldAsset for UIMinimapData.Detail.</param>
 /// <param name="Roads">The UIDistanceFieldAsset with the roads and the water, for UIMinimapData.Vegetation.</param>
-public sealed record MinimapAssets(AssetReference Photo, AssetReference Houses, AssetReference Roads);
-
-/// <param name="Photo">As in <see cref="MinimapAssets"/>, and so are Houses and Roads.</param>
 /// <param name="Preview">The photo with the houses, roads and water as a small PNG in base 64, with north at the top.</param>
 public sealed record MinimapReport(string[] Files, AssetReference Photo, AssetReference Houses, AssetReference Roads, string Preview);
 
@@ -99,12 +96,9 @@ public static class MinimapPictures
         return s_Small[0].Select((p_Photo, i) => (byte)System.Math.Min(p_Photo * 0.8 + (s_Small[1][i] >= c_Edge ? 75 : 0) + (s_Small[2][i] >= c_Edge ? 25 : 0), 255)).ToArray();
     }
 
-    /// <summary>Black pictures for a level that has no minimap yet. A minimap can take their place while the level runs.</summary>
-    public static MinimapAssets AddEmpty(BundleBuilder p_Bundle, EngineType p_Engine, Guid p_Id, string p_Name) =>
-        Add(p_Bundle, p_Engine, p_Id, p_Name, new byte[16], new byte[16], new byte[16]);
-
     /// <summary>Puts the square pictures with north at the top into a bundle.</summary>
-    static MinimapAssets Add(BundleBuilder p_Bundle, EngineType p_Engine, Guid p_Id, string p_Name, byte[] p_Photo, byte[] p_Houses, byte[] p_Roads)
+    static (AssetReference Photo, AssetReference Houses, AssetReference Roads) Add(BundleBuilder p_Bundle, EngineType p_Engine, Guid p_Id, string p_Name, byte[] p_Photo,
+        byte[] p_Houses, byte[] p_Roads)
     {
         var s_Partitions = EngineInterfaceRegistry.Create<IAssetPartitions>(p_Engine);
 
@@ -126,7 +120,7 @@ public static class MinimapPictures
 
         var s_Summary = Texture("photo", p_Photo).Summary;
 
-        return new MinimapAssets(new AssetReference(s_Summary.Name, s_Summary.Partition, s_Summary.Instance), DistanceField("houses", p_Houses), DistanceField("roads", p_Roads));
+        return (new AssetReference(s_Summary.Name, s_Summary.Partition, s_Summary.Instance), DistanceField("houses", p_Houses), DistanceField("roads", p_Roads));
     }
 
     /// <summary>The square of all photos, which have the same size.</summary>
