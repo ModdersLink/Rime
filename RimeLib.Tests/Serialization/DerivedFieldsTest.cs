@@ -611,6 +611,15 @@ public class DerivedFieldsTest
         Assert.InRange(s_Level.MaxEntityBusNetworkCount, 4000u, 16383u - 512);
     }
 
+    /// <summary>Hardline's MP_Bank has a sub-world with a synced switch and no network id, on which BF3 crashes.</summary>
+    [Fact]
+    public void GivesASubWorldANetworkId()
+    {
+        var s_World = new Venice.SubWorldData();
+        new DerivedFields().Derive(Own("level/world", Id(50), s_World), new ConversionReport());
+        Assert.True(s_World.NeedNetworkId);
+    }
+
     /// <summary>MP_Siege reads whether a match is competitive, a setting BF3 has not and crashes on.</summary>
     [Fact]
     public void LeavesOutSettingsTheGameLacks()
