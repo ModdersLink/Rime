@@ -115,9 +115,45 @@ public class LevelPortReaderTest
         new LevelPortReader(m_Source.Mounter, m_Source.Reader, m_Target.Mounter, m_Target.Reader).Read(c_Level, c_Template, p_Mode, p_Setup, TextWriter.Null);
 
     [Theory]
-    [InlineData("levels/mp/mp_yard/mp_yard", "levels/mp/mp_yard/")]
-    [InlineData("havana/levels/mp/mp_bank", "havana/levels/mp/mp_bank/")]
-    public void KnowsWhereALevelHasItsOwnContent(string p_Level, string p_Folder) => Assert.Equal(p_Folder, LevelPort.LevelFolder(p_Level));
+    [InlineData("levels/mp/mp_yard/mp_yard", "Levels/MP/MP_Yard/Content", "levels/mp/mp_yard/")]
+    [InlineData("xp0/levels/mp_007/xp0_caspian", "XP0/Levels/MP_007/Content", "xp0/levels/mp_007/")]
+    [InlineData("havana/levels/mp/mp_bank", "Havana/Levels/MP/MP_Bank/Content", "havana/levels/mp/mp_bank/")]
+    public void KnowsWhereALevelHasItsOwnContent(string p_Level, string p_World, string p_Folder) => Assert.Equal(p_Folder, LevelPort.LevelFolder(p_Level, [p_World]));
+
+    /// <summary>A level in a folder of another name, as most of Battlefield 4's from its expansions are.</summary>
+    [Fact]
+    public void ReadsALevelInAFolderOfAnotherName()
+    {
+        const string c_Lake = "xp0/levels/mp_007/xp0_lake";
+        m_Source.Add(c_Lake, new Warsaw.LevelData { Name = "XP0/Levels/MP_007/XP0_Lake" }, new Warsaw.SubWorldReferenceObjectData { BundleName = "XP0/Levels/MP_007/Modes", IsWin32SubLevel = true });
+        var s_Layer = m_Source.Add("xp0/levels/mp_007/layer_tdm", new Warsaw.WorldPartData { Name = "XP0/Levels/MP_007/Layer_TDM" });
+        Warsaw.SubWorldReferenceObjectData s_Played = new() { BundleName = "XP0/Levels/MP_007/TeamDeathmatch0", IsWin32SubLevel = true };
+        Warsaw.SubWorldData s_World = new() { Name = "XP0/Levels/MP_007/Modes" };
+        var s_Modes = m_Source.Add("xp0/levels/mp_007/modes", s_World, s_Played);
+        var s_Link = new Warsaw.LinkConnection();
+        s_Link.Source.SetValue(s_Modes.PartitionGuid, s_Played.InstanceId);
+        s_Link.Target.SetValue(s_Layer.PartitionGuid, s_Layer.PrimaryInstance.InstanceId);
+        s_World.LinkConnections.Add(s_Link);
+
+        var s_Port = new LevelPortReader(m_Source.Mounter, m_Source.Reader, m_Target.Mounter, m_Target.Reader).Read(c_Lake, c_Template, "TeamDeathmatch", null, TextWriter.Null);
+        Assert.Equal(("xp0/levels/mp_007/", "Levels/XP0_Lake/XP0_Lake"), (s_Port.SourceFolder, s_Port.Target));
+        Assert.Equal(["Modes"], s_Port.Bundles.Select(p_B => p_B.Name));
+        Assert.Equal(("modes", "layer_tdm"), (s_Port.Modes.Single().Source, s_Port.Modes.Single().Layers.Single()));
+        Assert.StartsWith("xp0/levels/mp_007/=Levels/XP0_Lake/,", Moves(s_Port));
+    }
+
+    /// <summary>Both games can have a level of one name.</summary>
+    [Fact]
+    public void NamesALevelTheTargetHasByItsGame()
+    {
+        m_Target.Add("levels/mp_yard/mp_yard", new Venice.LevelData { Name = "Levels/MP_Yard/MP_Yard" });
+        var s_Port = Read();
+        Assert.Matches("^Levels/MP_Yard_[^/]+/MP_Yard_[^/]+$", s_Port.Target);
+        // The first that fits is taken: the level's own name before its folder's.
+        Assert.StartsWith($"{c_Level}={s_Port.Target},levels/mp/mp_yard/={s_Port.Target[..(s_Port.Target.LastIndexOf('/') + 1)]},", Moves(s_Port));
+    }
+
+    private static string Moves(LevelPort p_Port) => p_Port.Steps("out").OfType<ReferenceConvertedPartitionCommand>().First().MoveNames!;
 
     /// <summary>A list of a game's teams stays with the teams, but not what has a team among other objects.</summary>
     [Theory]
@@ -152,7 +188,7 @@ public class LevelPortReaderTest
     [InlineData("Levels/MP/MP_Yard/MP_Yard", "Levels/MP_Dock/MP_Dock", "Levels/MP_Yard/MP_Yard")]
     [InlineData("Havana/Levels/MP/MP_Bank", "Levels/MP_Dock/MP_Dock", "Levels/MP_Bank/MP_Bank")]
     [InlineData("Havana/Levels/MP/MP_Bank", "Levels/MP/MP_Yard/MP_Yard", "Levels/MP/MP_Bank/MP_Bank")]
-    public void PutsTheLevelWhereTheTargetHasItsOwn(string p_Source, string p_Template, string p_Target) => Assert.Equal(p_Target, LevelPort.TargetName(p_Source, p_Template));
+    public void PutsTheLevelWhereTheTargetHasItsOwn(string p_Source, string p_Template, string p_Target) => Assert.Equal(p_Target, LevelPort.TargetName(p_Source, p_Template, _ => false, "Game"));
 
     [Fact]
     public void ReadsTheLevelsBundlesAndMode()

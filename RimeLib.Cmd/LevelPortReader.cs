@@ -60,16 +60,16 @@ namespace RimeLib.Cmd
         public LevelPort Read(string p_Source, string p_Template, string p_Mode, string? p_Setup, TextWriter p_Log)
         {
             var s_Port = new LevelPort { Source = p_Source.ToLowerInvariant(), Template = p_Template.ToLowerInvariant() };
-            var s_Folder = LevelPort.LevelFolder(s_Port.Source);
             var s_Level = m_Source.Open(s_Port.Source);
             var s_Ours = m_Source.Levels.Outline(s_Level) ?? throw new InvalidDataException($"'{s_Port.Source}' is no level.");
             var s_Theirs = m_Target.Levels.Outline(m_Target.Open(s_Port.Template)) ?? throw new InvalidDataException($"'{s_Port.Template}' is no level.");
 
             // Games keep their levels in different folders (Levels/MP/, Havana/Levels/MP/): it goes where the target has the template.
-            s_Port.Target = LevelPort.TargetName(s_Ours.Name, s_Theirs.Name);
+            s_Port.Target = LevelPort.TargetName(s_Ours.Name, s_Theirs.Name, p_N => m_Target.Has(p_N.ToLowerInvariant()), m_Source.Mounter.GetGame() ?? "Port");
             ReadTemplate(s_Port, s_Theirs);
 
             var s_Worlds = m_Source.Levels.SubWorlds(s_Level);
+            var s_Folder = s_Port.SourceFolder = LevelPort.LevelFolder(s_Port.Source, s_Worlds.Select(p_W => p_W.Bundle));
             s_Port.Bundles.AddRange(s_Worlds.Select(p_W => new LevelPort.BundlePort { Name = Last(p_W.Bundle) }));
             ReadMode(s_Port, s_Worlds, p_Mode, p_Setup?.ToLowerInvariant(), p_Log);
             // What a bundle's sub-world loads in turn is not converted, or a bundle of the level's own as the modes' is: the
@@ -117,7 +117,7 @@ namespace RimeLib.Cmd
             if (p_Setup != null && !m_Target.Has(p_Setup))
                 throw new InvalidDataException($"There is no '{p_Setup}' to set {p_Mode} up by.");
 
-            var s_Folder = LevelPort.LevelFolder(p_Port.Source);
+            var s_Folder = p_Port.SourceFolder;
             var s_Worlds = p_Worlds.ToList();
             if (FindMode(s_Worlds, p_Mode) is not var (s_At, s_Found))
                 throw new InvalidDataException($"'{p_Port.Source}' has no {p_Mode}.");
