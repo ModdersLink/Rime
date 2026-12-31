@@ -112,18 +112,24 @@ public sealed class LoadPlan
 
     internal static bool NamesFile(LoadOperation p_Operation) => (p_Operation & (LoadOperation.File | LoadOperation.DetailedFile)) != 0;
 
+    public static int GetHeaderSize(LoadPlanHeader p_Header) => p_Header == LoadPlanHeader.Short ? c_ShortHeaderSize : c_HeaderSize;
+
+    /// <summary>How many bytes it is written in.</summary>
+    public int GetSize() => OperationsOffset + Entries.Length;
+
+    private int OperationsOffset => GetHeaderSize(Header) + (Manifest?.Length ?? 0) + Entries.Sum(p_Entry => 2 * sizeof(uint)
+        + (p_Entry.Operation.HasFlag(LoadOperation.DetailedFile) ? sizeof(ulong) : p_Entry.Operation.HasFlag(LoadOperation.File) ? sizeof(uint) : 0));
+
     /// <param name="p_Writer">A big endian writer.</param>
     public void Serialize(RimeWriter p_Writer)
     {
-        var s_ManifestOffset = Header == LoadPlanHeader.Short ? c_ShortHeaderSize : c_HeaderSize;
+        var s_ManifestOffset = GetHeaderSize(Header);
         var s_ManifestSize = Manifest?.Length ?? 0;
         var s_EntriesOffset = s_ManifestOffset + s_ManifestSize;
-        var s_OperationsOffset = s_EntriesOffset + Entries.Sum(p_Entry => 2 * sizeof(uint)
-            + (p_Entry.Operation.HasFlag(LoadOperation.DetailedFile) ? sizeof(ulong) : p_Entry.Operation.HasFlag(LoadOperation.File) ? sizeof(uint) : 0));
 
         p_Writer.Write(s_ManifestSize != 0 ? s_ManifestOffset : 0);
         p_Writer.Write(s_ManifestSize);
-        p_Writer.Write(s_OperationsOffset);
+        p_Writer.Write(OperationsOffset);
         p_Writer.Write(Entries.Length);
         p_Writer.Write(s_EntriesOffset);
         p_Writer.Write(s_EntriesOffset); // Offset of the crypto keys: without any, that of the entries

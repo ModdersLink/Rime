@@ -33,9 +33,40 @@ internal sealed class CasStorage
         };
 
         return m_Folders.TryGetValue(p_Key.PackageHash != 0 ? p_Key.PackageHash : p_Key.Package, out var s_Folder)
-            ? Path.Join(m_GamePath, s_Root, s_Folder, $"cas_{p_Key.Number:D2}.cas")
+            ? Path.Join(m_GamePath, s_Root, s_Folder, p_Key.FileName)
             : throw new InvalidDataException($"The game has no install package {(p_Key.PackageHash != 0 ? p_Key.PackageHash : p_Key.Package):X}.");
     });
+
+    /// <summary>The package whose cas files are in a folder, as an id without a file's number.</summary>
+    public CasFileId GetPackage(string p_Folder)
+    {
+        foreach (var (s_Package, s_Folder) in m_Folders)
+        {
+            if (string.Equals(s_Folder, p_Folder, StringComparison.OrdinalIgnoreCase))
+                return s_Package <= byte.MaxValue ? new CasFileId(0, 0, (byte)s_Package, 0) : new CasFileId(0, s_Package, 0, 0);
+        }
+
+        throw new ArgumentException($"The game has no install package '{p_Folder}'.", nameof(p_Folder));
+    }
+
+    /// <summary>What tocs name a cas file by. Files of other games have no id.</summary>
+    public bool TryGetId(string p_Path, out CasFileId p_File)
+    {
+        p_File = default;
+        foreach (var (s_Layer, s_Root) in new[] { "Data", "Patch" }.Index())
+        {
+            var s_Path = Path.GetRelativePath(Path.Join(m_GamePath, s_Root), p_Path);
+            var s_Name = Path.GetFileNameWithoutExtension(s_Path);
+            if (Path.IsPathRooted(s_Path) || s_Path.StartsWith("..", StringComparison.Ordinal) || !s_Name.StartsWith("cas_", StringComparison.Ordinal))
+                continue;
+
+            var s_Folder = Path.GetDirectoryName(s_Path)!.Replace(Path.DirectorySeparatorChar, '/');
+            p_File = GetPackage(s_Folder) with { Layer = (ushort)s_Layer, Number = byte.Parse(s_Name["cas_".Length..]) };
+            return true;
+        }
+
+        return false;
+    }
 
     /// <summary>A reader for the data as it is stored, which for everything but a bundle's manifest means in codec blocks.</summary>
     public static RimeReader Open(CasLocation p_Location)

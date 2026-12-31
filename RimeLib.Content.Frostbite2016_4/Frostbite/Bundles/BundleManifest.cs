@@ -36,17 +36,26 @@ public readonly record struct ChunkMeta(string HashName, object Hash, DbObject? 
     /// <summary>The hash, if it is one of 32 bits.</summary>
     public int? AssetNameHash => Hash as int?;
 
-    internal static ChunkMeta Read(DbObject p_Object)
+    public static ChunkMeta Create(int p_Hash, bool p_IsLong) => p_IsLong ? new ChunkMeta(c_LongHash, (long)p_Hash, null) : new ChunkMeta(c_Hash, p_Hash, null);
+
+    internal static ChunkMeta Read(DbObject p_Object) =>
+        TryRead(p_Object, out var s_Meta) ? s_Meta : throw new InvalidDataException("A chunk has no hash of its asset.");
+
+    internal static bool TryRead(DbObject p_Object, out ChunkMeta p_Meta)
     {
         var s_Payload = p_Object.TryGetElement(c_Payload, out var s_Element) ? (DbObject)s_Element.Value : null;
 
         foreach (var s_Name in new[] { c_Hash, c_LongHash })
         {
             if (p_Object.TryGetElement(s_Name, out var s_Hash))
-                return new ChunkMeta(s_Name, s_Hash.Value, s_Payload is { Count: > 0 } ? s_Payload : null);
+            {
+                p_Meta = new ChunkMeta(s_Name, s_Hash.Value, s_Payload is { Count: > 0 } ? s_Payload : null);
+                return true;
+            }
         }
 
-        throw new InvalidDataException("A chunk has no hash of its asset.");
+        p_Meta = default;
+        return false;
     }
 
     public DbObject ToDbObject()
