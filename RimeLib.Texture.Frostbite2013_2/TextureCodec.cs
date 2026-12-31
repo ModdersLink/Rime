@@ -98,7 +98,7 @@ public class TextureCodec : TextureHeaderCodec
         var s_Header = new DxTexture
         {
             MipOffsets = s_Template?.MipOffsets ?? new uint[2],
-            HardlineFlags = s_Template?.HardlineFlags,
+            SkipMipLevelOverrides = s_Template?.SkipMipLevelOverrides,
             Type = (TextureType)p_Fields.Kind,
             Format = s_ToEngine[p_Fields.Format],
             Flags = (TextureFlags)checked((ushort)p_Fields.Flags),
