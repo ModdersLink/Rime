@@ -27,6 +27,8 @@ public class FieldOrderTest
     [InlineData("FC26")]
     [InlineData("Madden25")]
     [InlineData("Madden26")]
+    [InlineData("Dingo")]
+    [InlineData("Glacier")]
     public void TheOrderOfEveryGame_IsCalculated(string p_Game)
     {
         Assert.Equal(3, StoredIn(p_Game, "RimeElementBaseData").Length);
@@ -37,10 +39,25 @@ public class FieldOrderTest
     [InlineData("Kingston", 0, c_Common + "VerticalLayout HorizontalLayout Padding Id Height InstanceNameHash BlendMode Width Alpha FitWidthToContent Visible FitHeightToContent")]
     [InlineData("Excalibur", 1, c_Common + "InstanceName VerticalLayout HorizontalLayout Padding InstanceNameHash Number Height Width BlendMode Alpha FitHeightToContent Visible FitWidthToContent")]
     [InlineData("Beyond", 2, c_Common + "VerticalLayout HorizontalLayout Padding Height InstanceNameHash Width Alpha BlendMode FitHeightToContent Visible FitWidthToContent")]
+    [InlineData("Glacier", 0, c_Common + "VerticalLayout HorizontalLayout HeightConstraint Padding Id WidthConstraint InstanceNameHash Height BlendMode Alpha Width Visible FitHeightToContent FitWidthToContent")]
     public void Elements_AreInTheOrderOfTheGamesFiles(string p_Game, int p_Added, string p_Order) => Assert.Equal(p_Order, StoredIn(p_Game, "RimeElementBaseData")[p_Added]);
+
+    /// <summary>Some of the fields are known only by where they are in memory.</summary>
+    [Fact]
+    public void RenamedFields_AreToldByTheirPlace()
+    {
+        var s_Type = Assembly.Load("RimeLib.Serialization.Dingo").GetTypes().Single(p_Type => p_Type.Name == "RimeElementBaseData");
+        var s_Stored = FieldOrder.WithUnnamed(s_Type).Last()[0].Fields;
+        var s_Memory = TypeLayout.Of(s_Type)[0].Fields.Select(p_Field => p_Field.Property).ToList();
+
+        // The text, then the second layout, the first one, the second constraint, the padding and the first constraint
+        Assert.Equal([0, 1, 2, 3, -1, 5, 4, 8, 6, 7, 10, 9, 11, 12, 13, 14, 16, 15], s_Stored.Select(p_Field => s_Memory.IndexOf(p_Field.Property)));
+    }
 
     [Theory]
     [InlineData("Kingston", 0, "InclusionSettings Text Elements Id Visible")]
+    [InlineData("Glacier", 0, "InclusionSettings Text Elements Id Visible")]
     [InlineData("Excalibur", 1, "InclusionSettings Text Elements Visible")]
+    [InlineData("Dingo", 1, "InclusionSettings Elements Text Visible")]
     public void Layers_AreInTheOrderOfTheGamesFiles(string p_Game, int p_Added, string p_Order) => Assert.Equal(p_Order, StoredIn(p_Game, "RimeLayerEntityData")[p_Added]);
 }
