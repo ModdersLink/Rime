@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using Newtonsoft.Json;
 using RimeLib.Frostbite.Core;
 
@@ -6,7 +7,7 @@ namespace RimeLib.Serialization.Frostbite2021_1.Ebx;
 public class RiffPartition : Frostbite2_0.Ebx.DatabasePartition
 {
     /// <summary>The type the file says it is of. Most are EBX, a few EBXS.</summary>
-    [JsonIgnore]
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore), DefaultValue(c_FileType)]
     public string FileType { get; internal set; } = c_FileType;
 
     /// <summary>Whether the file has room to list boxed values once more.</summary>
@@ -33,10 +34,23 @@ public class RiffPartition : Frostbite2_0.Ebx.DatabasePartition
 
     /// <summary>
     /// Whether the file has something the partition doesn't, or a type with other fields than the game, so that some values can be
-    /// missing or wrong. Fields that are known to be missing in the game don't count.
+    /// missing or wrong. Values the game does without don't count; those are in <see cref="LeftOut"/>.
     /// </summary>
-    [JsonIgnore]
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
     public bool IsIncomplete { get; internal set; }
+
+    /// <summary>The classes with a value in the file that the game has no field for, and does without.</summary>
+    public SortedSet<string> LeftOut { get; } = new(StringComparer.Ordinal);
+
+    public bool ShouldSerializeLeftOut() => LeftOut.Count > 0;
+
+    /// <summary>
+    /// The signatures of types, by name, whose layout in this file the game's types alone don't tell: it has another version than the
+    /// game, or the game keeps something of its own in it. With one, a type is written as the file has it.
+    /// </summary>
+    public SortedDictionary<string, uint> TypeVersions { get; } = new(StringComparer.Ordinal);
+
+    public bool ShouldSerializeTypeVersions() => TypeVersions.Count > 0;
 
     private readonly List<(DataContainerId Instance, GUID Type)> m_Skipped = [];
 
