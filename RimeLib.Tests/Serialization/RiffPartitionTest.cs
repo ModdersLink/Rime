@@ -95,9 +95,21 @@ public class RiffPartitionTest
         [ContainerField(32)] public uint Last { get; set; }
     }
 
+    /// <summary>The game doesn't keep the fields in memory.</summary>
+    [ContainerType(8, 24), ContainerId("b0000000-0000-0000-0000-000000000000")]
+    public class RiffDroppedBase : RiffTestBase
+    {
+        [ContainerField(0xFFFF)] public bool Flag { get; set; }
+        [ContainerField(0xFFFF)] public uint Number { get; set; }
+        [ContainerField(0xFFFF)] public bool Last { get; set; }
+    }
+
+    [ContainerType(8, 24), ContainerId("c0000000-0000-0000-0000-000000000000")]
+    public class RiffDroppedData : RiffDroppedBase;
+
     private sealed class Resolver : IContainerTypeResolver
     {
-        private static readonly Type[] s_Types = [typeof(RiffTestData), typeof(RiffWrittenData), typeof(RiffWrittenPart), typeof(RiffStrayData), typeof(RiffGapData)];
+        private static readonly Type[] s_Types = [typeof(RiffTestData), typeof(RiffWrittenData), typeof(RiffWrittenPart), typeof(RiffStrayData), typeof(RiffGapData), typeof(RiffDroppedData)];
 
         public Type? FindType(string p_Name) => s_Types.FirstOrDefault(p_Type => p_Type.Name == p_Name);
         public Type? FindType(GUID p_TypeGuid) => s_Types.FirstOrDefault(p_Type => GuidOf(p_Type).Equals(p_TypeGuid));
@@ -299,6 +311,24 @@ public class RiffPartitionTest
             var s_Data = Assert.IsType<RiffGapData>(s_Read.PrimaryInstance);
             Assert.Equal((7u, 8u), (s_Data.Number, s_Data.Last));
         }
+    }
+
+    [Fact]
+    public void FieldsTheGameDoesntKeep_AreBehindTheBase()
+    {
+        const int c_ImageInFile = 32;
+        GameKnowledge.Of(typeof(RiffDroppedData).Assembly).AddSignature(GuidOf(typeof(RiffDroppedData)), 5);
+
+        var s_File = Written(PartitionOf(new RiffDroppedData { Flag = false, Number = 7, Last = true }));
+        Assert.Equal([7, 0, 0, 0, 0, 1, 0, 0], s_File[(c_ImageInFile + c_Instance + 24)..][..8]);
+
+        var s_Read = Read(s_File);
+        var s_Data = Assert.IsType<RiffDroppedData>(s_Read.PrimaryInstance);
+        Assert.Equal((false, 7u, true), (s_Data.Flag, s_Data.Number, s_Data.Last));
+        Assert.False(s_Read.IsIncomplete);
+
+        s_File[c_ImageInFile + c_Instance + 28] = 2; // Not a bool
+        Assert.True(Read(s_File).IsIncomplete);
     }
 
     [Fact]

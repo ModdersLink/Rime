@@ -45,7 +45,7 @@ internal sealed record ValueLayout(ValueKind Kind, Type Type, int Size, int Alig
 
     private static readonly ConcurrentDictionary<Type, ValueLayout> s_Layouts = new();
 
-    /// <summary>The size of a class or struct in memory.</summary>
+    /// <summary>The size of a class or struct in memory. Files can have more of a class, see <see cref="TypeLayout.SizeInFile"/>.</summary>
     public static int SizeOf(Type p_Type) => p_Type.GetCustomAttribute<ContainerTypeAttribute>(false)?.Size ?? 0;
 
     public static ValueLayout Of(Type p_Type) => s_Layouts.GetOrAdd(p_Type, p_Key =>
@@ -86,11 +86,13 @@ internal sealed record FieldLayout(PropertyInfo Property, int Offset, bool IsArr
 /// </param>
 internal sealed record TypeLayout(int Start, int End, FieldLayout[] Fields, FieldLayout[]? Packed)
 {
-    /// <summary>Offset of a field the data has but the game doesn't keep in memory. Where it lies in the data isn't known.</summary>
+    /// <summary>Offset of a field the data has but the game doesn't keep in memory.</summary>
     private const uint c_NotInMemory = 0xFFFF;
 
     private static readonly ConcurrentDictionary<Type, TypeLayout[]> s_Layouts = new();
     private static readonly ConcurrentDictionary<(Type Type, int Start), int[]> s_Gaps = new();
+
+    private static readonly ConcurrentDictionary<Type, TypeLayout?> s_NotInMemory = new();
 
     /// <summary>The layouts of a type and all it inherits.</summary>
     public static TypeLayout[] Of(Type p_Type) => s_Layouts.GetOrAdd(p_Type, p_Key =>
@@ -99,18 +101,52 @@ internal sealed record TypeLayout(int Start, int End, FieldLayout[] Fields, Fiel
 
         for (var s_Type = p_Key; s_Type != null; s_Type = s_Type.BaseType)
         {
-            if (OfOne(s_Type) is { } s_Layout)
+            // Where fields the game doesn't keep are is only known behind all others
+            if ((OfOne(s_Type) ?? (s_Result.Count == 0 ? NotInMemory(s_Type) : null)) is { } s_Layout)
                 s_Result.Add(s_Layout);
         }
 
         return s_Result.ToArray();
     });
 
+    /// <summary>The size of a class in files, which also have the fields the game doesn't keep in memory.</summary>
+    public static int SizeInFile(Type p_Type)
+    {
+        var s_Size = ValueLayout.SizeOf(p_Type);
+        if (Of(p_Type) is not [var s_Last, ..] || s_Last.End <= s_Size)
+            return s_Size;
+
+        var s_Alignment = System.Math.Max((int)(p_Type.GetCustomAttribute<ContainerTypeAttribute>(false)?.DataAlignment ?? 0), 1);
+        return ArrayLayout.AlignUp(s_Last.End, s_Alignment);
+    }
+
+    /// <summary>
+    /// The fields of a class the game keeps none of in memory. Files have them behind the base as any others: those with the largest
+    /// alignment first, and otherwise in the order of the type information.
+    /// </summary>
+    private static TypeLayout? NotInMemory(Type p_Type) => s_NotInMemory.GetOrAdd(p_Type, p_Key =>
+    {
+        if (!p_Key.IsSubclassOf(typeof(DataContainerBase)))
+            return null;
+
+        var s_Fields = p_Key.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            .Where(p_Property => p_Property.GetCustomAttribute<ContainerFieldAttribute>()?.Offset == c_NotInMemory)
+            .OrderBy(p_Property => p_Property.MetadataToken)
+            .Select(p_Property => FieldOf(p_Property, 0)).OrderByDescending(p_Field => p_Field.Alignment).ToArray();
+
+        if (s_Fields.Length == 0 || s_Fields.Any(p_Field => p_Field is { IsArray: false, Value.Kind: ValueKind.Unknown }))
+            return null;
+
+        var s_Start = ValueLayout.SizeOf(p_Key.BaseType!);
+        s_Fields = Pack(s_Fields, s_Start);
+        return new TypeLayout(s_Start, s_Fields[^1].Offset + s_Fields[^1].Size, s_Fields, null);
+    });
+
     /// <summary>The bytes of a class or struct that no field has, from an offset on.</summary>
     public static int[] GapsOf(Type p_Type, int p_Start) => s_Gaps.GetOrAdd((p_Type, p_Start), p_Key =>
     {
         var s_Fields = Of(p_Key.Type).SelectMany(p_Layout => p_Layout.Fields).ToArray();
-        return Enumerable.Range(p_Key.Start, System.Math.Max(ValueLayout.SizeOf(p_Key.Type) - p_Key.Start, 0))
+        return Enumerable.Range(p_Key.Start, System.Math.Max(SizeInFile(p_Key.Type) - p_Key.Start, 0))
             .Where(p_Offset => !s_Fields.Any(p_Field => p_Field.Offset <= p_Offset && p_Offset < p_Field.Offset + p_Field.Size)).ToArray();
     });
 

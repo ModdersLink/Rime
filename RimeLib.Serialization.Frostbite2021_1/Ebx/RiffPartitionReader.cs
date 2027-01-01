@@ -200,10 +200,11 @@ internal sealed class RiffPartitionReader
         var s_Shifts = new int[s_Layouts.Length];
 
         var s_Type = p_Instance.GetType();
-        var s_Size = ValueLayout.SizeOf(s_Type);
+        var s_Size = TypeLayout.SizeInFile(s_Type);
 
         var s_IsAsInMemory = s_Layouts.All(p_Layout => Fits(p_Layout, p_Layout.Fields, p_Offset)) && EndsWhereItShould(p_Offset, s_Size)
-            && !HasMore(s_Type, p_Offset, c_HeaderSize);
+            && !HasMore(s_Type, p_Offset, c_HeaderSize)
+            && !m_Data.AsSpan(m_Image + p_Offset + s_Size, m_InstanceEnds[p_Offset] - p_Offset - s_Size).ContainsAnyExcept((byte)0);
 
         if (!s_IsAsInMemory)
         {
@@ -366,7 +367,7 @@ internal sealed class RiffPartitionReader
     private bool Fits(TypeLayout p_Layout, int p_Offset) =>
         Fits(p_Layout, p_Layout.Fields, p_Offset) || p_Layout.Packed is { } s_Packed && Fits(p_Layout, s_Packed, p_Offset);
 
-    /// <summary>Whether every pointer in the type's part of an object is in a field, and what a field points with is a pointer.</summary>
+    /// <summary>Whether every pointer in the type's part of an object is in a field, and what a field points with is a pointer. A bool is 0 or 1.</summary>
     private bool Fits(TypeLayout p_Layout, FieldLayout[] p_Fields, int p_Offset)
     {
         for (var s_Offset = p_Layout.Start; s_Offset < p_Layout.End; s_Offset += c_PointerSize - s_Offset % c_PointerSize)
@@ -375,7 +376,8 @@ internal sealed class RiffPartitionReader
                 return false;
         }
 
-        return p_Fields.All(p_Field => !p_Field.IsPointer || LeadsWhereItShould(p_Field, p_Offset + p_Field.Offset));
+        return p_Fields.All(p_Field => p_Field.IsPointer ? LeadsWhereItShould(p_Field, p_Offset + p_Field.Offset)
+            : p_Field.Value.Kind != ValueKind.Bool || m_Data[m_Image + p_Offset + p_Field.Offset] <= 1);
     }
 
     /// <summary>Whether a field that is a pointer is none, or leads to an instance, a text or a list as its type says.</summary>

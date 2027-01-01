@@ -111,7 +111,7 @@ internal sealed class RiffPartitionWriter
             var s_Type = TypeOf(s_Instance.GetType());
             var s_Offset = ArrayLayout.AlignUp(s_End + (s_Id is DataContainerId.Guid ? GUID.SizeOf : 0), s_Type.DataAlignment);
             m_InstanceOffsets.Add(s_Id, s_Offset);
-            s_End = s_Offset + s_Type.Size;
+            s_End = s_Offset + TypeLayout.SizeInFile(s_Instance.GetType());
         }
 
         m_Instances.Grow(s_End);
