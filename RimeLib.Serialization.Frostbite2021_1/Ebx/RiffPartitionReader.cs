@@ -222,7 +222,7 @@ internal sealed class RiffPartitionReader
         {
             AddForeignLayout(s_Type);
 
-            if (StoredOrders.Of(s_Type).FirstOrDefault(p_Stored => FindFullShifts(p_Stored, s_Shifts, p_Stored.Length - 1, 0, s_Size, p_Offset)) is { } s_Stored)
+            if (FieldOrder.WithUnnamed(s_Type).FirstOrDefault(p_Stored => FindFullShifts(p_Stored, s_Shifts, p_Stored.Length - 1, 0, s_Size, p_Offset)) is { } s_Stored)
             {
                 s_Layouts = s_Stored;
             }
@@ -369,7 +369,7 @@ internal sealed class RiffPartitionReader
 
         foreach (var (s_Index, s_Field) in s_Fields.Index())
         {
-            if (StoredOrders.IsUnnamed(s_Field))
+            if (FieldOrder.IsUnnamed(s_Field))
             {
                 // The game does without them, and can be given the type as it has it
                 if (GameKnowledge.SignatureInMemory(p_Object.GetType()) == 0)
