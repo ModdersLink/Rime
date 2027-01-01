@@ -54,12 +54,12 @@ public readonly record struct TocPacking(int Alignment, int PageSize)
 
     private static readonly TocPacking[] s_Known = [Default, new(4, 0x1000), new(1, 0), new(1, 0x100000)];
 
-    /// <summary>The way the plans of a game's toc are placed. The more there are, the surer it is.</summary>
-    public static TocPacking Detect(Toc p_Toc)
+    /// <summary>The way the plans of a game's toc are placed, or none if it isn't a known one. The more there are, the surer it is.</summary>
+    public static TocPacking? Detect(Toc p_Toc)
     {
         var s_Bundles = p_Toc.Bundles.OrderBy(p_Bundle => p_Bundle.Offset).ToArray();
         return s_Known.Cast<TocPacking?>().FirstOrDefault(p_Packing => s_Bundles.Zip(s_Bundles.Skip(1))
-            .All(p_Pair => p_Packing!.Value.Place(p_Pair.First.Offset + p_Pair.First.Size, p_Pair.Second.Size) == p_Pair.Second.Offset)) ?? Default;
+            .All(p_Pair => p_Packing!.Value.Place(p_Pair.First.Offset + p_Pair.First.Size, p_Pair.Second.Size) == p_Pair.Second.Offset));
     }
 
     /// <summary>Where the next plan goes.</summary>

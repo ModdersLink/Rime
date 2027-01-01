@@ -84,6 +84,17 @@ public sealed class TocTest
         Assert.Equal(s_Sb, s_SameSb);
     }
 
+    [Theory]
+    [InlineData(1, 0x1000, true)]
+    [InlineData(1, 0x800, false)]
+    public void HowPlansArePlaced_IsOnlyToldIfItIsAKnownWay(int p_Alignment, int p_PageSize, bool p_IsKnown)
+    {
+        var s_Packing = new TocPacking(p_Alignment, p_PageSize);
+        var s_Bundles = Enumerable.Range(0, 200).Select(p_Index => new TocBundle($"Win32/Bundle{p_Index}", Plan(p_Index))).ToArray();
+        var (s_Toc, s_Sb) = Write(new Toc { Flags = TocFlags.HasCompressedNames, Bundles = s_Bundles }, s_Packing);
+        Assert.Equal(p_IsKnown ? s_Packing : null, TocPacking.Detect(Read(s_Toc, s_Sb)));
+    }
+
     [Fact]
     public void AnEmptyToc_IsReadAsItWasWritten()
     {
