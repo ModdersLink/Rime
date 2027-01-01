@@ -2,10 +2,12 @@ using System.Buffers.Binary;
 using System.Collections;
 using System.Reflection;
 using System.Text;
+using Newtonsoft.Json;
 using RimeLib.Frostbite.Core;
 using RimeLib.IO;
 using RimeLib.Serialization.Attributes;
 using RimeLib.Serialization.Frostbite2_0.Ebx;
+using RimeLib.Serialization.Frostbite2_0.Json;
 using RimeLib.Serialization.Shared;
 
 namespace RimeLib.Serialization.Frostbite2021_1.Ebx;
@@ -471,42 +473,59 @@ internal sealed class RiffPartitionWriter
         return s_Index;
     }
 
-    /// <summary>
-    /// Whether a type is written with all that the game's files have of it, rather than what the game has in memory. What is known of the
-    /// type can change while others read partitions, so it is looked up once.
-    /// </summary>
+    /// <summary>The signature the partition's file had a type with, if that says more of its layout than the game's types.</summary>
+    private uint? VersionOf(Type p_Type) => m_Partition is RiffPartition s_Partition && s_Partition.TypeVersions.TryGetValue(p_Type.Name, out var s_Version) ? s_Version : null;
+
+    /// <summary>Whether a type is written with all that a file has of it, rather than what the game has in memory.</summary>
     private bool IsAsInFiles(Type p_Type)
     {
         if (!m_AsInFiles.TryGetValue(p_Type, out var s_Result))
-            m_AsInFiles.Add(p_Type, s_Result = GameKnowledge.SignatureInMemory(p_Type) is var s_InMemory && (s_InMemory == 0 || HasOtherSignatureInFiles(p_Type, s_InMemory)));
+            m_AsInFiles.Add(p_Type, s_Result = GameKnowledge.SignatureInMemory(p_Type) is var s_InMemory && (s_InMemory == 0 || (VersionOf(p_Type) ?? s_InMemory) != s_InMemory));
 
         return s_Result;
     }
 
-    private bool HasOtherSignatureInFiles(Type p_Type, uint p_InMemory) => !m_Game.HasForeignLayout(p_Type)
-        && m_Game.TryGetSignature(p_Type.GetCustomAttribute<ContainerIdAttribute>(false)!.Guid, out var s_InFiles) && s_InFiles != p_InMemory;
-
     /// <summary>
-    /// Whether it's known how to write a type. With its own signature, some games' types tell. For others, what the game has in memory is
-    /// right, but not always if the game keeps something of its own between the fields: some of those types lack the room for it in files.
+    /// Whether it's known how to write a type: as the partition's file had it, or as the game's types tell. For some, they leave open
+    /// whether files have room for what the game keeps between the fields, which another partition with the type tells.
     /// </summary>
     private bool HasKnownLayout(Type p_Type)
     {
-        var s_InMemory = GameKnowledge.SignatureInMemory(p_Type);
-        if (s_InMemory == 0)
-            return !m_Game.HasForeignLayout(p_Type);
-
-        var s_IsSeen = m_Game.TryGetSignature(p_Type.GetCustomAttribute<ContainerIdAttribute>(false)!.Guid, out var s_InFiles);
-        if (s_IsSeen && !m_Game.HasForeignLayout(p_Type))
+        if (VersionOf(p_Type) != null)
             return true;
 
+        var s_Guid = p_Type.GetCustomAttribute<ContainerIdAttribute>(false)?.Guid;
+        var s_InMemory = GameKnowledge.SignatureInMemory(p_Type);
+        if (s_InMemory == 0)
+            return !m_Game.HasForeignLayout(p_Type, s_Guid is { } s_Id && m_Game.TryGetSignature(s_Id, out var s_InFiles) ? s_InFiles : 0);
+
         var s_OfGame = TypeLayout.OfGame(p_Type);
-        return s_OfGame.IsCertain || (!s_IsSeen || s_InFiles != s_InMemory) && s_OfGame.Layouts.All(p_Layout => p_Layout.Packed == null);
+        return s_OfGame.IsCertain || !m_Game.HasForeignLayout(p_Type, s_InMemory) && (s_OfGame.IsKnown || m_Game.HasVersion(s_Guid!, s_InMemory));
     }
 
-    private uint SignatureOf(Type p_Type, GUID p_Guid) => !IsAsInFiles(p_Type) ? GameKnowledge.SignatureInMemory(p_Type)
+    private uint SignatureOf(Type p_Type, GUID p_Guid) => VersionOf(p_Type) ?? (GameKnowledge.SignatureInMemory(p_Type) is var s_InMemory and not 0 ? s_InMemory
         : m_Game.TryGetSignature(p_Guid, out var s_Signature) ? s_Signature
-        : throw new InvalidOperationException($"No partition of the game read so far has the type {p_Guid}, so its signature isn't known, which '{m_Partition.Name}' needs.");
+        : throw new InvalidOperationException($"No partition of the game read so far has the type {p_Guid}, so its signature isn't known, which '{m_Partition.Name}' needs."));
+
+    /// <summary>What the partition or its file has that isn't written, as the game has no field for it.</summary>
+    public IEnumerable<string> GetLeftOut()
+    {
+        var s_Result = m_Partition is RiffPartition s_Partition ? s_Partition.LeftOut.Select(p_Type => $"{p_Type}: a value the game's types don't name") : [];
+
+        return s_Result.Concat(m_Partition.Instances.GroupBy(p_Instance => p_Instance.GetType()).SelectMany(p_Instances =>
+        {
+            var s_Written = (IsAsInFiles(p_Instances.Key) ? TypeLayout.Of(p_Instances.Key) : [])
+                .SelectMany(p_Layout => p_Layout.Fields).Select(p_Field => (p_Field.Property.DeclaringType, p_Field.Property.Name)).ToHashSet();
+            var s_Empty = new Lazy<object>(() => Activator.CreateInstance(p_Instances.Key)!);
+
+            return TypeLayout.FieldsNotInMemory(p_Instances.Key)
+                .Where(p_Field => !s_Written.Contains((p_Field.DeclaringType, p_Field.Name)) && p_Instances.Any(p_Instance => !IsSame(p_Field.GetValue(p_Instance), p_Field.GetValue(s_Empty.Value))))
+                .Select(p_Field => $"{p_Instances.Key.Name}: {p_Field.Name}");
+        }));
+    }
+
+    private static bool IsSame(object? p_Value, object? p_Other) => Equals(p_Value, p_Other)
+        || JsonConvert.SerializeObject(p_Value, new CtrRefJsonConverter()) == JsonConvert.SerializeObject(p_Other, new CtrRefJsonConverter());
 
     private int AddText(string p_Text)
     {

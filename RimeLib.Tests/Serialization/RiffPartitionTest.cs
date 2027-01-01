@@ -187,10 +187,20 @@ public class RiffPartitionTest
         [ContainerField(32)] public RiffGapPart Part { get; set; } = new();
     }
 
+    [ContainerType(8, 24), ContainerId("06000000-0000-0000-0000-000000000000", 14)]
+    public class RiffVersionData : RiffDroppedBase
+    {
+        [JsonProperty("$type")] public string JsonType => nameof(RiffVersionData);
+    }
+
+    /// <summary>The same with another signature.</summary>
+    [ContainerType(8, 24), ContainerId("06000000-0000-0000-0000-000000000000")]
+    public class RiffVersionFile : RiffDroppedBase;
+
     private sealed class Resolver : IContainerTypeResolver
     {
         private static readonly Type[] s_Types = [typeof(RiffTestData), typeof(RiffWrittenData), typeof(RiffWrittenPart), typeof(RiffStrayData), typeof(RiffGapData), typeof(RiffDroppedData),
-            typeof(RiffLayerData), typeof(RiffSignedData), typeof(RiffSignedLayer), typeof(RiffInterfaceData)];
+            typeof(RiffLayerData), typeof(RiffSignedData), typeof(RiffSignedLayer), typeof(RiffInterfaceData), typeof(RiffVersionData)];
 
         public Type? FindType(string p_Name) => s_Types.FirstOrDefault(p_Type => p_Type.Name == p_Name);
         public Type? FindType(GUID p_TypeGuid) => s_Types.FirstOrDefault(p_Type => GuidOf(p_Type).Equals(p_TypeGuid));
@@ -317,6 +327,9 @@ public class RiffPartitionTest
         return s_Result;
     }
 
+    private static RiffPartition ThroughJson(RiffPartition p_Partition) =>
+        Assert.IsType<RiffPartition>(new PartitionConverter().FromJsonStream(new StringReader(p_Partition.ToJsonString()), new Resolver()));
+
     private static byte[] Written(DatabasePartitionBase p_Partition) => Bytes(p_Writer => new PartitionGenerator().Generate(p_Partition, p_Writer));
 
     /// <summary>A file with a bit of everything, by a game that partitions were read of.</summary>
@@ -438,7 +451,10 @@ public class RiffPartitionTest
     public void ATypeNoPartitionWasReadOf_IsWrittenAsTheGameHasIt()
     {
         const int c_EndInFile = 32 + c_Instance + 24;
-        var s_File = Written(PartitionOf(new RiffSignedData { Flag = true, Number = 7, Last = true }));
+        var s_Partition = PartitionOf(new RiffSignedData { Flag = true, Number = 7 });
+        Assert.Equal(["RiffSignedData: Flag", "RiffSignedData: Number"], new PartitionGenerator().GetLeftOut(s_Partition));
+
+        var s_File = Written(s_Partition);
         Assert.True(HasSignature(s_File, typeof(RiffSignedData), 8));
         Assert.Equal(new byte[8], s_File[c_EndInFile..][..8]);
 
@@ -459,6 +475,9 @@ public class RiffPartitionTest
         var s_Read = Read(s_File);
         Assert.False(s_Read.IsIncomplete);
 
+        // The text and the id
+        Assert.Single(new PartitionGenerator().GetLeftOut(s_Read));
+
         var s_Written = Written(s_Read);
         Assert.True(HasSignature(s_Written, typeof(RiffSignedLayer), 9));
 
@@ -467,6 +486,27 @@ public class RiffPartitionTest
             var s_Data = Assert.IsType<RiffSignedLayer>(s_Copy.PrimaryInstance);
             Assert.Equal((5u, true, 7u), (s_Data.InclusionSettings, s_Data.Visible, s_Data.Number));
             Assert.Equal([3, 4], s_Data.Elements);
+        }
+    }
+
+    [Fact]
+    public void AType_IsWrittenInTheVersionItsOwnFileHas()
+    {
+        GameKnowledge.Of(typeof(RiffVersionFile).Assembly).AddSignature(GuidOf(typeof(RiffVersionFile)), 15);
+        var s_File = Written(PartitionOf(new RiffVersionFile { Number = 7 }));
+
+        // Another partition has the game's version, and it doesn't matter which was read first
+        var s_OfGame = Written(PartitionOf(new RiffVersionData()));
+        Assert.True(HasSignature(s_OfGame, typeof(RiffVersionData), 14));
+        Assert.Empty(Read(s_OfGame).TypeVersions);
+
+        var s_Read = Read(s_File);
+        foreach (var s_Copy in new[] { s_Read, ThroughJson(s_Read) })
+        {
+            Assert.Equal(15u, s_Copy.TypeVersions[nameof(RiffVersionData)]);
+            Assert.Equal(7u, Assert.IsType<RiffVersionData>(s_Copy.PrimaryInstance).Number);
+            Assert.Empty(new PartitionGenerator().GetLeftOut(s_Copy));
+            Assert.Equal(s_File, Written(s_Copy));
         }
     }
 
@@ -509,8 +549,12 @@ public class RiffPartitionTest
     public void AnInstanceOfAnUnknownType_IsntLostSilently()
     {
         var s_Read = Read(Partition(40, s_Type));
-        Assert.True(s_Read.IsIncomplete);
-        Assert.Throws<NotSupportedException>(() => Written(s_Read));
+
+        foreach (var s_Copy in new[] { s_Read, ThroughJson(s_Read) })
+        {
+            Assert.True(s_Copy.IsIncomplete);
+            Assert.Throws<NotSupportedException>(() => Written(s_Copy));
+        }
     }
 
     [Fact]
