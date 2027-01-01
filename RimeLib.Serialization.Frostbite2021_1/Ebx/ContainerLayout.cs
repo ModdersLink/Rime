@@ -200,8 +200,8 @@ internal sealed record TypeLayout(int Start, int End, FieldLayout[] Fields, Fiel
     }
 
     /// <summary>
-    /// The fields of a class the game keeps none of in memory. Files have them behind the base as any others: those with the largest
-    /// alignment first, and otherwise in the order of the type information.
+    /// The fields of a class the game keeps none of in memory. Files have them behind the base, in the order they are declared in, which
+    /// is that of the type information: only the fields of a class the game keeps are sorted.
     /// </summary>
     private static TypeLayout? NotInMemory(Type p_Type) => s_NotInMemory.GetOrAdd(p_Type, p_Key =>
     {
@@ -211,7 +211,7 @@ internal sealed record TypeLayout(int Start, int End, FieldLayout[] Fields, Fiel
         var s_Fields = p_Key.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
             .Where(p_Property => p_Property.GetCustomAttribute<ContainerFieldAttribute>()?.Offset == c_NotInMemory)
             .OrderBy(p_Property => p_Property.MetadataToken)
-            .Select(p_Property => FieldOf(p_Property, 0)).OrderByDescending(p_Field => p_Field.Alignment).ToArray();
+            .Select(p_Property => FieldOf(p_Property, 0)).ToArray();
 
         if (s_Fields.Length == 0 || s_Fields.Any(p_Field => p_Field is { IsArray: false, Value.Kind: ValueKind.Unknown }))
             return null;
