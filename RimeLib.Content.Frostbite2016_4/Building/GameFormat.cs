@@ -58,6 +58,8 @@ internal sealed record GameFormat(
         using var s_Sb = s_HasSb ? new RimeReader(SharedFileStream.Open(Path.ChangeExtension(p_Path, ".sb")), Endianness.BigEndian) : null;
 
         GameFormat? s_Format = null;
+        var s_Packing = s_HasSb ? TocPacking.Default : TocPacking.Detect(p_Toc)
+            ?? throw new NotSupportedException($"The load plans in '{p_Path}' are placed in a way that isn't known, so it isn't clear how to place new ones.");
 
         foreach (var s_Bundle in p_Toc.Bundles)
         {
@@ -67,7 +69,7 @@ internal sealed record GameFormat(
                 continue;
 
             var s_Manifest = new BundleManifest(s_Info, "");
-            s_Format = new GameFormat(s_HasSb, s_HasSb ? TocPacking.Default : TocPacking.Detect(p_Toc), s_Plan.Header, s_Plan.Manifest != null,
+            s_Format = new GameFormat(s_HasSb, s_Packing, s_Plan.Header, s_Plan.Manifest != null,
                 s_Plan.Manifest == null ? s_Plan.Entries[0].Operation & LoadOperation.Delta : LoadOperation.None,
                 s_Manifest.Header.Type, s_Manifest.Header.Endianness, s_Manifest.Chunks.Length > 0 ? s_Manifest.Chunks[0].Meta.Hash is long : null);
 

@@ -42,5 +42,5 @@ public class PartitionConverter : IPartitionConverter, IGameInterface
 
     public DatabasePartitionBase FromJsonStream(TextReader p_JsonReader) => FromJsonStream(p_JsonReader, DefaultTypes);
 
-    public DatabasePartitionBase FromJsonStream(TextReader p_JsonReader, IContainerTypeResolver p_Types) => DatabasePartition.FromJsonStream(p_JsonReader, p_Types);
+    public virtual DatabasePartitionBase FromJsonStream(TextReader p_JsonReader, IContainerTypeResolver p_Types) => DatabasePartition.FromJsonStream(p_JsonReader, p_Types);
 }
