@@ -26,9 +26,19 @@ public class ClassType
     /// </summary>
     public string? TypeGuid { get; set; }
 
+    /// <summary>
+    /// What newer engines tell versions of this class apart by, or 0 if it isn't known
+    /// </summary>
+    public uint Signature { get; set; }
+
     public int Alignment { get; set; }
 
     public int Size { get; set; }
+
+    /// <summary>
+    /// How many interfaces this class has itself, without those of its base. Only some games' types tell; the others have 0 for all.
+    /// </summary>
+    public int Interfaces { get; set; }
 
     public List<string>? Flags { get; set; }
 

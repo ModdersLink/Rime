@@ -36,18 +36,18 @@ internal sealed class GameClassGenerator(GameModel p_Game, SharedModel p_Shared)
         return m_Files;
     }
 
-    private static void AppendTypeAttributes(StringBuilder p_Builder, uint p_NameHash, string? p_TypeGuid)
+    private static void AppendTypeAttributes(StringBuilder p_Builder, uint p_NameHash, string? p_TypeGuid, uint p_Signature)
     {
         if (p_NameHash != 0)
             p_Builder.AppendLine($"[Attr::NameHash(0x{p_NameHash:x8})]");
 
         if (!string.IsNullOrEmpty(p_TypeGuid))
-            p_Builder.AppendLine($"[Attr::ContainerId(\"{p_TypeGuid}\")]");
+            p_Builder.AppendLine($"[Attr::ContainerId(\"{p_TypeGuid}\"{(p_Signature != 0 ? $", 0x{p_Signature:x8}" : string.Empty)})]");
     }
 
     private static void AppendEnum(StringBuilder p_Builder, EnumType p_Enum)
     {
-        AppendTypeAttributes(p_Builder, p_Enum.NameHash, p_Enum.TypeGuid);
+        AppendTypeAttributes(p_Builder, p_Enum.NameHash, p_Enum.TypeGuid, p_Enum.Signature);
         p_Builder.AppendLine($"public enum {Naming.Identifier(p_Enum.Name)} : {EnumBase(p_Enum.Values.Select(p_Value => p_Value.Value))}");
         p_Builder.AppendLine("{");
 
@@ -64,6 +64,9 @@ internal sealed class GameClassGenerator(GameModel p_Game, SharedModel p_Shared)
             : s_Values.All(p_Value => p_Value is >= 0 and <= uint.MaxValue) ? "uint" : "long";
     }
 
+    /// <summary>Files have these with more in front of their fields than their interfaces, so the number of those would be misleading.</summary>
+    private bool IsEntityComponent(ClassType p_Class) => p_Game.Chain(p_Class).Any(p_Base => p_Base.Name == "EcsComponent");
+
     private void AppendClass(StringBuilder p_Builder, ClassType p_Class)
     {
         var s_Identifier = Naming.Identifier(p_Class.Name);
@@ -79,8 +82,9 @@ internal sealed class GameClassGenerator(GameModel p_Game, SharedModel p_Shared)
         if (s_Shared != null)
             s_Bases += $",\n\tShared::{s_Shared.InterfaceName}";
 
-        AppendTypeAttributes(p_Builder, p_Class.NameHash, p_Class.TypeGuid);
-        p_Builder.AppendLine($"[Attr::ContainerType({p_Class.Alignment}, {p_Class.Size}, 0x{DescriptorFlags.Of(p_Class):x4})]");
+        AppendTypeAttributes(p_Builder, p_Class.NameHash, p_Class.TypeGuid, p_Class.Signature);
+        var s_Interfaces = p_Game.HasInterfaces && !GameModel.IsValueType(p_Class) && !IsEntityComponent(p_Class) ? $", Interfaces = {p_Class.Interfaces}" : string.Empty;
+        p_Builder.AppendLine($"[Attr::ContainerType({p_Class.Alignment}, {p_Class.Size}, 0x{DescriptorFlags.Of(p_Class):x4}{s_Interfaces})]");
         p_Builder.AppendLine($"public class {s_Identifier} :\n\t{s_Bases}");
         p_Builder.AppendLine("{");
 

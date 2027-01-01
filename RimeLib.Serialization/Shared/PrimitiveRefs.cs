@@ -11,6 +11,12 @@ public class TypeRef
 
     /// <summary>What kind of type it is, for a boxed value and for a basic type without a guid.</summary>
     public FieldType? BasicType { get; set; }
+
+    /// <summary>Whether it is an array of <see cref="BasicType"/>. The guid, if there is one, then is the array's.</summary>
+    public bool IsArray { get; set; }
+
+    /// <summary>Only written where it is, as files of most games can't have it.</summary>
+    public bool ShouldSerializeIsArray() => IsArray;
 }
 
 /// <summary>A value stored together with its type.</summary>
