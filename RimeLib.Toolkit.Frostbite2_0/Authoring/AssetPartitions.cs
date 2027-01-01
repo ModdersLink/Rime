@@ -1253,7 +1253,7 @@ public class AssetPartitions : IAssetPartitions
     {
         using var s_Reader = new RimeReader(File.OpenRead(p_Path + ".sb"));
         s_Reader.Seek(p_Info.Offset, SeekOrigin.Begin);
-        return DbObjectConverter.FromDbObjectReader<CasBundle>(s_Reader, p_Info.Size).Item1;
+        return DbObjectConverter.FromDbObjectReader<CasBundle>(s_Reader, p_Info.Size);
     }
 
     static byte[] Read(IEngineMounter p_Mounter, CasBundle p_Bundle, CasBundle.IEntry p_Entry) =>

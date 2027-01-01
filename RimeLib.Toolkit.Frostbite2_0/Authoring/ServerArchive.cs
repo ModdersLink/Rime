@@ -92,7 +92,7 @@ internal sealed class ServerArchive(string p_Directory, ServerBundleScan p_Scan)
             CasBundle s_Result;
             if (s_Layout.Cas == true)
             {
-                (s_Result, _) = DbObjectConverter.FromDbObjectReader<CasBundle>(s_Input, s_Info.Size);
+                s_Result = DbObjectConverter.FromDbObjectReader<CasBundle>(s_Input, s_Info.Size);
                 PackCatalogBundle(s_Result);
             }
             else
@@ -255,7 +255,7 @@ internal sealed class ServerArchive(string p_Directory, ServerBundleScan p_Scan)
                 throw new InvalidDataException($"Invalid manifest of {s_Info.Id}.");
 
             using var s_Data = new RimeReader(new MemoryStream(s_Bytes));
-            var (s_Bundle, _) = DbObjectConverter.FromDbObjectReader<CasBundle>(s_Data, s_Info.Size);
+            var s_Bundle = DbObjectConverter.FromDbObjectReader<CasBundle>(s_Data, s_Info.Size);
             foreach (var s_Entry in s_Bundle.EbxEntries)
                 Check(s_Entry.Hash, s_Entry.InlineData);
             foreach (var s_Entry in s_Bundle.ResourceEntries)

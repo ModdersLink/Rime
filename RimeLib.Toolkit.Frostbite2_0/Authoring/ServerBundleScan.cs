@@ -83,7 +83,7 @@ internal sealed class ServerBundleScan(string p_Game)
             s_Reader.Seek(s_Info.Offset, SeekOrigin.Begin);
             if (s_Layout.Cas == true)
             {
-                var (s_Bundle, _) = DbObjectConverter.FromDbObjectReader<CasBundle>(s_Reader, s_Info.Size);
+                var s_Bundle = DbObjectConverter.FromDbObjectReader<CasBundle>(s_Reader, s_Info.Size);
                 ReadCatalogBundle(s_Bundle);
             }
             else
