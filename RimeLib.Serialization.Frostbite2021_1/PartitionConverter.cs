@@ -26,4 +26,7 @@ public class PartitionConverter : Frostbite2_0.PartitionConverter
         s_Partition.AssociatedVariant = p_Object;
         return s_Partition;
     }
+
+    public override DatabasePartitionBase FromJsonStream(TextReader p_JsonReader, IContainerTypeResolver p_Types) =>
+        Frostbite2_0.Ebx.DatabasePartition.FromJsonStream<RiffPartition>(p_JsonReader, p_Types);
 }

@@ -31,7 +31,8 @@ internal sealed class GameKnowledge
     private readonly ConcurrentDictionary<FieldPath, uint> m_PathHashes = new();
     private readonly ConcurrentDictionary<Type, GUID> m_Guids = new();
     private readonly ConcurrentDictionary<GUID, bool> m_ListedTypes = new();
-    private readonly ConcurrentDictionary<Type, bool> m_ForeignLayouts = new();
+    private readonly ConcurrentDictionary<(GUID Type, uint Signature), bool> m_Versions = new();
+    private readonly ConcurrentDictionary<(Type Type, uint Signature), bool> m_ForeignLayouts = new();
 
     /// <summary>What is known of the game whose types the assembly has.</summary>
     public static GameKnowledge Of(Assembly p_Game) => s_Games.GetOrAdd(p_Game, _ => new GameKnowledge());
@@ -42,9 +43,17 @@ internal sealed class GameKnowledge
     /// <summary>The signature of a type as the game has it, or 0 if the game's type information isn't known to have one.</summary>
     public static uint SignatureInMemory(Type p_Type) => p_Type.GetCustomAttribute<ContainerIdAttribute>(false)?.Signature ?? 0;
 
-    /// <summary>The signature files have a type with. It changes with the type's layout, so it can be another than the game's.</summary>
-    public void AddSignature(GUID p_Type, uint p_Signature) => m_Signatures.TryAdd(p_Type, p_Signature);
+    /// <summary>The signature a file has a type with. It changes with the type's layout, so it can be another than the game's.</summary>
+    public void AddSignature(GUID p_Type, uint p_Signature)
+    {
+        m_Signatures.TryAdd(p_Type, p_Signature);
+        m_Versions.TryAdd((p_Type, p_Signature), true);
+    }
 
+    /// <summary>Whether a partition was read that has a type with a signature.</summary>
+    public bool HasVersion(GUID p_Type, uint p_Signature) => m_Versions.ContainsKey((p_Type, p_Signature));
+
+    /// <summary>A signature files have a type with, for those the game's type information has none of.</summary>
     public bool TryGetSignature(GUID p_Type, out uint p_Signature) => m_Signatures.TryGetValue(p_Type, out p_Signature);
 
     /// <summary>A number per place of an array or boxed value, which changes with the layout of the types around it.</summary>
@@ -61,10 +70,10 @@ internal sealed class GameKnowledge
 
     public bool TryGetGuid(Type p_Type, [NotNullWhen(true)] out GUID? p_Guid) => m_Guids.TryGetValue(p_Type, out p_Guid);
 
-    /// <summary>A type that files have with other fields than the game, which nothing describes.</summary>
-    public void AddForeignLayout(Type p_Type) => m_ForeignLayouts.TryAdd(p_Type, true);
+    /// <summary>A version of a type that files have with other fields than the game, which nothing describes.</summary>
+    public void AddForeignLayout(Type p_Type, uint p_Signature) => m_ForeignLayouts.TryAdd((p_Type, p_Signature), true);
 
-    public bool HasForeignLayout(Type p_Type) => m_ForeignLayouts.ContainsKey(p_Type);
+    public bool HasForeignLayout(Type p_Type, uint p_Signature) => m_ForeignLayouts.ContainsKey((p_Type, p_Signature));
 
     /// <summary>A type whose boxed values are listed once more.</summary>
     public void AddListedType(GUID p_Type) => m_ListedTypes.TryAdd(p_Type, true);
