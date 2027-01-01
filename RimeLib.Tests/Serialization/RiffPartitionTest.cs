@@ -457,14 +457,14 @@ public class RiffPartitionTest
         GameKnowledge.Of(typeof(RiffDroppedData).Assembly).AddSignature(GuidOf(typeof(RiffDroppedData)), 5);
 
         var s_File = Written(PartitionOf(new RiffDroppedData { Flag = false, Number = 7, Last = true }));
-        Assert.Equal([7, 0, 0, 0, 0, 1, 0, 0], s_File[(c_ImageInFile + c_Instance + 24)..][..8]);
+        Assert.Equal([0, 0, 0, 0, 7, 0, 0, 0, 1, 0, 0, 0], s_File[(c_ImageInFile + c_Instance + 24)..][..12]); // As declared, not sorted
 
         var s_Read = Read(s_File);
         var s_Data = Assert.IsType<RiffDroppedData>(s_Read.PrimaryInstance);
         Assert.Equal((false, 7u, true), (s_Data.Flag, s_Data.Number, s_Data.Last));
         Assert.False(s_Read.IsIncomplete);
 
-        s_File[c_ImageInFile + c_Instance + 28] = 2; // Not a bool
+        s_File[c_ImageInFile + c_Instance + 32] = 2; // Not a bool
         Assert.True(Read(s_File).IsIncomplete);
     }
 
