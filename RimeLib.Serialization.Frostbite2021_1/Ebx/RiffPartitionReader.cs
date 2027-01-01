@@ -191,19 +191,21 @@ internal sealed class RiffPartitionReader
     /// <summary>
     /// Reads an instance's fields. Files can have more fields than the game, which nothing describes. Mostly those are at the end; when
     /// they are at the end of a base, the fields of the types that inherit it are further back. Files can also lack what the game keeps
-    /// for itself in front of a type's first field; then the fields are further in front.
+    /// for itself in front of a type's first field; then the fields are further in front. With the game's own signature, a type
+    /// has no fields the game doesn't.
     /// </summary>
     private void ReadInstance(DataContainerBase p_Instance, int p_Offset)
     {
-        var s_Layouts = TypeLayout.Of(p_Instance.GetType());
+        var s_Type = p_Instance.GetType();
+        var s_HasOnlyFieldsInMemory = HasSignatureInMemory(s_Type, Int32(m_Image + p_Offset));
+        var s_Layouts = s_HasOnlyFieldsInMemory ? TypeLayout.InMemory(s_Type) : TypeLayout.Of(s_Type);
         var s_Room = m_InstanceEnds[p_Offset] - p_Offset - s_Layouts.Select(p_Layout => p_Layout.End).DefaultIfEmpty().Max();
         var s_Shifts = new int[s_Layouts.Length];
 
-        var s_Type = p_Instance.GetType();
-        var s_Size = TypeLayout.SizeInFile(s_Type);
+        var s_Size = s_HasOnlyFieldsInMemory ? ValueLayout.SizeOf(s_Type) : TypeLayout.SizeInFile(s_Type);
 
         var s_IsAsInMemory = s_Layouts.All(p_Layout => Fits(p_Layout, p_Layout.Fields, p_Offset)) && EndsWhereItShould(p_Offset, s_Size)
-            && !HasMore(s_Type, p_Offset, c_HeaderSize)
+            && !HasMore(s_Type, p_Offset, c_HeaderSize, s_HasOnlyFieldsInMemory)
             && !m_Data.AsSpan(m_Image + p_Offset + s_Size, m_InstanceEnds[p_Offset] - p_Offset - s_Size).ContainsAnyExcept((byte)0);
 
         if (!s_IsAsInMemory)
@@ -225,6 +227,9 @@ internal sealed class RiffPartitionReader
         for (var i = 0; i < s_Layouts.Length; ++i)
             ReadFields(p_Instance, s_Layouts[i], p_Offset + s_Shifts[i], FieldPath.Of(p_Instance.GetType()), 0);
     }
+
+    private bool HasSignatureInMemory(Type p_Type, int p_Index) =>
+        p_Index < m_Signatures.Length && GameKnowledge.SignatureInMemory(p_Type) is var s_Signature and not 0 && m_Signatures[p_Index] == s_Signature;
 
     /// <summary>Finds how far from its place in memory each layout is, from the first base on, so that nothing in the instance is left over.</summary>
     /// <param name="p_BaseShift">That of the base.</param>
@@ -297,9 +302,9 @@ internal sealed class RiffPartitionReader
     }
 
     /// <summary>Whether there is something in an instance or struct where the game has no field.</summary>
-    private bool HasMore(Type p_Type, int p_Offset, int p_Start)
+    private bool HasMore(Type p_Type, int p_Offset, int p_Start, bool p_InMemory)
     {
-        foreach (var s_Gap in TypeLayout.GapsOf(p_Type, p_Start))
+        foreach (var s_Gap in TypeLayout.GapsOf(p_Type, p_Start, p_InMemory))
         {
             if (m_Data[m_Image + p_Offset + s_Gap] != 0)
                 return true;
@@ -352,7 +357,11 @@ internal sealed class RiffPartitionReader
         {
             if (StoredOrders.IsUnnamed(s_Field))
             {
-                m_Partition.IsIncomplete = true;
+                // The game does without them, and can be given the type as it has it
+                if (GameKnowledge.SignatureInMemory(p_Object.GetType()) != 0)
+                    m_Read.Add(p_Offset + s_Field.Offset);
+                else
+                    m_Partition.IsIncomplete = true;
                 continue;
             }
 
@@ -480,7 +489,7 @@ internal sealed class RiffPartitionReader
                 var s_Struct = Activator.CreateInstance(p_Value.Type)!;
                 ReadFields(s_Struct, p_Offset, p_Path, p_Base);
                 // Can also be what was in the memory of the program that made the file, as with the last quarter of a Vec3
-                m_Partition.IsIncomplete |= HasMore(p_Value.Type, p_Offset, 0);
+                m_Partition.IsIncomplete |= HasMore(p_Value.Type, p_Offset, 0, false);
                 return s_Struct;
 
             default:

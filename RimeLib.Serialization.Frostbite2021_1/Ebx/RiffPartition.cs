@@ -33,7 +33,7 @@ public class RiffPartition : Frostbite2_0.Ebx.DatabasePartition
 
     /// <summary>
     /// Whether the file has something the partition doesn't, or a type with other fields than the game, so that some values can be
-    /// missing or wrong.
+    /// missing or wrong. Fields that are known to be missing in the game don't count.
     /// </summary>
     [JsonIgnore]
     public bool IsIncomplete { get; internal set; }

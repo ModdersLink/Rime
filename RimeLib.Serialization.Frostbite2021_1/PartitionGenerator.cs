@@ -5,8 +5,8 @@ using RimeLib.Serialization.Frostbite2021_1.Ebx;
 namespace RimeLib.Serialization.Frostbite2021_1;
 
 /// <summary>
-/// Writes partitions with what the ones read before tell of the game's types: only files have the signatures of types, so at least
-/// one with each type has to have been read.
+/// Writes partitions with what the ones read before tell of the game's types. Types that files have with other fields, or that none
+/// read before has, are written as the game has them in memory, if its type information has their signatures.
 /// </summary>
 public class PartitionGenerator : IPartitionGenerator
 {

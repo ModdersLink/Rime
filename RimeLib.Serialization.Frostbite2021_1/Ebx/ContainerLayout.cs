@@ -93,9 +93,24 @@ internal sealed record TypeLayout(int Start, int End, FieldLayout[] Fields, Fiel
     private const uint c_NotInMemory = 0xFFFF;
 
     private static readonly ConcurrentDictionary<Type, TypeLayout[]> s_Layouts = new();
-    private static readonly ConcurrentDictionary<(Type Type, int Start), int[]> s_Gaps = new();
+    private static readonly ConcurrentDictionary<Type, TypeLayout[]> s_InMemory = new();
+    private static readonly ConcurrentDictionary<(Type Type, int Start, bool InMemory), int[]> s_Gaps = new();
 
     private static readonly ConcurrentDictionary<Type, TypeLayout?> s_NotInMemory = new();
+
+    /// <summary>The layouts of a type and all it inherits as the game has them, without the fields it doesn't keep.</summary>
+    public static TypeLayout[] InMemory(Type p_Type) => s_InMemory.GetOrAdd(p_Type, p_Key =>
+    {
+        var s_Result = new List<TypeLayout>();
+
+        for (var s_Type = p_Key; s_Type != null; s_Type = s_Type.BaseType)
+        {
+            if (OfOne(s_Type) is { } s_Layout)
+                s_Result.Add(s_Layout);
+        }
+
+        return s_Result.ToArray();
+    });
 
     /// <summary>The layouts of a type and all it inherits.</summary>
     public static TypeLayout[] Of(Type p_Type) => s_Layouts.GetOrAdd(p_Type, p_Key =>
@@ -146,10 +161,12 @@ internal sealed record TypeLayout(int Start, int End, FieldLayout[] Fields, Fiel
     });
 
     /// <summary>The bytes of a class or struct that no field has, from an offset on.</summary>
-    public static int[] GapsOf(Type p_Type, int p_Start) => s_Gaps.GetOrAdd((p_Type, p_Start), p_Key =>
+    /// <param name="p_InMemory">Whether it is without the fields the game doesn't keep.</param>
+    public static int[] GapsOf(Type p_Type, int p_Start, bool p_InMemory) => s_Gaps.GetOrAdd((p_Type, p_Start, p_InMemory), p_Key =>
     {
-        var s_Fields = Of(p_Key.Type).SelectMany(p_Layout => p_Layout.Fields).ToArray();
-        return Enumerable.Range(p_Key.Start, System.Math.Max(SizeInFile(p_Key.Type) - p_Key.Start, 0))
+        var s_Fields = (p_Key.InMemory ? InMemory(p_Key.Type) : Of(p_Key.Type)).SelectMany(p_Layout => p_Layout.Fields).ToArray();
+        var s_Size = p_Key.InMemory ? ValueLayout.SizeOf(p_Key.Type) : SizeInFile(p_Key.Type);
+        return Enumerable.Range(p_Key.Start, System.Math.Max(s_Size - p_Key.Start, 0))
             .Where(p_Offset => !s_Fields.Any(p_Field => p_Field.Offset <= p_Offset && p_Offset < p_Field.Offset + p_Field.Size)).ToArray();
     });
 

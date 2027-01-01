@@ -82,7 +82,9 @@ internal sealed class RiffPartitionWriter
     private readonly List<ExtraEntry> m_ArrayEntries = [];
     private readonly List<ExtraEntry> m_BoxedEntries = [];
     private readonly List<GUID> m_Types = [];
+    private readonly List<uint> m_Signatures = [];
     private readonly Dictionary<GUID, int> m_TypeIndices = new();
+    private readonly Dictionary<Type, bool> m_AsInFiles = new();
     private readonly List<GUID> m_NamedTypes = [];
     private readonly List<(GUID Partition, GUID Instance)> m_Imports = [];
     private readonly Dictionary<(GUID, GUID), int> m_ImportIndices = new();
@@ -111,7 +113,7 @@ internal sealed class RiffPartitionWriter
             var s_Type = TypeOf(s_Instance.GetType());
             var s_Offset = ArrayLayout.AlignUp(s_End + (s_Id is DataContainerId.Guid ? GUID.SizeOf : 0), s_Type.DataAlignment);
             m_InstanceOffsets.Add(s_Id, s_Offset);
-            s_End = s_Offset + TypeLayout.SizeInFile(s_Instance.GetType());
+            s_End = s_Offset + (IsAsInFiles(s_Instance.GetType()) ? TypeLayout.SizeInFile(s_Instance.GetType()) : ValueLayout.SizeOf(s_Instance.GetType()));
         }
 
         m_Instances.Grow(s_End);
@@ -180,7 +182,7 @@ internal sealed class RiffPartitionWriter
             foreach (var s_Type in s_Types)
                 s_Type.Serialize(p_Chunk);
 
-            WriteList(p_Chunk, m_Types.Select(p_Type => (int)SignatureOf(p_Type)));
+            WriteList(p_Chunk, m_Signatures.Select(p_Signature => (int)p_Signature));
 
             p_Chunk.Write(p_Instances.Count(p_Entry => p_Entry.Id is DataContainerId.Guid));
             WriteList(p_Chunk, p_Instances.Select(p_Entry => m_InstanceOffsets[p_Entry.Id]));
@@ -241,8 +243,10 @@ internal sealed class RiffPartitionWriter
     /// <param name="p_Base">Where the object starts, seen from the instance or element it is part of.</param>
     private void WriteFields(Block p_Block, int p_Offset, object p_Object, FieldPath p_Path, int p_Base)
     {
+        var s_Type = p_Object.GetType();
+
         // The first base's come first
-        foreach (var s_Layout in TypeLayout.Of(p_Object.GetType()).Reverse())
+        foreach (var s_Layout in (IsAsInFiles(s_Type) ? TypeLayout.Of(s_Type) : TypeLayout.InMemory(s_Type)).Reverse())
         {
             foreach (var s_Field in s_Layout.Fields)
             {
@@ -450,8 +454,8 @@ internal sealed class RiffPartitionWriter
 
     private int AddType(Type p_Type)
     {
-        if (m_Game.HasForeignLayout(p_Type))
-            throw new NotSupportedException($"The game's partitions have the type {p_Type.Name} with other fields than its program, so '{m_Partition.Name}' can't be written.");
+        if (!HasKnownLayout(p_Type))
+            throw new NotSupportedException($"The game's partitions have the type {p_Type.Name} with another layout than its program, or can have, so '{m_Partition.Name}' can't be written.");
 
         var s_Guid = p_Type.GetCustomAttribute<ContainerIdAttribute>(false)?.Guid ?? (m_Game.TryGetGuid(p_Type, out var s_Learned)
             ? s_Learned
@@ -461,14 +465,47 @@ internal sealed class RiffPartitionWriter
         {
             m_TypeIndices.Add(s_Guid, s_Index = m_Types.Count);
             m_Types.Add(s_Guid);
+            m_Signatures.Add(SignatureOf(p_Type, s_Guid));
         }
 
         return s_Index;
     }
 
-    private uint SignatureOf(GUID p_Type) => m_Game.TryGetSignature(p_Type, out var s_Signature)
-        ? s_Signature
-        : throw new InvalidOperationException($"No partition of the game read so far has the type {p_Type}, so its signature isn't known, which '{m_Partition.Name}' needs.");
+    /// <summary>
+    /// Whether a type is written with all that the game's files have of it, rather than what the game has in memory. What is known of the
+    /// type can change while others read partitions, so it is looked up once.
+    /// </summary>
+    private bool IsAsInFiles(Type p_Type)
+    {
+        if (!m_AsInFiles.TryGetValue(p_Type, out var s_Result))
+            m_AsInFiles.Add(p_Type, s_Result = GameKnowledge.SignatureInMemory(p_Type) is var s_InMemory && (s_InMemory == 0 || HasOtherSignatureInFiles(p_Type, s_InMemory)));
+
+        return s_Result;
+    }
+
+    private bool HasOtherSignatureInFiles(Type p_Type, uint p_InMemory) => !m_Game.HasForeignLayout(p_Type)
+        && m_Game.TryGetSignature(p_Type.GetCustomAttribute<ContainerIdAttribute>(false)!.Guid, out var s_InFiles) && s_InFiles != p_InMemory;
+
+    /// <summary>
+    /// Whether it's known how to write a type. What the game has in memory is right with its own signature, but not always if the game
+    /// keeps something of its own between the fields: some of those types lack the room for it in files.
+    /// </summary>
+    private bool HasKnownLayout(Type p_Type)
+    {
+        var s_InMemory = GameKnowledge.SignatureInMemory(p_Type);
+        if (s_InMemory == 0)
+            return !m_Game.HasForeignLayout(p_Type);
+
+        var s_IsSeen = m_Game.TryGetSignature(p_Type.GetCustomAttribute<ContainerIdAttribute>(false)!.Guid, out var s_InFiles);
+        if (s_IsSeen && !m_Game.HasForeignLayout(p_Type))
+            return true;
+
+        return (!s_IsSeen || s_InFiles != s_InMemory) && TypeLayout.InMemory(p_Type).All(p_Layout => p_Layout.Packed == null);
+    }
+
+    private uint SignatureOf(Type p_Type, GUID p_Guid) => !IsAsInFiles(p_Type) ? GameKnowledge.SignatureInMemory(p_Type)
+        : m_Game.TryGetSignature(p_Guid, out var s_Signature) ? s_Signature
+        : throw new InvalidOperationException($"No partition of the game read so far has the type {p_Guid}, so its signature isn't known, which '{m_Partition.Name}' needs.");
 
     private int AddText(string p_Text)
     {

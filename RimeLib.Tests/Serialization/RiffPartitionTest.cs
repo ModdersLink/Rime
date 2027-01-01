@@ -134,10 +134,31 @@ public class RiffPartitionTest
         [ContainerField(72)] public uint Number { get; set; }
     }
 
+    /// <summary>The signature is the game's own.</summary>
+    [ContainerType(8, 24), ContainerId("e0000000-0000-0000-0000-000000000000", 8)]
+    public class RiffSignedData : RiffDroppedBase;
+
+    [ContainerType(8, 56), ContainerId("f0000000-0000-0000-0000-000000000000", 9)]
+    public class RiffSignedLayer : RimeLayerEntityData
+    {
+        [ContainerField(48)] public uint Number { get; set; }
+    }
+
+    /// <summary>The same as files have it.</summary>
+    [ContainerType(8, 80), ContainerId("f0000000-0000-0000-0000-000000000000")]
+    public class RiffSignedLayerFile : RiffLayerFile;
+
+    /// <summary>The game has something of its own in front of the field.</summary>
+    [ContainerType(8, 40), ContainerId("01000000-0000-0000-0000-000000000000", 10)]
+    public class RiffSignedGapData : RiffTestBase
+    {
+        [ContainerField(32)] public uint Number { get; set; }
+    }
+
     private sealed class Resolver : IContainerTypeResolver
     {
         private static readonly Type[] s_Types = [typeof(RiffTestData), typeof(RiffWrittenData), typeof(RiffWrittenPart), typeof(RiffStrayData), typeof(RiffGapData), typeof(RiffDroppedData),
-            typeof(RiffLayerData)];
+            typeof(RiffLayerData), typeof(RiffSignedData), typeof(RiffSignedLayer)];
 
         public Type? FindType(string p_Name) => s_Types.FirstOrDefault(p_Type => p_Type.Name == p_Name);
         public Type? FindType(GUID p_TypeGuid) => s_Types.FirstOrDefault(p_Type => GuidOf(p_Type).Equals(p_TypeGuid));
@@ -374,6 +395,58 @@ public class RiffPartitionTest
         Assert.Throws<NotSupportedException>(() => Written(s_Read));
     }
 
+    /// <summary>Whether a partition's first type has a signature, which is behind the guids.</summary>
+    private static bool HasSignature(byte[] p_File, Type p_Type, uint p_Signature)
+    {
+        byte[] s_Types = [.. Bytes(p_Writer => GuidOf(p_Type).Serialize(p_Writer)), 1, 0, 0, 0, .. BitConverter.GetBytes(p_Signature)];
+        return p_File.AsSpan().IndexOf(s_Types) >= 0;
+    }
+
+    [Fact]
+    public void ATypeNoPartitionWasReadOf_IsWrittenAsTheGameHasIt()
+    {
+        const int c_EndInFile = 32 + c_Instance + 24;
+        var s_File = Written(PartitionOf(new RiffSignedData { Flag = true, Number = 7, Last = true }));
+        Assert.True(HasSignature(s_File, typeof(RiffSignedData), 8));
+        Assert.Equal(new byte[8], s_File[c_EndInFile..][..8]);
+
+        var s_Read = Read(s_File);
+        var s_Data = Assert.IsType<RiffSignedData>(s_Read.PrimaryInstance);
+        Assert.Equal((false, 0u, false), (s_Data.Flag, s_Data.Number, s_Data.Last));
+        Assert.False(s_Read.IsIncomplete);
+        Assert.Equal(s_File, Written(s_Read));
+    }
+
+    [Fact]
+    public void FieldsTheGameDoesWithout_ArentWritten()
+    {
+        GameKnowledge.Of(typeof(RiffSignedLayerFile).Assembly).AddSignature(GuidOf(typeof(RiffSignedLayerFile)), 7);
+        var s_File = Written(PartitionOf(new RiffSignedLayerFile { InclusionSettings = 5, Text = "layer", Elements = [3, 4], Id = s_Unknown, Visible = true, Number = 7 }));
+        Assert.True(HasSignature(s_File, typeof(RiffSignedLayerFile), 7));
+
+        var s_Read = Read(s_File);
+        Assert.False(s_Read.IsIncomplete);
+
+        var s_Written = Written(s_Read);
+        Assert.True(HasSignature(s_Written, typeof(RiffSignedLayer), 9));
+
+        foreach (var s_Copy in new[] { s_Read, Read(s_Written) })
+        {
+            var s_Data = Assert.IsType<RiffSignedLayer>(s_Copy.PrimaryInstance);
+            Assert.Equal((5u, true, 7u), (s_Data.InclusionSettings, s_Data.Visible, s_Data.Number));
+            Assert.Equal([3, 4], s_Data.Elements);
+        }
+    }
+
+    [Fact]
+    public void ATypeWithRoomFilesCanLack_IsOnlyWrittenOnceAPartitionWasReadOfIt()
+    {
+        Assert.Throws<NotSupportedException>(() => Written(PartitionOf(new RiffSignedGapData { Number = 7 })));
+
+        GameKnowledge.Of(typeof(RiffSignedGapData).Assembly).AddSignature(GuidOf(typeof(RiffSignedGapData)), 10);
+        Assert.True(HasSignature(Written(PartitionOf(new RiffSignedGapData { Number = 7 })), typeof(RiffSignedGapData), 10));
+    }
+
     [Fact]
     public void AnInstanceOfAnUnknownType_IsntLostSilently()
     {
@@ -383,7 +456,7 @@ public class RiffPartitionTest
     }
 
     [Fact]
-    public void ATypeNoPartitionWasReadOf_CantBeWritten()
+    public void ATypeNothingHasTheSignatureOf_CantBeWritten()
     {
         var s_Error = Assert.Throws<InvalidOperationException>(() => Written(PartitionOf(new RiffUnseenData())));
         Assert.Contains(GuidOf(typeof(RiffUnseenData)).ToString(), s_Error.Message);

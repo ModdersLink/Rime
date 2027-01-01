@@ -36,18 +36,18 @@ internal sealed class GameClassGenerator(GameModel p_Game, SharedModel p_Shared)
         return m_Files;
     }
 
-    private static void AppendTypeAttributes(StringBuilder p_Builder, uint p_NameHash, string? p_TypeGuid)
+    private static void AppendTypeAttributes(StringBuilder p_Builder, uint p_NameHash, string? p_TypeGuid, uint p_Signature)
     {
         if (p_NameHash != 0)
             p_Builder.AppendLine($"[Attr::NameHash(0x{p_NameHash:x8})]");
 
         if (!string.IsNullOrEmpty(p_TypeGuid))
-            p_Builder.AppendLine($"[Attr::ContainerId(\"{p_TypeGuid}\")]");
+            p_Builder.AppendLine($"[Attr::ContainerId(\"{p_TypeGuid}\"{(p_Signature != 0 ? $", 0x{p_Signature:x8}" : string.Empty)})]");
     }
 
     private static void AppendEnum(StringBuilder p_Builder, EnumType p_Enum)
     {
-        AppendTypeAttributes(p_Builder, p_Enum.NameHash, p_Enum.TypeGuid);
+        AppendTypeAttributes(p_Builder, p_Enum.NameHash, p_Enum.TypeGuid, p_Enum.Signature);
         p_Builder.AppendLine($"public enum {Naming.Identifier(p_Enum.Name)} : {EnumBase(p_Enum.Values.Select(p_Value => p_Value.Value))}");
         p_Builder.AppendLine("{");
 
@@ -79,7 +79,7 @@ internal sealed class GameClassGenerator(GameModel p_Game, SharedModel p_Shared)
         if (s_Shared != null)
             s_Bases += $",\n\tShared::{s_Shared.InterfaceName}";
 
-        AppendTypeAttributes(p_Builder, p_Class.NameHash, p_Class.TypeGuid);
+        AppendTypeAttributes(p_Builder, p_Class.NameHash, p_Class.TypeGuid, p_Class.Signature);
         p_Builder.AppendLine($"[Attr::ContainerType({p_Class.Alignment}, {p_Class.Size}, 0x{DescriptorFlags.Of(p_Class):x4})]");
         p_Builder.AppendLine($"public class {s_Identifier} :\n\t{s_Bases}");
         p_Builder.AppendLine("{");

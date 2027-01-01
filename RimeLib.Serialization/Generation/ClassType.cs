@@ -26,6 +26,11 @@ public class ClassType
     /// </summary>
     public string? TypeGuid { get; set; }
 
+    /// <summary>
+    /// What newer engines tell versions of this class apart by, or 0 if it isn't known
+    /// </summary>
+    public uint Signature { get; set; }
+
     public int Alignment { get; set; }
 
     public int Size { get; set; }
