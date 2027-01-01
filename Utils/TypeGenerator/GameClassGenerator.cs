@@ -64,6 +64,9 @@ internal sealed class GameClassGenerator(GameModel p_Game, SharedModel p_Shared)
             : s_Values.All(p_Value => p_Value is >= 0 and <= uint.MaxValue) ? "uint" : "long";
     }
 
+    /// <summary>Files have these with more in front of their fields than their interfaces, so the number of those would be misleading.</summary>
+    private bool IsEntityComponent(ClassType p_Class) => p_Game.Chain(p_Class).Any(p_Base => p_Base.Name == "EcsComponent");
+
     private void AppendClass(StringBuilder p_Builder, ClassType p_Class)
     {
         var s_Identifier = Naming.Identifier(p_Class.Name);
@@ -80,7 +83,8 @@ internal sealed class GameClassGenerator(GameModel p_Game, SharedModel p_Shared)
             s_Bases += $",\n\tShared::{s_Shared.InterfaceName}";
 
         AppendTypeAttributes(p_Builder, p_Class.NameHash, p_Class.TypeGuid, p_Class.Signature);
-        p_Builder.AppendLine($"[Attr::ContainerType({p_Class.Alignment}, {p_Class.Size}, 0x{DescriptorFlags.Of(p_Class):x4})]");
+        var s_Interfaces = p_Game.HasInterfaces && !GameModel.IsValueType(p_Class) && !IsEntityComponent(p_Class) ? $", Interfaces = {p_Class.Interfaces}" : string.Empty;
+        p_Builder.AppendLine($"[Attr::ContainerType({p_Class.Alignment}, {p_Class.Size}, 0x{DescriptorFlags.Of(p_Class):x4}{s_Interfaces})]");
         p_Builder.AppendLine($"public class {s_Identifier} :\n\t{s_Bases}");
         p_Builder.AppendLine("{");
 

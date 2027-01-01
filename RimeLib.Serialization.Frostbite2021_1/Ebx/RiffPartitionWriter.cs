@@ -113,7 +113,7 @@ internal sealed class RiffPartitionWriter
             var s_Type = TypeOf(s_Instance.GetType());
             var s_Offset = ArrayLayout.AlignUp(s_End + (s_Id is DataContainerId.Guid ? GUID.SizeOf : 0), s_Type.DataAlignment);
             m_InstanceOffsets.Add(s_Id, s_Offset);
-            s_End = s_Offset + (IsAsInFiles(s_Instance.GetType()) ? TypeLayout.SizeInFile(s_Instance.GetType()) : ValueLayout.SizeOf(s_Instance.GetType()));
+            s_End = s_Offset + (IsAsInFiles(s_Instance.GetType()) ? TypeLayout.SizeInFile(s_Instance.GetType()) : TypeLayout.OfGame(s_Instance.GetType()).Size);
         }
 
         m_Instances.Grow(s_End);
@@ -246,7 +246,7 @@ internal sealed class RiffPartitionWriter
         var s_Type = p_Object.GetType();
 
         // The first base's come first
-        foreach (var s_Layout in (IsAsInFiles(s_Type) ? TypeLayout.Of(s_Type) : TypeLayout.InMemory(s_Type)).Reverse())
+        foreach (var s_Layout in (IsAsInFiles(s_Type) ? TypeLayout.Of(s_Type) : TypeLayout.OfGame(s_Type).Layouts).Reverse())
         {
             foreach (var s_Field in s_Layout.Fields)
             {
@@ -254,9 +254,9 @@ internal sealed class RiffPartitionWriter
                 var s_Offset = p_Offset + s_Field.Offset;
 
                 if (s_Field.IsArray)
-                    WriteArray(p_Block, s_Offset, (IList?)s_Value, s_Field.Value, p_Path.At(p_Base + s_Field.Offset));
+                    WriteArray(p_Block, s_Offset, (IList?)s_Value, s_Field.Value, p_Path.At(p_Base + s_Field.Place));
                 else
-                    WriteValue(p_Block, s_Offset, s_Value, s_Field.Value, p_Path, p_Base + s_Field.Offset, p_Object, s_Field.Property.Name);
+                    WriteValue(p_Block, s_Offset, s_Value, s_Field.Value, p_Path, p_Base + s_Field.Place, p_Object, s_Field.Property.Name);
             }
         }
     }
@@ -487,8 +487,8 @@ internal sealed class RiffPartitionWriter
         && m_Game.TryGetSignature(p_Type.GetCustomAttribute<ContainerIdAttribute>(false)!.Guid, out var s_InFiles) && s_InFiles != p_InMemory;
 
     /// <summary>
-    /// Whether it's known how to write a type. What the game has in memory is right with its own signature, but not always if the game
-    /// keeps something of its own between the fields: some of those types lack the room for it in files.
+    /// Whether it's known how to write a type. With its own signature, some games' types tell. For others, what the game has in memory is
+    /// right, but not always if the game keeps something of its own between the fields: some of those types lack the room for it in files.
     /// </summary>
     private bool HasKnownLayout(Type p_Type)
     {
@@ -500,7 +500,8 @@ internal sealed class RiffPartitionWriter
         if (s_IsSeen && !m_Game.HasForeignLayout(p_Type))
             return true;
 
-        return (!s_IsSeen || s_InFiles != s_InMemory) && TypeLayout.InMemory(p_Type).All(p_Layout => p_Layout.Packed == null);
+        var s_OfGame = TypeLayout.OfGame(p_Type);
+        return s_OfGame.IsCertain || (!s_IsSeen || s_InFiles != s_InMemory) && s_OfGame.Layouts.All(p_Layout => p_Layout.Packed == null);
     }
 
     private uint SignatureOf(Type p_Type, GUID p_Guid) => !IsAsInFiles(p_Type) ? GameKnowledge.SignatureInMemory(p_Type)

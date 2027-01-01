@@ -73,9 +73,23 @@ internal sealed record FieldLayout(PropertyInfo Property, int Offset, bool IsArr
     public int Size => IsArray ? c_ListSize : Value.Size;
     public int Alignment => IsArray ? c_ListSize : Value.Alignment;
 
+    /// <summary>Where the game has the field in memory, if files have it elsewhere.</summary>
+    public int? InMemory { get; init; }
+
+    /// <summary>What tells the field apart from the others, wherever a file has it.</summary>
+    public int Place => InMemory ?? Offset;
+
     /// <summary>Whether the field itself is a pointer in files.</summary>
     public bool IsPointer => IsArray || Value.Kind is ValueKind.String or ValueKind.Reference;
 }
+
+/// <summary>How files have a type with the game's own signature.</summary>
+/// <param name="Layouts">Those of the type and all it inherits, without the fields the game doesn't keep.</param>
+/// <param name="IsCertain">
+/// Whether the fields are where files have them. Otherwise they are where the game has them in memory, where it also keeps values of its
+/// own between them, which not all types have room for in files.
+/// </param>
+internal sealed record GameLayout(TypeLayout[] Layouts, int Size, bool IsCertain);
 
 /// <summary>The fields a type itself adds to its base, also those another field of the same name hides.</summary>
 /// <param name="Start">Where the base ends.</param>
@@ -89,28 +103,67 @@ internal sealed record TypeLayout(int Start, int End, FieldLayout[] Fields, Fiel
     /// <summary>How much further back than in memory the types that inherit this one start.</summary>
     public int Growth { get; init; }
 
+    private const int c_PointerSize = 8;
+
     /// <summary>Offset of a field the data has but the game doesn't keep in memory.</summary>
     private const uint c_NotInMemory = 0xFFFF;
 
     private static readonly ConcurrentDictionary<Type, TypeLayout[]> s_Layouts = new();
-    private static readonly ConcurrentDictionary<Type, TypeLayout[]> s_InMemory = new();
-    private static readonly ConcurrentDictionary<(Type Type, int Start, bool InMemory), int[]> s_Gaps = new();
+    private static readonly ConcurrentDictionary<Type, GameLayout> s_OfGame = new();
+    private static readonly ConcurrentDictionary<(Type Type, int Start, bool OfGame), int[]> s_Gaps = new();
 
     private static readonly ConcurrentDictionary<Type, TypeLayout?> s_NotInMemory = new();
 
-    /// <summary>The layouts of a type and all it inherits as the game has them, without the fields it doesn't keep.</summary>
-    public static TypeLayout[] InMemory(Type p_Type) => s_InMemory.GetOrAdd(p_Type, p_Key =>
+    /// <summary>
+    /// How files have a type with the game's own signature. They have its base, a pointer's room for each interface the type adds, and
+    /// its fields one after the other, in the order the game has them.
+    /// </summary>
+    public static GameLayout OfGame(Type p_Type) => s_OfGame.GetOrAdd(p_Type, p_Key =>
+    {
+        var s_Type = p_Key.GetCustomAttribute<ContainerTypeAttribute>(false);
+        var s_Base = p_Key.BaseType?.IsDefined(typeof(ContainerTypeAttribute), false) == true ? OfGame(p_Key.BaseType) : null;
+        var s_Own = OfOne(p_Key);
+        TypeLayout[] s_Inherited = s_Base?.Layouts ?? [];
+
+        var s_IsCertain = s_Type?.Interfaces >= 0 && s_Base?.IsCertain != false
+            && s_Own?.Fields.Any(p_Field => !p_Field.IsArray && (p_Field.Value.Kind == ValueKind.Unknown || HasMoreThanFields(p_Field.Value))) != true;
+
+        if (!s_IsCertain)
+            return new GameLayout(OfAll(p_Key), ValueLayout.SizeOf(p_Key), false);
+
+        // What the first base has in front of its fields is the same in files
+        if (s_Base == null)
+            return new GameLayout(s_Own == null ? [] : [s_Own], s_Type!.Size, true);
+
+        var s_End = s_Type!.Interfaces == 0 ? s_Base.Size : ArrayLayout.AlignUp(s_Base.Size, c_PointerSize) + s_Type.Interfaces * c_PointerSize;
+        if (s_Own != null)
+        {
+            var s_Fields = Pack(s_Own.Fields, s_End).Zip(s_Own.Fields, (p_InFile, p_InMemory) => p_InFile with { InMemory = p_InMemory.Offset }).ToArray();
+            s_End = s_Fields[^1].Offset + s_Fields[^1].Size;
+            s_Inherited = [new TypeLayout(s_Base.Size, s_End, s_Fields, null), .. s_Inherited];
+        }
+
+        return new GameLayout(s_Inherited, ArrayLayout.AlignUp(s_End, System.Math.Max((int)s_Type.DataAlignment, 1)), true);
+    });
+
+    /// <summary>Whether the game keeps values of its own in a struct. It isn't known if files have room for those.</summary>
+    private static bool HasMoreThanFields(ValueLayout p_Value) => p_Value.Kind == ValueKind.Struct && OfOne(p_Value.Type) is { } s_Layout
+        && (s_Layout.Packed != null || ArrayLayout.AlignUp(s_Layout.End, p_Value.Alignment) != p_Value.Size
+            || s_Layout.Fields.Any(p_Field => !p_Field.IsArray && HasMoreThanFields(p_Field.Value)));
+
+    /// <summary>The layouts of a type and all it inherits as they are in memory, without the fields the game doesn't keep.</summary>
+    private static TypeLayout[] OfAll(Type p_Type)
     {
         var s_Result = new List<TypeLayout>();
 
-        for (var s_Type = p_Key; s_Type != null; s_Type = s_Type.BaseType)
+        for (var s_Type = p_Type; s_Type != null; s_Type = s_Type.BaseType)
         {
             if (OfOne(s_Type) is { } s_Layout)
                 s_Result.Add(s_Layout);
         }
 
         return s_Result.ToArray();
-    });
+    }
 
     /// <summary>The layouts of a type and all it inherits.</summary>
     public static TypeLayout[] Of(Type p_Type) => s_Layouts.GetOrAdd(p_Type, p_Key =>
@@ -161,11 +214,11 @@ internal sealed record TypeLayout(int Start, int End, FieldLayout[] Fields, Fiel
     });
 
     /// <summary>The bytes of a class or struct that no field has, from an offset on.</summary>
-    /// <param name="p_InMemory">Whether it is without the fields the game doesn't keep.</param>
-    public static int[] GapsOf(Type p_Type, int p_Start, bool p_InMemory) => s_Gaps.GetOrAdd((p_Type, p_Start, p_InMemory), p_Key =>
+    /// <param name="p_OfGame">Whether it has the game's own signature.</param>
+    public static int[] GapsOf(Type p_Type, int p_Start, bool p_OfGame) => s_Gaps.GetOrAdd((p_Type, p_Start, p_OfGame), p_Key =>
     {
-        var s_Fields = (p_Key.InMemory ? InMemory(p_Key.Type) : Of(p_Key.Type)).SelectMany(p_Layout => p_Layout.Fields).ToArray();
-        var s_Size = p_Key.InMemory ? ValueLayout.SizeOf(p_Key.Type) : SizeInFile(p_Key.Type);
+        var s_Fields = (p_Key.OfGame ? OfGame(p_Key.Type).Layouts : Of(p_Key.Type)).SelectMany(p_Layout => p_Layout.Fields).ToArray();
+        var s_Size = p_Key.OfGame ? OfGame(p_Key.Type).Size : SizeInFile(p_Key.Type);
         return Enumerable.Range(p_Key.Start, System.Math.Max(s_Size - p_Key.Start, 0))
             .Where(p_Offset => !s_Fields.Any(p_Field => p_Field.Offset <= p_Offset && p_Offset < p_Field.Offset + p_Field.Size)).ToArray();
     });

@@ -35,6 +35,11 @@ public class ClassType
 
     public int Size { get; set; }
 
+    /// <summary>
+    /// How many interfaces this class has itself, without those of its base. Only some games' types tell; the others have 0 for all.
+    /// </summary>
+    public int Interfaces { get; set; }
+
     public List<string>? Flags { get; set; }
 
     /// <summary>

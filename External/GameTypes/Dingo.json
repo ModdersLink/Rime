@@ -92195,6 +92195,7 @@
       "Base": "_type_0x9714cfb4",
       "Alignment": 8,
       "Size": 56,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -92319,6 +92320,7 @@
       "Base": "_type_0x9714cfb4",
       "Alignment": 8,
       "Size": 56,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -92353,6 +92355,7 @@
       "Base": "_type_0x9714cfb4",
       "Alignment": 8,
       "Size": 48,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -92378,6 +92381,7 @@
       "Base": "_type_0x9714cfb4",
       "Alignment": 8,
       "Size": 48,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -92403,6 +92407,7 @@
       "Base": "_type_0x5dd6f115",
       "Alignment": 8,
       "Size": 48,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -92418,6 +92423,7 @@
       "Base": "_type_0x5dd6f115",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -92446,6 +92452,7 @@
       "Base": "_type_0x5dd6f115",
       "Alignment": 8,
       "Size": 48,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -92461,6 +92468,7 @@
       "Base": "_type_0x5dd6f115",
       "Alignment": 8,
       "Size": 48,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -92476,6 +92484,7 @@
       "Base": "_type_0x5dd6f115",
       "Alignment": 8,
       "Size": 48,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -92518,6 +92527,7 @@
       "Base": "_type_0x9714cfb4",
       "Alignment": 8,
       "Size": 48,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -92543,6 +92553,7 @@
       "Base": "_type_0xe9df1ad2",
       "Alignment": 8,
       "Size": 56,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -92558,6 +92569,7 @@
       "Base": "_type_0xe9df1ad2",
       "Alignment": 8,
       "Size": 56,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -92573,6 +92585,7 @@
       "Base": "_type_0xe9df1ad2",
       "Alignment": 8,
       "Size": 56,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -92588,6 +92601,7 @@
       "Base": "_type_0xe9df1ad2",
       "Alignment": 8,
       "Size": 56,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -92603,6 +92617,7 @@
       "Base": "_type_0xe9df1ad2",
       "Alignment": 8,
       "Size": 56,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -92740,6 +92755,7 @@
       "Base": "_type_0x9714cfb4",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -92871,6 +92887,7 @@
       "Base": "_type_0x9714cfb4",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -92929,6 +92946,7 @@
       "Base": "_type_0x79b2d479",
       "Alignment": 8,
       "Size": 56,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -92944,6 +92962,7 @@
       "Base": "_type_0x79b2d479",
       "Alignment": 8,
       "Size": 56,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -92959,6 +92978,7 @@
       "Base": "_type_0x79b2d479",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -92986,6 +93006,7 @@
       "Base": "_type_0x79b2d479",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -93013,6 +93034,7 @@
       "Base": "_type_0x79b2d479",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -93076,6 +93098,7 @@
       "Base": "_type_0x9714cfb4",
       "Alignment": 8,
       "Size": 48,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -93101,6 +93124,7 @@
       "Base": "_type_0x9714cfb4",
       "Alignment": 8,
       "Size": 48,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -93126,6 +93150,7 @@
       "Base": "_type_0x9714cfb4",
       "Alignment": 8,
       "Size": 48,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -93151,6 +93176,7 @@
       "Base": "_type_0x9714cfb4",
       "Alignment": 8,
       "Size": 48,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -93176,6 +93202,7 @@
       "Base": "_type_0x9714cfb4",
       "Alignment": 8,
       "Size": 48,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -93203,6 +93230,7 @@
       "Base": "_type_0x9714cfb4",
       "Alignment": 8,
       "Size": 56,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -93252,6 +93280,7 @@
       "Base": "_type_0x9714cfb4",
       "Alignment": 8,
       "Size": 56,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -93286,6 +93315,7 @@
       "Base": "_type_0x9714cfb4",
       "Alignment": 8,
       "Size": 56,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -93320,6 +93350,7 @@
       "Base": "_type_0x4f7d9b51",
       "Alignment": 8,
       "Size": 48,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -93335,6 +93366,7 @@
       "Base": "_type_0x4f7d9b51",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -93363,6 +93395,7 @@
       "Base": "_type_0x4f7d9b51",
       "Alignment": 8,
       "Size": 48,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -93378,6 +93411,7 @@
       "Base": "_type_0x4f7d9b51",
       "Alignment": 8,
       "Size": 48,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -93393,6 +93427,7 @@
       "Base": "_type_0x4f7d9b51",
       "Alignment": 8,
       "Size": 48,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -93433,6 +93468,7 @@
       "Base": "_type_0x9714cfb4",
       "Alignment": 8,
       "Size": 48,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -93458,6 +93494,7 @@
       "Base": "_type_0x76f613b9",
       "Alignment": 8,
       "Size": 48,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -93473,6 +93510,7 @@
       "Base": "_type_0x76f613b9",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -93501,6 +93539,7 @@
       "Base": "_type_0x76f613b9",
       "Alignment": 8,
       "Size": 48,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -93516,6 +93555,7 @@
       "Base": "_type_0x76f613b9",
       "Alignment": 8,
       "Size": 48,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -93531,6 +93571,7 @@
       "Base": "_type_0x76f613b9",
       "Alignment": 8,
       "Size": 48,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -93573,6 +93614,7 @@
       "Base": "_type_0x8561b7c4",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -93612,6 +93654,7 @@
       "Base": "_type_0x8561b7c4",
       "Alignment": 8,
       "Size": 48,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -93639,6 +93682,7 @@
       "Base": "_type_0x8561b7c4",
       "Alignment": 8,
       "Size": 48,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -93666,6 +93710,7 @@
       "Base": "_type_0x8561b7c4",
       "Alignment": 8,
       "Size": 48,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -99818,6 +99863,7 @@
       "Base": "timelineTrackData",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -99858,6 +99904,7 @@
       "Base": "timelineTrackData",
       "Alignment": 8,
       "Size": 80,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -100779,6 +100826,7 @@
       "Base": "TimelineTrackDataConditionsBase",
       "Alignment": 8,
       "Size": 80,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -101241,6 +101289,7 @@
       "Base": "timelineTrackData",
       "Alignment": 8,
       "Size": 88,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -102685,6 +102734,7 @@
       "Base": "DataContainer",
       "Alignment": 8,
       "Size": 48,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -104290,6 +104340,7 @@
       "Base": "SchematicPinTrackData",
       "Alignment": 8,
       "Size": 96,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -104965,6 +105016,7 @@
       "Base": "TimelineScopedTrackData",
       "Alignment": 8,
       "Size": 96,
+      "Interfaces": 2,
       "Flags": [
         "Class"
       ],
@@ -105072,6 +105124,7 @@
       "Base": "timelineTrackData",
       "Alignment": 8,
       "Size": 120,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -105138,6 +105191,7 @@
       "Base": "timelineTrackData",
       "Alignment": 8,
       "Size": 120,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -105235,6 +105289,7 @@
       "Base": "TimelineScopedTrackData",
       "Alignment": 8,
       "Size": 104,
+      "Interfaces": 2,
       "Flags": [
         "Class"
       ],
@@ -108214,6 +108269,7 @@
       "Base": "timelineTrackData",
       "Alignment": 8,
       "Size": 72,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -108292,6 +108348,7 @@
       "Base": "timelineTrackData",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -109404,6 +109461,7 @@
       "Base": "TransformLayerData",
       "Alignment": 16,
       "Size": 208,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -109501,6 +109559,7 @@
       "Base": "TransformLayerData",
       "Alignment": 8,
       "Size": 96,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -110317,6 +110376,7 @@
       "Base": "timelineTrackData",
       "Alignment": 8,
       "Size": 80,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -110351,6 +110411,7 @@
       "Base": "LinkTrackData",
       "Alignment": 8,
       "Size": 144,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -110484,6 +110545,7 @@
       "Base": "ANTLayerData",
       "Alignment": 8,
       "Size": 104,
+      "Interfaces": 3,
       "Flags": [
         "Class"
       ],
@@ -110509,6 +110571,7 @@
       "Base": "TimelineKeyframeData",
       "Alignment": 8,
       "Size": 88,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -110781,6 +110844,7 @@
       "Base": "ANTControlTrackData",
       "Alignment": 8,
       "Size": 176,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -110839,6 +110903,7 @@
       "Base": "AnimationPoseLayerBaseData",
       "Alignment": 8,
       "Size": 248,
+      "Interfaces": 2,
       "Flags": [
         "Class"
       ],
@@ -138314,6 +138379,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 56,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -168713,6 +168779,7 @@
       "Base": "Asset",
       "Alignment": 8,
       "Size": 40,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -169937,6 +170004,7 @@
       "Base": "Asset",
       "Alignment": 8,
       "Size": 40,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -302804,6 +302872,7 @@
       "Base": "StreamNodeData",
       "Alignment": 8,
       "Size": 56,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -303008,6 +303077,7 @@
       "Base": "StreamSubjectNodeData",
       "Alignment": 8,
       "Size": 88,
+      "Interfaces": 2,
       "Flags": [
         "Class"
       ],
@@ -330560,6 +330630,7 @@
       "Base": "GamePhysicsEntityData",
       "Alignment": 16,
       "Size": 240,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -363455,6 +363526,7 @@
       "Base": "FunctionTypeInfoAsset",
       "Alignment": 8,
       "Size": 240,
+      "Interfaces": 3,
       "Flags": [
         "Class"
       ],
@@ -388072,6 +388144,7 @@
       "Base": "GameComponentData",
       "Alignment": 16,
       "Size": 144,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -417767,6 +417840,7 @@
       "Base": "Asset",
       "Alignment": 8,
       "Size": 48,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -450875,6 +450949,7 @@
       "Base": "TableValueAsset",
       "Alignment": 8,
       "Size": 272,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -451126,6 +451201,7 @@
       "Base": "TableValueAsset",
       "Alignment": 8,
       "Size": 80,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -475164,6 +475240,7 @@
       "Base": "DataContainer",
       "Alignment": 8,
       "Size": 32,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -496563,6 +496640,7 @@
       "Base": "SpatialReferenceObjectData",
       "Alignment": 16,
       "Size": 352,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -496851,6 +496929,7 @@
       "Base": "GamePhysicsEntityData",
       "Alignment": 16,
       "Size": 176,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -505738,6 +505817,7 @@
       "Base": "GameComponentData",
       "Alignment": 16,
       "Size": 144,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -505877,6 +505957,7 @@
       "Base": "GameComponentEntityData",
       "Alignment": 16,
       "Size": 192,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -582841,6 +582922,7 @@
       "Base": "TableValueAsset",
       "Alignment": 8,
       "Size": 80,
+      "Interfaces": 2,
       "Flags": [
         "Class"
       ],
@@ -582856,6 +582938,7 @@
       "Base": "Asset",
       "Alignment": 8,
       "Size": 40,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -582911,6 +582994,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -583088,6 +583172,7 @@
       "Base": "TableValueAsset",
       "Alignment": 8,
       "Size": 200,
+      "Interfaces": 7,
       "Flags": [
         "Class"
       ],
@@ -583340,6 +583425,7 @@
       "Base": "GameStateChooserAsset",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -583355,6 +583441,7 @@
       "Base": "GameStateChooserAsset",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -583404,6 +583491,7 @@
       "Base": "GameStateChooserAsset",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -583419,6 +583507,7 @@
       "Base": "GameStateChooserAsset",
       "Alignment": 8,
       "Size": 72,
+      "Interfaces": 2,
       "Flags": [
         "Class"
       ],
@@ -583570,6 +583659,7 @@
       "Base": "ControllerAsset",
       "Alignment": 8,
       "Size": 88,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -583789,6 +583879,7 @@
       "Base": "ChooserPolicyAsset",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -583825,6 +583916,7 @@
       "Base": "ChooserPolicyAsset",
       "Alignment": 8,
       "Size": 80,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -583978,6 +584070,7 @@
       "Base": "FlowWindowTag",
       "Alignment": 8,
       "Size": 176,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -584303,6 +584396,7 @@
       "Base": "BranchTag",
       "Alignment": 8,
       "Size": 128,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -584452,6 +584546,7 @@
       "Base": "ControllerAsset",
       "Alignment": 8,
       "Size": 96,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -586347,6 +586442,7 @@
       "Base": "ControllerAsset",
       "Alignment": 8,
       "Size": 152,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -586547,6 +586643,7 @@
       "Base": "ControllerAsset",
       "Alignment": 8,
       "Size": 112,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -586707,6 +586804,7 @@
       "Base": "ControllerAsset",
       "Alignment": 8,
       "Size": 136,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -587211,6 +587309,7 @@
       "Base": "RigOpAsset",
       "Alignment": 8,
       "Size": 80,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -587302,6 +587401,7 @@
       "Base": "TableValueAsset",
       "Alignment": 8,
       "Size": 136,
+      "Interfaces": 7,
       "Flags": [
         "Class"
       ],
@@ -587385,6 +587485,7 @@
       "Base": "ControllerAsset",
       "Alignment": 8,
       "Size": 184,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -587636,6 +587737,7 @@
       "Base": "ControllerAsset",
       "Alignment": 8,
       "Size": 96,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -587764,6 +587866,7 @@
       "Base": "TimelineTag",
       "Alignment": 8,
       "Size": 88,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -587894,6 +587997,7 @@
       "Base": "TableValueAsset",
       "Alignment": 8,
       "Size": 144,
+      "Interfaces": 7,
       "Flags": [
         "Class"
       ],
@@ -588041,6 +588145,7 @@
       "Base": "TableValueAsset",
       "Alignment": 8,
       "Size": 144,
+      "Interfaces": 7,
       "Flags": [
         "Class"
       ],
@@ -588170,6 +588275,7 @@
       "Base": "BlendAsset",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -588416,6 +588522,7 @@
       "Base": "ControllerAsset",
       "Alignment": 8,
       "Size": 112,
+      "Interfaces": 2,
       "Flags": [
         "Class"
       ],
@@ -588621,6 +588728,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -589582,6 +589690,7 @@
       "Base": "TimelineTag",
       "Alignment": 8,
       "Size": 88,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -589763,6 +589872,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -590187,6 +590297,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -590264,6 +590375,7 @@
       "Base": "ControllerAsset",
       "Alignment": 8,
       "Size": 112,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -590338,6 +590450,7 @@
       "Base": "ControllerAsset",
       "Alignment": 8,
       "Size": 128,
+      "Interfaces": 3,
       "Flags": [
         "Class"
       ],
@@ -591043,6 +591156,7 @@
       "Base": "ControllerAsset",
       "Alignment": 8,
       "Size": 80,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -591113,6 +591227,7 @@
       "Base": "ControllerAsset",
       "Alignment": 8,
       "Size": 96,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -591345,6 +591460,7 @@
       "Base": "TableValueAsset",
       "Alignment": 8,
       "Size": 136,
+      "Interfaces": 3,
       "Flags": [
         "Class"
       ],
@@ -591372,6 +591488,7 @@
       "Base": "ControllerAsset",
       "Alignment": 8,
       "Size": 88,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -591497,6 +591614,7 @@
       "Base": "ControllerAsset",
       "Alignment": 16,
       "Size": 192,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -592551,6 +592669,7 @@
       "Base": "TableValueAsset",
       "Alignment": 8,
       "Size": 72,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -597358,6 +597477,7 @@
       "Base": "TableValueAsset",
       "Alignment": 8,
       "Size": 88,
+      "Interfaces": 3,
       "Flags": [
         "Class"
       ],
@@ -598463,6 +598583,7 @@
       "Base": "TableValueAsset",
       "Alignment": 16,
       "Size": 160,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -598656,6 +598777,7 @@
       "Base": "TableValueAsset",
       "Alignment": 8,
       "Size": 104,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -598954,6 +599076,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 72,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -599087,6 +599210,7 @@
       "Base": "TableValueAsset",
       "Alignment": 8,
       "Size": 72,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -599190,6 +599314,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 152,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -599403,6 +599528,7 @@
       "Base": "RigOpAsset",
       "Alignment": 8,
       "Size": 104,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -599484,6 +599610,7 @@
       "Base": "TableValueAsset",
       "Alignment": 8,
       "Size": 72,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -599539,6 +599666,7 @@
       "Base": "ImmediateTag",
       "Alignment": 8,
       "Size": 112,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -599604,6 +599732,7 @@
       "Base": "TableValueAsset",
       "Alignment": 8,
       "Size": 120,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -599646,6 +599775,7 @@
       "Base": "GameStateExpressionAsset",
       "Alignment": 8,
       "Size": 152,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -599661,6 +599791,7 @@
       "Base": "GameStateExpressionAsset",
       "Alignment": 8,
       "Size": 152,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -599676,6 +599807,7 @@
       "Base": "GameStateExpressionAsset",
       "Alignment": 8,
       "Size": 152,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -599691,6 +599823,7 @@
       "Base": "GameStateExpressionAsset",
       "Alignment": 8,
       "Size": 152,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -599706,6 +599839,7 @@
       "Base": "GameStateExpressionAsset",
       "Alignment": 8,
       "Size": 152,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -599721,6 +599855,7 @@
       "Base": "GameStateExpressionAsset",
       "Alignment": 8,
       "Size": 152,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -599736,6 +599871,7 @@
       "Base": "TableValueAsset",
       "Alignment": 8,
       "Size": 144,
+      "Interfaces": 2,
       "Flags": [
         "Class"
       ],
@@ -600091,6 +600227,7 @@
       "Base": "ActorGroupAsset",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -600270,6 +600407,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 96,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -600346,6 +600484,7 @@
       "Base": "AntAsset",
       "Alignment": 16,
       "Size": 96,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -600734,6 +600873,7 @@
       "Base": "CompositeActorGameStateAccessorAsset",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -600799,6 +600939,7 @@
       "Base": "CompositeActorGameStateAccessorAsset",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -600824,6 +600965,7 @@
       "Base": "CompositeActorGameStateAccessorAsset",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -600849,6 +600991,7 @@
       "Base": "CompositeActorGameStateAccessorAsset",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -600874,6 +601017,7 @@
       "Base": "CompositeActorGameStateAccessorAsset",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -600899,6 +601043,7 @@
       "Base": "CompositeActorGameStateAccessorAsset",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -600924,6 +601069,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 56,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -601149,6 +601295,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 72,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -601859,6 +602006,7 @@
       "Base": "ActorGroupAsset",
       "Alignment": 8,
       "Size": 88,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -601983,6 +602131,7 @@
       "Base": "CompositeActorGameStateAccessorAsset",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -602008,6 +602157,7 @@
       "Base": "CompositeActorGameStateAccessorAsset",
       "Alignment": 8,
       "Size": 72,
+      "Interfaces": 2,
       "Flags": [
         "Class"
       ],
@@ -602076,6 +602226,7 @@
       "Base": "TableValueAsset",
       "Alignment": 8,
       "Size": 72,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -602091,6 +602242,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 56,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -602377,6 +602529,7 @@
       "Base": "TableValueAsset",
       "Alignment": 8,
       "Size": 72,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -602766,6 +602919,7 @@
       "Base": "LayoutValueAsset",
       "Alignment": 8,
       "Size": 136,
+      "Interfaces": 3,
       "Flags": [
         "Class"
       ],
@@ -602826,6 +602980,7 @@
       "Base": "LayoutValueAsset",
       "Alignment": 8,
       "Size": 120,
+      "Interfaces": 2,
       "Flags": [
         "Class"
       ],
@@ -602853,6 +603008,7 @@
       "Base": "LayoutValueAsset",
       "Alignment": 8,
       "Size": 112,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -603017,6 +603173,7 @@
       "Base": "TableValueAsset",
       "Alignment": 8,
       "Size": 96,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -603044,6 +603201,7 @@
       "Base": "LayoutValueAsset",
       "Alignment": 16,
       "Size": 176,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -603115,6 +603273,7 @@
       "Base": "ValueAsset",
       "Alignment": 8,
       "Size": 56,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -603140,6 +603299,7 @@
       "Base": "LayoutValueAsset",
       "Alignment": 16,
       "Size": 128,
+      "Interfaces": 2,
       "Flags": [
         "Class"
       ],
@@ -603200,6 +603360,7 @@
       "Base": "TableValueAsset",
       "Alignment": 8,
       "Size": 112,
+      "Interfaces": 4,
       "Flags": [
         "Class"
       ],
@@ -603301,6 +603462,7 @@
       "Base": "TableValueAsset",
       "Alignment": 8,
       "Size": 120,
+      "Interfaces": 6,
       "Flags": [
         "Class"
       ],
@@ -603406,6 +603568,7 @@
       "Base": "LayoutValueAsset",
       "Alignment": 16,
       "Size": 128,
+      "Interfaces": 2,
       "Flags": [
         "Class"
       ],
@@ -603436,6 +603599,7 @@
       "Base": "LayoutValueAsset",
       "Alignment": 16,
       "Size": 128,
+      "Interfaces": 2,
       "Flags": [
         "Class"
       ],
@@ -603467,6 +603631,7 @@
       "Base": "LayoutValueAsset",
       "Alignment": 16,
       "Size": 128,
+      "Interfaces": 2,
       "Flags": [
         "Class"
       ],
@@ -603677,6 +603842,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 104,
+      "Interfaces": 2,
       "Flags": [
         "Class"
       ],
@@ -603749,6 +603915,7 @@
       "Base": "ControllerAsset",
       "Alignment": 8,
       "Size": 112,
+      "Interfaces": 2,
       "Flags": [
         "Class"
       ],
@@ -604343,6 +604510,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 48,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -604358,6 +604526,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 48,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -604373,6 +604542,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -604407,6 +604577,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 56,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -604505,6 +604676,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 72,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -604610,6 +604782,7 @@
       "Base": "TableValueAsset",
       "Alignment": 16,
       "Size": 208,
+      "Interfaces": 3,
       "Flags": [
         "Class"
       ],
@@ -604861,6 +605034,7 @@
       "Base": "StructAccessorAsset",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -604876,6 +605050,7 @@
       "Base": "StructAccessorAsset",
       "Alignment": 8,
       "Size": 80,
+      "Interfaces": 2,
       "Flags": [
         "Class"
       ],
@@ -604901,6 +605076,7 @@
       "Base": "StructAccessorAsset",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -604916,6 +605092,7 @@
       "Base": "StructAccessorAsset",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -604931,6 +605108,7 @@
       "Base": "StructAccessorAsset",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -604946,6 +605124,7 @@
       "Base": "StructAccessorAsset",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -605511,6 +605690,7 @@
       "Base": "ValueAsset",
       "Alignment": 8,
       "Size": 56,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -605536,6 +605716,7 @@
       "Base": "LayoutValueAsset",
       "Alignment": 8,
       "Size": 136,
+      "Interfaces": 2,
       "Flags": [
         "Class"
       ],
@@ -605639,6 +605820,7 @@
       "Base": "TableValueAsset",
       "Alignment": 8,
       "Size": 96,
+      "Interfaces": 3,
       "Flags": [
         "Class"
       ],
@@ -605862,6 +606044,7 @@
       "Base": "TableValueAsset",
       "Alignment": 16,
       "Size": 256,
+      "Interfaces": 3,
       "Flags": [
         "Class"
       ],
@@ -605968,6 +606151,7 @@
       "Base": "TableValueAsset",
       "Alignment": 8,
       "Size": 96,
+      "Interfaces": 3,
       "Flags": [
         "Class"
       ],
@@ -606056,6 +606240,7 @@
       "Base": "LayoutValueAsset",
       "Alignment": 16,
       "Size": 176,
+      "Interfaces": 2,
       "Flags": [
         "Class"
       ],
@@ -606984,6 +607169,7 @@
       "Base": "TableValueAsset",
       "Alignment": 8,
       "Size": 112,
+      "Interfaces": 3,
       "Flags": [
         "Class"
       ],
@@ -607051,6 +607237,7 @@
       "Base": "FloatAsset",
       "Alignment": 8,
       "Size": 144,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -607102,6 +607289,7 @@
       "Base": "ControllerAsset",
       "Alignment": 8,
       "Size": 88,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -607798,6 +607986,7 @@
       "Base": "TableValueAsset",
       "Alignment": 8,
       "Size": 200,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -608252,6 +608441,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -608393,6 +608583,7 @@
       "Base": "TableValueAsset",
       "Alignment": 16,
       "Size": 128,
+      "Interfaces": 2,
       "Flags": [
         "Class"
       ],
@@ -608669,6 +608860,7 @@
       "Base": "TableValueAsset",
       "Alignment": 16,
       "Size": 128,
+      "Interfaces": 2,
       "Flags": [
         "Class"
       ],
@@ -608992,6 +609184,7 @@
       "Base": "TableValueAsset",
       "Alignment": 8,
       "Size": 96,
+      "Interfaces": 2,
       "Flags": [
         "Class"
       ],
@@ -609499,6 +609692,7 @@
       "Base": "TableValueAsset",
       "Alignment": 8,
       "Size": 104,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -610212,6 +610406,7 @@
       "Base": "TableValueAsset",
       "Alignment": 16,
       "Size": 192,
+      "Interfaces": 4,
       "Flags": [
         "Class"
       ],
@@ -611681,6 +611876,7 @@
       "Base": "IKTagBase",
       "Alignment": 16,
       "Size": 160,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -613694,6 +613890,7 @@
       "Base": "ValueAsset",
       "Alignment": 8,
       "Size": 72,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -613750,6 +613947,7 @@
       "Base": "ValueAsset",
       "Alignment": 8,
       "Size": 72,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -613924,6 +614122,7 @@
       "Base": "SceneOpAsset",
       "Alignment": 8,
       "Size": 72,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -613958,6 +614157,7 @@
       "Base": "SceneOpAsset",
       "Alignment": 8,
       "Size": 72,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -614026,6 +614226,7 @@
       "Base": "TableValueAsset",
       "Alignment": 8,
       "Size": 96,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -614257,6 +614458,7 @@
       "Base": "ControllerAsset",
       "Alignment": 8,
       "Size": 88,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -615644,6 +615846,7 @@
       "Base": "ValueAsset",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -615680,6 +615883,7 @@
       "Base": "ValueAsset",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -615953,6 +616157,7 @@
       "Base": "LayoutValueAsset",
       "Alignment": 8,
       "Size": 136,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -616965,6 +617170,7 @@
       "Base": "LayoutValueAsset",
       "Alignment": 8,
       "Size": 136,
+      "Interfaces": 3,
       "Flags": [
         "Class"
       ],
@@ -617001,6 +617207,7 @@
       "Base": "TableValueAsset",
       "Alignment": 8,
       "Size": 80,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -617037,6 +617244,7 @@
       "Base": "ValueAsset",
       "Alignment": 8,
       "Size": 56,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -617062,6 +617270,7 @@
       "Base": "ValueAsset",
       "Alignment": 8,
       "Size": 72,
+      "Interfaces": 2,
       "Flags": [
         "Class"
       ],
@@ -617109,6 +617318,7 @@
       "Base": "ValueAsset",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -617145,6 +617355,7 @@
       "Base": "ValueAsset",
       "Alignment": 8,
       "Size": 88,
+      "Interfaces": 2,
       "Flags": [
         "Class"
       ],
@@ -617199,6 +617410,7 @@
       "Base": "ValueAsset",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -617407,6 +617619,7 @@
       "Base": "ControllerAsset",
       "Alignment": 8,
       "Size": 104,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -617831,6 +618044,7 @@
       "Base": "TableValueAsset",
       "Alignment": 8,
       "Size": 72,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -617858,6 +618072,7 @@
       "Base": "TableValueAsset",
       "Alignment": 8,
       "Size": 72,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -618224,6 +618439,7 @@
       "Base": "TableValueAsset",
       "Alignment": 8,
       "Size": 120,
+      "Interfaces": 4,
       "Flags": [
         "Class"
       ],
@@ -618339,6 +618555,7 @@
       "Base": "SharedGameStateWrapperAssetBase",
       "Alignment": 8,
       "Size": 104,
+      "Interfaces": 2,
       "Flags": [
         "Class"
       ],
@@ -618523,6 +618740,7 @@
       "Base": "SharedGameStateWrapperAssetBase",
       "Alignment": 8,
       "Size": 112,
+      "Interfaces": 3,
       "Flags": [
         "Class"
       ],
@@ -618634,6 +618852,7 @@
       "Base": "SharedGameStateWrapperAssetBase",
       "Alignment": 8,
       "Size": 104,
+      "Interfaces": 2,
       "Flags": [
         "Class"
       ],
@@ -618681,6 +618900,7 @@
       "Base": "SharedGameStateWrapperAssetBase",
       "Alignment": 8,
       "Size": 104,
+      "Interfaces": 2,
       "Flags": [
         "Class"
       ],
@@ -618920,6 +619140,7 @@
       "Base": "LayoutValueAsset",
       "Alignment": 8,
       "Size": 208,
+      "Interfaces": 2,
       "Flags": [
         "Class"
       ],
@@ -619501,6 +619722,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 72,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -619546,6 +619768,7 @@
       "Base": "ValueAsset",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -619801,6 +620024,7 @@
       "Base": "ControllerAsset",
       "Alignment": 8,
       "Size": 96,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -620152,6 +620376,7 @@
       "Base": "BranchOutPointTag",
       "Alignment": 16,
       "Size": 176,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -620271,6 +620496,7 @@
       "Base": "BranchOutPointTag",
       "Alignment": 16,
       "Size": 176,
+      "Interfaces": 2,
       "Flags": [
         "Class"
       ],
@@ -620405,6 +620631,7 @@
       "Base": "BranchInPointTag",
       "Alignment": 8,
       "Size": 112,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -620454,6 +620681,7 @@
       "Base": "BranchOutPointTag",
       "Alignment": 16,
       "Size": 160,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -622098,6 +622326,7 @@
       "Base": "TableValueAsset",
       "Alignment": 8,
       "Size": 72,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -622222,6 +622451,7 @@
       "Base": "TableValueAsset",
       "Alignment": 8,
       "Size": 80,
+      "Interfaces": 2,
       "Flags": [
         "Class"
       ],
@@ -622752,6 +622982,7 @@
       "Base": "TableValueAsset",
       "Alignment": 8,
       "Size": 96,
+      "Interfaces": 2,
       "Flags": [
         "Class"
       ],
@@ -622880,6 +623111,7 @@
       "Base": "TableValueAsset",
       "Alignment": 8,
       "Size": 96,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -623059,6 +623291,7 @@
       "Base": "TableValueAsset",
       "Alignment": 8,
       "Size": 96,
+      "Interfaces": 2,
       "Flags": [
         "Class"
       ],
@@ -623278,6 +623511,7 @@
       "Base": "ControllerAsset",
       "Alignment": 8,
       "Size": 136,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -623431,6 +623665,7 @@
       "Base": "TableValueAsset",
       "Alignment": 8,
       "Size": 80,
+      "Interfaces": 2,
       "Flags": [
         "Class"
       ],
@@ -623446,6 +623681,7 @@
       "Base": "RigOpAsset",
       "Alignment": 8,
       "Size": 56,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -654541,6 +654777,7 @@
       "Base": "ValueAsset",
       "Alignment": 8,
       "Size": 56,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -655596,6 +655833,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -655632,6 +655870,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 56,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -656112,6 +656351,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 72,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -656170,6 +656410,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 56,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -656195,6 +656436,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -656229,6 +656471,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 72,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -656272,6 +656515,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 128,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -656430,6 +656674,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 136,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -657336,6 +657581,7 @@
       "Base": "ControllerAsset",
       "Alignment": 16,
       "Size": 352,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -658077,6 +658323,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 56,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -658102,6 +658349,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 56,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -658129,6 +658377,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 72,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -658234,6 +658483,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 72,
+      "Interfaces": 2,
       "Flags": [
         "Class"
       ],
@@ -659372,6 +659622,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 88,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -660152,6 +660403,7 @@
       "Base": "ValueAsset",
       "Alignment": 8,
       "Size": 112,
+      "Interfaces": 2,
       "Flags": [
         "Class"
       ],
@@ -660321,6 +660573,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 56,
+      "Interfaces": 2,
       "Flags": [
         "Class"
       ],
@@ -660336,6 +660589,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -660385,6 +660639,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 56,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -660628,6 +660883,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 56,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -660653,6 +660909,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 80,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -660792,6 +661049,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 96,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -660940,6 +661198,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 72,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -660985,6 +661244,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 136,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -661198,6 +661458,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 136,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -664571,6 +664832,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 72,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -664616,6 +664878,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 56,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -664920,6 +665183,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 96,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -665038,6 +665302,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 80,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -665103,6 +665368,7 @@
       "Base": "PTMPathGS",
       "Alignment": 8,
       "Size": 88,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -665130,6 +665396,7 @@
       "Base": "PTMPathGS",
       "Alignment": 8,
       "Size": 88,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -665754,6 +666021,7 @@
       "Base": "BaseFeatureSchemaAsset",
       "Alignment": 16,
       "Size": 176,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -665825,6 +666093,7 @@
       "Base": "BaseFeatureSchemaAsset",
       "Alignment": 16,
       "Size": 176,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -665876,6 +666145,7 @@
       "Base": "BaseFeatureSchemaAsset",
       "Alignment": 16,
       "Size": 176,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -665891,6 +666161,7 @@
       "Base": "AntAsset",
       "Alignment": 16,
       "Size": 160,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -666023,6 +666294,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 48,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -667217,6 +667489,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 72,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -668684,6 +668957,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -669257,6 +669531,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 56,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -669282,6 +669557,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 56,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -670539,6 +670815,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 456,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -678038,6 +678315,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 48,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -678416,6 +678694,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 72,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -678897,6 +679176,7 @@
       "Base": "ValueAsset",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -678957,6 +679237,7 @@
       "Base": "ScenarioCandidateBaseFilter",
       "Alignment": 8,
       "Size": 48,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -679017,6 +679298,7 @@
       "Base": "ScenarioCandidateBaseFilter",
       "Alignment": 8,
       "Size": 72,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -679387,6 +679669,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 56,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -679414,6 +679697,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 2,
       "Flags": [
         "Class"
       ],
@@ -679441,6 +679725,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -679477,6 +679762,7 @@
       "Base": "ControllerAsset",
       "Alignment": 8,
       "Size": 80,
+      "Interfaces": 2,
       "Flags": [
         "Class"
       ],
@@ -679502,6 +679788,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 72,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -679558,6 +679845,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 80,
+      "Interfaces": 2,
       "Flags": [
         "Class"
       ],
@@ -679646,6 +679934,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 56,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -681281,6 +681570,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 504,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -682266,6 +682556,7 @@
       "Base": "ControllerAsset",
       "Alignment": 8,
       "Size": 216,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -682569,6 +682860,7 @@
       "Base": "ContextDatabaseAsset",
       "Alignment": 8,
       "Size": 160,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -683313,6 +683605,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -683396,6 +683689,7 @@
       "Base": "AntAsset",
       "Alignment": 8,
       "Size": 56,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -683449,6 +683743,7 @@
       "Base": "ScenarioCandidateBaseFilter",
       "Alignment": 8,
       "Size": 48,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -683464,6 +683759,7 @@
       "Base": "ScenarioCandidateBaseFilter",
       "Alignment": 8,
       "Size": 48,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -683479,6 +683775,7 @@
       "Base": "ScenarioSlotRelativeFilter",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -740700,6 +740997,7 @@
       "Base": "SpatialReferenceObjectData",
       "Alignment": 16,
       "Size": 224,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -740715,6 +741013,7 @@
       "Base": "SpatialReferenceObjectData",
       "Alignment": 16,
       "Size": 224,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -756152,6 +756451,7 @@
       "Base": "BaseFramingSetAssetCameraControllerData",
       "Alignment": 8,
       "Size": 72,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -756197,6 +756497,7 @@
       "Base": "_type_0x81b5bed2",
       "Alignment": 16,
       "Size": 192,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -758319,6 +758620,7 @@
       "Base": "BaseFramingSetAssetCameraControllerData",
       "Alignment": 8,
       "Size": 48,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -758334,6 +758636,7 @@
       "Base": "_type_0x81b5bed2",
       "Alignment": 16,
       "Size": 176,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -758453,6 +758756,7 @@
       "Base": "BaseFramingSetCameraControllerData",
       "Alignment": 16,
       "Size": 160,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -766907,6 +767211,7 @@
       "Base": "_type_0x3ae749ba",
       "Alignment": 16,
       "Size": 160,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -767109,6 +767414,7 @@
       "Base": "_type_0x8dbb3f30",
       "Alignment": 16,
       "Size": 256,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -777930,6 +778236,7 @@
       "Base": "_type_0x9714cfb4",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -777986,6 +778293,7 @@
       "Base": "_type_0x3aeb1753",
       "Alignment": 8,
       "Size": 104,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -778014,6 +778322,7 @@
       "Base": "_type_0x3aeb1753",
       "Alignment": 8,
       "Size": 88,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -778029,6 +778338,7 @@
       "Base": "_type_0x3aeb1753",
       "Alignment": 8,
       "Size": 88,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -778044,6 +778354,7 @@
       "Base": "_type_0x3aeb1753",
       "Alignment": 8,
       "Size": 88,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -778104,6 +778415,7 @@
       "Base": "_type_0x9714cfb4",
       "Alignment": 8,
       "Size": 64,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -778141,6 +778453,7 @@
       "Base": "_type_0x9714cfb4",
       "Alignment": 8,
       "Size": 48,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],
@@ -778166,6 +778479,7 @@
       "Base": "_type_0x9714cfb4",
       "Alignment": 8,
       "Size": 40,
+      "Interfaces": 1,
       "Flags": [
         "Class"
       ],

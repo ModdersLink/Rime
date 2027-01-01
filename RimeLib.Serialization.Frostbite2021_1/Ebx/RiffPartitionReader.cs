@@ -192,23 +192,23 @@ internal sealed class RiffPartitionReader
     /// Reads an instance's fields. Files can have more fields than the game, which nothing describes. Mostly those are at the end; when
     /// they are at the end of a base, the fields of the types that inherit it are further back. Files can also lack what the game keeps
     /// for itself in front of a type's first field; then the fields are further in front. With the game's own signature, a type
-    /// has no fields the game doesn't.
+    /// has no fields the game doesn't, and some games' types tell where the others are.
     /// </summary>
     private void ReadInstance(DataContainerBase p_Instance, int p_Offset)
     {
         var s_Type = p_Instance.GetType();
-        var s_HasOnlyFieldsInMemory = HasSignatureInMemory(s_Type, Int32(m_Image + p_Offset));
-        var s_Layouts = s_HasOnlyFieldsInMemory ? TypeLayout.InMemory(s_Type) : TypeLayout.Of(s_Type);
+        var s_OfGame = HasSignatureInMemory(s_Type, Int32(m_Image + p_Offset)) ? TypeLayout.OfGame(s_Type) : null;
+        var s_Layouts = s_OfGame?.Layouts ?? TypeLayout.Of(s_Type);
         var s_Room = m_InstanceEnds[p_Offset] - p_Offset - s_Layouts.Select(p_Layout => p_Layout.End).DefaultIfEmpty().Max();
         var s_Shifts = new int[s_Layouts.Length];
 
-        var s_Size = s_HasOnlyFieldsInMemory ? ValueLayout.SizeOf(s_Type) : TypeLayout.SizeInFile(s_Type);
+        var s_Size = s_OfGame?.Size ?? TypeLayout.SizeInFile(s_Type);
 
-        var s_IsAsInMemory = s_Layouts.All(p_Layout => Fits(p_Layout, p_Layout.Fields, p_Offset)) && EndsWhereItShould(p_Offset, s_Size)
-            && !HasMore(s_Type, p_Offset, c_HeaderSize, s_HasOnlyFieldsInMemory)
+        var s_IsAsExpected = s_Layouts.All(p_Layout => Fits(p_Layout, p_Layout.Fields, p_Offset)) && EndsWhereItShould(p_Offset, s_Size)
+            && !HasMore(s_Type, p_Offset, c_HeaderSize, s_OfGame != null)
             && !m_Data.AsSpan(m_Image + p_Offset + s_Size, m_InstanceEnds[p_Offset] - p_Offset - s_Size).ContainsAnyExcept((byte)0);
 
-        if (!s_IsAsInMemory)
+        if (!s_IsAsExpected)
         {
             m_Game.AddForeignLayout(s_Type);
 
@@ -302,9 +302,9 @@ internal sealed class RiffPartitionReader
     }
 
     /// <summary>Whether there is something in an instance or struct where the game has no field.</summary>
-    private bool HasMore(Type p_Type, int p_Offset, int p_Start, bool p_InMemory)
+    private bool HasMore(Type p_Type, int p_Offset, int p_Start, bool p_OfGame)
     {
-        foreach (var s_Gap in TypeLayout.GapsOf(p_Type, p_Start, p_InMemory))
+        foreach (var s_Gap in TypeLayout.GapsOf(p_Type, p_Start, p_OfGame))
         {
             if (m_Data[m_Image + p_Offset + s_Gap] != 0)
                 return true;
@@ -365,7 +365,7 @@ internal sealed class RiffPartitionReader
                 continue;
             }
 
-            var s_Place = p_Base + s_Known[s_Index].Offset;
+            var s_Place = p_Base + s_Known[s_Index].Place;
             var s_Offset = p_Offset + s_Field.Offset;
 
             if (s_Field.IsArray)

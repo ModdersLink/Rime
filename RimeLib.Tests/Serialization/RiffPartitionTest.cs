@@ -155,10 +155,42 @@ public class RiffPartitionTest
         [ContainerField(32)] public uint Number { get; set; }
     }
 
+    /// <summary>The game tells how many interfaces its classes have.</summary>
+    [ContainerType(8, 24, Interfaces = 0)]
+    public class RiffInterfaceRoot : DataContainerBase;
+
+    /// <summary>The game has something of its own in front of the field, and behind it.</summary>
+    [ContainerType(8, 48, Interfaces = 0), ContainerId("02000000-0000-0000-0000-000000000000", 11)]
+    public class RiffInterfaceBase : RiffInterfaceRoot
+    {
+        [ContainerField(32)] public uint Number { get; set; }
+    }
+
+    [ContainerType(8, 88, Interfaces = 2), ContainerId("03000000-0000-0000-0000-000000000000", 12)]
+    public class RiffInterfaceData : RiffInterfaceBase
+    {
+        [ContainerField(64)] public bool Flag { get; set; }
+        [ContainerField(72)] public List<ushort> Elements { get; set; } = [];
+        [ContainerField(84)] public uint Last { get; set; }
+    }
+
+    /// <summary>The game has something of its own in front of the field.</summary>
+    [ContainerType(8, 16), ContainerId("04000000-0000-0000-0000-000000000000")]
+    public class RiffGapPart
+    {
+        [ContainerField(8)] public uint Number { get; set; }
+    }
+
+    [ContainerType(8, 48, Interfaces = 0), ContainerId("05000000-0000-0000-0000-000000000000", 13)]
+    public class RiffGapPartData : RiffInterfaceRoot
+    {
+        [ContainerField(32)] public RiffGapPart Part { get; set; } = new();
+    }
+
     private sealed class Resolver : IContainerTypeResolver
     {
         private static readonly Type[] s_Types = [typeof(RiffTestData), typeof(RiffWrittenData), typeof(RiffWrittenPart), typeof(RiffStrayData), typeof(RiffGapData), typeof(RiffDroppedData),
-            typeof(RiffLayerData), typeof(RiffSignedData), typeof(RiffSignedLayer)];
+            typeof(RiffLayerData), typeof(RiffSignedData), typeof(RiffSignedLayer), typeof(RiffInterfaceData)];
 
         public Type? FindType(string p_Name) => s_Types.FirstOrDefault(p_Type => p_Type.Name == p_Name);
         public Type? FindType(GUID p_TypeGuid) => s_Types.FirstOrDefault(p_Type => GuidOf(p_Type).Equals(p_TypeGuid));
@@ -446,6 +478,32 @@ public class RiffPartitionTest
         GameKnowledge.Of(typeof(RiffSignedGapData).Assembly).AddSignature(GuidOf(typeof(RiffSignedGapData)), 10);
         Assert.True(HasSignature(Written(PartitionOf(new RiffSignedGapData { Number = 7 })), typeof(RiffSignedGapData), 10));
     }
+
+    [Fact]
+    public void FilesOnlyHaveRoomForInterfaces_InFrontOfAClasssFields()
+    {
+        const int c_ImageInFile = 32;
+        var s_File = Written(PartitionOf(new RiffInterfaceData { Number = 7, Flag = true, Elements = [3, 4], Last = 8 }));
+        Assert.True(HasSignature(s_File, typeof(RiffInterfaceData), 12));
+
+        // The base's number, both interfaces, and then the class's own fields
+        var s_Instance = s_File.AsSpan(c_ImageInFile + c_Instance);
+        Assert.Equal(7, BitConverter.ToInt32(s_Instance[24..]));
+        Assert.Equal(new byte[20], s_Instance[28..48].ToArray());
+        Assert.Equal(1, s_Instance[48]);
+        Assert.Equal(8, BitConverter.ToInt32(s_Instance[64..]));
+
+        var s_Read = Read(s_File);
+        Assert.False(s_Read.IsIncomplete);
+        var s_Data = Assert.IsType<RiffInterfaceData>(s_Read.PrimaryInstance);
+        Assert.Equal((7u, true, 8u), (s_Data.Number, s_Data.Flag, s_Data.Last));
+        Assert.Equal([3, 4], s_Data.Elements);
+        Assert.Equal(s_File, Written(s_Read));
+    }
+
+    [Fact]
+    public void AStructWithMoreThanItsFields_LeavesTheLayoutUncertain() =>
+        Assert.Throws<NotSupportedException>(() => Written(PartitionOf(new RiffGapPartData())));
 
     [Fact]
     public void AnInstanceOfAnUnknownType_IsntLostSilently()
