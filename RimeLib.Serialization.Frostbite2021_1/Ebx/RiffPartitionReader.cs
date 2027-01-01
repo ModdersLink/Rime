@@ -226,7 +226,7 @@ internal sealed class RiffPartitionReader
             {
                 s_Layouts = s_Stored;
             }
-            else if (!FindFullShifts(s_Layouts, s_Shifts, s_Layouts.Length - 1, 0, s_Size, p_Offset))
+            else if (!FindFullShifts(s_Layouts, s_Shifts, s_Layouts.Length - 1, 0, s_Size, p_Offset) && !HasOnlyMoreBehind(s_Type, s_Layouts, s_Size, s_Shifts, p_Offset))
             {
                 m_Partition.IsIncomplete = true;
                 if (!FindShifts(s_Layouts, s_Shifts, s_Layouts.Length - 1, 0, s_Room, p_Offset))
@@ -295,6 +295,50 @@ internal sealed class RiffPartitionReader
         }
 
         return !s_Rest.AsSpan().ContainsAnyExcept((byte)0);
+    }
+
+    /// <summary>
+    /// Whether the fields are where they should be, and what the game doesn't know is behind them. That is only sure when no two fields
+    /// of the last type take the same space, as with more fields those can be in another order.
+    /// </summary>
+    private bool HasOnlyMoreBehind(Type p_Type, TypeLayout[] p_Layouts, int p_Size, int[] p_Shifts, int p_Offset)
+    {
+        if (GameKnowledge.SignatureInMemory(p_Type) == 0 || p_Size % c_PointerSize != 0 || HasMore(p_Type, p_Offset, c_HeaderSize, false)
+            || !p_Layouts.All(p_Layout => Fits(p_Layout, p_Layout.Fields, p_Offset)))
+            return false;
+
+        if (p_Layouts is [var s_Last, ..] && s_Last.Fields.DistinctBy(p_Field => (p_Field.Alignment, p_Field.Size)).Count() != s_Last.Fields.Length)
+            return false;
+
+        var s_Pointers = new List<int>();
+        var s_HasValue = false;
+
+        for (var s_Offset = p_Offset + p_Size; s_Offset + c_PointerSize <= m_InstanceEnds[p_Offset]; s_Offset += c_PointerSize)
+        {
+            if (!IsPointer(s_Offset))
+            {
+                // A number could as well be one of the fields, and what was read as that field the one the game doesn't know
+                var s_IsSet = UInt64(m_Image + s_Offset) != 0;
+                if (s_IsSet && p_Layouts.Length > 0)
+                    return false;
+                s_HasValue |= s_IsSet;
+                continue;
+            }
+
+            s_Pointers.Add(s_Offset);
+            var s_Target = m_Pointers.Contains(s_Offset) ? s_Offset + Int32(m_Image + s_Offset) : -1;
+
+            // What the elements of a list are isn't known
+            if (m_ArrayEntries.ContainsKey(s_Target))
+                return false;
+            s_HasValue |= s_Target < 0 || s_Target >= m_TextStart || m_InstanceIds.ContainsKey(s_Target);
+        }
+
+        m_Read.UnionWith(s_Pointers);
+        if (s_HasValue)
+            m_Partition.LeftOut.Add(p_Type.Name);
+        Array.Clear(p_Shifts);
+        return true;
     }
 
     /// <summary>Whether what follows an instance is where it is behind one of a size.</summary>
