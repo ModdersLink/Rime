@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using RimeLib.Frostbite.Core;
@@ -22,7 +23,11 @@ public class BoxedValueJsonConverter(IContainerTypeResolver p_Types) : JsonConve
         var s_Type = s_Object[nameof(BoxedValueRef.Type)]?.ToObject<TypeRef>(p_Serializer) ?? new TypeRef();
         var s_Result = new BoxedValueRef { Type = s_Type };
         if (s_Type.BasicType is { } s_Kind && s_Object[nameof(BoxedValueRef.Value)] is { Type: not JTokenType.Null } s_Value)
-            s_Result.Value = s_Value.ToObject(ValueType(s_Kind, s_Type), p_Serializer);
+        {
+            var s_ValueType = ValueType(s_Kind, s_Type);
+            s_Result.Value = s_Value.ToObject(s_Type.IsArray ? typeof(List<>).MakeGenericType(s_ValueType) : s_ValueType, p_Serializer);
+        }
+
         return s_Result;
     }
 
