@@ -73,9 +73,124 @@ public class RiffPartitionTest
         [ContainerField(24)] public uint Number { get; set; }
     }
 
+    /// <summary>The game has something of its own in front of the first field.</summary>
+    [ContainerType(8, 40), ContainerId("90000000-0000-0000-0000-000000000000")]
+    public class RiffGapBase : RiffTestBase
+    {
+        [ContainerField(32)] public uint Number { get; set; }
+    }
+
+    [ContainerType(8, 48), ContainerId("a0000000-0000-0000-0000-000000000000")]
+    public class RiffGapData : RiffGapBase
+    {
+        [ContainerField(40)] public uint Last { get; set; }
+    }
+
+    /// <summary>The same as files have it.</summary>
+    [ContainerType(8, 40), ContainerId("a0000000-0000-0000-0000-000000000000")]
+    public class RiffGapFile : RiffTestBase
+    {
+        [ContainerField(24)] public uint Number { get; set; }
+        [ContainerField(28)] public uint Other { get; set; }
+        [ContainerField(32)] public uint Last { get; set; }
+    }
+
+    /// <summary>The game doesn't keep the fields in memory.</summary>
+    [ContainerType(8, 24), ContainerId("b0000000-0000-0000-0000-000000000000")]
+    public class RiffDroppedBase : RiffTestBase
+    {
+        [ContainerField(0xFFFF)] public bool Flag { get; set; }
+        [ContainerField(0xFFFF)] public uint Number { get; set; }
+        [ContainerField(0xFFFF)] public bool Last { get; set; }
+    }
+
+    [ContainerType(8, 24), ContainerId("c0000000-0000-0000-0000-000000000000")]
+    public class RiffDroppedData : RiffDroppedBase;
+
+    /// <summary>A class files have with fields that have no name.</summary>
+    [ContainerType(8, 48)]
+    public class RimeLayerEntityData : RiffTestBase
+    {
+        [ContainerField(24)] public uint InclusionSettings { get; set; }
+        [ContainerField(32)] public List<ushort> Elements { get; set; } = [];
+        [ContainerField(40)] public bool Visible { get; set; }
+    }
+
+    [ContainerType(8, 56), ContainerId("d0000000-0000-0000-0000-000000000000")]
+    public class RiffLayerData : RimeLayerEntityData
+    {
+        [ContainerField(48)] public uint Number { get; set; }
+    }
+
+    /// <summary>The same as files have it.</summary>
+    [ContainerType(8, 80), ContainerId("d0000000-0000-0000-0000-000000000000")]
+    public class RiffLayerFile : RiffTestBase
+    {
+        [ContainerField(24)] public uint InclusionSettings { get; set; }
+        [ContainerField(32)] public string Text { get; set; } = "";
+        [ContainerField(40)] public List<ushort> Elements { get; set; } = [];
+        [ContainerField(48)] public GUID Id { get; set; } = GUID.Empty;
+        [ContainerField(64)] public bool Visible { get; set; }
+        [ContainerField(72)] public uint Number { get; set; }
+    }
+
+    /// <summary>The signature is the game's own.</summary>
+    [ContainerType(8, 24), ContainerId("e0000000-0000-0000-0000-000000000000", 8)]
+    public class RiffSignedData : RiffDroppedBase;
+
+    [ContainerType(8, 56), ContainerId("f0000000-0000-0000-0000-000000000000", 9)]
+    public class RiffSignedLayer : RimeLayerEntityData
+    {
+        [ContainerField(48)] public uint Number { get; set; }
+    }
+
+    /// <summary>The same as files have it.</summary>
+    [ContainerType(8, 80), ContainerId("f0000000-0000-0000-0000-000000000000")]
+    public class RiffSignedLayerFile : RiffLayerFile;
+
+    /// <summary>The game has something of its own in front of the field.</summary>
+    [ContainerType(8, 40), ContainerId("01000000-0000-0000-0000-000000000000", 10)]
+    public class RiffSignedGapData : RiffTestBase
+    {
+        [ContainerField(32)] public uint Number { get; set; }
+    }
+
+    /// <summary>The game tells how many interfaces its classes have.</summary>
+    [ContainerType(8, 24, Interfaces = 0)]
+    public class RiffInterfaceRoot : DataContainerBase;
+
+    /// <summary>The game has something of its own in front of the field, and behind it.</summary>
+    [ContainerType(8, 48, Interfaces = 0), ContainerId("02000000-0000-0000-0000-000000000000", 11)]
+    public class RiffInterfaceBase : RiffInterfaceRoot
+    {
+        [ContainerField(32)] public uint Number { get; set; }
+    }
+
+    [ContainerType(8, 88, Interfaces = 2), ContainerId("03000000-0000-0000-0000-000000000000", 12)]
+    public class RiffInterfaceData : RiffInterfaceBase
+    {
+        [ContainerField(64)] public bool Flag { get; set; }
+        [ContainerField(72)] public List<ushort> Elements { get; set; } = [];
+        [ContainerField(84)] public uint Last { get; set; }
+    }
+
+    /// <summary>The game has something of its own in front of the field.</summary>
+    [ContainerType(8, 16), ContainerId("04000000-0000-0000-0000-000000000000")]
+    public class RiffGapPart
+    {
+        [ContainerField(8)] public uint Number { get; set; }
+    }
+
+    [ContainerType(8, 48, Interfaces = 0), ContainerId("05000000-0000-0000-0000-000000000000", 13)]
+    public class RiffGapPartData : RiffInterfaceRoot
+    {
+        [ContainerField(32)] public RiffGapPart Part { get; set; } = new();
+    }
+
     private sealed class Resolver : IContainerTypeResolver
     {
-        private static readonly Type[] s_Types = [typeof(RiffTestData), typeof(RiffWrittenData), typeof(RiffWrittenPart), typeof(RiffStrayData)];
+        private static readonly Type[] s_Types = [typeof(RiffTestData), typeof(RiffWrittenData), typeof(RiffWrittenPart), typeof(RiffStrayData), typeof(RiffGapData), typeof(RiffDroppedData),
+            typeof(RiffLayerData), typeof(RiffSignedData), typeof(RiffSignedLayer), typeof(RiffInterfaceData)];
 
         public Type? FindType(string p_Name) => s_Types.FirstOrDefault(p_Type => p_Type.Name == p_Name);
         public Type? FindType(GUID p_TypeGuid) => s_Types.FirstOrDefault(p_Type => GuidOf(p_Type).Equals(p_TypeGuid));
@@ -261,6 +376,135 @@ public class RiffPartitionTest
         Assert.Throws<NotSupportedException>(() => Written(s_Read));
     }
 
+    [Theory]
+    [InlineData(0u, false)]
+    [InlineData(9u, true)] // No field is there, wherever the fields are
+    public void FieldsAreRead_WhereTheFileLacksWhatTheGameKeepsInFrontOfThem(uint p_Other, bool p_IsIncomplete)
+    {
+        GameKnowledge.Of(typeof(RiffGapFile).Assembly).AddSignature(GuidOf(typeof(RiffGapFile)), 4);
+
+        var s_Read = Read(Written(PartitionOf(new RiffGapFile { Number = 7, Other = p_Other, Last = 8 })));
+        Assert.Equal(p_IsIncomplete, s_Read.IsIncomplete);
+        Assert.Throws<NotSupportedException>(() => Written(s_Read));
+
+        if (!p_IsIncomplete)
+        {
+            var s_Data = Assert.IsType<RiffGapData>(s_Read.PrimaryInstance);
+            Assert.Equal((7u, 8u), (s_Data.Number, s_Data.Last));
+        }
+    }
+
+    [Fact]
+    public void FieldsTheGameDoesntKeep_AreBehindTheBase()
+    {
+        const int c_ImageInFile = 32;
+        GameKnowledge.Of(typeof(RiffDroppedData).Assembly).AddSignature(GuidOf(typeof(RiffDroppedData)), 5);
+
+        var s_File = Written(PartitionOf(new RiffDroppedData { Flag = false, Number = 7, Last = true }));
+        Assert.Equal([7, 0, 0, 0, 0, 1, 0, 0], s_File[(c_ImageInFile + c_Instance + 24)..][..8]);
+
+        var s_Read = Read(s_File);
+        var s_Data = Assert.IsType<RiffDroppedData>(s_Read.PrimaryInstance);
+        Assert.Equal((false, 7u, true), (s_Data.Flag, s_Data.Number, s_Data.Last));
+        Assert.False(s_Read.IsIncomplete);
+
+        s_File[c_ImageInFile + c_Instance + 28] = 2; // Not a bool
+        Assert.True(Read(s_File).IsIncomplete);
+    }
+
+    [Fact]
+    public void FieldsAreRead_BetweenThoseWithoutAName()
+    {
+        GameKnowledge.Of(typeof(RiffLayerFile).Assembly).AddSignature(GuidOf(typeof(RiffLayerFile)), 6);
+
+        var s_Read = Read(Written(PartitionOf(new RiffLayerFile { InclusionSettings = 5, Text = "layer", Elements = [3, 4], Id = s_Unknown, Visible = true, Number = 7 })));
+        var s_Data = Assert.IsType<RiffLayerData>(s_Read.PrimaryInstance);
+        Assert.Equal((5u, true, 7u), (s_Data.InclusionSettings, s_Data.Visible, s_Data.Number));
+        Assert.Equal([3, 4], s_Data.Elements);
+
+        // The text and the id have no place to be
+        Assert.True(s_Read.IsIncomplete);
+        Assert.Throws<NotSupportedException>(() => Written(s_Read));
+    }
+
+    /// <summary>Whether a partition's first type has a signature, which is behind the guids.</summary>
+    private static bool HasSignature(byte[] p_File, Type p_Type, uint p_Signature)
+    {
+        byte[] s_Types = [.. Bytes(p_Writer => GuidOf(p_Type).Serialize(p_Writer)), 1, 0, 0, 0, .. BitConverter.GetBytes(p_Signature)];
+        return p_File.AsSpan().IndexOf(s_Types) >= 0;
+    }
+
+    [Fact]
+    public void ATypeNoPartitionWasReadOf_IsWrittenAsTheGameHasIt()
+    {
+        const int c_EndInFile = 32 + c_Instance + 24;
+        var s_File = Written(PartitionOf(new RiffSignedData { Flag = true, Number = 7, Last = true }));
+        Assert.True(HasSignature(s_File, typeof(RiffSignedData), 8));
+        Assert.Equal(new byte[8], s_File[c_EndInFile..][..8]);
+
+        var s_Read = Read(s_File);
+        var s_Data = Assert.IsType<RiffSignedData>(s_Read.PrimaryInstance);
+        Assert.Equal((false, 0u, false), (s_Data.Flag, s_Data.Number, s_Data.Last));
+        Assert.False(s_Read.IsIncomplete);
+        Assert.Equal(s_File, Written(s_Read));
+    }
+
+    [Fact]
+    public void FieldsTheGameDoesWithout_ArentWritten()
+    {
+        GameKnowledge.Of(typeof(RiffSignedLayerFile).Assembly).AddSignature(GuidOf(typeof(RiffSignedLayerFile)), 7);
+        var s_File = Written(PartitionOf(new RiffSignedLayerFile { InclusionSettings = 5, Text = "layer", Elements = [3, 4], Id = s_Unknown, Visible = true, Number = 7 }));
+        Assert.True(HasSignature(s_File, typeof(RiffSignedLayerFile), 7));
+
+        var s_Read = Read(s_File);
+        Assert.False(s_Read.IsIncomplete);
+
+        var s_Written = Written(s_Read);
+        Assert.True(HasSignature(s_Written, typeof(RiffSignedLayer), 9));
+
+        foreach (var s_Copy in new[] { s_Read, Read(s_Written) })
+        {
+            var s_Data = Assert.IsType<RiffSignedLayer>(s_Copy.PrimaryInstance);
+            Assert.Equal((5u, true, 7u), (s_Data.InclusionSettings, s_Data.Visible, s_Data.Number));
+            Assert.Equal([3, 4], s_Data.Elements);
+        }
+    }
+
+    [Fact]
+    public void ATypeWithRoomFilesCanLack_IsOnlyWrittenOnceAPartitionWasReadOfIt()
+    {
+        Assert.Throws<NotSupportedException>(() => Written(PartitionOf(new RiffSignedGapData { Number = 7 })));
+
+        GameKnowledge.Of(typeof(RiffSignedGapData).Assembly).AddSignature(GuidOf(typeof(RiffSignedGapData)), 10);
+        Assert.True(HasSignature(Written(PartitionOf(new RiffSignedGapData { Number = 7 })), typeof(RiffSignedGapData), 10));
+    }
+
+    [Fact]
+    public void FilesOnlyHaveRoomForInterfaces_InFrontOfAClasssFields()
+    {
+        const int c_ImageInFile = 32;
+        var s_File = Written(PartitionOf(new RiffInterfaceData { Number = 7, Flag = true, Elements = [3, 4], Last = 8 }));
+        Assert.True(HasSignature(s_File, typeof(RiffInterfaceData), 12));
+
+        // The base's number, both interfaces, and then the class's own fields
+        var s_Instance = s_File.AsSpan(c_ImageInFile + c_Instance);
+        Assert.Equal(7, BitConverter.ToInt32(s_Instance[24..]));
+        Assert.Equal(new byte[20], s_Instance[28..48].ToArray());
+        Assert.Equal(1, s_Instance[48]);
+        Assert.Equal(8, BitConverter.ToInt32(s_Instance[64..]));
+
+        var s_Read = Read(s_File);
+        Assert.False(s_Read.IsIncomplete);
+        var s_Data = Assert.IsType<RiffInterfaceData>(s_Read.PrimaryInstance);
+        Assert.Equal((7u, true, 8u), (s_Data.Number, s_Data.Flag, s_Data.Last));
+        Assert.Equal([3, 4], s_Data.Elements);
+        Assert.Equal(s_File, Written(s_Read));
+    }
+
+    [Fact]
+    public void AStructWithMoreThanItsFields_LeavesTheLayoutUncertain() =>
+        Assert.Throws<NotSupportedException>(() => Written(PartitionOf(new RiffGapPartData())));
+
     [Fact]
     public void AnInstanceOfAnUnknownType_IsntLostSilently()
     {
@@ -270,7 +514,7 @@ public class RiffPartitionTest
     }
 
     [Fact]
-    public void ATypeNoPartitionWasReadOf_CantBeWritten()
+    public void ATypeNothingHasTheSignatureOf_CantBeWritten()
     {
         var s_Error = Assert.Throws<InvalidOperationException>(() => Written(PartitionOf(new RiffUnseenData())));
         Assert.Contains(GuidOf(typeof(RiffUnseenData)).ToString(), s_Error.Message);

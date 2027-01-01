@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using RimeLib.Frostbite.Core;
+using RimeLib.Serialization.Attributes;
 
 namespace RimeLib.Serialization.Frostbite2021_1.Ebx;
 
@@ -38,7 +39,10 @@ internal sealed class GameKnowledge
     /// <summary>Whether files list some boxed values once more, which the first games of the engine don't.</summary>
     public bool? ListsBoxedValues { get; set; }
 
-    /// <summary>A number per type, which changes with its layout.</summary>
+    /// <summary>The signature of a type as the game has it, or 0 if the game's type information isn't known to have one.</summary>
+    public static uint SignatureInMemory(Type p_Type) => p_Type.GetCustomAttribute<ContainerIdAttribute>(false)?.Signature ?? 0;
+
+    /// <summary>The signature files have a type with. It changes with the type's layout, so it can be another than the game's.</summary>
     public void AddSignature(GUID p_Type, uint p_Signature) => m_Signatures.TryAdd(p_Type, p_Signature);
 
     public bool TryGetSignature(GUID p_Type, out uint p_Signature) => m_Signatures.TryGetValue(p_Type, out p_Signature);

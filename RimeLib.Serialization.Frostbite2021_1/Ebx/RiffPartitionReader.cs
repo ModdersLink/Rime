@@ -190,29 +190,107 @@ internal sealed class RiffPartitionReader
 
     /// <summary>
     /// Reads an instance's fields. Files can have more fields than the game, which nothing describes. Mostly those are at the end; when
-    /// they are at the end of a base, the fields of the types that inherit it are further back.
+    /// they are at the end of a base, the fields of the types that inherit it are further back. Files can also lack what the game keeps
+    /// for itself in front of a type's first field; then the fields are further in front. With the game's own signature, a type
+    /// has no fields the game doesn't, and some games' types tell where the others are.
     /// </summary>
     private void ReadInstance(DataContainerBase p_Instance, int p_Offset)
     {
-        var s_Layouts = TypeLayout.Of(p_Instance.GetType());
+        var s_Type = p_Instance.GetType();
+        var s_OfGame = HasSignatureInMemory(s_Type, Int32(m_Image + p_Offset)) ? TypeLayout.OfGame(s_Type) : null;
+        var s_Layouts = s_OfGame?.Layouts ?? TypeLayout.Of(s_Type);
         var s_Room = m_InstanceEnds[p_Offset] - p_Offset - s_Layouts.Select(p_Layout => p_Layout.End).DefaultIfEmpty().Max();
         var s_Shifts = new int[s_Layouts.Length];
 
-        var s_Fits = FindShifts(s_Layouts, s_Shifts, s_Layouts.Length - 1, 0, s_Room, p_Offset);
-        if (!s_Fits)
-            Array.Clear(s_Shifts);
+        var s_Size = s_OfGame?.Size ?? TypeLayout.SizeInFile(s_Type);
 
-        if (!s_Fits || s_Shifts.Any(p_Shift => p_Shift != 0) || !EndsWhereItShould(p_Instance.GetType(), p_Offset) || HasMore(p_Instance.GetType(), p_Offset, c_HeaderSize))
-            AddForeignLayout(p_Instance.GetType());
+        var s_IsAsExpected = s_Layouts.All(p_Layout => Fits(p_Layout, p_Layout.Fields, p_Offset)) && EndsWhereItShould(p_Offset, s_Size)
+            && !HasMore(s_Type, p_Offset, c_HeaderSize, s_OfGame != null)
+            && !m_Data.AsSpan(m_Image + p_Offset + s_Size, m_InstanceEnds[p_Offset] - p_Offset - s_Size).ContainsAnyExcept((byte)0);
+
+        if (!s_IsAsExpected)
+        {
+            m_Game.AddForeignLayout(s_Type);
+
+            if (StoredOrders.Of(s_Type).FirstOrDefault(p_Stored => FindFullShifts(p_Stored, s_Shifts, p_Stored.Length - 1, 0, s_Size, p_Offset)) is { } s_Stored)
+            {
+                s_Layouts = s_Stored;
+            }
+            else if (!FindFullShifts(s_Layouts, s_Shifts, s_Layouts.Length - 1, 0, s_Size, p_Offset))
+            {
+                m_Partition.IsIncomplete = true;
+                if (!FindShifts(s_Layouts, s_Shifts, s_Layouts.Length - 1, 0, s_Room, p_Offset))
+                    Array.Clear(s_Shifts);
+            }
+        }
 
         for (var i = 0; i < s_Layouts.Length; ++i)
             ReadFields(p_Instance, s_Layouts[i], p_Offset + s_Shifts[i], FieldPath.Of(p_Instance.GetType()), 0);
     }
 
-    /// <summary>Whether what follows an instance is where it is behind one with the game's fields.</summary>
-    private bool EndsWhereItShould(Type p_Type, int p_Offset)
+    private bool HasSignatureInMemory(Type p_Type, int p_Index) =>
+        p_Index < m_Signatures.Length && GameKnowledge.SignatureInMemory(p_Type) is var s_Signature and not 0 && m_Signatures[p_Index] == s_Signature;
+
+    /// <summary>Finds how far from its place in memory each layout is, from the first base on, so that nothing in the instance is left over.</summary>
+    /// <param name="p_BaseShift">That of the base.</param>
+    private bool FindFullShifts(TypeLayout[] p_Layouts, int[] p_Shifts, int p_Index, int p_BaseShift, int p_Size, int p_Offset)
     {
-        var s_End = p_Offset + ValueLayout.SizeOf(p_Type);
+        if (p_Index < 0)
+        {
+            // What the game has behind the last field can be missing as well
+            var s_LastField = p_Layouts.Length == 0 ? c_HeaderSize : p_Layouts[0].End - p_Layouts[0].Growth;
+            for (var s_Size = p_Size; s_Size >= s_LastField; s_Size -= c_PointerSize)
+            {
+                if (EndsWhereItShould(p_Offset, s_Size + p_BaseShift))
+                    return IsCovered(p_Layouts, p_Shifts, p_Offset);
+            }
+
+            return false;
+        }
+
+        var s_Layout = p_Layouts[p_Index];
+        var s_Alignment = s_Layout.Fields.Max(p_Field => p_Field.Alignment);
+        // With more than one type that lacks something, there would be several ways to read the same instance
+        var s_Missing = p_BaseShift < 0 ? 0 : (s_Layout.Fields[0].Offset - s_Layout.Start) / c_PointerSize;
+        var s_More = System.Math.Max(m_InstanceEnds[p_Offset] - p_Offset - s_Layout.End - p_BaseShift, 0) / c_PointerSize;
+
+        // As far as the base, without all of what is between them, or behind something more
+        foreach (var s_Step in new[] { 0, -s_Missing }.Distinct().Concat(Enumerable.Range(1, s_More)))
+        {
+            var s_Shift = p_BaseShift + s_Step * c_PointerSize;
+            p_Shifts[p_Index] = s_Shift;
+
+            if (s_Shift % s_Alignment == 0 && Fits(s_Layout, p_Offset + s_Shift) && FindFullShifts(p_Layouts, p_Shifts, p_Index - 1, s_Shift + s_Layout.Growth, p_Size, p_Offset))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Whether all that an instance has is in a field.</summary>
+    private bool IsCovered(TypeLayout[] p_Layouts, int[] p_Shifts, int p_Offset)
+    {
+        var s_Rest = m_Data.AsSpan(m_Image + p_Offset, m_InstanceEnds[p_Offset] - p_Offset).ToArray();
+        s_Rest.AsSpan(0, System.Math.Min(c_HeaderSize, s_Rest.Length)).Clear();
+
+        foreach (var (s_Index, s_Layout) in p_Layouts.Index())
+        {
+            foreach (var s_Field in FieldsIn(s_Layout, p_Offset + p_Shifts[s_Index]))
+            {
+                var s_Start = s_Field.Offset + p_Shifts[s_Index];
+                if (s_Start < c_HeaderSize || s_Start + s_Field.Size > s_Rest.Length)
+                    return false;
+                s_Rest.AsSpan(s_Start, s_Field.Size).Clear();
+            }
+        }
+
+        return !s_Rest.AsSpan().ContainsAnyExcept((byte)0);
+    }
+
+    /// <summary>Whether what follows an instance is where it is behind one of a size.</summary>
+    private bool EndsWhereItShould(int p_Offset, int p_Size)
+    {
+        var s_End = p_Offset + p_Size;
         var (s_Next, s_Guid) = m_NextInstances[p_Offset];
 
         if (s_Next < 0)
@@ -224,9 +302,9 @@ internal sealed class RiffPartitionReader
     }
 
     /// <summary>Whether there is something in an instance or struct where the game has no field.</summary>
-    private bool HasMore(Type p_Type, int p_Offset, int p_Start)
+    private bool HasMore(Type p_Type, int p_Offset, int p_Start, bool p_OfGame)
     {
-        foreach (var s_Gap in TypeLayout.GapsOf(p_Type, p_Start))
+        foreach (var s_Gap in TypeLayout.GapsOf(p_Type, p_Start, p_OfGame))
         {
             if (m_Data[m_Image + p_Offset + s_Gap] != 0)
                 return true;
@@ -277,7 +355,17 @@ internal sealed class RiffPartitionReader
 
         foreach (var (s_Index, s_Field) in s_Fields.Index())
         {
-            var s_Place = p_Base + s_Known[s_Index].Offset;
+            if (StoredOrders.IsUnnamed(s_Field))
+            {
+                // The game does without them, and can be given the type as it has it
+                if (GameKnowledge.SignatureInMemory(p_Object.GetType()) != 0)
+                    m_Read.Add(p_Offset + s_Field.Offset);
+                else
+                    m_Partition.IsIncomplete = true;
+                continue;
+            }
+
+            var s_Place = p_Base + s_Known[s_Index].Place;
             var s_Offset = p_Offset + s_Field.Offset;
 
             if (s_Field.IsArray)
@@ -298,7 +386,7 @@ internal sealed class RiffPartitionReader
     private bool Fits(TypeLayout p_Layout, int p_Offset) =>
         Fits(p_Layout, p_Layout.Fields, p_Offset) || p_Layout.Packed is { } s_Packed && Fits(p_Layout, s_Packed, p_Offset);
 
-    /// <summary>Whether every pointer in the type's part of an object is in a field, and what a field points with is a pointer.</summary>
+    /// <summary>Whether every pointer in the type's part of an object is in a field, and what a field points with is a pointer. A bool is 0 or 1.</summary>
     private bool Fits(TypeLayout p_Layout, FieldLayout[] p_Fields, int p_Offset)
     {
         for (var s_Offset = p_Layout.Start; s_Offset < p_Layout.End; s_Offset += c_PointerSize - s_Offset % c_PointerSize)
@@ -307,7 +395,8 @@ internal sealed class RiffPartitionReader
                 return false;
         }
 
-        return p_Fields.All(p_Field => !p_Field.IsPointer || LeadsWhereItShould(p_Field, p_Offset + p_Field.Offset));
+        return p_Fields.All(p_Field => p_Field.IsPointer ? LeadsWhereItShould(p_Field, p_Offset + p_Field.Offset)
+            : p_Field.Value.Kind != ValueKind.Bool || m_Data[m_Image + p_Offset + p_Field.Offset] <= 1);
     }
 
     /// <summary>Whether a field that is a pointer is none, or leads to an instance, a text or a list as its type says.</summary>
@@ -400,7 +489,7 @@ internal sealed class RiffPartitionReader
                 var s_Struct = Activator.CreateInstance(p_Value.Type)!;
                 ReadFields(s_Struct, p_Offset, p_Path, p_Base);
                 // Can also be what was in the memory of the program that made the file, as with the last quarter of a Vec3
-                m_Partition.IsIncomplete |= HasMore(p_Value.Type, p_Offset, 0);
+                m_Partition.IsIncomplete |= HasMore(p_Value.Type, p_Offset, 0, false);
                 return s_Struct;
 
             default:
