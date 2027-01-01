@@ -107,9 +107,37 @@ public class RiffPartitionTest
     [ContainerType(8, 24), ContainerId("c0000000-0000-0000-0000-000000000000")]
     public class RiffDroppedData : RiffDroppedBase;
 
+    /// <summary>A class files have with fields that have no name.</summary>
+    [ContainerType(8, 48)]
+    public class RimeLayerEntityData : RiffTestBase
+    {
+        [ContainerField(24)] public uint InclusionSettings { get; set; }
+        [ContainerField(32)] public List<ushort> Elements { get; set; } = [];
+        [ContainerField(40)] public bool Visible { get; set; }
+    }
+
+    [ContainerType(8, 56), ContainerId("d0000000-0000-0000-0000-000000000000")]
+    public class RiffLayerData : RimeLayerEntityData
+    {
+        [ContainerField(48)] public uint Number { get; set; }
+    }
+
+    /// <summary>The same as files have it.</summary>
+    [ContainerType(8, 80), ContainerId("d0000000-0000-0000-0000-000000000000")]
+    public class RiffLayerFile : RiffTestBase
+    {
+        [ContainerField(24)] public uint InclusionSettings { get; set; }
+        [ContainerField(32)] public string Text { get; set; } = "";
+        [ContainerField(40)] public List<ushort> Elements { get; set; } = [];
+        [ContainerField(48)] public GUID Id { get; set; } = GUID.Empty;
+        [ContainerField(64)] public bool Visible { get; set; }
+        [ContainerField(72)] public uint Number { get; set; }
+    }
+
     private sealed class Resolver : IContainerTypeResolver
     {
-        private static readonly Type[] s_Types = [typeof(RiffTestData), typeof(RiffWrittenData), typeof(RiffWrittenPart), typeof(RiffStrayData), typeof(RiffGapData), typeof(RiffDroppedData)];
+        private static readonly Type[] s_Types = [typeof(RiffTestData), typeof(RiffWrittenData), typeof(RiffWrittenPart), typeof(RiffStrayData), typeof(RiffGapData), typeof(RiffDroppedData),
+            typeof(RiffLayerData)];
 
         public Type? FindType(string p_Name) => s_Types.FirstOrDefault(p_Type => p_Type.Name == p_Name);
         public Type? FindType(GUID p_TypeGuid) => s_Types.FirstOrDefault(p_Type => GuidOf(p_Type).Equals(p_TypeGuid));
@@ -329,6 +357,21 @@ public class RiffPartitionTest
 
         s_File[c_ImageInFile + c_Instance + 28] = 2; // Not a bool
         Assert.True(Read(s_File).IsIncomplete);
+    }
+
+    [Fact]
+    public void FieldsAreRead_BetweenThoseWithoutAName()
+    {
+        GameKnowledge.Of(typeof(RiffLayerFile).Assembly).AddSignature(GuidOf(typeof(RiffLayerFile)), 6);
+
+        var s_Read = Read(Written(PartitionOf(new RiffLayerFile { InclusionSettings = 5, Text = "layer", Elements = [3, 4], Id = s_Unknown, Visible = true, Number = 7 })));
+        var s_Data = Assert.IsType<RiffLayerData>(s_Read.PrimaryInstance);
+        Assert.Equal((5u, true, 7u), (s_Data.InclusionSettings, s_Data.Visible, s_Data.Number));
+        Assert.Equal([3, 4], s_Data.Elements);
+
+        // The text and the id have no place to be
+        Assert.True(s_Read.IsIncomplete);
+        Assert.Throws<NotSupportedException>(() => Written(s_Read));
     }
 
     [Fact]

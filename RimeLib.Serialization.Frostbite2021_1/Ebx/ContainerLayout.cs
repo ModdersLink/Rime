@@ -86,6 +86,9 @@ internal sealed record FieldLayout(PropertyInfo Property, int Offset, bool IsArr
 /// </param>
 internal sealed record TypeLayout(int Start, int End, FieldLayout[] Fields, FieldLayout[]? Packed)
 {
+    /// <summary>How much further back than in memory the types that inherit this one start.</summary>
+    public int Growth { get; init; }
+
     /// <summary>Offset of a field the data has but the game doesn't keep in memory.</summary>
     private const uint c_NotInMemory = 0xFFFF;
 
@@ -167,7 +170,7 @@ internal sealed record TypeLayout(int Start, int End, FieldLayout[] Fields, Fiel
         return new TypeLayout(s_Start, s_Fields.Max(p_Field => p_Field.Offset + p_Field.Size), s_Fields, s_Packed.SequenceEqual(s_Fields) ? null : s_Packed);
     }
 
-    private static FieldLayout FieldOf(PropertyInfo p_Property, int p_Offset)
+    public static FieldLayout FieldOf(PropertyInfo p_Property, int p_Offset)
     {
         var s_List = p_Property.PropertyType;
 
@@ -177,7 +180,7 @@ internal sealed record TypeLayout(int Start, int End, FieldLayout[] Fields, Fiel
         return new FieldLayout(p_Property, p_Offset, s_List != null, ValueLayout.Of(s_List?.GetGenericArguments()[0] ?? p_Property.PropertyType));
     }
 
-    private static FieldLayout[] Pack(FieldLayout[] p_Fields, int p_Start)
+    public static FieldLayout[] Pack(FieldLayout[] p_Fields, int p_Start)
     {
         var s_Result = new FieldLayout[p_Fields.Length];
 

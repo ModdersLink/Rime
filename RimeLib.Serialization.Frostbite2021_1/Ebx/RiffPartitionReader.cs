@@ -210,7 +210,11 @@ internal sealed class RiffPartitionReader
         {
             m_Game.AddForeignLayout(s_Type);
 
-            if (!FindFullShifts(s_Layouts, s_Shifts, s_Layouts.Length - 1, 0, s_Size, p_Offset))
+            if (StoredOrders.Of(s_Type).FirstOrDefault(p_Stored => FindFullShifts(p_Stored, s_Shifts, p_Stored.Length - 1, 0, s_Size, p_Offset)) is { } s_Stored)
+            {
+                s_Layouts = s_Stored;
+            }
+            else if (!FindFullShifts(s_Layouts, s_Shifts, s_Layouts.Length - 1, 0, s_Size, p_Offset))
             {
                 m_Partition.IsIncomplete = true;
                 if (!FindShifts(s_Layouts, s_Shifts, s_Layouts.Length - 1, 0, s_Room, p_Offset))
@@ -229,7 +233,7 @@ internal sealed class RiffPartitionReader
         if (p_Index < 0)
         {
             // What the game has behind the last field can be missing as well
-            var s_LastField = p_Layouts.Length == 0 ? c_HeaderSize : p_Layouts[0].End;
+            var s_LastField = p_Layouts.Length == 0 ? c_HeaderSize : p_Layouts[0].End - p_Layouts[0].Growth;
             for (var s_Size = p_Size; s_Size >= s_LastField; s_Size -= c_PointerSize)
             {
                 if (EndsWhereItShould(p_Offset, s_Size + p_BaseShift))
@@ -251,7 +255,7 @@ internal sealed class RiffPartitionReader
             var s_Shift = p_BaseShift + s_Step * c_PointerSize;
             p_Shifts[p_Index] = s_Shift;
 
-            if (s_Shift % s_Alignment == 0 && Fits(s_Layout, p_Offset + s_Shift) && FindFullShifts(p_Layouts, p_Shifts, p_Index - 1, s_Shift, p_Size, p_Offset))
+            if (s_Shift % s_Alignment == 0 && Fits(s_Layout, p_Offset + s_Shift) && FindFullShifts(p_Layouts, p_Shifts, p_Index - 1, s_Shift + s_Layout.Growth, p_Size, p_Offset))
                 return true;
         }
 
@@ -346,6 +350,12 @@ internal sealed class RiffPartitionReader
 
         foreach (var (s_Index, s_Field) in s_Fields.Index())
         {
+            if (StoredOrders.IsUnnamed(s_Field))
+            {
+                m_Partition.IsIncomplete = true;
+                continue;
+            }
+
             var s_Place = p_Base + s_Known[s_Index].Offset;
             var s_Offset = p_Offset + s_Field.Offset;
 
