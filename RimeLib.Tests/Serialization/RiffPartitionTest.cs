@@ -107,45 +107,52 @@ public class RiffPartitionTest
     [ContainerType(8, 24), ContainerId("c0000000-0000-0000-0000-000000000000")]
     public class RiffDroppedData : RiffDroppedBase;
 
-    /// <summary>A class files have with fields that have no name.</summary>
-    [ContainerType(8, 48)]
-    public class RimeLayerEntityData : RiffTestBase
+    [ContainerType(8, 16), ContainerId("02000000-0000-0000-0000-000000000000")]
+    public class RiffLayerSettings
     {
-        [ContainerField(24)] public uint InclusionSettings { get; set; }
-        [ContainerField(32)] public List<ushort> Elements { get; set; } = [];
-        [ContainerField(40)] public bool Visible { get; set; }
+        [ContainerField(0)] public ulong First { get; set; }
+        [ContainerField(8)] public ulong Second { get; set; }
     }
 
-    [ContainerType(8, 56), ContainerId("d0000000-0000-0000-0000-000000000000")]
+    /// <summary>A class files have with fields that have no name.</summary>
+    [ContainerType(8, 56)]
+    public class RimeLayerEntityData : RiffTestBase
+    {
+        [ContainerField(24)] public RiffLayerSettings InclusionSettings { get; set; } = new();
+        [ContainerField(40)] public List<ushort> Elements { get; set; } = [];
+        [ContainerField(48)] public bool Visible { get; set; }
+    }
+
+    [ContainerType(8, 64), ContainerId("d0000000-0000-0000-0000-000000000000")]
     public class RiffLayerData : RimeLayerEntityData
     {
-        [ContainerField(48)] public uint Number { get; set; }
+        [ContainerField(56)] public uint Number { get; set; }
     }
 
     /// <summary>The same as files have it.</summary>
-    [ContainerType(8, 80), ContainerId("d0000000-0000-0000-0000-000000000000")]
+    [ContainerType(8, 88), ContainerId("d0000000-0000-0000-0000-000000000000")]
     public class RiffLayerFile : RiffTestBase
     {
-        [ContainerField(24)] public uint InclusionSettings { get; set; }
-        [ContainerField(32)] public string Text { get; set; } = "";
-        [ContainerField(40)] public List<ushort> Elements { get; set; } = [];
-        [ContainerField(48)] public GUID Id { get; set; } = GUID.Empty;
-        [ContainerField(64)] public bool Visible { get; set; }
-        [ContainerField(72)] public uint Number { get; set; }
+        [ContainerField(24)] public RiffLayerSettings InclusionSettings { get; set; } = new();
+        [ContainerField(40)] public string Text { get; set; } = "";
+        [ContainerField(48)] public List<ushort> Elements { get; set; } = [];
+        [ContainerField(56)] public GUID Id { get; set; } = GUID.Empty;
+        [ContainerField(72)] public bool Visible { get; set; }
+        [ContainerField(80)] public uint Number { get; set; }
     }
 
     /// <summary>The signature is the game's own.</summary>
     [ContainerType(8, 24), ContainerId("e0000000-0000-0000-0000-000000000000", 8)]
     public class RiffSignedData : RiffDroppedBase;
 
-    [ContainerType(8, 56), ContainerId("f0000000-0000-0000-0000-000000000000", 9)]
+    [ContainerType(8, 64), ContainerId("f0000000-0000-0000-0000-000000000000", 9)]
     public class RiffSignedLayer : RimeLayerEntityData
     {
-        [ContainerField(48)] public uint Number { get; set; }
+        [ContainerField(56)] public uint Number { get; set; }
     }
 
     /// <summary>The same as files have it.</summary>
-    [ContainerType(8, 80), ContainerId("f0000000-0000-0000-0000-000000000000")]
+    [ContainerType(8, 88), ContainerId("f0000000-0000-0000-0000-000000000000")]
     public class RiffSignedLayerFile : RiffLayerFile;
 
     /// <summary>The game has something of its own in front of the field.</summary>
@@ -430,9 +437,9 @@ public class RiffPartitionTest
     {
         GameKnowledge.Of(typeof(RiffLayerFile).Assembly).AddSignature(GuidOf(typeof(RiffLayerFile)), 6);
 
-        var s_Read = Read(Written(PartitionOf(new RiffLayerFile { InclusionSettings = 5, Text = "layer", Elements = [3, 4], Id = s_Unknown, Visible = true, Number = 7 })));
+        var s_Read = Read(Written(PartitionOf(new RiffLayerFile { InclusionSettings = new RiffLayerSettings { First = 5 }, Text = "layer", Elements = [3, 4], Id = s_Unknown, Visible = true, Number = 7 })));
         var s_Data = Assert.IsType<RiffLayerData>(s_Read.PrimaryInstance);
-        Assert.Equal((5u, true, 7u), (s_Data.InclusionSettings, s_Data.Visible, s_Data.Number));
+        Assert.Equal((5ul, true, 7u), (s_Data.InclusionSettings.First, s_Data.Visible, s_Data.Number));
         Assert.Equal([3, 4], s_Data.Elements);
 
         // The text and the id have no place to be
@@ -469,7 +476,7 @@ public class RiffPartitionTest
     public void FieldsTheGameDoesWithout_ArentWritten()
     {
         GameKnowledge.Of(typeof(RiffSignedLayerFile).Assembly).AddSignature(GuidOf(typeof(RiffSignedLayerFile)), 7);
-        var s_File = Written(PartitionOf(new RiffSignedLayerFile { InclusionSettings = 5, Text = "layer", Elements = [3, 4], Id = s_Unknown, Visible = true, Number = 7 }));
+        var s_File = Written(PartitionOf(new RiffSignedLayerFile { InclusionSettings = new RiffLayerSettings { First = 5 }, Text = "layer", Elements = [3, 4], Id = s_Unknown, Visible = true, Number = 7 }));
         Assert.True(HasSignature(s_File, typeof(RiffSignedLayerFile), 7));
 
         var s_Read = Read(s_File);
@@ -484,7 +491,7 @@ public class RiffPartitionTest
         foreach (var s_Copy in new[] { s_Read, Read(s_Written) })
         {
             var s_Data = Assert.IsType<RiffSignedLayer>(s_Copy.PrimaryInstance);
-            Assert.Equal((5u, true, 7u), (s_Data.InclusionSettings, s_Data.Visible, s_Data.Number));
+            Assert.Equal((5ul, true, 7u), (s_Data.InclusionSettings.First, s_Data.Visible, s_Data.Number));
             Assert.Equal([3, 4], s_Data.Elements);
         }
     }
