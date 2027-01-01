@@ -70,7 +70,9 @@ public class DatabasePartition : DatabasePartitionBase
     }
 
     /// <summary>Reads a partition from JSON, finding types through one game's resolver.</summary>
-    public static DatabasePartition FromJsonStream(TextReader p_Reader, IContainerTypeResolver p_Types)
+    public static DatabasePartition FromJsonStream(TextReader p_Reader, IContainerTypeResolver p_Types) => FromJsonStream<DatabasePartition>(p_Reader, p_Types);
+
+    internal static T FromJsonStream<T>(TextReader p_Reader, IContainerTypeResolver p_Types) where T : DatabasePartition
     {
         var s_Serializer = new JsonSerializer();
         s_Serializer.Converters.Add(new DataContainerJsonConverter(p_Types));
@@ -81,14 +83,11 @@ public class DatabasePartition : DatabasePartitionBase
         s_Serializer.TypeNameHandling = TypeNameHandling.None;
         s_Serializer.DateParseHandling = DateParseHandling.None; // A text that looks like a date is still a text.
         
-        var s_Partition = s_Serializer.Deserialize(p_Reader, typeof(DatabasePartition));
-        
-        if (s_Partition == null)
+        if (s_Serializer.Deserialize(p_Reader, typeof(T)) is not T s_Read)
             throw new Exception("Failed to deserialize partition.");
 
         // Instances are keyed by their id in the JSON and don't carry it themselves: give each its id (and its
         // partition), as the EBX reader does, so references, edits and change entries can name them.
-        var s_Read = (DatabasePartition) s_Partition;
         foreach (var (s_Id, s_Instance) in s_Read.InstanceMap)
         {
             s_Instance.InstanceId = s_Id;
