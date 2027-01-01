@@ -10,6 +10,8 @@ public class FieldOrderTest
 {
     private const string c_Common = "Transform ColorValue Color TransformPivot Text ";
 
+    private const string c_Widget = "WidgetTransform ColorValue Color TransformPivot InclusionSettings Text ";
+
     private static string[] StoredIn(string p_Game, string p_Type)
     {
         var s_Type = Assembly.Load("RimeLib.Serialization." + p_Game).GetTypes().Single(p_Known => p_Known.Name == p_Type);
@@ -31,6 +33,7 @@ public class FieldOrderTest
     {
         Assert.Equal(3, StoredIn(p_Game, "RimeElementBaseData").Length);
         Assert.Equal(2, StoredIn(p_Game, "RimeLayerEntityData").Length);
+        Assert.Equal(2, StoredIn(p_Game, "RimeWidgetReferenceBaseData").Length);
     }
 
     [Theory]
@@ -43,4 +46,10 @@ public class FieldOrderTest
     [InlineData("Kingston", 0, "InclusionSettings Text Elements Id Visible")]
     [InlineData("Excalibur", 1, "InclusionSettings Text Elements Visible")]
     public void Layers_AreInTheOrderOfTheGamesFiles(string p_Game, int p_Added, string p_Order) => Assert.Equal(p_Order, StoredIn(p_Game, "RimeLayerEntityData")[p_Added]);
+
+    [Theory]
+    [InlineData("Kingston", 0, c_Widget + "VerticalLayout HorizontalLayout Id Padding Alpha CreationTime Height Width FlowDirection FitHeightToContent UseWidgetHeight Visible UseWidgetWidth FitWidthToContent")]
+    [InlineData("Excalibur", 1, c_Widget + "InstanceName VerticalLayout HorizontalLayout Padding CreationTime InstanceNameHash FlowDirection Width Alpha Height FitWidthToContent FitHeightToContent Visible UseWidgetWidth UseWidgetHeight")]
+    [InlineData("Beyond", 1, c_Widget + "VerticalLayout HorizontalLayout Padding Height CreationTime Alpha Width FlowDirection FitHeightToContent Visible UseWidgetHeight UseWidgetWidth FitWidthToContent")]
+    public void Widgets_AreInTheOrderOfTheGamesFiles(string p_Game, int p_Added, string p_Order) => Assert.Equal(p_Order, StoredIn(p_Game, "RimeWidgetReferenceBaseData")[p_Added]);
 }
