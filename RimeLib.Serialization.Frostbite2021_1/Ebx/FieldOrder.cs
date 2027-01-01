@@ -40,7 +40,18 @@ internal static class FieldOrder
         ("RimeLayerInclusionSettings", "InclusionSettings"), ("GameObjectData", "Elements"), ("Boolean", "Visible"), ("String", "<Text>"), ("GUID", "<Id>"),
     ], [["<Text>", "<Id>"], ["<Text>"]]);
 
-    private static readonly Declaration[] s_Declarations = [s_Element, s_Layer];
+    private static readonly Declaration s_Widget = new("RimeWidgetReferenceBaseData",
+    [
+        ("String", "InstanceName"), ("UInt32", "InstanceNameHash"), ("Vec3", "Color"), ("ColorListValue", "ColorValue"), ("Single", "Alpha"),
+        ("Boolean", "Visible"), ("Boolean", "UseWidgetWidth"), ("Boolean", "UseWidgetHeight"), ("Boolean", "UseWidgetFitWidthToContent"),
+        ("Boolean", "UseWidgetFitHeightToContent"), ("RimeFlowDirection", "FlowDirection"), ("RimeAxisLayoutData", "HorizontalLayout"),
+        ("RimeAxisLayoutData", "VerticalLayout"), ("Single", "Width"), ("Single", "Height"), ("Boolean", "FitWidthToContent"),
+        ("Boolean", "FitHeightToContent"), ("RimeEdgeSizes", "Padding"), ("RimeAxisSizeConstraint", "WidthConstraint"),
+        ("RimeAxisSizeConstraint", "HeightConstraint"), ("RimeLayerInclusionSettings", "InclusionSettings"), ("Vec3", "TransformPivot"),
+        ("String", "<Text>"), ("LinearTransform", "WidgetTransform"), ("GUID", "<Id>"), ("RimeWidgetCreationTime", "CreationTime"),
+    ], [["<Text>", "<Id>"], ["<Text>"]]);
+
+    private static readonly Declaration[] s_Declarations = [s_Element, s_Layer, s_Widget];
 
     /// <summary>What the random numbers of the games start from.</summary>
     private static readonly int[] s_Seeds = [128, 19303, 1298279704, 1855078413];
