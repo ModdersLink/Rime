@@ -26,6 +26,12 @@ namespace RimeLib.Serialization.Attributes
         /// </summary>
         public ushort Flags { get; }
 
+        /// <summary>
+        /// How many interfaces the class has itself, without those of its base, or -1 if it isn't known. Each has the room of a pointer
+        /// in front of the class's fields.
+        /// </summary>
+        public int Interfaces { get; set; } = -1;
+
         public ushort AlignedSize
         {
             get
