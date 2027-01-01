@@ -24,6 +24,11 @@ public class EnumType
     public string? TypeGuid { get; set; }
 
     /// <summary>
+    /// What newer engines tell versions of this enum apart by, or 0 if it isn't known
+    /// </summary>
+    public uint Signature { get; set; }
+
+    /// <summary>
     /// Members in the game's order; several can share a value
     /// </summary>
     public List<EnumValue> Values { get; set; } = [];
