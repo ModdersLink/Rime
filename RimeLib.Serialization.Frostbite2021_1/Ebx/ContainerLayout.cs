@@ -89,7 +89,11 @@ internal sealed record FieldLayout(PropertyInfo Property, int Offset, bool IsArr
 /// Whether the fields are where files have them. Otherwise they are where the game has them in memory, where it also keeps values of its
 /// own between them, which not all types have room for in files.
 /// </param>
-internal sealed record GameLayout(TypeLayout[] Layouts, int Size, bool IsCertain);
+internal sealed record GameLayout(TypeLayout[] Layouts, int Size, bool IsCertain)
+{
+    /// <summary>Whether that needs no file with the type to be sure of, also as the game keeps nothing between the fields.</summary>
+    public bool IsKnown { get; } = IsCertain || Layouts.All(p_Layout => p_Layout.Packed == null);
+}
 
 /// <summary>The fields a type itself adds to its base, also those another field of the same name hides.</summary>
 /// <param name="Start">Where the base ends.</param>
@@ -164,6 +168,10 @@ internal sealed record TypeLayout(int Start, int End, FieldLayout[] Fields, Fiel
 
         return s_Result.ToArray();
     }
+
+    /// <summary>The fields of a class the game doesn't keep in memory, whether or not it's known where files have them.</summary>
+    public static IEnumerable<PropertyInfo> FieldsNotInMemory(Type p_Type) => p_Type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+        .Where(p_Property => p_Property.GetCustomAttribute<ContainerFieldAttribute>()?.Offset == c_NotInMemory);
 
     /// <summary>The layouts of a type and all it inherits.</summary>
     public static TypeLayout[] Of(Type p_Type) => s_Layouts.GetOrAdd(p_Type, p_Key =>

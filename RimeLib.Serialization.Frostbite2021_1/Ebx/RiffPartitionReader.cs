@@ -42,6 +42,7 @@ internal sealed class RiffPartitionReader
     private readonly Dictionary<int, int> m_InstanceEnds = new();
     private readonly Dictionary<int, (int Offset, int GuidSize)> m_NextInstances = new();
     private uint[] m_Signatures = [];
+    private readonly Dictionary<Type, uint> m_TypeSignatures = new();
     private HashSet<int> m_ListedValues = [];
     private readonly Dictionary<int, (int Count, uint Hash, ushort Type, int Next)> m_ArrayEntries = new();
     private readonly Dictionary<int, (uint Hash, ushort Flags, ushort Type)> m_BoxedValues = new();
@@ -122,7 +123,16 @@ internal sealed class RiffPartitionReader
         m_Game.ListsBoxedValues = m_Partition.ListsBoxedValues;
 
         for (var i = 0; i < m_Signatures.Length; ++i)
+        {
             m_Game.AddSignature(m_TypeGuids[i], m_Signatures[i]);
+
+            if (m_Types.FindType(m_TypeGuids[i]) is not { } s_Type || !s_Type.IsDefined(typeof(ContainerIdAttribute), false))
+                continue;
+
+            m_TypeSignatures[s_Type] = m_Signatures[i];
+            if (m_Signatures[i] != GameKnowledge.SignatureInMemory(s_Type) || !TypeLayout.OfGame(s_Type).IsKnown)
+                m_Partition.TypeVersions[s_Type.Name] = m_Signatures[i];
+        }
 
         foreach (var s_Offset in m_ListedValues)
             m_Game.AddListedType(m_TypeGuids[Int32(m_Image + s_Offset) >> 2]);
@@ -210,7 +220,7 @@ internal sealed class RiffPartitionReader
 
         if (!s_IsAsExpected)
         {
-            m_Game.AddForeignLayout(s_Type);
+            AddForeignLayout(s_Type);
 
             if (StoredOrders.Of(s_Type).FirstOrDefault(p_Stored => FindFullShifts(p_Stored, s_Shifts, p_Stored.Length - 1, 0, s_Size, p_Offset)) is { } s_Stored)
             {
@@ -313,10 +323,11 @@ internal sealed class RiffPartitionReader
         return false;
     }
 
+    /// <summary>Notes that the file has a type with other fields than the game, so that it isn't written as if it had the game's.</summary>
     private void AddForeignLayout(Type p_Type)
     {
-        m_Game.AddForeignLayout(p_Type);
-        m_Partition.IsIncomplete = true;
+        m_Game.AddForeignLayout(p_Type, m_TypeSignatures.GetValueOrDefault(p_Type));
+        m_Partition.TypeVersions.Remove(p_Type.Name);
     }
 
     /// <summary>Finds how much further back than in memory each layout is, the least that fits, from the first base on.</summary>
@@ -351,17 +362,25 @@ internal sealed class RiffPartitionReader
 
         var s_Fields = FieldsIn(p_Layout, p_Offset);
         if (s_Fields != s_Known)
+        {
             AddForeignLayout(p_Object.GetType());
+            m_Partition.IsIncomplete = true;
+        }
 
         foreach (var (s_Index, s_Field) in s_Fields.Index())
         {
             if (StoredOrders.IsUnnamed(s_Field))
             {
                 // The game does without them, and can be given the type as it has it
-                if (GameKnowledge.SignatureInMemory(p_Object.GetType()) != 0)
-                    m_Read.Add(p_Offset + s_Field.Offset);
-                else
+                if (GameKnowledge.SignatureInMemory(p_Object.GetType()) == 0)
+                {
                     m_Partition.IsIncomplete = true;
+                    continue;
+                }
+
+                m_Read.Add(p_Offset + s_Field.Offset);
+                if (m_Data.AsSpan(m_Image + p_Offset + s_Field.Offset, s_Field.Size).ContainsAnyExcept((byte)0))
+                    m_Partition.LeftOut.Add(p_Object.GetType().Name);
                 continue;
             }
 
@@ -434,7 +453,10 @@ internal sealed class RiffPartitionReader
             // Elements of the right size end where the next array can start
             var s_End = s_Start + s_Entry.Count * p_Element.Size;
             if (s_Entry.Next == m_ArraysEnd ? ArrayLayout.AlignUp(s_End, c_MaxAlignment) != s_Entry.Next : !ArrayLayout.CanFollow(s_End, s_Entry.Next))
+            {
                 AddForeignLayout(p_Element.Type);
+                m_Partition.IsIncomplete = true;
+            }
         }
 
         if (s_Entry.Type < m_TypeGuids.Length)
