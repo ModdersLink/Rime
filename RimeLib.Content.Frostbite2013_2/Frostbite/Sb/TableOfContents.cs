@@ -14,7 +14,7 @@ public class TableOfContents<T> where T : DbObjectSerializable, new()
         FileObfuscation.Deserialize(p_Reader, out var s_FixedReader, out _);
 
 
-        (Layout, _) = DbObjectConverter.FromDbObjectReader<T>(s_FixedReader);
+        Layout = DbObjectConverter.FromDbObjectReader<T>(s_FixedReader);
     }
 
     public TableOfContents(T p_Layout)

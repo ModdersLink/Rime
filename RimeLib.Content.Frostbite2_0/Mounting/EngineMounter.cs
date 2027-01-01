@@ -1198,7 +1198,7 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
             // TODO: Use a limited reader.
             p_Reader.Seek(p_BundleInfo.Offset, SeekOrigin.Begin);
 
-            var (s_Bundle, _) = DbObjectConverter.FromDbObjectReader<CasBundle>(p_Reader, p_BundleInfo.Size);
+            var s_Bundle = DbObjectConverter.FromDbObjectReader<CasBundle>(p_Reader, p_BundleInfo.Size);
             var s_BundleEntry = new CasBundleEntry(s_Bundle, p_Superbundle);
 
             m_CasBundles.AddOrUpdate(p_BundleInfo.Id.ToLowerInvariant(), s_BundleEntry, (p_Key, p_Prev) =>
