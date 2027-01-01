@@ -107,7 +107,7 @@ public class RiffPartitionTest
     [ContainerType(8, 24), ContainerId("c0000000-0000-0000-0000-000000000000")]
     public class RiffDroppedData : RiffDroppedBase;
 
-    [ContainerType(8, 16), ContainerId("02000000-0000-0000-0000-000000000000")]
+    [ContainerType(8, 16), ContainerId("0c000000-0000-0000-0000-000000000000")]
     public class RiffLayerSettings
     {
         [ContainerField(0)] public ulong First { get; set; }
@@ -204,10 +204,46 @@ public class RiffPartitionTest
     [ContainerType(8, 24), ContainerId("06000000-0000-0000-0000-000000000000")]
     public class RiffVersionFile : RiffDroppedBase;
 
+    /// <summary>A class files have with more behind its fields.</summary>
+    [ContainerType(8, 40), ContainerId("0a000000-0000-0000-0000-000000000000", 16)]
+    public class RiffFrontData : RiffTestBase
+    {
+        [ContainerField(24)] public string Name { get; set; } = "";
+        [ContainerField(32)] public uint Number { get; set; }
+    }
+
+    /// <summary>The same as files have it.</summary>
+    [ContainerType(8, 64), ContainerId("0a000000-0000-0000-0000-000000000000")]
+    public class RiffFrontFile : RiffTestBase
+    {
+        [ContainerField(24)] public string Name { get; set; } = "";
+        [ContainerField(32)] public uint Number { get; set; }
+        [ContainerField(40)] public List<uint> More { get; set; } = [];
+        [ContainerField(48)] public string Text { get; set; } = "";
+        [ContainerField(56)] public uint Last { get; set; }
+    }
+
+    /// <summary>With more fields, the two can be in another order.</summary>
+    [ContainerType(8, 32), ContainerId("0b000000-0000-0000-0000-000000000000", 17)]
+    public class RiffAlikeData : RiffTestBase
+    {
+        [ContainerField(24)] public uint First { get; set; }
+        [ContainerField(28)] public uint Second { get; set; }
+    }
+
+    /// <summary>The same as files have it.</summary>
+    [ContainerType(8, 40), ContainerId("0b000000-0000-0000-0000-000000000000")]
+    public class RiffAlikeFile : RiffTestBase
+    {
+        [ContainerField(24)] public uint First { get; set; }
+        [ContainerField(28)] public uint Second { get; set; }
+        [ContainerField(32)] public string Text { get; set; } = "";
+    }
+
     private sealed class Resolver : IContainerTypeResolver
     {
         private static readonly Type[] s_Types = [typeof(RiffTestData), typeof(RiffWrittenData), typeof(RiffWrittenPart), typeof(RiffStrayData), typeof(RiffGapData), typeof(RiffDroppedData),
-            typeof(RiffLayerData), typeof(RiffSignedData), typeof(RiffSignedLayer), typeof(RiffInterfaceData), typeof(RiffVersionData)];
+            typeof(RiffLayerData), typeof(RiffSignedData), typeof(RiffSignedLayer), typeof(RiffInterfaceData), typeof(RiffVersionData), typeof(RiffFrontData), typeof(RiffAlikeData)];
 
         public Type? FindType(string p_Name) => s_Types.FirstOrDefault(p_Type => p_Type.Name == p_Name);
         public Type? FindType(GUID p_TypeGuid) => s_Types.FirstOrDefault(p_Type => GuidOf(p_Type).Equals(p_TypeGuid));
@@ -494,6 +530,38 @@ public class RiffPartitionTest
             Assert.Equal((5ul, true, 7u), (s_Data.InclusionSettings.First, s_Data.Visible, s_Data.Number));
             Assert.Equal([3, 4], s_Data.Elements);
         }
+    }
+
+    [Theory]
+    [InlineData("", false)]
+    [InlineData("more", true)]
+    public void WhatIsBehindTheFields_IsLeftOut(string p_Text, bool p_IsLeftOut)
+    {
+        GameKnowledge.Of(typeof(RiffFrontFile).Assembly).AddSignature(GuidOf(typeof(RiffFrontFile)), 18);
+
+        var s_Read = Read(Written(PartitionOf(new RiffFrontFile { Name = "name", Number = 7, Text = p_Text })));
+        Assert.False(s_Read.IsIncomplete);
+        Assert.Equal(p_IsLeftOut ? [nameof(RiffFrontData)] : [], s_Read.LeftOut);
+
+        var s_File = Written(s_Read);
+        Assert.True(HasSignature(s_File, typeof(RiffFrontData), 16));
+
+        foreach (var s_Copy in new[] { s_Read, Read(s_File) })
+        {
+            var s_Data = Assert.IsType<RiffFrontData>(s_Copy.PrimaryInstance);
+            Assert.Equal(("name", 7u), (s_Data.Name, s_Data.Number));
+        }
+    }
+
+    [Fact]
+    public void WhatIsBehindTheFields_IsIncomplete_WhereItIsntSureWhatItIs()
+    {
+        GameKnowledge.Of(typeof(RiffFrontFile).Assembly).AddSignature(GuidOf(typeof(RiffFrontFile)), 18);
+        GameKnowledge.Of(typeof(RiffAlikeFile).Assembly).AddSignature(GuidOf(typeof(RiffAlikeFile)), 19);
+
+        // The elements of a list, a number that could be the field, and fields that could be in another order
+        foreach (DataContainerBase s_File in new DataContainerBase[] { new RiffFrontFile { Name = "name", More = [3] }, new RiffFrontFile { Name = "name", Last = 3 }, new RiffAlikeFile { First = 1, Text = "more" } })
+            Assert.True(Read(Written(PartitionOf(s_File))).IsIncomplete);
     }
 
     [Fact]
