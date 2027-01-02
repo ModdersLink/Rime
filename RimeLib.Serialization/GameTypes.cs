@@ -30,6 +30,7 @@ public static class GameTypes
         EngineType.Frostbite2016_4 => "Walrus",
         EngineType.Frostbite2018_2 => "Casablanca",
         EngineType.Frostbite2021_1 => "Kingston",
+        EngineType.Frostbite2024_1 => "Glacier",
         _ => null,
     };
 

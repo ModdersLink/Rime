@@ -38,6 +38,8 @@ public class InstalledGameTest
     [InlineData("FC26.exe", "FC26")]
     [InlineData("Madden25.exe", "Madden25")]
     [InlineData("Madden26.exe", "Madden26")]
+    [InlineData("bf6.exe", "Glacier")]
+    [InlineData("Skate.exe", "Dingo")]
     public void In_KnowsAGameByItsExecutable(string p_Executable, string? p_Game)
     {
         var s_Folder = Directory.CreateTempSubdirectory("rime-game");
