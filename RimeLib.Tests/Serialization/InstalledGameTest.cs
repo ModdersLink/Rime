@@ -29,6 +29,15 @@ public class InstalledGameTest
     [InlineData("bfv.exe", "Casablanca")]
     [InlineData("PVZBattleforNeighborville.exe", "PVZGW3")]
     [InlineData("NeedForSpeedHeat.exe", "Roboto")]
+    [InlineData("BF2042.exe", "Kingston")]
+    [InlineData("Dead Space.exe", "Beyond")]
+    [InlineData("NeedForSpeedUnbound.exe", "Excalibur")]
+    [InlineData("Dragon Age The Veilguard.exe", "Morrison")]
+    [InlineData("PGATour.exe", "Talladega")]
+    [InlineData("FC25.exe", "FC25")]
+    [InlineData("FC26.exe", "FC26")]
+    [InlineData("Madden25.exe", "Madden25")]
+    [InlineData("Madden26.exe", "Madden26")]
     public void In_KnowsAGameByItsExecutable(string p_Executable, string? p_Game)
     {
         var s_Folder = Directory.CreateTempSubdirectory("rime-game");

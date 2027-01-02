@@ -32,7 +32,7 @@ public class PartitionConverter : IPartitionConverter, IGameInterface
 
     public DatabasePartitionBase FromPartitionObject(string p_Name, IObjectVariant p_Object) => FromPartitionObject(p_Name, p_Object, DefaultTypes);
 
-    public DatabasePartitionBase FromPartitionObject(string p_Name, IObjectVariant p_Object, IContainerTypeResolver p_Types)
+    public virtual DatabasePartitionBase FromPartitionObject(string p_Name, IObjectVariant p_Object, IContainerTypeResolver p_Types)
     {
         using var s_Reader = new EbxReader(p_Types);
         return s_Reader.ParsePartition(p_Name, p_Object);
@@ -42,5 +42,5 @@ public class PartitionConverter : IPartitionConverter, IGameInterface
 
     public DatabasePartitionBase FromJsonStream(TextReader p_JsonReader) => FromJsonStream(p_JsonReader, DefaultTypes);
 
-    public DatabasePartitionBase FromJsonStream(TextReader p_JsonReader, IContainerTypeResolver p_Types) => DatabasePartition.FromJsonStream(p_JsonReader, p_Types);
+    public virtual DatabasePartitionBase FromJsonStream(TextReader p_JsonReader, IContainerTypeResolver p_Types) => DatabasePartition.FromJsonStream(p_JsonReader, p_Types);
 }

@@ -19,9 +19,13 @@ internal sealed class GameModel
     public Dictionary<string, ClassType> Classes { get; } = new(StringComparer.Ordinal);
     public Dictionary<string, EnumType> Enums { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>Whether the game's types tell how many interfaces a class has, so that having none means something.</summary>
+    public bool HasInterfaces { get; }
+
     public GameModel(Game p_Game)
     {
         Game = p_Game;
+        HasInterfaces = p_Game.Classes.Any(p_Class => p_Class.Interfaces > 0);
 
         foreach (var s_Class in p_Game.Classes)
         {

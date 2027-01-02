@@ -1,4 +1,5 @@
 using System;
+using RimeLib.Frostbite.Core;
 
 namespace RimeLib.Serialization;
 
@@ -10,6 +11,9 @@ public interface IContainerTypeResolver
 {
     /// <summary>The type of this name, or none.</summary>
     Type? FindType(string p_Name);
+
+    /// <summary>The type with this guid, or none; before Frostbite 2021 files name types instead.</summary>
+    Type? FindType(GUID p_TypeGuid) => null;
 
     /// <summary>The type of this name; throws if there is none.</summary>
     Type GetType(string p_Name) =>
