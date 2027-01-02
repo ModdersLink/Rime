@@ -41,7 +41,7 @@ public static partial class AssetBuild
 
         if (p_Asset.Bones.Length == 0)
             return new MeshInput(p_Asset.MeshName, p_Asset.Parts, s_Slots,
-                p_Asset.Breakable || p_Asset.HasMixedCollision ? MeshKind.Composite : MeshKind.Rigid, IsReticle: p_Asset.IsReticle);
+                p_Asset.Breakable || p_Asset.HasPhysicsParts ? MeshKind.Composite : MeshKind.Rigid, IsReticle: p_Asset.IsReticle);
 
         return new MeshInput(p_Asset.MeshName, p_Asset.Parts, s_Slots, MeshKind.Skinned, p_Joints);
     }
@@ -94,9 +94,14 @@ public static partial class AssetBuild
                     Field: $"colliders/{i}/bone");
         }
 
+        CheckLoose(p_Asset);
+
         // Ordinary collision is every collider without a bone under one root. It is one part, or the parts of the asset when they
-        // are of several materials.
+        // are of several materials or can be thrown.
         var s_Colliders = p_Asset.Colliders.Where(p_C => p_C.Bone == null).ToList();
+        if (p_Asset.Loose != null)
+            s_Colliders.AddRange(p_Asset.Parts.Where(p_P => s_Colliders.All(p_C => p_C.Part != p_P.Id)).Select(p_P => Collider.Fit(p_P.Id, p_P.Positions, p_P.Indices)).ToList());
+
         if (!p_Asset.Breakable && s_Colliders.Count == 0)
             return null;
 
@@ -109,12 +114,12 @@ public static partial class AssetBuild
             throw new BuildException(BuildError.InvalidInput, $"A collision shape refers to missing part {s_Missing.Part}.", Field: "colliders");
 
         const int c_MaxParts = 126;
-        var s_IsMixed = p_Asset.HasMixedCollision;
-        if (s_IsMixed && p_Asset.Parts.Length > c_MaxParts)
+        var s_HasParts = p_Asset.HasPhysicsParts;
+        if (s_HasParts && p_Asset.Loose == null && p_Asset.Parts.Length > c_MaxParts)
             throw new BuildException(BuildError.InvalidInput, $"An asset of several materials can have {c_MaxParts} parts.", Field: "parts");
 
-        var s_PartMap = p_Asset.Parts.Index().ToDictionary(p_P => p_P.Item.Id, p_P => s_IsMixed ? p_P.Index : 0);
-        var s_Materials = s_IsMixed ? s_PartMaterials : [s_PartMaterials[Array.FindIndex(p_Asset.Parts, p_P => p_P.Id == s_Colliders[0].Part)]];
+        var s_PartMap = p_Asset.Parts.Index().ToDictionary(p_P => p_P.Item.Id, p_P => s_HasParts ? p_P.Index : 0);
+        var s_Materials = s_HasParts ? s_PartMaterials : [s_PartMaterials[Array.FindIndex(p_Asset.Parts, p_P => p_P.Id == s_Colliders[0].Part)]];
 
         var s_Model = EngineInterfaceRegistry.Create<IHavokObjectModel>(p_Engine);
         List<hkpCollisionShape> s_Shapes;
@@ -141,8 +146,60 @@ public static partial class AssetBuild
         var s_Leaves = CheckCollision(s_Model, s_Data, s_Shapes);
         var s_Name = s_Model.ResourceName(p_Asset.Name);
         var s_Summary = new PhysicsSummary(s_Name, nameof(ResourceType.HavokPhysicsData), s_Materials.Length, 1, s_PartMap,
-            new CollisionSummary(CollisionSummary.Bounds(s_Bounds), s_Leaves.Select(CollisionLeafSummary.Of).ToArray()));
+            new CollisionSummary(CollisionSummary.Bounds(s_Bounds), s_Leaves.Select(CollisionLeafSummary.Of).ToArray()), Mass: p_Asset.Loose?.Mass);
         return new PhysicsResult(new ResourceData(s_Name, ResourceType.HavokPhysicsData, s_Data, s_Model.Meta(s_Data)), s_Summary);
+    }
+
+    /// <summary>A loose model is one body of convex shapes, and every part that breaks has another one in its place or none.</summary>
+    static void CheckLoose(AssetDocument p_Asset)
+    {
+        static BuildException Invalid(string p_Message, string p_Field) => new(BuildError.InvalidInput, p_Message, Field: p_Field);
+
+        if (p_Asset.Loose is not { } s_Loose)
+        {
+            var s_Breaking = p_Asset.Parts.Zip(p_Asset.Breaks).FirstOrDefault(p_P => p_P.Second != null).First;
+            if (s_Breaking != null)
+                throw Invalid($"Part {s_Breaking.Label} has a health, but the model is not loose.", $"parts/{s_Breaking.Id}/health");
+
+            return;
+        }
+
+        if (!(s_Loose.Mass > 0) || float.IsInfinity(s_Loose.Mass))
+            throw Invalid("Give the loose model a weight of more than 0 kg.", "loose/mass");
+
+        if (p_Asset.Breakable)
+            throw Invalid("A loose model cannot have support connections. Remove the connections.", "connections");
+
+        if (p_Asset.Bones.Length > 0)
+            throw new BuildException(BuildError.Unsupported, "A loose model cannot have bones.", Field: "bones");
+
+        string Label(string p_Id) => p_Asset.Parts.FirstOrDefault(p_P => p_P.Id == p_Id)?.Label ?? p_Id;
+
+        if (p_Asset.Colliders.FirstOrDefault(p_C => p_C.Kind == "mesh") is { } s_Mesh)
+            throw Invalid($"The collider on part {Label(s_Mesh.Part)} is a triangle mesh, which a loose model cannot have. Choose another shape.", "colliders");
+
+        var s_Shown = new HashSet<string>();
+        foreach (var (s_Part, s_Break) in p_Asset.Parts.Zip(p_Asset.Breaks))
+        {
+            if (s_Break == null)
+                continue;
+
+            if (!(s_Break.Health >= 0) || float.IsInfinity(s_Break.Health))
+                throw Invalid($"The health of part {s_Part.Label} must be 0 or more.", $"parts/{s_Part.Id}/health");
+
+            if (s_Break.Broken is not { } s_Broken)
+                continue;
+
+            var s_Index = Array.FindIndex(p_Asset.Parts, p_P => p_P.Id == s_Broken);
+            if (s_Index < 0)
+                throw Invalid($"The broken model of part {s_Part.Label} is not in the asset.", $"parts/{s_Part.Id}/broken");
+
+            if (s_Broken == s_Part.Id || p_Asset.Breaks[s_Index] != null)
+                throw Invalid($"{Label(s_Broken)} is the broken model of part {s_Part.Label}, so it cannot break itself.", $"parts/{s_Part.Id}/broken");
+
+            if (!s_Shown.Add(s_Broken))
+                throw Invalid($"{Label(s_Broken)} is the broken model of two parts. Give each one its own.", $"parts/{s_Part.Id}/broken");
+        }
     }
 
     /// <summary>The written collision reads back with every convex leaf and every triangle of the shapes.</summary>
@@ -174,7 +231,7 @@ public static partial class AssetBuild
                 $"Part {s_Part.Label} is made of {p_Asset.MadeOf[p_Part] ?? "nothing"}. Choose {string.Join(", ", p_Asset.PhysicalMaterials.Keys)}.",
                 Field: $"parts/{s_Part.Id}/madeOf");
 
-        return p_Asset.Breakable && !p_Asset.Fixed[p_Part] ? s_Material.Breaks : s_Material.Stays;
+        return p_Asset.Breakable && !p_Asset.Fixed[p_Part] || p_Asset.Breaks[p_Part] != null ? s_Material.Breaks : s_Material.Stays;
     }
 
     /// <summary>One main body with a child per part, in document order, and the asset's support connections.</summary>
@@ -457,11 +514,38 @@ public static partial class AssetBuild
         var s_Partitions = EngineInterfaceRegistry.Create<IAssetPartitions>(s_Engine);
         var s_Target = RequireMountedTarget(p_Asset, p_Mounter, s_Partitions);
         var s_Materials = Materials(p_Asset, p_Mounter, s_Target, s_Partitions, Task.FromResult(s_Mesh));
-        return Link(p_Asset, p_Mounter, s_Target, s_Partitions, s_Mesh, s_Physics, s_Rig, s_Animation, s_Materials, p_Output);
+        var (s_Effects, s_MissingEffects) = BreakEffects(p_Asset, p_Mounter, s_Target, s_Partitions);
+        s_Materials = s_Materials with { Kept = [..s_Materials.Kept, ..s_Effects.Values] };
+
+        var s_Report = Link(p_Asset, p_Mounter, s_Target, s_Partitions, s_Mesh, s_Physics, s_Rig, s_Animation, s_Materials, s_Effects, p_Output);
+        s_Report.Warnings.AddRange(s_MissingEffects);
+        return s_Report;
+    }
+
+    /// <summary>The effects of the parts that break by their names, and a warning for each that the level does not have.</summary>
+    static (Dictionary<string, ReportDependency> Effects, List<string> Warnings) BreakEffects(AssetDocument p_Asset, IEngineMounter p_Mounter, AssetTarget p_Target,
+        IAssetPartitions p_Partitions)
+    {
+        var s_Effects = new Dictionary<string, ReportDependency>();
+        var s_Warnings = new List<string>();
+        foreach (var s_Name in p_Asset.Breaks.Select(p_B => p_B?.Effect).OfType<string>().Distinct())
+        {
+            try
+            {
+                s_Effects.Add(s_Name, p_Partitions.Effect(p_Mounter, p_Target, s_Name));
+            }
+            catch (BuildException s_Error) when (s_Error.Error.Code == BuildError.DependencyMissing)
+            {
+                s_Warnings.Add($"The model is built without an effect that this level does not have: {s_Error.Message}");
+            }
+        }
+
+        return (s_Effects, s_Warnings);
     }
 
     static BuildReport Link(AssetDocument p_Asset, IEngineMounter p_Mounter, AssetTarget p_Target, IAssetPartitions p_Partitions, MeshResult p_Mesh,
-        PhysicsResult? p_Physics, RigPhysicsData? p_Rig, AnimationData? p_Animation, MaterialsResult p_Materials, string p_Output)
+        PhysicsResult? p_Physics, RigPhysicsData? p_Rig, AnimationData? p_Animation, MaterialsResult p_Materials,
+        IReadOnlyDictionary<string, ReportDependency> p_Effects, string p_Output)
     {
         var s_LodGroup = p_Partitions.LodGroup(p_Mounter, p_Target, p_Asset.LodGroup);
 
@@ -486,7 +570,7 @@ public static partial class AssetBuild
         if (p_Rig?.Ragdoll != null)
             s_Resources.Add(p_Rig.Ragdoll);
 
-        List<PartitionData> s_Outputs = [..p_Partitions.Model(p_Asset, p_Mesh.Summary, p_Physics?.Summary, p_Animation?.Summary, p_Materials.Bindings, s_LodGroup)];
+        List<PartitionData> s_Outputs = [..p_Partitions.Model(p_Asset, p_Mesh.Summary, p_Physics?.Summary, p_Animation?.Summary, p_Materials.Bindings, s_LodGroup, p_Effects)];
         if (p_Animation != null)
             s_Outputs.AddRange([p_Animation.Skeleton, p_Animation.Set]);
         if (p_Rig != null)

@@ -319,6 +319,9 @@ public class AssetPartitions : IAssetPartitions
         Resolve<ISurfaceShaderBaseAsset>(p_Mounter, p_Target, "surface/" + p_Slot, p_Name, p_Name, "named override", BuildError.OverrideInvalid,
             "target.overrides.surface/" + p_Slot, p_Slot).Dependency;
 
+    public ReportDependency Effect(IEngineMounter p_Mounter, AssetTarget p_Target, string p_Name) =>
+        Resolve<IEffectBlueprint>(p_Mounter, p_Target, "effect", p_Name, p_Name, "effect of a part that breaks", BuildError.DependencyMissing, "parts", null).Dependency;
+
     /// <summary>
     /// The partition a name selects among the target bundles, with the bundle that supplies it. Variants outside the
     /// target are ignored, and differing variants inside it make the choice ambiguous.
@@ -840,7 +843,7 @@ public class AssetPartitions : IAssetPartitions
     }
 
     public IReadOnlyList<PartitionData> Model(AssetDocument p_Asset, MeshSummary p_Mesh, PhysicsSummary? p_Physics, AnimationSummary? p_Animation,
-        IReadOnlyList<MaterialBinding> p_Materials, OwnLodGroup p_LodGroup)
+        IReadOnlyList<MaterialBinding> p_Materials, OwnLodGroup p_LodGroup, IReadOnlyDictionary<string, ReportDependency> p_Effects)
     {
         var s_Kind = p_Animation != null ? MeshKind.Skinned : p_Physics?.PartCount > 1 ? MeshKind.Composite : MeshKind.Rigid;
         if (p_Mesh.Kind != s_Kind.ToString())
@@ -851,7 +854,7 @@ public class AssetPartitions : IAssetPartitions
             throw new BuildException(BuildError.Unsupported, $"The physics resource has {p_Physics.RootCount} roots. An ordinary model takes one.",
                 Field: "colliders");
 
-        return [Encode(IBlueprint(p_Asset, p_Physics, p_Animation)), Encode(MeshPartition(p_Asset, p_Mesh, p_Materials, p_LodGroup))];
+        return [Encode(IBlueprint(p_Asset, p_Physics, p_Animation, p_Effects)), Encode(MeshPartition(p_Asset, p_Mesh, p_Materials, p_LodGroup))];
     }
 
     public (PartitionData Partition, AssetReference Reference) Mesh(AssetDocument p_Asset, MeshSummary p_Mesh, IReadOnlyList<MaterialBinding> p_Materials,
@@ -936,9 +939,11 @@ public class AssetPartitions : IAssetPartitions
     /// A static model with an intact part for each physics part, and fixed collision when the asset has a physics
     /// resource. An animated model gets a pose for each native joint and is placed by a prefab together with the client
     /// animation entity that drives it, as the existing writer did. A connected breakable model is a breakable model
-    /// entity with a part component for each physics child and a controller, as the existing writer wrote it.
+    /// entity with a part component for each physics child and a controller, as the existing writer wrote it. A loose
+    /// model is a banger, which the server moves and damages for all players.
     /// </summary>
-    static DatabasePartition IBlueprint(AssetDocument p_Asset, PhysicsSummary? p_Physics, AnimationSummary? p_Animation)
+    static DatabasePartition IBlueprint(AssetDocument p_Asset, PhysicsSummary? p_Physics, AnimationSummary? p_Animation,
+        IReadOnlyDictionary<string, ReportDependency> p_Effects)
     {
         var s_Object = s_Types.CreateEmpty<IObjectBlueprint>(p_New => p_New.Name = p_Asset.Name);
         var s_Partition = new DatabasePartition
@@ -1000,6 +1005,65 @@ public class AssetPartitions : IAssetPartitions
                 p_New.NetworkIdCount = (uint)(2 + 2 * s_Count);
             })));
         }
+        else if (p_Asset.Loose != null)
+        {
+            s_Object.NeedNetworkId = true;
+            // Without an interface of its own, the game sends a placed object that an event reaches to nobody.
+            s_Object.Descriptor.SetValue(new CtrRefBase(s_Partition.PartitionGuid, new DataContainerId.Guid(Id(p_Asset, "interface"))));
+            Add<IInterfaceDescriptorData>("interface", s_Types.CreateEmpty<IInterfaceDescriptorData>());
+            var s_Shown = p_Asset.Breaks.Select(p_B => p_B?.Broken).OfType<string>().ToHashSet();
+            var s_Parts = Enumerable.Range(0, p_Asset.Parts.Length).Where(i => !s_Shown.Contains(p_Asset.Parts[i].Id)).ToList();
+            s_Entity = s_Types.CreateEmpty<IBangerEntityData>(p_New =>
+            {
+                p_New.Mesh = new SharedRef<IMeshAsset>(Id(p_Asset, "mesh"), new DataContainerId.Guid(Id(p_Asset, "rigid")));
+                p_New.Transform = Identity();
+                ((IGameEntityData)p_New).Enabled = true;
+                p_New.IsEventConnectionTarget = 2;
+                p_New.IsPropertyConnectionTarget = 2;
+                // The game reads this as an unsigned byte.
+                p_New.RuntimeComponentCount = unchecked((sbyte)s_Parts.Count);
+                p_New.UseVariableNetworkFrequency = true;
+                // The object goes once this many parts are in their last state, even when that still shows something.
+                p_New.DestructiblePartCount = s_Parts.All(i => p_Asset.Breaks[i] is { Broken: null }) ? (uint)s_Parts.Count : 0;
+            });
+
+            foreach (var (s_Index, i) in s_Parts.Index())
+            {
+                var s_Part = s_Types.CreateEmpty<IPartComponentData>(p_New =>
+                {
+                    p_New.Transform = Identity();
+                    p_New.IndexInBlueprint = (ushort)(s_Index + 1);
+                    p_New.IsEventConnectionTarget = 3;
+                    p_New.IsPropertyConnectionTarget = 3;
+                    p_New.IsNetworkable = true;
+                });
+                ((IGameEntityData)s_Entity).Components.Add(Add<IGameObjectData>($"component/{i}", s_Part));
+
+                var s_Break = p_Asset.Breaks[i];
+                s_Part.HealthStates.Add(Add<IHealthStateData>($"health/{i}", HealthState(s_Break?.Health ?? 100, (uint)i)));
+                if (s_Break == null)
+                    continue;
+
+                var s_Broken = s_Break.Broken is { } s_Id ? (uint)p_Physics!.PartMap[s_Id] : uint.MaxValue;
+                var s_State = HealthState(0, s_Broken);
+                s_Part.HealthStates.Add(Add<IHealthStateData>($"broken/{i}", s_State));
+                if (s_Break.Effect == null || !p_Effects.TryGetValue(s_Break.Effect, out var s_Effect))
+                    continue;
+
+                var b = p_Physics!.Readback!.PartBounds[i];
+                s_State.Objects.Add(Add<IGameObjectData>($"effect/{i}", s_Types.CreateEmpty<IReferenceObjectData>(p_New =>
+                {
+                    p_New.BlueprintTransform = Identity();
+                    p_New.BlueprintTransform.trans = new Vec3 { x = (b[0] + b[3]) / 2, y = (b[1] + b[4]) / 2, z = (b[2] + b[5]) / 2 };
+                    p_New.Blueprint = new SharedRef<IBlueprint>(AssetIds.Reference(s_Effect.Partition), new DataContainerId.Guid(AssetIds.Reference(s_Effect.Instance)));
+                    p_New.StreamRealm = StreamRealm.StreamRealm_None;
+                    p_New.CastSunShadowEnable = true;
+                    p_New.IndexInBlueprint = ushort.MaxValue;
+                    p_New.IsEventConnectionTarget = 3;
+                    p_New.IsPropertyConnectionTarget = 3;
+                })));
+            }
+        }
         else
         {
             var s_Count = p_Physics?.PartCount ?? 1;
@@ -1026,13 +1090,7 @@ public class AssetPartitions : IAssetPartitions
                     p_New.IsNetworkable = true;
                 });
                 ((IGameEntityData)s_Static).Components.Add(Add<IGameObjectData>($"component/{i}", s_Part));
-                s_Part.HealthStates.Add(Add<IHealthStateData>($"health/{i}", s_Types.CreateEmpty<IHealthStateData>(p_New =>
-                {
-                    p_New.Health = 100;
-                    p_New.PartIndex = (uint)i;
-                    p_New.PhysicsEnabled = true;
-                    p_New.CanSupportOtherParts = true;
-                })));
+                s_Part.HealthStates.Add(Add<IHealthStateData>($"health/{i}", HealthState(100, (uint)i)));
             }
 
             s_Entity = s_Static;
@@ -1045,7 +1103,8 @@ public class AssetPartitions : IAssetPartitions
         if (p_Physics == null)
             return s_Partition;
 
-        // The settings of a fixed body, as the existing writer and docs/formats/collisions.md give them.
+        // The settings of a fixed body, as the existing writer and docs/formats/collisions.md give them. Those of a loose one
+        // are the same but for its mass and motion, as in BF3's own. The game derives its inertia from the shapes.
         var s_Physics = s_Types.CreateEmpty<IPhysicsEntityData>(p_New =>
         {
             p_New.IndexInBlueprint = ushort.MaxValue;
@@ -1063,7 +1122,8 @@ public class AssetPartitions : IAssetPartitions
         s_Physics.RigidBodies.Add(Add<IRigidBodyData>("body", s_Types.CreateEmpty<IRigidBodyData>(p_New =>
         {
             p_New.RigidBodyType = RigidBodyType.RBTypeCollision;
-            p_New.MotionType = RigidBodyMotionType.RigidBodyMotionType_Fixed;
+            p_New.MotionType = p_Asset.Loose == null ? RigidBodyMotionType.RigidBodyMotionType_Fixed : RigidBodyMotionType.RigidBodyMotionType_Dynamic;
+            p_New.Mass = p_Asset.Loose?.Mass ?? 0;
             p_New.Friction = 0.5f;
             p_New.Restitution = 0.4f;
             p_New.InertiaModifier = new Vec3 { x = 1, y = 1, z = 1 };
@@ -1073,6 +1133,15 @@ public class AssetPartitions : IAssetPartitions
         s_Entity.PhysicsData = Add<IPhysicsEntityData>("physics", s_Physics);
         return s_Partition;
     }
+
+    /// <summary>A state that a part is in down to this health. It shows a part of the mesh, or none for the largest number.</summary>
+    static IHealthStateData HealthState(float p_Health, uint p_Part) => s_Types.CreateEmpty<IHealthStateData>(p_New =>
+    {
+        p_New.Health = p_Health;
+        p_New.PartIndex = p_Part;
+        p_New.PhysicsEnabled = true;
+        p_New.CanSupportOtherParts = true;
+    });
 
     /// <summary>
     /// Replaces the blueprint with a prefab of the model and an animation entity that plays the animation set on the
@@ -1158,6 +1227,11 @@ public class AssetPartitions : IAssetPartitions
             s_Model = Get<IGamePhysicsEntityData>((CtrRefBase)s_Object.Object);
             if (p_Physics?.Breakable is { } s_Breakable)
                 CheckBreakable(p_Blueprint, s_Object, s_Model, Get<IGameObjectData>, s_Breakable);
+            else if (p_Physics?.Mass != null)
+            {
+                if (!s_Object.NeedNetworkId || s_Model is not IBangerEntityData || unchecked((byte)s_Model.RuntimeComponentCount) != ((IGameEntityData)s_Model).Components.Count)
+                    throw new BuildException(BuildError.ReadbackFailed, $"Blueprint {p_Blueprint.Name} is not a networked banger with a component for each part.");
+            }
             else if (s_Model is not IStaticModelEntityData { BoneCount: 0 })
                 throw new BuildException(BuildError.ReadbackFailed, $"Blueprint {p_Blueprint.Name} is not a static model without bones.");
         }
@@ -1197,7 +1271,8 @@ public class AssetPartitions : IAssetPartitions
         var s_Physics = Get<IPhysicsEntityData>((CtrRefBase)s_Model.PhysicsData);
         if (s_Physics.ScaledAssets.Count != 1 || Get<IHavokAsset>((CtrRefBase)s_Physics.ScaledAssets[0]).Name != p_Physics.Name ||
             s_Physics.RigidBodies.Count != p_Physics.RootCount || s_Physics.EncapsulatePartsInLists != (p_Physics.Breakable != null) ||
-            s_Physics.RigidBodies.Select(p_R => Get<IRigidBodyData>((CtrRefBase)p_R)).First().RigidBodyType != RigidBodyType.RBTypeCollision)
+            s_Physics.RigidBodies.Select(p_R => Get<IRigidBodyData>((CtrRefBase)p_R)).First() is var s_Body &&
+            (s_Body.RigidBodyType != RigidBodyType.RBTypeCollision || s_Body.Mass != (p_Physics.Mass ?? 0)))
             throw new BuildException(BuildError.ReadbackFailed, $"The physics of blueprint {p_Blueprint.Name} does not match resource {p_Physics.Name}.");
     }
 

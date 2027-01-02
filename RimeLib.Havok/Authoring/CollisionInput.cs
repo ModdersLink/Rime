@@ -22,6 +22,27 @@ public sealed record Collider(string Part, float[] Min, float[] Max, string Kind
         public Bounds Union(Bounds p_Other) => new(Vector3.Min(Min, p_Other.Min), Vector3.Max(Max, p_Other.Max));
     }
 
+    /// <summary>A box around the vertices that the triangles of a part use.</summary>
+    public static Collider Fit(string p_Part, float[] p_Positions, int[] p_Indices)
+    {
+        if (p_Positions.Length % 3 != 0 || p_Indices.Length % 3 != 0 || p_Indices.Any(p_I => p_I < 0 || p_I >= p_Positions.Length / 3))
+            throw new InvalidDataException($"Invalid vertex or triangle array on {p_Part}.");
+
+        if (p_Indices.Length == 0)
+            throw new InvalidDataException($"Part {p_Part} has no triangles to fit a collision box to. Give it a collider or geometry.");
+
+        var s_Min = new Vector3(float.MaxValue);
+        var s_Max = new Vector3(float.MinValue);
+        foreach (var s_Index in p_Indices)
+        {
+            var s_Vertex = new Vector3(p_Positions.AsSpan(s_Index * 3, 3));
+            s_Min = Vector3.Min(s_Min, s_Vertex);
+            s_Max = Vector3.Max(s_Max, s_Vertex);
+        }
+
+        return new Collider(p_Part, [s_Min.X, s_Min.Y, s_Min.Z], [s_Max.X, s_Max.Y, s_Max.Z]);
+    }
+
     /// <summary>The collider's box. Throws InvalidDataException naming the part for invalid bounds.</summary>
     public static Bounds Box(Collider p_Collider)
     {

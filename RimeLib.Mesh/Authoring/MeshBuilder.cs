@@ -50,7 +50,7 @@ public static class MeshBuilder
 
         var s_MaskSize = p_Codec.PartMaskSize;
         if (s_Composite && p_Input.Parts.Count > s_MaskSize * 8)
-            throw new InvalidDataException($"A composite mesh subset uses a {s_MaskSize * 8}-bit part mask.");
+            throw new InvalidDataException($"A model with parts that break or are of several materials can have {s_MaskSize * 8} parts. {p_Input.Parts[s_MaskSize * 8].Label} is one too many.");
 
         var s_Faces = new List<Face>();
         var s_PartBounds = new List<Vector4>();

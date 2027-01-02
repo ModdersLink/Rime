@@ -34,6 +34,15 @@ public sealed record AssetTarget(string Level, string? Mode, string[] Bundles, D
 /// </summary>
 public sealed record PartMaterial(uint Stays, uint Breaks);
 
+/// <summary>A model that can be pushed and thrown. Mass is in kilograms.</summary>
+public sealed record LooseModel(float Mass);
+
+/// <summary>
+/// How a part of a loose model breaks. Health is the damage that it takes. Broken is the id of the part that is then in its
+/// place, or null when nothing is. Effect is the name of the effect that plays.
+/// </summary>
+public sealed record PartBreak(float Health, string? Broken = null, string? Effect = null);
+
 /// <summary>
 /// The effective asset document. Fields this build cannot write yet are kept in <see cref="Unsupported"/>
 /// as paths such as "animation/states/&lt;id&gt;/x", so each step can refuse the data it would lose.
@@ -56,6 +65,13 @@ public sealed record AssetDocument(string Id, string Name, MeshPart[] Parts, Ass
     /// <summary>What each part is made of, a name of <see cref="PhysicalMaterials"/>, in the order of the parts.</summary>
     [JsonIgnore]
     public IReadOnlyList<string?> MadeOf { get; init; } = [];
+
+    /// <summary>Null for a model that stays where it is placed.</summary>
+    public LooseModel? Loose { get; init; }
+
+    /// <summary>How each part of a loose model breaks, in the order of the parts. Null for a part that cannot break.</summary>
+    [JsonIgnore]
+    public IReadOnlyList<PartBreak?> Breaks { get; init; } = [];
 
     /// <summary>What a part can be made of.</summary>
     [JsonIgnore]
@@ -96,12 +112,17 @@ public sealed record AssetDocument(string Id, string Name, MeshPart[] Parts, Ass
     public bool HasMixedCollision => !Breakable &&
         Parts.Zip(MadeOf).Where(p_P => Colliders.Any(p_C => p_C.Bone == null && p_C.Part == p_P.First.Id)).DistinctBy(p_P => p_P.Second).Count() > 1;
 
+    /// <summary>If each part of the asset is a part of its physics and of its mesh. Otherwise all of them are one part.</summary>
+    [JsonIgnore]
+    public bool HasPhysicsParts => HasMixedCollision || Loose != null && Parts.Length > 1;
+
     static readonly JsonSerializerOptions s_NumberOptions = new(JsonSerializerOptions.Web)
     {
         Converters = { new NumberArrayJsonConverter<float>(), new NumberArrayJsonConverter<int>() }
     };
 
-    static readonly string[] s_PartFields = ["id", "name", "fixed", "madeOf", "positions", "normals", "uv", "indices", "slots", "joints", "weights"];
+    static readonly string[] s_PartFields = ["id", "name", "fixed", "madeOf", "health", "broken", "effect", "positions", "normals", "uv", "indices", "slots", "joints", "weights"];
+    static readonly string[] s_LooseFields = ["mass"];
     static readonly string[] s_MaterialFields = ["id", "name", "color", "texture", "expression", "material", "textureError", "lastTexture", "heat"];
     static readonly string[] s_ExpressionFields = ["nodes", "links", "output"];
     static readonly string[] s_ExpressionNodeFields = ["id", "op", "value", "texture", "code", "components"];
@@ -233,10 +254,15 @@ public sealed record AssetDocument(string Id, string Name, MeshPart[] Parts, Ass
             CollectExtra("animation/transitions", s_Graph["transitions"], s_TransitionFields);
         }
 
+        if (s_Root["loose"] is JsonObject s_Loose)
+            CollectFields("loose", s_Loose, s_LooseFields);
+
         AssetDocument? s_Document;
+        List<PartBreak?> s_Breaks;
         try
         {
             s_Document = s_Root.Deserialize<AssetDocument>(JsonSerializerOptions.Web);
+            s_Breaks = ((JsonArray)s_Root["parts"]!).Select(p_Part => p_Part!["health"] == null ? null : p_Part.Deserialize<PartBreak>(JsonSerializerOptions.Web)).ToList();
         }
         catch (JsonException s_Error)
         {
@@ -266,7 +292,8 @@ public sealed record AssetDocument(string Id, string Name, MeshPart[] Parts, Ass
             Unsupported = s_Unsupported,
             Connections = LoadConnections(s_Root["connections"]),
             Fixed = LoadFixed((JsonArray)s_Root["parts"]!),
-            MadeOf = ((JsonArray)s_Root["parts"]!).Select(p_Part => p_Part?["madeOf"]?.ToString()).ToList()
+            MadeOf = ((JsonArray)s_Root["parts"]!).Select(p_Part => p_Part?["madeOf"]?.ToString()).ToList(),
+            Breaks = s_Breaks
         };
     }
 

@@ -71,6 +71,9 @@ public interface IAssetPartitions : IEngineInterface
     /// <summary>The surface shader asset an override names for a slot.</summary>
     ReportDependency Surface(IEngineMounter p_Mounter, AssetTarget p_Target, string p_Slot, string p_Name);
 
+    /// <summary>The effect with a name of the game.</summary>
+    ReportDependency Effect(IEngineMounter p_Mounter, AssetTarget p_Target, string p_Name);
+
     /// <summary>
     /// The color texture of private surface slots from a PNG, read back from its native header and chunk. It is compressed
     /// when its sides are multiples of 4. The same image gives the same texture of the asset. Throws InvalidDataException
@@ -125,10 +128,11 @@ public interface IAssetPartitions : IEngineInterface
 
     /// <summary>
     /// The mesh asset with its materials and the blueprint that places it, with its physics when it has any. With an
-    /// animation, the blueprint also holds the animation entity that drives the model's skeleton.
+    /// animation, the blueprint also holds the animation entity that drives the model's skeleton. p_Effects has the effects of
+    /// <see cref="AssetDocument.Breaks"/> that the level has, by their names.
     /// </summary>
     IReadOnlyList<PartitionData> Model(AssetDocument p_Asset, MeshSummary p_Mesh, PhysicsSummary? p_Physics, AnimationSummary? p_Animation,
-        IReadOnlyList<MaterialBinding> p_Materials, OwnLodGroup p_LodGroup);
+        IReadOnlyList<MaterialBinding> p_Materials, OwnLodGroup p_LodGroup, IReadOnlyDictionary<string, ReportDependency> p_Effects);
 
     /// <summary>
     /// The physics resource of a vehicle or a wreck, the LOD group of its mesh, and the bundles for
