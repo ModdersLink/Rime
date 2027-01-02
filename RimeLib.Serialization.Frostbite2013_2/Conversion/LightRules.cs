@@ -11,6 +11,8 @@ namespace RimeLib.Serialization.Frostbite2013_2;
 /// <summary>What lights and visual environments become in Frostbite 2.</summary>
 internal static class LightRules
 {
+    private static readonly string[] s_Fade = ["TransparencyFadeStart", "TransparencyFadeEnd", "TransparencyFadeClamp", "TransparencyFadeCurve"];
+
     public static Conversion.ConversionRules ToFrostbite2 { get; } = new()
     {
         Types = new Dictionary<string, string>
@@ -20,8 +22,12 @@ internal static class LightRules
             // A visual environment logic fades in, by an area say: Frostbite 2's placed ones take a visibility as well.
             ["LogicVisualEnvironmentReferenceObjectData"] = "VisualEnvironmentReferenceObjectData",
         },
+        ReplacedAcross = Environments.Fill,
         Fields = new Dictionary<(string, string), FieldSource>
         {
+            [("FogComponentData", "TransparencyFadeStart")] = new("", p_Fog => Fade((IFogComponentData)p_Fog).Start) { Reads = s_Fade },
+            [("FogComponentData", "TransparencyFadeEnd")] = new("", p_Fog => Fade((IFogComponentData)p_Fog).End) { Reads = s_Fade },
+            [("FogComponentData", "TransparencyFadeClamp")] = new("", p_Fog => Fade((IFogComponentData)p_Fog).Clamp) { Reads = s_Fade },
             // A visual environment's radiosity has no switch to turn it off here.
             [("EnlightenComponentData", "Enable")] = new("", _ => true),
             // Frostbite 2 ranks a placed environment by its reference, and what logic shows above all others.
@@ -48,6 +54,33 @@ internal static class LightRules
             },
         },
     };
+
+    /// <summary>
+    /// How transparent surfaces fade by distance, without the curve Frostbite 2 does not have: along the line through where
+    /// the curve reaches 15 and 85 percent of its end, up to that end. Without such a line, as for a curve that falls to 0
+    /// again, only the end counts.
+    /// </summary>
+    private static (float Start, float End, float Clamp) Fade(IFogComponentData p_Fog)
+    {
+        const int c_Steps = 500;
+        var s_Curve = p_Fog.TransparencyFadeCurve;
+        var s_Last = MathF.Min(p_Fog.TransparencyFadeClamp, 1);
+
+        float At(float p_X) => float.Clamp(((s_Curve.x * p_X + s_Curve.y) * p_X + s_Curve.z) * p_X + s_Curve.w, 0, 1);
+
+        var s_End = At(s_Last);
+        float Reaches(float p_Share) => Enumerable.Range(0, c_Steps + 1).Select(p_I => s_Last * p_I / c_Steps).First(p_X => At(p_X) >= p_Share * s_End);
+
+        var s_Low = Reaches(0.15f);
+        var s_High = Reaches(0.85f);
+        if (s_High <= s_Low)
+            return (p_Fog.TransparencyFadeStart, p_Fog.TransparencyFadeEnd, s_End);
+
+        var s_Slope = (At(s_High) - At(s_Low)) / (s_High - s_Low);
+        var s_Range = p_Fog.TransparencyFadeEnd - p_Fog.TransparencyFadeStart;
+        var s_Start = p_Fog.TransparencyFadeStart + (s_Low - At(s_Low) / s_Slope) * s_Range;
+        return (s_Start, s_Start + s_Range / s_Slope, s_End);
+    }
 
     /// <summary>Whether a light gives no direct light, only what Enlighten makes of it.</summary>
     private static bool BouncesOnly(object p_Light) => p_Light is ILocalLightEntityData { Visible: true, DirectLightEnable: false, EnlightenEnable: true };

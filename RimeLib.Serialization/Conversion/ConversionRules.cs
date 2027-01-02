@@ -37,6 +37,12 @@ public sealed class ConversionRules
     public Func<DatabasePartitionBase, DatabasePartitionBase>? Replaced { get; init; }
 
     /// <summary>
+    /// Of the partitions converted together (a level's, say), given the ones converted before that load with them, those that
+    /// say something else in the target because of the others, as the source would have them there. It never changes them.
+    /// </summary>
+    public Func<IReadOnlyCollection<DatabasePartitionBase>, IReadOnlyCollection<DatabasePartitionBase>, IEnumerable<DatabasePartitionBase>>? ReplacedAcross { get; init; }
+
+    /// <summary>
     /// Partitions the target has no counterpart of, as it holds what they say in what references
     /// them: by the type of their primary instance. A closure leaves them out.
     /// </summary>
@@ -83,7 +89,8 @@ public sealed class ConversionRules
 
     /// <summary>
     /// The rules of all parts together. Where two parts say something of the same thing, the later one's is taken;
-    /// what <see cref="Added"/> and <see cref="Replaced"/> do is done one part after the other.
+    /// what <see cref="Added"/>, <see cref="Replaced"/> and
+    /// <see cref="ReplacedAcross"/> do is done one part after the other.
     /// </summary>
     public static ConversionRules Combine(params IReadOnlyList<ConversionRules> p_Parts)
     {
@@ -99,6 +106,7 @@ public sealed class ConversionRules
 
         var s_Added = p_Parts.Select(p_P => p_P.Added).OfType<Func<DatabasePartitionBase, Func<GUID, DatabasePartitionBase?>, IEnumerable<DataContainerBase>>>().ToList();
         var s_Replaced = p_Parts.Select(p_P => p_P.Replaced).OfType<Func<DatabasePartitionBase, DatabasePartitionBase>>().ToList();
+        var s_Across = p_Parts.Select(p_P => p_P.ReplacedAcross).OfType<Func<IReadOnlyCollection<DatabasePartitionBase>, IReadOnlyCollection<DatabasePartitionBase>, IEnumerable<DatabasePartitionBase>>>().ToList();
         return new ConversionRules
         {
             Types = Merged(p_P => p_P.Types),
@@ -106,6 +114,7 @@ public sealed class ConversionRules
             Primary = Merged(p_P => p_P.Primary),
             Added = s_Added.Count == 0 ? null : (p_Partition, p_Find) => s_Added.SelectMany(p_A => p_A(p_Partition, p_Find)),
             Replaced = s_Replaced.Count == 0 ? null : p_Partition => s_Replaced.Aggregate(p_Partition, (p_Result, p_R) => p_R(p_Result)),
+            ReplacedAcross = s_Across.Count == 0 ? null : (p_Partitions, p_Earlier) => s_Across.SelectMany(p_A => p_A(p_Partitions, p_Earlier)),
             HeldByReferrers = United(p_P => p_P.HeldByReferrers),
             EnumValues = Merged(p_P => p_P.EnumValues),
             Unwrap = Merged(p_P => p_P.Unwrap),

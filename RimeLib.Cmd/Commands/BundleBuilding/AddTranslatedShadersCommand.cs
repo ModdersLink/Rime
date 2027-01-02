@@ -201,7 +201,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
                 try
                 {
                     var s_Sources = s_Parts.Select(p_P => p_P(p_Solutions)).Prepend(s_Data).Select(KeptShaderDatabases.Source.Of).ToList();
-                    var s_Database = KeptShaderDatabases.Build(s_Builder, s_Sources, s_Names, true, p_Writer, out var s_Without);
+                    var s_Database = KeptShaderDatabases.Build(s_Builder, s_Sources, s_Names, true, s_SbContext.RefersToGame, p_Writer, out var s_Without);
                     return (s_Database, s_Without);
                 }
                 catch (TooManySolutionsException) when (p_Solutions != Solutions.OfTheShader)

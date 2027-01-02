@@ -8,9 +8,11 @@ using RimeLib.Animation.Frostbite2_0.Authoring;
 using RimeLib.Content.Building;
 using RimeLib.Content.Frostbite2_0.Frostbite.Bundles;
 using RimeLib.Content.Frostbite2_0.Frostbite.Sb;
+using RimeLib.Content.Frostbite2_0.Mounting;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
+using RimeLib.Frostbite.Db;
 using RimeLib.Havok.Authoring;
 using RimeLib.Havok.Frostbite2_0;
 using RimeLib.IO;
@@ -34,21 +36,9 @@ public class AssetPartitions : IAssetPartitions
 {
     private static readonly IContainerTypeResolver s_Types = GameTypes.Default(EngineType.Frostbite2_0);
 
-    // BF3 profile: an ordinary prop uses the world level of detail group.
-    const string c_PropLodGroup = "lodgroups/world";
-
-    // BF3 profile: the held weapons' level of detail group, and the skeleton of every held weapon.
-    const string c_WeaponLodGroup = "lodgroups/weapon_main";
+    // BF3 profile: the skeleton of every held weapon.
     const string c_WeaponSkeleton = "animations/skeletons/weapon/weaponske01";
     const string c_WeaponRoot = "Wep_Root";
-
-    // BF3 profile: the surfaces of the reticle in a scope. The first shows only marks. The second also shows the dark edge of
-    // the lens, from the vertex colors.
-    const string c_MarksSurface = "weapons/shaders/scope_hud_preset";
-    const string c_EdgeSurface = "weapons/shaders/scope_hud";
-
-    // How solid the marks are, in the normal view and with night vision.
-    static readonly string[] s_MarksOpacity = ["OpacityMod", "OpacityModENVG"];
 
     // The game reads these joints itself, for the aim and for the hands. No part of a weapon follows them.
     static readonly string[] s_ControlJoints = ["Wep_Aim", "IK_Joint_LeftHand", "IK_Joint_RightHand"];
@@ -69,18 +59,11 @@ public class AssetPartitions : IAssetPartitions
         return p_Target.Bundles.Where(p_Bundle => !s_Mounted.Contains(p_Bundle)).ToList();
     }
 
-    public OwnLodGroup LodGroup(IEngineMounter p_Mounter, AssetTarget p_Target) =>
-        LodGroup(p_Mounter, p_Target, c_PropLodGroup, "BF3 profile: ordinary prop");
-
-    public OwnLodGroup WeaponLodGroup(IEngineMounter p_Mounter, AssetTarget p_Target) =>
-        LodGroup(p_Mounter, p_Target, c_WeaponLodGroup, "BF3 profile: held weapon");
-
-    static LodGroupValues LodGroup(IEngineMounter p_Mounter, AssetTarget p_Target, string p_Default, string p_Reason)
+    public OwnLodGroup LodGroup(IEngineMounter p_Mounter, AssetTarget p_Target, string? p_Name)
     {
-        var s_Requested = p_Target.Override("lodGroup");
-        var (s_Source, s_Group) = s_Requested != null
-            ? Resolve<IMeshLodGroup>(p_Mounter, p_Target, "lodGroup", s_Requested, s_Requested, "named override", BuildError.OverrideInvalid, "target.overrides.lodGroup", null)
-            : Resolve<IMeshLodGroup>(p_Mounter, p_Target, "lodGroup", p_Default, null, p_Reason, BuildError.DependencyMissing, null, null);
+        var (s_Source, s_Group) = Resolve<IMeshLodGroup>(p_Mounter, p_Target, "lodGroup",
+            p_Name ?? throw new BuildException(BuildError.InvalidInput, "Name the level of detail group.", Field: "lodGroup"),
+            null, "level of detail", BuildError.DependencyMissing, "lodGroup", null);
         return new LodGroupValues(s_Source with { Copied = true }, s_Group);
     }
 
@@ -104,25 +87,9 @@ public class AssetPartitions : IAssetPartitions
         if (s_Bundles.Count == 0)
             throw new BuildException(BuildError.DependencyMissing, $"{p_Name} is not in the target bundles {string.Join(", ", p_Target.Bundles)}.", Field: "vehicle.base");
         return (Get<IHavokAsset>(p_Mounter, s_Collision, p_Name, "collision").Instance.Name,
-            LodGroup(p_Mounter, p_Target, Get<IMeshLodGroup>(p_Mounter, (CtrRefBase)s_Mesh.LodGroup, p_Name, "level of detail").Partition, "level of detail of the stock vehicle"),
+            LodGroup(p_Mounter, p_Target, Get<IMeshLodGroup>(p_Mounter, (CtrRefBase)s_Mesh.LodGroup, p_Name, "level of detail").Partition),
             AssetIds.Beside(s_Bundles, p_Target.Bundles));
     }
-
-    // The numbers of pairs in Materials/MaterialContainer, which are the same for all levels, with their flags. The second
-    // half of a pair decides the damage. Weapons do none to Indestructible. No part has DamageClass_2,
-    // because its flag 0x02000000 lets the client break a part at the first hit, before the server does.
-    public uint PhysicalMaterial(MadeOf p_MadeOf, bool p_Breaks) => p_MadeOf switch
-    {
-        MadeOf.Concrete => p_Breaks ? 0x1448u : 0x48Cu, // DamageClass_4, which no round harms
-        MadeOf.Stone => p_Breaks ? 0x144Eu : 0x492u,
-        MadeOf.Metal => p_Breaks ? 0x1443u : 0x487u,
-        MadeOf.Wood => p_Breaks ? 0x200014DEu : 0x491u, // DamageClass_3
-        MadeOf.Glass => p_Breaks ? 0x0900302Bu : 0x0800048Eu, // AllProjectiles, which rounds pass through
-        MadeOf.Plastic => p_Breaks ? 0x01003109u : 0x48Du, // BulletsOnly, which rounds pass through
-        MadeOf.Cloth => p_Breaks ? 0x0100310Fu : 0x493u,
-        MadeOf.Cardboard => p_Breaks ? 0x0100315Du : 0x2248u,
-        _ => throw new ArgumentOutOfRangeException(nameof(p_MadeOf)),
-    };
 
     static BuildException MissingInVehicle(string p_Name, string p_What) =>
         new(BuildError.DependencyMissing, $"{p_Name} has no {p_What} in the mounted game.", Field: "vehicle.base");
@@ -173,7 +140,7 @@ public class AssetPartitions : IAssetPartitions
             .Select(p_K => (s_Mesh.Materials[p_K.Material], s_Entry.Materials[p_K.Material])).ToList();
         var s_Imports = s_Materials.SelectMany(p_M => p_M.Item2.TextureParameters.Select(p_T => p_T.Value.PartitionGuid)
             .Append(p_M.Item2.MaterialVariation.PartitionGuid).Append(p_M.Item1.PartitionGuid)).OfType<GUID>().Distinct();
-        return new VehicleKeptParts(s_Subsets, s_Imports.Select(p_I => KeptDependency(p_Mounter, p_I, "part of the stock vehicle")).OfType<ReportDependency>().ToList(), s_Materials);
+        return new VehicleKeptParts(s_Subsets, s_Imports.Select(p_I => KeptDependency(p_Mounter, p_I, "part of the original vehicle")).OfType<ReportDependency>().ToList(), s_Materials);
     }
 
     /// <summary>
@@ -197,11 +164,11 @@ public class AssetPartitions : IAssetPartitions
                 new Guid(p_Partition.Id), Guid.Empty, p_Reason)
             : null;
 
-    public ScopeModel? ScopeWithoutReticle(IEngineMounter p_Mounter, AssetDocument p_Asset, Guid p_Scope)
+    public ScopeModel? ScopeWithoutReticle(IEngineMounter p_Mounter, AssetDocument p_Asset, ScopeRequest p_Scope)
     {
-        BuildException Missing(string p_What) => new(BuildError.DependencyMissing, $"The scope {p_Scope} has no {p_What} in the mounted game.", Field: "model.scope");
+        BuildException Missing(string p_What) => new(BuildError.DependencyMissing, $"The scope {p_Scope.Partition} has no {p_What} in the mounted game.", Field: "model.scope");
 
-        if (!p_Mounter.TryGetPartitionByGuid(AssetIds.Reference(p_Scope), out var s_Name, out var s_Object))
+        if (!p_Mounter.TryGetPartitionByGuid(AssetIds.Reference(p_Scope.Partition), out var s_Name, out var s_Object))
             throw Missing("model");
 
         using var s_Reader = new EbxReader(s_Types);
@@ -214,8 +181,8 @@ public class AssetPartitions : IAssetPartitions
             .Where(i => s_Shaders[i].PartitionGuid is { } s_Id && p_Mounter.TryGetPartitionByGuid(s_Id, out var s_Found, out _) &&
                 s_Found.Equals(p_Surface, StringComparison.OrdinalIgnoreCase)).ToList();
 
-        var s_Marks = SlotsWith(c_MarksSurface);
-        var s_Edges = SlotsWith(c_EdgeSurface);
+        var s_Marks = SlotsWith(p_Scope.Marks);
+        var s_Edges = SlotsWith(p_Scope.Edge);
         if (s_Marks.Count == 0 && s_Edges.Count == 0)
             return null;
 
@@ -244,7 +211,7 @@ public class AssetPartitions : IAssetPartitions
         {
             var s_Hidden = s_Types.CreateEmpty<IMeshMaterial>();
             s_Hidden.Shader.Shader = s_Shaders[s_Marks[0]];
-            s_Hidden.Shader.VectorParameters.AddRange(s_MarksOpacity.Select(p_Name => s_Types.CreateEmpty<IVectorShaderParameter>(p_New =>
+            s_Hidden.Shader.VectorParameters.AddRange(p_Scope.Opacity.Select(p_Name => s_Types.CreateEmpty<IVectorShaderParameter>(p_New =>
             {
                 p_New.ParameterName = p_Name;
                 p_New.ParameterType = ShaderParameterType.ShaderParameterType_Scalar;
@@ -275,7 +242,7 @@ public class AssetPartitions : IAssetPartitions
         s_Partitions.Add(Encode(Variations(p_Asset, "scope/variations", AssetIds.Bundle(p_Asset) + "/scope/meshvariationdb_win32", s_Entry)));
         var s_Own = s_Partitions.Select(p_P => p_P.Partition).ToHashSet();
         var s_Imports = s_Partitions.SelectMany(p_P => EbxFile.ReadPartitionImports(new MemoryPartition(p_P.Data)).Imports).Distinct().Where(p_I => !s_Own.Contains(new Guid(p_I.Id)));
-        s_Dependencies.AddRange(s_Imports.Select(p_I => KeptDependency(p_Mounter, p_I, "part of the stock scope")).OfType<ReportDependency>());
+        s_Dependencies.AddRange(s_Imports.Select(p_I => KeptDependency(p_Mounter, p_I, "part of the original scope")).OfType<ReportDependency>());
         return new ScopeModel(ReferenceOf(s_Model), s_Partitions, s_Dependencies, s_Edge);
     }
 
@@ -351,6 +318,9 @@ public class AssetPartitions : IAssetPartitions
     public ReportDependency Surface(IEngineMounter p_Mounter, AssetTarget p_Target, string p_Slot, string p_Name) =>
         Resolve<ISurfaceShaderBaseAsset>(p_Mounter, p_Target, "surface/" + p_Slot, p_Name, p_Name, "named override", BuildError.OverrideInvalid,
             "target.overrides.surface/" + p_Slot, p_Slot).Dependency;
+
+    public ReportDependency Effect(IEngineMounter p_Mounter, AssetTarget p_Target, string p_Name) =>
+        Resolve<IEffectBlueprint>(p_Mounter, p_Target, "effect", p_Name, p_Name, "effect of a part that breaks", BuildError.DependencyMissing, "parts", null).Dependency;
 
     /// <summary>
     /// The partition a name selects among the target bundles, with the bundle that supplies it. Variants outside the
@@ -490,13 +460,14 @@ public class AssetPartitions : IAssetPartitions
         return (Encode(s_Partition), ReferenceOf(s_Partition));
     }
 
-    public (PartitionData Partition, AssetReference Reference) CombatArea(Guid p_Id, string p_Name, AssetReference p_DistanceField)
+    public (PartitionData Partition, AssetReference Reference) CombatArea(Guid p_Id, Guid? p_Instance, string p_Name, AssetReference p_DistanceField)
     {
-        var s_Partition = Partition(p_Id.ToString(), "area", s_Types.CreateEmpty<IVeniceUICombatAreaAsset>(p_New =>
+        var s_Asset = s_Types.CreateEmpty<IVeniceUICombatAreaAsset>(p_New =>
         {
             p_New.Name = p_Name;
             p_New.DistanceField = AssetIds.Reference<IUIDistanceFieldAsset>(p_DistanceField);
-        }));
+        });
+        var s_Partition = Partition(p_Id.ToString(), "area", s_Asset, p_Instance);
         s_Partition.PartitionGuid = AssetIds.Reference(p_Id);
 
         return (Encode(s_Partition), ReferenceOf(s_Partition));
@@ -562,7 +533,7 @@ public class AssetPartitions : IAssetPartitions
 
         foreach (var (s_Name, s_Partition) in p_Bundle.GetPartitions().ToList())
         {
-            var (s_Id, s_Type) = EbxFile.ReadIdentity(new MemoryPartition(s_Partition.ReadAll()));
+            var (s_Id, s_Type, _) = EbxFile.ReadIdentity(new MemoryPartition(s_Partition.ReadAll()));
             if (s_Type != "TextureAsset" || !s_InMaterials.Contains(s_Id) || !p_Bundle.GetResources().TryGetValue(s_Name, out var s_Resource) ||
                 s_Resource.GetResourceType() != Content.Frostbite.ResourceType.DxTexture)
                 continue;
@@ -731,13 +702,13 @@ public class AssetPartitions : IAssetPartitions
     }
 
     /// <summary>A partition of one asset, which has the partition's name.</summary>
-    static DatabasePartition Partition(string p_Id, string p_Key, IAsset p_Root)
+    static DatabasePartition Partition(string p_Id, string p_Key, IAsset p_Root, Guid? p_RootId = null)
     {
         var s_Partition = new DatabasePartition
         {
             Name = p_Root.Name.ToLowerInvariant(),
             PartitionGuid = AssetIds.For(p_Id, p_Key),
-            PrimaryInstanceGuid = AssetIds.For(p_Id, p_Key + "/root")
+            PrimaryInstanceGuid = p_RootId is { } s_RootId ? AssetIds.Reference(s_RootId) : AssetIds.For(p_Id, p_Key + "/root")
         };
         s_Partition.InstanceMap.Add(new DataContainerId.Guid(s_Partition.PrimaryInstanceGuid), (DataContainerBase)p_Root);
         return s_Partition;
@@ -872,7 +843,7 @@ public class AssetPartitions : IAssetPartitions
     }
 
     public IReadOnlyList<PartitionData> Model(AssetDocument p_Asset, MeshSummary p_Mesh, PhysicsSummary? p_Physics, AnimationSummary? p_Animation,
-        IReadOnlyList<MaterialBinding> p_Materials, OwnLodGroup p_LodGroup)
+        IReadOnlyList<MaterialBinding> p_Materials, OwnLodGroup p_LodGroup, IReadOnlyDictionary<string, ReportDependency> p_Effects)
     {
         var s_Kind = p_Animation != null ? MeshKind.Skinned : p_Physics?.PartCount > 1 ? MeshKind.Composite : MeshKind.Rigid;
         if (p_Mesh.Kind != s_Kind.ToString())
@@ -883,7 +854,7 @@ public class AssetPartitions : IAssetPartitions
             throw new BuildException(BuildError.Unsupported, $"The physics resource has {p_Physics.RootCount} roots. An ordinary model takes one.",
                 Field: "colliders");
 
-        return [Encode(IBlueprint(p_Asset, p_Physics, p_Animation)), Encode(MeshPartition(p_Asset, p_Mesh, p_Materials, p_LodGroup))];
+        return [Encode(IBlueprint(p_Asset, p_Physics, p_Animation, p_Effects)), Encode(MeshPartition(p_Asset, p_Mesh, p_Materials, p_LodGroup))];
     }
 
     public (PartitionData Partition, AssetReference Reference) Mesh(AssetDocument p_Asset, MeshSummary p_Mesh, IReadOnlyList<MaterialBinding> p_Materials,
@@ -968,9 +939,11 @@ public class AssetPartitions : IAssetPartitions
     /// A static model with an intact part for each physics part, and fixed collision when the asset has a physics
     /// resource. An animated model gets a pose for each native joint and is placed by a prefab together with the client
     /// animation entity that drives it, as the existing writer did. A connected breakable model is a breakable model
-    /// entity with a part component for each physics child and a controller, as the existing writer wrote it.
+    /// entity with a part component for each physics child and a controller, as the existing writer wrote it. A loose
+    /// model is a banger, which the server moves and damages for all players.
     /// </summary>
-    static DatabasePartition IBlueprint(AssetDocument p_Asset, PhysicsSummary? p_Physics, AnimationSummary? p_Animation)
+    static DatabasePartition IBlueprint(AssetDocument p_Asset, PhysicsSummary? p_Physics, AnimationSummary? p_Animation,
+        IReadOnlyDictionary<string, ReportDependency> p_Effects)
     {
         var s_Object = s_Types.CreateEmpty<IObjectBlueprint>(p_New => p_New.Name = p_Asset.Name);
         var s_Partition = new DatabasePartition
@@ -1032,6 +1005,65 @@ public class AssetPartitions : IAssetPartitions
                 p_New.NetworkIdCount = (uint)(2 + 2 * s_Count);
             })));
         }
+        else if (p_Asset.Loose != null)
+        {
+            s_Object.NeedNetworkId = true;
+            // Without an interface of its own, the game sends a placed object that an event reaches to nobody.
+            s_Object.Descriptor.SetValue(new CtrRefBase(s_Partition.PartitionGuid, new DataContainerId.Guid(Id(p_Asset, "interface"))));
+            Add<IInterfaceDescriptorData>("interface", s_Types.CreateEmpty<IInterfaceDescriptorData>());
+            var s_Shown = p_Asset.Breaks.Select(p_B => p_B?.Broken).OfType<string>().ToHashSet();
+            var s_Parts = Enumerable.Range(0, p_Asset.Parts.Length).Where(i => !s_Shown.Contains(p_Asset.Parts[i].Id)).ToList();
+            s_Entity = s_Types.CreateEmpty<IBangerEntityData>(p_New =>
+            {
+                p_New.Mesh = new SharedRef<IMeshAsset>(Id(p_Asset, "mesh"), new DataContainerId.Guid(Id(p_Asset, "rigid")));
+                p_New.Transform = Identity();
+                ((IGameEntityData)p_New).Enabled = true;
+                p_New.IsEventConnectionTarget = 2;
+                p_New.IsPropertyConnectionTarget = 2;
+                // The game reads this as an unsigned byte.
+                p_New.RuntimeComponentCount = unchecked((sbyte)s_Parts.Count);
+                p_New.UseVariableNetworkFrequency = true;
+                // The object goes once this many parts are in their last state, even when that still shows something.
+                p_New.DestructiblePartCount = s_Parts.All(i => p_Asset.Breaks[i] is { Broken: null }) ? (uint)s_Parts.Count : 0;
+            });
+
+            foreach (var (s_Index, i) in s_Parts.Index())
+            {
+                var s_Part = s_Types.CreateEmpty<IPartComponentData>(p_New =>
+                {
+                    p_New.Transform = Identity();
+                    p_New.IndexInBlueprint = (ushort)(s_Index + 1);
+                    p_New.IsEventConnectionTarget = 3;
+                    p_New.IsPropertyConnectionTarget = 3;
+                    p_New.IsNetworkable = true;
+                });
+                ((IGameEntityData)s_Entity).Components.Add(Add<IGameObjectData>($"component/{i}", s_Part));
+
+                var s_Break = p_Asset.Breaks[i];
+                s_Part.HealthStates.Add(Add<IHealthStateData>($"health/{i}", HealthState(s_Break?.Health ?? 100, (uint)i)));
+                if (s_Break == null)
+                    continue;
+
+                var s_Broken = s_Break.Broken is { } s_Id ? (uint)p_Physics!.PartMap[s_Id] : uint.MaxValue;
+                var s_State = HealthState(0, s_Broken);
+                s_Part.HealthStates.Add(Add<IHealthStateData>($"broken/{i}", s_State));
+                if (s_Break.Effect == null || !p_Effects.TryGetValue(s_Break.Effect, out var s_Effect))
+                    continue;
+
+                var b = p_Physics!.Readback!.PartBounds[i];
+                s_State.Objects.Add(Add<IGameObjectData>($"effect/{i}", s_Types.CreateEmpty<IReferenceObjectData>(p_New =>
+                {
+                    p_New.BlueprintTransform = Identity();
+                    p_New.BlueprintTransform.trans = new Vec3 { x = (b[0] + b[3]) / 2, y = (b[1] + b[4]) / 2, z = (b[2] + b[5]) / 2 };
+                    p_New.Blueprint = new SharedRef<IBlueprint>(AssetIds.Reference(s_Effect.Partition), new DataContainerId.Guid(AssetIds.Reference(s_Effect.Instance)));
+                    p_New.StreamRealm = StreamRealm.StreamRealm_None;
+                    p_New.CastSunShadowEnable = true;
+                    p_New.IndexInBlueprint = ushort.MaxValue;
+                    p_New.IsEventConnectionTarget = 3;
+                    p_New.IsPropertyConnectionTarget = 3;
+                })));
+            }
+        }
         else
         {
             var s_Count = p_Physics?.PartCount ?? 1;
@@ -1058,13 +1090,7 @@ public class AssetPartitions : IAssetPartitions
                     p_New.IsNetworkable = true;
                 });
                 ((IGameEntityData)s_Static).Components.Add(Add<IGameObjectData>($"component/{i}", s_Part));
-                s_Part.HealthStates.Add(Add<IHealthStateData>($"health/{i}", s_Types.CreateEmpty<IHealthStateData>(p_New =>
-                {
-                    p_New.Health = 100;
-                    p_New.PartIndex = (uint)i;
-                    p_New.PhysicsEnabled = true;
-                    p_New.CanSupportOtherParts = true;
-                })));
+                s_Part.HealthStates.Add(Add<IHealthStateData>($"health/{i}", HealthState(100, (uint)i)));
             }
 
             s_Entity = s_Static;
@@ -1077,7 +1103,8 @@ public class AssetPartitions : IAssetPartitions
         if (p_Physics == null)
             return s_Partition;
 
-        // The settings of a fixed body, as the existing writer and docs/formats/collisions.md give them.
+        // The settings of a fixed body, as the existing writer and docs/formats/collisions.md give them. Those of a loose one
+        // are the same but for its mass and motion, as in BF3's own. The game derives its inertia from the shapes.
         var s_Physics = s_Types.CreateEmpty<IPhysicsEntityData>(p_New =>
         {
             p_New.IndexInBlueprint = ushort.MaxValue;
@@ -1095,7 +1122,8 @@ public class AssetPartitions : IAssetPartitions
         s_Physics.RigidBodies.Add(Add<IRigidBodyData>("body", s_Types.CreateEmpty<IRigidBodyData>(p_New =>
         {
             p_New.RigidBodyType = RigidBodyType.RBTypeCollision;
-            p_New.MotionType = RigidBodyMotionType.RigidBodyMotionType_Fixed;
+            p_New.MotionType = p_Asset.Loose == null ? RigidBodyMotionType.RigidBodyMotionType_Fixed : RigidBodyMotionType.RigidBodyMotionType_Dynamic;
+            p_New.Mass = p_Asset.Loose?.Mass ?? 0;
             p_New.Friction = 0.5f;
             p_New.Restitution = 0.4f;
             p_New.InertiaModifier = new Vec3 { x = 1, y = 1, z = 1 };
@@ -1105,6 +1133,15 @@ public class AssetPartitions : IAssetPartitions
         s_Entity.PhysicsData = Add<IPhysicsEntityData>("physics", s_Physics);
         return s_Partition;
     }
+
+    /// <summary>A state that a part is in down to this health. It shows a part of the mesh, or none for the largest number.</summary>
+    static IHealthStateData HealthState(float p_Health, uint p_Part) => s_Types.CreateEmpty<IHealthStateData>(p_New =>
+    {
+        p_New.Health = p_Health;
+        p_New.PartIndex = p_Part;
+        p_New.PhysicsEnabled = true;
+        p_New.CanSupportOtherParts = true;
+    });
 
     /// <summary>
     /// Replaces the blueprint with a prefab of the model and an animation entity that plays the animation set on the
@@ -1190,6 +1227,11 @@ public class AssetPartitions : IAssetPartitions
             s_Model = Get<IGamePhysicsEntityData>((CtrRefBase)s_Object.Object);
             if (p_Physics?.Breakable is { } s_Breakable)
                 CheckBreakable(p_Blueprint, s_Object, s_Model, Get<IGameObjectData>, s_Breakable);
+            else if (p_Physics?.Mass != null)
+            {
+                if (!s_Object.NeedNetworkId || s_Model is not IBangerEntityData || unchecked((byte)s_Model.RuntimeComponentCount) != ((IGameEntityData)s_Model).Components.Count)
+                    throw new BuildException(BuildError.ReadbackFailed, $"Blueprint {p_Blueprint.Name} is not a networked banger with a component for each part.");
+            }
             else if (s_Model is not IStaticModelEntityData { BoneCount: 0 })
                 throw new BuildException(BuildError.ReadbackFailed, $"Blueprint {p_Blueprint.Name} is not a static model without bones.");
         }
@@ -1229,7 +1271,8 @@ public class AssetPartitions : IAssetPartitions
         var s_Physics = Get<IPhysicsEntityData>((CtrRefBase)s_Model.PhysicsData);
         if (s_Physics.ScaledAssets.Count != 1 || Get<IHavokAsset>((CtrRefBase)s_Physics.ScaledAssets[0]).Name != p_Physics.Name ||
             s_Physics.RigidBodies.Count != p_Physics.RootCount || s_Physics.EncapsulatePartsInLists != (p_Physics.Breakable != null) ||
-            s_Physics.RigidBodies.Select(p_R => Get<IRigidBodyData>((CtrRefBase)p_R)).First().RigidBodyType != RigidBodyType.RBTypeCollision)
+            s_Physics.RigidBodies.Select(p_R => Get<IRigidBodyData>((CtrRefBase)p_R)).First() is var s_Body &&
+            (s_Body.RigidBodyType != RigidBodyType.RBTypeCollision || s_Body.Mass != (p_Physics.Mass ?? 0)))
             throw new BuildException(BuildError.ReadbackFailed, $"The physics of blueprint {p_Blueprint.Name} does not match resource {p_Physics.Name}.");
     }
 
@@ -1275,21 +1318,23 @@ public class AssetPartitions : IAssetPartitions
         }
     }
 
-    static TableOfContents<SuperbundleLayout> ReadToc(string p_Path)
+    internal static TableOfContents<SuperbundleLayout> ReadToc(string p_Path)
     {
         using var s_Reader = new RimeReader(File.OpenRead(p_Path + ".toc"));
         return new TableOfContents<SuperbundleLayout>(s_Reader);
     }
 
-    static BundleManifest ReadBundle(string p_Path, TableOfContents<SuperbundleLayout> p_Toc, BundleInfo p_Info)
+    static CasBundle ReadBundle(string p_Path, BundleInfo p_Info)
     {
-        var s_Entry = new SuperbundleEntry(p_Info.Id, p_Path, p_Toc);
-        using var s_Reader = new RimeReader(File.OpenRead(p_Path + ".sb"), Endianness.BigEndian);
+        using var s_Reader = new RimeReader(File.OpenRead(p_Path + ".sb"));
         s_Reader.Seek(p_Info.Offset, SeekOrigin.Begin);
-        return new BundleManifest(s_Reader, s_Entry, p_Info, false);
+        return DbObjectConverter.FromDbObjectReader<CasBundle>(s_Reader, p_Info.Size);
     }
 
-    public void CopyBundles(string p_Path, BundleBuilder p_Target, SuperbundleBuilder p_Superbundle)
+    static byte[] Read(IEngineMounter p_Mounter, CasBundle p_Bundle, CasBundle.IEntry p_Entry) =>
+        ((EngineMounter)p_Mounter).GetReadable(p_Bundle, p_Entry).ReadAll();
+
+    public void CopyBundles(IEngineMounter p_Mounter, string p_Path, BundleBuilder p_Target, SuperbundleBuilder p_Superbundle)
     {
         var s_Toc = ReadToc(p_Path);
         var s_Name = s_Toc.Layout.Name;
@@ -1307,28 +1352,26 @@ public class AssetPartitions : IAssetPartitions
         {
             var s_IsMain = s_Info.Id.Equals(s_Name, StringComparison.OrdinalIgnoreCase);
             var s_Target = s_IsMain ? p_Target : BundleBuilder.Create(s_Info.Id);
-            var s_Bundle = ReadBundle(p_Path, s_Toc, s_Info);
+            var s_Bundle = ReadBundle(p_Path, s_Info);
 
-            foreach (var s_Partition in s_Bundle.Ebx)
+            foreach (var s_Partition in s_Bundle.EbxEntries)
             {
-                var s_Data = s_Partition.ReadAll();
+                var s_Data = Read(p_Mounter, s_Bundle, s_Partition);
                 Add(s_Target.GetPartitions().GetValueOrDefault(s_Partition.Name), s_Data, $"partition {s_Partition.Name}",
                     () => s_Target.WithPartition(s_Partition.Name, new MemoryObject(s_Data)));
             }
 
-            foreach (var s_Resource in s_Bundle.Resources)
+            foreach (var s_Resource in s_Bundle.ResourceEntries)
             {
-                var s_Data = s_Resource.ReadAll();
+                var s_Data = Read(p_Mounter, s_Bundle, s_Resource);
                 Add(s_Target.GetResources().GetValueOrDefault(s_Resource.Name), s_Data, $"resource {s_Resource.Name}",
                     () => s_Target.WithResource(s_Resource.Name, new MemoryResource(s_Resource.Name, s_Data,
-                        (Content.Frostbite.ResourceType)s_Resource.ResourceType, s_Resource.ResourceMeta)));
+                        (Content.Frostbite.ResourceType)s_Resource.ResourceType, s_Resource.Meta)));
             }
 
-            // The bundle was written by BundleManifestBuilder, which stores the meta in the order of the chunks. A bundle of
-            // the game does not, so the reader leaves Chunk.Meta empty.
-            foreach (var (s_Chunk, s_Meta) in s_Bundle.Chunks.Zip(s_Bundle.ChunkMeta))
+            foreach (var (s_Chunk, s_Meta) in (s_Bundle.ChunkEntries ?? []).Zip(s_Bundle.ChunkMeta ?? []))
             {
-                var s_Data = s_Chunk.ReadAll();
+                var s_Data = Read(p_Mounter, s_Bundle, s_Chunk);
                 Add(s_Target.GetChunks().GetValueOrDefault(s_Chunk.Id), s_Data, $"chunk {s_Chunk.Id}",
                     () => s_Target.WithChunk(s_Chunk.Id, new MemoryChunk(s_Data, null, s_Meta.AssetNameHash)));
             }
@@ -1347,21 +1390,23 @@ public class AssetPartitions : IAssetPartitions
         }
     }
 
-    public void Verify(string p_Path, BundleBuilder p_Expected, PhysicsSummary? p_Physics, RigPhysicsSummary? p_Rig,
+    public void Verify(IEngineMounter p_Mounter, string p_Path, BundleBuilder p_Expected, PhysicsSummary? p_Physics, RigPhysicsSummary? p_Rig,
         AnimationSummary? p_Animation, IReadOnlyList<TextureSummary> p_Textures, IReadOnlyList<ReportDependency> p_References)
     {
         var s_BundleName = p_Expected.Build().BundleName;
         var s_Toc = ReadToc(p_Path);
-        var s_Bundle = ReadBundle(p_Path, s_Toc, s_Toc.Layout.Bundles.Single(p_Bundle => p_Bundle.Id == s_BundleName));
-        if (s_Bundle.Ebx.Count != p_Expected.GetPartitions().Count || s_Bundle.Resources.Count != p_Expected.GetResources().Count ||
-            s_Bundle.Chunks.Count != p_Expected.GetChunks().Count)
+        var s_Bundle = ReadBundle(p_Path, s_Toc.Layout.Bundles.Single(p_Bundle => p_Bundle.Id == s_BundleName));
+        var s_Chunks = s_Bundle.ChunkEntries ?? [];
+
+        if (s_Bundle.EbxEntries.Length != p_Expected.GetPartitions().Count || s_Bundle.ResourceEntries.Length != p_Expected.GetResources().Count ||
+            s_Chunks.Length != p_Expected.GetChunks().Count)
             throw new BuildException(BuildError.ReadbackFailed, "The written bundle does not hold every output.");
 
         var s_Own = new HashSet<Guid>();
         var s_Imports = new List<(string Name, List<Guid> Imports)>();
-        foreach (var s_Partition in s_Bundle.Ebx)
+        foreach (var s_Partition in s_Bundle.EbxEntries)
         {
-            var s_Data = s_Partition.ReadAll();
+            var s_Data = Read(p_Mounter, s_Bundle, s_Partition);
             if (!p_Expected.GetPartitions().TryGetValue(s_Partition.Name, out var s_Source) || !s_Data.AsSpan().SequenceEqual(s_Source.ReadAll()))
                 throw new BuildException(BuildError.ReadbackFailed, $"Partition {s_Partition.Name} reads back differently.");
 
@@ -1391,30 +1436,30 @@ public class AssetPartitions : IAssetPartitions
         foreach (var s_Import in s_PartitionImports.Where(p_I => !s_Known.Contains(p_I)))
             throw new BuildException(BuildError.ReadbackFailed, $"Partition {s_Name} imports {s_Import}, which is neither in the bundle nor a dependency.");
 
-        foreach (var s_Resource in s_Bundle.Resources)
+        foreach (var s_Resource in s_Bundle.ResourceEntries)
         {
-            var s_Data = s_Resource.ReadAll();
+            var s_Data = Read(p_Mounter, s_Bundle, s_Resource);
             if (!p_Expected.GetResources().TryGetValue(s_Resource.Name, out var s_Source) || !s_Source.TryGetMeta(out var s_Meta) ||
-                !s_Meta.AsSpan().SequenceEqual(s_Resource.ResourceMeta) || !s_Data.AsSpan().SequenceEqual(s_Source.ReadAll()) ||
-                s_Resource.ResourceType != (uint)s_Source.GetResourceType())
+                !s_Meta.AsSpan().SequenceEqual(s_Resource.Meta) || !s_Data.AsSpan().SequenceEqual(s_Source.ReadAll()) ||
+                s_Resource.ResourceType != (int)s_Source.GetResourceType())
                 throw new BuildException(BuildError.ReadbackFailed, $"Resource {s_Resource.Name} reads back differently.");
         }
 
-        CheckChunkNameHashes(s_Bundle.ChunkMeta.Select(p_M => p_M.AssetNameHash).ToList(),
+        CheckChunkNameHashes((s_Bundle.ChunkMeta ?? []).Select(p_M => p_M.AssetNameHash).ToList(),
             p_Expected.GetChunks().Values.Select(p_C => p_C.GetAssetNameHash()).ToList(), p_Textures);
 
-        foreach (var s_Chunk in s_Bundle.Chunks)
+        foreach (var s_Chunk in s_Chunks)
         {
-            if (!p_Expected.GetChunks().TryGetValue(s_Chunk.Id, out var s_Source) || !s_Chunk.ReadAll().AsSpan().SequenceEqual(s_Source.ReadAll()))
+            if (!p_Expected.GetChunks().TryGetValue(s_Chunk.Id, out var s_Source) || !Read(p_Mounter, s_Bundle, s_Chunk).AsSpan().SequenceEqual(s_Source.ReadAll()))
                 throw new BuildException(BuildError.ReadbackFailed, $"Chunk {s_Chunk.Id} reads back differently.");
         }
 
         // Each texture header and the chunk it names are in the bundle. The texture writer decoded both.
         foreach (var s_Texture in p_Textures)
         {
-            if (s_Bundle.Resources.All(p_R => p_R.Name != s_Texture.Name.ToLowerInvariant()))
+            if (s_Bundle.ResourceEntries.All(p_R => p_R.Name != s_Texture.Name.ToLowerInvariant()))
                 throw new BuildException(BuildError.ReadbackFailed, $"Texture {s_Texture.Name} is not in the bundle.");
-            if (s_Bundle.Chunks.All(p_C => p_C.Id != AssetIds.Reference(s_Texture.Chunk)))
+            if (s_Chunks.All(p_C => p_C.Id != AssetIds.Reference(s_Texture.Chunk)))
                 throw new BuildException(BuildError.ReadbackFailed, $"The chunk of texture {s_Texture.Name} is not in the bundle.");
         }
     }

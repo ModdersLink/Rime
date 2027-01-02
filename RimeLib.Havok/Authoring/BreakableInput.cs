@@ -71,35 +71,13 @@ public sealed record BreakableInput(string Name, IReadOnlyList<BreakablePart> Pa
         {
             var s_Colliders = Colliders.Where(p_C => p_C.Part == p_Part.Id).ToList();
             if (s_Colliders.Count == 0)
-                s_Colliders.Add(Fit(p_Part));
+                s_Colliders.Add(Collider.Fit(p_Part.Id, p_Part.Positions, p_Part.Indices));
 
             return new BreakableModelPart(p_Part.Id, p_Part.Fixed, p_Part.Material, s_Colliders,
                 s_Colliders.Select(Collider.Box).Aggregate((p_A, p_B) => p_A.Union(p_B)));
         }).ToList();
 
         return new BreakableModel(Name, s_Parts, s_Connections);
-    }
-
-    /// <summary>A box around the vertices the part's triangles use.</summary>
-    private static Collider Fit(BreakablePart p_Part)
-    {
-        if (p_Part.Positions.Length % 3 != 0 || p_Part.Indices.Length % 3 != 0 ||
-            p_Part.Indices.Any(p_I => p_I < 0 || p_I >= p_Part.Positions.Length / 3))
-            throw new InvalidDataException($"Invalid vertex or triangle array on {p_Part.Id}.");
-
-        if (p_Part.Indices.Length == 0)
-            throw new InvalidDataException($"Part {p_Part.Id} has no triangles to fit a collision box to. Give it a collider or geometry.");
-
-        var s_Min = new Vector3(float.MaxValue);
-        var s_Max = new Vector3(float.MinValue);
-        foreach (var s_Index in p_Part.Indices)
-        {
-            var s_Vertex = new Vector3(p_Part.Positions.AsSpan(s_Index * 3, 3));
-            s_Min = Vector3.Min(s_Min, s_Vertex);
-            s_Max = Vector3.Max(s_Max, s_Vertex);
-        }
-
-        return new Collider(p_Part.Id, [s_Min.X, s_Min.Y, s_Min.Z], [s_Max.X, s_Max.Y, s_Max.Z]);
     }
 }
 

@@ -71,8 +71,8 @@ public static partial class AssetBuild
         var s_Bundles = p_Request.Numbers.Zip(s_Banks, (p_Number, p_Bank) => BundleBuilder.Create($"{s_Name}_{p_Number.Number}")
             .WithResource(new ResourceData($"{s_Id}/{p_Number.Number}", ResourceType.AssetBank, p_Bank, new byte[16]))).ToList();
         var s_Superbundle = SuperbundleBuilder.Create(p_Mounter.GetEngineType(), s_Name).WithBundles(s_Bundles.Select(p_Bundle => p_Bundle.Build()).ToArray());
-        var (s_File, s_Warnings) = WriteVerified(s_Superbundle, s_Name, p_Output,
-            p_Path => s_Bundles.ForEach(p_Bundle => s_Partitions.Verify(p_Path, p_Bundle, null, null, null, [], [])));
+        var (s_File, s_Warnings) = WriteVerified(s_Superbundle, p_Mounter, s_Name, p_Output,
+            p_Path => s_Bundles.ForEach(p_Bundle => s_Partitions.Verify(p_Mounter, p_Path, p_Bundle, null, null, null, [], [])));
 
         return new SeatPoseReport(p_Request.Id, s_Name, [s_File + ".sb", s_File + ".toc"], s_Warnings);
     }

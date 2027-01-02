@@ -1,11 +1,14 @@
 ﻿using RimeLib.Content.Building;
+using RimeLib.Content.Frostbite;
 using RimeLib.Content.Frostbite2_0.Frostbite.Bundles;
 using RimeLib.Content.Frostbite2_0.Frostbite.Chunks;
 using RimeLib.Content.Frostbite2_0.Mounting;
+using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Frostbite.Core;
 using RimeLib.Frostbite.Db;
 using RimeLib.IO;
+using RimeLib.Shader;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -19,20 +22,26 @@ namespace RimeLib.Content.Frostbite2_0.Building
 
         protected BundleDescriptor m_Descriptor;
 
-        // When set, a payload from a noncas source, a file or memory that the player's catalog already
-        // holds is emitted as a bare sha1 ref. Everything else ships its frame verbatim as inline data.
-        private readonly Func<Sha1, bool>? m_CatalogProbe;
+        // When set, a payload that the player's game already holds is emitted as a bare sha1 ref, which also names its
+        // bundle or superbundle when no catalog has it. Everything else ships its frame verbatim as inline data.
+        private readonly ICatalogProbe? m_CatalogProbe;
+
+        // When set, it takes what the game does not have, and the bundle has only the hash.
+        private readonly IContentStore? m_Store;
+
+        private readonly List<DataSource> m_Sources = new();
 
         private readonly IReadOnlyDictionary<GUID, DbObject> m_TextureMeta;
 
         /// <param name="p_StoredFrames">The stored frames read so far: the bundles of a superbundle often carry the same content.</param>
-        public CasBundleManifestBuilder(BundleDescriptor p_Descriptor, Func<Sha1, bool>? p_CatalogProbe,
-            Dictionary<IReadableObject, StoredFrame> p_StoredFrames)
+        public CasBundleManifestBuilder(BundleDescriptor p_Descriptor, ICatalogProbe? p_CatalogProbe, IContentStore? p_Store,
+            Dictionary<IReadableObject, (byte[] Data, Sha1 Hash)> p_StoredFrames)
         {
             m_StoredFrameCache = p_StoredFrames;
             m_TextureMeta = TextureChunks.MissingMeta(p_Descriptor);
             m_Descriptor = p_Descriptor;
             m_CatalogProbe = p_CatalogProbe;
+            m_Store = p_Store;
             m_Header = new CasBundle
             {
                 Path = p_Descriptor.BundleName,
@@ -78,11 +87,8 @@ namespace RimeLib.Content.Frostbite2_0.Building
         }
 
         // The stored frame of a noncas source: the original compressed blocks, or the raw window when
-        // the source is uncompressed. Its sha1 is the same identity a catalog keys entries by. A catalog
-        // hit becomes a bare ref without Inline, a miss ships the frame verbatim.
-        public readonly record struct StoredFrame(long Size, Sha1 Hash, byte[]? Inline);
-
-        private readonly Dictionary<IReadableObject, StoredFrame> m_StoredFrameCache;
+        // the source is uncompressed. Its sha1 is the same identity a catalog keys entries by.
+        private readonly Dictionary<IReadableObject, (byte[] Data, Sha1 Hash)> m_StoredFrameCache;
 
         private static (byte[] Data, Sha1 Hash) GetCached(
             Dictionary<IReadableObject, (byte[] Data, Sha1 Hash)> p_Cache,
@@ -99,17 +105,148 @@ namespace RimeLib.Content.Frostbite2_0.Building
             return s_Result;
         }
 
-        private StoredFrame GetStoredFrame(IReadableObject p_Object)
-        {
-            if (m_StoredFrameCache.TryGetValue(p_Object, out var s_Cached))
-                return s_Cached;
+        private (byte[] Data, Sha1 Hash) GetStoredFrame(IReadableObject p_Object) => GetCached(m_StoredFrameCache, p_Object, ReadStoredFrame);
 
-            var s_Data = ReadStoredFrame(p_Object);
-            var s_Hash = Sha1.FromData(s_Data);
-            return m_StoredFrameCache[p_Object] = new StoredFrame(s_Data.Length, s_Hash, InlineUnlessInCatalog(s_Data, s_Hash));
+        /// <summary>Replaces the inline data that the game has too by a reference to it.</summary>
+        private void ReferToGame()
+        {
+            if (m_CatalogProbe == null)
+                return;
+
+            Refer(m_Header.EbxEntries
+                .Concat<CasBundle.IEntry>(m_Header.ResourceEntries)
+                .Concat(m_Header.ChunkEntries ?? [])
+                .Where(p_Entry => p_Entry.InlineData != null));
+            SplitResources();
         }
 
-        private byte[]? InlineUnlessInCatalog(byte[] p_Data, Sha1 p_Hash) => m_CatalogProbe?.Invoke(p_Hash) == true ? null : p_Data;
+        private void Refer(IEnumerable<CasBundle.IEntry> p_Entries)
+        {
+            var s_Entries = p_Entries.ToLookup(p_Entry => m_CatalogProbe!.CatalogContainsEntry(p_Entry.Hash));
+            foreach (var s_Entry in s_Entries[true])
+                s_Entry.InlineData = null;
+
+            var s_Sources = m_CatalogProbe!.FindSources(s_Entries[false].Select(p_Entry => p_Entry.Hash));
+            foreach (var s_Entry in s_Entries[false])
+            {
+                if (!s_Sources.TryGetValue(s_Entry.Hash, out var s_Source) && !TryFindInToc(s_Entry, out s_Source))
+                    continue;
+
+                s_Entry.InlineData = null;
+                s_Entry.From = SourceIndex(s_Source);
+            }
+        }
+
+        /// <summary>
+        /// A shader database of a mod has shaders of the game under new names or from several databases. Only the parts that
+        /// no database of the game has stay in the mod.
+        /// </summary>
+        private void SplitResources()
+        {
+            var s_Resources = m_Header.ResourceEntries.Zip(m_Descriptor.Resources.Values)
+                .Where(p_Resource => p_Resource.First.InlineData != null && p_Resource.Second.GetResourceType() == ResourceType.IShaderDatabase)
+                .Select(p_Resource => (Entry: p_Resource.First, Data: p_Resource.Second.ReadAll()))
+                .ToList();
+            if (s_Resources.Count == 0)
+                return;
+
+            var s_Game = m_CatalogProbe!.FindResources(ResourceType.IShaderDatabase);
+            var (s_Bases, s_Stored) = SplitKept(s_Resources.Select(p_Resource => p_Resource.Data).ToList(), s_Game);
+            foreach (var ((s_Entry, s_Data), s_Pieces) in s_Resources.Zip(s_Stored))
+            {
+                if (s_Pieces == null)
+                    continue;
+
+                m_Header.TotalSize += s_Data.Length - s_Entry.Size;
+                s_Entry.Pieces = CompressBlocks(s_Pieces);
+                s_Entry.InlineData = null;
+                s_Entry.Hash = Sha1.FromData(s_Data);
+                s_Entry.Size = s_Data.Length;
+            }
+
+            if (s_Bases.Length == 0)
+                return;
+
+            m_Header.Bases = s_Bases.Select(p_Base => s_Game[p_Base]).Select(p_Base => new CasBundle.Resource
+            {
+                Name = p_Base.Name, Hash = p_Base.Hash, Size = p_Base.Size, OriginalSize = p_Base.OriginalSize,
+                ResourceType = (int)ResourceType.IShaderDatabase
+            }).ToArray();
+            Refer(m_Header.Bases);
+        }
+
+        // The search for a new level goes through more than a gigabyte, and most changes to a level leave its shaders as they
+        // were.
+        private static readonly KeptResults s_Kept = new("pieces", typeof(CasBundleManifestBuilder));
+
+        private static (int[] Bases, byte[]?[] Stored) SplitKept(IReadOnlyList<byte[]> p_Data, IReadOnlyList<GameResource> p_Game)
+        {
+            var s_Inputs = KeptResults.Inputs(p_Writer =>
+            {
+                p_Writer.Write(p_Data.Count);
+                foreach (var s_Hash in p_Data.Select(Sha1.FromData).Concat(p_Game.Select(p_Resource => p_Resource.Hash)))
+                    p_Writer.Write(s_Hash.ToString());
+            });
+            using var s_Reader = new BinaryReader(new MemoryStream(s_Kept.Get(s_Inputs, () => KeptResults.Inputs(p_Writer =>
+            {
+                var (s_Bases, s_Stored) = DataPieces.Split(p_Data, p_Game.Count, p_Index => p_Game[p_Index].Data.ReadAll());
+                p_Writer.Write(s_Bases.Length);
+                foreach (var s_Base in s_Bases)
+                    p_Writer.Write(s_Base);
+                foreach (var s_Pieces in s_Stored)
+                {
+                    p_Writer.Write(s_Pieces?.Length ?? -1);
+                    p_Writer.Write(s_Pieces ?? []);
+                }
+            }))));
+
+            var s_Bases = Enumerable.Range(0, s_Reader.ReadInt32()).Select(_ => s_Reader.ReadInt32()).ToArray();
+            return (s_Bases, p_Data.Select(_ => s_Reader.ReadInt32() is >= 0 and var s_Size ? s_Reader.ReadBytes(s_Size) : null).ToArray());
+        }
+
+        private bool TryFindInToc(CasBundle.IEntry p_Entry, out DataSource p_Source)
+        {
+            p_Source = default;
+            if (p_Entry is not CasBundle.Chunk s_Entry
+                || m_CatalogProbe!.FindTocChunk(s_Entry.Id) is not var (s_Source, s_Chunk)
+                || !ReadStoredFrame(s_Chunk).AsSpan().SequenceEqual(s_Entry.InlineData))
+                return false;
+
+            p_Source = s_Source;
+            return true;
+        }
+
+        private void MoveToStore()
+        {
+            if (m_Store == null)
+                return;
+
+            foreach (var s_Entry in m_Header.ResourceEntries.Concat<CasBundle.IEntry>(m_Header.ChunkEntries ?? []).Where(p_Entry => p_Entry.InlineData != null))
+            {
+                m_Store.Add(new MemoryStream(s_Entry.InlineData!), false);
+                s_Entry.InlineData = null;
+            }
+
+            foreach (var s_Entry in m_Header.EbxEntries.Where(p_Entry => p_Entry.InlineData != null))
+            {
+                var s_Stored = m_Store.Add(new MemoryStream(s_Entry.InlineData!), true);
+                m_Header.TotalSize += s_Stored.Size - s_Entry.Size;
+                s_Entry.Hash = s_Stored.Hash;
+                s_Entry.Size = s_Stored.Size;
+                s_Entry.Packed = true;
+                s_Entry.InlineData = null;
+            }
+        }
+
+        private int SourceIndex(DataSource p_Source)
+        {
+            var s_Index = m_Sources.IndexOf(p_Source);
+            if (s_Index >= 0)
+                return s_Index;
+
+            m_Sources.Add(p_Source);
+            return m_Sources.Count - 1;
+        }
 
         private static byte[] ReadStoredFrame(IReadableObject p_Object)
         {
@@ -139,14 +276,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
 
         // Compresses raw bytes into the zlib block payload format: a run of segments, each one a
         // big-endian uint32 original size, a big-endian uint32 compressed size and the deflate data.
-        private static byte[] CompressBlocks(byte[] p_Raw)
-        {
-            using var s_Output = new MemoryStream();
-            using var s_Writer = new RimeWriter(s_Output);
-            SegmentCompressor.Run([p_Raw], p_Data => new MemoryStream(p_Data), (_, p_Segments) => BundleManifestBuilder.WriteCompressed(s_Writer, p_Segments!));
-
-            return s_Output.ToArray();
-        }
+        private static byte[] CompressBlocks(byte[] p_Raw) => SegmentCompressor.CompressAll(new MemoryStream(p_Raw));
 
         long GetCompressedSize(IReadableObject p_Object)
         {
@@ -177,12 +307,21 @@ namespace RimeLib.Content.Frostbite2_0.Building
             if (p_Object is InlineReadable s_Inline) return s_Inline.GetCompressedData();
             // File-backed and memory-backed objects inline the compressed block payload, so the game
             // and Rime's own reader decompress it instead of misparsing it as raw.
-            if (IsFileBacked(p_Object))
-            {
-                var (s_Data, s_Hash) = GetFileBackedCompressed(p_Object);
-                return InlineUnlessInCatalog(s_Data, s_Hash);
-            }
+            if (IsFileBacked(p_Object)) return GetFileBackedCompressed(p_Object).Data;
             return null;
+        }
+
+        // The bytes that a bundle stores, or none when it only names the hash.
+        private (byte[]? Inline, Sha1 Hash, long Size) GetStored(IReadableObject p_Object, bool p_IsRaw)
+        {
+            if (p_Object is StoredChunk { Data: var s_Data })
+                return (null, s_Data.Hash, s_Data.Size);
+
+            if (!IsNoncasMounted(p_Object) && !(p_IsRaw && IsFileBacked(p_Object)))
+                return (GetInlineData(p_Object), GetCompressedHash(p_Object), GetCompressedSize(p_Object));
+
+            var (s_Bytes, s_Hash) = IsNoncasMounted(p_Object) ? GetStoredFrame(p_Object) : GetFileBackedRaw(p_Object);
+            return (s_Bytes, s_Hash, s_Bytes.Length);
         }
 
         // Helper to resolve the underlying IReadableObject from an IReadableObject that may be
@@ -214,21 +353,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
                     s_ResourceMetadata = s_MetaData;
                 }
 
-                long s_CompressedSize;
-                Sha1 s_ResourceHash;
-                byte[]? s_ResourceInline;
-
-                if (IsNoncasMounted(s_Readable))
-                {
-                    (s_CompressedSize, s_ResourceHash, s_ResourceInline) = GetStoredFrame(s_Readable);
-                }
-                else
-                {
-                    s_CompressedSize = GetCompressedSize(s_Readable);
-                    s_ResourceHash = GetCompressedHash(s_Readable);
-                    s_ResourceInline = GetInlineData(s_Readable);
-                }
-
+                var (s_ResourceInline, s_ResourceHash, s_CompressedSize) = GetStored(s_Readable, false);
                 m_Header.ResourceEntries[s_ResourceIndex] = new CasBundle.Resource
                 {
                     Name = s_ResourceName,
@@ -258,38 +383,19 @@ namespace RimeLib.Content.Frostbite2_0.Building
                 var s_RangeEnd = (int)s_ChunkObject.GetRangeEnd();
                 var s_LogicalOffset = (int)s_ChunkObject.GetLogicalOffset();
 
-                long s_ReadableSize;
-                Sha1 s_ChunkHash;
-                byte[]? s_ChunkInline;
+                // A chunk signals compression only through the flag bit in its guid, with no
+                // size and originalSize pair like a resource has, so a compressed frame under an
+                // unflagged guid is consumed as raw bytes and the payload comes out corrupt. The
+                // noncas builder likewise compresses a chunk only when its guid is flagged.
+                var (s_ChunkInline, s_ChunkHash, s_ReadableSize) = GetStored(s_Readable, !s_ChunkId.HasCompressionFlag());
 
-                if (IsNoncasMounted(s_Readable))
-                {
-                    (s_ReadableSize, s_ChunkHash, s_ChunkInline) = GetStoredFrame(s_Readable);
-                    // The engine counts the range from the start of the stored chunk, inline or not. A non-cas
-                    // bundle holds only the range.
-                    if (s_RangeStart >= s_ReadableSize)
-                        throw new InvalidDataException($"The chunk {s_ChunkId} of bundle {m_Descriptor.BundleName} is only the end of one. A cas bundle needs the whole chunk.");
-                }
-                else if (IsFileBacked(s_Readable) && !s_ChunkId.HasCompressionFlag())
-                {
-                    // A chunk signals compression only through the flag bit in its guid, with no
-                    // size and originalSize pair like a resource has, so a compressed frame under an
-                    // unflagged guid is consumed as raw bytes and the payload comes out corrupt. The
-                    // noncas builder likewise compresses a chunk only when its guid is flagged.
-                    var (s_Raw, s_RawHash) = GetFileBackedRaw(s_Readable);
-                    s_ReadableSize = s_Raw.Length;
-                    s_ChunkHash = s_RawHash;
-                    s_ChunkInline = InlineUnlessInCatalog(s_Raw, s_RawHash);
-                }
-                else
-                {
-                    s_ReadableSize = GetCompressedSize(s_Readable);
-                    s_ChunkHash = GetCompressedHash(s_Readable);
-                    s_ChunkInline = GetInlineData(s_Readable);
-                }
+                // The engine counts the range from the start of the stored chunk, inline or not. A non-cas
+                // bundle holds only the range.
+                if (IsNoncasMounted(s_Readable) && s_RangeStart >= s_ReadableSize)
+                    throw new InvalidDataException($"The chunk {s_ChunkId} of bundle {m_Descriptor.BundleName} is only the end of one. A cas bundle needs the whole chunk.");
 
                 // The range counts stored bytes. A file or a memory chunk only knows its size before compression.
-                if (IsFileBacked(s_Readable))
+                if (IsFileBacked(s_Readable) && s_Readable is not StoredChunk)
                     s_RangeEnd = (int)s_ReadableSize;
 
                 // Copy the chunk meta if it exists
@@ -353,36 +459,10 @@ namespace RimeLib.Content.Frostbite2_0.Building
 
                 var s_Readable = ResolveReadable(s_PartitionObject);
 
-                long s_PartitionSize;
-                long s_PartitionOriginalSize;
-                Sha1 s_PartitionHash;
-                byte[]? s_PartitionInline;
-
-                if (IsFileBacked(s_Readable))
-                {
-                    // New or modified EBX is stored raw with size == originalSize, since the game
-                    // never zlib-compresses EBX.
-                    var (s_Raw, s_RawHash) = GetFileBackedRaw(s_Readable);
-                    s_PartitionInline = InlineUnlessInCatalog(s_Raw, s_RawHash);
-                    s_PartitionSize = s_Raw.Length;
-                    s_PartitionOriginalSize = s_Raw.Length;
-                    s_PartitionHash = s_RawHash;
-                }
-                else if (IsNoncasMounted(s_Readable))
-                {
-                    // Since EBX is stored raw, the stored frame of an embedded noncas partition is
-                    // the raw partition itself.
-                    (s_PartitionSize, s_PartitionHash, s_PartitionInline) = GetStoredFrame(s_Readable);
-                    s_PartitionOriginalSize = s_Readable.GetSize();
-                }
-                else
-                {
-                    // Unchanged EBX keeps its existing catalog reference or inline data.
-                    s_PartitionSize = GetCompressedSize(s_Readable);
-                    s_PartitionOriginalSize = s_Readable.GetSize();
-                    s_PartitionHash = GetCompressedHash(s_Readable);
-                    s_PartitionInline = GetInlineData(s_Readable);
-                }
+                // New or modified EBX is stored raw with size == originalSize, since the game
+                // never zlib-compresses EBX. Unchanged EBX keeps its reference or stored bytes.
+                var (s_PartitionInline, s_PartitionHash, s_PartitionSize) = GetStored(s_Readable, true);
+                var s_PartitionOriginalSize = IsFileBacked(s_Readable) ? s_PartitionSize : s_Readable.GetSize();
 
                 m_Header.EbxEntries[s_PartitionIndex] = new CasBundle.Ebx
                 {
@@ -397,13 +477,26 @@ namespace RimeLib.Content.Frostbite2_0.Building
                 m_Header.TotalSize += s_PartitionSize;
             }
 
-            // Dbx entries, the editor's text form of the EBX, listed as the game's bundle lists them.
+            // Dbx entries, the editor's text form of the EBX, listed as the game's bundle lists them. The game never reads
+            // their data and most have none, so a mod does not get a copy of it.
             m_Header.DbxEntries = m_Descriptor.Dbx
-                .Select(p_Pair => ResolveReadable(p_Pair.Value) is DbxReadable s_Dbx
-                    ? s_Dbx.Entry
+                .Select(p_Pair => ResolveReadable(p_Pair.Value) is DbxReadable { Entry: var s_Dbx }
+                    ? new CasBundle.Dbx
+                    {
+                        Name = s_Dbx.Name,
+                        Hash = s_Dbx.Hash,
+                        Size = s_Dbx.Size,
+                        OriginalSize = s_Dbx.OriginalSize,
+                        InlineData = m_CatalogProbe == null ? s_Dbx.InlineData : null
+                    }
                     : throw new InvalidDataException($"The dbx '{p_Pair.Key}' was not mounted from a cas bundle."))
                 .ToArray();
             m_Header.TotalSize += m_Header.DbxEntries.Sum(p_Dbx => p_Dbx.Size);
+
+            ReferToGame();
+            MoveToStore();
+            if (m_Sources.Count > 0)
+                m_Header.Sources = m_Sources.Select(p_Source => new CasBundle.Source { Superbundle = p_Source.Superbundle, Bundle = p_Source.Bundle }).ToArray();
 
             return DbObjectConverter.ToDbObject(m_Header);
         }

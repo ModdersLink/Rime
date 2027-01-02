@@ -25,8 +25,9 @@ The arguments of `port_level` are:
 | Mode | Optional. The game mode, such as `ConquestLarge`; `TeamDeathmatch` by default. The source needs to have it, and the template or another BF3 level |
 | Setup | Optional. The BF3 prefab to set the mode up by, or the sub-world to build it from (`levels/mp_011/conquest_large`), if the one found is not it. `""` for none, to give the next one |
 | Raise | Optional. Flags to raise by metres (`A=1.5`), where BF3's pole, which stands on a base, would hang under a roof that BF4's bare pole comes out of |
+| Store | Optional. `true` makes the output folder a store. Levels there share the data that BF3 does not have, compressed in cas files with their own catalog. A level that is there already is not converted again. VU reads a store, the unmodified game does not |
 
-The level is a normal superbundle, not a CAS one. The engine holds a whole CAS bundle in memory while it loads it, which is up to 828 MB for mp_prison, and the superbundle would only be 12 % smaller.
+Without a store, the level is a normal superbundle, not a CAS one. The engine holds a whole CAS bundle in memory while it loads it, which is up to 828 MB for mp_prison, and the superbundle would only be 12 % smaller.
 
 To see or change a single step, list the commands, copy them into a file after the two `mount_game` lines and run that.
 

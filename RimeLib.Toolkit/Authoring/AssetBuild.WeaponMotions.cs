@@ -50,7 +50,7 @@ public static partial class AssetBuild
         var s_Name = AssetIds.Bundle(s_Id);
         var s_Bundle = BundleBuilder.Create(s_Name).WithResource(s_Bank).WithPartition(s_Partition);
         var (s_File, s_Warnings) = WriteVerified(p_Mounter, s_Bundle, s_Name, p_Output,
-            p_Path => s_Partitions.Verify(p_Path, s_Bundle, null, null, null, [], []));
+            p_Path => s_Partitions.Verify(p_Mounter, p_Path, s_Bundle, null, null, null, [], []));
 
         return new WeaponMotionReport(p_Request.Id, s_Name, s_Package, s_Motions.Motions, s_Motions.Refused, [s_File + ".sb", s_File + ".toc"], [..s_Motions.Warnings, ..s_Warnings],
             IWeaponMotionBuilder.Version);

@@ -45,7 +45,7 @@ public static class WaterBuild
     {
         if (p_Request.Color is { } s_Color && (s_Color.Length != 3 || !s_Color.All(p_C => p_C >= 0 && float.IsFinite(p_C))) ||
             p_Request.Clarity is { } s_Clarity && !(s_Clarity > 0 && float.IsFinite(s_Clarity)))
-            throw new BuildException(BuildError.InvalidInput, "A color has three numbers from 0 on, and a clarity is above 0.", Field: "waterLook");
+            throw new BuildException(BuildError.InvalidInput, "A color needs three numbers of 0 or more, and the clarity must be above 0.", Field: "waterLook");
 
         var s_Engine = p_Mounter.GetEngineType();
         var s_Codec = EngineInterfaceRegistry.Create<ISurfaceCodec>(s_Engine);
@@ -73,7 +73,7 @@ public static class WaterBuild
                 s_Bundle.WithPartition(s_Data.Partition).WithResource(s_Data.Resource).WithChunk(s_Data.Chunk);
             }
 
-            SuperbundleOutput.Write(SuperbundleBuilder.Create(s_Engine, p_Superbundle).WithBundle(s_Bundle.Build()), p_Output, p_Superbundle);
+            SuperbundleOutput.Write(SuperbundleBuilder.Create(s_Engine, p_Superbundle).WithBundle(s_Bundle.Build()), p_Output, p_Superbundle, p_Mounter);
             return;
         }
 
@@ -122,7 +122,7 @@ public static class WaterBuild
             s_Bundle.WithResource(new ResourceData(s_Partitions.MeshName(p_Name), ResourceType.MeshSet, s_Mesh.Data, s_Mesh.Meta));
         }
 
-        SuperbundleOutput.Write(SuperbundleBuilder.Create(s_Engine, p_Superbundle).WithBundle(s_Bundle.Build()), p_Output, p_Superbundle);
+        SuperbundleOutput.Write(SuperbundleBuilder.Create(s_Engine, p_Superbundle).WithBundle(s_Bundle.Build()), p_Output, p_Superbundle, p_Mounter);
     }
 
     static string LookName(string p_Look) => "water/looks/" + p_Look.ToLowerInvariant();
@@ -134,7 +134,7 @@ public static class WaterBuild
     internal static List<Vector3> Triangles(WaterArea p_Area, string p_Field)
     {
         if (string.IsNullOrEmpty(p_Area.Look) || p_Area.Outline is not { Length: >= 3 } || p_Area.Outline.Any(p_C => p_C.Length != 2 || !p_C.All(float.IsFinite)) || !float.IsFinite(p_Area.Height) || !(p_Area.Waves >= 0 && float.IsFinite(p_Area.Waves)))
-            throw new BuildException(BuildError.InvalidInput, "Water needs a look, a height, waves from 0 on and an outline of at least three corners.", Field: p_Field);
+            throw new BuildException(BuildError.InvalidInput, "Water needs a look, a height, waves of 0 or more and at least three corners.", Field: p_Field);
 
         var s_Corners = p_Area.Outline.Select(p_C => new Vector2(Kept(p_C[0]), Kept(p_C[1]))).ToList();
         var s_Height = Kept(p_Area.Height);
@@ -146,7 +146,7 @@ public static class WaterBuild
         {
             var s_Ear = Enumerable.Range(0, s_Corners.Count).FirstOrDefault(p_I => IsEar(s_Corners, p_I), -1);
             if (s_Ear < 0)
-                throw new BuildException(BuildError.InvalidInput, "The sides of the water's outline cross each other.", Field: p_Field);
+                throw new BuildException(BuildError.InvalidInput, "The outline of the water crosses itself.", Field: p_Field);
 
             var (s_Before, s_Corner, s_After) = Around(s_Corners, s_Ear);
             if (Cross(s_Corner - s_Before, s_After - s_Corner) < 0)

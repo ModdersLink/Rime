@@ -727,7 +727,7 @@ public partial class LevelComposer : GameCode, ILevelComposer
     }
 
     /// <summary>A transform in a frame's parent, relative to the frame (a rotation without scale).</summary>
-    private static LinearTransform ToLocal(ILinearTransform p_World, ILinearTransform p_Frame)
+    public static LinearTransform ToLocal(ILinearTransform p_World, ILinearTransform p_Frame)
     {
         static float Dot(IVec3 p_A, IVec3 p_B) => p_A.x * p_B.x + p_A.y * p_B.y + p_A.z * p_B.z;
         Vec3 Unrotate(IVec3 p_V) => new() { x = Dot(p_V, p_Frame.right), y = Dot(p_V, p_Frame.up), z = Dot(p_V, p_Frame.forward) };

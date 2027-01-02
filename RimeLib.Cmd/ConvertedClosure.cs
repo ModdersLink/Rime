@@ -247,6 +247,9 @@ namespace RimeLib.Cmd
                         : null;
             }
 
+            foreach (var s_Replaced in s_Conversion.Rules.ReplacedAcross?.Invoke(s_Parsed.Values, m_Sb.ConvertedSources).ToList() ?? [])
+                s_Parsed[s_Replaced.Name] = s_Replaced;
+
             var s_ParsedByGuid = s_Parsed.Values.ToDictionary(p_P => p_P.PartitionGuid);
             s_Conversion.SourcePartitions = p_Guid => s_ParsedByGuid.GetValueOrDefault(p_Guid)
                 ?? (m_Mounter.TryGetPartitionByGuid(p_Guid, out var s_Name, out var s_Mounted) ? m_Reader.FromPartitionObject(s_Name, s_Mounted.FirstVariant) : null);
@@ -328,7 +331,11 @@ namespace RimeLib.Cmd
 
                 m_Context.AddPartition(s_Target, new BundlePartitionVariant(new MemoryObject(s_Bytes), m_Context.BundleName));
                 if (s_Shares)
+                {
                     s_Earlier[s_Name] = s_Partition;
+                    m_Sb.ConvertedSources.Add(s_Parsed[s_Name]);
+                }
+
                 p_Log.WriteLine(s_Target == s_Name ? $"PART {s_Name}" : $"PART {s_Target} <- {s_Name}");
             }
 
@@ -613,8 +620,8 @@ namespace RimeLib.Cmd
                     if (m_Converters.Terrain(s_Variant, s_Target.ToLowerInvariant(), s_Log) is { } s_Terrain)
                         return () => AddTerrain(p_Name, s_Type, s_Terrain, s_Log);
 
-                    if (m_Converters.Light(s_Type, s_Variant, s_Target.ToLowerInvariant()) is { } s_Light)
-                        return () => AddLight(p_Name, s_Target, s_Light);
+                    if (m_Converters.Light(s_Type, s_Variant, s_Target.ToLowerInvariant(), s_Log) is { } s_Light)
+                        return () => AddLight(p_Name, s_Target, s_Light, s_Log);
 
                     if (m_Converters.Convert(s_Type, p_Name, s_Target.ToLowerInvariant(), s_Variant, s_Log) is not var (s_Data, s_Meta, s_Chunks))
                     {
@@ -665,14 +672,15 @@ namespace RimeLib.Cmd
                 {
                     m_Context.AddGeneratedResource(s_Converted.Name, s_Converted.Data, s_Converted.Type, null);
                     foreach (var (s_Id, s_Chunk) in s_Converted.Chunks ?? [])
-                        m_Context.AddChunk(s_Id, new MemoryChunk(s_Chunk, null, (int)Frostbite.Utils.HashQuick(s_Converted.Name)));
+                        m_Context.AddChunk(s_Id, m_Sb.MakeChunk(s_Id, s_Chunk, null, (int)Frostbite.Utils.HashQuick(s_Converted.Name)));
                     p_Log.WriteLine($"RES {s_Converted.Name} ({s_Converted.Type}) <- {p_Name}");
                     ++s_Added;
                 }
             }
 
-            void AddLight(string p_Name, string p_Target, IReadOnlyList<ConvertedEnlightenResource> p_Light)
+            void AddLight(string p_Name, string p_Target, IReadOnlyList<ConvertedEnlightenResource> p_Light, StringWriter p_LightLog)
             {
+                p_Log.Write(p_LightLog);
                 foreach (var s_Converted in p_Light)
                     m_Context.AddGeneratedResource(s_Converted.Name, s_Converted.Data, s_Converted.Type, s_Converted.Meta);
 
@@ -789,12 +797,12 @@ namespace RimeLib.Cmd
                     : null;
 
             /// <summary>The resources a level's indirect light becomes in the target's engine; null for another resource, or with neither live radiosity nor the light of its probes.</summary>
-            public IReadOnlyList<ConvertedEnlightenResource>? Light(ResourceType p_Type, IResourceVariant p_Variant, string p_Target) =>
+            public IReadOnlyList<ConvertedEnlightenResource>? Light(ResourceType p_Type, IResourceVariant p_Variant, string p_Target, TextWriter p_Log) =>
                 p_Type is ResourceType.EnlightenDatabase or ResourceType.EnlightenStaticDatabase or ResourceType.EnlightenShaderDatabase
                 && m_Closure.m_Sb is var s_Sb && ConvertsLight(m_Source, s_Sb)
                     ? EngineInterfaceRegistry.Create<IEnlightenConverter>(m_Source)
                         .Convert(p_Type, p_Variant.ReadAll(), p_Target, s_Sb.LightProbes, m_Target, s_Sb.Lightmaps, s_Sb.LiveRadiosity,
-                            s_Sb.LitPlacements.Where(p_P => s_Sb.LightmappedMeshes.Contains(p_P.Partition)).Select(Placed))
+                            s_Sb.LitPlacements.Where(p_P => s_Sb.LightmappedMeshes.Contains(p_P.Partition)).Select(Placed), p_Log)
                     : null;
 
             private static PlacedMesh Placed(MeshPlacement p_Placement)
@@ -967,13 +975,10 @@ namespace RimeLib.Cmd
                 int? s_FirstMip = s_Source.TryGetMeta(out var s_Meta) && s_Meta.TryGetByKey<DbObject>("meta", out var s_Inner)
                     && s_Inner!.Value.TryGetByKey<int>("firstMip", out var s_Mip) ? s_Mip!.Value : null;
                 var s_Hash = (int)Frostbite.Utils.HashQuick(p_Resource);
-                return new MemoryChunk(p_Data != null ? new SpooledBytes(p_Data) : Spooled(s_Source), ChunkMeta.Create(s_Hash, s_FirstMip), s_Hash);
-            }
-
-            private static SpooledBytes Spooled(IReadableObject p_Object)
-            {
-                using var s_Reader = p_Object.GetReader();
-                return new SpooledBytes(s_Reader, s_Reader.Length);
+                var s_ChunkMeta = ChunkMeta.Create(s_Hash, s_FirstMip);
+                return p_Data != null
+                    ? m_Closure.m_Sb.MakeChunk(p_Id, p_Data, s_ChunkMeta, s_Hash)
+                    : m_Closure.m_Sb.MakeChunk(p_Id, s_Source, s_ChunkMeta, s_Hash);
             }
         }
 

@@ -38,11 +38,14 @@ namespace RimeLib.Cmd.Commands.Base
         [CommandArgument(Description = "Comma-separated flags to raise by metres, where the target's pole would stand under a roof the source's comes out of, e.g. A=1.5.", Optional = true)]
         public string? Raise { get; set; }
 
+        [CommandArgument(Description = "The output folder is a store: levels there share the data that the game does not have, and a level that is there already is not converted again.", Optional = true)]
+        public bool Store { get; set; }
+
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
         {
             if (string.IsNullOrWhiteSpace(Source) || string.IsNullOrWhiteSpace(Template) || string.IsNullOrWhiteSpace(Output))
             {
-                p_Writer.WriteLine("usage: port_level <level> <template level> <output folder> [list] [mode] [setup] [raise]");
+                p_Writer.WriteLine("usage: port_level <level> <template level> <output folder> [list] [mode] [setup] [raise] [store]");
                 return false;
             }
 
@@ -66,7 +69,7 @@ namespace RimeLib.Cmd.Commands.Base
             var s_Watch = Stopwatch.StartNew();
             try
             {
-                s_Port = new LevelPortReader(s_Source, s_Base.PartitionsOf(s_Source).Reader, s_Target, s_Base.PartitionsOf(s_Target).Reader).Read(Source, Template, Mode, string.IsNullOrWhiteSpace(Setup) ? null : Setup, p_Writer);
+                s_Port = new LevelPortReader(s_Source, s_Base.PartitionsOf(s_Source).Reader, s_Target, s_Base.PartitionsOf(s_Target).Reader).Read(Source, Template, Mode, NullIfEmpty(Setup), p_Writer);
             }
             catch (InvalidDataException s_Ex)
             {
@@ -76,29 +79,49 @@ namespace RimeLib.Cmd.Commands.Base
 
             p_Writer.WriteLine($"  took {s_Watch.Elapsed.TotalSeconds:0.0} s");
             (s_Port.SourceGame, s_Port.TargetGame, s_Port.TargetEngine, s_Port.Raise) = (s_SourceId, s_TargetId, s_Target.GetEngineType(), Raise);
-            var s_Context = p_Context;
-            foreach (var s_Command in s_Port.Steps(Output))
+            var s_Superbundle = Path.Combine(Output, "Win32", s_Port.Target);
+            var s_Level = Store && !List ? new StoredLevel(s_Port.Source, s_Port.Template, Mode, NullIfEmpty(Setup), NullIfEmpty(Raise), StoredLevel.c_ConverterVersion, StoredLevel.Lists(s_Source), StoredLevel.Lists(s_Target)) : null;
+            if (s_Level?.IsIn(s_Superbundle) == true)
             {
-                var s_Line = CommandUtils.Format(s_Command);
-                p_Writer.WriteLine($"> {s_Line}");
-                if (List)
-                    continue;
-
-                s_Watch.Restart();
-                var s_Done = s_Command.Execute(ref s_Context, p_Writer);
-                p_Writer.WriteLine($"  took {s_Watch.Elapsed.TotalSeconds:0.0} s");
-                if (!s_Done)
-                {
-                    p_Writer.WriteLine($"port_level stopped: this command failed, see above: {s_Line}");
-                    return false;
-                }
-
-                // What a long step leaves behind is given back before the next one, which may need as much.
-                if (s_Watch.Elapsed.TotalSeconds > 5)
-                    GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, true, true);
+                p_Writer.WriteLine("The store has this level already.");
+                return true;
             }
 
+            var s_Context = p_Context;
+            try
+            {
+                foreach (var s_Command in s_Port.Steps(Output, Store))
+                {
+                    var s_Line = CommandUtils.Format(s_Command);
+                    p_Writer.WriteLine($"> {s_Line}");
+                    if (List)
+                        continue;
+
+                    s_Watch.Restart();
+                    var s_Done = s_Command.Execute(ref s_Context, p_Writer);
+                    p_Writer.WriteLine($"  took {s_Watch.Elapsed.TotalSeconds:0.0} s");
+                    if (!s_Done)
+                    {
+                        p_Writer.WriteLine($"port_level stopped: this command failed, see above: {s_Line}");
+                        return false;
+                    }
+
+                    // What a long step leaves behind is given back before the next one, which may need as much.
+                    if (s_Watch.Elapsed.TotalSeconds > 5)
+                        GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, true, true);
+                }
+            }
+            finally
+            {
+                // A step that fails leaves its superbundle open, and with it the store.
+                for (var s_Open = s_Context; s_Open != null; s_Open = s_Open.Parent)
+                    (s_Open as SbBuildingContext)?.Store?.Dispose();
+            }
+
+            s_Level?.Write(s_Superbundle);
             return true;
         }
+
+        private static string? NullIfEmpty(string? p_Text) => string.IsNullOrWhiteSpace(p_Text) ? null : p_Text;
     }
 }

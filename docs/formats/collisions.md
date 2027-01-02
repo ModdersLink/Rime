@@ -119,6 +119,24 @@ Changing the motion field on a static owner cannot make it dynamic. Choose a dyn
 
 For nonfixed bodies, supply the geometry and body properties. The engine calculates volume mass properties, takes the diagonal inertia terms and multiplies each by its corresponding inertia modifier. Let the engine calculate inertia and centre of mass.
 
+### Build a loose model
+
+`build_asset` writes a model that players and explosions can push when the document has `loose`. Its resource is the one of a fixed model with a part for each part of the asset. The owner is a `BangerEntityData` in place of the static model, and the blueprint has `NeedNetworkId`, so the registry of the level needs the blueprint and its object.
+
+```json
+{"loose": {"mass": 12}, "parts": [{"id": "back", "health": 60, "broken": "broken-back", "effect": "fx/destruction/generic/props/default/fx_propdefault_01_m"}]}
+```
+
+- `loose.mass` is in kilograms and more than 0. The body is dynamic and otherwise has the settings of a fixed one, as in BF3's own loose objects.
+- A part with `health` can break. Health is in points of damage. What does damage follows from `madeOf`, as for a [breakable model](destruction.md#understand-what-the-current-writer-builds). A part without `health` stays whole.
+- `broken` is the id of the part that takes its place. It needs the same position, it cannot break, and only one part can have it. Without `broken` the part goes.
+- `effect` is the name of an effect of the level. It plays in the middle of the part. When the level does not have it, Rime builds the model without it and gives a warning.
+- The object goes when all of its parts are gone. It stays when a part cannot break or has a broken model.
+- A part without a collider gets a box around it. A triangle mesh, support connections and bones are refused.
+- The mesh format has room for 192 parts, broken models included.
+
+Each part that is not a broken model has a `PartComponentData` with `IsNetworkable`. Its first `HealthStateData` has the health and the part. The second one has health 0 and the part of the broken model, or 4294967295 for none, with the effect in `Objects`.
+
 ### Preserve existing parent joints
 
 A partition `RigidBodyConstraintData` entry alone cannot create a joint. `HavokEntityFactory::setupConstraints` binds actual constraint instances from the native physics container to the new body and a parent or the fixed world body. Rime's ordinary `HkClasses` registry lacks those instances. Keep a constrained resource unchanged until the required joint and instance classes have writers.

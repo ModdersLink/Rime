@@ -163,6 +163,25 @@ public class ConversionRulesTest
     }
 
     [Fact]
+    public void FadesTransparentSurfacesAlongTheCurve()
+    {
+        var s_Fog = new Warsaw.FogComponentData
+        {
+            InstanceId = new DataContainerId.Guid(s_Primary), TransparencyFadeStart = 100, TransparencyFadeEnd = 300, TransparencyFadeClamp = 0.85f,
+            TransparencyFadeCurve = new Warsaw.Vec4 { x = -2, y = 3 },
+        };
+
+        var s_Converted = Assert.IsType<Venice.FogComponentData>(Conversion().Convert(Partition(s_Fog)).PrimaryInstance);
+
+        for (var x = 0f; x <= 1; x += 0.05f)
+        {
+            var s_Last = MathF.Min(x, 0.85f);
+            var s_Line = (100 + 200 * x - s_Converted.TransparencyFadeStart) / (s_Converted.TransparencyFadeEnd - s_Converted.TransparencyFadeStart);
+            Assert.Equal((3 - 2 * s_Last) * s_Last * s_Last, MathF.Min(MathF.Max(s_Line, 0), s_Converted.TransparencyFadeClamp), 0.05f);
+        }
+    }
+
+    [Fact]
     public void GivesALightThatOnlyBouncesItsBounceAndAlmostNoDirectLight()
     {
         var s_Light = new Warsaw.PointLightEntityData
@@ -260,6 +279,49 @@ public class ConversionRulesTest
 
         Assert.Equal(10000002, s_Converted.Priority);
         Assert.Equal(s_Other, s_Converted.Blueprint.PartitionGuid);
+    }
+
+    /// <summary>BF4's environments let the ones below show through what they do not set, BF3's do not.</summary>
+    [Fact]
+    public void TakesWhatAnEnvironmentDoesNotSetFromTheOneBelow()
+    {
+        static Bf4 Environment(string p_Guid, params Warsaw.VisualEnvironmentComponentData[] p_Components)
+        {
+            var s_Guid = new GUID(Guid.Parse(p_Guid));
+            var s_Entity = new Warsaw.VisualEnvironmentEntityData { InstanceId = new DataContainerId.Guid(s_Primary) };
+            var s_Environment = new Bf4 { Name = "ve", PartitionGuid = s_Guid, PrimaryInstanceGuid = s_Primary };
+            s_Environment.InstanceMap.Add(s_Entity.InstanceId, s_Entity);
+            foreach (var s_Component in p_Components)
+            {
+                s_Component.InstanceId = new DataContainerId.Index(s_Environment.InstanceMap.Count);
+                s_Environment.InstanceMap.Add(s_Component.InstanceId, s_Component);
+                s_Entity.Components.Add(new(s_Guid, s_Component.InstanceId));
+            }
+
+            return s_Environment;
+        }
+
+        static Warsaw.VisualEnvironmentReferenceObjectData Placed(int p_Index, int p_Priority, Bf4 p_Environment)
+        {
+            var s_Reference = new Warsaw.VisualEnvironmentReferenceObjectData { InstanceId = new DataContainerId.Index(p_Index), Priority = p_Priority };
+            s_Reference.Blueprint.SetValue(new CtrRefBase(p_Environment.PartitionGuid, new DataContainerId.Guid(s_Primary)));
+            return s_Reference;
+        }
+
+        var s_Base = Environment("11111111-0000-0000-0000-000000000000",
+            new Warsaw.FogComponentData { Start = 25, End = 500, PropertyOverrides = ["Start", "End"] },
+            new Warsaw.TonemapComponentData { MaxExposure = 3, PropertyOverrides = ["MaxExposure"] });
+        var s_Dust = Environment("22222222-0000-0000-0000-000000000000",
+            new Warsaw.FogComponentData { Start = 1, End = 100, PropertyOverrides = ["End"] },
+            new Warsaw.TonemapComponentData { MaxExposure = 9 });
+        var s_World = Partition(Placed(1, 7000, s_Dust), Placed(2, 3000, s_Base));
+
+        var s_Replaced = Assert.Single(Conversion().Rules.ReplacedAcross!([s_World, s_Dust], [s_Base]));
+
+        Assert.Equal(s_Dust.PartitionGuid, s_Replaced.PartitionGuid);
+        var s_Fog = Assert.Single(s_Replaced.Instances.OfType<Warsaw.VisualEnvironmentComponentData>());
+        Assert.Equal((25f, 100f), (((Warsaw.FogComponentData)s_Fog).Start, ((Warsaw.FogComponentData)s_Fog).End));
+        Assert.Equal(s_Fog.InstanceId, Assert.Single(((Warsaw.VisualEnvironmentEntityData)s_Replaced.PrimaryInstance).Components).InstanceId);
     }
 
     /// <summary>An evaluator using a parameter of a global list in another partition, as BF4's do.</summary>

@@ -1,7 +1,9 @@
-﻿using System.IO;
+﻿using System;
+using System.IO;
 using System.Linq;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
+using RimeLib.Content.Building;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Utils;
@@ -26,6 +28,9 @@ namespace RimeLib.Cmd.Commands.Base
         [CommandArgument(Description = "The id of the mounted game the superbundle is built for, whose content converted content uses. " +
                                        "Needed only when several games of the engine are mounted.", Optional = true)]
         public int Target { get; set; }
+
+        [CommandArgument(Description = "The folder is a store: superbundles there share the data that the game does not have, in cas files with a catalog of their own.", Optional = true)]
+        public bool Store { get; set; }
 
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
         {
@@ -58,8 +63,24 @@ namespace RimeLib.Cmd.Commands.Base
                 return false;
             }
 
+            IContentStore? s_Store = null;
+            if (Store)
+            {
+                s_Store = EngineInterfaceRegistry.Create<IContentStore>(Engine);
+                try
+                {
+                    s_Store.Open(OutputPath!.FullName);
+                }
+                catch (Exception s_Exception)
+                {
+                    s_Store.Dispose();
+                    p_Writer.WriteLine($"The store cannot be opened: {s_Exception.Message}");
+                    return false;
+                }
+            }
+
             // Create a new sb building context and replace our current one with it.
-            p_Context = new SbBuildingContext(s_Base, Engine, OutputPath!.FullName, Name!, Cas, s_Target);
+            p_Context = new SbBuildingContext(s_Base, Engine, OutputPath!.FullName, Name!, Cas, s_Target, s_Store);
             return true;
         }
 

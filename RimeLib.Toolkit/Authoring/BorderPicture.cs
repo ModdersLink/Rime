@@ -9,7 +9,8 @@ namespace RimeLib.Toolkit.Authoring;
 /// <param name="Corners">The corners [x, z] of the area on the map.</param>
 /// <param name="Center">The middle [x, z] of the minimap.</param>
 /// <param name="Size">The sides of the minimap in meters.</param>
-public sealed record BorderRequest(Guid Id, string Name, double[][] Corners, double[] Center, double Size);
+/// <param name="Instance">The identifier of the asset in its partition. It derives from Id when absent.</param>
+public sealed record BorderRequest(Guid Id, string Name, double[][] Corners, double[] Center, double Size, Guid? Instance = null);
 
 /// <param name="Area">The asset for UICombatAreaEntityData.</param>
 public sealed record BorderData(AssetReference Area, IReadOnlyList<PartitionData> Partitions, ResourceData Resource, ChunkData Chunk);
@@ -25,11 +26,14 @@ public static class BorderPicture
 
     public static BorderData Create(IAssetPartitions p_Partitions, BorderRequest p_Request)
     {
+        if (p_Request is not { Corners.Length: > 2, Center.Length: 2, Size: > 0 })
+            throw new BuildException(BuildError.InvalidInput, "A border needs at least three corners. The minimap needs a middle and a size.", Field: "border");
+
         var s_Id = p_Request.Id.ToString();
         var s_Texture = p_Partitions.GreyTexture(AssetIds.For(s_Id, "texture"), p_Request.Name + "_texture", c_Size, c_Size,
             Draw(p_Request.Corners, p_Request.Center, p_Request.Size), p_IsOnDemand: true);
         var (s_Field, s_FieldReference) = p_Partitions.DistanceField(AssetIds.For(s_Id, "field"), p_Request.Name + "_field", s_Texture);
-        var (s_Area, s_AreaReference) = p_Partitions.CombatArea(p_Request.Id, p_Request.Name, s_FieldReference);
+        var (s_Area, s_AreaReference) = p_Partitions.CombatArea(p_Request.Id, p_Request.Instance, p_Request.Name, s_FieldReference);
 
         return new BorderData(s_AreaReference, [s_Texture.Partition, s_Field, s_Area], s_Texture.Resource, s_Texture.Chunk);
     }
@@ -38,15 +42,12 @@ public static class BorderPicture
     /// <returns>The partitions in the bundle.</returns>
     public static Guid[] Build(IEngineMounter p_Mounter, string p_Superbundle, BorderRequest p_Request, string p_Output)
     {
-        if (p_Request is not { Corners.Length: > 2, Center.Length: 2, Size: > 0 })
-            throw new BuildException(BuildError.InvalidInput, "A border needs three corners or more, and the middle and the size of the minimap.", Field: "border");
-
         var s_Picture = Create(EngineInterfaceRegistry.Create<IAssetPartitions>(p_Mounter.GetEngineType()), p_Request);
         var s_Bundle = BundleBuilder.Create(p_Superbundle);
         var s_Superbundle = SuperbundleBuilder.Create(p_Mounter.GetEngineType(), p_Superbundle);
         Add(s_Bundle, s_Superbundle, s_Picture);
 
-        SuperbundleOutput.Write(s_Superbundle.WithBundle(s_Bundle.Build()), p_Output, p_Superbundle);
+        SuperbundleOutput.Write(s_Superbundle.WithBundle(s_Bundle.Build()), p_Output, p_Superbundle, p_Mounter);
         return [..s_Picture.Partitions.Select(p_P => p_P.Partition)];
     }
 

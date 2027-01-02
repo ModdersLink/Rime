@@ -10,7 +10,19 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Bundles
 {
     public class CasBundle : DbObjectSerializable
     {
-        public class Resource : DbObjectSerializable
+        public interface IEntry
+        {
+            Sha1 Hash { get; }
+
+            byte[]? InlineData { get; set; }
+
+            /// <summary>The place in <see cref="Sources"/> of the superbundle or bundle that has the data. Only VU reads it.</summary>
+            int? From { get; set; }
+
+            bool IsCompressed { get; }
+        }
+
+        public class Resource : DbObjectSerializable, IEntry
         {
             [DbObjectField("name")]
             public string Name { get; set => field = Shared.Name(value); } = "";
@@ -32,6 +44,18 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Bundles
             
             [DbObjectField("idata")]
             public byte[]? InlineData { get; set; } = null;
+
+            [DbObjectField("from")]
+            public int? From { get; set; }
+
+            /// <summary>
+            /// The compressed <see cref="RimeLib.Content.Building.DataPieces"/> of <see cref="CasBundle.Bases"/> that make up
+            /// the data. Hash and size are then those of the data without compression. Only VU reads it.
+            /// </summary>
+            [DbObjectField("pieces")]
+            public byte[]? Pieces { get; set; }
+
+            public bool IsCompressed => OriginalSize != Size;
         }
 
         public class Dbx : DbObjectSerializable
@@ -52,7 +76,7 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Bundles
             public byte[]? InlineData { get; set; } = null;
         }
 
-        public class Ebx : DbObjectSerializable
+        public class Ebx : DbObjectSerializable, IEntry
         {
             [DbObjectField("name")]
             public string Name { get; set => field = Shared.Name(value); } = "";
@@ -68,9 +92,18 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Bundles
             
             [DbObjectField("idata")]
             public byte[]? InlineData { get; set; } = null;
+
+            [DbObjectField("from")]
+            public int? From { get; set; }
+
+            /// <summary>Whether the data is compressed, as in a store. VU reads such a partition, the unmodified game does not.</summary>
+            [DbObjectField("packed")]
+            public bool? Packed { get; set; }
+
+            public bool IsCompressed => OriginalSize != Size;
         }
 
-        public class Chunk : DbObjectSerializable
+        public class Chunk : DbObjectSerializable, IEntry
         {
             [DbObjectField("id")]
             public GUID Id { get; set; } = GUID.Empty;
@@ -92,6 +125,23 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Bundles
 
             [DbObjectField("idata")]
             public byte[]? InlineData { get; set; } = null;
+
+            [DbObjectField("from")]
+            public int? From { get; set; }
+
+            public bool IsCompressed => Id.HasCompressionFlag();
+        }
+
+        /// <summary>Where the game has data that is not in its catalog.</summary>
+        public class Source : DbObjectSerializable
+        {
+            /// <summary>The name without <c>Win32/</c>.</summary>
+            [DbObjectField("superbundle")]
+            public string Superbundle { get; set; } = "";
+
+            /// <summary>The name without <c>Win32/</c>, or null for the chunks that the toc of the superbundle lists.</summary>
+            [DbObjectField("bundle")]
+            public string? Bundle { get; set; }
         }
 
         [DbObjectField("path")]
@@ -114,6 +164,13 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Bundles
 
         [DbObjectField("chunkMeta")]
         public ChunkEntry.ChunkMetaEntry[]? ChunkMeta { get; set; } = null;
+
+        [DbObjectField("sources")]
+        public Source[]? Sources { get; set; } = null;
+
+        /// <summary>The resources of the game that the entries with <see cref="Resource.Pieces"/> take parts of.</summary>
+        [DbObjectField("bases")]
+        public Resource[]? Bases { get; set; } = null;
 
         [DbObjectField("alignMembers", DefaultValue = true)]
         public bool AlignMembers { get; set; } = true;

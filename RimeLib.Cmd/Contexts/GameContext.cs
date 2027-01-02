@@ -54,6 +54,7 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<MountStandaloneSbCommand>();
             RegisterCommand<ListMountedSbCommand>();
             RegisterCommand<VerifySuperbundleCommand>();
+            RegisterCommand<ServerFilesCommand>();
             RegisterCommand<ListBundlesCommand>();
             RegisterCommand<MountBundleCommand>();
             RegisterCommand<MountAllBundlesCommand>();
@@ -127,7 +128,8 @@ namespace RimeLib.Cmd.Contexts
             RegisterCommand<ExportSeatPosesCommand>();
             RegisterCommand<InspectAssetCommand>();
             RegisterCommand<CatalogAssetsCommand>();
-            RegisterCommand<InspectSoundCommand>();
+            RegisterCommand<ReadPartitionsCommand>();
+            RegisterCommand<InspectRecordingsCommand>();
             RegisterCommand<BuildSoundCommand>();
 
             var s_EngineType = m_Mounter.GetEngineType();

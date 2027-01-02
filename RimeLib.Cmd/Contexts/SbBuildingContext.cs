@@ -148,6 +148,9 @@ namespace RimeLib.Cmd.Contexts
         /// </summary>
         internal Dictionary<string, RimeLib.Serialization.DatabasePartitionBase> ConvertedPartitions { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+        /// <summary>What <see cref="ConvertedPartitions"/> were converted from.</summary>
+        internal List<RimeLib.Serialization.DatabasePartitionBase> ConvertedSources { get; } = new();
+
         /// <summary>
         /// The bundle whose converted partitions the others share: the first to convert, the level's,
         /// which the game loads before its sub-worlds. Sub-world bundles load beside each other and do
@@ -259,10 +262,52 @@ namespace RimeLib.Cmd.Contexts
 
         protected SuperbundleBuilder m_Builder;
 
+        /// <summary>Where the data goes that the game does not have, if not into the superbundle.</summary>
+        internal IContentStore? Store { get; }
+
+        /// <summary>A whole chunk with these bytes.</summary>
+        internal IChunkObject MakeChunk(GUID p_Id, byte[] p_Data, DbObject? p_Meta, int? p_AssetNameHash)
+        {
+            if (Store == null)
+                return new MemoryChunk(p_Data, p_Meta, p_AssetNameHash);
+
+            var s_Compress = p_Id.HasCompressionFlag();
+            return new StoredChunk(Store, Store.Add(new MemoryStream(p_Data), s_Compress), s_Compress, p_Meta, p_AssetNameHash);
+        }
+
+        /// <summary>A whole chunk with the bytes of one of another game. A store that has it already is not given it again.</summary>
+        internal IChunkObject MakeChunk(GUID p_Id, IChunkVariant p_Source, DbObject? p_Meta, int? p_AssetNameHash)
+        {
+            if (Store == null)
+            {
+                using var s_Reader = p_Source.GetReader();
+                return new MemoryChunk(new SpooledBytes(s_Reader, s_Reader.Length), p_Meta, p_AssetNameHash);
+            }
+
+            if (p_Source.GetCompressedHash() is not { } s_Hash)
+                return MakeChunk(p_Id, p_Source.ReadAll(), p_Meta, p_AssetNameHash);
+
+            var s_Compress = p_Id.HasCompressionFlag();
+            var s_Inputs = Sha1.FromData(RimeLib.Shader.KeptResults.Inputs(p_Writer =>
+            {
+                p_Writer.Write("chunk");
+                p_Writer.Write(StoredLevel.c_ConverterVersion);
+                p_Writer.Write(s_Hash.Hash);
+                p_Writer.Write(s_Compress);
+            }));
+            var s_Data = Store.Convert(s_Inputs, () =>
+            {
+                using var s_Reader = p_Source.GetReader();
+                return Store.Add(s_Reader, s_Compress);
+            });
+            return new StoredChunk(Store, s_Data, s_Compress, p_Meta, p_AssetNameHash);
+        }
+
         /// <param name="p_Target">The mounted game of the engine the superbundle is built for, when there is one.</param>
         public SbBuildingContext(BaseContext p_Parent, EngineType p_EngineType, string p_OutPath, string p_SbName, bool p_Cas,
-            (int Id, IEngineMounter Game)? p_Target)
+            (int Id, IEngineMounter Game)? p_Target, IContentStore? p_Store = null)
         {
+            Store = p_Store;
             Parent = p_Parent;
             EngineType = p_EngineType;
             Target = p_Target;
@@ -271,7 +316,7 @@ namespace RimeLib.Cmd.Contexts
             m_OutPath = p_OutPath;
             m_SbName = p_SbName;
 
-            m_Builder = SuperbundleBuilder.Create(p_EngineType, p_SbName, p_Cas);
+            m_Builder = SuperbundleBuilder.Create(p_EngineType, p_SbName, p_Cas || p_Store != null);
 
             RegisterCommand<AddChunkCommand>();
             RegisterCommand<AddExistingChunkCommand>();
@@ -374,7 +419,7 @@ namespace RimeLib.Cmd.Contexts
         /// For a cas superbundle: embed every payload instead of ref'ing catalogued ones. The output
         /// is as large as a noncas build, so it is a diagnostic, not a shipping mode: it separates
         /// "the cas manifest format is wrong" from "the sha1 refs do not resolve" when a cas build
-        /// will not load.
+        /// will not load. The output has pixel programs of the game.
         /// </param>
         internal void Build(TextWriter p_Writer, bool p_NoCasRefs = false)
         {
@@ -382,10 +427,9 @@ namespace RimeLib.Cmd.Contexts
             {
                 p_Writer.WriteLine("Embedding every payload, emitting no refs.");
             }
-            // A cas build gets a catalog membership probe, so a noncas source can ship as a bare sha1 ref whenever
-            // the player's own catalog already holds the identical stored frame.
-            var s_Catalog = p_NoCasRefs ? null : Target?.Game;
-            foreach (var s_Warning in RimeLib.Toolkit.Building.SuperbundleOutput.Write(m_Builder, m_OutPath, m_SbName, s_Catalog))
+            // A cas build refers to the data of the game.
+            var s_Game = Cas() && !p_NoCasRefs ? Target?.Game : null;
+            foreach (var s_Warning in RimeLib.Toolkit.Building.SuperbundleOutput.Write(m_Builder, m_OutPath, m_SbName, s_Game, Store))
                 p_Writer.WriteLine($"Warning: {s_Warning}");
         }
 
@@ -393,5 +437,8 @@ namespace RimeLib.Cmd.Contexts
         {
             return m_Builder.Cas();
         }
+
+        /// <summary>Whether data of the game can stay in the game.</summary>
+        internal bool RefersToGame => Cas() && Target?.Game is ICatalogProbe;
     }
 }

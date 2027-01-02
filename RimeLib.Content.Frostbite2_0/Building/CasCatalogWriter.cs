@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using RimeLib.Content.Frostbite2_0.Frostbite.Cas;
 using RimeLib.Frostbite.Core;
 using RimeLib.Frostbite.Fs;
@@ -21,6 +22,7 @@ namespace RimeLib.Content.Frostbite2_0.Building
     {
         // Frostbite caps a single cas file at 1 GiB.
         private const long c_MaxCasSize = 1073741824;
+        internal const int c_EntryHeaderSize = 32;
 
         private readonly uint m_StartIndex;
         private readonly List<MemoryStream> m_CasStreams = new();
@@ -47,7 +49,9 @@ namespace RimeLib.Content.Frostbite2_0.Building
             if (m_Entries.ContainsKey(s_Hash))
                 return s_Hash;
 
-            var s_Stream = FindStreamWithSpace(p_Data.Length, out var s_Index);
+            var s_Stream = FindStreamWithSpace(c_EntryHeaderSize + p_Data.LongLength, out var s_Index);
+
+            WriteEntryHeader(s_Stream, s_Hash, p_Data.Length);
 
             m_Entries[s_Hash] = new CatalogEntry(m_Catalog)
             {
@@ -78,27 +82,42 @@ namespace RimeLib.Content.Frostbite2_0.Building
                 m_CasStreams[s_I].WriteTo(s_File);
             }
 
-            // The catalogue body is the magic twice, then the entries.
-            byte[] s_Body;
-            using (var s_BodyStream = new MemoryStream())
-            {
-                using var s_BodyWriter = new RimeWriter(s_BodyStream, Endianness.LittleEndian, false);
-                s_BodyWriter.Write(Catalog.c_Nyan);
-                s_BodyWriter.Write(Catalog.c_Nyan);
-
-                foreach (var s_Entry in m_Entries.Values)
-                    s_Entry.Serialize(s_BodyWriter);
-
-                s_BodyWriter.Flush();
-                s_Body = s_BodyStream.ToArray();
-            }
-
-            // The obfuscation header has the XOR disabled, so the body is stored as it is.
             var s_CatalogPath = Path.Combine(p_Directory, p_CatalogName);
             SharedFileStream.Release(s_CatalogPath);
             using var s_CatFile = new FileStream(s_CatalogPath, FileMode.Create, FileAccess.Write);
-            using var s_CatWriter = new RimeWriter(s_CatFile, Endianness.LittleEndian, false);
-            FileObfuscation.Serialize(s_CatWriter, s_Body);
+            WriteCatalog(s_CatFile, m_Entries.Values.Select(p_Entry => (p_Entry.Hash, p_Entry.FileNumber, p_Entry.FileOffset, p_Entry.FileSize)));
+        }
+
+        /// <summary>
+        /// Writes what is before the data of an entry in a cas file. The game takes an entry at offset zero for data in memory.
+        /// With this header, which its own files have too, no entry starts there.
+        /// </summary>
+        internal static void WriteEntryHeader(Stream p_Stream, Sha1 p_Hash, int p_Size)
+        {
+            using var s_Header = new RimeWriter(p_Stream, Endianness.LittleEndian, false);
+            s_Header.Write(0xF00FCEFAu);
+            p_Hash.Serialize(s_Header);
+            s_Header.Write((uint)p_Size);
+            s_Header.Write(0u);
+        }
+
+        internal static void WriteCatalog(Stream p_Stream, IEnumerable<(Sha1 Hash, uint File, uint Offset, uint Size)> p_Entries)
+        {
+            // The catalogue body is the magic twice, then the entries.
+            using var s_Body = new MemoryStream();
+            using var s_BodyWriter = new RimeWriter(s_Body, Endianness.LittleEndian, false);
+            s_BodyWriter.Write(Catalog.c_Nyan);
+            s_BodyWriter.Write(Catalog.c_Nyan);
+
+            var s_Catalog = new Catalog();
+            foreach (var (s_Hash, s_File, s_Offset, s_Size) in p_Entries)
+                new CatalogEntry(s_Catalog) { Hash = s_Hash, FileNumber = s_File, FileOffset = s_Offset, FileSize = s_Size }.Serialize(s_BodyWriter);
+
+            s_BodyWriter.Flush();
+
+            // The obfuscation header has the XOR disabled, so the body is stored as it is.
+            using var s_Writer = new RimeWriter(p_Stream, Endianness.LittleEndian, false);
+            FileObfuscation.Serialize(s_Writer, s_Body.ToArray());
         }
 
         private MemoryStream FindStreamWithSpace(long p_Length, out uint p_Index)

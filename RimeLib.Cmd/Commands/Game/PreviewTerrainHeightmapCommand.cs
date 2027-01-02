@@ -16,7 +16,7 @@ namespace RimeLib.Cmd.Commands.Game
     /// for the heightmap stroke that imports it.
     /// </summary>
     [CommandDescription("Compares a .r16 heightmap (with its .json, or the size of the terrain's export) with a level's terrain and its strokes, " +
-                        "and stores it as <sha256>.r16 and .json in the terrain folder. Request: {level | streamingTree, folder, file, edits?: {strokes}}. " +
+                        "and stores it as <sha256>.r16 and .json in the terrain folder. Request: {level | streamingTree, folder, file, store?, metadata?, edits?: {strokes}}. " +
                         "Report: <output-dir>/inspection.json.")]
     public class PreviewTerrainHeightmapCommand : TerrainCommand
     {
@@ -35,7 +35,7 @@ namespace RimeLib.Cmd.Commands.Game
             TerrainHeightmap s_Map;
             try
             {
-                s_Map = TerrainHeightmap.Read(TerrainPath(p_Request, p_Request.File), s_Terrain);
+                s_Map = ReadHeightmap(p_Request, s_Terrain);
             }
             catch (InvalidDataException s_Error)
             {

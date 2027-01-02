@@ -7,9 +7,17 @@ using RimeLib.IO.Conversion;
 
 namespace RimeLib.Content.Frostbite2013_2.IO;
 
+/// <summary>
+/// Where each part of a patched bundle's entries comes from. Finding it out walks the whole bundle, so what reads the
+/// entries one by one shares it.
+/// </summary>
+/// <param name="Offset">Where the entries start in the patched bundle.</param>
+/// <param name="PatchOffset">Where their patch starts in the bundle's patch.</param>
+internal sealed record PatchedEntryLayout(List<RimePatchEntryReader.PatchOp<PatchEntryOperation>> Operations, long Length, long Offset, long PatchOffset, long PatchSize);
+
 public class RimePatchEntryReader : RimeReader
 {
-    private class PatchOp<T>
+    internal class PatchOp<T>
     {
 
         public T Patch { get; set; }
@@ -46,7 +54,7 @@ public class RimePatchEntryReader : RimeReader
     
     private readonly bool m_InternalDispose;
 
-    private List<PatchOp<PatchEntryOperation>> m_EntryPatches = new();
+    private readonly List<PatchOp<PatchEntryOperation>> m_EntryPatches = new();
     private uint m_CurrentPatchIndex = 0;
 
     // The operation read last and its output: small reads come one after another from the same one.
@@ -79,6 +87,22 @@ public class RimePatchEntryReader : RimeReader
         ReadEntries();
     }
 
+    /// <summary>Opens the entries of a bundle and its patch, both at their start, by what an earlier reader found out about them.</summary>
+    internal RimePatchEntryReader(RimeReader p_BaseReader, RimeReader p_PatchReader, PatchedEntryLayout p_Layout)
+        : base(new MemoryStream(), p_BaseReader.Endianness)
+    {
+        m_InternalDispose = true;
+
+        p_PatchReader.Seek(p_Layout.PatchOffset, SeekOrigin.Begin);
+        BaseReader = p_BaseReader;
+        PatchReader = new LimitedRimeReader(p_PatchReader, p_Layout.PatchSize);
+
+        m_EntryPatches = p_Layout.Operations;
+        m_Length = p_Layout.Length;
+    }
+
+    internal List<PatchOp<PatchEntryOperation>> Operations => m_EntryPatches;
+
     public override void Dispose()
     {
         base.Dispose();
@@ -86,6 +110,8 @@ public class RimePatchEntryReader : RimeReader
         if (!m_InternalDispose) 
             return;
 
+        BaseReader.Dispose();
+        PatchReader.Dispose();
     }
 
     private void ReadEntries()
@@ -342,25 +368,28 @@ public class RimePatchEntryReader : RimeReader
                 return Position;
             }
             
+            // The patches cover the output in order and without gaps, so the one holding the offset is the last that starts
+            // at or before it.
             var s_ResultIndex = -1;
-            for (var s_Index = 0; s_Index < m_EntryPatches.Count; s_Index++)
+            var s_Low = 0;
+            var s_High = m_EntryPatches.Count - 1;
+
+            while (s_Low <= s_High)
             {
-                var s_Patch = m_EntryPatches[s_Index];
+                var s_Middle = s_Low + (s_High - s_Low) / 2;
 
-                // if its under, then skip.
-                // under should never happen, maybe add an exception?
-                if (p_Offset < s_Patch.FileOffset)
-                    break;
-
-                if (p_Offset >= (s_Patch.FileOffset + s_Patch.DataLength))
-                    continue;
-
-                // found data. breaking
-                s_ResultIndex = s_Index;
-                break;
+                if (m_EntryPatches[s_Middle].FileOffset <= p_Offset)
+                {
+                    s_ResultIndex = s_Middle;
+                    s_Low = s_Middle + 1;
+                }
+                else
+                {
+                    s_High = s_Middle - 1;
+                }
             }
 
-            if (s_ResultIndex == -1)
+            if (s_ResultIndex == -1 || p_Offset >= m_EntryPatches[s_ResultIndex].FileOffset + m_EntryPatches[s_ResultIndex].DataLength)
                 throw new Exception("Could not find patch that includes this offset...");
 
             m_CurrentPatchIndex = (uint)s_ResultIndex;

@@ -1,6 +1,6 @@
 # Surface shaders and materials
 
-Rime builds Windows Battlefield 3 mesh surfaces from a template in the target level, except [reticles](#build-a-reticle). The Direct3D renderer can use the result without MapEditor. A graph changes the color pixel programs. Rime regenerates every pixel program it ships.
+Rime builds Windows Battlefield 3 mesh surfaces from a template in the target level, except [reticles](#build-a-reticle). The Direct3D renderer can use the result without MapEditor. A graph changes the color pixel programs. Rime regenerates every pixel program that it ships. An unchanged program of the game stays in the files of the game when the superbundle [refers to it](Frostbite2_0/bundles.md#resources-that-are-put-together-from-pieces).
 
 For a new asset, start with [supported inputs](#what-the-authoring-tools-implement), then [build and inspect the surface](#build-and-inspect-a-surface). For an installed asset, first check [what the editor can recover](#what-the-editor-can-recover). Global screen, compute and post-process programs in `systems/shaderprogramdb` use a different loader and binding model. Exclude them from the mesh material picker.
 
@@ -93,7 +93,7 @@ A scope of the game has its reticle in the mesh that it shows while the soldier 
 1. `MaterialExpressionLowering` in `RimeLib.Shader/Authoring` converts the expression to program nodes. For a Custom node, `HlslCompiler` (vkd3d-shader 2.2) compiles the code in process. Rime recovers the result as nodes.
 2. Rime appends `Color` to the constant buffer that holds the stage’s other parameters. It replaces the diffuse sample’s color channels with the expression multiplied by `Color`.
 3. The other material textures supply fixed values. The normal map supplies a flat normal, the specular map contributes nothing and the remaining textures supply white.
-4. `GraphRegeneration` compiles the changed graph to bytecode. `PixelRegeneration` regenerates the database’s remaining pixel programs.
+4. `GraphRegeneration` compiles the changed graph to bytecode. `PixelRegeneration` regenerates the remaining pixel programs of the database when the superbundle does not refer to the game.
 
 `ShaderDatabaseMerger` copies the new surfaces and referenced pools into a new database. The codec rereads the result and checks the surfaces and every solution’s state hash. The [material writer](materials.md#current-authoring-writer) supplies the bindings. The managed `ImageImport` in `RimeLib.Texture/Images` decodes embedded Portable Network Graphics (PNG) images.
 

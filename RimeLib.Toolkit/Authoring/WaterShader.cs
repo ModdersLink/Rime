@@ -46,19 +46,19 @@ static class WaterShader
         if (p_Request.Clarity is { } s_Clarity)
         {
             var s_Depth = DepthOfWater(s_Program) ?? throw new BuildException(BuildError.InvalidInput,
-                $"The water of {p_Request.Surface} doesn't get clearer where it is shallow, so it can't have a clarity.", Field: "waterLook.clarity");
+                $"You can't change the clarity of {p_Request.Surface}.", Field: "waterLook.clarity");
             s_Program = Replace(s_Program, [s_Depth], "depth", [Node("depth", "mul", ["x"], [s_Depth], [Literal(1 / s_Clarity)])]);
         }
 
         if (p_Request.Color is { } s_Color)
         {
             s_Program = Colored(s_Program, s_Color) ?? throw new BuildException(BuildError.ShaderGeneration,
-                $"The shader of {p_Request.Surface} doesn't keep the reflection apart, so it can't have a color.");
+                $"You can't change the color of {p_Request.Surface}.");
         }
 
         var s_Result = GraphRegeneration.Regenerate(s_Program.Interface, s_Program.Graph, c_Seeds);
         if (!s_Result.Succeeded)
-            throw new BuildException(BuildError.ShaderGeneration, $"The changed shader of {p_Request.Surface} does not compile: {s_Result.Problem}.");
+            throw new BuildException(BuildError.ShaderGeneration, $"The shader of {p_Request.Surface} doesn't compile: {s_Result.Problem}.");
 
         return s_Result.Bytecode!;
     }

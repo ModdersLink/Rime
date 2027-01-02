@@ -20,10 +20,15 @@ namespace RimeLib.Shader
         /// A database holding the given shaders, taken from the sources in order: each shader comes
         /// from the first source that has it, and with <paramref name="p_AllSolutions"/> also gets
         /// the solutions only later sources have. Returns the shaders no source has in <paramref name="p_Missing"/>.
-        /// Every pixel program is regenerated from its recovered graph; throws BuildException when one does not regenerate.
         /// </summary>
         byte[] Build(IEnumerable<IReadableObject> p_Sources, IReadOnlyCollection<string> p_Shaders, bool p_AllSolutions,
             TextWriter p_Log, out List<string> p_Missing);
+
+        /// <summary>
+        /// The database with every pixel program regenerated from its recovered graph, for a file that cannot refer to the
+        /// programs of the game. Throws BuildException when one does not regenerate.
+        /// </summary>
+        byte[] ReplacePrograms(IReadableObject p_Data);
 
         /// <summary>
         /// Compares two databases by content, whatever the record order: which shaders each has, and

@@ -239,8 +239,14 @@ public class ShaderDatabaseBuilder : IShaderDatabaseBuilder
 
         var s_Result = s_Merger.Result(CreateContainer());
         p_Log.WriteLine(string.Join("\n", s_Result.Databases.Values.Select(p_D => $"render path {p_D.RenderPath}: {p_D.ShaderInfos.Count} shaders, {p_D.Solutions.Count} solutions.")));
-        PixelRegeneration.Run(s_Result);
         return Write(s_Result);
+    }
+
+    public byte[] ReplacePrograms(IReadableObject p_Data)
+    {
+        var s_Container = Read(p_Data);
+        PixelRegeneration.Run(s_Container);
+        return Write(s_Container);
     }
 
     public void Compare(IReadableObject p_Built, IReadableObject p_Reference, IReadOnlyDictionary<uint, string> p_Names, TextWriter p_Writer)

@@ -153,9 +153,10 @@ public sealed record CollisionSummary(float[][] PartBounds, CollisionLeafSummary
 /// <summary>
 /// The physics resource of an asset. PartMap gives the physics part of each asset part, RootCount the rigid bodies the
 /// blueprint needs in root order. Ordinary collision reads back as Readback, a connected breakable model as Breakable.
+/// Mass is the one of a loose model in kilograms.
 /// </summary>
 public sealed record PhysicsSummary(string Name, string ResourceType, int PartCount, int RootCount, Dictionary<string, int> PartMap,
-    CollisionSummary? Readback, BreakableSummary? Breakable = null);
+    CollisionSummary? Readback, BreakableSummary? Breakable = null, float? Mass = null);
 
 /// <summary>A child of a breakable model's main compound as read back: the part it stands for (its user data), its support flag and its own leaves.</summary>
 public sealed record BreakableChildSummary(uint UserData, bool Fixed, CollisionLeafSummary[] Leaves);

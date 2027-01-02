@@ -56,11 +56,8 @@ public interface IAssetPartitions : IEngineInterface
     /// <summary>The target bundles the mounter has not mounted.</summary>
     IReadOnlyList<string> MissingBundles(IEngineMounter p_Mounter, AssetTarget p_Target);
 
-    /// <summary>The level of detail group of an ordinary prop: the "lodGroup" override, else the engine's named choice.</summary>
-    OwnLodGroup LodGroup(IEngineMounter p_Mounter, AssetTarget p_Target);
-
-    /// <summary>The level of detail group of a weapon in a soldier's hands: the "lodGroup" override, else the engine's named choice.</summary>
-    OwnLodGroup WeaponLodGroup(IEngineMounter p_Mounter, AssetTarget p_Target);
+    /// <summary>The level of detail group in a partition of the game.</summary>
+    OwnLodGroup LodGroup(IEngineMounter p_Mounter, AssetTarget p_Target, string? p_Name);
 
     /// <summary>The skeleton that moves every weapon in a soldier's hands.</summary>
     WeaponSkeleton WeaponSkeleton(IEngineMounter p_Mounter);
@@ -73,6 +70,9 @@ public interface IAssetPartitions : IEngineInterface
 
     /// <summary>The surface shader asset an override names for a slot.</summary>
     ReportDependency Surface(IEngineMounter p_Mounter, AssetTarget p_Target, string p_Slot, string p_Name);
+
+    /// <summary>The effect with a name of the game.</summary>
+    ReportDependency Effect(IEngineMounter p_Mounter, AssetTarget p_Target, string p_Name);
 
     /// <summary>
     /// The color texture of private surface slots from a PNG, read back from its native header and chunk. It is compressed
@@ -95,7 +95,8 @@ public interface IAssetPartitions : IEngineInterface
     (PartitionData Partition, AssetReference Reference) DistanceField(Guid p_Id, string p_Name, TextureData p_Texture);
 
     /// <summary>The asset that shows a combat area on the minimap. Its partition has the identifier.</summary>
-    (PartitionData Partition, AssetReference Reference) CombatArea(Guid p_Id, string p_Name, AssetReference p_DistanceField);
+    /// <param name="p_Instance">The identifier of the asset itself. It derives from the partition's when absent.</param>
+    (PartitionData Partition, AssetReference Reference) CombatArea(Guid p_Id, Guid? p_Instance, string p_Name, AssetReference p_DistanceField);
 
     /// <summary>
     /// Compresses the raw color textures of a bundle and keeps one copy of equal ones, which every material of the bundle
@@ -119,9 +120,6 @@ public interface IAssetPartitions : IEngineInterface
     /// <summary>The skeleton and animation set partitions of an animation build, and its bank resource.</summary>
     AnimationData Animation(AssetDocument p_Asset, AnimationBuild p_Build);
 
-    /// <summary>The physical material of a part as a physics resource stores it. Breaks is whether weapons can break the part.</summary>
-    uint PhysicalMaterial(MadeOf p_MadeOf, bool p_Breaks);
-
     /// <summary>
     /// The bone collision and ragdoll asset partitions of a rig physics build, with the ragdoll resource. The capsules
     /// reference the skeleton the animation step writes for the same asset.
@@ -130,10 +128,11 @@ public interface IAssetPartitions : IEngineInterface
 
     /// <summary>
     /// The mesh asset with its materials and the blueprint that places it, with its physics when it has any. With an
-    /// animation, the blueprint also holds the animation entity that drives the model's skeleton.
+    /// animation, the blueprint also holds the animation entity that drives the model's skeleton. p_Effects has the effects of
+    /// <see cref="AssetDocument.Breaks"/> that the level has, by their names.
     /// </summary>
     IReadOnlyList<PartitionData> Model(AssetDocument p_Asset, MeshSummary p_Mesh, PhysicsSummary? p_Physics, AnimationSummary? p_Animation,
-        IReadOnlyList<MaterialBinding> p_Materials, OwnLodGroup p_LodGroup);
+        IReadOnlyList<MaterialBinding> p_Materials, OwnLodGroup p_LodGroup, IReadOnlyDictionary<string, ReportDependency> p_Effects);
 
     /// <summary>
     /// The physics resource of a vehicle or a wreck, the LOD group of its mesh, and the bundles for
@@ -158,7 +157,7 @@ public interface IAssetPartitions : IEngineInterface
         KeptParts? p_Kept = null);
 
     /// <summary>The aiming model in a partition without its own reticle. Null when it shows none.</summary>
-    ScopeModel? ScopeWithoutReticle(IEngineMounter p_Mounter, AssetDocument p_Asset, Guid p_Scope);
+    ScopeModel? ScopeWithoutReticle(IEngineMounter p_Mounter, AssetDocument p_Asset, ScopeRequest p_Scope);
 
     /// <summary>The animation package asset that names a bank of a bundle, and the bank itself. Id names the partition.</summary>
     (PartitionData Partition, AssetReference Reference, ResourceData Bank) AnimationPackage(string p_Id, string p_Name, byte[] p_Bank);
@@ -170,7 +169,7 @@ public interface IAssetPartitions : IEngineInterface
     /// its resource, every import a partition of the bundle or a dependency, and every texture header and its chunk are
     /// in the bundle. Each resource was checked by its writer. Throws when anything differs.
     /// </summary>
-    void Verify(string p_Path, BundleBuilder p_Expected, PhysicsSummary? p_Physics, RigPhysicsSummary? p_Rig,
+    void Verify(IEngineMounter p_Mounter, string p_Path, BundleBuilder p_Expected, PhysicsSummary? p_Physics, RigPhysicsSummary? p_Rig,
         AnimationSummary? p_Animation, IReadOnlyList<TextureSummary> p_Textures, IReadOnlyList<ReportDependency> p_References);
 
     /// <summary>
@@ -178,5 +177,5 @@ public interface IAssetPartitions : IEngineInterface
     /// the written superbundle goes into p_Target. Its other bundles stay bundles of their own. Throws when an entry with the
     /// same name and other content is already there.
     /// </summary>
-    void CopyBundles(string p_Path, BundleBuilder p_Target, SuperbundleBuilder p_Superbundle);
+    void CopyBundles(IEngineMounter p_Mounter, string p_Path, BundleBuilder p_Target, SuperbundleBuilder p_Superbundle);
 }

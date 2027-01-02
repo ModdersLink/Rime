@@ -320,20 +320,20 @@ public sealed class TerrainHeightmap
     /// <summary>
     /// Reads a heightmap from its .json, or from a .r16 with its .json beside it. A .r16 without one takes its
     /// placement from <paramref name="p_Fallback"/> when its size matches that grid's; the samples are then in the
-    /// fallback's units.
+    /// fallback's units. <paramref name="p_Metadata"/> is the .json when it is not beside the samples.
     /// </summary>
-    public static TerrainHeightmap Read(string p_Path, TerrainHeightmap? p_Fallback = null)
+    public static TerrainHeightmap Read(string p_Path, TerrainHeightmap? p_Fallback = null, string? p_Metadata = null)
     {
-        var s_File = Open(p_Path, p_Fallback);
+        var s_File = Open(p_Path, p_Fallback, p_Metadata);
         var s_Map = s_File.Rows(0, s_File.Map.Height);
         s_Map.Terrain = s_File.Map.Terrain;
         return s_Map;
     }
 
     /// <summary><see cref="Read"/> without the samples.</summary>
-    public static TerrainHeightmapFile Open(string p_Path, TerrainHeightmap? p_Fallback = null)
+    public static TerrainHeightmapFile Open(string p_Path, TerrainHeightmap? p_Fallback = null, string? p_Metadata = null)
     {
-        var s_JsonPath = Path.ChangeExtension(p_Path, ".json");
+        var s_JsonPath = p_Metadata ?? Path.ChangeExtension(p_Path, ".json");
         TerrainHeightmap s_Map;
         string s_RawPath;
 
@@ -355,8 +355,10 @@ public sealed class TerrainHeightmap
                 HeightScale = s_Sidecar.HeightScale,
                 Terrain = s_Sidecar.Terrain,
             };
-            s_RawPath = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(s_JsonPath))!,
-                string.IsNullOrEmpty(s_Sidecar.Samples) ? Path.GetFileName(Path.ChangeExtension(s_JsonPath, ".r16")) : Path.GetFileName(s_Sidecar.Samples));
+            s_RawPath = p_Metadata != null
+                ? p_Path
+                : Path.Combine(Path.GetDirectoryName(Path.GetFullPath(s_JsonPath))!,
+                    string.IsNullOrEmpty(s_Sidecar.Samples) ? Path.GetFileName(Path.ChangeExtension(s_JsonPath, ".r16")) : Path.GetFileName(s_Sidecar.Samples));
         }
         else if (p_Fallback is not null)
         {

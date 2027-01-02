@@ -8,10 +8,12 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Tasks;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using RimeLib.Animation.Authoring;
 using RimeLib.Content.Frostbite;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
+using RimeLib.Frostbite.Core;
 using RimeLib.Serialization;
 using RimeLib.Shader;
 using RimeLib.Toolkit.Authoring;
@@ -21,12 +23,12 @@ namespace RimeLib.Cmd
     /// <summary>
     /// Every EBX partition the installed game ships, across all levels and expansions, whatever is mounted.
     /// The index lives in a cache folder and is rebuilt in the background when an installed superbundle
-    /// changes, re-reading only the changed superbundles and the partition contents it has not seen. Queries
-    /// answer at once from the last good index.
+    /// changes. A changed shared asset can affect every level, so the rebuild reads every superbundle again.
+    /// Queries answer at once from the last good index.
     /// </summary>
     internal sealed class AssetCatalog
     {
-        private const int c_Version = 3;
+        private const int c_Version = 5;
         private const string c_FileName = "catalog.json.gz";
         private const string c_GroundTextures = "Ground textures";
         private const string c_Vehicle = "VehicleBlueprint";
@@ -103,14 +105,33 @@ namespace RimeLib.Cmd
         }
 
         /// <summary>
-        /// A page of the last good index, starting a background rebuild first when there is none or the
-        /// installed superbundles of the mounter's game changed since it was built. An empty category lists only
-        /// the high-level categories. Matches whose file name holds every search word come first.
-        /// The facets count every match of the search, categories across all of them and types within the category.
-        /// With meshes, the query is only about the object variations that one superbundle has for all of them.
+        /// The names of the partitions with these identifiers. An identifier that the game does not have is not in the result.
+        /// Waits for the first index.
         /// </summary>
-        public CatalogPage Query(IEngineMounter p_Mounter, string p_Search, string p_Category, string p_Type, IReadOnlyList<Guid>? p_Meshes, int p_Offset,
-            int p_Limit)
+        public IReadOnlyDictionary<string, string> NamesOf(IEngineMounter p_Mounter, IReadOnlySet<string> p_Ids)
+        {
+            var (s_Snapshot, s_Rebuild, s_Error) = Current(p_Mounter);
+
+            if (s_Snapshot == null && s_Rebuild != null)
+            {
+                s_Rebuild.Wait();
+                (s_Snapshot, _, s_Error) = Current(p_Mounter);
+            }
+
+            if (s_Snapshot == null)
+                throw new BuildException(BuildError.Unsupported, s_Error ?? "The game has no index of its partitions.");
+
+            return s_Snapshot.Items
+                .Where(p_Item => p_Ids.Contains(p_Item.Id))
+                .DistinctBy(p_Item => p_Item.Id)
+                .ToDictionary(p_Item => p_Item.Id, p_Item => p_Item.Name, StringComparer.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// The last good index, the background rebuild that runs and the last error. Starts a rebuild when there is no index or the
+        /// installed superbundles of the mounter's game changed since it was built.
+        /// </summary>
+        private (Snapshot? Snapshot, Task? Rebuild, string? Error) Current(IEngineMounter p_Mounter)
         {
             bool s_CheckSources;
             lock (m_Lock)
@@ -125,10 +146,6 @@ namespace RimeLib.Cmd
                 s_SourcesKey = SourcesKey(p_Mounter.GetGamePath(), s_Sources);
             }
 
-            Snapshot? s_Snapshot;
-            bool s_Indexing;
-            string? s_Error;
-
             lock (m_Lock)
             {
                 if (s_CheckSources && m_Rebuild == null && m_Snapshot?.SourcesKey != s_SourcesKey && m_FailedSources != s_SourcesKey)
@@ -138,31 +155,52 @@ namespace RimeLib.Cmd
                     m_Rebuild = Task.Run(() => Rebuild(s_GamePath, s_Engine, s_Sources, s_SourcesKey));
                 }
 
-                s_Snapshot = m_Snapshot;
-                s_Indexing = m_Rebuild != null;
-                s_Error = m_Error;
+                return (m_Snapshot, m_Rebuild, m_Error);
             }
+        }
 
+        /// <summary>
+        /// A page of the last good index, starting a background rebuild first when there is none or the
+        /// installed superbundles of the mounter's game changed since it was built. An empty category lists only
+        /// the high-level categories. Matches whose file name holds every search word come first.
+        /// The facets count every match of the search, categories across all of them and types within the category.
+        /// With meshes, the query is only about the object variations that one superbundle has for all of them. With partitions,
+        /// it is only about those. With a map, it is only about the partitions of that level, its own before the shared ones.
+        /// </summary>
+        public CatalogPage Query(IEngineMounter p_Mounter, string p_Search, string p_Category, string p_Type, IReadOnlyList<Guid>? p_Meshes, int p_Offset,
+            int p_Limit, string p_Map, List<string>? p_Partitions)
+        {
+            var (s_Snapshot, s_Rebuild, s_Error) = Current(p_Mounter);
             QueryResult s_Result;
 
             if (p_Meshes != null)
                 s_Result = Match(s_Snapshot?.VariationsOf(p_Meshes) ?? [], p_Search, CategoryOf(c_Variation), p_Type);
-            else if (s_Snapshot?.LastQuery is { } s_Last && s_Last.Search == p_Search && s_Last.Category == p_Category && s_Last.Type == p_Type)
+            else if (p_Partitions != null)
+            {
+                var s_Ids = p_Partitions.ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var s_Items = s_Snapshot?.Items.Where(p_Item => s_Ids.Contains(p_Item.Id)).ToList() ?? [];
+                s_Result = Match(s_Items, p_Search, p_Category, p_Type);
+            }
+            else if (s_Snapshot?.LastQuery is { } s_Last && s_Last.Search == p_Search && s_Last.Category == p_Category && s_Last.Type == p_Type &&
+                     s_Last.Map == p_Map)
                 s_Result = s_Last;
             else
             {
-                s_Result = Match(s_Snapshot?.Items ?? [], p_Search, p_Category, p_Type);
+                s_Result = Match(s_Snapshot?.Items ?? [], p_Search, p_Category, p_Type, p_Map);
 
                 if (s_Snapshot != null)
                     s_Snapshot.LastQuery = s_Result;
             }
 
-            return new CatalogPage(s_Result.Matches.Count, s_Result.Matches.Skip(p_Offset).Take(p_Limit).ToList(), s_Indexing, s_Error,
+            return new CatalogPage(s_Result.Matches.Count, s_Result.Matches.Skip(p_Offset).Take(p_Limit).ToList(), s_Rebuild != null, s_Error,
                 s_Result.Categories, s_Result.Types, s_Snapshot?.CategoryTypes ?? CategoryTypes([]), IWeaponMotionBuilder.Version);
         }
 
-        private static QueryResult Match(List<CatalogItem> p_Items, string p_Search, string p_Category, string p_Type)
+        private static QueryResult Match(List<CatalogItem> p_Items, string p_Search, string p_Category, string p_Type, string p_Map = "")
         {
+            if (p_Map.Length > 0)
+                p_Items = p_Items.Where(p_Item => p_Item.Maps.Contains(p_Map) || p_Item.SharedMaps.Contains(p_Map)).ToList();
+
             var s_Terms = p_Search.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
             var s_Searched = s_Terms.Length == 0
                 ? p_Items
@@ -176,7 +214,10 @@ namespace RimeLib.Cmd
             if (s_Terms.Length > 0)
                 s_Matches = s_Matches.OrderBy(p_Item => s_Terms.All(p_Term => FileName(p_Item.Name).Contains(p_Term, StringComparison.OrdinalIgnoreCase)) ? 0 : 1);
 
-            return new QueryResult(p_Search, p_Category, p_Type, s_Matches.ToList(),
+            if (p_Map.Length > 0)
+                s_Matches = s_Matches.OrderBy(p_Item => p_Item.SharedMaps.Contains(p_Map));
+
+            return new QueryResult(p_Search, p_Category, p_Type, p_Map, s_Matches.ToList(),
                 Facets(s_Searched.Select(p_Item => p_Item.Category)), Facets(s_InCategory.Select(p_Item => p_Item.Type)));
         }
 
@@ -239,14 +280,15 @@ namespace RimeLib.Cmd
                 }
 
                 var s_Stored = Index(p_GamePath, p_Engine, p_Sources, m_Snapshot?.Stored, out var s_Failures);
-                Save(s_Stored);
-
                 var s_Snapshot = new Snapshot(s_Stored, p_SourcesKey);
                 lock (m_Lock)
                 {
                     m_Snapshot = s_Snapshot;
                     m_Error = s_Failures.Count == 0 ? null : string.Join(" ", s_Failures);
                 }
+
+                // Windows refuses to replace the file while another process reads it. This process can use its index even then.
+                Save(s_Stored);
             }
             catch (Exception s_Exception)
             {
@@ -264,8 +306,8 @@ namespace RimeLib.Cmd
         }
 
         /// <summary>
-        /// Lists the partitions of the changed superbundles through a mounter of its own, so the selected game keeps
-        /// what it has mounted, and reads the identity of each partition content not indexed before.
+        /// Lists the partitions of the superbundles through a mounter of its own, so the selected game keeps what it has
+        /// mounted, and reads the identity of each partition content. A superbundle that cannot be read keeps its last good entry.
         /// </summary>
         private static Stored Index(string p_GamePath, EngineType p_Engine, List<(string Name, string Fingerprint)> p_Sources, Stored? p_Previous,
             out List<string> p_Failures)
@@ -276,38 +318,26 @@ namespace RimeLib.Cmd
 
             var s_Stored = new Stored { Version = c_Version, Game = p_GamePath };
             var s_Unread = new Dictionary<string, IObjectVariant>(StringComparer.Ordinal);
-            var s_Known = p_Previous?.Game == p_GamePath ? p_Previous.Headers : new Dictionary<string, Header>();
             p_Failures = new List<string>();
 
-            IEngineMounter? s_Mounter = null;
+            var s_Mounter = EngineInterfaceRegistry.Create<IEngineMounter>(p_Engine);
+            s_Mounter.Mount(p_GamePath, false, p_Engine).Wait();
 
             foreach (var (s_Name, s_Fingerprint) in p_Sources)
             {
-                if (s_Previous.TryGetValue(s_Name, out var s_Unchanged) && s_Unchanged.Fingerprint == s_Fingerprint && s_Unchanged.IsComplete(s_Known))
-                {
-                    s_Stored.Superbundles.Add(s_Unchanged);
-                    continue;
-                }
-
-                if (s_Mounter == null)
-                {
-                    s_Mounter = EngineInterfaceRegistry.Create<IEngineMounter>(p_Engine);
-                    s_Mounter.Mount(p_GamePath, false, p_Engine).Wait();
-                }
-
                 try
                 {
                     s_Mounter.MountSuperbundle(s_Name, false).Wait();
                     s_Stored.Superbundles.Add(new StoredSuperbundle
                     {
-                        Name = s_Name, Fingerprint = s_Fingerprint, Partitions = ListPartitions(s_Mounter, s_Name, s_Known, s_Unread),
+                        Name = s_Name, Fingerprint = s_Fingerprint, Partitions = ListPartitions(s_Mounter, s_Name, s_Unread),
                         GroundTextures = ListGroundTextures(s_Mounter, s_Name, p_Failures), Variations = ListVariations(s_Mounter, s_Name, p_Failures)
                     });
                 }
                 catch (Exception s_Exception)
                 {
                     // The last good entry keeps its old fingerprint, so a later process retries this superbundle.
-                    if (s_Unchanged != null)
+                    if (s_Previous.TryGetValue(s_Name, out var s_Unchanged))
                         s_Stored.Superbundles.Add(s_Unchanged);
 
                     p_Failures.Add($"Superbundle {s_Name} could not be indexed: {s_Exception.GetBaseException().Message}");
@@ -330,15 +360,48 @@ namespace RimeLib.Cmd
                 if (s_Stored.Headers.ContainsKey(s_Sha1))
                     continue;
 
-                if (s_Known.TryGetValue(s_Sha1, out var s_Header) || s_Read.TryGetValue(s_Sha1, out s_Header))
+                if (s_Read.TryGetValue(s_Sha1, out var s_Header) || p_Previous != null && p_Previous.Headers.TryGetValue(s_Sha1, out s_Header))
                     s_Stored.Headers[s_Sha1] = s_Header;
             }
 
+            IndexSharedMaps(s_Stored);
             return s_Stored;
         }
 
+        // An import into a shared bundle can lead to more shared assets, but never into another level.
+        private static void IndexSharedMaps(Stored p_Stored)
+        {
+            var s_ByLevel = p_Stored.Superbundles.ToLookup(p_Superbundle => p_Superbundle.Level);
+            var s_Shared = HeadersIn(s_ByLevel[""]).ToLookup(p_Header => new GUID(p_Header.Id));
+
+            foreach (var s_Level in s_ByLevel.Where(p_Level => p_Level.Key.Length > 0))
+            {
+                var s_Pending = new Stack<Header>(HeadersIn(s_Level));
+                while (s_Pending.TryPop(out var s_Header))
+                {
+                    foreach (var s_Target in s_Header.Imports.SelectMany(p_Import => s_Shared[p_Import]))
+                    {
+                        s_Target.SharedMaps ??= [];
+                        if (s_Target.SharedMaps.Add(s_Level.Key))
+                            s_Pending.Push(s_Target);
+                    }
+                }
+            }
+
+            foreach (var s_Header in p_Stored.Headers.Values)
+                s_Header.Imports = [];
+
+            return;
+
+            IEnumerable<Header> HeadersIn(IEnumerable<StoredSuperbundle> p_Superbundles) => p_Superbundles
+                .SelectMany(p_Superbundle => p_Superbundle.Partitions)
+                .Select(p_Partition => p_Stored.Headers.GetValueOrDefault(p_Partition.Sha1))
+                .OfType<Header>()
+                .Distinct();
+        }
+
         /// <summary>One entry per partition name and content in the superbundle, with the bundles that list it.</summary>
-        private static List<StoredPartition> ListPartitions(IEngineMounter p_Mounter, string p_Superbundle, Dictionary<string, Header> p_Known,
+        private static List<StoredPartition> ListPartitions(IEngineMounter p_Mounter, string p_Superbundle,
             Dictionary<string, IObjectVariant> p_Unread)
         {
             var s_Partitions = new Dictionary<(string, string), StoredPartition>();
@@ -360,8 +423,7 @@ namespace RimeLib.Cmd
                     if (!s_Partition.Bundles.Contains(s_Bundle))
                         s_Partition.Bundles.Add(s_Bundle);
 
-                    if (!p_Known.ContainsKey(s_Sha1))
-                        p_Unread.TryAdd(s_Sha1, s_Variant);
+                    p_Unread.TryAdd(s_Sha1, s_Variant);
                 }
             }
 
@@ -445,10 +507,11 @@ namespace RimeLib.Cmd
         {
             try
             {
-                var (s_Partition, s_Type) = p_Reader.ReadIdentity(p_Variant);
+                var (s_Partition, s_Type, s_Imports) = p_Reader.ReadIdentity(p_Variant);
                 return new Header
                 {
-                    Id = s_Partition.ToString(), Type = s_Type ?? "", Vehicle = s_Type == c_Vehicle ? p_Reader.ReadVehicleMenu(p_Variant) : null
+                    Id = s_Partition.ToString(), Type = s_Type ?? "", Imports = s_Imports,
+                    Vehicle = s_Type == c_Vehicle ? p_Reader.ReadVehicleMenu(p_Variant) : null
                 };
             }
             catch (Exception)
@@ -487,7 +550,8 @@ namespace RimeLib.Cmd
         {
             Directory.CreateDirectory(Path.GetDirectoryName(m_Path)!);
 
-            var s_Temporary = m_Path + ".tmp";
+            // Other processes can write the same index at the same time.
+            var s_Temporary = $"{m_Path}.{Environment.ProcessId}.tmp";
             using (var s_File = new GZipStream(File.Create(s_Temporary), CompressionLevel.Fastest))
                 JsonSerializer.Serialize(s_File, p_Stored);
 
@@ -515,6 +579,7 @@ namespace RimeLib.Cmd
                 var s_Items = new Dictionary<string, (CatalogItem Item, SortedSet<string> Hashes)>(StringComparer.OrdinalIgnoreCase);
                 foreach (var s_Superbundle in p_Stored.Superbundles)
                 {
+                    var s_Map = s_Superbundle.Level;
                     foreach (var s_Partition in s_Superbundle.Partitions)
                     {
                         if (!p_Stored.Headers.TryGetValue(s_Partition.Sha1, out var s_Header) || s_Header.Type.Length == 0)
@@ -528,7 +593,13 @@ namespace RimeLib.Cmd
                                 new SortedSet<string>(StringComparer.Ordinal));
                             s_Items.Add(s_Partition.Name, s_Entry);
                         }
-                        else if (s_Entry.Item.Source != s_Superbundle.Name)
+
+                        if (s_Map.Length > 0 && !s_Entry.Item.Maps.Contains(s_Map))
+                            s_Entry.Item.Maps.Add(s_Map);
+                        if (s_Header.SharedMaps != null)
+                            s_Entry.Item.SharedMaps.AddRange(s_Header.SharedMaps.Except(s_Entry.Item.SharedMaps));
+
+                        if (s_Entry.Item.Source != s_Superbundle.Name)
                         {
                             // A dependency loads from its source alone, so the bundles and contents of other superbundles cannot be used.
                             continue;
@@ -538,6 +609,9 @@ namespace RimeLib.Cmd
                         s_Entry.Hashes.Add(s_Partition.Sha1);
                     }
                 }
+
+                foreach (var (s_Item, _) in s_Items.Values)
+                    s_Item.SharedMaps.RemoveAll(s_Item.Maps.Contains);
 
                 Items = s_Items.Values
                     .Select(p_Entry => p_Entry.Item with { Revision = Revision(p_Entry.Hashes) })
@@ -594,6 +668,19 @@ namespace RimeLib.Cmd
         {
             public string Name { get; set; } = "";
             public string Fingerprint { get; set; } = "";
+
+            /// <summary>The level that the superbundle belongs to, such as MP_007. Empty for a shared one.</summary>
+            [JsonIgnore]
+            public string Level
+            {
+                get
+                {
+                    var s_Path = Name.Split('/');
+                    var s_Index = Array.FindIndex(s_Path, p_Name => p_Name.Equals("levels", StringComparison.OrdinalIgnoreCase));
+                    return s_Index >= 0 && s_Index + 1 < s_Path.Length ? s_Path[s_Index + 1].ToUpperInvariant() : "";
+                }
+            }
+
             public List<StoredPartition> Partitions { get; set; } = new();
 
             /// <summary>Null in an index from before the category for them.</summary>
@@ -628,14 +715,27 @@ namespace RimeLib.Cmd
             public string Id { get; set; } = "";
             public string Type { get; set; } = "";
             public VehicleMenu? Vehicle { get; set; }
+
+            /// <summary>The levels that import a shared partition, also through other shared partitions.</summary>
+            [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+            public HashSet<string>? SharedMaps { get; set; }
+
+            /// <summary>Only there until <see cref="IndexSharedMaps"/> has read them. They would double the size of the cache.</summary>
+            [JsonIgnore]
+            public IReadOnlyCollection<GUID> Imports { get; set; } = [];
         }
 
-        private sealed record QueryResult(string Search, string Category, string Type, List<CatalogItem> Matches, List<CatalogFacet> Categories,
+        private sealed record QueryResult(string Search, string Category, string Type, string Map, List<CatalogItem> Matches, List<CatalogFacet> Categories,
             List<CatalogFacet> Types);
     }
 
+    /// <summary>Maps are the levels with the partition in a superbundle of their own. SharedMaps only import it from a shared one.</summary>
     internal sealed record CatalogItem(string Name, string Type, string Category, string Id, string Source, List<string> Bundles, string Revision,
-        VehicleMenu? Vehicle);
+        VehicleMenu? Vehicle)
+    {
+        public List<string> Maps { get; } = [];
+        public List<string> SharedMaps { get; } = [];
+    }
 
     internal sealed record CatalogFacet(string Name, int Count);
 

@@ -19,8 +19,8 @@ public sealed record AssetMaterial(string Id, string Name, float[] Color, string
     float? Heat = null);
 
 /// <summary>
-/// The level, mode and bundles of the mounted game the asset is built for. Overrides are named choices:
-/// "lodGroup" and "surface/&lt;slot id&gt;", each naming a partition.
+/// The level, mode and bundles of the mounted game the asset is built for. Overrides gives
+/// "surface/&lt;slot id&gt;" the name of a partition.
 /// </summary>
 public sealed record AssetTarget(string Level, string? Mode, string[] Bundles, Dictionary<string, string>? Overrides = null,
     string[]? Superbundles = null)
@@ -28,18 +28,20 @@ public sealed record AssetTarget(string Level, string? Mode, string[] Bundles, D
     public string? Override(string p_Key) => Overrides?.GetValueOrDefault(p_Key);
 }
 
-/// <summary>What a part is made of, which decides what breaks it and what a hit on it looks and sounds like.</summary>
-public enum MadeOf
-{
-    Concrete,
-    Stone,
-    Metal,
-    Wood,
-    Glass,
-    Plastic,
-    Cloth,
-    Cardboard,
-}
+/// <summary>
+/// The physical material of a part, which decides what breaks it and what a hit on it looks and sounds like: the number as a
+/// physics resource stores it, for a part that stays and for one that weapons can break.
+/// </summary>
+public sealed record PartMaterial(uint Stays, uint Breaks);
+
+/// <summary>A model that can be pushed and thrown. Mass is in kilograms.</summary>
+public sealed record LooseModel(float Mass);
+
+/// <summary>
+/// How a part of a loose model breaks. Health is the damage that it takes. Broken is the id of the part that is then in its
+/// place, or null when nothing is. Effect is the name of the effect that plays.
+/// </summary>
+public sealed record PartBreak(float Health, string? Broken = null, string? Effect = null);
 
 /// <summary>
 /// The effective asset document. Fields this build cannot write yet are kept in <see cref="Unsupported"/>
@@ -60,9 +62,24 @@ public sealed record AssetDocument(string Id, string Name, MeshPart[] Parts, Ass
     [JsonIgnore]
     public IReadOnlyList<bool> Fixed { get; init; } = [];
 
-    /// <summary>What each part is made of, in the order of the parts.</summary>
+    /// <summary>What each part is made of, a name of <see cref="PhysicalMaterials"/>, in the order of the parts.</summary>
     [JsonIgnore]
-    public IReadOnlyList<MadeOf> MadeOf { get; init; } = [];
+    public IReadOnlyList<string?> MadeOf { get; init; } = [];
+
+    /// <summary>Null for a model that stays where it is placed.</summary>
+    public LooseModel? Loose { get; init; }
+
+    /// <summary>How each part of a loose model breaks, in the order of the parts. Null for a part that cannot break.</summary>
+    [JsonIgnore]
+    public IReadOnlyList<PartBreak?> Breaks { get; init; } = [];
+
+    /// <summary>What a part can be made of.</summary>
+    [JsonIgnore]
+    public IReadOnlyDictionary<string, PartMaterial> PhysicalMaterials { get; init; } = new Dictionary<string, PartMaterial>();
+
+    /// <summary>The partition with the level of detail group of the mesh.</summary>
+    [JsonIgnore]
+    public string? LodGroup { get; init; }
 
     /// <summary>The picture in a sight, see <see cref="WeaponModelUse.Reticle"/>.</summary>
     [JsonIgnore]
@@ -95,12 +112,17 @@ public sealed record AssetDocument(string Id, string Name, MeshPart[] Parts, Ass
     public bool HasMixedCollision => !Breakable &&
         Parts.Zip(MadeOf).Where(p_P => Colliders.Any(p_C => p_C.Bone == null && p_C.Part == p_P.First.Id)).DistinctBy(p_P => p_P.Second).Count() > 1;
 
+    /// <summary>If each part of the asset is a part of its physics and of its mesh. Otherwise all of them are one part.</summary>
+    [JsonIgnore]
+    public bool HasPhysicsParts => HasMixedCollision || Loose != null && Parts.Length > 1;
+
     static readonly JsonSerializerOptions s_NumberOptions = new(JsonSerializerOptions.Web)
     {
         Converters = { new NumberArrayJsonConverter<float>(), new NumberArrayJsonConverter<int>() }
     };
 
-    static readonly string[] s_PartFields = ["id", "name", "fixed", "madeOf", "positions", "normals", "uv", "indices", "slots", "joints", "weights"];
+    static readonly string[] s_PartFields = ["id", "name", "fixed", "madeOf", "health", "broken", "effect", "positions", "normals", "uv", "indices", "slots", "joints", "weights"];
+    static readonly string[] s_LooseFields = ["mass"];
     static readonly string[] s_MaterialFields = ["id", "name", "color", "texture", "expression", "material", "textureError", "lastTexture", "heat"];
     static readonly string[] s_ExpressionFields = ["nodes", "links", "output"];
     static readonly string[] s_ExpressionNodeFields = ["id", "op", "value", "texture", "code", "components"];
@@ -169,7 +191,11 @@ public sealed record AssetDocument(string Id, string Name, MeshPart[] Parts, Ass
         if (p_Request.Target != null)
             s_Root["target"] = p_Request.Target.DeepClone();
 
-        return Load(s_Root);
+        return Load(s_Root) with
+        {
+            LodGroup = p_Request.LodGroup,
+            PhysicalMaterials = p_Request.PhysicalMaterials ?? []
+        };
     }
 
     public static AssetDocument Load(string p_Path) => Load(ReadRequest(p_Path));
@@ -228,10 +254,15 @@ public sealed record AssetDocument(string Id, string Name, MeshPart[] Parts, Ass
             CollectExtra("animation/transitions", s_Graph["transitions"], s_TransitionFields);
         }
 
+        if (s_Root["loose"] is JsonObject s_Loose)
+            CollectFields("loose", s_Loose, s_LooseFields);
+
         AssetDocument? s_Document;
+        List<PartBreak?> s_Breaks;
         try
         {
             s_Document = s_Root.Deserialize<AssetDocument>(JsonSerializerOptions.Web);
+            s_Breaks = ((JsonArray)s_Root["parts"]!).Select(p_Part => p_Part!["health"] == null ? null : p_Part.Deserialize<PartBreak>(JsonSerializerOptions.Web)).ToList();
         }
         catch (JsonException s_Error)
         {
@@ -261,7 +292,8 @@ public sealed record AssetDocument(string Id, string Name, MeshPart[] Parts, Ass
             Unsupported = s_Unsupported,
             Connections = LoadConnections(s_Root["connections"]),
             Fixed = LoadFixed((JsonArray)s_Root["parts"]!),
-            MadeOf = LoadMadeOf((JsonArray)s_Root["parts"]!)
+            MadeOf = ((JsonArray)s_Root["parts"]!).Select(p_Part => p_Part?["madeOf"]?.ToString()).ToList(),
+            Breaks = s_Breaks
         };
     }
 
@@ -338,19 +370,4 @@ public sealed record AssetDocument(string Id, string Name, MeshPart[] Parts, Ass
         _ => throw new BuildException(BuildError.InvalidInput, $"The fixed flag of part {p_Part["id"]} must be true or false.",
             Field: $"parts/{(p_Part["id"] as JsonValue)?.ToString() ?? i.ToString()}/fixed")
     }).ToList();
-
-    static List<MadeOf> LoadMadeOf(JsonArray p_Parts)
-    {
-        var s_Names = Enum.GetValues<MadeOf>().ToDictionary(p_Value => p_Value.ToString().ToLowerInvariant());
-        return p_Parts.Select(p_Part =>
-        {
-            if (p_Part?["madeOf"] is not { } s_Name)
-                return Authoring.MadeOf.Concrete;
-
-            return s_Names.TryGetValue(s_Name.ToString(), out var s_MadeOf)
-                ? s_MadeOf
-                : throw new BuildException(BuildError.InvalidInput,
-                    $"Part {p_Part["name"] ?? p_Part["id"]} is made of {s_Name}. Choose {string.Join(", ", s_Names.Keys)}.", Field: $"parts/{p_Part["id"]}/madeOf");
-        }).ToList();
-    }
 }

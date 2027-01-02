@@ -38,11 +38,19 @@ namespace RimeLib.Content.Building
             return this;
         }
 
-        // TODO: Implement this in interface
-        // TODO: Determine if this is needed
-        public SuperbundleBuilder WithCatalogProbe(Func<Sha1, bool> p_Probe)
+        /// <summary>Makes a cas superbundle that refers to the data that the game has.</summary>
+        public SuperbundleBuilder WithCatalogProbe(ICatalogProbe p_Probe)
         {
+            m_Descriptor.Cas = true;
             m_Descriptor.CatalogProbe = p_Probe;
+            return this;
+        }
+
+        /// <summary>Makes a cas superbundle that keeps what the game does not have in a store.</summary>
+        public SuperbundleBuilder WithStore(IContentStore p_Store)
+        {
+            m_Descriptor.Cas = true;
+            m_Descriptor.Store = p_Store;
             return this;
         }
 

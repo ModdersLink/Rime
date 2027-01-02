@@ -18,6 +18,9 @@ public class ShaderConstant : IFbSerializable
     private const int c_HeaderSize = 64;
     private const int c_ValueSize = 16, c_TextureSize = 152, c_ExternalValueSize = 60, c_ExternalTextureSize = 40, c_SamplerSize = 64;
 
+    /// <summary>A block with every array full.</summary>
+    internal const int c_LargestSize = c_HeaderSize + byte.MaxValue * (c_ValueSize + c_TextureSize + c_ExternalValueSize + c_ExternalTextureSize + c_SamplerSize) + 15;
+
     public ushort ConstantCount { get; set; }
     public ushort ValueConstantsStart { get; set; }
 

@@ -28,6 +28,9 @@ public sealed class TemplateVisualTerrainRequest
     /// </summary>
     public int LevelOffset { get; init; }
 
+    /// <summary>Metres of a side of the ground, which limit its texture density, or zero to keep the density of the template.</summary>
+    public int TerrainSize { get; init; }
+
     /// <summary>
     /// Whether the near ground is drawn for every set of layers, for a terrain that an author paints. The level then has to
     /// hold the shaders that the game does not have.
@@ -86,4 +89,7 @@ public interface ITemplateVisualTerrain : IEngineInterface
     /// when that cannot be done; what it did and why not are written to <paramref name="p_Log"/>.
     /// </summary>
     IReadOnlyList<GeneratedResource>? Build(TemplateVisualTerrainRequest p_Request, TextWriter p_Log);
+
+    /// <summary>The resource that names the parts of the terrain <paramref name="p_Terrain"/>, as its TerrainData names it.</summary>
+    GeneratedResource Terrain(string p_Terrain);
 }

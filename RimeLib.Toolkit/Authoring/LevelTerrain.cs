@@ -22,6 +22,12 @@ public sealed class TerrainRequest
     /// <summary>A heightmap or layer file to write or read.</summary>
     public string? File { get; set; }
 
+    /// <summary>The folder with the files the author opened in the editor, absolute.</summary>
+    public string? Store { get; set; }
+
+    /// <summary>The .json of a heightmap in the store. File is then a name in the store too.</summary>
+    public string? Metadata { get; set; }
+
     /// <summary>Exported area: min x, min z, max x, max z. Every tile when absent.</summary>
     public double[]? Bounds { get; set; }
 
@@ -206,6 +212,18 @@ public static class LevelTerrain
         p_Request.Folder is { } s_Folder && Path.IsPathFullyQualified(s_Folder)
             ? Path.Combine(s_Folder, p_File)
             : throw new BuildException(BuildError.InvalidInput, "Give the terrain folder as an absolute path.", Field: "folder");
+
+    /// <summary>The request's heightmap, from its terrain folder or, when it names a .json, from its store.</summary>
+    public static TerrainHeightmap ReadHeightmap(TerrainRequest p_Request, TerrainHeightmap p_Terrain)
+    {
+        if (p_Request.Metadata == null)
+            return TerrainHeightmap.Read(TerrainPath(p_Request, p_Request.File!), p_Terrain);
+
+        string Stored(string? p_Name) => StoredFile.Find(p_Request.Store, p_Name, "file",
+            "Choose the heightmap and its settings together.", "Choose the heightmap files again.");
+
+        return TerrainHeightmap.Read(Stored(p_Request.File), p_Metadata: Stored(p_Request.Metadata));
+    }
 
     /// <summary>Applies the request's height strokes (raise, lower, flatten, smooth and heightmap) to the map in order.</summary>
     public static int ApplyHeightStrokes(TerrainHeightmap p_Map, TerrainRequest p_Request)

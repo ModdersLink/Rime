@@ -7,13 +7,15 @@ Use `inspect_asset` to check which edits Rime will apply before running `build_a
 The example shows the JSON fields. Replace the sample path, revision and empty objects with the values for your build.
 
 ```json
-{"asset": "asset.json", "editor": {}, "library": {}, "preview": 3, "target": {}, "declarations": []}
+{"asset": "asset.json", "editor": {}, "library": {}, "preview": 3, "target": {}, "declarations": [], "lodGroup": "", "physicalMaterials": {}}
 ```
 
 - `asset` points to the Blender document. Resolve the path relative to the request file.
 - `editor` contains the MapEditor state. `library` supplies shared materials.
 - `preview` supplies the base revision. In a preview build, Rime uses `preview/<id>` as the asset identifier and `preview/<preview>/<name>` as its name. For each unedited slot, Rime multiplies the slot color by its Blender texture to produce the expression.
 - `target` selects the level. Only `build_shaders` uses `declarations`, which come from the loaded base mesh.
+- `lodGroup` is the name of the partition with the level of detail group for `build_asset` and `build_weapon_model`.
+- `physicalMaterials` has a name for each thing that `madeOf` of a part can say. Only `build_asset` uses it. `{"wood": {"stays": 1169, "breaks": 536876254}}` gives the numbers of the physical material as the physics resource stores them: `stays` for a part that weapons cannot break, `breaks` for one that they can.
 
 ### Check which edits take effect
 

@@ -5,9 +5,9 @@ using RimeLib.Toolkit.Authoring;
 
 namespace RimeLib.Cmd.Commands.Game
 {
-    [CommandDescription("Builds a level's superbundle: JSON partitions and the world of placed objects in the bundle <superbundle>, and " +
+    [CommandDescription("Builds a level's superbundle: JSON partitions and finished bundles in the bundle <superbundle> or in others that the request names, and " +
                         "optionally the terrain with the project's strokes, its encoded streaming tree and chunks in the bundle <superbundle>_terrain. " +
-                        "Request: {superbundle, partitions?, bundles?: [the .sb files of finished superbundles], images?: [{name, file}] (PNG files, the menu pictures in the bundle <superbundle>_menu), world?: {placements: [{id, blueprint: {partition, instance, type}, transform, excluded}], mode?: {placements?, partitions?: [names], bundles?: [indices]} (what needs a game mode, in the bundle <superbundle>_mode)}, " +
+                        "Request: {superbundle, partitions?, bundles?: [the .sb files of finished superbundles], subBundles?: [{name, partitions?: [names], bundles?: [indices]}], images?: [{name, file}] (PNG files, the menu pictures in the bundle <superbundle>_menu), " +
                         "terrain?: {level | streamingTree, folder, edits: {strokes}}}. The report is written beside the request.")]
     public class BuildLevelBundleCommand : JsonCommand<LevelRequest>
     {

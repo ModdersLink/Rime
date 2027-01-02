@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using RimeLib.Content.Building;
 using RimeLib.Content.Mounting;
+using RimeLib.Frostbite;
 using RimeLib.Shader.Authoring;
 using RimeLib.Shader.Compilation;
 using RimeLib.Shader.Inspection;
@@ -128,7 +130,9 @@ public static class SurfaceGenerator
         byte[] s_Data;
         try
         {
-            s_Data = p_Codec.Encode([s_Generated], p_Template.Data);
+            // The file cannot refer to the programs of the game.
+            var s_Databases = EngineInterfaceRegistry.Create<IShaderDatabaseBuilder>(p_Codec.GetSupportedEngines()[0]);
+            s_Data = s_Databases.ReplacePrograms(new MemoryObject(p_Codec.Encode([s_Generated], p_Template.Data)));
         }
         catch (BuildException s_Error)
         {

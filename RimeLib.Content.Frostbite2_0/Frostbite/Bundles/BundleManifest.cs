@@ -26,6 +26,7 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Bundles
         private long m_SeekOffset;
 
         private long m_Size;
+        public long PayloadOffset => m_SeekOffset;
         public long PayloadSize => m_Size;
         private long m_OriginalSize;
 
@@ -113,6 +114,7 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Bundles
         private long m_SeekOffset;
 
         private long m_Size;
+        public long PayloadOffset => m_SeekOffset;
         public long PayloadSize => m_Size;
         private long m_OriginalSize;
 
@@ -203,6 +205,7 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Bundles
 
         private long m_SeekOffset;
         private long m_Size;
+        public long PayloadOffset => m_SeekOffset;
         public long PayloadSize => m_Size;
 
         internal BundleChunkEntry(Sha1 p_Hash, BundleManifest.ChunkEntry p_Entry, long p_SeekOffset, SuperbundleEntry p_Superbundle, BundleManifest p_Bundle, ChunkMetaEntry? p_Meta) :
@@ -416,6 +419,22 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Bundles
         /// </summary>
         public IReadOnlyList<Chunks.ChunkEntry.ChunkMetaEntry> ChunkMeta => m_ChunkMeta;
 
+        /// <summary>The size of the list in front of the data.</summary>
+        public uint ManifestSize => m_ManifestSize;
+
+        /// <summary>
+        /// Everything in this bundle by the hash of its stored bytes. A chunk of which the bundle has only the end is left
+        /// out, as its hash is that of the whole chunk.
+        /// </summary>
+        public IReadOnlyDictionary<Sha1, IReadableObjectWithHash> StoredData => m_StoredData ??= Ebx
+            .Select(p_Entry => (p_Entry.Hash, Data: (IReadableObjectWithHash)p_Entry))
+            .Concat(Resources.Select(p_Entry => (p_Entry.Hash, Data: (IReadableObjectWithHash)p_Entry)))
+            .Concat(Chunks.Where(p_Entry => p_Entry.RangeStart == 0).Select(p_Entry => (p_Entry.Hash, Data: (IReadableObjectWithHash)p_Entry)))
+            .DistinctBy(p_Entry => p_Entry.Hash)
+            .ToDictionary(p_Entry => p_Entry.Hash, p_Entry => p_Entry.Data);
+
+        private Dictionary<Sha1, IReadableObjectWithHash>? m_StoredData;
+
         public SuperbundleEntry ContainedSuperbundle { get; set; }
         public BundleInfo ContainedBundle { get; set; }
         public BundleInfo? PatchBundle { get; set; }
@@ -466,7 +485,7 @@ namespace RimeLib.Content.Frostbite2_0.Frostbite.Bundles
             if (m_Header.ChunkMetaSize > 0)
             {
                 using var s_ChunkMetaReader = new LimitedRimeReader(p_Reader, m_Header.ChunkMetaSize, false);
-                var (s_ChunkMeta, _) = DbObjectConverter.FromDbObjectReader<Chunks.ChunkEntry.ChunkMetaContainer>(s_ChunkMetaReader);
+                var s_ChunkMeta = DbObjectConverter.FromDbObjectReader<Chunks.ChunkEntry.ChunkMetaContainer>(s_ChunkMetaReader);
 
                 if (s_ChunkMeta.ChunkMeta.Length != m_Header.ChunkCount)
                 {

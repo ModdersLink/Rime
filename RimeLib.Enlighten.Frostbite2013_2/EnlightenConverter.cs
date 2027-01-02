@@ -38,7 +38,7 @@ public class EnlightenConverter : IEnlightenConverter
     public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2013_2];
 
     public IReadOnlyList<ConvertedEnlightenResource>? Convert(ResourceType p_Type, byte[] p_Data, string p_Name, byte[]? p_Light, EngineType p_Target, byte[]? p_Lightmaps = null, bool p_Live = false,
-        IEnumerable<PlacedMesh>? p_Placed = null)
+        IEnumerable<PlacedMesh>? p_Placed = null, TextWriter? p_Log = null)
     {
         if (p_Type is not (ResourceType.EnlightenDatabase or ResourceType.EnlightenStaticDatabase) && !(p_Live && p_Type == ResourceType.EnlightenShaderDatabase))
             return null;
@@ -49,7 +49,7 @@ public class EnlightenConverter : IEnlightenConverter
 
         return p_Type switch
         {
-            ResourceType.EnlightenDatabase => Database(p_Data, p_Name, p_Light, p_Lightmaps, p_Live, p_Placed ?? []),
+            ResourceType.EnlightenDatabase => Database(p_Data, p_Name, p_Light, p_Lightmaps, p_Live, p_Placed ?? [], p_Log),
             ResourceType.EnlightenShaderDatabase => [Shaders(p_Data, p_Name)],
             _ => [Static(p_Data, p_Name, p_Light, p_Live)],
         };
@@ -59,7 +59,7 @@ public class EnlightenConverter : IEnlightenConverter
     /// The database and its probe sets, each a resource of its own in Frostbite 2. Solved live it has its systems as well,
     /// otherwise the lightmaps given.
     /// </summary>
-    private static IReadOnlyList<ConvertedEnlightenResource> Database(byte[] p_Data, string p_Name, byte[]? p_Light, byte[]? p_Lightmaps, bool p_Live, IEnumerable<PlacedMesh> p_Placed)
+    private static IReadOnlyList<ConvertedEnlightenResource> Database(byte[] p_Data, string p_Name, byte[]? p_Light, byte[]? p_Lightmaps, bool p_Live, IEnumerable<PlacedMesh> p_Placed, TextWriter? p_Log)
     {
         var s_Source = new EnlightenProbeSets(p_Data);
         var s_Count = s_Source.Sets.Sum(p_S => (long)p_S.ProbeCount);
@@ -101,8 +101,11 @@ public class EnlightenConverter : IEnlightenConverter
                 s_Resources.Add(new ConvertedEnlightenResource(s_SystemName, ResourceType.EnlightenSystem, s_Data!, null));
             }
 
-            var s_Placed = AddPlacements(s_Database, s_Radiosity, p_Placed);
+            var (s_Placed, s_Unlit) = AddPlacements(s_Database, s_Radiosity, p_Placed);
             s_Note = $"{s_Placed} of {s_Radiosity.Instances.Count} lightmap(s) placed";
+            if (s_Unlit > 0)
+                p_Log?.WriteLine($"NO LIGHTMAP {p_Name}: {s_Unlit} placed mesh(es) are lit by its light probes");
+
             foreach (var (s_Uv, s_Bounds) in s_Radiosity.TerrainLightmaps)
                 s_Database.TerrainLightMaps.Add(TerrainLightmap(s_Uv, s_Bounds));
         }
@@ -154,15 +157,19 @@ public class EnlightenConverter : IEnlightenConverter
     /// Where the meshes placed are in the atlas the systems fill. The source only has hashes of its placements, so a mesh
     /// is found by the hash of its own; one the source has none for stays lit by the probes.
     /// </summary>
-    /// <returns>How many of the source's were found.</returns>
-    private static int AddPlacements(EnlightenDatabase p_Database, EnlightenRadiosity p_Radiosity, IEnumerable<PlacedMesh> p_Placed)
+    /// <returns>How many of the source's were found, and how many meshes it has none for.</returns>
+    private static (int Placed, int Unlit) AddPlacements(EnlightenDatabase p_Database, EnlightenRadiosity p_Radiosity, IEnumerable<PlacedMesh> p_Placed)
     {
         var s_Taken = new HashSet<uint>();
+        var s_Unlit = 0;
         foreach (var s_Mesh in p_Placed)
         {
             var s_Key = EnlightenInstanceKey.Candidates(s_Mesh.Mesh, s_Mesh.Transform).Where(p_Radiosity.Instances.ContainsKey).Select(p_K => (uint?)p_K).FirstOrDefault();
             if (s_Key is not { } s_Found || !s_Taken.Add(s_Found))
+            {
+                ++s_Unlit;
                 continue;
+            }
 
             var s_Uv = p_Radiosity.Instances[s_Found].Transform;
             foreach (var s_Transform in Spellings(s_Mesh.Transform))
@@ -176,7 +183,7 @@ public class EnlightenConverter : IEnlightenConverter
             }
         }
 
-        return s_Taken.Count;
+        return (s_Taken.Count, s_Unlit);
     }
 
     /// <summary>

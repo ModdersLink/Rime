@@ -25,6 +25,12 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
 {
     public class EngineMounter : IEngineMounter, ICatalogProbe
     {
+        private const string c_Platform = "Win32/";
+
+        private Dictionary<GUID, SbChunkEntry>? m_GameChunks;
+
+        private readonly ConcurrentDictionary<(string Superbundle, string Bundle), BundleManifest?> m_ReferencedBundles = new();
+
         protected string m_GamePath = "";
         
         protected PackageManifest? m_AuthoritativePackage;
@@ -777,6 +783,117 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
             return m_Catalog.ContainsEntry(p_Hash);
         }
 
+        /// <inheritdoc />
+        public IReadOnlyDictionary<Sha1, DataSource> FindSources(IEnumerable<Sha1> p_Hashes)
+        {
+            var s_Wanted = p_Hashes.ToHashSet();
+            var s_Sources = new Dictionary<Sha1, DataSource>();
+
+            // VU must read the list of each bundle that it takes data from. The shortest list wins when two have the same.
+            var s_Bundles = m_Bundles.Values
+                .Concat(m_ReferencedBundles.Values.OfType<BundleManifest>())
+                .Where(IsSource)
+                .Select(p_Bundle => (Bundle: p_Bundle, Hashes: s_Wanted.Where(p_Bundle.StoredData.ContainsKey).ToHashSet()))
+                .Where(p_Found => p_Found.Hashes.Count > 0)
+                .OrderBy(p_Found => p_Found.Bundle.ManifestSize)
+                .ThenBy(p_Found => p_Found.Bundle.ContainedBundle.Id, StringComparer.Ordinal)
+                .ToList();
+
+            while (s_Bundles.Count > 0)
+            {
+                var (s_Bundle, s_Hashes) = s_Bundles.MaxBy(p_Found => p_Found.Hashes.Count);
+                var s_Source = new DataSource(SourceName(s_Bundle.ContainedSuperbundle), s_Bundle.ContainedBundle.Id[c_Platform.Length..]);
+                foreach (var s_Hash in s_Hashes)
+                    s_Sources.Add(s_Hash, s_Source);
+
+                s_Bundles.RemoveAll(p_Found =>
+                {
+                    p_Found.Hashes.RemoveWhere(s_Sources.ContainsKey);
+                    return p_Found.Hashes.Count == 0;
+                });
+            }
+
+            return s_Sources;
+        }
+
+        /// <inheritdoc />
+        public (DataSource Source, IReadableObject Chunk)? FindTocChunk(GUID p_Id) => GameChunks.TryGetValue(p_Id, out var s_Chunk)
+            ? (new DataSource(SourceName(s_Chunk.ContainedSuperbundle), null), s_Chunk)
+            : null;
+
+        /// <inheritdoc />
+        public IReadOnlyList<GameResource> FindResources(ResourceType p_Type) => m_CasBundles.Values
+            .Where(p_Bundle => IsInEveryGame(p_Bundle.ContainedSuperbundle))
+            .SelectMany(p_Bundle => p_Bundle.Bundle.ResourceEntries
+                .Where(p_Entry => p_Entry.ResourceType == (int)p_Type && CatalogContainsEntry(p_Entry.Hash))
+                .Select(p_Entry => new GameResource(p_Entry.Name, p_Entry.Hash, p_Entry.Size, p_Entry.OriginalSize ?? p_Entry.Size,
+                    GetReadable(p_Bundle.Bundle, p_Entry))))
+            .Concat(m_Bundles.Values
+                .Where(IsSource)
+                .SelectMany(p_Bundle => p_Bundle.Resources)
+                .Where(p_Entry => p_Entry.ResourceType == (uint)p_Type)
+                .Select(p_Entry => new GameResource(p_Entry.Name, p_Entry.Hash, p_Entry.PayloadSize, p_Entry.GetSize(), p_Entry)))
+            .DistinctBy(p_Resource => p_Resource.Hash)
+            .OrderBy(p_Resource => p_Resource.Name, StringComparer.Ordinal)
+            .ThenBy(p_Resource => p_Resource.Hash.ToString(), StringComparer.Ordinal)
+            .ToList();
+
+        private bool IsSource(BundleManifest p_Bundle) =>
+            p_Bundle is { InUpdate: false, PatchBundle: null } && IsInEveryGame(p_Bundle.ContainedSuperbundle);
+
+        private string SourceName(SuperbundleEntry p_Superbundle) => GetSuperbundleOriginalName(p_Superbundle.Name)[c_Platform.Length..];
+
+        /// <summary>
+        /// Whether a superbundle is in the game's Data folder. Those of a language are left out, as another player can
+        /// have another language.
+        /// </summary>
+        private bool IsInEveryGame(SuperbundleEntry p_Superbundle) =>
+            p_Superbundle.Path.StartsWith(GetMainPackagePath(), StringComparison.Ordinal)
+            && !p_Superbundle.Name.StartsWith("win32/loc/", StringComparison.Ordinal);
+
+        /// <summary>Every chunk that one of the game's superbundles stores and lists in its toc.</summary>
+        private Dictionary<GUID, SbChunkEntry> GameChunks => m_GameChunks ??= m_Superbundles
+            .Where(IsInEveryGame)
+            .SelectMany(p_Superbundle => p_Superbundle.Toc.Layout.Chunks
+                .Where(p_Chunk => p_Chunk.Sha1 == null)
+                .Select(p_Chunk => new SbChunkEntry(p_Chunk.Id, p_Chunk.Offset!.Value, p_Chunk.Size!.Value, p_Superbundle, false)))
+            .DistinctBy(p_Chunk => p_Chunk.Id)
+            .ToDictionary(p_Chunk => p_Chunk.Id);
+
+        /// <summary>The data of an entry of a cas bundle. The bundle of the game that it can refer to need not be mounted.</summary>
+        public IReadableObjectWithHash GetReadable(CasBundle p_Bundle, CasBundle.IEntry p_Entry)
+        {
+            if (p_Entry.InlineData != null)
+                return new InlineReadable(p_Entry.InlineData, p_Entry.Hash, p_Entry.IsCompressed);
+
+            if (p_Entry is CasBundle.Resource { Pieces: { } s_Pieces })
+                return new PiecesReadable(s_Pieces, p_Entry.Hash, p_Index => GetReadable(p_Bundle, p_Bundle.Bases![p_Index]).ReadAll());
+
+            if (p_Entry.From == null || CatalogContainsEntry(p_Entry.Hash))
+                return new CatalogReadable(m_Catalog!, p_Entry.Hash, p_Entry.IsCompressed);
+
+            var s_Source = p_Bundle.Sources![p_Entry.From.Value];
+            IReadableObjectWithHash? s_Data;
+            if (s_Source.Bundle == null)
+                s_Data = p_Entry is CasBundle.Chunk s_Chunk ? GameChunks.GetValueOrDefault(s_Chunk.Id) : null;
+            else
+                s_Data = m_ReferencedBundles.GetOrAdd((s_Source.Superbundle, s_Source.Bundle), _ => ReadGameBundle(s_Source))?.StoredData.GetValueOrDefault(p_Entry.Hash);
+
+            return s_Data ?? throw new InvalidDataException($"The bundle '{p_Bundle.Path}' refers to data in '{s_Source.Bundle ?? s_Source.Superbundle}', but the game does not have it.");
+        }
+
+        private BundleManifest? ReadGameBundle(CasBundle.Source p_Source)
+        {
+            if (!TryFindSuperbundle(c_Platform + p_Source.Superbundle, out var s_Superbundle)
+                || !IsInEveryGame(s_Superbundle)
+                || !s_Superbundle.Toc.Layout.TryGetBundle(c_Platform + p_Source.Bundle, out var s_Info))
+                return null;
+
+            using var s_Reader = new RimeReader(File.Open(s_Superbundle.Path + ".sb", FileMode.Open, FileAccess.Read, FileShare.Read), Endianness.BigEndian);
+            s_Reader.Seek(s_Info!.Offset, SeekOrigin.Begin);
+            return new BundleManifest(s_Reader, s_Superbundle, s_Info, false);
+        }
+
         /// <summary>
         /// Builds a catalog-backed chunk variant from an id and sha1 alone, with its range and
         /// chunkMeta supplied by the caller rather than copied from a mounted source. Fails when no
@@ -1081,7 +1198,7 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
             // TODO: Use a limited reader.
             p_Reader.Seek(p_BundleInfo.Offset, SeekOrigin.Begin);
 
-            var (s_Bundle, _) = DbObjectConverter.FromDbObjectReader<CasBundle>(p_Reader, p_BundleInfo.Size);
+            var s_Bundle = DbObjectConverter.FromDbObjectReader<CasBundle>(p_Reader, p_BundleInfo.Size);
             var s_BundleEntry = new CasBundleEntry(s_Bundle, p_Superbundle);
 
             m_CasBundles.AddOrUpdate(p_BundleInfo.Id.ToLowerInvariant(), s_BundleEntry, (p_Key, p_Prev) =>
@@ -1244,13 +1361,7 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
             // Mount all resources.
             foreach (var s_Resource in p_Bundle.Bundle.ResourceEntries)
             {
-                // Create variant. Prefer catalog instead of inline. ContainsEntry seems expensive
-                IReadableObjectWithHash? s_Readable = null;
-                if (s_Resource.InlineData != null)
-                    s_Readable = new InlineReadable(s_Resource.InlineData, s_Resource.Hash, s_Resource.OriginalSize != s_Resource.Size);
-                else
-                    s_Readable = new CatalogReadable(m_Catalog!, s_Resource.Hash, s_Resource.OriginalSize != s_Resource.Size);
-                
+                var s_Readable = GetReadable(p_Bundle.Bundle, s_Resource);
                 var s_Variant = new ResourceVariant(s_Readable, (ResourceType) s_Resource.ResourceType, s_Resource.Meta,
                     p_Bundle.ContainedSuperbundle.Name, p_Bundle.Bundle.Path);
 
@@ -1278,13 +1389,7 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
                     if (p_Bundle.Bundle.ChunkMeta is not null && p_Bundle.Bundle.ChunkMeta.Length > i)
                         s_Meta = p_Bundle.Bundle.ChunkMeta[i];
 
-                    // Create variant. Prefer catalog instead of inline. ContainsEntry seems expensive
-                    IReadableObjectWithHash? s_Readable = null;
-                    if (s_Chunk.InlineData != null)
-                        s_Readable = new InlineReadable(s_Chunk.InlineData, s_Chunk.Hash, s_Chunk.Id.HasCompressionFlag());
-                    else 
-                        s_Readable = new CatalogReadable(m_Catalog!, s_Chunk.Hash, s_Chunk.Id.HasCompressionFlag());
-
+                    var s_Readable = GetReadable(p_Bundle.Bundle, s_Chunk);
                     var s_RangeStart = s_Chunk.RangeStart is not null ? (uint)s_Chunk.RangeStart : 0;
                     var s_RangeEnd = s_Chunk.RangeEnd is not null ? (uint)s_Chunk.RangeEnd : (uint)s_Chunk.Size;
                     var s_LogicalOffset = s_Chunk.LogicalOffset is not null ? (uint)s_Chunk.LogicalOffset : 0;
@@ -1398,15 +1503,8 @@ namespace RimeLib.Content.Frostbite2_0.Mounting
             return true;
         }
 
-        private ObjectVariant CreatePartitionVariant(CasBundleEntry p_Bundle, CasBundle.Ebx p_Partition)
-        {
-            // Prefer catalog instead of inline. ContainsEntry seems expensive
-            IReadableObjectWithHash s_Readable = p_Partition.InlineData != null
-                ? new InlineReadable(p_Partition.InlineData, p_Partition.Hash, p_Partition.OriginalSize != p_Partition.Size)
-                : new CatalogReadable(m_Catalog!, p_Partition.Hash, p_Partition.OriginalSize != p_Partition.Size);
-
-            return new ObjectVariant(s_Readable, p_Bundle.ContainedSuperbundle.Name, p_Bundle.Bundle.Path);
-        }
+        private ObjectVariant CreatePartitionVariant(CasBundleEntry p_Bundle, CasBundle.Ebx p_Partition) =>
+            new(GetReadable(p_Bundle.Bundle, p_Partition), p_Bundle.ContainedSuperbundle.Name, p_Bundle.Bundle.Path);
 
         private static ObjectVariant CreatePartitionVariant(BundleManifest p_Bundle, EbxEntry p_Partition) =>
             new(p_Partition, p_Bundle.ContainedSuperbundle.Name, p_Bundle.ContainedBundle.Id);

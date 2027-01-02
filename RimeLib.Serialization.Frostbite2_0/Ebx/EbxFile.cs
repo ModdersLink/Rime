@@ -75,13 +75,18 @@ public static class EbxFile
         using var s_Source = p_Variant.GetReader();
         var s_Reader = Open(s_Source);
         var s_Header = new StreamingPartitionHeader(s_Reader);
-        s_Reader.Align(16);
+        return (s_Header.PartitionGuid, ReadImportedPartitions(s_Reader, s_Header));
+    }
+
+    private static HashSet<GUID> ReadImportedPartitions(RimeReader p_Reader, StreamingPartitionHeader p_Header)
+    {
+        p_Reader.Align(16);
 
         var s_Imports = new HashSet<GUID>();
-        for (var i = 0; i < s_Header.ImportCount; ++i)
-            s_Imports.Add(new ImportEntry(s_Reader).PartitionGuid);
+        for (var i = 0; i < p_Header.ImportCount; ++i)
+            s_Imports.Add(new ImportEntry(p_Reader).PartitionGuid);
 
-        return (s_Header.PartitionGuid, s_Imports);
+        return s_Imports;
     }
 
     public static GUID ReadPartitionGuid(IObjectVariant p_Variant)
@@ -96,22 +101,24 @@ public static class EbxFile
 
     public static string? ReadPrimaryTypeName(IObjectVariant p_Variant) => ReadIdentity(p_Variant).PrimaryType;
 
-    /// <summary>The partition's GUID and the type name of its primary instance, without parsing any instance.</summary>
-    public static (GUID Partition, string? PrimaryType) ReadIdentity(IObjectVariant p_Variant)
+    /// <summary>
+    /// The partition's GUID, the type name of its primary instance and the distinct GUIDs of the partitions it imports,
+    /// without parsing any instance.
+    /// </summary>
+    public static (GUID Partition, string? PrimaryType, IReadOnlyCollection<GUID> Imports) ReadIdentity(IObjectVariant p_Variant)
     {
         using var s_Source = p_Variant.GetReader();
         var s_Reader = Open(s_Source);
         var s_Header = new StreamingPartitionHeader(s_Reader);
+        var s_Imports = ReadImportedPartitions(s_Reader, s_Header);
         if (s_Header.RangeCount == 0)
-            return (s_Header.PartitionGuid, null);
+            return (s_Header.PartitionGuid, null, s_Imports);
 
-        s_Reader.Align(16);
-        s_Reader.Seek(s_Header.ImportCount * ImportEntry.SizeOf, SeekOrigin.Current);
         var (s_Types, _) = ReadDescriptors(s_Reader, s_Header);
         var s_Ranges = ReadRanges(s_Reader, s_Header);
 
         if (s_Header.Format != EbxFormat.Frostbite2_0)
-            return (s_Header.PartitionGuid, s_Types[s_Ranges[0].TypeDescriptorIndex].Name);
+            return (s_Header.PartitionGuid, s_Types[s_Ranges[0].TypeDescriptorIndex].Name, s_Imports);
 
         // The instance GUIDs, until the header's primary one.
         s_Reader.Seek(s_Header.MetaSize + s_Header.StringTableSize, SeekOrigin.Begin);
@@ -121,12 +128,12 @@ public static class EbxFile
             for (var i = 0; i < s_Range.Count; ++i)
             {
                 if (new GUID(s_Reader).Equals(s_Header.PrimaryInstanceGuid))
-                    return (s_Header.PartitionGuid, s_Type.Name);
+                    return (s_Header.PartitionGuid, s_Type.Name, s_Imports);
                 s_Reader.Seek(s_Type.Size, SeekOrigin.Current);
             }
         }
 
-        return (s_Header.PartitionGuid, null);
+        return (s_Header.PartitionGuid, null, s_Imports);
     }
 
     /// <summary>The type names of the instance ranges, the classes the game makes when it loads the file, from the metadata alone.</summary>

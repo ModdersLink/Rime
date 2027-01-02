@@ -41,6 +41,10 @@ public class RimePatchReader : RimeReader
 
 
     private readonly bool m_InternalDispose;
+    private long m_EntryPatchOffset;
+
+    /// <summary>What it takes to read the bundle's entries again without walking the bundle.</summary>
+    internal PatchedEntryLayout EntryLayout => new(EntryReader!.Operations, EntryReader.Length, ManifestReader!.Length, m_EntryPatchOffset, PatchHeader!.EntryPatchSize);
 
     //private List<PatchOp<PatchManifestOperation>> m_ManifestPatches;
     //private List<PatchOp<PatchEntryOperation>> m_EntryPatches;
@@ -100,7 +104,8 @@ public class RimePatchReader : RimeReader
         ManifestReader = new RimePatchManifestReader(BaseReader, new LimitedRimeReader(PatchReader, PatchHeader.ManifestPatchSize));
 
         // Section 2 - Patch    | pached data
-        PatchReader.Seek(s_BasePatchPosition + PatchHeader.ManifestPatchSize, SeekOrigin.Begin);
+        m_EntryPatchOffset = s_BasePatchPosition + PatchHeader.ManifestPatchSize;
+        PatchReader.Seek(m_EntryPatchOffset, SeekOrigin.Begin);
         EntryReader = new RimePatchEntryReader(BaseReader, new LimitedRimeReader(PatchReader, PatchHeader.EntryPatchSize));
     }
 

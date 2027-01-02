@@ -33,6 +33,9 @@ namespace RimeLib.Shader
         public bool IsConstant(int p_Buffer, int p_Register) =>
             Type == c_ConstantBuffer && (Tokens[0] >> 22 & 0x3F) == 0 && Tokens[IndexAt] == p_Buffer && Tokens[IndexAt + 1] == p_Register;
 
+        /// <summary>The operand, of another register of its constant buffer, which it indexes directly.</summary>
+        public ShaderOperand AtConstant(int p_Register) => new() { Tokens = [.. Tokens.SkipLast(1), (uint)p_Register] };
+
         /// <summary>The value of a literal at a component.</summary>
         public uint Literal(int p_Component) => (Tokens[0] & 3) == 1 ? Tokens[1] : Tokens[1 + p_Component];
 
@@ -62,7 +65,7 @@ namespace RimeLib.Shader
     public sealed class ShaderInstruction
     {
         public const int c_Add = 0, c_Div = 14, c_Dp4 = 17, c_FloatToUint = 28, c_AddInt = 30, c_MadInt = 35, c_Mad = 50, c_CustomData = 53, c_Mov = 54,
-            c_Mul = 56, c_UintToFloat = 86, c_DclTemps = 104;
+            c_Mul = 56, c_UintToFloat = 86, c_DclConstantBuffer = 89, c_DclTemps = 104;
 
         private const uint c_Saturate = 1 << 13;
 

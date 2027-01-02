@@ -144,7 +144,7 @@ namespace RimeLib.Cmd.Commands.BundleBuilding
             var s_Data = s_Built.ReadAll();
             var s_Keys = s_Builder.GetShaderKeys(s_Built);
             var s_Names = s_Keys.Where(s_Index.Names.ContainsKey).Select(p_K => s_Index.Names[p_K]).Concat(s_Shaders.Values.Select(p_S => p_S.Name)).ToList();
-            var s_Merged = KeptShaderDatabases.Build(s_Builder, s_Converted.Append(s_Data).Select(KeptShaderDatabases.Source.Of).ToList(), s_Names, false, p_Writer, out var s_Missing);
+            var s_Merged = KeptShaderDatabases.Build(s_Builder, s_Converted.Append(s_Data).Select(KeptShaderDatabases.Source.Of).ToList(), s_Names, false, s_SbContext.RefersToGame, p_Writer, out var s_Missing);
             if (s_Keys.Count(s_Index.Names.ContainsKey) != s_Keys.Count)
                 p_Writer.WriteLine($"{s_Keys.Count - s_Keys.Count(s_Index.Names.ContainsKey)} shader(s) of '{s_Name}' are named by no partition of game {TemplateId}; left out.");
             foreach (var s_Shader in s_Missing)

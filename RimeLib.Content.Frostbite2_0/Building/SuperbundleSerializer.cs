@@ -58,10 +58,24 @@ namespace RimeLib.Content.Frostbite2_0.Building
 
             // TODO: Validate that this code produces in the toc not sb for cas bundles?
             // Serialize chunks.
-            BundleManifestBuilder.CompressChunks(p_Descriptor.Chunks, (p_Chunk, p_Segments) => SerializeChunk(p_Chunk.Key, p_Chunk.Value, p_Segments, s_SbWriter));
+            var s_Chunks = p_Descriptor.Chunks.ToLookup(p_Chunk =>
+                GetHash(p_Chunk.Value) is { } s_Hash && p_Descriptor.CatalogProbe?.CatalogContainsEntry(s_Hash) == true);
+            if (p_Descriptor.Store is { } s_Store)
+            {
+                foreach (var (s_Id, s_Chunk) in s_Chunks[false])
+                    m_Chunks.Add(new ChunkInfo { Id = s_Id, Sha1 = StoreChunk(s_Store, s_Id, s_Chunk) });
+            }
+            else
+            {
+                BundleManifestBuilder.CompressChunks(s_Chunks[false],
+                    (p_Chunk, p_Segments) => SerializeChunk(p_Chunk.Key, p_Chunk.Value, p_Segments, s_SbWriter));
+            }
 
             // Toc chunks are bare id and sha1 refs with no payload written; the engine fetches them
             // from the catalog by hash.
+            foreach (var (s_Id, s_Chunk) in s_Chunks[true])
+                m_Chunks.Add(new ChunkInfo { Id = s_Id, Sha1 = GetHash(s_Chunk) });
+
             foreach (var s_Pair in p_Descriptor.CasTocChunks)
                 m_Chunks.Add(new ChunkInfo { Id = s_Pair.Key, Sha1 = s_Pair.Value });
 
@@ -72,6 +86,19 @@ namespace RimeLib.Content.Frostbite2_0.Building
             // Serialize the toc into the toc stream.
             using var s_TocWriter = new RimeWriter(p_OutputTocStream, Endianness.LittleEndian, false);
             m_Toc.Serialize(s_TocWriter);
+        }
+
+        private static Sha1? GetHash(IChunkObject p_Chunk) => (p_Chunk as IObjectWithHash)?.GetCompressedHash();
+
+        private static Sha1 StoreChunk(IContentStore p_Store, GUID p_Id, IChunkObject p_Chunk)
+        {
+            if (p_Chunk is StoredChunk s_Stored)
+                return s_Stored.Data.Hash;
+
+            using var s_Reader = p_Chunk.GetReader();
+            return s_Reader.BaseStream is ZlibRimeReader s_Compressed
+                ? p_Store.Add(new MemoryStream(s_Compressed.GetRawBytes()), false).Hash
+                : p_Store.Add(s_Reader, p_Id.HasCompressionFlag()).Hash;
         }
 
         private void SerializeChunk(GUID p_Id, IChunkObject p_Chunk, IReadOnlyList<SegmentCompressor.Segment>? p_Segments, RimeWriter p_SbWriter)
@@ -119,17 +146,26 @@ namespace RimeLib.Content.Frostbite2_0.Building
 
         private void SerializeCasBundles(SuperbundleDescriptor p_Descriptor, RimeWriter p_SbWriter)
         {
-            // Bundles
+            var s_StoredFrames = new Dictionary<IReadableObject, (byte[] Data, Sha1 Hash)>();
+            var s_Bundles = p_Descriptor.Bundles.Select(p_Pair =>
+            {
+                var s_Builder = new CasBundleManifestBuilder(p_Pair.Value, p_Descriptor.CatalogProbe, p_Descriptor.Store, s_StoredFrames);
+                return (p_Descriptor.TocIds.GetValueOrDefault(p_Pair.Key) ?? p_Pair.Value.BundleName, s_Builder.GetDbObject());
+            });
+
+            m_Bundles.AddRange(WriteCasBundles(s_Bundles, p_SbWriter));
+        }
+
+        /// <summary>Writes the .sb of a cas superbundle and returns the bundle list for its toc.</summary>
+        public static List<BundleInfo> WriteCasBundles(IEnumerable<(string Id, DbObject Bundle)> p_Bundles, RimeWriter p_SbWriter)
+        {
+            var s_Bundles = new List<BundleInfo>();
             var s_BundlesListObject = new DbObject();
-            var s_StoredFrames = new Dictionary<IReadableObject, CasBundleManifestBuilder.StoredFrame>();
             using var s_Manifest = new MemoryStream();
             using var s_ManifestWriter = new RimeWriter(s_Manifest);
 
-            foreach (var s_Pair in p_Descriptor.Bundles)
+            foreach (var (s_Id, s_Object) in p_Bundles)
             {
-                var s_Builder = new CasBundleManifestBuilder(s_Pair.Value, p_Descriptor.CatalogProbe, s_StoredFrames);
-                var s_Object = s_Builder.GetDbObject();
-
                 // Has the Object | Anon
                 var s_AnonDbObjectElement = new DbObjectElement(s_Object, false);
 
@@ -149,9 +185,9 @@ namespace RimeLib.Content.Frostbite2_0.Building
                 // "Win32/watershaderportfft/mp_017b" and "Win32/watertools/mp_007b", i.e. original
                 // case, while the noncas path lowercases. Lowercasing here to match noncas is a
                 // regression against the only known-good reference.
-                m_Bundles.Add(new BundleInfo
+                s_Bundles.Add(new BundleInfo
                 {
-                    Id = p_Descriptor.TocIds.GetValueOrDefault(s_Pair.Key) ?? s_Pair.Value.BundleName,
+                    Id = s_Id,
                     Size = s_Manifest.Length,
                     Checksum = new Sha1(SHA1.HashData(s_Manifest))
                 });
@@ -177,12 +213,14 @@ namespace RimeLib.Content.Frostbite2_0.Building
 
             // The toc references each bundle manifest by its offset. The manifests end where the list and the object around
             // it do, with a zero byte each. What is before the first one has no fixed size.
-            var s_Offset = p_SbWriter.Position - 2 - m_Bundles.Sum(p_Bundle => p_Bundle.Size);
-            foreach (var s_Bundle in m_Bundles)
+            var s_Offset = p_SbWriter.Position - 2 - s_Bundles.Sum(p_Bundle => p_Bundle.Size);
+            foreach (var s_Bundle in s_Bundles)
             {
                 s_Bundle.Offset = s_Offset;
                 s_Offset += s_Bundle.Size;
             }
+
+            return s_Bundles;
         }
 
         public EngineType[] GetSupportedEngines()
