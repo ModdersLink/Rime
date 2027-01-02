@@ -109491,7 +109491,7 @@
           "DefaultValue": 1.0
         },
         {
-          "Name": "_field_0xf5ffe29c",
+          "Name": "WeaponZoomedMoveSpeedMultiplier",
           "NameHash": 4127187612,
           "Type": "Float32",
           "Array": false,
@@ -112236,7 +112236,7 @@
           "DefaultValue": null
         },
         {
-          "Name": "_field_0xe3de7a05",
+          "Name": "IsInRemoteVehicle",
           "NameHash": 3823008261,
           "Type": "CharacterStatePublicBoolChannelData",
           "Array": false,
@@ -115632,7 +115632,7 @@
           ],
           "DefaultValue": {
             "AnimatedAimFactor": 0.0,
-            "_field_0x6a7e2224": 0.0,
+            "AnimatedAimStartPitch": 0.0,
             "IsAnimatedCamera": false
           }
         },
@@ -204377,7 +204377,7 @@
         {
           "Name": "_field_0x508dc15d",
           "NameHash": 1351467357,
-          "Type": "_type_0x2c3e61ce",
+          "Type": "FBApplyAccelerationAccelerationKeyframe",
           "Array": true,
           "Offset": 144,
           "Flags": [],
@@ -204408,7 +204408,7 @@
         {
           "Name": "DirectionChangeKeyframes",
           "NameHash": 2287336671,
-          "Type": "_type_0x2c3e61ce",
+          "Type": "FBApplyAccelerationAccelerationKeyframe",
           "Array": true,
           "Offset": 168,
           "Flags": [],
@@ -204437,7 +204437,7 @@
         {
           "Name": "DecelerationKeyframes",
           "NameHash": 1183357030,
-          "Type": "_type_0x2c3e61ce",
+          "Type": "FBApplyAccelerationAccelerationKeyframe",
           "Array": true,
           "Offset": 192,
           "Flags": [],
@@ -204499,7 +204499,7 @@
         {
           "Name": "AccelerationKeyframes",
           "NameHash": 2077222817,
-          "Type": "_type_0x2c3e61ce",
+          "Type": "FBApplyAccelerationAccelerationKeyframe",
           "Array": true,
           "Offset": 240,
           "Flags": [],
@@ -204574,7 +204574,7 @@
         {
           "Name": "InputScaling",
           "NameHash": 833498323,
-          "Type": "_type_0x18269713",
+          "Type": "FBCharacterStateMovementInputScaling",
           "Array": false,
           "Offset": 296,
           "Flags": [
@@ -204774,7 +204774,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x2c3e61ce",
+      "Name": "FBApplyAccelerationAccelerationKeyframe",
       "Module": "MotionMachineShared",
       "NameHash": 742285774,
       "TypeGuid": "F72C4F7E-9D5B-FA94-7F38-B980410FC2D8",
@@ -204865,7 +204865,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x18269713",
+      "Name": "FBCharacterStateMovementInputScaling",
       "Module": "MotionMachineShared",
       "NameHash": 405182227,
       "TypeGuid": "D480AEA8-02B1-1266-222F-1667AD6EC2D4",
@@ -218817,7 +218817,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x302b59cb",
+      "Name": "ModBuilderSchematicsErrorFunctionInfo",
       "Module": "ModBuilderShared",
       "NameHash": 808147403,
       "TypeGuid": "BC36C3EB-A8C8-F5A6-971A-2926B5498B36",
@@ -220887,7 +220887,7 @@
       ],
       "Fields": [
         {
-          "Name": "_field_0xb9053b97",
+          "Name": "FunctionSignatures",
           "NameHash": 3104127895,
           "Type": "ModBuilderFunctionSignatureBase",
           "Array": true,
@@ -223444,7 +223444,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x286a78e3",
+      "Name": "DefinitionShaderParameterOverrideListAsset",
       "Module": "MeshDefinitionShared",
       "NameHash": 678066403,
       "TypeGuid": "38BE0D61-9503-4285-D2ED-4299541FE682",
@@ -223459,7 +223459,7 @@
         {
           "Name": "ShaderParameterOverridesUnlocks",
           "NameHash": 699109050,
-          "Type": "_type_0x70c65027",
+          "Type": "DefinitionShaderParameterOverrideAsset",
           "Array": true,
           "Offset": 32,
           "Flags": [],
@@ -223469,7 +223469,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x70c65027",
+      "Name": "DefinitionShaderParameterOverrideAsset",
       "Module": "MeshDefinitionShared",
       "NameHash": 1892044839,
       "TypeGuid": "5E82373F-6B43-BC9D-5EA3-1C2D7717FA1A",
@@ -224162,7 +224162,7 @@
         {
           "Name": "ShaderParameterOverride",
           "NameHash": 2562728602,
-          "Type": "_type_0x70c65027",
+          "Type": "DefinitionShaderParameterOverrideAsset",
           "Array": false,
           "Offset": 64,
           "Flags": [],
@@ -274143,7 +274143,7 @@
       ],
       "Fields": [
         {
-          "Name": "_field_0x51b2d1a9",
+          "Name": "MetersFromObjective",
           "NameHash": 1370673577,
           "Type": "Float32",
           "Array": false,
@@ -279391,7 +279391,7 @@
         {
           "Name": "AntOutputProperties",
           "NameHash": 381696122,
-          "Type": "_type_0x19573bd3",
+          "Type": "BasicAnimationControllerWriteBinding",
           "Array": false,
           "Offset": 32,
           "Flags": [
@@ -279410,7 +279410,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x19573bd3",
+      "Name": "BasicAnimationControllerWriteBinding",
       "Module": "ExampleGameplayShared",
       "NameHash": 425147347,
       "TypeGuid": "69DE8B5C-10B5-2DD4-74C4-47C14D6C07C9",
@@ -292002,7 +292002,7 @@
       ],
       "Fields": [
         {
-          "Name": "_field_0xa383345f",
+          "Name": "HitIndicatorDamage",
           "NameHash": 2743284831,
           "Type": "Float32",
           "Array": false,
@@ -292067,7 +292067,7 @@
       ],
       "Fields": [
         {
-          "Name": "_field_0xa383345f",
+          "Name": "HitIndicatorDamage",
           "NameHash": 2743284831,
           "Type": "UInt32",
           "Array": false,
@@ -332772,7 +332772,7 @@
           "DefaultValue": null
         },
         {
-          "Name": "_field_0xaad6a87a",
+          "Name": "PublicFieldHashName",
           "NameHash": 2866194554,
           "Type": "UInt32",
           "Array": false,
@@ -343639,7 +343639,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0xb32515df",
+      "Name": "DiceUIWorldIconIdWrapper",
       "Module": "DiceUIShared",
       "NameHash": 3005552095,
       "TypeGuid": "3DB8AC33-5CA8-2B50-3026-F498F814AD19",
@@ -348630,7 +348630,7 @@
           ],
           "DefaultValue": {
             "_field_0xce27a240": 0,
-            "_field_0xbfcd1f55": 0,
+            "TotalElementCount": 0,
             "_field_0x7f9e57f9": false
           }
         },
@@ -348969,7 +348969,7 @@
           "DefaultValue": 0
         },
         {
-          "Name": "_field_0xbfcd1f55",
+          "Name": "TotalElementCount",
           "NameHash": 3217891157,
           "Type": "UInt32",
           "Array": false,
@@ -354078,7 +354078,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x8e1f7395",
+      "Name": "TriggerVolumeActivatorComponentData",
       "Module": "DiceShooterShared",
       "NameHash": 2384425877,
       "TypeGuid": "87FB40F4-773B-8D83-784C-A66EA19A1EDE",
@@ -364172,7 +364172,7 @@
       ],
       "Fields": [
         {
-          "Name": "_field_0xaa1ed676",
+          "Name": "Adder",
           "NameHash": 2854147702,
           "Type": "TweakableFloat",
           "Array": false,
@@ -369694,7 +369694,7 @@
         {
           "Name": "Unlocks",
           "NameHash": 604945960,
-          "Type": "_type_0x4f49ac6a",
+          "Type": "WeaponPlayerAbilityUnlockContainer",
           "Array": false,
           "Offset": 0,
           "Flags": [],
@@ -369764,7 +369764,7 @@
         {
           "Name": "Unlocks",
           "NameHash": 604945960,
-          "Type": "_type_0x4f49ac6a",
+          "Type": "WeaponPlayerAbilityUnlockContainer",
           "Array": false,
           "Offset": 8,
           "Flags": [],
@@ -369822,7 +369822,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x4f49ac6a",
+      "Name": "WeaponPlayerAbilityUnlockContainer",
       "Module": "DiceShooterShared",
       "NameHash": 1330228330,
       "TypeGuid": "07FC80FF-558B-5FEF-6AF6-3C8F2C273482",
@@ -376504,7 +376504,7 @@
         {
           "Name": "_field_0xc4304510",
           "NameHash": 3291497744,
-          "Type": "_type_0xdda834e3",
+          "Type": "PlayerCardTiconBase",
           "Array": true,
           "Offset": 80,
           "Flags": [],
@@ -376653,7 +376653,7 @@
       "NameHash": 3866136134,
       "TypeGuid": "DA7324D4-7A50-6C94-FE32-F568FE1E50E2",
       "Signature": 3622225784,
-      "Base": "_type_0xb699862f",
+      "Base": "SortSelectionBase",
       "Alignment": 8,
       "Size": 40,
       "Flags": [
@@ -376663,12 +376663,12 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0xd681b1c1",
+      "Name": "PlayerCardTiconGroup",
       "Module": "DicePersistenceKingstonShared",
       "NameHash": 3598823873,
       "TypeGuid": "273953FC-33A6-84CC-1438-A1B3EEDC36E9",
       "Signature": 142803997,
-      "Base": "_type_0xdda834e3",
+      "Base": "PlayerCardTiconBase",
       "Alignment": 8,
       "Size": 32,
       "Flags": [
@@ -376678,7 +376678,7 @@
         {
           "Name": "Group",
           "NameHash": 708737920,
-          "Type": "_type_0x9f6999ba",
+          "Type": "PlayerCardTiconGroupContent",
           "Array": false,
           "Offset": 24,
           "Flags": [],
@@ -376688,7 +376688,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x9f6999ba",
+      "Name": "PlayerCardTiconGroupContent",
       "Module": "DicePersistenceKingstonShared",
       "NameHash": 2674497978,
       "TypeGuid": "DBBF0191-6213-13FF-345B-952D3778BCE9",
@@ -376703,7 +376703,7 @@
         {
           "Name": "Content",
           "NameHash": 1098158859,
-          "Type": "_type_0xdda834e3",
+          "Type": "PlayerCardTiconBase",
           "Array": true,
           "Offset": 32,
           "Flags": [],
@@ -376713,12 +376713,12 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0xaf9bdb62",
+      "Name": "PlayerCardTiconData",
       "Module": "DicePersistenceKingstonShared",
       "NameHash": 2946227042,
       "TypeGuid": "AC2FF063-54A5-E1D6-2D35-F70B934946A6",
       "Signature": 1732633757,
-      "Base": "_type_0xdda834e3",
+      "Base": "PlayerCardTiconBase",
       "Alignment": 8,
       "Size": 112,
       "Flags": [
@@ -376839,7 +376839,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0xdda834e3",
+      "Name": "PlayerCardTiconBase",
       "Module": "DicePersistenceKingstonShared",
       "NameHash": 3718788323,
       "TypeGuid": "1A734A6C-6111-F864-E52D-8A2B138F3E70",
@@ -376859,7 +376859,7 @@
       "NameHash": 3972270962,
       "TypeGuid": "C11A9F24-6CF8-3179-E99D-56914B185037",
       "Signature": 2444393407,
-      "Base": "_type_0xb699862f",
+      "Base": "SortSelectionBase",
       "Alignment": 8,
       "Size": 48,
       "Flags": [
@@ -377262,7 +377262,7 @@
       "NameHash": 449242494,
       "TypeGuid": "C69A8256-2C8C-BA07-9DED-AD35D240E5BA",
       "Signature": 555632070,
-      "Base": "_type_0xb699862f",
+      "Base": "SortSelectionBase",
       "Alignment": 8,
       "Size": 40,
       "Flags": [
@@ -377472,7 +377472,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0xb699862f",
+      "Name": "SortSelectionBase",
       "Module": "DicePersistenceKingstonShared",
       "NameHash": 3063514671,
       "TypeGuid": "EB565E58-DD7D-C501-7107-699D62439238",
@@ -377485,7 +377485,7 @@
       ],
       "Fields": [
         {
-          "Name": "_field_0x616452df",
+          "Name": "SortSelectionSid",
           "NameHash": 1633964767,
           "Type": "LocalizedStringId",
           "Array": false,
@@ -377946,7 +377946,7 @@
         {
           "Name": "GameModeStats",
           "NameHash": 207075332,
-          "Type": "_type_0xd3499b75",
+          "Type": "GameModeFeaturedStatList",
           "Array": true,
           "Offset": 32,
           "Flags": [],
@@ -377955,7 +377955,7 @@
         {
           "Name": "_field_0x94dadc3f",
           "NameHash": 2497371199,
-          "Type": "_type_0xd3499b75",
+          "Type": "GameModeFeaturedStatList",
           "Array": true,
           "Offset": 40,
           "Flags": [],
@@ -377973,7 +377973,7 @@
         {
           "Name": "VehicleStats",
           "NameHash": 2240298751,
-          "Type": "_type_0xaa7cd529",
+          "Type": "BestSquadVehicleStats",
           "Array": false,
           "Offset": 56,
           "Flags": [],
@@ -377991,7 +377991,7 @@
         {
           "Name": "SquadStandoutStats",
           "NameHash": 3321827942,
-          "Type": "_type_0x54116322",
+          "Type": "FeaturedStatList",
           "Array": false,
           "Offset": 72,
           "Flags": [],
@@ -378000,7 +378000,7 @@
         {
           "Name": "_field_0xc6cbe9a9",
           "NameHash": 3335252393,
-          "Type": "_type_0xd3499b75",
+          "Type": "GameModeFeaturedStatList",
           "Array": true,
           "Offset": 80,
           "Flags": [],
@@ -378021,7 +378021,7 @@
         {
           "Name": "_field_0x447329a8",
           "NameHash": 1148397992,
-          "Type": "_type_0xd3499b75",
+          "Type": "GameModeFeaturedStatList",
           "Array": true,
           "Offset": 96,
           "Flags": [],
@@ -378030,7 +378030,7 @@
         {
           "Name": "ExperienceStats",
           "NameHash": 2688282736,
-          "Type": "_type_0xd3499b75",
+          "Type": "GameModeFeaturedStatList",
           "Array": true,
           "Offset": 104,
           "Flags": [],
@@ -378039,7 +378039,7 @@
         {
           "Name": "_field_0x63ef058e",
           "NameHash": 1676608910,
-          "Type": "_type_0xd3499b75",
+          "Type": "GameModeFeaturedStatList",
           "Array": true,
           "Offset": 112,
           "Flags": [],
@@ -378110,12 +378110,12 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0xd3499b75",
+      "Name": "GameModeFeaturedStatList",
       "Module": "DicePersistenceKingstonShared",
       "NameHash": 3544816501,
       "TypeGuid": "FEF6B08C-A8C6-0A49-3FA3-849B23E130E1",
       "Signature": 2752453909,
-      "Base": "_type_0x54116322",
+      "Base": "FeaturedStatList",
       "Alignment": 8,
       "Size": 48,
       "Flags": [
@@ -378135,7 +378135,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x54116322",
+      "Name": "FeaturedStatList",
       "Module": "DicePersistenceKingstonShared",
       "NameHash": 1410425634,
       "TypeGuid": "903FEA22-6484-1CD9-7AC6-017A415DC243",
@@ -378268,7 +378268,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x39fac149",
+      "Name": "FeaturedRibbonListResult",
       "Module": "DicePersistenceKingstonShared",
       "NameHash": 972734793,
       "TypeGuid": "C08A95B7-4672-512A-3338-1D28876EF688",
@@ -378311,7 +378311,7 @@
         {
           "Name": "Ribbons",
           "NameHash": 4070348658,
-          "Type": "_type_0x87fa5ed6",
+          "Type": "FeaturedRibbonList",
           "Array": false,
           "Offset": 32,
           "Flags": [],
@@ -378333,7 +378333,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x87fa5ed6",
+      "Name": "FeaturedRibbonList",
       "Module": "DicePersistenceKingstonShared",
       "NameHash": 2281332438,
       "TypeGuid": "67F402D0-3CA7-82E5-B44F-98AB786CB0D9",
@@ -378348,7 +378348,7 @@
         {
           "Name": "Lists",
           "NameHash": 1590508243,
-          "Type": "_type_0xeb59fb7a",
+          "Type": "GameModeFeaturedAwardList",
           "Array": true,
           "Offset": 32,
           "Flags": [],
@@ -378358,12 +378358,12 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0xeb59fb7a",
+      "Name": "GameModeFeaturedAwardList",
       "Module": "DicePersistenceKingstonShared",
       "NameHash": 3948542842,
       "TypeGuid": "B24A3B17-624B-14D4-F2F9-402ADF8FFC8C",
       "Signature": 1826631783,
-      "Base": "_type_0x9fb66f8c",
+      "Base": "FeaturedAwardList",
       "Alignment": 8,
       "Size": 48,
       "Flags": [
@@ -378386,7 +378386,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x9fb66f8c",
+      "Name": "FeaturedAwardList",
       "Module": "DicePersistenceKingstonShared",
       "NameHash": 2679533452,
       "TypeGuid": "A8300A9C-B7B1-2CF6-D787-77651F3D4F28",
@@ -379531,7 +379531,7 @@
         {
           "Name": "_field_0x06d1785a",
           "NameHash": 114391130,
-          "Type": "_type_0x6c8e33ed",
+          "Type": "AITicon",
           "Array": true,
           "Offset": 64,
           "Flags": [],
@@ -379568,7 +379568,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x6c8e33ed",
+      "Name": "AITicon",
       "Module": "DicePersistenceKingstonShared",
       "NameHash": 1821258733,
       "TypeGuid": "B836DA9B-124D-02FE-D506-E1206E14C2A1",
@@ -379738,7 +379738,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0xaa7cd529",
+      "Name": "BestSquadVehicleStats",
       "Module": "DicePersistenceKingstonShared",
       "NameHash": 2860307753,
       "TypeGuid": "611BF88F-B1A4-3E63-7F66-066AECF0B15D",
@@ -379753,7 +379753,7 @@
         {
           "Name": "VehicleStats",
           "NameHash": 2240298751,
-          "Type": "_type_0x6c01c32e",
+          "Type": "BestSquadVehicleStat",
           "Array": true,
           "Offset": 32,
           "Flags": [],
@@ -379763,7 +379763,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x6c01c32e",
+      "Name": "BestSquadVehicleStat",
       "Module": "DicePersistenceKingstonShared",
       "NameHash": 1812054830,
       "TypeGuid": "5237A323-C19C-0476-1C48-13E19124DD74",
@@ -380481,7 +380481,7 @@
           "DefaultValue": ""
         },
         {
-          "Name": "_field_0x506097c2",
+          "Name": "Ticon",
           "NameHash": 1348507586,
           "Type": "Guid",
           "Array": false,
@@ -380548,7 +380548,7 @@
         {
           "Name": "PlayerInfo",
           "NameHash": 3565523894,
-          "Type": "_type_0x2b0ee6d5",
+          "Type": "DicePersistencePlayerInfo",
           "Array": false,
           "Offset": 0,
           "Flags": [
@@ -381974,7 +381974,7 @@
         {
           "Name": "PlayerInfo",
           "NameHash": 3565523894,
-          "Type": "_type_0x2b0ee6d5",
+          "Type": "DicePersistencePlayerInfo",
           "Array": false,
           "Offset": 0,
           "Flags": [
@@ -382020,7 +382020,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x2b0ee6d5",
+      "Name": "DicePersistencePlayerInfo",
       "Module": "DicePersistence",
       "NameHash": 722396885,
       "TypeGuid": "4BDF19EE-5702-EE34-F66B-4622E2A1B3A0",
@@ -383304,7 +383304,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x88f59918",
+      "Name": "DiceExpressionProfilingMethodString",
       "Module": "DiceExpressionShared",
       "NameHash": 2297796888,
       "TypeGuid": "922A01B8-F312-9CD5-414B-35546F49BE13",
@@ -390370,7 +390370,7 @@
       ],
       "Fields": [
         {
-          "Name": "_field_0xeb8fbef9",
+          "Name": "UpgradeExpressions",
           "NameHash": 3952066297,
           "Type": "DiceProfileOptionsUpgradeExpression",
           "Array": true,
@@ -397215,7 +397215,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0xeae865e7",
+      "Name": "DebrisClusterSoundCollectionComponentData",
       "Module": "DiceAudioShared",
       "NameHash": 3941098983,
       "TypeGuid": "74E8354F-D0C3-F3AD-2134-9CD730E5A595",
@@ -410704,7 +410704,7 @@
           "DefaultValue": 0
         },
         {
-          "Name": "_field_0x48c7e1b4",
+          "Name": "VerticalInaccuracy",
           "NameHash": 1221058996,
           "Type": "Float32",
           "Array": false,
@@ -410728,7 +410728,7 @@
           "DefaultValue": 0.0
         },
         {
-          "Name": "_field_0xc8358df0",
+          "Name": "HorizontalInaccuracy",
           "NameHash": 3358952944,
           "Type": "Float32",
           "Array": false,
@@ -414899,7 +414899,7 @@
           "DefaultValue": 0
         },
         {
-          "Name": "_field_0x3189506c",
+          "Name": "RequiredPathDistanceFraction",
           "NameHash": 831082604,
           "Type": "Float32",
           "Array": false,
@@ -415813,7 +415813,7 @@
       ],
       "Fields": [
         {
-          "Name": "_field_0x21f3756d",
+          "Name": "ScoringTaskId",
           "NameHash": 569603437,
           "Type": "Int32",
           "Array": false,
@@ -418014,8 +418014,8 @@
           "Offset": 32,
           "Flags": [],
           "DefaultValue": {
-            "_field_0x4bcc2064": null,
-            "_field_0xa3d9e36b": null,
+            "AreaUsageFlagPenalties": null,
+            "AreaUsageFlagPenaltyTable": null,
             "LinkUsageMask": 4294967295,
             "ObstacleFlagsMode": 0,
             "MaxPathSharingPenalty": 2.0,
@@ -418192,7 +418192,7 @@
       ],
       "Fields": [
         {
-          "Name": "_field_0x4bcc2064",
+          "Name": "AreaUsageFlagPenalties",
           "NameHash": 1271668836,
           "Type": "Int32",
           "Array": true,
@@ -418201,9 +418201,9 @@
           "DefaultValue": null
         },
         {
-          "Name": "_field_0xa3d9e36b",
+          "Name": "AreaUsageFlagPenaltyTable",
           "NameHash": 2748965739,
-          "Type": "_type_0x8e9c5722",
+          "Type": "AreaUsageFlagPenaltyData",
           "Array": true,
           "Offset": 8,
           "Flags": [],
@@ -418333,7 +418333,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x8e9c5722",
+      "Name": "AreaUsageFlagPenaltyData",
       "Module": "DiceAIShared",
       "NameHash": 2392610594,
       "TypeGuid": "AB3674BF-89AA-2DCB-E0EE-2B3DD65E0823",
@@ -418347,7 +418347,7 @@
       ],
       "Fields": [
         {
-          "Name": "_field_0x872bb5af",
+          "Name": "AreaUsageFlag",
           "NameHash": 2267788719,
           "Type": "UInt32",
           "Array": false,
@@ -418359,7 +418359,7 @@
           "DefaultValue": 0
         },
         {
-          "Name": "_field_0x4f2b773b",
+          "Name": "AreaUsageFlagPenalty",
           "NameHash": 1328248635,
           "Type": "Int32",
           "Array": false,
@@ -421305,7 +421305,7 @@
           "DefaultValue": null
         },
         {
-          "Name": "_field_0xfcacabbe",
+          "Name": "MediumCostScorers",
           "NameHash": 4239174590,
           "Type": "ScoringUnit",
           "Array": true,
@@ -421350,7 +421350,7 @@
           "DefaultValue": null
         },
         {
-          "Name": "_field_0x682401ad",
+          "Name": "LowCostScorers",
           "NameHash": 1747190189,
           "Type": "ScoringUnit",
           "Array": true,
@@ -421359,7 +421359,7 @@
           "DefaultValue": null
         },
         {
-          "Name": "_field_0x76e826fe",
+          "Name": "HighCostScorers",
           "NameHash": 1994925822,
           "Type": "ScoringUnit",
           "Array": true,
@@ -422487,7 +422487,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0xd697d594",
+      "Name": "AISteeringThreePointTurn",
       "Module": "DiceAIShared",
       "NameHash": 3600274836,
       "TypeGuid": "55EC8DB6-BF7F-F97F-B90C-CE8F74EDAB79",
@@ -422502,7 +422502,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x81413b4a",
+      "Name": "AISteeringHillSlowDown",
       "Module": "DiceAIShared",
       "NameHash": 2168535882,
       "TypeGuid": "162FB5CD-380E-DC86-74E4-85299233ED5F",
@@ -422517,7 +422517,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0xb466c3ae",
+      "Name": "AISteeringCurveSlowDown",
       "Module": "DiceAIShared",
       "NameHash": 3026633646,
       "TypeGuid": "82517064-A665-AE48-AEE3-6EBE0840CFE1",
@@ -422603,7 +422603,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0xf90ff1b3",
+      "Name": "AISteeringForwardAlongPath",
       "Module": "DiceAIShared",
       "NameHash": 4178571699,
       "TypeGuid": "EADBF1E6-F5F4-9279-9636-4CE454784F40",
@@ -422925,7 +422925,7 @@
           }
         },
         {
-          "Name": "_field_0x97a92647",
+          "Name": "ActionStationExecutionStarted",
           "NameHash": 2544444999,
           "Type": "BlackboardBoundVariable",
           "Array": false,
@@ -423016,7 +423016,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x03456229",
+      "Name": "HybridAgentBlackboard",
       "Module": "DiceAIShared",
       "NameHash": 54878761,
       "TypeGuid": "0DB9A080-C9C0-8E63-C787-3E707A291E7F",
@@ -423205,7 +423205,7 @@
           "DefaultValue": false
         },
         {
-          "Name": "_field_0xaa9b46a3",
+          "Name": "IsWaypointTimeoutReached",
           "NameHash": 2862302883,
           "Type": "Boolean",
           "Array": false,
@@ -424257,7 +424257,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x0cc17f25",
+      "Name": "AIExtendedHomingInAccuracySimulationData",
       "Module": "DiceAIShared",
       "NameHash": 214007589,
       "TypeGuid": "E7FB69E5-BE4D-EAAD-151B-9AE33939295E",
@@ -425398,7 +425398,7 @@
         {
           "Name": "_field_0xedd0d4e4",
           "NameHash": 3989886180,
-          "Type": "_type_0xb729bf95",
+          "Type": "ActionStationExecutionCriteria",
           "Array": false,
           "Offset": 104,
           "Flags": [
@@ -425428,7 +425428,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0xb729bf95",
+      "Name": "ActionStationExecutionCriteria",
       "Module": "DiceAIShared",
       "NameHash": 3072966549,
       "TypeGuid": "954C155B-0C42-4F53-60C9-6A959B754558",
@@ -425587,7 +425587,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x204b741f",
+      "Name": "AIVehicleFeatures",
       "Module": "DiceAI",
       "NameHash": 541815839,
       "TypeGuid": "C8AE0618-A28A-8CBE-8FD1-88C1E3C4E5ED",
@@ -459513,7 +459513,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x558d2326",
+      "Name": "BTSetEnumNode",
       "Module": "BTree",
       "NameHash": 1435312934,
       "TypeGuid": "347A3E5F-9152-AE21-D82D-27D604F4AA0B",
@@ -459561,7 +459561,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0xc7ff42cf",
+      "Name": "BTSetEntityNode",
       "Module": "BTree",
       "NameHash": 3355394767,
       "TypeGuid": "368C73C3-3CB6-A480-1AE0-B769064A8052",
@@ -459605,7 +459605,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x05ebfafd",
+      "Name": "BTSetVec3Node",
       "Module": "BTree",
       "NameHash": 99351293,
       "TypeGuid": "B3755107-9A21-7008-2FCD-EA8C28D96052",
@@ -459656,7 +459656,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0xbe08d40c",
+      "Name": "BTSetBoolNode",
       "Module": "BTree",
       "NameHash": 3188249612,
       "TypeGuid": "F1E698F0-E487-33BA-AD9F-442844710FA2",
@@ -459703,7 +459703,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x9c3fcf70",
+      "Name": "BTSetIntNode",
       "Module": "BTree",
       "NameHash": 2621427568,
       "TypeGuid": "74417520-CEF4-F856-FA3F-F4F5070E489D",
@@ -459750,7 +459750,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x09f9a72f",
+      "Name": "BTSetFloatNode",
       "Module": "BTree",
       "NameHash": 167356207,
       "TypeGuid": "9609C241-0D48-4A93-CBE9-92B7ADC192E4",
@@ -461479,7 +461479,7 @@
       ],
       "Fields": [
         {
-          "Name": "_field_0x9509e213",
+          "Name": "GlobalTypeIndex",
           "NameHash": 2500452883,
           "Type": "UInt32",
           "Array": false,
@@ -461509,7 +461509,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x84419ec5",
+      "Name": "BFModBuilderMessageDebugPresentationEntityData",
       "Module": "BFModBuilderShared",
       "NameHash": 2218892997,
       "TypeGuid": "A374D0B7-FD64-0FFC-3353-C6F48300459B",
@@ -463355,7 +463355,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x6e0472c3",
+      "Name": "BFModBuilderFunctionSignatureInfo",
       "Module": "BFModBuilderShared",
       "NameHash": 1845785283,
       "TypeGuid": "DA91DED5-062F-E43E-8B0B-96EA5E6F1A03",
@@ -464924,7 +464924,7 @@
         {
           "Name": "SlotListMapping",
           "NameHash": 3809955504,
-          "Type": "_type_0x8613c348",
+          "Type": "BFUIPlusMenuBindingNameSlotIdMapping",
           "Array": true,
           "Offset": 32,
           "Flags": [],
@@ -464952,7 +464952,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x8613c348",
+      "Name": "BFUIPlusMenuBindingNameSlotIdMapping",
       "Module": "BattlefieldUIShared",
       "NameHash": 2249442120,
       "TypeGuid": "963D4CA9-D787-5BA1-448D-67ABBAC7CF5A",
@@ -467820,9 +467820,9 @@
           "DefaultValue": null
         },
         {
-          "Name": "_field_0x4f9374c0",
+          "Name": "ExternalUpsellData",
           "NameHash": 1335063744,
-          "Type": "_type_0x1a7335e5",
+          "Type": "BFUIExternalUpsellDataAsset",
           "Array": false,
           "Offset": 64,
           "Flags": [],
@@ -467880,7 +467880,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x1a7335e5",
+      "Name": "BFUIExternalUpsellDataAsset",
       "Module": "BattlefieldUIShared",
       "NameHash": 443758053,
       "TypeGuid": "A390760E-F778-550B-066B-A9FFC25CECCA",
@@ -467893,7 +467893,7 @@
       ],
       "Fields": [
         {
-          "Name": "_field_0xa98b387a",
+          "Name": "MonthSidData",
           "NameHash": 2844473466,
           "Type": "_type_0x501818e7",
           "Array": true,
@@ -467939,7 +467939,7 @@
           "DefaultValue": null
         },
         {
-          "Name": "_field_0x454e9071",
+          "Name": "MonthByNumber",
           "NameHash": 1162776689,
           "Type": "Int32",
           "Array": false,
@@ -468531,9 +468531,9 @@
       ],
       "Fields": [
         {
-          "Name": "_field_0xcebb24bf",
+          "Name": "PlayerRemovedReasonAsset",
           "NameHash": 3468371135,
-          "Type": "_type_0xcebb24bf",
+          "Type": "PlayerRemovedReasonAsset",
           "Array": false,
           "Offset": 32,
           "Flags": [],
@@ -469300,7 +469300,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0xcebb24bf",
+      "Name": "PlayerRemovedReasonAsset",
       "Module": "BattlefieldUIShared",
       "NameHash": 3468371135,
       "TypeGuid": "3E16D69E-5EFD-1018-9AF4-564066B69FD1",
@@ -469362,7 +469362,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0xa0ce87fa",
+      "Name": "PlayerProfileStatsConfigData",
       "Module": "BattlefieldUIShared",
       "NameHash": 2697889786,
       "TypeGuid": "E47E90D3-6F37-44BB-30BD-E3588A1DE3DC",
@@ -470073,7 +470073,7 @@
           "DefaultValue": null
         },
         {
-          "Name": "_field_0xbb5ce62f",
+          "Name": "PlayerProfileCodexConfig",
           "NameHash": 3143427631,
           "Type": "BFUICodexConfigData",
           "Array": false,
@@ -470100,7 +470100,7 @@
           "DefaultValue": null
         },
         {
-          "Name": "_field_0x6c444d7e",
+          "Name": "PlayerProfileCodexDataBinding",
           "NameHash": 1816415614,
           "Type": "DiceDataBindingDefinitionAsset",
           "Array": false,
@@ -470145,9 +470145,9 @@
           "DefaultValue": null
         },
         {
-          "Name": "_field_0x2f37a288",
+          "Name": "PlayerProfileStatsConfig",
           "NameHash": 792175240,
-          "Type": "_type_0xa0ce87fa",
+          "Type": "PlayerProfileStatsConfigData",
           "Array": false,
           "Offset": 312,
           "Flags": [],
@@ -471450,7 +471450,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x6a2285e7",
+      "Name": "BFUIDamageIndicatorsBindingProviderEntityData",
       "Module": "BattlefieldUIShared",
       "NameHash": 1780647399,
       "TypeGuid": "2715A59F-EDC3-A53C-B81E-7B8AB9DBF898",
@@ -471797,7 +471797,7 @@
           "DefaultValue": null
         },
         {
-          "Name": "_field_0x19fc3871",
+          "Name": "EraTabs",
           "NameHash": 435959921,
           "Type": "_type_0x1a3ec735",
           "Array": true,
@@ -473341,7 +473341,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x1b63f2c7",
+      "Name": "BFUIHazardzoneCharacterEntityData",
       "Module": "BattlefieldUIShared",
       "NameHash": 459535047,
       "TypeGuid": "86279FB0-D544-5D0C-E881-D1C3E016577F",
@@ -473356,7 +473356,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0xe85ee91b",
+      "Name": "BFUIHazardzoneCharacterViewManagerConfigAsset",
       "Module": "BattlefieldUIShared",
       "NameHash": 3898534171,
       "TypeGuid": "DCAE5FEA-27E0-A343-4920-E4B20442DB60",
@@ -475448,7 +475448,7 @@
       ]
     },
     {
-      "Name": "_type_0x72d6a5bb",
+      "Name": "BFUINumericalVehicleStatManagerConfigAsset",
       "Module": "BattlefieldUIShared",
       "NameHash": 1926669755,
       "TypeGuid": "A32ABACB-850F-D052-9864-C1C2063C434E",
@@ -475463,7 +475463,7 @@
         {
           "Name": "VehicleStats",
           "NameHash": 2240298751,
-          "Type": "_type_0xdeb94398",
+          "Type": "BFUINumericalStatKeyAsset",
           "Array": true,
           "Offset": 32,
           "Flags": [],
@@ -475473,7 +475473,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x46de9048",
+      "Name": "BFUINumericalWeaponStatManagerConfigAsset",
       "Module": "BattlefieldUIShared",
       "NameHash": 1188991048,
       "TypeGuid": "221F1420-DD7D-0753-B605-6253E2FF0A64",
@@ -475488,7 +475488,7 @@
         {
           "Name": "WeaponStats",
           "NameHash": 3538307158,
-          "Type": "_type_0xdeb94398",
+          "Type": "BFUINumericalStatKeyAsset",
           "Array": true,
           "Offset": 32,
           "Flags": [],
@@ -479792,7 +479792,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x75550dc9",
+      "Name": "BFUILoadingScreenTipAsset",
       "Module": "BattlefieldUIShared",
       "NameHash": 1968508361,
       "TypeGuid": "6D4A55E6-667B-3F51-CCB1-2547BCC641BB",
@@ -480522,7 +480522,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x223391ca",
+      "Name": "UIMeshSlotCategoryDescription",
       "Module": "BattlefieldUIShared",
       "NameHash": 573805002,
       "TypeGuid": "FD0A85FD-29BB-7F23-A463-2C771B1FCA39",
@@ -480651,7 +480651,7 @@
         {
           "Name": "TipAssets",
           "NameHash": 4171710090,
-          "Type": "_type_0x75550dc9",
+          "Type": "BFUILoadingScreenTipAsset",
           "Array": true,
           "Offset": 40,
           "Flags": [],
@@ -480687,7 +480687,7 @@
         {
           "Name": "_field_0x56d78112",
           "NameHash": 1456963858,
-          "Type": "_type_0x75550dc9",
+          "Type": "BFUILoadingScreenTipAsset",
           "Array": true,
           "Offset": 72,
           "Flags": [],
@@ -482399,7 +482399,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0xa3c2c680",
+      "Name": "UICallInItemDescription",
       "Module": "BattlefieldUIShared",
       "NameHash": 2747451008,
       "TypeGuid": "BDF7F46E-73E3-39BF-4AF4-6478937FF24E",
@@ -497566,7 +497566,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0xd1a1de82",
+      "Name": "BFUIWidgetRestrictionsAsset",
       "Module": "BattlefieldUIShared",
       "NameHash": 3517046402,
       "TypeGuid": "928167F5-86FA-45F2-64CB-FAAA3180107E",
@@ -497605,7 +497605,7 @@
         {
           "Name": "Numericals",
           "NameHash": 3659915839,
-          "Type": "_type_0x3eee065b",
+          "Type": "BFUINumericalStat",
           "Array": true,
           "Offset": 8,
           "Flags": [],
@@ -497630,7 +497630,7 @@
         {
           "Name": "Numericals",
           "NameHash": 3659915839,
-          "Type": "_type_0x3eee065b",
+          "Type": "BFUINumericalStat",
           "Array": true,
           "Offset": 0,
           "Flags": [],
@@ -497682,7 +497682,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x3eee065b",
+      "Name": "BFUINumericalStat",
       "Module": "BattlefieldUIShared",
       "NameHash": 1055786587,
       "TypeGuid": "2EEAD24C-8E78-CAD6-D6F1-29B5CC294C6E",
@@ -497697,7 +497697,7 @@
         {
           "Name": "Key",
           "NameHash": 822806236,
-          "Type": "_type_0xdeb94398",
+          "Type": "BFUINumericalStatKeyAsset",
           "Array": false,
           "Offset": 0,
           "Flags": [],
@@ -497719,7 +497719,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0xdeb94398",
+      "Name": "BFUINumericalStatKeyAsset",
       "Module": "BattlefieldUIShared",
       "NameHash": 3736683416,
       "TypeGuid": "D57B8EEF-4E66-F525-E24C-F717DC3F1B98",
@@ -499334,7 +499334,7 @@
         {
           "Name": "_field_0x664b3a94",
           "NameHash": 1716206228,
-          "Type": "_type_0xa337451c",
+          "Type": "BFUICustomizableSlotData",
           "Array": true,
           "Offset": 24,
           "Flags": [],
@@ -499356,7 +499356,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0xa337451c",
+      "Name": "BFUICustomizableSlotData",
       "Module": "BattlefieldUIShared",
       "NameHash": 2738308380,
       "TypeGuid": "EF2BF1C6-6523-D4F1-686A-602625DAA105",
@@ -499407,7 +499407,7 @@
           "DefaultValue": ""
         },
         {
-          "Name": "_field_0x8f998730",
+          "Name": "CustomizableSlotId",
           "NameHash": 2409203504,
           "Type": "UInt32",
           "Array": false,
@@ -499459,7 +499459,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x4fb8c31b",
+      "Name": "BFUIDeploymentCustomizationEntityData",
       "Module": "BattlefieldUIShared",
       "NameHash": 1337508635,
       "TypeGuid": "FBF7A26C-CFE4-E7BC-3DDE-6D6528E958E5",
@@ -499517,7 +499517,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x875d2cc4",
+      "Name": "BFUICharactersCollectionData",
       "Module": "BattlefieldUIShared",
       "NameHash": 2271030468,
       "TypeGuid": "713C0CB2-E029-217C-2784-E21B613C06A8",
@@ -500217,7 +500217,7 @@
           "DefaultValue": null
         },
         {
-          "Name": "_field_0x97aa4161",
+          "Name": "HitDamageDataBinding",
           "NameHash": 2544517473,
           "Type": "DiceDataBindingDefinitionAsset",
           "Array": false,
@@ -500226,7 +500226,7 @@
           "DefaultValue": null
         },
         {
-          "Name": "_field_0xd2032da7",
+          "Name": "HitDamageConfig",
           "NameHash": 3523423655,
           "Type": "BFUIHitDamageConfig",
           "Array": false,
@@ -500876,21 +500876,21 @@
               "ImageLarge": null,
               "ImageMedium": null,
               "ImageThumbnail": null,
-              "_field_0xe5bbb5f0": null,
+              "ImageXSmall": null,
               "imageSmall": null
             },
             "xpBooster": {
               "ImageLarge": null,
               "ImageMedium": null,
               "ImageThumbnail": null,
-              "_field_0xe5bbb5f0": null,
+              "ImageXSmall": null,
               "imageSmall": null
             },
             "XPModifier": {
               "imageSmall": null,
               "ImageMedium": null
             },
-            "_field_0xa022b1c8": null
+            "RarityTimeMappings": null
           }
         },
         {
@@ -500938,7 +500938,7 @@
             "ImageLarge": null,
             "ImageMedium": null,
             "ImageThumbnail": null,
-            "_field_0xe5bbb5f0": null,
+            "ImageXSmall": null,
             "imageSmall": null
           }
         },
@@ -500953,7 +500953,7 @@
             "ImageLarge": null,
             "ImageMedium": null,
             "ImageThumbnail": null,
-            "_field_0xe5bbb5f0": null,
+            "ImageXSmall": null,
             "imageSmall": null
           }
         },
@@ -500970,7 +500970,7 @@
           }
         },
         {
-          "Name": "_field_0xa022b1c8",
+          "Name": "RarityTimeMappings",
           "NameHash": 2686628296,
           "Type": "_type_0x00a5f91c",
           "Array": true,
@@ -501022,7 +501022,7 @@
           "DefaultValue": null
         },
         {
-          "Name": "_field_0xe5bbb5f0",
+          "Name": "ImageXSmall",
           "NameHash": 3854284272,
           "Type": "SvgImage",
           "Array": false,
@@ -504139,7 +504139,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x3b4a4195",
+      "Name": "BFUICustomizableSlotIdentifier",
       "Module": "BattlefieldUIShared",
       "NameHash": 994722197,
       "TypeGuid": "34CD4850-A9EC-08FD-5D59-8672B54E3238",
@@ -504153,7 +504153,7 @@
       ],
       "Fields": [
         {
-          "Name": "_field_0x8f998730",
+          "Name": "CustomizableSlotId",
           "NameHash": 2409203504,
           "Type": "UInt32",
           "Array": false,
@@ -504919,7 +504919,7 @@
           "DefaultValue": false
         },
         {
-          "Name": "_field_0x178bb116",
+          "Name": "UseMarkupTextColor",
           "NameHash": 395030806,
           "Type": "Boolean",
           "Array": false,
@@ -505651,9 +505651,9 @@
           "DefaultValue": null
         },
         {
-          "Name": "_field_0x1a8a95bf",
+          "Name": "HazardzoneCharacterViewManagerConfig",
           "NameHash": 445289919,
-          "Type": "_type_0xe85ee91b",
+          "Type": "BFUIHazardzoneCharacterViewManagerConfigAsset",
           "Array": false,
           "Offset": 2016,
           "Flags": [],
@@ -505741,7 +505741,7 @@
           "DefaultValue": null
         },
         {
-          "Name": "_field_0x9f4be3e1",
+          "Name": "CharacterSelectionViewManagerConfig",
           "NameHash": 2672550881,
           "Type": "BFUICharacterSelectionViewManagerConfigAsset",
           "Array": false,
@@ -505759,7 +505759,7 @@
           "DefaultValue": null
         },
         {
-          "Name": "_field_0x521b252e",
+          "Name": "DeploymentRestrictionViewManagerConfig",
           "NameHash": 1377510702,
           "Type": "BFUIDeploymentRestrictionViewManagerConfigAsset",
           "Array": false,
@@ -505885,7 +505885,7 @@
           "DefaultValue": null
         },
         {
-          "Name": "_field_0x60a3bf78",
+          "Name": "GameHintsManagerConfigAsset",
           "NameHash": 1621344120,
           "Type": "BFUIGameHintsManagerConfigAsset",
           "Array": false,
@@ -506092,7 +506092,7 @@
           "DefaultValue": null
         },
         {
-          "Name": "_field_0x43581d99",
+          "Name": "GameModeTutorialManagerConfig",
           "NameHash": 1129848217,
           "Type": "BFUIGameModeTutorialManagerConfigAsset",
           "Array": false,
@@ -506110,7 +506110,7 @@
           "DefaultValue": null
         },
         {
-          "Name": "_field_0x55910ee4",
+          "Name": "PurchaseStationManagerConfig",
           "NameHash": 1435569892,
           "Type": "BFUIPurchaseStationConfigAsset",
           "Array": false,
@@ -506119,7 +506119,7 @@
           "DefaultValue": null
         },
         {
-          "Name": "_field_0x2334b84f",
+          "Name": "CallInsConfig",
           "NameHash": 590657615,
           "Type": "BFUICallInsManagerConfigAsset",
           "Array": false,
@@ -506137,7 +506137,7 @@
           "DefaultValue": null
         },
         {
-          "Name": "_field_0x7c6bbeb6",
+          "Name": "ExperienceEventManagerConfig",
           "NameHash": 2087435958,
           "Type": "BFUIExperienceEventManagerConfigAsset",
           "Array": false,
@@ -506218,7 +506218,7 @@
           "DefaultValue": null
         },
         {
-          "Name": "_field_0x907da288",
+          "Name": "PlayerPersonalLogConfig",
           "NameHash": 2424152712,
           "Type": "BFUIPersonalLogConfigAsset",
           "Array": false,
@@ -506326,9 +506326,9 @@
           "DefaultValue": null
         },
         {
-          "Name": "_field_0xa98b6f35",
+          "Name": "NumericalWeaponStatManagerConfig",
           "NameHash": 2844487477,
-          "Type": "_type_0x46de9048",
+          "Type": "BFUINumericalWeaponStatManagerConfigAsset",
           "Array": false,
           "Offset": 2616,
           "Flags": [],
@@ -506344,9 +506344,9 @@
           "DefaultValue": null
         },
         {
-          "Name": "_field_0x7332ff14",
+          "Name": "NumericalVehicleStatManagerConfig",
           "NameHash": 1932721940,
-          "Type": "_type_0x72d6a5bb",
+          "Type": "BFUINumericalVehicleStatManagerConfigAsset",
           "Array": false,
           "Offset": 2632,
           "Flags": [],
@@ -506680,7 +506680,7 @@
           }
         },
         {
-          "Name": "_field_0x4fc420ae",
+          "Name": "SubtitleFontStyleSmall",
           "NameHash": 1338253486,
           "Type": "RimeFontStyle",
           "Array": false,
@@ -506689,7 +506689,7 @@
           "DefaultValue": null
         },
         {
-          "Name": "_field_0x3aa96bb0",
+          "Name": "SubtitleFontStyleMedium",
           "NameHash": 984181680,
           "Type": "RimeFontStyle",
           "Array": false,
@@ -506716,7 +506716,7 @@
           "DefaultValue": null
         },
         {
-          "Name": "_field_0x8cb9f4e7",
+          "Name": "SubtitleFontStyleLarge",
           "NameHash": 2360997095,
           "Type": "RimeFontStyle",
           "Array": false,
@@ -507141,7 +507141,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0xfbc981d0",
+      "Name": "BFUISoldierLoadoutConfigAsset",
       "Module": "BattlefieldUIShared",
       "NameHash": 4224287184,
       "TypeGuid": "F220E3C1-0EC2-90A8-2394-36FF875F7778",
@@ -508762,7 +508762,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x02fc4994",
+      "Name": "UIResourceElementInfoData",
       "Module": "BattlefieldUI",
       "NameHash": 50088340,
       "TypeGuid": "6B222D7C-9DCE-7971-C064-D4D96F295096",
@@ -509198,14 +509198,14 @@
         {
           "Name": "MaskElements",
           "NameHash": 1866872169,
-          "Type": "_type_0x02fc4994",
+          "Type": "UIResourceElementInfoData",
           "Array": true,
           "Offset": 8,
           "Flags": [],
           "DefaultValue": null
         },
         {
-          "Name": "_field_0x4b14d087",
+          "Name": "BlurRects",
           "NameHash": 1259655303,
           "Type": "Vec4",
           "Array": true,
@@ -513140,7 +513140,7 @@
       ],
       "Fields": [
         {
-          "Name": "_field_0x9cab71ef",
+          "Name": "DrawnQuads",
           "NameHash": 2628481519,
           "Type": "Boolean",
           "Array": true,
@@ -515381,7 +515381,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x9b70b62f",
+      "Name": "StaticCustomizedPlayerAbilityPickupEntityData",
       "Module": "BattlefieldShared",
       "NameHash": 2607855151,
       "TypeGuid": "2C573FD9-9BE4-64C5-6FF5-DF7DF5C15A4B",
@@ -515608,7 +515608,7 @@
           "DefaultValue": null
         },
         {
-          "Name": "_field_0x4b0aeff3",
+          "Name": "CommoRoseSlotPlayerAbilityAssetAggregateReference",
           "NameHash": 1259007987,
           "Type": "PackedEnumerationInt",
           "Array": false,
@@ -515730,7 +515730,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0xc3702b34",
+      "Name": "CommoRoseObjectiveOrderPlayerAbilityAsset",
       "Module": "BattlefieldShared",
       "NameHash": 3278908212,
       "TypeGuid": "50EBFB16-D71C-A89F-8657-A81FD45C4D85",
@@ -515743,7 +515743,7 @@
       ],
       "Fields": [
         {
-          "Name": "_field_0xbdb8a5da",
+          "Name": "CommoRoseObjectiveOrderPlayerAbilityAssetAggregateReference",
           "NameHash": 3182994906,
           "Type": "PackedEnumerationInt",
           "Array": false,
@@ -515781,7 +515781,7 @@
       ],
       "Fields": [
         {
-          "Name": "_field_0x171145a2",
+          "Name": "CommoRosePlayerAbilityAssetAggregateReference",
           "NameHash": 387007906,
           "Type": "PackedEnumerationInt",
           "Array": false,
@@ -516891,7 +516891,7 @@
           "DefaultValue": 0
         },
         {
-          "Name": "_field_0xa401e06b",
+          "Name": "MaxAutoPlayersPerSquad",
           "NameHash": 2751586411,
           "Type": "UInt32",
           "Array": false,
@@ -516964,7 +516964,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0xb4ea8218",
+      "Name": "HZIntelShopEntityData",
       "Module": "BattlefieldShared",
       "NameHash": 3035267608,
       "TypeGuid": "CF87E9AB-D86A-FECF-78D8-8AD24463ADA0",
@@ -516977,9 +516977,9 @@
       ],
       "Fields": [
         {
-          "Name": "_field_0xfeb15078",
+          "Name": "ShopInventory",
           "NameHash": 4273033336,
-          "Type": "_type_0x8cff0e4c",
+          "Type": "HZIntelShopInventoryAsset",
           "Array": false,
           "Offset": 32,
           "Flags": [],
@@ -516989,7 +516989,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x8cff0e4c",
+      "Name": "HZIntelShopInventoryAsset",
       "Module": "BattlefieldShared",
       "NameHash": 2365525580,
       "TypeGuid": "E22D6F29-E7E4-4ECB-6C09-7A05B28BB197",
@@ -517004,12 +517004,12 @@
         {
           "Name": "Inventory",
           "NameHash": 740608585,
-          "Type": "_type_0xafd031e4",
+          "Type": "HZIntelShopInventory",
           "Array": false,
           "Offset": 32,
           "Flags": [],
           "DefaultValue": {
-            "_field_0x13fafbb9": {
+            "ReimbursementData": {
               "_field_0x8c9b9620": {
                 "SettingReference": {
                   "Item": null
@@ -517037,7 +517037,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0xafd031e4",
+      "Name": "HZIntelShopInventory",
       "Module": "BattlefieldShared",
       "NameHash": 2949657060,
       "TypeGuid": "CC90389A-A76A-A67A-3C72-E27216AF93FD",
@@ -517050,9 +517050,9 @@
       ],
       "Fields": [
         {
-          "Name": "_field_0x13fafbb9",
+          "Name": "ReimbursementData",
           "NameHash": 335215545,
-          "Type": "_type_0x13fafbb9",
+          "Type": "ReimbursementData",
           "Array": false,
           "Offset": 0,
           "Flags": [],
@@ -517083,7 +517083,7 @@
         {
           "Name": "SlotAbilities",
           "NameHash": 3468015688,
-          "Type": "_type_0x0fc9bd9f",
+          "Type": "HZIntelAbilityItem",
           "Array": true,
           "Offset": 40,
           "Flags": [],
@@ -517121,7 +517121,7 @@
         {
           "Name": "OtherAbilities",
           "NameHash": 123786970,
-          "Type": "_type_0x0fc9bd9f",
+          "Type": "HZIntelAbilityItem",
           "Array": true,
           "Offset": 72,
           "Flags": [],
@@ -517152,7 +517152,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x13fafbb9",
+      "Name": "ReimbursementData",
       "Module": "BattlefieldShared",
       "NameHash": 335215545,
       "TypeGuid": "AC85CA90-2C0B-6AFC-0902-DC957F8812FA",
@@ -517238,7 +517238,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x0fc9bd9f",
+      "Name": "HZIntelAbilityItem",
       "Module": "BattlefieldShared",
       "NameHash": 264879519,
       "TypeGuid": "A891E84E-023D-8024-11A6-5F6736F0557D",
@@ -517280,7 +517280,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0xa43108d1",
+      "Name": "HZExtractionStreakProviderEntityData",
       "Module": "BattlefieldShared",
       "NameHash": 2754676945,
       "TypeGuid": "724077A1-5C6F-24C2-34FB-494E6F073962",
@@ -517295,7 +517295,7 @@
         {
           "Name": "ExtractionStreakData",
           "NameHash": 2141510084,
-          "Type": "_type_0x700a0d86",
+          "Type": "SoldierHZExtractionStreakData",
           "Array": true,
           "Offset": 32,
           "Flags": [],
@@ -517305,7 +517305,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x700a0d86",
+      "Name": "SoldierHZExtractionStreakData",
       "Module": "BattlefieldShared",
       "NameHash": 1879707014,
       "TypeGuid": "647B00DA-E820-AB1A-5037-86D0051E1B03",
@@ -517339,7 +517339,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x0297060a",
+      "Name": "UnlockQueryNodeMethodString",
       "Module": "BattlefieldShared",
       "NameHash": 43451914,
       "TypeGuid": "AA6DC346-C597-92FB-68A9-FF9DAF79B2ED",
@@ -520896,7 +520896,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x7a4bc5c1",
+      "Name": "ApplyBFCostumeEntityData",
       "Module": "BattlefieldShared",
       "NameHash": 2051786177,
       "TypeGuid": "32A21B63-0B7C-22D0-845C-4815560AC7C0",
@@ -521255,7 +521255,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x32ecd6eb",
+      "Name": "AliveSoldierCustomizationUpdateEntityData",
       "Module": "BattlefieldShared",
       "NameHash": 854382315,
       "TypeGuid": "93FF6BB4-36BA-38A3-9D9F-93202AE53677",
@@ -523753,7 +523753,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x1a556499",
+      "Name": "WeaponBulletPickupComponentData",
       "Module": "BattlefieldShared",
       "NameHash": 441803929,
       "TypeGuid": "9F218A49-DF7C-DCE0-348A-426C50F3A855",
@@ -525875,7 +525875,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x638f88c8",
+      "Name": "ExplosionPackDefuseFilterEntityData",
       "Module": "BattlefieldShared",
       "NameHash": 1670351048,
       "TypeGuid": "C2E64A7E-A345-CF8F-1BB6-040AA5CFBC2C",
@@ -538058,7 +538058,7 @@
       "NameHash": 3437460139,
       "TypeGuid": "E4897DFF-2273-AB09-8C41-FC29A97F766B",
       "Signature": 2830081748,
-      "Base": "_type_0xea11d9fc",
+      "Base": "AbilityOwnedUnlockRuntimeLookupData",
       "Alignment": 8,
       "Size": 64,
       "Flags": [
@@ -538083,7 +538083,7 @@
       "NameHash": 2928416469,
       "TypeGuid": "8C48EFBD-91E5-A6E0-17F8-D044B111323E",
       "Signature": 3670332989,
-      "Base": "_type_0xea11d9fc",
+      "Base": "AbilityOwnedUnlockRuntimeLookupData",
       "Alignment": 8,
       "Size": 64,
       "Flags": [
@@ -538108,7 +538108,7 @@
       "NameHash": 2630844325,
       "TypeGuid": "E35BDE57-99D4-2FEA-595A-C8F9F15363D7",
       "Signature": 1566306010,
-      "Base": "_type_0xea11d9fc",
+      "Base": "AbilityOwnedUnlockRuntimeLookupData",
       "Alignment": 8,
       "Size": 64,
       "Flags": [
@@ -538143,12 +538143,12 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0xea11d9fc",
+      "Name": "AbilityOwnedUnlockRuntimeLookupData",
       "Module": "BattlefieldShared",
       "NameHash": 3927038460,
       "TypeGuid": "E77A3E4B-29AC-34C9-B92D-158774628EF4",
       "Signature": 1646649555,
-      "Base": "_type_0x53d96ad1",
+      "Base": "CharacterOwnedUnlockRuntimeLookupData",
       "Alignment": 8,
       "Size": 56,
       "Flags": [
@@ -538173,7 +538173,7 @@
       "NameHash": 3235069072,
       "TypeGuid": "0188D152-2246-E3F4-6E4F-9AF81C383133",
       "Signature": 908630600,
-      "Base": "_type_0x53d96ad1",
+      "Base": "CharacterOwnedUnlockRuntimeLookupData",
       "Alignment": 8,
       "Size": 64,
       "Flags": [
@@ -538222,7 +538222,7 @@
       "NameHash": 3212688592,
       "TypeGuid": "DB822901-F662-8DCA-059F-2300FA3F4C9A",
       "Signature": 3964758298,
-      "Base": "_type_0x53d96ad1",
+      "Base": "CharacterOwnedUnlockRuntimeLookupData",
       "Alignment": 8,
       "Size": 56,
       "Flags": [
@@ -538247,7 +538247,7 @@
       "NameHash": 51425340,
       "TypeGuid": "FE2F6F23-208E-2F66-EF18-E27AF5AA37B8",
       "Signature": 868142780,
-      "Base": "_type_0x53d96ad1",
+      "Base": "CharacterOwnedUnlockRuntimeLookupData",
       "Alignment": 8,
       "Size": 56,
       "Flags": [
@@ -538267,7 +538267,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x53d96ad1",
+      "Name": "CharacterOwnedUnlockRuntimeLookupData",
       "Module": "BattlefieldShared",
       "NameHash": 1406757585,
       "TypeGuid": "5448BB52-FB4E-AD9A-4E94-71FADC755BB6",
@@ -542432,9 +542432,9 @@
           "DefaultValue": null
         },
         {
-          "Name": "_field_0x94b3f607",
+          "Name": "MeshDefinitionSetupRules",
           "NameHash": 2494821895,
-          "Type": "_type_0x682c44e2",
+          "Type": "BFTeamMeshDefinitionSetupRules",
           "Array": false,
           "Offset": 144,
           "Flags": [],
@@ -542524,7 +542524,7 @@
         {
           "Name": "_field_0x571dee50",
           "NameHash": 1461579344,
-          "Type": "_type_0x3fdb9572",
+          "Type": "SoldierVisualCustomizationOverridesAsset",
           "Array": false,
           "Offset": 224,
           "Flags": [],
@@ -542595,7 +542595,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x3fdb9572",
+      "Name": "SoldierVisualCustomizationOverridesAsset",
       "Module": "BattlefieldShared",
       "NameHash": 1071355250,
       "TypeGuid": "8C65D4F7-5586-7431-C0C7-963717CA93D0",
@@ -542610,7 +542610,7 @@
         {
           "Name": "Overrides",
           "NameHash": 293958743,
-          "Type": "_type_0xa55e9723",
+          "Type": "SoldierVisualCustomizationOverride",
           "Array": true,
           "Offset": 32,
           "Flags": [],
@@ -542620,7 +542620,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0xa55e9723",
+      "Name": "SoldierVisualCustomizationOverride",
       "Module": "BattlefieldShared",
       "NameHash": 2774439715,
       "TypeGuid": "F2D74AE7-A6DE-17FD-C5E3-5AF53C7B179C",
@@ -542656,7 +542656,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x682c44e2",
+      "Name": "BFTeamMeshDefinitionSetupRules",
       "Module": "BattlefieldShared",
       "NameHash": 1747731682,
       "TypeGuid": "B8144829-E388-BD1A-EF9A-F3F5B0E1A307",
@@ -542669,7 +542669,7 @@
       ],
       "Fields": [
         {
-          "Name": "_field_0x9efdfa64",
+          "Name": "VehicleMeshDefinitionSetupRules",
           "NameHash": 2667444836,
           "Type": "MeshDefinitionSetupRules",
           "Array": false,
@@ -542693,7 +542693,7 @@
           }
         },
         {
-          "Name": "_field_0xb70737e6",
+          "Name": "SoldierMeshDefinitionSetupRules",
           "NameHash": 3070703590,
           "Type": "MeshDefinitionSetupRules",
           "Array": false,
@@ -542717,7 +542717,7 @@
           }
         },
         {
-          "Name": "_field_0x6b69a830",
+          "Name": "SoldierWeaponMeshDefinitionSetupRules",
           "NameHash": 1802086448,
           "Type": "MeshDefinitionSetupRules",
           "Array": false,
@@ -542759,7 +542759,7 @@
         {
           "Name": "NonBreakableSetRules",
           "NameHash": 3311362928,
-          "Type": "_type_0xf98fa93b",
+          "Type": "MeshDefinitionSetSetupRules",
           "Array": false,
           "Offset": 0,
           "Flags": [],
@@ -542773,7 +542773,7 @@
         {
           "Name": "BreakableSetRules",
           "NameHash": 3562758674,
-          "Type": "_type_0xf98fa93b",
+          "Type": "MeshDefinitionSetSetupRules",
           "Array": false,
           "Offset": 24,
           "Flags": [],
@@ -542812,7 +542812,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0xf98fa93b",
+      "Name": "MeshDefinitionSetSetupRules",
       "Module": "BattlefieldShared",
       "NameHash": 4186941755,
       "TypeGuid": "6DFD72C5-5CCD-A70E-C88A-3EF73EF65D75",
@@ -543374,7 +543374,7 @@
           "DefaultValue": null
         },
         {
-          "Name": "_field_0x589242e0",
+          "Name": "ExcludedAbilityCategories",
           "NameHash": 1485980384,
           "Type": "PlayerAbilityCategory",
           "Array": true,
@@ -543383,7 +543383,7 @@
           "DefaultValue": null
         },
         {
-          "Name": "_field_0xc0fbc277",
+          "Name": "ExcludedAbilityCategoryGuids",
           "NameHash": 3237724791,
           "Type": "Guid",
           "Array": true,
@@ -543720,7 +543720,7 @@
         {
           "Name": "_field_0xc74c01d1",
           "NameHash": 3343647185,
-          "Type": "_type_0xa8c9a39a",
+          "Type": "OwnedRuntimeConditionalPlayerAbilityAssetGroup",
           "Array": true,
           "Offset": 88,
           "Flags": [],
@@ -543730,7 +543730,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0xa8c9a39a",
+      "Name": "OwnedRuntimeConditionalPlayerAbilityAssetGroup",
       "Module": "BattlefieldShared",
       "NameHash": 2831786906,
       "TypeGuid": "AFD365EA-5FB3-D7D2-20B1-12BBF0884123",
@@ -543745,7 +543745,7 @@
         {
           "Name": "Group",
           "NameHash": 708737920,
-          "Type": "_type_0xa139a8af",
+          "Type": "RuntimeConditionalPlayerAbilityAssetGroup",
           "Array": false,
           "Offset": 0,
           "Flags": [],
@@ -543773,12 +543773,12 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x88c7543f",
+      "Name": "TweakableConditionalPlayerAbilityAssetGroup",
       "Module": "BattlefieldShared",
       "NameHash": 2294764607,
       "TypeGuid": "F6C5A2DA-2526-9DB4-91D3-4F335C0B98A1",
       "Signature": 2530470270,
-      "Base": "_type_0xa139a8af",
+      "Base": "RuntimeConditionalPlayerAbilityAssetGroup",
       "Alignment": 8,
       "Size": 72,
       "Flags": [
@@ -543815,7 +543815,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0xa139a8af",
+      "Name": "RuntimeConditionalPlayerAbilityAssetGroup",
       "Module": "BattlefieldShared",
       "NameHash": 2704910511,
       "TypeGuid": "58D89DC1-5DE5-9580-3D5A-6B21CCA7D2E9",
@@ -545706,7 +545706,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x23672fe6",
+      "Name": "FilledOutlineOverlay",
       "Module": "BattlefieldShared",
       "NameHash": 593965030,
       "TypeGuid": "29D499C5-F945-7B24-88F5-0E64C243B420",
@@ -545764,7 +545764,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0xa2ee601d",
+      "Name": "PunchHoleOverlayFilter",
       "Module": "BattlefieldShared",
       "NameHash": 2733531165,
       "TypeGuid": "54D731D7-53A9-4EAA-C7E1-AFB7A849A197",
@@ -546491,7 +546491,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0xd8970fcd",
+      "Name": "PurchaseStationPlayerOrderHandlerEntityData",
       "Module": "BattlefieldShared",
       "NameHash": 3633778637,
       "TypeGuid": "791D2B56-75A6-CE80-0BC9-8A749600D380",
@@ -546534,7 +546534,7 @@
         {
           "Name": "ItemCatalog",
           "NameHash": 1569471526,
-          "Type": "_type_0x173a3b82",
+          "Type": "PurchaseStationCatalogAsset",
           "Array": false,
           "Offset": 32,
           "Flags": [],
@@ -546544,7 +546544,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x173a3b82",
+      "Name": "PurchaseStationCatalogAsset",
       "Module": "BattlefieldShared",
       "NameHash": 389692290,
       "TypeGuid": "DCBCD83D-EC5D-C30C-B61D-2B7789738450",
@@ -546747,7 +546747,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x40570419",
+      "Name": "PurchaseStationRequestInfo",
       "Module": "BattlefieldShared",
       "NameHash": 1079444505,
       "TypeGuid": "A89FDE4E-F93C-040E-8B43-65B4DBE51F85",
@@ -548241,7 +548241,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x103283f9",
+      "Name": "AwardCompleteLookupEntityData",
       "Module": "BattlefieldShared",
       "NameHash": 271746041,
       "TypeGuid": "C3F9B971-9765-9BF7-CACC-20B35DAA3FE9",
@@ -550328,7 +550328,7 @@
         {
           "Name": "_field_0xc643b851",
           "NameHash": 3326326865,
-          "Type": "_type_0x629ba95c",
+          "Type": "MeshOverlayDynamicParamDefinition",
           "Array": true,
           "Offset": 112,
           "Flags": [],
@@ -550347,7 +550347,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x629ba95c",
+      "Name": "MeshOverlayDynamicParamDefinition",
       "Module": "BattlefieldShared",
       "NameHash": 1654368604,
       "TypeGuid": "7CE539EC-EE8F-8F0D-61E2-70618B118732",
@@ -551954,7 +551954,7 @@
           "DefaultValue": 0
         },
         {
-          "Name": "_field_0xcc3232d7",
+          "Name": "GoalOrientedSpawnSliceAngle",
           "NameHash": 3425841879,
           "Type": "Float32",
           "Array": false,
@@ -552165,7 +552165,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0xe8cd22b7",
+      "Name": "BFPickupableBulletEntityData",
       "Module": "BattlefieldShared",
       "NameHash": 3905757879,
       "TypeGuid": "48EF0C19-2A81-B6FC-6627-4E355995CAE1",
@@ -552178,7 +552178,7 @@
       ],
       "Fields": [
         {
-          "Name": "_field_0xcf1e2977",
+          "Name": "BFPickupableBulletEntityDataAggregateReference",
           "NameHash": 3474860407,
           "Type": "PackedEnumerationInt",
           "Array": false,
@@ -560055,7 +560055,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0xf29de824",
+      "Name": "BlockSpottingOutgoingSharingAffectorAsset",
       "Module": "BattlefieldShared",
       "NameHash": 4070434852,
       "TypeGuid": "EA484FD6-D494-D112-E42C-0803F6412C45",
@@ -561738,7 +561738,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x3ffc8e2e",
+      "Name": "EorSquadVehiclesEntityData",
       "Module": "BattlefieldShared",
       "NameHash": 1073516078,
       "TypeGuid": "7D65FCAE-300F-163E-5CA2-408EEF51EA13",
@@ -564306,7 +564306,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0xfd59a2a8",
+      "Name": "PrivateGamesBannedPlayer",
       "Module": "Battlefield",
       "NameHash": 4250509992,
       "TypeGuid": "7A32A02F-83A2-B8B7-156D-F516B882B94C",
@@ -569393,7 +569393,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0xb632fc58",
+      "Name": "PeerFilteredBlueprintLifetimeClassComponentData",
       "Module": "BattlefieldActivityUtilsShared",
       "NameHash": 3056794712,
       "TypeGuid": "C8B17566-7AAD-D7A5-B00A-377C178D63ED",
@@ -569423,7 +569423,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x8fdd4803",
+      "Name": "HuntContractLauncherEntityDataTemplate",
       "Module": "BattlefieldActivityUtilsShared",
       "NameHash": 2413643779,
       "TypeGuid": "EB3C51ED-4DDC-38FF-C066-B8B854F43356",
@@ -569438,7 +569438,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x2bc2f801",
+      "Name": "HuntContractLauncherEntityData",
       "Module": "BattlefieldActivityUtilsShared",
       "NameHash": 734197761,
       "TypeGuid": "AA109166-EE74-6A7B-D392-2643AA11814A",
@@ -569492,7 +569492,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x64da8663",
+      "Name": "HuntContractComponentData",
       "Module": "BattlefieldActivityUtilsShared",
       "NameHash": 1692042851,
       "TypeGuid": "73CF9674-7E08-E30E-AB74-67A52D3372D6",
@@ -569507,7 +569507,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0xed734a2f",
+      "Name": "FlagCaptureContractLauncherEntityDataTemplate",
       "Module": "BattlefieldActivityUtilsShared",
       "NameHash": 3983755823,
       "TypeGuid": "8C3592F2-8065-79B3-3D01-4F438FDD5378",
@@ -569522,7 +569522,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x69356f12",
+      "Name": "FlagCaptureContractLauncherEntityData",
       "Module": "BattlefieldActivityUtilsShared",
       "NameHash": 1765109522,
       "TypeGuid": "D163FD5A-78F9-820B-5048-A957C3DE05C2",
@@ -569571,7 +569571,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x4b79e3e5",
+      "Name": "FlagCaptureContractLauncherEntityWrt",
       "Module": "BattlefieldActivityUtilsShared",
       "NameHash": 1266279397,
       "TypeGuid": "056E056D-55D8-DB70-3ECA-DAB883244FE1",
@@ -569586,7 +569586,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x05bd2efc",
+      "Name": "FlagCaptureContractComponentData",
       "Module": "BattlefieldActivityUtilsShared",
       "NameHash": 96284412,
       "TypeGuid": "4CCC6119-1194-4190-6A13-2519D08A5DFA",
@@ -569905,7 +569905,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x99d95272",
+      "Name": "AllSquadLeaderPlayerCollectionEntityData",
       "Module": "BattlefieldActivityUtilsShared",
       "NameHash": 2581156466,
       "TypeGuid": "3A9F48FF-CAB6-6303-7A9C-DC557A0B49AC",
@@ -613375,7 +613375,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x81b2e72b",
+      "Name": "AIToolsStandAlonePathfindingEntityData",
       "Module": "AIToolsShared",
       "NameHash": 2175985451,
       "TypeGuid": "8C565EED-6B96-8A83-DA61-8EC6004F8D1A",
@@ -613440,12 +613440,12 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0x6239d766",
+      "Name": "AIToolsStandAloneMovingPlatformEntityData",
       "Module": "AIToolsShared",
       "NameHash": 1647957862,
       "TypeGuid": "58308237-604E-CBDD-4F3F-8745272E6F1E",
       "Signature": 3795083763,
-      "Base": "_type_0x81b2e72b",
+      "Base": "AIToolsStandAlonePathfindingEntityData",
       "Alignment": 16,
       "Size": 80,
       "Flags": [
@@ -614403,7 +614403,7 @@
       "DefaultOverrides": []
     },
     {
-      "Name": "_type_0xc1a010cf",
+      "Name": "AIToolsMovingPlatformStreamEntityData",
       "Module": "AIToolsShared",
       "NameHash": 3248492751,
       "TypeGuid": "58C22123-A7ED-A703-6751-710DDC1C3A13",
@@ -620204,7 +620204,7 @@
           ],
           "DefaultValue": {
             "AnimatedAimFactor": 0.0,
-            "_field_0x6a7e2224": 0.0,
+            "AnimatedAimStartPitch": 0.0,
             "IsAnimatedCamera": false
           }
         },
@@ -621010,7 +621010,7 @@
           "DefaultValue": 0.0
         },
         {
-          "Name": "_field_0x6a7e2224",
+          "Name": "AnimatedAimStartPitch",
           "NameHash": 1786651172,
           "Type": "Float32",
           "Array": false,
@@ -671048,7 +671048,7 @@
       ]
     },
     {
-      "Name": "_type_0x6b807922",
+      "Name": "BFUIHZPurchasableState",
       "Module": "BattlefieldUIShared",
       "NameHash": 1803581730,
       "TypeGuid": "CEA7C29B-AC47-27E9-15CF-353AE8E04AC9",
