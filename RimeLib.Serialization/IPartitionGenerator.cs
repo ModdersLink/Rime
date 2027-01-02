@@ -1,4 +1,5 @@
-﻿using System.IO;
+﻿using System.Collections.Generic;
+using System.IO;
 using RimeLib.IO;
 
 namespace RimeLib.Serialization;
@@ -12,6 +13,9 @@ public interface IPartitionGenerator : IEngineInterface
     /// partitions. Engines that write without learned data return themselves.
     /// </summary>
     public IPartitionGenerator ForGame(IContainerTypeResolver p_Types) => this;
+
+    /// <summary>What of a partition isn't written because the game has no field for it, for someone to read.</summary>
+    public IReadOnlyList<string> GetLeftOut(DatabasePartitionBase p_Partition) => [];
 }
 
 public static class PartitionGenerators

@@ -102,35 +102,13 @@ internal static class FieldOrder
         return s_Seeds.Cast<int?>().FirstOrDefault(p_Seed => InDeclaration(s_Element, TypeLayout.Of(s_Type)[0].Fields, p_Seed!.Value) != null);
     }
 
-    /// <summary>
-    /// The fields of a class by their names in the declaration. Some games call a few of them something else, those are told by where they
-    /// come out. Null if a field comes out elsewhere than the game has it.
-    /// </summary>
+    /// <summary>The fields of a class by their names. Null if the declaration lacks one, or if one comes out elsewhere than the game has it.</summary>
     private static Dictionary<string, FieldLayout>? InDeclaration(Declaration p_Declaration, FieldLayout[] p_Fields, int p_Seed)
     {
-        var s_Names = p_Declaration.Fields.Select(p_Field => p_Field.Name).ToHashSet();
-        var s_ByName = p_Fields.Where(p_Field => s_Names.Contains(p_Field.Property.Name)).ToDictionary(p_Field => p_Field.Property.Name);
-        var s_Alike = new Dictionary<string, FieldLayout>(s_ByName);
+        var s_ByName = p_Fields.ToDictionary(p_Field => p_Field.Property.Name);
+        var s_Declared = p_Declaration.Fields.Where(p_Field => s_ByName.ContainsKey(p_Field.Name)).Select(p_Field => s_ByName[p_Field.Name]);
 
-        foreach (var s_Renamed in p_Fields.Where(p_Field => !s_ByName.ContainsKey(p_Field.Property.Name)).GroupBy(p_Field => p_Field.Value.Type.Name))
-        {
-            var s_Missing = p_Declaration.Fields.Where(p_Field => p_Field.Type == s_Renamed.Key && p_Field.Name[0] != '<' && !s_ByName.ContainsKey(p_Field.Name)).ToArray();
-            if (s_Missing.Length != s_Renamed.Count())
-                return null;
-
-            foreach (var s_Field in s_Missing)
-                s_Alike.Add(s_Field.Name, s_Renamed.First());
-        }
-
-        var s_Ordered = Order(p_Declaration.Fields.Select(p_Field => p_Field.Name).Where(s_Alike.ContainsKey), p_Name => s_Alike[p_Name], p_Seed);
-
-        for (var i = 0; i < p_Fields.Length; ++i)
-        {
-            if (p_Fields[i].Value != s_Alike[s_Ordered[i]].Value || s_ByName.TryGetValue(s_Ordered[i], out var s_Field) && s_Field != p_Fields[i])
-                return null;
-        }
-
-        return s_Ordered.Zip(p_Fields).ToDictionary(p_Pair => p_Pair.First, p_Pair => p_Pair.Second);
+        return Order(s_Declared, p_Field => p_Field, p_Seed).SequenceEqual(p_Fields) ? s_ByName : null;
     }
 
     /// <summary>Puts fields from the order they are declared in into the one the game gives them.</summary>

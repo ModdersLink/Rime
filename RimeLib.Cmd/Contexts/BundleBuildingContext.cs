@@ -266,7 +266,8 @@ namespace RimeLib.Cmd.Contexts
             m_Builder.WithDbx(p_Name, p_Dbx);
         }
 
-        internal void AddJsonPartition(TextReader p_Reader, string? p_Name = null)
+        /// <returns>What of the partition the game has no field for, and so isn't in the bundle.</returns>
+        internal IReadOnlyList<string> AddJsonPartition(TextReader p_Reader, string? p_Name = null)
         {
             var s_Partitions = ((SbBuildingContext)Parent!).Partitions;
             var s_Converter = s_Partitions.Reader;
@@ -276,6 +277,7 @@ namespace RimeLib.Cmd.Contexts
             p_Name ??= s_Partition.Name.ToLowerInvariant();
 
             m_Builder.WithPartition(p_Name, new MemoryObject(s_Generator.ToBytes(s_Partition)));
+            return s_Generator.GetLeftOut(s_Partition);
         }
 
         // Injects a raw EBX partition binary byte for byte, bypassing the JSON converter, so the exact
