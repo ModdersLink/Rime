@@ -55,7 +55,7 @@ public class CasEngineMounter : IEngineMounter
         m_Engine = p_Engine;
     }
 
-    public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2018_2, EngineType.Frostbite2021_1, EngineType.Frostbite2024_1];
+    public EngineType[] GetSupportedEngines() => [EngineType.Frostbite2018_2, EngineType.Frostbite2021_1, EngineType.Frostbite2024_1, EngineType.Frostbite2025_1];
     public EngineType GetEngineType() => m_Engine;
     public string GetGamePath() => m_GamePath;
 
