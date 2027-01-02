@@ -42,7 +42,7 @@ public sealed record TocBundle(string Name, LoadPlan? Plan = null, long Offset =
 /// <param name="Operation">Always names the cas file.</param>
 public readonly record struct TocChunk(GUID Id, LoadOperation Operation, CasFileId File, uint Offset, uint Size);
 
-/// <summary>How the plans in a toc are placed, which it doesn't say. The engine takes any place, but this is what games have.</summary>
+/// <summary>How the plans in a toc are placed, which it doesn't say itself.</summary>
 /// <param name="Alignment">Skate's plans start at multiples of 4.</param>
 /// <param name="PageSize">
 /// A plan doesn't cross the end of a page unless it starts one. Pages have 4096 bytes in most games, but 1 MiB in Veilguard, and
@@ -51,6 +51,24 @@ public readonly record struct TocChunk(GUID Id, LoadOperation Operation, CasFile
 public readonly record struct TocPacking(int Alignment, int PageSize)
 {
     public static readonly TocPacking Default = new(1, 0x1000);
+
+    private static readonly TocPacking[] s_Known = [Default, new(4, 0x1000), new(1, 0), new(1, 0x100000)];
+
+    /// <summary>The way the plans of a game's toc are placed, or none if it isn't a known one. The more there are, the surer it is.</summary>
+    public static TocPacking? Detect(Toc p_Toc)
+    {
+        var s_Bundles = p_Toc.Bundles.OrderBy(p_Bundle => p_Bundle.Offset).ToArray();
+        return s_Known.Cast<TocPacking?>().FirstOrDefault(p_Packing => s_Bundles.Zip(s_Bundles.Skip(1))
+            .All(p_Pair => p_Packing!.Value.Place(p_Pair.First.Offset + p_Pair.First.Size, p_Pair.Second.Size) == p_Pair.Second.Offset));
+    }
+
+    /// <summary>Where the next plan goes.</summary>
+    internal long Place(long p_End, int p_Size)
+    {
+        // Skate checks for the page before it aligns, so a plan can still cross its end by up to 3 bytes
+        var s_Alignment = PageSize != 0 && p_End % PageSize + p_Size > PageSize ? PageSize : Alignment;
+        return (p_End + s_Alignment - 1) / s_Alignment * s_Alignment;
+    }
 }
 
 /// <summary>
@@ -232,11 +250,7 @@ public sealed class Toc
         foreach (var (s_NameIndex, s_Index) in p_Stored.Index())
         {
             var s_Data = WritePlan(Bundles[s_Index]) ?? throw new InvalidDataException($"The bundle '{Bundles[s_Index].Name}' has no load plan.");
-            var s_End = p_Start + p_Stream.Position;
-
-            // Skate checks for the page before it aligns, so a plan can still cross its end by up to 3 bytes
-            var s_CrossesPage = p_Packing.PageSize != 0 && s_End % p_Packing.PageSize + s_Data.Length > p_Packing.PageSize;
-            var s_Offset = Align(s_End, s_CrossesPage ? p_Packing.PageSize : p_Packing.Alignment);
+            var s_Offset = p_Packing.Place(p_Start + p_Stream.Position, s_Data.Length);
 
             p_Stream.Write(new byte[s_Offset - p_Start - p_Stream.Position]);
             p_Stream.Write(s_Data);
@@ -295,9 +309,7 @@ public sealed class Toc
         return s_Offsets;
     }
 
-    private static int Align(int p_Offset, int p_Alignment) => (int)Align((long)p_Offset, p_Alignment);
-
-    private static long Align(long p_Offset, int p_Alignment) => (p_Offset + p_Alignment - 1) / p_Alignment * p_Alignment;
+    private static int Align(int p_Offset, int p_Alignment) => (p_Offset + p_Alignment - 1) / p_Alignment * p_Alignment;
 
     private static uint[] ReadNumbers(RimeReader p_Reader, int p_Count)
     {

@@ -2,6 +2,7 @@
 using System.Linq;
 using RimeLib.Cmd.Attributes;
 using RimeLib.Cmd.Contexts;
+using RimeLib.Content.Building;
 using RimeLib.Content.Mounting;
 using RimeLib.Frostbite;
 using RimeLib.Utils;
@@ -26,6 +27,9 @@ namespace RimeLib.Cmd.Commands.Base
         [CommandArgument(Description = "The id of the mounted game the superbundle is built for, whose content converted content uses. " +
                                        "Needed only when several games of the engine are mounted.", Optional = true)]
         public int Target { get; set; }
+
+        [CommandArgument(Description = "The install package of the target to put new data in, by its folder. Needed for games since 2018.2, which keep everything in cas files.", Optional = true)]
+        public string? Package { get; set; }
 
         public override bool Execute(ref ExecutionContext p_Context, TextWriter p_Writer)
         {
@@ -58,8 +62,20 @@ namespace RimeLib.Cmd.Commands.Base
                 return false;
             }
 
+            CasOutput? s_CasOutput = null;
+            if (!string.IsNullOrEmpty(Package))
+            {
+                if (s_Target is not var (_, s_Game))
+                {
+                    p_Writer.WriteLine($"No game of engine '{Engine}' is mounted, so there is none to add to the install package '{Package}' of.");
+                    return false;
+                }
+
+                s_CasOutput = new CasOutput(s_Game.GetGamePath(), OutputPath!.FullName, Package);
+            }
+
             // Create a new sb building context and replace our current one with it.
-            p_Context = new SbBuildingContext(s_Base, Engine, OutputPath!.FullName, Name!, Cas, s_Target);
+            p_Context = new SbBuildingContext(s_Base, Engine, OutputPath!.FullName, Name!, Cas, s_Target, s_CasOutput);
             return true;
         }
 

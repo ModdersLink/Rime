@@ -46,6 +46,15 @@ namespace RimeLib.Content.Building
             return this;
         }
 
+        /// <summary>Where new data goes in games that keep everything in cas files (since 2018.2), which need it.</summary>
+        public SuperbundleBuilder WithCasOutput(CasOutput p_Output)
+        {
+            m_Descriptor.CasOutput = p_Output;
+            return this;
+        }
+
+        public CasOutput? CasOutput => m_Descriptor.CasOutput;
+
         /// <summary>The non-CAS toc's tag; without one, each build makes a new tag.</summary>
         public SuperbundleBuilder WithTag(Guid p_Tag)
         {

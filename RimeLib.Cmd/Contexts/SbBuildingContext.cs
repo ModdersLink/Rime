@@ -260,8 +260,9 @@ namespace RimeLib.Cmd.Contexts
         protected SuperbundleBuilder m_Builder;
 
         /// <param name="p_Target">The mounted game of the engine the superbundle is built for, when there is one.</param>
+        /// <param name="p_CasOutput">Where new data goes in games that keep everything in cas files.</param>
         public SbBuildingContext(BaseContext p_Parent, EngineType p_EngineType, string p_OutPath, string p_SbName, bool p_Cas,
-            (int Id, IEngineMounter Game)? p_Target)
+            (int Id, IEngineMounter Game)? p_Target, CasOutput? p_CasOutput = null)
         {
             Parent = p_Parent;
             EngineType = p_EngineType;
@@ -272,6 +273,8 @@ namespace RimeLib.Cmd.Contexts
             m_SbName = p_SbName;
 
             m_Builder = SuperbundleBuilder.Create(p_EngineType, p_SbName, p_Cas);
+            if (p_CasOutput != null)
+                m_Builder.WithCasOutput(p_CasOutput);
 
             RegisterCommand<AddChunkCommand>();
             RegisterCommand<AddExistingChunkCommand>();

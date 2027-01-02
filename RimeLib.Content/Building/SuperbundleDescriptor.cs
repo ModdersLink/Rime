@@ -25,6 +25,9 @@ namespace RimeLib.Content.Building
 
         public Dictionary<GUID, IChunkObject> Chunks { get; }
 
+        // Where new data goes in games that keep everything in cas files (since 2018.2), which need it.
+        public CasOutput? CasOutput { get; set; }
+
         // Emitted in the toc chunk list as bare id and sha1 refs, with no payload in the superbundle.
         // This is how a vanilla cas superbundle carries its streaming chunks, such as the terrain, and
         // a level superbundle override that lacks them hangs the game while it loads the terrain.

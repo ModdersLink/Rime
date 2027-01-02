@@ -14,6 +14,9 @@ internal class ObjectVariant(StoredEntry p_Entry, string p_Superbundle, string? 
 {
     protected StoredEntry Entry { get; } = p_Entry;
 
+    /// <summary>The entry this is, with the place it is stored at.</summary>
+    internal StoredEntry Stored => Entry;
+
     public bool Cas => true;
 
     public RimeReader GetReader()
