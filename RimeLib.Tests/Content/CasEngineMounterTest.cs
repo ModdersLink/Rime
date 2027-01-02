@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using System.Linq;
-using System.Text;
 using System.Threading.Tasks;
 using RimeLib.Content.Frostbite.Bundles;
 using RimeLib.Content.Frostbite2_0.Frostbite.Cas;
@@ -171,8 +170,6 @@ public sealed class CasEngineMounterTest : IDisposable
     /// <param name="p_File">The cas file as earlier games name it; none for one of the package with a hash.</param>
     private void WriteToc(string p_Root, uint p_Flags, string p_Bundle, CasFileId? p_File, string p_Partition, byte[] p_Data, int p_Count = 1)
     {
-        const int c_HeaderSize = 12 * sizeof(uint);
-
         var s_Cas = new MemoryStream();
         var (s_Offset, s_Size) = Add(s_Cas, Packed(p_Data));
         WriteCas(p_Root, s_Cas);
@@ -184,46 +181,17 @@ public sealed class CasEngineMounterTest : IDisposable
             Manifest = Manifest(Endianness.LittleEndian, (p_Partition, p_Data), p_Count),
             Entries = [.. Enumerable.Range(0, p_Count).Select(p_Index => new LoadPlanEntry(p_Index == 0 ? s_Operation : LoadOperation.None, p_File ?? new CasFileId(0, c_PackageHash, 0, 1), s_Offset, s_Size))],
         };
-        var s_Bundle = Write(Endianness.BigEndian, s_Plan.Serialize);
 
-        var s_Toc = Write(Endianness.BigEndian, p_Writer =>
-        {
-            foreach (var s_Value in new uint[] { 0, c_HeaderSize, 1, 0, 0, 0, 0, 0, c_HeaderSize + 16, 0, 0, p_Flags })
-                p_Writer.Write(s_Value);
-
-            p_Writer.Write(0u);
-            p_Writer.Write((uint)s_Bundle.Length);
-            p_Writer.Write(0L);
-            p_Writer.Write([.. Encoding.UTF8.GetBytes(p_Bundle), 0]);
-        });
-
-        File.WriteAllBytes(Path.Join(m_Folder, p_Root, "Win32", "test.toc"), s_Toc);
-        File.WriteAllBytes(Path.Join(m_Folder, p_Root, "Win32", "test.sb"), s_Bundle);
+        using var s_Sb = File.Create(Path.Join(m_Folder, p_Root, "Win32", "test.sb"));
+        using var s_SbWriter = new RimeWriter(s_Sb, Endianness.BigEndian);
+        var s_Toc = new Toc { Flags = (TocFlags)p_Flags, Bundles = [new TocBundle(p_Bundle, s_Plan)] };
+        File.WriteAllBytes(Path.Join(m_Folder, p_Root, "Win32", "test.toc"), Write(Endianness.BigEndian, p_Writer => s_Toc.Serialize(p_Writer, TocPacking.Default, s_SbWriter)));
     }
 
     private byte[] Manifest(Endianness p_Endianness, (string Name, byte[] Data) p_Partition, int p_Count = 1)
     {
-        const int c_HeadSize = 8 * sizeof(uint);
-        var s_Names = Enumerable.Range(0, p_Count).Select(p_Index => (byte[])[.. Encoding.UTF8.GetBytes(p_Partition.Name + (p_Index > 0 ? p_Index : "")), 0]).ToArray();
-
-        var s_Body = Write(p_Endianness, p_Writer =>
-        {
-            new ManifestHeader(m_ManifestType, p_Endianness, (uint)p_Count, 0, 0, (uint)(c_HeadSize + p_Count * (20 + 8)), 0, 0).Serialize(p_Writer);
-
-            for (var i = 0; i < p_Count; ++i)
-                Sha1.FromData(p_Partition.Data).Serialize(p_Writer);
-
-            for (var i = 0; i < p_Count; ++i)
-            {
-                p_Writer.Write((uint)s_Names.Take(i).Sum(p_Name => p_Name.Length));
-                p_Writer.Write((uint)p_Partition.Data.Length);
-            }
-
-            foreach (var s_Name in s_Names)
-                p_Writer.Write(s_Name);
-        });
-
-        return [.. Write(Endianness.BigEndian, p_Writer => p_Writer.Write(s_Body.Length)), .. s_Body];
+        var s_Partitions = Enumerable.Range(0, p_Count).Select(p_Index => new PartitionEntry(p_Partition.Name + (p_Index > 0 ? p_Index : ""), default, (uint)p_Partition.Data.Length, Sha1.FromData(p_Partition.Data)));
+        return Write(Endianness.BigEndian, new BundleManifest("", "", m_ManifestType, p_Endianness, [.. s_Partitions], [], []).Serialize);
     }
 
     private void WriteLayout(string p_Root, ContentManifest.ManifestLocation? p_Manifest, int? p_PackageHash = null)

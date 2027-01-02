@@ -110,7 +110,7 @@ public sealed class LoadPlan
         return NamesFile(p_Operation) ? CasFileId.Read(p_Reader, p_Operation.HasFlag(LoadOperation.DetailedFile)) : null;
     }
 
-    private static bool NamesFile(LoadOperation p_Operation) => (p_Operation & (LoadOperation.File | LoadOperation.DetailedFile)) != 0;
+    internal static bool NamesFile(LoadOperation p_Operation) => (p_Operation & (LoadOperation.File | LoadOperation.DetailedFile)) != 0;
 
     /// <param name="p_Writer">A big endian writer.</param>
     public void Serialize(RimeWriter p_Writer)

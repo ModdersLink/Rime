@@ -6,10 +6,12 @@ using RimeLib.IO.Conversion;
 namespace RimeLib.Content.Frostbite2016_4.Frostbite.Bundles;
 
 /// <summary>The start of a bundle's manifest, which its offsets count from. In front of it is only its size, always in big endian.</summary>
-/// <param name="Endianness">The byte order of all but the chunk metas: big as in 2013.2, or little since 2018.2.</param>
+/// <param name="Endianness">The byte order of all but the chunk metas: big as in 2013.2, or little since 2021.1.</param>
 public sealed record ManifestHeader(ManifestType Type, Endianness Endianness, uint PartitionCount, uint ResourceCount, uint ChunkCount,
     uint NamesOffset, uint ChunkMetaOffset, int ChunkMetaSize)
 {
+    internal const int Size = 8 * sizeof(uint);
+
     public uint EntryCount => PartitionCount + ResourceCount + ChunkCount;
 
     /// <summary>Whether the partitions are stored as dbx rather than ebx.</summary>

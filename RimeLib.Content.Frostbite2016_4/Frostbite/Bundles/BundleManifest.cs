@@ -1,5 +1,6 @@
 using System.Text;
 using RimeLib.Content.Frostbite;
+using RimeLib.Content.Frostbite.Bundles;
 using RimeLib.Content.Frostbite2016_4.Frostbite.Cas;
 using RimeLib.Content.Frostbite2016_4.Frostbite.Sb;
 using RimeLib.Frostbite.Core;
@@ -60,6 +61,14 @@ public readonly record struct ChunkMeta(string HashName, object Hash, DbObject? 
 /// <summary>What a bundle holds: partitions, resources and chunks, each with its place in the cas files.</summary>
 public sealed class BundleManifest
 {
+    private const string c_ChunkMeta = "chunkMeta";
+    private const int c_HashSize = 20;
+    private const int c_MetaSize = 16;
+    private const int c_Alignment = 16;
+
+    /// <summary>The offset of the names in a manifest without entries, in little endian.</summary>
+    private const uint c_NoNames = uint.MaxValue;
+
     public string Name { get; }
     public string Superbundle { get; }
 
@@ -70,6 +79,18 @@ public sealed class BundleManifest
     public ChunkEntry[] Chunks { get; }
 
     internal bool Mounted { get; set; }
+
+    /// <summary>The manifest of a new bundle. The places of its entries are left to its load plan, but it needs their sizes and hashes.</summary>
+    public BundleManifest(string p_Name, string p_Superbundle, ManifestType p_Type, Endianness p_Endianness,
+        PartitionEntry[] p_Partitions, ResourceEntry[] p_Resources, ChunkEntry[] p_Chunks)
+    {
+        Name = p_Name;
+        Superbundle = p_Superbundle;
+        Header = new ManifestHeader(p_Type, p_Endianness, (uint)p_Partitions.Length, (uint)p_Resources.Length, (uint)p_Chunks.Length, 0, 0, 0);
+        Partitions = p_Partitions;
+        Resources = p_Resources;
+        Chunks = p_Chunks;
+    }
 
     internal BundleManifest(BundleInfo p_Info, string p_Superbundle, EntryPool? p_Pool = null)
     {
@@ -108,7 +129,7 @@ public sealed class BundleManifest
 
         var s_Metas = new byte[Resources.Length][];
         for (var i = 0; i < s_Metas.Length; ++i)
-            s_Metas[i] = s_Reader.ReadBytes(16);
+            s_Metas[i] = s_Reader.ReadBytes(c_MetaSize);
 
         var s_Ids = new ResourceRef[Resources.Length];
         for (var i = 0; i < s_Ids.Length; ++i)
@@ -146,6 +167,92 @@ public sealed class BundleManifest
             var s_Entry = new ChunkEntry(s_ChunkIds[i].Id, s_ChunkIds[i].Offset, s_Locations[s_Index], s_ChunkIds[i].Size, s_Hashes[s_Index], s_ChunkMeta[i]);
             Chunks[i] = p_Pool?.Share(s_Entry) ?? s_Entry;
         }
+    }
+
+    /// <summary>
+    /// Writes the manifest with its size in front. In big endian the names are behind the chunk metas, once each, and end where
+    /// the file they are in is at a multiple of 16; in little endian they are in front of them, once for every entry.
+    /// </summary>
+    /// <param name="p_Writer">A writer at the position in the file the manifest is written for.</param>
+    public void Serialize(RimeWriter p_Writer)
+    {
+        var s_IsBigEndian = Header.Endianness == Endianness.BigEndian;
+        var s_Entries = ((IEnumerable<StoredEntry>)[.. Partitions, .. Resources, .. Chunks]).ToArray();
+
+        var s_Names = new MemoryStream();
+        var s_Known = new Dictionary<string, uint>();
+        var s_NameOffsets = Partitions.Select(p_Entry => p_Entry.Name).Concat(Resources.Select(p_Entry => p_Entry.Name)).Select(p_Name =>
+        {
+            if (s_IsBigEndian && s_Known.TryGetValue(p_Name, out var s_Offset))
+                return s_Offset;
+
+            s_Offset = s_Known[p_Name] = (uint)s_Names.Position;
+            s_Names.Write([.. Encoding.UTF8.GetBytes(p_Name), 0]);
+            return s_Offset;
+        }).ToArray();
+
+        var s_ChunkMeta = WriteChunkMeta();
+        var s_ListsEnd = (uint)(ManifestHeader.Size + s_Entries.Length * c_HashSize + s_NameOffsets.Length * 2 * sizeof(uint)
+            + Resources.Length * (sizeof(uint) + c_MetaSize + sizeof(ulong)) + Chunks.Length * (GUID.SizeOf + 2 * sizeof(uint)));
+        var s_MetaOffset = s_IsBigEndian ? s_ListsEnd : s_ListsEnd + (uint)s_Names.Length;
+        var s_Size = s_ListsEnd + s_ChunkMeta.Length + s_Names.Length;
+
+        if (s_IsBigEndian)
+            s_Size += (c_Alignment - (p_Writer.Position + sizeof(uint) + s_Size) % c_Alignment) % c_Alignment;
+
+        var s_End = p_Writer.Position + sizeof(uint) + s_Size;
+
+        p_Writer.Endianness = Endianness.BigEndian;
+        p_Writer.Write((uint)s_Size);
+        (Header with
+        {
+            NamesOffset = s_IsBigEndian ? s_ListsEnd + (uint)s_ChunkMeta.Length : s_Entries.Length > 0 ? s_ListsEnd : c_NoNames,
+            ChunkMetaOffset = Chunks.Length > 0 ? s_MetaOffset : 0,
+            ChunkMetaSize = s_ChunkMeta.Length,
+        }).Serialize(p_Writer);
+
+        foreach (var s_Entry in s_Entries)
+            (s_Entry.Hash ?? throw new InvalidDataException($"An entry of bundle '{Name}' has no hash.")).Serialize(p_Writer);
+
+        for (var i = 0; i < s_NameOffsets.Length; ++i)
+        {
+            p_Writer.Write(s_NameOffsets[i]);
+            p_Writer.Write(GetSize(s_Entries[i]));
+        }
+
+        foreach (var s_Resource in Resources)
+            p_Writer.Write((uint)s_Resource.Type);
+        foreach (var s_Resource in Resources)
+            p_Writer.Write(s_Resource.Meta);
+        foreach (var s_Resource in Resources)
+            p_Writer.Write(s_Resource.Id.Id);
+
+        foreach (var s_Chunk in Chunks)
+        {
+            s_Chunk.Id.Serialize(p_Writer);
+            p_Writer.Write(s_Chunk.LogicalOffset);
+            p_Writer.Write(GetSize(s_Chunk));
+        }
+
+        p_Writer.Write(s_IsBigEndian ? s_ChunkMeta : s_Names.ToArray());
+        p_Writer.Write(s_IsBigEndian ? s_Names.ToArray() : s_ChunkMeta);
+        p_Writer.Write(new byte[s_End - p_Writer.Position]);
+    }
+
+    private uint GetSize(StoredEntry p_Entry) => p_Entry.Size ?? throw new InvalidDataException($"An entry of bundle '{Name}' has no size.");
+
+    private byte[] WriteChunkMeta()
+    {
+        if (Chunks.Length == 0)
+            return [];
+
+        var s_List = new DbObject();
+        foreach (var s_Chunk in Chunks)
+            s_List.AddElement(new DbObjectElement(s_Chunk.Meta.ToDbObject()));
+
+        var s_Object = new DbObject();
+        s_Object.AddElement(new DbObjectElement(c_ChunkMeta, s_List, true));
+        return s_Object.Serialize();
     }
 
     private static string ReadName(byte[] p_Names, uint p_Offset)
